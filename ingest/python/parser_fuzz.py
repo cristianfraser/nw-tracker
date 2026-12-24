@@ -403,9 +403,8 @@ def run_cc(card_group: str, source_pdf: str, full: str, layout: str) -> Result:
         return types.SimpleNamespace(returncode=0, stdout=layout, stderr="")
 
     saved = {n: getattr(cc, n) for n in (
-        "load_repo_dotenv", "qpdf_available", "is_readable_cc_statement_text", "peek_pdf_text",
+        "qpdf_available", "is_readable_cc_statement_text", "peek_pdf_text",
         "extract_pdf_text", "pdftotext_layout_full", "maybe_rename_parsed_cc_pdf", "subprocess")}
-    cc.load_repo_dotenv = lambda *a, **k: None
     cc.qpdf_available = lambda: False
     cc.is_readable_cc_statement_text = lambda _t: True
     cc.peek_pdf_text = lambda _p: full
@@ -705,10 +704,10 @@ RE_CART_ROW = re.compile(r"^\d{2}/\d{2}\s")
 
 
 def expected_checking_cartola(t: Dict[str, List[str]]) -> int:
-    # The table's rows only: «Resumen de Comisiones» repeats the first one below the table.
+    # The table's rows only, to the words the parser ends it at: the first one is repeated below it.
     n, in_table = 0, False
-    for l in t["layout"]:
-        if "Resumen de Comisiones" in l:
+    for l in t["grid"]:
+        if "Resumen de" in l or "INFORMACION DE" in l:
             break
         if "DETALLE DE MOVIMIENTOS" in l:
             in_table = True

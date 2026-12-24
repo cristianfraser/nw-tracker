@@ -102,13 +102,7 @@ class CartolaLayoutTest(unittest.TestCase):
         self.assertIsNone(abono)
 
     def test_single_digit_trailing_abono_with_hint(self) -> None:
-        header = (
-            "FECHA      SUCURSAL                            DESCRIPCION                            "
-            "N° DCTO     CHEQUES Y OTROS    DEPOSITOS Y OTROS            SALDO\n"
-            "                                                                                      "
-            "CARGOS              ABONOS\n"
-        )
-        bounds = mod.detect_checking_column_bounds(header)
+        bounds = mod.AmountColumnBounds(cargo_abono_split=99, saldo_min=146)
         line = (
             "            0965014500 P.PROVEEDOR     0965014500"
             "                                                                                    8"
@@ -118,13 +112,7 @@ class CartolaLayoutTest(unittest.TestCase):
         self.assertEqual(abono, 8)
 
     def test_single_digit_amount_followed_by_the_saldo(self) -> None:
-        header = (
-            "FECHA      SUCURSAL                            DESCRIPCION                            "
-            "N° DCTO     CHEQUES Y OTROS    DEPOSITOS Y OTROS            SALDO\n"
-            "                                                                                      "
-            "CARGOS              ABONOS\n"
-        )
-        bounds = mod.detect_checking_column_bounds(header)
+        bounds = mod.AmountColumnBounds(cargo_abono_split=99, saldo_min=146)
         line = (
             "23/10 Agustinas 0000000001 Transf. EMPRESA EJEMPLO  1234567"
             + " " * (bounds.cargo_abono_split + 10 - 59)

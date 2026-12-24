@@ -7,14 +7,14 @@ const CLP_RECEIPT_TEXT =
   "Comprobante pago deuda Nacional de Tarjeta de Credito Tu pago de Tarjeta de Credito ha sido " +
   "realizado con exito. Estimado (a) VITEST PERSONA: Te enviamos el detalle del pago realizado " +
   "con fecha 07/08/2026 Monto del pago: 111.222 ORIGEN Tipo de cuenta: Nº de Cuenta: " +
-  "0-000-00-00000-0 DESTINO Tarjeta: W. LIMITED VISA Nº de Tarjeta: **** **** **** 9999 " +
+  "0-000-00-12345-6 DESTINO Tarjeta: W. LIMITED VISA Nº de Tarjeta: **** **** **** 9999 " +
   "Tipo de pago: facturado";
 
 const USD_RECEIPT_TEXT =
   "Santander Comprobante Pago de la deuda facturada en dólares Estimado (a) VITEST PERSONA: Te " +
   "enviamos el detalle de la operación de compra de dólares para abonar o pagar tu Tarjeta de " +
   "Crédito en dólares con fecha 07-08-2026 a las 15:54:18 hrs. Monto pagado (abono) USD 123,45 " +
-  "Origen Tipo de cuenta Cuenta Corriente N° de cuenta 0-000-00-00000-0 Destino Tarjeta " +
+  "Origen Tipo de cuenta Cuenta Corriente N° de cuenta 0-000-00-12345-6 Destino Tarjeta " +
   "W. LIMITED VISA N° de tarjeta *9999 Datos del pago Cantidad de Dólares USD 123,45 " +
   "Equivalente en pesos $ 115.733 Tipo de cambio $ 937,45 Folio de la operación 000000000001";
 
@@ -27,6 +27,7 @@ describe("santanderPaymentReceiptPayload", () => {
     const payload = santanderPaymentReceiptPayload(staged(CLP_RECEIPT_TEXT));
     expect(payload).toEqual({
       issuer: "santander",
+      account_number: "000000123456",
       paid_on: "2026-08-07",
       debt_currency: "clp",
       amount_clp: 111222,
@@ -39,6 +40,7 @@ describe("santanderPaymentReceiptPayload", () => {
   it("reads the dollar receipt: the peso equivalent is the checking debit", () => {
     expect(santanderPaymentReceiptPayload(staged(USD_RECEIPT_TEXT))).toEqual({
       issuer: "santander",
+      account_number: "000000123456",
       paid_on: "2026-08-07",
       debt_currency: "usd",
       amount_clp: 115733,
@@ -47,8 +49,12 @@ describe("santanderPaymentReceiptPayload", () => {
     });
   });
 
+  it("throws on a receipt that does not say which account paid", () => {
+    expect(() => santanderPaymentReceiptPayload(staged(CLP_RECEIPT_TEXT.replace("Nº de Cuenta: 0-000-00-12345-6", "")))).toThrow(/account it was paid from/);
+  });
+
   it("throws on a receipt with no date or no recognisable amount", () => {
-    expect(() => santanderPaymentReceiptPayload(staged("Te enviamos el detalle del pago realizado con fecha 07/08/2026"))).toThrow(
+    expect(() => santanderPaymentReceiptPayload(staged("Te enviamos el detalle del pago realizado con fecha 07/08/2026 Nº de Cuenta: 0-000-00-12345-6"))).toThrow(
       /amount/
     );
     expect(() => santanderPaymentReceiptPayload(staged("Monto del pago: 111.222"))).toThrow(/payment date/);

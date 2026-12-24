@@ -1,5 +1,5 @@
 import { minorAmountSql } from "./moneySql.js";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 import { db } from "./db.js";
 import { importCcListingLines } from "./accountImports.js";
@@ -14,12 +14,12 @@ import {
 } from "./santanderCcPaymentReceipts.js";
 import {
   confirmSyntheticCcPaymentForTransferLeg,
-  listOverdueUnconfirmedSyntheticCcPayments,
   syntheticCcPaymentMovementIdForMessageId,
 } from "./santanderSyntheticCcPayments.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
 import { bankPostedOn } from "./movementBankPostings.js";
+import { IngestRefusal } from "./ingestReceiver.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 
 // The synthesis tests plant card lines (and the revaluation they trigger) on the synthetic
@@ -36,11 +36,11 @@ const restoreCcTables = snapshotTables([
 
 /** Receipts as ingest decodes them (the mail templates are ingest's to test); synthetic values. */
 function CLP(over: Partial<ParsedPaymentReceipt> = {}): ParsedPaymentReceipt {
-  return { kind: "clp", paid_on: "2026-08-07", amount_clp: 111222, amount_usd: null, card_last4: "9999", ...over };
+  return { kind: "clp", paid_from_account_id: checkingAccountId(), paid_on: "2026-08-07", amount_clp: 111222, amount_usd: null, card_last4: "9999", ...over };
 }
 
 function USD(over: Partial<ParsedPaymentReceipt> = {}): ParsedPaymentReceipt {
-  return { kind: "usd", paid_on: "2026-08-07", amount_clp: 115733, amount_usd: 123.45, card_last4: "9999", ...over };
+  return { kind: "usd", paid_from_account_id: checkingAccountId(), paid_on: "2026-08-07", amount_clp: 115733, amount_usd: 123.45, card_last4: "9999", ...over };
 }
 
 /** The Santander feed's row for a 111.222 payment on 07/08/2026, as ingest decodes it. */
@@ -69,18 +69,21 @@ describe("santanderReceiptCardLine", () => {
   });
 });
 
+const checkingNumber = (): string =>
+  (db.prepare(`SELECT number FROM bank_account_numbers WHERE account_id = ? AND currency = 'clp'`).get(checkingAccountId()) as { number: string }).number;
+
 describe("santanderCcPaymentReceipts", () => {
   const created: number[] = [];
   afterEach(() => {
     for (const id of created.splice(0)) db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
   });
 
-  function insertCheckingDebit(occurredOn: string, amount: number): number {
+  function insertCheckingDebit(occurredOn: string, amount: number, accountId = checkingAccountId()): number {
     db.prepare(
       `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, ?, 'clp', ?, ?)`
     ).run(
-      checkingAccountId(),
+      accountId,
       amount,
       occurredOn,
       `import:cartola-partial|${occurredOn}|${amount}|VITEST PAGO TARJETA`
@@ -94,6 +97,7 @@ describe("santanderCcPaymentReceipts", () => {
     const id = insertCheckingDebit("2026-08-10", -111222);
     const payload = {
       issuer: "santander",
+      account_number: checkingNumber(),
       paid_on: "2026-08-07",
       debt_currency: "clp" as const,
       amount_clp: 111222,
@@ -102,6 +106,21 @@ describe("santanderCcPaymentReceipts", () => {
     };
     expect(applyCardPaymentReceipt(payload, "<vitest@test>")).toMatchObject({ status: "redated", movement_id: id });
     expect(() => applyCardPaymentReceipt({ ...payload, issuer: "otherbank" }, "<vitest@test>")).toThrow(/otherbank/);
+  });
+
+  it("looks for the debit in the account the receipt names, and refuses a number no account declares", () => {
+    const vista = (db.prepare(`SELECT id FROM accounts WHERE name = 'Cuenta vista'`).get() as { id: number }).id;
+    db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', '0079990001', 'clp')`).run(vista);
+    try {
+      insertCheckingDebit("2026-08-10", -111222);
+      const paidFromVista = insertCheckingDebit("2026-08-10", -111222, vista);
+      const payload = { issuer: "santander", account_number: "000079990001", paid_on: "2026-08-07", debt_currency: "clp", amount_clp: 111222, amount_usd: null, card_last4: "9999" };
+      expect(applyCardPaymentReceipt(payload, "<vitest@test>")).toMatchObject({ status: "redated", movement_id: paidFromVista });
+      expect(() => applyCardPaymentReceipt({ ...payload, account_number: "79990002" }, "<vitest@test>")).toThrow(/·0002, which no account declares/);
+      expect(() => applyCardPaymentReceipt({ ...payload, account_number: "79990002" }, "<vitest@test>")).toThrow(IngestRefusal);
+    } finally {
+      db.prepare(`DELETE FROM bank_account_numbers WHERE number = '0079990001'`).run();
+    }
   });
 
   it("re-dates the next-workday debit to the receipt's payment date", () => {
@@ -154,7 +173,18 @@ describe("santanderCcPaymentReceipts", () => {
 
 describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
   // The synthetic preset's Santander master is card ·4321 (a `credit_card_master|santander|4321`
-  // account with its config row); ·9999 resolves to nothing.
+  // account with its config row); ·9999 resolves to nothing. The payer's cartolas end on 2026-06-30: each
+  // payment is after the last day its bank documents cover.
+  let payer = 0;
+  beforeAll(() => {
+    const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__cuenta_corriente'`).get() as { id: number };
+    payer = Number(
+      db.prepare(`INSERT INTO accounts (asset_group_id, name, import_key) VALUES (?, 'Vitest receipt payer', 'vitest:receipt-payer')`).run(group.id).lastInsertRowid
+    );
+    db.prepare(
+      `INSERT INTO checking_cartola_imports (account_id, period_month, source_file, period_from, period_to) VALUES (?, '2026-06', 'vitest-payer.pdf', '2026-05-29', '2026-06-30')`
+    ).run(payer);
+  });
 
   const masterId = (): number => {
     const id = resolveMasterAccountIdForImportCardLast4("4321");
@@ -165,7 +195,11 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
   afterEach(() => {
     for (const id of created.splice(0)) db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
   });
-  afterAll(() => restoreCcTables());
+  afterAll(() => {
+    restoreCcTables();
+    db.prepare(`DELETE FROM checking_cartola_imports WHERE account_id = ?`).run(payer);
+    db.prepare(`DELETE FROM accounts WHERE id = ?`).run(payer);
+  });
 
   /** The master's lines for one merchant at one amount — the preset ships its own PAGO rows. */
   function cardLines(
@@ -185,8 +219,8 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
 
   it("writes the transfer, its provenance row and the card's PAGO line when no debit exists; the bank's later listings dedupe", () => {
     const master = masterId();
-    const checkingId = checkingAccountId();
-    const receipt = CLP({ card_last4: "4321" });
+    const checkingId = payer;
+    const receipt = CLP({ card_last4: "4321", paid_from_account_id: payer });
     const result = applyPaymentReceipt(receipt, "<vitest-synth-clp@test>");
     expect(result.status).toBe("synthesized");
     const id = result.movement_id!;
@@ -221,9 +255,8 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
 
     // The bank's checking debit dedupes into the transfer leg and stamps the confirmation.
     expect(findMatchingInternalTransferLegId(checkingId, "2026-08-07", -111222, new Set())).toBe(id);
-    expect(listOverdueUnconfirmedSyntheticCcPayments("2099-01-01").map((o) => o.movement_id)).toContain(id);
     confirmSyntheticCcPaymentForTransferLeg(id, "2026-08-07", "ultimos_xlsx");
-    expect(listOverdueUnconfirmedSyntheticCcPayments("2099-01-01").map((o) => o.movement_id)).not.toContain(id);
+    expect(db.prepare(`SELECT confirmed_on FROM santander_synthetic_cc_payment_transfers WHERE movement_id = ?`).get(id)).toEqual({ confirmed_on: "2026-08-07" });
 
     // A re-read of the same receipt resolves to the existing transfer.
     const again = applyPaymentReceipt(receipt, "<vitest-synth-clp@test>");
@@ -233,7 +266,7 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
 
   it("writes the dollar abono as the cross-currency transfer plus the ABONO DE DIVISAS line", () => {
     const master = masterId();
-    const result = applyPaymentReceipt(USD({ card_last4: "4321" }), "<vitest-synth-usd@test>");
+    const result = applyPaymentReceipt(USD({ card_last4: "4321", paid_from_account_id: payer }), "<vitest-synth-usd@test>");
     expect(result.status).toBe("synthesized");
     created.push(result.movement_id!);
     const mv = db
@@ -248,12 +281,12 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
   it("synthesizes on the last business day too; the next month's bank row confirms it with its posting day", () => {
     // Friday 2026-07-31: the bank may post the debit on Monday 08-03 — the payment still
     // happened on the 31st, and the cartola checks read the posting day the bank row brings.
-    const receipt = CLP({ card_last4: "4321", paid_on: "2026-07-31" });
+    const receipt = CLP({ card_last4: "4321", paid_on: "2026-07-31", paid_from_account_id: payer });
     const result = applyPaymentReceipt(receipt, "<vitest-synth-straddle@test>");
     expect(result.status).toBe("synthesized");
     created.push(result.movement_id!);
     expect(syntheticCcPaymentMovementIdForMessageId("<vitest-synth-straddle@test>")).toBe(result.movement_id);
-    const checkingId = checkingAccountId();
+    const checkingId = payer;
     const imported = importCheckingPartialMovements(checkingId, [
       { occurred_on: "2026-08-03", amount_clp: -111222, description: "VITEST PAGO TARJETA", document_no: "" },
     ], READ_AFTER_ROWS);
@@ -266,8 +299,8 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
   });
 
   it("refuses a card no master resolves instead of guessing", () => {
-    expect(() => applyPaymentReceipt(CLP(), "<vitest-synth-9999@test>")).toThrow(
-      /no credit-card master/
-    );
+    const apply = () => applyPaymentReceipt(CLP({ paid_from_account_id: payer }), "<vitest-synth-9999@test>");
+    expect(apply).toThrow(/no credit-card master/);
+    expect(apply).toThrow(IngestRefusal);
   });
 });

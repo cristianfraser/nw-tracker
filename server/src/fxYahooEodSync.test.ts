@@ -21,11 +21,18 @@ type FetchedFx = {
 };
 
 // `vi.mock` factories are hoisted above every import, so the mock they close over must be too.
-const mocks = vi.hoisted(() => ({ fetchWithMeta: vi.fn<() => Promise<FetchedFx>>() }));
+const mocks = vi.hoisted(() => ({
+  fetchWithMeta: vi.fn<() => Promise<FetchedFx>>(),
+  fetchHistory: vi.fn<() => Promise<FetchedFx>>(),
+}));
 
 vi.mock("./equityYahooEod.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./equityYahooEod.js")>();
-  return { ...actual, fetchYahooRecentDailyClosesWithMeta: mocks.fetchWithMeta };
+  return {
+    ...actual,
+    fetchYahooRecentDailyClosesWithMeta: mocks.fetchWithMeta,
+    fetchYahooDailyClosesWithMeta: mocks.fetchHistory,
+  };
 });
 
 const DEFAULT_FETCH: FetchedFx = {
@@ -33,17 +40,19 @@ const DEFAULT_FETCH: FetchedFx = {
   meta: undefined,
 };
 
-const restoreTables = snapshotTables(["fx_daily"]);
+const restoreTables = snapshotTables(["fx_daily", "fx_daily_yahoo_rejected"]);
 afterAll(() => restoreTables());
 
 beforeEach(() => {
-  db.exec("DELETE FROM fx_daily");
+  db.exec("DELETE FROM fx_daily; DELETE FROM fx_daily_yahoo_rejected");
   mocks.fetchWithMeta.mockReset();
   mocks.fetchWithMeta.mockResolvedValue(DEFAULT_FETCH);
+  mocks.fetchHistory.mockReset();
 });
 
 afterEach(() => {
   db.exec("DELETE FROM fx_daily");
+  vi.unstubAllEnvs();
 });
 
 function fxAt(date: string): number | null {
@@ -107,7 +116,49 @@ describe("fxSeriesWithMetaForDue", () => {
 });
 
 describe("syncYahooFxUsdFromYahoo", () => {
+  it("fills an empty table with the whole history, from before the portfolio start", async () => {
+    vi.stubEnv("PORTFOLIO_START_YMD", "2020-01-01");
+    mocks.fetchHistory.mockResolvedValueOnce({
+      series: { dates: ["2010-01-04", "2010-01-05"], closes: [505.0, 506.0] },
+      meta: undefined,
+    });
+    const result = await syncYahooFxUsdFromYahoo({ now: FRI_AFTER_END });
+    expect(result.rows).toBe(2);
+    expect(fxAt("2010-01-04")).toBeCloseTo(505.0, 2);
+    expect(mocks.fetchWithMeta).not.toHaveBeenCalled();
+  });
+
+  /** Weekday bars from 2010-01-04 (a Monday) at a steady 505, `closes` replacing the first ones. */
+  function historyBars(closes: number[]): FetchedFx {
+    const dates = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2010, 0, 4 + i)).toISOString().slice(0, 10)).filter((d) => {
+      const day = new Date(`${d}T00:00:00Z`).getUTCDay();
+      return day !== 0 && day !== 6;
+    });
+    return { series: { dates, closes: dates.map((_, i) => closes[i] ?? 505) }, meta: undefined };
+  }
+  const stored = () => (db.prepare(`SELECT COUNT(*) AS n FROM fx_daily`).get() as { n: number }).n;
+  const rejectedIn2010 = () => (db.prepare(`SELECT COUNT(*) AS n FROM fx_daily_yahoo_rejected WHERE date < '2011'`).get() as { n: number }).n;
+
+  it("a history whose first bar is wrong stores nothing, so the next sync asks for it again", async () => {
+    // 1.500 is inside the plausible bounds: accepted, it makes every later bar a jump.
+    mocks.fetchHistory.mockResolvedValueOnce(historyBars([1500]));
+    await expect(syncYahooFxUsdFromYahoo({ now: FRI_AFTER_END })).rejects.toThrow(/rejected.*nothing stored/);
+    expect(stored()).toBe(0);
+    expect(rejectedIn2010()).toBe(0);
+    const good = historyBars([]);
+    mocks.fetchHistory.mockResolvedValueOnce(good);
+    expect((await syncYahooFxUsdFromYahoo({ now: FRI_AFTER_END })).rows).toBe(good.series.dates.length);
+  });
+
+  it("a history with a few bad bars loads without them", async () => {
+    const bars = historyBars([505, 5.46, 505, 5]);
+    mocks.fetchHistory.mockResolvedValueOnce(bars);
+    expect((await syncYahooFxUsdFromYahoo({ now: FRI_AFTER_END })).rows).toBe(bars.series.dates.length - 2);
+    expect(rejectedIn2010()).toBe(2);
+  });
+
   it("inserts the weekday bars, never the Saturday one", async () => {
+    insertFxRowsIfMissing([{ date: "2026-06-03", clpPerUsd: 909.0 }]);
     const result = await syncYahooFxUsdFromYahoo({ now: FRI_AFTER_END });
     expect(result.rows).toBe(2);
     expect(fxAt("2026-06-05")).toBeCloseTo(910.29, 2);
@@ -122,6 +173,7 @@ describe("syncYahooFxUsdFromYahoo", () => {
   });
 
   it("takes the due day from the chart quote when the daily series lags", async () => {
+    insertFxRowsIfMissing([{ date: "2026-06-03", clpPerUsd: 909.0 }]);
     mocks.fetchWithMeta.mockResolvedValueOnce({
       series: { dates: ["2026-06-04"], closes: [909.5] },
       meta: { regularMarketPrice: 910.7, regularMarketTime: Math.floor(FRI_AFTER_END.getTime() / 1000) },

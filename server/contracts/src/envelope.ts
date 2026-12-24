@@ -110,6 +110,8 @@ export const INGEST_ERROR_CODES = [
   "missing_fetched_at",
   /** A card statement whose parsed lines do not add up to the figures it prints (nothing written). */
   "statement_not_reconciled",
+  /** A document naming a bank account or a card that no account on file declares: its statement comes first. */
+  "undeclared_account",
   "unknown_ingest_run",
   "invalid_run_report",
   "invalid_run_shape",

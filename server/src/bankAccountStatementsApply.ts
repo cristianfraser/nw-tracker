@@ -2,6 +2,7 @@
 import "./checkingRestatementCarry.js";
 import { describeRestatementCarry, restatementCarryIsEmpty } from "./checkingRestatementHook.js";
 import type { BankAccountStatement, BankAccountStatementsApplyDetails, BankAccountStatementsPayload } from "nw-tracker-contracts";
+import { accountForBankNumber } from "./bankAccountNumbers.js";
 import {
   checkingAccountId,
   finishCartolaImportRun,
@@ -60,6 +61,7 @@ export function parsedCartolaFromStatement(statement: BankAccountStatement): Par
 
 export function bankStatementAccountId(account: BankAccountStatementsPayload["account"]): number {
   if (account.issuer !== "santander") throw new Error(`No bank account mapped for issuer ${account.issuer}`);
+  if (account.number != null) return accountForBankNumber({ ...account, number: account.number });
   return account.product === "checking" ? checkingAccountId() : cuentaVistaAccountId();
 }
 

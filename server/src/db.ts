@@ -10,6 +10,7 @@ import { assertMovementFlowTriggerCurrent } from "./flows/flowTriggerCheck.js";
 import { ensureRetirementCountryAssetGroups, seedAssetGroups } from "./assetGroupSeed.js";
 import { seedMarketSessions } from "./marketCalendars/marketSessionsWrite.js";
 import { runCardChangesDated470 } from "./migrationHooks/cardChangesDated470.js";
+import { runTermDepositReceipts472 } from "./migrationHooks/termDepositReceipts472.js";
 import { runUnemploymentFundProvisionalFees469 } from "./migrationHooks/unemploymentFundProvisionalFees469.js";
 import { installChartReferenceLineTriggers } from "./migrationHooks/chartReferenceLineTriggers.js";
 import {
@@ -161,6 +162,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "469_unemployment_fund_provisional_fees.sql": runUnemploymentFundProvisionalFees469,
   "470_card_changes_dated.sql": runCardChangesDated470,
   "471_chart_reference_lines.sql": installChartReferenceLineTriggers,
+  "472_term_deposit_receipts.sql": runTermDepositReceipts472,
 };
 
 /**

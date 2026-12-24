@@ -64,6 +64,8 @@ const parsedCartolaMovementSchema = z.looseObject({
  */
 export const parsedCartolaPdfEntrySchema = z.looseObject({
   source_file: z.string(),
+  /** The digits of the account it prints; absent on a reading stored before 2026-12-23. */
+  account_number: z.string().regex(/^\d+$/).nullable().optional(),
   period_month: z.string(),
   period_from: z.string().nullable(),
   period_to: z.string().nullable(),

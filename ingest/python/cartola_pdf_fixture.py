@@ -61,22 +61,24 @@ def words_from_grid(lines: list) -> list:
 
 # The PDF's grid: the header labels are centred over their columns, so the SUCURSAL label sits
 # inside the branch cell's span and the description cell starts right of the label; a document
-# number starts just left of the N° DCTO label, the amounts right of CHEQUES Y OTROS.
-GRID_HEADER = cells((0, "FECHA"), (8, "SUCURSAL"), (40, "DESCRIPCION"), (63, "N° DCTO"), (80, "CHEQUES Y OTROS"))
+# number starts just left of the N° DCTO label; an amount ends a little past its own column's label.
+GRID_HEADER = cells(
+    (0, "FECHA"), (8, "SUCURSAL"), (40, "DESCRIPCION"), (63, "N° DCTO"), (80, "CHEQUES Y OTROS CARGOS"), (120, "ABONOS"), (145, "SALDO")
+)
+GRID_CARGO_END, GRID_ABONO_END, GRID_SALDO_END = 110, 135, 160
 GRID_DOC_COL = 62
 GRID_AFTER_DOC_COL = 71
 
 
-def grid_row(dd_mm: str, branch: str, description: str, doc: str = "", amount: str = "", after_doc: str = "") -> str:
-    """One row as the PDF places it; `amount` holds the row's amount and, when printed, its saldo;
-    `after_doc` a description word the PDF prints past the document number."""
+def grid_row(dd_mm: str, branch: str, description: str, doc: str = "", *, cargo: str = "", abono: str = "", saldo: str = "", after_doc: str = "") -> str:
+    """One row as the PDF places it; `after_doc` is a description word the PDF prints past the
+    document number."""
     items = [(0, dd_mm), (6, branch), (17, description)]
     if doc:
         items.append((GRID_DOC_COL, doc))
     if after_doc:
         items.append((GRID_AFTER_DOC_COL, after_doc))
-    if amount:
-        items.append((90, amount))
+    items += [right(end, text) for end, text in ((GRID_CARGO_END, cargo), (GRID_ABONO_END, abono), (GRID_SALDO_END, saldo)) if text]
     return cells(*items)
 
 
@@ -157,11 +159,11 @@ def month_renderings(spec: dict) -> tuple:
         cargos += cargo
         last_of_day = i + 1 == len(rows) or rows[i + 1]["date"] != r["date"]
         saldo = pesos(running) if last_of_day else ""
-        amount = pesos(cargo or abono)
+        amounts = {"cargo": pesos(cargo) if cargo else "", "abono": pesos(abono) if abono else "", "saldo": saldo}
         doc, after = r.get("doc", ""), r.get("pdf_after_doc", "")
-        grid.append(grid_row(r["date"], r["branch"], r["pdf"], doc, f"{amount} {saldo}".strip(), after))
+        grid.append(grid_row(r["date"], r["branch"], r["pdf"], doc, after_doc=after, **amounts))
         text = " ".join(p for p in (r["date"], r["branch"], r["pdf"], doc, after) if p)
-        layout.append(layout_row(text, cargo=pesos(cargo) if cargo else "", abono=pesos(abono) if abono else "", saldo=saldo))
+        layout.append(layout_row(text, **amounts))
     return (
         layout_text(
             layout,

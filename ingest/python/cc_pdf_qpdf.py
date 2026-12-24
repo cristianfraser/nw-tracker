@@ -6,13 +6,12 @@ Preview/Chrome “Save as PDF”, which often breaks font encoding).
 
 Install: `brew install qpdf poppler`
 
-Optional env (encrypted email attachments):
-  `SANTANDER_CC_STATEMENT_PDF_PASSWORD`
-  `LIDER_CC_STATEMENT_PDF_PASSWORD`
+Mailed PDFs are encrypted with the holder's RUT, read from the bank's config in `cfraser/`:
+Santander's with its digits without the verifier, Lider BCI's with the last four of those.
 """
 from __future__ import annotations
 
-import os
+import json
 import re
 import shutil
 import subprocess
@@ -29,26 +28,10 @@ from statement_values import parse_dd_mm_yy_to_iso
 
 REPO_ROOT = SCRIPT_DIR.parent.parent
 
-SANTANDER_CC_STATEMENT_PDF_PASSWORD_ENV = "SANTANDER_CC_STATEMENT_PDF_PASSWORD"
-LIDER_CC_STATEMENT_PDF_PASSWORD_ENV = "LIDER_CC_STATEMENT_PDF_PASSWORD"
-
-
-def load_repo_dotenv() -> None:
-    """Load repo-root `.env` when keys are not already set."""
-    env_path = REPO_ROOT / ".env"
-    if not env_path.is_file():
-        return
-    for line in env_path.read_text(encoding="utf-8").splitlines():
-        t = line.strip()
-        if not t or t.startswith("#"):
-            continue
-        if "=" not in t:
-            continue
-        key, _, val = t.partition("=")
-        key = key.strip()
-        val = val.strip().strip('"').strip("'")
-        if key and os.environ.get(key) is None:
-            os.environ[key] = val
+CFRASER = REPO_ROOT / "cfraser"
+# The fetchers' own configs: the holder's RUT at each bank, which its mailed PDFs are locked with.
+SANTANDER_CONFIG = CFRASER / "santander-fetch.json"
+LIDER_CONFIG = CFRASER / "lider-fetch.json"
 
 
 # Words a card statement's text layer prints, Santander's and BCI Lider's alike: a PDF whose text has
@@ -69,44 +52,18 @@ def _ascii_upper(text: str) -> str:
     return re.sub(r"\s+", " ", stripped).upper()
 
 
-def split_password_env(raw: str) -> List[str]:
-    """One or more passwords from env (comma/semicolon-separated)."""
-    if not str(raw or "").strip():
-        return []
-    parts = re.split(r"[,;]+", str(raw))
-    out: List[str] = []
-    seen: set[str] = set()
-    for part in parts:
-        pw = part.strip()
-        if pw and pw not in seen:
-            seen.add(pw)
-            out.append(pw)
-    return out
+_RE_RUT = re.compile(r"(\d{1,3}(?:\.?\d{3}){2})-?[\dkK]")
 
 
-def santander_cc_statement_pdf_passwords() -> List[str]:
-    load_repo_dotenv()
-    return split_password_env(os.environ.get(SANTANDER_CC_STATEMENT_PDF_PASSWORD_ENV, ""))
-
-
-def lider_cc_statement_pdf_passwords() -> List[str]:
-    load_repo_dotenv()
-    return split_password_env(os.environ.get(LIDER_CC_STATEMENT_PDF_PASSWORD_ENV, ""))
-
-
-def santander_cc_statement_pdf_password() -> Optional[str]:
-    pws = santander_cc_statement_pdf_passwords()
-    return pws[0] if pws else None
-
-
-def lider_cc_statement_pdf_password() -> Optional[str]:
-    pws = lider_cc_statement_pdf_passwords()
-    return pws[0] if pws else None
-
-
-def statement_pdf_password() -> Optional[str]:
-    """Santander password only (legacy name for callers that pass a single password)."""
-    return santander_cc_statement_pdf_password()
+def rut_body_of(config: Path) -> Optional[str]:
+    """The digits of the config's `rut` without its verifier; None when the bank is not set up."""
+    if not config.is_file():
+        return None
+    rut = str(json.loads(config.read_text(encoding="utf-8")).get("rut") or "").strip()
+    m = _RE_RUT.fullmatch(rut)
+    if not m:
+        raise SystemExit(f"{config}: \"rut\" must be a RUT with its verifier digit (12.345.678-9)")
+    return m.group(1).replace(".", "")
 
 
 def is_readable_cc_statement_text(text: str) -> bool:
@@ -156,39 +113,13 @@ def is_likely_lider_cc_pdf(path: Path) -> bool:
     return "lider" in name or any(l4 in name for l4 in cc_cards.LIDER_FILENAME_LAST4S)
 
 
-def all_configured_statement_pdf_passwords() -> List[str]:
-    """Every non-empty CC statement password from env (deduped, stable order)."""
-    seen: set[str] = set()
-    out: List[str] = []
-    for pw in (
-        *santander_cc_statement_pdf_passwords(),
-        *lider_cc_statement_pdf_passwords(),
-    ):
-        if pw not in seen:
-            seen.add(pw)
-            out.append(pw)
-    return out
-
-
 def statement_pdf_passwords_to_try(path: Path) -> List[str]:
-    """Password order when decrypting: likely issuer first, then the rest."""
-    all_pw = all_configured_statement_pdf_passwords()
-    if not all_pw:
-        return []
-    lider_list = lider_cc_statement_pdf_passwords()
-    santander_list = santander_cc_statement_pdf_passwords()
+    """The passwords of the banks set up, the likely issuer's first."""
+    santander, lider = rut_body_of(SANTANDER_CONFIG), rut_body_of(LIDER_CONFIG)
+    passwords = [santander, lider[-4:] if lider else None]
     if is_likely_lider_cc_pdf(path):
-        preferred = [*lider_list, *santander_list]
-    else:
-        preferred = [*santander_list, *lider_list]
-    out: List[str] = []
-    seen: set[str] = set()
-    for pw in preferred + all_pw:
-        if pw in seen:
-            continue
-        seen.add(pw)
-        out.append(pw)
-    return out
+        passwords.reverse()
+    return [pw for pw in passwords if pw]
 
 
 def is_qpdf_invalid_password_message(msg: str) -> bool:
@@ -196,11 +127,8 @@ def is_qpdf_invalid_password_message(msg: str) -> bool:
     return "invalid password" in lower or "incorrect password" in lower
 
 
-def encrypted_password_env_hint() -> str:
-    return (
-        f"set {SANTANDER_CC_STATEMENT_PDF_PASSWORD_ENV} "
-        f"and/or {LIDER_CC_STATEMENT_PDF_PASSWORD_ENV}"
-    )
+def encrypted_password_hint() -> str:
+    return f"check the \"rut\" of cfraser/{SANTANDER_CONFIG.name} or cfraser/{LIDER_CONFIG.name}"
 
 
 def qpdf_available() -> bool:
@@ -303,7 +231,7 @@ def try_qpdf_repair_pdf(
 
     encrypted = pdf_is_encrypted(path)
     if encrypted and not password:
-        return False, f"encrypted; {encrypted_password_env_hint()} or decrypt manually"
+        return False, f"encrypted; {encrypted_password_hint()} or decrypt manually"
 
     with tempfile.NamedTemporaryFile(
         suffix=".pdf", delete=False, dir=str(path.parent)
@@ -361,7 +289,7 @@ def try_qpdf_repair_with_all_passwords(
 
     if not passwords:
         if encrypted:
-            return False, f"encrypted; {encrypted_password_env_hint()}"
+            return False, f"encrypted; {encrypted_password_hint()}"
         return False, last_msg or "unreadable"
 
     for pw in passwords:
@@ -372,7 +300,7 @@ def try_qpdf_repair_with_all_passwords(
         if is_qpdf_invalid_password_message(msg):
             continue
 
-    return False, last_msg or f"encrypted; {encrypted_password_env_hint()}"
+    return False, last_msg or f"encrypted; {encrypted_password_hint()}"
 
 
 def format_repair_failure_message(path: Path, last_msg: str) -> str:
@@ -380,10 +308,7 @@ def format_repair_failure_message(path: Path, last_msg: str) -> str:
     n = len(statement_pdf_passwords_to_try(path))
     base = last_msg or "unknown error"
     if n <= 1 and pdf_is_encrypted(path):
-        hints = [encrypted_password_env_hint()]
-        if is_likely_lider_cc_pdf(path):
-            hints.append(f"for BCI Lider PDFs set {LIDER_CC_STATEMENT_PDF_PASSWORD_ENV}")
-        return f"{base}; tried {n} password(s); {' — '.join(hints)}"
+        return f"{base}; tried {n} password(s); {encrypted_password_hint()}"
     if n > 1:
         return f"{base}; tried {n} passwords"
     return base

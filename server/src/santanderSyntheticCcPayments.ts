@@ -9,8 +9,10 @@
  * nightly bank session). Each synthesis is recorded here; when the bank's own listing of the
  * debit shows up, the checking importers skip it as `superseded_by_transfer`
  * (`findMatchingInternalTransferLegId`) and stamp the confirmation — the skip inserts nothing,
- * so the stamp is the only trace that the bank really moved the money. A row still unconfirmed
- * after the posting window means the receipt's debit never appeared in any bank feed.
+ * so the stamp is the only trace that the bank really moved the money. A row still unconfirmed is
+ * overdue only once the paying account's own bank documents answer for the whole posting window
+ * (`bankDataCoverage.ts`): the receipt's debit is then known not to be there. Until they do (no daily
+ * listing, a cartola not mailed yet or refused) it is merely unconfirmed.
  *
  * Twin of `fintualSyntheticRetiros.ts`, and a leaf module for the same reason: the checking
  * importers depend on it without a cycle.
@@ -19,6 +21,7 @@ import { minorAmountSql } from "./moneySql.js";
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
 import { HOME_CURRENCY, toMinorIn } from "./displayUnits.js";
+import { bankDocumentsCover } from "./bankDataCoverage.js";
 import {
   syntheticRetiroConfirmationDeadlineYmd,
   type SyntheticRetiroConfirmSource,
@@ -77,24 +80,40 @@ export type OverdueSyntheticCcPayment = {
   message_id: string;
   amount_clp: number;
   paid_on: string;
+  /** The account the receipt says paid. */
+  paid_from_account: string;
   /** Null only if the deadline walk failed — treated as overdue rather than hidden. */
   deadline: string | null;
 };
 
-/** Synthesized payments whose checking debit no bank feed has listed by the posting deadline. */
+/**
+ * Synthesized payments past the posting deadline whose debit is in none of the paying account's bank
+ * documents, although those cover every day it could have posted on.
+ */
 export function listOverdueUnconfirmedSyntheticCcPayments(
   todayYmd: string,
   dbHandle: Database = db
 ): OverdueSyntheticCcPayment[] {
   const rows = dbHandle
     .prepare(
-      `SELECT movement_id, message_id, ${minorAmountSql("amount_clp_minor", "'clp'")} AS amount_clp, paid_on
-       FROM santander_synthetic_cc_payment_transfers
-       WHERE confirmed_on IS NULL
-       ORDER BY paid_on, movement_id`
+      `SELECT s.movement_id, s.message_id, ${minorAmountSql("s.amount_clp_minor", "'clp'")} AS amount_clp, s.paid_on,
+              a.id AS paid_from_account_id, a.name AS paid_from_account
+       FROM santander_synthetic_cc_payment_transfers s
+       JOIN movements m ON m.id = s.movement_id
+       LEFT JOIN accounts a ON a.id = m.from_account_id
+       WHERE s.confirmed_on IS NULL
+       ORDER BY s.paid_on, s.movement_id`
     )
-    .all() as Omit<OverdueSyntheticCcPayment, "deadline">[];
-  return rows
-    .map((r) => ({ ...r, deadline: syntheticRetiroConfirmationDeadlineYmd(r.paid_on) }))
-    .filter((r) => r.deadline == null || todayYmd > r.deadline);
+    .all() as (Omit<OverdueSyntheticCcPayment, "deadline" | "paid_from_account"> & {
+    paid_from_account_id: number | null;
+    paid_from_account: string | null;
+  })[];
+  return rows.flatMap(({ paid_from_account_id, paid_from_account, ...r }) => {
+    if (paid_from_account_id == null || paid_from_account == null) {
+      throw new Error(`synthesized card payment ${r.movement_id} has no paying account: it is a transfer by construction`);
+    }
+    const deadline = syntheticRetiroConfirmationDeadlineYmd(r.paid_on);
+    const overdue = deadline == null || (todayYmd > deadline && bankDocumentsCover(paid_from_account_id, r.paid_on, deadline, dbHandle));
+    return overdue ? [{ ...r, paid_from_account, deadline }] : [];
+  });
 }

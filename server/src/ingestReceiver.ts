@@ -58,13 +58,13 @@ export class IngestConflict extends Error {
 /**
  * The document cannot be applied as it stands (a currency the server does not know, or one the
  * kind's handler cannot take yet; a listing sent without the instant it was read; a card statement
- * whose parsed lines do not add up to what it prints): nothing is
- * written and the route answers a 4xx with `code` — the payload is refused like an invalid one,
- * never a 500.
+ * whose parsed lines do not add up to what it prints; a receipt naming a bank account or card that
+ * no account on file declares): nothing is written and the route answers a 4xx with `code` — the
+ * payload is refused like an invalid one, never a 500.
  */
 export class IngestRefusal extends Error {
   constructor(
-    readonly code: Extract<IngestErrorCode, "unknown_currency" | "unsupported_currency" | "missing_fetched_at" | "statement_not_reconciled">,
+    readonly code: Extract<IngestErrorCode, "unknown_currency" | "unsupported_currency" | "missing_fetched_at" | "statement_not_reconciled" | "undeclared_account">,
     message: string
   ) {
     super(message);

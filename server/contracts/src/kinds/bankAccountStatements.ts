@@ -7,12 +7,14 @@ const pesos = z.number().int();
 /** A printed cell in the shared cartola reading (`formats/cartolaText.ts`): every reader stores it so. */
 const cartolaCell = z.string().refine(isCartolaText, { message: "not in the shared cartola reading (cartolaText): spaces, accent damage" });
 
-/** A bank account as the issuer names its product; the server maps it to its own account. */
+/** A bank account as its statement names it; the server maps it to its own account, or creates one. */
 export const bankStatementAccountSchema = z
   .object({
     issuer: z.enum(["santander"]),
     /** `checking`: cuenta corriente; `demand_deposit`: cuenta vista. */
     product: z.enum(["checking", "demand_deposit"]),
+    /** The digits of the account number the statements print; absent when the reading has none (the xlsx). */
+    number: z.string().regex(/^\d{5,20}$/).optional(),
   })
   .strict();
 

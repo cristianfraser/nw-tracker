@@ -18,7 +18,7 @@ export const ccCardRegistrySchema = z.strictObject({
     "Statement-text tokens marking multi-card Santander layouts (`XXXX-<last4>`). Server and parser."
   ),
   legacy_group_b_tokens: last4s.describe('Filename tokens for the legacy "group B" Santander parser body. Parser.'),
-  lider_filename_last4s: last4s.describe("Card last4s in BCI Lider statement filenames. Server and parser."),
+  lider_filename_last4s: last4s.describe("Card last4s in BCI Lider statement filenames, added by the inbox organizer as each card's first statement is filed. Parser."),
   reconcile_skip_last4s: last4s.describe("Cards whose statements skip the parse reconcile (superseded). Parser."),
   reconcile_primary_last4s: last4s.describe("Primary cards whose statements require the parse reconcile. Parser."),
   additional_card_last4s: last4s.describe(

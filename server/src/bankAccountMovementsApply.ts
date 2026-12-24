@@ -12,6 +12,8 @@ import { requireLoadedCurrency } from "./ingestCurrencies.js";
 import { IngestRefusal } from "./ingestReceiver.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { confirmForeignAccountMovements } from "./foreignAccountMovementsConfirm.js";
+import { recordBankListingRead } from "./bankDataCoverage.js";
+import { chileWallClockAt } from "./chileDate.js";
 
 type DeclaredNumber = { account_id: number; number: string };
 
@@ -138,4 +140,22 @@ export function applyBankAccountMovements(
     errors: payload.rejected_rows,
   });
   return { account_id: accountId, batch_id, ...result };
+}
+
+/**
+ * {@link applyBankAccountMovements} for a listing the feeder fetched: a peso one also records the days it
+ * answers for (`bankDataCoverage.ts`). An upload does not: its time says when the file was sent, not
+ * when the bank wrote it.
+ */
+export function applyFetchedBankAccountMovements(
+  payload: BankAccountMovementsPayload,
+  sourceRef: string,
+  fetchedAt: Date | undefined
+): ReturnType<typeof applyBankAccountMovements> {
+  const details = applyBankAccountMovements(payload, sourceRef, fetchedAt);
+  // A row the feeder could not read may be the one someone waits for: such a listing answers for no day.
+  if (fetchedAt !== undefined && isHomeCurrency(payload.account.currency) && payload.rejected_rows.length === 0) {
+    recordBankListingRead(details.account_id, chileWallClockAt(fetchedAt).ymd, payload.movements.map((m) => m.date));
+  }
+  return details;
 }

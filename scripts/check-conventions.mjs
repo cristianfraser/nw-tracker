@@ -411,7 +411,6 @@ const JSON_PARSE_PENDING = new Map([
   ["server/src/fintualApiLib.ts", 2],
   ["server/src/priceProviders/yahoo.ts", 1],
   ["ingest/src/config.ts", 1],
-  ["ingest/src/email/emailConfig.ts", 1],
   ["ingest/src/fintual/gql.ts", 1],
   ["ingest/src/lider/importCardMovementsMain.ts", 1],
   ["ingest/src/metlife/read.ts", 1],

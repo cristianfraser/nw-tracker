@@ -69,8 +69,8 @@ const selKeyHolders = db.prepare(
   `SELECT ${LINE_COLUMNS} FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND l.dedupe_key IN (SELECT value FROM json_each(?)) ORDER BY l.id`
 );
-// The statement lines of the rows' currencies and amounts (the currencies the fuzzy duplicate scan
-// reads): a row a statement already bills (same day, amount, merchant).
+// The statement lines of the rows' currencies and amounts: a charge a statement already bills (same day,
+// amount, merchant; only the currencies the fuzzy duplicate scan reads), or a payment being planted.
 const selStatementLinesOfAmounts = db.prepare(
   `SELECT ${LINE_COLUMNS} FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND s.source_kind != 'listing_open' AND l.installment_flag = 0
@@ -142,7 +142,8 @@ export function loadListingLinePlanInput(
   if (keys.length > 0) for (const r of selKeyHolders.all(accountId, JSON.stringify(keys)) as LineRow[]) byId.set(r.id, r);
   const scannedAmounts = new Map<string, Set<number>>();
   for (const r of rows) {
-    if (!fuzzyDuplicateScanCovers(r.currency) || !(r.amount > 0)) continue;
+    const plantedPayment = !opts.restates && r.role === "credit" && r.payment_like;
+    if (!plantedPayment && (!fuzzyDuplicateScanCovers(r.currency) || !(r.amount > 0))) continue;
     // A stored line is a whole coin: an amount between two coins matches none.
     const minor = wholeMinorIn(r.amount, r.currency);
     if (minor == null) continue;

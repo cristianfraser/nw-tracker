@@ -196,7 +196,7 @@ class MailedCartolaByTextTest(unittest.TestCase):
             "_CLAIMED_THIS_RUN": set(),
             "_UNTRACKED_PARKED": [],
             # Stored as digits: compared by digits with the printed `0-070-00-00009-9`.
-            "IGNORED_CARTOLA_ACCOUNTS": {"007000000099"},
+            "_ORGANIZE_IDENTIFIERS": {**SYNTHETIC_IDENTIFIERS, "santander_ignored_cartola_accounts": ["007000000099"]},
         }
         saved = {k: getattr(mod, k) for k in patches}
         for k, v in patches.items():
@@ -234,24 +234,13 @@ class MailedCartolaByTextTest(unittest.TestCase):
         self.assertEqual(len(parked), 1)
         self.assertFalse(list((root / "cartolas-cuenta-corriente").glob("*.pdf")) if (root / "cartolas-cuenta-corriente").is_dir() else [])
 
-    def test_peso_checking_cartola_of_an_unknown_account_fails_and_stays(self) -> None:
-        text = _cartola_text("CUENTA CORRIENTE ML", "0-000-00-05555-1", "7", "31/08/2026", "30/09/2026")
-        root, inbox, moved, errors, _mcc, cc_errors, manifest, parked = self._run({"LCA_CTA_CTE_CRONO-1_1.pdf": text})
-        self.assertEqual((moved, cc_errors, parked), (0, [], []))
-        self.assertEqual(len(errors), 1)
-        self.assertIn("·5551", errors[0])
-        self.assertIn("santander_ignored_cartola_accounts", errors[0])
-        self.assertNotIn("05555", errors[0])
-        self.assertTrue((inbox / "LCA_CTA_CTE_CRONO-1_1.pdf").is_file())
-        self.assertEqual(manifest["checking_pdfs"], [])
-
-    def test_linea_credito_cartola_of_an_unknown_account_fails(self) -> None:
-        text = _cartola_text("CTA CTE CREDITO", "0-010-00-09999-9", "4", "31/12/2025", "28/01/2026")
-        _root, inbox, moved, errors, *_rest = self._run({"LCA_CTA_CTE_X-1_2.pdf": text})
-        self.assertEqual(moved, 0)
-        self.assertEqual(len(errors), 1)
-        self.assertIn("santander_linea_credito_account", errors[0])
-        self.assertTrue((inbox / "LCA_CTA_CTE_X-1_2.pdf").is_file())
+    def test_a_cartola_of_another_account_is_filed_with_its_number_in_the_name(self) -> None:
+        checking = _cartola_text("CUENTA CORRIENTE ML", "0-000-00-05555-1", "7", "31/08/2026", "30/09/2026")
+        linea = _cartola_text("CTA CTE CREDITO", "0-010-00-09999-9", "4", "31/12/2025", "28/01/2026")
+        root, _inbox, moved, errors, _mcc, cc_errors, manifest, parked = self._run({"LCA_CTA_CTE_CRONO-1_1.pdf": checking, "LCA_CTA_CTE_X-1_2.pdf": linea})
+        self.assertEqual((moved, errors, cc_errors, parked), (2, [], [], []))
+        self.assertEqual(manifest["checking_pdfs"], ["cartolas-cuenta-corriente/2026-09-30 cartola cuenta corriente 05555 7.pdf"])
+        self.assertTrue((root / "cartolas-linea-credito" / "2026-01-28 cartola linea credito 09999 4.pdf").is_file())
 
     def test_fetcher_disambiguated_name_is_classified_by_text(self) -> None:
         text = _cartola_text("CUENTA CORRIENTE ML", "0-000-00-01234-5", "117", "30/09/2026", "30/10/2026")
@@ -317,6 +306,14 @@ class DecryptInboxTest(unittest.TestCase):
             self.assertEqual(calls, [("TC_NAC-1_2.pdf", "wrong"), ("TC_NAC-1_2.pdf", "right")])
 
 
+class CardLast4Test(unittest.TestCase):
+    def test_masked_and_printed_in_full(self) -> None:
+        self.assertEqual(mod.peek_last4("NUMERO DE TARJETA XXXX XXXX XXXX 4141"), "4141")
+        self.assertEqual(mod.peek_last4("Numero tarjeta XXXXXXXXXXXX4343"), "4343")
+        self.assertEqual(mod.peek_last4("Nº DE TARJETA DE CRÉDITO\nTITULAR\n0000 1111 2222 4141\n"), "4141")
+        self.assertIsNone(mod.peek_last4("CONTRATO DE TARJETA DE CRÉDITO\n2024 2025"))
+
+
 class VistaConfiguredAccountTest(unittest.TestCase):
     def _run(self, configured: str, printed: str):
         tmp = tempfile.TemporaryDirectory()
@@ -331,8 +328,7 @@ class VistaConfiguredAccountTest(unittest.TestCase):
             "VISTA_DIR": root / "cartolas-cuenta-vista",
             "OTHER_ACCOUNTS_DIR": root / "cartolas-otras-cuentas",
             "resolve_inbox_dir": lambda: inbox,
-            "SANTANDER_CUENTA_VISTA_ACCOUNT": configured,
-            "IGNORED_CARTOLA_ACCOUNTS": {"007000000099"},
+            "_ORGANIZE_IDENTIFIERS": {"santander_cuenta_vista_account": configured, "santander_ignored_cartola_accounts": ["007000000099"]},
             "_CLAIMED_THIS_RUN": set(),
             "_RUN_ERRORS": [],
         }
@@ -355,12 +351,10 @@ class VistaConfiguredAccountTest(unittest.TestCase):
         self.assertEqual((moved, errors), (1, []))
         self.assertTrue((root / "cartolas-cuenta-vista" / "2026-09-30 cartola cuenta vista.pdf").is_file())
 
-    def test_other_vista_account_fails_and_stays_when_one_is_configured(self) -> None:
-        _root, pdf, moved, errors = self._run("007000000011", "0-070-00-00005-5")
-        self.assertEqual(moved, 0)
-        self.assertEqual(len(errors), 1)
-        self.assertIn("·0055", errors[0])
-        self.assertTrue(pdf.is_file())
+    def test_other_vista_account_is_filed_with_its_number_in_the_name(self) -> None:
+        root, _pdf, moved, errors = self._run("007000000011", "0-070-00-00005-5")
+        self.assertEqual((moved, errors), (1, []))
+        self.assertTrue((root / "cartolas-cuenta-vista" / "2026-09-30 cartola cuenta vista 00005.pdf").is_file())
 
     def test_ignored_vista_compared_by_digits_is_parked(self) -> None:
         root, _pdf, moved, errors = self._run("007000000011", "0-070-00-00009-9")
@@ -451,7 +445,6 @@ class InboxRunTest(unittest.TestCase):
             "resolve_inbox_dir": lambda: inbox,
             "pdftotext_layout": layout_text,
             "statement_pdf_passwords_to_try": lambda path: list(passwords),
-            "load_repo_dotenv": lambda: None,
         }
         saved = {k: getattr(mod, k) for k in patches}
         for k, v in patches.items():
@@ -461,7 +454,7 @@ class InboxRunTest(unittest.TestCase):
         try:
             with mock.patch.object(sys, "argv", argv), mock.patch(
                 "cc_pdf_qpdf.statement_pdf_passwords_to_try", return_value=["synthetic-wrong-1"]
-            ), mock.patch("cc_pdf_qpdf.load_repo_dotenv", return_value=None):
+            ):
                 with contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(io.StringIO()):
                     code = mod.main()
         finally:
@@ -486,13 +479,13 @@ class InboxRunTest(unittest.TestCase):
         self.assertTrue(manifest["errors"][0].startswith("DOC_NUEVO-1_2.pdf: no rule places it"))
         self.assertEqual(sorted(p.name for p in inbox.iterdir()), ["DOC_NUEVO-1_2.pdf"])
 
-    def test_a_pdf_no_configured_password_opens_fails_with_the_password_variables(self) -> None:
+    def test_a_pdf_no_password_opens_fails_naming_where_the_rut_is(self) -> None:
         _root, inbox, code, _manifest = self._run(
             lambda root, inbox: _encrypted_pdf(inbox / "TC_NAC-9_9.pdf", CARD_STATEMENT, "synthetic-right")
         )
         self.assertEqual(code, 1)
         self.assertTrue((inbox / "TC_NAC-9_9.pdf").is_file())
-        self.assertIn("SANTANDER_CC_STATEMENT_PDF_PASSWORD", self.stderr)
+        self.assertIn("santander-fetch.json", self.stderr)
 
     def test_an_encrypted_mailed_statement_is_decrypted_and_filed(self) -> None:
         _root, inbox, code, manifest = self._run(
@@ -512,15 +505,46 @@ class InboxRunTest(unittest.TestCase):
         self.assertEqual(mod.inbox_statement_issuer("2026-10-28 155000000.pdf"), mod.ISSUER_SANTANDER)
         self.assertEqual(mod.inbox_statement_issuer("TC_NAC-1_2.pdf"), mod.ISSUER_SANTANDER)
 
-    def test_a_lider_statement_of_a_card_missing_from_lider_filename_last4s_fails_naming_the_key(self) -> None:
+    def _lider_run(self, build, registry: Path, *, dry_run: bool = False):
+        with mock.patch.object(mod.cc_cards, "CC_CARDS_PATH", registry), mock.patch.object(
+            mod.cc_cards, "LIDER_FILENAME_LAST4S", ["4343"]
+        ):
+            result = self._run(build, dry_run=dry_run)
+            return (*result, list(mod.cc_cards.LIDER_FILENAME_LAST4S))
+
+    def test_a_new_lider_card_joins_the_registry_when_its_statement_is_filed(self) -> None:
         lines = [ln.replace("4343", "4344") for ln in LIDER_STATEMENT]
-        _root, inbox, code, manifest = self._run(lambda root, inbox: _text_pdf(inbox / "lider-2026-10-28 155000000.pdf", lines))
-        self.assertEqual(code, 1)
-        self.assertEqual(manifest["credit_card_pdfs"], [])
-        self.assertEqual(len(manifest["errors"]), 1)
-        self.assertIn("lider_filename_last4s", manifest["errors"][0])
-        self.assertIn("·4344", manifest["errors"][0])
-        self.assertTrue((inbox / "lider-2026-10-28 155000000.pdf").is_file())
+        with tempfile.TemporaryDirectory() as tmp:
+            registry = Path(tmp) / "cc-cards.json"
+            build = lambda root, inbox: _text_pdf(inbox / "lider-2026-10-28 155000000.pdf", lines)  # noqa: E731
+            self.assertEqual(self._lider_run(build, registry, dry_run=True)[4], ["4343"])
+            self.assertFalse(registry.exists())
+            _root, _inbox, code, manifest, listed = self._lider_run(build, registry)
+            self.assertEqual((code, manifest["errors"], listed), (0, [], ["4343", "4344"]))
+            self.assertEqual(manifest["credit_card_pdfs"], ["credit-card-statements/4344/clp/2026-10-26 estado de cuenta tarjeta 4344.pdf"])
+            self.assertEqual(json.loads(registry.read_text(encoding="utf-8")), {"lider_filename_last4s": ["4344"]})
+
+            registry.write_text(json.dumps({"additional_card_last4s": ["4999"], "lider_filename_last4s": ["4343"]}), encoding="utf-8")
+            self._lider_run(build, registry)
+            self.assertEqual(
+                json.loads(registry.read_text(encoding="utf-8")),
+                {"additional_card_last4s": ["4999"], "lider_filename_last4s": ["4343", "4344"]},
+            )
+
+    def test_a_lider_statement_of_a_card_with_santander_statements_is_not_filed(self) -> None:
+        lines = [ln.replace("4343", "4344") for ln in LIDER_STATEMENT]
+
+        def build(root, inbox):
+            (root / "credit-card-statements" / "4344" / "clp").mkdir(parents=True)
+            _text_pdf(inbox / "lider-2026-10-28 155000000.pdf", lines)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            registry = Path(tmp) / "cc-cards.json"
+            _root, inbox, code, manifest, listed = self._lider_run(build, registry)
+            self.assertEqual((code, manifest["credit_card_pdfs"], listed), (1, [], ["4343"]))
+            self.assertIn("·4344", manifest["errors"][0])
+            self.assertTrue((inbox / "lider-2026-10-28 155000000.pdf").is_file())
+            self.assertFalse(registry.exists())
 
     def test_a_santander_statement_of_a_card_listed_as_lider_fails_naming_the_key(self) -> None:
         lines = [ln.replace("4141", "4343") for ln in CARD_STATEMENT]
@@ -551,18 +575,15 @@ class InboxRunTest(unittest.TestCase):
             (inbox / "LCA_CTA_CTE_CRONO-5_6.pdf").write_text(
                 "CUENTA CORRIENTE ML\n0-000-00-01234-5\nDETALLE DE MOVIMIENTOS\n01/09 Traspaso 12.345 987.654\n", encoding="utf-8"
             )
-            (inbox / "LCA_CTA_CTE_CRONO-7_8.pdf").write_text(
-                _cartola_text("CUENTA CORRIENTE ML", "0-000-00-05555-1", "7", "31/08/2026", "30/09/2026"), encoding="utf-8"
-            )
             _text_pdf(inbox / "TC_NAC-3_4.pdf", ["ESTADO DE CUENTA NACIONAL DE TARJETA DE CREDITO", "sin fecha ni tarjeta impresa"])
 
         _root, inbox, code, _manifest = self._run(build)
         self.assertEqual(code, 1)
         self.assertEqual(
             sorted(p.name for p in inbox.glob("*.pdf")),
-            ["LCA_CTA_CTE_CRONO-5_6.pdf", "LCA_CTA_CTE_CRONO-7_8.pdf", "SCAN-1_2.pdf", "TC_NAC-3_4.pdf"],
+            ["LCA_CTA_CTE_CRONO-5_6.pdf", "SCAN-1_2.pdf", "TC_NAC-3_4.pdf"],
         )
-        self.assertEqual(self.stderr.count("ERROR:"), 4)
+        self.assertEqual(self.stderr.count("ERROR:"), 3)
 
 
 if __name__ == "__main__":

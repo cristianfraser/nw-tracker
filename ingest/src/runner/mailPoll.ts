@@ -119,15 +119,17 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
   // A transfer to or from the checking account is mailed the moment it is made; its movement is
   // written from the mail (the settles) until the bank's feed lists it.
   const transfers = plan.unit("transfers", [imports], async (y) => {
+    // A receipt books its own deposit; the sources poll follows the ones on file.
+    const deposits = (await mailCommand(y, "term-deposit-mails", A.termDepositMails, o.dryRun ? "dry" : "run"))?.result.inserted ?? 0;
     const sent = await mailCommand(y, "transfer-mails", A.transferMails, o.dryRun ? "dry" : "run");
     if (sent == null && o.solo !== "transfers") {
       skipAtom(y, A.transferNoticesSettle, o.dryRun ? "dry" : "run", NOT_DUE);
       skipAtom(y, A.incomingWiresSettle, o.dryRun ? "dry" : "run", NOT_DUE);
-      return 0;
+      return deposits;
     }
     const settledTransfers = await settleStep(y, o.dryRun, A.transferNoticesSettle);
     const settledWires = await settleStep(y, o.dryRun, A.incomingWiresSettle);
-    return (sent?.result.inserted ?? 0) + (settledTransfers.result.inserted ?? 0) + (settledWires.result.inserted ?? 0);
+    return deposits + (sent?.result.inserted ?? 0) + (settledTransfers.result.inserted ?? 0) + (settledWires.result.inserted ?? 0);
   }, 0);
 
   // A utility bill is stored the minutes it is mailed; the stored bills are followed again when

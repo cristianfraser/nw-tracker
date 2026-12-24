@@ -8,7 +8,7 @@ import { receiptsStagingDir } from "../email/santanderDocs.js";
  * stages each mail's body text as JSON (`receipt-<message id>.json`): «Pago Deuda Nacional TCR»
  * (the peso debt: `Monto del pago`) and «Comprobante Pago (abono) de la deuda facturada en
  * dolares» (the dollar debt: `Equivalente en pesos`, the exact checking debit, plus the dollars).
- * Both print the real payment day as «con fecha dd/mm/yyyy» (or dd-mm-yyyy) and the card as
+ * Both print the account the money left (a card can be paid from any), the real payment day as «con fecha dd/mm/yyyy» (or dd-mm-yyyy) and the card as
  * «**** 1234».
  */
 
@@ -49,15 +49,19 @@ export function santanderPaymentReceiptPayload(staged: StagedPaymentReceipt): Ca
   const card = /\*[* ]*(\d{4})\b/.exec(text);
   const card_last4 = card ? card[1]! : null;
 
+  const account = /N\S{0,2} de cuenta:?\s*([\d-]+\d)/i.exec(text);
+  if (!account) throw new Error(`Receipt without the account it was paid from: "${staged.subject}" (${staged.message_id})`);
+  const account_number = account[1]!.replace(/-/g, "");
+
   const clp = /Monto del pago:\s*\$?\s*([\d.]+)/i.exec(text);
   if (clp) {
-    return { issuer: "santander", paid_on, debt_currency: "clp", amount_clp: parseReceiptPesos(clp[1]!), amount_usd: null, card_last4 };
+    return { issuer: "santander", account_number, paid_on, debt_currency: "clp", amount_clp: parseReceiptPesos(clp[1]!), amount_usd: null, card_last4 };
   }
   const pesos = /Equivalente en pesos\s*\$\s*([\d.]+)/i.exec(text);
   const usd = /Monto pagado \(abono\)\s*USD\s*([\d.,]+)/i.exec(text);
   if (pesos) {
     const amount_usd = usd ? Number(usd[1]!.replace(/\./g, "").replace(",", ".")) : null;
-    return { issuer: "santander", paid_on, debt_currency: "usd", amount_clp: parseReceiptPesos(pesos[1]!), amount_usd, card_last4 };
+    return { issuer: "santander", account_number, paid_on, debt_currency: "usd", amount_clp: parseReceiptPesos(pesos[1]!), amount_usd, card_last4 };
   }
   throw new Error(`Receipt without a recognisable amount: "${staged.subject}" (${staged.message_id})`);
 }

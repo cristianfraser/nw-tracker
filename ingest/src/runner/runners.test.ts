@@ -48,8 +48,10 @@ describe("runSourcesPoll, full profile", () => {
       "server-task cc_bank_cupo_check",
       "server-task mortgage_card_match_check",
       "import:transfer-mails",
+      "import:term-deposits",
       "server-task transfer_notices_settle",
       "server-task incoming_wires_settle",
+      "server-task term_deposits_settle",
       "import:payment-receipt-mails",
       "import:utility-bills",
       "server-task utility_bills_settle",
@@ -214,7 +216,7 @@ const HOURLY: HourlyPollOptions = {
   lanes: { parallel: false, parallelBankSessions: false },
 };
 
-const SETTLES = ["server-task transfer_notices_settle", "server-task incoming_wires_settle"];
+const SETTLES = ["server-task transfer_notices_settle", "server-task incoming_wires_settle", "server-task term_deposits_settle"];
 const TAIL = ["track:shipments", "import:fintual-wallet --apply", "fetch:santander-promos"];
 
 describe("runSourcesPoll, regular profile", () => {

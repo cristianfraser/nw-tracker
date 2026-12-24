@@ -1,5 +1,5 @@
 import { minorAmountSql } from "./moneySql.js";
-import { isCartolaDesdeBoundaryPhantomMonth, ymCompare } from "./calendarMonth.js";
+import { isCartolaDesdeBoundaryPhantomMonth } from "./calendarMonth.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
 import type { RetiredMovementAdoption } from "./flows/flowAdoption.js";
 import { deleteMovements, TaxSettlementRepointError } from "./movementWrites.js";
@@ -36,6 +36,7 @@ import {
   type CheckingLedgerAnchorAt,
 } from "./checkingCartolaLedgerGuard.js";
 import { countExistingCartolaMovementsForMonth } from "./checkingCartolaMonthRecord.js";
+import { cartolaImportOrder } from "./checkingCartolaImportOrder.js";
 import { cartolaCashAccountId } from "./movementBalanceCashAccounts.js";
 import type { ImportFlowItem, SkippedImportFlowItem } from "./checkingPartialMovementsImport.js";
 import { describeRestatementCarry, restatementCarryIsEmpty, restatementIdentityHook, type RestatementCarry } from "./checkingRestatementHook.js";
@@ -498,16 +499,15 @@ export function importCartolaList(
   // The anchor a cartola of this run derived (it starts the history): the run's next cartolas are
   // checked against it, and `finishCartolaImportRun` writes it.
   let runAnchor: CheckingLedgerAnchorAt | null = null;
-  // Oldest month first, whatever order the feeder read the documents in (a stable sort: one
-  // month's documents keep their order): the guard checks each month against the ones before it.
-  const ordered = [...cartolas].sort((a, b) => ymCompare(a.cartola.period_month, b.cartola.period_month));
-  for (const { cartola, label } of ordered) {
-    if (isPhantomBoundaryCartolaSlice(cartola)) {
-      console.log(
-        `  skip phantom boundary month ${cartola.period_month} (${cartola.source_file}, 0 movements)`
-      );
-      continue;
-    }
+  const real = cartolas.filter(({ cartola }) => {
+    const phantom = isPhantomBoundaryCartolaSlice(cartola);
+    if (phantom) console.log(`  skip phantom boundary month ${cartola.period_month} (${cartola.source_file}, 0 movements)`);
+    return !phantom;
+  });
+  const onFileFirst = db
+    .prepare(`SELECT MIN(period_month) AS month FROM checking_cartola_imports WHERE account_id = ?`)
+    .get(accountId) as { month: string | null };
+  for (const { cartola, label } of cartolaImportOrder(real, onFileFirst.month)) {
     // A month on file is written again only when the file replaces it: forced (`forceReimport`;
     // with `forceSameFileOnly`, only a month whose record names this document), or, for a document
     // covering part of a month, fuller (`cartolaImportShouldReplaceExisting`). Then it is a diff

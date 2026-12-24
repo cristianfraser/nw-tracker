@@ -27,6 +27,15 @@ spec.loader.exec_module(mod)
 import cc_statement_reconcile as reconcile  # noqa: E402  (on the path the parser module set)
 
 
+class CreditReadTwiceTest(unittest.TestCase):
+    def test_a_credit_whose_label_the_vertical_text_lost_is_the_table_s_row(self) -> None:
+        base = {"transaction_date": "04/07/2031", "amount_usd": -7.25, "country": "GB", "layout": "international_usd"}
+        rows = mod._merge_intl_parsed_rows(
+            [{**base, "merchant": "CIUDAD CLIENTE"}], [{**base, "merchant": "NOTA DE CREDITO"}]
+        )
+        self.assertEqual([r["merchant"] for r in rows], ["NOTA DE CREDITO"])
+
+
 class StatementIssuerTest(unittest.TestCase):
     """A statement's issuer comes from where it came from (its filed path, or the uploading account), never its text."""
 

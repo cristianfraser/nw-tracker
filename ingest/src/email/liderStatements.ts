@@ -4,7 +4,7 @@
  * The bank mails the monthly statement from estadodecuenta@correo.tarjetaliderbci.cl (subject
  * «Estado de Cuenta Tarjeta Lider Bci Visa») a day or two after the ~26th close. The statement is
  * a PDF attachment encrypted with the RUT's last 4 digits — the inbox organizer decrypts it
- * (`LIDER_CC_STATEMENT_PDF_PASSWORD`) — and some months the mail also carries an «Inserto
+ * (the RUT's last four digits, `cc_pdf_qpdf.py`) — and some months the mail also carries an «Inserto
  * Seguros.pdf» insurance insert that must NEVER reach the inbox: the organizer fails the run on a
  * PDF no rule places. The statement is the attachment whose filename
  * is a bare number, and that filter is a hard expectation — any other attachment shape is an

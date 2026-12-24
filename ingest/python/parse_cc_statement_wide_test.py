@@ -248,5 +248,45 @@ class SantanderClpReadingsMergeTest(unittest.TestCase):
         )
 
 
+MAILED_STATEMENT = """XXXX XXXX XXXX 4141
+08/11/2018 $ 300.000 08/11/2018 Banco $ 300.000
+2. PERIODO ACTUAL
+1. TOTAL OPERACIONES $ 910.000
+SANTIAGO 24/10/2018 TIENDA UNO $ 10.000
+25/10/2018 TIENDA GRANDE $ 900.000
+31/10/2018 MONTO CANCELADO $ -50.000
+3. CARGOS, COMISIONES, IMPUESTOS Y ABONOS $ 600.146
+11001SANTIAG 26/10/2018 IMPTO. DECRETO LEY 3475 TIENDA 0,066 % $ 200
+2. PERIODO ACTUAL
+27/10/2018 TRASPASO A DEUDA NACIONAL $ 600.000
+27/10/2018 REVERSO DE INTERESES $ -50
+4. INFORMACION COMPRAS EN CUOTAS EN EL PERIODO $ 90.000
+28/10/2018 TIENDA DOS TCOM 2 03 CUOTAS, TASA 3,01 % $ 240.000 $ 270.000 $ 90.000
+"""
+
+
+class MailedStatementTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.rows = {r["merchant"].split("  ")[0]: r for r in mod.parse_wide_document(MAILED_STATEMENT)}
+
+    def test_the_payment_coupon_is_no_purchase(self) -> None:
+        self.assertEqual([m for m in self.rows if m.startswith("$") or "Banco" in m], [])
+        self.assertEqual(len(self.rows), 7)
+
+    def test_a_line_states_the_section_it_is_printed_in(self) -> None:
+        section3 = {m: r["amount_clp"] for m, r in self.rows.items() if r["layout"] == "compact_cargos_charge"}
+        self.assertEqual(sorted(section3.values()), [-50, 200, 600000])
+        self.assertEqual(self.rows["TIENDA GRANDE"]["amount_clp"], 900000)
+        self.assertEqual(self.rows["MONTO CANCELADO"]["amount_clp"], -50000)
+
+    def test_a_new_plan_with_no_cuota_index(self) -> None:
+        row = self.rows["TIENDA DOS TCOM 2"]
+        self.assertEqual(row["layout"], "wide_master_tcom_cuotas_tasa")
+        self.assertEqual(
+            (row["amount_clp"], row["monto_total_a_pagar_clp"], row["valor_cuota_mensual_clp"], row["nro_cuota_total"]),
+            (240000, 270000, 90000, 3),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

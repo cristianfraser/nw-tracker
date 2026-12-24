@@ -9,6 +9,7 @@ import {
   DB_BACKUP_MAX_SNAPSHOT_AGE_MS,
   DB_BACKUP_SNAPSHOT_HEADER,
   archiveFileName,
+  backupInbox,
   backupSubject,
   buildBackupMessage,
   pickSnapshot,
@@ -22,6 +23,15 @@ import {
 
 const NOW = Date.UTC(2030, 4, 20, 22, 0, 0);
 const HOUR = 3_600_000;
+
+describe("backupInbox", () => {
+  const inbox = (address: string, provider: "gmail" | "proton") => ({ address, provider, keychain_service: "s", host: "h", port: 1 });
+
+  it("is the first inbox, which must be Gmail", () => {
+    expect(backupInbox([inbox("a@example.com", "gmail"), inbox("b@example.com", "proton")]).address).toBe("a@example.com");
+    expect(() => backupInbox([inbox("b@example.com", "proton"), inbox("a@example.com", "gmail")])).toThrow(/list a Gmail inbox first/);
+  });
+});
 
 describe("pickSnapshot", () => {
   it("takes the newest stamped snapshot of any label", () => {

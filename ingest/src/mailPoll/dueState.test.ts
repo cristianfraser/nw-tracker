@@ -44,7 +44,7 @@ describe("dueAtoms", () => {
   });
 
   it("is due when it never ran, or when new mail matched", () => {
-    const state = noteMatches({ ...emptyMailDueState(), last_ok: { "santander-docs": minutesAgo(1) } }, new Map([["santander-docs", [4, 5, 4]]]), NOW);
+    const state = noteMatches({ ...emptyMailDueState(), last_ok: { "santander-docs": minutesAgo(1) } }, new Map([["santander-docs", ["a@x 4", "a@x 5", "a@x 4"]]]), NOW);
     expect(dueAtoms(state, NOW, ["santander-docs", "lider-boletas"])).toEqual([
       { atom: "santander-docs", reason: "new mail (2)" },
       { atom: "lider-boletas", reason: "never ran in the mail poll" },
@@ -53,13 +53,13 @@ describe("dueAtoms", () => {
 });
 
 describe("markAtomRan", () => {
-  const matched = noteMatches(emptyMailDueState(), new Map([["santander-docs", [7]]]), NOW);
+  const matched = noteMatches(emptyMailDueState(), new Map([["santander-docs", ["a@x 7"]]]), NOW);
 
   it("a good run clears the matches and records the run", () => {
     const after = markAtomRan(matched, "santander-docs", true, NOW);
     expect(after.matched["santander-docs"]).toBeUndefined();
     expect(after.last_ok["santander-docs"]).toBe(NOW.toISOString());
-    expect(after.handled_uids["santander-docs"]).toEqual([{ uid: 7, at: NOW.toISOString() }]);
+    expect(after.handled["santander-docs"]).toEqual([{ mail: "a@x 7", at: NOW.toISOString() }]);
     expect(dueAtoms(after, NOW, ["santander-docs"])).toEqual([]);
   });
 
@@ -75,9 +75,9 @@ describe("markAtomRan", () => {
     expect(recovered.failed_at["santander-docs"]).toBeUndefined();
   });
 
-  it("forgets handled UIDs after the memory window", () => {
+  it("forgets handled mail after the memory window", () => {
     const after = markAtomRan(markAtomRan(matched, "santander-docs", true, NOW), "santander-docs", true, new Date(NOW.getTime() + 21 * 60_000));
-    expect(after.handled_uids["santander-docs"]).toEqual([]);
+    expect(after.handled["santander-docs"]).toEqual([]);
   });
 });
 
@@ -95,11 +95,11 @@ describe("a run's start", () => {
 });
 
 describe("noteMatches", () => {
-  it("merges and dedupes UIDs and keeps the earliest since", () => {
-    const first = noteMatches(emptyMailDueState(), new Map([["broker-fetch", [9, 3]]]), NOW);
+  it("merges and dedupes mail and keeps the earliest since", () => {
+    const first = noteMatches(emptyMailDueState(), new Map([["broker-fetch", ["a@x 9", "a@x 3"]]]), NOW);
     const later = new Date(NOW.getTime() + 120_000);
-    const second = noteMatches(first, new Map([["broker-fetch", [3, 11]]]), later);
-    expect(second.matched["broker-fetch"]).toEqual({ since: NOW.toISOString(), uids: [3, 9, 11] });
+    const second = noteMatches(first, new Map([["broker-fetch", ["a@x 3", "a@x 11"]]]), later);
+    expect(second.matched["broker-fetch"]).toEqual({ since: NOW.toISOString(), mails: ["a@x 9", "a@x 3", "a@x 11"] });
   });
 });
 
@@ -108,8 +108,14 @@ describe("state file", () => {
     expect(readMailDueState()).toEqual(emptyMailDueState());
   });
 
+  it("the one-inbox state of version 1 reads as empty, so every command is due once", () => {
+    writeMailDueState(emptyMailDueState());
+    fs.writeFileSync(mailDueStateFile(), JSON.stringify({ version: 1, uid_validity: "1", through_uid: 9 }));
+    expect(readMailDueState()).toEqual(emptyMailDueState());
+  });
+
   it("round-trips, leaving no temp file", () => {
-    const state = noteMatches(emptyMailDueState(), new Map([["utility-bills", [2]]]), NOW);
+    const state = noteMatches(emptyMailDueState(), new Map([["utility-bills", ["a@x 2"]]]), NOW);
     writeMailDueState(state);
     expect(readMailDueState()).toEqual(state);
     expect(fs.readdirSync(path.dirname(mailDueStateFile()))).toEqual(["probe.json"]);

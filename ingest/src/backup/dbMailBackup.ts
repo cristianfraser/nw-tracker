@@ -12,6 +12,7 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { planSnapshotRetention } from "nw-tracker-contracts/formats/snapshotRetention";
+import type { MailInbox } from "../email/emailConfig.js";
 
 /** The Gmail label (an IMAP mailbox) the copies live in; created on the first send. */
 export const DB_BACKUP_LABEL = "nw-tracker-backups";
@@ -207,4 +208,14 @@ export function planBackupPruning(stored: readonly StoredBackup[], todayYmd: str
   const keep = [...firstByName.values()].filter((s) => keepNames.has(s.snapshotName));
   const keepUids = new Set(keep.map((s) => s.uid));
   return { keep, trash: stored.filter((s) => !keepUids.has(s.uid)) };
+}
+
+/** The inbox that keeps the backup: the first of the config, which must be Gmail (the copies go into one of its labels). */
+export function backupInbox(inboxes: readonly MailInbox[]): MailInbox {
+  const [inbox] = inboxes;
+  if (!inbox) throw new Error("db backup mail: no inbox configured");
+  if (inbox.provider !== "gmail") {
+    throw new Error(`db backup mail: the first inbox of email-fetch.json is ${inbox.address} (${inbox.provider}); list a Gmail inbox first for the backup`);
+  }
+  return inbox;
 }

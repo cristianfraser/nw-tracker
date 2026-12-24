@@ -6,11 +6,11 @@
  * before the request is taken (a service may re-use a still-valid code without mailing again); a
  * code that has expired after all is rejected by the page, loudly.
  *
- * The mailbox is the same Gmail the broker-mail poll reads (`cfraser/email-fetch.json`, Keychain
- * `nw-tracker-gmail`); nothing is written, marked or moved. The code itself is never logged.
+ * Every configured inbox is watched at once (`emailConfig.ts`), since the service may mail any of them;
+ * nothing is written, marked or moved. The code itself is never logged.
  */
-import { loadBrokerEmailConfig } from "./emailConfig.js";
-import { withImapSession } from "./imapSession.js";
+import { loadMailInboxes } from "./emailConfig.js";
+import { inboxConnector, withMailSession, type SessionInbox } from "./imapSession.js";
 import { searchSinceCandidates } from "./mailFetcher.js";
 import { mimeBodyToText } from "./mime.js";
 import { log } from "../log.js";
@@ -82,12 +82,15 @@ export async function waitForMailedCode(
 ): Promise<string> {
   const timeoutMs = opts.timeoutMs ?? 180_000;
   const pollMs = opts.pollMs ?? 5_000;
-  const config = loadBrokerEmailConfig();
+  const inboxes = loadMailInboxes().map(inboxConnector);
   // Outside the session: a rerun after a dropped connection keeps the original wait.
   const started = Date.now();
   const deadline = started + timeoutMs;
-  log(`${opts.label}: waiting for the code mail (${config.address}, up to ${Math.round(timeoutMs / 1000)} s)`);
-  return withImapSession(`${opts.label} code`, async (client) => {
+  log(`${opts.label}: waiting for the code mail (${inboxes.map((i) => i.address).join(", ")}, up to ${Math.round(timeoutMs / 1000)} s)`);
+  // The first inbox to hold the code ends the wait in the others; one that cannot be read only loses.
+  let found = false;
+  const watch = (inbox: SessionInbox): Promise<string> =>
+    withMailSession((session) => session.run(`${opts.label} code`, async (client) => {
     const lock = await client.getMailboxLock("INBOX");
     try {
       for (;;) {
@@ -130,13 +133,23 @@ export async function waitForMailedCode(
         if (picked) {
           const reused = picked.receivedAt.getTime() < opts.requestedAt.getTime() - CODE_MAIL_SLACK_MS;
           log(`${opts.label}: code mail received at ${picked.receivedAt.toISOString()}${reused ? " (before this request — a still-valid code re-used)" : ""}`);
+          found = true;
           return picked.code;
         }
+        if (found) throw new Error(`${opts.label}: the code arrived in another inbox`);
         if (Date.now() >= deadline) throw new Error(`${opts.label}: no code mail from ${opts.sender} arrived within ${Math.round(timeoutMs / 1000)} s of the request`);
         await new Promise((r) => setTimeout(r, pollMs));
       }
     } finally {
       lock.release();
     }
-  });
+    }), { inboxes: [inbox] });
+  try {
+    return await Promise.any(inboxes.map(watch));
+  } catch (err) {
+    // `Promise.any` wraps them; one inbox's failure is thrown as it is.
+    const errors = (err as AggregateError).errors as unknown[];
+    if (errors.length === 1) throw errors[0];
+    throw new Error(errors.map((e) => (e instanceof Error ? e.message : String(e))).join("; "));
+  }
 }

@@ -253,6 +253,7 @@ export const ATOMS = {
   /** The pairers' work over what is stored, whether or not a mail was sent (wave 3). */
   transferNoticesSettle: serverTaskAtom("transfer_notices_settle", ["checking-lines", "transfer-notices"], taskRunDry(ALL, "transfer_notices_settle", "Pair transfer notices"), ["checking-lines"]),
   incomingWiresSettle: serverTaskAtom("incoming_wires_settle", ["checking-lines", "transfer-notices"], taskRunDry(ALL, "incoming_wires_settle", "Book incoming wires")),
+  termDepositsSettle: serverTaskAtom("term_deposits_settle", ["checking-lines"], taskRunDry(ALL, "term_deposits_settle", "Mark term deposits")),
   utilityBillsSettle: serverTaskAtom("utility_bills_settle", ["card-lines", "checking-lines", "utility-bills"], {
     // The hourly poll never raises the overdue alarm (it is time-driven: the daily poll's).
     hourly: form(["hourly", "mail"], "Follow utility bills", "utility_bills_settle", "--no-alarms"),
@@ -279,6 +280,7 @@ export const ATOMS = {
     { id: "metlife-receipts", script: "import:metlife-receipts", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, needs: ["card-lines"], provides: ["metlife-receipts", "card-lines"] },
     runDry(MAILED, "MetLife receipts")
   ),
+  termDepositMails: defineAtom({ id: "term-deposit-mails", script: "import:term-deposits", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, needs: ["checking-lines"] }, runDry(MAILED, "Term deposit receipts")),
   /** Apple's mails, once the card lines they explain are in. Not a time-limited step: the default limit applies. */
   appleMailImport: defineAtom({ id: "apple-mail-import", script: "import:apple-mail", resource: "gmail", needs: ["apple-mail", "card-lines"] }, {
     run: form(MAILED, "Apple receipts"),

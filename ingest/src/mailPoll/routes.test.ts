@@ -56,6 +56,7 @@ describe("mail poll routes", () => {
     expect(streamsOf("utility-bills")).toEqual(utilityProviders().map(utilityStreamName));
     expect(streamsOf("utility-bills")).toContain("utility-bills/hoa_one/admin@hoa-two.test");
     expect(streamsOf("metlife-receipts")).toEqual(["metlife-receipts"]);
+    expect(streamsOf("term-deposit-mails")).toEqual(["term-deposits/santander"]);
     expect(streamsOf("shipment-mails")).toEqual(SHIPMENT_MAIL_SOURCES.map((s) => `shipment-mails/${s.slug}`));
   });
 

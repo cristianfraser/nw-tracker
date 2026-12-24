@@ -8,7 +8,7 @@
  * It deliberately only fetches ENVELOPES plus the short text preview — never attachments, and
  * never the full HTML body (~30KB of table markup per message carrying nothing the subject
  * lacks). Classification happens on the nw-tracker side (`brokerEmailParse.ts`), so this file
- * has one job: get the metadata out of Gmail and onto disk.
+ * has one job: get the metadata out of the inboxes and onto disk.
  *
  * Auth is an app password in the macOS Keychain, same as the bank logins. It is read at use and
  * never logged or written to disk.
@@ -19,7 +19,7 @@ import type { ImapFlow } from "imapflow";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { log, logStep } from "../log.js";
 import { readJsonStateFile } from "../stateFile.js";
-import { withImapSession } from "./imapSession.js";
+import type { InboxRef, MailSession } from "./imapSession.js";
 import { searchMailSince, withAllMail } from "./mailFetcher.js";
 import { mimeBodyToText } from "./mime.js";
 
@@ -41,21 +41,33 @@ export function resolveBrokerEmailStatePath(): string {
 }
 
 export type BrokerEmailState = {
-  /** Highest INTERNALDATE already scanned, ISO. Only newer mail is fetched next time. */
-  last_seen_at: string | null;
+  /** Per inbox, the date of the newest mail scanned (ISO). Only newer mail is fetched next time. */
+  inboxes: Record<string, string>;
   updated_at: string;
 };
 
-/** No file is «nothing scanned yet»; a corrupt one throws — read as none, the whole window is scanned again. */
-export function readBrokerEmailState(): BrokerEmailState | null {
-  return readJsonStateFile(resolveBrokerEmailStatePath()) as BrokerEmailState | null;
+/**
+ * No file is «nothing scanned yet»; a corrupt one throws — read as none, the whole window is scanned
+ * again. A file from when there was one inbox holds its date alone: it is the first inbox's.
+ */
+export function brokerEmailWatermark(inbox: InboxRef): string | null {
+  const state = readJsonStateFile(resolveBrokerEmailStatePath()) as BrokerEmailState | { last_seen_at: string | null } | null;
+  if (state === null) return null;
+  const own = "inboxes" in state ? state.inboxes[inbox.address] : undefined;
+  if (own !== undefined) return own;
+  return inbox.first && "last_seen_at" in state ? state.last_seen_at : null;
 }
 
-export function writeBrokerEmailState(lastSeenAt: string, nowIso: string): void {
-  fs.writeFileSync(
-    resolveBrokerEmailStatePath(),
-    `${JSON.stringify({ last_seen_at: lastSeenAt, updated_at: nowIso }, null, 2)}\n`,
-  );
+/**
+ * A one-inbox file's date is kept until `firstInbox` (the first of the config, when this run read it)
+ * has its own: a first run that left it out must not restart it from the floor.
+ */
+export function writeBrokerEmailState(newest: Readonly<Record<string, string>>, nowIso: string, firstInbox?: string): void {
+  const state = readJsonStateFile(resolveBrokerEmailStatePath()) as (Partial<BrokerEmailState> & { last_seen_at?: string | null }) | null;
+  const inboxes = { ...state?.inboxes, ...newest };
+  const legacy = firstInbox != null && inboxes[firstInbox] != null ? null : state?.last_seen_at;
+  const next = { inboxes, updated_at: nowIso, ...(legacy ? { last_seen_at: legacy } : {}) };
+  fs.writeFileSync(resolveBrokerEmailStatePath(), `${JSON.stringify(next, null, 2)}\n`);
 }
 
 export type FetchedEmail = {
@@ -72,7 +84,7 @@ export type FetchedEmail = {
  * for all senders (`OR FROM … FROM …`), since they share one watermark; each mail is attributed by
  * its own From.
  */
-export async function searchBrokerEmails(client: ImapFlow, since: Date): Promise<FetchedEmail[]> {
+export async function searchBrokerEmails(client: ImapFlow, since: Date, address: string): Promise<FetchedEmail[]> {
   const emails: FetchedEmail[] = [];
   await withAllMail(client, async () => {
     const uids = await searchMailSince(client, { or: BROKER_EMAIL_SENDERS.map((from) => ({ from })) }, since);
@@ -84,7 +96,8 @@ export async function searchBrokerEmails(client: ImapFlow, since: Date): Promise
       if (!sender) throw new Error(`broker mail ${msg.uid} «${String(envelope.subject ?? "")}» has no From address`);
       const bodyPart = msg.bodyParts?.get("text");
       emails.push({
-        message_id: String(envelope.messageId ?? msg.uid),
+        // A UID names a mail in one inbox only.
+        message_id: String(envelope.messageId ?? `uid-${msg.uid}-${address}`),
         sender,
         subject: String(envelope.subject ?? ""),
         snippet: mimeBodyToText(bodyPart ? bodyPart.toString("utf8") : ""),
@@ -95,45 +108,51 @@ export async function searchBrokerEmails(client: ImapFlow, since: Date): Promise
   return emails;
 }
 
+/** The mails newer than `watermark` (all of them when none drove the search), oldest first. */
+export function unseenBrokerEmails(found: readonly FetchedEmail[], watermark: Date | null): FetchedEmail[] {
+  return found.filter((e) => watermark == null || new Date(e.date).getTime() > watermark.getTime()).sort((a, b) => a.date.localeCompare(b.date));
+}
+
 /**
  * Fetch broker mail newer than the watermark.
  *
  * `sinceDays` is a floor for the very first run (no watermark yet) so it does not walk years of
  * archive; afterwards the watermark is what bounds it.
  */
-export async function fetchBrokerEmails(opts?: {
+export async function fetchBrokerEmails(session: MailSession, opts?: {
   sinceDays?: number;
   markSeen?: boolean;
 }): Promise<{ emails: FetchedEmail[]; file: string | null; newestAt: string | null }> {
-  const state = readBrokerEmailState();
-
   // An explicit --since overrides the watermark: it is how you re-read a window after changing
   // the parser, which is otherwise impossible once the watermark has moved past it.
   const explicitSince = opts?.sinceDays != null;
   const sinceDays = opts?.sinceDays ?? 7;
   const floor = new Date(Date.now() - sinceDays * 86_400_000);
-  const since = !explicitSince && state?.last_seen_at ? new Date(state.last_seen_at) : floor;
 
-  logStep(`e-mail — fetching broker mail since ${since.toISOString()}`);
-  const emails: FetchedEmail[] = [];
-  await withImapSession("broker mail", async (client) => {
-    // A rerun after a dropped connection reads the whole window again.
-    emails.length = 0;
-    emails.push(...(await searchBrokerEmails(client, since)));
+  // Each inbox has its own watermark: one left out of a run (`MailSession`) reads its mail next time.
+  const newest: Record<string, string> = {};
+  const byId = new Map<string, FetchedEmail>();
+  let fetched = 0;
+  const reads = await session.runAll("broker mail", async (client, inbox) => {
+    const watermark = explicitSince ? null : brokerEmailWatermark(inbox);
+    const since = watermark ? new Date(watermark) : floor;
+    logStep(`e-mail — fetching broker mail since ${since.toISOString()}`);
+    const found = await searchBrokerEmails(client, since, inbox.address);
+    // IMAP `SINCE` is day-granular: the search returns the watermark message's entire day, so
+    // without this every poll re-stages the newest message of the previous scan and it lands in
+    // two scan files. The importers collapse by Message-ID anyway; this keeps the staged corpus
+    // honest. Only applied when the watermark drove the search — an explicit --since is a
+    // deliberate re-read of the whole window.
+    return { inbox, found: found.length, emails: unseenBrokerEmails(found, watermark ? since : null) };
   });
-
-  // IMAP `SINCE` is day-granular: the search returns the watermark message's entire day, so
-  // without this every poll re-stages the newest message of the previous scan and it lands in
-  // two scan files. The importers collapse by Message-ID anyway; this keeps the staged corpus
-  // honest. Only applied when the watermark drove the search — an explicit --since is a
-  // deliberate re-read of the whole window.
-  const fetched = emails.length;
-  const watermarkMs = !explicitSince && state?.last_seen_at ? since.getTime() : null;
-  const fresh =
-    watermarkMs == null ? emails : emails.filter((e) => new Date(e.date).getTime() > watermarkMs);
-  emails.length = 0;
-  emails.push(...fresh);
-  emails.sort((a, b) => a.date.localeCompare(b.date));
+  for (const r of reads) {
+    fetched += r.found;
+    // An inbox with nothing new keeps its date (a one-inbox file's is written under its address).
+    const seen = r.emails[r.emails.length - 1]?.date ?? brokerEmailWatermark(r.inbox);
+    if (seen) newest[r.inbox.address] = seen;
+    for (const e of r.emails) if (!byId.has(e.message_id)) byId.set(e.message_id, e);
+  }
+  const emails = unseenBrokerEmails([...byId.values()], null);
   const newestAt = emails.length > 0 ? emails[emails.length - 1]!.date : null;
   log(
     `e-mail: ${emails.length} broker message(s)` +
@@ -149,7 +168,7 @@ export async function fetchBrokerEmails(opts?: {
   log(`e-mail: → ${file}`);
 
   // The watermark advances only once the scan is safely on disk.
-  if (opts?.markSeen !== false) writeBrokerEmailState(newestAt!, new Date().toISOString());
+  if (opts?.markSeen !== false) writeBrokerEmailState(newest, new Date().toISOString(), reads.find((r) => r.inbox.first)?.inbox.address);
 
   return { emails, file, newestAt };
 }

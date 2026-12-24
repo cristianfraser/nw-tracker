@@ -1,8 +1,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import type { IngestResult } from "nw-tracker-contracts";
+import { describe, expect, it, vi } from "vitest";
+import { IngestRequestError, type IngestResult } from "nw-tracker-contracts";
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
+import { RECEIPT_WAIT_NOTICE_DAYS, reportWaitingReceipts, sendPaymentReceipts, waitingReceiptNotices } from "./santander/sendPaymentReceipts.js";
 import { sendStaged } from "./stagedFiles.js";
 import { readStepResult, reportStepResult, STEP_RESULT_ENV } from "./stepResult.js";
 
@@ -49,6 +51,83 @@ describe("sendStaged", () => {
     });
     expect(out.exitCode).toBe(1);
     expect(fs.readdirSync(dir).sort()).toEqual(["a.json", "b.json"]);
+  });
+});
+
+describe("sendPaymentReceipts", () => {
+  const names = ["a.json", "b.json", "c.json"];
+  const details = { status: "synthesized", movement_id: 1, detail: "written" };
+  async function send(answers: Record<string, IngestResult | Error>) {
+    const { dir, files } = staging(names);
+    const reported: string[] = [];
+    const out = await sendPaymentReceipts(
+      files.map((file) => ({ file })),
+      {
+        send: async (d) => {
+          const answer = answers[path.basename(d.file)]!;
+          if (answer instanceof Error) throw answer;
+          return answer;
+        },
+        report: (d) => void reported.push(path.basename(d.file)),
+      }
+    );
+    return { out, reported, staged: fs.readdirSync(dir).filter((n) => n.endsWith(".json")).sort() };
+  }
+  const refusal = new IngestRequestError(422, { error: "undeclared_account", message: "no account declares ·0002" }, "");
+
+  it("a refused receipt and a conflict are problems of their own; the others are sent", async () => {
+    // A receipt applied before with another payload answers a conflict without details.
+    const { out, reported, staged } = await send({ "a.json": refusal, "b.json": result({ status: "conflict", message: "applied with another payload" }), "c.json": result({ details }) });
+    expect(out).toEqual({ exitCode: 1, problems: [expect.stringMatching(/^a\.json: .*undeclared_account/), "b.json: conflict — applied with another payload"], waiting: [], answeredAll: true });
+    expect(reported).toEqual(["c.json"]);
+    expect(staged).toEqual(["a.json", "b.json"]);
+  });
+
+  it("a server that does not answer stops it", async () => {
+    const { out, reported, staged } = await send({ "a.json": result({ details }), "b.json": new Error("down"), "c.json": result({ details }) });
+    expect(out).toEqual({ exitCode: 1, problems: [], waiting: [], answeredAll: false });
+    expect(reported).toEqual(["a.json"]);
+    expect(staged).toEqual(["b.json", "c.json"]);
+  });
+
+  it("a receipt waiting for the bank's document stays staged and fails nothing", async () => {
+    const waits = result({ retry: true, details: { status: "waiting_for_bank_document", movement_id: null, detail: "waits" } });
+    const { out, staged } = await send({ "a.json": result({ details }), "b.json": waits, "c.json": waits });
+    expect(out).toMatchObject({ exitCode: 0, problems: [], answeredAll: true });
+    expect(out.waiting.map((d) => path.basename(d.file))).toEqual(["b.json", "c.json"]);
+    expect(staged).toEqual(["b.json", "c.json"]);
+  });
+});
+
+describe("the notice of waiting receipts", () => {
+  const TODAY = "2026-09-20";
+  const receipt = (paid_on: string, name: string) => ({ file: `/staged/${name}.json`, payload: { paid_on, account_number: "0079990011" } });
+
+  it("is one per payment month, newest first, and leaves out those the bank may still list", () => {
+    const notices = waitingReceiptNotices(
+      [
+        receipt("2026-03-05", "a"),
+        receipt("2026-08-07", "b"),
+        receipt("2026-03-09", "c"),
+        receipt(addDaysIso(TODAY, -RECEIPT_WAIT_NOTICE_DAYS), "recent"),
+        receipt(addDaysIso(TODAY, -RECEIPT_WAIT_NOTICE_DAYS - 1), "late"),
+      ],
+      TODAY
+    );
+    expect(notices.map((n) => n.subject)).toEqual(["2026-09", "2026-08", "2026-03"]);
+    expect(notices[2]!.text).toMatch(/^2 card payment receipt\(s\).*2026-03-05 from account ·0011 \(a\.json\), 2026-03-09/);
+    expect(notices[0]!.text).not.toContain("recent");
+  });
+
+  it("closes once none waits: the family is judged with no notice", () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "nw-step-")), "1.json");
+    vi.stubEnv(STEP_RESULT_ENV, file);
+    try {
+      reportWaitingReceipts([], TODAY);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(readStepResult(file)).toEqual({ keyed_notices: { families: ["payment-receipt-waiting"], notices: [] } });
   });
 });
 

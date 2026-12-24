@@ -14,13 +14,16 @@
  * 2. Parse credit-card PDFs (per-PDF cache) → merged CSV. A statement whose parsed lines do not
  *    add up to what it prints is withheld from the CSV (its rows on file stay as they are): the
  *    pipeline goes on with the others and the step ends failed, naming it in its problems.
- * 3. Send the parsed statements (`card.statement`, canonical)
+ * 3. Send the parsed statements (`card.statement`, canonical).
  * 4. Checking cartolas (the ones the inbox filed plus the pending ones, or all with
- *    `--checking`: `cartolaSteps.ts`), the daily «ultimos movimientos» xlsx, the card-payment
- *    receipts, then the server tasks `synthetic_cc_payments_check` and `cc_payment_mirrors`
- * 5. Cuenta vista cartolas (filed plus pending, or all with `--cuenta-vista`)
- *    A cartola step's failure is deferred: the pipeline runs on and exits non-zero at the end.
+ *    `--checking`: `cartolaSteps.ts`), the daily «ultimos movimientos» xlsx
+ * 5. Cuenta vista cartolas (filed plus pending, or all with `--cuenta-vista`), then, once every bank
+ *    document of the run is in (a cuenta vista pays cards too), the card-payment receipts and the
+ *    server tasks `synthetic_cc_payments_check` and `cc_payment_mirrors`
  * 6. Grocery receipts
+ *
+ * A step's failure is deferred (`deferStepFailure`): the steps after it run on and the pipeline exits
+ * non-zero at the end. Only the organizer dying without its manifest stops it.
  *
  * Usage (repo root):
  *   npm run import:cfraser-inbox
@@ -43,13 +46,15 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { IngestTaskName } from "nw-tracker-contracts";
+import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { findFintualCertificadoInboxCsv } from "../fintual/certificadoInbox.js";
 import { listGroceryReceiptInboxFiles } from "../grocery/inbox.js";
 import { defaultStagingRoots, hasPendingGroceryReceipts } from "../grocery/stagedReceipts.js";
-import { resolveInboxDir, resolveRepoRoot } from "../paths.js";
+import { resolveCfraserDir, resolveInboxDir, resolveRepoRoot } from "../paths.js";
 import { readIngestScripts, stepCommandLine } from "../runner/steps.js";
 import { stagedCheckingMovementFiles } from "../santander/checkingMovements.js";
 import { listStagedReceiptFiles } from "../santander/paymentReceipts.js";
+import { reportWaitingReceipts } from "../santander/sendPaymentReceipts.js";
 import { loadRootDotenv } from "../rootDotenv.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
@@ -69,6 +74,11 @@ const BIN_PATH = [path.join(INGEST_DIR, "node_modules", ".bin"), path.join(INGES
 
 function hasFlag(name: string): boolean {
   return process.argv.includes(`--${name}`);
+}
+
+/** Whether a folder holds a PDF at any depth (a missing folder holds none). */
+function holdsPdf(dir: string): boolean {
+  return fs.existsSync(dir) && fs.readdirSync(dir, { recursive: true }).some((name) => /\.pdf$/i.test(String(name)));
 }
 
 function argValue(name: string): string | undefined {
@@ -120,6 +130,9 @@ async function main(): Promise<void> {
   const forceChecking = hasFlag("checking");
   const forceCuentaVista = hasFlag("cuenta-vista");
 
+  // A failure that does not stop the steps below: reported at the end.
+  let deferredFailureCode = 0;
+
   if (!skipFintualCert) {
     // A certificado dropped in the inbox is installed and reconciled against the cert accounts,
     // report only (ingest: `import:fintual-cert --from-inbox`; nothing to do without one). Run
@@ -131,14 +144,12 @@ async function main(): Promise<void> {
       const args = ["--from-inbox"];
       if (dryRun) args.push("--dry-run");
       const code = runStep(label, { script: "import:fintual-cert", args });
-      if (code !== 0) process.exit(code);
+      deferredFailureCode = deferStepFailure(deferredFailureCode, code);
     }
   } else {
     console.log("\n=== Fintual certificado CSV (skipped) ===");
   }
 
-  // A failure that does not stop the steps below: reported at the end.
-  let deferredFailureCode = 0;
   const filedAt = new Date().toISOString();
 
   let organizeManifest = emptyCfraserOrganizeManifest();
@@ -178,17 +189,24 @@ async function main(): Promise<void> {
     console.log("\n=== Organize PDFs (skipped) ===");
   }
 
-  if (!skipParse) {
+  // Without a card statement on file there is nothing to parse or import; statements the parser
+  // could not go through are not imported, and hold back no cartola.
+  let importCards = !skipCcImport;
+  if (!skipParse && !holdsPdf(path.join(resolveCfraserDir(), "credit-card-statements"))) {
+    console.log("\n=== Parse credit-card PDFs ===\nNo card statement on file.");
+    importCards = argValue("csv") != null && importCards;
+  } else if (!skipParse) {
     const code = runStep("Parse credit-card PDFs", { script: "parse:cc-pdfs", args: [] });
     if (code !== 0) {
       console.error(
         "Parse failed or left PDFs with 0 rows (see # WARN zero_rows in output). Fix parser or PDF, then retry."
       );
-      process.exit(code);
+      deferredFailureCode = deferStepFailure(deferredFailureCode, code);
+      importCards = false;
     }
     // A statement that does not reconcile fails only itself: the others import below, and the
     // step fails at the end with the withheld ones as its problems.
-    const withheld = withheldStatementProblems(parseReconciliationPath());
+    const withheld = code === 0 ? withheldStatementProblems(parseReconciliationPath()) : [];
     if (withheld.length > 0) {
       for (const p of withheld) console.error(`# WITHHELD: ${p}`);
       reportStepResult({ problems: withheld });
@@ -198,7 +216,7 @@ async function main(): Promise<void> {
     console.log("\n=== Parse credit-card PDFs (skipped) ===");
   }
 
-  if (!skipCcImport) {
+  if (importCards) {
     // Ingest sends the parsed statements (`card.statement`, canonical) and the server imports the
     // ones whose rows changed.
     const importArgs: string[] = [];
@@ -207,12 +225,12 @@ async function main(): Promise<void> {
     // npm ran the script in ingest/, as this does: a relative --csv was read from there.
     if (csv) importArgs.push(`--csv=${csv}`);
     const code = runStep("Import parsed credit-card statements (ingest)", { script: "import:cc-statements", args: importArgs });
-    if (code !== 0) process.exit(code);
+    deferredFailureCode = deferStepFailure(deferredFailureCode, code);
     // The import took this run's parses: they are accepted, and a later parser version keeps
     // them (python/cc_parse_acceptance.py). Only for the parse this run made, really imported.
-    if (!dryRun && !skipParse && !csv) {
+    if (code === 0 && !dryRun && !skipParse && !csv) {
       const accepted = runStep("Accept the imported statement parses", { script: "accept:cc-parses", args: [] });
-      if (accepted !== 0) process.exit(accepted);
+      deferredFailureCode = deferStepFailure(deferredFailureCode, accepted);
     }
   } else {
     console.log("\n=== Import parsed credit-card CSV (skipped) ===");
@@ -251,36 +269,8 @@ async function main(): Promise<void> {
       console.log(`\n=== ${label} ===\n=== Checking ultimos movimientos xlsx (none in inbox) ===`);
     } else {
       const code = runStep(label, { script: "import:checking-movements", args: dryRun ? ["--dry-run"] : [] });
-      if (code !== 0) process.exit(code);
+      deferredFailureCode = deferStepFailure(deferredFailureCode, code);
     }
-  }
-
-  // Santander CC payment receipts (staged by fetch:santander-docs): ingest sends each one
-  // (`card.payment_receipt`) and the server re-dates the checking debit from the bank's
-  // next-workday posting date to the real payment date, or synthesizes the payment when no feed
-  // has listed it yet. Runs AFTER the xlsx import so a same-run debit is re-dated the same night.
-  // Then the server's alarm for synthesized payments no bank feed ever listed — on every run,
-  // not only when a receipt is staged.
-  if (!hasFlag("skip-checking")) {
-    const label = `CC payments from Santander receipts (ingest)${dryRun ? " (dry run)" : ""}`;
-    if (listStagedReceiptFiles().length === 0) {
-      // What the command reports when nothing is staged.
-      console.log(`\n=== ${label} ===\nNo staged Santander payment receipts.`);
-      reportStepResult({ nothing_to_do: "no staged receipts" });
-    } else {
-      const receipts = runStep(label, { script: "import:santander-receipts", args: dryRun ? ["--dry-run"] : [] });
-      if (receipts !== 0) process.exit(receipts);
-    }
-    const overdue = await runTaskStep("Synthesized card payments without a bank listing", "synthetic_cc_payments_check", false);
-    if (overdue !== 0) process.exit(overdue);
-  }
-
-  // Checking↔CC payment mirrors: convert unblocked pairs into pago_tarjeta
-  // transfers dated at the card's credit date. Runs after the receipts step so a re-dated
-  // debit converts as a same-day pair in the same night.
-  if (!hasFlag("skip-checking")) {
-    const code = await runTaskStep(`Convert CC payment mirrors${dryRun ? " (dry run)" : ""}`, "cc_payment_mirrors", dryRun);
-    if (code !== 0) process.exit(code);
   }
 
   const inboxVistaPdfs = basenamesFromCfraserOrganizePaths(organizeManifest.cuenta_vista_pdfs);
@@ -301,6 +291,37 @@ async function main(): Promise<void> {
     console.log(
       "\n=== Import cuenta vista cartolas (skipped; pass --cuenta-vista or drop CM cartola in inbox) ==="
     );
+  }
+
+  // Santander CC payment receipts (staged by fetch:santander-docs): ingest sends each one
+  // (`card.payment_receipt`) and the server re-dates the checking debit from the bank's
+  // next-workday posting date to the real payment date, or synthesizes the payment when the bank's
+  // documents do not reach it yet. Runs AFTER every bank document of the run, so its debit is re-dated
+  // the same night.
+  // Then the server's alarm for synthesized payments missing from the bank's documents — on every
+  // run, not only when a receipt is staged.
+  if (!hasFlag("skip-checking")) {
+    const label = `CC payments from Santander receipts (ingest)${dryRun ? " (dry run)" : ""}`;
+    if (listStagedReceiptFiles().length === 0) {
+      // What the command reports when nothing is staged.
+      console.log(`\n=== ${label} ===\nNo staged Santander payment receipts.`);
+      reportStepResult({ nothing_to_do: "no staged receipts" });
+      if (!dryRun) reportWaitingReceipts([], chileDayOf(new Date()));
+    } else {
+      const receipts = runStep(label, { script: "import:santander-receipts", args: dryRun ? ["--dry-run"] : [] });
+      deferredFailureCode = deferStepFailure(deferredFailureCode, receipts);
+    }
+    const overdue = await runTaskStep("Synthesized card payments without a bank listing", "synthetic_cc_payments_check", false);
+    deferredFailureCode = deferStepFailure(deferredFailureCode, overdue);
+  }
+
+  // Checking↔CC payment mirrors: convert unblocked pairs into pago_tarjeta
+  // transfers dated at the card's credit date. Runs after the receipts step so a re-dated
+  // debit converts as a same-day pair in the same night. A receipt that failed holds no pair back:
+  // the full sources poll converts whatever this step did, and a mail-only install has no other pass.
+  if (!hasFlag("skip-checking")) {
+    const code = await runTaskStep(`Convert CC payment mirrors${dryRun ? " (dry run)" : ""}`, "cc_payment_mirrors", dryRun);
+    deferredFailureCode = deferStepFailure(deferredFailureCode, code);
   }
 
   // Grocery receipts (ingest: photo inbox → staged → OCR/parse → `store.receipt`): the Lider

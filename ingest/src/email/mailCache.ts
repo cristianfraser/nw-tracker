@@ -8,8 +8,8 @@
  * - The cache key is the archive's `dir` and `label` as slugs: every archive call already names both,
  *   and no two sources share the pair (a label is per sender, the dir per feature).
  * - An entry is the `ArchivedMail` as built before `keep`, so a changed `keep` still works.
- * - Entries are keyed by the mail's Message-ID. A mail without one is keyed by the mailbox's
- *   UIDVALIDITY and UID; a UIDVALIDITY change makes those few download again (harmless: their
+ * - Entries are keyed by the mail's Message-ID. A mail without one is keyed by the inbox's address
+ *   and the mailbox's UIDVALIDITY and UID; a UIDVALIDITY change makes those few download again (harmless: their
  *   `message_id` is `nomid-<hash of the raw source>`, `fallbackMessageId`, the same in
  *   every mailbox generation; entries cached before that keep the `uid-<uid>` they were built with).
  * - Last seen = the file's mtime, touched whenever a search returns the mail; an entry no search

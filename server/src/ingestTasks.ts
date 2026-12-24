@@ -24,6 +24,7 @@ import { listOverdueUnconfirmedSyntheticCcPayments } from "./santanderSyntheticC
 import { listOverdueUnconfirmedManualCardPayments } from "./ccManualPayments.js";
 import { checkMortgageCardMatches } from "./mortgagePaymentCardMatch.js";
 import { runLedgerIntegrityCheck } from "./ledgerIntegrity.js";
+import { settleTermDeposits } from "./termDeposits.js";
 import { createContribucionesBillsFromPayments } from "./contribucionesAutoBills.js";
 
 /** `alarms`: `utility_bills_settle` only (absent = true). `recheck_issuer`: `cc_bank_cupo_check` only. */
@@ -69,8 +70,9 @@ function ccPaymentMirrors(o: TaskOptions): TaskOutcome {
 }
 
 /**
- * Card payments synthesized from a receipt whose checking debit no bank feed listed by the
- * deadline, and card payments entered by hand whose card line no bank listing confirmed.
+ * Card payments synthesized from a receipt whose debit is missing from the paying account's bank
+ * documents although they cover its posting window, and card payments entered by hand whose card
+ * line no bank listing confirmed.
  */
 function syntheticCcPaymentsCheck(): TaskOutcome {
   const today = chileCalendarTodayYmd();
@@ -84,9 +86,9 @@ function syntheticCcPaymentsCheck(): TaskOutcome {
     report: [
       ...overdue.map(
         (o) =>
-          `⚠ synthesized card payment movement ${o.movement_id} (paid ${o.paid_on}, $${o.amount_clp}) has no bank ` +
-          `listing by ${o.deadline ?? o.paid_on} — the debit its receipt describes never appeared in any bank ` +
-          `feed; verify the checking account and delete the transfer if the money never left`
+          `⚠ synthesized card payment movement ${o.movement_id} (paid ${o.paid_on} from «${o.paid_from_account}», ` +
+          `$${o.amount_clp}): the bank's documents of that account cover through ${o.deadline ?? o.paid_on} and none ` +
+          `lists the debit its receipt describes; verify «${o.paid_from_account}» and delete the transfer if the money never left`
       ),
       ...manual.map(
         (m) =>
@@ -329,6 +331,19 @@ function utilityBillsSettle(o: TaskOptions): TaskOutcome {
 }
 
 /**
+ * Term deposits (`termDeposits.ts`) over what is stored: marked through today, and closed when the
+ * checking credit that paid one landed or a deposit that does not renew matured. `inserted` = rows
+ * written, restated or removed.
+ */
+function termDepositsSettle(o: TaskOptions): TaskOutcome {
+  const s = inTaskTransaction(o, () => settleTermDeposits(chileCalendarTodayYmd()));
+  const report = [`${s.rows_changed} term-deposit row(s) changed`];
+  if (s.covered.length > 0) report.push(`  not booked, the account already had rows from their day on: ${s.covered.join(", ")}`);
+  for (const n of s.awaiting_payout) report.push(`  deposit ${n}: past its stated end, no payout seen — still counted at the last amount the bank stated`);
+  return settleOutcome(report, [], s.rows_changed, o);
+}
+
+/**
  * The ledger's own invariants (`ledgerIntegrity.ts`): every finding is a keyed notification and a
  * notice; the step passes (the findings are history, plan §8 Q10). A section that throws fails it,
  * the other sections' findings still settled.
@@ -365,6 +380,7 @@ export const INGEST_TASKS: Readonly<Record<IngestTaskName, (o: TaskOptions) => T
   transfer_notices_settle: transferNoticesSettle,
   incoming_wires_settle: incomingWiresSettle,
   utility_bills_settle: utilityBillsSettle,
+  term_deposits_settle: termDepositsSettle,
 };
 
 export function runIngestTask(task: IngestTaskName, o: TaskOptions): IngestTaskResult {

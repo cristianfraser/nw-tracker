@@ -30,20 +30,31 @@ export const MAIL_ATOM_FLOOR_AHEAD_MINUTES = 15;
 export const MAIL_PROBE_MEMORY_MINUTES = 20;
 
 const isoSchema = z.string().refine((s) => !Number.isNaN(Date.parse(s)), "not an ISO instant");
-const uidSchema = z.number().int().positive();
+/** A mail as the state names it: `<inbox address> <UID>` (`mailRef`). */
+const refSchema = z.string().regex(/^\S+ \d+$/);
 
-const mailDueStateSchema = z
+export const mailRef = (address: string, uid: number): string => `${address} ${uid}`;
+
+const inboxPositionSchema = z
   .object({
-    version: z.literal(1),
-    uid_validity: z.string().nullable(),
+    uid_validity: z.string(),
     /** The highest All Mail UID the probe has looked at. */
     through_uid: z.number().int().nonnegative(),
     /** `through_uid` as it stood at recent probes: the Gmail-query routes search from ~15 minutes back. */
     uid_marks: z.array(z.object({ at: isoSchema, uid: z.number().int().nonnegative() }).strict()),
+  })
+  .strict();
+export type InboxPosition = z.infer<typeof inboxPositionSchema>;
+
+const mailDueStateSchema = z
+  .object({
+    version: z.literal(2),
+    /** Where the probe stands in each inbox, by address. */
+    inboxes: z.record(z.string(), inboxPositionSchema),
     /** New mail matched to a command and not yet handled by a good run. */
-    matched: z.record(z.string(), z.object({ since: isoSchema, uids: z.array(uidSchema) }).strict()),
-    /** UIDs a good run handled recently: a Gmail-query search that sees them again must not match them twice. */
-    handled_uids: z.record(z.string(), z.array(z.object({ uid: uidSchema, at: isoSchema }).strict())),
+    matched: z.record(z.string(), z.object({ since: isoSchema, mails: z.array(refSchema) }).strict()),
+    /** Mail a good run handled recently: a Gmail-query search that sees them again must not match them twice. */
+    handled: z.record(z.string(), z.array(z.object({ mail: refSchema, at: isoSchema }).strict())),
     /** The command's last good run in the mail poll. */
     last_ok: z.record(z.string(), isoSchema),
     /** The command's last failed run, cleared by a good one: it holds the command back `MAIL_ATOM_RETRY_MINUTES`. */
@@ -55,17 +66,22 @@ export type MailDueState = z.infer<typeof mailDueStateSchema>;
 export type DueAtom = { atom: MailPollAtomId; reason: string };
 
 export function emptyMailDueState(): MailDueState {
-  return { version: 1, uid_validity: null, through_uid: 0, uid_marks: [], matched: {}, handled_uids: {}, last_ok: {}, failed_at: {} };
+  return { version: 2, inboxes: {}, matched: {}, handled: {}, last_ok: {}, failed_at: {} };
 }
 
 export function mailDueStateFile(): string {
   return path.join(resolveCfraserDir(), "mail-cursor", "probe.json");
 }
 
-/** The state on file; a missing file is the empty state, an unreadable one throws. */
+/**
+ * The state on file; a missing file is the empty state, an unreadable one throws. So is version 1 (one
+ * inbox, bare UIDs) the empty state: every command is due once and runs, which is all it would tell.
+ */
 export function readMailDueState(): MailDueState {
   const file = mailDueStateFile();
   if (!fs.existsSync(file)) return emptyMailDueState();
+  const versioned = parseJsonWith(z.object({ version: z.number() }), fs.readFileSync(file, "utf8"), file);
+  if (versioned.version === 1) return emptyMailDueState();
   return parseJsonWith(mailDueStateSchema, fs.readFileSync(file, "utf8"), file);
 }
 
@@ -89,7 +105,7 @@ export function dueAtoms(state: MailDueState, now: Date, atoms: readonly MailPol
     if (failed !== undefined && now.getTime() - Date.parse(failed) < MAIL_ATOM_RETRY_MINUTES * 60_000) continue;
     const matched = state.matched[atom];
     if (matched) {
-      out.push({ atom, reason: `new mail (${matched.uids.length})` });
+      out.push({ atom, reason: `new mail (${matched.mails.length})` });
       continue;
     }
     const ok = state.last_ok[atom];
@@ -103,13 +119,13 @@ export function dueAtoms(state: MailDueState, now: Date, atoms: readonly MailPol
   return out;
 }
 
-function trimHandled(handled: { uid: number; at: string }[], now: Date): { uid: number; at: string }[] {
+function trimHandled(handled: { mail: string; at: string }[], now: Date): { mail: string; at: string }[] {
   const from = now.getTime() - MAIL_PROBE_MEMORY_MINUTES * 60_000;
   return handled.filter((h) => Date.parse(h.at) >= from);
 }
 
 /**
- * A command's run ended: a good one clears its matches (remembering their UIDs); a failed one keeps
+ * A command's run ended: a good one clears its matches (remembering its mail); a failed one keeps
  * them and holds the command back `MAIL_ATOM_RETRY_MINUTES`, so a mail that keeps failing is tried
  * every quarter hour, not at every probe.
  */
@@ -118,30 +134,30 @@ export function markAtomRan(state: MailDueState, atom: MailPollAtomId, ok: boole
   const { [atom]: _failed, ...failedRest } = state.failed_at;
   const { [atom]: matched, ...matchedRest } = state.matched;
   const handled = trimHandled(
-    [...(state.handled_uids[atom] ?? []), ...(matched?.uids ?? []).map((uid) => ({ uid, at: at.toISOString() }))],
+    [...(state.handled[atom] ?? []), ...(matched?.mails ?? []).map((mail) => ({ mail, at: at.toISOString() }))],
     at
   );
   return {
     ...state,
     matched: matchedRest,
-    handled_uids: { ...state.handled_uids, [atom]: handled },
+    handled: { ...state.handled, [atom]: handled },
     last_ok: { ...state.last_ok, [atom]: at.toISOString() },
     failed_at: failedRest,
   };
 }
 
-/** Merge newly matched UIDs into `matched` (deduped; a command already matched keeps its earliest `since`). */
-export function noteMatches(state: MailDueState, matches: ReadonlyMap<MailPollAtomId, readonly number[]>, now: Date): MailDueState {
+/** Merge newly matched mail into `matched` (deduped; a command already matched keeps its earliest `since`). */
+export function noteMatches(state: MailDueState, matches: ReadonlyMap<MailPollAtomId, readonly string[]>, now: Date): MailDueState {
   const matched = { ...state.matched };
-  for (const [atom, uids] of matches) {
-    if (uids.length === 0) continue;
+  for (const [atom, mails] of matches) {
+    if (mails.length === 0) continue;
     const prev = matched[atom];
-    matched[atom] = { since: prev?.since ?? now.toISOString(), uids: [...new Set([...(prev?.uids ?? []), ...uids])].sort((a, b) => a - b) };
+    matched[atom] = { since: prev?.since ?? now.toISOString(), mails: [...new Set([...(prev?.mails ?? []), ...mails])] };
   }
   return { ...state, matched };
 }
 
-/** What the probe's fallback answers when Gmail could not be read: the commands due now from the state alone. */
+/** What the probe's fallback answers when no inbox could be read: the commands due now from the state alone. */
 export function currentDueAtoms(now: Date): DueAtom[] {
   return dueAtoms(readMailDueState(), now);
 }

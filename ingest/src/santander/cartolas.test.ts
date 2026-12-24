@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readCheckingCartolas, readCuentaVistaCartolas, statementFromParsedCartola, statementsTheContractTakes } from "./cartolas.js";
+import { readCheckingCartolas, readCuentaVistaCartolas, statementFromParsedCartola, statementsByAccount, statementsTheContractTakes } from "./cartolas.js";
 
 function entry(file: string, status: "ok" | "error", error: string | null = null) {
   return {
@@ -100,11 +100,43 @@ describe("statements the contract takes", () => {
   it("sends the statements in the shared reading and names a document with a cell outside it as unreadable", () => {
     const read = statementsTheContractTakes({
       statements: [statement("a.pdf", "Abono de prueba"), statement("b.pdf", "Abono  de prueba")],
+      accountNumbers: new Map(),
       unreadable: [],
     });
     expect(read.statements.map((s) => s.document)).toEqual(["a.pdf"]);
     expect(read.unreadable).toHaveLength(1);
     expect(read.unreadable[0]!.document).toBe("b.pdf");
     expect(read.unreadable[0]!.error).toMatch(/^movements\.0\.description «Abono  de prueba»: not in the shared cartola reading/);
+  });
+});
+
+describe("statements by account", () => {
+  const statement = (document: string, date: string) =>
+    statementFromParsedCartola({
+      source_file: document,
+      period_month: "2036-01",
+      period_from: "2035-12-31",
+      period_to: "2036-01-31",
+      saldo_inicial_clp: 1_000,
+      saldo_final_clp: 1_500,
+      movements: [{ occurred_on: date, amount_clp: 500, branch: "Centro", description: "Abono de prueba", document_no: "" }],
+      skipped: [],
+      notes: [],
+    });
+  const documents = (read: Parameters<typeof statementsByAccount>[0]) => statementsByAccount(read).map((g) => [g.number, g.statements.map((s) => s.document)]);
+
+  it("sends each number on its own, the account used last first, and one that prints none apart", () => {
+    const statements = [statement("a.pdf", "2036-01-05"), statement("b.pdf", "2036-01-20"), statement("c.xlsx", "2036-01-01")];
+    const accountNumbers = new Map([["a.pdf", "990000000011"], ["b.pdf", "990000000022"]]);
+    expect(documents({ statements, accountNumbers, unreadable: [] })).toEqual([
+      ["990000000022", ["b.pdf"]],
+      ["990000000011", ["a.pdf"]],
+      [undefined, ["c.xlsx"]],
+    ]);
+  });
+
+  it("gives a statement that prints no number the only account there is", () => {
+    const statements = [statement("a.pdf", "2036-01-05"), statement("c.xlsx", "2036-01-01")];
+    expect(documents({ statements, accountNumbers: new Map([["a.pdf", "990000000011"]]), unreadable: [] })).toEqual([["990000000011", ["a.pdf", "c.xlsx"]]]);
   });
 });

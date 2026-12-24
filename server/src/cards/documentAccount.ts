@@ -11,8 +11,9 @@
  *
  * Either way the last4 goes through the card registry's consolidation redirects
  * (`cfraser/cc-cards.json`) to the master whose `credit_card_account_config.card_last4` it is.
- * Import-time only — never a request path. An unmapped number or a last4 no master carries is a
- * data problem to fix, never a card to skip.
+ * Import-time only — never a request path. An unmapped number is a data problem to fix, never a
+ * card to skip; the statements of a last4 no master carries say which card it is
+ * (`cards/newPlastics.ts`).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -123,11 +124,12 @@ export type CardStatementAccounts = {
 
 /**
  * Statements routed to their masters. `accountId` restricts to one master (and names it even when
- * none of the statements is its), `issuer` to the masters of one issuer (maintenance runs).
+ * none of the statements is its), `issuer` to the masters of one issuer (maintenance runs);
+ * `placed` names the accounts of plastics with no statement stored yet (`cards/newPlastics.ts`).
  */
 export function cardAccountsForStatements(
   statements: readonly CardCanonicalStatement[],
-  opts?: { accountId?: number; issuer?: CcIssuerSlug }
+  opts?: { accountId?: number; issuer?: CcIssuerSlug; placed?: ReadonlyMap<string, number> }
 ): CardStatementAccounts {
   const byAccount = new Map<number, CardCanonicalStatement[]>();
   const unknown = new Set<string>();
@@ -139,7 +141,7 @@ export function cardAccountsForStatements(
       linesWithoutCard += st.lines.length;
       continue;
     }
-    const accountId = resolveMasterAccountIdForImportCardLast4(l4);
+    const accountId = resolveMasterAccountIdForImportCardLast4(l4) ?? opts?.placed?.get(l4);
     if (accountId == null) {
       unknown.add(l4);
       linesUnknownCard += st.lines.length;

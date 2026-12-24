@@ -34,8 +34,10 @@ sys.path.insert(0, str(SCRIPT_DIR))
 
 from cartola_text import cartola_text
 from cartola_pdf_kind import (
+    account_digits,
     is_checking_cartola_text,
     is_cuenta_vista_cartola_text,
+    peek_cartola_pdf_account,
     text_indicates_cartola_sin_movimientos,
 )
 from cartola_layout import (
@@ -535,7 +537,7 @@ def main() -> int:
         return 2
     stored = stored_cartola_entries(out_path)
     entries, cartolas, refused = read_cartolas(
-        pdfs, stored, lambda pdf: asdict(parse_cartola_pdf(pdf)), reparse=reparse
+        pdfs, stored, lambda pdf: {**asdict(parse_cartola_pdf(pdf)), "account_number": account_digits(peek_cartola_pdf_account(pdf)) or None}, reparse=reparse
     )
     merged_cartolas = merge_cartola_entries(stored, entries, only_mode=only is not None)
     payload = {

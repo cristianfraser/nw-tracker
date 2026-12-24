@@ -10,7 +10,8 @@
 import type { MailDueAnswer } from "nw-tracker-contracts";
 import { withMailSession } from "../email/imapSession.js";
 import { dueAtoms, readMailDueState, writeMailDueState } from "./dueState.js";
-import { probeMail } from "./probe.js";
+import { probeMail, PROBE_SESSION_OPTIONS } from "./probe.js";
+import { MAIL_POLL_ROUTES } from "./routes.js";
 import { log } from "../log.js";
 
 const dryRun = process.argv.includes("--dry-run");
@@ -18,8 +19,11 @@ const dryRun = process.argv.includes("--dry-run");
 async function main(): Promise<void> {
   const started = Date.now();
   const now = new Date();
-  const { state, scanned } = await withMailSession((session) => probeMail(session, readMailDueState(), now));
-  if (!dryRun) writeMailDueState(state);
+  const { state, scanned } = await withMailSession(
+    // Written inside, inbox by inbox: with one unread the session fails below, and what the others matched stays.
+    (session) => probeMail(session, readMailDueState(), now, MAIL_POLL_ROUTES, dryRun ? undefined : writeMailDueState),
+    PROBE_SESSION_OPTIONS
+  );
   const answer: MailDueAnswer = { due: dueAtoms(state, now), ms: Date.now() - started };
   log(`mail probe: ${scanned} message(s) read, ${answer.due.length} command(s) due${dryRun ? " (dry run: state not written)" : ""}`);
   process.stdout.write(`${JSON.stringify(answer)}\n`);

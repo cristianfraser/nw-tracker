@@ -3,6 +3,7 @@
     "calls": [
       "server-task transfer_notices_settle",
       "server-task incoming_wires_settle",
+      "server-task term_deposits_settle",
       "track:shipments",
       "import:fintual-wallet --apply"
     ],
@@ -18,6 +19,7 @@
     "labels": [
       "transfers: Pair transfer notices",
       "transfers: Book incoming wires",
+      "transfers: Mark term deposits",
       "shipments: Track shipments",
       "fintual-wallet: Fintual wallet interest (apply)"
     ],
@@ -44,6 +46,7 @@
       "server-task cc_bank_cupo_check",
       "server-task transfer_notices_settle",
       "server-task incoming_wires_settle",
+      "server-task term_deposits_settle",
       "track:shipments",
       "fetch:metlife --read",
       "import:fintual-wallet --apply",
@@ -64,6 +67,7 @@
       "imports: CC bank cupo check (Lider BCI)",
       "transfers: Pair transfer notices",
       "transfers: Book incoming wires",
+      "transfers: Mark term deposits",
       "shipments: Track shipments",
       "metlife-read: MetLife read (quote)",
       "fintual-wallet: Fintual wallet interest (apply)",
@@ -98,6 +102,7 @@
       "server-task cc_bank_cupo_check",
       "server-task transfer_notices_settle",
       "server-task incoming_wires_settle",
+      "server-task term_deposits_settle",
       "server-task utility_bills_settle --no-alarms",
       "track:shipments",
       "fetch:metlife --read",
@@ -122,6 +127,7 @@
       "imports: CC bank cupo check (Lider BCI)",
       "transfers: Pair transfer notices",
       "transfers: Book incoming wires",
+      "transfers: Mark term deposits",
       "utility-bills: Follow utility bills",
       "shipments: Track shipments",
       "metlife-read: MetLife read (quote)",
@@ -154,6 +160,7 @@
       "server-task cc_bank_cupo_check",
       "server-task transfer_notices_settle",
       "server-task incoming_wires_settle",
+      "server-task term_deposits_settle",
       "server-task utility_bills_settle --no-alarms",
       "track:shipments",
       "fetch:metlife --read",
@@ -175,6 +182,7 @@
       "imports: CC bank cupo check (Lider BCI)",
       "transfers: Pair transfer notices",
       "transfers: Book incoming wires",
+      "transfers: Mark term deposits",
       "utility-bills: Follow utility bills",
       "shipments: Track shipments",
       "metlife-read: MetLife read (quote)",
@@ -205,6 +213,7 @@
       "server-task cc_bank_cupo_check",
       "server-task transfer_notices_settle",
       "server-task incoming_wires_settle",
+      "server-task term_deposits_settle",
       "server-task utility_bills_settle --no-alarms",
       "track:shipments",
       "fetch:metlife --read",
@@ -227,6 +236,7 @@
       "imports: CC bank cupo check (Lider BCI)",
       "transfers: Pair transfer notices",
       "transfers: Book incoming wires",
+      "transfers: Mark term deposits",
       "utility-bills: Follow utility bills",
       "shipments: Track shipments",
       "metlife-read: MetLife read (quote)",
@@ -264,6 +274,7 @@
       "server-task cc_bank_cupo_check --recheck=santander",
       "server-task transfer_notices_settle",
       "server-task incoming_wires_settle",
+      "server-task term_deposits_settle",
       "server-task utility_bills_settle --no-alarms",
       "track:shipments",
       "fetch:metlife --read",
@@ -290,6 +301,7 @@
       "imports: CC bank cupo check (balance poll)",
       "transfers: Pair transfer notices",
       "transfers: Book incoming wires",
+      "transfers: Mark term deposits",
       "utility-bills: Follow utility bills",
       "shipments: Track shipments",
       "metlife-read: MetLife read (quote)",
@@ -319,6 +331,7 @@
       "server-task cc_bank_cupo_check",
       "server-task transfer_notices_settle",
       "server-task incoming_wires_settle",
+      "server-task term_deposits_settle",
       "track:shipments",
       "fetch:metlife --read",
       "import:fintual-wallet --apply",
@@ -339,6 +352,7 @@
       "imports: CC bank cupo check (Lider BCI)",
       "transfers: Pair transfer notices",
       "transfers: Book incoming wires",
+      "transfers: Mark term deposits",
       "shipments: Track shipments",
       "metlife-read: MetLife read (quote)",
       "fintual-wallet: Fintual wallet interest (apply)",
@@ -369,6 +383,7 @@
       "server-task cc_bank_cupo_check",
       "server-task transfer_notices_settle",
       "server-task incoming_wires_settle",
+      "server-task term_deposits_settle",
       "track:shipments",
       "fetch:metlife --read",
       "import:fintual-wallet --apply",
@@ -388,6 +403,7 @@
       "imports: CC bank cupo check (Lider BCI)",
       "transfers: Pair transfer notices",
       "transfers: Book incoming wires",
+      "transfers: Mark term deposits",
       "shipments: Track shipments",
       "metlife-read: MetLife read (quote)",
       "fintual-wallet: Fintual wallet interest (apply)",
@@ -417,6 +433,7 @@
       "fetch:santander --balance-poll",
       "server-task transfer_notices_settle",
       "server-task incoming_wires_settle",
+      "server-task term_deposits_settle",
       "track:shipments",
       "fetch:metlife --read",
       "import:fintual-wallet --apply",
@@ -435,6 +452,7 @@
       "santander: Santander balance poll",
       "transfers: Pair transfer notices",
       "transfers: Book incoming wires",
+      "transfers: Mark term deposits",
       "shipments: Track shipments",
       "metlife-read: MetLife read (quote)",
       "fintual-wallet: Fintual wallet interest (apply)",
@@ -468,6 +486,7 @@
       "server-task cc_bank_cupo_check",
       "server-task transfer_notices_settle",
       "server-task incoming_wires_settle",
+      "server-task term_deposits_settle",
       "track:shipments",
       "fetch:metlife --read",
       "import:fintual-wallet --apply",
@@ -488,6 +507,7 @@
       "imports: CC bank cupo check (Lider BCI)",
       "transfers: Pair transfer notices",
       "transfers: Book incoming wires",
+      "transfers: Mark term deposits",
       "shipments: Track shipments",
       "metlife-read: MetLife read (quote)",
       "fintual-wallet: Fintual wallet interest (apply)",
@@ -519,6 +539,7 @@
       "server-task cc_bank_cupo_check",
       "server-task transfer_notices_settle",
       "server-task incoming_wires_settle",
+      "server-task term_deposits_settle",
       "server-task utility_bills_settle --no-alarms",
       "track:shipments",
       "import:fintual-wallet --apply"
@@ -538,6 +559,7 @@
       "imports: CC bank cupo check (Lider BCI)",
       "transfers: Pair transfer notices",
       "transfers: Book incoming wires",
+      "transfers: Mark term deposits",
       "utility-bills: Follow utility bills",
       "shipments: Track shipments",
       "fintual-wallet: Fintual wallet interest (apply)"
@@ -563,6 +585,7 @@
       "import:cfraser-inbox",
       "server-task transfer_notices_settle",
       "server-task incoming_wires_settle",
+      "server-task term_deposits_settle",
       "server-task utility_bills_settle --no-alarms",
       "track:shipments",
       "import:fintual-wallet --apply"
@@ -578,6 +601,7 @@
       "imports: inbox pipeline",
       "transfers: Pair transfer notices",
       "transfers: Book incoming wires",
+      "transfers: Mark term deposits",
       "utility-bills: Follow utility bills",
       "shipments: Track shipments",
       "fintual-wallet: Fintual wallet interest (apply)"
@@ -599,6 +623,7 @@
     "calls": [
       "server-task transfer_notices_settle --dry-run",
       "server-task incoming_wires_settle --dry-run",
+      "server-task term_deposits_settle --dry-run",
       "server-task utility_bills_settle --no-alarms --dry-run",
       "track:shipments --dry-run",
       "fetch:metlife --read --dry-run",
@@ -616,6 +641,7 @@
     "labels": [
       "transfers: Pair transfer notices (dry run)",
       "transfers: Book incoming wires (dry run)",
+      "transfers: Mark term deposits (dry run)",
       "utility-bills: Follow utility bills (dry run)",
       "shipments: Track shipments (dry run)",
       "metlife-read: MetLife read (quote) (dry run)",
@@ -648,6 +674,7 @@
       "server-task cc_bank_cupo_check --recheck=santander",
       "server-task transfer_notices_settle",
       "server-task incoming_wires_settle",
+      "server-task term_deposits_settle",
       "server-task utility_bills_settle --no-alarms",
       "track:shipments",
       "fetch:metlife --read --min-interval=0",
@@ -674,6 +701,7 @@
       "imports: CC bank cupo check (balance poll)",
       "transfers: Pair transfer notices",
       "transfers: Book incoming wires",
+      "transfers: Mark term deposits",
       "utility-bills: Follow utility bills",
       "shipments: Track shipments",
       "metlife-read: MetLife read (quote)",
@@ -711,6 +739,7 @@
       "server-task contribuciones_bills",
       "server-task contribuciones_bills",
       "server-task incoming_wires_settle",
+      "server-task term_deposits_settle",
       "server-task transfer_notices_settle",
       "server-task utility_bills_settle --no-alarms",
       "track:shipments"
@@ -735,6 +764,7 @@
       "imports: CC bank cupo check (balance poll)",
       "transfers: Pair transfer notices",
       "transfers: Book incoming wires",
+      "transfers: Mark term deposits",
       "utility-bills: Follow utility bills",
       "shipments: Track shipments",
       "metlife-read: MetLife read (quote)",
@@ -845,14 +875,16 @@
   "solo transfers": {
     "calls": [
       "server-task transfer_notices_settle",
-      "server-task incoming_wires_settle"
+      "server-task incoming_wires_settle",
+      "server-task term_deposits_settle"
     ],
     "notes": [
       "activity this hour: santander listings read=0, lider rows=0, movements from transfer notices=1, bills filed=0, carrier date readings=0, metlife portal writes=0, fintual wallet interest=0, santander promotions stored=0"
     ],
     "labels": [
       "transfers: Pair transfer notices",
-      "transfers: Book incoming wires"
+      "transfers: Book incoming wires",
+      "transfers: Mark term deposits"
     ],
     "units": {},
     "result": {
@@ -991,12 +1023,14 @@
   "solo transfers, nothing asked": {
     "calls": [
       "server-task transfer_notices_settle",
-      "server-task incoming_wires_settle"
+      "server-task incoming_wires_settle",
+      "server-task term_deposits_settle"
     ],
     "notes": [],
     "labels": [
       "transfers: Pair transfer notices",
-      "transfers: Book incoming wires"
+      "transfers: Book incoming wires",
+      "transfers: Mark term deposits"
     ],
     "units": {},
     "result": {

@@ -74,24 +74,6 @@ def detect_vista_column_bounds(text: str) -> AmountColumnBounds:
     return AmountColumnBounds(cargo_abono_split, saldo_min)
 
 
-def detect_checking_column_bounds(text: str) -> AmountColumnBounds:
-    """Infer cargo / abono / saldo columns from cuenta corriente DETALLE headers."""
-    cargo_abono_split = 130
-    saldo_min = 145
-    for line in text.splitlines():
-        upper = line.upper()
-        if "CARGOS" in upper and "ABONOS" in upper:
-            ci = upper.find("CARGOS")
-            ai = upper.find("ABONOS")
-            if ci >= 0 and ai > ci:
-                cargo_abono_split = (ci + len("CARGOS") + ai) // 2
-        if "FECHA" in upper and "DESCRIPCION" in upper and "SALDO" in upper:
-            pos = upper.rfind("SALDO")
-            if pos > 100:
-                saldo_min = pos
-    return AmountColumnBounds(cargo_abono_split, saldo_min)
-
-
 def classify_small_amount_side(line: str, pos: int, bounds: AmountColumnBounds) -> str:
     """Return 'cargo' or 'abono' for a sub-10k amount not in dotted CLP format."""
     credit = bool(RE_CREDIT_HINT.search(line))

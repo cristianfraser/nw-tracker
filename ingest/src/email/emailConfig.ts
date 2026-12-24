@@ -1,43 +1,58 @@
 /**
- * The mailbox every IMAP reader signs in to: address, host and the Keychain item holding the app
- * password (`cfraser/email-fetch.json`). A leaf, so the session helper and the fetchers both read it.
+ * The inboxes every mail reader reads (`cfraser/email-fetch.json`) and the Keychain item holding each
+ * one's password. A leaf, so the session helper and the fetchers both read it.
+ *
+ *   { "inboxes": [{ "address": "you@gmail.com" }, { "address": "you@proton.me", "provider": "proton" }] }
+ *
+ * `{ "address": … }` alone is one Gmail inbox. The first inbox also keeps the database backup mail.
+ * Proton has no IMAP of its own: its Bridge app serves it on this computer, under a password Bridge
+ * shows (not the account's).
  */
 import fs from "node:fs";
 import path from "node:path";
+import { z } from "zod";
+import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { resolveCfraserDir } from "../paths.js";
 
-export const BROKER_EMAIL_KEYCHAIN_SERVICE = "nw-tracker-gmail";
+const PROVIDERS = {
+  gmail: { host: "imap.gmail.com", port: 993, keychain_service: "nw-tracker-gmail" },
+  proton: { host: "127.0.0.1", port: 1143, keychain_service: "nw-tracker-proton" },
+} as const;
 
-export type BrokerEmailConfig = {
-  /** Gmail address; also the Keychain account for the app password. */
-  address: string;
-  keychain_service: string;
-  host: string;
-  port: number;
-};
+const inboxSchema = z
+  .object({
+    /** The mailbox's address; also the Keychain account of its password. */
+    address: z.string().trim().min(1),
+    provider: z.enum(["gmail", "proton"]).default("gmail"),
+    keychain_service: z.string().trim().min(1).optional(),
+    host: z.string().trim().min(1).optional(),
+    port: z.number().int().positive().optional(),
+  })
+  .strict()
+  .transform((i) => ({ ...i, ...PROVIDERS[i.provider], ...Object.fromEntries(Object.entries(i).filter(([, v]) => v !== undefined)) }));
 
-export function resolveBrokerEmailConfigPath(): string {
+const configSchema = z.union([z.object({ inboxes: z.array(inboxSchema).min(1) }).strict().transform((c) => c.inboxes), inboxSchema.transform((i) => [i])]);
+
+export type MailInbox = { address: string; provider: "gmail" | "proton"; keychain_service: string; host: string; port: number };
+
+export function mailInboxesConfigPath(): string {
   return path.join(resolveCfraserDir(), "email-fetch.json");
 }
 
-export function loadBrokerEmailConfig(): BrokerEmailConfig {
-  const file = resolveBrokerEmailConfigPath();
+/** The configured inboxes, in the file's order; no file, or an address listed twice, throws. */
+export function loadMailInboxes(): MailInbox[] {
+  const file = mailInboxesConfigPath();
   if (!fs.existsSync(file)) {
     throw new Error(
       `Missing ${file}. Create it with:\n` +
-        `{\n  "address": "you@gmail.com",\n  "keychain_service": "${BROKER_EMAIL_KEYCHAIN_SERVICE}"\n}\n\n` +
+        `{ "inboxes": [{ "address": "you@gmail.com" }] }\n\n` +
         `Then store a Gmail APP PASSWORD (not the account password — needs 2FA enabled on the\n` +
         `Google account, https://myaccount.google.com/apppasswords):\n` +
-        `  security add-generic-password -s ${BROKER_EMAIL_KEYCHAIN_SERVICE} -a "you@gmail.com" -w`,
+        `  security add-generic-password -s ${PROVIDERS.gmail.keychain_service} -a "you@gmail.com" -w`
     );
   }
-  const raw = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<BrokerEmailConfig>;
-  const address = String(raw.address ?? "").trim();
-  if (!address) throw new Error(`${file} is missing "address".`);
-  return {
-    address,
-    keychain_service: String(raw.keychain_service ?? BROKER_EMAIL_KEYCHAIN_SERVICE).trim(),
-    host: String(raw.host ?? "imap.gmail.com").trim(),
-    port: Number(raw.port ?? 993),
-  };
+  const inboxes: MailInbox[] = parseJsonWith(configSchema, fs.readFileSync(file, "utf8"), file);
+  const twice = inboxes.find((a, i) => inboxes.findIndex((b) => b.address.toLowerCase() === a.address.toLowerCase()) !== i);
+  if (twice) throw new Error(`${file} lists ${twice.address} twice`);
+  return inboxes;
 }

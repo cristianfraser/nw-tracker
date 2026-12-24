@@ -10,7 +10,7 @@
  * `nw-tracker-db-backup` / `passphrase`, also kept in the password manager), proven to restore; so is
  * a tar of the config files (`.env`, `PARSERS.md`, the top-level `cfraser/*.json` and `*.md`, the Fintual goal map), and
  * both are
- * written with IMAP APPEND into the label `nw-tracker-backups` of the account in
+ * written with IMAP APPEND into the label `nw-tracker-backups` of the first inbox in
  * `cfraser/email-fetch.json` — no mail is sent, nothing reaches the inbox. The stored attachments are
  * downloaded again and must hash like what was sent. A copy already in the label for that snapshot is
  * checked the same way and kept (a rerun sends nothing); one that does not check is moved to Trash and
@@ -22,7 +22,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { ImapFlow } from "imapflow";
-import { loadBrokerEmailConfig } from "../email/emailConfig.js";
+import { loadMailInboxes } from "../email/emailConfig.js";
 import { withMailSession } from "../email/imapSession.js";
 import { readKeychainSecret } from "../keychain.js";
 import { log } from "../log.js";
@@ -34,6 +34,7 @@ import {
   DB_BACKUP_KEYCHAIN_SERVICE,
   DB_BACKUP_LABEL,
   DB_BACKUP_NOTICE_BYTES,
+  backupInbox,
   buildBackupMessage,
   pickSnapshot,
   planBackupPruning,
@@ -101,7 +102,7 @@ async function trashPath(client: ImapFlow): Promise<string> {
 }
 
 async function main(): Promise<void> {
-  const emailConfig = loadBrokerEmailConfig();
+  const inbox = backupInbox(loadMailInboxes());
   const passphrase = readKeychainSecret(DB_BACKUP_KEYCHAIN_SERVICE, DB_BACKUP_KEYCHAIN_ACCOUNT);
   const dir = snapshotsDir();
   if (!fs.existsSync(dir)) throw new Error(`db backup mail: no snapshots folder at ${dir}`);
@@ -155,7 +156,7 @@ async function main(): Promise<void> {
         { ...database, what: "Database snapshot" },
         { facts: config.facts, archive: config.archive, what: `Config files (${config.files.length}: .env, PARSERS.md, cfraser/*.json and *.md, the Fintual goal map)` },
       ];
-      const message = buildBackupMessage({ address: emailConfig.address, snapshotName: snapshot.name, parts, date: now });
+      const message = buildBackupMessage({ address: inbox.address, snapshotName: snapshot.name, parts, date: now });
       const archiveLine = `${snapshot.name}: ${mb(database.facts.plainBytes)} → ${mb(database.facts.archiveBytes)} archive, config ${config.files.length} files → ${mb(config.facts.archiveBytes)}, ${mb(Buffer.byteLength(message))} mail; restore proven`;
       log(`db backup mail: ${archiveLine}`);
       // Judged on each mail built: one keyed notice while the mail stays past the threshold.

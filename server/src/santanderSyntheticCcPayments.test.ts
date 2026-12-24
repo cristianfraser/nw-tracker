@@ -1,0 +1,327 @@
+import { describe, expect, it } from "vitest";
+import { bankDocumentsCover, bankDocumentsCoveredThrough } from "./bankDataCoverage.js";
+import { applyBankAccountMovements, applyFetchedBankAccountMovements } from "./bankAccountMovementsApply.js";
+import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
+import { clearAggregationCache, ensureCacheFresh } from "./cacheRegistry.js";
+import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
+import { checkingAccountId } from "./checkingCartolaImport.js";
+import { db } from "./db.js";
+import { createImportedAccount } from "./importedAccounts.js";
+import { receiveIngest } from "./ingestHandlers.js";
+import { rolledBack } from "./ingestReceiver.js";
+import { minorAmountSql } from "./moneySql.js";
+import { bankPostedOn } from "./movementBankPostings.js";
+import { applyPaymentReceipt } from "./santanderCcPaymentReceipts.js";
+import { listOverdueUnconfirmedSyntheticCcPayments } from "./santanderSyntheticCcPayments.js";
+import { agreeingCartolaBalances } from "./test/cartolaFixtureBalances.js";
+import { readOnChileDay } from "./test/listingFetch.js";
+import { importStatementOnFile } from "./test/statementOnFile.js";
+import { createTempCardMaster } from "./test/tempCardMaster.js";
+
+/**
+ * When a payment is written from its receipt alone, and when one so written is overdue: only once the paying account's own bank
+ * documents answer for its posting window. Paid Thursday 2026-08-06, so the deadline is Monday 08-10.
+ * Every case is rolled back.
+ */
+const PAID_ON = "2026-08-06";
+const LONG_AFTER = "2099-01-05";
+const AMOUNT = 765_432;
+const TAG = "VITEST COVERAGE";
+
+const inRollback = (fn: () => void) => () => {
+  try {
+    rolledBack(fn);
+  } finally {
+    clearAggregationCache();
+    // The cache sees a transaction end at the next lookup outside one: the next test opens its own at once.
+    ensureCacheFresh();
+  }
+};
+
+/** An account of its own, declared under a fixture number. */
+function bankAccount(product: "checking" | "demand_deposit"): { id: number; number: string } {
+  const number = product === "checking" ? "0079990011" : "0079990012";
+  const id = createImportedAccount({
+    assetGroupSlug: product === "checking" ? "cash_eqs__cuenta_corriente" : "cash_eqs__cuenta_vista",
+    name: `${TAG} ${product}`,
+    importKey: `vitest:coverage|${product}`,
+  });
+  db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', ?, 'clp')`).run(id, number);
+  return { id, number };
+}
+
+function pay(accountId: number, paidOn = PAID_ON): number {
+  if (resolveMasterAccountIdForImportCardLast4("4321") == null) throw new Error("synthetic preset master ·4321 missing");
+  const r = applyPaymentReceipt(
+    { kind: "clp", paid_from_account_id: accountId, paid_on: paidOn, amount_clp: AMOUNT, amount_usd: null, card_last4: "4321" },
+    `<vitest-coverage-${accountId}@test>`
+  );
+  if (r.status !== "synthesized" || r.movement_id == null) throw new Error(`expected a synthesized payment, got ${r.status}`);
+  return r.movement_id;
+}
+
+const overdue = (movementId: number, today = LONG_AFTER) =>
+  listOverdueUnconfirmedSyntheticCcPayments(today).filter((o) => o.movement_id === movementId);
+
+/** A month's cartola of the account, its balances agreeing with the ledger; it must import. */
+function importCartola(
+  account: { id: number; number: string },
+  product: "checking" | "demand_deposit",
+  month: string,
+  lastDay: string,
+  movements: { date: string; amount: number }[]
+): void {
+  const period = { period_month: month, period_from: `${month}-01`, period_to: lastDay };
+  const { opening, closing } = agreeingCartolaBalances(account.id, period, movements.map((m) => m.amount));
+  const out = applyBankAccountStatements({
+    account: { issuer: "santander", product, number: account.number },
+    force_reimport: false,
+    statements: [
+      {
+        document: `vitest-coverage-${product}-${month}.pdf`,
+        ...period,
+        opening_balance: opening,
+        closing_balance: closing,
+        month_closing_balances: null,
+        movements: movements.map((m) => ({ ...m, branch: "Agustinas", description: `${TAG} PAGO TARJETA`, document_no: "" })),
+        skipped_rows: [],
+        notes: [],
+      },
+    ],
+    unreadable: [],
+  });
+  expect(out.account_id).toBe(account.id);
+  expect(out.files.map((f) => f.status), out.report.join("\n")).toEqual(["imported"]);
+}
+
+const recordCartola = (accountId: number, month: string, from: string | null, to: string | null) =>
+  db.prepare(`INSERT INTO checking_cartola_imports (account_id, period_month, source_file, period_from, period_to) VALUES (?, ?, 'vitest-coverage.pdf', ?, ?)`).run(accountId, month, from, to);
+
+describe("a synthesized card payment no bank document lists", () => {
+  /** The live account, as if only what the case sends had ever been read. */
+  function liveChecking(): number {
+    const id = checkingAccountId();
+    db.prepare(`DELETE FROM bank_listing_reads WHERE account_id = ?`).run(id);
+    db.prepare(`DELETE FROM checking_cartola_imports WHERE account_id = ?`).run(id);
+    return id;
+  }
+  const listing = (readOn: string, rowDays: string[], rejected: string[] = [], apply = applyFetchedBankAccountMovements) =>
+    apply(
+      {
+        account: { issuer: "santander", product: "checking", currency: "clp" },
+        movements: rowDays.map((date, i) => ({ date, description: `${TAG} ROW ${date}`, currency: "clp", amount: -(1_111 + i), document_no: null, wire_reference: null })),
+        rejected_rows: rejected,
+      },
+      `vitest-coverage-${readOn}.xlsx`,
+      readOnChileDay(readOn).fetchedAt
+    );
+
+  it("with a daily listing: overdue after two business days, naming the account", inRollback(() => {
+    const id = pay(liveChecking());
+    listing("2026-08-07", ["2026-08-03", "2026-08-07"]);
+    expect(overdue(id)).toEqual([]); // the feed has not answered for the window yet
+    listing("2026-08-10", ["2026-08-04", "2026-08-10"]);
+    expect(overdue(id, "2026-08-10")).toEqual([]); // the deadline day itself is on time
+    const name = (db.prepare(`SELECT name FROM accounts WHERE id = ?`).get(checkingAccountId()) as { name: string }).name;
+    expect(overdue(id, "2026-08-11")).toMatchObject([{ movement_id: id, amount_clp: AMOUNT, paid_on: PAID_ON, deadline: "2026-08-10", paid_from_account: name }]);
+  }));
+
+  it("daily reads that print no old row, or none at all, still answer for the days between them", inRollback(() => {
+    const id = pay(liveChecking());
+    for (const day of ["2026-08-06", "2026-08-07", "2026-08-08", "2026-08-09", "2026-08-10"]) listing(day, []);
+    expect(overdue(id)).toHaveLength(1);
+  }));
+
+  it("a feed that starts later, a listing with an unread row or an uploaded one says nothing about the window", inRollback(() => {
+    const id = pay(liveChecking());
+    listing("2026-08-12", ["2026-08-04"], ["Fila 9: monto ilegible"]);
+    listing("2026-10-20", ["2026-10-01"]);
+    // A file uploaded by hand: nothing says when the bank wrote it.
+    listing("2026-08-12", ["2026-08-04"], [], applyBankAccountMovements);
+    expect(overdue(id)).toEqual([]);
+  }));
+
+  it("from a cuenta vista: silent until its monthly statement, which confirms it", inRollback(() => {
+    const vista = bankAccount("demand_deposit");
+    const id = pay(vista.id);
+    expect(overdue(id)).toEqual([]);
+    importCartola(vista, "demand_deposit", "2026-08", "2026-08-31", [{ date: "2026-08-07", amount: -AMOUNT }]);
+    expect(overdue(id)).toEqual([]);
+    expect(db.prepare(`SELECT confirmed_on, confirmed_source FROM santander_synthetic_cc_payment_transfers WHERE movement_id = ?`).get(id)).toEqual({
+      confirmed_on: "2026-08-07",
+      confirmed_source: "cartola",
+    });
+  }));
+
+  it("from a checking account with no bank feed: silent until the cartola of its month, overdue when that omits it", inRollback(() => {
+    const account = bankAccount("checking");
+    const id = pay(account.id);
+    expect(overdue(id)).toEqual([]);
+    recordCartola(account.id, "2026-08", "2026-07-31", "2026-08-31");
+    expect(overdue(id)).toMatchObject([{ paid_from_account: `${TAG} checking` }]);
+  }));
+
+  it("with its month's statement missing or refused: silent, whatever other months are on file", inRollback(() => {
+    const account = bankAccount("checking");
+    const id = pay(account.id);
+    recordCartola(account.id, "2026-07", "2026-06-30", "2026-07-31");
+    recordCartola(account.id, "2026-09", "2026-08-31", "2026-09-30");
+    recordCartola(account.id, "2026-10", null, null);
+    expect(overdue(id)).toEqual([]);
+  }));
+
+  it("a window across two months needs both statements", inRollback(() => {
+    const account = bankAccount("checking");
+    const id = pay(account.id, "2026-08-31"); // deadline 2026-09-02
+    recordCartola(account.id, "2026-08", "2026-07-31", "2026-08-31");
+    expect(overdue(id)).toEqual([]);
+    recordCartola(account.id, "2026-09", "2026-08-31", "2026-09-30");
+    expect(overdue(id)).toHaveLength(1);
+  }));
+});
+
+describe("bankDocumentsCover", () => {
+  it("joins cartolas closing on a last bank day before the month's end with the next one's opening", inRollback(() => {
+    const { id } = bankAccount("checking");
+    recordCartola(id, "2026-05", "2026-04-30", "2026-05-29"); // Friday; 05-30 and 05-31 are a weekend
+    expect(bankDocumentsCover(id, "2026-05-28", "2026-05-29")).toBe(true);
+    expect(bankDocumentsCover(id, "2026-05-28", "2026-06-01")).toBe(false);
+    recordCartola(id, "2026-06", "2026-05-29", "2026-06-30");
+    expect(bankDocumentsCover(id, "2026-05-28", "2026-06-01")).toBe(true);
+    expect(bankDocumentsCover(id, "2026-04-30", "2026-05-29")).toBe(false);
+  }));
+});
+
+/** A receipt whose debit no bank document lists: written only past the last day those documents cover. */
+describe("a receipt with no debit on file", () => {
+  type Account = { id: number; number: string; product: "checking" | "demand_deposit" };
+  const account = (product: Account["product"]): Account => ({ ...bankAccount(product), product });
+
+  const receive = (a: Account, paidOn: string, last4 = "4321") => {
+    const r = receiveIngest(
+      "card.payment_receipt",
+      { issuer: "santander", account_number: a.number, paid_on: paidOn, debt_currency: "clp", amount_clp: AMOUNT, amount_usd: null, card_last4: last4 },
+      { source: { channel: "email", ref: `<vitest-wait-${a.id}-${paidOn}@test>` } }
+    );
+    return { ...(r.details as { status: string; movement_id: number | null }), envelope: r.status, retry: r.retry };
+  };
+
+  /** A month's cartola as the bank prints it; returns its import status. */
+  const statement = (a: Account, month: string, from: string, to: string, opening: number, movements: [day: string, amount: number][]): string[] => {
+    const out = applyBankAccountStatements({
+      account: { issuer: "santander", product: a.product, number: a.number },
+      force_reimport: false,
+      statements: [
+        {
+          document: `vitest-wait-${month}.pdf`,
+          period_month: month,
+          period_from: from,
+          period_to: to,
+          opening_balance: opening,
+          closing_balance: opening + movements.reduce((s, [, amount]) => s + amount, 0),
+          month_closing_balances: null,
+          movements: movements.map(([date, amount]) => ({ date, amount, branch: "Agustinas", description: `${TAG} ${date}`, document_no: "" })),
+          skipped_rows: [],
+          notes: [],
+        },
+      ],
+      unreadable: [],
+    });
+    return out.files.map((f) => (f.problems.length > 0 ? `${f.status}: ${f.problems.join("; ")}` : f.status));
+  };
+
+  const written = () =>
+    ["movements", "cc_statement_lines", "cc_planted_payment_lines", "santander_synthetic_cc_payment_transfers", "ingest_documents"].map(
+      (t) => (db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n
+    );
+  const movement = (id: number) => db.prepare(`SELECT occurred_on, account_id FROM movements WHERE id = ?`).get(id);
+
+  const waits = (a: Account, paidOn: string) => {
+    const before = written();
+    expect(receive(a, paidOn)).toMatchObject({ envelope: "applied", retry: true, status: "waiting_for_bank_document", movement_id: null });
+    expect(written()).toEqual(before);
+  };
+
+  it("is written when paid after the last covered day, and when the account has no bank document at all", inRollback(() => {
+    const covered = account("checking");
+    expect(statement(covered, "2026-07", "2026-06-30", "2026-07-31", 1_000, [["2026-07-10", 500]])).toEqual(["imported"]);
+    expect(receive(covered, "2026-08-03")).toMatchObject({ status: "synthesized", retry: false });
+    // Its August cartola confirms it.
+    expect(statement(covered, "2026-08", "2026-07-31", "2026-08-31", 1_500, [["2026-08-04", -AMOUNT]])).toEqual(["imported"]);
+
+    const none = account("demand_deposit");
+    expect(bankDocumentsCoveredThrough(none.id)).toBeNull();
+    expect(receive(none, PAID_ON)).toMatchObject({ status: "synthesized", retry: false });
+  }));
+
+  it("waits, writing nothing, inside a cartola's period and on a day whose listing was read", inRollback(() => {
+    const a = account("checking");
+    expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_000, [["2026-08-10", 500]])).toEqual(["imported"]);
+    waits(a, PAID_ON);
+    db.prepare(`INSERT INTO bank_listing_reads (account_id, read_on, listed_from) VALUES (?, '2026-09-10', '2026-09-08')`).run(a.id);
+    expect(bankDocumentsCoveredThrough(a.id)).toBe("2026-09-10");
+    waits(a, "2026-09-10");
+    expect(receive(a, "2026-09-11")).toMatchObject({ status: "synthesized" });
+  }));
+
+  it("waits in a hole between cartolas; the missing one brings the debit and every later one still agrees", inRollback(() => {
+    const a = account("demand_deposit");
+    expect(statement(a, "2026-07", "2026-06-30", "2026-07-31", 1_000, [["2026-07-10", 500]])).toEqual(["imported"]);
+    // August is missing: what came in went out to the card.
+    expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_500, [["2026-09-10", 200]])).toEqual(["imported"]);
+    waits(a, PAID_ON);
+    expect(statement(a, "2026-10", "2026-09-30", "2026-10-30", 1_700, [["2026-10-05", 100]])).toEqual(["imported"]);
+    expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_500, [["2026-08-04", AMOUNT], ["2026-08-07", -AMOUNT]])).toEqual(["imported"]);
+
+    const settled = receive(a, PAID_ON);
+    expect(settled).toMatchObject({ status: "redated", retry: false });
+    expect(movement(settled.movement_id!)).toEqual({ occurred_on: PAID_ON, account_id: a.id });
+    expect(bankPostedOn(settled.movement_id!, a.id)).toBe("2026-08-07");
+    expect(receive(a, PAID_ON)).toMatchObject({ envelope: "duplicate" });
+    expect(statement(a, "2026-11", "2026-10-30", "2026-11-30", 1_800, [["2026-11-05", 100]])).toEqual(["imported"]);
+  }));
+
+  it("paid on a cartola's closing day and posted in the next one: waits, then keeps both cartolas agreeing", inRollback(() => {
+    const a = account("checking");
+    // Friday 07-31 closes July; the bank posts the payment on Monday 08-03.
+    expect(statement(a, "2026-07", "2026-06-30", "2026-07-31", 1_000_000, [["2026-07-10", 500]])).toEqual(["imported"]);
+    waits(a, "2026-07-31");
+    expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_000_500, [["2026-08-03", -AMOUNT]])).toEqual(["imported"]);
+    const settled = receive(a, "2026-07-31");
+    expect(settled).toMatchObject({ status: "redated" });
+    expect(movement(settled.movement_id!)).toMatchObject({ occurred_on: "2026-07-31" });
+    expect(bankPostedOn(settled.movement_id!, a.id)).toBe("2026-08-03");
+    expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_000_500 - AMOUNT, [["2026-09-10", 200]])).toEqual(["imported"]);
+  }));
+
+  it("plants no card line when a statement on file already holds the payment", inRollback(() => {
+    const card = createTempCardMaster({ issuer: "santander", last4: "7781", key: "vitest-planted-on-statement" });
+    const st = Number(
+      db
+        .prepare(
+          `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, card_last4, layout, currency)
+           VALUES (?, 'A', 'vitest-planted 7781.pdf', '20/08/2026', '21/07/2026', '20/08/2026', '7781', 'compact', 'clp')`
+        )
+        .run(card).lastInsertRowid
+    );
+    const line = db.prepare(
+      `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key)
+       VALUES (?, ?, ?, ?, 'clp', 0, ?)`
+    );
+    line.run(st, "06/08/2026", "MONTO CANCELADO", -AMOUNT, "vitest-planted-on-statement|pago");
+    line.run(st, "07/08/2026", "COMERCIO VITEST", 5_000, "vitest-planted-on-statement|compra");
+    importStatementOnFile(card, [st]);
+    const payments = () =>
+      db
+        .prepare(
+          `SELECT l.merchant FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+           WHERE s.account_id = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} = ?`
+        )
+        .all(card, -AMOUNT);
+    expect(receive(account("checking"), PAID_ON, "7781")).toMatchObject({ status: "synthesized" });
+    expect(payments()).toEqual([{ merchant: "MONTO CANCELADO" }]);
+    // Another payment of the same money, days after the statement's line: not that one.
+    expect(receive(account("demand_deposit"), "2026-08-25", "7781")).toMatchObject({ status: "synthesized" });
+    expect(payments()).toHaveLength(2);
+  }));
+});

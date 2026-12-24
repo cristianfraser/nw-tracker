@@ -5,17 +5,20 @@
  *   npm run import:santander-receipts -w nw-tracker-ingest              # send
  *   npm run import:santander-receipts -w nw-tracker-ingest -- --dry-run # parse + report only
  *
- * The server re-dates the matching checking debit, or synthesizes the payment when no bank feed
- * has listed the debit yet. A resolved receipt (re-dated, already dated, synthesized) is archived
- * to `imported/`; an ambiguous one stays staged and retries on the next run. A receipt that does
- * not parse fails the step. The server-side alarm for synthesized payments no bank ever listed
- * runs separately (`check:synthetic-cc-payments`).
+ * The server re-dates the matching checking debit, or synthesizes the payment when the bank's
+ * documents do not reach its day yet. A resolved receipt (re-dated, already dated, synthesized) is
+ * archived to `imported/`; an ambiguous one, or one waiting for the bank's document that lists its
+ * debit, stays staged and is sent again on the next run. A receipt that does
+ * not parse, or that the server refuses or answers with a conflict, stays staged and fails the step
+ * once the others are sent (`sendPaymentReceipts.ts`). The server-side alarm for synthesized
+ * payments missing from the bank's documents runs separately (`check:synthetic-cc-payments`).
  */
 import fs from "node:fs";
-import { cardPaymentReceiptKind, type CardPaymentReceiptApplyDetails, type CardPaymentReceiptPayload } from "nw-tracker-contracts";
+import { chileDayOf } from "nw-tracker-contracts/formats/dates";
+import { cardPaymentReceiptKind, type CardPaymentReceiptPayload } from "nw-tracker-contracts";
 import { ingestClient } from "../serverApi.js";
-import { sendStaged } from "../stagedFiles.js";
 import { listStagedReceiptFiles, santanderPaymentReceiptPayload, type StagedPaymentReceipt } from "./paymentReceipts.js";
+import { reportWaitingReceipts, sendPaymentReceipts } from "./sendPaymentReceipts.js";
 import { reportStepResult } from "../stepResult.js";
 
 const dryRun = process.argv.includes("--dry-run");
@@ -30,22 +33,30 @@ async function main(): Promise<number> {
   if (files.length === 0) {
     console.log("No staged Santander payment receipts.");
     reportStepResult({ nothing_to_do: "no staged receipts" });
+    if (!dryRun) reportWaitingReceipts([], chileDayOf(new Date()));
     return 0;
   }
-  // Decoded before anything is sent: a receipt that does not parse fails the step.
-  const docs = files.map((file) => {
+  // A receipt that does not parse stays staged and fails the step; the others are sent.
+  const problems: string[] = [];
+  const docs = files.flatMap((file) => {
     // json-ok: staged by this repo's own fetcher; the payload built from it is zod-parsed below
     const staged = JSON.parse(fs.readFileSync(file, "utf8")) as StagedPaymentReceipt;
-    return { file, staged, payload: cardPaymentReceiptKind.payload.parse(santanderPaymentReceiptPayload(staged)) };
+    try {
+      return [{ file, staged, payload: cardPaymentReceiptKind.payload.parse(santanderPaymentReceiptPayload(staged)) }];
+    } catch (err) {
+      problems.push(err instanceof Error ? err.message : String(err));
+      return [];
+    }
   });
+  for (const p of problems) console.error(`# UNREADABLE: ${p}`);
+  if (problems.length > 0) reportStepResult({ problems });
   if (dryRun) {
     for (const d of docs) console.log(line(d.payload, "dry run", "not sent"));
-    return 0;
+    return problems.length > 0 ? 1 : 0;
   }
   const client = ingestClient();
-  // An ambiguous receipt comes back with `retry`: it stays staged and is sent again next run.
-  const { exitCode } = await sendStaged(docs, {
-    path: (d) => d.file,
+  // An ambiguous or waiting receipt comes back with `retry`: it stays staged and is sent again next run.
+  const { exitCode, problems: notApplied, waiting, answeredAll } = await sendPaymentReceipts(docs, {
     send: (d) =>
       client.send(cardPaymentReceiptKind, d.payload, {
         channel: "email",
@@ -53,12 +64,13 @@ async function main(): Promise<number> {
         label: d.staged.subject,
         ...(Number.isNaN(Date.parse(d.staged.date)) ? {} : { fetched_at: d.staged.date }),
       }),
-    report(d, result) {
-      const details = result.details as CardPaymentReceiptApplyDetails;
-      console.log(line(d.payload, details.status, details.detail));
-    },
+    report: (d, details) => console.log(line(d.payload, details.status, details.detail)),
   });
-  return exitCode;
+  if (waiting.length > 0) console.log(`${waiting.length} receipt(s) waiting for the bank's document: nothing written, sent again on the next run`);
+  // A loop the server cut short judged only some of them.
+  if (answeredAll && !dryRun) reportWaitingReceipts(waiting, chileDayOf(new Date()));
+  if (notApplied.length > 0) reportStepResult({ problems: notApplied });
+  return problems.length > 0 ? 1 : exitCode;
 }
 
 process.exitCode = await main();

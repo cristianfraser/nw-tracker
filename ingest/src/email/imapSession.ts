@@ -1,5 +1,5 @@
 /**
- * One Gmail IMAP session, opened again when the connection drops.
+ * IMAP sessions over the configured inboxes, opened again when a connection drops.
  *
  * Gmail resets a connection whose socket went quiet — on 2026-10-29 the Mac slept on battery,
  * waking ~45 s every five minutes, and every evening run lost one fetch to `read ECONNRESET`,
@@ -15,7 +15,7 @@
 import { ImapFlow } from "imapflow";
 import { readKeychainSecret } from "../keychain.js";
 import { log } from "../log.js";
-import { loadBrokerEmailConfig } from "./emailConfig.js";
+import { loadMailInboxes, type MailInbox } from "./emailConfig.js";
 
 /** Pauses before the second and third attempt. Timers stall while the Mac sleeps, so a pause is awake time. */
 export const IMAP_RETRY_DELAYS_MS = [15_000, 60_000];
@@ -47,6 +47,14 @@ export function isImapConnectionError(err: unknown): boolean {
   return typeof e.code === "string" && CONNECTION_ERROR_CODES.has(e.code);
 }
 
+/**
+ * One inbox's mailbox could not be read (its folder list, its lock, a search the server refused): that
+ * inbox's failure, not the command's, so `runAll` goes on with the others.
+ */
+export class MailboxUnreadableError extends Error {
+  override name = "MailboxUnreadableError";
+}
+
 /** Run `attempt` again after each delay while it fails at the connection. */
 export async function retryOnConnectionError<T>(
   label: string,
@@ -71,61 +79,134 @@ export async function retryOnConnectionError<T>(
 /** What a session needs to open a connection; tests hand in a fake. */
 export type ImapConnector = () => Promise<ImapFlow>;
 
-/** Connect to the configured Gmail account (the Keychain password is read once per connector). */
-export function gmailConnector(): ImapConnector {
-  const config = loadBrokerEmailConfig();
-  const password = readKeychainSecret(config.keychain_service, config.address);
-  return async () => {
-    const client = new ImapFlow({
-      host: config.host,
-      port: config.port,
-      secure: true,
-      auth: { user: config.address, pass: password },
-      logger: false,
-    });
-    // The pending command rejects with the same failure; the event only needs a listener.
-    client.on("error", () => undefined);
-    await client.connect();
-    return client;
+/** An inbox a session reads. `connect` runs when the first unit needs it. */
+export type SessionInbox = { address: string; connect: ImapConnector };
+
+/** The inbox a unit runs on, as the readers name it; `first` = the first of the config. */
+export type InboxRef = { address: string; first: boolean };
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "localhost"]);
+
+/** Connect to a configured inbox (its Keychain password is read once per connector). */
+export function inboxConnector(inbox: MailInbox): SessionInbox {
+  // A mail bridge on this computer (Proton's) upgrades to TLS with a certificate it signed itself;
+  // nothing leaves the machine. Any other host speaks TLS from the start, its certificate checked.
+  const local = LOOPBACK_HOSTS.has(inbox.host);
+  let password: string | null = null;
+  return {
+    address: inbox.address,
+    async connect() {
+      password ??= readKeychainSecret(inbox.keychain_service, inbox.address);
+      const client = new ImapFlow({
+        host: inbox.host,
+        port: inbox.port,
+        ...(local ? { secure: false, doSTARTTLS: true, tls: { rejectUnauthorized: false } } : { secure: true }),
+        auth: { user: inbox.address, pass: password },
+        logger: false,
+      });
+      // The pending command rejects with the same failure; the event only needs a listener.
+      client.on("error", () => undefined);
+      await client.connect();
+      return client;
+    },
   };
 }
 
-export type MailSessionOptions = { connect?: ImapConnector; delaysMs?: number[]; sleep?: (ms: number) => Promise<void> };
+export type MailSessionOptions = {
+  /** Default: every configured inbox. */
+  inboxes?: SessionInbox[];
+  /** One inbox by its connector alone. */
+  connect?: ImapConnector;
+  delaysMs?: number[];
+  sleep?: (ms: number) => Promise<void>;
+};
+
+type OpenInbox = SessionInbox & { ref: InboxRef; client: ImapFlow | null; openError: unknown; failure: unknown };
 
 /**
- * One Gmail connection shared by the units of work of a command (one `archiveMails` call is one
- * unit). It connects when the first unit runs (a command that reads only staged files never
+ * A command's connections, one per inbox, shared by its units of work (one `archiveMails` call is
+ * one unit). An inbox connects when its first unit runs (a command that reads only staged files never
  * connects) and stays open for the next. A unit that fails at the connection drops the client,
  * waits and runs again on a fresh one, twice at most per unit, so a drop during sender 20 never
  * redoes senders 1-19; any other error is thrown at once. `close` logs out.
+ *
+ * With several inboxes, one that cannot be opened, stays unreachable or whose mailbox cannot be read
+ * (`MailboxUnreadableError`) does not stop the others: it
+ * is left out for the rest of the session, and `withMailSession` fails the command once its work is
+ * done, so the failure is reported and the other inboxes' mail is in.
  */
 export class MailSession {
-  private client: ImapFlow | null = null;
   /** Built on the first unit: a command that never connects needs no config or Keychain item. */
-  private connector: ImapConnector | null;
+  private inboxes: OpenInbox[] | null = null;
+  private readonly source: () => SessionInbox[];
   private readonly retry: { delaysMs?: number[]; sleep?: (ms: number) => Promise<void> };
 
   constructor(opts?: MailSessionOptions) {
-    this.connector = opts?.connect ?? null;
+    const { connect, inboxes } = opts ?? {};
+    this.source = () => inboxes ?? (connect ? [{ address: "inbox", connect }] : loadMailInboxes().map(inboxConnector));
     this.retry = { delaysMs: opts?.delaysMs, sleep: opts?.sleep };
   }
 
-  /** Run `unit` on the open connection. It must be safe to run again from the start. */
+  private all(): OpenInbox[] {
+    this.inboxes ??= this.source().map((i, n) => ({ ...i, ref: { address: i.address, first: n === 0 }, client: null, openError: null, failure: null }));
+    return this.inboxes;
+  }
+
+  /** Run `unit` on the first inbox. It must be safe to run again from the start. */
   async run<T>(label: string, unit: (client: ImapFlow) => Promise<T>): Promise<T> {
-    // A connection Gmail closed while the command was busy elsewhere (a long server send) is
+    const first = this.all()[0];
+    if (!first) throw new Error("a mail session without an inbox");
+    return this.runOn(first, label, unit);
+  }
+
+  /**
+   * Run `unit` on every inbox, one after another, and return what each answered (see the class).
+   * One mail can be in two inboxes: the caller counts it once, by its Message-ID.
+   */
+  async runAll<T>(label: string, unit: (client: ImapFlow, inbox: InboxRef) => Promise<T>): Promise<T[]> {
+    const inboxes = this.all();
+    if (inboxes.length === 1) return [await this.run(label, (client) => unit(client, inboxes[0]!.ref))];
+    const out: T[] = [];
+    for (const inbox of inboxes) {
+      if (inbox.failure) continue;
+      try {
+        out.push(await this.runOn(inbox, `${label} (${inbox.address})`, (client) => unit(client, inbox.ref)));
+      } catch (err) {
+        if (!isImapConnectionError(err) && !(err instanceof MailboxUnreadableError) && err !== inbox.openError) throw err;
+        inbox.failure = err;
+        log(`e-mail: ${inbox.address} left out of this run: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    if (out.length === 0) throw inboxes[0]!.failure;
+    return out;
+  }
+
+  /** The error naming the inboxes left out, or null when every one was read. */
+  unreadInboxes(): Error | null {
+    const failed = (this.inboxes ?? []).filter((i) => i.failure);
+    if (failed.length === 0) return null;
+    return new Error(`mail not read from ${failed.map((i) => `${i.address} (${i.failure instanceof Error ? i.failure.message : String(i.failure)})`).join(", ")}; the other inboxes were`);
+  }
+
+  private async runOn<T>(inbox: OpenInbox, label: string, unit: (client: ImapFlow) => Promise<T>): Promise<T> {
+    // A connection the server closed while the command was busy elsewhere (a long server send) is
     // replaced at once, not discovered by a failed command and the retry's pause.
-    if (this.client && this.client.usable === false) await this.drop();
+    if (inbox.client && inbox.client.usable === false) await this.drop(inbox);
     return retryOnConnectionError(
       label,
       async () => {
-        try {
-          if (!this.client) {
-            this.connector ??= gmailConnector();
-            this.client = await this.connector();
+        if (!inbox.client) {
+          try {
+            inbox.client = await inbox.connect();
+          } catch (err) {
+            inbox.openError = err;
+            throw err;
           }
-          return await unit(this.client);
+        }
+        try {
+          return await unit(inbox.client);
         } catch (err) {
-          if (isImapConnectionError(err)) await this.drop();
+          if (isImapConnectionError(err)) await this.drop(inbox);
           throw err;
         }
       },
@@ -135,27 +216,25 @@ export class MailSession {
 
   /** Log out; safe to call twice. */
   async close(): Promise<void> {
-    await this.drop();
+    for (const inbox of this.inboxes ?? []) await this.drop(inbox);
   }
 
-  private async drop(): Promise<void> {
-    const client = this.client;
-    this.client = null;
+  private async drop(inbox: OpenInbox): Promise<void> {
+    const client = inbox.client;
+    inbox.client = null;
     if (client) await client.logout().catch(() => undefined);
   }
 }
 
-/** Open a session, run `fn` with it, and always close it. */
+/** Open a session, run `fn` with it, and always close it; an inbox that could not be read fails it at the end. */
 export async function withMailSession<T>(fn: (session: MailSession) => Promise<T>, opts?: MailSessionOptions): Promise<T> {
   const session = new MailSession(opts);
   try {
-    return await fn(session);
+    const result = await fn(session);
+    const unread = session.unreadInboxes();
+    if (unread) throw unread;
+    return result;
   } finally {
     await session.close();
   }
-}
-
-/** One unit on a session of its own: for a flow that must not share (see `codeMail.ts`) or a command with one read. */
-export async function withImapSession<T>(label: string, run: (client: ImapFlow) => Promise<T>): Promise<T> {
-  return withMailSession((session) => session.run(label, run));
 }

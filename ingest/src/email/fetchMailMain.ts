@@ -10,6 +10,7 @@
 import { setForceRefetch } from "../documentLedger.js";
 import { log } from "../log.js";
 import { reportStepResult } from "../stepResult.js";
+import { withMailSession } from "./imapSession.js";
 import { fetchMailDocuments } from "./mailFetcher.js";
 import { MAIL_DOCUMENT_SOURCES } from "./mailSources.js";
 
@@ -19,21 +20,20 @@ if (!source) throw new Error(`usage: fetchMailMain.ts <${Object.keys(MAIL_DOCUME
 const daysRaw = Number(argv.find((a) => a.startsWith("--days="))?.split("=")[1]);
 setForceRefetch(argv.includes("--force"));
 
-fetchMailDocuments(source, {
-  windowDays: Number.isFinite(daysRaw) && daysRaw > 0 ? daysRaw : undefined,
-  allHistory: argv.includes("--all"),
-  dryRun: argv.includes("--dry-run"),
-})
-  .then((result) => {
-    log("");
-    log(
-      `Summary: ${result.saved.length} saved, ${result.skipped.length} skipped` +
-        (result.errors.length > 0 ? `, ${result.errors.length} ERROR(S)` : "")
-    );
-    if (!argv.includes("--dry-run")) reportStepResult({ staged: result.saved.length, notices: result.notices });
-    process.exitCode = result.errors.length > 0 ? 1 : 0;
-  })
-  .catch((err: unknown) => {
-    log(`FAILED: ${err instanceof Error ? err.message : String(err)}`);
-    process.exitCode = 1;
+withMailSession(async (session) => {
+  const result = await fetchMailDocuments(session, source, {
+    windowDays: Number.isFinite(daysRaw) && daysRaw > 0 ? daysRaw : undefined,
+    allHistory: argv.includes("--all"),
+    dryRun: argv.includes("--dry-run"),
   });
+  log("");
+  log(
+    `Summary: ${result.saved.length} saved, ${result.skipped.length} skipped` +
+      (result.errors.length > 0 ? `, ${result.errors.length} ERROR(S)` : "")
+  );
+  if (!argv.includes("--dry-run")) reportStepResult({ staged: result.saved.length, notices: result.notices });
+  process.exitCode = result.errors.length > 0 ? 1 : 0;
+}).catch((err: unknown) => {
+  log(`FAILED: ${err instanceof Error ? err.message : String(err)}`);
+  process.exitCode = 1;
+});

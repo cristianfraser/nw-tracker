@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { IngestResult } from "nw-tracker-contracts";
+import { IngestRequestError, type IngestResult } from "nw-tracker-contracts";
 import { log } from "./log.js";
 import { ensureDir } from "./paths.js";
 import { describeIngestFailure } from "./serverApi.js";
@@ -23,7 +23,8 @@ export type SendStagedOutcome = { exitCode: 0 | 1; sent: number; conflicts: numb
 
 /**
  * Send `docs` one by one, in order. The first request that fails (server down, refusal) stops
- * the loop with exit 1: the rest wait for the next run. A conflict is logged and counted, and the
+ * the loop with exit 1: the rest wait for the next run. With `onAnsweredFailure`, a failure the
+ * server answered fails only its document, which stays staged, and the loop goes on (exit 1). A conflict is logged and counted, and the
  * document stays staged for a human.
  */
 export async function sendStaged<D>(
@@ -35,6 +36,8 @@ export async function sendStaged<D>(
     /** Where it goes once done; default `<its folder>/imported/<its name>`. */
     archive?(doc: D): { dir: string; name: string };
     report(doc: D, result: IngestResult, archivedTo: string | null): void;
+    /** For documents independent of each other: one the server refuses holds back none of the others. */
+    onAnsweredFailure?(doc: D, err: IngestRequestError): void;
   }
 ): Promise<SendStagedOutcome> {
   const out: SendStagedOutcome = { exitCode: 0, sent: 0, conflicts: 0 };
@@ -46,6 +49,10 @@ export async function sendStaged<D>(
     } catch (err) {
       log(`FAILED ${path.basename(file)}: ${describeIngestFailure(err)}`);
       out.exitCode = 1;
+      if (o.onAnsweredFailure && err instanceof IngestRequestError) {
+        o.onAnsweredFailure(doc, err);
+        continue;
+      }
       return out;
     }
     out.sent++;

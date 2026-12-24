@@ -7,6 +7,7 @@ import {
 import type { CcIssuerSlug } from "./ccIssuers.js";
 import { groupInstallmentLoanChains, statementKeysOf } from "./ccInstallmentLedgerMerge.js";
 import { cardAccountsForStatements } from "./cards/documentAccount.js";
+import { placeNewPlastics } from "./cards/newPlastics.js";
 import { replaceStatementLines } from "./cards/lineWrites.js";
 import { removedCardLineReport } from "./cards/removedCardLines.js";
 import { copiesFoldedReport, foldConflictReport } from "./cards/foldedCardLines.js";
@@ -24,6 +25,9 @@ import { requireCardCurrency } from "./cards/cardCurrencies.js";
  * (`ccStatementFingerprint.ts`) . Each account's changed statements go
  * through the card-line funnel's `replaceStatementLines` together (one call), as they always have: reconcile
  * gates, installment ledger, web-paste supersede, traspaso links and valuation re-sync included.
+ *
+ * A plastic no account carries is the next one of a card it continues, or a new card with an account
+ * of its own (`cards/newPlastics.ts`).
  *
  * Lines no card account takes are a problem and nothing is written. A gate that refuses a
  * statement throws, as before (the caller's step fails).
@@ -71,7 +75,15 @@ function applyStatements(
 ): CardStatementsApplyDetails {
   const report: string[] = [];
   const problems: string[] = [];
-  const discovery = cardAccountsForStatements(statements, { accountId: opts.accountId, issuer: opts.issuer });
+  const only = { accountId: opts.accountId, issuer: opts.issuer };
+  let discovery = cardAccountsForStatements(statements, only);
+  // A run restricted to some cards, or one that writes nothing, creates none.
+  if (!opts.dryRun && opts.accountId == null && opts.issuer == null) {
+    const placed = placeNewPlastics(statements, discovery.unknownLast4);
+    report.push(...placed.report);
+    problems.push(...placed.problems);
+    if (placed.accounts.size > 0) discovery = cardAccountsForStatements(statements, { ...only, placed: placed.accounts });
+  }
   const accountIds = discovery.accountIds;
   if (accountIds.length === 0) {
     problems.push(
@@ -86,7 +98,7 @@ function applyStatements(
   report.push(`# import targets (${accountIds.length}): ${accountIds.map((id) => `${id} (${accountLabelForId(id)})`).join("; ")}`);
   if (discovery.unknownLast4.length > 0) {
     problems.push(
-      `${discovery.linesUnknownCard} line(s) carry a card no account takes (last4 ${discovery.unknownLast4.join(", ")}) — add a consolidation redirect or the card's account`
+      `${discovery.linesUnknownCard} line(s) carry a card no account takes (last4 ${discovery.unknownLast4.join(", ")})`
     );
   }
   if (discovery.linesWithoutCard > 0) report.push(`# lines without a card_last4 / source_pdf last4: ${discovery.linesWithoutCard}`);

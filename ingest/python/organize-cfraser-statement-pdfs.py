@@ -16,13 +16,13 @@ decrypted in place first, then each is classified from its text — a cartola by
 and the account printed in its header, a card statement by its printed close and card.
 
 A PDF no rule places (readable text that is neither a card statement nor a cartola, a scan, one no
-configured password opens, a statement or cartola failing its own checks, a statement whose
-fetcher's issuer disagrees with `lider_filename_last4s`) stays in the inbox and fails the run,
+configured password opens, a statement or cartola failing its own checks, a statement of a
+card the other issuer has) stays in the inbox and fails the run,
 named (exit 1, listed in the manifest's `errors`; the inbox pipeline goes on with what was filed).
 Everything placeable is still filed. Confirmed duplicates (the
 classified slot already on disk) move to `cfraser/inbox/duplicates/` without failing.
 
-Passwords: `SANTANDER_CC_STATEMENT_PDF_PASSWORD`, `LIDER_CC_STATEMENT_PDF_PASSWORD` (root `.env`).
+Passwords come from the holder's RUT (`cc_pdf_qpdf.py`).
 
 From repo root:
   npm run import:cfraser-inbox          # organize + parse + import (recommended)
@@ -64,9 +64,8 @@ from cartola_pdf_kind import (  # noqa: E402
 from statement_values import parse_dd_mm_yy_to_iso  # noqa: E402
 from cc_pdf_qpdf import (  # noqa: E402
     ensure_readable_for_parse,
-    encrypted_password_env_hint,
+    encrypted_password_hint,
     is_readable_cc_statement_text,
-    load_repo_dotenv,
     peek_bci_lider_meta,
     peek_pdf_text,
     pdf_is_encrypted,
@@ -146,6 +145,8 @@ def write_inbox_manifest(path: Path | None, errors: list[str]) -> None:
 #     "santander_cuenta_vista_account": "<cuenta vista account id>",
 #     "santander_ignored_cartola_accounts": ["0-000-00-00000-0", ...]   // optional
 #   }
+# All of it is optional: a cartola says which account it is of, and an account not named here is filed
+# and imported too, its number in the file names (`account_name_suffix`).
 # Account ids are compared by their digits, so `0-000-00-00001-1` (as a cartola prints it) and
 # `000000000011` name the same account. Other keys are other readers' (the server maps the card feed's
 # contract numbers through `santander_80_account_to_card_last4`, `server/src/cards/documentAccount.ts`).
@@ -154,48 +155,47 @@ ORGANIZE_IDENTIFIERS_PATH = Path(
     os.environ.get("NW_TRACKER_ORGANIZE_IDENTIFIERS", str(CFRASER / "organize-identifiers.json"))
 )
 
+# The account whose cartolas are filed without its number in the name, by its key in the identifiers file.
+ACCOUNT_KEY_OF_PRODUCT = {
+    CARTOLA_PRODUCT_CHECKING: "santander_checking_cartola_account",
+    CARTOLA_PRODUCT_LINEA_CREDITO: "santander_linea_credito_account",
+    CARTOLA_PRODUCT_CUENTA_VISTA: "santander_cuenta_vista_account",
+}
+_IGNORED_KEY = "santander_ignored_cartola_accounts"
+
 
 def _load_organize_identifiers() -> dict:
     if not ORGANIZE_IDENTIFIERS_PATH.is_file():
-        raise SystemExit(
-            f"missing {ORGANIZE_IDENTIFIERS_PATH}: personal Santander identifiers are kept out of git — "
-            "create the JSON (shape documented above ORGANIZE_IDENTIFIERS_PATH in this script) "
-            "or restore it from the backups folder"
-        )
-    data = json.loads(ORGANIZE_IDENTIFIERS_PATH.read_text(encoding="utf-8"))
-    missing = [
-        k
-        for k in (
-            "santander_checking_cartola_account",
-            "santander_linea_credito_account",
-            "santander_cuenta_vista_account",
-        )
-        if not str(data.get(k) or "").strip()
-    ]
-    if missing:
-        raise SystemExit(f"{ORGANIZE_IDENTIFIERS_PATH}: missing keys: {', '.join(missing)}")
-    return data
+        return {}
+    return json.loads(ORGANIZE_IDENTIFIERS_PATH.read_text(encoding="utf-8"))
 
 
 _ORGANIZE_IDENTIFIERS = _load_organize_identifiers()
-SANTANDER_CHECKING_CARTOLA_ACCOUNT: str = _ORGANIZE_IDENTIFIERS["santander_checking_cartola_account"]
-SANTANDER_LINEA_CREDITO_ACCOUNT: str = _ORGANIZE_IDENTIFIERS["santander_linea_credito_account"]
-# The tracked cuenta vista: a cuenta vista cartola of any other account not ignored below fails the run.
-SANTANDER_CUENTA_VISTA_ACCOUNT: str = account_digits(_ORGANIZE_IDENTIFIERS["santander_cuenta_vista_account"])
-# Optional: printed account numbers (`0-000-00-00002-2` form) whose cartolas must NOT be imported.
-# Santander keeps mailing a monthly cartola for a dormant account; it is parked in
-# `cartolas-otras-cuentas/`. Absent key = ignore nothing.
-IGNORED_CARTOLA_ACCOUNTS: set[str] = {
-    str(a).strip()
-    for a in _ORGANIZE_IDENTIFIERS.get("santander_ignored_cartola_accounts", [])
-    if str(a).strip()
-}
+
+
+def tracked_account(product: str) -> str:
+    """The digits of the account the identifiers file names for the product; empty when it names none."""
+    return account_digits(_ORGANIZE_IDENTIFIERS.get(ACCOUNT_KEY_OF_PRODUCT[product]))
+
+
+def ignored_accounts() -> set[str]:
+    """Digits of the accounts whose cartolas are parked in `cartolas-otras-cuentas/`, never imported:
+    Santander keeps mailing a monthly cartola for a dormant account."""
+    return {account_digits(a) for a in _ORGANIZE_IDENTIFIERS.get(_IGNORED_KEY, []) if account_digits(a)}
+
+
+def account_name_suffix(product: str, account: str | None) -> str:
+    """What a cartola's file name says of its account: nothing for the one the identifiers file names
+    (its corpus is named so), the printed number's middle part for any other."""
+    if account_digits(account) == tracked_account(product):
+        return ""
+    return f" {str(account).rsplit('-', 2)[1]}"
 
 
 def is_ignored_cartola_account(account: str | None) -> bool:
     """Ignored accounts compare by digits, like every other configured account id."""
     digits = account_digits(account)
-    return bool(digits) and digits in {account_digits(a) for a in IGNORED_CARTOLA_ACCOUNTS}
+    return bool(digits) and digits in ignored_accounts()
 
 
 def masked_account(account: str | None) -> str:
@@ -226,23 +226,23 @@ def inbox_pdfs() -> list[Path]:
     return sorted(inbox.glob("*.pdf")) if inbox.is_dir() else []
 
 
+# The card a statement prints: masked, or in full on a line of its own (2018–2020).
+RE_CARD_LAST4 = re.compile(r"(?:X{4}\s*){3}(\d{4})|^(?:\d{4} ){3}(\d{4})$", re.I | re.M)
+
+
 def peek_last4(text: str) -> str | None:
-    m = re.search(r"X{4}\s*X{4}\s*X{4}\s*(\d{4})", text, re.I)
-    if m:
-        return m.group(1)
-    m2 = re.search(r"XXXXXXXXXXXX(\d{4})", text, re.I)
-    return m2.group(1) if m2 else None
+    m = RE_CARD_LAST4.search(text)
+    return (m.group(1) or m.group(2)) if m else None
 
 
 def ensure_cc_pdf_readable(path: Path, *, dry_run: bool) -> str | None:
     """Decrypt with qpdf when needed; return error message if text is still unreadable."""
-    load_repo_dotenv()
     if dry_run:
         if is_readable_cc_statement_text(peek_pdf_text(path)):
             return None
         if pdf_is_encrypted(path):
             return (
-                f"{path.name}: encrypted — {encrypted_password_env_hint()} and re-run "
+                f"{path.name}: encrypted — {encrypted_password_hint()} and re-run "
                 "(dry-run skips qpdf decrypt)"
             )
         return f"{path.name}: unreadable PDF (no credit-card statement text)"
@@ -256,7 +256,7 @@ def ensure_cc_pdf_readable(path: Path, *, dry_run: bool) -> str | None:
     if not is_readable_cc_statement_text(peek_pdf_text(path)):
         detail = note or "still unreadable after qpdf"
         if pdf_is_encrypted(path):
-            return f"{path.name}: encrypted — {encrypted_password_env_hint()} in .env and re-run"
+            return f"{path.name}: encrypted — {encrypted_password_hint()} and re-run"
         return f"{path.name}: {detail}"
     return None
 
@@ -326,20 +326,19 @@ def has_readable_text(text: str | None) -> bool:
 def filed_issuer_mismatch(name: str, issuer: str, last4: str) -> str | None:
     """
     The parser reads a filed statement's issuer from its card (`card_group_for_pdf_name`: a last4 in
-    `cc_cards.LIDER_FILENAME_LAST4S` is Lider's), so the fetcher's issuer and that list must agree
-    before the file is filed: a Lider card missing from the list would be parsed as Santander, a
-    Santander card in it as Lider. The error names the `cc-cards.json` key to fix.
+    `cc_cards.LIDER_FILENAME_LAST4S` is Lider's), so one last4 cannot be a card of both issuers: the
+    error names the file, which is not filed. A new Lider card is no mismatch: it joins the list when
+    its first statement is filed.
     """
-    in_lider_list = last4 in cc_cards.LIDER_FILENAME_LAST4S
-    if issuer == ISSUER_BCI and not in_lider_list:
-        return (
-            f"{name}: a Lider statement of card ·{last4}, which is not in `lider_filename_last4s` of "
-            "cfraser/cc-cards.json — add it there (left in the inbox)"
-        )
-    if issuer != ISSUER_BCI and in_lider_list:
+    if issuer != ISSUER_BCI and last4 in cc_cards.LIDER_FILENAME_LAST4S:
         return (
             f"{name}: a Santander statement of card ·{last4}, which `lider_filename_last4s` of "
             "cfraser/cc-cards.json lists as a Lider card — fix that list (left in the inbox)"
+        )
+    if issuer == ISSUER_BCI and last4 not in cc_cards.LIDER_FILENAME_LAST4S and (CC_DIR / last4).is_dir():
+        return (
+            f"{name}: a Lider statement of card ·{last4}, which has Santander statements on file and is "
+            "not in `lider_filename_last4s` of cfraser/cc-cards.json (left in the inbox)"
         )
     return None
 
@@ -392,6 +391,8 @@ def organize_credit_card(dry_run: bool) -> tuple[int, list[str]]:
             continue
         print(f"{p.name} -> {dest.relative_to(CFRASER)}")
         if not dry_run:
+            if issuer == ISSUER_BCI and last4 not in cc_cards.LIDER_FILENAME_LAST4S:
+                cc_cards.learn_lider_last4(last4)
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(p), str(dest))
         record_inbox_filed("credit_card_pdfs", dest, p)
@@ -465,9 +466,8 @@ def file_ignored_account_cartola(p: Path, hasta: str, account: str, *, dry_run: 
 
 def organize_cuenta_vista(dry_run: bool) -> int:
     """
-    File inbox cuenta vista cartolas (`C_MATICA_…`) by their printed header: the tracked account →
-    `cartolas-cuenta-vista/`, an ignored one → `cartolas-otras-cuentas/`, any other account → error,
-    left in the inbox. A «sin movimientos» cartola on file is replaced by the same period's cartola
+    File inbox cuenta vista cartolas (`C_MATICA_…`) by their printed header: an ignored account →
+    `cartolas-otras-cuentas/`, any other → `cartolas-cuenta-vista/`. A «sin movimientos» cartola on file is replaced by the same period's cartola
     with movements; any other same-period copy is a duplicate.
     """
     VISTA_DIR.mkdir(parents=True, exist_ok=True)
@@ -483,15 +483,10 @@ def organize_cuenta_vista(dry_run: bool) -> int:
         if pdf_account and is_ignored_cartola_account(pdf_account):
             moved += file_ignored_account_cartola(p, hasta, pdf_account, dry_run=dry_run)
             continue
-        if account_digits(pdf_account) != SANTANDER_CUENTA_VISTA_ACCOUNT:
-            # Left in the inbox: an unknown account is a configuration question, not a guess.
-            _RUN_ERRORS.append(
-                f"{p.name}: cuenta vista cartola of account {masked_account(pdf_account)}, which is neither "
-                "santander_cuenta_vista_account nor in santander_ignored_cartola_accounts — fix "
-                "organize-identifiers.json or add the account to santander_ignored_cartola_accounts"
-            )
+        if not pdf_account:
+            _RUN_ERRORS.append(f"{p.name}: cuenta vista cartola without a printed account number (left in the inbox)")
             continue
-        stem = f"{hasta} cartola cuenta vista{cartola_no_suffix(cartola_no)}"
+        stem = f"{hasta} cartola cuenta vista{account_name_suffix(CARTOLA_PRODUCT_CUENTA_VISTA, pdf_account)}{cartola_no_suffix(cartola_no)}"
         canonical = VISTA_DIR / f"{stem}.pdf"
         if canonical.exists():
             if incoming_vista_cartola_replaces_dest(canonical, p):
@@ -558,15 +553,14 @@ def pdftotext_layout(path: Path) -> str | None:
 
 def decrypt_inbox_pdfs(dry_run: bool) -> int:
     """
-    Decrypt, in place, every inbox PDF `pdftotext` cannot open, with the configured statement
+    Decrypt, in place, every inbox PDF `pdftotext` cannot open, with the statement
     passwords (Santander encrypts cartolas as well as card statements; the Lider statement too).
     Classification and every downstream parser read the decrypted text. A PDF no password opens is
-    left for the card pass, which refuses it naming the password variables. A dry run decrypts
+    left for the card pass, which refuses it naming where the RUT is read from. A dry run decrypts
     nothing (and so cannot classify an encrypted attachment).
     """
     if dry_run or not qpdf_available():
         return 0
-    load_repo_dotenv()
     n = 0
     for p in inbox_pdfs():
         if pdftotext_layout(p) is not None or not pdf_is_encrypted(p):
@@ -586,11 +580,10 @@ def organize_santander_cartolas_by_text(dry_run: bool) -> tuple[int, list[str]]:
     heading and the account in the header decide where it goes, the printed CARTOLA / DESDE / HASTA
     name it.
 
-    - the configured cuenta corriente, in pesos → `cartolas-cuenta-corriente/`
-    - the configured línea de crédito → `cartolas-linea-credito/`
+    - a cuenta corriente in pesos → `cartolas-cuenta-corriente/`
+    - a línea de crédito → `cartolas-linea-credito/`
     - an ignored account → `cartolas-otras-cuentas/` (as `file_ignored_account_cartola`)
     - a foreign-currency cuenta corriente («ME») → `cartolas-otras-cuentas/`, reported
-    - any other peso cuenta corriente or línea de crédito → error, left in the inbox
     Cuenta vista cartolas are `organize_cuenta_vista`'s (run before this); one without a readable
     header is an error here. A cartola without a readable header or account is an error, never a guess.
     """
@@ -613,7 +606,6 @@ def organize_santander_cartolas_by_text(dry_run: bool) -> tuple[int, list[str]]:
             errors.append(f"{p.name}: {product} cartola without a printed {missing}")
             continue
         cartola_no, _desde, hasta = header
-        digits = account_digits(account)
         if is_ignored_cartola_account(account):
             moved += file_ignored_account_cartola(p, hasta, account, dry_run=dry_run)
             continue
@@ -621,21 +613,13 @@ def organize_santander_cartolas_by_text(dry_run: bool) -> tuple[int, list[str]]:
             # A foreign-currency cuenta corriente has no cartola importer: parked, reported, never imported.
             moved += park_untracked_account_cartola(p, hasta, "cuenta corriente me", account, cartola_no, dry_run=dry_run)
             continue
-        if product == CARTOLA_PRODUCT_CHECKING and digits == account_digits(SANTANDER_CHECKING_CARTOLA_ACCOUNT):
-            folder, stem, manifest = CART_DIR, f"{hasta} cartola cuenta corriente{cartola_no_suffix(cartola_no)}", "checking_pdfs"
-        elif product == CARTOLA_PRODUCT_LINEA_CREDITO and digits == account_digits(SANTANDER_LINEA_CREDITO_ACCOUNT):
-            folder, stem, manifest = LINEA_DIR, f"{hasta} cartola linea credito{cartola_no_suffix(cartola_no)}", None
+        suffix = account_name_suffix(product, account) + cartola_no_suffix(cartola_no)
+        if product == CARTOLA_PRODUCT_CHECKING:
+            folder, stem, manifest = CART_DIR, f"{hasta} cartola cuenta corriente{suffix}", "checking_pdfs"
+        elif product == CARTOLA_PRODUCT_LINEA_CREDITO:
+            folder, stem, manifest = LINEA_DIR, f"{hasta} cartola linea credito{suffix}", None
         else:
-            key = {
-                CARTOLA_PRODUCT_CHECKING: "santander_checking_cartola_account",
-                CARTOLA_PRODUCT_LINEA_CREDITO: "santander_linea_credito_account",
-                CARTOLA_PRODUCT_CUENTA_VISTA: "santander_cuenta_vista_account",
-            }[product]
-            errors.append(
-                f"{p.name}: {product} cartola of account {masked_account(account)}, which is neither {key} "
-                "nor in santander_ignored_cartola_accounts — fix organize-identifiers.json or add the "
-                "account to santander_ignored_cartola_accounts (left in the inbox)"
-            )
+            errors.append(f"{p.name}: cuenta vista cartola without a readable header (left in the inbox)")
             continue
         dest = folder / f"{stem}.pdf"
         if dest.exists():
@@ -653,7 +637,6 @@ def organize_santander_cartolas_by_text(dry_run: bool) -> tuple[int, list[str]]:
 
 
 def main() -> int:
-    load_repo_dotenv()
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument(

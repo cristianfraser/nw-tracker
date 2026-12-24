@@ -18,9 +18,18 @@ export function normalizeCcImportCardLast4(last4: string): string {
   return importRedirectLast4()[l4] ?? l4;
 }
 
-/** Resolve master account for PDF/CSV import (applies consolidation redirects). */
+/**
+ * Resolve master account for PDF/CSV import: the card's own last4 (after consolidation redirects),
+ * else the one card with statements of that plastic (a line's later plastics, `cards/newPlastics.ts`).
+ */
 export function resolveMasterAccountIdForImportCardLast4(last4: string): number | null {
-  return resolveMasterAccountIdForCardLast4(normalizeCcImportCardLast4(last4));
+  const l4 = normalizeCcImportCardLast4(last4);
+  if (!l4) return null;
+  const own = resolveMasterAccountIdForCardLast4(l4);
+  if (own != null) return own;
+  const billed = db.prepare(`SELECT DISTINCT account_id FROM cc_statements WHERE card_last4 = ?`).all(l4) as { account_id: number }[];
+  if (billed.length > 1) throw new Error(`card ·${l4} has statements on accounts ${billed.map((r) => r.account_id).join(", ")}`);
+  return billed[0]?.account_id ?? null;
 }
 
 /**

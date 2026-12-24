@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Tests for the cuenta corriente cartola PDF parser.
 
-Each synthetic cartola comes in the two renderings the parser reads (`cartola_pdf_fixture.py`):
-the `pdftotext -layout` text and the PDF's word positions. Branches, descriptions and amounts are
+Each synthetic cartola comes in the two renderings the parser reads (`cartola_pdf_fixture.py`): the
+`pdftotext -layout` text (period and totals) and the PDF's word positions (the rows). Branches, descriptions and amounts are
 invented.
 
   python3 ingest/python/parse-checking-cartola-pdfs_test.py
@@ -17,11 +17,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from cartola_pdf_fixture import (  # noqa: E402
     GRID_HEADER,
-    LAYOUT_HEADER,
     cells as _cells,
     grid_page,
     grid_row,
-    layout_row,
     layout_text as cartola_text,
     load_parser,
     parse,
@@ -35,230 +33,123 @@ def movement_cells(parsed) -> list:
     return [(m.occurred_on, m.branch, m.description, m.document_no, m.amount_clp) for m in parsed.movements]
 
 
-class SingleSpaceLayoutTest(unittest.TestCase):
-    """The October 2026 layout: pdftotext puts one space between branch and description."""
+def month(rows: list, *, opening: str = "100.000", abonos: str = "0", cargos: str = "0", closing: str) -> object:
+    """The parser's reading of a cartola with these table rows and printed totals. The text's own
+    rows are never read: they are the first grid row here."""
+    layout = cartola_text([rows[0]], opening=opening, abonos=abonos, cargos=cargos, closing=closing)
+    return parse(layout, grid_page(rows))
 
+
+class CellsByPositionTest(unittest.TestCase):
     def setUp(self) -> None:
-        grid = grid_page(
+        self.parsed = month(
             [
-                grid_row("02/10", "Centro", "Traspaso a Cuenta de Otro Banco", amount="25.000"),
-                grid_row("05/10", "Centro", "*/Giro Nacional VD", "1112223", "40.000 35.000"),
-                grid_row("06/10", "G.Ejemplo", "0111111111 DEVOLUCION      TIENDA EJEM", amount="12.345"),
-                grid_row("07/10", "Centro", "0222222222 Transf. EMPRESA EJEMPLO SEG", "3334445", "1 47.346"),
-                grid_row("08/10", "OPER. SUR", "0333333333K Remuneraciones Octubre 2026", "4445556", "500.000 547.346"),
-            ]
-        )
-        layout = cartola_text(
-            [
-                layout_row("02/10 Centro Traspaso a Cuenta de Otro Banco", cargo="25.000"),
-                layout_row(
-                    "05/10 Centro */Giro Nacional VD                           1112223",
-                    cargo="40.000",
-                    saldo="35.000",
-                ),
-                layout_row("06/10 G.Ejemplo 0111111111 DEVOLUCION      TIENDA EJEM", abono="12.345"),
-                layout_row(
-                    "07/10 Centro 0222222222 Transf. EMPRESA EJEMPLO SEG 3334445",
-                    abono="1",
-                    saldo="47.346",
-                ),
-                layout_row(
-                    "08/10 OPER. SUR 0333333333K Remuneraciones Octubre 2026     4445556",
-                    abono="500.000",
-                    saldo="547.346",
-                ),
+                grid_row("02/10", "Centro", "Traspaso a Cuenta de Otro Banco", cargo="25.000"),
+                grid_row("05/10", "Centro", "*/Giro Nacional VD", "1112223", cargo="40.000", saldo="35.000"),
+                grid_row("06/10", "G.Ejemplo", "0111111111 DEVOLUCION      TIENDA EJEM", abono="12.345"),
+                grid_row("07/10", "Centro", "0222222222 Transf. EMPRESA EJEMPLO SEG", "3334445", abono="1", saldo="47.346"),
+                grid_row("08/10", "OPER. SUR", "0333333333K Remuneraciones Octubre 2026", "4445556", abono="500.000", saldo="547.346"),
+                # Amounts below 1.000, with and without a saldo after them.
+                grid_row("09/10", "Centro", "Intereses Linea de Credito", "2570003", cargo="28"),
+                grid_row("09/10", "Centro", "Impuesto Sobregiro", "2570003", cargo="8", saldo="547.310"),
+                grid_row("10/10", "Centro", "Abono Ejemplo", "1113399", abono="780"),
             ],
-            opening="100.000",
-            abonos="512.346",
-            cargos="65.000",
-            closing="547.346",
+            abonos="513.126",
+            cargos="65.036",
+            closing="548.090",
         )
-        self.parsed = parse(layout, grid)
 
-    def test_parses_and_reconciles(self) -> None:
+    def test_every_cell_of_every_row(self) -> None:
         self.assertEqual(self.parsed.parse_status, "ok", self.parsed.parse_error)
-        self.assertEqual(len(self.parsed.movements), 5)
-
-    def test_branch_and_description_split_by_position(self) -> None:
-        cells = movement_cells(self.parsed)
-        self.assertEqual(cells[0], ("2026-10-02", "Centro", "Traspaso a Cuenta de Otro Banco", "", -25000))
-        self.assertEqual(cells[1], ("2026-10-05", "Centro", "*/Giro Nacional VD", "1112223", -40000))
         self.assertEqual(
-            cells[4],
-            ("2026-10-08", "OPER. SUR", "0333333333K Remuneraciones Octubre 2026", "4445556", 500000),
+            movement_cells(self.parsed),
+            [
+                ("2026-10-02", "Centro", "Traspaso a Cuenta de Otro Banco", "", -25000),
+                ("2026-10-05", "Centro", "*/Giro Nacional VD", "1112223", -40000),
+                ("2026-10-06", "G.Ejemplo", "0111111111 DEVOLUCION TIENDA EJEM", "", 12345),
+                ("2026-10-07", "Centro", "0222222222 Transf. EMPRESA EJEMPLO SEG", "3334445", 1),
+                ("2026-10-08", "OPER. SUR", "0333333333K Remuneraciones Octubre 2026", "4445556", 500000),
+                ("2026-10-09", "Centro", "Intereses Linea de Credito", "2570003", -28),
+                ("2026-10-09", "Centro", "Impuesto Sobregiro", "2570003", -8),
+                ("2026-10-10", "Centro", "Abono Ejemplo", "1113399", 780),
+            ],
         )
 
-    def test_refund_row_with_a_full_width_branch(self) -> None:
-        # The description is the PDF's words one space apart: the run of spaces inside it is gone.
-        self.assertEqual(
-            movement_cells(self.parsed)[2],
-            ("2026-10-06", "G.Ejemplo", "0111111111 DEVOLUCION TIENDA EJEM", "", 12345),
-        )
 
-    def test_one_peso_row_keeps_amount_and_saldo_out_of_the_text(self) -> None:
+class OldLayoutTest(unittest.TestCase):
+    """The 2018–2021 PDFs: date and branch are one word, the SALDO is clipped at the page's edge, and
+    a long description runs past the document number and into the amount columns."""
+
+    def test_reads_as_the_current_layout(self) -> None:
+        parsed = month(
+            [
+                _cells((0, "02/10Centro"), (17, "PAGO TIENDA EJEMPLO"), (62, "6499600"), (71, "S.A."), (104, "25.000")),
+                _cells((0, "05/10Centro"), (17, "COM.MANTENCION PLAN"), (82, "JUAN"), (105, "5.000"), (150, "70.00")),
+            ],
+            cargos="30.000",
+            closing="70.000",
+        )
+        self.assertEqual(parsed.parse_status, "ok", parsed.parse_error)
         self.assertEqual(
-            movement_cells(self.parsed)[3],
-            ("2026-10-07", "Centro", "0222222222 Transf. EMPRESA EJEMPLO SEG", "3334445", 1),
+            movement_cells(parsed),
+            [
+                ("2026-10-02", "Centro", "PAGO TIENDA EJEMPLO S.A.", "6499600", -25000),
+                ("2026-10-05", "Centro", "COM.MANTENCION PLAN JUAN", "", -5000),
+            ],
         )
 
 
 class SharedTextReadingTest(unittest.TestCase):
     """Every movement's cells go through the shared reading (`cartola_text.py`)."""
 
-    def test_accent_damage_is_repaired_and_spaces_collapse(self) -> None:
-        grid = grid_page([grid_row("02/10", "Centro", "Transf a JosA© MuA±oz", amount="25.000 75.000")])
-        layout = cartola_text(
-            [layout_row("02/10 Centro Transf a JosA© MuA±oz", cargo="25.000", saldo="75.000")],
-            opening="100.000",
-            abonos="0",
-            cargos="25.000",
-            closing="75.000",
-        )
-        parsed = parse(layout, grid)
-        self.assertEqual(parsed.parse_status, "ok", parsed.parse_error)
+    def test_accent_damage_is_repaired(self) -> None:
+        parsed = month([grid_row("02/10", "Centro", "Transf a JosA© MuA±oz", cargo="25.000")], cargos="25.000", closing="75.000")
         self.assertEqual(movement_cells(parsed), [("2026-10-02", "Centro", "Transf a José Muñoz", "", -25000)])
 
 
-class WideGapLayoutTest(unittest.TestCase):
-    """The layout before September 2026: wide gaps between the cells, read as before."""
-
-    def test_wide_gap_rows(self) -> None:
-        grid = [
-            _cells((10, "DETALLE DE MOVIMIENTOS")),
-            GRID_HEADER,
-            _cells((0, "01/10"), (6, "Centro"), (17, "0444444444 Transf. Ejemplo SpA"), (62, "1234567"), (90, "60.000")),
-            _cells((0, "03/10"), (6, "Centro"), (17, "COM.MANTENCION PLAN"), (90, "5.000 75.000")),
-            "INFORMACION DE CUENTA CORRIENTE",
-        ]
-        layout = "\n".join(
-            [
-                _cells((80, "CARTOLA"), (95, "DESDE"), (110, "HASTA")),
-                _cells((82, "117"), (92, "30/09/2026"), (108, "30/10/2026")),
-                _cells((20, "DETALLE DE MOVIMIENTOS")),
-                *LAYOUT_HEADER,
-                layout_row(
-                    _cells((0, "01/10"), (11, "Centro"), (27, "0444444444 Transf. Ejemplo SpA"), (86, "1234567")),
-                    abono="60.000",
-                ),
-                layout_row(_cells((0, "03/10"), (11, "Centro"), (27, "COM.MANTENCION PLAN")), cargo="5.000", saldo="75.000"),
-                "",
-                "INFORMACION DE CUENTA CORRIENTE",
-                "SALDO INICIAL  DEPOSITOS  OTROS ABONOS  CHEQUES  OTROS CARGOS  IMPUESTOS  SALDO FINAL",
-                "20.000  0  60.000  0  5.000  0  75.000",
-            ]
-        )
-        parsed = parse(layout, grid)
-        self.assertEqual(parsed.parse_status, "ok", parsed.parse_error)
-        self.assertEqual(
-            movement_cells(parsed),
-            [
-                ("2026-10-01", "Centro", "0444444444 Transf. Ejemplo SpA", "1234567", 60000),
-                ("2026-10-03", "Centro", "COM.MANTENCION PLAN", "", -5000),
-            ],
-        )
-
-
 class ColumnErrorTest(unittest.TestCase):
-    def _layout(self) -> str:
-        return cartola_text(
-            [layout_row("02/10 Centro Traspaso a Cuenta de Otro Banco", cargo="25.000", saldo="75.000")],
-            opening="100.000",
-            abonos="0",
-            cargos="25.000",
-            closing="75.000",
-        )
-
-    def test_row_with_nothing_in_the_branch_column_raises(self) -> None:
-        # The PDF places the row's first cell right of the SUCURSAL label: it fits no branch.
-        grid = grid_page([_cells((0, "02/10"), (17, "Centro Traspaso a Cuenta de Otro Banco"), (90, "25.000 75.000"))])
-        parsed = parse(self._layout(), grid)
-        self.assertEqual(parsed.parse_status, "error")
-        self.assertIn("synthetic.pdf", parsed.parse_error)
-        self.assertIn("02/10", parsed.parse_error)
-        self.assertIn("SUCURSAL", parsed.parse_error)
-        self.assertEqual(parsed.movements, [])
-
-    def test_table_without_its_header_raises(self) -> None:
-        grid = [
-            _cells((10, "DETALLE DE MOVIMIENTOS")),
-            grid_row("02/10", "Centro", "Traspaso a Cuenta de Otro Banco", amount="25.000"),
-        ]
+    def assert_refused(self, rows: list, *words: str) -> None:
         with self.assertRaises(mod.CartolaColumnError) as ctx:
-            mod.checking_table_rows([words_from_grid(grid)], "synthetic.pdf")
-        self.assertIn("synthetic.pdf", str(ctx.exception))
+            mod.checking_table_rows([words_from_grid(rows)], "synthetic.pdf")
+        for word in ("synthetic.pdf", *words):
+            self.assertIn(word, str(ctx.exception))
 
-    def test_layout_line_the_pdf_does_not_place_raises(self) -> None:
-        parsed = mod.parse_cartola_text(self._layout(), "synthetic.pdf", "pdftotext", [])
-        self.assertEqual(parsed.parse_status, "error")
-        self.assertIn("02/10 Centro Traspaso", parsed.parse_error)
+    def test_row_with_nothing_in_the_branch_column(self) -> None:
+        # The PDF places the row's first cell right of the SUCURSAL label: it fits no branch.
+        self.assert_refused(grid_page([_cells((0, "02/10"), (17, "Centro Traspaso"), (104, "25.000"))]), "02/10", "SUCURSAL")
 
+    def test_table_without_its_header(self) -> None:
+        self.assert_refused([_cells((10, "DETALLE DE MOVIMIENTOS")), grid_row("02/10", "Centro", "Traspaso", cargo="25.000")], "header")
 
-def one_row_layout(*rows: str) -> str:
-    return cartola_text(list(rows), opening="100.000", abonos="0", cargos="25.000", closing="75.000")
+    def test_row_with_no_amount_or_with_both(self) -> None:
+        self.assert_refused(grid_page([grid_row("02/10", "Centro", "Traspaso")]), "02/10 Centro Traspaso", "neither")
+        self.assert_refused(grid_page([grid_row("02/10", "Centro", "Traspaso", cargo="1.000", abono="2.000")]), "both")
 
-
-class RowCrossCheckTest(unittest.TestCase):
-    """The k-th dated layout line and the PDF's k-th row must be the same row."""
-
-    LINE = layout_row("02/10 Centro Traspaso a Cuenta de Otro Banco", cargo="25.000", saldo="75.000")
-
-    def test_date_mismatch_raises(self) -> None:
-        grid = grid_page([grid_row("03/10", "Centro", "Traspaso a Cuenta de Otro Banco", amount="25.000 75.000")])
-        parsed = parse(one_row_layout(self.LINE), grid)
-        self.assertEqual(parsed.parse_status, "error")
-        self.assertIn("03/10", parsed.parse_error)
-        self.assertIn("02/10", parsed.parse_error)
-
-    def test_pdf_row_without_a_layout_line_raises(self) -> None:
-        grid = grid_page(
-            [
-                grid_row("02/10", "Centro", "Traspaso a Cuenta de Otro Banco", amount="25.000 75.000"),
-                grid_row("04/10", "Centro", "COM.MANTENCION PLAN", amount="1.000"),
-            ]
-        )
-        # The repeated row under «Resumen de Comisiones» is outside the table in both renderings.
-        parsed = parse(one_row_layout(self.LINE), grid)
-        self.assertEqual(parsed.parse_status, "error")
-        self.assertIn("04/10 Centro COM.MANTENCION PLAN", parsed.parse_error)
-        self.assertIn("has no layout line", parsed.parse_error)
-
-    def test_line_that_does_not_open_with_its_branch_raises(self) -> None:
-        grid = grid_page([grid_row("02/10", "Norte", "Traspaso a Cuenta de Otro Banco", amount="25.000 75.000")])
-        parsed = parse(one_row_layout(self.LINE), grid)
-        self.assertEqual(parsed.parse_status, "error")
-        self.assertIn("synthetic.pdf", parsed.parse_error)
-        self.assertIn("Norte", parsed.parse_error)
-        self.assertIn("Centro Traspaso a Cuenta de Otro Banco", parsed.parse_error)
-
-    def test_same_day_rows_swapped_between_renderings_raise(self) -> None:
-        grid = grid_page(
-            [
-                grid_row("02/10", "Centro", "Transf a Persona Dos", amount="5.000"),
-                grid_row("02/10", "Centro", "Transf a Persona Uno", amount="20.000 75.000"),
-            ]
-        )
-        layout = one_row_layout(
-            layout_row("02/10 Centro Transf a Persona Uno", cargo="20.000"),
-            layout_row("02/10 Centro Transf a Persona Dos", cargo="5.000", saldo="75.000"),
-        )
-        parsed = parse(layout, grid)
-        self.assertEqual(parsed.parse_status, "error")
-        self.assertIn("Transf a Persona Uno", parsed.parse_error)
-        self.assertIn("Transf a Persona Dos", parsed.parse_error)
-
-    def test_branch_word_right_of_the_sucursal_label_raises(self) -> None:
+    def test_branch_word_right_of_the_sucursal_label(self) -> None:
         # «Villa Alta»: the second word starts right of the SUCURSAL label's edge (col 16), so it
         # would read as the description's first word; its row's description starts off the column.
-        grid = grid_page(
-            [
-                grid_row("01/10", "Centro", "Traspaso a Cuenta de Otro Banco", amount="25.000"),
-                _cells((0, "02/10"), (6, "Villa"), (12, "AltaLejana"), (17, "Deposito en Efectivo"), (90, "7.000")),
-            ]
-        )
-        with self.assertRaises(mod.CartolaColumnError) as ctx:
-            mod.checking_table_rows([words_from_grid(grid)], "synthetic.pdf")
-        self.assertIn("02/10 Villa AltaLejana", str(ctx.exception))
-        self.assertIn("DESCRIPCION column", str(ctx.exception))
+        rows = [
+            grid_row("01/10", "Centro", "Traspaso a Cuenta de Otro Banco", cargo="25.000"),
+            _cells((0, "02/10"), (6, "Villa"), (12, "AltaLejana"), (17, "Deposito en Efectivo"), (104, "7.000")),
+        ]
+        self.assert_refused(grid_page(rows), "02/10 Villa AltaLejana", "DESCRIPCION column")
+
+
+class PrintedTotalsTest(unittest.TestCase):
+    def test_a_missing_row_is_refused_by_the_totals(self) -> None:
+        parsed = month([grid_row("02/10", "Centro", "Traspaso", cargo="20.000")], cargos="25.000", closing="75.000")
+        self.assertEqual(parsed.parse_status, "error")
+        self.assertIn("cargos mismatch", parsed.parse_error)
+
+    def test_a_saldo_its_rows_do_not_reach_is_refused(self) -> None:
+        rows = [
+            grid_row("02/10", "Centro", "Transf a Persona Uno", cargo="20.000", saldo="95.000"),
+            grid_row("03/10", "Centro", "Transf a Persona Dos", cargo="5.000", saldo="75.000"),
+        ]
+        parsed = month(rows, cargos="25.000", closing="75.000")
+        self.assertEqual(parsed.parse_status, "error")
+        self.assertIn("02/10 Centro Transf a Persona Uno", parsed.parse_error)
+        self.assertIn("95.000", parsed.parse_error)
 
 
 class TwoPageTableTest(unittest.TestCase):
@@ -266,69 +157,11 @@ class TwoPageTableTest(unittest.TestCase):
         page1 = [
             _cells((10, "DETALLE DE MOVIMIENTOS")),
             GRID_HEADER,
-            grid_row("02/10", "Centro", "Traspaso a Cuenta de Otro Banco", amount="25.000 75.000"),
+            grid_row("02/10", "Centro", "Traspaso a Cuenta de Otro Banco", cargo="25.000", saldo="75.000"),
         ]
-        page2 = grid_page([grid_row("05/10", "Centro", "COM.MANTENCION PLAN", amount="5.000 70.000")])
-        layout = cartola_text(
-            [
-                layout_row("02/10 Centro Traspaso a Cuenta de Otro Banco", cargo="25.000", saldo="75.000"),
-                _cells((20, "DETALLE DE MOVIMIENTOS")),
-                *LAYOUT_HEADER,
-                layout_row("05/10 Centro COM.MANTENCION PLAN", cargo="5.000", saldo="70.000"),
-            ],
-            opening="100.000",
-            abonos="0",
-            cargos="30.000",
-            closing="70.000",
-        )
+        page2 = grid_page([grid_row("05/10", "Centro", "COM.MANTENCION PLAN", cargo="5.000", saldo="70.000")])
         rows = mod.checking_table_rows([words_from_grid(page1), words_from_grid(page2)], "synthetic.pdf")
-        self.assertEqual([(r.page, r.dd_mm) for r in rows], [(1, "02/10"), (2, "05/10")])
-        parsed = mod.parse_cartola_text(layout, "synthetic.pdf", "pdftotext", rows)
-        self.assertEqual(parsed.parse_status, "ok", parsed.parse_error)
-        self.assertEqual(
-            movement_cells(parsed),
-            [
-                ("2026-10-02", "Centro", "Traspaso a Cuenta de Otro Banco", "", -25000),
-                ("2026-10-05", "Centro", "COM.MANTENCION PLAN", "", -5000),
-            ],
-        )
-
-
-class StackedLayoutTest(unittest.TestCase):
-    """pdftotext stacks the 2018–2021 rows: date, branch and description on three lines. Their PDF
-    prints date and branch as one word."""
-
-    GRID = grid_page(
-        [
-            _cells((0, "02/10Centro"), (17, "Traspaso a Cuenta de Otro Banco"), (90, "25.000")),
-            _cells((0, "05/10Centro"), (17, "COM.MANTENCION PLAN"), (90, "5.000 70.000")),
-        ]
-    )
-
-    @staticmethod
-    def layout(second_description: str) -> str:
-        return cartola_text(
-            [
-                "02/10",
-                "    Centro",
-                layout_row(_cells((12, "Traspaso a Cuenta de Otro Banco")), cargo="25.000"),
-                "05/10",
-                "    Centro",
-                layout_row(_cells((12, second_description)), cargo="5.000", saldo="70.000"),
-            ],
-            opening="100.000",
-            abonos="0",
-            cargos="30.000",
-            closing="70.000",
-        )
-
-    def test_a_stacked_table_is_not_read(self) -> None:
-        # The stacked layout (each row's date on a line of its own, 2018-06 → 2021-02) has no
-        # reader: those cartolas are on file, and a new one fails naming its first row.
-        rows = mod.checking_table_rows([words_from_grid(self.GRID)], "synthetic.pdf")
-        parsed = mod.parse_cartola_text(self.layout("COM.MANTENCION PLAN"), "synthetic.pdf", "pdftotext", rows)
-        self.assertEqual(parsed.parse_status, "error")
-        self.assertIn("02/10", parsed.parse_error)
+        self.assertEqual([(r.page, r.dd_mm, r.cargo, r.saldo) for r in rows], [(1, "02/10", "25.000", "75.000"), (2, "05/10", "5.000", "70.000")])
 
 
 if __name__ == "__main__":

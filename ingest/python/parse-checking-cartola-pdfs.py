@@ -32,7 +32,7 @@ import sys
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, NamedTuple, Optional, Tuple
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
@@ -40,26 +40,21 @@ CFRASER_DIR = REPO_ROOT / "cfraser"
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from cartola_layout import (
-    AmountColumnBounds,
     CartolaRowDateError,
     PdfCartolaRowDates,
-    amounts_by_column,
-    detect_checking_column_bounds,
     cartola_reparse_names,
     merge_cartola_entries,
     parse_checking_summary_totals,
     read_cartolas,
     reconcile_cartola_movements,
-    single_digit_amount_position,
     stored_cartola_entries,
     unknown_reparse_names,
     write_cartola_json,
 )
+from cartola_pdf_kind import account_digits, peek_cartola_pdf_account
 from cartola_text import cartola_text
 from statement_values import parse_clp_amount, parse_dd_mm_yy_to_iso
 
-RE_AMOUNT = re.compile(r"\d{1,3}(?:\.\d{3})+")
-RE_MOVEMENT_LINE = re.compile(r"^(\d{2}/\d{2})\s+(.+)$")
 RE_PERIOD_PAIR = re.compile(
     r"CARTOLA\s+DESDE\s+HASTA.*?(\d{2}/\d{2}/\d{4})\s+(\d{2}/\d{2}/\d{4})",
     re.I | re.S,
@@ -188,24 +183,22 @@ class TableRow:
     """One DETALLE DE MOVIMIENTOS row as the PDF places it: its date, the words of its SUCURSAL
     column and the words after it, cut by position (`checking_table_rows`). `description_x` is
     where the first word after the branch starts (None when the row holds only its date).
-    `before_amounts` are the words after the branch left of the amount columns, in x order;
-    `document_no` is the one of them in the N° DCTO column (digits) and `description` the others,
-    one space apart: the cells the xlsx prints for the row."""
+    `cargo`, `abono` and `saldo` are its amounts as printed, `document_no` the digits in the N° DCTO
+    column and `description` the other words, one space apart: the cells the xlsx prints for the row."""
 
     page: int
     dd_mm: str
     branch: str
     after_branch: str
     description_x: Optional[float] = None
-    before_amounts: Tuple[str, ...] = ()
     description: str = ""
     document_no: str = ""
+    cargo: str = ""
+    abono: str = ""
+    saldo: str = ""
 
     def text(self) -> str:
         return " ".join(p for p in (self.dd_mm, self.branch, self.after_branch) if p)
-
-    def is_date_only(self) -> bool:
-        return not self.branch and not self.after_branch
 
 
 class PdfDependencyError(RuntimeError):
@@ -239,34 +232,70 @@ def _table_header(words: List[PdfWord]) -> Optional[Tuple[PdfWord, PdfWord]]:
 
 
 # The header's two-line labels («CHEQUES Y OTROS / CARGOS») sit a little off the DESCRIPCION line.
-HEADER_LABEL_Y_TOLERANCE = 4.0
+HEADER_LABEL_Y_TOLERANCE = 8.0
 # The N° DCTO cells start this close left of the label (the number is right-aligned under it).
 DOCUMENT_X_TOLERANCE = 6.0
 RE_DOCUMENT_WORD = re.compile(r"\d{4,10}")
+RE_AMOUNT_WORD = re.compile(r"[0-9]{1,3}(?:\.[0-9]{3})*")
+# The 2018–2021 PDFs clip the SALDO cell at the page's edge («1.234.56» of 1.234.567).
+RE_SALDO_WORD = re.compile(r"-?[0-9][0-9.]*-?")
 
 
-def _header_columns(words: List[PdfWord], desc: PdfWord, source_file: str, page_no: int) -> Tuple[float, float]:
-    """Where the N° DCTO column and the amount columns (CHEQUES Y OTROS CARGOS) start."""
+class HeaderColumns(NamedTuple):
+    """Where the table's columns start: the N° DCTO cells, the amounts, and the ABONOS and SALDO
+    labels. An amount is right-aligned a little past its own label and ends before the next one."""
+
+    document: float
+    amounts: float
+    abonos: float
+    saldo: float
+
+
+def _header_columns(words: List[PdfWord], desc: PdfWord, source_file: str, page_no: int) -> HeaderColumns:
     y = _word_mid_y(desc)
-    near = [w for w in words if abs(_word_mid_y(w) - y) <= HEADER_LABEL_Y_TOLERANCE and w[0] > desc[2]]
-    doc = next((w for w in sorted(near, key=lambda w: w[0]) if w[4] in ("N°", "Nº")), None)
-    if doc is None:
-        raise CartolaColumnError(f"{source_file}: page {page_no}: the table header prints no N° DCTO label")
-    cheques = next((w for w in sorted(near, key=lambda w: w[0]) if w[4] == "CHEQUES" and w[0] > doc[2]), None)
-    if cheques is None:
-        raise CartolaColumnError(f"{source_file}: page {page_no}: the table header prints no CHEQUES Y OTROS CARGOS label")
-    return doc[0] - DOCUMENT_X_TOLERANCE, cheques[0]
+    near = sorted(
+        (w for w in words if abs(_word_mid_y(w) - y) <= HEADER_LABEL_Y_TOLERANCE and w[0] > desc[2]), key=lambda w: w[0]
+    )
+
+    def label(name: str, *spellings: str) -> float:
+        x = next((w[0] for w in near if w[4] in spellings), None)
+        if x is None:
+            raise CartolaColumnError(f"{source_file}: page {page_no}: the table header prints no {name} label")
+        return x
+
+    columns = HeaderColumns(
+        label("N° DCTO", "N°", "Nº") - DOCUMENT_X_TOLERANCE,
+        label("CHEQUES Y OTROS CARGOS", "CHEQUES"),
+        label("ABONOS", "ABONOS"),
+        label("SALDO", "SALDO"),
+    )
+    if list(columns) != sorted(columns):
+        raise CartolaColumnError(f"{source_file}: page {page_no}: the table header's columns are not in their order")
+    return columns
 
 
-def _row_cells(rest: List[PdfWord], doc_x: float, amounts_x: float, where: str) -> Tuple[Tuple[str, ...], str, str]:
-    """A row's words left of the amount columns, its document number (the digits word in the
-    N° DCTO column) and its description (the other words, one space apart)."""
-    before = [o for o in rest if o[0] < amounts_x]
-    docs = [o for o in before if o[0] >= doc_x and RE_DOCUMENT_WORD.fullmatch(o[4])]
-    if len(docs) > 1:
-        raise CartolaColumnError(f"{where}: several numbers in the N° DCTO column ({', '.join(o[4] for o in docs)})")
-    description = " ".join(o[4] for o in before if not docs or o is not docs[0])
-    return tuple(o[4] for o in before), description, docs[0][4] if docs else ""
+def _row_cells(rest: List[PdfWord], columns: HeaderColumns, where: str) -> dict:
+    """A row's cells after the branch, each word placed by position. A word past the amounts' left
+    edge that is no amount is the end of a long description."""
+    cells: dict = {"document_no": [], "cargo": [], "abono": [], "saldo": [], "description": []}
+    for w in rest:
+        if w[0] >= columns.saldo and RE_SALDO_WORD.fullmatch(w[4]):
+            cells["saldo"].append(w[4])
+        elif w[0] >= columns.amounts and RE_AMOUNT_WORD.fullmatch(w[4]):
+            cells["cargo" if w[2] <= columns.abonos else "abono"].append(w[4])
+        elif columns.document <= w[0] < columns.amounts and RE_DOCUMENT_WORD.fullmatch(w[4]):
+            cells["document_no"].append(w[4])
+        else:
+            cells["description"].append(w[4])
+    description = " ".join(cells.pop("description"))
+    for name, found in cells.items():
+        if len(found) > 1:
+            raise CartolaColumnError(f"{where}: several numbers in the {name} column ({', '.join(found)})")
+    if not description:
+        raise CartolaColumnError(f"{where}: nothing in the DESCRIPCION column")
+    if bool(cells["cargo"]) == bool(cells["abono"]):
+        raise CartolaColumnError(f"{where}: {'both' if cells['cargo'] else 'neither'} a cargo and an abono")
+    return {"description": description, **{name: "".join(found) for name, found in cells.items()}}
 
 
 def _is_table_end(words: List[PdfWord], i: int) -> bool:
@@ -303,12 +332,12 @@ DESCRIPTION_X_TOLERANCE = 1.0
 def checking_table_rows(pages: List[List[PdfWord]], source_file: str) -> List[TableRow]:
     """
     Every DETALLE DE MOVIMIENTOS row of a cuenta corriente cartola, in reading order, with its
-    SUCURSAL cell cut by position: the header labels are centred over their columns and the
+    cells cut by position: the header labels are centred over their columns and the
     branch cell starts under or before the SUCURSAL label, so a word starting left of that label's
     right edge is the branch and the description starts at the first word right of it. Spacing
     plays no part (`pdftotext -layout` renders the October 2026 layout with one space between the
-    two cells). Rows end where the table does (Resumen de Comisiones, INFORMACION DE…, MENSAJES),
-    as in the layout reader; a table continued on the next page under its repeated header goes on
+    two cells, and stacks the cells of a 2018–2021 row on lines of their own). Rows end where the table does (Resumen de Comisiones, INFORMACION DE…, MENSAJES);
+    a table continued on the next page under its repeated header goes on
     there. Raises when a page prints the table title without its header, or when the description
     cells do not all start at one x.
     """
@@ -324,7 +353,7 @@ def checking_table_rows(pages: List[List[PdfWord]], source_file: str) -> List[Ta
                 )
             continue
         suc, desc = header
-        doc_x, amounts_x = _header_columns(ordered, desc, source_file, page_no)
+        columns = _header_columns(ordered, desc, source_file, page_no)
         header_y = _word_mid_y(suc)
         end_y = None
         for i, w in enumerate(ordered):
@@ -343,9 +372,9 @@ def checking_table_rows(pages: List[List[PdfWord]], source_file: str) -> List[Ta
             )
             branch = [o[4] for o in cells if o[0] < suc[2]]
             rest = [o for o in cells if o[0] >= suc[2]]
-            before, description, document_no = _row_cells(
-                rest, doc_x, amounts_x, f"{source_file}: row «{w[4]} {' '.join(branch)}» (page {page_no})"
-            )
+            where = f"{source_file}: row «{w[4]} {' '.join(o[4] for o in cells)}» (page {page_no})"
+            if not branch:
+                raise CartolaColumnError(f"{where}: nothing in the SUCURSAL column")
             rows.append(
                 TableRow(
                     page_no,
@@ -353,9 +382,7 @@ def checking_table_rows(pages: List[List[PdfWord]], source_file: str) -> List[Ta
                     " ".join(branch),
                     " ".join(o[4] for o in rest),
                     rest[0][0] if rest else None,
-                    before,
-                    description,
-                    document_no,
+                    **_row_cells(rest, columns, where),
                 )
             )
         if end_y is not None:
@@ -380,164 +407,38 @@ def read_pdf_words(pdf_path: Path) -> List[List[PdfWord]]:
         return [[(w[0], w[1], w[2], w[3], w[4]) for w in page.get_text("words")] for page in doc]
 
 
-def split_branch_description(middle: str, row: TableRow, source_file: str) -> Tuple[str, str, str]:
-    """Branch, description and document number of a movement line's text between date and amounts.
-    The cells are the PDF's, placed by position (`TableRow`: SUCURSAL, DESCRIPCION, N° DCTO); the
-    line's text must open with the branch and then hold the row's words left of the amounts, word
-    for word. Raises otherwise."""
-    middle = middle.rstrip()
-    where = f"{source_file}: row «{row.text()}»"
-    if not row.branch:
-        raise CartolaColumnError(f"{where}: nothing in the SUCURSAL column")
-    opening = re.match(
-        r"\s*" + r"\s+".join(re.escape(t) for t in row.branch.split()) + r"(?:\s+|$)", middle
-    )
-    if opening is None:
-        raise CartolaColumnError(
-            f"{where}: the line «{' '.join(middle.split())}» does not open with the "
-            f"SUCURSAL cell «{row.branch}»"
-        )
-    layout_words = middle[opening.end() :].split()
-    if not row.description:
-        raise CartolaColumnError(f"{where}: nothing in the DESCRIPCION column")
-    if tuple(layout_words) != row.before_amounts:
-        raise CartolaColumnError(
-            f"{where}: the line's description «{' '.join(layout_words)}» is not the PDF row's "
-            f"«{' '.join(row.before_amounts)}»"
-        )
-    return row.branch, row.description, row.document_no
-
-
-def check_row_words(line: str, row: TableRow, source_file: str) -> None:
-    """The layout line and the PDF row are one row: after the date, the same words in the same
-    order (branch, description, document number, amounts, the day's saldo)."""
-    m = RE_MOVEMENT_LINE.match(line.rstrip())
-    layout_words = m.group(2).split() if m else []
-    pdf_words = row.branch.split() + row.after_branch.split()
-    if layout_words != pdf_words:
-        raise CartolaColumnError(
-            f"{source_file}: row {row.dd_mm} (page {row.page}): the layout line «{' '.join(layout_words)}» "
-            f"and the PDF row «{' '.join(pdf_words)}» are not the same words"
-        )
-
-
-def movement_from_amounts(
-    occurred_on: str,
-    branch: str,
-    description: str,
-    document_no: str,
-    cargo: Optional[int],
-    abono: Optional[int],
-    balance: Optional[int],
-) -> List[Movement]:
-    # Every reader stores a cell in the one shared reading (`cartola_text.py`).
-    branch, description, document_no = cartola_text(branch), cartola_text(description), cartola_text(document_no)
-    out: List[Movement] = []
-    if cargo and cargo > 0:
-        out.append(
-            Movement(
-                occurred_on=occurred_on,
-                amount_clp=-cargo,
-                branch=branch,
-                description=description,
-                document_no=document_no,
-                debit_clp=cargo,
-                credit_clp=None,
-                balance_clp=balance,
-            )
-        )
-    if abono and abono > 0:
-        out.append(
-            Movement(
-                occurred_on=occurred_on,
-                amount_clp=abono,
-                branch=branch,
-                description=description,
-                document_no=document_no,
-                debit_clp=None,
-                credit_clp=abono,
-                balance_clp=balance,
-            )
-        )
-    return out
-
-
-def parse_movement_line_layout(
-    line: str,
-    row_dates: PdfCartolaRowDates,
-    bounds: AmountColumnBounds,
-    row: TableRow,
-    source_file: str,
-) -> List[Movement]:
-    m = RE_MOVEMENT_LINE.match(line.rstrip())
-    if not m:
-        return []
-
-    occurred_on = row_dates.resolve(m.group(1), line)
-
-    cargo, abono = amounts_by_column(line, bounds)
-    if cargo is None and abono is None:
-        return []
-
-    first_amount_pos = next(
-        (am.start() for am in RE_AMOUNT.finditer(line) if am.start() < bounds.saldo_min),
-        len(line),
-    )
-    single_digit_pos = single_digit_amount_position(line, bounds)
-    if single_digit_pos is not None:
-        first_amount_pos = min(first_amount_pos, single_digit_pos)
-    middle = line[m.end(1) : first_amount_pos].rstrip()
-    branch, description, document_no = split_branch_description(middle, row, source_file)
-
-    return movement_from_amounts(
-        occurred_on, branch, description, document_no, cargo, abono, None
+def movement_from_row(row: TableRow, occurred_on: str) -> Movement:
+    cargo = parse_clp_amount(row.cargo) if row.cargo else None
+    abono = parse_clp_amount(row.abono) if row.abono else None
+    return Movement(
+        occurred_on=occurred_on,
+        amount_clp=abono if abono is not None else -cargo,
+        # Every reader stores a cell in the one shared reading (`cartola_text.py`).
+        branch=cartola_text(row.branch),
+        description=cartola_text(row.description),
+        document_no=cartola_text(row.document_no),
+        debit_clp=cargo,
+        credit_clp=abono,
+        balance_clp=None,
     )
 
 
-def parse_single_line_checking_movements(
-    text: str,
-    row_dates: PdfCartolaRowDates,
-    bounds: AmountColumnBounds,
-    table_rows: List[TableRow],
-    source_file: str,
-) -> List[Movement]:
-    """One movement per dated layout line. The k-th dated line is the PDF's k-th table row
-    (`checking_table_rows`), which places its SUCURSAL cell: date and words must agree
-    (`check_row_words`), and every row must be a line."""
-    movements: List[Movement] = []
-    in_table = False
-    consumed = 0
-    for raw_line in text.splitlines():
-        line = raw_line.rstrip()
-        upper = line.upper()
-        if "DETALLE DE MOVIMIENTOS" in upper:
-            in_table = True
+# How many of a clipped SALDO's last digits the page's edge may cut.
+SALDO_MAX_CLIPPED_DIGITS = 2
+
+
+def saldo_chain_error(rows: List[TableRow], movements: List[Movement], opening: int) -> Optional[str]:
+    """What is wrong when a day's printed SALDO is not the balance its rows add up to: an amount
+    read in the other column, or two misreadings the month's totals cancel out."""
+    running = opening
+    for row, movement in zip(rows, movements, strict=True):
+        running += movement.amount_clp
+        if not row.saldo:
             continue
-        if not in_table:
-            continue
-        if "RESUMEN DE COMISIONES" in upper or upper.strip().startswith("MENSAJES"):
-            break
-        m = RE_MOVEMENT_LINE.match(line)
-        if not m:
-            continue
-        where = f"{source_file}: row «{' '.join(line.split())}»"
-        if consumed >= len(table_rows):
-            raise CartolaColumnError(f"{where}: the PDF places no table row for it")
-        row = table_rows[consumed]
-        consumed += 1
-        if row.dd_mm != m.group(1):
-            raise CartolaColumnError(
-                f"{where}: the PDF's table row {consumed} is «{row.text()}» (page {row.page})"
-            )
-        check_row_words(line, row, source_file)
-        for mv in parse_movement_line_layout(line, row_dates, bounds, row, source_file):
-            movements.append(mv)
-    if consumed < len(table_rows):
-        extra = table_rows[consumed]
-        raise CartolaColumnError(
-            f"{source_file}: row «{extra.text()}» (page {extra.page}) has no layout line"
-        )
-    return movements
+        printed, expected = re.sub(r"\D", "", row.saldo), str(abs(running))
+        if not expected.startswith(printed) or len(expected) - len(printed) > SALDO_MAX_CLIPPED_DIGITS:
+            return f"row «{row.text()}» (page {row.page}): prints the saldo {row.saldo}, its rows add up to {running}"
+    return None
 
 
 def finalize_checking_cartola(
@@ -550,6 +451,7 @@ def finalize_checking_cartola(
     saldo_final: Optional[int],
     cartola_no: Optional[str],
     movements: List[Movement],
+    table_rows: List[TableRow],
     extractor: str,
 ) -> ParsedCartola:
     summary = parse_checking_summary_totals(flat)
@@ -568,7 +470,9 @@ def finalize_checking_cartola(
             extractor=extractor,
         )
     if summary is not None:
-        err = reconcile_cartola_movements(summary, movements)
+        err = reconcile_cartola_movements(summary, movements) or saldo_chain_error(
+            table_rows, movements, summary.saldo_inicial_clp
+        )
         if err:
             return ParsedCartola(
                 source_file=source_file,
@@ -649,38 +553,14 @@ def row_date_error_cartola(
     )
 
 
-def column_error_cartola(
-    source_file: str,
-    period_month: str,
-    period_from: str,
-    period_to: str,
-    cartola_no: Optional[str],
-    error: CartolaColumnError,
-    extractor: str,
-) -> ParsedCartola:
-    return ParsedCartola(
-        source_file=source_file,
-        period_month=period_month,
-        period_from=period_from,
-        period_to=period_to,
-        saldo_inicial_clp=None,
-        saldo_final_clp=None,
-        cartola_no=cartola_no,
-        movements=[],
-        parse_status="error",
-        parse_error=str(error),
-        extractor=extractor,
-    )
-
-
 def parse_cartola_text(
     text: str,
     source_file: str,
     extractor: str,
     table_rows: List[TableRow],
 ) -> ParsedCartola:
-    """Parse one cartola's `pdftotext -layout` text. `table_rows` are the PDF's table rows placed by
-    position (`checking_table_rows`): each dated layout line is one of them."""
+    """Parse one cartola: its period and totals from the `pdftotext -layout` text, its movements from
+    the PDF's table rows (`checking_table_rows`)."""
     flat = re.sub(r"\s+", " ", text)
     period_month, period_from, period_to, saldo_inicial, saldo_final, cartola_no = (
         parse_period_and_saldos(flat)
@@ -700,19 +580,11 @@ def parse_cartola_text(
             extractor=extractor,
         )
 
-    movements: List[Movement] = []
-    column_bounds = detect_checking_column_bounds(text)
     try:
         row_dates = PdfCartolaRowDates(source_file, period_from, period_to)
-        movements = parse_single_line_checking_movements(
-            text, row_dates, column_bounds, table_rows, source_file
-        )
+        movements = [movement_from_row(row, row_dates.resolve(row.dd_mm, row.text())) for row in table_rows]
     except CartolaRowDateError as e:
         return row_date_error_cartola(
-            source_file, period_month, period_from, period_to, cartola_no, e, extractor
-        )
-    except CartolaColumnError as e:
-        return column_error_cartola(
             source_file, period_month, period_from, period_to, cartola_no, e, extractor
         )
 
@@ -726,6 +598,7 @@ def parse_cartola_text(
         saldo_final,
         cartola_no,
         movements,
+        table_rows,
         extractor,
     )
 
@@ -805,7 +678,7 @@ def main() -> int:
     stored = stored_cartola_entries(json_path)
     try:
         entries, parsed, refused = read_cartolas(
-            pdfs, stored, lambda pdf: cartola_to_dict(parse_pdf_file(pdf)), reparse=reparse
+            pdfs, stored, lambda pdf: {**cartola_to_dict(parse_pdf_file(pdf)), "account_number": account_digits(peek_cartola_pdf_account(pdf)) or None}, reparse=reparse
         )
     except PdfDependencyError as e:
         print(str(e), file=sys.stderr)

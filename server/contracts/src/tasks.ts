@@ -12,7 +12,8 @@ import { TRACKING_READERS } from "./kinds/purchaseShipments.js";
  *
  * `cc_payment_mirrors`: pair checking debits with the card payments they paid and convert each
  * pair into a `pago_tarjeta` transfer. `synthetic_cc_payments_check`: fail when a card payment
- * synthesized from a receipt has no bank listing by its deadline. `cc_bank_cupo_check`: judge the
+ * synthesized from a receipt is missing from the paying account's bank documents although they cover
+ * its deadline, or one entered by hand has no card line by its own. `cc_bank_cupo_check`: judge the
  * bank's latest stated cupo against what the app says each card owes. `mortgage_card_match_check`:
  * fail when a recent mortgage cuota has no card line, or a mortgage card line no cuota, past its deadline.
  * `ledger_integrity_check`: units never below zero, the checking anchor the cartolas derive, links that
@@ -27,7 +28,8 @@ import { TRACKING_READERS } from "./kinds/purchaseShipments.js";
  * `incoming_wires_settle` books the dollar withdrawals a stored wire pays and fails on a request
  * past its pay day with no wire; `utility_bills_settle` follows every unsettled bill and fails on a
  * conflict or a recent overdue bill (with `alarms: false`, only on a conflict: the hourly poll, where
- * the nightly owns the time-driven alarm). Each takes `dry_run` (everything rolled back, the report
+ * the nightly owns the time-driven alarm); `term_deposits_settle` marks the
+ * term deposits through today and closes the ones paid out or matured. Each takes `dry_run` (everything rolled back, the report
  * kept) and answers `inserted`: what it wrote (movements from mail, booked wires, bill rows filed).
  */
 export const INGEST_TASKS_API_PATH = "/api/ingest/tasks";
@@ -42,6 +44,7 @@ export const INGEST_TASK_NAMES = [
   "transfer_notices_settle",
   "incoming_wires_settle",
   "utility_bills_settle",
+  "term_deposits_settle",
 ] as const;
 export type IngestTaskName = (typeof INGEST_TASK_NAMES)[number];
 

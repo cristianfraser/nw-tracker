@@ -27,7 +27,8 @@
  *  3. the same purchase reworded: same currency and amount, matching merchant (equal, the 15-character
  *     cut, a pending authorization's short name on its day), the same listing type first, then any
  *     type; nearest day first; then a peso row a statement line already holds (same day, amount and
- *     merchant: the old fuzzy duplicate) is a `statement_line` skip;
+ *     merchant: the old fuzzy duplicate) is a `statement_line` skip, and so is a planted payment whose
+ *     payment line a statement on file already holds, under any wording;
  *  4. a planted charge's later listing (`planted_charge` skip; the planted line stays as planted), a
  *     standing annulment the row re-lists (the row is inserted and settles it), a cuota plan on
  *     file whose facts the row repeats (`plan_on_file` skip; only a plan whose own line no row of this
@@ -69,7 +70,7 @@ import { findPlanAmong, merchantsMatchForCrossDedupe, merchantsSame, type CardPl
 import { isPendingAuthorizationOf } from "../ccTruncatedMerchantDedupe.js";
 import { sameCoin } from "../matching/money.js";
 import { pairOneToOne } from "../matching/pairing.js";
-import { plantedPaymentFits } from "../ccPlantedPayments.js";
+import { isPaymentLikeCreditMerchant, plantedPaymentFits } from "../ccPlantedPayments.js";
 import { fuzzyDuplicateScanCovers } from "./fuzzyDuplicateScan.js";
 
 // ── input ────────────────────────────────────────────────────────────────────────────────────────
@@ -449,6 +450,21 @@ export function planListingLines(input: ListingLinePlanInput): ListingLinePlan {
         l.source === "statement" && !l.installment && !claimed.has(l.id) && l.date === r.date && sameMoney(r, l) &&
         merchantsMatchForCrossDedupe(l.merchant, r.merchant)
     );
+    if (hit) skip(r, "statement_line", hit.id);
+  }
+
+  // 3c. A payment being planted that a statement on file already bills (it arrived before the receipt
+  // or the hand entry): the same rule that settles a planted line when the statement comes after.
+  for (const r of input.rows) {
+    if (input.restates || !fuzzyFree(r) || r.role !== "credit" || !r.payment_like) continue;
+    const planted = { currency: r.currency, amount: -r.amount, paid_on: r.date };
+    const hit = input.lines
+      .filter(
+        (l) =>
+          l.source === "statement" && l.role === "credit" && !claimed.has(l.id) && l.date != null && isPaymentLikeCreditMerchant(l.merchant) &&
+          plantedPaymentFits(planted, { currency: l.currency, amount: -l.amount, date: l.date })
+      )
+      .sort((a, b) => a.date!.localeCompare(b.date!) || a.id - b.id)[0];
     if (hit) skip(r, "statement_line", hit.id);
   }
 

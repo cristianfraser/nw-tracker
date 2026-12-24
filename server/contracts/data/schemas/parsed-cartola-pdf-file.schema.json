@@ -16,6 +16,17 @@
           "source_file": {
             "type": "string"
           },
+          "account_number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d+$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "period_month": {
             "type": "string"
           },

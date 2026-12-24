@@ -1,5 +1,5 @@
 /**
- * The one way mail is read out of Gmail. Every search runs on All Mail (archived mail counts),
+ * The one way mail is read out of the inboxes. Every search runs on All Mail (archived mail counts),
  * with a `SINCE` that survives Gmail's DST blind day (`searchSinceCandidates`), inside a session
  * that is opened again when the connection drops (`MailSession`; `archiveMails` takes the command's).
  *
@@ -17,12 +17,13 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { FetchMessageObject, ImapFlow } from "imapflow";
+import type { FetchMessageObject, ImapFlow, SearchObject } from "imapflow";
 import { hasDocument, recordDocument, type DocumentSource } from "../documentLedger.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { log, logStep } from "../log.js";
+import { gmailQueryAsImap } from "./gmailQuery.js";
 import { MailCache } from "./mailCache.js";
-import { withImapSession, type MailSession } from "./imapSession.js";
+import { isImapConnectionError, MailboxUnreadableError, type InboxRef, type MailSession } from "./imapSession.js";
 import {
   decodedBodyLinks,
   decodedBodyText,
@@ -64,14 +65,29 @@ export type AnySenderQuery = { or: { from: string }[] };
  * unusable it carries `NoConnection`, so the session runs the unit again on a new one.
  */
 export function failedSearchError(client: ImapFlow, what: string): Error {
-  const err = new Error(`the search ${what} failed`);
-  return client.usable === false ? Object.assign(err, { code: "NoConnection" }) : err;
+  const message = `the search ${what} failed`;
+  return client.usable === false ? Object.assign(new Error(message), { code: "NoConnection" }) : new MailboxUnreadableError(message);
+}
+
+/** A mailbox command's failure as the session sorts it: the connection's stays as thrown (it is retried). */
+async function ofThisMailbox<T>(command: () => Promise<T>): Promise<T> {
+  try {
+    return await command();
+  } catch (err) {
+    if (isImapConnectionError(err)) throw err;
+    throw new MailboxUnreadableError(err instanceof Error ? err.message : String(err), { cause: err });
+  }
+}
+
+/** A query as this server takes it: Gmail's own search is translated for any other (`gmailQuery.ts`). */
+export function serverQuery(client: ImapFlow, query: MailQuery | AnySenderQuery): SearchObject {
+  return "gmraw" in query && !client.capabilities.has("X-GM-EXT-1") ? gmailQueryAsImap(query.gmraw) : query;
 }
 
 /** UIDs of the mails `query` names from `since` (DST-safe) up to `before`, if given; a failed search throws. */
 export async function searchMailSince(client: ImapFlow, query: MailQuery | AnySenderQuery, since: Date, before?: Date): Promise<number[]> {
   for (const candidate of searchSinceCandidates(since)) {
-    const found = await client.search({ ...query, since: candidate, ...(before ? { before } : {}) }, { uid: true });
+    const found = await client.search({ ...serverQuery(client, query), since: candidate, ...(before ? { before } : {}) }, { uid: true });
     if (!Array.isArray(found)) throw failedSearchError(client, `${JSON.stringify(query)} since ${candidate.toISOString().slice(0, 10)}`);
     if (found.length > 0) return found;
   }
@@ -89,12 +105,14 @@ const allMailPaths = new WeakMap<ImapFlow, string>();
 export async function withAllMail<T>(client: ImapFlow, fn: () => Promise<T>): Promise<T> {
   let allMailPath = allMailPaths.get(client);
   if (allMailPath == null) {
-    const allMail = (await client.list()).find((b) => b.specialUse === "\\All");
-    if (!allMail) throw new Error("No All Mail folder on this account");
+    // Unverified against Proton Bridge: whether its «All Mail» holds Spam and Trash, which Gmail's leaves out.
+    const allMail = (await ofThisMailbox(() => client.list())).find((b) => b.specialUse === "\\All" || b.path === "All Mail");
+    if (!allMail) throw new MailboxUnreadableError("No All Mail folder on this account (Gmail and Proton have one)");
     allMailPath = allMail.path;
     allMailPaths.set(client, allMailPath);
   }
-  const lock = await client.getMailboxLock(allMailPath, { readOnly: true });
+  const found = allMailPath;
+  const lock = await ofThisMailbox(() => client.getMailboxLock(found, { readOnly: true }));
   try {
     return await fn();
   } finally {
@@ -192,6 +210,7 @@ export function mailKindOf(source: Pick<MailSource, "kindOf" | "pdfMailKind">, s
 
 /** Fetch every document of `source` mailed in the window that the ledger does not hold yet. */
 export async function fetchMailDocuments(
+  session: MailSession,
   source: MailSource,
   opts: { windowDays?: number; allHistory?: boolean; dryRun?: boolean } = {}
 ): Promise<MailDocumentResult> {
@@ -201,12 +220,11 @@ export async function fetchMailDocuments(
   logStep(`e-mail — ${source.label} since ${since.toISOString().slice(0, 10)}${dryRun ? " (dry run)" : ""}`);
 
   const result: MailDocumentResult = { saved: [], skipped: [], errors: [], notices: [] };
-  await withImapSession(source.label, async (client) => {
-    // A rerun after a dropped connection starts over: what was written is in the ledger by now.
-    result.saved.length = 0;
-    result.skipped.length = 0;
-    result.errors.length = 0;
-    result.notices.length = 0;
+  const readInbox = async (client: ImapFlow, address: string): Promise<void> => {
+    // A rerun after a dropped connection starts over: what was written is in the ledger by now. So is
+    // a mail another inbox already gave. `saved` and `notices` are recorded there, so they go straight
+    // to the result: an inbox that fails later must not lose them. The rest is read again by a rerun.
+    const read: Pick<MailDocumentResult, "skipped" | "errors"> = { skipped: [], errors: [] };
     await withAllMail(client, async () => {
       const uids = await searchMailSince(client, source.query, since);
       // Collect first, download after: imapflow cannot serve a download while a fetch stream is iterated.
@@ -216,54 +234,64 @@ export async function fetchMailDocuments(
         const kind = mailKindOf(source, subject, pdfAttachmentsFromStructure(msg.bodyStructure));
         const date = msg.envelope?.date;
         if (!kind || !date || date < since) continue;
-        wanted.push(wantedMail(msg, subject, kind, date));
+        wanted.push(wantedMail(msg, subject, kind, date, address));
       }
       wanted.sort((a, b) => (source.newestFirst ? b.date.getTime() - a.date.getTime() : a.date.getTime() - b.date.getTime()));
       for (const mail of wanted) {
-        const read: MailReader = {
+        const reader: MailReader = {
           part: (part) => downloadPart(client, mail.uid, part),
           async bodyText(maxChars) {
             if (!mail.bodyPart) return "";
-            const { bytes } = await downloadPart(client, mail.uid, mail.bodyPart === "TEXT" ? undefined : mail.bodyPart);
+            // A mail of one part has no part to name: the whole message comes, headers and encoding included.
+            if (mail.bodyPart === "TEXT") {
+              return decodedBodyText((await downloadPart(client, mail.uid, undefined)).bytes).slice(0, maxChars);
+            }
+            const { bytes } = await downloadPart(client, mail.uid, mail.bodyPart);
             return mimeBodyToText(bytes.toString("utf8"), maxChars);
           },
         };
         for (const doc of source.documents(mail)) {
           const kind = mail.kind;
           if ("error" in doc) {
-            result.errors.push({ kind, key: doc.key, reason: doc.error });
+            read.errors.push({ kind, key: doc.key, reason: doc.error });
             continue;
           }
           if ("skip" in doc) {
-            result.skipped.push({ kind, key: doc.key, reason: doc.skip });
+            read.skipped.push({ kind, key: doc.key, reason: doc.skip });
             continue;
           }
           if (hasDocument(source.ledger, kind, doc.key)) {
-            result.skipped.push({ kind, key: doc.key, reason: ALREADY_FETCHED });
+            read.skipped.push({ kind, key: doc.key, reason: ALREADY_FETCHED });
             continue;
           }
           if ("refuse" in doc) {
-            result.notices.push(`${source.label}: not fetched — ${doc.refuse} (mail «${mail.subject}» of ${mail.date.toISOString().slice(0, 10)})`);
+            const notice = `${source.label}: not fetched — ${doc.refuse} (mail «${mail.subject}» of ${mail.date.toISOString().slice(0, 10)})`;
+            if (!result.notices.includes(notice)) result.notices.push(notice);
             if (!dryRun) recordDocument(source.ledger, kind, doc.key);
             continue;
           }
+          // Saved already by another inbox or an earlier attempt: the ledger does not say so in a dry run or with `--force`.
+          if (result.saved.some((s) => s.kind === kind && s.key === doc.key)) continue;
           if (dryRun) {
             result.saved.push({ kind, key: doc.key, file: doc.file });
             continue;
           }
-          const outcome = await doc.write(read);
+          const outcome = await doc.write(reader);
           if ("error" in outcome) {
-            result.errors.push({ kind, key: doc.key, reason: outcome.error });
+            read.errors.push({ kind, key: doc.key, reason: outcome.error });
             continue;
           }
           // Recorded whether it was written or already on disk: either way we have it.
           recordDocument(source.ledger, kind, doc.key);
-          if ("already" in outcome) result.skipped.push({ kind, key: doc.key, reason: outcome.already });
+          if ("already" in outcome) read.skipped.push({ kind, key: doc.key, reason: outcome.already });
           else result.saved.push({ kind, key: doc.key, file: doc.file });
         }
       }
     });
-  });
+    result.skipped.push(...read.skipped);
+    result.errors.push(...read.errors);
+  };
+  await session.runAll(source.label, (client, inbox) => readInbox(client, inbox.address));
 
   for (const s of result.saved) log(`e-mail: ${source.label} ${s.kind} ${s.key} → ${s.file}`);
   const already = result.skipped.filter((s) => s.reason === ALREADY_FETCHED).length;
@@ -275,8 +303,9 @@ export async function fetchMailDocuments(
   return result;
 }
 
-function wantedMail(msg: FetchMessageObject, subject: string, kind: string, date: Date): WantedMail {
-  const messageId = String(msg.envelope?.messageId ?? `uid-${msg.uid}`);
+function wantedMail(msg: FetchMessageObject, subject: string, kind: string, date: Date, address: string): WantedMail {
+  // A UID names a mail in one inbox only. UID first: the ledger key cuts a long id.
+  const messageId = String(msg.envelope?.messageId ?? `uid-${msg.uid}-${address}`);
   return {
     uid: msg.uid,
     messageId,
@@ -412,6 +441,7 @@ export async function archiveUids(
   uids: readonly number[],
   spec: ArchiveSpec,
   cache: MailCache,
+  inbox: InboxRef,
   attachmentsFor: (mail: ArchivedMail) => boolean
 ): Promise<{ built: Map<number, ArchivedMail>; downloaded: Set<number> }> {
   const built = new Map<number, ArchivedMail>();
@@ -419,7 +449,7 @@ export async function archiveUids(
   if (uids.length === 0) return { built, downloaded };
   const wantsAttachments = spec.pdfAttachment != null;
   const pdfParts: { mail: ArchivedMail; uid: number; part: string; filename: string }[] = [];
-  const uidValidity = client.mailbox ? String(client.mailbox.uidValidity) : undefined;
+  const uidValidity = client.mailbox ? `${inbox.address}:${client.mailbox.uidValidity}` : undefined;
   const toDownload: { uid: number; id: string }[] = [];
   for await (const msg of client.fetch([...uids], { envelope: true, uid: true }, { uid: true })) {
     if (!spec.wantSubject(String(msg.envelope?.subject ?? "").trim())) continue;
@@ -489,7 +519,7 @@ export async function archiveUids(
  */
 export async function archiveMails(
   opts: ArchiveSpec & {
-    /** The command's one Gmail session: every archive of a command shares it. */
+    /** The command's one mail session: every archive of a command shares it. */
     session: MailSession;
     fromYmd: string;
     toYmd: string;
@@ -499,19 +529,14 @@ export async function archiveMails(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(opts.fromYmd) || !/^\d{4}-\d{2}-\d{2}$/.test(opts.toYmd)) {
     throw new Error(`--from / --to must be YYYY-MM-DD (got ${opts.fromYmd} / ${opts.toYmd})`);
   }
-  const query = archiveQuery(opts);
   logStep(`e-mail — ${opts.label} ${opts.fromYmd} → ${opts.toYmd}`);
-  const { mails: read, fresh } = await readMailWindow(opts.session, opts, opts.fromYmd, opts.toYmd, query);
-  const mails = read.map((r) => r.mail);
+  const { mails, fresh } = await readMailWindow(opts.session, opts, opts.fromYmd, opts.toYmd);
   const dir = ensureDir(path.join(resolveCfraserDir(), opts.dir));
   const file = path.join(dir, opts.fileName ?? `${opts.fromYmd}_${opts.toYmd}.json`);
   fs.writeFileSync(file, `${JSON.stringify(mails, null, 2)}\n`);
   log(`e-mail: ${mails.length} mail(s) → ${file}`);
   return { file, count: mails.length, fresh };
 }
-
-/** A mail read by a window or a stream, with its UID in the mailbox it was read from. */
-export type ReadMail = { uid: number; mail: ArchivedMail };
 
 /** The open mailbox's UIDVALIDITY (a string: imapflow hands it as a bigint) and UIDNEXT. */
 export type MailboxSnapshot = { uidValidity: string; uidNext: number };
@@ -529,45 +554,53 @@ export function mailboxSnapshot(client: ImapFlow): MailboxSnapshot {
 }
 
 /**
- * The window's mails (sent on `fromYmd`..`toYmd`, Chile day), `keep` applied, oldest first, and how
- * many were downloaded now. `box` receives the mailbox as it was before the search and the UIDs
- * the search returned (a stream's bootstrap starts its cursor from them).
+ * One inbox's mails of the window (sent on `fromYmd`..`toYmd`, Chile day), `keep` applied, oldest
+ * first, and the ids of those downloaded now. Runs inside All Mail. `uids` is what the search
+ * returned (a stream's bootstrap starts its cursor from them).
  */
-export async function readMailWindow(
-  session: MailSession,
+export async function readInboxWindow(
+  client: ImapFlow,
+  inbox: InboxRef,
   spec: ArchiveSpec,
+  cache: MailCache,
   fromYmd: string,
-  toYmd: string,
-  query: MailQuery = archiveQuery(spec),
-  box?: (snapshot: MailboxSnapshot, uids: number[]) => void
-): Promise<{ mails: ReadMail[]; fresh: number }> {
-  const cache = new MailCache(spec.dir, spec.label);
+  toYmd: string
+): Promise<{ mails: ArchivedMail[]; downloaded: Set<string>; uids: number[] }> {
   const inWindow = (mail: ArchivedMail) => mail.sent_at_chile.slice(0, 10) >= fromYmd && mail.sent_at_chile.slice(0, 10) <= toYmd;
-  let out: { mails: ReadMail[]; fresh: number } = { mails: [], fresh: 0 };
-  await session.run(spec.label, async (client) => {
-    // A rerun after a dropped connection reads the whole window again (what was cached stays).
-    await withAllMail(client, async () => {
-      // Before the search; only a stream's bootstrap asks for it.
-      const snapshot = box ? mailboxSnapshot(client) : null;
-      // A day either side: SINCE / BEFORE are evaluated on the account's own clock.
-      const since = new Date(`${fromYmd}T00:00:00Z`);
-      const before = new Date(`${toYmd}T00:00:00Z`);
-      before.setUTCDate(before.getUTCDate() + 2);
-      const uids = await searchMailSince(client, query, since, before);
-      const { built, downloaded } = await archiveUids(client, uids, spec, cache, inWindow);
-      // In uid order, as the server lists them, so the stable sort below keeps the order for equal times.
-      const staged = [...built.entries()]
-        .sort(([a], [b]) => a - b)
-        .filter(([, mail]) => inWindow(mail))
-        .filter(([, mail]) => !spec.keep || spec.keep(mail));
-      // New = downloaded this run AND staged: a mail the window or `keep` drops is no news.
-      out = {
-        mails: staged.map(([uid, mail]) => ({ uid, mail })).sort((a, b) => a.mail.sent_at_chile.localeCompare(b.mail.sent_at_chile)),
-        fresh: staged.filter(([uid]) => downloaded.has(uid)).length,
-      };
-      if (box && snapshot) box(snapshot, uids);
-    });
-  });
+  // A day either side: SINCE / BEFORE are evaluated on the account's own clock.
+  const since = new Date(`${fromYmd}T00:00:00Z`);
+  const before = new Date(`${toYmd}T00:00:00Z`);
+  before.setUTCDate(before.getUTCDate() + 2);
+  const uids = await searchMailSince(client, archiveQuery(spec), since, before);
+  const { built, downloaded } = await archiveUids(client, uids, spec, cache, inbox, inWindow);
+  // In uid order, as the server lists them, so the stable sort below keeps the order for equal times.
+  const staged = [...built.entries()]
+    .sort(([a], [b]) => a - b)
+    .filter(([, mail]) => inWindow(mail))
+    .filter(([, mail]) => !spec.keep || spec.keep(mail));
+  return {
+    mails: staged.map(([, mail]) => mail).sort(bySentTime),
+    // New = downloaded this run AND staged: a mail the window or `keep` drops is no news.
+    downloaded: new Set(staged.filter(([uid]) => downloaded.has(uid)).map(([, mail]) => mail.message_id)),
+    uids,
+  };
+}
+
+const bySentTime = (a: ArchivedMail, b: ArchivedMail): number => a.sent_at_chile.localeCompare(b.sent_at_chile);
+
+/** Several inboxes' mails as one list, oldest first: a mail in two of them counts once. */
+export function mergeInboxMails(perInbox: readonly (readonly ArchivedMail[])[]): ArchivedMail[] {
+  // One inbox is returned as read: two mails that share a Message-ID there were always both kept.
+  if (perInbox.length === 1) return [...perInbox[0]!];
+  const byId = new Map<string, ArchivedMail>();
+  for (const mail of perInbox.flat()) if (!byId.has(mail.message_id)) byId.set(mail.message_id, mail);
+  return [...byId.values()].sort(bySentTime);
+}
+
+/** The window's mails in every inbox, oldest first, and how many were downloaded now. */
+export async function readMailWindow(session: MailSession, spec: ArchiveSpec, fromYmd: string, toYmd: string): Promise<{ mails: ArchivedMail[]; fresh: number }> {
+  const cache = new MailCache(spec.dir, spec.label);
+  const read = await session.runAll(spec.label, (client, inbox) => withAllMail(client, () => readInboxWindow(client, inbox, spec, cache, fromYmd, toYmd)));
   cache.prune();
-  return out;
+  return { mails: mergeInboxMails(read.map((r) => r.mails)), fresh: new Set(read.flatMap((r) => [...r.downloaded])).size };
 }

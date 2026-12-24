@@ -250,6 +250,7 @@ function repointTaxSettlements(fromId: number, toId: number, dbHandle: Database)
  * evidence kind (`mail_notice`), and the kept row carries its own pairing; a booked withdrawal's fee
  * row is not the money the kept row lists; a tax settlement blocks the delete (the row is left alone);
  * a provisional commission's mark names a row of the unemployment-fund account;
+ * a term deposit's mark names a row of the deposit account;
  * a condition-triage fix's record goes with its movement (the fix's Undo then refuses).
  */
 const MOVEMENT_RECORD_REFERENCES: readonly { table: string; column: string }[] = [
@@ -257,6 +258,7 @@ const MOVEMENT_RECORD_REFERENCES: readonly { table: string; column: string }[] =
   { table: "payslip_advances", column: "movement_id" },
   { table: "pension_contribution_periods", column: "movement_id" },
   { table: "unemployment_fund_provisional_fees", column: "movement_id" },
+  { table: "term_deposit_movements", column: "movement_id" },
   { table: "movement_transfer_notices", column: "movement_id" },
   { table: "transfer_notice_movements", column: "movement_id" },
   { table: "movement_event_times", column: "movement_id" },

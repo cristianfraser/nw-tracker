@@ -362,9 +362,12 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
   // first (new since the last run, plus pending).
   const transfers = unit("transfers", [(cardChecks ?? imports)!], async (y) => {
     if (full) await runAtom(y, A.transferMails, dry ? "dry" : "run");
+    if (full) await runAtom(y, A.termDepositMails, dry ? "dry" : "run");
     const settledTransfers = await settleStep(y, dry, A.transferNoticesSettle);
     const settledWires = await settleStep(y, dry, A.incomingWiresSettle);
-    return (settledTransfers.result.inserted ?? 0) + (settledWires.result.inserted ?? 0);
+    // A deposit nobody mails about again matures, and one just credited to checking closes.
+    const settledDeposits = await settleStep(y, dry, A.termDepositsSettle);
+    return (settledTransfers.result.inserted ?? 0) + (settledWires.result.inserted ?? 0) + (settledDeposits.result.inserted ?? 0);
   }, 0);
 
   // Full: payment processors' receipts (Flow, Pago Fácil): who a «PAGOS.FLOW.CL» / «PAGO FACIL»

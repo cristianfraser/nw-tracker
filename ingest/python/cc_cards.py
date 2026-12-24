@@ -2,7 +2,8 @@
 
 Consolidation redirects, statement-classification tokens, and BCI Lider last4s live in
 `cfraser/cc-cards.json` (cfraser/ is gitignored) so the repo stays free of real card
-numbers. A missing file is a valid empty registry (no personal cards configured: CI,
+numbers. The Lider last4s are written there by the inbox organizer (`learn_lider_last4`), which
+knows a statement's issuer from its mail; the rest is by hand. A missing file is a valid empty registry (no personal cards configured: CI,
 fresh clones). A present file must satisfy the shared schema
 (`server/contracts/data/schemas/cc-cards.schema.json`, the one `server/src/ccCardRegistry.ts`
 parses with too); a malformed or unknown key raises. Tests inject synthetic cards via
@@ -46,3 +47,14 @@ LEGACY_GROUP_B_TOKENS: list[str] = CC_CARDS["legacy_group_b_tokens"]
 LIDER_FILENAME_LAST4S: list[str] = CC_CARDS["lider_filename_last4s"]
 RECONCILE_SKIP_LAST4S: list[str] = CC_CARDS["reconcile_skip_last4s"]
 RECONCILE_PRIMARY_LAST4S: list[str] = CC_CARDS["reconcile_primary_last4s"]
+
+
+def learn_lider_last4(last4: str) -> None:
+    """Add a card to `lider_filename_last4s`: how the parser knows a filed statement is Lider's."""
+    data = json.loads(CC_CARDS_PATH.read_text(encoding="utf-8")) if CC_CARDS_PATH.is_file() else {}
+    data["lider_filename_last4s"] = [*data.get("lider_filename_last4s", []), last4]
+    shared_schema.validate(data, _SCHEMA, str(CC_CARDS_PATH))
+    tmp = CC_CARDS_PATH.with_name(f"{CC_CARDS_PATH.name}.tmp")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(tmp, CC_CARDS_PATH)
+    LIDER_FILENAME_LAST4S.append(last4)

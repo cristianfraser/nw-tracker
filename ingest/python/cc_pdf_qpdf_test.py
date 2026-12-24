@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -70,48 +71,20 @@ class ReadableTextTest(unittest.TestCase):
         self.assertEqual(iso, "2026-08-26")
         self.assertEqual(last4, "4343")
 
-    def test_all_configured_passwords_dedupes(self) -> None:
-        with mock.patch.dict(
-            "os.environ",
-            {
-                mod.SANTANDER_CC_STATEMENT_PDF_PASSWORD_ENV: "same",
-                mod.LIDER_CC_STATEMENT_PDF_PASSWORD_ENV: "same",
-            },
-            clear=False,
-        ):
-            self.assertEqual(mod.all_configured_statement_pdf_passwords(), ["same"])
-
-    def test_comma_separated_passwords(self) -> None:
-        with mock.patch.dict(
-            "os.environ",
-            {
-                mod.SANTANDER_CC_STATEMENT_PDF_PASSWORD_ENV: "first, second",
-                mod.LIDER_CC_STATEMENT_PDF_PASSWORD_ENV: "",
-            },
-            clear=False,
-        ):
-            self.assertEqual(
-                mod.all_configured_statement_pdf_passwords(), ["first", "second"]
-            )
-
-    def test_a_lider_name_tries_the_lider_password_first(self) -> None:
-        path = Path("/tmp/lider-2031-01-28 155000000.pdf")
-        with mock.patch.dict(
-            "os.environ",
-            {
-                mod.SANTANDER_CC_STATEMENT_PDF_PASSWORD_ENV: "s",
-                mod.LIDER_CC_STATEMENT_PDF_PASSWORD_ENV: "l",
-            },
-            clear=False,
-        ):
-            order = mod.statement_pdf_passwords_to_try(path)
-        self.assertEqual(order, ["l", "s"])
-        with mock.patch.dict(
-            "os.environ",
-            {mod.SANTANDER_CC_STATEMENT_PDF_PASSWORD_ENV: "s", mod.LIDER_CC_STATEMENT_PDF_PASSWORD_ENV: "l"},
-            clear=False,
-        ):
-            self.assertEqual(mod.statement_pdf_passwords_to_try(Path("/tmp/TC_NAC-1_2.pdf")), ["s", "l"])
+    def test_the_passwords_come_from_the_rut_the_likely_issuers_first(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            santander, lider = Path(d) / "santander-fetch.json", Path(d) / "lider-fetch.json"
+            lider_pdf, santander_pdf = Path("/tmp/lider-2031-01-28 155000000.pdf"), Path("/tmp/TC_NAC-1_2.pdf")
+            with mock.patch.object(mod, "SANTANDER_CONFIG", santander), mock.patch.object(mod, "LIDER_CONFIG", lider):
+                self.assertEqual(mod.statement_pdf_passwords_to_try(santander_pdf), [])
+                santander.write_text('{"rut": "12.345.678-9"}')
+                self.assertEqual(mod.statement_pdf_passwords_to_try(santander_pdf), ["12345678"])
+                lider.write_text('{"rut": "12345678K"}')
+                self.assertEqual(mod.statement_pdf_passwords_to_try(santander_pdf), ["12345678", "5678"])
+                self.assertEqual(mod.statement_pdf_passwords_to_try(lider_pdf), ["5678", "12345678"])
+                lider.write_text('{"rut": "1234"}')
+                with self.assertRaises(SystemExit):
+                    mod.statement_pdf_passwords_to_try(lider_pdf)
 
     def test_try_all_passwords_after_invalid(self) -> None:
         path = Path("/tmp/fake-cc.pdf")

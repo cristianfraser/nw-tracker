@@ -11,13 +11,15 @@ import { defineIngestKind } from "../defineKind.js";
  */
 export const cardPaymentReceiptKind = defineIngestKind({
   kind: "card.payment_receipt",
-  schema_version: 1,
+  schema_version: 2,
   description: "A bank's receipt for one credit-card payment from a bank account.",
   ref: "document",
   payload: z
     .object({
       /** Issuer slug of the bank account the pesos left (and of the card). */
       issuer: z.string().regex(/^[a-z][a-z0-9_]*$/),
+      /** The number of the bank account the pesos left, as the receipt prints it (digits only). */
+      account_number: z.string().regex(/^\d+$/),
       paid_on: z.iso.date(),
       debt_currency: currencyCodeSchema,
       /** Pesos that left the bank account: the peso payment, or the dollar payment's peso cost. */
@@ -36,8 +38,13 @@ export type CardPaymentReceiptPayload = z.infer<typeof cardPaymentReceiptKind.pa
 
 /** `details` of an applied `card.payment_receipt`: what the server did with it. */
 export type CardPaymentReceiptApplyDetails = {
-  /** `ambiguous`: several same-amount debits could be the payment — nothing written, retried later. */
-  status: "redated" | "already_dated" | "synthesized" | "ambiguous";
+  /**
+   * Nothing is written for the last two, and the receipt is to be sent again. `ambiguous`: several
+   * same-amount debits could be the payment. `waiting_for_bank_document`: the paying account's bank
+   * documents already reach past the payment day and none on file lists the debit, so the one that
+   * will (a missing statement, the next one) has to arrive first.
+   */
+  status: "redated" | "already_dated" | "synthesized" | "ambiguous" | "waiting_for_bank_document";
   movement_id: number | null;
   detail: string;
 };

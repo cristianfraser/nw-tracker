@@ -5,7 +5,7 @@
  *   npm run server-task -w nw-tracker-ingest -- cc_payment_mirrors [--dry-run]
  *   npm run server-task -w nw-tracker-ingest -- synthetic_cc_payments_check
  *   npm run server-task -w nw-tracker-ingest -- cc_bank_cupo_check [--recheck | --recheck=<issuer>]
- *   npm run server-task -w nw-tracker-ingest -- transfer_notices_settle | incoming_wires_settle | utility_bills_settle [--dry-run]
+ *   npm run server-task -w nw-tracker-ingest -- transfer_notices_settle | incoming_wires_settle | utility_bills_settle | term_deposits_settle [--dry-run]
  *   npm run server-task -w nw-tracker-ingest -- utility_bills_settle --no-alarms   # an overdue bill does not fail (hourly)
  *
  * The root scripts `convert:cc-payment-mirrors`, `check:synthetic-cc-payments` and

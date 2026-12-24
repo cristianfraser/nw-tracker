@@ -9,7 +9,7 @@ import {
 } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { receiveIngestDocument, type IngestApplyContext, type IngestHandlerResult } from "./ingestReceiver.js";
-import { applyBankAccountMovements } from "./bankAccountMovementsApply.js";
+import { applyFetchedBankAccountMovements } from "./bankAccountMovementsApply.js";
 import { applyBankAccountBalances } from "./bankAccountBalances.js";
 import { applyBrokerBalances } from "./brokerBalances.js";
 import { applyBrokerHoldings } from "./brokerHoldings.js";
@@ -44,6 +44,8 @@ import { applyFundAccountTransactions } from "./fintualCertImport.js";
 import { applyUnemploymentFundDocuments } from "./afcCertImport.js";
 import { applyMortgageLenderStatement } from "./mortgageLenderStatementApply.js";
 import { applyMortgagePaymentReceipt } from "./mortgagePaymentReceiptsApply.js";
+import { applyTermDepositReceipt } from "./termDeposits.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { applyPurchaseShipments, applyShipmentTracking } from "./shipments.js";
 import { applyCardPromotions } from "./cardPromotions/cardPromotionsApply.js";
 import { applyHolidayCalendars } from "./holidayCalendars/holidayCalendarsApply.js";
@@ -204,8 +206,8 @@ const HANDLERS: IngestHandlerMap = {
   "card.payment_receipt": {
     apply({ payload, envelope }) {
       const details = applyCardPaymentReceipt(payload, envelope.source.ref);
-      // Two debits fit: the next run may find one of them taken.
-      return { details, retry: details.status === "ambiguous" };
+      // Two debits fit (the next run may find one of them taken), or the bank's document is to come.
+      return { details, retry: details.status === "ambiguous" || details.status === "waiting_for_bank_document" };
     },
   },
   "bank_account.balances": {
@@ -227,12 +229,15 @@ const HANDLERS: IngestHandlerMap = {
   "bank_account.movements": {
     apply: ({ payload, envelope }) => {
       const fetched = envelope.source.fetched_at;
-      return { details: applyBankAccountMovements(payload, envelope.source.ref, fetched ? new Date(fetched) : undefined) };
+      return { details: applyFetchedBankAccountMovements(payload, envelope.source.ref, fetched ? new Date(fetched) : undefined) };
     },
   },
   "mortgage.lender_statement": { apply: ({ payload }) => ({ details: applyMortgageLenderStatement(payload) }) },
   "mortgage.payment_receipt": {
     apply: ({ payload, envelope }) => ({ details: applyMortgagePaymentReceipt(payload, envelope.source.ref) }),
+  },
+  "term_deposit.receipt": {
+    apply: ({ payload, envelope }) => ({ details: applyTermDepositReceipt(payload, envelope.source.ref, chileCalendarTodayYmd()) }),
   },
   "utility.bill": { apply: ({ payload }) => ({ details: applyUtilityBills(payload) }) },
   "purchase.shipments": { apply: ({ payload, envelope }) => applyPurchaseShipments(payload, envelope.source.ref) },

@@ -6,9 +6,9 @@
  * The receipt mail («Pago Deuda Nacional TCR» for the CLP debt, «Comprobante Pago (abono) de la
  * deuda facturada en dolares» for the USD debt) is the bank's own confirmation of a card
  * payment: the pesos that left checking, the payment date, the card and — for the dollar abono —
- * the USD amount. Two things follow from it, depending on what the bank feed has delivered:
+ * the USD amount. What follows depends on what the bank's own documents have delivered:
  *
- * - **The debit is not imported yet** (the daily «últimos movimientos» xlsx only arrives with the
+ * - **They do not reach the payment day yet** (the daily «últimos movimientos» xlsx only arrives with the
  *   nightly bank session, so a morning payment has no bank row for hours): the `pago_tarjeta`
  *   transfer checking → card master is SYNTHESIZED from the receipt, dated the payment day, and the
  *   card's own credit line («PAGO» / «ABONO DE DIVISAS», exactly the row the card feed will list)
@@ -19,15 +19,21 @@
  *   one-shot dedupe key. The mirror converter then finds no single-leg debit to pair.
  * - **The debit is already imported** at the next workday (a payment after the 14:00 cutoff is
  *   dated by every bank feed at the next workday): the debit is re-dated to the payment day.
+ * - **They reach the payment day or past it, and none lists the debit** (`bankDocumentsCoveredThrough`:
+ *   a missing cartola, or a payment on a cartola's closing day the bank posted in the next one): nothing
+ *   is written and the receipt is sent again until the document with the debit is on file. The bank's
+ *   documents decide the account's balance; a transfer written among days they already settle would
+ *   put the ledger off every later cartola, the missing one included.
  *
- * Either way the payment is dated when it happened, across a month boundary too; the bank's
+ * A written payment is dated when it happened, across a month boundary too; the bank's
  * posting day lives in `movement_bank_postings`, which is what the cartola checks read (a
  * payment on the 30th that the bank posts on the 1st counts in September's display and in
  * October's cartola). The row's listing facts keep the bank's day (the daily listing's dedupe
  * identity), and the cartola that lists the row restates it in place, its payment day kept and the
  * cartola's day its posting (`checkingCartolaRestate.ts`).
  *
- * Matching is deliberately narrow (same spirit as ccPaymentMirrors): single-leg checking debit,
+ * The debit is looked for in the account the receipt names (`bank_account_numbers`), «checking» above.
+ * Matching is deliberately narrow (same spirit as ccPaymentMirrors): single-leg debit,
  * exact pesos, bank date inside the posting window of the payment date
  * (`bankDateMatchesTransferDate`).
  */
@@ -41,8 +47,9 @@ import type {
 import { importCcListingLines } from "./accountImports.js";
 
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
-import { checkingAccountId } from "./checkingCartolaImport.js";
+import { declaredBankAccountId } from "./bankAccountNumbers.js";
 
+import { bankDocumentsCoveredThrough } from "./bankDataCoverage.js";
 import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
 import { insertMovement, redateMovementKeepingBankDay } from "./movementWrites.js";
@@ -59,6 +66,7 @@ import {
 import { ddMmYyyyFromIso } from "nw-tracker-contracts";
 import { HOME_CURRENCY, isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
 import { pesosOrDollars } from "./ingestCurrencies.js";
+import { IngestRefusal } from "./ingestReceiver.js";
 
 export type ParsedPaymentReceipt = {
   /**
@@ -66,9 +74,11 @@ export type ParsedPaymentReceipt = {
    * dollar one (`amount_usd`), so the ingest edge narrows it to those two (`applyCardPaymentReceipt`).
    */
   kind: string;
+  /** The account the pesos left: a cuenta vista pays a card as well as the checking account. */
+  paid_from_account_id: number;
   /** Real payment date (YYYY-MM-DD) printed in the receipt. */
   paid_on: string;
-  /** Pesos leaving checking — the CLP payment amount, or the USD payment's peso equivalent. */
+  /** Pesos leaving the bank account — the CLP payment amount, or the USD payment's peso equivalent. */
   amount_clp: number;
   amount_usd: number | null;
   card_last4: string | null;
@@ -126,18 +136,17 @@ export function santanderReceiptCardLine(receipt: {
  * receipt's peso equivalent, USD counter leg = the abono), its provenance row, and the card's own
  * credit line built through the SAME converter the feed import uses, so tomorrow's feed row is
  * byte-identical and dedupes on the one-shot key. All-or-nothing: a card that no master resolves
- * throws (registry/config data problem — never a guess).
+ * is refused (its statement is not imported yet, or a registry problem — never a guess).
  */
 function synthesizeTransferFromReceipt(
   receipt: ParsedPaymentReceipt,
-  messageId: string,
-  checkingId: number
+  messageId: string
 ): { movement_id: number; card_account_id: number; card_line_planted: boolean } {
   const last4 = receipt.card_last4;
   if (!last4) throw new Error(`Receipt names no card — cannot synthesize its payment (${messageId})`);
   const cardAccountId = resolveMasterAccountIdForImportCardLast4(last4);
   if (cardAccountId == null) {
-    throw new Error(`Receipt names card ·${last4} but no credit-card master resolves it (${messageId})`);
+    throw new IngestRefusal("undeclared_account", `Receipt names card ·${last4} but no credit-card master resolves it (${messageId})`);
   }
   // A payment of foreign debt: the receipt's foreign amount is its dollar figure, the only one it prints.
   const isUsd = !isHomeCurrency(receipt.kind);
@@ -150,7 +159,7 @@ function synthesizeTransferFromReceipt(
 
   const write = db.transaction(() => {
     const movementId = insertMovement({
-      fromAccountId: checkingId,
+      fromAccountId: receipt.paid_from_account_id,
       toAccountId: cardAccountId,
       amount: receipt.amount_clp,
       currency: HOME_CURRENCY,
@@ -190,13 +199,14 @@ function synthesizeTransferFromReceipt(
 }
 
 /**
- * Apply one parsed receipt: synthesize the payment when the bank has not listed the debit yet,
- * otherwise move the matching checking debit's `occurred_on` to the payment date. Matches by
+ * Apply one parsed receipt: move the matching checking debit's `occurred_on` to the payment date;
+ * with no debit on file, synthesize the payment if the bank's documents do not reach its day yet,
+ * else write nothing and wait for the document that lists it. Matches by
  * columns, not note text, so it works on `import:cartola-partial` rows and on official cartola
  * rows alike (receipt backlogs can arrive after the cartola).
  */
 export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: string): ReceiptApplyResult {
-  const checkingId = checkingAccountId();
+  const paidFromId = receipt.paid_from_account_id;
   const target = -receipt.amount_clp;
 
   // Already on the payment date (this run is a re-run, or the row was converted to a transfer
@@ -210,7 +220,7 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
            OR (from_account_id = ? AND ROUND(${MOVEMENT_CLP_LEG_SQL}) = ROUND(?))
          )`
     )
-    .all(receipt.paid_on, checkingId, target, checkingId, -target) as { id: number }[];
+    .all(receipt.paid_on, paidFromId, target, paidFromId, -target) as { id: number }[];
   if (already.length > 0) {
     return {
       receipt,
@@ -230,7 +240,7 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
          AND ${BANK_POSTED_ON_SQL} > ?
        ORDER BY ${BANK_POSTED_ON_SQL}`
     )
-    .all(checkingId, checkingId, target, receipt.paid_on) as (CandidateRow & { bank_posted_on: string })[];
+    .all(paidFromId, paidFromId, target, receipt.paid_on) as (CandidateRow & { bank_posted_on: string })[];
   const inWindow = rows.filter((r) => bankDateMatchesTransferDate(r.bank_posted_on, receipt.paid_on));
   if (inWindow.length === 0) {
     // This exact receipt already produced a transfer (the `already` query above misses it only
@@ -244,7 +254,16 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
         detail: `movement ${synthesizedId} was synthesized from this receipt`,
       };
     }
-    const s = synthesizeTransferFromReceipt(receipt, messageId, checkingId);
+    const coveredThrough = bankDocumentsCoveredThrough(paidFromId);
+    if (coveredThrough != null && receipt.paid_on <= coveredThrough) {
+      return {
+        receipt,
+        status: "waiting_for_bank_document",
+        movement_id: null,
+        detail: `no debit on file, and the account's bank documents reach ${coveredThrough}: waiting for the one that lists it`,
+      };
+    }
+    const s = synthesizeTransferFromReceipt(receipt, messageId);
     return {
       receipt,
       status: "synthesized",
@@ -267,7 +286,7 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
   db.transaction(() => {
     redateMovementKeepingBankDay({
       movementId: match.id,
-      accountId: checkingId,
+      accountId: paidFromId,
       occurredOn: receipt.paid_on,
       bankPostedOn: match.bank_posted_on,
     });
@@ -288,10 +307,18 @@ export function applyCardPaymentReceipt(
   payload: CardPaymentReceiptPayload,
   messageId: string
 ): CardPaymentReceiptApplyDetails {
-  // The checking account, the card routing and the planted card line are Santander's.
+  // The card routing and the planted card line are Santander's.
   if (payload.issuer !== "santander") throw new Error(`No payment-receipt handling for issuer "${payload.issuer}"`);
+  const paidFrom = declaredBankAccountId(payload.issuer, payload.account_number);
+  if (paidFrom == null) {
+    throw new IngestRefusal(
+      "undeclared_account",
+      `The receipt was paid from ${payload.issuer} account ·${payload.account_number.slice(-4)}, which no account declares: import its statement first`
+    );
+  }
   const applied = applyPaymentReceipt(
     {
+      paid_from_account_id: paidFrom,
       kind: pesosOrDollars(payload.debt_currency, "card.payment_receipt"),
       paid_on: payload.paid_on,
       amount_clp: payload.amount_clp,

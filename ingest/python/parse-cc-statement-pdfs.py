@@ -70,7 +70,6 @@ from pypdf import PdfReader  # type: ignore  # noqa: E402
 from cc_pdf_qpdf import (  # noqa: E402
     ensure_readable_for_parse,
     is_readable_cc_statement_text,
-    load_repo_dotenv,
     peek_pdf_text,
     qpdf_available,
 )
@@ -290,7 +289,6 @@ def parse_one_pdf(
     cc_root: Optional[Path] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """Extract text, parse lines, return CSV rows and pdf_context entry."""
-    load_repo_dotenv()
     if qpdf_available():
         note = ensure_readable_for_parse(pdf_path)
         if note and ("repair failed" in note or "still unreadable" in note):
@@ -1194,10 +1192,17 @@ def _merge_intl_parsed_rows(
     alone in its slot is dropped. It still holds its slot's place, so the surviving rows keep
     their order — and the row ids derived from it.
     """
+    layout_credits = {
+        (r.get("transaction_date"), float(r["amount_usd"]))
+        for r in layout_rows
+        if float(r.get("amount_usd") or 0) < 0
+    }
     kept_vertical = [
         r
         for r in vertical_rows
-        if not _vertical_intl_row_superseded_by_layout(r, layout_rows)
+        # The vertical text can lose a credit's label («NOTA DE CREDITO») and leave its city as the merchant.
+        if (r.get("transaction_date"), float(r.get("amount_usd") or 0)) not in layout_credits
+        and not _vertical_intl_row_superseded_by_layout(r, layout_rows)
         and not _vertical_intl_usd_amount_owned_by_layout(r, layout_rows)
     ]
     merged: Dict[str, Tuple[int, Dict[str, Any]]] = {}
@@ -2168,6 +2173,14 @@ RE_WIDE_PRECIO_SUMMARY = re.compile(
     r"^(\d{2}/\d{2}/\d{4})\s+(.+?)\s+(\d,\d{2}\s*%)\s+\$\s*([\d.]+)\s+\$\s*([\d.]+)\s+(\d{1,2})/(\d{1,2})\s+\$\s*([\d.]+)\s*$",
     re.I,
 )
+# Section 4 of the 2023 layout («compras en cuotas en el período», a new plan's row, no NN/MM index):
+# «TCOM 2 03 CUOTAS, TASA 3,01 % $ orig $ final $ cuota»; the «TCOM N» label is not always printed.
+RE_WIDE_TCOM_CUOTAS_TASA = re.compile(
+    r"^(\d{2}/\d{2}/\d{4})\s+(.+?)\s+(?:TCOM\s+(\d+)\s+)?(\d{2})\s+CUOTAS,\s+TASA\s+(\d,\d{2}\s*%)\s+\$\s*([\d.]+)\s+\$\s*([\d.]+)\s+\$\s*([\d.]+)\s*$",
+    re.I,
+)
+
+
 def _wide_installment_merchant_from_desc(desc: str) -> str:
     """Strip trailing cuota plan labels; keep merchant (e.g. FLOW *COMUNIDAD VICT)."""
     s = desc.strip()
@@ -2259,6 +2272,39 @@ def _is_installment_precio_summary_description(desc: str) -> bool:
         or bool(re.search(r"\d{2}\s+CUOTAS\s+COMERC", u))
         or "CUOTA FIJA" in u
         or "CUOTA VARIABLE" in u
+    )
+
+
+def _append_wide_tcom_cuotas_tasa_row(
+    out: List[Dict[str, Any]], line: str, m: re.Match[str], origin_card_last4: str
+) -> None:
+    fecha, merchant_base, tcom_plan = m.group(1), m.group(2).strip(), m.group(3)
+    nplan = int(m.group(4))
+    tot1, tot2, cuota = (parse_clp_amount(m.group(g)) for g in (6, 7, 8))
+    if tot1 is None or tot2 is None or cuota is None:
+        raise ValueError(f"unreadable amounts in a cuotas row: {line!r}")
+    _append_origin_row(
+        out,
+        {
+            "layout": "wide_master_tcom_cuotas_tasa",
+            "transaction_date": fecha,
+            "posting_date": fecha,
+            "place": "",
+            "description_raw": line,
+            "merchant": f"{merchant_base} TCOM {tcom_plan}" if tcom_plan else merchant_base,
+            "amount_clp": tot1,
+            "monto_total_a_pagar_clp": tot2,
+            "monto_origen_operacion_clp": tot1,
+            "valor_cuota_mensual_clp": cuota,
+            "nro_cuota_current": "",
+            "nro_cuota_total": nplan,
+            "installment_flag": True,
+            "interest_rate_text": m.group(5),
+            "tipo_cuota": f"{nplan:02d} CUOTAS TCOM" if tcom_plan else f"{nplan:02d} CUOTAS, TASA",
+            "foreign_currency": _extract_fx(merchant_base),
+            "authorization_code": _extract_auth(merchant_base),
+        },
+        origin_card_last4,
     )
 
 
@@ -2770,7 +2816,7 @@ def _wide_line_looks_like_place(line: str) -> bool:
 
 
 def _try_wide_date_desc_only(line: str) -> Optional[Tuple[str, str]]:
-    if re.search(r"\$\s*[\d.]", line):
+    if re.search(r"\$\s*-?[\d.]", line):
         return None
     m = RE_WIDE_DATE_DESC_ONLY.match(line)
     if not m:
@@ -2839,7 +2885,10 @@ def _append_wide_one_shot_row(
 
 
 def parse_wide_document(full: str) -> List[Dict[str, Any]]:
+    """One row per printed line. A one-off line under «3. CARGOS, COMISIONES, IMPUESTOS Y ABONOS» takes
+    section 3's layout, so its section is the printed one whatever its merchant text."""
     out: List[Dict[str, Any]] = []
+    in_section3 = False
     raw_lines = [raw.strip() for raw in full.splitlines()]
     i = 0
     orphan_amount: Optional[int] = None
@@ -2856,7 +2905,11 @@ def parse_wide_document(full: str) -> List[Dict[str, Any]]:
         up = _ascii_upper(line)
         if _is_santander_section3_header(up):
             current_origin_card = primary_origin_card
+            in_section3 = True
             continue
+        # A page break inside section 3 repeats «2. PERIODO ACTUAL»: only the next section ends it.
+        if "INFORMACION COMPRAS EN CUOTAS" in up or re.search(r"III\.\s*INFORMACI", up):
+            in_section3 = False
         section_header = RE_MOVIMIENTOS_TARJETA_SECTION.search(up)
         if section_header:
             current_origin_card = section_header.group(1)
@@ -2996,6 +3049,11 @@ def parse_wide_document(full: str) -> List[Dict[str, Any]]:
             )
             expect_continuation = False
             continue
+        m = RE_WIDE_TCOM_CUOTAS_TASA.match(line)
+        if m:
+            _append_wide_tcom_cuotas_tasa_row(out, line, m, current_origin_card)
+            expect_continuation = False
+            continue
         m = RE_WIDE_PRECIO_SUMMARY.match(line)
         if m and _is_installment_precio_summary_description(m.group(2)):
             _append_wide_precio_installment_row(out, line, m, current_origin_card)
@@ -3005,7 +3063,7 @@ def parse_wide_document(full: str) -> List[Dict[str, Any]]:
         if m:
             mcc, fecha, desc, amt_raw = m.group(1), m.group(2), m.group(3), m.group(4)
             amt = parse_clp_amount(amt_raw)
-            if amt is not None and amt <= 500_000:
+            if amt is not None:
                 _append_wide_one_shot_row(
                     out,
                     fecha=fecha,
@@ -3013,7 +3071,7 @@ def parse_wide_document(full: str) -> List[Dict[str, Any]]:
                     merchant=desc.strip(),
                     amt=amt,
                     description_raw=line,
-                    layout="wide_master_mcc_date",
+                    layout="compact_cargos_charge" if in_section3 else "wide_master_mcc_date",
                     origin_card_last4=current_origin_card,
                 )
                 orphan_amount = None
@@ -3032,7 +3090,7 @@ def parse_wide_document(full: str) -> List[Dict[str, Any]]:
                 merchant=desc.strip(),
                 amt=amt,
                 description_raw=line,
-                layout="wide_master_simple",
+                layout="compact_cargos_charge" if in_section3 else "wide_master_simple",
                 origin_card_last4=current_origin_card,
             )
             orphan_amount = None
@@ -3047,10 +3105,11 @@ def parse_wide_document(full: str) -> List[Dict[str, Any]]:
                 expect_continuation = False
                 continue
             amt = parse_clp_amount(amt_raw)
-            if amt is None or amt > 500_000:
+            if amt is None:
                 continue
             desc_stripped = desc.strip()
-            if re.match(r"^\$?\s*[\d.]+$", desc_stripped.replace(" ", "")):
+            # An amount where the merchant goes: a total, or the payment coupon («fecha $ X fecha Banco $ X»).
+            if desc_stripped.startswith("$") or re.match(r"^[\d.]+$", desc_stripped.replace(" ", "")):
                 continue
             _append_wide_one_shot_row(
                 out,
@@ -3059,7 +3118,7 @@ def parse_wide_document(full: str) -> List[Dict[str, Any]]:
                 merchant=desc_stripped,
                 amt=amt,
                 description_raw=line,
-                layout="wide_master_date_first",
+                layout="compact_cargos_charge" if in_section3 else "wide_master_date_first",
                 origin_card_last4=current_origin_card,
             )
             orphan_amount = None
@@ -3472,7 +3531,6 @@ def acceptable_zero_row_pdf(
 
 
 def main() -> int:
-    load_repo_dotenv()
     no_reconcile = "--no-reconcile" in sys.argv
     force_reparse = "--force-reparse" in sys.argv
     reparse_args = [a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--reparse=") and a.split("=", 1)[1]]
@@ -3779,7 +3837,8 @@ def main() -> int:
     if not no_reconcile and reconcile_results:
         ok_n = sum(1 for r in reconcile_results if r.ok or r.skip_reason == "zero_rows")
         fail_n = reconcile_fail_count
-        print(f"# RECONCILE ok={ok_n} fail={fail_n} total={len(reconcile_results)}")
+        excluded_n = sum(1 for r in reconcile_results if r.skip_reason == "excluded_pdf")
+        print(f"# RECONCILE ok={ok_n - excluded_n} fail={fail_n} excluded={excluded_n} total={len(reconcile_results)}")
         for r in reconcile_results:
             if r.skip_reason == "zero_rows":
                 continue

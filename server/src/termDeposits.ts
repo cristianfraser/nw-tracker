@@ -1,0 +1,310 @@
+/**
+ * Term deposits (depósitos a plazo) from the bank's receipts: `term_deposit.receipt` stores what a
+ * receipt states, and {@link settleTermDeposits} derives the deposit account from every stored one.
+ *
+ * A receipt cannot book its own end: a deposit opened today matures on a later day, and a renewable
+ * one keeps renewing with no mail until it is collected. So the ledger is derived again on each
+ * receipt and by the `term_deposits_settle` task of every poll, and only what changed is written.
+ *
+ * - **Rows** are single-leg on the deposit account: the principal in, the interest
+ *   (`savings_earnings`) and the payout. The checking side is the bank statement's own row, netted by
+ *   its text (`flowsCheckingGastos.ts`), so a transfer here would count the money twice.
+ * - **When it ends**, by the best evidence on file: the checking credit that names the deposit
+ *   («DAP <number> ABONADO»), the bank's `collected` receipt, or, for a deposit that does not renew
+ *   (the bank mails nothing when it ends), its stated maturity on the next bank day. A renewable one
+ *   with neither stays open at the last amount stated, and is reported.
+ * - **Marks** are the sum over the deposits open each day, straight lines between the amounts the
+ *   receipts state. Renewals nobody mailed are one line: their periods are not invented.
+ * - **Rows this module does not own are never touched.** A deposit whose first day is on or before
+ *   the account's last such row is taken as already entered there (`covered`) and is not booked.
+ */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
+import type { TermDepositReceiptPayload, TermDepositSettlement } from "nw-tracker-contracts";
+import { accountKindSlugForAccountId } from "./accountBucket.js";
+import { TERM_DEPOSIT_ACCOUNT_IMPORT_KEY } from "./accountIdentityKeys.js";
+import { TERM_DEPOSIT_KIND } from "./accountProfile.js";
+import { SAVINGS_EARNINGS_FLOW_KIND } from "./cashAccountInterest.js";
+import { dapReferenceFromDescription } from "./checkingDescriptionPredicates.js";
+import { loadMovementBalanceCashCredits } from "./checkingCartolaLoaders.js";
+import { db } from "./db.js";
+import { isHomeCurrency, toMinorIn } from "./displayUnits.js";
+import { createImportedAccount } from "./importedAccounts.js";
+import { requireLoadedCurrency } from "./ingestCurrencies.js";
+import { IngestConflict, IngestRefusal, storeOnce } from "./ingestReceiver.js";
+import { isChileBusinessDay, nextChileBusinessDayYmd } from "./marketHolidays.js";
+import { minorAmountSql } from "./moneySql.js";
+import { MOVEMENT_AMOUNT_COLUMNS_SQL, type MovementAmountFields } from "./movementAmounts.js";
+import { signedClpDeltaForAccountMovement } from "./movementTransfer.js";
+import { deleteMovements, insertMovement, movementWrite, restateMovementAmount } from "./movementWrites.js";
+
+/** What one receipt states, in pesos. */
+export type TermDepositStatement = { principal: number; payout: number; start_on: string; end_on: string; renewable: boolean };
+export type TermDepositCredit = { occurred_on: string; amount: number };
+type Point = { on: string; value: number };
+export type TermDepositSchedule = {
+  opened_on: string;
+  principal: number;
+  /** What the bank stated the deposit was worth, by day; the value runs straight between two and holds after the last. */
+  points: Point[];
+  /** Null while it is open (a payout after `today` has not happened yet). */
+  closed: { on: string; amount: number } | null;
+  /** Renewable, past its stated end, and nothing says it was paid out. */
+  awaiting_payout: boolean;
+};
+
+function conflict(number: string, message: string): never {
+  const at = `term_deposit:${number}`;
+  throw new IngestConflict(`${at}: ${message}`, [{ at, fields: [], message }]);
+}
+
+/** One deposit's life as of `today`, from its receipts and the checking credit that paid it (see the header). */
+export function termDepositSchedule(
+  number: string,
+  facts: { opened?: TermDepositStatement; collected?: TermDepositStatement; credit?: TermDepositCredit },
+  today: string
+): TermDepositSchedule {
+  const { opened, collected, credit } = facts;
+  const first = opened ?? collected;
+  if (!first) throw new Error(`term deposit ${number}: no receipt`);
+  if (opened && collected && (collected.start_on < opened.start_on || collected.principal < opened.principal)) {
+    conflict(number, `the payout receipt's last period (${collected.start_on}) does not follow the opening one (${opened.start_on})`);
+  }
+  if (credit && collected && credit.amount !== collected.payout) {
+    conflict(number, `the bank paid ${credit.amount} on ${credit.occurred_on}, its payout receipt says ${collected.payout}`);
+  }
+  if (credit && credit.occurred_on <= first.start_on) {
+    conflict(number, `the bank paid it on ${credit.occurred_on}, not after its first day ${first.start_on}`);
+  }
+
+  const maturity = (day: string): string => {
+    if (isChileBusinessDay(day)) return day;
+    const next = nextChileBusinessDayYmd(day);
+    if (!next) throw new Error(`term deposit ${number}: no bank day after ${day}`);
+    return next;
+  };
+  const end = credit
+    ? { on: credit.occurred_on, amount: credit.amount }
+    : collected
+      ? { on: collected.end_on, amount: collected.payout }
+      : !first.renewable
+        ? { on: maturity(first.end_on), amount: first.payout }
+        : null;
+  if (end && end.amount < first.principal) conflict(number, `it was paid ${end.amount}, less than its principal ${first.principal}`);
+
+  const stated: Point[] = [
+    ...(opened ? [{ on: opened.start_on, value: opened.principal }, { on: opened.end_on, value: opened.payout }] : []),
+    ...(collected ? [{ on: collected.start_on, value: collected.principal }, { on: collected.end_on, value: collected.payout }] : []),
+  ];
+  // On a shared day (one period's end, the next one's start) the later receipt wins.
+  const byDay = new Map(stated.filter((p) => !end || p.on < end.on).map((p) => [p.on, p]));
+  if (end) byDay.set(end.on, { on: end.on, value: end.amount });
+  const closed = end && end.on <= today ? end : null;
+  return {
+    opened_on: first.start_on,
+    principal: first.principal,
+    points: [...byDay.values()].sort((a, b) => a.on.localeCompare(b.on)),
+    closed,
+    awaiting_payout: end == null && first.end_on < today,
+  };
+}
+
+const dayNumber = (ymd: string): number => Date.parse(`${ymd}T00:00:00Z`) / 86_400_000;
+
+/** What the deposit is worth at the end of `day`: 0 before it opens and from the day it is paid out. */
+export function termDepositValueOn(s: TermDepositSchedule, day: string): number {
+  if (day < s.opened_on || (s.closed && day >= s.closed.on)) return 0;
+  const next = s.points.findIndex((p) => p.on > day);
+  if (next === -1) return s.points.at(-1)!.value; // convention-ok: a schedule always has its opening point
+  const a = s.points[next - 1];
+  const b = s.points[next];
+  if (!a || !b) throw new Error(`term deposit: no stated amount on or before ${day}`);
+  return Math.round(a.value + ((b.value - a.value) * (dayNumber(day) - dayNumber(a.on))) / (dayNumber(b.on) - dayNumber(a.on)));
+}
+
+type ReceiptRow = {
+  bank: string;
+  deposit_number: string;
+  event: "opened" | "collected";
+  currency: string;
+  principal: number;
+  payout: number;
+  start_on: string;
+  end_on: string;
+  renewable: number;
+};
+const RECEIPT_COLUMNS = `bank, deposit_number, event, currency, ${minorAmountSql("principal_minor", "currency")} AS principal,
+  ${minorAmountSql("payout_minor", "currency")} AS payout, start_on, end_on, renewable`;
+
+/** The account term deposits sit on, whatever import key it was created under; null when there is none. */
+function findTermDepositAccount(): number | null {
+  const ids = (db.prepare(`SELECT id FROM accounts ORDER BY id`).all() as { id: number }[])
+    .map((a) => a.id)
+    .filter((id) => accountKindSlugForAccountId(id) === TERM_DEPOSIT_KIND);
+  if (ids.length > 1) throw new Error(`term deposits: accounts ${ids.join(", ")} are all of kind ${TERM_DEPOSIT_KIND}; one is expected`);
+  return ids[0] ?? null;
+}
+
+type DepositMovement = MovementAmountFields & {
+  id: number;
+  account_id: number | null;
+  from_account_id: number | null;
+  to_account_id: number | null;
+  occurred_on: string;
+  note: string | null;
+  units_delta: number | null;
+  flow_kind: string | null;
+  owned_key: string | null;
+};
+
+type Part = "principal" | "interest" | "payout";
+const PART_NOTE: Readonly<Record<Part, string>> = { principal: "abono", interest: "interes", payout: "retiro" };
+
+/** Derives the deposit account from every stored receipt, through `today`; writes only what changed. */
+export function settleTermDeposits(today: string): TermDepositSettlement {
+  const receipts = db.prepare(`SELECT ${RECEIPT_COLUMNS} FROM term_deposit_receipts ORDER BY id`).all() as ReceiptRow[];
+  if (receipts.length === 0) return { account_id: findTermDepositAccount(), rows_changed: 0, covered: [], awaiting_payout: [] };
+  return movementWrite(() => db.transaction(() => settleStored(receipts, today))());
+}
+
+function settleStored(receipts: readonly ReceiptRow[], today: string): TermDepositSettlement {
+  const accountId =
+    findTermDepositAccount() ??
+    createImportedAccount({ assetGroupSlug: "cash_eqs__dap", name: "Depósito a plazo", importKey: TERM_DEPOSIT_ACCOUNT_IMPORT_KEY });
+
+  const movements = db
+    .prepare(
+      `SELECT m.id, m.account_id, m.from_account_id, m.to_account_id, m.occurred_on, m.note, m.units_delta, m.flow_kind,
+              ${MOVEMENT_AMOUNT_COLUMNS_SQL}, (SELECT t.bank || '|' || t.deposit_number || '|' || t.part FROM term_deposit_movements t WHERE t.movement_id = m.id) AS owned_key
+       FROM movements m WHERE m.account_id = @a OR m.from_account_id = @a OR m.to_account_id = @a ORDER BY m.occurred_on, m.id`
+    )
+    .all({ a: accountId }) as DepositMovement[];
+  const owned = new Map(movements.flatMap((m) => (m.owned_key ? [[m.owned_key, m] as const] : [])));
+  const others = movements.filter((m) => !m.owned_key).map((m) => ({ on: m.occurred_on, delta: signedClpDeltaForAccountMovement(m, accountId) }));
+  const lastOther = others.at(-1)?.on ?? null;
+
+  const credits = new Map<string, TermDepositCredit>();
+  for (const c of loadMovementBalanceCashCredits()) {
+    const number = dapReferenceFromDescription(c.description);
+    if (!number) continue;
+    if (credits.has(number)) conflict(number, `two checking credits name it (${credits.get(number)!.occurred_on}, ${c.occurred_on})`);
+    credits.set(number, { occurred_on: c.occurred_on, amount: c.amount_clp });
+  }
+
+  const deposits = new Map<string, { number: string; bank: string; opened?: TermDepositStatement; collected?: TermDepositStatement }>();
+  for (const r of receipts) {
+    const key = `${r.bank}|${r.deposit_number}`;
+    const d = deposits.get(key) ?? { number: r.deposit_number, bank: r.bank };
+    d[r.event] = { principal: r.principal, payout: r.payout, start_on: r.start_on, end_on: r.end_on, renewable: r.renewable === 1 };
+    deposits.set(key, d);
+  }
+
+  const covered: string[] = [];
+  const awaiting: string[] = [];
+  const booked: TermDepositSchedule[] = [];
+  const wanted = new Map<string, { bank: string; number: string; part: Part; on: string; amount: number }>();
+  for (const [key, d] of deposits) {
+    const s = termDepositSchedule(d.number, { ...d, credit: credits.get(d.number) }, today);
+    if (lastOther != null && s.opened_on <= lastOther && !owned.has(`${key}|principal`)) {
+      covered.push(d.number);
+      continue;
+    }
+    booked.push(s);
+    if (s.awaiting_payout) awaiting.push(d.number);
+    const want = (part: Part, on: string, amount: number) => wanted.set(`${key}|${part}`, { bank: d.bank, number: d.number, part, on, amount });
+    if (s.opened_on <= today) want("principal", s.opened_on, s.principal);
+    if (s.closed) {
+      if (s.closed.amount !== s.principal) want("interest", s.closed.on, s.closed.amount - s.principal);
+      want("payout", s.closed.on, -s.closed.amount);
+    }
+  }
+
+  let changed = deleteMovements([...owned].filter(([key]) => !wanted.has(key)).map(([, m]) => m.id));
+  const own = db.prepare(`INSERT INTO term_deposit_movements (movement_id, bank, deposit_number, part) VALUES (?, ?, ?, ?)`);
+  for (const [key, w] of wanted) {
+    const note = `import:dap|${PART_NOTE[w.part]}|doc=${w.number}`;
+    const stored = owned.get(key);
+    if (stored) {
+      if (stored.amount === w.amount && stored.occurred_on === w.on) continue;
+      restateMovementAmount(stored.id, { amount: w.amount, currency: "clp", occurredOn: w.on, note });
+    } else {
+      const id = insertMovement({
+        accountId,
+        amount: w.amount,
+        currency: "clp",
+        occurredOn: w.on,
+        note,
+        flowKind: w.part === "interest" ? SAVINGS_EARNINGS_FLOW_KIND : null,
+      });
+      own.run(id, w.bank, w.number, w.part);
+    }
+    changed++;
+  }
+
+  writeMarks(accountId, booked, others, today);
+  return { account_id: accountId, rows_changed: changed, covered, awaiting_payout: awaiting };
+}
+
+/** The account's marks from the first booked deposit's day: each bank day with a deposit open, and each day one opens or ends. */
+function writeMarks(accountId: number, booked: readonly TermDepositSchedule[], others: readonly { on: string; delta: number }[], today: string): void {
+  const from = booked.map((s) => s.opened_on).sort()[0];
+  if (from === undefined) return;
+  const events = new Set(booked.flatMap((s) => [s.opened_on, ...(s.closed ? [s.closed.on] : [])]));
+  const stored = new Map(
+    (
+      db.prepare(`SELECT as_of_date, value, currency FROM valuations WHERE account_id = ? AND as_of_date BETWEEN ? AND ?`).all(accountId, from, today) as {
+        as_of_date: string;
+        value: number;
+        currency: string;
+      }[]
+    ).map((v) => [v.as_of_date, v])
+  );
+  const put = db.prepare(
+    `INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, ?, ?, 'clp')
+     ON CONFLICT (account_id, as_of_date) DO UPDATE SET value = excluded.value, currency = excluded.currency`
+  );
+  for (let day = from; day <= today; day = addDaysIso(day, 1)) {
+    const open = booked.some((s) => s.opened_on <= day && !(s.closed && s.closed.on <= day));
+    if (!events.has(day) && !(open && isChileBusinessDay(day))) continue;
+    const value = booked.reduce((sum, s) => sum + termDepositValueOn(s, day), 0) + others.reduce((sum, o) => (o.on <= day ? sum + o.delta : sum), 0);
+    const mark = stored.get(day);
+    stored.delete(day);
+    if (mark && mark.value === value && isHomeCurrency(mark.currency)) continue;
+    put.run(accountId, day, value);
+  }
+  const drop = db.prepare(`DELETE FROM valuations WHERE account_id = ? AND as_of_date = ?`);
+  for (const day of stored.keys()) drop.run(accountId, day);
+}
+
+/** `term_deposit.receipt` v1: stores the receipt, then settles the account. */
+export function applyTermDepositReceipt(payload: TermDepositReceiptPayload, messageId: string, today: string): TermDepositSettlement {
+  requireLoadedCurrency(payload.currency, "term_deposit.receipt");
+  if (!isHomeCurrency(payload.currency)) {
+    throw new IngestRefusal("unsupported_currency", `term_deposit.receipt: a deposit in ${payload.currency.toUpperCase()} is not handled yet`);
+  }
+  const fields = (r: Omit<ReceiptRow, "renewable" | "bank" | "deposit_number" | "event"> & { renewable: number | boolean }) => ({
+    currency: r.currency,
+    principal: r.principal,
+    payout: r.payout,
+    start_on: r.start_on,
+    end_on: r.end_on,
+    renewable: Number(r.renewable),
+  });
+  storeOnce<TermDepositReceiptPayload>([payload], {
+    table: "term_deposit_receipts",
+    key: (p) => `${p.bank}|${p.deposit_number}|${p.event}`,
+    load: (p) => {
+      const row = db
+        .prepare(`SELECT ${RECEIPT_COLUMNS} FROM term_deposit_receipts WHERE bank = ? AND deposit_number = ? AND event = ?`)
+        .get(p.bank, p.deposit_number, p.event) as ReceiptRow | undefined;
+      return row ? fields(row) : undefined;
+    },
+    row: fields,
+    insert: (p) => {
+      db.prepare(
+        `INSERT INTO term_deposit_receipts (bank, deposit_number, event, currency, principal_minor, payout_minor, start_on, end_on, renewable, message_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(p.bank, p.deposit_number, p.event, p.currency, toMinorIn(p.principal, p.currency), toMinorIn(p.payout, p.currency), p.start_on, p.end_on, Number(p.renewable), messageId);
+    },
+  });
+  return settleTermDeposits(today);
+}

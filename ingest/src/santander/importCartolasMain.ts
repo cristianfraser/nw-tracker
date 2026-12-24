@@ -1,5 +1,5 @@
 /**
- * Send Santander's monthly cartolas to the server as one `bank_account.statements` per account.
+ * Send Santander's monthly cartolas to the server, one `bank_account.statements` per account number.
  * The server imports the periods it does not hold yet.
  *
  *   npm run import:checking-cartolas -w nw-tracker-ingest [-- flags]
@@ -19,7 +19,7 @@
  */
 import { bankAccountStatementsKind, type BankAccountStatementsApplyDetails } from "nw-tracker-contracts";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
-import { listCartolaPdfs, readCheckingCartolas, readCuentaVistaCartolas, statementsTheContractTakes } from "./cartolas.js";
+import { listCartolaPdfs, readCheckingCartolas, readCuentaVistaCartolas, statementsByAccount, statementsTheContractTakes } from "./cartolas.js";
 import { reportStepResult } from "../stepResult.js";
 import {
   isDocumentName,
@@ -62,12 +62,16 @@ async function main(): Promise<number> {
   // A statement the contract refuses (a cell outside the shared reading) is that document's
   // problem, never the run's: it goes as unreadable (named, pending) and the others are sent.
   const read = statementsTheContractTakes(raw);
-  const payload = bankAccountStatementsKind.payload.parse({
-    account: { issuer: "santander", product: account === "checking" ? "checking" : "demand_deposit" },
-    force_reimport: flag("force-reimport"),
-    statements: read.statements,
-    unreadable: read.unreadable,
-  });
+  // One envelope per account number; what no reader could read goes with the first.
+  const groups = statementsByAccount(read);
+  const payloads = (groups.length > 0 ? groups : [{ number: undefined, statements: [] }]).map((g, i) =>
+    bankAccountStatementsKind.payload.parse({
+      account: { issuer: "santander", product: account === "checking" ? "checking" : "demand_deposit", ...(g.number ? { number: g.number } : {}) },
+      force_reimport: flag("force-reimport"),
+      statements: g.statements,
+      unreadable: i === 0 ? read.unreadable : [],
+    })
+  );
   // The documents this run asked for: a format without its `--only-…` list is read in full (the
   // PDFs not at all with `--xlsx-only`).
   const pdfRead = account === "cuenta-vista" || !flag("xlsx-only");
@@ -80,23 +84,27 @@ async function main(): Promise<number> {
   // were read by nobody, and stay pending with its error.
   const wholeFailure = read.unreadable.find((u) => !isDocumentName(u.document));
   const readerFailure: ReaderFailure | null = wholeFailure ? { documents: onlyPdf ?? listCartolaPdfs(account), error: wholeFailure.error } : null;
-  let details: BankAccountStatementsApplyDetails;
+  const details: Pick<BankAccountStatementsApplyDetails, "files" | "report"> = { files: [], report: [] };
   try {
-    const result = await ingestClient().send(bankAccountStatementsKind, payload, { channel: "file", ref: `${account}-cartolas` }, { dryRun });
-    details = result.details as BankAccountStatementsApplyDetails;
+    for (const payload of payloads) {
+      const result = await ingestClient().send(bankAccountStatementsKind, payload, { channel: "file", ref: `${account}-cartolas` }, { dryRun });
+      const d = result.details as BankAccountStatementsApplyDetails;
+      details.files.push(...d.files);
+      details.report.push(...d.report);
+    }
   } catch (err) {
     console.error(`FAILED — ${describeIngestFailure(err)}`);
-    // Nothing was applied: every document of this run waits for the next one, an unreadable one
+    // Every document of this run waits (one already applied is answered as on file) for the next one, an unreadable one
     // with its own reason (and named as a step problem: the server never saw it).
     const why = describeIngestFailure(err);
-    const unreadable = payload.unreadable.filter((u) => isDocumentName(u.document));
+    const unreadable = read.unreadable.filter((u) => isDocumentName(u.document));
     if (!dryRun) {
       writePendingCartolas(
         account,
         pendingAfterFailedSend(
           previous,
           [
-            ...payload.statements.map((s) => ({ document: s.document, status: "not_sent", problem: why })),
+            ...read.statements.map((s) => ({ document: s.document, status: "not_sent", problem: why })),
             ...unreadable.map((u) => ({ document: u.document, status: "parse_error", problem: u.error })),
             ...(readerFailure?.documents ?? []).map((d) => ({ document: d, status: "parse_error", problem: readerFailure!.error })),
           ],

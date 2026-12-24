@@ -58,10 +58,12 @@ function fakeMailbox(mails: FakeMail[], opts: { uidValidity?: bigint; failSearch
       }
     },
   };
-  return { searches, lists: () => lists, session: new MailSession({ connect: async () => client as unknown as ImapFlow, sleep: async () => undefined }) };
+  const connect = async () => client as unknown as ImapFlow;
+  return { searches, lists: () => lists, connect, session: new MailSession({ connect, sleep: async () => undefined }) };
 }
 
 const SPEC: MailStreamSpec = { from: "bills@x.cl", label: "test bills", wantSubject: () => true, dir: "cursor-test", stream: "test/bills", bootstrapDays: 45 };
+const INBOX = { address: "inbox", first: true };
 const TODAY = "2026-03-31";
 const NOW = new Date("2026-03-31T15:00:00Z");
 const read = (mails: FakeMail[], opts: Parameters<typeof fakeMailbox>[1] = {}, dryRun = false, now = NOW) =>
@@ -88,11 +90,67 @@ describe("mail streams (cursor + pending)", () => {
     for (const d of ["mail-cache", "mail-cursor", "mail-pending"]) fs.rmSync(path.join(root, d), { recursive: true, force: true });
   });
 
+  it("reads every inbox from its own cursor and stages a mail that is in two of them once", async () => {
+    const readBoth = (gmail: FakeMail[], proton: FakeMail[]) =>
+      readMailStream(
+        new MailSession({ inboxes: [{ address: "me@gmail.com", connect: fakeMailbox(gmail).connect }, { address: "me@proton.me", connect: fakeMailbox(proton).connect }] }),
+        SPEC,
+        { dryRun: false, now: NOW, todayYmd: TODAY }
+      );
+    const first = await readBoth([A], [{ ...A, uid: 9 }, { ...B, uid: 8 }]);
+    expect(first.fresh).toBe(2);
+    expect(first.pending.map((p) => p.id)).toEqual(["<m1@x>", "<m2@x>"]);
+    expect(readMailCursor(SPEC.stream, { address: "me@gmail.com", first: true })?.last_uid).toBe(1);
+    expect(readMailCursor(SPEC.stream, { address: "me@proton.me", first: false })?.last_uid).toBe(9);
+    const later = await readBoth([A], [{ ...A, uid: 9 }, { ...B, uid: 8 }, mail(10, "2026-03-30")]);
+    expect(later.bootstrapped).toBe(false);
+    expect(later.fresh).toBe(1);
+  });
+
+  it("never reads one inbox from another's cursor when the first inbox of the config changes", async () => {
+    await read([A]);
+    expect(readMailCursor(SPEC.stream, { address: "other@x.cl", first: true })).toBeNull();
+  });
+
+  const cursorDir = () => path.join(root, "mail-cursor");
+  /** A cursor as written when there was one inbox: the stream's name alone, no `inbox`. */
+  const asOneInboxCursor = () => {
+    const file = path.join(cursorDir(), "test-bills@inbox.json");
+    const { inbox: _dropped, ...unnamed } = JSON.parse(fs.readFileSync(file, "utf8"));
+    fs.rmSync(file);
+    fs.writeFileSync(path.join(cursorDir(), "test-bills.json"), JSON.stringify(unnamed));
+  };
+
+  it("adopts a one-inbox cursor for the first inbox and renames it by the inbox; a dry run leaves it", async () => {
+    await read([A]);
+    asOneInboxCursor();
+    expect(readMailCursor(SPEC.stream, { address: "b@x.cl", first: false })).toBeNull();
+    await read([A], {}, true);
+    expect(fs.readdirSync(cursorDir())).toEqual(["test-bills.json"]);
+    const r = await read([A, B]);
+    expect(r).toMatchObject({ bootstrapped: false, fresh: 1 });
+    expect(fs.readdirSync(cursorDir())).toEqual(["test-bills@inbox.json"]);
+  });
+
+  it("keeps each inbox's cursor when the config is reordered", async () => {
+    const readIn = (addresses: string[]) =>
+      readMailStream(new MailSession({ inboxes: addresses.map((address) => ({ address, connect: fakeMailbox([A]).connect })) }), SPEC, { dryRun: false, now: NOW, todayYmd: TODAY });
+    await readIn(["a@x.cl", "b@x.cl"]);
+    expect((await readIn(["b@x.cl", "a@x.cl"])).bootstrapped).toBe(false);
+    expect(fs.readdirSync(cursorDir()).sort()).toEqual(["test-bills@a-x-cl.json", "test-bills@b-x-cl.json"]);
+  });
+
+  it("refuses to take another address's cursor whose name slugs alike", async () => {
+    await read([A]);
+    expect(() => readMailCursor(SPEC.stream, { address: "in.box@", first: true })).not.toThrow();
+    expect(() => readMailCursor(SPEC.stream, { address: "Inbox", first: true })).toThrow(/is the cursor of inbox/);
+  });
+
   it("bootstraps with one read of the default window, stages it and starts the cursor at the mailbox's end", async () => {
     const r = await read([OLD, A, B]);
     expect(r).toMatchObject({ bootstrapped: true, fresh: 2, stale: [] });
     expect(r.pending.map((p) => p.id)).toEqual(["<m1@x>", "<m2@x>"]);
-    expect(readMailCursor(SPEC.stream)).toEqual({ uid_validity: "7", last_uid: 3, recheck_from: 3, seen: [], searched_at: NOW.toISOString() });
+    expect(readMailCursor(SPEC.stream, INBOX)).toEqual({ inbox: "inbox", uid_validity: "7", last_uid: 3, recheck_from: 3, seen: [], searched_at: NOW.toISOString() });
   });
 
   it("then searches only the UIDs after the cursor, with the stream's query, from a few days before the previous search", async () => {
@@ -104,7 +162,7 @@ describe("mail streams (cursor + pending)", () => {
     expect(r).toMatchObject({ bootstrapped: false, fresh: 1 });
     // Nothing was released: the first two are still pending.
     expect(r.pending.map((p) => p.id)).toEqual(["<m1@x>", "<m2@x>", "<m5@x>"]);
-    expect(readMailCursor(SPEC.stream)).toEqual({ uid_validity: "7", last_uid: 5, recheck_from: 2, seen: [5], searched_at: NOW.toISOString() });
+    expect(readMailCursor(SPEC.stream, INBOX)).toEqual({ inbox: "inbox", uid_validity: "7", last_uid: 5, recheck_from: 2, seen: [5], searched_at: NOW.toISOString() });
   });
 
   it("asks the next DST-safe day when the first SINCE answers nothing, before it counts as nothing new", async () => {
@@ -130,7 +188,7 @@ describe("mail streams (cursor + pending)", () => {
     const box = fakeMailbox([A, B, mail(5, "2026-03-30")]);
     await readMailStream(box.session, SPEC, { dryRun: false, now: NOW, todayYmd: TODAY });
     expect(box.searches).toEqual([{ from: "bills@x.cl", uid: "3:*" }]);
-    expect(readMailCursor(SPEC.stream)?.searched_at).toBe(NOW.toISOString());
+    expect(readMailCursor(SPEC.stream, INBOX)?.searched_at).toBe(NOW.toISOString());
   });
 
   it("stages a late mail with an old date: the UID decides, not the date", async () => {
@@ -144,7 +202,7 @@ describe("mail streams (cursor + pending)", () => {
     await read([A, B]);
     const r = await read([A, B]);
     expect(r.fresh).toBe(0);
-    expect(readMailCursor(SPEC.stream)).toMatchObject({ last_uid: 2, recheck_from: 2, seen: [] });
+    expect(readMailCursor(SPEC.stream, INBOX)).toMatchObject({ last_uid: 2, recheck_from: 2, seen: [] });
   });
 
   it("finds a mail the previous run's search had not indexed yet, and never stages a seen UID twice", async () => {
@@ -154,7 +212,7 @@ describe("mail streams (cursor + pending)", () => {
     // UID 2 arrived but is not searchable yet; UID 3 is.
     const first = await read([A, C, D], { hidden: [2] });
     expect(first.fresh).toBe(1);
-    expect(readMailCursor(SPEC.stream)).toMatchObject({ last_uid: 3, recheck_from: 1, seen: [3] });
+    expect(readMailCursor(SPEC.stream, INBOX)).toMatchObject({ last_uid: 3, recheck_from: 1, seen: [3] });
     // Both released (a final answer), then the next run's search returns both.
     fs.rmSync(path.join(root, "mail-pending"), { recursive: true, force: true });
     const second = await read([A, C, D]);
@@ -166,23 +224,23 @@ describe("mail streams (cursor + pending)", () => {
     await read([A, B]);
     const r = await read([{ ...A, uid: 101 }, { ...B, uid: 102 }], { uidValidity: 8n });
     expect(r.bootstrapped).toBe(true);
-    expect(readMailCursor(SPEC.stream)).toMatchObject({ uid_validity: "8", last_uid: 102 });
+    expect(readMailCursor(SPEC.stream, INBOX)).toMatchObject({ uid_validity: "8", last_uid: 102 });
     // The same mails (same message ids) are still one pending entry each.
     expect(listPendingMails(SPEC.stream)).toHaveLength(2);
   });
 
   it("throws on a failed search and leaves cursor and pending as they were", async () => {
     await read([A]);
-    const before = readMailCursor(SPEC.stream);
+    const before = readMailCursor(SPEC.stream, INBOX);
     await expect(read([A, B], { failSearch: true })).rejects.toThrow(/failed/);
-    expect(readMailCursor(SPEC.stream)).toEqual(before);
+    expect(readMailCursor(SPEC.stream, INBOX)).toEqual(before);
     expect(listPendingMails(SPEC.stream).map((p) => p.id)).toEqual(["<m1@x>"]);
   });
 
   it("writes nothing on a dry run, and returns what pending would hold", async () => {
     const r = await read([A, B], {}, true);
     expect(r.pending.map((p) => p.id)).toEqual(["<m1@x>", "<m2@x>"]);
-    expect(readMailCursor(SPEC.stream)).toBeNull();
+    expect(readMailCursor(SPEC.stream, INBOX)).toBeNull();
     expect(fs.existsSync(path.join(root, "mail-pending"))).toBe(false);
   });
 
@@ -196,7 +254,7 @@ describe("mail streams (cursor + pending)", () => {
 
   it("refuses a mailbox without UIDNEXT instead of starting a cursor at 0 (the next run would stage the sender's whole history)", async () => {
     await expect(read([A, B], { noUidNext: true })).rejects.toThrow(/UIDNEXT/);
-    expect(readMailCursor(SPEC.stream)).toBeNull();
+    expect(readMailCursor(SPEC.stream, INBOX)).toBeNull();
   });
 
   it("refuses two streams of one command that would share a cursor and a pending folder", () => {

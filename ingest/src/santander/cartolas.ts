@@ -24,6 +24,8 @@ import {
 
 export type StatementsRead = {
   statements: BankAccountStatement[];
+  /** The account number each document prints, by document; none for an xlsx or a reading stored before it was kept. */
+  accountNumbers: Map<string, string>;
   unreadable: { document: string; error: string }[];
 };
 
@@ -132,6 +134,7 @@ function collectPdfEntries(entries: readonly CartolaPdfEntry[], only: readonly s
     }
     try {
       out.statements.push(statementFromPdfEntry(e));
+      if (e.account_number) out.accountNumbers.set(e.source_file, e.account_number);
     } catch (err) {
       out.unreadable.push({ document: e.source_file, error: err instanceof Error ? err.message : String(err) });
     }
@@ -151,7 +154,7 @@ export function readCheckingCartolas(opts: {
   onlyPdf?: readonly string[];
   runParser?: ParserRunner;
 }): StatementsRead {
-  const out: StatementsRead = { statements: [], unreadable: [] };
+  const out: StatementsRead = { statements: [], accountNumbers: new Map(), unreadable: [] };
   // A list given (even empty) names the documents to read; none given reads every one.
   const xlsxFilter = opts.onlyXlsx != null ? new Set(opts.onlyXlsx) : null;
   for (const file of listCheckingCartolaXlsxFiles(opts.dir ?? checkingCartolaXlsxDir())) {
@@ -181,7 +184,7 @@ export function readCuentaVistaCartolas(opts: {
   onlyPdf?: readonly string[];
   runParser?: ParserRunner;
 }): StatementsRead {
-  const out: StatementsRead = { statements: [], unreadable: [] };
+  const out: StatementsRead = { statements: [], accountNumbers: new Map(), unreadable: [] };
   if (opts.onlyPdf != null && opts.onlyPdf.length === 0) return out;
   const json = path.join(resolveCfraserDir(), "cuenta-vista-cartolas-from-pdf.json");
   if (!opts.skipPdfParse) {
@@ -202,7 +205,7 @@ export function readCuentaVistaCartolas(opts: {
  * the others are sent.
  */
 export function statementsTheContractTakes(read: StatementsRead): StatementsRead {
-  const out: StatementsRead = { statements: [], unreadable: [...read.unreadable] };
+  const out: StatementsRead = { statements: [], accountNumbers: read.accountNumbers, unreadable: [...read.unreadable] };
   for (const s of read.statements) {
     const parsed = bankAccountStatementSchema.safeParse(s);
     if (parsed.success) {
@@ -215,4 +218,21 @@ export function statementsTheContractTakes(read: StatementsRead): StatementsRead
     out.unreadable.push({ document: s.document, error: `${at}${typeof cell === "string" ? ` «${cell}»` : ""}: ${issue.message}` });
   }
   return out;
+}
+
+/**
+ * The statements by the account they are of, one send each. Those that print no number go with the
+ * only numbered account, or on their own. The account used last comes first: on an empty database
+ * the first one created is the one the app takes as the main account of its kind.
+ */
+export function statementsByAccount(read: StatementsRead): { number: string | undefined; statements: BankAccountStatement[] }[] {
+  const groups = new Map<string | undefined, BankAccountStatement[]>();
+  const numbers = new Set(read.accountNumbers.values());
+  const only = numbers.size === 1 ? [...numbers][0] : undefined;
+  for (const s of read.statements) {
+    const number = read.accountNumbers.get(s.document) ?? only;
+    groups.set(number, [...(groups.get(number) ?? []), s]);
+  }
+  const lastUsed = (statements: readonly BankAccountStatement[]) => statements.flatMap((s) => s.movements.map((m) => m.date)).reduce((a, b) => (a > b ? a : b), "");
+  return [...groups].map(([number, statements]) => ({ number, statements })).sort((a, b) => lastUsed(b.statements).localeCompare(lastUsed(a.statements)));
 }

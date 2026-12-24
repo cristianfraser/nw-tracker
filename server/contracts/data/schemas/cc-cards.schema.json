@@ -31,7 +31,7 @@
     },
     "lider_filename_last4s": {
       "default": [],
-      "description": "Card last4s in BCI Lider statement filenames. Server and parser.",
+      "description": "Card last4s in BCI Lider statement filenames, added by the inbox organizer as each card's first statement is filed. Parser.",
       "type": "array",
       "items": {
         "type": "string"

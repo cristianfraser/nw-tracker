@@ -51,7 +51,7 @@ describe("the checking cartola reader's lists", () => {
     const { readCheckingCartolas } = await import("../santander/cartolas.js");
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cartola-xlsx-"));
     fs.writeFileSync(path.join(dir, "cartola cuenta corriente 2026-10.xlsx"), "not a workbook");
-    expect(readCheckingCartolas({ dir, pdf: false, skipPdfParse: true, onlyXlsx: [] })).toEqual({ statements: [], unreadable: [] });
+    expect(readCheckingCartolas({ dir, pdf: false, skipPdfParse: true, onlyXlsx: [] })).toEqual({ statements: [], unreadable: [], accountNumbers: new Map() });
     expect(readCheckingCartolas({ dir, pdf: false, skipPdfParse: true }).unreadable.map((u) => u.document)).toEqual(["cartola cuenta corriente 2026-10.xlsx"]);
   });
   it("an organizer that left a PDF unplaced defers its failure; one that died without its manifest stops the pipeline", () => {

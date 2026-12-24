@@ -936,7 +936,9 @@ def reconcile_statement_required(source_pdf: str, issuer: str) -> bool:
         return False
     if issuer == ISSUER_BCI:
         return True
-    return any(l4 in source_pdf for l4 in cc_cards.RECONCILE_PRIMARY_LAST4S)
+    # No primary cards named (a new install): every card's statements are held to their totals.
+    primary = cc_cards.RECONCILE_PRIMARY_LAST4S
+    return not primary or any(l4 in source_pdf for l4 in primary)
 
 
 def reconcile_statement(

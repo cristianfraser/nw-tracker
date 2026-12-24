@@ -10,10 +10,12 @@
  */
 import {
   fetchYahooDailyCloses,
+  fetchYahooDailyClosesWithMeta,
   fetchYahooRecentDailyClosesWithMeta,
   yahooBarYmdFromUnix,
   type EodCloseSeries,
 } from "./equityYahooEod.js";
+import { db } from "./db.js";
 import { fxDayDueYmd } from "./forexDay.js";
 import { LIVE_FX_YAHOO_SYMBOL } from "./fxLive.js";
 import { acceptYahooClpPerUsdClose } from "./fxYahooSanity.js";
@@ -53,14 +55,14 @@ export type YahooFxIngestResult = {
 
 /**
  * Filter a Yahoo CLP=X series: weekday dates only (Yahoo labels its Monday week-open bar by the
- * New York date of the bar start, i.e. Sunday), from portfolio start, sanity-checked against the
+ * New York date of the bar start, i.e. Sunday), from `from` (the portfolio start), sanity-checked against the
  * previous accepted print; rejections are persisted unless `dryRun`.
  */
 export function ingestYahooFxSeries(
   series: { dates: string[]; closes: number[] },
-  opts?: { dryRun?: boolean }
+  opts?: { dryRun?: boolean; from?: string }
 ): YahooFxIngestResult {
-  const anchor = portfolioStartYmd();
+  const anchor = opts?.from ?? portfolioStartYmd();
   const dryRun = opts?.dryRun ?? false;
   const accepted: { date: string; clpPerUsd: number }[] = [];
   const rejected: { date: string; rawClpPerUsd: number; reason: string }[] = [];
@@ -110,9 +112,18 @@ export function fxSeriesWithMetaForDue(
   };
 }
 
+/** Where a new database's history starts: before any document, whose import reads the rate of its days. */
+const FX_HISTORY_START = "2010-01-01";
+/**
+ * Bad bars a history load may drop: Yahoo's own had 2 of 4.419 in 2026-12. More means a wrong bar was
+ * accepted and every later one reads as a jump from it.
+ */
+const FX_HISTORY_MAX_REJECTED = 10;
+
 /**
  * Insert the fx rows still missing from `fx_daily` for the recent window — the due day's close
- * first of all. Existing rows are never revised (see the module comment).
+ * first of all — or, into an empty table, the whole history: all of it or nothing, since a table that
+ * holds any row never asks for it again. Existing rows are never revised (see the module comment).
  */
 export async function syncYahooFxUsdFromYahoo(opts?: {
   dryRun?: boolean;
@@ -122,10 +133,25 @@ export async function syncYahooFxUsdFromYahoo(opts?: {
   const dryRun = opts?.dryRun ?? false;
   const due = yahooFxUsdSyncDue(now);
 
-  const fetched = await fetchYahooRecentDailyClosesWithMeta(LIVE_FX_YAHOO_SYMBOL, 21);
+  const history = maxFxDateOnOrBefore(due) == null;
+  const fetched = history
+    ? await fetchYahooDailyClosesWithMeta(LIVE_FX_YAHOO_SYMBOL, Date.parse(FX_HISTORY_START) / 1000, Math.floor(now.getTime() / 1000))
+    : await fetchYahooRecentDailyClosesWithMeta(LIVE_FX_YAHOO_SYMBOL, 21);
   const { series, usedMetaQuote } = fxSeriesWithMetaForDue(fetched.series, fetched.meta, due);
-  const { accepted } = ingestYahooFxSeries(series, { dryRun });
-  const n = dryRun ? accepted.length : insertFxRowsIfMissing(accepted);
+  if (history) {
+    const { rejected } = ingestYahooFxSeries(series, { dryRun: true, from: FX_HISTORY_START });
+    const first = rejected[0];
+    if (first != null && rejected.length > FX_HISTORY_MAX_REJECTED) {
+      throw new Error(
+        `Yahoo USD/CLP history: ${rejected.length} of ${series.dates.length} bars rejected (first ${first.date}: ${first.rawClpPerUsd}, ${first.reason}); nothing stored`
+      );
+    }
+  }
+  const store = db.transaction(() => {
+    const { accepted } = ingestYahooFxSeries(series, { dryRun, ...(history ? { from: FX_HISTORY_START } : {}) });
+    return dryRun ? accepted.length : insertFxRowsIfMissing(accepted);
+  });
+  const n = store();
   return { rows: n, used_meta_quote: usedMetaQuote };
 }
 

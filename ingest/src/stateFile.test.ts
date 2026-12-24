@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hasDocument } from "./documentLedger.js";
-import { readBrokerEmailState, resolveBrokerEmailStatePath } from "./email/fetch.js";
+import { brokerEmailWatermark, resolveBrokerEmailStatePath, writeBrokerEmailState } from "./email/fetch.js";
 import { lastRunAt } from "./runGuard.js";
 import { readJsonStateFile } from "./stateFile.js";
 
@@ -41,7 +41,18 @@ describe("readJsonStateFile", () => {
   });
 });
 
+const FIRST = { address: "a@x.cl", first: true };
+const SECOND = { address: "b@x.cl", first: false };
+
 describe("the state readers on it", () => {
+  it("the broker mail watermark is per inbox; the date of a one-inbox file is the first inbox's", () => {
+    fs.writeFileSync(resolveBrokerEmailStatePath(), JSON.stringify({ last_seen_at: "2026-01-02T00:00:00.000Z", updated_at: "x" }));
+    expect([brokerEmailWatermark(FIRST), brokerEmailWatermark(SECOND)]).toEqual(["2026-01-02T00:00:00.000Z", null]);
+    writeBrokerEmailState({ "a@x.cl": "2026-01-03T00:00:00.000Z" }, "x");
+    writeBrokerEmailState({ "b@x.cl": "2026-01-01T00:00:00.000Z" }, "x");
+    expect([brokerEmailWatermark(FIRST), brokerEmailWatermark(SECOND)]).toEqual(["2026-01-03T00:00:00.000Z", "2026-01-01T00:00:00.000Z"]);
+  });
+
   it("the bank run guard: no history without a file, a throw on a corrupt one", () => {
     expect(lastRunAt("santander")).toBeNull();
     const file = path.join(dir, ".scraper-run-state.json");
@@ -58,8 +69,8 @@ describe("the state readers on it", () => {
   });
 
   it("the broker mail watermark: none without a file, a throw on a corrupt one", () => {
-    expect(readBrokerEmailState()).toBeNull();
+    expect(brokerEmailWatermark(FIRST)).toBeNull();
     fs.writeFileSync(resolveBrokerEmailStatePath(), "not json");
-    expect(() => readBrokerEmailState()).toThrow(/\.broker-email-state\.json is not valid JSON/);
+    expect(() => brokerEmailWatermark(FIRST)).toThrow(/\.broker-email-state\.json is not valid JSON/);
   });
 });

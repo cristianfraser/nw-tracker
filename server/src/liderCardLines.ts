@@ -1,35 +1,21 @@
 /**
  * The Lider BCI card's own lines, as the grocery receipts (`storeReceiptApply.ts`) write them: the
- * card's master account from the registry, and the same-day-same-amount check that keeps a
+ * card's master account, and the same-day-same-amount check that keeps a
  * receipt's line from duplicating a purchase the ledger already holds under another merchant
  * name.
  */
-import { ccCardRegistry } from "./ccCardRegistry.js";
-import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
 import { findLines, merchantsMatchForCrossDedupe } from "./cards/purchases.js";
+import { listCreditCardMasterAccountIdsForIssuer } from "./creditCardTree.js";
 import { listingLineStoredAmount, type CcListingLine } from "./ccWebPasteParse.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 
-/**
- * The BCI Lider master account. The registry lists the Lider card's last4s
- * (`lider_filename_last4s`); exactly one must resolve to a master, otherwise a receipt cannot know
- * which card its line belongs to.
- */
+/** The BCI Lider master account. There must be exactly one, otherwise a receipt cannot know which card its line belongs to. */
 export function liderMasterAccountId(): number {
-  const last4s = [...new Set(ccCardRegistry().lider_filename_last4s.map((l) => String(l).trim()))].filter(
-    Boolean
-  );
-  const resolved = last4s
-    .map((last4) => ({ last4, accountId: resolveMasterAccountIdForImportCardLast4(last4) }))
-    .filter((r): r is { last4: string; accountId: number } => r.accountId != null);
-  if (resolved.length !== 1) {
-    throw new Error(
-      `Cannot resolve the Lider master account: registry lider_filename_last4s ` +
-        `[${last4s.join(", ")}] resolved to ${resolved.length} master account(s) ` +
-        `(${resolved.map((r) => `·${r.last4}→${r.accountId}`).join(", ") || "none"})`
-    );
+  const masters = listCreditCardMasterAccountIdsForIssuer("bci");
+  if (masters.length !== 1) {
+    throw new Error(`Cannot resolve the Lider master account: ${masters.length} card accounts are Lider's (${masters.join(", ") || "none"})`);
   }
-  return resolved[0]!.accountId;
+  return masters[0]!;
 }
 
 /**
