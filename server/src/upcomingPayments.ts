@@ -22,7 +22,7 @@ import { HOME_CURRENCY, roundToCurrency } from "./displayUnits.js";
 import { MORTGAGE_WINDOW_END_DAY } from "./mortgageCuotaDay.js";
 import { buildDashboardCcUpcomingPayments, type CcUpcomingPaymentRow } from "./dashboardCcUpcomingPayments.js";
 import { loadAllDeptoLedgers } from "./deptoLedgerFromMovements.js";
-import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
+import { DEPTO_LOAN_CURRENCY as UF_CURRENCY, loanCurrencyClpRate, type DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import {
   buildDeptoPaymentScenarioRows,
   firstMortgageScheduleYmd,
@@ -226,9 +226,15 @@ export type MortgageUpcomingInput = {
   /** The next cuota to pay (the last one in the ledger + 1) and its schedule day (the 11th). */
   nextCuota: number;
   nextScheduleYmd: string;
-  /** Projected minimum (amortization at the remaining balance) and the bank's posted máxima, in UF. */
+  /** The currency the loan is stated in: what every `…Uf` figure here is in (the UF, for the first loans). */
+  loanCurrency: string;
+  /**
+   * Projected minimum (amortization at the remaining balance) and the bank's posted máxima, in the
+   * loan's currency. The maximum is null for a loan whose cuotas state none (the form does not ask
+   * for it): the figure shown is then bounded only from below.
+   */
   minUf: number;
-  maxUf: number;
+  maxUf: number | null;
   /** The lender's quote of `nextCuota` (`mortgage_lender_quotes`): its figures replace the projection for that cuota only. */
   quote: { minUf: number; maxUf: number } | null;
   /**
@@ -265,16 +271,22 @@ export function mortgageUpcomingItems(
     const month = schedule.slice(0, 7);
     const due = input.bestPay && input.bestPay.month === month ? input.bestPay.date : schedule;
     const windowEnd = dayInMonth(addCalendarMonths(month, 1), MORTGAGE_WINDOW_END_DAY);
-    const uf = ufOn(due);
+    // Pesos per unit of the loan's currency that day: the UF is projected past its last published
+    // value, any other currency reads its latest stored rate.
+    const uf = input.loanCurrency === UF_CURRENCY ? ufOn(due) : loanCurrencyClpRate(input.loanCurrency, due);
+    if (uf == null) throw new Error(`Mortgage: no ${input.loanCurrency} rate on or before ${due} for cuota ${cuota}`);
     const quoted = cuota === input.nextCuota ? input.quote : null;
     const minUf = quoted?.minUf ?? input.minUf;
-    const maxUf = quoted?.maxUf ?? input.maxUf;
-    if (!(minUf <= maxUf)) throw new Error(`Mortgage: cuota ${cuota}'s minimum ${minUf} UF is above its maximum ${maxUf} UF`);
+    const statedMaxUf = quoted?.maxUf ?? input.maxUf;
+    if (statedMaxUf != null && !(minUf <= statedMaxUf)) {
+      throw new Error(`Mortgage: cuota ${cuota}'s minimum ${minUf} is above its maximum ${statedMaxUf} (${input.loanCurrency})`);
+    }
     let shownUf = minUf;
     if (input.usualPaceUf != null) {
       const paceUf = input.usualPaceUf[k];
-      if (paceUf != null) shownUf = Math.min(Math.max(paceUf, minUf), maxUf);
+      if (paceUf != null) shownUf = Math.min(Math.max(paceUf, minUf), statedMaxUf ?? Infinity);
     }
+    const maxUf = statedMaxUf ?? shownUf;
     const amount = Math.round(shownUf * uf);
     out.push(
       item({
@@ -489,7 +501,7 @@ function mortgageInput(
   if (!nextScheduleYmd) throw new Error(`Mortgage: no schedule day for cuota ${nextCuota}`);
   const minUf = next.min_payment_uf;
   const maxUf = next.scenarios.find((s) => s.term === "max")?.payment_uf ?? null;
-  if (minUf == null || maxUf == null) throw new Error(`Mortgage: cuota ${nextCuota} has no projected minimum or maximum`);
+  if (minUf == null) throw new Error(`Mortgage: cuota ${nextCuota} has no projected minimum`);
   const quoteOfNext = nextCuotaQuoteForLoan(mortgageId, ledger);
   const usualPace = mortgageUsualPaceForUpcoming(ledger.map(mortgageLedgerRowDto));
   let cuotasInHorizon = 0;
@@ -505,6 +517,7 @@ function mortgageInput(
     route_path: accountRoutePath(mortgageId),
     nextCuota,
     nextScheduleYmd,
+    loanCurrency: next.loan_currency,
     minUf,
     maxUf,
     quote: quoteOfNext ? { minUf: quoteOfNext.min_uf, maxUf: quoteOfNext.max_uf } : null,

@@ -459,12 +459,19 @@ paths:
 - **A cuota and the bank line that paid it are tied by one stored link** (`mortgagePaymentCardMatch.ts`, the
   `funded_deposit` flow link the Expenses page splits the dividendo by). Never pair them again at read time: a second
   rule missed charges and pairings made by hand.
+- **A cuota and a bank line pair one to one, and a pair on file stays** while its line still fits
+  (`planMortgageCuotaPairs`): the sync clears and rewrites its links, but it reads the pairs first and gives each cuota
+  its line back before any new line is looked at. **Several lines that fit one cuota are never a throw**: the sync wraps
+  every ingest write, so a throw there fails every import. The cuota stays unpaired under
+  `mortgage-cuota-ambiguous:<loan>:<cuota>` until the person picks on the loan's page; the condition is raised and
+  resolved after the sync's savepoint, which an unchanged sync rolls back.
 - **Which bank lines pay a loan is stored in `loan_cuota_links`, for any lender** (`loanCuotaLinks.ts`), written when a
   line fits a matcher the person declared on the loan (paying account and words) or is tied by hand. The sync only
   inserts: a `refused` row is a person's «not a payment» and must survive every run. A `lender_pattern` role is the
   matcher of a loan that has none declared, on card lines only. Never read a lender's name from a merchant at runtime.
 - **A link says who was paid, never the cuota's split**: principal, interest and insurance are only what the lender
   states (`loan_payments`). A tied line with no cuota waits for its detail; nothing derives a ledger row from it.
+  The nightly check fails only for a loan whose cuotas a lender import writes; one kept by hand gets a notice.
 - **A lender document on an install with no loan is a 422 (`undeclared_account`)**, and the receipts step is a skip
   where `metlife-fetch.json` is absent: an install with no property must run every poll clean.
 

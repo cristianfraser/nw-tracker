@@ -27,7 +27,7 @@ afterAll(() => {
 });
 
 const payment = (cuota: string, occurred_on: string, pago_clp: number) =>
-  ({ cuota, occurred_on, pago_clp }) as DeptoMortgageSheetRow;
+  ({ cuota, occurred_on, pago_clp, payment_currency: "clp" }) as DeptoMortgageSheetRow;
 
 describe("propertyPagoAcumuladoInUnitByDate", () => {
   it("sums each payment at its own day's rate and forward-fills to the chart dates", () => {

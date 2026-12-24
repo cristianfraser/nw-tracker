@@ -1,8 +1,8 @@
 import { minorAmountSql } from "./moneySql.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
-import { toMinorIn } from "./displayUnits.js";
-import { storedPairRate } from "./rates.js";
+import { fromMinorIn, isLoadedCurrency, roundToMinorIn, toMinorIn } from "./displayUnits.js";
+import { convertFlow, storedPairRate, storedPairRatesOnOrBefore } from "./rates.js";
 
 /**
  * One payment / capital row as the bank states it: the pesos paid and their parts, the balance
@@ -41,6 +41,10 @@ export type DeptoPaymentScenarioCell = {
 
 /** Reference row: min/max UF payment scenarios (not a movement). */
 export type DeptoPaymentScenarioRow = {
+  /** The loan's currency: what the `_uf` figures are in. */
+  loan_currency: string;
+  /** The payments' currency: what the `_clp` figures are in. */
+  payment_currency: string;
   /** Schedule date (day 11 of month), not the bank payment date. */
   occurred_on: string;
   cuota: string;
@@ -64,6 +68,20 @@ export function sumPresent(round: (v: number) => number, ...parts: Array<number 
 export type DeptoMortgageSheetRow = {
   cuota: string;
   occurred_on: string;
+  /**
+   * The currency the loan is stated in (`loan_payments.loan_currency`): what every `_uf` field of
+   * the row is in, whatever the loan's — the names date from when every loan was in UF. The `_clp`
+   * fields are the payment currency, pesos.
+   */
+  loan_currency: string;
+  /** The currency the payment was charged in (`loan_payments.payment_currency`): what every `_clp` field is in. */
+  payment_currency: string;
+  /**
+   * The appraisal the row's `valor_vivienda_uf` was converted from, when the property is valued in
+   * another currency than its loan: its value in the loan currency then moves with the two rates,
+   * so a reader of another day converts it again ({@link appraisalInLoanCurrency}).
+   */
+  valor_vivienda_native?: { value: number; currency: string };
   pago_clp: number;
   pago_uf: number | null;
   pct_dividendo: string | null;
@@ -117,6 +135,10 @@ export type DeptoMortgageSheetRow = {
 };
 
 export type DeptoMortgageCsvMeta = {
+  /** The loan's currency: what the `_uf` figures are in. */
+  loan_currency: string;
+  /** The payments' currency: what the `_clp` figures are in. */
+  payment_currency: string;
   valor_vivienda_uf: number | null;
   hipoteca_tras_pie_uf: number | null;
   pie_clp: number | null;
@@ -289,12 +311,16 @@ export function deptoNetEquityUfBySnapshotDates(
   const sorted = [...ledger].sort(deptoLedgerChronoCompare);
   let j = 0;
   let gross: number | null = null;
+  // An appraisal in another currency than the loan's is converted on each snapshot's own day.
+  let native: { value: number; currency: string } | null = null;
+  const loanCurrency = deptoLedgerLoanCurrency(sorted);
   let balance: number | null = null;
   for (const d of dateStrsAsc) {
     while (j < sorted.length && sorted[j]!.occurred_on <= d) {
       const row = sorted[j]!;
       if (row.valor_vivienda_uf != null && Number.isFinite(row.valor_vivienda_uf)) {
         gross = row.valor_vivienda_uf;
+        native = row.valor_vivienda_native ?? null;
       }
       if (row.credito_restante_uf != null && Number.isFinite(row.credito_restante_uf)) {
         balance = row.credito_restante_uf;
@@ -302,8 +328,9 @@ export function deptoNetEquityUfBySnapshotDates(
       j++;
     }
     if (firstOwn != null && d < firstOwn) continue;
-    if (gross != null && balance != null) {
-      out.set(d, roundUf4(Math.max(0, gross - balance)));
+    const grossOnDay = native != null ? appraisalInLoanCurrency(native, loanCurrency, d) : gross;
+    if (grossOnDay != null && balance != null) {
+      out.set(d, roundUf4(Math.max(0, grossOnDay - balance)));
     }
   }
   return out;
@@ -396,15 +423,90 @@ export type LoanPaymentColumns = Omit<LoanPaymentRow, "movement_id" | "loan_acco
 export const DEPTO_LOAN_CURRENCY: string = "uf";
 export const DEPTO_PAYMENT_CURRENCY: string = HOME_CURRENCY;
 
-/** Fail fast: the depto ledger's in-memory shape is a UF loan with its parts in pesos. */
+/** Fail fast: a loan is stated, and its payments charged, in currencies on file. */
 export function assertDeptoLoanPaymentCurrencies(
   row: Pick<LoanPaymentRow, "movement_id" | "loan_currency" | "payment_currency">
 ): void {
-  if (row.loan_currency !== DEPTO_LOAN_CURRENCY || row.payment_currency !== DEPTO_PAYMENT_CURRENCY) {
+  if (!isLoadedCurrency(row.loan_currency) || !isLoadedCurrency(row.payment_currency)) {
     throw new Error(
-      `loan_payments row ${row.movement_id}: the depto ledger reads a UF loan paid in pesos, got loan ${row.loan_currency} / payment ${row.payment_currency}`
+      `loan_payments row ${row.movement_id}: no currency on file for loan ${row.loan_currency} / payment ${row.payment_currency}`
     );
   }
+}
+
+/** A computed figure in the payment currency, to that currency's coin (a whole peso, a cent). */
+export function roundToPaymentCoin(value: number, paymentCurrency: string): number {
+  return fromMinorIn(roundToMinorIn(value, paymentCurrency), paymentCurrency);
+}
+
+/**
+ * Units of the payment currency per unit of the loan currency on or before `ymd`, through each
+ * one's stored peso rate (1 when they are the same currency); null when a rate is missing.
+ */
+export function loanToPaymentRate(loanCurrency: string, paymentCurrency: string, ymd: string): number | null {
+  if (loanCurrency === paymentCurrency) return 1;
+  const from = loanCurrencyClpRate(loanCurrency, ymd);
+  const to = loanCurrencyClpRate(paymentCurrency, ymd);
+  if (from == null || to == null || !(to > 0)) return null;
+  return from / to;
+}
+
+/** An amount of a payment (a flow of its day) in pesos, at that day's stored rate. */
+export function paymentAmountInPesos(amount: number, paymentCurrency: string, ymd: string): number {
+  if (paymentCurrency === DEPTO_PAYMENT_CURRENCY) return amount;
+  return convertFlow(amount, paymentCurrency, DEPTO_PAYMENT_CURRENCY, ymd);
+}
+
+/** The currency a ledger's payments are charged in (every row's: the loader holds them to one). */
+export function deptoLedgerPaymentCurrency(ledger: readonly DeptoMortgageSheetRow[]): string {
+  const first = ledger[0];
+  if (!first) throw new Error("depto ledger: an empty ledger has no payment currency");
+  return first.payment_currency;
+}
+
+/**
+ * Pesos per unit of `currency` at the stored rate on or before `ymd` (1 for a peso loan); null when
+ * no rate reaches the day. The one place a loan's or an appraisal's currency meets the pesos its
+ * payments are in: the UF is no special case, only the currency every loan had at first.
+ */
+export function loanCurrencyClpRate(currency: string, ymd: string): number | null {
+  if (currency === DEPTO_PAYMENT_CURRENCY) return 1;
+  return storedPairRate(currency, DEPTO_PAYMENT_CURRENCY, ymd)?.mid ?? null;
+}
+
+/** {@link loanCurrencyClpRate} for each of `datesAsc`; a date no rate reaches has no entry. */
+export function loanCurrencyClpRatesOnOrBefore(currency: string, datesAsc: readonly string[]): Map<string, number> {
+  if (currency === DEPTO_PAYMENT_CURRENCY) return new Map(datesAsc.map((d) => [d, 1]));
+  return storedPairRatesOnOrBefore(currency, DEPTO_PAYMENT_CURRENCY, [...datesAsc]);
+}
+
+/** The currency a ledger's loan is stated in (every row's: the loader holds them to one). */
+export function deptoLedgerLoanCurrency(ledger: readonly DeptoMortgageSheetRow[]): string {
+  const first = ledger[0];
+  if (!first) throw new Error("depto ledger: an empty ledger has no loan currency");
+  return first.loan_currency;
+}
+
+/** Pesos per unit of the ledger's loan currency on each date: what its `…CloseClp…` readers multiply by. */
+export function deptoLedgerClpRatesOnOrBefore(
+  ledger: readonly DeptoMortgageSheetRow[],
+  datesAsc: readonly string[]
+): Map<string, number> {
+  if (ledger.length === 0) return new Map();
+  return loanCurrencyClpRatesOnOrBefore(deptoLedgerLoanCurrency(ledger), datesAsc);
+}
+
+/** An appraisal in the loan currency on `ymd`: through pesos at that day's two rates when the currencies differ. */
+export function appraisalInLoanCurrency(
+  appraisal: { value: number; currency: string },
+  loanCurrency: string,
+  ymd: string
+): number | null {
+  if (appraisal.currency === loanCurrency) return appraisal.value;
+  const from = loanCurrencyClpRate(appraisal.currency, ymd);
+  const to = loanCurrencyClpRate(loanCurrency, ymd);
+  if (from == null || to == null || !(to > 0)) return null;
+  return roundUf4((appraisal.value * from) / to);
 }
 
 export function loanPaymentRowForMovementId(movementId: number): LoanPaymentRow | null {
@@ -455,15 +557,19 @@ export function insertLoanPaymentRow(row: LoanPaymentRow): void {
 }
 
 /** `loan_payments` columns for a depto payment row (shared by manual entry, recompute, and demo data). */
-export function loanPaymentColumnsFromPaymentRow(r: DeptoDividendosPaymentRow): LoanPaymentColumns {
-  const peso = (v: number | null | undefined) => (v != null ? Math.round(v) : null);
+export function loanPaymentColumnsFromPaymentRow(
+  r: DeptoDividendosPaymentRow,
+  loanCurrency: string = DEPTO_LOAN_CURRENCY,
+  paymentCurrency: string = DEPTO_PAYMENT_CURRENCY
+): LoanPaymentColumns {
+  const peso = (v: number | null | undefined) => (v != null ? roundToPaymentCoin(v, paymentCurrency) : null);
   return {
     cuota: r.cuota,
-    loan_currency: DEPTO_LOAN_CURRENCY,
+    loan_currency: loanCurrency,
     balance_after: r.credito_restante_uf ?? null,
     min_payment: r.min_uf ?? null,
     max_payment: r.max_uf ?? null,
-    payment_currency: DEPTO_PAYMENT_CURRENCY,
+    payment_currency: paymentCurrency,
     principal: peso(r.amortizacion_clp),
     extra_principal: peso(r.amortizacion_ext_clp),
     interest: peso(r.interes_clp),
@@ -475,39 +581,42 @@ export function loanPaymentColumnsFromPaymentRow(r: DeptoDividendosPaymentRow): 
 }
 
 /**
- * The property's appraisal on a date: a `valuations` row of the property account in UF (a
- * property's valuations are its appraisals; its value is net equity, derived by the ledger). The
- * ledger carries the latest one on or before each row. Writing the same date twice must state the
- * same value.
+ * The property's appraisal on a date: a `valuations` row of the property account, in the currency
+ * the person values it in (a property's valuations are its appraisals; its value is net equity,
+ * derived by the ledger). The ledger carries the latest one on or before each row. Writing the same
+ * date twice must state the same value.
  */
-export function upsertPropertyAppraisalUf(accountId: number, asOfYmd: string, valueUf: number): void {
+export function upsertPropertyAppraisal(accountId: number, asOfYmd: string, value: number, currency: string): void {
+  if (!isLoadedCurrency(currency)) throw new Error(`property appraisal ${accountId} ${asOfYmd}: no currency ${currency} on file`);
   const prev = db
     .prepare(`SELECT value, currency FROM valuations WHERE account_id = ? AND as_of_date = ?`)
     .get(accountId, asOfYmd) as { value: number; currency: string } | undefined;
   if (prev) {
-    if (prev.currency !== "uf" || prev.value !== valueUf) { // convention-ok: a mortgage is stated in UF and paid in pesos (loan_payments)
+    if (prev.currency !== currency || prev.value !== value) {
       throw new Error(
-        `property appraisal ${accountId} ${asOfYmd}: stored ${prev.value} ${prev.currency}, new ${valueUf} uf`
+        `property appraisal ${accountId} ${asOfYmd}: stored ${prev.value} ${prev.currency}, new ${value} ${currency}`
       );
     }
     return;
   }
-  db.prepare(
-    `INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, ?, ?, 'uf')`
-  ).run(accountId, asOfYmd, valueUf);
+  db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, ?, ?, ?)`).run(
+    accountId,
+    asOfYmd,
+    value,
+    currency
+  );
 }
 
-/** Appraisals of a property account in UF, oldest first (a valuation in another currency throws). */
-export function propertyAppraisalsUfAsc(accountId: number): { as_of_date: string; value_uf: number }[] {
-  const rows = db
+/** {@link upsertPropertyAppraisal} in UF, the currency of the importers' loans. */
+export function upsertPropertyAppraisalUf(accountId: number, asOfYmd: string, valueUf: number): void {
+  upsertPropertyAppraisal(accountId, asOfYmd, valueUf, DEPTO_LOAN_CURRENCY);
+}
+
+/** Appraisals of a property account, oldest first, each in the currency it was stated in. */
+export function propertyAppraisalsAsc(accountId: number): { as_of_date: string; value: number; currency: string }[] {
+  return db
     .prepare(`SELECT as_of_date, value, currency FROM valuations WHERE account_id = ? ORDER BY as_of_date`)
     .all(accountId) as { as_of_date: string; value: number; currency: string }[];
-  return rows.map((r) => {
-    if (r.currency !== "uf") { // convention-ok: a mortgage is stated in UF and paid in pesos (loan_payments)
-      throw new Error(`property appraisal ${accountId} ${r.as_of_date}: the depto ledger reads UF, got ${r.currency}`);
-    }
-    return { as_of_date: r.as_of_date, value_uf: r.value };
-  });
 }
 
 /** Human note for a depto payment movement (machine payload lives in `loan_payments`). */
@@ -534,7 +643,7 @@ export function mortgageSheetPaymentEventsThroughDate(
     if (!isDeptoMortgagePaymentCuota(r.cuota)) continue;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r.occurred_on)) continue;
     if (r.occurred_on > asOf) continue;
-    out.push({ occurred_on: r.occurred_on, pago_clp: Math.abs(r.pago_clp) });
+    out.push({ occurred_on: r.occurred_on, pago_clp: paymentAmountInPesos(Math.abs(r.pago_clp), r.payment_currency, r.occurred_on) });
   }
   return out;
 }
@@ -552,19 +661,16 @@ export function deptoPropertyPaymentEventsThroughDate(
   for (const r of ledger) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r.occurred_on)) continue;
     if (r.occurred_on > asOf) continue;
-    out.push({ occurred_on: r.occurred_on, pago_clp: Math.abs(r.pago_clp) });
+    out.push({ occurred_on: r.occurred_on, pago_clp: paymentAmountInPesos(Math.abs(r.pago_clp), r.payment_currency, r.occurred_on) });
   }
   return out;
 }
 
 /** UF día for display — always from `uf_daily`, never the duplicated sheet column. */
-export function enrichDeptoRowsUfClpFromDb<T extends { occurred_on: string; uf_clp_day: number | null }>(
-  rows: readonly T[]
-): T[] {
-  return rows.map((r) => {
-    const uf = storedPairRate("uf", "clp", r.occurred_on);
-    return { ...r, uf_clp_day: uf?.mid ?? null };
-  });
+export function enrichDeptoRowsUfClpFromDb<
+  T extends { occurred_on: string; uf_clp_day: number | null; loan_currency: string; payment_currency: string },
+>(rows: readonly T[]): T[] {
+  return rows.map((r) => ({ ...r, uf_clp_day: loanToPaymentRate(r.loan_currency, r.payment_currency, r.occurred_on) }));
 }
 
 export function mortgageMetaFromSheetRows(rows: DeptoMortgageSheetRow[]): DeptoMortgageCsvMeta {
@@ -575,6 +681,8 @@ export function mortgageMetaFromSheetRows(rows: DeptoMortgageSheetRow[]): DeptoM
     rows.map((r) => r.valor_vivienda_uf).find((v): v is number => v != null) ??
     null;
   return {
+    loan_currency: deptoLedgerLoanCurrency(rows),
+    payment_currency: deptoLedgerPaymentCurrency(rows),
     valor_vivienda_uf: valorViviendaUf,
     hipoteca_tras_pie_uf: pie?.credito_restante_uf ?? null,
     pie_clp: pie?.pago_clp ?? null,
@@ -620,6 +728,14 @@ export function firstDeptoPropertyOwnershipYmd(
     if (/^\d{4}-\d{2}-\d{2}$/.test(r.occurred_on)) return r.occurred_on;
   }
   return firstDeptoMortgagePaymentYmd(ledger);
+}
+
+/**
+ * The flow kind of a payment's property leg: none in pesos, whose sign says money came in; in any
+ * other currency the amount is unsigned and the kind states the direction (`movementTransfer.ts`).
+ */
+export function propertyLegFlowKind(paymentCurrency: string): "deposit" | undefined {
+  return paymentCurrency === DEPTO_PAYMENT_CURRENCY ? undefined : "deposit";
 }
 
 export function mortgageFlowKindFromCuota(

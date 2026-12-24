@@ -64,7 +64,13 @@ export function LoanBankPayments({ accountId }: { accountId: number }) {
     onSuccess: done,
     onError,
   });
-  const busy = declare.isPending || removeMatcher.isPending || setLink.isPending;
+  const pickLine = useMutation({
+    mutationFn: (args: { cuota: string; purchase_key: string }) => api.pickLoanCuotaLine(accountId, args),
+    onSuccess: done,
+    onError,
+  });
+  const busy = declare.isPending || removeMatcher.isPending || setLink.isPending || pickLine.isPending;
+  const loadError = links.error ?? candidates.error;
 
   const pick = (line: LoanCuotaCandidateLine) => {
     setPicked(line);
@@ -88,6 +94,28 @@ export function LoanBankPayments({ accountId }: { accountId: number }) {
   return (
     <div>
       <p className="muted">{t("accountDetail.depto.bank.note")}</p>
+      {loadError ? <p className="error">{t("accountDetail.depto.bank.loadFailed", { error: loadError.message })}</p> : null}
+
+      {data && data.to_pick.length > 0 ? (
+        <div className={styles.block}>
+          <h3>{t("accountDetail.depto.bank.toPickTitle")}</h3>
+          {data.to_pick.map((p) => (
+            <div key={p.cuota}>
+              <p>{t("accountDetail.depto.bank.toPickNote", { cuota: p.cuota, date: p.paid_on, amount: formatMoney(p.amount) })}</p>
+              <ul className={styles.rows}>
+                {p.lines.map((l) => (
+                  <li key={l.purchase_key} className={styles.row}>
+                    {lineCells(l)}
+                    <Button onClick={() => pickLine.mutate({ cuota: p.cuota, purchase_key: l.purchase_key })} disabled={busy}>
+                      {t("accountDetail.depto.bank.pickThis")}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       <div className={styles.block}>
         <h3>{t("accountDetail.depto.bank.rulesTitle")}</h3>

@@ -16,6 +16,8 @@ const meta = {
 function cuota27Row(): DeptoMortgageSheetRow {
   return {
     cuota: "27",
+    loan_currency: "uf",
+    payment_currency: "clp",
     occurred_on: "2026-05-11",
     pago_clp: 3_212_395,
     pago_uf: 79.7641,

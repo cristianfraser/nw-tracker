@@ -16,6 +16,7 @@ import {
 import { db } from "./db.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { withoutChurn } from "./rederivation.js";
+import { settleAmbiguousMortgageCuotaConditions } from "./mortgageCuotaConditions.js";
 import { EXPENSE_KEY_PREFIXES } from "./expenseKeys.js";
 import {
   loadDepositMatchCandidates,
@@ -162,6 +163,9 @@ export function mortgageLenderMerchantSqlPrefilter(column: string): { sql: strin
 }
 
 export function isRegularMortgageCuotaSheetRow(row: DeptoMortgageSheetRow): boolean {
+  // The link that splits a bank line into saving and cost stores pesos (`flow_links`): a cuota
+  // charged in another currency is not paired with its bank line, which stays a whole expense.
+  if (!isHomeCurrency(row.payment_currency)) return false;
   const cuota = String(row.cuota).trim();
   if (!cuota || /^prepago\b/i.test(cuota) || /^pie\b/i.test(cuota)) return false;
   const amort =
@@ -303,39 +307,38 @@ function findPropertyDepositForSheetRow(
   return match;
 }
 
+/** Whether bank line `line` is of exactly cuota `sheet`'s pesos, within its window. */
+function lineFitsMortgageSheetRow(line: GastosLineForExpenseDepositLink, sheet: DeptoMortgageSheetRow): boolean {
+  if (line.source !== "cc" && line.source !== "checking") return false;
+  if (line.amount_clp <= 0) return false;
+  // The bank movement is the peso amount the lender states, so no tolerance.
+  if (Math.round(line.amount_clp) !== Math.round(sheet.pago_clp)) return false;
+  const purchaseDate = purchaseDateForGastosLine(line);
+  if (!purchaseDate) return false;
+  return dayWithinWindow(sheet.occurred_on, purchaseDate, MATCH_WINDOWS.mortgage_cuota_stored_link);
+}
+
 /**
- * The bank line that paid ledger cuota `sheet` of loan `loanAccountId`: a line of exactly its pesos
- * within the window — the bank movement is the peso amount the lender states, so no tolerance. A
- * line tied to the loan (`loan_cuota_links`) is the one, whatever account paid it; a card line tied
- * to no loan still pairs when it is the only one that fits, as before the links existed. A line
- * tied to another loan, or one a person untied, never does.
+ * The bank lines that can have paid ledger cuota `sheet` of loan `loanAccountId`, earliest first:
+ * the lines of exactly its pesos within the window that no other cuota holds (`usedPurchaseKeys`).
+ * The lines tied to the loan (`loan_cuota_links`), whatever account paid them; when none is tied,
+ * the card lines tied to no loan, as before the links existed. A line tied to another loan, or one
+ * a person untied, never is one. One candidate is the line; several are for the pairing to decide
+ * ({@link planMortgageCuotaPairs}).
  */
-export function findUniqueCcLineForMortgageSheetRow(
+export function mortgageCuotaLineCandidates(
   lines: readonly GastosLineForExpenseDepositLink[],
   sheet: DeptoMortgageSheetRow,
   usedPurchaseKeys: ReadonlySet<string>,
   loanAccountId: number | null = null
-): GastosLineForExpenseDepositLink | null {
-  const want = Math.round(sheet.pago_clp);
-  const inWindow = lines.filter((line) => {
-    if (line.source !== "cc" && line.source !== "checking") return false;
-    if (line.amount_clp <= 0) return false;
-    if (usedPurchaseKeys.has(line.purchase_key)) return false;
-    if (Math.round(line.amount_clp) !== want) return false;
-    const purchaseDate = purchaseDateForGastosLine(line);
-    if (!purchaseDate) return false;
-    return dayWithinWindow(sheet.occurred_on, purchaseDate, MATCH_WINDOWS.mortgage_cuota_stored_link);
-  });
+): GastosLineForExpenseDepositLink[] {
+  const inWindow = lines.filter((line) => !usedPurchaseKeys.has(line.purchase_key) && lineFitsMortgageSheetRow(line, sheet));
   const withLoan = inWindow.map((line) => ({ line, loan: linkedLoanOfPurchaseKey(line.purchase_key) }));
   const tied = withLoan.filter((c) => loanAccountId != null && c.loan === loanAccountId).map((c) => c.line);
-  if (tied.length === 1) return tied[0]!;
-  const candidates = tied.length > 1 ? tied : withLoan.filter((c) => c.loan == null && c.line.source === "cc" && !isRefusedCuotaLine(c.line.purchase_key)).map((c) => c.line);
-
-  if (candidates.length === 0) return null;
-  if (candidates.length === 1) return candidates[0]!;
-
-  throw new Error(
-    `ambiguous bank lines for depto cuota ${sheet.cuota} (${sheet.occurred_on}, ${want} CLP): ${candidates.map((c) => c.purchase_key).join(", ")}`
+  const candidates =
+    tied.length > 0 ? tied : withLoan.filter((c) => c.loan == null && c.line.source === "cc" && !isRefusedCuotaLine(c.line.purchase_key)).map((c) => c.line);
+  return [...candidates].sort(
+    (x, y) => purchaseDateForGastosLine(x).localeCompare(purchaseDateForGastosLine(y)) || x.purchase_key.localeCompare(y.purchase_key)
   );
 }
 
@@ -516,56 +519,155 @@ function clearAutoExpenseDepositLinks(): void {
   db.prepare(`DELETE FROM flow_links WHERE kind = 'funded_deposit' AND link_source = 'auto'`).run();
 }
 
-export function syncMortgageExpenseDepositLinksFromSheet(
-  lines: readonly GastosLineForExpenseDepositLink[]
-): ExpenseDepositLinkRow[] {
-  const manualKeys = new Set(
+/** A regular cuota with the property deposit that records it. */
+type CuotaToPair = {
+  loanAccountId: number;
+  sheet: DeptoMortgageSheetRow;
+  deposit: DepositMovementRow & { account_id: number };
+};
+
+/** A cuota several bank lines fit equally: nothing pairs it until a person says which one paid it. */
+export type AmbiguousMortgageCuota = {
+  loan_account_id: number;
+  cuota: string;
+  occurred_on: string;
+  lines: GastosLineForExpenseDepositLink[];
+};
+
+export type MortgageCuotaPairingPlan = {
+  pairs: { cuota: CuotaToPair; line: GastosLineForExpenseDepositLink }[];
+  ambiguous: AmbiguousMortgageCuota[];
+};
+
+const cuotaPairKey = (depositMovementId: number, cuota: string): string => `${depositMovementId}|${cuota}`;
+
+/** The cuota pairs on file the sync made: (deposit movement, cuota) → the bank line's purchase key. */
+function storedAutoCuotaPairs(): Map<string, string> {
+  const rows = db
+    .prepare(
+      `SELECT purchase_key, deposit_movement_id, depto_cuota FROM ${EXPENSE_DEPOSIT_LINKS_SQL}
+       WHERE link_source = 'auto' AND depto_cuota IS NOT NULL ORDER BY link_order`
+    )
+    .all() as { purchase_key: string; deposit_movement_id: number; depto_cuota: string }[];
+  return new Map(rows.map((r) => [cuotaPairKey(r.deposit_movement_id, r.depto_cuota), r.purchase_key]));
+}
+
+/**
+ * Which bank line paid each regular cuota, one to one: a line pairs with one cuota and a cuota with
+ * one line. Pure: it reads the ledgers and the loan ties, and writes nothing.
+ *
+ * 1. **A pair on file stays** (`storedPairs`), while its line still fits its cuota: a line already
+ *    paired is never a candidate for another cuota, and a new line never takes a paired cuota.
+ * 2. The cuotas left take, in ledger order, their only candidate. With several candidates, a cuota
+ *    takes the earliest one when at least as many unpaired cuotas of its loan fit all of them (two
+ *    equal cuotas and two equal lines pair in date order).
+ * 3. Otherwise more lines than cuotas fit, and nothing says which one paid: the cuota stays unpaired
+ *    and is reported (`ambiguous`), until a tie or a «not a payment» leaves one candidate.
+ */
+export function planMortgageCuotaPairs(
+  lines: readonly GastosLineForExpenseDepositLink[],
+  storedPairs: ReadonlyMap<string, string>,
+  heldPurchaseKeys: ReadonlySet<string>
+): MortgageCuotaPairingPlan {
+  const cuotas: CuotaToPair[] = [];
+  for (const { propertyAccountId, loanAccountId, rows } of loadAllDeptoLedgers()) {
+    // A ledger is a loan's: a property with no loan has no cuotas.
+    if (loanAccountId == null) continue;
+    for (const sheet of rows) {
+      if (!isRegularMortgageCuotaSheetRow(sheet)) continue;
+      const deposit = findPropertyDepositForSheetRow(sheet, propertyAccountId);
+      if (deposit != null) cuotas.push({ loanAccountId, sheet, deposit });
+    }
+  }
+  const used = new Set(heldPurchaseKeys);
+  const lineOf = new Map<CuotaToPair, GastosLineForExpenseDepositLink>();
+  const byKey = new Map(lines.map((l) => [l.purchase_key, l]));
+  for (const cuota of cuotas) {
+    const key = storedPairs.get(cuotaPairKey(cuota.deposit.id, cuota.sheet.cuota));
+    const line = key == null ? undefined : byKey.get(key);
+    if (line == null || used.has(line.purchase_key)) continue;
+    const loan = linkedLoanOfPurchaseKey(line.purchase_key);
+    const stillTheLoans = loan === cuota.loanAccountId || (loan == null && line.source === "cc" && !isRefusedCuotaLine(line.purchase_key));
+    if (!stillTheLoans || !lineFitsMortgageSheetRow(line, cuota.sheet)) continue;
+    lineOf.set(cuota, line);
+    used.add(line.purchase_key);
+  }
+  const ambiguous: AmbiguousMortgageCuota[] = [];
+  for (const cuota of cuotas) {
+    if (lineOf.has(cuota)) continue;
+    const candidates = mortgageCuotaLineCandidates(lines, cuota.sheet, used, cuota.loanAccountId);
+    const first = candidates[0];
+    if (first == null) continue;
+    if (candidates.length > 1) {
+      const rivals = cuotas.filter(
+        (c) => !lineOf.has(c) && c.loanAccountId === cuota.loanAccountId && candidates.every((l) => lineFitsMortgageSheetRow(l, c.sheet))
+      );
+      if (candidates.length > rivals.length) {
+        ambiguous.push({ loan_account_id: cuota.loanAccountId, cuota: cuota.sheet.cuota, occurred_on: cuota.sheet.occurred_on, lines: candidates });
+        continue;
+      }
+    }
+    lineOf.set(cuota, first);
+    used.add(first.purchase_key);
+  }
+  const pairs = cuotas.flatMap((cuota) => {
+    const line = lineOf.get(cuota);
+    return line == null ? [] : [{ cuota, line }];
+  });
+  return { pairs, ambiguous };
+}
+
+function manualDepositLinkKeys(): Set<string> {
+  return new Set(
     (
       db
         .prepare(`SELECT purchase_key FROM ${EXPENSE_DEPOSIT_LINKS_SQL} WHERE link_source = 'manual' ORDER BY link_order`)
         .all() as { purchase_key: string }[]
     ).map((r) => r.purchase_key)
   );
-  const usedPurchaseKeys = new Set(manualKeys);
+}
+
+/**
+ * Writes the `funded_deposit` link of every planned pair whose cuota has a carrying cost (the link
+ * is what the Expenses page splits the dividendo by), and returns the links with the cuotas left
+ * for a person. `storedPairs`: the pairs on file before the sync cleared its own links.
+ */
+export function syncMortgageExpenseDepositLinksFromSheet(
+  lines: readonly GastosLineForExpenseDepositLink[],
+  storedPairs: ReadonlyMap<string, string> = new Map()
+): { created: ExpenseDepositLinkRow[]; ambiguous: AmbiguousMortgageCuota[] } {
+  const plan = planMortgageCuotaPairs(lines, storedPairs, manualDepositLinkKeys());
   const created: ExpenseDepositLinkRow[] = [];
-
-  const sheets = loadAllDeptoLedgers().flatMap(({ propertyAccountId, loanAccountId, rows }) =>
-    rows.map((sheet) => ({ propertyAccountId, loanAccountId, sheet }))
-  );
-  for (const { propertyAccountId, loanAccountId, sheet } of sheets) {
-    if (!isRegularMortgageCuotaSheetRow(sheet)) continue;
-
-    const deposit = findPropertyDepositForSheetRow(sheet, propertyAccountId);
-    if (deposit == null) continue;
-
-    const ccLine = findUniqueCcLineForMortgageSheetRow(lines, sheet, usedPurchaseKeys, loanAccountId);
-    if (ccLine == null) continue;
-
-    const amortization = amortizationClpFromSheetRow(sheet);
-    const paymentClp = Math.round(ccLine.amount_clp);
+  for (const { cuota, line } of plan.pairs) {
+    const amortization = amortizationClpFromSheetRow(cuota.sheet);
+    const paymentClp = Math.round(line.amount_clp);
     if (amortization >= paymentClp) continue;
-
-    const carrying = carryingClpForExpenseDepositLink({
-      payment_clp: paymentClp,
-      amortization_clp: amortization,
-    });
-    if (carrying <= 0) continue;
-
+    if (carryingClpForExpenseDepositLink({ payment_clp: paymentClp, amortization_clp: amortization }) <= 0) continue;
     const link: ExpenseDepositLinkRow = {
-      account_id: ccLine.account_id,
-      purchase_key: ccLine.purchase_key,
-      deposit_movement_id: deposit.id,
+      account_id: line.account_id,
+      purchase_key: line.purchase_key,
+      deposit_movement_id: cuota.deposit.id,
       payment_clp: paymentClp,
       amortization_clp: amortization,
-      depto_cuota: sheet.cuota,
-      depto_occurred_on: sheet.occurred_on,
+      depto_cuota: cuota.sheet.cuota,
+      depto_occurred_on: cuota.sheet.occurred_on,
       link_source: "auto",
     };
     upsertExpenseDepositLink(link);
-    usedPurchaseKeys.add(ccLine.purchase_key);
     created.push(link);
   }
-  return created;
+  return { created, ambiguous: plan.ambiguous };
+}
+
+/**
+ * The cuotas of loan `loanAccountId` that several bank lines fit, as the pairs on file leave them:
+ * what its page asks a person to settle.
+ */
+export function ambiguousMortgageCuotasOfLoan(
+  loanAccountId: number,
+  lines: readonly GastosLineForExpenseDepositLink[]
+): AmbiguousMortgageCuota[] {
+  return planMortgageCuotaPairs(lines, storedAutoCuotaPairs(), manualDepositLinkKeys()).ambiguous.filter((a) => a.loan_account_id === loanAccountId);
 }
 
 export function tryAutoLinkExpenseDepositLine(line: {
@@ -828,23 +930,28 @@ function syncManualDepositAssertionLinks(
 
 /**
  * Rebuilt on every read of the expense lines; a rebuild that changes nothing writes nothing
- * (`withoutChurn`), so it reports no change to the caches.
+ * (`withoutChurn`), so it reports no change to the caches. The cuota pairs are the exception to
+ * «rebuilt»: one on file is kept as long as its line still fits ({@link planMortgageCuotaPairs}).
+ * A cuota left for a person is a condition (`mortgageCuotaConditions.ts`), settled after the
+ * savepoint: an unchanged rebuild is rolled back, and the condition must not go with it.
  */
 export function syncExpenseDepositLinksFromGastosLines(
   lines: readonly GastosLineForExpenseDepositLink[]
 ): void {
-  withoutChurn(
+  const ambiguous = withoutChurn(
     ["flow_links", "cc_expense_line_categories", "loan_cuota_links"],
     ["created_at"],
     () => syncExpenseDepositLinksFromGastosLinesChurning(lines)
   );
+  settleAmbiguousMortgageCuotaConditions(ambiguous);
 }
 
-function syncExpenseDepositLinksFromGastosLinesChurning(lines: readonly GastosLineForExpenseDepositLink[]): void {
+function syncExpenseDepositLinksFromGastosLinesChurning(lines: readonly GastosLineForExpenseDepositLink[]): AmbiguousMortgageCuota[] {
+  const storedPairs = storedAutoCuotaPairs();
   clearAutoExpenseDepositLinks();
   // First: the cuota pairing below reads which loan each bank line is tied to.
   syncLoanCuotaLinks(lines);
-  syncMortgageExpenseDepositLinksFromSheet(lines);
+  const { ambiguous } = syncMortgageExpenseDepositLinksFromSheet(lines, storedPairs);
   for (const line of lines) {
     tryAutoLinkExpenseDepositLine(line);
   }
@@ -852,6 +959,7 @@ function syncExpenseDepositLinksFromGastosLinesChurning(lines: readonly GastosLi
   // paired with its real outflow.
   syncManualDepositAssertionLinks(lines);
   assignBillsCategoryToMortgageLinkedLines();
+  return ambiguous;
 }
 
 export function enrichFlowLinesWithExpenseDepositLinks<

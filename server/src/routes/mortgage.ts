@@ -9,6 +9,7 @@ import { mortgageLedgerRowDto } from "../mortgageLedgerDto.js";
 import { editMortgagePaymentMinimum } from "../mortgagePaymentMinimumEdit.js";
 import {
   loanCuotaLinkBodySchema,
+  loanCuotaPickBodySchema,
   loanCuotaMatcherBodySchema,
   mortgageMinimumEditBodySchema,
   propertyCreateBodySchema,
@@ -19,6 +20,7 @@ import {
   loanCuotaLinksResponse,
   previewLoanCuotaMatcher,
   removeLoanCuotaMatcherOfLoan,
+  pickLoanCuotaLine,
   setLoanCuotaLinkOfLine,
 } from "../loanCuotaLinksPayload.js";
 import { createPropertyByHand } from "../realEstateSetup.js";
@@ -154,6 +156,12 @@ app.delete("/api/accounts/:id/loan-cuota-matchers/:matcherId", writeHandler((req
 app.put("/api/accounts/:id/loan-cuota-links", writeHandler((req, res) => {
   const body = parseBody(loanCuotaLinkBodySchema, req);
   setLoanCuotaLinkOfLine(accountIdFromReq(req), body.purchase_key, body.status);
+  res.json({ ok: true });
+}));
+
+app.post("/api/accounts/:id/loan-cuota-picks", writeHandler((req, res) => {
+  const body = parseBody(loanCuotaPickBodySchema, req);
+  pickLoanCuotaLine(accountIdFromReq(req), body.cuota, body.purchase_key);
   res.json({ ok: true });
 }));
 

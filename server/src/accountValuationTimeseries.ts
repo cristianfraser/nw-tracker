@@ -9,7 +9,7 @@ import {
   totalDisplayDepositsClpForAccount,
   type DepositInflowEvent,
 } from "./accountDeposits.js";
-import { convertFlow, flowEventInUnit, storedPairRatesOnOrBefore } from "./rates.js";
+import { convertFlow, flowEventInUnit, } from "./rates.js";
 import { deptoLedgerForAccount } from "./deptoLedgerFromMovements.js";
 import { deptoPropertyIdOfAccount, loanAccountIdOfProperty } from "./accountRoles.js";
 import {
@@ -31,6 +31,8 @@ import {
 } from "./calendarMonth.js";
 import {
   deptoMortgageBalanceClpBySnapshotDates,
+  deptoLedgerClpRatesOnOrBefore,
+  paymentAmountInPesos,
   deptoMortgageCloseClpBySnapshotDates,
   deptoPropertyCloseClpBySnapshotDates,
   type DeptoMortgageSheetRow,
@@ -477,12 +479,13 @@ function propertyDeptoClpSeriesBySnapshotDate(
   let lastRestanteClp: number | null = null;
   for (const d of dateStrsAsc) {
     for (let row = sorted[j]; row !== undefined && row.occurred_on <= d; row = sorted[j]) {
+      // The row's figures are in its payment currency; this series is pesos, each at the row's day.
+      const pesos = (v: number): number => paymentAmountInPesos(v, row.payment_currency, row.occurred_on);
       const vn = row.valor_neto_clp;
-      if (vn != null && Number.isFinite(vn)) lastValor = vn;
-      const pa = row.pago_acumulado_clp;
-      if (pa != null && Number.isFinite(pa)) lastPagoAcum = pa;
+      if (vn != null && Number.isFinite(vn)) lastValor = pesos(vn);
+      lastPagoAcum = (lastPagoAcum ?? 0) + pesos(row.pago_clp);
       const rc = row.restante_clp;
-      if (rc != null && Number.isFinite(rc)) lastRestanteClp = rc;
+      if (rc != null && Number.isFinite(rc)) lastRestanteClp = pesos(rc);
       j++;
     }
     if (lastValor != null) valorNetoByDate.set(d, lastValor);
@@ -514,7 +517,7 @@ export function propertyPagoAcumuladoInUnitByDate(
   for (const d of dateStrsAsc) {
     while (j < sorted.length && sorted[j]!.occurred_on <= d) {
       const row = sorted[j]!;
-      cum = (cum ?? 0) + convertFlow(row.pago_clp, "clp", unit, row.occurred_on);
+      cum = (cum ?? 0) + convertFlow(row.pago_clp, row.payment_currency, unit, row.occurred_on);
       j++;
     }
     if (cum != null) out.set(d, cum);
@@ -918,7 +921,7 @@ export function buildPointsForAccounts(top: AccountLine[], extraIds: number[], u
     if (bucketKindFromSlugMap(slugById, id) !== "property") continue;
     const ledger = deptoLedgerForAccount(id);
     const sheetSeries = propertyDeptoClpSeriesBySnapshotDate(dateStrs, ledger);
-    const ufClpByDate = storedPairRatesOnOrBefore("uf", "clp", dateStrs);
+    const ufClpByDate = deptoLedgerClpRatesOnOrBefore(ledger, dateStrs);
     propertyDeptoSheetsById.set(id, {
       closeByDate: deptoPropertyCloseClpBySnapshotDates(dateStrs, ledger, ufClpByDate),
       pagoAcumuladoByDate:
@@ -983,7 +986,7 @@ export function buildPointsForAccounts(top: AccountLine[], extraIds: number[], u
       // The loan's own property ledger.
       const ledger = deptoLedgerForAccount(id);
       if (ledger.length === 0) continue;
-      const ufClpByDate = storedPairRatesOnOrBefore("uf", "clp", dateStrs);
+      const ufClpByDate = deptoLedgerClpRatesOnOrBefore(ledger, dateStrs);
       mtgCloseByAccAndDate.set(id, deptoMortgageCloseClpBySnapshotDates(dateStrs, ledger, ufClpByDate));
     }
   }
@@ -1153,7 +1156,7 @@ export function getAccountValuationTimeseries(
     const ledger = deptoLedgerForAccount(accountId);
     if (ledger.length > 0) {
       const dateStrsAsc = accounts.points.map((p) => String(p.as_of_date));
-      const ufClpByDate = storedPairRatesOnOrBefore("uf", "clp", dateStrsAsc);
+      const ufClpByDate = deptoLedgerClpRatesOnOrBefore(ledger, dateStrsAsc);
       const closeByDate = deptoMortgageCloseClpBySnapshotDates(dateStrsAsc, ledger, ufClpByDate);
       const dk = String(row.account_id);
       accounts = {
@@ -1172,7 +1175,7 @@ export function getAccountValuationTimeseries(
     const ledger = deptoLedgerForAccount(accountId);
     if (ledger.length > 0) {
       const dateStrsAsc = accounts.points.map((p) => String(p.as_of_date));
-      const ufClpByDate = storedPairRatesOnOrBefore("uf", "clp", dateStrsAsc);
+      const ufClpByDate = deptoLedgerClpRatesOnOrBefore(ledger, dateStrsAsc);
       const closeByDate = deptoPropertyCloseClpBySnapshotDates(dateStrsAsc, ledger, ufClpByDate);
       const mortgageClpByDate = deptoMortgageBalanceClpBySnapshotDates(dateStrsAsc, ledger, ufClpByDate);
       const dk = String(row.account_id);

@@ -20,11 +20,19 @@ function mortgageLedgerForOperationalAccount(operationalId: number): MortgageGro
   });
 }
 
+/** The group holds several mortgages and the request names none: the caller's to fix (a 400), not a server fault. */
+export class MortgageLedgerNeedsAccountError extends Error {
+  constructor(portfolioGroupSlug: string, mortgageIds: readonly number[]) {
+    super(`account_id is required: ${portfolioGroupSlug} holds ${mortgageIds.length} mortgages (${mortgageIds.join(", ")})`);
+    this.name = "MortgageLedgerNeedsAccountError";
+  }
+}
+
 /**
  * One loan's mortgage ledger on a liabilities portfolio group page: `loanAccountId` (a mortgage
  * account of the group), or the group's one mortgage when omitted. Empty when the group holds no
  * mortgage or the asked account is not one of its mortgages; several mortgages and none asked for
- * throws (the page asks per loan).
+ * throws {@link MortgageLedgerNeedsAccountError} (the page asks per loan).
  */
 export function mortgageGroupLedgerResponse(
   portfolioGroupSlug: string,
@@ -41,9 +49,7 @@ export function mortgageGroupLedgerResponse(
   }
   if (mortgageIds.length === 0) return emptyMortgageGroupLedger();
   if (mortgageIds.length > 1) {
-    throw new Error(
-      `mortgage ledger of ${portfolioGroupSlug}: ${mortgageIds.length} mortgages (${mortgageIds.join(", ")}) — ask for one (account_id)`
-    );
+    throw new MortgageLedgerNeedsAccountError(portfolioGroupSlug, mortgageIds);
   }
   return mortgageLedgerForOperationalAccount(mortgageIds[0]!);
 }

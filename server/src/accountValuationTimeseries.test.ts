@@ -63,7 +63,7 @@ describe("propertyPagoAcumuladoInUnitByDate in UF", () => {
   });
   afterAll(() => restoreUf());
 
-  const payment = (cuota: string, occurred_on: string, pago_clp: number) => ({ cuota, occurred_on, pago_clp }) as DeptoMortgageSheetRow;
+  const payment = (cuota: string, occurred_on: string, pago_clp: number) => ({ cuota, occurred_on, pago_clp, payment_currency: "clp" }) as DeptoMortgageSheetRow;
 
   it("converts each payment at its own day's UF across a UF change, ordered by date then cuota", () => {
     // Given out of order: cuota 2 first. 800.000 / 40.000 = 20 UF; 1.000.000 / 50.000 = 20 UF; 500.000 / 50.000 = 10 UF.

@@ -36,7 +36,7 @@ import { getCheckingCartolaMonths } from "../checkingCartolaMonthSummary.js";
 import { buildCheckingStatement, isCheckingPageAccount } from "../checkingStatement.js";
 import { ccGroupLanesResponse } from "../ccGroupLanes.js";
 import { creditCardGroupLedgerResponse } from "../creditCardGroupLedger.js";
-import { mortgageGroupLedgerResponse } from "../mortgageGroupLedger.js";
+import { MortgageLedgerNeedsAccountError, mortgageGroupLedgerResponse } from "../mortgageGroupLedger.js";
 import { accountIdFromReq, parseBody, queryChoice } from "./shared.js";
 import { HOME_CURRENCY, requestDisplayUnit } from "../displayUnits.js";
 
@@ -291,7 +291,12 @@ app.get("/api/portfolio-groups/:slug/mortgage-ledger", (req, res) => {
       return;
     }
   }
-  res.json(mortgageGroupLedgerResponse(slug, loanAccountId));
+  try {
+    res.json(mortgageGroupLedgerResponse(slug, loanAccountId));
+  } catch (e) {
+    if (!(e instanceof MortgageLedgerNeedsAccountError)) throw e;
+    res.status(400).json({ error: e.message });
+  }
 });
 
 app.get("/api/accounts/:id/detail-bundle", async (req, res) => {

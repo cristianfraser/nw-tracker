@@ -40,20 +40,27 @@ const positive = (key: string) => z.number({ error: `${key} is required` }).posi
 /**
  * `POST /api/real-estate/properties`: a property entered by hand, and its mortgage when it has one
  * (any lender). `opened_on` is the day the figures are true: the purchase day, or any later day the
- * person starts from. `appraisal_loan` is the property's value and `loan.balance_loan` what is owed
- * that day, both in the loan currency (UF); `equity_paid_pay` what the person has paid into the
- * property up to that day (the down payment, and the capital paid since), in pesos.
+ * person starts from. `appraisal` is the property's value in the currency the person values it in
+ * (`appraisal_currency`), and `loan.balance_loan` what is owed that day in the currency the loan is
+ * stated in (`loan.currency`): the two need not be the same, and neither is special (UF, pesos,
+ * dollars, euros). `equity_paid_pay` is what the person has paid into the property up to that day
+ * (the down payment, and the capital paid since), in the currency the loan's payments are charged in
+ * (`loan.payment_currency`), which is a third choice: a UF loan is paid in pesos, a dollar loan may
+ * be paid in dollars.
  */
 export const propertyCreateBodySchema = z.object({
   name: requiredText("name is required").max(80),
   opened_on: ymd("opened_on"),
-  appraisal_loan: positive("appraisal_loan"),
+  appraisal: positive("appraisal"),
+  appraisal_currency: requiredText("appraisal_currency is required"),
   loan: z
     .object({
       /** The loan's name as the app shows it: usually the lender's. */
       name: requiredText("loan.name is required").max(80),
+      currency: requiredText("loan.currency is required"),
       balance_loan: positive("loan.balance_loan"),
-      equity_paid_pay: positive("loan.equity_paid_pay").int("loan.equity_paid_pay is whole pesos"),
+      payment_currency: requiredText("loan.payment_currency is required"),
+      equity_paid_pay: positive("loan.equity_paid_pay"),
     })
     .nullish(),
 });
@@ -76,3 +83,10 @@ export const loanCuotaLinkBodySchema = z.object({
   status: z.enum(["linked", "refused"]),
 });
 export type LoanCuotaLinkBody = z.input<typeof loanCuotaLinkBodySchema>;
+
+/** `POST /api/accounts/:id/loan-cuota-picks`: the bank line that paid a cuota several lines fit. */
+export const loanCuotaPickBodySchema = z.object({
+  cuota: z.string().min(1),
+  purchase_key: z.string().min(1),
+});
+export type LoanCuotaPickBody = z.input<typeof loanCuotaPickBodySchema>;

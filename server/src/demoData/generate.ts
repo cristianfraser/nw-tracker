@@ -672,7 +672,7 @@ function writePlaceBills(ledger: Ledger): void {
 function writeMortgageCardLinks(ledger: Ledger): void {
   if (ledger.mortgages.length === 0) return;
   const lines = expenseLinesForDepositLinkSync().filter((l) => l.source === "cc");
-  const made = syncMortgageExpenseDepositLinksFromSheet(lines);
+  const made = syncMortgageExpenseDepositLinksFromSheet(lines).created;
   const regular = ledger.mortgages.reduce((a, m) => a + m.cuotas.filter((c) => c.n != null).length, 0);
   if (made.length !== regular) throw new Error(`demo: ${made.length} mortgage card lines linked, ${regular} regular cuotas`);
 }

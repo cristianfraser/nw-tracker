@@ -5,15 +5,17 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@crfrsr/ui";
 import { api } from "../../api";
 import { parseNumberInputOrThrow } from "../../format";
+import { useCurrencies } from "../../queries/hooks";
 import { invalidateResources, resources } from "../../queries/resources";
 import { cn } from "../../cn";
 import type { PropertyCreateResponse } from "../../types";
 import { useFormCheck } from "../ui/formCheck";
 import styles from "./PanelForm.module.css";
 
-/** A mortgage is stated in UF and paid in pesos (the server's `loan_payments` currencies). */
-const LOAN_CURRENCY_LABEL = "UF";
-const PAYMENT_CURRENCY_LABEL = "CLP";
+/** The tier a payment can be charged in: a currency money moves in, so not an index like the UF. */
+const PAID_TIER = "core";
+/** The tiers a property or a loan can be stated in: the display units, and the UF. */
+const STATED_TIERS: readonly string[] = ["core", "index"];
 
 /**
  * A property, and its mortgage when it has one, entered by hand (`POST /api/real-estate/properties`,
@@ -26,6 +28,16 @@ export function AddPropertyForm() {
   const [name, setName] = useState("");
   const [openedOn, setOpenedOn] = useState("");
   const [appraisal, setAppraisal] = useState("");
+  const [appraisalCurrency, setAppraisalCurrency] = useState("");
+  const [loanCurrency, setLoanCurrency] = useState("");
+  const { data: currencies } = useCurrencies();
+  const stated = (currencies?.currencies ?? []).filter((c) => STATED_TIERS.includes(c.tier));
+  // Until one is picked, each starts in the first currency the server lists.
+  const shownAppraisalCurrency = appraisalCurrency || stated[0]?.code || "";
+  const shownLoanCurrency = loanCurrency || stated[0]?.code || "";
+  const [paymentCurrency, setPaymentCurrency] = useState("");
+  const paid = stated.filter((c) => c.tier === PAID_TIER);
+  const shownPaymentCurrency = paymentCurrency || paid[0]?.code || "";
   const [hasLoan, setHasLoan] = useState(true);
   const [loanName, setLoanName] = useState("");
   const [balance, setBalance] = useState("");
@@ -38,18 +50,32 @@ export function AddPropertyForm() {
     if (n == null || !(n > 0)) throw new Error(t("panelAccounts.addProperty.numberRequired", { field }));
     return n;
   };
-  const appraisalLabel = t("panelAccounts.addProperty.appraisal", { currency: LOAN_CURRENCY_LABEL });
-  const balanceLabel = t("panelAccounts.addProperty.balance", { currency: LOAN_CURRENCY_LABEL });
-  const equityLabel = t("panelAccounts.addProperty.equityPaid", { currency: PAYMENT_CURRENCY_LABEL });
+  const appraisalLabel = t("panelAccounts.addProperty.appraisal");
+  const balanceLabel = t("panelAccounts.addProperty.balance");
+  const equityLabel = t("panelAccounts.addProperty.equityPaid");
+  const optionsOf = (list: typeof stated) =>
+    list.map((c) => (
+      <option key={c.code} value={c.code}>
+        {c.code.toUpperCase()}
+      </option>
+    ));
+  const currencyOptions = optionsOf(stated);
 
   const create = useMutation({
     mutationFn: async () =>
       api.createProperty({
         name: name.trim(),
         opened_on: openedOn,
-        appraisal_loan: positive(appraisal, appraisalLabel),
+        appraisal: positive(appraisal, appraisalLabel),
+        appraisal_currency: shownAppraisalCurrency,
         loan: hasLoan
-          ? { name: loanName.trim(), balance_loan: positive(balance, balanceLabel), equity_paid_pay: positive(equityPaid, equityLabel) }
+          ? {
+              name: loanName.trim(),
+              currency: shownLoanCurrency,
+              payment_currency: shownPaymentCurrency,
+              balance_loan: positive(balance, balanceLabel),
+              equity_paid_pay: positive(equityPaid, equityLabel),
+            }
           : null,
       }),
     onSuccess: (result) => {
@@ -91,6 +117,12 @@ export function AddPropertyForm() {
         <span className="muted">{appraisalLabel}</span>
         <input type="text" inputMode="decimal" value={appraisal} onChange={(e) => setAppraisal(e.target.value)} required />
       </label>
+      <label className={styles.field}>
+        <span className="muted">{t("panelAccounts.addProperty.appraisalCurrency")}</span>
+        <select value={shownAppraisalCurrency} onChange={(e) => setAppraisalCurrency(e.target.value)}>
+          {currencyOptions}
+        </select>
+      </label>
       <div className={styles.line}>
         <label className={styles.check}>
           <input type="checkbox" checked={hasLoan} onChange={(e) => setHasLoan(e.target.checked)} />
@@ -108,8 +140,20 @@ export function AddPropertyForm() {
             <input type="text" inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value)} required />
           </label>
           <label className={styles.field}>
+            <span className="muted">{t("panelAccounts.addProperty.loanCurrency")}</span>
+            <select value={shownLoanCurrency} onChange={(e) => setLoanCurrency(e.target.value)}>
+              {currencyOptions}
+            </select>
+          </label>
+          <label className={styles.field}>
             <span className="muted">{equityLabel}</span>
             <input type="text" inputMode="decimal" value={equityPaid} onChange={(e) => setEquityPaid(e.target.value)} required />
+          </label>
+          <label className={styles.field}>
+            <span className="muted">{t("panelAccounts.addProperty.paymentCurrency")}</span>
+            <select value={shownPaymentCurrency} onChange={(e) => setPaymentCurrency(e.target.value)}>
+              {optionsOf(paid)}
+            </select>
           </label>
         </>
       ) : null}

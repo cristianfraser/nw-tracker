@@ -15,14 +15,17 @@ import { db } from "./db.js";
 import { deptoPropertyIdOfAccount } from "./accountRoles.js";
 import { normalizeCcExpenseMerchantKey } from "./ccExpenseCategories.js";
 import { DEPTO_PAYMENT_CURRENCY } from "./deptoDividendosLedger.js";
+import { isHomeCurrency } from "./displayUnits.js";
 import type { FlowCcExpenseLineRow } from "./expenseLineTypes.js";
 import { requestExpenseLinkSync } from "./expenseLinkSync.js";
 import { flowIdForKey } from "./flows/flowIdentity.js";
 import { cachedFlowsExpenseLines } from "./flowsMortgageCarrying.js";
 import { InputError } from "./inputError.js";
 import {
+  bankTextHasWords,
   cuotaMatcherPatternFromBankText,
   declareLoanCuotaMatcher,
+  isRefusedCuotaLine,
   linkedFlowsOfLoan,
   linkedLoanOfPurchaseKey,
   loanCuotaMatchers,
@@ -30,6 +33,8 @@ import {
   setLoanCuotaLink,
 } from "./loanCuotaLinks.js";
 import { loadMortgageCuotaLinkedFlows } from "./mortgagePaymentCardMatch.js";
+import { ambiguousMortgageCuotasOfLoan } from "./expenseDepositLinks.js";
+import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 
 /** How many lines a candidate search returns. */
 const CANDIDATE_LIMIT = 50;
@@ -42,6 +47,8 @@ function bankLines(): FlowCcExpenseLineRow[] {
   const seen = new Set<string>();
   return cachedFlowsExpenseLines().filter((l) => {
     if ((l.source !== "cc" && l.source !== "checking") || !(l.amount_clp > 0)) return false;
+    // A line in another currency carries converted pesos, which no cuota's bank movement equals.
+    if (l.amount != null && !isHomeCurrency(l.amount.currency)) return false;
     const id = `${l.source}:${l.statement_line_id}`;
     if (seen.has(id)) return false;
     seen.add(id);
@@ -97,6 +104,17 @@ export function loanCuotaLinksResponse(loanAccountId: number): LoanCuotaLinksRes
       pattern: m.pattern,
     })),
     linked,
+    to_pick: ambiguousMortgageCuotasOfLoan(loanAccountId, lines).map((a) => {
+      const sheet = deptoLedgerForLoan(loanAccountId).find((r) => r.cuota === a.cuota);
+      if (!sheet) throw new Error(`loan ${loanAccountId}: cuota ${a.cuota} waits for a pick and is not in the ledger`);
+      const keys = new Set(a.lines.map((l) => l.purchase_key));
+      return {
+        cuota: a.cuota,
+        paid_on: a.occurred_on,
+        amount: { value: sheet.pago_clp, currency: sheet.payment_currency },
+        lines: lines.filter((l) => keys.has(l.purchase_key)).sort(newestFirst).map(candidateDto),
+      };
+    }),
   };
 }
 
@@ -131,7 +149,8 @@ function matcherPattern(line: FlowCcExpenseLineRow, pattern: string | null | und
     .filter(Boolean);
   const key = normalizeCcExpenseMerchantKey(line.merchant ?? "");
   if (words.length === 0) throw new InputError("the movement's text leaves no word to recognise the cuota by");
-  const missing = words.filter((w) => !key.includes(w));
+  const have = new Set(key.split(/\s+/));
+  const missing = words.filter((w) => !have.has(w));
   if (missing.length > 0) throw new InputError(`the movement's text does not contain: ${missing.join(" ")}`);
   return words.join(" ");
 }
@@ -144,8 +163,9 @@ export function previewLoanCuotaMatcher(loanAccountId: number, purchaseKey: stri
   const words = text.split(" ");
   const lines = bankLines()
     .filter((l) => l.account_id === from.account_id)
-    .filter((l) => words.every((w) => normalizeCcExpenseMerchantKey(l.merchant ?? "").includes(w)))
-    .filter((l) => linkedLoanOfPurchaseKey(l.purchase_key) == null)
+    .filter((l) => bankTextHasWords(normalizeCcExpenseMerchantKey(l.merchant ?? ""), words))
+    // Tied to no loan, and not one a person marked «not a payment»: the sync never ties those.
+    .filter((l) => linkedLoanOfPurchaseKey(l.purchase_key) == null && !isRefusedCuotaLine(l.purchase_key))
     .sort(newestFirst)
     .map(candidateDto);
   return { pattern: text, paying_account_id: from.account_id, lines };
@@ -153,8 +173,7 @@ export function previewLoanCuotaMatcher(loanAccountId: number, purchaseKey: stri
 
 /**
  * Runs a write to the matchers or links with the pairing sync that reads them, as one: a sync that
- * throws (two tied lines fit one cuota) takes the write back, so it cannot stay on file and make
- * every later import throw.
+ * throws takes the write back, so the two never disagree on file.
  */
 function withPairingSync(write: () => void): void {
   db.transaction(() => {
@@ -174,6 +193,21 @@ export function declareLoanCuotaMatcherFromLine(loanAccountId: number, purchaseK
 /** Removes a declared matcher; what the others still fit is tied again. */
 export function removeLoanCuotaMatcherOfLoan(loanAccountId: number, matcherId: number): void {
   withPairingSync(() => removeLoanCuotaMatcher(loanAccountId, matcherId));
+}
+
+/**
+ * The person's pick for a cuota several bank lines fit: `purchaseKey` is tied to the loan and the
+ * other candidates are marked «not a payment», so the sync finds one line and pairs it. A line
+ * refused here that paid another cuota can be tied again from the search: the pair made now stays.
+ */
+export function pickLoanCuotaLine(loanAccountId: number, cuota: string, purchaseKey: string): void {
+  requireLoanProperty(loanAccountId);
+  const waiting = ambiguousMortgageCuotasOfLoan(loanAccountId, bankLines()).find((a) => a.cuota === cuota);
+  if (!waiting) throw new InputError(`cuota ${cuota} of loan ${loanAccountId} waits for no pick`);
+  if (!waiting.lines.some((l) => l.purchase_key === purchaseKey)) throw new InputError(`«${purchaseKey}» is not one of the bank movements that fit cuota ${cuota}`);
+  withPairingSync(() => {
+    for (const l of waiting.lines) setLoanCuotaLink(loanAccountId, l.purchase_key, l.purchase_key === purchaseKey ? "linked" : "refused");
+  });
 }
 
 /** Ties or unties one bank line by hand, then re-derives the cuota pairings that read the tie. */

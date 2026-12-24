@@ -63,6 +63,7 @@ describe("mortgageUpcomingItems", () => {
     loanAccountId: 9,
     name: "Depto",
     route_path: "/account/9",
+    loanCurrency: "uf",
     nextCuota: 33,
     nextScheduleYmd: "2026-11-11",
     minUf: 20,

@@ -182,6 +182,8 @@ export function signedNativeDeltaForAccountMovement(
     return absAmount(leg);
   }
   if (fk === "withdrawal") return -absAmount(leg);
+  // A loan payment's leg on the loan account pays the debt down, as its positive peso leg does.
+  if (fk === "pago_cuota_hipotecario" || fk === "prepago_parcial_hipotecario") return absAmount(leg);
   // Interest / bank-paid yield credited in the currency raises the cash balance (P/L, not
   // capital — the deposited line excludes it, see accountDeposits / cash interest helpers).
   if (fk === "savings_earnings") return absAmount(leg);

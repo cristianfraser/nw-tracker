@@ -59,6 +59,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "bank-cupo:", tier: "synthetic" },
   { prefix: "bank-balance:", tier: "synthetic" },
   { prefix: "mortgage-balance:", tier: "rules" },
+  { prefix: "mortgage-cuota-ambiguous:", tier: "none", reason: "only the person knows which bank line paid the cuota: the loan's page asks for the pick" },
   { prefix: "fintual-goal-shares:", tier: "rules" },
   { prefix: "fintual-goal-nav:", tier: "rules" },
   { prefix: "unemployment-fund:", tier: "rules" },

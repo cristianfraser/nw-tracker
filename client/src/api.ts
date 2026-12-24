@@ -704,6 +704,8 @@ export const api = {
     j<{ ok: boolean }>(`/api/accounts/${id}/loan-cuota-matchers/${matcherId}`, { method: "DELETE" }),
   setLoanCuotaLink: (id: string | number, body: MortgageReq.LoanCuotaLinkBody) =>
     j<{ ok: boolean }>(`/api/accounts/${id}/loan-cuota-links`, { method: "PUT", body: JSON.stringify(body) }),
+  pickLoanCuotaLine: (id: string | number, body: MortgageReq.LoanCuotaPickBody) =>
+    j<{ ok: boolean }>(`/api/accounts/${id}/loan-cuota-picks`, { method: "POST", body: JSON.stringify(body) }),
   editMortgageMinimum: (id: string | number, cuota: string, body: MortgageReq.MortgageMinimumEditBody) =>
     j<{ cuota: string; min_loan: number; resplit: boolean; principal_pay: number | null; extra_principal_pay: number | null }>(
       `/api/accounts/${id}/mortgage-payments/${encodeURIComponent(cuota)}/minimum`,

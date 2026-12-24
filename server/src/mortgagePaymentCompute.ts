@@ -1,13 +1,19 @@
 import { isWholeCoin } from "nw-tracker-contracts/formats/money";
 import { InputError } from "./inputError.js";
-import { DEPTO_LOAN_CURRENCY, sumPresent, type DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
+import {
+  deptoLedgerLoanCurrency,
+  deptoLedgerPaymentCurrency,
+  loanToPaymentRate,
+  roundToPaymentCoin,
+  sumPresent,
+  type DeptoMortgageSheetRow,
+} from "./deptoDividendosLedger.js";
 import { currencyMinorDigits } from "./displayUnits.js";
 import {
   computeMortgagePaymentAnalytics,
   mortgageAnalyticsMetaFromLedger,
   roundUf4,
 } from "./mortgagePaymentAnalytics.js";
-import { storedPairRate } from "./rates.js";
 import type { MortgagePaymentInput } from "./mortgagePaymentTypes.js";
 
 export type { MortgagePaymentInput } from "./mortgagePaymentTypes.js";
@@ -37,8 +43,8 @@ export type MortgagePaymentComputeResult = {
  * A figure typed in the loan's currency (a minimum or maximum payment, a stated balance) is a whole
  * coin of it, as `loan_payments` stores it (migration 439): more decimals is a typo, refused here.
  */
-export function requireLoanCoins(figures: Readonly<Record<string, number | null>>): void {
-  const digits = currencyMinorDigits(DEPTO_LOAN_CURRENCY);
+export function requireLoanCoins(figures: Readonly<Record<string, number | null>>, loanCurrency: string): void {
+  const digits = currencyMinorDigits(loanCurrency);
   for (const [field, v] of Object.entries(figures)) {
     if (v != null && !isWholeCoin(v, digits)) {
       throw new InputError(`${field} must have at most ${digits} decimals (${v})`);
@@ -65,7 +71,8 @@ function splitAmortFromMinPayment(
   desgravamen_clp: number,
   min_uf: number,
   total_seguros_uf: number,
-  uf_clp_day: number
+  uf_clp_day: number,
+  roundPay: (v: number) => number
 ): { amortizacion_clp: number; amortizacion_ext_clp: number } {
   const interesUf = roundUf4(interes_clp / uf_clp_day);
   const scheduledAmortUf = roundUf4(min_uf - total_seguros_uf - interesUf);
@@ -74,9 +81,8 @@ function splitAmortFromMinPayment(
       `Negative scheduled amortización UF from min payment: min ${min_uf} − seguros ${total_seguros_uf} − interés ${interesUf}`
     );
   }
-  const amortizacion_clp = Math.round(scheduledAmortUf * uf_clp_day);
-  const amortizacion_ext_clp =
-    pago_clp - interes_clp - incendio_clp - desgravamen_clp - amortizacion_clp;
+  const amortizacion_clp = roundPay(scheduledAmortUf * uf_clp_day);
+  const amortizacion_ext_clp = roundPay(pago_clp - interes_clp - incendio_clp - desgravamen_clp - amortizacion_clp);
   if (amortizacion_ext_clp < 0) {
     throw new InputError(
       `Payment too small for scheduled cuota: prepago would be ${amortizacion_ext_clp} CLP after amort ${amortizacion_clp}`
@@ -121,7 +127,7 @@ export function defaultDesgravamenClp(balanceBeforeUf: number, ufClpDay: number)
   if (!Number.isFinite(ufClpDay) || ufClpDay <= 0) {
     throw new Error("Cannot compute desgravamen: invalid UF día");
   }
-  return Math.round(balanceBeforeUf * ufClpDay * DESGRAVAMEN_CLP_PER_CLP_BALANCE);
+  return balanceBeforeUf * ufClpDay * DESGRAVAMEN_CLP_PER_CLP_BALANCE;
 }
 
 function priorMortgagePaymentRow(
@@ -189,17 +195,20 @@ export function computeMortgagePaymentRow(
     );
   }
 
-  const ufRow = storedPairRate("uf", "clp", occurred_on);
-  if (!ufRow?.mid || !Number.isFinite(ufRow.mid)) {
-    throw new Error(`No UF rate in uf_daily on or before ${occurred_on}`);
+  const loanCurrency = deptoLedgerLoanCurrency(ledger);
+  const paymentCurrency = deptoLedgerPaymentCurrency(ledger);
+  const roundPay = (v: number): number => roundToPaymentCoin(v, paymentCurrency);
+  // Units of the payment currency per unit of the loan's, that day (the `_clp` figures are in the former).
+  const uf_clp_day = loanToPaymentRate(loanCurrency, paymentCurrency, occurred_on);
+  if (uf_clp_day == null || !Number.isFinite(uf_clp_day) || !(uf_clp_day > 0)) {
+    throw new Error(`No ${loanCurrency} rate on file on or before ${occurred_on}`);
   }
-  const uf_clp_day = ufRow.mid;
 
-  const desgravamen_default_clp = defaultDesgravamenClp(balanceBeforeUf, uf_clp_day);
+  const desgravamen_default_clp = roundPay(defaultDesgravamenClp(balanceBeforeUf, uf_clp_day));
   const desgravamen_used_override =
     rawInput.desgravamen_clp != null && Number.isFinite(rawInput.desgravamen_clp);
   const desgravamen_clp = desgravamen_used_override
-    ? Math.round(rawInput.desgravamen_clp!)
+    ? roundPay(rawInput.desgravamen_clp!)
     : desgravamen_default_clp;
 
   if (desgravamen_clp < 0) throw new InputError("desgravamen_clp must be non-negative");
@@ -225,14 +234,13 @@ export function computeMortgagePaymentRow(
   if (max_uf != null && max_uf <= 0) {
     throw new InputError("max_uf must be a positive number when provided");
   }
-  requireLoanCoins({ min_uf, max_uf, credito_restante_uf: rawInput.credito_restante_uf ?? null });
+  requireLoanCoins({ min_uf, max_uf, credito_restante_uf: rawInput.credito_restante_uf ?? null }, loanCurrency);
 
   let amortizacion_clp: number;
   let amortizacion_ext_clp: number;
   if (explicitAmortExt) {
-    amortizacion_ext_clp = Math.round(rawInput.amortizacion_ext_clp!);
-    amortizacion_clp =
-      pago_clp - interes_clp - incendio_clp - desgravamen_clp - amortizacion_ext_clp;
+    amortizacion_ext_clp = roundPay(rawInput.amortizacion_ext_clp!);
+    amortizacion_clp = roundPay(pago_clp - interes_clp - incendio_clp - desgravamen_clp - amortizacion_ext_clp);
     if (amortizacion_clp < 0) {
       throw new InputError(
         `Negative amortización: pago ${pago_clp} − interés ${interes_clp} − incendio ${incendio_clp} − desgravamen ${desgravamen_clp} − prepago ${amortizacion_ext_clp} = ${amortizacion_clp}`
@@ -251,7 +259,8 @@ export function computeMortgagePaymentRow(
       desgravamen_clp,
       min_uf,
       total_seguros_uf,
-      uf_clp_day
+      uf_clp_day,
+      roundPay
     );
     amortizacion_clp = split.amortizacion_clp;
     amortizacion_ext_clp = split.amortizacion_ext_clp;
@@ -306,11 +315,11 @@ export function computeMortgagePaymentRow(
     );
   }
   const valor_neto_uf = roundUf4(Math.max(0, grossUf - credito_restante_uf));
-  const restante_clp = Math.round(credito_restante_uf * uf_clp_day);
-  const valor_neto_clp = Math.round(valor_neto_uf * uf_clp_day);
-  const valor_vivienda_clp = Math.round(grossUf * uf_clp_day);
+  const restante_clp = roundPay(credito_restante_uf * uf_clp_day);
+  const valor_neto_clp = roundPay(valor_neto_uf * uf_clp_day);
+  const valor_vivienda_clp = roundPay(grossUf * uf_clp_day);
 
-  const priorRestanteClp = prior?.restante_clp ?? Math.round(balanceBeforeUf * uf_clp_day);
+  const priorRestanteClp = prior?.restante_clp ?? roundPay(balanceBeforeUf * uf_clp_day);
   const priorValorNetoClp = prior?.valor_neto_clp ?? null;
   const priorPagadoNetoUf = prior?.pagado_neto_uf ?? 0;
   const priorPagoAcum = prior?.pago_acumulado_clp ?? 0;
@@ -340,6 +349,8 @@ export function computeMortgagePaymentRow(
   const sheetBase: DeptoMortgageSheetRow = {
     cuota,
     occurred_on,
+    loan_currency: loanCurrency,
+    payment_currency: paymentCurrency,
     pago_clp,
     pago_uf,
     pct_dividendo: null,

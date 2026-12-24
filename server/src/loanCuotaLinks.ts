@@ -56,17 +56,28 @@ export function cuotaMatcherPatternFromBankText(merchant: string): string {
     .join(" ");
 }
 
+/**
+ * Whether a bank text (in the matchers' reading) holds every word of a declared matcher, each as a
+ * whole word: «CREDITO» must not fit «MICROCREDITO», nor «101» a longer operation number.
+ */
+export function bankTextHasWords(key: string, words: readonly string[]): boolean {
+  if (words.length === 0) return false;
+  const have = new Set(wordsOf(key));
+  return words.every((w) => have.has(w));
+}
+
 type LinkableLine = { source: string; account_id: number; purchase_key: string; merchant: string | null; amount_clp: number };
 
 /** The loans whose matchers fit a bank line: declared ones on its account, lender patterns on a card line. */
 function loansMatchingLine(line: LinkableLine, loans: readonly number[]): number[] {
   const key = normalizeCcExpenseMerchantKey(line.merchant ?? "");
   if (!key) return [];
+  // A lender pattern is a fragment of the merchant as card statements cut it, so it is searched as text.
   const fits = (words: readonly string[]) => words.length > 0 && words.every((w) => key.includes(w));
   const declared = allMatchers();
   return loans.filter(
     (loan) =>
-      declared.some((m) => m.loan_account_id === loan && m.paying_account_id === line.account_id && fits(wordsOf(m.pattern))) ||
+      declared.some((m) => m.loan_account_id === loan && m.paying_account_id === line.account_id && bankTextHasWords(key, wordsOf(m.pattern))) ||
       (line.source === "cc" && lenderMerchantPatternsOfLoan(loan).some(fits))
   );
 }

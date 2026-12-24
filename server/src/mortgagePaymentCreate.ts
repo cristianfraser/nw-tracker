@@ -1,5 +1,4 @@
 import { InputError } from "./inputError.js";
-import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
 import { requestExpenseLinkSync } from "./expenseLinkSync.js";
@@ -10,8 +9,9 @@ import { accountBucketKindSlug } from "./accountBucket.js";
 import { accountRowForId } from "./accountRowForMovement.js";
 import type { MortgagePaymentCreateSchema, MortgagePaymentPreviewResponse } from "nw-tracker-contracts/dto";
 import {
-  DEPTO_LOAN_CURRENCY,
-  DEPTO_PAYMENT_CURRENCY,
+  deptoLedgerLoanCurrency,
+  deptoLedgerPaymentCurrency,
+  propertyLegFlowKind,
   deptoPaymentHumanNote,
   insertLoanPaymentRow,
   loanPaymentColumnsFromPaymentRow,
@@ -44,8 +44,8 @@ export function mortgagePaymentCreateSchemaForAccount(
   if (ledger.length === 0) return null;
   return {
     next_cuota: suggestNextMortgageCuota(ledger),
-    loan_currency: DEPTO_LOAN_CURRENCY,
-    payment_currency: DEPTO_PAYMENT_CURRENCY,
+    loan_currency: deptoLedgerLoanCurrency(ledger),
+    payment_currency: deptoLedgerPaymentCurrency(ledger),
     default_incendio_pay: defaultIncendioClpFromLedger(ledger),
   };
 }
@@ -100,8 +100,8 @@ export function previewMortgagePayment(
       ...(input.amortizacion_ext_clp !== undefined ? { amortizacion_ext_pay: input.amortizacion_ext_clp } : {}),
       ...(input.credito_restante_uf !== undefined ? { credito_restante_loan: input.credito_restante_uf } : {}),
     },
-    loan_currency: DEPTO_LOAN_CURRENCY,
-    payment_currency: DEPTO_PAYMENT_CURRENCY,
+    loan_currency: computed.sheet.loan_currency,
+    payment_currency: computed.sheet.payment_currency,
     desgravamen_default_pay: computed.desgravamen_default_clp,
     desgravamen_used_override: computed.desgravamen_used_override,
     credito_restante_derived_loan: computed.credito_restante_derived_uf,
@@ -149,14 +149,14 @@ export function commitMortgagePayment(
   }
 
   const paymentRow = sheetRowToPaymentRow(sheet);
-  const paymentCols = loanPaymentColumnsFromPaymentRow(paymentRow);
+  const paymentCols = loanPaymentColumnsFromPaymentRow(paymentRow, sheet.loan_currency, sheet.payment_currency);
   const mortgageFlowKind = mortgageFlowKindFromCuota(cuota);
 
   const tx = db.transaction(() => {
     const mortgageMovementId = insertMovement({
       accountId: mortgageId,
       amount: Math.abs(sheet.pago_clp),
-      currency: HOME_CURRENCY,
+      currency: sheet.payment_currency,
       occurredOn: occurred_on,
       note: deptoPaymentHumanNote("loan", cuota, manual),
       flowKind: mortgageFlowKind,
@@ -164,9 +164,10 @@ export function commitMortgagePayment(
     const propertyMovementId = insertMovement({
       accountId: propertyId,
       amount: sheet.pago_clp,
-      currency: HOME_CURRENCY,
+      currency: sheet.payment_currency,
       occurredOn: occurred_on,
       note: deptoPaymentHumanNote("property", cuota, manual),
+      ...(propertyLegFlowKind(sheet.payment_currency) ? { flowKind: propertyLegFlowKind(sheet.payment_currency) } : {}),
     });
     insertLoanPaymentRow({
       movement_id: mortgageMovementId,

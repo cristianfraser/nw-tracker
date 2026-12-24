@@ -1,5 +1,6 @@
 import { densifyMonthlyPoints, monthEndUtcYmd, monthKeyFromYmd } from "./calendarMonth.js";
 import { db } from "./db.js";
+import { paymentAmountInPesos } from "./deptoDividendosLedger.js";
 import { PLACE_BILL_CURRENCY } from "./placeBillAmount.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
 import { assertLoanPaymentPartsCurrent, loanPaymentPartsByFlow } from "./flows/loanPaymentParts.js";
@@ -609,17 +610,16 @@ function mortgageLedgerSlots(places: readonly RealEstatePlaceRow[]): RealEstateB
       flow_id: number | null;
     }[];
     const rows = fetched.map((r) => {
-      if (r.payment_currency !== "clp") { // convention-ok: a mortgage cuota is paid in pesos (loan_payments)
-        throw new Error(`mortgage cuota ${r.cuota} (${r.occurred_on}): parts in ${r.payment_currency}, expected pesos`);
-      }
+      // A place bill is pesos: a cuota charged in another currency converts at its own day.
+      const pesos = (v: number): number => paymentAmountInPesos(v, r.payment_currency, r.occurred_on);
       if (r.flow_id == null) throw new Error(`mortgage cuota ${r.cuota} (${r.occurred_on}): the property leg has no flow`);
       const parts = partsByFlow.get(r.flow_id) ?? {};
       return {
         occurred_on: r.occurred_on,
         cuota: r.cuota,
-        amortization_clp: parts.principal ?? 0,
-        extra_amortization_clp: parts.extra_principal ?? 0,
-        carrying_clp: (parts.interest ?? 0) + (parts.insurance_fire ?? 0) + (parts.insurance_life ?? 0),
+        amortization_clp: pesos(parts.principal ?? 0),
+        extra_amortization_clp: pesos(parts.extra_principal ?? 0),
+        carrying_clp: pesos((parts.interest ?? 0) + (parts.insurance_fire ?? 0) + (parts.insurance_life ?? 0)),
       };
     }).filter((r) => r.amortization_clp + r.extra_amortization_clp + r.carrying_clp > 0);
     const billMonths = mortgageCuotaBillMonths(rows);

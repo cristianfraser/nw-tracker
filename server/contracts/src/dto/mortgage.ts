@@ -207,11 +207,20 @@ export interface LoanCuotaLinkedLine extends LoanCuotaCandidateLine {
   link_source: "auto" | "manual";
 }
 
+/** A ledger cuota several bank lines fit equally: paired with none until the person picks the one that paid it. */
+export interface LoanCuotaToPick {
+  cuota: string;
+  paid_on: string;
+  amount: Money;
+  lines: LoanCuotaCandidateLine[];
+}
+
 /** `GET /api/accounts/:id/loan-cuota-links`: how a loan's cuotas show at the bank. */
 export interface LoanCuotaLinksResponse {
   loan_account_id: number;
   matchers: LoanCuotaMatcherDto[];
   linked: LoanCuotaLinkedLine[];
+  to_pick: LoanCuotaToPick[];
 }
 
 /** What declaring a matcher would tie (`…/loan-cuota-matchers/preview`), or tied (`…/loan-cuota-matchers`). */
