@@ -17,8 +17,6 @@ import { debtFramePerUnit } from "./ccLineFrameAmount.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 
 import { foreignOutflowPesoCostByMovement } from "./foreignCashCostLots.js";
-import { accountProfileOptional } from "./accountProfile.js";
-import { ForeignCashCostUnknownError } from "./taxLots.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 
 /**
@@ -149,7 +147,7 @@ const stmtForeignCashPayments = db.prepare(
  *   (docs/history/card-billing-frame-plan.md decision 6);
  * - the payments made in `currency` from a foreign cash account holding it (`pago_tarjeta` in the
  *   currency with no counter leg): on a peso frame, the pesos that money cost (traced by
- *   `foreignCashCostLots.ts`); on any other frame, the non-frame amount itself — the tracer prices
+ *   `foreignCashCostLots.ts`; money of unknown cost states none, like the next case); on any other frame, the non-frame amount itself — the tracer prices
  *   tax lots in pesos, which is no rate into another frame, so the day's rate applies
  *   (docs/history/card-billing-frame-plan.md decision 6);
  * - the traspasos de deuda out of it (the bank moving that debt onto the card's main statement at
@@ -206,8 +204,10 @@ export function streamDebtPaymentsForAccount(
         throw new Error(`pago_tarjeta movement ${r.id}: priced ${cost.amount} ${cost.currency.toUpperCase()} for a ${code} ${r.amount} payment`);
       }
       if (cost.clp == null) {
-        // Paid with money held before the first document on file: what it cost is unknown, and no rate stands in.
-        throw new ForeignCashCostUnknownError(accountProfileOptional(r.from_account_id)?.name ?? String(r.from_account_id), r.date_iso, r.amount, currency);
+        // Paid with money held before the first document on file (`cashOpeningBalances.ts`): what it cost is
+        // unknown, so the payment states no rate into the frame, like one that left in another currency.
+        out.push({ date_iso: r.date_iso, amount: r.amount, paid: { amount: r.amount, currency } });
+        continue;
       }
       out.push({ date_iso: r.date_iso, amount: r.amount, paid: { amount: cost.clp, currency: frame } });
     }

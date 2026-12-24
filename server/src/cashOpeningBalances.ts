@@ -28,7 +28,7 @@
 import { accountsWithRole, storedRolesOfAccount } from "./accountRoles.js";
 import { accountCashCurrency } from "./cashCurrency.js";
 import { db } from "./db.js";
-import { fromMinorIn, HOME_CURRENCY, isHomeCurrency, roundToMinorIn, toMinorIn } from "./displayUnits.js";
+import { currencyMinorDigits, fromMinorIn, HOME_CURRENCY, isHomeCurrency, roundToMinorIn, toMinorIn } from "./displayUnits.js";
 import { InputError } from "./inputError.js";
 import { minorAmountSql } from "./moneySql.js";
 import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
@@ -336,9 +336,16 @@ export function supplyCashOpeningByHand(accountId: number, input: CashOpeningByH
     }
     if (input.cost != null && input.acquired_on == null) throw new CashOpeningInputError("a cost needs the day the money was bought");
     if (input.cost != null && isHomeCurrency(currency)) throw new CashOpeningInputError("pesos have no cost in pesos: leave the cost empty");
+    if (input.cost != null && roundToMinorIn(input.cost, HOME_CURRENCY) !== input.cost * 10 ** currencyMinorDigits(HOME_CURRENCY)) {
+      throw new CashOpeningInputError("the cost must be a whole number of pesos");
+    }
     const bare = evidenceOf(accountId, currency, null);
     if (input.acquired_on != null && bare.firstDay != null && input.acquired_on > bare.firstDay) {
       throw new CashOpeningInputError(`the day must be on or before ${bare.firstDay}, the first movement on file`);
+    }
+    // Settling would take that document for this money and drop the entry without a word.
+    if (input.acquired_on != null && bare.moves.some((m) => m.day === input.acquired_on && m.minor === minor)) {
+      throw new CashOpeningInputError(`a document on file already brings in that amount on ${input.acquired_on}: it is that money`);
     }
     const day = input.acquired_on ?? bare.firstDay;
     if (day == null) throw new CashOpeningInputError("the account has no movement on file: state the day the money was held from");

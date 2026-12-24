@@ -52,7 +52,7 @@ export type DepositCheckingLineVerdict =
 
 /** What an ambiguous deposit's row says to the person who settles it. */
 export function depositLinesAmbiguousReason(movementIds: readonly number[]): string {
-  return `checking lists ${movementIds.length === 1 ? `line ${movementIds[0]}, which another deposit mail of the same pesos also fits` : `${movementIds.length} lines this deposit may be (movements ${movementIds.join(", ")})`} — link the right one in /panel/mirror-pairs`;
+  return `checking lists ${movementIds.length === 1 ? `line ${movementIds[0]}, which another deposit mail of the same pesos also fits` : `${movementIds.length} lines this deposit may be (movements ${movementIds.join(", ")})`} — enter the deposit by hand on the broker's peso account, then pair it with the right line in /panel/mirror-pairs`;
 }
 
 /** The movement a deposit mail was matched to, or null. */

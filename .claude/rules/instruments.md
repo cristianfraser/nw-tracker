@@ -125,8 +125,9 @@ paths:
   `cost_basis_unknown`). Never give them a cost of zero or a market price: only a person's entry with its purchase day
   and cost makes the lot known.
 - **Foreign currency a broker held before its first document is a lot of unknown cost too** (`opening_balance`,
-  `ForeignLotSlice.costUnknown`). Only the F22 exchange result of a year that disposes of it and a peso-frame card
-  payment made with it need its pesos, and they throw `ForeignCashCostUnknownError` (the same 409). A stock bought with
+  `ForeignLotSlice.costUnknown`). Only the F22 exchange result of a year that disposes of it needs its pesos, and it throws
+  `ForeignCashCostUnknownError` (the same 409). A card payment made with it states no rate into the card's frame and
+  keeps the day's: a throw there took the card's daily P/L, and the dashboard with it, down. A stock bought with
   it does not: its basis is its own dollars. A new reader of slice `clp` must check `costUnknown` first.
 - **`equity_dividends` is per-share market data in the quote currency**, read by the benchmarks; a holder's cash
   dividend is a movement in the cash account's currency.

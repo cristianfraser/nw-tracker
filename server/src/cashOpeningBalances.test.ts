@@ -13,6 +13,8 @@ import {
   supplyCashOpeningByHand,
 } from "./cashOpeningBalances.js";
 import { reportCashOpenings } from "./cashOpeningCondition.js";
+import { streamDebtPaymentsForAccount } from "./ccFacturacionStreamRate.js";
+import { ccRevaluationCostByDate } from "./ccOwedWalk.js";
 import { cashBalanceMissingBeforeDay, cashOpeningBalanceDto } from "./cashOpeningView.js";
 import { buildCheckingStatement } from "./checkingStatement.js";
 import { db } from "./db.js";
@@ -307,6 +309,29 @@ describe("what each reader makes of the balance held before the documents", () =
       expect(costs.get(known)!.clp).toBeGreaterThan(0);
       const purchase = db.prepare(`SELECT id FROM movements WHERE flow_kind = 'stock_buy' AND from_account_id = ? AND occurred_on = ?`).get(wallet(), day(5)) as { id: number };
       expect(costs.get(purchase.id)).toMatchObject({ amount: 50, clp: null, lots: [{ source: "market", amount: 50, clp: null }] });
+    });
+  });
+
+  it("lets a card paid with it keep the day's rate: the payment states none, and the card's daily cost still computes", () => {
+    onCleanInstall(() => {
+      const card = db.prepare(`SELECT account_id AS id FROM credit_card_account_config ORDER BY account_id LIMIT 1`).get() as { id: number };
+      send(story());
+      // The story ends with nothing left: all 30 dollars of the payment are of unknown cost.
+      const paid = insertMovement({ fromAccountId: wallet(), toAccountId: card.id, amount: 30, currency: "usd", occurredOn: day(9), note: "vitest card payment", flowKind: "pago_tarjeta" });
+      settleBrokerCashOpenings("fintual");
+      expect(cashOpeningBalance(wallet())).toMatchObject({ basis: "implied", amount: 160 });
+      expect(foreignOutflowPesoCostByMovement().get(paid)!.clp).toBeNull();
+      expect(streamDebtPaymentsForAccount(card.id, "usd", "clp").filter((p) => p.date_iso === day(9))).toEqual([{ date_iso: day(9), amount: 30, paid: { amount: 30, currency: "usd" } }]);
+      expect(() => ccRevaluationCostByDate(card.id, "clp")).not.toThrow();
+    });
+  });
+
+  it("refuses a hand entry a document on file already is, and a cost that is no whole number of pesos", () => {
+    onCleanInstall(() => {
+      send(story());
+      fund(4, 60);
+      expect(() => supplyCashOpeningByHand(wallet(), { amount: 60, acquired_on: day(4), cost: null })).toThrow(CashOpeningInputError);
+      expect(() => supplyCashOpeningByHand(wallet(), { amount: 70, acquired_on: day(2), cost: 60_000.5 })).toThrow(CashOpeningInputError);
     });
   });
 });
