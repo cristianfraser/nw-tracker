@@ -33,6 +33,10 @@ export default defineConfig({
     proxy: apiProxy,
   },
   build: {
+    // One stylesheet for the app, not one per lazy page: a stylesheet that arrives restyles the whole
+    // document (0,1–0,5 s each on a phone), and the idle prefetch (src/lazyChunks.ts) brought one with
+    // almost every page, while a visitor was already tapping.
+    cssCodeSplit: false,
     // Vite inlines a file under 4 kB into the stylesheet, which made every theme ship the others'
     // small fonts. A font or a theme's image stays a file, fetched only when something draws it;
     // `undefined` = the default.
