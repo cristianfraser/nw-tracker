@@ -116,16 +116,50 @@ describe("AFC estado cuatrimestral — parser", () => {
   });
 });
 
+// The older wording of the same layout: an ordinal day, the period sentence broken across lines.
+const OLDER_TITLE = "  período del\n1° de Septiembre al 31 de Diciembre de 2099.";
+const OLDER_SENTENCE = "  período del\nÉsta es la cartola anual de su Cuenta Individual de Cesantía del período que\ncomprende desde el 1° de septiembre al 31 de diciembre de 2099.";
+const CURRENT_TITLE = "  período del 1 de Septiembre al 31 de Diciembre de 2099";
+
+// The 2019 table layout, as far as it is told apart: cuotas columns and a contributions table by month of pay.
+const TABLE_TEXT = [
+  "Ésta es la cartola cuatrimestral de su Cuenta Individual de Cesantía del período que comprende desde el 1° de enero al 30 de abril de 2099.",
+  "     Saldo inicial al                 Saldo inicial en cuotas            Valor cuota             Saldo inicial en pesos",
+  "                   31/12/2098                          100,00               1.000,00                          100.000",
+  "             RUT o razón social empleador             Mes de pago        Mes remuneración           Monto en pesos",
+  " EMPRESA UNO SPA                                     Enero     2099       Diciembre     2098                30.000",
+  "                                                                        Monto total de cotizaciones          30.000",
+  "                                                                        Fondo de Cesantía Solidario          -8.200",
+  "",
+].join("\n");
+
+describe("AFC cartola layouts", () => {
+  it("reads the older wording of the period sentence identically", () => {
+    for (const older of [OLDER_TITLE, OLDER_SENTENCE]) {
+      const text = CARTOLA_TEXT.replace(CURRENT_TITLE, older);
+      expect(text).not.toBe(CARTOLA_TEXT);
+      expect(parseAfcCartola(text)).toEqual(parseAfcCartola(CARTOLA_TEXT));
+    }
+  });
+
+  it("refuses two different periods, the 2019 table layout and a layout it does not know", () => {
+    const two = `${CARTOLA_TEXT}comprende desde el 1° de enero al 31 de diciembre de 2099.`;
+    expect(() => parseAfcCartola(two)).toThrow(/two different períodos/);
+    expect(() => parseAfcCartola(TABLE_TEXT)).toThrow(/table layout does not print the contributions/);
+    expect(() => parseAfcCartola("vitest: some other document")).toThrow(/unknown layout/);
+  });
+});
+
 describe("the staged cartolas", () => {
   it("reads the others when one does not parse, and names it", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vitest-afc-staged-"));
     try {
-      const texts: Record<string, string> = { "2019 old.pdf": "vitest: an older layout", "2099 new.pdf": CARTOLA_TEXT };
+      const texts: Record<string, string> = { "2019 old.pdf": TABLE_TEXT, "2099 new.pdf": CARTOLA_TEXT };
       for (const f of [...Object.keys(texts), "2020 shut.pdf.locked"]) fs.writeFileSync(path.join(dir, f), "");
       const read = readStagedAfcCartolas(dir, (file) => texts[path.basename(file)]!);
       expect(read.files).toEqual(["2099 new.pdf"]);
       expect(read.cartolas).toEqual([parseAfcCartola(CARTOLA_TEXT)]);
-      expect(read.unreadable).toEqual([{ file: "2019 old.pdf", error: "afc cartola: período line not found" }]);
+      expect(read.unreadable).toEqual([{ file: "2019 old.pdf", error: "afc cartola: the 2019 table layout does not print the contributions credited to the account" }]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

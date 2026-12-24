@@ -1,6 +1,6 @@
 /**
  * The AFC cartolas the mail fetcher staged (`cfraser/afc-certs/cartolas/`), read. One that does not
- * parse (an older layout) fails only itself: the callers send the rest and fail the step naming it.
+ * parse (the 2019 table layout is refused) fails only itself: the callers send the rest and fail the step naming it.
  */
 import fs from "node:fs";
 import path from "node:path";
