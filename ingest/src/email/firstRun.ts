@@ -66,8 +66,8 @@ function slug(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
-function markFile(step: string, inbox: string): string {
-  return path.join(marksDir(), `${slug(step)}@${slug(inbox)}.json`);
+function markFile(step: string, inbox: string, dir: string = marksDir()): string {
+  return path.join(dir, `${slug(step)}@${slug(inbox)}.json`);
 }
 
 /** What the readers without a cursor wrote before the marks existed: either file means they ran. */
@@ -76,22 +76,32 @@ function ranBeforeTheMarks(): boolean {
   return fs.existsSync(path.join(dir, ".scraper-documents.json")) || fs.existsSync(path.join(dir, ".broker-email-state.json"));
 }
 
-function writeMark(step: string, inbox: string, fields: { completed_at: string; adopted?: true }): void {
-  writeFileAtomic(markFile(step, inbox), `${JSON.stringify({ step, inbox, ...fields })}\n`);
+function writeMark(step: string, inbox: string, fields: { completed_at: string; adopted?: true }, dir?: string): void {
+  writeFileAtomic(markFile(step, inbox, dir), `${JSON.stringify({ step, inbox, ...fields })}\n`);
 }
 
 /**
  * Call before a reader without a cursor writes anything (not on a dry run): the first call on an
  * installation creates the marks folder and, where the readers ran before the marks existed, marks
  * each of them completed in every inbox of `inboxes`. After it the folder alone says the question
- * was settled, so a ledger written later adopts nothing.
+ * was settled, so a ledger written later adopts nothing — which is why the folder appears complete, by
+ * a rename: seen half written (a step killed here, a command by hand beside a run), a reader whose
+ * mark is not there yet would read ten years of an old installation's mail.
  */
 export function settleMailFirstRunState(inboxes: readonly string[], now: Date = new Date()): void {
   if (fs.existsSync(marksDir())) return;
-  const adopt = ranBeforeTheMarks();
-  ensureDir(marksDir());
-  if (!adopt) return;
-  for (const step of STEPS_BEFORE_THE_MARKS) for (const inbox of inboxes) writeMark(step, inbox, { completed_at: now.toISOString(), adopted: true });
+  ensureDir(path.dirname(marksDir()));
+  const settling = fs.mkdtempSync(`${marksDir()}.settling-`);
+  if (ranBeforeTheMarks()) {
+    for (const step of STEPS_BEFORE_THE_MARKS) for (const inbox of inboxes) writeMark(step, inbox, { completed_at: now.toISOString(), adopted: true }, settling);
+  }
+  try {
+    fs.renameSync(settling, marksDir());
+  } catch (err) {
+    fs.rmSync(settling, { recursive: true, force: true });
+    // Another command settled it meanwhile, from the same files.
+    if (!fs.existsSync(marksDir())) throw err;
+  }
 }
 
 /**

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { BROKER_MAIL_STEP, MAIL_FULL_HISTORY_DAYS, mailReadWindowDays, mailStepCompleted, markMailStepCompleted, settleMailFirstRunState, STEPS_BEFORE_THE_MARKS } from "./firstRun.js";
 import { MAIL_DOCUMENT_SOURCES } from "./mailSources.js";
 
@@ -58,6 +58,18 @@ describe("the first-run rule of the mail readers", () => {
     // A source or an inbox added afterwards was never read: it has no mark.
     expect(mailStepCompleted("a-later-source", "a@x.cl", INBOXES)).toBe(false);
     expect(mailStepCompleted("santander-docs", "new@x.cl", [...INBOXES, "new@x.cl"])).toBe(false);
+  });
+
+  it("never shows the marks folder half written: a settling that fails leaves none", () => {
+    fs.writeFileSync(path.join(dir, ".scraper-documents.json"), "{}");
+    const write = vi.spyOn(fs, "writeFileSync").mockImplementationOnce(() => {
+      throw new Error("killed");
+    });
+    expect(() => settleMailFirstRunState(INBOXES)).toThrow("killed");
+    write.mockRestore();
+    expect(fs.existsSync(path.join(dir, "mail-cursor", "completed"))).toBe(false);
+    settleMailFirstRunState(INBOXES);
+    for (const step of STEPS_BEFORE_THE_MARKS) expect(mailStepCompleted(step, "a@x.cl", INBOXES)).toBe(true);
   });
 
   it("lists every reader without a cursor that exists today among the earlier ones", () => {
