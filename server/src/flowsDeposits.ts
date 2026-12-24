@@ -3,7 +3,7 @@ import { PAYROLL_FUNDED_KINDS } from "./accountProfile.js";
 import { priorMonthEndYmd } from "./periodAnchorDates.js";
 import { dashboardBucketForAssetGroupSlug } from "./assetGroupTree.js";
 
-import { loadEveryDisplayDepositInflowEvent } from "./accountDeposits.js";
+import { loadEveryDisplayDepositInflowEvent, loadMergedDisplayDepositInflowEvents } from "./accountDeposits.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { densifyMonthlyPoints, monthEndUtcYmd, monthKeyFromYmd } from "./calendarMonth.js";
 import { db } from "./db.js";
@@ -226,12 +226,14 @@ export function netDepositFlowBetween(
  * {@link netDepositFlowBetween} over many windows of one account: the merged events load once,
  * then each call sums the events in its window `(startYmd, endYmd]`, each converted at its own
  * day's rate (`flowEventInUnit`) — in UF too, never the window's peso sum at the window end.
+ * A window's flow is a leg of a return, so it is the return's: less what an incomplete valuation
+ * leaves out (`valuationIncomplete.ts`), as the value legs are. The deposits pages list every event.
  */
 export function netDepositFlowWindows(
   accountId: number,
   unit: TsUnit
 ): (startYmd: string, endYmd: string) => number {
-  const events = loadEveryDisplayDepositInflowEvent([accountId]).get(accountId) ?? [];
+  const events = loadMergedDisplayDepositInflowEvents([accountId]).get(accountId) ?? [];
   return (startYmd, endYmd) => {
     const window = [startYmd, endYmd];
     let sum = 0;

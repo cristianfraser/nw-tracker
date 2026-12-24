@@ -14,6 +14,7 @@ import { fintualGoalAccountId } from "./fintualWithdrawalPairing.js";
 import { consolidateGroupMonthlyPerf, getGroupConsolidationAccountMonthly } from "./groupMonthlyPerfConsolidation.js";
 import type { GroupTabAccountRow } from "./groupPerfTypes.js";
 import { insertMovement } from "./movementWrites.js";
+import { priorMonthEndYmd } from "./periodAnchorDates.js";
 import { computeShortHorizonReturnCells } from "./periodReturnsShortHorizon.js";
 import { supplyPositionOpeningByHand } from "./positionOpeningHoldings.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
@@ -252,6 +253,26 @@ describe("a position with shares of unknown cost", () => {
       const sale = (db.prepare(`SELECT id FROM movements WHERE flow_kind = 'stock_sell' AND from_account_id = ?`).get(stock) as { id: number }).id;
       expect(returnKeptFlowShare(stock, sale)).toBeGreaterThan(0);
       expect(returnKeptFlowShare(stock, sale)).toBeLessThan(1);
+    });
+  });
+
+  it("leaves the money of a recent sale of unknown-cost shares out of the short horizons, the month and the day too", () => {
+    withTicker(() => {
+      // 10 shares held before, 6 of them sold, then 5 bought on file; two days ago 3 of the earlier ones were sold: 5 known and 1 unknown are left.
+      send([sell("s1", 40, 6, 150), buy("b1", 30, 5, 135)]);
+      const stock = position();
+      supplyPositionOpeningByHand(stock, { units: 10, acquired_on: null, cost: null, cost_currency: null });
+      send([sell("s2", 2, 3, 90)]);
+      expect(returnExcludedValueShare(stock, ago(1))).toBeGreaterThan(0);
+      expect(returnExcludedValueShare(stock, ago(1))).toBeLessThan(1);
+
+      const daily = getBucketDailySeries([ref(stock)], { unit: "usd", days: 60 }).points;
+      const plSince = (from: string) => daily.filter((p) => p.as_of_date > from).reduce((s, p) => s + (p.pl ?? 0), 0);
+      const week = computeShortHorizonReturnCells([ref(stock)], "usd").cells.find((c) => c.period === "w1");
+      if (week?.nominal_pl == null || week.window_start_date == null) throw new Error("no 1W cell");
+      expect(week.nominal_pl).toBeCloseTo(plSince(week.window_start_date), 6);
+      const row = buildDashboardAccountRow(stock, "usd");
+      expect(row?.delta_month).toBeCloseTo(plSince(priorMonthEndYmd(TODAY)), 6);
     });
   });
 });
