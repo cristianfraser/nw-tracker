@@ -3,7 +3,8 @@
  * the listing's rows (its bucket statements, each line with the keys the import computes), the
  * card's lines it can relate to (every open bucket line, every line holding one of the rows' keys,
  * the peso statement lines of the rows' amounts), its plans, its standing annulments and, for a
- * payment being planted, the card's other payments of that money.
+ * payment being planted, the card's other payments of that money and the ones its statements state
+ * only in their header.
  */
 import { wholeMinorIn } from "../displayUnits.js";
 import { minorAmountSql } from "../moneySql.js";
@@ -19,7 +20,7 @@ import { listingType } from "../ccTruncatedMerchantDedupe.js";
 import { MATCH_WINDOWS } from "../matching/windows.js";
 import { sameCoin } from "../matching/money.js";
 import { FLOW_KIND_PAGO_TARJETA } from "../movementFlowType.js";
-import { cardCreditedOnSql } from "../ccPaymentMirrorEvidence.js";
+import { cardCreditedOnSql, listCcPaymentEvidenceRows } from "../ccPaymentMirrorEvidence.js";
 import { isPaymentLikeCreditMerchant } from "../ccPlantedPayments.js";
 import { recurringPendingRule } from "../ccRecurringPendingLines.js";
 import { fuzzyDuplicateScanCovers } from "./fuzzyDuplicateScan.js";
@@ -169,6 +170,7 @@ export function loadListingLinePlanInput(
     }
   }
 
+  const plantedRows = opts.restates ? [] : rows.filter((r) => r.role === "credit" && r.payment_like);
   const openBillingMonth = billingMonthForManualLedgerPurchase(accountId);
   const pdfClosed = pdfClosedBillingMonthsForAccount(accountId);
   const byId = new Map<number, LineRow>();
@@ -236,7 +238,13 @@ export function loadListingLinePlanInput(
     proved_currencies: opts.provedCurrencies,
     window_days: MATCH_WINDOWS.feed_mirror.daysAfter,
     planted_window: MATCH_WINDOWS.planted_charge,
-    other_payments: otherPaymentsOfPlantedRows(accountId, rows.filter((r) => !opts.restates && r.role === "credit" && r.payment_like)),
+    other_payments: otherPaymentsOfPlantedRows(accountId, plantedRows),
+    header_payments:
+      plantedRows.length === 0
+        ? []
+        : listCcPaymentEvidenceRows(accountId)
+            .filter((e) => e.kind === "header")
+            .map((e) => ({ currency: e.currency, amount: e.amount, paid_on: e.pago_iso })),
     paste: opts.paste,
     restates: opts.restates,
     relist: opts.relist ? { row_key: opts.relist.rowKey, annulment_id: opts.relist.annulmentId } : null,

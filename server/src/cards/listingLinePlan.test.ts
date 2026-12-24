@@ -80,6 +80,7 @@ function input(rows: ListingPlanRow[], lines: ListingPlanFileLine[], opts: Parti
     window_days: 4,
     planted_window: { daysBefore: 0, daysAfter: 3 },
     other_payments: [],
+    header_payments: [],
     paste: false,
     restates: true,
     relist: null,
@@ -376,6 +377,12 @@ describe("listing line planner", () => {
     expect(plan([planting("2026-11-20")], [billed(60, "2026-11-22"), ownLine], [earlier])).toEqual(["skip:statement_line"]);
     // A payment too far before the line, or of other money, takes nothing.
     expect(plan([planting("2026-11-20")], [billed(60, "2026-11-22")], [{ ...earlier, paid_on: "2026-11-10" }, { ...earlier, amount: 40_000 }])).toEqual(["skip:statement_line"]);
+    // A payment the statement states only in its header is on file too, unless another payment is that one.
+    const header = { currency: "clp", amount: 50_000, paid_on: "2026-11-21" };
+    const withHeader = (other: ListingLinePlanInput["other_payments"]) =>
+      outcomes(planListingLines(input([planting("2026-11-20")], [], { restates: false, other_payments: other, header_payments: [header] })));
+    expect(withHeader([])).toEqual(["skip:statement_header"]);
+    expect(withHeader([earlier])).toEqual(["insert"]);
     // Two rows of one planting and one line: the line takes one.
     expect(plan([planting("2026-11-20"), planting("2026-11-21")], [billed(60, "2026-11-22")])).toEqual(["skip:statement_line", "insert"]);
   });

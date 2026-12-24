@@ -638,6 +638,23 @@ export function billingMonthForPurchaseFromOpen(
   return own;
 }
 
+/**
+ * The facturación a payment the app plants is filed under ({@link billingMonthForPurchaseFromOpen}'s
+ * rule), except that one made inside a provisionally closed cycle goes to that cycle, as it would
+ * have on its day: it paid the facturación before, and filed under the open month, as a purchase
+ * entered late is, it would count as a payment of the provisional one (`ccOwedByCurrency` nets
+ * every line filed after the last close), which «Upcoming» reckons by date.
+ */
+export function billingMonthForPlantedPayment(
+  accountId: number,
+  paidIso: string,
+  statements: readonly CcStatementRow[] = listCcStatementsForAccount(accountId)
+): string {
+  const own = billingMonthContainingPurchase(accountId, paidIso, statements);
+  if (isProvisionallyClosedBillingMonth(accountId, own)) return own;
+  return billingMonthForPurchaseFromOpen(accountId, paidIso, targetBillingMonthForManualImports(accountId), statements);
+}
+
 /** Card last4 for a credit-card master account (`credit_card_account_config.card_last4` —
  * the card identity; a master without a config row is a data problem). */
 export function cardLast4ForCreditCardAccount(accountId: number): string | null {
