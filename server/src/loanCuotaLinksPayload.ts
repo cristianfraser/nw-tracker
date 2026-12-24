@@ -11,6 +11,7 @@ import type {
   LoanCuotaMatcherResult,
 } from "nw-tracker-contracts/dto";
 import { accountProfile } from "./accountProfile.js";
+import { db } from "./db.js";
 import { deptoPropertyIdOfAccount } from "./accountRoles.js";
 import { normalizeCcExpenseMerchantKey } from "./ccExpenseCategories.js";
 import { DEPTO_PAYMENT_CURRENCY } from "./deptoDividendosLedger.js";
@@ -150,23 +151,32 @@ export function previewLoanCuotaMatcher(loanAccountId: number, purchaseKey: stri
   return { pattern: text, paying_account_id: from.account_id, lines };
 }
 
+/**
+ * Runs a write to the matchers or links with the pairing sync that reads them, as one: a sync that
+ * throws (two tied lines fit one cuota) takes the write back, so it cannot stay on file and make
+ * every later import throw.
+ */
+function withPairingSync(write: () => void): void {
+  db.transaction(() => {
+    write();
+    requestExpenseLinkSync();
+  })();
+}
+
 /** Declares the matcher and ties what it fits now; movements imported later are tied as they arrive. */
 export function declareLoanCuotaMatcherFromLine(loanAccountId: number, purchaseKey: string, pattern?: string | null): LoanCuotaMatcherResult {
   const preview = previewLoanCuotaMatcher(loanAccountId, purchaseKey, pattern);
   const from = lineOfKey(purchaseKey);
-  declareLoanCuotaMatcher(loanAccountId, from.account_id, preview.pattern);
-  requestExpenseLinkSync();
+  withPairingSync(() => declareLoanCuotaMatcher(loanAccountId, from.account_id, preview.pattern));
   return preview;
 }
 
 /** Removes a declared matcher; what the others still fit is tied again. */
 export function removeLoanCuotaMatcherOfLoan(loanAccountId: number, matcherId: number): void {
-  removeLoanCuotaMatcher(loanAccountId, matcherId);
-  requestExpenseLinkSync();
+  withPairingSync(() => removeLoanCuotaMatcher(loanAccountId, matcherId));
 }
 
 /** Ties or unties one bank line by hand, then re-derives the cuota pairings that read the tie. */
 export function setLoanCuotaLinkOfLine(loanAccountId: number, purchaseKey: string, status: "linked" | "refused"): void {
-  setLoanCuotaLink(loanAccountId, purchaseKey, status);
-  requestExpenseLinkSync();
+  withPairingSync(() => setLoanCuotaLink(loanAccountId, purchaseKey, status));
 }

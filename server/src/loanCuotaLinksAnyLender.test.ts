@@ -312,11 +312,59 @@ describe("a mortgage at any lender, added by hand", () => {
       `/api/accounts/${loanId}/detail-bundle`,
       `/api/accounts/${propertyId}/detail-bundle`,
       "/api/dashboard/page-bundle",
+      "/api/dashboard/nav-snapshot",
       "/api/flows/overview",
+      "/api/reminders/mortgage-uf",
+      "/api/upcoming-payments/recurring",
+      "/api/portfolio-groups/liabilities/liabilities-glance",
+      "/api/groups/real_estate/consolidated-tables",
+      "/api/groups/liabilities/consolidated-tables",
     ]) {
       const res = await fetch(`${base}${path}`);
       expect(res.status, `${path}: ${(await res.text()).slice(0, 300)}`).toBe(200);
     }
     // Twelve page builds from a cold cache, beside the other files of the fork.
+  }, 60_000);
+
+  it("a write that would leave two tied lines on one cuota is taken back whole", async () => {
+    if (skip) return;
+    await importDebits("vitest-lcl-3.xlsx", "1994-05-12", [
+      { date: "1994-05-10", text: `${CUOTA_TEXT} 000104`, amount: 715_000 },
+      { date: "1994-05-10", text: `${CUOTA_TEXT} 000105`, amount: 715_000 },
+    ]);
+    const found = await call<{ lines: LoanCuotaCandidateLine[] }>("GET", `/api/accounts/${loanId}/loan-cuota-candidates?q=dividendo vitestlcl`);
+    const [one, other] = found.json.lines.filter((l) => l.amount.value === 715_000);
+    const tie = (line: LoanCuotaCandidateLine, status: "linked" | "refused") =>
+      call<{ error?: string }>("PUT", `/api/accounts/${loanId}/loan-cuota-links`, { purchase_key: line.purchase_key, status });
+    expect((await tie(one!, "linked")).status).toBe(200);
+    expect((await tie(other!, "linked")).status).toBe(200);
+    const pay = () =>
+      call<unknown>("POST", `/api/accounts/${loanId}/mortgage-payments`, {
+        occurred_on: "1994-05-10",
+        pago_pay: 715_000,
+        interes_pay: 380_000,
+        incendio_pay: 12_000,
+        desgravamen_pay: 8_000,
+        cuota: "2",
+        min_loan: 20,
+        max_loan: 60,
+        credito_restante_loan: 3979.5,
+      });
+    const cuotas = () => loadDeptoLedgerForProperty(propertyId).map((r) => r.cuota);
+    // Two tied debits fit the cuota: the payment is not stored, so the form can send it again.
+    expect((await pay()).status).toBe(500);
+    clearAggregationCache();
+    expect(cuotas()).not.toContain("2");
+    expect((await tie(other!, "refused")).status).toBe(200);
+    const saved = await pay();
+    expect(saved.status, JSON.stringify(saved.json)).toBe(201);
+    clearAggregationCache();
+    expect(cuotas()).toContain("2");
+    const before = linkRows();
+    // Tying the second one back is refused with nothing changed, the cuota's pairing included.
+    expect((await tie(other!, "linked")).status).toBe(500);
+    clearAggregationCache();
+    expect(linkRows()).toEqual(before);
+    expect(mortgageCardMatches(loanId).payments.find((p) => p.cuota === "2")?.line?.amount_clp).toBe(715_000);
   }, 60_000);
 });

@@ -184,6 +184,9 @@ export function commitMortgagePayment(
     });
     // The new cuota's parts on its property-leg flow (the compute makes them add up to the payment).
     syncLoanPaymentFlowParts([]);
+    // The bank line that paid this cuota pairs with it now, not at the next import. Inside the
+    // transaction: a pairing that throws (two lines fit the cuota) must leave no half-saved payment.
+    requestExpenseLinkSync();
     return {
       sheet_row: sheet,
       mortgage_movement_id: mortgageMovementId,
@@ -191,10 +194,7 @@ export function commitMortgagePayment(
     };
   });
 
-  const result = tx();
-  // The bank line that paid this cuota pairs with it now, not at the next import.
-  requestExpenseLinkSync();
-  return result;
+  return tx();
 }
 
 /**
