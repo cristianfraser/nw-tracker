@@ -1,5 +1,6 @@
 import { placeAllAccounts } from "./accountPlacement.js";
 import { db } from "./db.js";
+import { defaultPortfolioGroupColorRgb } from "./defaultColors.js";
 import { assertNavGroupItemsShape } from "./portfolioGroupTree.js";
 import { seedLiabilitiesTree } from "./seedLiabilitiesTree.js";
 
@@ -17,7 +18,6 @@ type GroupUpsert = {
   asset_group_slug?: string;
   sidebar_section?: "main" | "flows" | "link" | "nested";
   parent_slug?: string;
-  color_rgb?: string;
   group_kind?: "bucket" | "reference" | "nav_bucket" | "liability_group";
   kind_slug?: string;
   exclude_from_parent_total?: boolean;
@@ -94,12 +94,16 @@ const createdNets = new Map<string, string>();
 
 /** Creates the node when missing; an existing node is left as it is. Returns its id. */
 function upsert(g: GroupUpsert): number {
+  const existing = groupIdBySlug.get(g.slug) as { id: number } | undefined;
+  if (existing) return existing.id;
+  const parent_id = parentId(g.parent_slug);
   const created = insertGroup.run({
-    parent_id: parentId(g.parent_slug),
+    parent_id,
     slug: g.slug,
     label: g.label,
     sort_order: g.sort_order,
-    color_rgb: g.color_rgb ?? null,
+    // Its default colour (`defaultColors.ts`): stored now, a choice afterwards.
+    color_rgb: defaultPortfolioGroupColorRgb(db, g.slug, parent_id),
     route_path: g.route_path ?? null,
     active_prefix: g.active_prefix ?? null,
     nav_end: g.nav_end ? 1 : 0,
@@ -219,7 +223,6 @@ const RETIREMENT_COUNTRY_GROUPS: readonly (GroupUpsert & { parent_slug: string }
     api_subgroup: "cl",
     asset_group_slug: "retirement_cl",
     group_kind: "bucket",
-    color_rgb: "220,38,38",
   },
   {
     slug: "retirement_us",
@@ -233,7 +236,6 @@ const RETIREMENT_COUNTRY_GROUPS: readonly (GroupUpsert & { parent_slug: string }
     api_subgroup: "us",
     asset_group_slug: "retirement_us",
     group_kind: "bucket",
-    color_rgb: "37,99,235",
   },
   {
     slug: "retirement_us_401k",
@@ -248,7 +250,6 @@ const RETIREMENT_COUNTRY_GROUPS: readonly (GroupUpsert & { parent_slug: string }
     asset_group_slug: "retirement_us_401k",
     kind_slug: "us_401k",
     group_kind: "bucket",
-    color_rgb: "59,130,246",
   },
   {
     slug: "retirement_us_roth_ira",
@@ -263,7 +264,6 @@ const RETIREMENT_COUNTRY_GROUPS: readonly (GroupUpsert & { parent_slug: string }
     asset_group_slug: "retirement_us_roth_ira",
     kind_slug: "roth_ira",
     group_kind: "bucket",
-    color_rgb: "124,58,237",
   },
   {
     slug: "retirement_us_hsa",
@@ -278,7 +278,6 @@ const RETIREMENT_COUNTRY_GROUPS: readonly (GroupUpsert & { parent_slug: string }
     asset_group_slug: "retirement_us_hsa",
     kind_slug: "hsa",
     group_kind: "bucket",
-    color_rgb: "13,148,136",
   },
 ];
 
@@ -534,7 +533,6 @@ export function seedNavTree(): void {
       api_subgroup: "crypto",
       kind_slug: "crypto",
       group_kind: "bucket",
-      color_rgb: "234,179,8",
     });
     upsert({
       slug: "retirement",
@@ -811,7 +809,6 @@ function seedLiabilitiesReferenceChartGroups() {
     sort_order: 100,
     group_kind: "reference",
     chart_host_slug: "liabilities",
-    color_rgb: "94,234,212",
     sidebar_section: "nested",
     nav_end: true,
   });
@@ -822,7 +819,6 @@ function seedLiabilitiesReferenceChartGroups() {
     sort_order: 110,
     group_kind: "reference",
     chart_host_slug: "liabilities",
-    color_rgb: "45,212,191",
     sidebar_section: "nested",
     nav_end: true,
   });

@@ -12,6 +12,7 @@ import { seedMarketSessions } from "./marketCalendars/marketSessionsWrite.js";
 import { runCardChangesDated470 } from "./migrationHooks/cardChangesDated470.js";
 import { runTermDepositReceipts472 } from "./migrationHooks/termDepositReceipts472.js";
 import { runLoanCuotaLinks475 } from "./migrationHooks/loanCuotaLinks475.js";
+import { runDefaultColors485 } from "./migrationHooks/defaultColors485.js";
 import { runUnemploymentFundProvisionalFees469 } from "./migrationHooks/unemploymentFundProvisionalFees469.js";
 import { installChartReferenceLineTriggers } from "./migrationHooks/chartReferenceLineTriggers.js";
 import {
@@ -165,6 +166,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "471_chart_reference_lines.sql": installChartReferenceLineTriggers,
   "472_term_deposit_receipts.sql": runTermDepositReceipts472,
   "475_loan_cuota_links.sql": runLoanCuotaLinks475,
+  "485_default_colors.sql": runDefaultColors485,
 };
 
 /**

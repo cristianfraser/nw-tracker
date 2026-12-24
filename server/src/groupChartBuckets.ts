@@ -1,3 +1,4 @@
+import { DEFAULT_NEUTRAL_RGB } from "nw-tracker-contracts/defaultPalette";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { orderingCloseYmd } from "./periodAnchorDates.js";
 import { portfolioStartYmd } from "./portfolioStart.js";
@@ -399,7 +400,7 @@ export const OTHERS_BAND_KEY = "__others";
 const NAV_OTHERS_BAND_ACCOUNT_ID = -719;
 export const OTHERS_BAND_I18N_KEY = "charts.othersBand";
 /** Slate 400: a neutral that reads as «the rest» on the light and the dark theme alike. */
-export const OTHERS_BAND_COLOR_RGB = "148,163,184";
+export const OTHERS_BAND_COLOR_RGB = DEFAULT_NEUTRAL_RGB;
 
 /**
  * The plan of `nodes` under the band budget: the full plan when they fit; else the heaviest

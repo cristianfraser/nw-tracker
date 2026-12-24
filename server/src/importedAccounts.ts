@@ -3,8 +3,8 @@
  * from its sources with no account set up by hand.
  */
 import { placeAccount } from "./accountPlacement.js";
-import { prettyRgbTripletForAccountId } from "./chartColorRgb.js";
 import { db } from "./db.js";
+import { assignDefaultAccountColor } from "./defaultColors.js";
 
 type ImportedAccountSpec = { assetGroupSlug: string; name: string; importKey: string };
 
@@ -33,7 +33,7 @@ export function insertImportedAccount(spec: ImportedAccountSpec): number {
         .prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, ?, ?, ?)`)
         .run(group.id, spec.name, spec.importKey, spec.importKey).lastInsertRowid
     );
-    db.prepare(`UPDATE accounts SET color_rgb = ? WHERE id = ?`).run(prettyRgbTripletForAccountId(id), id);
+    assignDefaultAccountColor(db, id);
     return id;
   })();
 }

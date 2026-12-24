@@ -18,7 +18,7 @@ import {
   portfolioGroupBasketPatchSchema,
 } from "nw-tracker-contracts/requests/accounts";
 import { writeHandler } from "../inputError.js";
-import { prettyRgbTripletForAccountId } from "../chartColorRgb.js";
+import { assignDefaultAccountColor } from "../defaultColors.js";
 import { updateAccountColorRgb, updateLiabilityGroupColorRgb, updatePortfolioGroupBasket, updatePortfolioGroupColorRgb } from "../entityColors.js";
 import { updateAccountExcludeFromGroupTotals } from "../accountExcludeFromGroupTotals.js";
 import { accountCashCurrency } from "../cashCurrency.js";
@@ -116,7 +116,7 @@ app.post("/api/accounts", writeHandler(async (req, res) => {
       )
       .run(asset_group_id, name, notes ?? null);
     const created = Number(r.lastInsertRowid);
-    db.prepare(`UPDATE accounts SET color_rgb = ? WHERE id = ?`).run(prettyRgbTripletForAccountId(created), created);
+    assignDefaultAccountColor(db, created);
     // An account a bucket of the net-worth tree holds takes its place with the insert (no boot places it).
     if (accountBucketSlug(created) != null) placeAccount(created);
     return created;

@@ -15,7 +15,7 @@ import {
   portfolioGroupHasAccountItems,
   portfolioGroupHasChildGroupItems,
 } from "./portfolioGroupTree.js";
-import { prettyRgbTripletForAccountId } from "./chartColorRgb.js";
+import { assignDefaultAccountColor } from "./defaultColors.js";
 import { accountBucketSlug, placeAccount } from "./accountPlacement.js";
 import { equityQuoteCurrency } from "./equityQuote.js";
 import {
@@ -167,7 +167,7 @@ function createOptionContractAccount(acc: PanelAccountCreateBody["account"]): Pa
       )
       .run(assetGroupId, name, importKey, importKey, acc.exclude_from_group_totals ? 1 : 0);
     accountId = Number(ins.lastInsertRowid);
-    db.prepare(`UPDATE accounts SET color_rgb = ? WHERE id = ?`).run(prettyRgbTripletForAccountId(accountId), accountId);
+    assignDefaultAccountColor(db, accountId);
     db.prepare(
       `INSERT INTO option_contracts (account_id, underlying_ticker, "right", strike, expiry, multiplier, occ_symbol)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
@@ -262,10 +262,7 @@ export function createPanelAccount(body: PanelAccountCreateBody): PanelAccountCr
       )
       .run(assetGroupId, name, notes, notes, exclude, ticker, cashCurrency);
     accountId = Number(insAcc.lastInsertRowid);
-    db.prepare(`UPDATE accounts SET color_rgb = ? WHERE id = ?`).run(
-      prettyRgbTripletForAccountId(accountId),
-      accountId
-    );
+    assignDefaultAccountColor(db, accountId);
 
     const meta = db
       .prepare(
