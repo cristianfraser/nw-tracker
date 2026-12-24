@@ -18,7 +18,7 @@ import { db } from "./db.js";
 import { reconcileImportStatements } from "./ccStatementImportReconcile.js";
 import { ccStatementSourceKindOf, isListingSourceKind } from "./ccStatementSourceKind.js";
 import { resolveCcStatementHeader } from "./ccStatementsImport.js";
-import { recordStatementVerifications, settleStatementChains, standingUnverifiedStatements, statementsWithoutVerification } from "./cards/statementVerification.js";
+import { recordStatementVerifications, settleStatementChains, standingUnverifiedStatements, statementsWithNoPrintedTotal, statementsWithoutVerification } from "./cards/statementVerification.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
 import { requireCardCurrency } from "./cards/cardCurrencies.js";
 
@@ -210,27 +210,26 @@ function applyStatements(
 }
 
 /**
- * The card's statements that stand unverified, into its row and the report. First it gives a
- * verification to each statement on file that has none (one imported before verifications were
- * stored, or one whose import wrote nothing): the gate reads it as it would on import, without
- * refusing, and the successor check then runs over the whole card.
+ * Gives a verification to each statement on file that has none (one imported before verifications
+ * were stored, or one whose import wrote nothing), and to each recorded as printing no total that the
+ * gate verifies now: the gate reads it as it would on import, without refusing, and the successor
+ * check then runs over the whole card.
  */
-function reportStandingUnverified(
-  accountId: number,
-  statements: readonly CardCanonicalStatement[],
-  row: CardStatementsApplyDetails["accounts"][number],
-  report: string[]
-): void {
+export function verifyStatementsOnFile(accountId: number, statements: readonly CardCanonicalStatement[]): void {
   const onFile = new Map<CardCanonicalStatement, number>();
   for (const statement of statements) {
     if (statement.lines.length === 0 || isListingSourceKind(ccStatementSourceKindOf(statement.document))) continue;
     const id = resolveCcStatementHeader(accountId, statement, statement.lines).statementId;
     if (id != null) onFile.set(statement, id);
   }
-  const missing = statementsWithoutVerification([...new Set(onFile.values())]);
-  const unrecorded = [...onFile].filter(([, id]) => missing.has(id)).map(([statement]) => statement);
-  if (unrecorded.length > 0) {
-    const entries = [...reconcileImportStatements(accountId, unrecorded, { replaceStatementKeys: statementKeysOf(unrecorded) })];
+  const ids = [...new Set(onFile.values())];
+  const missing = statementsWithoutVerification(ids);
+  const withoutTotal = statementsWithNoPrintedTotal(ids);
+  const toRead = [...onFile].filter(([, id]) => missing.has(id) || withoutTotal.has(id)).map(([statement]) => statement);
+  if (toRead.length > 0) {
+    const entries = [...reconcileImportStatements(accountId, toRead, { replaceStatementKeys: statementKeysOf(toRead) })].filter(
+      ({ statement, result }) => result.verified_by != null || missing.has(onFile.get(statement) ?? -1)
+    );
     recordStatementVerifications(entries, (statement) => {
       const id = onFile.get(statement);
       if (id == null) throw new Error(`card statement verification: ${statement.document} (${statement.currency}) is not on file`);
@@ -238,6 +237,16 @@ function reportStandingUnverified(
     });
   }
   settleStatementChains(accountId, new Set());
+}
+
+/** The card's statements that stand unverified, into its row and the report. */
+function reportStandingUnverified(
+  accountId: number,
+  statements: readonly CardCanonicalStatement[],
+  row: CardStatementsApplyDetails["accounts"][number],
+  report: string[]
+): void {
+  verifyStatementsOnFile(accountId, statements);
   const standing = standingUnverifiedStatements(accountId);
   if (standing.length > 0) row.unverified_standing = standing;
   for (const u of standing) {

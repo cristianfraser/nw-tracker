@@ -320,6 +320,8 @@ function isOcrScan(rows: readonly CcReconcileRow[]): boolean {
  * - International: saldo + abono + compras (+ traspaso, + section 3) = deuda (`balance_identity`,
  *   printed figures alone), and the monto candidates; with no compras printed, the monto check
  *   reads the lines.
+ * - International, a printed debt of zero and no other total: the opening balance plus the lines is
+ *   zero (`zero_debt_lines`).
  * - Either family: the parsed operaciones equal the printed compras to the coin
  *   (`header_compras_vs_operaciones`).
  *
@@ -478,13 +480,34 @@ export function reconcileBillingMonthMovements(
     });
   }
 
+  const linesBilled = statementChainLinesSum(facturadoRows, currency, family);
+  // A period that only pays the balance off prints zeros: compras and the billed total read as not
+  // printed (`headerFromStatement`), so no check above runs, yet the printed debt of zero is a total
+  // the lines reproduce when they bring the opening balance to it. Only a match is a check: a zero may
+  // also stand for a figure the document lacks, so anything else stays unverified, never refused.
+  if (checks.length === 0 && family === "international" && header.deuda_total === 0) {
+    const opening = header.saldo_anterior ?? 0;
+    const closing = roundToCurrency(opening + linesBilled, currency);
+    if (opening !== 0 && closing === 0) {
+      add({
+        code: "zero_debt_lines",
+        ok: true,
+        expected: 0,
+        actual: closing,
+        delta: 0,
+        detail: "opening balance + lines vs a printed debt of zero",
+        reads_lines: true,
+      });
+    }
+  }
+
   const base = {
     billing_month: billingMonth,
     source_pdf: header.source_pdf,
     currency,
     parsed_sums: parsed,
     row_count: facturadoRows.length,
-    lines_billed: statementChainLinesSum(facturadoRows, currency, family),
+    lines_billed: linesBilled,
   };
   if (checks.length === 0) {
     return { ...base, ok: true, skipped: true, skip_reason: "no_header_totals", checks: [], unverified_reason: "the statement prints no total", verified_by: null };

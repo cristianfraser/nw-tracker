@@ -96,6 +96,8 @@ paths:
   - Tolerances are stated in pesos and scaled per currency (`cards/planScale.ts`).
 - **The document's family decides how a statement reconciles, never its currency** (`statementLayoutFamily`). The parser
   and the import share the rules and their case files, so a change goes in both.
+  - **A peso statement's printed opening is no running balance** (0 of 89 wide pairs and 7 of 18 compact ones close, 90
+    of 91 international ones do), so it is never held to its successor's: with no printed total it stays unverified.
 - **An open month that nets a credit shows 0 billed, but every balance reads the real net** (`OpenMonthStreams.net`):
   the month-end anchor, «Upcoming» and the cupo check.
 - Still pesos and dollars only, by source: the Santander feed, the statement JSON, receipts and the paste. The PDF

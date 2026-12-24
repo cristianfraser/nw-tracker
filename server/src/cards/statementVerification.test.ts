@@ -3,6 +3,7 @@ import { db } from "../db.js";
 import { CcStatementImportReconcileError } from "../ccStatementImportReconcile.js";
 import { parsedStatements, type ParsedRecord } from "../test/parsedStatementRecords.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
+import { verifyStatementsOnFile } from "../ccParsedStatementsApply.js";
 import { importStatementDocuments } from "./statementLinePlanApply.js";
 import { settleStatementChains, standingUnverifiedStatements } from "./statementVerification.js";
 
@@ -107,6 +108,26 @@ describe("a statement with no printed total is verified by its successor's print
     importStatementDocuments(id, parsedStatements(march("gap")));
     importStatementDocuments(id, parsedStatements(statement("gap", "2037-05", "1,00", [["APP STORE DEMO", "5,00"]])));
     expect(verification(id, doc("gap", "2037-03"))?.unverified_kind).toBe("no_printed_total");
+  });
+
+  it("never holds a national statement to the next one's opening, which is no running balance", () => {
+    const id = card("national");
+    const national = (ym: string, opening: string, merchant: string): ParsedRecord[] =>
+      statement("national", ym, opening, [[merchant, "0"]]).map(({ amount_usd: _usd, ...r }) => ({ ...r, amount_clp: "10000", currency: "clp", parser_layout: "wide_master_simple" }));
+    importStatementDocuments(id, parsedStatements(national("2037-03", "5000", "TIENDA UNO")));
+    importStatementDocuments(id, parsedStatements(national("2037-04", "7000", "TIENDA DOS")));
+    expect(verification(id, doc("national", "2037-03"))).toEqual({ verified_by: null, unverified_kind: "no_printed_total", successor: null });
+  });
+
+  it("verifies a statement on file by its printed debt of zero, one recorded before that check included", () => {
+    const id = card("zero");
+    const paidOff = parsedStatements(statement("zero", "2037-03", "20,00", [["PAGO DEMO", "-20,00"]]).map((r) => ({ ...r, statement_deuda_total: "0,00" })));
+    importStatementDocuments(id, paidOff);
+    expect(verification(id, doc("zero", "2037-03"))?.verified_by).toBe("printed_total");
+    db.prepare(`UPDATE cc_statement_verifications SET verified_by = NULL, unverified_kind = 'no_printed_total', unverified_reason = 'the statement prints no total'
+                WHERE statement_id IN (SELECT id FROM cc_statements WHERE account_id = ?)`).run(id);
+    verifyStatementsOnFile(id, paidOff);
+    expect(standingUnverifiedStatements(id)).toEqual([]);
   });
 
   it("leaves a statement unverified when its successor prints no opening balance", () => {

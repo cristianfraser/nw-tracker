@@ -73,6 +73,30 @@ describe("reconcile identities are exact to the coin", () => {
   }
 });
 
+describe("a period that only pays the balance off prints a debt of zero", () => {
+  const zeros: Partial<CcReconcileHeader> = { saldo_anterior: 55.06, deuda_total: 0 };
+  const read = (rows: CcReconcileRow[], header: Partial<CcReconcileHeader>) =>
+    reconcileRows("2036-05", rows, { monto_facturado: null, compras_cargos: null, source_pdf: "vitest-exact.pdf", ...header });
+
+  it("is verified by that printed total when the opening balance plus the lines is exactly zero", () => {
+    const paid = read([row("usd", -55.06, "international")], zeros);
+    expect(paid).toMatchObject({ ok: true, skipped: false, unverified_reason: null, verified_by: "printed_total" });
+    expect(paid.checks.map((c) => c.code)).toEqual(["zero_debt_lines"]);
+  });
+
+  it("stays unverified, never refused, on any other figures", () => {
+    const cases: [number, CardStatementLayoutFamily, Partial<CcReconcileHeader>][] = [
+      [-55.05, "international", zeros],
+      [-55.06, "international", { ...zeros, deuda_total: null }],
+      [-55.06, "international", { ...zeros, saldo_anterior: null }],
+      [-55.06, "national", zeros],
+    ];
+    for (const [amount, family, header] of cases) {
+      expect(read([row("usd", amount, family)], header)).toMatchObject({ ok: true, unverified_reason: "the statement prints no total", verified_by: null });
+    }
+  });
+});
+
 /**
  * One reconcile for every statement: the rule set is the document's family, and a cuota line
  * counts by one rule in both — a billed cuota (1/N or later) is an operaciones charge, a 00/N row

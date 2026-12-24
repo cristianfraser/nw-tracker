@@ -105,6 +105,7 @@ from cc_statement_reconcile import (  # noqa: E402
     _minor as statement_minor,
     chain_lines_minor,
     reconcile_statement_or_withhold,
+    rows_layout_family,
     withhold_statements,
 )
 from cc_statement_reconcile import (  # noqa: E402
@@ -3581,6 +3582,7 @@ def main() -> int:
             entry = chain_statement(
                 {**meta, "source_pdf": pdf_name},
                 card_group=str(stmt_rows[0].get("card_group") or "") if stmt_rows else "",
+                family=rows_layout_family(stmt_rows) if judged else None,
                 opening_minor=None if opening is None else statement_minor(float(opening), currency),
                 lines_minor=chain_lines_minor(stmt_rows, currency, parse_clp_amount, parse_usd_amount) if judged else 0,
             )

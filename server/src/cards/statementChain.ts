@@ -5,13 +5,21 @@
  * (`ingest/python/cc_statement_chain.py`), and both suites assert
  * `server/contracts/data/ccStatementChainCases.json`: change the rule and its cases together.
  *
+ * Only an international statement (saldo + abono + compras = deuda) is chained. A national one prints
+ * what was billed before, not a running balance: its lines and its payments do not add up to the next
+ * one's opening, so the check would refuse good statements. Tried on statements whose printed total
+ * verifies them: 90 of 91 international pairs close, 0 of 89 wide and 7 of 18 compact national ones.
+ *
  * A successor is proved by printed periods only, never by being the next statement on file: a month
  * missing between two statements would otherwise read as a chain that does not close.
  */
+import type { CardStatementLayoutFamily } from "nw-tracker-contracts";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 
 /** The statement checked: days ISO, amounts in its currency's coins. */
 export type ChainStatement = {
+  /** Its document's family (`statementLayoutFamily`): only an international one carries its balance over. */
+  family: CardStatementLayoutFamily;
   /** The printed end of its period, when it prints one. */
   period_to: string | null;
   close: string;
@@ -26,7 +34,7 @@ export type ChainStatement = {
 /** A later statement of the same card and currency. */
 export type ChainSuccessor = { period_from: string | null; opening_minor: number | null };
 
-export type ChainVerdict = "closes" | "breaks" | "not_successor" | "opening_not_printed";
+export type ChainVerdict = "no_running_balance" | "closes" | "breaks" | "not_successor" | "opening_not_printed";
 
 /**
  * Whether `t` is the statement that follows `s`: it starts on the day `s` ends or the day after
@@ -39,6 +47,7 @@ export function isChainSuccessor(s: Pick<ChainStatement, "period_to" | "close" |
 }
 
 export function chainVerdict(s: ChainStatement, t: ChainSuccessor): ChainVerdict {
+  if (s.family !== "international") return "no_running_balance";
   if (!isChainSuccessor(s, t)) return "not_successor";
   if (s.opening_minor == null || t.opening_minor == null) return "opening_not_printed";
   return s.opening_minor + s.lines_minor === t.opening_minor ? "closes" : "breaks";

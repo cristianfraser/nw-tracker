@@ -4,6 +4,10 @@ balance its successor prints. The import makes the same comparison (`server/src/
 and both suites assert `server/contracts/data/ccStatementChainCases.json`: change the rule and its
 cases together.
 
+Only an international statement (saldo + abono + compras = deuda) is chained. A national one prints
+what was billed before, not a running balance: its lines and its payments do not add up to the next
+one's opening, so the check would refuse good statements.
+
 A successor is proved by printed periods only, never by being the next statement of the corpus: a
 month missing between two statements would otherwise read as a chain that does not close.
 """
@@ -11,6 +15,8 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional
+
+from cc_statement_reconcile import INTERNATIONAL
 
 
 def _day_after(iso: str) -> str:
@@ -28,7 +34,10 @@ def is_chain_successor(s: Dict[str, Any], t: Dict[str, Any]) -> bool:
 
 
 def chain_verdict(s: Dict[str, Any], t: Dict[str, Any]) -> str:
-    """`closes`, `breaks`, `not_successor` or `opening_not_printed`; amounts in the currency's coins."""
+    """`no_running_balance`, `closes`, `breaks`, `not_successor` or `opening_not_printed`; amounts in the
+    currency's coins."""
+    if s["family"] != INTERNATIONAL:
+        return "no_running_balance"
     if not is_chain_successor(s, t):
         return "not_successor"
     if s.get("opening_minor") is None or t.get("opening_minor") is None:
@@ -45,14 +54,16 @@ def _ddmmyyyy_iso(raw: Any) -> Optional[str]:
     return date(int(y), int(m), int(d)).isoformat()
 
 
-def chain_statement(meta: Dict[str, Any], *, card_group: str, opening_minor: Optional[int], lines_minor: int) -> Dict[str, Any]:
-    """A parsed statement as the check reads it, from its header `meta` (printed dates)."""
+def chain_statement(meta: Dict[str, Any], *, card_group: str, family: Optional[str], opening_minor: Optional[int], lines_minor: int) -> Dict[str, Any]:
+    """A parsed statement as the check reads it, from its header `meta` (printed dates). `family` is
+    None for one that is only a successor (its lines are not read)."""
     close = _ddmmyyyy_iso(meta.get("statement_date"))
     if close is None:
         raise ValueError(f"{meta.get('source_pdf')}: a statement with no close date")
     return {
         "source_pdf": str(meta.get("source_pdf") or ""),
         "card_group": card_group,
+        "family": family,
         "currency": str(meta.get("currency") or "clp").lower(),
         "close": close,
         "period_from": _ddmmyyyy_iso(meta.get("period_from")),

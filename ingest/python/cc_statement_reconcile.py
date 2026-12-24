@@ -1283,6 +1283,16 @@ def reconcile_statement(
         if not ok_m:
             issue_codes.append("monto_facturado")
 
+    if not checks and international:
+        # A printed debt of zero that the opening balance plus the lines reach (the import's
+        # `zero_debt_lines`): anything else stays unverified, never withheld.
+        deuda_zero = pdf_totals.get("pdf_deuda_total")
+        opening = pdf_totals.get("pdf_saldo_anterior")
+        if deuda_zero is not None and opening is not None and _minor(deuda_zero, currency) == 0 and _minor(opening, currency) != 0:
+            closing = _minor(opening, currency) + chain_lines_minor(active_rows, currency, parse_clp, parse_usd)
+            if closing == 0:
+                checks.append(ReconcileCheck(code="zero_debt_lines", ok=True, expected=0.0, actual=0.0, delta=0.0))
+
     if not checks:
         # Nothing printed to hold the lines to (the import's `no_header_totals`: imported and
         # listed unverified); a statement with no rows and no printed total is an empty one.

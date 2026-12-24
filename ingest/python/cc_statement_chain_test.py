@@ -16,11 +16,11 @@ import cc_statement_chain as mod  # noqa: E402
 CASES = SCRIPT_DIR.parent.parent / "server" / "contracts" / "data" / "ccStatementChainCases.json"
 
 
-def _statement(name: str, ym: str, opening, lines: int, *, group: str = "INTL", currency: str = "usd"):
+def _statement(name: str, ym: str, opening, lines: int, *, group: str = "INTL", currency: str = "usd", family: str = "international"):
     y, m = (int(x) for x in ym.split("-"))
     prev = f"23/12/{y - 1}" if m == 1 else f"23/{m - 1:02d}/{y}"
     meta = {"source_pdf": name, "currency": currency, "statement_date": f"22/{m:02d}/{y}", "period_from": prev, "period_to": f"22/{m:02d}/{y}"}
-    return mod.chain_statement(meta, card_group=group, opening_minor=opening, lines_minor=lines)
+    return mod.chain_statement(meta, card_group=group, family=family, opening_minor=opening, lines_minor=lines)
 
 
 class SharedChainCasesTest(unittest.TestCase):
@@ -49,6 +49,9 @@ class BrokenChainsTest(unittest.TestCase):
         self.assertEqual(mod.broken_chains([march], [march, _statement("april-clp.pdf", "2037-04", 1, 0, currency="clp")]), [])
         self.assertEqual(mod.broken_chains([march], [march, _statement("april-b.pdf", "2037-04", 1, 0, group="B")]), [])
         self.assertEqual(mod.broken_chains([march], [march, _statement("april.pdf", "2037-04", None, 0)]), [])
+        # A national statement's opening is no running balance.
+        national = _statement("national.pdf", "2037-03", 2000, -1001, family="national")
+        self.assertEqual(mod.broken_chains([national], [national, _statement("april.pdf", "2037-04", 1, 0)]), [])
 
 
 if __name__ == "__main__":

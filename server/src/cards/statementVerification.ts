@@ -15,7 +15,7 @@
  * being written to refuse: the statement is recorded as unverified, naming both figures.
  */
 import { parseDdMmYyToIso } from "nw-tracker-contracts/formats/dates";
-import type { CardCanonicalStatement, CardStatementStandingUnverified } from "nw-tracker-contracts";
+import { statementLayoutFamily, type CardCanonicalStatement, type CardStatementStandingUnverified } from "nw-tracker-contracts";
 import { db } from "../db.js";
 import { fromMinorIn, toMinorIn } from "../displayUnits.js";
 import { CcStatementImportReconcileError, type CcImportReconcileEntry, type CcImportReconcileResult } from "../ccStatementImportReconcile.js";
@@ -70,6 +70,7 @@ type ChainRow = {
   successor_statement_id: number | null;
   card_group: string;
   source_pdf: string;
+  layout: string;
   currency: string;
   statement_date: string;
   period_from: string | null;
@@ -81,7 +82,7 @@ function chainRows(accountId: number): ChainRow[] {
   return db
     .prepare(
       `SELECT v.statement_id, v.verified_by, v.unverified_kind, v.unverified_reason, v.opening_minor, v.lines_minor, v.successor_statement_id,
-              s.card_group, s.source_pdf, s.currency, s.statement_date, s.period_from, s.period_to, s.next_period_from
+              s.card_group, s.source_pdf, s.layout, s.currency, s.statement_date, s.period_from, s.period_to, s.next_period_from
        FROM cc_statement_verifications v JOIN cc_statements s ON s.id = v.statement_id
        WHERE s.account_id = ?
        ORDER BY v.statement_id`
@@ -123,6 +124,7 @@ export function settleStatementChains(accountId: number, writtenStatementIds: Re
     const waits = s.verified_by === "successor_opening" || (s.verified_by == null && (s.unverified_kind === "no_printed_total" || s.unverified_kind === "successor_differs"));
     if (!waits) continue;
     const statement = {
+      family: statementLayoutFamily(s.layout),
       period_to: optionalIso(s.period_to),
       close: requiredIso(s.statement_date, `statement ${s.statement_id}'s close`),
       next_period_from: optionalIso(s.next_period_from),
@@ -211,4 +213,10 @@ export function standingUnverifiedStatements(accountId: number): CardStatementSt
 export function statementsWithoutVerification(statementIds: readonly number[]): Set<number> {
   const has = db.prepare(`SELECT 1 FROM cc_statement_verifications WHERE statement_id = ?`);
   return new Set(statementIds.filter((id) => has.get(id) == null));
+}
+
+/** The ids, among `statementIds`, of the statements recorded as printing no total to be held to. */
+export function statementsWithNoPrintedTotal(statementIds: readonly number[]): Set<number> {
+  const has = db.prepare(`SELECT 1 FROM cc_statement_verifications WHERE statement_id = ? AND verified_by IS NULL AND unverified_kind = 'no_printed_total'`);
+  return new Set(statementIds.filter((id) => has.get(id) != null));
 }

@@ -461,6 +461,18 @@ class EveryStatementIsHeldToItsTotalsTest(unittest.TestCase):
         self.assertTrue(result.ok)
         self.assertEqual(result.skip_reason, "no_header_totals")
 
+    def test_a_dollar_statement_that_pays_its_balance_off_is_held_to_its_printed_debt_of_zero(self) -> None:
+        full = "SALDO ANTERIOR FACTURADO US$ 55,06\nDEUDA TOTAL US$ 0,00"
+        totals = mod.extract_pdf_section_totals(full, mod.INTERNATIONAL, parse_clp, parse_usd, issuer=mod.ISSUER_SANTANDER)
+        self.assertEqual((totals["pdf_saldo_anterior"], totals["pdf_deuda_total"], totals["pdf_compras_cargos"]), (55.06, 0, None))
+        for amount, codes, skip in (("-55,06", ["zero_debt_lines"], ""), ("-55,05", [], "no_header_totals")):
+            result = mod.reconcile_statement(
+                self.USD_SOURCE, {"currency": "usd"}, [_row("MONTO CANCELADO", amount, "international_usd", currency="usd", key="a")],
+                full, parse_clp, parse_usd, issuer=mod.ISSUER_SANTANDER, layout_text=full, parser="international_usd",
+            )
+            self.assertTrue(result.ok)
+            self.assertEqual(([c.code for c in result.checks], result.skip_reason), (codes, skip))
+
 
 class WithholdStatementsTest(unittest.TestCase):
     def test_a_withheld_statement_leaves_the_csv_and_the_manifest_the_others_stay(self) -> None:
