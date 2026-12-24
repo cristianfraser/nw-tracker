@@ -15,6 +15,7 @@ import { cardPeriodLegs, flowAdjustedPct, liabilityPctMonth, periodPl } from "./
 import { monthEndUtcYmd, monthKeyFromYmd } from "./calendarMonth.js";
 import {
   deptoCreditoRestanteUfBySnapshotDates,
+  deptoLedgerClpRatesOnOrBefore,
   deptoMortgageCloseClpBySnapshotDates,
   deptoPropertyCloseClpBySnapshotDates,
   type DeptoMortgageSheetRow,
@@ -620,7 +621,7 @@ function walkValuationSeriesPoints(
       : null;
   const deptoUfClpByDate =
     deptoLedger && (isMortgage || isDeptoProperty)
-      ? storedPairRatesOnOrBefore("uf", "clp", deptoSnapshotDates)
+      ? deptoLedgerClpRatesOnOrBefore(deptoLedger, deptoSnapshotDates)
       : null;
   const mortgageCloseClpByDate =
     deptoLedger && deptoUfClpByDate && isMortgage

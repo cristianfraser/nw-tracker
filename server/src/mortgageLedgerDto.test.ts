@@ -26,7 +26,7 @@ function ledgerRow(): DeptoMortgageSheetRow {
     "delta_credito_amort_clp", "interes_oculto_clp", "interes_oculto_b_clp", "interes_real_clp",
     "interes_calculado_uf", "pago_acumulado_clp", "amort_acum_clp", "interes_acum_clp",
   ];
-  const row: Record<string, unknown> = { cuota: "7", occurred_on: "2031-03-11" };
+  const row: Record<string, unknown> = { cuota: "7", occurred_on: "2031-03-11", loan_currency: "usd" };
   textKeys.forEach((k, i) => (row[k] = `text-${i}`));
   numberKeys.forEach((k, i) => (row[k] = 1000 + i));
   return row as DeptoMortgageSheetRow;
@@ -51,14 +51,15 @@ describe("mortgage ledger payload", () => {
     const row = ledgerRow();
     const dto = mortgageLedgerRowDto(row) as unknown as Record<string, unknown>;
     for (const [k, v] of Object.entries(row)) expect([k, dto[wireKey(k)]]).toEqual([k, v]);
-    expect(dto.loan_currency).toBe(DEPTO_LOAN_CURRENCY);
+    expect(dto.loan_currency).toBe(row.loan_currency);
     expect(dto.payment_currency).toBe(DEPTO_PAYMENT_CURRENCY);
-    expect(Object.keys(dto).length).toBe(Object.keys(row).length + 2);
+    expect(Object.keys(dto).length).toBe(Object.keys(row).length + 1);
     expect(Object.keys(dto).filter((k) => CURRENCY_NAMED.test(k))).toEqual([]);
   });
 
   it("states the meta, the scenarios and the card pairing without a currency in a key", () => {
     const meta = mortgageLedgerMetaDto({
+      loan_currency: DEPTO_LOAN_CURRENCY,
       valor_vivienda_uf: 5000,
       hipoteca_tras_pie_uf: 4000,
       pie_clp: 30_000_000,
@@ -77,6 +78,7 @@ describe("mortgage ledger payload", () => {
     const scenario = paymentScenarioRowDto({
       occurred_on: "2031-04-11",
       cuota: "8",
+      loan_currency: DEPTO_LOAN_CURRENCY,
       min_payment_uf: 10.5,
       min_payment_clp: 420_000,
       scenarios: [{ term: 20, payment_uf: 14.25, payment_clp: 570_000 }],

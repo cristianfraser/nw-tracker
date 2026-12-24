@@ -42,7 +42,10 @@ import {
   deptoMortgageCloseClpBySnapshotDates,
   deptoPropertyCloseClpBySnapshotDates,
   isDeptoPieCuota,
-  propertyAppraisalsUfAsc,
+  loanCurrencyClpRate,
+  appraisalInLoanCurrency,
+  deptoLedgerClpRatesOnOrBefore,
+  propertyAppraisalsAsc,
   sumPresent,
   type DeptoAccountMarkAtYmd,
   type DeptoMortgageSheetRow,
@@ -55,7 +58,6 @@ import {
   mortgageAnalyticsMetaFromLedger,
   roundUf4,
 } from "./mortgagePaymentAnalytics.js";
-import { storedPairRatesOnOrBefore, storedPairRate } from "./rates.js";
 
 /** The depto property's identity (`accountIdentityKeys.ts`): what seeds its `property` role. */
 export { PROPERTY_ACCOUNT_IMPORT_KEY as DEPTO_PROPERTY_ACCOUNT_IMPORT_KEY } from "./accountIdentityKeys.js";
@@ -198,18 +200,23 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
     .all(propertyId) as PropertyPaymentJoinRow[];
   if (movements.length === 0) return [];
   for (const m of movements) assertDeptoLoanPaymentCurrencies(m);
+  const loanCurrency = movements[0]!.loan_currency;
+  const other = movements.find((m) => m.loan_currency !== loanCurrency);
+  if (other) {
+    throw new Error(`depto ledger: property ${propertyId} has loan payments in ${loanCurrency} and in ${other.loan_currency}`);
+  }
 
-  const appraisals = propertyAppraisalsUfAsc(propertyId);
+  const appraisals = propertyAppraisalsAsc(propertyId);
   if (appraisals.length === 0) {
     throw new Error(
-      `depto ledger: the property account ${propertyId} has no appraisal (no UF valuations row) — net equity cannot be derived`
+      `depto ledger: the property account ${propertyId} has no appraisal (no valuations row) — net equity cannot be derived`
     );
   }
-  const appraisalUfOnOrBefore = (ymd: string): number | null => {
-    let v: number | null = null;
+  const appraisalOnOrBefore = (ymd: string): { value: number; currency: string } | null => {
+    let v: { value: number; currency: string } | null = null;
     for (const a of appraisals) {
       if (a.as_of_date > ymd) break;
-      v = a.value_uf;
+      v = { value: a.value, currency: a.currency };
     }
     return v;
   };
@@ -217,11 +224,12 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
   // Pass 1 — base rows from loan_payments (+ per-row uf_daily for derivations).
   const base: DeptoMortgageSheetRow[] = movements.map((m) => {
     const p = m;
-    const ufDay = storedPairRate("uf", "clp", m.occurred_on)?.mid ?? null;
+    const ufDay = loanCurrencyClpRate(loanCurrency, m.occurred_on);
     const pagoClp = Math.abs(movementClpLegOrZero(m));
     const cruf = p.balance_after ?? null;
     const restanteClp = cruf != null && ufDay != null ? Math.round(cruf * ufDay) : null;
-    const viviendaUf = appraisalUfOnOrBefore(m.occurred_on);
+    const appraisal = appraisalOnOrBefore(m.occurred_on);
+    const viviendaUf = appraisal != null ? appraisalInLoanCurrency(appraisal, loanCurrency, m.occurred_on) : null;
     const vnuf = viviendaUf != null && cruf != null ? roundUf4(Math.max(0, viviendaUf - cruf)) : null;
     const amortClp = p.principal ?? null;
     const amortExtClp = p.extra_principal ?? null;
@@ -247,6 +255,7 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
         : null;
     return {
       cuota: p.cuota,
+      loan_currency: loanCurrency,
       occurred_on: m.occurred_on,
       pago_clp: pagoClp,
       pago_uf: ufDay != null && ufDay > 0 ? roundUf5(pagoClp / ufDay) : null,
@@ -265,6 +274,7 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
       pagado_neto_uf: null,
       delta_valor_neto_clp: null,
       valor_vivienda_uf: viviendaUf,
+      ...(appraisal != null && appraisal.currency !== loanCurrency ? { valor_vivienda_native: appraisal } : {}),
       valor_vivienda_clp:
         viviendaUf != null && ufDay != null ? Math.round(viviendaUf * ufDay) : null,
       min_uf: p.min_payment ?? null,
@@ -357,7 +367,7 @@ export function deptoAccountMarkClpAtYmd(accountId: number, asOfYmd: string): De
   const ledger = loadDeptoLedgerForProperty(propertyId);
   if (!ledger.length) return null;
   const dates = [asOfYmd] as const;
-  const ufMap = storedPairRatesOnOrBefore("uf", "clp", dates);
+  const ufMap = deptoLedgerClpRatesOnOrBefore(ledger, dates);
   const closeBy =
     categorySlug === "property"
       ? deptoPropertyCloseClpBySnapshotDates(dates, ledger, ufMap)

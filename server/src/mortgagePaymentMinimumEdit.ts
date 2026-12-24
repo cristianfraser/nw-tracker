@@ -45,7 +45,6 @@ export function editMortgagePaymentMinimum(loanAccountId: number, cuota: string,
   const label = cuota.trim();
   if (numericCuota(label) == null) throw new InputError(`Cuota ${label} has no minimum payment (only a regular cuota has one)`);
   if (!Number.isFinite(minLoan) || minLoan <= 0) throw new InputError("min_loan must be a positive number");
-  requireLoanCoins({ min_loan: minLoan });
 
   const legs = db
     .prepare(`SELECT ${loanPaymentRowSql()} FROM loan_payments p WHERE p.loan_account_id = ? AND p.cuota = ? ORDER BY p.leg`)
@@ -55,6 +54,7 @@ export function editMortgagePaymentMinimum(loanAccountId: number, cuota: string,
     throw new Error(`loan_payments: cuota ${label} of loan ${loanAccountId} must be one loan leg and one property leg, found ${legs.map((l) => l.leg).join(", ")}`);
   }
   const [loanLeg, propertyLeg] = legs as [LoanPaymentRow, LoanPaymentRow];
+  requireLoanCoins({ min_loan: minLoan }, loanLeg.loan_currency);
   if (loanLeg.origin !== propertyLeg.origin) {
     throw new Error(`loan_payments: the two legs of cuota ${label} of loan ${loanAccountId} name different origins`);
   }
@@ -85,7 +85,7 @@ export function editMortgagePaymentMinimum(loanAccountId: number, cuota: string,
         amortizacion_ext_clp: null,
         credito_restante_uf: need(row.credito_restante_uf, "balance after"),
       });
-      return loanPaymentColumnsFromPaymentRow(sheetRowToPaymentRow(computed.sheet));
+      return loanPaymentColumnsFromPaymentRow(sheetRowToPaymentRow(computed.sheet), computed.sheet.loan_currency);
     };
     const current = splitFor(loanLeg.min_payment);
     if (current.principal === loanLeg.principal && current.extra_principal === loanLeg.extra_principal) {

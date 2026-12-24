@@ -1,13 +1,12 @@
 import { isWholeCoin } from "nw-tracker-contracts/formats/money";
 import { InputError } from "./inputError.js";
-import { DEPTO_LOAN_CURRENCY, sumPresent, type DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
+import { deptoLedgerLoanCurrency, loanCurrencyClpRate, sumPresent, type DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import { currencyMinorDigits } from "./displayUnits.js";
 import {
   computeMortgagePaymentAnalytics,
   mortgageAnalyticsMetaFromLedger,
   roundUf4,
 } from "./mortgagePaymentAnalytics.js";
-import { storedPairRate } from "./rates.js";
 import type { MortgagePaymentInput } from "./mortgagePaymentTypes.js";
 
 export type { MortgagePaymentInput } from "./mortgagePaymentTypes.js";
@@ -37,8 +36,8 @@ export type MortgagePaymentComputeResult = {
  * A figure typed in the loan's currency (a minimum or maximum payment, a stated balance) is a whole
  * coin of it, as `loan_payments` stores it (migration 439): more decimals is a typo, refused here.
  */
-export function requireLoanCoins(figures: Readonly<Record<string, number | null>>): void {
-  const digits = currencyMinorDigits(DEPTO_LOAN_CURRENCY);
+export function requireLoanCoins(figures: Readonly<Record<string, number | null>>, loanCurrency: string): void {
+  const digits = currencyMinorDigits(loanCurrency);
   for (const [field, v] of Object.entries(figures)) {
     if (v != null && !isWholeCoin(v, digits)) {
       throw new InputError(`${field} must have at most ${digits} decimals (${v})`);
@@ -189,11 +188,11 @@ export function computeMortgagePaymentRow(
     );
   }
 
-  const ufRow = storedPairRate("uf", "clp", occurred_on);
-  if (!ufRow?.mid || !Number.isFinite(ufRow.mid)) {
-    throw new Error(`No UF rate in uf_daily on or before ${occurred_on}`);
+  const loanCurrency = deptoLedgerLoanCurrency(ledger);
+  const uf_clp_day = loanCurrencyClpRate(loanCurrency, occurred_on);
+  if (uf_clp_day == null || !Number.isFinite(uf_clp_day) || !(uf_clp_day > 0)) {
+    throw new Error(`No ${loanCurrency} rate on file on or before ${occurred_on}`);
   }
-  const uf_clp_day = ufRow.mid;
 
   const desgravamen_default_clp = defaultDesgravamenClp(balanceBeforeUf, uf_clp_day);
   const desgravamen_used_override =
@@ -225,7 +224,7 @@ export function computeMortgagePaymentRow(
   if (max_uf != null && max_uf <= 0) {
     throw new InputError("max_uf must be a positive number when provided");
   }
-  requireLoanCoins({ min_uf, max_uf, credito_restante_uf: rawInput.credito_restante_uf ?? null });
+  requireLoanCoins({ min_uf, max_uf, credito_restante_uf: rawInput.credito_restante_uf ?? null }, loanCurrency);
 
   let amortizacion_clp: number;
   let amortizacion_ext_clp: number;
@@ -340,6 +339,7 @@ export function computeMortgagePaymentRow(
   const sheetBase: DeptoMortgageSheetRow = {
     cuota,
     occurred_on,
+    loan_currency: loanCurrency,
     pago_clp,
     pago_uf,
     pct_dividendo: null,

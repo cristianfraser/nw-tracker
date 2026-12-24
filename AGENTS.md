@@ -133,6 +133,10 @@ found with `grep -rn` in `.claude/rules/`.
 
 - **There can be several properties and loans**: loop over `propertyLoanPairs()`, never assume one.
 - **`loan_payments` stores only what the bank states**; everything derived is computed at read.
+- **A loan is stated in the currency its `loan_payments` rows name, and a property in its appraisal's**: any currency
+  with a stored rate, the two need not match, and the UF is no special case. The ledger's `_uf` fields are in the loan's
+  currency and its `_clp` fields in pesos, whatever the names say. An appraisal in another currency than the loan's is
+  converted on each day read (`appraisalInLoanCurrency`), never once at its date. A cuota is still charged in pesos only.
 - **The ledger is a sequence of daily balances.** A prepayment that raises the balance fails; an ordinary cuota may
   raise it. Read a date's balance at that exact date, prepayments included: a month-end cutoff or a skipped prepayment
   drew false one-day jumps in equity and P/L.

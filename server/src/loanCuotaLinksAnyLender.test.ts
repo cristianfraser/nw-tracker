@@ -12,7 +12,7 @@ import { syncExpenseLinksInPieces, syncExpenseLinksNow } from "./expenseAssignme
 import { registerExpenseLinkSync } from "./expenseLinkSync.js";
 import { cachedFlowsExpenseLines } from "./flowsMortgageCarrying.js";
 import { INGEST_HANDLERS } from "./ingestHandlers.js";
-import { mortgageCardMatches } from "./mortgagePaymentCardMatch.js";
+import { checkMortgageCardMatches, mortgageCardMatches } from "./mortgagePaymentCardMatch.js";
 import { registerAccountsRoutes } from "./routes/accounts.js";
 import { registerDashboardRoutes } from "./routes/dashboard.js";
 import { registerFlowsRoutes } from "./routes/flows.js";
@@ -29,6 +29,8 @@ import { terminalErrorHandler } from "./terminalErrorHandler.js";
 const UF = 30_000;
 const UF_DAYS = ["1994-01-10", "1994-02-10", "1994-03-10", "1994-04-11", "1994-05-10"];
 const RATES_DAY = "1994-01-10";
+const DOLLAR_MOVES_DAY = "1994-03-01";
+const PESO_LOAN_TEXT = "CARGO CREDITO OTROBANCO VITESTLCL";
 const CUOTA_TEXT = "PAGO DIVIDENDO BANCO VITESTLCL";
 const OTHER_TEXT = "FERRETERIA VITESTLCL";
 
@@ -131,7 +133,7 @@ describe("a mortgage at any lender, added by hand", () => {
     }
     db.prepare(`DELETE FROM movements WHERE note LIKE '%VITESTLCL%'`).run();
     for (const d of insertedUf) db.prepare(`DELETE FROM uf_daily WHERE date = ?`).run(d);
-    db.prepare(`DELETE FROM fx_daily WHERE date = ?`).run(RATES_DAY);
+    db.prepare(`DELETE FROM fx_daily WHERE date IN (?, ?)`).run(RATES_DAY, DOLLAR_MOVES_DAY);
     db.prepare(`DELETE FROM eur_daily WHERE date = ?`).run(RATES_DAY);
     clearAggregationCache();
   });
@@ -141,7 +143,8 @@ describe("a mortgage at any lender, added by hand", () => {
     const early = await call<{ error: string }>("POST", "/api/real-estate/properties", {
       name: "Vitest LCL Antes",
       opened_on: "1993-12-01",
-      appraisal_loan: 100,
+      appraisal_currency: "uf",
+      appraisal: 100,
     });
     expect(early.status).toBe(400);
     expect(propertyLoanPairs()).toEqual([]);
@@ -152,8 +155,9 @@ describe("a mortgage at any lender, added by hand", () => {
     const made = await call<PropertyCreateResponse>("POST", "/api/real-estate/properties", {
       name: "Vitest LCL Casa",
       opened_on: "1994-01-10",
-      appraisal_loan: 5000,
-      loan: { name: "Banco Vitest LCL", balance_loan: 4000, equity_paid_pay: 30_000_000 },
+      appraisal_currency: "uf",
+      appraisal: 5000,
+      loan: { name: "Banco Vitest LCL", currency: "uf", balance_loan: 4000, equity_paid_pay: 30_000_000 },
     });
     expect(made.status, JSON.stringify(made.json)).toBe(201);
     propertyId = made.json.property_account_id;
@@ -276,16 +280,31 @@ describe("a mortgage at any lender, added by hand", () => {
     const second = await call<PropertyCreateResponse>("POST", "/api/real-estate/properties", {
       name: "Vitest LCL Casa",
       opened_on: "1994-01-10",
-      appraisal_loan: 3000,
-      loan: { name: "Otro Banco Vitest LCL", balance_loan: 2000, equity_paid_pay: 30_000_000 },
+      // Valued in dollars, with a loan stated in pesos: neither currency is the UF.
+      appraisal_currency: "usd",
+      appraisal: 100_000,
+      loan: { name: "Otro Banco Vitest LCL", currency: "clp", balance_loan: 30_000_000, equity_paid_pay: 10_000_000 },
     });
-    expect(second.status).toBe(201);
+    expect(second.status, JSON.stringify(second.json)).toBe(201);
     secondPropertyId = second.json.property_account_id;
     secondLoanId = second.json.loan_account_id ?? 0;
+    clearAggregationCache();
+    // The dollar appraisal reads in the loan's pesos at the day's rate (400 a dollar).
+    expect(loadDeptoLedgerForProperty(secondPropertyId).map((r) => [r.loan_currency, r.credito_restante_uf, r.valor_vivienda_uf])).toEqual([
+      ["clp", 30_000_000, 40_000_000],
+    ]);
+    expect(deptoAccountMarkClpAtYmd(secondLoanId, "1994-01-10")?.value_clp).toBe(30_000_000);
+    expect(deptoAccountMarkClpAtYmd(secondPropertyId, "1994-01-10")?.value_clp).toBe(10_000_000);
+    // A dearer dollar raises the property's value; what is owed in pesos stays.
+    db.prepare(`INSERT INTO fx_daily (date, clp_per_usd) VALUES (?, 420)`).run(DOLLAR_MOVES_DAY);
+    clearAggregationCache();
+    expect(deptoAccountMarkClpAtYmd(secondPropertyId, DOLLAR_MOVES_DAY)?.value_clp).toBe(12_000_000);
+    expect(deptoAccountMarkClpAtYmd(secondLoanId, DOLLAR_MOVES_DAY)?.value_clp).toBe(30_000_000);
     const bare = await call<PropertyCreateResponse>("POST", "/api/real-estate/properties", {
       name: "Vitest LCL Terreno",
       opened_on: "1994-01-10",
-      appraisal_loan: 900,
+      appraisal_currency: "uf",
+      appraisal: 900,
     });
     expect(bare.status).toBe(201);
     bareProperty = bare.json.property_account_id;
@@ -318,5 +337,59 @@ describe("a mortgage at any lender, added by hand", () => {
       expect(res.status, `${path}: ${(await res.text()).slice(0, 300)}`).toBe(200);
     }
     // Twelve page builds from a cold cache, beside the other files of the fork.
+  }, 60_000);
+
+  it("a loan known only by its bank payments: tied and waiting, the ledger unmoved until a cuota's detail is entered", async () => {
+    if (skip) return;
+    // No lender mail and no portal: the peso loan's cuotas reach the app as checking debits only.
+    await importDebits("vitest-lcl-3.xlsx", "1994-05-15", [
+      { date: "1994-04-11", text: `${PESO_LOAN_TEXT} 0007`, amount: 400_000 },
+      { date: "1994-05-10", text: `${PESO_LOAN_TEXT} 0008`, amount: 400_000 },
+    ]);
+    const path = `/api/accounts/${secondLoanId}`;
+    const found = await call<{ lines: LoanCuotaCandidateLine[] }>("GET", `${path}/loan-cuota-candidates?q=otrobanco`);
+    const made = await call<LoanCuotaMatcherResult>("POST", `${path}/loan-cuota-matchers`, { purchase_key: found.json.lines[0]!.purchase_key });
+    expect(made.status).toBe(201);
+    clearAggregationCache();
+    const tied = (await call<LoanCuotaLinksResponse>("GET", `${path}/loan-cuota-links`)).json;
+    expect(tied.linked.map((l) => [l.date, l.amount.value, l.cuota])).toEqual([
+      ["1994-05-10", 400_000, null],
+      ["1994-04-11", 400_000, null],
+    ]);
+    // Who was paid is known; the split is not, so nothing is derived: the balance and the equity stay.
+    expect(loadDeptoLedgerForProperty(secondPropertyId).map((r) => r.cuota)).toEqual(["pie"]);
+    expect(deptoAccountMarkClpAtYmd(secondLoanId, "1994-05-10")?.value_clp).toBe(30_000_000);
+    // Each debit is a whole expense meanwhile: no part of it is set aside as saving.
+    const debits = cachedFlowsExpenseLines().filter((l) => (l.merchant ?? "").includes(PESO_LOAN_TEXT));
+    expect(debits.map((l) => l.expense_deposit_links ?? [])).toEqual([[], []]);
+    const waiting = mortgageCardMatches(secondLoanId);
+    expect(waiting.payments).toEqual([]);
+    expect(waiting.unmatched_lines.map((l) => [l.date, l.amount_clp])).toEqual([
+      ["1994-04-11", 400_000],
+      ["1994-05-10", 400_000],
+    ]);
+    // The nightly check holds a tied debit to a deadline: with no detail entered it fails the step
+    // (April's debit is already older than the days the check looks back).
+    const nightly = checkMortgageCardMatches("1994-05-30");
+    expect(nightly.ok).toBe(false);
+    expect(nightly.report.filter((line) => line.includes(PESO_LOAN_TEXT) && line.includes("no cuota in the ledger")).length).toBe(1);
+
+    // The detail of April's cuota, typed from the lender's statement, in the loan's own pesos.
+    const logged = await call<unknown>("POST", `${path}/mortgage-payments`, {
+      occurred_on: "1994-04-11",
+      pago_pay: 400_000,
+      interes_pay: 150_000,
+      incendio_pay: 5_000,
+      desgravamen_pay: 5_000,
+      cuota: "1",
+      min_loan: 400_000,
+      credito_restante_loan: 29_760_000,
+    });
+    expect(logged.status, JSON.stringify(logged.json)).toBe(201);
+    clearAggregationCache();
+    expect(deptoAccountMarkClpAtYmd(secondLoanId, "1994-05-10")?.value_clp).toBe(29_760_000);
+    const after = mortgageCardMatches(secondLoanId);
+    expect(after.payments.map((p) => [p.cuota, p.status, p.line?.amount_clp])).toEqual([["1", "matched", 400_000]]);
+    expect(after.unmatched_lines.map((l) => l.date)).toEqual(["1994-05-10"]);
   }, 60_000);
 });

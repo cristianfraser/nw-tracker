@@ -10,7 +10,7 @@ import { accountBucketKindSlug } from "./accountBucket.js";
 import { accountRowForId } from "./accountRowForMovement.js";
 import type { MortgagePaymentCreateSchema, MortgagePaymentPreviewResponse } from "nw-tracker-contracts/dto";
 import {
-  DEPTO_LOAN_CURRENCY,
+  deptoLedgerLoanCurrency,
   DEPTO_PAYMENT_CURRENCY,
   deptoPaymentHumanNote,
   insertLoanPaymentRow,
@@ -44,7 +44,7 @@ export function mortgagePaymentCreateSchemaForAccount(
   if (ledger.length === 0) return null;
   return {
     next_cuota: suggestNextMortgageCuota(ledger),
-    loan_currency: DEPTO_LOAN_CURRENCY,
+    loan_currency: deptoLedgerLoanCurrency(ledger),
     payment_currency: DEPTO_PAYMENT_CURRENCY,
     default_incendio_pay: defaultIncendioClpFromLedger(ledger),
   };
@@ -100,7 +100,7 @@ export function previewMortgagePayment(
       ...(input.amortizacion_ext_clp !== undefined ? { amortizacion_ext_pay: input.amortizacion_ext_clp } : {}),
       ...(input.credito_restante_uf !== undefined ? { credito_restante_loan: input.credito_restante_uf } : {}),
     },
-    loan_currency: DEPTO_LOAN_CURRENCY,
+    loan_currency: computed.sheet.loan_currency,
     payment_currency: DEPTO_PAYMENT_CURRENCY,
     desgravamen_default_pay: computed.desgravamen_default_clp,
     desgravamen_used_override: computed.desgravamen_used_override,
@@ -149,7 +149,7 @@ export function commitMortgagePayment(
   }
 
   const paymentRow = sheetRowToPaymentRow(sheet);
-  const paymentCols = loanPaymentColumnsFromPaymentRow(paymentRow);
+  const paymentCols = loanPaymentColumnsFromPaymentRow(paymentRow, sheet.loan_currency);
   const mortgageFlowKind = mortgageFlowKindFromCuota(cuota);
 
   const tx = db.transaction(() => {

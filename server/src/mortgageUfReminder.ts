@@ -270,6 +270,13 @@ export function buildMortgageUfReminder(
     ufByYmd: new Map<string, number>(),
   } satisfies MortgageUfReminderDecisionInput;
   if (masterId == null) return hidden("no_cc_mortgage_line", emptyWindow);
+  // The reminder times a payment by the UF's daily move: a loan stated in another currency has no such day to pick.
+  if (loanAccountId != null) {
+    const stated = db
+      .prepare(`SELECT DISTINCT loan_currency FROM loan_payments WHERE loan_account_id = ?`)
+      .all(loanAccountId) as { loan_currency: string }[];
+    if (stated.some((r) => r.loan_currency !== "uf")) return hidden("not_qualified", emptyWindow); // convention-ok: this reminder is about the UF itself
+  }
 
   const card_last4 = cardLast4ForAccount(masterId);
 

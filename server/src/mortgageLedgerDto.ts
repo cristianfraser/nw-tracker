@@ -15,7 +15,6 @@ import type {
   MortgagePaymentCardMatch as MortgagePaymentCardMatchDto,
 } from "nw-tracker-contracts/dto";
 import {
-  DEPTO_LOAN_CURRENCY,
   DEPTO_PAYMENT_CURRENCY,
   mortgageMetaFromSheetRows,
   type DeptoMortgageCsvMeta,
@@ -43,7 +42,7 @@ export function mortgageLedgerRowDto(r: DeptoMortgageSheetRow): MortgageLedgerRo
   return {
     cuota: r.cuota,
     occurred_on: r.occurred_on,
-    loan_currency: DEPTO_LOAN_CURRENCY,
+    loan_currency: r.loan_currency,
     payment_currency: DEPTO_PAYMENT_CURRENCY,
     pago_pay: r.pago_clp,
     pago_loan: r.pago_uf,
@@ -97,7 +96,7 @@ export function mortgageLedgerRowDto(r: DeptoMortgageSheetRow): MortgageLedgerRo
 
 export function mortgageLedgerMetaDto(m: DeptoMortgageCsvMeta): AccountMortgageLedgerMeta {
   return {
-    loan_currency: DEPTO_LOAN_CURRENCY,
+    loan_currency: m.loan_currency,
     payment_currency: DEPTO_PAYMENT_CURRENCY,
     valor_vivienda_loan: m.valor_vivienda_uf,
     hipoteca_tras_pie_loan: m.hipoteca_tras_pie_uf,
@@ -111,7 +110,7 @@ export function paymentScenarioRowDto(r: DeptoPaymentScenarioRow): PaymentScenar
   return {
     occurred_on: r.occurred_on,
     cuota: r.cuota,
-    loan_currency: DEPTO_LOAN_CURRENCY,
+    loan_currency: r.loan_currency,
     payment_currency: DEPTO_PAYMENT_CURRENCY,
     min_payment_loan: r.min_payment_uf,
     min_payment_pay: r.min_payment_clp,

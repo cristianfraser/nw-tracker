@@ -1,11 +1,11 @@
 import { isHomeCurrency } from "./displayUnits.js";
 import { accountIsDebt, accountProfile } from "./accountProfile.js";
-import { convertCurrency, type CurrencyCode, storedPairRate, storedPairRatesOnOrBefore } from "./rates.js";
+import { convertCurrency, type CurrencyCode, storedPairRate, } from "./rates.js";
 import { deptoLedgerForAccount } from "./deptoLedgerFromMovements.js";
 import { loanAccountIdOfProperty } from "./accountRoles.js";
 import { accountChartInactive } from "./accountChartInactive.js";
 import { accountIdsInPortfolioGroup, withPortfolioGroupIndex } from "./portfolioGroupTree.js";
-import { deptoMortgageBalanceClpBySnapshotDates } from "./deptoDividendosLedger.js";
+import { deptoMortgageBalanceClpBySnapshotDates, deptoLedgerClpRatesOnOrBefore } from "./deptoDividendosLedger.js";
 import { accountBucketKindSlug } from "./accountBucket.js";
 import { accountCountsTowardGroupTotals } from "./accountGroupTotals.js";
 import {
@@ -1212,10 +1212,9 @@ function getGroupValuationTimeseriesInnerUncached(
     const overlayIds = deptoOverlayPropertyIds(propertyRows.map((r) => r.account_id));
     const several = overlayIds.length > 1;
     const dateStrsAsc = accounts_in_group.points.map((p) => String(p.as_of_date));
-    const ufClpByDate = overlayIds.length ? storedPairRatesOnOrBefore("uf", "clp", dateStrsAsc) : new Map<string, number>();
     overlayIds.forEach((propertyId, i) => {
       const ledger = deptoLedgerForAccount(propertyId);
-      const mortgageClpByDate = deptoMortgageBalanceClpBySnapshotDates(dateStrsAsc, ledger, ufClpByDate);
+      const mortgageClpByDate = deptoMortgageBalanceClpBySnapshotDates(dateStrsAsc, ledger, deptoLedgerClpRatesOnOrBefore(ledger, dateStrsAsc));
       const ids = deptoOverlayLineIds(propertyId, i === 0);
       const labels = deptoOverlayLabels(propertyId, several);
       // Gross value = the property line's own point (equity, live today included) + the
