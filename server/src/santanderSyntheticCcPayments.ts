@@ -14,6 +14,12 @@
  * (`bankDataCoverage.ts`): the receipt's debit is then known not to be there. Until they do (no daily
  * listing, a cartola not mailed yet or refused) it is merely unconfirmed.
  *
+ * Until a bank document confirms it, the transfer is the app's knowledge and not the bank's: it counts
+ * in the account's balance from its payment day, and in nothing that is held to a bank document
+ * ({@link bankListedSql}), because nobody knows yet which day the bank files it on. A payment made
+ * on a cartola's closing day is posted in the next cartola; counted on its payment day it would put
+ * the ledger off both.
+ *
  * Twin of `fintualSyntheticRetiros.ts`, and a leaf module for the same reason: the checking
  * importers depend on it without a cycle.
  */
@@ -28,6 +34,16 @@ import {
 } from "./fintualSyntheticRetiros.js";
 
 export type SyntheticCcPaymentConfirmSource = SyntheticRetiroConfirmSource;
+
+/**
+ * SQL condition on movement `alias`: the bank's documents may hold it. False only for a payment
+ * written from its receipt that no bank document has confirmed yet. Every sum compared with a bank
+ * document's printed balance carries it (`checkingCartolaBalances.ts`).
+ */
+export function bankListedSql(alias: string): string {
+  return `NOT EXISTS (SELECT 1 FROM santander_synthetic_cc_payment_transfers unconfirmed
+                      WHERE unconfirmed.movement_id = ${alias}.id AND unconfirmed.confirmed_on IS NULL)`;
+}
 
 export function recordSyntheticCcPaymentTransfer(
   movementId: number,

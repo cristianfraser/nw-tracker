@@ -7,10 +7,12 @@
  * nightly daily bank session). Each synthesis is recorded here; when the bank's own listing of
  * the credit shows up, the checking importers skip it as `superseded_by_transfer`
  * (`findMatchingInternalTransferLegId`) and stamp the confirmation — the skip inserts nothing,
- * so the stamp is the only trace that the bank really paid. A row still unconfirmed after the
- * posting window means the promised wire never appeared in any bank feed: without an alert the
- * phantom credit would be silently absorbed into the next checking-anchor re-derivation
- * instead of failing loudly.
+ * so the stamp is the only trace that the bank really paid. A row still unconfirmed is overdue only
+ * once the destination account's own bank documents answer for the whole posting window
+ * (`bankDataCoverage.ts`): the promised wire is then known not to be there, and without the alert
+ * the phantom credit would stand in the account's balance. Until they do (no daily listing, a
+ * cartola not mailed yet or refused) it is merely unconfirmed, as a card payment written from its
+ * receipt is (`santanderSyntheticCcPayments.ts`).
  *
  * Deliberately a leaf module (db + calendar helpers only) so the checking importers can depend
  * on it without a cycle — same rule as ccStatementFingerprint.ts.
@@ -19,7 +21,7 @@ import { minorAmountSql } from "./moneySql.js";
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
 import { HOME_CURRENCY, toMinorIn } from "./displayUnits.js";
-import { documentLateOn } from "./documentLateDays.js";
+import { bankDocumentsCover } from "./bankDataCoverage.js";
 import { nextChileBusinessDayYmd } from "./marketHolidays.js";
 
 export type SyntheticRetiroConfirmSource = "ultimos_xlsx" | "cartola";
@@ -101,29 +103,10 @@ export type OverdueSyntheticRetiro = {
 };
 
 /**
- * Last day the bank's own document may confirm a synthesized retiro paid into `toAccountId`. An
- * account with a daily listing (the corriente) answers within the posting window; an account whose
- * only document is its monthly cartola (the cuenta vista) is on time until that cartola is late
- * (`documentLateOn`, the day the late-document check notifies), because nothing earlier can confirm it.
+ * Synthesized retiros past the posting deadline whose credit is in none of the destination account's
+ * bank documents, although those cover every day it could have posted on.
  */
-export function syntheticRetiroDeadlineYmd(
-  paidOnYmd: string,
-  toAccountId: number,
-  cartolaOnlyAccountIds: ReadonlySet<number>
-): string | null {
-  if (cartolaOnlyAccountIds.has(toAccountId)) return documentLateOn("cuenta_vista_cartola", paidOnYmd.slice(0, 7));
-  return syntheticRetiroConfirmationDeadlineYmd(paidOnYmd);
-}
-
-/**
- * `cartolaOnlyAccountIds` are the destination accounts that have no daily listing, so only their
- * monthly cartola can confirm a synthesis (the cuenta vista); the caller names them.
- */
-export function listOverdueUnconfirmedSyntheticRetiros(
-  todayYmd: string,
-  cartolaOnlyAccountIds: ReadonlySet<number>,
-  dbHandle: Database = db
-): OverdueSyntheticRetiro[] {
+export function listOverdueUnconfirmedSyntheticRetiros(todayYmd: string, dbHandle: Database = db): OverdueSyntheticRetiro[] {
   const rows = dbHandle
     .prepare(
       `SELECT s.movement_id, s.message_id, ${minorAmountSql("s.amount_clp_minor", "'clp'")} AS amount_clp, s.paid_on, m.to_account_id
@@ -132,11 +115,11 @@ export function listOverdueUnconfirmedSyntheticRetiros(
        WHERE s.confirmed_on IS NULL
        ORDER BY s.paid_on, s.movement_id`
     )
-    .all() as (Omit<OverdueSyntheticRetiro, "deadline"> & { to_account_id: number })[];
-  return rows
-    .map(({ to_account_id, ...r }) => ({
-      ...r,
-      deadline: syntheticRetiroDeadlineYmd(r.paid_on, to_account_id, cartolaOnlyAccountIds),
-    }))
-    .filter((r) => r.deadline == null || todayYmd > r.deadline);
+    .all() as (Omit<OverdueSyntheticRetiro, "deadline"> & { to_account_id: number | null })[];
+  return rows.flatMap(({ to_account_id, ...r }) => {
+    if (to_account_id == null) throw new Error(`synthesized retiro ${r.movement_id} has no destination account: it is a transfer by construction`);
+    const deadline = syntheticRetiroConfirmationDeadlineYmd(r.paid_on);
+    const overdue = deadline == null || (todayYmd > deadline && bankDocumentsCover(to_account_id, r.paid_on, deadline, dbHandle));
+    return overdue ? [{ ...r, deadline }] : [];
+  });
 }

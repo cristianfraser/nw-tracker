@@ -79,6 +79,7 @@ function input(rows: ListingPlanRow[], lines: ListingPlanFileLine[], opts: Parti
     proved_currencies: new Set(["clp"]),
     window_days: 4,
     planted_window: { daysBefore: 0, daysAfter: 3 },
+    other_payments: [],
     paste: false,
     restates: true,
     relist: null,
@@ -358,6 +359,25 @@ describe("listing line planner", () => {
     expect(outcomes(c)).toEqual(["skip:recurring_pending", "restate:96:exact_key"]);
     expect(c.folds).toEqual([{ from_line_id: 95, into_line_id: 96, reason: "recurring_pending", entry: "seguro" }]);
     expect(c.unpaired_line_ids).toEqual([]);
+  });
+
+  it("a payment being planted that a statement already bills (pass 3c): one line holds one payment", () => {
+    const planting = (date: string): ListingPlanRow => ({ ...row(date, "PAGO", -50_000, { role: "credit" }), payment_like: true });
+    const billed = (id: number, date: string) => fileLine(id, date, "MONTO CANCELADO", -50_000, { source: "statement", in_window: false, role: "credit" });
+    const plan = (rows: ListingPlanRow[], lines: ListingPlanFileLine[], other: ListingLinePlanInput["other_payments"] = []) =>
+      outcomes(planListingLines(input(rows, lines, { restates: false, other_payments: other })));
+    expect(plan([planting("2026-11-20")], [billed(60, "2026-11-22")])).toEqual(["skip:statement_line"]);
+    // Another payment of the money, made first, is the line's; the one being planted has none.
+    const earlier = { currency: "clp", amount: 50_000, paid_on: "2026-11-19" };
+    expect(plan([planting("2026-11-20")], [billed(60, "2026-11-22")], [earlier])).toEqual(["insert"]);
+    expect(plan([planting("2026-11-20")], [billed(60, "2026-11-19"), billed(61, "2026-11-22")], [earlier])).toEqual(["skip:statement_line"]);
+    // The other payment still has its own planted line: the statement's line is free.
+    const ownLine = fileLine(62, "2026-11-19", "PAGO", -50_000, { role: "planted_payment", planted_payment: earlier });
+    expect(plan([planting("2026-11-20")], [billed(60, "2026-11-22"), ownLine], [earlier])).toEqual(["skip:statement_line"]);
+    // A payment too far before the line, or of other money, takes nothing.
+    expect(plan([planting("2026-11-20")], [billed(60, "2026-11-22")], [{ ...earlier, paid_on: "2026-11-10" }, { ...earlier, amount: 40_000 }])).toEqual(["skip:statement_line"]);
+    // Two rows of one planting and one line: the line takes one.
+    expect(plan([planting("2026-11-20"), planting("2026-11-21")], [billed(60, "2026-11-22")])).toEqual(["skip:statement_line", "insert"]);
   });
 
   it("a payment planted after the bank listed it (pass 4d): the planted line folds into the bank's own line", () => {

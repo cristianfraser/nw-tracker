@@ -6,8 +6,8 @@ import {
   listOverdueUnconfirmedSyntheticRetiros,
   recordSyntheticRetiroTransfer,
   syntheticRetiroConfirmationDeadlineYmd,
-  syntheticRetiroDeadlineYmd,
 } from "./fintualSyntheticRetiros.js";
+import { recordBankListingRead } from "./bankDataCoverage.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
 import { importCheckingCartola } from "./checkingCartolaImport.js";
 import type { ParsedCheckingCartola } from "./checkingCartolaParse.js";
@@ -25,6 +25,8 @@ describe("fintualSyntheticRetiros", () => {
       db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
     }
     for (const id of createdAccounts.splice(0)) {
+      db.prepare(`DELETE FROM bank_listing_reads WHERE account_id = ?`).run(id);
+      db.prepare(`DELETE FROM checking_cartola_imports WHERE account_id = ?`).run(id);
       db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
     }
   });
@@ -58,7 +60,7 @@ describe("fintualSyntheticRetiros", () => {
     expect(syntheticRetiroConfirmationDeadlineYmd("2026-08-21")).toBe("2026-08-25"); // Fri → Tue, weekend skipped
   });
 
-  it("lists a synthesis as overdue only once its deadline passed and it is unconfirmed", () => {
+  it("with a daily listing: overdue once its deadline passed, the listing answers for every day and it is unconfirmed", () => {
     const goal = mkAccount("vitest synth goal A");
     const bank = mkAccount("vitest synth bank A");
     if (goal == null || bank == null) return;
@@ -66,10 +68,12 @@ describe("fintualSyntheticRetiros", () => {
     const messageId = `vitest-overdue-${Date.now()}`;
     recordSyntheticRetiroTransfer(movementId, messageId, 987001, "2026-08-10");
 
-    const overdueOf = (today: string) =>
-      listOverdueUnconfirmedSyntheticRetiros(today, new Set()).filter((o) => o.movement_id === movementId);
-    // Paid Monday the 10th → deadline Wednesday the 12th: on time through the deadline day.
-    expect(overdueOf("2026-08-12")).toHaveLength(0);
+    const overdueOf = (today: string) => listOverdueUnconfirmedSyntheticRetiros(today).filter((o) => o.movement_id === movementId);
+    // Paid Monday the 10th → deadline Wednesday the 12th. The listing has only been read through the 11th.
+    for (const day of ["2026-08-10", "2026-08-11"]) recordBankListingRead(bank, day, []);
+    expect(overdueOf("2026-08-13")).toHaveLength(0);
+    recordBankListingRead(bank, "2026-08-12", []);
+    expect(overdueOf("2026-08-12")).toHaveLength(0); // on time through the deadline day
     expect(overdueOf("2026-08-13")).toHaveLength(1);
     expect(overdueOf("2026-08-13")[0]).toMatchObject({
       message_id: messageId,
@@ -81,23 +85,23 @@ describe("fintualSyntheticRetiros", () => {
     expect(overdueOf("2026-08-13")).toHaveLength(0);
   });
 
-  it("waits for the monthly cartola when the retiro went to an account with no daily listing", () => {
+  it("into an account with no bank feed: silent until its cartolas cover the posting days, overdue when they omit it", () => {
     const goal = mkAccount("vitest synth goal V");
-    const vista = mkAccount("vitest synth vista V");
-    if (goal == null || vista == null) return;
-    const movementId = mkTransfer(goal, vista, 987003, "2026-11-27");
+    const bank = mkAccount("vitest synth bank V");
+    if (goal == null || bank == null) return;
+    // Paid Friday 2026-11-27 → deadline Tuesday 12-01: the window needs November's and December's cartolas.
+    const movementId = mkTransfer(goal, bank, 987003, "2026-11-27");
     recordSyntheticRetiroTransfer(movementId, `vitest-vista-${Date.now()}`, 987003, "2026-11-27");
-    const cartolaOnly = new Set([vista]);
+    const overdueOf = (today: string) => listOverdueUnconfirmedSyntheticRetiros(today).filter((o) => o.movement_id === movementId);
+    const cartola = (month: string, from: string, to: string) =>
+      db.prepare(`INSERT INTO checking_cartola_imports (account_id, period_month, source_file, period_from, period_to) VALUES (?, ?, 'vitest-synth-retiro.pdf', ?, ?)`).run(bank, month, from, to);
 
-    expect(syntheticRetiroDeadlineYmd("2026-11-27", vista, cartolaOnly)).toBe("2026-12-25"); // the November cartola is late from the 25th
-    expect(syntheticRetiroDeadlineYmd("2026-11-27", goal, cartolaOnly)).toBe("2026-12-01"); // a daily-listing account: 2 business days
-    const overdueOf = (today: string) =>
-      listOverdueUnconfirmedSyntheticRetiros(today, cartolaOnly).filter((o) => o.movement_id === movementId);
-    expect(overdueOf("2026-12-25")).toHaveLength(0);
-    expect(overdueOf("2026-12-26")).toHaveLength(1);
-    // Without naming the account as cartola-only the 2-business-day rule would already flag it.
-    expect(listOverdueUnconfirmedSyntheticRetiros("2026-12-02", new Set()).filter((o) => o.movement_id === movementId)).toHaveLength(1);
-    expect(overdueOf("2026-12-02")).toHaveLength(0);
+    expect(overdueOf("2099-01-05")).toHaveLength(0); // no bank document at all: nothing says the wire is missing
+    cartola("2026-11", "2026-10-30", "2026-11-30");
+    expect(overdueOf("2099-01-05")).toHaveLength(0); // it can still post on 12-01
+    cartola("2026-12", "2026-11-30", "2026-12-31");
+    expect(overdueOf("2099-01-05")).toHaveLength(1);
+    expect(overdueOf("2026-12-01")).toHaveLength(0);
   });
 
   it("keeps the first confirmation stamp", () => {

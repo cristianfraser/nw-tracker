@@ -20,6 +20,7 @@ import {
 } from "./movementTransfer.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPostings.js";
 import type { MovementClpDeltaRow, MovementTransferRow } from "./movementTransfer.js";
+import { bankListedSql } from "./santanderSyntheticCcPayments.js";
 import { cartolaClosingDay } from "./checkingCartolaMonthBounds.js";
 import { yearMonthNumbers } from "./requireAt.js";
 
@@ -75,7 +76,9 @@ export function checkingMovementBalanceAtMonthEnd(
 /**
  * Running CLP balance through `asOfYmd` by the bank's posting day — the frame of a cartola.
  * Anchor rows included (they are part of the balance); same signed, transfer-aware accounting
- * as `sumClpThroughDate`.
+ * as `sumClpThroughDate`. A payment known only from its receipt is left out until a bank document
+ * confirms it (`bankListedSql`), here and in {@link nonAnchorClpFlowTotals}: its posting day is
+ * not known yet, so only the display balance counts it.
  */
 export function sumClpThroughBankPostedDate(
   accountId: number,
@@ -87,7 +90,8 @@ export function sumClpThroughBankPostedDate(
       `SELECT m.account_id, m.from_account_id, m.to_account_id, ${MOVEMENT_AMOUNT_COLUMNS_SQL}, m.flow_kind
        FROM movements m ${BANK_POSTING_JOIN_SQL}
        WHERE (m.account_id = ? OR m.from_account_id = ? OR m.to_account_id = ?)
-         AND ${BANK_POSTED_ON_SQL} <= ?`
+         AND ${BANK_POSTED_ON_SQL} <= ?
+         AND ${bankListedSql("m")}`
     )
     .all(accountId, accountId, accountId, accountId, asOfYmd) as MovementClpDeltaRow[];
   let total = 0;
@@ -320,7 +324,8 @@ export function nonAnchorClpFlowTotals(
        FROM movements m ${BANK_POSTING_JOIN_SQL}
        WHERE (m.account_id = ? OR m.from_account_id = ? OR m.to_account_id = ?)
          AND ${dateSql}
-         AND ${movementNotAnchorSql("m")}`
+         AND ${movementNotAnchorSql("m")}
+         AND ${bankListedSql("m")}`
     )
     .all(accountId, accountId, accountId, accountId, ...dateParams) as MovementTransferRow[];
   let deposits = 0;

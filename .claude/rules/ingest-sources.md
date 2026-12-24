@@ -69,10 +69,19 @@ paths:
   - **A payment is written from its receipt only when made after the last day the paying account's bank documents settle**
     (`bankDocumentsSettledThrough`), or when the account has none. A cartola settles through its closing day, a listing
     only through the day before it was read, so a payment made today is always written at once. On a settled day the
-    documents already say what the ledger holds, so a debit they lack comes with a missing or later one, and writing it
-    would make the next cartola refuse. The receipt then waits staged and is sent on every run; a wait of over five days
-    is a notice per payment month, never a failure. A receipt whose statement will never come is moved to `imported/` by
-    hand.
+    documents already say what the ledger holds, so a debit they lack comes with a missing or later one, and later
+    balances on file may already include it: written, it would show twice. The receipt then waits staged and is sent on
+    every run; a wait of over five days is a notice per payment month, never a failure. A receipt whose statement will
+    never come is moved to `imported/` by hand.
+  - **A payment written from a receipt counts in the shown balance at once, and in no sum held to a bank document until
+    one confirms it** (`bankListedSql`): the bank may file it in the next cartola, and counted on its payment day it
+    made both cartolas refuse. A new sum compared with a printed balance must carry that condition.
+  - **A payment already on file as a transfer to the receipt's card is that payment** (`paymentTransfersOnFile`): the
+    mirror converter may have taken its debit first, under a statement header's day. The receipt then writes nothing and
+    does not wait. It never moves a converted pair or a hand-entered payment, whose day is their link to the card's
+    record; without this it waited for ever, or wrote the payment a second time on an account with no bank document.
+  - **A payment day in a year before the holiday calendar starts is matched in calendar days**
+    (`bankDateInPostingWindowOf`): an unlisted holiday reads as a working day and would end the window too early.
   - **A payment written from a receipt is overdue only once the paying account's bank documents cover its two business
     days** (`bankDocumentsCover`, which does count a listing's read day): an account with no daily listing waits
     for its cartola, and a missing cartola raises nothing here.
@@ -181,7 +190,8 @@ paths:
   - Every pairing is rebuilt from the stored notices on each settle, so nothing may depend on what a send carried. The mail
     step only prints what the settle finds; the settle step is the one that fails.
   - **A fresh transfer the bank has not listed is written from its mail**, once per mail even if the row is deleted later.
-    The bank's row then confirms it instead of adding a second one; unlisted after two business days it fails the step.
+    The bank's row then confirms it instead of adding a second one; it fails the step only once the account's bank documents cover its two
+    business days and do not list it («Payments known before the bank lists them»).
   - Such a row's note names the sender, not the RUT, so `propose-card-reimbursements.ts --payer-note-token` must use the
     name.
   - A card payment is never written from here: payment receipts do that.
@@ -524,12 +534,16 @@ paths:
   posting day, which the cartola checks read. A listing row dated after today is therefore correct data: the decoder sends
   the bank's date as it is, and the server alone decides the stored day (`bank_account.movements`).
 - **The receipt's planted card line is byte-identical to the feed's row**, so the two pair by key; a test holds both
-  builders together. A payment a statement on file already bills plants nothing. Any other planted payment is restated by
+  builders together. A payment a statement on file already bills plants nothing; a statement line holds
+  one payment, so the card's other payments of that money take their lines first (pass 3c, by the transfers into the
+  card). Any other planted payment is restated by
   currency, amount and day, never by wording (`ccPlantedPayments.ts`), and an ambiguous one pairs nothing.
 - **A payment with no receipt mail** (a branch, the dollar account) is entered with `npm run cc:manual-payment -w nw-tracker-ingest -- --from=<id> --card=<id> --amount=<n> --currency=clp|usd --date=YYYY-MM-DD [--transfer=<movement id>]`. Running it twice changes nothing.
-- **An assumed payment the bank does not confirm in time fails its check**: five business days for one entered by hand;
-  a receipt's also needs the bank's documents to cover its days (`card.payment_receipt`). Fintual withdrawals and transfer
-  notices check no coverage.
+- **An assumed movement the bank does not confirm in time fails its check**: five business days for a payment entered by
+  hand. One written from mail (a card payment's receipt, a Fintual withdrawal, a transfer notice) is overdue only once its
+  account's own bank documents cover every day from the event through its two business days and still do not list it
+  (`bankDocumentsCover`): without a daily listing that is the cartola of those days, and an install with no bank feed
+  would otherwise fail on every run.
 
 **Bank listings and checks**
 
@@ -660,7 +674,8 @@ paths:
   credit lands.
   - The destination is the account number the mail prints; none, or an unknown one, is `requires_manual`.
   - The credit is searched from the payment day on, never before: a wire cannot post before it is paid.
-  - One the bank does not confirm in time fails the step, because the phantom credit would make the next cartola refuse.
+  - One the destination account's bank documents cover and do not list fails the step, because the phantom credit would
+    make the next cartola refuse («Payments known before the bank lists them»).
   - Paid to the Fintual balance («quedaron disponibles para invertir en Fintual») it goes goal → «Fintual CLP», with no
     synthesis record.
   - «Devolvimos tu saldo» prints no account and is booked from the goal it names to the corriente. When the money had

@@ -9,6 +9,7 @@ import {
   mailMovementForNotice,
   TRANSFER_NOTICE_MOVEMENT_MAX_AGE_DAYS,
 } from "./bankTransferNotices.js";
+import { bankDocumentsCover, recordBankListingRead } from "./bankDataCoverage.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
 import { cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
 import { listCheckingMovements } from "./checkingCartolaLoaders.js";
@@ -299,13 +300,25 @@ describe("movements written from transfer mails", () => {
     }
   });
 
-  it("reports a credit no feed listed within two business days", () => {
+  it("reports a credit the account's listing covers and does not show within two business days", () => {
     const notice = incoming(today, 55_555);
     const [credit] = applyBankTransferNotices({ issuer: "bancochile", notices: [notice] }).synthesized;
     const deadline = transferNoticeMovementDeadlineYmd(today)!;
-    expect(listOverdueTransferNoticeMovements(deadline).some((o) => o.movement_id === credit!.movement_id)).toBe(false);
-    expect(listOverdueTransferNoticeMovements(chileCalendarAddDays(deadline, 1))).toContainEqual(
-      expect.objectContaining({ movement_id: credit!.movement_id, amount: 55_555, deadline })
-    );
+    const overdue = (day: string) => listOverdueTransferNoticeMovements(day).filter((o) => o.movement_id === credit!.movement_id);
+    const reads = db.prepare(`SELECT read_on, listed_from FROM bank_listing_reads WHERE account_id = ?`).all(account) as { read_on: string; listed_from: string }[];
+    db.prepare(`DELETE FROM bank_listing_reads WHERE account_id = ?`).run(account);
+    try {
+      // No bank document answers for those days (an install without a bank feed): nothing says it is missing.
+      expect(bankDocumentsCover(account, today, deadline)).toBe(false);
+      expect(overdue(chileCalendarAddDays(deadline, 30))).toEqual([]);
+      // The daily listing, read every day through the deadline, never showed it.
+      for (let day = today; day <= deadline; day = chileCalendarAddDays(day, 1)) recordBankListingRead(account, day, []);
+      expect(overdue(deadline)).toEqual([]);
+      expect(overdue(chileCalendarAddDays(deadline, 1))).toEqual([expect.objectContaining({ movement_id: credit!.movement_id, amount: 55_555, deadline })]);
+    } finally {
+      db.prepare(`DELETE FROM bank_listing_reads WHERE account_id = ?`).run(account);
+      const restore = db.prepare(`INSERT INTO bank_listing_reads (account_id, read_on, listed_from) VALUES (?, ?, ?)`);
+      for (const r of reads) restore.run(account, r.read_on, r.listed_from);
+    }
   });
 });

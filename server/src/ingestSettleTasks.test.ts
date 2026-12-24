@@ -2,6 +2,7 @@ import { minorAmountSql } from "./moneySql.js";
 import { randomUUID } from "node:crypto";
 import type { IncomingWireNotice, TransferNotice, UtilityBill } from "nw-tracker-contracts";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { recordBankListingRead } from "./bankDataCoverage.js";
 import { storeBankTransferNotices } from "./bankTransferNotices.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
@@ -14,6 +15,7 @@ import { assignPurchaseToRealEstateExpense, loadGastosLinesForRealEstateMatching
 import { brokerNotification } from "./test/brokerNotificationFixtures.js";
 import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 import { getVitestSantanderCcMasterAccountId, wipeVitestCcFixtureData } from "./test/vitestDbSeed.js";
+import { transferNoticeMovementDeadlineYmd } from "./transferNoticeMovements.js";
 import { storeUtilityBills } from "./utilityBillsApply.js";
 
 /**
@@ -118,7 +120,7 @@ describe("transfer_notices_settle", () => {
     expect(pairedWith(n.message_id)).toEqual([{ movement_id: id }]);
   });
 
-  it("writes a fresh notice's movement from the mail, and fails once no feed listed it by its deadline", () => {
+  it("writes a fresh notice's movement from the mail, and fails once the account's listing covers its deadline without it", () => {
     const today = chileCalendarTodayYmd();
     const n = notice(`${today} 11:02`, 41_303, "incoming");
     storeBankTransferNotices({ issuer: "santander", notices: [n] });
@@ -134,10 +136,22 @@ describe("transfer_notices_settle", () => {
     });
     expect(run.report.some((l) => l.includes(`movement written from the mail: ${written.movement_id}`))).toBe(true);
 
+    // Days later, with no bank document answering for those days: nothing says the money is missing.
     onChileDay(chileCalendarAddDays(today, 10));
-    const late = runIngestTask("transfer_notices_settle", RUN);
-    expect(late.ok).toBe(false);
-    expect(late.problems).toEqual([expect.stringContaining(`movement ${written.movement_id} ($41303, mailed ${today})`)]);
+    expect(runIngestTask("transfer_notices_settle", RUN)).toMatchObject({ ok: true });
+    // The account's daily listing was read on each of them and never showed it.
+    const deadline = transferNoticeMovementDeadlineYmd(today)!;
+    const reads = db.prepare(`SELECT read_on, listed_from FROM bank_listing_reads WHERE account_id = ?`).all(account) as { read_on: string; listed_from: string }[];
+    try {
+      for (let day = today; day <= deadline; day = chileCalendarAddDays(day, 1)) recordBankListingRead(account, day, []);
+      const late = runIngestTask("transfer_notices_settle", RUN);
+      expect(late.ok).toBe(false);
+      expect(late.problems).toEqual([expect.stringContaining(`movement ${written.movement_id} ($41303, mailed ${today})`)]);
+    } finally {
+      db.prepare(`DELETE FROM bank_listing_reads WHERE account_id = ?`).run(account);
+      const restore = db.prepare(`INSERT INTO bank_listing_reads (account_id, read_on, listed_from) VALUES (?, ?, ?)`);
+      for (const r of reads) restore.run(account, r.read_on, r.listed_from);
+    }
   });
 });
 
