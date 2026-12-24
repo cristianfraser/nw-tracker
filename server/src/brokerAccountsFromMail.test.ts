@@ -123,6 +123,17 @@ describe("a broker's mail on an install with no broker account", () => {
     });
   });
 
+  it("creates nothing beside an account of the same name that lacks the role, and refuses the send", () => {
+    onInstallWithoutBrokerAccounts(() => {
+      const group = db.prepare(`SELECT asset_group_id AS id FROM accounts LIMIT 1`).get() as { id: number };
+      db.prepare(`INSERT INTO accounts (asset_group_id, name, import_key) VALUES (?, 'racional usd', 'vitest:racional-by-hand')`).run(group.id);
+      const before = counts();
+      const buy = mail({ kind: "buy", subject: `Invertiste en Vitest (${HELD_LATER})`, ticker: HELD_LATER, amount: 50, units: "2", price: 25, currency: "usd" });
+      expect(() => send("racional", [buy])).toThrow(IngestRefusal);
+      expect(counts()).toEqual(before);
+    });
+  });
+
   it("a Fintual dividend document with no wallet account is a typed refusal, and writes nothing", () => {
     onInstallWithoutBrokerAccounts(() => {
       const dividend = { date: "2098-05-12", symbol: NEVER_BOUGHT, gross: 2, withholding: 0.3, net: 1.7, per_share: null, position_qty: null, record_date: null, withholding_rate_pct: null, withholding_jurisdiction: null, tax_country: null };

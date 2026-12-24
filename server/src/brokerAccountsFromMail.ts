@@ -15,6 +15,8 @@ import type { BrokerNotification, BrokerNotificationPlanRow } from "nw-tracker-c
 import { accountOrNull, brokerAdapter, type BrokerCurrency, type BrokerSlug } from "./brokerAdapter.js";
 import { brokerNotificationIsBookable } from "./brokerNotifications.js";
 import { createPanelAccount } from "./createPanelAccount.js";
+import { db } from "./db.js";
+import { IngestRefusal } from "./ingestReceiver.js";
 
 export type BrokerPlanRefusalCode = NonNullable<BrokerNotificationPlanRow["code"]>;
 
@@ -69,6 +71,15 @@ export function ensureBrokerCashAccountsStated(broker: BrokerSlug, notifications
   for (const currency of [...stated].sort()) {
     if (accountOrNull(() => adapter.cashAccountId(currency)) != null) continue;
     const identity = BROKER_CASH_IDENTITY[broker][currency];
+    // An account of that name without the role (a panel account filed under another key) is most
+    // likely the broker's cash itself: a second one beside it would split the balance.
+    const named = db.prepare(`SELECT id FROM accounts WHERE lower(trim(name)) = lower(?) LIMIT 1`).get(identity.name) as { id: number } | undefined;
+    if (named) {
+      throw new IngestRefusal(
+        "undeclared_account",
+        `account ${named.id} is named «${identity.name}» but does not hold the role broker_cash «${broker}|${currency}»: nothing is created beside it — give that account the role, or rename it if it is another account`
+      );
+    }
     const made = createPanelAccount({
       account: {
         account_type: currency === "usd" ? "usd_cash" : "clp_cash", // convention-ok: Fintual and Racional hold broker cash in pesos and dollars only
