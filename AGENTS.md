@@ -68,8 +68,8 @@ found with `grep -rn` in `.claude/rules/`.
 - **Notes are for humans.** Runtime never branches on a note's text. Machine state has its own column or table
   (`movements.flow_kind`, `accounts.import_key`, `loan_payments`, `credit_card_account_config`, …).
 - **An account is found by `accounts.import_key`**, which every creator writes; `notes` repeats it for people. A card is
-  found by `credit_card_account_config.card_last4`, and an account by its role (`accountRoles.ts`), never by a private
-  lookup.
+  found by its plastic (`resolveMasterAccountIdForImportCardLast4`), and an account by its role (`accountRoles.ts`), never
+  by a private lookup.
 - **Payloads have no top-level `source`**: the client always reads the database. How a row entered is its `origin`
   (`dataOrigin.ts`).
 

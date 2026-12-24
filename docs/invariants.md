@@ -45,7 +45,7 @@ lists the places with the same shape found on 2026-12-15.
 | Bank cupo | nightly + hourly on difference | bank «cupo utilizado» = app's owed per currency | bank product summary | notify `bank-cupo:<account>:<currency>` | no | `ccBankCupoCheck.ts` |
 | Listing cupo identity (Lider) | Lider listing import | site cupo = facturado + cuotas + listed rows | site's cupo | unproved currency held back; after-write miss reported | no | `ccListingCupoIdentity.ts` |
 | Card-line plan | listing / statement write | every row paired, inserted or skipped by name; nothing claimed twice | the plan | throw; refused merges notified | no | `cards/statementLinePlan.ts` |
-| Synthesized card payments | every pipeline run | a receipt-synthesized payment is confirmed within 2 business days (manual: 5) | bank listing | fail step | no | `santanderSyntheticCcPayments.ts`, `ccManualPayments.ts` |
+| Synthesized card payments | every pipeline run | a receipt-synthesized payment is in the paying account's bank documents once they cover the 2 business days after it (manual: a card line within 5) | listing reads and cartola periods (`bankDataCoverage.ts`) | fail step | no | `santanderSyntheticCcPayments.ts`, `ccManualPayments.ts` |
 | Payment mirrors | nightly | checking debit and card credit pair exactly (ambiguity blocks) | feeds | report | converts to transfer | `ccPaymentMirrors.ts` |
 | Billed cuotas | by hand | printed cuotas = `cuota_a_pagar` per closed facturación | statements | report (script) | no | `server/scripts/verify-cc-billed-cuotas.ts` |
 

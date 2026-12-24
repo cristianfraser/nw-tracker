@@ -47,7 +47,7 @@ paths:
   no check. A difference is a notice. A reader is written from a saved page.
 - **A page load that times out is loaded once more** (`loadOnceMore`, `navigation.ts`), only when the load submits nothing.
   A click, a typed form or an answer waited for never goes through it.
-- **A Gmail session that loses its connection is rerun** (`imapSession.ts`), so running it twice must be safe: write and
+- **A mail session that loses its connection is rerun** (`imapSession.ts`), so running it twice must be safe: write and
   record each document before reading the next, and start a read-only list empty. A command reading several senders shares
   one `MailSession`.
 
@@ -63,6 +63,17 @@ paths:
   it is down. A workbook answered `not_this_format` goes on to the cartola path.
 - **`card.payment_receipt`: Santander's card-payment mails.** The mail's id keys the payment it creates, so a resend never
   writes a second one. An ambiguous receipt stays staged. The rest is under «Payments known before the bank lists them».
+  - **The account number the receipt prints says which account paid**, since a cuenta vista pays a card too. A number
+    that no account declares (`bank_account_numbers`) is refused, so that account's statements are imported first. A
+    refused or conflicting receipt fails only itself and stays staged.
+  - **A payment is written from its receipt only when made after the last day the paying account's bank documents cover**
+    (`bankDocumentsCoveredThrough`), or when the account has none. On a covered day the documents already say what the
+    ledger holds, so a debit they lack comes with a missing or later one, and writing it would make the next cartola
+    refuse. The receipt then waits staged and is sent on every run; a wait of over five days is a notice per payment
+    month, never a failure. A receipt whose statement will never come is moved to `imported/` by hand.
+  - **A payment written from a receipt is overdue only once the paying account's bank documents cover its two business
+    days** (`bankDataCoverage.ts`): an account with no daily listing waits for its cartola, and a missing cartola raises
+    nothing here.
 
 **What a broker says moved**
 
@@ -147,7 +158,10 @@ paths:
   - **It is imported only into a ledger that agrees with it** (`checkingCartolaLedgerGuard.ts`): the ledger must equal the
     printed opening before, and the printed closing after. Printed figures that agree with each other prove nothing about
     the ledger. A ledger already off its earlier cartolas is `ledger_drift`, never blamed on the new one.
-  - A refusal rolls back that cartola alone; the others of the payload are imported, oldest first.
+  - A refusal rolls back that cartola alone; the others of the payload are imported. **A missing statement must never cost
+    the present**: the months that reach today are imported first (`checkingCartolaImportOrder.ts`), and the ones behind a
+    hole wait, refused, until it is filled.
+  - **The account is the one whose number the statement prints** (`bankAccountNumbers.ts`), created when none declares it.
   - **A month on file is written again only when forced or when a fuller cartola replaces a partial one, by count alone.** An
     annual cartola prints «sin movimientos» for its empty months, so that text decides nothing.
   - **A replaced month keeps what the pages showed** (`checkingRestatementCarry.ts`): a category or shown name the new text
@@ -398,6 +412,17 @@ paths:
   - The supplies' places (`utility_service_accounts`) and the building's senders (`cfraser/hoa-mail.json`) are personal
     data: live database and untracked file only.
 
+**Term deposits (DAP)**
+
+- **`term_deposit.receipt`: Santander's receipt mails** (`termDeposits.ts`). The ledger is derived from every stored
+  receipt, so a row under `term_deposit_movements` is never edited by hand: `term_deposits_settle` restates it.
+  - The bank mails nothing when a deposit renews or when a fixed one ends. **A renewable deposit with no payout mail
+    stays open until the account statement that credits it is imported**, so import the statements before trusting the
+    account of a new database.
+  - Rows are single-leg: the checking side is the statement's own row. A transfer would count the money twice.
+  - Rows the account already had win: a deposit from their days is reported as covered, never booked beside them.
+  - The first run reads five years of mail, because a deposit open today may be old. Do not shorten it to the usual weeks.
+
 **Mortgage**
 
 - **`mortgage.payment_receipt`: the lender's receipt for a cuota paid online** (`mortgagePaymentReceiptsApply.ts`)
@@ -432,6 +457,8 @@ paths:
   from which `MAIL_POLL_ROUTES` is built, or its mail waits for the floor.
 - **The full poll skips only right behind another one** (`DAILY_RUN_REPEAT_WINDOW_MINUTES`). Never skip it for an earlier
   run that day: an afternoon run would leave the evening's card movements for the next night.
+- **The receipts run after every bank document of the run**, the cuenta vista's cartola included, or a receipt waits a run
+  longer than it must.
 - **The payment-mirror converter runs twice in the full poll**, after the receipts and after the card feed: a same-day
   payment's card evidence only lands with the feed.
 - **Fail-soft, but never silent** (`dailyRunLog.ts`). One failed step never stops the others, so every failure must reach
@@ -445,8 +472,19 @@ paths:
 - **Mail is read by one fetcher** (`mailFetcher.ts`): a new source declares its sender, subjects and documents, and never
   writes its own search. Gmail answers `SINCE` with nothing on a DST day, and a failed search must throw, never read as
   «no mail».
+- **The inboxes of `cfraser/email-fetch.json` are read as one stream** (`emailConfig.ts`, `MailSession.runAll`); one mail
+  in two of them counts once, by its Message-ID.
+  - With several, an unreadable inbox is left out and `withMailSession` throws after its callback returns: write the
+    state and the step result inside the callback, or the other inboxes' mail is lost to them.
+  - Unreadable is a connection failure or `MailboxUnreadableError`; any other error stops the command, so a mailbox
+    command of your own must throw one of the two.
+  - **The first inbox takes the database backup mail** and must be Gmail; after a reorder the copies go to another
+    mailbox. A mail without a Message-ID is named by UID and inbox address: never by the UID alone.
+  - A Gmail search (`gmraw`) must stay in a form `gmailQuery.ts` translates. The test does not see the utility-bill
+    queries, which come from the installation's config.
 - **Mail streams** (`mailCursor.ts`, `pendingSend.ts`): the cursor marks mail as seen, not as settled. A mail leaves
-  pending only on a final answer, and one stuck for 45 days is a problem on every run, never dropped.
+  pending only on a final answer, and one stuck for 45 days is a problem on every run, never dropped. Each inbox has its
+  own cursor; pending is one.
   - Look at and release by hand: `npm run mail:pending -w nw-tracker-ingest`, then `-- --release --stream=<stream> --id=<message id> --reason=<why>`.
   - After fixing a decoder that had answered null, read a window by hand (`--days=`): those mails already left pending.
 - **A document is keyed by its mail, never by month or file name alone.** The facturación comes as two same-day mails, and
@@ -458,11 +496,12 @@ paths:
 
 - **Every PDF there comes from a fetcher that knows its source; nothing is dropped by hand.** A `lider-` name means a Lider
   statement; everything else is Santander mail, classified by its text because the names say nothing.
-- **A PDF no rule places stays and fails the step on every run, named**, while the rest is filed and imported. A cartola
-  of an account not in `organize-identifiers.json` is such an error, never a guess. The Lider mail's «Inserto Seguros.pdf»
-  must therefore never be fetched.
-- **The fetcher's issuer must agree with `lider_filename_last4s`** in `cc-cards.json`, because the parser reads the issuer
-  back from the filed name.
+- **A PDF no rule places stays and fails the step on every run, named**, while the rest is filed and imported. The Lider
+  mail's «Inserto Seguros.pdf» must therefore never be fetched.
+- **A cartola of any account is filed**, unless `organize-identifiers.json` lists it as ignored; the file is optional.
+  The account it names per product has files without a number, so changing that entry renames what is filed next.
+- **The organizer adds a new Lider card to `lider_filename_last4s`** in `cc-cards.json`, from the mail that brought its
+  first statement, because the parser reads the issuer back from the last4. One last4 cannot be both issuers'.
 - **PDF passwords go to qpdf on stdin**, never on argv.
 
 **Statement import**
@@ -483,11 +522,12 @@ paths:
   posting day, which the cartola checks read. A listing row dated after today is therefore correct data: the decoder sends
   the bank's date as it is, and the server alone decides the stored day (`bank_account.movements`).
 - **The receipt's planted card line is byte-identical to the feed's row**, so the two pair by key; a test holds both
-  builders together. Any other planted payment is restated by currency, amount and day, never by wording
-  (`ccPlantedPayments.ts`), and an ambiguous one pairs nothing.
+  builders together. A payment a statement on file already bills plants nothing. Any other planted payment is restated by
+  currency, amount and day, never by wording (`ccPlantedPayments.ts`), and an ambiguous one pairs nothing.
 - **A payment with no receipt mail** (a branch, the dollar account) is entered with `npm run cc:manual-payment -w nw-tracker-ingest -- --from=<id> --card=<id> --amount=<n> --currency=clp|usd --date=YYYY-MM-DD [--transfer=<movement id>]`. Running it twice changes nothing.
-- **An assumed payment the bank does not confirm in time fails its check**: two business days for a receipt, five for one
-  entered by hand.
+- **An assumed payment the bank does not confirm in time fails its check**: five business days for one entered by hand;
+  a receipt's also needs the bank's documents to cover its days (`card.payment_receipt`). Fintual withdrawals and transfer
+  notices check no coverage.
 
 **Bank listings and checks**
 
@@ -598,8 +638,9 @@ paths:
 
 **Cartolas**
 
-- **The SUCURSAL cell is cut by word position, never by spacing** (`checking_table_rows`): the current layout prints one
-  space between branch and description.
+- **A checking row's cells and amounts are placed by word position, never by spacing** (`checking_table_rows`): spacing
+  differs per layout and hides amounts under 1.000. One reader takes every layout since 2018: keep it so, since a new
+  install reads all of them.
 - **A row without a year takes the one date its period allows**, else it fails (`cartolaMovementDateIso`,
   `cartola_row_date`). Only the PDF parsers may use row order to settle an annual cartola.
 

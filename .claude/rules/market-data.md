@@ -202,6 +202,8 @@ paths:
   day. Between the day end and the stored close, today reads the session's last live row, never yesterday's close.
 - **A flow dated today converts at the stored rate**, so the history part of the daily series reads no live input.
 - **Today's EUR/CLP is EUR/USD times USD/CLP** while EUR/USD has a quote dated today, since `eur_daily` is a day late.
+- **Only an empty `fx_daily` loads the whole dollar history by itself**, at its first sync; a card import needs the
+  rates of its old days, so that sync runs before the first import.
 - **By hand:** `npm run backfill:yahoo-fx-usd -w nw-tracker-server` fills gaps only, and `backfill:sbif-fx-eur` loads
   the observado and the euro.
 

@@ -331,6 +331,16 @@ paths:
   must fit exactly one unbilled plan, else the import throws and the document stays staged. The statement prints both
   under those words, not the shop's name, so match them by wording (`planPrepaymentLineMatchesStatementLine`).
 
+## Card accounts come from their statements (`cards/newPlastics.ts`)
+
+- **The links between plastics are read only from the statements sent**, so a canonical `card.statement` send carries
+  the whole corpus: from a part of it, a replacement plastic becomes a second card.
+- **No account is made for a plastic with no statement in its issuer's primary currency.**
+- **A later plastic is not the account's `card_last4`** (that stays the first one's): resolve a statement's last4 with
+  `resolveMasterAccountIdForImportCardLast4`.
+- **Grocery receipts need exactly one BCI card account** (`liderMasterAccountId`), so a Lider plastic that did not link
+  to its line breaks them.
+
 ## Open-month CC bucket — cut and pending renderings
 
 - **The same charge reaches the open month in two wordings:** a hand paste and the feed's pending rows cut the shop's

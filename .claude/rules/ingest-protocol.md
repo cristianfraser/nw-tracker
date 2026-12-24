@@ -61,7 +61,7 @@ paths:
 - **A report is accepted for a `not_started` or `lost` run:** the service may have taken a request whose answer was
   lost, and the work did happen.
 - **The service stays free whatever a run does.** A `current` run left set answers every later request «busy».
-- **The mail probe runs in a child process**, so a Gmail socket error or hang never reaches the service.
+- **The mail probe runs in a child process**, so an IMAP socket error or hang never reaches the service.
 - **A run's report and request are strict schemas.** A new field is optional and left out when empty: the other side,
   if older, refuses a key it does not know, and a refused report is retried and then lost.
 - **A step label is stored state.** A poll's failed labels are compared with the previous poll's, so a rename in code
