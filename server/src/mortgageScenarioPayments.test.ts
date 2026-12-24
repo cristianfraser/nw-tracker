@@ -27,6 +27,7 @@ beforeAll(() => {
 function sheetRow(overrides: Partial<DeptoMortgageSheetRow>): DeptoMortgageSheetRow {
   return {
     cuota: "1",
+    loan_currency: "uf",
     occurred_on: "2026-04-20",
     pago_clp: 0,
     pago_uf: null,

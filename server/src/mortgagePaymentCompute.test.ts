@@ -15,6 +15,7 @@ const TEST_UF_CLP = 40844.79;
 function basePrior(overrides: Partial<DeptoMortgageSheetRow> = {}): DeptoMortgageSheetRow {
   return {
     cuota: "27",
+    loan_currency: "uf",
     occurred_on: "2026-05-11",
     pago_clp: 3212395,
     pago_uf: 79.7641,
@@ -188,7 +189,7 @@ describe("mortgagePaymentCompute", () => {
         incendio_clp: 1000,
         cuota: "99",
       })
-    ).toThrow(/UF rate/);
+    ).toThrow(/No uf rate/);
   });
 
   it("bank-stated crédito restante overrides the derived balance within tolerance", () => {
