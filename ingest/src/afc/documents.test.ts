@@ -1,6 +1,10 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { unemploymentFundDocumentsKind } from "nw-tracker-contracts";
 import { parseAfcCartola, parseAfcCotizacionesCertificate, unemploymentFundDocumentsPayload } from "./documents.js";
+import { readStagedAfcCartolas } from "./stagedCartolas.js";
 
 // Synthetic layout text (pdftotext -layout shapes: inline «Mes YYYY», the month/year split around
 // a data line, an employer name wrapped onto its own lines). Amounts are made up.
@@ -112,6 +116,21 @@ describe("AFC estado cuatrimestral — parser", () => {
   });
 });
 
+describe("the staged cartolas", () => {
+  it("reads the others when one does not parse, and names it", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vitest-afc-staged-"));
+    try {
+      const texts: Record<string, string> = { "2019 old.pdf": "vitest: an older layout", "2099 new.pdf": CARTOLA_TEXT };
+      for (const f of [...Object.keys(texts), "2020 shut.pdf.locked"]) fs.writeFileSync(path.join(dir, f), "");
+      const read = readStagedAfcCartolas(dir, (file) => texts[path.basename(file)]!);
+      expect(read.files).toEqual(["2099 new.pdf"]);
+      expect(read.cartolas).toEqual([parseAfcCartola(CARTOLA_TEXT)]);
+      expect(read.unreadable).toEqual([{ file: "2019 old.pdf", error: "afc cartola: período line not found" }]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("unemployment_fund.documents payload", () => {
   it("carries the mailed cartolas alone, with no certificate", () => {

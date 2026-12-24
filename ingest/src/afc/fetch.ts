@@ -251,8 +251,12 @@ async function readAndSend(run: SiteRun, opts: AfcFetchOptions, rut: string, cla
       failed = true;
     } else log(`AFC: the contribution for ${opts.expectedPeriod} is not credited yet (certificate ends at ${last?.period_ym ?? "—"})`);
   }
-  const { files: cartolaFiles, cartolas } = readStagedAfcCartolas();
+  const { files: cartolaFiles, cartolas, unreadable } = readStagedAfcCartolas();
   log(`AFC: ${cartolas.length} cartola(s) staged${cartolaFiles.length ? ` (${cartolaFiles.join(", ")})` : ""}`);
+  for (const u of unreadable) {
+    log(`AFC: cartola ${u.file} NOT read — ${u.error}`);
+    failed = true;
+  }
 
   run.begin("documents-send");
   try {

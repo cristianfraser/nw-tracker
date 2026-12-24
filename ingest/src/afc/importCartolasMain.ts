@@ -9,7 +9,8 @@
  * contributions. A cartola books the fund's commission at its two printed balances, on top of the
  * contributions in the ledger, which only the certificate prints. So one whose period the ledger
  * does not cover is answered as waiting and changes nothing: that is this step's result, not a
- * failure, and every staged cartola is sent again on each run until it is taken.
+ * failure, and every staged cartola is sent again on each run until it is taken. One that does not
+ * parse is a problem of the step (exit 1), after the others were sent.
  */
 import { unemploymentFundDocumentsKind, type UnemploymentFundDocumentsApplyDetails } from "nw-tracker-contracts";
 import { log } from "../log.js";
@@ -20,7 +21,13 @@ import { readStagedAfcCartolas } from "./stagedCartolas.js";
 
 async function main(): Promise<number> {
   const apply = process.argv.includes("--apply");
-  const { files, cartolas } = readStagedAfcCartolas();
+  const { files, cartolas, unreadable } = readStagedAfcCartolas();
+  const problems = unreadable.map((u) => `${u.file} not read: ${u.error}`);
+  for (const p of problems) log(`AFC: cartola ${p}`);
+  if (cartolas.length === 0 && problems.length > 0) {
+    reportStepResult({ problems });
+    return 1;
+  }
   if (cartolas.length === 0) {
     log("AFC: no cartola staged from the mail");
     reportStepResult({ nothing_to_do: "no cartola staged from the mail" });
@@ -40,6 +47,10 @@ async function main(): Promise<number> {
     const inserted = d.report.reduce((n, line) => n + Number(/true-ups: inserted (\d+)/.exec(line)?.[1] ?? 0), 0);
     if (waiting.length > 0) {
       log(`AFC: ${waiting.length} cartola(s) wait for the certificate of contributions, which only the AFC's site gives (npm run setup, the AFC step; or import:afc-cert with a downloaded one)`);
+    }
+    if (problems.length > 0) {
+      reportStepResult({ ...(inserted > 0 ? { inserted } : {}), problems });
+      return 1;
     }
     reportStepResult(inserted > 0 ? { inserted } : { nothing_to_do: waiting.length > 0 ? `${waiting.length} cartola(s) wait for the certificate of contributions` : "every cartola is already in the ledger" });
     return 0;
