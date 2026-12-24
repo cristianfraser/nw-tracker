@@ -390,7 +390,6 @@ export function buildF22Payload(taxYear: number) {
           retention_clp: d.fees.retentionClp,
         },
     year_end_observado: d.yearEndObservado,
-    year_end_observado_substitution: d.yearEndObservadoSubstitution,
     settlement: f22Settlement(d.taxYear, d.filed),
     payroll_withholding: (() => {
       const checks = buildPayslipChecks();

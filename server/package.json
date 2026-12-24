@@ -49,6 +49,7 @@
     "profile:dashboard": "tsx scripts/profile-dashboard.ts",
     "db:verify-backup": "tsx scripts/verify-db-backup.ts",
     "lint": "eslint .",
+    "report:year-end-observado": "tsx scripts/report-year-end-observado.ts",
     "check:sql-rows": "NW_TRACKER_TEST_DB=nw-tracker.sql-rows.db tsx scripts/check-sql-row-shapes.ts"
   },
   "dependencies": {

@@ -76,7 +76,7 @@
  * Fintual's and Racional's dollars swept at their US custodian —; or on a dollar account at a US
  * bank, `usBankAccounts.ts`) is «otras rentas de fuente extranjera» (línea 12, code 1104, with the
  * dividends). No US tax is withheld from a US resident's interest, so it carries no credit.
- * Converted like the dividends: at the 31-December observado.
+ * Converted like the dividends: at the year-end observado.
  */
 import { sumInCurrency } from "../displayUnits.js";
 import { interestPayerKey } from "../dj1929InterestPayers.js";

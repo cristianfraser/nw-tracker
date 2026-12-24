@@ -13,9 +13,9 @@
  *   (`buildDashboardBucketValueTotals`): total = the headline NW sum; financial =
  *   total − real_estate. The property account stores equity (gross − hipoteca) and CC debt
  *   nets inside cash_eqs, so the bucket subtraction IS "ex real estate, ex mortgage".
- * - CLP→USD uses the year-end BCentral dólar observado (`fx_daily_bcentral`) — the UBS
+ * - CLP→USD uses the year-end dólar observado (`observadoRule.ts`) — the UBS
  *   databooks use end-of-period official rates. This deliberately differs from the app-wide
- *   Yahoo `fx_daily` display convention and fails fast when the series has no year-end row.
+ *   Yahoo `fx_daily` display convention.
  * - Years after the newest databook row keep the latest distribution
  *   (`distribution_year` < `year` marks them).
  * - Display unit (`?unit=`, any core currency): the distributions are USD-native, so the
@@ -25,13 +25,10 @@
  *   as printed), any other unit its stored CLP rate on or before the as-of day through
  *   `rates.ts` (EUR: Banco Central's `eur_daily`, the same official source as the observado).
  */
-import { requireRateSeriesSynced } from "./seriesNotSynced.js";
-import { addDaysIso } from "nw-tracker-contracts/formats/dates";
+import { dollarObservadoAtYearEnd } from "./bcentralObservado.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { buildDashboardBucketValueTotals } from "./portfolioGroupValueAtDate.js";
 import { portfolioStartYmd } from "./portfolioStart.js";
-import { fxBcentralRowOnOrBefore } from "./sbifSyncDb.js";
-import type { ObservadoSubstitution } from "nw-tracker-contracts/dto";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { convertCurrency, type DisplayUnitCode } from "./rates.js";
 import {
@@ -43,9 +40,6 @@ import {
   wealthDistributionRecordFor,
   type LognormalParams,
 } from "./wealthDistributions.js";
-
-/** Max staleness of the fx row behind an as-of date (year-end lookbacks span holidays). */
-const FX_MAX_LOOKBACK_DAYS = 21;
 
 export const WEALTH_BENCHMARK_COUNTRIES = [
   "US",
@@ -83,8 +77,8 @@ export type WealthPercentileYearRow = {
   /** Seed row year backing every cell's distribution (< year once the databook lags). */
   distribution_year: number;
   fx_clp_per_usd: number;
+  /** The rate's own day: the first bank day of the next January for a closed year (`observadoRule.ts`). */
   fx_date: string;
-  fx_substitution: ObservadoSubstitution | null;
   /** Distribution parameters interpolated across the 2022→2025 methodology break. */
   interpolated: boolean;
   /** CL distribution is an own reconstruction (2025), not an official UBS figure. */
@@ -236,29 +230,18 @@ export function buildWealthPercentilePayload(unit: DisplayUnitCode = "clp"): Wea
     // A year-end with no real-estate value has nothing to take out of the total.
     const finNetWorthClp = totals.real_estate_clp == null ? netWorthClp : netWorthClp - totals.real_estate_clp;
 
-    const fxRow = fxBcentralRowOnOrBefore(asOfYmd);
-    if (!fxRow) {
-      requireRateSeriesSynced("observado_usd");
-      throw new Error(
-        `wealthPercentile: no fx_daily_bcentral row on or before ${asOfYmd} — sync the dólar observado (sbif_usd or sii_observado)`
-      );
-    }
-    if (fxRow.date < addDaysIso(asOfYmd, -FX_MAX_LOOKBACK_DAYS)) {
-      throw new Error(
-        `wealthPercentile: fx_daily_bcentral row for ${asOfYmd} is stale (${fxRow.date}) — sync the dólar observado (sbif_usd or sii_observado)`
-      );
-    }
+    const fx = dollarObservadoAtYearEnd(year, todayYmd);
 
-    const netWorthUsd = netWorthClp / fxRow.clp_per_usd;
-    const clpPerUnit = clpPerUnitAt(unit, asOfYmd, fxRow.clp_per_usd);
-    const finNetWorthUsd = finNetWorthClp / fxRow.clp_per_usd;
+    const netWorthUsd = netWorthClp / fx.clp;
+    const clpPerUnit = clpPerUnitAt(unit, asOfYmd, fx.clp);
+    const finNetWorthUsd = finNetWorthClp / fx.clp;
     const distributionYear = Math.min(year, maxDistYear);
     const clRecord = wealthDistributionRecordFor("CL", distributionYear);
 
     const benchmarks = Object.fromEntries(
       WEALTH_BENCHMARK_COUNTRIES.map((country) => [
         country,
-        cellFor(lognormalParamsFor(country, distributionYear, "total"), netWorthUsd, fxRow.clp_per_usd, clpPerUnit),
+        cellFor(lognormalParamsFor(country, distributionYear, "total"), netWorthUsd, fx.clp, clpPerUnit),
       ])
     ) as Record<WealthBenchmarkCountry, WealthPercentileCell>;
 
@@ -266,11 +249,8 @@ export function buildWealthPercentilePayload(unit: DisplayUnitCode = "clp"): Wea
       year,
       as_of_date: asOfYmd,
       distribution_year: distributionYear,
-      fx_clp_per_usd: fxRow.clp_per_usd,
-      fx_date: fxRow.date,
-      // A closed year's 31 December the series does not hold (`dollarObservadoAtYearEnd`'s rule).
-      fx_substitution:
-        year < currentYear && fxRow.date !== asOfYmd ? { asked_date: asOfYmd, used_date: fxRow.date, reason: "day_not_published" } : null,
+      fx_clp_per_usd: fx.clp,
+      fx_date: fx.date,
       interpolated: clRecord.interpolated === true,
       reconstructed: clRecord.reconstructed === true,
       notes: [
@@ -281,11 +261,11 @@ export function buildWealthPercentilePayload(unit: DisplayUnitCode = "clp"): Wea
       clp_per_unit: clpPerUnit,
       net_worth: Math.round(netWorthClp / clpPerUnit),
       fin_net_worth: Math.round(finNetWorthClp / clpPerUnit),
-      cl_total: cellFor(lognormalParamsFor("CL", distributionYear, "total"), netWorthUsd, fxRow.clp_per_usd, clpPerUnit),
+      cl_total: cellFor(lognormalParamsFor("CL", distributionYear, "total"), netWorthUsd, fx.clp, clpPerUnit),
       cl_financial: cellFor(
         lognormalParamsFor("CL", distributionYear, "financial"),
         finNetWorthUsd,
-        fxRow.clp_per_usd,
+        fx.clp,
         clpPerUnit
       ),
       benchmarks,

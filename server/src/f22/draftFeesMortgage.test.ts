@@ -31,9 +31,9 @@ describe("F22 draft: the fees box and the lender's mortgage interest", () => {
       insertIfMissing(
         "fx_daily_bcentral",
         "date",
-        `${y}-12-31`,
+        `${y + 1}-01-02`,
         `INSERT OR IGNORE INTO fx_daily_bcentral (date, clp_per_usd) VALUES (?, 700)`,
-        `${y}-12-31`
+        `${y + 1}-01-02`
       );
     }
     const boleta = db.prepare(

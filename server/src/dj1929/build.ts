@@ -34,7 +34,7 @@
  * What the build needs and lacks is collected and returned at once (`status: "blocked"`, `problems`),
  * which the page words with the command that fixes each one.
  */
-import { requireRateSeriesSynced } from "../seriesNotSynced.js";
+import { dollarObservadoAtYearEnd } from "../bcentralObservado.js";
 import { dj1929TaxIdOfIsin } from "nw-tracker-contracts/formats/cusip";
 import type { Dj1929CsvRow } from "nw-tracker-contracts/formats/dj1929Csv";
 import type {
@@ -106,7 +106,7 @@ export type Dj1929Facts = {
 /** The draft fields the 1929 reads. */
 export type Dj1929Draft = Pick<
   F22Draft,
-  "taxYear" | "incomeYear" | "provisional" | "regime" | "yearEndObservado" | "yearEndObservadoSubstitution" | "dividends" | "foreignShares" | "foreignInterest"
+  "taxYear" | "incomeYear" | "provisional" | "regime" | "yearEndObservado" | "dividends" | "foreignShares" | "foreignInterest"
 >;
 
 /** Units and close of one account on `ymd`; null when it holds nothing. Throws on a held position with no dollar price. */
@@ -144,7 +144,6 @@ function brokerOfMovementId(id: number, brokerOf: ReadonlyMap<number, string>): 
 }
 
 const stmtRates = db.prepare(`SELECT date, clp_per_usd AS clp FROM fx_daily_bcentral WHERE date BETWEEN ? AND ? ORDER BY date`);
-const stmtRateOnOrBefore = db.prepare(`SELECT date, clp_per_usd AS clp FROM fx_daily_bcentral WHERE date <= ? ORDER BY date DESC LIMIT 1`);
 const stmtFiles = db.prepare(
   `SELECT f.id, f.broker, f.file_name, f.received_at FROM broker_dj1929_files f WHERE f.tax_year = ? ORDER BY f.broker`
 );
@@ -212,11 +211,14 @@ function yearEndCloses(accountId: number, incomeYear: number): { date: string; p
 
 /** The positions, registry facts and issuers of the draft's year, from the database. */
 export function loadDj1929Facts(draft: Dj1929Draft, todayYmd: string, opts: { compare?: boolean } = {}): Dj1929Facts {
-  const valuedOn = draft.provisional ? todayYmd : `${draft.incomeYear}-12-31`;
+  // An open year is valued today; one that ended and waits for its closing rate, at its end.
+  const yearEndDay = `${draft.incomeYear}-12-31`;
+  const ended = todayYmd > yearEndDay;
+  const valuedOn = ended ? yearEndDay : todayYmd;
   const accounts = foreignEquityAccounts();
   const holdings: Dj1929Holding[] = [];
   for (const a of accounts) {
-    const h = holdingAt(a.accountId, a.ticker.toUpperCase(), valuedOn, !draft.provisional);
+    const h = holdingAt(a.accountId, a.ticker.toUpperCase(), valuedOn, ended);
     if (h) holdings.push(h);
   }
   const brokerFiles = loadStoredBrokerFiles(draft.taxYear);
@@ -236,11 +238,8 @@ export function loadDj1929Facts(draft: Dj1929Draft, todayYmd: string, opts: { co
     const brokerOfMovement = new Map<number, string | null>();
     for (const d of draft.foreignShares.disposals) brokerOfMovement.set(d.movementId, brokerOfMovementId(d.movementId, brokerOf));
     for (const d of draft.dividends) brokerOfMovement.set(d.movementId, brokerOfMovementId(d.movementId, brokerOf));
-    const yearEnd = stmtRateOnOrBefore.get(valuedOn) as Dj1929Rate | undefined;
-    if (!yearEnd) {
-      requireRateSeriesSynced("observado_usd");
-      throw new Error(`DJ 1929: no dólar observado on or before ${valuedOn}`);
-    }
+    const { date, clp } = dollarObservadoAtYearEnd(draft.incomeYear, todayYmd);
+    const yearEnd: Dj1929Rate = { date, clp };
     if (yearEnd.clp !== draft.yearEndObservado) throw new Error(`DJ 1929: the observado of ${yearEnd.date} is not the F22's year-end rate`);
     const closes = new Map<string, { date: string; priceUsd: number }[]>();
     for (const a of accounts) {
@@ -307,7 +306,6 @@ export function assembleDj1929(draft: Dj1929Draft, facts: Dj1929Facts | null): D
     income_year: draft.incomeYear,
     provisional: draft.provisional,
     year_end_observado: draft.yearEndObservado,
-    year_end_observado_substitution: draft.yearEndObservadoSubstitution,
   };
   if (draft.regime === "nonresident") return { ...base, status: "not_required", reason: "nonresident", problems: [], valued_on: null, rows: [], totals: null, brokers: [] };
   if (draft.regime === "split") return { ...base, status: "not_built", reason: "departure_year", problems: [], valued_on: null, rows: [], totals: null, brokers: [] };

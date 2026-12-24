@@ -12,7 +12,8 @@
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { db } from "../db.js";
 import { storedPairRate } from "../rates.js";
-import { isWeekendYmd } from "../marketHolidays.js";
+import { isChileBankDay, isWeekendYmd } from "../marketHolidays.js";
+import { banksAlwaysClosed } from "../observadoRule.js";
 import { equityMarketKind, equityQuoteCurrency } from "../equityQuote.js";
 import { setInstrumentIssuer } from "../instrumentIssuers.js";
 import { registerInstrument, type InstrumentFacts, type MarketQuoteCurrency, type MarketSymbolKind } from "../marketSymbols.js";
@@ -280,7 +281,8 @@ export function writeSyntheticMarket(person: Person, fromMonth: Month, lastDay: 
       if (d > lastDay || isWeekendYmd(d)) continue;
       const fx = Math.round(anchorValue(FX_ANCHORS, d) * (1 + fxNoise.gauss() * 0.004) * 100) / 100;
       insFx.run(d, fx);
-      insFxB.run(d, fx);
+      // Banco Central publishes the observado on bank days only.
+      if (isChileBankDay(d) && !banksAlwaysClosed(d)) insFxB.run(d, fx);
       const eurUsd = Math.round(1.1 * (1 + eurNoise.gauss() * 0.003) * 1e5) / 1e5;
       insEurUsd.run(d, eurUsd);
       insEurClp.run(d, Math.round(fx * eurUsd * 100) / 100);

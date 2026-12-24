@@ -45,7 +45,6 @@ const dividend = (movementId: number, ticker: string | null, grossUsd: number | 
 });
 
 const draft = (over: Partial<Dj1929Draft> = {}): Dj1929Draft => ({
-  yearEndObservadoSubstitution: null,
   taxYear: 2026,
   incomeYear: 2025,
   provisional: false,

@@ -2383,15 +2383,6 @@
     "paginationPageOf": "Pág. {{page}} de {{total}}"
   },
   "common": {
-    "yearEndObservado": {
-      "title": "El dólar de cierre de año no es el valor del 31 de diciembre",
-      "explain": "El dólar observado guardado no tiene valor para ese día (la tabla del SII lo deja en blanco), así que estas cifras se convierten al último publicado antes. El valor oficial del 31 de diciembre existe en el Banco Central y ha diferido de los días vecinos entre 0,02% y 0,85%.",
-      "fix": "Para corregirlo: agrega una cuenta del Banco Central en el setup (npm run setup), o ingresa aquí el valor de ese día. Este aviso se mantiene mientras se use el valor sustituto.",
-      "day": "{{asked}}: se usa el valor del {{used}}",
-      "enterLabel": "Dólar observado del {{asked}}",
-      "enterPlaceholder": "Pesos por dólar",
-      "invalid": "Ingresa un valor mayor que cero."
-    },
     "openPage": "Abrir página",
     "browse": "Examinar…",
     "noneOption": "(ninguno)",
@@ -3607,7 +3598,7 @@
     "dj1929": {
       "title": "Declaración Jurada 1929",
       "intro": "Sección B de la DJ 1929 (operaciones en el exterior), armada desde el ledger: una fila por instrumento extranjero en cartera, su valor al {{date}} y el resultado de sus ventas, y una fila por instrumento que pagó dividendos, al dólar observado de cierre del F22 ({{rate}}). Vence en junio; el archivo es el del importador del SII.",
-      "provisional": "El año comercial sigue abierto: la cartera se valora hoy y las cifras aún cambian. El archivo se ofrece cuando el año cierre.",
+      "provisional": "El dólar de cierre del año comercial aún no se publica: las cifras usan el último y aún cambian. El archivo se ofrece cuando se publique.",
       "summary": "{{rows}} · valor {{value}}",
       "summaryBlocked": "Faltan datos",
       "summaryInterest": "intereses {{value}}",
@@ -4293,7 +4284,7 @@
       "summaryGross": "bruto",
       "pendingCount": "{{count}} pendientes",
       "title": "Dividendos del extranjero",
-      "explain": "Convertidos al dólar observado del 31 de diciembre de {{year}} ({{rate}}): código 1104 el neto, 748 el impuesto retenido, 1018 su crédito.",
+      "explain": "Convertidos al dólar observado de cierre de {{year}} ({{rate}}): código 1104 el neto, 748 el impuesto retenido, 1018 su crédito.",
       "date": "Fecha",
       "grossUsd": "Bruto (US$)",
       "withholdingUsd": "Retenido (US$)",
@@ -4301,12 +4292,12 @@
       "withholdingClp": "Retenido ($)",
       "missingDetail": "pendiente",
       "missingNote": "{{count}} dividendo(s) aún sin el detalle bruto / retención del corredor: quedan fuera de 1104 / 748 / 1018.",
-      "explainProvisional": "Convertidos al último dólar observado ({{rate}}) hasta el 31 de diciembre de {{year}}: código 1104 el neto, 748 el impuesto retenido, 1018 su crédito."
+      "explainProvisional": "Convertidos al último dólar observado ({{rate}}) hasta que se publique el de cierre de {{year}}: código 1104 el neto, 748 el impuesto retenido, 1018 su crédito."
     },
     "foreign": {
       "title": "Ventas de acciones y ETF extranjeros",
       "explain": "Tributan en el régimen general (el impuesto de primera categoría se descuenta del IGC). Se muestran los dos criterios del SII; el borrador usa {{mode}}, el de menor resultado.",
-      "provisional": "El año no ha cerrado: el criterio sin reajuste usa el último dólar observado.",
+      "provisional": "El dólar de cierre aún no se publica: el criterio sin reajuste usa el último dólar observado.",
       "date": "Fecha",
       "instrument": "Instrumento",
       "gainUsd": "Ganancia (US$)",
@@ -4332,8 +4323,8 @@
     },
     "foreignIncome": {
       "title": "Rentas de fuente extranjera",
-      "explain": "Un residente en Chile declara sus rentas de cualquier origen (art. 3 LIR). El sueldo en EE.UU. va a la línea 13, código 1030: el bruto al dólar observado del 31 de diciembre (art. 41 A N°7, Circular 31/2021: sin reajuste), menos el impuesto a la renta de EE.UU. (la línea 24 del Form 1040). Social Security y Medicare no se rebajan: solo las cotizaciones de la legislación chilena lo hacen (Circular 31/2021). Ese impuesto es crédito según el art. 41 A y el convenio Chile–EE.UU.: hasta el 35 % del bruto, sumado como incremento (748, línea 14) y acreditado en 1018 (línea 45) hasta el IGC de esta renta, sin devolución.",
-      "provisional": "El año no ha cerrado: las liquidaciones a la fecha, al último dólar observado.",
+      "explain": "Un residente en Chile declara sus rentas de cualquier origen (art. 3 LIR). El sueldo en EE.UU. va a la línea 13, código 1030: el bruto al dólar observado de cierre del año (art. 41 A N°7, Circular 31/2021: sin reajuste), menos el impuesto a la renta de EE.UU. (la línea 24 del Form 1040). Social Security y Medicare no se rebajan: solo las cotizaciones de la legislación chilena lo hacen (Circular 31/2021). Ese impuesto es crédito según el art. 41 A y el convenio Chile–EE.UU.: hasta el 35 % del bruto, sumado como incremento (748, línea 14) y acreditado en 1018 (línea 45) hasta el IGC de esta renta, sin devolución.",
+      "provisional": "El dólar de cierre aún no se publica: las liquidaciones a la fecha, al último dólar observado.",
       "salary": "{{stubs}} liquidaciones: {{usd}} bruto → {{gross}}; impuesto en EE.UU. {{taxUsd}} ({{source}}) → {{tax}}; declarado en 1030: {{net}}.",
       "taxSource": {
         "filed": "1040 presentado",
@@ -4341,7 +4332,7 @@
         "nonresident_alien_not_drafted": "1040-NR de un no residente, sin borrador: sin crédito hasta guardar la declaración presentada"
       },
       "credit": "Crédito: {{credit}} (el impuesto de EE.UU., hasta el 35 % del bruto), tope {{cap}} (el IGC de esta renta, por su proporción de la base con un decimal) → {{applied}} en 1018.",
-      "interest": "Intereses de un corredor extranjero: {{usd}} al observado del 31 de diciembre → {{clp}}, en 1104 (sin impuesto retenido en EE.UU., sin crédito)."
+      "interest": "Intereses de un corredor extranjero: {{usd}} al observado de cierre del año → {{clp}}, en 1104 (sin impuesto retenido en EE.UU., sin crédito)."
     },
     "art107": {
       "summaryTax": "impuesto",
@@ -4399,7 +4390,7 @@
       "fees": "Sin declaración presentada, DJ ni liquidaciones: los honorarios salen de las boletas de honorarios emitidas.",
       "none": "Sin declaración, DJ ni liquidaciones para este año: solo lo que calcula la app."
     },
-    "provisionalYear": "{{year}} no ha cerrado: la UTA, el dólar y el IPC de diciembre son los últimos publicados, así que el borrador es una estimación.",
+    "provisionalYear": "Las cifras de cierre de {{year}} aún no están todas publicadas: la UTA, el dólar y el IPC de diciembre son los últimos publicados, así que el borrador es una estimación.",
     "salaryIncomplete": "Liquidaciones sin cotizaciones o totales leídos ({{months}}): el sueldo de esos meses queda sobrestimado o falta.",
     "backToDefaultYear": "Volver al último año",
     "taxYearLabel": "Año tributario",

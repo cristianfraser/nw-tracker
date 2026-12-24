@@ -2383,15 +2383,6 @@
     "paginationPageOf": "Page {{page}} of {{total}}"
   },
   "common": {
-    "yearEndObservado": {
-      "title": "The year-end dollar rate is not the 31 December value",
-      "explain": "The stored dólar observado has no value for that day (the SII's table leaves it blank), so these figures convert at the last one published before it. The official 31 December value exists at Banco Central and has differed from the neighbouring days by 0.02% to 0.85%.",
-      "fix": "To fix it: add a Banco Central account in setup (npm run setup), or enter that day's value here. This notice stays while the stand-in is in use.",
-      "day": "{{asked}}: using the value of {{used}}",
-      "enterLabel": "Dólar observado of {{asked}}",
-      "enterPlaceholder": "Pesos per dollar",
-      "invalid": "Enter a rate above zero."
-    },
     "openPage": "Open page",
     "browse": "Browse…",
     "noneOption": "(none)",
@@ -3607,7 +3598,7 @@
     "dj1929": {
       "title": "Sworn statement 1929",
       "intro": "Section B of the DJ 1929 (operations abroad), built from the ledger: one row per foreign security held, its value on {{date}} and its sale results, and one row per security that paid dividends, at the F22's year-end observado ({{rate}}). Due in June; the file is the SII importer's.",
-      "provisional": "The income year is still open: holdings are valued today and the figures still move. The file is offered once the year closes.",
+      "provisional": "The closing dollar of the income year is not published yet: the figures use the latest one and still move. The file is offered once it is published.",
       "summary": "{{rows}} · value {{value}}",
       "summaryBlocked": "Missing facts",
       "summaryInterest": "interest {{value}}",
@@ -4293,7 +4284,7 @@
       "summaryGross": "gross",
       "pendingCount": "{{count}} pending",
       "title": "Foreign dividends",
-      "explain": "Converted at the dólar observado of December 31, {{year}} ({{rate}}): code 1104 the net, 748 the tax withheld, 1018 its credit.",
+      "explain": "Converted at the year-end dólar observado of {{year}} ({{rate}}): code 1104 the net, 748 the tax withheld, 1018 its credit.",
       "date": "Date",
       "grossUsd": "Gross (US$)",
       "withholdingUsd": "Withheld (US$)",
@@ -4301,12 +4292,12 @@
       "withholdingClp": "Withheld ($)",
       "missingDetail": "pending",
       "missingNote": "{{count}} dividend(s) without the broker's gross / withholding detail yet: left out of 1104 / 748 / 1018.",
-      "explainProvisional": "Converted at the latest dólar observado ({{rate}}) until December 31, {{year}}: code 1104 the net, 748 the tax withheld, 1018 its credit."
+      "explainProvisional": "Converted at the latest dólar observado ({{rate}}) until the closing one of {{year}} is published: code 1104 the net, 748 the tax withheld, 1018 its credit."
     },
     "foreign": {
       "title": "Foreign share and ETF sales",
       "explain": "Taxed under the régimen general (IDPC credited back against IGC). The two SII frames are shown; the draft uses {{mode}}, the lower result.",
-      "provisional": "The year has not closed: the no-reajuste frame uses the latest dólar observado.",
+      "provisional": "The closing dollar is not published yet: the no-reajuste frame uses the latest dólar observado.",
       "date": "Date",
       "instrument": "Instrument",
       "gainUsd": "Gain (US$)",
@@ -4332,8 +4323,8 @@
     },
     "foreignIncome": {
       "title": "Foreign income",
-      "explain": "A Chilean resident declares worldwide income (art. 3 LIR). The US salary is line 13, code 1030: the gross pay at the dólar observado of December 31 (art. 41 A N°7, Circular 31/2021: no reajuste), less the US income tax (the Form 1040's line 24). Social Security and Medicare are not deducted: only Chilean-law contributions are (Circular 31/2021). That tax is credited under art. 41 A and the Chile–US treaty: at most 35 % of the gross, added back as the gross-up (748, line 14) and credited in 1018 (line 45) up to the IGC on this income, with no refund.",
-      "provisional": "The year has not closed: the stubs to date, at the latest dólar observado.",
+      "explain": "A Chilean resident declares worldwide income (art. 3 LIR). The US salary is line 13, code 1030: the gross pay at the year-end dólar observado (art. 41 A N°7, Circular 31/2021: no reajuste), less the US income tax (the Form 1040's line 24). Social Security and Medicare are not deducted: only Chilean-law contributions are (Circular 31/2021). That tax is credited under art. 41 A and the Chile–US treaty: at most 35 % of the gross, added back as the gross-up (748, line 14) and credited in 1018 (line 45) up to the IGC on this income, with no refund.",
+      "provisional": "The closing dollar is not published yet: the stubs to date, at the latest dólar observado.",
       "salary": "{{stubs}} pay stubs: {{usd}} gross → {{gross}}; US tax {{taxUsd}} ({{source}}) → {{tax}}; declared in 1030: {{net}}.",
       "taxSource": {
         "filed": "filed 1040",
@@ -4341,7 +4332,7 @@
         "nonresident_alien_not_drafted": "a nonresident alien's 1040-NR, not drafted: no credit until the filed return is stored"
       },
       "credit": "Credit: {{credit}} (the US tax, at most 35 % of the gross), capped at {{cap}} (the IGC on this income, by its one-decimal share of the base) → {{applied}} in 1018.",
-      "interest": "Interest from a foreign broker: {{usd}} at the 31-December observado → {{clp}}, in 1104 (no US tax withheld, no credit)."
+      "interest": "Interest from a foreign broker: {{usd}} at the year-end observado → {{clp}}, in 1104 (no US tax withheld, no credit)."
     },
     "art107": {
       "summaryTax": "tax",
@@ -4399,7 +4390,7 @@
       "fees": "No filed return, informed DJs or payslips: the fees come from the boletas de honorarios issued.",
       "none": "No filed return, informed DJs or payslips for this year: only what the app calculates."
     },
-    "provisionalYear": "{{year}} has not closed: December's UTA, dollar and IPC are the latest published, so the draft is an estimate.",
+    "provisionalYear": "{{year}}'s closing figures are not all published: December's UTA, dollar and IPC are the latest ones, so the draft is an estimate.",
     "salaryIncomplete": "Payslips with contributions or totals not read ({{months}}): the salary of those months is overstated or missing.",
     "backToDefaultYear": "Back to the latest year",
     "taxYearLabel": "Tax year",

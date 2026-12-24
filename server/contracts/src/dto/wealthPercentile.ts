@@ -1,5 +1,5 @@
 /** DTOs for /wealth-percentile (see server wealthPercentile.ts). */
-import type { DisplayUnitCode, ObservadoSubstitution } from "./core.js";
+import type { DisplayUnitCode } from "./core.js";
 
 export type WealthCountry =
   | "CL"
@@ -37,9 +37,8 @@ export interface WealthPercentileYearRow {
   /** Seed row year backing every cell's distribution (< year once the databook lags). */
   distribution_year: number;
   fx_clp_per_usd: number; // convention-ok: the USD/CLP rate the year-end row converts at
+  /** The rate's own day: the first bank day of the next January for a closed year. */
   fx_date: string;
-  /** Set on a closed year whose 31 December rate is a stand-in for a day the series does not hold. */
-  fx_substitution: ObservadoSubstitution | null;
   /** Distribution parameters interpolated across the 2022→2025 methodology break. */
   interpolated: boolean;
   /** CL distribution is an own reconstruction (2025), not an official UBS figure. */

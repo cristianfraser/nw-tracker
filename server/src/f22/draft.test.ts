@@ -152,7 +152,7 @@ describe("the dollars' exchange result on the F22 draft", () => {
     }
     insertedUtm = db.prepare(`INSERT OR IGNORE INTO utm_daily (date, utm_clp) VALUES (?, 60000)`).run(`${INCOME_YEAR}-12-01`).changes > 0;
     insertedObservado =
-      db.prepare(`INSERT OR IGNORE INTO fx_daily_bcentral (date, clp_per_usd) VALUES (?, 870)`).run(`${INCOME_YEAR}-12-31`).changes > 0;
+      db.prepare(`INSERT OR IGNORE INTO fx_daily_bcentral (date, clp_per_usd) VALUES (?, 870)`).run(`${TAX_YEAR}-01-03`).changes > 0;
     const dj = db.prepare(`INSERT INTO sii_informed_dj (tax_year, dj_code, field, value, source_file) VALUES (?, 1887, ?, ?, ?)`);
     dj.run(TAX_YEAR, "C: Renta Total Neta Pagada (Art.42 N°1, Ley de la Renta)", "40.000.000", NOTE);
     dj.run(TAX_YEAR, "D: Impuesto Unico Retenido", "1.500.000", NOTE);
@@ -163,7 +163,7 @@ describe("the dollars' exchange result on the F22 draft", () => {
     const ipc = db.prepare(`DELETE FROM ipc_official_monthly WHERE month = ?`);
     for (const month of insertedIpc) ipc.run(month);
     if (insertedUtm) db.prepare(`DELETE FROM utm_daily WHERE date = ?`).run(`${INCOME_YEAR}-12-01`);
-    if (insertedObservado) db.prepare(`DELETE FROM fx_daily_bcentral WHERE date = ?`).run(`${INCOME_YEAR}-12-31`);
+    if (insertedObservado) db.prepare(`DELETE FROM fx_daily_bcentral WHERE date = ?`).run(`${TAX_YEAR}-01-03`);
   });
 
   // One realized outflow of 1.000 dollars on 2022-07-15: bought at 800 on 2022-03-10, left at 900 (a gain

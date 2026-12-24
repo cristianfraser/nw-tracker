@@ -1,7 +1,6 @@
 /**
  * The F22 draft's types (`draft.ts` composes them; every block module returns its own).
  */
-import type { ObservadoSubstitution } from "nw-tracker-contracts/dto";
 import type { DateWindow } from "../dateWindow.js";
 import type { YearResidency } from "../taxResidency.js";
 import type { ForeignFxPosture, ForeignPurchaseCost } from "../foreignCashTaxLotEvents.js";
@@ -150,7 +149,7 @@ export type F22Residency = {
 export type F22Draft = {
   taxYear: number;
   incomeYear: number;
-  /** The income year has not closed: 31-December rates and the December reajuste are the latest published. */
+  /** The year's closing observado is not published yet: it and the December reajuste are the latest published. */
   provisional: boolean;
   base: F22DraftBase;
   /** Resident, non-resident or the departure year (`taxResidency.ts`). */
@@ -164,7 +163,6 @@ export type F22Draft = {
   taxComputed: boolean;
   utaClp: number;
   yearEndObservado: number;
-  yearEndObservadoSubstitution: ObservadoSubstitution | null;
   filed: F22Codes | null;
   salary: PayrollTaxYear;
   fees: F22FeesBox | null;

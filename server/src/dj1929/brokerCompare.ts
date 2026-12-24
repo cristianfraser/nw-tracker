@@ -2,10 +2,9 @@
  * The app's DJ 1929 held to a broker's own file (docs/dj1929-plan.md phase 5). Pure.
  *
  * A broker's file states only its own share of the owner's Sección B, in pesos, converted and
- * priced by the broker's own choice: Fintual converts every figure at ONE observado (the first one
- * after 31 December, not the one the app reads as «vigente al término del ejercicio», plan open
- * question 1) and values its positions at a close of its choosing (the 30 December close in
- * AT2026, the 31st in AT2025). Comparing those pesos to the app's row by row would differ every
+ * priced by the broker's own choice: Fintual converts every figure at ONE observado (the first of
+ * January, the app's closing rate too: `observadoRule.ts`) and values its positions at a close of
+ * its choosing (the 30 December close in AT2026, the 31st in AT2025). Comparing those pesos to the app's row by row would differ every
  * year for a reason that is no error. So the comparison first finds the basis the broker used —
  * the stored observado and the close day that reproduce its figures from the app's own dollars —
  * names it (`rate`, `price_date`, when not the app's), and only then compares at that basis:

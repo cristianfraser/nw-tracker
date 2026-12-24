@@ -75,13 +75,13 @@ paths:
 - **The dólar observado follows the same rule** (`sbif_usd`, else `sii_observado`; `siiObservadoSync.ts`). The SII's
   table stores only the days it prints, never a filled one, and it can trail by days, so the source asks again every
   six hours, not every tick. The euro has no SII table.
-- **The SII leaves 31 December blank and Banco Central does not**, and the two have differed by 0,02% to 0,85%
-  (docs/dj1929-plan.md, open question 1). A closed year's rate is read by `dollarObservadoAtYearEnd`, which uses the
-  last published value and returns what stood in (`ObservadoSubstitution`); the payload carries it and the page warns
-  until the day's own row exists. Never drop the flag or let the warning be dismissed.
-- **A day entered by hand is `manual` in `rate_row_sources` and only fills a day with no row.** An official source
-  that publishes the day with another value replaces it and the run reports the change; it is neither kept nor a
-  failed sync.
+- **Neither source publishes the observado on a day the banks are closed** (weekends, holidays, 31 December). Through
+  `observadoRule.ts` such a day reads the last bank day's row, and a stored row of such a day is ignored: it was filled
+  from a market close. The proxy's frame, the rates page and the 1929's broker comparison still read the raw rows. A bank
+  day missing inside the series throws; one after the newest row is not published yet and carries it for a week (a
+  year's end is in tax.md). `npm run report:year-end-observado -w nw-tracker-server -- <db>` lists
+  the rows and holes of a database without writing to it.
+- **There is no hand entry of a day**: a late SII table is carried, and it prints whole years, so it leaves no hole.
 - **An empty rate table is a state, a hole is an error**: a reader of a series never loaded throws
   `SeriesNotSyncedError` (409 `series_not_synced`); the home page and the calendar leave out what is priced in UF and
   say so (`uf_status`). A missing day inside a loaded series still throws plainly.

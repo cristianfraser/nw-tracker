@@ -6,8 +6,7 @@
  * The page prints each published day twice: one block per month (`1026.1`, a plain decimal) and one
  * table of the whole year (`1.026,10`, Chilean). Both are read and must agree, day for day. Weekends
  * and holidays are blank, and stay unstored: a day is never filled from its neighbour here. That
- * includes 31 December, a bank holiday, which Banco Central's series does carry
- * (`bcentralObservado.ts`, the year-end rule).
+ * includes 31 December, a bank holiday no source publishes (`observadoRule.ts`, the year-end rule).
  *
  * The SII's table can trail Banco Central's by days (seen 2026-12-24: last day printed the 17th), so
  * the source asks again every {@link SII_OBSERVADO_RECHECK_HOURS} hours while a day is due, not on
@@ -16,7 +15,7 @@
 import { decodeHtmlEntities, isChileanNumber, monthFromSpanishName, parseChileanNumber } from "nw-tracker-contracts";
 import type { ChileWallClock } from "./chileDate.js";
 import { fetchOutboundText } from "./outboundFetch.js";
-import { writeOfficialObservadoRows, type ReplacedManualObservado } from "./sbifSyncDb.js";
+import { writeOfficialObservadoRows } from "./sbifSyncDb.js";
 import { SII_RATES_HISTORY_START_YEAR } from "./siiUfUtmSync.js";
 import { SII_USER_AGENT } from "./ufSiiSync.js";
 
@@ -145,7 +144,7 @@ export async function syncSiiObservado(
   cl: ChileWallClock,
   maxStored: string | null,
   opts: { dryRun: boolean }
-): Promise<{ added: number; newest: SiiObservadoDay | null; replacedManual: ReplacedManualObservado[] }> {
+): Promise<{ added: number; newest: SiiObservadoDay | null }> {
   const fromYear = maxStored == null ? SII_RATES_HISTORY_START_YEAR : Number(maxStored.slice(0, 4));
   const rows: SiiObservadoDay[] = [];
   for (let y = fromYear; y <= cl.year; y++) {
@@ -157,6 +156,6 @@ export async function syncSiiObservado(
   }
   const future = rows.find((r) => r.date > cl.ymd);
   if (future) throw new Error(`SII dólar: ${future.date} is after today ${cl.ymd}; nothing stored`);
-  const { written, replacedManual } = writeOfficialObservadoRows(rows, "sii", opts.dryRun);
-  return { added: written, newest: rows[rows.length - 1] ?? null, replacedManual };
+  const written = writeOfficialObservadoRows(rows, "sii", opts.dryRun);
+  return { added: written, newest: rows[rows.length - 1] ?? null };
 }

@@ -34,19 +34,19 @@ describe("options on the F22", () => {
     premium(contract, cash, `${NR_YEAR}-03-03`, "option_buy_close", 120, 2);
     premium(contract, cash, `${RES_YEAR}-02-03`, "option_sell_open", 200, 1);
     db.prepare(`INSERT INTO fx_daily_bcentral (date, clp_per_usd) VALUES (?, ?)`).run(`${NR_YEAR}-12-15`, OBSERVADO);
-    db.prepare(`INSERT INTO fx_daily_bcentral (date, clp_per_usd) VALUES (?, ?)`).run(`${RES_YEAR}-12-15`, OBSERVADO);
+    db.prepare(`INSERT INTO fx_daily_bcentral (date, clp_per_usd) VALUES (?, ?)`).run(`${RES_YEAR}-12-14`, OBSERVADO);
     db.prepare(`INSERT INTO tax_residency_periods (jurisdiction, from_date, to_date, note) VALUES ('us', ?, ?, ?)`).run(`${NR_YEAR}-01-01`, `${NR_YEAR}-12-31`, NOTE);
   });
 
   afterAll(() => {
     db.prepare(`DELETE FROM tax_residency_periods WHERE note = ?`).run(NOTE);
     db.prepare(`DELETE FROM movements WHERE note = ?`).run(NOTE);
-    db.prepare(`DELETE FROM fx_daily_bcentral WHERE date IN (?, ?)`).run(`${NR_YEAR}-12-15`, `${RES_YEAR}-12-15`);
+    db.prepare(`DELETE FROM fx_daily_bcentral WHERE date IN (?, ?)`).run(`${NR_YEAR}-12-15`, `${RES_YEAR}-12-14`);
     for (const id of accounts) db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
   });
 
   it("throws on an option movement inside a Chilean-resident window (Ley 20.544 not modelled)", () => {
-    expect(() => buildF22Draft(RES_YEAR + 1, `${RES_YEAR}-12-15`, { foreignFx: { load: noUsd } })).toThrow(/1 option movement\(s\) inside the resident window .* Ley 20\.544 are not modelled/);
+    expect(() => buildF22Draft(RES_YEAR + 1, `${RES_YEAR}-12-14`, { foreignFx: { load: noUsd } })).toThrow(/1 option movement\(s\) inside the resident window .* Ley 20\.544 are not modelled/);
   });
 
   it("lists a non-resident window's option movements as one excluded item: their count and the net premium", () => {

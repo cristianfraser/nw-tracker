@@ -404,7 +404,7 @@ describe("f22Year and f22TaxOnUsWindow under a declared departure", () => {
     db.prepare(`DELETE FROM tax_residency_periods`).run();
     db.prepare(`INSERT INTO tax_residency_periods (jurisdiction, from_date, to_date, note) VALUES ('us', ?, NULL, 'vitest-f22-year')`).run(DEPARTURE);
     db.prepare(`INSERT INTO utm_daily (date, utm_clp) VALUES (?, ?)`).run(`${YEAR}-12-01`, 70_000);
-    for (const [d, v] of [[`${YEAR - 1}-12-30`, 930], [`${YEAR}-10-30`, 940], [`${YEAR}-12-30`, 950]] as const) db.prepare(`INSERT INTO fx_daily_bcentral (date, clp_per_usd) VALUES (?, ?)`).run(d, v);
+    for (const [d, v] of [[`${YEAR}-01-02`, 930], [`${YEAR}-10-30`, 940], [`${TAX_YEAR}-01-02`, 950]] as const) db.prepare(`INSERT INTO fx_daily_bcentral (date, clp_per_usd) VALUES (?, ?)`).run(d, v);
     createRealEstatePlace({ slug: "vitest_f22year_flat", label: "Flat" });
     const day = `${YEAR}-09-05`;
     rentMovement = Number(
@@ -420,7 +420,7 @@ describe("f22Year and f22TaxOnUsWindow under a declared departure", () => {
     db.prepare(`DELETE FROM movements WHERE id = ?`).run(rentMovement);
     db.prepare(`DELETE FROM expense_accounts WHERE slug = 'vitest_f22year_flat'`).run();
     db.prepare(`DELETE FROM utm_daily WHERE date = ?`).run(`${YEAR}-12-01`);
-    db.prepare(`DELETE FROM fx_daily_bcentral WHERE date IN (?, ?, ?)`).run(`${YEAR - 1}-12-30`, `${YEAR}-10-30`, `${YEAR}-12-30`);
+    db.prepare(`DELETE FROM fx_daily_bcentral WHERE date IN (?, ?, ?)`).run(`${YEAR}-01-02`, `${YEAR}-10-30`, `${TAX_YEAR}-01-02`);
     db.prepare(`DELETE FROM tax_residency_periods`).run();
     for (const p of savedPeriods) {
       const cols = Object.keys(p);

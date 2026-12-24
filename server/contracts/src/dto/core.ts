@@ -154,17 +154,3 @@ export interface CurrencyDto {
 export interface CurrenciesResponse {
   currencies: CurrencyDto[];
 }
-
-/**
- * A year-end dólar observado read on a day the stored series has no row for (the SII's table leaves
- * 31 December, a bank holiday, blank; Banco Central's series carries it): the last published value
- * on or before the day stood in. Null on a result whose exact day is stored.
- */
-export interface ObservadoSubstitution {
-  /** The day whose rate was asked for. */
-  asked_date: string;
-  /** The day whose published value was used. */
-  used_date: string;
-  /** Why: the series holds no row for the asked day. */
-  reason: "day_not_published";
-}

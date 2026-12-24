@@ -20,8 +20,8 @@ What the build changed from the phases below (the rule is in `.claude/rules/tax.
   Fetch `npm run fetch:fintual-dj1929`, import `npm run import:dj1929-broker-files [-- --apply]`
   (ingest), neither wired into a poll yet (the mail comes once a year, late March). Racional's
   upload is not built: its layout is unseen.
-- **Phase 5:** comparing at the app's own basis would differ every year: Fintual converts at the
-  first observado of January and prices at the 30 December close (AT2026) or the 31st (AT2025).
+- **Phase 5:** comparing at the app's own basis can differ: Fintual converts at the app's rate (the
+  first observado of January) but prices at the 30 December close (AT2026) or the 31st (AT2025).
   The comparer finds the basis that reproduces the file from the app's dollars and compares at it,
   naming it as a note (`rate`, `price_date`). Fintual's share count differs from the ledger's in
   the sixth decimal (a reinvested dividend), so the value's tolerance is 1 peso + 0,00001 share.
@@ -77,7 +77,7 @@ Has:
   `movement_dividend_details`), and which payer the cash came through (`taxFacts/payers.ts`).
 - **Country:** from the registry's ISIN (`isinCountry`), which the US estate-tax meter already
   requires for every held stock.
-- **The 31-Dec observado** the F22 converts with (`yearEndObservado`).
+- **The year-end observado** the F22 converts with (`yearEndObservado`).
 
 Lacks:
 
@@ -123,7 +123,7 @@ Pure over facts, like the F22 blocks: `buildDj1929(incomeYear) → { rows, total
   1929; a departure year covers the resident window — confirm). Open questions below for cash,
   coins, London ETFs and US retirement accounts.
 - **Asset row per instrument** (summed across brokers holding it): value on 31 December at the
-  31-Dec observado, gains and losses as the F22's sale results under its default frame, summed
+  year-end observado, gains and losses as the F22's sale results under its default frame, summed
   separately (gains positive, losses positive).
 - **Dividend row per payer instrument:** gross and withholding at the observado the F22's
   dividends use (`f22/dividends.ts`). A dividend without its gross / withholding detail throws, as
@@ -190,63 +190,27 @@ Pure over facts, like the F22 blocks: `buildDj1929(incomeYear) → { rows, total
 
 Built (2026-12-19): the demo's dollar broker account carries `broker_cash` `racional|usd`, and the
 generator writes Racional's file for each closed resident year with rows there (AT2019–AT2024) from
-the app's own per-broker rows (`dj1929AppRowsByBroker`) on Fintual's basis (the first observado of
-January, each dividend rounded on its own), through the real receiver; every one agrees, with the
-rate note. The US payers' issuer addresses are declared instrument facts. Not done: a differing row
+the app's own per-broker rows (`dj1929AppRowsByBroker`) at the year-end observado, each dividend rounded
+on its own as Fintual does, through the real receiver; every one agrees. The US payers' issuer addresses are declared instrument facts. Not done: a differing row
 in the worst-case data (the page's amber state was checked once with a synthetic file instead).
 AT2024 builds since the Irish ETFs print their ISIN (question 10, 2026-12-19). The demo opens on
 AT2027, a non-resident year: the comparison is under AT2019–AT2024.
 
 ## Open questions (answer from the files, the SII, or the owner)
 
-1. **Conversion — Fintual's rule found, the year-end observado is not settled.** Checked
-   2026-12-19 against the ledger (AT2026, read-only on the home server). Fintual reproduces to the
-   peso with ONE rate for the whole file, the observado the SII lists for **2 January** of the next
-   year (the first one after 31 December): the value on 31 December = units × the **30 December**
-   close (not the 31st's) × that rate; each dividend's gross and withholding × that same rate
-   (not the payment day's), rounded per dividend, then summed. The SII's own table
-   (`sii.cl/valores_y_fechas/dolar/dolar<year>.htm`) has no value for 31 December 2025 (a bank
-   holiday) and 911,18 for the 30th. **The app's `fx_daily_bcentral` has a 31 December 2025 row
-   the SII's table does not** (its 26, 29 and 30 December rows match the SII's), and the F22's
-   `yearEndObservado` (`f22/year.ts`, «on or before 31 December») reads that row. So three
-   candidates for «the observado at 31 December»: the app's 31 December row, the SII's last
-   listed day of the year (30 December), and Fintual's first day of the next year. Settle which
-   the law means before the builder exists — it moves the F22's foreign figures too. Fintual's
-   closing price is its own choice: the app values at the 31 December close and reports the
-   difference.
-
-   **Traced (2026-12-19).** The 31 December row is the Banco Central's own: `sbif_usd` stores
-   series `F073.TCO.PRE.Z.D` as the API serves it, keyed by publication date
-   (`fxObservadoFrame.ts`). That series has an observation dated 31 December in every year,
-   weekends included (2022 a Saturday, 2023 a Sunday), equal to none of the days around it; the
-   SII's table has 31 December blank in 2022, 2023, 2024 and 2025, and lists everything else the
-   same. So the Banco Central publishes a year-end observado the SII's table leaves out. Fintual
-   is consistent across AT2025 and AT2026 on the rate (the observado dated the first banking day
-   of January, formed by the last banking day's trades), not on the price (the 31 December close
-   in AT2025, the 30th in AT2026). The year-end observado the app reads and the one Fintual reads
-   differ: by 0,02 %, 0,85 %, 0,31 % and 0,80 % at the ends of 2022 to 2025.
-
-   **What the texts say (read 2026-12-19).** The AT2026 F22 instructions for línea 12 (code 1104,
-   `sii.cl/servicios_online/renta/2026/archivos/l12_instruccion.pdf`, §12.3) give no date: «La
-   conversión a moneda nacional … se deberán determinar conforme lo dispuesto en el artículo 41 A
-   de la LIR, cuyas instrucciones se impartieron mediante la Circular N° 31 de 2021». Circular 31
-   §1.3.2.2 (already quoted in `f22/foreignIncome.ts`): a taxpayer without books converts at the
-   «paridad cambiaria vigente al término del ejercicio». No SII page found states a peso figure
-   for the dollar at 31 December; the 1929's own instructions were not reachable (the SII's
-   instructions index answered 404). Fintual's help articles state no rate either, but its
-   `detalle_operaciones.xlsx` does: «Tasa de cambio a CLP» 907,13 on every 2025 dividend (the
-   observado dated 2 January 2026), while its foreign-currency sheet prices each day at the
-   observado dated that day (publication-date keyed, as the app stores them).
-
-   **Reading.** «Vigente al término del ejercicio» is the observado in force on 31 December: the
-   one the Banco Central published that day, which is what the app reads (`fx_daily_bcentral` on
-   or before 31 December). The 2 January value only comes into force after the year ended, and
-   the SII's table leaves 31 December blank as a bank holiday, not because nothing was in force.
-   So the app keeps its rule, and a broker file converted at another rate is a finding the
-   comparison names («converted at the observado of <date>»), not a difference to chase row by
-   row. Unconfirmed until an SII text or ruling says it outright: keep this paragraph's sources
-   beside the rule in `.claude/rules/tax.md` when the builder lands, and ask an adviser before
-   filing if the owner wants certainty.
+1. **Conversion — settled (2026-12-24): the first observado of the next January.** The SII states
+   the year-end dollar on its yearly renta pages («Valores y fechas»), and it is that row: 996,46
+   for 2024, 907,13 for 2025. Neither Banco Central nor the SII's table publishes a 31 December row
+   (a bank holiday) in any year from 2015 to 2025; the rows of that day the database held had been
+   filled from market closes, so an earlier reading here («the Banco Central publishes a year-end
+   observado the SII's table leaves out») was wrong. The rule is `observadoRule.ts`, for the F22,
+   the 1929 and the wealth percentile. Checked 2026-12-19 against the ledger (AT2026, read-only on
+   the home server): Fintual reproduces to the peso at that same rate, for the whole file; the value on
+   31 December = units × the **30 December** close (the 31st's in AT2025) × the rate; each
+   dividend's gross and withholding × the rate, rounded per dividend, then summed. Its
+   `detalle_operaciones.xlsx` prints it as «Tasa de cambio a CLP». The closing price is Fintual's own
+   choice: the app values at the 31 December close and reports the difference. The law's words:
+   Circular 31 de 2021 §1.3.2.2, the «paridad cambiaria vigente al término del ejercicio».
 2. **Gains frame:** `usd_31dic` (the F22 default) or `clp_ipc`; the 1929 should state what the
    F22 declares.
 3. **Dollar cash at a foreign broker** (Fintual USD, Racional USD) and its interest: a 1929 row?
@@ -274,14 +238,13 @@ these points), Circular 31 de 2021 (art. 41 A / 41 B), SII FAQs 6953 and 6962, R
 and Racional's (6010953 «paso a paso para declarar mis stocks», 7183034, 6104285, 9247904). Every
 decision below, taken or deferred, is checked again in the tax season (§ «Tax season review»).
 
-1. **Rate.** The 1929's own instructions now say it outright (Sección B): «el tipo de cambio o
-   paridad vigente al 31 de diciembre del año respectivo que se informa, según publicación del
-   Banco Central de Chile», for every amount of the section (values, rentas, taxes). That is the
-   app's rule (the Banco Central's observado dated 31 December). Racional says «dólar observado a
-   fin de año» without a date; Fintual's files use the one dated the first banking day of January.
-   **Recommendation: keep the app's rule**; a broker's other rate stays a basis note, as built.
+1. **Rate.** The 1929's own instructions (Sección B): «el tipo de cambio o paridad vigente al 31 de
+   diciembre del año respectivo que se informa, según publicación del Banco Central de Chile», for
+   every amount of the section (values, rentas, taxes). The SII's own figure for it is the first
+   observado of January (open question 1), which is the app's rule and Fintual's. Racional says «dólar
+   observado a fin de año» without a date; another rate in its file stays a basis note.
 2. **Gains frame.** The 1929 has no frame of its own: «Rentas del exterior» takes the gain, «Pérdidas
-   en el exterior» the loss, both in pesos at the 31 December rate. Art. 41 B N°3 (reproduced in
+   en el exterior» the loss, both in pesos at the year-end rate. Art. 41 B N°3 (reproduced in
    Circular 31): a taxpayer outside the corrección monetaria regime computes the gain on foreign
    shares by art. 41 inciso segundo — the IPC reajuste behind the F22's `clp_ipc` frame; the
    `usd_31dic` frame rests on Oficios 3748 and 2620 de 2021 (`f22/foreignShares.ts`). Racional
@@ -374,8 +337,8 @@ before 15 April — and before filing (deadline 30 June), check again every deci
 taken ones too:
 
 - **Rates:** which observado each broker used this year (the page's basis note: date and rate),
-  and the close date for the value; whether the app's 31 December observado still matches the
-  SII's instruction text for AT2027.
+  and the close date for the value; whether the SII's renta page for 2026 still states the first
+  observado of January 2027.
 - **Racional's file:** its layout against the fixture (field count, Tax-ID, «una fila por
   operación»), whether it lists sweep interest (operación 11) — its Nombre, Tax-ID, País, whether
   it fills the address the SII leaves blank and what it puts in field 19 —, and whether it agrees.
@@ -384,7 +347,7 @@ taken ones too:
   «entidad pagadora» is not) before downloading the app's file; one set by hand is kept and the
   importer prints the difference without failing (question 3).
 - **Interest-only file:** a broker file with interest rows and no asset or dividend row gives the
-  comparer no row to find its basis from, so a broker converting at January's rate reads as
+  comparer no row to find its basis from, so a broker converting at another rate reads as
   differing; look at it then.
 - **Interest rows:** whether Fintual's file lists its sweep interest (operación 11); whether the
   SII's importer accepts an interest row with an empty tax id (the bank's, if it has none on file);
