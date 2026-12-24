@@ -66,14 +66,16 @@ paths:
   - **The account number the receipt prints says which account paid**, since a cuenta vista pays a card too. A number
     that no account declares (`bank_account_numbers`) is refused, so that account's statements are imported first. A
     refused or conflicting receipt fails only itself and stays staged.
-  - **A payment is written from its receipt only when made after the last day the paying account's bank documents cover**
-    (`bankDocumentsCoveredThrough`), or when the account has none. On a covered day the documents already say what the
-    ledger holds, so a debit they lack comes with a missing or later one, and writing it would make the next cartola
-    refuse. The receipt then waits staged and is sent on every run; a wait of over five days is a notice per payment
-    month, never a failure. A receipt whose statement will never come is moved to `imported/` by hand.
+  - **A payment is written from its receipt only when made after the last day the paying account's bank documents settle**
+    (`bankDocumentsSettledThrough`), or when the account has none. A cartola settles through its closing day, a listing
+    only through the day before it was read, so a payment made today is always written at once. On a settled day the
+    documents already say what the ledger holds, so a debit they lack comes with a missing or later one, and writing it
+    would make the next cartola refuse. The receipt then waits staged and is sent on every run; a wait of over five days
+    is a notice per payment month, never a failure. A receipt whose statement will never come is moved to `imported/` by
+    hand.
   - **A payment written from a receipt is overdue only once the paying account's bank documents cover its two business
-    days** (`bankDataCoverage.ts`): an account with no daily listing waits for its cartola, and a missing cartola raises
-    nothing here.
+    days** (`bankDocumentsCover`, which does count a listing's read day): an account with no daily listing waits
+    for its cartola, and a missing cartola raises nothing here.
 
 **What a broker says moved**
 

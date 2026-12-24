@@ -41,7 +41,7 @@ export type CardPaymentReceiptApplyDetails = {
   /**
    * Nothing is written for the last two, and the receipt is to be sent again. `ambiguous`: several
    * same-amount debits could be the payment. `waiting_for_bank_document`: the paying account's bank
-   * documents already reach past the payment day and none on file lists the debit, so the one that
+   * documents already settle the payment day and none on file lists the debit, so the one that
    * will (a missing statement, the next one) has to arrive first.
    */
   status: "redated" | "already_dated" | "synthesized" | "ambiguous" | "waiting_for_bank_document";

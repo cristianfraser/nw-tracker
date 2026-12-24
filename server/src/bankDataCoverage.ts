@@ -5,6 +5,9 @@
  * is known: a movement of that day no document lists did not happen. Any other day is only unknown —
  * no feed, a cartola not mailed yet, one refused.
  *
+ * A listing's own read day is read two ways, because more can still happen on that day after the read:
+ * `bankDocumentsCover` counts it, `bankDocumentsSettledThrough` stops the day before.
+ *
  * A leaf module, so the importers can record into it without a cycle.
  */
 import type { Database } from "better-sqlite3";
@@ -27,8 +30,11 @@ export function recordBankListingRead(accountId: number, readOn: string, rowDays
     .run(accountId, readOn, listedFrom);
 }
 
-/** The days each bank document of the account answers for, earliest first. */
-function documentSpans(accountId: number, dbHandle: Database): { first: string; last: string }[] {
+/**
+ * The days each bank document of the account answers for, earliest first, and the last day it settles:
+ * a cartola its closing day, a listing the day before it was read.
+ */
+function documentSpans(accountId: number, dbHandle: Database): { first: string; last: string; settledThrough: string }[] {
   const cartolas = dbHandle
     .prepare(`SELECT period_month, period_from, period_to FROM checking_cartola_imports WHERE account_id = ?`)
     .all(accountId) as CartolaMonthPeriod[];
@@ -37,21 +43,31 @@ function documentSpans(accountId: number, dbHandle: Database): { first: string; 
     .all(accountId) as { first: string; last: string }[];
   return [
     // The opening day's closing balance opens the cartola: its movements start the day after.
-    ...cartolas.map((c) => ({ first: addDaysIso(cartolaOpeningDay(c), 1), last: cartolaClosingDay(c) })),
-    ...listings,
+    ...cartolas.map((c) => {
+      const last = cartolaClosingDay(c);
+      return { first: addDaysIso(cartolaOpeningDay(c), 1), last, settledThrough: last };
+    }),
+    ...listings.map((l) => ({ ...l, settledThrough: addDaysIso(l.last, -1) })),
   ].sort((a, b) => a.first.localeCompare(b.first));
 }
 
 /**
- * The last day any bank document of the account answers for, null when it has none. Days before it may
- * still be unknown (a missing cartola), but the documents after such a hole already state the balance
- * it must lead to, so nothing is written there from other evidence.
+ * The last day any bank document of the account settles, null when it has none: through it, nothing is
+ * written from other evidence. A listing's read day is not settled, so a payment made that day after the
+ * read is written at once and a later listing confirms it. Days before the answer may still be unknown (a
+ * missing cartola), but the documents after such a hole already state the balance it must lead to.
  */
-export function bankDocumentsCoveredThrough(accountId: number, dbHandle: Database = db): string | null {
-  return documentSpans(accountId, dbHandle).reduce<string | null>((max, s) => (max == null || s.last > max ? s.last : max), null);
+export function bankDocumentsSettledThrough(accountId: number, dbHandle: Database = db): string | null {
+  return documentSpans(accountId, dbHandle).reduce<string | null>(
+    (max, s) => (max == null || s.settledThrough > max ? s.settledThrough : max),
+    null
+  );
 }
 
-/** Whether the account's bank documents together answer for every day from `from` through `to`. */
+/**
+ * Whether the account's bank documents together answer for every day from `from` through `to`, a
+ * listing's read day included.
+ */
 export function bankDocumentsCover(accountId: number, from: string, to: string, dbHandle: Database = db): boolean {
   let unknownFrom = from;
   for (const s of documentSpans(accountId, dbHandle)) {

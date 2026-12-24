@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankDocumentsCover, bankDocumentsCoveredThrough } from "./bankDataCoverage.js";
+import { bankDocumentsCover, bankDocumentsSettledThrough } from "./bankDataCoverage.js";
 import { applyBankAccountMovements, applyFetchedBankAccountMovements } from "./bankAccountMovementsApply.js";
 import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
 import { clearAggregationCache, ensureCacheFresh } from "./cacheRegistry.js";
@@ -97,24 +97,34 @@ function importCartola(
 const recordCartola = (accountId: number, month: string, from: string | null, to: string | null) =>
   db.prepare(`INSERT INTO checking_cartola_imports (account_id, period_month, source_file, period_from, period_to) VALUES (?, ?, 'vitest-coverage.pdf', ?, ?)`).run(accountId, month, from, to);
 
+/** The live account, as if only what the case sends had ever been read. */
+function liveChecking(): number {
+  const id = checkingAccountId();
+  db.prepare(`DELETE FROM bank_listing_reads WHERE account_id = ?`).run(id);
+  db.prepare(`DELETE FROM checking_cartola_imports WHERE account_id = ?`).run(id);
+  return id;
+}
+
+/** The live account's recent-movements listing, read on `readOn`. */
+const sendListing = (
+  readOn: string,
+  rows: { date: string; amount: number }[],
+  rejected: string[] = [],
+  apply = applyFetchedBankAccountMovements
+) =>
+  apply(
+    {
+      account: { issuer: "santander", product: "checking", currency: "clp" },
+      movements: rows.map((r) => ({ ...r, description: `${TAG} ROW ${r.date}`, currency: "clp", document_no: null, wire_reference: null })),
+      rejected_rows: rejected,
+    },
+    `vitest-coverage-${readOn}.xlsx`,
+    readOnChileDay(readOn).fetchedAt
+  );
+
 describe("a synthesized card payment no bank document lists", () => {
-  /** The live account, as if only what the case sends had ever been read. */
-  function liveChecking(): number {
-    const id = checkingAccountId();
-    db.prepare(`DELETE FROM bank_listing_reads WHERE account_id = ?`).run(id);
-    db.prepare(`DELETE FROM checking_cartola_imports WHERE account_id = ?`).run(id);
-    return id;
-  }
   const listing = (readOn: string, rowDays: string[], rejected: string[] = [], apply = applyFetchedBankAccountMovements) =>
-    apply(
-      {
-        account: { issuer: "santander", product: "checking", currency: "clp" },
-        movements: rowDays.map((date, i) => ({ date, description: `${TAG} ROW ${date}`, currency: "clp", amount: -(1_111 + i), document_no: null, wire_reference: null })),
-        rejected_rows: rejected,
-      },
-      `vitest-coverage-${readOn}.xlsx`,
-      readOnChileDay(readOn).fetchedAt
-    );
+    sendListing(readOn, rowDays.map((date, i) => ({ date, amount: -(1_111 + i) })), rejected, apply);
 
   it("with a daily listing: overdue after two business days, naming the account", inRollback(() => {
     const id = pay(liveChecking());
@@ -192,7 +202,7 @@ describe("bankDocumentsCover", () => {
   }));
 });
 
-/** A receipt whose debit no bank document lists: written only past the last day those documents cover. */
+/** A receipt whose debit no bank document lists: written only past the last day those documents settle. */
 describe("a receipt with no debit on file", () => {
   type Account = { id: number; number: string; product: "checking" | "demand_deposit" };
   const account = (product: Account["product"]): Account => ({ ...bankAccount(product), product });
@@ -242,7 +252,7 @@ describe("a receipt with no debit on file", () => {
     expect(written()).toEqual(before);
   };
 
-  it("is written when paid after the last covered day, and when the account has no bank document at all", inRollback(() => {
+  it("is written when paid after the last settled day, and when the account has no bank document at all", inRollback(() => {
     const covered = account("checking");
     expect(statement(covered, "2026-07", "2026-06-30", "2026-07-31", 1_000, [["2026-07-10", 500]])).toEqual(["imported"]);
     expect(receive(covered, "2026-08-03")).toMatchObject({ status: "synthesized", retry: false });
@@ -250,18 +260,47 @@ describe("a receipt with no debit on file", () => {
     expect(statement(covered, "2026-08", "2026-07-31", "2026-08-31", 1_500, [["2026-08-04", -AMOUNT]])).toEqual(["imported"]);
 
     const none = account("demand_deposit");
-    expect(bankDocumentsCoveredThrough(none.id)).toBeNull();
+    expect(bankDocumentsSettledThrough(none.id)).toBeNull();
     expect(receive(none, PAID_ON)).toMatchObject({ status: "synthesized", retry: false });
   }));
 
-  it("waits, writing nothing, inside a cartola's period and on a day whose listing was read", inRollback(() => {
+  it("waits, writing nothing, inside a cartola's period and on a day before a listing's read day", inRollback(() => {
     const a = account("checking");
     expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_000, [["2026-08-10", 500]])).toEqual(["imported"]);
     waits(a, PAID_ON);
     db.prepare(`INSERT INTO bank_listing_reads (account_id, read_on, listed_from) VALUES (?, '2026-09-10', '2026-09-08')`).run(a.id);
-    expect(bankDocumentsCoveredThrough(a.id)).toBe("2026-09-10");
-    waits(a, "2026-09-10");
-    expect(receive(a, "2026-09-11")).toMatchObject({ status: "synthesized" });
+    expect(bankDocumentsSettledThrough(a.id)).toBe("2026-09-09");
+    waits(a, "2026-09-08");
+    waits(a, "2026-09-09");
+  }));
+
+  it("on a listing's read day is written at once, and the next listing confirms it instead of adding a second debit", inRollback(() => {
+    const id = liveChecking();
+    const earlier = { date: "2026-08-04", amount: -1_111 };
+    sendListing(PAID_ON, [earlier]);
+    expect(bankDocumentsSettledThrough(id)).toBe("2026-08-05");
+    // The overdue check does count the read day.
+    expect(bankDocumentsCover(id, PAID_ON, PAID_ON)).toBe(true);
+
+    const receipt = (paidOn: string) =>
+      applyPaymentReceipt(
+        { kind: "clp", paid_from_account_id: id, paid_on: paidOn, amount_clp: AMOUNT, amount_usd: null, card_last4: "4321" },
+        `<vitest-read-day-${paidOn}@test>`
+      );
+    expect(receipt("2026-08-05")).toMatchObject({ status: "waiting_for_bank_document", movement_id: null });
+    const movementId = pay(id);
+
+    sendListing("2026-08-07", [earlier, { date: "2026-08-07", amount: -AMOUNT }]);
+    expect(db.prepare(`SELECT confirmed_on FROM santander_synthetic_cc_payment_transfers WHERE movement_id = ?`).get(movementId)).toEqual({
+      confirmed_on: "2026-08-07",
+    });
+    expect(
+      db
+        .prepare(
+          `SELECT id FROM movements WHERE (account_id = ? OR from_account_id = ?) AND ABS(${minorAmountSql("amount_minor", "currency")}) = ?`
+        )
+        .all(id, id, AMOUNT)
+    ).toEqual([{ id: movementId }]);
   }));
 
   it("waits in a hole between cartolas; the missing one brings the debit and every later one still agrees", inRollback(() => {

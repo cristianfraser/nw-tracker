@@ -8,8 +8,9 @@
  * payment: the pesos that left checking, the payment date, the card and — for the dollar abono —
  * the USD amount. What follows depends on what the bank's own documents have delivered:
  *
- * - **They do not reach the payment day yet** (the daily «últimos movimientos» xlsx only arrives with the
- *   nightly bank session, so a morning payment has no bank row for hours): the `pago_tarjeta`
+ * - **They do not settle the payment day yet** (a listing settles only the days before it was read;
+ *   the daily «últimos movimientos» xlsx only arrives with the nightly bank session, so a morning
+ *   payment has no bank row for hours): the `pago_tarjeta`
  *   transfer checking → card master is SYNTHESIZED from the receipt, dated the payment day, and the
  *   card's own credit line («PAGO» / «ABONO DE DIVISAS», exactly the row the card feed will list)
  *   is planted in the open web-paste bucket, so the checking balance, the deposits line and the
@@ -19,7 +20,7 @@
  *   one-shot dedupe key. The mirror converter then finds no single-leg debit to pair.
  * - **The debit is already imported** at the next workday (a payment after the 14:00 cutoff is
  *   dated by every bank feed at the next workday): the debit is re-dated to the payment day.
- * - **They reach the payment day or past it, and none lists the debit** (`bankDocumentsCoveredThrough`:
+ * - **They settle the payment day, and none lists the debit** (`bankDocumentsSettledThrough`:
  *   a missing cartola, or a payment on a cartola's closing day the bank posted in the next one): nothing
  *   is written and the receipt is sent again until the document with the debit is on file. The bank's
  *   documents decide the account's balance; a transfer written among days they already settle would
@@ -49,7 +50,7 @@ import { importCcListingLines } from "./accountImports.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
 import { declaredBankAccountId } from "./bankAccountNumbers.js";
 
-import { bankDocumentsCoveredThrough } from "./bankDataCoverage.js";
+import { bankDocumentsSettledThrough } from "./bankDataCoverage.js";
 import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
 import { insertMovement, redateMovementKeepingBankDay } from "./movementWrites.js";
@@ -254,13 +255,13 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
         detail: `movement ${synthesizedId} was synthesized from this receipt`,
       };
     }
-    const coveredThrough = bankDocumentsCoveredThrough(paidFromId);
-    if (coveredThrough != null && receipt.paid_on <= coveredThrough) {
+    const settledThrough = bankDocumentsSettledThrough(paidFromId);
+    if (settledThrough != null && receipt.paid_on <= settledThrough) {
       return {
         receipt,
         status: "waiting_for_bank_document",
         movement_id: null,
-        detail: `no debit on file, and the account's bank documents reach ${coveredThrough}: waiting for the one that lists it`,
+        detail: `no debit on file, and the account's bank documents settle the days through ${settledThrough}: waiting for the one that lists it`,
       };
     }
     const s = synthesizeTransferFromReceipt(receipt, messageId);
