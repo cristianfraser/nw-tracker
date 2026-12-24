@@ -21,9 +21,10 @@ const apiProxy = {
 };
 
 /**
- * The built stylesheet's link, moved from `<head>` to the top of `<body>`. In the head it holds back
- * every paint, and the blank page is the browser's own colour; in the body it holds back only what
- * follows it, so the page is already the theme's colour (index.html's inline style).
+ * The built stylesheet's link, moved from `<head>` into `<body>`, just before `#root`. In the head it
+ * holds back every paint, and the blank page is the browser's own colour; in the body it holds back
+ * only what follows it, so the page is already the theme's colour (index.html's inline style). iOS
+ * Safari also wants something above the link that it counts as content (index.html's empty svg).
  *
  * The script after the link is what keeps the app's code behind the stylesheet: a script waits for
  * it, and so the parser does. Without it WebKit runs the app's module script before the stylesheet
@@ -39,8 +40,9 @@ function stylesheetInBody(): Plugin {
         const links = html.match(/[ \t]*<link rel="stylesheet"[^>]*>\n?/g);
         if (links?.length !== 1) throw new Error(`index.html: expected one stylesheet link, found ${links?.length ?? 0}`);
         const [link] = links;
-        if (!html.includes("<body>\n")) throw new Error("index.html: no <body> line to put the stylesheet link under");
-        return html.replace(link, "").replace("<body>\n", `<body>\n    ${link.trim()}\n    <script>0</script>\n`);
+        const root = '<div id="root">';
+        if (!html.includes(root)) throw new Error("index.html: no #root to put the stylesheet link before");
+        return html.replace(link, "").replace(root, `${link.trim()}\n    <script>0</script>\n    ${root}`);
       },
     },
   };
