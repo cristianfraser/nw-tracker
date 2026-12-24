@@ -186,6 +186,7 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
     undated,
     income_projection_errors: built.income_projection_errors,
     landed_without_movement: built.landed_without_movement,
+    uf_status: built.uf_status,
   };
 }
 

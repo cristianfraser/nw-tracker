@@ -882,6 +882,7 @@
     "closeBillSoFar": "Billed so far",
     "payDay": "Pay day",
     "salaryPartial": "{{days}} of 30 days",
+    "ufNotSynced": "The UF is not synced yet: payments priced in UF are not shown.",
     "projectionErrors": "A salary of this month could not be estimated: see Income",
     "loadFailed": "The calendar could not be loaded",
     "kinds": {
@@ -1502,6 +1503,8 @@
         "sbif_utm": "Banco Central — UTM",
         "sbif_ipc": "Banco Central — CPI",
         "sbif_ipc_food": "Banco Central — food CPI",
+        "sii_uf": "SII — UF",
+        "sii_utm": "SII — UTM",
         "stocks_nyse": "Stocks — NYSE",
         "stocks_santiago": "Stocks — Bolsa de Santiago",
         "stocks_london": "Stocks — London Stock Exchange",
@@ -2322,6 +2325,12 @@
     "browse": "Browse…",
     "noneOption": "(none)",
     "apiUnreachable": "Can't reach the server. Check your connection and try again.",
+    "seriesNotSynced": {
+      "uf": "The UF has not been synced yet. It loads by itself at the next market sync.",
+      "utm": "The UTM has not been synced yet. It loads by itself at the next market sync.",
+      "observado_usd": "This page needs the Banco Central's observed dollar, which is not synced: it needs a free Banco Central account (BCENTRAL_EMAIL and BCENTRAL_PASSWORD in the server's .env).",
+      "observado_eur": "This page needs the Banco Central's observed euro, which is not synced: it needs a free Banco Central account (BCENTRAL_EMAIL and BCENTRAL_PASSWORD in the server's .env)."
+    },
     "apiBadResponse": "The server sent an unexpected response. Try again in a moment.",
     "clientOutdated": "The app was updated. Reload the page to continue.",
     "weekdayShort": {

@@ -65,8 +65,8 @@ savings, MACH, Racional, Buda), the property and its mortgage, crypto, physical 
 ## Market data
 
 Keyless and reachable from a home connection: Yahoo, the Superintendencia de Pensiones, AFP UNO's
-API, CoinGecko, the SII IPC pages, the CMF. Banco Central (observado dollar, EUR/CLP, UF, UTM,
-IPC) needs credentials.
+API, CoinGecko, the SII's pages (IPC, and since 2026-12 the UF and the UTM: `sii_uf`, `sii_utm`), the
+CMF. Banco Central (observado dollar, EUR/CLP, IPC index) needs credentials.
 
 The home server already publishes these nightly: the demo-market asset on the GitHub release
 `demo-market` carries `fx_daily_bcentral`, `eur_daily`, `uf_daily`, `utm_daily`, `ipc_daily`

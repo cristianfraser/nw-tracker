@@ -34,6 +34,7 @@
  * What the build needs and lacks is collected and returned at once (`status: "blocked"`, `problems`),
  * which the page words with the command that fixes each one.
  */
+import { requireRateSeriesSynced } from "../seriesNotSynced.js";
 import { dj1929TaxIdOfIsin } from "nw-tracker-contracts/formats/cusip";
 import type { Dj1929CsvRow } from "nw-tracker-contracts/formats/dj1929Csv";
 import type {
@@ -236,7 +237,10 @@ export function loadDj1929Facts(draft: Dj1929Draft, todayYmd: string, opts: { co
     for (const d of draft.foreignShares.disposals) brokerOfMovement.set(d.movementId, brokerOfMovementId(d.movementId, brokerOf));
     for (const d of draft.dividends) brokerOfMovement.set(d.movementId, brokerOfMovementId(d.movementId, brokerOf));
     const yearEnd = stmtRateOnOrBefore.get(valuedOn) as Dj1929Rate | undefined;
-    if (!yearEnd) throw new Error(`DJ 1929: no dólar observado on or before ${valuedOn}`);
+    if (!yearEnd) {
+      requireRateSeriesSynced("observado_usd");
+      throw new Error(`DJ 1929: no dólar observado on or before ${valuedOn}`);
+    }
     if (yearEnd.clp !== draft.yearEndObservado) throw new Error(`DJ 1929: the observado of ${yearEnd.date} is not the F22's year-end rate`);
     const closes = new Map<string, { date: string; priceUsd: number }[]>();
     for (const a of accounts) {

@@ -15,6 +15,8 @@ import { invalidateMarketDataAggregations } from "./cacheRegistry.js";
  *   close plus its lag on its own trading days (`stocks_<market>`).
  * - Crypto (BTC, ETH): CoinGecko daily USD from 23:55 Chile (`crypto_eod`).
  * - UF / UTM / IPC (BDE GetSeries + SII UF gap-fill): from the 9th when DB lacks forward publication through end of next month.
+ * - Without Banco Central credentials: UF and UTM from the SII's tables (`sii_uf`, `sii_utm`; `siiUfUtmSync.ts`),
+ *   the whole history into an empty table; the observado, the euro and the IPC are not read.
  *
  * Env: `BCENTRAL_EMAIL`, `BCENTRAL_PASSWORD`, Fintual vars (see `fintualApiLib.ts`), AFP account.
  *
@@ -32,6 +34,7 @@ import {
   compareYearMonth,
 } from "./sbifMonthlyPublication.js";
 import { fetchSiiUfAfterDate } from "./ufSiiSync.js";
+import { syncSiiUf, syncSiiUtm } from "./siiUfUtmSync.js";
 import { chileCalendarAddDays, chileWallClockNow, type ChileWallClock } from "./chileDate.js";
 import { db } from "./db.js";
 import { fetchSiiOfficialIpcYear, writeOfficialIpcMonths } from "./siiOfficialIpc.js";
@@ -1055,7 +1058,8 @@ async function runSbifUf(
     const siiRows = await fetchSiiUfAfterDate(last, fetchEnd, cl.year);
     const siiN = upsertUfRows(
       siiRows.map((r) => ({ date: r.date, clpPerUf: r.clpPerUf })),
-      syncDryRun
+      syncDryRun,
+      "sii"
     );
     if (siiN > 0) {
       console.log(`sync: SII UF — ${siiN} row(s) after ${last} through ${fetchEnd}`);
@@ -1089,6 +1093,42 @@ async function runSbifUf(
   console.log(
     `sync: UF — ${n} row(s) after ${last} through ${fetchEnd} (max ${maxAfter ?? "—"}; ${syncDryRun ? "dry-run" : "ok"})`
   );
+}
+
+/** `sii_uf`: the UF from the SII's tables, on an install with no Banco Central account. */
+async function runSiiUf(cl: ChileWallClock, state: GlobalSyncStateFile, changes: SyncFieldChange[]): Promise<void> {
+  const before = maxUfDate();
+  const { added, newest } = await syncSiiUf(cl, { dryRun: syncDryRun });
+  if (added > 0 && newest.date !== before) {
+    const oldUf = before == null ? null : ufClpAt(before);
+    changes.push({
+      group: "sii_uf",
+      label: "SII UF",
+      oldValue: oldUf != null ? formatSyncUfRate(oldUf) : "—",
+      newValue: formatSyncUfRate(newest.value),
+      oldDate: before,
+      newDate: newest.date,
+    });
+  }
+  // What `sbifUfPublisherLag` reads: on the 9th, when the month's UF was last asked for.
+  if (!syncDryRun) state.sbifUfLastCheckedAt = new Date().toISOString();
+  console.log(`sync: SII UF — ${added} new day(s), through ${newest.date} (${syncDryRun ? "dry-run" : "ok"})`);
+}
+
+/** `sii_utm`: the UTM from the SII's tables, on an install with no Banco Central account. */
+async function runSiiUtm(cl: ChileWallClock, changes: SyncFieldChange[]): Promise<void> {
+  const { added, newest } = await syncSiiUtm(cl, { dryRun: syncDryRun });
+  if (added > 0) {
+    changes.push({
+      group: "sii_utm",
+      label: "SII UTM",
+      oldValue: "—",
+      newValue: formatSyncClp(newest.value),
+      oldDate: null,
+      newDate: newest.date,
+    });
+  }
+  console.log(`sync: SII UTM — ${added} new month(s), through ${newest.date} (${syncDryRun ? "dry-run" : "ok"})`);
 }
 
 async function runSbifUtm(
@@ -1484,10 +1524,18 @@ export async function runGlobalSyncAll(opts?: {
         BCENTRAL_CREDENTIALS_CONDITION_KEY,
         BCENTRAL_CREDENTIALS_TITLE,
         "BCENTRAL_EMAIL and BCENTRAL_PASSWORD are not set in the server's .env, so the global sync reads nothing " +
-          "from Banco Central (the dólar and euro observado, UF, UTM, IPC).\n" +
+          "from Banco Central: no dólar or euro observado and no IPC. The UF and the UTM are read from the SII's " +
+          "tables instead.\n" +
           "This notification stays open until a sync run finds them (the server reads them live).",
         { dryRun: syncDryRun, jobId: null }
       );
+      // One source per series: the SII's tables only while Banco Central is not configured.
+      await runSyncStepIfStale("sii_uf", stale, stepErrors, state!, cl, async () => {
+        await runSiiUf(cl, state!, syncChanges);
+      });
+      await runSyncStepIfStale("sii_utm", stale, stepErrors, state!, cl, async () => {
+        await runSiiUtm(cl, syncChanges);
+      });
     } else {
       resolveAppMessages(BCENTRAL_CREDENTIALS_CONDITION_KEY, syncDryRun);
       await runSyncStepIfStale("sbif_usd", stale, stepErrors, state!, cl, async () => {

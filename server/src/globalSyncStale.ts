@@ -74,6 +74,7 @@ import {
   maxUtmMonthParts,
 } from "./sbifSyncDb.js";
 import { isSbifUfStale, isSbifUtmStale, sbifUfDay9PublicationHorizonYmd } from "./sbifMonthlyPublication.js";
+import { isSiiUfStale, isSiiUtmStale } from "./siiUfUtmSync.js";
 import {
   EVENING_PUBLISH_HOUR_CHILE,
   expectedPublishedDay,
@@ -472,6 +473,8 @@ export type SyncSourceDefinition = {
 };
 
 const bcentral = (ctx: SyncSourceContext) => ctx.bcentralConfigured;
+/** The SII's UF and UTM tables stand in only on an install with no Banco Central account: one source per series. */
+const noBcentral = (ctx: SyncSourceContext) => !ctx.bcentralConfigured;
 const always = () => true;
 /** The monthly Banco Central series are published on the 9th. */
 const monthlyPublished = (ctx: SyncSourceContext) => ctx.cl.day >= 9 || ctx.forceSbif;
@@ -609,6 +612,26 @@ export const SYNC_SOURCES: { readonly [S in GlobalSyncSource]: SyncSourceDefinit
     label: "BCentral IPC alimentos",
     configured: bcentral,
     stale: (c) => monthlyPublished(c) && isSbifMonthlyStale(c.cl, c.state.sbifIpcFoodMonth, { forceSbif: c.forceSbif }),
+    keepsForcedWhileStale: false,
+    dayKind: (cl) => chileDayKind(cl.ymd),
+    nextSync: (c) => sbifMonthlyNextSync(c.cl),
+  },
+  sii_uf: {
+    label: "SII UF",
+    configured: noBcentral,
+    stale: (c) => isSiiUfStale(c.cl, maxUfDate(), c.forceSbif),
+    publisherLag: {
+      overdueHourChile: null,
+      classify: (c) => (c.forceSbif ? null : sbifUfPublisherLag(c.cl, c.state, maxUfDate(), c.nowMs)),
+    },
+    keepsForcedWhileStale: false,
+    dayKind: (cl) => chileDayKind(cl.ymd),
+    nextSync: (c) => sbifMonthlyNextSync(c.cl),
+  },
+  sii_utm: {
+    label: "SII UTM",
+    configured: noBcentral,
+    stale: (c) => isSiiUtmStale(c.cl, maxUtmMonthParts(), c.forceSbif),
     keepsForcedWhileStale: false,
     dayKind: (cl) => chileDayKind(cl.ymd),
     nextSync: (c) => sbifMonthlyNextSync(c.cl),

@@ -338,6 +338,51 @@ describe("runGlobalSyncAll: Banco Central's monthly series wait for day 9", () =
   });
 });
 
+describe("runGlobalSyncAll: UF and UTM without a Banco Central account", () => {
+  const sii = (url: string) => (url.includes("www.sii.cl/valores_y_fechas/") ? new Response("busy", { status: 500 }) : null);
+  const SII_SOURCES = ["sii_uf", "sii_utm"] as const;
+
+  beforeEach(() => {
+    vi.stubEnv("NW_TRACKER_ROOT_DOTENV", "0");
+    routes = [sii];
+  });
+  afterEach(() => {
+    db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(BCENTRAL_CREDENTIALS_CONDITION_KEY);
+  });
+
+  it("asks the SII's tables, on any day of the month, and a failure is the source's own", async () => {
+    vi.stubEnv("BCENTRAL_EMAIL", "");
+    vi.stubEnv("BCENTRAL_PASSWORD", "");
+    vi.setSystemTime(new Date("2030-01-05T15:00:00Z")); // the 5th: before Banco Central's day 9
+    const logBefore = maxId("app_messages");
+    const ufBefore = db.prepare(`SELECT COUNT(*) AS n FROM uf_daily`).get();
+
+    const code = await runGlobalSyncAll({ sources: SII_SOURCES });
+
+    expect(calls.map((c) => c.url)).toEqual(
+      expect.arrayContaining([expect.stringContaining("/uf/uf"), expect.stringContaining("/utm/utm")])
+    );
+    expect(calls.some((c) => c.url.includes("bcentral.cl"))).toBe(false);
+    // The SII answered 500: both steps failed under their own names, and nothing was stored.
+    expect(code).toBe(1);
+    const log = syncLogBodiesSince(logBefore).join("\n");
+    expect(log).toContain("SII UF");
+    expect(log).toContain("SII UTM");
+    expect(streakFailures("sii_uf")).toBe(1);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM uf_daily`).get()).toEqual(ufBefore);
+  });
+
+  it("with credentials the SII's sources are not steps: Banco Central keeps both series", async () => {
+    vi.stubEnv("BCENTRAL_EMAIL", "vitest@example.invalid");
+    vi.stubEnv("BCENTRAL_PASSWORD", "vitest");
+
+    const code = await runGlobalSyncAll({ sources: SII_SOURCES });
+
+    expect(code).toBe(0);
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("runGlobalSyncAll: the Fintual poll", () => {
   const reserva = FINTUAL_GOALS.find((g) => g.seriesKey === "fintual_cert_reserva2")!;
   const UNTRACKED_GOAL = "990001";

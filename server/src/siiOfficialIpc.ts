@@ -42,10 +42,10 @@ function cellText(raw: string): string {
 }
 
 /**
- * The published months of one year's page, January onward. A month with no IPC yet ends the list;
- * a later month that has one, a missing month row, or an unparseable number throws.
+ * The twelve month rows of one year's page, by month name, each its seven cells. Two rows for a
+ * month, a row of another width or a missing month throws.
  */
-export function parseSiiUtmIpcPage(year: number, htmlText: string): OfficialIpcMonth[] {
+export function siiUtmPageMonthRows(year: number, htmlText: string): string[][] {
   const body = htmlText.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, "");
   const rows = new Map<string, string[]>();
   for (const tr of body.match(/<tr[^>]*>[\s\S]*?<\/tr>/gi) ?? []) {
@@ -56,12 +56,22 @@ export function parseSiiUtmIpcPage(year: number, htmlText: string): OfficialIpcM
       rows.set(cells[0]!, cells);
     }
   }
-  const out: OfficialIpcMonth[] = [];
-  let ended = false;
-  MONTHS.forEach((name, i) => {
+  return MONTHS.map((name) => {
     const cells = rows.get(name);
     if (!cells) throw new Error(`SII IPC ${year}: no row for ${name}`);
-    const [, , , points, variation] = cells;
+    return cells;
+  });
+}
+
+/**
+ * The published months of one year's page, January onward. A month with no IPC yet ends the list;
+ * a later month that has one, a missing month row, or an unparseable number throws.
+ */
+export function parseSiiUtmIpcPage(year: number, htmlText: string): OfficialIpcMonth[] {
+  const out: OfficialIpcMonth[] = [];
+  let ended = false;
+  siiUtmPageMonthRows(year, htmlText).forEach((cells, i) => {
+    const [name, , , points, variation] = cells;
     const month = `${year}-${String(i + 1).padStart(2, "0")}-01`;
     if (!points && !variation) {
       ended = true;

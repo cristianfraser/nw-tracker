@@ -56,11 +56,27 @@ paths:
 - **The evening publish hour is one constant**, `EVENING_PUBLISH_HOUR_CHILE`, for Fintual, the AFP and the AFC.
 - **A schedule is a pure function of its inputs**: the applied publish day is passed in, never read from the state file.
 - **Missing Banco Central credentials raise their own condition**: without them those sources are never stale, so
-  nothing else would say so.
+  nothing else would say so. It stays open on an install with no account: the observado, the euro and the IPC have no
+  other source.
 - **A dry run of the whole sync writes nothing**: no rows, no state file, no goals snapshot.
 
-**IPC, UF and Banco Central** (`ipcSeries.ts`, `bcentralApi.ts`, `siiOfficialIpc.ts`, `ufSiiSync.ts`)
+**IPC, UF and Banco Central** (`ipcSeries.ts`, `bcentralApi.ts`, `siiOfficialIpc.ts`, `ufSiiSync.ts`,
+`siiUfUtmSync.ts`, `sbifSyncDb.ts`, `seriesNotSynced.ts`)
 
+- **UF and UTM have one source at a time**: Banco Central's (`sbif_uf`, `sbif_utm`) when its credentials are set, the
+  SII's tables (`sii_uf`, `sii_utm`) when they are not. Never run both, and never let one fill the other's gaps beyond
+  the UF step's forward days, which it has always taken from the SII.
+- **A UF day or UTM month is an exact figure, so a value that differs from the stored one throws** and nothing is
+  written: it is a parse problem, never a revision. This is also the check when an install changes source.
+- **Who published each row is in `rate_row_sources`, not a column**: the demo market asset carries `uf_daily` and
+  `utm_daily` and is refused when their columns change.
+- **The dólar observado is not read from the SII's table**: it leaves 31 December blank, and the tax year-end rate is
+  Banco Central's row of that day (docs/dj1929-plan.md, open question 1). The euro has no SII table.
+- **An empty rate table is a state, a hole is an error**: a reader of a series never loaded throws
+  `SeriesNotSyncedError` (409 `series_not_synced`); the home page and the calendar leave out what is priced in UF and
+  say so (`uf_status`). A missing day inside a loaded series still throws plainly.
+- **The SII serves 2013 onward** (earlier years answer 404), so a new install's UF and UTM start there, the dollar's in
+  2010. Older years need Banco Central's backfills.
 - **The IPC index and variation print plain decimals and are read by `parseUsNumber`**, never `parseBcentralNumber`,
   which reads the dot as thousands.
 - **A stored IPC month that differs is a revision or rebase and is never spliced on.** Reload with

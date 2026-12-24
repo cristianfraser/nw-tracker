@@ -628,6 +628,7 @@ export function CalendarPage() {
           {/* Blank until the payload is in (never a zero placeholder). */}
           {data != null ? <Totals out={data.next_seven_days.out_total} inn={data.next_seven_days.in_total} unit={unit} /> : null}
         </Loadable>
+        {data?.uf_status === "not_synced" ? <p className="muted">{t("calendar.ufNotSynced")}</p> : null}
         {data != null && data.income_projection_errors > 0 ? (
           <p className="muted">
             <Link to="/flows/income" className="text-link">

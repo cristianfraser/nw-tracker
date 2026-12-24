@@ -2,6 +2,7 @@ import type express from "express";
 import { DisplayUnitRequestError } from "./displayUnits.js";
 import { InputError } from "./inputError.js";
 import { reportRuntimeError } from "./runtimeErrors.js";
+import { SeriesNotSyncedError } from "./seriesNotSynced.js";
 import { usageRoutePattern } from "./usageLog.js";
 
 /**
@@ -27,7 +28,8 @@ export function isClientError(err: unknown): boolean {
 /**
  * The last middleware: a route throw (or rejection) answers JSON instead of Express's HTML stack
  * page, and the process stays up. A request the user can fix, thrown outside `writeHandler` (a
- * display unit, a route's `parseBody`, a documents request), answers its own status; anything else
+ * display unit, a route's `parseBody`, a documents request), answers its own status; a rate series
+ * the install never synced answers 409 `series_not_synced` (`seriesNotSynced.ts`); anything else
  * 500, recorded as a server error (`error:<signature>`, runtimeErrors.ts).
  */
 export function terminalErrorHandler(
@@ -37,6 +39,12 @@ export function terminalErrorHandler(
   _next: express.NextFunction
 ): void {
   const msg = err instanceof Error ? err.message : String(err);
+  // A rate series never synced is the install's state, not a server error: said, never recorded.
+  if (err instanceof SeriesNotSyncedError) {
+    console.error(`[api] ${routeErrorSite(req)}: ${msg}`);
+    if (!res.headersSent) res.status(409).json({ error: msg, code: "series_not_synced", series: err.series });
+    return;
+  }
   if (isClientError(err)) {
     console.error(`[api] route error: ${msg}`);
   } else {

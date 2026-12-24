@@ -7,6 +7,7 @@
  * here throws, naming it — never a market rate in its place.
  */
 import { db } from "./db.js";
+import { requireRateSeriesSynced } from "./seriesNotSynced.js";
 
 /** Days the observado may lag a date (weekends and holidays carry the last published value). */
 export const OBSERVADO_MAX_CARRY_DAYS = 7;
@@ -31,7 +32,10 @@ export function observadoClpOnOrBefore(currency: string, ymd: string): number {
   }
   const r = stmt.get(ymd) as { date: string; clp: number } | undefined;
   const name = series.name;
-  if (!r) throw new Error(`No ${name} on or before ${ymd}`);
+  if (!r) {
+    requireRateSeriesSynced(currency === "usd" ? "observado_usd" : "observado_eur"); // convention-ok: the two currencies the Banco Central's observado is stored for (OBSERVADO_SERIES)
+    throw new Error(`No ${name} on or before ${ymd}`);
+  }
   const gapDays = (Date.parse(`${ymd}T00:00:00Z`) - Date.parse(`${r.date}T00:00:00Z`)) / 86_400_000;
   if (gapDays > OBSERVADO_MAX_CARRY_DAYS) {
     throw new Error(`${name[0]!.toUpperCase()}${name.slice(1)} for ${ymd}: the latest is ${r.date}, ${gapDays} days earlier — sync ${series.sync}`);

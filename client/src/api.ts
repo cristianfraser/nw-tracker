@@ -83,8 +83,15 @@ function codedErrorMessage(body: Record<string, unknown>): string | null {
   if (body.code === "sec_facts_missing" && Array.isArray(body.tickers)) {
     return i18n.t("taxReturn.estate.secFactsMissing", { tickers: body.tickers.join(", ") });
   }
+  // A rate series the install has not synced yet (server: `seriesNotSynced.ts`).
+  if (body.code === "series_not_synced" && typeof body.series === "string" && isUnsyncedSeries(body.series)) {
+    return i18n.t(`common.seriesNotSynced.${body.series}`);
+  }
   return null;
 }
+
+const UNSYNCED_SERIES = ["uf", "utm", "observado_usd", "observado_eur"] as const;
+const isUnsyncedSeries = (s: string): s is (typeof UNSYNCED_SERIES)[number] => (UNSYNCED_SERIES as readonly string[]).includes(s);
 
 /**
  * Route errors reach the client as `{ "error": "<message>" }` (server terminal error

@@ -25,6 +25,7 @@
  *   as printed), any other unit its stored CLP rate on or before the as-of day through
  *   `rates.ts` (EUR: Banco Central's `eur_daily`, the same official source as the observado).
  */
+import { requireRateSeriesSynced } from "./seriesNotSynced.js";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { isHomeCurrency } from "./displayUnits.js";
 import { buildDashboardBucketValueTotals } from "./portfolioGroupValueAtDate.js";
@@ -235,6 +236,7 @@ export function buildWealthPercentilePayload(unit: DisplayUnitCode = "clp"): Wea
 
     const fxRow = fxBcentralRowOnOrBefore(asOfYmd);
     if (!fxRow) {
+      requireRateSeriesSynced("observado_usd");
       throw new Error(
         `wealthPercentile: no fx_daily_bcentral row on or before ${asOfYmd} — run the sbif_usd sync/backfill`
       );
