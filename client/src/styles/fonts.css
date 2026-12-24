@@ -1,7 +1,8 @@
 /*
  * Self-hosted fonts (SIL OFL; files and licences in src/fonts/, from Fontsource 5.3.0).
- * index.html preloads the latin DM Sans and JetBrains Mono files so they usually land
- * before first paint. When one does not, the page draws in a metric-matched fallback
+ * index.html preloads the stored theme's files and the first render waits for them
+ * (main.tsx): here the latin DM Sans and JetBrains Mono. When one is later than that wait,
+ * the page draws in a metric-matched fallback
  * (local Arial / Courier New with size and line-box overrides measured against DM Sans
  * and JetBrains Mono), so the swap changes letter shapes but not where lines break.
  * The family names stay "DM Sans" / "JetBrains Mono": every rule names them.
@@ -164,8 +165,9 @@
 
 /*
  * The win95 theme's pixel fonts, all drawn on an 11 px em (crisp at 11 and 22 px). A browser
- * fetches a face only when rendered text names its family, so there is no preload and the
- * default theme never requests them. Files and licences in src/fonts/win95/: lou's and
+ * fetches a face only when rendered text names its family and index.html preloads them only
+ * when win95 is the stored theme, so the default theme requests them only when it warms a
+ * theme switch (useWarmThemeFonts.ts). Files and licences in src/fonts/win95/: lou's and
  * Departure Mono as distributed, the NW Win95 files built from src/fonts/win95/src/. The
  * notices are `/*!` comments so that the built CSS keeps them: the build does not copy the
  * licence files.
