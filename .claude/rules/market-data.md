@@ -75,10 +75,11 @@ paths:
 - **The dólar observado follows the same rule** (`sbif_usd`, else `sii_observado`; `siiObservadoSync.ts`). The SII's
   table stores only the days it prints, never a filled one, and it can trail by days, so the source asks again every
   six hours, not every tick. The euro has no SII table.
-- **Neither source publishes the observado on a day the banks are closed** (weekends, holidays, 31 December). Such a day
-  reads the last bank day's row, and a stored row of such a day is ignored: it was filled from a market close. A bank
-  day missing inside the series throws; one after the newest row is not published yet and carries it for a week
-  (`observadoRule.ts`; a year's end is in tax.md). `npm run report:year-end-observado -w nw-tracker-server -- <db>` lists
+- **Neither source publishes the observado on a day the banks are closed** (weekends, holidays, 31 December). Through
+  `observadoRule.ts` such a day reads the last bank day's row, and a stored row of such a day is ignored: it was filled
+  from a market close. The proxy's frame, the rates page and the 1929's broker comparison still read the raw rows. A bank
+  day missing inside the series throws; one after the newest row is not published yet and carries it for a week (a
+  year's end is in tax.md). `npm run report:year-end-observado -w nw-tracker-server -- <db>` lists
   the rows and holes of a database without writing to it.
 - **There is no hand entry of a day**: a late SII table is carried, and it prints whole years, so it leaves no hole.
 - **An empty rate table is a state, a hole is an error**: a reader of a series never loaded throws
