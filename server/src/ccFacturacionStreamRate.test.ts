@@ -151,17 +151,17 @@ describe("facturación dollars at the rate actually paid", () => {
     insertStatement("23/07/2026", "23/06/2026", "23/07/2026", "clp", 100_000, "10/08/2026");
     insertStatement("23/07/2026", "23/06/2026", "23/07/2026", "usd", 705.5, "10/08/2026");
     insertStatement("25/08/2026", "23/07/2026", "25/08/2026", "clp", 200_000, "09/09/2026");
-    const augustUsd = insertStatement("25/08/2026", "23/07/2026", "25/08/2026", "usd", 556.21, "09/09/2026");
+    const augustUsd = insertStatement("25/08/2026", "23/07/2026", "25/08/2026", "usd", 412.35, "09/09/2026");
     insertStatement("24/09/2026", "25/08/2026", "24/09/2026", "clp", 300_000, "09/10/2026");
     insertStatement("24/09/2026", "25/08/2026", "24/09/2026", "usd", 1138.53, "09/10/2026");
     db.prepare(
       `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, raw_line)
        VALUES (?, '10/08/2026', 'VITEST USD SHOP', 10000, 'usd', 0, 'vitest-usd-rate-shop', 'vitest')`
     ).run(augustUsd);
-    // The August dollars, bought and credited on 2026-09-08 at 942,30 CLP/USD.
+    // The August dollars, bought and credited on 2026-09-08 at 950,00 CLP/USD.
     db.prepare(
       `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, counter_amount_minor, counter_currency, occurred_on, note, flow_kind)
-       VALUES (?, ?, 524117, 'clp', 55621, 'usd', '2026-09-08', 'vitest-usd-rate-divisas', 'pago_tarjeta')`
+       VALUES (?, ?, 391733, 'clp', 41235, 'usd', '2026-09-08', 'vitest-usd-rate-divisas', 'pago_tarjeta')`
     ).run(checkingId, accountId);
     clearAggregationCache();
   });
@@ -177,15 +177,15 @@ describe("facturación dollars at the rate actually paid", () => {
   });
 
   it("reads the divisas purchase as a dollar debt payment", () => {
-    expect(streamDebtPaymentsForAccount(accountId, "usd")).toEqual([{ date_iso: "2026-09-08", amount: 556.21, paid: { amount: 524117, currency: "clp" } }]);
+    expect(streamDebtPaymentsForAccount(accountId, "usd")).toEqual([{ date_iso: "2026-09-08", amount: 412.35, paid: { amount: 391733, currency: "clp" } }]);
   });
 
   it("each facturación's row shows its dollars at its own rate", () => {
     const byMonth = new Map(buildFacturaciones(accountId, []).map((f) => [f.billing_month, f]));
     const august = byMonth.get("2026-08")!;
     expect(facturadoOtherStreamIn(august, "usd")!.rate_source).toBe("paid");
-    expect(facturadoOtherStreamIn(august, "usd")!.billing_amount).toBe(524117);
-    expect(august.facturado_total).toBe(200_000 + 524117);
+    expect(facturadoOtherStreamIn(august, "usd")!.billing_amount).toBe(391733);
+    expect(august.facturado_total).toBe(200_000 + 391733);
 
     const july = byMonth.get("2026-07")!;
     const julyRate = storedPairRate("usd", "clp", "2026-08-09")!.mid;
@@ -199,13 +199,13 @@ describe("facturación dollars at the rate actually paid", () => {
 
   it("the expense lines of a facturación use the rate its row shows", () => {
     const line = buildCcExpenseLines([accountId]).find((l) => l.merchant === "VITEST USD SHOP");
-    expect(line?.amount_clp).toBe(Math.round(100 * (524117 / 556.21)));
+    expect(line?.amount_clp).toBe(Math.round(100 * (391733 / 412.35)));
   });
 
   it("the detalle keeps valuing the debt at pay-by − 1", () => {
     const august = buildBillingDetailByMonth(accountId, []).find((r) => r.billing_month === "2026-08");
     const debtRate = storedPairRate("usd", "clp", "2026-09-08")!.mid;
-    expect(august?.total_facturado).toBe(200_000 + Math.round(556.21 * debtRate));
+    expect(august?.total_facturado).toBe(200_000 + Math.round(412.35 * debtRate));
   });
 });
 

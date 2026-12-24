@@ -155,7 +155,7 @@ describe("streamStatementFacturado: one rule for every stream", () => {
     insertLine(clp, { date: "05/09/2026", merchant: "MONTO CANCELADO", amount: -2_000, currency: "clp" });
     // The dollar twin of the same close, its own lines: charges, a nota, a payment.
     const usd = insertStatement(accountId, { source: "vitest streams usd.pdf", ...period, currency: "usd" });
-    insertLine(usd, { date: "01/09/2026", merchant: "APPLE.COM/BILL", amount: 13.52, currency: "usd" });
+    insertLine(usd, { date: "01/09/2026", merchant: "APPLE.COM/BILL", amount: 12.41, currency: "usd" });
     insertLine(usd, { date: "02/09/2026", merchant: "VITEST CLOUD", amount: 20, currency: "usd" });
     insertLine(usd, { date: "05/09/2026", merchant: "NOTA DE CREDITO", amount: -3, currency: "usd" });
     insertLine(usd, { date: "09/09/2026", merchant: "MONTO CANCELADO", amount: -50, currency: "usd" });
@@ -166,9 +166,9 @@ describe("streamStatementFacturado: one rule for every stream", () => {
       frame: 7_000,
     });
     const usdBilled = streamStatementFacturado(streamIn(accountId, "usd"), statementRow(accountId, usd));
-    expect(usdBilled.amount).toBe(30.52);
+    expect(usdBilled.amount).toBe(29.41);
     const rate = debtFramePerUnit("usd", "clp", debtFrameFxDateIso(accountId, period.date))!;
-    expect(usdBilled.frame).toBe(roundToCurrency(30.52 * rate, "clp"));
+    expect(usdBilled.frame).toBe(roundToCurrency(29.41 * rate, "clp"));
   });
 
   it("a statement whose own lines net a credit bills that credit, in every stream (a statement billed what it printed)", () => {

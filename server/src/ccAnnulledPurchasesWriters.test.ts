@@ -28,7 +28,7 @@ const LAST4 = "9966";
 const BANK_ACCOUNT = "800099990066";
 const CARD_GROUP = "santander";
 const AUG_CLP = 3_400_000;
-const AUG_USD = 556.21;
+const AUG_USD = 412.35;
 
 describe("annulled purchases: the writers", () => {
   let accountId = 0;

@@ -145,7 +145,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
   ) {
     return applyListing(
       listing(
-        [listingCard(BANK_ACCOUNT, lines, { date: "2026-08-25", clp: 3_476_163, usd: opts.usd === false ? null : 556.21 })],
+        [listingCard(BANK_ACCOUNT, lines, { date: "2026-08-25", clp: 3_204_518, usd: opts.usd === false ? null : 412.35 })],
         opts.bankUsed
           ? {
               status: "observed",
@@ -200,11 +200,11 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
       from: "23/07/2026",
       to: "25/08/2026",
       currency: "clp",
-      monto: 3_476_163,
+      monto: 3_204_518,
       nextFrom: "25/08/2026",
       nextTo: "24/09/2026",
     });
-    insertStatement({ source: "vitest 2026-08-25 usd.pdf", date: "25/08/2026", from: "23/07/2026", to: "25/08/2026", currency: "usd", monto: 556.21 });
+    insertStatement({ source: "vitest 2026-08-25 usd.pdf", date: "25/08/2026", from: "23/07/2026", to: "25/08/2026", currency: "usd", monto: 412.35 });
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vitest-feed-cuotas-"));
     const identifiers = path.join(tmpDir, "organize-identifiers.json");
     fs.writeFileSync(identifiers, JSON.stringify({ santander_80_account_to_card_last4: { [BANK_ACCOUNT]: LAST4 } }));
@@ -513,7 +513,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     // Pending on the 11th, restated by the bank on the 12th: the import writes the 12th, so the
     // 11th is the stale twin.
     const restated = insertBucketLine(sept, "2026-09-11", "PAYU *UBER TRIP", 10_499);
-    const payment = insertBucketLine(sept, "2026-09-08", "PAGO", -3_476_163); // planted from a receipt
+    const payment = insertBucketLine(sept, "2026-09-08", "PAGO", -3_204_518); // planted from a receipt
     const lastCycle = insertBucketLine(sept, "2026-08-20", "OLD CYCLE PURCHASE", 5_000); // before the close
     // The dollar line sits on the month's dollar bucket, which no peso proof reaches.
     const septUsd = insertStatement({ source: "import:web-paste|open|2026-09|usd", date: "20/09/2026", currency: "usd" });
@@ -606,11 +606,11 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
 
   it("proves a currency complete by the bank's cupo identity when its SALDO INICIAL row is missing", () => {
     // Pure rule: the dollar slide states no close, but utilizado = close on record + listed rows.
-    const closeOnRecord = { saldo_inicial: { clp: 3_476_163, usd: 556.21 } };
+    const closeOnRecord = { saldo_inicial: { clp: 3_204_518, usd: 412.35 } };
     const lines = [
       { currency: "usd" as const, amount: 13.24 },
       { currency: "usd" as const, amount: 13.22 },
-      { currency: "usd" as const, amount: -556.21 },
+      { currency: "usd" as const, amount: -412.35 },
       { currency: "clp" as const, amount: 10_000 },
     ];
     expect(
@@ -621,7 +621,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     expect(feedMirrorCurrencies({ stated: new Set(), closeOnRecord, lines, bankUsed: {} })).toEqual({});
     expect(feedMirrorCurrencies({ stated: new Set(), closeOnRecord: null, lines, bankUsed: { usd: 26.46 } })).toEqual({});
     // Pesos: the identity holds only without cuota plans outstanding.
-    expect(feedMirrorCurrencies({ stated: new Set(), closeOnRecord, lines, bankUsed: { clp: 3_486_163 } })).toEqual({ clp: "cupo_identity" });
+    expect(feedMirrorCurrencies({ stated: new Set(), closeOnRecord, lines, bankUsed: { clp: 3_214_518 } })).toEqual({ clp: "cupo_identity" });
     // Any currency the close and the bank's summary name is judged the same way: euros here.
     const euroClose = { saldo_inicial: { eur: 120.5 } };
     const euroLines = [{ currency: "eur", amount: 9.5 }, { currency: "eur", amount: -120.5 }];
@@ -643,7 +643,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
       listingLine("2026-09-12", "APPLE.COM/BILL", 13.28, { currency: "usd" }),
       listingLine("2026-09-18", "RENDER.COM", 20.55, { currency: "usd" }),
     ];
-    const usdUsed = 556.21 + 13.22 + 13.28 + 20.55;
+    const usdUsed = 412.35 + 13.22 + 13.28 + 20.55;
 
     // Off by a cent: the dollar side is not proved complete; the pending row the bank re-dated is
     // still the same purchase reworded (same shop and amount), restated in place.

@@ -105,7 +105,7 @@ export type ReceiptApplyResult = {
 
 type CandidateRow = { id: number; occurred_on: string };
 
-/** "3476163" → "3.xxx.xxx"; "556.21" with 2 decimals → "556,21" — the feed's `Importe` conventions. */
+/** "3204518" → "3.204.518"; "412.35" with 2 decimals → "412,35" — the feed's `Importe` conventions. */
 function santanderImporteToken(amount: number, decimals: 0 | 2): string {
   const fixed = amount.toFixed(decimals);
   const [intPart, fraction] = fixed.split(".");

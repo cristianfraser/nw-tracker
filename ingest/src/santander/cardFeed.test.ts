@@ -236,13 +236,13 @@ describe("santanderCardFeedPayload", () => {
   it("reads each card's SALDO INICIAL as its close, zero and credit balances included", () => {
     const payload = santanderCardFeedPayload(
       file([
-        { account: "800099990011", currency: "CLP", rows: [], saldoInicial: [saldoInicial("24/09/2026", "1.892.666")] },
+        { account: "800099990011", currency: "CLP", rows: [], saldoInicial: [saldoInicial("24/09/2026", "1.640.258")] },
         { account: "800099990011", currency: "USD", rows: [], saldoInicial: [saldoInicial("24/09/2026", "0,00")] },
         { account: "800000000077", currency: "CLP", rows: [], saldoInicial: [saldoInicial("24/09/2026", "5.000", "H")] },
       ])
     );
     expect(payload.cards.map((c) => [c.account.number, c.close])).toEqual([
-      ["800099990011", { date: "2026-09-24", billed: { clp: 1_892_666, usd: 0 } }],
+      ["800099990011", { date: "2026-09-24", billed: { clp: 1_640_258, usd: 0 } }],
       ["800000000077", { date: "2026-09-24", billed: { clp: -5_000, usd: null } }],
     ]);
     expect(() =>
