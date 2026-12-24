@@ -102,9 +102,16 @@ paths:
     through a catch-all: a new sale template once went unbooked that way. An unclassified mail is a condition, and fails
     the step while its subject names money.
   - **A broker's cash account is created from the first notification that states it** (`brokerAccountsFromMail.ts`),
-    empty, with the import key whose trigger gives the role; a position only from a buy, which states its shares. A sale,
-    dividend or split of shares no account holds is refused on its row (`position_history_missing`), and a retiro of a
-    goal with no account as `undeclared_account`: never a throw, and never an account with a guessed balance.
+    empty, with the import key whose trigger gives the role; a position from a buy, a sale or a dividend Fintual books.
+  - **A sale or dividend of shares no purchase on file accounts for is booked, and the earlier shares are recorded as
+    missing** (`positionOpeningHoldings.ts`): never refused, never a guessed share count. `settlePositionOpening`
+    derives the row, its one `opening_units` entry and its evidence from the ledger on every apply, so the order mails
+    arrive in cannot matter: keep every new writer of a stock's movements calling it. Only what a document states sizes
+    the entry (a sale's shortfall, the broker's stated shares, a person's entry), never market data. A split of shares
+    no account holds is still refused (`position_history_missing`): a ratio alone sizes nothing.
+  - **A retiro of a Fintual goal no account carries creates that goal's account by its name** (`fintualNamedGoals.ts`),
+    with no fund series and so no value. A name two goal accounts carry is refused (`goal_name_ambiguous`) with a
+    condition: the name is matched exactly, by its key.
   - **A notification nobody can book fails the step.** A fund name that resolves to no symbol gets a Yahoo hint for a
     person, never a booking: shares on the wrong holding cannot be undone.
   - A deposit or wire to Fintual goes through Fintual CLP; older deposits went from checking straight to a goal and stay so.

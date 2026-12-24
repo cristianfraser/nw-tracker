@@ -96,11 +96,6 @@ export function bindFintualNamedGoalAccount(goalId: string, name: string, namesa
   return row.id;
 }
 
-/** True for an account a mail created by its goal's name, bound since or not. */
-export function isFintualNamedGoalAccount(accountId: number): boolean {
-  return db.prepare(`SELECT 1 FROM fintual_named_goals WHERE account_id = ?`).get(accountId) !== undefined;
-}
-
 /**
  * The day a mail-born goal account's «history before … missing» mark names: its first movement,
  * while the account is still known only by name, or holds more cuotas out than in (its deposits

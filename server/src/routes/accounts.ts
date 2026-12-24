@@ -40,7 +40,7 @@ import { creditCardGroupLedgerResponse } from "../creditCardGroupLedger.js";
 import { MortgageLedgerNeedsAccountError, mortgageGroupLedgerResponse } from "../mortgageGroupLedger.js";
 import { accountIdFromReq, parseBody, queryChoice } from "./shared.js";
 import { reportPositionOpeningsOfAccount } from "../positionOpeningCondition.js";
-import { removePositionOpeningByHand, supplyPositionOpeningByHand } from "../positionOpeningHoldings.js";
+import { positionOpeningCurrency, removePositionOpeningByHand, supplyPositionOpeningByHand } from "../positionOpeningHoldings.js";
 import { positionOpeningHoldingDto } from "../positionOpeningView.js";
 import { HOME_CURRENCY, requestDisplayUnit } from "../displayUnits.js";
 
@@ -448,7 +448,7 @@ app.put("/api/accounts/:id/checking-ledger-anchor", writeHandler((req, res) => {
       units: body.units,
       acquired_on: body.acquired_on ?? null,
       cost: body.cost ?? null,
-      cost_currency: body.cost != null ? (body.cost_currency ?? null) : null,
+      cost_currency: body.cost != null ? positionOpeningCurrency(accountId) : null,
     });
     reportPositionOpeningsOfAccount(accountId);
     res.json({ opening_holding: positionOpeningHoldingDto(accountId) });

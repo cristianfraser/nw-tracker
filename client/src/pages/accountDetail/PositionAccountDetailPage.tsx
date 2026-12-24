@@ -2,6 +2,7 @@ import { cn } from "../../cn";
 import { useTranslation } from "../../i18n";
 import { AccountFlowsSection } from "../../components/account/AccountFlowsSection";
 import { AccountActions } from "../../components/account/AccountActions";
+import { AccountHistoryNotice } from "../../components/account/AccountHistoryNotice";
 import { AccountBookLedgerSection } from "../../components/account/AccountBookLedgerSection";
 import {
   PositionGlanceRail,
@@ -35,6 +36,7 @@ import styles from "./PositionAccountDetailPage.module.css";
  * series and today's price, or an option's terms, or the stored balance's day), then the
  * valuation chart beside the glance's rail, «P/L mensual» beside «Rentabilidad», then the
  * movements and the detalle across the page (side by side their rows could not stay on one line),
+ * (above them all, the notice of a history that starts before the documents, when the server states one),
  * an APV account's state-bonus list, a stored-balance account's balance editor, and the export.
  * One column below 880, in that reading order (the chart before the rail). Its surfaces and its
  * add-movement form are picked by capability (`accountSurfaces.tsx`).
@@ -91,6 +93,13 @@ export function PositionAccountDetailPage({
       toolbar={<AccountActions accountId={summary.account_id} movementForm={addMovementsForm} />}
       loading={loading}
     >
+      {/* A history that starts before the documents: the mark and, for a stock, the «shares held before» form. */}
+      {data.historyMarks != null || data.openingHolding != null ? (
+        <PageGridTile id="history-missing" className={styles.wide}>
+          <AccountHistoryNotice accountId={summary.account_id} row={data.historyMarks} opening={data.openingHolding} />
+        </PageGridTile>
+      ) : null}
+
       {/* The valuation chart beside the rail; on a phone the chart first, then the rail's groups. */}
       <PageGridTile id="position-band" className={cn("page-grid", styles.band)}>
         <div className={cn("chart-grid chart-grid--full-line", styles.bandChart)}>

@@ -263,6 +263,11 @@ function entryCurrency(accountId: number, wanted: Wanted): string {
   return equityQuoteCurrency(ticker);
 }
 
+/** The currency a hand entry's cost is stated in: the position's trades', else its instrument's quote currency. */
+export function positionOpeningCurrency(accountId: number): string {
+  return entryCurrency(accountId, evidenceOf(accountId, null));
+}
+
 /**
  * Derives the position's opening holding from its movements, the person's entry and the broker's
  * stated shares, and writes the row, its entry and its evidence where they differ. `cashAccountId`

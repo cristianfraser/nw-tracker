@@ -2084,6 +2084,26 @@
       "editMinimumHint": "As the lender's statement prints it. On a cuota logged by hand, the scheduled and extra principal are split again from it; the balance stays.",
       "editMinimumSave": "Save"
     },
+    "historyMissing": {
+      "rowMark": "history missing",
+      "before": "History before {{day}} is missing",
+      "beforeHint": "The documents on file start on {{day}}: what this account held before is not on file, so its figures cover only what the documents state.",
+      "pricesMissing": "price history loading",
+      "pricesMissingHint": "No stored price reaches back to {{day}}, this position's first movement. The next end-of-day market sync loads it; until then those days have no value.",
+      "impliedUnits": "The sales on file prove at least {{units}} shares were held before. They are counted, with no cost.",
+      "brokerUnits": "The broker's read states {{units}} shares held before the first document. Their purchase day and cost are not on file.",
+      "byHand": "Entered by hand: {{units}} shares held before the first document.",
+      "costUnknown": "Their cost is unknown: the tax pages refuse a result on a sale of these shares until the purchase day and cost are entered.",
+      "formTitle": "Shares held before {{day}}",
+      "formTitleNoDay": "Shares held before the first document",
+      "units": "Shares",
+      "acquiredOn": "Purchase day (optional)",
+      "cost": "Total cost in {{currency}} (optional, needs the day)",
+      "save": "Save",
+      "remove": "Remove my entry",
+      "unitsRequired": "Enter the shares, more than zero.",
+      "costNeedsDay": "A cost needs the purchase day."
+    },
     "positionGlance": {
       "sessionClosed": "at the {{market}} close",
       "sessionOpen": "live · {{market}}",
@@ -2333,6 +2353,7 @@
     "browse": "Browse…",
     "noneOption": "(none)",
     "apiUnreachable": "Can't reach the server. Check your connection and try again.",
+    "costBasisUnknown": "«{{account}}» sold {{units}} shares on {{date}} whose purchase is not on file, so their result cannot be computed. Enter their purchase day and cost on the position's page («shares held before…»).",
     "seriesNotSynced": {
       "uf": "The UF has not been synced yet. It loads by itself at the next market sync.",
       "utm": "The UTM has not been synced yet. It loads by itself at the next market sync.",
@@ -2465,7 +2486,8 @@
         "pago_tarjeta": "Card payment",
         "carga_tarjeta": "Top-up from card",
         "afp_fund_switch": "Pension fund switch",
-        "stock_split": "Stock split"
+        "stock_split": "Stock split",
+        "opening_units": "Shares held before the documents"
       },
       "named": {
         "deposit": "Deposit {{currency}}",

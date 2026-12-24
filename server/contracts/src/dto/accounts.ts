@@ -199,6 +199,8 @@ export interface PositionOpeningHoldingDto {
   basis: "none" | "implied" | "broker_read" | "manual";
   /** The earlier shares counted in the position (0 with `none`). */
   units: number;
+  /** The currency a hand entry's cost is stated in (the position's trades', else its instrument's). */
+  currency: string;
   /** True when those shares carry a purchase day and cost (a hand entry with both): only then do the tax pages have a basis for them. */
   cost_known: boolean;
   /** The person's entry, as typed; null when there is none. */

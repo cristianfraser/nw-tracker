@@ -135,7 +135,10 @@ paths:
 - **The tracked goals are rows** (`fintual_goals`, `fintualGoals.ts`), never a list in code: an install has none until
   one is declared (`fintualGoalDeclare.ts`), which creates its account under `import:fintual|goal=<goal id>`. The goals
   from before the table keep `import:fintual|cert|key=…`, so a goal's key is told by `isFintualGoalImportKey`, never by
-  one prefix. Nothing declares a goal from a mail: no mail prints the goal's id or its public serie.
+  one prefix. Nothing declares a goal from a mail: no mail prints the goal's id or its public serie. A mail that names
+  a goal no account carries creates a valueless account under `import:fintual|goal-name=<name key>`
+  (`fintualNamedGoals.ts`), which is not a goal key: declaring the goal of that name gives the account the goal's key.
+  Its `fintual_named_goals` row stays, and is the only reason a goal's cuotas may sum below zero without a throw.
 - **The sync declares an untracked goal only once a price proves its serie** (`fintualGoalDiscovery.ts`): its own
   valor cuota of a closure day against that day's official price of every Chilean serie of its tax kind, exactly one
   match. Never pick the serie from the goal's or the fund's name, and never fail the poll for a goal it cannot prove:

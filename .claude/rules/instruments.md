@@ -120,5 +120,9 @@ paths:
   pence, dollars and euros.
 - **Still peso/dollar-only, throwing on others:** a broker split's cash account, the proxy basket (USD), art. 107
   (CLP), option tax lots (USD).
+- **Shares held before the first document are a tax lot of unknown cost** (`opening_units`, `costUnknown`): FIFO
+  consumes them like any lot, and a return that would report a sale of them throws `TaxLotCostUnknownError` (409
+  `cost_basis_unknown`). Never give them a cost of zero or a market price: only a person's entry with its purchase day
+  and cost makes the lot known.
 - **`equity_dividends` is per-share market data in the quote currency**, read by the benchmarks; a holder's cash
   dividend is a movement in the cash account's currency.
