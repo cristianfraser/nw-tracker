@@ -16,6 +16,7 @@ import type { PropertyCreateResponse } from "nw-tracker-contracts/dto";
 import type { PropertyCreateBody } from "nw-tracker-contracts/requests/mortgage";
 import { loanAccountImportKey, propertyAccountImportKey } from "./accountIdentityKeys.js";
 import { db } from "./db.js";
+import { coreCurrencyCodes } from "./displayUnits.js";
 import {
   deptoPaymentHumanNote,
   insertLoanPaymentRow,
@@ -26,7 +27,7 @@ import { createImportedAccount, insertImportedAccount } from "./importedAccounts
 import { InputError } from "./inputError.js";
 import { requireLoanCoins } from "./mortgagePaymentCompute.js";
 import { insertMovement } from "./movementWrites.js";
-import { storedPairRate } from "./rates.js";
+import { convertFlowOrNull, storedPairRate } from "./rates.js";
 import { seedLiabilitiesTree } from "./seedLiabilitiesTree.js";
 
 const PROPERTY_GROUP_SLUG = "real_estate__property";
@@ -52,8 +53,13 @@ function freePropertyKey(name: string): string {
 export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateResponse {
   const loan = body.loan ?? null;
   requireLoanCoins({ appraisal_loan: body.appraisal_loan, balance_loan: loan?.balance_loan ?? null });
-  if (loan != null && storedPairRate("uf", HOME_CURRENCY, body.opened_on) == null) {
-    throw new InputError(`no UF value is on file on or before ${body.opened_on}: the loan's balance cannot be read in pesos`);
+  if (storedPairRate("uf", HOME_CURRENCY, body.opened_on) == null) {
+    throw new InputError(`no UF value is on file on or before ${body.opened_on}: the figures cannot be read in pesos`);
+  }
+  // The opening row is a flow of that day, and every page converts it into the unit asked for.
+  const noRate = coreCurrencyCodes().filter((unit) => convertFlowOrNull(1, HOME_CURRENCY, unit, body.opened_on) == null);
+  if (noRate.length > 0) {
+    throw new InputError(`no ${noRate.join(", ")} rate is on file on or before ${body.opened_on}: start from a later day`);
   }
   return db.transaction((): PropertyCreateResponse => {
     const key = freePropertyKey(body.name);

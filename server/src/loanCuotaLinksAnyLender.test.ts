@@ -28,6 +28,7 @@ import { terminalErrorHandler } from "./terminalErrorHandler.js";
  */
 const UF = 30_000;
 const UF_DAYS = ["1994-01-10", "1994-02-10", "1994-03-10", "1994-04-11", "1994-05-10"];
+const RATES_DAY = "1994-01-10";
 const CUOTA_TEXT = "PAGO DIVIDENDO BANCO VITESTLCL";
 const OTHER_TEXT = "FERRETERIA VITESTLCL";
 
@@ -106,6 +107,9 @@ describe("a mortgage at any lender, added by hand", () => {
         insertedUf.push(d);
       }
     }
+    // A flow is read in every display unit: the opening day needs a rate for each.
+    db.prepare(`INSERT INTO fx_daily (date, clp_per_usd) VALUES (?, 400)`).run(RATES_DAY);
+    db.prepare(`INSERT INTO eur_daily (date, clp_per_eur) VALUES (?, 440)`).run(RATES_DAY);
     // The cuotas the bank already shows, before the app knows of any property.
     await importDebits("vitest-lcl-1.xlsx", "1994-03-15", [
       { date: "1994-02-10", text: `${CUOTA_TEXT} 000101`, amount: 700_000 },
@@ -115,8 +119,10 @@ describe("a mortgage at any lender, added by hand", () => {
   });
 
   afterAll(async () => {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
     registerExpenseLinkSync(() => undefined);
+    // Idle keep-alive connections would hold `close` open past the hook's time.
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
     if (skip) return;
     for (const id of [propertyId, loanId, secondPropertyId, secondLoanId, bareProperty].filter((x) => x > 0)) {
       db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(id);
@@ -125,7 +131,20 @@ describe("a mortgage at any lender, added by hand", () => {
     }
     db.prepare(`DELETE FROM movements WHERE note LIKE '%VITESTLCL%'`).run();
     for (const d of insertedUf) db.prepare(`DELETE FROM uf_daily WHERE date = ?`).run(d);
+    db.prepare(`DELETE FROM fx_daily WHERE date = ?`).run(RATES_DAY);
+    db.prepare(`DELETE FROM eur_daily WHERE date = ?`).run(RATES_DAY);
     clearAggregationCache();
+  });
+
+  it("refuses a start day no rate reaches", async () => {
+    if (skip) return;
+    const early = await call<{ error: string }>("POST", "/api/real-estate/properties", {
+      name: "Vitest LCL Antes",
+      opened_on: "1993-12-01",
+      appraisal_loan: 100,
+    });
+    expect(early.status).toBe(400);
+    expect(propertyLoanPairs()).toEqual([]);
   });
 
   it("adds the property and its loan through the route", async () => {
@@ -136,7 +155,7 @@ describe("a mortgage at any lender, added by hand", () => {
       appraisal_loan: 5000,
       loan: { name: "Banco Vitest LCL", balance_loan: 4000, equity_paid_pay: 30_000_000 },
     });
-    expect(made.status).toBe(201);
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
     propertyId = made.json.property_account_id;
     loanId = made.json.loan_account_id ?? 0;
     expect(deptoPropertyIdOfAccount(loanId)).toBe(propertyId);
@@ -298,5 +317,6 @@ describe("a mortgage at any lender, added by hand", () => {
       const res = await fetch(`${base}${path}`);
       expect(res.status, `${path}: ${(await res.text()).slice(0, 300)}`).toBe(200);
     }
-  });
+    // Twelve page builds from a cold cache, beside the other files of the fork.
+  }, 60_000);
 });
