@@ -13,7 +13,8 @@
 import { db } from "./db.js";
 import type { FintualGoalRow } from "./fintualApiLib.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
-import { fintualGoalById } from "./fintualGoals.js";
+import { fintualGoalById, fintualGoals } from "./fintualGoals.js";
+import { bindFintualNamedGoalAccount, fintualGoalNameKey } from "./fintualNamedGoals.js";
 import { fetchFintualPublicSeriePrices, FINTUAL_PUBLIC_SERIE_TOLERANCE_REL } from "./fintualPublicSeriePrice.js";
 import { fetchGoalAccruedBalance, fintualGoalFundPrice, fintualGoalKind } from "./fintualRealAssetNav.js";
 import { FINTUAL_INVERSIONES_API_BASE, FINTUAL_RN_MANAGED_FUND_ID } from "./fintualRiskyNorrisComposition.js";
@@ -172,6 +173,14 @@ export async function discoverFintualGoals(
       const what = `${fundDisplayName(serie.fundName)} serie ${serie.serieName.toUpperCase()} (public serie ${serie.id})`;
       if (opts.dryRun) {
         lines.push(`${head} (would be declared on ${what})`);
+        continue;
+      }
+      // Two goals of one name and an account a mail created under it: which goal it is, is a person's call.
+      const nameKey = fintualGoalNameKey(row.name);
+      const namesakes =
+        untracked.filter((g) => fintualGoalNameKey(g.name) === nameKey).length + fintualGoals().filter((g) => fintualGoalNameKey(g.name) === nameKey).length;
+      if (namesakes > 1 && bindFintualNamedGoalAccount(row.id, row.name, namesakes) === "ambiguous") {
+        lines.push(`${head} (${namesakes} goals are named «${row.name}» and a mail's account waits under that name: declare it by hand, ${byHand})`);
         continue;
       }
       db.transaction(() => {

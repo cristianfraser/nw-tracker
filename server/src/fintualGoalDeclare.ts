@@ -9,6 +9,7 @@ import { db } from "./db.js";
 import { assetGroupBySlug } from "./assetGroupTree.js";
 import { ensureFintualCertV2Account } from "./fintualCertImport.js";
 import { fintualGoalById, fintualGoalKeyedImportKey, foldFintualGoalName } from "./fintualGoals.js";
+import { bindFintualNamedGoalAccount } from "./fintualNamedGoals.js";
 import { assetGroupIdForImportKind } from "./portfolioGroupTree.js";
 
 export type FintualGoalDeclaration = {
@@ -69,6 +70,8 @@ export function declareFintualGoal(d: FintualGoalDeclaration): FintualGoalDeclar
       }
       return { goalId: d.goalId, importKey: onFile.importKey, accountId: ensureFintualCertV2Account(onFile.importKey), created: false };
     }
+    // An account a mail created under the goal's name is this goal's: it takes the goal's key, and is named and placed below.
+    bindFintualNamedGoalAccount(d.goalId, name, 1);
     db.prepare(
       `INSERT INTO fintual_goals (goal_id, import_key, name, category_slug, apv_leaf_slug, name_words, series_key, public_serie, fund_name, rn_proxy, apv, display_order)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(display_order), -1) + 1 FROM fintual_goals))`

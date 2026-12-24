@@ -155,9 +155,10 @@ export type BrokerNotificationPlanRow = {
    * stays staged and books by itself once the install has what it lacks.
    * `position_history_missing`: a split of shares no account holds (bought before the first
    * document on file; a dividend or a sale of such shares is booked and its position created). `undeclared_account`: it names an account the install
-   * does not have and no mail can create (a Fintual goal, the bank account a deposit left).
+   * does not have and no mail can create (the bank account a deposit left). `goal_name_ambiguous`: it names a Fintual
+   * goal by a name two accounts carry.
    */
-  code?: "position_history_missing" | "undeclared_account";
+  code?: "position_history_missing" | "undeclared_account" | "goal_name_ambiguous";
   /** A buy or sale whose fund name no ticker is known for (the feeder looks the name up). */
   unknown_fund?: { name: string; price: number | null } | null;
 };

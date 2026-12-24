@@ -5,6 +5,7 @@
  * nothing of this.
  */
 import type { PositionOpeningHoldingDto } from "nw-tracker-contracts/dto/accounts";
+import { fintualNamedGoalHistoryMissingBefore } from "./fintualNamedGoals.js";
 import { openingEntryCostKnown, positionOpeningEvidence, positionOpeningHolding, type PositionOpeningHolding } from "./positionOpeningHoldings.js";
 
 /** The first day a document speaks of the position: its first purchase on file, or an earlier dividend or sale. */
@@ -35,9 +36,10 @@ export function positionOpeningHoldingDto(accountId: number): PositionOpeningHol
   };
 }
 
-/** The day a table row's «history before … missing» mark names; null while nothing is missing. */
+/** The day an account's «history before … missing» mark names; null while nothing is missing. */
 export function historyMissingBeforeDay(accountId: number): string | null {
   const row = positionOpeningHolding(accountId);
-  if (row == null || row.closed_at != null) return null;
-  return firstDocumentDay(row);
+  if (row != null) return row.closed_at != null ? null : firstDocumentDay(row);
+  // A Fintual goal a mail created has the same mark (`fintualNamedGoals.ts`).
+  return fintualNamedGoalHistoryMissingBefore(accountId);
 }

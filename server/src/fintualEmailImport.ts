@@ -16,6 +16,7 @@
  * detection therefore matches within the same ±5-day window `fintualCertImport` uses, so an
  * e-mail-dated row and a certificado-dated one for the same event recognise each other.
  */
+import { ensureFintualNamedGoalAccount, fintualGoalAccountsNamed } from "./fintualNamedGoals.js";
 import { minorAmountSql } from "./moneySql.js";
 import { marketSymbol } from "./marketSymbols.js";
 import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts";
@@ -38,7 +39,6 @@ import { claimLedgerRows } from "./matching/ledgerClaims.js";
 import { recordSyntheticRetiroTransfer } from "./fintualSyntheticRetiros.js";
 import {
   findUnpairedBankCredit,
-  fintualGoalAccountId,
   promoteBankCreditToTransfer,
   retiroDestinationAccount,
 } from "./fintualWithdrawalPairing.js";
@@ -117,6 +117,8 @@ export type FintualPlannedMovement = {
    * recorded as missing (`positionOpeningHoldings.ts`).
    */
   create_account: { ticker: string; bucket_slug: string; leg?: "from" } | null;
+  /** The goal a withdrawal's mail names when no account carries the name: created on apply as its from-leg (`fintualNamedGoals.ts`). */
+  create_goal_account?: { name: string };
   units_delta: string | null;
   flow_kind: string | null;
   note: string;
@@ -318,17 +320,19 @@ export function planFintualEmailMovement(
       // Credit not imported yet → the transfer is SYNTHESIZED from the mail below, and the
       // checking importers skip the bank's later listing as `superseded_by_transfer`.
       const goal = event.goal_name;
-      const goalAccountId = goal ? fintualGoalAccountId(goal) : null;
-      if (!goalAccountId) {
+      if (!goal) return { ...base, requires_manual: "the notification names no goal — link it in /panel/mirror-pairs" };
+      const named = fintualGoalAccountsNamed(goal);
+      if (named.length > 1) {
         return {
           ...base,
-          // The mail prints the goal's name, not its id, fund or cuotas held: a goal is never created from it.
-          ...(goal ? { code: "undeclared_account" as const } : {}),
-          requires_manual: goal
-            ? `no Fintual goal account named "${goal}" — cannot tell which goal paid (a goal's account comes from Fintual's certificado or its signed-in read, never from a mail)`
-            : "the notification names no goal — link it in /panel/mirror-pairs",
+          code: "goal_name_ambiguous" as const,
+          requires_manual: `${named.length} Fintual goal accounts are named "${goal}" — the mail does not say which one paid`,
         };
       }
+      // The one account of that name; with none, the goal's account is created from the mail to hold
+      // the money it states (`fintualNamedGoals.ts`): its id, fund and earlier history come later.
+      const goalAccountId: number | null = named[0] ?? null;
+      const goalLeg = goalAccountId == null ? { create_goal_account: { name: goal } } : {};
       // A retiro to the Fintual balance («quedaron disponibles para invertir en Fintual»,
       // 2026-09-29): no bank leg exists yet, so the transfer lands in the Fintual CLP balance
       // account, in Efectivo like the goal. If Fintual wires it back after 7 days, that
@@ -343,6 +347,7 @@ export function planFintualEmailMovement(
         }
         return {
           ...base,
+          ...goalLeg,
           from_account_id: goalAccountId,
           to_account_id: fintualClpBalanceAccountId(),
           units_delta: event.units,
@@ -370,13 +375,13 @@ export function planFintualEmailMovement(
       }
       // Already reconciled on an earlier run (or by hand): the transfer this e-mail describes is
       // in the ledger, so it is a duplicate rather than something still waiting for its bank leg.
-      const existing = findNearbyTransfers.all(
+      const existing = (goalAccountId == null ? [] : findNearbyTransfers.all(
         goalAccountId,
         bankAccountId,
         base.currency,
         addDaysIso(base.occurred_on, -EMAIL_MATCH_WINDOW_DAYS),
         addDaysIso(base.occurred_on, EMAIL_MATCH_WINDOW_DAYS)
-      ) as { id: number; amount: number }[];
+      )) as { id: number; amount: number }[];
       const already = existing.find((r) => Math.round(r.amount) === Math.round(base.amount));
       if (already) return { ...base, duplicate_of: already.id };
 
@@ -413,6 +418,7 @@ export function planFintualEmailMovement(
         // posting day (`movement_bank_postings`) when it lands in the next month.
         return {
           ...base,
+          ...goalLeg,
           from_account_id: goalAccountId,
           to_account_id: bankAccountId,
           units_delta: event.units,
@@ -431,6 +437,7 @@ export function planFintualEmailMovement(
           : match.occurred_on;
       return {
         ...base,
+        ...goalLeg,
         occurred_on: useDate,
         from_account_id: goalAccountId,
         to_account_id: bankAccountId,
@@ -575,6 +582,7 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
         if (p.create_account.leg === "from") fromAccountId = position;
         else toAccountId = position;
       }
+      if (p.create_goal_account) fromAccountId = ensureFintualNamedGoalAccount(p.create_goal_account.name);
       if (fromAccountId == null || toAccountId == null) {
         throw new Error(`planned ${p.source.kind} on ${p.occurred_on} has unresolved legs`);
       }

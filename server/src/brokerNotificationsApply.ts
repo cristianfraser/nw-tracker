@@ -1,3 +1,4 @@
+import { raiseFintualGoalNameAmbiguous } from "./fintualNamedGoals.js";
 import type {
   BrokerNotificationsApplyDetails,
   BrokerNotificationsPayload,
@@ -53,6 +54,11 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   // arrives, a peso one is a pending arrival until its paid retiro lands it.
   const planned = planFintualEmailBatch(notifications.filter((n) => !NOT_MOVEMENTS.has(n.kind)));
   let eventTimesStamped = 0;
+  // A goal name two accounts carry is a person's call, and says so in «Needs attention».
+  for (const p of planned) {
+    const goal = p.source.goal_name;
+    if (p.code === "goal_name_ambiguous" && goal != null) raiseFintualGoalNameAmbiguous(goal, `A Fintual mail names the goal «${goal}», and more than one account carries that name.`);
+  }
   const applied = applyFintualEmailMovementsWithIds(planned);
   const written = applied.written;
   // The mail's send time orders the movement within its day (`movement_event_times`): a

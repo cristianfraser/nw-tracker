@@ -43,7 +43,7 @@ paths:
 `bank-cupo:<account>:<currency>`, `bank-balance:<account>:<currency>`, `broker-balance:<account>:<currency>`,
 `broker-holding:<broker>:<symbol>`, `broker-mail:<broker>:<hash>`, `mortgage-balance:<loan>`,
 `mortgage-cuota-ambiguous:<loan>:<cuota>`,
-`fintual-goal-shares:<account>`, `fintual-goal-nav:<account>`, `unemployment-fund:<account>`,
+`fintual-goal-shares:<account>`, `fintual-goal-nav:<account>`, `fintual-goal-name:<name>`, `unemployment-fund:<account>`,
 `unemployment-fund-month:<account>`, `unemployment-fund-statements-waiting`, `dj1929-broker:<broker>:<tax year>`,
 `late-document:<account>:<kind>:<currency>:<month>`, `late-document-check`, `reminder:<id>`,
 `shipment-carrier:<id>`, `grocery-receipt:<root>/<dir>`,

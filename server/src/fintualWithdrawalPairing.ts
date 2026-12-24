@@ -1,8 +1,8 @@
-import { fintualGoalImportKeySql } from "./fintualGoals.js";
 import { minorAmountSql } from "./moneySql.js";
 import { BROKER_SETTLEMENT_WINDOW_DAYS } from "./brokerAdapter.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 import { db } from "./db.js";
+import { fintualGoalAccountsNamed } from "./fintualNamedGoals.js";
 import { promoteSingleLegToTransfer } from "./movementWrites.js";
 import { chileCalendarAddDays } from "./chileDate.js";
 import { normalizeAccountNumber } from "nw-tracker-contracts";
@@ -34,17 +34,13 @@ import { normalizeAccountNumber } from "nw-tracker-contracts";
  */
 export const WITHDRAWAL_PAIR_WINDOW_DAYS = BROKER_SETTLEMENT_WINDOW_DAYS;
 
-/** Fintual goal account by its display name (the accounts under a goal's import key, of either form). */
+/**
+ * The Fintual goal account a mail's goal name means: the one account of that name, declared or
+ * known by name (`fintualNamedGoals.ts`). Null when none carries it, and when two do.
+ */
 export function fintualGoalAccountId(goalName: string): number | null {
-  const row = db
-    .prepare(
-      `SELECT id FROM accounts
-       WHERE ${fintualGoalImportKeySql("import_key")}
-         AND lower(trim(name)) = lower(trim(?))
-       LIMIT 1`
-    )
-    .get(goalName) as { id: number } | undefined;
-  return row?.id ?? null;
+  const named = fintualGoalAccountsNamed(goalName);
+  return named.length === 1 ? (named[0] ?? null) : null;
 }
 
 export type CheckingCreditMatch = { id: number; occurred_on: string };
