@@ -66,10 +66,11 @@ describe.skipIf(!hasQpdf)("the forms a RUT is tried in", () => {
       { form: "digits-verifier (k)", password: "11222333-k" },
       { form: "dotted digits-verifier (k)", password: "11.222.333-k" },
       { form: "dotted digits", password: "11.222.333" },
-      { form: "last four digits", password: "2333" },
+      { form: "first four digits", password: "1122" },
+      { form: "last four digits before the verifier", password: "2333" },
     ]);
-    expect(afcCartolaPasswordForms("9876543-2").map((f) => f.password)).toEqual(["9876543", "98765432", "9876543-2", "9.876.543-2", "9.876.543", "6543"]);
-    expect(afcCartolaPasswordForms("11222333").map((f) => f.form)).toEqual(["digits", "dotted digits", "last four digits"]);
+    expect(afcCartolaPasswordForms("9876543-2").map((f) => f.password)).toEqual(["9876543", "98765432", "9876543-2", "9.876.543-2", "9.876.543", "9876", "6543"]);
+    expect(afcCartolaPasswordForms("11222333").map((f) => f.form)).toEqual(["digits", "dotted digits", "first four digits", "last four digits before the verifier"]);
     expect(() => afcCartolaPasswordForms("12-3")).toThrow(/no digits/);
   });
 
@@ -89,7 +90,7 @@ describe.skipIf(!hasQpdf)("a cartola no form opens", () => {
     const out = await write(at, first);
     if (!("error" in out)) throw new Error("expected an error");
     expect(out.error).toContain("invalid password");
-    expect(out.error).toContain("none of the 9 password forms opened it");
+    expect(out.error).toContain("none of the 10 password forms opened it");
     expect(out.error).toContain("kept staged as 2026-06-15 cartola 1.pdf.locked");
     expect(out.error).toContain("the mail says: «La clave para abrir su cartola son los 4 primeros dígitos.»");
     expect(out.error).not.toContain("11222333");

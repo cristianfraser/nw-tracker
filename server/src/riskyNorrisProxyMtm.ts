@@ -1,5 +1,5 @@
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { RISKY_NORRIS_APV_SERIES_KEYS, RISKY_NORRIS_PROXY_SERIES_KEYS } from "./fintualGoals.js";
+import { riskyNorrisApvSeriesKeys, riskyNorrisProxySeriesKeys } from "./fintualGoals.js";
 import { latestPublishedFintualCuotaDay } from "./fintualFundUnitDaily.js";
 import { fintualPollDayCaughtUp } from "./fintualPublishDate.js";
 import { fintualCertV2PollReconciled } from "./fintualCertV2Reconcile.js";
@@ -22,22 +22,17 @@ import {
 } from "./watchlistComposite.js";
 import { NYSE, isBeforeMarketOpen, isMarketSessionOpen, isMarketTradingDay, marketWallClock } from "./marketSession.js";
 
-/** Fintual cert / legacy series that use RN proxy for intraday MTM (`fintualGoals.ts`). */
-export const RISKY_NORRIS_MTM_SERIES_KEYS: ReadonlySet<string> = RISKY_NORRIS_PROXY_SERIES_KEYS;
-
-export const RISKY_NORRIS_APV_MTM_SERIES_KEYS: ReadonlySet<string> = RISKY_NORRIS_APV_SERIES_KEYS;
-
 /** |APV−RN|/RN at composition anchor below this → one shared proxy cuota for all RN accounts. */
 export { APV_PROXY_NEGLIGIBLE_REL_DIFF } from "./watchlistComposite.js";
 
 export function isRiskyNorrisProxyMtmSeries(seriesKey: string | null | undefined): boolean {
   const k = seriesKey?.trim();
-  return k != null && RISKY_NORRIS_MTM_SERIES_KEYS.has(k);
+  return k != null && riskyNorrisProxySeriesKeys().has(k);
 }
 
 export function isRiskyNorrisApvMtmSeries(seriesKey: string | null | undefined): boolean {
   const k = seriesKey?.trim();
-  return k != null && RISKY_NORRIS_APV_MTM_SERIES_KEYS.has(k);
+  return k != null && riskyNorrisApvSeriesKeys().has(k);
 }
 
 /**

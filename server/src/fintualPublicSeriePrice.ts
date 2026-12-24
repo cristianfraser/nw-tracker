@@ -21,8 +21,7 @@ import { assertFundSeriesClp } from "./fundUnitDaily.js";
 import { fetchOutboundText } from "./outboundFetch.js";
 import { type ChileWallClock, chileCalendarAddDays, chileWallClockAt, dateAtTimeZoneWallClock } from "./chileDate.js";
 import { db } from "./db.js";
-import { FINTUAL_CERT_V2_ACCOUNT_NAMES, fintualCertV2SeriesKeyFromImportNotes } from "./fintualCertV2.js";
-import { FINTUAL_PUBLIC_SERIE_BY_SERIES_KEY } from "./fintualGoals.js";
+import { fintualGoalBySeriesKey, fintualGoals } from "./fintualGoals.js";
 import { fintualPlaceholderDaysPending, isFintualCarryForwardFundUnitNote } from "./fintualFundUnitDaily.js";
 import type { GlobalSyncStateFile } from "./globalSyncState.js";
 import { formatSyncIndex, type SyncFieldChange, type SyncStepError } from "./syncRunLog.js";
@@ -30,8 +29,10 @@ import { formatSyncIndex, type SyncFieldChange, type SyncStepError } from "./syn
 export const FINTUAL_PUBLIC_SERIE_PRICE_URL =
   "https://inversiones.fintual.com/api/managed_funds/serie/share_price";
 
-/** `fund_unit_daily.series_key` → public `managed_fund_serie` id (`fintualGoals.ts`). */
-export { FINTUAL_PUBLIC_SERIE_BY_SERIES_KEY };
+/** Every `fund_unit_daily.series_key` a tracked goal prices with (each has a public serie). */
+export function fintualPublicSerieSeriesKeys(): string[] {
+  return fintualGoals().map((g) => g.seriesKey);
+}
 
 /** Max |stored − official| ÷ official before a stored bar counts as wrong (noise tops at 6,4e-5). */
 export const FINTUAL_PUBLIC_SERIE_TOLERANCE_REL = 1e-4;
@@ -198,11 +199,11 @@ export async function verifyFintualSeriesAgainstOfficialPrices(opts: {
   seriesKeys?: readonly string[];
   fetchImpl?: typeof fetch;
 }): Promise<FintualSerieReconcileResult[]> {
-  const keys = opts.seriesKeys ?? Object.keys(FINTUAL_PUBLIC_SERIE_BY_SERIES_KEY);
+  const keys = opts.seriesKeys ?? fintualPublicSerieSeriesKeys();
   const officialBySerie = new Map<number, Map<string, number>>();
   const results: FintualSerieReconcileResult[] = [];
   for (const seriesKey of keys) {
-    const serieId = FINTUAL_PUBLIC_SERIE_BY_SERIES_KEY[seriesKey];
+    const serieId = fintualGoalBySeriesKey(seriesKey)?.publicSerie;
     if (serieId == null) throw new Error(`Fintual public serie: no serie id mapped for ${seriesKey}`);
     let official = officialBySerie.get(serieId);
     if (!official) {
@@ -216,15 +217,8 @@ export async function verifyFintualSeriesAgainstOfficialPrices(opts: {
   return results;
 }
 
-const SERIES_LABELS: Readonly<Record<string, string>> = Object.fromEntries(
-  Object.entries(FINTUAL_CERT_V2_ACCOUNT_NAMES).flatMap(([notes, name]) => {
-    const key = fintualCertV2SeriesKeyFromImportNotes(notes);
-    return key ? [[key, name]] : [];
-  })
-);
-
 export function fintualSeriesLabel(seriesKey: string): string {
-  return SERIES_LABELS[seriesKey] ?? seriesKey;
+  return fintualGoalBySeriesKey(seriesKey)?.name ?? seriesKey;
 }
 
 /** Sync-log change lines for every bar the verifier wrote (a relabelled equal placeholder is silent). */
@@ -274,7 +268,7 @@ export function fintualOfficialSerieCorrectionErrors(results: readonly FintualSe
 /** Placeholder days (carry-forward or stand-in) of any mapped series within the last week, through today. */
 function officialSeriePlaceholderDays(cl: ChileWallClock): string[] {
   return fintualPlaceholderDaysPending(
-    Object.keys(FINTUAL_PUBLIC_SERIE_BY_SERIES_KEY),
+    fintualPublicSerieSeriesKeys(),
     chileCalendarAddDays(cl.ymd, -FINTUAL_OFFICIAL_SERIE_PLACEHOLDER_WINDOW_DAYS),
     cl.ymd
   );

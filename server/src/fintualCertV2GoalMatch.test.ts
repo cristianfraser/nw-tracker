@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { fintualCertGoalImportKeyById, matchFintualCertificadoInvestment } from "./fintualCertV2.js";
-import { FINTUAL_GOALS } from "./fintualGoals.js";
+import { fintualGoals } from "./fintualGoals.js";
 
-const reserve = FINTUAL_GOALS.find((g) => g.importKey.endsWith("key=reserva2"))!;
-const apvB = FINTUAL_GOALS.find((g) => g.importKey.endsWith("key=apv_b"))!;
+const reserve = fintualGoals().find((g) => g.importKey.endsWith("key=reserva2"))!;
+const apvB = fintualGoals().find((g) => g.importKey.endsWith("key=apv_b"))!;
 
 describe("Fintual goal → certificado account", () => {
   it("a live goal resolves by its id alone: a name that reads like a tracked goal's is not evidence", () => {
