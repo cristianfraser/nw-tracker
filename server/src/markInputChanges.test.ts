@@ -6,7 +6,7 @@ import {
 } from "./accountMarkDailyCache.js";
 import { clearAggregationCache, ensureCacheFresh } from "./cacheRegistry.js";
 import { db } from "./db.js";
-import { markChangeIso } from "./markInputChanges.js";
+import { changeLogHeadId, changeLogStartId, markChangeIso } from "./markInputChanges.js";
 import { getMarkSeries, markSeriesKey } from "./markSeriesStore.js";
 
 /**
@@ -142,6 +142,20 @@ describe("mark input triggers", () => {
     expect(lastRows(1)).toEqual([{ source: "movements", account_id: id, raw_date: "0000-01-01" }]);
     db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(id);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
+  });
+});
+
+describe("where a process starts reading the log", () => {
+  it("is right before the next row, also when the log was emptied", () => {
+    db.exec("BEGIN");
+    try {
+      db.prepare(`DELETE FROM mark_input_changes`).run();
+      const start = changeLogStartId();
+      db.prepare(`INSERT INTO mark_input_changes (source, kind) VALUES ('accounts', 'write')`).run();
+      expect(changeLogHeadId()).toBe(start + 1);
+    } finally {
+      db.exec("ROLLBACK");
+    }
   });
 });
 

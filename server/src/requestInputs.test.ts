@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { cacheKeyDailyOverview } from "./cacheFamilies.js";
 import { runDashboardCacheWarmSteps } from "./dashboardCacheWarmer.js";
+import { buildDashboardNavContext } from "./dashboardAccounts.js";
 import { buildDashboardPageBundle } from "./dashboardPageBundle.js";
 import { db } from "./db.js";
 import { getDashboardOverviewDaily } from "./dashboardOverviewDaily.js";
@@ -29,16 +30,17 @@ async function turnsDuring(work: () => Promise<unknown>): Promise<number> {
 describe("request inputs", () => {
   it("leave the payloads as a build in one go makes them, in two units", async () => {
     for (const unit of ["clp", "usd"] as const) {
-      const payloads = () => [
+      const payloads = async () => [
+        await buildDashboardNavContext(unit, "liabilities"),
         buildFlowsOverviewPayload(unit, "split", null),
         getDashboardOverviewDaily(unit, 90),
         groupPeriodReturnsResponse("net_worth", unit),
       ];
       clearAggregationCache();
-      const inOneGo = JSON.stringify(payloads());
+      const inOneGo = JSON.stringify(await payloads());
       clearAggregationCache();
       await buildRequestInputs(HOME_BUNDLE_INPUTS, unit);
-      expect(JSON.stringify(payloads())).toBe(inOneGo);
+      expect(JSON.stringify(await payloads())).toBe(inOneGo);
     }
   }, 30_000);
 
