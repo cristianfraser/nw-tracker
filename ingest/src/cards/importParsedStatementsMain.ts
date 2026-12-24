@@ -51,8 +51,9 @@ async function main(): Promise<number> {
   for (const line of details.report) console.log(line);
   for (const problem of details.problems) console.error(`# FAIL: ${problem}`);
   if (details.problems.length > 0) reportStepResult({ problems: details.problems });
-  // Only an import that wrote judged the statements on file.
-  if (details.applied) reportKeyedNotices("card-statement-unverified", unverifiedStatementNotices(details));
+  // Only an import that wrote judged the statements on file, and only the whole corpus judges every
+  // card: a CSV named by hand may hold some of them, and would end the other cards' notices.
+  if (details.applied && !csvArg) reportKeyedNotices("card-statement-unverified", unverifiedStatementNotices(details));
   return details.problems.length > 0 ? 1 : 0;
 }
 
