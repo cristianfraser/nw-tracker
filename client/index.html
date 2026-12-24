@@ -133,8 +133,9 @@
   </head>
   <body>
     <!-- Draws nothing. iOS Safari shows its own surface (black in dark mode), not the page, while a
-         loading page holds nothing it counts as content, and a box over 32×32 counts. It stays above
-         the stylesheet's link (vite.config.ts): behind it, it is not parsed until the sheet arrives. -->
+         loading page holds nothing it counts as content. An empty <svg> counts (33×33 did); a <div>
+         over the whole screen and a sized <img> did not. It stays above the stylesheet's link
+         (vite.config.ts): behind it, it is not parsed until the sheet arrives. -->
     <svg width="200" height="200" style="position: absolute; top: 0; left: 0; pointer-events: none" aria-hidden="true"></svg>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
