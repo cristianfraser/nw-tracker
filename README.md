@@ -88,10 +88,14 @@ contributions of its period, which only the site's certificate lists: until the 
 (or you import a downloaded certificate with `npm run import:afc-cert -w nw-tracker-ingest`), a mailed
 statement waits and changes nothing.
 
+**Banco Central (optional):** with a BDE account, setup keeps its password in the Keychain and the server
+reads the observed dollar and euro, the CPI index and older UF and UTM from it. Without one, UF, UTM and
+the official CPI come from the SII. `BCENTRAL_EMAIL` and `BCENTRAL_PASSWORD` in `.env` are read first.
+
 **Fintual:** setup keeps its e-mail and password in the Keychain and signs in once, in a Chrome window, to
 get the session the dollar wallet's reads need; the session is kept in the Keychain too. When it expires,
-sign in again with `npm run fetch:fintual-session -w nw-tracker-ingest`. That sign-in has not been tried
-against the real site yet (`ingest/src/fintual/sessionBrowser.ts` says what is unverified). The goals the
+sign in again with `npm run fetch:fintual-session -w nw-tracker-ingest`. That sign-in has not finished a
+run against the real site yet (`ingest/src/fintual/sessionBrowser.ts` says what is unverified). The goals the
 app tracks are a table in code (`server/src/fintualGoals.ts`).
 
 ## Running locally

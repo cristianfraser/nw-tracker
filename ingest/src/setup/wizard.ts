@@ -19,7 +19,7 @@ import { FINTUAL_KEYCHAIN_SERVICE } from "../fintual/session.js";
 import { keychainSecretProblem, type KeychainStore } from "../keychain.js";
 import { CLAVE_UNICA_KEYCHAIN_SERVICE } from "../claveUnica/login.js";
 import { afcLoginMethod, type AfcLoginMethod } from "../config.js";
-import { fetchFileText, fetchKeychainService, readFetchFile, writeFetchFile, type FetchFileName } from "./fetchFiles.js";
+import { fetchFileText, fetchKeychainService, readFetchFile, removeFetchFileWithoutOwnKeys, writeFetchFile, type FetchFileName } from "./fetchFiles.js";
 import { loadSetupConfig, saveSetupConfig, type SetupConfig, type SourceId } from "./setupConfig.js";
 import { TerminalClosedError, type Terminal } from "./terminal.js";
 
@@ -332,6 +332,8 @@ async function askMortgageCard(ctx: Ctx, source: LoginSource["id"]): Promise<boo
   const onFile = fetchFileText(source, "paid_with_card_last4");
   if (!(await yesNo(t, "Do you have a mortgage with MetLife?", onFile !== null || switchOf(ctx, source) === true))) {
     setSwitch(ctx, source, false);
+    // The file's existence says there is a lender: one with no card (or anything else of the person's) goes.
+    removeFetchFileWithoutOwnKeys(source);
     t.say("MetLife is off.");
     return false;
   }

@@ -508,7 +508,7 @@ paths:
   missing contributions as commission. Never make that wait a failure: it is the normal state of a mail-only installation.
 - **The RUT is written into every `<source>-fetch.json` that carries one**, sources left off included: each reader derives
   its PDF password from its own file. Not MetLife's: that `metlife-fetch.json` exists is what says there is a lender
-  (the runner's skip), so only a yes to the mortgage question writes it. A file that already holds the same RUT keeps its
+  (the runner's skip), so only a yes to the mortgage question writes it, and a no removes one that holds only the RUT. A file that already holds the same RUT keeps its
   spelling.
 - **A Keychain account is matched by `canonicalAccount`** (contracts `formats/identifiers.ts`), since `security -a` is
   letter for letter and would add a second item. The wizard writes the stored item's spelling into the file, which the

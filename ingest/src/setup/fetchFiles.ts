@@ -36,6 +36,12 @@ export function fetchKeychainService(name: FetchFileName): string {
   return fetchFileText(name, "keychain_service") ?? `nw-tracker-${name}`;
 }
 
+/** Delete the file when it holds nothing the wizard cannot write again: the RUT and the Keychain service. */
+export function removeFetchFileWithoutOwnKeys(name: FetchFileName): void {
+  const held = readFetchFile(name);
+  if (held !== null && Object.keys(held).every((key) => key === "rut" || key === "keychain_service")) fs.rmSync(fetchFilePath(name));
+}
+
 /** Set `patch`'s keys, keep the others, and state the Keychain service (the Lider fetcher requires the key). */
 export function writeFetchFile(name: FetchFileName, patch: Record<string, string>): void {
   const file = fetchFilePath(name);

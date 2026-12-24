@@ -334,6 +334,14 @@ describe("npm run setup", () => {
       expect(readJson("metlife-fetch.json")).toMatchObject({ rut: "11111111-1", paid_with_card_last4: "1234" });
     });
 
+    it("MetLife: a no removes a file that holds only the RUT, and the runner skips the receipts again", async () => {
+      fs.writeFileSync(path.join(dir, "metlife-fetch.json"), JSON.stringify({ rut: RUT, keychain_service: "nw-tracker-metlife" }));
+      expect(await lenderSkips()).toEqual([]);
+      await run(["10", "n", ""], { keychain: stored() });
+      expect(exists("metlife-fetch.json")).toBe(false);
+      expect((await lenderSkips()).length).toBeGreaterThan(0);
+    });
+
     it("a mistyped mail password leaves the stored one as it was", async () => {
       const refused: MailCheckResult = { ok: false, kind: "auth", message: "Invalid credentials" };
       const r = await run(["1", "", "p", "typo-one", "d", "me@example.com", "", "typo-two", "d", "n", ""], { keychain: stored(), checks: fakeChecks([refused, refused]) });

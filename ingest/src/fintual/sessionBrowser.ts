@@ -2,12 +2,12 @@
  * The real halves of the Fintual sign-in (`session.ts`): the page in the installed Chrome, the probe
  * against `/gql/`, the code mail, and the Keychain on both ends (password in, cookie out).
  *
- * NOTHING BELOW HAS RUN AGAINST FINTUAL. It was written where the site cannot be reached, so every
- * address, selector and mail pattern in `UNVERIFIED` is a guess until a supervised first run
- * (`npm run fetch:fintual-session -w nw-tracker-ingest` at the machine's screen) shows the real ones;
- * correct them here from what that run shows, then delete this paragraph. The window is visible in
- * that run: where a guess is wrong the person can finish the step by hand and the cookie is still
- * collected, because `signInToFintual` waits for the signed-in app whoever got it there.
+ * ONE supervised run has reached Fintual: the form was found and sent, and a code step was seen.
+ * No run has finished a sign-in, so the probe (`probeFintualSession`), which now decides everything,
+ * is untried, as is every address, selector and mail pattern in `UNVERIFIED` beyond that: correct
+ * them here from what a run at the machine's screen shows
+ * (`npm run fetch:fintual-session -w nw-tracker-ingest`). Where a guess is wrong the person can
+ * finish the step by hand in the window and the cookie is still collected.
  */
 import type { Page } from "playwright-core";
 import { firstPage, launchBrowser } from "../browser.js";
@@ -46,7 +46,12 @@ const UNVERIFIED = {
 
 const visible = (page: Page, selector: string): Promise<boolean> => page.locator(selector).first().isVisible();
 
+/** How long one field or click may take: a field that left the page hands control back to the sign-in's loop. */
+const FIELD_TIMEOUT_MS = 5_000;
+const OPEN_TIMEOUT_MS = 60_000;
+
 function browserPage(page: Page): FintualSignInPage {
+  page.setDefaultTimeout(FIELD_TIMEOUT_MS);
   const send = async (): Promise<void> => {
     const submit = page.locator(UNVERIFIED.submit).first();
     if (await submit.isVisible()) await submit.click();
@@ -54,7 +59,7 @@ function browserPage(page: Page): FintualSignInPage {
   };
   return {
     async open() {
-      await page.goto(UNVERIFIED.signInUrl, { waitUntil: "domcontentloaded" });
+      await page.goto(UNVERIFIED.signInUrl, { waitUntil: "domcontentloaded", timeout: OPEN_TIMEOUT_MS });
     },
     async state(): Promise<FintualPageState> {
       if (await visible(page, UNVERIFIED.password)) return "form";
