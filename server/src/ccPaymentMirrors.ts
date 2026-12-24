@@ -9,9 +9,11 @@
  * `monto_pagado_anterior` header (current format, migration 166). The evidence stays
  * untouched — the CC daily owed walk keeps reading it — and the transfer's card leg is inert
  * for CC valuation (CC balances never read movements).
- * The transfer takes the CARD's credit date (the immovable evidence side; the checking
- * cartola date is preserved as `out_occurred_on` in `movement_mirror_merges`, mirroring the
- * month-precision exception in movementMirrorConvert.ts).
+ * The transfer takes the CARD's credit date, unless a document already stated the day the money
+ * left (a payment receipt re-dated the debit: `occurredOnBasis` = `evidence` with a later bank
+ * day), which it keeps. The card's credit day is recorded as `in_occurred_on` in
+ * `movement_mirror_merges`, the day the pair is found by, and the checking cartola date as
+ * `out_occurred_on`.
  *
  * flow_kind `pago_tarjeta`: the transfer is internal to the CC-netted cash bucket (paying
  * your own card moves no wealth), so the deposit/aportes readers skip its card leg; the cash leg still emits (accountDeposits.ts).
@@ -23,7 +25,7 @@
  * pesos that left checking, USD counter leg = the card's abono. Traspaso-linked abonos are
  * excluded (debt reclassification, no cash).
  *
- * A converted pair stays tied to its evidence by the payment's card, date and amount, never by the
+ * A converted pair stays tied to its evidence by the payment's card, credit day and amount, never by the
  * statement row it was paired with — re-imports replace those rows (`ccPaymentMirrorEvidence.ts`).
  */
 import { minorAmountSql } from "./moneySql.js";
@@ -32,7 +34,7 @@ import { movementFlowId } from "./flows/flowIdentity.js";
 import { checkingMovementPurchaseKey } from "./expenseKeys.js";
 import { HOME_CURRENCY, isHomeCurrency, toMinorIn } from "./displayUnits.js";
 import { dayWithinWindow, daysBetweenIso } from "nw-tracker-contracts";
-import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
+import { bankPostedOn, occurredOnBasis, recordBankPosting } from "./movementBankPostings.js";
 
 
 import { accountIdsUnderCheckingAccounts } from "./movementBalanceCashAccounts.js";
@@ -426,6 +428,12 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
       const note = isForeign
         ? `Pago tarjeta espejo (divisas: cargo cuenta ${cand.out.occurred_on} → abono tarjeta ${streamPaymentAmountLabel(cand.evidence.amount_foreign!, cand.evidence.currency)} ${cand.evidence.pago_iso})`
         : `Pago tarjeta espejo (cargo cuenta ${cand.out.occurred_on} → abono tarjeta ${cand.evidence.pago_iso})`;
+      // The day the money left: the one a document stated for the debit (a receipt's payment day,
+      // ahead of the bank's posting), else the card's credit day.
+      const debitPostedOn = bankPostedOn(cand.out.movement_id, cand.out.account_id);
+      const debitDayIsStated =
+        cand.out.occurred_on !== debitPostedOn && occurredOnBasis(cand.out.movement_id, cand.out.account_id) === "evidence";
+      const paidOn = debitDayIsStated ? cand.out.occurred_on : cand.evidence.pago_iso;
       const transferId = insertMovement({
         fromAccountId: cand.out.account_id,
         toAccountId: cand.evidence.cc_account_id,
@@ -433,7 +441,7 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
         currency: HOME_CURRENCY,
         counterAmount: isForeign ? cand.evidence.amount_foreign : null,
         counterCurrency: isForeign ? cand.evidence.currency : null,
-        occurredOn: cand.evidence.pago_iso,
+        occurredOn: paidOn,
         note,
         flowKind: FLOW_KIND_PAGO_TARJETA,
       });
@@ -455,8 +463,8 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
         ...Object.values(mirrorLegListingOf(listedFactsOfMovement(cand.out.movement_id, db)))
       );
       // The deleted checking row was the bank's listing: its date is the transfer's posting
-      // day on checking, while the transfer itself takes the card's credit date.
-      recordBankPosting(transferId, cand.out.account_id, bankPostedOn(cand.out.movement_id, cand.out.account_id));
+      // day on checking.
+      recordBankPosting(transferId, cand.out.account_id, debitPostedOn);
       delIncomeOverride.run(cand.out.movement_id);
       // The payment is the debit, reshaped: the debit's flow folds into the transfer's, so the
       // payment keeps the moment the debit reached the ledger (none when the debit was on file
@@ -468,7 +476,7 @@ export function convertCcPaymentMirrors(refs: CcPaymentMirrorRef[]): {
         out_movement_id: cand.out.movement_id,
         from_account_id: cand.out.account_id,
         to_account_id: cand.evidence.cc_account_id,
-        occurred_on: cand.evidence.pago_iso,
+        occurred_on: paidOn,
       });
     }
     return converted;

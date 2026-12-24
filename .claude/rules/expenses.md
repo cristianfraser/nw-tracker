@@ -212,8 +212,11 @@ paths:
 
 **Card payments** (`ccPaymentMirrors.ts`, `ccPaymentMirrorEvidence.ts`, `cards/headerPayments.ts`)
 
-- **A checking debit and the card's payment evidence become one `pago_tarjeta` transfer**, dated at the card's credit
-  date. A tie pairs nothing.
+- **A checking debit and the card's payment evidence become one `pago_tarjeta` transfer**, dated the day a receipt
+  stated for the debit, else the card's credit day. A tie pairs nothing.
+- **A card payment's transfer and its card evidence may be on different days**: whatever finds a card's payment line
+  or header from a transfer reads the card's credit day (`cardCreditedOnSql`), never the transfer's `occurred_on`. Net
+  worth then shows the payment as cash gone and debt not yet credited for the days between.
 - **The card leg of a card transfer emits no deposit or aportes event** (card flows come from the statements); the cash
   leg still emits its withdrawal.
 - **A debit marked as a refund, linked to a bill or split into pieces is not converted.**
