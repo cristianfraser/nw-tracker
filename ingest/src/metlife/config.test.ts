@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { loadBankConfig, requireMetlifeCardLast4 } from "../config.js";
+import { loadBankConfig, mailDocumentRut, metlifeReceiptCardLast4 } from "../config.js";
 
 describe("the metlife-fetch.json paid_with_card_last4 field", () => {
   let cfraserDir: string;
@@ -27,12 +27,31 @@ describe("the metlife-fetch.json paid_with_card_last4 field", () => {
     expect(config.keychain_service).toBe("nw-tracker-metlife");
   });
 
-  it("is optional for the login and required by the receipts", () => {
+  it("is optional for the login and required by a receipt", () => {
     write({});
     expect(loadBankConfig("metlife").paid_with_card_last4).toBeNull();
-    expect(() => requireMetlifeCardLast4(loadBankConfig("metlife"))).toThrow(/paid_with_card_last4/);
+    expect(() => metlifeReceiptCardLast4()).toThrow(/paid_with_card_last4/);
     write({ paid_with_card_last4: "0042" });
-    expect(requireMetlifeCardLast4(loadBankConfig("metlife"))).toBe("0042");
+    expect(metlifeReceiptCardLast4()).toBe("0042");
+  });
+
+  it("is read for the receipt mails without the portal's sign-in", () => {
+    // No file at all: an installation with no MetLife mortgage.
+    expect(() => metlifeReceiptCardLast4()).toThrow(/npm run setup/);
+    // The card alone, no RUT: mail is on and the MetLife portal was never set up.
+    fs.writeFileSync(path.join(cfraserDir, "metlife-fetch.json"), JSON.stringify({ paid_with_card_last4: "0042" }));
+    expect(metlifeReceiptCardLast4()).toBe("0042");
+    expect(() => loadBankConfig("metlife")).toThrow();
+    fs.writeFileSync(path.join(cfraserDir, "metlife-fetch.json"), JSON.stringify({ paid_with_card_last4: "42" }));
+    expect(() => metlifeReceiptCardLast4()).toThrow(/last four digits/);
+  });
+
+  it("gives a mailed PDF's RUT from a file that holds no sign-in", () => {
+    expect(() => mailDocumentRut("buk")).toThrow(/npm run setup/);
+    // What the wizard writes for a source left off: the RUT and no work e-mail.
+    fs.writeFileSync(path.join(cfraserDir, "buk-fetch.json"), JSON.stringify({ rut: "11.111.111-1", keychain_service: "nw-tracker-buk" }));
+    expect(mailDocumentRut("buk")).toBe("11.111.111-1");
+    expect(() => loadBankConfig("buk")).toThrow();
   });
 
   it("refuses anything but four digits", () => {

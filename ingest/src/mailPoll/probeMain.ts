@@ -13,11 +13,17 @@ import { dueAtoms, readMailDueState, writeMailDueState } from "./dueState.js";
 import { probeMail, PROBE_SESSION_OPTIONS } from "./probe.js";
 import { MAIL_POLL_ROUTES } from "./routes.js";
 import { log } from "../log.js";
+import { sourceSwitchedOff } from "../setup/setupConfig.js";
 
 const dryRun = process.argv.includes("--dry-run");
 
 async function main(): Promise<void> {
   const started = Date.now();
+  // Mail switched off in the setup: no inbox is opened and nothing is due.
+  if (sourceSwitchedOff("mail") !== null) {
+    process.stdout.write(`${JSON.stringify({ due: [], ms: 0 } satisfies MailDueAnswer)}\n`);
+    return;
+  }
   const now = new Date();
   const { state, scanned } = await withMailSession(
     // Written inside, inbox by inbox: with one unread the session fails below, and what the others matched stays.

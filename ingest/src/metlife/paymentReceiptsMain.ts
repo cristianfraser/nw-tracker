@@ -2,7 +2,8 @@
  * Send MetLife Hipotecario's «Pago de dividendo realizado» receipts to the server as
  * `mortgage.payment_receipt`: the server records the cuota paid and plants its charge on the card
  * that paid it (`paid_with_card_last4` in `cfraser/metlife-fetch.json` — the mail does not say)
- * until the card's statement prints it.
+ * until the card's statement prints it. The card is read when a receipt decodes: without it that
+ * receipt fails and stays pending, and a mailbox with no receipt needs no file.
  *
  *   npm run import:metlife-receipts -w nw-tracker-ingest                 # new mail + pending (the runs)
  *   npm run import:metlife-receipts -w nw-tracker-ingest -- --days=45    # a window read
@@ -22,7 +23,7 @@
 import { addDaysIso, chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { mortgagePaymentReceiptKind, type MortgagePaymentReceiptApplyDetails } from "nw-tracker-contracts";
 import fs from "node:fs";
-import { loadBankConfig, requireMetlifeCardLast4 } from "../config.js";
+import { metlifeReceiptCardLast4 } from "../config.js";
 import { withMailSession, type MailSession } from "../email/imapSession.js";
 import { readMailStream } from "../email/mailCursor.js";
 import { archiveMails, type ArchivedMail } from "../email/mailFetcher.js";
@@ -30,7 +31,7 @@ import { groupDecoded, sendPendingMails } from "../email/pendingSend.js";
 import { log } from "../log.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
-import { decodeMetlifePaymentReceipt, METLIFE_RECEIPT_ARCHIVE, METLIFE_RECEIPT_STREAM } from "./paymentReceiptMail.js";
+import { METLIFE_RECEIPT_ARCHIVE, METLIFE_RECEIPT_STREAM, metlifeReceiptPayload } from "./paymentReceiptMail.js";
 
 const argv = process.argv.slice(2);
 const dryRun = argv.includes("--dry-run");
@@ -47,7 +48,7 @@ const describe = (p: Receipt["payload"]) =>
   `${p.paid_on} $${p.amount_clp} dividend ${p.dividend_number} (due ${p.due_on}) tx ${p.transaction_id} · card ·${p.card_last4}`;
 
 /** The default run: the MetLife stream's pending receipts, one request per mail. */
-async function streamMain(session: MailSession, cardLast4: string): Promise<number> {
+async function streamMain(session: MailSession, cardLast4: () => string): Promise<number> {
   const spec = { ...ARCHIVE, stream: METLIFE_RECEIPT_STREAM, bootstrapDays: DEFAULT_DAYS };
   const read = await readMailStream(session, spec, { dryRun });
   const client = dryRun ? null : ingestClient();
@@ -55,8 +56,8 @@ async function streamMain(session: MailSession, cardLast4: string): Promise<numb
     reads: [{ label: spec.label, read }],
     mails: read.pending.map((pending) => ({ source: null, stream: spec.stream, label: spec.label, pending })),
     decode: (m): Receipt | null => {
-      const decoded = decodeMetlifePaymentReceipt(m.pending.mail);
-      return decoded ? { mail: m.pending.mail, payload: mortgagePaymentReceiptKind.payload.parse({ ...decoded, card_last4: cardLast4 }) } : null;
+      const payload = metlifeReceiptPayload(m.pending.mail, cardLast4);
+      return payload ? { mail: m.pending.mail, payload } : null;
     },
     assemble: (decoded) => groupDecoded(decoded, (r: Receipt) => r.mail.message_id),
     perItem: true,
@@ -81,7 +82,7 @@ async function streamMain(session: MailSession, cardLast4: string): Promise<numb
 }
 
 /** `--days=N`: a window read, sent mail by mail; no cursor or pending. */
-async function windowMain(session: MailSession, cardLast4: string, days: number): Promise<number> {
+async function windowMain(session: MailSession, cardLast4: () => string, days: number): Promise<number> {
   const toYmd = chileDayOf(new Date());
   const { file } = await archiveMails({ session, ...ARCHIVE, fromYmd: addDaysIso(toYmd, -days), toYmd, fileName: "receipts-window.json" });
   // json-ok: archiveMails wrote this file as ArchivedMail[] (mailFetcher.ts)
@@ -91,8 +92,8 @@ async function windowMain(session: MailSession, cardLast4: string, days: number)
   const receipts: Receipt[] = [];
   for (const mail of mails) {
     try {
-      const decoded = decodeMetlifePaymentReceipt(mail);
-      if (decoded) receipts.push({ mail, payload: mortgagePaymentReceiptKind.payload.parse({ ...decoded, card_last4: cardLast4 }) });
+      const payload = metlifeReceiptPayload(mail, cardLast4);
+      if (payload) receipts.push({ mail, payload });
     } catch (err) {
       log(`UNDECODABLE ${mail.sent_at_chile} «${mail.subject}»: ${err instanceof Error ? err.message : String(err)}`);
       failed++;
@@ -131,7 +132,8 @@ async function windowMain(session: MailSession, cardLast4: string, days: number)
 }
 
 async function main(session: MailSession): Promise<number> {
-  const cardLast4 = requireMetlifeCardLast4(loadBankConfig("metlife"));
+  // Read when the first receipt decodes: a mailbox with no MetLife receipt needs no card.
+  const cardLast4 = metlifeReceiptCardLast4;
   const daysArg = arg("days");
   if (daysArg == null) return streamMain(session, cardLast4);
   const days = Number(daysArg);

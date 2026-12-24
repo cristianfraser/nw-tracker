@@ -1,5 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
+import { z } from "zod";
+import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import type { BankName } from "./bankName.js";
 import { resolveCfraserDir } from "./paths.js";
 
@@ -27,7 +29,7 @@ export type BankConfig = {
   /**
    * MetLife only, optional: the card the mortgage cuota is paid with (4 digits) —
    * `"paid_with_card_last4"` in `cfraser/metlife-fetch.json`. The receipt mail does not name the
-   * card, so `import:metlife-receipts` declares it (`requireMetlifeCardLast4`); the login ignores it.
+   * card, so `import:metlife-receipts` declares it (`metlifeReceiptCardLast4`); the login ignores it.
    */
   paid_with_card_last4: string | null;
 };
@@ -88,15 +90,45 @@ function readOptionalCardLast4(cfg: Partial<BankConfig>, file: string): string |
   return value;
 }
 
-/** The card MetLife's cuotas are paid with; the receipts command cannot run without it. */
-export function requireMetlifeCardLast4(config: BankConfig): string {
-  if (config.paid_with_card_last4 == null) {
+/**
+ * One key of a source's file, for a mail reader: read without what only the site's sign-in needs
+ * (a login name, a Keychain item), so mail is read on an installation that never signs in there.
+ * Null when the file or the key is absent.
+ */
+function mailReaderValue(bank: BankName, key: "rut" | "paid_with_card_last4"): string | null {
+  const file = resolveBankConfigPath(bank);
+  if (!fs.existsSync(file)) return null;
+  const value = parseJsonWith(z.record(z.string(), z.unknown()), fs.readFileSync(file, "utf8"), file)[key];
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/**
+ * The RUT a mailed PDF of this source is locked with (the AFC's cartolas, the employer's payslips).
+ * Asked for only when such a PDF arrives; `npm run setup` writes it into every source's file.
+ */
+export function mailDocumentRut(bank: "afc" | "buk"): string {
+  const rut = mailReaderValue(bank, "rut");
+  if (rut === null) {
+    throw new Error(`${resolveBankConfigPath(bank)} holds no "rut": the PDF this mail brought is locked with it. Run npm run setup (the RUT step), or write { "rut": "12.345.678-9" } there.`);
+  }
+  return rut;
+}
+
+/**
+ * The card MetLife's cuotas are charged to. The receipt mail does not print it and the server
+ * plants the charge on that card, so a receipt cannot be sent without it; asked for only when a
+ * receipt arrives, so an installation with no MetLife mortgage needs no file.
+ */
+export function metlifeReceiptCardLast4(): string {
+  const value = mailReaderValue("metlife", "paid_with_card_last4");
+  if (value === null) {
     throw new Error(
-      `${resolveBankConfigPath("metlife")} is missing "paid_with_card_last4" (the card the cuota is charged to). Expected shape:\n` +
-        `{\n  "rut": "12.345.678-9",\n  "keychain_service": "nw-tracker-metlife",\n  "paid_with_card_last4": "1234"\n}`
+      `${resolveBankConfigPath("metlife")} holds no "paid_with_card_last4" (the card the mortgage cuota is charged to; the receipt mail does not say). ` +
+        `Run npm run setup (the MetLife step), or write { "paid_with_card_last4": "1234" } there.`
     );
   }
-  return config.paid_with_card_last4;
+  if (!/^\d{4}$/.test(value)) throw new Error(`${resolveBankConfigPath("metlife")} "paid_with_card_last4" must be the card's last four digits, got ${JSON.stringify(value)}.`);
+  return value;
 }
 
 /** An optional account-number field: absent → null; present → digits only, else the file is wrong. */

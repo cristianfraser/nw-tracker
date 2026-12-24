@@ -54,6 +54,37 @@ Sources  →  Ingest service  →  Server  →  Client
   (English and Spanish).
 - **Ingest** — Playwright (bank sessions), IMAP (mail), poppler / qpdf (PDFs).
 
+## Setting up your own tracker
+
+On a Mac (passwords are kept in its Keychain), with Node 24.18.0, `brew install poppler qpdf` and the
+Python environment of `ingest/README.md`:
+
+```bash
+git clone https://github.com/cristianfraser/nw-tracker.git && cd nw-tracker
+```
+
+```bash
+npm ci
+```
+
+```bash
+npm run setup
+```
+
+`npm run setup` asks, in the terminal, which sources you use (mail inboxes first, then your RUT, the
+bank, cards, brokers and funds), stores each password in the Keychain, and keeps one on/off switch per
+source in `cfraser/setup.json`. Every source can be skipped. Run it again to change one: it shows what
+is set and never a password. The accounts are then created from the documents each source brings.
+
+A switch covers a site's sign-in only: with mail on, whatever a bank, broker or lender mails you is read,
+whether or not the tracker signs in to its site.
+
+**Fintual:** setup keeps its e-mail and password in the Keychain and signs in once, in a Chrome window, to
+get the session the dollar wallet's reads need; the session is kept in the Keychain too. When it expires,
+sign in again with `npm run fetch:fintual-session -w nw-tracker-ingest`. That sign-in has not been tried
+against the real site yet (`ingest/src/fintual/sessionBrowser.ts` says what is unverified). The goals the
+app tracks are a table in code (`server/src/fintualGoals.ts`).
+
 ## Running locally
 
 ```bash

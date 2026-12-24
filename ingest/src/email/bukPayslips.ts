@@ -18,7 +18,7 @@ import path from "node:path";
 import { monthFromSpanishName } from "nw-tracker-contracts";
 import { pdfTextLayout } from "../afc/documents.js";
 import { keepPayslipCopy, payslipCopyFile } from "../buk/payslipCopies.js";
-import { loadBankConfig } from "../config.js";
+import { mailDocumentRut } from "../config.js";
 import { decryptPdf } from "../pdfDecrypt.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import type { MailDocument, MailSource, WantedMail } from "./mailFetcher.js";
@@ -65,7 +65,7 @@ function payslipDocument(mail: WantedMail): MailDocument {
     file: path.relative(resolveCfraserDir(), copy),
     async write(read) {
       if (fs.existsSync(copy)) return { already: `${path.basename(copy)} already on disk` };
-      const password = bukPayslipPassword(loadBankConfig("buk").rut);
+      const password = bukPayslipPassword(mailDocumentRut("buk"));
       const encrypted = path.join(ensureDir(path.dirname(copy)), `.${period}.mail.encrypted.tmp`);
       const plain = path.join(path.dirname(copy), `.${period}.mail.tmp`);
       fs.writeFileSync(encrypted, (await read.part(mail.pdfs[0]!.part)).bytes);

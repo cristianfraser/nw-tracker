@@ -7,6 +7,7 @@ import {
   PORTAL_STEP_TIMEOUT_MS,
   SERVER_TASK_TIMEOUT_MS,
 } from "./stepTimeouts.js";
+import { sourceSwitchedOff, type SourceId } from "../setup/setupConfig.js";
 import type { AtomResource, IngestCommand, StepOutcome, StepRunner } from "./steps.js";
 
 /** `fetch:lider-bci`'s exit status when Cloudflare's Turnstile did not pass (or its latch refused the read). */
@@ -74,6 +75,11 @@ export type Atom<F extends Record<string, AtomForm> = Record<string, AtomForm>> 
   failure?: "log";
   /** The failure class an exit status of its script states (`IngestCommand.exitClasses`). */
   exitClasses?: Readonly<Record<number, IngestStepFailureClass>>;
+  /**
+   * The source whose own sign-in or config the step needs: switched off in `cfraser/setup.json`, the
+   * step is skipped (`runAtom`). A step that holds Gmail is the mail source's as well.
+   */
+  source?: SourceId;
   forms: F;
 };
 
@@ -86,6 +92,7 @@ type Spec = {
   provides?: readonly AtomNeed[];
   failure?: "log";
   exitClasses?: Readonly<Record<number, IngestStepFailureClass>>;
+  source?: SourceId;
 };
 
 function defineAtom<F extends Record<string, AtomForm>>(spec: Spec, forms: F): Atom<F> {
@@ -98,6 +105,7 @@ function defineAtom<F extends Record<string, AtomForm>>(spec: Spec, forms: F): A
     provides: spec.provides ?? [],
     ...(spec.failure ? { failure: spec.failure } : {}),
     ...(spec.exitClasses ? { exitClasses: spec.exitClasses } : {}),
+    ...(spec.source ? { source: spec.source } : {}),
     forms,
   };
 }
@@ -167,17 +175,17 @@ export const ATOMS = {
 
   // Bank sessions
   // The session stages the card feed and the USD capture, and drops the checking xlsx in `cfraser/inbox/`.
-  santanderSession: defineAtom({ id: "santander-session", script: "fetch:santander", resource: "santander-session", timeoutMs: BANK_SESSION_TIMEOUT_MS, provides: ["santander-session", "checking-xlsx"] }, {
+  santanderSession: defineAtom({ id: "santander-session", script: "fetch:santander", source: "santander", resource: "santander-session", timeoutMs: BANK_SESSION_TIMEOUT_MS, provides: ["santander-session", "checking-xlsx"] }, {
     balancePoll: form(HOURLY, "Santander balance poll", "--balance-poll"),
     // The daily session runs once a day at a fixed time: never held back by a poll before it (`--min-interval=0`).
     full: form(DAILY, "fetch Santander", "--min-interval=0"),
   }),
-  santanderMovements: defineAtom({ id: "santander-movements", script: "import:santander-movements", resource: "server", needs: ["santander-session"], provides: ["card-lines"] }, {
+  santanderMovements: defineAtom({ id: "santander-movements", script: "import:santander-movements", source: "santander", resource: "server", needs: ["santander-session"], provides: ["card-lines"] }, {
     balancePoll: form(HOURLY, "Santander movements (balance poll)"),
     run: form(DAILY, "Santander movements"),
     dry: form(DAILY, dryLabel("Santander movements"), "--dry-run"),
   }),
-  checkingUsdMovements: defineAtom({ id: "checking-usd-movements", script: "import:checking-usd-movements", resource: "server", needs: ["santander-session"], provides: ["checking-lines"] }, {
+  checkingUsdMovements: defineAtom({ id: "checking-usd-movements", script: "import:checking-usd-movements", source: "santander", resource: "server", needs: ["santander-session"], provides: ["checking-lines"] }, {
     balancePoll: form(HOURLY, "Santander USD movements (balance poll)"),
     run: form(DAILY, "Santander USD movements"),
     dry: form(DAILY, dryLabel("Santander USD movements"), "--dry-run"),
@@ -187,6 +195,7 @@ export const ATOMS = {
   liderSession: defineAtom({
     id: "lider-session",
     script: "fetch:lider-bci",
+    source: "lider",
     resource: "lider-session",
     timeoutMs: BANK_SESSION_TIMEOUT_MS,
     provides: ["lider-listing"],
@@ -199,7 +208,7 @@ export const ATOMS = {
     // The daily poll retries past the Turnstile latch once a day (never past a rejected clave).
     daily: form(DAILY, "fetch Lider BCI", "--retry-turnstile"),
   }),
-  liderMovements: defineAtom({ id: "lider-movements", script: "import:lider-movements", resource: "server", needs: ["lider-listing"], provides: ["card-lines"] }, {
+  liderMovements: defineAtom({ id: "lider-movements", script: "import:lider-movements", source: "lider", resource: "server", needs: ["lider-listing"], provides: ["card-lines"] }, {
     hourly: form(HOURLY, "Lider BCI movements (hourly)"),
     daily: form(DAILY, "Lider BCI movements"),
     dry: form(DAILY, dryLabel("Lider BCI movements"), "--dry-run"),
@@ -287,7 +296,7 @@ export const ATOMS = {
     dry: form(DAILY, dryLabel("Apple receipts"), "--dry-run"),
   }),
   /** MetLife's portal (an e-mailed login code), after the receipts: `<mode>` is `quote` or `posted`. */
-  metlifeRead: defineAtom({ id: "metlife-read", script: "fetch:metlife", resource: "portal:metlife", timeoutMs: PORTAL_STEP_TIMEOUT_MS, needs: ["metlife-receipts"] }, {
+  metlifeRead: defineAtom({ id: "metlife-read", script: "fetch:metlife", source: "metlife", resource: "portal:metlife", timeoutMs: PORTAL_STEP_TIMEOUT_MS, needs: ["metlife-receipts"] }, {
     quote: form(BOTH, "MetLife read (quote)", "--read"),
     quoteDry: form(BOTH, dryLabel("MetLife read (quote)"), "--read", "--dry-run"),
     posted: form(ALL, "MetLife read (posted)", "--read"),
@@ -311,19 +320,19 @@ export const ATOMS = {
    * balance and shares held to the ledger. The mail poll runs it after a broker mail's import, so a
    * movement the mail did not book shows as a difference minutes after the mail.
    */
-  fintualWallet: defineAtom({ id: "fintual-wallet", script: "import:fintual-wallet", resource: "http", needs: ["broker-movements"] }, applyDry(ALL, "Fintual wallet interest", HOURLY)),
+  fintualWallet: defineAtom({ id: "fintual-wallet", script: "import:fintual-wallet", source: "fintual", resource: "http", needs: ["broker-movements"] }, applyDry(ALL, "Fintual wallet interest", HOURLY)),
   // Twice a portal step's bound: about monthly the crawl also walks the whole catalog (~2 000 searches).
-  racionalFetch: defineAtom({ id: "racional-fetch", script: "fetch:racional", resource: "portal:racional", timeoutMs: 2 * PORTAL_STEP_TIMEOUT_MS, needs: ["broker-mail"], provides: ["racional-read"] }, {
+  racionalFetch: defineAtom({ id: "racional-fetch", script: "fetch:racional", source: "racional", resource: "portal:racional", timeoutMs: 2 * PORTAL_STEP_TIMEOUT_MS, needs: ["broker-mail"], provides: ["racional-read"] }, {
     run: form(MAILED, "fetch Racional"),
   }),
-  racionalMovements: defineAtom({ id: "racional-movements", script: "import:racional-movements", resource: "server", needs: ["racional-read", "broker-movements"] }, applyDry(MAILED, "Racional movements", DAILY)),
+  racionalMovements: defineAtom({ id: "racional-movements", script: "import:racional-movements", source: "racional", resource: "server", needs: ["racional-read", "broker-movements"] }, applyDry(MAILED, "Racional movements", DAILY)),
 
   // Portals
-  afpUno: defineAtom({ id: "afp-uno", script: "fetch:afp-uno", resource: "portal:afp-uno", timeoutMs: PORTAL_STEP_TIMEOUT_MS }, {
+  afpUno: defineAtom({ id: "afp-uno", script: "fetch:afp-uno", source: "afp-uno", resource: "portal:afp-uno", timeoutMs: PORTAL_STEP_TIMEOUT_MS }, {
     apply: form(DAILY, "AFP UNO (apply)", "--apply"),
   }),
   /** Extra arguments after the form's: `--expect=<period>`, `--overdue`. */
-  afc: defineAtom({ id: "afc", script: "fetch:afc", resource: "portal:afc", timeoutMs: PORTAL_STEP_TIMEOUT_MS, needs: ["cartola-mail"] }, {
+  afc: defineAtom({ id: "afc", script: "fetch:afc", source: "afc", resource: "portal:afc", timeoutMs: PORTAL_STEP_TIMEOUT_MS, needs: ["cartola-mail"] }, {
     apply: form(DAILY, "AFC (apply)", "--apply"),
   }),
   /**
@@ -335,7 +344,7 @@ export const ATOMS = {
   /** The holiday calendars: the libraries read at most weekly, feriados.cl checked monthly (docs/holiday-calendars-plan.md). */
   holidayCalendars: defineAtom({ id: "holiday-calendars", script: "fetch:holiday-calendars", resource: "server" }, runDry(DAILY, "Holiday calendars")),
   /** Fintual's whole asset catalog, read at most every 28 days: the names a broker mail resolves by when no positions read has them (`fintual/catalogMain.ts`). */
-  fintualCatalog: defineAtom({ id: "fintual-catalog", script: "fetch:fintual-catalog", resource: "http" }, runDry(DAILY, "Fintual catalog")),
+  fintualCatalog: defineAtom({ id: "fintual-catalog", script: "fetch:fintual-catalog", source: "fintual", resource: "http" }, runDry(DAILY, "Fintual catalog")),
   /** Who issues each US-listed security, from the SEC's EDGAR (at most 3 000 records a run, ~7 min). */
   secIssuers: defineAtom({ id: "sec-issuers", script: "fetch:sec-issuers", resource: "http" }, runDry(DAILY, "SEC issuers")),
   /**
@@ -346,7 +355,7 @@ export const ATOMS = {
   /** The off-machine copy of `cfraser/` into Google Drive (weekly full, nightly change set; `ingest/src/backup/cfraserBackupMain.ts`). Default limit: a full packs and uploads ~130 MB. */
   cfraserBackup: defineAtom({ id: "cfraser-backup", script: "backup:cfraser", resource: "http" }, runDry(DAILY, "cfraser backup")),
   /** Extra argument after the form's: `--unless-read=<period>`. */
-  bukPayslips: defineAtom({ id: "buk-payslips", script: "fetch:buk-payslips", resource: "portal:buk", timeoutMs: PORTAL_STEP_TIMEOUT_MS, needs: ["payslip-mail"], provides: ["payslips"] }, {
+  bukPayslips: defineAtom({ id: "buk-payslips", script: "fetch:buk-payslips", source: "buk", resource: "portal:buk", timeoutMs: PORTAL_STEP_TIMEOUT_MS, needs: ["payslip-mail"], provides: ["payslips"] }, {
     run: form(DAILY, "fetch Buk payslips"),
   }),
   parsePayslips: defineAtom({ id: "parse-payslips", script: "parse:payroll-liquidaciones", resource: "server", needs: ["payslips"] }, { run: form(DAILY, "parse payslips") }),
@@ -358,7 +367,7 @@ export const ATOMS = {
   }),
 
   // Closing: the statement JSON cross-check, and the facturaciones no PDF owns (report only in a dry run)
-  santanderStatements: defineAtom({ id: "santander-statements", script: "import:santander-statements", resource: "server", needs: ["santander-session"] }, {
+  santanderStatements: defineAtom({ id: "santander-statements", script: "import:santander-statements", source: "santander", resource: "server", needs: ["santander-session"] }, {
     apply: form(DAILY, "Santander statements (apply)", "--apply"),
     report: form(DAILY, "Santander statements (report only)"),
   }),
@@ -386,12 +395,27 @@ export function skipAtom<F extends Record<string, AtomForm>, K extends keyof F &
   x.skip(atom.forms[formName]!.label, reason);
 }
 
-/** Run one atom as a step under its form's label. */
-export function runAtom<F extends Record<string, AtomForm>, K extends keyof F & string>(
+/** Why an atom's steps are left out by the setup's switches (its source's, and the mail's when it holds Gmail), or null. */
+export function atomSwitchedOff(atom: Pick<Atom, "source" | "resource">): string | null {
+  return (atom.source ? sourceSwitchedOff(atom.source) : null) ?? (atom.resource === "gmail" ? sourceSwitchedOff("mail") : null);
+}
+
+/**
+ * Run one atom as a step under its form's label. An atom whose source is switched off is not
+ * started: it is a skip with that reason, and the outcome says `skipped`, with an empty result, so a
+ * gate that reads what the step staged or wrote finds nothing.
+ */
+export async function runAtom<F extends Record<string, AtomForm>, K extends keyof F & string>(
   x: StepRunner,
   atom: Atom<F>,
   formName: K,
   ...extra: string[]
 ): Promise<StepOutcome> {
-  return x.step(atom.forms[formName]!.label, atomCommand(atom, formName, ...extra));
+  const label = atom.forms[formName]!.label;
+  const off = atomSwitchedOff(atom);
+  if (off !== null) {
+    x.skip(label, off);
+    return { ok: true, code: 0, timedOut: false, result: {}, record: { label, ok: true, seconds: 0 }, skipped: true };
+  }
+  return x.step(label, atomCommand(atom, formName, ...extra));
 }
