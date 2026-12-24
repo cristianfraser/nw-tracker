@@ -123,6 +123,11 @@
   pointer-events: none;
 }
 
+/* A gap's sentence is longer than a phone's strip: it wraps at the edge. */
+.hoverGap {
+  white-space: normal;
+}
+
 .monthLabels {
   position: relative;
   height: 18px;

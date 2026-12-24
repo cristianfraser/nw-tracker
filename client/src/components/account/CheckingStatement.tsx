@@ -149,11 +149,11 @@ export function BalanceStrip({
         ) : null}
         {hover && docked ? (
           <DockedChartTooltip pointX={`${hover.x * 100}%`}>
-            <span className={cn("mono", styles.hover)}>{hoverText}</span>
+            <span className={cn("mono", styles.hover, hoverGap && styles.hoverGap)}>{hoverText}</span>
           </DockedChartTooltip>
         ) : null}
         {hover && !docked ? (
-          <span className={cn("mono", styles.hover)} style={{ left: `${Math.min(hover.x, hoverGap ? 0.4 : 0.85) * 100}%` }}>
+          <span className={cn("mono", styles.hover, hoverGap && styles.hoverGap)} style={{ left: `${Math.min(hover.x, hoverGap ? 0.4 : 0.85) * 100}%` }}>
             {hoverText}
           </span>
         ) : null}
