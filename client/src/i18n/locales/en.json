@@ -2173,6 +2173,7 @@
       "movementsTitle": "Movements",
       "stateBonus": "state bonus",
       "leftOut": "cost unknown, not in P/L",
+      "dividendsReceived": "Dividends received in all: {{amount}} (the bar counts those of the shares whose cost is on file)",
       "fundAsOf": "as of {{date}}",
       "fundEstimated": "estimate",
       "fundSeries": {

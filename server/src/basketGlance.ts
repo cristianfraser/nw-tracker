@@ -44,7 +44,7 @@ import type { DailyPctPoint } from "./dailyPctSeries.js";
 import { db } from "./db.js";
 import { currencySmallestCoin } from "./displayUnits.js";
 import { returnExcludedValueShare } from "./valuationIncomplete.js";
-import { totalDividendsInUnitForAccount } from "./equityReturns.js";
+import { dividendsReceivedInUnitForAccount, totalDividendsInUnitForAccount } from "./equityReturns.js";
 import {
   buildPositionGlanceForAccount,
   compositionFromParts,
@@ -167,9 +167,10 @@ export function basketPositionOn(
   asOf: string,
   unit: CurrencyCode,
   now: Date
-): { value: number; deposited: number; stateBonus: number | null; dividends: number; leftOut: number } {
+): { value: number; deposited: number; stateBonus: number | null; dividends: number; leftOut: number; dividendsReceived: number } {
   let value = 0;
   let leftOut = 0;
+  let dividendsReceived = 0;
   let deposited = 0;
   let stateBonus: number | null = null;
   let dividends = 0;
@@ -190,8 +191,9 @@ export function basketPositionOn(
       for (const e of bonus) if (e.occurred_on <= asOf) stateBonus += flowEventInUnit(e, unit);
     }
     dividends += totalDividendsInUnitForAccount(id, unit, asOf);
+    dividendsReceived += dividendsReceivedInUnitForAccount(id, unit, asOf);
   }
-  return { value, deposited, stateBonus, dividends, leftOut };
+  return { value, deposited, stateBonus, dividends, leftOut, dividendsReceived };
 }
 
 /**

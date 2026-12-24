@@ -66,7 +66,7 @@ import { db } from "./db.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { equitySessionYmdForTicker, shouldUseLiveEquityQuote } from "./equityQuote.js";
 import { returnExcludedValueShare } from "./valuationIncomplete.js";
-import { totalDividendsInUnitForAccount } from "./equityReturns.js";
+import { dividendsReceivedInUnitForAccount, totalDividendsInUnitForAccount } from "./equityReturns.js";
 import { loadEquityTaxLotEvents } from "./equityTaxLotEvents.js";
 import { fintualGoalBySeriesKey } from "./fintualGoals.js";
 import { loadFundTaxLotEvents, loadFundUnitRows } from "./fundTaxLotEvents.js";
@@ -155,6 +155,8 @@ export type PositionGlanceInputs = {
     deposited: number | null;
     stateBonus: number | null;
     dividends: number;
+    /** Every dividend received (`dividendsReceivedInUnitForAccount`); `dividends` is the part a return counts. */
+    dividendsReceived?: number;
   };
   /** The dashboard row's period P/L and chained %. */
   periods: PeriodFigures;
@@ -297,6 +299,8 @@ export function compositionFromParts(p: {
   dividends: number;
   /** The part of the value a return leaves out (`valuationIncomplete.ts`): a part of its own, never price result. */
   leftOut?: number;
+  /** Every dividend received, when `dividends` leaves out the ones paid on shares of unknown cost. */
+  dividendsReceived?: number;
 }): PositionGlanceDto["composition"] {
   if (p.deposited == null || !Number.isFinite(p.deposited)) return null;
   const bonus = p.stateBonus ?? 0;
@@ -343,6 +347,7 @@ export function compositionFromParts(p: {
     price_direction: direction(price),
     dividends: money(p.dividends),
     ...(leftOut > 0 ? { left_out: money(leftOut) } : {}),
+    ...(p.dividendsReceived != null && p.dividendsReceived !== p.dividends ? { dividends_received: money(p.dividendsReceived) } : {}),
     segments,
     value_share: length > 0 ? p.value / length : 0,
   };
@@ -418,6 +423,7 @@ export function positionGlanceFromInputs(inp: PositionGlanceInputs): PositionGla
     deposited: pos.deposited,
     stateBonus: pos.stateBonus,
     dividends: pos.dividends,
+    dividendsReceived: pos.dividendsReceived,
     leftOut: pos.value * returnExcludedValueShare(inp.accountId, pos.asOf),
   });
 
@@ -864,6 +870,7 @@ export function buildPositionGlanceForAccount(
       deposited: depositedThen,
       stateBonus: bonusThen,
       dividends: totalDividendsInUnitForAccount(accountId, unit, asOf),
+      dividendsReceived: dividendsReceivedInUnitForAccount(accountId, unit, asOf),
     },
     periods: periodFiguresOfRow(figures.row),
     // The basket is today's: shown while the fund holds cuotas.

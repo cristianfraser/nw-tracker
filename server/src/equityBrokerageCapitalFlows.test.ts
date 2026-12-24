@@ -55,6 +55,9 @@ describe("equityBrokerageCapitalFlows fixture", () => {
         .run(usdId, stockId, FIXTURE_NOTE).lastInsertRowid
     );
 
+    // A close before the position's first movement: its price history is whole, so no return leaves it out (`valuationIncomplete.ts`).
+    db.prepare(`INSERT OR REPLACE INTO equity_daily (ticker, trade_date, close, currency) VALUES ('VITEST', '2026-03-25', 100, 'usd')`).run();
+
     restoreFx = overrideFxDaily([
       ["2026-04-30", 900],
       ["2026-05-05", 900],
@@ -64,6 +67,7 @@ describe("equityBrokerageCapitalFlows fixture", () => {
 
   afterAll(() => {
     restoreFx?.();
+    db.prepare(`DELETE FROM equity_daily WHERE ticker = 'VITEST'`).run();
     db.prepare(`DELETE FROM movements WHERE note = ?`).run(FIXTURE_NOTE);
     db.prepare(`DELETE FROM accounts WHERE name IN (?, ?, ?)`).run(FIXTURE_USD, FIXTURE_CLP, FIXTURE_STOCK);
   });

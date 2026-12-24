@@ -21,7 +21,7 @@ import { flowEventInUnit, nativeFlowLeg, type DisplayUnitCode, type FlowEvent, r
  * cost, the part paid on the others), in the currency it was paid in (the
  * cash account's): pesos at face, any other currency with its own amount and its reference pesos.
  */
-function dividendEventsForAccount(accountId: number): FlowEvent[] {
+function dividendEventsForAccount(accountId: number, everyShare = false): FlowEvent[] {
   if (!Number.isFinite(accountId) || accountId <= 0 || !accountUsesEquityMtm(accountId)) return [];
   const rows = db
     .prepare(
@@ -37,7 +37,7 @@ function dividendEventsForAccount(accountId: number): FlowEvent[] {
   const out: FlowEvent[] = [];
   for (const r of rows) {
     // The part paid on shares whose cost is on file: the rest is left out with their value (`valuationIncomplete.ts`).
-    const paid = Math.abs(r.amount) * returnKeptFlowShare(accountId, r.id);
+    const paid = Math.abs(r.amount) * (everyShare ? 1 : returnKeptFlowShare(accountId, r.id));
     if (paid === 0) continue;
     if (isHomeCurrency(r.currency)) {
       out.push({ occurred_on: r.occurred_on, amt: paid });
@@ -56,6 +56,16 @@ function dividendEventsForAccount(accountId: number): FlowEvent[] {
 export function totalDividendsInUnitForAccount(accountId: number, unit: DisplayUnitCode, throughYmd?: string): number {
   let sum = 0;
   for (const e of dividendEventsForAccount(accountId)) {
+    if (throughYmd != null && e.occurred_on > throughYmd) continue;
+    sum += flowEventInUnit(e, unit);
+  }
+  return sum;
+}
+
+/** Σ of every dividend the position paid, on the shares of unknown cost too: what was received, beside the part a return counts. */
+export function dividendsReceivedInUnitForAccount(accountId: number, unit: DisplayUnitCode, throughYmd?: string): number {
+  let sum = 0;
+  for (const e of dividendEventsForAccount(accountId, true)) {
     if (throughYmd != null && e.occurred_on > throughYmd) continue;
     sum += flowEventInUnit(e, unit);
   }

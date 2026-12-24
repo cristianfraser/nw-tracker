@@ -6511,6 +6511,10 @@
       "movementsTitle": { "en": "Movements", "es": "Movimientos" },
       "stateBonus": { "en": "state bonus", "es": "aporte estatal" },
       "leftOut": { "en": "cost unknown, not in P/L", "es": "costo desconocido, fuera del P/L" },
+      "dividendsReceived": {
+        "en": "Dividends received in all: {{amount}} (the bar counts those of the shares whose cost is on file)",
+        "es": "Dividendos recibidos en total: {{amount}} (la barra cuenta los de las acciones con costo registrado)"
+      },
       "fundAsOf": { "en": "as of {{date}}", "es": "al {{date}}" },
       "fundEstimated": { "en": "estimate", "es": "estimado" },
       "fundSeries": {

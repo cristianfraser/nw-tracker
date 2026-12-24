@@ -493,6 +493,8 @@ export interface PositionGlanceDto {
     deposited: Money;
     /** The APV state bonus received through `as_of`; null on an account that never received one. */
     state_bonus: Money | null;
+    /** Every dividend received, when `dividends` leaves some out; absent when the two are equal. */
+    dividends_received?: Money;
     /** The part of the value no return counts; absent when there is none. */
     left_out?: Money;
     /** value − left out − deposited − state bonus − dividends; signed. */

@@ -243,6 +243,9 @@ describe("a position with shares of unknown cost", () => {
       const value = yesterday.value!;
       const bar = compositionFromParts({ accountLabel: "vitest", asOf: ago(1), isToday: false, unit: "usd", value, deposited: 115, stateBonus: null, dividends: 0, leftOut: value * returnExcludedValueShare(stock, ago(1)) });
       expect(bar?.left_out?.value).toBeCloseTo(value / 3, 6);
+      // Every dividend received is stated beside the bar only when the bar counts fewer.
+      expect(bar?.dividends_received).toBeUndefined();
+      expect(compositionFromParts({ accountLabel: "vitest", asOf: ago(1), isToday: false, unit: "usd", value, deposited: 100, stateBonus: null, dividends: 4, dividendsReceived: 6 })?.dividends_received).toEqual({ value: 6, currency: "usd" });
       expect(bar?.price.value).toBeCloseTo((value * 2) / 3 - 115, 6);
       expect(bar?.segments.map((x) => x.kind)).toEqual(["left_out", "deposited", "price"]);
       // The sale of 8 took the 3 unknown-cost shares held then first (FIFO: they were held before the 5 bought).

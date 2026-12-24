@@ -604,6 +604,11 @@ export function CompositionGroup({
           </span>
         ) : null}
       </div>
+      {composition.dividends_received ? (
+        <p className={styles.compNote}>
+          {t("accountDetail.positionGlance.dividendsReceived", { amount: formatMoney(composition.dividends_received) })}
+        </p>
+      ) : null}
     </Group>
   );
 }

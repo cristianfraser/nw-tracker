@@ -2173,6 +2173,7 @@
       "movementsTitle": "Movimientos",
       "stateBonus": "aporte estatal",
       "leftOut": "costo desconocido, fuera del P/L",
+      "dividendsReceived": "Dividendos recibidos en total: {{amount}} (la barra cuenta los de las acciones con costo registrado)",
       "fundAsOf": "al {{date}}",
       "fundEstimated": "estimado",
       "fundSeries": {

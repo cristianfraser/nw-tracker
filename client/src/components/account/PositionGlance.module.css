@@ -398,6 +398,14 @@
   line-height: var(--line-height-125);
 }
 
+/* What the bar leaves out, in words under it. */
+.compNote {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: var(--font-size-card-meta-sm);
+  line-height: var(--line-height-125);
+}
+
 .compLabels > span {
   display: flex;
   flex-direction: column;
