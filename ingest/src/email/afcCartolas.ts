@@ -38,8 +38,9 @@ export function isAfcCartolaSubject(subject: string): boolean {
 
 /**
  * The ways the RUT may be the cartola's password, in the order tried. Only `digits` is observed
- * (2026-10-17); the rest are the other ways a RUT is written, and the last four digits another
- * sender's PDFs take (`bukPayslips.ts`). A «K» verifier is tried in both cases.
+ * (2026-10-17); the rest are the other ways a RUT is written, and the first or the last four
+ * digits before the verifier, which senders ask for too (`bukPayslips.ts`). A «K» verifier is
+ * tried in both cases.
  */
 export function afcCartolaPasswordForms(rut: string): PdfPasswordForm[] {
   const [bodyRaw, verifierRaw = ""] = rut.replace(/\./g, "").split("-");
@@ -57,7 +58,12 @@ export function afcCartolaPasswordForms(rut: string): PdfPasswordForm[] {
       { form: `dotted digits-verifier${tag}`, password: `${dotted}-${v}` }
     );
   }
-  forms.push({ form: "dotted digits", password: dotted }, { form: "last four digits", password: digits.slice(-4) });
+  forms.push(
+    { form: "dotted digits", password: dotted },
+    { form: "first four digits", password: digits.slice(0, 4) },
+    // The four before the verifier, which is never part of them (a «K» included).
+    { form: "last four digits before the verifier", password: digits.slice(-4) }
+  );
   return forms;
 }
 
