@@ -12,6 +12,11 @@
  *
  * An empty table loads the whole history, from {@link SII_RATES_HISTORY_START_YEAR}, all of it or
  * nothing: a table that holds any row only asks for its newest year onward.
+ *
+ * The INE's official IPC variation (`ipc_official_monthly`, the figure tax reajustes use) is on the
+ * UTM pages too: `sii_ipc` loads it the same way on an install with no Banco Central account, each
+ * month checked against the UF (`siiOfficialIpc.ts`), so it runs after `sii_uf`. With credentials
+ * the `sbif_ipc` step keeps loading it, as before.
  */
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { parseChileanNumber } from "nw-tracker-contracts";
@@ -19,7 +24,7 @@ import type { ChileWallClock } from "./chileDate.js";
 import { fetchOutboundText } from "./outboundFetch.js";
 import { isSbifUfStale, isSbifUtmStale, sbifMonthlyPublicationEndYmd, type YearMonthParts } from "./sbifMonthlyPublication.js";
 import { insertSiiRateRows, maxUfDate, maxUtmMonthParts } from "./sbifSyncDb.js";
-import { siiUtmPageMonthRows } from "./siiOfficialIpc.js";
+import { fetchSiiOfficialIpcYear, siiUtmPageMonthRows, writeOfficialIpcMonths, type OfficialIpcMonth } from "./siiOfficialIpc.js";
 import { fetchSiiUfYear, SII_USER_AGENT } from "./ufSiiSync.js";
 
 /**
@@ -127,4 +132,40 @@ export async function syncSiiUtm(cl: ChileWallClock, opts: { dryRun: boolean }):
     rows.push(...months);
   }
   return { added: insertSiiRateRows("utm", rows, opts.dryRun), newest: rows[rows.length - 1]! };
+}
+
+/**
+ * Stale while the table is empty, then from the 9th (the UF moves by the month's IPC from the 10th,
+ * so the INE has published it) while last month's variation is not stored. `maxMonth` is the
+ * newest stored month (first-of-month date).
+ */
+export function isSiiOfficialIpcStale(cl: ChileWallClock, maxMonth: string | null, force = false): boolean {
+  if (maxMonth == null || force) return true;
+  const lastMonth = cl.month === 1 ? `${cl.year - 1}-12-01` : `${cl.year}-${String(cl.month - 1).padStart(2, "0")}-01`;
+  return cl.day >= 9 && maxMonth < lastMonth;
+}
+
+/**
+ * `sii_ipc`: the whole history into an empty `ipc_official_monthly`, else the newest stored year
+ * onward. Every year before last year must list its twelve months. The writer checks each
+ * month against the UF and against what is stored, and writes all of them or none.
+ */
+export async function syncSiiOfficialIpc(
+  cl: ChileWallClock,
+  maxMonth: string | null,
+  opts: { dryRun: boolean }
+): Promise<{ added: number; newest: OfficialIpcMonth | null }> {
+  const fromYear = maxMonth == null ? SII_RATES_HISTORY_START_YEAR : Number(maxMonth.slice(0, 4));
+  const months: OfficialIpcMonth[] = [];
+  for (let y = fromYear; y <= cl.year; y++) {
+    const published = await fetchSiiOfficialIpcYear(y);
+    // Last year's December is published in January, so only then may last year stop at November.
+    const needed = y < cl.year - 1 ? 12 : y === cl.year - 1 ? 11 : 0;
+    if (published.length < needed) {
+      throw new Error(`SII IPC ${y}: ${published.length} month(s) published, at least ${needed} expected; nothing stored`);
+    }
+    months.push(...published);
+  }
+  const { added } = writeOfficialIpcMonths(months, opts.dryRun);
+  return { added, newest: months[months.length - 1] ?? null };
 }

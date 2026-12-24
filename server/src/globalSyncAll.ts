@@ -15,7 +15,7 @@ import { invalidateMarketDataAggregations } from "./cacheRegistry.js";
  *   close plus its lag on its own trading days (`stocks_<market>`).
  * - Crypto (BTC, ETH): CoinGecko daily USD from 23:55 Chile (`crypto_eod`).
  * - UF / UTM / IPC (BDE GetSeries + SII UF gap-fill): from the 9th when DB lacks forward publication through end of next month.
- * - Without Banco Central credentials: UF and UTM from the SII's tables (`sii_uf`, `sii_utm`; `siiUfUtmSync.ts`),
+ * - Without Banco Central credentials: UF, UTM and the official IPC from the SII's tables (`sii_uf`, `sii_utm`, `sii_ipc`; `siiUfUtmSync.ts`),
  *   the whole history into an empty table; the observado, the euro and the IPC are not read.
  *
  * Env: `BCENTRAL_EMAIL`, `BCENTRAL_PASSWORD`, Fintual vars (see `fintualApiLib.ts`), AFP account.
@@ -34,10 +34,10 @@ import {
   compareYearMonth,
 } from "./sbifMonthlyPublication.js";
 import { fetchSiiUfAfterDate } from "./ufSiiSync.js";
-import { syncSiiUf, syncSiiUtm } from "./siiUfUtmSync.js";
+import { syncSiiUf, syncSiiUtm, syncSiiOfficialIpc } from "./siiUfUtmSync.js";
 import { chileCalendarAddDays, chileWallClockNow, type ChileWallClock } from "./chileDate.js";
 import { db } from "./db.js";
-import { fetchSiiOfficialIpcYear, writeOfficialIpcMonths } from "./siiOfficialIpc.js";
+import { fetchSiiOfficialIpcYear, maxOfficialIpcMonth, writeOfficialIpcMonths } from "./siiOfficialIpc.js";
 import {
   isCryptoEodStale,
   isSbifMonthlyStale,
@@ -1131,6 +1131,22 @@ async function runSiiUtm(cl: ChileWallClock, changes: SyncFieldChange[]): Promis
   console.log(`sync: SII UTM — ${added} new month(s), through ${newest.date} (${syncDryRun ? "dry-run" : "ok"})`);
 }
 
+/** `sii_ipc`: the INE's official IPC variation from the SII's tables, on an install with no Banco Central account. */
+async function runSiiIpc(cl: ChileWallClock, changes: SyncFieldChange[]): Promise<void> {
+  const { added, newest } = await syncSiiOfficialIpc(cl, maxOfficialIpcMonth(), { dryRun: syncDryRun });
+  if (added > 0 && newest) {
+    changes.push({
+      group: "sii_ipc",
+      label: "SII IPC oficial",
+      oldValue: "—",
+      newValue: `${newest.variationPct}%`,
+      oldDate: null,
+      newDate: newest.month,
+    });
+  }
+  console.log(`sync: SII IPC oficial — ${added} new month(s), through ${newest?.month ?? "none"} (${syncDryRun ? "dry-run" : "ok"})`);
+}
+
 async function runSbifUtm(
   cl: ReturnType<typeof chileWallClockNow>,
   creds: BcentralCredentials,
@@ -1524,8 +1540,8 @@ export async function runGlobalSyncAll(opts?: {
         BCENTRAL_CREDENTIALS_CONDITION_KEY,
         BCENTRAL_CREDENTIALS_TITLE,
         "BCENTRAL_EMAIL and BCENTRAL_PASSWORD are not set in the server's .env, so the global sync reads nothing " +
-          "from Banco Central: no dólar or euro observado and no IPC. The UF and the UTM are read from the SII's " +
-          "tables instead.\n" +
+          "from Banco Central: no dólar or euro observado and no IPC index. The UF, the UTM and the official IPC " +
+          "variation are read from the SII's tables instead.\n" +
           "This notification stays open until a sync run finds them (the server reads them live).",
         { dryRun: syncDryRun, jobId: null }
       );
@@ -1535,6 +1551,10 @@ export async function runGlobalSyncAll(opts?: {
       });
       await runSyncStepIfStale("sii_utm", stale, stepErrors, state!, cl, async () => {
         await runSiiUtm(cl, syncChanges);
+      });
+      // After `sii_uf`: every month is checked against the UF.
+      await runSyncStepIfStale("sii_ipc", stale, stepErrors, state!, cl, async () => {
+        await runSiiIpc(cl, syncChanges);
       });
     } else {
       resolveAppMessages(BCENTRAL_CREDENTIALS_CONDITION_KEY, syncDryRun);
