@@ -47,9 +47,8 @@ import {
   type TsUnit,
 } from "./valuationTimeseries.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { currencySmallestCoin } from "./displayUnits.js";
 import { cashSavingsLinkedBalances } from "./cashEqsBucketNet.js";
-import { nodeNetsLinkedCards, nodeValue } from "./nodeValue.js";
+import { nodeNetsLinkedCards } from "./nodeValue.js";
 import { buildDashboardNwBucketTotals } from "./dashboardNwBucketTotals.js";
 import { buildNavCardMetricsBySlug, dayDeltaWithOffHours } from "./dashboardNavCardMetrics.js";
 import { buildNavValueMapForRoot, buildNavValueMapPayload, isValueMapRootNode, type NavValueMapNodeDto } from "./navValueMap.js";
@@ -763,9 +762,10 @@ async function buildDashboardNavContextInner(unit: TsUnit, rootSlug: string) {
 }
 
 /**
- * The page's value map: its node of the full map, else (a group the full map folds into a proxy
- * frame, apv-a / apv-b) the map rooted at the group itself (`buildNavValueMapForRoot`). Absent for
- * a page with no net-worth group or a group worth nothing; a positive group without one throws.
+ * The page's value map: its node of the full map, else the map rooted at the group itself
+ * (`buildNavValueMapForRoot`): a group the full map folds into a proxy frame (apv-a / apv-b), or
+ * one it hides for being worth 0 or less, which as its own page's root is not hidden. Absent for a
+ * page with no net-worth group.
  */
 async function navContextValueMap(
   nav: Awaited<ReturnType<typeof buildDashboardNavSnapshot>>,
@@ -777,25 +777,11 @@ async function navContextValueMap(
   if (sub) return sub;
   const node = findBySlug([navRoot], rootSlug);
   if (!node || !isValueMapRootNode(node)) return undefined;
-  // A node that nets the linked cards is worth what the map's own rule says (its accounts less the
-  // cards: the tile that carries the netting), which its page card does not always show.
-  const value = nodeNetsLinkedCards(rootSlug)
-    ? nodeValue(
-        nav.accounts
-          .filter((a) => (node.member_account_ids ?? []).includes(a.account_id))
-          .map((a) => ({ account_id: a.account_id, exclude_from_group_totals: a.exclude_from_group_totals ?? undefined })),
-        chileCalendarTodayYmd(),
-        unit,
-        { netsLinkedCards: true }
-      )
-    : nav.card_metrics_by_slug[rootSlug]?.value.parent;
-  // Worth at least the coin the map settles to (a sub-coin value rounds to an empty map).
-  if (value == null || !(Math.round(value / currencySmallestCoin(unit)) > 0)) return undefined;
   const rows = await buildDashboardAccountRows(unit);
   const chainedPct = chainedGroupPctResolver(rows, unit, accountIsDebt);
   const map = buildNavValueMapForRoot(node, rows, unit, nav.nw_bucket_totals, chainedPct);
   const hit = valueMapSubtree(map, rootSlug);
-  if (!hit) throw new Error(`nav-context: ${rootSlug} is worth more than 0 and has no value map`);
+  if (!hit) throw new Error(`nav-context: the map rooted at ${rootSlug} has no node for it`);
   return hit;
 }
 

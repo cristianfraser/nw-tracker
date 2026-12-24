@@ -4420,6 +4420,7 @@
     },
     "otherSleeve": "Other",
     "empty": "No holdings to map.",
+    "emptyNotPositive": "Nothing to map: the map draws what is worth more than zero, and nothing here is.",
     "ariaLabel": "Value map. Size is current value, colour is return."
   },
   "catalogs": {

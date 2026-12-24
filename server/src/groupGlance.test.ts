@@ -558,7 +558,7 @@ describe("others fold of a long held list", () => {
     });
     expect(others.members.map((m) => m.account_id)).toEqual([oIds[2], oIds[1], oIds[0]]);
     expect(g.rows[15]!.members.map((m) => m.account_id).sort()).toEqual([...soldIds].sort());
-    const sum = (pick: (r: typeof others) => number | undefined) => others.members.reduce((s, m) => s + (pick(m) ?? 0), 0);
+    const sum = (pick: (r: typeof others) => number | null | undefined) => others.members.reduce((s, m) => s + (pick(m) ?? 0), 0);
     expect(others.value.value).toBeCloseTo(sum((m) => m.value.value), 6);
     expect(others.value.value).toBeCloseTo(1_100 * 6, 6);
     expect(others.share).toBeCloseTo(sum((m) => m.share), 9);

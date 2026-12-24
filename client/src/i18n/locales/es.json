@@ -4420,6 +4420,7 @@
     },
     "otherSleeve": "Otros",
     "empty": "No hay posiciones para mostrar.",
+    "emptyNotPositive": "Nada que mostrar: el mapa dibuja lo que vale más que cero, y aquí nada lo vale.",
     "ariaLabel": "Mapa de valor. El tamaño es el valor actual y el color el retorno."
   },
   "catalogs": {

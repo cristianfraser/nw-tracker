@@ -309,9 +309,9 @@ const CashGlanceRow = memo(function CashGlanceRow({ row, color, variant, caret }
         {sold || cards ? null : (
           <>
             <span className={styles.shareBar}>
-              <i style={{ width: pctOf(row.share), background: variant === "total" ? undefined : color }} />
+              <i style={{ width: pctOf(row.share ?? 0), background: variant === "total" ? undefined : color }} />
             </span>
-            <span className={cn("mono", styles.sharePct)}>{formatPct(row.share * 100, 2)}</span>
+            <span className={cn("mono", styles.sharePct)}>{formatPct(row.share == null ? null : row.share * 100, 2)}</span>
           </>
         )}
       </span>
@@ -524,9 +524,9 @@ const GlanceRow = memo(function GlanceRow({ row, color, variant, depth = 1, spar
         {sold ? null : (
           <>
             <span className={styles.shareBar}>
-              <i style={{ width: pctOf(row.share), background: variant === "total" || row.kind === "others" ? undefined : color }} />
+              <i style={{ width: pctOf(row.share ?? 0), background: variant === "total" || row.kind === "others" ? undefined : color }} />
             </span>
-            <span className={cn("mono", styles.sharePct)}>{formatPct(row.share * 100, 2)}</span>
+            <span className={cn("mono", styles.sharePct)}>{formatPct(row.share == null ? null : row.share * 100, 2)}</span>
           </>
         )}
       </span>
