@@ -69,10 +69,13 @@ paths:
   - **A payment is written from its receipt only when made after the last day the paying account's bank documents settle**
     (`bankDocumentsSettledThrough`), or when the account has none. A cartola settles through its closing day, a listing
     only through the day before it was read, so a payment made today is always written at once. On a settled day the
-    documents already say what the ledger holds, so a debit they lack comes with a missing or later one, and writing it
-    would make the next cartola refuse. The receipt then waits staged and is sent on every run; a wait of over five days
-    is a notice per payment month, never a failure. A receipt whose statement will never come is moved to `imported/` by
-    hand.
+    documents already say what the ledger holds, so a debit they lack comes with a missing or later one, and later
+    balances on file may already include it: written, it would show twice. The receipt then waits staged and is sent on
+    every run; a wait of over five days is a notice per payment month, never a failure. A receipt whose statement will
+    never come is moved to `imported/` by hand.
+  - **A payment written from a receipt counts in the shown balance at once, and in no sum held to a bank document until
+    one confirms it** (`bankListedSql`): the bank may file it in the next cartola, and counted on its payment day it
+    made both cartolas refuse. A new sum compared with a printed balance must carry that condition.
   - **A payment written from a receipt is overdue only once the paying account's bank documents cover its two business
     days** (`bankDocumentsCover`, which does count a listing's read day): an account with no daily listing waits
     for its cartola, and a missing cartola raises nothing here.

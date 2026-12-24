@@ -4,6 +4,7 @@ import { applyBankAccountMovements, applyFetchedBankAccountMovements } from "./b
 import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
 import { clearAggregationCache, ensureCacheFresh } from "./cacheRegistry.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
+import { checkingMovementBalanceClpAt, sumClpThroughBankPostedDate } from "./checkingCartolaBalances.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
 import { db } from "./db.js";
 import { createImportedAccount } from "./importedAccounts.js";
@@ -331,6 +332,99 @@ describe("a receipt with no debit on file", () => {
     expect(movement(settled.movement_id!)).toMatchObject({ occurred_on: "2026-07-31" });
     expect(bankPostedOn(settled.movement_id!, a.id)).toBe("2026-08-03");
     expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_000_500 - AMOUNT, [["2026-09-10", 200]])).toEqual(["imported"]);
+  }));
+
+  /** The account's pesos at the end of `day`: as shown, and as the bank's documents date them. */
+  const balances = (a: Account, days: string[]) =>
+    days.map((day) => [day, checkingMovementBalanceClpAt(a.id, day), sumClpThroughBankPostedDate(a.id, day)]);
+  /** The payment's rows on the account: its day, the bank's day, and whether the bank confirmed a synthesized one. */
+  const paymentRows = (a: Account) =>
+    (
+      db
+        .prepare(
+          `SELECT m.id, m.occurred_on FROM movements m
+           WHERE (m.account_id = ? OR m.from_account_id = ?) AND ABS(${minorAmountSql("m.amount_minor", "m.currency")}) = ?`
+        )
+        .all(a.id, a.id, AMOUNT) as { id: number; occurred_on: string }[]
+    ).map((r) => ({ occurred_on: r.occurred_on, bank_day: bankPostedOn(r.id, a.id) }));
+  const CLOSING_DAYS = ["2026-07-30", "2026-07-31", "2026-08-03", "2026-08-31", "2026-09-30"];
+
+  it("paid on a cartola's closing day, written before that cartola comes: both cartolas import and the next one confirms it", inRollback(() => {
+    const a = account("checking");
+    expect(statement(a, "2026-06", "2026-05-29", "2026-06-30", 1_000_000, [["2026-06-10", 500]])).toEqual(["imported"]);
+    // Friday 07-31 closes July; the bank posts the payment on Monday 08-03, in August's cartola.
+    const paid = receive(a, "2026-07-31");
+    expect(paid).toMatchObject({ status: "synthesized", retry: false });
+    // Shown from the payment day on; not yet in the bank's own count.
+    expect(balances(a, ["2026-07-30", "2026-07-31"])).toEqual([
+      ["2026-07-30", 1_000_500, 1_000_500],
+      ["2026-07-31", 1_000_500 - AMOUNT, 1_000_500],
+    ]);
+    expect(statement(a, "2026-07", "2026-06-30", "2026-07-31", 1_000_500, [["2026-07-10", 700]])).toEqual(["imported"]);
+    expect(overdue(paid.movement_id!)).toEqual([]); // August, where it can still post, is not on file
+    expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_001_200, [["2026-08-03", -AMOUNT]])).toEqual(["imported"]);
+    expect(paymentRows(a)).toEqual([{ occurred_on: "2026-07-31", bank_day: "2026-08-03" }]);
+    expect(db.prepare(`SELECT confirmed_on, confirmed_source FROM santander_synthetic_cc_payment_transfers WHERE movement_id = ?`).get(paid.movement_id)).toEqual({
+      confirmed_on: "2026-08-03",
+      confirmed_source: "cartola",
+    });
+    expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_001_200 - AMOUNT, [["2026-09-10", 200]])).toEqual(["imported"]);
+    expect(receive(a, "2026-07-31")).toMatchObject({ envelope: "duplicate" });
+  }));
+
+  it("ends in the same balances whether the receipt or the cartolas come first", inRollback(() => {
+    const run = (a: Account, receiptFirst: boolean) => {
+      expect(statement(a, "2026-06", "2026-05-29", "2026-06-30", 1_000_000, [["2026-06-10", 500]])).toEqual(["imported"]);
+      if (receiptFirst) expect(receive(a, "2026-07-31")).toMatchObject({ status: "synthesized" });
+      expect(statement(a, "2026-07", "2026-06-30", "2026-07-31", 1_000_500, [["2026-07-10", 700]])).toEqual(["imported"]);
+      if (!receiptFirst) waits(a, "2026-07-31");
+      expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_001_200, [["2026-08-03", -AMOUNT]])).toEqual(["imported"]);
+      if (!receiptFirst) expect(receive(a, "2026-07-31")).toMatchObject({ status: "redated" });
+      expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_001_200 - AMOUNT, [["2026-09-10", 200]])).toEqual(["imported"]);
+      return { rows: paymentRows(a), balances: balances(a, CLOSING_DAYS).map(([, shown, bank]) => [shown, bank]) };
+    };
+    const receiptFirst = run(account("checking"), true);
+    expect(receiptFirst).toEqual(run(account("demand_deposit"), false));
+    expect(receiptFirst.rows).toEqual([{ occurred_on: "2026-07-31", bank_day: "2026-08-03" }]);
+    expect(receiptFirst.balances).toEqual([
+      [1_001_200, 1_001_200],
+      [1_001_200 - AMOUNT, 1_001_200],
+      [1_001_200 - AMOUNT, 1_001_200 - AMOUNT],
+      [1_001_200 - AMOUNT, 1_001_200 - AMOUNT],
+      [1_001_400 - AMOUNT, 1_001_400 - AMOUNT],
+    ]);
+  }));
+
+  it("paid mid-month, in either order: its month's cartola confirms it once, on the bank's day", inRollback(() => {
+    const run = (a: Account, receiptFirst: boolean) => {
+      expect(statement(a, "2026-07", "2026-06-30", "2026-07-31", 1_000_000, [["2026-07-10", 500]])).toEqual(["imported"]);
+      // Paid Thursday 08-06 after the cutoff: the bank dates it Friday 08-07.
+      if (receiptFirst) expect(receive(a, PAID_ON)).toMatchObject({ status: "synthesized" });
+      expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_000_500, [["2026-08-07", -AMOUNT], ["2026-08-20", 300]])).toEqual(["imported"]);
+      if (!receiptFirst) expect(receive(a, PAID_ON)).toMatchObject({ status: "redated" });
+      expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_000_800 - AMOUNT, [["2026-09-10", 200]])).toEqual(["imported"]);
+      return { rows: paymentRows(a), balances: balances(a, ["2026-08-05", PAID_ON, "2026-08-07", "2026-08-31"]).map(([, shown, bank]) => [shown, bank]) };
+    };
+    const receiptFirst = run(account("checking"), true);
+    expect(receiptFirst).toEqual(run(account("demand_deposit"), false));
+    expect(receiptFirst.rows).toEqual([{ occurred_on: PAID_ON, bank_day: "2026-08-07" }]);
+    expect(receiptFirst.balances).toEqual([
+      [1_000_500, 1_000_500],
+      [1_000_500 - AMOUNT, 1_000_500],
+      [1_000_500 - AMOUNT, 1_000_500 - AMOUNT],
+      [1_000_800 - AMOUNT, 1_000_800 - AMOUNT],
+    ]);
+  }));
+
+  it("a payment the bank never lists stays out of its count: later cartolas import, and it is overdue", inRollback(() => {
+    const a = account("checking");
+    expect(statement(a, "2026-07", "2026-06-30", "2026-07-31", 1_000_000, [["2026-07-10", 500]])).toEqual(["imported"]);
+    const paid = receive(a, PAID_ON);
+    expect(paid).toMatchObject({ status: "synthesized" });
+    expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_000_500, [["2026-08-20", 300]])).toEqual(["imported"]);
+    expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_000_800, [["2026-09-10", 200]])).toEqual(["imported"]);
+    expect(overdue(paid.movement_id!)).toHaveLength(1);
+    expect(balances(a, ["2026-09-30"])).toEqual([["2026-09-30", 1_001_000 - AMOUNT, 1_001_000]]);
   }));
 
   it("plants no card line when a statement on file already holds the payment", inRollback(() => {

@@ -17,14 +17,16 @@
  *   owed walk all read the payment during the day. The bank's later listings confirm rather than
  *   duplicate: the xlsx/cartola debit dedupes as `superseded_by_transfer` (and stamps the
  *   confirmation row `santanderSyntheticCcPayments` records), the feed's credit line lands on the
- *   one-shot dedupe key. The mirror converter then finds no single-leg debit to pair.
+ *   one-shot dedupe key. The mirror converter then finds no single-leg debit to pair. Until that
+ *   confirmation the transfer is in no sum held to a bank document (`bankListedSql`), so a
+ *   payment on a cartola's closing day that the bank posts in the next one refuses neither.
  * - **The debit is already imported** at the next workday (a payment after the 14:00 cutoff is
  *   dated by every bank feed at the next workday): the debit is re-dated to the payment day.
  * - **They settle the payment day, and none lists the debit** (`bankDocumentsSettledThrough`:
  *   a missing cartola, or a payment on a cartola's closing day the bank posted in the next one): nothing
  *   is written and the receipt is sent again until the document with the debit is on file. The bank's
- *   documents decide the account's balance; a transfer written among days they already settle would
- *   put the ledger off every later cartola, the missing one included.
+ *   documents decide the account's balance: the balances of later documents on file may already
+ *   include the debit, so a transfer written among days they settle could show it twice.
  *
  * A written payment is dated when it happened, across a month boundary too; the bank's
  * posting day lives in `movement_bank_postings`, which is what the cartola checks read (a
