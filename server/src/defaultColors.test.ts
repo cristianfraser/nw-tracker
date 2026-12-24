@@ -113,7 +113,7 @@ function installBuiltBeforeThePalette(): DatabaseType {
 const dump = (dbi: DatabaseType) =>
   ["portfolio_groups", "liability_groups", "accounts"].map((t) => dbi.prepare(`SELECT id, color_rgb FROM ${t} ORDER BY id`).all());
 
-describe("migration 485 on a database built before the palette", () => {
+describe("migration 479 on a database built before the palette", () => {
   it("gives an install nobody coloured the defaults, and keeps what was chosen there", () => {
     const dbi = installBuiltBeforeThePalette();
     applyDefaultColorsToUncolouredInstall(dbi);

@@ -104,7 +104,7 @@ export function assignDefaultAccountColor(dbi: DatabaseType, accountId: number):
 const NET_WORTH_ROOT_SLUGS = ["net_worth", "cash_eqs", "liabilities", "real_estate", "inversiones", "brokerage", "retirement"] as const;
 
 /**
- * Migration 485: an install built before the palette, on which nobody chose a colour, takes the
+ * Migration 479: an install built before the palette, on which nobody chose a colour, takes the
  * defaults a new one is created with. «Nobody chose» is stored state: none of the net-worth roots
  * has a colour (they were created with none, and a person's first choice is one of them). On such
  * a database every group without a colour gets its default, and every account still on its

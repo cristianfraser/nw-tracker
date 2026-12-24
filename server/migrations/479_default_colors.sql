@@ -1,3 +1,3 @@
--- Default colours for an install nobody has coloured (hook: `runDefaultColors485`, over
+-- Default colours for an install nobody has coloured (hook: `runDefaultColors479`, over
 -- defaultColors.ts): its groups and accounts take the palette a new install is created with. A
 -- database whose net-worth roots have a colour is not touched. No schema change.
