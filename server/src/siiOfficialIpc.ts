@@ -15,6 +15,7 @@ import { parseChileanNumber } from "./chileanNumber.js";
 import { fetchOutboundText } from "./outboundFetch.js";
 import { SII_USER_AGENT } from "./ufSiiSync.js";
 import { roundReajustePct } from "./legalParameters.js";
+import { SeriesNotSyncedError } from "./seriesNotSynced.js";
 
 export type OfficialIpcMonth = { month: string; variationPct: number; indexPoints: number };
 
@@ -194,10 +195,15 @@ export function officialIpcVariationPctWithStandIn(lookup: OfficialIpcLookup, la
     officialIpcVariationPctBetween(clamp(fromMonth), clamp(toMonth), lookup);
 }
 
+/** The newest stored month, or null while the series was never loaded. */
+export function maxOfficialIpcMonth(): string | null {
+  return (db.prepare(`SELECT MAX(month) AS m FROM ipc_official_monthly`).get() as { m: string | null }).m;
+}
+
 export function latestOfficialIpcMonth(): string {
-  const r = db.prepare(`SELECT MAX(month) AS m FROM ipc_official_monthly`).get() as { m: string | null };
-  if (!r.m) throw new Error("No official IPC stored — run scripts/backfill-sii-official-ipc.ts");
-  return r.m;
+  const m = maxOfficialIpcMonth();
+  if (!m) throw new SeriesNotSyncedError("ipc_official");
+  return m;
 }
 
 export function loadOfficialIpcLookup(): OfficialIpcLookup {

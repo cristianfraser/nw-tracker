@@ -11,6 +11,7 @@ import { db } from "./db.js";
 const SERIES = {
   uf: { table: "uf_daily", name: "UF", sync: "sbif_uf or sii_uf" },
   utm: { table: "utm_daily", name: "UTM", sync: "sbif_utm or sii_utm" },
+  ipc_official: { table: "ipc_official_monthly", name: "official IPC", sync: "sbif_ipc or sii_ipc" },
   observado_usd: { table: "fx_daily_bcentral", name: "dólar observado", sync: "sbif_usd (Banco Central credentials)" },
   observado_eur: { table: "eur_daily", name: "euro observado", sync: "sbif_eur (Banco Central credentials)" },
 } as const;

@@ -74,7 +74,8 @@ import {
   maxUtmMonthParts,
 } from "./sbifSyncDb.js";
 import { isSbifUfStale, isSbifUtmStale, sbifUfDay9PublicationHorizonYmd } from "./sbifMonthlyPublication.js";
-import { isSiiUfStale, isSiiUtmStale } from "./siiUfUtmSync.js";
+import { isSiiUfStale, isSiiUtmStale, isSiiOfficialIpcStale } from "./siiUfUtmSync.js";
+import { maxOfficialIpcMonth } from "./siiOfficialIpc.js";
 import {
   EVENING_PUBLISH_HOUR_CHILE,
   expectedPublishedDay,
@@ -473,7 +474,7 @@ export type SyncSourceDefinition = {
 };
 
 const bcentral = (ctx: SyncSourceContext) => ctx.bcentralConfigured;
-/** The SII's UF and UTM tables stand in only on an install with no Banco Central account: one source per series. */
+/** The SII's UF, UTM and official IPC tables stand in only on an install with no Banco Central account: one source per series. */
 const noBcentral = (ctx: SyncSourceContext) => !ctx.bcentralConfigured;
 const always = () => true;
 /** The monthly Banco Central series are published on the 9th. */
@@ -632,6 +633,14 @@ export const SYNC_SOURCES: { readonly [S in GlobalSyncSource]: SyncSourceDefinit
     label: "SII UTM",
     configured: noBcentral,
     stale: (c) => isSiiUtmStale(c.cl, maxUtmMonthParts(), c.forceSbif),
+    keepsForcedWhileStale: false,
+    dayKind: (cl) => chileDayKind(cl.ymd),
+    nextSync: (c) => sbifMonthlyNextSync(c.cl),
+  },
+  sii_ipc: {
+    label: "SII IPC oficial",
+    configured: noBcentral,
+    stale: (c) => isSiiOfficialIpcStale(c.cl, maxOfficialIpcMonth(), c.forceSbif),
     keepsForcedWhileStale: false,
     dayKind: (cl) => chileDayKind(cl.ymd),
     nextSync: (c) => sbifMonthlyNextSync(c.cl),

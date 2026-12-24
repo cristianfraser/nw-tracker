@@ -1,5 +1,5 @@
 /**
- * UF and UTM from the SII's tables (`sii_uf`, `sii_utm`): the pages' format, the whole history into
+ * UF, UTM and the official IPC from the SII's tables (`sii_uf`, `sii_utm`, `sii_ipc`): the pages' format, the whole history into
  * an empty table or nothing, the rule against a value another source stored, and which source owns
  * the series with and without Banco Central credentials. The network is stubbed; the rate tables
  * are emptied for the file and restored after it.
@@ -11,10 +11,19 @@ import type { ChileWallClock } from "./chileDate.js";
 import { db } from "./db.js";
 import { staleSyncSources } from "./globalSyncStale.js";
 import { upsertUfRows, upsertUtmRows } from "./sbifSyncDb.js";
-import { isSiiUfStale, isSiiUtmStale, parseSiiUtmPage, syncSiiUf, syncSiiUtm } from "./siiUfUtmSync.js";
+import { ufImpliedIpcVariationPct } from "./siiOfficialIpc.js";
+import {
+  isSiiOfficialIpcStale,
+  isSiiUfStale,
+  isSiiUtmStale,
+  parseSiiUtmPage,
+  syncSiiOfficialIpc,
+  syncSiiUf,
+  syncSiiUtm,
+} from "./siiUfUtmSync.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 
-const restoreTables = snapshotTables(["uf_daily", "utm_daily", "rate_row_sources"]);
+const restoreTables = snapshotTables(["uf_daily", "utm_daily", "rate_row_sources", "ipc_official_monthly"]);
 afterAll(() => restoreTables());
 
 function clock(ymd: string): ChileWallClock {
@@ -79,7 +88,7 @@ const sourcesOf = (series: string) =>
   );
 
 beforeEach(() => {
-  db.exec("DELETE FROM uf_daily; DELETE FROM utm_daily; DELETE FROM rate_row_sources");
+  db.exec("DELETE FROM uf_daily; DELETE FROM utm_daily; DELETE FROM rate_row_sources; DELETE FROM ipc_official_monthly");
   requested = [];
 });
 afterEach(() => {
@@ -236,6 +245,94 @@ describe("syncSiiUtm", () => {
   });
 });
 
+/** The variation the synthetic UF applies for a month, and a made-up index. */
+const ipcOf = (year: number, month: number) => {
+  const pct = ufImpliedIpcVariationPct(`${year}-${String(month).padStart(2, "0")}-01`, ufOf);
+  if (pct == null) throw new Error("siiUfUtmSync.test: no synthetic UF window");
+  return { variationPct: pct, indexPoints: 100 + (year - 2013) * 12 + month };
+};
+
+/** The UTM page with its IPC columns filled for the first `published` months. */
+const ipcPage = (year: number, published: number, edit: (cells: string[], month: number) => string[] = (c) => c) =>
+  utmPage(year, 12, (cells, month) => {
+    if (month > published) return cells;
+    const ipc = ipcOf(year, month);
+    return edit([cells[0]!, cells[1]!, cells[2]!, chilean(ipc.indexPoints, 2), chilean(ipc.variationPct, 1), "", ""], month);
+  });
+
+const ipcRows = () =>
+  db.prepare(`SELECT month, variation_pct AS variationPct, index_points AS indexPoints FROM ipc_official_monthly ORDER BY month`).all() as {
+    month: string;
+    variationPct: number;
+    indexPoints: number;
+  }[];
+
+describe("syncSiiOfficialIpc", () => {
+  // On 15 March the INE has published February.
+  const IPC_PAGES = { 2013: ipcPage(2013, 12), 2014: ipcPage(2014, 2) };
+  const loadUf = async () => {
+    serve({ uf: UF_PAGES });
+    await syncSiiUf(NOW, { dryRun: false });
+    requested = [];
+  };
+
+  it("fills an empty table with the whole history, each month checked against the UF", async () => {
+    await loadUf();
+    serve({ utm: IPC_PAGES });
+    const result = await syncSiiOfficialIpc(NOW, null, { dryRun: false });
+    const rows = ipcRows();
+    expect(rows).toHaveLength(14);
+    expect(rows[0]).toEqual({ month: "2013-01-01", ...ipcOf(2013, 1) });
+    expect(rows.at(-1)).toEqual({ month: "2014-02-01", ...ipcOf(2014, 2) });
+    expect(result).toEqual({ added: 14, newest: rows.at(-1) });
+    expect(requested).toEqual(["utm2013", "utm2014"]);
+  });
+
+  it("a loaded table asks only for its newest year and adds the months after it", async () => {
+    await loadUf();
+    serve({ utm: { 2013: IPC_PAGES[2013], 2014: ipcPage(2014, 1) } });
+    await syncSiiOfficialIpc(clock("2014-02-15"), null, { dryRun: false });
+    requested = [];
+    serve({ utm: IPC_PAGES });
+    expect((await syncSiiOfficialIpc(NOW, "2014-01-01", { dryRun: false })).added).toBe(1);
+    expect(requested).toEqual(["utm2014"]);
+    expect(ipcRows()).toHaveLength(14);
+  });
+
+  it("a variation the UF does not apply, or a past year cut short, stores nothing", async () => {
+    await loadUf();
+    serve({ utm: { ...IPC_PAGES, 2013: ipcPage(2013, 12, (c, m) => (m === 6 ? [c[0]!, c[1]!, c[2]!, c[3]!, "9,9", "", ""] : c)) } });
+    await expect(syncSiiOfficialIpc(NOW, null, { dryRun: false })).rejects.toThrow(/SII IPC 2013-06-01: published variation 9.9% but the UF grew/);
+    expect(ipcRows()).toEqual([]);
+    // Seen from 2015, 2013 must be whole.
+    serve({ utm: { 2013: ipcPage(2013, 8), 2014: ipcPage(2014, 12), 2015: ipcPage(2015, 0) } });
+    await expect(syncSiiOfficialIpc(clock("2015-01-05"), null, { dryRun: false })).rejects.toThrow(/SII IPC 2013: 8 month\(s\) published/);
+    expect(ipcRows()).toEqual([]);
+  });
+
+  it("without the UF nothing is stored: the UF source runs first", async () => {
+    serve({ utm: IPC_PAGES });
+    await expect(syncSiiOfficialIpc(NOW, null, { dryRun: false })).rejects.toThrow(/no UF to check/);
+    expect(ipcRows()).toEqual([]);
+  });
+
+  it("a dry run counts the months and stores none", async () => {
+    await loadUf();
+    serve({ utm: IPC_PAGES });
+    expect((await syncSiiOfficialIpc(NOW, null, { dryRun: true })).added).toBe(14);
+    expect(ipcRows()).toEqual([]);
+  });
+
+  it("is stale while empty, then from the 9th until last month's variation is stored", () => {
+    expect(isSiiOfficialIpcStale(clock("2014-03-03"), null)).toBe(true);
+    expect(isSiiOfficialIpcStale(clock("2014-03-08"), "2014-01-01")).toBe(false);
+    expect(isSiiOfficialIpcStale(clock("2014-03-09"), "2014-01-01")).toBe(true);
+    expect(isSiiOfficialIpcStale(clock("2014-03-09"), "2014-02-01")).toBe(false);
+    expect(isSiiOfficialIpcStale(clock("2014-01-09"), "2013-11-01")).toBe(true);
+    expect(isSiiOfficialIpcStale(clock("2014-01-09"), "2013-12-01")).toBe(false);
+  });
+});
+
 describe("one source per series", () => {
   it("an empty table is stale on any day; a loaded one follows the monthly rule", () => {
     expect(isSiiUfStale(clock("2014-03-03"), null)).toBe(true);
@@ -248,7 +345,7 @@ describe("one source per series", () => {
 
   it("without Banco Central credentials the SII's sources run and Banco Central's do not; with them, the reverse", () => {
     const without = staleSyncSources(clock("2014-03-03"), {}, { bcentralConfigured: false });
-    expect(without).toEqual(expect.arrayContaining(["sii_uf", "sii_utm"]));
+    expect(without).toEqual(expect.arrayContaining(["sii_uf", "sii_utm", "sii_ipc"]));
     expect(without.filter((s) => s.startsWith("sbif_"))).toEqual([]);
     const withCredentials = staleSyncSources(NOW, {}, { bcentralConfigured: true });
     expect(withCredentials).toEqual(expect.arrayContaining(["sbif_uf", "sbif_utm"]));

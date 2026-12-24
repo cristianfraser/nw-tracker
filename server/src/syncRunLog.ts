@@ -14,6 +14,7 @@ export type SyncChangeGroup =
   | "sbif_ipc_food"
   | "sii_uf"
   | "sii_utm"
+  | "sii_ipc"
   | "fintual"
   | "stocks_nyse"
   | MarketEodSource
@@ -115,6 +116,7 @@ const FLAT_GROUP_ORDER: SyncChangeGroup[] = [
   "sbif_ipc_food",
   "sii_uf",
   "sii_utm",
+  "sii_ipc",
 ];
 
 const SECTION_GROUPS: { group: SyncChangeGroup; title: string }[] = [
@@ -163,6 +165,7 @@ function formatDeltaForGroup(group: SyncChangeGroup, delta: number): string {
     case "sbif_ipc_food":
     case "sbif_utm":
     case "sii_utm":
+    case "sii_ipc":
     case "tickers":
       return formatSyncIndex(delta);
     default:

@@ -1505,6 +1505,7 @@
         "sbif_ipc_food": "Banco Central — IPC alimentos",
         "sii_uf": "SII — UF",
         "sii_utm": "SII — UTM",
+        "sii_ipc": "SII — IPC oficial",
         "stocks_nyse": "Acciones — NYSE",
         "stocks_santiago": "Acciones — Bolsa de Santiago",
         "stocks_london": "Acciones — Bolsa de Londres",
@@ -2328,6 +2329,7 @@
     "seriesNotSynced": {
       "uf": "La UF aún no se sincroniza. Se carga sola en la próxima sincronización de mercado.",
       "utm": "La UTM aún no se sincroniza. Se carga sola en la próxima sincronización de mercado.",
+      "ipc_official": "El IPC oficial aún no se sincroniza. Se carga solo en la próxima sincronización de mercado.",
       "observado_usd": "Esta página necesita el dólar observado del Banco Central, que no está sincronizado: requiere una cuenta gratuita del Banco Central (BCENTRAL_EMAIL y BCENTRAL_PASSWORD en el .env del servidor).",
       "observado_eur": "Esta página necesita el euro observado del Banco Central, que no está sincronizado: requiere una cuenta gratuita del Banco Central (BCENTRAL_EMAIL y BCENTRAL_PASSWORD en el .env del servidor)."
     },

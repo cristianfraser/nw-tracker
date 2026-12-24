@@ -1505,6 +1505,7 @@
         "sbif_ipc_food": "Banco Central — food CPI",
         "sii_uf": "SII — UF",
         "sii_utm": "SII — UTM",
+        "sii_ipc": "SII — official IPC",
         "stocks_nyse": "Stocks — NYSE",
         "stocks_santiago": "Stocks — Bolsa de Santiago",
         "stocks_london": "Stocks — London Stock Exchange",
@@ -2328,6 +2329,7 @@
     "seriesNotSynced": {
       "uf": "The UF has not been synced yet. It loads by itself at the next market sync.",
       "utm": "The UTM has not been synced yet. It loads by itself at the next market sync.",
+      "ipc_official": "The official IPC has not been synced yet. It loads by itself at the next market sync.",
       "observado_usd": "This page needs the Banco Central's observed dollar, which is not synced: it needs a free Banco Central account (BCENTRAL_EMAIL and BCENTRAL_PASSWORD in the server's .env).",
       "observado_eur": "This page needs the Banco Central's observed euro, which is not synced: it needs a free Banco Central account (BCENTRAL_EMAIL and BCENTRAL_PASSWORD in the server's .env)."
     },

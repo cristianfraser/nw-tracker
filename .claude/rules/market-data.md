@@ -56,8 +56,8 @@ paths:
 - **The evening publish hour is one constant**, `EVENING_PUBLISH_HOUR_CHILE`, for Fintual, the AFP and the AFC.
 - **A schedule is a pure function of its inputs**: the applied publish day is passed in, never read from the state file.
 - **Missing Banco Central credentials raise their own condition**: without them those sources are never stale, so
-  nothing else would say so. It stays open on an install with no account: the observado, the euro and the IPC have no
-  other source.
+  nothing else would say so. It stays open on an install with no account: the observado, the euro and the IPC index
+  have no other source.
 - **A dry run of the whole sync writes nothing**: no rows, no state file, no goals snapshot.
 
 **IPC, UF and Banco Central** (`ipcSeries.ts`, `bcentralApi.ts`, `siiOfficialIpc.ts`, `ufSiiSync.ts`,
@@ -77,6 +77,8 @@ paths:
   say so (`uf_status`). A missing day inside a loaded series still throws plainly.
 - **The SII serves 2013 onward** (earlier years answer 404), so a new install's UF and UTM start there, the dollar's in
   2010. Older years need Banco Central's backfills.
+- **The official IPC is always the SII's**, loaded inside `sbif_ipc` with credentials and by `sii_ipc` without. It is
+  checked against the UF, so `sii_ipc` runs after `sii_uf`.
 - **The IPC index and variation print plain decimals and are read by `parseUsNumber`**, never `parseBcentralNumber`,
   which reads the dot as thousands.
 - **A stored IPC month that differs is a revision or rebase and is never spliced on.** Reload with
