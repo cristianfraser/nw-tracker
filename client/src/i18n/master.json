@@ -6403,10 +6403,10 @@
         "en": "The documents on file start on {{day}}: what this account held before is not on file, so its figures cover only what the documents state.",
         "es": "Los documentos registrados parten el {{day}}: lo que esta cuenta tenía antes no está registrado, así que sus cifras cubren solo lo que los documentos dicen."
       },
-      "pricesMissing": { "en": "price history loading", "es": "cargando historia de precios" },
+      "pricesMissing": { "en": "price history incomplete", "es": "historia de precios incompleta" },
       "pricesMissingHint": {
-        "en": "No stored price reaches back to {{day}}, this position's first movement. The next end-of-day market sync loads it; until then those days have no value.",
-        "es": "Ningún precio guardado llega hasta el {{day}}, el primer movimiento de esta posición. La próxima sincronización de cierre de mercado lo carga; hasta entonces esos días no tienen valor."
+        "en": "No stored price reaches back to {{day}}, this position's first movement, so those days have no value. The end-of-day sync loads a New York stock's history by itself; another market's must be loaded by hand.",
+        "es": "Ningún precio guardado llega hasta el {{day}}, el primer movimiento de esta posición, así que esos días no tienen valor. La sincronización de cierre carga sola la historia de una acción de Nueva York; la de otro mercado hay que cargarla a mano."
       },
       "impliedUnits": {
         "en": "The sales on file prove at least {{units}} shares were held before. They are counted, with no cost.",
@@ -7080,8 +7080,8 @@
       "es": "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo."
     },
     "costBasisUnknown": {
-      "en": "«{{account}}» sold {{units}} shares on {{date}} whose purchase is not on file, so their result cannot be computed. Enter their purchase day and cost on the position's page («shares held before…»).",
-      "es": "«{{account}}» vendió el {{date}} {{units}} acciones cuya compra no está registrada, así que su resultado no se puede calcular. Ingresa su fecha de compra y costo en la página de la posición («acciones anteriores a…»)."
+      "en": "«{{account}}» counts {{units}} shares on {{date}} whose purchase is not on file, so no result on them can be computed. Enter their purchase day and cost on the position's page («shares held before…»).",
+      "es": "«{{account}}» cuenta el {{date}} {{units}} acciones cuya compra no está registrada, así que no se puede calcular un resultado con ellas. Ingresa su fecha de compra y costo en la página de la posición («acciones anteriores a…»)."
     },
     "seriesNotSynced": {
       "uf": {

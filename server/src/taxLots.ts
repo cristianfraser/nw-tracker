@@ -173,7 +173,7 @@ export class TaxLotCostUnknownError extends Error {
   readonly date: string;
   readonly units: number;
   constructor(accountName: string, date: string, units: number) {
-    super(`«${accountName}»: the sale of ${date} sold ${units} units bought before the first document on file, so their cost is unknown and its result cannot be computed — enter that purchase on the position's page`);
+    super(`«${accountName}»: ${units} units counted on ${date} were bought before the first document on file, so their cost is unknown and no result on them can be computed — enter that purchase on the position's page`);
     this.accountName = accountName;
     this.date = date;
     this.units = units;

@@ -17,6 +17,7 @@ import type { DateWindow } from "../dateWindow.js";
 import { inDateWindow } from "../dateWindow.js";
 import { loadEquityTaxLotEvents } from "../equityTaxLotEvents.js";
 import type { CurrencyCode } from "../rates.js";
+import { TaxLotCostUnknownError } from "../taxLots.js";
 import { fundTaxLotEvents } from "./disposals.js";
 
 export type FundPositionFact = {
@@ -110,7 +111,11 @@ export type HoldingTransactionFacts = {
   dispositions: { date: string; movementId: number; units: number; proceeds: number }[];
 };
 
-/** The window's purchases and sales of one fund or equity account (a stock split moves no money and is left out). */
+/**
+ * The window's purchases and sales of one fund or equity account (a stock split moves no money and is
+ * left out). Throws {@link TaxLotCostUnknownError} for shares whose purchase is not on file: a form
+ * would read their cost as zero.
+ */
 export function holdingTransactionFacts(window: DateWindow, accountId: number): HoldingTransactionFacts {
   const kind = bookMarkedFundSeriesKey(accountId) != null ? "fund" : accountProfileOptional(accountId)?.holding.kind;
   if (kind !== "fund" && kind !== "stock") throw new Error(`holdingTransactionFacts: account ${accountId} holds neither a fund nor a stock`);
@@ -118,6 +123,7 @@ export function holdingTransactionFacts(window: DateWindow, accountId: number): 
   const out: HoldingTransactionFacts = { accountId, currency, acquisitions: [], dispositions: [] };
   for (const e of events) {
     if (!inDateWindow(e.date, window)) continue;
+    if (e.kind === "acquire" && e.costUnknown) throw new TaxLotCostUnknownError(accountProfileOptional(accountId)?.name ?? String(accountId), e.date, e.units);
     if (e.kind === "acquire") out.acquisitions.push({ date: e.date, movementId: e.movementId, units: e.units, cost: e.cost });
     else if (e.kind === "dispose") out.dispositions.push({ date: e.date, movementId: e.movementId, units: e.units, proceeds: e.proceeds });
   }

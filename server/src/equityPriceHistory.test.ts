@@ -86,6 +86,15 @@ describe("a position older than every stored price of its ticker", () => {
     }
   });
 
+  it("is the same state on another market, whose history no sync reads back", () => {
+    db.prepare(`UPDATE market_symbols SET market_kind = 'santiago', quote_currency = 'clp' WHERE ticker = ?`).run(TICKER);
+    try {
+      expect(buildDashboardAccountRow(stock, "clp")).toMatchObject({ price_history_missing_from: FIRST_DAY });
+    } finally {
+      db.prepare(`UPDATE market_symbols SET market_kind = 'nyse', quote_currency = 'usd' WHERE ticker = ?`).run(TICKER);
+    }
+  });
+
   it("has its whole stretch read by the next end-of-day sync, in one request and one write", async () => {
     expect(equityEodLookbackDays(TICKER, NOW)).toBeGreaterThan(274);
     const urls = stubYahoo(() => new Response(chart(["2026-02-25", FIRST_DAY, "2026-11-30", "2026-12-01"]), { status: 200 }));
