@@ -1,5 +1,6 @@
 import { FEEDER_MAIL_DUE_PATH, mailDueAnswerSchema, type MailDueAnswer } from "nw-tracker-contracts";
 import { ingestFeederHeaders, resolveIngestServiceUrl } from "./ingestFeeder.js";
+import { firstImportWaitsForRates } from "./firstImport.js";
 import { enqueueIngestRun, ingestSchedulerEnabled, SCHEDULER_ENQUEUED_BY } from "./ingestRunScheduler.js";
 import { listJobsByStatus, queuedByDedupeKey } from "./jobQueue.js";
 import { atStartThen, nextAlignedMs, ScheduledJob } from "./schedulerKernel.js";
@@ -47,7 +48,7 @@ export type MailProbeOutcome =
 
 /** One probe: queue a mail run naming what is due, or nothing. */
 export async function mailProbeTick(now: Date, ask: () => Promise<MailDueAnswer | null> = () => requestMailDue()): Promise<MailProbeOutcome> {
-  if (mailRunPending()) return { action: "waited" };
+  if (mailRunPending() || firstImportWaitsForRates() !== null) return { action: "waited" };
   const answer = await ask();
   if (answer == null) return { action: "waited" };
   const failure = answer.probe_error ? { probe_error: answer.probe_error } : {};

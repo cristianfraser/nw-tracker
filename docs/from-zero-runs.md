@@ -29,7 +29,6 @@ What is still in the way:
 
 | What stopped | Why | What it needs |
 |---|---|---|
-| Every fetcher's default window | 45 days, 7 for broker mail | a first run that reads the whole history |
 | A month missing from the mailed history | later cartolas of that account are refused for an opening-balance gap (the present is not affected) | the bank's site in run 2; the months around a gap may have to go in together |
 | A broker's sale, dividend or split of shares bought before the first mail on file | no mail states how many shares were held, so no position is created and the row is refused (`position_history_missing`) | the opening position: entered by hand, or read from the broker's site or its full statement (open design question) |
 | Fintual goals (funds, APV) | a mail prints a goal's name, never its id, fund or cuotas; the goals the app prices are still a constant (`fintualGoals.ts`) | goals read from Fintual's signed-in session or its certificado, stored as rows (open design question) |

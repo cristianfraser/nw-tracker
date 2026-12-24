@@ -15,6 +15,7 @@ import {
 import { insertAppMessage, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { sourceOffSkip, sourceSwitchedOff } from "./sourceSwitches.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
+import { firstImportWaitsForRates } from "./firstImport.js";
 import { serverConfig } from "./config.js";
 import { InputError } from "./inputError.js";
 import { ingestFeederHeaders, resolveIngestServiceUrl } from "./ingestFeeder.js";
@@ -361,6 +362,9 @@ function laterOf(a: Date | null, b: Date | null): Date | null {
   return a.getTime() >= b.getTime() ? a : b;
 }
 
+/** The wait of a new installation's first import is logged once per process. */
+let firstImportWaitLogged = false;
+
 export type IngestTickOutcome = {
   decision: IngestSchedulerDecision;
   job_id: number | null;
@@ -371,6 +375,12 @@ export type IngestTickOutcome = {
  * starts it when the ingest service is free; a slot that cannot start yet waits, never dropped.
  */
 export function ingestSchedulerTick(now: Date): IngestTickOutcome {
+  const wait = firstImportWaitsForRates();
+  if (wait !== null) {
+    if (!firstImportWaitLogged) console.log(`ingest-runs: nothing queued yet — ${wait}`);
+    firstImportWaitLogged = true;
+    return { decision: { action: "idle" }, job_id: null };
+  }
   const decision = decideIngestRun({
     now,
     lastNightlySlot: laterOf(lastAnsweredSlot("nightly"), lastJobSlot("nightly")),

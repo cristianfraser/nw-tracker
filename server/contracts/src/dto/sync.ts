@@ -531,6 +531,11 @@ export interface ActivityFeedResponse {
   open_count: number;
   running: number;
   queued: number;
+  /**
+   * This installation schedules its ingest runs and its first full sources poll has not reported
+   * yet: accounts and figures are still to come, so an empty page is not an error.
+   */
+  first_import: boolean;
 }
 
 export type AppMessageKind = "notification" | "log";

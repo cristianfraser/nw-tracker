@@ -1,6 +1,8 @@
 import type { ActivityFeedLine, ActivityFeedResponse } from "nw-tracker-contracts/dto/sync";
 import { activityRails } from "./activityRail.js";
 import { appMessagesAttention } from "./appMessages.js";
+import { firstImportPending } from "./firstImport.js";
+import { ingestSchedulerEnabled } from "./ingestRunScheduler.js";
 import { currentJobQueueDecision } from "./jobQueueExecutor.js";
 import { listJobsByStatus, listRecentFinishedJobs, type JobRow } from "./jobQueue.js";
 import { ingestRunsByJob, jobLinks, jobStepCount, jobSubject, jobWaitView } from "./jobQueueView.js";
@@ -58,7 +60,15 @@ export function buildActivityFeed(now: Date, cap = ACTIVITY_FEED_LINES): Activit
       rail: rail.rails[i] ?? [],
     });
   });
-  return { lines, lanes: rail.lanes, open_count: open.length, running: running.length, queued: queued.length };
+  return {
+    lines,
+    lanes: rail.lanes,
+    open_count: open.length,
+    running: running.length,
+    queued: queued.length,
+    // Only where this server schedules the runs: elsewhere no first import is coming.
+    first_import: ingestSchedulerEnabled() && firstImportPending(),
+  };
 }
 
 /** The time a job's line shows: when it ended, else started, else arrived. */

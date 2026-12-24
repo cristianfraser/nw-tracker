@@ -98,7 +98,10 @@ async function run(
 }
 
 /** Why the runner leaves the lender's receipts out, in a sources poll of this installation; none when it reads them. */
-async function lenderSkips(): Promise<string[]> {
+const lenderSkips = (): Promise<string[]> => runSkips(/mortgage|cuota|credit/);
+
+/** The reasons matching `wanted` for which a sources poll of this installation leaves steps out. */
+async function runSkips(wanted: RegExp): Promise<string[]> {
   const runner: StepRunner = {
     steps: [],
     note: () => {},
@@ -111,7 +114,7 @@ async function lenderSkips(): Promise<string[]> {
   };
   const request = ingestRunRequestSchema.parse({ run_id: 1, kind: "nightly", reason: "vitest", santander_fetch: null });
   const completion = await runRequestedRun(request, { makeRunner: () => runner, gates: { dryRun: true, parallelLanes: true, parallelBankSessions: false } });
-  return (completion.units ?? []).flatMap((u) => u.skipped ?? []).map((k) => k.reason).filter((reason) => /mortgage|cuota|credit/.test(reason));
+  return (completion.units ?? []).flatMap((u) => u.skipped ?? []).map((k) => k.reason).filter((reason) => wanted.test(reason));
 }
 
 /** The wizard over the real Keychain store on a `security` that matches accounts letter for letter. */
@@ -194,6 +197,7 @@ describe("npm run setup", () => {
         metlife: { enabled: false },
       },
       mortgage: { lender: "none" },
+      backups: { enabled: false },
     });
     expect(readJson("email-fetch.json")).toEqual({ inboxes: [{ address: "me@example.com", provider: "gmail" }] });
     // Google prints the app password in groups: the spaces are not part of it.
@@ -211,7 +215,8 @@ describe("npm run setup", () => {
     expect(r.text()).not.toMatch(/MetLife \(mortgage\)|«|»/);
     // The person is told that nothing ran, and what to type next.
     expect(r.text()).toMatch(/nothing has been fetched yet/);
-    expect(r.text()).toMatch(/npm run dev:server/);
+    expect(r.text()).toMatch(/Next, start it: npm start$/m);
+    expect(r.text()).not.toMatch(/dev:server|dev:client/);
     expect(r.text()).toMatch(/not a valid RUT/);
     expect(r.text()).toMatch(/app password/);
     expect(r.text()).not.toMatch(/abcd|mnop|bank clave/);
@@ -303,7 +308,7 @@ describe("npm run setup", () => {
 
     it("changes one source and asks about no other", async () => {
       const r = await run(["x", "6", "y", "me@example.com", "racional pass", ""], { keychain: stored() });
-      expect(r.text()).toMatch(/Please type a number from 1 to 11/);
+      expect(r.text()).toMatch(/Please type a number from 1 to 12/);
       expect(r.questions.filter((q) => /Should the tracker/.test(q))).toEqual(["Should the tracker sign in to Racional? [y/N] "]);
       expect(loadSetupConfig()?.sources).toEqual({ mail: { enabled: true }, santander: { enabled: true }, racional: { enabled: true } });
       expect(readJson("racional-fetch.json")).toEqual({ email: "me@example.com", keychain_service: "nw-tracker-racional" });
@@ -375,7 +380,7 @@ describe("npm run setup", () => {
       fs.writeFileSync(path.join(dir, "setup.json"), JSON.stringify(old));
       fs.writeFileSync(path.join(dir, "metlife-fetch.json"), JSON.stringify({ rut: RUT, paid_with_card_last4: "1234" }));
       const r = await run([""], { keychain: stored() });
-      expect(readJson("setup.json")).toEqual({ ...old, mortgage: { lender: "metlife", paid_with: "card" } });
+      expect(readJson("setup.json")).toEqual({ ...old, mortgage: { lender: "metlife", paid_with: "card" }, backups: { enabled: false } });
       expect(r.text()).toMatch(/10\. Mortgage: MetLife, paid with the card ending 1234; its portal: sign-in off$/m);
       expect(await lenderSkips()).toEqual([]);
     });
@@ -548,6 +553,34 @@ describe("npm run setup", () => {
       expect(kept.stored).toEqual([]);
       const declined = await run(["11", "n", ""], { keychain: yes });
       expect(declined.items.get("nw-tracker-bcentral/me@example.com")).toBe("bde pass");
+    });
+
+    it("Backups: off and unasked with no passphrase, a question once one is stored, and the nightly leaves both copies out while off", async () => {
+      const off = await run(["12", ""], { keychain: stored() });
+      expect(off.questions.filter((q) => /copies every night/.test(q))).toEqual([]);
+      expect(off.text()).toMatch(/Backups off this computer: off/);
+      expect(loadSetupConfig()?.backups).toEqual({ enabled: false });
+      const reason = "off-machine backups are not turned on (npm run setup, README «Backups»)";
+      expect(await runSkips(/backups/)).toEqual([reason, reason]);
+
+      const withPassphrase = () => fakeKeychain({ "nw-tracker-gmail/me@example.com": "m", "nw-tracker-santander/12.345.678-5": "b", "nw-tracker-db-backup/passphrase": "sealed" });
+      const on = await run(["12", "y", ""], { keychain: withPassphrase() });
+      expect(on.text()).toMatch(/Backups off this computer: on/);
+      expect(on.stored).toEqual([]);
+      expect(loadSetupConfig()?.backups).toEqual({ enabled: true });
+      expect(await runSkips(/backups/)).toEqual([]);
+      await run(["12", "n", ""], { keychain: withPassphrase() });
+      expect(loadSetupConfig()?.backups).toEqual({ enabled: false });
+    });
+
+    it("Backups: a file from before the question keeps the copies of an installation whose passphrase is stored, and no file makes them as always", async () => {
+      const { backups: _unasked, ...before } = loadSetupConfig()!;
+      saveSetupConfig(before);
+      expect(await runSkips(/backups/)).toHaveLength(2);
+      await run([""], { keychain: fakeKeychain({ "nw-tracker-db-backup/passphrase": "sealed" }) });
+      expect(loadSetupConfig()?.backups).toEqual({ enabled: true });
+      fs.rmSync(path.join(dir, "setup.json"));
+      expect(await runSkips(/backups/)).toEqual([]);
     });
 
     it("Fintual: keeps the e-mail and the password, signs in and gives the code typed here", async () => {
