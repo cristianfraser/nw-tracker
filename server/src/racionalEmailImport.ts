@@ -48,6 +48,8 @@ import {
   racionalEquityAccountId,
 } from "./brokerAdapter.js";
 import type { BrokerNotification } from "nw-tracker-contracts";
+import { positionHistoryMissing, type BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
+import { newStockBucketSlug } from "./brokerInstruments.js";
 import { notificationChileYmd } from "./brokerNotifications.js";
 
 /** Same sanity band as the CC divisas mirror tier: an implied CLP/USD far outside is a parse bug. */
@@ -73,6 +75,8 @@ export type RacionalEmailPlannedMovement = {
   create_account: { ticker: string; name: string; bucket_slug: string } | null;
   duplicate_of: number | null;
   requires_manual: string | null;
+  /** The typed refusal of a row left for later (`BrokerNotificationPlanRow.code`). */
+  code?: BrokerPlanRefusalCode;
 };
 
 function tryRacionalCashAccountId(currency: "clp" | "usd"): number | null { // convention-ok: Racional holds broker cash in pesos and dollars only
@@ -115,6 +119,10 @@ function racionalEquityBucketSlug(racionalUsdId: number): string | null {
     )
     .all(racionalUsdId) as { slug: string }[];
   return rows.length === 1 ? rows[0]!.slug : null;
+}
+
+function racionalHoldsNoPosition(racionalUsdId: number): boolean {
+  return db.prepare(`SELECT 1 FROM movements WHERE from_account_id = ? AND units_delta IS NOT NULL LIMIT 1`).get(racionalUsdId) === undefined;
 }
 
 function planDeposit(event: BrokerNotification): { row: RacionalEmailPlannedMovement; candidates: LedgerCandidate[] } {
@@ -237,7 +245,8 @@ function planBuy(event: BrokerNotification): RacionalEmailPlannedMovement {
   if (holders.length === 1) {
     base.to_account_id = holders[0]!;
   } else {
-    const bucket = racionalEquityBucketSlug(racionalUsd);
+    // No Racional position yet (a first buy): Brokerage › Acciones, where every broker's new stock is filed.
+    const bucket = racionalHoldsNoPosition(racionalUsd) ? newStockBucketSlug() : racionalEquityBucketSlug(racionalUsd);
     if (!bucket) {
       return {
         ...base,
@@ -293,12 +302,14 @@ function planSell(event: BrokerNotification): RacionalEmailPlannedMovement {
   const racionalUsd = tryRacionalCashAccountId("usd");
   if (racionalUsd == null) return { ...base, requires_manual: "Racional USD account not found" };
   base.to_account_id = racionalUsd;
-  let holder: number;
+  const ticker = event.ticker;
+  let holder: number | null;
   try {
-    holder = racionalEquityAccountId(event.ticker);
+    holder = accountOrNull(() => racionalEquityAccountId(ticker));
   } catch (e) {
-    return { ...base, requires_manual: `cannot tell which position sold ${event.ticker}: ${(e as Error).message}` };
+    return { ...base, requires_manual: `cannot tell which position sold ${ticker}: ${(e as Error).message}` };
   }
+  if (holder == null) return { ...base, ...positionHistoryMissing("Racional", ticker, "sale") };
   base.from_account_id = holder;
   return base;
 }
@@ -337,7 +348,7 @@ export function planRacionalEmailMovements(
   const claimed = claimLedgerRows(candidates);
   return rows.map((row, i) => {
     const id = claimed[i];
-    return id == null ? row : { ...row, duplicate_of: id, requires_manual: null };
+    return id == null ? row : { ...row, duplicate_of: id, requires_manual: null, code: undefined };
   });
 }
 

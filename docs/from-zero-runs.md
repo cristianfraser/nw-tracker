@@ -31,8 +31,8 @@ What is still in the way:
 |---|---|---|
 | Every fetcher's default window | 45 days, 7 for broker mail | a first run that reads the whole history |
 | A month missing from the mailed history | later cartolas of that account are refused for an opening-balance gap (the present is not affected) | the bank's site in run 2; the months around a gap may have to go in together |
-| Fintual mail and cartolas | no account holds the `broker_cash` role | create it from the first document |
-| Racional mail | no account for the ticker | the same, per position |
+| A broker's sale, dividend or split of shares bought before the first mail on file | no mail states how many shares were held, so no position is created and the row is refused (`position_history_missing`) | the opening position: entered by hand, or read from the broker's site or its full statement (open design question) |
+| Fintual goals (funds, APV) | a mail prints a goal's name, never its id, fund or cuotas; the goals the app prices are still a constant (`fintualGoals.ts`) | goals read from Fintual's signed-in session or its certificado, stored as rows (open design question) |
 | Fintual tax file | no UTM stored; UF and UTM are Banco Central series, which need credentials | those credentials, or the series from somewhere public, before any import |
 | The bank's card feed | nothing maps its contract numbers to the cards on a new install | read the mapping from the bank (run 2) |
 | Setup | `npm run setup` asks for the inboxes, the RUT and each sign-in; it was written without a Mac and has not been run on one | a first run of it on the new Mac |
@@ -44,6 +44,10 @@ Defects found and fixed:
 | Defect | Now |
 |---|---|
 | The broker mail's first run dropped every mail it found | fixed |
+| Fintual and Racional mail answered 500 with no broker account | the cash accounts a mail states and the position a buy states are created from that mail; a row no mail can place is refused with a code and its mail is sent again |
+| The Fintual mail import needed a signed-in session | the positions read is a step of its own, left out where nobody signed in |
+| AFC cartola PDFs failed to open with no reason | every way the RUT is written is tried, qpdf's own words are kept and the PDF stays staged |
+| A DJ 1929 file sent before the first dólar observado failed | it waits, and is sent again by itself |
 | Statement passwords and account numbers had to be typed | passwords come from the RUT, numbers are read |
 | Older statement layouts and one-part receipt mails were not read | read |
 | A missing cartola stopped the newer ones | the newer ones are imported |

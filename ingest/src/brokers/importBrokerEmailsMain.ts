@@ -16,6 +16,12 @@
  * Fintual: a peso retiro request is kept as a pending arrival (`pending_arrivals`); one naming an
  * account the server cannot resolve, and a cancellation naming no request or several, exit 1.
  *
+ * Both: a cash account of the broker's that a mail states and the install lacks is created by the
+ * server from that mail (`accounts_created`), so the first import of a new install books by itself.
+ * What no mail can create is a typed refusal on its row (`code`): `position_history_missing` (a
+ * sale, dividend or split of shares no account holds) and `undeclared_account` (a Fintual goal).
+ * Such a row is `manual` like the others below: it fails the step, and its mail is sent again.
+ *
  * Both: exits 1 on a notification the server could not book without a person (`manual`: an
  * unknown fund, an ambiguous holding, …) or that disagrees with the ledger (`conflict`), naming
  * each in the step's problems, which the run's notification lists. A buy or sale of a fund the
@@ -67,6 +73,9 @@ async function main(): Promise<number> {
     return 1;
   }
 
+  for (const a of details.accounts_created ?? []) {
+    console.log(`  ${apply ? "created" : "would create"} the account «${a.name}» (${a.import_key}): a mail states it and none was on file`);
+  }
   for (const r of details.planned) {
     const units = r.units ? ` · ${r.units} units` : "";
     console.log(
@@ -130,7 +139,7 @@ async function main(): Promise<number> {
   }
   for (const r of details.planned) {
     if (r.state !== "conflict" && r.state !== "manual") continue;
-    let line = `${r.occurred_on} ${r.kind} ${r.amount} ${r.currency.toUpperCase()}: ${r.detail ?? r.state}`;
+    let line = `${r.occurred_on} ${r.kind} ${r.amount} ${r.currency.toUpperCase()}: ${r.code ? `[${r.code}] ` : ""}${r.detail ?? r.state}`;
     if (r.unknown_fund) {
       const hint = describeTickerHint(r.unknown_fund.name, r.unknown_fund.price, await lookUpTickerHint(r.unknown_fund.name));
       console.error(`  ↳ ${hint}`);

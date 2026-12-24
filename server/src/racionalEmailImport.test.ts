@@ -121,9 +121,9 @@ describe("planRacionalEmailMovements", () => {
       flow_kind: "fx_exchange",
       requires_manual: null,
     });
-    // No VITSOX account and no Racional sibling buys in this DB → refuse to guess a bucket.
+    // No VITSOX account and no Racional buy yet: it would be filed under Brokerage › Acciones, but nobody registered the symbol.
     const buy = planned.find((p) => p.kind === "buy")!;
-    expect(buy.requires_manual ?? "").toContain("create the position in the panel");
+    expect(buy.requires_manual ?? "").toContain("VITSOX is not registered in market_symbols");
   });
 
   it("marks same-day ledger twins as duplicates and existing checking debits as manual", () => {
@@ -281,10 +281,11 @@ describe("planRacionalEmailMovements", () => {
       );
       expect(planRacionalEmailMovements([sell("VTSEL", "<vitest-sell@test>")])[0]!.duplicate_of).toBe(existing);
 
-      // No position holds the ticker: nothing to sell from, for a person.
-      expect(planRacionalEmailMovements([sell("VTNONE", "<vitest-sell-none@test>")])[0]!.requires_manual).toMatch(
-        /cannot tell which position sold VTNONE/
-      );
+      // No position holds the ticker: the shares predate the documents on file, a typed refusal.
+      expect(planRacionalEmailMovements([sell("VTNONE", "<vitest-sell-none@test>")])[0]).toMatchObject({
+        code: "position_history_missing",
+        requires_manual: expect.stringMatching(/no account holds VTNONE/),
+      });
     } finally {
       db.prepare(`DELETE FROM movements WHERE from_account_id = ? OR to_account_id = ?`).run(holder, holder);
       db.prepare(`DELETE FROM accounts WHERE id = ?`).run(holder);

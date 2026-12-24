@@ -19,7 +19,8 @@
  */
 import type { BrokerDividendStatementApplyDetails, BrokerDividendStatementPayload } from "nw-tracker-contracts";
 import { accountsWithEquityTicker } from "./accountEquityTicker.js";
-import { brokerAdapter, fintualUsdAccountId, pairDividendPayout } from "./brokerAdapter.js";
+import { accountOrNull, brokerAdapter, fintualUsdAccountId, pairDividendPayout } from "./brokerAdapter.js";
+import { IngestRefusal } from "./ingestReceiver.js";
 import { db } from "./db.js";
 import {
   DIVIDEND_DETAIL_SOURCE_RANK,
@@ -145,7 +146,16 @@ export function applyFintualDividendDetails(
 
 export function applyBrokerDividendStatement(payload: BrokerDividendStatementPayload): BrokerDividendStatementApplyDetails {
   const source = payload.document.kind === "monthly_statement" ? "fintual_cartola" : "fintual_certificado";
-  const plans = planFintualDividendDetails(payload.dividends, source, payload.document.name);
+  // The document only adds a breakdown to dividends the wallet's mails booked: with no wallet
+  // account there is nothing to pair with, and the document waits staged for the mail import.
+  const fintualUsd = accountOrNull(() => fintualUsdAccountId());
+  if (fintualUsd == null && payload.dividends.length > 0) {
+    throw new IngestRefusal(
+      "undeclared_account",
+      `broker.dividend_statement: «${payload.document.name}» prints ${payload.dividends.length} dividend(s) and there is no Fintual dollar wallet account yet — it is created by the first Fintual mail that names it (import:fintual-emails), then this document is taken`
+    );
+  }
+  const plans = fintualUsd == null ? [] : planFintualDividendDetails(payload.dividends, source, payload.document.name, { holderFor: accountsWithEquityTicker, fintualUsd });
   const outcomes = new Map<number, string>();
   for (const o of applyFintualDividendDetails(plans)) outcomes.set(o.movement_id, o.outcome);
   return {

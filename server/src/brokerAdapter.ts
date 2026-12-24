@@ -79,7 +79,8 @@ export function racionalEquityAccountId(ticker: string): number {
       .all(symbol, symbol) as { id: number }[]
   ).map((r) => r.id);
   if (exact.length + byDisplay.length !== 1) {
-    throw new Error(
+    // None is absence (`accountOrNull`); several is ambiguity and stays a plain error.
+    throw new (exact.length + byDisplay.length === 0 ? AccountNotFoundError : Error)(
       `Expected exactly one account with equity_ticker "${symbol}" or a registered instrument displayed as "${symbol}", found ${exact.length + byDisplay.length}. ` +
         `Create the position in the panel first (it sets accounts.equity_ticker).`
     );
@@ -306,6 +307,8 @@ export type BrokerPlannedMovementView = {
   duplicate_of: number | null;
   requires_manual: string | null;
   create_account: { ticker: string; bucket_slug: string } | null;
+  /** The typed refusal of a row left for later (`BrokerNotificationPlanRow.code`). */
+  code?: BrokerNotificationPlanRow["code"];
   synthesized?: boolean;
   promote_movement_id?: number;
   unknown_fund?: { name: string; price: number | null } | null;
@@ -351,6 +354,7 @@ export function brokerPlanRow(p: BrokerPlannedMovementView): BrokerNotificationP
     units: p.units_delta,
     state,
     detail,
+    ...(p.requires_manual != null && p.code ? { code: p.code } : {}),
     ...(p.requires_manual != null && p.unknown_fund ? { unknown_fund: p.unknown_fund } : {}),
   };
 }

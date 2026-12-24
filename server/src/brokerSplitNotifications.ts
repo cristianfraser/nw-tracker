@@ -16,7 +16,8 @@ import { brokerNotificationIsBookable, notificationChileYmd } from "./brokerNoti
 import { equityBrokerHoldings } from "./equityBrokerHoldings.js";
 import { equityQuoteCurrency } from "./equityQuote.js";
 import { listEquitySplits, recordEquitySplit, splitRatio } from "./equitySplits.js";
-import type { BrokerAdapter } from "./brokerAdapter.js";
+import { accountOrNull, type BrokerAdapter } from "./brokerAdapter.js";
+import { positionHistoryMissing } from "./brokerAccountsFromMail.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 
 /** A split within this many days of one on record is the same split (`recordEquitySplit`'s rule). */
@@ -76,7 +77,13 @@ export function applyBrokerSplitNotifications(
       continue;
     }
     const exDate = notificationChileYmd(n);
-    const stock = adapter.equityAccountId(n.ticker!);
+    const stock = accountOrNull(() => adapter.equityAccountId(n.ticker!));
+    if (stock == null) {
+      // Nothing to hold the notice's "before" count to: the shares predate the documents on file.
+      const refusal = positionHistoryMissing(adapter.label, n.ticker!, "split");
+      rows.push({ ...row(n, "manual", refusal.requires_manual), code: refusal.code });
+      continue;
+    }
     const ticker = equityTickerForAccount(stock)!;
     const quote = equityQuoteCurrency(ticker);
     if (quote !== "usd" && quote !== "clp") {

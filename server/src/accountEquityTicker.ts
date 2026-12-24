@@ -1,3 +1,4 @@
+import { AccountNotFoundError } from "./accountRoles.js";
 import { dbStateMemo } from "./dbStateMemo.js";
 import { db } from "./db.js";
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
@@ -72,7 +73,7 @@ export function accountIdForEquityTicker(ticker: string, opts: { brokerCashAccou
   const rows = stmtAccountsByTicker.all(symbol) as { id: number }[];
   if (rows.length === 1) return rows[0]!.id;
   if (rows.length === 0) {
-    throw new Error(
+    throw new AccountNotFoundError(
       `Expected exactly one account with equity_ticker "${symbol}", found 0. ` +
         `Create the position in the panel first (it sets accounts.equity_ticker).`
     );

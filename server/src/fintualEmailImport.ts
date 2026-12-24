@@ -24,7 +24,9 @@ import { createPanelAccount } from "./createPanelAccount.js";
 import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
+import { positionHistoryMissing, type BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
 import {
+  accountOrNull,
   BROKER_SETTLEMENT_WINDOW_DAYS,
   brokerAdapter,
   fintualClpBalanceAccountId,
@@ -117,6 +119,8 @@ export type FintualPlannedMovement = {
   note: string;
   duplicate_of: number | null;
   requires_manual: string | null;
+  /** The typed refusal of a row left for later (`BrokerNotificationPlanRow.code`). */
+  code?: BrokerPlanRefusalCode;
   /** A buy or sale whose fund name `FUND_NAME_TICKERS` does not know: the feeder looks it up. */
   unknown_fund?: { name: string; price: number | null } | null;
 };
@@ -183,14 +187,14 @@ export function planFintualEmailMovement(
   switch (event.kind) {
     case "dividend": {
       if (!event.ticker) throw new Error(`Fintual dividend without a ticker: ${event.subject}`);
-      return {
-        ...base,
-        // Two accounts may hold the ticker (a Roth IRA's SPY beside the brokerage's): the one
-        // that trades against Fintual's dollar wallet is Fintual's.
-        from_account_id: accountIdForEquityTicker(event.ticker, { brokerCashAccountId: fintualUsdAccountId() }),
-        to_account_id: fintualUsdAccountId(),
-        flow_kind: "dividend_payout",
-      };
+      const ticker = event.ticker;
+      const dividendBase = { ...base, to_account_id: fintualUsdAccountId(), flow_kind: "dividend_payout" };
+      // Two accounts may hold the ticker (a Roth IRA's SPY beside the brokerage's): the one
+      // that trades against Fintual's dollar wallet is Fintual's.
+      const holder = accountOrNull(() => accountIdForEquityTicker(ticker, { brokerCashAccountId: fintualUsdAccountId() }));
+      // A dividend says the shares are held, never how many: the position is not created from it.
+      if (holder == null) return { ...dividendBase, ...positionHistoryMissing("Fintual", ticker, "dividend") };
+      return { ...dividendBase, from_account_id: holder };
     }
     case "buy": {
       // Order matters. The fund NAME is direct evidence of what was bought; the dividend
@@ -260,6 +264,7 @@ export function planFintualEmailMovement(
       }
       const sellBase = { ...base, to_account_id: fintualUsdAccountId(), units_delta: event.units, flow_kind: "stock_sell" };
       const holders = accountsWithEquityTicker(ticker);
+      if (holders.length === 0) return { ...sellBase, ...positionHistoryMissing("Fintual", ticker, "sale") };
       if (holders.length !== 1) {
         return { ...sellBase, requires_manual: `ticker ${ticker} matches ${holders.length} accounts — cannot sell from it` };
       }
@@ -311,8 +316,10 @@ export function planFintualEmailMovement(
       if (!goalAccountId) {
         return {
           ...base,
+          // The mail prints the goal's name, not its id, fund or cuotas held: a goal is never created from it.
+          ...(goal ? { code: "undeclared_account" as const } : {}),
           requires_manual: goal
-            ? `no Fintual goal account named "${goal}" — cannot tell which goal paid`
+            ? `no Fintual goal account named "${goal}" — cannot tell which goal paid (a goal's account comes from Fintual's certificado or its signed-in read, never from a mail)`
             : "the notification names no goal — link it in /panel/mirror-pairs",
         };
       }
@@ -349,7 +356,11 @@ export function planFintualEmailMovement(
         if ("requires_manual" in destination) return { ...base, requires_manual: destination.requires_manual };
         bankAccountId = destination.account_id;
       } else {
-        bankAccountId = checkingAccountId();
+        const checking = accountOrNull(() => checkingAccountId());
+        if (checking == null) {
+          return { ...base, code: "undeclared_account", requires_manual: "no checking account on file to receive the returned balance — import its statements first" };
+        }
+        bankAccountId = checking;
       }
       // Already reconciled on an earlier run (or by hand): the transfer this e-mail describes is
       // in the ledger, so it is a duplicate rather than something still waiting for its bank leg.

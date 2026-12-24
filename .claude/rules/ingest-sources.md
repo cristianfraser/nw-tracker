@@ -101,6 +101,10 @@ paths:
   - **Every mail is a movement, a known non-movement or unclassified.** List a template that moves no money by name, never
     through a catch-all: a new sale template once went unbooked that way. An unclassified mail is a condition, and fails
     the step while its subject names money.
+  - **A broker's cash account is created from the first notification that states it** (`brokerAccountsFromMail.ts`),
+    empty, with the import key whose trigger gives the role; a position only from a buy, which states its shares. A sale,
+    dividend or split of shares no account holds is refused on its row (`position_history_missing`), and a retiro of a
+    goal with no account as `undeclared_account`: never a throw, and never an account with a guessed balance.
   - **A notification nobody can book fails the step.** A fund name that resolves to no symbol gets a Yahoo hint for a
     person, never a booking: shares on the wrong holding cannot be undone.
   - A deposit or wire to Fintual goes through Fintual CLP; older deposits went from checking straight to a goal and stay so.
@@ -374,7 +378,8 @@ paths:
 **Brokers' documents**
 
 - **`broker.dividend_statement`: Fintual's «Acciones» documents** (`brokerDividendStatementApply.ts`) add the gross and
-  the withholding to dividends already in the ledger, and never create a movement. A printed dividend with no ledger
+  the withholding to dividends already in the ledger, and never create a movement. With no Fintual dollar wallet account
+  it is a 422 (`undeclared_account`) and stays staged: the mail import creates the wallet. A printed dividend with no ledger
   row, or several, is a conflict. An unknown line in a parsed section throws.
 - **`broker.dj1929_file`: a broker's own DJ 1929 file** (`brokerDj1929FileApply.ts`), stored and compared with the app's
   (tax.md «The DJ 1929»).

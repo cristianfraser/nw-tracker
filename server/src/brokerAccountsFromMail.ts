@@ -1,0 +1,98 @@
+/**
+ * A broker's cash accounts, created from the first notification that states them. A mail-only
+ * install has no account to book a broker's mail against, and the mail itself says which exist:
+ * a «Compraste dólares» names the peso balance and the dollar wallet, a buy the wallet it paid
+ * from. So the account a notification states is created before the batch is planned, empty,
+ * through the panel's own creator with the identity the role triggers read
+ * (`account_roles_identity_ai`): nothing here writes a role or a balance.
+ *
+ * What a notification does not state is never created: a position sold or paid a dividend with
+ * no account on file (its shares were bought before the first mail on file, and no mail prints
+ * how many), a Fintual goal (the mail prints its name, not its id or its fund), the bank account
+ * a deposit left. Those rows are refused with a code ({@link BrokerPlanRefusalCode}).
+ */
+import type { BrokerNotification, BrokerNotificationPlanRow } from "nw-tracker-contracts";
+import { accountOrNull, brokerAdapter, type BrokerCurrency, type BrokerSlug } from "./brokerAdapter.js";
+import { brokerNotificationIsBookable } from "./brokerNotifications.js";
+import { createPanelAccount } from "./createPanelAccount.js";
+
+export type BrokerPlanRefusalCode = NonNullable<BrokerNotificationPlanRow["code"]>;
+
+/** Efectivo: where the brokers' cash accounts sit (the bucket the owner's own are filed in). */
+const BROKER_CASH_BUCKET_SLUG = "cash_savings";
+
+/**
+ * Each cash account's name and the panel category whose import key carries its role
+ * (`import:panel|kind=<currency>|key=<category>`, the pairs of `account_roles_identity_ai`).
+ */
+const BROKER_CASH_IDENTITY: Record<BrokerSlug, Record<BrokerCurrency, { name: string; category: string }>> = {
+  fintual: { clp: { name: "Fintual CLP", category: "fintual_clp" }, usd: { name: "Fintual USD", category: "fintual_usd" } },
+  racional: { clp: { name: "Racional CLP", category: "clp" }, usd: { name: "Racional USD", category: "usd" } },
+};
+
+/**
+ * The broker cash accounts a notification states exist, by what its kind means: a trade or a
+ * dividend settles in the dollar wallet, a peso deposit lands in the peso balance, a dollar
+ * purchase names both, a retiro left at the broker the peso balance. Nothing for a kind that
+ * names no cash account of the broker's (a retiro paid to a bank, a request, a split).
+ */
+export function brokerCashStatedBy(broker: BrokerSlug, n: BrokerNotification): BrokerCurrency[] {
+  switch (n.kind) {
+    case "buy":
+    case "sell":
+      return ["usd"];
+    case "dividend":
+      // Racional's dividend mail books nothing (it states the gross): only Fintual's names its wallet.
+      return broker === "fintual" ? ["usd"] : [];
+    case "deposit":
+      return n.currency === "clp" || broker === "racional" ? ["clp"] : []; // convention-ok: a broker deposit mail is a peso deposit
+    case "wallet_funded":
+      return ["clp", "usd"]; // convention-ok: Fintual and Racional hold broker cash in pesos and dollars only
+    case "withdrawal_paid":
+      return n.paid_to === "broker_balance" ? ["clp"] : [];
+    default:
+      return [];
+  }
+}
+
+export type BrokerAccountCreated = { name: string; import_key: string; account_id: number };
+
+/** Create the broker cash accounts the batch's bookable notifications state and no account holds yet. */
+export function ensureBrokerCashAccountsStated(broker: BrokerSlug, notifications: readonly BrokerNotification[]): BrokerAccountCreated[] {
+  const adapter = brokerAdapter(broker);
+  const stated = new Set<BrokerCurrency>();
+  for (const n of notifications) {
+    if (!brokerNotificationIsBookable(n)) continue;
+    for (const currency of brokerCashStatedBy(broker, n)) stated.add(currency);
+  }
+  const created: BrokerAccountCreated[] = [];
+  for (const currency of [...stated].sort()) {
+    if (accountOrNull(() => adapter.cashAccountId(currency)) != null) continue;
+    const identity = BROKER_CASH_IDENTITY[broker][currency];
+    const made = createPanelAccount({
+      account: {
+        account_type: currency === "usd" ? "usd_cash" : "clp_cash", // convention-ok: Fintual and Racional hold broker cash in pesos and dollars only
+        name: identity.name,
+        bucket_slug: BROKER_CASH_BUCKET_SLUG,
+        category_slug: identity.category,
+        exclude_from_group_totals: false,
+      },
+    });
+    // The role comes from the import key's trigger: an account that did not get it would be created again on every send.
+    if (accountOrNull(() => adapter.cashAccountId(currency)) !== made.account_id) {
+      throw new Error(`${identity.name}: the created account ${made.account_id} does not hold broker_cash «${broker}|${currency}»`);
+    }
+    created.push({ name: identity.name, import_key: `import:panel|kind=${currency}|key=${identity.category}`, account_id: made.account_id });
+  }
+  return created;
+}
+
+/** The refusal of a sale, dividend or split of a ticker no account holds: its shares predate the documents on file. */
+export function positionHistoryMissing(brokerLabel: string, ticker: string, what: string): { requires_manual: string; code: BrokerPlanRefusalCode } {
+  return {
+    code: "position_history_missing",
+    requires_manual:
+      `no account holds ${ticker}, so this ${what} is of shares bought before the first ${brokerLabel} document on file, and no mail states how many: ` +
+      `nothing is booked and no balance is invented — enter the opening position (or import the broker's full statement), then this mail books on the next run`,
+  };
+}
