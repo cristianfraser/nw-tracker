@@ -443,6 +443,28 @@ paths:
   `funded_deposit` flow link the Expenses page splits the dividendo by). Never pair them again at read time: a second
   rule missed charges and pairings made by hand.
 
+## Setup and the source switches
+
+> `npm run setup` (`ingest/src/setup/`) writes `cfraser/setup.json`, the files each fetcher reads and the Keychain items.
+
+- **No `setup.json`, or a source it does not name, means on**, never off: an installation set up by hand has neither.
+- **A step that needs a source's own sign-in or config declares that source on its atom** (`Atom.source`). Without it the
+  step runs, and fails, for someone who switched the source off. A document the source mails is the mail switch's (every
+  atom that holds Gmail), so a bank left off still gets its mailed statements.
+- **A switched-off step is a skip whose outcome says `skipped`**, with `ok` true and an empty result so the gates find
+  nothing. Code that records a bank read from `ok` must look at `skipped` first: no session was opened.
+- **The switches are ingest's only.** The server still asks for a switched-off read on its own schedule and may still raise
+  that source's conditions (a bank not read for days).
+- **The RUT is written into every `<source>-fetch.json` that carries one**, sources left off included: each reader derives
+  its PDF password from its own file. A file that already holds the same RUT keeps its spelling, which is also the Keychain
+  account of that source's password.
+- **The wizard never makes a test sign-in at a bank, broker or fund**: a few wrong claves block the account. Only the
+  mailbox is checked, read-only.
+- **A secret reaches the Keychain on `security -i`'s stdin, in hexadecimal** (`keychainStore`): never an argument, never a
+  file. `setup.json` holds none.
+- **Ingest tests get an empty `cfraser/` unless they name one** (`vitest.fileReset.ts`), or the installation's own switches
+  would decide which steps a runner test sees.
+
 ## Unattended daily poll
 
 > How each step works is in its header comment; this section holds what a change must keep, and why. Units, order and lanes

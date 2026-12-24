@@ -17,8 +17,8 @@ found with `grep -rn` in `.claude/rules/`.
   installment plans, refunds, annulments, additional cards.
 - **`ingest-protocol.md`** — how ingest and server talk: envelope and kinds, access, retries, runs, the job queue,
   server tasks.
-- **`ingest-sources.md`** — one entry per ingest kind and document source, the scheduled runs, the import rules per
-  source.
+- **`ingest-sources.md`** — one entry per ingest kind and document source, the setup wizard and the source switches, the
+  scheduled runs, the import rules per source.
 - **`market-data.md`** — the sync scheduler and its sources, live quotes, the forex day, cache invalidation on price
   moves, the dashboard clocks.
 - **`instruments.md`** — tickers, the instrument registry and price providers, options, quote currencies, foreign
