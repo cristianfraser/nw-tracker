@@ -5,9 +5,11 @@
  *   { "version": 1, "rut": "12.345.678-5", "sources": { "mail": { "enabled": true }, "racional": { "enabled": false } } }
  *
  * A switch covers the steps that need that source's own sign-in or config (`Atom.source`,
- * `runner/atoms.ts`); a document the source mails is the mail source's. No file, or a source the
- * file does not name, means on: an installation set up by hand, before this file existed, runs
- * every step as it always did. The file is read at each use, so a change needs no restart.
+ * `runner/atoms.ts`); a document the source mails is the mail source's. No file means every source
+ * is on: an installation set up by hand, before this file existed, runs every step as it always
+ * did. Once the file exists a source is on only when it says so: one it does not name was never
+ * answered (the wizard was closed half-way) and stays off until it is. The file is read at each
+ * use, so a change needs no restart.
  * It holds no secret: passwords are Keychain items (`keychain.ts`).
  */
 import fs from "node:fs";
@@ -51,8 +53,18 @@ export function saveSetupConfig(config: SetupConfig): void {
   writeFileAtomic(file, `${JSON.stringify(setupConfigSchema.parse(config), null, 2)}\n`);
 }
 
+/** Whether each source is on, or null when the wizard never ran here (everything runs). */
+export function sourceSwitches(): Record<SourceId, boolean> | null {
+  const config = loadSetupConfig();
+  if (config === null) return null;
+  return Object.fromEntries(SOURCE_IDS.map((source) => [source, config.sources[source]?.enabled === true])) as Record<SourceId, boolean>;
+}
+
 /** Why a source's steps are left out, or null when they run (see the header for what absent means). */
 export function sourceSwitchedOff(source: SourceId): string | null {
-  const enabled = loadSetupConfig()?.sources[source]?.enabled;
-  return enabled === false ? `${source} is switched off (npm run setup)` : null;
+  const config = loadSetupConfig();
+  if (config === null) return null;
+  const enabled = config.sources[source]?.enabled;
+  if (enabled === true) return null;
+  return enabled === false ? `${source} is switched off (npm run setup)` : `${source} is not set up yet (npm run setup)`;
 }

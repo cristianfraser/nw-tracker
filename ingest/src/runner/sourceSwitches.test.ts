@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { IngestRunUnit, LiderFetchOutcome } from "nw-tracker-contracts";
 import { beforeEach, describe, expect, it } from "vitest";
-import { saveSetupConfig, type SourceId } from "../setup/setupConfig.js";
+import { saveSetupConfig, SOURCE_IDS, type SourceId } from "../setup/setupConfig.js";
 import { ALL_ATOMS, ATOMS, atomSwitchedOff, runAtom } from "./atoms.js";
 import { runMailPoll } from "./mailPoll.js";
 import { runSourcesPoll, type SourcesPollOptions } from "./sourcesPoll.js";
@@ -35,7 +35,8 @@ const REGULAR: Extract<SourcesPollOptions, { profile: "regular" }> = {
 };
 
 function switchOff(...sources: SourceId[]): void {
-  saveSetupConfig({ version: 1, sources: Object.fromEntries(sources.map((s) => [s, { enabled: false }])) });
+  // Every other source answered yes: one the file does not name is off too.
+  saveSetupConfig({ version: 1, sources: Object.fromEntries(SOURCE_IDS.map((s) => [s, { enabled: !sources.includes(s) }])) });
 }
 
 /** The scripts that need each source's own sign-in. What a source mails (MetLife's receipts) is the mail switch's. */

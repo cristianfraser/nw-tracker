@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { loadSetupConfig, saveSetupConfig, setupConfigPath, sourceSwitchedOff } from "./setupConfig.js";
+import { loadSetupConfig, saveSetupConfig, setupConfigPath, sourceSwitchedOff, sourceSwitches } from "./setupConfig.js";
 
 describe("cfraser/setup.json", () => {
   beforeEach(() => {
@@ -14,14 +14,16 @@ describe("cfraser/setup.json", () => {
     expect(loadSetupConfig()).toBeNull();
     expect(sourceSwitchedOff("santander")).toBeNull();
     expect(sourceSwitchedOff("mail")).toBeNull();
+    expect(sourceSwitches()).toBeNull();
   });
 
-  it("switches off only the sources it says are off", () => {
+  it("once it exists, runs only the sources it says are on", () => {
     write({ version: 1, sources: { racional: { enabled: false }, santander: { enabled: true } } });
     expect(sourceSwitchedOff("racional")).toMatch(/racional is switched off/);
     expect(sourceSwitchedOff("santander")).toBeNull();
-    // A source the file does not name was never decided here.
-    expect(sourceSwitchedOff("lider")).toBeNull();
+    // A source the file does not name was never answered (the wizard was closed half-way): off until it is.
+    expect(sourceSwitchedOff("lider")).toMatch(/lider is not set up yet/);
+    expect(sourceSwitches()).toMatchObject({ santander: true, racional: false, lider: false, mail: false });
   });
 
   it("reads back what it saves, in the cfraser folder", () => {

@@ -5,8 +5,9 @@
  *   npm run fetch:afc -w nw-tracker-ingest -- --apply --background  # write (the nightly)
  *
  * Signs in with the AFC's own clave (RUT from `cfraser/afc-fetch.json`, clave from its Keychain
- * item — no second factor; `--clave-unica` takes the ClaveÚnica path with its e-mail code
- * instead, Keychain `nw-tracker-clave-unica`), then:
+ * item — no second factor), or through ClaveÚnica with its e-mail code (Keychain
+ * `nw-tracker-clave-unica`) when that file says `"login": "clave_unica"` or `--clave-unica` is
+ * passed, then:
  *
  *  1. reads the home page's own summary call (`sva-portada/v1`: the stated saldo and the last
  *     contribution month the fund has credited) and sends it as `unemployment_fund.balance` —
@@ -36,7 +37,7 @@ import { runStampNow } from "../capture.js";
 import { SiteRun } from "../siteRun.js";
 import { CLAVE_UNICA_KEYCHAIN_SERVICE, saveClaveUnicaDiagnostics, signInWithClaveUnica } from "../claveUnica/login.js";
 import { waitForClaveUnicaCode } from "../claveUnica/codeMail.js";
-import { loadBankConfig } from "../config.js";
+import { loadBankConfig, type AfcLoginMethod } from "../config.js";
 import { readKeychainSecret } from "../keychain.js";
 import { log } from "../log.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
@@ -55,7 +56,6 @@ const API = "https://apis.afc.cl";
 const PORTADA_PATH = "/sva-portada/v1";
 const HOME_WAIT_MS = 60_000;
 
-export type AfcLoginMethod = "afc" | "clave_unica";
 export type AfcFetchOptions = {
   apply: boolean;
   background: boolean;

@@ -103,6 +103,23 @@ function mailReaderValue(bank: BankName, key: "rut" | "paid_with_card_last4"): s
   return (typeof value === "string" || typeof value === "number") && String(value).trim() ? String(value).trim() : null;
 }
 
+/** How the AFC's site is signed in to: its own clave, or ClaveÚnica (RUN, clave and a mailed code). */
+export type AfcLoginMethod = "afc" | "clave_unica";
+
+/**
+ * `"login"` in `cfraser/afc-fetch.json`, which `npm run setup` writes; absent means the AFC's own
+ * clave, as before the key existed. The clave is then the Keychain item of that method:
+ * `nw-tracker-afc`, or `nw-tracker-clave-unica` (account: the RUT in both).
+ */
+export function afcLoginMethod(): AfcLoginMethod {
+  const file = resolveBankConfigPath("afc");
+  if (!fs.existsSync(file)) return "afc";
+  const value = parseJsonWith(z.record(z.string(), z.unknown()), fs.readFileSync(file, "utf8"), file).login;
+  if (value === undefined) return "afc";
+  if (value !== "afc" && value !== "clave_unica") throw new Error(`${file} "login" must be "afc" or "clave_unica", got ${JSON.stringify(value)}.`);
+  return value;
+}
+
 /**
  * The RUT a mailed PDF of this source is locked with (the AFC's cartolas, the employer's payslips).
  * Asked for only when such a PDF arrives; `npm run setup` writes it into every source's file.
