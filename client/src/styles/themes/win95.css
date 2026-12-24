@@ -1394,10 +1394,14 @@
 }
 
 /* Busy: the hourglass over the whole window, and nothing washed out. A frame that waits to be
-   scrolled to, or is held below the fold (the About preview), is not busy. */
-:root[data-theme="win95"]:has(.loadable.is-loading:not([data-deferred], .page-tile--fold-hidden *), [data-block-progress]),
-:root[data-theme="win95"]:has(.loadable.is-loading:not([data-deferred], .page-tile--fold-hidden *), [data-block-progress]) * {
-  cursor: var(--w95-hourglass), wait !important;
+   scrolled to, or is held below the fold (the About preview), is not busy. Only where a mouse
+   shows it: with this rule in force iOS Safari restyles the whole page for every element added, so
+   the charts measuring their labels froze it for up to minutes and it dropped taps meanwhile. */
+@media (hover: hover) and (pointer: fine) {
+  :root[data-theme="win95"]:has(.loadable.is-loading:not([data-deferred], .page-tile--fold-hidden *), [data-block-progress]),
+  :root[data-theme="win95"]:has(.loadable.is-loading:not([data-deferred], .page-tile--fold-hidden *), [data-block-progress]) * {
+    cursor: var(--w95-hourglass), wait !important;
+  }
 }
 
 :root[data-theme="win95"] .loadable.is-loading {
