@@ -10,10 +10,8 @@ import {
 } from "vitest";
 import * as cfraserPaths from "./cfraserPaths.js";
 import {
-  archivedCreditCardStatementPdfFileName,
   assertCcStatementSourcePdfBasename,
   buildCartolaPathsFromParsedPdfEntries,
-  canonicalCcStatementPdfName,
   ccCardLast4FromSourcePdf,
   CcStatementPdfPathError,
   requireCcStatementPdfPath,
@@ -95,10 +93,7 @@ describe("importSyncDocumentFilePath", () => {
     ).toThrow(/missing PDF/);
   });
 
-  it("builds canonical BCI PDF name from period_to", () => {
-    expect(canonicalCcStatementPdfName("26/03/2026", "4343")).toBe(
-      "2026-03-26 estado de cuenta tarjeta 4343.pdf"
-    );
+  it("reads the card from a statement's file name", () => {
     expect(ccCardLast4FromSourcePdf("2026-03-27 estado de cuenta tarjeta 4343.pdf")).toBe(
       "4343"
     );
@@ -107,28 +102,13 @@ describe("importSyncDocumentFilePath", () => {
     ).toBe("4141");
   });
 
-  it("builds archived CC PDF name for CLP and USD rows", () => {
-    expect(
-      archivedCreditCardStatementPdfFileName({
-        period_to: "26/03/2026",
-        card_last4: "4343",
-        currency: "clp",
-      })
-    ).toBe("2026-03-26 estado de cuenta tarjeta 4343.pdf");
-    expect(
-      archivedCreditCardStatementPdfFileName({
-        period_to: "2026-03-26",
-        card_last4: "4141",
-        currency: "usd",
-      })
-    ).toBe("2026-03-26 estado de cuenta tarjeta usd 4141.pdf");
-    // Filed by currency, never by layout: an international statement in euros has no corpus folder.
+  it("files a statement by its currency, never by its layout", () => {
+    // An international statement in euros has no corpus folder.
     expect(() =>
-      archivedCreditCardStatementPdfFileName({
-        period_to: "26/03/2026",
+      assertCcStatementSourcePdfBasename("2026-03-26 estado de cuenta tarjeta usd 4141.pdf", {
         card_last4: "4141",
         currency: "eur",
-        parser_layout: "international_usd",
+        layout: "international_usd",
       })
     ).toThrow(/no folder in the PDF corpus/);
   });

@@ -47,12 +47,12 @@ sys.path.insert(0, str(SCRIPT_DIR))
 
 from cc_statement_pdf_paths import cc_slot_dir  # noqa: E402
 from cc_statement_header import (  # noqa: E402
-    CARD_PRODUCT_LIDER_BCI,
     PARSER_COMPACT,
     PARSER_INTERNATIONAL_USD,
     cc_statement_file_name,
     extract_pdf_text,
     is_international_statement_text,
+    pdftotext_layout_full,
     read_statement_header,
     settle_statement_header,
 )
@@ -266,7 +266,7 @@ def statement_header_of(path: Path, issuer: str) -> tuple[dict | None, bool]:
     """
     (header, international) of a card statement of `issuer`: the fields `cc_statement_file_name`
     names it by, read as the statement parser reads them, so the name it is filed under is the one
-    the parser records. None when the text is not a statement's. An inbox name never dates one.
+    the parser records. None when the text is not a statement's.
     """
     text = peek_pdf_text(path)
     if issuer == ISSUER_BCI:
@@ -274,13 +274,13 @@ def statement_header_of(path: Path, issuer: str) -> tuple[dict | None, bool]:
         # the name on file, so that name cannot disagree with them.
         iso, last4 = peek_bci_lider_meta(text)
         period_to = "/".join(reversed(iso.split("-"))) if iso else ""
-        return {"card_product": CARD_PRODUCT_LIDER_BCI, "period_to": period_to, "card_last4": last4 or ""}, False
+        return {"period_to": period_to, "card_last4": last4 or ""}, False
     if not is_readable_cc_statement_text(text):
         return None, False
     intl = is_international_statement_text(text)
     _pages, body = extract_pdf_text(path, PARSER_INTERNATIONAL_USD if intl else PARSER_COMPACT)
-    header = read_statement_header(body, "")
-    settle_statement_header(header, pdftotext_layout(path) or "", "")
+    header = read_statement_header(body)
+    settle_statement_header(header, pdftotext_layout_full(path))
     return header, intl
 
 
@@ -341,11 +341,13 @@ def organize_credit_card(dry_run: bool) -> tuple[int, list[str]]:
             continue
         try:
             header, intl = statement_header_of(p, issuer)
+            last4 = str((header or {}).get("card_last4") or "")
+            period_to = str((header or {}).get("period_to") or "")
+            file_name = cc_statement_file_name(period_to, intl, last4) if period_to else None
         except Exception as e:  # one unreadable document fails only itself, named
             errors.append(f"{p.name}: its header could not be read ({e.__class__.__name__}: {e})")
             continue
-        last4 = str((header or {}).get("card_last4") or "")
-        if header is None or not (header.get("statement_date") or header.get("period_to")):
+        if file_name is None:
             errors.append(f"{p.name}: no statement date in its text")
             continue
         if not last4:
@@ -355,7 +357,7 @@ def organize_credit_card(dry_run: bool) -> tuple[int, list[str]]:
         if issuer_err:
             errors.append(issuer_err)
             continue
-        dest = cc_slot_dir(CC_DIR, last4, intl) / cc_statement_file_name(header, intl)
+        dest = cc_slot_dir(CC_DIR, last4, intl) / file_name
         if dest.exists():
             move_inbox_duplicate(
                 p,

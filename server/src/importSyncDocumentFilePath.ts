@@ -19,7 +19,7 @@ import {
 import { normalizeCcImportCardLast4 } from "./ccConsolidatedCards.js";
 import { db } from "./db.js";
 import type { ImportSyncDocumentAccount } from "./importSyncDocumentTypes.js";
-import { parseDdMmYyToIso, parsedCartolaPdfFileSchema } from "nw-tracker-contracts";
+import { parsedCartolaPdfFileSchema } from "nw-tracker-contracts";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 
 
@@ -183,13 +183,6 @@ export function ccCardLast4FromSourcePdf(sourcePdf: string): string | null {
   return m?.[1] ?? null;
 }
 
-function periodToIso(periodTo: string | null | undefined): string | null {
-  const t = String(periodTo ?? "").trim();
-  if (!t) return null;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
-  return parseDdMmYyToIso(t);
-}
-
 /** A statement row's currency (its stream's), never its layout: an international statement may bill in any currency. */
 export function ccStatementRowCurrency(row: { currency?: string | null }): string {
   const c = String(row.currency ?? "").trim().toLowerCase();
@@ -223,33 +216,6 @@ export function ccStatementCoverageCurrencies(accountId: number, frame: string):
     )
     .all(accountId) as { currency: string }[];
   return rows.map((r) => r.currency).sort((a, b) => (a === frame ? -1 : b === frame ? 1 : a.localeCompare(b)));
-}
-
-/** Canonical on-disk basename for a CC statement PDF. */
-export function canonicalCcStatementPdfName(
-  periodTo: string | null | undefined,
-  cardLast4: string,
-  opts?: { usd?: boolean }
-): string | null {
-  const iso = periodToIso(periodTo);
-  const last4 = String(cardLast4 ?? "").trim();
-  if (!iso || !/^\d{4}$/.test(last4)) return null;
-  const mid = opts?.usd ? "estado de cuenta tarjeta usd" : "estado de cuenta tarjeta";
-  return `${iso} ${mid} ${last4}.pdf`;
-}
-
-/**
- * Target filename under `cfraser/credit-card-statements/<card>/clp|usd/` after import (aligned with
- * `ingest/python/organize-cfraser-statement-pdfs.py` stems).
- */
-export function archivedCreditCardStatementPdfFileName(
-  row: Record<string, string | undefined>
-): string | null {
-  const iso = periodToIso(String(row.period_to ?? "").trim());
-  const last4 = String(row.card_last4 ?? "").trim();
-  if (!iso || !/^\d{4}$/.test(last4)) return null;
-  const mid = ccStatementFiledAsDollars(row) ? "estado de cuenta tarjeta usd" : "estado de cuenta tarjeta";
-  return `${iso} ${mid} ${last4}.pdf`;
 }
 
 export class CcStatementPdfPathError extends Error {

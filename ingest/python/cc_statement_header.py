@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 import subprocess
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
 from pypdf import PdfReader  # type: ignore
 
@@ -18,7 +18,7 @@ from statement_values import parse_dd_mm_yy_to_iso
 
 PARSER_INTERNATIONAL_USD = "international_usd"
 PARSER_COMPACT = "compact"
-#: `card_product` of a Lider BCI statement, whose file is dated by its period's last day.
+#: `card_product` of a Lider BCI statement.
 CARD_PRODUCT_LIDER_BCI = "LIDER_BCI"
 
 
@@ -49,14 +49,21 @@ def extract_pdf_text(path: Path, parser: str) -> Tuple[List[str], str]:
 
 
 def pdftotext_layout_full(pdf_path: Path) -> str:
+    """The PDF's text as `pdftotext -layout` prints it. A run that fails raises: an empty answer
+    would read as a blank document."""
     try:
         return subprocess.check_output(
             ["pdftotext", "-layout", str(pdf_path), "-"],
             text=True,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
         )
-    except (FileNotFoundError, subprocess.CalledProcessError, OSError):
-        return ""
+    except subprocess.CalledProcessError as e:
+        detail = str(e.stderr or "").strip().splitlines()
+        raise RuntimeError(
+            f"{pdf_path.name}: pdftotext -layout failed (exit {e.returncode}{': ' + detail[-1] if detail else ''})"
+        ) from None
+    except OSError as e:
+        raise RuntimeError(f"{pdf_path.name}: pdftotext -layout could not run ({e})") from None
 
 
 RE_STMT_DATE_CELL = re.compile(r"^(\d{1,2})\s*/\s*(\d{1,2})\s*/\s*(\d{4})$")
@@ -71,13 +78,6 @@ def normalize_statement_date(raw: str) -> str:
         return f"{int(m.group(1)):02d}/{int(m.group(2)):02d}/{m.group(3)}"
     m2 = re.match(r"^(\d{2}/\d{2}/\d{4})$", s)
     return m2.group(1) if m2 else ""
-
-
-def statement_date_from_source_pdf(source_pdf: str) -> str:
-    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})\s", str(source_pdf or "").strip())
-    if not m:
-        return ""
-    return f"{int(m.group(3)):02d}/{int(m.group(2)):02d}/{m.group(1)}"
 
 
 def _date_after_header(full: str, header: str, within: int = 14) -> str:
@@ -100,6 +100,7 @@ def _fill_period_and_pay_by(meta: Dict[str, Any], full: str) -> None:
         return
     lines = [ln.strip() for ln in full.splitlines() if ln.strip()]
     period_dates: List[str] = []
+    pay_by_line: List[str] = []
     for i, ln in enumerate(lines):
         if re.search(r"PER[IÍ]ODO\s+FACTURADO\s+DESDE", ln, re.I):
             inline = re.findall(r"(\d{2}/\d{2}/\d{4})", ln)
@@ -109,7 +110,7 @@ def _fill_period_and_pay_by(meta: Dict[str, Any], full: str) -> None:
                     period_dates.extend(re.findall(r"(\d{2}/\d{2}/\d{4})", lines[j]))
                     break
                 if re.search(r"PAGAR\s+HASTA", lines[j], re.I):
-                    period_dates.extend(re.findall(r"(\d{2}/\d{2}/\d{4})", lines[j]))
+                    pay_by_line = re.findall(r"(\d{2}/\d{2}/\d{4})", lines[j])
                     break
                 m = re.match(r"^(\d{2}/\d{2}/\d{4})$", lines[j])
                 if m:
@@ -120,8 +121,13 @@ def _fill_period_and_pay_by(meta: Dict[str, Any], full: str) -> None:
             meta["period_from"] = period_dates[0]
         if not str(meta.get("period_to") or "").strip():
             meta["period_to"] = period_dates[1]
-    if len(period_dates) >= 3 and not str(meta.get("pay_by") or "").strip():
-        meta["pay_by"] = period_dates[2]
+    if not str(meta.get("pay_by") or "").strip():
+        # Three dates listed under the labels are from, to and pay-by; a «PAGAR HASTA» line's own
+        # date is the pay-by and never stands for a missing period date.
+        if len(period_dates) >= 3:
+            meta["pay_by"] = period_dates[2]
+        elif pay_by_line:
+            meta["pay_by"] = pay_by_line[0]
     if not meta.get("pay_by"):
         m = re.search(r"PAGAR\s+HASTA\s+(\d{2}/\d{2}/\d{4})", full, re.I)
         if m:
@@ -151,8 +157,19 @@ def extract_card_last4(full: str) -> str:
     return m.group(1) if m else ""
 
 
+# A date belongs to the label it follows. These patterns cross lines, so each stops at another
+# date's label: without that, «FECHA ESTADO DE CUENTA» or «PERIODO FACTURADO HASTA <close>» followed
+# by «PAGAR HASTA <date>» read the pay-by as the close.
+RE_STATEMENT_DATE_AFTER_LABEL = re.compile(
+    r"FECHA\s+ESTADO\s+DE\s+CUENTA(?:(?!PAGAR|HASTA|DESDE|PER[IÍ]ODO|VENC)[^\d])*(\d{2}/\d{2}/\d{4})",
+    re.I,
+)
+RE_STATEMENT_DATE_BEFORE_LABEL = re.compile(
+    r"(\d{1,2}\s*/\s*\d{1,2}\s*/\s*\d{4})\s*FECHA\s+ESTADO\s+DE\s+CUENTA", re.I
+)
+RE_OTHER_LABEL_BEFORE_DATE = re.compile(r"(?:HASTA|DESDE|VENCIMIENTO)\s*:?\s*$", re.I)
 RE_PERIOD_PAIR = re.compile(
-    r"PER[IÍ]ODO\s+FACTURADO[^\d]*(\d{2}/\d{2}/\d{4})[^\d]*(\d{2}/\d{2}/\d{4})",
+    r"PER[IÍ]ODO\s+FACTURADO[^\d]*(\d{2}/\d{2}/\d{4})(?:(?!PAGAR)[^\d])*(\d{2}/\d{2}/\d{4})",
     re.I,
 )
 RE_PERIOD_DESDE_HASTA = re.compile(
@@ -185,11 +202,11 @@ def _fill_period_from_glued_text(meta: Dict[str, Any], text: str) -> None:
             meta["pay_by"] = m3.group(1)
 
 
-def read_statement_header(full: str, source_pdf: str) -> Dict[str, str]:
+def read_statement_header(full: str) -> Dict[str, str]:
     """
     The header fields one rendering of the text states: `statement_date`, `period_from`, `period_to`,
-    `pay_by` (DD/MM/YYYY) and `card_last4`, each empty when not read. The pay-by is never taken for
-    the close. A file already named `YYYY-MM-DD …` dates a statement whose text prints no close.
+    `pay_by` (DD/MM/YYYY) and `card_last4`, each empty when not read. Only the text dates a
+    statement, never its file's name, and a date printed as the pay-by is never its close.
     """
     meta: Dict[str, str] = {
         "statement_date": "",
@@ -198,21 +215,14 @@ def read_statement_header(full: str, source_pdf: str) -> Dict[str, str]:
         "pay_by": "",
         "card_last4": extract_card_last4(full),
     }
-    m = re.search(
-        r"FECHA\s+ESTADO\s+DE\s+CUENTA[^\d]*(\d{2}/\d{2}/\d{4})",
-        full,
-        re.I,
-    ) or re.search(r"FECHA\s+ESTADO\s+DE\s+CUENTA\s*(\d{2}/\d{2}/\d{4})", full, re.I)
+    m = RE_STATEMENT_DATE_AFTER_LABEL.search(full)
     if m:
         meta["statement_date"] = normalize_statement_date(m.group(1))
     if not meta["statement_date"]:
-        m = re.search(
-            r"(\d{1,2}\s*/\s*\d{1,2}\s*/\s*\d{4})\s*FECHA\s+ESTADO\s+DE\s+CUENTA",
-            full,
-            re.I,
-        )
-        if m:
-            meta["statement_date"] = normalize_statement_date(m.group(1))
+        for m in RE_STATEMENT_DATE_BEFORE_LABEL.finditer(full):
+            if not RE_OTHER_LABEL_BEFORE_DATE.search(full[: m.start(1)]):
+                meta["statement_date"] = normalize_statement_date(m.group(1))
+                break
     if not meta["statement_date"]:
         m = re.search(
             r"FECHA\s+ESTADO\s+DE\s+CUENTA[\s\n]+(\d{1,2}\s*/\s*\d{1,2}\s*/\s*\d{4})",
@@ -235,8 +245,6 @@ def read_statement_header(full: str, source_pdf: str) -> Dict[str, str]:
         meta["pay_by"] = m.group(1)
     if not meta["statement_date"]:
         meta["statement_date"] = _date_after_header(full, "FECHA ESTADO DE CUENTA")
-    if not meta["statement_date"]:
-        meta["statement_date"] = statement_date_from_source_pdf(source_pdf)
     _fill_period_and_pay_by(meta, full)
     _fill_period_from_glued_text(meta, full)
     return meta
@@ -271,43 +279,33 @@ def reconcile_statement_date_with_period_to(meta: Dict[str, Any]) -> None:
         meta["statement_date"] = pt
 
 
-def settle_statement_header(meta: Dict[str, Any], layout_text: str, source_pdf: str) -> None:
+def settle_statement_header(meta: Dict[str, Any], layout_text: str) -> None:
     """
     Finish a header read from the body text: what `pdftotext -layout` states replaces it (the body
     text often drops or scrambles the inline dates), a missing period follows from the close, and the
     close is the period's last day.
     """
     if str(layout_text or "").strip():
-        for key, value in read_statement_header(layout_text, source_pdf).items():
+        for key, value in read_statement_header(layout_text).items():
             if value.strip():
                 meta[key] = value
     infer_period_from_statement_close_santander(meta)
     reconcile_statement_date_with_period_to(meta)
 
 
-def statement_close_iso(meta: Dict[str, Any]) -> Optional[str]:
-    """The one date a statement's file is named by: its close. Lider BCI's is its period's last
-    day; any other statement's is its statement date, which `settle_statement_header` made that."""
-    if str(meta.get("card_product") or "") == CARD_PRODUCT_LIDER_BCI:
-        pt = parse_dd_mm_yy_to_iso(meta.get("period_to"))
-        if pt:
-            return pt
-    sd = parse_dd_mm_yy_to_iso(meta.get("statement_date"))
-    if sd:
-        return sd
-    return parse_dd_mm_yy_to_iso(meta.get("period_to"))
-
-
-def cc_statement_file_name(meta: Dict[str, Any], usd: bool) -> str:
+def cc_statement_file_name(period_to: object, usd: bool, card_last4: object) -> str:
     """
     The file name of a card statement, peso or dollar: `<close> estado de cuenta tarjeta[ usd]
-    <last4>.pdf`. The only place that builds it. Raises when the header has no close; a header with
-    no card names the file without one, as a statement not yet in a card folder may be.
+    <last4>.pdf`, its close being its period's last day (`period_to`, which a settled header's
+    statement date equals). The only place Python builds it; `ccStatementFileName`
+    (`server/contracts/src/formats/ccStatementFileName.ts`) is the TypeScript side, and both assert
+    `server/contracts/data/ccStatementFileNameCases.json`. Raises when there is no close; a
+    statement whose card was not read is named without one.
     """
-    iso = statement_close_iso(meta)
+    iso = parse_dd_mm_yy_to_iso(period_to)
     if not iso:
-        raise ValueError("a card statement with no close date has no file name")
-    last4 = str(meta.get("card_last4") or "").strip()
+        raise ValueError(f"a card statement has no file name without its close (period_to={period_to!r})")
+    last4 = str(card_last4 or "").strip()
     if last4 and not re.fullmatch(r"\d{4}", last4):
         raise ValueError(f"a card statement's card must be four digits, not {last4!r}")
     kind = "estado de cuenta tarjeta usd" if usd else "estado de cuenta tarjeta"
