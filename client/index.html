@@ -3,6 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0c0f14" />
+    <style>
+      /* Each theme's page colour, painted while the stylesheet is still loading (the build puts its
+         link in the body for that: vite.config.ts). `:where` so the stylesheet's own rules win.
+         themePreference.test.ts holds these to each theme's `--bg`. */
+      :where(html[data-theme="default"]) {
+        color-scheme: dark;
+        background-color: #0c0f14;
+      }
+      :where(html[data-theme="win95"]) {
+        color-scheme: light;
+        background-color: #c0c0c0;
+      }
+    </style>
     <!-- Each theme's faces (src/styles/fonts.css): the ones `APP_THEME_FONTS` of
          src/themePreference.ts loads, which the first render waits for (main.tsx). They have no
          `rel`, so nothing is fetched; the script below makes the stored theme's `preload`, and a
@@ -30,9 +44,12 @@
           // storage blocked: the default
         }
         if (themes.indexOf(theme) === -1) theme = "default";
-        document.documentElement.dataset.theme = theme;
+        var root = document.documentElement;
+        root.dataset.theme = theme;
         var fonts = document.querySelectorAll('link[data-theme-font="' + theme + '"]');
         for (var i = 0; i < fonts.length; i++) fonts[i].rel = "preload";
+        // The browser's chrome (iOS Safari's toolbar) takes the same colour.
+        document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).backgroundColor;
       })();
     </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />

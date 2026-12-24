@@ -24,8 +24,10 @@ function firstPaint(getItem: (key: string) => string | null): { theme: string | 
   const links = fontLinks.map((link) => ({ ...link, rel: "" }));
   vi.stubGlobal("document", {
     documentElement: { dataset },
+    querySelector: () => ({}),
     querySelectorAll: (selector: string) => links.filter((link) => selector === `link[data-theme-font="${link.theme}"]`),
   });
+  vi.stubGlobal("getComputedStyle", () => ({ backgroundColor: "" }));
   vi.stubGlobal("localStorage", { getItem });
   new Function(script)();
   return { theme: dataset.theme, preloaded: links.filter((link) => link.rel === "preload").map((link) => link.file) };
@@ -104,5 +106,26 @@ describe("loadThemeFonts", () => {
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
     vi.useRealTimers();
+  });
+});
+
+/** A theme's stylesheet declarations: `default` is tokens.css, any other its file in themes/. */
+function themeValue(theme: string, property: string): string {
+  const file = theme === "default" ? "./styles/tokens.css" : `./styles/themes/${theme}.css`;
+  const css = readFileSync(new URL(file, import.meta.url), "utf8");
+  const value = css.match(new RegExp(`^\\s*${property}:\\s*([^;]+);`, "m"))?.[1];
+  if (value === undefined) throw new Error(`${file} declares no ${property}`);
+  const alias = value.match(/^var\((--[\w-]+)\)$/)?.[1];
+  return alias ? themeValue(theme, alias) : value;
+}
+
+describe("the inline page colours of index.html", () => {
+  it("are each theme's `--bg` and `color-scheme`", () => {
+    for (const theme of APP_THEMES) {
+      const rule = indexHtml.match(new RegExp(`:where\\(html\\[data-theme="${theme}"\\]\\) \\{([^}]*)\\}`))?.[1];
+      expect(rule, theme).toContain(`background-color: ${themeValue(theme, "--bg")};`);
+      expect(rule, theme).toContain(`color-scheme: ${themeValue(theme, "color-scheme")};`);
+    }
+    expect(indexHtml).toContain(`<meta name="theme-color" content="${themeValue("default", "--bg")}" />`);
   });
 });

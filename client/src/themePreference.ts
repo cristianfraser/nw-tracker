@@ -97,6 +97,9 @@ export function setThemeAttribute(theme: AppTheme): void {
   const switching = root.dataset.theme !== undefined;
   if (switching) root.dataset.themeSwitching = "";
   root.dataset.theme = theme;
+  const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (!themeColor) throw new Error("index.html has no theme-color meta");
+  themeColor.content = getComputedStyle(root).backgroundColor;
   // The second frame's callback runs after the first one is on screen.
   if (switching) requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.themeSwitching));
 }
