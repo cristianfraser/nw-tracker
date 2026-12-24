@@ -366,6 +366,8 @@ describe("runGlobalSyncAll: the Fintual poll", () => {
   beforeEach(() => {
     vi.stubEnv("FINTUAL_EMAIL", "vitest@example.invalid");
     vi.stubEnv("FINTUAL_PASSWORD", "vitest");
+    // Named here, or the poll asks this Mac's own Keychain for it.
+    vi.stubEnv("FINTUAL_COOKIE", "vitest-cookie");
     routes = [
       (url, method) =>
         url === "https://fintual.cl/api/access_tokens" && method === "POST"

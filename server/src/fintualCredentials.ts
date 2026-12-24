@@ -5,6 +5,10 @@
  * under `nw-tracker-fintual-session` / `cookie`, which ingest's `fetch:fintual-session` writes
  * after signing in. A secret is read with `security … -w` on each use and never stored or logged.
  *
+ * A read that is refused or not answered in time is an error, except for the cookie of an
+ * installation whose `.env` holds the sign-in: it asked no Keychain before and needs none, so it goes
+ * on without a cookie and says so in the log.
+ *
  * Off a Mac there is no Keychain and only the environment is read (the hosted demo syncs nothing).
  */
 import { spawnSync } from "node:child_process";
@@ -20,8 +24,14 @@ export type FintualSecurityRun = (args: readonly string[]) => { status: number |
 
 export type FintualCredentialDeps = { env: NodeJS.ProcessEnv; platform: NodeJS.Platform; security: FintualSecurityRun };
 
+/** `security` waits for a person when the Keychain is locked, and this read holds the whole server meanwhile. */
+const SECURITY_TIMEOUT_MS = 5_000;
+
 const realSecurity: FintualSecurityRun = (args) => {
-  const r = spawnSync("security", [...args], { encoding: "utf8" });
+  const r = spawnSync("security", [...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: SECURITY_TIMEOUT_MS, killSignal: "SIGKILL" });
+  if (r.error && "code" in r.error && r.error.code === "ETIMEDOUT") {
+    return { status: null, stdout: "", stderr: `no answer in ${SECURITY_TIMEOUT_MS / 1000} s (is the Keychain locked?)` };
+  }
   if (r.error) throw new Error(`the security command could not run: ${r.error.message}`);
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 };
@@ -39,7 +49,15 @@ function find(deps: FintualCredentialDeps, what: string, args: readonly string[]
 
 /** The session cookie as stored (a bare value, or `name=value` pairs from `.env`); null when there is none. */
 export function fintualSessionCookieValue(deps: FintualCredentialDeps = realDeps()): string | null {
-  return liveEnvText("FINTUAL_COOKIE", deps.env) ?? (find(deps, "the Fintual session", ["-s", COOKIE_ITEM.service, "-a", COOKIE_ITEM.account, "-w"]) || null);
+  const fromEnv = liveEnvText("FINTUAL_COOKIE", deps.env);
+  if (fromEnv !== null) return fromEnv;
+  try {
+    return find(deps, "the Fintual session", ["-s", COOKIE_ITEM.service, "-a", COOKIE_ITEM.account, "-w"]) || null;
+  } catch (err) {
+    if (!liveEnvText("FINTUAL_EMAIL", deps.env) || !liveEnvRaw("FINTUAL_PASSWORD", deps.env)) throw err;
+    console.warn(`Fintual: going on without a session cookie. ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
 }
 
 /**

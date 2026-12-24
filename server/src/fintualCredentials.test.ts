@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fintualLoginCredentials, fintualSessionCookieValue, type FintualCredentialDeps, type FintualSecurityRun } from "./fintualCredentials.js";
 
 /** A Keychain of `service/account → secret`, answering as `security find-generic-password` does. */
@@ -46,6 +46,19 @@ describe("the Fintual poll's secrets", () => {
   it("throws when the Keychain cannot be read, instead of reading it as empty", () => {
     const d: FintualCredentialDeps = { env: {}, platform: "darwin", security: () => ({ status: 36, stdout: "", stderr: "User interaction is not allowed." }) };
     expect(() => fintualSessionCookieValue(d)).toThrow(/could not be read: User interaction is not allowed/);
+  });
+
+  it("goes on without a cookie when the Keychain cannot be read and .env holds the sign-in, as it did before", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const locked: FintualSecurityRun = () => ({ status: null, stdout: "", stderr: "no answer in 5 s" });
+      const env = { FINTUAL_EMAIL: "env@example.com", FINTUAL_PASSWORD: "env-pass" };
+      expect(fintualSessionCookieValue({ env, platform: "darwin", security: locked })).toBeNull();
+      expect(warn.mock.calls.flat().join(" ")).toMatch(/without a session cookie.*no answer in 5 s/);
+      expect(() => fintualSessionCookieValue({ env: { FINTUAL_EMAIL: "env@example.com" }, platform: "darwin", security: locked })).toThrow(/could not be read/);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("signs in with .env's e-mail and password when both are there", () => {
