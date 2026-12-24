@@ -23,6 +23,7 @@ import {
   loanPaymentColumnsFromPaymentRow,
   upsertPropertyAppraisal,
   loanCurrencyClpRate,
+  propertyLegFlowKind,
 } from "./deptoDividendosLedger.js";
 import { createImportedAccount, insertImportedAccount } from "./importedAccounts.js";
 import { InputError } from "./inputError.js";
@@ -55,7 +56,8 @@ export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateRe
   const loan = body.loan ?? null;
   const appraisalCurrency = body.appraisal_currency.trim().toLowerCase();
   const loanCurrency = loan != null ? loan.currency.trim().toLowerCase() : null;
-  for (const code of [appraisalCurrency, loanCurrency]) {
+  const paymentCurrency = loan != null ? loan.payment_currency.trim().toLowerCase() : null;
+  for (const code of [appraisalCurrency, loanCurrency, paymentCurrency]) {
     if (code == null) continue;
     if (!isLoadedCurrency(code)) throw new InputError(`no currency ${code} is on file`);
     if (loanCurrencyClpRate(code, body.opened_on) == null) {
@@ -64,8 +66,10 @@ export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateRe
   }
   requireLoanCoins({ appraisal: body.appraisal }, appraisalCurrency);
   if (loan != null && loanCurrency != null) requireLoanCoins({ balance_loan: loan.balance_loan }, loanCurrency);
+  if (loan != null && paymentCurrency != null) requireLoanCoins({ equity_paid_pay: loan.equity_paid_pay }, paymentCurrency);
   // The opening row is a flow of that day, and every page converts it into the unit asked for.
-  const noRate = coreCurrencyCodes().filter((unit) => convertFlowOrNull(1, HOME_CURRENCY, unit, body.opened_on) == null);
+  const flowCurrency = paymentCurrency ?? HOME_CURRENCY;
+  const noRate = coreCurrencyCodes().filter((unit) => convertFlowOrNull(1, flowCurrency, unit, body.opened_on) == null);
   if (noRate.length > 0) {
     throw new InputError(`no ${noRate.join(", ")} rate is on file on or before ${body.opened_on}: start from a later day`);
   }
@@ -77,7 +81,7 @@ export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateRe
       importKey: propertyAccountImportKey(key),
     });
     upsertPropertyAppraisal(propertyId, body.opened_on, body.appraisal, appraisalCurrency);
-    if (loan == null || loanCurrency == null) return { property_account_id: propertyId, loan_account_id: null };
+    if (loan == null || loanCurrency == null || paymentCurrency == null) return { property_account_id: propertyId, loan_account_id: null };
 
     const loanId = insertImportedAccount({ assetGroupSlug: LOAN_GROUP_SLUG, name: loan.name, importKey: loanAccountImportKey(key) });
     // A loan's place is the liabilities tree, built from the `loan_of` roles.
@@ -98,16 +102,17 @@ export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateRe
     const movementId = insertMovement({
       accountId: propertyId,
       amount: pie.amount_clp,
-      currency: HOME_CURRENCY,
+      currency: paymentCurrency,
       occurredOn: pie.occurred_on,
       note: deptoPaymentHumanNote("property", "pie", true),
+      ...(propertyLegFlowKind(paymentCurrency) ? { flowKind: propertyLegFlowKind(paymentCurrency) } : {}),
     });
     insertLoanPaymentRow({
       movement_id: movementId,
       loan_account_id: loanId,
       leg: "property",
       origin: "manual",
-      ...loanPaymentColumnsFromPaymentRow(pie, loanCurrency),
+      ...loanPaymentColumnsFromPaymentRow(pie, loanCurrency, paymentCurrency),
     });
     return { property_account_id: propertyId, loan_account_id: loanId };
   })();

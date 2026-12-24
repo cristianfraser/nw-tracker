@@ -465,6 +465,7 @@ paths:
   matcher of a loan that has none declared, on card lines only. Never read a lender's name from a merchant at runtime.
 - **A link says who was paid, never the cuota's split**: principal, interest and insurance are only what the lender
   states (`loan_payments`). A tied line with no cuota waits for its detail; nothing derives a ledger row from it.
+  The nightly check fails only for a loan whose cuotas a lender import writes; one kept by hand gets a notice.
 - **A lender document on an install with no loan is a 422 (`undeclared_account`)**, and the receipts step is a skip
   where `metlife-fetch.json` is absent: an install with no property must run every poll clean.
 

@@ -32,6 +32,7 @@ import {
 import {
   deptoMortgageBalanceClpBySnapshotDates,
   deptoLedgerClpRatesOnOrBefore,
+  paymentAmountInPesos,
   deptoMortgageCloseClpBySnapshotDates,
   deptoPropertyCloseClpBySnapshotDates,
   type DeptoMortgageSheetRow,
@@ -478,12 +479,13 @@ function propertyDeptoClpSeriesBySnapshotDate(
   let lastRestanteClp: number | null = null;
   for (const d of dateStrsAsc) {
     for (let row = sorted[j]; row !== undefined && row.occurred_on <= d; row = sorted[j]) {
+      // The row's figures are in its payment currency; this series is pesos, each at the row's day.
+      const pesos = (v: number): number => paymentAmountInPesos(v, row.payment_currency, row.occurred_on);
       const vn = row.valor_neto_clp;
-      if (vn != null && Number.isFinite(vn)) lastValor = vn;
-      const pa = row.pago_acumulado_clp;
-      if (pa != null && Number.isFinite(pa)) lastPagoAcum = pa;
+      if (vn != null && Number.isFinite(vn)) lastValor = pesos(vn);
+      lastPagoAcum = (lastPagoAcum ?? 0) + pesos(row.pago_clp);
       const rc = row.restante_clp;
-      if (rc != null && Number.isFinite(rc)) lastRestanteClp = rc;
+      if (rc != null && Number.isFinite(rc)) lastRestanteClp = pesos(rc);
       j++;
     }
     if (lastValor != null) valorNetoByDate.set(d, lastValor);
@@ -515,7 +517,7 @@ export function propertyPagoAcumuladoInUnitByDate(
   for (const d of dateStrsAsc) {
     while (j < sorted.length && sorted[j]!.occurred_on <= d) {
       const row = sorted[j]!;
-      cum = (cum ?? 0) + convertFlow(row.pago_clp, "clp", unit, row.occurred_on);
+      cum = (cum ?? 0) + convertFlow(row.pago_clp, row.payment_currency, unit, row.occurred_on);
       j++;
     }
     if (cum != null) out.set(d, cum);

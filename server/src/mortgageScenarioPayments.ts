@@ -7,7 +7,7 @@ import {
   type DeptoPaymentScenarioTerm,
   isDeptoMortgagePaymentCuota,
 } from "./deptoDividendosLedger.js";
-import { loanCurrencyClpRate } from "./deptoDividendosLedger.js";
+import { loanToPaymentRate, roundToPaymentCoin } from "./deptoDividendosLedger.js";
 
 /** Model annual rate (4,95%) — monthly = /12/100. */
 const DEFAULT_ANNUAL_RATE = 0.0495;
@@ -132,12 +132,12 @@ function scenarioCellAtScheduleUf(
   term: DeptoPaymentScenarioTerm,
   paymentUf: number | null,
   scheduleYmd: string,
-  loanCurrency: string
+  currencies: { loan_currency: string; payment_currency: string }
 ): DeptoPaymentScenarioCell {
-  const ufClpDay = loanCurrencyClpRate(loanCurrency, scheduleYmd);
+  const ufClpDay = loanToPaymentRate(currencies.loan_currency, currencies.payment_currency, scheduleYmd);
   const paymentClp =
     paymentUf != null && ufClpDay != null && Number.isFinite(ufClpDay)
-      ? Math.round(paymentUf * ufClpDay)
+      ? roundToPaymentCoin(paymentUf * ufClpDay, currencies.payment_currency)
       : null;
   return { term, payment_uf: paymentUf, payment_clp: paymentClp };
 }
@@ -158,7 +158,7 @@ function scenarioCell(
       paymentUf = computeMortgageScenarioPaymentUf(bal, plazo, paymentNum, insuranceUfFromRow(sheetRow));
     }
   }
-  return scenarioCellAtScheduleUf(term, paymentUf, scheduleYmd, sheetRow.loan_currency);
+  return scenarioCellAtScheduleUf(term, paymentUf, scheduleYmd, sheetRow);
 }
 
 /**
@@ -166,7 +166,7 @@ function scenarioCell(
  * next row carries the last paid cuota's máxima, assumed to hold until the end of the loan.
  */
 function maxScenarioCell(sheetRow: DeptoMortgageSheetRow, scheduleYmd: string): DeptoPaymentScenarioCell {
-  return scenarioCellAtScheduleUf("max", sheetRow.max_uf, scheduleYmd, sheetRow.loan_currency);
+  return scenarioCellAtScheduleUf("max", sheetRow.max_uf, scheduleYmd, sheetRow);
 }
 
 function buildScenarioRow(
@@ -186,6 +186,7 @@ function buildScenarioRow(
     occurred_on: scheduleYmd,
     cuota: cuotaLabel,
     loan_currency: sheetRow.loan_currency,
+    payment_currency: sheetRow.payment_currency,
     min_payment_uf: minCell.payment_uf,
     min_payment_clp: minCell.payment_clp,
     scenarios: scenarios.filter((s) => s.term !== 30),
@@ -248,8 +249,8 @@ export function buildDeptoPaymentScenarioRows(
     { isNext: true }
   );
   if (quote != null && quote.cuota === nextCuotaNum) {
-    const min = scenarioCellAtScheduleUf(30, quote.min_uf, nextScheduleYmd, lastPaid.loan_currency);
-    const max = scenarioCellAtScheduleUf("max", quote.max_uf, nextScheduleYmd, lastPaid.loan_currency);
+    const min = scenarioCellAtScheduleUf(30, quote.min_uf, nextScheduleYmd, lastPaid);
+    const max = scenarioCellAtScheduleUf("max", quote.max_uf, nextScheduleYmd, lastPaid);
     return [
       ...historical,
       {

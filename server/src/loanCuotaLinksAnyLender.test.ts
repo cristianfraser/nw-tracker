@@ -43,6 +43,8 @@ describe("a mortgage at any lender, added by hand", () => {
   let secondPropertyId = 0;
   let secondLoanId = 0;
   let bareProperty = 0;
+  let dollarPropertyId = 0;
+  let dollarLoanId = 0;
   const insertedUf: string[] = [];
 
   const call = async <T>(method: string, path: string, body?: unknown): Promise<{ status: number; json: T }> => {
@@ -112,6 +114,8 @@ describe("a mortgage at any lender, added by hand", () => {
     // A flow is read in every display unit: the opening day needs a rate for each.
     db.prepare(`INSERT INTO fx_daily (date, clp_per_usd) VALUES (?, 400)`).run(RATES_DAY);
     db.prepare(`INSERT INTO eur_daily (date, clp_per_eur) VALUES (?, 440)`).run(RATES_DAY);
+    // A dollar flow read in euros goes through the pair itself.
+    db.prepare(`INSERT INTO fx_rates (base, quote, date, mid, source) VALUES ('eur', 'usd', ?, 1.1, 'vitest')`).run(RATES_DAY);
     // The cuotas the bank already shows, before the app knows of any property.
     await importDebits("vitest-lcl-1.xlsx", "1994-03-15", [
       { date: "1994-02-10", text: `${CUOTA_TEXT} 000101`, amount: 700_000 },
@@ -126,7 +130,7 @@ describe("a mortgage at any lender, added by hand", () => {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     if (skip) return;
-    for (const id of [propertyId, loanId, secondPropertyId, secondLoanId, bareProperty].filter((x) => x > 0)) {
+    for (const id of [propertyId, loanId, secondPropertyId, secondLoanId, bareProperty, dollarPropertyId, dollarLoanId].filter((x) => x > 0)) {
       db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(id);
       db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(id);
       db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
@@ -135,6 +139,7 @@ describe("a mortgage at any lender, added by hand", () => {
     for (const d of insertedUf) db.prepare(`DELETE FROM uf_daily WHERE date = ?`).run(d);
     db.prepare(`DELETE FROM fx_daily WHERE date IN (?, ?)`).run(RATES_DAY, DOLLAR_MOVES_DAY);
     db.prepare(`DELETE FROM eur_daily WHERE date = ?`).run(RATES_DAY);
+    db.prepare(`DELETE FROM fx_rates WHERE date = ? AND source = 'vitest'`).run(RATES_DAY);
     clearAggregationCache();
   });
 
@@ -157,7 +162,7 @@ describe("a mortgage at any lender, added by hand", () => {
       opened_on: "1994-01-10",
       appraisal_currency: "uf",
       appraisal: 5000,
-      loan: { name: "Banco Vitest LCL", currency: "uf", balance_loan: 4000, equity_paid_pay: 30_000_000 },
+      loan: { name: "Banco Vitest LCL", currency: "uf", payment_currency: "clp", balance_loan: 4000, equity_paid_pay: 30_000_000 },
     });
     expect(made.status, JSON.stringify(made.json)).toBe(201);
     propertyId = made.json.property_account_id;
@@ -283,7 +288,7 @@ describe("a mortgage at any lender, added by hand", () => {
       // Valued in dollars, with a loan stated in pesos: neither currency is the UF.
       appraisal_currency: "usd",
       appraisal: 100_000,
-      loan: { name: "Otro Banco Vitest LCL", currency: "clp", balance_loan: 30_000_000, equity_paid_pay: 10_000_000 },
+      loan: { name: "Otro Banco Vitest LCL", currency: "clp", payment_currency: "clp", balance_loan: 30_000_000, equity_paid_pay: 10_000_000 },
     });
     expect(second.status, JSON.stringify(second.json)).toBe(201);
     secondPropertyId = second.json.property_account_id;
@@ -416,11 +421,11 @@ describe("a mortgage at any lender, added by hand", () => {
       ["1994-04-11", 400_000],
       ["1994-05-10", 400_000],
     ]);
-    // The nightly check holds a tied debit to a deadline: with no detail entered it fails the step
-    // (April's debit is already older than the days the check looks back).
+    // Nobody imports this loan's cuotas, so a debit past its deadline is a notice of the nightly
+    // check, never a failure (April's is already older than the days the check looks back).
     const nightly = checkMortgageCardMatches("1994-05-30");
-    expect(nightly.ok).toBe(false);
-    expect(nightly.report.filter((line) => line.includes(PESO_LOAN_TEXT) && line.includes("no cuota in the ledger")).length).toBe(1);
+    expect(nightly.ok).toBe(true);
+    expect((nightly.notices ?? []).filter((line) => line.includes(PESO_LOAN_TEXT)).length).toBe(1);
 
     // The detail of April's cuota, typed from the lender's statement, in the loan's own pesos.
     const logged = await call<unknown>("POST", `${path}/mortgage-payments`, {
@@ -439,5 +444,63 @@ describe("a mortgage at any lender, added by hand", () => {
     const after = mortgageCardMatches(secondLoanId);
     expect(after.payments.map((p) => [p.cuota, p.status, p.line?.amount_clp])).toEqual([["1", "matched", 400_000]]);
     expect(after.unmatched_lines.map((l) => l.date)).toEqual(["1994-05-10"]);
+  }, 60_000);
+
+  it("a dollar loan paid in dollars: every figure in its own currency, valued in pesos at each day's rate", async () => {
+    if (skip) return;
+    const made = await call<PropertyCreateResponse>("POST", "/api/real-estate/properties", {
+      name: "Vitest LCL Condo",
+      opened_on: "1994-01-10",
+      appraisal_currency: "usd",
+      appraisal: 200_000,
+      loan: { name: "Vitest LCL Bank", currency: "usd", payment_currency: "usd", balance_loan: 150_000, equity_paid_pay: 50_000 },
+    });
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
+    dollarPropertyId = made.json.property_account_id;
+    dollarLoanId = made.json.loan_account_id ?? 0;
+    clearAggregationCache();
+    expect(
+      loadDeptoLedgerForProperty(dollarPropertyId).map((r) => [r.loan_currency, r.payment_currency, r.pago_clp, r.restante_clp, r.uf_clp_day])
+    ).toEqual([["usd", "usd", 50_000, 150_000, 1]]);
+    // 400 pesos a dollar on the opening day.
+    expect(deptoAccountMarkClpAtYmd(dollarLoanId, "1994-01-10")?.value_clp).toBe(60_000_000);
+    expect(deptoAccountMarkClpAtYmd(dollarPropertyId, "1994-01-10")?.value_clp).toBe(20_000_000);
+
+    // A cuota with cents, as a dollar lender states it.
+    const logged = await call<unknown>("POST", `/api/accounts/${dollarLoanId}/mortgage-payments`, {
+      occurred_on: "1994-03-10",
+      pago_pay: 1200.5,
+      interes_pay: 700.25,
+      incendio_pay: 10,
+      desgravamen_pay: 5.25,
+      cuota: "1",
+      min_loan: 1200.5,
+      credito_restante_loan: 149_515,
+    });
+    expect(logged.status, JSON.stringify(logged.json)).toBe(201);
+    clearAggregationCache();
+    const cuota = loadDeptoLedgerForProperty(dollarPropertyId).find((r) => r.cuota === "1")!;
+    expect([cuota.pago_clp, cuota.interes_clp, cuota.amortizacion_clp, cuota.credito_restante_uf]).toEqual([1200.5, 700.25, 485, 149_515]);
+    const stored = db
+      .prepare(`SELECT m.currency, m.amount_minor, p.principal_minor, p.interest_minor FROM loan_payments p JOIN movements m ON m.id = p.movement_id WHERE p.loan_account_id = ? AND p.cuota = '1' AND p.leg = 'loan'`)
+      .get(dollarLoanId) as { currency: string; amount_minor: number; principal_minor: number; interest_minor: number };
+    expect(stored).toEqual({ currency: "usd", amount_minor: 120_050, principal_minor: 48_500, interest_minor: 70_025 });
+    // 420 pesos a dollar from March on.
+    expect(deptoAccountMarkClpAtYmd(dollarLoanId, "1994-03-10")?.value_clp).toBe(149_515 * 420);
+    for (const path of [
+      `/api/accounts/${dollarLoanId}/detail-bundle`,
+      `/api/accounts/${dollarPropertyId}/detail-bundle`,
+      `/api/accounts/${dollarLoanId}/detail-bundle?unit=usd`,
+      "/api/flows/expenses/real-estate",
+      "/api/portfolio-groups/real_estate/real-estate-glance",
+      "/api/portfolio-groups/liabilities_mortgage/mortgage-glance",
+      "/api/dashboard/page-bundle",
+      "/api/flows/overview",
+    ]) {
+      const res = await fetch(`${base}${path}`);
+      expect(res.status, `${path}: ${(await res.text()).slice(0, 300)}`).toBe(200);
+    }
+    // A loan kept by hand never fails the nightly check, whatever it is paid in.
+    expect(checkMortgageCardMatches("1994-03-20").ok).toBe(true);
   }, 60_000);
 });

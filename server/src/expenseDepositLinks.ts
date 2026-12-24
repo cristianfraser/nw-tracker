@@ -162,6 +162,9 @@ export function mortgageLenderMerchantSqlPrefilter(column: string): { sql: strin
 }
 
 export function isRegularMortgageCuotaSheetRow(row: DeptoMortgageSheetRow): boolean {
+  // The link that splits a bank line into saving and cost stores pesos (`flow_links`): a cuota
+  // charged in another currency is not paired with its bank line, which stays a whole expense.
+  if (!isHomeCurrency(row.payment_currency)) return false;
   const cuota = String(row.cuota).trim();
   if (!cuota || /^prepago\b/i.test(cuota) || /^pie\b/i.test(cuota)) return false;
   const amort =

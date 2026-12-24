@@ -1,5 +1,5 @@
 import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
-import { loanCurrencyClpRate } from "./deptoDividendosLedger.js";
+import { loanToPaymentRate } from "./deptoDividendosLedger.js";
 
 export const MORTGAGE_ANNUAL_RATE = 0.0495;
 export const MORTGAGE_NOMINAL_RATE_PCT = 4.95;
@@ -19,7 +19,7 @@ export type MortgageAnalyticsMeta = {
 
 function ufClpDayForRow(row: DeptoMortgageSheetRow): number | null {
   if (row.uf_clp_day != null && Number.isFinite(row.uf_clp_day)) return row.uf_clp_day;
-  return loanCurrencyClpRate(row.loan_currency, row.occurred_on);
+  return loanToPaymentRate(row.loan_currency, row.payment_currency, row.occurred_on);
 }
 
 function numericCuota(cuota: string): number | null {

@@ -85,7 +85,7 @@ export function editMortgagePaymentMinimum(loanAccountId: number, cuota: string,
         amortizacion_ext_clp: null,
         credito_restante_uf: need(row.credito_restante_uf, "balance after"),
       });
-      return loanPaymentColumnsFromPaymentRow(sheetRowToPaymentRow(computed.sheet), computed.sheet.loan_currency);
+      return loanPaymentColumnsFromPaymentRow(sheetRowToPaymentRow(computed.sheet), computed.sheet.loan_currency, computed.sheet.payment_currency);
     };
     const current = splitFor(loanLeg.min_payment);
     if (current.principal === loanLeg.principal && current.extra_principal === loanLeg.extra_principal) {

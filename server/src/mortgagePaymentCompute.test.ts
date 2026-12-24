@@ -16,6 +16,7 @@ function basePrior(overrides: Partial<DeptoMortgageSheetRow> = {}): DeptoMortgag
   return {
     cuota: "27",
     loan_currency: "uf",
+    payment_currency: "clp",
     occurred_on: "2026-05-11",
     pago_clp: 3212395,
     pago_uf: 79.7641,

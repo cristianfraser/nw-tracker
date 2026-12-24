@@ -1,8 +1,8 @@
 import { minorAmountSql } from "./moneySql.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
-import { isLoadedCurrency, toMinorIn } from "./displayUnits.js";
-import { storedPairRate, storedPairRatesOnOrBefore } from "./rates.js";
+import { fromMinorIn, isLoadedCurrency, roundToMinorIn, toMinorIn } from "./displayUnits.js";
+import { convertFlow, storedPairRate, storedPairRatesOnOrBefore } from "./rates.js";
 
 /**
  * One payment / capital row as the bank states it: the pesos paid and their parts, the balance
@@ -43,6 +43,8 @@ export type DeptoPaymentScenarioCell = {
 export type DeptoPaymentScenarioRow = {
   /** The loan's currency: what the `_uf` figures are in. */
   loan_currency: string;
+  /** The payments' currency: what the `_clp` figures are in. */
+  payment_currency: string;
   /** Schedule date (day 11 of month), not the bank payment date. */
   occurred_on: string;
   cuota: string;
@@ -72,6 +74,8 @@ export type DeptoMortgageSheetRow = {
    * fields are the payment currency, pesos.
    */
   loan_currency: string;
+  /** The currency the payment was charged in (`loan_payments.payment_currency`): what every `_clp` field is in. */
+  payment_currency: string;
   /**
    * The appraisal the row's `valor_vivienda_uf` was converted from, when the property is valued in
    * another currency than its loan: its value in the loan currency then moves with the two rates,
@@ -133,6 +137,8 @@ export type DeptoMortgageSheetRow = {
 export type DeptoMortgageCsvMeta = {
   /** The loan's currency: what the `_uf` figures are in. */
   loan_currency: string;
+  /** The payments' currency: what the `_clp` figures are in. */
+  payment_currency: string;
   valor_vivienda_uf: number | null;
   hipoteca_tras_pie_uf: number | null;
   pie_clp: number | null;
@@ -417,15 +423,45 @@ export type LoanPaymentColumns = Omit<LoanPaymentRow, "movement_id" | "loan_acco
 export const DEPTO_LOAN_CURRENCY: string = "uf";
 export const DEPTO_PAYMENT_CURRENCY: string = HOME_CURRENCY;
 
-/** Fail fast: a loan is stated in a currency on file and its payments are charged in pesos. */
+/** Fail fast: a loan is stated, and its payments charged, in currencies on file. */
 export function assertDeptoLoanPaymentCurrencies(
   row: Pick<LoanPaymentRow, "movement_id" | "loan_currency" | "payment_currency">
 ): void {
-  if (!isLoadedCurrency(row.loan_currency) || row.payment_currency !== DEPTO_PAYMENT_CURRENCY) {
+  if (!isLoadedCurrency(row.loan_currency) || !isLoadedCurrency(row.payment_currency)) {
     throw new Error(
-      `loan_payments row ${row.movement_id}: the depto ledger reads a loan in a currency on file paid in pesos, got loan ${row.loan_currency} / payment ${row.payment_currency}`
+      `loan_payments row ${row.movement_id}: no currency on file for loan ${row.loan_currency} / payment ${row.payment_currency}`
     );
   }
+}
+
+/** A computed figure in the payment currency, to that currency's coin (a whole peso, a cent). */
+export function roundToPaymentCoin(value: number, paymentCurrency: string): number {
+  return fromMinorIn(roundToMinorIn(value, paymentCurrency), paymentCurrency);
+}
+
+/**
+ * Units of the payment currency per unit of the loan currency on or before `ymd`, through each
+ * one's stored peso rate (1 when they are the same currency); null when a rate is missing.
+ */
+export function loanToPaymentRate(loanCurrency: string, paymentCurrency: string, ymd: string): number | null {
+  if (loanCurrency === paymentCurrency) return 1;
+  const from = loanCurrencyClpRate(loanCurrency, ymd);
+  const to = loanCurrencyClpRate(paymentCurrency, ymd);
+  if (from == null || to == null || !(to > 0)) return null;
+  return from / to;
+}
+
+/** An amount of a payment (a flow of its day) in pesos, at that day's stored rate. */
+export function paymentAmountInPesos(amount: number, paymentCurrency: string, ymd: string): number {
+  if (paymentCurrency === DEPTO_PAYMENT_CURRENCY) return amount;
+  return convertFlow(amount, paymentCurrency, DEPTO_PAYMENT_CURRENCY, ymd);
+}
+
+/** The currency a ledger's payments are charged in (every row's: the loader holds them to one). */
+export function deptoLedgerPaymentCurrency(ledger: readonly DeptoMortgageSheetRow[]): string {
+  const first = ledger[0];
+  if (!first) throw new Error("depto ledger: an empty ledger has no payment currency");
+  return first.payment_currency;
 }
 
 /**
@@ -523,16 +559,17 @@ export function insertLoanPaymentRow(row: LoanPaymentRow): void {
 /** `loan_payments` columns for a depto payment row (shared by manual entry, recompute, and demo data). */
 export function loanPaymentColumnsFromPaymentRow(
   r: DeptoDividendosPaymentRow,
-  loanCurrency: string = DEPTO_LOAN_CURRENCY
+  loanCurrency: string = DEPTO_LOAN_CURRENCY,
+  paymentCurrency: string = DEPTO_PAYMENT_CURRENCY
 ): LoanPaymentColumns {
-  const peso = (v: number | null | undefined) => (v != null ? Math.round(v) : null);
+  const peso = (v: number | null | undefined) => (v != null ? roundToPaymentCoin(v, paymentCurrency) : null);
   return {
     cuota: r.cuota,
     loan_currency: loanCurrency,
     balance_after: r.credito_restante_uf ?? null,
     min_payment: r.min_uf ?? null,
     max_payment: r.max_uf ?? null,
-    payment_currency: DEPTO_PAYMENT_CURRENCY,
+    payment_currency: paymentCurrency,
     principal: peso(r.amortizacion_clp),
     extra_principal: peso(r.amortizacion_ext_clp),
     interest: peso(r.interes_clp),
@@ -606,7 +643,7 @@ export function mortgageSheetPaymentEventsThroughDate(
     if (!isDeptoMortgagePaymentCuota(r.cuota)) continue;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r.occurred_on)) continue;
     if (r.occurred_on > asOf) continue;
-    out.push({ occurred_on: r.occurred_on, pago_clp: Math.abs(r.pago_clp) });
+    out.push({ occurred_on: r.occurred_on, pago_clp: paymentAmountInPesos(Math.abs(r.pago_clp), r.payment_currency, r.occurred_on) });
   }
   return out;
 }
@@ -624,16 +661,16 @@ export function deptoPropertyPaymentEventsThroughDate(
   for (const r of ledger) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r.occurred_on)) continue;
     if (r.occurred_on > asOf) continue;
-    out.push({ occurred_on: r.occurred_on, pago_clp: Math.abs(r.pago_clp) });
+    out.push({ occurred_on: r.occurred_on, pago_clp: paymentAmountInPesos(Math.abs(r.pago_clp), r.payment_currency, r.occurred_on) });
   }
   return out;
 }
 
 /** UF día for display — always from `uf_daily`, never the duplicated sheet column. */
-export function enrichDeptoRowsUfClpFromDb<T extends { occurred_on: string; uf_clp_day: number | null; loan_currency: string }>(
-  rows: readonly T[]
-): T[] {
-  return rows.map((r) => ({ ...r, uf_clp_day: loanCurrencyClpRate(r.loan_currency, r.occurred_on) }));
+export function enrichDeptoRowsUfClpFromDb<
+  T extends { occurred_on: string; uf_clp_day: number | null; loan_currency: string; payment_currency: string },
+>(rows: readonly T[]): T[] {
+  return rows.map((r) => ({ ...r, uf_clp_day: loanToPaymentRate(r.loan_currency, r.payment_currency, r.occurred_on) }));
 }
 
 export function mortgageMetaFromSheetRows(rows: DeptoMortgageSheetRow[]): DeptoMortgageCsvMeta {
@@ -645,6 +682,7 @@ export function mortgageMetaFromSheetRows(rows: DeptoMortgageSheetRow[]): DeptoM
     null;
   return {
     loan_currency: deptoLedgerLoanCurrency(rows),
+    payment_currency: deptoLedgerPaymentCurrency(rows),
     valor_vivienda_uf: valorViviendaUf,
     hipoteca_tras_pie_uf: pie?.credito_restante_uf ?? null,
     pie_clp: pie?.pago_clp ?? null,
@@ -690,6 +728,14 @@ export function firstDeptoPropertyOwnershipYmd(
     if (/^\d{4}-\d{2}-\d{2}$/.test(r.occurred_on)) return r.occurred_on;
   }
   return firstDeptoMortgagePaymentYmd(ledger);
+}
+
+/**
+ * The flow kind of a payment's property leg: none in pesos, whose sign says money came in; in any
+ * other currency the amount is unsigned and the kind states the direction (`movementTransfer.ts`).
+ */
+export function propertyLegFlowKind(paymentCurrency: string): "deposit" | undefined {
+  return paymentCurrency === DEPTO_PAYMENT_CURRENCY ? undefined : "deposit";
 }
 
 export function mortgageFlowKindFromCuota(

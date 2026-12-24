@@ -69,7 +69,7 @@ import {
 import { getBenchmark } from "./benchmarkLevels.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
-import { isDeptoPieCuota, isDeptoPrepagoCuota } from "./deptoDividendosLedger.js";
+import { isDeptoPieCuota, isDeptoPrepagoCuota, loanToPaymentRate } from "./deptoDividendosLedger.js";
 import { deptoLedgerForAccount } from "./deptoLedgerFromMovements.js";
 import { currencyMinorDigits, currencySmallestCoin } from "./displayUnits.js";
 import {
@@ -82,7 +82,7 @@ import { mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
 import { MORTGAGE_MINIMUM_TERM_CUOTAS } from "./mortgageScenarioPayments.js";
 import { mortgageUsualPace, usualPacePaymentsLoan } from "./mortgageUsualPace.js";
-import { convertFlow, storedPairRate, type TsUnit } from "./rates.js";
+import { convertFlow, type TsUnit } from "./rates.js";
 import { convertValue } from "./valueConvert.js";
 
 /** The payments list's benchmark until the page asks for another (as «Prepagos vs invertir» did). */
@@ -852,7 +852,8 @@ export function deptoProjection(args: {
 
   const usualPaymentLoan = usualPacePaymentsLoan(usualPace, 1)[0];
   if (usualPaymentLoan == null) throw new Error("depto glance: a paid-off loan has a next cuota");
-  const payRate = storedPairRate(loanCurrency, lastCuota.payment_currency, next.occurred_on);
+  const payRateMid = loanToPaymentRate(loanCurrency, lastCuota.payment_currency, next.occurred_on);
+  const payRate = payRateMid == null ? null : { mid: payRateMid };
   if (payRate == null) throw new Error(`depto glance: no ${loanCurrency}→${lastCuota.payment_currency} rate on or before ${next.occurred_on}`);
   const payCoin = 10 ** currencyMinorDigits(lastCuota.payment_currency);
   type Term = DeptoProjectionDto["terms"][number];

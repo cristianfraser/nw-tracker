@@ -640,7 +640,7 @@ export function paidEvents(
             key: `paid|mortgage|${loanAccountId}|${row.cuota}|${row.occurred_on}`,
             kind: "mortgage",
             date: row.occurred_on,
-            amount: { value: row.pago_clp, currency: HOME_CURRENCY },
+            amount: { value: row.pago_clp, currency: row.payment_currency },
             name: mortgagePaymentName(propertyAccountId, loanAccountId),
             detail: cuota == null ? { kind: "text", text: row.cuota } : { kind: "cuota", n: cuota, count: null },
             route_path: accountRoutePath(loanAccountId),

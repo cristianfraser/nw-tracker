@@ -1,5 +1,6 @@
 import { minorAmountSql } from "./moneySql.js";
 import { levelInUnit } from "./benchmarkComparison.js";
+import { paymentAmountInPesos } from "./deptoDividendosLedger.js";
 import { benchmarkLevelSeries, type BenchmarkRow } from "./benchmarkLevels.js";
 import { chileCalendarAddDays, chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
@@ -116,9 +117,8 @@ export function listMortgageExtraPayments(accountId: number): ExtraPayment[] {
   }[];
   const out: ExtraPayment[] = [];
   for (const r of rows) {
-    if (r.payment_currency !== "clp") { // convention-ok: a mortgage cuota is paid in pesos (loan_payments)
-      throw new Error(`mortgage payment ${r.cuota} (movement ${r.movement_id}): parts in ${r.payment_currency}, expected pesos`);
-    }
+    // The comparison runs in pesos: a payment charged in another currency converts at its own day.
+    const pesos = (v: number): number => paymentAmountInPesos(v, r.payment_currency, r.date);
     const amortization = r.amortizacion_ext_clp ?? 0;
     if (r.flow_kind === "prepago_parcial_hipotecario") {
       // A prepago outside a cuota: its principal and the bank's prepayment charge are what prepaying
@@ -140,11 +140,11 @@ export function listMortgageExtraPayments(accountId: number): ExtraPayment[] {
       const principal = (r.amortizacion_clp ?? 0) + amortization;
       const extra = principal + (r.prepayment_charge_clp ?? 0);
       if (!(extra > 0)) continue;
-      out.push({ date: r.date, cuota: r.cuota, extra_clp: extra, amortization_clp: principal });
+      out.push({ date: r.date, cuota: r.cuota, extra_clp: pesos(extra), amortization_clp: pesos(principal) });
       continue;
     }
     if (!(amortization > 0)) continue;
-    out.push({ date: r.date, cuota: r.cuota, extra_clp: amortization, amortization_clp: amortization });
+    out.push({ date: r.date, cuota: r.cuota, extra_clp: pesos(amortization), amortization_clp: pesos(amortization) });
   }
   return out;
 }

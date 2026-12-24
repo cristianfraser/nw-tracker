@@ -44,7 +44,7 @@ import type {
 import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
 import { nextMismatchStreak, settleDifference } from "./differenceStreak.js";
-import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
+import { DEPTO_LOAN_CURRENCY, DEPTO_PAYMENT_CURRENCY, type DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { storedPairRate } from "./rates.js";
 import { IngestConflict, IngestRefusal } from "./ingestReceiver.js";
@@ -273,6 +273,14 @@ export function applyMortgageLenderStatement(payload: Payload): MortgageLenderSt
     }
 
     let ledger = deptoLedgerForLoan(loanId);
+    // This lender states its balances in UF and its charges in pesos: a loan on file in other currencies is not its.
+    const other = ledger.find((r) => r.loan_currency !== DEPTO_LOAN_CURRENCY || r.payment_currency !== DEPTO_PAYMENT_CURRENCY);
+    if (other) {
+      throw new IngestRefusal(
+        "unsupported_currency",
+        `mortgage.lender_statement: the loan on file is in ${other.loan_currency}/${other.payment_currency}, the statement in ${DEPTO_LOAN_CURRENCY}/${DEPTO_PAYMENT_CURRENCY}`
+      );
+    }
     const readYmd = chileWallClockAt(new Date(payload.read_at)).ymd;
     const paidRows = payload.history.filter((h) => h.status === "paid").sort((a, b) => a.cuota - b.cuota);
     // The cuota the stated balance follows. Right after a payment the portal blanks the credit's

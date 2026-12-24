@@ -44,7 +44,9 @@ const positive = (key: string) => z.number({ error: `${key} is required` }).posi
  * (`appraisal_currency`), and `loan.balance_loan` what is owed that day in the currency the loan is
  * stated in (`loan.currency`): the two need not be the same, and neither is special (UF, pesos,
  * dollars, euros). `equity_paid_pay` is what the person has paid into the property up to that day
- * (the down payment, and the capital paid since), in pesos.
+ * (the down payment, and the capital paid since), in the currency the loan's payments are charged in
+ * (`loan.payment_currency`), which is a third choice: a UF loan is paid in pesos, a dollar loan may
+ * be paid in dollars.
  */
 export const propertyCreateBodySchema = z.object({
   name: requiredText("name is required").max(80),
@@ -57,7 +59,8 @@ export const propertyCreateBodySchema = z.object({
       name: requiredText("loan.name is required").max(80),
       currency: requiredText("loan.currency is required"),
       balance_loan: positive("loan.balance_loan"),
-      equity_paid_pay: positive("loan.equity_paid_pay").int("loan.equity_paid_pay is whole pesos"),
+      payment_currency: requiredText("loan.payment_currency is required"),
+      equity_paid_pay: positive("loan.equity_paid_pay"),
     })
     .nullish(),
 });

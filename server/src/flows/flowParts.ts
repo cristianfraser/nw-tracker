@@ -98,7 +98,7 @@ export const LOAN_PAYMENT_PART_COLUMN: Readonly<Record<LoanPaymentPartKind, stri
 
 /**
  * The parts a `loan_payments` property-leg row states, as SQL rows `(flow_id, seq, kind,
- * amount_clp)` — pesos, the property leg's flow being in pesos — one per part column above zero, the pie left out (it is capital, not a
+ * amount_clp)` — in the payment's currency, which is its property leg's flow's — one per part column above zero, the pie left out (it is capital, not a
  * payment). `where` narrows the rows (an alias `p` for `loan_payments`, `m` for the movement).
  * Read by the runtime writer that keeps them.
  */
@@ -111,9 +111,9 @@ export function loanPaymentPartRowsSql(where = "1"): string {
   return LOAN_PAYMENT_PART_KINDS.map(
     (kind) =>
       `SELECT m.flow_id AS flow_id, ${LOAN_PAYMENT_PART_SEQ[kind]} AS seq, '${kind}' AS kind,
-              CAST(round(${loanPartSql(kind)}) AS INTEGER) AS amount_clp, p.cuota AS cuota
+              ${loanPartSql(kind)} AS amount_clp, p.cuota AS cuota
        FROM loan_payments p JOIN movements m ON m.id = p.movement_id
        WHERE p.leg = 'property' AND lower(trim(p.cuota)) <> 'pie' AND m.flow_id IS NOT NULL
-         AND round(${loanPartSql(kind)}) > 0 AND (${where})`
+         AND ${loanPartSql(kind)} > 0 AND (${where})`
   ).join("\n UNION ALL\n");
 }

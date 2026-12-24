@@ -98,7 +98,8 @@ function loadMovementSignedFlowEvents(
   const ph = uniq.map(() => "?").join(",");
   const rows = db
     .prepare(
-      `SELECT account_id, occurred_on, ${MOVEMENT_AMOUNT_COLUMNS_SQL}, id, note, flow_kind, units_delta
+      `SELECT account_id, occurred_on, ${MOVEMENT_AMOUNT_COLUMNS_SQL}, id, note, flow_kind, units_delta,
+              EXISTS (SELECT 1 FROM loan_payments p WHERE p.movement_id = movements.id) AS loan_payment
        FROM movements
        WHERE account_id IN (${ph})
        ORDER BY account_id, occurred_on, id`
@@ -110,6 +111,7 @@ function loadMovementSignedFlowEvents(
     note: string | null;
     flow_kind: string | null;
     units_delta: number | null;
+    loan_payment: number;
   })[];
   const equityMtmIds = equityMtmAccountIdsSet(uniq);
   const foreignCashIds = new Set(uniq.filter((id) => isForeignCashAccount(id)));
@@ -124,9 +126,10 @@ function loadMovementSignedFlowEvents(
     if (personalOnly && !movementCountsAsPersonalDeposit(r.flow_kind)) continue;
     // A purchase of fund units in another currency than pesos on an account that is not cash in
     // it (a payroll contribution to a 401(k) or an HSA in dollars, a fund bought in euros): its
-    // own amount, signed by the row, in pesos at the day's rate, with its native leg. Any other
+    // own amount, signed by the row, in pesos at the day's rate, with its native leg. A loan
+    // payment charged in another currency (`loan_payments`) is capital the same way. Any other
     // single-leg foreign row keeps reading no peso leg (it moves no capital here).
-    if (!isHomeCurrency(r.currency) && r.units_delta != null) {
+    if (!isHomeCurrency(r.currency) && (r.units_delta != null || r.loan_payment === 1)) {
       if (!Number.isFinite(r.amount) || r.amount === 0) continue;
       const native = r.amount;
       const amt = Math.sign(native) * foreignCashToClpAt(Math.abs(native), r.currency, r.occurred_on, `foreignFundDeposit:${r.id}`);

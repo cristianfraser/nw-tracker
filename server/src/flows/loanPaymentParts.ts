@@ -14,9 +14,8 @@
  * `{label, field: "parts_sum"}` a caller passes (the history cross-check's plan).
  */
 import { minorAmountSql } from "../moneySql.js";
-import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "../db.js";
-import { toMinorIn } from "../displayUnits.js";
+import { currencySmallestCoin, toMinorIn } from "../displayUnits.js";
 import { withoutChurn } from "../rederivation.js";
 import {
   LOAN_CARRYING_PART_KINDS_SQL,
@@ -32,15 +31,15 @@ const PARTS_SUM_FIELD = "parts_sum";
 
 export type AcceptedPaymentDifference = { label: string; field: string };
 
-/** A payment's parts by kind, in pesos (a kind absent = 0). */
+/** A payment's parts by kind, in the payment's currency (a kind absent = 0). */
 export type LoanPaymentParts = Partial<Record<LoanPaymentPartKind, number>>;
 
-type PaymentRow = { flow_id: number; cuota: string; pago_clp: number; loan_account_id: number; parts_difference_reason: string | null };
+type PaymentRow = { flow_id: number; cuota: string; pago_clp: number; payment_currency: string; loan_account_id: number; parts_difference_reason: string | null };
 
 function propertyPaymentRows(): PaymentRow[] {
   return db
     .prepare(
-      `SELECT m.flow_id, p.cuota, CAST(round(abs(${minorAmountSql("m.amount_minor", "m.currency")})) AS INTEGER) AS pago_clp, p.loan_account_id, p.parts_difference_reason
+      `SELECT m.flow_id, p.cuota, abs(${minorAmountSql("m.amount_minor", "m.currency")}) AS pago_clp, p.payment_currency, p.loan_account_id, p.parts_difference_reason
        FROM loan_payments p JOIN movements m ON m.id = p.movement_id
        WHERE p.leg = 'property' AND lower(trim(p.cuota)) <> 'pie'
        ORDER BY m.occurred_on, p.cuota`
@@ -92,7 +91,8 @@ export function syncLoanPaymentFlowParts(
   for (const p of payments) {
     const sum = (stated.get(p.flow_id)?.parts ?? []).reduce((s, x) => s + x.amount_clp, 0);
     const accepted = p.parts_difference_reason != null || (p.loan_account_id === acceptedLoanAccountId && acceptedLabels.has(p.cuota));
-    if (Math.abs(sum - p.pago_clp) > 1 && !accepted) {
+    // One coin of tolerance: a peso on a peso loan, as the lender's own rows need.
+    if (Math.abs(sum - p.pago_clp) > Math.max(1, currencySmallestCoin(p.payment_currency)) && !accepted) {
       throw new Error(
         `loan payment parts: cuota ${p.cuota} of loan ${p.loan_account_id} states parts adding up to ${sum} against a payment of ${p.pago_clp} — fix loan_payments or declare the difference (loan_payments.parts_difference_reason)`
       );
@@ -103,11 +103,13 @@ export function syncLoanPaymentFlowParts(
     const ins = db.prepare(`INSERT INTO flow_parts (flow_id, seq, kind, amount_minor) VALUES (?, ?, ?, ?)`);
     const flowCurrency = db.prepare(`SELECT currency FROM flows WHERE id = ?`);
     for (const p of payments) {
-      // The parts are pesos (`loan_payments` states them so), counted in their flow's currency.
+      // The parts are in the payment's currency (`loan_payments` states them so), which is their flow's.
       const cur = (flowCurrency.get(p.flow_id) as { currency: string } | undefined)?.currency;
-      if (cur !== HOME_CURRENCY) throw new Error(`loan payment parts: flow ${p.flow_id} is in ${cur ?? "no currency"}, its parts are pesos`);
+      if (cur !== p.payment_currency) {
+        throw new Error(`loan payment parts: flow ${p.flow_id} is in ${cur ?? "no currency"}, its parts are in ${p.payment_currency}`);
+      }
       del.run(p.flow_id);
-      for (const part of stated.get(p.flow_id)?.parts ?? []) ins.run(p.flow_id, part.seq, part.kind, toMinorIn(part.amount_clp, HOME_CURRENCY));
+      for (const part of stated.get(p.flow_id)?.parts ?? []) ins.run(p.flow_id, part.seq, part.kind, toMinorIn(part.amount_clp, p.payment_currency));
     }
   });
 }

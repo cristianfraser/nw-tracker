@@ -43,7 +43,7 @@ export function mortgageLedgerRowDto(r: DeptoMortgageSheetRow): MortgageLedgerRo
     cuota: r.cuota,
     occurred_on: r.occurred_on,
     loan_currency: r.loan_currency,
-    payment_currency: DEPTO_PAYMENT_CURRENCY,
+    payment_currency: r.payment_currency,
     pago_pay: r.pago_clp,
     pago_loan: r.pago_uf,
     pct_dividendo: r.pct_dividendo,
@@ -97,7 +97,7 @@ export function mortgageLedgerRowDto(r: DeptoMortgageSheetRow): MortgageLedgerRo
 export function mortgageLedgerMetaDto(m: DeptoMortgageCsvMeta): AccountMortgageLedgerMeta {
   return {
     loan_currency: m.loan_currency,
-    payment_currency: DEPTO_PAYMENT_CURRENCY,
+    payment_currency: m.payment_currency,
     valor_vivienda_loan: m.valor_vivienda_uf,
     hipoteca_tras_pie_loan: m.hipoteca_tras_pie_uf,
     pie_pay: m.pie_clp,
@@ -111,7 +111,7 @@ export function paymentScenarioRowDto(r: DeptoPaymentScenarioRow): PaymentScenar
     occurred_on: r.occurred_on,
     cuota: r.cuota,
     loan_currency: r.loan_currency,
-    payment_currency: DEPTO_PAYMENT_CURRENCY,
+    payment_currency: r.payment_currency,
     min_payment_loan: r.min_payment_uf,
     min_payment_pay: r.min_payment_clp,
     scenarios: r.scenarios.map((c) => ({ term: c.term, payment_loan: c.payment_uf, payment_pay: c.payment_clp })),
@@ -136,7 +136,7 @@ export function mortgagePaymentCardMatchDto(m: MortgagePaymentCardMatch): Mortga
   return {
     cuota: m.cuota,
     paid_on: m.paid_on,
-    pago: { value: m.pago_clp, currency: DEPTO_PAYMENT_CURRENCY },
+    pago: { value: m.pago_clp, currency: m.payment_currency },
     status: m.status,
     line: m.line ? mortgageCardLineDto(m.line) : null,
   };

@@ -28,6 +28,7 @@ function sheetRow(overrides: Partial<DeptoMortgageSheetRow>): DeptoMortgageSheet
   return {
     cuota: "1",
     loan_currency: "uf",
+    payment_currency: "clp",
     occurred_on: "2026-04-20",
     pago_clp: 0,
     pago_uf: null,

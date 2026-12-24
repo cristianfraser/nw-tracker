@@ -42,7 +42,8 @@ import {
   deptoMortgageCloseClpBySnapshotDates,
   deptoPropertyCloseClpBySnapshotDates,
   isDeptoPieCuota,
-  loanCurrencyClpRate,
+  loanToPaymentRate,
+  roundToPaymentCoin,
   appraisalInLoanCurrency,
   deptoLedgerClpRatesOnOrBefore,
   propertyAppraisalsAsc,
@@ -52,7 +53,7 @@ import {
   type LoanPaymentRow,
   loanPaymentRowSql,
 } from "./deptoDividendosLedger.js";
-import { movementClpLegOrZero, type MovementAmountFields } from "./movementAmounts.js";
+import { type MovementAmountFields } from "./movementAmounts.js";
 import {
   computeMortgagePaymentAnalytics,
   mortgageAnalyticsMetaFromLedger,
@@ -201,10 +202,14 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
   if (movements.length === 0) return [];
   for (const m of movements) assertDeptoLoanPaymentCurrencies(m);
   const loanCurrency = movements[0]!.loan_currency;
-  const other = movements.find((m) => m.loan_currency !== loanCurrency);
+  const paymentCurrency = movements[0]!.payment_currency;
+  const other = movements.find((m) => m.loan_currency !== loanCurrency || m.payment_currency !== paymentCurrency);
   if (other) {
-    throw new Error(`depto ledger: property ${propertyId} has loan payments in ${loanCurrency} and in ${other.loan_currency}`);
+    throw new Error(
+      `depto ledger: property ${propertyId} has loan payments in ${loanCurrency}/${paymentCurrency} and in ${other.loan_currency}/${other.payment_currency}`
+    );
   }
+  const roundPay = (v: number): number => roundToPaymentCoin(v, paymentCurrency);
 
   const appraisals = propertyAppraisalsAsc(propertyId);
   if (appraisals.length === 0) {
@@ -224,10 +229,14 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
   // Pass 1 — base rows from loan_payments (+ per-row uf_daily for derivations).
   const base: DeptoMortgageSheetRow[] = movements.map((m) => {
     const p = m;
-    const ufDay = loanCurrencyClpRate(loanCurrency, m.occurred_on);
-    const pagoClp = Math.abs(movementClpLegOrZero(m));
+    // Units of the payment currency per unit of the loan's, that day.
+    const ufDay = loanToPaymentRate(loanCurrency, paymentCurrency, m.occurred_on);
+    if (m.currency !== paymentCurrency) {
+      throw new Error(`depto ledger: movement ${m.movement_id} is in ${m.currency}, its loan payment in ${paymentCurrency}`);
+    }
+    const pagoClp = Math.abs(m.amount);
     const cruf = p.balance_after ?? null;
-    const restanteClp = cruf != null && ufDay != null ? Math.round(cruf * ufDay) : null;
+    const restanteClp = cruf != null && ufDay != null ? roundPay(cruf * ufDay) : null;
     const appraisal = appraisalOnOrBefore(m.occurred_on);
     const viviendaUf = appraisal != null ? appraisalInLoanCurrency(appraisal, loanCurrency, m.occurred_on) : null;
     const vnuf = viviendaUf != null && cruf != null ? roundUf4(Math.max(0, viviendaUf - cruf)) : null;
@@ -256,6 +265,7 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
     return {
       cuota: p.cuota,
       loan_currency: loanCurrency,
+      payment_currency: paymentCurrency,
       occurred_on: m.occurred_on,
       pago_clp: pagoClp,
       pago_uf: ufDay != null && ufDay > 0 ? roundUf5(pagoClp / ufDay) : null,
@@ -270,13 +280,13 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
       pct_de_total: null,
       delta_credito_clp: null,
       valor_neto_uf: vnuf,
-      valor_neto_clp: vnuf != null && ufDay != null ? Math.round(vnuf * ufDay) : null,
+      valor_neto_clp: vnuf != null && ufDay != null ? roundPay(vnuf * ufDay) : null,
       pagado_neto_uf: null,
       delta_valor_neto_clp: null,
       valor_vivienda_uf: viviendaUf,
       ...(appraisal != null && appraisal.currency !== loanCurrency ? { valor_vivienda_native: appraisal } : {}),
       valor_vivienda_clp:
-        viviendaUf != null && ufDay != null ? Math.round(viviendaUf * ufDay) : null,
+        viviendaUf != null && ufDay != null ? roundPay(viviendaUf * ufDay) : null,
       min_uf: p.min_payment ?? null,
       max_uf: p.max_payment ?? null,
       incendio_clp: incendioClp,
@@ -286,13 +296,13 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
       total_seguros_uf: segurosUf,
       total_seguros_clp: segurosClp,
       seguros_interes_uf: sumPresent(roundUf5, segurosUf, interesUf),
-      seguros_interes_clp: sumPresent(Math.round, segurosClp, interesClp),
+      seguros_interes_clp: sumPresent(roundPay, segurosClp, interesClp),
       amortizacion_clp: amortClp,
       amortizacion_uf: amortUf,
       amortizacion_ext_clp: amortExtClp,
       amortizacion_ext_uf: amortExtUf,
       amortizacion_total_uf: sumPresent(roundUf5, amortUf, amortExtUf),
-      amortizacion_total_clp: sumPresent(Math.round, amortClp, amortExtClp),
+      amortizacion_total_clp: sumPresent(roundPay, amortClp, amortExtClp),
       interes_clp: interesClp,
       interes_uf: interesUf,
       prepayment_charge_clp: p.prepayment_charge ?? null,
@@ -324,7 +334,7 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
     const row = base[i]!;
     const prior = i > 0 ? base[i - 1]! : null;
     pagoAcum += row.pago_clp;
-    row.pago_acumulado_clp = Math.round(pagoAcum);
+    row.pago_acumulado_clp = roundPay(pagoAcum);
     row.pagado_neto_uf =
       balanceAfterPieUf != null && row.credito_restante_uf != null
         ? roundUf4(balanceAfterPieUf - row.credito_restante_uf)
@@ -343,8 +353,8 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
       interesAcum += row.interes_clp;
       anyInteres = true;
     }
-    row.amort_acum_clp = anyAmort ? Math.round(amortAcum) : null;
-    row.interes_acum_clp = anyInteres ? Math.round(interesAcum) : null;
+    row.amort_acum_clp = anyAmort ? roundPay(amortAcum) : null;
+    row.interes_acum_clp = anyInteres ? roundPay(interesAcum) : null;
     Object.assign(row, computeMortgagePaymentAnalytics(row, prior, base, meta));
   }
 
