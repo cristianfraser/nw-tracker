@@ -32,8 +32,6 @@ export const LIDER_BOLETAS_SOURCE: MailSource = {
   ledger: "lider",
   query: { from: LIDER_BOLETA_SENDER },
   kindOf: (subject) => (normalizeMailSubject(subject).includes("boleta") ? "email-boleta" : null),
-  // Full-history backfill bound; the mailbox is younger than this.
-  allHistoryDays: 3650,
   documents(mail) {
     // The receipt is the attachment named Boleta.pdf; «Ticket de promoción.pdf» is noise.
     const boletas = mail.pdfs.filter((a) => /^boleta/i.test(a.filename.trim()));

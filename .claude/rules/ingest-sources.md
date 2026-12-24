@@ -578,6 +578,13 @@ paths:
     mailbox. A mail without a Message-ID is named by UID and inbox address: never by the UID alone.
   - A Gmail search (`gmraw`) must stay in a form `gmailQuery.ts` translates. The test does not see the utility-bill
     queries, which come from the installation's config.
+- **How far back a mail step reads is one rule** (`email/firstRun.ts`): a window named by hand, else the full history
+  its source allows while the step has never completed in that inbox, else its normal window. A new reader asks
+  `mailReadWindowDays` and never adds a flag of its own.
+  - «Completed» is a stream's cursor, or a mark under `mail-cursor/completed/` for a reader without one. Deleting
+    either reads that inbox's whole history again.
+  - A source bounds its own history with `fullHistoryDays`, with the reason beside it.
+  - `STEPS_BEFORE_THE_MARKS` is closed: it is how an installation older than the marks is not read from the start.
 - **Mail streams** (`mailCursor.ts`, `pendingSend.ts`): the cursor marks mail as seen, not as settled. A mail leaves
   pending only on a final answer, and one stuck for 45 days is a problem on every run, never dropped. Each inbox has its
   own cursor; pending is one.

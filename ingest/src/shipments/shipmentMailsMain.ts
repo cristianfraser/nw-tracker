@@ -46,7 +46,10 @@ const arg = (name: string) => argv.find((a) => a.startsWith(`--${name}=`))?.slic
 
 /** The default window: a stream's bootstrap and `--days`' default. */
 const DEFAULT_DAYS = 45;
-/** The unread-senders stream's first read: a month of shipping mail. */
+/**
+ * The unread-senders stream reads a month at most, its first read included: it names the senders
+ * that write now, and a sender of years ago is nobody to read.
+ */
 const UNREAD_BOOTSTRAP_DAYS = 30;
 
 type Source = (typeof SHIPMENT_MAIL_SOURCES)[number];
@@ -64,7 +67,7 @@ async function unreadSenderNotices(session: MailSession): Promise<string[]> {
   const stream = "shipment-mails/unread";
   const read = await readMailStream(
     session,
-    { gmraw: unreadShipmentMailQuery(senders), label: "unread shipment mails", wantSubject: () => true, dir: "shipment-mails", stream, bootstrapDays: UNREAD_BOOTSTRAP_DAYS },
+    { gmraw: unreadShipmentMailQuery(senders), label: "unread shipment mails", wantSubject: () => true, dir: "shipment-mails", stream, bootstrapDays: UNREAD_BOOTSTRAP_DAYS, fullHistoryDays: UNREAD_BOOTSTRAP_DAYS },
     { dryRun }
   );
   const notices = unreadShipmentMailNotices(read.pending.map((p) => p.mail), senders);

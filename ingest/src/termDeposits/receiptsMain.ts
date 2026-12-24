@@ -22,6 +22,7 @@ import { reportStepResult } from "../stepResult.js";
 import { decodeSantanderTermDepositReceipt, SANTANDER_TERM_DEPOSIT_ARCHIVE, SANTANDER_TERM_DEPOSIT_STREAM } from "./santanderReceiptMail.js";
 
 const dryRun = process.argv.includes("--dry-run");
+/** The stream's window and the bound of its full history: a deposit's receipts are read five years back. */
 const BOOTSTRAP_DAYS = 5 * 366;
 
 type Receipt = { mail: ArchivedMail; payload: TermDepositReceiptPayload };
@@ -34,7 +35,7 @@ function decode(mail: ArchivedMail): Receipt | null {
 }
 
 async function main(session: MailSession): Promise<number> {
-  const spec = { ...SANTANDER_TERM_DEPOSIT_ARCHIVE, stream: SANTANDER_TERM_DEPOSIT_STREAM, bootstrapDays: BOOTSTRAP_DAYS };
+  const spec = { ...SANTANDER_TERM_DEPOSIT_ARCHIVE, stream: SANTANDER_TERM_DEPOSIT_STREAM, bootstrapDays: BOOTSTRAP_DAYS, fullHistoryDays: BOOTSTRAP_DAYS };
   const read = await readMailStream(session, spec, { dryRun });
   const client = dryRun ? null : ingestClient();
   const sent = await sendPendingMails({

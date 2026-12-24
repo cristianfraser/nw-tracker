@@ -4,6 +4,7 @@ import path from "node:path";
 import type { ImapFlow } from "imapflow";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { BROKER_EMAIL_SENDERS, brokerEmailWatermark, fetchBrokerEmails, resolveBrokerEmailStatePath, searchBrokerEmails, unseenBrokerEmails } from "./fetch.js";
+import { MAIL_FULL_HISTORY_DAYS } from "./firstRun.js";
 import { MailSession } from "./imapSession.js";
 
 function fakeClient(mails: { uid: number; from: string; subject: string }[], opts: { noMessageId?: boolean } = {}) {
@@ -76,7 +77,10 @@ describe("fetchBrokerEmails over several inboxes", () => {
     else process.env.CFRASER_CSV_DIR = previous;
     fs.rmSync(dir, { recursive: true, force: true });
   });
-  beforeEach(() => fs.rmSync(resolveBrokerEmailStatePath(), { force: true }));
+  beforeEach(() => {
+    fs.rmSync(resolveBrokerEmailStatePath(), { force: true });
+    fs.rmSync(path.join(dir, "mail-cursor"), { recursive: true, force: true });
+  });
 
   const FIRST = { address: "a@x.cl", first: true };
   const box = (opts: { noMessageId?: boolean } = {}) => async () =>
@@ -94,6 +98,28 @@ describe("fetchBrokerEmails over several inboxes", () => {
     await fetchFrom(box(), box());
     expect(brokerEmailWatermark(FIRST)).toBe("2026-12-14T15:00:00.000Z");
     expect(fs.readFileSync(resolveBrokerEmailStatePath(), "utf8")).not.toContain("last_seen_at");
+  });
+
+  it("reads an inbox's full history once, then a week while it holds no broker mail, and a window named by hand always", async () => {
+    const empty = fakeClient([]);
+    const session = () => new MailSession({ inboxes: [{ address: "a@x.cl", connect: async () => Object.assign(empty.client, { logout: async () => undefined }) }], delaysMs: [] });
+    const daysBack = () => Math.round((Date.now() - (empty.searches.at(-1)!.since as Date).getTime()) / 86_400_000);
+    await fetchBrokerEmails(session());
+    // The search starts a day or two before the day asked for (the DST-safe candidates).
+    expect(daysBack()).toBeGreaterThanOrEqual(MAIL_FULL_HISTORY_DAYS);
+    await fetchBrokerEmails(session());
+    expect(daysBack()).toBeLessThan(10);
+    await fetchBrokerEmails(session(), { sinceDays: 90 });
+    expect(daysBack()).toBeGreaterThanOrEqual(90);
+    expect(daysBack()).toBeLessThan(93);
+  });
+
+  it("does not complete an inbox on a read that marks nothing (--no-mark)", async () => {
+    const empty = fakeClient([]);
+    const session = () => new MailSession({ inboxes: [{ address: "a@x.cl", connect: async () => Object.assign(empty.client, { logout: async () => undefined }) }], delaysMs: [] });
+    await fetchBrokerEmails(session(), { markSeen: false });
+    await fetchBrokerEmails(session());
+    expect(Math.round((Date.now() - (empty.searches.at(-1)!.since as Date).getTime()) / 86_400_000)).toBeGreaterThanOrEqual(MAIL_FULL_HISTORY_DAYS);
   });
 
   it("keeps two inboxes' mails without a Message-ID apart", async () => {

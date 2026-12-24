@@ -3,8 +3,9 @@
  *
  *   npm run fetch:<source> -w nw-tracker-ingest [-- --days=N] [--all] [--dry-run] [--force]
  *
- * `--days` widens the window (default `DEFAULT_MAIL_WINDOW_DAYS`), `--all` reads a source's full
- * history where it allows one, `--dry-run` lists without writing, `--force` ignores the ledger.
+ * The window is `firstRun.ts`'s: the source's full history until the step has completed once in an
+ * inbox, then `DEFAULT_MAIL_WINDOW_DAYS`. `--days` names it by hand, `--all` reads the full history
+ * again, `--dry-run` lists without writing, `--force` ignores the ledger.
  * Exit 1 when a mail had a shape the source does not take, or the fetch failed.
  */
 import { setForceRefetch } from "../documentLedger.js";
@@ -22,6 +23,7 @@ setForceRefetch(argv.includes("--force"));
 
 withMailSession(async (session) => {
   const result = await fetchMailDocuments(session, source, {
+    step: name!,
     windowDays: Number.isFinite(daysRaw) && daysRaw > 0 ? daysRaw : undefined,
     allHistory: argv.includes("--all"),
     dryRun: argv.includes("--dry-run"),
