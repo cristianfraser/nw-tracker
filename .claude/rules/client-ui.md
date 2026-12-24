@@ -168,13 +168,18 @@ paths:
 **Value map, «Mapa»** (`navValueMap.ts`, `treemapLayout.ts`, `ValueTreemap.tsx`)
 
 - **The server sends one tree and the page draws its own subtree;** a group the tree has no node for (inside a proxy
-  basket, or hidden for being worth 0 or less) gets a map of its own. Each account is in exactly one tile, and every
-  frame adds up to the coin: buckets to their cards, the root to net worth.
-- **A node worth 0 or less is not drawn but still counts in the groups above it**, so a card debt larger than the cash
-  hides the whole cash bucket. A frame's figure is its true value, though its area is sized by what is visible.
-- **The root is never hidden and never throws for its value:** net worth, or a page's own group, may be zero or a debt.
-  It draws what is worth more than 0 inside it. With nothing to draw the server says why (`empty`) and the page shows
-  that line; debts are not drawn as tiles, since the map's areas are what is held.
+  basket, worth 0, or a holding inside a frame that nets to a debt) gets a map of its own. Each account is in exactly one
+  tile, and every frame adds up to the coin: buckets to their cards, the root to net worth.
+- **A node's area is what it nets to, either sign, and the server decides what is inside it.** Worth more than 0: its
+  holdings and its debts, sharing the frame in proportion. Nets to a debt: only what is worth less than 0, so the frame
+  is the debt left over. Worth 0: left out, still counted above. So tile areas do not add up to net worth, and a tile
+  inside a frame is not at the scale of one outside it.
+- **A debt is drawn where it is netted:** the linked cards in the highest node that nets them (the groups under it stay
+  raw, as their own cards are), a property's loan beside the property, whose tile is then equity plus what the loan
+  owes. The card above still shows equity. Money owed takes no return colour and prints its amount where a holding
+  prints its %.
+- **The root is never hidden and never throws for its value.** With nothing to draw the server says why (`empty`:
+  nothing valued, or it nets to exactly 0) and the page shows that line.
 - Colours are set against fixed bounds per period from the server, so they compare from day to day. Rango does not
   apply: the map has its own day, month or year.
 - During a unit switch the map keeps drawing the payload on screen; it never falls back to the composition chart.

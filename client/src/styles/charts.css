@@ -372,6 +372,18 @@ body:has(.chart-legend-placed:hover) .chart-tooltip-docked {
   background: var(--treemap-neutral);
 }
 
+/* Money owed (a debt tile, a frame that nets to a debt): no return colour, its own ground. */
+.value-treemap__c--owed {
+  background: var(
+    --treemap-owed-fill,
+    repeating-linear-gradient(
+      135deg,
+      var(--treemap-owed) 0 6px,
+      color-mix(in srgb, var(--treemap-owed) 72%, #000) 6px 12px
+    )
+  );
+}
+
 .value-treemap__tile,
 .value-treemap__frame {
   position: absolute;

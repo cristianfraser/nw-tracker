@@ -531,6 +531,7 @@
   --treemap-neutral: #c0c0c0;
   --treemap-up: #00ff00;
   --treemap-down: #ff0000;
+  --treemap-owed: #808080;
   --treemap-label: #000;
   --treemap-gap: #000;
   /* Heat cells, weak to strong: the bright colour under a stipple of the face, solid, then the dark

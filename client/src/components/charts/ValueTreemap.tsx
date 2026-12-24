@@ -21,10 +21,13 @@ import { activateProps, usePointerFeedback } from "../../pointerFeedback";
 /** The display unit the map's values are in (the payload's). */
 type Unit = DisplayUnit;
 
-/** The map's node in the display unit: values picked, tiles without a value dropped. */
+/**
+ * The map's node in the display unit: `area` is what the node nets to, either sign (|value|);
+ * nodes without a value, or worth nothing, are dropped.
+ */
 type MapNode = {
   dto: NavValueMapNodeDto;
-  value: number;
+  area: number;
   children?: MapNode[];
 };
 
@@ -38,21 +41,31 @@ function unitValue(n: NavValueMapNodeDto): number | null {
  * children (depth 1) always show what is inside — a leaf group opens into its accounts
  * (`leaf_accounts`) even with one; deeper, a leaf group opens when it holds two or more, and a
  * single account stays the group's own tile.
+ *
+ * The server decides what is inside each node (holdings and debts in one worth more than 0, only
+ * the debts in one that nets to a debt); a frame is sized by its own value, and its children
+ * share it in proportion to theirs.
  */
-function toMapNode(dto: NavValueMapNodeDto, unit: Unit, depth = 0): MapNode | null {
+function toMapNode(dto: NavValueMapNodeDto, depth = 0): MapNode | null {
+  const own = unitValue(dto);
+  if (own == null || own === 0) return null;
+  const area = Math.abs(own);
   const leafAccounts = dto.leaf_accounts ?? [];
   const opensLeaf = leafAccounts.length >= (depth <= 1 ? 1 : 2);
   const inner = dto.children ?? (opensLeaf ? leafAccounts : null);
-  if (inner) {
-    const children = inner.flatMap((c) => {
-      const m = toMapNode(c, unit, depth + 1);
-      return m ? [m] : [];
-    });
-    const value = children.reduce((s, c) => s + c.value, 0);
-    return value > 0 ? { dto, value, children } : null;
-  }
-  const value = unitValue(dto);
-  return value != null && value > 0 ? { dto, value } : null;
+  if (!inner) return { dto, area };
+  const children = inner.flatMap((c) => {
+    const m = toMapNode(c, depth + 1);
+    return m ? [m] : [];
+  });
+  // A frame with nothing inside in this unit is drawn as one tile.
+  return children.length > 0 ? { dto, area, children } : { dto, area };
+}
+
+/** The node is money owed: a debt tile, an overdrawn account, a frame that nets to a debt. */
+function isOwed(n: NavValueMapNodeDto): boolean {
+  const v = unitValue(n);
+  return v != null && v < 0;
 }
 
 /**
@@ -60,18 +73,18 @@ function toMapNode(dto: NavValueMapNodeDto, unit: Unit, depth = 0): MapNode | nu
  * sees them: «Otros», a proxied fund's non-ETF sleeve. Nothing imports it: the check reads the text.
  * @public
  */
-export const SERVER_VALUE_MAP_LABEL_KEYS = ["valueMap.otherSleeve"] as const;
+export const SERVER_VALUE_MAP_LABEL_KEYS = ["valueMap.otherSleeve", "valueMap.linkedCards"] as const;
 
 function nodeLabel(n: NavValueMapNodeDto): string {
   return n.label_i18n_key ? i18n.t(n.label_i18n_key) : n.label;
 }
 
 /**
- * The line shown in the map's place: nothing here is worth more than 0 (the group nets to zero or
- * to a debt), or there is nothing to tile at all.
+ * The line shown in the map's place: what the group holds and what it owes cancel exactly, or
+ * there is nothing to tile at all.
  */
 export function valueMapEmptyMessageKey(empty: NonNullable<NavValueMapNodeDto["empty"]> | null): string {
-  return empty === "not_positive" ? "valueMap.emptyNotPositive" : "valueMap.empty";
+  return empty === "nets_to_zero" ? "valueMap.emptyNetsToZero" : "valueMap.empty";
 }
 
 /** Signed colour intensity in [-1, 1] against the period's fixed bound. */
@@ -203,9 +216,10 @@ function measureLabels(probes: Partial<Record<LabelKind, HTMLSpanElement | null>
 type Hover = { node: NavValueMapNodeDto; x: number; y: number };
 
 /**
- * Finviz-style value map of the server-built tree: tile area = current value in the display
- * unit, colour = the period's flow-adjusted return against fixed per-period bounds (the server
- * emits both; nothing is aggregated here). Frames are groups with group children and carry a
+ * Finviz-style value map of the server-built tree: tile area = what the node nets to in the
+ * display unit, colour = the period's flow-adjusted return against fixed per-period bounds (the
+ * server emits both; nothing is aggregated here). Money owed has its own look and shows its
+ * amount where a holding shows its return. Frames are groups with group children and carry a
  * header strip when there is room; a click goes to the group's or account's page.
  */
 export function ValueTreemap({
@@ -280,20 +294,32 @@ export function ValueTreemap({
     if (up && down && neutral) setPalette({ up, down, neutral, outline, accent });
   }, [sketchPen, appTheme, boxRef]);
 
-  const mapRoot = useMemo(() => (root ? toMapNode(root, unit) : null), [root, unit]);
+  const mapRoot = useMemo(() => {
+    const m = root ? toMapNode(root) : null;
+    return m?.children ? m : null;
+  }, [root]);
 
   const placed = useMemo(() => {
     if (!mapRoot || width <= 0 || height <= 0) return [];
     return layoutTreemap<MapNode>(
       mapRoot,
       { x: 0, y: 0, w: width, h: height },
-      { value: (n) => n.value, children: (n) => n.children },
+      { value: (n) => n.area, children: (n) => n.children },
       LAYOUT_OPTS
     );
   }, [mapRoot, width, height]);
 
   const bound = bounds?.[period] ?? 0;
   const pctOf = (n: NavValueMapNodeDto) => n.pct[period];
+  /** The figure beside a node's name: its return, or for money owed the amount. */
+  const figureOf = (n: NavValueMapNodeDto): string => {
+    const v = unitValue(n);
+    if (v != null && v < 0) return formatCurrency(v, unit);
+    const pct = pctOf(n);
+    return formatPct(pct == null ? null : pct * 100);
+  };
+  /** Colour intensity: money owed takes no return colour. */
+  const intensityOf = (n: NavValueMapNodeDto): number => (isOwed(n) ? 0 : treemapIntensity(pctOf(n), bound));
 
   const flat = useMemo(() => {
     const out: Placed<MapNode>[] = [];
@@ -313,8 +339,7 @@ export function ValueTreemap({
   const labelsToMeasure: Array<[LabelKind, string]> = [];
   for (const p of flat) {
     const name = nodeLabel(p.node.dto);
-    const pct = pctOf(p.node.dto);
-    const pctText = formatPct(pct == null ? null : pct * 100);
+    const pctText = figureOf(p.node.dto);
     if (p.node.children != null) {
       if (p.header > 0) labelsToMeasure.push(["header", name], ["header", pctText]);
     } else if (p.rect.h >= MIN_LABEL_H) {
@@ -411,14 +436,14 @@ export function ValueTreemap({
             <svg className="value-treemap__sketch" width={width} height={height} aria-hidden="true">
               {flat.map((p) => {
                 const dto = p.node.dto;
-                const t = treemapIntensity(pctOf(dto), bound);
+                const t = intensityOf(dto);
                 const color = sketchTileColor(palette, t);
                 const border = sketchBorderColor(palette, t);
                 const seed = slugSeed(dto.slug);
                 // The hatch leans with the move as shown: rising «/» for up or flat, falling «\» for down,
                 // each tile somewhere within the series spread (its tilt on top when drawn).
                 const shownPct = pctOf(dto);
-                const falling = shownPct != null && Math.round(shownPct * 10000) < 0;
+                const falling = isOwed(dto) || (shownPct != null && Math.round(shownPct * 10000) < 0);
                 const hatchAngle = tileHatchAngle(falling, seed, HATCH_TUNING.range);
                 const inset = 1.5;
                 if (p.node.children != null) {
@@ -462,11 +487,13 @@ export function ValueTreemap({
           ) : null}
           {flat.map((p) => {
             const dto = p.node.dto;
-            const pct = pctOf(dto);
-            const { className, style } = colorStyle(treemapIntensity(pct, bound));
+            const owed = isOwed(dto);
+            const tone = colorStyle(intensityOf(dto));
+            const className = owed ? "value-treemap__c--owed" : tone.className;
+            const style = owed ? {} : tone.style;
             const isFrame = p.node.children != null;
             const name = nodeLabel(dto);
-            const pctText = formatPct(pct == null ? null : pct * 100);
+            const pctText = figureOf(dto);
             const box: CSSProperties = {
               left: p.rect.x,
               top: p.rect.y,

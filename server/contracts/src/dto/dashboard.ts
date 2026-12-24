@@ -236,29 +236,37 @@ export interface NavValueMapHoldingDto {
 
 /** One tile / frame of the server-built value map (`value_map`). Mirror of server `NavValueMapNodeDto`. */
 export interface NavValueMapNodeDto {
-  kind: "group" | "account" | "holding";
-  /** Group slug, `account_<id>` for an account tile, `holding_<bucket>_<ticker|other>` for a holding tile. */
+  /** `debt`: what a liability owes where the map nets it (the linked cards, a property's loan); its value is negative. */
+  kind: "group" | "account" | "holding" | "debt";
+  /**
+   * Group slug, `account_<id>` for an account tile, `holding_<bucket>_<ticker|other>` for a
+   * holding tile, `debt_linked_cards` / `debt_account_<loan id>` for a debt tile.
+   */
   slug: string;
   account_id: number | null;
   label: string;
   label_i18n_key: string | null;
   route_path: string;
-  /** In the payload's unit; null when the unit has no rate for it. */
+  /**
+   * In the payload's unit, signed; null when the unit has no rate for it. The node is drawn at
+   * |value|, a frame's children inside it in proportion to theirs. A frame that nets to a debt
+   * (value < 0) holds only what is worth less than 0.
+   */
   value: number | null;
   pct: Record<"day" | "month" | "year", number | null>;
   pl: Record<"day" | "month" | "year", number | null>;
   /** The nav group has group children (a frame). False for tiles. */
   frame: boolean;
   children?: NavValueMapNodeDto[];
-  /** Leaf groups: their accounts (> 0); the page opens its first-level leaves into them. */
+  /** Leaf groups: what is drawn inside them (accounts, debts netted there); the page opens its first-level leaves into them. */
   leaf_accounts?: NavValueMapNodeDto[];
   /** Holding tiles only: the ETF behind the tile; null on the «Otros» (non-ETF sleeve) tile. */
   holding?: NavValueMapHoldingDto | null;
   /**
-   * The root only, when it is not worth more than 0 and nothing inside it is drawn: `no_value`,
-   * no account under it has a value; `not_positive`, nothing under it is worth more than 0.
+   * The root only, when nothing inside it is drawn: `no_value`, no account under it has a value;
+   * `nets_to_zero`, what it holds and what it owes cancel exactly.
    */
-  empty?: "no_value" | "not_positive";
+  empty?: "no_value" | "nets_to_zero";
 }
 
 /** Full colour at ±bound (fractions), fixed per period by the server. */

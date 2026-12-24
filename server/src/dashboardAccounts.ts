@@ -764,8 +764,8 @@ async function buildDashboardNavContextInner(unit: TsUnit, rootSlug: string) {
 /**
  * The page's value map: its node of the full map, else the map rooted at the group itself
  * (`buildNavValueMapForRoot`): a group the full map folds into a proxy frame (apv-a / apv-b), or
- * one it hides for being worth 0 or less, which as its own page's root is not hidden. Absent for a
- * page with no net-worth group.
+ * one it leaves out (worth 0, or a holding inside a frame that nets to a debt), which as its own
+ * page's root is drawn. Absent for a page with no net-worth group.
  */
 async function navContextValueMap(
   nav: Awaited<ReturnType<typeof buildDashboardNavSnapshot>>,
@@ -779,7 +779,7 @@ async function navContextValueMap(
   if (!node || !isValueMapRootNode(node)) return undefined;
   const rows = await buildDashboardAccountRows(unit);
   const chainedPct = chainedGroupPctResolver(rows, unit, accountIsDebt);
-  const map = buildNavValueMapForRoot(node, rows, unit, nav.nw_bucket_totals, chainedPct);
+  const map = buildNavValueMapForRoot(node, navRoot, rows, unit, nav.nw_bucket_totals, chainedPct);
   const hit = valueMapSubtree(map, rootSlug);
   if (!hit) throw new Error(`nav-context: the map rooted at ${rootSlug} has no node for it`);
   return hit;

@@ -13460,9 +13460,13 @@
       "en": "No holdings to map.",
       "es": "No hay posiciones para mostrar."
     },
-    "emptyNotPositive": {
-      "en": "Nothing to map: the map draws what is worth more than zero, and nothing here is.",
-      "es": "Nada que mostrar: el mapa dibuja lo que vale más que cero, y aquí nada lo vale."
+    "emptyNetsToZero": {
+      "en": "Nothing to map: what is held here and what is owed cancel out exactly.",
+      "es": "Nada que mostrar: lo que hay aquí y lo que se debe se cancelan exactamente."
+    },
+    "linkedCards": {
+      "en": "Credit cards",
+      "es": "Tarjetas de crédito"
     },
     "ariaLabel": {
       "en": "Value map. Size is current value, colour is return.",

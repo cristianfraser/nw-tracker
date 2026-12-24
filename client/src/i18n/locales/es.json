@@ -4420,7 +4420,8 @@
     },
     "otherSleeve": "Otros",
     "empty": "No hay posiciones para mostrar.",
-    "emptyNotPositive": "Nada que mostrar: el mapa dibuja lo que vale más que cero, y aquí nada lo vale.",
+    "emptyNetsToZero": "Nada que mostrar: lo que hay aquí y lo que se debe se cancelan exactamente.",
+    "linkedCards": "Tarjetas de crédito",
     "ariaLabel": "Mapa de valor. El tamaño es el valor actual y el color el retorno."
   },
   "catalogs": {
