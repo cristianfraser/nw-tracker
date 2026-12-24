@@ -29,15 +29,15 @@ const COLUMNS = ["goal_id", "import_key", "name", "category_slug", "apv_leaf_slu
  * goal's account exists, so an install that never had them starts with none. The test database's
  * goals are these too (`test/fintualGoalFixtures.ts`).
  */
-export const FINTUAL_GOALS_BEFORE_490: readonly (readonly [string, string, string, string, string | null, string, string, number, string, 0 | 1, 0 | 1])[] = [
+export const FINTUAL_GOALS_BEFORE_484: readonly (readonly [string, string, string, string, string | null, string, string, number, string, 0 | 1, 0 | 1])[] = [
   ["1164983", "import:fintual|cert|key=reserva2", "Reserva2", "fondo_reserva", null, "reserva", "fintual_cert_reserva2", 1, "Very Conservative Streep", 0, 0],
   ["2859", "import:fintual|cert|key=risky_norris", "caca daca", "fintual_risky_norris", null, "caca daca", "fintual_cert_risky_norris", 6, "Risky Norris", 1, 0],
   ["16749", "import:fintual|cert|key=apv_a", "mega caca", "apv_a", "retirement_apv_a__apv", "mega caca", "fintual_cert_apv_a", 7, "Risky Norris", 1, 1],
   ["78515", "import:fintual|cert|key=apv_b", "mega cbcb", "apv_b", "retirement_apv_b__apv", "mega cbcb", "fintual_cert_apv_b", 7, "Risky Norris", 1, 1],
 ];
 
-/** Migration 490: the write-log triggers of `fintual_goals`, the keyed identity triggers, and the constant's goals as rows. */
-export function runFintualGoals490(dbi: DatabaseType): void {
+/** Migration 484: the write-log triggers of `fintual_goals`, the keyed identity triggers, and the constant's goals as rows. */
+export function runFintualGoals484(dbi: DatabaseType): void {
   for (const sql of writeLogTriggerSql("fintual_goals", COLUMNS, null)) dbi.exec(sql);
   for (const sql of FINTUAL_GOAL_IDENTITY_TRIGGERS) dbi.exec(sql);
   const held = dbi.prepare(`SELECT 1 FROM accounts WHERE import_key = ?`);
@@ -45,7 +45,7 @@ export function runFintualGoals490(dbi: DatabaseType): void {
     `INSERT OR IGNORE INTO fintual_goals (goal_id, import_key, name, category_slug, apv_leaf_slug, name_words, series_key, public_serie, fund_name, rn_proxy, apv, display_order)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
-  FINTUAL_GOALS_BEFORE_490.forEach((g, order) => {
+  FINTUAL_GOALS_BEFORE_484.forEach((g, order) => {
     if (held.get(g[1]) !== undefined) insert.run(...g, order);
   });
 }

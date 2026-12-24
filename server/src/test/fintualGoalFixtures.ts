@@ -1,5 +1,5 @@
 import { db } from "../db.js";
-import { FINTUAL_GOALS_BEFORE_490 } from "../migrationHooks/fintualGoals490.js";
+import { FINTUAL_GOALS_BEFORE_484 } from "../migrationHooks/fintualGoals484.js";
 
 /** The test database's tracked Fintual goals (`fintual_goals`): a new database has none. */
 export function ensureVitestFintualGoalFixtures(): void {
@@ -7,5 +7,5 @@ export function ensureVitestFintualGoalFixtures(): void {
     `INSERT OR IGNORE INTO fintual_goals (goal_id, import_key, name, category_slug, apv_leaf_slug, name_words, series_key, public_serie, fund_name, rn_proxy, apv, display_order)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
-  FINTUAL_GOALS_BEFORE_490.forEach((g, order) => insert.run(...g, order));
+  FINTUAL_GOALS_BEFORE_484.forEach((g, order) => insert.run(...g, order));
 }

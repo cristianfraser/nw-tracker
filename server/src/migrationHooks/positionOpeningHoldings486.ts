@@ -9,15 +9,15 @@ const WATCHED = [
 ];
 
 /**
- * Migration 510: the write-log triggers of `position_opening_holdings`, as `writeLogTriggerSql`
+ * Migration 486: the write-log triggers of `position_opening_holdings`, as `writeLogTriggerSql`
  * built them then (`triggersCurrent.test.ts` compares the text), and the movements flow trigger
  * again, whose kind map the `opening_units` flow kind joined. Pure: no `db` import.
  */
-export function runPositionOpeningHoldings510(dbi: DatabaseType): void {
+export function runPositionOpeningHoldings486(dbi: DatabaseType): void {
   dbi.exec(`CREATE TRIGGER write_log_position_opening_holdings_ai AFTER INSERT ON position_opening_holdings BEGIN\n  ${LOG}\nEND`);
   dbi.exec(`CREATE TRIGGER write_log_position_opening_holdings_ad AFTER DELETE ON position_opening_holdings BEGIN\n  ${LOG}\nEND`);
   dbi.exec(
     `CREATE TRIGGER write_log_position_opening_holdings_au AFTER UPDATE ON position_opening_holdings WHEN (${WATCHED.map((c) => `OLD."${c}" IS NOT NEW."${c}"`).join(" OR ")}) BEGIN\n  ${LOG}\nEND`
   );
-  reinstallMovementFlowInsertTrigger(dbi, "migration 510");
+  reinstallMovementFlowInsertTrigger(dbi, "migration 486");
 }

@@ -16,8 +16,8 @@ import { runDefaultColors479 } from "./migrationHooks/defaultColors479.js";
 import { runUnemploymentFundProvisionalFees469 } from "./migrationHooks/unemploymentFundProvisionalFees469.js";
 import { installChartReferenceLineTriggers } from "./migrationHooks/chartReferenceLineTriggers.js";
 import { reinstallMovementFlowInsertTrigger } from "./migrationHooks/movementFlowTrigger.js";
-import { runFintualGoals490 } from "./migrationHooks/fintualGoals490.js";
-import { runPositionOpeningHoldings510 } from "./migrationHooks/positionOpeningHoldings510.js";
+import { runFintualGoals484 } from "./migrationHooks/fintualGoals484.js";
+import { runPositionOpeningHoldings486 } from "./migrationHooks/positionOpeningHoldings486.js";
 import {
   SCHEMA_BASELINE_APPLIED_MIGRATIONS,
   SCHEMA_BASELINE_LAST_MIGRATION,
@@ -172,8 +172,8 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "479_default_colors.sql": runDefaultColors479,
   // The `history_gap` flow kind joined the trigger's kind map.
   "480_bank_history_gaps.sql": (dbi) => void reinstallMovementFlowInsertTrigger(dbi, "migration 480"),
-  "490_fintual_goals.sql": runFintualGoals490,
-  "510_position_opening_holdings.sql": runPositionOpeningHoldings510,
+  "484_fintual_goals.sql": runFintualGoals484,
+  "486_position_opening_holdings.sql": runPositionOpeningHoldings486,
 };
 
 /**
