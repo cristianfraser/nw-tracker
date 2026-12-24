@@ -449,9 +449,17 @@ paths:
     logins off until the Keychain item changes.
   - The bank posts the new cuota overnight before the 11th, hence that day's extra run at 07:00. A run that stores a new
     receipt reads the portal in the same run.
-- **A cuota and the card line that paid it are tied by one stored link** (`mortgagePaymentCardMatch.ts`, the
+- **A cuota and the bank line that paid it are tied by one stored link** (`mortgagePaymentCardMatch.ts`, the
   `funded_deposit` flow link the Expenses page splits the dividendo by). Never pair them again at read time: a second
   rule missed charges and pairings made by hand.
+- **Which bank lines pay a loan is stored in `loan_cuota_links`, for any lender** (`loanCuotaLinks.ts`), written when a
+  line fits a matcher the person declared on the loan (paying account and words) or is tied by hand. The sync only
+  inserts: a `refused` row is a person's «not a payment» and must survive every run. A `lender_pattern` role is the
+  matcher of a loan that has none declared, on card lines only. Never read a lender's name from a merchant at runtime.
+- **A link says who was paid, never the cuota's split**: principal, interest and insurance are only what the lender
+  states (`loan_payments`). A tied line with no cuota waits for its detail; nothing derives a ledger row from it.
+- **A lender document on an install with no loan is a 422 (`undeclared_account`)**, and the receipts step is a skip
+  where `metlife-fetch.json` is absent: an install with no property must run every poll clean.
 
 ## Unattended daily poll
 

@@ -1,19 +1,18 @@
 /**
- * The mortgage cuota is paid with a credit card, so every regular cuota in the depto ledger has a
- * twin on a card: a «TOKU *METLIFE HIPOTECAR» / «MUTUARIA» line (`isMortgageCcExpenseMerchant`)
- * for the same pesos. The two sides are written by their own sources — the ledger row from the
- * mortgage sheet or the form, the card line from the feed, a paste or the statement — and ONE
- * pairing ties them: the `funded_deposit` flow link from the card line's flow to the cuota's
- * property deposit (`syncMortgageExpenseDepositLinksFromSheet`, F20 «Links»), the same link the
- * Expenses page splits the dividendo by. This module reads that link; it no longer pairs on its
- * own (until 2026-11 it re-paired at read time with a narrower window — the payment day through 3
- * days after — and so missed a card charge dated before the ledger day and a hand-made pairing).
+ * Every regular cuota in a depto ledger has a twin at the bank: the card charge or the account
+ * debit that paid it, for the same pesos. The two sides are written by their own sources — the
+ * ledger row from the lender's document or the form, the bank line from a feed, a paste, a
+ * statement or a cartola — and ONE pairing ties them: the `funded_deposit` flow link from the
+ * bank line's flow to the cuota's property deposit (`syncMortgageExpenseDepositLinksFromSheet`),
+ * the same link the Expenses page splits the dividendo by. Which bank lines are a loan's is stored
+ * too (`loan_cuota_links`, `loanCuotaLinks.ts`): this module reads both and never looks at a
+ * merchant's text, so it serves any lender.
  *
- * Prepagos and the pie are not card payments and carry no cuota link.
+ * Prepagos and the pie are not paired here and carry no cuota link.
  *
  * The nightly check (`mortgage_card_match_check`) fails when either side has waited longer than
- * `OVERDUE_BUSINESS_DAYS`: a payment with no card line (the card was never charged what the
- * sheet says), or a mortgage card line with no payment (the sheet row was not posted). Only the
+ * `OVERDUE_BUSINESS_DAYS`: a payment with no bank line (nothing was charged what the
+ * ledger says), or a bank line tied to the loan with no payment (the cuota's detail was not logged). Only the
  * recent past is judged (`CHECK_WINDOW_DAYS`); older unpaired rows are history (before the card
  * paid the cuota, or paid differently) and show as such on the page.
  */
@@ -198,8 +197,7 @@ export type MortgageCardMatchCheck = {
 /** The nightly verdict: recent unpaired sides past their deadline fail the step. */
 export function checkMortgageCardMatches(todayYmd: string = chileCalendarTodayYmd()): MortgageCardMatchCheck {
   const since = chileCalendarAddDays(todayYmd, -CHECK_WINDOW_DAYS);
-  // Every loan's cuotas against its own lender's lines; a line no loan's lender names never reaches
-  // here (`loadMortgageCardLines` reads every lender's patterns).
+  // Every loan's cuotas against the bank lines tied to it; a line tied to no loan never reaches here.
   const payments: MortgagePaymentCardMatch[] = [];
   const unmatchedById = new Map<string, MortgageCardLine>();
   for (const { loanAccountId } of propertyLoanPairsWithLoan()) {

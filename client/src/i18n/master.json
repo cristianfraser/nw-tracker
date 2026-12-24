@@ -3086,6 +3086,25 @@
     }
   },
   "panelAccounts": {
+    "addProperty": {
+      "title": { "en": "New property", "es": "Nueva propiedad" },
+      "note": {
+        "en": "A property and, if it has one, its mortgage at any lender. Enter the figures as of one day: the purchase day, or any later day you want to start from. Payments from then on are recorded on the loan's page.",
+        "es": "Una propiedad y, si lo tiene, su crédito hipotecario con cualquier institución. Ingresa las cifras a un mismo día: el de la compra, o cualquier día posterior desde el que quieras partir. Los pagos desde ese día se registran en la página del crédito."
+      },
+      "name": { "en": "Property name", "es": "Nombre de la propiedad" },
+      "openedOn": { "en": "Figures as of", "es": "Cifras al día" },
+      "appraisal": { "en": "Property value ({{currency}})", "es": "Valor de la propiedad ({{currency}})" },
+      "hasLoan": { "en": "It has a mortgage", "es": "Tiene crédito hipotecario" },
+      "loanName": { "en": "Loan name (the lender)", "es": "Nombre del crédito (la institución)" },
+      "balance": { "en": "Owed that day ({{currency}})", "es": "Saldo adeudado ese día ({{currency}})" },
+      "equityPaid": { "en": "Paid into the property so far ({{currency}})", "es": "Pagado por la propiedad hasta ese día ({{currency}})" },
+      "create": { "en": "Add property", "es": "Agregar propiedad" },
+      "numberRequired": { "en": "Enter a number above zero in «{{field}}».", "es": "Ingresa un número mayor que cero en «{{field}}»." },
+      "created": { "en": "Property added.", "es": "Propiedad agregada." },
+      "openProperty": { "en": "Open the property", "es": "Abrir la propiedad" },
+      "openLoan": { "en": "Open the loan", "es": "Abrir el crédito" }
+    },
     "addAccountTitle": {
       "en": "New account",
       "es": "Nueva cuenta"
@@ -6217,6 +6236,32 @@
       }
     },
     "depto": {
+      "bank": {
+        "title": { "en": "Payments at the bank", "es": "Pagos en el banco" },
+        "note": {
+          "en": "Tell the app how this loan's payment shows at your bank: pick one payment among your movements and every movement of that account with the same words is tied to the loan, the ones already on file and the ones that arrive later.",
+          "es": "Indica cómo aparece el pago de este crédito en tu banco: elige un pago entre tus movimientos y todo movimiento de esa cuenta con las mismas palabras queda asociado al crédito, los que ya están y los que lleguen después."
+        },
+        "rulesTitle": { "en": "How the payment shows", "es": "Cómo aparece el pago" },
+        "noRules": { "en": "Nothing declared yet.", "es": "Aún no hay nada declarado." },
+        "rule": { "en": "«{{pattern}}» on {{account}}", "es": "«{{pattern}}» en {{account}}" },
+        "removeRule": { "en": "Remove", "es": "Quitar" },
+        "linkedTitle": { "en": "Movements tied to this loan", "es": "Movimientos asociados a este crédito" },
+        "noLinked": { "en": "No movement is tied to this loan yet.", "es": "Aún no hay movimientos asociados a este crédito." },
+        "cuota": { "en": "payment {{cuota}}", "es": "cuota {{cuota}}" },
+        "awaitingDetail": { "en": "payment detail not recorded yet", "es": "falta registrar el detalle del pago" },
+        "untie": { "en": "Not a payment", "es": "No es un pago" },
+        "findTitle": { "en": "Find the payment among your movements", "es": "Busca el pago entre tus movimientos" },
+        "searchPlaceholder": { "en": "Words from the bank's description", "es": "Palabras de la descripción del banco" },
+        "noCandidates": { "en": "No movement matches.", "es": "Ningún movimiento coincide." },
+        "pick": { "en": "This is a payment", "es": "Este es un pago" },
+        "tieOne": { "en": "Tie only this one", "es": "Asociar solo este" },
+        "previewTitle": { "en": "Movements with these words on {{account}}: {{count}}", "es": "Movimientos con estas palabras en {{account}}: {{count}}" },
+        "words": { "en": "Words that identify the payment", "es": "Palabras que identifican el pago" },
+        "confirm": { "en": "Tie these and the ones to come", "es": "Asociar estos y los que vengan" },
+        "sourceCard": { "en": "card", "es": "tarjeta" },
+        "sourceAccount": { "en": "account", "es": "cuenta" }
+      },
       "day": { "en": "day", "es": "día" },
       "month": { "en": "month", "es": "mes" },
       "year": { "en": "year", "es": "año" },

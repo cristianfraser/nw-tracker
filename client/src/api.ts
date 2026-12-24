@@ -676,6 +676,27 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  /** A property, and its mortgage when it has one, entered by hand (`realEstateSetup.ts`). */
+  createProperty: (body: MortgageReq.PropertyCreateBody) =>
+    j<import("./types").PropertyCreateResponse>("/api/real-estate/properties", { method: "POST", body: JSON.stringify(body) }),
+  /** How a loan's cuotas show at the bank and the movements tied to it (`loanCuotaLinks.ts`). */
+  loanCuotaLinks: (id: string | number) => j<import("./types").LoanCuotaLinksResponse>(`/api/accounts/${id}/loan-cuota-links`),
+  loanCuotaCandidates: (id: string | number, q: string) =>
+    j<{ lines: import("./types").LoanCuotaCandidateLine[] }>(
+      `/api/accounts/${id}/loan-cuota-candidates?${new URLSearchParams({ q }).toString()}`
+    ),
+  previewLoanCuotaMatcher: (id: string | number, body: MortgageReq.LoanCuotaMatcherBody) =>
+    j<import("./types").LoanCuotaMatcherResult>(`/api/accounts/${id}/loan-cuota-matchers/preview`, {
+      method: "POST",
+      body: JSON.stringify(body),
+      computeOnly: true,
+    }),
+  declareLoanCuotaMatcher: (id: string | number, body: MortgageReq.LoanCuotaMatcherBody) =>
+    j<import("./types").LoanCuotaMatcherResult>(`/api/accounts/${id}/loan-cuota-matchers`, { method: "POST", body: JSON.stringify(body) }),
+  removeLoanCuotaMatcher: (id: string | number, matcherId: number) =>
+    j<{ ok: boolean }>(`/api/accounts/${id}/loan-cuota-matchers/${matcherId}`, { method: "DELETE" }),
+  setLoanCuotaLink: (id: string | number, body: MortgageReq.LoanCuotaLinkBody) =>
+    j<{ ok: boolean }>(`/api/accounts/${id}/loan-cuota-links`, { method: "PUT", body: JSON.stringify(body) }),
   editMortgageMinimum: (id: string | number, cuota: string, body: MortgageReq.MortgageMinimumEditBody) =>
     j<{ cuota: string; min_loan: number; resplit: boolean; principal_pay: number | null; extra_principal_pay: number | null }>(
       `/api/accounts/${id}/mortgage-payments/${encodeURIComponent(cuota)}/minimum`,
