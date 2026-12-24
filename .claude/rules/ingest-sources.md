@@ -198,7 +198,7 @@ paths:
     step only prints what the settle finds; the settle step is the one that fails.
   - **A fresh transfer the bank has not listed is written from its mail**, once per mail even if the row is deleted later.
     The bank's row then confirms it instead of adding a second one; it fails the step only once the account's bank documents cover its two
-    business days and do not list it («Payments known before the bank lists them»).
+    bank days and do not list it («Payments known before the bank lists them»).
   - Such a row's note names the sender, not the RUT, so `propose-card-reimbursements.ts --payer-note-token` must use the
     name.
   - A card payment is never written from here: payment receipts do that.
@@ -617,9 +617,9 @@ paths:
   calendar's bank-only holidays (31 December), the business day is not, because markets trade and funds publish then.
   Posting windows, the wait rule and the deadlines of unconfirmed movements all count bank days; counted in business
   days, a payment made late on 30 December missed its January row and the cartola added a second debit.
-- **An assumed movement the bank does not confirm in time fails its check**: five business days for a payment entered by
+- **An assumed movement the bank does not confirm in time fails its check**: five bank days for a payment entered by
   hand. One written from mail (a card payment's receipt, a Fintual withdrawal, a transfer notice) is overdue only once its
-  account's own bank documents cover every day from the event through its two business days and still do not list it
+  account's own bank documents cover every day from the event through its two bank days and still do not list it
   (`bankDocumentsCover`): without a daily listing that is the cartola of those days, and an install with no bank feed
   would otherwise fail on every run.
 
