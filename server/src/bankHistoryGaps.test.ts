@@ -12,7 +12,9 @@ import { storedCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
 import { checkingAccountId, finishCartolaImportRun, importCartolaList } from "./checkingCartolaImport.js";
 import type { ParsedCheckingCartola, ParsedCheckingMovement } from "./checkingCartolaParse.js";
 import type { CheckingCartolaFileImportLog } from "./checkingCartolaParseLog.js";
-import { buildCheckingStatement } from "./checkingStatement.js";
+import { buildCheckingGlanceForAccount, buildCheckingStatement } from "./checkingStatement.js";
+import { groupDailySeriesResponse } from "./groupDailySeriesResponse.js";
+import { daysBetweenIso } from "nw-tracker-contracts/formats/dates";
 import { db } from "./db.js";
 import { buildImportSyncDocumentCoveragePayload } from "./importSyncDocumentCoverage.js";
 import { rolledBack } from "./ingestReceiver.js";
@@ -416,5 +418,89 @@ describe("the documents page", () => {
     expect(payload.cells[row]![column]).toMatchObject({ state: "missing", history_gap: 0 });
     // The month's rows are still on file, so they explain the whole net: the gap has no entry.
     expect(openBankHistoryGaps(account)[0]).toMatchObject({ unexplained: 0, movement_id: null });
+  }));
+});
+
+describe("the account's own chart (the balance strip)", () => {
+  const strips = (account: number) => buildCheckingGlanceForAccount(account, "clp")!.strips;
+
+  it("carries an open gap as a span on every range that reaches it, and nothing once it closes", inRollback(() => {
+    const account = createAccount("strip");
+    run(account, [JAN(), MAR()]);
+    const byRange = Object.fromEntries(strips(account).map((s) => [s.range, s]));
+    const total = byRange.total!;
+    const span = daysBetweenIso(total.from, total.to);
+    expect(total.history_gaps).toEqual([
+      {
+        from_day: "1807-02-01",
+        to_day: "1807-02-28",
+        first_missing_month: "1807-02",
+        last_missing_month: "1807-02",
+        balance_before: 130_000,
+        balance_after: 122_000,
+        net: -8_000,
+        x0: daysBetweenIso(total.from, "1807-02-01") / span,
+        x1: daysBetweenIso(total.from, "1807-02-28") / span,
+      },
+    ]);
+    // The line is flat at the printed closing across the span and steps where it ends.
+    const at = (day: string) => total.points.filter((p) => p.date <= day).at(-1)!.balance;
+    expect([at("1807-02-01"), at("1807-02-27"), at("1807-02-28")]).toEqual([130_000, 130_000, 122_000]);
+    // The ranges that start after the gap draw none.
+    for (const range of ["90d", "1y", "5y"]) expect(byRange[range]!.history_gaps).toEqual([]);
+
+    run(account, [FEB()]);
+    for (const s of strips(account)) expect(s.history_gaps).toEqual([]);
+  }));
+
+  it("cuts a gap at the start of a range that begins inside it, and leaves out one that ended before", inRollback(() => {
+    // The synthetic person's checking account with a cartola month taken out of each range's reach.
+    const account = checkingAccountId();
+    const months = (
+      db.prepare(`SELECT period_month FROM checking_cartola_imports WHERE account_id = ? AND saldo_inicial_clp IS NOT NULL AND saldo_final_clp IS NOT NULL ORDER BY period_month`).all(account) as {
+        period_month: string;
+      }[]
+    ).map((r) => r.period_month);
+    const missing = months[months.length - 2]!;
+    expect(months).toContain(addCalendarMonths(missing, -1));
+    db.prepare(`DELETE FROM checking_cartola_imports WHERE account_id = ? AND period_month = ?`).run(account, missing);
+    settleBankHistoryGaps(account, "vitest history gap");
+    const [gap] = openBankHistoryGaps(account);
+    expect(gap).toBeDefined();
+    for (const s of strips(account)) {
+      const span = Math.max(1, daysBetweenIso(s.from, s.to));
+      const reached = gap!.to_day > s.from && gap!.from_day <= s.to;
+      expect(s.history_gaps.map((g) => [g.from_day, g.x0, g.x1])).toEqual(
+        reached ? [[gap!.from_day, Math.max(0, daysBetweenIso(s.from, gap!.from_day)) / span, daysBetweenIso(s.from, gap!.to_day) / span]] : []
+      );
+    }
+    expect(strips(account).find((s) => s.range === "total")!.history_gaps).toHaveLength(1);
+  }));
+
+  it("is on that account alone: another account's strip carries none", inRollback(() => {
+    const account = createAccount("strip-own");
+    const other = createAccount("strip-other");
+    run(account, [JAN(), MAR()]);
+    run(other, [JAN(), FEB(), MAR()]);
+    expect(strips(account).some((s) => s.history_gaps.length > 0)).toBe(true);
+    for (const s of strips(other)) expect(s.history_gaps).toEqual([]);
+  }));
+
+  it("is in no group or net-worth chart payload", { timeout: 120_000 }, inRollback(() => {
+    const account = checkingAccountId();
+    const months = (
+      db.prepare(`SELECT period_month FROM checking_cartola_imports WHERE account_id = ? AND saldo_inicial_clp IS NOT NULL AND saldo_final_clp IS NOT NULL ORDER BY period_month`).all(account) as {
+        period_month: string;
+      }[]
+    ).map((r) => r.period_month);
+    db.prepare(`DELETE FROM checking_cartola_imports WHERE account_id = ? AND period_month = ?`).run(account, months[months.length - 2]!);
+    settleBankHistoryGaps(account, "vitest history gap");
+    expect(openBankHistoryGaps(account)).toHaveLength(1);
+    clearAggregationCache();
+    for (const slug of ["cash_eqs__cuenta_corriente", "net_worth"]) {
+      const payload = groupDailySeriesResponse(slug, "clp", 365, false);
+      expect(payload).not.toBeNull();
+      expect(JSON.stringify(payload)).not.toMatch(/history_gap/);
+    }
   }));
 });

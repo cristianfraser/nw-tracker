@@ -1887,7 +1887,9 @@
           "5y": "5a",
           "total": "total"
         },
-        "stripAria": "Saldo diario"
+        "stripAria": "Saldo diario",
+        "historyGapLabel": "sin cartolas",
+        "historyGapHover": "Historia faltante entre {{from}} y {{to}} · variación neta {{net}}"
       },
       "statement": {
         "search": "Buscar movimiento o monto",

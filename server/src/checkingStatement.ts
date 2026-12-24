@@ -62,7 +62,7 @@ import {
   type MovementTransferRow,
 } from "./movementTransfer.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { openBankHistoryGaps } from "./bankHistoryGaps.js";
+import { openBankHistoryGaps, type BankHistoryGap } from "./bankHistoryGaps.js";
 import { db } from "./db.js";
 
 /**
@@ -368,7 +368,8 @@ function buildStrip(
   range: CheckingStripRange,
   ledger: Ledger,
   endOfDay: (day: string) => number,
-  firstDay: string
+  firstDay: string,
+  gaps: readonly BankHistoryGap[]
 ): CheckingBalanceStripDto {
   const to = ledger.today;
   const from = stripFrom(range, to, firstDay);
@@ -404,6 +405,20 @@ function buildStrip(
     points: raw.map((p) => ({ date: p.date, balance: p.balance, x: xOf(p.date), y: yOf(p.balance) })),
     months,
     label_every: months.length > 15 ? "year" : "month",
+    // A gap that ends on the range's first day has no span left to draw.
+    history_gaps: gaps
+      .filter((g) => g.to_day > from && g.from_day <= to)
+      .map((g) => ({
+        from_day: g.from_day,
+        to_day: g.to_day,
+        first_missing_month: g.first_missing_month,
+        last_missing_month: g.last_missing_month,
+        balance_before: g.balance_before,
+        balance_after: g.balance_after,
+        net: g.net,
+        x0: xOf(g.from_day < from ? from : g.from_day),
+        x1: xOf(g.to_day),
+      })),
   };
 }
 
@@ -427,13 +442,14 @@ export function buildCheckingGlanceForAccount(accountId: number, unit: CurrencyC
   const today = ledger.today;
   const firstDay = ledger.opening?.occurred_on ?? ledger.rows[0]?.on ?? today;
   const held = new Set(ledger.rows.map((r) => r.row.kind));
+  const gaps = openBankHistoryGaps(accountId);
   return {
     currency: ledger.currency,
     balance: ledger.balance,
     as_of: today,
     display_value: displayValue(accountId, ledger, unit),
     kinds: KIND_ORDER.filter((k) => held.has(k)),
-    strips: STRIP_RANGES.map((r) => buildStrip(r, ledger, endOfDay, firstDay)),
+    strips: STRIP_RANGES.map((r) => buildStrip(r, ledger, endOfDay, firstDay, gaps)),
   };
 }
 

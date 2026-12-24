@@ -516,6 +516,25 @@ export interface CheckingBalanceStripDto {
   months: { period_month: string; x0: number; x1: number }[];
   /** Which month bands carry a label: every month, or only January (a year label). */
   label_every: "month" | "year";
+  /**
+   * The account's open history gaps the range touches (server `bankHistoryGaps.ts`), oldest first:
+   * the days no statement on file answers for, with their span on the x axis (0..1, cut at the
+   * range's start). The line is flat at `balance_before` across the span and steps at its end.
+   */
+  history_gaps: CheckingStripHistoryGapDto[];
+}
+
+export interface CheckingStripHistoryGapDto {
+  from_day: string;
+  to_day: string;
+  first_missing_month: string;
+  last_missing_month: string;
+  balance_before: number;
+  balance_after: number;
+  /** `balance_after − balance_before`. */
+  net: number;
+  x0: number;
+  x1: number;
 }
 
 /** What a statement row is, from structured state only (never the description text). */

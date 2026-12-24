@@ -66,6 +66,41 @@
   vector-effect: non-scaling-stroke;
 }
 
+/* An open history gap: a hatched span over the flat stretch no statement answers for. Drawn in
+   HTML so the hatch keeps its angle whatever the plot's width; the pointer passes through to the plot. */
+.gap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 3px;
+  container-type: inline-size;
+  pointer-events: none;
+  border-inline: 1px dashed var(--muted);
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--muted) 28%, transparent) 0 1px,
+    transparent 1px 6px
+  );
+}
+
+.gapLabel {
+  display: none;
+  position: absolute;
+  bottom: 1px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: var(--font-size-card-meta);
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+@container (min-width: 88px) {
+  .gapLabel {
+    display: block;
+  }
+}
+
 .endDot {
   position: absolute;
   width: 6px;

@@ -1887,7 +1887,9 @@
           "5y": "5y",
           "total": "all"
         },
-        "stripAria": "Daily balance"
+        "stripAria": "Daily balance",
+        "historyGapLabel": "no statements",
+        "historyGapHover": "History missing between {{from}} and {{to}} · net change {{net}}"
       },
       "statement": {
         "search": "Search movement or amount",

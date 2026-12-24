@@ -51,8 +51,12 @@ function plain(value: number, currency: string): string {
   return value < 0 ? `−${body}` : body;
 }
 
-/** The balance strip: end-of-day step line over the range, the month in view banded, a click jumps to a month. */
-function BalanceStrip({
+/**
+ * The balance strip: end-of-day step line over the range, the month in view banded, a click jumps
+ * to a month. An open history gap (the server's `history_gaps`) is a hatched span over its flat
+ * stretch, and the hover inside it says which days are missing and their net change.
+ */
+export function BalanceStrip({
   strip,
   currency,
   activeMonth,
@@ -78,10 +82,20 @@ function BalanceStrip({
     return d;
   }, [strip, topOf]);
   const docked = useChartTheme().tooltipPlacement === "docked";
+  const gapText = useCallback(
+    (g: CheckingBalanceStripDto["history_gaps"][number]) =>
+      t("accountDetail.checking.glance.historyGapHover", { from: g.from_day, to: g.to_day, net: signed(g.net, currency) }),
+    [t, currency]
+  );
+  const hoverGap = hover ? (strip.history_gaps.find((g) => hover.x >= g.x0 && hover.x <= g.x1) ?? null) : null;
   const hoverText = hover ? (
-    <>
-      {hover.date} · {formatMoney({ value: hover.balance, currency })}
-    </>
+    hoverGap ? (
+      <>{gapText(hoverGap)}</>
+    ) : (
+      <>
+        {hover.date} · {formatMoney({ value: hover.balance, currency })}
+      </>
+    )
   ) : null;
   const band = strip.months.find((m) => m.period_month === activeMonth) ?? null;
   const last = strip.points[strip.points.length - 1];
@@ -104,7 +118,7 @@ function BalanceStrip({
         data-plot-well=""
         data-cursor=""
         role="img"
-        aria-label={t("accountDetail.checking.glance.stripAria")}
+        aria-label={[t("accountDetail.checking.glance.stripAria"), ...strip.history_gaps.map(gapText)].join(". ")}
         onMouseMove={onMove}
         onMouseLeave={() => setHover(null)}
       >
@@ -120,6 +134,16 @@ function BalanceStrip({
           ) : null}
           <path className={styles.line} d={path} />
         </svg>
+        {strip.history_gaps.map((g) => (
+          <span
+            key={g.from_day}
+            className={styles.gap}
+            data-history-gap={g.from_day}
+            style={{ left: `${g.x0 * 100}%`, width: `${(g.x1 - g.x0) * 100}%` }}
+          >
+            <span className={styles.gapLabel}>{t("accountDetail.checking.glance.historyGapLabel")}</span>
+          </span>
+        ))}
         {last ? (
           <span className={styles.endDot} style={{ left: `${last.x * 100}%`, top: `${topOf(last.y)}%` }} />
         ) : null}
@@ -129,7 +153,7 @@ function BalanceStrip({
           </DockedChartTooltip>
         ) : null}
         {hover && !docked ? (
-          <span className={cn("mono", styles.hover)} style={{ left: `${Math.min(hover.x, 0.85) * 100}%` }}>
+          <span className={cn("mono", styles.hover)} style={{ left: `${Math.min(hover.x, hoverGap ? 0.4 : 0.85) * 100}%` }}>
             {hoverText}
           </span>
         ) : null}
