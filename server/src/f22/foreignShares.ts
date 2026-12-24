@@ -14,6 +14,7 @@
  * A year's default is the frame with the lower result (a smaller gain, or a larger loss) —
  * both are published SII positions; the other is always reported beside it.
  */
+import { SeriesNotSyncedError } from "../seriesNotSynced.js";
 import { art107InstrumentKind } from "../art107Instruments.js";
 import { chileWallClockNow } from "../chileDate.js";
 import { db } from "../db.js";
@@ -78,7 +79,7 @@ export function pickForeignShareDefaultMode(totals: Record<ForeignShareGainMode,
 
 function latestObservadoDate(): string {
   const r = db.prepare(`SELECT MAX(date) AS d FROM fx_daily_bcentral`).get() as { d: string | null };
-  if (!r.d) throw new Error("No dólar observado stored — sync sbif_usd");
+  if (!r.d) throw new SeriesNotSyncedError("observado_usd");
   return r.d;
 }
 

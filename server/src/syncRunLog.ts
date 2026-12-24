@@ -12,6 +12,8 @@ export type SyncChangeGroup =
   | "sbif_utm"
   | "sbif_ipc"
   | "sbif_ipc_food"
+  | "sii_uf"
+  | "sii_utm"
   | "fintual"
   | "stocks_nyse"
   | MarketEodSource
@@ -111,6 +113,8 @@ const FLAT_GROUP_ORDER: SyncChangeGroup[] = [
   "sbif_utm",
   "sbif_ipc",
   "sbif_ipc_food",
+  "sii_uf",
+  "sii_utm",
 ];
 
 const SECTION_GROUPS: { group: SyncChangeGroup; title: string }[] = [
@@ -150,6 +154,7 @@ function formatDeltaForGroup(group: SyncChangeGroup, delta: number): string {
     case "yahoo_fx_usd":
       return formatSyncFxRate(delta);
     case "sbif_uf":
+    case "sii_uf":
       return formatSyncUfRate(delta);
     case "stocks_nyse":
     case "crypto_eod":
@@ -157,6 +162,7 @@ function formatDeltaForGroup(group: SyncChangeGroup, delta: number): string {
     case "sbif_ipc":
     case "sbif_ipc_food":
     case "sbif_utm":
+    case "sii_utm":
     case "tickers":
       return formatSyncIndex(delta);
     default:

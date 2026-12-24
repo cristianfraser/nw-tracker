@@ -882,6 +882,7 @@
     "closeBillSoFar": "Facturado hasta ahora",
     "payDay": "Día de pago",
     "salaryPartial": "{{days}} de 30 días",
+    "ufNotSynced": "La UF aún no se sincroniza: los pagos en UF no se muestran.",
     "projectionErrors": "No se pudo estimar un sueldo de este mes: ver Ingresos",
     "loadFailed": "No se pudo cargar el calendario",
     "kinds": {
@@ -1502,6 +1503,8 @@
         "sbif_utm": "Banco Central — UTM",
         "sbif_ipc": "Banco Central — IPC",
         "sbif_ipc_food": "Banco Central — IPC alimentos",
+        "sii_uf": "SII — UF",
+        "sii_utm": "SII — UTM",
         "stocks_nyse": "Acciones — NYSE",
         "stocks_santiago": "Acciones — Bolsa de Santiago",
         "stocks_london": "Acciones — Bolsa de Londres",
@@ -2322,6 +2325,12 @@
     "browse": "Examinar…",
     "noneOption": "(ninguno)",
     "apiUnreachable": "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
+    "seriesNotSynced": {
+      "uf": "La UF aún no se sincroniza. Se carga sola en la próxima sincronización de mercado.",
+      "utm": "La UTM aún no se sincroniza. Se carga sola en la próxima sincronización de mercado.",
+      "observado_usd": "Esta página necesita el dólar observado del Banco Central, que no está sincronizado: requiere una cuenta gratuita del Banco Central (BCENTRAL_EMAIL y BCENTRAL_PASSWORD en el .env del servidor).",
+      "observado_eur": "Esta página necesita el euro observado del Banco Central, que no está sincronizado: requiere una cuenta gratuita del Banco Central (BCENTRAL_EMAIL y BCENTRAL_PASSWORD en el .env del servidor)."
+    },
     "apiBadResponse": "El servidor envió una respuesta inesperada. Inténtalo de nuevo en un momento.",
     "clientOutdated": "La app se actualizó. Recarga la página para continuar.",
     "weekdayShort": {

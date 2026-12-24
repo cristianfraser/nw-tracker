@@ -38,7 +38,8 @@ import { utilityBillMonth } from "./utilityBillsApply.js";
 import { linePesos, loadGastosLinesForRealEstateMatching } from "./realEstateExpenseMatching.js";
 import { CONTRIBUCIONES_DUE_MONTHS } from "./realEstateExpenseMerchants.js";
 import { listRecurringPayments } from "./recurringPaymentsStore.js";
-import { projectedUfClp, ufProjector } from "./ufProjection.js";
+import { projectedUfClp, ufProjector, ufProjectorIfSynced, type UfProjector } from "./ufProjection.js";
+import { SeriesNotSyncedError } from "./seriesNotSynced.js";
 import {
   automaticRecurringMatchForLine,
   dayInMonth,
@@ -662,10 +663,17 @@ function automaticRecurringItem(o: RecurringOccurrence): AutomaticRecurringOccur
 function recurringSection(
   todayYmd: string,
   horizonEndYmd: string,
-  uf: { ufOn: (ymd: string) => number; knownThrough: string }
+  ufOrNull: UfProjector | null
 ): { items: UpcomingPaymentItem[]; automatic: AutomaticRecurringOccurrence[]; manual_paid: AutomaticRecurringOccurrence[] } {
-  const entries = listRecurringPayments();
+  // With no UF on file only the payments declared in pesos are listed; nothing of theirs reads the UF.
+  const entries = listRecurringPayments().filter((e) => ufOrNull != null || e.currency === "clp"); // convention-ok: a declared payment is stated in pesos or in UF (migration 254)
   if (entries.length === 0) return { items: [], automatic: [], manual_paid: [] };
+  const uf: UfProjector = ufOrNull ?? {
+    ufOn: () => {
+      throw new SeriesNotSyncedError("uf");
+    },
+    knownThrough: todayYmd,
+  };
   const occurrences = matchRecurringPayments({
     entries,
     lines: recurringLines(),
@@ -808,6 +816,8 @@ export type UpcomingPaymentCollection = {
   automatic: AutomaticRecurringOccurrence[];
   /** The manual declared payments a line has paid, each with that line: off «Upcoming», on the calendar's day. */
   manual_recurring_paid: AutomaticRecurringOccurrence[];
+  /** `not_synced`: no UF on file, so what is priced in UF was left out (see `collectUpcomingPaymentItems`). */
+  uf_status: "ok" | "not_synced";
 };
 
 /**
@@ -828,11 +838,15 @@ export function cardPayByListed(row: Pick<CcUpcomingPaymentRow, "is_open_month" 
  * `cardPayByListed`), the mortgage cuotas, gastos comunes, contribuciones and the
  * declared payments (the automatic ones apart). «Upcoming» groups these; the calendar maps the
  * same items to events, so the two cannot disagree.
+ *
+ * `uf` null is an install whose UF was never synced (`ufProjectorIfSynced`): the sources priced in
+ * UF are left out (the mortgage cuotas, the contribuciones estimate, the payments declared in UF)
+ * and `uf_status` says so, instead of the whole home page failing for them.
  */
 export function collectUpcomingPaymentItems(
   todayYmd: string,
   horizonEndMonth: string,
-  uf: { ufOn: (ymd: string) => number; knownThrough: string }
+  uf: UfProjector | null
 ): UpcomingPaymentCollection {
   const items: UpcomingPaymentItem[] = [];
 
@@ -860,18 +874,27 @@ export function collectUpcomingPaymentItems(
     }
   }
 
-  for (const mortgage of mortgageInputs(todayYmd, horizonEndMonth)) {
-    items.push(...mortgageUpcomingItems(mortgage, todayYmd, horizonEndMonth, uf.ufOn));
+  if (uf != null) {
+    for (const mortgage of mortgageInputs(todayYmd, horizonEndMonth)) {
+      items.push(...mortgageUpcomingItems(mortgage, todayYmd, horizonEndMonth, uf.ufOn));
+    }
   }
 
   for (const h of hoaPlaces()) items.push(...hoaUpcomingItems(h.place, h.statements, h.paid, todayYmd, horizonEndMonth));
 
-  for (const o of ownedPlaces()) items.push(...contribucionesUpcomingItems(o.place, o.payments, todayYmd, horizonEndMonth, uf.ufOn));
+  if (uf != null) {
+    for (const o of ownedPlaces()) items.push(...contribucionesUpcomingItems(o.place, o.payments, todayYmd, horizonEndMonth, uf.ufOn));
+  }
 
   const recurring = recurringSection(todayYmd, dayInMonth(horizonEndMonth, 31), uf);
   items.push(...recurring.items);
 
-  return { items, automatic: recurring.automatic, manual_recurring_paid: recurring.manual_paid };
+  return {
+    items,
+    automatic: recurring.automatic,
+    manual_recurring_paid: recurring.manual_paid,
+    uf_status: uf == null ? "not_synced" : "ok",
+  };
 }
 
 /** The last month (YYYY-MM) «Upcoming» covers from `todayYmd`. */
@@ -888,11 +911,12 @@ export function buildUpcomingPayments(
   todayYmd: string = chileCalendarTodayYmd(),
   unit: CurrencyCode = "clp"
 ): UpcomingPaymentsBlock {
-  const { items, automatic } = collectUpcomingPaymentItems(todayYmd, upcomingPaymentsHorizonEndMonth(todayYmd), ufProjector());
+  const { items, automatic, uf_status } = collectUpcomingPaymentItems(todayYmd, upcomingPaymentsHorizonEndMonth(todayYmd), ufProjectorIfSynced());
   const months = upcomingPaymentsDtoMonths(upcomingMonthsInUnit(groupUpcomingByMonth(items, todayYmd), unit, todayYmd));
   return {
     schema_version: DTO_SCHEMA_VERSIONS.upcoming_payments,
     unit,
+    uf_status,
     months,
     // Deliveries are `withUpcomingIncoming`'s, which lists the undated ones.
     undated: [],

@@ -54,7 +54,7 @@ import { loadAllDeptoLedgers } from "../deptoLedgerFromMovements.js";
 import { realEstateBillSlotsReadOnly } from "../flowsRealEstateExpenses.js";
 import { numericCuota } from "../mortgagePaymentCompute.js";
 import { CONTRIBUCIONES_DUE_MONTHS } from "../realEstateExpenseMerchants.js";
-import { ufProjector } from "../ufProjection.js";
+import { ufProjectorIfSynced } from "../ufProjection.js";
 import {
   accountRoutePath,
   collectUpcomingPaymentItems,
@@ -892,6 +892,8 @@ export type CalendarEvents = {
   income_projection_errors: number;
   /** Landed arrivals of the window's past days with no movement to date them (not in `events`). */
   landed_without_movement: number;
+  /** `not_synced`: no UF on file, so the payments priced in UF are not among the events. */
+  uf_status: "ok" | "not_synced";
 };
 
 /**
@@ -900,7 +902,7 @@ export type CalendarEvents = {
  * progress: the payments made, deliveries, closes, salaries and arrivals that landed. A payment due before the range is kept only when overdue.
  */
 export function buildCalendarEvents(today: string, range: CalendarRange): CalendarEvents {
-  const collected = collectUpcomingPaymentItems(today, range.to.slice(0, 7), ufProjector());
+  const collected = collectUpcomingPaymentItems(today, range.to.slice(0, 7), ufProjectorIfSynced());
   const events: CalendarEvent[] = [];
   for (const it of collected.items) events.push(upcomingItemEvent(it, today));
   for (const o of collected.automatic) {
@@ -920,5 +922,5 @@ export function buildCalendarEvents(today: string, range: CalendarRange): Calend
   events.push(...receivedSalaryEvents(today, range));
   const landed = landedArrivalEvents(today, range);
   events.push(...landed.events);
-  return { events, income_projection_errors: salary.errors, landed_without_movement: landed.without_movement };
+  return { events, income_projection_errors: salary.errors, landed_without_movement: landed.without_movement, uf_status: collected.uf_status };
 }

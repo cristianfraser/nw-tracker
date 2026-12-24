@@ -4,13 +4,14 @@
  * chain reads.
  */
 import { db } from "../db.js";
+import { SeriesNotSyncedError } from "../seriesNotSynced.js";
 import { APV_ANNUAL_CAP_UF } from "../legalParameters.js";
 import { informedDjAmount, informedDjSectionAmounts, type InformedDjField } from "../siiInformedDj.js";
 import type { F22Codes } from "./types.js";
 
 export function latestUta(): number {
   const r = db.prepare(`SELECT utm_clp FROM utm_daily ORDER BY date DESC LIMIT 1`).get() as { utm_clp: number } | undefined;
-  if (!r) throw new Error("No UTM stored — sync sbif_utm");
+  if (!r) throw new SeriesNotSyncedError("utm");
   return r.utm_clp * 12;
 }
 

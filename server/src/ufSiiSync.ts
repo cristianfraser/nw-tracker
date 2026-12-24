@@ -51,7 +51,7 @@ export function parseSiiUfYearHtml(html: string, year: number): Map<string, numb
  * current Chile year exists only once its first values are published (December 9th): until then
  * it is a 404, which means nothing published yet (an empty year). Any other failure throws.
  */
-async function fetchSiiUfYear(year: number, currentYear: number): Promise<Map<string, number>> {
+export async function fetchSiiUfYear(year: number, currentYear: number): Promise<Map<string, number>> {
   const url = `${SII_UF_BASE}/uf${year}.htm`;
   const res = await fetchOutboundText({ label: `sii_uf:${year}`, url, userAgent: SII_USER_AGENT, decode: "latin1" });
   if (res.status === 404 && year > currentYear) return new Map();

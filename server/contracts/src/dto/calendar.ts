@@ -222,6 +222,8 @@ export interface CalendarDto {
    * or its movement re-imported away): not shown, since nothing states the day they landed.
    */
   landed_without_movement: number;
+  /** `not_synced` while no UF is on file: the payments priced in UF are not on the calendar. */
+  uf_status: "ok" | "not_synced";
 }
 
 /**

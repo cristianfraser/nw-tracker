@@ -620,6 +620,7 @@ function UpcomingTile({
         <UpcomingRuler timeline={data?.timeline ?? null} unit={unit} rowName={rowName} hover={hover} onHover={selecting ? ignoreHover : setHover} onPick={selecting ? pickMark : undefined} />
       </div>
       {data != null && allMonths.length === 0 && data.undated.length === 0 ? <p className="muted">{t("dashboard.ccUpcoming.empty")}</p> : null}
+      {data?.uf_status === "not_synced" ? <p className="muted">{t("calendar.ufNotSynced")}</p> : null}
       <UpcomingMonthCards
         listRef={listRef}
         undated={data?.undated ?? []}

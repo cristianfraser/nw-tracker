@@ -245,6 +245,8 @@ export type UpcomingPaymentsDto = {
   schema_version: (typeof DTO_SCHEMA_VERSIONS)["upcoming_payments"];
   /** The display unit of the `*_in_unit` figures and of each month's `total`. */
   unit: DisplayUnitCode;
+  /** `not_synced` while no UF is on file: what is priced in UF (mortgage cuotas, contribuciones, payments declared in UF) is not listed. */
+  uf_status: "ok" | "not_synced";
   /**
    * Pay months with something due within the server's horizon, oldest first; empty = nothing to
    * show. `total`: Σ of the items' `amount_in_unit`, in `unit` (what is due; `incoming` is never in it).

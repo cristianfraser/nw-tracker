@@ -31,24 +31,92 @@ const upsertEur = db.prepare(`
   ON CONFLICT(date) DO UPDATE SET clp_per_eur = excluded.clp_per_eur
 `);
 
-export function upsertUfRows(rows: { date: string; clpPerUf: number }[], dryRun: boolean): number {
+/** Who published a stored UF day or UTM month (`rate_row_sources`, migration 478). */
+export type RateRowSource = "bcentral" | "sii";
+type RateSeries = "uf" | "utm";
+
+const RATE_TABLES = {
+  uf: { table: "uf_daily", column: "clp_per_uf", upsert: upsertUf },
+  utm: { table: "utm_daily", column: "utm_clp", upsert: upsertUtm },
+} as const;
+
+const upsertRateSource = db.prepare(`
+  INSERT INTO rate_row_sources (series, date, source) VALUES (?, ?, ?)
+  ON CONFLICT(series, date) DO UPDATE SET source = excluded.source
+`);
+
+type StoredRate = { value: number; source: RateRowSource | null };
+
+function storedRateReader(series: RateSeries): (date: string) => StoredRate | undefined {
+  const { table, column } = RATE_TABLES[series];
+  const stmt = db.prepare(
+    `SELECT t.${column} AS value, s.source AS source
+     FROM ${table} t LEFT JOIN rate_row_sources s ON s.series = ? AND s.date = t.date
+     WHERE t.date = ?`
+  );
+  return (date) => stmt.get(table, date) as StoredRate | undefined;
+}
+
+/**
+ * The Banco Central steps' rows, upserted, each with its source. A day or month the other publisher
+ * stored with another value throws: both publish the same exact figure, so a difference is a parse
+ * problem on one side, never a revision to take. One it stored with the same value keeps its source.
+ */
+function upsertRateRows(series: RateSeries, rows: readonly { date: string; value: number }[], source: RateRowSource): number {
+  const stored = storedRateReader(series);
+  const { upsert, table } = RATE_TABLES[series];
+  return db.transaction(() => {
+    for (const r of rows) {
+      const s = stored(r.date);
+      if (s && s.source != null && s.source !== source) {
+        if (s.value === r.value) continue;
+        throw new Error(`${series.toUpperCase()} ${r.date}: ${source} says ${r.value} but ${s.source} stored ${s.value}`);
+      }
+      upsert.run(r.date, r.value);
+      upsertRateSource.run(table, r.date, source);
+    }
+    return rows.length;
+  })();
+}
+
+/**
+ * The SII's rows (`siiUfUtmSync.ts`), in one transaction: a day or month not stored is inserted with
+ * its source; one already stored, by any source, must hold the same value or the whole write throws.
+ * Returns the rows inserted (counted, not written, on a dry run).
+ */
+export function insertSiiRateRows(series: RateSeries, rows: readonly { date: string; value: number }[], dryRun: boolean): number {
+  const stored = storedRateReader(series);
+  const { upsert, table } = RATE_TABLES[series];
+  return db.transaction(() => {
+    let added = 0;
+    for (const r of rows) {
+      const s = stored(r.date);
+      if (s) {
+        if (s.value !== r.value) {
+          throw new Error(
+            `${series.toUpperCase()} ${r.date}: the SII says ${r.value} but ${s.source ?? "an earlier sync"} stored ${s.value}; nothing stored`
+          );
+        }
+        continue;
+      }
+      added++;
+      if (dryRun) continue;
+      upsert.run(r.date, r.value);
+      upsertRateSource.run(table, r.date, "sii");
+    }
+    return added;
+  })();
+}
+
+/** `source`: who published the rows (the SII when the UF step fills the days Banco Central has not served yet). */
+export function upsertUfRows(rows: { date: string; clpPerUf: number }[], dryRun: boolean, source: RateRowSource = "bcentral"): number {
   if (dryRun) return rows.length;
-  let n = 0;
-  for (const r of rows) {
-    upsertUf.run(r.date, r.clpPerUf);
-    n++;
-  }
-  return n;
+  return upsertRateRows("uf", rows.map((r) => ({ date: r.date, value: r.clpPerUf })), source);
 }
 
 export function upsertUtmRows(rows: { date: string; utmClp: number }[], dryRun: boolean): number {
   if (dryRun) return rows.length;
-  let n = 0;
-  for (const r of rows) {
-    upsertUtm.run(r.date, r.utmClp);
-    n++;
-  }
-  return n;
+  return upsertRateRows("utm", rows.map((r) => ({ date: r.date, value: r.utmClp })), "bcentral");
 }
 
 /**
