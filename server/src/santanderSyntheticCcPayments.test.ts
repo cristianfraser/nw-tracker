@@ -17,6 +17,8 @@ import { minorAmountSql } from "./moneySql.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 import { insertMovement } from "./movementWrites.js";
 import { applyPaymentReceipt } from "./santanderCcPaymentReceipts.js";
+import { recordSyntheticRetiroTransfer } from "./fintualSyntheticRetiros.js";
+import { storeBankTransferNotices } from "./bankTransferNotices.js";
 import { listOverdueUnconfirmedSyntheticCcPayments } from "./santanderSyntheticCcPayments.js";
 import { agreeingCartolaBalances } from "./test/cartolaFixtureBalances.js";
 import { readOnChileDay } from "./test/listingFetch.js";
@@ -429,6 +431,64 @@ describe("a receipt with no debit on file", () => {
     expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_000_800, [["2026-09-10", 200]])).toEqual(["imported"]);
     expect(overdue(paid.movement_id!)).toHaveLength(1);
     expect(balances(a, ["2026-09-30"])).toEqual([["2026-09-30", 1_001_000 - AMOUNT, 1_001_000]]);
+  }));
+
+  /** The credit's row on the account and whether its mail record is confirmed. */
+  const creditRow = (a: Account, movementId: number, table: string) => ({
+    occurred_on: (movement(movementId) as { occurred_on: string }).occurred_on,
+    bank_day: bankPostedOn(movementId, a.id),
+    confirmed_on: (db.prepare(`SELECT confirmed_on FROM ${table} WHERE movement_id = ?`).get(movementId) as { confirmed_on: string | null }).confirmed_on,
+  });
+
+  it("a Fintual withdrawal paid on a cartola's closing day: both cartolas import and the next one confirms it", inRollback(() => {
+    const a = account("checking");
+    // Any other account stands in for the goal the money left.
+    const goal = account("demand_deposit");
+    expect(statement(a, "2026-06", "2026-05-29", "2026-06-30", 1_000_000, [["2026-06-10", 500]])).toEqual(["imported"]);
+    // The mail says paid on Friday 07-31; the bank lists the credit on Monday 08-03.
+    const retiro = insertMovement({ fromAccountId: goal.id, toAccountId: a.id, amount: AMOUNT, currency: "clp", occurredOn: "2026-07-31", note: "vitest retiro" });
+    recordSyntheticRetiroTransfer(retiro, "<vitest-closing-day-retiro@test>", AMOUNT, "2026-07-31");
+    expect(balances(a, ["2026-07-31"])).toEqual([["2026-07-31", 1_000_500 + AMOUNT, 1_000_500]]);
+    expect(statement(a, "2026-07", "2026-06-30", "2026-07-31", 1_000_500, [["2026-07-10", 700]])).toEqual(["imported"]);
+    expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_001_200, [["2026-08-03", AMOUNT]])).toEqual(["imported"]);
+    expect(creditRow(a, retiro, "fintual_synthetic_retiro_transfers")).toEqual({ occurred_on: "2026-07-31", bank_day: "2026-08-03", confirmed_on: "2026-08-03" });
+    expect(balances(a, ["2026-07-31", "2026-08-03"])).toEqual([
+      ["2026-07-31", 1_001_200 + AMOUNT, 1_001_200],
+      ["2026-08-03", 1_001_200 + AMOUNT, 1_001_200 + AMOUNT],
+    ]);
+    expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_001_200 + AMOUNT, [["2026-09-10", 200]])).toEqual(["imported"]);
+  }));
+
+  it("a transfer written from its mail on a cartola's closing day: both cartolas import and the next one confirms it", inRollback(() => {
+    const a = account("checking");
+    expect(statement(a, "2026-06", "2026-05-29", "2026-06-30", 1_000_000, [["2026-06-10", 500]])).toEqual(["imported"]);
+    // Mailed on Friday 07-31 after the cutoff; the bank lists the credit on Monday 08-03.
+    const messageId = "<vitest-closing-day-notice@test>";
+    storeBankTransferNotices({
+      issuer: "bancochile",
+      notices: [
+        {
+          message_id: messageId,
+          sent_at_chile: "2026-07-31 20:19",
+          subject: "Transferencias de Fondos de Juan Perez",
+          kind: "incoming",
+          date: "2026-07-31",
+          amount: AMOUNT,
+          from: { name: "Juan Perez", rut: null, bank: "Banco de Chile", account_type: null, account_number: null, email: null },
+          to: { name: "Ana Rojas", rut: "11.111.111-1", bank: "Banco Santander", account_type: null, account_number: a.number, email: null },
+          comment: null,
+          scheduled: false,
+        },
+      ],
+    });
+    const credit = insertMovement({ accountId: a.id, amount: AMOUNT, currency: "clp", occurredOn: "2026-07-31", note: "vitest transfer notice" });
+    db.prepare(`INSERT INTO transfer_notice_movements (message_id, movement_id, account_id, amount, notice_date) VALUES (?, ?, ?, ?, '2026-07-31')`).run(messageId, credit, a.id, AMOUNT);
+    expect(balances(a, ["2026-07-31"])).toEqual([["2026-07-31", 1_000_500 + AMOUNT, 1_000_500]]);
+    expect(statement(a, "2026-07", "2026-06-30", "2026-07-31", 1_000_500, [["2026-07-10", 700]])).toEqual(["imported"]);
+    expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_001_200, [["2026-08-03", AMOUNT]])).toEqual(["imported"]);
+    expect(creditRow(a, credit, "transfer_notice_movements")).toEqual({ occurred_on: "2026-07-31", bank_day: "2026-08-03", confirmed_on: "2026-08-03" });
+    expect(balances(a, ["2026-08-03"])).toEqual([["2026-08-03", 1_001_200 + AMOUNT, 1_001_200 + AMOUNT]]);
+    expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_001_200 + AMOUNT, [["2026-09-10", 200]])).toEqual(["imported"]);
   }));
 
   const CARD_PAYMENT_TEXT = "Traspaso Internet a T. Crédito";

@@ -8,7 +8,8 @@
  * the day the mail was sent, and records it here with its pesos signed for the account. When the
  * bank lists the same money, the checking importers keep the mail's row and skip the bank's
  * (`findTransferNoticeMovementForBankRow`, same shape as the transfer-leg skip), stamping the
- * bank's day as the movement's posting day and the bank's description for provenance. A movement
+ * bank's day as the movement's posting day and the bank's description for provenance. Until then
+ * the movement is in no sum held to a bank document (`bankListedMovements.ts`). A movement
  * the account's bank documents cover through the grace and do not list is reported overdue
  * (`bankDataCoverage.ts`): the money never moved as the mail said, and without the alarm it would
  * stand in the account's balance.

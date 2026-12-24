@@ -73,9 +73,6 @@ paths:
     balances on file may already include it: written, it would show twice. The receipt then waits staged and is sent on
     every run; a wait of over five days is a notice per payment month, never a failure. A receipt whose statement will
     never come is moved to `imported/` by hand.
-  - **A payment written from a receipt counts in the shown balance at once, and in no sum held to a bank document until
-    one confirms it** (`bankListedSql`): the bank may file it in the next cartola, and counted on its payment day it
-    made both cartolas refuse. A new sum compared with a printed balance must carry that condition.
   - **A payment already on file as a transfer to the receipt's card is that payment** (`paymentTransfersOnFile`): the
     mirror converter may have taken its debit first, under a statement header's day. The receipt then writes nothing and
     does not wait. It never moves a converted pair or a hand-entered payment, whose day is their link to the card's
@@ -539,6 +536,10 @@ paths:
   card). Any other planted payment is restated by
   currency, amount and day, never by wording (`ccPlantedPayments.ts`), and an ambiguous one pairs nothing.
 - **A payment with no receipt mail** (a branch, the dollar account) is entered with `npm run cc:manual-payment -w nw-tracker-ingest -- --from=<id> --card=<id> --amount=<n> --currency=clp|usd --date=YYYY-MM-DD [--transfer=<movement id>]`. Running it twice changes nothing.
+- **A movement written from mail counts in the shown balance at once, and in no sum held to a bank document until one
+  confirms it** (`bankListedSql`: card payment receipts, Fintual withdrawals, transfer notices). The bank may file it in
+  the next cartola, and counted on the mail's day it made both cartolas refuse. A new sum compared with a printed
+  balance must carry that condition; so one the bank never lists is found by its overdue check, not by a cartola.
 - **An assumed movement the bank does not confirm in time fails its check**: five business days for a payment entered by
   hand. One written from mail (a card payment's receipt, a Fintual withdrawal, a transfer notice) is overdue only once its
   account's own bank documents cover every day from the event through its two business days and still do not list it
@@ -674,8 +675,8 @@ paths:
   credit lands.
   - The destination is the account number the mail prints; none, or an unknown one, is `requires_manual`.
   - The credit is searched from the payment day on, never before: a wire cannot post before it is paid.
-  - One the destination account's bank documents cover and do not list fails the step, because the phantom credit would
-    make the next cartola refuse («Payments known before the bank lists them»).
+  - One the destination account's bank documents cover and do not list fails the step: nothing else would say the
+    credit in the shown balance never came («Payments known before the bank lists them»).
   - Paid to the Fintual balance («quedaron disponibles para invertir en Fintual») it goes goal → «Fintual CLP», with no
     synthesis record.
   - «Devolvimos tu saldo» prints no account and is booked from the goal it names to the corriente. When the money had

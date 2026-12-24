@@ -12,7 +12,8 @@
  * (`bankDataCoverage.ts`): the promised wire is then known not to be there, and without the alert
  * the phantom credit would stand in the account's balance. Until they do (no daily listing, a
  * cartola not mailed yet or refused) it is merely unconfirmed, as a card payment written from its
- * receipt is (`santanderSyntheticCcPayments.ts`).
+ * receipt is (`santanderSyntheticCcPayments.ts`), and like it is in no sum held to a bank document
+ * (`bankListedMovements.ts`).
  *
  * Deliberately a leaf module (db + calendar helpers only) so the checking importers can depend
  * on it without a cycle — same rule as ccStatementFingerprint.ts.
