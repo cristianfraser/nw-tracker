@@ -112,6 +112,11 @@ export const INGEST_ERROR_CODES = [
   "statement_not_reconciled",
   /** A document naming a bank account or a card that no account on file declares: its statement comes first. */
   "undeclared_account",
+  /**
+   * A rate series the install has not loaded yet (409): the document is fine and applies once the
+   * series is there, so the feeder keeps it staged and reports a wait, not a failure.
+   */
+  "series_not_synced",
   "unknown_ingest_run",
   "invalid_run_report",
   "invalid_run_shape",

@@ -62,6 +62,7 @@
     "import:santander-receipts": "tsx src/santander/importPaymentReceiptsMain.ts",
     "import:apple-mail": "tsx src/apple/importMain.ts",
     "check:broker-emails": "tsx src/brokers/checkBrokerEmailsMain.ts",
+    "import:fintual-positions": "tsx src/fintual/importPositionsMain.ts",
     "import:fintual-emails": "tsx src/brokers/importBrokerEmailsMain.ts --broker=fintual",
     "import:racional-emails": "tsx src/brokers/importBrokerEmailsMain.ts --broker=racional",
     "import:racional-movements": "tsx src/racional/importReadsMain.ts",

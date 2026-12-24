@@ -304,6 +304,8 @@ export const ATOMS = {
   }),
 
   // Broker and wallet imports
+  /** Fintual's own names for its holdings, before its mail. Where nobody signed in the command passes having done nothing, and says why. */
+  fintualPositions: defineAtom({ id: "fintual-positions", script: "import:fintual-positions", source: "fintual", resource: "http" }, applyDry(MAILED, "Fintual positions", DAILY)),
   // A deposit mail books checking → broker (a bank debit already on file is left for a person).
   fintualEmails: defineAtom(
     { id: "fintual-emails", script: "import:fintual-emails", resource: "server", needs: ["broker-mail", "checking-lines"], provides: ["checking-lines", "broker-movements"] },
@@ -315,6 +317,14 @@ export const ATOMS = {
   ),
   // Pairs each printed dividend with the dividend movement a Fintual mail booked.
   fintualAcciones: defineAtom({ id: "fintual-acciones", script: "import:fintual-acciones", resource: "server", needs: ["fintual-docs", "broker-movements"] }, applyDry(MAILED, "Fintual Acciones dividend breakdowns")),
+  /**
+   * A broker's DJ 1929 file the server could not take yet (no dólar observado on file): sent again
+   * each night while one is recorded as waiting, and nothing otherwise. No run imports a new file.
+   */
+  dj1929Waiting: defineAtom(
+    { id: "dj1929-broker-files", script: "import:dj1929-broker-files", resource: "server" },
+    { apply: form(DAILY, "DJ 1929 broker files waiting (apply)", "--apply", "--waiting") }
+  ),
   /**
    * The Fintual dollar wallet's cash interest, which no mail announces (one /gql request), then its
    * balance and shares held to the ledger. The mail poll runs it after a broker mail's import, so a

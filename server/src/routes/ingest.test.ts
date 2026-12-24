@@ -19,6 +19,7 @@ import { enqueueJob } from "../jobQueue.js";
 import { INGEST_HANDLERS, type IngestApplyContext, type IngestHandler } from "../ingestHandlers.js";
 import { IngestConflict } from "../ingestReceiver.js";
 import { pesosOrDollars } from "../ingestCurrencies.js";
+import { SeriesNotSyncedError } from "../seriesNotSynced.js";
 import { serverOutageTitle } from "../serverOutages.js";
 import { ingestServiceErrorSite, serviceErrorLike } from "../ingestServiceErrors.js";
 import { errorSignature, resetRuntimeErrorMemory } from "../runtimeErrors.js";
@@ -208,6 +209,30 @@ describe("registerIngestRoutes", () => {
       payload: { text: "a", amount: 1 },
     });
     expect(res.status).toBe(500);
+  });
+
+  it("answers a rate series the install has not loaded as a typed 409, writing nothing and keeping no ref", async () => {
+    const base = await startApp({
+      kinds: [docKind],
+      handlers: {
+        "test.document": {
+          apply({ payload }) {
+            db.prepare(`INSERT INTO vitest_ingest_notes (text) VALUES (?)`).run((payload as { text: string }).text);
+            throw new SeriesNotSyncedError("observado_usd");
+          },
+        },
+      },
+      auth: LOCAL_AUTH,
+    });
+    const client = createIngestClient({ baseUrl: base, feederId: "vitest" });
+    for (let i = 0; i < 2; i++) {
+      const err = await client.send(docKind, { text: "waits", amount: 1 }, SOURCE).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(IngestRequestError);
+      expect((err as IngestRequestError).httpStatus).toBe(409);
+      expect((err as IngestRequestError).body).toEqual({ error: "series_not_synced", message: expect.stringMatching(/^No dólar observado stored yet/) });
+    }
+    expect(notes()).toEqual([]);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM ingest_documents WHERE kind = ?`).get(docKind.kind)).toEqual({ n: 0 });
   });
 
   it("requires the token when one is configured, and sends it from the client", async () => {

@@ -105,10 +105,12 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
     let fintualMailImported = false;
     if (solo || m.beMsgs > 0) {
       fintualMailImported = m.fintualMail;
+      await runAtom(y, A.fintualPositions, "apply");
       await runAtom(y, A.fintualEmails, "apply");
       const racionalMail = await runAtom(y, A.racionalEmails, "apply");
       racionalRead = racionalMail.result.read_brokers?.includes("racional") ?? false;
     } else {
+      skipAtom(y, A.fintualPositions, "apply", "no new broker mail");
       skipAtom(y, A.fintualEmails, "apply", "no new broker mail");
       skipAtom(y, A.racionalEmails, "apply", "no new broker mail");
     }

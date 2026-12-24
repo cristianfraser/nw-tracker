@@ -55,10 +55,10 @@ export function applyBrokerCatalog(payload: BrokerCatalogPayload): BrokerCatalog
 }
 
 /**
- * Before a `broker.notifications` apply: registers, from Yahoo, the symbol a Fintual buy's fund
- * name resolves to when the instrument registry lacks it, so a first buy of a line the account
- * never held (resolved from the catalog, not from a positions read, whose `prepare` registers its
- * own) books on its own. Nothing is written on a dry run. A symbol Yahoo cannot describe stays
+ * Before a `broker.notifications` apply: registers, from Yahoo, the symbol a buy states (Racional
+ * prints it) or the one a Fintual buy's fund name resolves to, when the instrument registry lacks
+ * it, so a first buy of a line the account never held (resolved from the catalog, not from a
+ * positions read, whose `prepare` registers its own) books on its own. Nothing is written on a dry run. A symbol Yahoo cannot describe stays
  * unregistered: the planner then reports the buy as «not registered», for a person.
  */
 export async function registerNotifiedFundSymbols(
@@ -66,12 +66,14 @@ export async function registerNotifiedFundSymbols(
   opts: { dryRun: boolean }
 ): Promise<{ registered: string[]; unregistered: { symbol: string; error: string }[] }> {
   const out: { registered: string[]; unregistered: { symbol: string; error: string }[] } = { registered: [], unregistered: [] };
-  if (payload.broker !== "fintual") return out;
   const wanted = new Set<string>();
+  const displayedAs = db.prepare(`SELECT 1 FROM market_symbols WHERE display_symbol = ? LIMIT 1`);
   for (const n of payload.notifications) {
-    if (n.kind !== "buy" || n.ticker != null || n.fund_name == null) continue;
-    const symbol = tickerFromFundName(n.fund_name);
-    if (symbol != null && marketSymbol(symbol) == null) wanted.add(symbol);
+    if (n.kind !== "buy") continue;
+    // The symbol the mail states itself (Racional's «Invertiste en … (TICKER)»), else the one Fintual's fund name resolves to.
+    const symbol = n.ticker != null ? n.ticker.trim().toUpperCase() : payload.broker === "fintual" && n.fund_name != null ? tickerFromFundName(n.fund_name) : null;
+    // A symbol the registry already shows under another provider symbol (a Bolsa line, «X» for `X.SN`) is that instrument.
+    if (symbol != null && marketSymbol(symbol) == null && !displayedAs.get(symbol)) wanted.add(symbol);
   }
   for (const symbol of wanted) {
     if (opts.dryRun) {

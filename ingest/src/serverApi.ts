@@ -71,6 +71,17 @@ export function ingestClient(opts: { connectionRetryDelaysMs?: readonly number[]
   });
 }
 
+/**
+ * What a refused send is waiting for, when the server answered that the document is fine and the
+ * install lacks something it will have later (409 `series_not_synced`: a rate series not loaded
+ * yet); null for every other failure. The document stays staged and the step passes: a wait is the
+ * install's state, never a failure.
+ */
+export function ingestWaitingFor(err: unknown): string | null {
+  if (!(err instanceof IngestRequestError) || err.httpStatus !== 409 || err.body?.error !== "series_not_synced") return null;
+  return err.body.message;
+}
+
 /** A request failure in words a run log can act on: a server that is down, that never answered, or its refusal. */
 export function describeIngestFailure(err: unknown): string {
   if (err instanceof IngestRequestError) return err.message;

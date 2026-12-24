@@ -64,6 +64,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "fintual-goal-nav:", tier: "rules" },
   { prefix: "unemployment-fund:", tier: "rules" },
   { prefix: "unemployment-fund-month:", tier: "rules" },
+  { prefix: "unemployment-fund-statements-waiting", tier: "none", reason: "only the person can sign in to the AFC or bring its certificate: the message says how" },
   { prefix: "late-document:", tier: "rules" },
   { prefix: "late-document-check", tier: "rules" },
   { prefix: "negative-units:", tier: "rules" },

@@ -22,6 +22,7 @@ import { recordMovementEventTime } from "./movementEventTimes.js";
 import { applyBrokerSplitNotifications } from "./brokerSplitNotifications.js";
 import { pesosOrDollars } from "./ingestCurrencies.js";
 import { settleUnclassifiedBrokerMail } from "./brokerMailUnclassified.js";
+import { ensureBrokerCashAccountsStated } from "./brokerAccountsFromMail.js";
 
 /**
  * `broker.notifications`: every money notification a broker sent, planned against the ledger
@@ -44,6 +45,7 @@ const NOT_MOVEMENTS = new Set<BrokerNotificationsPayload["notifications"][number
  */
 function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerNotificationsApplyDetails {
   const { broker, notifications } = payload;
+  const accountsCreated = ensureBrokerCashAccountsStated(broker, notifications);
   // A requested withdrawal is not a movement: a dollar one is kept until the wire's own mail
   // arrives, a peso one is a pending arrival until its paid retiro lands it.
   const planned = planFintualEmailBatch(notifications.filter((n) => !NOT_MOVEMENTS.has(n.kind)));
@@ -89,6 +91,7 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
       deadline: o.deadline ?? null,
     })),
     usd_withdrawals: usdWithdrawals,
+    ...(accountsCreated.length ? { accounts_created: accountsCreated } : {}),
     event_times_stamped: eventTimesStamped,
     pending_arrivals: pendingArrivals,
   };
@@ -97,6 +100,7 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
 /** Racional: movements from mail, split notices, and whether the crawl must open. */
 function applyRacionalNotifications(payload: BrokerNotificationsPayload): BrokerNotificationsApplyDetails {
   const { broker, notifications } = payload;
+  const accountsCreated = ensureBrokerCashAccountsStated(broker, notifications);
   const planned = planRacionalEmailMovements(notifications);
   const written = applyRacionalEmailMovements(planned).inserted;
   // A split notice records the split itself (`brokerSplitNotifications.ts`), not a movement.
@@ -114,6 +118,7 @@ function applyRacionalNotifications(payload: BrokerNotificationsPayload): Broker
     ),
     overdue_synthetic_retiros: [],
     usd_withdrawals: null,
+    ...(accountsCreated.length ? { accounts_created: accountsCreated } : {}),
   };
 }
 

@@ -150,6 +150,14 @@ export type BrokerNotificationPlanRow = {
   /** new | synthesized | promoted | creates_account | duplicate | manual */
   state: string;
   detail: string | null;
+  /**
+   * Why a `manual` row cannot be placed, when it is one of the typed refusals: the mail is fine,
+   * stays staged and books by itself once the install has what it lacks.
+   * `position_history_missing`: a sale, dividend or split of shares no account holds (bought
+   * before the first document on file). `undeclared_account`: it names an account the install
+   * does not have and no mail can create (a Fintual goal, the bank account a deposit left).
+   */
+  code?: "position_history_missing" | "undeclared_account";
   /** A buy or sale whose fund name no ticker is known for (the feeder looks the name up). */
   unknown_fund?: { name: string; price: number | null } | null;
 };
@@ -167,6 +175,8 @@ export type BrokerNotificationsApplyDetails = {
   overdue_synthetic_retiros: { movement_id: number; paid_on: string; amount_clp: number; deadline: string | null }[];
   /** Fintual only: requested dollar withdrawals and the wires that paid them. */
   usd_withdrawals: IncomingWireBookingReport | null;
+  /** Broker cash accounts this send created, each from the first notification that states it (absent when none). */
+  accounts_created?: { name: string; import_key: string; account_id: number }[];
   /** Fintual only: movements stamped with their mail's send time (`movement_event_times`). */
   event_times_stamped?: number;
   /** Fintual only: money requested and not landed yet (`pending_arrivals`). */

@@ -101,6 +101,10 @@ paths:
   - **Every mail is a movement, a known non-movement or unclassified.** List a template that moves no money by name, never
     through a catch-all: a new sale template once went unbooked that way. An unclassified mail is a condition, and fails
     the step while its subject names money.
+  - **A broker's cash account is created from the first notification that states it** (`brokerAccountsFromMail.ts`),
+    empty, with the import key whose trigger gives the role; a position only from a buy, which states its shares. A sale,
+    dividend or split of shares no account holds is refused on its row (`position_history_missing`), and a retiro of a
+    goal with no account as `undeclared_account`: never a throw, and never an account with a guessed balance.
   - **A notification nobody can book fails the step.** A fund name that resolves to no symbol gets a Yahoo hint for a
     person, never a booking: shares on the wrong holding cannot be undone.
   - A deposit or wire to Fintual goes through Fintual CLP; older deposits went from checking straight to a goal and stay so.
@@ -134,6 +138,8 @@ paths:
 - **`broker.positions`: the names a broker gives its holdings** (`brokerInstruments.ts`), read before the mails so that a
   first buy books on its own. A name matches exactly, never fuzzily; two symbols sharing it are for a person. A new broker
   is a reader in `READERS`, the contract's enum and the table's CHECK.
+  - It is its own step (`import:fintual-positions`). The mail import reads no session, so it runs on an install that
+    never signed in to Fintual; there the positions step passes having done nothing, and says so.
 - **`broker.catalog`: every asset a broker offers** (`brokerCatalog.ts`), asked only when no position carries the name. A
   row a later read omits is kept, since the name is still evidence of its symbol. Read about every 28 days by walking
   search prefixes. Racional's search carries the session token in its address, so the call stays inside the page and the
@@ -372,7 +378,8 @@ paths:
 **Brokers' documents**
 
 - **`broker.dividend_statement`: Fintual's «Acciones» documents** (`brokerDividendStatementApply.ts`) add the gross and
-  the withholding to dividends already in the ledger, and never create a movement. A printed dividend with no ledger
+  the withholding to dividends already in the ledger, and never create a movement. With no Fintual dollar wallet account
+  it is a 422 (`undeclared_account`) and stays staged: the mail import creates the wallet. A printed dividend with no ledger
   row, or several, is a conflict. An unknown line in a parsed section throws.
 - **`broker.dj1929_file`: a broker's own DJ 1929 file** (`brokerDj1929FileApply.ts`), stored and compared with the app's
   (tax.md «The DJ 1929»).
@@ -380,6 +387,9 @@ paths:
     as a fix to approve.
   - An interest payer that differs is printed, not a failure: a broker may name its sweep instrument there.
   - The tax year is the mail subject's, never the attachment name's, which is the income year.
+  - A file sent before the install has a dólar observado waits: the server answers 409 `series_not_synced`, the command
+    passes saying what it waits for and records the file (`dj1929Waiting.ts`), and the nightly sends it again
+    (`--waiting`) only while one is recorded. Never make that wait a failure.
   - No run fetches it. It is mailed once a year, in late March:
     `npm run fetch:fintual-dj1929 -w nw-tracker-ingest -- --days=400`, then
     `npm run import:dj1929-broker-files -w nw-tracker-ingest -- --apply`.
@@ -507,6 +517,8 @@ paths:
   cartola books only the commission at its printed balances, on top of contributions that only the site's certificate
   prints, so one the ledger does not cover is answered as `waiting` and changes nothing: applying it would book the
   missing contributions as commission. Never make that wait a failure: it is the normal state of a mail-only installation.
+  The server says so once, under `unemployment-fund-statements-waiting`, and the first send that leaves none waiting
+  resolves it.
 - **The RUT is written into every `<source>-fetch.json` that carries one**, sources left off included: each reader derives
   its PDF password from its own file. Not a mortgage lender's: only the lender the person names gets its file, and
   another answer removes one that holds only the RUT. A file that already holds the same RUT keeps its spelling.

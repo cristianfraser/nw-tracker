@@ -43,7 +43,7 @@ function switchOff(...sources: SourceId[]): void {
 const SCRIPTS_OF: Partial<Record<SourceId, string[]>> = {
   santander: ["fetch:santander", "import:santander-movements", "import:checking-usd-movements", "import:santander-statements"],
   lider: ["fetch:lider-bci", "import:lider-movements"],
-  fintual: ["import:fintual-wallet", "fetch:fintual-catalog"],
+  fintual: ["import:fintual-positions", "import:fintual-wallet", "fetch:fintual-catalog"],
   racional: ["fetch:racional", "import:racional-movements"],
   "afp-uno": ["fetch:afp-uno"],
   afc: ["fetch:afc"],

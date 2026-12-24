@@ -16,14 +16,20 @@
  * Fintual: a peso retiro request is kept as a pending arrival (`pending_arrivals`); one naming an
  * account the server cannot resolve, and a cancellation naming no request or several, exit 1.
  *
+ * Both: a cash account of the broker's that a mail states and the install lacks is created by the
+ * server from that mail (`accounts_created`), so the first import of a new install books by itself.
+ * What no mail can create is a typed refusal on its row (`code`): `position_history_missing` (a
+ * sale, dividend or split of shares no account holds) and `undeclared_account` (a Fintual goal).
+ * Such a row is `manual` like the others below: it fails the step, and its mail is sent again.
+ *
  * Both: exits 1 on a notification the server could not book without a person (`manual`: an
  * unknown fund, an ambiguous holding, …) or that disagrees with the ledger (`conflict`), naming
  * each in the step's problems, which the run's notification lists. A buy or sale of a fund the
  * server has no ticker for is looked up on Yahoo by name and the candidate is printed with it.
  *
- * Fintual: its positions are read and sent first (`broker.positions`), so a first buy of a new
- * line books on its own: the symbol comes from the name Fintual prints beside it, and the server
- * registers the symbol before the transaction.
+ * Fintual's positions (`broker.positions`, the names it prints beside its symbols) are a step of
+ * their own, `import:fintual-positions`, run before this one where Fintual is signed in to: this
+ * command reads only the staged mail, so it runs on an installation with no Fintual session.
  *
  * Both: sends the broker's staged mails no template reads (`unclassified`); the server keeps each as
  * a condition, «Broker mail not classified», until a template reads it or a person resolves it, and
@@ -41,7 +47,6 @@ import { brokerNotificationsFromScan, unclassifiedFromScan } from "./brokerEmail
 import { readStagedBrokerEmails } from "./stagedScans.js";
 import { logWireBookings } from "../wires/incomingWiresStep.js";
 import { describeTickerHint, lookUpTickerHint } from "./tickerLookup.js";
-import { sendBrokerPositions } from "./brokerPositionsStep.js";
 
 const brokerArg = /^--broker=(fintual|racional)$/.exec(process.argv.find((a) => a.startsWith("--broker=")) ?? "");
 if (!brokerArg) throw new Error("usage: importBrokerEmailsMain.ts --broker=fintual|racional [--apply]");
@@ -49,10 +54,6 @@ const broker = brokerArg[1] as "fintual" | "racional";
 const apply = process.argv.includes("--apply");
 
 async function main(): Promise<number> {
-  // The broker's own positions first: a buy of a line the app has never held resolves its symbol
-  // from the name the broker prints beside it, and the symbol is registered before the buy books.
-  const positionsProblem = broker === "fintual" ? await sendBrokerPositions("fintual", apply) : null;
-
   const { files, scan } = readStagedBrokerEmails();
   const notifications = brokerNotificationsFromScan(scan, broker);
   const unclassified = unclassifiedFromScan(scan, broker);
@@ -72,6 +73,9 @@ async function main(): Promise<number> {
     return 1;
   }
 
+  for (const a of details.accounts_created ?? []) {
+    console.log(`  ${apply ? "created" : "would create"} the account «${a.name}» (${a.import_key}): a mail states it and none was on file`);
+  }
   for (const r of details.planned) {
     const units = r.units ? ` · ${r.units} units` : "";
     console.log(
@@ -108,7 +112,7 @@ async function main(): Promise<number> {
   const overdueWithdrawal = details.usd_withdrawals ? logWireBookings(details.usd_withdrawals, apply) : false;
   // A notice that disagrees with the ledger (a split's share counts) or that the server could not
   // book without a person (an unknown fund) wrote nothing: a human looks.
-  const problems: string[] = positionsProblem ? [positionsProblem] : [];
+  const problems: string[] = [];
   // Money requested and not landed yet: a request naming an account the app cannot resolve, or a
   // cancellation that names no request (or several), changed nothing and is for a person.
   const arrivals = details.pending_arrivals;
@@ -135,7 +139,7 @@ async function main(): Promise<number> {
   }
   for (const r of details.planned) {
     if (r.state !== "conflict" && r.state !== "manual") continue;
-    let line = `${r.occurred_on} ${r.kind} ${r.amount} ${r.currency.toUpperCase()}: ${r.detail ?? r.state}`;
+    let line = `${r.occurred_on} ${r.kind} ${r.amount} ${r.currency.toUpperCase()}: ${r.code ? `[${r.code}] ` : ""}${r.detail ?? r.state}`;
     if (r.unknown_fund) {
       const hint = describeTickerHint(r.unknown_fund.name, r.unknown_fund.price, await lookUpTickerHint(r.unknown_fund.name));
       console.error(`  ↳ ${hint}`);
