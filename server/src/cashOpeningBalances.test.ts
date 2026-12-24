@@ -334,7 +334,8 @@ describe("an install whose documents fund everything its broker cash spent", () 
         )
         .get();
     const before = counts();
-    expect(before).toMatchObject({ entries: 0, balances: 0, conditions: 0 });
+    // The log of messages keeps the ones other files raised and resolved: only that this run adds none is asserted.
+    expect(before).toMatchObject({ entries: 0, balances: 0 });
     onCleanInstall(() => {
       const { clp, usd } = demoBrokerCash();
       expect(brokerCashAccountIds("racional").sort()).toEqual([clp, usd].sort());
