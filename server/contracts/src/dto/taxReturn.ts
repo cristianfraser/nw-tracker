@@ -1,4 +1,6 @@
 /** GET /api/tax-return — the local Formulario 22 (server: f22/payload.ts). */
+import type { ObservadoSubstitution } from "./core.js";
+
 export type TaxReturnRowSection =
   | "income"
   | "subtotal"
@@ -358,6 +360,8 @@ export type TaxReturnResponse = {
     retention_clp: number; // convention-ok: an F22 figure is stated in pesos by law
   } | null;
   year_end_observado: number;
+  /** Set while the year-end rate is a stand-in for a day the series does not hold. */
+  year_end_observado_substitution: ObservadoSubstitution | null;
   /** How the filed form was settled: its refund or payment against the linked bank movements. */
   settlement: {
     expected: { kind: "refund" | "payment"; amount: number } | null;
@@ -902,6 +906,8 @@ export type Dj1929Payload = {
   valued_on: string | null;
   /** The F22's year-end observado, every peso figure's rate. */
   year_end_observado: number;
+  /** Set while that rate is a stand-in for a day the series does not hold. */
+  year_end_observado_substitution: ObservadoSubstitution | null;
   /** Asset rows (13) first, then dividend rows (10), each by ticker, then interest rows (11) by payer key. */
   rows: (Dj1929AssetRow | Dj1929DividendRow | Dj1929InterestRow)[];
   totals: { value_dec31_clp: number; gains_clp: number; losses_clp: number; dividends_clp: number; tax_paid_clp: number; interest_clp: number } | null; // convention-ok: a DJ 1929 figure is stated in pesos by law

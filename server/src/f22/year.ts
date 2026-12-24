@@ -9,7 +9,8 @@
 import { wholeYearWindow, type DateWindow } from "../dateWindow.js";
 import { F22_RESIDENCY_ASSUMPTION, residencyForIncomeYear, type YearResidency } from "../taxResidency.js";
 import type { InformedDjField } from "../siiInformedDj.js";
-import { dollarObservadoOnOrBefore } from "../bcentralObservado.js";
+import type { ObservadoSubstitution } from "nw-tracker-contracts/dto";
+import { dollarObservadoAtYearEnd, dollarObservadoOnOrBefore } from "../bcentralObservado.js";
 import type { ForeignFxPosture, ForeignPurchaseCost } from "../foreignCashTaxLotEvents.js";
 import { loadWindowBlocks, type F22WindowBlocks, type F22YearContext } from "./blocks.js";
 import { assertFiledReproduces } from "./chain.js";
@@ -46,6 +47,8 @@ export type F22Year = {
   dj: Map<number, InformedDjField[]>;
   informed: Record<number, number>;
   yearEndObservado: number;
+  /** Set while a closed year's rate is a stand-in for a 31 December the series does not hold. */
+  yearEndObservadoSubstitution: ObservadoSubstitution | null;
   ctx: F22YearContext;
 };
 
@@ -71,7 +74,11 @@ export function f22Year(taxYear: number, todayYmd: string, options: F22DraftOpti
   }
   const dj = loadInformed(taxYear);
   const informed = informedCodes(dj, incomeYear);
-  const yearEndObservado = dollarObservadoOnOrBefore(provisional ? todayYmd : `${incomeYear}-12-31`);
+  // An open year converts at the latest published rate; a closed one at its 31 December.
+  const yearEnd = provisional
+    ? { clp: dollarObservadoOnOrBefore(todayYmd), substitution: null }
+    : dollarObservadoAtYearEnd(`${incomeYear}-12-31`);
+  const yearEndObservado = yearEnd.clp;
   const ctx: F22YearContext = {
     taxYear,
     incomeYear,
@@ -86,7 +93,7 @@ export function f22Year(taxYear: number, todayYmd: string, options: F22DraftOpti
     },
     usTax,
   };
-  return { taxYear, incomeYear, year, regime, residentWindow, nonresidentWindow, residency, provisional, utaClp, utaProvisional, filed, dj, informed, yearEndObservado, ctx };
+  return { taxYear, incomeYear, year, regime, residentWindow, nonresidentWindow, residency, provisional, utaClp, utaProvisional, filed, dj, informed, yearEndObservado, yearEndObservadoSubstitution: yearEnd.substitution, ctx };
 }
 
 /** The non-resident part of the year's window blocks, or null for a year with none. */

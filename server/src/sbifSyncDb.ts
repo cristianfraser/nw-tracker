@@ -31,13 +31,15 @@ const upsertEur = db.prepare(`
   ON CONFLICT(date) DO UPDATE SET clp_per_eur = excluded.clp_per_eur
 `);
 
-/** Who published a stored UF day or UTM month (`rate_row_sources`, migration 478). */
-export type RateRowSource = "bcentral" | "sii";
+/** Who published a stored UF day, UTM month or dólar observado day (`rate_row_sources`), or `manual` for a day typed in. */
+export type RateRowSource = "bcentral" | "sii" | "manual";
+type OfficialRateSource = Exclude<RateRowSource, "manual">;
 type RateSeries = "uf" | "utm";
 
 const RATE_TABLES = {
   uf: { table: "uf_daily", column: "clp_per_uf", upsert: upsertUf },
   utm: { table: "utm_daily", column: "utm_clp", upsert: upsertUtm },
+  observado: { table: "fx_daily_bcentral", column: "clp_per_usd", upsert: upsertFxBcentral },
 } as const;
 
 const upsertRateSource = db.prepare(`
@@ -47,7 +49,7 @@ const upsertRateSource = db.prepare(`
 
 type StoredRate = { value: number; source: RateRowSource | null };
 
-function storedRateReader(series: RateSeries): (date: string) => StoredRate | undefined {
+function storedRateReader(series: keyof typeof RATE_TABLES): (date: string) => StoredRate | undefined {
   const { table, column } = RATE_TABLES[series];
   const stmt = db.prepare(
     `SELECT t.${column} AS value, s.source AS source
@@ -62,7 +64,7 @@ function storedRateReader(series: RateSeries): (date: string) => StoredRate | un
  * stored with another value throws: both publish the same exact figure, so a difference is a parse
  * problem on one side, never a revision to take. One it stored with the same value keeps its source.
  */
-function upsertRateRows(series: RateSeries, rows: readonly { date: string; value: number }[], source: RateRowSource): number {
+function upsertRateRows(series: RateSeries, rows: readonly { date: string; value: number }[], source: OfficialRateSource): number {
   const stored = storedRateReader(series);
   const { upsert, table } = RATE_TABLES[series];
   return db.transaction(() => {
@@ -109,7 +111,7 @@ export function insertSiiRateRows(series: RateSeries, rows: readonly { date: str
 }
 
 /** `source`: who published the rows (the SII when the UF step fills the days Banco Central has not served yet). */
-export function upsertUfRows(rows: { date: string; clpPerUf: number }[], dryRun: boolean, source: RateRowSource = "bcentral"): number {
+export function upsertUfRows(rows: { date: string; clpPerUf: number }[], dryRun: boolean, source: OfficialRateSource = "bcentral"): number {
   if (dryRun) return rows.length;
   return upsertRateRows("uf", rows.map((r) => ({ date: r.date, value: r.clpPerUf })), source);
 }
@@ -197,14 +199,67 @@ export function insertFxRowsIfMissing(rows: { date: string; clpPerUsd: number }[
   return n;
 }
 
+/** A day typed in by hand that an official source then published with another value: the official one replaced it. */
+export type ReplacedManualObservado = { date: string; manualClp: number; officialClp: number };
+
+/**
+ * The dólar observado rows of an official source, in one transaction, each with its source.
+ * - Banco Central's rows are upserted, as they always were; the SII's are inserted only.
+ * - A day the other official source stored with another value throws, and so does a day already
+ *   stored that the SII states differently: both publish the same figure, so a difference is a
+ *   parse problem. Nothing is written then.
+ * - A day typed in by hand gives way to the official value: it is replaced and returned in
+ *   `replacedManual`, so the sync run reports the change (never kept in silence, never a failed sync).
+ * Returns the rows written, or on a dry run the rows it would write.
+ */
+export function writeOfficialObservadoRows(
+  rows: readonly { date: string; clpPerUsd: number }[],
+  source: OfficialRateSource,
+  dryRun: boolean
+): { written: number; replacedManual: ReplacedManualObservado[] } {
+  const stored = storedRateReader("observado");
+  const { table } = RATE_TABLES.observado;
+  return db.transaction(() => {
+    let written = 0;
+    const replacedManual: ReplacedManualObservado[] = [];
+    for (const r of rows) {
+      const s = stored(r.date);
+      if (s?.source === "manual") {
+        if (s.value !== r.clpPerUsd) replacedManual.push({ date: r.date, manualClp: s.value, officialClp: r.clpPerUsd });
+      } else if (s && s.value !== r.clpPerUsd && (source === "sii" || s.source === "sii")) {
+        throw new Error(
+          `Dólar observado ${r.date}: ${source} says ${r.clpPerUsd} but ${s.source ?? "an earlier sync"} stored ${s.value}; nothing stored`
+        );
+      } else if (s && source === "sii") {
+        continue;
+      }
+      written++;
+      if (dryRun) continue;
+      upsertFxBcentral.run(r.date, r.clpPerUsd);
+      // A day both official sources agree on keeps the one that stored it.
+      if (s?.source == null || s.source === "manual") upsertRateSource.run(table, r.date, source);
+    }
+    return { written, replacedManual };
+  })();
+}
+
+/** Banco Central's dólar observado rows ({@link writeOfficialObservadoRows}); returns the rows written. */
 export function upsertFxBcentralRows(rows: { date: string; clpPerUsd: number }[], dryRun: boolean): number {
-  if (dryRun) return rows.length;
-  let n = 0;
-  for (const r of rows) {
-    upsertFxBcentral.run(r.date, r.clpPerUsd);
-    n++;
-  }
-  return n;
+  return writeOfficialObservadoRows(rows, "bcentral", dryRun).written;
+}
+
+/** The stored dólar observado of exactly `date` and who stored it, or null. */
+export function storedObservadoOn(date: string): { clpPerUsd: number; source: RateRowSource | null } | null {
+  const s = storedRateReader("observado")(date);
+  return s ? { clpPerUsd: s.value, source: s.source } : null;
+}
+
+/** One day's dólar observado typed in by hand, marked `manual`. The caller has checked the day holds no row. */
+export function insertManualObservado(date: string, clpPerUsd: number): void {
+  db.transaction(() => {
+    db.prepare(`INSERT INTO fx_daily_bcentral (date, clp_per_usd) VALUES (?, ?)`).run(date, clpPerUsd);
+    upsertRateSource.run(RATE_TABLES.observado.table, date, "manual");
+  })();
 }
 
 export function upsertEurRows(rows: { date: string; clpPerEur: number }[], dryRun: boolean): number {

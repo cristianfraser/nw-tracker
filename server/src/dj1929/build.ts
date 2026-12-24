@@ -106,7 +106,7 @@ export type Dj1929Facts = {
 /** The draft fields the 1929 reads. */
 export type Dj1929Draft = Pick<
   F22Draft,
-  "taxYear" | "incomeYear" | "provisional" | "regime" | "yearEndObservado" | "dividends" | "foreignShares" | "foreignInterest"
+  "taxYear" | "incomeYear" | "provisional" | "regime" | "yearEndObservado" | "yearEndObservadoSubstitution" | "dividends" | "foreignShares" | "foreignInterest"
 >;
 
 /** Units and close of one account on `ymd`; null when it holds nothing. Throws on a held position with no dollar price. */
@@ -307,6 +307,7 @@ export function assembleDj1929(draft: Dj1929Draft, facts: Dj1929Facts | null): D
     income_year: draft.incomeYear,
     provisional: draft.provisional,
     year_end_observado: draft.yearEndObservado,
+    year_end_observado_substitution: draft.yearEndObservadoSubstitution,
   };
   if (draft.regime === "nonresident") return { ...base, status: "not_required", reason: "nonresident", problems: [], valued_on: null, rows: [], totals: null, brokers: [] };
   if (draft.regime === "split") return { ...base, status: "not_built", reason: "departure_year", problems: [], valued_on: null, rows: [], totals: null, brokers: [] };

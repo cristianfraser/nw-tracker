@@ -57,6 +57,8 @@ export const resources = {
   shipments: (): Invalidation[] => [{ queryKey: queryKeys.calendarAll() }, { queryKey: queryKeys.dashboardAll() }],
   /** Every año tributario's draft (a rent mark or a place's DFL-2 flag moves its codes). */
   taxReturn: (): Invalidation[] => [{ queryKey: queryKeys.taxReturnAll() }],
+  /** A day's dólar observado entered by hand: what converts at a year-end rate. */
+  yearEndObservado: (): Invalidation[] => [{ queryKey: queryKeys.taxReturnAll() }, { queryKey: queryKeys.wealthPercentileAll() }],
   /** A declared residency period: the list, and every año tributario's regime. */
   taxResidency: (): Invalidation[] => [{ queryKey: queryKeys.taxResidency() }, { queryKey: queryKeys.taxReturnAll() }],
   /**

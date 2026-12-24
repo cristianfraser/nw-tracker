@@ -15,8 +15,9 @@ import { invalidateMarketDataAggregations } from "./cacheRegistry.js";
  *   close plus its lag on its own trading days (`stocks_<market>`).
  * - Crypto (BTC, ETH): CoinGecko daily USD from 23:55 Chile (`crypto_eod`).
  * - UF / UTM / IPC (BDE GetSeries + SII UF gap-fill): from the 9th when DB lacks forward publication through end of next month.
- * - Without Banco Central credentials: UF, UTM and the official IPC from the SII's tables (`sii_uf`, `sii_utm`, `sii_ipc`; `siiUfUtmSync.ts`),
- *   the whole history into an empty table; the observado, the euro and the IPC are not read.
+ * - Without Banco Central credentials: UF, UTM, the official IPC and the dólar observado from the SII's tables (`sii_uf`, `sii_utm`,
+ *   `sii_ipc`, `sii_observado`; `siiUfUtmSync.ts`, `siiObservadoSync.ts`), the whole history into an empty table; the euro and
+ *   the IPC index are not read.
  *
  * Env: `BCENTRAL_EMAIL`, `BCENTRAL_PASSWORD`, Fintual vars (see `fintualApiLib.ts`), AFP account.
  *
@@ -35,6 +36,7 @@ import {
 } from "./sbifMonthlyPublication.js";
 import { fetchSiiUfAfterDate } from "./ufSiiSync.js";
 import { syncSiiUf, syncSiiUtm, syncSiiOfficialIpc } from "./siiUfUtmSync.js";
+import { syncSiiObservado } from "./siiObservadoSync.js";
 import { chileCalendarAddDays, chileWallClockNow, type ChileWallClock } from "./chileDate.js";
 import { db } from "./db.js";
 import { fetchSiiOfficialIpcYear, maxOfficialIpcMonth, writeOfficialIpcMonths } from "./siiOfficialIpc.js";
@@ -162,7 +164,8 @@ import {
   maxIpcMonthParts,
   maxUtmMonthParts,
   upsertEurRows,
-  upsertFxBcentralRows,
+  writeOfficialObservadoRows,
+  type ReplacedManualObservado,
   upsertUfRows,
   upsertUtmRows,
   writeVerifiedIpcDivisionRows,
@@ -720,6 +723,46 @@ function pushBcentralFxStepNote(
   });
 }
 
+/** A day typed in by hand that the official source now publishes with another value: the run says it replaced it. */
+function pushReplacedManualObservado(
+  changes: SyncFieldChange[],
+  group: "sbif_usd" | "sii_observado",
+  label: string,
+  replaced: readonly ReplacedManualObservado[]
+): void {
+  for (const r of replaced) {
+    changes.push({
+      group,
+      label: `${label}: replaced the value entered by hand`,
+      oldValue: formatSyncFxRate(r.manualClp),
+      newValue: formatSyncFxRate(r.officialClp),
+      oldDate: r.date,
+      newDate: r.date,
+    });
+  }
+}
+
+/** `sii_observado`: the dólar observado from the SII's table, on an install with no Banco Central account. */
+async function runSiiObservado(cl: ChileWallClock, state: GlobalSyncStateFile, changes: SyncFieldChange[]): Promise<void> {
+  const before = maxFxBcentralDateOnOrBefore(cl.ymd);
+  const beforeClp = before == null ? null : fxBcentralClpPerUsdAt(before);
+  const { added, newest, replacedManual } = await syncSiiObservado(cl, before, { dryRun: syncDryRun });
+  if (added > 0 && newest && newest.date !== before) {
+    changes.push({
+      group: "sii_observado",
+      label: "SII dólar observado",
+      oldValue: beforeClp != null ? formatSyncFxRate(beforeClp) : "—",
+      newValue: formatSyncFxRate(newest.clpPerUsd),
+      oldDate: before,
+      newDate: newest.date,
+    });
+  }
+  pushReplacedManualObservado(changes, "sii_observado", "SII dólar observado", replacedManual);
+  // The table can trail the day due: `isSiiObservadoStale` asks again only after a while.
+  if (!syncDryRun) state.siiObservadoLastCheckedAt = new Date().toISOString();
+  console.log(`sync: SII dólar observado — ${added} new day(s), through ${newest?.date ?? "none"} (${syncDryRun ? "dry-run" : "ok"})`);
+}
+
 async function runSbifUsd(
   cl: ChileWallClock,
   state: GlobalSyncStateFile,
@@ -746,10 +789,12 @@ async function runSbifUsd(
       throw e;
     }
   }
-  const fxN = upsertFxBcentralRows(
+  const { written: fxN, replacedManual } = writeOfficialObservadoRows(
     fxRows.filter((r) => r.date >= anchor && r.date <= cl.ymd),
+    "bcentral",
     syncDryRun
   );
+  pushReplacedManualObservado(changes, "sbif_usd", "BCentral USD", replacedManual);
   if (fxN > 0) {
     const newest = fxRows[fxRows.length - 1];
     const newUsdClp = newest?.clpPerUsd ?? fxBcentralClpPerUsdOnOrBefore(newest?.date ?? lastFx);
@@ -1576,8 +1621,9 @@ export async function runGlobalSyncAll(opts?: {
         BCENTRAL_CREDENTIALS_CONDITION_KEY,
         BCENTRAL_CREDENTIALS_TITLE,
         "No Banco Central account is set (npm run setup, or BCENTRAL_EMAIL and BCENTRAL_PASSWORD in the server's .env), so the global sync reads nothing " +
-          "from Banco Central: no dólar or euro observado and no IPC index. The UF, the UTM and the official IPC " +
-          "variation are read from the SII's tables instead.\n" +
+          "from Banco Central: no euro observado and no IPC index. The UF, the UTM, the official IPC variation and the " +
+          "dólar observado are read from the SII's tables instead; its dollar table can trail by days and leaves " +
+          "31 December blank.\n" +
           "This notification stays open until a sync run finds them (the server reads them live).",
         { dryRun: syncDryRun, jobId: null }
       );
@@ -1591,6 +1637,9 @@ export async function runGlobalSyncAll(opts?: {
       // After `sii_uf`: every month is checked against the UF.
       await runSyncStepIfStale("sii_ipc", stale, stepErrors, state!, cl, async () => {
         await runSiiIpc(cl, syncChanges);
+      });
+      await runSyncStepIfStale("sii_observado", stale, stepErrors, state!, cl, async () => {
+        await runSiiObservado(cl, state!, syncChanges);
       });
     } else {
       resolveAppMessages(BCENTRAL_CREDENTIALS_CONDITION_KEY, syncDryRun);

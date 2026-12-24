@@ -4488,6 +4488,10 @@
           "en": "SII — official IPC",
           "es": "SII — IPC oficial"
         },
+        "sii_observado": {
+          "en": "SII — dólar observado",
+          "es": "SII — dólar observado"
+        },
         "stocks_nyse": {
           "en": "Stocks — NYSE",
           "es": "Acciones — NYSE"
@@ -6946,6 +6950,36 @@
     }
   },
   "common": {
+    "yearEndObservado": {
+      "title": {
+        "en": "The year-end dollar rate is not the 31 December value",
+        "es": "El dólar de cierre de año no es el valor del 31 de diciembre"
+      },
+      "explain": {
+        "en": "The stored dólar observado has no value for that day (the SII's table leaves it blank), so these figures convert at the last one published before it. The official 31 December value exists at Banco Central and has differed from the neighbouring days by 0.02% to 0.85%.",
+        "es": "El dólar observado guardado no tiene valor para ese día (la tabla del SII lo deja en blanco), así que estas cifras se convierten al último publicado antes. El valor oficial del 31 de diciembre existe en el Banco Central y ha diferido de los días vecinos entre 0,02% y 0,85%."
+      },
+      "fix": {
+        "en": "To fix it: add a Banco Central account in setup (npm run setup), or enter that day's value here. This notice stays while the stand-in is in use.",
+        "es": "Para corregirlo: agrega una cuenta del Banco Central en el setup (npm run setup), o ingresa aquí el valor de ese día. Este aviso se mantiene mientras se use el valor sustituto."
+      },
+      "day": {
+        "en": "{{asked}}: using the value of {{used}}",
+        "es": "{{asked}}: se usa el valor del {{used}}"
+      },
+      "enterLabel": {
+        "en": "Dólar observado of {{asked}}",
+        "es": "Dólar observado del {{asked}}"
+      },
+      "enterPlaceholder": {
+        "en": "Pesos per dollar",
+        "es": "Pesos por dólar"
+      },
+      "invalid": {
+        "en": "Enter a rate above zero.",
+        "es": "Ingresa un valor mayor que cero."
+      }
+    },
     "openPage": { "en": "Open page", "es": "Abrir página" },
     "browse": {
       "en": "Browse…",
@@ -6973,8 +7007,8 @@
         "es": "El IPC oficial aún no se sincroniza. Se carga solo en la próxima sincronización de mercado."
       },
       "observado_usd": {
-        "en": "This page needs the Banco Central's observed dollar, which is not synced: it needs a free Banco Central account (BCENTRAL_EMAIL and BCENTRAL_PASSWORD in the server's .env).",
-        "es": "Esta página necesita el dólar observado del Banco Central, que no está sincronizado: requiere una cuenta gratuita del Banco Central (BCENTRAL_EMAIL y BCENTRAL_PASSWORD en el .env del servidor)."
+        "en": "The dólar observado has not been synced yet. It loads by itself at the next market sync.",
+        "es": "El dólar observado aún no se sincroniza. Se carga solo en la próxima sincronización de mercado."
       },
       "observado_eur": {
         "en": "This page needs the Banco Central's observed euro, which is not synced: it needs a free Banco Central account (BCENTRAL_EMAIL and BCENTRAL_PASSWORD in the server's .env).",

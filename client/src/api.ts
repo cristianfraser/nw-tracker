@@ -996,6 +996,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ date, buy_clp_per_usd, sell_clp_per_usd }),
     }),
+  enterManualObservado: (date: string, clp_per_usd: number) =>
+    j<{ ok: boolean }>("/api/fx/observado/manual", { method: "POST", body: JSON.stringify({ date, clp_per_usd }) }),
   liveQuotesStamp: (since: string | null) =>
     j<{ stamp: string | null; moves: LiveQuoteMoves | null; client_build: string | null }>(
       since == null ? "/api/live-quotes/stamp" : `/api/live-quotes/stamp?since=${encodeURIComponent(since)}`

@@ -31,6 +31,7 @@ import { isHomeCurrency } from "./displayUnits.js";
 import { buildDashboardBucketValueTotals } from "./portfolioGroupValueAtDate.js";
 import { portfolioStartYmd } from "./portfolioStart.js";
 import { fxBcentralRowOnOrBefore } from "./sbifSyncDb.js";
+import type { ObservadoSubstitution } from "nw-tracker-contracts/dto";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { convertCurrency, type DisplayUnitCode } from "./rates.js";
 import {
@@ -83,6 +84,7 @@ export type WealthPercentileYearRow = {
   distribution_year: number;
   fx_clp_per_usd: number;
   fx_date: string;
+  fx_substitution: ObservadoSubstitution | null;
   /** Distribution parameters interpolated across the 2022→2025 methodology break. */
   interpolated: boolean;
   /** CL distribution is an own reconstruction (2025), not an official UBS figure. */
@@ -266,6 +268,9 @@ export function buildWealthPercentilePayload(unit: DisplayUnitCode = "clp"): Wea
       distribution_year: distributionYear,
       fx_clp_per_usd: fxRow.clp_per_usd,
       fx_date: fxRow.date,
+      // A closed year's 31 December the series does not hold (`dollarObservadoAtYearEnd`'s rule).
+      fx_substitution:
+        year < currentYear && fxRow.date !== asOfYmd ? { asked_date: asOfYmd, used_date: fxRow.date, reason: "day_not_published" } : null,
       interpolated: clRecord.interpolated === true,
       reconstructed: clRecord.reconstructed === true,
       notes: [

@@ -6,7 +6,11 @@
  * (Banco Central's euro, synced by `sbif_eur`). A currency the Banco Central does not publish
  * here throws, naming it — never a market rate in its place.
  */
+import type { ObservadoSubstitution } from "nw-tracker-contracts/dto";
 import { db } from "./db.js";
+import { isIsoDate } from "nw-tracker-contracts/formats/dates";
+import { InputError } from "./inputError.js";
+import { insertManualObservado, storedObservadoOn } from "./sbifSyncDb.js";
 import { requireRateSeriesSynced } from "./seriesNotSynced.js";
 
 /** Days the observado may lag a date (weekends and holidays carry the last published value). */
@@ -16,6 +20,8 @@ const OBSERVADO_SERIES: Readonly<Record<string, { table: string; column: string;
   usd: { table: "fx_daily_bcentral", column: "clp_per_usd", sync: "sbif_usd", name: "dólar observado" },
   eur: { table: "eur_daily", column: "clp_per_eur", sync: "sbif_eur", name: "euro observado" },
 };
+
+const stmtDollarDateOnOrBefore = db.prepare(`SELECT date FROM fx_daily_bcentral WHERE date <= ? ORDER BY date DESC LIMIT 1`);
 
 const statements = new Map<string, ReturnType<typeof db.prepare>>();
 
@@ -46,4 +52,38 @@ export function observadoClpOnOrBefore(currency: string, ymd: string): number {
 /** The dólar observado in force on `ymd`. */
 export function dollarObservadoOnOrBefore(ymd: string): number {
   return observadoClpOnOrBefore("usd", ymd);
+}
+
+/**
+ * The dólar observado a closed year converts at: the row of `ymd` (31 December) when the series
+ * holds it, as Banco Central's does. When it does not (the SII's table leaves that bank holiday
+ * blank), the last published value on or before it, with what stood in for what, so every page
+ * that used it says so (`ObservadoSubstitution`). The two differ by 0,02% to 0,85% over the years
+ * compared (docs/dj1929-plan.md, open question 1), so the stand-in is never silent; the row
+ * entered by hand or synced from Banco Central ends it.
+ */
+export function dollarObservadoAtYearEnd(ymd: string): { clp: number; substitution: ObservadoSubstitution | null } {
+  const clp = dollarObservadoOnOrBefore(ymd);
+  const used = (stmtDollarDateOnOrBefore.get(ymd) as { date: string }).date;
+  return { clp, substitution: used === ymd ? null : { asked_date: ymd, used_date: used, reason: "day_not_published" } };
+}
+
+/**
+ * One day's dólar observado typed in by hand: for the day no configured source publishes (31
+ * December on an install that reads the SII's table). Only a day with no row takes it, so a
+ * published value is never overwritten from here. An official source that later publishes the day
+ * with another value replaces it, and its sync run says so (`writeOfficialObservadoRows`).
+ */
+export function enterManualObservado(date: string, clpPerUsd: number, todayYmd: string): void {
+  if (!isIsoDate(date)) throw new InputError(`${date} is not a calendar day`);
+  if (date > todayYmd) throw new InputError(`${date} is after today`);
+  const stored = storedObservadoOn(date);
+  if (stored) {
+    throw new InputError(`The dólar observado of ${date} is already stored (${stored.clpPerUsd})`, 409, {
+      code: "observado_day_stored",
+      date,
+      clp_per_usd: stored.clpPerUsd,
+    });
+  }
+  insertManualObservado(date, clpPerUsd);
 }

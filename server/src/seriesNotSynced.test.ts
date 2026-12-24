@@ -98,7 +98,7 @@ describe("the pages that need a series nobody loaded", () => {
     expect(sent).toEqual({
       status: 409,
       body: {
-        error: "No dólar observado stored yet — sync sbif_usd (Banco Central credentials)",
+        error: "No dólar observado stored yet — sync sbif_usd or sii_observado",
         code: "series_not_synced",
         series: "observado_usd",
       },

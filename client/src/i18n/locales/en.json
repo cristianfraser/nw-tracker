@@ -1509,6 +1509,7 @@
         "sii_uf": "SII — UF",
         "sii_utm": "SII — UTM",
         "sii_ipc": "SII — official IPC",
+        "sii_observado": "SII — dólar observado",
         "stocks_nyse": "Stocks — NYSE",
         "stocks_santiago": "Stocks — Bolsa de Santiago",
         "stocks_london": "Stocks — London Stock Exchange",
@@ -2329,6 +2330,15 @@
     "paginationPageOf": "Page {{page}} of {{total}}"
   },
   "common": {
+    "yearEndObservado": {
+      "title": "The year-end dollar rate is not the 31 December value",
+      "explain": "The stored dólar observado has no value for that day (the SII's table leaves it blank), so these figures convert at the last one published before it. The official 31 December value exists at Banco Central and has differed from the neighbouring days by 0.02% to 0.85%.",
+      "fix": "To fix it: add a Banco Central account in setup (npm run setup), or enter that day's value here. This notice stays while the stand-in is in use.",
+      "day": "{{asked}}: using the value of {{used}}",
+      "enterLabel": "Dólar observado of {{asked}}",
+      "enterPlaceholder": "Pesos per dollar",
+      "invalid": "Enter a rate above zero."
+    },
     "openPage": "Open page",
     "browse": "Browse…",
     "noneOption": "(none)",
@@ -2337,7 +2347,7 @@
       "uf": "The UF has not been synced yet. It loads by itself at the next market sync.",
       "utm": "The UTM has not been synced yet. It loads by itself at the next market sync.",
       "ipc_official": "The official IPC has not been synced yet. It loads by itself at the next market sync.",
-      "observado_usd": "This page needs the Banco Central's observed dollar, which is not synced: it needs a free Banco Central account (BCENTRAL_EMAIL and BCENTRAL_PASSWORD in the server's .env).",
+      "observado_usd": "The dólar observado has not been synced yet. It loads by itself at the next market sync.",
       "observado_eur": "This page needs the Banco Central's observed euro, which is not synced: it needs a free Banco Central account (BCENTRAL_EMAIL and BCENTRAL_PASSWORD in the server's .env)."
     },
     "apiBadResponse": "The server sent an unexpected response. Try again in a moment.",

@@ -1,3 +1,4 @@
+import { YearEndObservadoWarning } from "../components/rates/YearEndObservadoWarning";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../cn";
@@ -276,6 +277,7 @@ export function WealthPercentilePage() {
 
       <PageGridTile id="years">
         <h2>{t("wealthPercentile.years.title")}</h2>
+        <YearEndObservadoWarning substitutions={rows.flatMap((r) => (r.fx_substitution ? [r.fx_substitution] : []))} />
         <WealthYearList
           rows={rows}
           countries={countries}

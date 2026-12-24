@@ -3,6 +3,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { PageGridTile } from "../layout/PageGridTile";
 import { Dj1929Section } from "./Dj1929Section";
+import { YearEndObservadoWarning } from "../rates/YearEndObservadoWarning";
 import { Pill } from "../ui/Pill";
 import { formatCurrencyFine, formatGroupedDecimal, formatPct } from "../../format";
 import { formatF22Pesos, formatTaxDocumentDollars } from "../../formatNative";
@@ -851,6 +852,7 @@ export function F22ReturnSections({ data, loading, controls }: { data: TaxReturn
         {controls}
         <TaxFigures figures={f22Figures(t, data)} />
         <TaxFacts facts={data ? f22Facts(t, data) : null} />
+        <YearEndObservadoWarning substitutions={data?.year_end_observado_substitution ? [data.year_end_observado_substitution] : []} />
       </PageGridTile>
       <PageGridTile id="f22">
         <TaxCodeList

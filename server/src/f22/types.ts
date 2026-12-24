@@ -1,6 +1,7 @@
 /**
  * The F22 draft's types (`draft.ts` composes them; every block module returns its own).
  */
+import type { ObservadoSubstitution } from "nw-tracker-contracts/dto";
 import type { DateWindow } from "../dateWindow.js";
 import type { YearResidency } from "../taxResidency.js";
 import type { ForeignFxPosture, ForeignPurchaseCost } from "../foreignCashTaxLotEvents.js";
@@ -163,6 +164,7 @@ export type F22Draft = {
   taxComputed: boolean;
   utaClp: number;
   yearEndObservado: number;
+  yearEndObservadoSubstitution: ObservadoSubstitution | null;
   filed: F22Codes | null;
   salary: PayrollTaxYear;
   fees: F22FeesBox | null;

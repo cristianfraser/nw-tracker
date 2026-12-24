@@ -340,7 +340,7 @@ describe("runGlobalSyncAll: Banco Central's monthly series wait for day 9", () =
 
 describe("runGlobalSyncAll: UF and UTM without a Banco Central account", () => {
   const sii = (url: string) => (url.includes("www.sii.cl/valores_y_fechas/") ? new Response("busy", { status: 500 }) : null);
-  const SII_SOURCES = ["sii_uf", "sii_utm"] as const;
+  const SII_SOURCES = ["sii_uf", "sii_utm", "sii_ipc", "sii_observado"] as const;
 
   beforeEach(() => {
     vi.stubEnv("NW_TRACKER_ROOT_DOTENV", "0");
