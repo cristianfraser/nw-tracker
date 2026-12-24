@@ -382,6 +382,9 @@ paths:
     as a fix to approve.
   - An interest payer that differs is printed, not a failure: a broker may name its sweep instrument there.
   - The tax year is the mail subject's, never the attachment name's, which is the income year.
+  - A file sent before the install has a dólar observado waits: the server answers 409 `series_not_synced`, the command
+    passes saying what it waits for and records the file (`dj1929Waiting.ts`), and the nightly sends it again
+    (`--waiting`) only while one is recorded. Never make that wait a failure.
   - No run fetches it. It is mailed once a year, in late March:
     `npm run fetch:fintual-dj1929 -w nw-tracker-ingest -- --days=400`, then
     `npm run import:dj1929-broker-files -w nw-tracker-ingest -- --apply`.

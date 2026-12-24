@@ -23,6 +23,7 @@ import { caseSensitiveRouter } from "../httpSecurity.js";
 import { ingestAuthMiddleware, type IngestAuthConfig } from "../ingestAuth.js";
 import { INGEST_HANDLERS, type IngestHandler } from "../ingestHandlers.js";
 import { IngestRefusal, receiveIngestDocument } from "../ingestReceiver.js";
+import { SeriesNotSyncedError } from "../seriesNotSynced.js";
 import { completeIngestRun, ingestRunById, listRecentIngestRuns, recordIngestRunProgress, recordIngestRunShape } from "../ingestRuns.js";
 import { runIngestTask } from "../ingestTasks.js";
 import { recordManualCardPayment } from "../ccManualPayments.js";
@@ -311,6 +312,11 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
         )
       );
     } catch (err) {
+      // The install's state, not the document's fault nor a server error: the feeder waits (`ingestWaitingFor`).
+      if (err instanceof SeriesNotSyncedError) {
+        refuse(409, { error: "series_not_synced", message: err.message });
+        return;
+      }
       if (!(err instanceof IngestRefusal)) throw err;
       refuse(422, { error: err.code, message: err.message });
     }

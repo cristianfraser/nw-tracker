@@ -29,6 +29,8 @@ paths:
 - **Choose `ref: document` only for an immutable document.** The same payload again answers `duplicate` and runs
   nothing, another payload under the ref is a `conflict`. A result with `retry: true` is not stored, so it runs again.
   Rows a resend must restate identically go through `storeOnce`.
+- **A rate series the install has not loaded is a 409 `series_not_synced`** (`SeriesNotSyncedError`), never a 500: the
+  feeder keeps the document staged and passes (`ingestWaitingFor`).
 - **A disagreement is an `IngestConflict`:** everything rolls back and the feeder gets an answer, never a 500.
   Handlers never pick the status.
 - **A dry run is only the envelope's `dry_run`**, never a payload flag: the handler runs and is rolled back.
