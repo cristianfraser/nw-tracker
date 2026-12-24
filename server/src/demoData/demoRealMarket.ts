@@ -43,8 +43,8 @@ import {
   fetchIpcMonthsVerified,
   fetchUfAfterDate,
   fetchUtmAfterMonth,
-  loadBcentralCredentials,
 } from "../bcentralApi.js";
+import { loadBcentralCredentials } from "../bcentralCredentials.js";
 import { BCENTRAL_IPC_FOOD_FIRST_MONTH, IPC_FOOD_DIVISION } from "../bcentralSeries.js";
 import { upsertEquityDailySeries } from "../brokerageEquityMtm.js";
 import { fetchSiiOfficialIpcYear, writeOfficialIpcMonths, type OfficialIpcMonth } from "../siiOfficialIpc.js";

@@ -49,8 +49,8 @@ vi.mock("./fxLive.js", async (importOriginal) => {
   };
 });
 
-vi.mock("./bcentralApi.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./bcentralApi.js")>();
+vi.mock("./bcentralCredentials.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./bcentralCredentials.js")>();
   return {
     ...actual,
     isBcentralConfigured: () => false,

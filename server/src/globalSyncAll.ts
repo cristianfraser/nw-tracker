@@ -141,6 +141,7 @@ import {
   RN_COMPOSITION_SELF_CHECK_ERROR_BP,
   syncRiskyNorrisComposition,
 } from "./fintualRiskyNorrisComposition.js";
+import { loadBcentralCredentials, type BcentralCredentials } from "./bcentralCredentials.js";
 import {
   fetchDolarAfterDate,
   fetchEuroAfterDate,
@@ -149,8 +150,6 @@ import {
   fetchUfAfterDate,
   fetchUtmAfterMonth,
   isBcentralNoDataError,
-  loadBcentralCredentials,
-  type BcentralCredentials,
 } from "./bcentralApi.js";
 import { isSbifApiInBackoff, sbifApiBackoffRemainingMs } from "./sbifApiGate.js";
 import { BCENTRAL_IPC_FOOD_FIRST_MONTH, IPC_FOOD_DIVISION } from "./bcentralSeries.js";
@@ -1571,12 +1570,12 @@ export async function runGlobalSyncAll(opts?: {
 
     const bcentral = loadBcentralCredentials();
     if (!bcentral) {
-      console.warn("sync: BCentral — skip (set BCENTRAL_EMAIL and BCENTRAL_PASSWORD in .env).");
+      console.warn("sync: BCentral — skip (no account: npm run setup, or BCENTRAL_EMAIL and BCENTRAL_PASSWORD in .env).");
       // Without them the Banco Central sources are «not configured», so never stale: only this says so.
       raiseConditionOnce(
         BCENTRAL_CREDENTIALS_CONDITION_KEY,
         BCENTRAL_CREDENTIALS_TITLE,
-        "BCENTRAL_EMAIL and BCENTRAL_PASSWORD are not set in the server's .env, so the global sync reads nothing " +
+        "No Banco Central account is set (npm run setup, or BCENTRAL_EMAIL and BCENTRAL_PASSWORD in the server's .env), so the global sync reads nothing " +
           "from Banco Central: no dólar or euro observado and no IPC index. The UF, the UTM and the official IPC " +
           "variation are read from the SII's tables instead.\n" +
           "This notification stays open until a sync run finds them (the server reads them live).",
@@ -1682,7 +1681,7 @@ export async function runGlobalSyncAll(opts?: {
   return 0;
 }
 
-/** Missing Banco Central credentials (`BCENTRAL_EMAIL` / `BCENTRAL_PASSWORD`); a run that finds them resolves it. */
+/** Missing Banco Central credentials (`bcentralCredentials.ts`); a run that finds them resolves it. */
 export const BCENTRAL_CREDENTIALS_CONDITION_KEY = "config:bcentral-credentials";
 export const BCENTRAL_CREDENTIALS_TITLE = "Banco Central credentials missing";
 

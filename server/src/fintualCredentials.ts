@@ -12,55 +12,21 @@
  *
  * Off a Mac there is no Keychain and only the environment is read (the hosted demo syncs nothing).
  */
-import { spawnSync } from "node:child_process";
-import { keychainSecretFromSecurityOutput, securityFailureNote } from "nw-tracker-contracts/formats/keychainSecret";
 import { liveEnvRaw, liveEnvText } from "./config.js";
+import { keychainDeps, keychainItemAccount, keychainItemSecret, type KeychainDeps, type SecurityRun } from "./serverKeychain.js";
 
 const PASSWORD_SERVICE = "nw-tracker-fintual";
 const COOKIE_ITEM = { service: "nw-tracker-fintual-session", account: "cookie" } as const;
-/** The exit status of `security find-generic-password` when the item does not exist. */
-const SECURITY_ITEM_NOT_FOUND = 44;
 
-/** One call of the `security` command. Tests hand in a fake. */
-export type FintualSecurityRun = (args: readonly string[]) => { status: number | null; stdout: string; stderr: string };
-
-export type FintualCredentialDeps = { env: NodeJS.ProcessEnv; platform: NodeJS.Platform; security: FintualSecurityRun };
-
-/** `security` waits for a person when the Keychain is locked, and this read holds the whole server meanwhile. */
-const SECURITY_TIMEOUT_MS = 5_000;
-
-const realSecurity: FintualSecurityRun = (args) => {
-  const r = spawnSync("security", [...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: SECURITY_TIMEOUT_MS, killSignal: "SIGKILL" });
-  if (r.error && "code" in r.error && r.error.code === "ETIMEDOUT") {
-    return { status: null, stdout: "", stderr: `no answer in ${SECURITY_TIMEOUT_MS / 1000} s (is the Keychain locked?)` };
-  }
-  if (r.error) throw new Error(`the security command could not run: ${r.error.message}`);
-  return { status: r.status, stdout: r.stdout, stderr: r.stderr };
-};
-
-const realDeps = (): FintualCredentialDeps => ({ env: process.env, platform: process.platform, security: realSecurity });
-
-/** A `security find-generic-password` answer, or null when there is no such item; any other failure throws. */
-function find(deps: FintualCredentialDeps, what: string, args: readonly string[]): { stdout: string; stderr: string } | null {
-  if (deps.platform !== "darwin") return null;
-  const r = deps.security(["find-generic-password", ...args]);
-  if (r.status === SECURITY_ITEM_NOT_FOUND) return null;
-  if (r.status !== 0) throw new Error(`The Keychain item of ${what} could not be read: ${securityFailureNote(r.stderr)}`);
-  return r;
-}
-
-/** An item's secret, or null when there is no such item or it is empty. */
-function secret(deps: FintualCredentialDeps, what: string, service: string, account: string): string | null {
-  const found = find(deps, what, ["-s", service, "-a", account, "-g"]);
-  return found === null ? null : keychainSecretFromSecurityOutput(found.stderr) || null;
-}
+export type FintualSecurityRun = SecurityRun;
+export type FintualCredentialDeps = KeychainDeps;
 
 /** The session cookie as stored (a bare value, or `name=value` pairs from `.env`); null when there is none. */
-export function fintualSessionCookieValue(deps: FintualCredentialDeps = realDeps()): string | null {
+export function fintualSessionCookieValue(deps: FintualCredentialDeps = keychainDeps()): string | null {
   const fromEnv = liveEnvText("FINTUAL_COOKIE", deps.env);
   if (fromEnv !== null) return fromEnv;
   try {
-    return secret(deps, "the Fintual session", COOKIE_ITEM.service, COOKIE_ITEM.account);
+    return keychainItemSecret(deps, "the Fintual session", COOKIE_ITEM.service, COOKIE_ITEM.account);
   } catch (err) {
     if (!liveEnvText("FINTUAL_EMAIL", deps.env) || !liveEnvRaw("FINTUAL_PASSWORD", deps.env)) throw err;
     console.warn(`Fintual: going on without a session cookie. ${err instanceof Error ? err.message : String(err)}`);
@@ -73,7 +39,7 @@ export function fintualSessionCookieValue(deps: FintualCredentialDeps = realDeps
  * alone and its account is the e-mail (`"acct"<blob>="…"` in the item's attributes), so the e-mail
  * needs no second home.
  */
-export function fintualLoginCredentials(deps: FintualCredentialDeps = realDeps()): { email: string; password: string } {
+export function fintualLoginCredentials(deps: FintualCredentialDeps = keychainDeps()): { email: string; password: string } {
   const missing =
     "No Fintual sign-in: run npm run setup (the Fintual step keeps the e-mail and password in the Keychain), " +
     "or set FINTUAL_EMAIL and FINTUAL_PASSWORD in the repo-root `.env` (see `.env.example`).";
@@ -81,13 +47,11 @@ export function fintualLoginCredentials(deps: FintualCredentialDeps = realDeps()
   const envPassword = liveEnvRaw("FINTUAL_PASSWORD", deps.env);
   if (email && envPassword) return { email, password: envPassword };
   if (!email) {
-    const attributes = find(deps, "the Fintual password", ["-s", PASSWORD_SERVICE]);
-    if (attributes === null) throw new Error(missing);
-    const account = /^\s*"acct"<blob>="([^"]+)"\s*$/m.exec(attributes.stdout)?.[1];
-    if (!account) throw new Error(`The Keychain item "${PASSWORD_SERVICE}" names no account (the Fintual sign-in e-mail): run the Fintual step of npm run setup again.`);
+    const account = keychainItemAccount(deps, "the Fintual password", PASSWORD_SERVICE);
+    if (account === null) throw new Error(missing);
     email = account;
   }
-  const password = envPassword || secret(deps, "the Fintual password", PASSWORD_SERVICE, email);
+  const password = envPassword || keychainItemSecret(deps, "the Fintual password", PASSWORD_SERVICE, email);
   if (!password) throw new Error(missing);
   return { email, password };
 }

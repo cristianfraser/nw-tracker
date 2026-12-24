@@ -55,6 +55,8 @@ paths:
   never dims for its publisher's lag.
 - **The evening publish hour is one constant**, `EVENING_PUBLISH_HOUR_CHILE`, for Fintual, the AFP and the AFC.
 - **A schedule is a pure function of its inputs**: the applied publish day is passed in, never read from the state file.
+- **The Banco Central account is `.env`'s, else the Keychain item of `npm run setup`** (`bcentralCredentials.ts`, the one
+  place that says whether there is one; `.env` wins and then no Keychain is asked).
 - **Missing Banco Central credentials raise their own condition**: without them those sources are never stale, so
   nothing else would say so. It stays open on an install with no account: the observado, the euro and the IPC index
   have no other source.

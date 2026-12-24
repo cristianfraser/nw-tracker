@@ -12,7 +12,8 @@
  */
 import "../src/db.js";
 import { chileWallClockNow } from "../src/chileDate.js";
-import { fetchIpcMonthsVerified, fetchUtmYear, loadBcentralCredentials } from "../src/bcentralApi.js";
+import { fetchIpcMonthsVerified, fetchUtmYear } from "../src/bcentralApi.js";
+import { loadBcentralCredentials } from "../src/bcentralCredentials.js";
 import { portfolioStartYmd } from "../src/portfolioStart.js";
 import { upsertUtmRows, writeVerifiedIpcRows } from "../src/sbifSyncDb.js";
 import { loadRootDotenv } from "../src/fintualApiLib.js";

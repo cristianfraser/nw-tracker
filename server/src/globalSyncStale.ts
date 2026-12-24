@@ -64,7 +64,7 @@ import {
 import fs from "node:fs";
 import { fintualGoalsSnapshotPath } from "./fintualApiLib.js";
 import { isChileBusinessDay, priorChileBusinessDayYmd } from "./marketHolidays.js";
-import { isBcentralConfigured } from "./bcentralApi.js";
+import { isBcentralConfigured } from "./bcentralCredentials.js";
 import { isYahooFxUsdStale } from "./fxYahooEodSync.js";
 import { fxPairsNextSync, isFxPairsStale } from "./fxPairsSync.js";
 import {

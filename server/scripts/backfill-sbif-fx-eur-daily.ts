@@ -10,7 +10,8 @@
  */
 import "../src/db.js";
 import { chileWallClockNow } from "../src/chileDate.js";
-import { fetchDolarYear, fetchEuroYear, loadBcentralCredentials } from "../src/bcentralApi.js";
+import { fetchDolarYear, fetchEuroYear } from "../src/bcentralApi.js";
+import { loadBcentralCredentials } from "../src/bcentralCredentials.js";
 import { portfolioStartYmd } from "../src/portfolioStart.js";
 import { upsertEurRows, upsertFxBcentralRows } from "../src/sbifSyncDb.js";
 import { loadRootDotenv } from "../src/fintualApiLib.js";

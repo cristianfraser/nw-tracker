@@ -123,7 +123,7 @@ async function runOnKeychain(answers: readonly string[], security: ReturnType<ty
 }
 
 /** Every login source after the mail and the RUT, declined. */
-const NO_TO_ALL_SITES = ["", "", "", "", "", "", "", ""];
+const NO_TO_ALL_SITES = ["", "", "", "", "", "", "", "", ""];
 
 describe("npm run setup", () => {
   beforeEach(freshFolder);
@@ -176,6 +176,7 @@ describe("npm run setup", () => {
       "", // AFC
       "", // Buk
       "", // MetLife
+      "", // Banco Central
     ]);
     expect(r.outcome).toBe("done");
     expect(loadSetupConfig()).toEqual({
@@ -295,7 +296,7 @@ describe("npm run setup", () => {
 
     it("changes one source and asks about no other", async () => {
       const r = await run(["x", "6", "y", "me@example.com", "racional pass", ""], { keychain: stored() });
-      expect(r.text()).toMatch(/Please type a number from 1 to 10/);
+      expect(r.text()).toMatch(/Please type a number from 1 to 11/);
       expect(r.questions.filter((q) => /Should the tracker/.test(q))).toEqual(["Should the tracker sign in to Racional? [y/N] "]);
       expect(loadSetupConfig()?.sources).toEqual({ mail: { enabled: true }, santander: { enabled: true }, racional: { enabled: true } });
       expect(readJson("racional-fetch.json")).toEqual({ email: "me@example.com", keychain_service: "nw-tracker-racional" });
@@ -419,6 +420,23 @@ describe("npm run setup", () => {
       // No mortgage there: nothing more is asked, and the card on file stays.
       const none = await run(["10", "n", ""], { keychain: stored() });
       expect(none.questions.filter((q) => /sign in to MetLife/.test(q))).toEqual([]);
+    });
+
+    it("Banco Central is optional: a no asks nothing, a yes keeps the e-mail and stores the password", async () => {
+      const no = await run(["11", "", ""], { keychain: stored() });
+      expect(no.stored).toEqual([]);
+      expect(loadSetupConfig()?.bcentral).toBeUndefined();
+      const yes = await run(["11", "y", "Me@Example.com", "bde pass", ""], { keychain: stored() });
+      expect(loadSetupConfig()?.bcentral).toEqual({ email: "me@example.com" });
+      expect(yes.items.get("nw-tracker-bcentral/me@example.com")).toBe("bde pass");
+      expect(yes.text()).toMatch(/Banco Central: on: me@example\.com, password stored/);
+      expect(yes.text()).not.toMatch(/bde pass/);
+      for (const name of fs.readdirSync(dir)) expect(fs.readFileSync(path.join(dir, name), "utf8"), name).not.toMatch(/bde pass/);
+      // Kept by default; a no afterwards writes and removes nothing.
+      const kept = await run(["11", "", "", "", ""], { keychain: yes });
+      expect(kept.stored).toEqual([]);
+      const declined = await run(["11", "n", ""], { keychain: yes });
+      expect(declined.items.get("nw-tracker-bcentral/me@example.com")).toBe("bde pass");
     });
 
     it("Fintual: keeps the e-mail and the password, signs in and gives the code typed here", async () => {

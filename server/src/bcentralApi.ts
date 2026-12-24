@@ -2,7 +2,7 @@
  * Banco Central de Chile — Base de Datos Estadísticos (BDE) REST API.
  * @see https://si3.bcentral.cl/estadisticas/Principal1/Web_Services/doc_es.htm
  *
- * Env: `BCENTRAL_EMAIL`, `BCENTRAL_PASSWORD` (repo-root `.env`).
+ * The account every request names is `bcentralCredentials.ts`'s.
  */
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { BCENTRAL_IPC_FOOD_FIRST_MONTH, BCENTRAL_IPC_FOOD_SERIES, BCENTRAL_IPC_SERIES, BCENTRAL_SERIES } from "./bcentralSeries.js";
@@ -20,25 +20,9 @@ import {
   recordSbifRequestSuccess,
 } from "./sbifApiGate.js";
 import { parseUsNumber } from "nw-tracker-contracts";
-import { liveEnvText } from "./config.js";
+import type { BcentralCredentials } from "./bcentralCredentials.js";
 
 export const BCENTRAL_WS_BASE = "https://si3.bcentral.cl/SieteRestWS/SieteRestWS.ashx";
-
-export type BcentralCredentials = {
-  email: string;
-  password: string;
-};
-
-export function loadBcentralCredentials(): BcentralCredentials | null {
-  const email = liveEnvText("BCENTRAL_EMAIL");
-  const password = liveEnvText("BCENTRAL_PASSWORD");
-  if (!email || !password) return null;
-  return { email, password };
-}
-
-export function isBcentralConfigured(): boolean {
-  return loadBcentralCredentials() != null;
-}
 
 type BcentralObs = {
   indexDateString?: string;

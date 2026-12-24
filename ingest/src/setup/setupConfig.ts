@@ -30,6 +30,8 @@ const setupConfigSchema = z
     sources: z.partialRecord(z.enum(SOURCE_IDS), z.object({ enabled: z.boolean() }).strict()),
     /** Fintual has no config file of its own: its sign-in e-mail is kept here. */
     fintual: z.object({ email: z.email() }).strict().optional(),
+    /** The Banco Central account's e-mail, kept for the wizard; the server reads it off the Keychain item. */
+    bcentral: z.object({ email: z.email() }).strict().optional(),
   })
   .strict();
 

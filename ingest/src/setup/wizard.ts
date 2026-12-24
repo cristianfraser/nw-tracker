@@ -432,15 +432,7 @@ const fintualStep: Step = {
     }
     const before = ctx.config.fintual?.email ?? null;
     const typed = await askText(t, "The e-mail you sign in to Fintual with", before, emailProblem);
-    const stored = ctx.keychain.storedAccount(FINTUAL_KEYCHAIN_SERVICE, typed);
-    const email = stored ?? canonicalAccount(typed);
-    if (stored === null || (await yesNo(t, "A password is already stored. Replace it?", false))) {
-      ctx.keychain.store(FINTUAL_KEYCHAIN_SERVICE, email, await askSecret(t, "Your Fintual password"));
-      t.say("Stored in the Keychain.");
-    }
-    // The server finds the password by its service alone, so an earlier address's item must not stay
-    // beside the new one. It goes only once the new one is stored.
-    if (before !== null && canonicalAccount(before) !== canonicalAccount(email)) ctx.keychain.remove(FINTUAL_KEYCHAIN_SERVICE, before);
+    const email = await keepServiceItem(ctx, FINTUAL_KEYCHAIN_SERVICE, typed, before, "Your Fintual password");
     ctx.config.fintual = { email };
     setSwitch(ctx, "fintual", true);
     t.say("Fintual is on.");
@@ -465,6 +457,47 @@ const fintualStep: Step = {
         t.say("refused sign-ins can lock the account.");
       }
     }
+  },
+};
+
+const BCENTRAL_KEYCHAIN_SERVICE = "nw-tracker-bcentral";
+
+/**
+ * An e-mail sign-in whose password the server finds by its service alone, so its item is one:
+ * an earlier address's goes, and only once the new one is stored. `typed` is what was just asked.
+ */
+async function keepServiceItem(ctx: Ctx, service: string, typed: string, before: string | null, question: string): Promise<string> {
+  const t = ctx.terminal;
+  const stored = ctx.keychain.storedAccount(service, typed);
+  const email = stored ?? canonicalAccount(typed);
+  if (stored === null || (await yesNo(t, "A password is already stored. Replace it?", false))) {
+    ctx.keychain.store(service, email, await askSecret(t, question));
+    t.say("Stored in the Keychain.");
+  }
+  if (before !== null && canonicalAccount(before) !== canonicalAccount(email)) ctx.keychain.remove(service, before);
+  return email;
+}
+
+const bcentralStep: Step = {
+  title: "Banco Central",
+  status(ctx) {
+    const email = ctx.config.bcentral?.email;
+    return email ? `on: ${email}, ${passwordState(ctx, BCENTRAL_KEYCHAIN_SERVICE, email)}` : "not set up";
+  },
+  async run(ctx) {
+    const t = ctx.terminal;
+    const before = ctx.config.bcentral?.email ?? null;
+    t.say("Optional. A Banco Central (BDE) account adds the observed dollar and euro, the CPI index and UF/UTM before");
+    t.say("2013, which the tax pages and the wealth percentile need. Without it UF, UTM and official CPI come from the SII.");
+    if (!(await yesNo(t, "Do you have a Banco Central (BDE) account?", before !== null))) {
+      if (before !== null) t.say("Nothing changed: the password stored stays in use.");
+      return;
+    }
+    const typed = await askText(t, "The e-mail of your Banco Central account", before, emailProblem);
+    const email = await keepServiceItem(ctx, BCENTRAL_KEYCHAIN_SERVICE, typed, before, "Your Banco Central password");
+    ctx.config.bcentral = { email };
+    save(ctx);
+    t.say("Banco Central is set. A .env that names BCENTRAL_EMAIL and BCENTRAL_PASSWORD is read first.");
   },
 };
 
@@ -528,6 +561,7 @@ const STEPS: readonly Step[] = [
     password: "MetLife portal password (clave)",
     asksCardLast4: true,
   }),
+  bcentralStep,
 ];
 
 // -- The wizard ---------------------------------------------------------------------------------------
