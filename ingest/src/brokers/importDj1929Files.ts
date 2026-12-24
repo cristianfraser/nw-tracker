@@ -26,7 +26,7 @@ const sendToServer = (payload: BrokerDj1929FilePayload, name: string, dryRun: bo
 export async function importDj1929Files(o: ImportDj1929Options): Promise<{ exitCode: 0 | 1; result: StepResult }> {
   const root = o.root ?? resolveDj1929BrokerFilesDir();
   const send = o.send ?? sendToServer;
-  const out = o.print ?? ((line: string) => out(line));
+  const out = o.print ?? ((line: string) => console.log(line));
   const apply = o.apply;
   if (o.waitingOnly && readDj1929Waiting(root).length === 0) {
     const reason = "no DJ 1929 broker file is waiting";

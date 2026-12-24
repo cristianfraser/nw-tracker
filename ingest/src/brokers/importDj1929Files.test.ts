@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatDj1929Csv, IngestRequestError, type BrokerDj1929FilePayload, type IngestResult } from "nw-tracker-contracts";
 import { importDj1929Files } from "./importDj1929Files.js";
 import { readDj1929Waiting } from "./dj1929Waiting.js";
@@ -63,6 +63,16 @@ describe("importDj1929Files", () => {
     expect(taken.result.nothing_to_do).toBeUndefined();
     expect(readDj1929Waiting(root)).toEqual([]);
     expect(fs.existsSync(path.join(root, ".waiting.json"))).toBe(false);
+  });
+
+  it("prints to the console when the command passes no printer", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      expect((await importDj1929Files({ apply: true, waitingOnly: true, root })).exitCode).toBe(0);
+      expect(log.mock.calls).toEqual([["DJ 1929 broker files: no DJ 1929 broker file is waiting."]]);
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("a report records no wait, and any other refusal still fails the step", async () => {
