@@ -185,6 +185,9 @@ export function defaultCheckingLedgerAnchorDate(startMonth: string): string {
  * scan misses it; see `nonAnchorClpFlowTotals`). Shared by the month-summary table grid
  * and the anchor placement so the two can't disagree on where history starts.
  *
+ * A movement written from mail that no bank document has confirmed opens no month either
+ * (`bankListedSql`): which month the bank files it in is not known yet.
+ *
  * Synthetic anchor/opening rows are excluded: the anchor is dated the month-end BEFORE
  * the first timeline month, so counting its own month made the timeline self-referential
  * and every re-derivation walked the anchor one month further into the past (found
@@ -225,7 +228,8 @@ export function checkingTimelineMonthKeys(
     .prepare(
       `SELECT ${BANK_POSTED_ON_SQL} AS posted_on FROM movements m ${BANK_POSTING_JOIN_SQL}
        WHERE (m.account_id = ? OR m.from_account_id = ? OR m.to_account_id = ?)
-         AND ${movementNotAnchorSql("m")}`
+         AND ${movementNotAnchorSql("m")}
+         AND ${bankListedSql("m")}`
     )
     .all(accountId, accountId, accountId, accountId) as { posted_on: string }[]) {
     const mk = monthKeyFromYmd(r.posted_on);

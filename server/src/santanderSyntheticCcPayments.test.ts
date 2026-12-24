@@ -6,7 +6,7 @@ import { clearAggregationCache, ensureCacheFresh } from "./cacheRegistry.js";
 import { ccPaymentPairingsWithoutEvidence } from "./ccPaymentMirrorEvidence.js";
 import { convertCcPaymentMirrors, listCcPaymentMirrorCandidates } from "./ccPaymentMirrors.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
-import { checkingMovementBalanceClpAt, sumClpThroughBankPostedDate } from "./checkingCartolaBalances.js";
+import { checkingMovementBalanceClpAt, checkingTimelineMonthKeys, sumClpThroughBankPostedDate } from "./checkingCartolaBalances.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
 import { db } from "./db.js";
 import { createImportedAccount } from "./importedAccounts.js";
@@ -431,6 +431,17 @@ describe("a receipt with no debit on file", () => {
     expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_000_800, [["2026-09-10", 200]])).toEqual(["imported"]);
     expect(overdue(paid.movement_id!)).toHaveLength(1);
     expect(balances(a, ["2026-09-30"])).toEqual([["2026-09-30", 1_001_000 - AMOUNT, 1_001_000]]);
+  }));
+
+  it("a payment no bank document has confirmed opens no month of the account's bank timeline", inRollback(() => {
+    const a = account("checking");
+    expect(statement(a, "2026-06", "2026-05-29", "2026-06-30", 1_000_000, [["2026-06-10", 500]])).toEqual(["imported"]);
+    expect(statement(a, "2026-07", "2026-06-30", "2026-07-31", 1_000_500, [["2026-07-10", 700]])).toEqual(["imported"]);
+    expect(receive(a, "2026-08-31")).toMatchObject({ status: "synthesized" });
+    expect(checkingTimelineMonthKeys(a.id)).toEqual(["2026-06", "2026-07"]);
+    // Posted on Tuesday 09-01: September is its month, not August.
+    expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_001_200, [["2026-09-01", -AMOUNT]])).toEqual(["imported"]);
+    expect(checkingTimelineMonthKeys(a.id)).toEqual(["2026-06", "2026-07", "2026-09"]);
   }));
 
   /** The credit's row on the account and whether its mail record is confirmed. */
