@@ -110,9 +110,10 @@ export type MerchantPurchaseDocumentApplyDetails = {
   /**
    * Per receipt, why no card statement on file can bill it (its card is not on file, or it predates
    * what the card's statements hold): final until such a statement is imported, so an unpaired
-   * receipt with a reason here is not waiting. Null where a statement may cover it.
+   * receipt with a reason here is not waiting. Null where a statement may cover it. Absent from the
+   * answer to a document applied before the field existed: a `duplicate` answers the details stored then.
    */
-  receipt_coverage: ("card_not_on_file" | "before_first_statement" | null)[];
+  receipt_coverage?: ("card_not_on_file" | "before_first_statement" | null)[];
   /** Receipts whose app could not be named (the item names only a product). */
   unresolved: { issued_on: string; products: string[] }[];
 };

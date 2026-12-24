@@ -16,7 +16,7 @@ import { merchantPurchaseDocumentKind, type MerchantPurchaseDocumentApplyDetails
 import { log } from "../log.js";
 import { ingestClient } from "../serverApi.js";
 import { sendStaged } from "../stagedFiles.js";
-import { appleMailPayload, listStagedAppleMailFiles, type StagedAppleMail } from "./appStoreMail.js";
+import { appleMailPayload, listStagedAppleMailFiles, receiptStates, type StagedAppleMail } from "./appStoreMail.js";
 import { reportStepResult } from "../stepResult.js";
 
 const dryRun = process.argv.includes("--dry-run");
@@ -69,11 +69,10 @@ async function main(): Promise<number> {
     report(d, result) {
       const details = result.details as MerchantPurchaseDocumentApplyDetails | undefined;
       if (result.status !== "conflict" && details) {
-        details.receipt_lines.forEach((l, i) => {
-          if (l) paired++;
-          else if (details.receipt_coverage[i] != null) uncovered++;
-          else waiting++;
-        });
+        const states = receiptStates(details);
+        paired += states.paired;
+        waiting += states.waiting;
+        uncovered += states.uncovered;
         for (const u of details.unresolved) unresolved.set(`${u.issued_on}|${u.products.join("|")}`, u);
       }
       log(`  ${result.status.padEnd(9)} ${d.staged.date.slice(0, 10)}  ${d.staged.subject}`);

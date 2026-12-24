@@ -16,7 +16,7 @@ import { addDaysIso, chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { parseUsNumber } from "nw-tracker-contracts";
 import fs from "node:fs";
 import path from "node:path";
-import type { MerchantPurchaseDocument, MerchantPurchaseDocumentPayload, MerchantReceiptItem, SubscriptionPeriod } from "nw-tracker-contracts";
+import type { MerchantPurchaseDocument, MerchantPurchaseDocumentApplyDetails, MerchantPurchaseDocumentPayload, MerchantReceiptItem, SubscriptionPeriod } from "nw-tracker-contracts";
 import { resolveCfraserDir } from "../paths.js";
 
 export const APPLE_MERCHANT = "apple_app_store";
@@ -482,4 +482,15 @@ export function appleMailPayload(mail: StagedAppleMail): MerchantPurchaseDocumen
       ? [decodeAppleReceipt(mail.html)]
       : decodeAppleSubscriptionNotice(mail.html, mail.subject, chileDayOf(new Date(mail.date)));
   return { merchant: APPLE_MERCHANT, documents };
+}
+
+/** How one answer's receipts stand. A document applied before coverage was stored answers without it: its unpaired receipts count as waiting. */
+export function receiptStates(details: Pick<MerchantPurchaseDocumentApplyDetails, "receipt_lines" | "receipt_coverage">): { paired: number; waiting: number; uncovered: number } {
+  const states = { paired: 0, waiting: 0, uncovered: 0 };
+  for (const [i, line] of details.receipt_lines.entries()) {
+    if (line) states.paired++;
+    else if (details.receipt_coverage?.[i] != null) states.uncovered++;
+    else states.waiting++;
+  }
+  return states;
 }

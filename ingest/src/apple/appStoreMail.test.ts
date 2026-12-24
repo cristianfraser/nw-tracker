@@ -8,6 +8,7 @@ import {
   htmlToLines,
   parseMailDate,
   parseMoney,
+  receiptStates,
 } from "./appStoreMail.js";
 
 /** Every block element breaks a line, as in Apple's table markup. */
@@ -202,5 +203,17 @@ describe("appleMailPayload", () => {
     const payload = appleMailPayload({ message_id: "<m1@test>", subject: "Your receipt from Apple.", date: "2030-07-05T01:00:00.000Z", html: NEW_LAYOUT_RECEIPT });
     expect(merchantPurchaseDocumentKind.payload.parse(payload)).toEqual(payload);
     expect(payload.merchant).toBe("apple_app_store");
+  });
+});
+
+describe("receiptStates", () => {
+  const line = { account_id: 1, date: "2036-01-02" };
+
+  it("tells a receipt no statement covers from one that waits", () => {
+    expect(receiptStates({ receipt_lines: [line, null, null], receipt_coverage: [null, "card_not_on_file", null] })).toEqual({ paired: 1, waiting: 1, uncovered: 1 });
+  });
+
+  it("reads the stored answer of a document applied before coverage existed", () => {
+    expect(receiptStates({ receipt_lines: [line, null] })).toEqual({ paired: 1, waiting: 1, uncovered: 0 });
   });
 });
