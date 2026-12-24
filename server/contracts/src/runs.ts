@@ -330,7 +330,8 @@ export const ingestRunStepSchema = z
     nothing: z.string().min(1).max(INGEST_RUN_STEP_LINE_MAX).optional(),
     /**
      * A mail step whose first read of an inbox is being made (`ingest/src/email/historyRead.ts`): the
-     * months of history read so far, of all. Left out once every inbox was read before this run.
+     * months of history read so far, of all, over its senders ({@link joinedFirstRead}). Left out once
+     * every inbox was read before this run.
      */
     first_read: z.object({ done: z.number().int().nonnegative(), total: z.number().int().positive() }).strict().optional(),
     /** The unit (`run.units[].id`) the step ran in; left out by a feeder before the run shape. */
@@ -556,6 +557,17 @@ export const ingestRunProgressSchema = z
     const problem = ingestRunProgressProblem(p);
     if (problem) ctx.addIssue({ code: "custom", path: ["units"], message: problem });
   });
+
+/**
+ * Several first reads shown as one: the longest history's months, and of them the share read of all.
+ * Never their sum, which would name more months than the mailbox has; whole only when every one is.
+ */
+export function joinedFirstRead(reads: readonly { done: number; total: number }[]): { done: number; total: number } | null {
+  if (reads.length === 0) return null;
+  const total = Math.max(...reads.map((r) => r.total));
+  const share = reads.reduce((n, r) => n + r.done, 0) / reads.reduce((n, r) => n + r.total, 0);
+  return { done: Math.floor(total * share), total };
+}
 
 export type IngestRunProgress = z.infer<typeof ingestRunProgressSchema>;
 

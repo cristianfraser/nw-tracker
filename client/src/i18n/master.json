@@ -1902,6 +1902,10 @@
         "en": "First read of your mail: {{done}} of {{total}} months done. The next runs go on with the rest.",
         "es": "Primera lectura de tu correo: {{done}} de {{total}} meses listos. Las próximas corridas siguen con el resto."
       },
+      "mailFirstReadShort": {
+        "en": "Mail read: {{done}} of {{total}} months",
+        "es": "Correo leído: {{done}} de {{total}} meses"
+      },
       "firstImportShort": {
         "en": "First import",
         "es": "Primera importación"

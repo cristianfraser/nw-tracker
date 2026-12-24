@@ -3,12 +3,12 @@ import os from "node:os";
 import path from "node:path";
 import type { ImapFlow } from "imapflow";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { fetchBrokerEmails } from "./fetch.js";
+import { fetchBrokerEmails, resolveBrokerEmailStatePath } from "./fetch.js";
 import { BROKER_MAIL_STEP, mailStepCompleted } from "./firstRun.js";
 import { HistoryBudget, skippedMailLines } from "./historyRead.js";
 import { MailSession } from "./imapSession.js";
 import { listPendingMails, readMailCursor, readMailStream, type MailStreamSpec } from "./mailCursor.js";
-import { fetchMailDocuments, type MailSource } from "./mailFetcher.js";
+import { DEFAULT_MAIL_WINDOW_DAYS, fetchMailDocuments, type MailSource } from "./mailFetcher.js";
 import { groupDecoded, sendPendingMails } from "./pendingSend.js";
 import { STEP_RESULT_ENV } from "../stepResult.js";
 
@@ -161,12 +161,13 @@ describe("a first read made over several runs", () => {
     await read(s);
     await read(s, { spec: other });
     expect(listPendingMails(other.stream)).toEqual([]);
-    expect(s.firstRead()).toEqual({ done: 2, total: 14 });
+    // Two of fourteen months: one of the seven the mailbox has.
+    expect(s.firstRead()).toEqual({ done: 1, total: 7 });
     const next = session(box);
     await read(next);
     await read(next, { spec: other });
     expect(listPendingMails(other.stream)).toHaveLength(5);
-    expect(next.firstRead()).toEqual({ done: 14, total: 14 });
+    expect(next.firstRead()).toEqual({ done: 7, total: 7 });
   });
 
   it("a dry run remembers nothing", async () => {
@@ -272,7 +273,41 @@ describe("a first read made over several runs", () => {
     expect(scans()).toHaveLength(2);
   });
 
-  it("an installation older than the marks never reads its history", async () => {
+  it("an installation older than the marks: its document and broker steps keep their normal windows", async () => {
+    fs.writeFileSync(path.join(root, ".scraper-documents.json"), "{}");
+    const old = new Date();
+    old.setUTCFullYear(old.getUTCFullYear() - 2);
+    const box = mailbox([{ uid: 1, date: old.toISOString().slice(0, 10) }]);
+    const source: MailSource = { label: "docs", ledger: "santander", query: { from: "a@x.cl" }, kindOf: () => "statement", documents: () => [] };
+    const docs = session(box);
+    await fetchMailDocuments(docs, source, { step: "santander-docs" });
+    const daysBack = () => (Date.now() - box.since.at(-1)!.getTime()) / 86_400_000;
+    expect(daysBack()).toBeLessThan(DEFAULT_MAIL_WINDOW_DAYS + 3);
+    expect(docs.firstRead()).toBeNull();
+
+    // The broker reader's own state is enough, too.
+    fs.rmSync(path.join(root, "mail-cursor"), { recursive: true, force: true });
+    fs.rmSync(path.join(root, ".scraper-documents.json"));
+    fs.writeFileSync(resolveBrokerEmailStatePath(), JSON.stringify({ last_seen_at: new Date(Date.now() - 86_400_000).toISOString(), updated_at: "x" }));
+    const broker = session(box);
+    await fetchBrokerEmails(broker);
+    expect(daysBack()).toBeLessThan(5);
+    expect(broker.firstRead()).toBeNull();
+    expect(box.bodies).toEqual([]);
+    expect(fs.existsSync(path.join(root, "mail-first-read"))).toBe(false);
+  });
+
+  it("the whole history read by hand completes a first read under way, and leaves no progress behind", async () => {
+    const source: MailSource = { label: "docs", ledger: "santander", query: { from: "a@x.cl" }, kindOf: () => "statement", documents: () => [] };
+    const box = mailbox([{ uid: 1, date: "2024-01-05" }, { uid: 2, date: "2025-01-05" }]);
+    await fetchMailDocuments(session(box, 1), source, { step: "docs" });
+    expect(fs.readdirSync(path.join(root, "mail-first-read"))).toHaveLength(1);
+    await fetchMailDocuments(session(box), source, { step: "docs", allHistory: true });
+    expect(mailStepCompleted("docs", INBOX.address, [INBOX.address])).toBe(true);
+    expect(fs.readdirSync(path.join(root, "mail-first-read"))).toEqual([]);
+  });
+
+  it("a stream that has a cursor never reads its history", async () => {
     fs.mkdirSync(path.join(root, "mail-cursor"), { recursive: true });
     fs.writeFileSync(
       path.join(root, "mail-cursor", "test-history@me-x-cl.json"),

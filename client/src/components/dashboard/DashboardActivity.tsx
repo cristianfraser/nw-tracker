@@ -196,13 +196,14 @@ export function DashboardActivityBanner() {
   }
   const running = feed.data?.lines.find((l): l is JobLine => l.kind === "job" && l.status === "running");
   const firstImport = feed.data?.first_import === true;
+  const mailFirstRead = feed.data?.mail_first_read ? t("dashboard.activity.mailFirstReadShort", feed.data.mail_first_read) : null;
   if (!running) {
-    // A new installation between runs: the line says why the pages are empty.
-    if (!firstImport) return null;
+    // A new installation between runs: the line says why the pages are empty, or how far the mail's first read is.
+    if (!firstImport && !mailFirstRead) return null;
     return (
       <Link to={ACTIVITY_PATH} className={cn(styles.banner, styles.bannerRunning)} data-row-click="">
         <ActivityRailCells rail={[]} lanes={0} dot="queued" />
-        <span className={styles.bannerText}>{t("dashboard.activity.firstImportShort")}</span>
+        <span className={styles.bannerText}>{[firstImport ? t("dashboard.activity.firstImportShort") : null, mailFirstRead].filter(Boolean).join(" · ")}</span>
         <span className={styles.bannerChevron} aria-hidden="true" data-arrow="">
           ›
         </span>
@@ -212,6 +213,7 @@ export function DashboardActivityBanner() {
   const queued = feed.data?.queued ?? 0;
   const text = [
     firstImport ? t("dashboard.activity.firstImportShort") : null,
+    mailFirstRead,
     t("dashboard.activity.bannerRunning", { kind: jobLineLabel(t, running) }),
     running.progress,
     running.step_count ? t("activity.drawer.stepCount", { done: running.step_count.done, total: running.step_count.total }) : null,

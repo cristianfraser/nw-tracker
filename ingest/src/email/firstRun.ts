@@ -115,7 +115,7 @@ export function mailStepCompleted(step: string, inbox: string, inboxes: readonly
   return fs.existsSync(markFile(step, inbox));
 }
 
-/** A read of `inbox` ended with nothing left to retry. The first mark stands: it says when the history was read. */
+/** The history of `inbox` was read to its end. The first mark stands: it says when the history was read. */
 export function markMailStepCompleted(step: string, inbox: string, now: Date = new Date()): void {
   if (fs.existsSync(markFile(step, inbox))) return;
   ensureDir(marksDir());

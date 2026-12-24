@@ -370,7 +370,10 @@ export async function fetchMailDocuments(
     result.skipped.push(...read.skipped);
     result.errors.push(...read.errors);
     // The whole history read by hand completes the step too; a shorter window says nothing about the rest.
-    if (!dryRun && opts.allHistory === true && read.errors.length === 0) markMailStepCompleted(opts.step, address);
+    if (!dryRun && opts.allHistory === true && read.errors.length === 0) {
+      markMailStepCompleted(opts.step, address);
+      forgetHistoryProgress(opts.step, address);
+    }
   };
   if (!dryRun) session.noteOldMail(opts.step, source.label, []);
   await session.runAll(source.label, (client, inbox) => readInbox(client, inbox.address));

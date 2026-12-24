@@ -13,7 +13,7 @@
  * the connection's (a wrong password, a template the fetcher refuses) is thrown at once.
  */
 import { ImapFlow } from "imapflow";
-import { ingestNoticeSubject } from "nw-tracker-contracts";
+import { ingestNoticeSubject, joinedFirstRead } from "nw-tracker-contracts";
 import { readKeychainSecret } from "../keychain.js";
 import { log } from "../log.js";
 import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
@@ -176,11 +176,11 @@ export class MailSession {
     this.histories.set(`${step} ${inbox}`, { done: months.done, total: months.total, first });
   }
 
-  /** The months of the command's first reads, all its streams and inboxes together; null when it made none. */
+  /** The months of the command's first reads, all its streams and inboxes as one; null when it made none. */
   firstRead(): HistoryMonths | null {
     const all = [...this.histories.values()];
     if (!all.some((h) => h.first)) return null;
-    return { done: all.reduce((n, h) => n + h.done, 0), total: all.reduce((n, h) => n + h.total, 0) };
+    return joinedFirstRead(all);
   }
 
   /** Old mails of `step` nothing could read, beside the ones its first read set aside: the step's notice, not its failure. */

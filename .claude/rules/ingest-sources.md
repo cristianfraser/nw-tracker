@@ -629,13 +629,12 @@ paths:
   - **A first read takes as many runs as it needs** (`email/historyRead.ts`): month by month, its progress under
     `mail-first-read/`, which never says «completed». What it hands a reader may come twice.
   - **One mail that fails never holds a first read back**: it is set aside as a `mail-first-read-skipped` notice and
-    tried again daily. An old mail no decoder reads stays pending under the same notice, or a layout of years ago
-    would fail every run.
+    tried again daily. An old mail no decoder reads is that notice too, or a layout of years ago would fail every run.
   - A source bounds its own history with `fullHistoryDays`, with the reason beside it.
   - `STEPS_BEFORE_THE_MARKS` is closed: it is how an installation older than the marks is not read from the start.
 - **Mail streams** (`mailCursor.ts`, `pendingSend.ts`): the cursor marks mail as seen, not as settled. A mail leaves
-  pending only on a final answer, and one stuck for 45 days is a problem on every run, never dropped. Each inbox has its
-  own cursor; pending is one.
+  pending only on a final answer, and one stuck for 45 days is a problem on every run (a notice, if a first read brought it), never dropped.
+  Each inbox has its own cursor; pending is one.
   - Look at and release by hand: `npm run mail:pending -w nw-tracker-ingest`, then `-- --release --stream=<stream> --id=<message id> --reason=<why>`.
   - After fixing a decoder that had answered null, read a window by hand (`--days=`): those mails already left pending.
 - **A document is keyed by its mail, never by month or file name alone.** The facturación comes as two same-day mails, and

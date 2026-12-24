@@ -1,22 +1,31 @@
+import { joinedFirstRead } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import type { DailyRunStep } from "./dailyRunLog.js";
 
-/** The newest runs looked at: a day of polls, so a mail step only the daily one runs still counts. */
+/**
+ * The newest runs looked at. A step with a first read to end runs again within minutes, so it is
+ * among them; one only the daily poll runs is not, so the newest daily polls are read too.
+ */
 const RUNS_READ = 60;
+const DAILY_RUNS_READ = 2;
 
 /**
  * How much of the mailbox's history the mail steps have read, over the steps still making their first
  * read (`ingestRunStepSchema.first_read`), each by its newest report, the running run's included; null
- * once none is. A step that failed before it could say counts by its report before.
+ * once none is. A step that failed before it could say counts by its report before, and a dry run,
+ * which remembers nothing, by none.
  */
 export function mailFirstReadMonths(): { done: number; total: number } | null {
   const rows = db
     .prepare(
       `SELECT COALESCE(steps_json, json_extract(progress_json, '$.steps')) AS steps
-       FROM (SELECT steps_json, progress_json FROM ingest_runs ORDER BY id DESC LIMIT ?)
-       WHERE steps_json IS NOT NULL OR progress_json IS NOT NULL`
+       FROM ingest_runs
+       WHERE (id IN (SELECT id FROM ingest_runs ORDER BY id DESC LIMIT ?)
+              OR id IN (SELECT id FROM ingest_runs WHERE kind = 'nightly' AND steps_json IS NOT NULL ORDER BY id DESC LIMIT ?))
+         AND COALESCE(dry_run, 0) = 0 AND (steps_json IS NOT NULL OR progress_json IS NOT NULL)
+       ORDER BY id DESC`
     )
-    .all(RUNS_READ) as { steps: string }[];
+    .all(RUNS_READ, DAILY_RUNS_READ) as { steps: string }[];
   if (!rows.some((r) => r.steps.includes('"first_read"'))) return null;
   const newest = new Map<string, DailyRunStep["first_read"]>();
   for (const row of rows) {
@@ -26,7 +35,5 @@ export function mailFirstReadMonths(): { done: number; total: number } | null {
       newest.set(step.label, step.first_read);
     }
   }
-  const underWay = [...newest.values()].filter((m) => m !== undefined && m.done < m.total);
-  if (underWay.length === 0) return null;
-  return underWay.reduce<{ done: number; total: number }>((sum, m) => ({ done: sum.done + (m?.done ?? 0), total: sum.total + (m?.total ?? 0) }), { done: 0, total: 0 });
+  return joinedFirstRead([...newest.values()].flatMap((m) => (m && m.done < m.total ? [m] : [])));
 }

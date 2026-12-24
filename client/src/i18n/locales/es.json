@@ -681,6 +681,7 @@
       "bannerRunningLabel": "{{text}}. Abrir la página de actividad",
       "firstImport": "Primera importación: tus documentos se están leyendo por primera vez. Las cuentas y cifras aparecen a medida que se importa cada uno, y hasta entonces las páginas siguen vacías.",
       "mailFirstRead": "Primera lectura de tu correo: {{done}} de {{total}} meses listos. Las próximas corridas siguen con el resto.",
+      "mailFirstReadShort": "Correo leído: {{done}} de {{total}} meses",
       "firstImportShort": "Primera importación"
     },
     "cardChange": {

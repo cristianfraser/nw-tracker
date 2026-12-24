@@ -681,6 +681,7 @@
       "bannerRunningLabel": "{{text}}. Open the Activity page",
       "firstImport": "First import: your documents are being read for the first time. Accounts and figures appear as each one is imported, and pages stay empty until then.",
       "mailFirstRead": "First read of your mail: {{done}} of {{total}} months done. The next runs go on with the rest.",
+      "mailFirstReadShort": "Mail read: {{done}} of {{total}} months",
       "firstImportShort": "First import"
     },
     "cardChange": {
