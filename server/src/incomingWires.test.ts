@@ -2,7 +2,7 @@ import { minorAmountSql } from "./moneySql.js";
 import type { IncomingWireNotice } from "nw-tracker-contracts";
 import { rolledBack } from "./ingestReceiver.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
+import { applyBrokerNotifications, settleBrokerCashOpenings } from "./brokerNotificationsApply.js";
 import { db } from "./db.js";
 import { applyIncomingWires } from "./incomingWires.js";
 import { brokerNotification } from "./test/brokerNotificationFixtures.js";
@@ -125,6 +125,8 @@ describe("incoming dollar wires", () => {
       db.prepare(`DELETE FROM movements WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?`).run(a, a, a);
       db.prepare(`DELETE FROM accounts WHERE id = ?`).run(a);
     }
+    // The sends above left a recorded opening balance and its condition on the broker's cash: gone with the rows that caused it.
+    settleBrokerCashOpenings("fintual");
   });
 
   it("keeps a confirmed request until a wire pays it, then books the transfer and the fee once", () => {

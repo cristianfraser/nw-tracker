@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { toMinorIn } from "./displayUnits.js";
-import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
+import { applyBrokerNotifications, settleBrokerCashOpenings } from "./brokerNotificationsApply.js";
 import { facturacionStreamRatesForAccount, streamDebtPaymentsForAccount } from "./ccFacturacionStreamRate.js";
 import { ensureChildAssetGroupId } from "./assetGroupTree.js";
 import { db } from "./db.js";
@@ -121,6 +121,8 @@ afterEach(() => {
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
   }
   db.prepare(`DELETE FROM asset_groups WHERE slug = ?`).run(CLP_GROUP);
+  // The sends above left a recorded opening balance and its condition on the broker's cash: gone with the rows that caused it.
+  settleBrokerCashOpenings("fintual");
 });
 
 /** A Fintual dollar withdrawal paid into Santander USD and on to the card (synthetic amounts). */

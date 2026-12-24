@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { rolledBack } from "./ingestReceiver.js";
 import type { BrokerNotification } from "nw-tracker-contracts";
-import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
+import { applyBrokerNotifications, settleBrokerCashOpenings } from "./brokerNotificationsApply.js";
 import { wholeSplitRatio } from "./brokerSplitNotifications.js";
 import { db } from "./db.js";
 import { listEquitySplits } from "./equitySplits.js";
@@ -74,6 +74,8 @@ describe("Racional split notices", () => {
     db.prepare(`DELETE FROM equity_daily WHERE ticker = ?`).run(TICKER);
     db.prepare(`DELETE FROM equity_splits WHERE ticker = ?`).run(TICKER);
     usd.cleanup();
+    // The sends above left a recorded opening balance and its condition on the broker's cash: gone with the rows that caused it.
+    settleBrokerCashOpenings("racional");
   });
 
   const apply = (n: BrokerNotification, write = true) => {
