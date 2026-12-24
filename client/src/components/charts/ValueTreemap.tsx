@@ -66,6 +66,14 @@ function nodeLabel(n: NavValueMapNodeDto): string {
   return n.label_i18n_key ? i18n.t(n.label_i18n_key) : n.label;
 }
 
+/**
+ * The line shown in the map's place: nothing here is worth more than 0 (the group nets to zero or
+ * to a debt), or there is nothing to tile at all.
+ */
+export function valueMapEmptyMessageKey(empty: NonNullable<NavValueMapNodeDto["empty"]> | null): string {
+  return empty === "not_positive" ? "valueMap.emptyNotPositive" : "valueMap.empty";
+}
+
 /** Signed colour intensity in [-1, 1] against the period's fixed bound. */
 export function treemapIntensity(pct: number | null | undefined, bound: number): number {
   if (pct == null || !Number.isFinite(pct) || !(bound > 0)) return 0;
@@ -206,6 +214,7 @@ export function ValueTreemap({
   controls,
   root,
   bounds,
+  empty = null,
   period,
   unit,
   loading,
@@ -216,6 +225,8 @@ export function ValueTreemap({
   /** null while the first payload loads: the panel and its box render empty. */
   root: NavValueMapNodeDto | null;
   bounds: NavValueMapColorBounds | null;
+  /** The server's reason this page's map has nothing to draw (`root` is then null). */
+  empty?: NonNullable<NavValueMapNodeDto["empty"]> | null;
   period: SurfacePeriod;
   unit: Unit;
   /** The map is not in yet or is held prior data: the panel dims; the empty box shows no message. */
@@ -331,13 +342,13 @@ export function ValueTreemap({
     return nameW != null && pctW != null && nameW + HEADER_GAP + pctW <= w - HEADER_INSET;
   };
 
-  // A payload with no tile in this unit is a real absence only once loaded; while loading the
-  // empty box below stands in.
-  if (root && !mapRoot && !loading) {
+  // A payload with no tile in this unit, or the server's `empty`, is a real absence only once
+  // loaded; while loading the empty box below stands in.
+  if ((empty || (root && !mapRoot)) && !loading) {
     return (
       <div className="chart-grid__col">
         <ChartPanelTitleRow title={title} titleAs={titleAs} controls={controls} />
-        <p className="empty muted">{i18n.t("valueMap.empty")}</p>
+        <p className="empty muted">{i18n.t(valueMapEmptyMessageKey(empty))}</p>
       </div>
     );
   }
