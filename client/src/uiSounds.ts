@@ -29,13 +29,9 @@ const UNASKED: ReadonlySet<UiSoundEvent> = new Set(["rows-arrived", "notificatio
 /** How long a sound that starts again takes to leave. */
 const CUT_S = 0.008;
 /** The long ones start again instead of piling up. */
-const RESTARTS: ReadonlySet<UiSoundEvent> = new Set(["dialog-refused", "error", "theme-on", "notification", "success", "delete"]);
-/**
- * A gesture's sound still waiting for the context after this is dropped: a press answered late is
- * noise. The greeting of a theme switch may take its time (a cold context on a busy machine).
- */
+const RESTARTS: ReadonlySet<UiSoundEvent> = new Set(["dialog-refused", "error", "notification", "success", "delete"]);
+/** A gesture's sound still waiting for the context after this is dropped: a press answered late is noise. */
 const LATE_MS = 300;
-const LATE_GREETING_MS = 3000;
 /** Whether a sound asked for now is played: see `UNASKED`. */
 export function createRateLimiter(): (event: UiSoundEvent, now: number) => boolean {
   let unasked: number[] = [];
@@ -179,9 +175,8 @@ export function createUiSoundEngine(host: UiSoundHost) {
     if (ready.ctx.state === "running") return emit(ready, event);
     if (!gesture) return false;
     const since = host.now();
-    const patience = event === "theme-on" ? LATE_GREETING_MS : LATE_MS;
     void ready.ctx.resume().then(() => {
-      if (ready.ctx.state === "running" && host.now() - since < patience) emit(ready, event);
+      if (ready.ctx.state === "running" && host.now() - since < LATE_MS) emit(ready, event);
     });
     return true;
   }
@@ -196,7 +191,10 @@ export function createUiSoundEngine(host: UiSoundHost) {
     presses += 1;
   }
 
-  /** Something is about to be said for this press: its plain click yields. */
+  /**
+   * The press's plain click yields: something is about to be said for it, or what it did is not to
+   * be heard (a theme switch).
+   */
   function claim(): void {
     claims += 1;
   }
@@ -252,13 +250,13 @@ declare global {
 }
 
 /**
- * The page's engine as the framed preview uses it: what nobody's input asks for (`UNASKED`) and the
- * theme's greeting stay the page's to say, or each would be heard from both documents.
+ * The page's engine as the framed preview uses it: what nobody's input asks for (`UNASKED`) stays
+ * the page's to say, or each would be heard from both documents.
  */
 export function previewUiSoundEngine(page: UiSoundEngine): UiSoundEngine {
   return {
     ...page,
-    play: (event, options) => !UNASKED.has(event) && event !== "theme-on" && page.play(event, options),
+    play: (event, options) => !UNASKED.has(event) && page.play(event, options),
   };
 }
 
@@ -291,6 +289,7 @@ export const playUiSound: typeof engine.play = (event, options) => quietly(() =>
 export const prepareUiSounds = (): void => quietly(engine.prepare, undefined, "drawing the patches");
 export const uiSoundInput = engine.input;
 export const uiSoundClaims = engine.claims;
+export const uiSoundClaim = engine.claim;
 export const uiSoundWriting = engine.writing;
 export const uiSoundPressWrote = engine.wrote;
 export const uiSoundWritten = (press: number, event: "success" | "delete"): void => quietly(() => engine.written(press, event), undefined, event);

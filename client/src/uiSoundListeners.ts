@@ -1,9 +1,9 @@
 /**
  * What the app hears without any component saying so: a press on a link or any button, a row or
  * tree node opening or closing, and the unread count rising. One press is one sound: what a press
- * does is told apart here, and a plain button's click yields to whatever its handlers asked for (a
- * dialog opening or closing, the theme's greeting). Installed once, and only while the theme has
- * sounds and they are on.
+ * does is told apart here, and a plain button's click yields to whatever its handlers claimed (a
+ * dialog opening or closing; a theme switch, which is silent). Installed once, and only while the
+ * theme has sounds and they are on.
  */
 import { useEffect, type RefObject } from "react";
 import { hashKey, useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -111,7 +111,7 @@ export function installUiSoundListeners(queryClient: QueryClient): () => void {
    * What a click (or a `role="button"` element's key) does, in one place. A link and an expander
    * are known from the element. A plain button is not: its handlers may open or close a dialog or
    * switch the theme, so its click waits for them to run (a task later) and yields to what they
-   * asked for.
+   * claimed.
    */
   const act = (el: Element) => {
     const toggles = expanderSound(el) ?? checkSound(el as HTMLInputElement);

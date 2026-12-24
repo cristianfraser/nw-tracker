@@ -8,8 +8,6 @@ const CEILING_SPAN = 0.2;
 const RENDER_RATE = 48000;
 /** Silence of an exponential ramp, which cannot reach zero. */
 const FLOOR = 0.0001;
-/** Web Audio renders this many samples at a time. */
-const RENDER_BLOCK = 128;
 
 /** The soft ceiling over the master: straight up to `KNEE`, then bending towards `KNEE + CEILING_SPAN`. */
 export function ceilingCurve(points = 2049): Float32Array<ArrayBuffer> {
@@ -61,31 +59,10 @@ export function schedulePatch(ctx: BaseAudioContext, dest: AudioNode, p: Patch, 
     out = filter;
   }
   out.connect(dest);
-  if (p.room) {
-    const [time, feedback, wet, hz] = p.room;
-    const delay = ctx.createDelay(0.2);
-    const damp = ctx.createBiquadFilter();
-    damp.type = "lowpass";
-    damp.frequency.value = hz;
-    damp.Q.value = -3;
-    const back = ctx.createGain();
-    back.gain.value = feedback;
-    const send = ctx.createGain();
-    send.gain.value = wet;
-    delay.delayTime.value = time;
-    out.connect(delay);
-    delay.connect(damp);
-    damp.connect(back);
-    back.connect(delay);
-    damp.connect(send);
-    send.connect(dest);
-  }
   for (const v of p.voices ?? []) {
     const [attack, decay, sustain, release] = v.env;
     for (const [note, at, length] of v.notes) {
-      // Chromium shifts the modulator's phase when an FM note starts inside a render block (up to 3 dB
-      // louder or quieter than in Firefox): FM notes start on the block grid, at most 1.3 ms away.
-      const start = t0 + (v.fm ? (Math.round((at * ctx.sampleRate) / RENDER_BLOCK) * RENDER_BLOCK) / ctx.sampleRate : at);
+      const start = t0 + at;
       const hz = midiHz(note);
       const peak = v.level ?? 1;
       const fall = Math.min(decay, Math.max(length - attack, 0.001));
@@ -105,19 +82,6 @@ export function schedulePatch(ctx: BaseAudioContext, dest: AudioNode, p: Patch, 
       carrier.type = v.wave;
       carrier.frequency.value = hz;
       carrier.connect(amp);
-      if (v.fm) {
-        // The modulator's depth decays, so the attack is the bright part.
-        const [ratio, index, depthDecay] = v.fm;
-        const modulator = ctx.createOscillator();
-        const depth = ctx.createGain();
-        modulator.frequency.value = hz * ratio;
-        depth.gain.setValueAtTime(index * hz * ratio, start);
-        depth.gain.exponentialRampToValueAtTime(index * hz * ratio * 0.15, depthDecay ? Math.min(start + depthDecay, off) : off);
-        modulator.connect(depth);
-        depth.connect(carrier.frequency);
-        modulator.start(start);
-        modulator.stop(off + 0.01);
-      }
       carrier.start(start);
       carrier.stop(off + 0.01);
     }
@@ -143,7 +107,7 @@ export function schedulePatch(ctx: BaseAudioContext, dest: AudioNode, p: Patch, 
   });
 }
 
-/** A filter or a room cut by the buffer's end would click. */
+/** A filter cut by the buffer's end would click. */
 const END_FADE = 0.006;
 
 /** The patch as a buffer; no gesture needed. */
