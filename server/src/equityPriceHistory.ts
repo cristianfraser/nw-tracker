@@ -3,7 +3,7 @@
  * broker's mail just created (or one whose earlier shares a person stated with their purchase day)
  * can start before every stored close of its ticker: for a New York stock the end-of-day sync then
  * asks its provider for the whole stretch in its next run ({@link equityEodLookbackDays}); another
- * market's history is loaded by hand. Until then the position holds money on days with no price. That is a state, not bad data: the daily series
+ * market's is not read back by any sync (Santiago: `npm run backfill:bolsa-santiago-eod`). Until then the position holds money on days with no price. That is a state, not bad data: the daily series
  * leaves those days unvalued and the position's row says so ({@link equityPriceHistoryMissingFrom}).
  */
 import { equityTickerForAccount } from "./accountEquityTicker.js";

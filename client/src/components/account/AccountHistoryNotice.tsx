@@ -17,7 +17,7 @@ export type AccountHistoryMarks = {
 };
 
 /**
- * The mark beside an account's name in a table row: «history missing» or «price history loading»,
+ * The mark beside an account's name in a table row: «history missing» or «price history incomplete»,
  * with the day in its hover. Nothing for an account whose row states neither.
  */
 export function AccountHistoryMark({ row }: { row: AccountHistoryMarks | null | undefined }) {

@@ -323,11 +323,10 @@ export function settlePositionOpening(accountId: number, cashAccountId: number |
         ? { units: existing.manual_units, day: existing.manual_acquired_on ?? firstDay ?? existing.known_from_day }
         : null;
     const manualLeft = manual?.day != null ? evidenceOf(accountId, { units: manual.units, day: manual.day }) : null;
-    // The broker's stated shares size the opening only with no split after it (they are today's shares), and only of
-    // a position traded at one place: another broker's shares are not in its count.
+    // The broker's stated shares size the opening only with no split after it: they are today's shares.
     const brokerDay = existing?.broker_read_day ?? null;
     const brokerOpening =
-      bare.cashAccountIds.length === 1 && existing?.broker_units != null && brokerDay != null && firstDay != null && firstDay <= brokerDay
+      existing?.broker_units != null && brokerDay != null && firstDay != null && firstDay <= brokerDay
         ? brokerStatedOpening(accountId, bare.rows, existing.broker_units, brokerDay, firstDay)
         : null;
 

@@ -60,7 +60,7 @@ export type AccountDetailPageData = {
   positionGlance: PositionGlanceDto | null | undefined;
   /** A stock held before its first document (server `opening_holding`): absent on any other account. */
   openingHolding: PositionOpeningHoldingDto | undefined;
-  /** The row's «history missing» / «price history loading» days; null when the server states neither. */
+  /** The row's «history missing» / «price history incomplete» days; null when the server states neither. */
   historyMarks: AccountHistoryMarks | null;
   /** The checking page's head (server `checking_glance`): undefined while the bundle is not in, null on any other account. */
   checkingGlance: CheckingGlanceDto | null | undefined;

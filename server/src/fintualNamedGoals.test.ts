@@ -113,6 +113,17 @@ describe("a Fintual goal a mail names before anything else knows it", () => {
     });
   });
 
+  it("refuses a name a tracked goal goes by while its account is called otherwise: no second account of that goal", () => {
+    rolledBack(() => {
+      declareFintualGoal({ goalId: GOAL_ID, name: GOAL, fundName: "Vitest Fund", publicSerie: 990511, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false });
+      db.prepare(`UPDATE accounts SET name = 'Vitest other title' WHERE import_key = ?`).run(`import:fintual|goal=${GOAL_ID}`);
+      const details = send([story()[1]!, story()[2]!]);
+      expect(details.planned.map((r) => [r.state, r.code])).toEqual([["manual", "undeclared_account"], ["manual", "undeclared_account"]]);
+      expect(details.written).toBe(0);
+      expect(db.prepare(`SELECT COUNT(*) AS n FROM accounts WHERE import_key LIKE 'import:fintual|goal-name=%'`).get()).toEqual({ n: 0 });
+    });
+  });
+
   it("refuses a name two goal accounts carry, with a condition, and books nothing by it", () => {
     rolledBack(() => {
       const one = ensureFintualNamedGoalAccount(GOAL);

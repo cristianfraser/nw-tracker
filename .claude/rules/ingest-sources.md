@@ -114,7 +114,9 @@ paths:
     no account holds is still refused (`position_history_missing`): a ratio alone sizes nothing.
   - **A retiro of a Fintual goal no account carries creates that goal's account by its name** (`fintualNamedGoals.ts`),
     with no fund series and so no value. A name two goal accounts carry is refused (`goal_name_ambiguous`) with a
-    condition: the name is matched exactly, by its key.
+    condition: the name is matched exactly, by its key. A name the certificado files on a tracked goal whose account is
+    called otherwise is refused too (`undeclared_account`): a second account would hold withdrawals with no value behind
+    them, which wrecks its groups' returns.
   - **A notification nobody can book fails the step.** A fund name that resolves to no symbol gets a Yahoo hint for a
     person, never a booking: shares on the wrong holding cannot be undone.
   - A deposit or wire to Fintual goes through Fintual CLP; older deposits went from checking straight to a goal and stay so.

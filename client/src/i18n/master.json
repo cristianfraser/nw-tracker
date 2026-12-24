@@ -6405,8 +6405,8 @@
       },
       "pricesMissing": { "en": "price history incomplete", "es": "historia de precios incompleta" },
       "pricesMissingHint": {
-        "en": "No stored price reaches back to {{day}}, this position's first movement, so those days have no value. The end-of-day sync loads a New York stock's history by itself; another market's must be loaded by hand.",
-        "es": "Ningún precio guardado llega hasta el {{day}}, el primer movimiento de esta posición, así que esos días no tienen valor. La sincronización de cierre carga sola la historia de una acción de Nueva York; la de otro mercado hay que cargarla a mano."
+        "en": "No stored price reaches back to {{day}}, this position's first movement, so those days have no value. The end-of-day sync loads a New York stock's history by itself, not another market's.",
+        "es": "Ningún precio guardado llega hasta el {{day}}, el primer movimiento de esta posición, así que esos días no tienen valor. La sincronización de cierre carga sola la historia de una acción de Nueva York, no la de otro mercado."
       },
       "impliedUnits": {
         "en": "The sales on file prove at least {{units}} shares were held before. They are counted, with no cost.",

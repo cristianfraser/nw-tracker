@@ -41,7 +41,7 @@ export function fintualCertGoalImportKeyById(goalId: string): string | null {
  * folded; `fintual_goals.name_words`). The certificado's name is the only clue for a row whose
  * investment id no tracked goal carries.
  */
-function goalIdsByInvestmentName(name: string): string[] {
+export function goalIdsByInvestmentName(name: string): string[] {
   const n = foldFintualGoalName(name);
   return fintualGoals()
     .filter((g) => g.nameWords.every((w) => n.includes(w)))

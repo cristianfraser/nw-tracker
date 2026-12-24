@@ -16,6 +16,7 @@
  * detection therefore matches within the same ±5-day window `fintualCertImport` uses, so an
  * e-mail-dated row and a certificado-dated one for the same event recognise each other.
  */
+import { goalIdsByInvestmentName } from "./fintualCertV2.js";
 import { ensureFintualNamedGoalAccount, fintualGoalAccountsNamed } from "./fintualNamedGoals.js";
 import { minorAmountSql } from "./moneySql.js";
 import { marketSymbol } from "./marketSymbols.js";
@@ -328,6 +329,15 @@ export function planFintualEmailMovement(
           ...base,
           code: "goal_name_ambiguous" as const,
           requires_manual: `${named.length} Fintual goal accounts are named "${goal}" — the mail does not say which one paid`,
+        };
+      }
+      // A tracked goal goes by this name in the certificado while its account is called otherwise: a second account
+      // would hold that goal's withdrawals with nothing behind them, so a person says which it is.
+      if (named.length === 0 && goalIdsByInvestmentName(goal).length > 0) {
+        return {
+          ...base,
+          code: "undeclared_account" as const,
+          requires_manual: `no Fintual goal account is named "${goal}", but the certificado files that name on a tracked goal — link it in /panel/mirror-pairs`,
         };
       }
       // The one account of that name; with none, the goal's account is created from the mail to hold

@@ -2102,7 +2102,7 @@
       "before": "History before {{day}} is missing",
       "beforeHint": "The documents on file start on {{day}}: what this account held before is not on file, so its figures cover only what the documents state.",
       "pricesMissing": "price history incomplete",
-      "pricesMissingHint": "No stored price reaches back to {{day}}, this position's first movement, so those days have no value. The end-of-day sync loads a New York stock's history by itself; another market's must be loaded by hand.",
+      "pricesMissingHint": "No stored price reaches back to {{day}}, this position's first movement, so those days have no value. The end-of-day sync loads a New York stock's history by itself, not another market's.",
       "impliedUnits": "The sales on file prove at least {{units}} shares were held before. They are counted, with no cost.",
       "brokerUnits": "The broker's read states {{units}} shares held before the first document. Their purchase day and cost are not on file.",
       "byHand": "Entered by hand: {{units}} shares held before the first document.",
