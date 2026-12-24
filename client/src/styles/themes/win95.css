@@ -1982,20 +1982,21 @@
 
 /* === fix wave B5 === */
 
-/* W-26: a chip in a list column is a list view's text, its data colour a small square before it.
-   Not in a row's tool panel (`[data-tool-panel]`), where a chip is a picker or a notice; the lines
-   an opened period lists are list rows like any other. */
-:root[data-theme="win95"] :is([data-select-list] [data-pill]:not([data-tool-panel] *), [data-list-box] [data-pill]) {
+/* W-26: a chip in a list column is a list view's text, its data colour a small square before it; a
+   card's title is the same, in bold on the pill's own line (below). Not in a row's tool panel
+   (`[data-tool-panel]`), where a chip is a picker or a notice; the lines an opened period lists are
+   list rows like any other. */
+:root[data-theme="win95"] :is([data-select-list] [data-pill]:not([data-tool-panel] *), [data-list-box] [data-pill], .card-title-row [data-pill]) {
   padding: 0;
   border: 0;
   background: transparent !important;
   box-shadow: none !important;
   color: inherit !important;
-  font-weight: 400;
-  line-height: 14px;
+  font-weight: var(--chip-text-weight, 400);
+  line-height: var(--chip-text-line, 14px);
 }
 
-:root[data-theme="win95"] :is([data-select-list] [data-swatch][data-pill]:not([data-tool-panel] *), [data-list-box] [data-swatch][data-pill])::before {
+:root[data-theme="win95"] :is([data-select-list] [data-swatch][data-pill]:not([data-tool-panel] *), [data-list-box] [data-swatch][data-pill], .card-title-row [data-swatch][data-pill])::before {
   content: "";
   display: inline-block;
   box-sizing: border-box;
@@ -2004,6 +2005,12 @@
   margin-right: 4px;
   border: 1px solid var(--swatch-edge, var(--w95-dark));
   background: var(--fill);
+}
+
+/* The line of the filled pill it replaces (13px), so the figures under it do not move. */
+:root[data-theme="win95"] .card-title-row {
+  --chip-text-weight: 600;
+  --chip-text-line: 13px;
 }
 
 /* On navy the square's edge is white: black would lose the navy and blue ones. */
