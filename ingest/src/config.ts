@@ -69,7 +69,7 @@ export function loadBankConfig(bank: BankName): BankConfig {
   const sample =
     kind === "email"
       ? `{\n  "email": "you@example.com",\n  "keychain_service": "nw-tracker-${bank}"\n}`
-      : `{\n  "rut": "12.345.678-9",\n  "keychain_service": "nw-tracker-${bank}"\n}`;
+      : `{\n  "rut": "12345678-5",\n  "keychain_service": "nw-tracker-${bank}"\n}`;
   if (!fs.existsSync(file)) {
     throw new Error(`Missing ${file}. Create it with:\n${sample}`);
   }
@@ -135,7 +135,7 @@ export function afcLoginMethod(): AfcLoginMethod {
 export function mailDocumentRut(bank: "afc" | "buk"): string {
   const rut = mailReaderValue(bank, "rut");
   if (rut === null) {
-    throw new Error(`${resolveBankConfigPath(bank)} holds no "rut": the PDF this mail brought is locked with it. Run npm run setup (the RUT step), or write { "rut": "12.345.678-9" } there.`);
+    throw new Error(`${resolveBankConfigPath(bank)} holds no "rut": the PDF this mail brought is locked with it. Run npm run setup (the RUT step), or write { "rut": "12345678-5" } there.`);
   }
   return rut;
 }
@@ -150,7 +150,7 @@ export function metlifeReceiptCardLast4(): string {
   if (value === null) {
     throw new Error(
       `${resolveBankConfigPath("metlife")} holds no "paid_with_card_last4" (the card the mortgage cuota is charged to; the receipt mail does not say). ` +
-        `Run npm run setup (the MetLife step), or write { "paid_with_card_last4": "1234" } there.`
+        `Run npm run setup (the mortgage step), or write { "paid_with_card_last4": "1234" } there.`
     );
   }
   if (!/^\d{4}$/.test(value)) throw new Error(`${resolveBankConfigPath("metlife")} "paid_with_card_last4" must be the card's last four digits, got ${JSON.stringify(value)}.`);

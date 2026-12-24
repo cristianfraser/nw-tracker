@@ -473,7 +473,8 @@ paths:
   states (`loan_payments`). A tied line with no cuota waits for its detail; nothing derives a ledger row from it.
   The nightly check fails only for a loan whose cuotas a lender import writes; one kept by hand gets a notice.
 - **A lender document on an install with no loan is a 422 (`undeclared_account`)**, and the receipts step is a skip
-  where `metlife-fetch.json` is absent: an install with no property must run every poll clean.
+  unless the mortgage answer says its cuota is charged to a card (`lenderReceiptsSkip`): an install with no property
+  must run every poll clean.
 
 ## Setup and the source switches
 
@@ -507,9 +508,14 @@ paths:
   prints, so one the ledger does not cover is answered as `waiting` and changes nothing: applying it would book the
   missing contributions as commission. Never make that wait a failure: it is the normal state of a mail-only installation.
 - **The RUT is written into every `<source>-fetch.json` that carries one**, sources left off included: each reader derives
-  its PDF password from its own file. Not MetLife's: that `metlife-fetch.json` exists is what says there is a lender
-  (the runner's skip), so only a yes to the mortgage question writes it, and a no removes one that holds only the RUT. A file that already holds the same RUT keeps its
-  spelling.
+  its PDF password from its own file. Not a mortgage lender's: only the lender the person names gets its file, and
+  another answer removes one that holds only the RUT. A file that already holds the same RUT keeps its spelling.
+- **The lenders that are read are one list** (`ingest/src/mortgageLenders.ts`): the wizard's choices, the ids
+  `setup.json`'s `mortgage.lender` takes beside `none` and `other`, and the runner's skip all come from it. A new
+  lender is an entry there, never a branch in the wizard.
+- **Whether a lender's receipts are read is the `mortgage` answer, never that its file exists.** Only an installation
+  with no `setup.json` is judged by `<lender>-fetch.json`, having nothing else to ask. A `setup.json` from before the
+  key is read as what its answers meant (`mortgageOfOlderFile`): do not drop that reading while such files exist.
 - **A Keychain account is matched by `canonicalAccount`** (contracts `formats/identifiers.ts`), since `security -a` is
   letter for letter and would add a second item. The wizard writes the stored item's spelling into the file, which the
   Python Lider reader depends on. An e-mail stored with capitals is found only as typed, or as its service's first item.

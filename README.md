@@ -82,6 +82,11 @@ close the wizard half-way, the ones it did not reach stay off and show as "not s
 learns the switches from the next run and stops asking for the sources that are off. (An installation
 with no `cfraser/setup.json` at all runs every source.)
 
+**Mortgage:** the wizard asks whether you have one and with which lender. Only MetLife is read by itself
+(the receipts it mails for a payment made with a card, and its portal). A property and its loan at any other
+lender are added by hand in the app (Control panel, Accounts, "New property"), and on the loan's page you
+declare how the payment shows at the bank, so each one is tied to the loan.
+
 **AFC:** the wizard asks whether you sign in to its site with the AFC's own password or with ClaveÚnica,
 and keeps that one. The statements the AFC mails are imported with mail alone, but each one needs the
 contributions of its period, which only the site's certificate lists: until the tracker signs in there

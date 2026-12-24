@@ -1,8 +1,14 @@
 /**
- * What `npm run setup` decided (`cfraser/setup.json`): the RUT, asked once, and one on/off switch per
- * source. A leaf: the atom catalog reads the switches through it.
+ * What `npm run setup` decided (`cfraser/setup.json`): the RUT, asked once, one on/off switch per
+ * source, and the mortgage. The atom catalog reads the switches through it.
  *
- *   { "version": 1, "rut": "12345678-5", "sources": { "mail": { "enabled": true }, "racional": { "enabled": false } } }
+ *   { "version": 1, "rut": "12345678-5", "sources": { "mail": { "enabled": true }, "racional": { "enabled": false } },
+ *     "mortgage": { "lender": "metlife", "paid_with": "card" } }
+ *
+ * `mortgage.lender` is `"none"`, `"other"` (a lender nothing reads: the loan is kept by hand in the
+ * app) or an id of `mortgageLenders.ts`, which also says how its cuota is paid: a receipt is mailed
+ * and read only for one charged to a card. A file written before the key existed is read as what
+ * its answers meant ({@link mortgageOfOlderFile}) and gets the key at the wizard's next save.
  *
  * A switch covers the steps that need that source's own sign-in or config (`Atom.source`,
  * `runner/atoms.ts`); a document the source mails is the mail source's. No file means every source
@@ -18,9 +24,19 @@ import path from "node:path";
 import { z } from "zod";
 import { rutVerifierHolds } from "nw-tracker-contracts/formats/identifiers";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
+import { bankConfigExists } from "../config.js";
+import { AUTOMATIC_LENDER_IDS, AUTOMATIC_LENDERS, automaticLender, type AutomaticLenderId } from "../mortgageLenders.js";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
+import { readFetchFile } from "./fetchFiles.js";
 
 export { SOURCE_IDS, type SourceId };
+
+const mortgageSchema = z.union([
+  z.object({ lender: z.enum(["none", "other"]) }).strict(),
+  z.object({ lender: z.enum(AUTOMATIC_LENDER_IDS), paid_with: z.enum(["card", "account"]) }).strict(),
+]);
+
+export type MortgageSetup = z.infer<typeof mortgageSchema>;
 
 const setupConfigSchema = z
   .object({
@@ -32,6 +48,8 @@ const setupConfigSchema = z
     fintual: z.object({ email: z.email() }).strict().optional(),
     /** The Banco Central account's e-mail, kept for the wizard; the server reads it off the Keychain item. */
     bcentral: z.object({ email: z.email() }).strict().optional(),
+    /** Absent: the mortgage question was never answered. */
+    mortgage: mortgageSchema.optional(),
   })
   .strict();
 
@@ -41,11 +59,32 @@ export function setupConfigPath(): string {
   return path.join(resolveCfraserDir(), "setup.json");
 }
 
+/**
+ * The mortgage a file without the key states. The wizard then asked one question per lender, "do
+ * you have a mortgage with it?", and a yes always wrote the card its cuota is charged to into the
+ * lender's file, whatever the portal's switch then said. So: a card on file is that lender, paid by
+ * card; a switch left on without one is that lender with nothing to read receipts for; any other
+ * answer was a no. Undefined where no lender was asked about yet.
+ */
+function mortgageOfOlderFile(sources: SetupConfig["sources"]): MortgageSetup | undefined {
+  const asked = AUTOMATIC_LENDERS.filter((lender) => sources[lender.id] !== undefined);
+  for (const lender of asked) {
+    const card = readFetchFile(lender.id)?.paid_with_card_last4;
+    if (card !== undefined && card !== null && String(card).trim() !== "") return { lender: lender.id, paid_with: "card" };
+  }
+  const on = asked.find((lender) => sources[lender.id]?.enabled === true);
+  if (on) return { lender: on.id, paid_with: "account" };
+  return asked.length > 0 ? { lender: "none" } : undefined;
+}
+
 /** The stored setup, or null when the wizard never ran here; a file the schema refuses throws. */
 export function loadSetupConfig(): SetupConfig | null {
   const file = setupConfigPath();
   if (!fs.existsSync(file)) return null;
-  return parseJsonWith(setupConfigSchema, fs.readFileSync(file, "utf8"), file);
+  const config = parseJsonWith(setupConfigSchema, fs.readFileSync(file, "utf8"), file);
+  if (config.mortgage !== undefined) return config;
+  const mortgage = mortgageOfOlderFile(config.sources);
+  return mortgage === undefined ? config : { ...config, mortgage };
 }
 
 export function saveSetupConfig(config: SetupConfig): void {
@@ -68,4 +107,21 @@ export function sourceSwitchedOff(source: SourceId): string | null {
   const enabled = config.sources[source]?.enabled;
   if (enabled === true) return null;
   return enabled === false ? `${source} is switched off (npm run setup)` : `${source} is not set up yet (npm run setup)`;
+}
+
+/**
+ * Why the receipts a lender mails are not read here, or null when they are. Decided by the mortgage
+ * answer, never by a file being there. Only an installation set up by hand, which has no
+ * `setup.json` to ask, is judged as before the wizard existed: by its `<lender>-fetch.json`.
+ */
+export function lenderReceiptsSkip(lender: AutomaticLenderId): string | null {
+  const { name } = automaticLender(lender);
+  const config = loadSetupConfig();
+  if (config === null) return bankConfigExists(lender) ? null : `no ${name} credit is set up on this install (${lender}-fetch.json)`;
+  const mortgage = config.mortgage;
+  if (mortgage === undefined) return "the mortgage question is not answered yet (npm run setup)";
+  if (mortgage.lender === "none") return "no mortgage on this install (npm run setup)";
+  if (mortgage.lender !== lender) return `the mortgage is not with ${name}: its payments are kept by hand in the app (npm run setup)`;
+  if (mortgage.paid_with === "account") return `the cuota is paid from an account, and ${name} mails a receipt only for one charged to a card (npm run setup)`;
+  return null;
 }

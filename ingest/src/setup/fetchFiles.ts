@@ -42,6 +42,14 @@ export function removeFetchFileWithoutOwnKeys(name: FetchFileName): void {
   if (held !== null && Object.keys(held).every((key) => key === "rut" || key === "keychain_service")) fs.rmSync(fetchFilePath(name));
 }
 
+/** Take one key out of the file, where it is there. */
+export function removeFetchFileKey(name: FetchFileName, key: string): void {
+  const held = readFetchFile(name);
+  if (held === null || !(key in held)) return;
+  const { [key]: _removed, ...rest } = held;
+  writeFileAtomic(fetchFilePath(name), `${JSON.stringify(rest, null, 2)}\n`);
+}
+
 /** Set `patch`'s keys, keep the others, and state the Keychain service (the Lider fetcher requires the key). */
 export function writeFetchFile(name: FetchFileName, patch: Record<string, string>): void {
   const file = fetchFilePath(name);
