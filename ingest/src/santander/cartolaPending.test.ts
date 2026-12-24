@@ -3,6 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  pendingCartolaNotices,
+  pendingCartolaSubjectPrefix,
   documentOfFileLog,
   FILED_NOT_SENT_PROBLEM,
   nextPendingCartolas,
@@ -114,5 +116,26 @@ describe("pending cartolas", () => {
     expect(refused.pending).toEqual([{ document: "2026-10-30 cartola.pdf", since: NOW, status: "refused", problems: ["ledger differs"] }]);
     // A run that skipped the PDFs (not asked) keeps it.
     expect(nextPendingCartolas(afterStop, () => false, [], NOW).pending).toEqual(afterStop);
+  });
+});
+
+describe("pendingCartolaNotices", () => {
+  it("is one notice per pending document, under its account's prefix, with why it waits", () => {
+    const pending = [
+      { document: "Cartola 2036-01 (1).pdf", since: "2036-02-03T10:00:00.000Z", status: "refused", problems: ["the ledger does not equal the printed opening", "second"] },
+      { document: "cartola-2036-02.pdf", since: "2036-03-03T10:00:00.000Z", status: "not_sent", problems: [] },
+    ];
+    const notices = pendingCartolaNotices("checking", pending);
+    expect(notices.map((n) => n.text)).toEqual([
+      "Cartola 2036-01 (1).pdf (checking) is not imported since 2036-02-03 (refused): the ledger does not equal the printed opening",
+      "cartola-2036-02.pdf (checking) is not imported since 2036-03-03 (not_sent)",
+    ]);
+    for (const n of notices) expect(n.subject).toMatch(/^checking-[0-9a-f]{24}$/);
+    expect(new Set(notices.map((n) => n.subject)).size).toBe(2);
+    // The other account's document of the same name is another subject, outside this account's judgment.
+    const vista = pendingCartolaNotices("cuenta-vista", pending)[0]!.subject;
+    expect(vista.startsWith(pendingCartolaSubjectPrefix("cuenta-vista"))).toBe(true);
+    expect(vista.startsWith(pendingCartolaSubjectPrefix("checking"))).toBe(false);
+    expect(pendingCartolaNotices("checking", [])).toEqual([]);
   });
 });

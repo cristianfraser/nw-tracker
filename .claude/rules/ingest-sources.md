@@ -191,7 +191,7 @@ paths:
     its older copy; it never decides that two documents agree.
   - A month stored before the shared reading refuses its other format until it is imported again.
   - **A filed cartola stays pending until its import answers for it** (`cartolaPending.ts`), since it has already left the
-    inbox. The pipeline sends only filed and pending ones; the whole history is `npm run import:cfraser-inbox -- --checking`
+    inbox. Each pending document is a `cartola-pending` notice, read off that list, which ends when the list drops it. The pipeline sends only filed and pending ones; the whole history is `npm run import:cfraser-inbox -- --checking`
     or `--cuenta-vista`.
 - **`bank_account.transfer_notices`: who each transfer was with** (`bankTransferNotices.ts`), which no cartola prints.
   - Every pairing is rebuilt from the stored notices on each settle, so nothing may depend on what a send carried. The mail
@@ -447,7 +447,8 @@ paths:
 
 - **`mortgage.payment_receipt`: the lender's receipt for a cuota paid online** (`mortgagePaymentReceiptsApply.ts`)
   plants the charge on the card before the bank lists it («Planted charges»). The mail names no card: the feeder states
-  it from `cfraser/metlife-fetch.json`, read only when a receipt decodes, so a mailbox with none needs no file.
+  it from `cfraser/metlife-fetch.json`, read only when a receipt decodes, so a mailbox with none needs no file. A receipt
+  mail that does not decode is a `metlife-receipt-undecoded` notice per mail, beside the step's failure.
 - **`mortgage.lender_statement`: MetLife's portal** (`mortgageLenderStatementApply.ts`).
   - **A cuota on file is only cross-checked**: any difference is a conflict and nothing is written, the quote included.
   - Only the credit's last paid cuota can be written, because only its balance is stated; an earlier one waits.
@@ -507,6 +508,7 @@ paths:
   cartola books only the commission at its printed balances, on top of contributions that only the site's certificate
   prints, so one the ledger does not cover is answered as `waiting` and changes nothing: applying it would book the
   missing contributions as commission. Never make that wait a failure: it is the normal state of a mail-only installation.
+  It is an `afc-cartola-waiting` notice per closing day, said once.
 - **The RUT is written into every `<source>-fetch.json` that carries one**, sources left off included: each reader derives
   its PDF password from its own file. Not MetLife's: that `metlife-fetch.json` exists is what says there is a lender
   (the runner's skip), so only a yes to the mortgage question writes it, and a no removes one that holds only the RUT. A file that already holds the same RUT keeps its

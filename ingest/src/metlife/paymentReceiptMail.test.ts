@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mimeBodyToText } from "../email/mime.js";
-import { decodeMetlifePaymentReceipt, metlifeReceiptPayload } from "./paymentReceiptMail.js";
+import { decodeMetlifePaymentReceipt, metlifeReceiptPayload, undecodedReceiptNotices } from "./paymentReceiptMail.js";
 
 // Synthetic values throughout.
 const SUBJECT = "Pago de dividendo realizado";
@@ -55,5 +55,18 @@ describe("metlifeReceiptPayload", () => {
     expect(metlifeReceiptPayload({ subject: "Tu cartola anual", text: "Monto total pagado $1" }, noCard)).toBeNull();
     expect(() => metlifeReceiptPayload({ subject: SUBJECT, text: GMAIL_PLAIN }, noCard)).toThrow(/no card declared/);
     expect(metlifeReceiptPayload({ subject: SUBJECT, text: GMAIL_PLAIN }, () => "0042")).toEqual({ ...EXPECTED, card_last4: "0042" });
+  });
+});
+
+describe("undecodedReceiptNotices", () => {
+  it("is one notice per mail that did not decode, keyed by its Message-ID and never by its text", () => {
+    const mail = (id: string) => ({ pending: { id, mail: { sent_at_chile: "2036-05-04 10:00" } } });
+    const notices = undecodedReceiptNotices([
+      { mail: mail("<a@synthetic.example>"), error: "no amount line" },
+      { mail: mail("<b@synthetic.example>"), error: "no amount line" },
+    ]);
+    expect(notices[0]!.text).toBe("The MetLife receipt mailed 2036-05-04 10:00 does not read: no amount line");
+    for (const n of notices) expect(n.subject).toMatch(/^[0-9a-f]{32}$/);
+    expect(notices[0]!.subject).not.toBe(notices[1]!.subject);
   });
 });

@@ -9,7 +9,7 @@ import {
   type IngestSource,
 } from "./envelope.js";
 import type { IngestKindDefinition } from "./defineKind.js";
-import { INGEST_RUNS_API_PATH, ingestRunCompletionSchema, ingestRunProgressSchema, ingestRunShapeSchema, type IngestRunCompletion, type IngestRunProgress, type IngestRunShape } from "./runs.js";
+import { INGEST_HAND_RUNS_API_PATH, INGEST_RUNS_API_PATH, ingestHandRunReportSchema, type IngestHandRunReport, ingestRunCompletionSchema, ingestRunProgressSchema, ingestRunShapeSchema, type IngestRunCompletion, type IngestRunProgress, type IngestRunShape } from "./runs.js";
 import { jobHeartbeatPath } from "./jobs.js";
 import { INGEST_ERRORS_API_PATH, ingestServiceErrorSchema, type IngestServiceError } from "./requests/ingestErrors.js";
 import {
@@ -128,6 +128,8 @@ export interface IngestClient {
   reportRunProgress(runId: number, progress: IngestRunProgress): Promise<void>;
   /** Report a run the server asked for as finished. */
   completeRun(runId: number, completion: IngestRunCompletion): Promise<void>;
+  /** Report a command run by hand (`ingestHandRunReportSchema`). */
+  reportHandRun(report: IngestHandRunReport): Promise<void>;
   /** The worker holding queue job `jobId` is alive (`jobs.ts`). Throws on a refusal (the job is not running). */
   heartbeatJob(jobId: number): Promise<void>;
   /** Ask the server to run one of its tasks (`tasks.ts`); resolves with its report. */
@@ -208,6 +210,9 @@ export function createIngestClient(options: IngestClientOptions): IngestClient {
     },
     async completeRun(runId, completion) {
       await post(`${INGEST_RUNS_API_PATH}/${runId}/complete`, ingestRunCompletionSchema.parse(completion));
+    },
+    async reportHandRun(report) {
+      await post(INGEST_HAND_RUNS_API_PATH, ingestHandRunReportSchema.parse(report));
     },
     async heartbeatJob(jobId) {
       await post(jobHeartbeatPath(jobId), {});

@@ -46,7 +46,8 @@ import { decodeDataUrl } from "../wait.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { afcIsSignedIn } from "./capture.js";
 import { signInWithAfcClave } from "./login.js";
-import { parseAfcCotizacionesCertificate, pdfTextLayout, unemploymentFundDocumentsPayload } from "./documents.js";
+import { parseAfcCotizacionesCertificate, pdfTextLayout, unemploymentFundDocumentsPayload, waitingCartolaNotices } from "./documents.js";
+import { reportKeyedNotices } from "../stepResult.js";
 import { readStagedAfcCartolas } from "./stagedCartolas.js";
 import { gotoOnceMore } from "../navigation.js";
 
@@ -264,6 +265,7 @@ async function readAndSend(run: SiteRun, opts: AfcFetchOptions, rut: string, cla
     );
     const d = result.details as UnemploymentFundDocumentsApplyDetails;
     for (const line of d.report) log(`  ${line}`);
+    if (!result.dry_run) reportKeyedNotices("afc-cartola-waiting", waitingCartolaNotices(d.waiting ?? []));
     const wrote = /inserted (\d+)/.exec(d.report.join("\n"));
     if (!result.dry_run && wrote && Number(wrote[1]) > 0) {
       const dated = path.join(certsDir, `${now.toISOString().slice(0, 10)}-cotizaciones.pdf`);

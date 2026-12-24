@@ -14,8 +14,8 @@
 import { unemploymentFundDocumentsKind, type UnemploymentFundDocumentsApplyDetails } from "nw-tracker-contracts";
 import { log } from "../log.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
-import { reportStepResult } from "../stepResult.js";
-import { unemploymentFundDocumentsPayload } from "./documents.js";
+import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
+import { unemploymentFundDocumentsPayload, waitingCartolaNotices } from "./documents.js";
 import { readStagedAfcCartolas } from "./stagedCartolas.js";
 
 async function main(): Promise<number> {
@@ -24,6 +24,7 @@ async function main(): Promise<number> {
   if (cartolas.length === 0) {
     log("AFC: no cartola staged from the mail");
     reportStepResult({ nothing_to_do: "no cartola staged from the mail" });
+    if (apply) reportKeyedNotices("afc-cartola-waiting", []);
     return 0;
   }
   log(`AFC: ${cartolas.length} mailed cartola(s) (${files.join(", ")})`);
@@ -37,6 +38,7 @@ async function main(): Promise<number> {
     const d = result.details as UnemploymentFundDocumentsApplyDetails;
     for (const line of d.report) log(`  ${line}`);
     const waiting = d.waiting ?? [];
+    if (apply) reportKeyedNotices("afc-cartola-waiting", waitingCartolaNotices(waiting));
     const inserted = d.report.reduce((n, line) => n + Number(/true-ups: inserted (\d+)/.exec(line)?.[1] ?? 0), 0);
     if (waiting.length > 0) {
       log(`AFC: ${waiting.length} cartola(s) wait for the certificate of contributions, which only the AFC's site gives (npm run setup, the AFC step; or import:afc-cert with a downloaded one)`);

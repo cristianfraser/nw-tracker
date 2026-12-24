@@ -614,3 +614,30 @@ export const ingestRunCompletionSchema = z
   });
 
 export type IngestRunCompletion = z.infer<typeof ingestRunCompletionSchema>;
+
+/**
+ * A command run by hand (`npm run <script> -w nw-tracker-ingest`, outside any run the server asked
+ * for), reported as a run is: the one step it was, with what it reported, and the installation's
+ * source switches. It answers no slot and is no row of `ingest_runs`; the server settles the step's
+ * keyed notices as a run's and stores the switches. Strict, as a run's report is.
+ */
+export const ingestHandRunReportSchema = z
+  .object({
+    /** The `ingest/package.json` script that ran. */
+    command: z.string().min(1).max(100),
+    started_at: z.iso.datetime({ offset: true }),
+    finished_at: z.iso.datetime({ offset: true }),
+    exit_code: z.number().int(),
+    /** `--dry-run`: nothing was written, and nothing is recorded. */
+    dry_run: z.boolean(),
+    /** The command as one step; empty when a switched-off source left it out. */
+    steps: z.array(ingestRunStepSchema).max(1),
+    /** The installation's source switches; left out where there is no setup file. */
+    source_switches: sourceSwitchesSchema.optional(),
+  })
+  .strict();
+
+export type IngestHandRunReport = z.infer<typeof ingestHandRunReportSchema>;
+
+/** Where a hand run is reported (`POST`). */
+export const INGEST_HAND_RUNS_API_PATH = `${INGEST_RUNS_API_PATH}/hand`;

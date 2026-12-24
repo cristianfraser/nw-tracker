@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { BankAccountStatementsApplyDetails } from "nw-tracker-contracts";
@@ -171,4 +172,21 @@ export function pendingWithFiled(previous: readonly PendingCartola[], documents:
 export function recordFiledCartolas(account: CartolaAccountKey, documents: readonly string[], now: string, file = cartolaPendingPath()): void {
   if (documents.length === 0) return;
   writePendingCartolas(account, pendingWithFiled(readPendingCartolas(account, file), documents, now), file);
+}
+
+/** The subjects of one account's `cartola-pending` notices start with this: each account's import judges its own. */
+export function pendingCartolaSubjectPrefix(account: CartolaAccountKey): string {
+  return account === "checking" ? "checking-" : "vista-";
+}
+
+/**
+ * The pending list as `cartola-pending` notices, one per document (keyed by the account and a hash
+ * of the document's name, which is too long and too free for a subject). It only reads the list
+ * the import wrote: what stays pending, and why, is decided above.
+ */
+export function pendingCartolaNotices(account: CartolaAccountKey, pending: readonly PendingCartola[]): { subject: string; text: string }[] {
+  return pending.map((p) => ({
+    subject: `${pendingCartolaSubjectPrefix(account)}${createHash("sha256").update(p.document).digest("hex").slice(0, 24)}`,
+    text: `${p.document} (${account}) is not imported since ${p.since.slice(0, 10)} (${p.status})${p.problems[0] ? `: ${p.problems[0]}` : ""}`,
+  }));
 }

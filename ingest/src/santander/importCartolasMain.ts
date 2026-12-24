@@ -20,11 +20,13 @@
 import { bankAccountStatementsKind, type BankAccountStatementsApplyDetails } from "nw-tracker-contracts";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { listCartolaPdfs, readCheckingCartolas, readCuentaVistaCartolas, statementsByAccount, statementsTheContractTakes } from "./cartolas.js";
-import { reportStepResult } from "../stepResult.js";
+import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import {
   isDocumentName,
   nextPendingCartolas,
   pendingAfterFailedSend,
+  pendingCartolaNotices,
+  pendingCartolaSubjectPrefix,
   readPendingCartolas,
   writePendingCartolas,
   type ReaderFailure,
@@ -47,6 +49,9 @@ async function main(): Promise<number> {
     return 2;
   }
   const dryRun = flag("dry-run");
+  // The account's pending list, as it stands after this run, is its `cartola-pending` notices.
+  const reportPending = () =>
+    reportKeyedNotices("cartola-pending", pendingCartolaNotices(account, readPendingCartolas(account)), process.env, { subjectPrefixes: [pendingCartolaSubjectPrefix(account)] });
   const onlyXlsx = list("only-xlsx");
   const onlyPdf = list("only-pdf");
   const raw =
@@ -111,6 +116,7 @@ async function main(): Promise<number> {
           now
         )
       );
+      reportPending();
     }
     reportStepResult({
       problems: [
@@ -140,6 +146,7 @@ async function main(): Promise<number> {
   if (!dryRun) {
     const next = nextPendingCartolas(previous, asked, details.files, now, readerFailure);
     writePendingCartolas(account, next.pending);
+    reportPending();
     for (const doc of next.resolved) console.log(`  pending cartola ${doc}: imported, no longer pending`);
     const notices = next.dropped.map((doc) => `pending cartola ${doc} was not found on disk: no longer pending`);
     for (const n of notices) console.log(`  ${n}`);
