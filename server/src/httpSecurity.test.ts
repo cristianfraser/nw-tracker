@@ -4,6 +4,7 @@ import express, { type RequestHandler } from "express";
 import { describe, expect, it } from "vitest";
 import { parseServerConfig } from "./config.js";
 import {
+  apiCorsMiddleware,
   caseSensitiveRouter,
   crossSiteWriteGuardMiddleware,
   demoReadOnlyMiddleware,
@@ -206,6 +207,64 @@ describe("case-sensitive routing behind the guards (real Express)", () => {
     await withApp(true, async (base) => {
       expect((await fetch(`${base}/API/x`, { method: "POST" })).status).toBe(404);
       expect((await fetch(`${base}/api/x`, { method: "POST" })).status).toBe(403);
+    });
+  });
+});
+
+describe("apiCorsMiddleware", () => {
+  const allowed = "http://localhost:5173";
+  const corsHeaderNames = (r: Response) => [...r.headers.keys()].filter((k) => k.startsWith("access-control-"));
+
+  /** The middleware as index.ts mounts it, before an API route and stand-ins for the static client. */
+  async function withApp(fn: (base: string) => Promise<void>) {
+    const app = express();
+    useCaseSensitiveRouting(app);
+    app.use(apiCorsMiddleware(["X-Exposed"], parseServerConfig({})));
+    app.get("/api/x", (_req, res) => void res.json({}));
+    app.get("/assets/font.woff2", (_req, res) => void res.send("font"));
+    app.use((_req, res) => void res.send("index.html"));
+    const server = await new Promise<Server>((resolve) => {
+      const s = app.listen(0, "127.0.0.1", () => resolve(s));
+    });
+    try {
+      await fn(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  }
+
+  it("keeps CORS headers and Vary: Origin off the static client, whatever the Origin", async () => {
+    await withApp(async (base) => {
+      // `/API/x` is no API route (case-sensitive): it gets the fallback, as a page path does.
+      for (const path of ["/assets/font.woff2", "/", "/dashboard", "/apifoo", "/API/x"]) {
+        for (const headers of <Record<string, string>[]>[{}, { origin: allowed }]) {
+          const r = await fetch(`${base}${path}`, { headers });
+          expect(r.status, path).toBe(200);
+          expect(r.headers.get("vary"), path).toBeNull();
+          expect(corsHeaderNames(r), path).toEqual([]);
+        }
+      }
+    });
+  });
+
+  it("answers the API for an allowed origin, preflight included, and allows no other", async () => {
+    await withApp(async (base) => {
+      const ok = await fetch(`${base}/api/x`, { headers: { origin: allowed } });
+      expect(ok.headers.get("access-control-allow-origin")).toBe(allowed);
+      expect(ok.headers.get("access-control-expose-headers")).toBe("X-Exposed");
+      expect(ok.headers.get("vary")).toBe("Origin");
+
+      const preflight = await fetch(`${base}/api/x`, {
+        method: "OPTIONS",
+        headers: { origin: allowed, "access-control-request-method": "PATCH" },
+      });
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get("access-control-allow-origin")).toBe(allowed);
+      expect(preflight.headers.get("access-control-allow-methods")).toContain("PATCH");
+
+      const other = await fetch(`${base}/api/x`, { headers: { origin: "https://evil.example" } });
+      expect(other.headers.get("access-control-allow-origin")).toBeNull();
+      expect(other.headers.get("vary")).toBe("Origin");
     });
   });
 });
