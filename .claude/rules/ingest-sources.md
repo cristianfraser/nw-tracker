@@ -66,13 +66,14 @@ paths:
   - **The account number the receipt prints says which account paid**, since a cuenta vista pays a card too. A number
     that no account declares (`bank_account_numbers`) is refused, so that account's statements are imported first. A
     refused or conflicting receipt fails only itself and stays staged.
-  - **A payment is written from its receipt only when made after the last day the paying account's bank documents settle**
-    (`bankDocumentsSettledThrough`), or when the account has none. A cartola settles through its closing day, a listing
-    only through the day before it was read, so a payment made today is always written at once. On a settled day the
-    documents already say what the ledger holds, so a debit they lack comes with a missing or later one, and later
-    balances on file may already include it: written, it would show twice. The receipt then waits staged and is sent on
-    every run; a wait of over five days is a notice per payment month, never a failure. A receipt whose statement will
-    never come is moved to `imported/` by hand.
+  - **A payment is written from its receipt unless the paying account's bank documents settle every day it can have
+    posted on** (the payment day through the next business day; `bankDocumentsSettledThrough`, `lastPostingDayOf`), or
+    when the account has none. A cartola settles through its closing day, a listing only through the day before it was
+    read, so a payment made today, or on the closing day of a cartola on file, is written at once. Past that, the
+    documents already say what the ledger holds, so a debit they lack comes with a missing one, and later balances on
+    file already include it: written, it would show twice. The receipt then waits staged and is sent on every run; a
+    wait of over five days is a notice per payment month, never a failure. A receipt whose statement will never come is
+    moved to `imported/` by hand.
   - **A receipt and a movement pair one to one** (`card_payment_receipt_claims`, by the movement's flow, written when
     the receipt is applied). A movement another receipt stands for is never a candidate, and several unclaimed ones are
     `ambiguous`: of two equal payments a day apart with one movement on file, both receipts once took it and the second

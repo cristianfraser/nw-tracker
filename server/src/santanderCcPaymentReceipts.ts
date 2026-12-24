@@ -8,9 +8,9 @@
  * payment: the pesos that left checking, the payment date, the card and — for the dollar abono —
  * the USD amount. What follows depends on what the bank's own documents have delivered:
  *
- * - **They do not settle the payment day yet** (a listing settles only the days before it was read;
- *   the daily «últimos movimientos» xlsx only arrives with the nightly bank session, so a morning
- *   payment has no bank row for hours): the `pago_tarjeta`
+ * - **They do not settle its whole posting window yet** (the payment day through the next business
+ *   day, `lastPostingDayOf`; a listing settles only the days before it was read, a cartola through
+ *   its closing day): the bank can still post it on a day no document has spoken for, so the `pago_tarjeta`
  *   transfer checking → card master is SYNTHESIZED from the receipt, dated the payment day, and the
  *   card's own credit line («PAGO» / «ABONO DE DIVISAS», exactly the row the card feed will list)
  *   is planted in the open web-paste bucket, so the checking balance, the deposits line and the
@@ -26,11 +26,11 @@
  *   (`paymentTransfersOnFile`): it is this payment, so nothing is written or awaited, and it is
  *   re-dated like the debit, a converted debit included (its card evidence is found by the card's
  *   credit day, not by the transfer's). Only a hand-entered payment keeps the day its record states.
- * - **They settle the payment day, and none lists the debit** (`bankDocumentsSettledThrough`:
- *   a missing cartola, or a payment on a cartola's closing day the bank posted in the next one): nothing
- *   is written and the receipt is sent again until the document with the debit is on file. The bank's
- *   documents decide the account's balance: the balances of later documents on file may already
- *   include the debit, so a transfer written among days they settle could show it twice.
+ * - **They settle every day it can have posted on, and none lists the debit**
+ *   (`bankDocumentsSettledThrough`: a missing cartola behind later ones, another amount, another
+ *   account): nothing is written and the receipt is sent again until the document with the debit is
+ *   on file. The bank's documents decide the account's balance: the balances of later documents on
+ *   file already include the debit, so a transfer written among days they settle would show it twice.
  *
  * A written payment is dated when it happened, across a month boundary too; the bank's
  * posting day lives in `movement_bank_postings`, which is what the cartola checks read (a
@@ -57,7 +57,7 @@ import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.
 import { declaredBankAccountId } from "./bankAccountNumbers.js";
 
 import { bankDocumentsSettledThrough } from "./bankDataCoverage.js";
-import { bankDateInPostingWindowOf } from "./checkingTransferLegReconcile.js";
+import { bankDateInPostingWindowOf, lastPostingDayOf } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
 import { insertMovement, redateMovementKeepingBankDay } from "./movementWrites.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPostings.js";
@@ -284,8 +284,8 @@ function paymentTransfersOnFile(receipt: ParsedPaymentReceipt): TransferOnFile[]
 /**
  * Apply one parsed receipt, which stands for exactly one movement (`card_payment_receipt_claims`):
  * move the matching checking debit's `occurred_on` to the payment date;
- * with no debit on file, synthesize the payment if the bank's documents do not reach its day yet,
- * else write nothing and wait for the document that lists it. Matches by
+ * with no debit on file, synthesize the payment if the bank's documents do not settle its posting
+ * window yet, else write nothing and wait for the document that lists it. Matches by
  * columns, not note text, so it works on `import:cartola-partial` rows and on official cartola
  * rows alike (receipt backlogs can arrive after the cartola).
  */
@@ -317,12 +317,13 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
   const inWindow = [...debits.map((r) => ({ ...r, day_is_recorded: false })), ...transfers];
   if (inWindow.length === 0) {
     const settledThrough = bankDocumentsSettledThrough(paidFromId);
-    if (settledThrough != null && receipt.paid_on <= settledThrough) {
+    const lastPostingDay = lastPostingDayOf(receipt.paid_on);
+    if (settledThrough != null && lastPostingDay <= settledThrough) {
       return {
         receipt,
         status: "waiting_for_bank_document",
         movement_id: null,
-        detail: `no debit on file, and the account's bank documents settle the days through ${settledThrough}: waiting for the one that lists it`,
+        detail: `no debit on file, and the account's bank documents settle the days through ${settledThrough}, past the last day it can have posted on (${lastPostingDay}): waiting for the one that lists it`,
       };
     }
     const s = synthesizeTransferFromReceipt(receipt, messageId);
