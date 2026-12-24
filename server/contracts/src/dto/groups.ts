@@ -187,7 +187,8 @@ export interface GroupGlanceRowDto extends OffHoursPriceFlags {
   /**
    * value ÷ the group's value (0..1); 1 on the total row; 0 when sold out. On a cash glance the
    * base is the accounts' positive balances (0 for an account worth 0 or less and for the cards).
-   * Null on every row when that base is not positive: there is no whole to be a part of.
+   * Null when that base is not positive (there is no whole to be a part of); the sold-out and cards
+   * rows, whose weight is never shown, stay 0.
    */
   share: number | null;
   /** The card's chained %s (a child: `row_pct`; the total row: `parent_pct`; an account: its row's `pct_*`). */
