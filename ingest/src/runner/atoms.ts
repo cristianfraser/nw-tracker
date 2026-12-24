@@ -304,6 +304,8 @@ export const ATOMS = {
   }),
 
   // Broker and wallet imports
+  /** Fintual's own names for its holdings, before its mail. Where nobody signed in the command passes having done nothing, and says why. */
+  fintualPositions: defineAtom({ id: "fintual-positions", script: "import:fintual-positions", source: "fintual", resource: "http" }, applyDry(MAILED, "Fintual positions", DAILY)),
   // A deposit mail books checking → broker (a bank debit already on file is left for a person).
   fintualEmails: defineAtom(
     { id: "fintual-emails", script: "import:fintual-emails", resource: "server", needs: ["broker-mail", "checking-lines"], provides: ["checking-lines", "broker-movements"] },

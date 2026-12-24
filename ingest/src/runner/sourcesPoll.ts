@@ -467,11 +467,13 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
     const brokerImports = unit("broker-imports", [brokerFetch, transfers], async (y) => {
       if (dry) {
         await runAtom(y, A.brokerCheck, "dry");
+        await runAtom(y, A.fintualPositions, "dry");
         await runAtom(y, A.fintualEmails, "dry");
         await runAtom(y, A.racionalEmails, "dry");
         return false;
       }
       await runAtom(y, A.brokerCheck, "run");
+      await runAtom(y, A.fintualPositions, "apply");
       await runAtom(y, A.fintualEmails, "apply");
       await runAtom(y, A.fintualAcciones, "apply");
       await runAtom(y, A.fintualWallet, "apply");

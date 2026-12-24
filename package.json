@@ -60,6 +60,7 @@
     "import:racional-emails": "npm run import:racional-emails -w nw-tracker-ingest --",
     "fetch:emails": "npm run fetch:emails -w nw-tracker-ingest --",
     "check:broker-emails": "npm run check:broker-emails -w nw-tracker-ingest --",
+    "import:fintual-positions": "npm run import:fintual-positions -w nw-tracker-ingest --",
     "import:fintual-emails": "npm run import:fintual-emails -w nw-tracker-ingest --",
     "import:fintual-acciones": "npm run import:fintual-acciones -w nw-tracker-ingest --",
     "import:fintual-wallet": "npm run import:fintual-wallet -w nw-tracker-ingest --",

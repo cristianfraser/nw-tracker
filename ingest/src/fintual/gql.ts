@@ -8,16 +8,30 @@
  */
 import { readKeychainSecretIfPresent } from "../keychain.js";
 import { loadRootDotenv } from "../rootDotenv.js";
+import { sourceSwitchedOff } from "../setup/setupConfig.js";
 import { FINTUAL_COOKIE_NAME, FINTUAL_SESSION_KEYCHAIN } from "./session.js";
 
 export const FINTUAL_GQL_URL = "https://fintual.cl/gql/";
 
-/** The `Cookie` header of a Fintual request. `stored` reads the Keychain's cookie (tests hand in a fake). */
-export function fintualSessionCookie(
-  stored: () => string | null = () => readKeychainSecretIfPresent(FINTUAL_SESSION_KEYCHAIN.service, FINTUAL_SESSION_KEYCHAIN.account)
-): string {
+const keychainCookie = (): string | null => readKeychainSecretIfPresent(FINTUAL_SESSION_KEYCHAIN.service, FINTUAL_SESSION_KEYCHAIN.account);
+
+function storedCookie(stored: () => string | null): string | null {
   loadRootDotenv();
-  const raw = process.env.FINTUAL_COOKIE?.trim().replace(/^["']|["']$/g, "") || stored();
+  return process.env.FINTUAL_COOKIE?.trim().replace(/^["']|["']$/g, "") || stored() || null;
+}
+
+/**
+ * Why a signed-in Fintual read is left out here, or null when it can be tried: the source is
+ * switched off (`setup.json`), or no session cookie was ever kept (nobody signed in). A cookie that
+ * is there and refused is not this: that read fails.
+ */
+export function fintualReadLeftOut(stored: () => string | null = keychainCookie): string | null {
+  return sourceSwitchedOff("fintual") ?? (storedCookie(stored) === null ? "no Fintual session (npm run fetch:fintual-session -w nw-tracker-ingest, or npm run setup)" : null);
+}
+
+/** The `Cookie` header of a Fintual request. `stored` reads the Keychain's cookie (tests hand in a fake). */
+export function fintualSessionCookie(stored: () => string | null = keychainCookie): string {
+  const raw = storedCookie(stored);
   if (!raw) {
     throw new Error("No Fintual session: sign in with `npm run fetch:fintual-session -w nw-tracker-ingest` (it keeps the session cookie in the Keychain), or run npm run setup.");
   }

@@ -21,9 +21,9 @@
  * each in the step's problems, which the run's notification lists. A buy or sale of a fund the
  * server has no ticker for is looked up on Yahoo by name and the candidate is printed with it.
  *
- * Fintual: its positions are read and sent first (`broker.positions`), so a first buy of a new
- * line books on its own: the symbol comes from the name Fintual prints beside it, and the server
- * registers the symbol before the transaction.
+ * Fintual's positions (`broker.positions`, the names it prints beside its symbols) are a step of
+ * their own, `import:fintual-positions`, run before this one where Fintual is signed in to: this
+ * command reads only the staged mail, so it runs on an installation with no Fintual session.
  *
  * Both: sends the broker's staged mails no template reads (`unclassified`); the server keeps each as
  * a condition, «Broker mail not classified», until a template reads it or a person resolves it, and
@@ -41,7 +41,6 @@ import { brokerNotificationsFromScan, unclassifiedFromScan } from "./brokerEmail
 import { readStagedBrokerEmails } from "./stagedScans.js";
 import { logWireBookings } from "../wires/incomingWiresStep.js";
 import { describeTickerHint, lookUpTickerHint } from "./tickerLookup.js";
-import { sendBrokerPositions } from "./brokerPositionsStep.js";
 
 const brokerArg = /^--broker=(fintual|racional)$/.exec(process.argv.find((a) => a.startsWith("--broker=")) ?? "");
 if (!brokerArg) throw new Error("usage: importBrokerEmailsMain.ts --broker=fintual|racional [--apply]");
@@ -49,10 +48,6 @@ const broker = brokerArg[1] as "fintual" | "racional";
 const apply = process.argv.includes("--apply");
 
 async function main(): Promise<number> {
-  // The broker's own positions first: a buy of a line the app has never held resolves its symbol
-  // from the name the broker prints beside it, and the symbol is registered before the buy books.
-  const positionsProblem = broker === "fintual" ? await sendBrokerPositions("fintual", apply) : null;
-
   const { files, scan } = readStagedBrokerEmails();
   const notifications = brokerNotificationsFromScan(scan, broker);
   const unclassified = unclassifiedFromScan(scan, broker);
@@ -108,7 +103,7 @@ async function main(): Promise<number> {
   const overdueWithdrawal = details.usd_withdrawals ? logWireBookings(details.usd_withdrawals, apply) : false;
   // A notice that disagrees with the ledger (a split's share counts) or that the server could not
   // book without a person (an unknown fund) wrote nothing: a human looks.
-  const problems: string[] = positionsProblem ? [positionsProblem] : [];
+  const problems: string[] = [];
   // Money requested and not landed yet: a request naming an account the app cannot resolve, or a
   // cancellation that names no request (or several), changed nothing and is for a person.
   const arrivals = details.pending_arrivals;

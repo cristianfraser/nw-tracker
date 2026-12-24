@@ -97,7 +97,7 @@ describe("runMailPoll", () => {
     expect(mail.calls).toEqual(["fetch:santander-docs", "fetch:lider-statements", "fetch:lider-boletas", "fetch:fintual-docs", "fetch:apple-mail", "fetch:emails"]);
     const imports = fakeRunner();
     await runMailPoll(imports.x, mailOptions({ solo: "imports" }).options);
-    expect(imports.calls).toEqual(["import:cfraser-inbox", "import:fintual-emails --apply", "import:racional-emails --apply", "import:fintual-acciones --apply", "import:apple-mail"]);
+    expect(imports.calls).toEqual(["import:cfraser-inbox", "import:fintual-positions --apply", "import:fintual-emails --apply", "import:racional-emails --apply", "import:fintual-acciones --apply", "import:apple-mail"]);
   });
 
   it("imports what the due fetchers staged: documents through the inbox pipeline, broker mail, Acciones, Apple", async () => {
@@ -108,6 +108,7 @@ describe("runMailPoll", () => {
       "fetch:santander-docs",
       "fetch:emails",
       "import:cfraser-inbox",
+      "import:fintual-positions --apply",
       "import:fintual-emails --apply",
       "import:racional-emails --apply",
       // The inbox pipeline ran: charges may have landed, so the stored bills are followed.

@@ -134,6 +134,8 @@ paths:
 - **`broker.positions`: the names a broker gives its holdings** (`brokerInstruments.ts`), read before the mails so that a
   first buy books on its own. A name matches exactly, never fuzzily; two symbols sharing it are for a person. A new broker
   is a reader in `READERS`, the contract's enum and the table's CHECK.
+  - It is its own step (`import:fintual-positions`). The mail import reads no session, so it runs on an install that
+    never signed in to Fintual; there the positions step passes having done nothing, and says so.
 - **`broker.catalog`: every asset a broker offers** (`brokerCatalog.ts`), asked only when no position carries the name. A
   row a later read omits is kept, since the name is still evidence of its symbol. Read about every 28 days by walking
   search prefixes. Racional's search carries the session token in its address, so the call stays inside the page and the

@@ -61,6 +61,7 @@ describe("runSourcesPoll, full profile", () => {
       "import:apple-mail",
       "fetch:emails",
       "check:broker-emails",
+      "import:fintual-positions --apply",
       "import:fintual-emails --apply",
       "import:fintual-acciones --apply",
       "import:fintual-wallet --apply",
