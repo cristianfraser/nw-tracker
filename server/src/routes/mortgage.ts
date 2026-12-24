@@ -7,7 +7,21 @@ import {
 } from "../mortgagePaymentCreate.js";
 import { mortgageLedgerRowDto } from "../mortgageLedgerDto.js";
 import { editMortgagePaymentMinimum } from "../mortgagePaymentMinimumEdit.js";
-import { mortgageMinimumEditBodySchema } from "nw-tracker-contracts/requests/mortgage";
+import {
+  loanCuotaLinkBodySchema,
+  loanCuotaMatcherBodySchema,
+  mortgageMinimumEditBodySchema,
+  propertyCreateBodySchema,
+} from "nw-tracker-contracts/requests/mortgage";
+import {
+  declareLoanCuotaMatcherFromLine,
+  loanCuotaCandidates,
+  loanCuotaLinksResponse,
+  previewLoanCuotaMatcher,
+  removeLoanCuotaMatcherOfLoan,
+  setLoanCuotaLinkOfLine,
+} from "../loanCuotaLinksPayload.js";
+import { createPropertyByHand } from "../realEstateSetup.js";
 import { buildMortgageUfReminder, mortgageUfReminderOff } from "../mortgageUfReminder.js";
 import { deploymentProfile } from "../config.js";
 import { writeHandler } from "../inputError.js";
@@ -98,6 +112,49 @@ app.patch("/api/accounts/:id/mortgage-payments/:cuota/minimum", writeHandler((re
   const id = accountIdFromReq(req);
   const body = parseBody(mortgageMinimumEditBodySchema, req);
   res.json(editMortgagePaymentMinimum(id, String(req.params.cuota ?? ""), body.min_loan));
+}));
+
+// A property, and its mortgage when it has one, entered by hand (`realEstateSetup.ts`).
+app.post("/api/real-estate/properties", writeHandler((req, res) => {
+  res.status(201).json(createPropertyByHand(parseBody(propertyCreateBodySchema, req)));
+}));
+
+// How a loan's cuotas show at the bank (`loanCuotaLinks.ts`): the declared matchers and the bank
+// movements tied to the loan; the movements a matcher can be taken from; a matcher previewed,
+// declared and removed; one movement tied or untied by hand. An account that is no loan is a 400.
+app.get("/api/accounts/:id/loan-cuota-links", writeHandler((req, res) => {
+  res.json(loanCuotaLinksResponse(accountIdFromReq(req)));
+}));
+
+app.get("/api/accounts/:id/loan-cuota-candidates", writeHandler((req, res) => {
+  const q = typeof req.query.q === "string" ? req.query.q : "";
+  res.json({ lines: loanCuotaCandidates(accountIdFromReq(req), q) });
+}));
+
+app.post("/api/accounts/:id/loan-cuota-matchers/preview", writeHandler((req, res) => {
+  const body = parseBody(loanCuotaMatcherBodySchema, req);
+  res.json(previewLoanCuotaMatcher(accountIdFromReq(req), body.purchase_key, body.pattern));
+}));
+
+app.post("/api/accounts/:id/loan-cuota-matchers", writeHandler((req, res) => {
+  const body = parseBody(loanCuotaMatcherBodySchema, req);
+  res.status(201).json(declareLoanCuotaMatcherFromLine(accountIdFromReq(req), body.purchase_key, body.pattern));
+}));
+
+app.delete("/api/accounts/:id/loan-cuota-matchers/:matcherId", writeHandler((req, res) => {
+  const matcherId = Number(req.params.matcherId);
+  if (!Number.isInteger(matcherId)) {
+    res.status(400).json({ error: "matcher id must be a whole number" });
+    return;
+  }
+  removeLoanCuotaMatcherOfLoan(accountIdFromReq(req), matcherId);
+  res.json({ ok: true });
+}));
+
+app.put("/api/accounts/:id/loan-cuota-links", writeHandler((req, res) => {
+  const body = parseBody(loanCuotaLinkBodySchema, req);
+  setLoanCuotaLinkOfLine(accountIdFromReq(req), body.purchase_key, body.status);
+  res.json({ ok: true });
 }));
 
 /** Tarjeta de crédito: cupos desde SQLite (`cc_installment_*` o estados PDF); sin lectura runtime del CSV. */

@@ -1094,6 +1094,22 @@
     "riskyNorrisProxy": "Risky Norris (intradía)"
   },
   "panelAccounts": {
+    "addProperty": {
+      "title": "Nueva propiedad",
+      "note": "Una propiedad y, si lo tiene, su crédito hipotecario con cualquier institución. Ingresa las cifras a un mismo día: el de la compra, o cualquier día posterior desde el que quieras partir. Los pagos desde ese día se registran en la página del crédito.",
+      "name": "Nombre de la propiedad",
+      "openedOn": "Cifras al día",
+      "appraisal": "Valor de la propiedad ({{currency}})",
+      "hasLoan": "Tiene crédito hipotecario",
+      "loanName": "Nombre del crédito (la institución)",
+      "balance": "Saldo adeudado ese día ({{currency}})",
+      "equityPaid": "Pagado por la propiedad hasta ese día ({{currency}})",
+      "create": "Agregar propiedad",
+      "numberRequired": "Ingresa un número mayor que cero en «{{field}}».",
+      "created": "Propiedad agregada.",
+      "openProperty": "Abrir la propiedad",
+      "openLoan": "Abrir el crédito"
+    },
     "addAccountTitle": "Nueva cuenta",
     "accountsTileTitle": "Cuentas",
     "notInTree": "Fuera del árbol",
@@ -1984,6 +2000,29 @@
       "colAccumulated": "Acumulado"
     },
     "depto": {
+      "bank": {
+        "title": "Pagos en el banco",
+        "note": "Indica cómo aparece el pago de este crédito en tu banco: elige un pago entre tus movimientos y todo movimiento de esa cuenta con las mismas palabras queda asociado al crédito, los que ya están y los que lleguen después.",
+        "rulesTitle": "Cómo aparece el pago",
+        "noRules": "Aún no hay nada declarado.",
+        "rule": "«{{pattern}}» en {{account}}",
+        "removeRule": "Quitar",
+        "linkedTitle": "Movimientos asociados a este crédito",
+        "noLinked": "Aún no hay movimientos asociados a este crédito.",
+        "cuota": "cuota {{cuota}}",
+        "awaitingDetail": "falta registrar el detalle del pago",
+        "untie": "No es un pago",
+        "findTitle": "Busca el pago entre tus movimientos",
+        "searchPlaceholder": "Palabras de la descripción del banco",
+        "noCandidates": "Ningún movimiento coincide.",
+        "pick": "Este es un pago",
+        "tieOne": "Asociar solo este",
+        "previewTitle": "Movimientos con estas palabras en {{account}}: {{count}}",
+        "words": "Palabras que identifican el pago",
+        "confirm": "Asociar estos y los que vengan",
+        "sourceCard": "tarjeta",
+        "sourceAccount": "cuenta"
+      },
       "day": "día",
       "month": "mes",
       "year": "año",

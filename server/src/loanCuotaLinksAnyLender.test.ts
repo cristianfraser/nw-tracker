@@ -1,0 +1,322 @@
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import express from "express";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { bankAccountMovementsKind, createIngestClient } from "nw-tracker-contracts";
+import type { LoanCuotaCandidateLine, LoanCuotaLinksResponse, LoanCuotaMatcherResult, PropertyCreateResponse } from "nw-tracker-contracts/dto";
+import { deptoPropertyIdOfAccount, propertyLoanPairs } from "./accountRoles.js";
+import { clearAggregationCache } from "./cacheRegistry.js";
+import { db } from "./db.js";
+import { deptoAccountMarkClpAtYmd, loadDeptoLedgerForProperty } from "./deptoLedgerFromMovements.js";
+import { syncExpenseLinksInPieces, syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
+import { registerExpenseLinkSync } from "./expenseLinkSync.js";
+import { cachedFlowsExpenseLines } from "./flowsMortgageCarrying.js";
+import { INGEST_HANDLERS } from "./ingestHandlers.js";
+import { mortgageCardMatches } from "./mortgagePaymentCardMatch.js";
+import { registerAccountsRoutes } from "./routes/accounts.js";
+import { registerDashboardRoutes } from "./routes/dashboard.js";
+import { registerFlowsRoutes } from "./routes/flows.js";
+import { registerIngestRoutes } from "./routes/ingest.js";
+import { registerMortgageRoutes } from "./routes/mortgage.js";
+import { terminalErrorHandler } from "./terminalErrorHandler.js";
+
+/**
+ * A person whose mortgage is at «another bank»: the cuotas are already debits of the checking
+ * account when the property and the loan are added by hand through the routes. Declaring how the
+ * cuota shows at the bank ties the past debits and the ones imported later; the tie is stored, so
+ * untying one holds through every later sync. Far in the past, synthetic, cleaned up.
+ */
+const UF = 30_000;
+const UF_DAYS = ["1994-01-10", "1994-02-10", "1994-03-10", "1994-04-11", "1994-05-10"];
+const RATES_DAY = "1994-01-10";
+const CUOTA_TEXT = "PAGO DIVIDENDO BANCO VITESTLCL";
+const OTHER_TEXT = "FERRETERIA VITESTLCL";
+
+describe("a mortgage at any lender, added by hand", () => {
+  let server: Server;
+  let base = "";
+  let skip = false;
+  let propertyId = 0;
+  let loanId = 0;
+  let secondPropertyId = 0;
+  let secondLoanId = 0;
+  let bareProperty = 0;
+  const insertedUf: string[] = [];
+
+  const call = async <T>(method: string, path: string, body?: unknown): Promise<{ status: number; json: T }> => {
+    const res = await fetch(`${base}${path}`, {
+      method,
+      headers: { "content-type": "application/json" },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    const text = await res.text();
+    return { status: res.status, json: JSON.parse(text) as T }; // json-ok: the test server's own answer
+  };
+
+  const importDebits = async (ref: string, fetchedOn: string, rows: { date: string; text: string; amount: number }[]) => {
+    const client = createIngestClient({ baseUrl: base, feederId: "vitest", connectionRetryDelaysMs: [] });
+    const result = await client.send(
+      bankAccountMovementsKind,
+      {
+        account: { issuer: "santander", product: "checking", currency: "clp" },
+        movements: rows.map((r) => ({
+          date: r.date,
+          description: r.text,
+          currency: "clp",
+          amount: -r.amount,
+          document_no: null,
+          wire_reference: null,
+        })),
+        rejected_rows: [],
+      },
+      { channel: "file", ref, fetched_at: `${fetchedOn}T15:00:00-03:00` }
+    );
+    expect(result.status).toBe("applied");
+    clearAggregationCache();
+  };
+
+  const links = async () => (await call<LoanCuotaLinksResponse>("GET", `/api/accounts/${loanId}/loan-cuota-links`)).json;
+  const linkRows = () =>
+    db
+      .prepare(`SELECT flow_id, status, link_source FROM loan_cuota_links WHERE loan_account_id = ? ORDER BY flow_id`)
+      .all(loanId) as { flow_id: number; status: string; link_source: string }[];
+
+  beforeAll(async () => {
+    skip = propertyLoanPairs().length > 0;
+    // The setup file turns the link sync off for every test; this one is about it.
+    registerExpenseLinkSync(syncExpenseLinksNow, syncExpenseLinksInPieces);
+    const app = express();
+    app.use(express.json());
+    registerAccountsRoutes(app);
+    registerDashboardRoutes(app);
+    registerFlowsRoutes(app);
+    registerMortgageRoutes(app);
+    registerIngestRoutes(app, {
+      kinds: [bankAccountMovementsKind],
+      handlers: { "bank_account.movements": INGEST_HANDLERS["bank_account.movements"] },
+      auth: { token: null, allowRemote: false, demoMode: false },
+    });
+    app.use(terminalErrorHandler);
+    server = app.listen(0, "127.0.0.1");
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    if (skip) return;
+    for (const d of UF_DAYS) {
+      if (!db.prepare(`SELECT 1 FROM uf_daily WHERE date = ?`).get(d)) {
+        db.prepare(`INSERT INTO uf_daily (date, clp_per_uf) VALUES (?, ?)`).run(d, UF);
+        insertedUf.push(d);
+      }
+    }
+    // A flow is read in every display unit: the opening day needs a rate for each.
+    db.prepare(`INSERT INTO fx_daily (date, clp_per_usd) VALUES (?, 400)`).run(RATES_DAY);
+    db.prepare(`INSERT INTO eur_daily (date, clp_per_eur) VALUES (?, 440)`).run(RATES_DAY);
+    // The cuotas the bank already shows, before the app knows of any property.
+    await importDebits("vitest-lcl-1.xlsx", "1994-03-15", [
+      { date: "1994-02-10", text: `${CUOTA_TEXT} 000101`, amount: 700_000 },
+      { date: "1994-03-10", text: `${CUOTA_TEXT} 000102`, amount: 705_000 },
+      { date: "1994-03-11", text: OTHER_TEXT, amount: 45_000 },
+    ]);
+  });
+
+  afterAll(async () => {
+    registerExpenseLinkSync(() => undefined);
+    // Idle keep-alive connections would hold `close` open past the hook's time.
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (skip) return;
+    for (const id of [propertyId, loanId, secondPropertyId, secondLoanId, bareProperty].filter((x) => x > 0)) {
+      db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(id);
+      db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(id);
+      db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
+    }
+    db.prepare(`DELETE FROM movements WHERE note LIKE '%VITESTLCL%'`).run();
+    for (const d of insertedUf) db.prepare(`DELETE FROM uf_daily WHERE date = ?`).run(d);
+    db.prepare(`DELETE FROM fx_daily WHERE date = ?`).run(RATES_DAY);
+    db.prepare(`DELETE FROM eur_daily WHERE date = ?`).run(RATES_DAY);
+    clearAggregationCache();
+  });
+
+  it("refuses a start day no rate reaches", async () => {
+    if (skip) return;
+    const early = await call<{ error: string }>("POST", "/api/real-estate/properties", {
+      name: "Vitest LCL Antes",
+      opened_on: "1993-12-01",
+      appraisal_loan: 100,
+    });
+    expect(early.status).toBe(400);
+    expect(propertyLoanPairs()).toEqual([]);
+  });
+
+  it("adds the property and its loan through the route", async () => {
+    if (skip) return;
+    const made = await call<PropertyCreateResponse>("POST", "/api/real-estate/properties", {
+      name: "Vitest LCL Casa",
+      opened_on: "1994-01-10",
+      appraisal_loan: 5000,
+      loan: { name: "Banco Vitest LCL", balance_loan: 4000, equity_paid_pay: 30_000_000 },
+    });
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
+    propertyId = made.json.property_account_id;
+    loanId = made.json.loan_account_id ?? 0;
+    expect(deptoPropertyIdOfAccount(loanId)).toBe(propertyId);
+    clearAggregationCache();
+    expect(loadDeptoLedgerForProperty(propertyId).map((r) => [r.cuota, r.credito_restante_uf])).toEqual([["pie", 4000]]);
+    expect(deptoAccountMarkClpAtYmd(loanId, "1994-01-10")?.value_clp).toBe(4000 * UF);
+    expect(deptoAccountMarkClpAtYmd(propertyId, "1994-01-10")?.value_clp).toBe(1000 * UF);
+  });
+
+  it("refuses a property with a figure missing, and a matcher on an account that is no loan", async () => {
+    if (skip) return;
+    const bad = await call<{ error: string }>("POST", "/api/real-estate/properties", { name: "Vitest LCL X", opened_on: "1994-01-10" });
+    expect(bad.status).toBe(400);
+    const notLoan = await call<{ error: string }>("GET", `/api/accounts/${propertyId}/loan-cuota-links`);
+    expect(notLoan.status).toBe(400);
+  });
+
+  it("proposes the bank's own movements and previews what a matcher would tie", async () => {
+    if (skip) return;
+    const found = await call<{ lines: LoanCuotaCandidateLine[] }>("GET", `/api/accounts/${loanId}/loan-cuota-candidates?q=vitestlcl`);
+    expect(found.status).toBe(200);
+    expect(found.json.lines.map((l) => l.amount.value).sort()).toEqual([45_000, 700_000, 705_000]);
+    const picked = found.json.lines.find((l) => l.amount.value === 700_000)!;
+    expect(picked.source).toBe("account");
+    // The document number the bank prints changes every month: it is no part of the matcher.
+    expect(picked.suggested_pattern).toBe(CUOTA_TEXT);
+    const preview = await call<LoanCuotaMatcherResult>("POST", `/api/accounts/${loanId}/loan-cuota-matchers/preview`, {
+      purchase_key: picked.purchase_key,
+    });
+    expect(preview.json.lines.map((l) => l.amount.value).sort()).toEqual([700_000, 705_000]);
+    expect(linkRows()).toEqual([]);
+  });
+
+  it("declaring the matcher ties the past cuotas, and only those", async () => {
+    if (skip) return;
+    const found = await call<{ lines: LoanCuotaCandidateLine[] }>("GET", `/api/accounts/${loanId}/loan-cuota-candidates?q=dividendo vitestlcl`);
+    const picked = found.json.lines[0]!;
+    const made = await call<LoanCuotaMatcherResult>("POST", `/api/accounts/${loanId}/loan-cuota-matchers`, { purchase_key: picked.purchase_key });
+    expect(made.status).toBe(201);
+    const state = await links();
+    expect(state.matchers.map((m) => m.pattern)).toEqual([CUOTA_TEXT]);
+    expect(state.linked.map((l) => [l.date, l.amount.value, l.cuota, l.link_source])).toEqual([
+      ["1994-03-10", 705_000, null, "auto"],
+      ["1994-02-10", 700_000, null, "auto"],
+    ]);
+    // Tied lines are no longer proposed; the other debit still is.
+    const left = await call<{ lines: LoanCuotaCandidateLine[] }>("GET", `/api/accounts/${loanId}/loan-cuota-candidates?q=vitestlcl`);
+    expect(left.json.lines.map((l) => l.amount.value)).toEqual([45_000]);
+  });
+
+  it("a cuota logged with the lender's figures pairs with its bank debit, and the ledger follows", async () => {
+    if (skip) return;
+    const logged = await call<unknown>("POST", `/api/accounts/${loanId}/mortgage-payments`, {
+      occurred_on: "1994-02-10",
+      pago_pay: 700_000,
+      interes_pay: 380_000,
+      incendio_pay: 12_000,
+      desgravamen_pay: 8_000,
+      cuota: "1",
+      min_loan: 20,
+      max_loan: 60,
+      credito_restante_loan: 3990,
+    });
+    expect(logged.status, JSON.stringify(logged.json)).toBe(201);
+    clearAggregationCache();
+    const state = await links();
+    expect(state.linked.map((l) => [l.date, l.cuota])).toEqual([
+      ["1994-03-10", null],
+      ["1994-02-10", "1"],
+    ]);
+    const matches = mortgageCardMatches(loanId);
+    const cuota1 = matches.payments.find((p) => p.cuota === "1")!;
+    expect(cuota1.line?.source).toBe("account");
+    expect(cuota1.line?.amount_clp).toBe(700_000);
+    // The debit of March waits for its cuota's detail.
+    expect(matches.unmatched_lines.map((l) => l.amount_clp)).toEqual([705_000]);
+    expect(deptoAccountMarkClpAtYmd(loanId, "1994-02-10")?.value_clp).toBe(3990 * UF);
+    expect(deptoAccountMarkClpAtYmd(propertyId, "1994-02-10")?.value_clp).toBe(1010 * UF);
+    // The expense line of the cuota counts its carrying cost only: the capital is saving.
+    const line = cachedFlowsExpenseLines().find((l) => (l.merchant ?? "").includes(`${CUOTA_TEXT} 000101`))!;
+    expect(line.expense_deposit_links?.map((d) => [d.depto_cuota, d.amortization_clp, d.carrying_clp])).toEqual([["1", 300_000, 400_000]]);
+  });
+
+  it("a cuota imported later is tied at import", async () => {
+    if (skip) return;
+    await importDebits("vitest-lcl-2.xlsx", "1994-04-15", [{ date: "1994-04-11", text: `${CUOTA_TEXT} 000103`, amount: 710_000 }]);
+    const state = await links();
+    expect(state.linked.map((l) => l.amount.value)).toEqual([710_000, 705_000, 700_000]);
+  });
+
+  it("an untied movement stays untied, and running again changes nothing", async () => {
+    if (skip) return;
+    const state = await links();
+    const march = state.linked.find((l) => l.amount.value === 705_000)!;
+    const untied = await call<{ ok: boolean }>("PUT", `/api/accounts/${loanId}/loan-cuota-links`, { purchase_key: march.purchase_key, status: "refused" });
+    expect(untied.status).toBe(200);
+    clearAggregationCache();
+    expect((await links()).linked.map((l) => l.amount.value)).toEqual([710_000, 700_000]);
+    const before = linkRows();
+    expect(before.map((r) => r.status).sort()).toEqual(["linked", "linked", "refused"]);
+    clearAggregationCache();
+    cachedFlowsExpenseLines();
+    await importDebits("vitest-lcl-2.xlsx", "1994-04-15", [{ date: "1994-04-11", text: `${CUOTA_TEXT} 000103`, amount: 710_000 }]);
+    expect(linkRows()).toEqual(before);
+    // Tied back by hand: a person's tie, which a matcher's removal leaves alone.
+    await call("PUT", `/api/accounts/${loanId}/loan-cuota-links`, { purchase_key: march.purchase_key, status: "linked" });
+    const matcherId = (await links()).matchers[0]!.id;
+    const removed = await call<{ ok: boolean }>("DELETE", `/api/accounts/${loanId}/loan-cuota-matchers/${matcherId}`);
+    expect(removed.status).toBe(200);
+    clearAggregationCache();
+    const after = await links();
+    expect(after.matchers).toEqual([]);
+    expect(after.linked.map((l) => [l.amount.value, l.link_source])).toEqual([[705_000, "manual"]]);
+  });
+
+  it("a second loan takes its own movements, and a property with no loan is listed without one", async () => {
+    if (skip) return;
+    const second = await call<PropertyCreateResponse>("POST", "/api/real-estate/properties", {
+      name: "Vitest LCL Casa",
+      opened_on: "1994-01-10",
+      appraisal_loan: 3000,
+      loan: { name: "Otro Banco Vitest LCL", balance_loan: 2000, equity_paid_pay: 30_000_000 },
+    });
+    expect(second.status).toBe(201);
+    secondPropertyId = second.json.property_account_id;
+    secondLoanId = second.json.loan_account_id ?? 0;
+    const bare = await call<PropertyCreateResponse>("POST", "/api/real-estate/properties", {
+      name: "Vitest LCL Terreno",
+      opened_on: "1994-01-10",
+      appraisal_loan: 900,
+    });
+    expect(bare.status).toBe(201);
+    bareProperty = bare.json.property_account_id;
+    expect(bare.json.loan_account_id).toBeNull();
+    clearAggregationCache();
+    expect(propertyLoanPairs()).toEqual([
+      { propertyAccountId: propertyId, loanAccountId: loanId },
+      { propertyAccountId: secondPropertyId, loanAccountId: secondLoanId },
+      { propertyAccountId: bareProperty, loanAccountId: null },
+    ]);
+    // The March debit is the first loan's: the second cannot take it until it is untied there.
+    const march = (await links()).linked[0]!;
+    const taken = await call<{ error: string }>("PUT", `/api/accounts/${secondLoanId}/loan-cuota-links`, { purchase_key: march.purchase_key, status: "linked" });
+    expect(taken.status).toBe(400);
+    for (const path of [
+      "/api/flows/expenses/real-estate",
+      "/api/portfolio-groups/real_estate/real-estate-glance",
+      "/api/portfolio-groups/liabilities_mortgage/mortgage-glance",
+      `/api/accounts/${secondLoanId}/loan-cuota-links`,
+      // A loan and a property with nothing but their opening figures, and a property with no loan.
+      `/api/accounts/${secondLoanId}/detail-bundle`,
+      `/api/accounts/${secondPropertyId}/detail-bundle`,
+      `/api/accounts/${bareProperty}/detail-bundle`,
+      `/api/accounts/${loanId}/detail-bundle`,
+      `/api/accounts/${propertyId}/detail-bundle`,
+      "/api/dashboard/page-bundle",
+      "/api/flows/overview",
+    ]) {
+      const res = await fetch(`${base}${path}`);
+      expect(res.status, `${path}: ${(await res.text()).slice(0, 300)}`).toBe(200);
+    }
+    // Twelve page builds from a cold cache, beside the other files of the fork.
+  }, 60_000);
+});

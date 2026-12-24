@@ -47,11 +47,11 @@ import { nextMismatchStreak, settleDifference } from "./differenceStreak.js";
 import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { storedPairRate } from "./rates.js";
-import { IngestConflict } from "./ingestReceiver.js";
+import { IngestConflict, IngestRefusal } from "./ingestReceiver.js";
 import { commitMortgagePayment } from "./mortgagePaymentCreate.js";
 import { computeMortgagePaymentRow, numericCuota } from "./mortgagePaymentCompute.js";
 import type { MortgagePaymentInput } from "./mortgagePaymentTypes.js";
-import { loanAccountIdForLender, mortgageLenderQuoteForCuota, type StoredLenderQuote } from "./mortgageLenderQuotes.js";
+import { loanAccountIdForLenderOptional, mortgageLenderQuoteForCuota, type StoredLenderQuote } from "./mortgageLenderQuotes.js";
 
 /** 4-decimal UF figures on both sides; 0,0002 is the CLP→UF rounding noise, never a real gap. */
 export const UF_TOLERANCE = 0.0002;
@@ -256,7 +256,11 @@ function conflict(differences: Difference[], details: MortgageLenderStatementApp
 }
 
 export function applyMortgageLenderStatement(payload: Payload): MortgageLenderStatementApplyDetails {
-  const loanId = loanAccountIdForLender(payload.lender);
+  // An install with no loan at this lender refuses the read (a 422 the feeder reports), never a 500.
+  const loanId = loanAccountIdForLenderOptional(payload.lender);
+  if (loanId == null) {
+    throw new IngestRefusal("undeclared_account", `mortgage.lender_statement: no loan on file names the lender «${payload.lender}» — add the property and its mortgage first`);
+  }
   return db.transaction((): MortgageLenderStatementApplyDetails => {
     const details: MortgageLenderStatementApplyDetails = { quote: null, paid: [] };
     const differences: Difference[] = [];

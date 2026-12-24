@@ -55,6 +55,14 @@ export function resolveBankConfigPath(bank: BankName): string {
   return path.join(resolveCfraserDir(), `${bank}-fetch.json`);
 }
 
+/**
+ * Whether this install set the site up (its `<bank>-fetch.json` exists). A poll leaves out the
+ * steps of a site nobody configured; a file that exists but reads wrong still fails its step.
+ */
+export function bankConfigExists(bank: BankName): boolean {
+  return fs.existsSync(resolveBankConfigPath(bank));
+}
+
 export function loadBankConfig(bank: BankName): BankConfig {
   const file = resolveBankConfigPath(bank);
   const kind = LOGIN_IDENTIFIER[bank];

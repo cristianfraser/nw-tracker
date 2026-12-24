@@ -559,10 +559,12 @@ export function deptoPaymentsList(args: {
   next: NonNullable<AccountMortgageLedgerResponse["payment_scenarios"]>[number] | null;
 }) {
   const { loanRows, pie, next } = args;
-  if (loanRows.length === 0) throw new Error("depto glance: the loan has no payment");
   const regular = loanRows.filter((r) => !isDeptoPrepagoCuota(r.cuota));
   const scaleBasis = Math.max(0, ...regular.map((r) => requireNumber(r.pago_loan, `cuota ${r.cuota} in the loan currency`)));
-  const scale = niceCeil(scaleBasis > 0 ? scaleBasis : requireNumber(loanRows[0]!.pago_loan, "payment in the loan currency"));
+  // A loan just entered has its opening row and no payment yet: an empty list, the bars scaled by
+  // the next cuota when the ledger can state one.
+  const firstPaid = loanRows[0]?.pago_loan ?? next?.min_payment_loan ?? null;
+  const scale = scaleBasis > 0 ? niceCeil(scaleBasis) : firstPaid != null && firstPaid > 0 ? niceCeil(firstPaid) : 1;
 
   const rows: DeptoPaymentRowDto[] = loanRows.map((r) => {
     const prepago = isDeptoPrepagoCuota(r.cuota);
@@ -608,21 +610,23 @@ export function deptoPaymentsList(args: {
     charge: sum((r) => r.prepayment_charge_loan),
   };
   const partsTotal = Object.values(totalsParts).reduce((a, b) => a + b, 0);
-  const last = loanRows[loanRows.length - 1]!;
+  const last = loanRows[loanRows.length - 1];
   const paidPay = sum((r) => r.pago_pay);
   const amortPay = sum((r) => r.amortizacion_total_pay);
   const interestPay = sum((r) => r.interes_pay);
-  // The Σ row restates the ledger's own running totals (the pie is no payment to the loan).
-  const ledgerPaid = requireNumber(last.pago_acumulado_pay, "the ledger's paid total") - pie.pago_pay;
-  if (Math.abs(paidPay - ledgerPaid) > 1) throw new Error(`depto glance: Σ paid ${paidPay} ≠ the ledger's ${ledgerPaid}`);
-  // The pie is no payment to the loan: its row has no amortization or interest (null, not missing).
-  const ledgerAmort = requireNumber(last.amort_acum_pay, "the ledger's amortization total") - (pie.amortizacion_total_pay ?? 0);
-  if (Math.abs(amortPay - ledgerAmort) > 1) throw new Error(`depto glance: Σ amortization ${amortPay} ≠ the ledger's ${ledgerAmort}`);
-  const ledgerInterest = requireNumber(last.interes_acum_pay, "the ledger's interest total") - (pie.interes_pay ?? 0);
-  if (Math.abs(interestPay - ledgerInterest) > 1) throw new Error(`depto glance: Σ interest ${interestPay} ≠ the ledger's ${ledgerInterest}`);
+  if (last) {
+    // The Σ row restates the ledger's own running totals (the pie is no payment to the loan).
+    const ledgerPaid = requireNumber(last.pago_acumulado_pay, "the ledger's paid total") - pie.pago_pay;
+    if (Math.abs(paidPay - ledgerPaid) > 1) throw new Error(`depto glance: Σ paid ${paidPay} ≠ the ledger's ${ledgerPaid}`);
+    // The pie is no payment to the loan: its row has no amortization or interest (null, not missing).
+    const ledgerAmort = requireNumber(last.amort_acum_pay, "the ledger's amortization total") - (pie.amortizacion_total_pay ?? 0);
+    if (Math.abs(amortPay - ledgerAmort) > 1) throw new Error(`depto glance: Σ amortization ${amortPay} ≠ the ledger's ${ledgerAmort}`);
+    const ledgerInterest = requireNumber(last.interes_acum_pay, "the ledger's interest total") - (pie.interes_pay ?? 0);
+    if (Math.abs(interestPay - ledgerInterest) > 1) throw new Error(`depto glance: Σ interest ${interestPay} ≠ the ledger's ${ledgerInterest}`);
+  }
 
   const totals: DeptoPaymentTotalsDto = {
-    first_date: loanRows[0]!.occurred_on,
+    first_date: (loanRows[0] ?? pie).occurred_on,
     count: loanRows.length,
     paid_loan: sum((r) => r.pago_loan),
     paid_pay: paidPay,

@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PageGridTile } from "../../components/layout/PageGridTile";
 import { AddAccountForm } from "../../components/panel/AddAccountForm";
+import { AddPropertyForm } from "../../components/panel/AddPropertyForm";
 import { AccountExcludeFromTotalsToggle } from "../../components/panel/AccountExcludeFromTotalsToggle";
 import { GroupBasketToggle } from "../../components/panel/GroupBasketToggle";
 import { EditAccountModal } from "../../components/panel/EditAccountModal";
@@ -204,6 +205,11 @@ export function AccountsPanelPage() {
         <Loadable loading={panelTreePending}>
           <AddAccountForm netWorthRoot={netWorthNode} />
         </Loadable>
+      </PageGridTile>
+
+      <PageGridTile id="add-property">
+        <h2 className="flow-section-title">{t("panelAccounts.addProperty.title")}</h2>
+        <AddPropertyForm />
       </PageGridTile>
 
       <PageGridTile id="accounts">

@@ -2,6 +2,7 @@ import { InputError } from "./inputError.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
+import { requestExpenseLinkSync } from "./expenseLinkSync.js";
 
 import { accountHasRole, deptoPropertyIdOfAccount } from "./accountRoles.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
@@ -191,6 +192,8 @@ export function commitMortgagePayment(
   });
 
   const result = tx();
+  // The bank line that paid this cuota pairs with it now, not at the next import.
+  requestExpenseLinkSync();
   return result;
 }
 
