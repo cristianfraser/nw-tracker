@@ -47,7 +47,7 @@ paths:
 `unemployment-fund-month:<account>`, `unemployment-fund-statements-waiting`, `dj1929-broker:<broker>:<tax year>`,
 `late-document:<account>:<kind>:<currency>:<month>`, `late-document-check`, `reminder:<id>`,
 `shipment-carrier:<id>`, `grocery-receipt:<root>/<dir>`,
-`negative-units:<account>`, `checking-anchor:<account>`, `foreign-keys`, `flow-evidence`,
+`negative-units:<account>`, `checking-anchor:<account>`, `history-gaps:<account>`, `foreign-keys`, `flow-evidence`,
 `card-history:<account>:<month>[:<currency>]`, `contribution-credit:<afp|afc>:<month>`, `unexplained-flows:<month>`,
 `series-identity:<unit>`, `pl-identity:<unit>`, `cache-canary:<unit>`, `check-failed:<check>[:<part>]`, `cache-warm`,
 `db-backup`, `db-backup-secondary`, `scheduler-next:<job>`, `scheduler-run:<job>`, `error:<hash>`, `error:overflow`,

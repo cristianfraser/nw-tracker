@@ -17,6 +17,8 @@ const ROW_ID_REFERENCES: Record<string, string> = {
   cc_planted_charge_lines: "a planted charge line's registry (a receipt's line), so the bank's later-day listing of it is skipped",
   cc_plan_prepayments: "the bucket lines of a plan the bank paid off at once: the prepayment and its refund credit (a document's record, follows the line through a statement)",
   cc_traspaso_deuda_links: "the two legs of one debt reclassification (derived per import)",
+  bank_history_gaps: "a history gap's balancing entry (structured state of that row, migration 480)",
+  bank_history_gap_movements: "the mail-written movements a history gap's net already holds",
   crypto_movement_kinds: "a coin row's kind (structured state of that row)",
   buda_wallet_movement_kinds: "a Buda peso wallet row's kind (structured state of that row, migration 410)",
   crypto_trade_details: "the exchange's record of that trade",

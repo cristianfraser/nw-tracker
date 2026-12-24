@@ -516,6 +516,25 @@ export interface CheckingBalanceStripDto {
   months: { period_month: string; x0: number; x1: number }[];
   /** Which month bands carry a label: every month, or only January (a year label). */
   label_every: "month" | "year";
+  /**
+   * The account's open history gaps the range touches (server `bankHistoryGaps.ts`), oldest first:
+   * the days no statement on file answers for, with their span on the x axis (0..1, cut at the
+   * range's start). The line is flat at `balance_before` across the span and steps at its end.
+   */
+  history_gaps: CheckingStripHistoryGapDto[];
+}
+
+export interface CheckingStripHistoryGapDto {
+  from_day: string;
+  to_day: string;
+  first_missing_month: string;
+  last_missing_month: string;
+  balance_before: number;
+  balance_after: number;
+  /** `balance_after − balance_before`. */
+  net: number;
+  x0: number;
+  x1: number;
 }
 
 /** What a statement row is, from structured state only (never the description text). */
@@ -530,7 +549,9 @@ export type CheckingStatementRowKind =
   /** A dividend paid into this cash by a holding's account. */
   | "dividend"
   /** A transfer between own accounts in two currencies (`counter` carries the other side). */
-  | "conversion";
+  | "conversion"
+  /** No movement: the balancing entry of months with no bank statement (`history_gap` carries them). */
+  | "history_gap";
 
 /** The statement's filter chips (`kind` query parameter): every row kind. */
 export type CheckingStatementKindFilter = CheckingStatementRowKind;
@@ -577,6 +598,12 @@ export interface CheckingStatementRowDto {
    * four below. Null on every other row.
    */
   counter: { amount: number; currency: string; rate: number } | null;
+  /**
+   * A history gap's entry (server `bankHistoryGaps.ts`): the days no statement on file answers for,
+   * the balance the bank printed before and after them, and their difference. The row's `amount` is
+   * the part of `net` no movement on file explains. Null on every other row.
+   */
+  history_gap: { from_day: string; to_day: string; balance_before: number; balance_after: number; net: number } | null;
   /** A trade's side, from the movement's kind; null on every other row. */
   trade_side: "buy" | "sell" | null;
   /** A trade's units (shares, contracts, coins), unsigned; null on every other row. */

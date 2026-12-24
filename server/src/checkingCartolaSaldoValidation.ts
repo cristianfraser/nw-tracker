@@ -1,6 +1,6 @@
 import type { Database } from "better-sqlite3";
 import type { ParsedCheckingCartola } from "./checkingCartolaParse.js";
-import { ymCompare } from "./calendarMonth.js";
+import { addCalendarMonths } from "nw-tracker-contracts";
 
 export type CartolaMovementTotals = {
   credits_clp: number;
@@ -59,7 +59,9 @@ export function validateCartolaSaldoChain(
     | { period_month: string; saldo_final_clp: number }
     | undefined;
   if (!prior) return null;
-  if (ymCompare(prior.period_month, cartola.period_month) >= 0) return null;
+  // Only the month right before states this opening: across missing months the balances differ by
+  // what moved in them (a history gap, `bankHistoryGaps.ts`).
+  if (addCalendarMonths(prior.period_month, 1) !== cartola.period_month) return null;
   if (Math.round(prior.saldo_final_clp) !== si) {
     return (
       `saldo inicial ${si} != prior month ${prior.period_month} saldo final ${prior.saldo_final_clp}`

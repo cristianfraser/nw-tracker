@@ -14,6 +14,7 @@ import { db } from "./db.js";
 import { getCartolaDerivedAnchor, storedCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
 import { cartolaClosingDay } from "./checkingCartolaMonthBounds.js";
 import { InputError } from "./inputError.js";
+import { settleBankHistoryGaps } from "./bankHistoryGaps.js";
 
 export const CHECKING_LEDGER_CONTRADICTED = "checking_ledger_contradicted";
 
@@ -64,6 +65,8 @@ export function guardCheckingLedgerWrite<T>(
       }
     }
     const result = write();
+    // A movement dated inside a history gap explains part of its net: the gap's entry gives it up.
+    for (const id of before.keys()) settleBankHistoryGaps(id, "hand entry", dbHandle);
     for (const [id, b] of before) {
       const after = getCartolaDerivedAnchor(id, dbHandle);
       if (after == null || after.amount_clp !== b.amount_clp || after.occurred_on !== b.occurred_on) {

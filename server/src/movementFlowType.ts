@@ -27,6 +27,12 @@ const FLOW_KIND_CARGA_TARJETA = "carga_tarjeta" as const;
 export const FLOW_KIND_AFP_FUND_SWITCH = "afp_fund_switch" as const;
 /** A stock split's new shares on the holder (`equitySplits.ts`): units only, no money. */
 export const FLOW_KIND_STOCK_SPLIT = "stock_split" as const;
+/**
+ * The balancing entry of a history gap (`bankHistoryGaps.ts`): months with no bank statement, whose
+ * net the statements around them state. Not a movement of money: readers of income, expenses and
+ * transfers leave it out.
+ */
+export const FLOW_KIND_HISTORY_GAP = "history_gap" as const;
 
 export type MortgageFlowKind =
   | typeof FLOW_KIND_PAGO_CUOTA_HIPOTECARIO
@@ -40,6 +46,7 @@ export type MovementFlowType =
   | typeof FLOW_KIND_CARGA_TARJETA
   | typeof FLOW_KIND_AFP_FUND_SWITCH
   | typeof FLOW_KIND_STOCK_SPLIT
+  | typeof FLOW_KIND_HISTORY_GAP
   | "withdrawal"
   | "deposit"
   | "other";
@@ -101,6 +108,7 @@ export function movementFlowTypeFromRow(row: {
   }
   if (isBrokerageFlowKind(row.flow_kind)) return row.flow_kind;
   if (row.flow_kind === FLOW_KIND_STOCK_SPLIT) return FLOW_KIND_STOCK_SPLIT;
+  if (row.flow_kind === FLOW_KIND_HISTORY_GAP) return FLOW_KIND_HISTORY_GAP;
   // Flow kind is resolved at write time and stored in the column (never parsed from the note).
   if (isMortgageFlowKind(row.flow_kind)) return row.flow_kind;
   if (isDepositFlowKind(row.flow_kind)) return row.flow_kind;
@@ -161,6 +169,7 @@ export function movementFlowTypeName(flowType: MovementFlowType, currencies: Mov
     case "pago_tarjeta":
     case "carga_tarjeta":
     case "afp_fund_switch":
+    case "history_gap":
       return { key: flowType, currency: null, counter_currency: null };
   }
 }

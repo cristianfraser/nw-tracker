@@ -37,6 +37,8 @@ import {
 } from "./checkingCartolaLedgerGuard.js";
 import { countExistingCartolaMovementsForMonth } from "./checkingCartolaMonthRecord.js";
 import { cartolaImportOrder } from "./checkingCartolaImportOrder.js";
+import { cartolaFollowsMissingMonth, settleBankHistoryGaps } from "./bankHistoryGaps.js";
+import { reportBankHistoryGaps } from "./bankHistoryGapCondition.js";
 import { cartolaCashAccountId } from "./movementBalanceCashAccounts.js";
 import type { ImportFlowItem, SkippedImportFlowItem } from "./checkingPartialMovementsImport.js";
 import { describeRestatementCarry, restatementCarryIsEmpty, restatementIdentityHook, type RestatementCarry } from "./checkingRestatementHook.js";
@@ -229,7 +231,10 @@ export function importCheckingCartola(
   assertCheckingCartolaSaldoIdentity(cartola);
   const frame: CartolaLedgerFrame = cartolaLedgerFrame(accountId, cartola.period_month, dbHandle, opts?.runAnchor ?? null);
   assertNoLedgerDrift(accountId, cartola, frame, opts?.runAnchor != null, dbHandle);
-  assertCartolaOpeningAgrees(accountId, cartola, frame, dbHandle);
+  // A cartola that opens after a month with no cartola opens after a history gap
+  // (`bankHistoryGaps.ts`): its opening is held to the ledger once the gap is settled, inside the
+  // apply's transaction. Next to the month before it, a balance that does not follow is refused here.
+  if (!cartolaFollowsMissingMonth(accountId, cartola.period_month, dbHandle)) assertCartolaOpeningAgrees(accountId, cartola, frame, dbHandle);
   const input = loadCheckingCartolaPlanInput(accountId, cartola, dbHandle);
   const plan = planCheckingCartola({ ...input, replace_month: opts?.replaceMonth === true });
   if (plan.unfoldable.length > 0) {
@@ -254,6 +259,10 @@ export function importCheckingCartola(
     applied = applyCheckingCartolaPlan(accountId, cartola, plan, dbHandle, {
       replaceMonth: opts?.replaceMonth === true,
       afterWrite: () => {
+        // The month is on file: the gaps beside it are the ones the months on file now state (one
+        // opened before it, one it fills closed or made smaller), and the checks hold the result.
+        settleBankHistoryGaps(accountId, cartola.source_file, dbHandle);
+        assertCartolaOpeningAgrees(accountId, cartola, frame, dbHandle);
         anchorDerived = assertCartolaLedgerAfterApply(accountId, cartola, frame, dbHandle);
         if (identity) restatementCarry = identity.carry(accountId, cartola, identityBefore, dbHandle);
       },
@@ -708,6 +717,9 @@ export function finishCartolaImportRun(
       console.log(`Cleared ledger anchor (no cartola saldo final).`);
     }
     }
+
+  // A gap is no failure: one condition per account says which months are missing, until none is.
+  if (!opts.dryRun) reportBankHistoryGaps(accountId);
 
   const runLog: CheckingCartolaImportRunLog = {
     account_id: accountId,

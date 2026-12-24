@@ -22,6 +22,7 @@
  */
 import { minorAmountSql } from "./moneySql.js";
 import { movementNotAnchorSql } from "./flows/flowEvidence.js";
+import { movementNotHistoryGapSql } from "./bankHistoryGaps.js";
 import { addDaysIso, normalizeAccountNumber, normalizeRut } from "nw-tracker-contracts";
 import { repairMojibake } from "./textRepair.js";
 import type { BankAccountTransferNoticesApplyDetails, BankAccountTransferNoticesPayload, TransferNotice } from "nw-tracker-contracts";
@@ -207,7 +208,7 @@ export function loadTransferCandidateLegs(accountIds: readonly number[]): Transf
     .prepare(
       `SELECT m.id AS movement_id, m.account_id, NULL AS other_account_id, COALESCE(p.posted_on, m.occurred_on) AS day, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount
        FROM movements m LEFT JOIN movement_bank_postings p ON p.movement_id = m.id AND p.account_id = m.account_id
-       WHERE m.account_id IN (${ids}) AND m.currency = 'clp' AND ${movementNotAnchorSql("m")}
+       WHERE m.account_id IN (${ids}) AND m.currency = 'clp' AND ${movementNotAnchorSql("m")} AND ${movementNotHistoryGapSql("m")}
        UNION ALL
        SELECT m.id, m.from_account_id, m.to_account_id, COALESCE(p.posted_on, m.occurred_on), -${minorAmountSql("m.amount_minor", "m.currency")} AS amount
        FROM movements m LEFT JOIN movement_bank_postings p ON p.movement_id = m.id AND p.account_id = m.from_account_id

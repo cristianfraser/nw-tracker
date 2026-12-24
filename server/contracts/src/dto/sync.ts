@@ -137,6 +137,27 @@ export interface ImportSyncDocumentCell {
   /** PDF text includes `** CARTOLA SIN MOVIMIENTOS **`. */
   file_sin_movimientos?: boolean;
   state: ImportSyncDocumentCellState;
+  /** A missing month inside a history gap: its index into the payload's `history_gaps`. */
+  history_gap?: number;
+}
+
+/**
+ * Months of a cartola column with no statement between two that are on file (server
+ * `bankHistoryGaps.ts`): the statements of `first_missing_month` through `last_missing_month`
+ * would fill it. The bank printed `balance_before` at the close before it and `balance_after` at
+ * the opening after it; `net` is their difference, in `currency`.
+ */
+export interface ImportSyncDocumentHistoryGap {
+  /** Index into `accounts`. */
+  column: number;
+  first_missing_month: string;
+  last_missing_month: string;
+  from_day: string;
+  to_day: string;
+  balance_before: number;
+  balance_after: number;
+  net: number;
+  currency: string;
 }
 
 /** One year of the matrix: its months and, per column, the months counted and imported. */
@@ -164,6 +185,8 @@ export interface ImportSyncDocumentCoverageResponse {
   cells: ImportSyncDocumentCell[][];
   /** The matrix by year, newest first. */
   years: ImportSyncDocumentYear[];
+  /** The open history gaps of the cartola columns, oldest first per column. */
+  history_gaps: ImportSyncDocumentHistoryGap[];
 }
 
 export interface ExpenseGenericUniqueMerchantRow {

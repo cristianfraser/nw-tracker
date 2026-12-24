@@ -4245,6 +4245,10 @@
         "en": "month in progress, not due yet",
         "es": "mes en curso, aún no corresponde"
       },
+      "historyGap": {
+        "en": "{{account}}: {{month}} statement missing. History gap from {{from}} to {{to}} (net change {{net}}): the statements of {{firstMonth}} to {{lastMonth}} would fill it",
+        "es": "{{account}}: falta la cartola de {{month}}. Historia faltante del {{from}} al {{to}} (variación neta {{net}}): la llenan las cartolas de {{firstMonth}} a {{lastMonth}}"
+      },
       "notDue": {
         "en": "{{account}}: {{month}} is in progress, its document is not due yet",
         "es": "{{account}}: {{month}} está en curso, su documento aún no corresponde"
@@ -5819,6 +5823,14 @@
         "stripAria": {
           "en": "Daily balance",
           "es": "Saldo diario"
+        },
+        "historyGapLabel": {
+          "en": "no statements",
+          "es": "sin cartolas"
+        },
+        "historyGapHover": {
+          "en": "History missing between {{from}} and {{to}} · net change {{net}}",
+          "es": "Historia faltante entre {{from}} y {{to}} · variación neta {{net}}"
         }
       },
       "statement": {
@@ -5862,6 +5874,10 @@
           "fee": {
             "en": "fees",
             "es": "comisiones"
+          },
+          "history_gap": {
+            "en": "missing history",
+            "es": "historia faltante"
           }
         },
         "hideOwn": {
@@ -5940,7 +5956,19 @@
           "dividend": {
             "en": "Dividend",
             "es": "Dividendo"
+          },
+          "historyGap": {
+            "en": "Missing history",
+            "es": "Historia faltante"
           }
+        },
+        "historyGap": {
+          "en": "no statement between {{from}} and {{to}} (net change {{net}})",
+          "es": "sin cartola entre {{from}} y {{to}} (variación neta {{net}})"
+        },
+        "historyGapInfo": {
+          "en": "The bank printed {{before}} before these days and {{after}} after them. Their movements are not on file; this row carries the part of the difference no movement on file explains. Importing the missing statements replaces it.",
+          "es": "El banco imprimió {{before}} antes de estos días y {{after}} después. Sus movimientos no están en el sistema; esta fila lleva la parte de la diferencia que ningún movimiento registrado explica. Importar las cartolas faltantes la reemplaza."
         },
         "units": {
           "en": "{{units}} units",
@@ -7367,7 +7395,8 @@
         "pago_tarjeta": { "en": "Card payment", "es": "Pago tarjeta" },
         "carga_tarjeta": { "en": "Top-up from card", "es": "Carga desde tarjeta" },
         "afp_fund_switch": { "en": "Pension fund switch", "es": "Traspaso AFP" },
-        "stock_split": { "en": "Stock split", "es": "División de acciones" }
+        "stock_split": { "en": "Stock split", "es": "División de acciones" },
+        "history_gap": { "en": "Missing history", "es": "Historia faltante" }
       },
       "named": {
         "deposit": { "en": "Deposit {{currency}}", "es": "Depósito {{currency}}" },

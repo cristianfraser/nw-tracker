@@ -26,9 +26,13 @@
  *   (`paymentTransfersOnFile`): it is this payment, so nothing is written or awaited, and it is
  *   re-dated like the debit, a converted debit included (its card evidence is found by the card's
  *   credit day, not by the transfer's). Only a hand-entered payment keeps the day its record states.
+ * - **It is dated inside a history gap** (`bankHistoryGaps.ts`: months with no cartola between two
+ *   on file): written from the receipt like the first case, as a movement of the gap. The balances
+ *   printed on both sides of the gap already hold the debit, so it comes off the gap's balancing
+ *   entry and the balance after the gap does not change. The missing cartola, when it arrives,
+ *   confirms it like any other.
  * - **They settle every day it can have posted on, and none lists the debit**
- *   (`bankDocumentsSettledThrough`: a missing cartola behind later ones, another amount, another
- *   account): nothing is written and the receipt is sent again until the document with the debit is
+ *   (`bankDocumentsSettledThrough`: another amount, another account, a day outside every gap): nothing is written and the receipt is sent again until the document with the debit is
  *   on file. The bank's documents decide the account's balance: the balances of later documents on
  *   file already include the debit, so a transfer written among days they settle would show it twice.
  *
@@ -57,6 +61,7 @@ import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.
 import { declaredBankAccountId } from "./bankAccountNumbers.js";
 
 import { bankDocumentsSettledThrough } from "./bankDataCoverage.js";
+import { openBankHistoryGapOn, settleBankHistoryGaps } from "./bankHistoryGaps.js";
 import { bankDateInPostingWindowOf, lastPostingDayOf } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
 import { insertMovement, redateMovementKeepingBankDay } from "./movementWrites.js";
@@ -318,7 +323,11 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
   if (inWindow.length === 0) {
     const settledThrough = bankDocumentsSettledThrough(paidFromId);
     const lastPostingDay = lastPostingDayOf(receipt.paid_on);
-    if (settledThrough != null && lastPostingDay <= settledThrough) {
+    // A payment dated inside a history gap: no document on file answers for its day and none will
+    // list it until the missing cartola arrives, so it is written from the receipt as the gap's
+    // own movement, which takes it off the gap's balancing entry (`bankHistoryGaps.ts`).
+    const gap = openBankHistoryGapOn(paidFromId, receipt.paid_on);
+    if (gap == null && settledThrough != null && lastPostingDay <= settledThrough) {
       return {
         receipt,
         status: "waiting_for_bank_document",
@@ -326,14 +335,22 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
         detail: `no debit on file, and the account's bank documents settle the days through ${settledThrough}, past the last day it can have posted on (${lastPostingDay}): waiting for the one that lists it`,
       };
     }
-    const s = synthesizeTransferFromReceipt(receipt, messageId);
+    const s =
+      gap == null
+        ? synthesizeTransferFromReceipt(receipt, messageId)
+        : db.transaction(() => {
+            const written = synthesizeTransferFromReceipt(receipt, messageId);
+            settleBankHistoryGaps(paidFromId, `receipt:${messageId}`);
+            return written;
+          })();
     return {
       receipt,
       status: "synthesized",
       movement_id: s.movement_id,
       detail:
         `movement ${s.movement_id}: transfer synthesized from the receipt (${receipt.amount_clp} clp → account ${s.card_account_id}); ` +
-        `card line ${s.card_line_planted ? "planted" : "already present"}`,
+        `card line ${s.card_line_planted ? "planted" : "already present"}` +
+        (gap == null ? "" : `; inside the history gap ${gap.from_day} to ${gap.to_day}, counted in its net`),
     };
   }
   if (inWindow.length > 1) {

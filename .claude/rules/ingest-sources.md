@@ -74,6 +74,9 @@ paths:
     file already include it: written, it would show twice. The receipt then waits staged and is sent on every run; a
     wait of over five days is a notice per payment month, never a failure. A receipt whose statement will never come is
     moved to `imported/` by hand.
+  - **A payment dated inside an open history gap is written from its receipt** and recorded as the gap's
+    (`bank_history_gap_movements`): the balances printed around the gap already hold it, so it counts as bank-listed
+    (`bankListedSql`) and comes off the gap's entry. Any other mail-written movement dated in a gap is treated alike.
   - **A receipt and a movement pair one to one** (`card_payment_receipt_claims`, by the movement's flow, written when
     the receipt is applied). A movement another receipt stands for is never a candidate, and several unclaimed ones are
     `ambiguous`: of two equal payments a day apart with one movement on file, both receipts once took it and the second
@@ -183,8 +186,15 @@ paths:
     printed opening before, and the printed closing after. Printed figures that agree with each other prove nothing about
     the ledger. A ledger already off its earlier cartolas is `ledger_drift`, never blamed on the new one.
   - A refusal rolls back that cartola alone; the others of the payload are imported. **A missing statement must never cost
-    the present**: the months that reach today are imported first (`checkingCartolaImportOrder.ts`), and the ones behind a
-    hole wait, refused, until it is filled.
+    the present**: the months that reach today are imported first (`checkingCartolaImportOrder.ts`).
+  - **A month with no cartola between two on file is a history gap, never a refusal** (`bankHistoryGaps.ts`): missing
+    history is expected. The gap is a `bank_history_gaps` row with one `history_gap` movement worth the printed net less
+    what the rows on file explain; no movement is invented. Gaps are derived from the months on file on every import, so
+    a cartola that arrives closes or shrinks its gap in any order. Only a hole whose two balances are printed is a gap,
+    and a balance that does not follow between consecutive months is still refused: never widen the rule to absorb
+    drift.
+  - **A reader of money that moved leaves the gap's entry out by its kind** (`movementNotHistoryGapSql`); a balance
+    reader counts it like any row.
   - **The account is the one whose number the statement prints** (`bankAccountNumbers.ts`), created when none declares it.
   - **A month on file is written again only when forced or when a fuller cartola replaces a partial one, by count alone.** An
     annual cartola prints «sin movimientos» for its empty months, so that text decides nothing.

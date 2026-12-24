@@ -41,6 +41,7 @@ export const FLOW_TYPE_NAME_KEYS = [
   "carga_tarjeta",
   "afp_fund_switch",
   "stock_split",
+  "history_gap",
 ] as const;
 
 export type FlowTypeNameKey = (typeof FLOW_TYPE_NAME_KEYS)[number];
@@ -102,6 +103,7 @@ export const FLOW_TYPE_NAME_WORDS: {
     carga_tarjeta: { es: "Carga desde tarjeta", en: "Top-up from card" },
     afp_fund_switch: { es: "Traspaso AFP", en: "Pension fund switch" },
     stock_split: { es: "División de acciones", en: "Stock split" },
+    history_gap: { es: "Historia faltante", en: "Missing history" },
   },
   named: {
     deposit: { es: "Depósito {{currency}}", en: "Deposit {{currency}}" },

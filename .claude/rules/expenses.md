@@ -166,6 +166,9 @@ paths:
   with what is shown.
 - **A transfer row has `account_id` NULL**: every balance or anchor helper must take `from_account_id` and
   `to_account_id` into account.
+- **Months with no cartola between two on file are crossed by a `history_gap` entry** (`bankHistoryGaps.ts`): it is in
+  every balance and is no expense, income, transfer leg or listed movement. History missing before the first cartola
+  is the anchor's.
 
 **Days** (`movementBankPostings.ts`, `movementTransfer.ts`)
 

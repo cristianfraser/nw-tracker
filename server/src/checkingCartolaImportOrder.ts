@@ -1,7 +1,9 @@
 /**
  * The order a run imports an account's cartolas in. The ledger guard takes a cartola only next to
  * what is already in the ledger (`checkingCartolaLedgerGuard.ts`), so where a statement is missing
- * the order decides which side of the hole is imported: it must be the side of today.
+ * the order decides which side of the hole is imported first: it must be the side of today. The
+ * other side then imports across the hole as a history gap (`bankHistoryGaps.ts`) when both
+ * balances around it are printed.
  *
  * - No month on file: the longest run of cartolas whose printed balances follow each other up to
  *   the newest one, oldest first.

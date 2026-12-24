@@ -1443,6 +1443,7 @@
       "legendFileOnly": "archivo en disco, sin importar",
       "legendMissing": "falta",
       "legendNotDue": "mes en curso, aún no corresponde",
+      "historyGap": "{{account}}: falta la cartola de {{month}}. Historia faltante del {{from}} al {{to}} (variación neta {{net}}): la llenan las cartolas de {{firstMonth}} a {{lastMonth}}",
       "notDue": "{{account}}: {{month}} está en curso, su documento aún no corresponde",
       "fileNotImported": "{{account}}: archivo de {{month}} en disco, sin importar"
     },
@@ -1886,7 +1887,9 @@
           "5y": "5a",
           "total": "total"
         },
-        "stripAria": "Saldo diario"
+        "stripAria": "Saldo diario",
+        "historyGapLabel": "sin cartolas",
+        "historyGapHover": "Historia faltante entre {{from}} y {{to}} · variación neta {{net}}"
       },
       "statement": {
         "search": "Buscar movimiento o monto",
@@ -1899,7 +1902,8 @@
           "trade": "operaciones",
           "dividend": "dividendos",
           "other": "terceros",
-          "fee": "comisiones"
+          "fee": "comisiones",
+          "history_gap": "historia faltante"
         },
         "hideOwn": "ocultar traspasos entre mis cuentas",
         "hidden": "{{count}} ocultos · neto {{net}}",
@@ -1920,8 +1924,11 @@
           "conversion": "Cambio de divisas",
           "buy": "Compra",
           "sell": "Venta",
-          "dividend": "Dividendo"
+          "dividend": "Dividendo",
+          "historyGap": "Historia faltante"
         },
+        "historyGap": "sin cartola entre {{from}} y {{to}} (variación neta {{net}})",
+        "historyGapInfo": "El banco imprimió {{before}} antes de estos días y {{after}} después. Sus movimientos no están en el sistema; esta fila lleva la parte de la diferencia que ningún movimiento registrado explica. Importar las cartolas faltantes la reemplaza.",
         "units": "{{units}} uds."
       }
     },
@@ -2465,7 +2472,8 @@
         "pago_tarjeta": "Pago tarjeta",
         "carga_tarjeta": "Carga desde tarjeta",
         "afp_fund_switch": "Traspaso AFP",
-        "stock_split": "División de acciones"
+        "stock_split": "División de acciones",
+        "history_gap": "Historia faltante"
       },
       "named": {
         "deposit": "Depósito {{currency}}",
