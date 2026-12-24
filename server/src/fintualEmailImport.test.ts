@@ -791,7 +791,7 @@ describe("fintualEmailImport", () => {
     expect(planFintualEmailBatch([mail])[0]!.duplicate_of).toBe(mov.id);
   });
 
-  it("leaves a deposit whose bank debit is already imported for a human", () => {
+  it("takes the bank debit already imported as the deposit: the line becomes the transfer", () => {
     const accounts = fintualBalanceAccounts();
     if (!accounts) return;
     db.prepare(
@@ -802,7 +802,7 @@ describe("fintualEmailImport", () => {
     const planned = planFintualEmailBatch([
       brokerNotification({ kind: "deposit", subject: "Recibimos tu depósito", occurred_at: "2097-10-07T20:00:00Z", amount: 700000, currency: "clp" }),
     ]);
-    expect(planned[0]!.requires_manual).toMatch(new RegExp(`movement ${debitId}`));
+    expect(planned[0]).toMatchObject({ requires_manual: null, promote_movement_id: debitId, occurred_on: "2097-10-07" });
   });
 
   it("books «Compraste dólares» as Fintual CLP → Fintual USD with the dollars as counter leg", () => {

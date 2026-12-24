@@ -22,7 +22,7 @@ import { racionalComisionCrawlDue } from "./racionalMovementsImport.js";
 import { recordMovementEventTime } from "./movementEventTimes.js";
 import { applyBrokerSplitNotifications } from "./brokerSplitNotifications.js";
 import { pesosOrDollars } from "./ingestCurrencies.js";
-import { settleUnclassifiedBrokerMail } from "./brokerMailUnclassified.js";
+import { endPerMailBrokerConditions, unrecognisedBrokerTemplates } from "./brokerMailUnclassified.js";
 import { ensureBrokerCashAccountsStated } from "./brokerAccountsFromMail.js";
 import { accountOrNull } from "./brokerAdapter.js";
 import { reportPositionOpenings } from "./positionOpeningCondition.js";
@@ -180,7 +180,8 @@ export function applyBrokerNotifications(payload: BrokerNotificationsPayload): B
     ...(openings != null && openings.length > 0 ? { position_openings: openings } : {}),
     ...(cashOpenings != null && cashOpenings.length > 0 ? { cash_openings: cashOpenings } : {}),
   };
-  // Mails no template reads: each is a condition until a template reads it or a person resolves it.
+  // The conditions of the time each unread mail was its own end here: the feeder's one notice lists them now.
+  endPerMailBrokerConditions(payload.broker);
   if (payload.unclassified === undefined) return details;
-  return { ...details, unclassified: settleUnclassifiedBrokerMail(payload.broker, payload.unclassified) };
+  return { ...details, unrecognised_templates: unrecognisedBrokerTemplates(payload.unclassified) };
 }

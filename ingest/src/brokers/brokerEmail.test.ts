@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { fintualDj1929TaxYear } from "../email/fintualDj1929.js";
 import {
   brokerFromSender,
   classifyBrokerEmail,
@@ -311,6 +312,18 @@ describe("brokerEmail", () => {
     ];
     for (const n of noise) {
       expect(classifyBrokerEmail(n).is_transaction).toBe(false);
+    }
+  });
+
+  it("files Fintual's yearly «Operación Renta» mail as a document, by the subject rule its own fetcher reads it with", () => {
+    for (const subject of ["Operación Renta 2026 por tus inversiones en Fintual", "Operación renta 2025: todo lo que necesitas"]) {
+      expect(fintualDj1929TaxYear(subject)).not.toBeNull();
+      expect(classifyBrokerEmail({ sender: FINTUAL, subject, date: "x" })).toMatchObject({ kind: "certificate", is_transaction: false });
+    }
+    // No year, or another mail about taxes: no template reads it, so it stays visible.
+    for (const subject of ["Operación Renta por tus inversiones", "Tu renta 2026", "Operación Renta 20260"]) {
+      expect(fintualDj1929TaxYear(subject)).toBeNull();
+      expect(classifyBrokerEmail({ sender: FINTUAL, subject, date: "x" }).kind).toBe("other");
     }
   });
 

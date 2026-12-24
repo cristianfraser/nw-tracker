@@ -1,0 +1,143 @@
+/**
+ * What a broker's mail import leaves unbooked, sorted into what it means for the step and for the
+ * person (`import:fintual-emails`, `import:racional-emails`).
+ *
+ * Three recorded states, none of them a failure: the step passes on them, and together they are
+ * the broker's ONE notice (`ingest-notice:broker-mail-review:<broker>`), with a count and a list,
+ * until a run finds none:
+ *  - `person`: a mail the server could not book without someone deciding (a `manual` row: an
+ *    unknown fund, two checking lines a deposit may be, …), a mail whose template is known and
+ *    whose body states no amount, a retiro request or cancellation that names nothing on file;
+ *  - `waiting`: a mail that books by itself once the installation has what it lacks
+ *    (`BROKER_PLAN_WAITING_CODES`: no checking account on file, a position's earlier history);
+ *  - `unrecognised`: mails no template reads, counted by subject pattern, so a new template is
+ *    noticed. A first import of years of mail holds hundreds; they are one line each pattern.
+ *
+ * `failures` fail the step: a row that disagrees with the ledger (`conflict`), a retiro written
+ * from a mail whose bank credit never came. So does a recognised template whose body misreads (the
+ * classifier throws before anything is sent) and a send the server refuses.
+ */
+import { BROKER_PLAN_WAITING_CODES, INGEST_RUN_STEP_LINE_MAX, ingestNoticeSubject, type BrokerNotificationPlanRow, type BrokerNotificationsApplyDetails, type UnrecognisedBrokerTemplate } from "nw-tracker-contracts";
+
+export type BrokerMailReviewEntry = {
+  /** What the entries of one cause share: the notice counts by it. */
+  label: string;
+  /** The mail and why, for the step's own output. */
+  line: string;
+};
+
+export type BrokerMailReview = {
+  person: BrokerMailReviewEntry[];
+  waiting: BrokerMailReviewEntry[];
+  unrecognised: UnrecognisedBrokerTemplate[];
+  failures: string[];
+};
+
+const CODE_LABELS: Record<NonNullable<BrokerNotificationPlanRow["code"]>, string> = {
+  undeclared_account: "an account it names is not on file",
+  position_history_missing: "the position's earlier history is not on file",
+  goal_name_ambiguous: "two goals share the name",
+  checking_line_ambiguous: "several checking lines may be it",
+};
+
+function rowLine(r: BrokerNotificationPlanRow, hint: string | undefined): string {
+  const line = `${r.occurred_on} ${r.kind} ${r.amount} ${r.currency.toUpperCase()}: ${r.code ? `[${r.code}] ` : ""}${r.detail ?? r.state}`;
+  return hint ? `${line} · ${hint}` : line;
+}
+
+/**
+ * Sorts an applied send's details. `hints`: for a row of an unknown fund, the ticker the feeder
+ * looked up (by the row itself).
+ */
+export function reviewBrokerImport(
+  details: BrokerNotificationsApplyDetails,
+  hints: ReadonlyMap<BrokerNotificationPlanRow, string> = new Map()
+): BrokerMailReview {
+  const review: BrokerMailReview = { person: [], waiting: [], unrecognised: details.unrecognised_templates ?? [], failures: [] };
+  for (const r of details.planned) {
+    if (r.state === "conflict") {
+      review.failures.push(rowLine(r, undefined));
+      continue;
+    }
+    if (r.state !== "manual") continue;
+    const waits = r.code != null && BROKER_PLAN_WAITING_CODES.includes(r.code);
+    (waits ? review.waiting : review.person).push({
+      label: `${r.kind}: ${r.code ? CODE_LABELS[r.code] : "could not be booked as it stands"}`,
+      line: rowLine(r, hints.get(r)),
+    });
+  }
+  for (const n of details.incomplete) {
+    review.person.push({ label: `${n.kind}: the mail states no amount`, line: `${n.occurred_at.slice(0, 10)} ${n.kind} «${n.subject.slice(0, 120)}»: states no amount and nothing fetches it` });
+  }
+  for (const r of details.pending_arrivals?.requires_manual ?? []) {
+    review.person.push({ label: "retiro request: names an account not on file", line: `retiro request «${r.subject}»: ${r.reason}` });
+  }
+  for (const u of details.pending_arrivals?.unmatched_cancellations ?? []) {
+    review.person.push({ label: "retiro cancellation: names no one request", line: `retiro cancellation «${u.subject}»: ${u.reason}` });
+  }
+  for (const o of details.overdue_synthetic_retiros) {
+    review.failures.push(
+      `synthesized retiro movement ${o.movement_id} (paid ${o.paid_on}, $${o.amount_clp}) has no bank listing by ${o.deadline ?? o.paid_on} — the wire its mail promised never ` +
+        "appeared in any bank feed; verify the checking credit and delete the transfer if the money never arrived"
+    );
+  }
+  return review;
+}
+
+/** Entries counted by label, the most first: «3 × deposit: several checking lines may be it». */
+function countedLabels(entries: readonly BrokerMailReviewEntry[]): string[] {
+  const counts = new Map<string, number>();
+  for (const e of entries) counts.set(e.label, (counts.get(e.label) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([label, n]) => `${n} × ${label}`);
+}
+
+/** As many of `items` as fit in `room` characters joined by «; » (always the first), the rest counted. */
+function fitted(items: readonly string[], room: number): string {
+  const reserve = "; and 999 more".length;
+  let text = "";
+  for (const [i, item] of items.entries()) {
+    const next = text === "" ? item : `${text}; ${item}`;
+    if (i > 0 && next.length + reserve > room) return `${text}; and ${items.length - i} more`;
+    text = next;
+  }
+  return text;
+}
+
+const BROKER_LABELS = { fintual: "Fintual", racional: "Racional" } as const;
+
+/** The notice's subject: the broker. */
+export function brokerMailReviewSubject(broker: "fintual" | "racional"): string {
+  return ingestNoticeSubject(broker);
+}
+
+/**
+ * The broker's one notice, or none when nothing is left: the counts first, then each part's list
+ * within the line a report carries.
+ */
+export function brokerMailReviewNotices(broker: "fintual" | "racional", review: BrokerMailReview): { subject: string; text: string }[] {
+  const unread = review.unrecognised.reduce((n, t) => n + t.count, 0);
+  if (review.person.length === 0 && review.waiting.length === 0 && unread === 0) return [];
+  const head =
+    `${BROKER_LABELS[broker]} mail not booked: ${review.person.length} need(s) a person, ${review.waiting.length} wait(s) for the installation, ` +
+    `${unread} of no known template. Nothing was written for them; the import lists each one.`;
+  const parts: [string, string[]][] = [
+    ["Needs a person", countedLabels(review.person)],
+    ["Waits (nothing to do)", countedLabels(review.waiting)],
+    [
+      `No template reads (${review.unrecognised.length} subject pattern(s); ⚠ names money or a trade)`,
+      review.unrecognised.map((t) => `${t.money_words ? "⚠ " : ""}${t.count} × «${t.pattern.slice(0, 80)}»`),
+    ],
+  ];
+  const present = parts.filter(([, items]) => items.length > 0);
+  const room = Math.floor((INGEST_RUN_STEP_LINE_MAX - head.length - present.reduce((n, [title]) => n + title.length + 4, 0)) / Math.max(1, present.length));
+  const text = [head, ...present.map(([title, items]) => `${title}: ${fitted(items, room)}.`)].join(" ");
+  return [{ subject: brokerMailReviewSubject(broker), text: text.slice(0, INGEST_RUN_STEP_LINE_MAX) }];
+}
+
+/**
+ * The step's exit code: 1 only for a failure. A notification that needs a person, one that waits
+ * and a mail no template reads are recorded in the notice and leave it 0.
+ */
+export function brokerImportExitCode(review: BrokerMailReview, overdueWithdrawal: boolean): 0 | 1 {
+  return review.failures.length > 0 || overdueWithdrawal ? 1 : 0;
+}

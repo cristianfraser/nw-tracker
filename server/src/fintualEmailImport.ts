@@ -46,6 +46,7 @@ import {
 import type { BrokerNotification } from "nw-tracker-contracts";
 import { brokerNotificationIsBookable, notificationChileYmd } from "./brokerNotifications.js";
 import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
+import { depositLinesAmbiguousReason, matchDepositCheckingLines, promoteCheckingLineToDeposit } from "./brokerDepositCheckingLines.js";
 import { syntheticRetiroMovementIdForMessageId } from "./fintualSyntheticRetiros.js";
 import { brokerSymbolForFundName, NEW_STOCK_BUCKET_SLUG, newStockBucketSlug } from "./brokerInstruments.js";
 
@@ -90,8 +91,8 @@ const eventChileYmd = notificationChileYmd;
 
 export type FintualPlannedMovement = {
   /**
-   * Existing checking credit to turn into this transfer, instead of inserting a new row.
-   * Set only for withdrawal e-mails that found their bank leg.
+   * Existing checking line to turn into this transfer, instead of inserting a new row: the credit
+   * of a withdrawal e-mail that found its bank leg, the debit of a deposit checking already lists.
    */
   promote_movement_id?: number;
   /**
@@ -128,6 +129,8 @@ export type FintualPlannedMovement = {
   requires_manual: string | null;
   /** The typed refusal of a row left for later (`BrokerNotificationPlanRow.code`). */
   code?: BrokerPlanRefusalCode;
+  /** A deposit: the last day a plain checking line dated after the mail may be it (`brokerDepositCheckingLines.ts`). */
+  checking_line_window_end?: string;
   /** A buy or sale whose fund name `FUND_NAME_TICKERS` does not know: the feeder looks it up. */
   unknown_fund?: { name: string; price: number | null } | null;
 };
@@ -290,8 +293,8 @@ export function planFintualEmailMovement(
       }
       // Fintual's adapter declares no lead days: its deposits are found on file by
       // `markFintualDuplicates`, like every other row of the batch.
-      const { ledger_candidates: _none, ...deposit } = planDepositFromMail(brokerAdapter("fintual"), occurred_on, base.amount);
-      return { ...base, currency: "clp" as const, ...deposit };
+      const { ledger_candidates: _none, checking_line_window_end, ...deposit } = planDepositFromMail(brokerAdapter("fintual"), occurred_on, base.amount);
+      return { ...base, currency: "clp" as const, ...deposit, checking_line_window_end };
     }
     case "wallet_funded": {
       // «Compraste dólares»: pesos of the Fintual balance → dollars, the shape of the hand-entered
@@ -541,6 +544,28 @@ function refusePromoteCollisions(
   });
 }
 
+/**
+ * A deposit no transfer on file stands for, held to the plain lines checking lists
+ * (`brokerDepositCheckingLines.ts`): the one line that is it becomes the transfer, and lines the
+ * batch cannot choose between leave the mail for a person.
+ */
+function matchFintualDepositLines(planned: readonly FintualPlannedMovement[]): FintualPlannedMovement[] {
+  const verdicts = matchDepositCheckingLines(
+    planned.map((p) =>
+      p.source.kind === "deposit" && p.duplicate_of == null && p.requires_manual == null && p.from_account_id != null && p.checking_line_window_end != null
+        ? { message_id: p.source.message_id, occurred_on: p.occurred_on, amount: p.amount, checking_account_id: p.from_account_id, window_end: p.checking_line_window_end }
+        : null
+    )
+  );
+  return planned.map((p, index) => {
+    const verdict = verdicts[index];
+    if (verdict == null) return p;
+    if ("duplicate_of" in verdict) return { ...p, duplicate_of: verdict.duplicate_of };
+    if ("ambiguous" in verdict) return { ...p, code: "checking_line_ambiguous" as const, requires_manual: depositLinesAmbiguousReason(verdict.ambiguous) };
+    return { ...p, occurred_on: verdict.occurred_on, promote_movement_id: verdict.promote_movement_id };
+  });
+}
+
 /** Plans every bookable notification; the rest are nudges the caller reports. */
 export function planFintualEmailBatch(
   events: readonly BrokerNotification[]
@@ -549,7 +574,7 @@ export function planFintualEmailBatch(
   // Oldest first so the ledger reads chronologically when applied.
   const ordered = [...fintual].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
   return refusePromoteCollisions(
-    markFintualDuplicates(ordered.map((e) => planFintualEmailMovement(e, fintual)))
+    matchFintualDepositLines(markFintualDuplicates(ordered.map((e) => planFintualEmailMovement(e, fintual))))
   );
 }
 
@@ -599,6 +624,18 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
       }
       // A withdrawal that found its bank leg rewrites that row instead of inserting: the money is
       // already in the ledger once, and a second row would be the double count this avoids.
+      if (p.promote_movement_id != null && p.source.kind === "deposit") {
+        promoteCheckingLineToDeposit({
+          broker: "fintual",
+          message_id: p.source.message_id,
+          movement_id: p.promote_movement_id,
+          checking_account_id: fromAccountId,
+          broker_account_id: toAccountId,
+          occurred_on: p.occurred_on,
+        });
+        movement_ids[index] = p.promote_movement_id;
+        continue;
+      }
       if (p.promote_movement_id != null) {
         promoteBankCreditToTransfer(
           p.promote_movement_id,

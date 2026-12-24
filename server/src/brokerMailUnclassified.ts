@@ -2,71 +2,51 @@
  * Broker mails the feeder's classifier fits to no template (`broker.notifications`' `unclassified`,
  * sent whole on every send). A new template from a broker would otherwise be filed silently as «not
  * a movement» — how the first Fintual sale in the «Vendiste N acciones de …» template went
- * unbooked (2026-12-21). Each mail is a condition, «Broker mail not classified» (key
- * `broker-mail:<broker>:<16 hex of the Message-ID's sha256>`), notified once
- * (`broker_mail_unclassified`): a person who reads it and finds no movement resolves it by hand, and
- * it stays resolved. A mail a later send no longer lists (a template now reads it, as a movement or
- * as a known non-movement) resolves its condition and leaves the table.
+ * unbooked (2026-12-21). They are counted by subject pattern (the subject with what varies between
+ * two mails of one template taken out, `normalizeErrorMessage`) and answered to the feeder, which
+ * lists them in the broker's one notice (`ingest-notice:broker-mail-review:<broker>`): a first
+ * import of ten years of mail holds hundreds of them, and one condition each buried everything else.
  *
- * Runs inside the receiver's transaction: a dry run raises and resolves nothing.
+ * Until 2026-12-24 each mail was its own condition (`broker-mail:<broker>:<hash>`, its mail in
+ * `broker_mail_unclassified`). {@link endPerMailBrokerConditions} ends the ones an installation
+ * still has open; nothing raises that key any more.
+ *
+ * Runs inside the receiver's transaction: a dry run resolves nothing.
  */
-import crypto from "node:crypto";
-import type { UnclassifiedBrokerMail, UnclassifiedBrokerMailReport } from "nw-tracker-contracts";
-import { insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
+import type { UnclassifiedBrokerMail, UnrecognisedBrokerTemplate } from "nw-tracker-contracts";
+import { openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
+import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
+import { normalizeErrorMessage } from "./runtimeErrors.js";
 
 type Broker = "fintual" | "racional";
 
-const KEY_PREFIX = "broker-mail:";
-export const BROKER_MAIL_UNCLASSIFIED_TITLE = "Broker mail not classified";
+const PER_MAIL_KEY_PREFIX = "broker-mail:";
 
-/** The condition key of one broker mail. */
-export function brokerMailConditionKey(broker: Broker, messageId: string): string {
-  return `${KEY_PREFIX}${broker}:${crypto.createHash("sha256").update(messageId).digest("hex").slice(0, 16)}`;
-}
-
-function notificationBody(broker: Broker, m: UnclassifiedBrokerMail): string {
-  return [
-    `${broker} · ${m.occurred_at.slice(0, 10)} · «${m.subject}»`,
-    m.money_words
-      ? "The subject names money or a trade, and no template reads it: a movement may be missing. The broker import fails until this is resolved."
-      : "No template reads this mail, so the app cannot tell whether it is a movement.",
-    "If it moves money, the broker mail classifier needs a template for it (ingest/src/brokers/brokerEmail.ts). If it does not, resolve this.",
-  ].join("\n");
-}
-
-export function settleUnclassifiedBrokerMail(broker: Broker, mails: readonly UnclassifiedBrokerMail[]): UnclassifiedBrokerMailReport {
-  const stored = new Set(
-    (db.prepare(`SELECT condition_key FROM broker_mail_unclassified WHERE broker = ?`).all(broker) as { condition_key: string }[]).map(
-      (r) => r.condition_key
-    )
-  );
-  const listed = new Map(mails.map((m) => [brokerMailConditionKey(broker, m.message_id), m]));
-  const notified: string[] = [];
-  for (const [key, m] of listed) {
-    if (stored.has(key)) {
-      db.prepare(`UPDATE broker_mail_unclassified SET snippet = ? WHERE condition_key = ? AND snippet IS NOT ?`).run(m.snippet, key, m.snippet);
+/** The mails counted by subject pattern: the most mails first, then the pattern. */
+export function unrecognisedBrokerTemplates(mails: readonly UnclassifiedBrokerMail[]): UnrecognisedBrokerTemplate[] {
+  const byPattern = new Map<string, UnrecognisedBrokerTemplate>();
+  for (const m of mails) {
+    const pattern = normalizeErrorMessage(m.subject);
+    const day = chileWallClockAt(new Date(m.occurred_at)).ymd;
+    const group = byPattern.get(pattern);
+    if (group == null) {
+      byPattern.set(pattern, { pattern, count: 1, money_words: m.money_words, latest_on: day });
       continue;
     }
-    insertAppMessage("notification", BROKER_MAIL_UNCLASSIFIED_TITLE, notificationBody(broker, m), { conditionKey: key });
-    db.prepare(
-      `INSERT INTO broker_mail_unclassified (condition_key, broker, message_id, subject, snippet, occurred_at) VALUES (?, ?, ?, ?, ?, ?)`
-    ).run(key, broker, m.message_id, m.subject, m.snippet, m.occurred_at);
-    notified.push(key);
+    group.count += 1;
+    group.money_words ||= m.money_words;
+    if (day > group.latest_on) group.latest_on = day;
   }
+  return [...byPattern.values()].sort((a, b) => b.count - a.count || a.pattern.localeCompare(b.pattern));
+}
+
+/** Ends the per-mail conditions of a broker that are still open, and drops their stored mails. Returns the keys it resolved. */
+export function endPerMailBrokerConditions(broker: Broker): string[] {
   const resolved: string[] = [];
-  const brokerPrefix = `${KEY_PREFIX}${broker}:`;
-  for (const key of new Set([...stored, ...openAppMessageKeys(brokerPrefix)])) {
-    if (listed.has(key)) continue;
-    db.prepare(`DELETE FROM broker_mail_unclassified WHERE condition_key = ?`).run(key);
+  for (const key of openAppMessageKeys(`${PER_MAIL_KEY_PREFIX}${broker}:`)) {
     if (resolveAppMessages(key) > 0) resolved.push(key);
   }
-  const open = new Set(openAppMessageKeys(brokerPrefix));
-  return {
-    open: [...listed]
-      .filter(([key]) => open.has(key))
-      .map(([key, m]) => ({ message_id: m.message_id, subject: m.subject, condition_key: key, money_words: m.money_words })),
-    notified,
-    resolved,
-  };
+  db.prepare(`DELETE FROM broker_mail_unclassified WHERE broker = ?`).run(broker);
+  return resolved;
 }

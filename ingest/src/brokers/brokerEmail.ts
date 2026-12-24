@@ -26,10 +26,11 @@ import {
  * Patterns below were read off real messages (2026-03 … 2026-12). Every mail ends as one of three:
  * a money template (a notification for the server), a known template that moves no money
  * (`notice`, `order_placed`, `statement`, `certificate`: listed below, so nothing lands there by
- * default), or `other` — no template reads it. An `other` mail is never mistaken for a movement,
- * and never filed silently either: it is sent as `unclassified` and is a condition until a
- * template reads it or a person resolves it (`brokerMailUnclassified.ts` on the server); one whose
- * subject names money or a trade (`subjectNamesMoney`) fails the import step while it is open.
+ * default; such a mail is done, with no condition), or `other` — no template reads it. An `other`
+ * mail is never mistaken for a movement, and never filed silently either: it is sent as
+ * `unclassified`, counted by subject pattern on the server (`brokerMailUnclassified.ts`) and listed
+ * in the broker's one notice (`brokerMailReview.ts`) until a template reads it; one whose subject
+ * names money or a trade (`subjectNamesMoney`) is marked there.
  *
  * What the mail says is read here; what it means for the ledger (is it bookable, does the
  * Racional browser need to open) is the server's call — it holds the ledger and the crawl state.
@@ -491,8 +492,8 @@ function notices(res: readonly RegExp[]): Matcher[] {
 
 /**
  * Whether a subject no template reads names money or a trade: an amount, a currency, or a verb a
- * broker's movement mails use. Such a mail is likely a new movement template, and fails the import
- * step until a template reads it or a person resolves its condition.
+ * broker's movement mails use. Such a mail is likely a new movement template, and the broker's
+ * notice marks its pattern.
  */
 export function subjectNamesMoney(subject: string): boolean {
   const s = foldAccents(subject).toLowerCase();
@@ -709,6 +710,10 @@ const FINTUAL_MATCHERS: Matcher[] = [
   },
   { kind: "certificate", is_transaction: false, re: /^Certificado de Transacciones/i },
   { kind: "statement", is_transaction: false, re: /^(Cartola mensual|Confirmaci[óo]n de transacciones)/i },
+  // «Operación Renta <año tributario> por tus inversiones…»: the yearly tax mail that carries the
+  // DJ 1929 file, a document `fetch:fintual-dj1929` reads (`email/fintualDj1929.ts`, whose subject
+  // rule this repeats; a test holds the two together). It states no movement.
+  { kind: "certificate", is_transaction: false, re: /^Operaci[óo]n Renta \d{4}\b/i },
   // Known templates that move no money (2026-07 … 2026-12): each is read here so it is not left
   // unclassified. Money a mail below speaks of is booked from another source, named beside it.
   ...notices([
@@ -938,8 +943,7 @@ export type BrokerEmailScan = {
   /**
    * Mail from a broker whose subject matched nothing. Almost always marketing — but a NEW
    * transactional template would land here too, and silently ignoring it is how a movement
-   * goes missing. Reported so a changed template is noticed rather than assumed benign. Each
-   * carries its preview, which the triage's rules read for amounts and shares.
+   * goes missing. Reported so a changed template is noticed rather than assumed benign.
    */
   unrecognised: (BrokerEmailEvent & { snippet: string })[];
 };

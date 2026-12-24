@@ -427,6 +427,26 @@ function loadPairingContext(): PairingContext {
   };
 }
 
+/** The day rule of a real-day pair: the inflow on or after the outflow, at most {@link MIRROR_PAIR_MAX_DAY_GAP} days later. */
+export function mirrorPairDaysAllowed(outDay: string, inDay: string): boolean {
+  return inDay >= outDay && Math.abs(daysBetweenIso(outDay, inDay)) <= MIRROR_PAIR_MAX_DAY_GAP;
+}
+
+/** An outflow the mirror rule may make one leg of a transfer, for a matcher that holds the other side as a document. */
+export type MirrorOutflowLeg = { id: number; occurred_on: string; amount: number; currency: string };
+
+/**
+ * The single-leg outflows of `accountId` that may be one leg of a transfer between own accounts,
+ * by the rule the pairs use (`loadPairingContext`: eligible legs, direction allowed, not filed as
+ * spending). For a matcher whose other side is no ledger row but a document that states the
+ * arrival (a broker's deposit mail, `brokerDepositCheckingLines.ts`).
+ */
+export function mirrorEligibleOutflowsOf(accountId: number): MirrorOutflowLeg[] {
+  return loadPairingContext()
+    .outs.filter((o) => o.account_id === accountId)
+    .map((o) => ({ id: o.id, occurred_on: o.occurred_on, amount: o.amount, currency: o.currency }));
+}
+
 /** The pairing rule for one (outflow, inflow): amount, accounts, units, window, rejection. */
 function pairingWindow(
   ctx: PairingContext,
@@ -445,8 +465,7 @@ function pairingWindow(
   if (monthPrecision) {
     if (!monthPrecisionPairAllowed(out, inn, outMonthPrecision, inMonthPrecision)) return null;
   } else {
-    if (inn.occurred_on < out.occurred_on) return null;
-    if (Math.abs(daysBetweenIso(out.occurred_on, inn.occurred_on)) > MIRROR_PAIR_MAX_DAY_GAP) return null;
+    if (!mirrorPairDaysAllowed(out.occurred_on, inn.occurred_on)) return null;
   }
   if (ctx.rejected.has(`${out.id}|${inn.id}`)) return null;
   return { gap: Math.abs(daysBetweenIso(out.occurred_on, inn.occurred_on)), monthPrecision };

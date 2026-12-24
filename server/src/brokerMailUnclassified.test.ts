@@ -1,93 +1,62 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { UnclassifiedBrokerMail } from "nw-tracker-contracts";
-import { resolveAppMessagesByHand } from "./appMessages.js";
+import { raiseConditionOnce } from "./appMessages.js";
 import { db } from "./db.js";
-import { brokerMailConditionKey, settleUnclassifiedBrokerMail } from "./brokerMailUnclassified.js";
+import { endPerMailBrokerConditions, unrecognisedBrokerTemplates } from "./brokerMailUnclassified.js";
 import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
 import { rolledBack } from "./ingestReceiver.js";
 
-const sale: UnclassifiedBrokerMail = {
-  message_id: "<vitest-unclassified-sale>",
-  occurred_at: "2037-01-20T14:35:00.000Z",
-  subject: "Vendiste 3,5 acciones de Vitest Corp",
-  snippet: "Cantidad de acciones 3,5 Precio por acción US $ 20,00 Total US $ 70,00 Recibiste US $ 70,00",
-  money_words: true,
-};
-const news: UnclassifiedBrokerMail = {
-  message_id: "<vitest-unclassified-news>",
-  occurred_at: "2037-01-19T10:00:00.000Z",
-  subject: "Una novedad para ti",
-  snippet: null,
-  money_words: false,
-};
-const keyOf = (m: UnclassifiedBrokerMail) => brokerMailConditionKey("fintual", m.message_id);
-
-function messages(m: UnclassifiedBrokerMail): { open: number; all: number } {
-  return db
-    .prepare(
-      `SELECT COUNT(*) AS "all", COALESCE(SUM(resolved_at IS NULL), 0) AS open FROM app_messages WHERE condition_key = ?`
-    )
-    .get(keyOf(m)) as { open: number; all: number };
+let seq = 0;
+function mail(subject: string, at: string, moneyWords = false): UnclassifiedBrokerMail {
+  seq += 1;
+  return { message_id: `<vitest-unclassified-${seq}@test>`, occurred_at: at, subject, snippet: null, money_words: moneyWords };
 }
 
-function cleanUp() {
-  for (const m of [sale, news]) {
-    db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(keyOf(m));
-    db.prepare(`DELETE FROM broker_mail_unclassified WHERE condition_key = ?`).run(keyOf(m));
-  }
-}
-
-describe("settleUnclassifiedBrokerMail", () => {
-  beforeEach(cleanUp);
-  afterAll(cleanUp);
-
-  it("notifies each mail once and lists the open ones", () => {
-    const first = settleUnclassifiedBrokerMail("fintual", [news, sale]);
-    expect(first.notified.sort()).toEqual([keyOf(news), keyOf(sale)].sort());
-    expect(first.open.map((o) => [o.message_id, o.money_words])).toEqual([
-      [news.message_id, false],
-      [sale.message_id, true],
+describe("unrecognisedBrokerTemplates", () => {
+  it("counts the mails by subject pattern: what varies between two mails of one template is taken out", () => {
+    const templates = unrecognisedBrokerTemplates([
+      mail("Una novedad para ti", "2037-01-19T10:00:00.000Z"),
+      mail("Vendiste 3,5 acciones de Vitest Corp", "2037-01-20T14:35:00.000Z", true),
+      mail("Vendiste 12 acciones de Vitest Corp", "2037-02-03T14:35:00.000Z", true),
+      mail("Vendiste 1 acciones de Vitest Corp", "2037-01-02T14:35:00.000Z", false),
     ]);
-    const again = settleUnclassifiedBrokerMail("fintual", [news, sale]);
-    expect(again.notified).toEqual([]);
-    expect(messages(sale)).toEqual({ open: 1, all: 1 });
-  });
-
-  it("keeps a hand resolve: the mail is no longer open and is not notified again", () => {
-    settleUnclassifiedBrokerMail("fintual", [sale]);
-    expect(resolveAppMessagesByHand(keyOf(sale))).toBe(1);
-    const after = settleUnclassifiedBrokerMail("fintual", [sale]);
-    expect(after.open).toEqual([]);
-    expect(after.notified).toEqual([]);
-    expect(messages(sale)).toEqual({ open: 0, all: 1 });
-  });
-
-  it("resolves a mail a later send no longer lists, and notifies it anew if it comes back", () => {
-    settleUnclassifiedBrokerMail("fintual", [news, sale]);
-    const later = settleUnclassifiedBrokerMail("fintual", [news]);
-    expect(later.resolved).toEqual([keyOf(sale)]);
-    expect(messages(sale)).toEqual({ open: 0, all: 1 });
-    expect(settleUnclassifiedBrokerMail("fintual", [news, sale]).notified).toEqual([keyOf(sale)]);
+    expect(templates).toHaveLength(2);
+    // The most mails first; one money subject marks the pattern; the newest day is kept.
+    expect(templates[0]).toMatchObject({ count: 3, money_words: true, latest_on: "2037-02-03" });
+    expect(templates[0]?.pattern).not.toMatch(/\d/);
+    expect(templates[1]).toEqual({ pattern: "Una novedad para ti", count: 1, money_words: false, latest_on: "2037-01-19" });
   });
 });
 
-describe("broker.notifications carries the unclassified list", () => {
+describe("broker.notifications and the mails no template reads", () => {
+  const KEYS = ["broker-mail:fintual:vitestlegacy00001", "broker-mail:fintual:vitestlegacy00002", "broker-mail:racional:vitestlegacy00003"];
+  function cleanUp() {
+    for (const key of KEYS) {
+      db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(key);
+      db.prepare(`DELETE FROM broker_mail_unclassified WHERE condition_key = ?`).run(key);
+    }
+  }
   beforeEach(cleanUp);
   afterAll(cleanUp);
-  const count = () =>
-    (db.prepare(`SELECT COUNT(*) AS n FROM broker_mail_unclassified WHERE condition_key = ?`).get(keyOf(news)) as { n: number }).n;
+  const open = (key: string) => (db.prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).get(key) as { n: number }).n;
+  const news = mail("Una novedad para ti", "2037-01-19T10:00:00.000Z");
 
-  it("judges the list when the payload carries it, nothing when it does not, and a dry run writes nothing", () => {
-    expect(rolledBack(() => applyBrokerNotifications({ broker: "fintual", notifications: [], unclassified: [news] })).unclassified?.notified).toEqual([
-      keyOf(news),
-    ]);
-    expect(count()).toBe(0);
-    expect(messages(news).all).toBe(0);
-    expect(applyBrokerNotifications({ broker: "fintual", notifications: [], unclassified: [news] }).unclassified?.open.map((o) => o.message_id)).toEqual([
-      news.message_id,
-    ]);
-    const without = applyBrokerNotifications({ broker: "fintual", notifications: [] });
-    expect(without.unclassified).toBeUndefined();
-    expect(messages(news)).toEqual({ open: 1, all: 1 });
+  it("answers the patterns and raises no condition per mail; a payload without the list answers none", () => {
+    const before = (db.prepare(`SELECT COUNT(*) AS n FROM app_messages`).get() as { n: number }).n;
+    const details = applyBrokerNotifications({ broker: "fintual", notifications: [], unclassified: [news, mail("Una novedad para ti", "2037-01-21T10:00:00.000Z")] });
+    expect(details.unrecognised_templates).toEqual([{ pattern: "Una novedad para ti", count: 2, money_words: false, latest_on: "2037-01-21" }]);
+    expect((db.prepare(`SELECT COUNT(*) AS n FROM app_messages`).get() as { n: number }).n).toBe(before);
+    expect(applyBrokerNotifications({ broker: "fintual", notifications: [] }).unrecognised_templates).toBeUndefined();
+  });
+
+  it("ends the per-mail conditions an installation still has open, of that broker only; a dry run ends none", () => {
+    for (const key of KEYS) raiseConditionOnce(key, "vitest legacy broker mail", "vitest");
+    db.prepare(`INSERT INTO broker_mail_unclassified (condition_key, broker, message_id, occurred_at, subject, snippet) VALUES (?, 'fintual', '<vitest-legacy@test>', '2037-01-19T10:00:00.000Z', 'vitest', NULL)`).run(KEYS[0]);
+    rolledBack(() => applyBrokerNotifications({ broker: "fintual", notifications: [], unclassified: [news] }));
+    expect(KEYS.map(open)).toEqual([1, 1, 1]);
+    applyBrokerNotifications({ broker: "fintual", notifications: [], unclassified: [news] });
+    expect(KEYS.map(open)).toEqual([0, 0, 1]);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM broker_mail_unclassified WHERE condition_key = ?`).get(KEYS[0])).toEqual({ n: 0 });
+    expect(endPerMailBrokerConditions("racional")).toEqual([KEYS[2]]);
   });
 });

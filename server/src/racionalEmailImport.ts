@@ -51,6 +51,7 @@ import type { BrokerNotification } from "nw-tracker-contracts";
 import type { BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
 import { newStockBucketSlug } from "./brokerInstruments.js";
 import { notificationChileYmd } from "./brokerNotifications.js";
+import { depositLinesAmbiguousReason, matchDepositCheckingLines, promoteCheckingLineToDeposit } from "./brokerDepositCheckingLines.js";
 
 /** Same sanity band as the CC divisas mirror tier: an implied CLP/USD far outside is a parse bug. */
 const FX_SANITY_MIN_CLP_PER_USD = 300;
@@ -81,6 +82,10 @@ export type RacionalEmailPlannedMovement = {
   requires_manual: string | null;
   /** The typed refusal of a row left for later (`BrokerNotificationPlanRow.code`). */
   code?: BrokerPlanRefusalCode;
+  /** A deposit: the last day a plain checking line dated after the mail may be it (`brokerDepositCheckingLines.ts`). */
+  checking_line_window_end?: string;
+  /** A deposit checking already lists as a plain line: that line becomes the transfer, in place. */
+  promote_movement_id?: number;
 };
 
 function tryRacionalCashAccountId(currency: "clp" | "usd"): number | null { // convention-ok: Racional holds broker cash in pesos and dollars only
@@ -157,7 +162,7 @@ function planDeposit(event: BrokerNotification): { row: RacionalEmailPlannedMove
     return { row: { ...base, requires_manual: "deposit mail carries no amount" }, candidates: [] };
   }
   const { ledger_candidates, ...deposit } = planDepositFromMail(brokerAdapter("racional"), occurredOn, event.amount);
-  return { row: { ...base, ...deposit }, candidates: ledger_candidates };
+  return { row: { ...base, ...deposit }, candidates: deposit.requires_manual == null ? ledger_candidates : [] };
 }
 
 function planConversion(event: BrokerNotification): RacionalEmailPlannedMovement {
@@ -364,9 +369,24 @@ export function planRacionalEmailMovements(
     candidates.push(sameDayCandidates(row));
   }
   const claimed = claimLedgerRows(candidates);
-  return rows.map((row, i) => {
+  const settled = rows.map((row, i) => {
     const id = claimed[i];
     return id == null ? row : { ...row, duplicate_of: id, requires_manual: null, code: undefined };
+  });
+  // A deposit no transfer stands for, held to the plain lines checking lists.
+  const lines = matchDepositCheckingLines(
+    settled.map((row) =>
+      row.kind === "deposit" && row.duplicate_of == null && row.requires_manual == null && row.from_account_id != null && row.checking_line_window_end != null
+        ? { message_id: row.source.message_id, occurred_on: row.occurred_on, amount: row.amount, checking_account_id: row.from_account_id, window_end: row.checking_line_window_end }
+        : null
+    )
+  );
+  return settled.map((row, i) => {
+    const verdict = lines[i];
+    if (verdict == null) return row;
+    if ("duplicate_of" in verdict) return { ...row, duplicate_of: verdict.duplicate_of };
+    if ("ambiguous" in verdict) return { ...row, code: "checking_line_ambiguous" as const, requires_manual: depositLinesAmbiguousReason(verdict.ambiguous) };
+    return { ...row, occurred_on: verdict.occurred_on, promote_movement_id: verdict.promote_movement_id };
   });
 }
 
@@ -424,6 +444,19 @@ export function applyRacionalEmailMovements(
     }
     if (fromAccountId == null || toAccountId == null) {
       throw new Error(`planned ${p.kind} on ${p.occurred_on} has unresolved legs`);
+    }
+    if (p.promote_movement_id != null) {
+      promoteCheckingLineToDeposit({
+        broker: "racional",
+        message_id: p.source.message_id,
+        movement_id: p.promote_movement_id,
+        checking_account_id: fromAccountId,
+        broker_account_id: toAccountId,
+        occurred_on: p.occurred_on,
+      });
+      result.inserted += 1;
+      result.movement_ids.push(p.promote_movement_id);
+      continue;
     }
     const movementId = insertMovement({
       fromAccountId,

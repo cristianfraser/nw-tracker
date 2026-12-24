@@ -38,6 +38,9 @@ export const INGEST_NOTICE_FAMILIES = [
   "cartola-pending",
   // A MetLife receipt mail that does not decode (the MetLife receipts step), by mail.
   "metlife-receipt-undecoded",
+  // A broker's mails that were not booked: those a person must settle, those that wait, those no template reads
+  // (the broker mail imports), by broker.
+  "broker-mail-review",
   // Old mails the first read of an inbox could not read and set aside (every mail step), by step.
   "mail-first-read-skipped",
   // A backup grown past its notice threshold (the database mail; the cfraser full copy).
@@ -101,6 +104,7 @@ const INGEST_NOTICE_FAMILY_TITLES: Record<IngestNoticeFamily, string> = {
   "card-statement-unverified": "card statement not verified",
   "cartola-pending": "cartola not imported",
   "metlife-receipt-undecoded": "MetLife receipt not read",
+  "broker-mail-review": "broker mail not booked",
   "mail-first-read-skipped": "old mail not read",
   "backup-db-mail-size": "database backup mail size",
   "backup-cfraser-size": "cfraser backup size",

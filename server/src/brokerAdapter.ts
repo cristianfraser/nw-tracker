@@ -107,7 +107,7 @@ export type BrokerAdapter = {
      * from the bank's own receipt first); null when the importer dedupes it on its own.
      */
     duplicateLeadDays: number | null;
-    /** The last day a plain checking debit of the same pesos may be this deposit, listed by the bank. */
+    /** The last day a plain checking line dated after the mail may be this deposit (the bank's posting day). */
     debitWindowEnd(occurredOn: string): string;
   };
 };
@@ -161,20 +161,16 @@ export type DepositFromMailPlan = {
    * stands for one mail, so a second deposit of the same pesos days later is not its duplicate.
    */
   ledger_candidates: LedgerCandidate[];
-  /** For a human when no transfer on file stands for the mail. */
+  /** The last day a plain checking line of the same pesos may be this deposit (`brokerDepositCheckingLines.ts`). */
+  checking_line_window_end: string;
+  /** Why the row waits when the install lacks an account the deposit needs. */
   requires_manual: string | null;
+  code?: "undeclared_account";
 };
 
 const stmtRecentCheckingTransfers = db.prepare(
   `SELECT id, ${minorAmountSql("amount_minor", "currency")} AS amount, occurred_on FROM movements
    WHERE occurred_on BETWEEN ? AND ? AND from_account_id = ? AND to_account_id = ? AND currency = ?`
-);
-
-const stmtSingleLegCheckingDebit = db.prepare(
-  `SELECT id FROM movements
-   WHERE account_id = ? AND from_account_id IS NULL AND to_account_id IS NULL
-     AND currency = 'clp' AND ABS(${minorAmountSql("amount_minor", "currency")} + ?) <= 0.5
-     AND occurred_on BETWEEN ? AND ?`
 );
 
 /** The resolved account, or null when the resolver found none; several accounts or any other error propagate. */
@@ -188,20 +184,29 @@ export function accountOrNull(resolve: () => number): number | null {
 }
 
 /**
- * A broker's «your deposit arrived» mail: a checking → broker-pesos transfer written from the
- * mail. Already in the ledger when a transfer of the same pesos sits within the adapter's lead
- * days (a re-sent mail, or the wire written from the bank's receipt); for a human when checking
- * already lists the debit as a plain row (a second row would count the money twice — the
- * existing one must be converted). The bank's own listing of the debit later dedupes against
- * the transfer's checking leg (`superseded_by_transfer`) and brings its posting day.
+ * A broker's «your deposit arrived» mail: a checking → broker-pesos transfer. Already in the
+ * ledger when a transfer of the same pesos sits within the adapter's lead days (a re-sent mail, or
+ * the wire written from the bank's receipt). A plain line checking already lists for the debit is
+ * that same money: the batch matches the two one to one and the line becomes the transfer
+ * (`brokerDepositCheckingLines.ts`), never a second row. With neither on file the transfer is
+ * written from the mail, and the bank's own listing of the debit later dedupes against its
+ * checking leg (`superseded_by_transfer`) and brings its posting day. With no checking account on
+ * file the row waits (`undeclared_account`): the mail cannot say which account the money left.
  */
 export function planDepositFromMail(adapter: BrokerAdapter, occurredOn: string, amount: number): DepositFromMailPlan {
-  const plan: DepositFromMailPlan = { from_account_id: null, to_account_id: null, ledger_candidates: [], requires_manual: null };
+  const plan: DepositFromMailPlan = {
+    from_account_id: null,
+    to_account_id: null,
+    ledger_candidates: [],
+    checking_line_window_end: adapter.depositFromMail.debitWindowEnd(occurredOn),
+    requires_manual: null,
+  };
   const checking = accountOrNull(() => checkingAccountId());
   const brokerClp = accountOrNull(() => adapter.cashAccountId("clp"));
-  if (checking == null || brokerClp == null) {
-    return { ...plan, requires_manual: `checking or ${adapter.label} CLP account not found` };
+  if (checking == null) {
+    return { ...plan, code: "undeclared_account", requires_manual: "no checking account on file for the deposit to have left: it waits for that account's statements" };
   }
+  if (brokerClp == null) return { ...plan, requires_manual: `${adapter.label} CLP account not found` };
   plan.from_account_id = checking;
   plan.to_account_id = brokerClp;
   const lead = adapter.depositFromMail.duplicateLeadDays;
@@ -215,17 +220,6 @@ export function planDepositFromMail(adapter: BrokerAdapter, occurredOn: string, 
     )
       .filter((r) => Math.abs(Number(r.amount) - amount) <= AMOUNT_TOLERANCE)
       .map((r) => ({ id: r.id, distance: Math.abs(daysBetweenIso(occurredOn, r.occurred_on)) }));
-  }
-  const existingDebit = stmtSingleLegCheckingDebit.get(checking, amount, occurredOn, adapter.depositFromMail.debitWindowEnd(occurredOn)) as
-    | { id: number }
-    | undefined;
-  if (existingDebit) {
-    return {
-      ...plan,
-      requires_manual:
-        `checking already lists this debit as movement ${existingDebit.id} — convert it to a ` +
-        "transfer instead of writing a second row",
-    };
   }
   return plan;
 }
@@ -340,7 +334,7 @@ export function brokerPlanRow(p: BrokerPlannedMovementView): BrokerNotificationP
         (p.synthesized
           ? "synthesized from the mail; the bank's listing of the credit will dedupe as superseded_by_transfer"
           : p.promote_movement_id != null
-            ? `checking credit ${p.promote_movement_id} becomes the transfer`
+            ? `checking line ${p.promote_movement_id} becomes the transfer`
             : p.create_account
               ? `creates the ${p.create_account.ticker} position in ${p.create_account.bucket_slug}`
               : p.create_goal_account

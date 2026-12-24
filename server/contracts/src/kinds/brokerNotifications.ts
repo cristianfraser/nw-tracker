@@ -84,9 +84,8 @@ export type BrokerNotification = z.infer<typeof brokerNotificationSchema>;
 
 /**
  * A mail from the broker that the feeder's classifier fits to no template, money or not: a new
- * template, or a mail nobody has looked at yet. The server keeps each one as an open condition
- * until a later send no longer lists it (a template now reads it) or a person resolves it by hand
- * (`brokerMailUnclassified.ts`).
+ * template, or a mail nobody has looked at yet. The server counts them by subject pattern
+ * (`unrecognised_templates` of the details), which the feeder lists in the broker's one notice.
  */
 /** The longest preview an unclassified mail carries. */
 export const UNCLASSIFIED_SNIPPET_MAX = 2000;
@@ -96,7 +95,7 @@ export const unclassifiedBrokerMailSchema = z
     message_id: z.string().min(1).max(512),
     occurred_at: z.iso.datetime({ offset: true }),
     subject: z.string().min(1).max(512),
-    /** The mail's preview as the feeder read it (null: none): the triage's rules read its amounts and shares. */
+    /** The mail's preview as the feeder read it (null: none). */
     snippet: z.string().min(1).max(UNCLASSIFIED_SNIPPET_MAX).nullable(),
     /** The subject names money or a trade (an amount, «vendiste», «acciones», …): a missed movement is likely. */
     money_words: z.boolean(),
@@ -122,8 +121,8 @@ export const brokerNotificationsKind = defineIngestKind({
       notifications: z.array(brokerNotificationSchema),
       /**
        * Every staged mail of the broker the feeder could not classify (the whole set each send,
-       * like `notifications`). Optional: an older feeder sends none, and then the server judges
-       * nothing (an absent list resolves nothing).
+       * like `notifications`). Optional: an older feeder sends none, and then the details carry
+       * no `unrecognised_templates`.
        */
       unclassified: z.array(unclassifiedBrokerMailSchema).optional(),
     })
@@ -147,7 +146,7 @@ export type BrokerNotificationPlanRow = {
   /** `from → to` account ids, or null for a single-leg row. */
   legs: string | null;
   units: string | null;
-  /** new | synthesized | promoted | creates_account | duplicate | manual */
+  /** new | synthesized | promoted | creates_account | duplicate | manual | conflict */
   state: string;
   detail: string | null;
   /**
@@ -156,12 +155,17 @@ export type BrokerNotificationPlanRow = {
    * `position_history_missing`: a split of shares no account holds (bought before the first
    * document on file; a dividend or a sale of such shares is booked and its position created). `undeclared_account`: it names an account the install
    * does not have and no mail can create (the bank account a deposit left). `goal_name_ambiguous`: it names a Fintual
-   * goal by a name two accounts carry.
+   * goal by a name two accounts carry. `checking_line_ambiguous`: a deposit that checking lists, where amount and day
+   * cannot say which of several lines (or of several mails) is which. The first two wait for the install
+   * ({@link BROKER_PLAN_WAITING_CODES}); the others, and a `manual` row with no code, need a person.
    */
-  code?: "position_history_missing" | "undeclared_account" | "goal_name_ambiguous";
+  code?: "position_history_missing" | "undeclared_account" | "goal_name_ambiguous" | "checking_line_ambiguous";
   /** A buy or sale whose fund name no ticker is known for (the feeder looks the name up). */
   unknown_fund?: { name: string; price: number | null } | null;
 };
+
+/** The refusals that end by themselves once the install has what the mail needs: nobody is asked to act on them. */
+export const BROKER_PLAN_WAITING_CODES: readonly NonNullable<BrokerNotificationPlanRow["code"]>[] = ["position_history_missing", "undeclared_account"];
 
 /** `details` of an applied `broker.notifications`. */
 export type BrokerNotificationsApplyDetails = {
@@ -182,8 +186,11 @@ export type BrokerNotificationsApplyDetails = {
   event_times_stamped?: number;
   /** Fintual only: money requested and not landed yet (`pending_arrivals`). */
   pending_arrivals?: PendingArrivalsApplyReport | null;
-  /** The unclassified mails judged this send (absent when the payload carried no list). */
-  unclassified?: UnclassifiedBrokerMailReport;
+  /**
+   * The payload's unclassified mails counted by subject pattern, the most mails first (absent when
+   * the payload carried no list): what no template reads, for the broker's one notice.
+   */
+  unrecognised_templates?: UnrecognisedBrokerTemplate[];
   /**
    * The broker's positions whose shares start before their first document on file, as they stand
    * after this send (absent when none): recorded states, never a failure. `implied_units`: the
@@ -198,12 +205,12 @@ export type BrokerNotificationsApplyDetails = {
   cash_openings?: { account_id: number; currency: string; first_day: string; implied_amount: number | null }[];
 };
 
-/** What the server did with the payload's unclassified mails. */
-export type UnclassifiedBrokerMailReport = {
-  /** Mails listed whose condition is open (not resolved by hand): each still needs a person. */
-  open: { message_id: string; subject: string; condition_key: string; money_words: boolean }[];
-  /** Condition keys raised this send (a mail listed for the first time). */
-  notified: string[];
-  /** Condition keys resolved this send (a mail no longer listed: a template now reads it). */
-  resolved: string[];
+/** Unclassified mails of one subject pattern (the subject with its numbers, dates and quoted text taken out). */
+export type UnrecognisedBrokerTemplate = {
+  pattern: string;
+  count: number;
+  /** One of them names money or a trade in its subject: a movement template may be missing. */
+  money_words: boolean;
+  /** The Chile day of the newest of them. */
+  latest_on: string;
 };

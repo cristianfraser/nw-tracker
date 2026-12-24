@@ -54,6 +54,9 @@ paths:
 `server-down`, `demo-market-publish`, `demo-rebuild`, `condition-triage`
 ; each builder is exported beside its title).
 
+- **`broker-mail:<broker>:<hash>` is no longer raised**: a broker's unbooked mail is one
+  `ingest-notice:broker-mail-review:<broker>` with counts (`ingest/src/brokers/brokerMailReview.ts`), and every broker
+  import ends the per-mail ones still open (`brokerMailUnclassified.ts`). Its spec and triage rules stay for those.
 - **Raised but not listed: `pending-arrival:<id>`** (`pendingArrivals.ts`). It has no triage spec, so listing it above
   fails the test until it gets one.
 - **No recovery notification is ever posted.** A success is a `log` or nothing.

@@ -126,7 +126,7 @@ describe("planRacionalEmailMovements", () => {
     expect(buy.requires_manual ?? "").toContain("VITSOX is not registered in market_symbols");
   });
 
-  it("marks same-day ledger twins as duplicates and existing checking debits as manual", () => {
+  it("marks same-day ledger twins as duplicates and takes an existing checking debit as the deposit", () => {
     const ymd = safeYmd();
     db.prepare(
       `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
@@ -135,14 +135,15 @@ describe("planRacionalEmailMovements", () => {
     const dep = planRacionalEmailMovements(eventsFor(ymd)).find((p) => p.kind === "deposit")!;
     expect(dep.duplicate_of).not.toBeNull();
 
-    // A bank-listed single-leg debit (signed negative) blocks synthesis instead of doubling it.
+    // A bank-listed single-leg debit (signed negative) is that deposit: the line becomes the transfer, never a second row.
     db.prepare(`DELETE FROM movements WHERE note = 'vitest-racional-email'`).run();
     db.prepare(
       `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note)
        VALUES (?, -1000000, 'clp', ?, 'vitest-racional-email')`
     ).run(checking.id, ymd);
     const dep2 = planRacionalEmailMovements(eventsFor(ymd)).find((p) => p.kind === "deposit")!;
-    expect(dep2.requires_manual ?? "").toContain("convert it to a transfer");
+    expect(dep2).toMatchObject({ requires_manual: null, duplicate_of: null });
+    expect(dep2.promote_movement_id).not.toBeNull();
   });
 
   it("lets one ledger row stand for one mail: a same-day twin conversion is booked, not a duplicate", () => {

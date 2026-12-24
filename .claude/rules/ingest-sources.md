@@ -102,8 +102,8 @@ paths:
   server decides what it means and whether it can be booked. The whole staged set is sent on every run, so everything
   downstream must stay idempotent.
   - **Every mail is a movement, a known non-movement or unclassified.** List a template that moves no money by name, never
-    through a catch-all: a new sale template once went unbooked that way. An unclassified mail is a condition, and fails
-    the step while its subject names money.
+    through a catch-all: a new sale template once went unbooked that way. Unclassified mails are counted by subject
+    pattern in the broker's one notice (below), never a condition each: a first import holds hundreds.
   - **A broker's cash account is created from the first notification that states it** (`brokerAccountsFromMail.ts`),
     empty, with the import key whose trigger gives the role; a position from a buy, a sale or a dividend Fintual books.
   - **A sale or dividend of shares no purchase on file accounts for is booked, and the earlier shares are recorded as
@@ -122,8 +122,18 @@ paths:
     condition: the name is matched exactly, by its key. A name the certificado files on a tracked goal whose account is
     called otherwise is refused too (`undeclared_account`): a second account would hold withdrawals with no value behind
     them, which wrecks its groups' returns.
-  - **A notification nobody can book fails the step.** A fund name that resolves to no symbol gets a Yahoo hint for a
-    person, never a booking: shares on the wrong holding cannot be undone.
+  - **What stays unbooked is a recorded state, never a failed step** (`brokerMailReview.ts`): a row for a person, a
+    row that waits for the install (`BROKER_PLAN_WAITING_CODES`) and the unclassified mails are one notice per broker,
+    `ingest-notice:broker-mail-review:<broker>`, raised only by an applying run. The step fails on a template that
+    misreads, a refused send, a `conflict` and an overdue retiro or dollar withdrawal. A new refusal a person cannot
+    settle gets a code in the waiting list, or the notice asks for someone for ever.
+  - A fund name that resolves to no symbol gets a Yahoo hint for a person, never a booking: shares on the wrong holding
+    cannot be undone.
+  - **A deposit that checking already lists is that line, made the transfer in place** (`brokerDepositCheckingLines.ts`):
+    same pesos to the coin, the mirror pairs' day rule or the bank's posting window, one line per mail
+    (`broker_deposit_mail_claims`, which is how a mail sent again is known). Several lines or mails that fit are
+    `checking_line_ambiguous`, never a pick. With no checking account the deposit waits (`undeclared_account`); with
+    one and no line it is written from the mail, as before.
   - A deposit or wire to Fintual goes through Fintual CLP; older deposits went from checking straight to a goal and stay so.
   - A Racional sale counts its dollars from the trade day, though they arrive a day later: the ledger has no receivable.
 - **`broker.movements`: the Racional crawl** (`ingest/src/racional/`). It reads the answers of the app's own server functions,
