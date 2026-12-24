@@ -9,13 +9,15 @@
  * bank lists the same money, the checking importers keep the mail's row and skip the bank's
  * (`findTransferNoticeMovementForBankRow`, same shape as the transfer-leg skip), stamping the
  * bank's day as the movement's posting day and the bank's description for provenance. A movement
- * no feed lists within the grace is reported overdue: the money never moved as the mail said, and
- * without the alarm it would be absorbed into the next checking-anchor re-derivation.
+ * the account's bank documents cover through the grace and do not list is reported overdue
+ * (`bankDataCoverage.ts`): the money never moved as the mail said, and without the alarm it would
+ * stand in the account's balance.
  *
  * Deliberately a leaf module (db + calendar helpers only), so the checking importers can depend on
  * it without a cycle — same rule as fintualSyntheticRetiros.ts.
  */
 import type { Database } from "better-sqlite3";
+import { bankDocumentsCover } from "./bankDataCoverage.js";
 import { db } from "./db.js";
 import { nextChileBusinessDayYmd, priorChileBusinessDayYmd } from "./marketHolidays.js";
 import { recordBankPosting } from "./movementBankPostings.js";
@@ -158,15 +160,22 @@ export type OverdueTransferNoticeMovement = {
   deadline: string | null;
 };
 
+/**
+ * Mail-written movements past the deadline that none of the account's bank documents lists, although
+ * those cover every day from the mail's through the deadline. Without that cover (no daily listing,
+ * a cartola not mailed yet) nothing says the money did not move.
+ */
 export function listOverdueTransferNoticeMovements(todayYmd: string, dbHandle: Database = db): OverdueTransferNoticeMovement[] {
   const rows = dbHandle
     .prepare(
-      `SELECT message_id, movement_id, notice_date AS date, amount FROM transfer_notice_movements
+      `SELECT message_id, movement_id, account_id, notice_date AS date, amount FROM transfer_notice_movements
        WHERE confirmed_on IS NULL AND movement_id IS NOT NULL
        ORDER BY notice_date, movement_id`
     )
-    .all() as Omit<OverdueTransferNoticeMovement, "deadline">[];
-  return rows
-    .map((r) => ({ ...r, deadline: transferNoticeMovementDeadlineYmd(r.date) }))
-    .filter((r) => r.deadline == null || todayYmd > r.deadline);
+    .all() as (Omit<OverdueTransferNoticeMovement, "deadline"> & { account_id: number })[];
+  return rows.flatMap(({ account_id, ...r }) => {
+    const deadline = transferNoticeMovementDeadlineYmd(r.date);
+    const overdue = deadline == null || (todayYmd > deadline && bankDocumentsCover(account_id, r.date, deadline, dbHandle));
+    return overdue ? [{ ...r, deadline }] : [];
+  });
 }

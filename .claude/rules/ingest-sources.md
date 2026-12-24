@@ -190,7 +190,8 @@ paths:
   - Every pairing is rebuilt from the stored notices on each settle, so nothing may depend on what a send carried. The mail
     step only prints what the settle finds; the settle step is the one that fails.
   - **A fresh transfer the bank has not listed is written from its mail**, once per mail even if the row is deleted later.
-    The bank's row then confirms it instead of adding a second one; unlisted after two business days it fails the step.
+    The bank's row then confirms it instead of adding a second one; it fails the step only once the account's bank documents cover its two
+    business days and do not list it («Payments known before the bank lists them»).
   - Such a row's note names the sender, not the RUT, so `propose-card-reimbursements.ts --payer-note-token` must use the
     name.
   - A card payment is never written from here: payment receipts do that.
@@ -538,9 +539,11 @@ paths:
   card). Any other planted payment is restated by
   currency, amount and day, never by wording (`ccPlantedPayments.ts`), and an ambiguous one pairs nothing.
 - **A payment with no receipt mail** (a branch, the dollar account) is entered with `npm run cc:manual-payment -w nw-tracker-ingest -- --from=<id> --card=<id> --amount=<n> --currency=clp|usd --date=YYYY-MM-DD [--transfer=<movement id>]`. Running it twice changes nothing.
-- **An assumed payment the bank does not confirm in time fails its check**: five business days for one entered by hand;
-  a receipt's also needs the bank's documents to cover its days (`card.payment_receipt`). Fintual withdrawals and transfer
-  notices check no coverage.
+- **An assumed movement the bank does not confirm in time fails its check**: five business days for a payment entered by
+  hand. One written from mail (a card payment's receipt, a Fintual withdrawal, a transfer notice) is overdue only once its
+  account's own bank documents cover every day from the event through its two business days and still do not list it
+  (`bankDocumentsCover`): without a daily listing that is the cartola of those days, and an install with no bank feed
+  would otherwise fail on every run.
 
 **Bank listings and checks**
 
@@ -666,7 +669,8 @@ paths:
   credit lands.
   - The destination is the account number the mail prints; none, or an unknown one, is `requires_manual`.
   - The credit is searched from the payment day on, never before: a wire cannot post before it is paid.
-  - One the bank does not confirm in time fails the step, because the phantom credit would make the next cartola refuse.
+  - One the destination account's bank documents cover and do not list fails the step, because the phantom credit would
+    make the next cartola refuse («Payments known before the bank lists them»).
   - Paid to the Fintual balance («quedaron disponibles para invertir en Fintual») it goes goal → «Fintual CLP», with no
     synthesis record.
   - «Devolvimos tu saldo» prints no account and is booked from the goal it names to the corriente. When the money had
