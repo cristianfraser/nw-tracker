@@ -94,6 +94,13 @@ export type CcImportReconcileResult = {
    * or an OCR'd scan missing one); null when a check read them and held.
    */
   unverified_reason: string | null;
+  /**
+   * Which check verified the lines when `unverified_reason` is null: a printed figure they
+   * reproduce, or the close the card feed saw. Null on an unverified or failed statement.
+   */
+  verified_by: "printed_total" | "feed_close" | null;
+  /** What the statement's lines bill, signed ({@link statementChainLinesSum}): the successor check's operand. */
+  lines_billed: number;
 };
 
 /**
@@ -226,6 +233,35 @@ export function sumParsedSections(
     parsed_mid_period_payments: roundToCurrency(midPeriodPayments, currency),
     parsed_traspaso_nacional: roundToCurrency(traspaso_nacional, currency),
   };
+}
+
+/**
+ * What a statement's lines bill, signed, in the statement's `currency`: every line once (the dedupe
+ * and the skipped rows of {@link sumParsedSections}), a one-shot line at its amount whatever its
+ * section (a payment or a credit is negative), a cuota line at the cuota it bills (a 00/N row and a
+ * contract summary bill nothing). The printed opening balance plus this is the balance the
+ * statement closes with, which its successor prints as its own opening (`cards/statementChain.ts`).
+ * The parser's `cc_statement_chain.chain_lines_sum` reads the same rows.
+ */
+export function statementChainLinesSum(rows: readonly CcReconcileRow[], currency: string, family: CardStatementLayoutFamily): number {
+  const seenDedupe = new Set<string>();
+  let billed = 0;
+  for (const row of rows) {
+    if (row.currency !== currency || row.from_web_paste) continue;
+    if (family === "international" && isGarbledUsdStatementMerchant(row.merchant)) continue;
+    const dk = reconcileMovementDedupeKey(row);
+    if (dk) {
+      if (seenDedupe.has(dk)) continue;
+      seenDedupe.add(dk);
+    }
+    if (row.installment_flag) {
+      if (isInstallmentContractSummaryMerchant(row.merchant)) continue;
+      if (installmentCuotaCountsTowardOperaciones(row)) billed += rowCuotaAmount(row);
+      continue;
+    }
+    billed += row.amount;
+  }
+  return roundToCurrency(billed, currency);
 }
 
 /**
@@ -442,9 +478,16 @@ export function reconcileBillingMonthMovements(
     });
   }
 
-  const base = { billing_month: billingMonth, source_pdf: header.source_pdf, currency, parsed_sums: parsed, row_count: facturadoRows.length };
+  const base = {
+    billing_month: billingMonth,
+    source_pdf: header.source_pdf,
+    currency,
+    parsed_sums: parsed,
+    row_count: facturadoRows.length,
+    lines_billed: statementChainLinesSum(facturadoRows, currency, family),
+  };
   if (checks.length === 0) {
-    return { ...base, ok: true, skipped: true, skip_reason: "no_header_totals", checks: [], unverified_reason: "the statement prints no total" };
+    return { ...base, ok: true, skipped: true, skip_reason: "no_header_totals", checks: [], unverified_reason: "the statement prints no total", verified_by: null };
   }
   const unenforcedMisses = checks.filter((c) => !c.enforced && !c.ok);
   const unverified_reason = !checks.some((c) => c.reads_lines)
@@ -452,13 +495,15 @@ export function reconcileBillingMonthMovements(
     : unenforcedMisses.length > 0
       ? `OCR scan: ${unenforcedMisses.map((c) => `${c.code} printed ${c.expected} vs parsed ${c.actual}`).join("; ")}`
       : null;
+  const ok = checks.every((c) => !c.enforced || c.ok);
   return {
     ...base,
-    ok: checks.every((c) => !c.enforced || c.ok),
+    ok,
     skipped: false,
     skip_reason: null,
     checks,
     unverified_reason,
+    verified_by: ok && unverified_reason == null ? "printed_total" : null,
   };
 }
 
@@ -878,13 +923,20 @@ export function statementPrintsNoTotals(header: CcReconcileHeader, family: CardS
   );
 }
 
-export function assertCcImportReconcilesOrThrow(
+/** One statement of an import as the gate read it: its result, and the rows it was held to. */
+export type CcImportReconcileEntry = { result: CcImportReconcileResult; rows: CcReconcileRow[]; statement: CardCanonicalStatement };
+
+/**
+ * The gate's reading of each statement document of `incoming` (listings and statements without lines
+ * apart), one entry per document and currency, in the order the gate judges them. Lazy: the caller
+ * that refuses the first failure never reads the statements after it. It throws nothing of its own.
+ */
+export function* reconcileImportStatements(
   accountId: number,
   incoming: readonly CardCanonicalStatement[],
   opts?: { replaceStatementKeys?: ReadonlySet<string> }
-): CcImportReconcileResult[] {
+): Generator<CcImportReconcileEntry> {
   const replaceKeys = opts?.replaceStatementKeys ?? new Set<string>();
-  const results: CcImportReconcileResult[] = [];
 
   for (const billingMonth of affectedBillingMonths(incoming)) {
     const incomingForMonth = incoming.filter((st) => billingMonthOfStatement(st) === billingMonth);
@@ -929,44 +981,57 @@ export function assertCcImportReconcilesOrThrow(
           currency: headerCurrency,
           monto_facturado: header?.monto_facturado ?? null,
         });
-        const noTotals = (): void => {
-          results.push({
-            billing_month: billingMonth,
-            source_pdf: statementLabel,
-            currency: headerCurrency,
-            ok: true,
-            skipped: true,
-            skip_reason: "no_header_totals",
-            checks: [],
-            parsed_sums: { parsed_operaciones: 0, parsed_operaciones_credits: 0, parsed_cargos_abonos: 0, parsed_cuotas: 0, parsed_mid_period_payments: 0, parsed_traspaso_nacional: 0 },
-            row_count: 0,
-            unverified_reason: heldToFeedClose ? null : "the statement prints no total",
-          });
-        };
-        if (!header || statementPrintsNoTotals(header, reconcileStatement.family)) {
-          noTotals();
-          continue;
-        }
-
         const rows = projectedRows.filter(
           (r) => r.currency === headerCurrency && String(r.source_pdf ?? "").trim() === sourcePdf
         );
-        const reconciled = reconcileBillingMonthMovements(billingMonth, rows, header, reconcileStatement);
-        const result =
-          heldToFeedClose && !reconciled.checks.some((c) => c.reads_lines && c.enforced)
-            ? { ...reconciled, unverified_reason: null }
-            : reconciled;
-        results.push(result);
-
-        if (!result.ok && !result.skipped) {
-          const msg = reconcileFailureMessage(result, rows);
-          console.error(`[cc-import-reconcile] ${msg}`);
-          throw new CcStatementImportReconcileError(msg, result);
+        if (!header || statementPrintsNoTotals(header, reconcileStatement.family)) {
+          yield {
+            statement,
+            rows,
+            result: {
+              billing_month: billingMonth,
+              source_pdf: statementLabel,
+              currency: headerCurrency,
+              ok: true,
+              skipped: true,
+              skip_reason: "no_header_totals",
+              checks: [],
+              parsed_sums: { parsed_operaciones: 0, parsed_operaciones_credits: 0, parsed_cargos_abonos: 0, parsed_cuotas: 0, parsed_mid_period_payments: 0, parsed_traspaso_nacional: 0 },
+              row_count: 0,
+              unverified_reason: heldToFeedClose ? null : "the statement prints no total",
+              verified_by: heldToFeedClose ? "feed_close" : null,
+              lines_billed: statementChainLinesSum(rows, headerCurrency, reconcileStatement.family),
+            },
+          };
+          continue;
         }
+
+        const reconciled = reconcileBillingMonthMovements(billingMonth, rows, header, reconcileStatement);
+        const result: CcImportReconcileResult =
+          heldToFeedClose && !reconciled.checks.some((c) => c.reads_lines && c.enforced)
+            ? { ...reconciled, unverified_reason: null, verified_by: reconciled.ok ? "feed_close" : null }
+            : reconciled;
+        yield { statement, rows, result };
       }
     }
   }
-
-  return results;
 }
 
+/** The gate: every statement document of `incoming` as it read it, or the refusal of the first that does not reconcile. */
+export function assertCcImportReconcilesOrThrow(
+  accountId: number,
+  incoming: readonly CardCanonicalStatement[],
+  opts?: { replaceStatementKeys?: ReadonlySet<string> }
+): CcImportReconcileEntry[] {
+  const entries: CcImportReconcileEntry[] = [];
+  for (const entry of reconcileImportStatements(accountId, incoming, opts)) {
+    const { result, rows } = entry;
+    if (!result.ok && !result.skipped) {
+      const msg = reconcileFailureMessage(result, rows);
+      console.error(`[cc-import-reconcile] ${msg}`);
+      throw new CcStatementImportReconcileError(msg, result);
+    }
+    entries.push(entry);
+  }
+  return entries;
+}

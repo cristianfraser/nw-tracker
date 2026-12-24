@@ -30,6 +30,8 @@ export const INGEST_NOTICE_FAMILIES = [
   "racional-detail",
   // Card-payment receipts whose bank document has not come (the Santander receipts import), by payment month.
   "payment-receipt-waiting",
+  // A card statement on file no check verified (the parsed statements import), by card, currency and billing month.
+  "card-statement-unverified",
   // A backup grown past its notice threshold (the database mail; the cfraser full copy).
   "backup-db-mail-size",
   "backup-cfraser-size",
@@ -87,6 +89,7 @@ const INGEST_NOTICE_FAMILY_TITLES: Record<IngestNoticeFamily, string> = {
   "santander-checking-usd": "Santander USD account not reached",
   "racional-detail": "Racional detail not read",
   "payment-receipt-waiting": "card payment waiting for its bank statement",
+  "card-statement-unverified": "card statement not verified",
   "backup-db-mail-size": "database backup mail size",
   "backup-cfraser-size": "cfraser backup size",
   "contribuciones-unfiled": "contribuciones payment not filed",

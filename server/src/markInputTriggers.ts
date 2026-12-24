@@ -395,12 +395,13 @@ export function markInputRuleForSource(source: string): MarkInputRule {
  * into `fund_unit_daily`, which log their own dated rows. And the SEC's issuer facts and the hand
  * corrections of them (migration 467), read only by the estate-tax meter and the catalog page, both
  * built on each request and cached nowhere: a cache that showed them must log them first. And the identity checks' last verdicts
- * (migration 468), read only by those checks, which run after a warm: logging them would warm again. Every other table carries write triggers; a test fails on a table that is in
+ * (migration 468), read only by those checks, which run after a warm: logging them would warm again. And how each card statement was verified
+ * (migration 495), read only by the statement import and its report: a payload that showed it must log it first. Every other table carries write triggers; a test fails on a table that is in
  * neither list.
  */
 export const UNLOGGED_TABLES: readonly string[] = [
   "app_messages", "bank_account_balance_checks", "bank_listing_reads", "card_payment_receipt_claims", "source_switches", "rate_row_sources", "broker_list_compares", "broker_mail_unclassified", "condition_answers", "condition_findings", "condition_fix_facts", "condition_fix_movements", "condition_fix_reviews", "condition_triage_attempts", "triage_fix_patterns", "bank_account_balance_snapshots", "broker_balance_reads", "broker_catalog_assets", "broker_holding_reads", "issuer_situs_overrides", "sec_issuers", "sec_tickers",
-  "cc_bank_cupo_captures", "cc_bank_cupo_checks", "cc_bank_cupo_snapshots", "app_notifications", "display_settings", "flow_contribuciones_marks", "fintual_goal_reads", "fx_daily_yahoo_rejected", "identity_check_streaks", "ingest_documents", "ingest_runs",
+  "cc_bank_cupo_captures", "cc_bank_cupo_checks", "cc_statement_verifications", "cc_bank_cupo_snapshots", "app_notifications", "display_settings", "flow_contribuciones_marks", "fintual_goal_reads", "fx_daily_yahoo_rejected", "identity_check_streaks", "ingest_documents", "ingest_runs",
   "dashboard_clocks", "jobs", "late_document_notifications", "reminders", "store_receipt_backlog_findings", "runtime_error_signatures", "mortgage_lender_balance_reads", "pension_fund_unit_official", "latest_movement_order_snapshot_rows", "latest_movement_order_snapshots", "live_market_quotes", "mark_input_changes", "market_symbol_fetch_errors", "scheduled_job_last_runs",
   "schema_migrations", "sqlite_sequence", "sync_log_entries", "sync_source_failure_streaks", "track17_printed_carriers", "unemployment_fund_verdicts", "usage_endpoint_hourly", "usage_page_views",
 ];

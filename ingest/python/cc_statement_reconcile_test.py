@@ -586,6 +586,11 @@ class SharedSectionSumCasesTest(unittest.TestCase):
             for key, expected in case["sums"].items():
                 with self.subTest(case=case["name"], key=key):
                     self.assertAlmostEqual(sums[key], expected, places=6)
+            with self.subTest(case=case["name"], key="chain_lines"):
+                self.assertEqual(
+                    mod.chain_lines_minor(rows, currency, parse_clp, parse_usd),
+                    mod._minor(case["chain_lines"], currency),
+                )
 
     def test_document_layout_family_cases(self) -> None:
         """The table `documentLayoutFamily` asserts too (`canonicalLine.test.ts`)."""

@@ -220,6 +220,29 @@ def _parse_cuota_from_row(
     return _parse_amount_from_row(row, parse_clp, parse_usd)
 
 
+def chain_lines_minor(
+    rows: List[Dict[str, Any]],
+    currency: str,
+    parse_clp: Callable[[str], Optional[int]],
+    parse_usd: Callable[[str], Optional[float]],
+) -> int:
+    """What a statement's lines bill, signed, in its currency's coins (`statementChainLinesSum` in
+    `ccStatementImportReconcile.ts`): every counted row once, a one-shot line at its amount whatever
+    its section, a cuota line at the cuota it bills (a 00/N row and a contract summary bill nothing).
+    The successor check's operand (`cc_statement_chain.py`)."""
+    billed = 0.0
+    for row in _iter_reconcile_rows(rows, rows_layout_family(rows)):
+        if str(row.get("installment_flag") or "").lower() == "true":
+            layout = str(row.get("parser_layout") or row.get("layout") or "")
+            if _is_installment_contract_summary(str(row.get("merchant") or ""), layout):
+                continue
+            if _installment_cuota_counts_toward_operaciones(row):
+                billed += _parse_cuota_from_row(row, parse_clp, parse_usd)
+            continue
+        billed += _parse_amount_from_row(row, parse_clp, parse_usd)
+    return _minor(billed, currency)
+
+
 def sum_parsed_sections(
     rows: List[Dict[str, Any]],
     parse_clp: Callable[[str], Optional[int]],

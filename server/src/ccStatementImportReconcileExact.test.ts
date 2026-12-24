@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cardStatementLayout, readCaseFile, statementLayoutFamily, type CardStatementLayoutFamily } from "nw-tracker-contracts";
-import { sumParsedSections, type CcReconcileRow, type CcReconcileHeader } from "./ccStatementImportReconcile.js";
+import { statementChainLinesSum, sumParsedSections, type CcReconcileRow, type CcReconcileHeader } from "./ccStatementImportReconcile.js";
 import { reconcileRows } from "./test/reconcileRows.js";
 
 /**
@@ -134,6 +134,8 @@ type SectionSumCase = {
   currency: string;
   rows: { merchant: string; amount: number; cuota_amount?: number; cuota?: [number, number]; parser_layout: string }[];
   sums: Pick<ReturnType<typeof sumParsedSections>, "parsed_operaciones" | "parsed_cuotas" | "parsed_cargos_abonos" | "parsed_traspaso_nacional">;
+  /** What the lines bill, signed (`statementChainLinesSum`). */
+  chain_lines: number;
 };
 
 /** The same table is asserted by `ingest/python/cc_statement_reconcile_test.py` (`sum_parsed_sections`). */
@@ -150,5 +152,6 @@ describe("sumParsedSections (shared case table)", () => {
       nro_cuota_total: r.cuota?.[1] ?? null,
     }));
     expect(sumParsedSections(rows, c.currency, rows[0]!.family)).toMatchObject(c.sums);
+    expect(statementChainLinesSum(rows, c.currency, rows[0]!.family)).toBe(c.chain_lines);
   });
 });

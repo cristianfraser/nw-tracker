@@ -69,6 +69,8 @@ function withSameDayCopies(records: ParsedRecord[]): ParsedRecord[] {
   return records;
 }
 
+const gateResults = (...args: Parameters<typeof assertCcImportReconcilesOrThrow>) => assertCcImportReconcilesOrThrow(...args).map((e) => e.result);
+
 describe("reconcile gate: the parsed lines reproduce the printed figures", () => {
   let accountId = 0;
   beforeAll(() => {
@@ -100,7 +102,7 @@ describe("reconcile gate: the parsed lines reproduce the printed figures", () =>
   });
 
   it("imports the same statement read once", () => {
-    const results = assertCcImportReconcilesOrThrow(
+    const results = gateResults(
       accountId,
       parsedStatements(santanderRecords(DOC, PURCHASES, { monto: 100_000, operaciones: 100_000 }))
     );
@@ -209,7 +211,7 @@ describe("reconcile gate: the parsed lines reproduce the printed figures", () =>
     const doc = "vitest-lines 2036-09-22 estado de cuenta tarjeta 4242.pdf";
     const month = (r: ParsedRecord) => ({ ...r, statement_date: "22/09/2036", period_from: "23/08/2036", period_to: "22/09/2036", transaction_date: r.transaction_date!.replace("/07/", "/09/"), statement_monto_facturado: "0" });
     const once = santanderRecords(doc, [["TIENDA UNO", 10_000]], { monto: 0, operaciones: 10_000 }).map(month);
-    const results = assertCcImportReconcilesOrThrow(accountId, parsedStatements(once));
+    const results = gateResults(accountId, parsedStatements(once));
     expect(results[0]!.checks.find((c) => c.code === "operaciones_lines")?.ok).toBe(true);
     expect(results[0]!.unverified_reason).toBeNull();
     const twice = santanderRecords(doc, [["TIENDA UNO", 10_000], ["TIENDA DOS", 2_000]], { monto: 0, operaciones: 10_000 }).map(month);
@@ -228,7 +230,7 @@ describe("reconcile gate: the parsed lines reproduce the printed figures", () =>
       ["IMPTO. DECRETO LEY 3475", 300],
       ["MONTO CANCELADO", -50_000, "compact_payment_abono"],
     ];
-    const results = assertCcImportReconcilesOrThrow(
+    const results = gateResults(
       accountId,
       parsedStatements(
         santanderRecords("vitest-lines 2036-08-22 estado de cuenta tarjeta 4242.pdf", lines, {
@@ -412,7 +414,7 @@ describe("reconcile gate: an international statement with cuota lines", () => {
       const id = createTempCardMaster({ issuer, last4, key: `vitest-intl-cuotas-${issuer}` });
       cards.push(id);
       const doc = `vitest-intl-cuotas ${issuer} 2036-07-22 estado de cuenta tarjeta usd ${last4}.pdf`;
-      const results = assertCcImportReconcilesOrThrow(id, parsedStatements(internationalRecords(doc, "10", "40,25")));
+      const results = gateResults(id, parsedStatements(internationalRecords(doc, "10", "40,25")));
       expect(results).toHaveLength(1);
       expect(results[0]).toMatchObject({ ok: true, currency: "usd", unverified_reason: null });
       expect(results[0]!.parsed_sums).toMatchObject({ parsed_operaciones: 40.25, parsed_cuotas: 25 });

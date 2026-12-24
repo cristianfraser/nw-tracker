@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CARD_PARSED_STATEMENT_COLUMNS } from "nw-tracker-contracts";
-import { canonicalStatementsPayload, checkedParsedRows, readParsedStatementsCsv } from "./parsedStatements.js";
+import { canonicalStatementsPayload, checkedParsedRows, readParsedStatementsCsv, unverifiedStatementNotices } from "./parsedStatements.js";
 
 function csvFile(text: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vitest-parsed-statements-"));
@@ -52,5 +52,31 @@ describe("canonicalStatementsPayload", () => {
       ["card_purchase", 1234],
       ["card_payment", -500],
     ]);
+  });
+});
+
+describe("unverifiedStatementNotices", () => {
+  it("keys each standing unverified statement by its card, currency and billing month", () => {
+    const account = {
+      account_id: 7,
+      label: "Vitest card",
+      statements_unchanged: 2,
+      statements_imported: 0,
+      lines_inserted: 0,
+      lines_restated: 0,
+      lines_skipped_duplicate: 0,
+      lines_skipped_installment_overlap: 0,
+      purchase_upserts: 0,
+      payment_upserts: 0,
+      removed_without_pair: [],
+      unverified_lines: [],
+    };
+    const standing = [
+      { statement: "a.pdf", card_last4: "0001", currency: "usd", billing_month: "2036-03", reason: "the statement prints no total" },
+      { statement: "b.pdf", card_last4: null, currency: "clp", billing_month: "2036-04", reason: "the statement prints no total" },
+    ];
+    const notices = unverifiedStatementNotices({ applied: true, report: [], problems: [], accounts: [{ ...account, unverified_standing: standing }, account] });
+    expect(notices.map((n) => n.subject)).toEqual(["0001-usd-203603", "account7-clp-203604"]);
+    expect(notices[0]!.text).toBe("Vitest card: a.pdf (USD 2036-03) is not verified — the statement prints no total");
   });
 });

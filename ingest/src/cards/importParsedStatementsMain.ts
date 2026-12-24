@@ -10,14 +10,16 @@
  * Exit status: non-zero when the server refuses the import (a reconcile gate, a line no card
  * account takes) or is not reachable; the server's reasons go to the run step's problems.
  * Statements imported with lines no printed figure verified are listed in the report
- * («imported unverified»).
+ * («imported unverified»). Every statement on file that no check has verified (a printed total, the
+ * feed's close, its successor's opening balance) is a keyed notice of its own, which ends when a
+ * later import verifies it.
  */
 import path from "node:path";
 import { cardStatementKind, type CardStatementsApplyDetails } from "nw-tracker-contracts";
 import { resolveCfraserDir } from "../paths.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
-import { reportStepResult } from "../stepResult.js";
-import { canonicalStatementsPayload, readParsedStatementsCsv } from "./parsedStatements.js";
+import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
+import { canonicalStatementsPayload, readParsedStatementsCsv, unverifiedStatementNotices } from "./parsedStatements.js";
 
 const dryRun = process.argv.includes("--dry-run");
 const csvArg = process.argv.find((a) => a.startsWith("--csv="))?.slice("--csv=".length);
@@ -49,6 +51,8 @@ async function main(): Promise<number> {
   for (const line of details.report) console.log(line);
   for (const problem of details.problems) console.error(`# FAIL: ${problem}`);
   if (details.problems.length > 0) reportStepResult({ problems: details.problems });
+  // Only an import that wrote judged the statements on file.
+  if (details.applied) reportKeyedNotices("card-statement-unverified", unverifiedStatementNotices(details));
   return details.problems.length > 0 ? 1 : 0;
 }
 
