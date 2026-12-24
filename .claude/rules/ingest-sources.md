@@ -285,8 +285,9 @@ paths:
   - The monthly check against feriados.cl reports a difference and never changes a holiday.
   - `calendar/holidaysOn.ts` is the one reader of a day's holidays; which calendars show is `person_holiday_calendars`.
     The demo's NYSE days are a committed fixture (`demoData/nyseHolidays.json`): regenerate it when its window moves.
-- **`calendar.sessions`: the exchanges' sessions from `exchange_calendars`**, in the same weekly read. The NYSE's closed
-  weekdays must equal its holidays on file, from the other library; a disagreement writes nothing.
+- **`calendar.sessions`: the exchanges' sessions from `exchange_calendars`**, a step of its own after the holidays
+  (`fetch:market-sessions`), so neither read fails the other. The NYSE's closed weekdays must equal its holidays on
+  file, from the other library; a disagreement writes nothing.
 - **`card.promotions`: the bank's «cuotas sin interés» promotion**, a calendar fact, never money.
   - It is read once a day, and again once the stored promotion has ended, from one page only. It has its own Chrome
     profile and waits for both bank units, so its Chrome never runs beside a bank session's.

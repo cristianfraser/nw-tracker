@@ -30,6 +30,7 @@
     "track:shipments": "tsx src/carriers/trackShipmentsMain.ts",
     "fetch:santander-promos": "tsx src/santanderPromos/fetchMain.ts",
     "fetch:holiday-calendars": "tsx src/holidays/fetchMain.ts",
+    "fetch:market-sessions": "tsx src/holidays/sessionsMain.ts",
     "fetch:fintual-catalog": "tsx src/fintual/catalogMain.ts",
     "fetch:fintual-session": "tsx src/fintual/sessionMain.ts",
     "fetch:sec-issuers": "tsx src/sec/secIssuersMain.ts",

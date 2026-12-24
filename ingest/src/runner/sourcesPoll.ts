@@ -555,10 +555,12 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
       }
     });
 
-    // The holiday calendars (library read at most once a week, the reference check once a month): no
-    // browser, no dependency; its own failure is badged like any step.
+    // The holiday calendars, then the exchanges' sessions (each library read at most once a week, the
+    // reference check once a month): no browser, no dependency. Two steps, so a failure of one is
+    // badged alone and the other still runs.
     unit("holiday-calendars", [], async (y) => {
       await runAtom(y, A.holidayCalendars, dry ? "dry" : "run");
+      await runAtom(y, A.marketSessions, dry ? "dry" : "run");
     });
 
     // Fintual's asset catalog (read at most every 28 days; no browser, no dependency): the names

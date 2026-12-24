@@ -347,6 +347,8 @@ export const ATOMS = {
   santanderPromos: defineAtom({ id: "santander-promos", script: "fetch:santander-promos", resource: "portal:santander-promos", timeoutMs: PORTAL_STEP_TIMEOUT_MS, failure: "log" }, runDry(HOURLY, SANTANDER_PROMOS_STEP_LABEL)),
   /** The holiday calendars: the libraries read at most weekly, feriados.cl checked monthly (docs/holiday-calendars-plan.md). */
   holidayCalendars: defineAtom({ id: "holiday-calendars", script: "fetch:holiday-calendars", resource: "server" }, runDry(DAILY, "Holiday calendars")),
+  /** The exchanges' sessions, read at most weekly, after the holidays the server holds the NYSE's closed days to (`holidays/sessionsMain.ts`). */
+  marketSessions: defineAtom({ id: "market-sessions", script: "fetch:market-sessions", resource: "server" }, runDry(DAILY, "Market sessions")),
   /** Fintual's whole asset catalog, read at most every 28 days: the names a broker mail resolves by when no positions read has them (`fintual/catalogMain.ts`). */
   fintualCatalog: defineAtom({ id: "fintual-catalog", script: "fetch:fintual-catalog", source: "fintual", resource: "http" }, runDry(DAILY, "Fintual catalog")),
   /** Who issues each US-listed security, from the SEC's EDGAR (at most 3 000 records a run, ~7 min). */

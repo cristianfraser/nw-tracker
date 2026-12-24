@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 
 MIN_LIBRARY_VERSION = (0, 110)  # keep equal to the holidays pin in pyproject.toml
+# The exit status of «the package is not installed» (`ingest/src/holidays/libraryRead.ts` reads it).
+MISSING_PACKAGE_EXIT = 3
 ELECTION_DAYS = Path(__file__).resolve().parents[1] / "data" / "chileElectionDays.json"
 
 
@@ -71,10 +73,12 @@ def main() -> int:
     try:
         import holidays
     except ImportError:
-        raise SystemExit(
+        print(
             "the `holidays` library is not installed for this Python; install it with "
-            f'`cd ingest/python && uv sync --frozen`'
+            "`cd ingest/python && uv sync --frozen`",
+            file=sys.stderr,
         )
+        raise SystemExit(MISSING_PACKAGE_EXIT)
     if tuple(int(p) for p in holidays.__version__.split(".")[:2]) < MIN_LIBRARY_VERSION:
         raise SystemExit(
             f"holidays {holidays.__version__} is too old (needs >= {MIN_LIBRARY_VERSION[0]}.{MIN_LIBRARY_VERSION[1]}: older releases lack 31 December's bank holiday); "

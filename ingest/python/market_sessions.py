@@ -20,6 +20,8 @@ from collections import Counter
 from zoneinfo import ZoneInfo
 
 MIN_LIBRARY_VERSION = (4, 13)  # keep equal to the exchange_calendars pin in pyproject.toml
+# The exit status of «the package is not installed» (`ingest/src/holidays/libraryRead.ts` reads it).
+MISSING_PACKAGE_EXIT = 3
 
 
 def hhmm(ts, tz: ZoneInfo) -> str | None:
@@ -104,7 +106,15 @@ def main() -> None:
     parser.add_argument("--through", dest="last", required=True)
     parser.add_argument("codes", nargs="+")
     args = parser.parse_args()
-    import exchange_calendars as xcals
+    try:
+        import exchange_calendars as xcals
+    except ImportError:
+        print(
+            "the `exchange_calendars` library is not installed for this Python; install it with "
+            "`cd ingest/python && uv sync --frozen`",
+            file=sys.stderr,
+        )
+        raise SystemExit(MISSING_PACKAGE_EXIT)
 
     version = tuple(int(p) for p in xcals.__version__.split(".")[:2])
     if version < MIN_LIBRARY_VERSION:

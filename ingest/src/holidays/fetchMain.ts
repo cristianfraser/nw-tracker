@@ -1,7 +1,8 @@
 /**
- * Read the holiday libraries and send the calendars as one `calendar.holidays`
- * (docs/holiday-calendars-plan.md), then the exchanges' sessions as one `calendar.sessions`
- * (`python/market_sessions.py`, the exchange_calendars library; docs/history/market-data-model-plan.md).
+ * Read the holiday library and send the calendars as one `calendar.holidays`
+ * (docs/holiday-calendars-plan.md). The exchanges' sessions are the next step, a command of its own
+ * (`sessionsMain.ts`, `fetch:market-sessions`): each has its own exit status, so a sessions read
+ * that cannot run never fails holidays that were applied.
  *
  *   npm run fetch:holiday-calendars -w nw-tracker-ingest           # nightly; reads at most once a week
  *   … -- --force                                                   # read now whatever the last read was
@@ -14,47 +15,18 @@
  * last check are in `cfraser/.holiday-calendars-state.json`.
  */
 import { chileDayOf } from "nw-tracker-contracts/formats/dates";
-import { execFile } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
-import { promisify } from "node:util";
-import {
-  holidayCalendarsKind,
-  holidayKeyOfLibraryName,
-  marketSessionsKind,
-  type HolidayCalendarCode,
-  type MarketCalendar,
-  type MarketSessionsApplyDetails,
-  type HolidayCalendarsApplyDetails,
-  type HolidayCalendarsPayload,
-} from "nw-tracker-contracts";
+import { holidayCalendarsKind, holidayKeyOfLibraryName, type HolidayCalendarCode, type HolidayCalendarsApplyDetails, type HolidayCalendarsPayload } from "nw-tracker-contracts";
 import { log } from "../log.js";
-import { resolveCfraserDir } from "../paths.js";
-import { ingestPython, pythonDir } from "../pythonEnv.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
 import { feriadosClPageUrl, parseFeriadosClPage } from "./feriadosCl.js";
+import { FROM_YEAR, READ_EVERY_DAYS, YEARS_AHEAD, readCalendarState, readWithinDays, runLibraryScript, writeCalendarState } from "./libraryRead.js";
 
-const run = promisify(execFile);
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
 const force = args.includes("--force");
 
-/** The window starts here (the app's history) and ends this many years past the current one. */
-const FROM_YEAR = 2015;
-const YEARS_AHEAD = 4;
-const READ_EVERY_DAYS = 7;
 const FERIADOS_URL_BASE = "https://www.feriados.cl";
-
-type State = { last_read_at: string | null; last_check_month: string | null };
-const stateFile = (): string => path.join(resolveCfraserDir(), ".holiday-calendars-state.json");
-
-function readState(): State {
-  if (!fs.existsSync(stateFile())) return { last_read_at: null, last_check_month: null };
-  // json-ok: this module wrote the file (below)
-  const raw = JSON.parse(fs.readFileSync(stateFile(), "utf-8")) as Partial<State>;
-  return { last_read_at: raw.last_read_at ?? null, last_check_month: raw.last_check_month ?? null };
-}
 
 /** The Chile calendar month (`YYYY-MM`) of an instant. */
 function chileMonth(at: Date): string {
@@ -65,24 +37,9 @@ type ScriptDay = { date: string; name?: string; key?: string; bank_only: boolean
 type ScriptOutput = { library_version: string; calendars: { calendar: HolidayCalendarCode; from_year: number; through_year: number; days: ScriptDay[] }[] };
 
 async function readLibrary(throughYear: number): Promise<ScriptOutput> {
-  const { stdout } = await run(ingestPython(), [path.join(pythonDir(), "holiday_calendars.py"), `--from-year=${FROM_YEAR}`, `--through-year=${throughYear}`], {
-    maxBuffer: 16 * 1024 * 1024,
-  });
+  const stdout = await runLibraryScript("holiday_calendars.py", "holidays", [`--from-year=${FROM_YEAR}`, `--through-year=${throughYear}`]);
   // json-ok: stdout of our own holiday_calendars.py
   return JSON.parse(stdout) as ScriptOutput;
-}
-
-/** The exchanges whose sessions are read (a calendar no market uses is listed by the server, never stored). */
-const SESSION_CALENDARS = ["XNYS", "XLON", "XKRX", "XTKS", "XHKG"] as const;
-
-async function readSessions(throughYear: number): Promise<{ library_version: string; calendars: MarketCalendar[] }> {
-  const { stdout } = await run(
-    ingestPython(),
-    ["-W", "ignore", path.join(pythonDir(), "market_sessions.py"), `--from=${FROM_YEAR}-01-01`, `--through=${throughYear}-12-31`, ...SESSION_CALENDARS],
-    { maxBuffer: 16 * 1024 * 1024 }
-  );
-  // json-ok: stdout of our own market_sessions.py; the client validates the payload before sending
-  return JSON.parse(stdout) as { library_version: string; calendars: MarketCalendar[] };
 }
 
 async function readReferencePages(firstYear: number): Promise<NonNullable<HolidayCalendarsPayload["monthly_check"]>> {
@@ -101,8 +58,8 @@ async function readReferencePages(firstYear: number): Promise<NonNullable<Holida
 
 async function main(): Promise<number> {
   const now = new Date();
-  const state = readState();
-  if (!force && state.last_read_at != null && now.getTime() - new Date(state.last_read_at).getTime() < READ_EVERY_DAYS * 86_400_000) {
+  const state = readCalendarState();
+  if (!force && readWithinDays(state.last_read_at, now)) {
     log(`read ${state.last_read_at}: less than ${READ_EVERY_DAYS} days ago`);
     reportStepResult({ nothing_to_do: `read less than ${READ_EVERY_DAYS} days ago` });
     return 0;
@@ -132,27 +89,11 @@ async function main(): Promise<number> {
       reportStepResult({ problems: [`CONFLICT: ${result.message ?? ""}`] });
       return 1;
     }
-    const sessions = await readSessions(year + YEARS_AHEAD);
-    const sent = await ingestClient().send(
-      marketSessionsKind,
-      { read_at: payload.read_at, library_version: sessions.library_version, calendars: sessions.calendars },
-      { channel: "api", ref: `sessions|${payload.read_at}` },
-      { dryRun }
-    );
-    const s = sent.details as MarketSessionsApplyDetails | undefined;
-    log(
-      `sessions ${sessions.library_version}: ${sent.status}; changed ${s?.changes.map((c) => `${c.market} +${c.added.length} -${c.removed.length} ~${c.retimed.length}`).join(", ") || "nothing"}` +
-        (s?.unused_calendars.length ? `; no market yet for ${s.unused_calendars.join(", ")}` : "")
-    );
-    if (sent.status === "conflict") {
-      reportStepResult({ problems: [`CONFLICT (sessions): ${sent.message ?? ""}`] });
-      return 1;
-    }
     if (!dryRun) {
-      fs.writeFileSync(stateFile(), JSON.stringify({ last_read_at: payload.read_at, last_check_month: checkDue ? month : state.last_check_month }, null, 2) + "\n");
+      writeCalendarState({ last_read_at: payload.read_at, ...(checkDue ? { last_check_month: month } : {}) });
     }
-    const changed = (d?.changes.length ?? 0) + (s?.changes.length ?? 0);
-    reportStepResult(changed === 0 ? { nothing_to_do: "no holiday or session changed" } : { inserted: changed });
+    const changed = d?.changes.length ?? 0;
+    reportStepResult(changed === 0 ? { nothing_to_do: "no holiday changed" } : { inserted: changed });
     return 0;
   } catch (err) {
     reportStepResult({ problems: [`FAILED: ${describeIngestFailure(err)}`] });
