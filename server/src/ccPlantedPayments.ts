@@ -6,7 +6,7 @@
  * leg is inert. So when the app knows of a payment before the bank lists it — a receipt mail
  * (`santanderCcPaymentReceipts.ts`), a payment entered by hand (`ccManualPayments.ts`), the PAGO
  * the facturado-financing matcher plants on a paid card (`cards/lineWrites.ts`) — it plants
- * the card's credit line in the open web-paste bucket and records it here, keyed by line, with
+ * the card's credit line in a web-paste bucket (`billingMonthForPlantedPayment`) and records it here, keyed by line, with
  * the import batch kind that planted it as `source`.
  *
  * The receipt path builds its line byte-identical to the feed's row, so the feed's one-shot key

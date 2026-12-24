@@ -587,6 +587,65 @@ describe("credit-card close evidence", () => {
     expect(previous("clp")).toEqual([["previous", "2026-09", 15_000]]);
   });
 
+  it.each(["before", "after"] as const)(
+    "a payment planted %s the statement that states it only in its header leaves no line of its own",
+    (order) => {
+      onTestFinished(pinFx("2026-08-20", "2026-10-15", 950));
+      const movements: number[] = [];
+      onTestFinished(() => {
+        db.prepare(`DELETE FROM cc_manual_payments WHERE card_account_id = ?`).run(accountId);
+        for (const id of movements) db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
+      });
+      const pay = (amount: number) => {
+        const r = recordManualCardPayment({
+          from_account_id: checkingAccountId(),
+          card_account_id: accountId,
+          amount,
+          currency: "clp",
+          paid_on: "2026-09-07",
+        });
+        movements.push(r.transfer_movement_id);
+        return r.card_line;
+      };
+      const statements = () => {
+        const clp = insertStatement({
+          source: "vitest 2026-09-24 clp.pdf",
+          date: "24/09/2026",
+          from: "25/08/2026",
+          to: "24/09/2026",
+          currency: "clp",
+          monto: 10_000,
+          nextFrom: "24/09/2026",
+          nextTo: "23/10/2026",
+        });
+        insertLine(clp, { date: "03/09/2026", merchant: "SUPERMERCADO VITEST", clp: 10_000 });
+        insertStatement({ source: "vitest 2026-09-24 usd.pdf", date: "24/09/2026", from: "25/08/2026", to: "24/09/2026", currency: "usd" });
+        return clp;
+      };
+      const stateInHeader = () =>
+        db
+          .prepare(
+            `UPDATE cc_statements SET monto_pagado_anterior_minor = -25000, monto_pagado_anterior_date = '2026-09-08'
+             WHERE account_id = ? AND source_pdf = 'vitest 2026-09-24 clp.pdf'`
+          )
+          .run(accountId);
+      if (order === "before") {
+        expect(pay(25_000)).toBe("planted");
+        importStatementOnFile(accountId, [statements()]);
+        stateInHeader();
+      } else {
+        statements();
+        stateInHeader();
+        expect(pay(25_000)).toBe("fuzzy_twin_on_file");
+      }
+      expect(merchantsIn(bucketId("2026-09"))).toEqual([]);
+      expect(merchantsIn(bucketId("2026-10"))).toEqual([]);
+      const clp = buildCcGlanceForAccount(accountId)!.sides[0]!;
+      expect(clp.used).toBe(10_000);
+      expect(clp.segments!.map((s) => [s.kind, s.billing_month, s.amount])).toEqual([["previous", "2026-09", 10_000]]);
+    }
+  );
+
   it("builds the glance on a close day whose next cycle holds more credit than purchases", () => {
     vi.setSystemTime(new Date("2026-09-25T00:30:00Z")); // 21:30 Chile on the 24/09 close day
     const restoreFx = pinFx("2026-08-20", "2026-10-15", 950);

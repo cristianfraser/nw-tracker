@@ -29,7 +29,8 @@
  *     type; nearest day first; then a peso row a statement line already holds (same day, amount and
  *     merchant: the old fuzzy duplicate) is a `statement_line` skip, and so is a planted payment whose
  *     payment line a statement on file already holds, under any wording (one line, one payment: the
- *     card's other payments of that money take their lines first);
+ *     card's other payments of that money take their lines first), or whose payment it states only in
+ *     its header (`statement_header`);
  *  4. a planted charge's later listing (`planted_charge` skip; the planted line stays as planted), a
  *     standing annulment the row re-lists (the row is inserted and settles it), a cuota plan on
  *     file whose facts the row repeats (`plan_on_file` skip; only a plan whose own line no row of this
@@ -160,6 +161,11 @@ export type ListingLinePlanInput = {
    * has, or will have, a payment line of its own, so a statement line it fits is not the row's.
    */
   other_payments: readonly ListingPlanPayment[];
+  /**
+   * The payments the card's statements print only in their header, with no line of their own (pass
+   * 3c): a planted payment one of them states is on file, though no line holds it.
+   */
+  header_payments: readonly ListingPlanPayment[];
   /** A hand paste: a row cut at 15 characters never restates a line holding the full name. */
   paste: boolean;
   /**
@@ -195,6 +201,8 @@ export type ListingRestateRule = "exact_key" | "plan_line" | "reworded" | "plant
 export type ListingSkipReason =
   | "repeat"
   | "statement_line"
+  /** A payment being planted that a statement on file states in its header, on no line. */
+  | "statement_header"
   | "plan_on_file"
   | "planted_charge"
   | "paste_cut_of_fuller"
@@ -465,25 +473,33 @@ export function planListingLines(input: ListingLinePlanInput): ListingLinePlan {
   // 3c. A payment being planted that a statement on file already bills (it arrived before the receipt
   // or the hand entry): the same rule that settles a planted line when the statement comes after.
   // A payment line is one payment: the card's other payments of that money take theirs first, in
-  // payment order (a line still in a listing bucket before a statement's), and a row takes a
-  // statement line only among those left.
+  // payment order (a line still in a listing bucket before a statement's, then a header that
+  // prints its payment on no line), and a row takes a statement's line or header only among those left.
   const paymentLineFits = (l: ListingPlanFileLine, p: ListingPlanPayment): boolean =>
     !claimed.has(l.id) && l.date != null && (l.role === "planted_payment" || (l.role === "credit" && isPaymentLikeCreditMerchant(l.merchant))) &&
     plantedPaymentFits(p, { currency: l.currency, amount: -l.amount, date: l.date });
-  const earliestPaymentLine = (p: ListingPlanPayment, taken: ReadonlySet<number>, sources: readonly ListingPlanFileLine["source"][]) =>
+  type PaymentHolder = ListingPlanFileLine | ListingPlanPayment;
+  const isLine = (h: PaymentHolder): h is ListingPlanFileLine => "id" in h;
+  const paymentHolder = (p: ListingPlanPayment, taken: ReadonlySet<PaymentHolder>, sources: readonly ListingPlanFileLine["source"][]): PaymentHolder | undefined =>
     input.lines
-      .filter((l) => !taken.has(l.id) && sources.includes(l.source) && paymentLineFits(l, p))
-      .sort((a, b) => sources.indexOf(a.source) - sources.indexOf(b.source) || a.date!.localeCompare(b.date!) || a.id - b.id)[0];
+      .filter((l) => !taken.has(l) && sources.includes(l.source) && paymentLineFits(l, p))
+      .sort((a, b) => sources.indexOf(a.source) - sources.indexOf(b.source) || a.date!.localeCompare(b.date!) || a.id - b.id)[0] ??
+    input.header_payments
+      .filter((h) => !taken.has(h) && plantedPaymentFits(p, { currency: h.currency, amount: h.amount, date: h.paid_on }))
+      .sort((a, b) => a.paid_on.localeCompare(b.paid_on))[0];
   const plantedRows = input.rows.filter((r) => !input.restates && fuzzyFree(r) && r.role === "credit" && r.payment_like);
   if (plantedRows.length > 0) {
-    const heldByOthers = new Set<number>();
+    const taken = new Set<PaymentHolder>();
     for (const p of [...input.other_payments].sort((a, b) => a.paid_on.localeCompare(b.paid_on))) {
-      const line = earliestPaymentLine(p, heldByOthers, ["listing", "statement"]);
-      if (line) heldByOthers.add(line.id);
+      const holder = paymentHolder(p, taken, ["listing", "statement"]);
+      if (holder) taken.add(holder);
     }
     for (const r of plantedRows) {
-      const hit = earliestPaymentLine({ currency: r.currency, amount: -r.amount, paid_on: r.date }, heldByOthers, ["statement"]);
-      if (hit) skip(r, "statement_line", hit.id);
+      const holder = paymentHolder({ currency: r.currency, amount: -r.amount, paid_on: r.date }, taken, ["statement"]);
+      if (!holder) continue;
+      taken.add(holder);
+      if (isLine(holder)) skip(r, "statement_line", holder.id);
+      else skip(r, "statement_header", null);
     }
   }
 
