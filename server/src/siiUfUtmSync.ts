@@ -14,7 +14,7 @@
  * nothing: a table that holds any row only asks for its newest year onward.
  */
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
-import { parseChileanNumber } from "./chileanNumber.js";
+import { parseChileanNumber } from "nw-tracker-contracts";
 import type { ChileWallClock } from "./chileDate.js";
 import { fetchOutboundText } from "./outboundFetch.js";
 import { isSbifUfStale, isSbifUtmStale, sbifMonthlyPublicationEndYmd, type YearMonthParts } from "./sbifMonthlyPublication.js";

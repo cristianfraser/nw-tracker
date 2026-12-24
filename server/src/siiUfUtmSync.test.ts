@@ -9,6 +9,7 @@ import { SPANISH_MONTH_NAMES } from "nw-tracker-contracts";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChileWallClock } from "./chileDate.js";
 import { db } from "./db.js";
+import { assertOnlyMarketTablesChanged, countAllTables } from "./demoData/demoMarketArtifact.js";
 import { staleSyncSources } from "./globalSyncStale.js";
 import { upsertUfRows, upsertUtmRows } from "./sbifSyncDb.js";
 import { isSiiUfStale, isSiiUtmStale, parseSiiUtmPage, syncSiiUf, syncSiiUtm } from "./siiUfUtmSync.js";
@@ -180,6 +181,16 @@ describe("the Banco Central steps' writer, over the SII's rows", () => {
       false
     );
     expect(sourcesOf("uf_daily")).toEqual({ sii: 464, bcentral: 1 });
+  });
+});
+
+describe("the demo market publish, which loads the UF and the UTM with these writers", () => {
+  it("accepts the sources they record beside the rates", () => {
+    const before = countAllTables(db);
+    upsertUfRows([{ date: "2014-01-01", clpPerUf: 23000.5 }], false);
+    upsertUtmRows([{ date: "2014-01-01", utmClp: 41000 }], false);
+    expect(sourcesOf("uf_daily")).toEqual({ bcentral: 1 });
+    expect(() => assertOnlyMarketTablesChanged(before, countAllTables(db), ["uf_daily", "utm_daily"])).not.toThrow();
   });
 });
 
