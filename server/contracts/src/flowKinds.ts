@@ -156,9 +156,6 @@ export const LEGACY_FLOW_KIND_MAP = {
     option_buy_close: "asset_buy",
     option_expire: "option_settlement",
     option_assign: "option_settlement",
-    // The net change of a stretch of bank history no statement covers (`bank_history_gaps`): a
-    // restated balance, never income, spending or a transfer.
-    history_gap: "opening_balance",
     other: "transfer",
   },
   MortgageFlowKind: {
