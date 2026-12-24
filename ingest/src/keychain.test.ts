@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keychainStore, type SecurityRun } from "./keychain.js";
+import { keychainStore, readKeychainSecretIfPresent, type SecurityRun } from "./keychain.js";
 
 /** A `security` that keeps items in a map and records every call. */
 function fakeSecurity(opts: { readBack?: string; findStatus?: number } = {}) {
@@ -13,6 +13,7 @@ function fakeSecurity(opts: { readBack?: string; findStatus?: number } = {}) {
       items.set(`${m[1]}/${m[2]}`, Buffer.from(m[3]!, "hex").toString("utf8"));
       return { status: 0, stdout: "", stderr: "" };
     }
+    if (args[0] === "delete-generic-password") return { status: items.delete(`${args[2]}/${args[4]}`) ? 0 : 44, stdout: "", stderr: "" };
     const secret = items.get(`${args[2]}/${args[4]}`);
     if (opts.findStatus !== undefined) return { status: opts.findStatus, stdout: "", stderr: "security: the keychain is locked\nmore" };
     if (secret === undefined) return { status: 44, stdout: "", stderr: "The specified item could not be found in the keychain." };
@@ -56,5 +57,23 @@ describe("keychainStore", () => {
     expect(store.has("nw-tracker-gmail", "me@example.com")).toBe(true);
     expect(calls).toEqual([{ args: ["find-generic-password", "-s", "nw-tracker-gmail", "-a", "me@example.com"] }]);
     expect(() => keychainStore(fakeSecurity({ findStatus: 36 }).run).has("nw-tracker-gmail", "me@example.com")).toThrow(/could not be looked up: security: the keychain is locked$/);
+  });
+
+  it("removes an item, and leaves one that is not there", () => {
+    const { run, items } = fakeSecurity();
+    const store = keychainStore(run);
+    store.store("nw-tracker-fintual", "old@example.com", "secret");
+    store.remove("nw-tracker-fintual", "old@example.com");
+    expect(items.size).toBe(0);
+    store.remove("nw-tracker-fintual", "old@example.com");
+    expect(() => keychainStore(() => ({ status: 36, stdout: "", stderr: "locked" })).remove("nw-tracker-fintual", "me@example.com")).toThrow(/could not be removed: locked/);
+  });
+
+  it("reads a secret that may not be there yet: null for no item, a throw for a Keychain it cannot read", () => {
+    const { run } = fakeSecurity();
+    expect(readKeychainSecretIfPresent("nw-tracker-fintual-session", "cookie", run)).toBeNull();
+    keychainStore(run).store("nw-tracker-fintual-session", "cookie", "value");
+    expect(readKeychainSecretIfPresent("nw-tracker-fintual-session", "cookie", run)).toBe("value");
+    expect(() => readKeychainSecretIfPresent("nw-tracker-fintual-session", "cookie", fakeSecurity({ findStatus: 36 }).run)).toThrow(/could not be read: security: the keychain is locked/);
   });
 });

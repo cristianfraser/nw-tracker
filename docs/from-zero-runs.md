@@ -37,7 +37,7 @@ What is still in the way:
 | The bank's card feed | nothing maps its contract numbers to the cards on a new install | read the mapping from the bank (run 2) |
 | Setup | `npm run setup` asks for the inboxes, the RUT and each sign-in; it was written without a Mac and has not been run on one | a first run of it on the new Mac |
 | Utility bills | no place for the service account | ask which home, once per service account |
-| Mortgage receipt mails | want the card the cuota is charged to | answered in the setup's MetLife step; off by default |
+| Mortgage receipt mails | a receipt needs the card the cuota is charged to; a mailbox without receipts needs nothing | answered in the setup's MetLife step, with the portal's sign-in on or off |
 
 Defects found and fixed:
 

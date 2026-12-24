@@ -9,7 +9,8 @@
  *
  * Token path in the login JSON: `data.attributes.token`.
  *
- * Credentials: repo-root `.env` — `FINTUAL_EMAIL`, `FINTUAL_PASSWORD`, optional `FINTUAL_COOKIE` (gitignored).
+ * Credentials: `fintualCredentials.ts` — the repo-root `.env` (`FINTUAL_EMAIL`, `FINTUAL_PASSWORD`,
+ * optional `FINTUAL_COOKIE`), else the Keychain items `npm run setup` and its Fintual sign-in keep.
  * Persisted session: `server/data/.fintual-api-session.json` — `{ email, token, updatedAt }`.
  */
 import fs from "node:fs";
@@ -19,7 +20,7 @@ import { fetchOut } from "./httpOut.js";
 import { syncFilesDir } from "./syncFilesDir.js";
 import { chileWallClockNow, type ChileWallClock } from "./chileDate.js";
 import { fintualValuationAsOfYmd } from "./fintualSyncPolicy.js";
-import { liveEnvRaw, liveEnvText } from "./config.js";
+import { fintualLoginCredentials, fintualSessionCookieValue } from "./fintualCredentials.js";
 import { FINTUAL_GOALS } from "./fintualGoals.js";
 import { loadRootDotenv } from "./rootDotenv.js";
 
@@ -128,7 +129,7 @@ export async function fetchFintualGqlDocument(
     Origin: "https://fintual.cl",
     Referer: "https://fintual.cl/f/",
   };
-  const cookie = liveEnvText("FINTUAL_COOKIE");
+  const cookie = fintualSessionCookieValue();
   if (cookie) headers.Cookie = normalizeFintualCookieInput(cookie);
   const res = await fetchFintualWithBackoff(
     FINTUAL_GQL_URL,
@@ -206,14 +207,7 @@ export function fintualGoalMapPath(): string {
 
 export function requireFintualPasswordEnv(): { email: string; password: string } {
   loadRootDotenv();
-  const email = liveEnvText("FINTUAL_EMAIL");
-  const password = liveEnvRaw("FINTUAL_PASSWORD");
-  if (!email || !password) {
-    throw new Error(
-      "Set FINTUAL_EMAIL and FINTUAL_PASSWORD in the repo-root `.env` (see `.env.example`)."
-    );
-  }
-  return { email, password };
+  return fintualLoginCredentials();
 }
 
 /** Token from `POST /api/access_tokens` — Swagger / JSON:API shape. */
@@ -308,7 +302,7 @@ export function normalizeFintualCookieInput(raw: string): string {
   return `_fintual_session_cookie=${t}`;
 }
 
-/** GET /api/goals — Swagger: `X-User-Email`, `X-User-Token`; optional `Cookie` from `FINTUAL_COOKIE` in `.env`. */
+/** GET /api/goals — Swagger: `X-User-Email`, `X-User-Token`; optional `Cookie`, the Fintual session (`fintualCredentials.ts`). */
 function goalsFetchHeaders(email: string, token: string): Record<string, string> {
   loadRootDotenv();
   const h: Record<string, string> = {
@@ -317,7 +311,7 @@ function goalsFetchHeaders(email: string, token: string): Record<string, string>
     "X-User-Email": email,
     "X-User-Token": token,
   };
-  const cookie = liveEnvText("FINTUAL_COOKIE");
+  const cookie = fintualSessionCookieValue();
   if (cookie) {
     h.Cookie = normalizeFintualCookieInput(cookie);
   }
@@ -361,9 +355,9 @@ export async function getValidFintualSession(): Promise<{ email: string; token: 
     throw new Error(
       `GET /api/goals returned HTTP ${probe.status} after successful login.\n` +
         `Headers: X-User-Email, X-User-Token (from POST /access_tokens → data.attributes.token)` +
-        `${liveEnvText("FINTUAL_COOKIE") ? ", Cookie (FINTUAL_COOKIE)" : ""}.\n` +
-        `If you see 401, set **FINTUAL_COOKIE** in \`.env\` to the \`_fintual_session_cookie\` value from the browser ` +
-        `(DevTools → Network → request headers → Cookie), then retry.\n` +
+        `${fintualSessionCookieValue() ? ", Cookie (the Fintual session)" : ""}.\n` +
+        `If you see 401, sign in again with \`npm run fetch:fintual-session -w nw-tracker-ingest\` ` +
+        `(a FINTUAL_COOKIE line in \`.env\` is read first: delete it or replace its value), then retry.\n` +
         `Response (truncated): ${probeText.slice(0, 800)}`
     );
   }

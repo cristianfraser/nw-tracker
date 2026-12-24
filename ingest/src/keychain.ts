@@ -66,10 +66,22 @@ const runSecurity: SecurityRun = (args, input) => {
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 };
 
-/** What the setup wizard does to the Keychain: ask whether an item exists, and write one. It hands no secret back. */
+/** A secret that may not be there yet: null when the Keychain holds no such item; any other failure throws. */
+export function readKeychainSecretIfPresent(service: string, account: string, run: SecurityRun = runSecurity): string | null {
+  const r = run(["find-generic-password", "-s", service, "-a", account, "-w"]);
+  if (r.status === SECURITY_ITEM_NOT_FOUND) return null;
+  if (r.status !== 0) throw new Error(`Keychain item "${service}"/"${account}" could not be read: ${r.stderr.trim().split("\n")[0] ?? ""}`);
+  const secret = r.stdout.replace(/\n$/, "");
+  if (!secret) throw new Error(`Keychain item "${service}"/"${account}" is empty.`);
+  return secret;
+}
+
+/** What the setup wizard does to the Keychain: ask whether an item exists, write one, remove one. It hands no secret back. */
 export type KeychainStore = {
   has(service: string, account: string): boolean;
   store(service: string, account: string, secret: string): void;
+  /** Delete an item; one that is not there is left so. */
+  remove(service: string, account: string): void;
 };
 
 /** A service or account name goes into a `security -i` command line: only characters that need no quoting. */
@@ -92,6 +104,12 @@ export function keychainStore(run: SecurityRun = runSecurity): KeychainStore {
       if (r.status === 0) return true;
       if (r.status === SECURITY_ITEM_NOT_FOUND) return false;
       throw new Error(`Keychain item "${service}"/"${account}" could not be looked up: ${r.stderr.trim().split("\n")[0] ?? ""}`);
+    },
+    remove(service, account) {
+      const r = run(["delete-generic-password", "-s", plainName("service", service), "-a", plainName("account", account)]);
+      if (r.status !== 0 && r.status !== SECURITY_ITEM_NOT_FOUND) {
+        throw new Error(`Keychain item "${service}"/"${account}" could not be removed: ${r.stderr.trim().split("\n")[0] ?? ""}`);
+      }
     },
     store(service, account, secret) {
       if (!secret) throw new Error("an empty secret is not stored");

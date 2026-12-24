@@ -76,9 +76,14 @@ bank, cards, brokers and funds), stores each password in the Keychain, and keeps
 source in `cfraser/setup.json`. Every source can be skipped. Run it again to change one: it shows what
 is set and never a password. The accounts are then created from the documents each source brings.
 
-**Fintual:** setup keeps its e-mail and password, but the sign-in that turns them into a session is
-not built yet. Until it is, the dollar wallet's steps need `FINTUAL_COOKIE` in `.env` (`.env.example`
-says where to copy it from), and the goals the app tracks are a table in code (`server/src/fintualGoals.ts`).
+A switch covers a site's sign-in only: with mail on, whatever a bank, broker or lender mails you is read,
+whether or not the tracker signs in to its site.
+
+**Fintual:** setup keeps its e-mail and password in the Keychain and signs in once, in a Chrome window, to
+get the session the dollar wallet's reads need; the session is kept in the Keychain too. When it expires,
+sign in again with `npm run fetch:fintual-session -w nw-tracker-ingest`. That sign-in has not been tried
+against the real site yet (`ingest/src/fintual/sessionBrowser.ts` says what is unverified). The goals the
+app tracks are a table in code (`server/src/fintualGoals.ts`).
 
 ## Running locally
 

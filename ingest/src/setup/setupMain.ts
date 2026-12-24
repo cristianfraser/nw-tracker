@@ -3,6 +3,7 @@
  * Exits 1 where it cannot run (not a Mac), 130 when the person closes it half-way: what was
  * answered until then is saved, and running it again goes on from there.
  */
+import { fintualSignInAndStore } from "../fintual/sessionBrowser.js";
 import { keychainStore } from "../keychain.js";
 import { checkMailInbox } from "./mailCheck.js";
 import { processTerminal, TerminalClosedError } from "./terminal.js";
@@ -10,7 +11,14 @@ import { runSetupWizard } from "./wizard.js";
 
 const terminal = processTerminal();
 try {
-  const outcome = await runSetupWizard({ terminal, keychain: keychainStore(), checks: { mail: checkMailInbox }, platform: process.platform });
+  const keychain = keychainStore();
+  const outcome = await runSetupWizard({
+    terminal,
+    keychain,
+    checks: { mail: checkMailInbox },
+    fintualSignIn: async (email, askCode) => void (await fintualSignInAndStore({ email, askCode, keychain })),
+    platform: process.platform,
+  });
   if (outcome === "unsupported") process.exitCode = 1;
 } catch (err) {
   if (!(err instanceof TerminalClosedError)) throw err;

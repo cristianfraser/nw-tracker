@@ -101,8 +101,8 @@ paths:
   - A portfolio liquidation looks like cash sent to a bank in the list, so every «Retiro» is opened. One that could not be
     opened blocks its read. 
 - **`broker.movements`: Fintual's dollar wallet** (`import:fintual-wallet`). No mail announces its monthly interest. Same day
-  and cents is a duplicate; another amount that day is a problem, never overwritten. An expired `FINTUAL_COOKIE` fails the
-  step.
+  and cents is a duplicate; another amount that day is a problem, never overwritten. An expired session fails the step
+  («The Fintual session»).
   - It runs after the mail imports of the same run, and in the mail poll only when Fintual mail was imported. A read taken
     before a movement's mail is in would count toward the two reads that notify a difference.
   - **When cash or shares differ, the whole wallet list is compared once** (`fintualWalletListApply.ts`) and books what the
@@ -429,7 +429,7 @@ paths:
 
 - **`mortgage.payment_receipt`: the lender's receipt for a cuota paid online** (`mortgagePaymentReceiptsApply.ts`)
   plants the charge on the card before the bank lists it («Planted charges»). The mail names no card: the feeder states
-  it from `cfraser/metlife-fetch.json`.
+  it from `cfraser/metlife-fetch.json`, read only when a receipt decodes, so a mailbox with none needs no file.
 - **`mortgage.lender_statement`: MetLife's portal** (`mortgageLenderStatementApply.ts`).
   - **A cuota on file is only cross-checked**: any difference is a conflict and nothing is written, the quote included.
   - Only the credit's last paid cuota can be written, because only its balance is stated; an earlier one waits.
@@ -448,9 +448,12 @@ paths:
 > `npm run setup` (`ingest/src/setup/`) writes `cfraser/setup.json`, the files each fetcher reads and the Keychain items.
 
 - **No `setup.json`, or a source it does not name, means on**, never off: an installation set up by hand has neither.
-- **A step that needs a source's own sign-in or config declares that source on its atom** (`Atom.source`). Without it the
-  step runs, and fails, for someone who switched the source off. A document the source mails is the mail switch's (every
-  atom that holds Gmail), so a bank left off still gets its mailed statements.
+- **A source's switch covers its site's sign-in only; everything mailed follows the mail switch**, whatever the source's
+  own says. So a step that signs in declares its source on its atom (`Atom.source`), or it runs and fails for someone
+  who switched the source off, and a mail step declares none.
+- **A mail step never calls `loadBankConfig`**, which demands what only the sign-in needs (the login name) and would fail
+  the step on an installation that reads the mail and never signs in. It reads the one value it needs
+  (`mailDocumentRut`, `metlifeReceiptCardLast4`), and only once a document that needs it has arrived.
 - **A switched-off step is a skip whose outcome says `skipped`**, with `ok` true and an empty result so the gates find
   nothing. Code that records a bank read from `ok` must look at `skipped` first: no session was opened.
 - **The switches are ingest's only.** The server still asks for a switched-off read on its own schedule and may still raise
@@ -462,6 +465,14 @@ paths:
   mailbox is checked, read-only.
 - **A secret reaches the Keychain on `security -i`'s stdin, in hexadecimal** (`keychainStore`): never an argument, never a
   file. `setup.json` holds none.
+- **The Fintual session** (`ingest/src/fintual/session.ts`): the cookie every `/gql/` read needs is kept in the Keychain
+  (`nw-tracker-fintual-session`), by a sign-in in the site's own Chrome profile; the server reads the same item, and the
+  password's (`fintualCredentials.ts`). `.env`'s `FINTUAL_COOKIE`, `FINTUAL_EMAIL` and `FINTUAL_PASSWORD` win while set.
+  - The password is sent once per run, never again: a form still shown is a failure.
+  - A visitor has the cookie too, so only an answered request proves a session.
+  - Nothing schedules the sign-in: an expired session fails the wallet step until `fetch:fintual-session` is run.
+  - Its addresses and selectors are guesses until a supervised run (`sessionBrowser.ts`, `UNVERIFIED`).
+  - The server finds the password by its service alone, so the wizard removes the old item when the e-mail changes.
 - **Ingest tests get an empty `cfraser/` unless they name one** (`vitest.fileReset.ts`), or the installation's own switches
   would decide which steps a runner test sees.
 

@@ -63,6 +63,11 @@ export function resolveSantanderPromosProfileDir(): string {
   return path.join(resolveCfraserDir(), ".santander-promos-profile");
 }
 
+/** The Chrome profile of the Fintual sign-in (`fetch:fintual-session`): it keeps the site's own session between runs. */
+export function resolveFintualProfileDir(): string {
+  return path.join(resolveCfraserDir(), ".browser-profile-fintual");
+}
+
 export function ensureDir(dir: string): string {
   fs.mkdirSync(dir, { recursive: true });
   return dir;

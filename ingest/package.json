@@ -31,6 +31,7 @@
     "fetch:santander-promos": "tsx src/santanderPromos/fetchMain.ts",
     "fetch:holiday-calendars": "tsx src/holidays/fetchMain.ts",
     "fetch:fintual-catalog": "tsx src/fintual/catalogMain.ts",
+    "fetch:fintual-session": "tsx src/fintual/sessionMain.ts",
     "fetch:sec-issuers": "tsx src/sec/secIssuersMain.ts",
     "backup:db-mail": "tsx src/backup/dbMailBackupMain.ts",
     "backup:cfraser": "tsx src/backup/cfraserBackupMain.ts",

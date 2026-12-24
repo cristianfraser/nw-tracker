@@ -6,7 +6,7 @@ import type { MailInbox } from "../email/emailConfig.js";
 import type { KeychainStore } from "../keychain.js";
 import { loadSetupConfig, saveSetupConfig } from "./setupConfig.js";
 import type { Terminal } from "./terminal.js";
-import { runSetupWizard, type MailCheckResult } from "./wizard.js";
+import { runSetupWizard, type FintualSignIn, type MailCheckResult } from "./wizard.js";
 
 const RUT = "12.345.678-5";
 
@@ -30,6 +30,7 @@ function fakeKeychain(initial: Record<string, string> = {}) {
   const items = new Map(Object.entries(initial));
   const stored: string[] = [];
   const keychain: KeychainStore = {
+    remove: (service, account) => void items.delete(`${service}/${account}`),
     has: (service, account) => items.has(`${service}/${account}`),
     store: (service, account, secret) => {
       stored.push(`${service}/${account}`);
@@ -57,13 +58,29 @@ let dir: string;
 const readJson = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
 const exists = (name: string): boolean => fs.existsSync(path.join(dir, name));
 
-async function run(answers: readonly string[], opts: { keychain?: ReturnType<typeof fakeKeychain>; checks?: ReturnType<typeof fakeChecks>; platform?: NodeJS.Platform } = {}) {
+/** A Fintual sign-in that fails with each listed message in turn, then succeeds; `code` makes it ask for one. */
+function fakeFintual(opts: { failures?: string[]; code?: boolean } = {}) {
+  const failures = [...(opts.failures ?? [])];
+  const signIns: { email: string; code: string | null }[] = [];
+  const signIn: FintualSignIn = async (email, askCode) => {
+    const failure = failures.shift();
+    if (failure !== undefined) throw new Error(failure);
+    signIns.push({ email, code: opts.code ? await askCode() : null });
+  };
+  return { signIn, signIns };
+}
+
+async function run(
+  answers: readonly string[],
+  opts: { keychain?: ReturnType<typeof fakeKeychain>; checks?: ReturnType<typeof fakeChecks>; fintual?: ReturnType<typeof fakeFintual>; platform?: NodeJS.Platform } = {}
+) {
   const t = scripted(answers);
   const k = opts.keychain ?? fakeKeychain();
   const c = opts.checks ?? fakeChecks();
-  const outcome = await runSetupWizard({ terminal: t.terminal, keychain: k.keychain, checks: c.checks, platform: opts.platform ?? "darwin" });
+  const f = opts.fintual ?? fakeFintual();
+  const outcome = await runSetupWizard({ terminal: t.terminal, keychain: k.keychain, checks: c.checks, fintualSignIn: f.signIn, platform: opts.platform ?? "darwin" });
   expect(t.left(), "every scripted answer was asked for").toBe(0);
-  return { outcome, ...t, ...k, ...c };
+  return { outcome, ...t, ...k, ...c, signIns: f.signIns };
 }
 
 /** Every login source after the mail and the RUT, declined. */
@@ -181,7 +198,7 @@ describe("npm run setup", () => {
       expect(r.questions).toHaveLength(1);
       expect(r.text()).toMatch(/Mail inboxes: on: me@example\.com \(Gmail, password stored\)/);
       expect(r.text()).toMatch(/Banco Santander: on: 12345678-5, password stored/);
-      expect(r.text()).toMatch(/Racional: off/);
+      expect(r.text()).toMatch(/Racional: sign-in off/);
       expect(r.text()).toMatch(/Lider BCI card: not set up yet/);
       expect(r.text()).not.toMatch(/stored-(mail|bank)-secret/);
       expect(r.stored).toEqual([]);
@@ -207,7 +224,8 @@ describe("npm run setup", () => {
     });
 
     it("switches a source off, keeps an inbox, and asks MetLife for the card", async () => {
-      const r = await run(["3", "n", "1", "", "k", "", "10", "y", "12a4", "1234", "metlife clave", ""], { keychain: stored() });
+      const r = await run(["3", "n", "1", "", "k", "", "10", "y", "12a4", "1234", "y", "metlife clave", ""], { keychain: stored() });
+      expect(r.text()).toMatch(/Banco Santander: the tracker will not sign in there\. What it mails you is still read with your mail\./);
       expect(loadSetupConfig()?.sources).toMatchObject({ mail: { enabled: true }, santander: { enabled: false }, metlife: { enabled: true } });
       expect(r.text()).toMatch(/Four digits/);
       expect(readJson("metlife-fetch.json")).toEqual({ rut: RUT, paid_with_card_last4: "1234", keychain_service: "nw-tracker-metlife" });
@@ -217,12 +235,42 @@ describe("npm run setup", () => {
       expect(r.stored).toEqual([`nw-tracker-metlife/${RUT}`]);
     });
 
-    it("Fintual: keeps the e-mail and the password, and says the sign-in is not built", async () => {
-      const r = await run(["5", "y", "me@example.com", "fintual pass", ""], { keychain: stored() });
+    it("MetLife: the receipt mails get their card with the portal's sign-in left off", async () => {
+      const r = await run(["10", "y", "1234", "n", ""], { keychain: stored() });
+      expect(loadSetupConfig()?.sources).toMatchObject({ metlife: { enabled: false } });
+      // The card alone: the receipts' reader asks for nothing else of this file.
+      expect(readJson("metlife-fetch.json")).toEqual({ paid_with_card_last4: "1234", keychain_service: "nw-tracker-metlife" });
+      expect(r.text()).toMatch(/payment receipts MetLife mails you are read with your mail/);
+      expect(r.stored).toEqual([]);
+      // No mortgage there: nothing more is asked, and the card on file stays.
+      const none = await run(["10", "n", ""], { keychain: stored() });
+      expect(none.questions.filter((q) => /sign in to MetLife/.test(q))).toEqual([]);
+    });
+
+    it("Fintual: keeps the e-mail and the password, signs in and gives the code typed here", async () => {
+      const r = await run(["5", "y", "me@example.com", "fintual pass", "", "123456", ""], { keychain: stored(), fintual: fakeFintual({ code: true }) });
       expect(loadSetupConfig()).toMatchObject({ fintual: { email: "me@example.com" }, sources: { fintual: { enabled: true } } });
       expect(r.items.get("nw-tracker-fintual/me@example.com")).toBe("fintual pass");
-      expect(r.text()).toMatch(/NOT DONE YET/);
+      expect(r.signIns).toEqual([{ email: "me@example.com", code: "123456" }]);
+      expect(r.text()).toMatch(/Signed in: the session is kept in the Keychain/);
       expect(r.text()).not.toMatch(/fintual pass/);
+    });
+
+    it("Fintual: a sign-in that does not finish is explained, and tried again only when asked", async () => {
+      const failed = fakeFintual({ failures: ["the sign-in form is still shown"] });
+      const r = await run(["5", "y", "me@example.com", "fintual pass", "y", "n", ""], { keychain: stored(), fintual: failed });
+      expect(r.text()).toMatch(/The sign-in did not finish: the sign-in form is still shown/);
+      expect(r.text()).toMatch(/Do it later with: npm run fetch:fintual-session -w nw-tracker-ingest/);
+      expect(r.signIns).toEqual([]);
+      expect(loadSetupConfig()?.sources).toMatchObject({ fintual: { enabled: true } });
+      const retried = await run(["5", "y", "", "", "y", "y", ""], { keychain: r, fintual: fakeFintual({ failures: ["once"] }) });
+      expect(retried.signIns).toEqual([{ email: "me@example.com", code: null }]);
+    });
+
+    it("Fintual: a changed e-mail leaves one password item, the new address's", async () => {
+      const first = await run(["5", "y", "old@example.com", "old pass", "n", ""], { keychain: stored() });
+      const r = await run(["5", "y", "me@example.com", "new pass", "n", ""], { keychain: first });
+      expect([...r.items.keys()].filter((k) => k.startsWith("nw-tracker-fintual/"))).toEqual(["nw-tracker-fintual/me@example.com"]);
     });
   });
 });

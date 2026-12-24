@@ -15,10 +15,11 @@ import fs from "node:fs";
 import { z } from "zod";
 import { normalizeRut, rutVerifierHolds } from "nw-tracker-contracts/formats/identifiers";
 import { loadMailInboxes, mailInboxesConfigPath, mailInboxOf, saveMailInboxes, type MailInbox, type MailProvider } from "../email/emailConfig.js";
+import { FINTUAL_KEYCHAIN_SERVICE } from "../fintual/session.js";
 import type { KeychainStore } from "../keychain.js";
 import { fetchFileText, fetchKeychainService, writeFetchFile, type FetchFileName } from "./fetchFiles.js";
 import { loadSetupConfig, saveSetupConfig, type SetupConfig, type SourceId } from "./setupConfig.js";
-import type { Terminal } from "./terminal.js";
+import { TerminalClosedError, type Terminal } from "./terminal.js";
 
 /** Why a mailbox could not be opened: the password was refused, the server was not reached, or anything else. */
 export type MailCheckResult = { ok: true } | { ok: false; kind: "auth" | "connection" | "other"; message: string };
@@ -29,10 +30,13 @@ export type SetupChecks = {
   mail(inbox: MailInbox): Promise<MailCheckResult>;
 };
 
-export type SetupDeps = { terminal: Terminal; keychain: KeychainStore; checks: SetupChecks; platform: NodeJS.Platform };
+/**
+ * Sign in to Fintual as `email` with the stored password and keep the session (`fetch:fintual-session`).
+ * `askCode` asks the person for a one-time code. It rejects when the sign-in does not finish.
+ */
+export type FintualSignIn = (email: string, askCode: () => Promise<string>) => Promise<void>;
 
-/** The Keychain service of the Fintual password (account: the sign-in e-mail). */
-export const FINTUAL_KEYCHAIN_SERVICE = "nw-tracker-fintual";
+export type SetupDeps = { terminal: Terminal; keychain: KeychainStore; checks: SetupChecks; fintualSignIn: FintualSignIn; platform: NodeJS.Platform };
 
 /** Every file that carries the RUT: the PDF passwords and the sign-ins are derived from the one a source's own file holds. */
 const RUT_FILES: readonly FetchFileName[] = ["santander", "lider", "afp-uno", "afc", "buk", "metlife"];
@@ -282,9 +286,30 @@ type LoginSource = {
   /** What the password is called at that site. */
   password: string;
   emailQuestion?: string;
-  /** MetLife: the card its cuota is charged to (the receipt mail does not say). */
+  /** MetLife: first ask whether there is a mortgage, and the card its cuota is charged to (`askMortgageCard`). */
   asksCardLast4?: boolean;
 };
+
+/** What switching a site off leaves on: a switch covers the site's sign-in, the mail switch everything mailed. */
+const mailStillRead = (ctx: Ctx): string => (switchOf(ctx, "mail") === false ? "" : " What it mails you is still read with your mail.");
+
+/**
+ * MetLife's payment receipts come by mail and are read with it, whatever the portal's switch says;
+ * they do not name the card the payment is charged to, so it is asked here. False: no mortgage there.
+ */
+async function askMortgageCard(ctx: Ctx, source: LoginSource["id"]): Promise<boolean> {
+  const t = ctx.terminal;
+  const onFile = fetchFileText(source, "paid_with_card_last4");
+  if (!(await yesNo(t, "Do you have a mortgage with MetLife?", onFile !== null || switchOf(ctx, source) === true))) {
+    setSwitch(ctx, source, false);
+    t.say("MetLife is off.");
+    return false;
+  }
+  const last4 = await askText(t, "Last 4 digits of the card the mortgage payment is charged to", onFile, (value) => (/^\d{4}$/.test(value) ? null : "Four digits, please."));
+  writeFetchFile(source, { paid_with_card_last4: last4 });
+  t.say(switchOf(ctx, "mail") === false ? "Saved." : "Saved: the payment receipts MetLife mails you are read with your mail.");
+  return true;
+}
 
 /** The file's sign-in name: also the Keychain account of the password. */
 const loginAccount = (source: LoginSource): string | null => fetchFileText(source.id, source.identifier);
@@ -294,7 +319,7 @@ function loginStep(source: LoginSource): Step {
     title: source.name,
     status(ctx) {
       const enabled = switchOf(ctx, source.id);
-      if (enabled === false) return "off";
+      if (enabled === false) return "sign-in off";
       const account = loginAccount(source);
       if (enabled === undefined) return account ? `found (${account}), not confirmed here yet` : "not set up yet";
       return account ? `on: ${account}, ${passwordState(ctx, fetchKeychainService(source.id), account)}` : "on, but its file is missing: run this step again";
@@ -305,9 +330,10 @@ function loginStep(source: LoginSource): Step {
       const before = loginAccount(source);
       // Not decided here yet: a password already in the Keychain means it was set up by hand.
       const fallback = switchOf(ctx, source.id) ?? (before !== null && ctx.keychain.has(fetchKeychainService(source.id), before));
+      if (source.asksCardLast4 && !(await askMortgageCard(ctx, source.id))) return;
       if (!(await yesNo(t, `Should the tracker sign in to ${source.name}?`, fallback))) {
         setSwitch(ctx, source.id, false);
-        t.say(`${source.name} is off.`);
+        t.say(`${source.name}: the tracker will not sign in there.${mailStillRead(ctx)}`);
         return;
       }
       // Every RUT file is written when the RUT is asked (Buk's too: it opens the payslip PDFs); here it is asked only if it never was.
@@ -317,12 +343,6 @@ function loginStep(source: LoginSource): Step {
         writeFetchFile(source.id, { email });
       } else if (before === null && rut !== null) {
         writeFetchFile(source.id, { rut });
-      }
-      if (source.asksCardLast4) {
-        const last4 = await askText(t, "Last 4 digits of the card the mortgage payment is charged to", fetchFileText(source.id, "paid_with_card_last4"), (value) =>
-          /^\d{4}$/.test(value) ? null : "Four digits, please."
-        );
-        writeFetchFile(source.id, { paid_with_card_last4: last4 });
       }
       const account = loginAccount(source);
       if (account === null) throw new Error(`setup: ${source.id}-fetch.json holds no ${source.identifier} after it was written`);
@@ -342,7 +362,7 @@ const fintualStep: Step = {
   title: "Fintual",
   status(ctx) {
     const enabled = switchOf(ctx, "fintual");
-    if (enabled === false) return "off";
+    if (enabled === false) return "sign-in off";
     const email = ctx.config.fintual?.email;
     if (enabled === undefined) return "not set up yet";
     return email ? `on: ${email}, ${passwordState(ctx, FINTUAL_KEYCHAIN_SERVICE, email)}` : "on, without an e-mail: run this step again";
@@ -353,22 +373,43 @@ const fintualStep: Step = {
     t.say("Signing in adds the dollar wallet's balance and interest, which no mail announces.");
     if (!(await yesNo(t, "Do you use Fintual and want the tracker to sign in to it?", switchOf(ctx, "fintual") ?? false))) {
       setSwitch(ctx, "fintual", false);
-      t.say("Fintual is off.");
+      t.say(`Fintual: the tracker will not sign in there.${mailStillRead(ctx)}`);
       return;
     }
-    const email = await askText(t, "The e-mail you sign in to Fintual with", ctx.config.fintual?.email ?? null, emailProblem);
+    const before = ctx.config.fintual?.email ?? null;
+    const email = await askText(t, "The e-mail you sign in to Fintual with", before, emailProblem);
     ctx.config.fintual = { email };
     save(ctx);
+    // The server finds the password by its service alone, so an earlier address's item must not stay beside the new one.
+    if (before !== null && before !== email) ctx.keychain.remove(FINTUAL_KEYCHAIN_SERVICE, before);
     if (!ctx.keychain.has(FINTUAL_KEYCHAIN_SERVICE, email) || (await yesNo(t, "A password is already stored. Replace it?", false))) {
       ctx.keychain.store(FINTUAL_KEYCHAIN_SERVICE, email, await askSecret(t, "Your Fintual password"));
       t.say("Stored in the Keychain.");
     }
     setSwitch(ctx, "fintual", true);
-    t.say("Fintual is on, and its e-mail and password are kept.");
-    t.say("NOT DONE YET: the sign-in that turns them into a session is not built. Until it is, the");
-    t.say("wallet steps need the session cookie copied by hand into the .env file (README, «Fintual»).");
+    t.say("Fintual is on.");
+    t.say("Its dollar wallet is read with a session, which a sign-in in a Chrome window gets: the tracker");
+    t.say("types your e-mail and password there once, and asks you here for a code if Fintual sends one.");
+    for (;;) {
+      if (!(await yesNo(t, "Sign in to Fintual now?", true))) {
+        t.say(`Not signed in. Do it later with: ${FINTUAL_SESSION_COMMAND}`);
+        return;
+      }
+      try {
+        await ctx.fintualSignIn(email, () => t.ask("The code Fintual sent you: "));
+        t.say("Signed in: the session is kept in the Keychain.");
+        return;
+      } catch (err) {
+        if (err instanceof TerminalClosedError) throw err;
+        t.say(`The sign-in did not finish: ${err instanceof Error ? err.message : String(err)}`);
+        t.say("If the password was mistyped, run this step again and replace it before another try: a few");
+        t.say("refused sign-ins can lock the account.");
+      }
+    }
   },
 };
+
+const FINTUAL_SESSION_COMMAND = "npm run fetch:fintual-session -w nw-tracker-ingest";
 
 const RUT_ABOUT = "It signs in with your RUT.";
 
@@ -423,7 +464,7 @@ const STEPS: readonly Step[] = [
     id: "metlife",
     name: "MetLife (mortgage)",
     identifier: "rut",
-    about: [`MetLife Hipotecario: reads your mortgage's payments and balance. ${RUT_ABOUT}`, "It mails a sign-in code each time, which the tracker reads from your inbox."],
+    about: ["MetLife Hipotecario: its payment receipts come by mail. Signing in to its portal adds the", `mortgage's balance and each payment's detail. ${RUT_ABOUT} The portal mails a sign-in code each time, which the tracker reads from your inbox.`],
     password: "MetLife portal password (clave)",
     asksCardLast4: true,
   }),

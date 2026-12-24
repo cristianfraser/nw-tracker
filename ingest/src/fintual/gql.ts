@@ -1,17 +1,27 @@
 /**
- * One query to Fintual's own `/gql/` with the session cookie the server's evening Fintual poll uses
- * (`FINTUAL_COOKIE` in the root `.env`). The queries are the ones Fintual's web app sends (its
- * bundle carries their text). An HTTP error, a GraphQL error or a non-JSON answer throws.
+ * One query to Fintual's own `/gql/` with the session cookie. The queries are the ones Fintual's web
+ * app sends (its bundle carries their text). An HTTP error, a GraphQL error or a non-JSON answer throws.
+ *
+ * The cookie is the Keychain's, where `fetch:fintual-session` (`session.ts`) leaves it after signing
+ * in. `FINTUAL_COOKIE` in the root `.env`, the value once copied from a browser by hand, is read
+ * first while it is set, so an installation from before the sign-in keeps working as it is.
  */
+import { readKeychainSecretIfPresent } from "../keychain.js";
 import { loadRootDotenv } from "../rootDotenv.js";
+import { FINTUAL_COOKIE_NAME, FINTUAL_SESSION_KEYCHAIN } from "./session.js";
 
 export const FINTUAL_GQL_URL = "https://fintual.cl/gql/";
 
-export function fintualSessionCookie(): string {
+/** The `Cookie` header of a Fintual request. `stored` reads the Keychain's cookie (tests hand in a fake). */
+export function fintualSessionCookie(
+  stored: () => string | null = () => readKeychainSecretIfPresent(FINTUAL_SESSION_KEYCHAIN.service, FINTUAL_SESSION_KEYCHAIN.account)
+): string {
   loadRootDotenv();
-  const raw = process.env.FINTUAL_COOKIE?.trim().replace(/^["']|["']$/g, "");
-  if (!raw) throw new Error("FINTUAL_COOKIE is not set in the root .env (the session cookie the Fintual poll uses)");
-  return raw.includes("=") ? raw : `_fintual_session_cookie=${raw}`;
+  const raw = process.env.FINTUAL_COOKIE?.trim().replace(/^["']|["']$/g, "") || stored();
+  if (!raw) {
+    throw new Error("No Fintual session: sign in with `npm run fetch:fintual-session -w nw-tracker-ingest` (it keeps the session cookie in the Keychain), or run npm run setup.");
+  }
+  return raw.includes("=") ? raw : `${FINTUAL_COOKIE_NAME}=${raw}`;
 }
 
 export async function fintualGql(
