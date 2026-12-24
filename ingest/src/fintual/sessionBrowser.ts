@@ -88,6 +88,8 @@ function browserPage(page: Page): FintualSignInPage {
   };
 }
 
+const PROBE_TIMEOUT_MS = 30_000;
+
 /**
  * A request only a signed-in session gets an answer to. UNVERIFIED: that a visitor's cookie is
  * answered with an HTTP or GraphQL error, or a null wallet, and not with a wallet.
@@ -98,6 +100,7 @@ async function probeFintualSession(cookieValue: string): Promise<boolean> {
     const data = (await fintualGql(operation, `query ${operation} { stocksWallet { id } trxClCashBalance { amountClp } }`, {}, {
       cookie: `${FINTUAL_COOKIE_NAME}=${cookieValue}`,
       referer: "https://fintual.cl/f/",
+      timeoutMs: PROBE_TIMEOUT_MS,
     })) as { stocksWallet?: unknown; trxClCashBalance?: unknown } | null;
     return data != null && (data.stocksWallet != null || data.trxClCashBalance != null);
   } catch (err) {
@@ -120,12 +123,13 @@ function mailedFintualCode(requestedAt: Date): Promise<string> {
 
 /**
  * Sign in as `email` with the password the Keychain holds and keep the session cookie there.
- * `askCode` is how a person at the terminal gives a one-time code; without it the code mail is read.
+ * `askCode` is how a person at the terminal gives a one-time code (its signal withdraws the
+ * question); without it the code mail is read.
  * The window is visible when someone is there, parked off-screen otherwise.
  */
 export async function fintualSignInAndStore(opts: {
   email: string;
-  askCode?: () => Promise<string>;
+  askCode?: (signal: AbortSignal) => Promise<string>;
   keychain?: KeychainStore;
 }): Promise<Pick<FintualSignInResult, "passwordSent">> {
   const password = readKeychainSecret(FINTUAL_KEYCHAIN_SERVICE, opts.email);
@@ -137,7 +141,8 @@ export async function fintualSignInAndStore(opts: {
       {
         page: browserPage(await firstPage(context)),
         probe: probeFintualSession,
-        code: askCode ? () => askCode() : mailedFintualCode,
+        // A mail wait that is no longer needed runs out on its own; the sign-in does not wait for it.
+        code: askCode ? (_requestedAt, signal) => askCode(signal) : mailedFintualCode,
         sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
         now: () => new Date(),
         log,

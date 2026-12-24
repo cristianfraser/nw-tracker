@@ -89,6 +89,11 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "localhost"]);
 
 /** Connect to a configured inbox (its Keychain password is read once per connector). */
 export function inboxConnector(inbox: MailInbox): SessionInbox {
+  return inboxConnectorWith(inbox, () => readKeychainSecret(inbox.keychain_service, inbox.address));
+}
+
+/** The same connection with the password from `secret`: the setup wizard checks one before storing it. */
+export function inboxConnectorWith(inbox: MailInbox, secret: () => string): SessionInbox {
   // A mail bridge on this computer (Proton's) upgrades to TLS with a certificate it signed itself;
   // nothing leaves the machine. Any other host speaks TLS from the start, its certificate checked.
   const local = LOOPBACK_HOSTS.has(inbox.host);
@@ -96,7 +101,7 @@ export function inboxConnector(inbox: MailInbox): SessionInbox {
   return {
     address: inbox.address,
     async connect() {
-      password ??= readKeychainSecret(inbox.keychain_service, inbox.address);
+      password ??= secret();
       const client = new ImapFlow({
         host: inbox.host,
         port: inbox.port,

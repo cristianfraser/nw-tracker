@@ -18,10 +18,10 @@ import { fintualSignInAndStore } from "./sessionBrowser.js";
 
 const emailArg = process.argv.slice(2).find((a) => a.startsWith("--email="))?.slice("--email=".length);
 
-async function askCode(): Promise<string> {
+async function askCode(signal: AbortSignal): Promise<string> {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   try {
-    return (await rl.question("The code Fintual sent you: ")).trim();
+    return (await rl.question("The code Fintual sent you (type it here or in the Chrome window): ", { signal })).trim();
   } finally {
     rl.close();
   }

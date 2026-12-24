@@ -2,7 +2,7 @@
  * What `npm run setup` decided (`cfraser/setup.json`): the RUT, asked once, and one on/off switch per
  * source. A leaf: the atom catalog reads the switches through it.
  *
- *   { "version": 1, "rut": "12.345.678-5", "sources": { "mail": { "enabled": true }, "racional": { "enabled": false } } }
+ *   { "version": 1, "rut": "12345678-5", "sources": { "mail": { "enabled": true }, "racional": { "enabled": false } } }
  *
  * A switch covers the steps that need that source's own sign-in or config (`Atom.source`,
  * `runner/atoms.ts`); a document the source mails is the mail source's. No file means every source

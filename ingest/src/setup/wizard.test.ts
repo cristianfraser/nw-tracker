@@ -1,15 +1,19 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { ingestRunRequestSchema } from "nw-tracker-contracts";
 import { beforeEach, describe, expect, it } from "vitest";
-import { afcLoginMethod } from "../config.js";
+import { afcLoginMethod, bankConfigExists } from "../config.js";
 import type { MailInbox } from "../email/emailConfig.js";
-import type { KeychainStore } from "../keychain.js";
+import { fakeSecurity } from "../fakeSecurity.testHelper.js";
+import { keychainStore, type KeychainStore } from "../keychain.js";
+import { runRequestedRun } from "../runner/runRequest.js";
+import type { StepRunner } from "../runner/steps.js";
 import { loadSetupConfig, saveSetupConfig, sourceSwitchedOff } from "./setupConfig.js";
 import { TerminalClosedError, type Terminal } from "./terminal.js";
 import { runSetupWizard, type FintualSignIn, type MailCheckResult } from "./wizard.js";
 
-const RUT = "12.345.678-5";
+const RUT = "12345678-5";
 
 /** A terminal that answers from a script, in order; a question past the script's end fails the test. */
 function scripted(answers: readonly string[]) {
@@ -32,7 +36,7 @@ function fakeKeychain(initial: Record<string, string> = {}) {
   const stored: string[] = [];
   const keychain: KeychainStore = {
     remove: (service, account) => void items.delete(`${service}/${account}`),
-    has: (service, account) => items.has(`${service}/${account}`),
+    storedAccount: (service, account) => (items.has(`${service}/${account}`) ? account : null),
     store: (service, account, secret) => {
       stored.push(`${service}/${account}`);
       items.set(`${service}/${account}`, secret);
@@ -44,11 +48,14 @@ function fakeKeychain(initial: Record<string, string> = {}) {
 /** A mail check that answers from a list, then passes; it records the inboxes it was asked to open. */
 function fakeChecks(results: MailCheckResult[] = []) {
   const checked: MailInbox[] = [];
+  const passwords: string[] = [];
   return {
     checked,
+    passwords,
     checks: {
-      mail: async (inbox: MailInbox): Promise<MailCheckResult> => {
+      mail: async (inbox: MailInbox, password: string): Promise<MailCheckResult> => {
         checked.push(inbox);
+        passwords.push(password);
         return results.shift() ?? { ok: true };
       },
     },
@@ -56,6 +63,11 @@ function fakeChecks(results: MailCheckResult[] = []) {
 }
 
 let dir: string;
+/** A folder with nothing set up: each first run needs its own. */
+function freshFolder(): void {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "setup-wizard-"));
+  process.env.CFRASER_CSV_DIR = dir;
+}
 const readJson = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
 const exists = (name: string): boolean => fs.existsSync(path.join(dir, name));
 
@@ -66,7 +78,7 @@ function fakeFintual(opts: { failures?: string[]; code?: boolean } = {}) {
   const signIn: FintualSignIn = async (email, askCode) => {
     const failure = failures.shift();
     if (failure !== undefined) throw new Error(failure);
-    signIns.push({ email, code: opts.code ? await askCode() : null });
+    signIns.push({ email, code: opts.code ? await askCode(new AbortController().signal) : null });
   };
   return { signIn, signIns };
 }
@@ -85,14 +97,36 @@ async function run(
   return { outcome, ...t, ...k, ...c, signIns: f.signIns };
 }
 
+/** The steps the runner reports as left out for the lender, in a sources poll of this installation. */
+async function lenderSkips(): Promise<string[]> {
+  const runner: StepRunner = {
+    steps: [],
+    note: () => {},
+    skip: () => {},
+    async step(label) {
+      const record = { label, ok: true, seconds: 0 };
+      runner.steps.push(record);
+      return { ok: true, code: 0, timedOut: false, result: {}, record };
+    },
+  };
+  const request = ingestRunRequestSchema.parse({ run_id: 1, kind: "nightly", reason: "vitest", santander_fetch: null });
+  const completion = await runRequestedRun(request, { makeRunner: () => runner, gates: { dryRun: true, parallelLanes: true, parallelBankSessions: false } });
+  return (completion.units ?? []).flatMap((u) => u.skipped ?? []).map((k) => k.reason).filter((reason) => /no MetLife credit/.test(reason));
+}
+
+/** The wizard over the real Keychain store on a `security` that matches accounts letter for letter. */
+async function runOnKeychain(answers: readonly string[], security: ReturnType<typeof fakeSecurity>) {
+  const t = scripted(answers);
+  await runSetupWizard({ terminal: t.terminal, keychain: keychainStore(security.run), checks: fakeChecks().checks, fintualSignIn: fakeFintual().signIn, platform: "darwin" });
+  expect(t.left(), "every scripted answer was asked for").toBe(0);
+  return { ...t, writes: security.calls.filter((call) => call.args[0] === "-i").length, items: [...security.items.keys()] };
+}
+
 /** Every login source after the mail and the RUT, declined. */
 const NO_TO_ALL_SITES = ["", "", "", "", "", "", "", ""];
 
 describe("npm run setup", () => {
-  beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), "setup-wizard-"));
-    process.env.CFRASER_CSV_DIR = dir;
-  });
+  beforeEach(freshFolder);
 
   it("closed half-way: what was not asked is off, not on, and shows as not set up on the next run", async () => {
     const answers = ["", "me@example.com", "", "abcd efgh ijkl mnop", "", "123456785", "y", "bank clave"];
@@ -164,10 +198,14 @@ describe("npm run setup", () => {
     expect(Object.fromEntries(r.items)).toEqual({ "nw-tracker-gmail/me@example.com": "abcdefghijklmnop", [`nw-tracker-santander/${RUT}`]: "bank clave" });
     expect(r.checked.map((i) => [i.address, i.host])).toEqual([["me@example.com", "imap.gmail.com"]]);
     // The RUT is written wherever a reader derives a PDF password or a sign-in from it, sources left off included.
-    for (const file of ["santander", "lider", "afp-uno", "afc", "buk", "metlife"]) {
+    for (const file of ["santander", "lider", "afp-uno", "afc", "buk"]) {
       expect(readJson(`${file}-fetch.json`), file).toEqual({ rut: RUT, keychain_service: `nw-tracker-${file}` });
     }
     expect(exists("racional-fetch.json")).toBe(false);
+    // No mortgage: no lender file, so the runner leaves the receipts step out.
+    expect(exists("metlife-fetch.json")).toBe(false);
+    expect(bankConfigExists("metlife")).toBe(false);
+    expect((await lenderSkips()).length).toBeGreaterThan(0);
     expect(r.text()).toMatch(/not a valid RUT/);
     expect(r.text()).toMatch(/app password/);
     expect(r.text()).not.toMatch(/abcd|mnop|bank clave/);
@@ -177,7 +215,9 @@ describe("npm run setup", () => {
 
   it("explains Proton's Bridge, and a check that fails can be tried again without typing the password again", async () => {
     const checks = fakeChecks([{ ok: false, kind: "connection", message: "connect ECONNREFUSED 127.0.0.1:1143" }]);
-    const r = await run(["y", "me@proton.me", "", "bridge password", "t", "", RUT, ...NO_TO_ALL_SITES], { checks });
+    const r = await run(["y", "me@proton.me", "bridge password", "t", "", RUT, ...NO_TO_ALL_SITES], { checks });
+    // A Proton address says its own service.
+    expect(r.questions.filter((q) => /Which service/.test(q))).toEqual([]);
     expect(r.text()).toMatch(/PAID Proton plan/);
     expect(r.text()).toMatch(/NOT the password of your Proton account/);
     expect(r.text()).toMatch(/Bridge did not answer/);
@@ -194,10 +234,34 @@ describe("npm run setup", () => {
     const r = await run(["", "not-an-address", "me@example.com", "g", "first-secret", "p", "second-secret", "d", "n", RUT, ...NO_TO_ALL_SITES], { checks: fakeChecks([refused, refused]) });
     expect(r.text()).toMatch(/does not look like an e-mail/);
     expect(r.text()).toMatch(/Gmail refused the password/);
-    expect(r.stored).toEqual(["nw-tracker-gmail/me@example.com", "nw-tracker-gmail/me@example.com"]);
+    expect(r.stored).toEqual([]);
+    expect(r.items.size).toBe(0);
+    expect(r.passwords).toEqual(["first-secret", "second-secret"]);
     expect(loadSetupConfig()?.sources.mail).toEqual({ enabled: false });
     expect(exists("email-fetch.json")).toBe(false);
     expect(r.text()).not.toMatch(/(first|second)-secret/);
+  });
+
+  it("asks which service an address is only where its domain does not say", async () => {
+    for (const address of ["me@gmail.com", "Me@GoogleMail.com", "me@protonmail.com", "me@pm.me"]) {
+      freshFolder();
+      const r = await run(["y", address, "secret", "", RUT, ...NO_TO_ALL_SITES]);
+      expect(r.questions.filter((q) => /Which service/.test(q)), address).toEqual([]);
+      expect(r.checked[0]?.provider, address).toBe(/gmail|googlemail/i.test(address) ? "gmail" : "proton");
+    }
+    freshFolder();
+    const own = await run(["y", "me@my-own-domain.example", "p", "secret", "", RUT, ...NO_TO_ALL_SITES]);
+    expect(own.checked[0]?.provider).toBe("proton");
+  });
+
+  it("takes a RUT with or without dots and stores it without", async () => {
+    for (const typed of ["12.345.678-5", "12345678-5", "123456785"]) {
+      freshFolder();
+      const r = await run(["n", typed, ...NO_TO_ALL_SITES]);
+      expect(r.questions).toContain("Your RUT, with its verifier digit (like 12345678-5): ");
+      expect(loadSetupConfig()?.rut, typed).toBe(RUT);
+      expect(readJson("santander-fetch.json"), typed).toMatchObject({ rut: RUT });
+    }
   });
 
   it("mail can be skipped whole", async () => {
@@ -212,16 +276,16 @@ describe("npm run setup", () => {
       saveSetupConfig({ version: 1, rut: RUT, sources: { mail: { enabled: true }, santander: { enabled: true }, racional: { enabled: false } } });
       fs.writeFileSync(path.join(dir, "email-fetch.json"), JSON.stringify({ inboxes: [{ address: "me@example.com" }] }));
       // Written by hand before the wizard: another spelling of the RUT, and a key the wizard does not know.
-      fs.writeFileSync(path.join(dir, "santander-fetch.json"), JSON.stringify({ rut: "12345678-5", usd_checking_account_number: "0001" }));
+      fs.writeFileSync(path.join(dir, "santander-fetch.json"), JSON.stringify({ rut: "12.345.678-5", usd_checking_account_number: "0001" }));
     });
-    const stored = () => fakeKeychain({ "nw-tracker-gmail/me@example.com": "stored-mail-secret", "nw-tracker-santander/12345678-5": "stored-bank-secret" });
+    const stored = () => fakeKeychain({ "nw-tracker-gmail/me@example.com": "stored-mail-secret", "nw-tracker-santander/12.345.678-5": "stored-bank-secret" });
 
     it("shows what is set without a secret, and Enter changes nothing", async () => {
       const before = fs.readFileSync(path.join(dir, "santander-fetch.json"), "utf8");
       const r = await run([""], { keychain: stored() });
       expect(r.questions).toHaveLength(1);
       expect(r.text()).toMatch(/Mail inboxes: on: me@example\.com \(Gmail, password stored\)/);
-      expect(r.text()).toMatch(/Banco Santander: on: 12345678-5, password stored/);
+      expect(r.text()).toMatch(/Banco Santander: on: 12\.345\.678-5, password stored/);
       expect(r.text()).toMatch(/Racional: sign-in off/);
       expect(r.text()).toMatch(/Lider BCI card: not set up yet/);
       expect(r.text()).not.toMatch(/stored-(mail|bank)-secret/);
@@ -241,9 +305,9 @@ describe("npm run setup", () => {
     it("keeps a stored password unless asked to replace it, and a file's own keys and RUT spelling", async () => {
       const r = await run(["3", "", "", "2", "", "3", "y", "y", "new clave", ""], { keychain: stored() });
       // Santander kept (Enter, Enter), the same RUT typed again, then Santander's password replaced.
-      expect(r.stored).toEqual(["nw-tracker-santander/12345678-5"]);
-      expect(r.items.get("nw-tracker-santander/12345678-5")).toBe("new clave");
-      expect(readJson("santander-fetch.json")).toEqual({ rut: "12345678-5", usd_checking_account_number: "0001" });
+      expect(r.stored).toEqual(["nw-tracker-santander/12.345.678-5"]);
+      expect(r.items.get("nw-tracker-santander/12.345.678-5")).toBe("new clave");
+      expect(readJson("santander-fetch.json")).toEqual({ rut: "12.345.678-5", usd_checking_account_number: "0001" });
       expect(readJson("lider-fetch.json")).toEqual({ rut: RUT, keychain_service: "nw-tracker-lider" });
     });
 
@@ -259,6 +323,76 @@ describe("npm run setup", () => {
       expect(r.stored).toEqual([`nw-tracker-metlife/${RUT}`]);
     });
 
+    it("MetLife: a no writes no lender file, and a changed RUT reaches one that is there", async () => {
+      await run(["10", "n", ""], { keychain: stored() });
+      expect(exists("metlife-fetch.json")).toBe(false);
+      await run(["2", "", ""], { keychain: stored() });
+      expect(exists("metlife-fetch.json")).toBe(false);
+      fs.writeFileSync(path.join(dir, "metlife-fetch.json"), JSON.stringify({ rut: RUT, paid_with_card_last4: "1234" }));
+      await run(["2", "11.111.111-1", ""], { keychain: stored() });
+      expect(readJson("metlife-fetch.json")).toMatchObject({ rut: "11111111-1", paid_with_card_last4: "1234" });
+    });
+
+    it("a mistyped mail password leaves the stored one as it was", async () => {
+      const refused: MailCheckResult = { ok: false, kind: "auth", message: "Invalid credentials" };
+      const r = await run(["1", "", "p", "typo-one", "d", "me@example.com", "", "typo-two", "d", "n", ""], { keychain: stored(), checks: fakeChecks([refused, refused]) });
+      expect(r.passwords).toEqual(["typo-one", "typo-two"]);
+      expect(r.stored).toEqual([]);
+      expect(r.items.get("nw-tracker-gmail/me@example.com")).toBe("stored-mail-secret");
+    });
+
+    it("a password is stored once, after the check passes", async () => {
+      const r = await run(["1", "", "p", "new-secret", "", ""], { keychain: stored() });
+      expect(r.passwords).toEqual(["new-secret"]);
+      expect(r.stored).toEqual(["nw-tracker-gmail/me@example.com"]);
+      expect(r.items.get("nw-tracker-gmail/me@example.com")).toBe("new-secret");
+    });
+
+    it("a refused password is stored only when the person says to keep it unchecked", async () => {
+      const refused: MailCheckResult = { ok: false, kind: "auth", message: "Invalid credentials" };
+      const r = await run(["1", "", "p", "unchecked", "k", "", ""], { keychain: stored(), checks: fakeChecks([refused]) });
+      expect(r.text()).toMatch(/store it anyway/);
+      expect(r.stored).toEqual(["nw-tracker-gmail/me@example.com"]);
+      expect(r.items.get("nw-tracker-gmail/me@example.com")).toBe("unchecked");
+    });
+
+    it("recognises an item under another capital and never writes a second one", async () => {
+      fs.writeFileSync(path.join(dir, "santander-fetch.json"), JSON.stringify({ rut: "12.345.670-K" }));
+      const bank = fakeSecurity({ items: { "nw-tracker-santander/12.345.670-k": "bank" } });
+      const kept = await runOnKeychain(["3", "y", "", ""], bank);
+      expect(kept.text()).toMatch(/password stored/);
+      expect(kept.writes).toBe(0);
+      // The file takes the item's spelling: the Python fetcher asks letter for letter.
+      expect(readJson("santander-fetch.json")).toMatchObject({ rut: "12.345.670-k" });
+      expect((await runOnKeychain(["3", "", "y", "new clave", ""], bank)).items).toEqual(["nw-tracker-santander/12.345.670-k"]);
+
+      const racional = fakeSecurity({ items: { "nw-tracker-racional/Me@Example.com": "app" } });
+      const app = await runOnKeychain(["6", "y", "me@example.com", "", ""], racional);
+      expect(app.writes).toBe(0);
+      expect(readJson("racional-fetch.json")).toMatchObject({ email: "Me@Example.com" });
+
+      const mail = fakeSecurity({ items: { "nw-tracker-gmail/Other@Example.com": "mail" } });
+      fs.rmSync(path.join(dir, "email-fetch.json"));
+      const inbox = await runOnKeychain(["1", "", "other@example.com", "", "fresh", "", ""], mail);
+      expect(inbox.items).toEqual(["nw-tracker-gmail/Other@Example.com"]);
+      expect(readJson("email-fetch.json")).toEqual({ inboxes: [{ address: "Other@Example.com", provider: "gmail" }] });
+    });
+
+    it("writes a new e-mail account in lower case", async () => {
+      const security = fakeSecurity();
+      const r = await runOnKeychain(["6", "y", "New@Example.com", "app pass", ""], security);
+      expect(r.items).toEqual(["nw-tracker-racional/new@example.com"]);
+      expect(readJson("racional-fetch.json")).toMatchObject({ email: "new@example.com" });
+    });
+
+    it("Fintual: a change of capitals only removes nothing", async () => {
+      const security = fakeSecurity({ items: { "nw-tracker-fintual/Me@Example.com": "pass" } });
+      saveSetupConfig({ version: 1, sources: {}, fintual: { email: "Me@Example.com" } });
+      const r = await runOnKeychain(["5", "y", "me@example.com", "", "n", ""], security);
+      expect(r.items).toEqual(["nw-tracker-fintual/Me@Example.com"]);
+      expect(r.writes).toBe(0);
+    });
+
     it("AFC: asks which of its two sign-ins is used, and keeps that one's password and the choice", async () => {
       const own = await run(["8", "y", "", "afc clave", ""], { keychain: stored() });
       expect(readJson("afc-fetch.json")).toEqual({ rut: RUT, login: "afc", keychain_service: "nw-tracker-afc" });
@@ -267,7 +401,7 @@ describe("npm run setup", () => {
       expect(readJson("afc-fetch.json")).toEqual({ rut: RUT, login: "clave_unica", keychain_service: "nw-tracker-afc" });
       expect(afcLoginMethod()).toBe("clave_unica");
       expect(r.items.get(`nw-tracker-clave-unica/${RUT}`)).toBe("clave unica");
-      expect(r.text()).toMatch(/AFC \(unemployment fund\): on: 12\.345\.678-5 with ClaveÚnica, password stored/);
+      expect(r.text()).toMatch(/AFC \(unemployment fund\): on: 12345678-5 with ClaveÚnica, password stored/);
       // The answer on file is the default the next time.
       const kept = await run(["8", "y", "", "", ""], { keychain: r });
       expect(kept.stored).toEqual([]);
@@ -277,8 +411,9 @@ describe("npm run setup", () => {
     it("MetLife: the receipt mails get their card with the portal's sign-in left off", async () => {
       const r = await run(["10", "y", "1234", "n", ""], { keychain: stored() });
       expect(loadSetupConfig()?.sources).toMatchObject({ metlife: { enabled: false } });
-      // The card alone: the receipts' reader asks for nothing else of this file.
-      expect(readJson("metlife-fetch.json")).toEqual({ paid_with_card_last4: "1234", keychain_service: "nw-tracker-metlife" });
+      // A yes to the mortgage writes the lender's file, and the runner then reads the receipts.
+      expect(readJson("metlife-fetch.json")).toEqual({ rut: RUT, paid_with_card_last4: "1234", keychain_service: "nw-tracker-metlife" });
+      expect(await lenderSkips()).toEqual([]);
       expect(r.text()).toMatch(/payment receipts MetLife mails you are read with your mail/);
       expect(r.stored).toEqual([]);
       // No mortgage there: nothing more is asked, and the card on file stays.

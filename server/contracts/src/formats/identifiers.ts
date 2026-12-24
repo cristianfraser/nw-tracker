@@ -50,3 +50,38 @@ export function rutVerifierHolds(raw: string | null | undefined): boolean {
 export function normalizeAccountNumber(raw: string | null | undefined): string {
   return String(raw ?? "").replace(/\D/g, "").replace(/^0+/, "");
 }
+
+/** The canonical spelling of a RUT: «12.345.678-5» or «123456785» → «12345678-5» (no dots, upper-case verifier). */
+export function formatRut(rut: string): string {
+  const n = normalizeRut(rut);
+  return `${n.slice(0, -1)}-${n.slice(-1)}`;
+}
+
+/** A sign-in name that is a RUT as people write one, its verifier holding. */
+const isRutAccount = (account: string): boolean => /^[\d.]+-?[\dkK]$/.test(account) && rutVerifierHolds(account);
+
+/**
+ * The one spelling of a sign-in name (also a Keychain account): an e-mail in lower case, a RUT
+ * as `formatRut` writes it, anything else as it is. Two names with one canonical
+ * spelling are the same account.
+ */
+export function canonicalAccount(account: string): string {
+  const value = account.trim();
+  if (value.includes("@")) return value.toLowerCase();
+  return isRutAccount(value) ? formatRut(value) : value;
+}
+
+/**
+ * The spellings an account may be on file under, the given one first: for a lookup that matches
+ * letter for letter. A RUT's are all of them; an e-mail's capitals cannot be listed, only the
+ * canonical spelling.
+ */
+export function accountSpellings(account: string): string[] {
+  const canonical = canonicalAccount(account);
+  const written = [account, canonical];
+  if (isRutAccount(canonical)) {
+    const dotted = canonical.replace(/\B(?=(\d{3})+-)/g, ".");
+    for (const form of [canonical, dotted, canonical.replace("-", "")]) written.push(form, form.toLowerCase());
+  }
+  return [...new Set(written)];
+}

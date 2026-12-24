@@ -28,7 +28,7 @@ export async function fintualGql(
   operation: string,
   query: string,
   variables: Record<string, unknown>,
-  opts: { cookie?: string; referer: string }
+  opts: { cookie?: string; referer: string; timeoutMs?: number }
 ): Promise<unknown> {
   const res = await fetch(FINTUAL_GQL_URL, {
     method: "POST",
@@ -40,6 +40,7 @@ export async function fintualGql(
       Cookie: opts.cookie ?? fintualSessionCookie(),
     },
     body: JSON.stringify({ operationName: operation, query, variables }),
+    ...(opts.timeoutMs === undefined ? {} : { signal: AbortSignal.timeout(opts.timeoutMs) }),
   });
   const text = await res.text();
   let body: { data?: unknown; errors?: unknown };

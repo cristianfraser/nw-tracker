@@ -1,28 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { securityPasswordOutput } from "nw-tracker-contracts/formats/keychainSecret";
-import { keychainSecretProblem, keychainStore, readKeychainSecret, readKeychainSecretIfPresent, type SecurityRun } from "./keychain.js";
+import { fakeSecurity } from "./fakeSecurity.testHelper.js";
+import { keychainSecretProblem, keychainStore, readKeychainItemModifiedAt, readKeychainSecret, readKeychainSecretIfPresent, type SecurityRun } from "./keychain.js";
 
-/** A `security` that keeps items in a map and records every call. */
-function fakeSecurity(opts: { readBack?: string; findStatus?: number } = {}) {
-  const calls: { args: readonly string[]; input?: string }[] = [];
-  const items = new Map<string, string>();
-  const run: SecurityRun = (args, input) => {
-    calls.push({ args, ...(input !== undefined ? { input } : {}) });
-    if (args[0] === "-i") {
-      const m = /^add-generic-password -U -s (\S+) -a (\S+) -X ([0-9a-f]+)\n$/.exec(input ?? "");
-      if (!m) return { status: 1, stdout: "", stderr: "bad command" };
-      items.set(`${m[1]}/${m[2]}`, Buffer.from(m[3]!, "hex").toString("utf8"));
-      return { status: 0, stdout: "", stderr: "" };
-    }
-    if (args[0] === "delete-generic-password") return { status: items.delete(`${args[2]}/${args[4]}`) ? 0 : 44, stdout: "", stderr: "" };
-    const secret = items.get(`${args[2]}/${args[4]}`);
-    if (opts.findStatus !== undefined) return { status: opts.findStatus, stdout: "", stderr: "security: the keychain is locked\nmore" };
-    if (secret === undefined) return { status: 44, stdout: "", stderr: "The specified item could not be found in the keychain." };
-    // As the real one: the attributes on stdout, the secret on stderr and only when asked with -g.
-    return { status: 0, stdout: "keychain: ...\n", stderr: args.includes("-g") ? securityPasswordOutput(opts.readBack ?? secret) : "" };
-  };
-  return { run, calls, items };
-}
+/** A `security` with no item, whose writes fail with `stderr`. */
+const refusingWrites = (stderr: string): SecurityRun => (args) => ({ status: args[0] === "-i" ? 1 : 44, stdout: "", stderr });
 
 describe("keychainStore", () => {
   it("writes a secret on security -i's stdin in hexadecimal, never as an argument, and reads it back", () => {
@@ -30,7 +11,7 @@ describe("keychainStore", () => {
     const secret = `p"a ss'w\\ord $`;
     keychainStore(run).store("nw-tracker-santander", "12.345.678-5", secret);
     expect(items.get("nw-tracker-santander/12.345.678-5")).toBe(secret);
-    expect(calls).toEqual([
+    expect(calls.filter((call) => call.args[0] === "-i" || call.args.includes("-g"))).toEqual([
       { args: ["-i"], input: `add-generic-password -U -s nw-tracker-santander -a 12.345.678-5 -X ${Buffer.from(secret, "utf8").toString("hex")}\n` },
       { args: ["find-generic-password", "-s", "nw-tracker-santander", "-a", "12.345.678-5", "-g"] },
     ]);
@@ -39,7 +20,7 @@ describe("keychainStore", () => {
 
   it("fails when the item does not read back as written, or security refuses the write", () => {
     expect(() => keychainStore(fakeSecurity({ readBack: "other" }).run).store("nw-tracker-gmail", "me@example.com", "secret")).toThrow(/does not read back/);
-    expect(() => keychainStore(() => ({ status: 1, stdout: "", stderr: "denied" })).store("nw-tracker-gmail", "me@example.com", "secret")).toThrow(/security -i exited 1/);
+    expect(() => keychainStore(refusingWrites("denied")).store("nw-tracker-gmail", "me@example.com", "secret")).toThrow(/security -i exited 1/);
     expect(() => keychainStore(fakeSecurity().run).store("nw-tracker-gmail", "me@example.com", "")).toThrow(/empty/);
   });
 
@@ -83,7 +64,7 @@ describe("keychainStore", () => {
 
   it("never repeats what security printed about a write: it can hold the secret in hexadecimal", () => {
     const hex = Buffer.from("secret", "utf8").toString("hex");
-    const refusing: SecurityRun = () => ({ status: 1, stdout: "", stderr: `security: unknown command "${hex}"` });
+    const refusing = refusingWrites(`security: unknown command "${hex}"`);
     let message = "";
     try {
       keychainStore(refusing).store("nw-tracker-gmail", "me@example.com", "secret");
@@ -97,19 +78,19 @@ describe("keychainStore", () => {
   it("refuses a service or account name that would need quoting in the command line", () => {
     const { run, calls } = fakeSecurity();
     expect(() => keychainStore(run).store("nw-tracker-gmail", "me@example.com -w x", "secret")).toThrow(/account/);
-    expect(() => keychainStore(run).has('nw "tracker', "me@example.com")).toThrow(/service/);
+    expect(() => keychainStore(run).storedAccount('nw "tracker', "me@example.com")).toThrow(/service/);
     expect(calls).toEqual([]);
   });
 
   it("asks whether an item exists without asking for its secret; a failure that is not «not found» throws", () => {
     const { run, calls } = fakeSecurity();
     const store = keychainStore(run);
-    expect(store.has("nw-tracker-gmail", "me@example.com")).toBe(false);
+    expect(store.storedAccount("nw-tracker-gmail", "me@example.com")).toBeNull();
     store.store("nw-tracker-gmail", "me@example.com", "secret");
     calls.length = 0;
-    expect(store.has("nw-tracker-gmail", "me@example.com")).toBe(true);
+    expect(store.storedAccount("nw-tracker-gmail", "me@example.com")).toBe("me@example.com");
     expect(calls).toEqual([{ args: ["find-generic-password", "-s", "nw-tracker-gmail", "-a", "me@example.com"] }]);
-    expect(() => keychainStore(fakeSecurity({ findStatus: 36 }).run).has("nw-tracker-gmail", "me@example.com")).toThrow(/could not be looked up: security: the keychain is locked$/);
+    expect(() => keychainStore(fakeSecurity({ findStatus: 36 }).run).storedAccount("nw-tracker-gmail", "me@example.com")).toThrow(/could not be looked up: security: the keychain is locked$/);
   });
 
   it("removes an item, and leaves one that is not there", () => {
@@ -129,5 +110,35 @@ describe("keychainStore", () => {
     expect(readKeychainSecretIfPresent("nw-tracker-fintual-session", "cookie", run)).toBe("value");
     expect(() => readKeychainSecretIfPresent("nw-tracker-fintual-session", "cookie", fakeSecurity({ findStatus: 36 }).run)).toThrow(/could not be read: security: the keychain is locked$/);
     expect(() => readKeychainSecret("nw-tracker-santander", "12.345.678-5", run)).toThrow(/not found.*\n.*npm run setup/);
+  });
+
+  it("finds an item under another spelling of the account, and writes that one instead of a second", () => {
+    for (const [onFile, asked] of [
+      ["12.345.670-k", "12.345.670-K"],
+      ["12345670K", "12.345.670-K"],
+      ["12.345.670-K", "12345670-k"],
+      ["me@example.com", "Me@Example.com"],
+    ] as const) {
+      const { run, items } = fakeSecurity({ items: { [`nw-tracker-x/${onFile}`]: "old" } });
+      const store = keychainStore(run);
+      expect(store.storedAccount("nw-tracker-x", asked), asked).toBe(onFile);
+      expect(readKeychainSecret("nw-tracker-x", asked, run), asked).toBe("old");
+      expect(readKeychainItemModifiedAt("nw-tracker-x", asked, run), asked).toEqual(new Date("2026-01-02T03:04:05Z"));
+      store.store("nw-tracker-x", asked, "new");
+      expect([...items], asked).toEqual([[`nw-tracker-x/${onFile}`, "new"]]);
+      store.remove("nw-tracker-x", asked);
+      expect(items.size, asked).toBe(0);
+    }
+  });
+
+  it("an e-mail's capitals cannot be listed: the service's first item is compared, never another account's", () => {
+    const { run, items } = fakeSecurity({ items: { "nw-tracker-gmail/Me.Name@Example.com": "mine" } });
+    const store = keychainStore(run);
+    expect(store.storedAccount("nw-tracker-gmail", "me.name@example.com")).toBe("Me.Name@Example.com");
+    expect(store.storedAccount("nw-tracker-gmail", "other@example.com")).toBeNull();
+    expect(readKeychainSecretIfPresent("nw-tracker-gmail", "other@example.com", run)).toBeNull();
+    store.store("nw-tracker-gmail", "other@example.com", "theirs");
+    expect(items.get("nw-tracker-gmail/Me.Name@Example.com")).toBe("mine");
+    expect(items.size).toBe(2);
   });
 });

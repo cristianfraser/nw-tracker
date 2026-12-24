@@ -1,10 +1,10 @@
 /**
- * The wizard's mailbox check: the connection every mail reader makes (`inboxConnector`, the
- * password from the Keychain item just stored), then the mailbox opened read-only and closed.
+ * The wizard's mailbox check: the connection every mail reader makes (`inboxConnector`'s), with
+ * the password just typed, which is not stored yet, then the mailbox opened read-only and closed.
  */
 import type { ImapFlow } from "imapflow";
 import type { MailInbox } from "../email/emailConfig.js";
-import { inboxConnector, isImapConnectionError } from "../email/imapSession.js";
+import { inboxConnectorWith, isImapConnectionError } from "../email/imapSession.js";
 import type { MailCheckResult } from "./wizard.js";
 
 /** A login the server refused: imapflow marks it, and the server's own code says the same. */
@@ -14,10 +14,10 @@ function isAuthFailure(err: unknown): boolean {
   return e.authenticationFailed === true || e.serverResponseCode === "AUTHENTICATIONFAILED";
 }
 
-export async function checkMailInbox(inbox: MailInbox): Promise<MailCheckResult> {
+export async function checkMailInbox(inbox: MailInbox, password: string): Promise<MailCheckResult> {
   let client: ImapFlow | null = null;
   try {
-    client = await inboxConnector(inbox).connect();
+    client = await inboxConnectorWith(inbox, () => password).connect();
     await client.mailboxOpen("INBOX", { readOnly: true });
     return { ok: true };
   } catch (err) {

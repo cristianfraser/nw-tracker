@@ -507,8 +507,13 @@ paths:
   prints, so one the ledger does not cover is answered as `waiting` and changes nothing: applying it would book the
   missing contributions as commission. Never make that wait a failure: it is the normal state of a mail-only installation.
 - **The RUT is written into every `<source>-fetch.json` that carries one**, sources left off included: each reader derives
-  its PDF password from its own file. A file that already holds the same RUT keeps its spelling, which is also the Keychain
-  account of that source's password.
+  its PDF password from its own file. Not MetLife's: that `metlife-fetch.json` exists is what says there is a lender
+  (the runner's skip), so only a yes to the mortgage question writes it. A file that already holds the same RUT keeps its
+  spelling.
+- **A Keychain account is matched by `canonicalAccount`** (contracts `formats/identifiers.ts`), since `security -a` is
+  letter for letter and would add a second item. The wizard writes the stored item's spelling into the file, which the
+  Python Lider reader depends on. An e-mail stored with capitals is found only as typed, or as its service's first item.
+- **The mail password is stored only after the mailbox opened with it**, or when the person keeps it unchecked.
 - **The wizard never makes a test sign-in at a bank, broker or fund**: a few wrong claves block the account. Only the
   mailbox is checked, read-only.
 - **A secret reaches the Keychain on `security -i`'s stdin, in hexadecimal** (`keychainStore`): never an argument, never a
@@ -521,6 +526,9 @@ paths:
   (`nw-tracker-fintual-session`), by a sign-in in the site's own Chrome profile; the server reads the same item, and the
   password's (`fintualCredentials.ts`). `.env`'s `FINTUAL_COOKIE`, `FINTUAL_EMAIL` and `FINTUAL_PASSWORD` win while set.
   - The password is sent once per run, never again: a form still shown is a failure.
+  - The sign-in follows what the page shows, not a list of steps: a person at the window may do any of them, so the
+    code question is withdrawn when the page moves on. A browser driver's error repeats what it typed: keep its first
+    line only.
   - A visitor has the cookie too, so only an answered request proves a session.
   - Nothing schedules the sign-in: an expired session fails the wallet step until `fetch:fintual-session` is run.
   - Its addresses and selectors are guesses until a supervised run (`sessionBrowser.ts`, `UNVERIFIED`).

@@ -11,6 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { canonicalAccount } from "nw-tracker-contracts/formats/identifiers";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
 
@@ -36,6 +37,18 @@ const configSchema = z.union([z.object({ inboxes: z.array(inboxSchema).min(1) })
 export type MailProvider = keyof typeof PROVIDERS;
 export type MailInbox = { address: string; provider: MailProvider; keychain_service: string; host: string; port: number };
 
+/** Each provider's own domains; an address on any other may be at either (a custom domain). */
+const PROVIDER_DOMAINS: Record<MailProvider, readonly string[]> = {
+  gmail: ["gmail.com", "googlemail.com"],
+  proton: ["proton.me", "protonmail.com", "pm.me"],
+};
+
+/** The provider an address says by itself, or null when only the person knows. */
+export function mailProviderOf(address: string): MailProvider | null {
+  const domain = canonicalAccount(address).split("@")[1] ?? "";
+  return (Object.keys(PROVIDER_DOMAINS) as MailProvider[]).find((provider) => PROVIDER_DOMAINS[provider].includes(domain)) ?? null;
+}
+
 /** An inbox of a provider with that provider's server and Keychain service. */
 export function mailInboxOf(address: string, provider: MailProvider): MailInbox {
   return { address, provider, ...PROVIDERS[provider] };
@@ -58,7 +71,7 @@ export function loadMailInboxes(): MailInbox[] {
     );
   }
   const inboxes: MailInbox[] = parseJsonWith(configSchema, fs.readFileSync(file, "utf8"), file);
-  const twice = inboxes.find((a, i) => inboxes.findIndex((b) => b.address.toLowerCase() === a.address.toLowerCase()) !== i);
+  const twice = inboxes.find((a, i) => inboxes.findIndex((b) => canonicalAccount(b.address) === canonicalAccount(a.address)) !== i);
   if (twice) throw new Error(`${file} lists ${twice.address} twice`);
   return inboxes;
 }
