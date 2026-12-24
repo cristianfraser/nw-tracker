@@ -522,6 +522,10 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
         if (afcFetch.overdue) args.push("--overdue");
         await runAtom(y, A.afc, "apply", ...args);
       }
+      // That read sends the mailed cartolas beside the certificate. Where the site's sign-in is off they are sent alone.
+      if (atomSwitchedOff(A.afc) === null) skipAtom(y, A.afcMailedCartolas, "apply", "the AFC read sends the mailed cartolas with its certificate");
+      else if (dry) skipAtom(y, A.afcMailedCartolas, "apply", "dry run");
+      else await runAtom(y, A.afcMailedCartolas, "apply");
     });
 
     // Payslips, when the server asks — the portal from the 1st through the 15th for last month's copy

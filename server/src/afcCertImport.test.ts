@@ -6,6 +6,7 @@ import {
   afcCartolaTrueUpNoteKey,
   afcContributionNoteKey,
   applyAfcCartolaTrueUps,
+  applyAfcStatementsAlone,
   applyAfcCertImport,
   applyAfcWithdrawalUnits,
   groupAfcContributions,
@@ -277,6 +278,33 @@ describe("AFC ledger rebuild (test DB)", () => {
       detalle: CARTOLA.detalle.map((d, i) => (i === 1 ? { ...d, amount_clp: 4000 } : d)),
     };
     expect(() => planAfcCartolaTrueUps(accountId, cartola)).toThrow(/import the certificate first/);
+  });
+
+  it("mailed statements with no certificate: a covered one is applied, an uncovered one waits and changes nothing", () => {
+    const statement = (c: AfcCartola) => ({
+      period_from: c.period_from_ymd,
+      period_to: c.period_to_ymd,
+      opening: { date: c.saldo_inicial_ymd, balance: c.saldo_inicial_clp },
+      closing: { date: c.saldo_final_ymd, balance: c.saldo_final_clp },
+      contributions: c.cotizaciones_clp,
+      other_income: c.otros_ingresos_clp,
+      gain: c.ganancia_clp,
+      total_income: c.total_ingresos_clp,
+      commissions: c.comisiones_clp,
+      other_outflows: c.otros_egresos_clp,
+      account_use: c.uso_cuenta_clp,
+      total_outflows: c.total_egresos_clp,
+      detail: c.detalle.map((d) => ({ employer: d.employer, pay_month: d.pay_month_ym, amount: d.amount_clp })),
+    });
+    // The next period, whose contributions no certificate has brought.
+    const later: AfcCartola = { ...CARTOLA, period_from_ymd: "2100-01-01", period_to_ymd: "2100-04-30", saldo_inicial_ymd: "2099-12-31", saldo_final_ymd: "2100-04-30" };
+    const rowsBefore = db.prepare(`SELECT COUNT(*) AS n FROM movements WHERE account_id = ?`).get(accountId) as { n: number };
+    const details = applyAfcStatementsAlone(accountId, [statement(CARTOLA), statement(later)]);
+    expect(details.waiting).toEqual([{ period_to: "2100-04-30", reason: expect.stringMatching(/only the certificate of contributions prints/) }]);
+    expect(details.report.join("\n")).toMatch(/unchanged\s+saldo final\s+2099-12-31/);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM movements WHERE account_id = ?`).get(accountId)).toEqual(rowsBefore);
+    // No account on the fund's series yet: every statement waits, none fails.
+    expect(applyAfcStatementsAlone(null, [statement(CARTOLA)]).waiting).toEqual([{ period_to: "2099-12-31", reason: "there is no unemployment fund account yet" }]);
   });
 
   it("a withdrawal after which the stored valuation reads 0 closes the position with exactly the cuotas held", () => {

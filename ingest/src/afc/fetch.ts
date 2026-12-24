@@ -46,8 +46,8 @@ import { decodeDataUrl } from "../wait.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { afcIsSignedIn } from "./capture.js";
 import { signInWithAfcClave } from "./login.js";
-import { parseAfcCartola, parseAfcCotizacionesCertificate, pdfTextLayout, unemploymentFundDocumentsPayload } from "./documents.js";
-import { resolveAfcCartolasDir } from "../email/afcCartolas.js";
+import { parseAfcCotizacionesCertificate, pdfTextLayout, unemploymentFundDocumentsPayload } from "./documents.js";
+import { readStagedAfcCartolas } from "./stagedCartolas.js";
 import { gotoOnceMore } from "../navigation.js";
 
 const BANK = "afc" as const;
@@ -251,10 +251,7 @@ async function readAndSend(run: SiteRun, opts: AfcFetchOptions, rut: string, cla
       failed = true;
     } else log(`AFC: the contribution for ${opts.expectedPeriod} is not credited yet (certificate ends at ${last?.period_ym ?? "—"})`);
   }
-  const cartolaFiles = fs.existsSync(resolveAfcCartolasDir())
-    ? fs.readdirSync(resolveAfcCartolasDir()).filter((f) => f.toLowerCase().endsWith(".pdf")).sort()
-    : [];
-  const cartolas = cartolaFiles.map((f) => parseAfcCartola(pdfTextLayout(path.join(resolveAfcCartolasDir(), f))));
+  const { files: cartolaFiles, cartolas } = readStagedAfcCartolas();
   log(`AFC: ${cartolas.length} cartola(s) staged${cartolaFiles.length ? ` (${cartolaFiles.join(", ")})` : ""}`);
 
   run.begin("documents-send");

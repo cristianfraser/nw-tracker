@@ -49,6 +49,7 @@
       "=== fetch Racional (skipped — no e-mail said anything moved)",
       "=== AFP UNO (apply) (skipped — the server did not ask for it tonight)",
       "=== AFC (apply) (skipped — no contribution expected and no cartola mail tonight)",
+      "=== AFC mailed cartolas (apply) (skipped — the AFC read sends the mailed cartolas with its certificate)",
       "=== import payslips (skipped — the server did not ask and no payslip mail came tonight)"
     ],
     "labels": [
@@ -99,7 +100,7 @@
       "metlife": "ran; skipped MetLife read",
       "racional": "ran; skipped fetch Racional",
       "afp-uno": "ran; skipped AFP UNO (apply)",
-      "afc": "ran; skipped AFC (apply)",
+      "afc": "ran; skipped AFC (apply); skipped AFC mailed cartolas (apply)",
       "payslips": "ran; skipped import payslips"
     },
     "result": {
@@ -173,6 +174,7 @@
       "=== fetch Racional (skipped — no e-mail said anything moved)",
       "AFP UNO: every night",
       "AFC: contribution expected",
+      "=== AFC mailed cartolas (apply) (skipped — the AFC read sends the mailed cartolas with its certificate)",
       "payslips: the 3rd"
     ],
     "labels": [
@@ -227,7 +229,8 @@
       "cfraser-backup: cfraser backup"
     ],
     "units": {
-      "racional": "ran; skipped fetch Racional"
+      "racional": "ran; skipped fetch Racional",
+      "afc": "ran; skipped AFC mailed cartolas (apply)"
     },
     "result": {
       "santander": {
@@ -300,6 +303,7 @@
       "e-mail reported new Racional activity — fetching",
       "=== AFP UNO (apply) (skipped — the server did not ask for it tonight)",
       "AFC: 1 cartola mail(s) staged tonight",
+      "=== AFC mailed cartolas (apply) (skipped — the AFC read sends the mailed cartolas with its certificate)",
       "payslips: 1 payslip mail(s) staged tonight"
     ],
     "labels": [
@@ -354,7 +358,8 @@
       "cfraser-backup: cfraser backup"
     ],
     "units": {
-      "afp-uno": "ran; skipped AFP UNO (apply)"
+      "afp-uno": "ran; skipped AFP UNO (apply)",
+      "afc": "ran; skipped AFC mailed cartolas (apply)"
     },
     "result": {
       "santander": {
@@ -429,6 +434,7 @@
       "e-mail reported new Racional activity — fetching",
       "AFP UNO: every night",
       "AFC: contribution expected",
+      "=== AFC mailed cartolas (apply) (skipped — the AFC read sends the mailed cartolas with its certificate)",
       "payslips: the 3rd; 1 payslip mail(s) staged tonight"
     ],
     "labels": [
@@ -484,7 +490,9 @@
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
     ],
-    "units": {},
+    "units": {
+      "afc": "ran; skipped AFC mailed cartolas (apply)"
+    },
     "result": {
       "santander": {
         "mode": "nightly",
@@ -556,6 +564,7 @@
       "=== fetch Racional (skipped — no e-mail said anything moved)",
       "AFP UNO: every night",
       "AFC: late",
+      "=== AFC mailed cartolas (apply) (skipped — the AFC read sends the mailed cartolas with its certificate)",
       "payslips: the 3rd"
     ],
     "labels": [
@@ -610,7 +619,8 @@
       "cfraser-backup: cfraser backup"
     ],
     "units": {
-      "racional": "ran; skipped fetch Racional"
+      "racional": "ran; skipped fetch Racional",
+      "afc": "ran; skipped AFC mailed cartolas (apply)"
     },
     "result": {
       "santander": {
@@ -679,6 +689,7 @@
       "=== fetch Racional (skipped — no e-mail said anything moved)",
       "=== AFP UNO (apply) (skipped — the server did not ask for it tonight)",
       "=== AFC (apply) (skipped — no contribution expected and no cartola mail tonight)",
+      "=== AFC mailed cartolas (apply) (skipped — the AFC read sends the mailed cartolas with its certificate)",
       "payslips: waits for its deposit"
     ],
     "labels": [
@@ -732,7 +743,7 @@
       "metlife": "ran; skipped MetLife read",
       "racional": "ran; skipped fetch Racional",
       "afp-uno": "ran; skipped AFP UNO (apply)",
-      "afc": "ran; skipped AFC (apply)"
+      "afc": "ran; skipped AFC (apply); skipped AFC mailed cartolas (apply)"
     },
     "result": {
       "santander": {
@@ -805,6 +816,7 @@
       "=== fetch Racional (skipped — no e-mail said anything moved)",
       "AFP UNO: every night",
       "AFC: contribution expected",
+      "=== AFC mailed cartolas (apply) (skipped — the AFC read sends the mailed cartolas with its certificate)",
       "payslips: the 3rd"
     ],
     "labels": [
@@ -859,7 +871,8 @@
       "cfraser-backup: cfraser backup"
     ],
     "units": {
-      "racional": "ran; skipped fetch Racional"
+      "racional": "ran; skipped fetch Racional",
+      "afc": "ran; skipped AFC mailed cartolas (apply)"
     },
     "result": {
       "santander": {
@@ -932,6 +945,7 @@
       "=== fetch Racional (skipped — no e-mail said anything moved)",
       "AFP UNO: every night",
       "AFC: contribution expected",
+      "=== AFC mailed cartolas (apply) (skipped — the AFC read sends the mailed cartolas with its certificate)",
       "payslips: the 3rd"
     ],
     "labels": [
@@ -986,7 +1000,8 @@
       "cfraser-backup: cfraser backup"
     ],
     "units": {
-      "racional": "ran; skipped fetch Racional"
+      "racional": "ran; skipped fetch Racional",
+      "afc": "ran; skipped AFC mailed cartolas (apply)"
     },
     "result": {
       "santander": {
@@ -1052,6 +1067,7 @@
       "=== fetch Racional (skipped — no e-mail said anything moved)",
       "=== AFP UNO (apply) (skipped — the server did not ask for it tonight)",
       "=== AFC (apply) (skipped — no contribution expected and no cartola mail tonight)",
+      "=== AFC mailed cartolas (apply) (skipped — the AFC read sends the mailed cartolas with its certificate)",
       "=== import payslips (skipped — the server did not ask and no payslip mail came tonight)"
     ],
     "labels": [
@@ -1102,7 +1118,7 @@
       "metlife": "ran; skipped MetLife read",
       "racional": "ran; skipped fetch Racional",
       "afp-uno": "ran; skipped AFP UNO (apply)",
-      "afc": "ran; skipped AFC (apply)",
+      "afc": "ran; skipped AFC (apply); skipped AFC mailed cartolas (apply)",
       "payslips": "ran; skipped import payslips"
     },
     "result": {
@@ -1165,6 +1181,7 @@
       "MetLife read: a receipt",
       "=== AFP UNO (apply) (skipped — dry run (asked: every night))",
       "=== AFC (apply) (skipped — dry run (asked: contribution expected))",
+      "=== AFC mailed cartolas (apply) (skipped — the AFC read sends the mailed cartolas with its certificate)",
       "=== import payslips (skipped — dry run (asked: the 3rd))"
     ],
     "labels": [
@@ -1210,7 +1227,7 @@
       "santander-session": "ran; skipped fetch Santander",
       "lider-fetch": "ran; skipped fetch Lider BCI",
       "afp-uno": "ran; skipped AFP UNO (apply)",
-      "afc": "ran; skipped AFC (apply)",
+      "afc": "ran; skipped AFC (apply); skipped AFC mailed cartolas (apply)",
       "payslips": "ran; skipped import payslips"
     },
     "result": {
@@ -1278,6 +1295,7 @@
       "e-mail reported new Racional activity — fetching",
       "AFP UNO: every night",
       "AFC: contribution expected",
+      "=== AFC mailed cartolas (apply) (skipped — the AFC read sends the mailed cartolas with its certificate)",
       "payslips: the 3rd; 1 payslip mail(s) staged tonight"
     ],
     "labels": [
@@ -1333,7 +1351,9 @@
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
     ],
-    "units": {},
+    "units": {
+      "afc": "ran; skipped AFC mailed cartolas (apply)"
+    },
     "result": {
       "santander": {
         "mode": "nightly",
@@ -1403,6 +1423,7 @@
       "track:shipments"
     ],
     "notes": [
+      "=== AFC mailed cartolas (apply) (skipped — the AFC read sends the mailed cartolas with its certificate)",
       "AFC: contribution expected",
       "AFP UNO: every night",
       "MetLife read: a receipt",
@@ -1462,7 +1483,9 @@
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
     ],
-    "units": {},
+    "units": {
+      "afc": "ran; skipped AFC mailed cartolas (apply)"
+    },
     "result": {
       "santander": {
         "mode": "nightly",
@@ -1796,12 +1819,15 @@
       "fetch:afc --apply --expect=2030-09"
     ],
     "notes": [
-      "AFC: contribution expected"
+      "AFC: contribution expected",
+      "=== AFC mailed cartolas (apply) (skipped — the AFC read sends the mailed cartolas with its certificate)"
     ],
     "labels": [
       "afc: AFC (apply)"
     ],
-    "units": {},
+    "units": {
+      "afc": "ran; skipped AFC mailed cartolas (apply)"
+    },
     "result": {
       "santander": null,
       "lider": null,
@@ -1988,11 +2014,12 @@
   "solo afc, nothing asked": {
     "calls": [],
     "notes": [
-      "=== AFC (apply) (skipped — no contribution expected and no cartola mail tonight)"
+      "=== AFC (apply) (skipped — no contribution expected and no cartola mail tonight)",
+      "=== AFC mailed cartolas (apply) (skipped — the AFC read sends the mailed cartolas with its certificate)"
     ],
     "labels": [],
     "units": {
-      "afc": "ran; skipped AFC (apply)"
+      "afc": "ran; skipped AFC (apply); skipped AFC mailed cartolas (apply)"
     },
     "result": {
       "santander": null,

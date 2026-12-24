@@ -79,6 +79,17 @@ describe("a source switched off in cfraser/setup.json", () => {
     expect(calls).toEqual(["fetch:afp-uno --apply"]);
   });
 
+  it("with the AFC's sign-in off, the cartolas the mail brought are still sent, alone", async () => {
+    const on = fakeRunner({});
+    await runSourcesPoll(on.x, FULL);
+    expect(scriptsRun(on.calls).has("import:afc-cartolas")).toBe(false);
+    switchOff("afc");
+    const off = fakeRunner({});
+    await runSourcesPoll(off.x, FULL);
+    expect(off.calls).toContain("import:afc-cartolas --apply");
+    expect(scriptsRun(off.calls).has("fetch:afc")).toBe(false);
+  });
+
   it("with no setup file, nothing is switched off", () => {
     for (const atom of ALL_ATOMS) expect(atomSwitchedOff(atom), atom.id).toBeNull();
   });
