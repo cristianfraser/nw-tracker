@@ -33,7 +33,7 @@ import { accountHasRole } from "../accountRoles.js";
 import { HeavyWork, timeHeavy, timeHeavyAsync } from "../heavyWork.js";
 import { clearCheckingLedgerAnchor, upsertCheckingLedgerAnchor } from "../checkingCartolaBalances.js";
 import { getCheckingCartolaMonths } from "../checkingCartolaMonthSummary.js";
-import { buildCheckingStatement, isCheckingPageAccount } from "../checkingStatement.js";
+import { buildCheckingStatement, CHECKING_STATEMENT_KINDS, isCheckingPageAccount } from "../checkingStatement.js";
 import { ccGroupLanesResponse } from "../ccGroupLanes.js";
 import { creditCardGroupLedgerResponse } from "../creditCardGroupLedger.js";
 import { MortgageLedgerNeedsAccountError, mortgageGroupLedgerResponse } from "../mortgageGroupLedger.js";
@@ -378,7 +378,7 @@ app.get("/api/accounts/:id/checking-statement", (req, res) => {
     req,
     res,
     "kind",
-    ["all", "income", "card_payment", "own_transfer", "conversion", "trade", "dividend", "other", "fee"] as const,
+    ["all", ...CHECKING_STATEMENT_KINDS] as const,
     "all"
   );
   if (kindFilter == null) return;

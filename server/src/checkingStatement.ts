@@ -88,8 +88,8 @@ export function isCheckingPageAccount(accountId: number): boolean {
   return checkingPageLedger(accountId) != null;
 }
 
-/** The filter chips in their order; a statement offers the ones its ledger holds. */
-const KIND_ORDER: readonly CheckingStatementRowKind[] = [
+/** The filter chips in their order; a statement offers the ones its ledger holds, and the route accepts exactly these. */
+export const CHECKING_STATEMENT_KINDS: readonly CheckingStatementRowKind[] = [
   "income",
   "card_payment",
   "own_transfer",
@@ -448,7 +448,7 @@ export function buildCheckingGlanceForAccount(accountId: number, unit: CurrencyC
     balance: ledger.balance,
     as_of: today,
     display_value: displayValue(accountId, ledger, unit),
-    kinds: KIND_ORDER.filter((k) => held.has(k)),
+    kinds: CHECKING_STATEMENT_KINDS.filter((k) => held.has(k)),
     strips: STRIP_RANGES.map((r) => buildStrip(r, ledger, endOfDay, firstDay, gaps)),
   };
 }
