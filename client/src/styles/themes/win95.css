@@ -800,7 +800,7 @@
   outline-offset: 0;
 }
 
-:root[data-theme="win95"] label:has(> input:focus) > [data-focus-label] {
+:root[data-theme="win95"] label > [data-focus-label]:is(input:focus ~ *, :has(~ input:focus)) {
   outline: var(--focus-outline);
   outline-offset: 1px;
 }
@@ -1394,13 +1394,20 @@
 }
 
 /* Busy: the hourglass over the whole window, and nothing washed out. A frame that waits to be
-   scrolled to, or is held below the fold (the About preview), is not busy. Only where a mouse
-   shows it: with this rule in force iOS Safari restyles the whole page for every element added, so
-   the charts measuring their labels froze it for up to minutes and it dropped taps meanwhile. */
+   scrolled to, or is held below the fold (the About preview), is not busy. Only where a mouse shows it.
+   The root only sets a property and the rest asks for it, because a chart measures each of its labels
+   by adding a text to the page: with `:root:has(…) *` Chrome restyled the whole page for each one, in
+   every theme, and with the hourglass on the root itself so did Safari (10–20 s frozen). */
 @media (hover: hover) and (pointer: fine) {
-  :root[data-theme="win95"]:has(.loadable.is-loading:not([data-deferred], .page-tile--fold-hidden *), [data-block-progress]),
-  :root[data-theme="win95"]:has(.loadable.is-loading:not([data-deferred], .page-tile--fold-hidden *), [data-block-progress]) * {
-    cursor: var(--w95-hourglass), wait !important;
+  :root[data-theme="win95"]:has(.loadable.is-loading:not([data-deferred], .page-tile--fold-hidden *), [data-block-progress]) {
+    --w95-busy: 1;
+  }
+
+  /* The attribute again and again: heavier than the arrow every control has. */
+  @container style(--w95-busy: 1) {
+    :root[data-theme="win95"][data-theme][data-theme] * {
+      cursor: var(--w95-hourglass), wait !important;
+    }
   }
 }
 
@@ -1468,7 +1475,7 @@
   box-shadow: var(--control-shadow);
 }
 
-:root[data-theme="win95"] :has(> button[data-default]) > button:focus:not(:active) {
+:root[data-theme="win95"] button:focus:not(:active):is([data-default], [data-default] ~ *, :has(~ button[data-default])) {
   box-shadow: 0 0 0 1px var(--w95-dark), var(--control-shadow);
 }
 
@@ -1823,7 +1830,7 @@
   background: var(--w95-drop-arrow) center no-repeat;
 }
 
-:root[data-theme="win95"] input:has(~ [data-combo-button]) {
+:root[data-theme="win95"] input[data-combo-field] {
   width: 100%;
   padding-right: 22px;
 }
@@ -1853,7 +1860,7 @@
 }
 
 :root[data-theme="win95"] [data-captioned] input::placeholder,
-:root[data-theme="win95"] input:has(~ [data-combo-button])::placeholder {
+:root[data-theme="win95"] input[data-combo-field]::placeholder {
   color: transparent;
   text-shadow: none;
 }
@@ -2042,7 +2049,7 @@
 }
 
 /* A row with no square lines its text up with those that have one. */
-:root[data-theme="win95"] [data-list-box]:has(> [data-swatch]) > [data-pill][role="option"]:not([data-swatch]) {
+:root[data-theme="win95"] [data-list-box] > [data-pill][role="option"]:not([data-swatch]):is([data-swatch] ~ *, :has(~ [data-swatch])) {
   padding-left: 16px;
 }
 

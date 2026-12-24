@@ -534,7 +534,8 @@
  *   [data-pager]         a «‹» / «›» button (`prev` | `next`)
  *   [data-drop-down]     a button that drops a list (a select's look); [data-drop-list] that
  *                        list (`ticks`: with a mark on the chosen item)
- *   [data-combo-button]  a combo box's arrow inside its field, not displayed until a theme does
+ *   [data-combo-button]  a combo box's arrow inside its field ([data-combo-field]), not displayed until
+ *                        a theme does
  *   [data-captioned]     a field with its own name, [data-field-caption], not displayed until a theme does
  *   [data-plot-well]     a small chart's plot a theme may frame
  *   [data-glyph]         a text arrow or tick standing for an icon (`left` | `right` | `ok`)
