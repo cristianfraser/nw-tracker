@@ -8,6 +8,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -64,6 +65,27 @@ class StatementIssuerTest(unittest.TestCase):
         page = "ESTADO DE CUENTA INTERNACIONAL\nMONTO US$ 1,00\n"
         self.assertEqual(mod.choose_parser(Path("/nonexistent.pdf"), reconcile.ISSUER_BCI, page), "compact")
         self.assertEqual(mod.choose_parser(Path("/nonexistent.pdf"), reconcile.ISSUER_SANTANDER, page), "international_usd")
+
+
+class SourcePdfOnDiskTest(unittest.TestCase):
+    """A statement is recorded under the name of the file it was read from, and that file exists."""
+
+    def test_a_statement_named_after_its_file_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pdf = Path(tmp) / "2031-01-26 estado de cuenta tarjeta usd 4141.pdf"
+            pdf.write_bytes(b"%PDF")
+            mod.assert_source_pdfs_on_disk({pdf.name: {"pdf_path": str(pdf)}})
+
+    def test_a_name_no_file_has_stops_the_run_naming_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pdf = Path(tmp) / "2031-02-10 estado de cuenta tarjeta usd 4141.pdf"
+            pdf.write_bytes(b"%PDF")
+            recorded = "2031-01-26 estado de cuenta tarjeta usd 4141.pdf"
+            with self.assertRaisesRegex(RuntimeError, f"not on disk: {recorded}"):
+                mod.assert_source_pdfs_on_disk({recorded: {"pdf_path": str(pdf)}})
+            pdf.unlink()
+            with self.assertRaisesRegex(RuntimeError, "1 statement"):
+                mod.assert_source_pdfs_on_disk({pdf.name: {"pdf_path": str(pdf)}})
 
 
 class BciPagoRowTest(unittest.TestCase):

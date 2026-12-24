@@ -1,7 +1,6 @@
 """Layout helpers for `cfraser/credit-card-statements/<card>/clp|usd/`."""
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from cc_cards import IMPORT_REDIRECT_LAST4
@@ -34,12 +33,6 @@ def cc_slot_key(card_key: str) -> str:
 
 def cc_slot_dir(cc_root: Path, card_key: str, usd: bool) -> Path:
     return cc_root / cc_slot_key(card_key) / cc_slot_name(usd)
-
-
-def cc_dest_path(cc_root: Path, card_key: str, usd: bool, stem: str) -> Path:
-    folder = cc_slot_dir(cc_root, card_key, usd)
-    clean_stem = re.sub(r"\s*\(\d+\)$", "", stem).strip()
-    return folder / f"{clean_stem}.pdf"
 
 
 def pdf_already_in_card_slot(cc_root: Path, pdf: Path) -> bool:

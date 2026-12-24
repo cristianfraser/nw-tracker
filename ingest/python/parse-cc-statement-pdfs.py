@@ -62,11 +62,11 @@ PARSE_CACHE_VERSION_FILES = (
     SCRIPT_DIR.parent.parent / "server" / "contracts" / "data" / "ccStatementLineRules.json",
     SCRIPT_DIR / "statement_values.py",
     SCRIPT_DIR / "cc_pdf_qpdf.py",
+    SCRIPT_DIR / "cc_statement_header.py",
 )
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from pypdf import PdfReader  # type: ignore  # noqa: E402
 from cc_pdf_qpdf import (  # noqa: E402
     ensure_readable_for_parse,
     is_readable_cc_statement_text,
@@ -78,8 +78,21 @@ import cc_cards  # noqa: E402
 # reconcile (which section a line sums into) — see cc_statement_line_rules.py.
 from cc_statement_line_rules import RE_CLP_SECTION3_CHARGE, RE_PRINTED_PAYMENT_PREFIX, is_printed_payment  # noqa: E402
 from cc_statement_pdf_paths import (  # noqa: E402
+    DUPLICATES_DIR,
     is_excluded_cc_pdf_path,
     pdf_already_in_card_slot,
+)
+from cc_statement_header import (  # noqa: E402
+    CARD_PRODUCT_LIDER_BCI,
+    PARSER_COMPACT,
+    PARSER_INTERNATIONAL_USD,
+    cc_statement_file_name,
+    extract_card_last4,
+    extract_pdf_text,
+    is_international_statement_text,
+    pdftotext_layout_full,
+    read_statement_header,
+    settle_statement_header,
 )
 from statement_values import (  # noqa: E402
     parse_chilean_decimal,
@@ -439,10 +452,8 @@ def parse_one_pdf(
                 reconcile_text, parsed, pdf_path.name
             )
         full = body
-    meta["_parser"] = parser
-    pdf_path = maybe_rename_parsed_cc_pdf(pdf_path, meta, full, cc_root=cc_root)
-    meta.pop("_parser", None)
-    source_pdf = statement_source_pdf_name(meta, pdf_path.name, parser, full)
+    pdf_path = settle_parsed_cc_pdf_name(pdf_path, meta, parser, cc_root=cc_root)
+    source_pdf = pdf_path.name
     meta["source_pdf"] = source_pdf
     rows = rows_from_parse_payload(
         effective_group=effective_group,
@@ -826,10 +837,6 @@ def extract_meta_international(full: str, source_pdf: str) -> Dict[str, Any]:
     """A Santander international (dollar) statement: no other issuer prints one."""
     meta = extract_meta(full, source_pdf, ISSUER_SANTANDER)
     meta["currency"] = "usd"
-    if not meta.get("statement_date") or "XXXX" in str(meta.get("statement_date", "")).upper():
-        meta["statement_date"] = statement_date_from_source_pdf(source_pdf)
-    if not meta.get("statement_date"):
-        meta["statement_date"] = _date_after_header(full, "FECHA ESTADO DE CUENTA")
     lines = [ln.strip() for ln in full.splitlines() if ln.strip()]
 
     period_block = usd_period_block_amounts(full, parse_usd_amount)
@@ -1294,91 +1301,78 @@ def _ascii_upper(text: str) -> str:
 
 def choose_parser(path: Path, issuer: str, full: str = "") -> str:
     if issuer == ISSUER_BCI:
-        return "compact"
+        return PARSER_COMPACT
     if not full.strip():
         full = peek_pdf_text(path)
-    upper = full.upper()
-    if "ESTADO DE CUENTA INTERNACIONAL" in upper or (
-        "INTERNACIONAL" in upper and "MONTO US$" in upper
-    ):
-        return "international_usd"
-    return "compact"
-
-
-def organized_cc_pdf_iso_prefix(meta: Dict[str, Any]) -> Optional[str]:
-    """Filename date: BCI uses period_to (facturación month end); others use statement close."""
-    if str(meta.get("card_product") or "") == "LIDER_BCI":
-        pt = parse_dd_mm_yy_to_iso(meta.get("period_to"))
-        if pt:
-            return pt
-    sd = parse_dd_mm_yy_to_iso(meta.get("statement_date"))
-    if sd:
-        return sd
-    return parse_dd_mm_yy_to_iso(meta.get("period_to"))
+    return PARSER_INTERNATIONAL_USD if is_international_statement_text(full) else PARSER_COMPACT
 
 
 def _statement_is_usd(meta: Dict[str, Any], parser: str = "") -> bool:
-    if parser == "international_usd":
+    if parser == PARSER_INTERNATIONAL_USD:
         return True
     return str(meta.get("currency") or "").lower() == "usd"
 
 
-def statement_source_pdf_name(
-    meta: Dict[str, Any],
-    disk_filename: str,
-    parser: str = "",
-    full: str = "",
-) -> str:
-    """CSV/DB basename; USD statements use ``tarjeta usd`` (see importSyncDocumentFilePath)."""
-    if _statement_is_usd(meta, parser):
-        iso = organized_cc_pdf_iso_prefix(meta)
-        last4 = str(meta.get("card_last4") or "").strip()
-        if iso and re.fullmatch(r"\d{4}", last4):
-            return f"{iso} estado de cuenta tarjeta usd {last4}.pdf"
-    return str(disk_filename or "").strip()
-
-
-def target_cc_pdf_filename(meta: Dict[str, Any], full: str = "", parser: str = "") -> str:
-    iso = organized_cc_pdf_iso_prefix(meta)
-    if not iso:
-        return ""
-    mid = (
-        "estado de cuenta tarjeta usd"
-        if _statement_is_usd(meta, parser)
-        else "estado de cuenta tarjeta"
-    )
-    stem = f"{iso} {mid}"
-    last4 = str(meta.get("card_last4") or "").strip()
-    if last4:
-        stem += f" {last4}"
-    return f"{stem}.pdf"
-
-
-def maybe_rename_parsed_cc_pdf(
+def settle_parsed_cc_pdf_name(
     pdf_path: Path,
     meta: Dict[str, Any],
-    full: str = "",
+    parser: str,
     *,
     cc_root: Optional[Path] = None,
 ) -> Path:
-    """Rename on disk when YYYY-MM-DD prefix does not match statement metadata."""
-    if cc_root is not None and pdf_already_in_card_slot(cc_root, pdf_path):
+    """
+    Give the PDF the name its header states (`cc_statement_file_name`), so the statement's
+    `source_pdf` is the name of a file on disk. Returns the path it has afterwards.
+
+    A peso statement already in a card folder keeps its name: its rows on file are keyed by it. A
+    dollar statement there is renamed, because the organizer once filed dollar statements under
+    their pay-by date while their rows were stored under the close. When the right name is taken,
+    this is a second copy of that close: it moves to the folder's `duplicates/`, which the corpus
+    walk skips, so one close never has two files in a card folder.
+    """
+    in_slot = cc_root is not None and pdf_already_in_card_slot(cc_root, pdf_path)
+    usd = _statement_is_usd(meta, parser)
+    if in_slot and not usd:
         return pdf_path
-    parser = str(meta.get("_parser") or "")
-    target_name = target_cc_pdf_filename(meta, full, parser)
-    if not target_name or pdf_path.name == target_name:
+    if in_slot and not str(meta.get("card_last4") or "").strip():
+        raise ValueError(f"{pdf_path.name}: a dollar statement with no card in its header cannot be named")
+    target_name = cc_statement_file_name(meta, usd)
+    if pdf_path.name == target_name:
         return pdf_path
     dest = pdf_path.with_name(target_name)
     if dest.exists() and dest.resolve() != pdf_path.resolve():
-        print(
-            f"# skip rename (target exists): {pdf_path.name} -> {dest.name}",
-            file=sys.stderr,
-        )
-        return pdf_path
+        if not in_slot:
+            print(
+                f"# skip rename (target exists): {pdf_path.name} -> {dest.name}",
+                file=sys.stderr,
+            )
+            return pdf_path
+        parked = pdf_path.parent / DUPLICATES_DIR / pdf_path.name
+        if parked.exists():
+            raise ValueError(
+                f"{pdf_path.name}: a second copy of {dest.name}, and {parked} already exists — remove one by hand"
+            )
+        print(f"# duplicate copy of {dest.name}: {pdf_path.name} -> {DUPLICATES_DIR}/{parked.name}")
+        parked.parent.mkdir(parents=True, exist_ok=True)
+        pdf_path.rename(parked)
+        return parked
     print(f"# rename {pdf_path.name} -> {dest.name}")
     pdf_path.rename(dest)
-    meta["source_pdf"] = dest.name
     return dest
+
+
+def assert_source_pdfs_on_disk(pdf_context: Dict[str, Dict[str, Any]]) -> None:
+    """Every statement's `source_pdf` is the name of the file it was read from, and that file is
+    there: a row naming a file that does not exist fails here, not later on the documents page."""
+    wrong = []
+    for source_pdf, ctx in sorted(pdf_context.items()):
+        path = Path(str(ctx.get("pdf_path") or ""))
+        if path.name != source_pdf or not path.is_file():
+            wrong.append(f"{source_pdf} (read from {path})")
+    if wrong:
+        raise RuntimeError(
+            f"{len(wrong)} statement(s) recorded under a file name that is not on disk: " + "; ".join(wrong)
+        )
 
 
 def _bci_lider_charge_lines(full: str) -> List[Tuple[str, str]]:
@@ -1721,27 +1715,6 @@ def parse_clp_document(
     return _finish_clp_parsed_rows(compact_rows)
 
 
-def extract_pdf_text(path: Path, parser: str) -> Tuple[List[str], str]:
-    """International USD: pdftotext. CLP: the pypdf body. A PDF with no text layer (an image scan)
-    is an error: nothing reads scans."""
-    if parser == "international_usd":
-        full = peek_pdf_text(path).strip()
-        if full:
-            return [], full
-        raise ValueError(f"{path.name}: no text layer (an image scan is not read)")
-    reader = PdfReader(str(path))
-    pages: List[str] = []
-    for p in reader.pages:
-        pages.append(p.extract_text() or "")
-    joined = "\n".join(pages)
-    if joined.strip():
-        return pages, joined
-    raise ValueError(f"{path.name}: no text layer (an image scan is not read)")
-
-
-RE_STMT_DATE_CELL = re.compile(r"^(\d{1,2})\s*/\s*(\d{1,2})\s*/\s*(\d{4})$")
-
-
 def normalize_tx_date(raw: str) -> str:
     """Fix transaction/posting dates when a 2-digit year was jammed with following digits
     (pypdf merges DD/MM/YY with the MCC city: 13/05/25 + 11001SANTIAG)."""
@@ -1755,199 +1728,27 @@ def sanitize_parsed_rows_dates(rows: List[Dict[str, Any]]) -> None:
                 row[key] = normalize_tx_date(str(row[key]))
 
 
-def normalize_statement_date(raw: str) -> str:
-    s = str(raw or "").strip()
-    if not s or "XXXX" in s.upper():
-        return ""
-    m = RE_STMT_DATE_CELL.match(s)
-    if m:
-        return f"{int(m.group(1)):02d}/{int(m.group(2)):02d}/{m.group(3)}"
-    m2 = re.match(r"^(\d{2}/\d{2}/\d{4})$", s)
-    return m2.group(1) if m2 else ""
-
-
-def statement_date_from_source_pdf(source_pdf: str) -> str:
-    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})\s", str(source_pdf or "").strip())
-    if not m:
-        return ""
-    return f"{int(m.group(3)):02d}/{int(m.group(2)):02d}/{m.group(1)}"
-
-
-def _date_after_header(full: str, header: str, within: int = 14) -> str:
-    lines = [ln.strip() for ln in full.splitlines()]
-    for i, ln in enumerate(lines):
-        if header.upper() in ln.upper():
-            for j in range(i + 1, min(i + 1 + within, len(lines))):
-                cand = normalize_statement_date(lines[j])
-                if cand:
-                    return cand
+def card_product_of(text: str, issuer: str) -> str:
+    if issuer == ISSUER_BCI:
+        return CARD_PRODUCT_LIDER_BCI
+    if re.search(r"W\.\s*LIMITED\s+VISA", text, re.I):
+        return "W_LIMITED_VISA"
+    if re.search(r"VISA", text, re.I):
+        return "VISA"
+    if re.search(r"MASTER", text, re.I):
+        return "MASTER"
     return ""
-
-
-def _fill_period_and_pay_by(meta: Dict[str, Any], full: str) -> None:
-    if (
-        str(meta.get("period_from") or "").strip()
-        and str(meta.get("period_to") or "").strip()
-        and str(meta.get("pay_by") or "").strip()
-    ):
-        return
-    lines = [ln.strip() for ln in full.splitlines() if ln.strip()]
-    period_dates: List[str] = []
-    for i, ln in enumerate(lines):
-        if re.search(r"PER[IÍ]ODO\s+FACTURADO\s+DESDE", ln, re.I):
-            inline = re.findall(r"(\d{2}/\d{2}/\d{4})", ln)
-            period_dates.extend(inline)
-            for j in range(i + 1, min(i + 8, len(lines))):
-                if re.search(r"PER[IÍ]ODO\s+FACTURADO\s+HASTA", lines[j], re.I):
-                    period_dates.extend(re.findall(r"(\d{2}/\d{2}/\d{4})", lines[j]))
-                    break
-                if re.search(r"PAGAR\s+HASTA", lines[j], re.I):
-                    period_dates.extend(re.findall(r"(\d{2}/\d{2}/\d{4})", lines[j]))
-                    break
-                m = re.match(r"^(\d{2}/\d{2}/\d{4})$", lines[j])
-                if m:
-                    period_dates.append(m.group(1))
-            break
-    if len(period_dates) >= 2:
-        if not str(meta.get("period_from") or "").strip():
-            meta["period_from"] = period_dates[0]
-        if not str(meta.get("period_to") or "").strip():
-            meta["period_to"] = period_dates[1]
-    if len(period_dates) >= 3 and not str(meta.get("pay_by") or "").strip():
-        meta["pay_by"] = period_dates[2]
-    if not meta.get("pay_by"):
-        m = re.search(r"PAGAR\s+HASTA\s+(\d{2}/\d{2}/\d{4})", full, re.I)
-        if m:
-            meta["pay_by"] = m.group(1)
-
-
-def extract_card_last4(full: str) -> str:
-    """Last four digits from statement header (masked XXXX… or full PAN on international PDFs)."""
-    m = re.search(r"X{4}\s*X{4}\s*X{4}\s*(\d{4})", full, re.I)
-    if m:
-        return m.group(1)
-    m = re.search(r"XXXXXXXXXXXX(\d{4})", full, re.I)
-    if m:
-        return m.group(1)
-    # International USD: pdftotext often breaks the 16-digit PAN across lines after TARJETA DE CRÉDITO.
-    m = re.search(
-        r"TARJETA(?:\s+DE\s+CR[EÉ]DITO)?.*?(?=FECHA\s+ESTADO|\n\s*Consideramos)",
-        full,
-        re.I | re.S,
-    )
-    if m:
-        quads = re.findall(r"\b\d{4}\b", m.group(0))
-        if len(quads) >= 4:
-            return quads[-1]
-    return ""
-
-
-RE_PERIOD_PAIR = re.compile(
-    r"PER[IÍ]ODO\s+FACTURADO[^\d]*(\d{2}/\d{2}/\d{4})[^\d]*(\d{2}/\d{2}/\d{4})",
-    re.I,
-)
-RE_PERIOD_DESDE_HASTA = re.compile(
-    r"PER[IÍ]ODO\s+FACTURADO\s+DESDE\s+(\d{2}/\d{2}/\d{4}).*?"
-    r"PER[IÍ]ODO\s+FACTURADO\s+HASTA\s+(\d{2}/\d{2}/\d{4})",
-    re.I | re.S,
-)
-
-
-def _fill_period_from_glued_text(meta: Dict[str, Any], text: str) -> None:
-    """Fill period_from / period_to / pay_by still missing when the labels and dates are glued
-    across lines (DESDE … HASTA in one span)."""
-    if not str(meta.get("period_from") or "").strip() or not str(meta.get("period_to") or "").strip():
-        m = RE_PERIOD_PAIR.search(text)
-        if m:
-            if not str(meta.get("period_from") or "").strip():
-                meta["period_from"] = m.group(1)
-            if not str(meta.get("period_to") or "").strip():
-                meta["period_to"] = m.group(2)
-    if not str(meta.get("period_from") or "").strip() or not str(meta.get("period_to") or "").strip():
-        m2 = RE_PERIOD_DESDE_HASTA.search(text)
-        if m2:
-            if not str(meta.get("period_from") or "").strip():
-                meta["period_from"] = m2.group(1)
-            if not str(meta.get("period_to") or "").strip():
-                meta["period_to"] = m2.group(2)
-    if not str(meta.get("pay_by") or "").strip():
-        m3 = re.search(r"PAGAR\s+HASTA\s+(\d{2}/\d{2}/\d{4})", text, re.I)
-        if m3:
-            meta["pay_by"] = m3.group(1)
 
 
 def extract_meta(full: str, source_pdf: str, issuer: str) -> Dict[str, Any]:
     meta: Dict[str, Any] = {
         "source_pdf": source_pdf,
-        "statement_date": "",
-        "period_from": "",
-        "period_to": "",
-        "pay_by": "",
-        "card_last4": "",
-        "card_product": "",
+        **read_statement_header(full, source_pdf),
+        "card_product": card_product_of(full, issuer),
         "raw_header_snippet": "",
     }
-    m = re.search(
-        r"FECHA\s+ESTADO\s+DE\s+CUENTA[^\d]*(\d{2}/\d{2}/\d{4})",
-        full,
-        re.I,
-    ) or re.search(r"FECHA\s+ESTADO\s+DE\s+CUENTA\s*(\d{2}/\d{2}/\d{4})", full, re.I)
-    if m:
-        meta["statement_date"] = normalize_statement_date(m.group(1))
-    if not meta["statement_date"]:
-        m = re.search(
-            r"(\d{1,2}\s*/\s*\d{1,2}\s*/\s*\d{4})\s*FECHA\s+ESTADO\s+DE\s+CUENTA",
-            full,
-            re.I,
-        )
-        if m:
-            meta["statement_date"] = normalize_statement_date(m.group(1))
-    if not meta["statement_date"]:
-        m = re.search(
-            r"FECHA\s+ESTADO\s+DE\s+CUENTA[\s\n]+(\d{1,2}\s*/\s*\d{1,2}\s*/\s*\d{4})",
-            full,
-            re.I,
-        )
-        if m:
-            meta["statement_date"] = normalize_statement_date(m.group(1))
-    m = re.search(
-        r"PER[IÍ]ODO\s+FACTURADO[^\d]*(\d{2}/\d{2}/\d{4})[^\d]*(\d{2}/\d{2}/\d{4})",
-        full,
-        re.I,
-    )
-    if m:
-        meta["period_from"], meta["period_to"] = m.group(1), m.group(2)
-    m_desde = re.search(r"PER[IÍ]ODO\s+FACTURADO\s+DESDE\s+(\d{2}/\d{2}/\d{4})", full, re.I)
-    m_hasta = re.search(r"PER[IÍ]ODO\s+FACTURADO\s+HASTA\s+(\d{2}/\d{2}/\d{4})", full, re.I)
-    if m_desde and not str(meta.get("period_from") or "").strip():
-        meta["period_from"] = normalize_statement_date(m_desde.group(1))
-    if m_hasta and not str(meta.get("period_to") or "").strip():
-        meta["period_to"] = normalize_statement_date(m_hasta.group(1))
-    m = re.search(r"PAGAR\s+HASTA\s+(\d{2}/\d{2}/\d{4})", full, re.I)
-    if m:
-        meta["pay_by"] = m.group(1)
-    last4 = extract_card_last4(full)
-    if last4:
-        meta["card_last4"] = last4
-    if re.search(r"W\.\s*LIMITED\s+VISA", full, re.I):
-        meta["card_product"] = "W_LIMITED_VISA"
-    elif re.search(r"VISA", full, re.I):
-        meta["card_product"] = "VISA"
-    elif re.search(r"MASTER", full, re.I):
-        meta["card_product"] = "MASTER"
     if issuer == ISSUER_BCI:
-        meta["card_product"] = "LIDER_BCI"
         meta["card_issuer"] = "bci"
-    if not meta["statement_date"]:
-        meta["statement_date"] = _date_after_header(full, "FECHA ESTADO DE CUENTA")
-    if not meta["statement_date"]:
-        meta["statement_date"] = statement_date_from_source_pdf(source_pdf)
-    if "XXXX" in str(meta.get("statement_date", "")).upper():
-        meta["statement_date"] = statement_date_from_source_pdf(source_pdf) or _date_after_header(
-            full, "FECHA ESTADO DE CUENTA"
-        )
-    _fill_period_and_pay_by(meta, full)
-    _fill_period_from_glued_text(meta, full)
     monto_candidates: List[int] = []
     for m_total in re.finditer(
         r"MONTO\s+TOTAL\s+FACTURADO(?:\s+A\s+PAGAR)?[^\$]*\$\s*([\d.\-]+)",
@@ -2028,41 +1829,6 @@ def choose_clp_parse_body(pypdf_full: str, layout_full: str, parser: str, issuer
     return pypdf
 
 
-def pdftotext_layout_full(pdf_path: Path) -> str:
-    try:
-        return subprocess.check_output(
-            ["pdftotext", "-layout", str(pdf_path), "-"],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        )
-    except (FileNotFoundError, subprocess.CalledProcessError, OSError):
-        return ""
-
-
-def refresh_meta_billing_from_layout(
-    meta: Dict[str, Any], pdf_path: Path, issuer: str, layout_full: str = ""
-) -> None:
-    """Overwrite billing header fields from pdftotext layout (pypdf/cache often scrambles dates)."""
-    text = str(layout_full or "").strip() or pdftotext_layout_full(pdf_path)
-    if not text.strip():
-        return
-    if "ESTADO DE CUENTA INTERNACIONAL" in text.upper():
-        fresh = extract_meta_international(text, pdf_path.name)
-    else:
-        fresh = extract_meta(text, pdf_path.name, issuer)
-    for key in (
-        "statement_date",
-        "period_from",
-        "period_to",
-        "pay_by",
-        "card_last4",
-        "card_product",
-    ):
-        v = str(fresh.get(key) or "").strip()
-        if v:
-            meta[key] = fresh[key]
-
-
 def require_statement_meta(meta: Dict[str, Any], source_pdf: str) -> None:
     missing = [
         key
@@ -2077,42 +1843,13 @@ def require_statement_meta(meta: Dict[str, Any], source_pdf: str) -> None:
         )
 
 
-def infer_period_from_statement_close_santander(meta: Dict[str, Any]) -> None:
-    """21→20 cycle when the PDF has a close date but no PERÍODO FACTURADO block (legacy/damaged)."""
-    if str(meta.get("period_from") or "").strip() and str(meta.get("period_to") or "").strip():
-        return
-    sd = normalize_statement_date(str(meta.get("statement_date") or ""))
-    if not sd:
-        return
-    m = re.match(r"^(\d{2})/(\d{2})/(\d{4})$", sd)
-    if not m:
-        return
-    _d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
-    if not str(meta.get("period_to") or "").strip():
-        meta["period_to"] = sd
-    if not str(meta.get("period_from") or "").strip():
-        prev_mo = 12 if mo == 1 else mo - 1
-        prev_y = y - 1 if mo == 1 else y
-        meta["period_from"] = f"21/{prev_mo:02d}/{prev_y}"
-
-
-def reconcile_statement_date_with_period_to(meta: Dict[str, Any]) -> None:
-    """Santander statement close = period_to; FECHA lines can pick noise from other pages."""
-    pt = normalize_statement_date(str(meta.get("period_to") or ""))
-    if not pt:
-        return
-    sd = normalize_statement_date(str(meta.get("statement_date") or ""))
-    if not sd or sd != pt:
-        meta["statement_date"] = pt
-
-
 def finalize_statement_meta(meta: Dict[str, Any], pdf_path: Path, issuer: str) -> None:
-    """pypdf body text often drops inline PERÍODO FACTURADO dates; fill from pdftotext -layout."""
+    """Settle the header read from the body text with what `pdftotext -layout` states."""
     layout_full = pdftotext_layout_full(pdf_path)
-    if layout_full:
-        refresh_meta_billing_from_layout(meta, pdf_path, issuer, layout_full)
-    infer_period_from_statement_close_santander(meta)
-    reconcile_statement_date_with_period_to(meta)
+    settle_statement_header(meta, layout_full, pdf_path.name)
+    layout_product = card_product_of(layout_full, issuer) if layout_full.strip() else ""
+    if layout_product:
+        meta["card_product"] = layout_product
     require_statement_meta(meta, pdf_path.name)
 
 
@@ -3621,6 +3358,18 @@ def main() -> int:
         try:
             if cached is not None:
                 cache_hits += 1
+                meta = dict(cached.get("meta") or {})
+                # Cached meta was finalized by parse_one_pdf under the parser version that read
+                # it (this one, or the one its acceptance names), so re-deriving it here would
+                # re-read the PDF (pdftotext -layout per file) on every hit. Validate instead
+                # of re-derive.
+                require_statement_meta(meta, p.name)
+                parser = str(cached.get("parser") or "")
+                # The cache is keyed by the PDF's bytes, so a file filed under another name is
+                # still this statement: it takes the name its header states.
+                p = settle_parsed_cc_pdf_name(p, meta, parser, cc_root=pdfs_dir)
+                if is_excluded_cc_pdf_path(p):
+                    continue
                 cached_version = str(cached.get("parser_version") or "")
                 if cached_version != parser_version:
                     kept_from_older_parser += 1
@@ -3631,17 +3380,10 @@ def main() -> int:
                         "source_pdf": p.name,
                     }
                 )
-                meta = dict(cached.get("meta") or {})
-                # Cached meta was finalized by parse_one_pdf under the parser version that read
-                # it (this one, or the one its acceptance names), so re-deriving it here would
-                # re-read the PDF (pdftotext -layout per file) on every hit. Validate instead
-                # of re-derive.
-                require_statement_meta(meta, p.name)
                 parsed = list(cached.get("parsed") or [])
                 effective_group = str(cached.get("effective_group") or card_group)
-                parser = str(cached.get("parser") or "")
                 full_text = str(cached.get("full") or "")
-                source_pdf = statement_source_pdf_name(meta, p.name, parser, full_text)
+                source_pdf = p.name
                 meta["source_pdf"] = source_pdf
                 manifest_entries[-1]["statement"] = source_pdf
                 if source_pdf in pdf_context:
@@ -3674,6 +3416,9 @@ def main() -> int:
                 cache_misses += 1
                 rows, ctx = parse_one_pdf(card_group, p, cc_root=pdfs_dir)
                 p = Path(str(ctx.get("pdf_path") or p))
+                if is_excluded_cc_pdf_path(p):
+                    # A second copy of a close already filed: moved to `duplicates/`, not a statement.
+                    continue
                 effective_group = "INTL" if ctx["parser"] == "international_usd" else card_group
                 source_pdf = str(ctx.get("source_pdf") or p.name)
                 pdf_hash = save_parse_cache(p, parser_version, parse_cache_payload(p, card_group, ctx))
@@ -3711,6 +3456,11 @@ def main() -> int:
             continue
 
     print(f"# parse cache hits={cache_hits} misses={cache_misses}")
+    try:
+        assert_source_pdfs_on_disk(pdf_context)
+    except RuntimeError as e:
+        print(f"# FAIL {e}", file=sys.stderr)
+        return 2
     if kept_from_older_parser:
         print(f"# {kept_from_older_parser} accepted parse(s) kept from an earlier parser version")
 

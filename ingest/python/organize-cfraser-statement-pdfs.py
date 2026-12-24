@@ -13,7 +13,8 @@ fetcher (`lider-<mail date> <number>.pdf`, `fetch:lider-statements`) and filed a
 Everything else is Santander's mail (`fetch:santander-docs`), whose attachment names carry neither
 account nor date (`TC_NAC-<n>_<m>.pdf`, `LCA_CTA_CTE_CRONO-<n>_<m>.pdf`, …): encrypted inbox PDFs are
 decrypted in place first, then each is classified from its text — a cartola by its product heading
-and the account printed in its header, a card statement by its printed close and card.
+and the account printed in its header, a card statement by its printed close and card
+(`cc_statement_header.py`, the reading and the file name the statement parser records).
 
 A PDF no rule places (readable text that is neither a card statement nor a cartola, a scan, one no
 configured password opens, a statement or cartola failing its own checks, a statement of a
@@ -44,7 +45,17 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from cc_statement_pdf_paths import cc_dest_path  # noqa: E402
+from cc_statement_pdf_paths import cc_slot_dir  # noqa: E402
+from cc_statement_header import (  # noqa: E402
+    CARD_PRODUCT_LIDER_BCI,
+    PARSER_COMPACT,
+    PARSER_INTERNATIONAL_USD,
+    cc_statement_file_name,
+    extract_pdf_text,
+    is_international_statement_text,
+    read_statement_header,
+    settle_statement_header,
+)
 import cc_cards  # noqa: E402
 
 from cartola_pdf_kind import (  # noqa: E402
@@ -61,7 +72,6 @@ from cartola_pdf_kind import (  # noqa: E402
     is_cuenta_vista_cartola_text,
     peek_cartola_hasta_and_no,
 )
-from statement_values import parse_dd_mm_yy_to_iso  # noqa: E402
 from cc_pdf_qpdf import (  # noqa: E402
     ensure_readable_for_parse,
     encrypted_password_hint,
@@ -226,15 +236,6 @@ def inbox_pdfs() -> list[Path]:
     return sorted(inbox.glob("*.pdf")) if inbox.is_dir() else []
 
 
-# The card a statement prints: masked, or in full on a line of its own (2018–2020).
-RE_CARD_LAST4 = re.compile(r"(?:X{4}\s*){3}(\d{4})|^(?:\d{4} ){3}(\d{4})$", re.I | re.M)
-
-
-def peek_last4(text: str) -> str | None:
-    m = RE_CARD_LAST4.search(text)
-    return (m.group(1) or m.group(2)) if m else None
-
-
 def ensure_cc_pdf_readable(path: Path, *, dry_run: bool) -> str | None:
     """Decrypt with qpdf when needed; return error message if text is still unreadable."""
     if dry_run:
@@ -261,57 +262,26 @@ def ensure_cc_pdf_readable(path: Path, *, dry_run: bool) -> str | None:
     return None
 
 
-def peek_meta(path: Path, issuer: str) -> tuple[str | None, bool, str | None]:
-    """(close ISO date, international, card last4) of a card statement of `issuer`, from its text."""
+def statement_header_of(path: Path, issuer: str) -> tuple[dict | None, bool]:
+    """
+    (header, international) of a card statement of `issuer`: the fields `cc_statement_file_name`
+    names it by, read as the statement parser reads them, so the name it is filed under is the one
+    the parser records. None when the text is not a statement's. An inbox name never dates one.
+    """
     text = peek_pdf_text(path)
     if issuer == ISSUER_BCI:
+        # Lider's header keeps its own peek. Its statements are peso ones, whose rows are keyed by
+        # the name on file, so that name cannot disagree with them.
         iso, last4 = peek_bci_lider_meta(text)
-        return iso, False, last4
+        period_to = "/".join(reversed(iso.split("-"))) if iso else ""
+        return {"card_product": CARD_PRODUCT_LIDER_BCI, "period_to": period_to, "card_last4": last4 or ""}, False
     if not is_readable_cc_statement_text(text):
-        return None, False, None
-    upper = text.upper()
-    intl = "ESTADO DE CUENTA INTERNACIONAL" in upper or (
-        "INTERNACIONAL" in upper and "MONTO US$" in upper
-    )
-    last4 = peek_last4(text)
-    m_period = re.search(
-        r"PER[IÍ]ODO\s+FACTURADO[^\d]*(\d{2}/\d{2}/\d{4})[^\d]*(\d{2}/\d{2}/\d{4})",
-        text,
-        re.I,
-    )
-    if m_period:
-        iso = parse_dd_mm_yy_to_iso(m_period.group(2))
-        if iso:
-            return iso, intl, last4
-    m_stmt = re.search(
-        r"FECHA\s+ESTADO\s+DE\s+CUENTA[^\d]*(\d{2}/\d{2}/\d{4})",
-        text,
-        re.I,
-    )
-    if m_stmt:
-        iso = parse_dd_mm_yy_to_iso(m_stmt.group(1))
-        if iso:
-            return iso, intl, last4
-    m_pay = re.search(r"PAGAR\s+HASTA\s+(\d{2}/\d{2}/\d{4})", text, re.I)
-    if m_pay:
-        iso = parse_dd_mm_yy_to_iso(m_pay.group(1))
-        if iso:
-            return iso, intl, last4
-    lines = [ln.strip() for ln in text.splitlines()]
-    for i, ln in enumerate(lines):
-        if "FECHA ESTADO" in ln.upper():
-            for j in range(i + 1, min(i + 10, len(lines))):
-                cand = lines[j].replace(" ", "")
-                m = re.match(r"^(\d{2})/(\d{2})/(\d{4})$", cand)
-                if m:
-                    return parse_dd_mm_yy_to_iso(m.group(0)), intl, last4
-    for ln in lines:
-        m = re.match(r"^(\d{2}/\d{2}/\d{4})$", ln)
-        if m:
-            iso = parse_dd_mm_yy_to_iso(m.group(1))
-            if iso:
-                return iso, intl, last4
-    return None, intl, last4
+        return None, False
+    intl = is_international_statement_text(text)
+    _pages, body = extract_pdf_text(path, PARSER_INTERNATIONAL_USD if intl else PARSER_COMPACT)
+    header = read_statement_header(body, "")
+    settle_statement_header(header, pdftotext_layout(path) or "", "")
+    return header, intl
 
 
 # Fewer letters than this is a scan or an empty page: it may still be a statement, so it goes
@@ -369,8 +339,13 @@ def organize_credit_card(dry_run: bool) -> tuple[int, list[str]]:
         if prep_err:
             errors.append(prep_err)
             continue
-        iso, intl, last4 = peek_meta(p, issuer)
-        if not iso:
+        try:
+            header, intl = statement_header_of(p, issuer)
+        except Exception as e:  # one unreadable document fails only itself, named
+            errors.append(f"{p.name}: its header could not be read ({e.__class__.__name__}: {e})")
+            continue
+        last4 = str((header or {}).get("card_last4") or "")
+        if header is None or not (header.get("statement_date") or header.get("period_to")):
             errors.append(f"{p.name}: no statement date in its text")
             continue
         if not last4:
@@ -380,8 +355,7 @@ def organize_credit_card(dry_run: bool) -> tuple[int, list[str]]:
         if issuer_err:
             errors.append(issuer_err)
             continue
-        doc_type = "estado de cuenta tarjeta usd" if intl else "estado de cuenta tarjeta"
-        dest = cc_dest_path(CC_DIR, last4, intl, f"{iso} {doc_type} {last4}")
+        dest = cc_slot_dir(CC_DIR, last4, intl) / cc_statement_file_name(header, intl)
         if dest.exists():
             move_inbox_duplicate(
                 p,

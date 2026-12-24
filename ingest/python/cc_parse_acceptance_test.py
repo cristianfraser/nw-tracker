@@ -268,7 +268,7 @@ class WithheldStatementRunTest(unittest.TestCase):
     def _fake_parse(self, card_group: str, pdf: Path, *, cc_root: Any = None) -> Any:
         meta = {**self.META, "statement_date": "20/02/2031", "period_to": "20/02/2031"} if pdf == self.short else self.META
         parsed = [self.LINE] if pdf == self.short else []
-        source = f"{pdf.stem} read.pdf"
+        source = pdf.name
         rows = mod.rows_from_parse_payload(effective_group="A", source_pdf=source, meta=meta, parsed=parsed)
         return rows, {"parser": "compact", "pdf_path": str(pdf), "source_pdf": source, "meta": meta, "parsed": parsed,
                       "full": self.TEXT, "layout": self.TEXT, "issuer": mod.ISSUER_SANTANDER}
@@ -282,7 +282,7 @@ class WithheldStatementRunTest(unittest.TestCase):
             self.assertEqual(mod.main(), 0)
         results = [json.loads(l) for l in (self.root / "cc-statements-parse-reconciliation.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertEqual(sorted((r["source_pdf"], r["withheld"]) for r in results), [
-            (f"{self.empty.stem} read.pdf", True), (f"{self.short.stem} read.pdf", True),
+            (self.empty.name, True), (self.short.name, True),
         ])
         self.assertEqual(json.loads((CACHE_DIR / "parse-manifest.json").read_text(encoding="utf-8"))["entries"], [])
 

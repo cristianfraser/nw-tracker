@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import csv
 import importlib.util
 import io
 import json
@@ -64,8 +65,8 @@ class CardStatementInboxTest(unittest.TestCase):
                 with mock.patch.object(mod, "ensure_cc_pdf_readable", return_value=None):
                     with mock.patch.object(
                         mod,
-                        "peek_meta",
-                        return_value=(iso, False, "4141"),
+                        "statement_header_of",
+                        return_value=({"statement_date": "22/09/2021", "card_last4": "4141"}, False),
                     ), mock.patch.object(mod, "pdftotext_layout", return_value=None), mock.patch.object(
                         mod, "_CLAIMED_THIS_RUN", set()
                     ):
@@ -100,8 +101,8 @@ class CardStatementInboxTest(unittest.TestCase):
                 with mock.patch.object(mod, "ensure_cc_pdf_readable", return_value=None):
                     with mock.patch.object(
                         mod,
-                        "peek_meta",
-                        return_value=(iso, True, "4141"),
+                        "statement_header_of",
+                        return_value=({"statement_date": "22/09/2021", "card_last4": "4141"}, True),
                     ), mock.patch.object(mod, "pdftotext_layout", return_value=None), mock.patch.object(
                         mod, "_CLAIMED_THIS_RUN", set()
                     ):
@@ -304,14 +305,6 @@ class DecryptInboxTest(unittest.TestCase):
                 self.assertEqual(calls, [])
                 self.assertEqual(mod.decrypt_inbox_pdfs(False), 1)
             self.assertEqual(calls, [("TC_NAC-1_2.pdf", "wrong"), ("TC_NAC-1_2.pdf", "right")])
-
-
-class CardLast4Test(unittest.TestCase):
-    def test_masked_and_printed_in_full(self) -> None:
-        self.assertEqual(mod.peek_last4("NUMERO DE TARJETA XXXX XXXX XXXX 4141"), "4141")
-        self.assertEqual(mod.peek_last4("Numero tarjeta XXXXXXXXXXXX4343"), "4343")
-        self.assertEqual(mod.peek_last4("Nº DE TARJETA DE CRÉDITO\nTITULAR\n0000 1111 2222 4141\n"), "4141")
-        self.assertIsNone(mod.peek_last4("CONTRATO DE TARJETA DE CRÉDITO\n2024 2025"))
 
 
 class VistaConfiguredAccountTest(unittest.TestCase):
@@ -584,6 +577,130 @@ class InboxRunTest(unittest.TestCase):
             ["LCA_CTA_CTE_CRONO-5_6.pdf", "SCAN-1_2.pdf", "TC_NAC-3_4.pdf"],
         )
         self.assertEqual(self.stderr.count("ERROR:"), 3)
+
+
+# A dollar statement whose close (23/06) and pay-by (10/07) differ, the close on a line of its own
+# below its label.
+DOLLAR_CLOSE = "2036-06-23 estado de cuenta tarjeta usd 4141.pdf"
+DOLLAR_PAY_BY = "2036-07-10 estado de cuenta tarjeta usd 4141.pdf"
+DOLLAR_STATEMENT = [
+    "ESTADO DE CUENTA INTERNACIONAL",
+    "TARJETA DE CREDITO XXXX XXXX XXXX 4141",
+    "FECHA ESTADO DE CUENTA",
+    "CUPO TOTAL US$ 5.000,00",
+    "23/06/2036",
+    "PAGAR HASTA 10/07/2036",
+    "MONTO US$ 12,50",
+    "1. TOTAL OPERACIONES",
+    "12,50",
+    "05/06/36",
+    "TIENDA DEMO",
+    "CIUDAD DEMO",
+    "GB",
+    "10,00",
+    "12,50",
+    "TOTAL DE COMPRAS Y CARGOS US$ 12,50",
+]
+PESO_STATEMENT = [
+    *CARD_STATEMENT,
+    "2. PERIODO ACTUAL",
+    "1. TOTAL OPERACIONES $ 10.000",
+    "05/09/2026 SANTIAGO TIENDA DEMO $ 10.000",
+    "MONTO TOTAL FACTURADO A PAGAR $ 10.000",
+]
+PARSER_SCRIPT = Path(__file__).resolve().parent / "parse-cc-statement-pdfs.py"
+
+
+@unittest.skipUnless(shutil.which("pdftotext") and shutil.which("qpdf"), "needs poppler and qpdf")
+class StatementFileNameTest(unittest.TestCase):
+    """The name a statement is filed under is the `source_pdf` the parser records, and a file on disk."""
+
+    _run = InboxRunTest._run
+
+    def _parse(self, root: Path) -> tuple[int, str, list[str]]:
+        """Run the statement parser over the corpus; its exit code, output and the CSV's `source_pdf`s."""
+        csv_path = root / "parsed.csv"
+        env = {
+            **os.environ,
+            "CFRASER_PDFS_DIR": str(root / "credit-card-statements"),
+            "CC_PARSE_CACHE_DIR": str(root / "parse-cache"),
+            "CC_PARSE_OUTPUT_CSV": str(csv_path),
+        }
+        proc = subprocess.run([sys.executable, str(PARSER_SCRIPT)], env=env, capture_output=True, text=True)
+        with csv_path.open(encoding="utf-8", newline="") as f:
+            names = sorted({row["source_pdf"] for row in csv.DictReader(f)})
+        return proc.returncode, proc.stdout + proc.stderr, names
+
+    def _filed(self, root: Path, slot: str) -> list[str]:
+        return sorted(p.name for p in (root / "credit-card-statements" / "4141" / slot).glob("*.pdf"))
+
+    def test_a_dollar_statement_is_filed_under_its_close_and_recorded_under_that_name(self) -> None:
+        root, _inbox, code, manifest = self._run(lambda root, inbox: _text_pdf(inbox / "TC_INT-1_2.pdf", DOLLAR_STATEMENT))
+        self.assertEqual((code, self.stderr), (0, ""))
+        self.assertEqual(manifest["credit_card_pdfs"], [f"credit-card-statements/4141/usd/{DOLLAR_CLOSE}"])
+        code, out, names = self._parse(root)
+        self.assertEqual((code, names, self._filed(root, "usd")), (0, [DOLLAR_CLOSE], [DOLLAR_CLOSE]), out)
+        self.assertNotIn("# rename", out)
+
+    def test_a_dollar_statement_filed_under_its_pay_by_takes_its_close_s_name_and_stays_there(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        _text_pdf(root / "credit-card-statements" / "4141" / "usd" / DOLLAR_PAY_BY, DOLLAR_STATEMENT)
+        code, out, names = self._parse(root)
+        self.assertEqual((code, names, self._filed(root, "usd")), (0, [DOLLAR_CLOSE], [DOLLAR_CLOSE]), out)
+        self.assertIn(f"# rename {DOLLAR_PAY_BY} -> {DOLLAR_CLOSE}", out)
+        # Again, now served from the parse cache: nothing moves.
+        code, out, names = self._parse(root)
+        self.assertEqual((code, names, self._filed(root, "usd")), (0, [DOLLAR_CLOSE], [DOLLAR_CLOSE]), out)
+        self.assertNotIn("# rename", out)
+
+    def test_a_statement_whose_parse_is_on_file_is_renamed_without_parsing_it_again(self) -> None:
+        # An install from before the fix: the parse cache holds the statement, the file has the pay-by name.
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        slot = root / "credit-card-statements" / "4141" / "usd"
+        _text_pdf(slot / DOLLAR_CLOSE, DOLLAR_STATEMENT)
+        self.assertEqual(self._parse(root)[0], 0)
+        (slot / DOLLAR_CLOSE).rename(slot / DOLLAR_PAY_BY)
+        code, out, names = self._parse(root)
+        self.assertEqual((code, names, self._filed(root, "usd")), (0, [DOLLAR_CLOSE], [DOLLAR_CLOSE]), out)
+        self.assertIn("hits=1 misses=0", out)
+
+    def test_a_second_copy_under_the_pay_by_name_leaves_the_card_folder(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        slot = root / "credit-card-statements" / "4141" / "usd"
+        _text_pdf(slot / DOLLAR_CLOSE, DOLLAR_STATEMENT)
+        _text_pdf(slot / DOLLAR_PAY_BY, DOLLAR_STATEMENT)
+        code, out, names = self._parse(root)
+        self.assertEqual((code, names, self._filed(root, "usd")), (0, [DOLLAR_CLOSE], [DOLLAR_CLOSE]), out)
+        self.assertEqual([p.name for p in (slot / "duplicates").iterdir()], [DOLLAR_PAY_BY])
+        # The parked copy is out of the corpus: the next run reads one statement and moves nothing.
+        code, out, names = self._parse(root)
+        self.assertEqual((code, names, self._filed(root, "usd")), (0, [DOLLAR_CLOSE], [DOLLAR_CLOSE]), out)
+        self.assertIn("(1 files)", out)
+
+    def test_a_statement_mailed_again_after_its_file_was_renamed_is_a_duplicate(self) -> None:
+        def build(root, inbox):
+            _text_pdf(root / "credit-card-statements" / "4141" / "usd" / DOLLAR_CLOSE, DOLLAR_STATEMENT)
+            _text_pdf(inbox / "TC_INT-1_2.pdf", DOLLAR_STATEMENT)
+
+        root, inbox, code, manifest = self._run(build)
+        self.assertEqual((code, manifest["credit_card_pdfs"]), (0, []))
+        self.assertEqual(self._filed(root, "usd"), [DOLLAR_CLOSE])
+        self.assertTrue((inbox / "duplicates" / "TC_INT-1_2.pdf").is_file())
+
+    def test_a_peso_statement_in_its_card_folder_keeps_the_name_it_has(self) -> None:
+        # Its header closes on 30/09; the name on file is its row's key, so it is not renamed.
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        name = "2026-10-01 estado de cuenta tarjeta 4141.pdf"
+        _text_pdf(root / "credit-card-statements" / "4141" / "clp" / name, PESO_STATEMENT)
+        code, out, names = self._parse(root)
+        self.assertEqual((code, names, self._filed(root, "clp")), (0, [name], [name]), out)
+
+    def test_a_peso_statement_is_filed_and_recorded_under_its_close(self) -> None:
+        root, _inbox, code, manifest = self._run(lambda root, inbox: _text_pdf(inbox / "TC_NAC-1_2.pdf", PESO_STATEMENT))
+        name = "2026-09-30 estado de cuenta tarjeta 4141.pdf"
+        self.assertEqual((code, manifest["credit_card_pdfs"]), (0, [f"credit-card-statements/4141/clp/{name}"]))
+        code, out, names = self._parse(root)
+        self.assertEqual((code, names, self._filed(root, "clp")), (0, [name], [name]), out)
 
 
 if __name__ == "__main__":

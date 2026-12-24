@@ -612,6 +612,11 @@ paths:
 
 **Card statements**
 
+- **A statement's file is named by its close, never its pay-by, and only `cc_statement_file_name` builds the name**
+  (`cc_statement_header.py`): the organizer files under it and the parser records it as `source_pdf`, from one reading
+  of the header. A `source_pdf` that is not a file on disk stops the parse. A dollar statement on file under another
+  name is renamed; a peso one keeps its name, which is its rows' key. The server builds the same name again for an
+  upload (`canonicalCcStatementPdfName`): change both.
 - **Two copies of one close must not both be in a card slot:** the import would move the statement's row between the two
   file names on every run. Put the extra one in the slot's `duplicates/`.
 - **The import fingerprint hashes only what the ledger stores** (`cards/statementStorage.ts`). A parser change to an
