@@ -65,8 +65,9 @@ done
 shasum -a 256 "$W"/*
 ```
 
-If the passphrase has an accent or an «ñ», `-w` prints its hexadecimal instead: read it from the password
-manager and give it to `openssl` with `-pass file:<file>`.
+If the passphrase has an accent or an «ñ», `-w` prints its hexadecimal digits instead. A copy sealed before the server ran
+the change that reads secrets with `-g` (December 2026) was sealed with those digits, so the command above opens it; a later one
+is sealed with the passphrase itself: take it from the password manager and give it to `openssl` with `-pass file:<file>`.
 
 The database and config tar must print the sha256 the mail states. Then unpack **in this
 order**, newest last, since the config tar and the `cfraser/` copies overlap and the newer must
