@@ -17,7 +17,7 @@ import {
 import {
   carryingClpForExpenseDepositLink,
   expenseDepositLinkDto,
-  findUniqueCcLineForMortgageSheetRow,
+  mortgageCuotaLineCandidates,
   isMortgageCcExpenseMerchant,
   type ExpenseDepositLinkRow,
 } from "./expenseDepositLinks.js";
@@ -34,7 +34,7 @@ describe("isMortgageCcExpenseMerchant", () => {
   });
 });
 
-describe("findUniqueCcLineForMortgageSheetRow", () => {
+describe("mortgageCuotaLineCandidates", () => {
   it("matches CC line within purchase day gap when amount equals sheet pago", () => {
     const sheet = {
       cuota: "19",
@@ -54,7 +54,7 @@ describe("findUniqueCcLineForMortgageSheetRow", () => {
         occurred_on: "2025-09-25",
       },
     ];
-    const match = findUniqueCcLineForMortgageSheetRow(lines, sheet, new Set());
+    const [match] = mortgageCuotaLineCandidates(lines, sheet, new Set());
     expect(match?.purchase_key).toBe("line-pr:test");
   });
 });

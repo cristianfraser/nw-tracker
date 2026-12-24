@@ -12,7 +12,8 @@ import { forgetTransactionMemos } from "./dbStateMemo.js";
  * what the database holds after it either way. A re-derivation that reads back what it wrote (it
  * builds from its own rows mid-way) passes `readsOwnWrites`: the log is applied inside it as usual,
  * and a rollback tells the registry, which forgets what was built and applied inside the savepoint
- * (`noteSavepointRolledBack`).
+ * (`noteSavepointRolledBack`). A re-derivation that throws is rolled back too: the rows are as
+ * they were before it.
  */
 export function withoutChurn<T>(
   tables: readonly string[],
@@ -47,8 +48,19 @@ export function withoutChurn<T>(
       db.exec("RELEASE without_churn");
       released = true;
       return value;
-    } finally {
-      if (!released) db.exec("RELEASE without_churn");
+    } catch (e) {
+      // A re-derivation that throws half-way leaves what it had cleared and not yet rebuilt: back
+      // to the savepoint, or outside a transaction the half-written rows would be committed.
+      if (!released) {
+        db.exec("ROLLBACK TO without_churn");
+        db.exec("RELEASE without_churn");
+        released = true;
+        if (opts.readsOwnWrites) {
+          noteSavepointRolledBack();
+          forgetTransactionMemos();
+        }
+      }
+      throw e;
     }
   };
   return opts.readsOwnWrites ? run() : withChangeLogMuted(run);

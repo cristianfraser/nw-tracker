@@ -6254,6 +6254,13 @@
         "cuota": { "en": "payment {{cuota}}", "es": "cuota {{cuota}}" },
         "awaitingDetail": { "en": "payment detail not recorded yet", "es": "falta registrar el detalle del pago" },
         "untie": { "en": "Not a payment", "es": "No es un pago" },
+        "toPickTitle": { "en": "Payments to pick", "es": "Pagos por elegir" },
+        "toPickNote": {
+          "en": "Payment {{cuota}} of {{date}} ({{amount}}): several movements fit it. Choose the one that paid it.",
+          "es": "Cuota {{cuota}} del {{date}} ({{amount}}): varios movimientos calzan. Elige el que la pagó."
+        },
+        "pickThis": { "en": "This one paid it", "es": "Este la pagó" },
+        "loadFailed": { "en": "Could not load this loan's bank payments: {{error}}", "es": "No se pudieron cargar los pagos bancarios de este crédito: {{error}}" },
         "findTitle": { "en": "Find the payment among your movements", "es": "Busca el pago entre tus movimientos" },
         "searchPlaceholder": { "en": "Words from the bank's description", "es": "Palabras de la descripción del banco" },
         "noCandidates": { "en": "No movement matches.", "es": "Ningún movimiento coincide." },

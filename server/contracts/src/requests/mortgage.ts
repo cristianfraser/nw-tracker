@@ -83,3 +83,10 @@ export const loanCuotaLinkBodySchema = z.object({
   status: z.enum(["linked", "refused"]),
 });
 export type LoanCuotaLinkBody = z.input<typeof loanCuotaLinkBodySchema>;
+
+/** `POST /api/accounts/:id/loan-cuota-picks`: the bank line that paid a cuota several lines fit. */
+export const loanCuotaPickBodySchema = z.object({
+  cuota: z.string().min(1),
+  purchase_key: z.string().min(1),
+});
+export type LoanCuotaPickBody = z.input<typeof loanCuotaPickBodySchema>;

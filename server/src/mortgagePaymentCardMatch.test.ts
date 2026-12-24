@@ -35,17 +35,19 @@ describe("mortgagePaymentCardMatchesFromLinks", () => {
     expect(r.payments[0]!.line).not.toHaveProperty("flow_id");
   });
 
-  it("fails on a link that names no mortgage card line, or one line linked to two cuotas", () => {
+  it("a link that names no single bank line, a line two cuotas name, or a cuota several lines fit: ambiguous, never a throw", () => {
     const payments = [
       { cuota: "11", paid_on: "2099-02-10", pago_clp: 3_071_622, payment_currency: "clp" },
       { cuota: "12", paid_on: "2099-03-10", pago_clp: 3_071_622, payment_currency: "clp" },
     ];
-    expect(() => mortgagePaymentCardMatchesFromLinks(payments, [line(1, "2099-02-10", 3_071_622)], new Map([["11", 999]]))).toThrow(
-      /carries 0 mortgage card lines/
-    );
-    expect(() =>
-      mortgagePaymentCardMatchesFromLinks(payments, [line(1, "2099-02-10", 3_071_622)], new Map([["11", 101], ["12", 101]]))
-    ).toThrow(/two cuotas/);
+    const statuses = (r: ReturnType<typeof mortgagePaymentCardMatchesFromLinks>) => r.payments.map((p) => [p.cuota, p.status, p.line?.line_id ?? null]);
+    const noLine = mortgagePaymentCardMatchesFromLinks(payments, [line(1, "2099-02-10", 3_071_622)], new Map([["11", 999]]));
+    expect(statuses(noLine)).toEqual([["11", "ambiguous", null], ["12", "awaiting_card_line", null]]);
+    expect(noLine.unmatched_lines.map((l) => l.line_id)).toEqual([1]);
+    const twoCuotas = mortgagePaymentCardMatchesFromLinks(payments, [line(1, "2099-02-10", 3_071_622)], new Map([["11", 101], ["12", 101]]));
+    expect(statuses(twoCuotas)).toEqual([["11", "matched", 1], ["12", "ambiguous", null]]);
+    const severalFit = mortgagePaymentCardMatchesFromLinks(payments, [line(1, "2099-02-10", 3_071_622)], new Map(), new Set(["12"]));
+    expect(statuses(severalFit)).toEqual([["11", "awaiting_card_line", null], ["12", "ambiguous", null]]);
   });
 });
 

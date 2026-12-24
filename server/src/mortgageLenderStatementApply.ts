@@ -259,7 +259,7 @@ export function applyMortgageLenderStatement(payload: Payload): MortgageLenderSt
   // An install with no loan at this lender refuses the read (a 422 the feeder reports), never a 500.
   const loanId = loanAccountIdForLenderOptional(payload.lender);
   if (loanId == null) {
-    throw new IngestRefusal("undeclared_account", `mortgage.lender_statement: no loan on file names the lender «${payload.lender}» — add the property and its mortgage first`);
+    throw new IngestRefusal("undeclared_account", `mortgage.lender_statement: no loan on file is this lender's («${payload.lender}»). A loan added by hand takes no lender documents yet: its cuotas are entered on its page`);
   }
   return db.transaction((): MortgageLenderStatementApplyDetails => {
     const details: MortgageLenderStatementApplyDetails = { quote: null, paid: [] };

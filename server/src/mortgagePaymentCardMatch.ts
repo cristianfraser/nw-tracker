@@ -25,6 +25,7 @@ import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { deptoPropertyIdOfAccount, propertyLoanPairsWithLoan } from "./accountRoles.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { linkedFlowsOfLoan } from "./loanCuotaLinks.js";
+import { ambiguousMortgageCuotasOfLoan } from "./expenseDepositLinks.js";
 import { minorAmountSql } from "./moneySql.js";
 import { movementDescription } from "./bankRowFacts.js";
 import { isChileBusinessDay } from "./marketHolidays.js";
@@ -112,14 +113,17 @@ function bankLinesOfFlow(flowId: number): (MortgageCardLine & { flow_id: number 
 
 /**
  * Pure read of the pairing: each ledger cuota takes the card line its link names (`linkedFlowOf`:
- * cuota → the card line's flow), and every mortgage card line no cuota names is unclaimed. A link
- * naming a flow that is not exactly one mortgage card line, or two cuotas naming one line, is a data
- * error.
+ * cuota → the card line's flow), and every mortgage card line no cuota names is unclaimed. A cuota
+ * is `ambiguous`, with no line, when nothing says which single line paid it: several lines fit it
+ * (`ambiguousCuotas`, from the link sync), its link names a flow that is not exactly one bank line
+ * (a purchase in cuotas, or a line no longer in pesos), or an earlier cuota already holds that line.
+ * None of these fails a page: the loan's page asks for the pick.
  */
 export function mortgagePaymentCardMatchesFromLinks(
   payments: readonly { cuota: string; paid_on: string; pago_clp: number; payment_currency: string }[],
   lines: readonly (MortgageCardLine & { flow_id: number })[],
-  linkedFlowOf: ReadonlyMap<string, number>
+  linkedFlowOf: ReadonlyMap<string, number>,
+  ambiguousCuotas: ReadonlySet<string> = new Set()
 ): MortgageCardMatchResult {
   const sorted = [...payments].sort((a, b) => a.paid_on.localeCompare(b.paid_on) || a.cuota.localeCompare(b.cuota));
   // Several lines share a flow when they are the cuotas of one plan (a purchase in cuotas): a link
@@ -130,13 +134,12 @@ export function mortgagePaymentCardMatchesFromLinks(
   const out: MortgagePaymentCardMatch[] = sorted.map((p) => {
     const base = { cuota: p.cuota, paid_on: p.paid_on, pago_clp: p.pago_clp, payment_currency: p.payment_currency };
     const flowId = linkedFlowOf.get(p.cuota);
-    if (flowId == null) return { ...base, status: "awaiting_card_line" as const, line: null };
-    const onFlow = linesByFlow.get(flowId) ?? [];
-    if (onFlow.length !== 1) {
-      throw new Error(`mortgage cuota ${p.cuota} is linked to flow ${flowId}, which carries ${onFlow.length} mortgage card lines (one expected)`);
+    if (flowId == null) {
+      return { ...base, status: ambiguousCuotas.has(p.cuota) ? ("ambiguous" as const) : ("awaiting_card_line" as const), line: null };
     }
-    const hit = onFlow[0]!;
-    if (claimed.has(flowId)) throw new Error(`mortgage card line ${hit.line_id} is linked to two cuotas`);
+    const onFlow = linesByFlow.get(flowId) ?? [];
+    const hit = onFlow.length === 1 ? onFlow[0] : undefined;
+    if (hit == null || claimed.has(flowId)) return { ...base, status: "ambiguous" as const, line: null };
     claimed.add(flowId);
     const { flow_id: _flow, ...line } = hit;
     return { ...base, status: "matched" as const, line };
@@ -186,7 +189,8 @@ export function mortgageCardMatches(loanAccountId: number): MortgageCardMatchRes
   const lines = [...flowIds]
     .flatMap(bankLinesOfFlow)
     .sort((a, b) => a.date.localeCompare(b.date) || a.line_id - b.line_id);
-  return mortgagePaymentCardMatchesFromLinks(payments, lines, linkedFlowOf);
+  const ambiguous = new Set(ambiguousMortgageCuotasOfLoan(loanAccountId, cachedFlowsExpenseLines()).map((a) => a.cuota));
+  return mortgagePaymentCardMatchesFromLinks(payments, lines, linkedFlowOf, ambiguous);
 }
 
 const addChileBusinessDays = (ymd: string, n: number): string => addBusinessDaysIso(ymd, n, isChileBusinessDay);
@@ -251,15 +255,18 @@ export function checkMortgageCardMatches(todayYmd: string = chileCalendarTodayYm
       report.push(`  cuota ${p.cuota} ${p.paid_on} $${p.pago_clp} ↔ card ${p.line!.date} ${p.line!.merchant} (${p.line!.account_name})`);
       continue;
     }
+    if (p.status === "ambiguous") {
+      // Its own condition (`mortgage-cuota-ambiguous:`) asks for the pick: seen here, never a failure.
+      report.push(`⚠ cuota ${p.cuota} ${p.paid_on} $${p.pago_clp}: nothing says which single bank line paid it — pick it on the loan's page`);
+      notices.push(`cuota ${p.cuota} of ${p.paid_on} ($${p.pago_clp}) waits for a pick of its bank line on the loan's page`);
+      continue;
+    }
     const deadline = addChileBusinessDays(p.paid_on, OVERDUE_BUSINESS_DAYS);
     const overdue = todayYmd >= deadline;
     if (overdue) ok = false;
     report.push(
-      p.status === "ambiguous"
-        ? `⚠ cuota ${p.cuota} ${p.paid_on} $${p.pago_clp}: two or more card lines fit — pair it by hand`
-        : `${overdue ? "⚠" : "·"} cuota ${p.cuota} ${p.paid_on} $${p.pago_clp}: no card line yet${overdue ? ` (deadline ${deadline} passed — the card was never charged what the sheet says)` : ` (until ${deadline})`}`
+      `${overdue ? "⚠" : "·"} cuota ${p.cuota} ${p.paid_on} $${p.pago_clp}: no card line yet${overdue ? ` (deadline ${deadline} passed — the card was never charged what the sheet says)` : ` (until ${deadline})`}`
     );
-    if (p.status === "ambiguous") ok = false;
   }
   for (const l of unmatched_lines.filter((l) => l.date >= since)) {
     const deadline = addChileBusinessDays(l.date, OVERDUE_BUSINESS_DAYS);
