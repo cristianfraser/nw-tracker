@@ -11,6 +11,7 @@ import { minorAmountSql } from "./moneySql.js";
 import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
 import type { LatestCardPayment, LineUnitValue, Money } from "nw-tracker-contracts/dto/flows";
 import { db } from "./db.js";
+import { cardCreditedOnSql } from "./ccPaymentMirrorEvidence.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { ccIssuerBySlug } from "./ccIssuers.js";
@@ -26,6 +27,8 @@ export type CardPaymentTransfer = {
   from_name: string;
   to_account_id: number;
   occurred_on: string;
+  /** The day the card credited it (`cardCreditedOnSql`), which finds its payment line. */
+  card_credited_on: string;
   amount: number;
   currency: string;
   counter_amount: number | null;
@@ -36,7 +39,7 @@ export type CardPaymentTransfer = {
 
 let selTransfersStmt: ReturnType<typeof db.prepare> | null = null;
 const selTransfersSql = (
-  `SELECT m.id AS movement_id, m.from_account_id, a.name AS from_name, m.to_account_id, m.occurred_on,
+  `SELECT m.id AS movement_id, m.from_account_id, a.name AS from_name, m.to_account_id, m.occurred_on, ${cardCreditedOnSql("m")} AS card_credited_on,
           ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, c.part_kind, c.part_ref
      FROM movements m
      JOIN accounts a ON a.id = m.from_account_id

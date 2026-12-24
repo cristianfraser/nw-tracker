@@ -12,9 +12,11 @@
  * and nothing reads them: they go stale with the first re-import of their statement.
  *
  * The pairing's half of the key is its transfer's card leg, which the conversion builds from the
- * evidence: `to_account_id` is the card, `occurred_on` the card's credit date, and the card-side
- * amount is the USD counter leg of a divisas payment (the ABONO DE DIVISAS dollars) or the pesos of
- * a peso payment.
+ * evidence: `to_account_id` is the card, the card-side amount is the USD counter leg of a divisas
+ * payment (the ABONO DE DIVISAS dollars) or the pesos of a peso payment, and the day is the card's
+ * credit day the conversion recorded (`movement_mirror_merges.in_occurred_on`,
+ * `cardCreditedOnSql`). The transfer's own `occurred_on` is when the money left the account, which
+ * a payment receipt may state as another day: nothing finds card evidence by it.
  *
  * Reads the payment lines through the purchases module (view 5) and the statement headers itself.
  */
@@ -25,6 +27,17 @@ import { headerCarriedByBodyLine, headerPaymentEvents, statementPaymentKey } fro
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 import { db } from "./db.js";
 import { currencyMinorDigits, isHomeCurrency, roundToMinorIn } from "./displayUnits.js";
+
+/**
+ * The day the card credited the `pago_tarjeta` transfer aliased `alias`: the evidence day a
+ * converted pair recorded, else the transfer's own day (a payment written from a receipt or by hand
+ * plants its card line on that day). Every reader that finds a card's payment line or header from a
+ * transfer reads this day, never `occurred_on`.
+ */
+export function cardCreditedOnSql(alias: string): string {
+  return `COALESCE((SELECT cm.in_occurred_on FROM movement_mirror_merges cm
+                     WHERE cm.transfer_movement_id = ${alias}.id AND cm.in_movement_id IS NULL), ${alias}.occurred_on)`;
+}
 
 /** The currency of the card debt a payment pays: the card's billing frame or one of its other streams. */
 export type CcPaymentEvidenceCurrency = string;
@@ -230,7 +243,7 @@ export type CcPaymentPairing = CcPaymentIdentity & {
 
 const stmtPairings = db.prepare(
   `SELECT mm.transfer_movement_id, mm.in_statement_line_id, mm.in_statement_id,
-          m.to_account_id, m.account_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency,
+          m.to_account_id, m.account_id, mm.in_occurred_on AS credited_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency,
           ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, m.flow_kind
    FROM movement_mirror_merges mm
    JOIN movements m ON m.id = mm.transfer_movement_id
@@ -241,7 +254,7 @@ const stmtPairings = db.prepare(
 
 /**
  * The converted card payments, on one card or all, each with the key of the payment it mirrors
- * (its transfer's card leg). Throws on a pairing whose transfer is not the conversion's shape, and
+ * (its transfer's card leg, on the card's credit day). Throws on a pairing whose transfer is not the conversion's shape, and
  * when two transfers mirror one payment — both are bad stored state.
  */
 export function listCcPaymentPairings(accountId?: number): CcPaymentPairing[] {
@@ -253,7 +266,7 @@ export function listCcPaymentPairings(accountId?: number): CcPaymentPairing[] {
     in_statement_id: number | null;
     to_account_id: number | null;
     account_id: number | null;
-    occurred_on: string;
+    credited_on: string;
     amount: number;
     currency: string;
     counter_amount: number | null;
@@ -277,7 +290,7 @@ export function listCcPaymentPairings(accountId?: number): CcPaymentPairing[] {
     }
     const identity: CcPaymentIdentity = {
       cc_account_id: r.to_account_id,
-      pago_iso: r.occurred_on,
+      pago_iso: r.credited_on,
       currency: divisas ? r.counter_currency! : r.currency,
       amount: divisas ? r.counter_amount! : Math.round(r.amount),
     };

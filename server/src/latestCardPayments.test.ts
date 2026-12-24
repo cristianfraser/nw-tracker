@@ -13,6 +13,7 @@ function transfer(p: Partial<CardPaymentTransfer> & { movement_id: number }): Ca
     from_name: "Cuenta corriente",
     to_account_id: PAID,
     occurred_on: "2036-03-07",
+    card_credited_on: p.occurred_on ?? "2036-03-07",
     amount: 500_000,
     currency: "clp",
     counter_amount: null,

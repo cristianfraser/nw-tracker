@@ -26,7 +26,7 @@ import { listCcFacturadoFinancingLinks } from "./ccFacturadoFinancingLinksDb.js"
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import { ccIssuerBySlug } from "./ccIssuers.js";
 import { isStatementSourceKind } from "./ccStatementSourceKind.js";
-import { ccPaymentEvidenceKey, type CcPaymentIdentity } from "./ccPaymentMirrorEvidence.js";
+import { cardCreditedOnSql, ccPaymentEvidenceKey, type CcPaymentIdentity } from "./ccPaymentMirrorEvidence.js";
 import { statementFacturadoInFrameForBillingMonth } from "./ccFacturadoFinancingProjectionLines.js";
 import { findLines } from "./cards/purchases.js";
 import { chileCalendarAddDays } from "./chileDate.js";
@@ -228,7 +228,7 @@ export function nameExpensePaymentLines<L extends PaymentNameLine>(lines: readon
 }
 
 const selPagoTarjetaTransfers = db.prepare(
-  `SELECT m.to_account_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, a.name AS from_name, m.from_account_id
+  `SELECT m.to_account_id, ${cardCreditedOnSql("m")} AS card_credited_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, a.name AS from_name, m.from_account_id
      FROM movements m JOIN accounts a ON a.id = m.from_account_id
     WHERE m.flow_kind = 'pago_tarjeta' AND m.account_id IS NULL AND m.to_account_id IS NOT NULL`
 );
@@ -281,7 +281,7 @@ export function loadPaymentNameFacts(): PaymentNameFacts {
   const transfers: CardPaymentTransferFact[] = [];
   for (const r of selPagoTarjetaTransfers.all() as {
     to_account_id: number;
-    occurred_on: string;
+    card_credited_on: string;
     amount: number;
     currency: string;
     counter_amount: number | null;
@@ -300,11 +300,11 @@ export function loadPaymentNameFacts(): PaymentNameFacts {
 /**
  * A `pago_tarjeta` transfer's card leg as a payment identity (`ccPaymentEvidenceKey`): pesos for a
  * peso transfer, the dollars credited for a divisas purchase (counter leg) or a transfer from a
- * dollar account; null for any other shape.
+ * dollar account; null for any other shape. Its day is the card's credit day (`cardCreditedOnSql`).
  */
 export function pagoTarjetaCardLegKey(r: {
   to_account_id: number;
-  occurred_on: string;
+  card_credited_on: string;
   amount: number;
   currency: string;
   counter_amount: number | null;
@@ -312,11 +312,11 @@ export function pagoTarjetaCardLegKey(r: {
 }): string | null {
   let identity: CcPaymentIdentity;
   if (r.counter_currency != null && !isHomeCurrency(r.counter_currency) && r.counter_amount != null) {
-    identity = { cc_account_id: r.to_account_id, pago_iso: r.occurred_on, currency: r.counter_currency, amount: r.counter_amount };
+    identity = { cc_account_id: r.to_account_id, pago_iso: r.card_credited_on, currency: r.counter_currency, amount: r.counter_amount };
   } else if (r.counter_currency == null && !isHomeCurrency(r.currency)) {
-    identity = { cc_account_id: r.to_account_id, pago_iso: r.occurred_on, currency: r.currency, amount: r.amount };
+    identity = { cc_account_id: r.to_account_id, pago_iso: r.card_credited_on, currency: r.currency, amount: r.amount };
   } else if (r.counter_currency == null && isHomeCurrency(r.currency)) {
-    identity = { cc_account_id: r.to_account_id, pago_iso: r.occurred_on, currency: "clp", amount: Math.round(r.amount) };
+    identity = { cc_account_id: r.to_account_id, pago_iso: r.card_credited_on, currency: "clp", amount: Math.round(r.amount) };
   } else return null;
   return ccPaymentEvidenceKey(identity);
 }

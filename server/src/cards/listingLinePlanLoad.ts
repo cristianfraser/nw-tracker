@@ -19,6 +19,7 @@ import { listingType } from "../ccTruncatedMerchantDedupe.js";
 import { MATCH_WINDOWS } from "../matching/windows.js";
 import { sameCoin } from "../matching/money.js";
 import { FLOW_KIND_PAGO_TARJETA } from "../movementFlowType.js";
+import { cardCreditedOnSql } from "../ccPaymentMirrorEvidence.js";
 import { isPaymentLikeCreditMerchant } from "../ccPlantedPayments.js";
 import { recurringPendingRule } from "../ccRecurringPendingLines.js";
 import { fuzzyDuplicateScanCovers } from "./fuzzyDuplicateScan.js";
@@ -84,7 +85,7 @@ const selStatementLinesOfAmounts = db.prepare(
 // The card's payments on file: every `pago_tarjeta` transfer into it, in the currency of the debt it
 // paid (the counter leg of a divisas payment).
 const selPaymentsIntoCard = db.prepare(
-  `SELECT m.id, m.occurred_on AS paid_on, COALESCE(m.counter_currency, m.currency) AS currency,
+  `SELECT m.id, ${cardCreditedOnSql("m")} AS paid_on, COALESCE(m.counter_currency, m.currency) AS currency,
           CASE WHEN m.counter_currency IS NULL THEN ${minorAmountSql("m.amount_minor", "m.currency")}
                ELSE ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} END AS amount
    FROM movements m

@@ -78,9 +78,10 @@ paths:
     `ambiguous`: of two equal payments a day apart with one movement on file, both receipts once took it and the second
     payment was lost. What receipts re-dated before the table existed is unclaimed.
   - **A payment already on file as a transfer to the receipt's card is that payment** (`paymentTransfersOnFile`): the
-    mirror converter may have taken its debit first, under a statement header's day. The receipt then writes nothing and
-    does not wait. It never moves a converted pair or a hand-entered payment, whose day is their link to the card's
-    record; without this it waited for ever, or wrote the payment a second time on an account with no bank document.
+    mirror converter may have taken its debit first, under a statement header's day. The receipt then writes nothing
+    new and does not wait: it moves the transfer to the payment day, a converted pair included. Only a hand-entered
+    payment keeps the day its record states. Without this it waited for ever, or wrote the payment a second time on an
+    account with no bank document.
   - **A day a mail states is held to the bank's day by one window, whichever side looks** (`postingWindowStartOf`): a
     receipt looking for its bank row, and a bank row looking for a movement written from mail. In a year before the
     holiday calendar starts it is six calendar days, since an unlisted holiday reads as a working day; with two rules

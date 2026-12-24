@@ -23,9 +23,9 @@
  * - **The debit is already imported** at the next workday (a payment after the 14:00 cutoff is
  *   dated by every bank feed at the next workday): the debit is re-dated to the payment day.
  * - **The payment is already a transfer to the card** the bank posted in that window
- *   (`paymentTransfersOnFile`): it is this payment, so nothing is written or awaited. One whose day
- *   another record states (a converted debit, dated the card's credit day; a hand-entered payment)
- *   keeps it; any other is re-dated like the debit.
+ *   (`paymentTransfersOnFile`): it is this payment, so nothing is written or awaited, and it is
+ *   re-dated like the debit, a converted debit included (its card evidence is found by the card's
+ *   credit day, not by the transfer's). Only a hand-entered payment keeps the day its record states.
  * - **They settle the payment day, and none lists the debit** (`bankDocumentsSettledThrough`:
  *   a missing cartola, or a payment on a cartola's closing day the bank posted in the next one): nothing
  *   is written and the receipt is sent again until the document with the debit is on file. The bank's
@@ -242,11 +242,10 @@ type TransferOnFile = CandidateRow & { bank_posted_on: string; day_is_recorded: 
  * header may print days off), a payment entered by hand, or a transfer a person wrote. One another
  * receipt stands for, the transfer it wrote included, is never listed.
  *
- * `day_is_recorded`: the transfer's day is what ties it to another record, so the receipt must not
- * move it: a converted pair is found by its card, day and amount (`ccPaymentMirrorEvidence.ts`), and
- * a hand-entered payment states its own day (`cc_manual_payments`). It is also the day the same
- * payment ends on when the receipt comes first, since the converter then dates the re-dated debit
- * at the card's day.
+ * `day_is_recorded`: a hand-entered payment states its own day (`cc_manual_payments`), which the
+ * receipt does not move. A converted pair is moved: it is found by the card's credit day
+ * (`cardCreditedOnSql`), and the converter keeps a receipt's day when the receipt comes first, so
+ * both orders end on the payment day.
  */
 function paymentTransfersOnFile(receipt: ParsedPaymentReceipt): TransferOnFile[] {
   if (!receipt.card_last4) return [];
@@ -257,8 +256,7 @@ function paymentTransfersOnFile(receipt: ParsedPaymentReceipt): TransferOnFile[]
   const rows = db
     .prepare(
       `SELECT m.id, m.occurred_on, ${BANK_POSTED_ON_SQL} AS bank_posted_on,
-              (EXISTS (SELECT 1 FROM movement_mirror_merges mm WHERE mm.transfer_movement_id = m.id AND mm.in_movement_id IS NULL)
-               OR EXISTS (SELECT 1 FROM cc_manual_payments mp WHERE mp.transfer_movement_id = m.id)) AS day_is_recorded
+              EXISTS (SELECT 1 FROM cc_manual_payments mp WHERE mp.transfer_movement_id = m.id) AS day_is_recorded
        FROM movements m ${BANK_POSTING_JOIN_SQL}
        WHERE m.account_id IS NULL AND m.from_account_id = ? AND m.to_account_id = ? AND m.flow_kind = ?
          AND m.currency = ? AND m.amount_minor = ?
@@ -354,7 +352,7 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
       status: "already_dated",
       movement_id: match.id,
       detail: match.day_is_recorded
-        ? `movement ${match.id}: the payment is on file as a transfer dated ${match.occurred_on} by its card record (the bank posted it on ${match.bank_posted_on})`
+        ? `movement ${match.id}: the payment is on file as a transfer entered by hand for ${match.occurred_on} (the bank posted it on ${match.bank_posted_on})`
         : `movement ${match.id} already dated ${receipt.paid_on}`,
     };
   }

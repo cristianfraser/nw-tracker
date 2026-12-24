@@ -3,7 +3,7 @@ import { bankDocumentsCover, bankDocumentsSettledThrough } from "./bankDataCover
 import { applyBankAccountMovements, applyFetchedBankAccountMovements } from "./bankAccountMovementsApply.js";
 import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
 import { clearAggregationCache, ensureCacheFresh } from "./cacheRegistry.js";
-import { ccPaymentPairingsWithoutEvidence } from "./ccPaymentMirrorEvidence.js";
+import { ccPaymentPairingsWithoutEvidence, listCcPaymentPairings } from "./ccPaymentMirrorEvidence.js";
 import { convertCcPaymentMirrors, listCcPaymentMirrorCandidates } from "./ccPaymentMirrors.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
 import { checkingMovementBalanceClpAt, checkingTimelineMonthKeys, sumClpThroughBankPostedDate } from "./checkingCartolaBalances.js";
@@ -540,7 +540,7 @@ describe("a receipt with no debit on file", () => {
     return converted[0]!.transfer_movement_id;
   };
 
-  it("whose debit the mirror already made a transfer on the card's day: recognised, never left waiting", inRollback(() => {
+  it("whose debit the mirror already made a transfer on the card's day: moved to the payment day, never left waiting", inRollback(() => {
     const a = account("checking");
     const card = cardBillingPaymentOn("7782", "2026-08-10");
     // Paid Thursday 08-06 after the cutoff: the bank dates the debit Friday 08-07, the statement header says 08-10.
@@ -550,11 +550,13 @@ describe("a receipt with no debit on file", () => {
 
     const before = written();
     const settled = receive(a, PAID_ON, "7782");
-    expect(settled).toMatchObject({ envelope: "applied", retry: false, status: "already_dated", movement_id: transfer });
+    expect(settled).toMatchObject({ envelope: "applied", retry: false, status: "redated", movement_id: transfer });
     expect(written().slice(0, 4)).toEqual(before.slice(0, 4));
-    // The transfer keeps the card's day, which ties it to the statement's payment.
-    expect(paymentRows(a)).toEqual([{ occurred_on: "2026-08-10", bank_day: "2026-08-07" }]);
+    // The pair is still the statement's payment of 08-10, and is not offered a second time.
+    expect(paymentRows(a)).toEqual([{ occurred_on: PAID_ON, bank_day: "2026-08-07" }]);
     expect(ccPaymentPairingsWithoutEvidence(card)).toEqual([]);
+    expect(listCcPaymentPairings(card).map((p) => p.pago_iso)).toEqual(["2026-08-10"]);
+    expect(listCcPaymentMirrorCandidates().filter((c) => c.evidence.cc_account_id === card)).toEqual([]);
     expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_000_000 - AMOUNT, [["2026-09-10", 200]])).toEqual(["imported"]);
   }));
 
@@ -566,9 +568,21 @@ describe("a receipt with no debit on file", () => {
     expect(bankDocumentsSettledThrough(a.id)).toBeNull();
 
     const before = written();
-    expect(receive(a, PAID_ON, "7783")).toMatchObject({ status: "already_dated", movement_id: transfer, retry: false });
+    expect(receive(a, PAID_ON, "7783")).toMatchObject({ status: "redated", movement_id: transfer, retry: false });
     expect(written().slice(0, 4)).toEqual(before.slice(0, 4));
-    expect(paymentRows(a)).toEqual([{ occurred_on: "2026-08-10", bank_day: "2026-08-07" }]);
+    expect(paymentRows(a)).toEqual([{ occurred_on: PAID_ON, bank_day: "2026-08-07" }]);
+  }));
+
+  it("that re-dated the debit before the mirror took it: the transfer keeps the payment day, as in the other order", inRollback(() => {
+    const a = account("checking");
+    const card = cardBillingPaymentOn("7786", "2026-08-10");
+    expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_000_000, [["2026-08-07", -AMOUNT, CARD_PAYMENT_TEXT]])).toEqual(["imported"]);
+    expect(receive(a, PAID_ON, "7786")).toMatchObject({ status: "redated" });
+    convertPayment(a);
+    expect(paymentRows(a)).toEqual([{ occurred_on: PAID_ON, bank_day: "2026-08-07" }]);
+    expect(listCcPaymentPairings(card).map((p) => p.pago_iso)).toEqual(["2026-08-10"]);
+    expect(ccPaymentPairingsWithoutEvidence(card)).toEqual([]);
+    expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_000_000 - AMOUNT, [["2026-09-10", 200]])).toEqual(["imported"]);
   }));
 
   /** A receipt of the account's payment of AMOUNT to the card, applied under its own mail. */
