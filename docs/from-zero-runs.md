@@ -35,9 +35,9 @@ What is still in the way:
 | Racional mail | no account for the ticker | the same, per position |
 | Fintual tax file | no UTM stored; UF and UTM are Banco Central series, which need credentials | those credentials, or the series from somewhere public, before any import |
 | The bank's card feed | nothing maps its contract numbers to the cards on a new install | read the mapping from the bank (run 2) |
-| Setup | nothing asks for the mail account or the RUT | the setup wizard |
+| Setup | `npm run setup` asks for the inboxes, the RUT and each sign-in; it was written without a Mac and has not been run on one | a first run of it on the new Mac |
 | Utility bills | no place for the service account | ask which home, once per service account |
-| Payslip, unemployment-fund and mortgage mails | want the RUT in one config file each | ask for the RUT once |
+| Mortgage receipt mails | a receipt needs the card the cuota is charged to; a mailbox without receipts needs nothing | answered in the setup's MetLife step, with the portal's sign-in on or off |
 
 Defects found and fixed:
 

@@ -174,7 +174,7 @@ describe("a cash group's glance", () => {
     const sum = g.rows.reduce((s, r) => s + r.value.value, 0);
     expect(g.value.value).toBeCloseTo(sum, 6);
     expect(g.total.value).toEqual(g.value);
-    expect(g.rows.reduce((s, r) => s + r.share, 0)).toBeCloseTo(1, 9);
+    expect(g.rows.reduce((s, r) => s + (r.share ?? 0), 0)).toBeCloseTo(1, 9);
     // Checking nets no cards.
     expect(cash.linked_cards).toBeNull();
     expect(g.rows.every((r) => r.kind === "account")).toBe(true);
@@ -230,7 +230,7 @@ describe("a cash group with an overdrawn account", () => {
     expect(plus.share).toBe(1);
     expect(overdrawn.share).toBe(0);
     expect(overdrawn.native).toEqual([{ value: -400_000, currency: "clp" }]);
-    expect(g.rows.reduce((s, r) => s + r.share, 0)).toBe(1);
+    expect(g.rows.reduce((s, r) => s + (r.share ?? 0), 0)).toBe(1);
     expect(g.cash!.by_currency).toEqual([
       { currency: "clp", native: { value: 600_000, currency: "clp" }, value: { value: 600_000, currency: "clp" }, share: 1 },
     ]);

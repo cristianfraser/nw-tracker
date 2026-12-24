@@ -27,7 +27,8 @@ import {
   type PreviousRun,
   type RunFailureShape,
 } from "./dailyRunLog.js";
-import { POLL_NAMES, pollUnitTable, raiseIngestUnitFailures, resolvePassedIngestUnits, settleBankLogins, settleKeyedNotices } from "./ingestRunConditions.js";
+import { POLL_NAMES, pollUnitTable, raiseIngestUnitFailures, resolvePassedIngestUnits, resolveSwitchedOffIngestUnits, settleBankLogins, settleKeyedNotices } from "./ingestRunConditions.js";
+import { storeReportedSourceSwitches } from "./sourceSwitches.js";
 import { db } from "./db.js";
 import { completeJob, jobById } from "./jobQueue.js";
 
@@ -410,9 +411,13 @@ export function completeIngestRun(id: number, completion: IngestRunCompletion): 
       now.toISOString(),
       id
     );
+    // Before the conditions settle: they read the switches this report states (a dry run's too: they are the installation's).
+    storeReportedSourceSwitches(completion.source_switches, now);
     if (!completion.dry_run) {
       recordIngestRunMessage(ingestRunById(id)!);
       settleBankLogins(id, completion, row.job_id);
+      const poll = row.kind === "unit" ? row.poll : row.kind;
+      if (completion.units && poll) resolveSwitchedOffIngestUnits(poll, completion.units);
     }
     // The run's queue job ends with it (a job already finished — a duplicate report — is left alone).
     if (row.job_id != null) {

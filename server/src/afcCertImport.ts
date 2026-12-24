@@ -359,6 +359,11 @@ function trueUpRowFor(accountId: number, dayYmd: string): AfcMovementRow | null 
   return rows[0] ?? null;
 }
 
+/** A cartola whose period's contributions are not all in the ledger: the certificate that prints them comes first. */
+export class AfcCartolaNotCoveredError extends Error {
+  override name = "AfcCartolaNotCoveredError";
+}
+
 /**
  * True-ups at both printed saldos. The inicial boundary is planned first and its units are
  * folded into the ledger before the final boundary is measured (both computed against the
@@ -377,7 +382,7 @@ export function planAfcCartolaTrueUps(accountId: number, cartola: AfcCartola): A
   );
   const ledger_cotizaciones_clp = inPeriod.reduce((a, m) => a + Math.round(m.amount), 0);
   if (ledger_cotizaciones_clp !== cartola.cotizaciones_clp) {
-    throw new Error(
+    throw new AfcCartolaNotCoveredError(
       `afc cartola: ledger cotizaciones ${ledger_cotizaciones_clp} in (${cartola.saldo_inicial_ymd}, ${cartola.saldo_final_ymd}] ≠ printed ${cartola.cotizaciones_clp} — import the certificate first`
     );
   }
@@ -450,7 +455,7 @@ export function applyAfcCartolaTrueUps(plan: AfcCartolaPlan): { inserted: number
 // The ingest kind: both documents → the rebuild, with its report
 // ---------------------------------------------------------------------------------------------
 
-export function afcCertificateFromPayload(c: UnemploymentFundDocumentsPayload["certificate"]): AfcCotizacionesCertificate {
+export function afcCertificateFromPayload(c: NonNullable<UnemploymentFundDocumentsPayload["certificate"]>): AfcCotizacionesCertificate {
   return {
     legs: c.legs.map((l) => ({
       period_ym: l.period_month,
@@ -488,10 +493,68 @@ function fmt(n: number): string {
   return Math.round(n).toLocaleString("en-US"); // convention-ok: import report text
 }
 
-function resolveAfcAccountId(): number {
+/** The account on the fund's unit-value series; null when there is none yet. Several throw. */
+function findAfcAccountId(): number | null {
   const rows = db.prepare(`SELECT id FROM accounts WHERE fund_series_key = ? ORDER BY id`).all(AFC_CIC_SERIES_KEY) as { id: number }[];
-  if (rows.length !== 1) throw new Error(`expected one account on ${AFC_CIC_SERIES_KEY}, found ${rows.length}`);
-  return rows[0]!.id;
+  if (rows.length > 1) throw new Error(`expected one account on ${AFC_CIC_SERIES_KEY}, found ${rows.length}`);
+  return rows[0]?.id ?? null;
+}
+
+function resolveAfcAccountId(): number {
+  const id = findAfcAccountId();
+  if (id === null) throw new Error(`expected one account on ${AFC_CIC_SERIES_KEY}, found 0`);
+  return id;
+}
+
+const cartolaTitle = (cartola: AfcCartola): string =>
+  `Cartola ${cartola.period_from_ymd}..${cartola.period_to_ymd}: saldo ${cartola.saldo_inicial_ymd} ${fmt(cartola.saldo_inicial_clp)} → ${cartola.saldo_final_ymd} ${fmt(cartola.saldo_final_clp)}; ` +
+  `cotizaciones ${fmt(cartola.cotizaciones_clp)}, ganancia ${fmt(cartola.ganancia_clp)}, comisiones ${fmt(cartola.comisiones_clp)}`;
+
+/** One cartola's true-ups, after deleting the provisional commission dated through its closing. */
+function applyCartola(accountId: number, cartola: AfcCartola, log: (line: string) => void): void {
+  const provisional = deleteProvisionalFeesThrough(accountId, cartola.saldo_final_ymd);
+  if (provisional.rows > 0) log(`→ provisional commission replaced by this cartola: ${provisional.rows} row(s), ${provisional.cuotas.toFixed(4)} cuotas`);
+  const cplan = planAfcCartolaTrueUps(accountId, cartola);
+  for (const t of cplan.trueups) {
+    log(
+      `${t.status.padEnd(10)} saldo ${t.which.padEnd(7)} ${t.day_ymd}  target ${t.target_units.toFixed(4)} cuotas, ledger ${t.ledger_units.toFixed(4)} → true-up ${t.units.toFixed(4)} cuotas = ${fmt(t.amount_clp)} CLP (${t.flow_kind ?? "—"})`
+    );
+  }
+  const r3 = applyAfcCartolaTrueUps(cplan);
+  log(`→ true-ups: inserted ${r3.inserted}, updated ${r3.updated}, deleted ${r3.deleted}`);
+}
+
+/**
+ * Mailed statements with no certificate (the mail brings the cartola; only the fund's site gives the
+ * certificate). A cartola the ledger's contributions cover gets its true-ups, exactly as beside a
+ * certificate. One they do not cover is left as it was and answered as waiting: it is applied by
+ * the first send that brings the certificate, or once the contributions are in the ledger.
+ */
+export function applyAfcStatementsAlone(accountId: number | null, statements: UnemploymentFundDocumentsPayload["statements"]): UnemploymentFundDocumentsApplyDetails {
+  const report: string[] = [];
+  const log = (line: string) => report.push(line);
+  const waiting: NonNullable<UnemploymentFundDocumentsApplyDetails["waiting"]> = [];
+  log(`No certificate of contributions in this send: ${statements.length} statement(s) alone`);
+  for (const statement of statements) {
+    const cartola = afcCartolaFromPayload(statement);
+    log(`\n${cartolaTitle(cartola)}`);
+    if (accountId === null) {
+      waiting.push({ period_to: cartola.period_to_ymd, reason: "there is no unemployment fund account yet" });
+      continue;
+    }
+    const applied: string[] = [];
+    try {
+      // Its own savepoint: the provisional commission it deletes comes back when it has to wait, so
+      // what it reports counts only once it applied.
+      db.transaction(() => applyCartola(accountId, cartola, (line) => applied.push(line)))();
+      report.push(...applied);
+    } catch (err) {
+      if (!(err instanceof AfcCartolaNotCoveredError)) throw err;
+      waiting.push({ period_to: cartola.period_to_ymd, reason: "the ledger does not hold all of its period's contributions, which only the certificate of contributions prints" });
+    }
+  }
+  for (const w of waiting) log(`waiting — the statement to ${w.period_to}: ${w.reason}`);
+  return { account_id: accountId, report, ...(waiting.length ? { waiting } : {}) };
 }
 
 /**
@@ -502,8 +565,11 @@ function resolveAfcAccountId(): number {
  * dated through its closing (`unemploymentFundProvisionalFees.ts`); (4) closing withdrawals re-measured after
  * them; (5) checks on the resulting ledger. A dry run is the ingest receiver's (rolled back), so
  * the report shows the exact post-import ledger and nothing is written.
+ *
+ * Without a certificate only (3) runs, per statement (`applyAfcStatementsAlone`).
  */
 export function applyUnemploymentFundDocuments(payload: UnemploymentFundDocumentsPayload): UnemploymentFundDocumentsApplyDetails {
+  if (payload.certificate === null) return applyAfcStatementsAlone(findAfcAccountId(), payload.statements);
   const report: string[] = [];
   const log = (line: string) => report.push(line);
   const accountId = resolveAfcAccountId();
@@ -540,20 +606,8 @@ export function applyUnemploymentFundDocuments(payload: UnemploymentFundDocument
 
     for (const statement of payload.statements) {
       const cartola = afcCartolaFromPayload(statement);
-      log(
-        `\n[3] Cartola ${cartola.period_from_ymd}..${cartola.period_to_ymd}: saldo ${cartola.saldo_inicial_ymd} ${fmt(cartola.saldo_inicial_clp)} → ${cartola.saldo_final_ymd} ${fmt(cartola.saldo_final_clp)}; ` +
-          `cotizaciones ${fmt(cartola.cotizaciones_clp)}, ganancia ${fmt(cartola.ganancia_clp)}, comisiones ${fmt(cartola.comisiones_clp)}`
-      );
-      const provisional = deleteProvisionalFeesThrough(accountId, cartola.saldo_final_ymd);
-      if (provisional.rows > 0) log(`→ provisional commission replaced by this cartola: ${provisional.rows} row(s), ${provisional.cuotas.toFixed(4)} cuotas`);
-      const cplan = planAfcCartolaTrueUps(accountId, cartola);
-      for (const t of cplan.trueups) {
-        log(
-          `${t.status.padEnd(10)} saldo ${t.which.padEnd(7)} ${t.day_ymd}  target ${t.target_units.toFixed(4)} cuotas, ledger ${t.ledger_units.toFixed(4)} → true-up ${t.units.toFixed(4)} cuotas = ${fmt(t.amount_clp)} CLP (${t.flow_kind ?? "—"})`
-        );
-      }
-      const r3 = applyAfcCartolaTrueUps(cplan);
-      log(`→ true-ups: inserted ${r3.inserted}, updated ${r3.updated}, deleted ${r3.deleted}`);
+      log(`\n[3] ${cartolaTitle(cartola)}`);
+      applyCartola(accountId, cartola, log);
     }
     if (payload.statements.length > 0) withdrawals("[4] Withdrawals after the true-ups (changed rows only)", true);
 

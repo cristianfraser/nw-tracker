@@ -123,6 +123,7 @@ export function paymentScenarioRowDto(r: DeptoPaymentScenarioRow): PaymentScenar
 
 export function mortgageCardLineDto(l: MortgageCardLine): MortgageCardLineDto {
   return {
+    source: l.source,
     line_id: l.line_id,
     account_id: l.account_id,
     account_name: l.account_name,

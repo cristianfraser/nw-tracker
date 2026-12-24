@@ -174,6 +174,91 @@ describe("buildNavValueMap", () => {
     expect(over.value_clp).toBe(5000 + 1500 - 2000);
   });
 
+  describe("a root that is not worth more than 0", () => {
+    const cashBucket = (accounts: NavTreeNodeDto[]) =>
+      navNode({
+        slug: "cash_eqs",
+        group_kind: "nav_bucket",
+        dashboard_bucket_slug: "cash_eqs",
+        children: [
+          navNode({ slug: "cash_savings", asset_group_slug: "cash_eqs__cash_savings", children: [] }),
+          navNode({ slug: "checking_accounts", children: accounts }),
+        ],
+      });
+    const checking = (clp: number, usd: number) =>
+      row({ account_id: 31, current_value_clp: clp, current_value_usd: usd, bucket_slug: "cash_eqs__b", dashboard_bucket_slug: "cash_eqs" });
+    const debtsOnly = navNode({ slug: "net_worth", children: [cashBucket([acc(31)])] });
+
+    it("only debts: the root keeps its negative value, draws nothing and says why", () => {
+      // 100 in checking, 500 owed on the linked cards: the fresh install with cards and a bank account.
+      const root = buildNavValueMap({ navRoot: debtsOnly, rows: [checking(100, 0.1)], linkedCreditCards: { clp: 500, usd: 0.5 } });
+      expect(root).toMatchObject({ slug: "net_worth", frame: true, value_clp: -400, children: [], empty: "not_positive" });
+      expect(root.value_usd).toBeCloseTo(-0.4, 10);
+    });
+
+    it("exactly zero: nothing is worth more than 0", () => {
+      const root = buildNavValueMap({ navRoot: debtsOnly, rows: [checking(500, 0.5)], linkedCreditCards: { clp: 500, usd: 0.5 } });
+      expect(root).toMatchObject({ value_clp: 0, value_usd: 0, children: [], empty: "not_positive" });
+    });
+
+    it("assets smaller than the debts: what is positive is drawn under the true, negative total", () => {
+      const navRoot = navNode({
+        slug: "net_worth",
+        children: [cashBucket([acc(31)]), navNode({ slug: "brokerage", children: [acc(32), acc(33)] })],
+      });
+      const root = buildNavValueMap({
+        navRoot,
+        rows: [
+          checking(100, 0.1),
+          row({ account_id: 32, current_value_clp: 250, current_value_usd: 0.25 }),
+          row({ account_id: 33, current_value_clp: 50, current_value_usd: 0.05 }),
+        ],
+        linkedCreditCards: { clp: 900, usd: 0.9 },
+      });
+      expect(root.value_clp).toBe(100 - 900 + 300);
+      expect(root.empty).toBeUndefined();
+      // the cash bucket nets to a debt and is hidden whole; the brokerage tile is all there is to draw
+      expect(root.children!.map((c) => c.slug)).toEqual(["brokerage"]);
+      expect(root.children![0]!).toMatchObject({ value_clp: 300, frame: false });
+      expect(root.children![0]!.leaf_accounts!.map((a) => a.value_clp)).toEqual([250, 50]);
+    });
+
+    it("no account under it has a value: no value, and it says so", () => {
+      // No node here nets the linked cards (that tile is worth 0 with no account, as on an empty database).
+      const navRoot = navNode({ slug: "net_worth", children: [navNode({ slug: "brokerage", children: [acc(32)] })] });
+      const root = buildNavValueMap({ navRoot, rows: [], linkedCreditCards: { clp: 0, usd: 0 } });
+      expect(root).toMatchObject({ value_clp: null, value_usd: null, children: [], empty: "no_value" });
+    });
+
+    it("a leaf group as its own root: its accounts are drawn though the cards take it below 0", () => {
+      const savings = navNode({ slug: "cash_savings", asset_group_slug: "cash_eqs__cash_savings", children: [acc(31)] });
+      const root = buildNavValueMap({ navRoot: savings, rows: [checking(100, 0.1)], linkedCreditCards: { clp: 500, usd: 0.5 } });
+      expect(root.value_clp).toBe(-400);
+      expect(root.empty).toBeUndefined();
+      expect(root.leaf_accounts!.map((a) => a.slug)).toEqual(["account_31"]);
+    });
+
+    it("an empty database: the netting tile is worth 0, so nothing is worth more than 0", () => {
+      const root = buildNavValueMap({ navRoot: debtsOnly, rows: [], linkedCreditCards: { clp: 0, usd: 0 } });
+      expect(root).toMatchObject({ value_clp: 0, children: [], empty: "not_positive" });
+    });
+
+    it("a root worth more than 0 carries no `empty`", () => {
+      expect(buildNavValueMap({ navRoot: tree, rows, linkedCreditCards }).empty).toBeUndefined();
+    });
+
+    it("a value that is not a number still throws", () => {
+      expect(() =>
+        buildNavValueMapInUnit({
+          navRoot: debtsOnly,
+          rows: [rowIn(checking(100, 0.1), "clp")],
+          linkedCreditCards: { clp: Number.NaN, value: Number.NaN },
+          unit: "clp",
+        })
+      ).toThrow();
+    });
+  });
+
   it("excluded-from-totals accounts are not tiles", () => {
     const out = buildNavValueMap({
       navRoot: tree,

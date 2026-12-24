@@ -399,19 +399,15 @@ def run_cc(card_group: str, source_pdf: str, full: str, layout: str) -> Result:
     not `reconcile_statement_or_withhold` (which would swallow its exceptions)."""
     cc, rec = cc_modules()
 
-    def fake_run(argv, **_kw):
-        return types.SimpleNamespace(returncode=0, stdout=layout, stderr="")
-
     saved = {n: getattr(cc, n) for n in (
         "qpdf_available", "is_readable_cc_statement_text", "peek_pdf_text",
-        "extract_pdf_text", "pdftotext_layout_full", "settle_parsed_cc_pdf_name", "subprocess")}
+        "extract_pdf_text", "pdftotext_layout_full", "settle_parsed_cc_pdf_name")}
     cc.qpdf_available = lambda: False
     cc.is_readable_cc_statement_text = lambda _t: True
     cc.peek_pdf_text = lambda _p: full
     cc.extract_pdf_text = lambda _p, _parser: ([], full)
     cc.pdftotext_layout_full = lambda _p: layout
     cc.settle_parsed_cc_pdf_name = lambda path, *a, **k: path
-    cc.subprocess = types.SimpleNamespace(run=fake_run)
     try:
         rows, ctx = cc.parse_one_pdf(card_group, Path(source_pdf))
     except BaseException as exc:  # noqa: BLE001

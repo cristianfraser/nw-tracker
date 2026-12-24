@@ -1,0 +1,18 @@
+{
+  "$comment": "The file name of a card statement PDF (server/contracts/src/formats/ccStatementFileName.ts, ingest/python/cc_statement_header.py `cc_statement_file_name`): its close (`period_to`), whether it is filed as dollars, and its card. `name` is the expected name; `error` marks inputs both sides refuse. Synthetic cards only.",
+  "cases": [
+    { "why": "a peso statement is named by its close", "period_to": "23/06/2036", "usd": false, "card_last4": "4141", "name": "2036-06-23 estado de cuenta tarjeta 4141.pdf" },
+    { "why": "a dollar statement says usd before its card", "period_to": "23/06/2036", "usd": true, "card_last4": "4141", "name": "2036-06-23 estado de cuenta tarjeta usd 4141.pdf" },
+    { "why": "a close already in ISO is taken as it is", "period_to": "2036-06-23", "usd": true, "card_last4": "4343", "name": "2036-06-23 estado de cuenta tarjeta usd 4343.pdf" },
+    { "why": "a one-digit day and month are padded", "period_to": "3/6/2036", "usd": false, "card_last4": "4141", "name": "2036-06-03 estado de cuenta tarjeta 4141.pdf" },
+    { "why": "spaces around the close and the card are not part of them", "period_to": " 23/06/2036 ", "usd": false, "card_last4": " 4141 ", "name": "2036-06-23 estado de cuenta tarjeta 4141.pdf" },
+    { "why": "a statement whose card was not read is named without one", "period_to": "23/06/2036", "usd": false, "card_last4": "", "name": "2036-06-23 estado de cuenta tarjeta.pdf" },
+    { "why": "and so is a dollar one", "period_to": "23/06/2036", "usd": true, "card_last4": "", "name": "2036-06-23 estado de cuenta tarjeta usd.pdf" },
+    { "why": "no close, no name", "period_to": "", "usd": false, "card_last4": "4141", "error": true },
+    { "why": "a close that is not a date is refused", "period_to": "PAGAR HASTA", "usd": true, "card_last4": "4141", "error": true },
+    { "why": "a day the month does not have is refused", "period_to": "31/02/2036", "usd": false, "card_last4": "4141", "error": true },
+    { "why": "a card of three digits is refused", "period_to": "23/06/2036", "usd": false, "card_last4": "414", "error": true },
+    { "why": "a card of five digits is refused", "period_to": "23/06/2036", "usd": false, "card_last4": "41415", "error": true },
+    { "why": "a card with a letter is refused", "period_to": "23/06/2036", "usd": true, "card_last4": "4a41", "error": true }
+  ]
+}

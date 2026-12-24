@@ -2,6 +2,7 @@ import { InputError } from "./inputError.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
+import { requestExpenseLinkSync } from "./expenseLinkSync.js";
 
 import { accountHasRole, deptoPropertyIdOfAccount } from "./accountRoles.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
@@ -183,6 +184,9 @@ export function commitMortgagePayment(
     });
     // The new cuota's parts on its property-leg flow (the compute makes them add up to the payment).
     syncLoanPaymentFlowParts([]);
+    // The bank line that paid this cuota pairs with it now, not at the next import. Inside the
+    // transaction: a pairing that throws (two lines fit the cuota) must leave no half-saved payment.
+    requestExpenseLinkSync();
     return {
       sheet_row: sheet,
       mortgage_movement_id: mortgageMovementId,
@@ -190,8 +194,7 @@ export function commitMortgagePayment(
     };
   });
 
-  const result = tx();
-  return result;
+  return tx();
 }
 
 /**

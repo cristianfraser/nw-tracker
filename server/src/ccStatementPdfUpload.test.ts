@@ -115,7 +115,10 @@ describe("importCcStatementPdfsForAccount", () => {
       { error: "unreadable", message: "no statement text" },
       { error: "not_this_format", message: "a cartola" },
     ]);
-    await expect(importCcStatementPdfsForAccount(card, [pdf("scan"), pdf("other.pdf")])).rejects.toThrow(/^scan\.pdf: no statement text$/);
+    const refusal = await importCcStatementPdfsForAccount(card, [pdf("scan"), pdf("other.pdf")]).catch((e: unknown) => e);
+    // The person's file, not the server's failure: a 400 with the parser's reason.
+    expect(refusal).toBeInstanceOf(InputError);
+    expect(refusal).toMatchObject({ status: 400, message: "scan.pdf: no statement text" });
   });
 
   it("keeps only this card's statements and says which cards the others resolved to", async () => {

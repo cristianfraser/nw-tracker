@@ -33,12 +33,14 @@ import {
   keyedNoticesJudge,
   type IngestPollKind,
   type IngestRunCompletion,
+  type IngestRunUnit,
   type IngestRunKind,
 } from "nw-tracker-contracts";
 import { hasOpenAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { formatRunStepLines, hourlyFailureBadges, isLoudFailure, type DailyRunStep, type PreviousRun, type RunFailureShape } from "./dailyRunLog.js";
 import { db } from "./db.js";
+import { sourceSwitchedOff } from "./sourceSwitches.js";
 
 /** A poll's unit table, by poll. */
 export function pollUnitTable(poll: IngestPollKind): Readonly<Record<string, { label: string }>> {
@@ -128,13 +130,14 @@ export function* unitRunHistory(poll: IngestPollKind, unit: string): Generator<U
  * Whether the unit's latest failure is covered: walking its recorded non-dry runs newest first
  * (the poll's runs and the unit runs of that unit), the newest record of every step that failed in
  * the latest record with a failure is a pass. True when no failing record is on file (nothing
- * left to pass).
+ * left to pass). `switchedOff`: steps that count as settled without a pass, because the
+ * installation switched their source off.
  */
-export function unitFailureCovered(poll: IngestPollKind, unit: string): boolean {
+export function unitFailureCovered(poll: IngestPollKind, unit: string, switchedOff: ReadonlySet<string> = new Set()): boolean {
   const newest = new Map<string, boolean>();
   for (const run of unitRunHistory(poll, unit)) {
     const failed = [...new Set(run.steps.filter(isLoudFailure).map((s) => s.label))];
-    if (failed.length > 0) return failed.every((label) => newest.get(label) === true);
+    if (failed.length > 0) return failed.every((label) => newest.get(label) === true || switchedOff.has(label));
     for (const s of run.steps) if (!newest.has(s.label)) newest.set(s.label, s.ok);
   }
   return true;
@@ -157,6 +160,24 @@ export function resolvePassedIngestUnits(poll: IngestPollKind, steps: readonly D
     if (unitSteps.some(isLoudFailure) || !unitSteps.some((s) => s.ok)) continue;
     const key = ingestUnitConditionKey(poll, unit);
     if (!hasOpenAppMessage(key) || !unitFailureCovered(poll, unit)) continue;
+    resolveAppMessages(key);
+    resolved.push(key);
+  }
+  return resolved;
+}
+
+/**
+ * Resolve the open key of each unit whose failed steps the run left out because their source is
+ * switched off (a skip naming its `source`): such a step will not run again, so no pass would ever
+ * end its failure. A failed step that is neither passed since nor switched off keeps the key open.
+ */
+export function resolveSwitchedOffIngestUnits(poll: IngestPollKind, units: readonly Pick<IngestRunUnit, "id" | "skipped">[]): string[] {
+  const resolved: string[] = [];
+  for (const unit of units) {
+    const off = new Set((unit.skipped ?? []).filter((s) => s.source !== undefined).map((s) => s.label));
+    if (off.size === 0 || !Object.hasOwn(pollUnitTable(poll), unit.id)) continue;
+    const key = ingestUnitConditionKey(poll, unit.id);
+    if (!hasOpenAppMessage(key) || !unitFailureCovered(poll, unit.id, off)) continue;
     resolveAppMessages(key);
     resolved.push(key);
   }
@@ -223,12 +244,16 @@ const SANTANDER_LATCH_BODY = {
  * A report without a bank's state (an older feeder, no Lider state) leaves that bank alone.
  */
 export function settleBankLogins(runId: number, completion: Pick<IngestRunCompletion, "santander_state" | "lider_state" | "lider" | "finished_at">, jobId: number | null = null): void {
+  // A bank the installation switched off is not signed in to: its latch is nobody's to clear.
+  for (const bank of BANK_LOGIN_BANKS) if (sourceSwitchedOff(bank)) resolveAppMessages(bankLoginConditionKey(bank));
   const santander = completion.santander_state;
-  if (santander.login_latched) raiseBankLogin("santander", SANTANDER_LATCH_BODY[santander.login_latch ?? "unknown"], jobId);
-  else resolveAppMessages(bankLoginConditionKey("santander"));
+  if (!sourceSwitchedOff("santander")) {
+    if (santander.login_latched) raiseBankLogin("santander", SANTANDER_LATCH_BODY[santander.login_latch ?? "unknown"], jobId);
+    else resolveAppMessages(bankLoginConditionKey("santander"));
+  }
 
   const lider = completion.lider_state;
-  if (lider == null) return;
+  if (lider == null || sourceSwitchedOff("lider")) return;
   if (lider.latched == null) {
     // A Turnstile latch lapses after 20 h whatever the site does: only a clean read ends it.
     if (completion.lider?.outcome === "ok") resolveAppMessages(bankLoginConditionKey("lider"));

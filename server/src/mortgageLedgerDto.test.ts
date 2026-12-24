@@ -92,7 +92,7 @@ describe("mortgage ledger payload", () => {
       scenarios: [{ term: 20, payment_loan: 14.25, payment_pay: 570_000 }],
       is_next_payment: true,
     });
-    const line = { line_id: 1, account_id: 2, account_name: "Card", date: "2031-03-12", merchant: "LENDER", amount_clp: 420_000 };
+    const line = { source: "card" as const, line_id: 1, account_id: 2, account_name: "Card", date: "2031-03-12", merchant: "LENDER", amount_clp: 420_000 };
     expect(mortgageCardLineDto(line).amount).toEqual({ value: 420_000, currency: DEPTO_PAYMENT_CURRENCY });
     const match = mortgagePaymentCardMatchDto({ cuota: "7", paid_on: "2031-03-11", pago_clp: 420_000, status: "matched", line });
     expect(match.pago).toEqual({ value: 420_000, currency: DEPTO_PAYMENT_CURRENCY });

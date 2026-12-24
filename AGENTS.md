@@ -17,8 +17,8 @@ found with `grep -rn` in `.claude/rules/`.
   installment plans, refunds, annulments, additional cards.
 - **`ingest-protocol.md`** — how ingest and server talk: envelope and kinds, access, retries, runs, the job queue,
   server tasks.
-- **`ingest-sources.md`** — one entry per ingest kind and document source, the scheduled runs, the import rules per
-  source.
+- **`ingest-sources.md`** — one entry per ingest kind and document source, the setup wizard and the source switches, the
+  scheduled runs, the import rules per source.
 - **`market-data.md`** — the sync scheduler and its sources, live quotes, the forex day, cache invalidation on price
   moves, the dashboard clocks.
 - **`instruments.md`** — tickers, the instrument registry and price providers, options, quote currencies, foreign
@@ -136,6 +136,9 @@ found with `grep -rn` in `.claude/rules/`.
 - **The ledger is a sequence of daily balances.** A prepayment that raises the balance fails; an ordinary cuota may
   raise it. Read a date's balance at that exact date, prepayments included: a month-end cutoff or a skipped prepayment
   drew false one-day jumps in equity and P/L.
+- **A property or loan entered by hand is created under the keyed identities** (`realEstateSetup.ts`): the triggers
+  give the roles, nothing writes `account_roles`. A loan needs its property (the ledger is the property's); a property
+  with no loan has no ledger and so no value yet.
 - A corrected minimum splits a hand-logged cuota's principal again; a cuota from the lender's portal changes only its
   minimum (`mortgagePaymentMinimumEdit.ts`).
 

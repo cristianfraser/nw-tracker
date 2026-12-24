@@ -254,6 +254,11 @@ export interface NavValueMapNodeDto {
   leaf_accounts?: NavValueMapNodeDto[];
   /** Holding tiles only: the ETF behind the tile; null on the «Otros» (non-ETF sleeve) tile. */
   holding?: NavValueMapHoldingDto | null;
+  /**
+   * The root only, when it is not worth more than 0 and nothing inside it is drawn: `no_value`,
+   * no account under it has a value; `not_positive`, nothing under it is worth more than 0.
+   */
+  empty?: "no_value" | "not_positive";
 }
 
 /** Full colour at ±bound (fractions), fixed per period by the server. */

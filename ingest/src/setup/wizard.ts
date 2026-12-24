@@ -1,0 +1,559 @@
+/**
+ * The first-time setup wizard (`npm run setup`): asks which sources the person uses, one at a time,
+ * writes each one's switch (`setupConfig.ts`) and the files its fetcher reads, and stores each
+ * password in the Keychain. Run again, it shows what is set and changes one source without asking
+ * for the others.
+ *
+ * Everything it touches outside `cfraser/` comes in through {@link SetupDeps} (the terminal, the
+ * Keychain, the checks), so the whole flow runs in a test. It never prints a secret and writes none
+ * to a file. It makes no test sign-in at a bank or a broker: those sites block a clave after a few
+ * failures, so the only check is the mailbox's, which is a read.
+ *
+ * Its text is for the person installing, in English: it is terminal output, not app copy.
+ */
+import fs from "node:fs";
+import { z } from "zod";
+import { normalizeRut, rutVerifierHolds } from "nw-tracker-contracts/formats/identifiers";
+import { loadMailInboxes, mailInboxesConfigPath, mailInboxOf, saveMailInboxes, type MailInbox, type MailProvider } from "../email/emailConfig.js";
+import { FINTUAL_KEYCHAIN_SERVICE } from "../fintual/session.js";
+import { keychainSecretProblem, type KeychainStore } from "../keychain.js";
+import { CLAVE_UNICA_KEYCHAIN_SERVICE } from "../claveUnica/login.js";
+import { afcLoginMethod, type AfcLoginMethod } from "../config.js";
+import { fetchFileText, fetchKeychainService, writeFetchFile, type FetchFileName } from "./fetchFiles.js";
+import { loadSetupConfig, saveSetupConfig, type SetupConfig, type SourceId } from "./setupConfig.js";
+import { TerminalClosedError, type Terminal } from "./terminal.js";
+
+/** Why a mailbox could not be opened: the password was refused, the server was not reached, or anything else. */
+export type MailCheckResult = { ok: true } | { ok: false; kind: "auth" | "connection" | "other"; message: string };
+
+/** The checks that change nothing where they look. Tests hand in fakes. */
+export type SetupChecks = {
+  /** Connect to the inbox with its stored password and open the mailbox read-only. */
+  mail(inbox: MailInbox): Promise<MailCheckResult>;
+};
+
+/**
+ * Sign in to Fintual as `email` with the stored password and keep the session (`fetch:fintual-session`).
+ * `askCode` asks the person for a one-time code. It rejects when the sign-in does not finish.
+ */
+export type FintualSignIn = (email: string, askCode: () => Promise<string>) => Promise<void>;
+
+export type SetupDeps = { terminal: Terminal; keychain: KeychainStore; checks: SetupChecks; fintualSignIn: FintualSignIn; platform: NodeJS.Platform };
+
+/** Every file that carries the RUT: the PDF passwords and the sign-ins are derived from the one a source's own file holds. */
+const RUT_FILES: readonly FetchFileName[] = ["santander", "lider", "afp-uno", "afc", "buk", "metlife"];
+
+type Ctx = SetupDeps & { config: SetupConfig };
+
+// -- Questions ----------------------------------------------------------------------------------
+
+async function yesNo(t: Terminal, question: string, fallback: boolean): Promise<boolean> {
+  for (;;) {
+    const answer = (await t.ask(`${question} ${fallback ? "[Y/n]" : "[y/N]"} `)).toLowerCase();
+    if (answer === "") return fallback;
+    if (answer === "y" || answer === "yes") return true;
+    if (answer === "n" || answer === "no") return false;
+    t.say("Please answer y or n.");
+  }
+}
+
+/** One of `options` by its letter; Enter takes `fallback`. */
+async function choose<O extends Record<string, string>>(t: Terminal, question: string, options: O, fallback: keyof O & string): Promise<keyof O & string> {
+  const letters = Object.keys(options) as (keyof O & string)[];
+  const menu = letters.map((k) => `[${k}] ${options[k]}`).join("  ");
+  for (;;) {
+    const answer = (await t.ask(`${question}\n  ${menu}  (Enter = ${fallback}) `)).toLowerCase();
+    if (answer === "") return fallback;
+    const hit = letters.find((k) => k === answer);
+    if (hit) return hit;
+    t.say(`Please type one of: ${letters.join(", ")}.`);
+  }
+}
+
+/** A line of text; Enter keeps `current` when there is one. `problem` says what is wrong with an answer, or null. */
+async function askText(t: Terminal, question: string, current: string | null, problem: (value: string) => string | null): Promise<string> {
+  for (;;) {
+    const answer = await t.ask(`${question}${current ? ` [${current}]` : ""}: `);
+    const value = answer === "" && current ? current : answer;
+    if (value === "") {
+      t.say("This one is needed.");
+      continue;
+    }
+    const wrong = problem(value);
+    if (wrong === null) return value;
+    t.say(wrong);
+  }
+}
+
+/** A typed secret the Keychain can keep. `clean` takes out what is not part of it, before it is judged. */
+async function askSecret(t: Terminal, question: string, clean: (typed: string) => string = (typed) => typed): Promise<string> {
+  for (;;) {
+    const secret = clean(await t.askSecret(`${question} (nothing shows while you type): `));
+    if (secret === "") {
+      t.say("Nothing was typed.");
+      continue;
+    }
+    const problem = keychainSecretProblem(secret);
+    if (problem === null) return secret;
+    t.say(`This password cannot be stored: ${problem}. Type it again.`);
+  }
+}
+
+const emailProblem = (value: string): string | null => (z.email().safeParse(value).success ? null : "That does not look like an e-mail address.");
+
+/** «123456785» → «12.345.678-5». */
+function formatRut(raw: string): string {
+  const n = normalizeRut(raw);
+  return `${n.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, ".")}-${n.slice(-1)}`;
+}
+
+// -- State ----------------------------------------------------------------------------------------
+
+function save(ctx: Ctx): void {
+  saveSetupConfig(ctx.config);
+}
+
+function setSwitch(ctx: Ctx, source: SourceId, enabled: boolean): void {
+  ctx.config.sources[source] = { enabled };
+  save(ctx);
+}
+
+const switchOf = (ctx: Ctx, source: SourceId): boolean | undefined => ctx.config.sources[source]?.enabled;
+
+const passwordState = (ctx: Ctx, service: string, account: string): string => (ctx.keychain.has(service, account) ? "password stored" : "PASSWORD MISSING");
+
+/** The inboxes on file; none when the file does not exist yet. */
+function inboxesOnFile(): MailInbox[] {
+  return fs.existsSync(mailInboxesConfigPath()) ? loadMailInboxes() : [];
+}
+
+// -- Steps ------------------------------------------------------------------------------------------
+
+type Step = { title: string; status(ctx: Ctx): string; run(ctx: Ctx): Promise<void> };
+
+const PROVIDER_NAMES: Record<MailProvider, string> = { gmail: "Gmail", proton: "Proton" };
+
+const PROVIDER_HELP: Record<MailProvider, readonly string[]> = {
+  gmail: [
+    "Gmail does not take your normal password here. It needs an «app password»: 16 letters that",
+    "Google makes for one program, and that you can cancel later without touching your account.",
+    "  1. Turn on 2-Step Verification for the Google account (myaccount.google.com, Security).",
+    "  2. Open https://myaccount.google.com/apppasswords, create one named nw-tracker, copy the 16 letters.",
+    "  3. Old accounts only: in Gmail's settings, «Forwarding and POP/IMAP», IMAP must be enabled.",
+  ],
+  proton: [
+    "Proton Mail cannot be read directly: it needs Proton Mail Bridge, an app from Proton that",
+    "works only with a PAID Proton plan.",
+    "  1. Install Bridge from https://proton.me/mail/bridge, open it and sign in.",
+    "  2. Leave it open: mail can be read only while Bridge is running on this computer.",
+    "  3. In Bridge, open your account's «Mailbox details» and copy the password shown under IMAP.",
+    "What is stored is that Bridge password, NOT the password of your Proton account.",
+  ],
+};
+
+const PASSWORD_QUESTION: Record<MailProvider, string> = { gmail: "Paste the Gmail app password", proton: "Paste the Bridge password" };
+
+function mailFailureHelp(inbox: MailInbox, result: Exclude<MailCheckResult, { ok: true }>): string[] {
+  if (result.kind === "auth") {
+    return inbox.provider === "gmail"
+      ? ["Gmail refused the password. It must be an app password (16 letters), not the account's own, and the address must be the account's."]
+      : ["Bridge refused the password. It must be the one Bridge shows under «Mailbox details», not the Proton account's."];
+  }
+  if (result.kind === "connection") {
+    return inbox.provider === "gmail"
+      ? ["Gmail could not be reached. Check the internet connection and try again."]
+      : ["Proton Mail Bridge did not answer. Open the Bridge app, wait until it says it is connected, and try again."];
+  }
+  return ["The mailbox could not be opened."];
+}
+
+/** Store an inbox's password and open its mailbox; false when the person gives the inbox up. */
+async function setInboxPassword(ctx: Ctx, inbox: MailInbox): Promise<boolean> {
+  const t = ctx.terminal;
+  let ask = true;
+  for (;;) {
+    if (ask) {
+      // Google shows an app password in four groups; the spaces (no-break ones when copied) are not part of it.
+      const clean = inbox.provider === "gmail" ? (typed: string) => typed.replace(/\s+/g, "") : undefined;
+      ctx.keychain.store(inbox.keychain_service, inbox.address, await askSecret(t, PASSWORD_QUESTION[inbox.provider], clean));
+      t.say("Stored in the Keychain.");
+    }
+    t.say(`Checking ${inbox.address} (opening the mailbox, reading nothing)...`);
+    const result = await ctx.checks.mail(inbox);
+    if (result.ok) {
+      t.say("It works.");
+      return true;
+    }
+    for (const line of mailFailureHelp(inbox, result)) t.say(line);
+    t.say(`(what the server said: ${result.message})`);
+    const next = await choose(t, "What now?", { p: "type the password again", t: "try again as it is", k: "keep the inbox without checking", d: "drop this inbox" }, "p");
+    if (next === "k") return true;
+    if (next === "d") return false;
+    ask = next === "p";
+  }
+}
+
+async function addInbox(ctx: Ctx, inboxes: MailInbox[]): Promise<void> {
+  const t = ctx.terminal;
+  const address = await askText(t, "E-mail address of the inbox", null, (value) =>
+    emailProblem(value) ?? (inboxes.some((i) => i.address.toLowerCase() === value.toLowerCase()) ? "That inbox is already in the list." : null)
+  );
+  const guess: MailProvider = /@(proton\.me|protonmail\.com|pm\.me)$/i.test(address) ? "proton" : "gmail";
+  const provider = (await choose(t, "Which service is it? (only these two can be read for now)", { g: "Gmail", p: "Proton" }, guess === "gmail" ? "g" : "p")) === "g" ? "gmail" : "proton";
+  t.say();
+  for (const line of PROVIDER_HELP[provider]) t.say(line);
+  t.say();
+  const inbox = mailInboxOf(address, provider);
+  if (!(await setInboxPassword(ctx, inbox))) return;
+  // The database backup mail goes to the first inbox, which must be Gmail: a first Gmail inbox goes in front.
+  if (provider === "gmail" && !inboxes.some((i) => i.provider === "gmail")) inboxes.unshift(inbox);
+  else inboxes.push(inbox);
+}
+
+const mailStep: Step = {
+  title: "Mail inboxes",
+  status(ctx) {
+    if (switchOf(ctx, "mail") === false) return "off";
+    const inboxes = inboxesOnFile();
+    if (inboxes.length === 0) return "not set up yet";
+    const state = switchOf(ctx, "mail") === true ? "on" : "not set up yet, found";
+    return `${state}: ${inboxes.map((i) => `${i.address} (${PROVIDER_NAMES[i.provider]}, ${passwordState(ctx, i.keychain_service, i.address)})`).join(", ")}`;
+  },
+  async run(ctx) {
+    const t = ctx.terminal;
+    t.say("Most of what the tracker knows arrives by mail: bank and card statements, payment receipts,");
+    t.say("transfer notices, broker mails, bills. It reads your inbox (it never sends or deletes) and");
+    t.say("builds your accounts from those documents. You can give it one inbox or several.");
+    if (!(await yesNo(t, "Should the tracker read your mail?", switchOf(ctx, "mail") ?? true))) {
+      setSwitch(ctx, "mail", false);
+      t.say("Mail is off. The sources that only arrive by mail will stay empty.");
+      return;
+    }
+    const inboxes: MailInbox[] = [];
+    for (const inbox of inboxesOnFile()) {
+      const stored = ctx.keychain.has(inbox.keychain_service, inbox.address);
+      t.say(`${inbox.address} (${PROVIDER_NAMES[inbox.provider]}): ${stored ? "password stored" : "no password stored"}.`);
+      const what = await choose(t, "Keep this inbox?", { k: "keep", p: "keep and type its password again", r: "remove" }, stored ? "k" : "p");
+      if (what === "r") continue;
+      if (what === "p" && !(await setInboxPassword(ctx, inbox))) continue;
+      inboxes.push(inbox);
+    }
+    while (inboxes.length === 0 || (await yesNo(t, "Add another inbox?", false))) {
+      const before = inboxes.length;
+      await addInbox(ctx, inboxes);
+      if (inboxes.length === before && inboxes.length === 0 && !(await yesNo(t, "No inbox is set. Try another one?", true))) break;
+    }
+    if (inboxes.length === 0) {
+      setSwitch(ctx, "mail", false);
+      t.say("No inbox was set, so mail is off. Run npm run setup again to add one.");
+      return;
+    }
+    saveMailInboxes(inboxes);
+    setSwitch(ctx, "mail", true);
+    if (inboxes[0]?.provider !== "gmail") t.say("Note: the nightly copy of the database is kept in a Gmail inbox; with none in the list, that one step will fail.");
+    t.say(`Mail is on: ${inboxes.map((i) => i.address).join(", ")}.`);
+  },
+};
+
+/** Ask the RUT and write it wherever a reader looks for it. */
+async function askRut(ctx: Ctx): Promise<string> {
+  const t = ctx.terminal;
+  const typed = await askText(t, "Your RUT, with its verifier digit (like 12.345.678-5)", ctx.config.rut ?? null, (value) =>
+    rutVerifierHolds(value) ? null : "That is not a valid RUT: the verifier digit does not match the numbers. Check for a typo."
+  );
+  const rut = formatRut(typed);
+  ctx.config.rut = rut;
+  save(ctx);
+  for (const file of RUT_FILES) {
+    // A file that already holds this RUT keeps its own spelling: it is also the Keychain account of that source's password.
+    const onFile = fetchFileText(file, "rut");
+    if (onFile === null || normalizeRut(onFile) !== normalizeRut(rut)) writeFetchFile(file, { rut });
+  }
+  return rut;
+}
+
+const rutStep: Step = {
+  title: "Your RUT",
+  status: (ctx) => ctx.config.rut ?? "not set yet",
+  async run(ctx) {
+    const t = ctx.terminal;
+    t.say("Banks lock the PDFs they mail you with numbers taken from your RUT (Santander and Lider");
+    t.say("statements, the unemployment fund, payslips), and several sites sign in with it. It is asked");
+    t.say("once, and kept in the cfraser/ folder of this computer, which is never uploaded.");
+    await askRut(ctx);
+    t.say("Saved.");
+  },
+};
+
+/** A site the tracker signs in to with a RUT or an e-mail and a password. */
+type LoginSource = {
+  id: Exclude<SourceId, "mail" | "fintual">;
+  name: string;
+  identifier: "rut" | "email";
+  about: readonly string[];
+  /** What the password is called at that site. */
+  password: string;
+  emailQuestion?: string;
+  /** The AFC: its site takes its own clave or ClaveÚnica, and the person says which (`askAfcLogin`). */
+  asksClaveUnica?: boolean;
+  /** MetLife: first ask whether there is a mortgage, and the card its cuota is charged to (`askMortgageCard`). */
+  asksCardLast4?: boolean;
+};
+
+/** What switching a site off leaves on: a switch covers the site's sign-in, the mail switch everything mailed. */
+const mailStillRead = (ctx: Ctx): string => (switchOf(ctx, "mail") === false ? "" : " What it mails you is still read with your mail.");
+
+/**
+ * MetLife's payment receipts come by mail and are read with it, whatever the portal's switch says;
+ * they do not name the card the payment is charged to, so it is asked here. False: no mortgage there.
+ */
+async function askMortgageCard(ctx: Ctx, source: LoginSource["id"]): Promise<boolean> {
+  const t = ctx.terminal;
+  const onFile = fetchFileText(source, "paid_with_card_last4");
+  if (!(await yesNo(t, "Do you have a mortgage with MetLife?", onFile !== null || switchOf(ctx, source) === true))) {
+    setSwitch(ctx, source, false);
+    t.say("MetLife is off.");
+    return false;
+  }
+  const last4 = await askText(t, "Last 4 digits of the card the mortgage payment is charged to", onFile, (value) => (/^\d{4}$/.test(value) ? null : "Four digits, please."));
+  writeFetchFile(source, { paid_with_card_last4: last4 });
+  t.say(switchOf(ctx, "mail") === false ? "Saved." : "Saved: the payment receipts MetLife mails you are read with your mail.");
+  return true;
+}
+
+/** The Keychain service of a site's password: ClaveÚnica's own item when the AFC is signed in to with it. */
+function loginService(source: LoginSource): string {
+  return source.asksClaveUnica && afcLoginMethod() === "clave_unica" ? CLAVE_UNICA_KEYCHAIN_SERVICE : fetchKeychainService(source.id);
+}
+
+/** Which of its two sign-ins the AFC is read with; written to `afc-fetch.json`, where the fetcher reads it. */
+async function askAfcLogin(ctx: Ctx): Promise<AfcLoginMethod> {
+  const t = ctx.terminal;
+  t.say("The AFC site takes either its own password or ClaveÚnica. With ClaveÚnica it mails you a");
+  t.say("code at every sign-in, which the tracker reads from your inbox.");
+  const picked = await choose(t, "Which one do you sign in with?", { a: "the AFC site's own clave", c: "ClaveÚnica" }, afcLoginMethod() === "clave_unica" ? "c" : "a");
+  const login: AfcLoginMethod = picked === "c" ? "clave_unica" : "afc";
+  writeFetchFile("afc", { login });
+  if (login === "clave_unica" && switchOf(ctx, "mail") !== true) t.say("Note: mail is off, so the code cannot be read and this sign-in will not finish. Turn mail on (step 1).");
+  return login;
+}
+
+/** The file's sign-in name: also the Keychain account of the password. */
+const loginAccount = (source: LoginSource): string | null => fetchFileText(source.id, source.identifier);
+
+function loginStep(source: LoginSource): Step {
+  return {
+    title: source.name,
+    status(ctx) {
+      const enabled = switchOf(ctx, source.id);
+      if (enabled === false) return "sign-in off";
+      const account = loginAccount(source);
+      if (enabled === undefined) return account ? `not set up yet (found ${account})` : "not set up yet";
+      const how = source.asksClaveUnica && afcLoginMethod() === "clave_unica" ? " with ClaveÚnica" : "";
+      return account ? `on: ${account}${how}, ${passwordState(ctx, loginService(source), account)}` : "on, but its file is missing: run this step again";
+    },
+    async run(ctx) {
+      const t = ctx.terminal;
+      for (const line of source.about) t.say(line);
+      const before = loginAccount(source);
+      // Not decided here yet: a password already in the Keychain means it was set up by hand.
+      const fallback = switchOf(ctx, source.id) ?? (before !== null && ctx.keychain.has(loginService(source), before));
+      if (source.asksCardLast4 && !(await askMortgageCard(ctx, source.id))) return;
+      if (!(await yesNo(t, `Should the tracker sign in to ${source.name}?`, fallback))) {
+        setSwitch(ctx, source.id, false);
+        t.say(`${source.name}: the tracker will not sign in there.${mailStillRead(ctx)}`);
+        return;
+      }
+      // Every RUT file is written when the RUT is asked (Buk's too: it opens the payslip PDFs); here it is asked only if it never was.
+      const rut = source.identifier === "rut" || source.id === "buk" ? (ctx.config.rut ?? (await askRut(ctx))) : null;
+      if (source.identifier === "email") {
+        const email = await askText(t, source.emailQuestion ?? `The e-mail you sign in to ${source.name} with`, before, emailProblem);
+        writeFetchFile(source.id, { email });
+      } else if (before === null && rut !== null) {
+        writeFetchFile(source.id, { rut });
+      }
+      const account = loginAccount(source);
+      if (account === null) throw new Error(`setup: ${source.id}-fetch.json holds no ${source.identifier} after it was written`);
+      const claveUnica = source.asksClaveUnica === true && (await askAfcLogin(ctx)) === "clave_unica";
+      const service = loginService(source);
+      if (!ctx.keychain.has(service, account) || (await yesNo(t, "A password is already stored. Replace it?", false))) {
+        ctx.keychain.store(service, account, await askSecret(t, claveUnica ? "Your ClaveÚnica" : `Your ${source.password}`));
+        t.say("Stored in the Keychain.");
+      }
+      setSwitch(ctx, source.id, true);
+      t.say(`${source.name} is on. No test sign-in was made (these sites block a password after a few`);
+      t.say("wrong tries): if it was mistyped, the first run says so and stops trying until you run setup again.");
+    },
+  };
+}
+
+const fintualStep: Step = {
+  title: "Fintual",
+  status(ctx) {
+    const enabled = switchOf(ctx, "fintual");
+    if (enabled === false) return "sign-in off";
+    const email = ctx.config.fintual?.email;
+    if (enabled === undefined) return "not set up yet";
+    return email ? `on: ${email}, ${passwordState(ctx, FINTUAL_KEYCHAIN_SERVICE, email)}` : "on, without an e-mail: run this step again";
+  },
+  async run(ctx) {
+    const t = ctx.terminal;
+    t.say("Fintual: its mails (deposits, withdrawals, purchases) are read with the rest of your mail.");
+    t.say("Signing in adds the dollar wallet's balance and interest, which no mail announces.");
+    if (!(await yesNo(t, "Do you use Fintual and want the tracker to sign in to it?", switchOf(ctx, "fintual") ?? false))) {
+      setSwitch(ctx, "fintual", false);
+      t.say(`Fintual: the tracker will not sign in there.${mailStillRead(ctx)}`);
+      return;
+    }
+    const before = ctx.config.fintual?.email ?? null;
+    const email = await askText(t, "The e-mail you sign in to Fintual with", before, emailProblem);
+    ctx.config.fintual = { email };
+    save(ctx);
+    // The server finds the password by its service alone, so an earlier address's item must not stay beside the new one.
+    if (before !== null && before !== email) ctx.keychain.remove(FINTUAL_KEYCHAIN_SERVICE, before);
+    if (!ctx.keychain.has(FINTUAL_KEYCHAIN_SERVICE, email) || (await yesNo(t, "A password is already stored. Replace it?", false))) {
+      ctx.keychain.store(FINTUAL_KEYCHAIN_SERVICE, email, await askSecret(t, "Your Fintual password"));
+      t.say("Stored in the Keychain.");
+    }
+    setSwitch(ctx, "fintual", true);
+    t.say("Fintual is on.");
+    t.say("Its dollar wallet is read with a session, which a sign-in in a Chrome window gets: the tracker");
+    t.say("types your e-mail and password there once, and asks you here for a code if Fintual sends one.");
+    // After a sign-in that did not finish, Enter must not send the same password again.
+    let fallback = true;
+    for (;;) {
+      if (!(await yesNo(t, "Sign in to Fintual now?", fallback))) {
+        t.say(`Not signed in. Do it later with: ${FINTUAL_SESSION_COMMAND}`);
+        return;
+      }
+      try {
+        await ctx.fintualSignIn(email, () => t.ask("The code Fintual sent you: "));
+        t.say("Signed in: the session is kept in the Keychain.");
+        return;
+      } catch (err) {
+        if (err instanceof TerminalClosedError) throw err;
+        fallback = false;
+        t.say(`The sign-in did not finish: ${err instanceof Error ? err.message : String(err)}`);
+        t.say("If the password was mistyped, run this step again and replace it before another try: a few");
+        t.say("refused sign-ins can lock the account.");
+      }
+    }
+  },
+};
+
+const FINTUAL_SESSION_COMMAND = "npm run fetch:fintual-session -w nw-tracker-ingest";
+
+const RUT_ABOUT = "It signs in with your RUT.";
+
+const STEPS: readonly Step[] = [
+  mailStep,
+  rutStep,
+  loginStep({
+    id: "santander",
+    name: "Banco Santander",
+    identifier: "rut",
+    about: ["Banco Santander: the statements come by mail. Signing in to the bank's site adds each day's", `card and account movements, before any statement. ${RUT_ABOUT}`],
+    password: "Santander web password (clave)",
+  }),
+  loginStep({
+    id: "lider",
+    name: "Lider BCI card",
+    identifier: "rut",
+    about: ["Lider BCI card: its statement comes by mail. Signing in to the card's site adds the purchases", `not billed yet. ${RUT_ABOUT} That site blocks the password after three wrong tries.`],
+    password: "Lider BCI card site password (clave)",
+  }),
+  fintualStep,
+  loginStep({
+    id: "racional",
+    name: "Racional",
+    identifier: "email",
+    about: ["Racional: its mails are read with the rest. Signing in to the app reads your holdings and", "movements. The first sign-in on this computer asks for your passkey, so someone must be there."],
+    password: "Racional password",
+  }),
+  loginStep({
+    id: "afp-uno",
+    name: "AFP UNO",
+    identifier: "rut",
+    about: [`AFP UNO (pension fund): reads your balance and certificates. ${RUT_ABOUT}`, "Other AFPs are not read yet."],
+    password: "AFP UNO password (clave)",
+  }),
+  loginStep({
+    id: "afc",
+    name: "AFC (unemployment fund)",
+    identifier: "rut",
+    about: [`AFC, the unemployment insurance fund: reads your balance and certificate. ${RUT_ABOUT}`],
+    password: "AFC password (the AFC site's own clave)",
+    asksClaveUnica: true,
+  }),
+  loginStep({
+    id: "buk",
+    name: "Buk (payslips)",
+    identifier: "email",
+    about: ["Buk, the payroll portal some employers use: downloads your payslips. For now it only works", "for one employer's portal (its address is fixed in the code): say no unless you were told it is yours."],
+    password: "Buk password",
+    emailQuestion: "Your WORK e-mail, the one you sign in to Buk with",
+  }),
+  loginStep({
+    id: "metlife",
+    name: "MetLife (mortgage)",
+    identifier: "rut",
+    about: ["MetLife Hipotecario: its payment receipts come by mail. Signing in to its portal adds the", `mortgage's balance and each payment's detail. ${RUT_ABOUT} The portal mails a sign-in code each time, which the tracker reads from your inbox.`],
+    password: "MetLife portal password (clave)",
+    asksCardLast4: true,
+  }),
+];
+
+// -- The wizard ---------------------------------------------------------------------------------------
+
+function showStatus(ctx: Ctx): void {
+  STEPS.forEach((step, i) => ctx.terminal.say(`  ${String(i + 1).padStart(2)}. ${step.title}: ${step.status(ctx)}`));
+}
+
+async function runStep(ctx: Ctx, step: Step): Promise<void> {
+  ctx.terminal.say();
+  ctx.terminal.say(`── ${step.title} ──`);
+  await step.run(ctx);
+}
+
+export async function runSetupWizard(deps: SetupDeps): Promise<"done" | "unsupported"> {
+  const t = deps.terminal;
+  if (deps.platform !== "darwin") {
+    t.say("Setup stores passwords in the macOS Keychain, and for now that is the only place it can");
+    t.say("store them: it runs on a Mac only. Nothing was asked and nothing was changed.");
+    return "unsupported";
+  }
+  const stored = loadSetupConfig();
+  const ctx: Ctx = { ...deps, config: stored ?? { version: 1, sources: {} } };
+  t.say("nw-tracker setup");
+  t.say("Passwords go to the macOS Keychain and are never shown or written to a file. Everything");
+  t.say("else is kept in the cfraser/ folder of this computer. Every source can be skipped, and you");
+  t.say("can run this again at any time to change one.");
+  if (stored === null) {
+    for (const step of STEPS) await runStep(ctx, step);
+  } else {
+    for (;;) {
+      t.say();
+      t.say("This is what is set:");
+      showStatus(ctx);
+      const answer = (await t.ask("Type a number to change that one, «all» to go through every one, or just Enter to finish: ")).toLowerCase();
+      if (answer === "") break;
+      if (answer === "all") {
+        for (const step of STEPS) await runStep(ctx, step);
+        continue;
+      }
+      const step = /^\d+$/.test(answer) ? STEPS[Number(answer) - 1] : undefined;
+      if (!step) {
+        t.say(`Please type a number from 1 to ${STEPS.length}, «all», or Enter.`);
+        continue;
+      }
+      await runStep(ctx, step);
+    }
+  }
+  save(ctx);
+  t.say();
+  t.say("Setup is saved:");
+  showStatus(ctx);
+  t.say();
+  t.say("Next: start the app (README, «Running locally»). Run npm run setup again to change anything.");
+  return "done";
+}

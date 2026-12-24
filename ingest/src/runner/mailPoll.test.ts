@@ -190,6 +190,14 @@ describe("runMailPoll", () => {
     expect(filed.calls).toContain("server-task utility_bills_settle --no-alarms");
   });
 
+  it("leaves the lender's receipts out on an install with no lender set up", async () => {
+    const none = fakeRunner({});
+    const { options } = mailOptions({ due: dueOf("metlife-receipts") });
+    expect((await runMailPoll(none.x, { ...options, lenderReceiptsSkip: "no lender here" })).activity).toBe(false);
+    expect(none.calls).toEqual([]);
+    expect(none.notes).toContain("=== MetLife receipts (skipped — no lender here)");
+  });
+
   it("reads MetLife's receipts when due, and its portal unasked once a receipt was stored", async () => {
     const quiet = fakeRunner({ "import:metlife-receipts": { staged: 0 } });
     expect((await runMailPoll(quiet.x, mailOptions({ due: dueOf("metlife-receipts") }).options)).activity).toBe(false);

@@ -8,7 +8,7 @@ import {
   type SantanderFetchOutcome,
   type SourcesPollProfile,
 } from "nw-tracker-contracts";
-import { ATOMS as A, runAtom, skipAtom } from "./atoms.js";
+import { ATOMS as A, atomSwitchedOff, runAtom, skipAtom, skipAtomIfSwitchedOff } from "./atoms.js";
 import { LanePlan, type LaneOptions, type Unit, type RunShape } from "./lanes.js";
 import { runLiderFetch, runLiderImport } from "./liderState.js";
 import { manualGapArgs, runMetlifeRead, runShipments, settleStep } from "./molecules.js";
@@ -81,6 +81,8 @@ type CommonOptions = {
   manual?: boolean;
   /** The server's request to read MetLife's portal this run (`quote` | `posted`), or null. */
   metlifeRead: IngestRunRequest["metlife_read"];
+  /** Why the lender's receipts are not read this run (the install has no lender set up); unset: read them. */
+  lenderReceiptsSkip?: string;
   /** Keep a Lider read the moment it was tried (`recordLiderFetch`). */
   recordLiderFetch: (outcome: LiderFetchOutcome) => void;
   /** How the units overlap (`NW_TRACKER_PARALLEL_LANES`, `NW_TRACKER_PARALLEL_BANK_SESSIONS`). */
@@ -185,6 +187,8 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
           return null;
         }
         const fetched = await runAtom(y, A.santanderSession, "full");
+        // Switched off: no session was opened, so the bank's state records none.
+        if (fetched.skipped) return null;
         return { mode: "nightly", outcome: fetched.ok ? "ok" : "failed", note: null };
       }, null)
     : null;
@@ -205,7 +209,9 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
         } else {
           const { mode, reason } = regular.santanderFetch;
           const veto = regular.santanderVeto();
-          if (veto) {
+          if (skipAtomIfSwitchedOff(y, A.santanderSession, "balancePoll")) {
+            // Left out by the setup's switch.
+          } else if (veto) {
             skipAtom(y, A.santanderSession, "balancePoll", `declined — ${veto}`);
             outcome = { mode, outcome: "vetoed", note: veto };
           } else {
@@ -275,7 +281,10 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
   // Its card listing: its own session (with the run, after Santander's unless the bank sessions may
   // overlap). The full run always reads it; the regular one when the server asks.
   const liderFetch = unit("lider-fetch", [], async (y): Promise<LiderRead> => {
-    if (full) return { outcome: await runLiderFetch(y, "nightly", { dryRun: dry, record: o.recordLiderFetch }), read: !dry };
+    if (full) {
+      const outcome = await runLiderFetch(y, "nightly", { dryRun: dry, record: o.recordLiderFetch });
+      return { outcome, read: !dry && atomSwitchedOff(A.liderSession) === null };
+    }
     const r = regular!;
     if (dry) {
       skipAtom(y, A.liderSession, "hourly", "dry run");
@@ -290,6 +299,7 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
       skipAtom(y, A.liderSession, "hourly", `declined — ${veto}`);
       return { outcome: { mode: "poll", outcome: "vetoed", note: veto }, read: false };
     }
+    if (skipAtomIfSwitchedOff(y, A.liderSession, "hourly")) return { outcome: null, read: false };
     y.note(`Lider BCI — ${r.liderFetch.reason}`);
     return { outcome: await runLiderFetch(y, "poll", { dryRun: false, record: o.recordLiderFetch, manual: o.manual }), read: true };
   }, { outcome: null, read: false });
@@ -414,6 +424,11 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
   // then its portal when the server asks or the receipts step just stored a new receipt.
   const metlife = cardChecks
     ? unit("metlife", [cardChecks], async (y) => {
+        if (o.lenderReceiptsSkip) {
+          skipAtom(y, A.metlifeReceipts, dry ? "dry" : "run", o.lenderReceiptsSkip);
+          await runMetlifeRead(y, o.metlifeRead, 0, dry, manual);
+          return;
+        }
         const receipts = await runAtom(y, A.metlifeReceipts, dry ? "dry" : "run");
         await runMetlifeRead(y, o.metlifeRead, receipts.result.staged ?? 0, dry, manual);
       })
@@ -509,6 +524,10 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
         if (afcFetch.overdue) args.push("--overdue");
         await runAtom(y, A.afc, "apply", ...args);
       }
+      // That read sends the mailed cartolas beside the certificate. Where the site's sign-in is off they are sent alone.
+      if (atomSwitchedOff(A.afc) === null) skipAtom(y, A.afcMailedCartolas, "apply", "the AFC read sends the mailed cartolas with its certificate");
+      else if (dry) skipAtom(y, A.afcMailedCartolas, "apply", "dry run");
+      else await runAtom(y, A.afcMailedCartolas, "apply");
     });
 
     // Payslips, when the server asks — the portal from the 1st through the 15th for last month's copy

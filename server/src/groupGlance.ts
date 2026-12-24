@@ -375,7 +375,10 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
   // A cash row's weight is its part of what the accounts hold (the cards are no part of any, and
   // an overdrawn account takes none away: the base is the positive balances).
   const shareBase = cash ? pageMemberIds.reduce((s, id) => s + Math.max(accountValue(id), 0), 0) : groupValue;
-  const shareOf = (v: number, held: boolean) => (held && shareBase > 0 && v > 0 ? v / shareBase : 0);
+  // No weight (null) when the base is not positive: every account overdrawn, a group that nets to
+  // a debt. There is no whole for a row to be a part of.
+  const shareOf = (v: number, held: boolean): number | null =>
+    !(shareBase > 0) ? null : held && v > 0 ? v / shareBase : 0;
 
   const grid = sparkGrid(today);
   // Each row's chained return on the grid, scaled together once every row is built.
@@ -846,7 +849,7 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
     chart_line_account_id: null,
     color_rgb: inp.chartNode.color_rgb,
     value: money(groupValue),
-    share: 1,
+    share: shareBase > 0 ? 1 : null,
     day_pct: cash ? null : finiteOrNull(card.parent_pct.day.value),
     month_pct: cash ? null : finiteOrNull(card.parent_pct.month.value),
     year_pct: cash ? null : finiteOrNull(card.parent_pct.year.value),

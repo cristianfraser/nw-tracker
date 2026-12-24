@@ -66,7 +66,7 @@ class CardStatementInboxTest(unittest.TestCase):
                     with mock.patch.object(
                         mod,
                         "statement_header_of",
-                        return_value=({"statement_date": "22/09/2021", "card_last4": "4141"}, False),
+                        return_value=({"period_to": "22/09/2021", "card_last4": "4141"}, False),
                     ), mock.patch.object(mod, "pdftotext_layout", return_value=None), mock.patch.object(
                         mod, "_CLAIMED_THIS_RUN", set()
                     ):
@@ -102,7 +102,7 @@ class CardStatementInboxTest(unittest.TestCase):
                     with mock.patch.object(
                         mod,
                         "statement_header_of",
-                        return_value=({"statement_date": "22/09/2021", "card_last4": "4141"}, True),
+                        return_value=({"period_to": "22/09/2021", "card_last4": "4141"}, True),
                     ), mock.patch.object(mod, "pdftotext_layout", return_value=None), mock.patch.object(
                         mod, "_CLAIMED_THIS_RUN", set()
                     ):
@@ -676,6 +676,50 @@ class StatementFileNameTest(unittest.TestCase):
         code, out, names = self._parse(root)
         self.assertEqual((code, names, self._filed(root, "usd")), (0, [DOLLAR_CLOSE], [DOLLAR_CLOSE]), out)
         self.assertIn("(1 files)", out)
+
+    def test_another_file_stating_a_close_on_file_is_an_error_and_nothing_moves(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        slot = root / "credit-card-statements" / "4141" / "usd"
+        _text_pdf(slot / DOLLAR_CLOSE, DOLLAR_STATEMENT)
+        _text_pdf(slot / DOLLAR_PAY_BY, [*DOLLAR_STATEMENT, "PAGINA 1 DE 1"])
+        code, out, names = self._parse(root)
+        self.assertNotEqual(code, 0, out)
+        self.assertIn(f"{DOLLAR_PAY_BY}: its header states the close of {DOLLAR_CLOSE}", out)
+        self.assertEqual((names, self._filed(root, "usd")), ([DOLLAR_CLOSE], [DOLLAR_CLOSE, DOLLAR_PAY_BY]))
+        self.assertFalse((slot / "duplicates").exists())
+
+    def test_a_statement_whose_text_prints_no_close_fails_by_name_and_stays(self) -> None:
+        # Its name carries a date; no reader takes it.
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        slot = root / "credit-card-statements" / "4141" / "usd"
+        _text_pdf(slot / DOLLAR_CLOSE, DOLLAR_STATEMENT)
+        undated = "2036-08-23 estado de cuenta tarjeta usd 4141.pdf"
+        _text_pdf(slot / undated, [ln for ln in DOLLAR_STATEMENT if ln != "23/06/2036"])
+        code, out, names = self._parse(root)
+        self.assertNotEqual(code, 0, out)
+        self.assertRegex(out, rf"{undated}: its text does not state .*statement_date")
+        self.assertEqual((names, self._filed(root, "usd")), ([DOLLAR_CLOSE], [DOLLAR_CLOSE, undated]))
+
+    def test_a_statement_whose_name_cannot_be_built_stays_in_the_inbox_and_the_rest_is_filed(self) -> None:
+        def build(root, inbox):
+            _text_pdf(inbox / "TC_INT-1_2.pdf", DOLLAR_STATEMENT)
+            _text_pdf(inbox / "TC_NAC-1_2.pdf", PESO_STATEMENT)
+
+        builder = mod.cc_statement_file_name
+
+        def refusing_dollars(period_to, usd, last4):
+            if usd:
+                raise ValueError("synthetic: no name")
+            return builder(period_to, usd, last4)
+
+        with mock.patch.object(mod, "cc_statement_file_name", refusing_dollars):
+            root, inbox, code, manifest = self._run(build)
+        self.assertEqual(code, 1)
+        self.assertIn("TC_INT-1_2.pdf: its header could not be read (ValueError: synthetic: no name)", self.stderr)
+        self.assertEqual(sorted(p.name for p in inbox.glob("*.pdf")), ["TC_INT-1_2.pdf"])
+        self.assertEqual(
+            manifest["credit_card_pdfs"], ["credit-card-statements/4141/clp/2026-09-30 estado de cuenta tarjeta 4141.pdf"]
+        )
 
     def test_a_statement_mailed_again_after_its_file_was_renamed_is_a_duplicate(self) -> None:
         def build(root, inbox):

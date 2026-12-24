@@ -224,6 +224,10 @@ export const queryKeys = {
   mortgageGroupGlance: (group: string, unit: DisplayUnit) =>
     withEntity(["mortgageGroupGlance", group, unit] as const, 2),
   mortgageGroupGlanceAll: () => ["mortgageGroupGlance"] as const,
+  /** A loan's bank payments (`GET /api/accounts/:id/loan-cuota-links`) and the movements a matcher can be taken from. */
+  loanCuotaLinks: (accountId: number) => ["loanCuota", accountId, "links"] as const,
+  loanCuotaCandidates: (accountId: number, q: string) => ["loanCuota", accountId, "candidates", q] as const,
+  loanCuotaAll: (accountId: number) => ["loanCuota", accountId] as const,
   /** The real-estate group page; its own prefix, so a property's or a loan's writes refresh every unit of it. */
   realEstateGroupGlance: (group: string, unit: DisplayUnit) =>
     withEntity(["realEstateGroupGlance", group, unit] as const, 2),

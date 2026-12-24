@@ -3,7 +3,9 @@ import type { Server } from "node:http";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  SOURCE_IDS,
   createIngestClient,
+  type SourceSwitches,
   type IngestRunCompletion,
   type IngestRunKind,
   type IngestRunRequest,
@@ -134,7 +136,10 @@ describe("scheduler + executor", () => {
     messageIdFloor = (db.prepare(`SELECT COALESCE(MAX(id), 0) AS m FROM app_messages`).get() as { m: number }).m;
     clear();
   });
-  afterEach(clear);
+  afterEach(() => {
+    clear();
+    db.prepare(`DELETE FROM source_switches`).run();
+  });
 
   it("queues the nightly in its slot's place and starts it; the next hour's poll waits for it instead of being dropped", async () => {
     const feeder = fakeFeeder({ status: "accepted" });
@@ -301,6 +306,22 @@ describe("scheduler + executor", () => {
     expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", santanderFetch: { mode: "balance-poll" } });
     expect(ok.calls.at(-1)!.santanderSkip).toBeUndefined();
     expect(ingestRunById(lastRunId(ok))).toMatchObject({ santander_request: "balance-poll" });
+  });
+
+  it("asks for no read of a source the installation reported as switched off, and says why", async () => {
+    const ok = fakeFeeder({ status: "accepted" });
+    await step("2099-06-11T03:20:10Z", ok);
+    completeIngestRun(lastRunId(ok), report());
+    await step("2099-06-11T04:30:05Z", ok);
+    expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", santanderFetch: { mode: "balance-poll" } });
+    const switches = Object.fromEntries(SOURCE_IDS.map((s) => [s, s !== "santander" && s !== "lider"])) as SourceSwitches;
+    completeIngestRun(lastRunId(ok), report({ source_switches: switches }));
+    await step("2099-06-11T05:30:05Z", ok);
+    expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", santanderFetch: null, liderFetch: null, santanderSkip: "santander is switched off in the setup" });
+    // The next report states no switches (the setup file is gone): everything is asked for again.
+    completeIngestRun(lastRunId(ok), report());
+    await step("2099-06-11T06:30:05Z", ok);
+    expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", santanderFetch: { mode: "balance-poll" } });
   });
 
   it("asks each hourly poll for a Lider BCI read from the feeder's facts, never while a latch stands", async () => {

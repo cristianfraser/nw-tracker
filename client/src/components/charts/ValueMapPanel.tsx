@@ -19,6 +19,7 @@ export function ValueMapPanel({
   onViewChange,
   root,
   bounds,
+  empty,
   unit,
   loading,
 }: {
@@ -31,6 +32,8 @@ export function ValueMapPanel({
   /** null until the first payload for this page arrives (the panel renders empty). */
   root: NavValueMapNodeDto | null;
   bounds: NavValueMapColorBounds | null;
+  /** The server's word that this page's map has nothing to draw, and why (`ValueMapView.empty`). */
+  empty: ValueMapView["empty"];
   unit: DisplayUnit;
   /** The payload is pending or held prior data: the map dims (empty box when `root` is null). */
   loading?: boolean;
@@ -50,6 +53,7 @@ export function ValueMapPanel({
       }
       root={root}
       bounds={bounds}
+      empty={empty}
       period={prefs.period}
       unit={unit}
       loading={loading}
@@ -81,9 +85,20 @@ function valueMapRootForPage(
   return node;
 }
 
+/** The page's own node when the server marked it as having nothing to draw (`empty`, the root only). */
+function valueMapEmptyForPage(valueMap: NavValueMapNodeDto | undefined, slug: string): ValueMapView["empty"] {
+  return valueMap && valueMap.kind === "group" && valueMap.slug === slug ? (valueMap.empty ?? null) : null;
+}
+
 export type ValueMapView = {
   root: NavValueMapNodeDto | null;
   bounds: NavValueMapColorBounds | null;
+  /**
+   * Why there is no `root`, when the server says the page's group has nothing to draw: no account
+   * of it has a value, or nothing in it is worth more than 0 (debts above the holdings). Null
+   * with a map, and while no payload is in.
+   */
+  empty: NonNullable<NavValueMapNodeDto["empty"]> | null;
   /** The unit of the payload the map comes from (a payload held across a switch keeps its own). */
   unit: DisplayUnit;
 };
@@ -91,7 +106,7 @@ export type ValueMapView = {
 /**
  * The map the page at `slug` draws from the payload on screen (this unit's, or the one held
  * across a switch, `heldUnitPayload.ts`, which does all the holding): its subtree and colour
- * bounds, or nothing to draw.
+ * bounds, or nothing to draw (and the server's reason, when it gave one).
  */
 export function valueMapView(
   valueMap: NavValueMapNodeDto | undefined,
@@ -100,5 +115,6 @@ export function valueMapView(
   unit: DisplayUnit
 ): ValueMapView {
   const root = valueMapRootForPage(valueMap, slug);
-  return root && bounds ? { root, bounds, unit } : { root: null, bounds: null, unit };
+  if (root && bounds) return { root, bounds, empty: null, unit };
+  return { root: null, bounds: null, empty: valueMapEmptyForPage(valueMap, slug), unit };
 }

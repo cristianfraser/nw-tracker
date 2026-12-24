@@ -1,19 +1,18 @@
 /**
- * The mortgage cuota is paid with a credit card, so every regular cuota in the depto ledger has a
- * twin on a card: a «TOKU *METLIFE HIPOTECAR» / «MUTUARIA» line (`isMortgageCcExpenseMerchant`)
- * for the same pesos. The two sides are written by their own sources — the ledger row from the
- * mortgage sheet or the form, the card line from the feed, a paste or the statement — and ONE
- * pairing ties them: the `funded_deposit` flow link from the card line's flow to the cuota's
- * property deposit (`syncMortgageExpenseDepositLinksFromSheet`, F20 «Links»), the same link the
- * Expenses page splits the dividendo by. This module reads that link; it no longer pairs on its
- * own (until 2026-11 it re-paired at read time with a narrower window — the payment day through 3
- * days after — and so missed a card charge dated before the ledger day and a hand-made pairing).
+ * Every regular cuota in a depto ledger has a twin at the bank: the card charge or the account
+ * debit that paid it, for the same pesos. The two sides are written by their own sources — the
+ * ledger row from the lender's document or the form, the bank line from a feed, a paste, a
+ * statement or a cartola — and ONE pairing ties them: the `funded_deposit` flow link from the
+ * bank line's flow to the cuota's property deposit (`syncMortgageExpenseDepositLinksFromSheet`),
+ * the same link the Expenses page splits the dividendo by. Which bank lines are a loan's is stored
+ * too (`loan_cuota_links`, `loanCuotaLinks.ts`): this module reads both and never looks at a
+ * merchant's text, so it serves any lender.
  *
- * Prepagos and the pie are not card payments and carry no cuota link.
+ * Prepagos and the pie are not paired here and carry no cuota link.
  *
  * The nightly check (`mortgage_card_match_check`) fails when either side has waited longer than
- * `OVERDUE_BUSINESS_DAYS`: a payment with no card line (the card was never charged what the
- * sheet says), or a mortgage card line with no payment (the sheet row was not posted). Only the
+ * `OVERDUE_BUSINESS_DAYS`: a payment with no bank line (nothing was charged what the
+ * ledger says), or a bank line tied to the loan with no payment (the cuota's detail was not logged). Only the
  * recent past is judged (`CHECK_WINDOW_DAYS`); older unpaired rows are history (before the card
  * paid the cuota, or paid differently) and show as such on the page.
  */
@@ -24,7 +23,10 @@ import { accountProfile } from "./accountProfile.js";
 import { findLines } from "./cards/purchases.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { deptoPropertyIdOfAccount, propertyLoanPairsWithLoan } from "./accountRoles.js";
-import { isLoanLenderMerchant, isMortgageCcExpenseMerchant, mortgageLenderMerchantSqlPrefilter } from "./expenseDepositLinks.js";
+import { isHomeCurrency } from "./displayUnits.js";
+import { linkedFlowsOfLoan } from "./loanCuotaLinks.js";
+import { minorAmountSql } from "./moneySql.js";
+import { movementDescription } from "./bankRowFacts.js";
 import { isChileBusinessDay } from "./marketHolidays.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { addBusinessDaysIso } from "nw-tracker-contracts";
@@ -36,6 +38,8 @@ export const OVERDUE_BUSINESS_DAYS = MATCH_WINDOWS.mortgage_cuota_overdue.daysAf
 export const CHECK_WINDOW_DAYS = MATCH_WINDOWS.mortgage_cuota_check_window.daysBefore;
 
 export type MortgageCardLine = {
+  /** `card`: a card statement line; `account`: a debit of a checking account or cuenta vista (`line_id` is then the movement's). */
+  source: "card" | "account";
   line_id: number;
   account_id: number;
   account_name: string;
@@ -60,24 +64,48 @@ export type MortgageCardMatchResult = {
   unmatched_lines: MortgageCardLine[];
 };
 
-/** Every card line that pays the mortgage, oldest first (every card, every statement incl. the open bucket). */
-export function loadMortgageCardLines(): MortgageCardLine[] {
-  const out: MortgageCardLine[] = [];
+/**
+ * The bank lines of flow `flowId`: its card lines (peso charges), or its debit on a cash account.
+ * A flow is one bank movement, so it carries one or the other.
+ */
+function bankLinesOfFlow(flowId: number): (MortgageCardLine & { flow_id: number })[] {
+  const out: (MortgageCardLine & { flow_id: number })[] = [];
   // The mortgage is paid in pesos.
-  for (const r of findLines({ merchantSql: mortgageLenderMerchantSqlPrefilter, currency: HOME_CURRENCY, amountSign: "positive" })) {
-    if (!isMortgageCcExpenseMerchant(r.merchant)) continue;
+  for (const r of findLines({ flowId, currency: HOME_CURRENCY, amountSign: "positive" })) {
     const date = statementLineDateIso({ transaction_date: r.transaction_date, posting_date: r.posting_date });
     if (!date) throw new Error(`mortgage card line ${r.line_id} has no readable date (${r.transaction_date} / ${r.posting_date})`);
     out.push({
+      source: "card",
       line_id: r.line_id,
       account_id: r.account_id,
       account_name: accountProfile(r.account_id).name,
       date,
-      merchant: r.merchant!,
+      merchant: r.merchant ?? "",
       amount_clp: Math.round(r.amount!),
+      flow_id: flowId,
     });
   }
-  return out.sort((a, b) => a.date.localeCompare(b.date) || a.line_id - b.line_id);
+  if (out.length > 0) return out;
+  const debits = db
+    .prepare(
+      `SELECT m.id, m.account_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency
+       FROM movements m WHERE m.flow_id = ? AND m.account_id IS NOT NULL AND m.amount_minor < 0 ORDER BY m.id`
+    )
+    .all(flowId) as { id: number; account_id: number; occurred_on: string; amount: number; currency: string }[];
+  for (const m of debits) {
+    if (!isHomeCurrency(m.currency)) throw new Error(`loan cuota link: movement ${m.id} is in ${m.currency}; a cuota is paid in pesos`);
+    out.push({
+      source: "account",
+      line_id: m.id,
+      account_id: m.account_id,
+      account_name: accountProfile(m.account_id).name,
+      date: m.occurred_on,
+      merchant: movementDescription(m.id),
+      amount_clp: Math.round(-m.amount),
+      flow_id: flowId,
+    });
+  }
+  return out;
 }
 
 /**
@@ -115,24 +143,11 @@ export function mortgagePaymentCardMatchesFromLinks(
   return { payments: out, unmatched_lines: unmatched };
 }
 
-/** The flow of each card line (its `flow_evidence` row). */
-function cardLineFlows(lineIds: readonly number[]): Map<number, number> {
-  const out = new Map<number, number>();
-  const stmt = db.prepare(
-    `SELECT flow_id FROM flow_evidence WHERE source_table = 'cc_statement_lines' AND source_row_id = ?`
-  );
-  for (const id of lineIds) {
-    const row = stmt.get(id) as { flow_id: number } | undefined;
-    if (row) out.set(id, row.flow_id);
-  }
-  return out;
-}
-
 /**
  * Cuota → the flow of the card line its `funded_deposit` link hangs on (regular cuotas only), for
  * the links whose deposit sits on property `propertyAccountId` (two loans number their cuotas alike).
  */
-function loadMortgageCuotaLinkedFlows(propertyAccountId: number): Map<string, number> {
+export function loadMortgageCuotaLinkedFlows(propertyAccountId: number): Map<string, number> {
   const rows = db
     .prepare(
       `SELECT DISTINCT l.depto_cuota, l.flow_id FROM flow_links l
@@ -152,25 +167,24 @@ function loadMortgageCuotaLinkedFlows(propertyAccountId: number): Map<string, nu
 }
 
 /**
- * One loan's regular cuotas (numeric labels, from its property's ledger) against the card lines
- * that name its lender (its own `lender_pattern` rows), through the stored links.
+ * One loan's regular cuotas (numeric labels, from its property's ledger) against the bank lines
+ * tied to it (`loan_cuota_links`: a card charge or an account debit, of any lender), through the
+ * stored cuota links. A line a cuota's link names is the loan's too, tied or not: the pairing says so.
  */
 export function mortgageCardMatches(loanAccountId: number): MortgageCardMatchResult {
   // The links are re-derived with the expense lines (cached; a write drops them), so building the
-  // lines first is what keeps the pairing current with the card lines and the ledger.
+  // lines first is what keeps the pairing current with the bank lines and the ledger.
   cachedFlowsExpenseLines();
   const propertyAccountId = deptoPropertyIdOfAccount(loanAccountId);
   const payments = deptoLedgerForLoan(loanAccountId)
     .filter((r) => numericCuota(r.cuota) != null)
     .map((r) => ({ cuota: r.cuota, paid_on: r.occurred_on, pago_clp: r.pago_clp }));
-  const lines = loadMortgageCardLines().filter((l) => isLoanLenderMerchant(l.merchant, loanAccountId));
-  const flowOfLine = cardLineFlows(lines.map((l) => l.line_id));
-  const withFlows = lines.map((l) => {
-    const flowId = flowOfLine.get(l.line_id);
-    if (flowId == null) throw new Error(`mortgage card line ${l.line_id} has no flow`);
-    return { ...l, flow_id: flowId };
-  });
-  return mortgagePaymentCardMatchesFromLinks(payments, withFlows, loadMortgageCuotaLinkedFlows(propertyAccountId!));
+  const linkedFlowOf = loadMortgageCuotaLinkedFlows(propertyAccountId!);
+  const flowIds = new Set([...linkedFlowsOfLoan(loanAccountId).keys(), ...linkedFlowOf.values()]);
+  const lines = [...flowIds]
+    .flatMap(bankLinesOfFlow)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.line_id - b.line_id);
+  return mortgagePaymentCardMatchesFromLinks(payments, lines, linkedFlowOf);
 }
 
 const addChileBusinessDays = (ymd: string, n: number): string => addBusinessDaysIso(ymd, n, isChileBusinessDay);
@@ -183,18 +197,18 @@ export type MortgageCardMatchCheck = {
 /** The nightly verdict: recent unpaired sides past their deadline fail the step. */
 export function checkMortgageCardMatches(todayYmd: string = chileCalendarTodayYmd()): MortgageCardMatchCheck {
   const since = chileCalendarAddDays(todayYmd, -CHECK_WINDOW_DAYS);
-  // Every loan's cuotas against its own lender's lines; a line no loan's lender names never reaches
-  // here (`loadMortgageCardLines` reads every lender's patterns).
+  // Every loan's cuotas against the bank lines tied to it; a line tied to no loan never reaches here.
   const payments: MortgagePaymentCardMatch[] = [];
-  const unmatchedById = new Map<number, MortgageCardLine>();
+  const unmatchedById = new Map<string, MortgageCardLine>();
   for (const { loanAccountId } of propertyLoanPairsWithLoan()) {
     const m = mortgageCardMatches(loanAccountId);
     payments.push(...m.payments);
-    for (const l of m.unmatched_lines) unmatchedById.set(l.line_id, l);
+    for (const l of m.unmatched_lines) unmatchedById.set(`${l.source}:${l.line_id}`, l);
   }
-  const claimedLineIds = new Set(payments.flatMap((p) => (p.line ? [p.line.line_id] : [])));
-  const unmatched_lines = [...unmatchedById.values()]
-    .filter((l) => !claimedLineIds.has(l.line_id))
+  const claimedLineIds = new Set(payments.flatMap((p) => (p.line ? [`${p.line.source}:${p.line.line_id}`] : [])));
+  const unmatched_lines = [...unmatchedById.entries()]
+    .filter(([key]) => !claimedLineIds.has(key))
+    .map(([, l]) => l)
     .sort((a, b) => a.date.localeCompare(b.date) || a.line_id - b.line_id);
   const recent = payments.filter((p) => p.paid_on >= since);
   const report: string[] = [];

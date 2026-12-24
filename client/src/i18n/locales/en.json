@@ -1094,6 +1094,22 @@
     "riskyNorrisProxy": "Risky Norris (intraday)"
   },
   "panelAccounts": {
+    "addProperty": {
+      "title": "New property",
+      "note": "A property and, if it has one, its mortgage at any lender. Enter the figures as of one day: the purchase day, or any later day you want to start from. Payments from then on are recorded on the loan's page.",
+      "name": "Property name",
+      "openedOn": "Figures as of",
+      "appraisal": "Property value ({{currency}})",
+      "hasLoan": "It has a mortgage",
+      "loanName": "Loan name (the lender)",
+      "balance": "Owed that day ({{currency}})",
+      "equityPaid": "Paid into the property so far ({{currency}})",
+      "create": "Add property",
+      "numberRequired": "Enter a number above zero in «{{field}}».",
+      "created": "Property added.",
+      "openProperty": "Open the property",
+      "openLoan": "Open the loan"
+    },
     "addAccountTitle": "New account",
     "accountsTileTitle": "Accounts",
     "notInTree": "Not in the tree",
@@ -1984,6 +2000,29 @@
       "colAccumulated": "Accumulated"
     },
     "depto": {
+      "bank": {
+        "title": "Payments at the bank",
+        "note": "Tell the app how this loan's payment shows at your bank: pick one payment among your movements and every movement of that account with the same words is tied to the loan, the ones already on file and the ones that arrive later.",
+        "rulesTitle": "How the payment shows",
+        "noRules": "Nothing declared yet.",
+        "rule": "«{{pattern}}» on {{account}}",
+        "removeRule": "Remove",
+        "linkedTitle": "Movements tied to this loan",
+        "noLinked": "No movement is tied to this loan yet.",
+        "cuota": "payment {{cuota}}",
+        "awaitingDetail": "payment detail not recorded yet",
+        "untie": "Not a payment",
+        "findTitle": "Find the payment among your movements",
+        "searchPlaceholder": "Words from the bank's description",
+        "noCandidates": "No movement matches.",
+        "pick": "This is a payment",
+        "tieOne": "Tie only this one",
+        "previewTitle": "Movements with these words on {{account}}: {{count}}",
+        "words": "Words that identify the payment",
+        "confirm": "Tie these and the ones to come",
+        "sourceCard": "card",
+        "sourceAccount": "account"
+      },
       "day": "day",
       "month": "month",
       "year": "year",
@@ -4420,6 +4459,7 @@
     },
     "otherSleeve": "Other",
     "empty": "No holdings to map.",
+    "emptyNotPositive": "Nothing to map: the map draws what is worth more than zero, and nothing here is.",
     "ariaLabel": "Value map. Size is current value, colour is return."
   },
   "catalogs": {

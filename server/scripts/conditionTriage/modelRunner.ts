@@ -8,12 +8,13 @@
  * verdict; no token or no CLI is fatal (the job fails, §1.6).
  */
 import { tsxBinary } from "../../src/tsxBinary.js";
-import { execFileSync, spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
+import { keychainSecretFromSecurityOutput, securityFailureNote } from "nw-tracker-contracts/formats/keychainSecret";
 import { CALL_TIMEOUT_EXIT, CLI_MISSING_EXIT } from "./claudeCall.js";
 import type { ModelAnswer, ModelRunner } from "./worker.js";
 
@@ -43,7 +44,11 @@ const cliResultSchema = z
 
 /** The keychain item `nw-tracker-claude` (the token `claude setup-token` printed). */
 export function keychainToken(): string {
-  const out = execFileSync("security", ["find-generic-password", "-s", "nw-tracker-claude", "-w"], { encoding: "utf8" }).trim();
+  // `-g`, never `-w`: see the contracts' `keychainSecret.ts`.
+  const r = spawnSync("security", ["find-generic-password", "-s", "nw-tracker-claude", "-g"], { encoding: "utf8" });
+  if (r.error) throw new Error(`condition triage: the security command could not run: ${r.error.message}`);
+  if (r.status !== 0) throw new Error(`condition triage: the keychain item nw-tracker-claude could not be read: ${securityFailureNote(r.stderr)}`);
+  const out = keychainSecretFromSecurityOutput(r.stderr).trim();
   if (out === "") throw new Error("condition triage: the keychain item nw-tracker-claude is empty");
   return out;
 }

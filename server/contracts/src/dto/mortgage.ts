@@ -125,8 +125,10 @@ export interface DeptoPaymentScenarioRow {
   quoted?: boolean;
 }
 
-/** A card line that pays the mortgage cuota (mirror of server/src/mortgagePaymentCardMatch.ts). */
+/** A bank line that pays the mortgage cuota (mirror of server/src/mortgagePaymentCardMatch.ts). */
 export interface MortgageCardLine {
+  /** `card`: a card statement line; `account`: a debit of a checking account or cuenta vista (`line_id` is the movement's). */
+  source: "card" | "account";
   line_id: number;
   account_id: number;
   account_name: string;
@@ -155,7 +157,7 @@ export interface AccountMortgageLedgerResponse {
   payment_scenarios?: DeptoPaymentScenarioRow[];
   /** One entry per regular (numeric-label) cuota in `rows`, keyed by `cuota`. */
   card_matches: MortgagePaymentCardMatch[];
-  /** Mortgage card charges no ledger cuota claimed. */
+  /** Bank lines tied to the loan that no ledger cuota claimed. */
   card_lines_without_payment: MortgageCardLine[];
 }
 
@@ -175,4 +177,52 @@ export interface MortgageUfReminder {
   best_pay_date: string | null;
   horizon_limited: boolean;
   card_last4: string | null;
+}
+
+/** A bank line the person can take a cuota matcher from, or tie to the loan by hand. */
+export interface LoanCuotaCandidateLine {
+  purchase_key: string;
+  source: "card" | "account";
+  account_id: number;
+  account_name: string;
+  date: string;
+  /** The bank's text for the movement. */
+  merchant: string;
+  amount: Money;
+  /** The words a matcher taken from this line would hold (the text without its numbers). */
+  suggested_pattern: string;
+}
+
+/** A declared matcher: the account that pays the cuota and the words the bank prints for it. */
+export interface LoanCuotaMatcherDto {
+  id: number;
+  paying_account_id: number;
+  paying_account_name: string;
+  pattern: string;
+}
+
+/** A bank line tied to the loan, with the ledger cuota it paid (null: its detail is not in the ledger yet). */
+export interface LoanCuotaLinkedLine extends LoanCuotaCandidateLine {
+  cuota: string | null;
+  link_source: "auto" | "manual";
+}
+
+/** `GET /api/accounts/:id/loan-cuota-links`: how a loan's cuotas show at the bank. */
+export interface LoanCuotaLinksResponse {
+  loan_account_id: number;
+  matchers: LoanCuotaMatcherDto[];
+  linked: LoanCuotaLinkedLine[];
+}
+
+/** What declaring a matcher would tie (`…/loan-cuota-matchers/preview`), or tied (`…/loan-cuota-matchers`). */
+export interface LoanCuotaMatcherResult {
+  pattern: string;
+  paying_account_id: number;
+  lines: LoanCuotaCandidateLine[];
+}
+
+/** `POST /api/real-estate/properties`. */
+export interface PropertyCreateResponse {
+  property_account_id: number;
+  loan_account_id: number | null;
 }

@@ -30,6 +30,8 @@ export type MailPollOptions = {
   manual?: boolean;
   /** The commands due (the probe's state, read at the start of the run); ignored by a manual or unit run. */
   due: ReadonlyMap<MailPollAtomId, string>;
+  /** Why the lender's receipts are not read this run (the install has no lender set up); unset: read them. */
+  lenderReceiptsSkip?: string;
   /** Keep each command's outcome (a good run clears it from the probe's due list); not called on a dry run. */
   recordOutcomes: (outcomes: { atom: MailPollAtomId; ok: boolean }[]) => void;
   lanes: LaneOptions;
@@ -64,6 +66,7 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
     const reason = o.due.get(id);
     if (reason && !everything) y.note(`${atom.forms[form]?.label ?? id}: ${reason}`);
     const r = await runAtom(y, atom, form, ...extra);
+    // A command its source's switch left out has nothing waiting: it is cleared from the due list like a good run.
     outcomes.push({ atom: id, ok: r.ok });
     return r;
   }
@@ -149,7 +152,13 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
 
   // MetLife's receipt for a cuota paid online, so its charge is on the card the minutes it is paid,
   // then the portal's posted read of the cuota a new receipt names.
-  const metlife = plan.unit("metlife-receipts", [imports], async (y) => staged(await mailCommand(y, "metlife-receipts", A.metlifeReceipts, o.dryRun ? "dry" : "run")), 0);
+  const metlife = plan.unit("metlife-receipts", [imports], async (y) => {
+    if (o.lenderReceiptsSkip) {
+      skipAtom(y, A.metlifeReceipts, o.dryRun ? "dry" : "run", o.lenderReceiptsSkip);
+      return 0;
+    }
+    return staged(await mailCommand(y, "metlife-receipts", A.metlifeReceipts, o.dryRun ? "dry" : "run"));
+  }, 0);
   const metlifeRead = plan.unit("metlife-read", [metlife], async (y) => runMetlifeRead(y, null, await metlife.done, o.dryRun, o.manual === true), 0);
 
   // A processor's receipt for a card purchase (the merchant the card line does not name).

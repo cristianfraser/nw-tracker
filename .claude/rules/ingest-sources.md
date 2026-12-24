@@ -117,8 +117,8 @@ paths:
   - A portfolio liquidation looks like cash sent to a bank in the list, so every «Retiro» is opened. One that could not be
     opened blocks its read. 
 - **`broker.movements`: Fintual's dollar wallet** (`import:fintual-wallet`). No mail announces its monthly interest. Same day
-  and cents is a duplicate; another amount that day is a problem, never overwritten. An expired `FINTUAL_COOKIE` fails the
-  step.
+  and cents is a duplicate; another amount that day is a problem, never overwritten. An expired session fails the step
+  («The Fintual session»).
   - It runs after the mail imports of the same run, and in the mail poll only when Fintual mail was imported. A read taken
     before a movement's mail is in would count toward the two reads that notify a difference.
   - **When cash or shares differ, the whole wallet list is compared once** (`fintualWalletListApply.ts`) and books what the
@@ -402,7 +402,7 @@ paths:
     is an unavailable balance, never 0.
   - The read runs from the 14th until the month's contribution is in (`decideAfcFetch`), and on a night a cartola was
     mailed.
-- **ClaveÚnica** (`ingest/src/claveUnica/`, `--clave-unica`) is the AFC's second way in and serves any site that takes
+- **ClaveÚnica** (`ingest/src/claveUnica/`; `"login"` in `afc-fetch.json`, or `--clave-unica`) is the AFC's second way in and serves any site that takes
   it. It re-uses a code that is still valid instead of mailing a new one.
 - **`pension_account.balance`, then `pension_account.certificates`: AFP UNO** (`pensionAccountCertificatesApply.ts`; the
   ledger's shape is in market-data.md «The AFP account's ledger and price»). The certificates are read only when the
@@ -446,7 +446,7 @@ paths:
 
 - **`mortgage.payment_receipt`: the lender's receipt for a cuota paid online** (`mortgagePaymentReceiptsApply.ts`)
   plants the charge on the card before the bank lists it («Planted charges»). The mail names no card: the feeder states
-  it from `cfraser/metlife-fetch.json`.
+  it from `cfraser/metlife-fetch.json`, read only when a receipt decodes, so a mailbox with none needs no file.
 - **`mortgage.lender_statement`: MetLife's portal** (`mortgageLenderStatementApply.ts`).
   - **A cuota on file is only cross-checked**: any difference is a conflict and nothing is written, the quote included.
   - Only the credit's last paid cuota can be written, because only its balance is stated; an earlier one waits.
@@ -456,9 +456,70 @@ paths:
     logins off until the Keychain item changes.
   - The bank posts the new cuota overnight before the 11th, hence that day's extra run at 07:00. A run that stores a new
     receipt reads the portal in the same run.
-- **A cuota and the card line that paid it are tied by one stored link** (`mortgagePaymentCardMatch.ts`, the
+- **A cuota and the bank line that paid it are tied by one stored link** (`mortgagePaymentCardMatch.ts`, the
   `funded_deposit` flow link the Expenses page splits the dividendo by). Never pair them again at read time: a second
   rule missed charges and pairings made by hand.
+- **Which bank lines pay a loan is stored in `loan_cuota_links`, for any lender** (`loanCuotaLinks.ts`), written when a
+  line fits a matcher the person declared on the loan (paying account and words) or is tied by hand. The sync only
+  inserts: a `refused` row is a person's «not a payment» and must survive every run. A `lender_pattern` role is the
+  matcher of a loan that has none declared, on card lines only. Never read a lender's name from a merchant at runtime.
+- **A link says who was paid, never the cuota's split**: principal, interest and insurance are only what the lender
+  states (`loan_payments`). A tied line with no cuota waits for its detail; nothing derives a ledger row from it.
+- **A lender document on an install with no loan is a 422 (`undeclared_account`)**, and the receipts step is a skip
+  where `metlife-fetch.json` is absent: an install with no property must run every poll clean.
+
+## Setup and the source switches
+
+> `npm run setup` (`ingest/src/setup/`) writes `cfraser/setup.json`, the files each fetcher reads and the Keychain items.
+
+- **No `setup.json` means every source is on**: an installation set up by hand has none. **Once the file exists a source
+  is on only if answered yes**: one it does not name was never asked about (the wizard was closed half-way) and is off,
+  shown as «not set up yet».
+- **A source's switch covers its site's sign-in only; everything mailed follows the mail switch**, whatever the source's
+  own says. So a step that signs in declares its source on its atom (`Atom.source`), or it runs and fails for someone
+  who switched the source off, and a mail step declares none.
+- **A mail step never calls `loadBankConfig`**, which demands what only the sign-in needs (the login name) and would fail
+  the step on an installation that reads the mail and never signs in. It reads the one value it needs
+  (`mailDocumentRut`, `metlifeReceiptCardLast4`), and only once a document that needs it has arrived.
+- **A switched-off step is a skip whose outcome says `skipped`**, with `ok` true and an empty result so the gates find
+  nothing. Code that records a bank read from `ok` must look at `skipped` first: no session was opened.
+- **The server knows the switches only from run reports** (`source_switches`, stored whole in the `source_switches`
+  table, `server/src/sourceSwitches.ts`); it never reads the file, and no rows means every source is on. A report
+  without the field clears the table, so a feeder that stops sending it switches everything back on.
+  - A change in the wizard reaches the server with the next run's report. Until then it may still ask for the read,
+    which ingest leaves out either way.
+  - The polls themselves are always scheduled: they carry the work no switch covers, and the report.
+  - A step left out by a switch is a skip that names its `source`. Only such a skip settles a failed step without a
+    pass (`resolveSwitchedOffIngestUnits`): any other skip still resolves nothing.
+  - A server-side check or read that needs a source's sign-in asks `sourceSwitchedOff` before it runs or raises.
+- **The AFC's site is signed in to with its own clave or with ClaveÚnica**, as `"login"` in `afc-fetch.json` says
+  (`afcLoginMethod`; absent means its own clave). The clave is that method's Keychain item. Nothing else signs in with
+  ClaveÚnica.
+- **The mailed AFC cartolas are sent alone where the AFC's sign-in is off** (`import:afc-cartolas`, no certificate). A
+  cartola books only the commission at its printed balances, on top of contributions that only the site's certificate
+  prints, so one the ledger does not cover is answered as `waiting` and changes nothing: applying it would book the
+  missing contributions as commission. Never make that wait a failure: it is the normal state of a mail-only installation.
+- **The RUT is written into every `<source>-fetch.json` that carries one**, sources left off included: each reader derives
+  its PDF password from its own file. A file that already holds the same RUT keeps its spelling, which is also the Keychain
+  account of that source's password.
+- **The wizard never makes a test sign-in at a bank, broker or fund**: a few wrong claves block the account. Only the
+  mailbox is checked, read-only.
+- **A secret reaches the Keychain on `security -i`'s stdin, in hexadecimal** (`keychainStore`): never an argument, never a
+  file. `setup.json` holds none. `-i` cuts a command at 4095 bytes, so a longer one is refused, never stored.
+- **A secret is read with `security find-generic-password -g`, never `-w`**, through
+  `server/contracts/src/formats/keychainSecret.ts` (Python: `ingest/python/keychain_secret.py`, same case file). `-w`
+  prints a secret with an «ñ» or an accent as bare hexadecimal, which cannot be told from a password made of hex digits;
+  `-g` marks it (`0x…`), and quotes a plain one.
+- **The Fintual session** (`ingest/src/fintual/session.ts`): the cookie every `/gql/` read needs is kept in the Keychain
+  (`nw-tracker-fintual-session`), by a sign-in in the site's own Chrome profile; the server reads the same item, and the
+  password's (`fintualCredentials.ts`). `.env`'s `FINTUAL_COOKIE`, `FINTUAL_EMAIL` and `FINTUAL_PASSWORD` win while set.
+  - The password is sent once per run, never again: a form still shown is a failure.
+  - A visitor has the cookie too, so only an answered request proves a session.
+  - Nothing schedules the sign-in: an expired session fails the wallet step until `fetch:fintual-session` is run.
+  - Its addresses and selectors are guesses until a supervised run (`sessionBrowser.ts`, `UNVERIFIED`).
+  - The server finds the password by its service alone, so the wizard removes the old item when the e-mail changes.
+- **Ingest tests get an empty `cfraser/` unless they name one** (`vitest.fileReset.ts`), or the installation's own switches
+  would decide which steps a runner test sees.
 
 ## Unattended daily poll
 
@@ -639,11 +700,15 @@ paths:
 
 **Card statements**
 
-- **A statement's file is named by its close, never its pay-by, and only `cc_statement_file_name` builds the name**
-  (`cc_statement_header.py`): the organizer files under it and the parser records it as `source_pdf`, from one reading
-  of the header. A `source_pdf` that is not a file on disk stops the parse. A dollar statement on file under another
-  name is renamed; a peso one keeps its name, which is its rows' key. The server builds the same name again for an
-  upload (`canonicalCcStatementPdfName`): change both.
+- **A statement's file is named by its close, never its pay-by, and one rule builds the name**: `cc_statement_file_name`
+  (`cc_statement_header.py`) for the organizer and the parser's `source_pdf`, `ccStatementFileName` (contracts) for an
+  upload. Both assert `server/contracts/data/ccStatementFileNameCases.json`: change the rule and its cases together.
+  A `source_pdf` that is not a file on disk stops the parse. A dollar statement on file under another name is renamed;
+  a peso one keeps its name, which is its rows' key.
+- **The close is read from the statement's text only**, never from its file name or its pay-by: a document that prints
+  none fails by name and stays where it is. A date behind «PAGAR HASTA» is never a period date.
+- **In a card folder only a file with the same bytes is a duplicate.** Two different files that claim one name are an error for that
+  document, and nothing is moved.
 - **Two copies of one close must not both be in a card slot:** the import would move the statement's row between the two
   file names on every run. Put the extra one in the slot's `duplicates/`.
 - **The import fingerprint hashes only what the ledger stores** (`cards/statementStorage.ts`). A parser change to an

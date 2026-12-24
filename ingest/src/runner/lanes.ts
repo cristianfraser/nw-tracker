@@ -209,10 +209,10 @@ export class LanePlan {
     return {
       steps: records,
       note: (message) => x.note(message),
-      skip: (label, reason) => {
-        x.skip(label, reason);
+      skip: (label, reason, source) => {
+        x.skip(label, reason, source);
         if (entry) {
-          (entry.skipped ??= []).push({ label, reason });
+          (entry.skipped ??= []).push({ label, reason, ...(source ? { source } : {}) });
           this.progress();
         }
       },

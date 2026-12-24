@@ -10,7 +10,7 @@
  *
  * A mail with the receipt subject that does not decode throws; any other mail from the sender is null.
  */
-import { parseChileanNumber, parseDdMmYyToIso, type MortgagePaymentReceiptPayload } from "nw-tracker-contracts";
+import { mortgagePaymentReceiptKind, parseChileanNumber, parseDdMmYyToIso, type MortgagePaymentReceiptPayload } from "nw-tracker-contracts";
 import type { ArchivedMail } from "../email/mailFetcher.js";
 import { normalizeMailSubject } from "../email/mime.js";
 
@@ -66,6 +66,15 @@ export function decodeMetlifePaymentReceipt(mail: Pick<ArchivedMail, "subject" |
     dividend_number: detail[2]!,
     due_on: isoOrThrow(detail[3]!, "Fecha de vencimiento"),
   };
+}
+
+/**
+ * A receipt with the card its cuota is charged to; null for another mail from the sender. `cardLast4`
+ * is called only for a mail that is a receipt, so reading the stream needs no card until one arrives.
+ */
+export function metlifeReceiptPayload(mail: Pick<ArchivedMail, "subject" | "text">, cardLast4: () => string): MortgagePaymentReceiptPayload | null {
+  const decoded = decodeMetlifePaymentReceipt(mail);
+  return decoded ? mortgagePaymentReceiptKind.payload.parse({ ...decoded, card_last4: cardLast4() }) : null;
 }
 
 /** What the MetLife receipt mails are searched and staged by. */

@@ -72,7 +72,12 @@ export const unemploymentFundDocumentsKind = defineIngestKind({
   payload: z
     .object({
       provider: z.enum(["afc"]),
-      certificate: unemploymentFundCertificateSchema,
+      /**
+       * Null in a send of mailed statements alone: only the fund's site gives the certificate. A
+       * statement the ledger's contributions do not cover then waits (`waiting`), since its true-up
+       * would book the missing contributions as commission.
+       */
+      certificate: unemploymentFundCertificateSchema.nullable(),
       statements: z.array(unemploymentFundStatementSchema),
     })
     .strict(),
@@ -82,6 +87,9 @@ export type UnemploymentFundDocumentsPayload = z.infer<typeof unemploymentFundDo
 
 /** `details` of an applied `unemployment_fund.documents`: the rebuild's report, line by line. */
 export type UnemploymentFundDocumentsApplyDetails = {
-  account_id: number;
+  /** Null when no account is on the fund's unit-value series yet (a send without a certificate only). */
+  account_id: number | null;
   report: string[];
+  /** Statements of a send without a certificate that were not applied, each with why. Absent when none waits. */
+  waiting?: { period_to: string; reason: string }[];
 };

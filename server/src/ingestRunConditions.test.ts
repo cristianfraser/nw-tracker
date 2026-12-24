@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { ingestNoticeConditionKey, type IngestRunCompletion, type IngestRunStep, type IngestRunUnit } from "nw-tracker-contracts";
+import { SOURCE_IDS, ingestNoticeConditionKey, type IngestRunCompletion, type IngestRunStep, type IngestRunUnit, type SourceId, type SourceSwitches } from "nw-tracker-contracts";
 import { insertAppMessage } from "./appMessages.js";
 import { HOURLY_RUN_CONDITION_KEY, NIGHTLY_RUN_CONDITION_KEY } from "./dailyRunLog.js";
 import { db } from "./db.js";
@@ -36,7 +36,10 @@ beforeEach(() => {
   messageIdFloor = (db.prepare(`SELECT COALESCE(MAX(id), 0) AS m FROM app_messages`).get() as { m: number }).m;
   clear();
 });
-afterEach(clear);
+afterEach(() => {
+  clear();
+  db.prepare(`DELETE FROM source_switches`).run();
+});
 
 let slotMinute = 0;
 /** A requested run of `kind`, as the scheduler leaves it before the report. */
@@ -76,6 +79,9 @@ function completion(steps: IngestRunStep[], over: Partial<IngestRunCompletion> =
     ...over,
   };
 }
+
+/** A report's switches with every source on but `off`. */
+const switchesOff = (...off: SourceId[]): SourceSwitches => Object.fromEntries(SOURCE_IDS.map((s) => [s, !off.includes(s)])) as SourceSwitches;
 
 const ok = (label: string, unit: string, extra: Partial<IngestRunStep> = {}): IngestRunStep => ({ label, ok: true, seconds: 1, unit, ...extra });
 const failed = (label: string, unit: string, extra: Partial<IngestRunStep> = {}): IngestRunStep => ({ label, ok: false, seconds: 1, problems: ["boom"], unit, ...extra });
@@ -119,6 +125,23 @@ describe("one key per failed unit", () => {
     completeIngestRun(requested("unit", { poll: "nightly", unit: "afc" }), completion([ok("AFC (apply)", "afc")]));
     expect(isOpen(ingestUnitConditionKey("nightly", "afc"))).toBe(false);
     expect(isOpen(ingestUnitConditionKey("nightly", "mail"))).toBe(true);
+  });
+
+  it("a failed step whose source was switched off since is settled by its skip; any other failed step still has to pass", () => {
+    const skipped = (skips: IngestRunUnit["skipped"]) => nightlyUnits().map((u) => (u.id === "afc" ? { ...u, skipped: skips } : u));
+    const off = { label: "AFC (apply)", reason: "afc is switched off (npm run setup)", source: "afc" as const };
+    completeIngestRun(requested("nightly"), completion([failed("AFC (apply)", "afc"), failed("AFC mailed cartolas (apply)", "afc")], { units: nightlyUnits() }));
+    // The AFC's sign-in is off, and the mailed cartolas' step fails again: the key stays.
+    completeIngestRun(requested("nightly"), completion([failed("AFC mailed cartolas (apply)", "afc")], { units: skipped([off]), source_switches: switchesOff("afc") }));
+    expect(isOpen(ingestUnitConditionKey("nightly", "afc"))).toBe(true);
+    completeIngestRun(requested("nightly"), completion([ok("AFC mailed cartolas (apply)", "afc")], { units: skipped([off]), source_switches: switchesOff("afc") }));
+    expect(isOpen(ingestUnitConditionKey("nightly", "afc"))).toBe(false);
+
+    // A unit with nothing but switched-off steps: no step passes, and its key still ends.
+    completeIngestRun(requested("nightly"), completion([failed("fetch Santander", "santander-session")], { units: nightlyUnits() }));
+    const units = nightlyUnits().map((u) => (u.id === "santander-session" ? { ...u, skipped: [{ label: "fetch Santander", reason: "santander is switched off (npm run setup)", source: "santander" as const }] } : u));
+    completeIngestRun(requested("nightly"), completion([], { units, source_switches: switchesOff("santander") }));
+    expect(isOpen(ingestUnitConditionKey("nightly", "santander-session"))).toBe(false);
   });
 
   it("a skip resolves nothing: the unit must run its failed step again and pass", () => {
@@ -241,6 +264,17 @@ describe("bank login latches", () => {
     expect(written().filter((m) => m.condition_key === bankLoginConditionKey("santander"))).toHaveLength(1);
     completeIngestRun(requested("hourly"), completion([], { santander_state: santander(false) }));
     expect(isOpen(bankLoginConditionKey("santander"))).toBe(false);
+  });
+
+  it("a bank switched off in the setup: its open latch resolves and a latched state raises nothing", () => {
+    completeIngestRun(requested("hourly"), completion([], { santander_state: santander(true) }));
+    expect(isOpen(bankLoginConditionKey("santander"))).toBe(true);
+    completeIngestRun(requested("hourly"), completion([], { santander_state: santander(true), source_switches: switchesOff("santander") }));
+    expect(isOpen(bankLoginConditionKey("santander"))).toBe(false);
+    expect(written().filter((m) => m.condition_key === bankLoginConditionKey("santander"))).toHaveLength(1);
+    // Switched back on (a report with no switches): the latch is a condition again.
+    completeIngestRun(requested("hourly"), completion([], { santander_state: santander(true) }));
+    expect(isOpen(bankLoginConditionKey("santander"))).toBe(true);
   });
 
   it("a Turnstile latch raises only when a second one follows the first with no clean read between", () => {

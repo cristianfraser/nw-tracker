@@ -96,6 +96,9 @@ paths:
 - **`failure_class` comes from the error's class, a typed throw or an exit status, never from message text**
   (`stepFailure.ts`). Only the triage reads it.
 - **A dry run raises and resolves nothing.**
+- **A source the installation switched off raises nothing and its open keys end** (`sourceSwitches.ts`): `bank-login:`
+  of that bank, a unit's key whose failed steps are now left out by the switch, `sync:fintual`. The switches come from
+  run reports only (ingest-sources.md, «Setup and the source switches»).
 
 ## Errors, scheduler and jobs
 

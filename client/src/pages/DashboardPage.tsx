@@ -519,7 +519,7 @@ export function DashboardPage() {
     `${perfPctView}|${isYearly}|${combosRange}|${perfChartUnit}|${perfChartPoints.length ? "points" : "empty"}`,
     !combosLoading
   );
-  const valueMapChart = useLiveChartValue(valueMap, `${valueMap.unit}|${valueMap.root ? "root" : "empty"}`, !contentLoading);
+  const valueMapChart = useLiveChartValue(valueMap, `${valueMap.unit}|${valueMap.root ? "root" : (valueMap.empty ?? "none")}`, !contentLoading);
   const allocationBlockNow = allocationIsDaily
     ? allocationDailyPending
       ? null
@@ -672,6 +672,7 @@ export function DashboardPage() {
           onViewChange={compositionView.setView}
           root={valueMapChart.root}
           bounds={valueMapChart.bounds}
+          empty={valueMapChart.empty}
           unit={valueMapChart.unit}
           loading={contentLoading}
         />

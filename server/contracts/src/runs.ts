@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sourceIdSchema, sourceSwitchesSchema } from "./sourceSwitches.js";
 import { ingestKeyedNoticesSchema } from "./ingestNotices.js";
 import { INGEST_RUN_STEP_LINE_MAX, INGEST_RUN_STEP_NOTICES_MAX, INGEST_RUN_STEP_PROBLEMS_MAX } from "./runLimits.js";
 
@@ -428,7 +429,14 @@ export const INGEST_RUN_UNIT_OUTCOMES = ["ran", "threw", "not_started"] as const
 export type IngestRunUnitOutcome = (typeof INGEST_RUN_UNIT_OUTCOMES)[number];
 
 /** A step a unit's gate left out, and why. */
-export const ingestRunUnitSkipSchema = z.object({ label: z.string().min(1), reason: z.string().min(1) }).strict();
+export const ingestRunUnitSkipSchema = z
+  .object({
+    label: z.string().min(1),
+    reason: z.string().min(1),
+    /** The source whose switch left the step out (`npm run setup`); left out for any other gate. */
+    source: sourceIdSchema.optional(),
+  })
+  .strict();
 export type IngestRunUnitSkip = z.infer<typeof ingestRunUnitSkipSchema>;
 
 /** One unit of a run as the poll declared it (`lanes.ts`), with its outcome: the run's shape. */
@@ -592,6 +600,8 @@ export const ingestRunCompletionSchema = z
     lider_state: liderStateSchema.nullable().default(null),
     /** The run's units, in declared order; left out by a feeder before the run shape. */
     units: z.array(ingestRunUnitSchema).optional(),
+    /** The installation's source switches (`sourceSwitches.ts`); left out where there is no setup file. */
+    source_switches: sourceSwitchesSchema.optional(),
   })
   .strict()
   .superRefine((c, ctx) => {

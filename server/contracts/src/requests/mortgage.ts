@@ -33,3 +33,46 @@ export const mortgageMinimumEditBodySchema = z.object({
   min_loan: z.number({ error: "min_loan is required" }).positive("min_loan must be a positive number"),
 });
 export type MortgageMinimumEditBody = z.input<typeof mortgageMinimumEditBodySchema>;
+
+const ymd = (key: string) => z.iso.date({ error: `${key} must be a day (YYYY-MM-DD)` });
+const positive = (key: string) => z.number({ error: `${key} is required` }).positive(`${key} must be a positive number`);
+
+/**
+ * `POST /api/real-estate/properties`: a property entered by hand, and its mortgage when it has one
+ * (any lender). `opened_on` is the day the figures are true: the purchase day, or any later day the
+ * person starts from. `appraisal_loan` is the property's value and `loan.balance_loan` what is owed
+ * that day, both in the loan currency (UF); `equity_paid_pay` what the person has paid into the
+ * property up to that day (the down payment, and the capital paid since), in pesos.
+ */
+export const propertyCreateBodySchema = z.object({
+  name: requiredText("name is required").max(80),
+  opened_on: ymd("opened_on"),
+  appraisal_loan: positive("appraisal_loan"),
+  loan: z
+    .object({
+      /** The loan's name as the app shows it: usually the lender's. */
+      name: requiredText("loan.name is required").max(80),
+      balance_loan: positive("loan.balance_loan"),
+      equity_paid_pay: positive("loan.equity_paid_pay").int("loan.equity_paid_pay is whole pesos"),
+    })
+    .nullish(),
+});
+export type PropertyCreateBody = z.input<typeof propertyCreateBodySchema>;
+
+/**
+ * `POST /api/accounts/:id/loan-cuota-matchers[/preview]`: how the loan's cuota shows at the bank,
+ * taken from a bank line on file (its expense key). `pattern`, when given, is the person's shorter
+ * choice of the line's words.
+ */
+export const loanCuotaMatcherBodySchema = z.object({
+  purchase_key: requiredText("purchase_key is required"),
+  pattern: z.string().trim().min(1).max(120).nullish(),
+});
+export type LoanCuotaMatcherBody = z.input<typeof loanCuotaMatcherBodySchema>;
+
+/** `PUT /api/accounts/:id/loan-cuota-links`: one bank line tied to the loan, or untied from it, by hand. */
+export const loanCuotaLinkBodySchema = z.object({
+  purchase_key: requiredText("purchase_key is required"),
+  status: z.enum(["linked", "refused"]),
+});
+export type LoanCuotaLinkBody = z.input<typeof loanCuotaLinkBodySchema>;
