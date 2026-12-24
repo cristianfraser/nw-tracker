@@ -1,0 +1,160 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { db } from "../db.js";
+import { CcStatementImportReconcileError } from "../ccStatementImportReconcile.js";
+import { parsedStatements, type ParsedRecord } from "../test/parsedStatementRecords.js";
+import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
+import { importStatementDocuments } from "./statementLinePlanApply.js";
+import { settleStatementChains, standingUnverifiedStatements } from "./statementVerification.js";
+
+/**
+ * The successor check of a statement that prints no total, through the real import: synthetic dollar
+ * statements of test-owned cards (a dollar statement of this layout prints no total).
+ */
+
+const doc = (tag: string, ym: string) => `vitest-chain-${tag} ${ym}-22 estado de cuenta tarjeta usd.pdf`;
+
+/** One statement closing the 22nd of `ym`: its printed opening balance and its lines [merchant, dollars]. */
+function statement(tag: string, ym: string, opening: string | null, lines: readonly [string, string][]): ParsedRecord[] {
+  const [y, m] = ym.split("-").map(Number) as [number, number];
+  const prev = m === 1 ? `23/12/${y - 1}` : `23/${String(m - 1).padStart(2, "0")}/${y}`;
+  return lines.map(([merchant, amount], i) => ({
+    card_group: "INTL",
+    source_pdf: doc(tag, ym),
+    statement_date: `22/${String(m).padStart(2, "0")}/${y}`,
+    period_from: prev,
+    period_to: `22/${String(m).padStart(2, "0")}/${y}`,
+    transaction_date: `${String(5 + i).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`,
+    merchant,
+    amount_usd: amount,
+    installment_flag: "false",
+    dedupe_key: `vitest-chain-${tag}-${ym}-${i}`,
+    row_id: `vitest-chain-${tag}-${ym}-r${i}`,
+    currency: "usd",
+    parser_layout: "international_usd",
+    ...(opening == null ? {} : { statement_saldo_anterior: opening }),
+  }));
+}
+
+function verification(accountId: number, document: string) {
+  return db
+    .prepare(
+      `SELECT v.verified_by, v.unverified_kind, t.source_pdf AS successor
+       FROM cc_statement_verifications v JOIN cc_statements s ON s.id = v.statement_id
+       LEFT JOIN cc_statements t ON t.id = v.successor_statement_id
+       WHERE s.account_id = ? AND s.source_pdf = ?`
+    )
+    .get(accountId, document) as { verified_by: string | null; unverified_kind: string | null; successor: string | null } | undefined;
+}
+
+describe("a statement with no printed total is verified by its successor's printed opening balance", () => {
+  const accounts: number[] = [];
+  const card = (key: string) => {
+    const id = createTempCardMaster({ issuer: "santander", last4: "4242", key: `vitest-chain-${key}` });
+    accounts.push(id);
+    return id;
+  };
+  beforeAll(() => undefined);
+  afterAll(() => {
+    for (const id of accounts) deleteTempCardMaster(id);
+  });
+
+  // March opens with 20,00, bills a purchase of 9,99 and a payment of 20,00: April must open with 9,99.
+  const march = (tag: string) => statement(tag, "2037-03", "20,00", [["APP STORE DEMO", "9,99"], ["PAGO DEMO", "-20,00"]]);
+  const april = (tag: string, opening: string | null) => statement(tag, "2037-04", opening, [["APP STORE DEMO", "5,00"]]);
+
+  it("stays unverified and listed until the successor arrives, then is verified by it", () => {
+    const id = card("later");
+    importStatementDocuments(id, parsedStatements(march("later")));
+    expect(verification(id, doc("later", "2037-03"))).toEqual({ verified_by: null, unverified_kind: "no_printed_total", successor: null });
+    expect(standingUnverifiedStatements(id)).toEqual([
+      { statement: doc("later", "2037-03"), card_last4: null, currency: "usd", billing_month: "2037-03", reason: "the statement prints no total" },
+    ]);
+
+    importStatementDocuments(id, parsedStatements(april("later", "9,99")));
+    expect(verification(id, doc("later", "2037-03"))).toEqual({ verified_by: "successor_opening", unverified_kind: null, successor: doc("later", "2037-04") });
+    // April itself has neither a total nor a successor.
+    expect(standingUnverifiedStatements(id).map((u) => u.billing_month)).toEqual(["2037-04"]);
+  });
+
+  it("verifies a statement imported after its successor", () => {
+    const id = card("earlier");
+    importStatementDocuments(id, parsedStatements(april("earlier", "9,99")));
+    importStatementDocuments(id, parsedStatements(march("earlier")));
+    expect(verification(id, doc("earlier", "2037-03"))?.verified_by).toBe("successor_opening");
+  });
+
+  it("refuses the import whose statement breaks the chain, in either order, and keeps nothing of it", () => {
+    for (const order of ["successor last", "successor first"] as const) {
+      const tag = order === "successor last" ? "break-a" : "break-b";
+      const id = card(tag);
+      const [first, second] = order === "successor last" ? [march(tag), april(tag, "10,00")] : [april(tag, "10,00"), march(tag)];
+      importStatementDocuments(id, parsedStatements(first));
+      let thrown: unknown;
+      try {
+        importStatementDocuments(id, parsedStatements(second));
+      } catch (err) {
+        thrown = err;
+      }
+      expect(thrown).toBeInstanceOf(CcStatementImportReconcileError);
+      expect((thrown as Error).message).toMatch(/opening balance 20 USD plus its lines -10\.01 USD is 9\.99 USD, and the next statement \(.*2037-04.*\) opens with 10 USD/);
+      const onFile = db.prepare(`SELECT source_pdf FROM cc_statements WHERE account_id = ?`).all(id) as { source_pdf: string }[];
+      expect(onFile.map((r) => r.source_pdf)).toEqual([first[0]!.source_pdf]);
+    }
+  });
+
+  it("does not take a later statement for the successor when a month is missing between them", () => {
+    const id = card("gap");
+    importStatementDocuments(id, parsedStatements(march("gap")));
+    importStatementDocuments(id, parsedStatements(statement("gap", "2037-05", "1,00", [["APP STORE DEMO", "5,00"]])));
+    expect(verification(id, doc("gap", "2037-03"))?.unverified_kind).toBe("no_printed_total");
+  });
+
+  it("leaves a statement unverified when its successor prints no opening balance", () => {
+    const id = card("no-opening");
+    importStatementDocuments(id, parsedStatements(march("no-opening")));
+    importStatementDocuments(id, parsedStatements(april("no-opening", null)));
+    expect(verification(id, doc("no-opening", "2037-03"))?.verified_by).toBeNull();
+  });
+
+  it("sends a statement back to unverified when its successor is restated with another opening balance already on file", () => {
+    const id = card("standing");
+    importStatementDocuments(id, parsedStatements(march("standing")));
+    importStatementDocuments(id, parsedStatements(april("standing", "9,99")));
+    // Two statements on file that no import is writing: the difference is recorded, not thrown.
+    db.prepare(
+      `UPDATE cc_statement_verifications SET opening_minor = 1000
+       WHERE statement_id = (SELECT id FROM cc_statements WHERE account_id = ? AND source_pdf = ?)`
+    ).run(id, doc("standing", "2037-04"));
+    settleStatementChains(id, new Set());
+    expect(verification(id, doc("standing", "2037-03"))).toEqual({ verified_by: null, unverified_kind: "successor_differs", successor: doc("standing", "2037-04") });
+    expect(standingUnverifiedStatements(id).find((u) => u.billing_month === "2037-03")?.reason).toMatch(/opens with 10 USD/);
+  });
+
+  it("records a printed total that held as the check that verified the statement", () => {
+    const id = card("printed");
+    const records: ParsedRecord[] = [
+      {
+        card_group: "santander",
+        source_pdf: "vitest-chain-printed 2037-03-22 estado de cuenta tarjeta.pdf",
+        statement_date: "22/03/2037",
+        period_from: "23/02/2037",
+        period_to: "22/03/2037",
+        transaction_date: "05/03/2037",
+        merchant: "TIENDA UNO",
+        amount_clp: "10000",
+        installment_flag: "false",
+        dedupe_key: "vitest-chain-printed-0",
+        row_id: "vitest-chain-printed-r0",
+        currency: "clp",
+        parser_layout: "wide_master_simple",
+        statement_monto_facturado: "10000",
+        pdf_total_operaciones: "10000",
+        statement_monto_pagado_anterior: "0",
+        statement_saldo_anterior: "0",
+      },
+    ];
+    importStatementDocuments(id, parsedStatements(records));
+    expect(verification(id, "vitest-chain-printed 2037-03-22 estado de cuenta tarjeta.pdf")).toEqual({ verified_by: "printed_total", unverified_kind: null, successor: null });
+    expect(standingUnverifiedStatements(id)).toEqual([]);
+  });
+});

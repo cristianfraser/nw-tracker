@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { unemploymentFundDocumentsKind } from "nw-tracker-contracts";
-import { parseAfcCartola, parseAfcCotizacionesCertificate, unemploymentFundDocumentsPayload } from "./documents.js";
+import { parseAfcCartola, parseAfcCotizacionesCertificate, unemploymentFundDocumentsPayload, waitingCartolaNotices } from "./documents.js";
 import { readStagedAfcCartolas } from "./stagedCartolas.js";
 
 // Synthetic layout text (pdftotext -layout shapes: inline «Mes YYYY», the month/year split around
@@ -153,5 +153,14 @@ describe("unemployment_fund.documents payload", () => {
       paid_on: "2099-02-10",
     });
     expect(payload.statements[0]).toMatchObject({ opening: { date: "2099-08-31", balance: 100000 }, closing: { date: "2099-12-31", balance: 87500 }, account_use: 60000 });
+  });
+});
+
+describe("waitingCartolaNotices", () => {
+  it("is one notice per waiting cartola, keyed by its closing day", () => {
+    const notices = waitingCartolaNotices([{ period_to: "2036-03-31", reason: "the ledger has no contribution of the period" }]);
+    expect(notices.map((n) => n.subject)).toEqual(["20360331"]);
+    expect(notices[0]!.text).toContain("closing 2036-03-31 waits for the certificate of contributions");
+    expect(waitingCartolaNotices([])).toEqual([]);
   });
 });

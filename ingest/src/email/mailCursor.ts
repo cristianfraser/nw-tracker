@@ -18,9 +18,10 @@
  *   decode failure or a server that never answered keep it for the next run. A mail pending more
  *   than `MAIL_PENDING_STALE_DAYS` is listed in `stale` — the command reports it as a step problem;
  *   nothing is ever dropped silently.
- * - **No cursor yet, or a new UIDVALIDITY:** one window read of the stream's default window
- *   (`bootstrapDays`, the command's old default), every mail of it staged, then the cursor from
- *   that mailbox.
+ * - **No cursor yet:** the stream has never completed in that inbox, so one window read of the full
+ *   history its source allows (`firstRun.ts`; `fullHistoryDays`), every mail of it staged, then the
+ *   cursor from that mailbox. **A new UIDVALIDITY** is no first read: the same, over the stream's
+ *   normal window (`bootstrapDays`).
  * - **A dry run** reads the same (the mail cache is a local copy of Gmail and is written as usual)
  *   but writes neither cursor nor pending: it returns what pending would hold.
  *
@@ -35,6 +36,7 @@ import path from "node:path";
 import type { ImapFlow } from "imapflow";
 import { log, logStep } from "../log.js";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
+import { mailReadWindowDays } from "./firstRun.js";
 import type { InboxRef, MailSession } from "./imapSession.js";
 import { MailCache } from "./mailCache.js";
 import {
@@ -58,8 +60,10 @@ export const MAIL_PENDING_STALE_DAYS = 45;
 export type MailStreamSpec = ArchiveSpec & {
   /** The stream's name: its cursor file and pending folder («payment-receipts/flow»). */
   stream: string;
-  /** The window read when there is no cursor (or UIDVALIDITY changed): the command's default window. */
+  /** The stream's normal window, read once more when UIDVALIDITY changed (the cursor's UIDs name nothing any more). */
   bootstrapDays: number;
+  /** The source's own bound on its full history, read when there is no cursor; absent: `MAIL_FULL_HISTORY_DAYS`. */
+  fullHistoryDays?: number;
 };
 
 export type MailCursor = {
@@ -260,8 +264,9 @@ async function readInboxStream(client: ImapFlow, inbox: InboxRef, spec: MailStre
   return withAllMail(client, async () => {
     const box = mailboxSnapshot(client);
     if (cursor == null || box.uidValidity !== cursor.uid_validity) {
-      const fromYmd = addDaysIso(today, -spec.bootstrapDays);
-      logStep(`e-mail — ${spec.label}: ${cursor ? "UIDVALIDITY changed" : "no cursor yet"}, reading ${fromYmd} → ${today} once`);
+      const days = mailReadWindowDays({ neverCompleted: cursor == null, fullHistoryDays: spec.fullHistoryDays, normalDays: spec.bootstrapDays });
+      const fromYmd = addDaysIso(today, -days);
+      logStep(`e-mail — ${spec.label}: ${cursor ? "UIDVALIDITY changed" : "no cursor yet (first read of this inbox: its full history)"}, reading ${fromYmd} → ${today} once`);
       const { mails, uids } = await readInboxWindow(client, inbox, spec, cache, fromYmd, today);
       const last = Math.max(box.uidNext - 1, ...uids);
       return { inbox, fresh: mails, next: { uid_validity: box.uidValidity, last_uid: last, recheck_from: last, seen: [], searched_at: now.toISOString() }, bootstrapped: true };

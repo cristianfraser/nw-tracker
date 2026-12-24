@@ -19,6 +19,7 @@ import type { ImapFlow } from "imapflow";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { log, logStep } from "../log.js";
 import { readJsonStateFile } from "../stateFile.js";
+import { BROKER_MAIL_STEP, mailReadWindowDays, mailStepCompleted, markMailStepCompleted, settleMailFirstRunState } from "./firstRun.js";
 import type { InboxRef, MailSession } from "./imapSession.js";
 import { searchMailSince, withAllMail } from "./mailFetcher.js";
 import { mimeBodyToText } from "./mime.js";
@@ -113,11 +114,15 @@ export function unseenBrokerEmails(found: readonly FetchedEmail[], watermark: Da
   return found.filter((e) => watermark == null || new Date(e.date).getTime() > watermark.getTime()).sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** The window of an inbox that has completed a read and holds no watermark (no broker mail there yet). */
+const BROKER_MAIL_NORMAL_DAYS = 7;
+
 /**
  * Fetch broker mail newer than the watermark.
  *
- * `sinceDays` is a floor for the very first run (no watermark yet) so it does not walk years of
- * archive; afterwards the watermark is what bounds it.
+ * An inbox with no watermark is read by `firstRun.ts`'s rule: its full history while the step has
+ * never completed there, the last `BROKER_MAIL_NORMAL_DAYS` after that. `sinceDays` names the
+ * window by hand, for every inbox.
  */
 export async function fetchBrokerEmails(session: MailSession, opts?: {
   sinceDays?: number;
@@ -126,8 +131,13 @@ export async function fetchBrokerEmails(session: MailSession, opts?: {
   // An explicit --since overrides the watermark: it is how you re-read a window after changing
   // the parser, which is otherwise impossible once the watermark has moved past it.
   const explicitSince = opts?.sinceDays != null;
-  const sinceDays = opts?.sinceDays ?? 7;
-  const floor = new Date(Date.now() - sinceDays * 86_400_000);
+  const markSeen = opts?.markSeen !== false;
+  const inboxes = session.addresses();
+  if (markSeen) settleMailFirstRunState(inboxes);
+  const floorOf = (address: string): Date => {
+    const days = mailReadWindowDays({ explicitDays: opts?.sinceDays, neverCompleted: !mailStepCompleted(BROKER_MAIL_STEP, address, inboxes), normalDays: BROKER_MAIL_NORMAL_DAYS });
+    return new Date(Date.now() - days * 86_400_000);
+  };
 
   // Each inbox has its own watermark: one left out of a run (`MailSession`) reads its mail next time.
   const newest: Record<string, string> = {};
@@ -135,7 +145,7 @@ export async function fetchBrokerEmails(session: MailSession, opts?: {
   let fetched = 0;
   const reads = await session.runAll("broker mail", async (client, inbox) => {
     const watermark = explicitSince ? null : brokerEmailWatermark(inbox);
-    const since = watermark ? new Date(watermark) : floor;
+    const since = watermark ? new Date(watermark) : floorOf(inbox.address);
     logStep(`e-mail — fetching broker mail since ${since.toISOString()}`);
     const found = await searchBrokerEmails(client, since, inbox.address);
     // IMAP `SINCE` is day-granular: the search returns the watermark message's entire day, so
@@ -159,7 +169,14 @@ export async function fetchBrokerEmails(session: MailSession, opts?: {
       (fetched !== emails.length ? ` (${fetched - emails.length} already staged, skipped)` : "")
   );
 
-  if (emails.length === 0) return { emails, file: null, newestAt: null };
+  // The inboxes read are completed whatever they held: one with no broker mail is not read from the start again.
+  const completed = (): void => {
+    if (markSeen) for (const r of reads) markMailStepCompleted(BROKER_MAIL_STEP, r.inbox.address);
+  };
+  if (emails.length === 0) {
+    completed();
+    return { emails, file: null, newestAt: null };
+  }
 
   const dir = ensureDir(resolveBrokerEmailDir());
   const stamp = newestAt!.replace(/[:.]/g, "-");
@@ -168,7 +185,8 @@ export async function fetchBrokerEmails(session: MailSession, opts?: {
   log(`e-mail: → ${file}`);
 
   // The watermark advances only once the scan is safely on disk.
-  if (opts?.markSeen !== false) writeBrokerEmailState(newest, new Date().toISOString(), reads.find((r) => r.inbox.first)?.inbox.address);
+  if (markSeen) writeBrokerEmailState(newest, new Date().toISOString(), reads.find((r) => r.inbox.first)?.inbox.address);
+  completed();
 
   return { emails, file, newestAt };
 }

@@ -6,6 +6,7 @@ import {
   assertUniqueIngestKinds,
   findIngestKind,
   ingestEnvelopeSchema,
+  ingestHandRunReportSchema,
   ingestRunCompletionSchema,
   ingestRunProgressSchema,
   ingestRunShapeSchema,
@@ -24,7 +25,7 @@ import { ingestAuthMiddleware, type IngestAuthConfig } from "../ingestAuth.js";
 import { INGEST_HANDLERS, type IngestHandler } from "../ingestHandlers.js";
 import { IngestRefusal, receiveIngestDocument } from "../ingestReceiver.js";
 import { SeriesNotSyncedError } from "../seriesNotSynced.js";
-import { completeIngestRun, ingestRunById, listRecentIngestRuns, recordIngestRunProgress, recordIngestRunShape } from "../ingestRuns.js";
+import { completeIngestRun, ingestRunById, listRecentIngestRuns, recordHandRun, recordIngestRunProgress, recordIngestRunShape } from "../ingestRuns.js";
 import { runIngestTask } from "../ingestTasks.js";
 import { recordManualCardPayment } from "../ccManualPayments.js";
 import { shipmentsToTrack } from "../shipments.js";
@@ -149,6 +150,18 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
       return;
     }
     res.json({ ok: true });
+  });
+
+  // A command run by hand reports itself as a run does: its keyed notices and the switches.
+  router.post("/runs/hand", (req, res) => {
+    const report = ingestHandRunReportSchema.safeParse(req.body);
+    if (!report.success) {
+      res.status(400).json({ error: "invalid_run_report", message: "Not a hand run report.", issues: report.error.issues } satisfies IngestErrorBody);
+      return;
+    }
+    const settled = recordHandRun(report.data);
+    console.log(`ingest-runs: hand run of ${report.data.command} (exit ${report.data.exit_code}${report.data.dry_run ? ", dry run" : ""})`);
+    res.json({ ok: true, ...settled });
   });
 
   router.post("/runs/:id/complete", (req, res) => {

@@ -9,6 +9,7 @@ import type { MerchantPurchaseDocumentApplyDetails, MerchantPurchaseDocumentPayl
 import { db } from "./db.js";
 import { storeOnce } from "./ingestReceiver.js";
 import { deriveMerchantChargeLinks } from "./merchantExpenseNotes.js";
+import { receiptCoverageOfSource, settleMerchantReceiptCoverage } from "./merchantReceiptCoverage.js";
 import { pesosOrDollars } from "./ingestCurrencies.js";
 
 function storeDocuments(payload: MerchantPurchaseDocumentPayload, sourceRef: string, payloadJson: string): void {
@@ -80,11 +81,13 @@ export function applyMerchantPurchaseDocument(
       row: (json) => ({ payload_json: json }),
       insert: (json) => storeDocuments(payload, sourceRef, json),
     });
+    settleMerchantReceiptCoverage();
     const matched = deriveMerchantChargeLinks({ merchant: payload.merchant, today: opts?.today });
     const receiptCharges = matched.receipt_charges.get(sourceRef) ?? [];
     const receipts = payload.documents.filter((d) => d.type === "receipt").length;
     return {
       receipt_lines: Array.from({ length: receipts }, (_, i) => receiptCharges[i] ?? null),
+      receipt_coverage: receiptCoverageOfSource(sourceRef),
       unresolved: matched.unresolved.map((u) => ({ issued_on: u.issued_on, products: u.products })),
     };
   })();

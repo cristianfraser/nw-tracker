@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { loadCfraserOrganizeManifest } from "./organizeManifest.js";
+import { loadCfraserOrganizeManifest, unplacedPdfNotices } from "./organizeManifest.js";
 
 describe("the organize manifest", () => {
   const dirs: string[] = [];
@@ -28,5 +28,19 @@ describe("the organize manifest", () => {
     );
     expect(manifest.checking_pdfs).toEqual(["cartolas-cuenta-corriente/a.pdf"]);
     expect(manifest.errors).toEqual([expect.stringMatching(/^DOC-1_2\.pdf: no rule places it/)]);
+  });
+
+  it("keys each unplaced PDF's notice by its bytes and says how to mark it", () => {
+    const sha256 = "ab".repeat(32);
+    const manifest = loadCfraserOrganizeManifest(
+      manifestFile({ cuenta_vista_pdfs: [], checking_pdfs: [], credit_card_pdfs: [], errors: ["DOC-1_2.pdf: no rule places it"], unplaced: [{ file: "DOC-1_2.pdf", sha256, reason: "no rule places it" }] })
+    );
+    const notices = unplacedPdfNotices(manifest);
+    expect(notices).toEqual([{ subject: "ab".repeat(20), text: expect.stringContaining('mark:not-a-statement -w nw-tracker-ingest -- "DOC-1_2.pdf"') }]);
+    expect(notices[0]!.text).toMatch(/^DOC-1_2\.pdf: no rule places it\./);
+  });
+
+  it("reads a manifest written before unplaced files were listed as having none", () => {
+    expect(loadCfraserOrganizeManifest(manifestFile({ cuenta_vista_pdfs: [], checking_pdfs: [], credit_card_pdfs: [], errors: [] })).unplaced).toEqual([]);
   });
 });

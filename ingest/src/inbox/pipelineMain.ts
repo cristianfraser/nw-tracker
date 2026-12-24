@@ -6,9 +6,11 @@
  * 0. A Fintual certificado dropped in the inbox: install + reconcile, report only
  *    (`import:fintual-cert --from-inbox`).
  * 1. Organize inbox PDFs → credit-card / cartola folders (writes the inbox manifest). The
- *    organizer decrypts and repairs what it files; a PDF no rule places stays in the inbox and is a
- *    problem of the step, named: the pipeline goes on with what was filed and exits non-zero at the
- *    end (an organizer that dies without its manifest stops it at once). The cartolas it filed are
+ *    organizer decrypts and repairs what it files, and files a known document that is no statement
+ *    aside; a PDF no rule places stays in the inbox and is a problem of the step, named, and a
+ *    condition of its own until it is placed or marked «not a statement»: the pipeline goes on with
+ *    what was filed and exits non-zero at the end (an organizer that dies without its manifest
+ *    stops it at once). The cartolas it filed are
  *    recorded pending at once (`recordFiledCartolas`), so a run that stops or skips the cartola
  *    import before it answers never loses them: the next run sends them.
  * 2. Parse credit-card PDFs (per-PDF cache) → merged CSV. A statement whose parsed lines do not
@@ -57,13 +59,14 @@ import { listStagedReceiptFiles } from "../santander/paymentReceipts.js";
 import { reportWaitingReceipts } from "../santander/sendPaymentReceipts.js";
 import { loadRootDotenv } from "../rootDotenv.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
-import { reportStepResult } from "../stepResult.js";
+import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import { parseReconciliationPath, withheldStatementProblems } from "../cards/parseReconciliation.js";
 import {
   basenamesFromCfraserOrganizePaths,
   emptyCfraserOrganizeManifest,
   loadCfraserOrganizeManifest,
   resolveCfraserOrganizeManifestPath,
+  unplacedPdfNotices,
 } from "./organizeManifest.js";
 import { checkingCartolaStep, cuentaVistaCartolaStep, deferStepFailure, inboxHoldsPdf, organizeStepOutcome, type IngestScriptStep } from "./cartolaSteps.js";
 import { readPendingCartolas, recordFiledCartolas } from "../santander/cartolaPending.js";
@@ -178,6 +181,10 @@ async function main(): Promise<void> {
     }
     const outcome = organizeStepOutcome(code, manifestWritten, organizeManifest.errors);
     if (outcome === "exit") process.exit(code);
+    // Each PDF still unplaced is a condition of its own, keyed by its bytes; one that was placed,
+    // recognised or marked «not a statement» since is no longer listed, which ends its condition.
+    // A dry run decrypts nothing, so it judges nothing.
+    if (!dryRun) reportKeyedNotices("inbox-pdf-unplaced", unplacedPdfNotices(organizeManifest));
     // Every PDF the organizer left unplaced is a problem of this step, named in the run message; it
     // stays in the inbox and fails the step on every run, but blocks no other document.
     if (outcome === "defer") {

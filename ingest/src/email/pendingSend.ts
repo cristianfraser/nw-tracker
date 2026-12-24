@@ -106,6 +106,8 @@ export type PendingSendResult<I> = {
   answers: EnvelopeAnswer<PendingItem<I>>[];
   /** Step problems: undecodable mails, stale pending mails, conflicts, failed sends. */
   problems: string[];
+  /** The mails whose decode threw, each with the error: still pending, and among `problems`. */
+  undecodable: { mail: StreamMail<unknown>; error: string }[];
   /** Mails released (final answers, or decoded to null). */
   released: number;
 };
@@ -125,6 +127,7 @@ export async function sendPendingMails<S, D, I>(opts: {
   send: ((items: I[]) => Promise<IngestResult>) | null;
 }): Promise<PendingSendResult<I>> {
   const problems: string[] = [];
+  const undecodable: PendingSendResult<I>["undecodable"] = [];
   const release = new Map<string, Set<string>>();
   const releaseMail = (m: StreamMail<unknown>) => {
     if (!release.has(m.stream)) release.set(m.stream, new Set());
@@ -137,7 +140,9 @@ export async function sendPendingMails<S, D, I>(opts: {
       if (d == null) releaseMail(m);
       else decoded.push({ decoded: d, mail: m });
     } catch (err) {
-      const line = `UNDECODABLE ${m.label} ${m.pending.mail.sent_at_chile} «${m.pending.mail.subject}»: ${err instanceof Error ? err.message : String(err)}`;
+      const error = err instanceof Error ? err.message : String(err);
+      const line = `UNDECODABLE ${m.label} ${m.pending.mail.sent_at_chile} «${m.pending.mail.subject}»: ${error}`;
+      undecodable.push({ mail: m, error });
       log(line);
       problems.push(line);
     }
@@ -182,7 +187,7 @@ export async function sendPendingMails<S, D, I>(opts: {
       stale.push(stalePendingProblem({ label: r.label, stream: r.read.stream }, s));
     }
   }
-  return { outcomes, answers, problems: [...stale, ...problems], released };
+  return { outcomes, answers, problems: [...stale, ...problems], undecodable, released };
 }
 
 /** Items one per distinct key, each standing for every mail that decoded to it (the first mail's item). */

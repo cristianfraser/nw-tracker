@@ -10,6 +10,7 @@
  *
  * A mail with the receipt subject that does not decode throws; any other mail from the sender is null.
  */
+import { createHash } from "node:crypto";
 import { mortgagePaymentReceiptKind, parseChileanNumber, parseDdMmYyToIso, type MortgagePaymentReceiptPayload } from "nw-tracker-contracts";
 import type { ArchivedMail } from "../email/mailFetcher.js";
 import { normalizeMailSubject } from "../email/mime.js";
@@ -87,3 +88,11 @@ export const METLIFE_RECEIPT_ARCHIVE = {
 
 /** The mail stream the receipts are read as. */
 export const METLIFE_RECEIPT_STREAM = "metlife-receipts";
+
+/** One `metlife-receipt-undecoded` notice per receipt mail that did not decode, keyed by a hash of its Message-ID. */
+export function undecodedReceiptNotices(undecodable: readonly { mail: { pending: { id: string; mail: { sent_at_chile: string } } }; error: string }[]): { subject: string; text: string }[] {
+  return undecodable.map((u) => ({
+    subject: createHash("sha256").update(u.mail.pending.id).digest("hex").slice(0, 32),
+    text: `The MetLife receipt mailed ${u.mail.pending.mail.sent_at_chile} does not read: ${u.error}`,
+  }));
+}

@@ -146,10 +146,10 @@ describe("mail streams (cursor + pending)", () => {
     expect(() => readMailCursor(SPEC.stream, { address: "Inbox", first: true })).toThrow(/is the cursor of inbox/);
   });
 
-  it("bootstraps with one read of the default window, stages it and starts the cursor at the mailbox's end", async () => {
+  it("reads the full history on the first read of an inbox, stages it and starts the cursor at the mailbox's end", async () => {
     const r = await read([OLD, A, B]);
-    expect(r).toMatchObject({ bootstrapped: true, fresh: 2, stale: [] });
-    expect(r.pending.map((p) => p.id)).toEqual(["<m1@x>", "<m2@x>"]);
+    expect(r).toMatchObject({ bootstrapped: true, fresh: 3, stale: [] });
+    expect(r.pending.map((p) => p.id)).toEqual(["<m3@x>", "<m1@x>", "<m2@x>"]);
     expect(readMailCursor(SPEC.stream, INBOX)).toEqual({ inbox: "inbox", uid_validity: "7", last_uid: 3, recheck_from: 3, seen: [], searched_at: NOW.toISOString() });
   });
 
@@ -220,10 +220,17 @@ describe("mail streams (cursor + pending)", () => {
     expect(second.pending.map((p) => p.id)).toEqual(["<m2@x>"]);
   });
 
-  it("reads the window again when UIDVALIDITY changes", async () => {
+  it("bounds the first read by the history its source allows", async () => {
+    const r = await readMailStream(fakeMailbox([OLD, A, B]).session, { ...SPEC, fullHistoryDays: 45 }, { dryRun: false, now: NOW, todayYmd: TODAY });
+    expect(r).toMatchObject({ bootstrapped: true, fresh: 2 });
+    expect(r.pending.map((p) => p.id)).toEqual(["<m1@x>", "<m2@x>"]);
+  });
+
+  it("reads the normal window again when UIDVALIDITY changes, never the full history", async () => {
     await read([A, B]);
-    const r = await read([{ ...A, uid: 101 }, { ...B, uid: 102 }], { uidValidity: 8n });
+    const r = await read([{ ...OLD, uid: 100 }, { ...A, uid: 101 }, { ...B, uid: 102 }], { uidValidity: 8n });
     expect(r.bootstrapped).toBe(true);
+    expect(r.fresh).toBe(2);
     expect(readMailCursor(SPEC.stream, INBOX)).toMatchObject({ uid_validity: "8", last_uid: 102 });
     // The same mails (same message ids) are still one pending entry each.
     expect(listPendingMails(SPEC.stream)).toHaveLength(2);

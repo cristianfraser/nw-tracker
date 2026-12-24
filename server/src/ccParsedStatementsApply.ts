@@ -15,6 +15,10 @@ import { withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
 import { filterUnchangedStatements } from "./ccStatementFingerprint.js";
 import { buildCcStatementImportAccountLog, logCcStatementImportRun, type CcStatementImportAccountLog } from "./ccStatementImportLog.js";
 import { db } from "./db.js";
+import { reconcileImportStatements } from "./ccStatementImportReconcile.js";
+import { ccStatementSourceKindOf, isListingSourceKind } from "./ccStatementSourceKind.js";
+import { resolveCcStatementHeader } from "./ccStatementsImport.js";
+import { recordStatementVerifications, settleStatementChains, standingUnverifiedStatements, statementsWithoutVerification } from "./cards/statementVerification.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
 import { requireCardCurrency } from "./cards/cardCurrencies.js";
 
@@ -133,11 +137,12 @@ function applyStatements(
       payment_upserts: 0,
       removed_without_pair: [] as CardLineRemovedWithoutPair[],
       unverified_lines: [] as CardStatementUnverifiedLines[],
-    };
+    } as CardStatementsApplyDetails["accounts"][number];
     const filtered = filterUnchangedStatements(accountId, accountStatements);
     row.statements_unchanged = filtered.skippedKeys.length;
     if (filtered.changed.length === 0) {
       report.push(`# account ${accountId}: all ${row.statements_unchanged} statement(s) unchanged — skipped`);
+      if (write) reportStandingUnverified(accountId, accountStatements, row, report);
       accounts.push(row);
       continue;
     }
@@ -186,6 +191,7 @@ function applyStatements(
       const lineCount = filtered.changed.reduce((n, st) => n + st.lines.length, 0);
       report.push(`[dry-run] account ${accountId}: ~${row.purchase_upserts} purchases, ~${row.payment_upserts} payments, ${lineCount} line(s) to import`);
     }
+    if (write) reportStandingUnverified(accountId, accountStatements, row, report);
     runLog.push(
       buildCcStatementImportAccountLog(accountId, row.label, accountStatements, {
         statements_merged: statementsMerged,
@@ -201,4 +207,40 @@ function applyStatements(
   }
   if (runLog.length > 0 && write) logCcStatementImportRun({ dry_run: false, accounts: runLog });
   return { applied: write, accounts, report, problems };
+}
+
+/**
+ * The card's statements that stand unverified, into its row and the report. First it gives a
+ * verification to each statement on file that has none (one imported before verifications were
+ * stored, or one whose import wrote nothing): the gate reads it as it would on import, without
+ * refusing, and the successor check then runs over the whole card.
+ */
+function reportStandingUnverified(
+  accountId: number,
+  statements: readonly CardCanonicalStatement[],
+  row: CardStatementsApplyDetails["accounts"][number],
+  report: string[]
+): void {
+  const onFile = new Map<CardCanonicalStatement, number>();
+  for (const statement of statements) {
+    if (statement.lines.length === 0 || isListingSourceKind(ccStatementSourceKindOf(statement.document))) continue;
+    const id = resolveCcStatementHeader(accountId, statement, statement.lines).statementId;
+    if (id != null) onFile.set(statement, id);
+  }
+  const missing = statementsWithoutVerification([...new Set(onFile.values())]);
+  const unrecorded = [...onFile].filter(([, id]) => missing.has(id)).map(([statement]) => statement);
+  if (unrecorded.length > 0) {
+    const entries = [...reconcileImportStatements(accountId, unrecorded, { replaceStatementKeys: statementKeysOf(unrecorded) })];
+    recordStatementVerifications(entries, (statement) => {
+      const id = onFile.get(statement);
+      if (id == null) throw new Error(`card statement verification: ${statement.document} (${statement.currency}) is not on file`);
+      return id;
+    });
+  }
+  settleStatementChains(accountId, new Set());
+  const standing = standingUnverifiedStatements(accountId);
+  if (standing.length > 0) row.unverified_standing = standing;
+  for (const u of standing) {
+    report.push(`# account ${accountId}: statement on file unverified — ${u.statement} (${u.currency.toUpperCase()} ${u.billing_month}): ${u.reason}`);
+  }
 }

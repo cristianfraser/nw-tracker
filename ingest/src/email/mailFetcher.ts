@@ -21,6 +21,7 @@ import type { FetchMessageObject, ImapFlow, SearchObject } from "imapflow";
 import { hasDocument, recordDocument, type DocumentSource } from "../documentLedger.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { log, logStep } from "../log.js";
+import { MAIL_FULL_HISTORY_DAYS, mailReadWindowDays, mailStepCompleted, markMailStepCompleted, settleMailFirstRunState } from "./firstRun.js";
 import { gmailQueryAsImap } from "./gmailQuery.js";
 import { MailCache } from "./mailCache.js";
 import { isImapConnectionError, MailboxUnreadableError, type InboxRef, type MailSession } from "./imapSession.js";
@@ -36,7 +37,10 @@ import {
   type AttachmentNode,
 } from "./mime.js";
 
-/** How far back a document fetch looks; the ledger bounds the rest. One missed month plus mail lag. */
+/**
+ * How far back a document fetch looks once it has completed in an inbox (`firstRun.ts`: before
+ * that, the source's full history); the ledger bounds the rest. One missed month plus mail lag.
+ */
 export const DEFAULT_MAIL_WINDOW_DAYS = 45;
 
 /**
@@ -184,8 +188,8 @@ export type MailSource = {
    * and its PDF classified by what it prints (the inbox organizer holds what is not ours).
    */
   pdfMailKind?: string;
-  /** Bound of `--all` (a full-history backfill), for a source that allows one. */
-  allHistoryDays?: number;
+  /** The source's own bound on its full history (a first read, `--all`); absent: `MAIL_FULL_HISTORY_DAYS`. */
+  fullHistoryDays?: number;
   documents(mail: WantedMail): MailDocument[];
   /**
    * Documents an earlier run fetched and could not open (a PDF no password opened), tried again
@@ -220,12 +224,25 @@ export function mailKindOf(source: Pick<MailSource, "kindOf" | "pdfMailKind">, s
 export async function fetchMailDocuments(
   session: MailSession,
   source: MailSource,
-  opts: { windowDays?: number; allHistory?: boolean; dryRun?: boolean } = {}
+  opts: {
+    /** The step's name (its `MAIL_DOCUMENT_SOURCES` key): what its completion marks are filed under. */
+    step: string;
+    windowDays?: number;
+    allHistory?: boolean;
+    dryRun?: boolean;
+  }
 ): Promise<MailDocumentResult> {
-  const windowDays = opts.allHistory && source.allHistoryDays ? source.allHistoryDays : (opts.windowDays ?? DEFAULT_MAIL_WINDOW_DAYS);
-  const since = new Date(Date.now() - windowDays * 86_400_000);
   const dryRun = opts.dryRun === true;
-  logStep(`e-mail — ${source.label} since ${since.toISOString().slice(0, 10)}${dryRun ? " (dry run)" : ""}`);
+  const explicitDays = opts.allHistory ? (source.fullHistoryDays ?? MAIL_FULL_HISTORY_DAYS) : opts.windowDays;
+  const inboxes = session.addresses();
+  if (!dryRun) settleMailFirstRunState(inboxes);
+  const sinceOf = (address: string): Date => {
+    const neverCompleted = !mailStepCompleted(opts.step, address, inboxes);
+    const days = mailReadWindowDays({ explicitDays, neverCompleted, fullHistoryDays: source.fullHistoryDays, normalDays: DEFAULT_MAIL_WINDOW_DAYS });
+    const since = new Date(Date.now() - days * 86_400_000);
+    logStep(`e-mail — ${source.label} since ${since.toISOString().slice(0, 10)}${explicitDays == null && neverCompleted ? " (first read of this inbox: its full history)" : ""}${dryRun ? " (dry run)" : ""}`);
+    return since;
+  };
 
   const result: MailDocumentResult = { saved: [], skipped: [], errors: [], notices: [] };
   // What the retry could not open is this run's error once: its mail, if still in the window, is not asked again.
@@ -243,6 +260,7 @@ export async function fetchMailDocuments(
     // a mail another inbox already gave. `saved` and `notices` are recorded there, so they go straight
     // to the result: an inbox that fails later must not lose them. The rest is read again by a rerun.
     const read: Pick<MailDocumentResult, "skipped" | "errors"> = { skipped: [], errors: [] };
+    const since = sinceOf(address);
     await withAllMail(client, async () => {
       const uids = await searchMailSince(client, source.query, since);
       // Collect first, download after: imapflow cannot serve a download while a fetch stream is iterated.
@@ -309,6 +327,9 @@ export async function fetchMailDocuments(
     });
     result.skipped.push(...read.skipped);
     result.errors.push(...read.errors);
+    // An error is retried only while its mail is in the window read, so the full history is read
+    // again until none is left.
+    if (!dryRun && read.errors.length === 0) markMailStepCompleted(opts.step, address);
   };
   await session.runAll(source.label, (client, inbox) => readInbox(client, inbox.address));
 

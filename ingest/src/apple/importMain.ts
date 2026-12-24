@@ -31,6 +31,7 @@ async function main(): Promise<number> {
   let failed = 0;
   let paired = 0;
   let waiting = 0;
+  let uncovered = 0;
   const unresolved = new Map<string, MerchantPurchaseDocumentApplyDetails["unresolved"][number]>();
   const docs: { file: string; staged: StagedAppleMail; payload: MerchantPurchaseDocumentPayload }[] = [];
   for (const file of files) {
@@ -68,10 +69,11 @@ async function main(): Promise<number> {
     report(d, result) {
       const details = result.details as MerchantPurchaseDocumentApplyDetails | undefined;
       if (result.status !== "conflict" && details) {
-        for (const l of details.receipt_lines) {
+        details.receipt_lines.forEach((l, i) => {
           if (l) paired++;
+          else if (details.receipt_coverage[i] != null) uncovered++;
           else waiting++;
-        }
+        });
         for (const u of details.unresolved) unresolved.set(`${u.issued_on}|${u.products.join("|")}`, u);
       }
       log(`  ${result.status.padEnd(9)} ${d.staged.date.slice(0, 10)}  ${d.staged.subject}`);
@@ -79,7 +81,11 @@ async function main(): Promise<number> {
   });
   if (sent.exitCode !== 0) return sent.exitCode;
   failed += sent.conflicts;
-  if (paired + waiting > 0) console.log(`  receipts: ${paired} paired with their charge, ${waiting} waiting for one`);
+  if (paired + waiting + uncovered > 0) {
+    console.log(
+      `  receipts: ${paired} paired with their charge, ${waiting} waiting for one, ${uncovered} that no card statement on file covers (their card is not on file, or they predate its statements; they wait again once such a statement is imported)`
+    );
+  }
   for (const u of unresolved.values()) console.log(`  app not named: receipt ${u.issued_on} — ${u.products.join(", ")}`);
   console.log(`Summary: ${files.length - failed} sent, ${failed} failed`);
   return failed > 0 ? 1 : 0;

@@ -209,7 +209,7 @@ paths:
     its older copy; it never decides that two documents agree.
   - A month stored before the shared reading refuses its other format until it is imported again.
   - **A filed cartola stays pending until its import answers for it** (`cartolaPending.ts`), since it has already left the
-    inbox. The pipeline sends only filed and pending ones; the whole history is `npm run import:cfraser-inbox -- --checking`
+    inbox. Each pending document is a `cartola-pending` notice, read off that list, which ends when the list drops it. The pipeline sends only filed and pending ones; the whole history is `npm run import:cfraser-inbox -- --checking`
     or `--cuenta-vista`.
 - **`bank_account.transfer_notices`: who each transfer was with** (`bankTransferNotices.ts`), which no cartola prints.
   - Every pairing is rebuilt from the stored notices on each settle, so nothing may depend on what a send carried. The mail
@@ -303,8 +303,9 @@ paths:
   - The monthly check against feriados.cl reports a difference and never changes a holiday.
   - `calendar/holidaysOn.ts` is the one reader of a day's holidays; which calendars show is `person_holiday_calendars`.
     The demo's NYSE days are a committed fixture (`demoData/nyseHolidays.json`): regenerate it when its window moves.
-- **`calendar.sessions`: the exchanges' sessions from `exchange_calendars`**, in the same weekly read. The NYSE's closed
-  weekdays must equal its holidays on file, from the other library; a disagreement writes nothing.
+- **`calendar.sessions`: the exchanges' sessions from `exchange_calendars`**, a step of its own after the holidays
+  (`fetch:market-sessions`), so neither read fails the other. The NYSE's closed weekdays must equal its holidays on
+  file, from the other library; a disagreement writes nothing.
 - **`card.promotions`: the bank's «cuotas sin interés» promotion**, a calendar fact, never money.
   - It is read once a day, and again once the stored promotion has ended, from one page only. It has its own Chrome
     profile and waits for both bank units, so its Chrome never runs beside a bank session's.
@@ -342,6 +343,10 @@ paths:
   the line, derived like the receipts above; the note is the person's own and is never written. A receipt may pair by
   the day's rate, on the card it names, when the line has only dollars. A guess («≈») waits until a late receipt could
   no longer claim the charge.
+  - **A receipt no statement on file can bill is final, not waiting** (`merchant_receipt_coverage`,
+    `merchantReceiptCoverage.ts`): its card is not on file, or it predates everything the card's statements hold. The
+    table is rewritten after every merchant document and every statement import, so a statement that covers it reopens
+    it; nothing else may write it, and the pairing never reads it.
 - **`store.receipt`: a grocery receipt** (`storeReceiptApply.ts`; ingest owns the documents, the server the identity,
   ownership and the card line).
   - **A receipt that does not parse or is refused fails only itself.** Its `parse-error.json` stands until it is deleted
@@ -468,7 +473,8 @@ paths:
 
 - **`mortgage.payment_receipt`: the lender's receipt for a cuota paid online** (`mortgagePaymentReceiptsApply.ts`)
   plants the charge on the card before the bank lists it («Planted charges»). The mail names no card: the feeder states
-  it from `cfraser/metlife-fetch.json`, read only when a receipt decodes, so a mailbox with none needs no file.
+  it from `cfraser/metlife-fetch.json`, read only when a receipt decodes, so a mailbox with none needs no file. A receipt
+  mail that does not decode is a `metlife-receipt-undecoded` notice per mail, beside the step's failure.
 - **`mortgage.lender_statement`: MetLife's portal** (`mortgageLenderStatementApply.ts`).
   - **A cuota on file is only cross-checked**: any difference is a conflict and nothing is written, the quote included.
   - Only the credit's last paid cuota can be written, because only its balance is stated; an earlier one waits.
@@ -531,6 +537,7 @@ paths:
   missing contributions as commission. Never make that wait a failure: it is the normal state of a mail-only installation.
   The server says so once, under `unemployment-fund-statements-waiting`, and the first send that leaves none waiting
   resolves it.
+  It is an `afc-cartola-waiting` notice per closing day, said once.
 - **The RUT is written into every `<source>-fetch.json` that carries one**, sources left off included: each reader derives
   its PDF password from its own file. Not a mortgage lender's: only the lender the person names gets its file, and
   another answer removes one that holds only the RUT. A file that already holds the same RUT keeps its spelling.
@@ -607,6 +614,13 @@ paths:
     mailbox. A mail without a Message-ID is named by UID and inbox address: never by the UID alone.
   - A Gmail search (`gmraw`) must stay in a form `gmailQuery.ts` translates. The test does not see the utility-bill
     queries, which come from the installation's config.
+- **How far back a mail step reads is one rule** (`email/firstRun.ts`): a window named by hand, else the full history
+  its source allows while the step has never completed in that inbox, else its normal window. A new reader asks
+  `mailReadWindowDays` and never adds a flag of its own.
+  - «Completed» is a stream's cursor, or a mark under `mail-cursor/completed/` for a reader without one. Deleting
+    either reads that inbox's whole history again.
+  - A source bounds its own history with `fullHistoryDays`, with the reason beside it.
+  - `STEPS_BEFORE_THE_MARKS` is closed: it is how an installation older than the marks is not read from the start.
 - **Mail streams** (`mailCursor.ts`, `pendingSend.ts`): the cursor marks mail as seen, not as settled. A mail leaves
   pending only on a final answer, and one stuck for 45 days is a problem on every run, never dropped. Each inbox has its
   own cursor; pending is one.
@@ -623,6 +637,13 @@ paths:
   statement; everything else is Santander mail, classified by its text because the names say nothing.
 - **A PDF no rule places stays and fails the step on every run, named**, while the rest is filed and imported. The Lider
   mail's «Inserto Seguros.pdf» must therefore never be fetched.
+  - It is also one `inbox-pdf-unplaced` condition per file, keyed by the sha256 of its bytes, which ends when the file
+    is placed, recognised or marked.
+  - **A known document that is no statement is a named template** of `ingest/python/non_statement_templates.json`,
+    recognised by its own title lines (each a whole line of the text) and filed under `cfraser/documents/<kind>/`.
+    Never add a template that matches «anything else»: a file nobody recognises is marked by a person
+    (`npm run mark:not-a-statement`, `cfraser/inbox-not-statements.json`, by its bytes) and then stays in the inbox,
+    unreported.
 - **A cartola of any account is filed**, unless `organize-identifiers.json` lists it as ignored; the file is optional.
   The account it names per product has files without a number, so changing that entry renames what is filed next.
 - **The organizer adds a new Lider card to `lider_filename_last4s`** in `cc-cards.json`, from the mail that brought its
@@ -638,7 +659,13 @@ paths:
   - The rule set is the document's layout family, never its currency.
   - A refusal rolls back the whole envelope. `cc_statement_reconcile.py` must therefore make the same comparisons, so that
     it withholds only the bad statement: change both together.
-  - A statement with no printed total is imported and reported as unverified.
+  - **A statement with no printed total is held to its successor**: its printed opening balance plus its lines must be
+    the opening balance the next statement prints, to the coin (`cards/statementChain.ts`, `cc_statement_chain.py`,
+    one case file). A chain that does not close refuses the import that wrote either statement. With no successor on
+    file, or one that prints no opening, it is imported unverified and stands as a `card-statement-unverified` notice
+    until a later import verifies it. The successor is proved by printed periods, never by being next on file.
+  - **How a statement was verified is `cc_statement_verifications`**, written by the gate and settled after every
+    statement import of the card. A new check records there, and never changes what an earlier check recorded.
 
 **Payments known before the bank lists them**
 

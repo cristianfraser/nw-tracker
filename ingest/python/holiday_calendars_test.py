@@ -27,5 +27,17 @@ class HolidayCalendarsTest(unittest.TestCase):
         self.assertTrue(all("name" in d for d in nyse))
 
 
+class MissingPackageTest(unittest.TestCase):
+    def test_a_missing_library_exits_with_the_setup_status(self):
+        from unittest import mock
+
+        argv = ["holiday_calendars.py", "--from-year=2026", "--through-year=2026"]
+        # None in sys.modules makes the import raise ImportError, as an environment without the package does.
+        with mock.patch.dict(sys.modules, {"holidays": None}), mock.patch.object(sys, "argv", argv):
+            with self.assertRaises(SystemExit) as raised:
+                holiday_calendars.main()
+        self.assertEqual(raised.exception.code, holiday_calendars.MISSING_PACKAGE_EXIT)
+
+
 if __name__ == "__main__":
     unittest.main()

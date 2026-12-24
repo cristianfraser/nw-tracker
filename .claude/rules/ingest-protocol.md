@@ -66,6 +66,14 @@ paths:
 - **The mail probe runs in a child process**, so an IMAP socket error or hang never reaches the service.
 - **A run's report and request are strict schemas.** A new field is optional and left out when empty: the other side,
   if older, refuses a key it does not know, and a refused report is retried and then lost.
+- **A command run by hand reports itself too** (`ingest/src/handRun/`, `POST /api/ingest/runs/hand`): every atom's tsx
+  script loads the preload, which does nothing under the runner. The server settles its keyed notices as a run's and
+  stores its switches; it raises and resolves no `ingest:<poll>` and no unit's key, and is no row of `ingest_runs`. So
+  **a state someone should know about is a keyed notice, never only a step problem**: a problem of a hand run is read by
+  whoever ran it and by nobody else.
+  - A hand run consults the source switches as `runAtom` does and is left out when its source is off;
+    `-- --force-source` runs it that once. The Python scripts have no preload: by hand they report nothing.
+  - A new atom script needs the preload in `ingest/package.json` (a test holds it).
 - **A step label is stored state.** A poll's failed labels are compared with the previous poll's, so a rename in code
   never changes a label.
 - **A unit id is stored too** (run rows, job payloads, condition keys). A queued unit job whose unit is gone is dropped,

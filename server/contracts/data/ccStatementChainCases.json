@@ -1,0 +1,59 @@
+{
+  "_comment": "The successor-opening check of a card statement that prints no total (server/src/cards/statementChain.ts, ingest/python/cc_statement_chain.py): both suites assert every case. Days are ISO; amounts are whole coins of the statement's currency (minor units). `s` is the statement checked, `t` a later statement of the same card and currency.",
+  "cases": [
+    {
+      "name": "the successor starts the day after the period ends and its opening is the opening plus the lines",
+      "s": { "period_to": "2031-03-20", "close": "2031-03-20", "next_period_from": null, "opening_minor": 10000, "lines_minor": 2550 },
+      "t": { "period_from": "2031-03-21", "opening_minor": 12550 },
+      "verdict": "closes"
+    },
+    {
+      "name": "the successor starts on the close day itself",
+      "s": { "period_to": "2031-03-20", "close": "2031-03-20", "next_period_from": null, "opening_minor": 0, "lines_minor": -4000 },
+      "t": { "period_from": "2031-03-20", "opening_minor": -4000 },
+      "verdict": "closes"
+    },
+    {
+      "name": "the successor is the period the statement announces",
+      "s": { "period_to": null, "close": "2031-03-18", "next_period_from": "2031-03-23", "opening_minor": 500, "lines_minor": 0 },
+      "t": { "period_from": "2031-03-23", "opening_minor": 500 },
+      "verdict": "closes"
+    },
+    {
+      "name": "without a printed period end the close stands for it",
+      "s": { "period_to": null, "close": "2031-03-20", "next_period_from": null, "opening_minor": 100, "lines_minor": 1 },
+      "t": { "period_from": "2031-03-21", "opening_minor": 101 },
+      "verdict": "closes"
+    },
+    {
+      "name": "one coin off is a break: there is no tolerance",
+      "s": { "period_to": "2031-03-20", "close": "2031-03-20", "next_period_from": null, "opening_minor": 10000, "lines_minor": 2550 },
+      "t": { "period_from": "2031-03-21", "opening_minor": 12551 },
+      "verdict": "breaks"
+    },
+    {
+      "name": "a later statement with a month missing between is not the successor, whatever it opens with",
+      "s": { "period_to": "2031-03-20", "close": "2031-03-20", "next_period_from": null, "opening_minor": 10000, "lines_minor": 2550 },
+      "t": { "period_from": "2031-04-21", "opening_minor": 99999 },
+      "verdict": "not_successor"
+    },
+    {
+      "name": "a statement that prints no period start is nobody's successor",
+      "s": { "period_to": "2031-03-20", "close": "2031-03-20", "next_period_from": null, "opening_minor": 10000, "lines_minor": 2550 },
+      "t": { "period_from": null, "opening_minor": 12550 },
+      "verdict": "not_successor"
+    },
+    {
+      "name": "a successor that prints no opening balance proves nothing",
+      "s": { "period_to": "2031-03-20", "close": "2031-03-20", "next_period_from": null, "opening_minor": 10000, "lines_minor": 2550 },
+      "t": { "period_from": "2031-03-21", "opening_minor": null },
+      "verdict": "opening_not_printed"
+    },
+    {
+      "name": "a statement that prints no opening balance cannot be chained",
+      "s": { "period_to": "2031-03-20", "close": "2031-03-20", "next_period_from": null, "opening_minor": null, "lines_minor": 2550 },
+      "t": { "period_from": "2031-03-21", "opening_minor": 2550 },
+      "verdict": "opening_not_printed"
+    }
+  ]
+}

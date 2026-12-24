@@ -100,7 +100,13 @@ from statement_values import (  # noqa: E402
     repair_jammed_year,
 )
 import cc_parse_acceptance as acceptance  # noqa: E402
-from cc_statement_reconcile import reconcile_statement_or_withhold, withhold_statements  # noqa: E402
+from cc_statement_chain import broken_chains, chain_statement  # noqa: E402
+from cc_statement_reconcile import (  # noqa: E402
+    _minor as statement_minor,
+    chain_lines_minor,
+    reconcile_statement_or_withhold,
+    withhold_statements,
+)
 from cc_statement_reconcile import (  # noqa: E402
     INTERNATIONAL,
     ISSUER_BCI,
@@ -3556,6 +3562,44 @@ def main() -> int:
                 reconcile_fail_count += 1
                 result.withheld = True
                 withheld.add(pdf_name)
+        # A statement that prints no total is held to its successor's printed opening balance
+        # (`cc_statement_chain.py`, the import's second check): one whose chain does not close is
+        # withheld like any statement that does not reconcile. An accepted statement is not judged
+        # again here; the import refuses the pair when the statement that breaks it arrives.
+        chain_statements: List[Dict[str, Any]] = []
+        chain_waiting: List[Dict[str, Any]] = []
+        results_by_pdf = {r.source_pdf: r for r in reconcile_results}
+        for pdf_name, ctx in sorted(pdf_context.items()):
+            if pdf_name in withheld:
+                continue
+            meta = ctx.get("meta") or {}
+            stmt_rows = rows_by_pdf.get(pdf_name, [])
+            currency = str(meta.get("currency") or "clp").lower()
+            opening = meta.get("statement_saldo_anterior")
+            # An accepted statement only gives its opening balance: its lines are not read again.
+            judged = pdf_name not in accepted_statements and bool(stmt_rows)
+            entry = chain_statement(
+                {**meta, "source_pdf": pdf_name},
+                card_group=str(stmt_rows[0].get("card_group") or "") if stmt_rows else "",
+                opening_minor=None if opening is None else statement_minor(float(opening), currency),
+                lines_minor=chain_lines_minor(stmt_rows, currency, parse_clp_amount, parse_usd_amount) if judged else 0,
+            )
+            chain_statements.append(entry)
+            result = results_by_pdf.get(pdf_name)
+            if result is not None and result.skip_reason == "no_header_totals":
+                chain_waiting.append(entry)
+        for broken in broken_chains(chain_waiting, chain_statements):
+            result = results_by_pdf[broken["statement"]]
+            result.ok = False
+            result.withheld = True
+            result.issue_codes = [*result.issue_codes, "successor_opening"]
+            result.error = (
+                f"the statement prints no total, and its opening balance plus its lines "
+                f"({broken['opening_minor']} + {broken['lines_minor']} coins) is not the opening balance of the next "
+                f"statement, {broken['successor']} ({broken['successor_opening_minor']} coins)"
+            )
+            reconcile_fail_count += 1
+            withheld.add(broken["statement"])
         write_reconciliation_jsonl(reconcile_jsonl, reconcile_results)
         all_rows_sorted, manifest_entries = withhold_statements(all_rows_sorted, manifest_entries, withheld)
 

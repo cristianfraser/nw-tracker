@@ -5,7 +5,8 @@ import type { ImapFlow } from "imapflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setForceRefetch } from "../documentLedger.js";
 import { MailboxUnreadableError, MailSession, withMailSession } from "./imapSession.js";
-import { archiveMails, fetchMailDocuments, searchMailSince, withAllMail, type MailSource } from "./mailFetcher.js";
+import { MAIL_FULL_HISTORY_DAYS } from "./firstRun.js";
+import { archiveMails, DEFAULT_MAIL_WINDOW_DAYS, fetchMailDocuments, searchMailSince, withAllMail, type MailSource } from "./mailFetcher.js";
 
 function failure(code: string, extra: Record<string, unknown> = {}): Error {
   return Object.assign(new Error(code), { code, ...extra });
@@ -293,12 +294,53 @@ describe("fetchMailDocuments on an inbox that fails midway", () => {
       ],
     };
     const session = new MailSession({ inboxes: [{ address: "bad@x.cl", connect: box() }, { address: "up@x.cl", connect: box() }], delaysMs: [] });
-    const result = await fetchMailDocuments(session, source);
+    const result = await fetchMailDocuments(session, source, { step: "test-docs" });
     failing = false;
     await session.close();
     expect(written).toEqual(["uid-1-bad@x.cl", "uid-1-up@x.cl", "uid-2-up@x.cl"]);
     expect(result.saved.map((s) => s.file)).toEqual(written);
     expect(session.unreadInboxes()?.message).toMatch(/bad@x\.cl/);
+  });
+
+  it("reads an inbox's full history until a read of it ends without an error, then the normal window", async () => {
+    fs.rmSync(path.join(dir, "mail-cursor"), { recursive: true, force: true });
+    fs.rmSync(path.join(dir, ".scraper-documents.json"), { force: true });
+    const sinces: Date[] = [];
+    let refuse = true;
+    const source: MailSource = {
+      label: "test docs",
+      ledger: "santander",
+      query: { from: "a@x.cl" },
+      kindOf: () => "statement",
+      documents: (mail) => [refuse && mail.uid === 2 ? { key: mail.mailKey, error: "a shape the source does not take" } : { key: mail.mailKey, file: mail.messageId, write: async () => ({ written: true }) }],
+    };
+    const connect = async () =>
+      Object.assign(await box()(), {
+        search: async (query: { since: Date }) => {
+          sinces.push(query.since);
+          return [1, 2];
+        },
+      });
+    const fetchOnce = async (opts: { windowDays?: number; dryRun?: boolean } = {}) => {
+      const session = new MailSession({ inboxes: [{ address: "a@x.cl", connect }], sleep: noSleep });
+      const result = await fetchMailDocuments(session, source, { step: "first-run-docs", ...opts });
+      await session.close();
+      return result;
+    };
+    const daysBack = () => Math.round((Date.now() - sinces.at(-1)!.getTime()) / 86_400_000);
+
+    await fetchOnce({ dryRun: true });
+    expect(daysBack()).toBeGreaterThanOrEqual(MAIL_FULL_HISTORY_DAYS);
+    // An error would be retried only inside the window read: the full history is read until none is left.
+    expect((await fetchOnce()).errors).toHaveLength(1);
+    await fetchOnce({ windowDays: 5 });
+    expect(daysBack()).toBeLessThan(8);
+    refuse = false;
+    expect((await fetchOnce()).errors).toHaveLength(0);
+    expect(daysBack()).toBeGreaterThanOrEqual(MAIL_FULL_HISTORY_DAYS);
+    await fetchOnce();
+    expect(daysBack()).toBeGreaterThanOrEqual(DEFAULT_MAIL_WINDOW_DAYS);
+    expect(daysBack()).toBeLessThan(DEFAULT_MAIL_WINDOW_DAYS + 3);
   });
 
   it("counts a document once when --force writes past the ledger and the unit is run again", async () => {
@@ -322,7 +364,7 @@ describe("fetchMailDocuments on an inbox that fails midway", () => {
     setForceRefetch(true);
     try {
       const session = new MailSession({ inboxes: [{ address: "a@x.cl", connect: box() }], sleep: noSleep });
-      const result = await fetchMailDocuments(session, source);
+      const result = await fetchMailDocuments(session, source, { step: "test-docs" });
       await session.close();
       expect(result.saved.map((s) => s.file)).toEqual(["uid-1-a@x.cl", "uid-2-a@x.cl"]);
     } finally {

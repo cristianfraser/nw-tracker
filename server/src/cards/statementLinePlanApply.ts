@@ -34,6 +34,7 @@
  * at all: no row, no change-log entry, no session finish.
  */
 import type { CardCanonicalLine, CardCanonicalStatement, CardLineRemovedWithoutPair, CardStatementUnverifiedLines } from "nw-tracker-contracts";
+import { cardStatementKey } from "nw-tracker-contracts";
 import { db } from "../db.js";
 import { ccStatementSourceKindOf, isListingSourceKind, isStatementSourceKind } from "../ccStatementSourceKind.js";
 import {
@@ -49,6 +50,8 @@ import { canonicalLineDedupeKeys, storedStatementColumns, takeBatchDedupeKeys } 
 import { ccCardGroupOrDefault } from "../ccIssuers.js";
 import { jsonStatementsSupersededByPdf, mergeInstallmentLedgerFromStatements, runBucketPasses } from "../ccInstallmentLedgerMerge.js";
 import { assertCcImportReconcilesOrThrow, unverifiedStatementLines } from "../ccStatementImportReconcile.js";
+import { recordStatementVerifications, settleStatementChains } from "./statementVerification.js";
+import { settleMerchantReceiptCoverage } from "../merchantReceiptCoverage.js";
 import { deleteJsonStatementsByIds } from "../ccStatementJsonSource.js";
 import { assertFeedClosesMatchStatements } from "../ccBillingCloses.js";
 import { assertOneStatementPerFacturacion } from "./facturacion.js";
@@ -218,9 +221,8 @@ function applyInSession(
   });
   const json = jsonStatementsSupersededByPdf(accountId, statements);
   const replaceKeys = new Set<string>([...(opts?.replaceStatementKeys ?? []), ...json.supersededReplaceKeys]);
-  const unverifiedLines = unverifiedStatementLines(
-    assertCcImportReconcilesOrThrow(accountId, statements, { replaceStatementKeys: replaceKeys })
-  );
+  const gated = assertCcImportReconcilesOrThrow(accountId, statements, { replaceStatementKeys: replaceKeys });
+  const unverifiedLines = unverifiedStatementLines(gated.map((g) => g.result));
   const categorySnap = snapshotLineCategories(accountId);
   const superseded = new Set(json.supersededJsonStatementIds);
 
@@ -230,8 +232,10 @@ function applyInSession(
   const note = (ymd: string | null | undefined) => {
     if (ymd) dated.push(ymd);
   };
-  const docs = documentLines(statements, (_key, statement, lines) => {
+  const statementIds = new Map<string, number>();
+  const docs = documentLines(statements, (key, statement, lines) => {
     const header = upsertCcStatementHeader(accountId, statement, lines, { notStatementIds: superseded });
+    statementIds.set(key, header.statementId);
     if (header.changed) {
       noteCardLineWritten(accountId);
       note(storedStatementColumns(statement).monto_pagado_anterior_date);
@@ -239,6 +243,15 @@ function applyInSession(
     return header.statementId;
   });
   const docOf = (d: DocLineRef) => docOfIn(docs, d);
+
+  // How each statement was verified, and the successor check of the ones that print no total: a
+  // chain that does not close on a statement of this import refuses it, before any line is written.
+  const written = recordStatementVerifications(gated, (statement) => {
+    const id = statementIds.get(cardStatementKey(statement));
+    if (id == null) throw new Error(`statement import: ${statement.document} (${statement.currency}) was gated and has no header row`);
+    return id;
+  });
+  settleStatementChains(accountId, new Set(written));
 
   const annulments = new Map(listAnnulledPurchases(accountId).map((a) => [a.id, a]));
   const foldsByDoc = new Map<string, CardPlanFold[]>();
@@ -646,6 +659,8 @@ export function importStatementDocuments(
     const { plan, unpaired } = plannedOn(input);
     const closes = jsonStatementsSupersededByPdf(accountId, statements).json_closes_superseded_by_pdf;
     const applied = applyInSession(accountId, statements, plan, opts);
+    // A receipt no statement covered may be covered now: it waits for its charge again.
+    settleMerchantReceiptCoverage();
     return importResult(statements, plan, applied, unpaired, closes);
   });
 }

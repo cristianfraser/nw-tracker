@@ -157,6 +157,11 @@ export class MailSession {
     return this.inboxes;
   }
 
+  /** Every inbox of the session, in the config's order (no connection is opened). */
+  addresses(): string[] {
+    return this.all().map((i) => i.address);
+  }
+
   /** Run `unit` on the first inbox. It must be safe to run again from the start. */
   async run<T>(label: string, unit: (client: ImapFlow) => Promise<T>): Promise<T> {
     const first = this.all()[0];

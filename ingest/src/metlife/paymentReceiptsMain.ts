@@ -30,8 +30,8 @@ import { archiveMails, type ArchivedMail } from "../email/mailFetcher.js";
 import { groupDecoded, sendPendingMails } from "../email/pendingSend.js";
 import { log } from "../log.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
-import { reportStepResult } from "../stepResult.js";
-import { METLIFE_RECEIPT_ARCHIVE, METLIFE_RECEIPT_STREAM, metlifeReceiptPayload } from "./paymentReceiptMail.js";
+import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
+import { METLIFE_RECEIPT_ARCHIVE, METLIFE_RECEIPT_STREAM, metlifeReceiptPayload, undecodedReceiptNotices } from "./paymentReceiptMail.js";
 
 const argv = process.argv.slice(2);
 const dryRun = argv.includes("--dry-run");
@@ -77,6 +77,8 @@ async function streamMain(session: MailSession, cardLast4: () => string): Promis
     log(`  ${describe(a.items[0]!.item.payload)} — ${a.result.status}: card line ${d.card_line} · ${d.detail}`);
   }
   for (const p of sent.problems) log(p);
+  // Every pending receipt was decoded again in this run: the ones that still do not read are the family's notices.
+  if (!dryRun) reportKeyedNotices("metlife-receipt-undecoded", undecodedReceiptNotices(sent.undecodable));
   reportStepResult({ staged: fresh, inserted: planted, ...(sent.problems.length > 0 ? { problems: sent.problems.slice(0, 20) } : {}) });
   return sent.problems.length > 0 ? 1 : 0;
 }

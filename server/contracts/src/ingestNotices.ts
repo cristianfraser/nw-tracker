@@ -30,6 +30,16 @@ export const INGEST_NOTICE_FAMILIES = [
   "racional-detail",
   // Card-payment receipts whose bank document has not come (the Santander receipts import), by payment month.
   "payment-receipt-waiting",
+  // An inbox PDF no rule places (the inbox organizer), by the sha256 of its bytes.
+  "inbox-pdf-unplaced",
+  // A card statement on file no check verified (the parsed statements import), by card, currency and billing month.
+  "card-statement-unverified",
+  // A cartola filed and not imported yet: refused, unreadable or not sent (the cartola imports), by account and document.
+  "cartola-pending",
+  // A MetLife receipt mail that does not decode (the MetLife receipts step), by mail.
+  "metlife-receipt-undecoded",
+  // An AFC cartola waiting for the certificate of contributions (the AFC documents sends), by its closing day.
+  "afc-cartola-waiting",
   // A backup grown past its notice threshold (the database mail; the cfraser full copy).
   "backup-db-mail-size",
   "backup-cfraser-size",
@@ -87,6 +97,11 @@ const INGEST_NOTICE_FAMILY_TITLES: Record<IngestNoticeFamily, string> = {
   "santander-checking-usd": "Santander USD account not reached",
   "racional-detail": "Racional detail not read",
   "payment-receipt-waiting": "card payment waiting for its bank statement",
+  "inbox-pdf-unplaced": "inbox PDF no rule places",
+  "card-statement-unverified": "card statement not verified",
+  "cartola-pending": "cartola not imported",
+  "metlife-receipt-undecoded": "MetLife receipt not read",
+  "afc-cartola-waiting": "AFC cartola waiting for the certificate",
   "backup-db-mail-size": "database backup mail size",
   "backup-cfraser-size": "cfraser backup size",
   "contribuciones-unfiled": "contribuciones payment not filed",

@@ -152,7 +152,12 @@ export function runStepRecord(
 
 /** The keyed notices within the report's bounds: each text cut to a line, at most the notice bound (the rest in the run log). */
 function boundedKeyedNotices(k: IngestKeyedNotices, line: (text: string) => string): IngestKeyedNotices {
-  return { families: k.families, notices: k.notices.slice(0, INGEST_RUN_STEP_NOTICES_MAX).map((n) => ({ key: n.key, text: line(n.text) })) };
+  // The scopes travel with the judgment: without them a step that looked at some subjects would end the others' notices.
+  return {
+    families: k.families,
+    ...(k.scopes ? { scopes: k.scopes } : {}),
+    notices: k.notices.slice(0, INGEST_RUN_STEP_NOTICES_MAX).map((n) => ({ key: n.key, text: line(n.text) })),
+  };
 }
 
 function formatTimeout(ms: number): string {

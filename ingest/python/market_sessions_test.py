@@ -39,5 +39,18 @@ class MarketSessionsTest(unittest.TestCase):
         self.assertEqual(c["special"]["2026-12-24"], ["09:30", "12:00", None, None])
 
 
+class MissingPackageTest(unittest.TestCase):
+    def test_a_missing_library_exits_with_the_setup_status(self):
+        import sys
+        from unittest import mock
+
+        argv = ["market_sessions.py", "--from=2026-01-01", "--through=2026-12-31", "XNYS"]
+        # None in sys.modules makes the import raise ImportError, as an environment without the package does.
+        with mock.patch.dict(sys.modules, {"exchange_calendars": None}), mock.patch.object(sys, "argv", argv):
+            with self.assertRaises(SystemExit) as raised:
+                market_sessions.main()
+        self.assertEqual(raised.exception.code, market_sessions.MISSING_PACKAGE_EXIT)
+
+
 if __name__ == "__main__":
     unittest.main()
