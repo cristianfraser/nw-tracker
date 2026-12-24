@@ -60,16 +60,13 @@ import { bankDocumentsSettledThrough } from "./bankDataCoverage.js";
 import { bankDateInPostingWindowOf } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
 import { insertMovement, redateMovementKeepingBankDay } from "./movementWrites.js";
-import { MOVEMENT_CLP_LEG_SQL } from "./movementAmounts.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPostings.js";
 import { FLOW_KIND_PAGO_TARJETA } from "./movementFlowType.js";
 import { listingLineFromCardListingLine } from "./cardListingLines.js";
 import { creditCardMasterMetaForAccount, webPasteLineDedupeKey } from "./ccWebPasteParse.js";
 import { recordPlantedPaymentLine } from "./ccPlantedPayments.js";
-import {
-  recordSyntheticCcPaymentTransfer,
-  syntheticCcPaymentMovementIdForMessageId,
-} from "./santanderSyntheticCcPayments.js";
+import { recordSyntheticCcPaymentTransfer } from "./santanderSyntheticCcPayments.js";
+import { movementFlowId } from "./flows/flowIdentity.js";
 import { ddMmYyyyFromIso } from "nw-tracker-contracts";
 import { HOME_CURRENCY, isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
 import { roundToMinorIn, toMinorIn } from "./displayUnits.js";
@@ -178,6 +175,7 @@ function synthesizeTransferFromReceipt(
       flowKind: FLOW_KIND_PAGO_TARJETA,
     });
     recordSyntheticCcPaymentTransfer(movementId, messageId, receipt.amount_clp, receipt.paid_on);
+    claimMovement(messageId, movementId);
 
     const cardGroup = creditCardMasterMetaForAccount(cardAccountId).cardGroup;
     const line = listingLineFromCardListingLine(santanderReceiptCardLine({
@@ -206,6 +204,34 @@ function synthesizeTransferFromReceipt(
   return out;
 }
 
+/**
+ * Movement `m` stands for no receipt yet (`card_payment_receipt_claims`). A receipt and a movement
+ * pair one to one: without it, of two equal payments on consecutive days with one movement on
+ * file, both receipts took that movement and the second payment was never written.
+ */
+const UNCLAIMED_SQL = `NOT EXISTS (SELECT 1 FROM card_payment_receipt_claims claim WHERE claim.flow_id = m.flow_id)`;
+
+/** Records that the receipt stands for the movement, by its flow, which outlives a debit made a transfer. */
+function claimMovement(messageId: string, movementId: number): void {
+  db.prepare(`INSERT INTO card_payment_receipt_claims (message_id, flow_id) VALUES (?, ?)`).run(messageId, movementFlowId(movementId));
+}
+
+/**
+ * The movement the receipt stands for, null when it stands for none. A claim whose movement was
+ * deleted since is dropped: the payment is no longer on file, and the receipt is applied afresh.
+ */
+function claimedMovementId(messageId: string): number | null {
+  const row = db
+    .prepare(
+      `SELECT c.flow_id, (SELECT MIN(m.id) FROM movements m WHERE m.flow_id = c.flow_id) AS movement_id
+         FROM card_payment_receipt_claims c WHERE c.message_id = ?`
+    )
+    .get(messageId) as { flow_id: number; movement_id: number | null } | undefined;
+  if (row == null) return null;
+  if (row.movement_id == null) db.prepare(`DELETE FROM card_payment_receipt_claims WHERE message_id = ?`).run(messageId);
+  return row.movement_id;
+}
+
 type TransferOnFile = CandidateRow & { bank_posted_on: string; day_is_recorded: boolean };
 
 /**
@@ -213,8 +239,8 @@ type TransferOnFile = CandidateRow & { bank_posted_on: string; day_is_recorded: 
  * paying account to the receipt's card, of its pesos (and its dollars, for a dollar abono), that the
  * bank posted inside the posting window of the payment day. Such a transfer is the debit after the
  * mirror converter took it (`ccPaymentMirrors.ts`, dated the card's credit day, which a statement
- * header may print days off), a payment entered by hand, or a transfer a person wrote. A transfer
- * written from a receipt is found by its mail, never here.
+ * header may print days off), a payment entered by hand, or a transfer a person wrote. One another
+ * receipt stands for, the transfer it wrote included, is never listed.
  *
  * `day_is_recorded`: the transfer's day is what ties it to another record, so the receipt must not
  * move it: a converted pair is found by its card, day and amount (`ccPaymentMirrorEvidence.ts`), and
@@ -238,7 +264,7 @@ function paymentTransfersOnFile(receipt: ParsedPaymentReceipt): TransferOnFile[]
          AND m.currency = ? AND m.amount_minor = ?
          AND m.counter_currency IS ? AND m.counter_amount_minor IS ?
          AND ${BANK_POSTED_ON_SQL} >= ?
-         AND NOT EXISTS (SELECT 1 FROM santander_synthetic_cc_payment_transfers s WHERE s.movement_id = m.id)
+         AND ${UNCLAIMED_SQL}
        ORDER BY ${BANK_POSTED_ON_SQL}, m.id`
     )
     .all(
@@ -258,7 +284,8 @@ function paymentTransfersOnFile(receipt: ParsedPaymentReceipt): TransferOnFile[]
 }
 
 /**
- * Apply one parsed receipt: move the matching checking debit's `occurred_on` to the payment date;
+ * Apply one parsed receipt, which stands for exactly one movement (`card_payment_receipt_claims`):
+ * move the matching checking debit's `occurred_on` to the payment date;
  * with no debit on file, synthesize the payment if the bank's documents do not reach its day yet,
  * else write nothing and wait for the document that lists it. Matches by
  * columns, not note text, so it works on `import:cartola-partial` rows and on official cartola
@@ -268,35 +295,22 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
   const paidFromId = receipt.paid_from_account_id;
   const target = -receipt.amount_clp;
 
-  // Already on the payment date (this run is a re-run, or the row was converted to a transfer
-  // dated there by the CC payment mirror) → nothing to do.
-  const already = db
-    .prepare(
-      `SELECT id FROM movements
-       WHERE occurred_on = ?
-         AND (
-           (account_id = ? AND ROUND(${MOVEMENT_CLP_LEG_SQL}) = ROUND(?))
-           OR (from_account_id = ? AND ROUND(${MOVEMENT_CLP_LEG_SQL}) = ROUND(?))
-         )`
-    )
-    .all(receipt.paid_on, paidFromId, target, paidFromId, -target) as { id: number }[];
-  if (already.length > 0) {
-    return {
-      receipt,
-      status: "already_dated",
-      movement_id: already[0]!.id,
-      detail: `movement ${already[0]!.id} already dated ${receipt.paid_on}`,
-    };
+  // The movement this receipt already stands for: a resend changes nothing.
+  const claimed = claimedMovementId(messageId);
+  if (claimed != null) {
+    return { receipt, status: "already_dated", movement_id: claimed, detail: `movement ${claimed} is this receipt's payment` };
   }
 
-  // Single-leg checking debits the bank posted after the payment inside the posting window (a
-  // post-cutoff daily row may already be stored on an earlier day, its bank day as posting).
+  // Single-leg debits of the paying account the bank posted on the payment day or after it inside
+  // the posting window (a post-cutoff daily row may be stored on an earlier day, its bank day as
+  // posting), and the payment as a transfer to the card; none that another receipt stands for.
   const rows = db
     .prepare(
       `SELECT m.id, m.occurred_on, ${BANK_POSTED_ON_SQL} AS bank_posted_on FROM movements m ${BANK_POSTING_JOIN_SQL}
        WHERE m.account_id = ? AND m.from_account_id IS NULL AND m.to_account_id IS NULL
          AND m.currency = 'clp' AND ROUND(${minorAmountSql("m.amount_minor", "m.currency")}) = ROUND(?)
-         AND ${BANK_POSTED_ON_SQL} > ?
+         AND ${BANK_POSTED_ON_SQL} >= ?
+         AND ${UNCLAIMED_SQL}
        ORDER BY ${BANK_POSTED_ON_SQL}`
     )
     .all(paidFromId, paidFromId, target, receipt.paid_on) as (CandidateRow & { bank_posted_on: string })[];
@@ -304,17 +318,6 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
   const transfers = paymentTransfersOnFile(receipt);
   const inWindow = [...debits.map((r) => ({ ...r, day_is_recorded: false })), ...transfers];
   if (inWindow.length === 0) {
-    // This exact receipt already produced a transfer (the `already` query above misses it only
-    // when that transfer was later moved) — never a second synthesis for one mail.
-    const synthesizedId = syntheticCcPaymentMovementIdForMessageId(messageId);
-    if (synthesizedId != null) {
-      return {
-        receipt,
-        status: "already_dated",
-        movement_id: synthesizedId,
-        detail: `movement ${synthesizedId} was synthesized from this receipt`,
-      };
-    }
     const settledThrough = bankDocumentsSettledThrough(paidFromId);
     if (settledThrough != null && receipt.paid_on <= settledThrough) {
       return {
@@ -339,17 +342,20 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
       receipt,
       status: "ambiguous",
       movement_id: null,
-      detail: `${inWindow.length} same-amount debits or card payments in the window — not re-dating any`,
+      detail: `${inWindow.length} same-amount debits or card payments in the window that no receipt stands for yet: not taking any`,
     };
   }
 
   const match = inWindow[0]!;
-  if (match.day_is_recorded) {
+  if (match.day_is_recorded || match.occurred_on === receipt.paid_on) {
+    claimMovement(messageId, match.id);
     return {
       receipt,
       status: "already_dated",
       movement_id: match.id,
-      detail: `movement ${match.id}: the payment is on file as a transfer dated ${match.occurred_on} by its card record (the bank posted it on ${match.bank_posted_on})`,
+      detail: match.day_is_recorded
+        ? `movement ${match.id}: the payment is on file as a transfer dated ${match.occurred_on} by its card record (the bank posted it on ${match.bank_posted_on})`
+        : `movement ${match.id} already dated ${receipt.paid_on}`,
     };
   }
   db.transaction(() => {
@@ -359,6 +365,7 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
       occurredOn: receipt.paid_on,
       bankPostedOn: match.bank_posted_on,
     });
+    claimMovement(messageId, match.id);
   })();
   return {
     receipt,

@@ -47,17 +47,6 @@ export function recordSyntheticCcPaymentTransfer(
     .run(movementId, messageId, toMinorIn(amountClp, HOME_CURRENCY), paidOnYmd);
 }
 
-/** The transfer an earlier run synthesized from this exact receipt, if any. */
-export function syntheticCcPaymentMovementIdForMessageId(
-  messageId: string,
-  dbHandle: Database = db
-): number | null {
-  const row = dbHandle
-    .prepare(`SELECT movement_id FROM santander_synthetic_cc_payment_transfers WHERE message_id = ?`)
-    .get(messageId) as { movement_id: number } | undefined;
-  return row?.movement_id ?? null;
-}
-
 /**
  * Stamp a synthesized card payment as confirmed by a bank feed. Called by the checking importers
  * on every `superseded_by_transfer` skip — a no-op for every other transfer leg, and an

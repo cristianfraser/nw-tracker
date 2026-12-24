@@ -554,6 +554,61 @@ describe("a receipt with no debit on file", () => {
     expect(paymentRows(a)).toEqual([{ occurred_on: "2026-08-10", bank_day: "2026-08-07" }]);
   }));
 
+  /** A receipt of the account's payment of AMOUNT to the card, applied under its own mail. */
+  const apply = (a: Account, paidOn: string, last4: string, mail: string) =>
+    applyPaymentReceipt({ kind: "clp", paid_from_account_id: a.id, paid_on: paidOn, amount_clp: AMOUNT, amount_usd: null, card_last4: last4 }, `<vitest-claim-${mail}@test>`);
+  const payTo = (a: Account, card: number, occurredOn: string) =>
+    insertMovement({ fromAccountId: a.id, toAccountId: card, amount: AMOUNT, currency: "clp", occurredOn, note: "vitest pago tarjeta", flowKind: "pago_tarjeta" });
+
+  it("two equal payments on consecutive days, one transfer on file: each receipt stands for its own payment", inRollback(() => {
+    const a = account("checking");
+    const card = createTempCardMaster({ issuer: "santander", last4: "7788", key: "vitest-receipt-claim-7788" });
+    const transfer = payTo(a, card, "2026-08-07");
+    expect(apply(a, PAID_ON, "7788", "first")).toMatchObject({ status: "redated", movement_id: transfer });
+    // The second receipt does not take the first one's transfer back to its own day.
+    const second = apply(a, "2026-08-07", "7788", "second");
+    expect(second.status).toBe("synthesized");
+    expect(second.movement_id).not.toBe(transfer);
+    expect(paymentRows(a)).toEqual([
+      { occurred_on: PAID_ON, bank_day: "2026-08-07" },
+      { occurred_on: "2026-08-07", bank_day: "2026-08-07" },
+    ]);
+    // Each resend finds its own payment.
+    expect(apply(a, PAID_ON, "7788", "first")).toMatchObject({ status: "already_dated", movement_id: transfer });
+    expect(apply(a, "2026-08-07", "7788", "second")).toMatchObject({ status: "already_dated", movement_id: second.movement_id });
+  }));
+
+  it("two debits no receipt stands for yet: ambiguous, until the other receipt has taken its own", inRollback(() => {
+    const a = account("checking");
+    createTempCardMaster({ issuer: "santander", last4: "7789", key: "vitest-receipt-claim-7789" });
+    const debit = (day: string) => insertMovement({ accountId: a.id, amount: -AMOUNT, currency: "clp", occurredOn: day, note: `vitest debit ${day}` });
+    const [first, second] = [debit(PAID_ON), debit("2026-08-07")];
+    expect(apply(a, PAID_ON, "7789", "first")).toMatchObject({ status: "ambiguous", movement_id: null });
+    expect(apply(a, "2026-08-07", "7789", "second")).toMatchObject({ status: "already_dated", movement_id: second });
+    expect(apply(a, PAID_ON, "7789", "first")).toMatchObject({ status: "already_dated", movement_id: first });
+  }));
+
+  it("an equal payment to another card the same day is not this receipt's", inRollback(() => {
+    const a = account("checking");
+    createTempCardMaster({ issuer: "santander", last4: "7790", key: "vitest-receipt-claim-7790" });
+    const other = payTo(a, createTempCardMaster({ issuer: "santander", last4: "7791", key: "vitest-receipt-claim-7791" }), PAID_ON);
+    const paid = apply(a, PAID_ON, "7790", "this-card");
+    expect(paid.status).toBe("synthesized");
+    expect(paid.movement_id).not.toBe(other);
+  }));
+
+  it("the debit a receipt stands for, once the mirror makes it a transfer, is still that receipt's alone", inRollback(() => {
+    const a = account("checking");
+    cardBillingPaymentOn("7792", "2026-08-10");
+    insertMovement({ accountId: a.id, amount: -AMOUNT, currency: "clp", occurredOn: "2026-08-07", note: `vitest|${CARD_PAYMENT_TEXT}|claim` });
+    expect(apply(a, PAID_ON, "7792", "first")).toMatchObject({ status: "redated" });
+    const transfer = convertPayment(a);
+    expect(apply(a, PAID_ON, "7792", "first")).toMatchObject({ status: "already_dated", movement_id: transfer });
+    const second = apply(a, "2026-08-07", "7792", "second");
+    expect(second.status).toBe("synthesized");
+    expect(second.movement_id).not.toBe(transfer);
+  }));
+
   it("already entered as a transfer on the bank's day: moved to the payment day, the bank's day kept", inRollback(() => {
     const a = account("checking");
     const card = createTempCardMaster({ issuer: "santander", last4: "7784", key: "vitest-receipt-transfer-7784" });

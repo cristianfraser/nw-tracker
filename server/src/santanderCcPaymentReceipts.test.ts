@@ -14,7 +14,6 @@ import {
 } from "./santanderCcPaymentReceipts.js";
 import {
   confirmSyntheticCcPaymentForTransferLeg,
-  syntheticCcPaymentMovementIdForMessageId,
 } from "./santanderSyntheticCcPayments.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
@@ -148,7 +147,7 @@ describe("santanderCcPaymentReceipts", () => {
     const a = insertCheckingDebit("2026-08-10", -333444);
     const b = insertCheckingDebit("2026-08-10", -333444);
     const twin = CLP({ amount_clp: 333444 });
-    expect(applyPaymentReceipt(twin, "<vitest@test>").status).toBe("ambiguous");
+    expect(applyPaymentReceipt(twin, "<vitest-twin@test>").status).toBe("ambiguous");
     for (const id of [a, b]) {
       expect(
         (db.prepare(`SELECT occurred_on FROM movements WHERE id = ?`).get(id) as { occurred_on: string })
@@ -170,6 +169,9 @@ describe("santanderCcPaymentReceipts", () => {
     expect(bankPostedOn(id, checkingAccountId())).toBe("2026-09-01");
   });
 });
+
+const synthesizedFrom = (messageId: string) =>
+  (db.prepare(`SELECT movement_id FROM santander_synthetic_cc_payment_transfers WHERE message_id = ?`).get(messageId) as { movement_id: number } | undefined)?.movement_id;
 
 describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
   // The synthetic preset's Santander master is card ·4321 (a `credit_card_master|santander|4321`
@@ -238,7 +240,7 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
       occurred_on: "2026-08-07",
       flow_kind: "pago_tarjeta",
     });
-    expect(syntheticCcPaymentMovementIdForMessageId("<vitest-synth-clp@test>")).toBe(id);
+    expect(synthesizedFrom("<vitest-synth-clp@test>")).toBe(id);
 
     // The card side: the same line the feed will list, stored as a credit on the card.
     const lines = cardLines(master, "PAGO", 111222, "clp");
@@ -285,7 +287,7 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
     const result = applyPaymentReceipt(receipt, "<vitest-synth-straddle@test>");
     expect(result.status).toBe("synthesized");
     created.push(result.movement_id!);
-    expect(syntheticCcPaymentMovementIdForMessageId("<vitest-synth-straddle@test>")).toBe(result.movement_id);
+    expect(synthesizedFrom("<vitest-synth-straddle@test>")).toBe(result.movement_id);
     const checkingId = payer;
     const imported = importCheckingPartialMovements(checkingId, [
       { occurred_on: "2026-08-03", amount_clp: -111222, description: "VITEST PAGO TARJETA", document_no: "" },

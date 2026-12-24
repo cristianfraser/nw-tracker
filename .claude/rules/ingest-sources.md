@@ -73,6 +73,10 @@ paths:
     balances on file may already include it: written, it would show twice. The receipt then waits staged and is sent on
     every run; a wait of over five days is a notice per payment month, never a failure. A receipt whose statement will
     never come is moved to `imported/` by hand.
+  - **A receipt and a movement pair one to one** (`card_payment_receipt_claims`, by the movement's flow, written when
+    the receipt is applied). A movement another receipt stands for is never a candidate, and several unclaimed ones are
+    `ambiguous`: of two equal payments a day apart with one movement on file, both receipts once took it and the second
+    payment was lost. What receipts re-dated before the table existed is unclaimed.
   - **A payment already on file as a transfer to the receipt's card is that payment** (`paymentTransfersOnFile`): the
     mirror converter may have taken its debit first, under a statement header's day. The receipt then writes nothing and
     does not wait. It never moves a converted pair or a hand-entered payment, whose day is their link to the card's
