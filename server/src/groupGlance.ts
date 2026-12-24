@@ -105,6 +105,8 @@ export type GroupGlanceAccountRow = OffHoursPriceFlags & {
   deposits_month?: number | null;
   deposits_year?: number | null;
   off_hours_delta?: number;
+  history_missing_before?: string;
+  price_history_missing_from?: string;
 };
 
 const GLANCE_PERIODS = ["day", "month", "year"] as const;
@@ -586,6 +588,8 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
       account_id: id,
       label: r.name,
       label_i18n_key: null,
+      ...(r.history_missing_before != null ? { history_missing_before: r.history_missing_before } : {}),
+      ...(r.price_history_missing_from != null ? { price_history_missing_from: r.price_history_missing_from } : {}),
       route_path: `/account/${id}`,
       chart_line_account_id: chartLineAccountId,
       color_rgb: color,

@@ -23,6 +23,7 @@ import {
   PendingCompositionGroup,
   PeriodsGroup,
 } from "../account/PositionGlance";
+import { AccountHistoryMark } from "../account/AccountHistoryNotice";
 import { formatSignedMoney, formatSignedPct, pctOf } from "../account/positionGlanceLayout";
 import { loadableClass } from "../ui/Loadable";
 import { moneyRoundsToZero, openByDefault, rowKey } from "./groupGlanceRows";
@@ -502,6 +503,7 @@ const GlanceRow = memo(function GlanceRow({ row, color, variant, depth = 1, spar
               {label}
             </Link>
           )}
+          <AccountHistoryMark row={row} />
           {row.unit_price?.native && !sold ? (
             <span className={cn("mono", styles.nativePrice)}>
               <span className="visually-hidden">{t("groupPage.investmentGlance.figure.unitPrice")} </span>

@@ -340,6 +340,22 @@ describe("group_glance on the nav-context payload", () => {
     expect(member.period_figures!.year.deposits?.value ?? null).toBe(accountRow.deposits_year ?? null);
   });
 
+  it("marks an account row whose history starts before its documents, and no group row", async () => {
+    const holding = Number(
+      db.prepare(`INSERT INTO position_opening_holdings (account_id, known_from_day, basis, units) VALUES (?, '2020-02-03', 'none', 0)`).run(ids.stockA).lastInsertRowid
+    );
+    try {
+      const g = (await buildDashboardNavContext("clp", SLUG)).group_glance!;
+      const s1 = g.rows.find((r) => r.slug === `${PREFIX}_s1`)!;
+      expect(s1.members.find((m) => m.account_id === ids.stockA)!.history_missing_before).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(s1.members.find((m) => m.account_id === ids.cajaA)).not.toHaveProperty("history_missing_before");
+      expect(s1).not.toHaveProperty("history_missing_before");
+      expect(g.total).not.toHaveProperty("history_missing_before");
+    } finally {
+      db.prepare(`DELETE FROM position_opening_holdings WHERE id = ?`).run(holding);
+    }
+  });
+
   it("sums the composition over the members and draws a sparkline per row", async () => {
     const g = (await buildDashboardNavContext("clp", SLUG)).group_glance!;
     const c = g.composition!;
