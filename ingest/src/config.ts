@@ -99,7 +99,8 @@ function mailReaderValue(bank: BankName, key: "rut" | "paid_with_card_last4"): s
   const file = resolveBankConfigPath(bank);
   if (!fs.existsSync(file)) return null;
   const value = parseJsonWith(z.record(z.string(), z.unknown()), fs.readFileSync(file, "utf8"), file)[key];
-  return typeof value === "string" && value.trim() ? value.trim() : null;
+  // A hand-written file may hold the card as a number, as `loadBankConfig` takes it.
+  return (typeof value === "string" || typeof value === "number") && String(value).trim() ? String(value).trim() : null;
 }
 
 /**

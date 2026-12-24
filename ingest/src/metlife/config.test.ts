@@ -33,6 +33,8 @@ describe("the metlife-fetch.json paid_with_card_last4 field", () => {
     expect(() => metlifeReceiptCardLast4()).toThrow(/paid_with_card_last4/);
     write({ paid_with_card_last4: "0042" });
     expect(metlifeReceiptCardLast4()).toBe("0042");
+    write({ paid_with_card_last4: 4242 });
+    expect(metlifeReceiptCardLast4()).toBe("4242");
   });
 
   it("is read for the receipt mails without the portal's sign-in", () => {
