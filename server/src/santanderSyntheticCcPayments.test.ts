@@ -355,6 +355,23 @@ describe("a receipt with no debit on file", () => {
     ).map((r) => ({ occurred_on: r.occurred_on, bank_day: bankPostedOn(r.id, a.id) }));
   const CLOSING_DAYS = ["2026-07-30", "2026-07-31", "2026-08-03", "2026-08-31", "2026-09-30"];
 
+  // 2019 is before the stored holiday calendar: Good Friday 04-19 reads as a working day there.
+  it("paid before a holiday of a year with no calendar, receipt first: the cartola's row confirms it and adds none", inRollback(() => {
+    const a = account("checking");
+    expect(receive(a, "2019-04-18")).toMatchObject({ status: "synthesized" });
+    expect(statement(a, "2019-04", "2019-03-29", "2019-04-30", 0, [["2019-04-02", 1_000_000], ["2019-04-22", -AMOUNT]])).toEqual(["imported"]);
+    expect(paymentRows(a)).toEqual([{ occurred_on: "2019-04-18", bank_day: "2019-04-22" }]);
+    expect(checkingMovementBalanceClpAt(a.id, "2019-04-30")).toBe(1_000_000 - AMOUNT);
+  }));
+
+  it("paid before a holiday of a year with no calendar, cartola first: the receipt re-dates its row", inRollback(() => {
+    const a = account("checking");
+    expect(statement(a, "2019-04", "2019-03-29", "2019-04-30", 0, [["2019-04-02", 1_000_000], ["2019-04-22", -AMOUNT]])).toEqual(["imported"]);
+    expect(receive(a, "2019-04-18")).toMatchObject({ status: "redated" });
+    expect(paymentRows(a)).toEqual([{ occurred_on: "2019-04-18", bank_day: "2019-04-22" }]);
+    expect(checkingMovementBalanceClpAt(a.id, "2019-04-30")).toBe(1_000_000 - AMOUNT);
+  }));
+
   it("paid on a cartola's closing day, written before that cartola comes: both cartolas import and the next one confirms it", inRollback(() => {
     const a = account("checking");
     expect(statement(a, "2026-06", "2026-05-29", "2026-06-30", 1_000_000, [["2026-06-10", 500]])).toEqual(["imported"]);

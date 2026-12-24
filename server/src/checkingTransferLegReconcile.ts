@@ -21,6 +21,7 @@ import { checkingMovementPurchaseKey } from "./expenseKeys.js";
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
+import { bankListedSql } from "./bankListedMovements.js";
 import { chileHolidaysCoveredFromYear, priorChileBusinessDayYmd } from "./marketHolidays.js";
 import {
   MOVEMENT_AMOUNT_COLUMNS_SQL,
@@ -62,10 +63,11 @@ export function findMatchingTransferLegId(
   const coins = 10 ** currencyMinorDigits(currency);
   const target = Math.round(amountSigned * coins);
   const windowStart = priorChileBusinessDayYmd(bankDateYmd) ?? bankDateYmd;
+  const statedDayWindowStart = postingWindowStartOf(bankDateYmd);
   const rows = dbHandle
     .prepare(
       `SELECT m.id, m.account_id, m.from_account_id, m.to_account_id, ${MOVEMENT_AMOUNT_COLUMNS_SQL},
-              m.occurred_on, m.note, m.units_delta, m.flow_kind, bp.posted_on
+              m.occurred_on, m.note, m.units_delta, m.flow_kind, bp.posted_on, ${STATED_DAY_SQL} AS stated_day
        FROM movements m ${BANK_POSTING_JOIN_SQL}
        WHERE m.account_id IS NULL
          AND (m.from_account_id = ? OR m.to_account_id = ?)
@@ -75,16 +77,18 @@ export function findMatchingTransferLegId(
          )
        ORDER BY (bp.posted_on IS NOT NULL) DESC, m.occurred_on DESC, m.id DESC`
     )
-    .all(accountId, accountId, accountId, bankDateYmd, windowStart, bankDateYmd) as (TransferLegRow & { posted_on: string | null })[];
+    .all(accountId, accountId, accountId, bankDateYmd, statedDayWindowStart, bankDateYmd) as (TransferLegRow & { posted_on: string | null; stated_day: number })[];
   return pickTransferLegForBankRow(
     rows.map((r) => ({
       id: r.id,
       posted_on: r.posted_on,
       occurred_on: r.occurred_on,
       signed_coins: Math.round(signedNativeDeltaForAccountMovement(r, accountId, currency) * coins),
+      stated_day: r.stated_day === 1,
     })),
     bankDateYmd,
     windowStart,
+    statedDayWindowStart,
     target,
     consumed
   );
@@ -98,23 +102,36 @@ export type TransferLegCandidate = {
   occurred_on: string;
   /** Its signed delta on the account, in the currency's coin. */
   signed_coins: number;
+  /** Written from a mail that states its day and not yet listed by the bank ({@link STATED_DAY_SQL}). */
+  stated_day: boolean;
 };
 
 /**
+ * Transfer `m` was written from a mail and no bank document lists it yet (`bankListedSql`): its day
+ * is the one the mail states, so a bank row is held to it by {@link postingWindowStartOf}, the
+ * window the mail's own side uses.
+ */
+export const STATED_DAY_SQL = `(NOT (${bankListedSql("m")}))`;
+
+/**
  * {@link findMatchingTransferLegId}'s rule over given legs (pure): a leg with a known posting
- * matches only that day, one with none the window `[windowStart, bankDate]`; the same signed coin;
+ * matches only that day, one with none the window `[windowStart, bankDate]`, or the one from
+ * `statedDayWindowStart` when a mail states its day; the same signed coin;
  * not consumed; legs with a known posting first, then the latest day, then the higher id.
  */
 export function pickTransferLegForBankRow(
   legs: readonly TransferLegCandidate[],
   bankDateYmd: string,
   windowStart: string,
+  statedDayWindowStart: string,
   targetCoins: number,
   consumed: ReadonlySet<number>
 ): number | null {
   const candidates = legs
     .filter((r) =>
-      r.posted_on != null ? r.posted_on === bankDateYmd : r.occurred_on >= windowStart && r.occurred_on <= bankDateYmd
+      r.posted_on != null
+        ? r.posted_on === bankDateYmd
+        : r.occurred_on >= (r.stated_day ? statedDayWindowStart : windowStart) && r.occurred_on <= bankDateYmd
     )
     .sort(
       (a, b) =>
@@ -172,15 +189,23 @@ export function bankDateMatchesTransferDate(bankDate: string, transferDate: stri
 const POSTING_WINDOW_DAYS_WITHOUT_CALENDAR = 6;
 
 /**
- * Whether the bank can have posted on `bankDate` a payment made on `paidOn`: that day or the next
- * business day ({@link bankDateMatchesTransferDate}). The business days of a year before the holiday
- * calendar starts are not known (`chileHolidaysCoveredFromYear`; a holiday there reads as a working
- * day and the window would end before the real posting), so there the window is counted in calendar
- * days. For evidence that states the payment day itself, such as a payment receipt.
+ * The earliest day a payment the bank posted on `bankDate` can have been made, for evidence that
+ * states the payment day itself (a payment receipt, a mail-written movement): the business day
+ * before. The business days of a year before the holiday calendar starts are not known
+ * (`chileHolidaysCoveredFromYear`; a holiday there reads as a working day and the window would miss
+ * the real payment day), so there the window is counted in calendar days. The one rule for both
+ * directions: a receipt looking for its bank row ({@link bankDateInPostingWindowOf}) and a bank row
+ * looking for the movement a mail wrote. Were they two rules, a payment written from its receipt
+ * before a holiday of such a year was not found by its cartola row, which was added beside it.
  */
+export function postingWindowStartOf(bankDate: string): string {
+  if (Number(bankDate.slice(0, 4)) >= chileHolidaysCoveredFromYear()) return priorChileBusinessDayYmd(bankDate) ?? bankDate;
+  return addDaysIso(bankDate, -POSTING_WINDOW_DAYS_WITHOUT_CALENDAR);
+}
+
+/** Whether the bank can have posted on `bankDate` a payment its evidence says was made on `paidOn`. */
 export function bankDateInPostingWindowOf(bankDate: string, paidOn: string): boolean {
-  if (Number(bankDate.slice(0, 4)) >= chileHolidaysCoveredFromYear()) return bankDateMatchesTransferDate(bankDate, paidOn);
-  return bankDate >= paidOn && bankDate <= addDaysIso(paidOn, POSTING_WINDOW_DAYS_WITHOUT_CALENDAR);
+  return paidOn <= bankDate && postingWindowStartOf(bankDate) <= paidOn;
 }
 
 /**

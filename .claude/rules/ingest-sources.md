@@ -81,8 +81,12 @@ paths:
     mirror converter may have taken its debit first, under a statement header's day. The receipt then writes nothing and
     does not wait. It never moves a converted pair or a hand-entered payment, whose day is their link to the card's
     record; without this it waited for ever, or wrote the payment a second time on an account with no bank document.
-  - **A payment day in a year before the holiday calendar starts is matched in calendar days**
-    (`bankDateInPostingWindowOf`): an unlisted holiday reads as a working day and would end the window too early.
+  - **A day a mail states is held to the bank's day by one window, whichever side looks** (`postingWindowStartOf`): a
+    receipt looking for its bank row, and a bank row looking for a movement written from mail. In a year before the
+    holiday calendar starts it is six calendar days, since an unlisted holiday reads as a working day; with two rules
+    the cartola added a second debit beside a payment written before Good Friday. Other transfers keep the business
+    day window there. Ingest sends holidays from 2015, so this is for older years and for a database whose calendar
+    has not been read yet.
   - **A payment written from a receipt is overdue only once the paying account's bank documents cover its two business
     days** (`bankDocumentsCover`, which does count a listing's read day): an account with no daily listing waits
     for its cartola, and a missing cartola raises nothing here.

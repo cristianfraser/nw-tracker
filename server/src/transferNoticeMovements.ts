@@ -20,7 +20,8 @@
 import type { Database } from "better-sqlite3";
 import { bankDocumentsCover } from "./bankDataCoverage.js";
 import { db } from "./db.js";
-import { nextChileBusinessDayYmd, priorChileBusinessDayYmd } from "./marketHolidays.js";
+import { nextChileBusinessDayYmd } from "./marketHolidays.js";
+import { postingWindowStartOf } from "./checkingTransferLegReconcile.js";
 import { recordBankPosting } from "./movementBankPostings.js";
 
 export type TransferNoticeMovementConfirmSource = "ultimos_xlsx" | "cartola";
@@ -45,7 +46,7 @@ export function findTransferNoticeMovementForBankRow(
   dbHandle: Database = db
 ): number | null {
   if (!Number.isFinite(amountClpSigned) || amountClpSigned === 0) return null;
-  const windowStart = priorChileBusinessDayYmd(bankDateYmd) ?? bankDateYmd;
+  const windowStart = postingWindowStartOf(bankDateYmd);
   return pickTransferNoticeMovementForBankRow(
     listTransferNoticeCandidates(accountId, dbHandle, Math.round(amountClpSigned)),
     bankDateYmd,

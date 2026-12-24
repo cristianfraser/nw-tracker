@@ -90,6 +90,8 @@ export type CheckingCartolaPlanInput = {
   mail_notices: TransferNoticeCandidate[];
   /** `priorChileBusinessDayYmd(day) ?? day`, for each movement day. */
   window_start: Record<string, string>;
+  /** `postingWindowStartOf(day)`, for each movement day: the window of a movement a mail dated. */
+  stated_day_window_start: Record<string, string>;
   /** Retired flows of the account by the document key they were retired with. */
   retired_flows: Record<string, number[]>;
   /**
@@ -221,7 +223,8 @@ export function planCheckingCartola(input: CheckingCartolaPlanInput): CheckingCa
       continue;
     }
     const windowStart = input.window_start[mv.occurred_on] ?? mv.occurred_on;
-    const leg = pickTransferLegForBankRow(legs, mv.occurred_on, windowStart, mv.amount_clp, consumedLegs);
+    const statedDayWindowStart = input.stated_day_window_start[mv.occurred_on] ?? mv.occurred_on;
+    const leg = pickTransferLegForBankRow(legs, mv.occurred_on, windowStart, statedDayWindowStart, mv.amount_clp, consumedLegs);
     if (leg != null) {
       consumedLegs.add(leg);
       // The claim records the bank's day as the leg's posting (later rows match it only that day).
@@ -231,7 +234,7 @@ export function planCheckingCartola(input: CheckingCartolaPlanInput): CheckingCa
       viaLegOrMail.set(mv.index, "transfer_leg");
       continue;
     }
-    const mail = pickTransferNoticeMovementForBankRow(input.mail_notices, mv.occurred_on, windowStart, mv.amount_clp, consumedMail);
+    const mail = pickTransferNoticeMovementForBankRow(input.mail_notices, mv.occurred_on, statedDayWindowStart, mv.amount_clp, consumedMail);
     if (mail != null) {
       consumedMail.add(mail);
       plan.confirm.push({ row_id: mail, movement: mv.index, why: "mail_notice" });
