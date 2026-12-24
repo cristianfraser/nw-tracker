@@ -271,14 +271,15 @@ describe("a receipt with no debit on file", () => {
     expect(receive(none, PAID_ON)).toMatchObject({ status: "synthesized", retry: false });
   }));
 
-  it("waits, writing nothing, inside a cartola's period and on a day before a listing's read day", inRollback(() => {
+  it("waits, writing nothing, only when every day it can have posted on is settled: inside a cartola's period, before a listing's read", inRollback(() => {
     const a = account("checking");
     expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_000, [["2026-08-10", 500]])).toEqual(["imported"]);
     waits(a, PAID_ON);
     db.prepare(`INSERT INTO bank_listing_reads (account_id, read_on, listed_from) VALUES (?, '2026-09-10', '2026-09-08')`).run(a.id);
     expect(bankDocumentsSettledThrough(a.id)).toBe("2026-09-09");
     waits(a, "2026-09-08");
-    waits(a, "2026-09-09");
+    // Paid the day before the read: the bank can still post it on the read day, after the read.
+    expect(receive(a, "2026-09-09")).toMatchObject({ status: "synthesized", retry: false });
   }));
 
   it("on a listing's read day is written at once, and the next listing confirms it instead of adding a second debit", inRollback(() => {
@@ -294,7 +295,7 @@ describe("a receipt with no debit on file", () => {
         { kind: "clp", paid_from_account_id: id, paid_on: paidOn, amount_clp: AMOUNT, amount_usd: null, card_last4: "4321" },
         `<vitest-read-day-${paidOn}@test>`
       );
-    expect(receipt("2026-08-05")).toMatchObject({ status: "waiting_for_bank_document", movement_id: null });
+    expect(receipt("2026-08-04")).toMatchObject({ status: "waiting_for_bank_document", movement_id: null });
     const movementId = pay(id);
 
     sendListing("2026-08-07", [earlier, { date: "2026-08-07", amount: -AMOUNT }]);
@@ -327,14 +328,15 @@ describe("a receipt with no debit on file", () => {
     expect(statement(a, "2026-11", "2026-10-30", "2026-11-30", 1_800, [["2026-11-05", 100]])).toEqual(["imported"]);
   }));
 
-  it("paid on a cartola's closing day and posted in the next one: waits, then keeps both cartolas agreeing", inRollback(() => {
+  it("paid on the closing day of a cartola already on file: written at once, since the next one can still list it", inRollback(() => {
     const a = account("checking");
     // Friday 07-31 closes July; the bank posts the payment on Monday 08-03.
     expect(statement(a, "2026-07", "2026-06-30", "2026-07-31", 1_000_000, [["2026-07-10", 500]])).toEqual(["imported"]);
-    waits(a, "2026-07-31");
-    expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_000_500, [["2026-08-03", -AMOUNT]])).toEqual(["imported"]);
+    // The day before, every day it could post on is in July's cartola, which lacks it.
+    waits(a, "2026-07-30");
     const settled = receive(a, "2026-07-31");
-    expect(settled).toMatchObject({ status: "redated" });
+    expect(settled).toMatchObject({ status: "synthesized", retry: false });
+    expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_000_500, [["2026-08-03", -AMOUNT]])).toEqual(["imported"]);
     expect(movement(settled.movement_id!)).toMatchObject({ occurred_on: "2026-07-31" });
     expect(bankPostedOn(settled.movement_id!, a.id)).toBe("2026-08-03");
     expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_000_500 - AMOUNT, [["2026-09-10", 200]])).toEqual(["imported"]);
@@ -378,19 +380,20 @@ describe("a receipt with no debit on file", () => {
     expect(receive(a, "2026-07-31")).toMatchObject({ envelope: "duplicate" });
   }));
 
-  it("ends in the same balances whether the receipt or the cartolas come first", inRollback(() => {
-    const run = (a: Account, receiptFirst: boolean) => {
+  it("ends in the same balances wherever the receipt comes among the cartolas", inRollback(() => {
+    const run = (a: Account, receiptAfter: "june" | "july" | "august") => {
       expect(statement(a, "2026-06", "2026-05-29", "2026-06-30", 1_000_000, [["2026-06-10", 500]])).toEqual(["imported"]);
-      if (receiptFirst) expect(receive(a, "2026-07-31")).toMatchObject({ status: "synthesized" });
+      if (receiptAfter === "june") expect(receive(a, "2026-07-31")).toMatchObject({ status: "synthesized" });
       expect(statement(a, "2026-07", "2026-06-30", "2026-07-31", 1_000_500, [["2026-07-10", 700]])).toEqual(["imported"]);
-      if (!receiptFirst) waits(a, "2026-07-31");
+      if (receiptAfter === "july") expect(receive(a, "2026-07-31")).toMatchObject({ status: "synthesized" });
       expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_001_200, [["2026-08-03", -AMOUNT]])).toEqual(["imported"]);
-      if (!receiptFirst) expect(receive(a, "2026-07-31")).toMatchObject({ status: "redated" });
+      if (receiptAfter === "august") expect(receive(a, "2026-07-31")).toMatchObject({ status: "redated" });
       expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_001_200 - AMOUNT, [["2026-09-10", 200]])).toEqual(["imported"]);
       return { rows: paymentRows(a), balances: balances(a, CLOSING_DAYS).map(([, shown, bank]) => [shown, bank]) };
     };
-    const receiptFirst = run(account("checking"), true);
-    expect(receiptFirst).toEqual(run(account("demand_deposit"), false));
+    const receiptFirst = rolledBack(() => run(account("checking"), "june"));
+    expect(receiptFirst).toEqual(rolledBack(() => run(account("checking"), "july")));
+    expect(receiptFirst).toEqual(run(account("demand_deposit"), "august"));
     expect(receiptFirst.rows).toEqual([{ occurred_on: "2026-07-31", bank_day: "2026-08-03" }]);
     expect(receiptFirst.balances).toEqual([
       [1_001_200, 1_001_200],

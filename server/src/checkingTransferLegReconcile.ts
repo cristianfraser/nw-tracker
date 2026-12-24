@@ -21,7 +21,7 @@ import { checkingMovementPurchaseKey } from "./expenseKeys.js";
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
-import { chileHolidaysCoveredFromYear, priorChileBusinessDayYmd } from "./marketHolidays.js";
+import { chileHolidaysCoveredFromYear, nextChileBusinessDayYmd, priorChileBusinessDayYmd } from "./marketHolidays.js";
 import {
   MOVEMENT_AMOUNT_COLUMNS_SQL,
   MOVEMENT_CLP_LEG_SQL,
@@ -180,6 +180,14 @@ const POSTING_WINDOW_DAYS_WITHOUT_CALENDAR = 5;
 export function bankDateInPostingWindowOf(bankDate: string, paidOn: string): boolean {
   if (Number(bankDate.slice(0, 4)) >= chileHolidaysCoveredFromYear()) return bankDateMatchesTransferDate(bankDate, paidOn);
   return bankDate >= paidOn && bankDate <= addDaysIso(paidOn, POSTING_WINDOW_DAYS_WITHOUT_CALENDAR);
+}
+
+/** The last day {@link bankDateInPostingWindowOf} accepts for a payment made on `paidOn`. */
+export function lastPostingDayOf(paidOn: string): string {
+  if (Number(paidOn.slice(0, 4)) < chileHolidaysCoveredFromYear()) return addDaysIso(paidOn, POSTING_WINDOW_DAYS_WITHOUT_CALENDAR);
+  const next = nextChileBusinessDayYmd(paidOn);
+  if (next == null) throw new Error(`No Chilean business day on file after ${paidOn}: run the calendar.holidays ingest`);
+  return next;
 }
 
 /**
