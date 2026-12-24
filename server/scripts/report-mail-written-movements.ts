@@ -3,7 +3,7 @@
  * transfer notices) and for converted card payments make of a database, without writing to it: JSON
  * on stdout. Run it on a copy of the live database at two commits and diff the outputs to see what a
  * change to those rules does to real data; on one commit, every list but `unconfirmed` and
- * `receipts` should be empty.
+ * `receipts_by_status` should be empty.
  *
  * - `cartola_months_off`: each cartola on file whose printed opening or closing balance the ledger
  *   does not read on that day, by the bank's posting days (the sum the import guard holds to it).
@@ -14,8 +14,9 @@
  * - `converted_card_payments`: pairs whose card evidence is gone (must be none: nothing is paired
  *   while one exists) and pairs whose transfer is dated another day than the card credited it (the
  *   days in between show the payment as cash gone and debt not yet credited).
- * - `receipts`: the stored answers to card payment receipts by status, and the ones last answered
- *   «waiting»: those are sent again on every run, so the next run decides them under the rule on file.
+ * - `receipts_by_status`: the stored answers to card payment receipts. One that waits for a bank
+ *   document is not among them: the receiver stores no answer it asks to be sent again, so the
+ *   waiting ones are read in the import's own output.
  *
  *   NW_TRACKER_TEST_DB=<absolute path of a copy> npx tsx scripts/report-mail-written-movements.ts
  *
@@ -35,6 +36,8 @@ if (process.env.NW_TRACKER_TEST_DB && primary) {
   process.exit(2);
 }
 
+// The server log stamps each console line with the time: its lines go to stderr, so stdout is only the JSON.
+console.log = console.error;
 const { db } = await import("../src/db.js");
 const { chileCalendarTodayYmd } = await import("../src/chileDate.js");
 const { cartolaClosingDay, cartolaOpeningDay } = await import("../src/checkingCartolaMonthBounds.js");
@@ -106,16 +109,16 @@ const offCardDay = db
   .all() as { transfer_movement_id: number; paid_on: string; card_credited_on: string }[];
 
 const receiptAnswers = db
-  .prepare(`SELECT source_ref, details_json, applied_at FROM ingest_documents WHERE kind = 'card.payment_receipt' ORDER BY applied_at, source_ref`)
-  .all() as { source_ref: string; details_json: string | null; applied_at: string }[];
+  .prepare(`SELECT details_json FROM ingest_documents WHERE kind = 'card.payment_receipt' ORDER BY applied_at, source_ref`)
+  .all() as { details_json: string | null }[];
 const receiptStatus = (r: { details_json: string | null }): string =>
   // json-ok: details_json is the ingest receiver's own JSON.stringify of the apply result
   r.details_json == null ? "none" : String((JSON.parse(r.details_json) as { status?: unknown }).status);
 const byStatus: Record<string, number> = {};
 for (const r of receiptAnswers) byStatus[receiptStatus(r)] = (byStatus[receiptStatus(r)] ?? 0) + 1;
 
-console.log(
-  JSON.stringify(
+process.stdout.write(
+  `${JSON.stringify(
     {
       today,
       cartola_months_off: cartolaMonthsOff,
@@ -127,12 +130,9 @@ console.log(
         without_evidence: ccPaymentPairingsWithoutEvidence().map(describeCcPaymentPairing),
         off_card_day: offCardDay,
       },
-      receipts: {
-        by_status: byStatus,
-        waiting: receiptAnswers.filter((r) => receiptStatus(r) === "waiting_for_bank_document").map((r) => ({ source_ref: r.source_ref, applied_at: r.applied_at })),
-      },
+      receipts_by_status: byStatus,
     },
     null,
     2
-  )
+  )}\n`
 );
