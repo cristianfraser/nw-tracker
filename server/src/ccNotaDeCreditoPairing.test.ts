@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { enrichLinesWithNotaDeCreditoPairing, pairNotaDeCreditoAnnulments } from "./ccNotaDeCreditoPairing.js";
 import { isNotaDeCreditoMerchant, NOTA_DE_CREDITO_MATCH_MIN_CLP } from "./cards/notaDeCredito.js";
+import { withRefundLinks } from "./expenseRefundLinks.js";
 import type { FlowCcExpenseLineRow } from "./flowsExpenses.js";
 
 function ccLine(
@@ -129,7 +130,7 @@ describe("pairNotaDeCreditoAnnulments", () => {
     });
 
     const pairing = pairNotaDeCreditoAnnulments([purchase, nota]);
-    expect(pairing.unmatchedNotaIds.has(300)).toBe(true);
+    expect([...pairing.unmatchedNotaIds]).toEqual([300]);
     expect(pairing.annulledPurchaseIds.size).toBe(0);
   });
 
@@ -148,6 +149,42 @@ describe("pairNotaDeCreditoAnnulments", () => {
       "annulled_purchase"
     );
     expect(lines.find((ln) => ln.statement_line_id === 2)?.nota_credito_role).toBe("matched_nota");
+  });
+
+  it("gives no role to a line of another source that shares a card line's id", () => {
+    // Card lines and checking movements are numbered apart, so on a young database their ids meet.
+    const purchase = ccLine({ statement_line_id: 1, amount_clp: 54_990 });
+    const nota = ccLine({
+      statement_line_id: 2,
+      amount_clp: -54_990,
+      merchant: "NOTA DE CREDITO",
+      purchase_on: "2025-02-07",
+      expense_month: "2025-02",
+    });
+    const smallNota = ccLine({
+      statement_line_id: 3,
+      amount_clp: -NOTA_DE_CREDITO_MATCH_MIN_CLP + 1,
+      merchant: "NOTA DE CREDITO",
+      purchase_on: "2025-03-10",
+      expense_month: "2025-03",
+    });
+    const movement = (id: number, source: FlowCcExpenseLineRow["source"] = "checking") =>
+      ccLine({ source, account_id: 2, statement_line_id: id, amount_clp: 7_000, merchant: "TRANSFER" });
+    const others = [movement(1), movement(2), movement(3), movement(2, "manual"), movement(2, "payslip")];
+
+    const lines = enrichLinesWithNotaDeCreditoPairing([...others, purchase, nota, smallNota]);
+
+    for (const line of lines.filter((ln) => ln.source !== "cc")) {
+      expect(line.nota_credito_role).toBeUndefined();
+      expect(line.refund_of_line_id).toBeUndefined();
+    }
+    const card = (id: number) => lines.find((ln) => ln.source === "cc" && ln.statement_line_id === id);
+    expect(card(1)?.nota_credito_role).toBe("annulled_purchase");
+    expect(card(2)).toMatchObject({ nota_credito_role: "matched_nota", refund_of_line_id: 1 });
+    expect(card(3)?.nota_credito_role).toBe("unmatched_nota");
+    // The step that reads the nota's link finds every refund's purchase among the lines.
+    const linked = withRefundLinks(lines.map((ln) => ({ ...ln, purchase_key: "" })));
+    expect(linked.filter((ln) => "refund_of" in ln && ln.refund_of != null).map((ln) => [ln.source, ln.statement_line_id])).toEqual([["cc", 2]]);
   });
 });
 
@@ -173,7 +210,7 @@ describe("pairNotaDeCreditoAnnulments on a card whose frame is not pesos", () =>
     });
     const r = pairNotaDeCreditoAnnulments([purchase, nota]);
     expect([...r.annulledPurchaseIds]).toEqual([300]);
-    expect(r.purchaseLineByNotaId.get(301)).toBe(300);
+    expect([...r.purchaseLineByNotaId]).toEqual([[301, 300]]);
   });
 
   it("does not pair a dollar nota with a euro purchase of the same pesos", () => {
@@ -207,7 +244,7 @@ describe("pairNotaDeCreditoAnnulments on a card whose frame is not pesos", () =>
     // 9,99 dollars is an adjustment, as a nota under 10.000 pesos on a peso card.
     const under = pairNotaDeCreditoAnnulments(pair(9.99, 330));
     expect(under.annulledPurchaseIds.size).toBe(0);
-    expect(under.unmatchedNotaIds.has(331)).toBe(true);
+    expect([...under.unmatchedNotaIds]).toEqual([331]);
   });
 
   it("keeps the 10.000-peso floor on a peso card exactly", () => {
@@ -217,6 +254,6 @@ describe("pairNotaDeCreditoAnnulments on a card whose frame is not pesos", () =>
       ccLine({ statement_line_id: id + 1, merchant: "NOTA DE CREDITO", amount_clp: -pesos, billing_value: clpFrame(-pesos), purchase_on: "2024-11-12" }),
     ];
     expect([...pairNotaDeCreditoAnnulments(pair(NOTA_DE_CREDITO_MATCH_MIN_CLP, 340)).annulledPurchaseIds]).toEqual([340]);
-    expect(pairNotaDeCreditoAnnulments(pair(NOTA_DE_CREDITO_MATCH_MIN_CLP - 1, 350)).unmatchedNotaIds.has(351)).toBe(true);
+    expect([...pairNotaDeCreditoAnnulments(pair(NOTA_DE_CREDITO_MATCH_MIN_CLP - 1, 350)).unmatchedNotaIds]).toEqual([351]);
   });
 });
