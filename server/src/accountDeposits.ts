@@ -73,6 +73,8 @@ const BROKERAGE_NON_CASH_FLOW_KINDS = new Set([
   "dividend_payout",
   // A split moves shares, never money (`equitySplits.ts`).
   "stock_split",
+  // Shares held before the first document: their stated cost, if any, is read by the equity loaders (`equityBrokerageCapitalFlows.ts`).
+  "opening_units",
   // An option's premium settles in USD cash; both legs come from the capital-flow loaders
   // (`loadOptionContractCapitalSortFlows` / `loadForeignCashCapitalSortFlows`). An expiry or an
   // assignment moves contracts, never money.

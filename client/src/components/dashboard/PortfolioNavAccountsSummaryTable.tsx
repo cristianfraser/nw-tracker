@@ -1,5 +1,6 @@
 import { isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
 import { Tooltip } from "../ui/Tooltip";
+import { AccountHistoryMark } from "../account/AccountHistoryNotice";
 import { type ReactNode } from "react";
 import { useSurfaceLiquidatedOpen } from "../../surfaceDisplayPrefs";
 import { Button } from "@crfrsr/ui";
@@ -137,6 +138,13 @@ export function PortfolioNavAccountsSummaryTable({
     const row = dash.accounts.find((r) => r.account_id === accountId) ?? null;
     return {
       ...base,
+      // The row's own mark of a history that starts before its documents (the group rows carry none).
+      name: (
+        <>
+          {base.name}
+          <AccountHistoryMark row={row} />
+        </>
+      ),
       // Pesos: a row without a value reads 0 (the ledger unit is always present).
       value: finiteOrNull(row?.current_value) ?? (isHomeCurrency(unit) ? 0 : null),
       metricsByPeriod: cardMetricsByPeriodForAccountRow(row, unit),

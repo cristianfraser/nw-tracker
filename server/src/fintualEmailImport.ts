@@ -16,6 +16,7 @@
  * detection therefore matches within the same ±5-day window `fintualCertImport` uses, so an
  * e-mail-dated row and a certificado-dated one for the same event recognise each other.
  */
+import { ensureFintualNamedGoalAccount, fintualGoalAccountsNamed } from "./fintualNamedGoals.js";
 import { minorAmountSql } from "./moneySql.js";
 import { marketSymbol } from "./marketSymbols.js";
 import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts";
@@ -24,7 +25,7 @@ import { createPanelAccount } from "./createPanelAccount.js";
 import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
-import { positionHistoryMissing, type BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
+import type { BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
 import {
   accountOrNull,
   BROKER_SETTLEMENT_WINDOW_DAYS,
@@ -38,7 +39,6 @@ import { claimLedgerRows } from "./matching/ledgerClaims.js";
 import { recordSyntheticRetiroTransfer } from "./fintualSyntheticRetiros.js";
 import {
   findUnpairedBankCredit,
-  fintualGoalAccountId,
   promoteBankCreditToTransfer,
   retiroDestinationAccount,
 } from "./fintualWithdrawalPairing.js";
@@ -112,9 +112,14 @@ export type FintualPlannedMovement = {
   counter_currency: "usd" | null;
   /**
    * A buy of a ticker no account holds yet: the apply creates the stock account first, in the
-   * bucket the other Fintual stocks sit in (one account per ticker, whatever the broker).
+   * bucket the other Fintual stocks sit in (one account per ticker, whatever the broker). A
+   * dividend or a sale of a ticker no account holds creates it too, as the leg the money comes
+   * from (`leg`): its cash is a fact the mail states, and the shares no document states are
+   * recorded as missing (`positionOpeningHoldings.ts`).
    */
-  create_account: { ticker: string; bucket_slug: string } | null;
+  create_account: { ticker: string; bucket_slug: string; leg?: "from" } | null;
+  /** The goal a withdrawal's mail names when no account carries the name: created on apply as its from-leg (`fintualNamedGoals.ts`). */
+  create_goal_account?: { name: string };
   units_delta: string | null;
   flow_kind: string | null;
   note: string;
@@ -162,6 +167,18 @@ export function pairedDividendTicker(
   return match?.ticker ?? null;
 }
 
+/** The position a mail of a ticker no account holds creates (as its from-leg), or why it cannot be created. */
+function positionToCreate(ticker: string): { create_account: { ticker: string; bucket_slug: string; leg: "from" } } | { requires_manual: string } {
+  const bucket = newStockBucketSlug();
+  if (!bucket) {
+    return { requires_manual: `no account for ticker ${ticker} and no ${NEW_STOCK_BUCKET_SLUG} bucket to file it under — create the position in the panel first` };
+  }
+  if (marketSymbol(ticker) == null) {
+    return { requires_manual: `ticker ${ticker} is not registered in market_symbols — run \`npm run register:market-symbols -w nw-tracker-server\`` };
+  }
+  return { create_account: { ticker, bucket_slug: bucket, leg: "from" } };
+}
+
 export function planFintualEmailMovement(
   event: BrokerNotification,
   batch: readonly BrokerNotification[]
@@ -193,8 +210,9 @@ export function planFintualEmailMovement(
       // Two accounts may hold the ticker (a Roth IRA's SPY beside the brokerage's): the one
       // that trades against Fintual's dollar wallet is Fintual's.
       const holder = accountOrNull(() => accountIdForEquityTicker(ticker, { brokerCashAccountId: fintualUsdAccountId() }));
-      // A dividend says the shares are held, never how many: the position is not created from it.
-      if (holder == null) return { ...dividendBase, ...positionHistoryMissing("Fintual", ticker, "dividend") };
+      // A dividend says the shares are held, never how many: its cash is booked on a position
+      // created for it, whose missing shares are recorded (`positionOpeningHoldings.ts`).
+      if (holder == null) return { ...dividendBase, ...positionToCreate(ticker) };
       return { ...dividendBase, from_account_id: holder };
     }
     case "buy": {
@@ -237,20 +255,9 @@ export function planFintualEmailMovement(
         return { ...buyBase, to_account_id: atFintual[0]! };
       }
       if (holders.length === 1) return { ...buyBase, to_account_id: holders[0]! };
-      const bucket = newStockBucketSlug();
-      if (!bucket) {
-        return {
-          ...buyBase,
-          requires_manual: `no account for ticker ${ticker} and no ${NEW_STOCK_BUCKET_SLUG} bucket to file it under — create the position in the panel first`,
-        };
-      }
-      if (marketSymbol(ticker) == null) {
-        return {
-          ...buyBase,
-          requires_manual: `ticker ${ticker} is not registered in market_symbols — run \`npm run register:market-symbols -w nw-tracker-server\``,
-        };
-      }
-      return { ...buyBase, create_account: { ticker, bucket_slug: bucket } };
+      const position = positionToCreate(ticker);
+      if ("requires_manual" in position) return { ...buyBase, ...position };
+      return { ...buyBase, create_account: { ticker, bucket_slug: position.create_account.bucket_slug } };
     }
     case "sell": {
       // «Vendiste US $X dólares de N acciones de <fund>»: the shares leave the holding and the
@@ -265,7 +272,8 @@ export function planFintualEmailMovement(
       }
       const sellBase = { ...base, to_account_id: fintualUsdAccountId(), units_delta: event.units, flow_kind: "stock_sell" };
       const holders = accountsWithEquityTicker(ticker);
-      if (holders.length === 0) return { ...sellBase, ...positionHistoryMissing("Fintual", ticker, "sale") };
+      // Shares sold that no account holds: the proceeds are booked, the shares recorded as held before the documents.
+      if (holders.length === 0) return { ...sellBase, ...positionToCreate(ticker) };
       if (holders.length !== 1) {
         return { ...sellBase, requires_manual: `ticker ${ticker} matches ${holders.length} accounts — cannot sell from it` };
       }
@@ -313,17 +321,19 @@ export function planFintualEmailMovement(
       // Credit not imported yet → the transfer is SYNTHESIZED from the mail below, and the
       // checking importers skip the bank's later listing as `superseded_by_transfer`.
       const goal = event.goal_name;
-      const goalAccountId = goal ? fintualGoalAccountId(goal) : null;
-      if (!goalAccountId) {
+      if (!goal) return { ...base, requires_manual: "the notification names no goal — link it in /panel/mirror-pairs" };
+      const named = fintualGoalAccountsNamed(goal);
+      if (named.length > 1) {
         return {
           ...base,
-          // The mail prints the goal's name, not its id, fund or cuotas held: a goal is never created from it.
-          ...(goal ? { code: "undeclared_account" as const } : {}),
-          requires_manual: goal
-            ? `no Fintual goal account named "${goal}" — cannot tell which goal paid (a goal's account comes from Fintual's certificado or its signed-in read, never from a mail)`
-            : "the notification names no goal — link it in /panel/mirror-pairs",
+          code: "goal_name_ambiguous" as const,
+          requires_manual: `${named.length} Fintual goal accounts are named "${goal}" — the mail does not say which one paid`,
         };
       }
+      // The one account of that name; with none, the goal's account is created from the mail to hold
+      // the money it states (`fintualNamedGoals.ts`): its id, fund and earlier history come later.
+      const goalAccountId: number | null = named[0] ?? null;
+      const goalLeg = goalAccountId == null ? { create_goal_account: { name: goal } } : {};
       // A retiro to the Fintual balance («quedaron disponibles para invertir en Fintual»,
       // 2026-09-29): no bank leg exists yet, so the transfer lands in the Fintual CLP balance
       // account, in Efectivo like the goal. If Fintual wires it back after 7 days, that
@@ -338,6 +348,7 @@ export function planFintualEmailMovement(
         }
         return {
           ...base,
+          ...goalLeg,
           from_account_id: goalAccountId,
           to_account_id: fintualClpBalanceAccountId(),
           units_delta: event.units,
@@ -365,13 +376,13 @@ export function planFintualEmailMovement(
       }
       // Already reconciled on an earlier run (or by hand): the transfer this e-mail describes is
       // in the ledger, so it is a duplicate rather than something still waiting for its bank leg.
-      const existing = findNearbyTransfers.all(
+      const existing = (goalAccountId == null ? [] : findNearbyTransfers.all(
         goalAccountId,
         bankAccountId,
         base.currency,
         addDaysIso(base.occurred_on, -EMAIL_MATCH_WINDOW_DAYS),
         addDaysIso(base.occurred_on, EMAIL_MATCH_WINDOW_DAYS)
-      ) as { id: number; amount: number }[];
+      )) as { id: number; amount: number }[];
       const already = existing.find((r) => Math.round(r.amount) === Math.round(base.amount));
       if (already) return { ...base, duplicate_of: already.id };
 
@@ -408,6 +419,7 @@ export function planFintualEmailMovement(
         // posting day (`movement_bank_postings`) when it lands in the next month.
         return {
           ...base,
+          ...goalLeg,
           from_account_id: goalAccountId,
           to_account_id: bankAccountId,
           units_delta: event.units,
@@ -426,6 +438,7 @@ export function planFintualEmailMovement(
           : match.occurred_on;
       return {
         ...base,
+        ...goalLeg,
         occurred_on: useDate,
         from_account_id: goalAccountId,
         to_account_id: bankAccountId,
@@ -551,11 +564,12 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
     for (const [index, p] of planned.entries()) {
       if (p.duplicate_of != null || p.requires_manual != null) continue;
       let toAccountId = p.to_account_id;
+      let fromAccountId = p.from_account_id;
       if (p.create_account) {
-        // Re-checked here: an earlier buy in this batch may already have created it.
+        // Re-checked here: an earlier row of this batch may already have created it.
         const holders = accountsWithEquityTicker(p.create_account.ticker);
         if (holders.length > 1) throw new Error(`ticker ${p.create_account.ticker} became ambiguous during apply`);
-        toAccountId =
+        const position =
           holders[0] ??
           createPanelAccount({
             account: {
@@ -566,8 +580,11 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
               exclude_from_group_totals: false,
             },
           }).account_id;
+        if (p.create_account.leg === "from") fromAccountId = position;
+        else toAccountId = position;
       }
-      if (p.from_account_id == null || toAccountId == null) {
+      if (p.create_goal_account) fromAccountId = ensureFintualNamedGoalAccount(p.create_goal_account.name);
+      if (fromAccountId == null || toAccountId == null) {
         throw new Error(`planned ${p.source.kind} on ${p.occurred_on} has unresolved legs`);
       }
       // A withdrawal that found its bank leg rewrites that row instead of inserting: the money is
@@ -575,7 +592,7 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
       if (p.promote_movement_id != null) {
         promoteBankCreditToTransfer(
           p.promote_movement_id,
-          p.from_account_id,
+          fromAccountId,
           toAccountId,
           p.note,
           p.units_delta,
@@ -585,7 +602,7 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
         continue;
       }
       const movementId = insertMovement({
-        fromAccountId: p.from_account_id,
+        fromAccountId,
         toAccountId,
         amount: p.amount,
         currency: p.currency,

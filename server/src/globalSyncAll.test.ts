@@ -16,7 +16,7 @@ import { db } from "./db.js";
 import { runGlobalSyncAll } from "./globalSyncAll.js";
 import { lastSyncRunAt } from "./syncRunLog.js";
 import { setAggregationInvalidationListener } from "./cacheRegistry.js";
-import { FINTUAL_GOALS } from "./fintualGoals.js";
+import { fintualGoals } from "./fintualGoals.js";
 import { BCENTRAL_CREDENTIALS_CONDITION_KEY } from "./globalSyncAll.js";
 
 /** 2030-01-16 (a Wednesday, far after any generated history) 20:00 Chile: the fx day has closed in New York, London's has not. */
@@ -384,7 +384,7 @@ describe("runGlobalSyncAll: UF and UTM without a Banco Central account", () => {
 });
 
 describe("runGlobalSyncAll: the Fintual poll", () => {
-  const reserva = FINTUAL_GOALS.find((g) => g.seriesKey === "fintual_cert_reserva2")!;
+  const reserva = fintualGoals().find((g) => g.seriesKey === "fintual_cert_reserva2")!;
   const UNTRACKED_GOAL = "990001";
   let accountId = 0;
 
@@ -403,6 +403,7 @@ describe("runGlobalSyncAll: the Fintual poll", () => {
 
   afterAll(() => {
     db.prepare(`DELETE FROM fintual_goal_navs WHERE account_id = ?`).run(accountId);
+    db.prepare(`DELETE FROM fintual_goal_sightings WHERE goal_id = ?`).run(UNTRACKED_GOAL);
     db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(accountId);
     db.prepare(`DELETE FROM fund_unit_daily WHERE series_key = ?`).run(reserva.seriesKey);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
@@ -491,8 +492,13 @@ describe("runGlobalSyncAll: the Fintual poll", () => {
     expect(body).toContain(`goal ${UNTRACKED_GOAL}`);
     expect(body).toContain("not tracked");
     expect(body).not.toContain("Errors");
-    // The untracked goal was never priced.
-    expect(calls.filter((c) => c.url === "https://fintual.cl/gql/")).toHaveLength(1);
+    // The untracked goal is read once more, for the figures that will prove its serie; nothing prices it.
+    expect(calls.filter((c) => c.url === "https://fintual.cl/gql/")).toHaveLength(2);
+    expect(db.prepare(`SELECT closure_ymd, unit_value FROM fintual_goal_sightings WHERE goal_id = ?`).get(UNTRACKED_GOAL)).toEqual({
+      closure_ymd: "2030-01-16",
+      unit_value: 1500,
+    });
+    expect(db.prepare(`SELECT 1 FROM fintual_goals WHERE goal_id = ?`).get(UNTRACKED_GOAL)).toBeUndefined();
     expect(readState().fintualLastCheckYmd).toBe("2030-01-16");
   });
 

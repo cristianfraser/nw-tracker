@@ -21,7 +21,7 @@ import { syncFilesDir } from "./syncFilesDir.js";
 import { chileWallClockNow, type ChileWallClock } from "./chileDate.js";
 import { fintualValuationAsOfYmd } from "./fintualSyncPolicy.js";
 import { fintualLoginCredentials, fintualSessionCookieValue } from "./fintualCredentials.js";
-import { FINTUAL_GOALS } from "./fintualGoals.js";
+import { fintualGoalById } from "./fintualGoals.js";
 import { loadRootDotenv } from "./rootDotenv.js";
 
 export { loadRootDotenv };
@@ -418,7 +418,7 @@ export function normalizeImportNotes(v: string): string {
 
 /**
  * The identity string a snapshot records for a goal (`matchedNotes`, provenance only): the goal
- * map's entry, else the certificado key of a goal the app tracks (`fintualGoals.ts`); null for any
+ * map's entry, else the certificado key of a goal the app tracks (`fintual_goals`); null for any
  * other goal. The account a goal is valued on is resolved from the certificado key alone
  * (`resolveFintualGoalApplyAccount`), never from this string.
  */
@@ -427,7 +427,7 @@ export function matchGoalToImportNotes(
   _name: string,
   byGoalId: Record<string, string>
 ): string | null {
-  return byGoalId[goalId] ?? FINTUAL_GOALS.find((g) => g.goalId === goalId)?.importKey ?? null;
+  return byGoalId[goalId] ?? fintualGoalById(goalId)?.importKey ?? null;
 }
 
 export function parseGoalsFromResponse(json: unknown): FintualGoalRow[] {

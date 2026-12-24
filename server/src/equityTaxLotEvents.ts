@@ -3,12 +3,15 @@
  * A purchase is the `stock_buy` transfer INTO the account, a sale the `stock_sell` transfer OUT
  * of it; both carry the share count in `units_delta` (unsigned on transfers) and the amount in
  * the currency the trade settled in (USD, or CLP for a `.SN` listing). A reinvested dividend is
- * an ordinary `stock_buy`. Dividend payouts move no shares and are not lot events; any other
+ * an ordinary `stock_buy`. Shares held before the first document on file (`opening_units`,
+ * `positionOpeningHoldings.ts`) are a lot of unknown cost unless a person stated its purchase day
+ * and cost. Dividend payouts move no shares and are not lot events; any other
  * movement that moves shares throws, since its tax meaning is unknown.
  */
 import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 import { transferToLegUnits } from "./movementTransfer.js";
+import { openingEntryCostKnown } from "./positionOpeningHoldings.js";
 import type { TaxLotEvent } from "./taxLots.js";
 
 export type EquityTaxLotRow = {
@@ -38,7 +41,9 @@ export type EquityTaxLotEvents = { currency: string | null; events: TaxLotEvent[
 export function equityTaxLotEventsFromRows(
   accountId: number,
   rows: readonly EquityTaxLotRow[],
-  adjustments: EquityTradeAdjustments = new Map()
+  adjustments: EquityTradeAdjustments = new Map(),
+  /** Whether an `opening_units` row states its purchase day and cost (`openingEntryCostKnown`). */
+  openingCostKnown: (movementId: number) => boolean = openingEntryCostKnown
 ): EquityTaxLotEvents {
   const currencies = new Set<string>();
   const events: TaxLotEvent[] = [];
@@ -57,6 +62,12 @@ export function equityTaxLotEventsFromRows(
       events.push({ kind: "dispose", date: r.occurred_on, movementId: r.id, units, proceeds: r.amount + (adjustments.get(r.id) ?? 0) });
     } else if (r.flow_kind === "dividend_payout" && r.from_account_id === accountId && units == null) {
       continue;
+    } else if (r.flow_kind === "opening_units" && r.account_id === accountId) {
+      // Shares held before the first document on file: a lot of its own, of unknown cost unless a person stated it.
+      if (units == null || units === 0) throw new Error(`Tax lots: opening entry ${r.id} holds no shares`);
+      const known = openingCostKnown(r.id);
+      if (known) currencies.add(r.currency);
+      events.push({ kind: "acquire", date: r.occurred_on, movementId: r.id, units, cost: known ? r.amount : 0, ...(known ? {} : { costUnknown: true as const }) });
     } else if (r.flow_kind === "stock_split" && r.account_id === accountId) {
       if (r.units_delta == null || r.units_delta === 0) throw new Error(`Tax lots: split ${r.id} adds no shares`);
       splits.push(r);

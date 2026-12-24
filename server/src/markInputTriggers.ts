@@ -402,8 +402,12 @@ export function markInputRuleForSource(source: string): MarkInputRule {
 export const UNLOGGED_TABLES: readonly string[] = [
   // The history gaps change only with a cartola month or a movement, both logged (bankHistoryGaps.ts).
   "bank_history_gaps", "bank_history_gap_movements",
+  // A goal account born from a mail: written once with the account it names, in the apply that books its first movement (logged).
+  "fintual_named_goals",
+  // What proved a position's earlier shares changes only with its holding row or a movement, both logged.
+  "position_opening_evidence",
   "app_messages", "bank_account_balance_checks", "bank_listing_reads", "card_payment_receipt_claims", "source_switches", "rate_row_sources", "broker_list_compares", "broker_mail_unclassified", "condition_answers", "condition_findings", "condition_fix_facts", "condition_fix_movements", "condition_fix_reviews", "condition_triage_attempts", "triage_fix_patterns", "bank_account_balance_snapshots", "broker_balance_reads", "broker_catalog_assets", "broker_holding_reads", "issuer_situs_overrides", "sec_issuers", "sec_tickers",
-  "cc_bank_cupo_captures", "cc_bank_cupo_checks", "cc_statement_verifications", "merchant_receipt_coverage", "cc_bank_cupo_snapshots", "app_notifications", "display_settings", "flow_contribuciones_marks", "fintual_goal_reads", "fx_daily_yahoo_rejected", "identity_check_streaks", "ingest_documents", "ingest_runs",
+  "cc_bank_cupo_captures", "cc_bank_cupo_checks", "cc_statement_verifications", "merchant_receipt_coverage", "cc_bank_cupo_snapshots", "app_notifications", "display_settings", "flow_contribuciones_marks", "fintual_goal_reads", "fintual_goal_sightings", "fx_daily_yahoo_rejected", "identity_check_streaks", "ingest_documents", "ingest_runs",
   "dashboard_clocks", "jobs", "late_document_notifications", "reminders", "store_receipt_backlog_findings", "runtime_error_signatures", "mortgage_lender_balance_reads", "pension_fund_unit_official", "latest_movement_order_snapshot_rows", "latest_movement_order_snapshots", "live_market_quotes", "mark_input_changes", "market_symbol_fetch_errors", "scheduled_job_last_runs",
   "schema_migrations", "sqlite_sequence", "sync_log_entries", "sync_source_failure_streaks", "track17_printed_carriers", "unemployment_fund_verdicts", "usage_endpoint_hourly", "usage_page_views",
 ];
@@ -421,7 +425,7 @@ export const WRITE_LOGGED_TABLES: readonly string[] = [
   "cc_traspaso_deuda_links", "checking_cartola_imports", "credit_card_account_config",
   "crypto_movement_kinds", "crypto_trade_details", "equity_daily", "equity_dividends", "equity_splits",
   "eur_daily", "expense_accounts", "expense_category_rules", "expense_entries", "expense_groups",
-  "f22_settlements", "fintual_synthetic_retiro_transfers", "fund_unit_daily", "fx_daily", "fx_daily_bcentral",
+  "f22_settlements", "fintual_goals", "fintual_synthetic_retiro_transfers", "fund_unit_daily", "fx_daily", "fx_daily_bcentral",
   "fx_daily_bid_ask", "grocery_branch_merchants", "grocery_brands", "grocery_product_aliases",
   "grocery_products", "grocery_receipt_items", "grocery_receipts", "import_batches", "income_entries",
   "incoming_wire_booking_notices", "incoming_wire_bookings", "incoming_wire_notices", "instrument_issuers", "dj1929_interest_payers", "ipc_daily", "ipc_division_monthly",
@@ -448,6 +452,7 @@ export const WRITE_LOGGED_TABLES: readonly string[] = [
   "broker_instruments", "flow_event_times", "fintual_goal_navs", "income_regimes", "income_regime_lines",
   "pending_arrivals", "income_regime_us_elections", "purchase_orders", "shipments", "shipment_date_readings", "card_promotions", "holiday_calendars", "holidays", "person_holiday_calendars",
   "purchase_stores", "shipment_carriers", "markets", "market_sessions", "market_yahoo_zones", "chart_reference_lines",
+  "position_opening_holdings",
 ];
 
 /**

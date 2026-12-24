@@ -7,6 +7,8 @@ import { billingDetailBaseForAccount } from "./ccBillingDetailCache.js";
 import type { WarmSlicer } from "./apiRequestsInFlight.js";
 import { chainedGroupPctResolver, withDailyChainedAccountRowPcts } from "./periodPctDailyChain.js";
 import type { DashboardAccountStats } from "./brokerageAcciones.js";
+import { equityPriceHistoryMissingFrom } from "./equityPriceHistory.js";
+import { historyMissingBeforeDay } from "./positionOpeningView.js";
 import { accountChartInactive } from "./accountChartInactive.js";
 import { accountBucketKindSlug } from "./accountBucket.js";
 import { accountIsDebt } from "./accountProfile.js";
@@ -435,6 +437,8 @@ function buildDashboardAccountRowFor(
   const portfolioLeafSlug = leafSlugByAccount.get(a.id) ?? null;
   const dashboard_bucket_slug = bucketOfAccount(a.id);
   const trackAssetMetrics = rowTracksAssetMetrics(a);
+  const historyMissingBefore = historyMissingBeforeDay(a.id);
+  const priceHistoryMissingFrom = equityPriceHistoryMissingFrom(a.id);
   // The card's deposits and P/L (month, year, lifetime) are read from the same monthly
   // rows the group tables consolidate — one series, one picker, one sum — so the card and
   // the «Detalle por mes / año» table of the same scope agree by construction, in every
@@ -578,6 +582,8 @@ function buildDashboardAccountRowFor(
     position,
     // Placeholder: the listing sets it (see buildDashboardAccountRowsInner).
     sync_stale: false,
+    ...(historyMissingBefore != null ? { history_missing_before: historyMissingBefore } : {}),
+    ...(priceHistoryMissingFrom != null ? { price_history_missing_from: priceHistoryMissingFrom } : {}),
     ...(v?.price_session != null && v.price_traded_at != null
       ? { price_session: v.price_session, price_traded_at: v.price_traded_at }
       : {}),

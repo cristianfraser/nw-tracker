@@ -21,7 +21,7 @@ import { loadCryptoTaxLotEvents, type CryptoFeePolicy } from "../cryptoTaxLotEve
 import { equityMarketKind, type EquityMarketKind } from "../equityQuote.js";
 import { loadEquityTaxLotEvents } from "../equityTaxLotEvents.js";
 import { optionAssignmentAdjustments } from "../optionTaxLotEvents.js";
-import { realizeTaxLots, type TaxLotDisposal, type TaxLotEvent, type TaxLotMethod } from "../taxLots.js";
+import { realizeTaxLots, requireDisposalCostsKnown, type TaxLotDisposal, type TaxLotEvent, type TaxLotMethod } from "../taxLots.js";
 import { isAroundTheClockMarket } from "../marketSession.js";
 
 export type DisposalKind = "equity" | "crypto" | "fund";
@@ -72,8 +72,10 @@ export function equityAccountDisposalFacts(
   return opts.accounts.map((account) => {
     const { currency, events } = loadEquityTaxLotEvents(account.accountId, opts.optionAdjustments ? optionAssignmentAdjustments(account.accountId) : undefined);
     if (opts.currency != null && currency !== opts.currency) return { account, currency, disposals: [] };
-    const disposals = realizeTaxLots(events, opts.method)
-      .disposals.filter((d) => inDateWindow(d.date, window))
+    const inWindow = realizeTaxLots(events, opts.method).disposals.filter((d) => inDateWindow(d.date, window));
+    // A return never reports a result on shares whose purchase is not on file.
+    requireDisposalCostsKnown(account.accountName, inWindow);
+    const disposals = inWindow
       .map(
         (d): DisposalFact => ({
           ...d,

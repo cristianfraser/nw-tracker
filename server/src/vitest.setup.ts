@@ -8,11 +8,13 @@ import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
 import { ensureVitestCreditCardFixtures } from "./test/vitestDbSeed.js";
 import { ensureVitestInstrumentFixtures } from "./test/instrumentFixtures.js";
+import { ensureVitestFintualGoalFixtures } from "./test/fintualGoalFixtures.js";
 import { registerExpenseLinkSync } from "./expenseLinkSync.js";
 import { SECURITY_ITEM_NOT_FOUND, useSecurityRun } from "./serverKeychain.js";
 
 ensureVitestCreditCardFixtures();
 ensureVitestInstrumentFixtures();
+ensureVitestFintualGoalFixtures();
 // An empty Keychain: whether a test machine has an account set up must not decide what a test sees.
 useSecurityRun(() => ({ status: SECURITY_ITEM_NOT_FOUND, stdout: "", stderr: "" }));
 

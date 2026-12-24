@@ -353,7 +353,7 @@ export function listedLedgerMovements(): FlowsApiRow[] {
 /** The kinds where money came back to an own account from something sold: a neutral row drawn green. */
 const SALE_FLOW_KINDS: ReadonlySet<string> = new Set(["stock_sell", "option_sell_open", "option_sell_close"]);
 /** Single-leg kinds that move no money in or out of what the user holds. */
-const NEUTRAL_SINGLE_LEG_KINDS: ReadonlySet<string> = new Set(["stock_split", "fx_purchase", "fx_exchange", "afp_fund_switch"]);
+const NEUTRAL_SINGLE_LEG_KINDS: ReadonlySet<string> = new Set(["stock_split", "opening_units", "fx_purchase", "fx_exchange", "afp_fund_switch"]);
 
 /**
  * Which way a ledger movement's money went. Between two own accounts nothing came or went: neutral,

@@ -58,7 +58,9 @@ paths:
 - **A debt entering or leaving a bucket is borrowing or repayment,** never a day's P/L.
 - **A card's P/L is its cost of financing;** every other move of its balance is flow (`ccFinancingCostDaily.ts`).
 - **An account is valued from the day money enters it.** The daily build throws otherwise (`fundedUnvaluedRun`). Fix the
-  data with `server/scripts/value-accounts-from-first-deposit.ts` (report first).
+  data with `server/scripts/value-accounts-from-first-deposit.ts` (report first). The one exception is a stock whose
+  stored prices do not reach its first movement yet (`equityPriceHistory.ts`): a state on its row, which the next
+  end-of-day sync ends by reading the whole stretch. Do not widen it to an account with a hole inside its prices.
 - **A stored book mark carries forward with the net flows since its date** (`storedMarkFlowCarry.ts`), never a card or
   loan balance. Monthly-marked accounts therefore show P/L as steps; accepted.
 - **Every one-step return comes from one rule** (`flowAdjustedPct` and the zero-close helpers in `perfKernel.ts`), with

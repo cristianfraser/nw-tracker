@@ -16,11 +16,13 @@ const stmtUnitsAll = db.prepare(
    WHERE account_id = ? AND units_delta IS NOT NULL`
 );
 
+const stmtBornFromMail = db.prepare(`SELECT 1 FROM fintual_named_goals WHERE account_id = ?`);
+
 /**
  * Σ Fintual cuotas through an optional as-of date (`YYYY-MM-DD`; omitted = every row, transfer
  * legs through today): certificate/flow rows on the account plus manual `checking → fund`
  * transfer legs (aportes/retiros entered by hand). Null when the account holds none — an
- * emptied (or never funded) goal. A negative sum is a ledger error (a retiro counted twice, a
+ * emptied (or never funded) goal, or one a mail created whose deposits are not on file yet. Any other negative sum is a ledger error (a retiro counted twice, a
  * deposit missing) and throws, as does a malformed date.
  */
 export function fintualGoalUnitsFromMovementsThroughDate(
@@ -41,6 +43,9 @@ export function fintualGoalUnitsFromMovementsThroughDate(
   // rounded holding leaves a float residue (~1e-12) that must read as an emptied account.
   const u = Math.round(raw * 1e4) / 1e4;
   if (u < 0) {
+    // An account a mail created (`fintualNamedGoals.ts`) starts with a withdrawal: its deposits are not on file
+    // yet, so what it holds is unknown, not negative. Any other goal's ledger must add up.
+    if (stmtBornFromMail.get(accountId) !== undefined) return null;
     throw new Error(
       `Fintual cuotas of account ${accountId} sum to ${u}${asOfYmd ? ` through ${asOfYmd}` : ""}: the ledger holds more out than in`
     );

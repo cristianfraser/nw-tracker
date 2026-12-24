@@ -63,6 +63,8 @@ export const FLOW_KINDS = [
   def("asset_sell", "internal"),
   def("fund_switch", "internal"),
   def("stock_split", "internal"),
+  /** Shares a position held before its first document on file: units, and money only when a person states the cost. */
+  def("opening_units", "internal"),
   // An option contract expiring or being assigned: contracts leave the ledger, no money moves.
   def("option_settlement", "internal"),
   def("mortgage_cuota", "internal"),
@@ -122,6 +124,7 @@ export const LEGACY_FLOW_KIND_MAP = {
     carga_tarjeta: "card_load",
     afp_fund_switch: "fund_switch",
     stock_split: "stock_split",
+    opening_units: "opening_units",
     // An option premium is a trade against USD cash (sold = asset_sell, bought = asset_buy); an
     // expiry or an assignment settles the contracts with no money.
     option_sell_open: "asset_sell",

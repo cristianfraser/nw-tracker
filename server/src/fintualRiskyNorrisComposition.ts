@@ -1,6 +1,6 @@
 import { ensureRegisteredInstrument } from "./priceProviders/index.js";
 import { assertFundSeriesClp } from "./fundUnitDaily.js";
-import { FINTUAL_GOALS } from "./fintualGoals.js";
+import { fintualGoals } from "./fintualGoals.js";
 import { chileCalendarAddDays, chileWallClockNow, type ChileWallClock } from "./chileDate.js";
 import { db } from "./db.js";
 import { ensureEquityDailyHistoryForWatchlistTickers } from "./equityDailyWatchlistBackfill.js";
@@ -31,8 +31,8 @@ import {
   basketUsdForHoldings,
   loadCompositeHoldings,
   loadCompositeMeta,
-  OFFICIAL_APV_FUND_UNIT_SERIES_KEYS,
-  OFFICIAL_RISKY_NORRIS_FUND_UNIT_SERIES_KEYS,
+  officialApvFundUnitSeriesKeys,
+  officialRiskyNorrisFundUnitSeriesKeys,
   proxyClpFromMeta,
   RISKY_NORRIS_PROXY_BUCKET,
   type CompositeHolding,
@@ -256,9 +256,11 @@ export const RN_COMPOSITION_SELF_CHECK_ERROR_BP = 40;
  * (serie 6, the anchor — the empty RN goal never publishes in the evening poll, so this is its
  * only source) and the APV serie (serie 7) the APV/RN ratio needs on the same day.
  */
-export const RN_COMPOSITION_REFRESH_SERIES_KEYS: readonly string[] = FINTUAL_GOALS.filter((g) => g.rnProxy).map(
-  (g) => g.seriesKey
-);
+export function rnCompositionRefreshSeriesKeys(): string[] {
+  return fintualGoals()
+    .filter((g) => g.rnProxy)
+    .map((g) => g.seriesKey);
+}
 
 export type CompositionAnchor = {
   /**
@@ -326,8 +328,8 @@ export function resolveCompositionAnchor(
   positionsYmd: string,
   opts: { seriesKeys?: readonly string[]; apvSeriesKeys?: readonly string[] } = {}
 ): CompositionAnchor {
-  const seriesKeys = opts.seriesKeys ?? OFFICIAL_RISKY_NORRIS_FUND_UNIT_SERIES_KEYS;
-  const apvSeriesKeys = opts.apvSeriesKeys ?? OFFICIAL_APV_FUND_UNIT_SERIES_KEYS;
+  const seriesKeys = opts.seriesKeys ?? officialRiskyNorrisFundUnitSeriesKeys();
+  const apvSeriesKeys = opts.apvSeriesKeys ?? officialApvFundUnitSeriesKeys();
   let ymd = positionsYmd;
   for (let step = 0; step <= RN_COMPOSITION_ANCHOR_MAX_WALK_DAYS; step++) {
     if (isChileBusinessDay(ymd)) {
@@ -469,7 +471,7 @@ export async function syncRiskyNorrisComposition(
         fromYmd: chileCalendarAddDays(cl.ymd, -FINTUAL_PUBLIC_SERIE_VERIFY_WINDOW_DAYS),
         toYmd: cl.ymd,
         dryRun: false,
-        seriesKeys: RN_COMPOSITION_REFRESH_SERIES_KEYS,
+        seriesKeys: rnCompositionRefreshSeriesKeys(),
         fetchImpl: opts.fetchImpl,
       });
       official_refresh = { results };

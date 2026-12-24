@@ -11,6 +11,7 @@ import {
 } from "./chileDate.js";
 import { forgetRolledBackSavepoint } from "./savepointRollback.js";
 import { db } from "./db.js";
+import { equityEodLookbackDays } from "./equityPriceHistory.js";
 import { equityMarketKind } from "./equityQuote.js";
 import { insertEquityDividendsIfMissing } from "./equityDividends.js";
 import { COINGECKO_CRYPTO_TICKERS, fetchCoinGeckoRecentDailyCloses } from "./equityCoinGeckoEod.js";
@@ -264,7 +265,8 @@ async function fetchEquityEodSync(
         dbLatestDate: latestEquityEodTradeDate(ticker),
       });
       try {
-        const fetch = await fetchYahooNyseEodForSync(ticker, { dueSessionYmd, now, days: 21 });
+        // A position older than every stored close of its ticker has its whole stretch read (`equityPriceHistory.ts`).
+        const fetch = await fetchYahooNyseEodForSync(ticker, { dueSessionYmd, now, days: equityEodLookbackDays(ticker, now) });
         // Before the close (a carry-over run) Yahoo's series ends on today's in-progress bar.
         const series = capEodSeriesToMaxTradeDate(fetch.series, dueSessionYmd);
         slots.push({

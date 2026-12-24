@@ -16,8 +16,9 @@ import {
   panelAccountCreateSchema,
   panelAccountUpdateSchema,
   portfolioGroupBasketPatchSchema,
+  positionOpeningHoldingPutSchema,
 } from "nw-tracker-contracts/requests/accounts";
-import { writeHandler } from "../inputError.js";
+import { InputError, writeHandler } from "../inputError.js";
 import { assignDefaultAccountColor } from "../defaultColors.js";
 import { updateAccountColorRgb, updateLiabilityGroupColorRgb, updatePortfolioGroupBasket, updatePortfolioGroupColorRgb } from "../entityColors.js";
 import { updateAccountExcludeFromGroupTotals } from "../accountExcludeFromGroupTotals.js";
@@ -38,6 +39,9 @@ import { ccGroupLanesResponse } from "../ccGroupLanes.js";
 import { creditCardGroupLedgerResponse } from "../creditCardGroupLedger.js";
 import { MortgageLedgerNeedsAccountError, mortgageGroupLedgerResponse } from "../mortgageGroupLedger.js";
 import { accountIdFromReq, parseBody, queryChoice } from "./shared.js";
+import { reportPositionOpeningsOfAccount } from "../positionOpeningCondition.js";
+import { positionOpeningCurrency, removePositionOpeningByHand, supplyPositionOpeningByHand } from "../positionOpeningHoldings.js";
+import { positionOpeningHoldingDto } from "../positionOpeningView.js";
 import { HOME_CURRENCY, requestDisplayUnit } from "../displayUnits.js";
 
 /**
@@ -435,4 +439,26 @@ app.put("/api/accounts/:id/checking-ledger-anchor", writeHandler((req, res) => {
   });
 }));
 
+  /** A stock position's shares held before its first document, by hand (`positionOpeningHoldings.ts`). */
+  app.put("/api/accounts/:id/opening-holding", writeHandler((req, res) => {
+    const accountId = accountIdFromReq(req);
+    if (!Number.isFinite(accountId) || accountId <= 0) throw new InputError("invalid account id");
+    const body = parseBody(positionOpeningHoldingPutSchema, req);
+    supplyPositionOpeningByHand(accountId, {
+      units: body.units,
+      acquired_on: body.acquired_on ?? null,
+      cost: body.cost ?? null,
+      cost_currency: body.cost != null ? positionOpeningCurrency(accountId) : null,
+    });
+    reportPositionOpeningsOfAccount(accountId);
+    res.json({ opening_holding: positionOpeningHoldingDto(accountId) });
+  }));
+
+  app.delete("/api/accounts/:id/opening-holding", writeHandler((req, res) => {
+    const accountId = accountIdFromReq(req);
+    if (!Number.isFinite(accountId) || accountId <= 0) throw new InputError("invalid account id");
+    removePositionOpeningByHand(accountId);
+    reportPositionOpeningsOfAccount(accountId);
+    res.json({ opening_holding: positionOpeningHoldingDto(accountId) });
+  }));
 }

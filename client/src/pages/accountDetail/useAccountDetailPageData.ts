@@ -1,3 +1,5 @@
+import type { PositionOpeningHoldingDto } from "nw-tracker-contracts/dto/accounts";
+import type { AccountHistoryMarks } from "../../components/account/AccountHistoryNotice";
 import { useMemo } from "react";
 import { useParams } from "react-router-dom";
 import {
@@ -56,6 +58,10 @@ export type AccountDetailPageData = {
    * when the account has none (a card, a cash ledger, a property or a loan).
    */
   positionGlance: PositionGlanceDto | null | undefined;
+  /** A stock held before its first document (server `opening_holding`): absent on any other account. */
+  openingHolding: PositionOpeningHoldingDto | undefined;
+  /** The row's «history missing» / «price history loading» days; null when the server states neither. */
+  historyMarks: AccountHistoryMarks | null;
   /** The checking page's head (server `checking_glance`): undefined while the bundle is not in, null on any other account. */
   checkingGlance: CheckingGlanceDto | null | undefined;
   /** The property / mortgage page (server `depto_glance`): undefined while the bundle is not in, null on any other account or a loan with no ledger rows. */
@@ -141,6 +147,12 @@ export function useAccountDetailPageData(): AccountDetailPageData {
   const periodReturns = detail?.period_returns;
   const checkingCartolaMonths = detail?.checkingCartolaMonths ?? null;
   const positionGlance = bundleReady ? detail?.position_glance : undefined;
+  const openingHolding = bundleReady ? detail?.opening_holding : undefined;
+  const bundleRow = bundleReady ? detail?.dashboard_account_row : null;
+  const historyMarks =
+    bundleRow?.history_missing_before != null || bundleRow?.price_history_missing_from != null
+      ? { history_missing_before: bundleRow.history_missing_before, price_history_missing_from: bundleRow.price_history_missing_from }
+      : null;
   const checkingGlance = bundleReady ? detail?.checking_glance : undefined;
   const deptoGlance = bundleReady ? detail?.depto_glance : undefined;
 
@@ -214,6 +226,8 @@ export function useAccountDetailPageData(): AccountDetailPageData {
     ccLedger,
     checkingCartolaMonths,
     positionGlance,
+    openingHolding,
+    historyMarks,
     checkingGlance,
     deptoGlance,
     monthlyPerf,

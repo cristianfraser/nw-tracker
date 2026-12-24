@@ -9,6 +9,7 @@
  * Deposit classification (personal vs APV-A state bonus) is resolved here at import time and
  * written to the `movements.flow_kind` column — never parsed from the note at runtime.
  */
+import { fintualGoalByImportKey, fintualGoals } from "./fintualGoals.js";
 import { BROKER_SETTLEMENT_WINDOW_DAYS } from "./brokerAdapter.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
@@ -21,8 +22,6 @@ import { DEPOSIT_FLOW_KIND_PERSONAL } from "./depositFlowKind.js";
 import { aggregateFintualCertificado, type FintualCertificadoAggregateScan } from "./fintualCertificadoTransacciones.js";
 import {
   FINTUAL_CERT_MOVEMENT_NOTE_PREFIX,
-  FINTUAL_CERT_V2_ACCOUNT_NAMES,
-  FINTUAL_CERT_V2_CATEGORY_SLUG,
   assetGroupIdForFintualCertV2Notes,
   fintualCertV2SeriesKeyFromImportNotes,
   matchFintualCertificadoInvestment,
@@ -51,11 +50,10 @@ export function ensureFintualCertV2Account(importNotes: string): number {
 }
 
 function writeFintualCertV2Account(importNotes: string): number {
-  const categorySlug = FINTUAL_CERT_V2_CATEGORY_SLUG[importNotes];
-  const displayName = FINTUAL_CERT_V2_ACCOUNT_NAMES[importNotes];
-  if (!categorySlug || !displayName) {
-    throw new Error(`Unknown Fintual cert v2 notes: ${importNotes}`);
-  }
+  const goal = fintualGoalByImportKey(importNotes);
+  if (!goal) throw new Error(`Unknown Fintual cert v2 notes: ${importNotes}`);
+  const categorySlug = goal.categorySlug;
+  const displayName = goal.name;
   const exclude = excludeFromGroupTotalsForCategory(categorySlug);
   const fundSeriesKey = fintualCertV2SeriesKeyFromImportNotes(importNotes);
   const bucketId = assetGroupIdForFintualCertV2Notes(importNotes);
@@ -84,9 +82,7 @@ function writeFintualCertV2Account(importNotes: string): number {
 
 function ensureAllFintualCertV2Accounts(): Record<string, number> {
   const byNote: Record<string, number> = {};
-  for (const importNotes of Object.keys(FINTUAL_CERT_V2_ACCOUNT_NAMES)) {
-    byNote[importNotes] = ensureFintualCertV2Account(importNotes);
-  }
+  for (const goal of fintualGoals()) byNote[goal.importKey] = ensureFintualCertV2Account(goal.importKey);
   return byNote;
 }
 

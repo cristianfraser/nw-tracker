@@ -2097,6 +2097,26 @@
       "editMinimumHint": "Como la imprime la cartola del banco. En una cuota registrada a mano se vuelve a separar la amortización de la amortización extra; el saldo no cambia.",
       "editMinimumSave": "Guardar"
     },
+    "historyMissing": {
+      "rowMark": "historia incompleta",
+      "before": "Falta la historia anterior al {{day}}",
+      "beforeHint": "Los documentos registrados parten el {{day}}: lo que esta cuenta tenía antes no está registrado, así que sus cifras cubren solo lo que los documentos dicen.",
+      "pricesMissing": "cargando historia de precios",
+      "pricesMissingHint": "Ningún precio guardado llega hasta el {{day}}, el primer movimiento de esta posición. La próxima sincronización de cierre de mercado lo carga; hasta entonces esos días no tienen valor.",
+      "impliedUnits": "Las ventas registradas prueban que antes había al menos {{units}} acciones. Se cuentan, sin costo.",
+      "brokerUnits": "La lectura de la corredora indica {{units}} acciones anteriores al primer documento. No hay registro de su fecha de compra ni de su costo.",
+      "byHand": "Ingresado a mano: {{units}} acciones anteriores al primer documento.",
+      "costUnknown": "Su costo es desconocido: las páginas de impuestos rechazan el resultado de una venta de estas acciones hasta que ingreses la fecha de compra y el costo.",
+      "formTitle": "Acciones anteriores al {{day}}",
+      "formTitleNoDay": "Acciones anteriores al primer documento",
+      "units": "Acciones",
+      "acquiredOn": "Fecha de compra (opcional)",
+      "cost": "Costo total en {{currency}} (opcional, requiere la fecha)",
+      "save": "Guardar",
+      "remove": "Quitar lo ingresado",
+      "unitsRequired": "Ingresa las acciones, más que cero.",
+      "costNeedsDay": "Un costo requiere la fecha de compra."
+    },
     "positionGlance": {
       "sessionClosed": "al cierre de {{market}}",
       "sessionOpen": "en vivo · {{market}}",
@@ -2355,6 +2375,7 @@
     "browse": "Examinar…",
     "noneOption": "(ninguno)",
     "apiUnreachable": "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
+    "costBasisUnknown": "«{{account}}» vendió el {{date}} {{units}} acciones cuya compra no está registrada, así que su resultado no se puede calcular. Ingresa su fecha de compra y costo en la página de la posición («acciones anteriores a…»).",
     "seriesNotSynced": {
       "uf": "La UF aún no se sincroniza. Se carga sola en la próxima sincronización de mercado.",
       "utm": "La UTM aún no se sincroniza. Se carga sola en la próxima sincronización de mercado.",
@@ -2488,7 +2509,8 @@
         "carga_tarjeta": "Carga desde tarjeta",
         "afp_fund_switch": "Traspaso AFP",
         "stock_split": "División de acciones",
-        "history_gap": "Historia faltante"
+        "history_gap": "Historia faltante",
+        "opening_units": "Tenencia anterior a los documentos"
       },
       "named": {
         "deposit": "Depósito {{currency}}",

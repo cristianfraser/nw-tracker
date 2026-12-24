@@ -18,9 +18,12 @@
  *
  * Both: a cash account of the broker's that a mail states and the install lacks is created by the
  * server from that mail (`accounts_created`), so the first import of a new install books by itself.
- * What no mail can create is a typed refusal on its row (`code`): `position_history_missing` (a
- * sale, dividend or split of shares no account holds) and `undeclared_account` (a Fintual goal).
- * Such a row is `manual` like the others below: it fails the step, and its mail is sent again.
+ * A dividend or a sale of shares no account holds is booked too, on a position created for it:
+ * its money is a fact the mail states. The shares no purchase on file accounts for are a recorded
+ * state the server lists (`position_openings`), printed here and never a failure: the step exits
+ * 0 when they are all that is left. What no mail can create is a typed refusal on its row
+ * (`code`): `position_history_missing` (a split of shares no account holds). Such a row is
+ * `manual` like the others below: it fails the step, and its mail is sent again.
  *
  * Both: exits 1 on a notification the server could not book without a person (`manual`: an
  * unknown fund, an ambiguous holding, …) or that disagrees with the ledger (`conflict`), naming
@@ -86,6 +89,14 @@ async function main(): Promise<number> {
   if (details.planned.length === 0) console.log(`No ${broker} movements in the staged e-mail.`);
   const writable = details.planned.filter((r) => r.state !== "duplicate" && r.state !== "manual").length;
   console.log(apply ? `\nImported ${details.written} movement(s).` : `\nReport only — ${writable} would be written. Re-run with --apply.`);
+
+  for (const o of details.position_openings ?? []) {
+    console.log(
+      `  position ${o.account_id}: shares held before ${o.known_from_day ?? "any purchase on file"} are not on file` +
+        (o.implied_units != null ? ` (at least ${o.implied_units})` : "") +
+        " — recorded, to be supplied by its document, the broker's read or on its page"
+    );
+  }
 
   if (details.incomplete.length > 0) {
     console.log("\nStates no amount and nothing fetches it — review by hand:");

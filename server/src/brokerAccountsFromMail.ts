@@ -6,10 +6,13 @@
  * through the panel's own creator with the identity the role triggers read
  * (`account_roles_identity_ai`): nothing here writes a role or a balance.
  *
- * What a notification does not state is never created: a position sold or paid a dividend with
- * no account on file (its shares were bought before the first mail on file, and no mail prints
- * how many), a Fintual goal (the mail prints its name, not its id or its fund), the bank account
- * a deposit left. Those rows are refused with a code ({@link BrokerPlanRefusalCode}).
+ * A position is created by the importers from the first mail that names its ticker, whatever the
+ * mail is: a buy states its shares, and a dividend or a sale states money that is booked while the
+ * shares no purchase on file accounts for are recorded as missing (`positionOpeningHoldings.ts`).
+ *
+ * What a notification does not state is never created: the shares a split notice counts on a
+ * position with no account, the bank account a deposit left. Those rows are refused with a code
+ * ({@link BrokerPlanRefusalCode}).
  */
 import type { BrokerNotification, BrokerNotificationPlanRow } from "nw-tracker-contracts";
 import { accountOrNull, brokerAdapter, type BrokerCurrency, type BrokerSlug } from "./brokerAdapter.js";
@@ -98,12 +101,12 @@ export function ensureBrokerCashAccountsStated(broker: BrokerSlug, notifications
   return created;
 }
 
-/** The refusal of a sale, dividend or split of a ticker no account holds: its shares predate the documents on file. */
+/** The refusal of a split of a ticker no account holds: its shares predate the documents on file. */
 export function positionHistoryMissing(brokerLabel: string, ticker: string, what: string): { requires_manual: string; code: BrokerPlanRefusalCode } {
   return {
     code: "position_history_missing",
     requires_manual:
-      `no account holds ${ticker}, so this ${what} is of shares bought before the first ${brokerLabel} document on file, and no mail states how many: ` +
-      `nothing is booked and no balance is invented — enter the opening position (or import the broker's full statement), then this mail books on the next run`,
+      `no account holds ${ticker}, so this ${what} is of shares bought before the first ${brokerLabel} document on file: ` +
+      `nothing is recorded — once a dividend, a sale or a purchase of ${ticker} creates the position, this mail books on the next run`,
   };
 }

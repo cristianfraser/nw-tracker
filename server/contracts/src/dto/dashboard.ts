@@ -50,6 +50,10 @@ export interface DashboardAccountRow {
   chart_inactive?: boolean;
   /** When 1, listed in nav/charts but omitted from bucket totals, class Total, NW cash bucket. */
   exclude_from_group_totals?: number;
+  /** A position held before its first document, while nothing states the earlier shares: that first document's day. Absent otherwise. */
+  history_missing_before?: string;
+  /** A stock whose stored prices do not reach back to its first movement yet (the next end-of-day sync loads them): that movement's day. Absent otherwise. */
+  price_history_missing_from?: string;
   /** True when any linked global sync source is currently stale. */
   sync_stale?: boolean;
   /** Set when today's value is an off-hours trade's price (the off-hours setting); absent otherwise. */

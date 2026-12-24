@@ -34,6 +34,12 @@ export const FLOW_KIND_STOCK_SPLIT = "stock_split" as const;
  */
 export const FLOW_KIND_HISTORY_GAP = "history_gap" as const;
 
+/**
+ * Shares a position held before its first document on file (`positionOpeningHoldings.ts`): units,
+ * and money only when a person stated what they cost. Never a trade against a cash account.
+ */
+export const FLOW_KIND_OPENING_UNITS = "opening_units" as const;
+
 export type MortgageFlowKind =
   | typeof FLOW_KIND_PAGO_CUOTA_HIPOTECARIO
   | typeof FLOW_KIND_PREPAGO_PARCIAL_HIPOTECARIO;
@@ -47,6 +53,7 @@ export type MovementFlowType =
   | typeof FLOW_KIND_AFP_FUND_SWITCH
   | typeof FLOW_KIND_STOCK_SPLIT
   | typeof FLOW_KIND_HISTORY_GAP
+  | typeof FLOW_KIND_OPENING_UNITS
   | "withdrawal"
   | "deposit"
   | "other";
@@ -109,6 +116,7 @@ export function movementFlowTypeFromRow(row: {
   if (isBrokerageFlowKind(row.flow_kind)) return row.flow_kind;
   if (row.flow_kind === FLOW_KIND_STOCK_SPLIT) return FLOW_KIND_STOCK_SPLIT;
   if (row.flow_kind === FLOW_KIND_HISTORY_GAP) return FLOW_KIND_HISTORY_GAP;
+  if (row.flow_kind === FLOW_KIND_OPENING_UNITS) return FLOW_KIND_OPENING_UNITS;
   // Flow kind is resolved at write time and stored in the column (never parsed from the note).
   if (isMortgageFlowKind(row.flow_kind)) return row.flow_kind;
   if (isDepositFlowKind(row.flow_kind)) return row.flow_kind;
@@ -154,6 +162,7 @@ export function movementFlowTypeName(flowType: MovementFlowType, currencies: Mov
     case "stock_sell":
     case "dividend_payout":
     case "stock_split":
+    case "opening_units":
     case "option_sell_open":
     case "option_sell_close":
     case "option_buy_open":

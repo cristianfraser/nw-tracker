@@ -13,6 +13,9 @@
  *
  * Dividends reduce cost basis: `dividend_payout` is a negative capital flow on the stock;
  * a reinvestment is a separate `stock_buy` (+X) that nets it out.
+ *
+ * Shares held before the first document (`opening_units`) are capital only when the person stated
+ * what they cost; with no cost on file they move none, so their whole value reads as result.
  */
 
 import { minorAmountSql } from "./moneySql.js";
@@ -98,7 +101,7 @@ function loadStockBuyCapitalRows(accountIds: number[]): TransferCapitalRow[] {
        SELECT m.id AS id, m.account_id AS account_id, m.from_account_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency, m.flow_kind
        FROM movements m
        WHERE m.account_id IN (${ph})
-         AND m.flow_kind = 'stock_buy'
+         AND m.flow_kind IN ('stock_buy', 'opening_units')
          AND ${ROW_MOVES_MONEY_SQL}
        ORDER BY occurred_on, id`
     )
@@ -331,6 +334,12 @@ function settledFlow(row: TransferCapitalRow, sign: 1 | -1): EquityCapitalSortFl
 }
 
 function stockBuyCapitalFlows(row: TransferCapitalRow): EquityCapitalSortFlow[] {
+  // Shares held before the first document, with the cost the person stated (`positionOpeningHoldings.ts`): capital
+  // that arrived as shares, at its day's rate. No cash account paid it here, so no wire is looked for.
+  if (row.flow_kind === "opening_units") {
+    const flow = settledFlow(row, 1);
+    return flow ? [flow] : [];
+  }
   const leg = foreignSettlementLeg(row);
   if (leg == null) {
     const flow = clpDirectFlow(row, 1);

@@ -6396,6 +6396,44 @@
       "editMinimumHint": { "en": "As the lender's statement prints it. On a cuota logged by hand, the scheduled and extra principal are split again from it; the balance stays.", "es": "Como la imprime la cartola del banco. En una cuota registrada a mano se vuelve a separar la amortización de la amortización extra; el saldo no cambia." },
       "editMinimumSave": { "en": "Save", "es": "Guardar" }
     },
+    "historyMissing": {
+      "rowMark": { "en": "history missing", "es": "historia incompleta" },
+      "before": { "en": "History before {{day}} is missing", "es": "Falta la historia anterior al {{day}}" },
+      "beforeHint": {
+        "en": "The documents on file start on {{day}}: what this account held before is not on file, so its figures cover only what the documents state.",
+        "es": "Los documentos registrados parten el {{day}}: lo que esta cuenta tenía antes no está registrado, así que sus cifras cubren solo lo que los documentos dicen."
+      },
+      "pricesMissing": { "en": "price history loading", "es": "cargando historia de precios" },
+      "pricesMissingHint": {
+        "en": "No stored price reaches back to {{day}}, this position's first movement. The next end-of-day market sync loads it; until then those days have no value.",
+        "es": "Ningún precio guardado llega hasta el {{day}}, el primer movimiento de esta posición. La próxima sincronización de cierre de mercado lo carga; hasta entonces esos días no tienen valor."
+      },
+      "impliedUnits": {
+        "en": "The sales on file prove at least {{units}} shares were held before. They are counted, with no cost.",
+        "es": "Las ventas registradas prueban que antes había al menos {{units}} acciones. Se cuentan, sin costo."
+      },
+      "brokerUnits": {
+        "en": "The broker's read states {{units}} shares held before the first document. Their purchase day and cost are not on file.",
+        "es": "La lectura de la corredora indica {{units}} acciones anteriores al primer documento. No hay registro de su fecha de compra ni de su costo."
+      },
+      "byHand": {
+        "en": "Entered by hand: {{units}} shares held before the first document.",
+        "es": "Ingresado a mano: {{units}} acciones anteriores al primer documento."
+      },
+      "costUnknown": {
+        "en": "Their cost is unknown: the tax pages refuse a result on a sale of these shares until the purchase day and cost are entered.",
+        "es": "Su costo es desconocido: las páginas de impuestos rechazan el resultado de una venta de estas acciones hasta que ingreses la fecha de compra y el costo."
+      },
+      "formTitle": { "en": "Shares held before {{day}}", "es": "Acciones anteriores al {{day}}" },
+      "formTitleNoDay": { "en": "Shares held before the first document", "es": "Acciones anteriores al primer documento" },
+      "units": { "en": "Shares", "es": "Acciones" },
+      "acquiredOn": { "en": "Purchase day (optional)", "es": "Fecha de compra (opcional)" },
+      "cost": { "en": "Total cost in {{currency}} (optional, needs the day)", "es": "Costo total en {{currency}} (opcional, requiere la fecha)" },
+      "save": { "en": "Save", "es": "Guardar" },
+      "remove": { "en": "Remove my entry", "es": "Quitar lo ingresado" },
+      "unitsRequired": { "en": "Enter the shares, more than zero.", "es": "Ingresa las acciones, más que cero." },
+      "costNeedsDay": { "en": "A cost needs the purchase day.", "es": "Un costo requiere la fecha de compra." }
+    },
     "positionGlance": {
       "sessionClosed": { "en": "at the {{market}} close", "es": "al cierre de {{market}}" },
       "sessionOpen": { "en": "live · {{market}}", "es": "en vivo · {{market}}" },
@@ -7041,6 +7079,10 @@
       "en": "Can't reach the server. Check your connection and try again.",
       "es": "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo."
     },
+    "costBasisUnknown": {
+      "en": "«{{account}}» sold {{units}} shares on {{date}} whose purchase is not on file, so their result cannot be computed. Enter their purchase day and cost on the position's page («shares held before…»).",
+      "es": "«{{account}}» vendió el {{date}} {{units}} acciones cuya compra no está registrada, así que su resultado no se puede calcular. Ingresa su fecha de compra y costo en la página de la posición («acciones anteriores a…»)."
+    },
     "seriesNotSynced": {
       "uf": {
         "en": "The UF has not been synced yet. It loads by itself at the next market sync.",
@@ -7450,7 +7492,8 @@
         "carga_tarjeta": { "en": "Top-up from card", "es": "Carga desde tarjeta" },
         "afp_fund_switch": { "en": "Pension fund switch", "es": "Traspaso AFP" },
         "stock_split": { "en": "Stock split", "es": "División de acciones" },
-        "history_gap": { "en": "Missing history", "es": "Historia faltante" }
+        "history_gap": { "en": "Missing history", "es": "Historia faltante" },
+        "opening_units": { "en": "Shares held before the documents", "es": "Tenencia anterior a los documentos" }
       },
       "named": {
         "deposit": { "en": "Deposit {{currency}}", "es": "Depósito {{currency}}" },

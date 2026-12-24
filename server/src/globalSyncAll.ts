@@ -122,6 +122,7 @@ import {
 } from "./fintualApplyShared.js";
 import { fintualCertGoalImportKeyById } from "./fintualCertV2.js";
 import { writeFintualGoalNavs } from "./fintualGoalNavs.js";
+import { discoverFintualGoals } from "./fintualGoalDiscovery.js";
 import { recordFintualGoalChecks } from "./fintualGoalChecks.js";
 import {
   fintualCertV2AnyHeldFundMissingDayRow,
@@ -422,12 +423,12 @@ async function runFintual(
   const raw = await fetchFintualGoalsRaw(session.email, session.token);
   const rows = parseGoalsFromResponse(raw);
   const overrides = loadGoalIdOverrides();
-  // A goal is tracked by its id alone (`fintualGoals.ts`). One the app does not track is named in
+  // A goal is tracked by its id alone (`fintual_goals`). One the app does not track is named in
   // the step's notes and left out of the poll — never priced onto an account by its name.
   const untracked = rows.filter((g) => fintualCertGoalImportKeyById(g.id) == null);
-  for (const g of untracked) {
-    notes.push({ step: "Fintual", message: `goal ${g.id} «${g.name}» is not tracked (fintualGoals.ts): not valued` });
-  }
+  // It is declared once its price proves its serie (`fintualGoalDiscovery.ts`), and valued from
+  // the next poll on.
+  for (const message of await discoverFintualGoals(untracked, { dryRun: syncDryRun })) notes.push({ step: "Fintual", message });
   const rowsWithMatch = rows
     .filter((g) => fintualCertGoalImportKeyById(g.id) != null)
     .map((g) => ({

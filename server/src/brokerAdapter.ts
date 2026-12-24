@@ -307,6 +307,7 @@ export type BrokerPlannedMovementView = {
   duplicate_of: number | null;
   requires_manual: string | null;
   create_account: { ticker: string; bucket_slug: string } | null;
+  create_goal_account?: { name: string };
   /** The typed refusal of a row left for later (`BrokerNotificationPlanRow.code`). */
   code?: BrokerNotificationPlanRow["code"];
   synthesized?: boolean;
@@ -325,7 +326,7 @@ export function brokerPlanRow(p: BrokerPlannedMovementView): BrokerNotificationP
       ? "duplicate"
       : p.requires_manual != null
         ? "manual"
-        : p.create_account
+        : p.create_account || p.create_goal_account
           ? "creates_account"
           : p.synthesized
             ? "synthesized"
@@ -342,6 +343,8 @@ export function brokerPlanRow(p: BrokerPlannedMovementView): BrokerNotificationP
             ? `checking credit ${p.promote_movement_id} becomes the transfer`
             : p.create_account
               ? `creates the ${p.create_account.ticker} position in ${p.create_account.bucket_slug}`
+              : p.create_goal_account
+                ? `creates the account of the goal «${p.create_goal_account.name}», known only by this name until Fintual's signed-in read lists it`
               : p.counter_amount != null
                 ? `US$${p.counter_amount} counter leg`
                 : null);
