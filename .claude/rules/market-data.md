@@ -136,6 +136,10 @@ paths:
   one is declared (`fintualGoalDeclare.ts`), which creates its account under `import:fintual|goal=<goal id>`. The goals
   from before the table keep `import:fintual|cert|key=…`, so a goal's key is told by `isFintualGoalImportKey`, never by
   one prefix. Nothing declares a goal from a mail: no mail prints the goal's id or its public serie.
+- **The sync declares an untracked goal only once a price proves its serie** (`fintualGoalDiscovery.ts`): its own
+  valor cuota of a closure day against that day's official price of every Chilean serie of its tax kind, exactly one
+  match. Never pick the serie from the goal's or the fund's name, and never fail the poll for a goal it cannot prove:
+  that goal stays a note. A goal that holds no cuotas is declared by hand.
 - **A certificate's scratch price is the `cert_scratch` column**, never read from the note: display readers skip it and
   have no fallback.
 

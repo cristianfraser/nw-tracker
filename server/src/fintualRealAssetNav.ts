@@ -108,7 +108,7 @@ export function certAccountIdForGoal(row: FintualGoalRowWithMatch): number {
   return acc.id;
 }
 
-export function fintualGoalKind(row: FintualGoalRowWithMatch): FintualGoalKind {
+export function fintualGoalKind(row: FintualGoalRow): FintualGoalKind {
   const type = (row.goalType ?? "").toLowerCase();
   const regime = (row.regime ?? "").toLowerCase();
   if (type === "apv" && regime === "a") return "apv_a";
@@ -312,7 +312,7 @@ export function expectedGoalsApiNavClpOf(sharesValuationClp: number, pending: Fi
 }
 
 /** Fetch + parse one goal's accrued balance; throws on transport, GraphQL or shape failure. */
-async function fetchGoalAccruedBalance(row: FintualGoalRowWithMatch): Promise<FintualGoalAccruedBalance> {
+export async function fetchGoalAccruedBalance(row: FintualGoalRow): Promise<FintualGoalAccruedBalance> {
   const cached = accruedBalanceCache.get(row.id);
   if (cached) return cached;
   const { operationName, query } = goalAccruedBalanceQuery(fintualGoalKind(row));
