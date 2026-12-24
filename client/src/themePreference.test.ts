@@ -85,6 +85,7 @@ describe("the font links of index.html", () => {
 
 describe("loadThemeFonts", () => {
   it("waits for the other faces after one fails", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] }); // the wait's own cap never fires
     const pending: (() => void)[] = [];
     const load = vi
       .fn()
@@ -102,5 +103,6 @@ describe("loadThemeFonts", () => {
     await loading;
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
+    vi.useRealTimers();
   });
 });
