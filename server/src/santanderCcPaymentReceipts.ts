@@ -61,7 +61,7 @@ import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.
 import { declaredBankAccountId } from "./bankAccountNumbers.js";
 
 import { bankDocumentsSettledThrough } from "./bankDataCoverage.js";
-import { openBankHistoryGapOn, settleBankHistoryGaps } from "./bankHistoryGaps.js";
+import { movementNotHistoryGapSql, openBankHistoryGapOn, settleBankHistoryGaps } from "./bankHistoryGaps.js";
 import { bankDateInPostingWindowOf, lastPostingDayOf } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
 import { insertMovement, redateMovementKeepingBankDay } from "./movementWrites.js";
@@ -311,6 +311,7 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
     .prepare(
       `SELECT m.id, m.occurred_on, ${BANK_POSTED_ON_SQL} AS bank_posted_on FROM movements m ${BANK_POSTING_JOIN_SQL}
        WHERE m.account_id = ? AND m.from_account_id IS NULL AND m.to_account_id IS NULL
+         AND ${movementNotHistoryGapSql("m")}
          AND m.currency = 'clp' AND ROUND(${minorAmountSql("m.amount_minor", "m.currency")}) = ROUND(?)
          AND ${BANK_POSTED_ON_SQL} >= ?
          AND ${UNCLAIMED_SQL}

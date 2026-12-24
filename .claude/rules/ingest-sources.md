@@ -192,7 +192,9 @@ paths:
     what the rows on file explain; no movement is invented. Gaps are derived from the months on file on every import, so
     a cartola that arrives closes or shrinks its gap in any order. Only a hole whose two balances are printed is a gap,
     and a balance that does not follow between consecutive months is still refused: never widen the rule to absorb
-    drift.
+    drift. **A month whose every day the daily listings answer for (`bankDocumentsCover`) opens no gap**: a row the
+    listing missed or doubled must still refuse the next cartola. A writer of rows on a cartola account that is no
+    cartola import calls `resettleOpenBankHistoryGaps`, or the gap's entry counts them twice.
   - **A reader of money that moved leaves the gap's entry out by its kind** (`movementNotHistoryGapSql`); a balance
     reader counts it like any row.
   - **The account is the one whose number the statement prints** (`bankAccountNumbers.ts`), created when none declares it.

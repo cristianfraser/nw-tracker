@@ -29,6 +29,11 @@
  * gap (`closed_at`, the entry deleted) or leaves a smaller one on either side, inside the cartola's
  * own transaction; its ledger guard then holds the result to the printed balances.
  *
+ * **Only days no bank document answers for are missing.** A month with no cartola whose every day the
+ * account's daily listings answer for (`bankDocumentsCover`) is known history: no gap opens there, so
+ * a row the listing import missed or wrote twice still refuses the next cartola (`ledger_opening`)
+ * instead of vanishing into an entry. A gap already open stays one, whatever a later listing reaches.
+ *
  * What stays an error: a balance that does not follow between two cartolas of consecutive months
  * (drift, `ledger_opening`), a cartola whose rows do not add up to its printed balances, a second
  * document that states a month differently.
@@ -37,6 +42,7 @@ import type { Database } from "better-sqlite3";
 import { addCalendarMonths } from "nw-tracker-contracts";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
+import { bankDocumentsCover } from "./bankDataCoverage.js";
 import { mailUnconfirmedSql, bankListedSql } from "./bankListedMovements.js";
 import { isCartolaDesdeBoundaryPhantomMonth } from "./calendarMonth.js";
 import { cartolaClosingDay, cartolaOpeningDay } from "./checkingCartolaMonthBounds.js";
@@ -224,16 +230,20 @@ type SettledHistoryGaps = { opened: number; closed: number; changed: number };
  * a gap it opens or closes). The caller's transaction holds the result to the printed balances.
  */
 export function settleBankHistoryGaps(accountId: number, document: string, dbHandle: Database = db): SettledHistoryGaps {
-  const wanted = wantedGaps(cartolaMonthsOnFile(accountId, dbHandle));
+  const stated = wantedGaps(cartolaMonthsOnFile(accountId, dbHandle));
   const onFile = openBankHistoryGaps(accountId, dbHandle);
-  if (wanted.length === 0 && onFile.length === 0) return { opened: 0, closed: 0, changed: 0 };
+  if (stated.length === 0 && onFile.length === 0) return { opened: 0, closed: 0, changed: 0 };
 
   const taken = new Set<number>();
-  const pairs = wanted.map((gap) => {
-    const held = onFile.find((g) => !taken.has(g.id) && g.from_day <= gap.from_day && g.to_day >= gap.to_day) ?? null;
+  const pairs: { gap: WantedGap; held: BankHistoryGap | null }[] = [];
+  for (const gap of stated) {
+    const holding = onFile.find((g) => g.from_day <= gap.from_day && g.to_day >= gap.to_day) ?? null;
+    // Days the daily listings answer for are no missing history: the ledger guard holds them to the printed balances.
+    if (holding == null && bankDocumentsCover(accountId, gap.from_day, gap.to_day, dbHandle)) continue;
+    const held = holding != null && !taken.has(holding.id) ? holding : null;
     if (held) taken.add(held.id);
-    return { gap, held };
-  });
+    pairs.push({ gap, held });
+  }
   const out: SettledHistoryGaps = { opened: 0, closed: 0, changed: 0 };
 
   // Closed first: a gap opened below may start on the day one of these did.
@@ -313,4 +323,16 @@ export function settleBankHistoryGaps(accountId: number, document: string, dbHan
     if (changed && held != null) out.changed += 1;
   }
   return out;
+}
+
+/**
+ * {@link settleBankHistoryGaps} for a writer that is no cartola import (a daily listing, a mail that
+ * writes a movement), inside its own transaction: a movement it wrote, confirmed or moved in an open
+ * gap changes what explains the gap's net. Unsettled, the shown balance counts it twice, and a row the
+ * bank listed refuses the next cartola as `ledger_drift`. It opens no gap: only a cartola shows one.
+ */
+export function resettleOpenBankHistoryGaps(accountIds: Iterable<number>, document: string, dbHandle: Database = db): void {
+  for (const id of new Set(accountIds)) {
+    if (openBankHistoryGaps(id, dbHandle).length > 0) settleBankHistoryGaps(id, document, dbHandle);
+  }
 }

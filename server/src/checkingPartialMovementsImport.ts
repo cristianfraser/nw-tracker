@@ -2,6 +2,7 @@
 import { minorAmountSql } from "./moneySql.js";
 import { insertBankPesoMovement, movementWrite, restateBankRowDocument } from "./movementWrites.js";
 import { db } from "./db.js";
+import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { recordBankPosting } from "./movementBankPostings.js";
 import { dailyListingFacts, recordBankListingFacts } from "./movementListingFacts.js";
@@ -240,6 +241,7 @@ function importPartialMovements(
       .map((id) => (flowIdOf.get(id) as { flow_id: number | null } | undefined)?.flow_id)
       .filter((f): f is number => f != null);
     orderListingStamps(flowIds, listingOrder, stampsSince);
+    resettleOpenBankHistoryGaps([accountId], `listing read ${fetchDay}`);
   });
   tx();
   return {

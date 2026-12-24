@@ -44,6 +44,7 @@ import {
 } from "./fintualWithdrawalPairing.js";
 import type { BrokerNotification } from "nw-tracker-contracts";
 import { brokerNotificationIsBookable, notificationChileYmd } from "./brokerNotifications.js";
+import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
 import { syntheticRetiroMovementIdForMessageId } from "./fintualSyntheticRetiros.js";
 import { brokerSymbolForFundName, NEW_STOCK_BUCKET_SLUG, newStockBucketSlug } from "./brokerInstruments.js";
 
@@ -605,6 +606,7 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
           p.amount,
           p.occurred_on
         );
+        resettleOpenBankHistoryGaps([toAccountId], `withdrawal mail:${p.source.message_id}`);
       }
     }
   })();

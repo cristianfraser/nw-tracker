@@ -2,6 +2,7 @@ import { minorAmountSql } from "./moneySql.js";
 import { BROKER_SETTLEMENT_WINDOW_DAYS } from "./brokerAdapter.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 import { db } from "./db.js";
+import { movementNotHistoryGapSql } from "./bankHistoryGaps.js";
 import { promoteSingleLegToTransfer } from "./movementWrites.js";
 import { chileCalendarAddDays } from "./chileDate.js";
 import { normalizeAccountNumber } from "nw-tracker-contracts";
@@ -94,6 +95,7 @@ export function findUnpairedBankCredit(
       `SELECT id, occurred_on FROM movements
        WHERE account_id = ?
          AND from_account_id IS NULL AND to_account_id IS NULL
+         AND ${movementNotHistoryGapSql("movements")}
          AND currency = 'clp'
          AND ROUND(${minorAmountSql("amount_minor", "currency")}) = ROUND(?)
          AND occurred_on BETWEEN ? AND ?

@@ -22,7 +22,7 @@
  */
 import { minorAmountSql } from "./moneySql.js";
 import { movementNotAnchorSql } from "./flows/flowEvidence.js";
-import { movementNotHistoryGapSql } from "./bankHistoryGaps.js";
+import { movementNotHistoryGapSql, resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
 import { addDaysIso, normalizeAccountNumber, normalizeRut } from "nw-tracker-contracts";
 import { repairMojibake } from "./textRepair.js";
 import type { BankAccountTransferNoticesApplyDetails, BankAccountTransferNoticesPayload, TransferNotice } from "nw-tracker-contracts";
@@ -481,6 +481,7 @@ function writeMovementsFromMails(
             foldListedRowIntoMailTransfer(movementId, mv.to_account_id, mv.amount, day),
           ].filter((id): id is number => id != null)
         : [];
+    resettleOpenBankHistoryGaps(mv.kind === "single" ? [mv.account_id] : [mv.from_account_id, mv.to_account_id], `transfer mail:${n.message_id}`);
     out.push({ message_id: n.message_id, movement_id: movementId, account_id: account, date: day, amount: signed, folded_listing_row_ids: folded });
   }
   return out;

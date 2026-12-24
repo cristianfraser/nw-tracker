@@ -1,11 +1,14 @@
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BankAccountStatementsPayload } from "nw-tracker-contracts";
 import { addCalendarMonths, monthEndUtcYmd } from "nw-tracker-contracts";
 import { hasOpenAppMessage } from "./appMessages.js";
 import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
-import { bankDocumentsCover } from "./bankDataCoverage.js";
+import { bankDocumentsCover, recordBankListingRead } from "./bankDataCoverage.js";
 import { historyGapsConditionKey } from "./bankHistoryGapCondition.js";
-import { openBankHistoryGaps, settleBankHistoryGaps } from "./bankHistoryGaps.js";
+import { openBankHistoryGaps, resettleOpenBankHistoryGaps, settleBankHistoryGaps } from "./bankHistoryGaps.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
 import { storedCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
@@ -21,6 +24,11 @@ import { rolledBack } from "./ingestReceiver.js";
 import { listedLedgerMovements } from "./latestMovements.js";
 import { minorAmountSql } from "./moneySql.js";
 import { FLOW_KIND_HISTORY_GAP } from "./movementFlowType.js";
+import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
+import { recordSyntheticRetiroTransfer } from "./fintualSyntheticRetiros.js";
+import { findUnpairedBankCredit } from "./fintualWithdrawalPairing.js";
+import { insertMovement } from "./movementWrites.js";
+import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 import { applyPaymentReceipt } from "./santanderCcPaymentReceipts.js";
 
 /**
@@ -303,6 +311,111 @@ describe("what stays refused", () => {
   }));
 });
 
+describe("a month with no cartola that the daily listings answer for", () => {
+  const list = (account: number, moves: ParsedCheckingMovement[]) =>
+    importCheckingPartialMovements(
+      account,
+      moves.map((m) => ({ occurred_on: m.occurred_on, amount_clp: m.amount_clp, description: m.description, document_no: "" })),
+      READ_AFTER_ROWS
+    );
+  /** The daily reads that answer for every day of February. */
+  const readFebruary = (account: number) => {
+    recordBankListingRead(account, "1807-02-15", ["1807-01-20"]);
+    recordBankListingRead(account, "1807-03-01", ["1807-02-05"]);
+  };
+
+  it("refuses the next cartola when the listing missed a row or holds one too many: nothing is absorbed into a gap", inRollback(() => {
+    const cases: [string, ParsedCheckingMovement[]][] = [
+      ["missed", FEB().movements.slice(0, 1)],
+      ["extra", [...FEB().movements, mv("1807-02-20", -4_000, "Fila de mas")]],
+    ];
+    for (const [name, listed] of cases) {
+      const account = createAccount(`covered-${name}`);
+      run(account, [JAN()]);
+      list(account, listed);
+      readFebruary(account);
+      const before = ledger(account);
+      const [log] = run(account, [MAR()]);
+      expect([name, log!.status]).toEqual([name, "refused"]);
+      expect(log!.error).toMatch(/opening balance is 122000 CLP/);
+      expect(gapRowCount(account)).toBe(0);
+      expect(ledger(account)).toEqual(before);
+      expect(hasOpenAppMessage(historyGapsConditionKey(account))).toBe(false);
+    }
+  }));
+
+  it("imports the next cartola with no gap when the listing holds every row", inRollback(() => {
+    const account = createAccount("covered-whole");
+    run(account, [JAN()]);
+    list(account, FEB().movements);
+    readFebruary(account);
+    expect(statuses(run(account, [MAR()]))).toEqual(["imported"]);
+    expect(gapRowCount(account)).toBe(0);
+    expect(balanceAt(account, "1807-03-31")).toBe(120_000);
+  }));
+
+  it("is a gap when one day of it has no listing", inRollback(() => {
+    const account = createAccount("covered-partly");
+    run(account, [JAN()]);
+    list(account, FEB().movements.slice(0, 1));
+    recordBankListingRead(account, "1807-02-27", ["1807-01-20"]);
+    expect(statuses(run(account, [MAR()]))).toEqual(["imported"]);
+    expect(gapsOf(account)).toMatchObject([{ unexplained: 2_000 }]);
+  }));
+
+  it("leaves an open gap as it is when a later listing reaches back over it", inRollback(() => {
+    const account = createAccount("covered-later");
+    run(account, [JAN(), MAR()]);
+    readFebruary(account);
+    expect(statuses(run(account, [APR()]))).toEqual(["imported"]);
+    expect(gapsOf(account)).toMatchObject([{ months: ["1807-02", "1807-02"], unexplained: -8_000 }]);
+  }));
+});
+
+describe("rows another writer puts inside an open gap", () => {
+  it("a daily listing's row comes off the entry, so the next cartola still imports", inRollback(() => {
+    const account = createAccount("listed-inside");
+    run(account, [JAN(), MAR()]);
+    importCheckingPartialMovements(account, [{ occurred_on: "1807-02-05", amount_clp: -10_000, description: `${TAG} Compra B`, document_no: "" }], READ_AFTER_ROWS);
+    expect(gapsOf(account)).toMatchObject([{ before: 130_000, after: 122_000, unexplained: 2_000 }]);
+    expect(balanceAt(account, "1807-03-31")).toBe(120_000);
+    expect(statuses(run(account, [APR()]))).toEqual(["imported"]);
+  }));
+
+  it("a withdrawal written from its mail comes off the entry", inRollback(() => {
+    const account = createAccount("retiro-inside");
+    const goal = createAccount("retiro-goal");
+    run(account, [JAN(), MAR()]);
+    const id = insertMovement({ fromAccountId: goal, toAccountId: account, amount: 6_000, currency: "clp", occurredOn: "1807-02-11", note: `${TAG} retiro` });
+    recordSyntheticRetiroTransfer(id, "<vitest-history-gap-retiro@test>", 6_000, "1807-02-11");
+    resettleOpenBankHistoryGaps([account], "vitest");
+    expect(gapsOf(account)).toMatchObject([{ unexplained: -14_000 }]);
+    expect(statuses(run(account, [APR()]))).toEqual(["imported"]);
+  }));
+});
+
+describe("a gap's entry worth exactly what a mail states", () => {
+  it("is never taken for the withdrawal's bank credit", inRollback(() => {
+    const account = createAccount("entry-credit");
+    run(account, [JAN(), cartola("1807-03", 137_000, [mv("1807-03-03", -2_000, "Compra D")])]);
+    expect(gapsOf(account)).toMatchObject([{ unexplained: 7_000 }]);
+    expect(findUnpairedBankCredit(account, 7_000, "1807-02-27")).toBeNull();
+  }));
+
+  it("is never taken for the card payment's debit: the payment is written and the entry goes", inRollback(() => {
+    const account = createAccount("entry-debit");
+    run(account, [JAN(), MAR()]);
+    const entry = openBankHistoryGaps(account)[0]!.movement_id;
+    const paid = { kind: "clp", paid_from_account_id: account, paid_on: "1807-02-27", amount_clp: 8_000, amount_usd: null, card_last4: "4321" } as const;
+    const result = applyPaymentReceipt(paid, "<vitest-history-gap-entry@test>");
+    expect(result.status).toBe("synthesized");
+    expect(result.movement_id).not.toBe(entry);
+    expect(gapsOf(account)).toMatchObject([{ unexplained: 0 }]);
+    expect(gapEntries(account)).toEqual([]);
+    expect(balanceAt(account, "1807-03-31")).toBe(120_000);
+  }));
+});
+
 describe("a card payment's receipt dated inside a gap", () => {
   const card = (): number => {
     const id = resolveMasterAccountIdForImportCardLast4("4321");
@@ -397,6 +510,19 @@ describe("the cuenta vista", () => {
 });
 
 describe("the documents page", () => {
+  // A cartola parsed on this machine reads as on file: the test reads no such file.
+  const savedDir = process.env.CFRASER_CARTOLA_PARSED_JSON_DIR;
+  let emptyDir = "";
+  beforeAll(() => {
+    emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-history-gaps-"));
+    process.env.CFRASER_CARTOLA_PARSED_JSON_DIR = emptyDir;
+  });
+  afterAll(() => {
+    if (savedDir === undefined) delete process.env.CFRASER_CARTOLA_PARSED_JSON_DIR;
+    else process.env.CFRASER_CARTOLA_PARSED_JSON_DIR = savedDir;
+    fs.rmSync(emptyDir, { recursive: true, force: true });
+  });
+
   it("names a gap's months as missing, with the balances around them", inRollback(() => {
     // The synthetic person's checking account, one cartola month taken out of the middle of its history.
     const account = checkingAccountId();
