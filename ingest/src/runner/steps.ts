@@ -11,6 +11,7 @@ import {
   type IngestRunStepFailure,
   type IngestStepFailureClass,
 } from "nw-tracker-contracts";
+import type { SourceId } from "nw-tracker-contracts";
 import { readStepResult, STEP_RESULT_ENV, type StepResult } from "../stepResult.js";
 import { KILL_GRACE_MS } from "./stepTimeouts.js";
 import { foreignDescendantGroups, readProcessTable } from "../processTree.js";
@@ -89,8 +90,9 @@ export interface StepRunner {
   /**
    * A step a gate leaves out on purpose, and why: a `=== <label> (skipped — <reason>)` line in the
    * run log, and, inside a unit, an entry of the unit's `skipped` in the run's shape. Never a step.
+   * `source`: the source whose switch is the gate, which the server settles that unit's conditions by.
    */
-  skip(label: string, reason: string): void;
+  skip(label: string, reason: string, source?: SourceId): void;
   readonly steps: IngestRunStep[];
 }
 

@@ -10,8 +10,10 @@ import {
   type IngestPollKind,
   type IngestRunKind,
   type IngestRunRequest,
+  type SourceId,
 } from "nw-tracker-contracts";
 import { insertAppMessage, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
+import { sourceOffSkip, sourceSwitchedOff } from "./sourceSwitches.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { serverConfig } from "./config.js";
 import { InputError } from "./inputError.js";
@@ -161,27 +163,34 @@ function runRequestExtras(kind: IngestPollKind, now: Date, { manual }: { manual:
   // An hourly poll opens the bank to compare its balances with the app (`decideSantanderBalancePoll`)
   // and reads Lider BCI's card site (the nightly always does) unless a latch stands, the site was
   // tried moments ago, or the daily slot is near (`decideLiderPoll`); a left-out read says why.
-  const santander = kind === "hourly" ? decideSantanderBalancePoll({ now, state: latestSantanderState(), manual }) : null;
-  const lider = kind === "hourly" ? decideLiderPoll({ now, state: latestLiderState(), manual }) : null;
+  // A source the installation switched off (`sourceSwitches.ts`) is asked for nothing, and says so where a skip is shown.
+  const off = (source: SourceId) => {
+    const skip = sourceOffSkip(source);
+    return skip === null ? null : { skip };
+  };
+  const santander = kind === "hourly" ? (off("santander") ?? decideSantanderBalancePoll({ now, state: latestSantanderState(), manual })) : null;
+  const lider = kind === "hourly" ? (off("lider") ?? decideLiderPoll({ now, state: latestLiderState(), manual })) : null;
   // The bank's promotions page: once a Chile day from 07:00, and again once the stored promotion ended.
-  const promos = kind === "hourly" ? decideSantanderPromosRead({ now, ...santanderPromosReadInputs(now), manual }) : null;
+  const promos = kind === "hourly" ? (off("santander") ?? decideSantanderPromosRead({ now, ...santanderPromosReadInputs(now), manual })) : null;
+  // With the payroll portal off the payslips the mail brought are still imported: only the portal's read is dropped.
+  const payslips = kind === "nightly" ? decidePayslipsRun({ now, latest: latestPayslip() }) : null;
   return {
     santanderFetch: pollRequest(santander),
     santanderSkip: pollSkip(santander),
     // Every nightly reads AFP UNO's balance; the read fetches the certificates when its cuotas moved.
-    afpUnoFetch: kind === "nightly" ? decideAfpUnoFetch() : null,
+    afpUnoFetch: kind === "nightly" && !sourceSwitchedOff("afp-uno") ? decideAfpUnoFetch() : null,
     // A nightly reads the AFC from the 14th after a payroll month until its contribution is in.
     afcFetch:
-      kind === "nightly"
+      kind === "nightly" && !sourceSwitchedOff("afc")
         ? decideAfcFetch({ now, latestSalaryPayslipPeriod: latestSalaryPayslipPeriod(), latestContributionPeriod: latestUnemploymentFundContributionPeriod() })
         : null,
     // A nightly reads the payroll portal from the 1st until last month's payslip is stored, and
     // re-imports while the newest payslip waits for its deposit.
-    payslips: kind === "nightly" ? decidePayslipsRun({ now, latest: latestPayslip() }) : null,
+    payslips: payslips && sourceSwitchedOff("buk") ? { ...payslips, fetch: false } : payslips,
     // Either kind reads the mortgage lender's portal while the cycle's quote is missing (from 07:00
     // on the 11th) or a payment receipt names a cuota the ledger lacks; at most once an hour.
     // The mail poll reads the portal only for a receipt it brought in itself (`runMetlifeRead`).
-    metlifeRead: kind === "mail" ? null : decideMetlifeRead({ now, ...metlifeReadInputs(), lastReadRequestedAt: lastMetlifeReadRequestedAt() }),
+    metlifeRead: kind === "mail" || sourceSwitchedOff("metlife") ? null : decideMetlifeRead({ now, ...metlifeReadInputs(), lastReadRequestedAt: lastMetlifeReadRequestedAt() }),
     liderFetch: pollRequest(lider),
     liderSkip: pollSkip(lider),
     santanderPromosFetch: pollRequest(promos),

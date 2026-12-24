@@ -5,6 +5,7 @@ export * from "./client.js";
 export * from "./jsonSchema.js";
 export * from "./kinds/cardUnbilledMovements.js";
 export * from "./runs.js";
+export * from "./sourceSwitches.js";
 export * from "./runUnits.js";
 export * from "./ingestNotices.js";
 export * from "./kinds/bankAccountMovements.js";

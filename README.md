@@ -77,7 +77,16 @@ source in `cfraser/setup.json`. Every source can be skipped. Run it again to cha
 is set and never a password. The accounts are then created from the documents each source brings.
 
 A switch covers a site's sign-in only: with mail on, whatever a bank, broker or lender mails you is read,
-whether or not the tracker signs in to its site.
+whether or not the tracker signs in to its site. A source is on only once you answered yes for it: if you
+close the wizard half-way, the ones it did not reach stay off and show as "not set up yet". The server
+learns the switches from the next run and stops asking for the sources that are off. (An installation
+with no `cfraser/setup.json` at all runs every source.)
+
+**AFC:** the wizard asks whether you sign in to its site with the AFC's own password or with ClaveÚnica,
+and keeps that one. The statements the AFC mails are imported with mail alone, but each one needs the
+contributions of its period, which only the site's certificate lists: until the tracker signs in there
+(or you import a downloaded certificate with `npm run import:afc-cert -w nw-tracker-ingest`), a mailed
+statement waits and changes nothing.
 
 **Fintual:** setup keeps its e-mail and password in the Keychain and signs in once, in a Chrome window, to
 get the session the dollar wallet's reads need; the session is kept in the Keychain too. When it expires,

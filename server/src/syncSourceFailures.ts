@@ -111,6 +111,11 @@ function recordFailure(o: SyncSourceOutcome & { ok: false }): void {
   db.prepare(`UPDATE sync_source_failure_streaks SET notified_at = ? WHERE source = ?`).run(at, o.source);
 }
 
+/** Forget a source's failure streak without a success: the source stopped being read (`sourceSwitches.ts`). */
+export function dropSyncSourceFailureStreak(source: SyncStreakSource): void {
+  db.prepare(`DELETE FROM sync_source_failure_streaks WHERE source = ?`).run(source);
+}
+
 function recordSuccess(o: SyncSourceOutcome & { ok: true }): void {
   const streak = syncSourceFailureStreak(o.source);
   if (!streak) return;

@@ -12,6 +12,7 @@
  * use, so a change needs no restart.
  * It holds no secret: passwords are Keychain items (`keychain.ts`).
  */
+import { SOURCE_IDS, type SourceId } from "nw-tracker-contracts";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
@@ -19,9 +20,7 @@ import { rutVerifierHolds } from "nw-tracker-contracts/formats/identifiers";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
 
-/** In the order the wizard asks about them. */
-export const SOURCE_IDS = ["mail", "santander", "lider", "fintual", "racional", "afp-uno", "afc", "buk", "metlife"] as const;
-export type SourceId = (typeof SOURCE_IDS)[number];
+export { SOURCE_IDS, type SourceId };
 
 const setupConfigSchema = z
   .object({

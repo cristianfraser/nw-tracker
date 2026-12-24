@@ -8,7 +8,7 @@ import {
   type SantanderFetchOutcome,
   type SourcesPollProfile,
 } from "nw-tracker-contracts";
-import { ATOMS as A, atomSwitchedOff, runAtom, skipAtom } from "./atoms.js";
+import { ATOMS as A, atomSwitchedOff, runAtom, skipAtom, skipAtomIfSwitchedOff } from "./atoms.js";
 import { LanePlan, type LaneOptions, type Unit, type RunShape } from "./lanes.js";
 import { runLiderFetch, runLiderImport } from "./liderState.js";
 import { manualGapArgs, runMetlifeRead, runShipments, settleStep } from "./molecules.js";
@@ -207,9 +207,8 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
         } else {
           const { mode, reason } = regular.santanderFetch;
           const veto = regular.santanderVeto();
-          const off = atomSwitchedOff(A.santanderSession);
-          if (off) {
-            skipAtom(y, A.santanderSession, "balancePoll", off);
+          if (skipAtomIfSwitchedOff(y, A.santanderSession, "balancePoll")) {
+            // Left out by the setup's switch.
           } else if (veto) {
             skipAtom(y, A.santanderSession, "balancePoll", `declined — ${veto}`);
             outcome = { mode, outcome: "vetoed", note: veto };
@@ -298,11 +297,7 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
       skipAtom(y, A.liderSession, "hourly", `declined — ${veto}`);
       return { outcome: { mode: "poll", outcome: "vetoed", note: veto }, read: false };
     }
-    const off = atomSwitchedOff(A.liderSession);
-    if (off) {
-      skipAtom(y, A.liderSession, "hourly", off);
-      return { outcome: null, read: false };
-    }
+    if (skipAtomIfSwitchedOff(y, A.liderSession, "hourly")) return { outcome: null, read: false };
     y.note(`Lider BCI — ${r.liderFetch.reason}`);
     return { outcome: await runLiderFetch(y, "poll", { dryRun: false, record: o.recordLiderFetch, manual: o.manual }), read: true };
   }, { outcome: null, read: false });

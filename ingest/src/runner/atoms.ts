@@ -399,9 +399,25 @@ export function skipAtom<F extends Record<string, AtomForm>, K extends keyof F &
   x.skip(atom.forms[formName]!.label, reason);
 }
 
+/** The switched-off source that leaves an atom's steps out (its own, or the mail when it holds Gmail), or null. */
+function atomOffSource(atom: Pick<Atom, "source" | "resource">): SourceId | null {
+  if (atom.source && sourceSwitchedOff(atom.source) !== null) return atom.source;
+  return atom.resource === "gmail" && sourceSwitchedOff("mail") !== null ? "mail" : null;
+}
+
 /** Why an atom's steps are left out by the setup's switches (its source's, and the mail's when it holds Gmail), or null. */
 export function atomSwitchedOff(atom: Pick<Atom, "source" | "resource">): string | null {
-  return (atom.source ? sourceSwitchedOff(atom.source) : null) ?? (atom.resource === "gmail" ? sourceSwitchedOff("mail") : null);
+  const source = atomOffSource(atom);
+  return source === null ? null : sourceSwitchedOff(source);
+}
+
+/** Leave a switched-off atom's step out, naming the source in the run's shape. False when the atom is on. */
+export function skipAtomIfSwitchedOff<F extends Record<string, AtomForm>, K extends keyof F & string>(x: StepRunner, atom: Atom<F>, formName: K): boolean {
+  const source = atomOffSource(atom);
+  const reason = source === null ? null : sourceSwitchedOff(source);
+  if (source === null || reason === null) return false;
+  x.skip(atom.forms[formName]!.label, reason, source);
+  return true;
 }
 
 /**
@@ -416,9 +432,7 @@ export async function runAtom<F extends Record<string, AtomForm>, K extends keyo
   ...extra: string[]
 ): Promise<StepOutcome> {
   const label = atom.forms[formName]!.label;
-  const off = atomSwitchedOff(atom);
-  if (off !== null) {
-    x.skip(label, off);
+  if (skipAtomIfSwitchedOff(x, atom, formName)) {
     return { ok: true, code: 0, timedOut: false, result: {}, record: { label, ok: true, seconds: 0 }, skipped: true };
   }
   return x.step(label, atomCommand(atom, formName, ...extra));
