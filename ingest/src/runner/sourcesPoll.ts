@@ -8,7 +8,7 @@ import {
   type SantanderFetchOutcome,
   type SourcesPollProfile,
 } from "nw-tracker-contracts";
-import { ATOMS as A, runAtom, skipAtom } from "./atoms.js";
+import { ATOMS as A, atomSwitchedOff, runAtom, skipAtom } from "./atoms.js";
 import { LanePlan, type LaneOptions, type Unit, type RunShape } from "./lanes.js";
 import { runLiderFetch, runLiderImport } from "./liderState.js";
 import { manualGapArgs, runMetlifeRead, runShipments, settleStep } from "./molecules.js";
@@ -185,6 +185,8 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
           return null;
         }
         const fetched = await runAtom(y, A.santanderSession, "full");
+        // Switched off: no session was opened, so the bank's state records none.
+        if (fetched.skipped) return null;
         return { mode: "nightly", outcome: fetched.ok ? "ok" : "failed", note: null };
       }, null)
     : null;
@@ -205,7 +207,10 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
         } else {
           const { mode, reason } = regular.santanderFetch;
           const veto = regular.santanderVeto();
-          if (veto) {
+          const off = atomSwitchedOff(A.santanderSession);
+          if (off) {
+            skipAtom(y, A.santanderSession, "balancePoll", off);
+          } else if (veto) {
             skipAtom(y, A.santanderSession, "balancePoll", `declined — ${veto}`);
             outcome = { mode, outcome: "vetoed", note: veto };
           } else {
@@ -275,7 +280,10 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
   // Its card listing: its own session (with the run, after Santander's unless the bank sessions may
   // overlap). The full run always reads it; the regular one when the server asks.
   const liderFetch = unit("lider-fetch", [], async (y): Promise<LiderRead> => {
-    if (full) return { outcome: await runLiderFetch(y, "nightly", { dryRun: dry, record: o.recordLiderFetch }), read: !dry };
+    if (full) {
+      const outcome = await runLiderFetch(y, "nightly", { dryRun: dry, record: o.recordLiderFetch });
+      return { outcome, read: !dry && atomSwitchedOff(A.liderSession) === null };
+    }
     const r = regular!;
     if (dry) {
       skipAtom(y, A.liderSession, "hourly", "dry run");
@@ -289,6 +297,11 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
     if (veto) {
       skipAtom(y, A.liderSession, "hourly", `declined — ${veto}`);
       return { outcome: { mode: "poll", outcome: "vetoed", note: veto }, read: false };
+    }
+    const off = atomSwitchedOff(A.liderSession);
+    if (off) {
+      skipAtom(y, A.liderSession, "hourly", off);
+      return { outcome: null, read: false };
     }
     y.note(`Lider BCI — ${r.liderFetch.reason}`);
     return { outcome: await runLiderFetch(y, "poll", { dryRun: false, record: o.recordLiderFetch, manual: o.manual }), read: true };

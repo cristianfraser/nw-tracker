@@ -63,7 +63,15 @@ export const STEP_TIMEOUT_EXIT_CODE = 124;
  * `code`: the command's exit status (0 = ok), for a command whose failures say different things.
  * `timedOut`: the runner killed it at its time limit (never `ok`; `code` is {@link STEP_TIMEOUT_EXIT_CODE}).
  */
-export type StepOutcome = { ok: boolean; code: number; timedOut: boolean; result: StepResult; record: IngestRunStep };
+export type StepOutcome = {
+  ok: boolean;
+  code: number;
+  timedOut: boolean;
+  result: StepResult;
+  record: IngestRunStep;
+  /** The step did not run: its source is switched off (`runAtom`). Recorded as a skip, never as a step; `record` is in no report. */
+  skipped?: true;
+};
 
 /** The run log's line for a step a gate left out. */
 export function skipLine(label: string, reason: string): string {

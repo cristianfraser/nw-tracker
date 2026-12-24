@@ -94,8 +94,8 @@ export function liderVeto(state: LiderState, now: Date = new Date(), manual: boo
  * Fetch Lider BCI's listing (staged for {@link runLiderImport}). The daily poll passes
  * `--retry-turnstile`, which retries past the Turnstile latch once a day (never past a rejected
  * clave: the fetcher refuses that one whatever the flag). Returns the fetch's outcome, recorded
- * the moment the site was tried, so a run that dies later still keeps the gap; null in a dry run,
- * which opens no session.
+ * the moment the site was tried, so a run that dies later still keeps the gap; null in a dry run
+ * or with the source switched off, which open no session.
  */
 export async function runLiderFetch(
   x: StepRunner,
@@ -111,6 +111,8 @@ export async function runLiderFetch(
       ? await runAtom(x, ATOMS.liderSession, "daily")
       : // A manual hourly retries past the Turnstile latch (never past a rejected clave: the fetcher refuses that one).
         await runAtom(x, ATOMS.liderSession, "hourly", ...(opts.manual ? ["--retry-turnstile"] : []));
+  // Switched off: the site was not tried, so no attempt is recorded.
+  if (fetched.skipped) return null;
   const outcome: LiderFetchOutcome = fetched.ok
     ? { mode, outcome: "ok", note: null }
     : fetched.code === LIDER_TURNSTILE_EXIT_CODE

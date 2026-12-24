@@ -64,6 +64,7 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
     const reason = o.due.get(id);
     if (reason && !everything) y.note(`${atom.forms[form]?.label ?? id}: ${reason}`);
     const r = await runAtom(y, atom, form, ...extra);
+    // A command its source's switch left out has nothing waiting: it is cleared from the due list like a good run.
     outcomes.push({ atom: id, ok: r.ok });
     return r;
   }

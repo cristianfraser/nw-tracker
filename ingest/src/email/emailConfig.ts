@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
-import { resolveCfraserDir } from "../paths.js";
+import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
 
 const PROVIDERS = {
   gmail: { host: "imap.gmail.com", port: 993, keychain_service: "nw-tracker-gmail" },
@@ -33,7 +33,13 @@ const inboxSchema = z
 
 const configSchema = z.union([z.object({ inboxes: z.array(inboxSchema).min(1) }).strict().transform((c) => c.inboxes), inboxSchema.transform((i) => [i])]);
 
-export type MailInbox = { address: string; provider: "gmail" | "proton"; keychain_service: string; host: string; port: number };
+export type MailProvider = keyof typeof PROVIDERS;
+export type MailInbox = { address: string; provider: MailProvider; keychain_service: string; host: string; port: number };
+
+/** An inbox of a provider with that provider's server and Keychain service. */
+export function mailInboxOf(address: string, provider: MailProvider): MailInbox {
+  return { address, provider, ...PROVIDERS[provider] };
+}
 
 export function mailInboxesConfigPath(): string {
   return path.join(resolveCfraserDir(), "email-fetch.json");
@@ -55,4 +61,22 @@ export function loadMailInboxes(): MailInbox[] {
   const twice = inboxes.find((a, i) => inboxes.findIndex((b) => b.address.toLowerCase() === a.address.toLowerCase()) !== i);
   if (twice) throw new Error(`${file} lists ${twice.address} twice`);
   return inboxes;
+}
+
+/** Write the inboxes in the list form, each with only what differs from its provider's defaults; what was written must load. */
+export function saveMailInboxes(inboxes: readonly MailInbox[]): void {
+  const file = mailInboxesConfigPath();
+  const entries = inboxes.map((inbox) => {
+    const defaults = PROVIDERS[inbox.provider];
+    return {
+      address: inbox.address,
+      provider: inbox.provider,
+      ...(inbox.keychain_service !== defaults.keychain_service ? { keychain_service: inbox.keychain_service } : {}),
+      ...(inbox.host !== defaults.host ? { host: inbox.host } : {}),
+      ...(inbox.port !== defaults.port ? { port: inbox.port } : {}),
+    };
+  });
+  ensureDir(path.dirname(file));
+  writeFileAtomic(file, `${JSON.stringify({ inboxes: entries }, null, 2)}\n`);
+  loadMailInboxes();
 }
