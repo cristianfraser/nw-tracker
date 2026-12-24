@@ -3,7 +3,6 @@ import express from "express";
 import { fxBidAskGapsByYear, listFxBidAskGaps, upsertManualFxBidAskRow } from "../fxBidAskGaps.js";
 import { getRatesGlancePayload } from "../ratesPage.js";
 import { db } from "../db.js";
-import { enterManualObservado } from "../bcentralObservado.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { getMarketSeriesPayload } from "../marketSeries.js";
 import { getMarketTickerPayload } from "../marketTicker.js";
@@ -23,7 +22,6 @@ import { ensureCacheFresh, publishLiveInputChange } from "../cacheRegistry.js";
 import {
   fxBidAskUpsertSchema,
   fxUpsertSchema,
-  observadoManualSchema,
   watchlistAddSchema,
   watchlistRowPatchSchema,
 } from "nw-tracker-contracts/requests/market";
@@ -78,13 +76,6 @@ app.post("/api/fx", writeHandler((req, res) => {
     `INSERT INTO fx_daily (date, clp_per_usd) VALUES (?, ?)
      ON CONFLICT(date) DO UPDATE SET clp_per_usd = excluded.clp_per_usd`
   ).run(date, clp_per_usd);
-  res.json({ ok: true });
-}));
-
-/** One day's dólar observado entered by hand, for a day with no row: body { date, clp_per_usd }. */
-app.post("/api/fx/observado/manual", writeHandler((req, res) => {
-  const { date, clp_per_usd } = parseBody(observadoManualSchema, req);
-  enterManualObservado(date, clp_per_usd, chileCalendarTodayYmd());
   res.json({ ok: true });
 }));
 

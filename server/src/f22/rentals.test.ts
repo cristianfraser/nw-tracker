@@ -72,13 +72,13 @@ describe("rents in the F22 draft", () => {
     ).run();
     db.prepare(`DELETE FROM expense_accounts WHERE slug LIKE 'vitest_rent_%'`).run();
     db.prepare(`DELETE FROM sii_informed_dj WHERE source_file = ?`).run(NOTE);
-    db.prepare(`DELETE FROM fx_daily_bcentral WHERE date IN (?, ?)`).run(TODAY, `${DJ_YEAR}-12-31`);
+    db.prepare(`DELETE FROM fx_daily_bcentral WHERE date IN (?, ?)`).run(TODAY, `${DJ_YEAR + 1}-01-02`);
   };
 
   beforeAll(() => {
     cleanup();
     // The year-end dólar observado the draft reads (synthetic far years: none stored).
-    for (const d of [TODAY, `${DJ_YEAR}-12-31`]) {
+    for (const d of [TODAY, `${DJ_YEAR + 1}-01-02`]) {
       db.prepare(`INSERT INTO fx_daily_bcentral (date, clp_per_usd) VALUES (?, 900)`).run(d);
     }
     createRealEstatePlace({ slug: "vitest_rent_centro", label: "Centro", dfl2: { dfl2: true, builtM2: 55, receptionYear: 2019 } });

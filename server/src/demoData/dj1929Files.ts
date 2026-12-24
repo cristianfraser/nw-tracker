@@ -4,10 +4,9 @@
  * receiver (`applyBrokerDj1929File`), which holds it to the app's own rows.
  *
  * The broker computes from the same facts the app does — the units it holds on 31 December, each
- * sale's result, each dividend's gross and withholding — but converts on its own basis, the way
- * Fintual's files do: the first dólar observado of January (not the F22's 31-December one),
- * each dividend converted and rounded on its own. So the page shows an agreeing comparison with
- * its basis note («the broker's rate of <date>»). Its interest row (operación 11) names the payer
+ * sale's result, each dividend's gross and withholding, at the same closing dólar observado — but
+ * converts and rounds each dividend on its own, the way Fintual's files do. So the page shows an
+ * agreeing comparison. Its interest row (operación 11) names the payer
  * the generator declared (`declareDemoInterestPayers`) and sums each credit rounded on its own. Only closed resident years the app builds get a
  * file (a blocked year's comparison would have nothing to hold it to).
  */
@@ -24,10 +23,6 @@ import { isForeignInterestPayerForChile } from "../f22/foreignIncome.js";
 import { DEMO_US_BANK_ISSUER, loadAccountPayers } from "../taxFacts/payers.js";
 import type { Ymd } from "./person.js";
 
-const stmtFirstJanuaryRate = db.prepare(
-  `SELECT date, clp_per_usd AS clp FROM fx_daily_bcentral WHERE date >= ? ORDER BY date LIMIT 1`
-);
-
 const stmtRedate = db.prepare(`UPDATE broker_dj1929_files SET received_at = ? WHERE broker = ? AND tax_year = ?`);
 
 /** The broker's file rows for one year, from the app's rows at that broker; null when the app has none there. */
@@ -38,8 +33,7 @@ function brokerFileRows(broker: string, taxYear: number, today: Ymd): Dj1929CsvR
   const rows = app.rows.get(broker) ?? [];
   const interest = app.interest.get(broker);
   if (rows.length === 0 && !interest) return null;
-  const rate = stmtFirstJanuaryRate.get(`${draft.incomeYear + 1}-01-01`) as { date: string; clp: number } | undefined;
-  if (!rate) throw new Error(`demo DJ 1929 AT${taxYear}: no dólar observado in January ${draft.incomeYear + 1}`);
+  const rate = app.yearEndRate;
   const out: Dj1929CsvRow[] = [];
   for (const r of rows) {
     if (r.units > 0 || r.gainsClp > 0 || r.lossesClp > 0) {

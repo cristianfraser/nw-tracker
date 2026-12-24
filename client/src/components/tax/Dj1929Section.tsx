@@ -1,4 +1,3 @@
-import { YearEndObservadoWarning } from "../rates/YearEndObservadoWarning";
 import { useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -119,7 +118,6 @@ function Dj1929Body({ data }: { data: Dj1929Payload }) {
         {t("taxReturn.dj1929.intro", { date: data.valued_on ?? "", rate: formatPesosPerDollar(data.year_end_observado) })}
       </p>
       {data.provisional ? <p className={styles.notice}>{t("taxReturn.dj1929.provisional")}</p> : null}
-      <YearEndObservadoWarning substitutions={data.year_end_observado_substitution ? [data.year_end_observado_substitution] : []} />
       {assets.length === 0 ? (
         data.rows.length === 0 ? <p className={styles.notice}>{t("taxReturn.dj1929.empty", { year: data.income_year })}</p> : null
       ) : (

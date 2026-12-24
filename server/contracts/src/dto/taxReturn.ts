@@ -1,5 +1,4 @@
 /** GET /api/tax-return — the local Formulario 22 (server: f22/payload.ts). */
-import type { ObservadoSubstitution } from "./core.js";
 
 export type TaxReturnRowSection =
   | "income"
@@ -227,12 +226,12 @@ export type TaxReturnRentals = {
  */
 export type TaxReturnForeignIncome = {
   salary: {
-    /** The year is open: the latest observado stood in for the year end's. */
+    /** The year's closing observado is not published yet: the latest one is used. */
     provisional: boolean;
     stubs: number;
     /** Gross pay, dollars (nothing deducted: FICA is not a Chilean-law contribution, Circular 31/2021). */
     income_usd: number; // convention-ok: the foreign document's own dollars, stated beside the F22 pesos
-    /** The same in pesos at the 31-December observado (art. 41 A N°7 letra a), no reajuste). */
+    /** The same in pesos at the year-end observado (art. 41 A N°7 letra a), no reajuste). */
     gross_clp: number; // convention-ok: an F22 figure is stated in pesos by law
     /** The 1040's line 24 (total tax): the filed return's, or the draft's. */
     us_tax_usd: number; // convention-ok: the foreign document's own dollars, stated beside the F22 pesos
@@ -250,7 +249,7 @@ export type TaxReturnForeignIncome = {
   interest: {
     lines: { date: string; account_name: string; usd: number }[];
     usd: number;
-    /** At the 31-December observado, in 1104. */
+    /** At the year-end observado, in 1104. */
     clp: number;
   };
 };
@@ -360,8 +359,6 @@ export type TaxReturnResponse = {
     retention_clp: number; // convention-ok: an F22 figure is stated in pesos by law
   } | null;
   year_end_observado: number;
-  /** Set while the year-end rate is a stand-in for a day the series does not hold. */
-  year_end_observado_substitution: ObservadoSubstitution | null;
   /** How the filed form was settled: its refund or payment against the linked bank movements. */
   settlement: {
     expected: { kind: "refund" | "payment"; amount: number } | null;
@@ -896,7 +893,7 @@ export type Dj1929BrokerComparison = {
 export type Dj1929Payload = {
   tax_year: number;
   income_year: number;
-  /** The income year is open: valued today at the latest observado; no file is offered. */
+  /** The year's closing observado is not published yet: the latest one is used, and no file is offered. */
   provisional: boolean;
   /** `blocked`: a fact the owner sets is missing (`problems`); no rows until it is. */
   status: "built" | "blocked" | "not_required" | "not_built";
@@ -906,8 +903,6 @@ export type Dj1929Payload = {
   valued_on: string | null;
   /** The F22's year-end observado, every peso figure's rate. */
   year_end_observado: number;
-  /** Set while that rate is a stand-in for a day the series does not hold. */
-  year_end_observado_substitution: ObservadoSubstitution | null;
   /** Asset rows (13) first, then dividend rows (10), each by ticker, then interest rows (11) by payer key. */
   rows: (Dj1929AssetRow | Dj1929DividendRow | Dj1929InterestRow)[];
   totals: { value_dec31_clp: number; gains_clp: number; losses_clp: number; dividends_clp: number; tax_paid_clp: number; interest_clp: number } | null; // convention-ok: a DJ 1929 figure is stated in pesos by law

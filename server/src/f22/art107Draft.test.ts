@@ -79,7 +79,7 @@ describe("art. 107 fund on the F22 draft", () => {
     }
     insertedUtm = db.prepare(`INSERT OR IGNORE INTO utm_daily (date, utm_clp) VALUES ('2024-12-01', 70000)`).run().changes > 0;
     insertedObservado =
-      db.prepare(`INSERT OR IGNORE INTO fx_daily_bcentral (date, clp_per_usd) VALUES ('2024-12-31', 950)`).run().changes > 0;
+      db.prepare(`INSERT OR IGNORE INTO fx_daily_bcentral (date, clp_per_usd) VALUES ('2025-01-02', 950)`).run().changes > 0;
 
     const dj = db.prepare(`INSERT INTO sii_informed_dj (tax_year, dj_code, field, value, source_file) VALUES (?, ?, ?, ?, ?)`);
     dj.run(TAX_YEAR, 1922, DJ1922_M, "300.000", NOTE);
@@ -94,7 +94,7 @@ describe("art. 107 fund on the F22 draft", () => {
     const ipc = db.prepare(`DELETE FROM ipc_official_monthly WHERE month = ?`);
     for (const month of insertedIpc) ipc.run(month);
     if (insertedUtm) db.prepare(`DELETE FROM utm_daily WHERE date = '2024-12-01'`).run();
-    if (insertedObservado) db.prepare(`DELETE FROM fx_daily_bcentral WHERE date = '2024-12-31'`).run();
+    if (insertedObservado) db.prepare(`DELETE FROM fx_daily_bcentral WHERE date = '2025-01-02'`).run();
   });
 
   // FIFO: the sale takes all 1.000 of the first lot ($1.000.000) and 200 of the second ($240.000).

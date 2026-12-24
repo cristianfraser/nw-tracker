@@ -18,7 +18,7 @@ import type { OfficialIpcLookup } from "./siiOfficialIpc.js";
 describe("euro cash lots", () => {
   const NOTE = "vitest-eur-lots";
   const created: { account_id: number; asset_group_id: number; created_leaf_bucket: boolean }[] = [];
-  const days = { buy: "2098-03-02", pay: "2098-03-09", back: "2098-03-16" };
+  const days = { buy: "2098-03-03", pay: "2098-03-10", back: "2098-03-17" };
   const EUR_OBSERVADO: [string, number][] = [
     [days.buy, 1000],
     [days.pay, 1040],
@@ -77,7 +77,7 @@ describe("euro cash lots", () => {
 
   it("reads the euro observado from eur_daily and refuses a currency the Banco Central does not publish", () => {
     expect(observadoClpOnOrBefore("eur", days.pay)).toBe(1040);
-    expect(observadoClpOnOrBefore("eur", "2098-03-10")).toBe(1040);
+    expect(observadoClpOnOrBefore("eur", "2098-03-18")).toBe(1020);
     expect(() => observadoClpOnOrBefore("gbp", days.pay)).toThrow(/publishes no observado for GBP/);
   });
 

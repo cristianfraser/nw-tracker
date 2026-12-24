@@ -8,11 +8,10 @@
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { SPANISH_MONTH_NAMES } from "nw-tracker-contracts";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { enterManualObservado } from "./bcentralObservado.js";
 import type { ChileWallClock } from "./chileDate.js";
 import { db } from "./db.js";
 import { staleSyncSources } from "./globalSyncStale.js";
-import { storedObservadoOn, writeOfficialObservadoRows } from "./sbifSyncDb.js";
+import { writeOfficialObservadoRows } from "./sbifSyncDb.js";
 import { isSiiObservadoStale, parseSiiObservadoPage, syncSiiObservado } from "./siiObservadoSync.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 
@@ -141,8 +140,7 @@ describe("syncSiiObservado", () => {
     const result = await syncSiiObservado(NOW, null, { dryRun: false });
     const stored = rows();
     expect(stored.map((r) => r.date)).toEqual(publishedDays("2013-01-01", "2014-03-14"));
-    expect(storedObservadoOn("2013-12-31")).toBeNull();
-    expect(result).toEqual({ added: stored.length, newest: { date: "2014-03-14", clpPerUsd: rateOf("2014-03-14") }, replacedManual: [] });
+    expect(result).toEqual({ added: stored.length, newest: { date: "2014-03-14", clpPerUsd: rateOf("2014-03-14") } });
     expect(sources()).toEqual({ sii: stored.length });
     expect(requested).toEqual([2013, 2014]);
   });
@@ -188,42 +186,13 @@ describe("syncSiiObservado", () => {
   });
 });
 
-describe("a day entered by hand", () => {
-  beforeEach(async () => {
-    serve(PAGES);
-    await syncSiiObservado(NOW, null, { dryRun: false });
-  });
-
-  it("is stored as manual, only on a day with no row and never after today", () => {
-    enterManualObservado("2013-12-31", 530.5, NOW.ymd);
-    expect(storedObservadoOn("2013-12-31")).toEqual({ clpPerUsd: 530.5, source: "manual" });
-    expect(() => enterManualObservado("2013-12-31", 531, NOW.ymd)).toThrow(/already stored \(530.5\)/);
-    expect(() => enterManualObservado("2013-12-30", 531, NOW.ymd)).toThrow(/already stored/);
-    expect(() => enterManualObservado("2014-03-15", 531, NOW.ymd)).toThrow(/after today/);
-    expect(() => enterManualObservado("2013-02-30", 531, NOW.ymd)).toThrow(/not a calendar day/);
-  });
-
-  it("gives way to Banco Central's value for the day, and the write says which day it replaced", () => {
-    enterManualObservado("2013-12-31", 530.5, NOW.ymd);
-    const result = writeOfficialObservadoRows([{ date: "2013-12-31", clpPerUsd: 529.9 }], "bcentral", false);
-    expect(result).toEqual({ written: 1, replacedManual: [{ date: "2013-12-31", manualClp: 530.5, officialClp: 529.9 }] });
-    expect(storedObservadoOn("2013-12-31")).toEqual({ clpPerUsd: 529.9, source: "bcentral" });
-  });
-
-  it("that the official source confirms becomes the official source's, with nothing to report", () => {
-    enterManualObservado("2013-12-31", 530.5, NOW.ymd);
-    expect(writeOfficialObservadoRows([{ date: "2013-12-31", clpPerUsd: 530.5 }], "bcentral", false).replacedManual).toEqual([]);
-    expect(storedObservadoOn("2013-12-31")?.source).toBe("bcentral");
-  });
-});
-
 describe("Banco Central's writer over the SII's rows", () => {
   it("keeps a day both agree on as the SII's, and throws on one it states differently", async () => {
     serve(PAGES);
     await syncSiiObservado(NOW, null, { dryRun: false });
     const before = rows();
-    expect(writeOfficialObservadoRows([{ date: "2014-03-14", clpPerUsd: rateOf("2014-03-14") }], "bcentral", false).written).toBe(1);
-    expect(storedObservadoOn("2014-03-14")?.source).toBe("sii");
+    expect(writeOfficialObservadoRows([{ date: "2014-03-14", clpPerUsd: rateOf("2014-03-14") }], "bcentral", false)).toBe(1);
+    expect(sources()).toEqual({ sii: before.length });
     expect(() =>
       writeOfficialObservadoRows(
         [

@@ -28,9 +28,16 @@ paths:
   `docs/wealth-percentile-data-refresh.md`, which also says what to generalize before adding a newer anchor.
 - **UBS editions are not comparable.** Medians never mix across them: bridge or reconstructed years stay flagged.
 - **The page compares at the Banco Central's year-end observado,** not the app's usual `fx_daily`, because UBS uses
-  official end-of-period rates. A closed year without its 31 December row uses the last one before it and flags it.
+  official end-of-period rates.
 
 ## Tax return (/tax-return)
+
+**The year-end dólar observado** (`observadoRule.ts`)
+
+- **A year closes at the first observado of the next January,** which is what the SII prints as «31.12». Only
+  `dollarObservadoAtYearEnd` reads it. No source publishes 31 December, so a stored row of that day is never official
+  and never preferred.
+- **Until that row is out the year is provisional,** although 31 December has passed: no DJ 1929 file is offered.
 
 **Facts and law** (`server/src/taxFacts/`, `server/src/f22/`, `legalParameters.ts`, `siiOfficialIpc.ts`)
 
@@ -70,7 +77,7 @@ paths:
 - **DJ 1922's section B4 credit (610) is not read;** a DJ that informs one throws.
 - **Foreign-currency lots are FIFO or LIFO, never average** (Oficio 233/2018), priced at the Banco Central's
   observado, never a market rate. Crypto lots default to weighted average, commissions excluded from cost.
-- **A US salary is code 1030: gross less US income tax only,** at the 31-December observado with no IPC reajuste.
+- **A US salary is code 1030: gross less US income tax only,** at the year-end observado with no IPC reajuste.
   Social Security, Medicare, 401(k), HSA and premiums stay in. A US salary before the treaty year throws.
 - **Code 746 is a Chilean company's pass-through credit, never drafted.** A person's own foreign dividends are
   1104 / 748 / 1018.

@@ -166,7 +166,6 @@ import {
   maxUtmMonthParts,
   upsertEurRows,
   writeOfficialObservadoRows,
-  type ReplacedManualObservado,
   upsertUfRows,
   upsertUtmRows,
   writeVerifiedIpcDivisionRows,
@@ -724,30 +723,11 @@ function pushBcentralFxStepNote(
   });
 }
 
-/** A day typed in by hand that the official source now publishes with another value: the run says it replaced it. */
-function pushReplacedManualObservado(
-  changes: SyncFieldChange[],
-  group: "sbif_usd" | "sii_observado",
-  label: string,
-  replaced: readonly ReplacedManualObservado[]
-): void {
-  for (const r of replaced) {
-    changes.push({
-      group,
-      label: `${label}: replaced the value entered by hand`,
-      oldValue: formatSyncFxRate(r.manualClp),
-      newValue: formatSyncFxRate(r.officialClp),
-      oldDate: r.date,
-      newDate: r.date,
-    });
-  }
-}
-
 /** `sii_observado`: the dólar observado from the SII's table, on an install with no Banco Central account. */
 async function runSiiObservado(cl: ChileWallClock, state: GlobalSyncStateFile, changes: SyncFieldChange[]): Promise<void> {
   const before = maxFxBcentralDateOnOrBefore(cl.ymd);
   const beforeClp = before == null ? null : fxBcentralClpPerUsdAt(before);
-  const { added, newest, replacedManual } = await syncSiiObservado(cl, before, { dryRun: syncDryRun });
+  const { added, newest } = await syncSiiObservado(cl, before, { dryRun: syncDryRun });
   if (added > 0 && newest && newest.date !== before) {
     changes.push({
       group: "sii_observado",
@@ -758,7 +738,6 @@ async function runSiiObservado(cl: ChileWallClock, state: GlobalSyncStateFile, c
       newDate: newest.date,
     });
   }
-  pushReplacedManualObservado(changes, "sii_observado", "SII dólar observado", replacedManual);
   // The table can trail the day due: `isSiiObservadoStale` asks again only after a while.
   if (!syncDryRun) state.siiObservadoLastCheckedAt = new Date().toISOString();
   console.log(`sync: SII dólar observado — ${added} new day(s), through ${newest?.date ?? "none"} (${syncDryRun ? "dry-run" : "ok"})`);
@@ -790,12 +769,11 @@ async function runSbifUsd(
       throw e;
     }
   }
-  const { written: fxN, replacedManual } = writeOfficialObservadoRows(
+  const fxN = writeOfficialObservadoRows(
     fxRows.filter((r) => r.date >= anchor && r.date <= cl.ymd),
     "bcentral",
     syncDryRun
   );
-  pushReplacedManualObservado(changes, "sbif_usd", "BCentral USD", replacedManual);
   if (fxN > 0) {
     const newest = fxRows[fxRows.length - 1];
     const newUsdClp = newest?.clpPerUsd ?? fxBcentralClpPerUsdOnOrBefore(newest?.date ?? lastFx);

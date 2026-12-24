@@ -43,7 +43,9 @@ describe("buildWealthPercentilePayload (synthetic DB)", () => {
       expect(row.as_of_date.startsWith(String(row.year))).toBe(true);
       expect(row.distribution_year).toBe(Math.min(row.year, maxWealthDistributionYear()));
       expect(row.fx_clp_per_usd).toBeGreaterThan(0);
-      expect(row.fx_date <= row.as_of_date).toBe(true);
+      // A closed year converts at the next January's first observado, today's row at the latest one.
+      if (row.year < currentYear) expect(row.fx_date).toMatch(new RegExp(`^${row.year + 1}-01-0[2-5]$`));
+      else expect(row.fx_date <= row.as_of_date).toBe(true);
       // Financial NW excludes the real-estate bucket, so it never exceeds the total.
       expect(row.fin_net_worth).toBeLessThanOrEqual(row.net_worth);
       expect(row.clp_per_unit).toBe(1);
@@ -158,7 +160,6 @@ describe("wealth percentile headline and country order", () => {
     as_of_date: "2030-06-01",
     distribution_year: 2029,
     fx_clp_per_usd: 900,
-    fx_substitution: null,
     fx_date: "2030-06-01",
     interpolated: false,
     reconstructed: false,

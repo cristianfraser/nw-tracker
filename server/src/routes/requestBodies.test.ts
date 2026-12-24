@@ -181,14 +181,6 @@ describe("market routes", () => {
       status: 400,
       json: { error: "positive clp_per_usd required" },
     });
-    expect(await call("POST", "/api/fx/observado/manual", { date: "31-12-2030", clp_per_usd: 900 })).toEqual({
-      status: 400,
-      json: { error: "date must be YYYY-MM-DD" },
-    });
-    expect(await call("POST", "/api/fx/observado/manual", { date: "2999-12-31", clp_per_usd: 900 })).toEqual({
-      status: 400,
-      json: { error: "2999-12-31 is after today" },
-    });
     expect(await call("POST", "/api/fx/bid-ask", { date: "2031-01-02", buy_clp_per_usd: 900, sell_clp_per_usd: 910 })).toEqual({
       status: 400,
       json: { error: "buy_clp_per_usd must be >= sell_clp_per_usd" },
