@@ -28,7 +28,7 @@ paths:
   `docs/wealth-percentile-data-refresh.md`, which also says what to generalize before adding a newer anchor.
 - **UBS editions are not comparable.** Medians never mix across them: bridge or reconstructed years stay flagged.
 - **The page compares at the Banco Central's year-end observado,** not the app's usual `fx_daily`, because UBS uses
-  official end-of-period rates. It fails without that row.
+  official end-of-period rates. A closed year without its 31 December row uses the last one before it and flags it.
 
 ## Tax return (/tax-return)
 
