@@ -2,7 +2,7 @@
  * The Banco Central's observado for a foreign currency, in pesos per unit: what the SII converts a
  * persona natural's foreign-currency purchases and sales at («según el tipo de cambio observado de
  * la moneda que se trate, publicado por el Banco Central», Oficio 2573/2022; Oficio 233/2018 for
- * the dollar). The dollar's is `fx_daily_bcentral` (synced by `sbif_usd`), the euro's `eur_daily`
+ * the dollar). The dollar's is `fx_daily_bcentral` (synced by `sbif_usd`, or by `sii_observado` from the SII's table without a Banco Central account), the euro's `eur_daily`
  * (Banco Central's euro, synced by `sbif_eur`). A currency the Banco Central does not publish
  * here throws, naming it — never a market rate in its place.
  */
@@ -17,7 +17,7 @@ import { requireRateSeriesSynced } from "./seriesNotSynced.js";
 export const OBSERVADO_MAX_CARRY_DAYS = 7;
 
 const OBSERVADO_SERIES: Readonly<Record<string, { table: string; column: string; sync: string; name: string }>> = {
-  usd: { table: "fx_daily_bcentral", column: "clp_per_usd", sync: "sbif_usd", name: "dólar observado" },
+  usd: { table: "fx_daily_bcentral", column: "clp_per_usd", sync: "sbif_usd or sii_observado", name: "dólar observado" },
   eur: { table: "eur_daily", column: "clp_per_eur", sync: "sbif_eur", name: "euro observado" },
 };
 

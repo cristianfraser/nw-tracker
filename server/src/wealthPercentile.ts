@@ -240,12 +240,12 @@ export function buildWealthPercentilePayload(unit: DisplayUnitCode = "clp"): Wea
     if (!fxRow) {
       requireRateSeriesSynced("observado_usd");
       throw new Error(
-        `wealthPercentile: no fx_daily_bcentral row on or before ${asOfYmd} — run the sbif_usd sync/backfill`
+        `wealthPercentile: no fx_daily_bcentral row on or before ${asOfYmd} — sync the dólar observado (sbif_usd or sii_observado)`
       );
     }
     if (fxRow.date < addDaysIso(asOfYmd, -FX_MAX_LOOKBACK_DAYS)) {
       throw new Error(
-        `wealthPercentile: fx_daily_bcentral row for ${asOfYmd} is stale (${fxRow.date}) — run the sbif_usd sync/backfill`
+        `wealthPercentile: fx_daily_bcentral row for ${asOfYmd} is stale (${fxRow.date}) — sync the dólar observado (sbif_usd or sii_observado)`
       );
     }
 
