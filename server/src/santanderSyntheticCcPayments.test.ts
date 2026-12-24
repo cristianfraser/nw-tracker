@@ -558,4 +558,50 @@ describe("a receipt with no debit on file", () => {
     expect(receive(account("demand_deposit"), "2026-08-25", "7781")).toMatchObject({ status: "synthesized" });
     expect(payments()).toHaveLength(2);
   }));
+
+  it("two equal payments days apart and one payment line on the statement: the line holds one, the other is planted", inRollback(() => {
+    /** A card whose statement on file prints a payment line on each of `days`. */
+    const cardBilling = (last4: string, days: string[]): number => {
+      const card = createTempCardMaster({ issuer: "santander", last4, key: `vitest-one-line-${last4}` });
+      const st = Number(
+        db
+          .prepare(
+            `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, card_last4, layout, currency)
+             VALUES (?, 'A', ?, '20/08/2026', '21/07/2026', '20/08/2026', ?, 'compact', 'clp')`
+          )
+          .run(card, `vitest-one-line ${last4}.pdf`, last4).lastInsertRowid
+      );
+      const line = db.prepare(
+        `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key)
+         VALUES (?, ?, ?, ?, 'clp', 0, ?)`
+      );
+      days.forEach((day, i) => line.run(st, `${day.slice(8)}/${day.slice(5, 7)}/${day.slice(0, 4)}`, "MONTO CANCELADO", -AMOUNT, `vitest-one-line|${last4}|${i}`));
+      line.run(st, "07/08/2026", "COMERCIO VITEST", 5_000, `vitest-one-line|${last4}|compra`);
+      importStatementOnFile(card, [st]);
+      return card;
+    };
+    const paymentLines = (card: number) =>
+      (
+        db
+          .prepare(
+            `SELECT l.merchant FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
+             WHERE s.account_id = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} = ? ORDER BY l.id`
+          )
+          .all(card, -AMOUNT) as { merchant: string }[]
+      ).map((l) => l.merchant);
+    const [first, second] = [account("checking"), account("demand_deposit")];
+
+    // One line, dated 08-06: both payments are within its days, and it is one payment.
+    const one = cardBilling("7787", [PAID_ON]);
+    expect(receive(first, PAID_ON, "7787")).toMatchObject({ status: "synthesized" });
+    expect(paymentLines(one)).toEqual(["MONTO CANCELADO"]);
+    expect(receive(second, "2026-08-04", "7787")).toMatchObject({ status: "synthesized" });
+    expect(paymentLines(one)).toEqual(["MONTO CANCELADO", "PAGO"]);
+
+    // Two lines: each payment has its own, and nothing is planted.
+    const two = cardBilling("7788", ["2026-08-04", PAID_ON]);
+    expect(receive(first, "2026-08-05", "7788")).toMatchObject({ status: "synthesized" });
+    expect(receive(second, "2026-08-03", "7788")).toMatchObject({ status: "synthesized" });
+    expect(paymentLines(two)).toEqual(["MONTO CANCELADO", "MONTO CANCELADO"]);
+  }));
 });

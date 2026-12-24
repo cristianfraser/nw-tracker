@@ -533,7 +533,9 @@ paths:
   posting day, which the cartola checks read. A listing row dated after today is therefore correct data: the decoder sends
   the bank's date as it is, and the server alone decides the stored day (`bank_account.movements`).
 - **The receipt's planted card line is byte-identical to the feed's row**, so the two pair by key; a test holds both
-  builders together. A payment a statement on file already bills plants nothing. Any other planted payment is restated by
+  builders together. A payment a statement on file already bills plants nothing; a statement line holds
+  one payment, so the card's other payments of that money take their lines first (pass 3c, by the transfers into the
+  card). Any other planted payment is restated by
   currency, amount and day, never by wording (`ccPlantedPayments.ts`), and an ambiguous one pairs nothing.
 - **A payment with no receipt mail** (a branch, the dollar account) is entered with `npm run cc:manual-payment -w nw-tracker-ingest -- --from=<id> --card=<id> --amount=<n> --currency=clp|usd --date=YYYY-MM-DD [--transfer=<movement id>]`. Running it twice changes nothing.
 - **An assumed payment the bank does not confirm in time fails its check**: five business days for one entered by hand;

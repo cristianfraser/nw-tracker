@@ -28,7 +28,8 @@
  *     cut, a pending authorization's short name on its day), the same listing type first, then any
  *     type; nearest day first; then a peso row a statement line already holds (same day, amount and
  *     merchant: the old fuzzy duplicate) is a `statement_line` skip, and so is a planted payment whose
- *     payment line a statement on file already holds, under any wording;
+ *     payment line a statement on file already holds, under any wording (one line, one payment: the
+ *     card's other payments of that money take their lines first);
  *  4. a planted charge's later listing (`planted_charge` skip; the planted line stays as planted), a
  *     standing annulment the row re-lists (the row is inserted and settles it), a cuota plan on
  *     file whose facts the row repeats (`plan_on_file` skip; only a plan whose own line no row of this
@@ -137,6 +138,9 @@ export type ListingRecurringFacts = { merchant: string | null; currency: string;
 /** A standing annulment (`cc_annulled_purchases`) a row may re-list. */
 export type ListingPlanAnnulment = { id: number; currency: string; amount: number; merchant: string; purchase_date: string };
 
+/** A payment of the card the app knows: what was paid (positive, in the debt's currency) and when. */
+export type ListingPlanPayment = { currency: string; amount: number; paid_on: string };
+
 export type ListingLinePlanInput = {
   account_id: number;
   /** The listing's rows, in print order. */
@@ -151,6 +155,11 @@ export type ListingLinePlanInput = {
   window_days: number;
   /** A planted charge's later listing: days after the planted day. */
   planted_window: { daysBefore: number; daysAfter: number };
+  /**
+   * The card's other payments on file of the money a row being planted pays (pass 3c): each already
+   * has, or will have, a payment line of its own, so a statement line it fits is not the row's.
+   */
+  other_payments: readonly ListingPlanPayment[];
   /** A hand paste: a row cut at 15 characters never restates a line holding the full name. */
   paste: boolean;
   /**
@@ -455,17 +464,27 @@ export function planListingLines(input: ListingLinePlanInput): ListingLinePlan {
 
   // 3c. A payment being planted that a statement on file already bills (it arrived before the receipt
   // or the hand entry): the same rule that settles a planted line when the statement comes after.
-  for (const r of input.rows) {
-    if (input.restates || !fuzzyFree(r) || r.role !== "credit" || !r.payment_like) continue;
-    const planted = { currency: r.currency, amount: -r.amount, paid_on: r.date };
-    const hit = input.lines
-      .filter(
-        (l) =>
-          l.source === "statement" && l.role === "credit" && !claimed.has(l.id) && l.date != null && isPaymentLikeCreditMerchant(l.merchant) &&
-          plantedPaymentFits(planted, { currency: l.currency, amount: -l.amount, date: l.date })
-      )
-      .sort((a, b) => a.date!.localeCompare(b.date!) || a.id - b.id)[0];
-    if (hit) skip(r, "statement_line", hit.id);
+  // A payment line is one payment: the card's other payments of that money take theirs first, in
+  // payment order (a line still in a listing bucket before a statement's), and a row takes a
+  // statement line only among those left.
+  const paymentLineFits = (l: ListingPlanFileLine, p: ListingPlanPayment): boolean =>
+    !claimed.has(l.id) && l.date != null && (l.role === "planted_payment" || (l.role === "credit" && isPaymentLikeCreditMerchant(l.merchant))) &&
+    plantedPaymentFits(p, { currency: l.currency, amount: -l.amount, date: l.date });
+  const earliestPaymentLine = (p: ListingPlanPayment, taken: ReadonlySet<number>, sources: readonly ListingPlanFileLine["source"][]) =>
+    input.lines
+      .filter((l) => !taken.has(l.id) && sources.includes(l.source) && paymentLineFits(l, p))
+      .sort((a, b) => sources.indexOf(a.source) - sources.indexOf(b.source) || a.date!.localeCompare(b.date!) || a.id - b.id)[0];
+  const plantedRows = input.rows.filter((r) => !input.restates && fuzzyFree(r) && r.role === "credit" && r.payment_like);
+  if (plantedRows.length > 0) {
+    const heldByOthers = new Set<number>();
+    for (const p of [...input.other_payments].sort((a, b) => a.paid_on.localeCompare(b.paid_on))) {
+      const line = earliestPaymentLine(p, heldByOthers, ["listing", "statement"]);
+      if (line) heldByOthers.add(line.id);
+    }
+    for (const r of plantedRows) {
+      const hit = earliestPaymentLine({ currency: r.currency, amount: -r.amount, paid_on: r.date }, heldByOthers, ["statement"]);
+      if (hit) skip(r, "statement_line", hit.id);
+    }
   }
 
   // 4a. A planted charge's later listing: the planted line is the purchase (it stays as planted).
