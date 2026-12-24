@@ -16,7 +16,7 @@ import { z } from "zod";
 import { normalizeRut, rutVerifierHolds } from "nw-tracker-contracts/formats/identifiers";
 import { loadMailInboxes, mailInboxesConfigPath, mailInboxOf, saveMailInboxes, type MailInbox, type MailProvider } from "../email/emailConfig.js";
 import { FINTUAL_KEYCHAIN_SERVICE } from "../fintual/session.js";
-import type { KeychainStore } from "../keychain.js";
+import { keychainSecretProblem, type KeychainStore } from "../keychain.js";
 import { fetchFileText, fetchKeychainService, writeFetchFile, type FetchFileName } from "./fetchFiles.js";
 import { loadSetupConfig, saveSetupConfig, type SetupConfig, type SourceId } from "./setupConfig.js";
 import { TerminalClosedError, type Terminal } from "./terminal.js";
@@ -83,11 +83,17 @@ async function askText(t: Terminal, question: string, current: string | null, pr
   }
 }
 
-async function askSecret(t: Terminal, question: string): Promise<string> {
+/** A typed secret the Keychain can keep. `clean` takes out what is not part of it, before it is judged. */
+async function askSecret(t: Terminal, question: string, clean: (typed: string) => string = (typed) => typed): Promise<string> {
   for (;;) {
-    const secret = await t.askSecret(`${question} (nothing shows while you type): `);
-    if (secret !== "") return secret;
-    t.say("Nothing was typed.");
+    const secret = clean(await t.askSecret(`${question} (nothing shows while you type): `));
+    if (secret === "") {
+      t.say("Nothing was typed.");
+      continue;
+    }
+    const problem = keychainSecretProblem(secret);
+    if (problem === null) return secret;
+    t.say(`This password cannot be stored: ${problem}. Type it again, or press Ctrl-C, change it at the site and run setup again.`);
   }
 }
 
@@ -165,9 +171,9 @@ async function setInboxPassword(ctx: Ctx, inbox: MailInbox): Promise<boolean> {
   let ask = true;
   for (;;) {
     if (ask) {
-      const typed = await askSecret(t, PASSWORD_QUESTION[inbox.provider]);
-      // Google shows an app password in four groups; the spaces are not part of it.
-      ctx.keychain.store(inbox.keychain_service, inbox.address, inbox.provider === "gmail" ? typed.replace(/\s+/g, "") : typed);
+      // Google shows an app password in four groups; the spaces (no-break ones when copied) are not part of it.
+      const clean = inbox.provider === "gmail" ? (typed: string) => typed.replace(/\s+/g, "") : undefined;
+      ctx.keychain.store(inbox.keychain_service, inbox.address, await askSecret(t, PASSWORD_QUESTION[inbox.provider], clean));
       t.say("Stored in the Keychain.");
     }
     t.say(`Checking ${inbox.address} (opening the mailbox, reading nothing)...`);
@@ -390,8 +396,10 @@ const fintualStep: Step = {
     t.say("Fintual is on.");
     t.say("Its dollar wallet is read with a session, which a sign-in in a Chrome window gets: the tracker");
     t.say("types your e-mail and password there once, and asks you here for a code if Fintual sends one.");
+    // After a sign-in that did not finish, Enter must not send the same password again.
+    let fallback = true;
     for (;;) {
-      if (!(await yesNo(t, "Sign in to Fintual now?", true))) {
+      if (!(await yesNo(t, "Sign in to Fintual now?", fallback))) {
         t.say(`Not signed in. Do it later with: ${FINTUAL_SESSION_COMMAND}`);
         return;
       }
@@ -401,6 +409,7 @@ const fintualStep: Step = {
         return;
       } catch (err) {
         if (err instanceof TerminalClosedError) throw err;
+        fallback = false;
         t.say(`The sign-in did not finish: ${err instanceof Error ? err.message : String(err)}`);
         t.say("If the password was mistyped, run this step again and replace it before another try: a few");
         t.say("refused sign-ins can lock the account.");

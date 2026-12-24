@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keychainStore, readKeychainSecretIfPresent, type SecurityRun } from "./keychain.js";
+import { keychainSecretProblem, keychainStore, readKeychainSecretIfPresent, type SecurityRun } from "./keychain.js";
 
 /** A `security` that keeps items in a map and records every call. */
 function fakeSecurity(opts: { readBack?: string; findStatus?: number } = {}) {
@@ -25,7 +25,7 @@ function fakeSecurity(opts: { readBack?: string; findStatus?: number } = {}) {
 describe("keychainStore", () => {
   it("writes a secret on security -i's stdin in hexadecimal, never as an argument, and reads it back", () => {
     const { run, calls, items } = fakeSecurity();
-    const secret = `p"a ss'w\\ord ñ`;
+    const secret = `p"a ss'w\\ord $`;
     keychainStore(run).store("nw-tracker-santander", "12.345.678-5", secret);
     expect(items.get("nw-tracker-santander/12.345.678-5")).toBe(secret);
     expect(calls).toEqual([
@@ -37,8 +37,41 @@ describe("keychainStore", () => {
 
   it("fails when the item does not read back as written, or security refuses the write", () => {
     expect(() => keychainStore(fakeSecurity({ readBack: "other" }).run).store("nw-tracker-gmail", "me@example.com", "secret")).toThrow(/does not read back/);
-    expect(() => keychainStore(() => ({ status: 1, stdout: "", stderr: "denied" })).store("nw-tracker-gmail", "me@example.com", "secret")).toThrow(/security -i exited 1.*denied/);
+    expect(() => keychainStore(() => ({ status: 1, stdout: "", stderr: "denied" })).store("nw-tracker-gmail", "me@example.com", "secret")).toThrow(/security -i exited 1/);
     expect(() => keychainStore(fakeSecurity().run).store("nw-tracker-gmail", "me@example.com", "")).toThrow(/empty/);
+  });
+
+  it("refuses, before running anything, a secret security -w would not print back as itself", () => {
+    const { run, calls } = fakeSecurity();
+    for (const secret of ["contraseña", "two\nlines", "tab\t"]) {
+      expect(keychainSecretProblem(secret), JSON.stringify(secret)).toMatch(/cannot be read back/);
+      expect(() => keychainStore(run).store("nw-tracker-santander", "12.345.678-5", secret)).toThrow(/was not stored/);
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses, before running anything, a secret whose command is longer than security -i's line", () => {
+    const { run, calls } = fakeSecurity();
+    const store = keychainStore(run);
+    const room = 4095 - "add-generic-password -U -s nw-tracker-fintual-session -a cookie -X \n".length;
+    const longest = "c".repeat(Math.floor(room / 2));
+    store.store("nw-tracker-fintual-session", "cookie", longest);
+    calls.length = 0;
+    expect(() => store.store("nw-tracker-fintual-session", "cookie", `${longest}c`)).toThrow(/more than one security command takes/);
+    expect(calls).toEqual([]);
+  });
+
+  it("never repeats what security printed about a write: it can hold the secret in hexadecimal", () => {
+    const hex = Buffer.from("secret", "utf8").toString("hex");
+    const refusing: SecurityRun = () => ({ status: 1, stdout: "", stderr: `security: unknown command "${hex}"` });
+    let message = "";
+    try {
+      keychainStore(refusing).store("nw-tracker-gmail", "me@example.com", "secret");
+    } catch (err) {
+      message = String(err);
+    }
+    expect(message).toMatch(/security -i exited 1/);
+    expect(message).not.toContain(hex);
   });
 
   it("refuses a service or account name that would need quoting in the command line", () => {

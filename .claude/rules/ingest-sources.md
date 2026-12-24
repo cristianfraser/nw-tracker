@@ -474,7 +474,8 @@ paths:
 - **The wizard never makes a test sign-in at a bank, broker or fund**: a few wrong claves block the account. Only the
   mailbox is checked, read-only.
 - **A secret reaches the Keychain on `security -i`'s stdin, in hexadecimal** (`keychainStore`): never an argument, never a
-  file. `setup.json` holds none.
+  file. `setup.json` holds none. `security -w` prints a secret with an «ñ» or an accent as hexadecimal, and `-i` cuts a
+  command at 4095 bytes, so such a secret is refused, never stored.
 - **The Fintual session** (`ingest/src/fintual/session.ts`): the cookie every `/gql/` read needs is kept in the Keychain
   (`nw-tracker-fintual-session`), by a sign-in in the site's own Chrome profile; the server reads the same item, and the
   password's (`fintualCredentials.ts`). `.env`'s `FINTUAL_COOKIE`, `FINTUAL_EMAIL` and `FINTUAL_PASSWORD` win while set.

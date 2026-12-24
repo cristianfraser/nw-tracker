@@ -91,9 +91,26 @@ function plainName(what: string, value: string): string {
 }
 
 /**
+ * The longest command `security -i` takes, its newline included. It cuts a longer line there, stores
+ * the item with half its secret and runs the rest as another command, whose text it prints.
+ */
+const SECURITY_COMMAND_MAX = 4095;
+
+/**
+ * Why a secret cannot be kept in the Keychain, or null. `security … -w`, which every reader here uses,
+ * prints a secret with any character outside printable ASCII in hexadecimal instead of as itself, and
+ * the reader would type that at a site as the password.
+ */
+export function keychainSecretProblem(secret: string): string | null {
+  if (!secret) return "an empty secret is not stored";
+  return /^[\x20-\x7e]+$/.test(secret) ? null : "it has a character that cannot be read back from the Keychain (an accent, «ñ», «ç» or a line break)";
+}
+
+/**
  * The macOS Keychain through `security`. A secret is written as a command on `security -i`'s stdin,
  * in hexadecimal (`-X`): it never reaches a process argument list, and no character of it needs
- * quoting. The item is then read back and must hold what was written.
+ * quoting. The item is then read back and must hold what was written. What `security` prints about a
+ * write never goes into an error: it can repeat the command.
  */
 export function keychainStore(run: SecurityRun = runSecurity): KeychainStore {
   const find = (service: string, account: string, withSecret: boolean) =>
@@ -112,10 +129,15 @@ export function keychainStore(run: SecurityRun = runSecurity): KeychainStore {
       }
     },
     store(service, account, secret) {
-      if (!secret) throw new Error("an empty secret is not stored");
+      const problem = keychainSecretProblem(secret);
+      if (problem !== null) throw new Error(`the secret of the Keychain item "${service}"/"${account}" was not stored: ${problem}`);
       const hex = Buffer.from(secret, "utf8").toString("hex");
-      const written = run(["-i"], `add-generic-password -U -s ${plainName("service", service)} -a ${plainName("account", account)} -X ${hex}\n`);
-      if (written.status !== 0) throw new Error(`security -i exited ${written.status ?? "by signal"} writing the Keychain item "${service}"/"${account}": ${written.stderr.trim()}`);
+      const command = `add-generic-password -U -s ${plainName("service", service)} -a ${plainName("account", account)} -X ${hex}\n`;
+      if (command.length > SECURITY_COMMAND_MAX) {
+        throw new Error(`the secret of the Keychain item "${service}"/"${account}" was not stored: its ${secret.length} characters are more than one security command takes`);
+      }
+      const written = run(["-i"], command);
+      if (written.status !== 0) throw new Error(`security -i exited ${written.status ?? "by signal"} writing the Keychain item "${service}"/"${account}"`);
       const back = find(service, account, true);
       if (back.status !== 0 || back.stdout.replace(/\n$/, "") !== secret) {
         throw new Error(`the Keychain item "${service}"/"${account}" does not read back as written`);

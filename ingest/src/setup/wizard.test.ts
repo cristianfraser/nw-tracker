@@ -105,7 +105,7 @@ describe("npm run setup", () => {
       "", // read mail: yes
       "me@example.com",
       "", // Gmail
-      "abcd efgh ijkl mnop",
+      "abcd\u00a0efgh ijkl mnop",
       "", // no other inbox
       "12.345.678-9", // a typo: the verifier does not hold
       "123456785",
@@ -265,6 +265,18 @@ describe("npm run setup", () => {
       expect(loadSetupConfig()?.sources).toMatchObject({ fintual: { enabled: true } });
       const retried = await run(["5", "y", "", "", "y", "y", ""], { keychain: r, fintual: fakeFintual({ failures: ["once"] }) });
       expect(retried.signIns).toEqual([{ email: "me@example.com", code: null }]);
+    });
+
+    it("Fintual: Enter after a failed sign-in does not send the password again", async () => {
+      const r = await run(["5", "y", "me@example.com", "fintual pass", "", "", ""], { keychain: stored(), fintual: fakeFintual({ failures: ["refused"] }) });
+      expect(r.signIns).toEqual([]);
+    });
+
+    it("asks again for a password the Keychain would not give back as typed", async () => {
+      const r = await run(["5", "y", "me@example.com", "contraseña", "fintual pass", "n", ""], { keychain: stored() });
+      expect(r.text()).toMatch(/This password cannot be stored/);
+      expect(r.text()).not.toMatch(/contraseña/);
+      expect(r.items.get("nw-tracker-fintual/me@example.com")).toBe("fintual pass");
     });
 
     it("Fintual: a changed e-mail leaves one password item, the new address's", async () => {
