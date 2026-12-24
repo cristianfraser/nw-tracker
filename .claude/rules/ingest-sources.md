@@ -613,6 +613,10 @@ paths:
   balance must carry that condition; so one the bank never lists is found by its overdue check, not by a cartola.
 - **Before changing a rule of this section, run `server/scripts/report-mail-written-movements.ts` on a copy of the live
   database at both commits** and compare: no test holds real history.
+- **A day a bank posts on is `isChileBankDay`, never `isChileBusinessDay`**: the bank day is also closed on the
+  calendar's bank-only holidays (31 December), the business day is not, because markets trade and funds publish then.
+  Posting windows, the wait rule and the deadlines of unconfirmed movements all count bank days; counted in business
+  days, a payment made late on 30 December missed its January row and the cartola added a second debit.
 - **An assumed movement the bank does not confirm in time fails its check**: five business days for a payment entered by
   hand. One written from mail (a card payment's receipt, a Fintual withdrawal, a transfer notice) is overdue only once its
   account's own bank documents cover every day from the event through its two business days and still do not list it

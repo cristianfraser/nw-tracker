@@ -88,7 +88,7 @@ export type CheckingCartolaPlanInput = {
   rows: CheckingFileRow[];
   transfer_legs: TransferLegCandidate[];
   mail_notices: TransferNoticeCandidate[];
-  /** `priorChileBusinessDayYmd(day) ?? day`, for each movement day. */
+  /** `priorChileBankDayYmd(day) ?? day`, for each movement day. */
   window_start: Record<string, string>;
   /** `postingWindowStartOf(day)`, for each movement day: the window of a movement a mail dated. */
   stated_day_window_start: Record<string, string>;

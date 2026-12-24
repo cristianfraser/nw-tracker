@@ -42,7 +42,7 @@ import { toMinorIn } from "./displayUnits.js";
 import { fintualGoalAccountId, retiroDestinationAccount } from "./fintualWithdrawalPairing.js";
 import { InputError } from "./inputError.js";
 import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
-import { nextChileBusinessDayYmd } from "./marketHolidays.js";
+import { nextChileBankDayYmd } from "./marketHolidays.js";
 
 /** A first-imported request this many days past its expected day, with nothing that landed it, is history. */
 export const EXPIRED_AFTER_DAYS = 10;
@@ -280,7 +280,7 @@ function expireFirstImport(writtenNow: ReadonlySet<number>, today: string, repor
 export function lateNotificationDay(expectedOn: string): string {
   let day = expectedOn;
   for (let i = 0; i < LATE_NOTIFY_BANK_DAYS; i++) {
-    const next = nextChileBusinessDayYmd(day);
+    const next = nextChileBankDayYmd(day);
     if (next == null) throw new Error(`pending arrival: no Chile bank day after ${day}`);
     day = next;
   }

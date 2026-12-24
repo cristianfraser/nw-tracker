@@ -2,9 +2,13 @@ import { describe, expect, it, beforeAll, afterAll } from "vitest";
 import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 import { db } from "./db.js";
 import {
+  bankDateInPostingWindowOf,
   findMatchingInternalTransferLegId,
+  lastPostingDayOf,
   supersedeImportedCheckingRowsForTransfer,
 } from "./checkingTransferLegReconcile.js";
+import { addDaysIso } from "nw-tracker-contracts";
+import { chileHolidaysCoveredFromYear } from "./marketHolidays.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 import type { PartialBankMovement } from "./checkingPartialMovementsImport.js";
@@ -181,5 +185,36 @@ describe("reverse dedup: transfer created after the bank row was imported", () =
     expect(res.removed_ids).not.toContain(bankId);
     expect(db.prepare(`SELECT 1 AS o FROM movements WHERE id = ?`).get(bankId)).toBeDefined();
     db.prepare(`DELETE FROM movements WHERE id = ?`).run(bankId);
+  });
+});
+
+describe("the posting window of a year with no holiday calendar, at the year's end", () => {
+  const weekday = (ymd: string) => new Date(`${ymd}T00:00:00Z`).getUTCDay();
+  /** Banks closed: weekends, 31 December, 1 January, and 2 January when the 1st is a Sunday. */
+  const closed = (ymd: string) => {
+    const md = ymd.slice(5);
+    return weekday(ymd) === 0 || weekday(ymd) === 6 || md === "12-31" || md === "01-01" || (md === "01-02" && weekday(ymd) === 1);
+  };
+  const postingDayOf = (paidOn: string) => {
+    let day = addDaysIso(paidOn, 1);
+    while (closed(day)) day = addDaysIso(day, 1);
+    return day;
+  };
+
+  it("holds the real posting day of a payment made on the 29th, 30th or 31st, for every weekday they fall on", () => {
+    const years = [2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016];
+    expect(years.every((y) => y < chileHolidaysCoveredFromYear())).toBe(true);
+    expect(new Set(years.map((y) => weekday(`${y}-12-30`))).size).toBe(7);
+    let longest = 0;
+    for (const year of years) {
+      for (const paidOn of [`${year}-12-29`, `${year}-12-30`, `${year}-12-31`]) {
+        const posted = postingDayOf(paidOn);
+        expect(bankDateInPostingWindowOf(posted, paidOn), `${paidOn} posted ${posted}`).toBe(true);
+        expect(lastPostingDayOf(paidOn) >= posted, `${paidOn} posted ${posted}`).toBe(true);
+        longest = Math.max(longest, (Date.parse(posted) - Date.parse(paidOn)) / 86_400_000);
+      }
+    }
+    // Wednesday the 30th to Monday the 4th.
+    expect(longest).toBe(5);
   });
 });

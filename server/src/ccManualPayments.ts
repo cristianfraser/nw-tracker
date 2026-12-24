@@ -23,7 +23,7 @@ import { listingLineFromCardListingLine } from "./cardListingLines.js";
 import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
-import { nextChileBusinessDayYmd } from "./marketHolidays.js";
+import { nextChileBankDayYmd } from "./marketHolidays.js";
 import { FLOW_KIND_PAGO_TARJETA } from "./movementFlowType.js";
 
 import { ddMmYyyyFromIso } from "nw-tracker-contracts";
@@ -247,7 +247,7 @@ export type OverdueManualCardPayment = {
 export function manualPaymentConfirmationDeadlineYmd(paidOnYmd: string): string | null {
   let cur: string | null = paidOnYmd;
   for (let i = 0; i < MANUAL_PAYMENT_CONFIRM_BUSINESS_DAYS; i++) {
-    cur = nextChileBusinessDayYmd(cur);
+    cur = nextChileBankDayYmd(cur);
     if (cur == null) return null;
   }
   return cur;

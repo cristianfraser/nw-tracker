@@ -23,7 +23,7 @@ import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
 import { HOME_CURRENCY, toMinorIn } from "./displayUnits.js";
 import { bankDocumentsCover } from "./bankDataCoverage.js";
-import { nextChileBusinessDayYmd } from "./marketHolidays.js";
+import { nextChileBankDayYmd } from "./marketHolidays.js";
 
 export type SyntheticRetiroConfirmSource = "ultimos_xlsx" | "cartola";
 
@@ -88,7 +88,7 @@ export function confirmSyntheticRetiroForTransferLeg(
 export function syntheticRetiroConfirmationDeadlineYmd(paidOnYmd: string): string | null {
   let cur: string | null = paidOnYmd;
   for (let i = 0; i < SYNTHETIC_RETIRO_CONFIRM_GRACE_BUSINESS_DAYS; i++) {
-    cur = nextChileBusinessDayYmd(cur);
+    cur = nextChileBankDayYmd(cur);
     if (cur == null) return null;
   }
   return cur;

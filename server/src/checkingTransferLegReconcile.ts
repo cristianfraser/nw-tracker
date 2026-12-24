@@ -9,7 +9,7 @@
  * signed impact on the account equals the bank movement's amount (abono +, cargo −) to the coin. The date is a window,
  * not an exact match: Chilean bank cutoff is ~14:00, so a transfer made after cutoff — or on a
  * weekend/holiday — posts on the **next business day**. So a bank row dated `D` can match a transfer
- * logged anywhere in `[priorChileBusinessDay(D), D]` (the prior business day, any weekend/holiday
+ * logged anywhere in `[priorChileBankDay(D), D]` (the prior bank day, any weekend/holiday
  * days between, and `D` itself). A `consumed` set enforces one-to-one matching, and candidates
  * closest to the bank date win first.
  */
@@ -22,7 +22,7 @@ import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { bankListedSql } from "./bankListedMovements.js";
-import { chileHolidaysCoveredFromYear, nextChileBusinessDayYmd, priorChileBusinessDayYmd } from "./marketHolidays.js";
+import { chileHolidaysCoveredFromYear, nextChileBankDayYmd, priorChileBankDayYmd } from "./marketHolidays.js";
 import {
   MOVEMENT_AMOUNT_COLUMNS_SQL,
   MOVEMENT_CLP_LEG_SQL,
@@ -45,7 +45,7 @@ type TransferLegRow = MovementTransferRow & { id: number };
  * nothing on the account and never matches. A leg whose bank posting on this account is already
  * known (`movement_bank_postings`) matches only that exact day, so the monthly cartola finds the
  * leg the daily xlsx confirmed however far its real date sits; a leg with no known posting matches
- * inside the business-day window ending at the bank date (`[priorChileBusinessDay(bankDate),
+ * inside the bank-day window ending at the bank date (`[priorChileBankDay(bankDate),
  * bankDate]`), across a month boundary too. Candidates closest to the bank date are preferred
  * (same-day before an earlier day).
  *
@@ -62,7 +62,7 @@ export function findMatchingTransferLegId(
   if (!Number.isFinite(amountSigned) || amountSigned === 0) return null;
   const coins = 10 ** currencyMinorDigits(currency);
   const target = Math.round(amountSigned * coins);
-  const windowStart = priorChileBusinessDayYmd(bankDateYmd) ?? bankDateYmd;
+  const windowStart = priorChileBankDayYmd(bankDateYmd) ?? bankDateYmd;
   const statedDayWindowStart = postingWindowStartOf(bankDateYmd);
   const rows = dbHandle
     .prepare(
@@ -171,20 +171,23 @@ export function claimTransferLegForBankRow(
 }
 
 /** True when a bank movement dated `bankDate` could be a transfer effective on `transferDate`
- * (`priorChileBusinessDay(bankDate) <= transferDate <= bankDate`). Exported for the mirror-pair
+ * (`priorChileBankDay(bankDate) <= transferDate <= bankDate`). Exported for the mirror-pair
  * high-confidence tier (movementMirrorPairs.ts), which reuses this exact window so batch
  * conversions stay inside the cartola re-import dedupe window by construction. */
 export function bankDateMatchesTransferDate(bankDate: string, transferDate: string): boolean {
   if (bankDate < transferDate) return false;
   if (bankDate === transferDate) return true;
-  const prior = priorChileBusinessDayYmd(bankDate);
+  const prior = priorChileBankDayYmd(bankDate);
   return prior != null && prior <= transferDate;
 }
 
 /**
  * Days from a payment to its posting in a year whose holidays are not on file: the longest run of
  * closed days, three holidays joined to a weekend (September 17 to 19 from a Monday, 18 to 20 from a
- * Wednesday), ends six days after a payment made before it.
+ * Wednesday), ends six days after a payment made before it. The year's end stays inside it: with
+ * the banks closed on 31 December and on 1 January (and on 2 January when the 1st is a Sunday), the
+ * longest wait is five days, a payment on Wednesday the 30th posted on Monday the 4th (Thursday the
+ * 31st, Friday the 1st, the weekend); a test walks every weekday the 30th can fall on.
  */
 const POSTING_WINDOW_DAYS_WITHOUT_CALENDAR = 6;
 
@@ -199,7 +202,7 @@ const POSTING_WINDOW_DAYS_WITHOUT_CALENDAR = 6;
  * before a holiday of such a year was not found by its cartola row, which was added beside it.
  */
 export function postingWindowStartOf(bankDate: string): string {
-  if (Number(bankDate.slice(0, 4)) >= chileHolidaysCoveredFromYear()) return priorChileBusinessDayYmd(bankDate) ?? bankDate;
+  if (Number(bankDate.slice(0, 4)) >= chileHolidaysCoveredFromYear()) return priorChileBankDayYmd(bankDate) ?? bankDate;
   return addDaysIso(bankDate, -POSTING_WINDOW_DAYS_WITHOUT_CALENDAR);
 }
 
@@ -211,7 +214,7 @@ export function bankDateInPostingWindowOf(bankDate: string, paidOn: string): boo
 /** The last day {@link bankDateInPostingWindowOf} accepts for a payment made on `paidOn`. */
 export function lastPostingDayOf(paidOn: string): string {
   if (Number(paidOn.slice(0, 4)) < chileHolidaysCoveredFromYear()) return addDaysIso(paidOn, POSTING_WINDOW_DAYS_WITHOUT_CALENDAR);
-  const next = nextChileBusinessDayYmd(paidOn);
+  const next = nextChileBankDayYmd(paidOn);
   if (next == null) throw new Error(`No Chilean business day on file after ${paidOn}: run the calendar.holidays ingest`);
   return next;
 }

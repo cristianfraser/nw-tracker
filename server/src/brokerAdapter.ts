@@ -15,7 +15,7 @@ import { checkingAccountId } from "./checkingCartolaImport.js";
 import { AccountNotFoundError, accountWithRole } from "./accountRoles.js";
 import { db } from "./db.js";
 import type { LedgerCandidate } from "./matching/ledgerClaims.js";
-import { nextChileBusinessDayYmd } from "./marketHolidays.js";
+import { nextChileBankDayYmd } from "./marketHolidays.js";
 
 /**
  * The settlement skew between a broker's document and the ledger, in days: mails carry the
@@ -138,8 +138,8 @@ const ADAPTERS: Record<BrokerSlug, BrokerAdapter> = {
       duplicateLeadDays: 5,
       // The bank feed may list the debit before the mail lands (mail lagging a day).
       debitWindowEnd: (occurredOn) => {
-        const nextBiz = nextChileBusinessDayYmd(occurredOn);
-        return nextChileBusinessDayYmd(nextBiz ?? occurredOn) ?? occurredOn;
+        const nextBiz = nextChileBankDayYmd(occurredOn);
+        return nextChileBankDayYmd(nextBiz ?? occurredOn) ?? occurredOn;
       },
     },
   },
