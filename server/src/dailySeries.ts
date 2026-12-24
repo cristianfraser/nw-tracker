@@ -1,3 +1,4 @@
+import { equityPriceHistoryMissingFrom } from "./equityPriceHistory.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { loadMergedDisplayDepositInflowEvents } from "./accountDeposits.js";
 import { accountIsDebt } from "./accountProfile.js";
@@ -636,7 +637,9 @@ export function getBucketDailySeries(
   // A member holding money without a value is a data error (`fundedUnvaluedRun`).
   included.forEach((a, ai) => {
     const run = fundedUnvaluedRun(marksByAccount[ai]!, flowsByAccount.get(a.account_id));
-    if (run) {
+    // A stock whose price history does not reach its first movement yet is a state its row shows
+    // (`equityPriceHistory.ts`): the next end-of-day sync loads it, and the days stay unvalued until then.
+    if (run && equityPriceHistoryMissingFrom(a.account_id) == null) {
       throw new Error(
         `daily series: account #${a.account_id} (${a.name ?? "?"}) holds money from ${grid[run.flowGi]} ` +
           `but has no value until ${grid[run.markGi]}; record its value on the day the money arrived ` +
