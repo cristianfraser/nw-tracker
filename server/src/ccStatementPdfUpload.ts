@@ -197,7 +197,7 @@ export async function importCcStatementPdfsForAccount(
     );
     const parseFailures = parsed.failures;
     if (parsed.statements.length === 0) {
-      throw new Error(parseFailures[0] ?? "PDF parse produced no output");
+      throw new InputError(parseFailures[0] ?? "PDF parse produced no output");
     }
 
     const statements: CardCanonicalStatement[] = [];
@@ -229,7 +229,7 @@ export async function importCcStatementPdfsForAccount(
     if (lineCount === 0) {
       const last4s = [...seenLast4].sort().join(", ") || "none";
       const accIds = [...seenAccountIds].sort((a, b) => a - b).join(", ") || "none";
-      throw new Error(
+      throw new InputError(
         `No parsed rows matched this card account (account_id=${accountId}). ` +
           `Parsed card last4: [${last4s}]; resolved to account ids: [${accIds}].`
       );
