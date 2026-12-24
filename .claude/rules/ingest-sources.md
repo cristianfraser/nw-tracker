@@ -325,6 +325,10 @@ paths:
   the line, derived like the receipts above; the note is the person's own and is never written. A receipt may pair by
   the day's rate, on the card it names, when the line has only dollars. A guess («≈») waits until a late receipt could
   no longer claim the charge.
+  - **A receipt no statement on file can bill is final, not waiting** (`merchant_receipt_coverage`,
+    `merchantReceiptCoverage.ts`): its card is not on file, or it predates everything the card's statements hold. The
+    table is rewritten after every merchant document and every statement import, so a statement that covers it reopens
+    it; nothing else may write it, and the pairing never reads it.
 - **`store.receipt`: a grocery receipt** (`storeReceiptApply.ts`; ingest owns the documents, the server the identity,
   ownership and the card line).
   - **A receipt that does not parse or is refused fails only itself.** Its `parse-error.json` stands until it is deleted

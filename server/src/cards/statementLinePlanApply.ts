@@ -51,6 +51,7 @@ import { ccCardGroupOrDefault } from "../ccIssuers.js";
 import { jsonStatementsSupersededByPdf, mergeInstallmentLedgerFromStatements, runBucketPasses } from "../ccInstallmentLedgerMerge.js";
 import { assertCcImportReconcilesOrThrow, unverifiedStatementLines } from "../ccStatementImportReconcile.js";
 import { recordStatementVerifications, settleStatementChains } from "./statementVerification.js";
+import { settleMerchantReceiptCoverage } from "../merchantReceiptCoverage.js";
 import { deleteJsonStatementsByIds } from "../ccStatementJsonSource.js";
 import { assertFeedClosesMatchStatements } from "../ccBillingCloses.js";
 import { assertOneStatementPerFacturacion } from "./facturacion.js";
@@ -658,6 +659,8 @@ export function importStatementDocuments(
     const { plan, unpaired } = plannedOn(input);
     const closes = jsonStatementsSupersededByPdf(accountId, statements).json_closes_superseded_by_pdf;
     const applied = applyInSession(accountId, statements, plan, opts);
+    // A receipt no statement covered may be covered now: it waits for its charge again.
+    settleMerchantReceiptCoverage();
     return importResult(statements, plan, applied, unpaired, closes);
   });
 }

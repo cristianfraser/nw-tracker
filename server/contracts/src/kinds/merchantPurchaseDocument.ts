@@ -107,6 +107,12 @@ export type MerchantPurchaseDocumentPayload = z.infer<typeof merchantPurchaseDoc
 export type MerchantPurchaseDocumentApplyDetails = {
   /** The card charge each receipt of this source paired with; null while it waits for one. */
   receipt_lines: ({ account_id: number; date: string } | null)[];
+  /**
+   * Per receipt, why no card statement on file can bill it (its card is not on file, or it predates
+   * what the card's statements hold): final until such a statement is imported, so an unpaired
+   * receipt with a reason here is not waiting. Null where a statement may cover it.
+   */
+  receipt_coverage: ("card_not_on_file" | "before_first_statement" | null)[];
   /** Receipts whose app could not be named (the item names only a product). */
   unresolved: { issued_on: string; products: string[] }[];
 };
