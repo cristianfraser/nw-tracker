@@ -1,14 +1,16 @@
 /**
  * Declares a Fintual goal the signed-in read lists and the app does not track, once figures prove
  * which public serie it holds. Nothing Fintual states about a goal names that serie, so it is
- * proven by price: the goal's own valor cuota on a closure day (its valuation ÷ its shares, as the
- * accrued balance states them) is held to the official price of every Chilean serie of its tax
- * kind on that day (`/api/managed_funds/serie` lists them, with their funds). Exactly one serie
- * within the tolerance is the goal's; none or several declare nothing.
+ * proven by price: the goal's own valor cuota on each closure day the polls saw (its valuation ÷ its
+ * shares, as the accrued balance states them) is held to the official price of every Chilean serie
+ * of its tax kind on that day (`/api/managed_funds/serie` lists them, with their funds). One day may
+ * agree by chance, since the comparison has a tolerance: the goal's serie is the only one that
+ * carries every published day on file, over at least {@link FINTUAL_SERIE_PROOF_DAYS} of them.
+ * Anything else declares nothing, and a day that disagrees is never dropped to try another.
  *
  * Fintual publishes a day's official prices the day after, so the figures are kept
- * (`fintual_goal_sightings`) and proven by a later poll. A goal declared here is valued from the
- * next poll on; its cuotas come from its certificado, as every goal's.
+ * (`fintual_goal_sightings`, one row per day) and proven by later polls. A goal declared here is
+ * valued from the next poll on; its cuotas come from its certificado, as every goal's.
  */
 import { db } from "./db.js";
 import type { FintualGoalRow } from "./fintualApiLib.js";
@@ -65,31 +67,40 @@ async function fetchFintualPublicSeries(fetchImpl?: typeof fetch): Promise<Fintu
 
 export type FintualGoalSighting = { goalId: string; closureYmd: string; unitValue: number; valuationClp: number };
 
+/** The published closure days a serie must carry, alone, before a goal is declared on it: a trading week. */
+export const FINTUAL_SERIE_PROOF_DAYS = 5;
+
 export type FintualSerieProof =
   | { verdict: "proven"; serie: FintualPublicSerie }
-  /** No candidate serie has an official price for the day yet. */
-  | { verdict: "unpublished" }
-  /** The day is published and no serie, or more than one, carries the goal's price. */
+  /** Too few of the days on file have their official prices yet. */
+  | { verdict: "collecting" }
+  /** No serie, or more than one, carries every published day on file. */
   | { verdict: "none" | "several"; matched: FintualPublicSerie[] };
 
 /**
- * Which of `candidates` carries the sighting's valor cuota on its day. The valuation is whole
- * pesos, so a small goal's valor cuota is only known to one peso over its value: the tolerance
- * widens to that, and a goal too small to tell two series apart proves nothing.
+ * Which of `candidates` carries the goal's valor cuota on every day of `sightings` that is
+ * published. A day is published once every serie that has prices on these days has that day's: with
+ * one missing, no other can be called the only match. The valuation is whole pesos, so a small
+ * goal's valor cuota is only known to one peso over its value: the tolerance widens to that, and a
+ * goal too small to tell two series apart proves nothing.
  */
 export function proveFintualGoalSerie(
-  sighting: FintualGoalSighting,
-  candidates: readonly { serie: FintualPublicSerie; officialOnDay: number | null }[]
-): FintualSerieProof {
-  const published = candidates.filter((c) => c.officialOnDay != null);
-  if (published.length === 0) return { verdict: "unpublished" };
-  const tolerance = Math.max(FINTUAL_PUBLIC_SERIE_TOLERANCE_REL, 1 / sighting.valuationClp);
-  const matched = published
-    .filter((c) => Math.abs(c.officialOnDay! - sighting.unitValue) / c.officialOnDay! <= tolerance)
-    .map((c) => c.serie);
+  sightings: readonly FintualGoalSighting[],
+  candidates: readonly { serie: FintualPublicSerie; official: ReadonlyMap<string, number> }[]
+): { proof: FintualSerieProof; publishedDays: number } {
+  const priced = candidates.filter((c) => sightings.some((s) => c.official.has(s.closureYmd)));
+  const published = priced.length === 0 ? [] : sightings.filter((s) => priced.every((c) => c.official.has(s.closureYmd)));
+  const publishedDays = published.length;
+  if (publishedDays < FINTUAL_SERIE_PROOF_DAYS) return { proof: { verdict: "collecting" }, publishedDays };
+  const carries = (official: ReadonlyMap<string, number>, s: FintualGoalSighting): boolean => {
+    const price = official.get(s.closureYmd);
+    if (price == null) throw new Error(`Fintual public serie: no price on the published day ${s.closureYmd}`);
+    return Math.abs(price - s.unitValue) / price <= Math.max(FINTUAL_PUBLIC_SERIE_TOLERANCE_REL, 1 / s.valuationClp);
+  };
+  const matched = priced.filter((c) => published.every((s) => carries(c.official, s))).map((c) => c.serie);
   const only = matched.length === 1 ? matched[0] : undefined;
-  if (only) return { verdict: "proven", serie: only };
-  return { verdict: matched.length === 0 ? "none" : "several", matched };
+  if (only) return { proof: { verdict: "proven", serie: only }, publishedDays };
+  return { proof: { verdict: matched.length === 0 ? "none" : "several", matched }, publishedDays };
 }
 
 /** A fund's name as the accounts show it: Fintual's list prints it in lower case. */
@@ -97,16 +108,18 @@ function fundDisplayName(name: string): string {
   return name.replace(/(^|\s)(\p{L})/gu, (_, space: string, letter: string) => space + letter.toUpperCase());
 }
 
-const stmtSighting = db.prepare(`SELECT goal_id, closure_ymd, unit_value, valuation_clp FROM fintual_goal_sightings WHERE goal_id = ?`);
+const stmtSightings = db.prepare(
+  `SELECT goal_id, closure_ymd, unit_value, valuation_clp FROM fintual_goal_sightings WHERE goal_id = ? ORDER BY closure_ymd`
+);
 const stmtPutSighting = db.prepare(
   `INSERT INTO fintual_goal_sightings (goal_id, closure_ymd, unit_value, valuation_clp) VALUES (?, ?, ?, ?)
-   ON CONFLICT (goal_id) DO UPDATE SET closure_ymd = excluded.closure_ymd, unit_value = excluded.unit_value, valuation_clp = excluded.valuation_clp`
+   ON CONFLICT (goal_id, closure_ymd) DO UPDATE SET unit_value = excluded.unit_value, valuation_clp = excluded.valuation_clp`
 );
-const stmtDropSighting = db.prepare(`DELETE FROM fintual_goal_sightings WHERE goal_id = ?`);
+const stmtDropSightings = db.prepare(`DELETE FROM fintual_goal_sightings WHERE goal_id = ?`);
 
-function storedSighting(goalId: string): FintualGoalSighting | null {
-  const r = stmtSighting.get(goalId) as { goal_id: string; closure_ymd: string; unit_value: number; valuation_clp: number } | undefined;
-  return r ? { goalId: r.goal_id, closureYmd: r.closure_ymd, unitValue: r.unit_value, valuationClp: r.valuation_clp } : null;
+function storedSightings(goalId: string): FintualGoalSighting[] {
+  const rows = stmtSightings.all(goalId) as { goal_id: string; closure_ymd: string; unit_value: number; valuation_clp: number }[];
+  return rows.map((r) => ({ goalId: r.goal_id, closureYmd: r.closure_ymd, unitValue: r.unit_value, valuationClp: r.valuation_clp }));
 }
 
 /** What the signed-in read states about the goal's one fund now; null for a goal that holds no cuotas. */
@@ -141,32 +154,30 @@ export async function discoverFintualGoals(
       if (fintualGoalById(row.id)) continue;
       const kind = fintualGoalKind(row);
       const apv = kind === "apv_a" || kind === "apv_b";
-      const sighting = storedSighting(row.id);
-      if (!sighting) {
-        const now = await currentSighting(row);
-        if (!now) {
-          lines.push(`${head} (it holds no cuotas, so no price proves its serie: ${byHand})`);
-          continue;
-        }
-        if (!opts.dryRun) stmtPutSighting.run(now.goalId, now.closureYmd, now.unitValue, now.valuationClp);
-        lines.push(`${head} (its serie is proven once Fintual publishes ${now.closureYmd})`);
+      const now = await currentSighting(row);
+      if (!now) {
+        lines.push(`${head} (it holds no cuotas, so no price proves its serie: ${byHand})`);
         continue;
       }
+      if (!opts.dryRun) stmtPutSighting.run(now.goalId, now.closureYmd, now.unitValue, now.valuationClp);
+      const sightings = [...storedSightings(row.id).filter((s) => s.closureYmd !== now.closureYmd), now].sort((a, b) => a.closureYmd.localeCompare(b.closureYmd));
+      const firstYmd = sightings[0]!.closureYmd;
+      const lastYmd = sightings[sightings.length - 1]!.closureYmd;
       const candidates = [];
-      for (const serie of series.filter((s) => s.apv === apv)) {
-        const official = await fetchFintualPublicSeriePrices(serie.id, sighting.closureYmd, sighting.closureYmd, { fetchImpl: opts.fetchImpl });
-        candidates.push({ serie, officialOnDay: official.get(sighting.closureYmd) ?? null });
+      // Fewer days on file than the proof needs: no price is asked for yet.
+      if (sightings.length >= FINTUAL_SERIE_PROOF_DAYS) {
+        for (const serie of series.filter((s) => s.apv === apv)) {
+          candidates.push({ serie, official: await fetchFintualPublicSeriePrices(serie.id, firstYmd, lastYmd, { fetchImpl: opts.fetchImpl }) });
+        }
       }
-      const proof = proveFintualGoalSerie(sighting, candidates);
-      if (proof.verdict === "unpublished") {
-        lines.push(`${head} (its serie is proven once Fintual publishes ${sighting.closureYmd})`);
+      const { proof, publishedDays } = proveFintualGoalSerie(sightings, candidates);
+      if (proof.verdict === "collecting") {
+        lines.push(`${head} (its serie is proven by ${FINTUAL_SERIE_PROOF_DAYS} published closure days: ${sightings.length} on file${candidates.length > 0 ? `, ${publishedDays} published` : ""})`);
         continue;
       }
       if (proof.verdict !== "proven") {
-        // Another day's figures may tell: the next poll starts from a fresh reading.
-        if (!opts.dryRun) stmtDropSighting.run(row.id);
         const found = proof.verdict === "none" ? "no serie" : `${proof.matched.length} series (${proof.matched.map((s) => s.id).join(", ")})`;
-        lines.push(`${head} (${found} carried its valor cuota of ${sighting.closureYmd}; if this repeats: ${byHand})`);
+        lines.push(`${head} (${found} carried its valor cuota on all ${publishedDays} published days since ${firstYmd}: ${byHand})`);
         continue;
       }
       const serie = proof.serie;
@@ -193,9 +204,9 @@ export async function discoverFintualGoals(
           categorySlug: apv ? null : kind === "reserve" ? "fondo_reserva" : "fintual_risky_norris",
           rnProxy: serie.fundId === FINTUAL_RN_MANAGED_FUND_ID,
         });
-        stmtDropSighting.run(row.id);
+        stmtDropSightings.run(row.id);
       })();
-      lines.push(`goal ${row.id} «${row.name}» was declared on ${what}, by its valor cuota of ${sighting.closureYmd}: valued from the next poll, its cuotas come from its certificado`);
+      lines.push(`goal ${row.id} «${row.name}» was declared on ${what}, by its valor cuota of ${publishedDays} days (${firstYmd} to ${lastYmd}): valued from the next poll, its cuotas come from its certificado`);
     } catch (e) {
       lines.push(`${head} (${e instanceof Error ? e.message : String(e)})`);
     }

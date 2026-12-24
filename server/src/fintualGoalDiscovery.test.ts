@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./db.js";
 import { accountWithRoleOptional } from "./accountRoles.js";
 import type { FintualGoalRow } from "./fintualApiLib.js";
+import type { FintualGoalAccruedBalance } from "./fintualRealAssetNav.js";
 import {
   discoverFintualGoals,
   FINTUAL_PUBLIC_SERIES_URL,
@@ -11,8 +12,18 @@ import {
 } from "./fintualGoalDiscovery.js";
 import { fintualGoalById } from "./fintualGoals.js";
 
+/** What the signed-in read states of the goal in this test. */
+const read = vi.hoisted(() => ({ balance: null as unknown }));
+vi.mock("./fintualRealAssetNav.js", async (original) => ({
+  ...(await original<typeof import("./fintualRealAssetNav.js")>()),
+  fetchGoalAccruedBalance: async () => read.balance,
+}));
+
 const GOAL_ID = "990088001";
-const DAY = "2097-03-10";
+const DAYS = ["2097-03-04", "2097-03-05", "2097-03-06", "2097-03-07", "2097-03-10"];
+const DAY = DAYS[4]!;
+/** The goal's valor cuota on each of {@link DAYS}. */
+const PRICES = [4300, 4310.25, 4305.5, 4318, 4321.5];
 const row: FintualGoalRow = { id: GOAL_ID, name: "Vitest discovered", navClp: 5_000_000, goalType: "apv", regime: "a" };
 
 const serieRow = (id: number, fundId: number, fund: string, name: string, tax: string, country = 1) => ({
@@ -28,24 +39,38 @@ const LIST = [
   serieRow(9004, 6, "risky hayek", "e10f", "PPR", 2),
 ];
 
-/** Fintual's public endpoints, with one official price per serie on {@link DAY}. */
-function publicFintual(prices: Record<number, number>): { fetchImpl: typeof fetch; asked: number[] } {
+/** Fintual's public endpoints, with each serie's official prices on the first of {@link DAYS}. */
+function publicFintual(prices: Record<number, readonly number[]>): { fetchImpl: typeof fetch; asked: number[] } {
   const asked: number[] = [];
   const fetchImpl = (async (input: string | URL | Request) => {
     const url = new URL(String(input));
     if (String(input) === FINTUAL_PUBLIC_SERIES_URL) return Response.json(LIST);
     const serie = Number(url.searchParams.get("fund_serie"));
     asked.push(serie);
-    const value = prices[serie];
-    return Response.json(value == null ? [] : [{ id: 1, managed_fund_serie: serie, date: DAY, value }]);
+    return Response.json((prices[serie] ?? []).map((value, i) => ({ id: i + 1, managed_fund_serie: serie, date: DAYS[i], value })));
   }) as typeof fetch;
   return { fetchImpl, asked };
 }
 
-function sight(unitValue: number, valuationClp = 5_000_000): void {
-  db.prepare(`INSERT INTO fintual_goal_sightings (goal_id, closure_ymd, unit_value, valuation_clp) VALUES (?, ?, ?, ?)`).run(GOAL_ID, DAY, unitValue, valuationClp);
+/** The polls of the days before the last, whose figures are on file; the last is what the read states now. */
+function sightEarlierDays(count = 4): void {
+  const put = db.prepare(`INSERT INTO fintual_goal_sightings (goal_id, closure_ymd, unit_value, valuation_clp) VALUES (?, ?, ?, 5000000)`);
+  for (let i = 4 - count; i < 4; i += 1) put.run(GOAL_ID, DAYS[i], PRICES[i]);
 }
-const sighting = () => db.prepare(`SELECT closure_ymd FROM fintual_goal_sightings WHERE goal_id = ?`).get(GOAL_ID);
+const sightedDays = () =>
+  (db.prepare(`SELECT closure_ymd FROM fintual_goal_sightings WHERE goal_id = ? ORDER BY closure_ymd`).all(GOAL_ID) as { closure_ymd: string }[]).map((r) => r.closure_ymd);
+const OTHER = PRICES.map((p) => p / 2);
+
+beforeEach(() => {
+  const balance: FintualGoalAccruedBalance = {
+    closureYmd: DAY,
+    accruedValuationClp: 4_321_500,
+    sharesValuationClp: 4_321_500,
+    funds: [{ ticker: "VITEST", shares: 1000, valuationClp: 4_321_500 }],
+    pending: { fulfillmentDepositsClp: 0, fulfillmentWithdrawalsClp: 0, paymentWithdrawalsClp: 0 },
+  };
+  read.balance = balance;
+});
 
 afterEach(() => {
   db.prepare(`DELETE FROM fintual_goal_sightings WHERE goal_id = ?`).run(GOAL_ID);
@@ -68,25 +93,36 @@ describe("parseFintualPublicSeries", () => {
 
 describe("proveFintualGoalSerie", () => {
   const serie = (id: number): FintualPublicSerie => ({ id, fundId: id, fundName: "f", serieName: "a", apv: false });
-  const at = (unitValue: number, valuationClp: number) => ({ goalId: GOAL_ID, closureYmd: DAY, unitValue, valuationClp });
+  const sightings = (valuationClp: number) => DAYS.map((closureYmd, i) => ({ goalId: GOAL_ID, closureYmd, unitValue: PRICES[i]!, valuationClp }));
+  const official = (prices: readonly number[]) => new Map(prices.map((p, i) => [DAYS[i]!, p]));
+  const candidate = (id: number, prices: readonly number[]) => ({ serie: serie(id), official: official(prices) });
 
-  it("takes the one serie whose official price is the goal's", () => {
-    const candidates = [{ serie: serie(1), officialOnDay: 1500.01 }, { serie: serie(2), officialOnDay: 1510 }, { serie: serie(3), officialOnDay: null }];
-    expect(proveFintualGoalSerie(at(1500, 5_000_000), candidates)).toEqual({ verdict: "proven", serie: serie(1) });
-    expect(proveFintualGoalSerie(at(1700, 5_000_000), candidates)).toEqual({ verdict: "none", matched: [] });
+  it("takes the one serie that carries the goal's price on every published day", () => {
+    const others = [candidate(2, OTHER), candidate(3, [])];
+    expect(proveFintualGoalSerie(sightings(5_000_000), [candidate(1, PRICES), ...others])).toEqual({ proof: { verdict: "proven", serie: serie(1) }, publishedDays: 5 });
+    expect(proveFintualGoalSerie(sightings(5_000_000), others)).toMatchObject({ proof: { verdict: "none" } });
   });
 
-  it("proves nothing before the day is published, or for a goal too small to tell two series apart", () => {
-    expect(proveFintualGoalSerie(at(1500, 5_000_000), [{ serie: serie(1), officialOnDay: null }])).toEqual({ verdict: "unpublished" });
-    const close = [{ serie: serie(1), officialOnDay: 1500 }, { serie: serie(2), officialOnDay: 1510 }];
-    expect(proveFintualGoalSerie(at(1500, 100), close)).toMatchObject({ verdict: "several" });
+  it("does not take a serie that agrees on all the days but one", () => {
+    const oneOff = PRICES.map((p, i) => (i === 2 ? p * 1.01 : p));
+    expect(proveFintualGoalSerie(sightings(5_000_000), [candidate(1, oneOff), candidate(2, OTHER)])).toMatchObject({ proof: { verdict: "none" } });
+  });
+
+  it("proves nothing with fewer published days, counting a day only once every serie has it", () => {
+    expect(proveFintualGoalSerie(sightings(5_000_000), [candidate(1, [])])).toEqual({ proof: { verdict: "collecting" }, publishedDays: 0 });
+    expect(proveFintualGoalSerie(sightings(5_000_000), [candidate(1, PRICES), candidate(2, OTHER.slice(0, 4))])).toEqual({ proof: { verdict: "collecting" }, publishedDays: 4 });
+  });
+
+  it("proves nothing for a goal too small to tell two series apart", () => {
+    const near = PRICES.map((p) => p * 1.005);
+    expect(proveFintualGoalSerie(sightings(100), [candidate(1, PRICES), candidate(2, near)])).toMatchObject({ proof: { verdict: "several" } });
   });
 });
 
 describe("discoverFintualGoals", () => {
-  it("declares the goal on the one serie of its tax kind that carries its valor cuota", async () => {
-    sight(4321.5);
-    const { fetchImpl, asked } = publicFintual({ 9001: 4321.5, 9002: 4321.5, 9003: 2000 });
+  it("declares the goal on the one serie of its tax kind that carries its valor cuota on five days", async () => {
+    sightEarlierDays();
+    const { fetchImpl, asked } = publicFintual({ 9001: PRICES, 9002: PRICES, 9003: OTHER });
 
     const lines = await discoverFintualGoals([row], { dryRun: false, fetchImpl });
 
@@ -103,28 +139,33 @@ describe("discoverFintualGoals", () => {
       rnProxy: true,
     });
     expect(accountWithRoleOptional("fintual_goal", GOAL_ID)).not.toBeNull();
-    expect(sighting()).toBeUndefined();
+    expect(sightedDays()).toEqual([]);
   });
 
-  it("a dry run declares nothing and keeps the figures", async () => {
-    sight(4321.5);
-    const lines = await discoverFintualGoals([row], { dryRun: true, fetchImpl: publicFintual({ 9002: 4321.5 }).fetchImpl });
+  it("a dry run declares nothing and stores nothing", async () => {
+    sightEarlierDays();
+    const lines = await discoverFintualGoals([row], { dryRun: true, fetchImpl: publicFintual({ 9002: PRICES, 9003: OTHER }).fetchImpl });
     expect(lines).toEqual([expect.stringMatching(/would be declared on Risky Norris serie APV/)]);
     expect(fintualGoalById(GOAL_ID)).toBeNull();
-    expect(sighting()).toEqual({ closure_ymd: DAY });
+    expect(sightedDays()).toEqual(DAYS.slice(0, 4));
   });
 
-  it("waits while the day is unpublished, and starts over when no serie or several carry the price", async () => {
-    sight(4321.5);
-    expect(await discoverFintualGoals([row], { dryRun: false, fetchImpl: publicFintual({}).fetchImpl })).toEqual([
-      expect.stringMatching(new RegExp(`proven once Fintual publishes ${DAY}`)),
-    ]);
-    expect(sighting()).toEqual({ closure_ymd: DAY });
+  it("collects a day per poll and asks for no price before it has five", async () => {
+    sightEarlierDays(3);
+    const { fetchImpl, asked } = publicFintual({ 9002: PRICES, 9003: OTHER });
+    expect(await discoverFintualGoals([row], { dryRun: false, fetchImpl })).toEqual([expect.stringMatching(/proven by 5 published closure days: 4 on file\)/)]);
+    expect(asked).toEqual([]);
+    expect(sightedDays()).toEqual(DAYS.slice(1));
+    expect(fintualGoalById(GOAL_ID)).toBeNull();
+  });
 
-    expect(await discoverFintualGoals([row], { dryRun: false, fetchImpl: publicFintual({ 9002: 4321.5, 9003: 4321.5 }).fetchImpl })).toEqual([
-      expect.stringMatching(/2 series \(9002, 9003\) carried its valor cuota/),
-    ]);
-    expect(sighting()).toBeUndefined();
+  it("stays a note, with every day kept, while a day is unpublished or when no serie or several carry the days", async () => {
+    sightEarlierDays();
+    const noteWith = async (prices: Record<number, readonly number[]>) => (await discoverFintualGoals([row], { dryRun: false, fetchImpl: publicFintual(prices).fetchImpl }))[0];
+    expect(await noteWith({ 9002: PRICES.slice(0, 4), 9003: OTHER.slice(0, 4) })).toMatch(/5 on file, 4 published/);
+    expect(await noteWith({ 9002: PRICES, 9003: PRICES })).toMatch(/2 series \(9002, 9003\) carried its valor cuota on all 5/);
+    expect(await noteWith({ 9002: PRICES.map((p, i) => (i === 0 ? p * 1.01 : p)), 9003: OTHER })).toMatch(/no serie carried its valor cuota/);
+    expect(sightedDays()).toEqual(DAYS);
     expect(fintualGoalById(GOAL_ID)).toBeNull();
   });
 

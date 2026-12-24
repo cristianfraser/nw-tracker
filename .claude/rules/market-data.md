@@ -148,9 +148,10 @@ paths:
   (`fintualNamedGoals.ts`), which is not a goal key: declaring the goal of that name gives the account the goal's key.
   Its `fintual_named_goals` row stays, and is the only reason a goal's cuotas may sum below zero without a throw.
 - **The sync declares an untracked goal only once a price proves its serie** (`fintualGoalDiscovery.ts`): its own
-  valor cuota of a closure day against that day's official price of every Chilean serie of its tax kind, exactly one
-  match. Never pick the serie from the goal's or the fund's name, and never fail the poll for a goal it cannot prove:
-  that goal stays a note. A goal that holds no cuotas is declared by hand.
+  valor cuota of every closure day the polls saw against those days' official prices of every Chilean serie of its tax
+  kind, one serie alone on all of them and at least five days. The comparison has a tolerance, so one day proves
+  nothing, and a day that disagrees is never dropped. Never pick the serie from the goal's or the fund's name, and never
+  fail the poll for a goal it cannot prove: that goal stays a note. A goal that holds no cuotas is declared by hand.
 - **A certificate's scratch price is the `cert_scratch` column**, never read from the note: display readers skip it and
   have no fallback.
 
