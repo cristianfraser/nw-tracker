@@ -48,12 +48,17 @@ export function themeFontsReady(theme: AppTheme): boolean {
   return APP_THEME_FONTS[theme].every((face) => document.fonts.check(face, FONT_SAMPLE));
 }
 
-/** Loads the theme's faces; resolves when they are in, or after `maxWaitMs`. */
+/**
+ * Loads the theme's faces; resolves when each one is in or has failed, or after `maxWaitMs`. A face
+ * that fails does not end the wait for the others.
+ */
 export function loadThemeFonts(theme: AppTheme, maxWaitMs: number = THEME_FONT_WAIT_MS): Promise<void> {
   if (typeof document === "undefined" || !document.fonts) return Promise.resolve();
-  const loads = Promise.all(APP_THEME_FONTS[theme].map((face) => document.fonts.load(face, FONT_SAMPLE))).then(
-    () => undefined,
-    (error: unknown) => console.warn(`nw-tracker: a font of theme «${theme}» did not load`, error)
+  const loads = Promise.allSettled(APP_THEME_FONTS[theme].map((face) => document.fonts.load(face, FONT_SAMPLE))).then(
+    (results) => {
+      const failed = results.find((result) => result.status === "rejected");
+      if (failed) console.warn(`nw-tracker: a font of theme «${theme}» did not load`, failed.reason);
+    }
   );
   return Promise.race([loads, new Promise<void>((resolve) => setTimeout(resolve, maxWaitMs))]);
 }

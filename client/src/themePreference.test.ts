@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import indexHtml from "../index.html?raw";
-import { APP_THEMES, APP_THEME_FONTS, APP_THEME_LS_KEY, type AppTheme } from "./themePreference";
+import { APP_THEMES, APP_THEME_FONTS, APP_THEME_LS_KEY, loadThemeFonts, type AppTheme } from "./themePreference";
 
 // Vitest serves a stylesheet import empty, so the file is read.
 const fontsCss = readFileSync(new URL("./styles/fonts.css", import.meta.url), "utf8");
@@ -80,5 +80,27 @@ describe("the font links of index.html", () => {
       for (const file of files) expect(known).toContain(file);
     }
     expect(fontLinks.every((link) => (APP_THEMES as readonly string[]).includes(link.theme))).toBe(true);
+  });
+});
+
+describe("loadThemeFonts", () => {
+  it("waits for the other faces after one fails", async () => {
+    const pending: (() => void)[] = [];
+    const load = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("network"))
+      .mockImplementation(() => new Promise<void>((resolve) => pending.push(resolve)));
+    vi.stubGlobal("document", { fonts: { load } });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let settled = false;
+    const loading = loadThemeFonts("win95", 60_000).then(() => {
+      settled = true;
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(settled).toBe(false);
+    for (const resolve of pending) resolve();
+    await loading;
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
   });
 });
