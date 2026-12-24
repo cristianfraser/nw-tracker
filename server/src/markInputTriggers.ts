@@ -418,7 +418,7 @@ export const WRITE_LOGGED_TABLES: readonly string[] = [
   "cc_traspaso_deuda_links", "checking_cartola_imports", "credit_card_account_config",
   "crypto_movement_kinds", "crypto_trade_details", "equity_daily", "equity_dividends", "equity_splits",
   "eur_daily", "expense_accounts", "expense_category_rules", "expense_entries", "expense_groups",
-  "f22_settlements", "fintual_synthetic_retiro_transfers", "fund_unit_daily", "fx_daily", "fx_daily_bcentral",
+  "f22_settlements", "fintual_goals", "fintual_synthetic_retiro_transfers", "fund_unit_daily", "fx_daily", "fx_daily_bcentral",
   "fx_daily_bid_ask", "grocery_branch_merchants", "grocery_brands", "grocery_product_aliases",
   "grocery_products", "grocery_receipt_items", "grocery_receipts", "import_batches", "income_entries",
   "incoming_wire_booking_notices", "incoming_wire_bookings", "incoming_wire_notices", "instrument_issuers", "dj1929_interest_payers", "ipc_daily", "ipc_division_monthly",

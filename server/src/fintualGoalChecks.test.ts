@@ -1,14 +1,14 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { fintualGoalConditionKey, judgeableFintualGoalFigures, recordFintualGoalChecks } from "./fintualGoalChecks.js";
-import { FINTUAL_GOALS } from "./fintualGoals.js";
+import { fintualGoals } from "./fintualGoals.js";
 import type { FintualGoalNavResolution } from "./fintualRealAssetNav.js";
 
 /**
  * Synthetic resolutions of one tracked goal (its certificado account found, else created), judged
  * on far-future days so no real read collides; the test removes only its own rows.
  */
-const GOAL = FINTUAL_GOALS[0]!;
+const GOAL = fintualGoals()[0]!;
 const NAME = "vitest goal";
 const DAYS = ["2097-06-01", "2097-06-02", "2097-06-03", "2097-06-04"];
 

@@ -23,7 +23,7 @@ const apply = process.argv.includes("--apply");
 const fromInbox = process.argv.includes("--from-inbox");
 const dryRun = process.argv.includes("--dry-run");
 const maxMonth = process.env.IMPORT_MAX_MONTH?.trim() || null;
-const short = (account: string) => account.replace("import:fintual|cert|key=", "");
+const short = (account: string) => account.replace(/^import:fintual\|(cert\|key|goal)=/, "");
 
 async function main(): Promise<number> {
   if (fromInbox) {

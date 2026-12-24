@@ -4,9 +4,9 @@ import { rolledBack } from "./ingestReceiver.js";
 import type { FundTransaction } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { importFintualCertificado } from "./fintualCertImport.js";
-import { FINTUAL_CERT_V2_ACCOUNT_NAMES } from "./fintualCertV2.js";
+import { fintualGoals } from "./fintualGoals.js";
 
-const CERT_NOTES = Object.keys(FINTUAL_CERT_V2_ACCOUNT_NAMES);
+const CERT_NOTES = fintualGoals().map((g) => g.importKey);
 
 function certAccountId(notes: string): number | undefined {
   return (db.prepare("SELECT id FROM accounts WHERE notes = ?").get(notes) as { id: number } | undefined)?.id;

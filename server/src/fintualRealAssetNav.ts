@@ -96,12 +96,12 @@ const accruedBalanceCache = new Map<string, FintualGoalAccruedBalance>();
 
 /**
  * The account of the certificado key a live goal is tracked on. A goal the app does not track
- * (`fintualGoals.ts`) or whose account row is missing throws: nothing is priced by guess.
+ * (`fintual_goals`) or whose account row is missing throws: nothing is priced by guess.
  */
 export function certAccountIdForGoal(row: FintualGoalRowWithMatch): number {
   const key = fintualCertGoalImportKeyById(row.id);
   if (!key) {
-    throw new Error(`Fintual goal ${row.id} has no certificado account: it is not a tracked goal (fintualGoals.ts)`);
+    throw new Error(`Fintual goal ${row.id} has no certificado account: it is not a tracked goal (fintual_goals)`);
   }
   const acc = db.prepare(`SELECT id FROM accounts WHERE import_key = ?`).get(key) as { id: number } | undefined;
   if (!acc) throw new Error(`Fintual goal ${row.id}: no account carries ${key}`);

@@ -132,6 +132,10 @@ paths:
 - **A published bar the official serie corrects beyond tolerance is a step error**: the evening derivation was wrong.
   By hand, report first: `npm run fintual:backfill-cert-fund-units` (flags in its header).
 - **A live goal is matched by its id only.** Only the certificado import may fall back to the name.
+- **The tracked goals are rows** (`fintual_goals`, `fintualGoals.ts`), never a list in code: an install has none until
+  one is declared (`fintualGoalDeclare.ts`), which creates its account under `import:fintual|goal=<goal id>`. The goals
+  from before the table keep `import:fintual|cert|key=…`, so a goal's key is told by `isFintualGoalImportKey`, never by
+  one prefix. Nothing declares a goal from a mail: no mail prints the goal's id or its public serie.
 - **A certificate's scratch price is the `cert_scratch` column**, never read from the note: display readers skip it and
   have no fallback.
 

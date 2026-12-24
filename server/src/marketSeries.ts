@@ -1,6 +1,6 @@
 import { db } from "./db.js";
 import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
-import { FINTUAL_GOALS } from "./fintualGoals.js";
+import { fintualGoals } from "./fintualGoals.js";
 import { equityQuoteCurrency } from "./equityQuote.js";
 import { buildFxCoverageWithConversionWarnings, type FxCoverage } from "./fxCoverage.js";
 import { clearFxConversionWarnings } from "./fxConversionWarnings.js";
@@ -20,11 +20,9 @@ const MAX_POINTS = 25_000;
 
 const EQUITY_TICKER_ORDER = ["SPY", "VEA", "BTC-USD", "ETH-USD"] as const;
 
-const FUND_SERIES_ORDER: readonly string[] = [
-  ...FINTUAL_GOALS.map((g) => g.seriesKey),
-  AFP_UNO_CUOTA_SERIES_KEY,
-  "afc_cic",
-];
+function fundSeriesOrder(): string[] {
+  return [...fintualGoals().map((g) => g.seriesKey), AFP_UNO_CUOTA_SERIES_KEY, "afc_cic"];
+}
 
 function sortEquityTickers(tickers: string[]): string[] {
   const uniq = [...new Set(tickers)];
@@ -40,9 +38,10 @@ function sortEquityTickers(tickers: string[]): string[] {
 
 function sortFundSeriesKeys(keys: string[]): string[] {
   const uniq = [...new Set(keys)];
+  const order = fundSeriesOrder();
   return uniq.sort((a, b) => {
-    const ia = (FUND_SERIES_ORDER as readonly string[]).indexOf(a);
-    const ib = (FUND_SERIES_ORDER as readonly string[]).indexOf(b);
+    const ia = order.indexOf(a);
+    const ib = order.indexOf(b);
     if (ia >= 0 && ib >= 0) return ia - ib;
     if (ia >= 0) return -1;
     if (ib >= 0) return 1;

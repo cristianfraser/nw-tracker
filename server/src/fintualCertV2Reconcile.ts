@@ -7,7 +7,6 @@ import { db } from "./db.js";
 import { accountWithRoleOptional } from "./accountRoles.js";
 import {
 
-  FINTUAL_CERT_V2_GOAL_IDS,
   isFintualCertV2AccountNotes,
 } from "./fintualCertV2.js";
 import { fintualGoalUnitsFromMovements } from "./fintualGoalUnits.js";
@@ -20,6 +19,7 @@ import { assertFundSeriesClp, latestFundUnitRow } from "./fundUnitDaily.js";
 import type { ChileWallClock } from "./chileDate.js";
 import type { GlobalSyncStateFile } from "./globalSyncState.js";
 import { fintualGoalNavClp, fintualGoalNavs } from "./fintualGoalNavs.js";
+import { fintualGoalById, fintualGoalByImportKey, fintualGoals } from "./fintualGoals.js";
 
 /** Max |goals API − cuotas×cuota| (CLP) before v2 is treated as unreconciled. */
 export const FINTUAL_CERT_V2_RECONCILE_TOLERANCE_CLP = 1000;
@@ -33,10 +33,7 @@ const stmtDeleteFundUnitOnDay = db.prepare(
 
 /** Fintual goal id for a v2 `import:fintual|cert|key=…` account, if mapped. */
 export function fintualCertV2GoalIdForImportNotes(importNotes: string): string | null {
-  for (const [goalId, notes] of Object.entries(FINTUAL_CERT_V2_GOAL_IDS)) {
-    if (notes === importNotes) return goalId;
-  }
-  return null;
+  return fintualGoalByImportKey(importNotes)?.goalId ?? null;
 }
 
 /** Latest polled goals API NAV (pesos) for a v2 account (`fintual_goal_navs`), or null. */
@@ -58,8 +55,8 @@ export function fintualGoalsApiPollYmdForImportNotes(importNotes: string): strin
 function storedTrackedGoalNavs(): { goalId: string; accountId: number; importNotes: string; navClp: number }[] {
   const out: { goalId: string; accountId: number; importNotes: string; navClp: number }[] = [];
   for (const row of fintualGoalNavs().values()) {
-    const importNotes = FINTUAL_CERT_V2_GOAL_IDS[row.goal_id];
-    if (!importNotes) throw new Error(`fintual_goal_navs: goal ${row.goal_id} is not a tracked goal (fintualGoals.ts)`);
+    const importNotes = fintualGoalById(row.goal_id)?.importKey;
+    if (!importNotes) throw new Error(`fintual_goal_navs: goal ${row.goal_id} is not a tracked goal (fintual_goals)`);
     out.push({ goalId: row.goal_id, accountId: row.account_id, importNotes, navClp: fintualGoalNavClp(row.goal_id)! });
   }
   return out;
@@ -275,7 +272,7 @@ export function cleanupUnreconciledFintualCertFundUnits(
   dryRun: boolean
 ): number {
   let removed = 0;
-  for (const [goalId, importNotes] of Object.entries(FINTUAL_CERT_V2_GOAL_IDS)) {
+  for (const { goalId, importKey: importNotes } of fintualGoals()) {
     const goalsNav = goalsNavByGoalId.get(goalId);
     if (goalsNav == null) continue;
     const accId = accountWithRoleOptional("fintual_goal", goalId);

@@ -419,11 +419,11 @@ async function runFintual(
   const raw = await fetchFintualGoalsRaw(session.email, session.token);
   const rows = parseGoalsFromResponse(raw);
   const overrides = loadGoalIdOverrides();
-  // A goal is tracked by its id alone (`fintualGoals.ts`). One the app does not track is named in
+  // A goal is tracked by its id alone (`fintual_goals`). One the app does not track is named in
   // the step's notes and left out of the poll — never priced onto an account by its name.
   const untracked = rows.filter((g) => fintualCertGoalImportKeyById(g.id) == null);
   for (const g of untracked) {
-    notes.push({ step: "Fintual", message: `goal ${g.id} «${g.name}» is not tracked (fintualGoals.ts): not valued` });
+    notes.push({ step: "Fintual", message: `goal ${g.id} «${g.name}» is not tracked: not valued (npm run fintual:declare-goal -w nw-tracker-server)` });
   }
   const rowsWithMatch = rows
     .filter((g) => fintualCertGoalImportKeyById(g.id) != null)

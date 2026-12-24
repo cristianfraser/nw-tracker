@@ -58,20 +58,20 @@ type FintualGoalApplyTarget = { accountId: number; importNotes: string };
 
 const stmtAccountByImportKey = db.prepare("SELECT id FROM accounts WHERE import_key = ?");
 
-/** True when the app tracks the goal (`fintualGoals.ts`, the certificado goal map). */
+/** True when the app tracks the goal (`fintual_goals`). */
 function fintualGoalIsTracked(goal: { id: number | string; name: string }): boolean {
   return fintualCertGoalImportKeyById(String(goal.id)) != null;
 }
 
 /**
  * The certificado account a live goal is valued on. A goal is tracked on its certificado account
- * only: one the app does not track (`fintualGoals.ts`) or whose account row is missing throws.
+ * only: one the app does not track (`fintual_goals`) or whose account row is missing throws.
  */
 export function resolveFintualGoalApplyAccount(goal: { id: number | string; name: string }): FintualGoalApplyTarget {
   const importNotes = fintualCertGoalImportKeyById(String(goal.id));
   if (!importNotes) {
     throw new Error(
-      `Fintual goal ${goal.id} has no certificado account: it is not a tracked goal (fintualGoals.ts)`
+      `Fintual goal ${goal.id} has no certificado account: it is not a tracked goal (fintual_goals)`
     );
   }
   const row = stmtAccountByImportKey.get(importNotes) as { id: number } | undefined;

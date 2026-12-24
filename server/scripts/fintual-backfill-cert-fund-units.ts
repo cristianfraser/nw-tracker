@@ -14,7 +14,7 @@
  */
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "../src/chileDate.js";
 import {
-  FINTUAL_PUBLIC_SERIE_BY_SERIES_KEY,
+  fintualPublicSerieSeriesKeys,
   FINTUAL_PUBLIC_SERIE_VERIFY_WINDOW_DAYS,
   fintualSeriesLabel,
   verifyFintualSeriesAgainstOfficialPrices,
@@ -37,8 +37,8 @@ const seriesKeys = arg("series")
 
 async function main(): Promise<void> {
   for (const key of seriesKeys ?? []) {
-    if (FINTUAL_PUBLIC_SERIE_BY_SERIES_KEY[key] == null) {
-      throw new Error(`unknown series ${key}; known: ${Object.keys(FINTUAL_PUBLIC_SERIE_BY_SERIES_KEY).join(", ")}`);
+    if (!fintualPublicSerieSeriesKeys().includes(key)) {
+      throw new Error(`unknown series ${key}; known: ${fintualPublicSerieSeriesKeys().join(", ")}`);
     }
   }
   console.log(`[official-serie] ${fromYmd}..${toYmd} (${apply ? "APPLY" : "report only"})`);

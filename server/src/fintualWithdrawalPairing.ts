@@ -1,3 +1,4 @@
+import { fintualGoalImportKeySql } from "./fintualGoals.js";
 import { minorAmountSql } from "./moneySql.js";
 import { BROKER_SETTLEMENT_WINDOW_DAYS } from "./brokerAdapter.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
@@ -33,12 +34,12 @@ import { normalizeAccountNumber } from "nw-tracker-contracts";
  */
 export const WITHDRAWAL_PAIR_WINDOW_DAYS = BROKER_SETTLEMENT_WINDOW_DAYS;
 
-/** Fintual goal account by its display name (the goals are the `import:fintual|cert|` accounts). */
+/** Fintual goal account by its display name (the accounts under a goal's import key, of either form). */
 export function fintualGoalAccountId(goalName: string): number | null {
   const row = db
     .prepare(
       `SELECT id FROM accounts
-       WHERE import_key LIKE 'import:fintual|cert|%'
+       WHERE ${fintualGoalImportKeySql("import_key")}
          AND lower(trim(name)) = lower(trim(?))
        LIMIT 1`
     )

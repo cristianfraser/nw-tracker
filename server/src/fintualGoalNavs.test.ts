@@ -2,10 +2,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { getAccountPositionMeta } from "./accountPosition.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
-import { FINTUAL_GOALS } from "./fintualGoals.js";
+import { fintualGoals } from "./fintualGoals.js";
 import { writeFintualGoalNavs } from "./fintualGoalNavs.js";
 
-const goal = FINTUAL_GOALS.find((g) => !g.rnProxy)!;
+const goal = fintualGoals().find((g) => !g.rnProxy)!;
 const NOTE = "vitest-goal-navs";
 let accountId = 0;
 let today = "";

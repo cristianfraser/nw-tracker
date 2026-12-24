@@ -16,7 +16,7 @@ import { db } from "./db.js";
 import { runGlobalSyncAll } from "./globalSyncAll.js";
 import { lastSyncRunAt } from "./syncRunLog.js";
 import { setAggregationInvalidationListener } from "./cacheRegistry.js";
-import { FINTUAL_GOALS } from "./fintualGoals.js";
+import { fintualGoals } from "./fintualGoals.js";
 import { BCENTRAL_CREDENTIALS_CONDITION_KEY } from "./globalSyncAll.js";
 
 /** 2030-01-16 (a Wednesday, far after any generated history) 20:00 Chile: the fx day has closed in New York, London's has not. */
@@ -384,7 +384,7 @@ describe("runGlobalSyncAll: UF and UTM without a Banco Central account", () => {
 });
 
 describe("runGlobalSyncAll: the Fintual poll", () => {
-  const reserva = FINTUAL_GOALS.find((g) => g.seriesKey === "fintual_cert_reserva2")!;
+  const reserva = fintualGoals().find((g) => g.seriesKey === "fintual_cert_reserva2")!;
   const UNTRACKED_GOAL = "990001";
   let accountId = 0;
 
