@@ -35,6 +35,7 @@ import {
 } from "./stripBreakdownCap.js";
 import { endChargedFlow, flowAdjustedPct, groupStartFrameFlow } from "./periodReturns.js";
 import type { TsUnit } from "./rates.js";
+import { valuationIncompleteBlock } from "./valuationIncomplete.js";
 
 export type CardMetricsPeriod = "day" | "month" | "year";
 
@@ -170,7 +171,7 @@ export type CardMetricsAccountRow = Pick<
   | "prior_year_close"
   | "clp_basis"
 > &
-  Partial<Pick<DashboardAccountStats, "fx_missing" | "sync_stale" | "price_session" | "price_traded_at" | "off_hours_delta">>;
+  Partial<Pick<DashboardAccountStats, "fx_missing" | "sync_stale" | "price_session" | "price_traded_at" | "off_hours_delta" | "return_excluded_value">>;
 
 /** A net-worth bucket slug (`nwBucketSlugs()`). */
 type DashboardNwBucketSlug = string;
@@ -324,6 +325,15 @@ function bucketCardMetrics(
 
 /* ------------------------------------ row % ------------------------------------- */
 
+/**
+ * A row's close as a return counts it: its value less the part left out (`valuationIncomplete.ts`).
+ * A row left out whole closes at zero, so with no P/L it weighs nothing in a group's %.
+ */
+export function returnCloseOfRow(r: { current_value: number | null; return_excluded_value?: number }): number | null {
+  if (r.return_excluded_value === undefined) return r.current_value;
+  return r.current_value == null ? 0 : r.current_value - r.return_excluded_value;
+}
+
 export type PctLegs = {
   delta: number | null | undefined;
   prior: number | null | undefined;
@@ -370,6 +380,8 @@ export function rowPctForRows(rows: readonly CardMetricsAccountRow[], unit: TsUn
   const cell = (legs: PctLegs[], withPrior: boolean): NavCardPctDto => ({
     value: groupPctFromLegs(legs, withPrior, unit),
   });
+  // The close a return counts: the row's value less what it leaves out (`valuationIncomplete.ts`).
+  const close = (r: CardMetricsAccountRow) => returnCloseOfRow(r);
   return {
     day: cell(
       // The card's day is one figure, off-hours trades included: it closes at the shown value.
@@ -377,20 +389,20 @@ export function rowPctForRows(rows: readonly CardMetricsAccountRow[], unit: TsUn
         delta: dayDeltaWithOffHours(r),
         prior: r.prior_day_close,
         flow: r.deposits_day,
-        close: r.current_value,
+        close: close(r),
       })),
       true
     ),
     month: cell(
-      rows.map((r) => ({ delta: r.delta_month, prior: r.prior_month_close, flow: r.deposits_month, close: r.current_value })),
+      rows.map((r) => ({ delta: r.delta_month, prior: r.prior_month_close, flow: r.deposits_month, close: close(r) })),
       true
     ),
     year: cell(
-      rows.map((r) => ({ delta: r.delta_year, prior: r.prior_year_close, flow: r.deposits_year, close: r.current_value })),
+      rows.map((r) => ({ delta: r.delta_year, prior: r.prior_year_close, flow: r.deposits_year, close: close(r) })),
       true
     ),
     total: cell(
-      rows.map((r) => ({ delta: r.delta_total, prior: null, flow: r.deposits, close: r.current_value })),
+      rows.map((r) => ({ delta: r.delta_total, prior: null, flow: r.deposits, close: close(r) })),
       false
     ),
   };
@@ -882,6 +894,7 @@ export function buildNavCardMetricsBySlug(
 
     for (const node of groupNodes) {
       const liquidated = liquidatedRowsForNode(node, input.rows, input.unit, input.chainedGroupPct);
+      const incomplete = valuationIncompleteBlock([...navMetricsAccountIdSet(node)].sort((a, b) => a - b));
       const child = childBySlug.get(node.slug)!;
       const parent = parentVariantForNode(node, input, childBySlug);
       const scope: ChainedGroupScope = { kind: "group", slug: node.slug };
@@ -902,6 +915,7 @@ export function buildNavCardMetricsBySlug(
           input.chainedGroupPct
         ),
         ...(liquidated ? { liquidated } : {}),
+        ...(incomplete ? { valuation_incomplete: incomplete } : {}),
       };
     }
   }

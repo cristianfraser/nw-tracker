@@ -113,6 +113,7 @@ function NavSummaryCard({
       metrics={
         <DashboardCardGroupMetrics
           metricsByPeriod={metricsByPeriod}
+          incomplete={entry.valuation_incomplete}
           pct={pct}
           unit={unit}
           animated={animated}

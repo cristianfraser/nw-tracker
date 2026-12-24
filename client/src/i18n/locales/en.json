@@ -2097,6 +2097,14 @@
       "editMinimumHint": "As the lender's statement prints it. On a cuota logged by hand, the scheduled and extra principal are split again from it; the balance stays.",
       "editMinimumSave": "Save"
     },
+    "valuationIncomplete": {
+      "leftOut": "Left out of P/L and % ({{count}}):",
+      "reason": {
+        "goal_not_declared": "Known only from mails: nothing states its fund or what it holds. Declare the goal on its page and its figures count again.",
+        "price_history_missing": "No stored price reaches its first movement, so those days have no value.",
+        "cost_unknown": "{{units}} shares have no cost on file: their value counts, their gain cannot be stated. Enter what they cost on its page."
+      }
+    },
     "historyMissing": {
       "rowMark": "history missing",
       "before": "History before {{day}} is missing",
@@ -4383,6 +4391,7 @@
     "taxYearOption": "AT{{year}} (income {{income}})",
     "estimatedTitle": "Estimated from the ledger until the third party reports it",
     "estimatedNote": "≈ estimated from the ledger: fund redemptions (FIFO, IPC-reajustado cost) and mortgage interest. They are replaced by the DJs third parties file in March.",
+    "fundsNotEstimated": "Not in the fund-redemption estimate until the goal is declared (known only from its mails, with no fund or cuotas on file):",
     "lossOffset": {
       "title": "Loss offset",
       "summaryUnused": "loss left unused",

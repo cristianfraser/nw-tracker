@@ -65,6 +65,11 @@ paths:
   loan balance. Monthly-marked accounts therefore show P/L as steps; accepted.
 - **Every one-step return comes from one rule** (`flowAdjustedPct` and the zero-close helpers in `perfKernel.ts`), with
   zero being the unit's coin. A group carries each emptied member's zero close. Don't write another formula.
+- **A return leaves out what cannot be valued or costed** (`valuationIncomplete.ts`): a goal known only from mails,
+  a position whose prices do not reach its first movement, shares of unknown cost. Values keep them; P/L, % and capital
+  flows do not, and the payload names them (`valuation_incomplete`). Flows are dropped once, in the display deposit
+  events; a new reader of a return's value legs subtracts `returnExcludedValueShare` itself, or the account reads as
+  pure gain. Money such an account sends is still an inflow where it arrives.
 - **One today value** (`accountTodayValue`) feeds the card, the account header, today's mark and every live point. Don't
   add a second value ladder for the header.
 

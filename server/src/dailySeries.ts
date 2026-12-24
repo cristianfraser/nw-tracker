@@ -1,4 +1,5 @@
 import { equityPriceHistoryMissingFrom } from "./equityPriceHistory.js";
+import { anyValuationIncomplete, returnExcludedValueShare } from "./valuationIncomplete.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { loadMergedDisplayDepositInflowEvents } from "./accountDeposits.js";
 import { accountIsDebt } from "./accountProfile.js";
@@ -511,6 +512,33 @@ export function getBucketDailySeries(
     // member has a value (nothing is netted here).
     return nodeMembersSum(memberValues);
   });
+  // The return legs (`valuationIncomplete.ts`): with a member whose valuation is incomplete, P/L and % read the
+  // members' values less the part a return leaves out; the displayed `value` and `delta` keep all of it. The flow
+  // legs are already the return's (the display deposit events). Without such a member they are the same arrays.
+  const returnLegs = anyValuationIncomplete(included.map((a) => a.account_id));
+  const returnUnitByAccount = returnLegs
+    ? unitByAccount.map((series, ai) =>
+        series.map((u, gi) => {
+          if (u == null) return null;
+          const share = returnExcludedValueShare(included[ai]!.account_id, grid[gi]!);
+          return share >= 1 ? null : u * (1 - share);
+        })
+      )
+    : unitByAccount;
+  const returnValues = returnLegs ? grid.map((_ymd, gi) => nodeMembersSum(returnUnitByAccount.map((series) => series[gi] ?? null))) : values;
+  const returnWealth = returnLegs
+    ? grid.map((_ymd, gi) => {
+        let sum = 0;
+        let any = false;
+        returnUnitByAccount.forEach((series, ai) => {
+          const u = series[gi];
+          if (u == null) return;
+          sum += isLiability[ai] ? -u : u;
+          any = true;
+        });
+        return any ? sum : null;
+      })
+    : wealth;
   // Copies: the card flows below are added into them.
   const flows = past.flows.flows.slice();
   const liabilityFlows = past.flows.liabilityFlows.slice();
@@ -581,7 +609,7 @@ export function getBucketDailySeries(
   // breakdown and Σ over accounts reproduces the bucket's `pl`.
   if (perAccount && wealthByAccount) {
     included.forEach((a, ai) => {
-      const w = wealthByAccount[ai]!;
+      const w = returnLegs ? returnUnitByAccount[ai]!.map((u) => (u == null ? null : isLiability[ai] ? -u : u)) : wealthByAccount[ai]!;
       const accFlows = flowsByAccount.get(a.account_id);
       const line = perAccount[ai]!;
       const pl = new Array<number | null>(grid.length - 1).fill(null);
@@ -657,8 +685,8 @@ export function getBucketDailySeries(
     const delta = value != null && prev != null ? value - prev : null;
     // P/L on wealth, so a card's intereses or a UF uptick on the mortgage read as losses:
     // for an asset-only bucket this is exactly `delta − flow`.
-    const wealthNow = wealth[i]!;
-    const wealthPrev = wealth[i - 1]!;
+    const wealthNow = returnWealth[i]!;
+    const wealthPrev = returnWealth[i - 1]!;
     const pl =
       wealthNow != null && wealthPrev != null
         ? periodPl({ valueStart: wealthPrev, valueEnd: wealthNow, flow, side: "asset" })
@@ -674,15 +702,15 @@ export function getBucketDailySeries(
     for (const { ai, accFlows, sign } of baseFlowsByAccount) {
       const baseFlow = sign * accFlows[i - 1]!;
       if (!(baseFlow < 0)) continue;
-      const close = unitByAccount[ai]![i];
+      const close = returnUnitByAccount[ai]![i];
       if (close == null || !Number.isFinite(close)) continue;
       endCharged += endChargedFlow(baseFlow, close, unit);
     }
     const pct = flowAdjustedPct(
       pl,
-      prev,
+      returnValues[i - 1]!,
       groupStartFrameFlow(flows[i - 1]! - liabilityFlows[i - 1]!, endCharged),
-      value,
+      returnValues[i]!,
       unit
     );
     points.push({

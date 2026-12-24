@@ -35,4 +35,11 @@ export type ConsolidatedMonthlyPerfRow = {
    * which caps the sum with its own net flow (transfers between buckets cancel there).
    */
   end_charged_flow: number;
+  /**
+   * `closing_value` as a return counts it: Σ of the members' closes less what each leaves out
+   * (`valuationIncomplete.ts`), the base of `pct_month`. Absent when it is `closing_value`.
+   */
+  return_closing_value?: number;
+  /** The same of `prior_closing`. Absent when it is `prior_closing`. */
+  return_prior_closing?: number;
 };

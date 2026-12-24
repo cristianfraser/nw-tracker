@@ -10,8 +10,10 @@ import { db } from "./db.js";
 import { loadBookValuationsAsc } from "./bookValuations.js";
 import {
   monthEndsBetweenInclusive,
+  monthEndUtcYmd,
   monthKeyFromYmd,
 } from "./calendarMonth.js";
+import { anyValuationIncomplete, returnExcludedValueShare } from "./valuationIncomplete.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { pickMonthlyPerfRowsByMonth } from "./accountPeriodMetrics.js";
 import { rollupMonthlyPerfYearly, withRunningPlTotals } from "./monthlyPerfRollup.js";
@@ -281,6 +283,45 @@ export function monthlyPerfRowsForAccount(
   bucketSlug: string,
   unit: TsUnit = "clp"
 ): AccountMonthlyPerformanceRow[] {
+  return returnViewOfMonthlyRows(accountId, monthlyPerfRowsBuilt(accountId, bucketSlug, unit), unit);
+}
+
+/**
+ * The rows of an account whose valuation is incomplete, as a return counts them
+ * (`valuationIncomplete.ts`). Their flows already leave out the excluded part (the display deposit
+ * events), so each month's P/L is the builder's less the excluded part's change in value, its % is
+ * over the values a return counts, and the row states what its closing value leaves out. An
+ * account left out whole has no P/L and no %.
+ */
+function returnViewOfMonthlyRows(
+  accountId: number,
+  rowsDesc: AccountMonthlyPerformanceRow[],
+  unit: TsUnit
+): AccountMonthlyPerformanceRow[] {
+  if (rowsDesc.length === 0 || !anyValuationIncomplete([accountId])) return rowsDesc;
+  const today = chileCalendarTodayYmd();
+  let prevExcluded = 0;
+  let prevShare = 0;
+  const asc = [...rowsDesc].reverse().map((row): AccountMonthlyPerformanceRow => {
+    const share = returnExcludedValueShare(accountId, row.as_of_date > today ? today : row.as_of_date);
+    const excluded = row.closing_value * share;
+    const whole = share >= 1 && (prevShare >= 1 || row.prior_closing == null);
+    const nominal = whole || row.nominal_pl == null ? null : row.nominal_pl - (excluded - prevExcluded);
+    const prior = row.prior_closing == null ? null : row.prior_closing - prevExcluded;
+    const out: AccountMonthlyPerformanceRow = {
+      ...row,
+      nominal_pl: nominal,
+      pct_month: flowAdjustedPct(nominal, prior, row.net_capital_flow, row.closing_value - excluded, unit),
+      ...(excluded !== 0 ? { return_excluded_value: excluded } : {}),
+    };
+    prevExcluded = excluded;
+    prevShare = share;
+    return out;
+  });
+  return withRunningPlTotals(asc).reverse();
+}
+
+function monthlyPerfRowsBuilt(accountId: number, bucketSlug: string, unit: TsUnit): AccountMonthlyPerformanceRow[] {
   // The builder is the profile's (`perf`): the ledger walks per ledger, the cuenta de ahorro's book
   // valuations, the valuation series for everything else.
   const profile = accountProfileOptional(accountId);
@@ -352,6 +393,9 @@ export function consolidateGroupMonthlyPerf(
   }
 
   const monthBuckets = new Map<string, ConsolidatedMonthlyPerfRow>();
+  // Each month's close as a return counts it (`valuationIncomplete.ts`), summed member by member, and the months where it differs.
+  const returnClosing = new Map<string, number>();
+  const returnDiffers = new Set<string>();
   for (const row of latestByAccountMonth.values()) {
     const mk = monthKeyFromYmd(row.as_of_date);
     const bucket =
@@ -376,7 +420,10 @@ export function consolidateGroupMonthlyPerf(
     bucket.closing_value += row.closing_value;
     bucket.net_capital_flow += row.net_capital_flow;
     bucket.stock_units_inflow += row.stock_units_inflow;
-    bucket.end_charged_flow += endChargedFlow(row.net_capital_flow, row.closing_value, unit);
+    const returnClose = row.closing_value - (row.return_excluded_value ?? 0);
+    returnClosing.set(mk, (returnClosing.get(mk) ?? 0) + returnClose);
+    if (row.return_excluded_value !== undefined) returnDiffers.add(mk);
+    bucket.end_charged_flow += endChargedFlow(row.net_capital_flow, returnClose, unit);
     if (row.nominal_pl != null && Number.isFinite(row.nominal_pl)) {
       bucket.nominal_pl = (bucket.nominal_pl ?? 0) + row.nominal_pl;
     }
@@ -387,6 +434,8 @@ export function consolidateGroupMonthlyPerf(
     const priorMk = priorCalendarMonthKey(mk);
     let sumPrior = 0;
     let anyPrior = false;
+    let returnPrior = 0;
+    let priorDiffers = false;
     for (const acct of byAccount) {
       let priorClose = monthEndCloseForAccountInUnit(
         acct.account_id,
@@ -405,9 +454,15 @@ export function consolidateGroupMonthlyPerf(
       if (priorClose != null && Number.isFinite(priorClose)) {
         sumPrior += priorClose;
         anyPrior = true;
+        // Less what a return leaves out of that close (`valuationIncomplete.ts`), at the prior month's end.
+        const share = returnExcludedValueShare(acct.account_id, monthEndUtcYmd(priorMk));
+        returnPrior += share === 0 ? priorClose : share >= 1 ? 0 : priorClose * (1 - share);
+        if (share !== 0) priorDiffers = true;
       }
     }
     bucket.prior_closing = anyPrior ? sumPrior : null;
+    if (anyPrior && priorDiffers) bucket.return_prior_closing = returnPrior;
+    if (returnDiffers.has(mk)) bucket.return_closing_value = returnClosing.get(mk) ?? 0;
   }
 
   const asc = [...monthBuckets.entries()]
@@ -419,9 +474,9 @@ export function consolidateGroupMonthlyPerf(
       const nominal = bucket.nominal_pl;
       const pct = flowAdjustedPct(
         nominal,
-        prior ?? null,
+        prior == null ? null : (bucket.return_prior_closing ?? prior),
         groupStartFrameFlow(net, bucket.end_charged_flow),
-        bucket.closing_value,
+        bucket.return_closing_value ?? bucket.closing_value,
         unit
       );
       return { ...bucket, nominal_pl: nominal, pct_month: pct };

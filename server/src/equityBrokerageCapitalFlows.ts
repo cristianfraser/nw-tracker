@@ -15,7 +15,8 @@
  * a reinvestment is a separate `stock_buy` (+X) that nets it out.
  *
  * Shares held before the first document (`opening_units`) are capital only when the person stated
- * what they cost; with no cost on file they move none, so their whole value reads as result.
+ * what they cost; with no cost on file they move none, and a return leaves their value and what
+ * they pay out of its legs (`valuationIncomplete.ts`), so they never read as pure gain.
  */
 
 import { minorAmountSql } from "./moneySql.js";

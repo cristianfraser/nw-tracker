@@ -9,6 +9,7 @@ import { chainedGroupPctResolver, withDailyChainedAccountRowPcts } from "./perio
 import type { DashboardAccountStats } from "./brokerageAcciones.js";
 import { equityPriceHistoryMissingFrom } from "./equityPriceHistory.js";
 import { historyMissingBeforeDay } from "./positionOpeningView.js";
+import { anyValuationIncomplete, returnExcludedValueShare } from "./valuationIncomplete.js";
 import { accountChartInactive } from "./accountChartInactive.js";
 import { accountBucketKindSlug } from "./accountBucket.js";
 import { accountIsDebt } from "./accountProfile.js";
@@ -187,8 +188,8 @@ function netDepositsByAccountInUnit(unit: TsUnit): Map<number, number> {
 }
 
 /** The row's value at regular-session prices: the shown value less what off-hours trades add. */
-function regularCloseOf(frame: Pick<RowFrame, "current_value" | "off_hours_delta">): number | null {
-  return frame.current_value == null ? null : frame.current_value - (frame.off_hours_delta ?? 0);
+function regularCloseOf(frame: Pick<RowFrame, "current_value" | "off_hours_delta" | "return_excluded_value">): number | null {
+  return frame.current_value == null ? null : frame.current_value - (frame.off_hours_delta ?? 0) - (frame.return_excluded_value ?? 0);
 }
 
 /**
@@ -202,7 +203,7 @@ function dashboardRowPeriodPcts(frame: RowFrame, unit: TsUnit): Partial<Dashboar
     delta: number | null | undefined,
     prior: number | null | undefined,
     flow: number | null | undefined,
-    close: number | null = frame.current_value
+    close: number | null = frame.current_value == null ? null : frame.current_value - (frame.return_excluded_value ?? 0)
   ) => flowAdjustedPct(delta ?? null, prior ?? null, flow ?? 0, close ?? null, unit);
   const foldedDay = dayDeltaWithOffHours(frame) ?? null;
   return {
@@ -409,6 +410,8 @@ type RowFrame = {
   prior_year_close: number | null | undefined;
   current_value: number | null;
   off_hours_delta: number | undefined;
+  /** The part of `current_value` a return leaves out (`valuationIncomplete.ts`); undefined when none is. */
+  return_excluded_value: number | undefined;
 };
 
 /** Whether the row tracks asset metrics: its metric group (dashboard bucket, else leaf) is a net-worth bucket. */
@@ -448,6 +451,7 @@ function buildDashboardAccountRowFor(
   // «Detalle por mes»); their deposits are not the rows' flows — the mortgage's are the
   // depto ledger's payments, and a card's flows are not personal capital.
   const hasPerfRows = rowReadsMonthlyPerfRows(a);
+  const incomplete = anyValuationIncomplete([a.id]);
 
   // Today's value is the account's one today value for every row, liabilities included —
   // the today mark (`accountMarkClpAtYmd` at today reads it too), the account page header,
@@ -484,7 +488,10 @@ function buildDashboardAccountRowFor(
         ? perf?.deposits_total ?? missingLegIn(u)
         : depositsNet.get(a.id) ?? missingLegIn(u);
     // Yesterday's stored rate (a USD cash account: its ledger dollars that day).
-    const prior_day_close = priorDayClp != null ? accountValueClpToUnitAt(a.id, priorDayClp, priorDayYmd, u, { settled: true }) : null;
+    // The row's closes are the legs of its returns: less what a return leaves out of each (`valuationIncomplete.ts`).
+    const kept = (ymd: string): number => (incomplete ? 1 - returnExcludedValueShare(a.id, ymd) : 1);
+    const keptAt = <T extends number | null | undefined>(value: T, ymd: string): T | number => (value == null || !incomplete ? value : value * kept(ymd));
+    const prior_day_close = keptAt(priorDayClp != null ? accountValueClpToUnitAt(a.id, priorDayClp, priorDayYmd, u, { settled: true }) : null, priorDayYmd);
     const deposits_day = mortgagePayments
       ? mortgagePayments.day
       : trackAssetMetrics
@@ -506,12 +513,13 @@ function buildDashboardAccountRowFor(
     // cancel out and most days read 0 — and the fx revaluation of what it owes in another
     // currency; in another unit the same cost in it (`ccFinancingCostBetweenInUnit`), the map
     // its monthly rows sum, so the day and the month share one frame.
+    const regular_kept = regular_value == null ? null : regular_value * kept(today);
     const delta_day = isCcRow
       ? -ccFinancingCostBetweenInUnit(a.id, priorDayYmd, today, u)
-      : regular_value != null && prior_day_close != null
+      : regular_kept != null && prior_day_close != null && !(incomplete && kept(today) === 0)
         ? isMortgageRow
-          ? prior_day_close - regular_value - (deposits_day ?? 0)
-          : regular_value - prior_day_close - (deposits_day ?? 0)
+          ? prior_day_close - regular_kept - (deposits_day ?? 0)
+          : regular_kept - prior_day_close - (deposits_day ?? 0)
         : null;
     const fromPerf = (period: "month" | "year") =>
       trackAssetMetrics ? priorCloseFromPerfRows(rows, period, today) ?? undefined : undefined;
@@ -533,9 +541,10 @@ function buildDashboardAccountRowFor(
       deposits_day,
       delta_day,
       prior_day_close,
-      prior_month_close: priorCloseInUnitFromMark(a.id, priorMonthMark?.value_clp, priorMonthEnd, u, fromPerf("month")),
-      prior_year_close: priorCloseInUnitFromMark(a.id, priorYearMark?.value_clp, priorYearEnd, u, fromPerf("year")),
+      prior_month_close: keptAt(priorCloseInUnitFromMark(a.id, priorMonthMark?.value_clp, priorMonthEnd, u, fromPerf("month")), priorMonthEnd),
+      prior_year_close: keptAt(priorCloseInUnitFromMark(a.id, priorYearMark?.value_clp, priorYearEnd, u, fromPerf("year")), priorYearEnd),
       current_value,
+      return_excluded_value: incomplete && kept(today) !== 1 ? (current_value ?? 0) * (1 - kept(today)) : undefined,
       off_hours_delta:
         current_value != null && regular_value != null && current_value !== regular_value
           ? current_value - regular_value
@@ -574,6 +583,7 @@ function buildDashboardAccountRowFor(
     prior_year_close: frame.prior_year_close,
     current_value: frame.current_value,
     ...(frame.off_hours_delta !== undefined ? { off_hours_delta: frame.off_hours_delta } : {}),
+    ...(frame.return_excluded_value !== undefined ? { return_excluded_value: frame.return_excluded_value } : {}),
     valuation_as_of: v?.as_of_date ?? null,
     fx_missing,
     notes: a.notes ?? null,

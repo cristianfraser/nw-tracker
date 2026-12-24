@@ -20,6 +20,7 @@ function sumBucketConsolidatedRows(
   unit: TsUnit
 ): ConsolidatedMonthlyPerfRow[] {
   const byMonth = new Map<string, ConsolidatedMonthlyPerfRow>();
+  const returnLegs = new Map<string, { closing: number; prior: number; differs: boolean }>();
 
   for (const rows of bucketRows) {
     for (const row of rows) {
@@ -49,6 +50,12 @@ function sumBucketConsolidatedRows(
       existing.net_capital_flow += row.net_capital_flow;
       existing.stock_units_inflow += row.stock_units_inflow;
       existing.end_charged_flow += row.end_charged_flow;
+      // The closes a return counts (`valuationIncomplete.ts`), summed bucket by bucket; kept only where they differ.
+      const legs = returnLegs.get(mk) ?? { closing: 0, prior: 0, differs: false };
+      legs.closing += row.return_closing_value ?? row.closing_value;
+      if (row.prior_closing != null && Number.isFinite(row.prior_closing)) legs.prior += row.return_prior_closing ?? row.prior_closing;
+      if (row.return_closing_value !== undefined || row.return_prior_closing !== undefined) legs.differs = true;
+      returnLegs.set(mk, legs);
 
       if (row.prior_closing != null && Number.isFinite(row.prior_closing)) {
         existing.prior_closing = (existing.prior_closing ?? 0) + row.prior_closing;
@@ -61,6 +68,13 @@ function sumBucketConsolidatedRows(
     }
   }
 
+  for (const [mk, legs] of returnLegs) {
+    const row = byMonth.get(mk);
+    if (row == null || !legs.differs) continue;
+    row.return_closing_value = legs.closing;
+    if (row.prior_closing != null) row.return_prior_closing = legs.prior;
+  }
+
   const asc = [...byMonth.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([, row]) => {
@@ -70,9 +84,9 @@ function sumBucketConsolidatedRows(
       // Members that emptied inside a bucket keep their withdrawal charged at the month end.
       const pct = flowAdjustedPct(
         nominal,
-        prior ?? null,
+        prior == null ? null : (row.return_prior_closing ?? prior),
         groupStartFrameFlow(net, row.end_charged_flow),
-        row.closing_value,
+        row.return_closing_value ?? row.closing_value,
         unit
       );
       return { ...row, pct_month: pct };

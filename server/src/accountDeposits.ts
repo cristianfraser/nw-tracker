@@ -25,6 +25,7 @@ import {
 import { OPTION_UNITS_FLOW_KINDS } from "./optionFlowKinds.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { nativeFlowLeg } from "./rates.js";
+import { returnViewOfDepositEvents } from "./valuationIncomplete.js";
 
 /**
  * External capital: the signed CLP leg on `movements`. Charts (“aportes acum.”), the dashboard
@@ -292,6 +293,7 @@ function buildMergedDepositMapUncached(
   withTransferCounter: boolean
 ): Map<number, DepositInflowEventWithCounter[]> {
   const requested = new Set(accountIds.filter((id) => id > 0));
+  const returnView = personalOnly && dating === "display" && !withTransferCounter;
   const mov = loadMovementSignedFlowEvents(accountIds, personalOnly);
   const transfers = loadTransferLegSignedFlowEvents(accountIds, personalOnly);
   const equityCap = loadEquityBrokerageCapitalSortFlows(accountIds);
@@ -331,7 +333,10 @@ function buildMergedDepositMapUncached(
       native_currency: f.native_currency,
       capital_kind: f.capital_kind,
     }));
-    const merged = [...movFlows, ...eqFlows].filter((e) => e.amt !== 0 && Number.isFinite(e.amt));
+    const all = [...movFlows, ...eqFlows].filter((e) => e.amt !== 0 && Number.isFinite(e.amt));
+    // The aggregates' view (the display events): an account whose valuation is incomplete moves no capital for
+    // the part a return leaves out (`valuationIncomplete.ts`). The reconciliation and audit views keep every event.
+    const merged = returnView ? returnViewOfDepositEvents(id, all) : all;
     merged.sort((x, y) => x.occurred_on.localeCompare(y.occurred_on) || x.tie.localeCompare(y.tie));
     out.set(
       id,

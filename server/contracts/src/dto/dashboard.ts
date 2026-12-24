@@ -2,6 +2,7 @@ import type { DTO_SCHEMA_VERSIONS } from "./schemaVersions.js";
 import type { AccountPositionSnapshot, FxConversionWarning, DisplayUnitCode } from "./core.js";
 import type { CcFacturadoBarSegments } from "./creditCard.js";
 import type { OffHoursSession } from "./market.js";
+import type { ValuationIncompleteBlockDto } from "./valuationIncomplete.js";
 
 /**
  * One dashboard account row. Every money field is in the payload's `unit` (the request's display
@@ -38,6 +39,12 @@ export interface DashboardAccountRow {
    * off-hours prices are shown and they moved the account; absent otherwise.
    */
   off_hours_delta?: number;
+  /**
+   * The part of `current_value` a return leaves out of its legs (server `valuationIncomplete.ts`: an
+   * account with no statable value, a position's shares of unknown cost); absent when none is. The
+   * row's prior closes, deposits, P/L and % are already the return's.
+   */
+  return_excluded_value?: number;
   prior_day_close?: number | null;
   prior_month_close?: number | null;
   prior_year_close?: number | null;
@@ -213,6 +220,8 @@ export interface NavCardMetricsDto {
   parent_pct: NavPctByPeriod;
   /** The liquidated rows of the node's accounts table, grouped as one row (absent: none). */
   liquidated?: NavLiquidatedRowsDto;
+  /** The node's accounts its P/L and % leave out, wholly or in part (absent: none). */
+  valuation_incomplete?: ValuationIncompleteBlockDto;
 }
 
 /** Mirror of server `NavLiquidatedRowsDto`. */

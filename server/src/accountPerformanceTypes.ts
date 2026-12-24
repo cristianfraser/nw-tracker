@@ -35,5 +35,11 @@ export type AccountMonthlyPerformanceRow = {
   closing_balance_uf?: number | null;
   /** Mortgage: UF value in CLP from `uf_daily` on or before month-end (not from the dividendos sheet). */
   uf_clp_day?: number | null;
+  /**
+   * The part of `closing_value` a return leaves out of its value legs (`valuationIncomplete.ts`: an
+   * account with no statable value, a position's shares of unknown cost). Absent on an account
+   * whose valuation is whole. The row's flow, P/L and % are already the return's.
+   */
+  return_excluded_value?: number;
   unit: TsUnit;
 };

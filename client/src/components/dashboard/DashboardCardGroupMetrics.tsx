@@ -23,6 +23,8 @@ import { AnimatedNumberFlow } from "./AnimatedNumberFlow";
 import { DashboardCardsValueGroup } from "./DashboardCardValue";
 import { formatSignedMoney } from "../account/positionGlanceLayout";
 import { Tooltip } from "../ui/Tooltip";
+import { ValuationIncompleteNote } from "./ValuationIncompleteNote";
+import type { ValuationIncompleteBlockDto } from "nw-tracker-contracts/dto/valuationIncomplete";
 import styles from "./CardGroupMetrics.module.css";
 import { DIGIT_ROLL_TIMING } from "../../motion";
 const METRIC_TIMING = {
@@ -41,6 +43,8 @@ type Props = {
   /** The unit the card shows (its metrics are in it). */
   unit: DisplayUnit;
   animated?: boolean;
+  /** The accounts the figures leave out (`valuation_incomplete` of the node's card metrics). */
+  incomplete?: ValuationIncompleteBlockDto;
 };
 
 
@@ -326,7 +330,7 @@ function noDepositsToShorten() {}
  * The phone card's change lines (below 880): «Day» and «Month», each a readable key and the change
  * in the chosen display. Year, total and deposits are in the card's sheet.
  */
-function PhoneChangeRows({ metricsByPeriod, pct, unit, animated = true }: Props) {
+function PhoneChangeRows({ metricsByPeriod, pct, unit, animated = true, incomplete }: Props) {
   const { t } = useTranslation();
   const fractionDigits = cardDeltaFractionDigits(metricsByPeriod, unit);
   const rows = [
@@ -355,6 +359,7 @@ function PhoneChangeRows({ metricsByPeriod, pct, unit, animated = true }: Props)
           />
         ))}
       </DashboardCardsValueGroup>
+      <ValuationIncompleteNote block={incomplete} />
     </div>
   );
 }
@@ -370,6 +375,7 @@ export function DashboardCardGroupMetrics({
   pct,
   unit,
   animated = true,
+  incomplete,
 }: Props) {
   const { t } = useTranslation();
   const narrow = useIsNarrowViewport();
@@ -377,7 +383,7 @@ export function DashboardCardGroupMetrics({
   const rootRef = useRef<HTMLDivElement>(null);
   useFitReset(rootRef, () => setShortDeposits(false));
   if (narrow) {
-    return <PhoneChangeRows metricsByPeriod={metricsByPeriod} pct={pct} unit={unit} animated={animated} />;
+    return <PhoneChangeRows metricsByPeriod={metricsByPeriod} pct={pct} unit={unit} animated={animated} incomplete={incomplete} />;
   }
 
   // Lifetime fields are identical across slices — read them from the month slice.
@@ -421,6 +427,7 @@ export function DashboardCardGroupMetrics({
           dim
         />
       </DashboardCardsValueGroup>
+      <ValuationIncompleteNote block={incomplete} />
     </div>
   );
 }

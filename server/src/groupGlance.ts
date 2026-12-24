@@ -105,6 +105,7 @@ export type GroupGlanceAccountRow = OffHoursPriceFlags & {
   deposits_month?: number | null;
   deposits_year?: number | null;
   off_hours_delta?: number;
+  return_excluded_value?: number;
   history_missing_before?: string;
   price_history_missing_from?: string;
 };
@@ -493,7 +494,7 @@ export function buildGroupGlance(inp: GroupGlanceInputs): GroupGlanceDto {
         groupPctFromLegs(
           accountIds.map((id) => {
             const r = requireRow(id);
-            const close = r.current_value == null ? null : r.current_value - (r.off_hours_delta ?? 0);
+            const close = r.current_value == null ? null : r.current_value - (r.off_hours_delta ?? 0) - (r.return_excluded_value ?? 0);
             const prior = close == null || r.delta_day == null ? null : close - r.delta_day - (r.deposits_day ?? 0);
             return { delta: r.delta_day, prior, flow: r.deposits_day, close };
           }),

@@ -371,11 +371,13 @@ export function settlePositionOpening(accountId: number, cashAccountId: number |
     }
     const movementId = writeEntry(accountId, existing.movement_id, entry);
     const units = entry?.units ?? 0;
+    // Read again: deleting the old entry cleared the column, and SQLite may give the new entry the same id.
+    const linked = (db.prepare(`SELECT movement_id FROM position_opening_holdings WHERE id = ?`).get(existing.id) as { movement_id: number | null }).movement_id;
     if (
       existing.known_from_day !== bare.knownFromDay ||
       existing.basis !== basis ||
       Math.abs(existing.units - units) > UNITS_EPS ||
-      existing.movement_id !== movementId ||
+      linked !== movementId ||
       existing.closed_by !== closedBy
     ) {
       db.prepare(

@@ -1,3 +1,4 @@
+import { anyValuationIncomplete, returnExcludedValueShare } from "./valuationIncomplete.js";
 import { chileCalendarAddDays, chileWallClockAt } from "./chileDate.js";
 import { netDepositFlowBetween } from "./flowsDeposits.js";
 import { accountValueAt } from "./accountValue.js";
@@ -133,15 +134,29 @@ function shortHorizonCell(
   // The cell's stated start: the earliest of its members' (all one day unless markets differ).
   const starts = counted.map((a) => startYmdOf(a.account_id));
   const windowStart = starts.length > 0 ? starts.reduce((m, d) => (d < m ? d : m)) : calendarStartYmd;
-  const vEnd = bucketValueInUnitAt(accounts, endYmd, unit);
-  const vStart = nodeValueAtMemberDates(accounts, startYmdOf, windowStart, unit, BUCKET_VALUE_LEG);
+  // The value legs a return counts (`valuationIncomplete.ts`): a member left out whole at both ends is no member
+  // of them; one with shares of unknown cost counts less their part at each end.
+  const incomplete = anyValuationIncomplete(counted.map((a) => a.account_id));
+  const shareAtEnd = (a: ShortHorizonAccountRef) => (incomplete ? returnExcludedValueShare(a.account_id, endYmd) : 0);
+  const shareAtStart = (a: ShortHorizonAccountRef) => (incomplete ? returnExcludedValueShare(a.account_id, startYmdOf(a.account_id)) : 0);
+  const valued = incomplete ? accounts.filter((a) => !(shareAtEnd(a) >= 1 && shareAtStart(a) >= 1)) : accounts;
+  let vEnd = bucketValueInUnitAt(valued, endYmd, unit);
+  let vStart = nodeValueAtMemberDates(valued, startYmdOf, windowStart, unit, BUCKET_VALUE_LEG);
   if (vEnd == null || vStart == null) return emptyCell(period, windowStart);
+  if (incomplete) {
+    for (const a of valued.filter(includeShortHorizonAccount)) {
+      const end = shareAtEnd(a);
+      const start = shareAtStart(a);
+      if (end > 0) vEnd -= (accountValueInUnitAt(a, endYmd, unit, now) ?? 0) * end;
+      if (start > 0) vStart -= (nodeValueAtMemberDates([a], startYmdOf, windowStart, unit, BUCKET_VALUE_LEG) ?? 0) * start;
+    }
+  }
 
   let flow = 0;
   // A member that ends the window at zero on a withdrawal charges it at the window end, as the
   // daily series does (`endChargedFlow`).
   let endCharged = 0;
-  for (const a of counted) {
+  for (const a of counted.filter((c) => valued.includes(c))) {
     const accFlow = netDepositFlowBetween(a.account_id, startYmdOf(a.account_id), endYmd, unit);
     flow += accFlow;
     if (!(accFlow < 0)) continue;

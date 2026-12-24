@@ -2097,6 +2097,14 @@
       "editMinimumHint": "Como la imprime la cartola del banco. En una cuota registrada a mano se vuelve a separar la amortización de la amortización extra; el saldo no cambia.",
       "editMinimumSave": "Guardar"
     },
+    "valuationIncomplete": {
+      "leftOut": "Fuera del P/L y del % ({{count}}):",
+      "reason": {
+        "goal_not_declared": "Conocida solo por correos: nada dice su fondo ni lo que tiene. Declara la meta en su página y sus cifras vuelven a contar.",
+        "price_history_missing": "Ningún precio guardado llega a su primer movimiento, así que esos días no tienen valor.",
+        "cost_unknown": "{{units}} acciones no tienen costo registrado: su valor cuenta, su ganancia no se puede calcular. Ingresa lo que costaron en su página."
+      }
+    },
     "historyMissing": {
       "rowMark": "historia incompleta",
       "before": "Falta la historia anterior al {{day}}",
@@ -4383,6 +4391,7 @@
     "taxYearOption": "AT{{year}} (ingresos {{income}})",
     "estimatedTitle": "Estimado desde la app hasta que el tercero lo informe",
     "estimatedNote": "≈ estimado desde la app: rescates de fondos (FIFO, costo reajustado por IPC) e intereses del crédito hipotecario. Los reemplazan las DJ que los terceros presentan en marzo.",
+    "fundsNotEstimated": "Fuera de la estimación de rescates de fondos hasta declarar la meta (conocida solo por sus correos, sin fondo ni cuotas registradas):",
     "lossOffset": {
       "title": "Compensación de pérdidas",
       "summaryUnused": "pérdida sin compensar",
