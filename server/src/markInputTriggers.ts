@@ -396,7 +396,7 @@ export function markInputRuleForSource(source: string): MarkInputRule {
  * corrections of them (migration 467), read only by the estate-tax meter and the catalog page, both
  * built on each request and cached nowhere: a cache that showed them must log them first. And the identity checks' last verdicts
  * (migration 468), read only by those checks, which run after a warm: logging them would warm again. And how each card statement was verified
- * (migration 495), read only by the statement import and its report: a payload that showed it must log it first. Every other table carries write triggers; a test fails on a table that is in
+ * (migration 481), read only by the statement import and its report: a payload that showed it must log it first. Every other table carries write triggers; a test fails on a table that is in
  * neither list.
  */
 export const UNLOGGED_TABLES: readonly string[] = [
