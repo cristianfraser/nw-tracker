@@ -501,9 +501,8 @@ paths:
   file. `setup.json` holds none. `-i` cuts a command at 4095 bytes, so a longer one is refused, never stored.
 - **A secret is read with `security find-generic-password -g`, never `-w`**, through
   `server/contracts/src/formats/keychainSecret.ts` (Python: `ingest/python/keychain_secret.py`, same case file). `-w`
-  prints a secret with an «ñ», an accent or a backslash as bare hexadecimal, which cannot be told from a password made of
-  hex digits; `-g` marks it (`0x…`), and quotes a plain one. The format is taken from Apple's source and is not yet
-  checked on a Mac.
+  prints a secret with an «ñ» or an accent as bare hexadecimal, which cannot be told from a password made of hex digits;
+  `-g` marks it (`0x…`), and quotes a plain one.
 - **The Fintual session** (`ingest/src/fintual/session.ts`): the cookie every `/gql/` read needs is kept in the Keychain
   (`nw-tracker-fintual-session`), by a sign-in in the site's own Chrome profile; the server reads the same item, and the
   password's (`fintualCredentials.ts`). `.env`'s `FINTUAL_COOKIE`, `FINTUAL_EMAIL` and `FINTUAL_PASSWORD` win while set.

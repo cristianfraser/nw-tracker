@@ -6,10 +6,10 @@
  *   password: 0x0A                      no printable byte at all
  *   password:                           an empty secret
  *
- * (`print_buffer` in Apple's SecurityTool, `keychain_utilities.c`.) This form says which of the two
- * it is. `-w` does not: it prints the bare hexadecimal digits of a secret with an accent or an «ñ»,
- * which read as a password made of those digits. So every reader of a Keychain secret reads `-g`
- * through this rule; Python's is `ingest/python/keychain_secret.py`. Both assert
+ * (`print_buffer` in Apple's SecurityTool, `keychain_utilities.c`; compared with a Mac's output.)
+ * This form says which of the two it is. `-w` does not: it prints the bare hexadecimal digits of a
+ * secret with an accent or an «ñ», which read as a password made of those digits. So every reader of
+ * a Keychain secret reads `-g` through this rule; Python's is `ingest/python/keychain_secret.py`. Both assert
  * `server/contracts/data/keychainSecretOutputCases.json`.
  */
 
