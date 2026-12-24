@@ -12,6 +12,7 @@ import { deptoAccountMarkClpAtYmd, loadDeptoLedgerForProperty } from "./deptoLed
 import { syncExpenseLinksInPieces, syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
 import { registerExpenseLinkSync } from "./expenseLinkSync.js";
 import { cachedFlowsExpenseLines } from "./flowsMortgageCarrying.js";
+import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { INGEST_HANDLERS } from "./ingestHandlers.js";
 import { mortgageCuotaAmbiguousConditionKey } from "./mortgageCuotaConditions.js";
 import { checkMortgageCardMatches, mortgageCardMatches } from "./mortgagePaymentCardMatch.js";
@@ -169,6 +170,15 @@ describe("a mortgage at any lender, added by hand", () => {
       appraisal: 100,
     });
     expect(early.status).toBe(400);
+    // A loan can be stated in UF, but no payment is charged in it.
+    const paidInUf = await call<{ error: string }>("POST", "/api/real-estate/properties", {
+      name: "Vitest LCL Antes",
+      opened_on: "1994-01-10",
+      appraisal_currency: "uf",
+      appraisal: 100,
+      loan: { name: "Vitest LCL Banco", currency: "uf", payment_currency: "uf", balance_loan: 80, equity_paid_pay: 20 },
+    });
+    expect([paidInUf.status, paidInUf.json.error]).toEqual([400, expect.stringContaining("charged in uf")]);
     expect(propertyLoanPairs()).toEqual([]);
   });
 
@@ -518,6 +528,13 @@ describe("a mortgage at any lender, added by hand", () => {
       credito_restante_loan: 149_515,
     });
     expect(logged.status, JSON.stringify(logged.json)).toBe(201);
+    // Parts that miss the payment by more than a cent are refused, as by more than a peso on a peso loan.
+    const leg = db.prepare(`SELECT movement_id, interest_minor FROM loan_payments WHERE loan_account_id = ? AND cuota = '1' AND leg = 'property'`).get(dollarLoanId) as { movement_id: number; interest_minor: number };
+    const setInterest = db.prepare(`UPDATE loan_payments SET interest_minor = ? WHERE movement_id = ?`);
+    setInterest.run(leg.interest_minor + 50, leg.movement_id);
+    expect(() => syncLoanPaymentFlowParts([])).toThrow(/parts adding up/);
+    setInterest.run(leg.interest_minor, leg.movement_id);
+    syncLoanPaymentFlowParts([]);
     clearAggregationCache();
     const cuota = loadDeptoLedgerForProperty(dollarPropertyId).find((r) => r.cuota === "1")!;
     expect([cuota.pago_clp, cuota.interes_clp, cuota.amortizacion_clp, cuota.credito_restante_uf]).toEqual([1200.5, 700.25, 485, 149_515]);
@@ -581,6 +598,36 @@ describe("a mortgage at any lender, added by hand", () => {
     const before = pairRows();
     syncExpenseLinksNow();
     expect(pairRows()).toEqual(before);
+  }, 60_000);
+
+  it("a line only a later cuota can take leaves the earlier cuota one candidate: both pair in the same sync", async () => {
+    if (skip) return;
+    await importDebits("vitest-lcl-6.xlsx", "1994-07-25", [
+      { date: "1994-07-01", text: `${CUOTA_TEXT} 000108`, amount: 730_000 },
+      { date: "1994-07-10", text: `${CUOTA_TEXT} 000109`, amount: 730_000 },
+    ]);
+    const found = await call<{ lines: LoanCuotaCandidateLine[] }>("GET", `/api/accounts/${loanId}/loan-cuota-candidates?q=dividendo vitestlcl`);
+    for (const line of found.json.lines.filter((l) => l.amount.value === 730_000)) {
+      expect((await call<unknown>("PUT", `/api/accounts/${loanId}/loan-cuota-links`, { purchase_key: line.purchase_key, status: "linked" })).status).toBe(200);
+    }
+    // Cuota 5 fits both lines; cuota 6, nineteen days after the first line, only the second.
+    for (const [cuota, day, restante] of [["5", "1994-07-01", 3948], ["6", "1994-07-20", 3937.5]] as const) {
+      const saved = await call<unknown>("POST", `/api/accounts/${loanId}/mortgage-payments`, {
+        occurred_on: day,
+        pago_pay: 730_000,
+        interes_pay: 395_000,
+        incendio_pay: 12_000,
+        desgravamen_pay: 8_000,
+        cuota,
+        min_loan: 20,
+        max_loan: 60,
+        credito_restante_loan: restante,
+      });
+      expect(saved.status, JSON.stringify(saved.json)).toBe(201);
+    }
+    expect(toPick()).toEqual([]);
+    expect(cuotaStatus(loanId, "5")).toEqual(["matched", "1994-07-01"]);
+    expect(cuotaStatus(loanId, "6")).toEqual(["matched", "1994-07-10"]);
   }, 60_000);
 
   it("the group's mortgage ledger with several loans and none named is the caller's error, not a server fault", async () => {

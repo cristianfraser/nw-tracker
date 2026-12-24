@@ -64,6 +64,10 @@ export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateRe
       throw new InputError(`no ${code} rate is on file on or before ${body.opened_on}: the figures cannot be read in pesos`);
     }
   }
+  // A payment is a movement of money: an index like the UF states a loan, and nothing is charged in it.
+  if (paymentCurrency != null && !coreCurrencyCodes().includes(paymentCurrency)) {
+    throw new InputError(`payments cannot be charged in ${paymentCurrency}: choose one of ${coreCurrencyCodes().join(", ")}`);
+  }
   requireLoanCoins({ appraisal: body.appraisal }, appraisalCurrency);
   if (loan != null && loanCurrency != null) requireLoanCoins({ balance_loan: loan.balance_loan }, loanCurrency);
   if (loan != null && paymentCurrency != null) requireLoanCoins({ equity_paid_pay: loan.equity_paid_pay }, paymentCurrency);

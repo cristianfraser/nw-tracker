@@ -87,7 +87,7 @@ paths:
 - **Manual expenses** are for spending no bank or card shows, in any core currency. A place bill stays in pesos, and its
   readers throw otherwise (`placeBillAmount.ts`).
 - **A line piece** splits a purchase line, never a deposit-paired portion. Pieces never exceed their line, are never
-  dated before it, and are in its currency. Loan payment parts stay pesos.
+  dated before it, and are in its currency.
 - **A piece's `seq` is its key for life**: removing it drops its big group and note.
 
 ## Home dashboard tables: wealth flows, latest expenses, Rentabilidad

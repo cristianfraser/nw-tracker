@@ -15,7 +15,7 @@
  */
 import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
-import { currencySmallestCoin, toMinorIn } from "../displayUnits.js";
+import { roundToMinorIn, toMinorIn } from "../displayUnits.js";
 import { withoutChurn } from "../rederivation.js";
 import {
   LOAN_CARRYING_PART_KINDS_SQL,
@@ -67,7 +67,7 @@ function statedPartsByFlow(): Map<number, { cuota: string; parts: { kind: LoanPa
 
 /**
  * Rewrites every loan payment's parts from `loan_payments`; a rewrite that changes nothing writes
- * nothing. Throws, naming the payment, when its parts do not add up to it (± 1 peso) and no accepted
+ * nothing. Throws, naming the payment, when its parts do not add up to it (± 1 coin of its currency) and no accepted
  * difference names the row — nothing is written then. The accepted differences are one loan's
  * (`acceptedLoanAccountId`, the loan its sheet is of): two loans number their cuotas alike.
  */
@@ -91,8 +91,8 @@ export function syncLoanPaymentFlowParts(
   for (const p of payments) {
     const sum = (stated.get(p.flow_id)?.parts ?? []).reduce((s, x) => s + x.amount_clp, 0);
     const accepted = p.parts_difference_reason != null || (p.loan_account_id === acceptedLoanAccountId && acceptedLabels.has(p.cuota));
-    // One coin of tolerance: a peso on a peso loan, as the lender's own rows need.
-    if (Math.abs(sum - p.pago_clp) > Math.max(1, currencySmallestCoin(p.payment_currency)) && !accepted) {
+    // One coin of tolerance (a peso, a cent), as the lender's own rows need.
+    if (Math.abs(roundToMinorIn(sum, p.payment_currency) - toMinorIn(p.pago_clp, p.payment_currency)) > 1 && !accepted) {
       throw new Error(
         `loan payment parts: cuota ${p.cuota} of loan ${p.loan_account_id} states parts adding up to ${sum} against a payment of ${p.pago_clp} — fix loan_payments or declare the difference (loan_payments.parts_difference_reason)`
       );

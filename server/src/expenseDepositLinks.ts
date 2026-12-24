@@ -592,23 +592,29 @@ export function planMortgageCuotaPairs(
     lineOf.set(cuota, line);
     used.add(line.purchase_key);
   }
-  const ambiguous: AmbiguousMortgageCuota[] = [];
-  for (const cuota of cuotas) {
-    if (lineOf.has(cuota)) continue;
-    const candidates = mortgageCuotaLineCandidates(lines, cuota.sheet, used, cuota.loanAccountId);
-    const first = candidates[0];
-    if (first == null) continue;
-    if (candidates.length > 1) {
-      const rivals = cuotas.filter(
-        (c) => !lineOf.has(c) && c.loanAccountId === cuota.loanAccountId && candidates.every((l) => lineFitsMortgageSheetRow(l, c.sheet))
-      );
-      if (candidates.length > rivals.length) {
-        ambiguous.push({ loan_account_id: cuota.loanAccountId, cuota: cuota.sheet.cuota, occurred_on: cuota.sheet.occurred_on, lines: candidates });
-        continue;
+  let ambiguous: AmbiguousMortgageCuota[] = [];
+  // A line a later cuota takes can leave an earlier one a single candidate, so the pass repeats until it pairs none.
+  for (let paired = true; paired; ) {
+    paired = false;
+    ambiguous = [];
+    for (const cuota of cuotas) {
+      if (lineOf.has(cuota)) continue;
+      const candidates = mortgageCuotaLineCandidates(lines, cuota.sheet, used, cuota.loanAccountId);
+      const first = candidates[0];
+      if (first == null) continue;
+      if (candidates.length > 1) {
+        const rivals = cuotas.filter(
+          (c) => !lineOf.has(c) && c.loanAccountId === cuota.loanAccountId && candidates.every((l) => lineFitsMortgageSheetRow(l, c.sheet))
+        );
+        if (candidates.length > rivals.length) {
+          ambiguous.push({ loan_account_id: cuota.loanAccountId, cuota: cuota.sheet.cuota, occurred_on: cuota.sheet.occurred_on, lines: candidates });
+          continue;
+        }
       }
+      lineOf.set(cuota, first);
+      used.add(first.purchase_key);
+      paired = true;
     }
-    lineOf.set(cuota, first);
-    used.add(first.purchase_key);
   }
   const pairs = cuotas.flatMap((cuota) => {
     const line = lineOf.get(cuota);
