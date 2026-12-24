@@ -272,11 +272,11 @@ describe("npm run setup", () => {
       expect(r.signIns).toEqual([]);
     });
 
-    it("asks again for a password the Keychain would not give back as typed", async () => {
-      const r = await run(["5", "y", "me@example.com", "contraseña", "fintual pass", "n", ""], { keychain: stored() });
+    it("keeps a password with an ñ, and asks again for one with a control character pasted in", async () => {
+      const r = await run(["5", "y", "me@example.com", "pasted\tpass", "contraseña", "n", ""], { keychain: stored() });
       expect(r.text()).toMatch(/This password cannot be stored/);
-      expect(r.text()).not.toMatch(/contraseña/);
-      expect(r.items.get("nw-tracker-fintual/me@example.com")).toBe("fintual pass");
+      expect(r.text()).not.toMatch(/contraseña|pasted/);
+      expect(r.items.get("nw-tracker-fintual/me@example.com")).toBe("contraseña");
     });
 
     it("Fintual: a changed e-mail leaves one password item, the new address's", async () => {

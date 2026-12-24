@@ -93,7 +93,7 @@ async function askSecret(t: Terminal, question: string, clean: (typed: string) =
     }
     const problem = keychainSecretProblem(secret);
     if (problem === null) return secret;
-    t.say(`This password cannot be stored: ${problem}. Type it again, or press Ctrl-C, change it at the site and run setup again.`);
+    t.say(`This password cannot be stored: ${problem}. Type it again.`);
   }
 }
 

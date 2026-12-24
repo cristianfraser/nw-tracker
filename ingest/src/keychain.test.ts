@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { keychainSecretProblem, keychainStore, readKeychainSecretIfPresent, type SecurityRun } from "./keychain.js";
+import { securityPasswordOutput } from "nw-tracker-contracts/formats/keychainSecret";
+import { keychainSecretProblem, keychainStore, readKeychainSecret, readKeychainSecretIfPresent, type SecurityRun } from "./keychain.js";
 
 /** A `security` that keeps items in a map and records every call. */
 function fakeSecurity(opts: { readBack?: string; findStatus?: number } = {}) {
@@ -17,7 +18,8 @@ function fakeSecurity(opts: { readBack?: string; findStatus?: number } = {}) {
     const secret = items.get(`${args[2]}/${args[4]}`);
     if (opts.findStatus !== undefined) return { status: opts.findStatus, stdout: "", stderr: "security: the keychain is locked\nmore" };
     if (secret === undefined) return { status: 44, stdout: "", stderr: "The specified item could not be found in the keychain." };
-    return { status: 0, stdout: args.includes("-w") ? `${opts.readBack ?? secret}\n` : "keychain: ...\n", stderr: "" };
+    // As the real one: the attributes on stdout, the secret on stderr and only when asked with -g.
+    return { status: 0, stdout: "keychain: ...\n", stderr: args.includes("-g") ? securityPasswordOutput(opts.readBack ?? secret) : "" };
   };
   return { run, calls, items };
 }
@@ -30,7 +32,7 @@ describe("keychainStore", () => {
     expect(items.get("nw-tracker-santander/12.345.678-5")).toBe(secret);
     expect(calls).toEqual([
       { args: ["-i"], input: `add-generic-password -U -s nw-tracker-santander -a 12.345.678-5 -X ${Buffer.from(secret, "utf8").toString("hex")}\n` },
-      { args: ["find-generic-password", "-s", "nw-tracker-santander", "-a", "12.345.678-5", "-w"] },
+      { args: ["find-generic-password", "-s", "nw-tracker-santander", "-a", "12.345.678-5", "-g"] },
     ]);
     for (const call of calls) expect(call.args.join(" ")).not.toContain(secret);
   });
@@ -41,13 +43,31 @@ describe("keychainStore", () => {
     expect(() => keychainStore(fakeSecurity().run).store("nw-tracker-gmail", "me@example.com", "")).toThrow(/empty/);
   });
 
-  it("refuses, before running anything, a secret security -w would not print back as itself", () => {
+  it("stores and reads back any text: an ñ, accents, a backslash, a password made of hexadecimal digits", () => {
+    const { run } = fakeSecurity();
+    const store = keychainStore(run);
+    for (const secret of ["plain-ascii-1", "contraseña", "¡clavé!", "a\\b", "70c3b1", "0xCAFE", 'with "quotes"']) {
+      expect(keychainSecretProblem(secret), secret).toBeNull();
+      store.store("nw-tracker-santander", "12.345.678-5", secret);
+      expect(readKeychainSecret("nw-tracker-santander", "12.345.678-5", run), secret).toBe(secret);
+    }
+  });
+
+  it("refuses, before running anything, a line break or a control character", () => {
     const { run, calls } = fakeSecurity();
-    for (const secret of ["contraseña", "two\nlines", "tab\t"]) {
-      expect(keychainSecretProblem(secret), JSON.stringify(secret)).toMatch(/cannot be read back/);
+    for (const secret of ["two\nlines", "tab\t"]) {
+      expect(keychainSecretProblem(secret), JSON.stringify(secret)).toMatch(/no password field takes/);
       expect(() => keychainStore(run).store("nw-tracker-santander", "12.345.678-5", secret)).toThrow(/was not stored/);
     }
     expect(calls).toEqual([]);
+  });
+
+  it("counts an over-long secret in bytes: an ñ takes two", () => {
+    const { run, calls } = fakeSecurity();
+    const room = Math.floor((4095 - "add-generic-password -U -s nw-tracker-santander -a 12.345.678-5 -X \n".length) / 2);
+    expect(() => keychainStore(run).store("nw-tracker-santander", "12.345.678-5", "ñ".repeat(Math.floor(room / 2) + 1))).toThrow(/bytes are more than one security command takes/);
+    expect(calls).toEqual([]);
+    keychainStore(run).store("nw-tracker-santander", "12.345.678-5", "ñ".repeat(Math.floor(room / 2)));
   });
 
   it("refuses, before running anything, a secret whose command is longer than security -i's line", () => {
@@ -107,6 +127,7 @@ describe("keychainStore", () => {
     expect(readKeychainSecretIfPresent("nw-tracker-fintual-session", "cookie", run)).toBeNull();
     keychainStore(run).store("nw-tracker-fintual-session", "cookie", "value");
     expect(readKeychainSecretIfPresent("nw-tracker-fintual-session", "cookie", run)).toBe("value");
-    expect(() => readKeychainSecretIfPresent("nw-tracker-fintual-session", "cookie", fakeSecurity({ findStatus: 36 }).run)).toThrow(/could not be read: security: the keychain is locked/);
+    expect(() => readKeychainSecretIfPresent("nw-tracker-fintual-session", "cookie", fakeSecurity({ findStatus: 36 }).run)).toThrow(/could not be read: security: the keychain is locked$/);
+    expect(() => readKeychainSecret("nw-tracker-santander", "12.345.678-5", run)).toThrow(/not found.*\n.*npm run setup/);
   });
 });

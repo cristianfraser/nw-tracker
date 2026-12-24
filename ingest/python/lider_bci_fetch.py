@@ -52,6 +52,7 @@ from typing import Any
 
 from scrapling.fetchers import StealthySession
 
+from keychain_secret import keychain_password
 from lider_browser_cache import clear_http_cache
 from lider_login_failure import classify_login_failure, login_answer_verdict
 from lider_trace import LiderTrace, balances_requests, bank_endpoints_seen, page_reads
@@ -100,17 +101,6 @@ NOISE_HOSTS = re.compile(r"medallia|google|doubleclick|facebook|cloudflare|hotja
 
 def log(msg: str) -> None:
     print(f"[lider] {msg}", flush=True)
-
-
-def keychain_password(service: str, account: str) -> str:
-    out = subprocess.run(
-        ["security", "find-generic-password", "-s", service, "-a", account, "-w"],
-        capture_output=True,
-        text=True,
-    )
-    if out.returncode != 0:
-        raise SystemExit(f"Keychain item {service!r} / {account!r} not found: {out.stderr.strip()}")
-    return out.stdout.rstrip("\n")
 
 
 def keychain_modified_at(service: str, account: str) -> datetime:

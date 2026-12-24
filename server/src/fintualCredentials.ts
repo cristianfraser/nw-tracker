@@ -3,7 +3,8 @@
  * installation set up by hand), else the macOS Keychain items `npm run setup` keeps —
  * the password under `nw-tracker-fintual` (account = the sign-in e-mail) and the session cookie
  * under `nw-tracker-fintual-session` / `cookie`, which ingest's `fetch:fintual-session` writes
- * after signing in. A secret is read with `security … -w` on each use and never stored or logged.
+ * after signing in. A secret is read with `security … -g` on each use (the contracts' `keychainSecret.ts`
+ * says why not `-w`) and never stored or logged.
  *
  * A read that is refused or not answered in time is an error, except for the cookie of an
  * installation whose `.env` holds the sign-in: it asked no Keychain before and needs none, so it goes
@@ -12,6 +13,7 @@
  * Off a Mac there is no Keychain and only the environment is read (the hosted demo syncs nothing).
  */
 import { spawnSync } from "node:child_process";
+import { keychainSecretFromSecurityOutput, securityFailureNote } from "nw-tracker-contracts/formats/keychainSecret";
 import { liveEnvRaw, liveEnvText } from "./config.js";
 
 const PASSWORD_SERVICE = "nw-tracker-fintual";
@@ -38,13 +40,19 @@ const realSecurity: FintualSecurityRun = (args) => {
 
 const realDeps = (): FintualCredentialDeps => ({ env: process.env, platform: process.platform, security: realSecurity });
 
-/** A `security find-generic-password` answer's text, or null when there is no such item; any other failure throws. */
-function find(deps: FintualCredentialDeps, what: string, args: readonly string[]): string | null {
+/** A `security find-generic-password` answer, or null when there is no such item; any other failure throws. */
+function find(deps: FintualCredentialDeps, what: string, args: readonly string[]): { stdout: string; stderr: string } | null {
   if (deps.platform !== "darwin") return null;
   const r = deps.security(["find-generic-password", ...args]);
   if (r.status === SECURITY_ITEM_NOT_FOUND) return null;
-  if (r.status !== 0) throw new Error(`The Keychain item of ${what} could not be read: ${r.stderr.trim().split("\n")[0] ?? ""}`);
-  return r.stdout.replace(/\n$/, "");
+  if (r.status !== 0) throw new Error(`The Keychain item of ${what} could not be read: ${securityFailureNote(r.stderr)}`);
+  return r;
+}
+
+/** An item's secret, or null when there is no such item or it is empty. */
+function secret(deps: FintualCredentialDeps, what: string, service: string, account: string): string | null {
+  const found = find(deps, what, ["-s", service, "-a", account, "-g"]);
+  return found === null ? null : keychainSecretFromSecurityOutput(found.stderr) || null;
 }
 
 /** The session cookie as stored (a bare value, or `name=value` pairs from `.env`); null when there is none. */
@@ -52,7 +60,7 @@ export function fintualSessionCookieValue(deps: FintualCredentialDeps = realDeps
   const fromEnv = liveEnvText("FINTUAL_COOKIE", deps.env);
   if (fromEnv !== null) return fromEnv;
   try {
-    return find(deps, "the Fintual session", ["-s", COOKIE_ITEM.service, "-a", COOKIE_ITEM.account, "-w"]) || null;
+    return secret(deps, "the Fintual session", COOKIE_ITEM.service, COOKIE_ITEM.account);
   } catch (err) {
     if (!liveEnvText("FINTUAL_EMAIL", deps.env) || !liveEnvRaw("FINTUAL_PASSWORD", deps.env)) throw err;
     console.warn(`Fintual: going on without a session cookie. ${err instanceof Error ? err.message : String(err)}`);
@@ -75,11 +83,11 @@ export function fintualLoginCredentials(deps: FintualCredentialDeps = realDeps()
   if (!email) {
     const attributes = find(deps, "the Fintual password", ["-s", PASSWORD_SERVICE]);
     if (attributes === null) throw new Error(missing);
-    const account = /^\s*"acct"<blob>="([^"]+)"\s*$/m.exec(attributes)?.[1];
+    const account = /^\s*"acct"<blob>="([^"]+)"\s*$/m.exec(attributes.stdout)?.[1];
     if (!account) throw new Error(`The Keychain item "${PASSWORD_SERVICE}" names no account (the Fintual sign-in e-mail): run the Fintual step of npm run setup again.`);
     email = account;
   }
-  const password = envPassword || find(deps, "the Fintual password", ["-s", PASSWORD_SERVICE, "-a", email, "-w"]);
+  const password = envPassword || secret(deps, "the Fintual password", PASSWORD_SERVICE, email);
   if (!password) throw new Error(missing);
   return { email, password };
 }
