@@ -25,6 +25,10 @@ export type StartFacts = {
   wantedNodeVersion: string;
   /** `cfraser/setup.json`, or null when the wizard never ran. */
   setup: SetupConfig | null;
+  /** Whether the copies that leave the machine are made (`backupsSkip`). */
+  backups: boolean;
+  /** `server/data/nw-tracker.db`: without it this start would be the first one. */
+  databaseExists: boolean;
   env: NodeJS.ProcessEnv;
   has: {
     /** `node_modules/.bin/tsx`: `npm ci` ran. */
@@ -121,6 +125,11 @@ function ingestPort(env: NodeJS.ProcessEnv): number {
   return parsePort("INGEST_SERVICE_PORT", env.INGEST_SERVICE_PORT, DEFAULT_INGEST_SERVICE_PORT);
 }
 
+function sourcesBySwitch(setup: SetupConfig): { on: SourceId[]; off: SourceId[] } {
+  const on = (s: SourceId): boolean => setup.sources[s]?.enabled === true;
+  return { on: SOURCE_IDS.filter(on), off: SOURCE_IDS.filter((s) => !on(s)) };
+}
+
 export function planStart(facts: StartFacts): StartPlan {
   if (facts.platform !== "darwin") {
     return { ok: false, problems: ["npm start runs on a Mac only, as the setup does: the passwords are in the macOS Keychain."] };
@@ -175,7 +184,31 @@ export function planStart(facts: StartFacts): StartPlan {
     url,
     healthUrl: `${url}/api/health`,
     feedUrl: `${url}/api/activity/feed`,
-    sources: { on: SOURCE_IDS.filter((s) => setup.sources[s]?.enabled === true), off: SOURCE_IDS.filter((s) => setup.sources[s]?.enabled !== true) },
-    backups: setup.backups?.enabled === true,
+    sources: sourcesBySwitch(setup),
+    backups: facts.backups,
   };
+}
+
+/**
+ * What `npm start -- --check` prints: what a start would do here and every reason it cannot yet. It
+ * says the setup's answers beside the problems, which the start itself leaves out when it refuses.
+ */
+export function startCheckLines(facts: StartFacts): string[] {
+  const plan = planStart(facts);
+  const lines = ["npm start, checked only: nothing was started, built or changed.", ""];
+  if (facts.setup !== null) {
+    const { on, off } = sourcesBySwitch(facts.setup);
+    const port = (n: number, free: boolean): string => `${n} ${free ? "free" : "IN USE"}`;
+    lines.push(
+      `Sources on:  ${on.join(", ") || "none"}`,
+      `Sources off: ${off.join(", ") || "none"}`,
+      `Backups off this computer: ${facts.backups ? "on" : "off"}`,
+      `Database: server/data/nw-tracker.db (${facts.databaseExists ? "on file" : "none yet: it would be created and the first import made"})`,
+      `Ports: server ${port(serverPort(facts.env), facts.portFree.server)}, ingest service ${port(ingestPort(facts.env), facts.portFree.ingest)}`,
+      `App build: ${facts.clientBuild === "current" ? "up to date" : `${facts.clientBuild}, it would be built first`}`,
+      ""
+    );
+  }
+  if (!plan.ok) return [...lines, "It cannot start yet:", ...plan.problems.map((p) => `  - ${p}`)];
+  return [...lines, "Everything it needs is here. It would start, in this order:", ...plan.services.map((s) => `  - ${s.label}; log: ${s.logFile}`), `  and serve the app on ${plan.url}`];
 }

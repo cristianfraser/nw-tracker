@@ -101,7 +101,7 @@ async function run(
 const lenderSkips = (): Promise<string[]> => runSkips(/mortgage|cuota|credit/);
 
 /** The reasons matching `wanted` for which a sources poll of this installation leaves steps out. */
-async function runSkips(wanted: RegExp): Promise<string[]> {
+async function runSkips(wanted: RegExp, passphraseStored = false): Promise<string[]> {
   const runner: StepRunner = {
     steps: [],
     note: () => {},
@@ -113,7 +113,7 @@ async function runSkips(wanted: RegExp): Promise<string[]> {
     },
   };
   const request = ingestRunRequestSchema.parse({ run_id: 1, kind: "nightly", reason: "vitest", santander_fetch: null });
-  const completion = await runRequestedRun(request, { makeRunner: () => runner, gates: { dryRun: true, parallelLanes: true, parallelBankSessions: false } });
+  const completion = await runRequestedRun(request, { makeRunner: () => runner, backupPassphraseStored: () => passphraseStored, gates: { dryRun: true, parallelLanes: true, parallelBankSessions: false } });
   return (completion.units ?? []).flatMap((u) => u.skipped ?? []).map((k) => k.reason).filter((reason) => wanted.test(reason));
 }
 
@@ -576,7 +576,9 @@ describe("npm run setup", () => {
     it("Backups: a file from before the question keeps the copies of an installation whose passphrase is stored, and no file makes them as always", async () => {
       const { backups: _unasked, ...before } = loadSetupConfig()!;
       saveSetupConfig(before);
-      expect(await runSkips(/backups/)).toHaveLength(2);
+      // Before the wizard runs again too: the copies of an installation that makes them must not end by themselves.
+      expect(await runSkips(/backups/, true)).toEqual([]);
+      expect(await runSkips(/backups/, false)).toHaveLength(2);
       await run([""], { keychain: fakeKeychain({ "nw-tracker-db-backup/passphrase": "sealed" }) });
       expect(loadSetupConfig()?.backups).toEqual({ enabled: true });
       fs.rmSync(path.join(dir, "setup.json"));

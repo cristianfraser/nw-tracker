@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SetupConfig } from "../setup/setupConfig.js";
-import { planStart, type StartFacts } from "./startPlan.js";
+import { planStart, startCheckLines, type StartFacts } from "./startPlan.js";
 
 const setup = (sources: SetupConfig["sources"], extra: Partial<SetupConfig> = {}): SetupConfig => ({ version: 1, sources, ...extra });
 
@@ -11,6 +11,8 @@ const facts = (over: Partial<StartFacts> = {}, has: Partial<StartFacts["has"]> =
   nodeVersion: "24.18.0",
   wantedNodeVersion: "24.18.0",
   setup: setup({ mail: { enabled: true }, santander: { enabled: false } }),
+  backups: false,
+  databaseExists: false,
   env: {},
   portFree: { server: true, ingest: true },
   clientBuild: "current",
@@ -75,7 +77,7 @@ describe("npm start: what it would launch", () => {
   });
 
   it("lists the sources by their switches: one never answered is off", () => {
-    const plan = planStart(facts({ setup: setup({ mail: { enabled: true }, lider: { enabled: false } }, { backups: { enabled: true } }) }));
+    const plan = planStart(facts({ setup: setup({ mail: { enabled: true }, lider: { enabled: false } }), backups: true }));
     expect(plan).toMatchObject({ ok: true, backups: true, sources: { on: ["mail"], off: ["santander", "lider", "fintual", "racional", "afp-uno", "afc", "buk", "metlife"] } });
     expect(planStart(facts())).toMatchObject({ ok: true, backups: false });
   });
@@ -96,6 +98,17 @@ describe("npm start: what it would launch", () => {
     ]);
     expect(problems(facts({ nodeVersion: "24.20.1" }, { qpdf: false }))).toEqual([expect.stringMatching(/Fix: brew install qpdf$/)]);
     expect(problems(facts({}, { sqlite: false }))).toEqual([expect.stringContaining("node-gyp rebuild --release")]);
+  });
+
+  it("--check prints the answers and the ports beside what is missing, and what would start when nothing is", () => {
+    const sites = setup({ mail: { enabled: true }, afc: { enabled: true } });
+    const missing = startCheckLines(facts({ setup: sites, portFree: { server: false, ingest: true } }));
+    expect(missing).toEqual(expect.arrayContaining(["Sources on:  mail, afc", "Ports: server 3001 IN USE, ingest service 3002 free", "It cannot start yet:"]));
+    expect(missing.filter((l) => l.startsWith("  - "))).toEqual([expect.stringContaining("port 3001"), expect.stringContaining("Google Chrome")]);
+    const ready = startCheckLines(facts({ clientBuild: "stale" })).join("\n");
+    expect(ready).toMatch(/the first import made[\s\S]*stale, it would be built first[\s\S]*Everything it needs is here[\s\S]*ingest-service\.log[\s\S]*server\.log/);
+    // Not set up: nothing to list, only what to do.
+    expect(startCheckLines(facts({ setup: null })).at(-1)).toMatch(/npm run setup first/);
   });
 
   it("asks for Chrome and the Lider reader only where a switched-on source needs them", () => {

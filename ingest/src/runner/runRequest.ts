@@ -115,6 +115,8 @@ export async function runRequestedRun(
     onShape?: (units: IngestRunPlannedUnit[]) => void;
     /** Gets the run's whole state each time it changes, after the shape. */
     onProgress?: (progress: Omit<IngestRunProgress, "seq">) => void;
+    /** Whether a backup passphrase is in the Keychain (tests name it: theirs must not depend on the machine's). */
+    backupPassphraseStored?: () => boolean;
   } = {}
 ): Promise<IngestRunCompletion> {
   // The service reads its gates once at start and hands them in; a run started any other way reads them now.
@@ -146,7 +148,7 @@ export async function runRequestedRun(
     const lenderReceiptsSkip = lenderReceiptsSkipReason("metlife");
     const shared = { dryRun, lanes, units, onShapeDeclared: deps.onShape, onProgress: deps.onProgress, solo, ...(lenderReceiptsSkip ? { lenderReceiptsSkip } : {}) };
     // An install that never turned the off-machine copies on has no passphrase or Drive access for them.
-    const backupsSkip = backupsSkipReason();
+    const backupsSkip = backupsSkipReason(deps.backupPassphraseStored);
     const common = { ...shared, ...(backupsSkip ? { backupsSkip } : {}), manual, metlifeRead: request.metlife_read, recordLiderFetch: (outcome: LiderFetchOutcome) => recordLiderFetch(outcome) };
     const result =
       poll === "mail"

@@ -16,8 +16,8 @@
  * did. Once the file exists a source is on only when it says so: one it does not name was never
  * answered (the wizard was closed half-way) and stays off until it is. The file is read at each
  * use, so a change needs no restart.
- * `backups` follows the same rule as a source: with a file, the copies that leave the machine are
- * made only when it says so ({@link backupsSkip}).
+ * `backups` is the exception: a file that does not name it is from before the question, and an
+ * installation whose passphrase is stored was making its copies, so it keeps making them ({@link backupsSkip}).
  * It holds no secret: passwords are Keychain items (`keychain.ts`).
  */
 import { SOURCE_IDS, type SourceId } from "nw-tracker-contracts";
@@ -26,7 +26,10 @@ import path from "node:path";
 import { z } from "zod";
 import { rutVerifierHolds } from "nw-tracker-contracts/formats/identifiers";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
+import { DB_BACKUP_KEYCHAIN_ACCOUNT, DB_BACKUP_KEYCHAIN_SERVICE } from "../backup/dbMailBackup.js";
 import { bankConfigExists } from "../config.js";
+import { keychainStore } from "../keychain.js";
+import { log } from "../log.js";
 import { AUTOMATIC_LENDER_IDS, AUTOMATIC_LENDERS, automaticLender, type AutomaticLenderId } from "../mortgageLenders.js";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
 import { readFetchFile } from "./fetchFiles.js";
@@ -52,7 +55,7 @@ const setupConfigSchema = z
     bcentral: z.object({ email: z.email() }).strict().optional(),
     /** Absent: the mortgage question was never answered. */
     mortgage: mortgageSchema.optional(),
-    /** The copies that leave the machine (the database mail, the Drive copy of `cfraser/`). Absent: never answered, so off. */
+    /** The copies that leave the machine (the database mail, the Drive copy of `cfraser/`). Absent: never answered ({@link backupsSkip}). */
     backups: z.object({ enabled: z.boolean() }).strict().optional(),
   })
   .strict();
@@ -140,13 +143,26 @@ export function lenderReceiptsSkip(lender: AutomaticLenderId): string | null {
   return null;
 }
 
+/** Whether the passphrase's item is there, by its attributes: the secret is not read. */
+function backupPassphraseStored(): boolean {
+  try {
+    return keychainStore().storedAccount(DB_BACKUP_KEYCHAIN_SERVICE, DB_BACKUP_KEYCHAIN_ACCOUNT) !== null;
+  } catch (err) {
+    log(`the Keychain could not say whether a backup passphrase is stored, so the copies are tried: ${err instanceof Error ? err.message : String(err)}`);
+    return true;
+  }
+}
+
 /**
  * Why the copies that leave the machine (the database mail, the Drive copy of `cfraser/`) are not
  * made here, or null when they are. They need a passphrase in the Keychain and Drive access, which a
- * new installation has not got: left on, both units would fail every night.
+ * new installation has not got: left on, both units would fail every night. So where the question was
+ * never answered the stored passphrase answers it, or a file written by an older wizard would end the
+ * copies of an installation that has them without a word. A Keychain that cannot be asked leaves them
+ * on: their own steps then fail and say why.
  */
-export function backupsSkip(): string | null {
+export function backupsSkip(passphraseStored: () => boolean = backupPassphraseStored): string | null {
   const config = loadSetupConfig();
-  if (config === null || config.backups?.enabled === true) return null;
+  if (config === null || (config.backups?.enabled ?? passphraseStored())) return null;
   return "off-machine backups are not turned on (npm run setup, README «Backups»)";
 }

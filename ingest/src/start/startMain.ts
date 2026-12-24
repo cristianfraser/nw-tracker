@@ -3,6 +3,9 @@
  * the server (the app's one address, the API, the scheduler), prints what is running, and stops
  * both on Ctrl+C. What it starts and why is `startPlan.ts`; the tree it keeps is `supervisor.ts`.
  *
+ *
+ * `npm start -- --check` prints what it would do and what is missing, and starts nothing.
+ *
  * On a database with no import yet the server's scheduler asks for the first full run by itself;
  * this command only shows it. The services' own output goes to their log files under `cfraser/`.
  */
@@ -16,8 +19,8 @@ import type { ActivityFeedResponse } from "nw-tracker-contracts/dto/sync";
 import { parsePort } from "../numberArgs.js";
 import { ensureDir, resolveRepoRoot } from "../paths.js";
 import { foreignDescendantGroups, readProcessTable } from "../processTree.js";
-import { loadSetupConfig } from "../setup/setupConfig.js";
-import { planStart, type ServiceSpec, type StartFacts } from "./startPlan.js";
+import { backupsSkip, loadSetupConfig } from "../setup/setupConfig.js";
+import { planStart, startCheckLines, type ServiceSpec, type StartFacts } from "./startPlan.js";
 import { statusLine } from "./status.js";
 import { superviseServices, type ServiceChild } from "./supervisor.js";
 
@@ -58,6 +61,8 @@ async function readFacts(repoRoot: string): Promise<StartFacts> {
     nodeVersion: process.versions.node,
     wantedNodeVersion: fs.readFileSync(path.join(repoRoot, ".nvmrc"), "utf8").trim(),
     setup: loadSetupConfig(),
+    backups: backupsSkip() === null,
+    databaseExists: fs.existsSync(path.join(repoRoot, "server", "data", "nw-tracker.db")),
     env: process.env,
     has: {
       dependencies: fs.existsSync(path.join(repoRoot, "node_modules", ".bin", "tsx")),
@@ -119,7 +124,16 @@ async function fetchJson<T>(url: string): Promise<T | null> {
 
 async function main(): Promise<number> {
   const repoRoot = resolveRepoRoot();
-  const plan = planStart(await readFacts(repoRoot));
+  const facts = await readFacts(repoRoot);
+  const plan = planStart(facts);
+  const args = process.argv.slice(2);
+  const unknown = args.filter((a) => a !== "--check");
+  // A mistyped --check must not start a real import.
+  if (unknown.length > 0) throw new Error(`npm start takes only --check (got ${unknown.join(" ")})`);
+  if (args.includes("--check")) {
+    for (const line of startCheckLines(facts)) say(line);
+    return plan.ok ? 0 : 1;
+  }
   if (!plan.ok) {
     say("nw-tracker cannot start yet:");
     for (const problem of plan.problems) say(`  - ${problem}`);

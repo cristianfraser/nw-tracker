@@ -75,7 +75,8 @@ npm start
 ```
 
 **Before them, once.** `npm start` checks each of these and, when one is missing, stops and prints the
-command that installs it:
+command that installs it. `npm start -- --check` only checks: it prints what a start would do and what is
+missing, and starts nothing:
 
 - **Node 24.18.0**, the version in `.nvmrc`: with [nvm](https://github.com/nvm-sh/nvm), `nvm install && nvm use`
   in the repository.
