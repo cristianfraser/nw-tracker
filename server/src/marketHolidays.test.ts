@@ -5,10 +5,14 @@ import { describe, expect, it } from "vitest";
 import {
   chileHolidaysCoveredThroughYear,
   chileHolidayKey,
+  isChileBankDay,
   isChileBankHoliday,
   isChileBusinessDay,
   isChileHoliday,
+  nextChileBankDayYmd,
   nextChileBusinessDayYmd,
+  priorChileBankDayYmd,
+  priorChileBusinessDayYmd,
 } from "./marketHolidays.js";
 
 describe("Chile holidays", () => {
@@ -53,5 +57,29 @@ describe("the holiday tables", () => {
   it("name every stored holiday with a key the client has a name for", () => {
     const stored = (db.prepare(`SELECT DISTINCT key FROM holidays`).all() as { key: string }[]).map((r) => r.key);
     expect(stored.filter((k) => !HOLIDAY_KEYS.includes(k))).toEqual([]);
+  });
+});
+
+describe("Chile bank days", () => {
+  it("a bank-only holiday closes the banks and nothing else: the general working day does not change", () => {
+    // Wednesday 2026-12-30, Thursday the 31st (bank-only), Friday 1 January, then the weekend.
+    expect(isChileBankDay("2026-12-31")).toBe(false);
+    expect(nextChileBankDayYmd("2026-12-30")).toBe("2027-01-04");
+    expect(priorChileBankDayYmd("2027-01-04")).toBe("2026-12-30");
+    expect(isChileBusinessDay("2026-12-31")).toBe(true);
+    expect(nextChileBusinessDayYmd("2026-12-30")).toBe("2026-12-31");
+    expect(priorChileBusinessDayYmd("2027-01-04")).toBe("2026-12-31");
+    // An ordinary day and a public holiday read alike in both.
+    expect([isChileBankDay("2026-12-30"), isChileBusinessDay("2026-12-30")]).toEqual([true, true]);
+    expect([isChileBankDay("2027-01-01"), isChileBusinessDay("2027-01-01")]).toEqual([false, false]);
+  });
+
+  it("closes every day the calendar stores as bank-only, whatever its date", () => {
+    const bankOnly = (db.prepare(`SELECT date FROM holidays WHERE calendar = 'chile' AND bank_only = 1`).all() as { date: string }[]).map((r) => r.date);
+    expect(bankOnly.length).toBeGreaterThan(0);
+    for (const day of bankOnly) {
+      expect(isChileBankDay(day), day).toBe(false);
+      expect(isChileHoliday(day), day).toBe(false);
+    }
   });
 });

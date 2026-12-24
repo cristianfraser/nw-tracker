@@ -13,7 +13,7 @@ import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPosting
 import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
 import { listTransferNoticeCandidates } from "./transferNoticeMovements.js";
 import { postingWindowStartOf, STATED_DAY_SQL } from "./checkingTransferLegReconcile.js";
-import { priorChileBusinessDayYmd } from "./marketHolidays.js";
+import { priorChileBankDayYmd } from "./marketHolidays.js";
 import { flowArrival } from "./flows/flowFirstSeen.js";
 import { flowHoldsAssignments } from "./flows/mirrorLegFlows.js";
 import { cartolaListingFacts, LISTED_FACTS_COLUMNS_SQL, listedFactsOfEvidence, type ListedFactsEvidence } from "./movementListingFacts.js";
@@ -94,7 +94,7 @@ export function loadCheckingCartolaPlanInput(
   const windowStart: Record<string, string> = {};
   const statedDayWindowStart: Record<string, string> = {};
   const movements = cartola.movements.map((mv, index) => {
-    windowStart[mv.occurred_on] ??= priorChileBusinessDayYmd(mv.occurred_on) ?? mv.occurred_on;
+    windowStart[mv.occurred_on] ??= priorChileBankDayYmd(mv.occurred_on) ?? mv.occurred_on;
     statedDayWindowStart[mv.occurred_on] ??= postingWindowStartOf(mv.occurred_on);
     const documentKey = movementNote(cartola.period_month, mv.branch, mv.description, mv.document_no, {
       occurredOn: mv.occurred_on,

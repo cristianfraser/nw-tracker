@@ -20,7 +20,7 @@
 import type { Database } from "better-sqlite3";
 import { bankDocumentsCover } from "./bankDataCoverage.js";
 import { db } from "./db.js";
-import { nextChileBusinessDayYmd } from "./marketHolidays.js";
+import { nextChileBankDayYmd } from "./marketHolidays.js";
 import { postingWindowStartOf } from "./checkingTransferLegReconcile.js";
 import { recordBankPosting } from "./movementBankPostings.js";
 
@@ -147,7 +147,7 @@ export function confirmTransferNoticeMovementForTransferLeg(
 export function transferNoticeMovementDeadlineYmd(noticeDateYmd: string): string | null {
   let cur: string | null = noticeDateYmd;
   for (let i = 0; i < TRANSFER_NOTICE_MOVEMENT_GRACE_BUSINESS_DAYS; i++) {
-    cur = nextChileBusinessDayYmd(cur);
+    cur = nextChileBankDayYmd(cur);
     if (cur == null) return null;
   }
   return cur;

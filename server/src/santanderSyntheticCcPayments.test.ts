@@ -8,6 +8,7 @@ import { convertCcPaymentMirrors, listCcPaymentMirrorCandidates } from "./ccPaym
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
 import { checkingMovementBalanceClpAt, checkingTimelineMonthKeys, sumClpThroughBankPostedDate } from "./checkingCartolaBalances.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
+import { lastChileBankDayOfMonth } from "./checkingCartolaMonthBounds.js";
 import { db } from "./db.js";
 import { createImportedAccount } from "./importedAccounts.js";
 import { receiveIngest } from "./ingestHandlers.js";
@@ -373,6 +374,54 @@ describe("a receipt with no debit on file", () => {
     expect(paymentRows(a)).toEqual([{ occurred_on: "2019-04-18", bank_day: "2019-04-22" }]);
     expect(checkingMovementBalanceClpAt(a.id, "2019-04-30")).toBe(1_000_000 - AMOUNT);
   }));
+
+  // 31 December is closed for banks only: a payment made after the cut-off on the 30th, or on the
+  // 31st, posts on January's first bank day.
+  const YEAR_END: [paidOn: string, posted: string][] = [
+    ["2025-12-30", "2026-01-02"], // Tuesday; Wednesday the 31st, Thursday 1 January
+    ["2026-12-30", "2027-01-04"], // Wednesday; Thursday the 31st, Friday the 1st, the weekend
+    ["2027-12-30", "2028-01-03"], // Thursday; Friday the 31st, the weekend
+    ["2028-12-30", "2029-01-02"], // Saturday; Sunday the 31st, Monday the 1st
+    ["2029-12-30", "2030-01-02"], // Sunday; Monday the 31st, Tuesday the 1st
+    ["2026-12-31", "2027-01-04"],
+    ["2029-12-31", "2030-01-02"],
+  ];
+  const january = (a: Account, paidOn: string, posted: string) =>
+    statement(a, posted.slice(0, 7), lastChileBankDayOfMonth(paidOn.slice(0, 7)), `${posted.slice(0, 7)}-31`, 0, [[posted, 1_000_000], [posted, -AMOUNT]]);
+  const onePayment = (a: Account, paidOn: string, posted: string) => {
+    expect(paymentRows(a)).toEqual([{ occurred_on: paidOn, bank_day: posted }]);
+    expect(checkingMovementBalanceClpAt(a.id, `${posted.slice(0, 7)}-31`)).toBe(1_000_000 - AMOUNT);
+    expect(sumClpThroughBankPostedDate(a.id, `${posted.slice(0, 7)}-31`)).toBe(1_000_000 - AMOUNT);
+  };
+
+  it.each(YEAR_END)("paid %s, posted %s, receipt first: January's cartola confirms it and adds none", (paidOn, posted) =>
+    inRollback(() => {
+      const a = account("checking");
+      expect(receive(a, paidOn)).toMatchObject({ status: "synthesized" });
+      expect(january(a, paidOn, posted)).toEqual(["imported"]);
+      onePayment(a, paidOn, posted);
+    })()
+  );
+
+  it.each(YEAR_END)("paid %s, posted %s, cartola first: the receipt re-dates its row", (paidOn, posted) =>
+    inRollback(() => {
+      const a = account("checking");
+      expect(january(a, paidOn, posted)).toEqual(["imported"]);
+      expect(receive(a, paidOn)).toMatchObject({ status: "redated" });
+      onePayment(a, paidOn, posted);
+    })()
+  );
+
+  it.each(YEAR_END)("paid %s, posted %s, the daily listing first: the receipt re-dates its row", (paidOn, posted) =>
+    inRollback(() => {
+      const id = liveChecking();
+      sendListing(posted, [{ date: posted, amount: -AMOUNT }]);
+      const paid = applyPaymentReceipt({ kind: "clp", paid_from_account_id: id, paid_on: paidOn, amount_clp: AMOUNT, amount_usd: null, card_last4: "4321" }, `<vitest-year-end-${paidOn}@test>`);
+      expect(paid.status).toBe("redated");
+      expect(db.prepare(`SELECT occurred_on FROM movements WHERE id = ?`).get(paid.movement_id)).toEqual({ occurred_on: paidOn });
+      expect(bankPostedOn(paid.movement_id!, id)).toBe(posted);
+    })()
+  );
 
   it("paid on a cartola's closing day, written before that cartola comes: both cartolas import and the next one confirms it", inRollback(() => {
     const a = account("checking");

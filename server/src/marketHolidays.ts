@@ -128,27 +128,44 @@ export function isChileBusinessDay(ymd: string): boolean {
   return !isWeekendYmd(ymd) && !isChileHoliday(ymd);
 }
 
-/** Previous Chile business day strictly before `ymd` (for observado / AFP / Fintual expectations). */
-export function priorChileBusinessDayYmd(ymd: string, maxSteps = 14): string | null {
+/**
+ * A day Chilean banks post movements: no weekend, no public holiday and no bank-only holiday (the
+ * calendar's `bank_only` rows; 31 December is one). {@link isChileBusinessDay} is the general
+ * working day, on which markets trade and funds publish although the banks are closed: whatever
+ * asks when a bank dates, lists or pays a movement asks this one.
+ */
+export function isChileBankDay(ymd: string): boolean {
+  return !isWeekendYmd(ymd) && !isChileBankHoliday(ymd);
+}
+
+/** The nearest day `isOpen` accepts strictly before (`step` -1) or after (`step` 1) `ymd`, within `maxSteps` days. */
+function nearestDay(ymd: string, step: 1 | -1, isOpen: (day: string) => boolean, maxSteps: number): string | null {
   let cur = ymd;
   for (let i = 0; i < maxSteps; i++) {
     const [y, m, d] = cur.split("-").map(Number);
-    const dt = new Date(Date.UTC(y!, m! - 1, d! - 1));
-    cur = dt.toISOString().slice(0, 10);
-    if (isChileBusinessDay(cur)) return cur;
+    cur = new Date(Date.UTC(y!, m! - 1, d! + step)).toISOString().slice(0, 10);
+    if (isOpen(cur)) return cur;
   }
   return null;
 }
 
-/** Next Chile business day strictly after `ymd` (posting date of a post-cutoff wire). */
+/** Previous Chile business day strictly before `ymd` (for observado / AFP / Fintual expectations). */
+export function priorChileBusinessDayYmd(ymd: string, maxSteps = 14): string | null {
+  return nearestDay(ymd, -1, isChileBusinessDay, maxSteps);
+}
+
+/** Next Chile business day strictly after `ymd` (a fund's or a publisher's next working day). */
 export function nextChileBusinessDayYmd(ymd: string, maxSteps = 14): string | null {
-  let cur = ymd;
-  for (let i = 0; i < maxSteps; i++) {
-    const [y, m, d] = cur.split("-").map(Number);
-    const dt = new Date(Date.UTC(y!, m! - 1, d! + 1));
-    cur = dt.toISOString().slice(0, 10);
-    if (isChileBusinessDay(cur)) return cur;
-  }
-  return null;
+  return nearestDay(ymd, 1, isChileBusinessDay, maxSteps);
+}
+
+/** Previous Chile bank day ({@link isChileBankDay}) strictly before `ymd`. */
+export function priorChileBankDayYmd(ymd: string, maxSteps = 14): string | null {
+  return nearestDay(ymd, -1, isChileBankDay, maxSteps);
+}
+
+/** Next Chile bank day ({@link isChileBankDay}) strictly after `ymd`: the posting day of a movement made after the cut-off. */
+export function nextChileBankDayYmd(ymd: string, maxSteps = 14): string | null {
+  return nearestDay(ymd, 1, isChileBankDay, maxSteps);
 }
 

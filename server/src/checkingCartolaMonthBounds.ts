@@ -12,7 +12,7 @@
  */
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { addCalendarMonths, monthEndUtcYmd } from "nw-tracker-contracts";
-import { isChileBankHoliday, isWeekendYmd } from "./marketHolidays.js";
+import { isChileBankDay } from "./marketHolidays.js";
 
 export type CartolaMonthPeriod = { period_month: string; period_from: string | null; period_to: string | null };
 
@@ -33,16 +33,15 @@ export function cartolaClosingDay(p: CartolaMonthPeriod): string {
 }
 
 /**
- * The month's last bank day by the repo's Chile calendar (`isChileBankHoliday`, `marketHolidays.ts`)
+ * The month's last bank day by the repo's Chile calendar (`isChileBankDay`, `marketHolidays.ts`)
  * (its bank-only 31 December included). The calendar lists holidays only from 2025,
  * so for an earlier month this can name a holiday; the next month's DESDE, where on file, is the
  * bank's own statement of the close (`cartolaCoversWholeMonth`).
  */
 export function lastChileBankDayOfMonth(periodMonth: string): string {
   let day = monthEndUtcYmd(periodMonth);
-  const isBankDay = (d: string) => !isWeekendYmd(d) && !isChileBankHoliday(d);
-  for (let i = 0; i < 14 && !isBankDay(day); i++) day = addDaysIso(day, -1);
-  if (!isBankDay(day)) throw new Error(`no Chile bank day at the end of ${periodMonth}`);
+  for (let i = 0; i < 14 && !isChileBankDay(day); i++) day = addDaysIso(day, -1);
+  if (!isChileBankDay(day)) throw new Error(`no Chile bank day at the end of ${periodMonth}`);
   return day;
 }
 

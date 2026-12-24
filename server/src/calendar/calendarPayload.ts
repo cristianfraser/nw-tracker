@@ -12,7 +12,7 @@ import { cacheKeyCalendar } from "../cacheFamilies.js";
 import { chileCalendarTodayYmd } from "../chileDate.js";
 import { roundToCurrency } from "../displayUnits.js";
 import { InputError } from "../inputError.js";
-import { chileHolidaysCoveredThroughYear, isChileBusinessDay, personHolidayCalendars } from "../marketHolidays.js";
+import { chileHolidaysCoveredThroughYear, isChileBankDay, personHolidayCalendars } from "../marketHolidays.js";
 import { holidaysOn } from "./holidaysOn.js";
 import { convertCurrency, type CurrencyCode } from "../rates.js";
 import { UPCOMING_PAYMENTS_HORIZON_MONTHS } from "../upcomingPayments.js";
@@ -158,7 +158,7 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
       days.push({
         date: day,
         weekday: isoWeekday(day),
-        bank_day: isChileBusinessDay(day),
+        bank_day: isChileBankDay(day),
         holidays: holidaysOn(day),
         out_total: out,
         in_total: inn,
