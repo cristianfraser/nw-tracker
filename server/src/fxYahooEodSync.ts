@@ -118,15 +118,25 @@ export async function syncYahooFxUsdFromYahoo(opts?: {
   dryRun?: boolean;
   now?: Date;
 }): Promise<FxYahooEodSyncResult> {
+  return (await fetchYahooFxUsdSync(opts))();
+}
+
+/** The fetch of {@link syncYahooFxUsdFromYahoo}; the returned function writes the rows. */
+export async function fetchYahooFxUsdSync(opts?: {
+  dryRun?: boolean;
+  now?: Date;
+}): Promise<() => FxYahooEodSyncResult> {
   const now = opts?.now ?? new Date();
   const dryRun = opts?.dryRun ?? false;
   const due = yahooFxUsdSyncDue(now);
 
   const fetched = await fetchYahooRecentDailyClosesWithMeta(LIVE_FX_YAHOO_SYMBOL, 21);
   const { series, usedMetaQuote } = fxSeriesWithMetaForDue(fetched.series, fetched.meta, due);
-  const { accepted } = ingestYahooFxSeries(series, { dryRun });
-  const n = dryRun ? accepted.length : insertFxRowsIfMissing(accepted);
-  return { rows: n, used_meta_quote: usedMetaQuote };
+  return () => {
+    const { accepted } = ingestYahooFxSeries(series, { dryRun });
+    const n = dryRun ? accepted.length : insertFxRowsIfMissing(accepted);
+    return { rows: n, used_meta_quote: usedMetaQuote };
+  };
 }
 
 /** Full-history backfill helper: fetch Yahoo CLP=X daily bars for [period1Sec, period2Sec]. */

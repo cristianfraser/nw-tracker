@@ -11,7 +11,7 @@
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { db } from "./db.js";
 import { chileCalendarAddDays } from "./chileDate.js";
-import { fetchYahooDailyCloses } from "./equityYahooEod.js";
+import { fetchYahooDailyCloses, type EodCloseSeries } from "./equityYahooEod.js";
 import { isWeekendYmd } from "./marketHolidays.js";
 import { portfolioStartYmd } from "./portfolioStart.js";
 import { wallClockIn } from "./marketSession.js";
@@ -82,45 +82,79 @@ function nextWeekdayOnOrAfter(ymd: string): string {
 
 export type FxPairsSyncResult = { pairs: { code: string; inserted: number; latest: string | null }[] };
 
-/**
- * Fetch and store what each loaded pair is missing: the whole history from the portfolio start
- * when the pair has none, else the days after its latest row, capped at the due fx day (a forced
- * run before the day end never stores the in-progress bar). A close that is not a positive number
- * throws (a source change must surface).
- */
-export async function syncFxPairsFromYahoo(opts?: {
+type FxPairsSyncOptions = {
   now?: Date;
   dryRun?: boolean;
   /** The first day to load (default the portfolio start; the demo loader passes its own). */
   fromYmd?: string;
   /** The last day to store (default the newest ended London weekday). */
   throughYmd?: string;
-}): Promise<FxPairsSyncResult> {
+};
+
+/**
+ * Fetch and store what each loaded pair is missing: the whole history from the portfolio start
+ * when the pair has none, else the days after its latest row, capped at the due fx day (a forced
+ * run before the day end never stores the in-progress bar). A close that is not a positive number
+ * throws (a source change must surface), after the other pairs are stored.
+ */
+export async function syncFxPairsFromYahoo(opts?: FxPairsSyncOptions): Promise<FxPairsSyncResult> {
+  const { pairs, failure } = (await fetchFxPairsSync(opts))();
+  if (failure) throw failure;
+  return { pairs };
+}
+
+/**
+ * The fetches of {@link syncFxPairsFromYahoo}; the returned function writes the rows. A pair that
+ * fails, in its fetch or its rows, stores nothing and is the result's `failure`; the others are kept.
+ */
+export async function fetchFxPairsSync(
+  opts?: FxPairsSyncOptions
+): Promise<() => FxPairsSyncResult & { failure: Error | null }> {
   const now = opts?.now ?? new Date();
   const start = opts?.fromYmd ?? portfolioStartYmd();
   const dueByLondon = fxPairDueYmd(now);
   const due = opts?.throughYmd && opts.throughYmd < dueByLondon ? opts.throughYmd : dueByLondon;
-  const out: FxPairsSyncResult["pairs"] = [];
+  const failures: Error[] = [];
+  const failed = (e: unknown) => failures.push(e instanceof Error ? e : new Error(String(e)));
+  const fetched: { pair: LoadedPair; series: EodCloseSeries }[] = [];
   for (const p of loadedFxPairs()) {
     const latest = latestFxPairDate(p);
     const first = (selFirst.get(p.base, p.quote) as { d: string | null }).d;
     const fromYmd = first == null || first > start ? start : latest!;
     const period1 = Math.floor(new Date(`${fromYmd}T00:00:00Z`).getTime() / 1000) - 3 * 86400;
     const period2 = Math.floor(now.getTime() / 1000) + 86400;
-    const series = await fetchYahooDailyCloses(p.yahoo_symbol, period1, period2);
-    let inserted = 0;
-    db.transaction(() => {
-      series.dates.forEach((d, i) => {
-        if (isWeekendYmd(d) || d > due || d < start) return;
-        const v = series.closes[i];
-        if (v == null || !Number.isFinite(v) || !(v > 0)) {
-          throw new Error(`fx pair ${p.yahoo_symbol}: close on ${d} is not a positive number (${v})`);
-        }
-        if (opts?.dryRun) return;
-        inserted += insRate.run(p.base, p.quote, d, v, `yahoo:${p.yahoo_symbol}`).changes;
-      });
-    })();
-    out.push({ code: p.code, inserted, latest: latestFxPairDate(p) });
+    try {
+      fetched.push({ pair: p, series: await fetchYahooDailyCloses(p.yahoo_symbol, period1, period2) });
+    } catch (e) {
+      failed(e);
+    }
   }
-  return { pairs: out };
+  return () => {
+    const pairs: FxPairsSyncResult["pairs"] = [];
+    for (const { pair: p, series } of fetched) {
+      const rows: { date: string; mid: number }[] = [];
+      try {
+        series.dates.forEach((d, i) => {
+          if (isWeekendYmd(d) || d > due || d < start) return;
+          const v = series.closes[i];
+          if (v == null || !Number.isFinite(v) || !(v > 0)) {
+            throw new Error(`fx pair ${p.yahoo_symbol}: close on ${d} is not a positive number (${v})`);
+          }
+          rows.push({ date: d, mid: v });
+        });
+      } catch (e) {
+        failed(e);
+        continue;
+      }
+      let inserted = 0;
+      if (!opts?.dryRun) {
+        db.transaction(() => {
+          for (const r of rows) inserted += insRate.run(p.base, p.quote, r.date, r.mid, `yahoo:${p.yahoo_symbol}`).changes;
+        })();
+      }
+      pairs.push({ code: p.code, inserted, latest: latestFxPairDate(p) });
+    }
+    const failure = failures.length > 1 ? new Error(failures.map((f) => f.message).join("; ")) : (failures[0] ?? null);
+    return { pairs, failure };
+  };
 }

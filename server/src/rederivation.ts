@@ -1,6 +1,6 @@
-import { noteSavepointRolledBack, withChangeLogMuted } from "./cacheRegistry.js";
+import { withChangeLogMuted } from "./cacheRegistry.js";
 import { db } from "./db.js";
-import { forgetTransactionMemos } from "./dbStateMemo.js";
+import { forgetRolledBackSavepoint } from "./savepointRollback.js";
 
 /**
  * Run `rederive` — a read path that rewrites derived rows (clear and re-insert) — so that it writes
@@ -12,7 +12,7 @@ import { forgetTransactionMemos } from "./dbStateMemo.js";
  * what the database holds after it either way. A re-derivation that reads back what it wrote (it
  * builds from its own rows mid-way) passes `readsOwnWrites`: the log is applied inside it as usual,
  * and a rollback tells the registry, which forgets what was built and applied inside the savepoint
- * (`noteSavepointRolledBack`).
+ * (`forgetRolledBackSavepoint`).
  */
 export function withoutChurn<T>(
   tables: readonly string[],
@@ -40,8 +40,7 @@ export function withoutChurn<T>(
       if (snapshot() === before) {
         db.exec("ROLLBACK TO without_churn");
         if (opts.readsOwnWrites) {
-          noteSavepointRolledBack();
-          forgetTransactionMemos();
+          forgetRolledBackSavepoint();
         }
       }
       db.exec("RELEASE without_churn");

@@ -165,4 +165,19 @@ describe("syncFxPairsFromYahoo", () => {
 
     expect(rateOn("2030-01-10")).toBeUndefined();
   });
+
+  it("a pair that fails throws after the others are stored", async () => {
+    // An instrument quoted in won makes USD/KRW a loaded pair.
+    db.prepare(
+      `INSERT INTO market_symbols (ticker, quote_currency, market_kind, verified_at, source)
+       VALUES ('ZZWON.KS', 'krw', 'seoul', '2030-01-01', 'declared')`
+    ).run();
+    try {
+      stubYahoo({ "2030-01-10": 1.101 }); // answers EURUSD=X only
+      await expect(syncFxPairsFromYahoo({ now: NOW })).rejects.toThrow(/unrouted request/);
+      expect(rateOn("2030-01-10")?.mid).toBe(1.101);
+    } finally {
+      db.prepare(`DELETE FROM market_symbols WHERE ticker = 'ZZWON.KS'`).run();
+    }
+  });
 });

@@ -153,43 +153,43 @@ export function buildAfpDisplayRowsForFund(
 }
 
 /**
- * Fetch fund A for the current year (plus the previous one while its last day is not stored),
- * store every AFP's official values, and re-derive UNO's display rows of the last
+ * Fetch fund A for the current year (plus the previous one while its last day is not stored);
+ * the returned function stores every AFP's official values, and re-derives UNO's display rows of the last
  * {@link DISPLAY_REWRITE_DAYS} days through today.
  */
-export async function syncAfpUnoFromSp(opts: {
+export async function fetchAfpUnoFromSp(opts: {
   cl: ChileWallClock;
   dryRun: boolean;
   signal?: AbortSignal;
-}): Promise<AfpUnoOfficialSyncResult> {
+}): Promise<() => AfpUnoOfficialSyncResult> {
   const year = opts.cl.year;
   const latestBefore = latestOfficialUnoDay();
   const fromYear = latestBefore != null && latestBefore >= `${year - 1}-12-31` ? year : year - 1;
   const fetched = await fetchSpAfpFundUnits(FUND, fromYear, year, opts.cl.ymd, { signal: opts.signal });
-  return applyFetchedOfficialRows(fetched, fromYear === year ? [year] : [fromYear, year], opts);
+  return () => applyFetchedOfficialRows(fetched, fromYear === year ? [year] : [fromYear, year], opts);
 }
 
 /**
  * The hosted demo's runner: UNO's own API from {@link DISPLAY_REWRITE_DAYS} days before the
  * latest stored day (its whole history when none is), then the same store and display rewrite.
  */
-export async function syncAfpUnoFromUnoApi(opts: {
+export async function fetchAfpUnoFromUnoApi(opts: {
   cl: ChileWallClock;
   dryRun: boolean;
   signal?: AbortSignal;
-}): Promise<AfpUnoOfficialSyncResult> {
+}): Promise<() => AfpUnoOfficialSyncResult> {
   const latestBefore = latestOfficialUnoDay();
   const fromDay = latestBefore == null ? UNO_API_FIRST_DAY : chileCalendarAddDays(latestBefore, -DISPLAY_REWRITE_DAYS);
   const fetched = await fetchUnoFundAHistory(fromDay, opts.cl.ymd, { signal: opts.signal });
   const years = [...new Set(fetched.map((r) => Number(r.day.slice(0, 4))))];
-  return applyFetchedOfficialRows(fetched, years, opts);
+  return () => applyFetchedOfficialRows(fetched, years, opts);
 }
 
 /** The `afp_uno` sync runner of {@link afpUnoOfficialSource}. */
 export function afpUnoOfficialSyncRunner(
   source: AfpUnoOfficialSource = afpUnoOfficialSource()
-): typeof syncAfpUnoFromSp {
-  return source === "uno_api" ? syncAfpUnoFromUnoApi : syncAfpUnoFromSp;
+): typeof fetchAfpUnoFromSp {
+  return source === "uno_api" ? fetchAfpUnoFromUnoApi : fetchAfpUnoFromSp;
 }
 
 function applyFetchedOfficialRows(

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { clearLiveMarketQuotesForTest, insertLiveMarketQuote } from "./liveMarketQuotesDb.js";
 import {
-  clearEquityLiveQuoteCache,
   cryptoDisplaySessionYmd,
   equityHeldSessionQuote,
   equityMarketKind,
@@ -34,7 +33,6 @@ function deleteTestEod(ticker: string): void {
 }
 
 afterEach(() => {
-  clearEquityLiveQuoteCache();
   clearLiveMarketQuotesForTest();
   deleteTestEod(TEST_TICKER);
   deleteTestEod(SN_TEST);

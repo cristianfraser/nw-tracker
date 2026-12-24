@@ -395,8 +395,3 @@ export function equityCloseEod(ticker: string, asOfYmd: string): number | null {
 export function equityCloseOnDate(ticker: string, tradeDate: string): number | null {
   return eodCloseOnDate(ticker, tradeDate);
 }
-
-/** No-op: live quotes are persisted in `live_market_quotes` (cleared on EOD sync is unnecessary). */
-export function clearEquityLiveQuoteCache(): void {
-  /* retained for callers after equity EOD sync */
-}

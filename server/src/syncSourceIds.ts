@@ -5,7 +5,7 @@
  */
 /**
  * The markets whose end-of-day closes the global sync reads one source each, `stocks_<market>`, by
- * one rule (`equityEodMarketSyncDue`, `syncStocksMarketFromYahoo`): due the market's `eod_due_local`
+ * one rule (`equityEodMarketSyncDue`, `fetchStocksMarketSync`): due the market's `eod_due_local`
  * lag after the session's close, carried over until every ticker of the market has the bar. The
  * NYSE keeps a source of its own (a close is settled only by Yahoo's own daily bar) and crypto its
  * UTC day. A new exchange is a `markets` row, its entry here (the step label of the sync log) and

@@ -1,7 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { chileWallClockNow } from "./chileDate.js";
+import { cacheEpoch, ensureCacheFresh } from "./cacheRegistry.js";
+import { db } from "./db.js";
 import type { GlobalSyncStateFile } from "./globalSyncState.js";
-import { runSyncStep, runSyncStepIfStale, syncErrorMessage } from "./globalSyncStep.js";
+import {
+  prepareSyncStepIfStale,
+  runSyncStep,
+  runSyncStepIfStale,
+  syncErrorMessage,
+  takeSyncStepOutcomes,
+  writePreparedSyncSteps,
+  type PreparedSyncStep,
+  type SyncStepRecords,
+} from "./globalSyncStep.js";
 import type { SyncStepError } from "./syncRunLog.js";
 
 const cl = chileWallClockNow();
@@ -83,5 +94,93 @@ describe("runSyncStepIfStale", () => {
     const state: GlobalSyncStateFile = { userForcedStale: ["sbif_uf"] };
     await runSyncStepIfStale("sbif_uf", ["sbif_uf"], errors, state, cl, async () => {});
     expect(state.userForcedStale).toBeUndefined();
+  });
+});
+
+describe("prepareSyncStepIfStale and writePreparedSyncSteps", () => {
+  const SERIES = "zz_step_test";
+  const put = (day: string) =>
+    db.prepare(`INSERT INTO fx_rates (base, quote, date, mid, source) VALUES ('eur', 'usd', ?, 1, ?)`).run(day, SERIES);
+  const stored = () =>
+    (db.prepare(`SELECT date FROM fx_rates WHERE source = ? ORDER BY date`).all(SERIES) as { date: string }[]).map((r) => r.date);
+  const newRun = (state: GlobalSyncStateFile = {}) => ({
+    errors: [] as SyncStepError[],
+    prepared: [] as PreparedSyncStep[],
+    records: { state, changes: [], notes: [] } as SyncStepRecords,
+  });
+  const STALE = ["afp_uno", "fx_pairs", "crypto_eod"] as const;
+
+  afterEach(() => {
+    db.prepare(`DELETE FROM fx_rates WHERE source = ?`).run(SERIES);
+  });
+
+  it("writes nothing until every source has fetched, then drops the caches once", async () => {
+    const { errors, prepared, records } = newRun();
+    const days = ["2031-01-06", "2031-01-07", "2031-01-08"];
+    for (const [i, source] of STALE.entries()) {
+      await prepareSyncStepIfStale(source, STALE, errors, records.state, cl, prepared, async () => () => void put(days[i]!));
+    }
+    expect(stored()).toEqual([]);
+    ensureCacheFresh();
+    const epoch = cacheEpoch();
+
+    await writePreparedSyncSteps(prepared, errors, records, cl, { dryRun: false });
+
+    expect(stored()).toEqual(days);
+    ensureCacheFresh();
+    expect(cacheEpoch()).toBe(epoch + 1);
+    expect(errors).toEqual([]);
+  });
+
+  it("takes back a throwing source alone: its rows, state, notes and success", async () => {
+    const { errors, prepared, records } = newRun({ userForcedStale: ["fx_pairs", "crypto_eod"] });
+    await prepareSyncStepIfStale("afp_uno", STALE, errors, records.state, cl, prepared, async () => {
+      throw new Error("down");
+    });
+    await prepareSyncStepIfStale("fx_pairs", STALE, errors, records.state, cl, prepared, async () => () => {
+      put("2031-01-06");
+      records.state.equityEodLastNySessionYmd = "2031-01-06";
+      records.notes.push({ step: "x", message: "stored" });
+      ensureCacheFresh();
+      throw new Error("bad close");
+    });
+    await prepareSyncStepIfStale("crypto_eod", STALE, errors, records.state, cl, prepared, async () => () => void put("2031-01-07"));
+
+    await writePreparedSyncSteps(prepared, errors, records, cl, { dryRun: false });
+
+    expect(stored()).toEqual(["2031-01-07"]);
+    expect(records.state).toEqual({ userForcedStale: ["fx_pairs"] });
+    expect(records.notes).toEqual([]);
+    expect(errors.map((e) => e.message)).toEqual(["down", "bad close"]);
+    expect(takeSyncStepOutcomes(errors).map((o) => [o.source, o.ok])).toEqual([
+      ["afp_uno", false],
+      ["fx_pairs", false],
+      ["crypto_eod", true],
+    ]);
+  });
+
+  it("keeps the rows of a source that returns its failure", async () => {
+    const { errors, prepared, records } = newRun();
+    await prepareSyncStepIfStale("fx_pairs", STALE, errors, records.state, cl, prepared, async () => () => {
+      put("2031-01-06");
+      return new Error("one pair failed");
+    });
+    await writePreparedSyncSteps(prepared, errors, records, cl, { dryRun: false });
+    expect(stored()).toEqual(["2031-01-06"]);
+    expect(errors.map((e) => e.message)).toEqual(["one pair failed"]);
+  });
+
+  it("fails every source when the transaction itself ends", async () => {
+    const { errors, prepared, records } = newRun();
+    await prepareSyncStepIfStale("fx_pairs", STALE, errors, records.state, cl, prepared, async () => () => void put("2031-01-06"));
+    await prepareSyncStepIfStale("crypto_eod", STALE, errors, records.state, cl, prepared, async () => () => {
+      records.state.equityEodLastCryptoUtcYmd = "2031-01-07";
+      db.exec("ROLLBACK");
+      throw new Error("disk full");
+    });
+    await writePreparedSyncSteps(prepared, errors, records, cl, { dryRun: false });
+    expect(stored()).toEqual([]);
+    expect(records.state).toEqual({});
+    expect(takeSyncStepOutcomes(errors).map((o) => o.ok)).toEqual([false, false]);
   });
 });

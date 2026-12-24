@@ -228,13 +228,13 @@ export type AfcCicSyncResult = AfcCicUpsertResult & {
 
 /**
  * Fetch the current year's CSV (plus the previous year's when its last day is not in DB —
- * January, or a fresh series) and upsert. Full-history backfill is `backfill:afc-cic`.
+ * January, or a fresh series); the returned function upserts. Full-history backfill is `backfill:afc-cic`.
  */
-export async function syncAfcCicFromSp(opts: {
+export async function fetchAfcCicFromSp(opts: {
   cl: ChileWallClock;
   dryRun: boolean;
   signal?: AbortSignal;
-}): Promise<AfcCicSyncResult> {
+}): Promise<() => AfcCicSyncResult> {
   const latest_before = latestAfcCicRow();
   const year = opts.cl.year;
   const years: number[] = [];
@@ -243,16 +243,19 @@ export async function syncAfcCicFromSp(opts: {
     years.push(year - 1);
   }
   years.push(year);
-  const totals: AfcCicUpsertResult = { inserted: 0, updated: 0, unchanged: 0, restated: [] };
-  let published_ymd: string | null = null;
-  for (const y of years) {
-    const rows = await fetchSpCesantiaYear(y, { signal: opts.signal });
-    for (const row of rows) if (published_ymd == null || row.day > published_ymd) published_ymd = row.day;
-    const r = upsertAfcCicRows(rows, { dryRun: opts.dryRun, note: `sp:cesantia-csv|year=${y}` });
-    totals.inserted += r.inserted;
-    totals.updated += r.updated;
-    totals.unchanged += r.unchanged;
-    totals.restated.push(...r.restated);
-  }
-  return { ...totals, years, published_ymd, latest_before, latest_after: opts.dryRun ? latest_before : latestAfcCicRow() };
+  const fetched: { year: number; rows: Awaited<ReturnType<typeof fetchSpCesantiaYear>> }[] = [];
+  for (const y of years) fetched.push({ year: y, rows: await fetchSpCesantiaYear(y, { signal: opts.signal }) });
+  return () => {
+    const totals: AfcCicUpsertResult = { inserted: 0, updated: 0, unchanged: 0, restated: [] };
+    let published_ymd: string | null = null;
+    for (const { year: y, rows } of fetched) {
+      for (const row of rows) if (published_ymd == null || row.day > published_ymd) published_ymd = row.day;
+      const r = upsertAfcCicRows(rows, { dryRun: opts.dryRun, note: `sp:cesantia-csv|year=${y}` });
+      totals.inserted += r.inserted;
+      totals.updated += r.updated;
+      totals.unchanged += r.unchanged;
+      totals.restated.push(...r.restated);
+    }
+    return { ...totals, years, published_ymd, latest_before, latest_after: opts.dryRun ? latest_before : latestAfcCicRow() };
+  };
 }

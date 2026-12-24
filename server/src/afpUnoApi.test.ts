@@ -5,8 +5,8 @@ import {
   afpUnoOfficialSource,
   afpUnoOfficialSyncRunner,
   isAfpUnoOfficialStale,
-  syncAfpUnoFromSp,
-  syncAfpUnoFromUnoApi,
+  fetchAfpUnoFromSp,
+  fetchAfpUnoFromUnoApi,
 } from "./afpUnoOfficialSync.js";
 import type { ChileWallClock } from "./chileDate.js";
 import { expectedPublishedDay } from "./publisherSchedule.js";
@@ -73,10 +73,10 @@ describe("afp_uno source on the hosted demo", () => {
   it("runs the SP sync outside demo mode and UNO's API in demo mode", () => {
     delete process.env.DEMO_MODE;
     expect(afpUnoOfficialSource()).toBe("sp");
-    expect(afpUnoOfficialSyncRunner()).toBe(syncAfpUnoFromSp);
+    expect(afpUnoOfficialSyncRunner()).toBe(fetchAfpUnoFromSp);
     process.env.DEMO_MODE = "1";
     expect(afpUnoOfficialSource()).toBe("uno_api");
-    expect(afpUnoOfficialSyncRunner()).toBe(syncAfpUnoFromUnoApi);
+    expect(afpUnoOfficialSyncRunner()).toBe(fetchAfpUnoFromUnoApi);
   });
 
   // 2026-10-02 is a Friday; 10-05 → 10-09 Monday → Friday.
