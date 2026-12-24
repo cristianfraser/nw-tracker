@@ -39,6 +39,7 @@ function stylesheetInBody(): Plugin {
         const links = html.match(/[ \t]*<link rel="stylesheet"[^>]*>\n?/g);
         if (links?.length !== 1) throw new Error(`index.html: expected one stylesheet link, found ${links?.length ?? 0}`);
         const [link] = links;
+        if (!html.includes("<body>\n")) throw new Error("index.html: no <body> line to put the stylesheet link under");
         return html.replace(link, "").replace("<body>\n", `<body>\n    ${link.trim()}\n    <script>0</script>\n`);
       },
     },
