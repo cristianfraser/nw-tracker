@@ -187,6 +187,12 @@ export type MailSource = {
   /** Bound of `--all` (a full-history backfill), for a source that allows one. */
   allHistoryDays?: number;
   documents(mail: WantedMail): MailDocument[];
+  /**
+   * Documents an earlier run fetched and could not open (a PDF no password opened), tried again
+   * before the mail is read: they stay staged under a name no importer reads, and their mail may be
+   * older than the window by now. `file` is the name its document carries (`MailDocument.file`).
+   */
+  retryStaged?(): { file: string; error?: string }[];
 };
 
 export type MailDocumentResult = {
@@ -199,6 +205,8 @@ export type MailDocumentResult = {
 };
 
 const ALREADY_FETCHED = "already fetched";
+/** The kind a result row carries for a document `retryStaged` tried: it came from the disk, not from a mail. */
+const STAGED_RETRY_KIND = "staged-retry";
 
 /**
  * The kind a mail is fetched under, or null when the source does not take it: its subject's kind,
@@ -220,6 +228,16 @@ export async function fetchMailDocuments(
   logStep(`e-mail — ${source.label} since ${since.toISOString().slice(0, 10)}${dryRun ? " (dry run)" : ""}`);
 
   const result: MailDocumentResult = { saved: [], skipped: [], errors: [], notices: [] };
+  // What the retry could not open is this run's error once: its mail, if still in the window, is not asked again.
+  const stillLocked = new Set<string>();
+  for (const r of dryRun ? [] : (source.retryStaged?.() ?? [])) {
+    if (r.error == null) {
+      result.saved.push({ kind: STAGED_RETRY_KIND, key: r.file, file: r.file });
+    } else {
+      stillLocked.add(r.file);
+      result.errors.push({ kind: STAGED_RETRY_KIND, key: r.file, reason: r.error });
+    }
+  }
   const readInbox = async (client: ImapFlow, address: string): Promise<void> => {
     // A rerun after a dropped connection starts over: what was written is in the ledger by now. So is
     // a mail another inbox already gave. `saved` and `notices` are recorded there, so they go straight
@@ -276,6 +294,7 @@ export async function fetchMailDocuments(
             result.saved.push({ kind, key: doc.key, file: doc.file });
             continue;
           }
+          if (stillLocked.has(doc.file)) continue;
           const outcome = await doc.write(reader);
           if ("error" in outcome) {
             read.errors.push({ kind, key: doc.key, reason: outcome.error });
@@ -322,8 +341,7 @@ function wantedMail(msg: FetchMessageObject, subject: string, kind: string, date
 /**
  * The document of a mail that carries exactly one PDF the source takes, saved as
  * `<mail date> <attachment name>` under `dir` (left alone when already there: same bytes, and
- * the importer may be reading it). `afterWrite` may refuse the file (an undecryptable PDF): it is
- * removed and the fetch fails.
+ * the importer may be reading it).
  */
 export function singlePdfDocument(
   mail: WantedMail,
@@ -334,7 +352,6 @@ export function singlePdfDocument(
     shape: string;
     /** Before the date (`<prefix><mail date> <attachment>`): a name that says which source wrote the file. */
     namePrefix?: string;
-    afterWrite?: (file: string) => void;
   }
 ): MailDocument {
   const pdfs = opts.accept ? mail.pdfs.filter((a) => opts.accept!(a.filename)) : mail.pdfs;
@@ -349,12 +366,6 @@ export function singlePdfDocument(
       const target = path.join(ensureDir(opts.dir()), name);
       if (fs.existsSync(target)) return { already: `${name} already on disk` };
       fs.writeFileSync(target, (await read.part(pdfs[0]!.part)).bytes);
-      try {
-        opts.afterWrite?.(target);
-      } catch (err) {
-        fs.rmSync(target, { force: true });
-        return { error: err instanceof Error ? err.message : String(err) };
-      }
       return { written: true };
     },
   };
