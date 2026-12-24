@@ -268,12 +268,14 @@ export function settleCashOpening(accountId: number): CashOpeningBalance | null 
       if (existing == null) throw new Error(`cash opening: row of account ${accountId} was not written`);
     }
     const movementId = writeEntry(accountId, currency, existing.movement_id, entry);
+    // Read again: deleting the old entry cleared the column, and SQLite may give the new entry the same id.
+    const linked = (db.prepare(`SELECT movement_id FROM cash_opening_balances WHERE id = ?`).get(existing.id) as { movement_id: number | null }).movement_id;
     if (
       existing.first_day !== entry.day ||
       existing.shortfall_day !== bare.shortfallDay ||
       existing.basis !== basis ||
       toMinorIn(existing.amount, currency) !== entry.minor ||
-      existing.movement_id !== movementId ||
+      linked !== movementId ||
       existing.closed_by !== closedBy
     ) {
       db.prepare(
