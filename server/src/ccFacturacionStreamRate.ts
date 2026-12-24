@@ -2,6 +2,7 @@ import { minorAmountSql } from "./moneySql.js";
 import { isForeignCashAccountIn } from "./foreignCashAccounts.js";
 import { debtFrameFxDateIso, payByFxDateIso } from "./ccBillingBalances.js";
 import {
+  cardCreditedOnSql,
   listCcPaymentEvidenceRows,
   listCcPaymentPairings,
   type CcPaymentPairing,
@@ -120,12 +121,13 @@ export function facturacionStreamRates(
 }
 
 // A divisas purchase: a `pago_tarjeta` whose counter leg is the non-frame amount the card was
-// credited, whatever currency its from-leg left in (the card's frame, or any other).
+// credited, whatever currency its from-leg left in (the card's frame, or any other). On the card's
+// credit day, the day of its line, so both fall in one facturación's window.
 const stmtDivisasPayments = db.prepare(
-  `SELECT id, occurred_on AS date_iso, ${minorAmountSql("amount_minor", "currency")} AS paid_amount, currency AS paid_currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS amount
-   FROM movements
-   WHERE flow_kind = 'pago_tarjeta' AND to_account_id = ?
-     AND counter_currency = ?`
+  `SELECT m.id, ${cardCreditedOnSql("m")} AS date_iso, ${minorAmountSql("m.amount_minor", "m.currency")} AS paid_amount, m.currency AS paid_currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS amount
+   FROM movements m
+   WHERE m.flow_kind = 'pago_tarjeta' AND m.to_account_id = ?
+     AND m.counter_currency = ?`
 );
 
 const stmtForeignCashPayments = db.prepare(

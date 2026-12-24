@@ -444,6 +444,19 @@ describe("dollar payment lines show the pesos actually paid for them", () => {
     expect(linesById().get(closeDay)?.amount_clp).toBe(Math.round(-10 * facturadoOtherStreamIn(july, "usd")!.rate!));
   });
 
+  it("a divisas payment made on a close day and credited after it pays the facturación of its credit day, as its line does", () => {
+    const line = insertLine("25/08/2026 usd", "24/07/2026", "ABONO DE DIVISAS", { usd: -50 });
+    const payment = insertDivisas("2026-07-24", 46_500, 50, line);
+    clearAggregationCache();
+    const julyRate = () => facturadoOtherStreamIn(buildFacturaciones(accountId, []).find((f) => f.billing_month === "2026-07")!, "usd")!.rate;
+    const rate = (372_000 + 95_000 + 192_000 + 46_500) / 750;
+    expect(julyRate()).toBe(rate);
+    // Its receipt says the money left on 07-23, the day July closed.
+    db.prepare(`UPDATE movements SET occurred_on = '2026-07-23' WHERE id = ?`).run(payment);
+    clearAggregationCache();
+    expect(julyRate()).toBe(rate);
+  });
+
   it("charges and credits that are not payments keep their facturación's rate, and the rows add up", () => {
     const byMonth = new Map(buildFacturaciones(accountId, []).map((f) => [f.billing_month, f]));
     const septemberRate = facturadoOtherStreamIn(byMonth.get("2026-09")!, "usd")!.rate!;
