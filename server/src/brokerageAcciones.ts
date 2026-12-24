@@ -73,6 +73,8 @@ export interface DashboardAccountStats {
   } | null;
   /** True when any linked global sync source is currently stale. */
   sync_stale: boolean;
+  /** A position held before its first document, while nothing states the earlier shares: that document's day (`positionOpeningView.ts`). */
+  history_missing_before?: string;
   /** Set when today's value is an off-hours trade's price (the off-hours setting); absent otherwise. */
   price_session?: OffHoursSession;
   /** The off-hours trade's time (ISO), with `price_session`. */

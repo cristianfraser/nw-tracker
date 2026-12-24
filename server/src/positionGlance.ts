@@ -448,6 +448,8 @@ export function averageCostFromOpenLots(
     throw new Error(`Account ${accountId}: the open tax lots hold ${units} units but the ledger holds ${expectedUnits}`);
   }
   if (!(units > TAX_LOT_UNITS_EPS)) return null;
+  // Shares with no purchase on file have no cost, so the position has no average one.
+  if (openLots.some((l) => l.costUnknown)) return null;
   if (lotCurrency == null) throw new Error(`Account ${accountId}: open lots with no currency`);
   let cost = 0;
   for (const l of openLots) {
@@ -816,7 +818,11 @@ export function buildPositionGlanceForAccount(
     "fifo"
   );
   const averageCost = averageCostFromOpenLots(accountId, openLots, lotCurrency, quote, units);
-  if (averageCost == null) throw new Error(`Account ${accountId}: no open lots for the ${units} units held on ${asOf}`);
+  if (averageCost == null) {
+    // Shares held before the first document have no cost on file: no average cost, so no price blocks to measure against it.
+    if (openLots.some((l) => l.costUnknown)) return buildBookGlance(profile, figures, now);
+    throw new Error(`Account ${accountId}: no open lots for the ${units} units held on ${asOf}`);
+  }
 
   const unit = figures.unit as CurrencyCode;
   const valueThen = accountValueAt(accountId, asOf, unit, { now });

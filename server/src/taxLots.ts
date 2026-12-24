@@ -47,7 +47,19 @@ export const TAX_LOT_SELECTORS = {
 export type TaxLotMethod = keyof typeof TAX_LOT_SELECTORS;
 
 export type TaxLotEvent =
-  | { kind: "acquire"; date: string; movementId: number; units: number; cost: number }
+  | {
+      kind: "acquire";
+      date: string;
+      movementId: number;
+      units: number;
+      cost: number;
+      /**
+       * Units held with no purchase on file (`positionOpeningHoldings.ts`): neither their cost nor
+       * their purchase day is known (`cost` must be 0, `date` is only where the ledger places
+       * them). The lot is carried marked, and so is every disposal that consumes any of it.
+       */
+      costUnknown?: true;
+    }
   /**
    * A SHORT lot opens: `units` sold before they were held (a written option), `proceeds`
    * received. Shorts are their own pool, never inferred: a `dispose` with no long lot to take
@@ -86,6 +98,8 @@ export type TaxLotSlice = {
   acquireMovementId: number;
   units: number;
   cost: number;
+  /** The lot's cost and purchase day are unknown: `cost` is 0 and stands for nothing. */
+  costUnknown?: true;
 };
 
 export type TaxLotDisposal = {
@@ -96,6 +110,11 @@ export type TaxLotDisposal = {
   cost: number;
   gain: number;
   slices: TaxLotSlice[];
+  /**
+   * The units sold out of lots of unknown cost (absent when none): `cost` and `gain` then leave
+   * those units' cost out, so they are no result a return may report ({@link TaxLotCostUnknownError}).
+   */
+  costUnknownUnits?: number;
   tag?: string;
   /** Set only on a disposal by exercise: `gain` is 0 and `cost` is the premium carried to the settling trade. */
   exercised?: true;
@@ -144,6 +163,29 @@ export function taxLotTerm(openedOn: string, closedOn: string, side: "long" | "s
  */
 export const TAX_LOT_UNITS_EPS = 1e-8;
 
+/**
+ * A result was asked of units whose purchase is not on file: no basis is invented, so the figure
+ * cannot be computed until the purchase is supplied (a document, or the position page's entry).
+ * Answered as 409 `cost_basis_unknown` (`terminalErrorHandler.ts`).
+ */
+export class TaxLotCostUnknownError extends Error {
+  readonly accountName: string;
+  readonly date: string;
+  readonly units: number;
+  constructor(accountName: string, date: string, units: number) {
+    super(`«${accountName}»: the sale of ${date} sold ${units} units bought before the first document on file, so their cost is unknown and its result cannot be computed — enter that purchase on the position's page`);
+    this.accountName = accountName;
+    this.date = date;
+    this.units = units;
+  }
+}
+
+/** Throws {@link TaxLotCostUnknownError} for the first of `disposals` that sold units of unknown cost. */
+export function requireDisposalCostsKnown(accountName: string, disposals: readonly TaxLotDisposal[]): void {
+  const d = disposals.find((x) => x.costUnknownUnits != null);
+  if (d != null) throw new TaxLotCostUnknownError(accountName, d.date, d.costUnknownUnits!);
+}
+
 /** The selector's amounts for `units` out of `pool`, checked. */
 function takeFrom(pool: readonly TaxLotSlice[], selector: TaxLotSelector, units: number, what: string): number[] {
   const take = selector(pool, units);
@@ -163,7 +205,7 @@ function consume(pool: TaxLotSlice[], take: readonly number[]): TaxLotSlice[] {
       throw new Error(`Tax lots: the selector took ${units} units from a lot of ${lot.units}`);
     }
     const cost = units >= lot.units ? lot.cost : (lot.cost * units) / lot.units;
-    slices.push({ acquiredOn: lot.acquiredOn, acquireMovementId: lot.acquireMovementId, units, cost });
+    slices.push({ acquiredOn: lot.acquiredOn, acquireMovementId: lot.acquireMovementId, units, cost, ...(lot.costUnknown ? { costUnknown: true as const } : {}) });
     lot.units -= units;
     lot.cost -= cost;
   });
@@ -207,7 +249,8 @@ export function realizeTaxLots(
     if (!(e.units > 0)) throw new Error(`Tax lots: movement ${e.movementId} has ${e.units} units`);
     if (e.kind === "acquire") {
       if (!(e.cost >= 0)) throw new Error(`Tax lots: purchase ${e.movementId} costs ${e.cost}`);
-      lots.push({ acquiredOn: e.date, acquireMovementId: e.movementId, units: e.units, cost: e.cost });
+      if (e.costUnknown && e.cost !== 0) throw new Error(`Tax lots: lot ${e.movementId} of unknown cost states a cost of ${e.cost}`);
+      lots.push({ acquiredOn: e.date, acquireMovementId: e.movementId, units: e.units, cost: e.cost, ...(e.costUnknown ? { costUnknown: true as const } : {}) });
       continue;
     }
     if (e.kind === "open_short") {
@@ -248,6 +291,7 @@ export function realizeTaxLots(
     const take = takeFrom(lots, selector, Math.min(e.units, held), `sale ${e.movementId}`);
     const slices: TaxLotSlice[] = consume(lots, take);
     const cost = slices.reduce((s, x) => s + x.cost, 0);
+    const costUnknownUnits = slices.reduce((s, x) => s + (x.costUnknown ? x.units : 0), 0);
     disposals.push({
       date: e.date,
       movementId: e.movementId,
@@ -256,6 +300,7 @@ export function realizeTaxLots(
       cost,
       gain: e.exercised ? 0 : e.proceeds - cost,
       slices,
+      ...(costUnknownUnits > 0 ? { costUnknownUnits } : {}),
       ...(e.tag != null ? { tag: e.tag } : {}),
       ...(e.exercised ? { exercised: true as const } : {}),
     });

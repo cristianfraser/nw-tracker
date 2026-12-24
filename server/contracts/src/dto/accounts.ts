@@ -167,6 +167,12 @@ export interface AccountDetailBundleResponse {
    * only so a client placeholder bundle may leave it out (read absent as «not loaded»).
    */
   position_glance?: PositionGlanceDto | null;
+  /**
+   * A stock position whose documents show it was held before the first one on file (server
+   * `positionOpeningHoldings.ts`); absent on every other account, so a position with its whole
+   * history carries nothing.
+   */
+  opening_holding?: PositionOpeningHoldingDto;
   /** A checking page's head (server `checkingStatement.ts`: a cuenta corriente / cuenta vista, or any other cash ledger); null on every other account. Optional like `position_glance`. */
   checking_glance?: CheckingGlanceDto | null;
   /**
@@ -177,6 +183,28 @@ export interface AccountDetailBundleResponse {
 }
 
 /** «up» above zero, «down» below, «flat» at zero (or no figure). */
+/** The shares a position held before its first document, as far as anything states them. */
+export interface PositionOpeningHoldingDto {
+  /** The first day any document speaks of the position (its first purchase on file, or an earlier dividend or sale): the mark's «history before <day> missing». Null when no document does. */
+  first_document_day: string | null;
+  /** The first purchase on file; null when none is. */
+  known_from_day: string | null;
+  /** True while nothing states the earlier shares in full: the mark shows, and the broker's condition lists the position. */
+  missing: boolean;
+  /**
+   * Where `units` comes from: `none` (nothing sizes them), `implied` (the least the documents prove:
+   * sales beyond the purchases on file), `broker_read` (the broker's stated shares less the ones on
+   * file), `manual` (the person's entry).
+   */
+  basis: "none" | "implied" | "broker_read" | "manual";
+  /** The earlier shares counted in the position (0 with `none`). */
+  units: number;
+  /** True when those shares carry a purchase day and cost (a hand entry with both): only then do the tax pages have a basis for them. */
+  cost_known: boolean;
+  /** The person's entry, as typed; null when there is none. */
+  by_hand: { units: number; acquired_on: string | null; cost: Money | null } | null;
+}
+
 export type PositionGlanceDirection = "up" | "down" | "flat";
 
 /** One period's P/L in the display unit, with its zero-centred bar. */

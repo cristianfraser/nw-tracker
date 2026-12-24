@@ -84,3 +84,15 @@ export const checkingLedgerAnchorPutSchema = z
     else if (b.occurred_on === undefined) ctx.addIssue({ code: "custom", path: ["occurred_on"], message: ANCHOR_DAY_REQUIRED });
   });
 export type CheckingLedgerAnchorPut = z.input<typeof checkingLedgerAnchorPutSchema>;
+
+/**
+ * `PUT /api/accounts/:id/opening-holding`: the shares a position held before its first document, by
+ * hand. The purchase day and the cost are optional; a cost needs its day and its currency.
+ */
+export const positionOpeningHoldingPutSchema = z.object({
+  units: z.number({ error: "units is required" }).positive("units must be more than zero"),
+  acquired_on: z.iso.date({ error: "acquired_on must be a day (YYYY-MM-DD)" }).nullish(),
+  cost: z.number({ error: "cost must be a number when provided" }).positive("cost must be more than zero").nullish(),
+  cost_currency: z.string().trim().min(1).nullish(),
+});
+export type PositionOpeningHoldingPut = z.input<typeof positionOpeningHoldingPutSchema>;

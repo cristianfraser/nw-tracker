@@ -23,6 +23,9 @@ import { applyBrokerSplitNotifications } from "./brokerSplitNotifications.js";
 import { pesosOrDollars } from "./ingestCurrencies.js";
 import { settleUnclassifiedBrokerMail } from "./brokerMailUnclassified.js";
 import { ensureBrokerCashAccountsStated } from "./brokerAccountsFromMail.js";
+import { accountOrNull } from "./brokerAdapter.js";
+import { reportPositionOpenings } from "./positionOpeningCondition.js";
+import { settlePositionOpeningsAtCash } from "./positionOpeningHoldings.js";
 
 /**
  * `broker.notifications`: every money notification a broker sent, planned against the ledger
@@ -122,6 +125,22 @@ function applyRacionalNotifications(payload: BrokerNotificationsPayload): Broker
   };
 }
 
+/**
+ * After a broker's batch is written: the positions it trades are held to their documents
+ * (`positionOpeningHoldings.ts`), so a dividend or a sale of shares no purchase on file accounts
+ * for leaves its recorded state, and a purchase that arrived closes one. The whole set of each
+ * position's movements decides, so one send and the same mails over several sends end alike.
+ */
+function settleBrokerPositionOpenings(broker: BrokerSlug): BrokerNotificationsApplyDetails["position_openings"] {
+  const adapter = brokerAdapter(broker);
+  const cash = (["clp", "usd"] as const).flatMap((c) => accountOrNull(() => adapter.cashAccountId(c)) ?? []); // convention-ok: Fintual and Racional hold broker cash in pesos and dollars only
+  const rows = settlePositionOpeningsAtCash(cash);
+  reportPositionOpenings([broker]);
+  return rows
+    .filter((r) => r.closed_at == null)
+    .map((r) => ({ account_id: r.account_id, known_from_day: r.known_from_day, implied_units: r.basis === "implied" ? r.units : null }));
+}
+
 const NOTIFICATION_HANDLERS: Record<BrokerSlug, (payload: BrokerNotificationsPayload) => BrokerNotificationsApplyDetails> = {
   fintual: applyFintualNotifications,
   racional: applyRacionalNotifications,
@@ -132,7 +151,9 @@ export function applyBrokerNotifications(payload: BrokerNotificationsPayload): B
   for (const n of payload.notifications) {
     if (n.currency != null) pesosOrDollars(n.currency, `broker.notifications (${payload.broker})`);
   }
-  const details = NOTIFICATION_HANDLERS[payload.broker](payload);
+  const handled = NOTIFICATION_HANDLERS[payload.broker](payload);
+  const openings = settleBrokerPositionOpenings(payload.broker);
+  const details = openings != null && openings.length > 0 ? { ...handled, position_openings: openings } : handled;
   // Mails no template reads: each is a condition until a template reads it or a person resolves it.
   if (payload.unclassified === undefined) return details;
   return { ...details, unclassified: settleUnclassifiedBrokerMail(payload.broker, payload.unclassified) };

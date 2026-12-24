@@ -399,6 +399,8 @@ export function markInputRuleForSource(source: string): MarkInputRule {
  * neither list.
  */
 export const UNLOGGED_TABLES: readonly string[] = [
+  // What proved a position's earlier shares changes only with its holding row or a movement, both logged.
+  "position_opening_evidence",
   "app_messages", "bank_account_balance_checks", "bank_listing_reads", "card_payment_receipt_claims", "source_switches", "rate_row_sources", "broker_list_compares", "broker_mail_unclassified", "condition_answers", "condition_findings", "condition_fix_facts", "condition_fix_movements", "condition_fix_reviews", "condition_triage_attempts", "triage_fix_patterns", "bank_account_balance_snapshots", "broker_balance_reads", "broker_catalog_assets", "broker_holding_reads", "issuer_situs_overrides", "sec_issuers", "sec_tickers",
   "cc_bank_cupo_captures", "cc_bank_cupo_checks", "cc_bank_cupo_snapshots", "app_notifications", "display_settings", "flow_contribuciones_marks", "fintual_goal_reads", "fx_daily_yahoo_rejected", "identity_check_streaks", "ingest_documents", "ingest_runs",
   "dashboard_clocks", "jobs", "late_document_notifications", "reminders", "store_receipt_backlog_findings", "runtime_error_signatures", "mortgage_lender_balance_reads", "pension_fund_unit_official", "latest_movement_order_snapshot_rows", "latest_movement_order_snapshots", "live_market_quotes", "mark_input_changes", "market_symbol_fetch_errors", "scheduled_job_last_runs",
@@ -445,6 +447,7 @@ export const WRITE_LOGGED_TABLES: readonly string[] = [
   "broker_instruments", "flow_event_times", "fintual_goal_navs", "income_regimes", "income_regime_lines",
   "pending_arrivals", "income_regime_us_elections", "purchase_orders", "shipments", "shipment_date_readings", "card_promotions", "holiday_calendars", "holidays", "person_holiday_calendars",
   "purchase_stores", "shipment_carriers", "markets", "market_sessions", "market_yahoo_zones", "chart_reference_lines",
+  "position_opening_holdings",
 ];
 
 /**

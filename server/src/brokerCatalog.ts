@@ -62,7 +62,7 @@ export function applyBrokerCatalog(payload: BrokerCatalogPayload): BrokerCatalog
  * positions read, whose `prepare` registers its own) books on its own. Nothing is written on a dry run. A symbol Yahoo cannot describe stays
  * unregistered: the planner then reports the buy as «not registered», for a person.
  *
- * Only a buy the planner could book registers anything, and only a listing quoted in the currency
+ * Only a buy, a sale or a dividend the planner could book registers anything, and only a listing quoted in the currency
  * the mail paid in: a bare Bolsa symbol may be another company's in New York, and the registry row
  * outlives the send.
  */
@@ -75,7 +75,9 @@ export async function registerNotifiedFundSymbols(
   const wanted = new Map<string, string>();
   const displayedAs = db.prepare(`SELECT 1 FROM market_symbols WHERE display_symbol = ? LIMIT 1`);
   for (const n of payload.notifications) {
-    if (n.kind !== "buy" || n.currency == null || !brokerNotificationIsBookable(n)) continue;
+    // A sale, and a dividend Fintual books from its mail, create their position too (`positionOpeningHoldings.ts`).
+    const createsPosition = n.kind === "buy" || n.kind === "sell" || (n.kind === "dividend" && payload.broker === "fintual");
+    if (!createsPosition || n.currency == null || !brokerNotificationIsBookable(n)) continue;
     // The symbol the mail states itself (Racional's «Invertiste en … (TICKER)»), else the one Fintual's fund name resolves to.
     const symbol = n.ticker != null ? n.ticker.trim().toUpperCase() : payload.broker === "fintual" && n.fund_name != null ? tickerFromFundName(n.fund_name) : null;
     // A symbol the registry already shows under another provider symbol (a Bolsa line, «X» for `X.SN`) is that instrument.

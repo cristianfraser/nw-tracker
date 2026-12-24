@@ -7367,7 +7367,8 @@
         "pago_tarjeta": { "en": "Card payment", "es": "Pago tarjeta" },
         "carga_tarjeta": { "en": "Top-up from card", "es": "Carga desde tarjeta" },
         "afp_fund_switch": { "en": "Pension fund switch", "es": "Traspaso AFP" },
-        "stock_split": { "en": "Stock split", "es": "División de acciones" }
+        "stock_split": { "en": "Stock split", "es": "División de acciones" },
+        "opening_units": { "en": "Shares held before the documents", "es": "Tenencia anterior a los documentos" }
       },
       "named": {
         "deposit": { "en": "Deposit {{currency}}", "es": "Depósito {{currency}}" },

@@ -153,8 +153,8 @@ export type BrokerNotificationPlanRow = {
   /**
    * Why a `manual` row cannot be placed, when it is one of the typed refusals: the mail is fine,
    * stays staged and books by itself once the install has what it lacks.
-   * `position_history_missing`: a sale, dividend or split of shares no account holds (bought
-   * before the first document on file). `undeclared_account`: it names an account the install
+   * `position_history_missing`: a split of shares no account holds (bought before the first
+   * document on file; a dividend or a sale of such shares is booked and its position created). `undeclared_account`: it names an account the install
    * does not have and no mail can create (a Fintual goal, the bank account a deposit left).
    */
   code?: "position_history_missing" | "undeclared_account";
@@ -183,6 +183,12 @@ export type BrokerNotificationsApplyDetails = {
   pending_arrivals?: PendingArrivalsApplyReport | null;
   /** The unclassified mails judged this send (absent when the payload carried no list). */
   unclassified?: UnclassifiedBrokerMailReport;
+  /**
+   * The broker's positions whose shares start before their first document on file, as they stand
+   * after this send (absent when none): recorded states, never a failure. `implied_units`: the
+   * shares a sale proves were held and no purchase states.
+   */
+  position_openings?: { account_id: number; known_from_day: string | null; implied_units: number | null }[];
 };
 
 /** What the server did with the payload's unclassified mails. */

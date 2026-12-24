@@ -33,6 +33,8 @@ import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
 import { equityBrokerHoldings } from "./equityBrokerHoldings.js";
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
+import { reportPositionOpenings } from "./positionOpeningCondition.js";
+import { positionsWithOpeningAtCash, recordBrokerStatedUnits } from "./positionOpeningHoldings.js";
 
 /** The notification a symbol whose shares stay off the app raises. */
 export const BROKER_HOLDING_DIFFERS_TITLE = "Broker shares differ from the app";
@@ -131,7 +133,13 @@ export function applyBrokerHoldings(payload: BrokerHoldingsPayload, sourceRef: s
 
   // symbol → account at this broker (null: none), from the ledger and from the broker's list.
   const accountOf = new Map<string, number | null>();
-  for (const { id, symbol } of stockAccountsTradedAgainst(cash, ymd)) {
+  // A position known only by a dividend or a sale trades nothing that states shares: its opening row names the broker.
+  const openingOnly = positionsWithOpeningAtCash(cash).flatMap((id) => {
+    const symbol = equityTickerForAccount(id);
+    return symbol == null ? [] : [{ id, symbol }];
+  });
+  const traded = stockAccountsTradedAgainst(cash, ymd);
+  for (const { id, symbol } of [...traded, ...openingOnly.filter((o) => !traded.some((t) => t.id === o.id))]) {
     const other = accountOf.get(symbol);
     if (other != null && other !== id) {
       throw new Error(`broker.holdings: accounts ${other} and ${id} both hold ${symbol} and both traded against ${broker}'s cash — a person decides`);
@@ -169,6 +177,8 @@ export function applyBrokerHoldings(payload: BrokerHoldingsPayload, sourceRef: s
   const verdicts: BrokerHoldingVerdict[] = [];
   for (const symbol of [...accountOf.keys()].sort()) {
     const accountId = accountOf.get(symbol) ?? null;
+    // The broker states the shares of a position whose opening no document states: that sizes it (`positionOpeningHoldings.ts`).
+    if (accountId != null && stated.has(symbol)) recordBrokerStatedUnits(accountId, stated.get(symbol)!, ymd, cash);
     const appUnits = accountId == null ? 0 : stockUnitsAtBroker(accountId, cash, ymd);
     const brokerShares = stated.get(symbol) ?? 0;
     const exact = round9(appUnits - brokerShares);
@@ -207,6 +217,7 @@ export function applyBrokerHoldings(payload: BrokerHoldingsPayload, sourceRef: s
   }
   // An applied condition-triage fix is confirmed or not by this read (docs/condition-triage-plan.md §4.1).
   settleFixOutcomes();
+  reportPositionOpenings([broker]);
   return { broker, verdicts };
 }
 

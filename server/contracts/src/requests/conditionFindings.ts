@@ -68,6 +68,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "late-document:", tier: "rules" },
   { prefix: "late-document-check", tier: "rules" },
   { prefix: "negative-units:", tier: "rules" },
+  { prefix: "position-opening:", tier: "none", reason: "shares bought before the oldest document: only their document, a broker read or the person can state them, and the message says how" },
   { prefix: "checking-anchor:", tier: "rules" },
   { prefix: "foreign-keys", tier: "rules" },
   { prefix: "flow-evidence", tier: "rules" },

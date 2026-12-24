@@ -35,6 +35,8 @@ import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMess
 import { reportCheckCompleted, reportCheckFailed } from "./checkFailures.js";
 import { accountProfileOptional } from "./accountProfile.js";
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
+import { FLOW_KIND_OPENING_UNITS } from "./movementFlowType.js";
+import { openingEntryCashAccountId } from "./positionOpeningHoldings.js";
 import { getCartolaDerivedAnchor, storedCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
 import { ccBilledCuotasIdentity, type CcBilledCuotasMonth } from "./ccBilledCuotasIdentity.js";
 import { missingContributionCredits } from "./contributionCredits.js";
@@ -110,7 +112,10 @@ function stockStep(accountId: number) {
       return;
     }
     let group = "no cash leg";
-    if (isMovementTransferRow(r)) {
+    if (r.flow_kind === FLOW_KIND_OPENING_UNITS) {
+      const cash = openingEntryCashAccountId(r.id);
+      if (cash != null) group = String(cash);
+    } else if (isMovementTransferRow(r)) {
       const other = r.from_account_id === accountId ? r.to_account_id : r.from_account_id;
       if (other == null) throw new Error(`ledger integrity: transfer ${r.id} on account ${accountId} has no other endpoint`);
       group = String(other);

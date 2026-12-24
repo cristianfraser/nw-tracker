@@ -4,7 +4,8 @@
  * leg of each trade, so the per-broker split is the stock's share units grouped by the cash
  * account on the other side — the `from` of a buy, the `to` of a sale. A single-leg units row
  * (no cash leg) is its own group with no account, except a split (`stock_split`), which
- * multiplies every group's shares by its ratio.
+ * multiplies every group's shares by its ratio, and the shares held before the first document
+ * (`opening_units`), which count at the broker their position's row names.
  *
  * Same rows and per-row units as `brokerageShareUnitsThroughDate`, so the groups add up to
  * the position; a difference throws.
@@ -12,6 +13,8 @@
 
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS, brokerageShareUnitsThroughDate } from "./brokerageFlowMovement.js";
 import { db } from "./db.js";
+import { FLOW_KIND_OPENING_UNITS } from "./movementFlowType.js";
+import { openingEntryCashAccountId } from "./positionOpeningHoldings.js";
 import {
   isMovementTransferRow,
   unitsDeltaForAccountMovement,
@@ -43,7 +46,9 @@ const stmtShareRows = db.prepare(
 
 const stmtAccountName = db.prepare(`SELECT name FROM accounts WHERE id = ?`);
 
-function cashCounterpartId(row: MovementUnitsDeltaRow, accountId: number): number | null {
+function cashCounterpartId(row: MovementUnitsDeltaRow & { id: number }, accountId: number): number | null {
+  // Shares held before the documents begin are held where the position trades (`positionOpeningHoldings.ts`).
+  if (row.flow_kind === FLOW_KIND_OPENING_UNITS) return openingEntryCashAccountId(row.id);
   if (!isMovementTransferRow(row)) return null;
   const other = row.from_account_id === accountId ? row.to_account_id : row.from_account_id;
   if (other == null || other === accountId) {

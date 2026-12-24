@@ -281,10 +281,9 @@ describe("planRacionalEmailMovements", () => {
       );
       expect(planRacionalEmailMovements([sell("VTSEL", "<vitest-sell@test>")])[0]!.duplicate_of).toBe(existing);
 
-      // No position holds the ticker: the shares predate the documents on file, a typed refusal.
+      // No position holds the ticker and nobody registered it: the position cannot be created yet.
       expect(planRacionalEmailMovements([sell("VTNONE", "<vitest-sell-none@test>")])[0]).toMatchObject({
-        code: "position_history_missing",
-        requires_manual: expect.stringMatching(/no account holds VTNONE/),
+        requires_manual: expect.stringMatching(/VTNONE is not registered/),
       });
     } finally {
       db.prepare(`DELETE FROM movements WHERE from_account_id = ? OR to_account_id = ?`).run(holder, holder);

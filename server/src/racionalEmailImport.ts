@@ -48,7 +48,7 @@ import {
   racionalEquityAccountId,
 } from "./brokerAdapter.js";
 import type { BrokerNotification } from "nw-tracker-contracts";
-import { positionHistoryMissing, type BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
+import type { BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
 import { newStockBucketSlug } from "./brokerInstruments.js";
 import { notificationChileYmd } from "./brokerNotifications.js";
 
@@ -71,8 +71,12 @@ export type RacionalEmailPlannedMovement = {
   units_delta: string | null;
   flow_kind: string | null;
   note: string;
-  /** Set when the buy's ticker has no account yet — applied atomically with the movement. */
-  create_account: { ticker: string; name: string; bucket_slug: string } | null;
+  /**
+   * Set when the ticker has no account yet — applied atomically with the movement. A sale creates
+   * its position as the leg the shares leave (`leg`): the proceeds are a fact the mail states, and
+   * the shares no document states are recorded as missing (`positionOpeningHoldings.ts`).
+   */
+  create_account: { ticker: string; name: string; bucket_slug: string; leg?: "from" } | null;
   duplicate_of: number | null;
   requires_manual: string | null;
   /** The typed refusal of a row left for later (`BrokerNotificationPlanRow.code`). */
@@ -123,6 +127,11 @@ function racionalEquityBucketSlug(racionalUsdId: number): string | null {
 
 function racionalHoldsNoPosition(racionalUsdId: number): boolean {
   return db.prepare(`SELECT 1 FROM movements WHERE from_account_id = ? AND units_delta IS NOT NULL LIMIT 1`).get(racionalUsdId) === undefined;
+}
+
+/** Where a new Racional position is filed: Brokerage › Acciones for the first one, else beside its siblings. */
+function racionalNewPositionBucket(racionalUsdId: number): string | null {
+  return racionalHoldsNoPosition(racionalUsdId) ? newStockBucketSlug() : racionalEquityBucketSlug(racionalUsdId);
 }
 
 function planDeposit(event: BrokerNotification): { row: RacionalEmailPlannedMovement; candidates: LedgerCandidate[] } {
@@ -246,7 +255,7 @@ function planBuy(event: BrokerNotification): RacionalEmailPlannedMovement {
     base.to_account_id = holders[0]!;
   } else {
     // No Racional position yet (a first buy): Brokerage › Acciones, where every broker's new stock is filed.
-    const bucket = racionalHoldsNoPosition(racionalUsd) ? newStockBucketSlug() : racionalEquityBucketSlug(racionalUsd);
+    const bucket = racionalNewPositionBucket(racionalUsd);
     if (!bucket) {
       return {
         ...base,
@@ -309,7 +318,16 @@ function planSell(event: BrokerNotification): RacionalEmailPlannedMovement {
   } catch (e) {
     return { ...base, requires_manual: `cannot tell which position sold ${ticker}: ${(e as Error).message}` };
   }
-  if (holder == null) return { ...base, ...positionHistoryMissing("Racional", ticker, "sale") };
+  if (holder == null) {
+    const bucket = racionalNewPositionBucket(racionalUsd);
+    if (!bucket) {
+      return { ...base, requires_manual: `no account for ticker ${ticker} and no unambiguous sibling bucket to create it in — create the position in the panel first` };
+    }
+    if (marketSymbol(ticker) == null) {
+      return { ...base, requires_manual: `ticker ${ticker} is not registered in market_symbols — run \`npm run register:market-symbols -w nw-tracker-server\`` };
+    }
+    return { ...base, create_account: { ticker, name: ticker, bucket_slug: bucket, leg: "from" } };
+  }
   base.from_account_id = holder;
   return base;
 }
@@ -376,11 +394,13 @@ export function applyRacionalEmailMovements(
     if (p.requires_manual != null) continue;
 
     let toAccountId = p.to_account_id;
+    let fromAccountId = p.from_account_id;
     if (p.create_account) {
-      // Re-check inside the apply: an earlier planned buy in this same batch may have created it.
+      // Re-check inside the apply: an earlier planned row in this same batch may have created it.
       const holders = accountsWithEquityTicker(p.create_account.ticker);
+      let position: number;
       if (holders.length === 1) {
-        toAccountId = holders[0]!;
+        position = holders[0]!;
       } else if (holders.length === 0) {
         const created = createPanelAccount({
           account: {
@@ -391,7 +411,7 @@ export function applyRacionalEmailMovements(
             exclude_from_group_totals: false,
           },
         });
-        toAccountId = created.account_id;
+        position = created.account_id;
         result.accounts_created.push({
           ticker: p.create_account.ticker,
           account_id: created.account_id,
@@ -399,12 +419,14 @@ export function applyRacionalEmailMovements(
       } else {
         throw new Error(`ticker ${p.create_account.ticker} became ambiguous during apply`);
       }
+      if (p.create_account.leg === "from") fromAccountId = position;
+      else toAccountId = position;
     }
-    if (p.from_account_id == null || toAccountId == null) {
+    if (fromAccountId == null || toAccountId == null) {
       throw new Error(`planned ${p.kind} on ${p.occurred_on} has unresolved legs`);
     }
     const movementId = insertMovement({
-      fromAccountId: p.from_account_id,
+      fromAccountId,
       toAccountId,
       amount: p.amount,
       currency: p.currency,

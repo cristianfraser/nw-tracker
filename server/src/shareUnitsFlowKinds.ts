@@ -9,4 +9,7 @@ export const BROKERAGE_SHARE_UNITS_FLOW_KINDS = [
   "stock_sell",
   // A split's new shares (`equitySplits.ts`): a single-leg units row, amount 0.
   "stock_split",
+  // Shares held before the first document on file (`positionOpeningHoldings.ts`): a single-leg units row, amount 0
+  // unless a person stated what they cost.
+  "opening_units",
 ] as const;
