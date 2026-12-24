@@ -8,6 +8,7 @@
 import { useEffect, type RefObject } from "react";
 import { hashKey, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { queryKeys } from "./queries/keys";
+import { isUserClick } from "./tapPress";
 import { forgetDialogOpening, playUiSound, playUiSoundOncePerSession, prepareUiSounds, restUiSounds, uiSoundClaims, uiSoundInput, uiSoundPressWrote, unlockUiSounds, useUiSoundScheme } from "./uiSounds";
 import type { UiSoundEvent } from "./uiSoundPatches";
 
@@ -182,7 +183,7 @@ export function installUiSoundListeners(queryClient: QueryClient): () => void {
       unlockUiSounds();
       const el = actingElement(e.target);
       // A script's click is nobody's press.
-      if (!el || !e.isTrusted || (byKey && repeating) || !isPlainPress(e)) return;
+      if (!el || !isUserClick(e) || (byKey && repeating) || !isPlainPress(e)) return;
       if (el instanceof HTMLAnchorElement) {
         // A mouse's press was heard going down.
         if (byKey || touching) linkPress(el);

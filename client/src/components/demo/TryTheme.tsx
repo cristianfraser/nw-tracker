@@ -1,5 +1,6 @@
 import { useDisplayPreferences } from "../../context/DisplayPreferencesContext";
 import { useTranslation } from "../../i18n";
+import { tapPress } from "../../tapPress";
 import { APP_THEMES } from "../../themePreference";
 import { useWarmThemeFonts } from "../../useWarmThemeFonts";
 import "./themeInvite.css";
@@ -22,6 +23,7 @@ export function TryTheme({ i18nKey, className }: { i18nKey: "demo.about.tryTheme
         className={className}
         onClick={() => setAppTheme(theme)}
         {...warm}
+        {...tapPress}
       >
         {t(i18nKey, { theme: t(`panelSettings.display.themes.${theme}`) })}
       </button>
