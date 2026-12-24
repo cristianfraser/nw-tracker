@@ -141,6 +141,9 @@ One Render web service (`render.yaml`) on synthetic data, with no login, mostly 
 - **Clicks (`demoInteractionLog.ts`) carry names written in the code only**, `data-track` and `data-tile`: never a
   control's text, its accessible name or a typed value. `/privacy` promises it.
 - **Owner visits:** open the demo once with `?owner=<DEMO_OWNER_CODE>` (the service's Environment tab), per browser.
+  An agent's simulator or test browser counts as a visitor until it is opened that way too.
+- **Speed and errors are compared by named period** (`server/scripts/lib/demoPeriods.ts`): add one when a release's
+  effect is worth measuring, never one per release.
 - Publish tagged links (`?src=linkedin`, `cv`, `homepage`, `github`).
 
 **Domains and local rehearsal**

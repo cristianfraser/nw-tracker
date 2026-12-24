@@ -1,12 +1,13 @@
 import { InputError } from "./inputError.js";
 import { chileCalendarAddDays, chileWallClockAt } from "./chileDate.js";
+import { usageLogEnabled } from "./usageLog.js";
+import { usageDb } from "./usageDb.js";
 import {
-  USAGE_HISTOGRAM_BOUNDS_MS,
   USAGE_HISTOGRAM_BUCKETS,
   USAGE_HISTOGRAM_COLUMNS,
-  usageLogEnabled,
-} from "./usageLog.js";
-import { usageDb } from "./usageDb.js";
+  histogramPercentile,
+  sortedPercentile,
+} from "./usageHistogram.js";
 import { USAGE_NOT_FOUND_ROUTE } from "./usagePagePath.js";
 
 /**
@@ -26,33 +27,6 @@ export function parseUsageReportWindow(raw: unknown): UsageReportWindow {
     throw new InputError(`days must be one of ${USAGE_REPORT_WINDOWS.join(", ")}`);
   }
   return found;
-}
-
-/** Percentile from bucket counts: linear within the bucket holding the rank, never above max. */
-export function histogramPercentile(hist: readonly number[], q: number, maxMs: number): number | null {
-  const total = hist.reduce((a, b) => a + b, 0);
-  if (total === 0) return null;
-  const rank = q * total;
-  let cumulative = 0;
-  for (let i = 0; i < hist.length; i++) {
-    const n = hist[i]!;
-    if (n === 0) continue;
-    if (cumulative + n >= rank) {
-      const lower = i === 0 ? 0 : USAGE_HISTOGRAM_BOUNDS_MS[i - 1]!;
-      const upper = i < USAGE_HISTOGRAM_BOUNDS_MS.length ? USAGE_HISTOGRAM_BOUNDS_MS[i]! : maxMs;
-      const within = (rank - cumulative) / n;
-      return Math.min(maxMs, lower + (Math.max(upper, lower) - lower) * within);
-    }
-    cumulative += n;
-  }
-  return maxMs;
-}
-
-/** Exact percentile (nearest rank) over sorted values. */
-function sortedPercentile(sorted: readonly number[], q: number): number | null {
-  if (sorted.length === 0) return null;
-  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1));
-  return sorted[idx]!;
 }
 
 export type UsagePageRow = {

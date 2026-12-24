@@ -4,6 +4,7 @@ import { requestCacheOutcome, runWithRequestCacheStats, type RequestCacheStats }
 import { requestContext } from "./requestContext.js";
 import { ScheduledJob, nextAlignedMs } from "./schedulerKernel.js";
 import { usageDb } from "./usageDb.js";
+import { USAGE_HISTOGRAM_BUCKETS, USAGE_HISTOGRAM_COLUMNS, usageHistogramBucket } from "./usageHistogram.js";
 
 /**
  * Usage and performance log (migration 247): every `/api` request's duration, status, size and
@@ -19,11 +20,6 @@ import { usageDb } from "./usageDb.js";
  * mode defaults it to 1 first (it cannot collide with the primary's DB).
  */
 
-/** Upper bounds (ms) of the histogram buckets; one more bucket counts everything above. */
-export const USAGE_HISTOGRAM_BOUNDS_MS = [
-  2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000,
-] as const;
-export const USAGE_HISTOGRAM_BUCKETS = USAGE_HISTOGRAM_BOUNDS_MS.length + 1;
 /** Endpoint aggregates only; page views are kept for good (the history of what is used). */
 export const USAGE_ENDPOINT_RETENTION_DAYS = 90;
 const FLUSH_INTERVAL_MS = 60_000;
@@ -72,11 +68,6 @@ export function usageRoutePattern(req: Request): string | null {
   if (typeof path !== "string") return null;
   const joined = `${req.baseUrl}${path === "/" && req.baseUrl ? "" : path}`;
   return joined || "/";
-}
-
-export function usageHistogramBucket(ms: number): number {
-  const i = USAGE_HISTOGRAM_BOUNDS_MS.findIndex((bound) => ms <= bound);
-  return i === -1 ? USAGE_HISTOGRAM_BOUNDS_MS.length : i;
 }
 
 /** The UTC hour a request finished in, as stored (`YYYY-MM-DDTHH:00:00.000Z`). */
@@ -173,16 +164,13 @@ export function recordUsagePageView(sample: UsagePageViewSample): void {
   pageViewBuffer.push(sample);
 }
 
-const HIST_COLUMNS = Array.from({ length: USAGE_HISTOGRAM_BUCKETS }, (_, i) => `h${String(i).padStart(2, "0")}`);
-export const USAGE_HISTOGRAM_COLUMNS: readonly string[] = HIST_COLUMNS;
-
 const UPSERT_ENDPOINT_SQL = `
   INSERT INTO usage_endpoint_hourly (
     hour_start, method, route, params, count, total_ms, max_ms, client_errors, server_errors,
-    bytes_total, bytes_max, bytes_samples, cache_warm, cache_cold, ${HIST_COLUMNS.join(", ")}
+    bytes_total, bytes_max, bytes_samples, cache_warm, cache_cold, ${USAGE_HISTOGRAM_COLUMNS.join(", ")}
   ) VALUES (
     @hour_start, @method, @route, @params, @count, @total_ms, @max_ms, @client_errors, @server_errors,
-    @bytes_total, @bytes_max, @bytes_samples, @cache_warm, @cache_cold, ${HIST_COLUMNS.map((c) => `@${c}`).join(", ")}
+    @bytes_total, @bytes_max, @bytes_samples, @cache_warm, @cache_cold, ${USAGE_HISTOGRAM_COLUMNS.map((c) => `@${c}`).join(", ")}
   )
   ON CONFLICT (hour_start, method, route, params) DO UPDATE SET
     count = count + excluded.count,
@@ -195,7 +183,7 @@ const UPSERT_ENDPOINT_SQL = `
     bytes_samples = bytes_samples + excluded.bytes_samples,
     cache_warm = cache_warm + excluded.cache_warm,
     cache_cold = cache_cold + excluded.cache_cold,
-    ${HIST_COLUMNS.map((c) => `${c} = ${c} + excluded.${c}`).join(",\n    ")}`;
+    ${USAGE_HISTOGRAM_COLUMNS.map((c) => `${c} = ${c} + excluded.${c}`).join(",\n    ")}`;
 
 let lastPrunedDay: string | null = null;
 
@@ -233,7 +221,7 @@ export function flushUsageLog(now: Date = new Date()): { endpoints: number; page
       for (const b of batches) {
         for (const agg of b.endpoints) {
           const { hist, ...rest } = agg;
-          const histParams = Object.fromEntries(HIST_COLUMNS.map((c, i) => [c, hist[i]!]));
+          const histParams = Object.fromEntries(USAGE_HISTOGRAM_COLUMNS.map((c, i) => [c, hist[i]!]));
           upsert.run({ ...rest, ...histParams });
         }
         for (const view of b.pageViews) insertView.run({ ...view, initial: view.initial ? 1 : 0 });

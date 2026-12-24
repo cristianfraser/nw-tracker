@@ -1,4 +1,6 @@
 import type { Database as BetterSqliteDb } from "better-sqlite3";
+import { USAGE_HISTOGRAM_COLUMNS, histogramPercentile, sortedPercentile } from "../../src/usageHistogram.js";
+import { DEMO_PERIODS, comparedPeriods, type DemoPeriod } from "./demoPeriods.js";
 
 /**
  * The tables of `npm run demo:visits` (print-demo-visits.ts), read from the demo's analytics file.
@@ -10,7 +12,10 @@ import type { Database as BetterSqliteDb } from "better-sqlite3";
  * the app; one that also «clicked» likely is one), and a tab left open past midnight becomes a new visitor of the next day without a view.
  *
  * The owner's marked browsers are left out everywhere but in their own table and in the endpoint
- * tables, whose hourly totals carry no visitor.
+ * tables, whose hourly totals carry no visitor, and the page loads, which show them on their own rows.
+ *
+ * Speed and errors are given per named period (demoPeriods.ts), never over all time: an average that
+ * mixes the loads before a release with those after it describes neither.
  */
 
 /** The demo's own addresses: as a referrer they are the app's own requests, not where one came from. */
@@ -37,7 +42,104 @@ const VISITS_SQL = `
 
 export type DemoVisitTable = { title: string; rows: unknown[] };
 
-export function demoVisitTables(db: BetterSqliteDb): DemoVisitTable[] {
+const ms = (value: number | null): number | null => (value == null ? null : Math.round(value));
+
+/** `CASE` naming the period a stored UTC instant falls in; the caller leaves out what is before the first. */
+function periodIndexSql(column: string, periods: readonly DemoPeriod[]): string {
+  const whens = periods.map((p, i) => `WHEN ${column} >= '${p.start}' THEN ${i}`).reverse();
+  return `CASE ${whens.join(" ")} END`;
+}
+
+/** First loads of a tab, per route, period and who: the pages opened in the latest period. */
+function pageLoadRows(db: BetterSqliteDb, periods: readonly DemoPeriod[], since: string, currentStart: string): unknown[] {
+  const views = db
+    .prepare(
+      `SELECT u.route, ${periodIndexSql("u.viewed_at", periods)} AS period, v.owner, u.settle_ms
+       FROM usage_page_views u
+       JOIN (SELECT visitor, MAX(owner) AS owner FROM demo_visits GROUP BY visitor) v ON v.visitor = u.visitor
+       WHERE u.initial = 1 AND u.viewed_at >= @since
+         AND u.route IN (SELECT route FROM usage_page_views WHERE initial = 1 AND outcome = 'settled' AND viewed_at >= @currentStart)
+       ORDER BY u.route, period, v.owner`
+    )
+    .all({ since, currentStart }) as { route: string; period: number; owner: number; settle_ms: number | null }[];
+  const groups = new Map<string, { route: string; period: number; owner: number; loads: number; settled: number[] }>();
+  for (const { route, period, owner, settle_ms } of views) {
+    const key = JSON.stringify([route, period, owner]);
+    const group = groups.get(key) ?? { route, period, owner, loads: 0, settled: [] };
+    group.loads += 1;
+    if (settle_ms != null) group.settled.push(settle_ms);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map(({ route, period, owner, loads, settled }) => {
+    settled.sort((a, b) => a - b);
+    return {
+      route,
+      period: periods[period]?.name,
+      who: owner ? "owner" : "visitors",
+      loads,
+      timed: settled.length,
+      median_ms: ms(sortedPercentile(settled, 0.5)),
+      p90_ms: ms(sortedPercentile(settled, 0.9)),
+      slowest_ms: ms(settled.at(-1) ?? null),
+    };
+  });
+}
+
+/** An endpoint asked for fewer times than this in the latest period says nothing about its speed. */
+const MIN_ENDPOINT_REQUESTS = 5;
+
+type EndpointSpeed = { requests: number; median_ms: number | null; p90_ms: number | null; max_ms: number | null };
+
+function endpointSpeeds(db: BetterSqliteDb, from: string, until: string | null): Map<string, EndpointSpeed> {
+  const rows = db
+    .prepare(
+      `SELECT method || ' ' || route AS endpoint, SUM(count) AS requests, MAX(max_ms) AS slowest,
+              ${USAGE_HISTOGRAM_COLUMNS.map((c) => `SUM(${c}) AS ${c}`).join(", ")}
+       FROM usage_endpoint_hourly WHERE hour_start >= @from AND (@until IS NULL OR hour_start < @until)
+       GROUP BY method, route`
+    )
+    .all({ from, until }) as ({ endpoint: string; requests: number; slowest: number } & Record<string, number>)[];
+  return new Map(
+    rows.map((row) => {
+      const hist = USAGE_HISTOGRAM_COLUMNS.map((c) => Number(row[c]));
+      return [
+        row.endpoint,
+        {
+          requests: row.requests,
+          median_ms: ms(histogramPercentile(hist, 0.5, row.slowest)),
+          p90_ms: ms(histogramPercentile(hist, 0.9, row.slowest)),
+          max_ms: ms(row.slowest),
+        },
+      ];
+    })
+  );
+}
+
+/** The latest period's slowest endpoints, each beside its own figures in the baseline period. */
+function endpointRows(db: BetterSqliteDb, periods: readonly DemoPeriod[]): unknown[] {
+  const { current, baseline } = comparedPeriods(periods);
+  const baselineEnd = baseline && periods[periods.indexOf(baseline) + 1]?.start;
+  const before = baseline && baselineEnd ? endpointSpeeds(db, baseline.start, baselineEnd) : new Map<string, EndpointSpeed>();
+  return [...endpointSpeeds(db, current.start, null)]
+    .filter(([, now]) => now.requests >= MIN_ENDPOINT_REQUESTS)
+    .sort(([, a], [, b]) => (b.p90_ms ?? 0) - (a.p90_ms ?? 0))
+    .slice(0, 25)
+    .map(([endpoint, now]) => {
+      const was = before.get(endpoint);
+      return {
+        endpoint,
+        ...now,
+        was_requests: was?.requests ?? 0,
+        was_median_ms: was?.median_ms ?? null,
+        was_p90_ms: was?.p90_ms ?? null,
+        was_max_ms: was?.max_ms ?? null,
+      };
+    });
+}
+
+export function demoVisitTables(db: BetterSqliteDb, periods: readonly DemoPeriod[] = DEMO_PERIODS): DemoVisitTable[] {
+  const { current, baseline } = comparedPeriods(periods);
+  const since = periods[0]?.start ?? current.start;
   const table = (title: string, sql: string): DemoVisitTable => ({ title, rows: db.prepare(sql).all() });
   const arrivals = (column: "src" | "referrer") =>
     `${VISITS_SQL}
@@ -80,33 +182,34 @@ export function demoVisitTables(db: BetterSqliteDb): DemoVisitTable[] {
        FROM visits WHERE opened GROUP BY pages ORDER BY pages`
     ),
     table(
-      "Most-visited pages (load = until the page's queries settled)",
+      "Most-visited pages",
       `${VISITS_SQL}
-       SELECT u.route, COUNT(*) AS views, COUNT(DISTINCT u.visitor) AS visitors,
-              SUM(u.outcome = 'settled') AS timed,
-              CAST(ROUND(AVG(u.settle_ms)) AS INTEGER) AS avg_load_ms,
-              CAST(ROUND(MAX(u.settle_ms)) AS INTEGER) AS max_load_ms
+       SELECT u.route, COUNT(*) AS views, COUNT(DISTINCT u.visitor) AS visitors
        FROM usage_page_views u JOIN visits v ON v.visitor = u.visitor
        GROUP BY u.route ORDER BY views DESC LIMIT 25`
     ),
+    {
+      title: "Periods compared below (demoPeriods.ts)",
+      rows: periods.map(({ name, start }) => ({ period: name, from_utc: start })),
+    },
+    {
+      title:
+        "Page loads by period: a tab's first page, until its queries settled (untimed = left or hidden before that; visitors include unmarked browsers of the owner's)",
+      rows: pageLoadRows(db, periods, since, current.start),
+    },
     table(
-      "Server errors, last 30 days, everyone's requests (receipt-photos: the demo has no ingest service, only crawlers ask)",
-      `SELECT method || ' ' || route AS endpoint, SUM(server_errors) AS errors_5xx, SUM(count) AS requests,
+      "Server errors by period, everyone's requests (receipt-photos: the demo has no ingest service, only crawlers ask)",
+      `SELECT CASE period ${periods.map((p, i) => `WHEN ${i} THEN '${p.name.replaceAll("'", "''")}'`).join(" ")} END AS period,
+              endpoint, SUM(server_errors) AS errors_5xx, SUM(count) AS requests,
               MAX(CASE WHEN server_errors > 0 THEN hour_start END) AS last_error_hour
-       FROM usage_endpoint_hourly
-       WHERE hour_start >= strftime('%Y-%m-%dT%H:00:00.000Z', 'now', '-30 days')
-       GROUP BY method, route HAVING errors_5xx > 0 ORDER BY last_error_hour DESC`
+       FROM (SELECT *, method || ' ' || route AS endpoint, ${periodIndexSql("hour_start", periods)} AS period
+             FROM usage_endpoint_hourly WHERE hour_start >= '${since}') AS hours
+       GROUP BY hours.period, endpoint HAVING errors_5xx > 0 ORDER BY hours.period DESC, last_error_hour DESC`
     ),
-    table(
-      "Slowest endpoints, last 30 days, everyone's requests (by mean)",
-      `SELECT method || ' ' || route || CASE WHEN params = '' THEN '' ELSE '?' || params END AS endpoint,
-              SUM(count) AS requests,
-              CAST(ROUND(SUM(total_ms) / SUM(count)) AS INTEGER) AS avg_ms,
-              CAST(ROUND(MAX(max_ms)) AS INTEGER) AS max_ms
-       FROM usage_endpoint_hourly
-       WHERE hour_start >= strftime('%Y-%m-%dT%H:00:00.000Z', 'now', '-30 days')
-       GROUP BY method, route, params ORDER BY avg_ms DESC LIMIT 25`
-    ),
+    {
+      title: `Slowest endpoints in «${current.name}», everyone's requests, by p90 (was_ = «${baseline?.name ?? "no earlier period"}»)`,
+      rows: endpointRows(db, periods),
+    },
     table(
       "Owner's own visits (marked browsers)",
       `SELECT day, COUNT(*) AS visits, SUM(request_count) AS requests
