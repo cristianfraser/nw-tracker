@@ -1,20 +1,37 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import indexHtml from "../index.html?raw";
-import { APP_THEMES, APP_THEME_LS_KEY } from "./themePreference";
+import { APP_THEMES, APP_THEME_FONTS, APP_THEME_LS_KEY, type AppTheme } from "./themePreference";
+
+// Vitest serves a stylesheet import empty, so the file is read.
+const fontsCss = readFileSync(new URL("./styles/fonts.css", import.meta.url), "utf8");
 
 const script = [...indexHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)]
   .map((m) => m[1] ?? "")
   .find((body) => body.includes(APP_THEME_LS_KEY));
 
-/** Runs index.html's pre-paint script against a storage and returns the attribute it set. */
-function themeAtFirstPaint(getItem: (key: string) => string | null): string | undefined {
+/** index.html's font links: the theme each belongs to and its file name. */
+const fontLinks = [...indexHtml.matchAll(/<link data-theme-font="([^"]+)"([^>]*)>/g)].map((m) => ({
+  theme: m[1] ?? "",
+  rel: /\brel=/.test(m[2] ?? ""),
+  file: (m[2] ?? "").match(/href="\/src\/fonts\/([^"]+)"/)?.[1] ?? "",
+}));
+
+/** Runs index.html's pre-paint script against a storage; returns the attribute it set and the files it preloads. */
+function firstPaint(getItem: (key: string) => string | null): { theme: string | undefined; preloaded: string[] } {
   if (!script) throw new Error("index.html has no theme script");
   const dataset: { theme?: string } = {};
-  vi.stubGlobal("document", { documentElement: { dataset } });
+  const links = fontLinks.map((link) => ({ ...link, rel: "" }));
+  vi.stubGlobal("document", {
+    documentElement: { dataset },
+    querySelectorAll: (selector: string) => links.filter((link) => selector === `link[data-theme-font="${link.theme}"]`),
+  });
   vi.stubGlobal("localStorage", { getItem });
   new Function(script)();
-  return dataset.theme;
+  return { theme: dataset.theme, preloaded: links.filter((link) => link.rel === "preload").map((link) => link.file) };
 }
+
+const filesOf = (theme: AppTheme): string[] => fontLinks.filter((link) => link.theme === theme).map((link) => link.file);
 
 describe("the theme script of index.html", () => {
   it("knows the same themes as themePreference.ts", () => {
@@ -23,13 +40,45 @@ describe("the theme script of index.html", () => {
   });
 
   it("sets a stored theme, and `default` for none, an unknown one or blocked storage", () => {
-    for (const theme of APP_THEMES) expect(themeAtFirstPaint(() => theme)).toBe(theme);
-    expect(themeAtFirstPaint(() => null)).toBe("default");
-    expect(themeAtFirstPaint(() => "solarized")).toBe("default");
+    for (const theme of APP_THEMES) expect(firstPaint(() => theme).theme).toBe(theme);
+    expect(firstPaint(() => null).theme).toBe("default");
+    expect(firstPaint(() => "solarized").theme).toBe("default");
     expect(
-      themeAtFirstPaint(() => {
+      firstPaint(() => {
         throw new Error("blocked");
-      })
+      }).theme
     ).toBe("default");
+  });
+
+  it("preloads the fonts of the theme it set and of no other", () => {
+    for (const theme of APP_THEMES) expect(firstPaint(() => theme).preloaded).toEqual(filesOf(theme));
+    expect(firstPaint(() => null).preloaded).toEqual(filesOf("default"));
+  });
+});
+
+describe("the font links of index.html", () => {
+  /** The files fonts.css gives a family. */
+  const filesOfFamily = (family: string): string[] =>
+    [...fontsCss.matchAll(/@font-face\s*\{([^}]*)\}/g)]
+      .map((m) => m[1] ?? "")
+      .filter((face) => face.includes(`font-family: "${family}";`))
+      .map((face) => face.match(/url\("\.\.\/fonts\/([^"]+)"\)/)?.[1] ?? "");
+
+  it("fetch nothing by themselves: a link gets its `rel` from the script", () => {
+    expect(fontLinks.filter((link) => link.rel)).toEqual([]);
+    expect(indexHtml).not.toMatch(/rel="preload"[^>]*as="font"|as="font"[^>]*rel="preload"/);
+  });
+
+  it("name, for every theme, files of the families the first render waits for", () => {
+    for (const theme of APP_THEMES) {
+      const families = [...new Set(APP_THEME_FONTS[theme].map((face) => face.match(/"([^"]+)"/)?.[1] ?? ""))];
+      const files = filesOf(theme);
+      expect(files.length).toBeGreaterThan(0);
+      // Every family has a file, and every file is one of those families' faces.
+      for (const family of families) expect(filesOfFamily(family).some((file) => files.includes(file))).toBe(true);
+      const known = families.flatMap(filesOfFamily);
+      for (const file of files) expect(known).toContain(file);
+    }
+    expect(fontLinks.every((link) => (APP_THEMES as readonly string[]).includes(link.theme))).toBe(true);
   });
 });
