@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { PageGridTile } from "../layout/PageGridTile";
@@ -139,6 +140,23 @@ function lossOffsetHint(t: TFunction, data: TaxReturnResponse, kind: "pool" | "f
     <p key={kind} className={o.unused_loss_clp > 0 ? styles.bad : undefined}>
       {text}
       {parts ? <span className="muted"> {t("taxReturn.lossOffset.breakdown", { parts })}</span> : null}
+    </p>
+  );
+}
+
+/** The fund goals the redemption estimate cannot cover yet, each linked to its page, where the goal is declared. */
+function FundsNotEstimatedNotice({ data }: { data: TaxReturnResponse }) {
+  const { t } = useTranslation();
+  if (data.funds_not_estimated.length === 0) return null;
+  return (
+    <p className={styles.bad}>
+      {t("taxReturn.fundsNotEstimated")}{" "}
+      {data.funds_not_estimated.map((g, i) => (
+        <Fragment key={g.account_id}>
+          {i > 0 ? ", " : null}
+          <Link to={`/account/${g.account_id}`}>{g.name}</Link>
+        </Fragment>
+      ))}
     </p>
   );
 }
@@ -888,6 +906,7 @@ export function F22ReturnSections({ data, loading, controls }: { data: TaxReturn
         <PageGridTile id="f22-sections" key={data.tax_year}>
           <BasisSection data={data} />
           <SettlementSection data={data} />
+          <FundsNotEstimatedNotice data={data} />
           <LossOffsetSection data={data} />
           <ExcludedSection data={data} />
           <PayrollWithholdingSection data={data} />

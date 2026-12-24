@@ -102,20 +102,16 @@ export function bindFintualNamedGoalAccount(goalId: string, name: string, namesa
 
 /**
  * The day a mail-born goal account's «history before … missing» mark names: its first movement,
- * while the account is still known only by name, or holds more cuotas out than in (its deposits
- * are not on file yet). Null for any other account, and once its ledger holds its start.
+ * while the account is still known only by name. Null for any other account: a declared goal's
+ * ledger must add up (`fintualGoalUnits.ts`).
  */
 export function fintualNamedGoalHistoryMissingBefore(accountId: number): string | null {
   const row = db
     .prepare(
-      `SELECT a.import_key,
-              (SELECT MIN(substr(m.occurred_on, 1, 10)) FROM movements m WHERE a.id IN (m.account_id, m.from_account_id, m.to_account_id)) AS first_day,
-              (SELECT COALESCE(SUM(CASE WHEN m.from_account_id = a.id THEN -CAST(m.units_delta AS REAL) ELSE CAST(m.units_delta AS REAL) END), 0)
-                 FROM movements m WHERE m.units_delta IS NOT NULL AND a.id IN (m.account_id, m.from_account_id, m.to_account_id)) AS cuotas
-       FROM fintual_named_goals g JOIN accounts a ON a.id = g.account_id WHERE g.account_id = ?`
+      `SELECT (SELECT MIN(substr(m.occurred_on, 1, 10)) FROM movements m WHERE a.id IN (m.account_id, m.from_account_id, m.to_account_id)) AS first_day
+       FROM fintual_named_goals g JOIN accounts a ON a.id = g.account_id
+       WHERE g.account_id = ? AND a.import_key LIKE '${FINTUAL_NAMED_GOAL_IMPORT_KEY_PREFIX}%'`
     )
-    .get(accountId) as { import_key: string; first_day: string | null; cuotas: number } | undefined;
-  if (row == null || row.first_day == null) return null;
-  const byNameOnly = row.import_key.startsWith(FINTUAL_NAMED_GOAL_IMPORT_KEY_PREFIX);
-  return byNameOnly || row.cuotas < -1e-4 ? row.first_day : null;
+    .get(accountId) as { first_day: string | null } | undefined;
+  return row?.first_day ?? null;
 }

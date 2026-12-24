@@ -16,13 +16,16 @@ const stmtUnitsAll = db.prepare(
    WHERE account_id = ? AND units_delta IS NOT NULL`
 );
 
-const stmtBornFromMail = db.prepare(`SELECT 1 FROM fintual_named_goals WHERE account_id = ?`);
+// Known by name only: a mail created the account and no goal was declared for it yet (`fintualNamedGoals.ts`).
+const stmtKnownByNameOnly = db.prepare(
+  `SELECT 1 FROM fintual_named_goals g JOIN accounts a ON a.id = g.account_id WHERE g.account_id = ? AND a.import_key LIKE 'import:fintual|goal-name=%'`
+);
 
 /**
  * Σ Fintual cuotas through an optional as-of date (`YYYY-MM-DD`; omitted = every row, transfer
  * legs through today): certificate/flow rows on the account plus manual `checking → fund`
  * transfer legs (aportes/retiros entered by hand). Null when the account holds none — an
- * emptied (or never funded) goal, or one a mail created whose deposits are not on file yet. Any other negative sum is a ledger error (a retiro counted twice, a
+ * emptied (or never funded) goal, or one a mail created that no goal was declared for yet. Any other negative sum is a ledger error (a retiro counted twice, a
  * deposit missing) and throws, as does a malformed date.
  */
 export function fintualGoalUnitsFromMovementsThroughDate(
@@ -43,11 +46,11 @@ export function fintualGoalUnitsFromMovementsThroughDate(
   // rounded holding leaves a float residue (~1e-12) that must read as an emptied account.
   const u = Math.round(raw * 1e4) / 1e4;
   if (u < 0) {
-    // An account a mail created (`fintualNamedGoals.ts`) starts with a withdrawal: its deposits are not on file
-    // yet, so what it holds is unknown, not negative. Any other goal's ledger must add up.
-    if (stmtBornFromMail.get(accountId) !== undefined) return null;
+    // An account a mail created starts with a withdrawal: while no goal is declared for it, what it holds is
+    // unknown, not negative. A declared goal's ledger must add up, whoever created its account.
+    if (stmtKnownByNameOnly.get(accountId) !== undefined) return null;
     throw new Error(
-      `Fintual cuotas of account ${accountId} sum to ${u}${asOfYmd ? ` through ${asOfYmd}` : ""}: the ledger holds more out than in`
+      `Fintual cuotas of account ${accountId} sum to ${u}${asOfYmd ? ` through ${asOfYmd}` : ""}: the ledger holds more out than in (a deposit is missing: import the goal's certificado)`
     );
   }
   return u === 0 ? null : u;

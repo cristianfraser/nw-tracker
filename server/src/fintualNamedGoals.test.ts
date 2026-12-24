@@ -8,9 +8,11 @@ import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
 import { buildDashboardAccountRow } from "./dashboardAccounts.js";
 import { db } from "./db.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
+import { fundGoalsNotEstimated } from "./f22/estimates.js";
 import { fintualGoalUnitsFromMovements } from "./fintualGoalUnits.js";
 import { ensureFintualNamedGoalAccount, fintualGoalAccountsNamed, fintualGoalNameConditionKey, fintualNamedGoalImportKey } from "./fintualNamedGoals.js";
 import { fintualGoalAccountId } from "./fintualWithdrawalPairing.js";
+import { insertMovement } from "./movementWrites.js";
 import { historyMissingBeforeDay } from "./positionOpeningView.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
 
@@ -100,14 +102,21 @@ describe("a Fintual goal a mail names before anything else knows it", () => {
       const movements = () => db.prepare(`SELECT id, amount_minor, units_delta FROM movements WHERE ? IN (from_account_id, to_account_id) ORDER BY id`).all(goal);
       const before = movements();
       const accounts = (counts() as { accounts: number }).accounts;
+      // Known by name only, the year's fund-redemption estimate names it instead of leaving it out in silence.
+      expect(fundGoalsNotEstimated(2097)).toEqual([{ accountId: goal, accountName: GOAL, firstDay: "2097-03-09" }]);
+      expect(fundGoalsNotEstimated(2096)).toEqual([]);
       const declared = declareFintualGoal({ goalId: GOAL_ID, name: "Vitest meta añeja", fundName: "Vitest Fund", publicSerie: 990511, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false });
       expect(declared).toMatchObject({ accountId: goal, importKey: `import:fintual|goal=${GOAL_ID}`, created: true });
       expect((counts() as { accounts: number }).accounts).toBe(accounts);
       expect(accountWithRoleOptional("fintual_goal", GOAL_ID)).toBe(goal);
       expect(movements()).toEqual(before);
-      // Only withdrawals are on file: what the goal holds is unknown, not a broken ledger, and still marked.
+      expect(fundGoalsNotEstimated(2097)).toEqual([]);
+      // Declared, it is a goal like any other: its ledger must add up (a withdrawal that states cuotas with no
+      // deposit on file throws), and these withdrawals state none, so it holds none.
       expect(fintualGoalUnitsFromMovements(goal)).toBeNull();
-      expect(historyMissingBeforeDay(goal)).toBe("2097-03-09");
+      insertMovement({ accountId: goal, amount: -1000, currency: "clp", occurredOn: "2097-03-20", note: "vitest retiro with cuotas", unitsDelta: -1.5, flowKind: "withdrawal" });
+      expect(() => fintualGoalUnitsFromMovements(goal)).toThrow(/more out than in/);
+      expect(historyMissingBeforeDay(goal)).toBeNull();
       // The next mail of the goal finds the same account.
       expect(fintualGoalAccountId(GOAL)).toBe(goal);
     });

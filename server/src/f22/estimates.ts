@@ -13,6 +13,8 @@
  * Mortgage interest (codes 750 / 751): every `loan_payments` loan row's interest, prepayments
  * included (interest effectively paid). 2025: 4.892.161 vs 4.799.108 reported by the lender (+1,9%).
  */
+import { db } from "../db.js";
+import { FINTUAL_NAMED_GOAL_IMPORT_KEY_PREFIX } from "../fintualNamedGoals.js";
 import { wholeYearWindow, windowWithinYear, type DateWindow } from "../dateWindow.js";
 import { ipcReajuste, monthBeforeYmd } from "../siiOfficialIpc.js";
 import { fundDisposalFacts, fundLotAccounts } from "../taxFacts/disposals.js";
@@ -30,13 +32,40 @@ export type FundRedemption = { date: string; accountName: string; proceedsClp: n
 
 export type FundRedemptionEstimate = { redemptionsClp: number; gainClp: number; lossClp: number; redemptions: FundRedemption[] };
 
-/** The Fintual goals outside APV: the fund redemptions DJ 1894 reports (APV redemptions are not). */
-const isNonApvFintualFund = (seriesKey: string) => seriesKey.startsWith("fintual_cert_") && !seriesKey.startsWith("fintual_cert_apv");
+/** The series of the Fintual goals outside APV (`fintual_goals`): the fund redemptions DJ 1894 reports (APV redemptions are not). */
+function nonApvGoalSeriesKeys(): Set<string> {
+  return new Set((db.prepare(`SELECT series_key FROM fintual_goals WHERE apv = 0`).all() as { series_key: string }[]).map((r) => r.series_key));
+}
+
+/** A goal known only from its mails (`fintualNamedGoals.ts`) that moved money in the window: no fund, no cuotas, so no estimate. */
+export type FundGoalNotEstimated = { accountId: number; accountName: string; firstDay: string };
+
+/**
+ * The goals the estimate cannot cover until they are declared: nothing states their fund, so not
+ * even whether DJ 1894 reports them. Stated beside the estimate, never left out in silence.
+ */
+export function fundGoalsNotEstimated(incomeYear: number, window: DateWindow = wholeYearWindow(incomeYear)): FundGoalNotEstimated[] {
+  const inYear = windowWithinYear(incomeYear, window);
+  if (!inYear) return [];
+  return (
+    db
+      .prepare(
+        `SELECT a.id AS accountId, a.name AS accountName, MIN(substr(m.occurred_on, 1, 10)) AS firstDay
+         FROM fintual_named_goals g
+         JOIN accounts a ON a.id = g.account_id AND a.import_key LIKE '${FINTUAL_NAMED_GOAL_IMPORT_KEY_PREFIX}%'
+         JOIN movements m ON a.id IN (m.account_id, m.from_account_id, m.to_account_id)
+         WHERE substr(m.occurred_on, 1, 10) BETWEEN ? AND ?
+         GROUP BY a.id ORDER BY a.id`
+      )
+      .all(inYear.fromYmd, inYear.throughYmd) as FundGoalNotEstimated[]
+  );
+}
 
 export function fundRedemptionGainsForYear(incomeYear: number, window: DateWindow = wholeYearWindow(incomeYear)): FundRedemptionEstimate {
   const { pct, toMonth } = yearEndPct();
   const inYear = windowWithinYear(incomeYear, window);
-  const accounts = fundLotAccounts().filter((a) => isNonApvFintualFund(a.seriesKey));
+  const goalSeries = nonApvGoalSeriesKeys();
+  const accounts = fundLotAccounts().filter((a) => goalSeries.has(a.seriesKey));
   let redemptions = 0;
   let gain = 0;
   let loss = 0;

@@ -146,7 +146,8 @@ paths:
   one prefix. Nothing declares a goal from a mail: no mail prints the goal's id or its public serie. A mail that names
   a goal no account carries creates a valueless account under `import:fintual|goal-name=<name key>`
   (`fintualNamedGoals.ts`), which is not a goal key: declaring the goal of that name gives the account the goal's key.
-  Its `fintual_named_goals` row stays, and is the only reason a goal's cuotas may sum below zero without a throw.
+  Its `fintual_named_goals` row stays; only while the account is still known by name may its cuotas sum below zero
+  without a throw, so declare such a goal with its deposits on file (its certificado).
 - **The sync declares an untracked goal only once a price proves its serie** (`fintualGoalDiscovery.ts`): its own
   valor cuota of every closure day the polls saw against those days' official prices of every Chilean serie of its tax
   kind, one serie alone on all of them and at least five days. The comparison has a tolerance, so one day proves

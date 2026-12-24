@@ -433,6 +433,11 @@ export type TaxReturnResponse = {
   dividends_gross_clp: number; // convention-ok: an F22 figure is stated in pesos by law
   /** How many dividends wait for their broker detail. */
   dividends_pending: number;
+  /**
+   * Fund goals that moved money in the year and are known only from their mails: no fund and no
+   * cuotas are on file, so the fund-redemption estimate leaves them out until they are declared.
+   */
+  funds_not_estimated: { account_id: number; name: string; first_day: string }[];
   loss_offset: TaxReturnLossOffset;
   /** Foreign share sales netted among themselves: a loss offsets nothing else. */
   foreign_share_offset: TaxReturnOffsetBalance;
