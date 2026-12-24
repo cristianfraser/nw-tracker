@@ -70,6 +70,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "late-document-check", tier: "rules" },
   { prefix: "negative-units:", tier: "rules" },
   { prefix: "position-opening:", tier: "none", reason: "shares bought before the oldest document: only their document, a broker read or the person can state them, and the message says how" },
+  { prefix: "cash-opening:", tier: "none", reason: "money a broker held before the oldest document: only its funding document, a broker read or the person can state it, and the message says how" },
   { prefix: "checking-anchor:", tier: "rules" },
   { prefix: "history-gaps:", tier: "none", reason: "missing history is expected, not a fault: only the missing statements fill it, and the message names the months" },
   { prefix: "foreign-keys", tier: "rules" },

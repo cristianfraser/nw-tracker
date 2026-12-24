@@ -30,7 +30,7 @@ import type {
 import { db } from "./db.js";
 import { allAccountsFlowRows, type FlowsApiRow } from "./flowsApi.js";
 import { isLedgerAnchorRow } from "./bankRowFacts.js";
-import { FLOW_KIND_HISTORY_GAP } from "./movementFlowType.js";
+import { FLOW_KIND_HISTORY_GAP, FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
 import { convertFlow } from "./rates.js";
 import { listForeignCheckingAccountIds } from "./checkingCartolaLoaders.js";
 import { lineAmount, lineConvertedForWire } from "./lineMoney.js";
@@ -339,7 +339,7 @@ export function latestMovementRowsKeyed(
 /**
  * The ledger movements «Últimos movimientos» may list: every movement of every account, a transfer
  * once from its origin (`allAccountsFlowRows`), less the rows that are no money moving — a cash
- * ledger's opening anchor, a history gap's balancing entry, and a mortgage cuota's or prepago's ledger legs (`loan_payments`: the
+ * ledger's opening anchor, a history gap's balancing entry, the balance a broker cash account held before its first document, and a mortgage cuota's or prepago's ledger legs (`loan_payments`: the
  * loan's balance and the property's equity mark; the cash left as the card or checking line that
  * paid it, listed as an expense).
  */
@@ -347,13 +347,13 @@ export function listedLedgerMovements(): FlowsApiRow[] {
   const loanLegs = new Set(
     (db.prepare(`SELECT movement_id FROM loan_payments`).all() as { movement_id: number }[]).map((r) => r.movement_id)
   );
-  return allAccountsFlowRows().filter((r) => !loanLegs.has(r.id) && !isLedgerAnchorRow(r.id) && r.flow_kind !== FLOW_KIND_HISTORY_GAP);
+  return allAccountsFlowRows().filter((r) => !loanLegs.has(r.id) && !isLedgerAnchorRow(r.id) && r.flow_kind !== FLOW_KIND_HISTORY_GAP && r.flow_kind !== FLOW_KIND_OPENING_BALANCE);
 }
 
 /** The kinds where money came back to an own account from something sold: a neutral row drawn green. */
 const SALE_FLOW_KINDS: ReadonlySet<string> = new Set(["stock_sell", "option_sell_open", "option_sell_close"]);
 /** Single-leg kinds that move no money in or out of what the user holds. */
-const NEUTRAL_SINGLE_LEG_KINDS: ReadonlySet<string> = new Set(["stock_split", "opening_units", "fx_purchase", "fx_exchange", "afp_fund_switch"]);
+const NEUTRAL_SINGLE_LEG_KINDS: ReadonlySet<string> = new Set(["stock_split", "opening_units", "opening_balance", "fx_purchase", "fx_exchange", "afp_fund_switch"]);
 
 /**
  * Which way a ledger movement's money went. Between two own accounts nothing came or went: neutral,

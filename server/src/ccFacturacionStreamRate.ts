@@ -17,6 +17,8 @@ import { debtFramePerUnit } from "./ccLineFrameAmount.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 
 import { foreignOutflowPesoCostByMovement } from "./foreignCashCostLots.js";
+import { accountProfileOptional } from "./accountProfile.js";
+import { ForeignCashCostUnknownError } from "./taxLots.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 
 /**
@@ -202,6 +204,10 @@ export function streamDebtPaymentsForAccount(
       if (!cost) throw new Error(`pago_tarjeta movement ${r.id}: the ${code} cost tracer did not price it`);
       if (cost.currency !== currency || Math.round(cost.amount * scale) !== Math.round(r.amount * scale)) {
         throw new Error(`pago_tarjeta movement ${r.id}: priced ${cost.amount} ${cost.currency.toUpperCase()} for a ${code} ${r.amount} payment`);
+      }
+      if (cost.clp == null) {
+        // Paid with money held before the first document on file: what it cost is unknown, and no rate stands in.
+        throw new ForeignCashCostUnknownError(accountProfileOptional(r.from_account_id)?.name ?? String(r.from_account_id), r.date_iso, r.amount, currency);
       }
       out.push({ date_iso: r.date_iso, amount: r.amount, paid: { amount: cost.clp, currency: frame } });
     }

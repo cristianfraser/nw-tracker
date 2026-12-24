@@ -43,6 +43,13 @@
  * module: the fee's cost is lost, not part of the net's). The booked transfer draws exactly the
  * net, the booked fee exactly the rest, and a booked reservation must end empty; an unbooked
  * request keeps its reservation.
+ *
+ * **Money of unknown cost.** The balance a broker cash account held before its first document
+ * (`opening_balance`, `cashOpeningBalances.ts`) is a slice like any other, the oldest of its
+ * account: it runs before everything else of its day. The caller prices it too, and answers null
+ * when nobody stated what it cost: the slice is then `costUnknown` (its `clp` is 0 and stands for
+ * nothing), and so is every slice cut from it, wherever it is carried. Under `feeCostToNet` a
+ * reservation holding any such slice delivers a net of unknown cost.
  */
 import { minorAmountSql } from "./moneySql.js";
 import { chileWallClockAt } from "./chileDate.js";
@@ -51,6 +58,7 @@ import { fintualUsdAccountId } from "./brokerAdapter.js";
 import { accountCashCurrency } from "./cashCurrency.js";
 import { currencyMinorDigits, fromMinorIn, isHomeCurrency, roundToMinorIn } from "./displayUnits.js";
 import { movementEventTimesMs } from "./movementEventTimes.js";
+import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
 import { isMovementTransferRow, signedNativeDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
 
 export type ForeignLotSource = "purchase" | "conversion" | "market";
@@ -64,6 +72,8 @@ export type ForeignLotSlice = {
   source: ForeignLotSource;
   /** The own transfer that last moved the slice into its current account; null where it was acquired. */
   carriedBy: number | null;
+  /** Nobody stated what the slice cost: `clp` is 0 and stands for nothing. */
+  costUnknown?: true;
 };
 
 export type ForeignWalkRow = MovementTransferRow & { id: number };
@@ -83,7 +93,8 @@ export type ForeignWalkInflow = {
   currency: string;
   minor: number;
   source: ForeignLotSource;
-  clp: number;
+  /** Null: of unknown cost. */
+  clp: number | null;
 };
 
 export type ForeignWalkOutflow = {
@@ -139,8 +150,8 @@ export type ForeignWalkInput = {
   requests: readonly ForeignWalkRequest[];
   /** Movement id → epoch ms, for the rows that have a stated time. */
   eventTimes: ReadonlyMap<number, number>;
-  /** The pesos an inflow (not an own transfer) carries into its queue. */
-  priceInflow: (inflow: ForeignWalkInflowToPrice) => number;
+  /** The pesos an inflow (not an own transfer) carries into its queue; null when nobody stated what it cost. */
+  priceInflow: (inflow: ForeignWalkInflowToPrice) => number | null;
   /**
    * How a booked withdrawal's reservation splits its pesos: `true` — the net's slices carry ALL
    * the reserved pesos and the fee's none (the cost tracer: the delivered money bears the fee);
@@ -313,7 +324,11 @@ export function walkForeignCashLots(input: ForeignWalkInput): ForeignWalkResult 
   for (const date of [...byDate.keys()].sort()) {
     const day = byDate.get(date)!;
     const inflowOnly = (id: number) => [...deltas.get(id)!.values()].every((d) => d > 0);
-    for (const event of orderDay(day.movements, day.requests, inflowOnly)) {
+    // The balance held before the first document is the oldest money of its account: first in its day.
+    const isOpening = (e: Event) => e.kind === "movement" && e.row.flow_kind === FLOW_KIND_OPENING_BALANCE;
+    const openings = day.movements.filter(isOpening);
+    const rest = day.movements.filter((e) => !isOpening(e));
+    for (const event of [...openings, ...orderDay(rest, day.requests, inflowOnly)]) {
       if (event.kind === "request") {
         const r = event.request;
         const cur = currencyOf(r.account_id);
@@ -334,7 +349,17 @@ export function walkForeignCashLots(input: ForeignWalkInput): ForeignWalkResult 
         }
         const net = take(reserved, r.net_minor, cur, () => `withdrawal request ${r.message_id}: splitting its reservation`);
         const fee = reserved.splice(0);
-        if (feeCostToNet) {
+        if (feeCostToNet && [...net, ...fee].some((l) => l.costUnknown)) {
+          // Part of what the delivered money bears is unknown, so its whole cost is.
+          for (const l of net) {
+            l.clp = 0;
+            l.costUnknown = true;
+          }
+          for (const l of fee) {
+            l.clp = 0;
+            delete l.costUnknown;
+          }
+        } else if (feeCostToNet) {
           // The delivered money bears the whole reservation's pesos; the fee's carries none.
           const netClp = net.reduce((s, l) => s + l.clp, 0);
           if (netClp > 0) for (const l of net) l.clp = (l.clp * reservedClp) / netClp;
@@ -421,8 +446,16 @@ export function walkForeignCashLots(input: ForeignWalkInput): ForeignWalkResult 
             ? "purchase"
             : "market";
         const clp = priceInflow({ row, accountId, currency, minor: delta, source, consumed: conversion ? carried : null });
-        if (!Number.isFinite(clp) || clp < 0) throw new Error(`movement ${row.id}: priced at ${clp} pesos`);
-        queueOf(accountId).push({ acquiredOn: row.occurred_on, acquireMovementId: row.id, minor: delta, clp, source, carriedBy: null });
+        if (clp != null && (!Number.isFinite(clp) || clp < 0)) throw new Error(`movement ${row.id}: priced at ${clp} pesos`);
+        queueOf(accountId).push({
+          acquiredOn: row.occurred_on,
+          acquireMovementId: row.id,
+          minor: delta,
+          clp: clp ?? 0,
+          source,
+          carriedBy: null,
+          ...(clp == null ? { costUnknown: true as const } : {}),
+        });
         inflows.push({ row, accountId, currency, minor: delta, source, clp });
       }
     }

@@ -40,12 +40,19 @@
  *   cost is not a deductible loss (SII FAQ citing Oficio 1474/2020; Oficio 2208/2022) — reported,
  *   excluded from the year's result, and never capitalized into the delivered money (a booked
  *   withdrawal's net slices keep only their own pesos, `feeCostToNet: false`);
- * - an own transfer between two accounts of the same currency carries slices and is no disposal.
+ * - an own transfer between two accounts of the same currency carries slices and is no disposal;
+ * - the balance a broker cash account held before its first document (`opening_balance`,
+ *   `cashOpeningBalances.ts`) is a lot of unknown cost unless a person stated the day it was bought
+ *   and the pesos paid: then it is a purchase of that day (the observado × amount, or the pesos
+ *   paid). A disposal that consumes any of an unknown lot carries `costUnknownUnits`: its `cost`
+ *   and `gain` leave that money out and are no figure a return may report (`f22/foreignFx.ts`).
  */
 import { observadoClpOnOrBefore } from "./bcentralObservado.js";
+import { cashOpeningEntryCostClp } from "./cashOpeningBalances.js";
 import { listForeignCashAccountIds } from "./cashCurrency.js";
 import { fromMinorIn, isHomeCurrency } from "./displayUnits.js";
 import { movementEventTimesMs } from "./movementEventTimes.js";
+import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
 import { isMovementTransferRow } from "./movementTransfer.js";
 import type { TaxLotDisposal, TaxLotSlice } from "./taxLots.js";
 import {
@@ -73,7 +80,13 @@ export type ForeignCashTaxDisposals = { disposals: ForeignFxDisposal[]; openLots
 export type ObservadoLookup = (currency: string, ymd: string) => number;
 
 function taxSlice(s: ForeignLotSlice, currency: string): TaxLotSlice {
-  return { acquiredOn: s.acquiredOn, acquireMovementId: s.acquireMovementId, units: fromMinorIn(s.minor, currency), cost: s.clp };
+  return {
+    acquiredOn: s.acquiredOn,
+    acquireMovementId: s.acquireMovementId,
+    units: fromMinorIn(s.minor, currency),
+    cost: s.clp,
+    ...(s.costUnknown ? { costUnknown: true as const } : {}),
+  };
 }
 
 /** How an outflow counts: its tag; null for an own transfer. */
@@ -113,6 +126,8 @@ export function foreignCashTaxDisposalsFromRows(input: {
   posture: ForeignFxPosture;
   purchaseCost: ForeignPurchaseCost;
   observadoOn: ObservadoLookup;
+  /** The pesos a person stated an `opening_balance` entry cost (`cashOpeningEntryCostClp`); null or absent: unknown. */
+  openingCostClp?: (movementId: number) => number | null;
 }): ForeignCashTaxDisposals {
   const { scope, posture, purchaseCost, observadoOn } = input;
   const walk = walkForeignCashLots({
@@ -124,6 +139,12 @@ export function foreignCashTaxDisposalsFromRows(input: {
     feeCostToNet: false,
     priceInflow: ({ row, accountId, currency, minor, source }) => {
       const amount = fromMinorIn(minor, currency);
+      if (row.flow_kind === FLOW_KIND_OPENING_BALANCE) {
+        // Money held before the first document: a purchase of the day a person stated, else of unknown cost.
+        const paid = input.openingCostClp?.(row.id) ?? null;
+        if (paid == null) return null;
+        return purchaseCost === "pesos_paid" ? paid : amount * observadoOn(currency, row.occurred_on);
+      }
       if (source === "purchase") {
         if (row.flow_kind !== "fx_exchange" || row.counter_amount == null) {
           throw new Error(
@@ -157,6 +178,7 @@ export function foreignCashTaxDisposalsFromRows(input: {
     const proceeds = tag === "fee" ? 0 : units * observadoOn(o.currency, o.row.occurred_on);
     const slices = o.slices.map((s) => taxSlice(s, o.currency));
     const cost = slices.reduce((s, x) => s + x.cost, 0);
+    const costUnknownUnits = fromMinorIn(o.slices.reduce((s, x) => s + (x.costUnknown ? x.minor : 0), 0), o.currency);
     disposals.push({
       date: o.row.occurred_on,
       movementId: o.row.id,
@@ -168,6 +190,7 @@ export function foreignCashTaxDisposalsFromRows(input: {
       gain: proceeds - cost,
       slices,
       tag,
+      ...(costUnknownUnits > 0 ? { costUnknownUnits } : {}),
     });
   }
   disposals.sort((a, b) => a.date.localeCompare(b.date) || a.movementId - b.movementId || a.accountId - b.accountId);
@@ -190,5 +213,6 @@ export function foreignCashTaxDisposals(opts: { posture: ForeignFxPosture; purch
     posture: opts.posture,
     purchaseCost: opts.purchaseCost,
     observadoOn: observadoClpOnOrBefore,
+    openingCostClp: cashOpeningEntryCostClp,
   });
 }

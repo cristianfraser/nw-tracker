@@ -2125,6 +2125,19 @@
       "unitsRequired": "Ingresa las acciones, más que cero.",
       "costNeedsDay": "Un costo requiere la fecha de compra."
     },
+    "cashOpening": {
+      "unknownBefore": "Saldo anterior al {{day}} desconocido: al menos {{amount}}",
+      "impliedHint": "Esta cuenta gastó o envió más plata de la que trajeron los documentos registrados, así que al menos {{amount}} ya estaba aquí antes del {{day}}. Ese monto se cuenta desde ese día para que el saldo nunca quede bajo cero; la corredora puede mostrar más.",
+      "brokerAmount": "Según la lectura de la corredora, el saldo anterior al primer documento era {{amount}}.",
+      "byHand": "Ingresado a mano: {{amount}} anteriores al primer documento.",
+      "costUnknown": "No se sabe cuánto costó esta plata en pesos: las páginas de impuestos rechazan el resultado cambiario de un año que la usa hasta que ingreses el día en que se compró y los pesos pagados.",
+      "formTitle": "Saldo anterior al {{day}}",
+      "amount": "Monto en {{currency}}",
+      "acquiredOn": "Día en que se compró (opcional)",
+      "cost": "Pesos pagados, en {{currency}} (opcional, requiere el día)",
+      "amountRequired": "Ingresa el monto, mayor que cero.",
+      "costNeedsDay": "Los pesos pagados requieren el día en que se compró la plata."
+    },
     "positionGlance": {
       "sessionClosed": "al cierre de {{market}}",
       "sessionOpen": "en vivo · {{market}}",
@@ -2384,6 +2397,7 @@
     "noneOption": "(ninguno)",
     "apiUnreachable": "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
     "costBasisUnknown": "«{{account}}» cuenta el {{date}} {{units}} acciones cuya compra no está registrada, así que no se puede calcular un resultado con ellas. Ingresa su fecha de compra y costo en la página de la posición («acciones anteriores a…»).",
+    "cashCostUnknown": "«{{account}}» usó el {{date}} {{amount}} que tenía antes de su primer documento registrado, así que no se sabe cuánto costó esa plata en pesos y no se puede calcular un resultado con ella. Ingresa el día en que se compró y los pesos pagados en la página de la cuenta («saldo anterior a…»).",
     "seriesNotSynced": {
       "uf": "La UF aún no se sincroniza. Se carga sola en la próxima sincronización de mercado.",
       "utm": "La UTM aún no se sincroniza. Se carga sola en la próxima sincronización de mercado.",
@@ -2518,7 +2532,8 @@
         "afp_fund_switch": "Traspaso AFP",
         "stock_split": "División de acciones",
         "history_gap": "Historia faltante",
-        "opening_units": "Tenencia anterior a los documentos"
+        "opening_units": "Tenencia anterior a los documentos",
+        "opening_balance": "Saldo anterior a los documentos"
       },
       "named": {
         "deposit": "Depósito {{currency}}",

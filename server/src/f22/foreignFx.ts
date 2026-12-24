@@ -24,6 +24,11 @@
  *   latest published month and is flagged an estimate (`reajusteIsEstimate`). A negative result is
  *   reajusted the same way.
  *
+ * Money of unknown cost: dollars a broker cash account held before its first document
+ * (`cashOpeningBalances.ts`) have no peso cost until a person states it. A year that disposes of any
+ * of them (realized, deferred or a fee: each is a figure of this result) throws
+ * {@link ForeignCashCostUnknownError}; every other year computes as always.
+ *
  * Where it goes ({@link ForeignFxRoute}): the exchange difference of a persona natural is art. 20
  * N°5 income (Oficio 2390/2021, 2573/2022) — first-category tax, then IGC with the credit. The
  * AT2026 instructions put it in line 58 d), code 1901 («Rentas afectas al IDPC … art. 20 N°5»), with
@@ -37,7 +42,8 @@
 import { IDPC_RATE } from "../legalParameters.js";
 import { inDateWindow, wholeYearWindow, type DateWindow } from "../dateWindow.js";
 import { ipcReajuste, monthBeforeYmd, type OfficialIpcLookup } from "../siiOfficialIpc.js";
-import type { TaxLotDisposal } from "../taxLots.js";
+import { accountProfileOptional } from "../accountProfile.js";
+import { ForeignCashCostUnknownError, type TaxLotDisposal } from "../taxLots.js";
 import {
   foreignCashTaxDisposals,
   type ForeignCashOpenLot,
@@ -178,6 +184,9 @@ export function foreignFxTaxGainsForYear(
   const deferred: ForeignFxDeferredDisposal[] = [];
   for (const d of load({ posture, purchaseCost }).disposals) {
     if (!inYear(d)) continue;
+    if (d.costUnknownUnits != null) {
+      throw new ForeignCashCostUnknownError(accountProfileOptional(d.accountId)?.name ?? String(d.accountId), d.date, d.costUnknownUnits, d.currency);
+    }
     const base = { accountId: d.accountId, date: d.date, movementId: d.movementId, currency: d.currency, amount: d.units };
     if (d.tag === "fee") {
       if (d.proceeds !== 0) throw new Error(`Foreign fx tax: fee disposal ${d.movementId} has proceeds ${d.proceeds}`);

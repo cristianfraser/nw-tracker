@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, Field, Input } from "@crfrsr/ui";
-import type { PositionOpeningHoldingDto } from "nw-tracker-contracts/dto/accounts";
+import type { CashOpeningBalanceDto, PositionOpeningHoldingDto } from "nw-tracker-contracts/dto/accounts";
 import { api } from "../../api";
 import { cn } from "../../cn";
 import { formatInstrumentUnits, formatMoney, formatNumberInput, parseNumberInputOrThrow } from "../../format";
@@ -133,6 +133,100 @@ function OpeningHoldingForm({ accountId, opening }: { accountId: number; opening
         <Field label={t("accountDetail.historyMissing.cost", { currency: opening.currency.toUpperCase() })}>
           <Input value={costText} onChange={(e) => setCostText(e.target.value)} inputMode="decimal" />
         </Field>
+      </div>
+      {entered?.cost != null ? <p className="muted">{formatMoney(entered.cost)}</p> : null}
+      {error ? <p className={cn("error", styles.error)}>{error}</p> : null}
+      <div className={styles.actions}>
+        <Button type="submit" disabled={busy}>
+          {t("accountDetail.historyMissing.save")}
+        </Button>
+        {entered != null ? (
+          <Button type="button" variant="link" disabled={busy} onClick={() => remove.mutate()}>
+            {t("accountDetail.historyMissing.remove")}
+          </Button>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+/**
+ * A broker cash account's notice of money it held before its documents (server
+ * `cashOpeningBalances.ts`): «balance before <day> unknown: at least X» while nothing states it,
+ * what states it otherwise, and the form (`PUT /api/accounts/:id/opening-balance`). One block for
+ * every width, like the position's.
+ */
+export function CashOpeningNotice({ accountId, opening }: { accountId: number; opening: CashOpeningBalanceDto }) {
+  const { t } = useTranslation();
+  const amount = formatMoney(opening.amount);
+  return (
+    <section className={styles.notice}>
+      {opening.missing ? (
+        <>
+          <h2>{t("accountDetail.cashOpening.unknownBefore", { day: opening.first_day, amount })}</h2>
+          <p className="muted">{t("accountDetail.cashOpening.impliedHint", { day: opening.first_day, amount })}</p>
+        </>
+      ) : null}
+      {opening.basis === "broker_read" ? <p>{t("accountDetail.cashOpening.brokerAmount", { amount })}</p> : null}
+      {opening.basis === "manual" ? <p>{t("accountDetail.cashOpening.byHand", { amount })}</p> : null}
+      {opening.cost_applies && !opening.cost_known ? <p className="muted">{t("accountDetail.cashOpening.costUnknown")}</p> : null}
+      <CashOpeningForm accountId={accountId} opening={opening} />
+    </section>
+  );
+}
+
+function CashOpeningForm({ accountId, opening }: { accountId: number; opening: CashOpeningBalanceDto }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const entered = opening.by_hand;
+  const [amountText, setAmountText] = useState(() => formatNumberInput(entered != null ? entered.amount : opening.amount.value));
+  const [acquiredOn, setAcquiredOn] = useState(entered?.acquired_on ?? "");
+  const [costText, setCostText] = useState(() => (entered?.cost != null ? formatNumberInput(entered.cost.value) : ""));
+  const [error, setError] = useState<string | null>(null);
+  const done = () => {
+    setError(null);
+    void invalidateResources(queryClient, resources.accountPage(accountId), resources.dashboardAndNav());
+  };
+  const save = useMutation({
+    mutationFn: () => {
+      const amount = parseNumberInputOrThrow(amountText);
+      if (amount == null || !(amount > 0)) throw new Error(t("accountDetail.cashOpening.amountRequired"));
+      const cost = !opening.cost_applies || costText.trim() === "" ? null : parseNumberInputOrThrow(costText);
+      if (cost != null && acquiredOn === "") throw new Error(t("accountDetail.cashOpening.costNeedsDay"));
+      return api.putOpeningBalance(accountId, { amount, acquired_on: acquiredOn === "" ? null : acquiredOn, cost });
+    },
+    onSuccess: done,
+    onError: (e: Error) => setError(e.message),
+  });
+  const remove = useMutation({
+    mutationFn: () => api.deleteOpeningBalance(accountId),
+    onSuccess: done,
+    onError: (e: Error) => setError(e.message),
+  });
+  const busy = save.isPending || remove.isPending;
+  return (
+    <form
+      className={styles.form}
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate();
+      }}
+    >
+      <h3>{t("accountDetail.cashOpening.formTitle", { day: opening.first_day })}</h3>
+      <div className={styles.fields}>
+        <Field label={t("accountDetail.cashOpening.amount", { currency: opening.amount.currency.toUpperCase() })}>
+          <Input value={amountText} onChange={(e) => setAmountText(e.target.value)} inputMode="decimal" />
+        </Field>
+        {opening.cost_applies ? (
+          <>
+            <Field label={t("accountDetail.cashOpening.acquiredOn")}>
+              <Input type="date" value={acquiredOn} onChange={(e) => setAcquiredOn(e.target.value)} />
+            </Field>
+            <Field label={t("accountDetail.cashOpening.cost", { currency: opening.cost_currency.toUpperCase() })}>
+              <Input value={costText} onChange={(e) => setCostText(e.target.value)} inputMode="decimal" />
+            </Field>
+          </>
+        ) : null}
       </div>
       {entered?.cost != null ? <p className="muted">{formatMoney(entered.cost)}</p> : null}
       {error ? <p className={cn("error", styles.error)}>{error}</p> : null}

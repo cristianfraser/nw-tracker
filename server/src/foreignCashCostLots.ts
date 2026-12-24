@@ -17,12 +17,19 @@
  *   (`rates.ts`: the dollar's is the `fx_daily` close, the reference rate the dollar cash capital
  *   flows use for dollars with no pesos of their own); a missing rate throws.
  *
+ * The balance a broker cash account held before its first document (`opening_balance`) is priced
+ * at the pesos a person stated for it, else it is of unknown cost; a conversion out of such money
+ * is of unknown cost too. An outflow that consumed any of it has no peso cost (`clp` null): never a
+ * zero and never the day's rate.
+ *
  * Each outflow lists the slices it consumed as lots: a slice still on the account that acquired
  * it is a `purchase` / `conversion` / `market` lot naming the acquisition; a slice that came
  * through an own transfer is an `own_transfer` lot naming the transfer (one lot per carried slice,
  * so a partial spend of a batch that spans two purchase rates is priced at the older rate first).
  */
 import { foreignCashCurrencyOf } from "./cashCurrency.js";
+import { cashOpeningEntryCostClp } from "./cashOpeningBalances.js";
+import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
 import { db } from "./db.js";
 import { fromMinorIn } from "./displayUnits.js";
 import { movementLeg } from "./movementAmounts.js";
@@ -37,9 +44,11 @@ import {
 
 export type ForeignOutflowLotSource = "purchase" | "conversion" | "own_transfer" | "market";
 
-export type ForeignOutflowLot = { source: ForeignOutflowLotSource; amount: number; clp: number; movement_id: number };
+/** `clp` null: money of unknown cost. */
+export type ForeignOutflowLot = { source: ForeignOutflowLotSource; amount: number; clp: number | null; movement_id: number };
 
-export type ForeignOutflowPesoCost = { currency: string; amount: number; clp: number; lots: ForeignOutflowLot[] };
+/** `clp` null: part of the money is of unknown cost, so the outflow has none. */
+export type ForeignOutflowPesoCost = { currency: string; amount: number; clp: number | null; lots: ForeignOutflowLot[] };
 
 /** The foreign cash accounts a card payment leaves from in their own currency (`pago_tarjeta`, no counter leg). */
 function foreignCardPaymentSources(): number[] {
@@ -87,6 +96,7 @@ function marketPesos(amount: number, currency: string, ymd: string, movementId: 
 
 /** The tracer's prices: a purchase at its pesos, a conversion at the pesos it consumed, anything else at the stored rate of its day. */
 export const tracerInflowPrice: ForeignWalkInput["priceInflow"] = ({ row, currency, minor, source, consumed }) => {
+  if (row.flow_kind === FLOW_KIND_OPENING_BALANCE) return cashOpeningEntryCostClp(row.id);
   if (source === "purchase") {
     const clp = Math.abs(movementLeg(row, "clp") ?? 0);
     if (!(clp > 0) || !(Math.abs(movementLeg(row, currency) ?? 0) > 0)) {
@@ -96,6 +106,7 @@ export const tracerInflowPrice: ForeignWalkInput["priceInflow"] = ({ row, curren
   }
   if (source === "conversion") {
     if (!consumed) throw new Error(`movement ${row.id}: a conversion with no consumed lots`);
+    if (consumed.some((l) => l.costUnknown)) return null;
     return consumed.reduce((s, l) => s + l.clp, 0);
   }
   return marketPesos(fromMinorIn(minor, currency), currency, row.occurred_on, row.id);
@@ -103,9 +114,10 @@ export const tracerInflowPrice: ForeignWalkInput["priceInflow"] = ({ row, curren
 
 function lotOut(slice: ForeignLotSlice, currency: string): ForeignOutflowLot {
   const amount = fromMinorIn(slice.minor, currency);
+  const clp = slice.costUnknown ? null : slice.clp;
   return slice.carriedBy != null
-    ? { source: "own_transfer", amount, clp: slice.clp, movement_id: slice.carriedBy }
-    : { source: slice.source, amount, clp: slice.clp, movement_id: slice.acquireMovementId };
+    ? { source: "own_transfer", amount, clp, movement_id: slice.carriedBy }
+    : { source: slice.source, amount, clp, movement_id: slice.acquireMovementId };
 }
 
 /**
@@ -123,7 +135,7 @@ export function foreignOutflowPesoCostByMovement(): Map<number, ForeignOutflowPe
     result.set(o.row.id, {
       currency: o.currency,
       amount: fromMinorIn(o.minor, o.currency),
-      clp: o.slices.reduce((s, l) => s + l.clp, 0),
+      clp: o.slices.some((l) => l.costUnknown) ? null : o.slices.reduce((s, l) => s + l.clp, 0),
       lots: o.slices.map((s) => lotOut(s, o.currency)),
     });
   }

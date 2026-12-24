@@ -173,6 +173,12 @@ export interface AccountDetailBundleResponse {
    * history carries nothing.
    */
   opening_holding?: PositionOpeningHoldingDto;
+  /**
+   * A broker cash account that spent money no document on file brought in (server
+   * `cashOpeningBalances.ts`); absent on every other account, so a cash account with its whole
+   * history carries nothing.
+   */
+  opening_balance?: CashOpeningBalanceDto;
   /** A checking page's head (server `checkingStatement.ts`: a cuenta corriente / cuenta vista, or any other cash ledger); null on every other account. Optional like `position_glance`. */
   checking_glance?: CheckingGlanceDto | null;
   /**
@@ -205,6 +211,30 @@ export interface PositionOpeningHoldingDto {
   cost_known: boolean;
   /** The person's entry, as typed; null when there is none. */
   by_hand: { units: number; acquired_on: string | null; cost: Money | null } | null;
+}
+
+/** The money a broker cash account held before its first document, as far as anything states it. */
+export interface CashOpeningBalanceDto {
+  /** The day the balance is counted from: the account's first movement on file, or the day the person stated. */
+  first_day: string;
+  /** True while nothing states the earlier balance in full: the mark shows, and the broker's condition lists the account. */
+  missing: boolean;
+  /**
+   * Where `amount` comes from: `implied` (the least the documents prove: what the account spent
+   * beyond what they brought in), `broker_read` (the broker's stated cash less the movements on
+   * file), `manual` (the person's entry).
+   */
+  basis: "implied" | "broker_read" | "manual";
+  /** The earlier balance counted in the account, in its own currency. */
+  amount: Money;
+  /** True for a currency other than pesos: such money has a peso cost the tax pages need. */
+  cost_applies: boolean;
+  /** True when that money carries the day it was bought and the pesos paid (a hand entry with both). */
+  cost_known: boolean;
+  /** The currency a hand entry's cost is stated in (pesos). */
+  cost_currency: string;
+  /** The person's entry, as typed; null when there is none. */
+  by_hand: { amount: number; acquired_on: string | null; cost: Money | null } | null;
 }
 
 export type PositionGlanceDirection = "up" | "down" | "flat";

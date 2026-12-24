@@ -40,6 +40,7 @@ import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { cacheKeyAccountDetailBundle } from "./cacheFamilies.js";
 import { positionOpeningHoldingDto } from "./positionOpeningView.js";
+import { cashOpeningBalanceDto } from "./cashOpeningView.js";
 import { getAggregationCached } from "./cacheRegistry.js";
 import {
   getAccountValuationTimeseries,
@@ -273,6 +274,7 @@ export async function buildAccountDetailBundle(
   });
 
   const opening_holding = positionOpeningHoldingDto(accountId);
+  const opening_balance = cashOpeningBalanceDto(accountId);
 
   // The checking page's head (`checkingStatement.ts`): today's balance, its moves, the balance strip.
   const checking_glance = buildCheckingGlanceForAccount(accountId, unit);
@@ -299,6 +301,7 @@ export async function buildAccountDetailBundle(
     dashboard_account_row,
     position_glance,
     ...(opening_holding != null ? { opening_holding } : {}),
+    ...(opening_balance != null ? { opening_balance } : {}),
   };
 }
 

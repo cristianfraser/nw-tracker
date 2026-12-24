@@ -28,8 +28,8 @@ import { reloadForOutdatedApiVersion, reloadStaleTabAfterFailedRead } from "./cl
 import { apiBase } from "./apiBase";
 import { playUiSound, uiSoundWriting, uiSoundWritten } from "./uiSounds";
 import i18n from "./i18n";
-import { formatInstrumentUnits } from "./format";
-import type { PositionOpeningHoldingDto } from "nw-tracker-contracts/dto/accounts";
+import { formatInstrumentUnits, formatMoney } from "./format";
+import type { CashOpeningBalanceDto, PositionOpeningHoldingDto } from "nw-tracker-contracts/dto/accounts";
 import type { DisplayUnit } from "./queries/keys";
 import { attachLiveInputs, LIVE_INPUTS_HEADER, parseLiveInputs, type LiveQuoteMoves } from "./liveInputs";
 
@@ -84,6 +84,10 @@ function codedErrorMessage(body: Record<string, unknown>): string | null {
   // A held stock with a US ISIN whose issuer the SEC facts do not cover (server: `usEstateExposure.ts`).
   if (body.code === "sec_facts_missing" && Array.isArray(body.tickers)) {
     return i18n.t("taxReturn.estate.secFactsMissing", { tickers: body.tickers.join(", ") });
+  }
+  // Foreign currency used that a broker held before its first document (server: `taxLots.ts`, `cashOpeningBalances.ts`).
+  if (body.code === "cost_basis_unknown" && typeof body.account === "string" && typeof body.date === "string" && typeof body.units === "number" && typeof body.currency === "string") {
+    return i18n.t("common.cashCostUnknown", { account: body.account, date: body.date, amount: formatMoney({ value: body.units, currency: body.currency }) });
   }
   // A sale of shares whose purchase is not on file (server: `taxLots.ts`, `positionOpeningHoldings.ts`).
   if (body.code === "cost_basis_unknown" && typeof body.account === "string" && typeof body.date === "string" && typeof body.units === "number") {
@@ -720,6 +724,14 @@ export const api = {
     }),
   deleteOpeningHolding: (id: string | number) =>
     j<{ opening_holding: PositionOpeningHoldingDto | null }>(`/api/accounts/${id}/opening-holding`, { method: "DELETE" }),
+  /** The balance a broker cash account held before its first document, by hand (server `cashOpeningBalances.ts`). */
+  putOpeningBalance: (id: string | number, body: AccountsReq.CashOpeningBalancePut) =>
+    j<{ opening_balance: CashOpeningBalanceDto | null }>(`/api/accounts/${id}/opening-balance`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  deleteOpeningBalance: (id: string | number) =>
+    j<{ opening_balance: CashOpeningBalanceDto | null }>(`/api/accounts/${id}/opening-balance`, { method: "DELETE" }),
   editMortgageMinimum: (id: string | number, cuota: string, body: MortgageReq.MortgageMinimumEditBody) =>
     j<{ cuota: string; min_loan: number; resplit: boolean; principal_pay: number | null; extra_principal_pay: number | null }>(
       `/api/accounts/${id}/mortgage-payments/${encodeURIComponent(cuota)}/minimum`,

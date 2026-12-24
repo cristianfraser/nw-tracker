@@ -27,6 +27,8 @@ import { ensureBrokerCashAccountsStated } from "./brokerAccountsFromMail.js";
 import { accountOrNull } from "./brokerAdapter.js";
 import { reportPositionOpenings } from "./positionOpeningCondition.js";
 import { settlePositionOpeningsAtCash } from "./positionOpeningHoldings.js";
+import { reportCashOpenings } from "./cashOpeningCondition.js";
+import { settleCashOpeningsOfBroker } from "./cashOpeningBalances.js";
 
 /**
  * `broker.notifications`: every money notification a broker sent, planned against the ledger
@@ -147,6 +149,19 @@ export function settleBrokerPositionOpenings(broker: BrokerSlug): BrokerNotifica
     .map((r) => ({ account_id: r.account_id, known_from_day: r.known_from_day, implied_units: r.basis === "implied" ? r.units : null }));
 }
 
+/**
+ * After a broker's batch is written: its cash accounts are held to their documents
+ * (`cashOpeningBalances.ts`), so money spent that no document on file brought in leaves its
+ * recorded state, and a funding document that arrived shrinks or ends one.
+ */
+export function settleBrokerCashOpenings(broker: BrokerSlug): BrokerNotificationsApplyDetails["cash_openings"] {
+  const rows = settleCashOpeningsOfBroker(broker);
+  reportCashOpenings([broker]);
+  return rows
+    .filter((r) => r.closed_at == null)
+    .map((r) => ({ account_id: r.account_id, currency: r.currency, first_day: r.first_day, implied_amount: r.basis === "implied" ? r.amount : null }));
+}
+
 const NOTIFICATION_HANDLERS: Record<BrokerSlug, (payload: BrokerNotificationsPayload) => BrokerNotificationsApplyDetails> = {
   fintual: applyFintualNotifications,
   racional: applyRacionalNotifications,
@@ -159,7 +174,12 @@ export function applyBrokerNotifications(payload: BrokerNotificationsPayload): B
   }
   const handled = NOTIFICATION_HANDLERS[payload.broker](payload);
   const openings = settleBrokerPositionOpenings(payload.broker);
-  const details = openings != null && openings.length > 0 ? { ...handled, position_openings: openings } : handled;
+  const cashOpenings = settleBrokerCashOpenings(payload.broker);
+  const details = {
+    ...handled,
+    ...(openings != null && openings.length > 0 ? { position_openings: openings } : {}),
+    ...(cashOpenings != null && cashOpenings.length > 0 ? { cash_openings: cashOpenings } : {}),
+  };
   // Mails no template reads: each is a condition until a template reads it or a person resolves it.
   if (payload.unclassified === undefined) return details;
   return { ...details, unclassified: settleUnclassifiedBrokerMail(payload.broker, payload.unclassified) };

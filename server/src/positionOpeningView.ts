@@ -5,6 +5,7 @@
  * nothing of this.
  */
 import type { PositionOpeningHoldingDto } from "nw-tracker-contracts/dto/accounts";
+import { cashBalanceMissingBeforeDay } from "./cashOpeningView.js";
 import { fintualNamedGoalHistoryMissingBefore } from "./fintualNamedGoals.js";
 import { openingEntryCostKnown, positionOpeningCurrency, positionOpeningEvidence, positionOpeningHolding, type PositionOpeningHolding } from "./positionOpeningHoldings.js";
 
@@ -41,6 +42,9 @@ export function positionOpeningHoldingDto(accountId: number): PositionOpeningHol
 export function historyMissingBeforeDay(accountId: number): string | null {
   const row = positionOpeningHolding(accountId);
   if (row != null) return row.closed_at != null ? null : firstDocumentDay(row);
+  // A broker cash account that spent money no document brought in (`cashOpeningBalances.ts`).
+  const cash = cashBalanceMissingBeforeDay(accountId);
+  if (cash != null) return cash;
   // A Fintual goal a mail created has the same mark (`fintualNamedGoals.ts`).
   return fintualNamedGoalHistoryMissingBefore(accountId);
 }

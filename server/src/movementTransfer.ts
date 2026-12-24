@@ -181,6 +181,8 @@ export function signedNativeDeltaForAccountMovement(
     if (units != null && Number.isFinite(units) && units !== 0) return 0;
     return absAmount(leg);
   }
+  // Money held before the first document on file (`cashOpeningBalances.ts`): in the balance from its day.
+  if (fk === "opening_balance") return absAmount(leg);
   if (fk === "withdrawal") return -absAmount(leg);
   // A loan payment's leg on the loan account pays the debt down, as its positive peso leg does.
   if (fk === "pago_cuota_hipotecario" || fk === "prepago_parcial_hipotecario") return absAmount(leg);

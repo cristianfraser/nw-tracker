@@ -18,6 +18,7 @@ import { installChartReferenceLineTriggers } from "./migrationHooks/chartReferen
 import { reinstallMovementFlowInsertTrigger } from "./migrationHooks/movementFlowTrigger.js";
 import { runFintualGoals484 } from "./migrationHooks/fintualGoals484.js";
 import { runPositionOpeningHoldings486 } from "./migrationHooks/positionOpeningHoldings486.js";
+import { runCashOpeningBalances490 } from "./migrationHooks/cashOpeningBalances490.js";
 import {
   SCHEMA_BASELINE_APPLIED_MIGRATIONS,
   SCHEMA_BASELINE_LAST_MIGRATION,
@@ -174,6 +175,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "480_bank_history_gaps.sql": (dbi) => void reinstallMovementFlowInsertTrigger(dbi, "migration 480"),
   "484_fintual_goals.sql": runFintualGoals484,
   "486_position_opening_holdings.sql": runPositionOpeningHoldings486,
+  "490_cash_opening_balances.sql": runCashOpeningBalances490,
 };
 
 /**

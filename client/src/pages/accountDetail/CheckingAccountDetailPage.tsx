@@ -3,6 +3,7 @@ import { useTranslation } from "../../i18n";
 import { AccountDetailSharedLayout } from "./AccountDetailSharedLayout";
 import { PageGridTile } from "../../components/layout/PageGridTile";
 import { AccountActions } from "../../components/account/AccountActions";
+import { CashOpeningNotice } from "../../components/account/AccountHistoryNotice";
 import { CheckingLedgerAnchorForm } from "../../components/account/CheckingLedgerAnchorForm";
 import { CheckingStatement } from "../../components/account/CheckingStatement";
 import { GlanceTitleLine } from "../../components/account/PositionGlance";
@@ -51,6 +52,13 @@ export function CheckingAccountDetailPage({ data }: Props) {
       toolbar={<AccountActions accountId={summary.account_id} movementForm={addMovementsForm} />}
       loading={loading}
     >
+      {/* A broker's cash that spent money no document brought in: the mark and the «balance held before» form. */}
+      {data.openingBalance != null ? (
+        <PageGridTile id="history-missing" className={styles.fullRow}>
+          <CashOpeningNotice key={summary.account_id} accountId={summary.account_id} opening={data.openingBalance} />
+        </PageGridTile>
+      ) : null}
+
       <PageGridTile id="statement">
         {/* Keyed by account: the filters, the search and the range are this account's. */}
         <CheckingStatement

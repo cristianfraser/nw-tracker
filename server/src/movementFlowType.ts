@@ -40,6 +40,13 @@ export const FLOW_KIND_HISTORY_GAP = "history_gap" as const;
  */
 export const FLOW_KIND_OPENING_UNITS = "opening_units" as const;
 
+/**
+ * Money a broker cash account held before its first document on file (`cashOpeningBalances.ts`): a
+ * balance on its account, positive, in the account's currency. Never a deposit a document states,
+ * an income or a transfer leg.
+ */
+export const FLOW_KIND_OPENING_BALANCE = "opening_balance" as const;
+
 export type MortgageFlowKind =
   | typeof FLOW_KIND_PAGO_CUOTA_HIPOTECARIO
   | typeof FLOW_KIND_PREPAGO_PARCIAL_HIPOTECARIO;
@@ -54,6 +61,7 @@ export type MovementFlowType =
   | typeof FLOW_KIND_STOCK_SPLIT
   | typeof FLOW_KIND_HISTORY_GAP
   | typeof FLOW_KIND_OPENING_UNITS
+  | typeof FLOW_KIND_OPENING_BALANCE
   | "withdrawal"
   | "deposit"
   | "other";
@@ -117,6 +125,7 @@ export function movementFlowTypeFromRow(row: {
   if (row.flow_kind === FLOW_KIND_STOCK_SPLIT) return FLOW_KIND_STOCK_SPLIT;
   if (row.flow_kind === FLOW_KIND_HISTORY_GAP) return FLOW_KIND_HISTORY_GAP;
   if (row.flow_kind === FLOW_KIND_OPENING_UNITS) return FLOW_KIND_OPENING_UNITS;
+  if (row.flow_kind === FLOW_KIND_OPENING_BALANCE) return FLOW_KIND_OPENING_BALANCE;
   // Flow kind is resolved at write time and stored in the column (never parsed from the note).
   if (isMortgageFlowKind(row.flow_kind)) return row.flow_kind;
   if (isDepositFlowKind(row.flow_kind)) return row.flow_kind;
@@ -179,6 +188,7 @@ export function movementFlowTypeName(flowType: MovementFlowType, currencies: Mov
     case "carga_tarjeta":
     case "afp_fund_switch":
     case "history_gap":
+    case "opening_balance":
       return { key: flowType, currency: null, counter_currency: null };
   }
 }

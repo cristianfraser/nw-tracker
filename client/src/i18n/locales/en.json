@@ -2125,6 +2125,19 @@
       "unitsRequired": "Enter the shares, more than zero.",
       "costNeedsDay": "A cost needs the purchase day."
     },
+    "cashOpening": {
+      "unknownBefore": "Balance before {{day}} unknown: at least {{amount}}",
+      "impliedHint": "This account spent or sent more money than the documents on file brought in, so at least {{amount}} was already here before {{day}}. That amount is counted from that day so the balance is never below zero; the broker may show more.",
+      "brokerAmount": "The broker's read puts the balance held before the first document at {{amount}}.",
+      "byHand": "Entered by hand: {{amount}} held before the first document.",
+      "costUnknown": "What this money cost in pesos is unknown: the tax pages refuse the exchange result of a year that uses it until the day it was bought and the pesos paid are entered.",
+      "formTitle": "Balance held before {{day}}",
+      "amount": "Amount in {{currency}}",
+      "acquiredOn": "Day it was bought (optional)",
+      "cost": "Pesos paid, in {{currency}} (optional, needs the day)",
+      "amountRequired": "Enter the amount, more than zero.",
+      "costNeedsDay": "The pesos paid need the day the money was bought."
+    },
     "positionGlance": {
       "sessionClosed": "at the {{market}} close",
       "sessionOpen": "live · {{market}}",
@@ -2384,6 +2397,7 @@
     "noneOption": "(none)",
     "apiUnreachable": "Can't reach the server. Check your connection and try again.",
     "costBasisUnknown": "«{{account}}» counts {{units}} shares on {{date}} whose purchase is not on file, so no result on them can be computed. Enter their purchase day and cost on the position's page («shares held before…»).",
+    "cashCostUnknown": "«{{account}}» used {{amount}} on {{date}} that it held before its first document on file, so what that money cost in pesos is unknown and no result on it can be computed. Enter the day it was bought and the pesos paid on the account's page («balance held before…»).",
     "seriesNotSynced": {
       "uf": "The UF has not been synced yet. It loads by itself at the next market sync.",
       "utm": "The UTM has not been synced yet. It loads by itself at the next market sync.",
@@ -2518,7 +2532,8 @@
         "afp_fund_switch": "Pension fund switch",
         "stock_split": "Stock split",
         "history_gap": "Missing history",
-        "opening_units": "Shares held before the documents"
+        "opening_units": "Shares held before the documents",
+        "opening_balance": "Balance held before the documents"
       },
       "named": {
         "deposit": "Deposit {{currency}}",

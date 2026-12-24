@@ -180,6 +180,20 @@ export class TaxLotCostUnknownError extends Error {
   }
 }
 
+/**
+ * The same refusal for money: a result was asked of foreign currency a broker cash account held
+ * before its first document on file (`cashOpeningBalances.ts`), whose peso cost nobody stated.
+ * `units` is the amount of `currency`. Answered as the same 409, with its `currency`.
+ */
+export class ForeignCashCostUnknownError extends TaxLotCostUnknownError {
+  readonly currency: string;
+  constructor(accountName: string, date: string, amount: number, currency: string) {
+    super(accountName, date, amount);
+    this.currency = currency;
+    this.message = `«${accountName}»: ${amount} ${currency.toUpperCase()} used on ${date} were held before the first document on file, so what they cost in pesos is unknown and no result on them can be computed — enter the day they were bought and the pesos paid on the account's page («balance held before…»)`;
+  }
+}
+
 /** Throws {@link TaxLotCostUnknownError} for the first of `disposals` that sold units of unknown cost. */
 export function requireDisposalCostsKnown(accountName: string, disposals: readonly TaxLotDisposal[]): void {
   const d = disposals.find((x) => x.costUnknownUnits != null);

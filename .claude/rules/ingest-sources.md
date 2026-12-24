@@ -112,6 +112,11 @@ paths:
     arrive in cannot matter: keep every new writer of a stock's movements calling it. Only what a document states sizes
     the entry (a sale's shortfall, the broker's stated shares, a person's entry), never market data. A split of shares
     no account holds is still refused (`position_history_missing`): a ratio alone sizes nothing.
+  - **A broker's cash that spends more than its documents brought in keeps a recorded opening balance**
+    (`cashOpeningBalances.ts`), the same way: `settleCashOpening` derives the row and its one `opening_balance` entry
+    from the ledger, so keep every new writer of a broker cash account's movements calling it. The entry is capital of
+    its day (like the checking anchor), never income, P/L or a listed movement, and the broker's list comparison leaves
+    it out.
   - **A retiro of a Fintual goal no account carries creates that goal's account by its name** (`fintualNamedGoals.ts`),
     with no fund series and so no value. A name two goal accounts carry is refused (`goal_name_ambiguous`) with a
     condition: the name is matched exactly, by its key. A name the certificado files on a tracked goal whose account is

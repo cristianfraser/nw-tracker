@@ -20,7 +20,7 @@ import { buildFlowsExpenseLines } from "./flowsExpenses.js";
 import { requestExpenseLinkSync, withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
 import { matchPaymentReceiptsToExpenseLines, storePaymentProcessorReceipts } from "./paymentProcessorReceipts.js";
 import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
-import { applyBrokerNotifications, settleBrokerPositionOpenings } from "./brokerNotificationsApply.js";
+import { applyBrokerNotifications, settleBrokerCashOpenings, settleBrokerPositionOpenings } from "./brokerNotificationsApply.js";
 import {
   applyBrokerPositions,
   registerBrokerPositionSymbols,
@@ -189,6 +189,8 @@ const HANDLERS: IngestHandlerMap = {
           : applyRacionalRead(payload, envelope.source.ref);
       // The broker's own list may hold the purchase a position's mails lacked (`positionOpeningHoldings.ts`).
       settleBrokerPositionOpenings(payload.broker);
+      // And the funding a cash account's mails lacked (`cashOpeningBalances.ts`).
+      settleBrokerCashOpenings(payload.broker);
       return { details };
     },
   },

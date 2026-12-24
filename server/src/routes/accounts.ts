@@ -17,6 +17,7 @@ import {
   panelAccountUpdateSchema,
   portfolioGroupBasketPatchSchema,
   positionOpeningHoldingPutSchema,
+  cashOpeningBalancePutSchema,
 } from "nw-tracker-contracts/requests/accounts";
 import { InputError, writeHandler } from "../inputError.js";
 import { assignDefaultAccountColor } from "../defaultColors.js";
@@ -42,6 +43,9 @@ import { accountIdFromReq, parseBody, queryChoice } from "./shared.js";
 import { reportPositionOpeningsOfAccount } from "../positionOpeningCondition.js";
 import { positionOpeningCurrency, removePositionOpeningByHand, supplyPositionOpeningByHand } from "../positionOpeningHoldings.js";
 import { positionOpeningHoldingDto } from "../positionOpeningView.js";
+import { reportCashOpeningsOfAccount } from "../cashOpeningCondition.js";
+import { removeCashOpeningByHand, supplyCashOpeningByHand } from "../cashOpeningBalances.js";
+import { cashOpeningBalanceDto } from "../cashOpeningView.js";
 import { HOME_CURRENCY, requestDisplayUnit } from "../displayUnits.js";
 
 /**
@@ -460,5 +464,23 @@ app.put("/api/accounts/:id/checking-ledger-anchor", writeHandler((req, res) => {
     removePositionOpeningByHand(accountId);
     reportPositionOpeningsOfAccount(accountId);
     res.json({ opening_holding: positionOpeningHoldingDto(accountId) });
+  }));
+
+  /** A broker cash account's balance held before its first document, by hand (`cashOpeningBalances.ts`). */
+  app.put("/api/accounts/:id/opening-balance", writeHandler((req, res) => {
+    const accountId = accountIdFromReq(req);
+    if (!Number.isFinite(accountId) || accountId <= 0) throw new InputError("invalid account id");
+    const body = parseBody(cashOpeningBalancePutSchema, req);
+    supplyCashOpeningByHand(accountId, { amount: body.amount, acquired_on: body.acquired_on ?? null, cost: body.cost ?? null });
+    reportCashOpeningsOfAccount(accountId);
+    res.json({ opening_balance: cashOpeningBalanceDto(accountId) });
+  }));
+
+  app.delete("/api/accounts/:id/opening-balance", writeHandler((req, res) => {
+    const accountId = accountIdFromReq(req);
+    if (!Number.isFinite(accountId) || accountId <= 0) throw new InputError("invalid account id");
+    removeCashOpeningByHand(accountId);
+    reportCashOpeningsOfAccount(accountId);
+    res.json({ opening_balance: cashOpeningBalanceDto(accountId) });
   }));
 }

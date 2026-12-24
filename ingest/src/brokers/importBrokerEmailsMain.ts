@@ -21,7 +21,8 @@
  * A dividend or a sale of shares no account holds is booked too, on a position created for it:
  * its money is a fact the mail states. The shares no purchase on file accounts for are a recorded
  * state the server lists (`position_openings`), printed here and never a failure: the step exits
- * 0 when they are all that is left. What no mail can create is a typed refusal on its row
+ * 0 when they are all that is left. So is the money a cash account spent that no mail brought in
+ * (`cash_openings`). What no mail can create is a typed refusal on its row
  * (`code`): `position_history_missing` (a split of shares no account holds). Such a row is
  * `manual` like the others below: it fails the step, and its mail is sent again.
  *
@@ -90,6 +91,13 @@ async function main(): Promise<number> {
   const writable = details.planned.filter((r) => r.state !== "duplicate" && r.state !== "manual").length;
   console.log(apply ? `\nImported ${details.written} movement(s).` : `\nReport only — ${writable} would be written. Re-run with --apply.`);
 
+  for (const o of details.cash_openings ?? []) {
+    console.log(
+      `  cash account ${o.account_id}: ${o.currency.toUpperCase()} held before ${o.first_day} is not on file` +
+        (o.implied_amount != null ? ` (at least ${o.implied_amount})` : "") +
+        " — recorded, to be supplied by its funding document, the broker's read or on its page"
+    );
+  }
   for (const o of details.position_openings ?? []) {
     console.log(
       `  position ${o.account_id}: shares held before ${o.known_from_day ?? "any purchase on file"} are not on file` +

@@ -17,7 +17,7 @@
  * (`accountValueAt`).
  */
 import { conversionRate } from "./conversionRate.js";
-import { FLOW_KIND_HISTORY_GAP, flowTypeSearchText } from "./movementFlowType.js";
+import { FLOW_KIND_HISTORY_GAP, FLOW_KIND_OPENING_BALANCE, flowTypeSearchText } from "./movementFlowType.js";
 import {
   addCalendarMonths,
   addDaysIso,
@@ -251,7 +251,8 @@ function loadLedger(accountId: number, withNames = true): Ledger {
     let party: CheckingStatementRowDto["party"] = null;
     const gap = kind === "history_gap" ? gaps.get(r.id) : null;
     if (kind === "history_gap" && gap == null) throw new Error(`checking statement: movement ${r.id} is a history gap's entry and no open gap names it`);
-    if (!transfer && names != null && gap == null) {
+    // A history gap's entry and the balance held before the documents are no bank row: nothing names them.
+    if (!transfer && names != null && gap == null && r.flow_kind !== FLOW_KIND_OPENING_BALANCE) {
       const { counterparties, nameContext } = names;
       const merchant = movementDescription(r.id);
       const counterparty = counterparties.get(`${r.id}|${accountId}`);

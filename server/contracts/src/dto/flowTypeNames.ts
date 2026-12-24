@@ -42,6 +42,7 @@ export const FLOW_TYPE_NAME_KEYS = [
   "afp_fund_switch",
   "stock_split",
   "history_gap",
+  "opening_balance",
   "opening_units",
 ] as const;
 
@@ -105,6 +106,7 @@ export const FLOW_TYPE_NAME_WORDS: {
     afp_fund_switch: { es: "Traspaso AFP", en: "Pension fund switch" },
     stock_split: { es: "División de acciones", en: "Stock split" },
     history_gap: { es: "Historia faltante", en: "Missing history" },
+    opening_balance: { es: "Saldo anterior a los documentos", en: "Balance held before the documents" },
     opening_units: { es: "Tenencia anterior a los documentos", en: "Shares held before the documents" },
   },
   named: {

@@ -136,6 +136,9 @@ export const LEGACY_FLOW_KIND_MAP = {
     // The net change of a stretch of bank history no statement covers (`bank_history_gaps`): a
     // restated balance, never income, spending or a transfer.
     history_gap: "opening_balance",
+    // Money a broker cash account held before its first document on file (`cash_opening_balances`):
+    // a balance, never a deposit a document states.
+    opening_balance: "opening_balance",
     other: "transfer",
   },
   DepositFlowKind: {

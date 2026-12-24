@@ -3,7 +3,7 @@ import { DisplayUnitRequestError } from "./displayUnits.js";
 import { InputError } from "./inputError.js";
 import { reportRuntimeError } from "./runtimeErrors.js";
 import { SeriesNotSyncedError } from "./seriesNotSynced.js";
-import { TaxLotCostUnknownError } from "./taxLots.js";
+import { ForeignCashCostUnknownError, TaxLotCostUnknownError } from "./taxLots.js";
 import { usageRoutePattern } from "./usageLog.js";
 
 /**
@@ -31,7 +31,8 @@ export function isClientError(err: unknown): boolean {
  * page, and the process stays up. A request the user can fix, thrown outside `writeHandler` (a
  * display unit, a route's `parseBody`, a documents request), answers its own status; a rate series
  * the install never synced answers 409 `series_not_synced` (`seriesNotSynced.ts`), a result asked
- * of shares whose purchase is not on file 409 `cost_basis_unknown` (`taxLots.ts`); anything else
+ * of shares whose purchase is not on file, or of foreign currency held before the first document, 409
+ * `cost_basis_unknown` (`taxLots.ts`; the latter with its `currency`); anything else
  * 500, recorded as a server error (`error:<signature>`, runtimeErrors.ts).
  */
 export function terminalErrorHandler(
@@ -47,10 +48,10 @@ export function terminalErrorHandler(
     if (!res.headersSent) res.status(409).json({ error: msg, code: "series_not_synced", series: err.series });
     return;
   }
-  // A sale of shares whose purchase is not on file: the figure waits for that purchase, said, never recorded.
+  // A sale of shares whose purchase is not on file, or foreign currency used whose cost nobody stated: the figure waits for that purchase, said, never recorded.
   if (err instanceof TaxLotCostUnknownError) {
     console.error(`[api] ${routeErrorSite(req)}: ${msg}`);
-    if (!res.headersSent) res.status(409).json({ error: msg, code: "cost_basis_unknown", account: err.accountName, date: err.date, units: err.units });
+    if (!res.headersSent) res.status(409).json({ error: msg, code: "cost_basis_unknown", account: err.accountName, date: err.date, units: err.units, ...(err instanceof ForeignCashCostUnknownError ? { currency: err.currency } : {}) });
     return;
   }
   if (isClientError(err)) {

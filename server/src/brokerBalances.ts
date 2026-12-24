@@ -19,6 +19,8 @@ import { settleFixOutcomes } from "./conditionTriage/ladder.js";
 import type { BrokerBalancesApplyDetails, BrokerBalancesPayload, BrokerBalanceVerdict } from "nw-tracker-contracts";
 import { brokerCashAccountIdIn } from "./brokerAdapter.js";
 import { chileWallClockAt } from "./chileDate.js";
+import { reportCashOpenings } from "./cashOpeningCondition.js";
+import { recordBrokerStatedCash } from "./cashOpeningBalances.js";
 import { clpCashBalanceClpAt } from "./clpCashAccounts.js";
 import { db } from "./db.js";
 import { currencyMinorDigits, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
@@ -101,6 +103,8 @@ export function applyBrokerBalances(payload: BrokerBalancesPayload, sourceRef: s
     const accountId = brokerCashAccountIdIn(payload.broker, currency);
     const name = (db.prepare(`SELECT name FROM accounts WHERE id = ?`).get(accountId) as { name: string }).name;
     const brokerCash = roundToCurrency(b.cash, currency);
+    // The broker states the cash of an account whose earlier balance no document states: that sizes it (`cashOpeningBalances.ts`).
+    recordBrokerStatedCash(accountId, brokerCash, ymd);
     const ledger = brokerCashLedgerBalance(accountId, currency, ymd);
     const diff = roundToCurrency(ledger - brokerCash, currency);
     const previous =
@@ -143,5 +147,6 @@ export function applyBrokerBalances(payload: BrokerBalancesPayload, sourceRef: s
   }
   // An applied condition-triage fix is confirmed or not by this read (docs/condition-triage-plan.md §4.1).
   settleFixOutcomes();
+  reportCashOpenings([payload.broker]);
   return { broker: payload.broker, verdicts };
 }

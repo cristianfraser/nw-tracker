@@ -478,6 +478,9 @@ const FOREIGN_CASH_GENERIC_CAPITAL_FLOW_KINDS: ReadonlySet<string> = new Set([
   "other",
   "pago_tarjeta",
   "carga_tarjeta",
+  // The balance held before the first document (`cashOpeningBalances.ts`): the capital the account
+  // starts with, at its day's reference rate. No gain, and no deposit a document states.
+  "opening_balance",
 ]);
 
 /**

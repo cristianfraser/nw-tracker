@@ -44,6 +44,7 @@ import { BROKER_SETTLEMENT_WINDOW_DAYS, fintualClpBalanceAccountId, fintualUsdAc
 import { accountsWithEquityTicker, accountsWithEquityTickerAtBroker, equityTickerForAccount } from "./accountEquityTicker.js";
 import { SAVINGS_EARNINGS_FLOW_KIND } from "./cashAccountInterest.js";
 import { claimLedgerRows, type LedgerCandidate } from "./matching/ledgerClaims.js";
+import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
 import { signedNativeDeltaForAccountMovement, transferFromLegUnits, transferToLegUnits } from "./movementTransfer.js";
 import { HOLDING_SHARES_EPS, stampBrokerListCompared, stockUnitsAtBroker } from "./brokerHoldings.js";
 import { recordBrokerListCompare, type BrokerListProblem, type BrokerListedMovement } from "./conditionTriage/brokerListCompares.js";
@@ -183,7 +184,8 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
     .prepare(
       `SELECT id, occurred_on, account_id, from_account_id, to_account_id, ${minorAmountSql("amount_minor", "currency")} AS amount, currency,
               ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, flow_kind, units_delta, counter_units_delta
-       FROM movements WHERE account_id = ? OR from_account_id = ? OR to_account_id = ?
+       FROM movements WHERE (account_id = ? OR from_account_id = ? OR to_account_id = ?)
+         AND COALESCE(flow_kind, '') <> '${FLOW_KIND_OPENING_BALANCE}'
        ORDER BY occurred_on, id`
     )
     .all(wallet, wallet, wallet) as LedgerRow[];

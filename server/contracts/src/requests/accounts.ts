@@ -96,3 +96,14 @@ export const positionOpeningHoldingPutSchema = z.object({
   cost: z.number({ error: "cost must be a number when provided" }).positive("cost must be more than zero").nullish(),
 });
 export type PositionOpeningHoldingPut = z.input<typeof positionOpeningHoldingPutSchema>;
+
+/**
+ * `PUT /api/accounts/:id/opening-balance`: the money a broker cash account held before its first
+ * document, by hand. The day it was bought and the pesos paid for it are optional and come together.
+ */
+export const cashOpeningBalancePutSchema = z.object({
+  amount: z.number({ error: "amount is required" }).positive("amount must be more than zero"),
+  acquired_on: z.iso.date({ error: "acquired_on must be a day (YYYY-MM-DD)" }).nullish(),
+  cost: z.number({ error: "cost must be a number when provided" }).positive("cost must be more than zero").nullish(),
+});
+export type CashOpeningBalancePut = z.input<typeof cashOpeningBalancePutSchema>;

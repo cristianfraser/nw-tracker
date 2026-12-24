@@ -1,4 +1,4 @@
-import type { PositionOpeningHoldingDto } from "nw-tracker-contracts/dto/accounts";
+import type { CashOpeningBalanceDto, PositionOpeningHoldingDto } from "nw-tracker-contracts/dto/accounts";
 import type { AccountHistoryMarks } from "../../components/account/AccountHistoryNotice";
 import { useMemo } from "react";
 import { useParams } from "react-router-dom";
@@ -60,6 +60,8 @@ export type AccountDetailPageData = {
   positionGlance: PositionGlanceDto | null | undefined;
   /** A stock held before its first document (server `opening_holding`): absent on any other account. */
   openingHolding: PositionOpeningHoldingDto | undefined;
+  /** A broker's cash that spent money no document brought in (server `opening_balance`): absent on any other account. */
+  openingBalance: CashOpeningBalanceDto | undefined;
   /** The row's «history missing» / «price history incomplete» days; null when the server states neither. */
   historyMarks: AccountHistoryMarks | null;
   /** The checking page's head (server `checking_glance`): undefined while the bundle is not in, null on any other account. */
@@ -148,6 +150,7 @@ export function useAccountDetailPageData(): AccountDetailPageData {
   const checkingCartolaMonths = detail?.checkingCartolaMonths ?? null;
   const positionGlance = bundleReady ? detail?.position_glance : undefined;
   const openingHolding = bundleReady ? detail?.opening_holding : undefined;
+  const openingBalance = bundleReady ? detail?.opening_balance : undefined;
   const bundleRow = bundleReady ? detail?.dashboard_account_row : null;
   const historyMarks =
     bundleRow?.history_missing_before != null || bundleRow?.price_history_missing_from != null
@@ -227,6 +230,7 @@ export function useAccountDetailPageData(): AccountDetailPageData {
     checkingCartolaMonths,
     positionGlance,
     openingHolding,
+    openingBalance,
     historyMarks,
     checkingGlance,
     deptoGlance,

@@ -190,6 +190,12 @@ export type BrokerNotificationsApplyDetails = {
    * shares a sale proves were held and no purchase states.
    */
   position_openings?: { account_id: number; known_from_day: string | null; implied_units: number | null }[];
+  /**
+   * The broker's cash accounts that spent money no document on file brought in, as they stand after
+   * this send (absent when none): recorded states, never a failure. `implied_amount`: the least the
+   * documents prove was held before, in the account's currency (null once a read or a person states it).
+   */
+  cash_openings?: { account_id: number; currency: string; first_day: string; implied_amount: number | null }[];
 };
 
 /** What the server did with the payload's unclassified mails. */
