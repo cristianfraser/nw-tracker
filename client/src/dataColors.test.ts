@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_PALETTE_RGB } from "nw-tracker-contracts/defaultPalette";
 import { assignVgaColors, dataColorHex, dataFill } from "./dataColors";
 
 const assign = (...lists: string[][]) => assignVgaColors(lists);
@@ -78,5 +79,18 @@ describe("dataColorHex", () => {
   it("reads both stored shapes and refuses the rest", () => {
     expect([dataColorHex("1, 2,255"), dataColorHex("#ABCDEF")]).toEqual(["0102ff", "abcdef"]);
     for (const bad of ["1,2", "1,2,256", "red", ""]) expect(() => dataColorHex(bad)).toThrow("data colour");
+  });
+});
+
+describe("the default palette under the 16 colours", () => {
+  it("draws each net-worth bucket, and the mortgage and the cards, in a colour of its own", () => {
+    for (const slugs of [
+      ["cash_eqs", "liabilities", "real_estate", "inversiones", "brokerage", "retirement"],
+      ["liabilities_mortgage", "liabilities_credit_card"],
+    ]) {
+      const colors = slugs.map((slug) => dataColorHex(DEFAULT_PALETTE_RGB[slug] ?? ""));
+      const paints = assignVgaColors([colors]);
+      expect(new Set(colors.map((c) => paints.get(c)?.line)).size).toBe(slugs.length);
+    }
   });
 });

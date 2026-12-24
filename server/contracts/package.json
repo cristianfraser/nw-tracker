@@ -30,6 +30,11 @@
       "nw-compiled": "./src/formats/*.js",
       "default": "./src/formats/*.ts"
     },
+    "./defaultPalette": {
+      "types": "./src/defaultPalette.ts",
+      "nw-compiled": "./src/defaultPalette.js",
+      "default": "./src/defaultPalette.ts"
+    },
     "./liveInputs": {
       "types": "./src/liveInputs.ts",
       "nw-compiled": "./src/liveInputs.js",

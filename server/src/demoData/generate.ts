@@ -29,6 +29,7 @@ import { setExpenseCategoryRule } from "../expenseCategoryRules.js";
 import { readFileSync } from "node:fs";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "../db.js";
+import { assignDefaultAccountColor } from "../defaultColors.js";
 import { insertMovement } from "../movementWrites.js";
 import { recordBankListingFacts } from "../movementListingFacts.js";
 import { createPanelAccount } from "../createPanelAccount.js";
@@ -154,11 +155,13 @@ function ensureAssetGroup(slug: string, label: string, parentSlug: string): numb
 const DEMO_AFC_SERIES_KEY = "demo_afc";
 
 function createAccount(groupId: number, name: string, opts: { key?: string; ticker?: string; series?: string } = {}): number {
-  return Number(
+  const id = Number(
     db
       .prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key, equity_ticker, fund_series_key) VALUES (?, ?, ?, ?, ?, ?)`)
       .run(groupId, name, opts.key ?? `demo:${name}`, opts.key ?? null, opts.ticker ?? null, opts.series ?? null).lastInsertRowid
   );
+  assignDefaultAccountColor(db, id);
+  return id;
 }
 
 function createAccounts(person: Person): Map<Acct, number> {

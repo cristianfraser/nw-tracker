@@ -2,6 +2,7 @@ import { GROUP_TAB_DEP_TOTAL, GROUP_TAB_VAL_TOTAL } from "./groupTabAggregation"
 import type { AssetGroupSlug, TimeseriesAccountLine } from "./types";
 import { deriveColor, entityCss, parseCssRgb, seriesColor, seriesTotalColor } from "./chartTheme";
 import { dataFill } from "./dataColors";
+import { defaultPaletteHex } from "nw-tracker-contracts/defaultPalette";
 
 export function parseRgbTriplet(raw: string | null | undefined): [number, number, number] | null {
   if (!raw?.trim()) return null;
@@ -155,24 +156,28 @@ const GROUP_TAB_ACCOUNT_COLORS = [
   seriesColor("cat-6", "#fda4af"),
 ];
 
-/** A bucket's colour while the server sends none: its token, and the same colour on every chart. */
+/**
+ * A bucket's colour on a surface that colours by slug and gets none from the server (the P/L and
+ * deposits charts by bucket): its token over the default palette's, the colour a new install
+ * stores for that group. Where the server sends a group's `color_rgb`, that one is painted.
+ */
 const BUCKET_STROKE: Record<string, string> = {
-  real_estate: seriesColor("real-estate", "#ec4899"),
-  retirement: seriesColor("retirement", "#22c55e"),
-  brokerage: seriesColor("brokerage", "#3b82f6"),
-  inversiones: seriesColor("invested", "#94a3b8"),
-  cash_eqs: seriesColor("cash", "#8b5cf6"),
-  cash_savings: seriesColor("cash", "#8b5cf6"),
-  crypto: seriesColor("crypto", "#eab308"),
-  liabilities: seriesColor("liabilities", "#64748b"),
+  real_estate: seriesColor("real-estate", defaultPaletteHex("real_estate")),
+  retirement: seriesColor("retirement", defaultPaletteHex("retirement")),
+  brokerage: seriesColor("brokerage", defaultPaletteHex("brokerage")),
+  inversiones: seriesColor("invested", defaultPaletteHex("inversiones")),
+  cash_eqs: seriesColor("cash", defaultPaletteHex("cash_eqs")),
+  cash_savings: seriesColor("cash", defaultPaletteHex("cash_eqs")),
+  crypto: seriesColor("crypto", defaultPaletteHex("brokerage_crypto")),
+  liabilities: seriesColor("liabilities", defaultPaletteHex("liabilities")),
   /** Overview line keys (not always same string as allocation slug). */
-  cash: seriesColor("cash", "#8b5cf6"),
+  cash: seriesColor("cash", defaultPaletteHex("cash_eqs")),
   total_nw: seriesTotalColor("#e2e8f0"),
   /** Dashboard overview derived lines (see `getDashboardValuationTimeseries`). */
-  invested: seriesColor("invested", "#f59e0b"),
+  invested: seriesColor("invested", defaultPaletteHex("inversiones")),
   /** Liabilities-tab synthetic lines */
-  all_available: seriesColor("cash", "#2dd4bf"),
-  available: seriesColor("cat-1", "#5eead4"),
+  all_available: seriesColor("cash", defaultPaletteHex("liabilities_ref_disponible_total")),
+  available: seriesColor("cat-1", defaultPaletteHex("liabilities_ref_disponible")),
 };
 
 function bucketStroke(slug: string): string {

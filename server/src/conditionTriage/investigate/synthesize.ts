@@ -14,6 +14,7 @@ import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { brokerCashAccountIdIn } from "../../brokerAdapter.js";
 import { brokerHoldingConditionKey, stockUnitsAtBroker } from "../../brokerHoldings.js";
 import { db } from "../../db.js";
+import { assignDefaultAccountColor } from "../../defaultColors.js";
 import { stream, type Rng } from "../../demoData/rng.js";
 import { equityBrokerHoldings } from "../../equityBrokerHoldings.js";
 import { insertMovement } from "../../movementWrites.js";
@@ -80,13 +81,15 @@ function groupId(slug: string): number {
 }
 
 export function plantAccount(slug: string, name: string, ticker: string | null): number {
-  return Number(
+  const id = Number(
     db
       .prepare(
         `INSERT INTO accounts (asset_group_id, name, exclude_from_group_totals, created_at, import_key, equity_ticker) VALUES (?, ?, 0, datetime('now'), ?, ?)`
       )
       .run(groupId(slug), `${SYNTH} ${name}`, `triage:synthetic|${name}`, ticker).lastInsertRowid
   );
+  assignDefaultAccountColor(db, id);
+  return id;
 }
 
 /** An invented ticker no account of the synthetic person holds, and not the real one. */

@@ -1,4 +1,6 @@
+import { DEFAULT_NEUTRAL_RGB } from "nw-tracker-contracts/defaultPalette";
 import { db } from "./db.js";
+import { portfolioGroupFamilyRgb, prettyRgbTripletForAccountId } from "./defaultColors.js";
 import { dbStateMemo } from "./dbStateMemo.js";
 import { latestValuationRowOnOrBeforeChileToday } from "./valuationLatest.js";
 
@@ -51,11 +53,6 @@ export function averageRgbTriplets(triplets: string[]): string | null {
   return `${Math.round(r / n)},${Math.round(g / n)},${Math.round(b / n)}`;
 }
 
-/** Stable pleasant RGB for new accounts without an explicit color. */
-export function prettyRgbTripletForAccountId(accountId: number): string {
-  return `${72 + ((accountId * 73) % 156)},${72 + ((accountId * 47) % 156)},${72 + ((accountId * 91) % 156)}`;
-}
-
 /**
  * A tracked place's colour (its bills on the calendar): its property account's when it is owned,
  * else a stable one of its own.
@@ -94,7 +91,13 @@ const groupItemsStmt = db.prepare(
    ORDER BY sort_order, id`
 );
 
-const FALLBACK_GROUP_COLOR = "148,163,184";
+/**
+ * A group with no colour of its own and no member to take one from: its place's palette colour
+ * (a bucket emptied on a database whose owner cleared its colour), the neutral for a page node.
+ */
+function memberlessGroupColorRgb(groupId: number): string {
+  return portfolioGroupFamilyRgb(db, groupId) ?? DEFAULT_NEUTRAL_RGB;
+}
 
 function accountBalanceClp(accountId: number): number {
   const row = latestValuationRowOnOrBeforeChileToday(accountId);
@@ -152,17 +155,17 @@ function groupColorFromLargestBalanceChild(groupId: number, visiting: Set<number
     }
   }
 
-  return bestColor ?? FALLBACK_GROUP_COLOR;
+  return bestColor ?? memberlessGroupColorRgb(groupId);
 }
 
 function resolvePortfolioGroupColorRgbInner(groupId: number, visiting: Set<number>): string {
-  if (visiting.has(groupId)) return FALLBACK_GROUP_COLOR;
+  if (visiting.has(groupId)) return memberlessGroupColorRgb(groupId);
   visiting.add(groupId);
 
   const group = db
     .prepare(`SELECT id, slug, color_rgb FROM portfolio_groups WHERE id = ?`)
     .get(groupId) as PortfolioGroupRow | undefined;
-  if (!group) return FALLBACK_GROUP_COLOR;
+  if (!group) throw new Error(`portfolio group ${groupId} does not exist`);
 
   if (group.color_rgb) return group.color_rgb;
 

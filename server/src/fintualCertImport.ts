@@ -13,6 +13,7 @@ import { BROKER_SETTLEMENT_WINDOW_DAYS } from "./brokerAdapter.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
+import { assignDefaultAccountColor } from "./defaultColors.js";
 import { insertMovement } from "./movementWrites.js";
 import type { FundAccountTransactionsApplyDetails, FundAccountTransactionsPayload } from "nw-tracker-contracts";
 import { placeAccount } from "./accountPlacement.js";
@@ -76,7 +77,9 @@ function writeFintualCertV2Account(importNotes: string): number {
       "INSERT INTO accounts (asset_group_id, name, notes, import_key, exclude_from_group_totals, equity_ticker, fund_series_key) VALUES (?, ?, ?, ?, ?, ?, ?)"
     )
     .run(bucketId, displayName, importNotes, importNotes, exclude, null, fundSeriesKey);
-  return Number(r.lastInsertRowid);
+  const id = Number(r.lastInsertRowid);
+  assignDefaultAccountColor(db, id);
+  return id;
 }
 
 function ensureAllFintualCertV2Accounts(): Record<string, number> {

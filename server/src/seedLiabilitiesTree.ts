@@ -1,11 +1,12 @@
+import { DEFAULT_PALETTE_RGB } from "nw-tracker-contracts/defaultPalette";
 import { db } from "./db.js";
 
 import { accountsWithRole } from "./accountRoles.js";
 import { listCreditCardMasterAccountIdsInNavOrder } from "./creditCardTree.js";
 
 const upsertGroup = db.prepare(`
-  INSERT INTO liability_groups (parent_id, slug, label, sort_order, label_i18n_key, route_path, liability_kind)
-  VALUES (@parent_id, @slug, @label, @sort_order, @label_i18n_key, @route_path, @liability_kind)
+  INSERT INTO liability_groups (parent_id, slug, label, sort_order, label_i18n_key, route_path, liability_kind, color_rgb)
+  VALUES (@parent_id, @slug, @label, @sort_order, @label_i18n_key, @route_path, @liability_kind, @color_rgb)
   ON CONFLICT(slug) DO NOTHING
 `);
 
@@ -52,6 +53,7 @@ export function seedLiabilitiesTree(): void {
       label_i18n_key: "liabilities.creditCard",
       route_path: "/liabilities/credit-card",
       liability_kind: "credit_card",
+      color_rgb: DEFAULT_PALETTE_RGB.liabilities_credit_card ?? null,
     });
     upsertGroup.run({
       parent_id: null,
@@ -61,6 +63,7 @@ export function seedLiabilitiesTree(): void {
       label_i18n_key: "liabilities.mortgage",
       route_path: "/liabilities/mortgage",
       liability_kind: "mortgage",
+      color_rgb: DEFAULT_PALETTE_RGB.liabilities_mortgage ?? null,
     });
 
     const ccGroupId = (groupIdBySlug.get("liabilities_credit_card") as { id: number }).id;
