@@ -30,6 +30,7 @@ import type {
 import { db } from "./db.js";
 import { allAccountsFlowRows, type FlowsApiRow } from "./flowsApi.js";
 import { isLedgerAnchorRow } from "./bankRowFacts.js";
+import { FLOW_KIND_HISTORY_GAP } from "./movementFlowType.js";
 import { convertFlow } from "./rates.js";
 import { listForeignCheckingAccountIds } from "./checkingCartolaLoaders.js";
 import { lineAmount, lineConvertedForWire } from "./lineMoney.js";
@@ -338,7 +339,7 @@ export function latestMovementRowsKeyed(
 /**
  * The ledger movements «Últimos movimientos» may list: every movement of every account, a transfer
  * once from its origin (`allAccountsFlowRows`), less the rows that are no money moving — a cash
- * ledger's opening anchor, and a mortgage cuota's or prepago's ledger legs (`loan_payments`: the
+ * ledger's opening anchor, a history gap's balancing entry, and a mortgage cuota's or prepago's ledger legs (`loan_payments`: the
  * loan's balance and the property's equity mark; the cash left as the card or checking line that
  * paid it, listed as an expense).
  */
@@ -346,7 +347,7 @@ export function listedLedgerMovements(): FlowsApiRow[] {
   const loanLegs = new Set(
     (db.prepare(`SELECT movement_id FROM loan_payments`).all() as { movement_id: number }[]).map((r) => r.movement_id)
   );
-  return allAccountsFlowRows().filter((r) => !loanLegs.has(r.id) && !isLedgerAnchorRow(r.id));
+  return allAccountsFlowRows().filter((r) => !loanLegs.has(r.id) && !isLedgerAnchorRow(r.id) && r.flow_kind !== FLOW_KIND_HISTORY_GAP);
 }
 
 /** The kinds where money came back to an own account from something sold: a neutral row drawn green. */

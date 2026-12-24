@@ -36,6 +36,7 @@ const coverage: ImportSyncDocumentCoverageResponse = {
     { year: 2031, month_indexes: [0, 1], columns: [{ counted: 2, imported: 2 }, { counted: 2, imported: 1 }], columns_counted: 2, columns_complete: 1, incomplete_columns: [1] },
     { year: 2030, month_indexes: [2], columns: [{ counted: 1, imported: 1 }, null], columns_counted: 1, columns_complete: 1, incomplete_columns: [] },
   ],
+  history_gaps: [],
 };
 
 function render(data: ImportSyncDocumentCoverageResponse | undefined) {
@@ -74,7 +75,7 @@ describe("AvailableDocumentsTable", () => {
   });
 
   it("says so when no account has monthly documents", () => {
-    const html = render({ months: [], accounts: [], cells: [], years: [] });
+    const html = render({ months: [], accounts: [], cells: [], years: [], history_gaps: [] });
     expect(html).not.toContain("aria-expanded");
     expect(html).toContain("<p");
   });

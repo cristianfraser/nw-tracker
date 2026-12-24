@@ -1443,6 +1443,7 @@
       "legendFileOnly": "file on disk, not imported",
       "legendMissing": "missing",
       "legendNotDue": "month in progress, not due yet",
+      "historyGap": "{{account}}: {{month}} statement missing. History gap from {{from}} to {{to}} (net change {{net}}): the statements of {{firstMonth}} to {{lastMonth}} would fill it",
       "notDue": "{{account}}: {{month}} is in progress, its document is not due yet",
       "fileNotImported": "{{account}}: {{month}} file on disk, not imported"
     },
@@ -1899,7 +1900,8 @@
           "trade": "trades",
           "dividend": "dividends",
           "other": "third parties",
-          "fee": "fees"
+          "fee": "fees",
+          "history_gap": "missing history"
         },
         "hideOwn": "hide transfers between my accounts",
         "hidden": "{{count}} hidden · net {{net}}",
@@ -1920,8 +1922,11 @@
           "conversion": "Currency exchange",
           "buy": "Buy",
           "sell": "Sell",
-          "dividend": "Dividend"
+          "dividend": "Dividend",
+          "historyGap": "Missing history"
         },
+        "historyGap": "no statement between {{from}} and {{to}} (net change {{net}})",
+        "historyGapInfo": "The bank printed {{before}} before these days and {{after}} after them. Their movements are not on file; this row carries the part of the difference no movement on file explains. Importing the missing statements replaces it.",
         "units": "{{units}} units"
       }
     },
@@ -2465,7 +2470,8 @@
         "pago_tarjeta": "Card payment",
         "carga_tarjeta": "Top-up from card",
         "afp_fund_switch": "Pension fund switch",
-        "stock_split": "Stock split"
+        "stock_split": "Stock split",
+        "history_gap": "Missing history"
       },
       "named": {
         "deposit": "Deposit {{currency}}",

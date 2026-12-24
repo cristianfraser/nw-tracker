@@ -55,7 +55,7 @@ function documentSpans(accountId: number, dbHandle: Database): { first: string; 
  * The last day any bank document of the account settles, null when it has none: through it, nothing is
  * written from other evidence. A listing's read day is not settled, so a payment made that day after the
  * read is written at once and a later listing confirms it. Days before the answer may still be unknown (a
- * missing cartola), but the documents after such a hole already state the balance it must lead to.
+ * missing cartola): those are a history gap (`bankHistoryGaps.ts`), whose days no document covers.
  */
 export function bankDocumentsSettledThrough(accountId: number, dbHandle: Database = db): string | null {
   return documentSpans(accountId, dbHandle).reduce<string | null>(

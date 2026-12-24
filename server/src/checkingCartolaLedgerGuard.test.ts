@@ -16,6 +16,7 @@ import { cartolaListingFacts } from "./movementListingFacts.js";
 import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 import { agreeingCartolaBalances } from "./test/cartolaFixtureBalances.js";
 import { rolledBack } from "./ingestReceiver.js";
+import { openBankHistoryGaps } from "./bankHistoryGaps.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { CHECKING_LEDGER_CONTRADICTED, CheckingLedgerContradictedError, guardCheckingLedgerWrite } from "./checkingLedgerWriteGuard.js";
 import { supersedeImportedCheckingRowsForTransfer } from "./checkingTransferLegReconcile.js";
@@ -160,8 +161,21 @@ describe("the cartola ledger guard", () => {
     expect(rows(account)).toEqual(before);
   }));
 
-  it("an opening the ledger does not reach (a movement missing before the month, a month with no cartola) is refused with expected and found", inRollback(() => {
+  it("an opening the ledger does not reach from the month before (a movement missing or extra) is refused with expected and found", inRollback(() => {
     const account = createAccount("opening");
+    run(account, [JAN()]);
+    const before = rows(account);
+    const [log] = run(account, [cartola("1807-02", "1807-02 cartola.xlsx", 135_000, FEB_MOVES())]);
+    expect(log!.status).toBe("refused");
+    expect(log!.problems).toEqual([
+      "the ledger at 1807-01-31 reads 130000 CLP but the cartola's opening balance is 135000 CLP (ledger − cartola = -5000) — a movement before the month is missing or extra; nothing of this cartola was written",
+    ]);
+    expect(rows(account)).toEqual(before);
+    expect(record(account, "1807-02")).toBeUndefined();
+  }));
+
+  it("a month with no cartola is a history gap: the next cartola imports, and what the daily listing lacks is the gap's entry", inRollback(() => {
+    const account = createAccount("opening-gap");
     run(account, [JAN()]);
     // February has no cartola on file, and its daily listing lacks «Compra C».
     importCheckingPartialMovements(
@@ -169,14 +183,9 @@ describe("the cartola ledger guard", () => {
       FEB_MOVES().filter((m) => m.amount_clp !== -5_000).map((m) => ({ occurred_on: m.occurred_on, amount_clp: m.amount_clp, description: m.description, document_no: "" })),
       READ_AFTER_ROWS
     );
-    const before = rows(account);
     const [log] = run(account, [MAR()]);
-    expect(log!.status).toBe("refused");
-    expect(log!.problems).toEqual([
-      "the ledger at 1807-02-28 reads 127000 CLP but the cartola's opening balance is 122000 CLP (ledger − cartola = 5000) — a movement before the month is missing or extra; nothing of this cartola was written",
-    ]);
-    expect(rows(account)).toEqual(before);
-    expect(record(account, "1807-03")).toBeUndefined();
+    expect(log!.status).toBe("imported");
+    expect(openBankHistoryGaps(account)).toMatchObject([{ first_missing_month: "1807-02", last_missing_month: "1807-02", net: -8_000, unexplained: -5_000 }]);
   }));
 
   it("one bad cartola of a payload of two: the good one imports, the bad one is refused and reported", inRollback(() => {

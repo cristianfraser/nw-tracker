@@ -17,7 +17,7 @@
  * (`accountValueAt`).
  */
 import { conversionRate } from "./conversionRate.js";
-import { flowTypeSearchText } from "./movementFlowType.js";
+import { FLOW_KIND_HISTORY_GAP, flowTypeSearchText } from "./movementFlowType.js";
 import {
   addCalendarMonths,
   addDaysIso,
@@ -62,6 +62,7 @@ import {
   type MovementTransferRow,
 } from "./movementTransfer.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
+import { openBankHistoryGaps } from "./bankHistoryGaps.js";
 import { db } from "./db.js";
 
 /**
@@ -97,6 +98,7 @@ const KIND_ORDER: readonly CheckingStatementRowKind[] = [
   "dividend",
   "other",
   "fee",
+  "history_gap",
 ];
 
 /** A statement page reads whole months, newest first, until it holds at least this many rows. */
@@ -126,6 +128,7 @@ const postingsStmt = db.prepare(
 );
 
 function rowKind(r: FlowsApiRow, incomeIds: ReadonlySet<number>): CheckingStatementRowKind {
+  if (r.flow_kind === FLOW_KIND_HISTORY_GAP) return "history_gap";
   if (r.flow_kind === "cash_fee") return "fee";
   if (r.counterpart_account_id != null && r.from_account_id != null) {
     if (r.flow_kind === "stock_buy" || r.flow_kind === "stock_sell" || isOptionFlowKind(r.flow_kind)) return "trade";
@@ -222,6 +225,7 @@ function loadLedger(accountId: number, withNames = true): Ledger {
     ? { counterparties: transferCounterpartiesByMovementSide(), nameContext: loadDisplayNameContext([]) }
     : null;
 
+  const gaps = new Map(openBankHistoryGaps(accountId).flatMap((g) => (g.movement_id == null ? [] : [[g.movement_id, g] as const])));
   let balance = 0;
   let opening: Ledger["opening"] = null;
   const rows: LedgerRow[] = [];
@@ -245,7 +249,9 @@ function loadLedger(accountId: number, withNames = true): Ledger {
     const posted = postedOn.get(r.id);
     let vendor: CheckingStatementVendorDto | null = null;
     let party: CheckingStatementRowDto["party"] = null;
-    if (!transfer && names != null) {
+    const gap = kind === "history_gap" ? gaps.get(r.id) : null;
+    if (kind === "history_gap" && gap == null) throw new Error(`checking statement: movement ${r.id} is a history gap's entry and no open gap names it`);
+    if (!transfer && names != null && gap == null) {
       const { counterparties, nameContext } = names;
       const merchant = movementDescription(r.id);
       const counterparty = counterparties.get(`${r.id}|${accountId}`);
@@ -278,6 +284,9 @@ function loadLedger(accountId: number, withNames = true): Ledger {
         forward_posted: r.forward_posted,
         kind,
         income_kind: kind === "income" ? (income?.income_kind_by_movement_id[r.id] ?? null) : null,
+        history_gap: gap
+          ? { from_day: gap.from_day, to_day: gap.to_day, balance_before: gap.balance_before, balance_after: gap.balance_after, net: gap.net }
+          : null,
         trade_side: kind === "trade" ? tradeSide(r.flow_kind) : null,
         vendor,
         party,
@@ -542,6 +551,8 @@ export function buildCheckingStatement(accountId: number, query: CheckingStateme
     let moneyIn = 0;
     let moneyOut = 0;
     for (const r of all) {
+      // A history gap's entry is no money in or out: its row states the net.
+      if (r.row.kind === "history_gap") continue;
       if (r.row.amount > 0) moneyIn = addStoredIn(moneyIn, r.row.amount, ledger.currency);
       else moneyOut = addStoredIn(moneyOut, -r.row.amount, ledger.currency);
     }

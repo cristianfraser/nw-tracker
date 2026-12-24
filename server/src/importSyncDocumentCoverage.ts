@@ -13,7 +13,8 @@ import { cardNavRetired } from "./cards/lifecycle.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
 
 import type { ImportSyncDocumentAccount } from "./importSyncDocumentTypes.js";
-import type { ImportSyncDocumentRef } from "nw-tracker-contracts/dto/sync";
+import type { ImportSyncDocumentHistoryGap, ImportSyncDocumentRef } from "nw-tracker-contracts/dto/sync";
+import { openBankHistoryGaps } from "./bankHistoryGaps.js";
 
 export type {
   CcStatementCoverageCurrency,
@@ -45,6 +46,8 @@ export type ImportSyncDocumentCell = {
   /** Cartola for this month has no imported movements (○ marker). */
   file_sin_movimientos?: boolean;
   state: ImportSyncDocumentCellState;
+  /** A missing month inside a history gap: its index into the payload's `history_gaps`. */
+  history_gap?: number;
 };
 
 /**
@@ -78,6 +81,8 @@ export type ImportSyncDocumentCoveragePayload = {
   cells: ImportSyncDocumentCell[][];
   /** The matrix by year, newest first (the page shows a line per year). */
   years: ImportSyncDocumentYear[];
+  /** The open history gaps of the cartola columns (`bankHistoryGaps.ts`): what a missing month's cell points at. */
+  history_gaps: ImportSyncDocumentHistoryGap[];
 };
 
 /**
@@ -245,5 +250,28 @@ export function buildImportSyncDocumentCoveragePayload(
     rawCells,
     currentYm
   );
-  return { months: monthList, accounts, cells, years };
+  // A missing month between two cartolas on file is a history gap: its cell says what would fill it.
+  const history_gaps: ImportSyncDocumentHistoryGap[] = [];
+  accounts.forEach((acc, column) => {
+    if (acc.document_kind === "cc_statement") return;
+    for (const g of openBankHistoryGaps(acc.account_id)) {
+      const index = history_gaps.length;
+      history_gaps.push({
+        column,
+        first_missing_month: g.first_missing_month,
+        last_missing_month: g.last_missing_month,
+        from_day: g.from_day,
+        to_day: g.to_day,
+        balance_before: g.balance_before,
+        balance_after: g.balance_after,
+        net: g.net,
+        currency: g.currency,
+      });
+      monthList.forEach((ym, row) => {
+        const cell = cells[row]![column]!;
+        if (ym >= g.first_missing_month && ym <= g.last_missing_month && cell.state === "missing") cell.history_gap = index;
+      });
+    }
+  });
+  return { months: monthList, accounts, cells, years, history_gaps };
 }

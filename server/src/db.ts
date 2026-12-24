@@ -14,6 +14,7 @@ import { runTermDepositReceipts472 } from "./migrationHooks/termDepositReceipts4
 import { runLoanCuotaLinks475 } from "./migrationHooks/loanCuotaLinks475.js";
 import { runUnemploymentFundProvisionalFees469 } from "./migrationHooks/unemploymentFundProvisionalFees469.js";
 import { installChartReferenceLineTriggers } from "./migrationHooks/chartReferenceLineTriggers.js";
+import { reinstallMovementFlowInsertTrigger } from "./migrationHooks/movementFlowTrigger.js";
 import {
   SCHEMA_BASELINE_APPLIED_MIGRATIONS,
   SCHEMA_BASELINE_LAST_MIGRATION,
@@ -165,6 +166,8 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "471_chart_reference_lines.sql": installChartReferenceLineTriggers,
   "472_term_deposit_receipts.sql": runTermDepositReceipts472,
   "475_loan_cuota_links.sql": runLoanCuotaLinks475,
+  // The `history_gap` flow kind joined the trigger's kind map.
+  "480_bank_history_gaps.sql": (dbi) => void reinstallMovementFlowInsertTrigger(dbi, "migration 480"),
 };
 
 /**

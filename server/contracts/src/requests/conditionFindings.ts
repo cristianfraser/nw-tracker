@@ -68,6 +68,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "late-document-check", tier: "rules" },
   { prefix: "negative-units:", tier: "rules" },
   { prefix: "checking-anchor:", tier: "rules" },
+  { prefix: "history-gaps:", tier: "none", reason: "missing history is expected, not a fault: only the missing statements fill it, and the message names the months" },
   { prefix: "foreign-keys", tier: "rules" },
   { prefix: "flow-evidence", tier: "rules" },
   { prefix: "card-history:", tier: "rules" },

@@ -530,7 +530,9 @@ export type CheckingStatementRowKind =
   /** A dividend paid into this cash by a holding's account. */
   | "dividend"
   /** A transfer between own accounts in two currencies (`counter` carries the other side). */
-  | "conversion";
+  | "conversion"
+  /** No movement: the balancing entry of months with no bank statement (`history_gap` carries them). */
+  | "history_gap";
 
 /** The statement's filter chips (`kind` query parameter): every row kind. */
 export type CheckingStatementKindFilter = CheckingStatementRowKind;
@@ -577,6 +579,12 @@ export interface CheckingStatementRowDto {
    * four below. Null on every other row.
    */
   counter: { amount: number; currency: string; rate: number } | null;
+  /**
+   * A history gap's entry (server `bankHistoryGaps.ts`): the days no statement on file answers for,
+   * the balance the bank printed before and after them, and their difference. The row's `amount` is
+   * the part of `net` no movement on file explains. Null on every other row.
+   */
+  history_gap: { from_day: string; to_day: string; balance_before: number; balance_after: number; net: number } | null;
   /** A trade's side, from the movement's kind; null on every other row. */
   trade_side: "buy" | "sell" | null;
   /** A trade's units (shares, contracts, coins), unsigned; null on every other row. */

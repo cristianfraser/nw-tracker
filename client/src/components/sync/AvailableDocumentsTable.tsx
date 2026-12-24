@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { apiHref } from "../../api";
+import { formatMoney } from "../../format";
 import { formatMonthShortLabel } from "../../formatDateLabel";
 import { useTranslation } from "../../i18n";
 import type {
@@ -8,6 +9,7 @@ import type {
   ImportSyncDocumentCell,
   ImportSyncDocumentCellState,
   ImportSyncDocumentCoverageResponse,
+  ImportSyncDocumentHistoryGap,
   ImportSyncDocumentYear,
 } from "../../types";
 import { cn } from "../../cn";
@@ -83,6 +85,7 @@ function cellLabel(state: ShownState, imported: boolean, account: string, month:
 function CoverageCell({
   acc,
   cell,
+  gap,
   month,
   className,
   onOpen,
@@ -90,6 +93,8 @@ function CoverageCell({
 }: {
   acc: ImportSyncDocumentAccount;
   cell: ImportSyncDocumentCell;
+  /** The history gap a missing month belongs to (the server's `history_gap` of the cell). */
+  gap: ImportSyncDocumentHistoryGap | null;
   month: string;
   className?: string;
   onOpen: OpenDocument;
@@ -99,7 +104,18 @@ function CoverageCell({
   // is nothing to have or to miss: an empty cell.
   if (cell.state === "before_first" || cell.state === "after_last") return <td className={cn(styles.cell, className)} />;
   const name = columnName(acc);
-  const label = cellLabel(cell.state, cell.imported, name, month, t);
+  const label =
+    gap != null
+      ? t("importSync.docs.historyGap", {
+          account: name,
+          month,
+          from: gap.from_day,
+          to: gap.to_day,
+          net: formatMoney({ value: gap.net, currency: gap.currency }),
+          firstMonth: gap.first_missing_month,
+          lastMonth: gap.last_missing_month,
+        })
+      : cellLabel(cell.state, cell.imported, name, month, t);
   const doc = cell.document;
   return (
     <td className={cn(styles.cell, className)}>
@@ -193,6 +209,7 @@ function YearMatrix({
   t: T;
 }) {
   const { months, accounts, cells } = data;
+  const gapOf = (cell: ImportSyncDocumentCell) => (cell.history_gap == null ? null : (data.history_gaps[cell.history_gap] ?? null));
   return (
     <table className={styles.matrix}>
       <YearHeader columns={columns} t={t} />
@@ -204,6 +221,7 @@ function YearMatrix({
               key={accountIndex}
               acc={accounts[accountIndex]!}
               cell={cells[monthIdx]![accountIndex]!}
+              gap={gapOf(cells[monthIdx]![accountIndex]!)}
               month={ym}
               className={className}
               onOpen={onOpen}

@@ -158,6 +158,7 @@ function BalanceStrip({
 
 /** What a row is, the word it opens with; null on a fee (the bank's own name says it). */
 function rowTypeLabel(row: CheckingStatementRowDto, t: (key: string) => string): string | null {
+  if (row.kind === "history_gap") return t("accountDetail.checking.statement.type.historyGap");
   if (row.kind === "card_payment") return t("accountDetail.checking.statement.type.cardPayment");
   if (row.kind === "fee") return null;
   if (row.kind === "conversion") return t("accountDetail.checking.statement.type.conversion");
@@ -188,9 +189,19 @@ const NO_VENDOR: ExpenseVendorLinks = {};
  * A row's ⓘ card: the bank's own text and the transfer mail behind it (a bank movement), and the day
  * the bank posted it when that is not the movement's day. Null when there is nothing to add.
  */
-function RowInfo({ row }: { row: CheckingStatementRowDto }) {
+function RowInfo({ row, currency }: { row: CheckingStatementRowDto; currency: string }) {
   const { t } = useTranslation();
   const blocks = useExpenseVendorInfo(row.vendor ?? NO_VENDOR);
+  if (row.history_gap) {
+    blocks.push(
+      <div key="gap" className="muted">
+        {t("accountDetail.checking.statement.historyGapInfo", {
+          before: plain(row.history_gap.balance_before, currency),
+          after: plain(row.history_gap.balance_after, currency),
+        })}
+      </div>
+    );
+  }
   if (row.posted_on) {
     blocks.push(
       <div key="posted" className="muted">
@@ -214,7 +225,7 @@ function RowInfo({ row }: { row: CheckingStatementRowDto }) {
  * («Retiro · Cajero automático»). Everything else (the bank's text, the mail, the posting day) is in
  * the row's ⓘ.
  */
-function RowText({ row }: { row: CheckingStatementRowDto }) {
+function RowText({ row, currency }: { row: CheckingStatementRowDto; currency: string }) {
   const { t } = useTranslation();
   const linkLabel = useExpenseVendorLinkLabel(row.vendor ?? NO_VENDOR);
   const type = rowTypeLabel(row, t);
@@ -234,6 +245,17 @@ function RowText({ row }: { row: CheckingStatementRowDto }) {
           </span>
           <span className={party.own ? styles.counterpart : styles.party}>{party.label}</span>
         </>
+      ) : row.history_gap ? (
+        <>
+          <span className={styles.dot}>{"\u00b7"}</span>
+          <span className={styles.text}>
+            {t("accountDetail.checking.statement.historyGap", {
+              from: row.history_gap.from_day,
+              to: row.history_gap.to_day,
+              net: signed(row.history_gap.net, currency),
+            })}
+          </span>
+        </>
       ) : row.vendor ? (
         <>
           {type ? <span className={styles.dot}>{"\u00b7"}</span> : null}
@@ -250,7 +272,7 @@ function RowText({ row }: { row: CheckingStatementRowDto }) {
       ) : null}
       {/* A wide list only: a narrow one carries it on the type's line. */}
       {side ? <span className={cn("mono", styles.side, styles.sideWide)}>{side}</span> : null}
-      <RowInfo row={row} />
+      <RowInfo row={row} currency={currency} />
       {row.forward_posted ? <span className={styles.tag}>{t("accountDetail.checking.statement.forwardPosted")}</span> : null}
     </>
   );
@@ -355,7 +377,7 @@ function MonthSection({
                 {side ? <span className={cn("mono", styles.side)}>{side}</span> : null}
               </span>
               <span className={styles.what}>
-                <RowText row={row} />
+                <RowText row={row} currency={currency} />
               </span>
               <span className={cn("mono", styles.amount, row.amount > 0 && styles.in)}>{signed(row.amount, currency)}</span>
               <span className={cn("mono", styles.balance)}>{plain(row.balance_after, currency)}</span>

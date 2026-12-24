@@ -10,6 +10,7 @@ import { checkingMovementBalanceClpAt, checkingTimelineMonthKeys, sumClpThroughB
 import { checkingAccountId } from "./checkingCartolaImport.js";
 import { lastChileBankDayOfMonth } from "./checkingCartolaMonthBounds.js";
 import { db } from "./db.js";
+import { openBankHistoryGaps } from "./bankHistoryGaps.js";
 import { createImportedAccount } from "./importedAccounts.js";
 import { receiveIngest } from "./ingestHandlers.js";
 import { rolledBack } from "./ingestReceiver.js";
@@ -312,19 +313,21 @@ describe("a receipt with no debit on file", () => {
     ).toEqual([{ id: movementId }]);
   }));
 
-  it("waits in a hole between cartolas; the missing one brings the debit and every later one still agrees", inRollback(() => {
+  it("is written inside a history gap, counted in its net; the missing cartola confirms it and every later one still agrees", inRollback(() => {
     const a = account("demand_deposit");
     expect(statement(a, "2026-07", "2026-06-30", "2026-07-31", 1_000, [["2026-07-10", 500]])).toEqual(["imported"]);
-    // August is missing: what came in went out to the card.
+    // August is missing: what came in went out to the card, so the gap's net is zero.
     expect(statement(a, "2026-09", "2026-08-31", "2026-09-30", 1_500, [["2026-09-10", 200]])).toEqual(["imported"]);
-    waits(a, PAID_ON);
+    expect(openBankHistoryGaps(a.id)).toMatchObject([{ first_missing_month: "2026-08", net: 0, unexplained: 0 }]);
+    const written = receive(a, PAID_ON);
+    expect(written).toMatchObject({ status: "synthesized", retry: false });
+    // The bank's balances around the gap already hold the payment: the entry is what else moved.
+    expect(openBankHistoryGaps(a.id)).toMatchObject([{ net: 0, unexplained: AMOUNT }]);
     expect(statement(a, "2026-10", "2026-09-30", "2026-10-30", 1_700, [["2026-10-05", 100]])).toEqual(["imported"]);
     expect(statement(a, "2026-08", "2026-07-31", "2026-08-31", 1_500, [["2026-08-04", AMOUNT], ["2026-08-07", -AMOUNT]])).toEqual(["imported"]);
 
-    const settled = receive(a, PAID_ON);
-    expect(settled).toMatchObject({ status: "redated", retry: false });
-    expect(movement(settled.movement_id!)).toEqual({ occurred_on: PAID_ON, account_id: a.id });
-    expect(bankPostedOn(settled.movement_id!, a.id)).toBe("2026-08-07");
+    expect(openBankHistoryGaps(a.id)).toEqual([]);
+    expect(bankPostedOn(written.movement_id!, a.id)).toBe("2026-08-07");
     expect(receive(a, PAID_ON)).toMatchObject({ envelope: "duplicate" });
     expect(statement(a, "2026-11", "2026-10-30", "2026-11-30", 1_800, [["2026-11-05", 100]])).toEqual(["imported"]);
   }));
