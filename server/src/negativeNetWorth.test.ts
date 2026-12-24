@@ -78,15 +78,13 @@ describe("net worth below zero", () => {
 
       for (const map of [page.value_map, nav.value_map]) {
         expect(map).toMatchObject({ kind: "group", slug: "net_worth", frame: true, value: netWorth });
-        // The investments are still worth more than 0, so there is a map: no `empty`.
         expect(map.empty).toBeUndefined();
-        const drawn = map.children!.map((c) => c.slug);
-        expect(drawn.length).toBeGreaterThan(0);
-        // The cash bucket nets to a debt: hidden whole, though it counts in the root.
-        expect(drawn).not.toContain("cash_eqs");
+        // Net worth is a debt: the map is what is owed. The cash bucket is drawn at what it nets
+        // to, down to the overdrawn account; the investments, worth more than 0, are not.
+        expect(map.children!.map((c) => c.slug)).toContain("cash_eqs");
         const below = everyNode(map).filter((n) => n !== map);
-        expect(below.every((n) => n.value != null && n.value > 0)).toBe(true);
-        expect(everyNode(map).some((n) => n.account_id === created.account)).toBe(false);
+        expect(below.every((n) => n.value != null && n.value < 0)).toBe(true);
+        expect(below.some((n) => n.account_id === created.account)).toBe(true);
       }
 
       // No figure of the headline's card is a broken number: a % with no positive base is null.
@@ -99,19 +97,22 @@ describe("net worth below zero", () => {
     });
   }
 
-  it("the page of a group that nets to a debt gets its own map: what is positive inside, under its true value", async () => {
+  it("the page of a group that nets to a debt draws the debts inside it, under its true value", async () => {
     const ctx = await buildDashboardNavContext("clp", "cash_eqs");
     const map = ctx.value_map!;
     expect(map).toMatchObject({ kind: "group", slug: "cash_eqs" });
     expect(map.value!).toBeLessThan(0);
     expect(map.value).toBe(ctx.card_metrics_by_slug.cash_eqs!.value.parent);
-    expect(everyNode(map).filter((n) => n !== map).every((n) => n.value != null && n.value > 0)).toBe(true);
+    const below = everyNode(map).filter((n) => n !== map);
+    expect(below.length).toBeGreaterThan(0);
+    expect(below.every((n) => n.value != null && n.value < 0)).toBe(true);
   });
 
-  it("a group holding only the overdrawn account has nothing to draw and says why; its weights are not stated", async () => {
+  it("a group holding only the overdrawn account draws it as a debt; its weights are not stated", async () => {
     const ctx = await buildDashboardNavContext("clp", SLUG);
-    expect(ctx.value_map).toMatchObject({ slug: SLUG, value: -OVERDRAFT_CLP, empty: "not_positive" });
-    expect(ctx.value_map!.leaf_accounts).toEqual([]);
+    expect(ctx.value_map).toMatchObject({ slug: SLUG, value: -OVERDRAFT_CLP });
+    expect(ctx.value_map!.empty).toBeUndefined();
+    expect(ctx.value_map!.leaf_accounts!.map((a) => [a.account_id, a.value])).toEqual([[created.account, -OVERDRAFT_CLP]]);
     const glance = ctx.group_glance!;
     expect(glance.kind).toBe("cash");
     expect(glance.value.value).toBe(-OVERDRAFT_CLP);

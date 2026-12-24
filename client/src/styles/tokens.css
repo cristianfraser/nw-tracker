@@ -270,6 +270,7 @@
   --treemap-neutral: #3a4655;
   --treemap-up: #15803d;
   --treemap-down: #b91c1c;
+  --treemap-owed: #4a2c3a;
   --treemap-label: #f8fafc;
 }
 
@@ -417,7 +418,9 @@
  *               heat cells (value map, watchlist): --heatmap-flat, --heatmap-gain-1 .. -4 and --heatmap-loss-1 .. -4, weak
  *               to strong, each any `background`, and its text's --heatmap-gain-1-ink … and
  *               --heatmap-gain-1-halo … (a `text-shadow`); unset, a blend
- *               from --treemap-neutral to --treemap-up / -down, which the hand-drawn styles always use
+ *               from --treemap-neutral to --treemap-up / -down, which the hand-drawn styles always use;
+ *               money owed on the value map: --treemap-owed (its hatch's colour), or the whole
+ *               `background` as --treemap-owed-fill
  *               trait, read by code: --data-colors (`own` | `vga16`: an entity's and a category's stored
  *               colour becomes the VGA colour of its hue family, as a fill and a line, siblings told
  *               apart by lightness; `dataColors.ts`)

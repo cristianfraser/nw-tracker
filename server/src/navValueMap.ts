@@ -10,19 +10,22 @@
  *     carries its accounts (`leaf_accounts`): the page whose first level it is opens it into
  *     them, so first-level children always show what is inside. A group that holds accounts beside sub-groups (Acciones: stocks
  *     plus Portafolio IPSA) shows its own accounts as tiles beside the sub-group tiles.
- *   - Liability and reference groups are not in the map (the property account already stores
- *     equity, and the linked credit card is netted into cash below).
+ *   - Liability and reference groups are not in the map. What they owe is drawn where it is
+ *     netted, as a `debt` tile with a negative value: the linked credit cards in the frame that
+ *     nets them (the cash bucket), a property's loan beside the property (the account stores
+ *     equity, so its tile goes out at equity + what the loan owes and the two add up to it).
  *   - Every node's value is its true net value, negatives included: a frame is the Σ of ALL its
- *     children that exist (a node none of whose accounts has a value is absent, except the
- *     tile that nets the linked cards; a child with no conversion into the unit leaves its frame
- *     without a value there). A node absent or worth <= 0 is then left out of the payload (hidden) while still counting
- *     in its parent — so a bucket that nets negative (cash net of its card) is hidden whole,
- *     even when one of its groups is positive. The client sizes a frame's area by its visible
- *     children; the frame's value is the true one.
- *   - The ROOT is never left out, whatever it is worth: net worth may be zero or negative (debts
- *     above the holdings) and a database may hold nothing yet. It goes out with its true value
- *     and whatever inside it is worth more than 0; with nothing to draw it says why (`empty`),
- *     and the page shows that in the map's place.
+ *     children that exist (a node none of whose accounts has a value is absent; a child with no
+ *     conversion into the unit leaves its frame without a value there).
+ *   - AREA IS WHAT A NODE NETS TO, either sign: the client draws a node at |value| and lays a
+ *     frame's children out inside it in proportion to theirs. What is sent inside a node
+ *     (`drawnInside`): everything not worth 0 when the node is worth more than 0 (holdings and
+ *     debts side by side); only what is worth less than 0 when the node nets to a debt (the
+ *     holdings are spent, the frame is the debt left over); nothing when it nets to 0. A node
+ *     left out still counts in its parent.
+ *   - The ROOT is never left out, whatever it is worth: net worth may be zero or negative and a
+ *     database may hold nothing yet. With nothing to draw it says why (`empty`), and the page
+ *     shows that in the map's place.
  *
  * Coins: the values that go out are whole coins of the unit and add up exactly — each frame to
  * what is inside it, the bucket frames to the headline's bucket cards, the root to the net-worth
@@ -31,11 +34,11 @@
  * Additivity: tile values are Σ of the account rows' current values, each account claimed by
  * exactly one tile, so frames add up with no double count. The only figure that is not an
  * account row is the cash bucket's linked credit-card total: the dashboard card for cash
- * (cash_eqs = Σ its accounts − the linked cards, `cashNetOfLinkedCreditCards`) is net of it,
- * and that card's footer attributes it to the savings group, so the SAVINGS tile carries the
- * subtraction (checking is a sibling leaf group under the same bucket and stays raw). The cash
- * frame therefore equals the cash card value, and Σ of the visible tiles equals net worth
- * by construction (hidden nodes still count).
+ * (cash_eqs = Σ its accounts − the linked cards, `cashNetOfLinkedCreditCards`) is net of it.
+ * The highest node that nets them (`nodeNetsLinkedCards`: the bucket; the declaring leaf group
+ * when it is the root) carries the debt tile, and the groups under it stay raw, as their own
+ * cards are. The cash frame therefore equals the cash card value, and Σ of every node equals
+ * net worth by construction (nodes left out still count).
  *
  * Colour: the node's % of the period — its daily returns compounded (`periodPctDailyChain.ts`,
  * the rule of every % surface: a group's own series, an account tile's own) — against FIXED
@@ -63,7 +66,9 @@ import {
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { linkedCreditCardClpForCashCardAsOf } from "./liabilityTree.js";
-import { getNetWorthNavGroupNode } from "./navTree.js";
+import { propertyLoanPairsWithLoan } from "./accountRoles.js";
+import { getLiabilitiesNavRootNode, getNetWorthNavGroupNode } from "./navTree.js";
+import { CREDIT_CARD_GROUP_SLUG } from "./navTreeModel.js";
 import { loadProxyBasketBreakdown } from "./proxyBasketBreakdown.js";
 import type { ProxyBasketBreakdown, ProxyHoldingBreakdown } from "./proxyBasketBreakdownTypes.js";
 import { proxyBucketSlugForSeriesKey } from "./riskyNorrisProxyMtm.js";
@@ -101,14 +106,18 @@ export type NavValueMapHoldingDto = {
 };
 
 export type NavValueMapNodeDto = {
-  kind: "group" | "account" | "holding";
-  /** Group slug, `account_<id>` for an account tile, `holding_<bucket>_<ticker|other>` for a holding tile. */
+  /** `debt`: what a liability owes where the map nets it (the linked cards, a property's loan); its value is negative. */
+  kind: "group" | "account" | "holding" | "debt";
+  /**
+   * Group slug, `account_<id>` for an account tile, `holding_<bucket>_<ticker|other>` for a
+   * holding tile, `debt_linked_cards` / `debt_account_<loan id>` for a debt tile.
+   */
   slug: string;
   account_id: number | null;
   label: string;
   label_i18n_key: string | null;
   route_path: string;
-  /** In the payload's unit; null when the unit has no rate for it. */
+  /** In the payload's unit, signed; null when the unit has no rate for it. The node is drawn at |value|. */
   value: number | null;
   pct: Record<CardMetricsPeriod, number | null>;
   pl: Record<CardMetricsPeriod, number | null>;
@@ -117,8 +126,9 @@ export type NavValueMapNodeDto = {
   /** Present on frames only (possibly empty when every child was dropped). */
   children?: NavValueMapNodeDto[];
   /**
-   * Leaf groups only: their accounts worth > 0. A page opens the leaf groups on its own first
-   * level into these (the frame keeps the group's true value); deeper they stay one tile.
+   * Leaf groups only: what is drawn inside them (their accounts, and the debts netted there). A
+   * page opens the leaf groups on its own first level into these (the frame keeps the group's
+   * true value); deeper they stay one tile.
    */
   leaf_accounts?: NavValueMapNodeDto[];
   /**
@@ -127,22 +137,22 @@ export type NavValueMapNodeDto = {
    */
   holding?: NavValueMapHoldingDto | null;
   /**
-   * The root only, when it is not worth more than 0 and nothing inside it is drawn: `no_value`,
-   * no account under it has a value; `not_positive`, it has one and nothing under it is worth
-   * more than 0. Absent on a map with something to draw.
+   * The root only, when nothing inside it is drawn: `no_value`, no account under it has a
+   * value; `nets_to_zero`, what it holds and what it owes cancel exactly. Absent on a map with
+   * something to draw.
    */
   empty?: NavValueMapEmptyReason;
 };
 
-type NavValueMapEmptyReason = "no_value" | "not_positive";
+type NavValueMapEmptyReason = "no_value" | "nets_to_zero";
 
 /**
  * A node while the map is built: its value in pesos too, which decides — whatever the unit —
- * which nodes are hidden (worth <= 0) and their order, so the map has the same tiles in every
- * unit. Stripped before the payload goes out.
+ * which nodes are drawn and their order, so the map has the same tiles in every unit. Stripped
+ * before the payload goes out.
  */
 type MapNode = Omit<NavValueMapNodeDto, "children" | "leaf_accounts"> & {
-  /** Null: no account under the node has a value (the node is hidden, like one worth <= 0). */
+  /** Null: no account under the node has a value (the node is left out, like one worth 0). */
   basis_clp: number | null;
   children?: MapNode[];
   leaf_accounts?: MapNode[];
@@ -168,8 +178,13 @@ export type NavValueMapInput = {
   /** The net_worth nav root. */
   navRoot: NavTreeNodeDto;
   rows: readonly CardMetricsAccountRow[];
-  /** Linked credit cards' owed total (as `linkedCreditCardClpForCashCardAsOf`), in pesos and in the unit. */
-  linkedCreditCards: { clp: number; value: number };
+  /**
+   * Linked credit cards' owed total (as `linkedCreditCardClpForCashCardAsOf`), in pesos and in
+   * the unit. `route_path`: the page their tile goes to; absent (tests), the netting node's own.
+   */
+  linkedCreditCards: { clp: number; value: number; route_path?: string };
+  /** property account id → its loan's account node (`propertyLoanPairs`); absent = no loans. */
+  loans?: ReadonlyMap<number, NavValueMapLoanRef>;
   /** The display unit of the rows and of the map. */
   unit: TsUnit;
   /**
@@ -178,10 +193,23 @@ export type NavValueMapInput = {
    * value rounded once, apportioned down.
    */
   headlineBuckets?: Readonly<Record<string, number | null>>;
+  /**
+   * A group above `navRoot` already nets the linked cards (a map rooted under the cash bucket):
+   * the root and all under it stay raw, as in the full map.
+   */
+  nettedAbove?: boolean;
   /** Proxy baskets to break proxied accounts down into; absent = no breakdowns. */
   proxy?: NavValueMapProxyInput;
   /** The colour % compounded from each node's daily returns; absent (tests): the one-step rule. */
   chainedPct?: ChainedGroupPct;
+};
+
+/** A loan's account as the nav tree names it: its debt tile's label and page. */
+export type NavValueMapLoanRef = {
+  account_id: number;
+  label: string;
+  label_i18n_key: string | null;
+  route_path: string;
 };
 
 function isMapGroup(n: NavTreeNodeDto): boolean {
@@ -192,16 +220,37 @@ function isMapGroup(n: NavTreeNodeDto): boolean {
   );
 }
 
-type VisibleMapNode = MapNode & { basis_clp: number };
+type DrawnMapNode = MapNode & { basis_clp: number };
 
-/** The node is shown: it has a value and is worth more than 0 (in pesos, whatever the unit). */
-function isVisible(n: MapNode): n is VisibleMapNode {
-  return n.basis_clp != null && n.basis_clp > 0;
+/**
+ * The parts drawn inside a node, largest first (by pesos, whatever the unit). Inside a node worth
+ * more than 0: every part not worth 0, debts beside holdings. Inside one that nets to a debt:
+ * only the parts worth less than 0. Inside one worth 0, or with no value: none.
+ */
+function drawnInside(parentBasis: number | null, parts: readonly MapNode[]): DrawnMapNode[] {
+  if (parentBasis == null || parentBasis === 0) return [];
+  return parts
+    .filter((p): p is DrawnMapNode => p.basis_clp != null && p.basis_clp !== 0 && (parentBasis > 0 || p.basis_clp < 0))
+    .sort((a, b) => Math.abs(b.basis_clp) - Math.abs(a.basis_clp));
 }
 
-/** Largest first. */
-function byBasisDesc(a: VisibleMapNode, b: VisibleMapNode): number {
-  return b.basis_clp - a.basis_clp;
+const NO_PERIOD_FIGURES = (): Record<CardMetricsPeriod, number | null> => ({ day: null, month: null, year: null });
+
+/** What a liability owes, as a tile worth minus that (cards in credit: a positive one). */
+function debtTile(
+  ref: { slug: string; account_id: number | null; label: string; label_i18n_key: string | null; route_path: string },
+  owedClp: number,
+  owedValue: number | null
+): MapNode {
+  return {
+    kind: "debt",
+    ...ref,
+    basis_clp: 0 - owedClp,
+    value: owedValue == null ? null : 0 - owedValue,
+    pct: NO_PERIOD_FIGURES(),
+    pl: NO_PERIOD_FIGURES(),
+    frame: false,
+  };
 }
 
 /**
@@ -368,7 +417,7 @@ function settleMapToCoins(
 }
 
 export function buildNavValueMap(input: NavValueMapInput): NavValueMapNodeDto {
-  const { navRoot, rows, linkedCreditCards, proxy, chainedPct, unit } = input;
+  const { navRoot, rows, linkedCreditCards, loans, proxy, chainedPct, unit } = input;
   const rowById = new Map(rows.map((r) => [r.account_id, r]));
 
   // Accounts the tree names explicitly are claimed by their own group first; chart-inactive
@@ -376,6 +425,62 @@ export function buildNavValueMap(input: NavValueMapInput): NavValueMapNodeDto {
   // group that matches and are never counted twice.
   const explicitIds = navLeafAccountIdSet(navRoot);
   const claimed = new Set<number>();
+  // Something under the root is worth other than 0 (an account, or what the linked cards owe).
+  let anythingValued = false;
+  const noteValued = (clp: number | null | undefined): void => {
+    if (clp != null && Number.isFinite(clp) && clp !== 0) anythingValued = true;
+  };
+
+  /**
+   * The linked cards' debt tile under the node that nets them. Always a part of that node, worth 0
+   * when they owe nothing: a netting node with no account reads 0 less the cards, never absent.
+   */
+  const linkedCardsTile = (netting: NavTreeNodeDto): MapNode => {
+    noteValued(linkedCreditCards.clp);
+    return debtTile(
+      {
+        slug: "debt_linked_cards",
+        account_id: null,
+        label: "Tarjetas de crédito",
+        label_i18n_key: "valueMap.linkedCards",
+        route_path: linkedCreditCards.route_path ?? netting.route_path,
+      },
+      linkedCreditCards.clp,
+      linkedCreditCards.value
+    );
+  };
+
+  /**
+   * An account's tiles: itself, and for a property with a loan that owes, the loan's debt beside
+   * it — the account stores equity, so its own tile is then equity + what the loan owes.
+   */
+  const accountTiles = (n: NavTreeNodeDto, claim = true): MapNode[] => {
+    const own = accountTile(n, claim);
+    if (!own || own.account_id == null) return own ? [own] : [];
+    const loan = loans?.get(own.account_id);
+    const loanRow = loan ? rowById.get(loan.account_id) : undefined;
+    const owedClp = loanRow?.clp_basis.current_value;
+    if (!loan || own.basis_clp == null || owedClp == null || !Number.isFinite(owedClp) || owedClp === 0) return [own];
+    const owedValue = finiteOrNull(loanRow?.current_value);
+    return [
+      {
+        ...own,
+        basis_clp: own.basis_clp + owedClp,
+        value: own.value == null || owedValue == null ? null : own.value + owedValue,
+      },
+      debtTile(
+        {
+          slug: `debt_account_${loan.account_id}`,
+          account_id: loan.account_id,
+          label: loan.label,
+          label_i18n_key: loan.label_i18n_key,
+          route_path: loan.route_path,
+        },
+        owedClp,
+        owedValue
+      ),
+    ];
+  };
 
   const accountTile = (n: NavTreeNodeDto, claim = true): MapNode | null => {
     const row = n.account_id != null ? rowById.get(n.account_id) : undefined;
@@ -388,6 +493,7 @@ export function buildNavValueMap(input: NavValueMapInput): NavValueMapNodeDto {
     }
     const basis = row.clp_basis.current_value;
     if (basis == null || !Number.isFinite(basis)) return null;
+    noteValued(basis);
     return {
       kind: "account",
       slug: n.slug,
@@ -402,7 +508,9 @@ export function buildNavValueMap(input: NavValueMapInput): NavValueMapNodeDto {
     };
   };
 
-  const build = (node: NavTreeNodeDto): MapNode | null => {
+  const build = (node: NavTreeNodeDto, nettedAbove = false): MapNode | null => {
+    // The highest node that nets the linked cards carries their debt; the ones under it stay raw.
+    const nets = !nettedAbove && nodeNetsLinkedCards(node.slug);
     const groupKids = (node.children ?? []).filter(isMapGroup);
     const accountKids = (node.children ?? []).filter((c) => c.account_id != null && c.account_id > 0);
     const metricsRows = stripMetricsRows(node, rows);
@@ -430,6 +538,7 @@ export function buildNavValueMap(input: NavValueMapInput): NavValueMapNodeDto {
       const breakdown = bucket != null ? proxy.breakdowns.get(bucket) : undefined;
       if (candidates.length > 0 && bucket != null && breakdown) {
         for (const r of candidates) claimed.add(r.account_id);
+        anythingValued = true;
         // Every candidate has a positive pesos value, so the sum exists.
         const basis = candidates.reduce((s, r) => s + r.clp_basis.current_value!, 0);
         const value = sumAll(candidates.map((r) => finiteOrNull(r.current_value)));
@@ -450,14 +559,12 @@ export function buildNavValueMap(input: NavValueMapInput): NavValueMapNodeDto {
 
     if (groupKids.length > 0) {
       const children: MapNode[] = [];
-      for (const a of accountKids) {
-        const t = accountTile(a);
-        if (t) children.push(t);
-      }
+      for (const a of accountKids) children.push(...accountTiles(a));
       for (const g of groupKids) {
-        const t = build(g);
+        const t = build(g, nettedAbove || nets);
         if (t) children.push(t);
       }
+      if (nets) children.push(linkedCardsTile(node));
       return {
         ...base,
         basis_clp: nodeMembersSum(children.map((c) => c.basis_clp)),
@@ -475,9 +582,11 @@ export function buildNavValueMap(input: NavValueMapInput): NavValueMapNodeDto {
       if (explicitIds.has(r.account_id) && !navLeafAccountIdSet(node).has(r.account_id)) return false;
       return true;
     });
-    for (const r of leafRows) claimed.add(r.account_id);
+    for (const r of leafRows) {
+      claimed.add(r.account_id);
+      noteValued(r.clp_basis.current_value);
+    }
     // The tile's value from its rows' today values, net of the linked cards when the node nets them.
-    const nets = nodeNetsLinkedCards(node.slug);
     const basis = nodeValueFromSum(
       nodeMembersSum(leafRows.map((r) => r.clp_basis.current_value)),
       nets ? linkedCreditCards.clp : undefined
@@ -486,12 +595,12 @@ export function buildNavValueMap(input: NavValueMapInput): NavValueMapNodeDto {
       nodeMembersSum(leafRows.map((r) => r.current_value)),
       nets ? linkedCreditCards.value : undefined
     );
-    // The leaf's own accounts, for the page to open it into (Crypto shows Bitcoin and Ether).
-    const leaf_accounts = accountKids
-      .map((a) => accountTile(a, false))
-      .filter((t): t is MapNode => t != null)
-      .filter(isVisible)
-      .sort(byBasisDesc);
+    // The leaf's own accounts, for the page to open it into (Crypto shows Bitcoin and Ether),
+    // with the debts netted here.
+    const leaf_accounts = drawnInside(basis, [
+      ...accountKids.flatMap((a) => accountTiles(a, false)),
+      ...(nets ? [linkedCardsTile(node)] : []),
+    ]);
     return {
       ...base,
       basis_clp: basis,
@@ -502,23 +611,21 @@ export function buildNavValueMap(input: NavValueMapInput): NavValueMapNodeDto {
     };
   };
 
-  // Hide nodes worth <= 0 (their value already counted in every ancestor above).
+  // Keep what is drawn inside each frame (what is left out already counted in every ancestor).
   const prune = (n: MapNode): MapNode => {
     if (!n.children) return n;
-    const children = n.children
-      .filter(isVisible)
-      .sort(byBasisDesc)
-      .map(prune);
-    return { ...n, children };
+    return { ...n, children: drawnInside(n.basis_clp, n.children).map(prune) };
   };
 
-  const root = build(navRoot);
+  const root = build(navRoot, input.nettedAbove ?? false);
   if (!root) throw new Error(`nav value map: ${navRoot.slug} has no map node`);
   settleMapToCoins(root, unit, input.headlineBuckets ?? {});
   const dto = toDto(prune(root));
-  // A root not worth more than 0 is a real state (see the module doc); it says so when it leaves nothing to draw.
-  if (isVisible(root) || dto.children?.length || dto.leaf_accounts?.length) return dto;
-  return { ...dto, empty: root.basis_clp == null ? "no_value" : "not_positive" };
+  // A root with nothing valued under it, or worth exactly 0, has nothing to draw and says which
+  // (see the module doc). Cards that owe nothing are not a value: an empty database nets them to 0.
+  if (root.basis_clp == null || !anythingValued) return { ...dto, empty: "no_value" };
+  if (root.basis_clp === 0) return { ...dto, empty: "nets_to_zero" };
+  return dto;
 }
 
 export type NavValueMapPayload = {
@@ -550,6 +657,34 @@ function loadNavValueMapProxyInput(rows: readonly CardMetricsAccountRow[], unit:
   return { bucketByAccountId, breakdowns };
 }
 
+/**
+ * Where the map's debt tiles point, from the Pasivos tree: the credit-card group's page for the
+ * linked cards, and each property's loan as that tree names it (a loan the tree no longer lists
+ * gets no tile: the property stays one tile at its equity).
+ */
+function loadNavValueMapDebtRefs(): { cardsRoutePath: string | undefined; loans: Map<number, NavValueMapLoanRef> } {
+  const loans = new Map<number, NavValueMapLoanRef>();
+  const liabilities = getLiabilitiesNavRootNode();
+  if (!liabilities) return { cardsRoutePath: undefined, loans };
+  const nodes: NavTreeNodeDto[] = [];
+  const walk = (n: NavTreeNodeDto): void => {
+    nodes.push(n);
+    (n.children ?? []).forEach(walk);
+  };
+  walk(liabilities);
+  for (const pair of propertyLoanPairsWithLoan()) {
+    const node = nodes.find((n) => n.account_id === pair.loanAccountId);
+    if (!node) continue;
+    loans.set(pair.propertyAccountId, {
+      account_id: pair.loanAccountId,
+      label: node.label,
+      label_i18n_key: node.label_i18n_key,
+      route_path: node.route_path,
+    });
+  }
+  return { cardsRoutePath: nodes.find((n) => n.slug === CREDIT_CARD_GROUP_SLUG)?.route_path, loans };
+}
+
 /** The two payload fields every `card_metrics_by_slug` carrier also carries. */
 export function buildNavValueMapPayload(
   rows: readonly CardMetricsAccountRow[],
@@ -561,11 +696,13 @@ export function buildNavValueMapPayload(
   if (!navRoot) throw new Error("nav value map: net_worth nav tree missing");
   const today = chileCalendarTodayYmd();
   const clp = linkedCreditCardClpForCashCardAsOf(today);
+  const debts = loadNavValueMapDebtRefs();
   return {
     value_map: buildNavValueMap({
       navRoot,
       rows,
-      linkedCreditCards: { clp, value: linkedCardsClpInUnit(clp, today, unit) },
+      linkedCreditCards: { clp, value: linkedCardsClpInUnit(clp, today, unit), route_path: debts.cardsRoutePath },
+      loans: debts.loans,
       headlineBuckets: headline.buckets,
       proxy: loadNavValueMapProxyInput(rows, unit),
       chainedPct,
@@ -581,10 +718,13 @@ export function buildNavValueMapPayload(
  * basket, so the APV node is that basket's frame and they have no node of their own) gets its own
  * breakdown, its holdings sized by its own value. Same rules as {@link buildNavValueMapPayload}
  * (rows, proxies, colours, coin settling against the headline buckets); the full map is untouched.
- * So is the map of a group the full one hides for being worth 0 or less: as a root it is not hidden.
+ * So is the map of a group the full one leaves out (worth 0, or a holding inside a frame that nets
+ * to a debt): as a root it is drawn.
  */
 export function buildNavValueMapForRoot(
   rootNode: NavTreeNodeDto,
+  /** The tree `rootNode` was found in: a group above it that nets the linked cards keeps it raw. */
+  treeRoot: NavTreeNodeDto,
   rows: readonly CardMetricsAccountRow[],
   unit: TsUnit,
   headline: { buckets: Readonly<Record<string, number | null>> },
@@ -593,10 +733,24 @@ export function buildNavValueMapForRoot(
   if (!isMapGroup(rootNode)) throw new Error(`nav value map: ${rootNode.slug} is not a map group`);
   const today = chileCalendarTodayYmd();
   const clp = linkedCreditCardClpForCashCardAsOf(today);
+  const debts = loadNavValueMapDebtRefs();
+  // The groups above the root, top down; empty when the root is the tree's own.
+  const above = (n: NavTreeNodeDto, path: NavTreeNodeDto[]): NavTreeNodeDto[] | null => {
+    if (n.slug === rootNode.slug) return path;
+    for (const c of n.children ?? []) {
+      const hit = above(c, [...path, n]);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const ancestors = above(treeRoot, []);
+  if (!ancestors) throw new Error(`nav value map: ${rootNode.slug} is not in the tree it was taken from`);
   return buildNavValueMap({
     navRoot: rootNode,
+    nettedAbove: ancestors.some((a) => nodeNetsLinkedCards(a.slug)),
     rows,
-    linkedCreditCards: { clp, value: linkedCardsClpInUnit(clp, today, unit) },
+    linkedCreditCards: { clp, value: linkedCardsClpInUnit(clp, today, unit), route_path: debts.cardsRoutePath },
+    loans: debts.loans,
     headlineBuckets: headline.buckets,
     proxy: loadNavValueMapProxyInput(rows, unit),
     chainedPct,
