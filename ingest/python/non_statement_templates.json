@@ -2,28 +2,52 @@
   "_comment": "Documents the bank mails beside its statements that are not statements: each template is a named rule, recognised by its own title lines, and filed aside under cfraser/documents/<folder>/ (kept, never imported). A document matches a template when EVERY one of its `titles` is a whole line of the document's text (compared without accents, case or repeated spaces). `verified: false` marks titles written without a real sample in hand: correct the strings from the documents themselves, then set it to true. No template is a catch-all: a PDF none matches fails, named, until a template is added here or the file is marked not a statement (`npm run mark:not-a-statement -w nw-tracker-ingest`).",
   "templates": [
     {
-      "rule": "product-contract",
+      "rule": "account-contract",
       "folder": "contratos",
-      "titles": ["CONTRATO UNIFICADO DE PRODUCTOS"],
-      "verified": false
+      "titles": ["CONTRATO DE CONDICIONES COMUNES Y PARTICULARES"],
+      "verified": true
     },
     {
-      "rule": "product-information-sheet",
+      "rule": "card-contract",
+      "folder": "contratos",
+      "titles": ["HOJA RESUMEN CONTRATO DE APERTURA DE CREDITO EN MONEDA NACIONAL Y AFILIACION AL SISTEMA", "Y USO DE TARJETAS DE CREDITO SANTANDER."],
+      "verified": true
+    },
+    {
+      "rule": "products-summary-sheet",
       "folder": "hojas-resumen",
-      "titles": ["HOJA RESUMEN"],
-      "verified": false
+      "titles": ["ANEXO HOJA RESUMEN DE PRODUCTOS PERSONA NATURAL"],
+      "verified": true
+    },
+    {
+      "rule": "foreign-account-summary-sheet",
+      "folder": "hojas-resumen",
+      "titles": ["ANEXO HOJA RESUMEN CUENTA CORRIENTE EN MONEDA EXTRANJERA"],
+      "verified": true
+    },
+    {
+      "rule": "card-information-sheet",
+      "folder": "hojas-resumen",
+      "titles": ["FICHA INFORMATIVA TARJETA DE CREDITO"],
+      "verified": true
+    },
+    {
+      "rule": "credit-information-sheet",
+      "folder": "hojas-resumen",
+      "titles": ["FICHA INFORMATIVA PRODUCTOS DE CREDITO"],
+      "verified": true
     },
     {
       "rule": "solvency-analysis",
       "folder": "analisis-de-solvencia",
-      "titles": ["ANALISIS DE SOLVENCIA ECONOMICA"],
-      "verified": false
+      "titles": ["RESULTADO DE LA SOLICITUD DE PRODUCTO Y DEL ANALISIS DE SOLVENCIA"],
+      "verified": true
     },
     {
-      "rule": "insurance-quote",
+      "rule": "car-insurance-quote",
       "folder": "cotizaciones-de-seguros",
-      "titles": ["COTIZACION DE SEGURO"],
-      "verified": false
+      "titles": ["SIMULACION DE SEGURO AUTOMOTRIZ"],
+      "verified": true
     }
   ]
 }
