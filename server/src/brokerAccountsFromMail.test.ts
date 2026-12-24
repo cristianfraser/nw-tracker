@@ -88,7 +88,8 @@ describe("a broker's mail on an install with no broker account", () => {
       expect(details.planned.map((r) => [r.kind, r.state, r.code])).toEqual([
         ["dividend", "creates_account", undefined],
         ["sell", "creates_account", undefined],
-        ["withdrawal_paid", "manual", "undeclared_account"],
+        // The mail prints no destination account number: for a person, though its goal would be created by name.
+        ["withdrawal_paid", "manual", undefined],
       ]);
       expect(details.written).toBe(2);
       const position = accountsWithEquityTicker(NEVER_BOUGHT);

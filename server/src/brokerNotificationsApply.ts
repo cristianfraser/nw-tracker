@@ -137,7 +137,7 @@ function applyRacionalNotifications(payload: BrokerNotificationsPayload): Broker
  * for leaves its recorded state, and a purchase that arrived closes one. The whole set of each
  * position's movements decides, so one send and the same mails over several sends end alike.
  */
-function settleBrokerPositionOpenings(broker: BrokerSlug): BrokerNotificationsApplyDetails["position_openings"] {
+export function settleBrokerPositionOpenings(broker: BrokerSlug): BrokerNotificationsApplyDetails["position_openings"] {
   const adapter = brokerAdapter(broker);
   const cash = (["clp", "usd"] as const).flatMap((c) => accountOrNull(() => adapter.cashAccountId(c)) ?? []); // convention-ok: Fintual and Racional hold broker cash in pesos and dollars only
   const rows = settlePositionOpeningsAtCash(cash);

@@ -20,7 +20,7 @@ import { buildFlowsExpenseLines } from "./flowsExpenses.js";
 import { requestExpenseLinkSync, withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
 import { matchPaymentReceiptsToExpenseLines, storePaymentProcessorReceipts } from "./paymentProcessorReceipts.js";
 import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
-import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
+import { applyBrokerNotifications, settleBrokerPositionOpenings } from "./brokerNotificationsApply.js";
 import {
   applyBrokerPositions,
   registerBrokerPositionSymbols,
@@ -187,6 +187,8 @@ const HANDLERS: IngestHandlerMap = {
         payload.broker === "fintual"
           ? applyFintualWalletRead(payload)
           : applyRacionalRead(payload, envelope.source.ref);
+      // The broker's own list may hold the purchase a position's mails lacked (`positionOpeningHoldings.ts`).
+      settleBrokerPositionOpenings(payload.broker);
       return { details };
     },
   },
