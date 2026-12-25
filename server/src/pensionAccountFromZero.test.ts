@@ -1,5 +1,6 @@
 import type { PensionAccountCertificatesPayload, PensionMovement } from "nw-tracker-contracts";
 import { describe, expect, it } from "vitest";
+import { getMergedDepositInflowEventsForAccount } from "./accountDeposits.js";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { findAfpUnoAccountId } from "./afpAccounts.js";
 import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
@@ -102,6 +103,10 @@ describe("pension certificates on an install with no account", () => {
         ["2022-06-13", 10],
       ]);
       expect(accountMarkClpAtYmd(id, "2022-04-30")?.value_clp).toBe(140 * priceOn("2022-04-28"));
+      // Capital of its day, no contribution: only the certificate's four are listed movements.
+      const kinds = db.prepare(`SELECT flow_kind FROM movements WHERE account_id = ? ORDER BY occurred_on, id`).pluck().all(id);
+      expect(kinds.map((k) => k === "opening_balance")).toEqual([true, false, false, false, false]);
+      expect(getMergedDepositInflowEventsForAccount(id).map((e) => e.amt)).toEqual(ledger(id).map((r) => r.amount));
       const before = ledger(id);
       expect(send(read(3, 6))).toMatchObject({ applied: true, inserted: 0, problems: [] });
       expect(ledger(id)).toEqual(before);

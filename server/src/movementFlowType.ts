@@ -41,8 +41,9 @@ export const FLOW_KIND_HISTORY_GAP = "history_gap" as const;
 export const FLOW_KIND_OPENING_UNITS = "opening_units" as const;
 
 /**
- * Money a broker cash account held before its first document on file (`cashOpeningBalances.ts`): a
- * balance on its account, positive, in the account's currency. Never a deposit a document states,
+ * Money an account held before its first document on file (a broker's cash, `cashOpeningBalances.ts`; a
+ * pension fund's cuotas, `pensionAccountCertificatesApply.ts`): a balance on its account, positive, in
+ * the account's currency. Never a deposit a document states,
  * an income or a transfer leg.
  */
 export const FLOW_KIND_OPENING_BALANCE = "opening_balance" as const;

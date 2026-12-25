@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { parseSpAfpCsv, spAfpCsvUrl } from "./spAfpFundUnits.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SeriesSourceDownError } from "./seriesNotSynced.js";
+import { fetchSpCsv, parseSpAfpCsv, spAfpCsvUrl } from "./spAfpFundUnits.js";
 
 const CSV = [
   "",
@@ -50,5 +51,21 @@ describe("parseSpAfpCsv", () => {
     expect(spAfpCsvUrl("A", 2016, 2026, "2026-09-30")).toBe(
       "https://www.spensiones.cl/apps/valoresCuotaFondo/vcfAFPxls.php?aaaaini=2016&aaaafin=2026&tf=A&fecconf=20260930"
     );
+  });
+});
+
+describe("fetchSpCsv", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const failure = (answer: () => Promise<Response>) => {
+    vi.stubGlobal("fetch", answer);
+    return fetchSpCsv("sp_afp:test", "https://sp.invalid/file.csv").catch((e: unknown) => e);
+  };
+
+  it("says the site is down when it does not answer or answers 5xx, and not when it refuses the request", async () => {
+    expect(await failure(() => Promise.reject(new TypeError("fetch failed")))).toBeInstanceOf(SeriesSourceDownError);
+    expect(await failure(() => Promise.resolve(new Response("", { status: 503 })))).toBeInstanceOf(SeriesSourceDownError);
+    const refused = await failure(() => Promise.resolve(new Response("", { status: 404 })));
+    expect(refused).toBeInstanceOf(Error);
+    expect(refused).not.toBeInstanceOf(SeriesSourceDownError);
   });
 });

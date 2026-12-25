@@ -27,7 +27,7 @@ import { caseSensitiveRouter } from "../httpSecurity.js";
 import { ingestAuthMiddleware, type IngestAuthConfig } from "../ingestAuth.js";
 import { INGEST_HANDLERS, type IngestHandler } from "../ingestHandlers.js";
 import { IngestRefusal, receiveIngestDocument, rolledBack } from "../ingestReceiver.js";
-import { SeriesNotSyncedError } from "../seriesNotSynced.js";
+import { SeriesNotSyncedError, SeriesSourceDownError } from "../seriesNotSynced.js";
 import { completeIngestRun, ingestRunById, listRecentIngestRuns, recordHandRun, recordIngestRunProgress, recordIngestRunShape } from "../ingestRuns.js";
 import { runIngestTask } from "../ingestTasks.js";
 import { storeReportedSourceSwitches } from "../sourceSwitches.js";
@@ -357,7 +357,7 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
       );
     } catch (err) {
       // The install's state, not the document's fault nor a server error: the feeder waits (`ingestWaitingFor`).
-      if (err instanceof SeriesNotSyncedError) {
+      if (err instanceof SeriesNotSyncedError || err instanceof SeriesSourceDownError) {
         refuse(409, { error: "series_not_synced", message: err.message });
         return;
       }

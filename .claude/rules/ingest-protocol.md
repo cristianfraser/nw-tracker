@@ -30,7 +30,9 @@ paths:
   nothing, another payload under the ref is a `conflict`. A result with `retry: true` is not stored, so it runs again.
   Rows a resend must restate identically go through `storeOnce`.
 - **A rate series the install has not loaded is a 409 `series_not_synced`** (`SeriesNotSyncedError`), never a 500: the
-  feeder keeps the document staged and passes (`ingestWaitingFor`).
+  feeder keeps the document staged and passes (`ingestWaitingFor`). A public site a handler's `prepare` reads rates from
+  and that is down answers the same (`SeriesSourceDownError`); a feeder that keeps nothing staged, as AFP UNO's, fails its
+  step with that text and reads again the next night.
 - **A card or account not on file yet is a 422 `undeclared_account`**, never a 500: its statement or cartola creates it.
   A poll tries a bank session's import again once, after those documents (`importBankFeeds`), **under the same label**:
   a second label would leave a failure no later pass covers.

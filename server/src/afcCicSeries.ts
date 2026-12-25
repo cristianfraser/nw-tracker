@@ -23,8 +23,7 @@ import { assertFundSeriesClp } from "./fundUnitDaily.js";
 import { foldAccents, parseChileanNumber } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import type { ChileWallClock } from "./chileDate.js";
-import { fetchOutboundText } from "./outboundFetch.js";
-import { SP_USER_AGENT } from "./spAfpFundUnits.js";
+import { fetchSpCsv } from "./spAfpFundUnits.js";
 import { EVENING_PUBLISH_HOUR_CHILE, expectedPublishedDay, type PublisherSchedule } from "./publisherSchedule.js";
 import type { GlobalSyncStateFile } from "./globalSyncState.js";
 
@@ -129,15 +128,7 @@ export async function fetchSpCesantiaYear(
   opts?: { signal?: AbortSignal }
 ): Promise<SpCesantiaRow[]> {
   const url = spCesantiaCsvUrl(year);
-  const res = await fetchOutboundText({
-    label: `afc_cic:${year}`,
-    url,
-    userAgent: SP_USER_AGENT,
-    signal: opts?.signal,
-    decode: "latin1",
-  });
-  if (!res.ok) throw new Error(`afc_cic: HTTP ${res.status} fetching ${url}`);
-  const rows = parseSpCesantiaCsv(res.text);
+  const rows = parseSpCesantiaCsv(await fetchSpCsv(`afc_cic:${year}`, url, opts?.signal));
   const bad = rows.find((r) => !r.day.startsWith(`${year}-`));
   if (bad) throw new Error(`afc_cic: ${year} CSV carries a row dated ${bad.day}`);
   return rows;

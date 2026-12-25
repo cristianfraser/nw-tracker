@@ -17,6 +17,7 @@ import { chileCalendarAddDays, chileCalendarTodayYmd, chileWallClockAt } from ".
 import { HOME_CURRENCY, roundToCurrency } from "./displayUnits.js";
 import { db } from "./db.js";
 import { IngestRefusal } from "./ingestReceiver.js";
+import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
 import { recordContributionPeriods } from "./pensionContributionPeriods.js";
 import {
@@ -48,9 +49,10 @@ import type { SpAfpFundUnitRow } from "./spAfpFundUnits.js";
  * The first certificates create the account (`afpAccounts.ts`). They cover twelve months, so what the
  * account held before them is one **opening** row (`pension_opening_movements`): the stated balance less
  * every row on file, on the day before the first one, at that day's price. It is derived once, while the
- * ledger holds nothing older than the certificate; after that a total that differs is a problem, as
- * for any ledger. An earlier certificate that arrives later takes its rows out of the opening, so the
- * ledger is the same in whichever order they come.
+ * ledger holds nothing older than the certificate and no read has agreed with it yet; after that a total
+ * that differs is a problem, as for any ledger. It is an `opening_balance`, as a broker's cash held before
+ * its first document is: capital of its day, no income and no listed movement. An earlier certificate that
+ * arrives later takes its rows out of the opening, so the ledger is the same in whichever order they come.
  */
 
 const CUOTA_TOLERANCE = 0.005;
@@ -165,6 +167,8 @@ export function planPensionCertificates(
     openingId?: number | null;
     /** A read made after this one was already applied: the ledger may hold rows these certificates are too old to list. */
     superseded?: boolean;
+    /** A read already agreed with a ledger that holds rows: what was held before them is settled, none included. */
+    openingSettled?: boolean;
   } = {}
 ): PensionPlan {
   const problems: string[] = [];
@@ -269,7 +273,7 @@ export function planPensionCertificates(
       const dayBefore = chileCalendarAddDays(windowStart!, -1);
       opening = openAt(dayBefore < openingRow.occurred_on ? dayBefore : openingRow.occurred_on, openingCuotas - sumCuotas(within));
     }
-  } else if (!on.superseded && (windowStart != null || pendingCount === 0)) {
+  } else if (!on.superseded && !on.openingSettled && (windowStart != null || pendingCount === 0)) {
     const start = windowStart ?? `${payload.movements.from_period}-01`;
     if (!ledger.some((l) => l.occurred_on < start)) {
       const listed = payload.movements.rows.reduce((t, r) => t + signedCuotas(r), 0);
@@ -359,7 +363,10 @@ function applyCertificates(
       .prepare(`SELECT 1 FROM pension_account_reads WHERE account_id = ? AND problems_json = '[]' AND julianday(read_at) > julianday(?) LIMIT 1`)
       .get(accountId, payload.read_at) !== undefined;
   const series = loadSeries(payload.movements.from_period);
-  const plan = planPensionCertificates(payload, loadPensionLedger(accountId), series, { openingId, superseded });
+  const ledger = loadPensionLedger(accountId);
+  const openingSettled =
+    ledger.length > 0 && db.prepare(`SELECT 1 FROM pension_account_reads WHERE account_id = ? AND problems_json = '[]' LIMIT 1`).get(accountId) !== undefined;
+  const plan = planPensionCertificates(payload, ledger, series, { openingId, superseded, openingSettled });
   const fresh = plan.rows.filter((r) => r.state === "new");
 
   // The app's value is read with the rows written, then they are taken back if anything disagrees (a dry
@@ -430,6 +437,7 @@ function writePensionOpening(accountId: number, currentId: number | null, wanted
     occurredOn: wanted.occurred_on,
     note: "AFP saldo anterior al primer certificado, sin detalle",
     unitsDelta: wanted.cuotas,
+    flowKind: FLOW_KIND_OPENING_BALANCE,
   });
   db.prepare(`INSERT INTO pension_opening_movements (account_id, movement_id) VALUES (?, ?)`).run(accountId, id);
   return 1;

@@ -26,6 +26,12 @@ export class SeriesNotSyncedError extends Error {
   }
 }
 
+/**
+ * The public site a document's rates are read from did not answer: the document is fine and the same send
+ * passes once the site is back, so an ingest send answers 409 `series_not_synced` (`routes/ingest.ts`).
+ */
+export class SeriesSourceDownError extends Error {}
+
 /** Whether the series' table holds any row. */
 export function rateSeriesSynced(series: RateSeriesKey): boolean {
   return db.prepare(`SELECT 1 FROM ${SERIES[series].table} LIMIT 1`).get() !== undefined;

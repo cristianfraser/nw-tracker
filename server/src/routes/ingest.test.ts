@@ -22,7 +22,7 @@ import { INGEST_HANDLERS, type IngestApplyContext, type IngestHandler } from "..
 import { IngestConflict } from "../ingestReceiver.js";
 import { storeReportedSourceSwitches } from "../sourceSwitches.js";
 import { pesosOrDollars } from "../ingestCurrencies.js";
-import { SeriesNotSyncedError } from "../seriesNotSynced.js";
+import { SeriesNotSyncedError, SeriesSourceDownError } from "../seriesNotSynced.js";
 import { serverOutageTitle } from "../serverOutages.js";
 import { ingestServiceErrorSite, serviceErrorLike } from "../ingestServiceErrors.js";
 import { errorSignature, resetRuntimeErrorMemory } from "../runtimeErrors.js";
@@ -236,6 +236,23 @@ describe("registerIngestRoutes", () => {
     }
     expect(notes()).toEqual([]);
     expect(db.prepare(`SELECT COUNT(*) AS n FROM ingest_documents WHERE kind = ?`).get(docKind.kind)).toEqual({ n: 0 });
+  });
+
+  it("answers the same 409 when the site a handler's prepare reads rates from is down", async () => {
+    const base = await startApp({
+      kinds,
+      handlers: {
+        "test.note": {
+          async prepare() {
+            throw new SeriesSourceDownError("rates: the site did not answer");
+          },
+          apply: () => ({}),
+        },
+      },
+      auth: LOCAL_AUTH,
+    });
+    const res = await post(base, "test.note", { schema_version: 2, feeder_id: "vitest", source: SOURCE, payload: { text: "a", amount: 1 } });
+    expect([res.status, await res.json()]).toEqual([409, { error: "series_not_synced", message: "rates: the site did not answer" }]);
   });
 
   it("requires the token when one is configured, and sends it from the client", async () => {

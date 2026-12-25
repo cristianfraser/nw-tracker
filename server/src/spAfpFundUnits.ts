@@ -21,10 +21,26 @@
 import { db } from "./db.js";
 import { parseChileanNumber } from "./chileanNumber.js";
 import { fetchOutboundText } from "./outboundFetch.js";
+import { SeriesSourceDownError } from "./seriesNotSynced.js";
 
 
 /** How the app names itself to the Superintendencia de Pensiones (its AFP and AFC valor cuota files). */
 export const SP_USER_AGENT = "nw-tracker (personal finance tracker; SP valor cuota)";
+
+/** One of the Superintendencia's CSVs. A site that is down is `SeriesSourceDownError`; any other refusal a plain error. */
+export async function fetchSpCsv(label: string, url: string, signal?: AbortSignal): Promise<string> {
+  let res;
+  try {
+    res = await fetchOutboundText({ label, url, userAgent: SP_USER_AGENT, signal, decode: "latin1" });
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    throw new SeriesSourceDownError(`${label}: the Superintendencia de Pensiones did not answer (${err instanceof Error ? err.message : String(err)}); send it again later`, { cause: err });
+  }
+  const message = `${label}: HTTP ${res.status} fetching ${url}`;
+  if (res.status >= 500 || res.status === 429) throw new SeriesSourceDownError(message);
+  if (!res.ok) throw new Error(message);
+  return res.text;
+}
 
 export type PensionFund = "A" | "B" | "C" | "D" | "E";
 
@@ -144,15 +160,7 @@ export async function fetchSpAfpFundUnits(
   opts?: { signal?: AbortSignal }
 ): Promise<SpAfpFundUnitRow[]> {
   const url = spAfpCsvUrl(fund, fromYear, toYear, confirmedThrough);
-  const res = await fetchOutboundText({
-    label: `sp_afp:${fund}:${fromYear}-${toYear}`,
-    url,
-    userAgent: SP_USER_AGENT,
-    signal: opts?.signal,
-    decode: "latin1",
-  });
-  if (!res.ok) throw new Error(`sp_afp: HTTP ${res.status} fetching ${url}`);
-  const rows = parseSpAfpCsv(res.text, fund);
+  const rows = parseSpAfpCsv(await fetchSpCsv(`sp_afp:${fund}:${fromYear}-${toYear}`, url, opts?.signal), fund);
   const bad = rows.find((r) => r.day < `${fromYear}-01-01` || r.day > `${toYear}-12-31`);
   if (bad) throw new Error(`sp_afp: ${fromYear}–${toYear} file carries a row dated ${bad.day}`);
   return rows;
