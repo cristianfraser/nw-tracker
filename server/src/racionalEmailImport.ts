@@ -31,7 +31,8 @@
  * Dedupe is ledger-based (scans are re-read every run, like the Fintual import): a transfer of
  * the same legs/amount on the mail's own day is the same event, one row per mail (two same-day
  * mails of equal money are two events, each booked once). Mail dates are authoritative — there
- * is no bank-date skew on this side — so the window is same-day only.
+ * is no bank-date skew on this side — so the window is same-day only. Money booked by another route or
+ * in several rows is found by `brokerMoneyOnFile.ts`.
  */
 import { minorAmountSql } from "./moneySql.js";
 import { marketSymbol } from "./marketSymbols.js";
@@ -51,7 +52,8 @@ import type { BrokerNotification } from "nw-tracker-contracts";
 import type { BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
 import { newStockBucketSlug } from "./brokerInstruments.js";
 import { notificationChileYmd } from "./brokerNotifications.js";
-import { depositLinesAmbiguousReason, matchDepositCheckingLines, promoteCheckingLineToDeposit } from "./brokerDepositCheckingLines.js";
+import { matchConversionsOnFile, matchDepositsOnFile, matchPartsOnFile, onFileAmbiguousReason, type OnFileVerdict } from "./brokerMoneyOnFile.js";
+import { depositLinesAmbiguousReason, matchDepositCheckingLines, promoteCheckingLineToDeposit, type DepositMailQuery } from "./brokerDepositCheckingLines.js";
 
 /** Same sanity band as the CC divisas mirror tier: an implied CLP/USD far outside is a parse bug. */
 const FX_SANITY_MIN_CLP_PER_USD = 300;
@@ -79,6 +81,8 @@ export type RacionalEmailPlannedMovement = {
    */
   create_account: { ticker: string; name: string; bucket_slug: string; leg?: "from" } | null;
   duplicate_of: number | null;
+  /** The rows on file that add up to it, when it is stored in parts (`duplicate_of` is the first). */
+  duplicate_parts?: number[];
   requires_manual: string | null;
   /** The typed refusal of a row left for later (`BrokerNotificationPlanRow.code`). */
   code?: BrokerPlanRefusalCode;
@@ -337,6 +341,56 @@ function planSell(event: BrokerNotification): RacionalEmailPlannedMovement {
   return base;
 }
 
+/** The row as what the ledger holds of its money makes it: that row's duplicate, or a person's. */
+function withOnFile(row: RacionalEmailPlannedMovement, verdict: OnFileVerdict | null | undefined): RacionalEmailPlannedMovement {
+  if (verdict == null) return row;
+  if ("ambiguous" in verdict) return { ...row, requires_manual: onFileAmbiguousReason(verdict.ambiguous) };
+  return { ...row, duplicate_of: verdict.rows[0]!, ...(verdict.rows.length > 1 ? { duplicate_parts: verdict.rows } : {}) };
+}
+
+const stoodFor = (rows: readonly RacionalEmailPlannedMovement[]): Set<number> =>
+  new Set(rows.flatMap((r) => (r.duplicate_of == null ? [] : (r.duplicate_parts ?? [r.duplicate_of]))));
+
+/** The rows no transfer of their own accounts stands for, held to the same money booked by another route or in parts. */
+function markOnFileByAnyRoute(rows: readonly RacionalEmailPlannedMovement[]): RacionalEmailPlannedMovement[] {
+  const open = (r: RacionalEmailPlannedMovement) => r.duplicate_of == null && r.requires_manual == null && r.from_account_id != null && r.to_account_id != null;
+  const isDeposit = (r: RacionalEmailPlannedMovement) => r.kind === "deposit";
+  const parts = matchPartsOnFile(
+    rows.map((r) =>
+      open(r) && !isDeposit(r)
+        ? {
+            occurred_on: r.occurred_on,
+            from_account_id: r.from_account_id!,
+            to_account_id: r.to_account_id!,
+            currency: r.currency,
+            amount: r.amount,
+            second: r.kind === "conversion" ? { of: "counter", value: r.counter_amount! } : { of: "units", value: r.units_delta! },
+          }
+        : null
+    ),
+    stoodFor(rows.filter((r) => !isDeposit(r)))
+  );
+  const inParts = rows.map((r, i) => withOnFile(r, parts[i]));
+  const conversions = matchConversionsOnFile(
+    "racional",
+    inParts.map((r) => (open(r) && r.kind === "conversion" ? { occurred_on: r.occurred_on, pesos: r.amount, dollars: r.counter_amount! } : null)),
+    stoodFor(inParts.filter((r) => !isDeposit(r)))
+  );
+  const converted = inParts.map((r, i) => withOnFile(r, conversions[i]));
+  const deposits = matchDepositsOnFile(
+    "racional",
+    converted.map(depositQuery),
+    stoodFor(converted.filter(isDeposit)),
+    stoodFor(converted.filter((r) => r.kind === "conversion"))
+  );
+  return converted.map((r, i) => withOnFile(r, deposits[i]));
+}
+
+function depositQuery(row: RacionalEmailPlannedMovement): DepositMailQuery | null {
+  if (row.kind !== "deposit" || row.duplicate_of != null || row.requires_manual != null || row.from_account_id == null || row.checking_line_window_end == null) return null;
+  return { message_id: row.source.message_id, occurred_on: row.occurred_on, amount: row.amount, checking_account_ids: [row.from_account_id], window_end: row.checking_line_window_end };
+}
+
 /**
  * Plan the writable Racional notifications (mail order — deposit → conversion → buy / sell).
  *
@@ -369,18 +423,14 @@ export function planRacionalEmailMovements(
     candidates.push(sameDayCandidates(row));
   }
   const claimed = claimLedgerRows(candidates);
-  const settled = rows.map((row, i) => {
-    const id = claimed[i];
-    return id == null ? row : { ...row, duplicate_of: id, requires_manual: null, code: undefined };
-  });
-  // A deposit no transfer stands for, held to the plain lines checking lists.
-  const lines = matchDepositCheckingLines(
-    settled.map((row) =>
-      row.kind === "deposit" && row.duplicate_of == null && row.requires_manual == null && row.from_account_id != null && row.checking_line_window_end != null
-        ? { message_id: row.source.message_id, occurred_on: row.occurred_on, amount: row.amount, checking_account_ids: [row.from_account_id], window_end: row.checking_line_window_end }
-        : null
-    )
+  const settled = markOnFileByAnyRoute(
+    rows.map((row, i) => {
+      const id = claimed[i];
+      return id == null ? row : { ...row, duplicate_of: id, requires_manual: null, code: undefined };
+    })
   );
+  // A deposit no transfer stands for, held to the plain lines checking lists.
+  const lines = matchDepositCheckingLines(settled.map(depositQuery));
   return settled.map((row, i) => {
     const verdict = lines[i];
     if (verdict == null) return row;

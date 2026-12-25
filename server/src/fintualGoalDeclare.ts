@@ -9,7 +9,7 @@ import { db } from "./db.js";
 import { assetGroupBySlug } from "./assetGroupTree.js";
 import { ensureFintualCertV2Account } from "./fintualCertImport.js";
 import { fintualGoalById, fintualGoalKeyedImportKey, foldFintualGoalName } from "./fintualGoals.js";
-import { bindFintualNamedGoalAccount } from "./fintualNamedGoals.js";
+import { bindFintualNamedGoalAccount, fintualGoalNameCommand, unconfirmedNamesakesOfGoal } from "./fintualNamedGoals.js";
 import { assetGroupIdForImportKind } from "./portfolioGroupTree.js";
 
 export type FintualGoalDeclaration = {
@@ -25,7 +25,19 @@ export type FintualGoalDeclaration = {
   categorySlug: string | null;
   /** The Risky Norris basket proxies the fund intraday. */
   rnProxy: boolean;
+  /** The name keys of the read's other goals: an account waiting under one of them is not this goal's question. */
+  listedNames?: ReadonlySet<string>;
 };
+
+/** An account a mail created may be the goal under another name: declaring it now could split the goal's ledger. */
+export class FintualGoalNamesakeError extends Error {
+  constructor(goalId: string, name: string, readonly accounts: readonly { id: number; name: string }[]) {
+    super(
+      `Fintual goal ${goalId} «${name}»: ${accounts.map((a) => `account ${a.id} «${a.name}»`).join(" and ")}, created from a mail, may be this goal. ` +
+        `Say whose name it is first: ${fintualGoalNameCommand(accounts[0]!.name)} --goal=${goalId} --apply (its own id if it is another goal Fintual lists, --own if it is none)`
+    );
+  }
+}
 
 export type FintualGoalDeclared = { goalId: string; importKey: string; accountId: number; created: boolean };
 
@@ -70,7 +82,9 @@ export function declareFintualGoal(d: FintualGoalDeclaration): FintualGoalDeclar
       }
       return { goalId: d.goalId, importKey: onFile.importKey, accountId: ensureFintualCertV2Account(onFile.importKey), created: false };
     }
-    // An account a mail created under the goal's name is this goal's: it takes the goal's key, and is named and placed below.
+    const unconfirmed = unconfirmedNamesakesOfGoal(d.goalId, name, d.listedNames);
+    if (unconfirmed.length > 0) throw new FintualGoalNamesakeError(d.goalId, name, unconfirmed);
+    // An account a mail created under a name of the goal is this goal's: it takes the goal's key, and is named and placed below.
     bindFintualNamedGoalAccount(d.goalId, name, 1);
     db.prepare(
       `INSERT INTO fintual_goals (goal_id, import_key, name, category_slug, apv_leaf_slug, name_words, series_key, public_serie, fund_name, rn_proxy, apv, display_order)

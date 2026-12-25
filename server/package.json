@@ -29,6 +29,7 @@
     "instrument:set-issuer": "tsx scripts/set-instrument-issuer.ts",
     "instrument:set-situs": "tsx scripts/set-instrument-situs.ts",
     "fintual:declare-goal": "tsx scripts/declare-fintual-goal.ts",
+    "fintual:goal-name": "tsx scripts/fintual-goal-name.ts",
     "dj1929:set-interest-payer": "tsx scripts/set-dj1929-interest-payer.ts",
     "reminder": "tsx scripts/reminder.ts",
     "backfill:sbif-utm-ipc": "tsx scripts/backfill-sbif-utm-ipc.ts",

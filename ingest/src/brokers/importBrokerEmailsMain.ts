@@ -142,7 +142,7 @@ async function main(): Promise<number> {
     for (const t of review.unrecognised) console.log(`  ${t.money_words ? "⚠ " : "  "}${String(t.count).padStart(4)} × ${t.pattern.slice(0, 100)}  (latest ${t.latest_on})`);
   }
   if (review.waiting.length > 0) {
-    console.log(`\n${review.waiting.length} ${broker} notification(s) wait for the installation — nothing to do, they book by themselves:`);
+    console.log(`\n${review.waiting.length} ${broker} notification(s) wait for what the installation lacks — each says what, and books on the first import after it is on file:`);
     for (const e of review.waiting) console.log(`  ${e.line}`);
   }
   if (review.person.length > 0) {

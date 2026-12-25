@@ -15,6 +15,7 @@ import { chileCalendarTodayYmd } from "./chileDate.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
 import { assignDefaultAccountColor } from "./defaultColors.js";
+import { fintualGoalsKnownByNameOnly, learnFintualGoalName, raiseFintualGoalNameUnconfirmed } from "./fintualNamedGoals.js";
 import { insertMovement } from "./movementWrites.js";
 import type { FundAccountTransactionsApplyDetails, FundAccountTransactionsPayload } from "nw-tracker-contracts";
 import { placeAccount } from "./accountPlacement.js";
@@ -124,6 +125,8 @@ function certPlanRows(scan: FintualCertificadoAggregateScan): CertPlanRow[] {
  * mirror-merge transfers are dated the checking-outflow day (or when the user recorded them), while
  * the certificado uses the fund settlement day — typically 0–3 business days apart, either way. */
 const CERT_MATCH_WINDOW_DAYS = BROKER_SETTLEMENT_WINDOW_DAYS;
+/** A mail prints cuotas to four decimals. */
+const CUOTAS_TOLERANCE = 0.0001;
 
 type ExistingFlow = {
   movementId: number;
@@ -131,6 +134,7 @@ type ExistingFlow = {
   ymd: string;
   /** Signed from the fund account's perspective: deposits +, withdrawals −. */
   signedClp: number;
+  units: number | null;
   kind: "cert" | "single" | "transfer";
 };
 
@@ -145,22 +149,23 @@ function loadExistingFlows(accountIds: number[]): ExistingFlow[] {
   const out: ExistingFlow[] = [];
   const singles = db
     .prepare(
-      `SELECT id, account_id, occurred_on, ${MOVEMENT_AMOUNT_COLUMNS_SQL}, note FROM movements
+      `SELECT id, account_id, occurred_on, units_delta, ${MOVEMENT_AMOUNT_COLUMNS_SQL}, note FROM movements
        WHERE account_id IN (${ph})`
     )
-    .all(...accountIds) as ({ id: number; account_id: number; occurred_on: string; note: string | null } & MovementAmountFields)[];
+    .all(...accountIds) as ({ id: number; account_id: number; occurred_on: string; units_delta: number | null; note: string | null } & MovementAmountFields)[];
   for (const r of singles) {
     out.push({
       movementId: r.id,
       accountId: r.account_id,
       ymd: r.occurred_on,
       signedClp: movementClpLegOrZero(r),
+      units: r.units_delta,
       kind: r.note?.startsWith(FINTUAL_CERT_MOVEMENT_NOTE_PREFIX) ? "cert" : "single",
     });
   }
   const transfers = db
     .prepare(
-      `SELECT id, from_account_id, to_account_id, occurred_on, ${MOVEMENT_AMOUNT_COLUMNS_SQL} FROM movements
+      `SELECT id, from_account_id, to_account_id, occurred_on, units_delta, ${MOVEMENT_AMOUNT_COLUMNS_SQL} FROM movements
        WHERE account_id IS NULL AND (from_account_id IN (${ph}) OR to_account_id IN (${ph}))`
     )
     .all(...accountIds, ...accountIds) as ({
@@ -168,14 +173,15 @@ function loadExistingFlows(accountIds: number[]): ExistingFlow[] {
     from_account_id: number | null;
     to_account_id: number | null;
     occurred_on: string;
+    units_delta: number | null;
   } & MovementAmountFields)[];
   const idSet = new Set(accountIds);
   for (const r of transfers) {
     if (r.to_account_id != null && idSet.has(r.to_account_id)) {
-      out.push({ movementId: r.id, accountId: r.to_account_id, ymd: r.occurred_on, signedClp: Math.abs(movementClpLegOrZero(r)), kind: "transfer" });
+      out.push({ movementId: r.id, accountId: r.to_account_id, ymd: r.occurred_on, signedClp: Math.abs(movementClpLegOrZero(r)), units: r.units_delta, kind: "transfer" });
     }
     if (r.from_account_id != null && idSet.has(r.from_account_id)) {
-      out.push({ movementId: r.id, accountId: r.from_account_id, ymd: r.occurred_on, signedClp: -Math.abs(movementClpLegOrZero(r)), kind: "transfer" });
+      out.push({ movementId: r.id, accountId: r.from_account_id, ymd: r.occurred_on, signedClp: -Math.abs(movementClpLegOrZero(r)), units: r.units_delta, kind: "transfer" });
     }
   }
   return out;
@@ -187,6 +193,11 @@ export type FintualCertImportResult = {
   matched: number;
   /** Certificado rows with no matching flow in the DB — added. */
   missing: { importNote: string; ymd: string; amountClp: number }[];
+  /**
+   * Certificado rows whose pesos and cuotas stand on an account a mail created under a goal's name: the
+   * same goal, whose name nobody has confirmed. Not added, and the condition asks.
+   */
+  held: { importNote: string; ymd: string; amountClp: number; accountId: number }[];
   /** DB flows on the cert accounts that no certificado row matches (manual edits, older certs) — never modified. */
   dbOnly: { importNote: string; ymd: string; amountClp: number; kind: string }[];
   fundUnitRows: number;
@@ -214,6 +225,8 @@ export function importFintualCertificado(
 
   const reconcile = db.transaction(() => {
     const accountIdByNote = ensureAllFintualCertV2Accounts();
+    // A row that carries a tracked goal's own id states a name of it.
+    for (const t of transactions) learnFintualGoalName(t.investment.id, t.investment.name, "certificado");
     const ids = Object.values(accountIdByNote);
     const noteByAccount = new Map<number, string>();
     for (const [note, id] of Object.entries(accountIdByNote)) noteByAccount.set(id, note);
@@ -241,6 +254,10 @@ export function importFintualCertificado(
 
     let matched = 0;
     const missing: FintualCertImportResult["missing"] = [];
+    const held: FintualCertImportResult["held"] = [];
+    // A goal its mails booked under a name nobody has tied to this goal: its rows are the same money.
+    const byName = fintualGoalsKnownByNameOnly();
+    const namedFlows = new Set(loadExistingFlows(byName.map((a) => a.id)));
     // Sort plan by date so greedy matching consumes flows chronologically.
     const sortedPlan = [...plan].sort((a, b) => a.ymd.localeCompare(b.ymd));
     for (const p of sortedPlan) {
@@ -250,6 +267,20 @@ export function importFintualCertificado(
       if (hit != null) {
         usedFlow.add(hit);
         matched += 1;
+        continue;
+      }
+      const named = [...namedFlows].find(
+        (f) =>
+          f.signedClp === p.amountClp &&
+          f.units != null &&
+          Math.abs(Math.abs(f.units) - Math.abs(p.cuotasNet)) < CUOTAS_TOLERANCE &&
+          dayDistance(f.ymd, p.ymd) <= CERT_MATCH_WINDOW_DAYS
+      );
+      if (named) {
+        namedFlows.delete(named);
+        held.push({ importNote: p.importNote, ymd: p.ymd, amountClp: p.amountClp, accountId: named.accountId });
+        const goal = fintualGoalByImportKey(p.importNote)!;
+        raiseFintualGoalNameUnconfirmed(byName.find((a) => a.id === named.accountId)!.name, [goal]);
         continue;
       }
       missing.push({ importNote: p.importNote, ymd: p.ymd, amountClp: p.amountClp });
@@ -282,6 +313,7 @@ export function importFintualCertificado(
       accountsEnsured: ids.length,
       matched,
       missing,
+      held,
       dbOnly,
       fundUnitRows,
     };
@@ -296,6 +328,7 @@ export function applyFundAccountTransactions(payload: FundAccountTransactionsPay
     accounts_ensured: res.accountsEnsured,
     matched: res.matched,
     missing: res.missing.map((m) => ({ account: m.importNote, date: m.ymd, amount_clp: m.amountClp })),
+    ...(res.held.length > 0 ? { held: res.held.map((h) => ({ account: h.importNote, date: h.ymd, amount_clp: h.amountClp, on_account_id: h.accountId })) } : {}),
     db_only: res.dbOnly.map((d) => ({ account: d.importNote, date: d.ymd, amount_clp: d.amountClp, kind: d.kind })),
     fund_unit_rows: res.fundUnitRows,
   };

@@ -21,7 +21,7 @@
  *    `--checking`: `cartolaSteps.ts`), the daily «ultimos movimientos» xlsx
  * 5. Cuenta vista cartolas (filed plus pending, or all with `--cuenta-vista`), then, once every bank
  *    document of the run is in (a cuenta vista pays cards too), the card-payment receipts and the
- *    server tasks `synthetic_cc_payments_check` and `cc_payment_mirrors`
+ *    server tasks `synthetic_cc_payments_check`, `synthetic_retiros_check` and `cc_payment_mirrors`
  * 6. Grocery receipts
  *
  * A step's failure is deferred (`deferStepFailure`): the steps after it run on and the pipeline exits
@@ -324,6 +324,11 @@ async function main(): Promise<void> {
     }
     const overdue = await runTaskStep("Synthesized card payments without a bank listing", "synthetic_cc_payments_check", false);
     deferredFailureCode = deferStepFailure(deferredFailureCode, overdue);
+  }
+  // On every run, whatever it imported: the broker mail import says it too, but is skipped with no new mail.
+  if (!hasFlag("skip-checking") || vistaStep) {
+    const retiros = await runTaskStep(`Retiros from mail without a bank listing${dryRun ? " (dry run)" : ""}`, "synthetic_retiros_check", dryRun);
+    deferredFailureCode = deferStepFailure(deferredFailureCode, retiros);
   }
 
   // Checking↔CC payment mirrors: convert unblocked pairs into pago_tarjeta

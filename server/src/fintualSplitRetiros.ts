@@ -1,0 +1,94 @@
+/**
+ * A retiro written from its mail before the bank listed it, whose credit the bank then lists as several
+ * of one day (it caps a transfer). No single row matches the transfer leg, so the credits were imported
+ * beside it and the money counted twice. Run after every import of a bank document: the
+ * credits that add up to an unconfirmed retiro (`findSplitBankCredits`, the rule of the other arrival
+ * order) become its transfers and the mail-written one goes, which leaves the rows an install that had
+ * the credits first has. It reads what is stored, so it also repairs a ledger that holds both.
+ *
+ * Only once the bank's documents cover the retiro's posting days: until then its one whole credit may
+ * still arrive, and two unrelated credits may add up to it. Whatever else could be the money leaves it
+ * to a person, through the overdue check.
+ */
+import { chileCalendarTodayYmd } from "./chileDate.js";
+import { listedRowFoldConflict } from "./checkingCartolaRestate.js";
+import { db } from "./db.js";
+import { listOverdueUnconfirmedSyntheticRetiros, type OverdueSyntheticRetiro } from "./fintualSyntheticRetiros.js";
+import { findSplitBankCredits, findUnpairedBankCredit, promoteSplitCredits, transferDayOfCredit, type SplitCredit } from "./fintualWithdrawalPairing.js";
+import { keepEvidenceAsHistory } from "./flows/flowEvidence.js";
+import { mergeFlowInto } from "./flows/flowIdentity.js";
+import { deleteMovements, movementWrite, repointMovementReferences } from "./movementWrites.js";
+
+type WrittenRetiro = { from_account_id: number; to_account_id: number; note: string; units: string | null; flow_id: number };
+
+export type SplitRetiro = OverdueSyntheticRetiro & { parts: SplitCredit[] };
+export type UnlistedRetiro = OverdueSyntheticRetiro & { why: string };
+
+function writtenRetiro(movementId: number): WrittenRetiro {
+  const row = db
+    .prepare(`SELECT from_account_id, to_account_id, note, CAST(units_delta AS TEXT) AS units, flow_id FROM movements WHERE id = ?`)
+    .get(movementId) as { [K in keyof WrittenRetiro]: WrittenRetiro[K] | null } | undefined;
+  if (row?.from_account_id == null || row.to_account_id == null || row.note == null || row.flow_id == null) {
+    throw new Error(`mail-written retiro ${movementId}: not a transfer with its note and flow`);
+  }
+  return { ...row, from_account_id: row.from_account_id, to_account_id: row.to_account_id, note: row.note, flow_id: row.flow_id };
+}
+
+const flowOf = (movementId: number): number => (db.prepare(`SELECT flow_id FROM movements WHERE id = ?`).get(movementId) as { flow_id: number }).flow_id;
+
+/** The overdue retiros: the ones the bank received in parts, and the ones no document lists, each with why. */
+export function judgeOverdueRetiros(today = chileCalendarTodayYmd()): { split: SplitRetiro[]; unlisted: UnlistedRetiro[] } {
+  const found = listOverdueUnconfirmedSyntheticRetiros(today).map((o) => {
+    const account = writtenRetiro(o.movement_id).to_account_id;
+    return { o, parts: findSplitBankCredits(account, o.amount_clp, o.paid_on), whole: findUnpairedBankCredit(account, o.amount_clp, o.paid_on) };
+  });
+  const claims = new Map<number, number>();
+  for (const { parts } of found) if (Array.isArray(parts)) for (const c of parts) claims.set(c.id, (claims.get(c.id) ?? 0) + 1);
+  const split: SplitRetiro[] = [];
+  const unlisted: UnlistedRetiro[] = [];
+  for (const { o, parts, whole } of found) {
+    const ids = Array.isArray(parts) ? parts.map((c) => c.id).join(", ") : "";
+    if (whole != null) unlisted.push({ ...o, why: "a single credit of its pesos posted later than a transfer does" });
+    else if (parts === "ambiguous") unlisted.push({ ...o, why: "several groups of credits add up to it" });
+    else if (parts == null) unlisted.push({ ...o, why: "no credit or group of credits of one day is its pesos" });
+    else if (parts.some((c) => claims.get(c.id) !== 1)) unlisted.push({ ...o, why: `credits ${ids} add up to it and to another retiro` });
+    else {
+      const conflict = listedRowFoldConflict(writtenRetiro(o.movement_id).flow_id, flowOf(parts[0]!.id), false, db);
+      if (conflict != null) unlisted.push({ ...o, why: `credits ${ids} add up to it, but ${conflict}` });
+      else split.push({ ...o, parts });
+    }
+  }
+  return { split, unlisted };
+}
+
+/** Puts the bank's credits in the place of each retiro {@link judgeOverdueRetiros} finds in parts; returns those. */
+export function settleSplitRetiros(today = chileCalendarTodayYmd()): SplitRetiro[] {
+  const { split } = judgeOverdueRetiros(today);
+  if (split.length === 0) return [];
+  return movementWrite(() =>
+    db.transaction(() => {
+      for (const r of split) {
+        const written = writtenRetiro(r.movement_id);
+        const kept = promoteSplitCredits(r.parts, {
+          fromAccountId: written.from_account_id,
+          toAccountId: written.to_account_id,
+          note: written.note,
+          units: written.units,
+          occurredOn: transferDayOfCredit(r.parts[0]!.occurred_on, r.paid_on),
+        });
+        // What hangs off the mail-written row (its send time, a landed arrival, the user's marks) follows the first credit.
+        mergeFlowInto(written.flow_id, flowOf(kept), "from");
+        keepEvidenceAsHistory(db, "movements", r.movement_id);
+        db.prepare(`UPDATE movement_event_times SET movement_id = ? WHERE movement_id = ? AND NOT EXISTS (SELECT 1 FROM movement_event_times WHERE movement_id = ?)`).run(kept, r.movement_id, kept);
+        repointMovementReferences(r.movement_id, kept);
+        deleteMovements([r.movement_id]);
+        console.log(`retiro of ${r.paid_on} (movement ${r.movement_id}) reached the bank as ${describeParts(r)}: they are its transfers now`);
+      }
+      return split;
+    })()
+  );
+}
+
+export function describeParts(r: SplitRetiro): string {
+  return `credits ${r.parts.map((c) => c.id).join(", ")} of ${r.parts[0]!.occurred_on}`;
+}

@@ -14,9 +14,9 @@
  */
 import { db } from "./db.js";
 import type { FintualGoalRow } from "./fintualApiLib.js";
-import { declareFintualGoal } from "./fintualGoalDeclare.js";
+import { declareFintualGoal, FintualGoalNamesakeError } from "./fintualGoalDeclare.js";
 import { fintualGoalById, fintualGoals } from "./fintualGoals.js";
-import { bindFintualNamedGoalAccount, fintualGoalNameKey } from "./fintualNamedGoals.js";
+import { bindFintualNamedGoalAccount, fintualGoalNameKey, raiseFintualGoalNameUnconfirmed } from "./fintualNamedGoals.js";
 import { fetchFintualPublicSeriePrices, FINTUAL_PUBLIC_SERIE_TOLERANCE_REL } from "./fintualPublicSeriePrice.js";
 import { fetchGoalAccruedBalance, fintualGoalFundPrice, fintualGoalKind } from "./fintualRealAssetNav.js";
 import { FINTUAL_INVERSIONES_API_BASE, FINTUAL_RN_MANAGED_FUND_ID } from "./fintualRiskyNorrisComposition.js";
@@ -203,11 +203,13 @@ export async function discoverFintualGoals(
           apvRegime: kind === "apv_a" ? "a" : kind === "apv_b" ? "b" : null,
           categorySlug: apv ? null : kind === "reserve" ? "fondo_reserva" : "fintual_risky_norris",
           rnProxy: serie.fundId === FINTUAL_RN_MANAGED_FUND_ID,
+          listedNames: new Set(untracked.filter((g) => g.id !== row.id).map((g) => fintualGoalNameKey(g.name))),
         });
         stmtDropSightings.run(row.id);
       })();
       lines.push(`goal ${row.id} «${row.name}» was declared on ${what}, by its valor cuota of ${publishedDays} days (${firstYmd} to ${lastYmd}): valued from the next poll, its cuotas come from its certificado`);
     } catch (e) {
+      if (e instanceof FintualGoalNamesakeError) for (const a of e.accounts) raiseFintualGoalNameUnconfirmed(a.name, untracked.map((g) => ({ goalId: g.id, name: g.name })));
       lines.push(`${head} (${e instanceof Error ? e.message : String(e)})`);
     }
   }

@@ -8,7 +8,7 @@
  *  - `person`: a mail the server could not book without someone deciding (a `manual` row: an
  *    unknown fund, two checking lines a deposit may be, …), a mail whose template is known and
  *    whose body states no amount, a retiro request or cancellation that names nothing on file;
- *  - `waiting`: a mail that books by itself once the installation has what it lacks
+ *  - `waiting`: a mail that books on the first import after the installation has what it lacks
  *    (`BROKER_PLAN_WAITING_CODES`: no checking account on file, a position's earlier history);
  *  - `unrecognised`: mails no template reads, counted by subject pattern, so a new template is
  *    noticed. A first import of years of mail holds hundreds; they are one line each pattern.
@@ -37,6 +37,7 @@ const CODE_LABELS: Record<NonNullable<BrokerNotificationPlanRow["code"]>, string
   undeclared_account: "an account it names is not on file",
   position_history_missing: "the position's earlier history is not on file",
   goal_name_ambiguous: "two goals share the name",
+  goal_name_unconfirmed: "the goal's name may be another name of a tracked goal",
   checking_line_ambiguous: "several checking lines may be it",
 };
 
@@ -122,7 +123,7 @@ export function brokerMailReviewNotices(broker: "fintual" | "racional", review: 
     `${unread} of no known template. Nothing was written for them; the import lists each one.`;
   const parts: [string, string[]][] = [
     ["Needs a person", countedLabels(review.person)],
-    ["Waits (nothing to do)", countedLabels(review.waiting)],
+    ["Waits for what the installation lacks", countedLabels(review.waiting)],
     [
       `No template reads (${review.unrecognised.length} subject pattern(s); ⚠ names money or a trade)`,
       review.unrecognised.map((t) => `${t.money_words ? "⚠ " : ""}${t.count} × «${t.pattern.slice(0, 80)}»`),

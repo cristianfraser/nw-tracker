@@ -4,7 +4,9 @@ import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 import { db } from "./db.js";
 import { movementNotHistoryGapSql } from "./bankHistoryGaps.js";
 import { fintualGoalAccountsNamed } from "./fintualNamedGoals.js";
+import { groupsThatFit } from "./matching/groupsThatFit.js";
 import { promoteSingleLegToTransfer } from "./movementWrites.js";
+import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
 import { chileCalendarAddDays } from "./chileDate.js";
 import { normalizeAccountNumber } from "nw-tracker-contracts";
 
@@ -23,7 +25,8 @@ import { normalizeAccountNumber } from "nw-tracker-contracts";
  *   - Mail first (retiro paid in the morning; the daily xlsx only arrives with the daily run): the transfer
  *     is SYNTHESIZED from the mail, and the checking importers skip the bank's later listing of
  *     the credit as `superseded_by_transfer` (`findMatchingInternalTransferLegId`), stamping the
- *     confirmation in `fintual_synthetic_retiro_transfers` (see fintualSyntheticRetiros.ts).
+ *     confirmation in `fintual_synthetic_retiro_transfers` (see fintualSyntheticRetiros.ts). Credits
+ *     that only together are the retiro take its place (`fintualSplitRetiros.ts`).
  */
 
 /**
@@ -109,9 +112,6 @@ export function findUnpairedBankCredit(
   return rows[0]!;
 }
 
-/** More unpaired credits than this on one day are not one retiro's parts to search. */
-const SPLIT_CREDITS_MAX = 12;
-
 export type SplitCredit = CheckingCreditMatch & { amount: number };
 
 /**
@@ -135,18 +135,14 @@ export function findSplitBankCredits(accountId: number, amountClp: number, paidO
   const groups: SplitCredit[][] = [];
   for (const day of new Set(rows.map((r) => r.occurred_on))) {
     const credits = rows.filter((r) => r.occurred_on === day && Math.round(r.amount) < wanted);
-    if (credits.length > SPLIT_CREDITS_MAX) continue;
-    for (let mask = 1; mask < 1 << credits.length; mask++) {
-      const group = credits.filter((_, i) => (mask >> i) & 1);
-      if (group.length > 1 && group.reduce((sum, c) => sum + Math.round(c.amount), 0) === wanted) groups.push(group);
-    }
+    groups.push(...groupsThatFit(credits, (group) => group.reduce((sum, c) => sum + Math.round(c.amount), 0) === wanted));
   }
   if (groups.length > 1) return "ambiguous";
   return groups[0] ?? null;
 }
 
 /** A retiro's cuotas shared over its credits by their pesos, to the four decimals cuotas have; the last takes the rest. */
-export function splitUnits(units: string | null, amounts: readonly number[]): (string | null)[] {
+function splitUnits(units: string | null, amounts: readonly number[]): (string | null)[] {
   if (units == null) return amounts.map(() => null);
   const all = Math.round(Number(units) * 1e4);
   const total = amounts.reduce((sum, a) => sum + a, 0);
@@ -193,4 +189,22 @@ export function promoteBankCreditToTransfer(
   // The credit was the bank's listing: when the mail moves it to the payment day, its bank date
   // stays as the transfer's posting day on that account (the cartola files it there).
   recordBankPosting(movementId, toAccountId, bankDay!);
+}
+
+/** The day a promoted credit takes: the mail's payment day when the bank's date is its posting, else the credit's own. */
+export function transferDayOfCredit(creditDay: string, paidOn: string): string {
+  return paidOn < creditDay && bankDateMatchesTransferDate(creditDay, paidOn) ? paidOn : creditDay;
+}
+
+/**
+ * A retiro the bank received in parts ({@link findSplitBankCredits}): each credit becomes a transfer of
+ * its pesos and its share of the cuotas. Returns the movement that stands for the retiro, the first.
+ */
+export function promoteSplitCredits(
+  parts: readonly SplitCredit[],
+  t: { fromAccountId: number; toAccountId: number; note: string; units: string | null; occurredOn: string }
+): number {
+  const units = splitUnits(t.units, parts.map((c) => c.amount));
+  parts.forEach((c, i) => promoteBankCreditToTransfer(c.id, t.fromAccountId, t.toAccountId, t.note, units[i]!, t.occurredOn));
+  return parts[0]!.id;
 }

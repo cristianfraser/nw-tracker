@@ -10,6 +10,8 @@ import {
   proveFintualGoalSerie,
   type FintualPublicSerie,
 } from "./fintualGoalDiscovery.js";
+import { hasOpenAppMessage } from "./appMessages.js";
+import { ensureFintualNamedGoalAccount, fintualGoalNameConditionKey } from "./fintualNamedGoals.js";
 import { fintualGoalById } from "./fintualGoals.js";
 
 /** What the signed-in read states of the goal in this test. */
@@ -140,6 +142,23 @@ describe("discoverFintualGoals", () => {
     });
     expect(accountWithRoleOptional("fintual_goal", GOAL_ID)).not.toBeNull();
     expect(sightedDays()).toEqual([]);
+  });
+
+  it("holds the goal while an account a mail created may be it under an earlier name, and asks", async () => {
+    sightEarlierDays();
+    const waiting = ensureFintualNamedGoalAccount("Vitest Nombre Antiguo");
+    const key = fintualGoalNameConditionKey("Vitest Nombre Antiguo");
+    try {
+      const lines = await discoverFintualGoals([row], { dryRun: false, fetchImpl: publicFintual({ 9002: PRICES, 9003: OTHER }).fetchImpl });
+      expect(lines).toEqual([expect.stringMatching(new RegExp(`account ${waiting} «Vitest Nombre Antiguo», created from a mail, may be this goal`))]);
+      expect(fintualGoalById(GOAL_ID)).toBeNull();
+      expect(hasOpenAppMessage(key)).toBe(true);
+      // The days stay on file, so the poll after the answer declares it.
+      expect(sightedDays()).toEqual(DAYS);
+    } finally {
+      db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(key);
+      db.prepare(`DELETE FROM accounts WHERE id = ?`).run(waiting);
+    }
   });
 
   it("a dry run declares nothing and stores nothing", async () => {

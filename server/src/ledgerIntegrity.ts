@@ -43,6 +43,7 @@ import { missingContributionCredits } from "./contributionCredits.js";
 import { UNEXPLAINED_FLOWS_START_MONTH, UNEXPLAINED_FLOWS_TOLERANCE_CLP, unexplainedFlowsOff } from "./flowsUnexplained.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
+import { isGoalKnownByNameOnly } from "./fintualGoalUnits.js";
 import { requireAt } from "./requireAt.js";
 import { liveEvidenceSql } from "./flows/flowEvidence.js";
 import { dj1929YearsToJudge, judgeDj1929Brokers, type Dj1929BrokerVerdict } from "./dj1929/brokerCheck.js";
@@ -153,6 +154,9 @@ export function checkNegativeUnits(): IntegritySection {
     if (quantity === "stock") {
       const rows = sortedRows(stockRows.all(id, id, id, ...BROKERAGE_SHARE_UNITS_FLOW_KINDS) as UnitsRow[]);
       negative = firstNegativeDay(rows, stockStep(id), NEGATIVE_EPS.stock);
+    } else if (isGoalKnownByNameOnly(id)) {
+      // Its value is unknown until it is declared, so it has no quantity; its mails' cuotas still have to add up.
+      negative = firstNegativeDay(sortedRows(ledgerRows.all(id, id, id) as UnitsRow[]), ledgerStep(id), NEGATIVE_EPS.cuota);
     } else if (quantity === "coin" || quantity === "cuota_ledger" || quantity === "fintual_goal") {
       const rows = sortedRows(ledgerRows.all(id, id, id) as UnitsRow[]);
       negative = firstNegativeDay(rows, ledgerStep(id), quantity === "coin" ? NEGATIVE_EPS.coin : NEGATIVE_EPS.cuota);
@@ -170,7 +174,9 @@ export function checkNegativeUnits(): IntegritySection {
       title: "Units below zero",
       body:
         `«${accountName(id)}» holds ${negative.units} units at the end of ${negative.day}${where}: ` +
-        `more left than came in — a sale or withdrawal booked twice, or a buy, deposit or split missing before it.`,
+        (isGoalKnownByNameOnly(id)
+          ? `its mails sell more cuotas than they buy — deposits older than the mailbox, or another goal's under an earlier name. Its value stays unknown until its certificado is imported.`
+          : `more left than came in — a sale or withdrawal booked twice, or a buy, deposit or split missing before it.`),
     });
   }
   return { section: "units", checked, findings };

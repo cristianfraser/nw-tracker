@@ -16,6 +16,7 @@ import type { CheckingCartolaFileImportLog } from "./checkingCartolaParseLog.js"
 import { cartolaCalendarMonths, splitCuentaVistaCartolaByCalendarMonth } from "./cuentaVistaCartolaSplit.js";
 import { cuentaVistaAccountId } from "./movementBalanceCashAccounts.js";
 import type { ImportFlowItem, SkippedImportFlowItem } from "./checkingPartialMovementsImport.js";
+import { describeParts, settleSplitRetiros } from "./fintualSplitRetiros.js";
 import { movementWrite } from "./movementWrites.js";
 
 /**
@@ -120,6 +121,9 @@ function applyStatements(
   importCartolaList(accountId, list, { dryRun: false, forceReimport: payload.force_reimport, forceSameFileOnly: vista }, fileLogs, flows);
   const result = finishCartolaImportRun(accountId, { dryRun: false }, fileLogs, vista ? "cuenta vista" : undefined);
 
+  // A retiro its mail wrote that these cartolas list in parts is those credits now.
+  const splitRetiros = settleSplitRetiros();
+
   const refused = fileLogs.filter((f) => f.status === "refused");
   const confirmed = fileLogs.filter((f) => f.status === "confirmed");
   const report = [
@@ -128,6 +132,7 @@ function applyStatements(
       `${refused.length} refused, ${result.errors.length} error(s)`,
     ...result.errors.map((e) => `  ${e.file}: ${e.error}`),
     ...refused.flatMap((f) => [`  REFUSED ${f.file} (${f.period_month}), nothing written:`, ...(f.problems ?? []).map((p) => `    ${p}`)]),
+    ...splitRetiros.map((r) => `  retiro of ${r.paid_on} (movement ${r.movement_id}) is ${describeParts(r)}: counted once now`),
     // A month imported again in place whose rows read in other text: what the carry kept.
     ...fileLogs.flatMap((f) =>
       f.restatement_carry && !restatementCarryIsEmpty(f.restatement_carry)
