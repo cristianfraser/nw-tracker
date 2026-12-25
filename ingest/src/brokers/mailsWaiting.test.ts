@@ -1,0 +1,36 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { BrokerNotificationPlanRow } from "nw-tracker-contracts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { brokersWithMailsWaiting, recordMailsWaiting, rowsWaiting } from "./mailsWaiting.js";
+
+const row = (over: Partial<BrokerNotificationPlanRow>): BrokerNotificationPlanRow =>
+  ({ occurred_on: "2098-03-02", kind: "buy", amount: 10, currency: "usd", legs: null, state: "manual", ...over }) as BrokerNotificationPlanRow;
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("broker mails that wait", () => {
+  it("counts an unknown fund and what the installation lacks, never a row only a person settles", () => {
+    expect(
+      rowsWaiting([
+        row({ unknown_fund: { name: "VITEST FUND", price: null } }),
+        row({ code: "undeclared_account" }),
+        row({ code: "position_history_missing" }),
+        row({ code: "checking_line_ambiguous" }),
+        row({ detail: "names no destination account" }),
+        row({ state: "duplicate" }),
+      ])
+    ).toBe(3);
+  });
+
+  it("remembers them per broker until an import leaves none", () => {
+    vi.stubEnv("CFRASER_CSV_DIR", fs.mkdtempSync(path.join(os.tmpdir(), "nw-waiting-")));
+    expect([...brokersWithMailsWaiting()]).toEqual([]);
+    recordMailsWaiting("fintual", 2);
+    recordMailsWaiting("racional", 1);
+    expect([...brokersWithMailsWaiting()]).toEqual(["fintual", "racional"]);
+    recordMailsWaiting("fintual", 0);
+    expect([...brokersWithMailsWaiting()]).toEqual(["racional"]);
+  });
+});

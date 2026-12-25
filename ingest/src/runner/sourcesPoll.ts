@@ -11,7 +11,7 @@ import {
 import { ATOMS as A, atomSwitchedOff, runAtom, skipAtom, skipAtomIfSwitchedOff } from "./atoms.js";
 import { LanePlan, type LaneOptions, type Unit, type RunShape } from "./lanes.js";
 import { runLiderFetch, runLiderImport } from "./liderState.js";
-import { manualGapArgs, runMetlifeRead, runShipments, settleStep } from "./molecules.js";
+import { fetchCreatingDocuments, importBankFeeds, manualGapArgs, runMetlifeRead, runShipments, settleStep, type BankFeedImport } from "./molecules.js";
 import type { StepRunner } from "./steps.js";
 
 /**
@@ -42,13 +42,13 @@ import type { StepRunner } from "./steps.js";
  *       │                                 │   bank sessions)
  *       │                                 ▼ barrier 1: bank lines and mail staged
  *       │   inbox pipeline → Santander imports → Lider import
- *       │                                 → mirrors, contribuciones, cupo, mortgage match
+ *       │                                 → mirrors, contribuciones, mortgage match
  *       │                                 ▼ barrier 2
  *       │   transfers → utility bills;  payment receipts;  MetLife receipts → read → Apple
  *       │                                 ▼
- *       └─ broker mail ─→ broker imports (after the transfers) → Racional → AFC → payslips
+ *       └─ broker mail, Fintual catalog ─→ broker imports (after the transfers) → Racional → AFC → payslips
  *                                         ▼ barrier 3: every unit settled
- *                                 statement JSON → ledger integrity;  cfraser backup
+ *                                 statement JSON → mirrors, cupo check → ledger integrity;  cfraser backup
  * ```
  *
  * Regular profile:
@@ -65,6 +65,10 @@ import type { StepRunner } from "./steps.js";
  *       (the carriers need nothing: they start with the run;
  *        the promotions page, when asked, after the Santander and Lider sessions)
  * ```
+ *
+ * The documents that create a card or an account come before the bank's own data: the full run ends
+ * the first read of the bank's mails first (`fetchCreatingDocuments`), and an import that still names
+ * an account not on file is tried once more after them, in its own unit (`importBankFeeds`).
  *
  * The two profiles order their Santander imports differently on purpose: the full run imports the
  * card feed after the inbox pipeline (the statements and payment receipts it files come first);
@@ -229,13 +233,15 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
               note: read == null ? "the server never answered" : read.length > 0 ? `read ${read.join(", ")}` : "every product agrees",
             };
             // What the session staged is imported even when a later listing failed.
-            if (listings.includes("card-movements")) {
-              await runAtom(y, A.santanderMovements, "balancePoll");
+            const cards = listings.includes("card-movements");
+            const feeds: BankFeedImport[] = [];
+            if (cards) feeds.push((...extra) => runAtom(y, A.santanderMovements, "balancePoll", ...extra));
+            if (listings.includes("checking-usd-movements")) feeds.push((...extra) => runAtom(y, A.checkingUsdMovements, "balancePoll", ...extra));
+            // What creates accounts here: the statements and cartolas the mail poll staged.
+            await importBankFeeds(y, feeds, async () => void (await runAtom(y, A.inbox, "run")));
+            if (cards) {
               await runAtom(y, A.ccPaymentMirrors, "balancePoll");
               await runAtom(y, A.contribucionesBills, "balancePoll");
-            }
-            if (listings.includes("checking-usd-movements")) {
-              await runAtom(y, A.checkingUsdMovements, "balancePoll");
             }
           }
         }
@@ -253,6 +259,11 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
         let afcCartolasSaved = 0;
         let payslipMailsSaved = 0;
         for (const atom of [A.santanderDocs, A.liderBoletas, A.liderStatements, A.fintualDocs, A.appleMailFetch, A.afcCartolas, A.bukPayslipMails]) {
+          // The bank documents create the cards and accounts the bank's own data names below.
+          if (!dry && (atom === A.santanderDocs || atom === A.liderStatements)) {
+            await fetchCreatingDocuments(y, atom);
+            continue;
+          }
           const r = await runAtom(y, atom, dry ? "dry" : "run");
           if (dry) continue;
           if (atom === A.afcCartolas) afcCartolasSaved = r.result.staged ?? 0;
@@ -273,8 +284,20 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
   // session: confirms its ledger rows, inserts nothing).
   const santanderImports = inbox
     ? unit("santander-imports", [inbox], async (y) => {
-        await runAtom(y, A.santanderMovements, dry ? "dry" : "run");
-        await runAtom(y, A.checkingUsdMovements, dry ? "dry" : "run");
+        if (dry) {
+          await runAtom(y, A.santanderMovements, "dry");
+          await runAtom(y, A.checkingUsdMovements, "dry");
+          return;
+        }
+        await importBankFeeds(
+          y,
+          [(...extra) => runAtom(y, A.santanderMovements, "run", ...extra), (...extra) => runAtom(y, A.checkingUsdMovements, "run", ...extra)],
+          // The document fetch once more, for one that failed or stopped short above.
+          async () => {
+            await fetchCreatingDocuments(y, A.santanderDocs);
+            await runAtom(y, A.inbox, "run");
+          }
+        );
       })
     : null;
 
@@ -350,8 +373,8 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
 
   // Full: the second payment-mirror pass (a same-day payment's card evidence only lands with the
   // feeds); a Tesorería payment the feed just listed in a due month is the property's contribuciones
-  // cuota; the banks' own cupos against the app's; the mortgage cuota in the ledger against the card
-  // line that paid it (either side waiting past its deadline fails).
+  // cuota; the mortgage cuota in the ledger against the card line that paid it (either side waiting past
+  // its deadline fails).
   const cardChecks = full
     ? unit("card-checks", [liderImport], async (y) => {
         if (dry) {
@@ -361,7 +384,6 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
         }
         await runAtom(y, A.ccPaymentMirrors, "run");
         await runAtom(y, A.contribucionesBills, "run");
-        await runAtom(y, A.ccBankCupoCheck, "run");
         await runAtom(y, A.mortgageCardMatch, "run");
       })
     : null;
@@ -466,7 +488,13 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
     const brokerFetch = unit("broker-fetch", [], async (y) => {
       if (!dry) await runAtom(y, A.brokerFetch, "run");
     });
-    const brokerImports = unit("broker-imports", [brokerFetch, transfers], async (y) => {
+    // Fintual's asset catalog (read at most every 28 days; no browser, no dependency): the names
+    // the broker mail planner resolves a fund by when the positions read lacks it, so the imports
+    // wait for it (about 4 minutes when it reads). One that fails or is switched off holds nothing back.
+    const fintualCatalog = unit("fintual-catalog", [], async (y) => {
+      await runAtom(y, A.fintualCatalog, dry ? "dry" : "run");
+    });
+    const brokerImports = unit("broker-imports", [brokerFetch, fintualCatalog, transfers], async (y) => {
       if (dry) {
         await runAtom(y, A.brokerCheck, "dry");
         await runAtom(y, A.fintualPositions, "dry");
@@ -568,12 +596,6 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
       await runAtom(y, A.marketSessions, dry ? "dry" : "run");
     });
 
-    // Fintual's asset catalog (read at most every 28 days; no browser, no dependency): the names
-    // the broker mail planner resolves a fund by when the positions read lacks it.
-    unit("fintual-catalog", [], async (y) => {
-      await runAtom(y, A.fintualCatalog, dry ? "dry" : "run");
-    });
-
     // Who issues each US-listed security, from the SEC (read at most every 28 days; no browser, no
     // dependency): the estate-tax meter's situs facts and the catalog page's issuer countries.
     unit("sec-issuers", [], async (y) => {
@@ -616,9 +638,23 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
       await runAtom(y, A.santanderStatements, dry ? "report" : "apply");
     });
 
+    // The payments of the facturaciones just written, each paired with its checking debit; then the
+    // banks' own cupos against the app's, once the facturaciones are in: a reading is judged once,
+    // and one judged before them reports as a difference what the statement was about to explain. A failed
+    // statement import does not stop it: the reading would go unjudged for as long as that lasts.
+    const statementChecks = plan.unit("statement-checks", [statementJson], async (y) => {
+      if (dry) {
+        skipAtom(y, A.ccPaymentMirrors, "afterStatements", "dry run");
+        skipAtom(y, A.ccBankCupoCheck, "run", "dry run");
+        return;
+      }
+      await runAtom(y, A.ccPaymentMirrors, "afterStatements");
+      await runAtom(y, A.ccBankCupoCheck, "run");
+    });
+
     // The ledger's invariants (units never below zero, the checking anchor the cartolas derive, links
     // that resolve) over everything the run wrote: findings are keyed notifications, the step passes.
-    plan.unit("ledger-integrity", [statementJson], async (y) => {
+    plan.unit("ledger-integrity", [statementChecks], async (y) => {
       await runAtom(y, A.ledgerIntegrity, dry ? "dry" : "run");
     });
 

@@ -38,6 +38,11 @@ function openCount(): number {
   ).n;
 }
 
+function openBodies(): string[] {
+  const rows = db.prepare(`SELECT body FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).all(key()) as { body: string }[];
+  return rows.map((r) => r.body);
+}
+
 beforeAll(() => {
   cashA = account("cash_eqs__cash_savings__broker_usd__usd", "USD A");
   cashB = account("cash_eqs__cuenta_usd__usd", "USD B");
@@ -94,7 +99,11 @@ describe("ledger integrity: units never below zero", () => {
     expect(openCount()).toBe(1);
     expect(runLedgerIntegrityCheck({ dryRun: false }).raised).not.toContain(key());
     expect(openCount()).toBe(1);
-    trade("stock_buy", "1", "2097-03-01");
+    // An earlier sale moves the finding: the same notification states it.
+    trade("stock_sell", "1", "2097-03-03");
+    expect(runLedgerIntegrityCheck({ dryRun: false }).raised).not.toContain(key());
+    expect(openBodies()).toEqual([expect.stringContaining("at the end of 2097-03-03")]);
+    trade("stock_buy", "2", "2097-03-01");
     expect(runLedgerIntegrityCheck({ dryRun: false }).resolved).toContain(key());
     expect(openCount()).toBe(0);
   });

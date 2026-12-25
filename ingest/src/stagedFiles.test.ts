@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { IngestRequestError, type IngestResult } from "nw-tracker-contracts";
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { RECEIPT_WAIT_NOTICE_DAYS, reportWaitingReceipts, sendPaymentReceipts, waitingReceiptNotices } from "./santander/sendPaymentReceipts.js";
-import { sendStaged } from "./stagedFiles.js";
+import { sendStaged, type SendStagedOutcome } from "./stagedFiles.js";
 import { readStepResult, reportStepResult, STEP_RESULT_ENV } from "./stepResult.js";
 
 function result(over: Partial<IngestResult> = {}): IngestResult {
@@ -51,6 +51,49 @@ describe("sendStaged", () => {
     });
     expect(out.exitCode).toBe(1);
     expect(fs.readdirSync(dir).sort()).toEqual(["a.json", "b.json"]);
+  });
+});
+
+describe("a document that names an account not on file yet", () => {
+  const notKnown = new IngestRequestError(422, { error: "undeclared_account", message: "no card carries ·0002" }, "");
+  async function send(err: Error, waitForAccount: boolean): Promise<{ out: SendStagedOutcome; staged: string[]; reported: ReturnType<typeof readStepResult> }> {
+    const { dir, files } = staging(["a.json", "b.json", "c.json"]);
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "nw-step-")), "1.json");
+    vi.stubEnv(STEP_RESULT_ENV, file);
+    try {
+      const out = await sendStaged(files, {
+        path: (f) => f,
+        waitForAccount,
+        send: async (f) => {
+          if (path.basename(f) === "b.json") throw err;
+          return result();
+        },
+        report: () => undefined,
+      });
+      return { out, staged: fs.readdirSync(dir).filter((n) => n.endsWith(".json")).sort(), reported: readStepResult(file) };
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }
+
+  it("waits, staged, on the runner's first try: the step passes and says so", async () => {
+    const { out, staged, reported } = await send(notKnown, true);
+    expect(out).toEqual({ exitCode: 0, sent: 1, conflicts: 0 });
+    expect(staged).toEqual(["b.json", "c.json"]);
+    expect(reported).toEqual({ waiting_for_account: true, nothing_to_do: "waits for an account not on file yet: no card carries ·0002" });
+  });
+
+  it("fails without the flag, and any other refusal fails with it", async () => {
+    for (const [err, wait] of [
+      [notKnown, false],
+      [new IngestRequestError(422, { error: "invalid_payload", message: "bad" }, ""), true],
+      [new IngestRequestError(500, null, "boom"), true],
+    ] as const) {
+      const { out, staged, reported } = await send(err, wait);
+      expect(out.exitCode).toBe(1);
+      expect(staged).toEqual(["b.json", "c.json"]);
+      expect(reported).toEqual({});
+    }
   });
 });
 

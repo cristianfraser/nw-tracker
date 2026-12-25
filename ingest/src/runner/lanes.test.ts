@@ -86,7 +86,7 @@ const MAIL_RESULTS: Record<string, StepResult> = {
   "import:metlife-receipts": { staged: 1 },
 };
 // Every command due.
-const MAIL: Omit<MailPollOptions, "lanes"> = { dryRun: false, manual: true, due: new Map(), recordOutcomes: () => {} };
+const MAIL: Omit<MailPollOptions, "lanes"> = { dryRun: false, manual: true, due: new Map(), brokersWithMailsWaiting: () => new Set(), recordOutcomes: () => {} };
 const DAILY_RESULTS: Record<string, StepResult> = {
   "import:racional-emails": { read_brokers: ["racional"] },
   "fetch:afc-cartolas": { staged: 1 },
@@ -288,14 +288,19 @@ describe("gates read the same values with lanes on", () => {
 });
 
 describe("the closing steps", () => {
-  it("the daily poll's statement JSON starts after every other step ended but the ledger integrity check and the cfraser backup, which start after it; the settles after their pairers", async () => {
+  it("the daily poll's statement JSON starts after every other step ended but the checks of what it wrote and the cfraser backup, which start after it; the settles after their pairers", async () => {
     for (const seed of [31, 32, 33]) {
       const { events } = await daily(ON, random(seed));
       const closing = events.find((e) => e.key === "import:santander-statements")!;
       const integrity = events.find((e) => e.key === "server-task ledger_integrity_check")!;
       const backup = events.find((e) => e.key === "backup:cfraser")!;
-      for (const e of events) if (e !== closing && e !== integrity && e !== backup) expect(e.end, e.label).toBeLessThan(closing.start);
-      expect(closing.end).toBeLessThan(integrity.start);
+      const cupo = events.find((e) => e.key === "server-task cc_bank_cupo_check")!;
+      const mirrors = events.find((e) => e.label === "Convert CC payment mirrors after statements")!;
+      const after = [closing, mirrors, cupo, integrity, backup];
+      for (const e of events) if (!after.includes(e)) expect(e.end, e.label).toBeLessThan(closing.start);
+      expect(closing.end).toBeLessThan(mirrors.start);
+      expect(mirrors.end).toBeLessThan(cupo.start);
+      expect(cupo.end).toBeLessThan(integrity.start);
       expect(closing.end).toBeLessThan(backup.start);
       const end = (key: string) => events.find((e) => e.key === key)!.end;
       const start = (key: string) => events.find((e) => e.key === key)!.start;
@@ -303,6 +308,30 @@ describe("the closing steps", () => {
       expect(end("import:utility-bills")).toBeLessThan(start("server-task utility_bills_settle"));
       expect(end("import:cfraser-inbox")).toBeLessThan(start("import:santander-movements"));
     }
+  });
+});
+
+describe("the bank cupo check of the daily poll", () => {
+  it("judges the reading although the statement import failed", async () => {
+    const { x, events } = timedRunner(DAILY_RESULTS, () => 0, ["import:santander-statements"]);
+    await runSourcesPoll(x, { ...DAILY, lanes: ON });
+    expect(events.map((e) => e.key)).toContain("server-task cc_bank_cupo_check");
+  });
+});
+
+describe("the Fintual catalog and the broker mails", () => {
+  it("a catalog that takes minutes to read is on file before the Fintual mails are imported, in either lane mode", async () => {
+    for (const lanes of [ON, OFF]) {
+      const { events } = await daily(lanes, (key) => (key === "fetch:fintual-catalog" ? 60 : 0));
+      const at = (key: string) => events.find((e) => e.key === key)!;
+      expect(at("fetch:fintual-catalog").end).toBeLessThan(at("import:fintual-emails").start);
+    }
+  });
+
+  it("a catalog that fails holds no import back", async () => {
+    const { x, events } = timedRunner(DAILY_RESULTS, () => 0, ["fetch:fintual-catalog"]);
+    await runSourcesPoll(x, { ...DAILY, lanes: ON });
+    expect(events.map((e) => e.key)).toContain("import:fintual-emails");
   });
 });
 

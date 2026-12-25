@@ -20,6 +20,12 @@ export type StepResult = {
    * pipeline view shows as «nothing new».
    */
   nothing_to_do?: string;
+  /**
+   * A bank import stopped at a document whose card or account no account on file is yet (only under
+   * `WAIT_FOR_ACCOUNT_FLAG`): the document stays staged and the runner tries the import once more
+   * after the steps that create accounts.
+   */
+  waiting_for_account?: true;
   /** Listings the bank's product summary asked to read (the balance poll). */
   fetch?: string[];
   /** A product the bank states differently from the app (the balance poll). */

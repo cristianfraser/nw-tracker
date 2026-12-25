@@ -66,6 +66,8 @@ paths:
   source or scheduled job stays quiet until a new failure streak. A late document or a reminder is never raised again.
 - **A figure a source states against the app's notifies after two reads that differ alike** (`differenceStreak.ts`):
   one read may only be the source running ahead. A new check of that kind uses it.
+- **An open condition's text follows its facts** (`raiseConditionOnce` edits it in place, without a new notification), so
+  a raiser states what holds now, never «since the last time». `holidayCalendarsApply.ts` posts a new one on purpose.
 - **Opening the Activity page marks nothing read.** The unread badge counts notifications both unread and open.
 
 **Messages and jobs**
@@ -90,7 +92,8 @@ paths:
 
 - **One failure is one notification.** A unit's loud failure is its `ingest-unit:` key. `ingest:<poll>` keeps only what
   is no unit's failure (a crash, a lost run, a unit that threw), and a run whose every failure is a unit's is keyless.
-- **A skipped step is no pass.** A unit's key resolves only once every step that failed has passed since.
+- **A skipped step is no pass.** A unit's key resolves only once every step that failed has passed since, in any poll:
+  one label is one check. A step that judges less in some poll is listed in `LABELS_JUDGING_LESS` (`runUnits.ts`).
 - **A unit run by hand never raises or resolves `ingest:<poll>`.**
 - **A keyed notice resolves by family, not step label.** A command reports the families it judged even with nothing to
   list (`reportKeyedNotices`), with `scopes` when it saw only some subjects. A command that did not judge says nothing.

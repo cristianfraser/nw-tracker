@@ -135,7 +135,7 @@ describe("a source switched off in cfraser/setup.json", () => {
 
     const mail = fakeRunner();
     const outcomes: { atom: string; ok: boolean }[][] = [];
-    await runMailPoll(mail.x, { dryRun: false, manual: true, due: new Map(), recordOutcomes: (o) => void outcomes.push(o), lanes: LANES });
+    await runMailPoll(mail.x, { dryRun: false, manual: true, due: new Map(), brokersWithMailsWaiting: () => new Set(), recordOutcomes: (o) => void outcomes.push(o), lanes: LANES });
     expect([...scriptsRun(mail.calls)].filter((s) => gmailScripts.has(s))).toEqual([]);
     expect(mail.notes).toContain("=== Santander e-mail documents (skipped — mail is switched off (npm run setup))");
     expect(outcomes[0]?.find((o) => o.atom === "santander-docs")).toEqual({ atom: "santander-docs", ok: true });

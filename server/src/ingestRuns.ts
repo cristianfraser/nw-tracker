@@ -28,7 +28,7 @@ import {
   type PreviousRun,
   type RunFailureShape,
 } from "./dailyRunLog.js";
-import { POLL_NAMES, pollUnitTable, raiseIngestUnitFailures, resolvePassedIngestUnits, resolveSwitchedOffIngestUnits, settleBankLogins, settleKeyedNotices } from "./ingestRunConditions.js";
+import { POLL_NAMES, pollUnitTable, raiseIngestUnitFailures, resolveCoveredIngestUnits, resolveSwitchedOffIngestUnits, settleBankLogins, settleKeyedNotices } from "./ingestRunConditions.js";
 import { storeReportedSourceSwitches } from "./sourceSwitches.js";
 import { db } from "./db.js";
 import { completeJob, jobById } from "./jobQueue.js";
@@ -278,7 +278,7 @@ export function recordIngestRunMessage(row: IngestRunRow, opts: { nowYmd?: strin
       const lastSuccessAt = latestRecordedIngestRun("nightly", { succeededOnly: true, excludingRunId: row.id })?.at ?? null;
       const shape = ingestRunFailureShape(row, steps);
       recordDailyRun(steps, { lastSuccessAt, nowYmd: opts.nowYmd, jobId: row.job_id, shape });
-      settleIngestUnits("nightly", steps, shape, { jobId: row.job_id, nowYmd: opts.nowYmd });
+      settleIngestUnits("nightly", shape, { jobId: row.job_id, nowYmd: opts.nowYmd });
       return;
     }
     case "hourly":
@@ -286,7 +286,7 @@ export function recordIngestRunMessage(row: IngestRunRow, opts: { nowYmd?: strin
       const previous = latestRecordedIngestRun(row.kind, { excludingRunId: row.id });
       const shape = ingestRunFailureShape(row, steps);
       recordHourlyEmailRun(steps, { activity: row.activity === 1, previous, nowYmd: opts.nowYmd, jobId: row.job_id, shape, poll: row.kind });
-      settleIngestUnits(row.kind, steps, shape, { jobId: row.job_id, nowYmd: opts.nowYmd, previous });
+      settleIngestUnits(row.kind, shape, { jobId: row.job_id, nowYmd: opts.nowYmd, previous });
       return;
     }
     case "unit":
@@ -305,16 +305,14 @@ function ingestRunFailureShape(row: IngestRunRow, steps: readonly DailyRunStep[]
   return runFailureShape(steps, units, pollUnitTable(row.kind));
 }
 
-/** Raise the failed units' keys and resolve the passed ones' (`ingestRunConditions.ts`). */
+/** Raise the failed units' keys, then end those of any poll whose failed steps passed since (`ingestRunConditions.ts`). */
 function settleIngestUnits(
   poll: IngestPollKind,
-  steps: readonly DailyRunStep[],
   shape: RunFailureShape | null,
   opts: { jobId: number | null; nowYmd?: string; previous?: PreviousRun | null }
 ): void {
-  if (shape == null) return;
-  raiseIngestUnitFailures(poll, shape, opts);
-  resolvePassedIngestUnits(poll, steps);
+  if (shape != null) raiseIngestUnitFailures(poll, shape, opts);
+  resolveCoveredIngestUnits();
 }
 
 /**
@@ -479,9 +477,8 @@ export function latestStartedIngestRun(kind: IngestPollKind): IngestRunRow | nul
 /**
  * A unit run's report is its own message on its job: a keyless notification when it failed, a
  * log when it passed (a run that ran no step says so). It never raises `ingest:hourly`,
- * `ingest:nightly` or its unit's key (a run by hand, read by the person who ran it); one that
- * passes resolves its unit's open key once the unit's latest failure is covered
- * (`resolvePassedIngestUnits`). A dry run records nothing.
+ * `ingest:nightly` or its unit's key (a run by hand, read by the person who ran it); the steps it
+ * passes end the open keys they cover (`resolveCoveredIngestUnits`). A dry run records nothing.
  */
 function recordUnitRunMessage(row: IngestRunRow, steps: readonly DailyRunStep[]): void {
   if (row.dry_run === 1 || !row.poll || !row.unit) return;
@@ -490,7 +487,7 @@ function recordUnitRunMessage(row: IngestRunRow, steps: readonly DailyRunStep[])
   const failed = steps.some(isLoudFailure);
   const body = steps.length > 0 ? formatRunStepLines(steps).join("\n") : "No step ran: every step of the unit was left out by its gates.";
   insertAppMessage(failed ? "notification" : "log", failed ? `Unit failed: ${label} (${poll})` : `Unit ran: ${label} (${poll})`, body, { jobId: row.job_id });
-  if (!failed && Object.hasOwn(pollUnitTable(row.poll), row.unit)) resolvePassedIngestUnits(row.poll, steps, row.unit);
+  resolveCoveredIngestUnits();
 }
 
 /**
