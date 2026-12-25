@@ -99,6 +99,7 @@ const DUE_SOON_DAYS = 2;
  * most tracking numbers are purged about 90 days after delivery or after a long gap since the last
  * event, so an older number answers «not found» for good, and a question about its carrier has no
  * useful answer.
+ * support-developer.dhl.com/support/solutions/articles/47001248667
  */
 export const TRACKING_WINDOW_DAYS = 90;
 
