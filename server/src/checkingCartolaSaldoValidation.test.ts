@@ -21,8 +21,8 @@ describe("validateCheckingCartolaSaldoIdentity", () => {
     const err = validateCheckingCartolaSaldoIdentity(
       cartola({
         period_month: "2017-12",
-        saldo_inicial_clp: 778_114,
-        saldo_final_clp: 403_351,
+        saldo_inicial_clp: 684_874,
+        saldo_final_clp: 310_111,
         movements: [
           { occurred_on: "2017-12-01", amount_clp: 2_300_142, branch: "", description: "in", document_no: "" },
           { occurred_on: "2017-12-29", amount_clp: -2_674_905, branch: "", description: "out", document_no: "" },

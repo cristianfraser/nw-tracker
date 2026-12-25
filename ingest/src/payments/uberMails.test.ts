@@ -138,7 +138,7 @@ describe("Uber trip mails", () => {
         mail(
           "[Personal] Your Saturday evening trip with Uber",
           "2046-09-14 00:20",
-          `${head} This is your charge summary Total CLP 10,499 This is not a payment receipt. It is a charge summary. Trip fare CLP 9,614 Need help?`
+          `${head} This is your charge summary Total CLP 10,679 This is not a payment receipt. It is a charge summary. Trip fare CLP 9,614 Need help?`
         )
       )!
     );
@@ -147,13 +147,13 @@ describe("Uber trip mails", () => {
         mail(
           "[Personal] Your Saturday evening trip with Uber",
           "2046-09-14 12:52",
-          `${head} Thanks for riding, Ana Total CLP 10,499 Payments Visa ••••6666 CLP 10,499 9/14/46 12:51 PM Want to switch? Trip details Priority 7.91 kilometers, 15 minutes 11:57 PM Calle Trece 12, Providencia 12:13 AM Calle Catorce 100, Santiago 11:57 PM Calle Trece 12, Providencia 12:13 AM Calle Catorce 100, Santiago You rode with Pedro`
+          `${head} Thanks for riding, Ana Total CLP 10,679 Payments Visa ••••6666 CLP 10,679 9/14/46 12:51 PM Want to switch? Trip details Priority 7.91 kilometers, 15 minutes 11:57 PM Calle Trece 12, Providencia 12:13 AM Calle Catorce 100, Santiago 11:57 PM Calle Trece 12, Providencia 12:13 AM Calle Catorce 100, Santiago You rode with Pedro`
         )
       )!
     );
-    expect(summary).toMatchObject({ amount: 10499, trip: null, order_ref: "uber-trip:2046-09-13 23:50" });
+    expect(summary).toMatchObject({ amount: 10679, trip: null, order_ref: "uber-trip:2046-09-13 23:50" });
     expect(receipt).toMatchObject({
-      amount: 10499,
+      amount: 10679,
       paid_at_chile: "2046-09-14 12:51",
       payment_method: "Visa ••••6666",
       order_ref: "uber-trip:2046-09-13 23:50",
@@ -322,11 +322,11 @@ describe("Uber Eats mails", () => {
         mail(
           "[Personal] Your Saturday evening order with Uber Eats",
           "2045-01-04 19:16",
-          "Total CLP 15,919 January 4, 2045 Thanks for being an Uber One member, Ana Here's your receipt for Supermercado Prueba (Centro). Rate order Rate order Total CLP 15,919 To view your full receipt go to Uber Eats Payments Visa ••••8888 1/4/45 7:09 PM CLP 3,841 Visa ••••8888 1/4/45 7:16 PM CLP 12,078 Visit the order page xid88888888-2222-3333-4444-555555555555 You ordered from Supermercado Prueba (Centro)"
+          "Total CLP 14,119 January 4, 2045 Thanks for being an Uber One member, Ana Here's your receipt for Supermercado Prueba (Centro). Rate order Rate order Total CLP 14,119 To view your full receipt go to Uber Eats Payments Visa ••••8888 1/4/45 7:09 PM CLP 3,841 Visa ••••8888 1/4/45 7:16 PM CLP 10,278 Visit the order page xid88888888-2222-3333-4444-555555555555 You ordered from Supermercado Prueba (Centro)"
         )
       )!
     );
-    expect(r).toMatchObject({ amount: 15919, charges: [{ amount: 3841, installments: null }, { amount: 12078, installments: null }] });
+    expect(r).toMatchObject({ amount: 14119, charges: [{ amount: 3841, installments: null }, { amount: 10278, installments: null }] });
   });
 
   it("a refund to Uber Cash, and an order paid in full with Uber Cash, decode to null", () => {
@@ -356,11 +356,11 @@ describe("Uber Eats mails", () => {
         mail(
           "Your Sunday afternoon order with Uber Eats",
           "2045-11-16 17:25",
-          "Nov 16, 2045 3:27 PM Tip Nov 16, 2045 , 3:27 PM Thanks for tipping, Ana Here's your receipt for Bar Prueba (Lira). Total CLP 13,609 To view your full receipt go to Uber Eats Payments Visa ••••8888 CLP 13,609 11/16/45 5:25 PM Want to switch your payment method? Order completed Nov 16, 2045 at 4:11 PM"
+          "Nov 16, 2045 3:27 PM Tip Nov 16, 2045 , 3:27 PM Thanks for tipping, Ana Here's your receipt for Bar Prueba (Lira). Total CLP 14,689 To view your full receipt go to Uber Eats Payments Visa ••••8888 CLP 14,689 11/16/45 5:25 PM Want to switch your payment method? Order completed Nov 16, 2045 at 4:11 PM"
         )
       )!
     );
-    expect(r).toMatchObject({ payee: { name: "Bar Prueba (Lira)" }, amount: 13609, paid_at_chile: "2045-11-16 17:25", order_ref: "uber-order:2045-11-16 15:27", concept: null });
+    expect(r).toMatchObject({ payee: { name: "Bar Prueba (Lira)" }, amount: 14689, paid_at_chile: "2045-11-16 17:25", order_ref: "uber-order:2045-11-16 15:27", concept: null });
     const s = valid(
       eatsSummaries.decode(
         mail(

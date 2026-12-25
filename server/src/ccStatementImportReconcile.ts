@@ -442,9 +442,9 @@ export function reconcileBillingMonthMovements(
    * The international document's `monto_facturado` check.
    *
    * Two shapes occur across the corpus and neither is wrong, so this accepts either rather than
-   * forcing one identity: sometimes the billed total is just the period's charges (·0781 23/06/2026:
+   * forcing one identity: sometimes the billed total is just the period's charges (·1111 23/06/2026:
    * monto = compras, with a saldo anterior NOT carried), and sometimes it is those
-   * charges plus the prior balance and its payment (·0161 24/01/2024: monto = compras + the
+   * charges plus the prior balance and its payment (·2222 24/01/2024: monto = compras + the
    * prior balance − its payment), and sometimes it nets a traspaso de deuda internacional (compras − traspaso = monto) —
    * an abono that moves the international debt onto the national side of the same card, so no cash leaves the
    * checking account and the card's total debt is unchanged.

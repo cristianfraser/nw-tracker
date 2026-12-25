@@ -63,6 +63,6 @@ describe("payslip line kinds", () => {
   });
 
   it("splits the AFP line into the mandatory 10 % of the taxable base and the commission", () => {
-    expect(splitPensionLine(311_571, 2_944_902)).toEqual({ mandatory: 294_490, commission: 17_081 });
+    expect(splitPensionLine(283_851, 2_667_702)).toEqual({ mandatory: 266_770, commission: 17_081 });
   });
 });

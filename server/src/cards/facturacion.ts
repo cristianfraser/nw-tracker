@@ -443,11 +443,11 @@ export function assertOneStatementPerFacturacion(
  * once the bank has closed a LATER facturación (`latestBankClose`: a later statement in any
  * currency, a feed-observed close, or an announced close that has passed) a twin still missing
  * was never issued, because the cycle had no activity in that currency, and the month closes on
- * the rest. Without it every secondary-quiet cycle stayed «open» for good — the retired ·0161's
+ * the rest. Without it every secondary-quiet cycle stayed «open» for good — the retired ·2222's
  * peso-only 2025 months, which flagged those months open on the group pages too. The same proof
  * closes a month with no primary statement at all: one whose only statements are in another
  * currency (a dollar statement, or the dollar lines estimated from receipts for a month before the
- * card's first peso statement — ·0161's 2016–17, which read «open» for good) closes once a later
+ * card's first peso statement — ·2222's 2016–17, which read «open» for good) closes once a later
  * close is on record. Never on its own: a lone twin of the newest month waits for its primary.
  */
 export function closedBillingMonthsFromStatements(
@@ -570,7 +570,7 @@ export function provisionallyClosedBillingMonthsForAccount(accountId: number): S
  * purchase tables' `purchase_billing_month`, the ledger facturado projection and the mortgage UF
  * reminder all read it. The config cycle (21→20) only stands in, through the close estimate, for
  * a card with no close on record. It used to decide on its own for half of those callers, which
- * put a purchase dated between the 20th and the real close (the 24th on ·0901, the 26th on ·0101)
+ * put a purchase dated between the 20th and the real close (the 24th on ·3333, the 26th on ·6666)
  * a month late. A caller resolving many purchases passes the account's `statements` once.
  */
 export function billingMonthContainingPurchase(

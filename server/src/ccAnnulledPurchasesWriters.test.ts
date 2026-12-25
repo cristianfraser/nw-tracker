@@ -259,13 +259,13 @@ describe("annulled purchases: the writers", () => {
 
   it("folds a renamed restatement into the line another row already stands for, and deletes a re-settled pre-authorization", () => {
     const sept = bucket();
-    const voided = insertLine(sept, "2026-09-03", "CONVENIO P.A.T.", 29_436);
+    const voided = insertLine(sept, "2026-09-03", "CONVENIO P.A.T.", 24_156);
     const catId = overrideCategory(voided);
-    const settled = insertLine(sept, "2026-09-07", "SEG AUTO VITEST", 29_436);
+    const settled = insertLine(sept, "2026-09-07", "SEG AUTO VITEST", 24_156);
     const preAuth = insertLine(sept, "2026-09-08", "SUPERMERCADO VITEST", 10_000);
     const result = feed({
       lines: [
-        listingLine("2026-09-07", "SEG AUTO VITEST", 29_436),
+        listingLine("2026-09-07", "SEG AUTO VITEST", 24_156),
         listingLine("2026-09-09", "SUPERMERCADO VITEST", 10_500),
       ],
     });
@@ -421,15 +421,15 @@ describe("annulled purchases: the writers", () => {
       const sept = bucket();
       insertLine(sept, "2026-09-03", "VITEST TIENDA", 10_000);
       noCloseFeed([listingLine("2026-09-03", "VITEST TIENDA", 10_000)], AUG_CLP + 10_000, "2026-09-20T01:00:00.000Z", residual);
-      const receipt = receiptLine(sept, "2026-09-19", 17_616);
+      const receipt = receiptLine(sept, "2026-09-19", 21_096);
 
       const second = noCloseFeed(
-        [listingLine("2026-09-03", "VITEST TIENDA", 10_000), listingLine("2026-09-19", "SUPERMERCADO PLAZA VITEST LTDA.", 17_616)],
-        AUG_CLP + 10_000 + 17_616,
+        [listingLine("2026-09-03", "VITEST TIENDA", 10_000), listingLine("2026-09-19", "SUPERMERCADO PLAZA VITEST LTDA.", 21_096)],
+        AUG_CLP + 10_000 + 21_096,
         "2026-09-20T12:00:00.000Z",
         residual
       );
-      const kept = linesOfAmount(17_616);
+      const kept = linesOfAmount(21_096);
       expect(kept.map((l) => l.merchant)).toEqual(["SUPERMERCADO PLAZA VITEST LTDA."]);
       expect(flowArrival(kept[0]!.flow_id)).toEqual(receipt.arrival);
       if (proved) {
@@ -442,7 +442,7 @@ describe("annulled purchases: the writers", () => {
         // No merchant link and no proof: the row is written beside it (reported), then the cupo gap
         // folds the receipt's line into the bank's, the earlier arrival winning.
         expect(second.listing_plan?.unproved_same_amount).toEqual([{ row_key: expect.any(String), line_ids: [receipt.id] }]);
-        expect(second.cupo_gap.find((g) => g.currency === "clp")).toMatchObject({ delta: 17_616, candidates: 1, outcome: "restatement_folded" });
+        expect(second.cupo_gap.find((g) => g.currency === "clp")).toMatchObject({ delta: 21_096, candidates: 1, outcome: "restatement_folded" });
         expect(lineExists(receipt.id)).toBe(false);
       }
       expect(annulments()).toEqual([]);

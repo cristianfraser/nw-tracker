@@ -87,10 +87,10 @@ describe("findUsPayrollAutoLinkMovement", () => {
 
 describe("payrollWorkEarningsLinking", () => {
   it("links liquido within REMUNERACION tolerance", () => {
-    const movementId = insertRemuneracionCredit("2099-05-30", 3_062_609, 991001);
-    const candidates = [asCandidate(movementId, "2099-05-30", 3_062_609)];
+    const movementId = insertRemuneracionCredit("2099-05-30", 2_215_889, 991001);
+    const candidates = [asCandidate(movementId, "2099-05-30", 2_215_889)];
     const result = findPayrollAutoLinkMovement(
-      3_062_633,
+      2_215_913,
       "2099-05",
       "EJEMPLOSOFT LLC",
       candidates,
@@ -119,16 +119,16 @@ describe("payrollWorkEarningsLinking", () => {
   });
 
   it("prefers deposit in month after period_month over same-month candidate", () => {
-    const sameMonth = asCandidate(101, "2019-04-30", 2_122_917, {
+    const sameMonth = asCandidate(101, "2019-04-30", 2_216_157, {
       description: "REMUNERACION",
       cartola_note: "REMUNERACION",
     });
-    const nextMonth = asCandidate(102, "2019-05-02", 2_122_917, {
+    const nextMonth = asCandidate(102, "2019-05-02", 2_216_157, {
       description: "REMUNERACION",
       cartola_note: "REMUNERACION",
     });
     const result = findPayrollAutoLinkMovement(
-      2_122_917,
+      2_216_157,
       "2019-04",
       "DEMOTECH CHILE SPA",
       [sameMonth, nextMonth],

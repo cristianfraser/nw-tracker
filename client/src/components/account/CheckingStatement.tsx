@@ -37,7 +37,7 @@ const BLANK = " ";
 /** Room a theme keeps above and below the balance line, of 100 units of plot height. */
 const plotHeadroom = themeStore((get) => numberToken("--plot-headroom", get("--plot-headroom"), ""));
 
-/** A signed amount without its symbol («+21.102», «−150.000»), in the currency's own digits. */
+/** A signed amount without its symbol («+25.000», «−150.000»), in the currency's own digits. */
 function signed(value: number, currency: string): string {
   const digits = currencyFormatInfo(currency).minorDigits;
   const body = formatGroupedDecimal(Math.abs(value), digits, digits);

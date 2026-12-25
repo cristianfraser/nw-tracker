@@ -18,7 +18,7 @@ describe("statementPeriodMonthFromParsedRow", () => {
 describe("ledgerInstallmentsPaid statement-month timing", () => {
   const purchase = {
     id: 1,
-    canonical_row_id: "ea86ae98c27a7a45",
+    canonical_row_id: "c01bb821ae31925b",
     card_group: "A",
     purchase_date: "2026-03-25",
     total_amount: 29_289, currency: "clp",

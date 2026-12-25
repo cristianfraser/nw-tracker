@@ -46,22 +46,22 @@ describe("splitCuentaVistaCartolaByCalendarMonth", () => {
       period_month: "2024-04",
       period_from: "2024-03-28",
       period_to: "2024-04-30",
-      saldo_inicial_clp: 1_251_492,
-      saldo_final_clp: 527_317,
+      saldo_inicial_clp: 1_372_452,
+      saldo_final_clp: 623_077,
       movements: [
         {
           occurred_on: "2024-04-07",
           amount_clp: -600_000,
           branch: "Agustinas",
           description: "Transf a INMOBILIARIA Y CONSTR",
-          document_no: "5034296",
+          document_no: "5058802",
         },
         {
           occurred_on: "2024-04-24",
-          amount_clp: -124_175,
+          amount_clp: -149_375,
           branch: "O.Gerencia",
           description: "PAGO EN LINEA PROM. CMR FALABELLA S.A.",
-          document_no: "6007021",
+          document_no: "6026668",
         },
       ],
     });

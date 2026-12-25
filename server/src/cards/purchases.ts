@@ -691,7 +691,7 @@ export function purchaseFirstDueYm(
     // guess either way: a cuota-01 line pins the real month, a cuota-00 preamble moves the
     // anchor to statement + 1. Date-based (not "the open month at read time") so the guess
     // does not drift forward as cycles roll while the statement is pending. The cycle is the
-    // bank's (`billingMonthContainingPurchase`): a ·0901 purchase on the 22nd belongs to the
+    // bank's (`billingMonthContainingPurchase`): a ·3333 purchase on the 22nd belongs to the
     // facturación that closes on the 24th, not to the next one as the config's 20th made it.
     const base = storedFirstDue ?? billingMonthContainingPurchase(accountId, pr.purchase_date);
     if (base) {
@@ -1221,7 +1221,7 @@ function backdatedPostingCutoffIso(closeIso: string): string {
  * plan supersedes counts once, through the plan (left out here); a contract-summary row
  * («03 CUOTAS COMERC») is no purchase; an undated line has no day. A line dated two cycles or
  * more before the statement that billed it is a backdated posting (a nota de crédito carries the
- * original purchase's date — ·0161's −4xx.xxx dated 22/02/2018 on the June statement): it entered
+ * original purchase's date — ·2222's −4xx.xxx dated 22/02/2018 on the June statement): it entered
  * the debt in that statement's cycle, so it counts on that close; dated at the purchase, the walk
  * had counted it months before any anchor did.
  */

@@ -32,9 +32,9 @@ const WIRE_ROW = {
   accountingDate: "2026-10-08",
   transactionDate: "2026-10-08",
   operationTime: "1246",
-  newBalance: "000000000113853",
+  newBalance: "000000000118893",
   codeOperationMovement: "2241",
-  movementAmount: "000000000113853",
+  movementAmount: "000000000118893",
   observation: "REC OR DE PAGO 202600000042",
   expandedCode: "Rec Or de Pago",
   movementNumber: "000000002",
@@ -46,7 +46,7 @@ const CASH_ROW = {
   operationTime: "1314",
   newBalance: "000000",
   codeOperationMovement: "2590",
-  movementAmount: "00000000113853-",
+  movementAmount: "00000000118893-",
   observation: " ",
   expandedCode: "Giro en Efectivo por Caja",
   movementNumber: "000000003",
@@ -56,11 +56,11 @@ const DEFAULT_ROWS = [CASH_ROW, WIRE_ROW];
 
 describe("parseImpliedCentsAmount", () => {
   it("reads two implied decimals and a trailing minus", () => {
-    expect(parseImpliedCentsAmount("000000000113853", "x")).toBe(113853);
-    expect(parseImpliedCentsAmount("00000000113853-", "x")).toBe(-113853);
+    expect(parseImpliedCentsAmount("000000000118893", "x")).toBe(118893);
+    expect(parseImpliedCentsAmount("00000000118893-", "x")).toBe(-118893);
     expect(parseImpliedCentsAmount("000000", "x")).toBe(0);
-    expect(() => parseImpliedCentsAmount("1.138,53", "x")).toThrow(/not a fixed-width/);
-    expect(() => parseImpliedCentsAmount("-113853", "x")).toThrow(/not a fixed-width/);
+    expect(() => parseImpliedCentsAmount("1.188,93", "x")).toThrow(/not a fixed-width/);
+    expect(() => parseImpliedCentsAmount("-118893", "x")).toThrow(/not a fixed-width/);
   });
 });
 
@@ -71,10 +71,10 @@ describe("decodeCurrentAccountTransactions", () => {
         date: "2026-10-08",
         description: "Rec Or de Pago REC OR DE PAGO 202600000042",
         currency: "usd",
-        amount: 1138.53,
+        amount: 1188.93,
         document_no: null,
         wire_reference: "202600000042",
-        balance_cents: 113853,
+        balance_cents: 118893,
         movement_number: 2,
         operation_time: "12:46",
         occurred_at_chile: "2026-10-08 12:46",
@@ -83,7 +83,7 @@ describe("decodeCurrentAccountTransactions", () => {
         date: "2026-10-09",
         description: "Giro en Efectivo por Caja",
         currency: "usd",
-        amount: -1138.53,
+        amount: -1188.93,
         document_no: null,
         wire_reference: null,
         balance_cents: 0,
@@ -165,8 +165,8 @@ describe("captures on disk", () => {
     expect(payload).toEqual({
       account: { issuer: "santander", product: "checking", currency: "usd", number: USD_NUMBER },
       movements: [
-        { date: "2026-10-08", description: "Rec Or de Pago REC OR DE PAGO 202600000042", currency: "usd", amount: 1138.53, document_no: null, wire_reference: "202600000042", occurred_at_chile: "2026-10-08 12:46" },
-        { date: "2026-10-09", description: "Giro en Efectivo por Caja", currency: "usd", amount: -1138.53, document_no: null, wire_reference: null, occurred_at_chile: "2026-10-09 13:14" },
+        { date: "2026-10-08", description: "Rec Or de Pago REC OR DE PAGO 202600000042", currency: "usd", amount: 1188.93, document_no: null, wire_reference: "202600000042", occurred_at_chile: "2026-10-08 12:46" },
+        { date: "2026-10-09", description: "Giro en Efectivo por Caja", currency: "usd", amount: -1188.93, document_no: null, wire_reference: null, occurred_at_chile: "2026-10-09 13:14" },
       ],
       rejected_rows: [],
     });

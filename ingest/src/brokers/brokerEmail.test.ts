@@ -45,28 +45,28 @@ describe("brokerEmail", () => {
     const buy = classifyBrokerEmail({
       sender: FINTUAL,
       subject:
-        "Invertiste US $1,67 dólares en 0,002152366 acciones de State Street SPDR S&P 500 ETF Trust",
+        "Invertiste US $1,67 dólares en 0,009938466 acciones de State Street SPDR S&P 500 ETF Trust",
       date: "2026-08-05T13:33:15Z",
     });
     expect(buy).toMatchObject({ kind: "buy", is_transaction: true, amount: 1.67, currency: "usd" });
     // 9 decimals must survive as a string, never a float round-trip.
-    expect(buy.units).toBe("0.002152366");
+    expect(buy.units).toBe("0.009938466");
   });
 
   it("parses a Fintual sale («Vendiste US $X dólares de N acciones de <fund>»)", () => {
     const sell = classifyBrokerEmail({
       sender: FINTUAL,
-      subject: "Vendiste US $1.963,51 dólares de 28,438160398 acciones de Cameco Corporation",
+      subject: "Vendiste US $2.064,31 dólares de 20,462360398 acciones de Cameco Corporation",
       date: "2026-11-06T15:00:00Z",
     });
     expect(sell).toMatchObject({
       kind: "sell",
       is_transaction: true,
       is_complete: true,
-      amount: 1963.51,
+      amount: 2064.31,
       currency: "usd",
       fund_name: "Cameco Corporation",
-      units: "28.438160398",
+      units: "20.462360398",
     });
   });
 
@@ -96,7 +96,7 @@ describe("brokerEmail", () => {
       subject: "Reinvertimos tu dividendo de LIN",
       snippet:
         "Reinvertimos tu dividendo de LIN Hola Camila Reinvertimos tu dividendo de $10,75 en LIN " +
-        "Monto invertido US $10,75 Precio de la acción US $458,38 Acciones compradas 0,023452157 " +
+        "Monto invertido US $10,75 Precio de la acción US $458,38 Acciones compradas 0,061740469 " +
         "Si tienes dudas responde este correo y te ayudamos.",
       date: "2026-09-18T13:30:07Z",
     });
@@ -109,7 +109,7 @@ describe("brokerEmail", () => {
       price: 458.38,
       currency: "usd",
     });
-    expect(fill.units).toBe("0.023452157");
+    expect(fill.units).toBe("0.061740469");
     // A body the parser cannot read leaves the fill incomplete — a nudge, never a unit-less row.
     const bare = classifyBrokerEmail({
       sender: FINTUAL,
@@ -139,14 +139,14 @@ describe("brokerEmail", () => {
       sender: FINTUAL,
       subject: "Compraste dólares",
       snippet:
-        "Hola Camila Compraste US $ 711,05 El miércoles 7 de octubre a las 11:24 con tus $700.000 " +
-        "pesos chilenos compraste US $ 711,05 a un tipo de cambio de $984,46 CLP/USD. Todo esto",
+        "Hola Camila Compraste US $ 685,85 El miércoles 7 de octubre a las 11:24 con tus $700.000 " +
+        "pesos chilenos compraste US $ 685,85 a un tipo de cambio de $984,46 CLP/USD. Todo esto",
       date: "2026-10-07T14:24:53Z",
     });
     expect(fx).toMatchObject({
       kind: "wallet_funded",
       is_complete: true,
-      amount: 711.05,
+      amount: 685.85,
       clp_amount: 700000,
       price: 984.46,
       currency: "usd",
@@ -179,8 +179,8 @@ describe("brokerEmail", () => {
       sender: RACIONAL,
       subject: "Invertiste en Silver Trust ETF iShares (SLV)",
       snippet:
-        "Tu orden de compra de Silver Trust ETF iShares (SLV) Acciones compradas 24.74186066 " +
-        "Precio promedio US$54.41 Monto comprado US$1346.17 Comisión transacción US$0 Horario Mercado",
+        "Tu orden de compra de Silver Trust ETF iShares (SLV) Acciones compradas 41.69303435 " +
+        "Precio promedio US$54.41 Monto comprado US$1245.37 Comisión transacción US$0 Horario Mercado",
       date: "2026-07-01T16:47:32Z",
     });
     // Matches ledger movement 11110 exactly.
@@ -189,11 +189,11 @@ describe("brokerEmail", () => {
       kind: "buy",
       is_transaction: true,
       ticker: "SLV",
-      amount: 1346.17,
+      amount: 1245.37,
       price: 54.41,
       currency: "usd",
     });
-    expect(buy.units).toBe("24.74186066");
+    expect(buy.units).toBe("41.69303435");
   });
 
   it("reads a sale from the shared trade template (the sold column's values)", () => {
@@ -244,14 +244,14 @@ describe("brokerEmail", () => {
   it("captures the wallet funding the app's movement list never shows", () => {
     const funded = classifyBrokerEmail({
       sender: RACIONAL,
-      subject: "Agregaste USD $5.344,04 a tu Billetera",
+      subject: "Agregaste USD $5.848,04 a tu Billetera",
       date: "2026-07-01T16:43:33Z",
     });
     // This is the CLP→USD conversion — ledger movement 11106's USD leg.
     expect(funded).toMatchObject({
       kind: "wallet_funded",
       is_transaction: true,
-      amount: 5344.04,
+      amount: 5848.04,
       currency: "usd",
     });
   });
@@ -367,7 +367,7 @@ describe("brokerEmail", () => {
     const snippet = (account: string) =>
       "Se pagó a tu cuenta de banco. Hola Camila Pagamos tu retiro de $100.000 El viernes 27 de " +
       `noviembre a las 11:08 pagamos tu retiro desde 🏦 Reserva. Monto $100.000 Destino Cuenta ${account} de ` +
-      "Banco Santander El retiro se hizo desde el Fondo Mutuo Very Conservative Streep Serie A (68,4288 cuotas).";
+      "Banco Santander El retiro se hizo desde el Fondo Mutuo Very Conservative Streep Serie A (75,2328 cuotas).";
     const paid = classifyBrokerEmail({
       message_id: "<retiro-vista@test>",
       sender: FINTUAL,
@@ -375,14 +375,14 @@ describe("brokerEmail", () => {
       snippet: snippet("9990005005"),
       date: "2026-11-27T14:08:40Z",
     });
-    expect(paid).toMatchObject({ kind: "withdrawal_paid", paid_to: "bank", destination_account: "9990005005", units: "68.4288" });
+    expect(paid).toMatchObject({ kind: "withdrawal_paid", paid_to: "bank", destination_account: "9990005005", units: "75.2328" });
     expect(toBrokerNotification(paid)).toMatchObject({ kind: "withdrawal_paid", destination_account: "9990005005" });
     // A mail that prints no number (a retiro to the Fintual balance) states none.
     const toFintual = classifyBrokerEmail({
       message_id: "<retiro-balance@test>",
       sender: FINTUAL,
       subject: "Pagamos tu retiro de 🏦 Reserva",
-      snippet: "tus $100.000 pesos chilenos quedaron disponibles para invertir en Fintual. equivalente a 68,8876 cuotas .",
+      snippet: "tus $100.000 pesos chilenos quedaron disponibles para invertir en Fintual. equivalente a 62,8396 cuotas .",
       date: "2026-09-29T14:00:33Z",
     });
     expect(toFintual.destination_account).toBeNull();
@@ -399,14 +399,14 @@ describe("brokerEmail", () => {
         "Camila pagamos tu retiro de 🏦 Reserva Hola Camila Pagamos tu retiro de $100.000 El " +
         "martes 29 de septiembre a las 11:00 tus $100.000 pesos chilenos quedaron disponibles para " +
         "invertir en Fintual. Se retiró de 🏦 Reserva : $100.000 desde Fondo Mutuo Very " +
-        "Conservative Streep Serie A, equivalente a 68,8876 cuotas . Decide cómo lo quieres invertir.",
+        "Conservative Streep Serie A, equivalente a 62,8396 cuotas . Decide cómo lo quieres invertir.",
       date: "2026-09-29T14:00:33Z",
     });
     expect(paid).toMatchObject({
       kind: "withdrawal_paid",
       is_complete: true,
       amount: 100000,
-      units: "68.8876",
+      units: "62.8396",
       paid_to: "fintual",
     });
   });
@@ -421,7 +421,7 @@ describe("brokerEmail", () => {
   it("names the fund a buy bought, HTML entities decoded", () => {
     const buy = classifyBrokerEmail({
       sender: FINTUAL,
-      subject: "Invertiste US $1,67 dólares en 0,002152366 acciones de State Street SPDR S&amp;P 500 ETF Trust",
+      subject: "Invertiste US $1,67 dólares en 0,009938466 acciones de State Street SPDR S&amp;P 500 ETF Trust",
       date: "2026-08-05T13:33:15Z",
     });
     expect(buy.fund_name).toBe("State Street SPDR S&P 500 ETF Trust");
@@ -456,7 +456,7 @@ describe("brokerEmail", () => {
       subject: "Pagamos tu retiro de 🏦 Reserva",
       snippet:
         "Pagamos tu retiro de $100.000 El martes 29 de septiembre a las 11:00 tus $100.000 pesos chilenos " +
-        "quedaron disponibles para invertir en Fintual. … Serie A, equivalente a 68,8876 cuotas .",
+        "quedaron disponibles para invertir en Fintual. … Serie A, equivalente a 62,8396 cuotas .",
       date: "2026-09-29T14:00:33Z",
     });
     expect(toBrokerNotification(paid).paid_to).toBe("broker_balance");
@@ -471,7 +471,7 @@ describe("brokerEmail", () => {
     };
     const body =
       "Pagamos tu retiro de $100.000 desde 🏦 Reserva. El retiro se hizo desde el Fondo Mutuo " +
-      "Very Conservative Streep Serie A (69,1041 cuotas).";
+      "Very Conservative Streep Serie A (68,0961 cuotas).";
     const events = [
       // Short-preview copy from an older scan: amount only, no cuotas.
       classifyBrokerEmail({ ...retiro, message_id: "<m1>", snippet: "Pagamos tu retiro de $100.000" }),
@@ -484,7 +484,7 @@ describe("brokerEmail", () => {
     const collapsed = collapseBrokerEmailEventsByMessageId(events);
     expect(collapsed).toHaveLength(3);
     const m1 = collapsed.find((e) => e.message_id === "<m1>")!;
-    expect(m1.units).toBe("69.1041");
+    expect(m1.units).toBe("68.0961");
     expect(collapsed.filter((e) => e.message_id === "<m2>")).toHaveLength(1);
     expect(collapsed.filter((e) => e.message_id == null)).toHaveLength(1);
   });

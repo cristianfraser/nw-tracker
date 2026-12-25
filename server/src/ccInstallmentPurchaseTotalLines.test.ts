@@ -24,7 +24,7 @@ function line(partial: Partial<FlowCcExpenseLineRow>): FlowCcExpenseLineRow {
     occurred_on: "2024-12-23",
     purchase_on: "2024-12-12",
     statement_date: "23/12/2024",
-    amount_clp: 149_970,
+    amount_clp: 129_810,
     merchant: "8 BITS TRES CUOTAS PREC",
     merchant_key: "8 BITS TRES CUOTAS PREC",
     installment_flag: 0,
@@ -58,7 +58,7 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
       statement_line_id: 100,
       merchant: "8 BITS TRES CUOTAS PREC",
       merchant_key: "8 BITS TRES CUOTAS PREC",
-      amount_clp: 149_970,
+      amount_clp: 129_810,
     });
     const synth = line({
       statement_line_id: -1,
@@ -67,7 +67,7 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
       merchant_key: "8 BITS",
       installment_flag: 1,
       nro_cuota_total: 3,
-      amount_clp: 149_970,
+      amount_clp: 129_810,
       nro_cuota_current: null,
       category_statement_line_id: 501,
     });
@@ -101,7 +101,7 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
       merchant: "APPLE.COM CL",
       merchant_key: "APPLE.COM CL",
       purchase_on: "2024-12-02",
-      amount_clp: 156_990,
+      amount_clp: 174_630,
     });
     const total = line({
       statement_line_id: -2,
@@ -111,7 +111,7 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
       purchase_on: "2024-12-02",
       installment_flag: 1,
       nro_cuota_total: 3,
-      amount_clp: 470_970,
+      amount_clp: 523_890,
       nro_cuota_current: null,
     });
 
@@ -126,7 +126,7 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
       id: 1,
       account_id: CARD,
       purchase_date: "2024-12-12",
-      total_amount: 149_970,
+      total_amount: 129_810,
       currency: "clp",
       cuotas_totales: 3,
       merchant: "8 BITS",
@@ -152,7 +152,7 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
       installment_flag: 0,
       merchant: "EXPRESS PLAZA L",
       merchant_key: "EXPRESS PLAZA L",
-      amount_clp: 1_267_034,
+      amount_clp: 1_365_314,
       purchase_on: "2026-06-30",
       purchase_month: "2026-06",
       billing_month: "2026-07",
@@ -179,7 +179,7 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
     const survivor = merged.find((l) => l.statement_line_id === 241231);
     expect(survivor).toBeDefined();
     expect(survivor!.line_role).toBe("purchase");
-    expect(survivor!.amount_clp).toBe(1_267_034);
+    expect(survivor!.amount_clp).toBe(1_365_314);
 
     const total = merged.find((l) => l.line_role === "installment_purchase_total");
     expect(total).toBeDefined();
@@ -247,7 +247,7 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
           nro_cuota_total: 3,
         })
       );
-    const cuotas = [...mk(7000, 400_000), ...mk(8000, 422_345)];
+    const cuotas = [...mk(7000, 400_000), ...mk(8000, 455_105)];
 
     expect(() => mergeInstallmentPurchaseTotalsIntoLines(cuotas, [], emptyMaps)).toThrow(
       /Ambiguous installment cuota group/

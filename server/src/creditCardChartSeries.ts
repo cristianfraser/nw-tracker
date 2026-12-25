@@ -333,7 +333,7 @@ export function overlayBillingDetailMonthLines(
 /**
  * The day-period historial's bars: one stack per billing month, as the monthly chart draws it
  * (a group's bar is the Σ of its cards' own bars), dated on the LATEST close among the cards
- * that billed that month — ·0901 closes ~the 24th and ·0101 ~the 26th, and two thin stacks two
+ * that billed that month — ·3333 closes ~the 24th and ·6666 ~the 26th, and two thin stacks two
  * days apart read as two facturaciones. A card with no bar in a month lends neither pesos nor a
  * date, so a card the plan only projects there cannot move a billed month's stack onto its
  * estimated close. The same per-card monthly series feeds the monthly bars, so a facturación

@@ -77,10 +77,10 @@ class PrintedPaymentTest(unittest.TestCase):
 
     def test_payment_names_and_signs(self) -> None:
         self.assertTrue(mod._is_printed_payment("PAGO", -95000))
-        self.assertTrue(mod._is_printed_payment("MONTO CANCELADO", -799289))
+        self.assertTrue(mod._is_printed_payment("MONTO CANCELADO", -703529))
         self.assertTrue(mod._is_printed_payment("PAGO TARJETA", -1000))
         self.assertFalse(mod._is_printed_payment("PAGO FACIL", 88800))
-        self.assertFalse(mod._is_printed_payment("PAGOS.FLOW.CL (WEB)", 125716))
+        self.assertFalse(mod._is_printed_payment("PAGOS.FLOW.CL (WEB)", 120676))
         self.assertFalse(mod._is_printed_payment("TIENDA DEMO", -5000))
 
     def test_compact_payment_line_leaves_a_positive_pago_facil_alone(self) -> None:

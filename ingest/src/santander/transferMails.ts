@@ -136,7 +136,7 @@ function splitPair(a: string, b: string, value: string): Record<string, string> 
     return m ? { rut: m[1]! } : {};
   }
   if (keys === "account_type+account_number") {
-    // 2016–2018 print «Tipo de cuenta : Cuenta N : 16978309» for some banks: no type, just the number.
+    // 2016–2018 print «Tipo de cuenta : Cuenta N : 12345670» for some banks: no type, just the number.
     const t = v.match(TYPE_RE);
     if (!t) return { account_number: v };
     return { account_type: t[0], account_number: v.slice((t.index ?? 0) + t[0].length).trim() };

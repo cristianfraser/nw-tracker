@@ -17,7 +17,7 @@ describe("checking bank charges", () => {
   });
 
   it("tags a debit and refuses a charge description on a credit", () => {
-    expect(checkingMovementFlowKind("COM.MANTENCION PLAN", -27_794)).toBe("cash_fee");
-    expect(() => checkingMovementFlowKind("COM.MANTENCION PLAN", 27_794)).toThrow(/non-negative/);
+    expect(checkingMovementFlowKind("COM.MANTENCION PLAN", -31_274)).toBe("cash_fee");
+    expect(() => checkingMovementFlowKind("COM.MANTENCION PLAN", 31_274)).toThrow(/non-negative/);
   });
 });

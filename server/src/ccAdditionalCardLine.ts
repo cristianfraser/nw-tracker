@@ -8,8 +8,8 @@ import { ccCardRegistry } from "./ccCardRegistry.js";
  * Additional-cardholder purchase: the origin card is in the registry's
  * `additional_card_last4s` list. A bare origin ≠ statement-card mismatch is NOT
  * enough — the user's own predecessor/successor plastics show up as foreign
- * origins on transition-month statements (e.g. the 0901 successor charging while
- * statements were still 0781-branded) and those are the user's own gastos.
+ * origins on transition-month statements (e.g. the 3333 successor charging while
+ * statements were still 1111-branded) and those are the user's own gastos.
  */
 export function isAdditionalCardExpenseLine(
   originCardLast4: string | null | undefined,

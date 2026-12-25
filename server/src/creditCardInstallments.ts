@@ -163,7 +163,7 @@ export type CcInstallmentsResponseBase = {
  * A purchase as the card page receives it: without its payment rows, which only the proxy reads
  * (here, from the ledger payload). The page renders none of them, and the statements, the stored
  * balance snapshot and the per-purchase proxy were left out for the same reason (2026-10-31: the
- * ·0781 bundle carried 1,3 MB of statement lines nobody drew).
+ * ·1111 bundle carried 1,3 MB of statement lines nobody drew).
  */
 /** A plan row as the card payload serves it: with its plan's currency (`CcInstallmentPurchaseComputed` of the contracts). */
 export type CcServedInstallmentPurchase = CcInstallmentPurchaseComputed & { currency: string };

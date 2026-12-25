@@ -131,8 +131,8 @@ class RealCartolaTest(unittest.TestCase):
         parsed = mod.parse_cartola_pdf(pdf)
         self.assertEqual(parsed.parse_status, "ok", parsed.parse_error)
         assert parsed.month_saldo_final_clp is not None
-        self.assertEqual(parsed.month_saldo_final_clp.get("2016-11"), 104_085)
-        self.assertEqual(parsed.month_saldo_final_clp.get("2017-10"), 2_371_355)
+        self.assertEqual(parsed.month_saldo_final_clp.get("2016-11"), 111_645)
+        self.assertEqual(parsed.month_saldo_final_clp.get("2017-10"), 2_688_875)
 
 
 if __name__ == "__main__":

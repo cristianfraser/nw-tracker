@@ -5,7 +5,7 @@
  * payment usually lands days earlier — the bank frees «cupo utilizado en cuotas» the day
  * the payment posts, so between the payment and the pay-by the schedule frame overstates
  * installment debt and the daily chart showed «deuda en cuotas» ABOVE «saldo total»
- * (payments 2025-01-31, 2026-02-27, … on the ·0781 master). This module dates each
+ * (payments 2025-01-31, 2026-02-27, … on the ·1111 master). This module dates each
  * facturación's cuota drop at the real payment when statement evidence exists, and
  * falls back to the pay-by when it does not — so an evidence-less month behaves exactly
  * as before.

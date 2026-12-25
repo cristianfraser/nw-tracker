@@ -150,7 +150,7 @@ export function AccountBookMovementsForm({ accountId }: Props) {
                 type="text"
                 inputMode="decimal"
                 value={row.amountClp}
-                placeholder="1325724"
+                placeholder="1234567"
                 onChange={(e) =>
                   setMovements((prev) =>
                     prev.map((r) => (r.id === row.id ? { ...r, amountClp: e.target.value } : r))

@@ -151,17 +151,17 @@ describe("navMetricsAccountIdSet", () => {
     expect([...navMetricsAccountIdSet(acciones)].sort()).toEqual([10, 101, 102]);
     const rows = [
       row({ account_id: 10, bucket_slug: "brokerage_acciones__spy", deposits_month_clp: 0 }),
-      row({ account_id: 101, bucket_slug: "brokerage_acciones__cfietfipsa_sn", chart_inactive: true, deposits_month_clp: -2_992_723, delta_month_clp: -23_042 }),
-      row({ account_id: 102, bucket_slug: "brokerage_cash__caja_portafolio_ipsa__clp", chart_inactive: true, deposits_month_clp: -38_436, delta_month_clp: -2_579 }),
+      row({ account_id: 101, bucket_slug: "brokerage_acciones__cfietfipsa_sn", chart_inactive: true, deposits_month_clp: -2_559_283, delta_month_clp: -26_102 }),
+      row({ account_id: 102, bucket_slug: "brokerage_cash__caja_portafolio_ipsa__clp", chart_inactive: true, deposits_month_clp: -33_396, delta_month_clp: -2_579 }),
       row({ account_id: 7, bucket_slug: "brokerage_acciones__stray", chart_inactive: true, deposits_month_clp: -1 }),
     ];
     expect(stripMetricsRows(ipsa, rows).map((r) => r.account_id)).toEqual([101, 102]);
     // The stray row's slug starts with the node's asset group; membership alone decides.
     expect(stripMetricsRows(acciones, rows).map((r) => r.account_id)).toEqual([10, 101, 102]);
     const metrics = buildNavCardMetricsBySlug({ navRoots: [acciones], rows, bucketTotals: NO_BUCKETS });
-    expect(metrics.brokerage_portafolio_ipsa!.child.month.deposits_period_clp).toBe(-3_031_159);
-    expect(metrics.brokerage_portafolio_ipsa!.child.month.delta_period_clp).toBe(-25_621);
-    expect(metrics.brokerage_acciones!.child.month.deposits_period_clp).toBe(-3_031_159);
+    expect(metrics.brokerage_portafolio_ipsa!.child.month.deposits_period_clp).toBe(-2_592_679);
+    expect(metrics.brokerage_portafolio_ipsa!.child.month.delta_period_clp).toBe(-28_681);
+    expect(metrics.brokerage_acciones!.child.month.deposits_period_clp).toBe(-2_592_679);
   });
 });
 

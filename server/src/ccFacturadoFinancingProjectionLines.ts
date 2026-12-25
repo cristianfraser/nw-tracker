@@ -36,7 +36,7 @@ import type { ExpenseLineProjected, ExpenseLineRefundLinked } from "./expenseLin
  *   closed statement's `monto_facturado`, the pesos the cuotas actually paid — is added as a
  *   `bills` line per month so it isn't lost. Never Σ cuotas − Σ financed lines: cuotas the
  *   financed card billed inside that month stay on that card and a nota de crédito nets the
- *   facturado, so both would read as ± interest (the ·0101 August-2026 link printed 3x.xxx of
+ *   facturado, so both would read as ± interest (the ·6666 August-2026 link printed 3x.xxx of
  *   phantom «bills» that way). No closed statement yet → no evidence of interest → no gap line.
  *
  * Projected slices are display derivations: their category is read from the source line at build

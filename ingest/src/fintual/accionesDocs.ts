@@ -6,7 +6,7 @@
  *
  *  - **Alpaca monthly statement** («Cartola mensual de Acciones», ~the 10th of the next month).
  *    Its Income section prints each dividend as two lines —
- *      `07/31/2026 Dividends SPY Cash DIV @ 1.903516, Pos QTY: 1.027327209, Rec Date: 2026-06-18 $1.96`
+ *      `07/31/2026 Dividends SPY Cash DIV @ 1.371796, Pos QTY: 1.100440935, Rec Date: 2026-06-18 $1.96`
  *      `07/31/2026 Div. Adj(NRA Withheld) SPY DIV tax withholding on $1.96 at 15% for tax country CHL; w8w9: w8 -$0.29`
  *    — the gross, the per-share rate, the position, the record date, the withholding, its rate
  *    and the payee's tax country. A dividend with no NRA line was credited in full (an Irish

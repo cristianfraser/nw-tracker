@@ -91,15 +91,15 @@ describe("checkingCartolaPartialReconcile", () => {
     // diverging mojibake for accents
     expect(
       partialDescriptionsMatch(
-        "0177670952 TRANSF A SEBASTIÃ,N SCHUCHHARDT",
-        "0177670952 Transf a SebastiÃ¡n Schuchhardt"
+        "0284239814 TRANSF A MAURICIÃ,N OYARZUN",
+        "0284239814 Transf a MauriciÃ¡n Oyarzun"
       )
     ).toBe(true);
     // different counterparties must NOT match
     expect(
       partialDescriptionsMatch(
-        "0194904959 TRANSF A JORGE BRITO",
-        "0194904959 Transf a JORGE DANIEL EMILIA"
+        "0118331354 TRANSF A HUGO SALINAS",
+        "0118331354 Transf a HUGO ESTEBAN OLAVE"
       )
     ).toBe(false);
     // degenerate short prefixes must NOT match
@@ -130,7 +130,7 @@ describe("checkingCartolaPartialReconcile", () => {
 
     const periodMonth = "1800-02";
     const occurredOn = "1800-02-27";
-    const amountClp = -27_282;
+    const amountClp = -20_022;
     const description = "COM.MANTENCION PLAN";
     const partialNote = partialMovementNote({
       occurred_on: occurredOn,
@@ -285,7 +285,7 @@ describe("checkingCartolaPartialReconcile", () => {
 
     const periodMonth = "2099-08";
     const occurredOn = "2099-08-27";
-    const amountClp = -27_282;
+    const amountClp = -20_022;
     const description = "COM.MANTENCION PLAN";
     const officialNote = movementNote(periodMonth, "Agustinas", description, "", {
       occurredOn,
@@ -344,7 +344,7 @@ describe("checkingCartolaPartialReconcile", () => {
     const bills = getCcExpenseCategoryBySlug("bills");
     if (accountId == null || bills == null) return;
     const periodMonth = "1800-03";
-    const listed = { occurred_on: "1800-03-15", amount_clp: -76_282, description: "0560112904 TRANSF A COMUNIDAD EDIFICIO", document_no: "0560112904" };
+    const listed = { occurred_on: "1800-03-15", amount_clp: -86_362, description: "0781235563 TRANSF A COMUNIDAD EDIFICIO", document_no: "0781235563" };
     removeMonth(accountId, periodMonth, [partialMovementNote(listed)]);
     const partialId = dailyRow(accountId, listed);
     uniqueCategoryInsert.run(accountId, checkingMovementPurchaseKey(partialId), bills.id);
@@ -373,7 +373,7 @@ describe("checkingCartolaPartialReconcile", () => {
     const accountId = testCheckingAccountId();
     if (accountId == null) return;
     const periodMonth = "1800-04";
-    const listed = { occurred_on: "1800-04-15", amount_clp: -81_103, description: "TRANSF A COMUNIDAD EDIFICIO VITEST", document_no: "0560112904" };
+    const listed = { occurred_on: "1800-04-15", amount_clp: -76_063, description: "TRANSF A COMUNIDAD EDIFICIO VITEST", document_no: "0781235563" };
     removeMonth(accountId, periodMonth, [partialMovementNote(listed)]);
     db.prepare(`DELETE FROM expense_accounts WHERE slug = 'vitest_cartola_place'`).run();
     const partialId = dailyRow(accountId, listed);
@@ -404,13 +404,13 @@ describe("checkingCartolaPartialReconcile", () => {
     if (accountId == null) return;
 
     const occurredOn = "1800-04-11";
-    const amountClp = -77_621;
-    const description = "0560112904 Transf a COMUNIDAD EDIFICIO";
+    const amountClp = -67_541;
+    const description = "0781235563 Transf a COMUNIDAD EDIFICIO";
     const partialNote = partialMovementNote({
       occurred_on: occurredOn,
       amount_clp: amountClp,
       description,
-      document_no: "0560112904",
+      document_no: "0781235563",
     });
 
     db.prepare(`DELETE FROM movements WHERE account_id = ? AND note = ?`).run(
@@ -427,7 +427,7 @@ describe("checkingCartolaPartialReconcile", () => {
     const hit = lines.find(
       (ln) => ln.expense_month === "1800-04" && ln.merchant_key?.includes("COMUNIDAD EDIFICIO")
     );
-    expect(hit?.amount_clp).toBe(77_621);
+    expect(hit?.amount_clp).toBe(67_541);
 
     db.prepare(`DELETE FROM movements WHERE account_id = ? AND note = ?`).run(
       accountId,

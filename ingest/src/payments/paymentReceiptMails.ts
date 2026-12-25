@@ -32,7 +32,7 @@ function need(text: string, re: RegExp, what: string, mail: ArchivedMail): (grou
   };
 }
 
-/** Whole pesos from a Chilean-grouped amount («125.716»). */
+/** Whole pesos from a Chilean-grouped amount («120.676»). */
 function chileanPesos(s: string): number {
   if (!/^\d{1,3}(\.\d{3})*$/.test(s)) throw new Error(`not a peso amount: ${s}`);
   return parseChileanNumber(s);
@@ -146,8 +146,8 @@ function decodeShopifyOrder(mail: ArchivedMail): ProcessorReceipt | null {
 
 
 /**
- * Whole pesos from an amount as a shop prints it: Chilean-grouped («23.135»), ungrouped («23135»)
- * or with zero centavos («23.135,00»). Any other decimals throw.
+ * Whole pesos from an amount as a shop prints it: Chilean-grouped («24.935»), ungrouped («24935»)
+ * or with zero centavos («24.935,00»). Any other decimals throw.
  */
 function printedPesos(s: string): number {
   const m = s.match(/^(\d+|\d{1,3}(?:\.\d{3})+)(?:,(\d+))?$/);
@@ -434,7 +434,7 @@ function decodeMiCocaColaOrder(mail: ArchivedMail): ProcessorReceipt | null {
 
 // ─── Shops that charge in dollars ────────────────────────────────────────────
 
-/** Dollars to the cent from «178», «13.00» or «139.35». */
+/** Dollars to the cent from «178», «13.00» or «166.95». */
 function printedDollars(s: string): number {
   if (!/^\d+(?:\.\d{1,2})?$/.test(s)) throw new Error(`not a dollar amount: ${s}`);
   return Number(s);
@@ -445,7 +445,7 @@ const DYNAVAP_ORDER_SUBJECT = /^(?:DynaVap - Order Confirmation|Thank you for yo
 /**
  * DynaVap's order mail, in dollars (the card's dollar side): «DynaVap - Order Confirmation» (2018–19:
  * «Order Number», the items, «Order Total $ 178») and «Thank you for your order with DynaVap» (2020:
- * an Authorize.net receipt, «Order # …», «Order Total $139.35», then the items with their codes).
+ * an Authorize.net receipt, «Order # …», «Order Total $166.95», then the items with their codes).
  */
 function decodeDynavap(mail: ArchivedMail): ProcessorReceipt | null {
   if (!DYNAVAP_ORDER_SUBJECT.test(mail.subject)) return null;
@@ -543,8 +543,8 @@ function decodeEntities(s: string): string {
 /**
  * MercadoLibre's «Compraste <product>» mail: what was bought (the subject: the product, or the first
  * one «… y N productos más»), from whom (every seller with its RUT) and, until 2025, what was paid
- * and how it was charged: «Pagaste $ 15.725 1x $ 8.865 y 1x $ 6.860 con tarjeta de crédito Visa
- * terminada en 0901» — one card charge per «Nx» term (an order from several sellers is charged once
+ * and how it was charged: «Pagaste $ 15.665 1x $ 8.865 y 1x $ 6.860 con tarjeta de crédito Visa
+ * terminada en 3333» — one card charge per «Nx» term (an order from several sellers is charged once
  * per seller), a term with N > 1 a charge in N cuotas («6x $ 4.641 17 sin intereses», the cents
  * after the space); no term («Con tarjeta de crédito …») is one charge of the whole. Since 2026 the
  * mail states no amount: the receipt then carries none and pairs by its day and the charge's name.

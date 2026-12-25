@@ -13,7 +13,7 @@ const FEED_ROW = {
   Fecha: "04/08/2026",
   Descripcion: "COMPRA NORMAL",
   Comercio: "VITEST MERCHANT ONE",
-  Importe: "29.408",
+  Importe: "31.688",
   DescripcionRubro: "VITEST RUBRO",
   Ciudad: "VITESTVILLE",
   TipoBen: "Titular",
@@ -158,7 +158,7 @@ function fakeStatement(): { national: unknown; international: unknown } {
             Matriz: [
               NATIONAL_ROW,
               { ...NATIONAL_ROW, NombreComercio: "VITEST INTERNET SHOP", CodTxs: "005", MontoTxs: "0000007312" },
-              { ...NATIONAL_ROW, NombreComercio: "VITEST CUOTAS", CodTxs: "205", NumeroCuotas: "01", TotalCuotas: "03", MontoTxs: "0000033491", MontoCuota: "0000100474" },
+              { ...NATIONAL_ROW, NombreComercio: "VITEST CUOTAS", CodTxs: "205", NumeroCuotas: "01", TotalCuotas: "03", MontoTxs: "0000036011", MontoCuota: "0000108034" },
               { ...NATIONAL_ROW, NombreComercio: "MONTO CANCELADO", CodTxs: "067", MontoTxs: "0000098765" },
               { ...NATIONAL_ROW, NombreComercio: "VITEST NOTA", CodTxs: "510", MontoTxs: "0000002140" },
               { ...NATIONAL_ROW, NombreComercio: "IMPTO. DECRETO LEY 3475", CodTxs: "203", MontoTxs: "0000000061" },
@@ -176,7 +176,7 @@ function fakeStatement(): { national: unknown; international: unknown } {
             RESPUESTA: { CodEnt: "0035", CentAlt: "0001", Cuenta: "000777888999", Pan: null, Nombre: null, FechaFacAct: null, DeudaTotal: null },
             MATRIZDATOS: [
               INTERNATIONAL_ROW,
-              { ...INTERNATIONAL_ROW, NombreComercio: "ABONO DE DIVISAS", CodTxs: "2020", MontoTransaccion: "00000025813-", MontoOrigen: "00000025813-" },
+              { ...INTERNATIONAL_ROW, NombreComercio: "ABONO DE DIVISAS", CodTxs: "2020", MontoTransaccion: "00000026053-", MontoOrigen: "00000026053-" },
               { ...INTERNATIONAL_ROW, NombreComercio: "MONTO CANCELADO", CodTxs: "0067", MontoTransaccion: "00000004321+", MontoOrigen: "00000004321+" },
             ],
           },

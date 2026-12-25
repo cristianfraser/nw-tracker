@@ -50,9 +50,9 @@ class CellsByPositionTest(unittest.TestCase):
                 grid_row("07/10", "Centro", "0222222222 Transf. EMPRESA EJEMPLO SEG", "3334445", abono="1", saldo="47.346"),
                 grid_row("08/10", "OPER. SUR", "0333333333K Remuneraciones Octubre 2026", "4445556", abono="500.000", saldo="547.346"),
                 # Amounts below 1.000, with and without a saldo after them.
-                grid_row("09/10", "Centro", "Intereses Linea de Credito", "2570003", cargo="28"),
-                grid_row("09/10", "Centro", "Impuesto Sobregiro", "2570003", cargo="8", saldo="547.310"),
-                grid_row("10/10", "Centro", "Abono Ejemplo", "1113399", abono="780"),
+                grid_row("09/10", "Centro", "Intereses Linea de Credito", "2623601", cargo="28"),
+                grid_row("09/10", "Centro", "Impuesto Sobregiro", "2623601", cargo="8", saldo="547.310"),
+                grid_row("10/10", "Centro", "Abono Ejemplo", "1162776", abono="780"),
             ],
             abonos="513.126",
             cargos="65.036",
@@ -69,9 +69,9 @@ class CellsByPositionTest(unittest.TestCase):
                 ("2026-10-06", "G.Ejemplo", "0111111111 DEVOLUCION TIENDA EJEM", "", 12345),
                 ("2026-10-07", "Centro", "0222222222 Transf. EMPRESA EJEMPLO SEG", "3334445", 1),
                 ("2026-10-08", "OPER. SUR", "0333333333K Remuneraciones Octubre 2026", "4445556", 500000),
-                ("2026-10-09", "Centro", "Intereses Linea de Credito", "2570003", -28),
-                ("2026-10-09", "Centro", "Impuesto Sobregiro", "2570003", -8),
-                ("2026-10-10", "Centro", "Abono Ejemplo", "1113399", 780),
+                ("2026-10-09", "Centro", "Intereses Linea de Credito", "2623601", -28),
+                ("2026-10-09", "Centro", "Impuesto Sobregiro", "2623601", -8),
+                ("2026-10-10", "Centro", "Abono Ejemplo", "1162776", 780),
             ],
         )
 
@@ -83,7 +83,7 @@ class OldLayoutTest(unittest.TestCase):
     def test_reads_as_the_current_layout(self) -> None:
         parsed = month(
             [
-                _cells((0, "02/10Centro"), (17, "PAGO TIENDA EJEMPLO"), (62, "6499600"), (71, "S.A."), (104, "25.000")),
+                _cells((0, "02/10Centro"), (17, "PAGO TIENDA EJEMPLO"), (62, "6574012"), (71, "S.A."), (104, "25.000")),
                 _cells((0, "05/10Centro"), (17, "COM.MANTENCION PLAN"), (82, "JUAN"), (105, "5.000"), (150, "70.00")),
             ],
             cargos="30.000",
@@ -93,7 +93,7 @@ class OldLayoutTest(unittest.TestCase):
         self.assertEqual(
             movement_cells(parsed),
             [
-                ("2026-10-02", "Centro", "PAGO TIENDA EJEMPLO S.A.", "6499600", -25000),
+                ("2026-10-02", "Centro", "PAGO TIENDA EJEMPLO S.A.", "6574012", -25000),
                 ("2026-10-05", "Centro", "COM.MANTENCION PLAN JUAN", "", -5000),
             ],
         )

@@ -220,8 +220,8 @@ describe("listing line planner", () => {
   });
 
   it("restates under another name or amount only in a currency the listing proves complete", () => {
-    const rows = () => [row("2026-11-10", "SUPERMERCADO VITEST LTDA.", 17_616)];
-    const lines = [fileLine(61, "2026-11-10", "EXPRESS VITEST", 17_616)];
+    const rows = () => [row("2026-11-10", "SUPERMERCADO VITEST LTDA.", 18_636)];
+    const lines = [fileLine(61, "2026-11-10", "EXPRESS VITEST", 18_636)];
     expect(outcomes(planListingLines(input(rows(), lines)))).toEqual(["restate:61:restatement"]);
     expect(outcomes(planListingLines(input(rows(), lines, { proved_currencies: new Set() })))).toEqual(["insert"]);
 

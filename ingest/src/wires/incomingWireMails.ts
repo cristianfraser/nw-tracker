@@ -9,7 +9,7 @@ import { parseChileanNumber } from "nw-tracker-contracts";
  *   reference, `32A:` value date / currency / amount, `50K:` ordering customer, `57A:` the
  *   beneficiary's bank (BIC), `59F:` beneficiary, `70:` remittance information.
  * - Santander «AVISO DE LIQUIDACION DE ORDEN DE PAGO RECIBIDA»: «… la orden de pago 202600000042
- *   a nombre de A. por USD 1.138,53». Its PDFs carry the details; the text has the order number
+ *   a nombre de A. por USD 1.188,93». Its PDFs carry the details; the text has the order number
  *   and the amount, and the account is the one dollar account the client holds there.
  *
  * A mail of either subject that does not read as described throws: a changed template must
@@ -29,7 +29,7 @@ function bankForBic(bic: string): string | null {
   return BANK_BY_BIC.find(([re]) => re.test(bic))?.[1] ?? null;
 }
 
-/** MT103 amounts: digits, comma decimal, no grouping («1138,53»). */
+/** MT103 amounts: digits, comma decimal, no grouping («1188,93»). */
 function parseSwiftAmount(raw: string): number {
   const m = /^(\d+),(\d{0,2})$/.exec(raw.trim());
   if (!m) throw new Error(`Unparseable SWIFT amount "${raw}"`);

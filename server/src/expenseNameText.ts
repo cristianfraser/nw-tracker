@@ -14,8 +14,8 @@ const ROMAN_NUMERALS = new Set(["ii", "iii", "iv"]);
 const LOWERCASE_PARTICLES =new Set(["de", "del", "la", "las", "los", "y", "e", "da", "do", "das", "dos", "van", "von", "di"]);
 
 /**
- * «NICOLAS ANDRES CARACCI VELOSO» / «felipe caroca» → «Nicolas Andres Caracci Veloso» / «Felipe
- * Caroca»: every word capitalized, particles («de», «del», «y»…) lower case after the first word.
+ * «MARTIN ALONSO BERRIOS QUINTANA» / «camilo arriagada» → «Martin Alonso Berrios Quintana» / «Camilo
+ * Arriagada»: every word capitalized, particles («de», «del», «y»…) lower case after the first word.
  * Text that already mixes cases is someone's own spelling and stays as it is.
  */
 export function titleCaseName(text: string): string {
@@ -70,9 +70,9 @@ export function looksLikeCompany(text: string): boolean {
 /**
  * A person's full name, short: the first given name and the first surname. Chilean names print
  * given names then two surnames; with three words that is one given name and two surnames
- * («Pedro Painel Gajardo» → «Pedro Painel»), with four or more two given names
- * («Nicolas Andres Caracci Veloso» → «Nicolas Caracci»). Particles stay with the word after them
- * («Daniela Catalina Lobo del Canto» → «Daniela Lobo»).
+ * («Tomas Ferrada Olave» → «Tomas Ferrada»), with four or more two given names
+ * («Martin Alonso Berrios Quintana» → «Martin Berrios»). Particles stay with the word after them
+ * («Rocio Fernanda Prado del Solar» → «Rocio Prado»).
  */
 export function shortPersonName(text: string): string {
   const units: string[] = [];

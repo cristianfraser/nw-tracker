@@ -139,7 +139,7 @@ export type PostCloseStreamEntry = {
 /**
  * A non-frame payment pays the facturación that closed before it, whose debt the month-end anchor
  * values at that facturación's debt fx: valued at its own statement's fx instead, the payment of a
- * large non-frame debt read the month's fx move as owed (·0161 2021-11: 3.xxx,xx USD at 839 vs the debt
+ * large non-frame debt read the month's fx move as owed (·2222 2021-11: 3.xxx,xx USD at 839 vs the debt
  * at 803, −1xx.xxx between the anchor and the walk). Same pairing as `facturacionPaidOn`: the latest
  * statement in that currency closed strictly before the payment. Returns the statement_date
  * (dd/mm/yyyy) of the facturación a payment in `currency` dated `paymentIso` paid, or null when none
@@ -537,7 +537,7 @@ export function postCloseNativeAdjustment(
  * (`cardBillingCurrency`): every charge and payment dated
  * on or before the month-end that a later facturación bills, or none yet. Picked by billing, not by
  * date: a Santander purchase dated the close day bills next month (its next cycle starts ON the
- * close day), and a purchase dated days before the close can bill a statement late (·0161,
+ * close day), and a purchase dated days before the close can bill a statement late (·2222,
  * 21/02/2023 → March); a date window starting the day after the close left both out of the
  * month-end anchor, and the daily walk, which resets to the anchor, carried the shortfall to the
  * next one. A line's facturación is its statement row's (`billedMonthByStatementDate`, from
@@ -654,7 +654,7 @@ function openCycleLinesByStream(
  * card's billing frame, {@link openCycleLinesByStream}). Payment lines — PAGO / MONTO CANCELADO /
  * ABONO DE DIVISAS (stored kind `card_payment`) — are EXCLUDED: a payment in the open cycle settles
  * the *prior* facturación, so it must not reduce this cycle's billed amount (the feed's divisas abono
- * drove the open month to −US$xxx,xx on ·0781, 2026-08). Payments belong to the balance roll-forward
+ * drove the open month to −US$xxx,xx on ·1111, 2026-08). Payments belong to the balance roll-forward
  * only ({@link openCyclePaymentsByStream}). Non-payment negative lines (refunds, notas de crédito)
  * still net in. The open month's facturado (`openMonthStreamFacturado`) and its balance roll read it.
  */
@@ -671,7 +671,7 @@ export function openCycleChargesByStream(accountId: number, billingMonth: string
  * plan supersedes its purchase row). The bound is the closed month's CALENDAR month-end, not its
  * close: that month's balance already carries every plan bought through its month-end (its cupo
  * is the plan remainder by calendar month), so a plan bought between the close and the month-end
- * (·0101, 28/09/2026) is already in it. In the frame stream (a plan is a contract in the frame).
+ * (·6666, 28/09/2026) is already in it. In the frame stream (a plan is a contract in the frame).
  */
 export function installmentPurchasesAfter(accountId: number, afterIso: string): Map<string, StreamPair> {
   const out = new Map<string, StreamPair>();
@@ -765,7 +765,7 @@ export function openCyclePaymentsByStream(accountId: number, billingMonth: strin
 
 /**
  * What a statement's header says it billed: «Monto total facturado a pagar» as printed, whatever
- * the sign — a period that ended in credit bills a negative amount (·0161: the peso statement of
+ * the sign — a period that ended in credit bills a negative amount (·2222: the peso statement of
  * 2018-06-25, −2xx.xxx, and six dollar ones), one with nothing to pay 0. Null only when the
  * statement prints none (open buckets, web pastes), which falls back to its lines. Reading ≤ 0 as
  * «no header» had left every credit out of the month-end anchors.

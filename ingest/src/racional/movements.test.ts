@@ -25,8 +25,8 @@ function oneMovement(row: RacionalScrapedRow) {
  * independently.
  */
 const SLV_ID = "vitestUser000000000000000001_2026-07-01T16:47:29.871Z_1250";
-/** Real dividend id — ledger movement 11105 (VEA → Racional USD, 2026-06-23, US$x,xx). */
-const DIVIDEND_ID = "div_NF.f3bd0707-b9c1-437d-b3d3-6180456630b4_VEA_2026-06-23T10:44:11.025Z";
+/** A dividend's id as the app writes it: `div_<instrument uuid>_<symbol>_<time>`. */
+const DIVIDEND_ID = "div_NF.2a2a92c1-9c0b-4e32-9a85-bb077ae992e7_VEA_2026-06-23T10:44:11.025Z";
 const SLV_DETAIL =
   "Compraste US$1.250,00 de Silver Trust (SLV). | Progreso | Orden | Creada | 01/07/26 12:47 | " +
   "Tu compra de SLV | Monto comprado | US$1.250,00 | Comisión | US$0,00 | Sin comisión | " +

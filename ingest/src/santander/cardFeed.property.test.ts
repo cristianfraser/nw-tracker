@@ -18,7 +18,7 @@ const ROW = {
   Fecha: "04/08/2026",
   Descripcion: "COMPRA NORMAL",
   Comercio: "VITEST MERCHANT",
-  Importe: "29.408",
+  Importe: "31.688",
   DescripcionRubro: null,
   Ciudad: "SANTIAGO",
   TipoBen: "Titular",

@@ -11,7 +11,7 @@ describe("isInstallmentContractSummaryMerchant", () => {
   it("detects N/CUOTAS PRECIO and TRES CUOTAS PREC rows", () => {
     expect(
       isInstallmentContractSummaryMerchant(
-        "VISTA LIBRE N/CUOTAS PRECIO 0,00 % $ 1.654.183"
+        "VISTA LIBRE N/CUOTAS PRECIO 0,00 % $ 2.092.663"
       )
     ).toBe(true);
     expect(
@@ -66,17 +66,17 @@ describe("redundantInstallmentSummaryLineIds", () => {
         statement_date: "22/04/2025",
         merchant: "VISTA LIBRE",
         installment_flag: 1,
-        amount: 1_654_183,
+        amount: 2_092_663,
         currency: "clp",
-        cuota_amount: 275_697,
+        cuota_amount: 348_777,
       },
       {
         statement_line_id: 2,
         account_id: cardA,
         statement_date: "22/04/2025",
-        merchant: "VISTA LIBRE N/CUOTAS PRECIO 0,00 % $ 1.654.183 04/06",
+        merchant: "VISTA LIBRE N/CUOTAS PRECIO 0,00 % $ 2.092.663 04/06",
         installment_flag: 0,
-        amount: 275_697,
+        amount: 348_777,
         currency: "clp",
         cuota_amount: null,
       },
@@ -93,7 +93,7 @@ describe("redundantInstallmentSummaryLineIds", () => {
         statement_date: "22/01/2025",
         merchant: "VISTA LIBRE N/CUOTAS PRECIO 0,00 % 01/06",
         installment_flag: 0,
-        amount: 275_697,
+        amount: 348_777,
         currency: "clp",
         cuota_amount: null,
       },
@@ -109,9 +109,9 @@ describe("redundantInstallmentSummaryLineIds", () => {
         statement_date: "22/03/2023",
         merchant: "PARIS INTERNET TCOM 2",
         installment_flag: 1,
-        amount: 233_980,
+        amount: 269_260,
         currency: "clp",
-        cuota_amount: 86_497,
+        cuota_amount: 76_417,
         nro_cuota_current: null,
         nro_cuota_total: 3,
       },
@@ -121,9 +121,9 @@ describe("redundantInstallmentSummaryLineIds", () => {
         statement_date: "24/04/2023",
         merchant: "PARIS INTERNET TCOM 2",
         installment_flag: 1,
-        amount: 233_980,
+        amount: 269_260,
         currency: "clp",
-        cuota_amount: 86_497,
+        cuota_amount: 76_417,
         nro_cuota_current: 1,
         nro_cuota_total: 3,
       },

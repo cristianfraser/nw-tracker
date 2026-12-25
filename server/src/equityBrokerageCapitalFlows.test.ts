@@ -167,7 +167,7 @@ describe("equityBrokerageCapitalFlows fixture", () => {
     if (!usdId || !stockId) return;
     const ids = [
       insertWire(50_000, 54.68, `${FIXTURE_NOTE}|wire-exact`),
-      insertBuy(54.68, 0.865069, `${FIXTURE_NOTE}|wire-exact`),
+      insertBuy(54.68, 0.975949, `${FIXTURE_NOTE}|wire-exact`),
     ];
 
     const events = marchEvents();
@@ -217,7 +217,7 @@ describe("equityBrokerageCapitalFlows fixture", () => {
     if (!usdId || !clpId || !stockId) return;
     const ids = [
       insertWireTransfer(50_000, 54.68, `${FIXTURE_NOTE}|twire-exact`),
-      insertBuy(54.68, 0.865069, `${FIXTURE_NOTE}|twire-exact`),
+      insertBuy(54.68, 0.975949, `${FIXTURE_NOTE}|twire-exact`),
     ];
 
     const events = marchEvents();

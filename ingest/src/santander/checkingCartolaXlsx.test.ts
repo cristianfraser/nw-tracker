@@ -41,8 +41,8 @@ describe("checkingCartolaXlsx", () => {
   });
 
   it("parses Chilean amounts", () => {
-    expect(parseCartolaAmount("$1.651.718")).toBe(1651718);
-    expect(parseCartolaAmount("23097197")).toBe(23097197);
+    expect(parseCartolaAmount("$1.172.918")).toBe(1172918);
+    expect(parseCartolaAmount("24687317")).toBe(24687317);
     expect(parseCartolaAmount("1.234,56")).toBe(1235);
     expect(parseCartolaAmount("1234,56")).toBe(1235);
   });
@@ -57,20 +57,20 @@ describe("checkingCartolaXlsx", () => {
       cartolaWorkbook([
         ["", "", "", "", "Desde", "01/04/2026"],
         ["", "", "", "", "Hasta", "30/04/2026"],
-        ["Saldo inicial:", "$6.051.802"],
-        ["Saldo final:", "$51.802"],
+        ["Saldo inicial:", "$6.049.282"],
+        ["Saldo final:", "$49.282"],
         HEADER,
-        ["17/04", "OF.CENTRAL", "TRANSFERENCIA A CORREDORA", "5551001", "$5.000.000", "", "$1.051.802"],
-        ["20/04", "INTERNET", "ABONO TRANSFERENCIA RECIBIDA", "5551002", "", "2000000", "$3.051.802"],
-        ["25/04", "INTERNET", "PAGO TARJETA CREDITO", "", "$3.000.000", "", "$51.802"],
+        ["17/04", "OF.CENTRAL", "TRANSFERENCIA A CORREDORA", "5551001", "$5.000.000", "", "$1.049.282"],
+        ["20/04", "INTERNET", "ABONO TRANSFERENCIA RECIBIDA", "5551002", "", "2000000", "$3.049.282"],
+        ["25/04", "INTERNET", "PAGO TARJETA CREDITO", "", "$3.000.000", "", "$49.282"],
       ]),
       "2026-04-30 Cartola de cuenta Corriente - Abril 2026.xlsx"
     );
     expect(cartola.period_month).toBe("2026-04");
     expect(cartola.period_from).toBe("2026-04-01");
     expect(cartola.period_to).toBe("2026-04-30");
-    expect(cartola.saldo_inicial_clp).toBe(6_051_802);
-    expect(cartola.saldo_final_clp).toBe(51_802);
+    expect(cartola.saldo_inicial_clp).toBe(6_049_282);
+    expect(cartola.saldo_final_clp).toBe(49_282);
     expect(cartola.movements).toHaveLength(3);
     const corredora = cartola.movements.find((m) => m.description.includes("CORREDORA"));
     expect(corredora?.amount_clp).toBe(-5_000_000);
@@ -134,14 +134,14 @@ describe("checkingCartolaXlsx", () => {
         ["Saldo inicial:", "$20.000.000"],
         ["Saldo final:", "$500.000"],
         HEADER,
-        ["15/11", "INTERNET", "TRANSFERENCIA A TERCERO", "9243207", "$7.000.000", "", "$13.000.000"],
-        ["15/11", "INTERNET", "TRANSFERENCIA A TERCERO", "9243207", "$7.000.000", "", "$6.000.000"],
-        ["15/11", "INTERNET", "TRANSFERENCIA A TERCERO", "9243207", "$5.500.000", "", "$500.000"],
+        ["15/11", "INTERNET", "TRANSFERENCIA A TERCERO", "9275820", "$7.000.000", "", "$13.000.000"],
+        ["15/11", "INTERNET", "TRANSFERENCIA A TERCERO", "9275820", "$7.000.000", "", "$6.000.000"],
+        ["15/11", "INTERNET", "TRANSFERENCIA A TERCERO", "9275820", "$5.500.000", "", "$500.000"],
       ]),
       "2024-11-30 Cartola de cuenta Corriente - Noviembre 2024.xlsx"
     );
     const nov15 = cartola.movements.filter(
-      (m) => m.occurred_on === "2024-11-15" && m.document_no === "9243207"
+      (m) => m.occurred_on === "2024-11-15" && m.document_no === "9275820"
     );
     expect(nov15.filter((m) => m.amount_clp === -7_000_000)).toHaveLength(2);
     expect(nov15.find((m) => m.amount_clp === -5_500_000)).toBeDefined();

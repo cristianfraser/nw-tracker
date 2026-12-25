@@ -27,8 +27,8 @@ afterAll(() => {
 
 describe("cardLineNativeAmount", () => {
   it("reads a cuota line's cuota and any other line's amount, in the line's currency", () => {
-    expect(cardLineNativeAmount({ installment_flag: 1, amount: 881_134, currency: "clp", cuota_amount: 73_428 })).toEqual({
-      amount: 73_428,
+    expect(cardLineNativeAmount({ installment_flag: 1, amount: 790_414, currency: "clp", cuota_amount: 93_588 })).toEqual({
+      amount: 93_588,
       currency: "clp",
     });
     expect(cardLineNativeAmount({ installment_flag: 0, amount: 4.53, currency: "usd", cuota_amount: null })).toEqual({
@@ -49,8 +49,8 @@ describe("cardLineNativeAmount", () => {
 
 describe("cardLineFrameAmountAtStoredRate", () => {
   it("keeps a peso line's pesos", () => {
-    expect(cardLineFrameAmountAtStoredRate({ installment_flag: 0, amount: -394_140, currency: "clp", cuota_amount: null }, "clp", FX_DAY)).toBe(
-      -394_140
+    expect(cardLineFrameAmountAtStoredRate({ installment_flag: 0, amount: -321_060, currency: "clp", cuota_amount: null }, "clp", FX_DAY)).toBe(
+      -321_060
     );
   });
 

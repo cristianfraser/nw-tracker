@@ -6,7 +6,7 @@ import { cardStoppedBilling } from "./lifecycle.js";
  * A card whose installment ledger is fully settled (all cuotas billed long ago, $0 live
  * outstanding, no statements this cycle) must be inactive — the ledger-rows short-circuit
  * used to keep it "active" forever, and the open-month rollforward then resurrected the
- * last pre-settlement statement balance as a live debt (·0161 regression: $1x.xxx).
+ * last pre-settlement statement balance as a live debt (·2222 regression: $1x.xxx).
  */
 describe("cardStoppedBilling with an installment ledger", () => {
   const insertedStatementIds: number[] = [];

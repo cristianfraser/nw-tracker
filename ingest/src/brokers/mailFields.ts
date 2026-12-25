@@ -4,7 +4,7 @@ import { foldAccents, monthFromSpanishName } from "nw-tracker-contracts";
 /** Share counts keep their decimals as a string; Racional/Fintual print up to 9. */
 export function decimalString(raw: string): string {
   const t = String(raw ?? "").trim();
-  // "0,002152366" (comma decimal) vs "24.74186066" (dot decimal, Racional's body).
+  // "0,009938466" (comma decimal) vs "41.69303435" (dot decimal, Racional's body).
   if (t.includes(",")) return t.replace(/\./g, "").replace(",", ".");
   return t;
 }

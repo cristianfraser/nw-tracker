@@ -221,7 +221,7 @@ describe("text rules", () => {
   it("shortens a person to first name + first surname", () => {
     expect(shortPersonName("Ana Maria Perez Soto")).toBe("Ana Perez");
     expect(shortPersonName("Pedro Perez Soto")).toBe("Pedro Perez");
-    expect(shortPersonName("Ana Maria Lobo del Canto")).toBe("Ana Lobo");
+    expect(shortPersonName("Ana Maria Prado del Solar")).toBe("Ana Prado");
     expect(shortPersonName("Ana Perez")).toBe("Ana Perez");
   });
 
@@ -520,23 +520,23 @@ describe("a cartola's own transfer lines", () => {
     expenseLineDisplayNames({ source: "checking", merchant, account_id: 1 }, ctx).display_merchant ?? merchant;
 
   it("are named like a transfer mail's line, through the mail's counterparty label", () => {
-    expect(shown("0184662884 TRANSF A PEDRO PRUEBA SOTO")).toBe("Transf. a Pedro Prueba");
+    expect(shown("0088274989 TRANSF A PEDRO PRUEBA SOTO")).toBe("Transf. a Pedro Prueba");
     expect(shown("Transf. a ANA PRUEBA")).toBe("Transf. a Ana Prueba");
-    expect(shown("0081172919 TRANSF. JUAN PABLO PRUEBA SOTO")).toBe("Transf. de Juan Prueba");
+    expect(shown("0156319643 TRANSF. JUAN PABLO PRUEBA SOTO")).toBe("Transf. de Juan Prueba");
     expect(shown("Transf de PEREZ SOTO")).toBe("Transf. de Perez Soto");
-    expect(shown("0938340005 Transf. COMERCIAL PRUEBA S A")).toBe("Transf. de Comercial Prueba");
+    expect(shown("0786453046 Transf. COMERCIAL PRUEBA S A")).toBe("Transf. de Comercial Prueba");
     // The same label a mail naming that counterparty gives.
     const mail = counterpartyLabel({ name: "JUAN PABLO PRUEBA SOTO", rut: null }, catalog, new Map());
     expect(shown("TRANSF. JUAN PABLO PRUEBA SOTO")).toBe(`Transf. de ${mail}`);
   });
 
   it("drop a document number glued into the name; generic or unreadable lines are no transfer party", () => {
-    expect(cartolaTransferParty("Transf. MARIA PRUEBA 6000277 SOTO")).toEqual({ direction: "in", name: "MARIA PRUEBA SOTO", rut: null });
+    expect(cartolaTransferParty("Transf. MARIA PRUEBA 6070966 SOTO")).toEqual({ direction: "in", name: "MARIA PRUEBA SOTO", rut: null });
     // A leading number whose verifier fails is no RUT.
     expect(cartolaTransferParty("0123456789 Transf. DIEGO PRUEBA")).toEqual({ direction: "in", name: "DIEGO PRUEBA", rut: null });
     expect(cartolaTransferParty("Transf. Internet a otro Bancos")).toBeNull();
     expect(cartolaTransferParty("Transf.Internet a 3o mismo Bco")).toBeNull();
-    expect(cartolaTransferParty("0081172943 TRANSF. C")).toBeNull();
+    expect(cartolaTransferParty("0107738622 TRANSF. C")).toBeNull();
     expect(cartolaTransferParty("Giro Nacional VD")).toBeNull();
   });
 
@@ -596,7 +596,7 @@ describe("a cartola's own transfer lines", () => {
 
   it("hand the same party to every reader: a mail's, the cartola's printed one, a «Traspaso a»", () => {
     const party = (merchant: string) => checkingTransferParty({ merchant, transfer_counterparty: undefined }, ctx);
-    expect(party("0184662884 TRANSF A PEDRO PRUEBA SOTO")).toEqual({ direction: "out", label: "Pedro Prueba" });
+    expect(party("0088274989 TRANSF A PEDRO PRUEBA SOTO")).toEqual({ direction: "out", label: "Pedro Prueba" });
     expect(party("Traspaso a Cuenta de Otro Banco")).toEqual({ direction: "out", label: "Cuenta de Otro Banco" });
     expect(party("Giro Nacional VD")).toBeNull();
     // A merchant the catalog knows is no transfer party.

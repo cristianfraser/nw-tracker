@@ -41,8 +41,8 @@ function internationalRow(overrides: Partial<SantanderInternationalRow> = {}): S
     NombreComercio: "VITEST CLOUD",
     FechaTxs: "2026-07-04",
     FechaProceso: "2026-07-06",
-    MontoOrigen: "00000012331+",
-    MontoTransaccion: "00000012331+",
+    MontoOrigen: "00000013591+",
+    MontoTransaccion: "00000013591+",
     CodPais: "USA",
     CiudadComercio: null,
     NumeroReferencia: "24692166185401911234374",
@@ -63,7 +63,7 @@ describe("parseSantanderFixed", () => {
   });
 
   it("honours a trailing minus as the direction", () => {
-    expect(parseSantanderFixed("00000025813-", 2)).toBeCloseTo(-258.13, 2);
+    expect(parseSantanderFixed("00000026053-", 2)).toBeCloseTo(-260.53, 2);
   });
 
   it("throws rather than guessing at an unexpected shape", () => {
@@ -78,7 +78,7 @@ describe("dates and PAN", () => {
   });
 
   it("takes the origin card last4 from the masked PAN", () => {
-    expect(originCardLast4FromPan("250905#420050781")).toBe("0781");
+    expect(originCardLast4FromPan("250905#420051111")).toBe("1111");
   });
 });
 
@@ -110,8 +110,8 @@ describe("national rows", () => {
   });
 
   it("signs each code: the payment and a nota de crédito negative, the bank's charges positive", () => {
-    const pay = nationalRowToLine(nationalRow({ CodTxs: "067", NombreComercio: "MONTO CANCELADO", MontoTxs: "0002002346" }));
-    expect([pay.kind, pay.amount]).toEqual(["payment", -2002346]);
+    const pay = nationalRowToLine(nationalRow({ CodTxs: "067", NombreComercio: "MONTO CANCELADO", MontoTxs: "0002163626" }));
+    expect([pay.kind, pay.amount]).toEqual(["payment", -2163626]);
     const nota = nationalRowToLine(nationalRow({ CodTxs: "510", NombreComercio: "NOTA DE CREDITO", MontoTxs: "0000002140" }));
     expect([nota.kind, nota.amount]).toEqual(["credit_note", -2140]);
     for (const code of ["002", "203", "071", "701", "204"]) {
@@ -128,8 +128,8 @@ describe("national rows", () => {
 describe("international rows", () => {
   it("keeps the origin beside the billed USD when the two are equal", () => {
     const line = internationalRowToLine(internationalRow());
-    expect(line.amount).toBeCloseTo(123.31, 2);
-    expect(line.origin_amount).toBeCloseTo(123.31, 2);
+    expect(line.amount).toBeCloseTo(135.91, 2);
+    expect(line.origin_amount).toBeCloseTo(135.91, 2);
   });
 
   it("keeps a differing origin as the amount the merchant charged", () => {
@@ -145,13 +145,13 @@ describe("international rows", () => {
       internationalRow({
         NombreComercio: "ABONO DE DIVISAS",
         CodTxs: "2020",
-        MontoOrigen: "00000025813+",
-        MontoTransaccion: "00000025813-",
+        MontoOrigen: "00000026053+",
+        MontoTransaccion: "00000026053-",
       })
     );
     expect(line.kind).toBe("credit");
-    expect(line.amount).toBeCloseTo(-258.13, 2);
-    expect(line.origin_amount).toBeCloseTo(258.13, 2);
+    expect(line.amount).toBeCloseTo(-260.53, 2);
+    expect(line.origin_amount).toBeCloseTo(260.53, 2);
   });
 
   it("takes a payment's direction from its code, not its printed sign (MONTO CANCELADO printed '+')", () => {
@@ -198,14 +198,14 @@ describe("nationalHeader", () => {
       FechaVenc: "2026-08-10",
       SaldoAnterior: "00000002368",
       TotalPagos: "00000002368",
-      DeudaTotalFact: "00000923815",
+      DeudaTotalFact: "00000966655",
       PagoMinimo: "000000000000",
       CupoPesos: "000012720000",
       CupoDisponible: "00012720000",
     });
     expect(header.close).toBe("2026-07-23");
     expect(header.pay_by).toBe("2026-08-10");
-    expect(header.deuda_total).toBe(923815);
+    expect(header.deuda_total).toBe(966655);
     expect(header.total_pagos).toBe(2368);
   });
 });

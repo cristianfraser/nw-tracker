@@ -164,14 +164,14 @@ describe("santanderStatementImport", () => {
     if (id == null) return;
     const [l] = buildSantanderStatement(
       "usd",
-      [line({ merchant: "TIENDA VITEST", amount: 12.5, origin_amount: 11_875 })],
+      [line({ merchant: "TIENDA VITEST", amount: 12.5, origin_amount: 12_295 })],
       null,
       { ...CTX, accountId: id }
     ).lines;
     expect(l!.currency).toBe("usd");
     expect(l!.amount).toBe(12.5);
     // The import labels the origin's currency (`ccOriginCurrency.ts`).
-    expect(l!.origin_amount).toBe(11_875);
+    expect(l!.origin_amount).toBe(12_295);
   });
 
   it("throws when the payment rows do not add up to the stated payments total", () => {

@@ -91,7 +91,7 @@ describe("reconcileManualInstallmentPurchasesForStatements", () => {
 });
 
 /**
- * The web-paste↔PDF twin scenario from 2026-07 (·0781): a plan converted from a pasted
+ * The web-paste↔PDF twin scenario from 2026-07 (·1111): a plan converted from a pasted
  * line carries the issuer-derived card_group ('santander') and a purchase date one day
  * off the statement line's date. The reconcile must still collapse it onto the PDF line
  * (web-paste group compatibility + ±2d tolerance), and dry-run must report only.
@@ -141,7 +141,7 @@ describe("reconcileManualInstallmentPurchasesForStatements — web-paste twins",
       `INSERT INTO cc_statement_lines (
          statement_id, transaction_date, merchant, amount_minor, installment_flag,
          nro_cuota_current, nro_cuota_total, cuota_amount_minor, dedupe_key, parser_row_id, raw_line
-       ) VALUES (?, '25/06/26', 'MP     *MERCADO LIBRE', 544574, 1, 1, 12, 45381, 'vitest-twin-line', 'vitest-twin-line', 'raw')`
+       ) VALUES (?, '25/06/26', 'MP     *MERCADO LIBRE', 665534, 1, 1, 12, 55461, 'vitest-twin-line', 'vitest-twin-line', 'raw')`
     ).run(statementId);
 
     // The surviving PDF twin plan (created by the statement import in production) — the
@@ -150,7 +150,7 @@ describe("reconcileManualInstallmentPurchasesForStatements — web-paste twins",
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency,
          cuotas_totales, merchant, source
-       ) VALUES (?, 'A', 'vitest-pdf-twin', '2026-06-25', 544574, 'clp', 12, 'MP     *MERCADO LIBRE', 'pdf')`
+       ) VALUES (?, 'A', 'vitest-pdf-twin', '2026-06-25', 665534, 'clp', 12, 'MP     *MERCADO LIBRE', 'pdf')`
     ).run(accountId);
 
     const manualId = Number(
@@ -159,7 +159,7 @@ describe("reconcileManualInstallmentPurchasesForStatements — web-paste twins",
           `INSERT INTO cc_installment_purchases (
              account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency,
              cuotas_totales, merchant, source
-           ) VALUES (?, 'santander', 'vitest-manual-twin', '2026-06-26', 544574, 'clp', 12, 'MP *MERCADO', 'manual')`
+           ) VALUES (?, 'santander', 'vitest-manual-twin', '2026-06-26', 665534, 'clp', 12, 'MP *MERCADO', 'manual')`
         )
         .run(accountId).lastInsertRowid
     );
@@ -207,7 +207,7 @@ describe("reconcileManualInstallmentPurchasesForStatements — web-paste twins",
       // The statement plan's flow folded into the manual plan's: the link and the note came along.
       expect(result.flows_adopted).toBe(1);
 
-      const pdfKey = `installment-h:${accountId}:2026-06-25:12:544574:MP *MERCADO LIBRE`;
+      const pdfKey = `installment-h:${accountId}:2026-06-25:12:665534:MP *MERCADO LIBRE`;
       expect(financingKeys(linkId)).toEqual([pdfKey]);
       expect(getFlowNote(accountId, pdfKey)).toBe("vitest twin note");
       // Adoption: the statement plan answers to the same flow the user's link and note were made on.

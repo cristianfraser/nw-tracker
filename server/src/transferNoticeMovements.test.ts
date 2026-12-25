@@ -205,16 +205,16 @@ describe("movements written from transfer mails", () => {
   });
 
   it("writes a payment to a third party as a debit, which the nightly feed then confirms", () => {
-    const notice = outgoing(today, 76_282);
+    const notice = outgoing(today, 86_362);
     const [debit] = applyBankTransferNotices({ issuer: "santander", notices: [notice] }).synthesized;
-    expect(debit).toMatchObject({ account_id: account, amount: -76_282, date: today });
+    expect(debit).toMatchObject({ account_id: account, amount: -86_362, date: today });
     const row = db.prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, note FROM movements WHERE id = ?`).get(debit!.movement_id) as { amount: number; note: string };
-    expect(row).toEqual({ amount: -76_282, note: `import:santander-mail|${today} 20:19|Transf a COMUNIDAD EDIFICIO VITEST` });
+    expect(row).toEqual({ amount: -86_362, note: `import:santander-mail|${today} 20:19|Transf a COMUNIDAD EDIFICIO VITEST` });
     expect(listCheckingMovements(account, "out").some((m) => m.id === debit!.movement_id)).toBe(true);
     const bankDay = chileCalendarAddDays(today, 1);
     expect(
       importCheckingPartialMovements(account, [
-        { occurred_on: bankDay, description: "VITEST TN Transf a COMUNIDAD EDIFICIO", amount_clp: -76_282, document_no: "" },
+        { occurred_on: bankDay, description: "VITEST TN Transf a COMUNIDAD EDIFICIO", amount_clp: -86_362, document_no: "" },
       ], READ_AFTER_ROWS)
     ).toMatchObject({ inserted: 0, skipped_superseded_by_mail: 1 });
   });

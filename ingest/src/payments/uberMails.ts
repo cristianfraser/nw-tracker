@@ -15,7 +15,7 @@
  *   a payments block «Mastercard ••••1234 12/15/23 12:42 AM CLP 12,120» (one row per charge, Uber
  *   Cash rows included). Since ~2021 a trip is first acknowledged by a «trip summary» («This is not
  *   a payment receipt»), and the receipt follows when the payment goes through.
- * - **2025 on «Sep 13, 2026 1:50 AM …»**: payments «Visa ••••1234 CLP 10,499 9/13/26 12:51 PM».
+ * - **2025 on «Sep 13, 2026 1:50 AM …»**: payments «Visa ••••1234 CLP 10,679 9/13/26 12:51 PM».
  *
  * A bare «$» is only read in the pre-2020 layouts, where it is the peso: «$685,00» (two decimals
  * after a comma) and «$4,074» (comma groups of three) cannot be mistaken for each other. The amount
@@ -63,7 +63,7 @@ type Money = { currency: string; amount: number; printed: string };
 /**
  * How Uber prints each currency outside Chile, by its token: every receipt abroad in the corpus
  * (EUR, BRL, HRK, NZD, GBP, ARS, 2021–2026) prints comma groups of three and a dot before two
- * decimals — «€11.02», «R$134.57», «HRK 37.63», «NZ$53.40», «£22.48», «ARS 8,227.00» — the same
+ * decimals — «€11.02», «R$156.17», «HRK 37.63», «NZ$53.40», «£22.48», «ARS 8,227.00» — the same
  * style as dollars. A token missing here is not read.
  */
 const FOREIGN_TOKENS: Record<string, string> = {
@@ -202,7 +202,7 @@ type Payment = { method: string; card: string | null; stamp: string | null; mone
 
 /**
  * The charges a mail lists: the 2020–2025 «Payments» block («Mastercard ••••1234 12/15/23 12:42 AM
- * CLP 12,120», «Uber Cash 2/4/23 1:11 PM CLP 2,500»), the 2025-on one («Visa ••••1234 CLP 10,499
+ * CLP 12,120», «Uber Cash 2/4/23 1:11 PM CLP 2,500»), the 2025-on one («Visa ••••1234 CLP 10,679
  * 9/13/26 12:51 PM») and the older «Amount Charged 1234 | Switch $9,390» rows.
  */
 function paymentsOf(t: string, bareDollarSignIsPeso: boolean, mail: ArchivedMail): Payment[] {

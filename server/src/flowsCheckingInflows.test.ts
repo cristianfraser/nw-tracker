@@ -74,15 +74,15 @@ describe("flowsCheckingInflows", () => {
       corrienteId,
       "2099-08-01",
       -10_000_000,
-      "00350323026433811444",
+      "00350323026433877084",
       { cartolaMonth: "2099-08", doc: "3381144", idx: 9998701 }
     );
     const abonoId = insertCheckingCartolaCredit(
       corrienteId,
       "2099-08-05",
       10_050_000,
-      "DAP 026433811444 ABONADO",
-      { cartolaMonth: "2099-08", doc: "3811444", idx: 9998702 }
+      "DAP 026433877084 ABONADO",
+      { cartolaMonth: "2099-08", doc: "3877084", idx: 9998702 }
     );
 
     const payload = buildFlowsCheckingIncomePayload();
@@ -131,7 +131,7 @@ describe("flowsCheckingInflows", () => {
         )
         .run(
           afpId.id,
-          -1_019_948,
+          -1_292_108,
           "2099-03-29",
           "import:excel|retiro-10pct|UNO-Fondo-A|209903|vitest-retiro",
         ).lastInsertRowid
@@ -139,7 +139,7 @@ describe("flowsCheckingInflows", () => {
     const creditId = insertCheckingCartolaCredit(
       corrienteId,
       "2099-03-17",
-      1_019_948,
+      1_292_108,
       "ABONO TRANSFERENCIA ELECTRONICA",
       { cartolaMonth: "2099-03", idx: 9998301 }
     );
@@ -205,14 +205,14 @@ describe("flowsCheckingInflows", () => {
     const creditId = insertCheckingCartolaCredit(
       corrienteId,
       "2099-02-28",
-      1_053_374,
+      1_222_214,
       "NUEVO CHILE",
-      { cartolaMonth: "2099-02", branch: "G.Finanzas 0761173375 REMUNERACION", idx: 9998801 }
+      { cartolaMonth: "2099-02", branch: "G.Finanzas 0795794751 REMUNERACION", idx: 9998801 }
     );
     const withdrawalId = insertCheckingCartolaWithdrawal(
       corrienteId,
       "2099-02-28",
-      -1_053_374,
+      -1_222_214,
       "Traspaso Internet a Cuentamática",
       { cartolaMonth: "2099-02", idx: 9998802 }
     );
@@ -231,21 +231,21 @@ describe("flowsCheckingInflows", () => {
     const salaryId = insertCheckingCartolaCredit(
       corrienteId,
       "2099-02-28",
-      1_053_374,
+      1_222_214,
       "NUEVO CHILE",
-      { cartolaMonth: "2099-02", branch: "G.Finanzas 0761173375 REMUNERACION", idx: 9998810 }
+      { cartolaMonth: "2099-02", branch: "G.Finanzas 0795794751 REMUNERACION", idx: 9998810 }
     );
     const traspasoOutId = insertCheckingCartolaWithdrawal(
       corrienteId,
       "2099-02-28",
-      -1_053_374,
+      -1_222_214,
       "Traspaso Internet a Cuentamática",
       { cartolaMonth: "2099-02", idx: 9998811 }
     );
     const traspasoInId = insertCheckingCartolaCredit(
       vistaId,
       "2099-02-28",
-      1_053_374,
+      1_222_214,
       "Traspaso Internet desde Cta.Ct",
       { cartolaMonth: "2099-02", branch: "401", idx: 9998812 }
     );

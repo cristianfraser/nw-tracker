@@ -9,7 +9,7 @@ import type { BrokerDividend, BrokerMovement } from "nw-tracker-contracts";
  * (`appData.ts`, `steps.ts`). A staged row keeps the print and key of the app before it, when the
  * crawl read the rendered list, so stored cursors and reads staged then still decode:
  *   list row  : "Compra SLV" · "US$x.xxx,xx" · "01/07"
- *   detail    : "Recibiste 24,74186066 acciones de Silver Trust (SLV), a un valor de
+ *   detail    : "Recibiste 41,69303435 acciones de Silver Trust (SLV), a un valor de
  *                US$xx,xx por acción." + "Comisión US$x,xx" + "Orden #86365B402E0D"
  *   identity  : /movements/<uid>_2026-07-01T16:47:2x.xxxZ_1346.17?type=…&status=complete
  *
@@ -152,7 +152,7 @@ export function racionalMovementTicker(title: string): string | null {
 }
 
 /**
- * "US$x.xxx,xx" → { usd, 1346.17 }; "$3.xxx.xxx" → { clp, 3000000 }.
+ * "US$x.xxx,xx" → { usd, 1245.37 }; "$3.xxx.xxx" → { clp, 3000000 }.
  *
  * Chilean formatting: dots group thousands, the comma is the decimal separator. A bare `$` is
  * CLP and `US$` is dollars — mixing them up is a ~900× error, so the prefix is required rather

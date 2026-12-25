@@ -61,7 +61,7 @@ describe("ccExpenseLineDedupe", () => {
     const web = line({
       statement_line_id: 86435,
       merchant_key: "METLIFE CHILE SEGUROS DE",
-      amount_clp: 3_212_395,
+      amount_clp: 3_406_435,
       purchase_on: "2026-05-11",
       billing_month: "2026-05",
       category_slug: "utilities",
@@ -69,7 +69,7 @@ describe("ccExpenseLineDedupe", () => {
     const pdf = line({
       statement_line_id: 140593,
       merchant_key: "METLIFE CHILE SEGUROS",
-      amount_clp: 3_212_395,
+      amount_clp: 3_406_435,
       purchase_on: "2026-05-11",
       billing_month: "2026-05",
     });

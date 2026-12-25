@@ -14,7 +14,7 @@
  * which satisfies the liability identity `pl = prior_owed − owed − flow` exactly, on every
  * day, for every card. Deriving rather than summing matters because the stored anchors are
  * live-formula stamps: at a cierre the billing frame re-splits the same debt between facturado
- * and por-facturar and the balance steps by ~1M against a walk that saw no transaction (·0781,
+ * and por-facturar and the balance steps by ~1M against a walk that saw no transaction (·1111,
  * 2026-06-19: +1.xxx.xxx). That is measurement noise in the buy/pay legs — attributing it to
  * "cost of financing" would be false. Only the charges the bank printed are cost.
  *

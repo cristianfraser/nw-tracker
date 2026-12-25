@@ -20,7 +20,7 @@ const budaRetiro = (occurred_on: string, amount_clp: number): DepositMatchCandid
 });
 
 function creditNote(occurred_on: string, amount: number, description: string): string {
-  return `import:cartola|${occurred_on.slice(0, 7)}|Agustinas|${description}|doc:6001125|on:${occurred_on}|amt:${amount}|idx:1`;
+  return `import:cartola|${occurred_on.slice(0, 7)}|Agustinas|${description}|doc:6071814|on:${occurred_on}|amt:${amount}|idx:1`;
 }
 
 describe("budaWallet retiro recognition", () => {

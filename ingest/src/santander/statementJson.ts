@@ -12,7 +12,7 @@ import {
  * `card.statement` per facturación.
  *
  * Field mapping was established by diffing this feed against the same statement already imported
- * from its PDF (2026-07-23, card ·0901), not by reading field names — several of them mislead.
+ * from its PDF (2026-07-23, card ·3333), not by reading field names — several of them mislead.
  * The server's cross-check (every PDF-owned close is diffed against the JSON) remains the
  * regression check when changing this.
  */
@@ -110,7 +110,7 @@ const INTERNATIONAL_KIND_BY_CODE: Record<string, CardStatementLine["kind"]> = {
  *
  * Two conventions coexist and confusing them is a silent factor-of-100 error: national amounts are
  * integer pesos (`"0000023270"` = 23.270) while international amounts carry two implied decimals and
- * an optional TRAILING sign (`"00000001414+"` = 14.14, `"00000025813-"` = −258.13).
+ * an optional TRAILING sign (`"00000001414+"` = 14.14, `"00000026053-"` = −260.53).
  */
 export function parseSantanderFixed(raw: string, decimals: 0 | 2): number {
   const text = String(raw ?? "").trim();
@@ -129,7 +129,7 @@ export function santanderIsoDate(iso: string | null | undefined): string | null 
   return text;
 }
 
-/** Masked PAN (`"250905#420050781"`) → the card's last 4 digits. */
+/** Masked PAN (`"250905#420051111"`) → the card's last 4 digits. */
 export function originCardLast4FromPan(pan: string | null | undefined): string | null {
   const digits = String(pan ?? "").replace(/\D/g, "");
   return digits.length >= 4 ? digits.slice(-4) : null;
@@ -151,7 +151,7 @@ function requireRowObject(row: unknown, which: string): void {
  *
  * The installment trap: `MontoCuota` is the **total purchase** and `MontoTxs` is the **monthly
  * cuota** — the reverse of what the names suggest (CK ECOMMERCE: total 1xx.xxx, cuota 3x.xxx for
- * cuota 1 of 3, matching JSON `MontoCuota` 0000100474 / `MontoTxs` 0000033491).
+ * cuota 1 of 3, matching JSON `MontoCuota` 0000108034 / `MontoTxs` 0000036011).
  */
 export function nationalRowToLine(row: SantanderNationalRow): CardStatementLine {
   requireRowObject(row, "national");

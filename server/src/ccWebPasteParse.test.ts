@@ -29,9 +29,9 @@ function pasted(rows: [date: string, merchant: string, amount: number, currency?
 /** A Santander paste: charges negative, the payment positive. */
 const SANTANDER_LINES = pasted([
   ["2026-05-20", "ARAMCO", -1990],
-  ["2026-05-19", "JUMBO COSTANERA CENTER", -32399],
+  ["2026-05-19", "JUMBO COSTANERA CENTER", -34919],
   ["2026-05-19", "MP*MICOCACOLA", -46360],
-  ["2026-05-07", "PAGO", 5570527],
+  ["2026-05-07", "PAGO", 6593647],
 ]);
 
 /** The vitest Santander card master (`test/vitestDbSeed.ts`): the records read its config cycle. */
@@ -69,7 +69,7 @@ describe("listingStatements", () => {
     const pago = lines.find((l) => l.merchant === "PAGO")!;
     expect(charge).toMatchObject({ currency: "clp", amount: 1990, kind: "card_purchase", printed_transaction_date: null });
     expect(charge.document.line_id).toBe(`web:${charge.document.dedupe_key}`);
-    expect(pago).toMatchObject({ amount: -5570527, kind: "card_payment" });
+    expect(pago).toMatchObject({ amount: -6593647, kind: "card_payment" });
   });
 
   it("files USD charges in dollars (charge positive) with no origin", () => {
@@ -119,13 +119,13 @@ describe("listingStatements", () => {
       .prepare(`SELECT id FROM accounts WHERE import_key = 'credit_card_master|bci|6605'`)
       .get() as { id: number };
     const meta = creditCardMasterMetaForAccount(master.id);
-    const lines = pasted([["2026-06-11", "ENTEL HOGAR", 21249]], meta.cardGroup);
+    const lines = pasted([["2026-06-11", "ENTEL HOGAR", 23229]], meta.cardGroup);
     const openBm = billingMonthForManualLedgerPurchase(master.id);
     expect(openBm).toBeTruthy();
     const { statements } = listingStatements(master.id, meta.cardGroup, meta.cardLast4, lines);
     expect(statements[0]?.card_group).toBe("BCI");
     expect(statements[0]?.card_last4).toBe("6605");
-    expect(statements[0]?.lines[0]?.amount).toBe(21249);
+    expect(statements[0]?.lines[0]?.amount).toBe(23229);
     expect(statements[0]?.document).toBe(openWebPasteSourcePdf(openBm!, "clp"));
   });
 });
@@ -230,9 +230,9 @@ describe("isCcCuotaBillingReferenceMerchant", () => {
 describe("cuota-billing rows in listingStatements", () => {
   it("routes CUOT reference rows to skipped_cuota_billing, keeps real purchases", () => {
     const lines = pasted([
-      ["2026-08-25", "CUOT: 000000009OPER: 000032", -139583],
+      ["2026-08-25", "CUOT: 000000009OPER: 000032", -114383],
       ["2026-08-25", "CUOT: 000000001OPER: 000053", -400000],
-      ["2026-08-25", "JUMBO COSTANERA CENTER", -32399],
+      ["2026-08-25", "JUMBO COSTANERA CENTER", -34919],
     ]);
     expect(lines).toHaveLength(3);
     const { statements, skipped_cuota_billing } = listingStatements(fixtureCardId(), "santander", "4242", lines);
@@ -244,6 +244,6 @@ describe("cuota-billing rows in listingStatements", () => {
       "CUOT: 000000009OPER: 000032",
       "CUOT: 000000001OPER: 000053",
     ]);
-    expect(skipped_cuota_billing[0]?.amount_clp).toBe(139583);
+    expect(skipped_cuota_billing[0]?.amount_clp).toBe(114383);
   });
 });

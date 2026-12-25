@@ -735,7 +735,7 @@ def extract_pdf_section_totals(
     if family == NATIONAL and issuer == ISSUER_BCI:
         # This collector SUMS lone `$ amount` subtotal lines, so it must never run over the
         # concatenated dual text: both renderings print the group subtotals, and summing the
-        # concat doubled pdf_total_operaciones (2026-08 ·0101: 3.xxx.xxx = 2 x 1.xxx.xxx),
+        # concat doubled pdf_total_operaciones (2026-08 ·6666: 3.xxx.xxx = 2 x 1.xxx.xxx),
         # which disarmed the import-level monto_facturado check via its >8% hatch. Collect
         # from one rendering — layout when present, else `full` (single-extraction callers).
         bci_text = layout_text if layout_text.strip() else full
@@ -1086,7 +1086,7 @@ def reconcile_statement(
     # The parsed lines are the printed «TOTAL OPERACIONES» to the coin on a national statement read
     # from its text (Santander, and BCI's operaciones subtotal), refunds the line rules set aside
     # netted back. The check above is off whenever the period had a payment (nearly always) and
-    # its 3% band hides whole lines: it let the parser drop 13 ·0161 charges named «PAGO FACIL» /
+    # its 3% band hides whole lines: it let the parser drop 13 ·2222 charges named «PAGO FACIL» /
     # «PAGOS.FLOW.CL …» (2020-12 → 2023-09, `operaciones_shortfall`) and read seven lines of a
     # 2026-10 statement twice (`operaciones_excess`). An OCR'd scan (flat text, no line breaks) is
     # exempt — its known gaps are OCR's. Same rule as the import's `operaciones_lines`.

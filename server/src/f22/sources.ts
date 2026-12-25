@@ -51,7 +51,7 @@ export function loadInformed(taxYear: number): Map<number, InformedDjField[]> {
 /**
  * The informed codes with the detail codes the form repeats them in (1869 = 155, 161 = 1098,
  * 1878 = 152). Over a filed base they replace what was filed: a third party's figure
- * is what the SII checks the return against (AT2025 filed 1.327.923 of mortgage interest against
+ * is what the SII checks the return against (AT2025 filed 1.093.563 of mortgage interest against
  * the lender's 3.486.129, and no fund gain against Fintual's 1.759.346).
  */
 export function informedWithDetailCodes(informed: Record<number, number>): F22Codes {

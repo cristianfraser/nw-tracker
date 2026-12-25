@@ -157,7 +157,7 @@ export function AccountUnitsFlowForm({ accountId, unitLabel }: Props) {
                 type="text"
                 inputMode="decimal"
                 value={row.unitsDelta}
-                placeholder={formatNumberInput(59.760886574)}
+                placeholder={formatNumberInput(30.256309538)}
                 onChange={(e) => patchRow(row.id, { unitsDelta: e.target.value })}
               />
             </Field>

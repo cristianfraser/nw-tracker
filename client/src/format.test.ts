@@ -408,7 +408,7 @@ describe("formatNumberInput", () => {
   });
 
   it("round-trips through parseNumberInput under either setting", () => {
-    const values = [0, 7, 1500, 1.125, 999.999, -12.5, 0.333, 59.760886574, 1.5e-7, 11.0333];
+    const values = [0, 7, 1500, 1.125, 999.999, -12.5, 0.333, 30.256309538, 1.5e-7, 11.0333];
     for (const sep of BOTH_SEPARATORS) {
       setDecimalSeparatorForFormatting(sep);
       for (const v of values) {
@@ -477,7 +477,7 @@ describe("amountFitsCoin", () => {
 
 describe("formatUnitsShort", () => {
   it("shows one decimal from one unit up, two significant digits below it", () => {
-    expect(formatUnitsShort(34.505972)).toBe("34,5");
+    expect(formatUnitsShort(36.736172)).toBe("36,7");
     expect(formatUnitsShort(-12)).toBe("-12");
     expect(formatUnitsShort(0.070878)).toBe("0,071");
     expect(formatUnitsShort(0.5)).toBe("0,5");

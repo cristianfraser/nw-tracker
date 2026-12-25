@@ -17,9 +17,9 @@ const mail = (s: string) => ({
 
 describe("Fintual dollar withdrawal confirmation", () => {
   it("reads the amounts in either grouping", () => {
-    expect(parseFintualDollars("1138,53")).toBe(1138.53);
-    expect(parseFintualDollars("1,138,53")).toBe(1138.53);
-    expect(parseFintualDollars("1.138,53")).toBe(1138.53);
+    expect(parseFintualDollars("1188,93")).toBe(1188.93);
+    expect(parseFintualDollars("1,188,93")).toBe(1188.93);
+    expect(parseFintualDollars("1.188,93")).toBe(1188.93);
     expect(() => parseFintualDollars("1.138")).toThrow();
   });
 

@@ -49,19 +49,19 @@ describe("pairNotaDeCreditoAnnulments", () => {
   it("pairs a large NOTA DE CREDITO with the most recent prior purchase of the same amount", () => {
     const purchase = ccLine({
       statement_line_id: 100,
-      amount_clp: 180_990,
+      amount_clp: 191_990,
       purchase_on: "2024-11-12",
       expense_month: "2024-11",
     });
     const olderSameAmount = ccLine({
       statement_line_id: 99,
-      amount_clp: 180_990,
+      amount_clp: 191_990,
       purchase_on: "2024-10-05",
       expense_month: "2024-10",
     });
     const nota = ccLine({
       statement_line_id: 200,
-      amount_clp: -180_990,
+      amount_clp: -191_990,
       merchant: "NOTA DE CREDITO",
       purchase_on: "2024-12-14",
       expense_month: "2024-12",

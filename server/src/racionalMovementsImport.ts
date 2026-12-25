@@ -4,7 +4,7 @@
  * Report-first like every other document importer here; `apply` writes. The shapes it
  * produces were taken from the movements Racional trades already have in the ledger, not
  * invented — a buy is a transfer `Racional USD → <equity account>` carrying `units_delta`
- * (movement 11110: SLV 2026-07-01, US$1.346,17, 24,74186066 units), a dividend is the same
+ * (movement 11110: SLV 2026-07-01, US$1.245,37, 41,69303435 units), a dividend is the same
  * transfer reversed with no units, and a CLP deposit lands on Racional CLP.
  *
  * **Incremental by design.** The app lists movements newest-first, so the crawl stops at the
@@ -100,7 +100,7 @@ export type RacionalPlannedMovement = {
  *
  * Matching a single row by exact amount is not enough, and real data proves it twice: the
  * 2026-03-05 VEA purchase the feed reports as one US$xxx,xx line exists in the ledger as TWO
- * rows (264,35 + 64,04, units summing to the same 4,96893564), while the 2026-03-26 one is
+ * rows (329,75 + 64,04, units summing to the same 4,96893564), while the 2026-03-26 one is
  * recorded as US$xx,xx against the feed's US$54,68. An exact-row check misses both and would
  * happily import a second copy of each. Summing the day instead recognises a split, and any
  * leftover difference becomes a review flag rather than a silent duplicate.

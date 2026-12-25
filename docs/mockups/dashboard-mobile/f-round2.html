@@ -91,7 +91,7 @@ const B = MOCK.buckets, nw = B[0];
 const groups = {
   inv: [], cc: [],
   re: [["Centro", 64210300, [["value", 110648348], ["mortgage", -46438048]]], ["Vitacura", 88670110, [["value", 236308110], ["mortgage", -147638000]]]],
-  ret: [["APV", 61408900, [["apv-a", 40816297], ["apv-b", 20592603]]], ["AFP + AFC", 37331315, [["UNO-A", 37139059], ["AFC", 192256]]]],
+  ret: [["APV", 61408900, [["apv-a", 40816297], ["apv-b", 20592603]]], ["AFP + AFC", 37290995, [["UNO-A", 37139059], ["AFC", 151936]]]],
   brk: [["Stocks", 18204611, [["AAPL", 8402110], ["MSFT", 6120488], ["SPY", 3682013]]], ["Crypto", 7666194, [["Bitcoin", 6904120], ["Ether", 762074]]]],
   cash: [["Savings", 9102300, [["Cuenta ahorro", 7302300], ["Fondo money market", 1800000]]], ["Checking", 5126806, [["Cuenta corriente", 4904110], ["Cuenta vista", 222696]]]],
 };
@@ -193,7 +193,7 @@ document.getElementById("desk").innerHTML = `<div style="display:flex;gap:3rem;f
   <div><p class="mock-frame-label"><b>The demo person:</b> + Seoul, dimmed (KRX closed). Hovering it shows the tooltip.</p>${dcl(clocks(true), 2)}</div>
   <div><p class="mock-frame-label"><b>In place</b> (gap ① beside Investments): the clocks, small, top-right of the card row.</p>
   <div style="width:520px;border:1px solid var(--border);border-radius:6px;padding:.5rem;display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:.5rem;font-size:.72rem">
-  <div><span class="pill nw">Net worth</span><div class="val" style="font-size:1rem">${fmt(nw.value)}</div></div><div><span class="pill inv">Investments</span><div class="val" style="font-size:1rem">$124.611.020</div></div>
+  <div><span class="pill nw">Net worth</span><div class="val" style="font-size:1rem">${fmt(nw.value)}</div></div><div><span class="pill inv">Investments</span><div class="val" style="font-size:1rem">$124.570.700</div></div>
   <div style="display:flex;gap:1rem;justify-content:flex-end">${clocks(true).map(([c, t, u, o]) => `<div class="dclk ${o ? "" : "closed"}"><div class="city"><span>${c}</span></div><div class="time" style="font-size:.95rem">${t}</div><div class="muted" style="font-size:.62rem">${u}</div></div>`).join("")}</div></div>
   <p class="note">On the phone the same list is the line under the ticker (F1). A tap shows the tooltip.</p></div></div>`;
 

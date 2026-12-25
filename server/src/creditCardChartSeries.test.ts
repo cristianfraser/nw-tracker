@@ -78,18 +78,18 @@ describe("buildCcHistorialChartSeries", () => {
       [{ month: "2025-07", remaining_balance: 0, installment_payments: 100_000 }],
       [
         makeDetalle("2025-07", {
-          total_facturado_actual: 2_583_795,
-          total_facturado: 2_583_795,
+          total_facturado_actual: 2_888_715,
+          total_facturado: 2_888_715,
           cupo_statement: 1_000_000,
           cuota_a_pagar_next_mes: 50_000,
-          balance_statement: 3_583_795,
+          balance_statement: 3_888_715,
         }),
       ],
       [
         makeFacturacion("2025-07", {
-          facturado: 2_503_795,
+          facturado: 2_808_715,
           facturado_other_streams: usdOtherStream(84.77, 80_000),
-          facturado_total: 2_583_795,
+          facturado_total: 2_888_715,
           cuota_a_pagar: 50_000,
         }),
       ]
@@ -97,10 +97,10 @@ describe("buildCcHistorialChartSeries", () => {
     // The facturación's cuota a pagar, not the calendar-month historial's 100k.
     expect(bar(rows[0])).toEqual({
       cuotas: 50_000,
-      rest: 2_453_795,
+      rest: 2_758_715,
       usd_clp: 80_000,
       usd: 84.77,
-      total: 2_583_795,
+      total: 2_888_715,
     });
   });
 

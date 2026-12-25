@@ -45,7 +45,7 @@ export function htmlBodyPartFromStructure(node: MessageStructureObject | undefin
 
 /**
  * `2026-08-28-<msgid slug>` — a per-MAIL ledger key, for senders whose attachment names repeat
- * (BCI reuses `155028273.pdf` every month; Fintual's `cartola_mensual_agosto.pdf` comes back
+ * (BCI reuses `163415979.pdf` every month; Fintual's `cartola_mensual_agosto.pdf` comes back
  * every August). Each such document is its own mail, so the message id is the stable identity;
  * the date prefix keeps the ledger readable.
  */

@@ -53,10 +53,10 @@
   "paste": [
     { "name": "Santander shows a charge negative", "card_group": "santander", "merchant": "ARAMCO", "currency": "clp", "pasted": -1990, "stored_amount": 1990 },
     { "name": "Santander shows a credit positive", "card_group": "santander", "merchant": "DEVOLUCION X", "currency": "clp", "pasted": 500, "stored_amount": -500 },
-    { "name": "a payment is a credit whatever the issuer shows (Santander)", "card_group": "santander", "merchant": "PAGO", "currency": "clp", "pasted": 5570527, "stored_amount": -5570527 },
-    { "name": "a payment is a credit whatever the issuer shows (BCI)", "card_group": "BCI", "merchant": "PAGO", "currency": "clp", "pasted": -566338, "stored_amount": -566338 },
-    { "name": "BCI shows a charge positive", "card_group": "BCI", "merchant": "TOKU *METLIFE HIPOTE", "currency": "clp", "pasted": 1795575, "stored_amount": 1795575 },
-    { "name": "BCI keeps a refund negative", "card_group": "BCI", "merchant": "GLASS LIDER.CL", "currency": "clp", "pasted": -38309, "stored_amount": -38309 },
+    { "name": "a payment is a credit whatever the issuer shows (Santander)", "card_group": "santander", "merchant": "PAGO", "currency": "clp", "pasted": 6593647, "stored_amount": -6593647 },
+    { "name": "a payment is a credit whatever the issuer shows (BCI)", "card_group": "BCI", "merchant": "PAGO", "currency": "clp", "pasted": -427738, "stored_amount": -427738 },
+    { "name": "BCI shows a charge positive", "card_group": "BCI", "merchant": "TOKU *METLIFE HIPOTE", "currency": "clp", "pasted": 1258815, "stored_amount": 1258815 },
+    { "name": "BCI keeps a refund negative", "card_group": "BCI", "merchant": "GLASS LIDER.CL", "currency": "clp", "pasted": -33269, "stored_amount": -33269 },
     { "name": "CMR shows charges positive", "card_group": "CMR", "merchant": "TIENDA", "currency": "clp", "pasted": 12990, "stored_amount": 12990 },
     { "name": "CMR refund", "card_group": "CMR", "merchant": "DEVOLUCION TIENDA", "currency": "clp", "pasted": -2990, "stored_amount": -2990 },
     { "name": "CMR payment", "card_group": "CMR", "merchant": "PAGO", "currency": "clp", "pasted": 10000, "stored_amount": -10000 },
@@ -65,6 +65,6 @@
   "statement_json": [
     { "name": "a peso purchase", "currency": "clp", "line": { "kind": "purchase", "transaction_date": "2026-09-05", "posting_date": "2026-09-06", "merchant": "SUPERMERCADO VITEST", "amount": 12000, "origin_amount": null, "country": null, "place": "SANTIAGO", "card_last4": "0430", "authorization_code": null, "installment": null, "raw_text": "r" }, "canonical": { "kind": "card_purchase", "transaction_date": "2026-09-05", "posting_date": "2026-09-06", "printed_transaction_date": null, "currency": "clp", "amount": 12000, "place": "SANTIAGO", "origin_card_last4": "0430" } },
     { "name": "a nota de crédito", "currency": "clp", "line": { "kind": "credit_note", "transaction_date": "2026-09-05", "posting_date": null, "merchant": "NOTA DE CREDITO", "amount": -2140, "origin_amount": null, "country": null, "place": null, "card_last4": null, "authorization_code": null, "installment": null, "raw_text": "r" }, "canonical": { "kind": "card_refund", "currency": "clp", "amount": -2140, "posting_date": null } },
-    { "name": "dollars rounded to the cent, origin too", "currency": "usd", "line": { "kind": "purchase", "transaction_date": "2026-09-05", "posting_date": null, "merchant": "TIENDA VITEST", "amount": 12.5, "origin_amount": 11875, "country": "US", "place": null, "card_last4": null, "authorization_code": null, "installment": null, "raw_text": "r" }, "canonical": { "kind": "card_purchase", "currency": "usd", "amount": 12.5, "origin_amount": 11875, "country": "US" } }
+    { "name": "dollars rounded to the cent, origin too", "currency": "usd", "line": { "kind": "purchase", "transaction_date": "2026-09-05", "posting_date": null, "merchant": "TIENDA VITEST", "amount": 12.5, "origin_amount": 12295, "country": "US", "place": null, "card_last4": null, "authorization_code": null, "installment": null, "raw_text": "r" }, "canonical": { "kind": "card_purchase", "currency": "usd", "amount": 12.5, "origin_amount": 12295, "country": "US" } }
   ]
 }

@@ -113,13 +113,13 @@ describe("statement import: fuzzy dedup", () => {
 
     const firstImport = row({
       merchant: "TOKU *METLIFE HIPOTE",
-      amount_clp: "1795575",
+      amount_clp: "1258815",
       transaction_date: "11/06/2025",
       row_id: "met-1",
     });
     const secondImport = row({
       merchant: "TOKU *METLIFE HIPOTECAR,SANTIAGO",
-      amount_clp: "1795575",
+      amount_clp: "1258815",
       transaction_date: "11/06/2025",
       row_id: "met-2",
     });
@@ -182,7 +182,7 @@ describe("statement import vs open web-paste bucket", () => {
     if (accountId == null) return;
     wipe(accountId);
 
-    const rPaste = insertLines(accountId, { lines: [paste("2025-06-11", "TOKU *METLIFE HIPOTE", 753_333)], errors: [] });
+    const rPaste = insertLines(accountId, { lines: [paste("2025-06-11", "TOKU *METLIFE HIPOTE", 866_733)], errors: [] });
     expect(rPaste.inserted).toBe(1);
 
     const pdf = row({
@@ -192,7 +192,7 @@ describe("statement import vs open web-paste bucket", () => {
       period_to: "23/06/2025",
       pay_by: "10/07/2025",
       merchant: "TOKU *METLIFE HIPOTECAR,SANTIAGO",
-      amount_clp: "753333",
+      amount_clp: "866733",
       transaction_date: "11/06/2025",
       row_id: "pdf-fuzzy-1",
     });

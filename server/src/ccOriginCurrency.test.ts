@@ -21,7 +21,7 @@ describe("ccLineOriginCurrency", () => {
   const label = (amountOrig: number | null, amountUsd: number | null, dateIso: string | null = DAY) =>
     // A dollar line's amount, or a peso line (no dollar amount) when `amountUsd` is null.
     amountUsd == null
-      ? ccLineOriginCurrency({ amountOrig, amount: 11_875, currency: "clp", dateIso })
+      ? ccLineOriginCurrency({ amountOrig, amount: 12_295, currency: "clp", dateIso })
       : ccLineOriginCurrency({ amountOrig, amount: amountUsd, currency: "usd", dateIso });
 
   it("labels an origin equal to the US$ to the cent as dollars, payments included", () => {
@@ -33,7 +33,7 @@ describe("ccLineOriginCurrency", () => {
   });
 
   it("labels pesos when origin ÷ US$ is the day's rate within the tolerance", () => {
-    expect(label(11_875, 12.5)).toBe("clp");
+    expect(label(12_295, 12.5)).toBe("clp");
     const usd = 100;
     expect(label(RATE * (1 + CC_ORIGIN_CLP_RATE_TOLERANCE - 0.001) * usd, usd)).toBe("clp");
     expect(label(RATE * (1 - CC_ORIGIN_CLP_RATE_TOLERANCE + 0.001) * usd, usd)).toBe("clp");
@@ -54,13 +54,13 @@ describe("ccLineOriginCurrency", () => {
     expect(label(17, 19.5)).toBeNull(); // euros
     expect(label(0, -30)).toBeNull(); // a 0,00 origin
     expect(label(null, 12.5)).toBeNull(); // no origin printed
-    expect(label(11_875, null)).toBeNull(); // no US$ to compare (a peso statement line)
-    expect(label(11_875, 0)).toBeNull();
+    expect(label(12_295, null)).toBeNull(); // no US$ to compare (a peso statement line)
+    expect(label(12_295, 0)).toBeNull();
   });
 
   it("refuses to decide the peso test without a date or an fx row", () => {
-    expect(() => label(11_875, 12.5, null)).toThrow(/no date/);
-    expect(() => label(11_875, 12.5, "1980-01-02")).toThrow(/No fx_daily row/);
+    expect(() => label(12_295, 12.5, null)).toThrow(/no date/);
+    expect(() => label(12_295, 12.5, "1980-01-02")).toThrow(/No fx_daily row/);
   });
 });
 
@@ -74,7 +74,7 @@ describe("origin amount CSV cell", () => {
   });
 
   it("writes a numeric origin (statement JSON) in the same style", () => {
-    expect(ccOriginAmountCsvCell(11_875)).toBe("11875,00");
+    expect(ccOriginAmountCsvCell(12_295)).toBe("12295,00");
     expect(ccOriginAmountCsvCell(-123.45)).toBe("-123,45");
     expect(parseCcOriginAmount(ccOriginAmountCsvCell(12.5))).toBe(12.5);
   });

@@ -31,7 +31,7 @@ describe("flowsCheckingIncomeOverrides", () => {
   it("excludes a cartola credit from income payload", () => {
     const movementId = insertCartolaCredit(
       "2099-04-10",
-      1_205_684,
+      1_351_844,
       "1 principal adm gral:ABONO PRINC",
       991201
     );
@@ -58,7 +58,7 @@ describe("flowsCheckingIncomeOverrides", () => {
   it("keeps excluded line out of payload but in excluded_lines when reclassified", () => {
     const movementId = insertCartolaCredit(
       "2099-04-12",
-      286_050,
+      220_530,
       "2 principal adm gral:ABONO PRINC",
       991203
     );

@@ -33,8 +33,8 @@ describe("parseCuentaVistaWebPasteText", () => {
   });
 
   it("extracts leading document number from description", () => {
-    const r = parseCuentaVistaWebPasteText("15/06/2026; 1206262 Traspaso Internet a Cta. Cte.; -5.000");
-    expect(r.movements[0]?.document_no).toBe("1206262");
+    const r = parseCuentaVistaWebPasteText("15/06/2026; 1290218 Traspaso Internet a Cta. Cte.; -5.000");
+    expect(r.movements[0]?.document_no).toBe("1290218");
   });
 
   it("dedupes identical lines within one paste", () => {

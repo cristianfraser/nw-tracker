@@ -86,9 +86,9 @@ describe("the open cycle by stream (dollars)", () => {
 
     addLine("ANTHROPIC USD", 0, 100); // non-frame charge → in the split
     addLine("APPLE REFUND USD", 0, -10); // refund = negative consumption → nets in the split
-    addLine("ABONO DE DIVISAS", 0, -697.63); // payment of the PRIOR USD facturación → excluded
+    addLine("ABONO DE DIVISAS", 0, -722.83); // payment of the PRIOR USD facturación → excluded
     addLine("JUMBO CLP", 30_000, null); // domestic charge → CLP side only
-    addLine("PAGO", -923_815, null); // payment of the PRIOR CLP facturación → excluded
+    addLine("PAGO", -966_655, null); // payment of the PRIOR CLP facturación → excluded
 
     const fx = storedPairRate("usd", "clp", 
       debtFrameFxDateIso(master.id, "20/10/2026")
@@ -96,7 +96,7 @@ describe("the open cycle by stream (dollars)", () => {
     expect(fx).toBeGreaterThan(0);
     const usdClp = (usd: number) => Math.round(usd * fx!);
 
-    // USD split: charges + refunds only — never the divisas abono (was −US$xxx,xx on ·0781 2026-08).
+    // USD split: charges + refunds only — never the divisas abono (was −US$xxx,xx on ·1111 2026-08).
     const usdStream = openCycleChargesByStream(master.id, billingMonth).get("usd");
     const res = { usd: usdStream?.native ?? 0, clp: usdStream?.frame ?? 0 };
     expect(res.usd).toBeCloseTo(90, 6);
@@ -109,9 +109,9 @@ describe("the open cycle by stream (dollars)", () => {
     // Payments side: the CLP PAGO plus the divisas abono at the SAME per-line FX valuation,
     // so charges − payments equals the signed sum of every line (the roll is preserved).
     const payments = streamsFrameSum(openCyclePaymentsByStream(master.id, billingMonth));
-    expect(payments).toBe(923_815 + Math.abs(usdClp(-697.63)));
+    expect(payments).toBe(966_655 + Math.abs(usdClp(-722.83)));
     expect(charges - payments).toBe(
-      30_000 - 923_815 + usdClp(100) + usdClp(-10) + usdClp(-697.63)
+      30_000 - 966_655 + usdClp(100) + usdClp(-10) + usdClp(-722.83)
     );
   });
 });

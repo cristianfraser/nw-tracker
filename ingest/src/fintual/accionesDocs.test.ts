@@ -23,14 +23,14 @@ Beginning Balance                            $0.02                      $ --
 Holdings
 Symbol   Description                              Quantity   Market Price   Market Value   Cost Price   Unrealized TD   Cost Basis
 *Cash    USD                                      $ --       $ --           $1.67          $ --         $ --            $ --
-VTAAA    VITEST A CORP COM                        28.438160398   $86.38     $2,456.49      $108.04      -$615.99        $3,072.48
-VTBBB    VITEST B PLC SHS                         6.720322895    $478.38    $3,214.87      $532.33      -$362.58        $3,577.45
+VTAAA    VITEST A CORP COM                        20.462360398   $86.38     $2,506.89      $108.04      -$615.99        $3,122.88
+VTBBB    VITEST B PLC SHS                         7.137186581    $478.38    $3,214.87      $532.33      -$362.58        $3,577.45
                                                                                              4
 Income
 Trade Date   Entry Type               Symbol   Description                                                         Net Amt
-  07/31/2026 Dividends                VTAAA    Cash DIV @ 1.903516, Pos QTY: 1.027327209, Rec Date: 2026-06-18           $1.96
+  07/31/2026 Dividends                VTAAA    Cash DIV @ 1.371796, Pos QTY: 1.100440935, Rec Date: 2026-06-18           $1.96
   07/31/2026 Div. Adj(NRA Withheld)   VTAAA    DIV tax withholding on $1.96 at 15% for tax country CHL; w8w9: w8        -$0.29
-  07/15/2026 Dividends                VTBBB    Cash DIV @ 1.600000, Pos QTY: 6.720322895, Rec Date: 2026-07-01          $10.75
+  07/15/2026 Dividends                VTBBB    Cash DIV @ 1.600000, Pos QTY: 7.137186581, Rec Date: 2026-07-01          $10.75
   06/30/2026 Cash Interest** - June 2026 Sweep                                                                            $0.02
 
                                                                                              5
@@ -71,8 +71,8 @@ describe("fintualAccionesDocs — Alpaca monthly statement", () => {
         trade_date: "2026-07-31",
         symbol: "VTAAA",
         gross: 1.96,
-        per_share: 1.903516,
-        position_qty: 1.027327209,
+        per_share: 1.371796,
+        position_qty: 1.100440935,
         record_date: "2026-06-18",
         withholding: 0.29,
         withholding_rate_pct: 15,
@@ -86,7 +86,7 @@ describe("fintualAccionesDocs — Alpaca monthly statement", () => {
         symbol: "VTBBB",
         gross: 10.75,
         per_share: 1.6,
-        position_qty: 6.720322895,
+        position_qty: 7.137186581,
         record_date: "2026-07-01",
         withholding: 0,
         withholding_rate_pct: null,
@@ -97,8 +97,8 @@ describe("fintualAccionesDocs — Alpaca monthly statement", () => {
     ]);
     expect(s.interest).toEqual([{ trade_date: "2026-06-30", amount: 0.02, description: "June 2026 Sweep" }]);
     expect(s.holdings.map((h) => [h.symbol, h.quantity])).toEqual([
-      ["VTAAA", 28.438160398],
-      ["VTBBB", 6.720322895],
+      ["VTAAA", 20.462360398],
+      ["VTBBB", 7.137186581],
     ]);
   });
 

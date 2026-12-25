@@ -111,7 +111,7 @@ describe("parseFintualGoalAccruedBalance + fintualGoalFundPrice", () => {
           invested: {
             closureDate: "2026-09-20",
             sharesValuationAmount: 49_089_571,
-            p0: portfolio("2026-09-20", [{ ticker: "CFMFTLRNV", shares: 9682.8137, amount: 42_921_456 }]),
+            p0: portfolio("2026-09-20", [{ ticker: "CFMFTLRNV", shares: 8183.6657, amount: 42_921_456 }]),
             p1: portfolio("2026-09-20", [{ ticker: "CFMFTLRNV", shares: 1391.4885, amount: 6_168_115 }]),
           },
           pending: {
@@ -124,9 +124,9 @@ describe("parseFintualGoalAccruedBalance + fintualGoalFundPrice", () => {
       "apv-a"
     );
     expect(b.funds).toHaveLength(1);
-    expect(b.funds[0]!.shares).toBeCloseTo(11074.3022, 4);
+    expect(b.funds[0]!.shares).toBeCloseTo(9575.1542, 4);
     expect(b.funds[0]!.valuationClp).toBe(49_089_571);
-    expect(fintualGoalFundPrice(b, "apv-a")!.fundPriceClp).toBeCloseTo(4432.7462, 4);
+    expect(fintualGoalFundPrice(b, "apv-a")!.fundPriceClp).toBeCloseTo(5126.7656, 4);
   });
 
   it("returns no price for an empty goal and tolerates an absent portfolio", () => {

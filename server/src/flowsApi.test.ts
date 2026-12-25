@@ -273,13 +273,13 @@ describe("group flows show a transfer between two of their accounts once", () =>
       .find((id) => !inGroup.has(id));
     expect(outside, "the synthetic preset has an account outside net worth").toBeTruthy();
     const origin = checkingAccountId();
-    const id = insertTransfer(origin, outside!, 31_457, "VITEST FLOWS ONE LEG");
+    const id = insertTransfer(origin, outside!, 26_417, "VITEST FLOWS ONE LEG");
     try {
       const res = buildGroupFlows("net_worth", { q: "VITEST FLOWS ONE LEG" }, 1, 50);
       expect(res.rows).toHaveLength(1);
       expect(res.rows[0]).toMatchObject({
         internal: false,
-        amount: -31_457,
+        amount: -26_417,
         money_direction: "out",
         from_account_id: origin,
         to_account_id: outside,
@@ -326,13 +326,13 @@ describe("what a bank movement's flows row shows", () => {
           .run(accountId, amount, day, note).lastInsertRowid
       );
     const plainId = insert(-50_000, `import:cartola-partial|${day}|-50000|Traspaso a Cuenta de Otro Banco VITESTDN`);
-    const paidId = insert(29_721, `import:cartola-partial|${day}|29721|0099999999 TRANSF. VITESTDN PAYER`);
+    const paidId = insert(28_401, `import:cartola-partial|${day}|28401|0099999999 TRANSF. VITESTDN PAYER`);
     const humanId = insert(1_000, "Fintual · VITESTDN human note");
     const messageId = "vitest-display-note@example.test";
     db.prepare(
       `INSERT INTO bank_transfer_notices (message_id, issuer, sent_at_chile, subject, kind, notice_date, amount, scheduled,
          from_name, from_rut, to_name)
-       VALUES (?, 'bancochile', ?, 'Transferencia', 'incoming', ?, 29721, 0, 'Juana Vitestina Perez Soto', '99.999.999-9', 'Yo')`
+       VALUES (?, 'bancochile', ?, 'Transferencia', 'incoming', ?, 28401, 0, 'Juana Vitestina Perez Soto', '99.999.999-9', 'Yo')`
     ).run(messageId, `${day} 09:17`, day);
     db.prepare(`INSERT INTO movement_transfer_notices (movement_id, account_id, message_id) VALUES (?, ?, ?)`).run(
       paidId,

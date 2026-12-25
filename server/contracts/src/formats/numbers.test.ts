@@ -30,13 +30,13 @@ describe("number styles", () => {
   });
 
   it("reads US thousands and decimals and throws on the other style", () => {
-    expect(parseUsNumber("1,346.17")).toBe(1346.17);
+    expect(parseUsNumber("1,245.37")).toBe(1245.37);
     expect(parseUsNumber("54.41")).toBe(54.41);
-    expect(() => parseUsNumber("1.346,17")).toThrow(/Unparseable US-format/);
+    expect(() => parseUsNumber("1.245,37")).toThrow(/Unparseable US-format/);
   });
 
   it("tells a number cell from text", () => {
-    expect(isChileanNumber("1.346,17")).toBe(true);
+    expect(isChileanNumber("1.245,37")).toBe(true);
     expect(isChileanNumber("SALDO")).toBe(false);
     expect(isChileanNumber("")).toBe(false);
   });
@@ -63,7 +63,7 @@ describe("cents", () => {
   it("accepts amounts whose binary value is a hair off two decimals", () => {
     expect(hasAtMostCents(1.17)).toBe(true);
     expect(hasAtMostCents(0.29)).toBe(true);
-    expect(hasAtMostCents(13.775)).toBe(false);
+    expect(hasAtMostCents(14.495)).toBe(false);
     expect(hasAtMostCents(Number.NaN)).toBe(false);
     expect(roundToMinor(1.17, 2)).toBe(117);
   });

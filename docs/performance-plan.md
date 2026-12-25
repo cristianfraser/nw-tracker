@@ -38,7 +38,7 @@ Each request alone (second run in brackets):
 
 ### Uncached first builds (profile on a copy, 2026-10-30)
 
-Pasivos daily series 49 s (3y) / 124 s (full history); mortgage daily 7 s / 25 s; card ·0781
+Pasivos daily series 49 s (3y) / 124 s (full history); mortgage daily 7 s / 25 s; card ·1111
 detail bundle 34 s and 1,6 MB; mortgage detail bundle 30 s; nav context / snapshot 33–35 s; four
 group endpoints (valuation, tables, monthly performance, monthly detail) 6–11 s each, each
 rebuilding the same group consolidation. These are what a restart, a deploy or a data write
@@ -104,9 +104,9 @@ ledger and the liabilities' monthly performance depend on no live price, yet a B
 | --- | --- | --- |
 | Pasivos, all requests at once, warm | 1,9 s | 0,11 s |
 | Pasivos, one after another, after a crypto-only tick (no warmer) | 6,4 s | 2,1 s |
-| First Pasivos + ·0781 visit after a boot warm | 6,1 s | 0,23 s |
+| First Pasivos + ·1111 visit after a boot warm | 6,1 s | 0,23 s |
 | cc-ledger, warm | 1,3 s | 5 ms |
-| ·0781 account bundle | 1,64 MB, 156 ms warm | 169 KB, 8 ms |
+| ·1111 account bundle | 1,64 MB, 156 ms warm | 169 KB, 8 ms |
 | Brokerage page endpoints, all at once, warm | 431 ms | 50 ms |
 
 Chart-inactive now reads units and dollars instead of building each account's peso series

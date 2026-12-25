@@ -16,7 +16,7 @@ function row(overrides: Partial<SantanderMovementRow> = {}): SantanderMovementRo
     Fecha: "04/08/2026",
     Descripcion: "COMPRA NORMAL",
     Comercio: "VITEST MERCHANT",
-    Importe: "29.408",
+    Importe: "31.688",
     DescripcionRubro: null,
     Ciudad: "SANTIAGO",
     TipoBen: "Titular",
@@ -44,7 +44,7 @@ describe("santanderMovementDateToIso", () => {
 
 describe("amounts", () => {
   it("reads CLP dot-grouped integers and USD decimal commas, debt-positive", () => {
-    expect(santanderMovementRowToLine(row(), "clp").amount).toBe(29408);
+    expect(santanderMovementRowToLine(row(), "clp").amount).toBe(31688);
     expect(santanderMovementRowToLine(row({ Importe: "18,52" }), "usd").amount).toBe(18.52);
     expect(santanderMovementRowToLine(row({ Importe: "1.234,56" }), "usd").amount).toBe(1234.56);
   });
@@ -66,7 +66,7 @@ describe("row mapping", () => {
   it("uses Comercio as the merchant and keeps the whole row as raw text", () => {
     const line = santanderMovementRowToLine(row({ Descripcion: "COMPRA NACIONAL POR INTERNET", Comercio: "MP*VITEST" }), "clp");
     expect(line.merchant).toBe("MP*VITEST");
-    expect(line.raw_text).toBe("04/08/2026 COMPRA NACIONAL POR INTERNET MP*VITEST 29.408");
+    expect(line.raw_text).toBe("04/08/2026 COMPRA NACIONAL POR INTERNET MP*VITEST 31.688");
   });
 
   it("falls back to Descripcion only when Comercio is absent", () => {
@@ -115,10 +115,10 @@ describe("cuota purchases", () => {
   it("reads the cuota count from the stamp tax: term = cuotas + 1 months at 0,066%, capped at 0,8%", () => {
     // Real 2026-08 purchases: Municipalidad de Maipú and the Plaza Lyon recaudación, both 3 cuotas.
     expect(cuotaCountFromStampTax(29_990, 79)).toEqual({ status: "exact", cuota_count: 3 });
-    expect(cuotaCountFromStampTax(1_598_924, 4_221)).toEqual({ status: "exact", cuota_count: 3 });
+    expect(cuotaCountFromStampTax(1_629_164, 4_221)).toEqual({ status: "exact", cuota_count: 3 });
     expect(cuotaCountFromStampTax(100_000, 462)).toEqual({ status: "exact", cuota_count: 6 });
     // 12 cuotas (0,858%) is past the cap: only «12 or more».
-    expect(cuotaCountFromStampTax(223_930, 1_791)).toEqual({ status: "capped" });
+    expect(cuotaCountFromStampTax(164_890, 1_791)).toEqual({ status: "capped" });
     // A tiny principal whose peso rounding hides the term is not a count.
     expect(cuotaCountFromStampTax(1_000, 3).status).toBe("inconsistent");
   });
@@ -134,13 +134,13 @@ describe("cuota purchases", () => {
           rows: [
             row({ Fecha: "27/08/2026", Descripcion: "CUOTA COMERCIO", Comercio: "MUNICIPALIDAD DE MAIPU", Importe: "29.990" }),
             tax("27/08/2026", "MUNICIPALIDAD DE MAIPU"),
-            row({ Fecha: "05/09/2026", Descripcion: "N/CUOTAS PRECIO CONTADO", Comercio: "FULLNEUMATICO QUILIN", Importe: "189.990" }),
+            row({ Fecha: "05/09/2026", Descripcion: "N/CUOTAS PRECIO CONTADO", Comercio: "FULLNEUMATICO QUILIN", Importe: "171.530" }),
             // Two cuota purchases, one tax, same day and merchant: no count.
             row({ Fecha: "06/09/2026", Descripcion: "CUOTA COMERCIO", Comercio: "TIENDA DOBLE", Importe: "30.000" }),
             row({ Fecha: "06/09/2026", Descripcion: "CUOTA COMERCIO", Comercio: "TIENDA DOBLE", Importe: "30.000" }),
             tax("06/09/2026", "TIENDA DOBLE"),
             // A close-day billing reference shares a cuota description but is not a purchase.
-            row({ Fecha: "25/08/2026", Descripcion: "CUOTAS COMERCIO", Comercio: "CUOT: 000000013OPER: 000024", Importe: "18.333" }),
+            row({ Fecha: "25/08/2026", Descripcion: "CUOTAS COMERCIO", Comercio: "CUOT: 000000013OPER: 000024", Importe: "15.393" }),
           ],
         },
       ])
@@ -164,7 +164,7 @@ describe("the stamp-tax row", () => {
           account: "800099990022",
           currency: "CLP",
           rows: [
-            row({ Fecha: "03/12/2026", Descripcion: "CUOTA COMERCIO", Comercio: "EXPRESS PLAZA LYON", Importe: "1.235.509" }),
+            row({ Fecha: "03/12/2026", Descripcion: "CUOTA COMERCIO", Comercio: "EXPRESS PLAZA LYON", Importe: "1.205.269" }),
             row({ Fecha: "03/12/2026", Descripcion: "IMPTO. DECRETO LEY 3475", Comercio: "EXPRESS PLAZA LYON", Importe: "3.262" }),
           ],
         },

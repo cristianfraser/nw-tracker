@@ -184,7 +184,7 @@ describe("ccExpensePeriodMonth", () => {
       purchase_month: "2025-02",
       purchase_on: "2025-02-10",
       line_role: "purchase",
-      amount_clp: 3_071_622,
+      amount_clp: 3_706_662,
       category_slug: "bills",
     });
     expect(gastosPeriodMonthForLine(line)).toBe("2025-02");
@@ -192,7 +192,7 @@ describe("ccExpensePeriodMonth", () => {
     expect(periodMonthsForGastosLine(line)).toEqual(["2025-02"]);
 
     const { by_month } = aggregateGastosFromLines([line], ["bills"]);
-    expect(by_month.find((m) => m.period_month === "2025-02")?.gastos_mes).toBe(3_071_622);
+    expect(by_month.find((m) => m.period_month === "2025-02")?.gastos_mes).toBe(3_706_662);
     expect(by_month.find((m) => m.period_month === "2025-01")?.gastos_mes ?? 0).toBe(0);
   });
 });

@@ -23,15 +23,15 @@ Saldo Inicial Cheques o Cargos Depósitos o Abonos Saldo Final
 MOVIMIENTO DE SU CUENTA
 FECHA NUMERO SUC DESCRIPCION CHEQUES Y DEPOSITOS Y SALDO
 CARGOS ABONOS
-  19/03 9250787 401 0768106274 Transf. 350.000
- 1206262 401 Traspaso Internet a Cta. Cte. 350.000
+  19/03 9294804 401 0768106274 Transf. 350.000
+ 1290218 401 Traspaso Internet a Cta. Cte. 350.000
 """
 
 VISTA_LAYOUT_LINES = [
     "  FECHA          NUMERO             SUC                                DESCRIPCION                                      CHEQUES Y                           DEPOSITOS Y                                SALDO",
     "                                                                                                                         CARGOS                               ABONOS",
-    "  19/03          9250787             401       0768106274 Transf.                                                                                                  350.000",
-    "                 1206262             401       Traspaso Internet a Cta. Cte.                                                         350.000",
+    "  19/03          9294804             401       0768106274 Transf.                                                                                                  350.000",
+    "                 1290218             401       Traspaso Internet a Cta. Cte.                                                         350.000",
 ]
 
 
@@ -83,7 +83,7 @@ class CartolaLayoutTest(unittest.TestCase):
     def test_small_trailing_abono_with_keyword(self) -> None:
         bounds = mod.detect_vista_column_bounds("\n".join(VISTA_LAYOUT_LINES))
         line = (
-            " 19/03           9083210              1        principal adm gral:ABONO PRINC"
+            " 19/03           9145893              1        principal adm gral:ABONO PRINC"
             "                                 566"
         )
         cargo, abono = mod.amounts_by_column(line, bounds)
@@ -104,7 +104,7 @@ class CartolaLayoutTest(unittest.TestCase):
     def test_single_digit_trailing_abono_with_hint(self) -> None:
         bounds = mod.AmountColumnBounds(cargo_abono_split=99, saldo_min=146)
         line = (
-            "            0965014500 P.PROVEEDOR     0965014500"
+            "            0780017090 P.PROVEEDOR     0780017090"
             "                                                                                    8"
         )
         cargo, abono = mod.amounts_by_column(line, bounds)

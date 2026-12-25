@@ -30,8 +30,8 @@ describe("cards/documentAccount", () => {
   });
 
   it("prefers card_last4 over trailing digits of a numeric filename", () => {
-    // BCI Lider statements arrive named like `155028273.pdf`; the trailing `8273` is not the card.
-    expect(cardLast4OfStatement(statement("4343", "155028273.pdf"))).toBe("4343");
+    // BCI Lider statements arrive named like `163415979.pdf`; the trailing `8273` is not the card.
+    expect(cardLast4OfStatement(statement("4343", "163415979.pdf"))).toBe("4343");
   });
 
   it("routes statements to their masters", () => {

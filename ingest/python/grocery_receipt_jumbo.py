@@ -3,7 +3,7 @@
 One template across the corpus (2018 → 2026), reached as photos of the paper boleta (OCR text):
 
     RUT 81201000-K
-    BOLETA ELECTRONICA Nº 3474837223
+    BOLETA ELECTRONICA Nº 3509689856
     SII SANTIAGO ORIENTE
     CENCOSUD RETAIL S.A.
     AV. KENNEDY 9001, LAS CONDES-SANTIAGO      ← the issuer's head office (newer boletas)
@@ -14,8 +14,8 @@ One template across the corpus (2018 → 2026), reached as photos of the paper b
     JUMBO OFERTAS  -349                        ← a discount: belongs to the item above
     0,378 KG X $14.890                         ← a weighed item's weight and per-kg price
     2496814056285 BISTEC POSTA PALET 5.628
-    SUB TOTAL $ 65.805 · NETO · TOTAL IVA · DESCUENTOS $ 1.388 · TOTAL $ 64.417
-    T. CREDITO $ 64.417 · VUELTO $ 0           ← or CENCOPAY (Cencosud's wallet, charged to a card)
+    SUB TOTAL $ 65.805 · NETO · TOTAL IVA · DESCUENTOS $ 1.388 · TOTAL $ 58.237
+    T. CREDITO $ 58.237 · VUELTO $ 0           ← or CENCOPAY (Cencosud's wallet, charged to a card)
     … PUNTOS CENCOSUD block, and on newer boletas the card slip with `26/09/26 17:02`.
 
 Older photos are often cropped: no RUT line (the chain comes from the printed issuer name), no
