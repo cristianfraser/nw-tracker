@@ -1,4 +1,5 @@
 import { accountBucketKindSlug, bucketSlugForAccountId } from "./accountBucket.js";
+import { settleUnemploymentFundPayments } from "./afcCertImport.js";
 import { db } from "./db.js";
 import { InputError } from "./inputError.js";
 import { cardStatementPdfIssuerOfAccount, importCcStatementPdfsForAccount, type CcPdfUploadFile } from "./ccStatementPdfUpload.js";
@@ -122,6 +123,7 @@ export function importCuentaVistaWebPaste(accountId: number, text: string, paste
       parse_errors: parsed.errors,
     }
   );
+  settleUnemploymentFundPayments();
 
   return {
     batch_id,

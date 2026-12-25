@@ -170,6 +170,7 @@ export function applyFetchedBankAccountMovements(
     // Judged once the listing's days are on record.
     settleSplitRetiros();
     settleOwnTraspasos();
+    settleUnemploymentFundPayments();
   }
   return details;
 }

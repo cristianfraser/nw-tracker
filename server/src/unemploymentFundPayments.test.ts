@@ -6,13 +6,16 @@
 import type { UnemploymentFundDocumentsPayload } from "nw-tracker-contracts";
 import { describe, expect, it } from "vitest";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
+import { importCuentaVistaWebPaste } from "./accountImports.js";
 import { applyUnemploymentFundDocuments, settleUnemploymentFundPayments } from "./afcCertImport.js";
 import type { SpCesantiaRow } from "./afcCicSeries.js";
 import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
 import { printedCounterpart } from "./bankCounterpart.js";
+import { applyFetchedBankAccountMovements } from "./bankAccountMovementsApply.js";
+import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
 import { recordBankListingRead } from "./bankDataCoverage.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
-import { finishCartolaImportRun, importCartolaList } from "./checkingCartolaImport.js";
+import { checkingAccountId, finishCartolaImportRun, importCartolaList } from "./checkingCartolaImport.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
 import { getBucketDailySeries } from "./dailySeries.js";
 import { db } from "./db.js";
@@ -35,11 +38,13 @@ const fundRut = () => (db.prepare(`SELECT rut FROM unemployment_fund_bank_identi
 const paid = (day: string, amount: number): Line => ({ day, amount });
 const textOf = (l: Line) => l.description ?? `${fundRut()} PAGO PROVEEDOR SOCIEDAD AD`;
 
+const NUMBER = "99001807";
+
 function bankAccount(): number {
   const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__cuenta_corriente'`).get() as { id: number };
   const key = "import:panel|vitest-fund-payments";
   const id = Number(db.prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, 'vitest-fund-payments', ?, ?)`).run(group.id, key, key).lastInsertRowid);
-  db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'vitestbank', '99001807', 'clp')`).run(id);
+  db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', ?, 'clp')`).run(id, NUMBER);
   return id;
 }
 
@@ -218,6 +223,7 @@ describe("a payment of the unemployment fund, the account valued at its statemen
     const results = orders.map((run) =>
       fresh(() => {
         const fund = run();
+        cartola(bank, "1807-09", [paid("1807-09-02", 100_000)], true);
         expect(ledger(fund, bank)).toContainEqual({ day: "1807-08-31", posted: "1807-09-02", what: "to bank", amount: 100_000, units: null });
         expect(["1807-08-31", "1807-09-02"].map((d) => valueOn(fund, d))).toEqual([12_000, 12_000]);
         expectNothingOpen();
@@ -309,6 +315,99 @@ describe("which bank rows are the fund's payments", () => {
     expect(db.prepare(`SELECT id FROM movements WHERE from_account_id = ?`).pluck().all(fund)).toEqual(claimed);
     expect(sumClpThroughDate(bank, "1807-05-31")).toBe(980_000);
     expect(valueOn(fund, "1807-05-31")).toBe(22_000);
+  }));
+});
+
+describe("every way a bank row comes in", () => {
+  const account = { issuer: "santander", product: "checking", currency: "clp", number: NUMBER } as const;
+  /** The fetched listing is the checking account's, whatever the case's account is. */
+  const theListing = () =>
+    applyFetchedBankAccountMovements(
+      {
+        account: { issuer: "santander", product: "checking", currency: "clp" },
+        movements: [{ date: FIRST().day, description: textOf(FIRST()), amount: FIRST().amount, currency: "clp", document_no: null, wire_reference: null }],
+        rejected_rows: [],
+      },
+      "vitest-fund-listing",
+      new Date("1807-05-20T23:00:00Z")
+    );
+  const theStatement = () =>
+    applyBankAccountStatements({
+      account,
+      force_reimport: false,
+      unreadable: [],
+      statements: [
+        {
+          document: "1807-05 vitest fund.xlsx",
+          period_month: "1807-05",
+          period_from: "1807-05-01",
+          period_to: "1807-05-31",
+          opening_balance: 900_000,
+          closing_balance: 980_000,
+          month_closing_balances: null,
+          movements: [{ date: FIRST().day, description: textOf(FIRST()), amount: FIRST().amount, branch: "Agustinas", document_no: "" }],
+          skipped_rows: [],
+          notes: [],
+        },
+      ],
+    });
+  const thePaste = (bank: number) => {
+    db.prepare(`UPDATE accounts SET asset_group_id = (SELECT id FROM asset_groups WHERE slug = 'cash_eqs__cuenta_vista') WHERE id = ?`).run(bank);
+    importCuentaVistaWebPaste(bank, `14/05/1807; ${textOf(FIRST())}; 80.000`, new Date("1807-05-20T23:00:00Z"));
+  };
+
+  it.each([["the listing", theListing], ["the cartola", theStatement], ["the paste", thePaste]] as const)("%s claims the payment, or says that it waits; rolled back it leaves nothing", (name, apply) => {
+    inRollback((bank) => {
+      const claimed = (fund: number) => rows(fund, name === "the listing" ? checkingAccountId() : bank).filter(([, what]) => what === "to bank");
+      fresh(() => {
+        apply(bank);
+        expect(open(UNEMPLOYMENT_FUND_PAYMENTS_WAITING_KEY)).toHaveLength(1);
+      });
+      expectNothingOpen();
+      const fund = send([JAN_APR]);
+      fresh(() => {
+        apply(bank);
+        expect(claimed(fund)).toEqual([["1807-05-14", "to bank", 80_000]]);
+        expect(valueOn(fund, "1807-05-14")).toBe(22_000);
+        expectNothingOpen();
+      });
+      expect(claimed(fund)).toEqual([]);
+    })();
+  });
+});
+
+describe("what a claim must not break", () => {
+  it("a payment before the first statement never leaves a negative account", inRollback((bank) => {
+    for (const bankFirst of [true, false]) {
+      fresh(() => {
+        const bankLine = () => cartola(bank, "1806-10", [paid("1806-10-14", 80_000)]);
+        if (bankFirst) bankLine();
+        const fund = send([JAN_APR]);
+        if (!bankFirst) bankLine();
+        expect(["1806-10-14", "1806-12-30"].map((d) => valueOn(fund, d) ?? 0)).toEqual([0, 0]);
+        expect(valueOn(fund, "1807-04-30")).toBe(102_000);
+        expect(rows(fund, bank)).toEqual([["1806-10-14", "brought_forward", 80_000], ["1806-10-14", "to bank", 80_000], ...APRIL]);
+        expectNothingOpen();
+      });
+    }
+  }));
+
+  it("a row filed under a category waits for a person", inRollback((bank) => {
+    cartola(bank, "1807-05", [FIRST()]);
+    const id = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on = '1807-05-14'`).pluck().get(bank) as number;
+    const category = db.prepare(`SELECT id FROM cc_expense_categories WHERE slug <> 'internal_transfer' ORDER BY id LIMIT 1`).pluck().get();
+    db.prepare(`INSERT INTO flow_categories (flow_id, account_id, category_id) VALUES (?, ?, ?)`).run(movementFlowId(id), bank, category);
+    const fund = send([JAN_APR]);
+    expect(valueOn(fund, "1807-05-14")).toBe(102_000);
+    expect(open(UNEMPLOYMENT_FUND_PAYMENTS_WAITING_KEY)).toEqual([expect.stringMatching(/a category is filed on it/)]);
+  }));
+
+  it("a payment of a day with no unit value waits for the price", inRollback((bank) => {
+    const fund = send([], CERTIFICATE);
+    db.prepare(`DELETE FROM fund_unit_daily WHERE series_key = 'afc_cic' AND day <= '1807-05-14'`).run();
+    expect(cartola(bank, "1807-05", [FIRST()])).toBe(0);
+    expect(open(UNEMPLOYMENT_FUND_PAYMENTS_WAITING_KEY)).toEqual([expect.stringMatching(/no unit value/)]);
+    expect(rows(fund, bank).filter(([, what]) => what === "to bank")).toEqual([]);
   }));
 });
 
