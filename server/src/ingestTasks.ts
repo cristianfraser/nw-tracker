@@ -10,13 +10,13 @@ import { settleBankTransferNotices } from "./bankTransferNotices.js";
 import { settleIncomingWires } from "./incomingWires.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { settleUtilityBills } from "./utilityBillsApply.js";
-import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
+import { insertAppMessage } from "./appMessages.js";
+import { settleBankDifferences, type BankDifferenceReading } from "./bankDifferenceNotices.js";
 import { formatBankBalanceReport, judgeLatestBankAccountBalances } from "./bankAccountBalances.js";
 import {
   bankCupoCaptureIssuers,
   formatBankCupoReport,
   judgeLatestBankCupoCapture,
-  previousBankCupoVerdict,
 } from "./ccBankCupoCheck.js";
 import { ccIssuerBySlug } from "./ccIssuers.js";
 import { convertCcPaymentMirrors, listCcPaymentMirrorCandidates } from "./ccPaymentMirrors.js";
@@ -120,36 +120,21 @@ function syntheticRetirosCheck(o: TaskOptions): TaskOutcome {
 }
 
 const CUPO_TITLE = "Credit card bank cupo";
-/** The notification a balance that stays off after its movements were read raises. */
-export const DIFFERS_TITLE = "Bank balance differs from the app";
-
-/** The condition a card's cupo in one currency differing from the app reports; an agreeing check resolves it. */
-export function bankCupoConditionKey(accountId: number, currency: string): string {
-  return `bank-cupo:${accountId}:${currency}`;
-}
-
-/** The condition a deposit account's balance in one currency differing from the app reports. */
-export function bankBalanceConditionKey(accountId: number, currency: string): string {
-  return `bank-balance:${accountId}:${currency}`;
-}
-
-/**
- * A fresh mismatch is a new one when the latest earlier observation of the same product agreed, or
- * disagreed by another amount: one notification per difference, not one per hour it lasts.
- */
-function isNewMismatch(diff: number | null, previous: { status: string; diff: number | null } | null): boolean {
-  return previous == null || previous.status !== "mismatch" || previous.diff !== diff;
-}
 
 /**
  * The bank's own cupo utilizado per card and currency (the latest product summary) against what
  * the app says each card owes. Runs after the movements were read (nightly, and an hourly balance
  * poll that found a difference), so a mismatch here is one the bank's listing did not explain: it
- * raises a notification per card and currency — once per difference — under
- * {@link bankCupoConditionKey}, open until a check finds that card and currency agreeing again; the
- * report goes to the log (import sync). The step fails only when the latest feed carried no summary.
+ * opens a condition per card and currency, notified as `bankDifferenceNotices.ts` rules; the report
+ * goes to the log (import sync). The step fails only when the latest feed carried no summary.
  * A capture an earlier run already judged is reported again but raises nothing.
  */
+/** A judged verdict states its difference. */
+function requireDiff(diff: number | null, snapshotId: number): number {
+  if (diff == null) throw new Error(`cc_bank_cupo_checks: the judged verdict of snapshot ${snapshotId} states no difference`);
+  return diff;
+}
+
 function ccBankCupoCheck(o: TaskOptions): TaskOutcome {
   if (o.recheck_issuer !== undefined && ccIssuerBySlug(o.recheck_issuer) === null) {
     throw new Error(`cc_bank_cupo_check: unknown issuer to recheck: ${o.recheck_issuer}`);
@@ -177,20 +162,23 @@ function ccBankCupoCheckForIssuer(issuer: string, o: TaskOptions): TaskOutcome {
   const report = formatBankCupoReport(run.verdicts, accountName);
   const fresh = run.verdicts.some((v) => v.fresh);
   if (fresh) insertAppMessage("log", CUPO_TITLE, report);
-  const newMismatches = run.verdicts.filter(
-    (v) => v.fresh && v.status === "mismatch" && isNewMismatch(v.diff, previousBankCupoVerdict(v.snapshot))
+  const readings = run.verdicts.flatMap((v): BankDifferenceReading[] =>
+    v.status === "indeterminate"
+      ? []
+      : [
+          {
+            account_id: v.snapshot.account_id,
+            currency: v.snapshot.currency,
+            observed_at: v.snapshot.observed_at,
+            status: v.status,
+            diff: requireDiff(v.diff, v.snapshot.id),
+            fresh: v.fresh,
+          },
+        ]
   );
-  for (const v of newMismatches) {
-    insertAppMessage(
-      "notification",
-      DIFFERS_TITLE,
-      formatBankCupoReport([v], accountName),
-      { conditionKey: bankCupoConditionKey(v.snapshot.account_id, v.snapshot.currency) }
-    );
-  }
-  for (const v of run.verdicts) {
-    if (v.status === "ok") resolveAppMessages(bankCupoConditionKey(v.snapshot.account_id, v.snapshot.currency));
-  }
+  settleBankDifferences("cupo", readings, (accountId) =>
+    formatBankCupoReport(run.verdicts.filter((v) => v.snapshot.account_id === accountId), accountName)
+  );
   return {
     ok: true,
     report: [report, ...(fresh ? [] : [`\n(${run.capture.source_file} was already judged — nothing new to report)`])],
@@ -202,23 +190,26 @@ const BALANCE_TITLE = "Bank account balance";
 /**
  * The balance the bank states for each declared deposit account (`bankAccountBalances.ts`) against
  * its ledger. Runs inside the cupo check step: both read the same product summary of the same
- * session. A mismatch notifies once per difference per account and currency, like the cupo check,
- * under {@link bankBalanceConditionKey}, resolved by a check that finds it agreeing; the report is a log.
+ * session. A mismatch opens a condition per account and currency, notified like the cupo check's
+ * (`bankDifferenceNotices.ts`); the report is a log.
  */
 function bankAccountBalanceCheck(o: TaskOptions): TaskOutcome {
   const verdicts = judgeLatestBankAccountBalances({ recheck: (issuer) => rechecksIssuer(o, issuer) });
   const report = formatBankBalanceReport(verdicts);
   const fresh = verdicts.some((v) => v.fresh);
   if (fresh) insertAppMessage("log", BALANCE_TITLE, report);
-  const newMismatches = verdicts.filter((v) => v.fresh && v.status === "mismatch" && isNewMismatch(v.diff, v.previous));
-  for (const v of newMismatches) {
-    insertAppMessage("notification", DIFFERS_TITLE, formatBankBalanceReport([v]), {
-      conditionKey: bankBalanceConditionKey(v.account_id, v.currency),
-    });
-  }
-  for (const v of verdicts) {
-    if (v.status === "ok") resolveAppMessages(bankBalanceConditionKey(v.account_id, v.currency));
-  }
+  settleBankDifferences(
+    "balance",
+    verdicts.map((v) => ({
+      account_id: v.account_id,
+      currency: v.currency,
+      observed_at: v.observed_at,
+      status: v.status,
+      diff: v.diff,
+      fresh: v.fresh,
+    })),
+    (accountId) => formatBankBalanceReport(verdicts.filter((v) => v.account_id === accountId))
+  );
   return { ok: true, report: [report, ...(fresh || verdicts.length === 0 ? [] : ["(already judged — nothing new)"])] };
 }
 

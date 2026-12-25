@@ -58,6 +58,8 @@ export type InsertAppMessageOptions = {
    * job. Absent = the open {@link withAppMessageJob} scope's job (null outside one); null = none.
    */
   jobId?: number | null;
+  /** Written already read: listed, with no unread badge and no push. */
+  read?: boolean;
 };
 
 /** Writes one message and returns its id (null for a dry run). */
@@ -73,10 +75,13 @@ export function insertAppMessage(
   if (options.dryRun) return null;
   const jobId = options.jobId === undefined ? scopeJobId : options.jobId;
   const r = db
-    .prepare(`INSERT INTO app_messages (kind, title, body, condition_key, job_id) VALUES (?, ?, ?, ?, ?)`)
-    .run(kind, title, body, options.conditionKey ?? null, jobId);
+    .prepare(
+      `INSERT INTO app_messages (kind, title, body, condition_key, job_id, read_at)
+       VALUES (?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') END)`
+    )
+    .run(kind, title, body, options.conditionKey ?? null, jobId, options.read ? 1 : 0);
   const id = Number(r.lastInsertRowid);
-  if (kind === "notification" && options.conditionKey != null) pushAfterCommit(id, title, options.conditionKey);
+  if (kind === "notification" && options.conditionKey != null && !options.read) pushAfterCommit(id, title, options.conditionKey);
   return id;
 }
 

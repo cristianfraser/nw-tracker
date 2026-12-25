@@ -4,7 +4,8 @@ import { db } from "./db.js";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { removeAccountPlacement } from "./accountPlacement.js";
 import { applyBankProductSummary } from "./bankProductSummaryApply.js";
-import { bankBalanceConditionKey, runIngestTask } from "./ingestTasks.js";
+import { bankDifferenceConditionKey } from "./bankDifferenceNotices.js";
+import { runIngestTask } from "./ingestTasks.js";
 
 const NUMBER = "005199990177";
 const REFS = ["vitest-summary-a", "vitest-summary-b", "vitest-summary-c", "vitest-summary-d", "vitest-summary-e"];
@@ -80,25 +81,32 @@ describe("bank product summary (hourly balance poll)", () => {
     expect(differs.mismatches.find((m) => m.includes("Vitest Summary USD"))).toContain("app − bank -10");
   });
 
-  it("notifies a difference that stays after the listing was read, once per difference", () => {
-    runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: false, recheck_issuer: "santander" });
-    expect(differsNotifications()).toBe(1);
-    // The next hour, the same difference: no new notification.
-    applyBankProductSummary(summary(110, "2020-01-06T03:00:00.000Z"), REFS[2]!);
-    runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: false, recheck_issuer: "santander" });
-    expect(differsNotifications()).toBe(1);
-    // Another amount is another difference.
-    applyBankProductSummary(summary(115, "2020-01-06T04:00:00.000Z"), REFS[3]!);
-    runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: false, recheck_issuer: "santander" });
-    expect(differsNotifications()).toBe(2);
+  it("notifies a difference that stays after the listing was read, once it has lasted and only when it changed", () => {
+    const check = () => runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: false, recheck_issuer: "santander" });
+    const unread = () =>
+      db
+        .prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE id > ? AND kind = 'notification' AND title = ? AND read_at IS NULL`)
+        .get(messageFloor, DIFFERS) as { n: number };
     const open = () =>
       db
         .prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE id > ? AND condition_key = ? AND resolved_at IS NULL`)
-        .get(messageFloor, bankBalanceConditionKey(accountId, "usd")) as { n: number };
-    expect(open().n).toBe(2);
-    // The account agrees again: both notifications of its difference are resolved, none is added.
-    applyBankProductSummary(summary(100, "2020-01-06T05:00:00.000Z"), REFS[4]!);
-    runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: false, recheck_issuer: "santander" });
+        .get(messageFloor, bankDifferenceConditionKey("balance", accountId, "usd")) as { n: number };
+    // First seen: the condition stands, nothing is notified.
+    check();
+    expect(open().n).toBe(1);
+    expect(unread().n).toBe(0);
+    // Still differing ten hours on: the condition's own row turns unread.
+    applyBankProductSummary(summary(110, "2020-01-06T12:00:00.000Z"), REFS[2]!);
+    check();
+    expect(unread().n).toBe(1);
+    expect(differsNotifications()).toBe(1);
+    // Another amount the next day is another notification.
+    applyBankProductSummary(summary(115, "2020-01-07T12:00:00.000Z"), REFS[3]!);
+    check();
+    expect(differsNotifications()).toBe(2);
+    // The account agrees again: both rows are resolved, none is added.
+    applyBankProductSummary(summary(100, "2020-01-07T13:00:00.000Z"), REFS[4]!);
+    check();
     expect(open().n).toBe(0);
     expect(differsNotifications()).toBe(2);
   });

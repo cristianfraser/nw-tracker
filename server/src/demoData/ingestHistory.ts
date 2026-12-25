@@ -40,6 +40,7 @@ import { db } from "../db.js";
 import { ingestRunById, markIngestRunRequested, recordIngestRunMessage } from "../ingestRuns.js";
 import { DAILY_SLOT_HOUR_CHILE, DAILY_SLOT_LABEL, decideLiderPoll, decideSantanderBalancePoll, nightlySlotAtOrBefore } from "../ingestRunPolicy.js";
 import { INGEST_SERVICE_WORKER, SCHEDULER_ENQUEUED_BY } from "../ingestRunScheduler.js";
+import { bankDifferenceConditionKey } from "../bankDifferenceNotices.js";
 import { INGEST_TASKS } from "../ingestTasks.js";
 import { claimJob, completeJob, enqueueJob, heartbeatJob } from "../jobQueue.js";
 import { isChileBusinessDay } from "../marketHolidays.js";
@@ -51,7 +52,6 @@ import { ibkrStoryDays, planIbkrCashStory, writeIbkrMorning, writeIbkrNight } fr
 import { writeTriagePick, type TriageModelAnswer } from "./triageHistory.js";
 import { demoTriageDir } from "./demoTriageDir.js";
 import { s3FindingDraft, writeS3ShadowRecord } from "./modelTriageStory.js";
-import { bankBalanceConditionKey } from "../ingestTasks.js";
 import { stream, type Rng } from "./rng.js";
 import type { Acct, Ledger } from "./simulate.js";
 
@@ -536,7 +536,7 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
   // S3's model answer: stored by the first pick that takes the condition up, its shadow record beside the demo DB.
   let modelAnswer: TriageModelAnswer | null = null;
   if (bankStory != null) {
-    const key = bankBalanceConditionKey(bankStory.account_id, "clp"); // convention-ok: the demo replays Santander's peso product
+    const key = bankDifferenceConditionKey("balance", bankStory.account_id, "clp"); // convention-ok: the demo replays Santander's peso product
     const triageDir = demoTriageDir();
     fs.rmSync(triageDir, { recursive: true, force: true });
     let answered = false;
