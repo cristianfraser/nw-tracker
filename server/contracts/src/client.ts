@@ -17,8 +17,13 @@ import {
   BANK_STATEMENT_GAPS_TASK,
   bankStatementGapsRequestSchema,
   bankStatementGapsResultSchema,
+  MORTGAGE_HISTORY_ON_FILE_TASK,
+  mortgageHistoryOnFileRequestSchema,
+  mortgageHistoryOnFileResultSchema,
   type BankStatementGapsRequest,
   type BankStatementGapsResult,
+  type MortgageHistoryOnFileRequest,
+  type MortgageHistoryOnFileResult,
   CC_MANUAL_PAYMENT_TASK,
   ccManualPaymentRequestSchema,
   ccManualPaymentResultSchema,
@@ -149,6 +154,8 @@ export interface IngestClient {
   shipmentsToTrack(request?: ShipmentsToTrackRequest): Promise<ShipmentsToTrackResult>;
   /** The months a bank's accounts miss a statement for (`tasks.ts`, `bank_statement_gaps`). */
   bankStatementGaps(request: BankStatementGapsRequest): Promise<BankStatementGapsResult>;
+  /** Up to when a mortgage lender's cuotas are on file (`tasks.ts`, `mortgage_history_on_file`). */
+  mortgageHistoryOnFile(request: MortgageHistoryOnFileRequest): Promise<MortgageHistoryOnFileResult>;
   /** Report one of the ingest service's own process errors (`requests/ingestErrors.ts`). */
   reportServiceError(error: IngestServiceError): Promise<void>;
 }
@@ -246,6 +253,10 @@ export function createIngestClient(options: IngestClientOptions): IngestClient {
     async bankStatementGaps(request) {
       const json = await post(`${INGEST_TASKS_API_PATH}/${BANK_STATEMENT_GAPS_TASK}`, bankStatementGapsRequestSchema.parse(request));
       return bankStatementGapsResultSchema.parse(json);
+    },
+    async mortgageHistoryOnFile(request) {
+      const json = await post(`${INGEST_TASKS_API_PATH}/${MORTGAGE_HISTORY_ON_FILE_TASK}`, mortgageHistoryOnFileRequestSchema.parse(request));
+      return mortgageHistoryOnFileResultSchema.parse(json);
     },
     async reportServiceError(error) {
       await post(INGEST_ERRORS_API_PATH, ingestServiceErrorSchema.parse(error));

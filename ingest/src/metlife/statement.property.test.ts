@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { decodesOrThrowsOwnError, mutated } from "../test/jsonMutation.js";
-import { metlifeReadAt, metlifeStatementPayload, type MetlifeApiCall, type MetlifeApiName } from "./statement.js";
+import { metlifeReadAt, metlifeStatementPayload, type MetlifeApiCall, type MetlifeApiName, type MetlifeCalls } from "./statement.js";
 
 // Allowed errors: a plain `Error` naming «MetLife …» (a missing or mistyped field, an unknown
 // status, a second credit, a contract refusal). The three answers are recorded captures read from
@@ -115,16 +115,18 @@ const corruptedReadings: fc.Arbitrary<Record<MetlifeApiName, MetlifeApiCall>> = 
   fc.tuple(fc.constantFrom<MetlifeApiName>("credits", "pending", "history"), fc.jsonValue()).map(([name, b]) => withBody(name, "responseBody", b))
 );
 
+const read = (calls: Record<MetlifeApiName, MetlifeApiCall>): MetlifeCalls => ({ ...calls, history: [calls.history] });
+
 describe("MetLife statement decoders", () => {
   it("decode the valid synthetic reading (the properties' starting point)", () => {
-    expect(metlifeStatementPayload(CALLS, metlifeReadAt(CALLS)).history).toHaveLength(2);
+    expect(metlifeStatementPayload(read(CALLS), metlifeReadAt(read(CALLS))).history).toHaveLength(2);
   });
 
   it("metlifeStatementPayload decodes or throws its own error for a reading with corruptions", () => {
     fc.assert(
       fc.property(corruptedReadings, (calls) =>
         decodesOrThrowsOwnError(
-          () => metlifeStatementPayload(calls, "2031-04-01T12:00:03.000Z"),
+          () => metlifeStatementPayload(read(calls), "2031-04-01T12:00:03.000Z"),
           (payload) => {
             expect(payload.credit_number).not.toBe("");
             expect(payload.history.every((h) => Number.isInteger(h.cuota))).toBe(true);
@@ -138,7 +140,7 @@ describe("MetLife statement decoders", () => {
     fc.assert(
       fc.property(fc.tuple(fc.string(), fc.string(), fc.string()), ([a, b, c]) =>
         decodesOrThrowsOwnError(
-          () => metlifeReadAt({ credits: { ...CALLS.credits, receivedAt: a }, pending: { ...CALLS.pending, receivedAt: b }, history: { ...CALLS.history, receivedAt: c } }),
+          () => metlifeReadAt({ credits: { ...CALLS.credits, receivedAt: a }, pending: { ...CALLS.pending, receivedAt: b }, history: [{ ...CALLS.history, receivedAt: c }] }),
           (at) => expect(new Date(at).toISOString()).toBe(at)
         )
       )

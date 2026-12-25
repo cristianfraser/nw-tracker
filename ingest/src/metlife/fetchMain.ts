@@ -1,14 +1,15 @@
 /**
  * MetLife Hipotecario's «Portal de Clientes»:
  *
- *   npm run fetch:metlife -- --read [--dry-run] [--from-capture=<dir>] [--code-from-stdin] [--force] [--min-interval=N]
+ *   npm run fetch:metlife -- --read [--dry-run] [--whole-history] [--from-capture=<dir>] [--code-from-stdin] [--force] [--min-interval=N]
  *   npm run fetch:metlife -- --capture [--code-from-stdin] [--minutes=N] [--force] [--min-interval=N]
  *
  * `--read` signs in (RUT from `cfraser/metlife-fetch.json`, clave from Keychain
  * `nw-tracker-metlife`, the mailed «Clave Dinámica»), takes the «Centro de pago» page's own API
  * answers and sends them as a `mortgage.lender_statement` (`./read.ts`); `--from-capture=<dir>`
  * sends a saved directory's answers instead of logging in; `--dry-run` asks the server to roll
- * back what it would write. `--capture` is the supervised capture (`./capture.ts`).
+ * back what it would write; `--whole-history` takes every cuota again, whatever the server has on
+ * file. `--capture` is the supervised capture (`./capture.ts`).
  */
 import { runMetlifeCapture } from "./capture.js";
 import { runMetlifeRead } from "./read.js";
@@ -38,6 +39,7 @@ async function main(): Promise<number> {
       minIntervalMinutes,
       codeFromStdin: argv.includes("--code-from-stdin"),
       background: argv.includes("--background"),
+      wholeHistory: argv.includes("--whole-history"),
     });
   }
   const minutesRaw = Number(argv.find((a) => a.startsWith("--minutes="))?.split("=")[1]);

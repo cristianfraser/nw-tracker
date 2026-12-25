@@ -15,6 +15,8 @@ import {
   INGEST_TASK_NAMES,
   BANK_STATEMENT_GAPS_TASK,
   bankStatementGapsRequestSchema,
+  MORTGAGE_HISTORY_ON_FILE_TASK,
+  mortgageHistoryOnFileRequestSchema,
   CC_MANUAL_PAYMENT_TASK,
   SHIPMENTS_TO_TRACK_TASK,
   shipmentsToTrackRequestSchema,
@@ -34,6 +36,7 @@ import { storeReportedSourceSwitches } from "../sourceSwitches.js";
 import { recordManualCardPayment } from "../ccManualPayments.js";
 import { shipmentsToTrack } from "../shipments.js";
 import { bankStatementGaps } from "../bankStatementGaps.js";
+import { mortgageHistoryOnFile } from "../mortgageLenderReadings.js";
 import { withAppMessageJob } from "../appMessages.js";
 import { jobById } from "../jobQueue.js";
 import { recordIngestServiceError } from "../ingestServiceErrors.js";
@@ -246,6 +249,20 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
     }
     const result = bankStatementGaps(request.data);
     console.log(`ingest-tasks: ${BANK_STATEMENT_GAPS_TASK} — ${result.accounts.reduce((n, a) => n + a.months.length, 0)} month(s)`);
+    res.json(result);
+  });
+
+  // Up to when a mortgage lender's cuotas are on file (mortgageLenderReadings.ts): a day, not a report.
+  router.post(`/tasks/${MORTGAGE_HISTORY_ON_FILE_TASK}`, (req, res) => {
+    const jobId = requestJobId(req, res);
+    if (jobId === undefined) return;
+    const request = mortgageHistoryOnFileRequestSchema.safeParse(req.body ?? {});
+    if (!request.success) {
+      res.status(400).json({ error: "invalid_task_request", message: "Not a mortgage-history request.", issues: request.error.issues } satisfies IngestErrorBody);
+      return;
+    }
+    const result = mortgageHistoryOnFile(request.data);
+    console.log(`ingest-tasks: ${MORTGAGE_HISTORY_ON_FILE_TASK} — ${result.paid_through ?? "nothing yet"}`);
     res.json(result);
   });
 

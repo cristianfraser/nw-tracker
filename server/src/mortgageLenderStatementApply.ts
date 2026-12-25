@@ -1,7 +1,7 @@
 /**
  * `mortgage.lender_statement` v1 → the depto ledger and the lender's quotes. One reading of the
  * lender's portal (MetLife Hipotecario's «Centro de pago»): the credit's balance, the cuota the bank
- * asks for now (its quote) and the cuotas of the last months.
+ * asks for now (its quote) and its cuotas: the last months', or all of them on a first read.
  *
  * - The loan is given by `mortgageLenderReadings.ts`, which keeps a reading no loan on file takes yet.
  * - The quote: every pending cuota's figures go to `mortgage_lender_quotes` (migration 308), its
@@ -14,6 +14,10 @@
  *   peso, the payment day, and for the credit's last paid cuota the balance after it to
  *   `UF_TOLERANCE` (only while that cuota is the ledger's newest row: after a later row the stated
  *   balance is the balance check's); any difference is an `IngestConflict` listing every field, nothing written.
+ *   A lender's row can fall short of its own total (`unexplained_pesos`): the ledger may then have
+ *   exactly those pesos in one part, which the row does not contradict (`compareStored`). A cuota
+ *   written from such a row keeps the lender's parts and declares the difference.
+ * - A month of grace is a paid row of 0 pesos: nothing was paid, so nothing is compared or written.
  * - A paid cuota the ledger lacks is written through `commitMortgagePayment` (origin `import`: a
  *   lender's portal is an import like the sheet was) when its balance after is known: the credit's
  *   last paid cuota has the stated one, and the ones before it the balance the next cuota started
@@ -51,7 +55,7 @@ import { DEPTO_LOAN_CURRENCY, DEPTO_PAYMENT_CURRENCY, type DeptoMortgageSheetRow
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { prepaymentMissingBefore } from "./loanCapitalPayments.js";
 import { roundToCurrency } from "./displayUnits.js";
-import { LONGEST_CUOTA_GAP, settleWaitingFromLenderBalance } from "./loanPrepaymentLedger.js";
+import { BALANCE_TOLERANCE, LONGEST_CUOTA_GAP, settleWaitingFromLenderBalance } from "./loanPrepaymentLedger.js";
 import { balanceIsDerived, stateDerivedBalance } from "./loanPaymentBalanceSource.js";
 import { storedPairRate } from "./rates.js";
 import { IngestConflict, IngestRefusal } from "./ingestReceiver.js";
@@ -172,7 +176,11 @@ function compareStored(h: HistoryRow, stored: DeptoMortgageSheetRow, balanceAfte
     ["insurance_fire", h.insurance.fire_pesos, stored.incendio_clp],
     ["insurance_life", h.insurance.life_pesos, stored.desgravamen_clp],
   ];
-  for (const [field, l, s] of pairs) if (!near(l, s, CLP_TOLERANCE)) add(field, l, s);
+  const apart = pairs.filter(([, l, s]) => !near(l, s, CLP_TOLERANCE));
+  const [only] = apart;
+  // The pesos the lender's row leaves unexplained, all in one part of the ledger's: no contradiction.
+  const placed = h.unexplained_pesos != null && apart.length === 1 && only != null && only[0] !== "total" && near((only[2] ?? 0) - (only[1] ?? 0), h.unexplained_pesos, CLP_TOLERANCE);
+  if (!placed) for (const [field, l, s] of apart) add(field, l, s);
   if (balanceAfterUf != null && !near(balanceAfterUf, stored.credito_restante_uf, UF_TOLERANCE)) {
     add("balance_after", balanceAfterUf, stored.credito_restante_uf);
   }
@@ -221,6 +229,7 @@ function inputFromHistory(h: HistoryRow, balanceAfterUf: number, quote: StoredLe
     max_uf: quote?.max_uf ?? null,
     amortizacion_ext_clp: h.extra_amortization_pesos ?? 0,
     credito_restante_uf: balanceAfterUf,
+    ...(h.unexplained_pesos != null ? { unexplained_clp: h.unexplained_pesos } : {}),
   };
 }
 
@@ -303,9 +312,34 @@ function openRunCloses(ledger: readonly DeptoMortgageSheetRow[], first: HistoryR
   return near(newest.credito_restante_uf, balanceBeforeCuota(first, balanceAfterFirst), BALANCE_CHAIN_TOLERANCE_UF);
 }
 
+/** The cuotas of a reading that paid something, in order: a month of grace is a paid row of 0 pesos. */
+function paidCuotas(payload: Payload): HistoryRow[] {
+  return payload.history.filter((h) => h.status === "paid" && h.total_pesos !== 0).sort((a, b) => a.cuota - b.cuota);
+}
+
+/** Whether a reading lists the credit from its first cuota. */
+export function listsWholeHistory(payload: Payload): boolean {
+  return payload.history.some((h) => h.cuota === 1);
+}
+
+/**
+ * The capital a whole history leaves out: what the lender lent, less what its cuotas say was owed
+ * before the first of them. The portal lists no prepayment, so any gap is prepayments, and a balance
+ * worked back past one of them is false. Zero when the cuotas explain the debt; null when the reading
+ * cannot say (it does not list every cuota, or not the original debt, or the debt grew first).
+ */
+export function capitalMissingFromHistory(payload: Payload): number | null {
+  const lent = payload.credit.original_debt_uf;
+  const opening = listsWholeHistory(payload) ? openingBalanceOfReading(payload) : null;
+  if (lent == null || opening == null || opening.cuota !== paidCuotas(payload)[0]?.cuota) return null;
+  const missing = roundToCurrency(lent - opening.balance_uf, DEPTO_LOAN_CURRENCY);
+  if (Math.abs(missing) <= BALANCE_TOLERANCE) return 0;
+  return missing > 0 ? missing : null;
+}
+
 /** What a loan has to have owed before the first cuota a reading lists for the reading to continue its ledger. */
 export function openingBalanceOfReading(payload: Payload): { cuota: number; paid_on: string; balance_uf: number } | null {
-  const paidRows = payload.history.filter((h) => h.status === "paid").sort((a, b) => a.cuota - b.cuota);
+  const paidRows = paidCuotas(payload);
   const balances = balancesAfterCuotas(paidRows, payload.credit.last_paid_cuota ?? paidRows.at(-1)?.cuota ?? null, payload.credit.balance_uf);
   const first = paidRows.find((h) => balances.has(h.cuota));
   const after = first ? balances.get(first.cuota) : undefined;
@@ -335,12 +369,15 @@ export function applyLenderStatementToLoan(payload: Payload, loanId: number): Mo
       );
     }
     const readYmd = chileWallClockAt(new Date(payload.read_at)).ymd;
-    const paidRows = payload.history.filter((h) => h.status === "paid").sort((a, b) => a.cuota - b.cuota);
+    const paidRows = paidCuotas(payload);
+    for (const h of payload.history) {
+      if (h.status === "paid" && h.total_pesos === 0) details.paid.push({ cuota: h.cuota, outcome: "nothing_paid", detail: "a month of grace" });
+    }
     // What was paid up to the day the ledger opens is in its opening balance.
     const opensOn = ledger[0]?.occurred_on ?? "";
     const beforeLedger = (h: HistoryRow) => storedCuotaOf(ledger, h) == null && (h.paid_on ?? "") <= opensOn;
     if (readYmd < opensOn) {
-      details.paid = paidRows.map((h) => ({ cuota: h.cuota, outcome: "before_ledger", detail: `paid before the ledger opens (${opensOn})` }));
+      details.paid.push(...paidRows.map((h) => ({ cuota: h.cuota, outcome: "before_ledger" as const, detail: `paid before the ledger opens (${opensOn})` })));
       return details;
     }
     // The cuota the stated balance follows. Right after a payment the portal blanks the credit's
@@ -377,7 +414,9 @@ export function applyLenderStatementToLoan(payload: Payload, loanId: number): Mo
       ) {
         ledger = deptoLedgerForLoan(loanId);
       }
-      runCloses = openRunCloses(ledger, firstOpen, afterFirstOpen);
+      // Worked back past a prepayment the lender does not list, the loan's first balance is not one to continue from.
+      const fromTheStart = firstOpen.cuota === paidRows[0]?.cuota && (capitalMissingFromHistory(payload) ?? 0) !== 0;
+      runCloses = !fromTheStart && openRunCloses(ledger, firstOpen, afterFirstOpen);
     }
     for (const h of paidRows) {
       if (beforeLedger(h)) {
