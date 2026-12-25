@@ -1,0 +1,26 @@
+diff --git a/node_modules/number-flow/dist/lite.mjs b/node_modules/number-flow/dist/lite.mjs
+--- a/node_modules/number-flow/dist/lite.mjs
++++ b/node_modules/number-flow/dist/lite.mjs
+@@ -57,6 +57,8 @@
+   };
+ }
+ const B = U && j && S;
++// nw-tracker patch: one shared listener, so an animation still running at the next update gets it once.
++const releaseFinished = (e) => e.currentTarget.cancel();
+ class D extends T {
+   constructor() {
+     super(), this.created = !1, this.batched = !1;
+@@ -120,7 +122,12 @@
+       return;
+     this._abortAnimationsFinish ? this._abortAnimationsFinish.abort() : this.dispatchEvent(new Event("animationsstart")), this._pre.didUpdate(), this._num.didUpdate(), this._post.didUpdate();
+     const t = new AbortController();
+-    Promise.all(this.shadowRoot.getAnimations().map((e) => e.finished)).then(() => {
++    const a = this.shadowRoot.getAnimations();
++    // nw-tracker patch: WebKit keeps every finished script animation alive (its effect, keyframes and
++    // their styles) for as long as the page is open.
++    // Cancelling a finished one releases it and changes nothing on screen: none of them fills.
++    a.forEach((e) => e.addEventListener("finish", releaseFinished, { once: !0 }));
++    Promise.all(a.map((e) => e.finished)).then(() => {
+       t.signal.aborted || (this.dispatchEvent(new Event("animationsfinish")), this._abortAnimationsFinish = void 0);
+     }), this._abortAnimationsFinish = t;
+   }

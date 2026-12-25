@@ -308,9 +308,10 @@ paths:
 
 **Patched packages** (`patches/`; each patch says why in its own comments)
 
-- **Check both patches on any upgrade of their package.** Recharts' can go once a release carries
+- **Check each patch on any upgrade of its package.** Recharts' can go once a release carries
   recharts/recharts#8350; on React 19 it has no visible effect. Without `@number-flow/react`'s, every number measures
-  itself on mount, and a static one in a hidden subtree shows blank digits.
+  itself on mount, and a static one in a hidden subtree shows blank digits. Without `number-flow`'s, Safari never
+  frees a finished digit animation (Chrome does, so only a WebKit heap shows it).
 
 ## Tooltips
 
