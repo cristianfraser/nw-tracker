@@ -412,7 +412,7 @@ describe("runSourcesPoll, regular profile — Lider BCI", () => {
     expect(result.lider).toEqual({ mode: "poll", outcome: "ok", note: null });
     expect(result.activity).toBe(true);
     expect(calls).toEqual([
-      "fetch:lider-bci --retry-turnstile",
+      "fetch:lider-bci",
       "import:lider-movements",
       "server-task contribuciones_bills",
       "server-task cc_bank_cupo_check",
