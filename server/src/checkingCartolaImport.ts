@@ -9,7 +9,7 @@ import { planCheckingCartola, type CheckingCartolaPlan } from "./checkingCartola
 import { loadCheckingCartolaPlanInput } from "./checkingCartolaPlanLoad.js";
 import { applyCheckingCartolaPlan, checkingFoldConflictReport, type CheckingRowFoldConflict } from "./checkingCartolaPlanApply.js";
 import type { ListedRowFold } from "./checkingCartolaRestate.js";
-import type { ParsedCheckingCartola } from "./checkingCartolaParse.js";
+import type { ParsedCheckingCartola, ParsedCheckingMovement } from "./checkingCartolaParse.js";
 import {
   fileLogFromCartola,
   logCheckingCartolaImportRun,
@@ -222,8 +222,11 @@ export function importCheckingCartola(
   accountId: number,
   cartola: ParsedCheckingCartola,
   dbHandle: Database = db,
-  /** `runAnchor`: the anchor an earlier cartola of the run derived (`CheckingCartolaImportResult.anchor_derived`). */
-  opts?: { replaceMonth?: boolean; runAnchor?: CheckingLedgerAnchorAt | null }
+  /**
+   * `runAnchor`: the anchor an earlier cartola of the run derived (`CheckingCartolaImportResult.anchor_derived`).
+   * `linesElsewhere`: the movements of the run's other new months (`transferLegAssignment.ts`).
+   */
+  opts?: { replaceMonth?: boolean; runAnchor?: CheckingLedgerAnchorAt | null; linesElsewhere?: readonly ParsedCheckingMovement[] }
 ): CheckingCartolaImportResult {
   // The ledger must agree with the cartola's printed opening before anything is written, and with
   // its closing once applied (inside the apply's transaction): `checkingCartolaLedgerGuard.ts`.
@@ -235,7 +238,7 @@ export function importCheckingCartola(
   // (`bankHistoryGaps.ts`): its opening is held to the ledger once the gap is settled, inside the
   // apply's transaction. Next to the month before it, a balance that does not follow is refused here.
   if (!cartolaFollowsMissingMonth(accountId, cartola.period_month, dbHandle)) assertCartolaOpeningAgrees(accountId, cartola, frame, dbHandle);
-  const input = loadCheckingCartolaPlanInput(accountId, cartola, dbHandle);
+  const input = loadCheckingCartolaPlanInput(accountId, cartola, dbHandle, opts?.linesElsewhere);
   const plan = planCheckingCartola({ ...input, replace_month: opts?.replaceMonth === true });
   if (plan.unfoldable.length > 0) {
     // Filed work never goes with a row the new cartola no longer lists: a replaced month refuses.
@@ -516,6 +519,7 @@ export function importCartolaList(
   const onFileFirst = db
     .prepare(`SELECT MIN(period_month) AS month FROM checking_cartola_imports WHERE account_id = ?`)
     .get(accountId) as { month: string | null };
+  const newMonths = real.filter(({ cartola }) => !isCheckingCartolaMonthImported(accountId, cartola.period_month));
   for (const { cartola, label } of cartolaImportOrder(real, onFileFirst.month)) {
     // A month on file is written again only when the file replaces it: forced (`forceReimport`;
     // with `forceSameFileOnly`, only a month whose record names this document), or, for a document
@@ -604,7 +608,11 @@ export function importCartolaList(
     }
 
     try {
-      const r = importCheckingCartola(accountId, cartola, db, { replaceMonth, runAnchor });
+      const r = importCheckingCartola(accountId, cartola, db, {
+        replaceMonth,
+        runAnchor,
+        linesElsewhere: newMonths.filter((n) => n.cartola.period_month !== cartola.period_month).flatMap((n) => n.cartola.movements),
+      });
       if (r.anchor_derived) runAnchor = r.anchor_derived;
       const ambiguous = r.flow_adoptions.filter((a) => a.status === "ambiguous");
       if (r.flow_adoptions.length > 0) {

@@ -26,7 +26,7 @@ import { minorAmountSql } from "./moneySql.js";
 import { FLOW_KIND_HISTORY_GAP } from "./movementFlowType.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
 import { recordSyntheticRetiroTransfer } from "./fintualSyntheticRetiros.js";
-import { findUnpairedBankCredit } from "./fintualWithdrawalPairing.js";
+import { matchRetiroCredits } from "./fintualWithdrawalPairing.js";
 import { insertMovement } from "./movementWrites.js";
 import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 import { applyPaymentReceipt } from "./santanderCcPaymentReceipts.js";
@@ -399,7 +399,7 @@ describe("a gap's entry worth exactly what a mail states", () => {
     const account = createAccount("entry-credit");
     run(account, [JAN(), cartola("1807-03", 137_000, [mv("1807-03-03", -2_000, "Compra D")])]);
     expect(gapsOf(account)).toMatchObject([{ unexplained: 7_000 }]);
-    expect(findUnpairedBankCredit(account, 7_000, "1807-02-27")).toBeNull();
+    expect(matchRetiroCredits([{ account_id: account, amount: 7_000, paid_on: "1807-02-27", from: "goal" }])).toEqual([null]);
   }));
 
   it("is never taken for the card payment's debit: the payment is written and the entry goes", inRollback(() => {

@@ -4,10 +4,11 @@
  *
  * - **`ingest-unit:<poll>:<unit>`**, one per unit of a poll (`DAILY_POLL_UNITS` /
  *   `HOURLY_POLL_UNITS`) with a loud failed or timed-out step. Raised once while not open; for the
- *   hourly poll only where `hourlyFailureBadges` badges the unit's failed steps. Resolved by a later
- *   non-dry run of that unit — a poll or a unit run — in which the unit ran steps, none failed, and
- *   every step that failed in the unit's latest failing record has passed since (a skipped step is
- *   no pass: a unit whose failing step was left out by its gate stays open).
+ *   hourly poll only where `hourlyFailureBadges` badges the unit's failed steps. Resolved once every
+ *   step that failed in the unit's latest failing record has passed since, in any run: the polls share
+ *   steps (the inbox pipeline is the mail poll's, the hourly's and the nightly's), so a step's pass in
+ *   one says its failure in another is over, unless it judges less there (`stepPassCovers`). A skipped
+ *   step is no pass: a unit whose failing step its gate left out stays open until some run passes it.
  * - **`ingest-notice:<family>:<subject>`**: a step's keyed notices (`ingestNotices.ts` in the
  *   contracts). Raised once while not open; resolved when a passing step that judged the family
  *   lists the key no more.
@@ -31,6 +32,7 @@ import {
   ingestNoticeFamilyOfKey,
   ingestNoticeTitle,
   keyedNoticesJudge,
+  stepPassCovers,
   type IngestPollKind,
   type IngestRunCompletion,
   type IngestRunUnit,
@@ -86,7 +88,7 @@ export function raiseIngestUnitFailures(
     const key = ingestUnitConditionKey(poll, f.unit);
     const labels = [...new Set(f.steps.map((s) => s.label))];
     if (poll !== "nightly" && !hourlyFailureBadges(opts.previous ?? null, labels, opts.nowYmd ?? chileCalendarTodayYmd())) continue;
-    const body = [...formatRunStepLines(f.steps), "", `Open until a later run of the unit passes (a poll or the unit run alone).`].join("\n");
+    const body = [...formatRunStepLines(f.steps), "", `Open until each step above passes in a later run (any poll that runs it, or the unit run alone).`].join("\n");
     if (raiseConditionOnce(key, ingestUnitFailedTitle(poll, f.label), body, { jobId: opts.jobId ?? null })) raised.push(key);
   }
   return raised;
@@ -126,40 +128,55 @@ export function* unitRunHistory(poll: IngestPollKind, unit: string): Generator<U
   }
 }
 
-/**
- * Whether the unit's latest failure is covered: walking its recorded non-dry runs newest first
- * (the poll's runs and the unit runs of that unit), the newest record of every step that failed in
- * the latest record with a failure is a pass. True when no failing record is on file (nothing
- * left to pass). `switchedOff`: steps that count as settled without a pass, because the
- * installation switched their source off.
- */
-export function unitFailureCovered(poll: IngestPollKind, unit: string, switchedOff: ReadonlySet<string> = new Set()): boolean {
-  const newest = new Map<string, boolean>();
+/** The unit's latest recorded run with a loud failure, and the labels that failed in it; null when none is on file. */
+function latestUnitFailure(poll: IngestPollKind, unit: string): { run: UnitHistoryRun; labels: string[] } | null {
   for (const run of unitRunHistory(poll, unit)) {
-    const failed = [...new Set(run.steps.filter(isLoudFailure).map((s) => s.label))];
-    if (failed.length > 0) return failed.every((label) => newest.get(label) === true || switchedOff.has(label));
-    for (const s of run.steps) if (!newest.has(s.label)) newest.set(s.label, s.ok);
+    const labels = [...new Set(run.steps.filter(isLoudFailure).map((s) => s.label))];
+    if (labels.length > 0) return { run, labels };
   }
-  return true;
+  return null;
 }
 
 /**
- * Resolve the open key of each unit that passed in this run (it ran steps and none failed loudly)
- * once its latest failure is covered ({@link unitFailureCovered}). `steps` are the run's; for a unit
- * run, `soloUnit` names its unit (an older unit run's steps name none).
+ * Whether the newest record of `label` after `failure`, in any recorded non-dry run whose pass would
+ * cover it, is a pass. A run that tried the step twice counts by its last try.
  */
-export function resolvePassedIngestUnits(poll: IngestPollKind, steps: readonly DailyRunStep[], soloUnit: string | null = null): string[] {
-  const byUnit = new Map<string, DailyRunStep[]>();
-  for (const s of steps) {
-    const unit = soloUnit ?? s.unit;
-    if (unit === undefined || !Object.hasOwn(pollUnitTable(poll), unit)) continue;
-    byUnit.set(unit, [...(byUnit.get(unit) ?? []), s]);
+function labelPassedSince(label: string, failedIn: IngestPollKind, failure: UnitHistoryRun): boolean {
+  const records = db
+    .prepare(
+      `SELECT CASE r.kind WHEN 'unit' THEN r.poll ELSE r.kind END AS poll, json_extract(s.value, '$.ok') AS ok
+       FROM ingest_runs r JOIN json_each(r.steps_json) s
+       WHERE r.recorded_at IS NOT NULL AND r.steps_json IS NOT NULL AND (r.dry_run IS NULL OR r.dry_run = 0)
+         AND (r.recorded_at, r.id) > (?, ?) AND json_extract(s.value, '$.label') = ?
+       ORDER BY r.recorded_at DESC, r.id DESC, s.key DESC`
+    )
+    .iterate(failure.recorded_at, failure.run_id, label) as IterableIterator<{ poll: string; ok: number }>;
+  for (const r of records) {
+    if (isIngestPollKind(r.poll) && stepPassCovers(label, r.poll, failedIn)) return r.ok === 1;
   }
+  return false;
+}
+
+/**
+ * Whether every step that failed in the unit's latest failing record has passed since
+ * ({@link labelPassedSince}); null when no failing record is on file. `switchedOff`: steps that count
+ * as settled without a pass, because the installation switched their source off.
+ */
+export function unitFailureCovered(poll: IngestPollKind, unit: string, switchedOff: ReadonlySet<string> = new Set()): boolean | null {
+  const failure = latestUnitFailure(poll, unit);
+  if (failure == null) return null;
+  return failure.labels.every((label) => switchedOff.has(label) || labelPassedSince(label, poll, failure.run));
+}
+
+/**
+ * Resolve every open unit key, of any poll, whose failure a run has passed since. Called after each
+ * recorded run and unit run. A key of a unit no table has any more is left alone: nothing runs it.
+ */
+export function resolveCoveredIngestUnits(): string[] {
   const resolved: string[] = [];
-  for (const [unit, unitSteps] of byUnit) {
-    if (unitSteps.some(isLoudFailure) || !unitSteps.some((s) => s.ok)) continue;
-    const key = ingestUnitConditionKey(poll, unit);
-    if (!hasOpenAppMessage(key) || !unitFailureCovered(poll, unit)) continue;
+  for (const key of openAppMessageKeys(INGEST_UNIT_CONDITION_PREFIX)) {
+    const [poll = "", unit = ""] = key.slice(INGEST_UNIT_CONDITION_PREFIX.length).split(":");
+    if (!isIngestPollKind(poll) || !Object.hasOwn(pollUnitTable(poll), unit) || unitFailureCovered(poll, unit) !== true) continue;
     resolveAppMessages(key);
     resolved.push(key);
   }
@@ -177,7 +194,7 @@ export function resolveSwitchedOffIngestUnits(poll: IngestPollKind, units: reado
     const off = new Set((unit.skipped ?? []).filter((s) => s.source !== undefined).map((s) => s.label));
     if (off.size === 0 || !Object.hasOwn(pollUnitTable(poll), unit.id)) continue;
     const key = ingestUnitConditionKey(poll, unit.id);
-    if (!hasOpenAppMessage(key) || !unitFailureCovered(poll, unit.id, off)) continue;
+    if (!hasOpenAppMessage(key) || unitFailureCovered(poll, unit.id, off) === false) continue;
     resolveAppMessages(key);
     resolved.push(key);
   }

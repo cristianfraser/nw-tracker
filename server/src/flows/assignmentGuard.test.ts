@@ -40,6 +40,7 @@ const ROW_ID_REFERENCES: Record<string, string> = {
   foreign_account_statement_rows: "which movement a foreign statement's line is (migration 503)",
   foreign_card_payments: "what proved a foreign account's debit paid a card (migration 503)",
   bank_row_counterparts: "who the bank row prints the money went to or came from, read from its own description (migration 500)",
+  broker_transfer_lines: "the bank line a mail's transfer was matched to, as printed; goes with the transfer",
   broker_deposit_mail_claims: "the checking line a broker's deposit mail was matched to, so the same mail sent again is known (migration 492)",
   cash_opening_balances: "the entry that stands for the money a broker cash account held before its first document (structured state of that row, migration 490)",
   position_opening_evidence: "the dividend or sale that shows a position was held before its first document (rebuilt on every settle)",

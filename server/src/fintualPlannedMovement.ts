@@ -20,6 +20,10 @@ export type FintualPlannedMovement = {
   duplicate_is_single_leg?: boolean;
   /** A withdrawal the bank received as several credits of one day: each becomes a transfer with its share of the cuotas. */
   promote_split?: SplitCredit[];
+  /** A retiro nothing on file stands for, before it is held to the bank's credits. */
+  awaits_credit?: boolean;
+  /** The payment day its mail states, when the retiro takes its credit's day. */
+  retiro_paid_on?: string;
   /**
    * Transfer written from the mail alone — the checking credit is not in the ledger yet (the
    * daily xlsx only arrives with the nightly bank session). Recorded in

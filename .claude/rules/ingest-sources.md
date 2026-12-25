@@ -129,6 +129,8 @@ paths:
     `ingest-notice:broker-mail-review:<broker>`, raised only by an applying run. The step fails on a template that
     misreads, a refused send, a `conflict` and an overdue dollar withdrawal. A new refusal a person cannot
     settle gets a code in the waiting list, or the notice asks for someone for ever.
+  - A mail waiting for what the install may get later, or for a fund's name, is imported again by every mail poll
+    (`brokers/mailsWaiting.ts`), which then asks the broker nothing. Never count a row only a person settles.
   - A fund name that resolves to no symbol gets a Yahoo hint for a person, never a booking: shares on the wrong holding
     cannot be undone.
   - **A deposit that checking already lists is that line, made the transfer in place** (`brokerDepositCheckingLines.ts`):
@@ -146,15 +148,21 @@ paths:
     the goal it went to, so that goal's cuotas are short until its certificado. An old goal name is not guessed to be a
     renamed goal. An announcement is covered by the investment or arrival of the same pesos, else it is a person's.
   - **Of several bank lines that fit a broker's money, the one that prints the broker is it** (`brokerBankLines.ts`), and
-    a line that prints another broker never is. A mail looking for its line and a bank document looking for the
-    transfer a mail wrote must both ask that module, or the ledger depends on which arrived first. Anybody else's RUT
+    a line that prints another broker never is. Anybody else's RUT
     decides nothing (deposits go through payment processors), so without the broker's it stays a person's. A broker's
     RUT and printed name live only in `broker_bank_identities`, and a new broker adds its rows there.
+  - **A mail looking for its line and a bank document looking for the transfer a mail wrote get one verdict**
+    (`matching/brokerLineVerdicts.ts`), or the ledger depends on which arrived first. So a bank document that brings
+    several lines that fit withdraws the mail-written transfer (`transferLegAssignment.ts`), and the mail, sent again,
+    is a person's. A matched transfer is judged again when a later document lists another line that fits, until the
+    documents answer for all its days (`broker_transfer_lines`). A new writer of a transfer from a broker's mail records
+    it (`brokerMailTransfers.ts`): one not recorded is never judged, so a re-import re-points no older transfer.
   - **A retiro is written with no bank credit only while the bank's documents do not cover its days**: past that it is
     several credits of one day that add up to it, or a person's. The bank listing it later in parts matches no
     transfer leg, so `fintualSplitRetiros.ts` runs after every import of a bank document and in the pipeline's
     `synthetic_retiros_check`; it waits for those same days to be covered, as the one whole credit may still come.
-    What it cannot settle is `retiro-unlisted:<movement>`, never a failed step: it stays until a person acts.
+    What it cannot settle is `retiro-unlisted:<movement>` (a deposit's, `deposit-unlisted:<movement>`), never a failed
+    step: it stays until a person acts.
   - A Racional sale counts its dollars from the trade day, though they arrive a day later: the ledger has no receivable.
 - **`broker.movements`: the Racional crawl** (`ingest/src/racional/`). It reads the answers of the app's own server functions,
   recognised by shape because their addresses change with every build.
@@ -759,7 +767,7 @@ paths:
   currency, amount and day, never by wording (`ccPlantedPayments.ts`), and an ambiguous one pairs nothing.
 - **A payment with no receipt mail** (a branch, or the dollar account before its cartola pairs it) is entered with `npm run cc:manual-payment -w nw-tracker-ingest -- --from=<id> --card=<id> --amount=<n> --currency=clp|usd --date=YYYY-MM-DD [--transfer=<movement id>]`. Running it twice changes nothing.
 - **A movement written from mail counts in the shown balance at once, and in no sum held to a bank document until one
-  confirms it** (`bankListedSql`: card payment receipts, Fintual withdrawals, transfer notices). The bank may file it in
+  confirms it** (`bankListedSql`: card payment receipts, Fintual withdrawals, brokers' deposits, transfer notices). The bank may file it in
   the next cartola, and counted on the mail's day it made both cartolas refuse. A new sum compared with a printed
   balance must carry that condition; so one the bank never lists is found by its overdue check, not by a cartola.
 - **Before changing a rule of this section, run `server/scripts/report-mail-written-movements.ts` on a copy of the live

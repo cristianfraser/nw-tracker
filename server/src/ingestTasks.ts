@@ -24,7 +24,7 @@ import { db } from "./db.js";
 import { describeParts, judgeOverdueRetiros, settleSplitRetiros } from "./fintualSplitRetiros.js";
 import { listOverdueUnconfirmedSyntheticCcPayments } from "./santanderSyntheticCcPayments.js";
 import { listOverdueUnconfirmedManualCardPayments } from "./ccManualPayments.js";
-import { describeUnlistedRetiro, reportUnlistedRetiros } from "./retiroUnlistedCondition.js";
+import { describeUnlistedRetiro, reportUnlistedDeposits, reportUnlistedRetiros } from "./retiroUnlistedCondition.js";
 import { checkMortgageCardMatches } from "./mortgagePaymentCardMatch.js";
 import { runLedgerIntegrityCheck } from "./ledgerIntegrity.js";
 import { settleTermDeposits } from "./termDeposits.js";
@@ -113,8 +113,9 @@ function syntheticRetirosCheck(o: TaskOptions): TaskOutcome {
   const { unlisted } = judgeOverdueRetiros();
   const report = split.map((r) => `retiro of ${r.paid_on} (movement ${r.movement_id}) ${o.dry_run ? "would become" : "is now"} ${describeParts(r)}`);
   if (!o.dry_run) reportUnlistedRetiros(unlisted);
-  if (unlisted.length === 0) return { ok: true, report: [...report, "No retiro written from its mail is missing from the bank's documents."] };
-  return { ok: true, report: [...report, ...unlisted.map((r) => `⚠ ${describeUnlistedRetiro(r)}`)] };
+  const missing = [...unlisted.map(describeUnlistedRetiro), ...reportUnlistedDeposits(chileCalendarTodayYmd(), o.dry_run)];
+  if (missing.length === 0) return { ok: true, report: [...report, "No transfer written from a broker's mail is missing from the bank's documents."] };
+  return { ok: true, report: [...report, ...missing.map((m) => `⚠ ${m}`)] };
 }
 
 const CUPO_TITLE = "Credit card bank cupo";

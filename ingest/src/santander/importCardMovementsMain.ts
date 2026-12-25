@@ -18,7 +18,7 @@ import {
   type CardUnbilledMovementsApplyDetails,
 } from "nw-tracker-contracts";
 import { resolveMovementsDir } from "../paths.js";
-import { sendStaged } from "../stagedFiles.js";
+import { sendStaged, WAIT_FOR_ACCOUNT_FLAG } from "../stagedFiles.js";
 import { ingestClient } from "../serverApi.js";
 import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import { listingJudgedSubjectPrefixes, listingShortNotices, printListingPlan } from "../cards/listingPlanPrint.js";
@@ -139,6 +139,7 @@ async function main(): Promise<number> {
   }
   const client = ingestClient();
   const { exitCode, sent } = await sendStaged(files, {
+    waitForAccount: process.argv.includes(WAIT_FOR_ACCOUNT_FLAG),
     path: (file) => file,
     async send(file) {
       const name = path.basename(file);
@@ -175,7 +176,7 @@ async function main(): Promise<number> {
     },
     report: () => undefined,
   });
-  if (exitCode === 0) console.log(`\nImported ${sent} file(s); originals moved to ${dir}/imported/`);
+  if (exitCode === 0) console.log(`\nImported ${sent} of ${files.length} file(s); those moved to ${dir}/imported/`);
   return exitCode;
 }
 

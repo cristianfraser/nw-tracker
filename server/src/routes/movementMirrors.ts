@@ -1,4 +1,4 @@
-/** Mirror-pair admin: candidates, batch conversion, rejection (/panel/mirror-pairs). */
+/** Mirror-pair admin: candidates, batch conversion, rejection, undo of the automatic pairs (/panel/mirror-pairs). */
 import express from "express";
 import { writeHandler } from "../inputError.js";
 import {
@@ -8,10 +8,11 @@ import {
   rejectMirrorPairs,
   unrejectMirrorPairs,
 } from "../movementMirrorConvert.js";
-import { ccPaymentMirrorsRequestSchema, mirrorPairsRequestSchema } from "nw-tracker-contracts/requests/mirrors";
+import { ccPaymentMirrorsRequestSchema, mirrorPairsRequestSchema, undoAutomaticMirrorRequestSchema } from "nw-tracker-contracts/requests/mirrors";
 import { parseBody } from "./shared.js";
 import { listMirrorPairCandidates, listRejectedMirrorPairs } from "../movementMirrorPairs.js";
 import { buildMirrorPairsPanel } from "../movementMirrorPanel.js";
+import { listAutomaticMirrorPairs, undoAutomaticMirrorPair } from "../ownTraspasoSettle.js";
 import {
   convertCcPaymentMirrors,
   listCcPaymentMirrorCandidates,
@@ -23,7 +24,8 @@ export function registerMovementMirrorsRoutes(app: express.Express): void {
       buildMirrorPairsPanel(
         listMirrorPairCandidates(),
         listCcPaymentMirrorCandidates(),
-        listRejectedMirrorPairs()
+        listRejectedMirrorPairs(),
+        listAutomaticMirrorPairs()
       )
     );
   });
@@ -58,6 +60,10 @@ export function registerMovementMirrorsRoutes(app: express.Express): void {
 
   app.post("/api/movement-mirrors/reject", writeHandler((req, res) => {
     res.json(rejectMirrorPairs(parseBody(mirrorPairsRequestSchema, req).pairs));
+  }));
+
+  app.post("/api/movement-mirrors/undo-automatic", writeHandler((req, res) => {
+    res.json(undoAutomaticMirrorPair(parseBody(undoAutomaticMirrorRequestSchema, req).transfer_movement_id));
   }));
 
   app.post("/api/movement-mirrors/unreject", writeHandler((req, res) => {

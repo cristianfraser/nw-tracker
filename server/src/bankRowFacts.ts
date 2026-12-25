@@ -89,6 +89,12 @@ export function isLedgerAnchorRow(movementId: number): boolean {
   return movementRowFacts(movementId).kind === "cartola_anchor";
 }
 
+/** Whether a movement is a row a bank document lists (a cartola, the daily listing), as the bank printed it. */
+export function isBankListedRow(movementId: number): boolean {
+  const { kind } = movementRowFacts(movementId);
+  return kind === "cartola" || kind === "daily_listing";
+}
+
 /** The kinds a checking account's gastos lists: a bank listing's rows and rows written from a mail. */
 const GASTOS_KINDS = new Set(["cartola", "daily_listing", "mail_notice", "mail_rebuilt"]);
 

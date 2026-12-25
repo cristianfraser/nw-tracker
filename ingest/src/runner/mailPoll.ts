@@ -1,4 +1,5 @@
 import { MAIL_POLL_UNITS, type IngestRunPlannedUnit, type IngestRunUnit } from "nw-tracker-contracts";
+import type { MailBroker } from "../brokers/mailsWaiting.js";
 import type { MailPollAtomId } from "../mailPoll/routes.js";
 import { ATOMS as A, runAtom, skipAtom, type Atom, type AtomForm } from "./atoms.js";
 import { LanePlan, type LaneOptions, type RunShape } from "./lanes.js";
@@ -32,6 +33,8 @@ export type MailPollOptions = {
   due: ReadonlyMap<MailPollAtomId, string>;
   /** Why the lender's receipts are not read this run (the install has no lender set up); unset: read them. */
   lenderReceiptsSkip?: string;
+  /** The brokers whose staged mails wait for something the installation may have got since (`brokers/mailsWaiting.ts`). */
+  brokersWithMailsWaiting: () => ReadonlySet<MailBroker>;
   /** Keep each command's outcome (a good run clears it from the probe's due list); not called on a dry run. */
   recordOutcomes: (outcomes: { atom: MailPollAtomId; ok: boolean; unfinished?: true }[]) => void;
   lanes: LaneOptions;
@@ -113,9 +116,14 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
       const racionalMail = await runAtom(y, A.racionalEmails, "apply");
       racionalRead = racionalMail.result.read_brokers?.includes("racional") ?? false;
     } else {
+      // Mails that waited are sent again: what they lacked may be on file by now. Nothing else of a new
+      // mail's follows: no read of the broker, no crawl, no wallet check (its two-read rule).
+      const waiting = o.brokersWithMailsWaiting();
       skipAtom(y, A.fintualPositions, "apply", "no new broker mail");
-      skipAtom(y, A.fintualEmails, "apply", "no new broker mail");
-      skipAtom(y, A.racionalEmails, "apply", "no new broker mail");
+      if (waiting.has("fintual")) await runAtom(y, A.fintualEmails, "apply");
+      else skipAtom(y, A.fintualEmails, "apply", "no new broker mail");
+      if (waiting.has("racional")) await runAtom(y, A.racionalEmails, "apply");
+      else skipAtom(y, A.racionalEmails, "apply", "no new broker mail");
     }
     if (solo || m.fdSaved > 0) await runAtom(y, A.fintualAcciones, "apply");
     else skipAtom(y, A.fintualAcciones, "apply", "no new document");

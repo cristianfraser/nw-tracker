@@ -686,11 +686,11 @@ describe("fintualEmailImport", () => {
 
     const planned = planFintualEmailBatch([a, b]);
     expect(planned).toHaveLength(2);
-    // Only one unpaired credit exists: the first mail claims it, the second is refused instead
-    // of re-promoting the same row (which would throw and roll back both).
+    // Only one unpaired credit exists: the first mail claims it, and the second, whose days the bank's
+    // documents cover, is a person's instead of promoting the same row (which would roll back both).
     expect(planned[0]!.promote_movement_id).toBe(seeded.creditId);
     expect(planned[0]!.requires_manual).toBeNull();
-    expect(planned[1]!.requires_manual).toMatch(/already claimed/);
+    expect(planned[1]!.requires_manual).toMatch(/list no credit of these pesos/);
     expect(applyFintualEmailMovements(planned)).toBe(1);
   });
 

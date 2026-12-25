@@ -6,7 +6,7 @@ import { monthEndUtcYmd } from "./calendarMonth.js";
 import { cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
 import { CheckingLedgerAnchorPinnedError, checkingLedgerAnchorNote, checkingMovementBalanceAtMonthEnd, checkingMovementBalanceClpAt, checkingMovementBalanceClpAtCached, clearCheckingAccountValuations, clearCheckingLedgerAnchor, defaultCheckingLedgerAnchorDate, ensureCheckingLedgerAnchor, getCartolaDerivedAnchor, getCheckingLedgerAnchor, nonAnchorClpFlowTotals, upsertCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
-import { findMatchingInternalTransferLegId } from "./checkingTransferLegReconcile.js";
+import { findMatchingTransferLegId } from "./checkingTransferLegReconcile.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 import { sumClpThroughDate } from "./movementTransfer.js";
 
@@ -324,7 +324,7 @@ describe("bank posting day: a transfer the bank posted in the next month", () =>
 
       // The monthly cartola lists the same debit again: it finds the leg by its posting day.
       expect(
-        findMatchingInternalTransferLegId(accountId, `${TEST_MONTH_LATE}-02`, -200000, new Set())
+        findMatchingTransferLegId(accountId, "clp", `${TEST_MONTH_LATE}-02`, -200000, new Set())
       ).toBe(transferId);
     } finally {
       if (transferId) db.prepare(`DELETE FROM movements WHERE id = ?`).run(transferId);
@@ -348,13 +348,13 @@ describe("bank posting day: a transfer the bank posted in the next month", () =>
           )
           .run(accountId, cardId, `${TEST_MONTH_EARLY}-26`).lastInsertRowid
       );
-      expect(findMatchingInternalTransferLegId(accountId, `${TEST_MONTH_EARLY}-30`, -70000, new Set())).toBeNull();
+      expect(findMatchingTransferLegId(accountId, "clp", `${TEST_MONTH_EARLY}-30`, -70000, new Set())).toBeNull();
       recordBankPosting(transferId, accountId, `${TEST_MONTH_EARLY}-30`);
-      expect(findMatchingInternalTransferLegId(accountId, `${TEST_MONTH_EARLY}-30`, -70000, new Set())).toBe(
+      expect(findMatchingTransferLegId(accountId, "clp", `${TEST_MONTH_EARLY}-30`, -70000, new Set())).toBe(
         transferId
       );
       // Once the posting is known, the leg no longer answers for another day.
-      expect(findMatchingInternalTransferLegId(accountId, `${TEST_MONTH_EARLY}-26`, -70000, new Set())).toBeNull();
+      expect(findMatchingTransferLegId(accountId, "clp", `${TEST_MONTH_EARLY}-26`, -70000, new Set())).toBeNull();
       // A posting on the movement's own date is stored as nothing.
       recordBankPosting(transferId, accountId, `${TEST_MONTH_EARLY}-26`);
       expect(

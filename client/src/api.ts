@@ -1231,6 +1231,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ pairs }),
     }),
+  undoAutomaticMovementMirror: (transferMovementId: number) =>
+    j<import("./types").MirrorPairRef>("/api/movement-mirrors/undo-automatic", {
+      method: "POST",
+      body: JSON.stringify({ transfer_movement_id: transferMovementId }),
+    }),
   unrejectMovementMirrors: (pairs: import("./types").MirrorPairRef[]) =>
     j<{ removed: number }>("/api/movement-mirrors/unreject", {
       method: "POST",

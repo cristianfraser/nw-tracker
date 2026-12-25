@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { LABELS_JUDGING_LESS, type IngestPollKind } from "nw-tracker-contracts";
 import { describe, expect, it } from "vitest";
 import { ALL_ATOMS, ATOMS, atomCommand, type Poll } from "./atoms.js";
 import { exclusiveLockKey } from "./lanes.js";
@@ -23,6 +24,27 @@ describe("the atom registry", () => {
     }
     expect(labels.length).toBeGreaterThan(0);
     expect(labels.filter((l, i) => labels.indexOf(l) !== i)).toEqual([]);
+  });
+
+  it("runs a label the polls share with the same arguments in each, but for those said to judge less", () => {
+    const kind: Record<Poll, IngestPollKind> = { hourly: "hourly", daily: "nightly", mail: "mail" };
+    const byLabel = new Map<string, Map<string, Set<IngestPollKind>>>();
+    for (const atom of ALL_ATOMS) {
+      for (const f of Object.values(atom.forms)) {
+        if (f.args.includes("--dry-run")) continue;
+        const byCommand = byLabel.get(f.label) ?? new Map<string, Set<IngestPollKind>>();
+        byLabel.set(f.label, byCommand);
+        const command = [atom.script, ...f.args].join(" ");
+        byCommand.set(command, new Set([...(byCommand.get(command) ?? []), ...f.polls.map((p) => kind[p])]));
+      }
+    }
+    // A step's pass in one poll ends its failure in another (`stepPassCovers`): only where it is the same check.
+    const differing = [...byLabel].filter(([, commands]) => commands.size > 1);
+    expect(differing.map(([label]) => label)).toEqual(Object.keys(LABELS_JUDGING_LESS));
+    for (const [label, commands] of differing) {
+      const less = [...commands].filter(([command]) => command.includes("--no-alarms")).flatMap(([, polls]) => [...polls]);
+      expect(less.sort(), label).toEqual([...LABELS_JUDGING_LESS[label]!].sort());
+    }
   });
 
   it("makes the promotions read quiet: its command carries the failure kind, no other atom's does", () => {

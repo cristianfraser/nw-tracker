@@ -283,6 +283,13 @@ describe("generic unique merchants routes", () => {
   });
 });
 
+describe("automatic mirror-pair undo route", () => {
+  it("a movement the app did not pair is a 409, a body without its id a 400", async () => {
+    expect((await call("POST", "/api/movement-mirrors/undo-automatic", { transfer_movement_id: UNKNOWN_ID })).status).toBe(409);
+    expect((await call("POST", "/api/movement-mirrors/undo-automatic", {})).status).toBe(400);
+  });
+});
+
 describe("card-payment mirror conversion route", () => {
   it("a pair that is no current candidate is a 409", async () => {
     const stale = await call("POST", "/api/movement-mirrors/convert-cc-payments", {

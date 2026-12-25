@@ -233,6 +233,15 @@ export const MATCH_WINDOWS = {
     amount: "exact",
   },
 
+  broker_settlement: {
+    anchor: "broker document's day",
+    candidate: "ledger or bank row",
+    ...sym(5),
+    unit: "days",
+    amount: "exact",
+    note: "a mail carries the payment day, the certificado the accrual or settlement day, a wire the bank's posting day; a wire never posts before it is paid, so a retiro reads daysAfter only",
+  },
+
   // ── mortgage ───────────────────────────────────────────────────────────────────────────────────
   mortgage_cuota_overdue: {
     anchor: "ledger cuota's payment day (or a card line's day)",

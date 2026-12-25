@@ -11,10 +11,11 @@
  * to a person, through the overdue check.
  */
 import { chileCalendarTodayYmd } from "./chileDate.js";
+import { transferDayOfLine } from "./brokerMailTransfers.js";
 import { listedRowFoldConflict } from "./checkingCartolaRestate.js";
 import { db } from "./db.js";
 import { listUnconfirmedSyntheticRetiros, type OverdueSyntheticRetiro } from "./fintualSyntheticRetiros.js";
-import { findSplitBankCredits, findUnpairedBankCredit, promoteSplitCredits, transferDayOfCredit, type SplitCredit } from "./fintualWithdrawalPairing.js";
+import { findSplitBankCredits, matchRetiroCredits, promoteSplitCredits, type SplitCredit } from "./fintualWithdrawalPairing.js";
 import { keepEvidenceAsHistory } from "./flows/flowEvidence.js";
 import { mergeFlowInto } from "./flows/flowIdentity.js";
 import { deleteMovements, movementWrite, repointMovementReferences } from "./movementWrites.js";
@@ -43,10 +44,9 @@ const settlementNames = (movementId: number): boolean =>
 /** The overdue retiros: the ones the bank received in parts, and the ones no document lists, each with why. */
 export function judgeOverdueRetiros(today = chileCalendarTodayYmd()): { split: SplitRetiro[]; unlisted: UnlistedRetiro[] } {
   // One not due yet may be the owner of the same credits: it counts among the claims.
-  const found = listUnconfirmedSyntheticRetiros(today).map(({ overdue, ...o }) => {
-    const account = writtenRetiro(o.movement_id).to_account_id;
-    return { o, overdue, parts: findSplitBankCredits(account, o.amount_clp, o.paid_on), whole: findUnpairedBankCredit(account, o.amount_clp, o.paid_on) };
-  });
+  const open = listUnconfirmedSyntheticRetiros(today).map(({ overdue, ...o }) => ({ o, overdue, ends: writtenRetiro(o.movement_id) }));
+  const wholes = matchRetiroCredits(open.map(({ o, ends }) => ({ account_id: ends.to_account_id, amount: o.amount_clp, paid_on: o.paid_on, from: ends.from_account_id })));
+  const found = open.map(({ o, overdue, ends }, i) => ({ o, overdue, parts: findSplitBankCredits(ends.to_account_id, o.amount_clp, o.paid_on), whole: wholes[i] }));
   const claims = new Map<number, number>();
   for (const { parts } of found) if (Array.isArray(parts)) for (const c of parts) claims.set(c.id, (claims.get(c.id) ?? 0) + 1);
   const split: SplitRetiro[] = [];
@@ -54,7 +54,8 @@ export function judgeOverdueRetiros(today = chileCalendarTodayYmd()): { split: S
   for (const { o, overdue, parts, whole } of found) {
     if (!overdue) continue;
     const ids = Array.isArray(parts) ? parts.map((c) => c.id).join(", ") : "";
-    if (whole != null) unlisted.push({ ...o, why: "a single credit of its pesos posted later than a transfer does" });
+    if (whole === "ambiguous") unlisted.push({ ...o, why: "several credits of its pesos may be it, or it and another retiro share one" });
+    else if (whole != null) unlisted.push({ ...o, why: `credit ${whole.id} of its pesos is on file beside it` });
     else if (parts === "ambiguous") unlisted.push({ ...o, why: "several groups of credits add up to it" });
     else if (parts == null) unlisted.push({ ...o, why: "no credit or group of credits of one day is its pesos" });
     else if (parts.some((c) => claims.get(c.id) !== 1)) unlisted.push({ ...o, why: `credits ${ids} add up to it and to another retiro` });
@@ -82,7 +83,7 @@ export function settleSplitRetiros(today = chileCalendarTodayYmd()): SplitRetiro
           toAccountId: written.to_account_id,
           note: written.note,
           units: written.units,
-          occurredOn: transferDayOfCredit(r.parts[0]!.occurred_on, r.paid_on),
+          occurredOn: transferDayOfLine(r.parts[0]!.occurred_on, r.paid_on),
         });
         // What hangs off the mail-written row (its send time, a landed arrival, the user's marks) follows the first credit.
         mergeFlowInto(written.flow_id, flowOf(kept), "from");

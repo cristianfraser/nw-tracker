@@ -39,13 +39,12 @@ describe("runSourcesPoll, full profile", () => {
       "fetch:afc-cartolas",
       "fetch:buk-payslip-mails",
       "import:cfraser-inbox",
-      "import:santander-movements",
-      "import:checking-usd-movements",
+      "import:santander-movements --wait-for-account",
+      "import:checking-usd-movements --wait-for-account",
       "fetch:lider-bci --retry-turnstile",
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
-      "server-task cc_bank_cupo_check",
       "server-task mortgage_card_match_check",
       "import:transfer-mails",
       "import:term-deposits",
@@ -60,6 +59,7 @@ describe("runSourcesPoll, full profile", () => {
       "import:metlife-receipts",
       "import:apple-mail",
       "fetch:emails",
+      "fetch:fintual-catalog",
       "check:broker-emails",
       "import:fintual-positions --apply",
       "import:fintual-emails --apply",
@@ -69,10 +69,11 @@ describe("runSourcesPoll, full profile", () => {
       "import:racional-emails --apply",
       "fetch:holiday-calendars",
       "fetch:market-sessions",
-      "fetch:fintual-catalog",
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_payment_mirrors",
+      "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser",
     ]);
@@ -97,16 +98,17 @@ describe("runSourcesPoll, full profile", () => {
   it("fetches Racional only when the e-mail check named it, and keeps going after a failure", async () => {
     const { x, calls } = fakeRunner({ "import:racional-emails": { read_brokers: ["racional"] } }, ["fetch:santander"]);
     const result = await runSourcesPoll(x, NIGHTLY);
-    expect(calls.slice(-11)).toEqual([
+    expect(calls.slice(-12)).toEqual([
       "import:racional-emails --apply",
       "fetch:racional",
       "import:racional-movements --apply",
       "fetch:holiday-calendars",
       "fetch:market-sessions",
-      "fetch:fintual-catalog",
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_payment_mirrors",
+      "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser",
     ]);
@@ -338,10 +340,10 @@ describe("runSourcesPoll, regular profile", () => {
     });
     expect(calls).toEqual([
       "fetch:santander --balance-poll",
-      "import:santander-movements",
+      "import:santander-movements --wait-for-account",
+      "import:checking-usd-movements --wait-for-account",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
-      "import:checking-usd-movements",
       "import:cfraser-inbox",
       "server-task cc_bank_cupo_check --recheck=santander",
       ...SETTLES,
@@ -492,7 +494,7 @@ it("a poll the server never answered reads nothing", async () => {
   const { x, calls } = fakeRunner({ "fetch:santander": {} }, ["fetch:santander"]);
   const result = await runSourcesPoll(x, { ...HOURLY, santanderFetch: { mode: "balance-poll", reason: "hourly" } });
   expect(result.santander).toEqual({ mode: "balance-poll", outcome: "failed", note: "the server never answered" });
-  expect(calls).not.toContain("import:santander-movements");
+  expect(calls).not.toContain("import:santander-movements --wait-for-account");
 });
 
 describe("manual runs skip the preventive guards", () => {

@@ -15,6 +15,7 @@ import {
   type IngestRunUnit,
   type SantanderState,
 } from "nw-tracker-contracts";
+import { brokersWithMailsWaiting } from "../brokers/mailsWaiting.js";
 import { hasPendingGroceryReceipts } from "../grocery/stagedReceipts.js";
 import { resolveCfraserDir, resolveRepoRoot } from "../paths.js";
 import { INGEST_JOB_ENV } from "../serverApi.js";
@@ -151,6 +152,7 @@ export async function runRequestedRun(
             ...shared,
             manual,
             due: new Map(runStartDueAtoms(new Date()).map((d) => [d.atom, d.reason])),
+            brokersWithMailsWaiting,
             recordOutcomes: (outcomes) => recordMailRunOutcomes(outcomes, new Date()),
           })
         : sourcesPollProfile(poll) === "full"

@@ -6,7 +6,7 @@
  * credit has not been imported yet (the daily «últimos movimientos» xlsx only arrives with the
  * nightly daily bank session). Each synthesis is recorded here; when the bank's own listing of
  * the credit shows up, the checking importers skip it as `superseded_by_transfer`
- * (`findMatchingInternalTransferLegId`) and stamp the confirmation — the skip inserts nothing,
+ * (`transferLegAssignment.ts`) and stamp the confirmation — the skip inserts nothing,
  * so the stamp is the only trace that the bank really paid. A row still unconfirmed is overdue only
  * once the destination account's own bank documents answer for the whole posting window
  * (`bankDataCoverage.ts`): the promised wire is then known not to be there, and without the alert

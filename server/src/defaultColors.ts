@@ -1,17 +1,20 @@
 /**
- * The colour a group or an account is created with, from the default palette
- * (`nw-tracker-contracts/defaultPalette`): stored in `color_rgb` by the code that creates the row,
- * and a choice like any other from then on.
+ * The colour a group or an account is created with: stored in `color_rgb` by the code that creates
+ * the row, and a choice like any other from then on. The default palette
+ * (`nw-tracker-contracts/defaultPalette`) colours the groups and says which group an account takes
+ * its hue from.
  *
  * - A group with a palette entry takes it; any other takes a shade of its nearest ancestor's, the
  *   first one no other group has. A node under no entry (a page) gets none.
- * - An account takes a shade of its asset group's nearest entry (its bucket's hue), the first one
- *   no other account of that hue has: the bucket's own colour first, then its shades in order.
+ * - An account takes a shade of its bucket: the group of the palette entry nearest its asset group.
+ *   The base is that group's stored colour, the palette entry when it has none (NULL: the group
+ *   follows its largest member, so it names no hue). The bucket's own colour first, then its shades
+ *   in order, passing over any a sibling already has or comes too close to.
  *
  * No `db` import: a migration hook runs this on the connection it is given.
  */
 import type { Database as DatabaseType } from "better-sqlite3";
-import { defaultPaletteFamilyRgb, paletteShadeRgb } from "nw-tracker-contracts/defaultPalette";
+import { DEFAULT_PALETTE_RGB, defaultPaletteFamilyRgb, defaultPaletteFamilySlug, paletteShadeRgb } from "nw-tracker-contracts/defaultPalette";
 
 /** The colour accounts were created with before the palette; a row left without one still reads as it. */
 export function prettyRgbTripletForAccountId(accountId: number): string {
@@ -69,19 +72,66 @@ export function defaultPortfolioGroupColorRgb(dbi: DatabaseType, slug: string, p
 
 type AccountRow = { id: number; asset_group_id: number; color_rgb: string | null };
 
+/** The cards and loans are coloured as Pasivos groups (`liability_groups`), under other slugs. */
+const LIABILITY_GROUP_OF_PALETTE_SLUG: Readonly<Record<string, string>> = {
+  credit_cards: "liabilities_credit_card",
+  liabilities__credit_card: "liabilities_credit_card",
+  liabilities__mortgage: "liabilities_mortgage",
+};
+
+/** The group an account takes its hue from, and the palette's colour for it. */
+function accountBucket(assetGroups: ReadonlyMap<number, TreeRow>, assetGroupId: number) {
+  const slug = defaultPaletteFamilySlug(slugChain(assetGroups, assetGroupId));
+  const paletteRgb = slug === null ? undefined : DEFAULT_PALETTE_RGB[slug];
+  if (slug === null || paletteRgb === undefined) return null;
+  const liabilityGroup = LIABILITY_GROUP_OF_PALETTE_SLUG[slug];
+  return {
+    table: liabilityGroup === undefined ? ("portfolio_groups" as const) : ("liability_groups" as const),
+    slug: liabilityGroup ?? slug,
+    paletteRgb,
+  };
+}
+
+/** Siblings nearer than this (RGB distance) are not told apart on a chart. */
+const MIN_SIBLING_DISTANCE = 12;
+/** How far down the shade sequence a free one is looked for. */
+const SHADE_SEARCH_LIMIT = 96;
+
+function rgbDistance(a: string, b: string): number {
+  const other = b.split(",").map(Number);
+  return Math.hypot(...a.split(",").map((v, i) => Number(v) - (other[i] ?? 0)));
+}
+
+/**
+ * The first shade of `base` that stands apart from every sibling's colour. A crowded bucket settles
+ * for one nobody has exactly, then repeats: an account is never refused over its colour.
+ */
+function accountShade(base: string, siblings: readonly string[]): string {
+  const shades = Array.from({ length: SHADE_SEARCH_LIMIT }, (_, n) => paletteShadeRgb(base, n));
+  return (
+    shades.find((shade) => siblings.every((other) => rgbDistance(shade, other) > MIN_SIBLING_DISTANCE)) ??
+    shades.find((shade) => !siblings.includes(shade)) ??
+    paletteShadeRgb(base, siblings.length % SHADE_SEARCH_LIMIT)
+  );
+}
+
 function accountColorIn(
+  dbi: DatabaseType,
   assetGroups: ReadonlyMap<number, TreeRow>,
   accounts: readonly AccountRow[],
   account: AccountRow
 ): string | null {
-  const base = defaultPaletteFamilyRgb(slugChain(assetGroups, account.asset_group_id));
-  if (!base) return null;
-  const taken = new Set<string>();
+  const bucket = accountBucket(assetGroups, account.asset_group_id);
+  if (!bucket) return null;
+  const stored = dbi.prepare(`SELECT color_rgb FROM ${bucket.table} WHERE slug = ?`).get(bucket.slug) as
+    | { color_rgb: string | null }
+    | undefined;
+  const siblings: string[] = [];
   for (const other of accounts) {
     if (other.id === account.id || other.color_rgb == null) continue;
-    if (defaultPaletteFamilyRgb(slugChain(assetGroups, other.asset_group_id)) === base) taken.add(other.color_rgb);
+    if (accountBucket(assetGroups, other.asset_group_id)?.slug === bucket.slug) siblings.push(other.color_rgb);
   }
-  return firstFreeShade(base, 0, taken);
+  return accountShade(stored?.color_rgb ?? bucket.paletteRgb, siblings);
 }
 
 /** Stores a new account's colour and returns it. Throws for an account on a tree the palette does not cover. */
@@ -90,7 +140,7 @@ export function assignDefaultAccountColor(dbi: DatabaseType, accountId: number):
   const account = accounts.find((a) => a.id === accountId);
   if (!account) throw new Error(`default colours: no account ${accountId}`);
   const assetGroups = treeById(dbi, "asset_groups");
-  const color = accountColorIn(assetGroups, accounts, account);
+  const color = accountColorIn(dbi, assetGroups, accounts, account);
   if (!color) {
     throw new Error(
       `default colours: account ${accountId} sits under no asset group of the default palette (${slugChain(assetGroups, account.asset_group_id).join(" < ")})`
@@ -137,7 +187,7 @@ export function applyDefaultColorsToUncolouredInstall(dbi: DatabaseType): void {
   for (const a of pending) a.color_rgb = null;
   const setAccount = dbi.prepare(`UPDATE accounts SET color_rgb = ? WHERE id = ?`);
   for (const a of pending) {
-    const color = accountColorIn(assetGroups, accounts, a);
+    const color = accountColorIn(dbi, assetGroups, accounts, a);
     if (!color) continue;
     a.color_rgb = color;
     setAccount.run(color, a.id);

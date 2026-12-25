@@ -40,9 +40,8 @@ import { claimLedgerRows } from "./matching/ledgerClaims.js";
 import { recordSyntheticRetiroTransfer } from "./fintualSyntheticRetiros.js";
 import {
   findSplitBankCredits,
-  findUnpairedBankCredit,
+  matchRetiroCredits,
   promoteSplitCredits,
-  transferDayOfCredit,
   promoteBankCreditToTransfer,
   retiroDestinationAccount,
 } from "./fintualWithdrawalPairing.js";
@@ -50,6 +49,8 @@ import type { BrokerNotification } from "nw-tracker-contracts";
 import { brokerNotificationIsBookable, notificationChileYmd } from "./brokerNotifications.js";
 import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
 import { matchConversionsOnFile, matchDepositsOnFile, matchPartsOnFile, onFileAmbiguousReason, type OnFileVerdict } from "./brokerMoneyOnFile.js";
+import { requireAt } from "./requireAt.js";
+import { recordDepositMailClaim, recordPromotedLine, retiroLineDays, transferDayOfLine } from "./brokerMailTransfers.js";
 import { depositLinesAmbiguousReason, matchDepositCheckingLines, promoteCheckingLineToDeposit, type DepositMailQuery } from "./brokerDepositCheckingLines.js";
 import { syntheticRetiroMovementIdForMessageId } from "./fintualSyntheticRetiros.js";
 import { brokerSymbolForFundName, NEW_STOCK_BUCKET_SLUG, newStockBucketSlug } from "./brokerInstruments.js";
@@ -401,72 +402,54 @@ export function planFintualEmailMovement(
             "the e-mail body does not name a single cuota count — promote it by hand with the retiro's cuotas",
         };
       }
-      const match = findUnpairedBankCredit(bankAccountId, base.amount, base.occurred_on);
-      if (match === "ambiguous") {
-        return {
-          ...base,
-          requires_manual: "several unpaired checking credits match — link it in /panel/mirror-pairs",
-        };
-      }
-      if (!match) {
-        // The bank caps a transfer, so a large retiro arrives as several credits of one day.
-        const parts = findSplitBankCredits(bankAccountId, base.amount, base.occurred_on);
-        if (parts === "ambiguous") {
-          return { ...base, requires_manual: "several groups of unpaired checking credits add up to it — link them in /panel/mirror-pairs" };
-        }
-        if (parts != null) {
-          return {
-            ...base,
-            ...goalLeg,
-            occurred_on: transferDayOfCredit(parts[0]!.occurred_on, base.occurred_on),
-            from_account_id: goalAccountId,
-            to_account_id: bankAccountId,
-            units_delta: event.units,
-            promote_split: parts,
-          };
-        }
-        // The bank's documents answer for every day it could have posted: the credit is not theirs to bring.
-        if (bankDocumentsCover(bankAccountId, base.occurred_on, addDaysIso(base.occurred_on, EMAIL_MATCH_WINDOW_DAYS))) {
-          return { ...base, requires_manual: "the bank's documents of those days list no credit of these pesos — link it in /panel/mirror-pairs" };
-        }
-        // No bank leg yet — the daily «últimos movimientos» xlsx only arrives with the nightly
-        // daily bank session, so a retiro paid in the morning has no credit to promote for
-        // hours and its NAV drop would strand in the day's P/L. The mail alone is stronger
-        // evidence than the generic matchers ever get (exact amount, payment date, goal AND
-        // cuota count), so the transfer is SYNTHESIZED from it, dated the payment day. No
-        // second row can appear later: both checking importers skip a bank credit represented
-        // by a transfer leg (`findMatchingInternalTransferLegId`, signed amount + posting
-        // window) — the same rule that absorbs the nightly re-listing of a PROMOTED credit —
-        // and that skip stamps the confirmation row this synthesis records, plus the bank's
-        // posting day (`movement_bank_postings`) when it lands in the next month.
-        return {
-          ...base,
-          ...goalLeg,
-          from_account_id: goalAccountId,
-          to_account_id: bankAccountId,
-          units_delta: event.units,
-          synthesized: true,
-        };
-      }
-      // The e-mail's payment date is when the money ACTUALLY moved (cuotas sold, cash paid);
-      // the credit's date is the bank's next-workday POSTING date when the wire beat the 14:00
-      // cutoff. Prefer the payment date when the bank date is its posting
-      // (`bankDateMatchesTransferDate`), across a month boundary too: the promotion keeps the
-      // bank date as the transfer's posting day on checking, which the cartola checks read.
-      const useDate = transferDayOfCredit(match.occurred_on, base.occurred_on);
       return {
         ...base,
         ...goalLeg,
-        occurred_on: useDate,
         from_account_id: goalAccountId,
         to_account_id: bankAccountId,
         units_delta: event.units,
-        promote_movement_id: match.id,
+        awaits_credit: true,
       };
     }
     default:
       return { ...base, requires_manual: `no ledger mapping for kind "${event.kind}"` };
   }
+}
+
+/**
+ * The retiros nothing on file stands for yet, held to the bank's credits, one to one across the batch
+ * (`matchRetiroCredits`): the one credit that is it, else the credits of one day that add up to it, else
+ * the transfer is written from the mail alone. The mail states the pesos, the payment day, the goal and the
+ * cuotas, and a retiro paid in the morning has no credit until the nightly bank session, its NAV drop
+ * standing as a loss until then. The bank document that brings the credits decides that transfer
+ * with the same verdict (`transferLegAssignment.ts`).
+ */
+function bookRetiros(planned: readonly FintualPlannedMovement[]): FintualPlannedMovement[] {
+  const awaiting = (p: FintualPlannedMovement) =>
+    p.awaits_credit && p.to_account_id != null ? { account_id: p.to_account_id, amount: p.amount, paid_on: p.occurred_on, from: p.from_account_id ?? p.create_goal_account?.name ?? "" } : null;
+  const verdicts = matchRetiroCredits(planned.map(awaiting));
+  return planned.map((p, i): FintualPlannedMovement => {
+    const q = awaiting(p);
+    if (q == null) return p;
+    const { awaits_credit: _awaits, create_goal_account: createGoal, ...row } = p;
+    const booked = { ...row, ...(createGoal ? { create_goal_account: createGoal } : {}) };
+    const manual = (why: string) => ({ ...row, from_account_id: null, to_account_id: null, units_delta: null, requires_manual: why });
+    const match = verdicts[i];
+    if (match === "ambiguous") return manual("several unpaired checking credits, or another retiro of the same pesos, match — link it in /panel/mirror-pairs");
+    if (match != null) {
+      // The payment day is when the money moved; the credit's date may be the bank's next-workday posting.
+      return { ...booked, occurred_on: transferDayOfLine(match.occurred_on, q.paid_on), promote_movement_id: match.id, retiro_paid_on: q.paid_on };
+    }
+    // The bank caps a transfer, so a large retiro arrives as several credits of one day.
+    const parts = findSplitBankCredits(q.account_id, q.amount, q.paid_on);
+    if (parts === "ambiguous") return manual("several groups of unpaired checking credits add up to it — link them in /panel/mirror-pairs");
+    if (parts != null) return { ...booked, occurred_on: transferDayOfLine(requireAt(parts, 0, "split retiro credits").occurred_on, q.paid_on), promote_split: parts };
+    // The bank's documents answer for every day it could have posted: the credit is not theirs to bring.
+    if (bankDocumentsCover(q.account_id, q.paid_on, addDaysIso(q.paid_on, EMAIL_MATCH_WINDOW_DAYS))) {
+      return manual("the bank's documents of those days list no credit of these pesos — link it in /panel/mirror-pairs");
+    }
+    return { ...booked, synthesized: true };
+  });
 }
 
 /**
@@ -620,7 +603,7 @@ function markFintualDepositsOnFile(planned: readonly FintualPlannedMovement[]): 
 
 function depositQuery(p: FintualPlannedMovement): DepositMailQuery | null {
   if (p.checking_line == null || !isOpen(p)) return null;
-  return { broker: "fintual", message_id: p.source.message_id, occurred_on: p.checking_line.occurred_on, amount: p.amount, checking_account_ids: p.checking_line.account_ids, window_end: p.checking_line.window_end };
+  return { broker: "fintual", message_id: p.source.message_id, occurred_on: p.checking_line.occurred_on, amount: p.amount, checking_account_ids: p.checking_line.account_ids, window_end: p.checking_line.window_end, arrived_in: p.to_account_id ?? p.create_goal_account?.name ?? "" };
 }
 
 /**
@@ -652,32 +635,20 @@ function joinGoalRowsToTheirBalance(planned: readonly FintualPlannedMovement[]):
 }
 
 /**
- * Two rows in one batch that would promote the SAME checking credit cannot both be right: the
- * first rewrites the row into a transfer and the second's UPDATE matches nothing and throws,
- * rolling back the whole batch. Unique message ids per payload remove the duplicated-mail cause;
- * this guards the remaining one — two distinct retiro mails whose only candidate credit is
- * one and the same row — by keeping the first and sending the rest to a human.
+ * A credit that is a part of one retiro and of another, or the whole of another: the ones it is only a part
+ * of are for a person, as when the mails came first (`judgeOverdueRetiros`). Promoted twice, the second
+ * write would throw and roll back the batch.
  */
-function refusePromoteCollisions(
-  planned: readonly FintualPlannedMovement[]
-): FintualPlannedMovement[] {
-  const claimed = new Set<number>();
+function refusePartCollisions(planned: readonly FintualPlannedMovement[]): FintualPlannedMovement[] {
+  const claims = new Map<number, number>();
+  for (const p of planned) {
+    if (!isOpen(p)) continue;
+    for (const id of p.promote_split?.map((c) => c.id) ?? (p.promote_movement_id != null ? [p.promote_movement_id] : [])) claims.set(id, (claims.get(id) ?? 0) + 1);
+  }
   return planned.map((p) => {
-    const promotes = p.promote_split?.map((c) => c.id) ?? (p.promote_movement_id != null ? [p.promote_movement_id] : []);
-    if (promotes.length === 0 || p.duplicate_of != null || p.requires_manual != null) {
-      return p;
-    }
-    const taken = promotes.find((id) => claimed.has(id));
-    if (taken != null) {
-      return {
-        ...p,
-        requires_manual:
-          `checking credit ${taken} is already claimed by another retiro in this ` +
-          "batch — link it in /panel/mirror-pairs",
-      };
-    }
-    for (const id of promotes) claimed.add(id);
-    return p;
+    const shared = isOpen(p) ? p.promote_split?.find((c) => (claims.get(c.id) ?? 0) > 1) : undefined;
+    if (shared == null) return p;
+    return { ...p, requires_manual: `checking credit ${shared.id} may be another retiro's too — link it in /panel/mirror-pairs` };
   });
 }
 
@@ -713,10 +684,10 @@ export type FintualEmailBatchPlan = {
 export function planFintualEmailMails(events: readonly BrokerNotification[]): FintualEmailBatchPlan {
   const fintual = events.filter((e) => brokerNotificationIsBookable(e) && !isFintualGoalMail(e));
   const ordered = [...fintual].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
-  const moves = markFintualTradesOnFile(markFintualDuplicates(planOneRowPerRetiro(ordered)));
+  const moves = markFintualTradesOnFile(markFintualDuplicates(bookRetiros(planOneRowPerRetiro(ordered))));
   // The deposits come after: a wire checking → goal on file is the arrival's row and its investment's too.
   const goals = planFintualGoalMails(events, stoodFor(moves));
-  const planned = refusePromoteCollisions(joinGoalRowsToTheirBalance(matchFintualDepositLines(markFintualDepositsOnFile([...moves, ...goals.rows])))).sort((a, b) =>
+  const planned = refusePartCollisions(joinGoalRowsToTheirBalance(matchFintualDepositLines(markFintualDepositsOnFile([...moves, ...goals.rows])))).sort((a, b) =>
     a.source.occurred_at.localeCompare(b.source.occurred_at)
   );
   // A deposit mail with no amount that found its line is told by it.
@@ -814,6 +785,8 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
           checking_account_id: fromAccountId,
           broker_account_id: toAccountId,
           occurred_on: p.occurred_on,
+          mail_day: p.checking_line.occurred_on,
+          window_end: p.checking_line.window_end,
           units_delta: p.units_delta,
         });
         movement_ids[index] = p.promote_movement_id;
@@ -824,6 +797,8 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
         continue;
       }
       if (p.promote_movement_id != null) {
+        if (p.retiro_paid_on == null) throw new Error(`retiro ${p.source.message_id}: promoted with no payment day`);
+        recordPromotedLine(p.promote_movement_id, { account_id: toAccountId, broker: "fintual", mail_day: p.retiro_paid_on, ...retiroLineDays(p.retiro_paid_on) });
         promoteBankCreditToTransfer(
           p.promote_movement_id,
           fromAccountId,
@@ -858,6 +833,15 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
           p.occurred_on
         );
         resettleOpenBankHistoryGaps([toAccountId], `withdrawal mail:${p.source.message_id}`);
+      }
+      if (p.checking_line != null) {
+        recordDepositMailClaim({
+          broker: "fintual",
+          message_id: p.source.message_id,
+          movement_id: movementId,
+          unlisted: { mail_day: p.checking_line.occurred_on, window_end: p.checking_line.window_end },
+        });
+        resettleOpenBankHistoryGaps([fromAccountId], `deposit mail:${p.source.message_id}`);
       }
     }
   })();
