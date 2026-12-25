@@ -80,7 +80,8 @@ describe.skipIf(!hasQpdf)("the forms a RUT is tried in", () => {
       expect(await write(at, reader(lockedBytes(password))), form).toEqual({ written: true });
       expect(fs.readdirSync(at.path), form).toEqual(["2026-06-15 cartola 1.pdf"]);
     }
-  });
+    // Every form runs qpdf again for each one tried before it: over 5 s on the home server's gate.
+  }, 30_000);
 });
 
 describe.skipIf(!hasQpdf)("a cartola no form opens", () => {
