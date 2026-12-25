@@ -220,6 +220,37 @@ describe("a position with shares of unknown cost", () => {
     });
   });
 
+  it("leaves out the dividends of earlier shares nothing counts, the same money on both grains", () => {
+    withTicker(() => {
+      const normal = normalAccount();
+      const alone = returnsOf([normal], "vitest-units-alone");
+      const dividend = (id: string, days: number, amount: number) =>
+        mail(id, { kind: "dividend", subject: `Dividendo ${TICKER}`, amount, units: null, occurred_at: at(days) });
+      // Two dividends a month apart before the only purchase on file: shares were held then, and no document says how many.
+      send([dividend("d1", 95, 11), dividend("d2", 64, 13), buy("b1", 33, 4, 107)]);
+      const stock = position();
+      expect(valuationIncompleteOf(stock)).toEqual({ account_id: stock, reason: "units_unknown", from_day: ago(95), to_day: null, unknown_cost_units: null });
+      // The 4 shares on file are valued and returned whole.
+      expect(returnExcludedValueShare(stock, ago(5))).toBe(0);
+
+      const both = returnsOf([normal, stock], "vitest-units-both");
+      const own = returnsOf([stock], "vitest-units-own");
+      const sum = (rows: { pl: number | null }[]) => rows.reduce((s, r) => s + (r.pl ?? 0), 0);
+      expect(sum(own.monthly)).not.toBe(0);
+      const byMonth = (r: typeof both) => {
+        const out = new Map<string, number>();
+        for (const p of r.daily) out.set(p.day.slice(0, 7), (out.get(p.day.slice(0, 7)) ?? 0) + (p.pl ?? 0));
+        return out;
+      };
+      const [a, b] = [byMonth(alone), byMonth(both)];
+      // What the position adds to each closed month, on each grain: the days' P/L and the monthly row's.
+      const monthlyOf = (r: typeof both, month: string) => r.monthly.find((m) => m.month.startsWith(month))?.pl ?? 0;
+      const closed = [...b.keys()].filter((m) => m > ago(118).slice(0, 7) && m < TODAY.slice(0, 7));
+      expect(closed.length).toBeGreaterThan(1);
+      for (const m of closed) expect(b.get(m)! - a.get(m)!, m).toBeCloseTo(monthlyOf(both, m) - monthlyOf(alone, m), 2);
+    });
+  });
+
   it("states the return of the shares whose cost is known when the position holds both", () => {
     withTicker(() => {
       // 5 shares bought on file, then 8 sold: 3 more were held. Then 4 bought on file: 4 known, and by hand 2 more unknown.

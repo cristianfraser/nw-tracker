@@ -54,6 +54,15 @@ describe("P/L identity (I6)", () => {
     ).toThrow(/no monthly P\/L/);
   });
 
+  it("reads an empty month as zero while a member is left out of returns whole, and still finds a day that counts it", () => {
+    const monthly = [{ as_of_date: "2098-01-31", nominal_pl: null }];
+    const leftOut = (ymd: string) => ymd === "2098-01-31";
+    expect(comparePlGrains("clp", "g", dailyPlByMonth(days("2098-01", [0, 0])), monthly, "2098-03-01", new Set(), leftOut)).toEqual({ checked: 1, differences: [] });
+    expect(comparePlGrains("clp", "g", dailyPlByMonth(days("2098-01", [0, 50])), monthly, "2098-03-01", new Set(), leftOut).differences).toEqual([
+      { scope: "g", month: "2098-01", daily: 50, monthly: 0 },
+    ]);
+  });
+
   it("finds the two grains equal on the synthetic person, in every core unit", async () => {
     for (const unit of ["clp", "usd", "eur"] as const) {
       const v = await checkPlIdentity(unit);

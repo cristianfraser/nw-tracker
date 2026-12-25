@@ -6410,6 +6410,10 @@
         "cost_unknown": {
           "en": "{{units}} shares have no cost on file: their value counts, their gain cannot be stated. Enter what they cost on its page.",
           "es": "{{units}} acciones no tienen costo registrado: su valor cuenta, su ganancia no se puede calcular. Ingresa lo que costaron en su página."
+        },
+        "units_unknown": {
+          "en": "Dividends on file prove earlier shares and nothing states how many, so those dividends stay out. Enter the shares held before on its page.",
+          "es": "Hay dividendos registrados que prueban acciones anteriores y nada dice cuántas, así que esos dividendos quedan fuera. Ingresa en su página las acciones que tenías antes."
         }
       }
     },
