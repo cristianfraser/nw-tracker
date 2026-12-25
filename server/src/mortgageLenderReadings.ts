@@ -9,7 +9,12 @@
  * They are tried again when a reading arrives, when a property is created and when a cuota is logged
  * by hand, and until then a condition says what is missing (`mortgageLenderConditions.ts`).
  */
-import type { MortgageLenderStatementApplyDetails, MortgageLenderStatementPayload } from "nw-tracker-contracts";
+import type {
+  MortgageHistoryOnFileRequest,
+  MortgageHistoryOnFileResult,
+  MortgageLenderStatementApplyDetails,
+  MortgageLenderStatementPayload,
+} from "nw-tracker-contracts";
 import { lenderMerchantPatternsOfLoan, propertyLoanPairsWithLoan } from "./accountRoles.js";
 import { db } from "./db.js";
 import { DEPTO_LOAN_CURRENCY, DEPTO_PAYMENT_CURRENCY } from "./deptoDividendosLedger.js";
@@ -17,9 +22,16 @@ import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { requestExpenseLinkSync, withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
 import { IngestConflict, IngestRefusal, rolledBack } from "./ingestReceiver.js";
 import { InputError } from "./inputError.js";
-import { loanHasLenderCredit, loanOfLenderCredit, recordLoanLenderCredit } from "./loanLenderCredits.js";
+import { loanAccountIdForLenderOptional, loanHasLenderCredit, loanOfLenderCredit, recordLoanLenderCredit } from "./loanLenderCredits.js";
 import { NO_LOAN_ON_FILE, waitingLenderReadings, type WaitingLenderReading } from "./mortgageLenderConditions.js";
-import { MissingLenderRateError, applyLenderStatementToLoan, openingBalanceOfReading } from "./mortgageLenderStatementApply.js";
+import {
+  MissingLenderRateError,
+  applyLenderStatementToLoan,
+  capitalMissingFromHistory,
+  listsWholeHistory,
+  openingBalanceOfReading,
+} from "./mortgageLenderStatementApply.js";
+import { numericCuota } from "./mortgagePaymentCompute.js";
 import { forgetRolledBackSavepoint } from "./savepointRollback.js";
 
 /** The loans no document has named: created by hand, in the currencies the lender states. */
@@ -57,23 +69,40 @@ function applyAll(loanId: number, readings: readonly WaitingLenderReading[]): At
   return last && agreed ? { details: last } : { reason: "the loan's ledger opens after the lender's last reading" };
 }
 
-/** The balance the lender's figures give before their first cuota; null when none is listed or the UF of its day is not on file. */
-function openingOf(reading: WaitingLenderReading): ReturnType<typeof openingBalanceOfReading> {
+/** The cuotas the portal lists by itself, the last months': what a reading of a longer history is cut to. */
+const RECENT_CUOTAS = 6;
+
+/** The balance to open the loan with, by the lender's figures; empty when they give none or the UF of a day is not on file. */
+function openingAdvice(readings: readonly WaitingLenderReading[]): string {
+  const newest = readings.at(-1)?.payload;
+  if (!newest) return "";
+  const whole = readings.filter((r) => listsWholeHistory(r.payload)).at(-1)?.payload;
+  const takes = "a loan that opens before that day with that balance takes the cuotas from there on.";
   try {
-    return openingBalanceOfReading(reading.payload);
+    const missing = whole ? capitalMissingFromHistory(whole) : null;
+    if (missing === null || missing === 0) {
+      const opening = openingBalanceOfReading(whole && missing === 0 ? whole : recentCuotas(newest));
+      return opening ? ` By the lender's figures the loan owed ${opening.balance_uf} UF before cuota ${opening.cuota}, paid on ${opening.paid_on}: ${takes}` : "";
+    }
+    const opening = openingBalanceOfReading(recentCuotas(newest));
+    return (
+      ` The lender lent ${whole?.credit.original_debt_uf} UF, and its cuotas leave ${missing} UF of what was paid back unexplained: ` +
+      `prepayments, which its portal does not list.` +
+      (opening ? ` If none came after ${opening.paid_on}, the loan owed ${opening.balance_uf} UF before cuota ${opening.cuota}, paid that day: ${takes}` : "")
+    );
   } catch (e) {
-    if (e instanceof MissingLenderRateError) return null;
+    if (e instanceof MissingLenderRateError) return "";
     throw e;
   }
 }
 
+function recentCuotas(payload: MortgageLenderStatementPayload): MortgageLenderStatementPayload {
+  const history = payload.history.filter((h) => h.status === "paid").sort((a, b) => b.cuota - a.cuota);
+  return { ...payload, history: history.slice(0, RECENT_CUOTAS) };
+}
+
 function waitingReason(readings: readonly WaitingLenderReading[], tried: readonly { loanId: number; reason: string }[], several: boolean): string {
-  const newest = readings.at(-1);
-  const opening = newest ? openingOf(newest) : null;
-  const figures = opening
-    ? ` By the lender's figures the loan owed ${opening.balance_uf} UF before cuota ${opening.cuota}, paid on ${opening.paid_on}: ` +
-      `a loan that opens before that day with that balance takes the cuotas from there on.`
-    : "";
+  const figures = openingAdvice(readings);
   if (several) return "The lender's figures fit more than one loan, so they are applied to none.";
   if (tried.length === 0) return NO_LOAN_ON_FILE + figures;
   return `The lender's portal was read, and its figures do not continue the ledger of a loan on file (${tried.map((t) => t.reason).join("; ")}).${figures}`;
@@ -134,4 +163,24 @@ export function applyMortgageLenderStatement(payload: MortgageLenderStatementPay
     requestExpenseLinkSync();
     return "details" in settled ? settled.details : { waiting_for_loan: settled.reason, quote: null, paid: [] };
   })();
+}
+
+/**
+ * Up to when a lender's cuotas are on file (`mortgage_history_on_file`): the last one in the ledger of
+ * the loan that is known to be its; before that, the last one of the readings that wait, once one of
+ * them lists the credit from its first cuota. Null: the whole history is still to be taken.
+ */
+export function mortgageHistoryOnFile({ lender }: MortgageHistoryOnFileRequest): MortgageHistoryOnFileResult {
+  const loanId = loanAccountIdForLenderOptional(lender);
+  const paidOn =
+    loanId != null
+      ? deptoLedgerForLoan(loanId).filter((r) => numericCuota(r.cuota) != null).map((r) => r.occurred_on)
+      : waitingPaidDays(lender);
+  return { paid_through: paidOn.sort().at(-1) ?? null };
+}
+
+function waitingPaidDays(lender: string): string[] {
+  const readings = waitingLenderReadings(lender);
+  if (!readings.some((r) => listsWholeHistory(r.payload))) return [];
+  return readings.flatMap((r) => r.payload.history.flatMap((h) => h.paid_on ?? []));
 }

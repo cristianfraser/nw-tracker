@@ -26,4 +26,9 @@ export type MortgagePaymentInput = {
    * Guarded: a stated value farther than a small tolerance from the derived one throws.
    */
   credito_restante_uf?: number | null;
+  /**
+   * What the lender's own row has in its total and in none of its parts. Only a reading of its
+   * portal states it: it is stored as a declared difference, never put into the principal.
+   */
+  unexplained_clp?: number;
 };

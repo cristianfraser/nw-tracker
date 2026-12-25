@@ -579,6 +579,13 @@ paths:
 - **`mortgage.lender_statement`: MetLife's portal** (`mortgageLenderStatementApply.ts`).
   - **A cuota on file is only cross-checked**, one logged by hand too: any difference is a conflict and nothing is
     written, the quote included. The same day and pesos make it the same cuota, whatever number the person gave it.
+  - The portal lists six months of cuotas until its «Fecha inicio» is set. A first read takes them all, a later one what
+    the server lacks (`mortgage_history_on_file`). **Set that field in one step, never empty it first**: the page then
+    asks for no day and replaces the table with an error.
+  - **The portal lists no prepayment**, so a balance worked back past one is false. Only the original debt tells
+    (`capitalMissingFromHistory`): while the cuotas do not explain it, no balance is worked back to the loan's start.
+  - A month of grace is a paid row of 0 pesos, and a row can be short of its own total: store the lender's parts with
+    `parts_difference_reason`, never the rest in the principal.
   - Only the balance after the last paid cuota is stated. Missing cuotas are written when the ledger's balance before
     them, less the lender's principal, arrives at it; otherwise nothing is. A balance the app worked out is marked
     `loan_payments.balance_derived` (a writer of one calls `markBalanceDerived`), and the lender's replaces it.

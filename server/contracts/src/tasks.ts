@@ -193,3 +193,18 @@ export const bankStatementGapsResultSchema = z
   .strict();
 
 export type BankStatementGapsResult = z.infer<typeof bankStatementGapsResultSchema>;
+
+/**
+ * Up to when a mortgage lender's cuotas are on file (`POST /api/ingest/tasks/mortgage_history_on_file`,
+ * server `mortgageLenderReadings.ts`): a portal lists only the last months by itself, so a feeder
+ * signed in to it asks what it still has to take. Null: nothing yet, take the whole history.
+ */
+export const MORTGAGE_HISTORY_ON_FILE_TASK = "mortgage_history_on_file";
+
+export const mortgageHistoryOnFileRequestSchema = z.object({ lender: z.string().regex(/^[a-z][a-z0-9_]*$/) }).strict();
+
+export type MortgageHistoryOnFileRequest = z.infer<typeof mortgageHistoryOnFileRequestSchema>;
+
+export const mortgageHistoryOnFileResultSchema = z.object({ paid_through: z.iso.date().nullable() }).strict();
+
+export type MortgageHistoryOnFileResult = z.infer<typeof mortgageHistoryOnFileResultSchema>;
