@@ -37,6 +37,7 @@ import { equityBrokerHoldings } from "./equityBrokerHoldings.js";
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
 import { reportPositionOpenings } from "./positionOpeningCondition.js";
 import { positionsWithOpeningAtCash, recordBrokerStatedUnits } from "./positionOpeningHoldings.js";
+import { unitsText } from "./unitsText.js";
 
 /** The notification a symbol whose shares stay off the app raises. */
 export const BROKER_HOLDING_DIFFERS_TITLE = "Broker shares differ from the app";
@@ -54,9 +55,7 @@ export const HOLDING_SHARES_EPS = 1e-6;
 
 const round9 = (n: number): number => Math.round(n * 1e9) / 1e9;
 
-function formatShares(n: number): string {
-  return round9(n).toFixed(9).replace(/0+$/, "").replace(/\.$/, "");
-}
+const formatShares = (n: number): string => unitsText(round9(n), 9);
 
 /** broker ÷ app when it is a whole ratio (2, 3, …) or its inverse (1/2, …), else null: a split not recorded? */
 export function splitRatioHint(brokerShares: number, appUnits: number): number | null {
