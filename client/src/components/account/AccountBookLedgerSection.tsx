@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import type { BookLedgerEditSchema } from "../../accountBookLedgerEdit";
 import { AccountBookMovementsForm } from "./AccountBookMovementsForm";
 import { AccountBookValuationForm } from "./AccountBookValuationForm";
 import styles from "../../pages/AccountDetailPage.module.css";
@@ -7,9 +8,10 @@ import { PageGridTile } from "../layout/PageGridTile";
 
 type Props = {
   accountId: number;
+  schema: BookLedgerEditSchema;
 };
 
-export function AccountBookLedgerSection({ accountId }: Props) {
+export function AccountBookLedgerSection({ accountId, schema }: Props) {
   const { t } = useTranslation();
 
   return (
@@ -21,6 +23,7 @@ export function AccountBookLedgerSection({ accountId }: Props) {
       />
       <AccountBookMovementsForm
         accountId={accountId}
+        interestParts={schema.movements.interest_parts}
       />
     </PageGridTile>
   );

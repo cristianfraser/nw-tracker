@@ -2,6 +2,7 @@
  * The /tax-return page payload: the local F22 for one año tributario as ordered rows (the client
  * only labels and formats them), plus the detail behind the draft's additions.
  */
+import { bankInterestNotEstimated } from "./bankInterest.js";
 import { fundGoalsNotEstimated } from "./estimates.js";
 import { chileWallClockNow } from "../chileDate.js";
 import { buildPayslipChecks, payrollWithholdingMonths, payrollWithholdingYear } from "../payslipChecks.js";
@@ -279,7 +280,8 @@ function payrollWithholdingYearSettlement(d: ReturnType<typeof buildF22Draft>) {
 }
 
 export function buildF22Payload(taxYear: number) {
-  const d = buildF22Draft(taxYear);
+  const todayYmd = chileWallClockNow().ymd;
+  const d = buildF22Draft(taxYear, todayYmd);
   const accountNames = accountNamesById();
   const accountName = (id: number) => {
     const name = accountNames.get(id);
@@ -432,6 +434,7 @@ export function buildF22Payload(taxYear: number) {
     dividends_gross_clp: dividendRows.reduce((a, x) => a + (x.gross_clp ?? 0), 0),
     dividends_pending: dividendRows.filter((x) => x.gross_usd == null).length,
     funds_not_estimated: fundGoalsNotEstimated(d.incomeYear).map((g) => ({ account_id: g.accountId, name: g.accountName, first_day: g.firstDay })),
+    bank_interest_not_estimated: bankInterestNotEstimated(d.taxYear, d.incomeYear, d.residency.residentWindow, todayYmd),
     loss_offset: {
       parts: d.lossOffset.parts.map((x) => ({ source: x.source, gain_clp: x.gainClp, loss_clp: x.lossClp })),
       items: lossOffsetItems(d),

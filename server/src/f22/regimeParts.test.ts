@@ -78,6 +78,7 @@ function resident(blocks: F22WindowBlocks, informed: Record<number, number>, ext
   return residentPart({
     taxYear: TAX_YEAR,
     incomeYear: YEAR,
+    todayYmd: `${YEAR + 1}-06-01`,
     split: false,
     residentWindow: blocks.window,
     blocks,

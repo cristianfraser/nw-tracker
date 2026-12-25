@@ -29,6 +29,7 @@ import type { F22Codes } from "../f22/types.js";
 import { mortgageInterestForYear } from "../f22/estimates.js";
 import { buildF1040Draft } from "../us1040/draft.js";
 import { linkF1040Settlement, recordFiledF1040 } from "../us1040/filed.js";
+import { depositRealInterest, updatedToDecember, type BySign } from "../f22/bankInterest.js";
 import { payrollTaxYear } from "../f22/salary.js";
 import { upsertMovementDividendDetail } from "../movementDividendDetails.js";
 import { usRetirementAccountIds } from "../usRetirementAccounts.js";
@@ -101,22 +102,13 @@ function writeDividendDetails(): void {
   }
 }
 
-/**
- * The real interest of the term deposits that matured in `incomeYear` (art. 41 bis): the interest
- * less the UF's move on the principal over each deposit, split as DJ 1890 reports it.
- */
-export function termDepositRealInterest(ledger: Ledger, incomeYear: number): { positive: number; negative: number; deposits: number } {
-  let positive = 0;
-  let negative = 0;
-  let deposits = 0;
-  for (const t of ledger.termDeposits) {
-    if (!t.paid || !t.maturity.startsWith(`${incomeYear}-`)) continue;
-    const real = t.payout - t.principal - t.principal * (ufOn(t.maturity) / ufOn(t.open) - 1);
-    if (real >= 0) positive += real;
-    else negative -= real;
-    deposits += 1;
-  }
-  return { positive: Math.round(positive), negative: Math.round(negative), deposits };
+/** The real interest of the term deposits that matured in `incomeYear`, as their bank reports it in DJ 1890. */
+export function termDepositRealInterest(ledger: Ledger, incomeYear: number): BySign & { deposits: number } {
+  const paid = ledger.termDeposits
+    .filter((t) => t.paid && t.maturity.startsWith(`${incomeYear}-`))
+    .map((t) => ({ start_on: t.open, end_on: t.maturity, principal: t.principal, payout: t.payout }));
+  const items = paid.map((p) => ({ informant: "bank", paid_on: p.end_on, real: depositRealInterest(p) }));
+  return { ...(items.length > 0 ? updatedToDecember(items, incomeYear) : { positive: 0, negative: 0 }), deposits: items.length };
 }
 
 /** The income years whose April settlement the simulation reached (the month loop got to April). */
@@ -159,6 +151,7 @@ function writeInformedDjs(ledger: Ledger, today: Ymd): void {
     const dap = termDepositRealInterest(ledger, y);
     if (dap.deposits > 0) {
       const file = `demo/DJ_1890_${taxYear}.xlsx`;
+      ins.run(taxYear, 1890, "A: Cantidad de Informantes", "1", file);
       ins.run(taxYear, 1890, "B: Intereses Reales / Positivo", chileanInteger(dap.positive), file);
       ins.run(taxYear, 1890, "C: Intereses Reales / Negativo", chileanInteger(dap.negative), file);
     }

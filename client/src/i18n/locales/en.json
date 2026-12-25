@@ -1748,6 +1748,12 @@
       "invalid": "Each row needs a date (YYYY-MM-DD), a CLP amount, units, and a counterpart account."
     },
     "bookLedger": {
+      "interestPart": {
+        "label": "What it is",
+        "contribution": "Money put in",
+        "interest": "Interest",
+        "inflation_adjustment": "Inflation adjustment"
+      },
       "sectionTitle": "Valuation and flows (manual)",
       "sectionHint": "Valuation = balance on a date. Flow = a CLP contribution or withdrawal. Positive amount = inflow; negative = withdrawal.",
       "valuationTitle": "Add valuation",
@@ -4399,8 +4405,16 @@
     "taxYearLabel": "Tax year",
     "taxYearOption": "AT{{year}} (income {{income}})",
     "estimatedTitle": "Estimated from the ledger until the third party reports it",
-    "estimatedNote": "≈ estimated from the ledger: fund redemptions (FIFO, IPC-reajustado cost) and mortgage interest. They are replaced by the DJs third parties file in March.",
+    "estimatedNote": "≈ estimated from the ledger: fund redemptions (FIFO, IPC-reajustado cost), mortgage interest and the real interest of term deposits and savings accounts. They are replaced by the DJs third parties file in March.",
     "fundsNotEstimated": "Not in the fund-redemption estimate until the goal is declared (known only from its mails, with no fund or cuotas on file):",
+    "bankInterestNotEstimated": {
+      "title": "Not in the bank-interest estimate:",
+      "payout": "a term deposit from {{from}} with no payout on file",
+      "renewals": "a term deposit's renewals from {{from}} to {{to}}, which no document states",
+      "unmatched": "a term-deposit row of {{from}} that fits no deposit",
+      "currency": "interest of {{from}} in another currency than pesos",
+      "unmarked": "a savings credit of {{from}} not marked as interest or as inflation adjustment"
+    },
     "lossOffset": {
       "title": "Loss offset",
       "summaryUnused": "loss left unused",

@@ -6,7 +6,7 @@ describe("supportsBookLedgerEdit", () => {
     expect(
       supportsBookLedgerEdit({
         valuations: true,
-        movements: { units_delta: "optional" },
+        movements: { units_delta: "optional", interest_parts: false },
       })
     ).toBe(true);
   });

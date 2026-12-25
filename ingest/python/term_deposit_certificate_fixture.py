@@ -4,7 +4,7 @@ upright pages and the monthly summary on a page printed upside down. Every value
 from __future__ import annotations
 
 from pathlib import Path
-from typing import List, Sequence, Tuple
+from typing import List, Mapping, Sequence, Tuple
 
 WIDTH, HEIGHT = 612.0, 792.0
 SIZE = 6.0
@@ -18,6 +18,13 @@ RENEWED: List[Row] = [
 COLUMN_X = (48, 65, 126, 183, 271, 356, 441, 532, 559)
 # The summary's columns as the reader sees them, once the page is turned: positive and negative by turns.
 SUMMARY_X = (86, 120, 146, 179, 205, 239, 353, 387, 424, 465, 498, 538)
+FACTOR_X = 324
+MONTHS = ("Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre")
+# Two periods of one month round together: 333 and 333 at 1,007 are 671, and each alone 335.
+TWO_IN_A_MONTH: List[Row] = [
+    ("$", "099900000001", "02/10/2023", "02/11/2023", "1.000.000,00", "1.005.000,00", "5.000,00", "333", "03"),
+    ("$", "099900000002", "03/10/2023", "03/11/2023", "1.000.000,00", "1.005.000,00", "5.000,00", "333", "03"),
+]
 
 
 def write_certificate(
@@ -30,6 +37,10 @@ def write_certificate(
     total: str = "500",
     positive: str = "1.200",
     negative: str = "700",
+    adjusted_positive: str = "1.208",
+    adjusted_negative: str = "700",
+    factors: Mapping[int, str] = {11: "1,007"},
+    months: Mapping[int, Mapping[int, str]] = {11: {0: "1.200", 6: "1.208"}, 12: {1: "700", 7: "700"}},
     rows_per_page: int = 40,
 ) -> Path:
     import fitz  # type: ignore
@@ -67,10 +78,14 @@ def write_certificate(
     turned(147, 95, "CUADRO RESUMEN DE INTERESES U OTRAS RENTAS")
     for i, x in enumerate(SUMMARY_X):
         turned(x, 222, "NEGATIVO" if i % 2 else "POSITIVO")
-    turned(43, 240, "Enero")
-    turned(SUMMARY_X[0], 241, "300")
+    for m, name in enumerate(MONTHS, start=1):
+        y = 228 + m * 12
+        turned(43, y, name)
+        turned(FACTOR_X, y, factors.get(m, "1,000"))
+        for i, value in months.get(m, {}).items():
+            turned(SUMMARY_X[i] + 4, y, value)
     turned(43, 404, "TOTALES")
-    for i, value in ((0, positive), (1, negative), (6, positive), (7, negative)):
+    for i, value in ((0, positive), (1, negative), (6, adjusted_positive), (7, adjusted_negative)):
         turned(SUMMARY_X[i] + 4, 404, value)
     doc.save(str(path))
     doc.close()

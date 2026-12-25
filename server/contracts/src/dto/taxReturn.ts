@@ -435,6 +435,16 @@ export type TaxReturnResponse = {
    * cuotas are on file, so the fund-redemption estimate leaves them out until they are declared.
    */
   funds_not_estimated: { account_id: number; name: string; first_day: string }[];
+  /**
+   * Interest the ledger cannot state while the banks' report (DJ 1890) is not on file, so the
+   * estimate leaves it out. `deposit_number` is null for a row of the account that names none.
+   */
+  bank_interest_not_estimated: {
+    reason: "payout" | "renewals" | "unmatched" | "currency" | "unmarked";
+    deposit_number: string | null;
+    from: string;
+    to: string | null;
+  }[];
   loss_offset: TaxReturnLossOffset;
   /** Foreign share sales netted among themselves: a loss offsets nothing else. */
   foreign_share_offset: TaxReturnOffsetBalance;

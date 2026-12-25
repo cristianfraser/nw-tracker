@@ -5,6 +5,8 @@
  */
 import type { MovementCreateBody } from "nw-tracker-contracts/requests/movements";
 import { accountRowForId } from "./accountRowForMovement.js";
+import { accountBucketKindSlug } from "./accountBucket.js";
+import { SAVINGS_EARNINGS_FLOW_KIND } from "./cashAccountInterest.js";
 import { isCheckingLedgerAnchorNote } from "./checkingCartolaBalances.js";
 import { guardCheckingLedgerWrite, type CheckingLedgerDrift } from "./checkingLedgerWriteGuard.js";
 import { supersedeImportedCheckingRowsForTransfer } from "./checkingTransferLegReconcile.js";
@@ -13,6 +15,7 @@ import { cryptoEquityTickerForAccount } from "./cryptoValuation.js";
 import { db } from "./db.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { InputError } from "./inputError.js";
+import { HOUSING_SAVINGS_KIND, insertSavingsCredit, interestPartOfInput } from "./interestParts.js";
 import { validateMovementCreate } from "./movementUnitsPolicy.js";
 import { insertMovement } from "./movementWrites.js";
 
@@ -47,6 +50,10 @@ export function createMovementForAccount(accountId: number, input: MovementCreat
   if (!account) return { ok: false, status: 404, error: "Account not found." };
   const validated = validateMovementCreate(account, input, accountId);
   if (!validated.ok) return { ok: false, status: validated.status, error: validated.error };
+  const part = interestPartOfInput(input.interest_part);
+  if (part && (validated.mode !== "standard" || accountBucketKindSlug(account.bucket_slug) !== HOUSING_SAVINGS_KIND)) {
+    throw new InputError("interest_part is for a housing savings account's own credit, with no other account");
+  }
   const write = (v: { occurred_on: string; flow_kind?: string | null; amount: number; currency: string; units_delta: number | null }): MovementCreateWrite => ({
     account_id: accountId,
     occurred_on: v.occurred_on,
@@ -122,6 +129,10 @@ export function createMovementForAccount(accountId: number, input: MovementCreat
     return { ok: true, id, write: write(validated), body: { id, units_delta: validated.units_delta, flow_kind: validated.flow_kind, ...(crypto_kind ? { crypto_kind } : {}) } };
   }
   const { amount, currency, occurred_on, note, units_delta } = validated;
+  if (part) {
+    const id = insertSavingsCredit({ accountId, amount, currency, occurredOn: occurred_on, note }, part);
+    return { ok: true, id, write: write({ ...validated, flow_kind: SAVINGS_EARNINGS_FLOW_KIND }), body: { id, units_delta, interest_part: part } };
+  }
   const insert = () => insertMovement({ accountId, amount, currency, occurredOn: occurred_on, note, unitsDelta: units_delta });
   // The anchor row itself is not judged against the anchor; any other movement on a cash cartola
   // account is refused when it changes a balance a cartola on file states.

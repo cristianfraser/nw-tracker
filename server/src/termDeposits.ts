@@ -24,6 +24,12 @@
  *   bank states. Renewals no document states are one line: their periods are not invented.
  * - **Rows this module does not own are never touched.** A deposit whose first day is on or before
  *   the account's last such row is taken as already entered there (`covered`) and is not booked.
+ * - **The part of a covered deposit before the account's first row for it is booked** (`leads`): when
+ *   a row this module does not own puts in, on a day a document names, just what the deposit had
+ *   reached by then, the periods before that day are missing. They are booked as a deposit of their
+ *   own that is paid out into that row the same day, so no later balance changes and what was put in
+ *   becomes the first principal. A checking debit of that size pays it; with none on file the
+ *   principal row is an opening balance (`opening_balance`), and the settlement names it.
  */
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import type { TermDepositCertificateApplied, TermDepositCertificatePayload, TermDepositReceiptPayload, TermDepositSettlement } from "nw-tracker-contracts";
@@ -32,7 +38,7 @@ import { TERM_DEPOSIT_ACCOUNT_IMPORT_KEY } from "./accountIdentityKeys.js";
 import { TERM_DEPOSIT_KIND } from "./accountProfile.js";
 import { SAVINGS_EARNINGS_FLOW_KIND } from "./cashAccountInterest.js";
 import { dapReferenceFromDescription } from "./checkingDescriptionPredicates.js";
-import { loadMovementBalanceCashCredits } from "./checkingCartolaLoaders.js";
+import { loadAllCheckingWithdrawals, loadMovementBalanceCashCredits } from "./checkingCartolaLoaders.js";
 import { db } from "./db.js";
 import { isHomeCurrency, toMinorIn } from "./displayUnits.js";
 import { createImportedAccount } from "./importedAccounts.js";
@@ -42,7 +48,8 @@ import { isChileBusinessDay, nextChileBusinessDayYmd } from "./marketHolidays.js
 import { minorAmountSql } from "./moneySql.js";
 import { MOVEMENT_AMOUNT_COLUMNS_SQL, type MovementAmountFields } from "./movementAmounts.js";
 import { signedClpDeltaForAccountMovement } from "./movementTransfer.js";
-import { deleteMovements, insertMovement, movementWrite, restateMovementAmount } from "./movementWrites.js";
+import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
+import { deleteMovements, insertMovement, movementWrite, restateMovementAmount, restateMovementUnits } from "./movementWrites.js";
 
 /** What one receipt states, in pesos. */
 export type TermDepositStatement = { principal: number; payout: number; start_on: string; end_on: string; renewable: boolean };
@@ -67,10 +74,10 @@ function conflict(number: string, message: string): never {
 }
 
 /** Periods of one deposit differ by a few days: each ends on a bank day. */
-const RENEWAL_LENGTH_SLACK_DAYS = 7;
+export const RENEWAL_LENGTH_SLACK_DAYS = 7;
 
 /** The day a deposit that ends on `day` is paid or renewed. */
-function bankDayFrom(day: string): string {
+export function bankDayFrom(day: string): string {
   if (isChileBusinessDay(day)) return day;
   const next = nextChileBusinessDayYmd(day);
   if (!next) throw new Error(`term deposits: no bank day after ${day}`);
@@ -183,7 +190,7 @@ export function termDepositSchedule(number: string, facts: TermDepositFacts, tod
   };
 }
 
-const dayNumber = (ymd: string): number => Date.parse(`${ymd}T00:00:00Z`) / 86_400_000;
+export const dayNumber = (ymd: string): number => Date.parse(`${ymd}T00:00:00Z`) / 86_400_000;
 
 /** What the deposit is worth at the end of `day`: 0 before it opens and from the day it is paid out. */
 export function termDepositValueOn(s: TermDepositSchedule, day: string): number {
@@ -238,8 +245,10 @@ type PeriodRow = TermDepositPeriod & { bank: string; deposit_number: string; cur
 const PERIOD_COLUMNS = `bank, deposit_number, currency, ${minorAmountSql("principal_minor", "currency")} AS principal,
   ${minorAmountSql("payout_minor", "currency")} AS payout, start_on, end_on`;
 
+type StoredDeposit = { number: string; bank: string } & Omit<TermDepositFacts, "credit">;
+
 /** Everything the bank's documents state of its deposits, by `<bank>|<number>`. */
-function storedDeposits(): Map<string, { number: string; bank: string } & Omit<TermDepositFacts, "credit">> {
+function storedDeposits(): Map<string, StoredDeposit> {
   const years = new Map<string, Set<number>>();
   for (const c of db.prepare(`SELECT DISTINCT bank, year FROM term_deposit_certificates`).all() as { bank: string; year: number }[]) {
     years.set(c.bank, (years.get(c.bank) ?? new Set()).add(c.year));
@@ -263,15 +272,50 @@ function storedDeposits(): Map<string, { number: string; bank: string } & Omit<T
 /** Derives the deposit account from every stored document, through `today`; writes only what changed. */
 export function settleTermDeposits(today: string): TermDepositSettlement {
   const deposits = storedDeposits();
-  if (deposits.size === 0) return { account_id: findTermDepositAccount(), rows_changed: 0, covered: [], awaiting_payout: [] };
+  if (deposits.size === 0) return { account_id: findTermDepositAccount(), rows_changed: 0, covered: [], awaiting_payout: [], added_before: [] };
   return movementWrite(() => db.transaction(() => settleStored(deposits, today))());
 }
 
-function settleStored(deposits: ReturnType<typeof storedDeposits>, today: string): TermDepositSettlement {
-  const accountId =
-    findTermDepositAccount() ??
-    createImportedAccount({ assetGroupSlug: "cash_eqs__dap", name: "Depósito a plazo", importKey: TERM_DEPOSIT_ACCOUNT_IMPORT_KEY });
+/** A deposit the ledger books from the documents. A lead is paid out into the row the account already had. */
+export type PlannedDeposit = StoredDeposit & { key: string; schedule: TermDepositSchedule };
+/** A row on the deposit account that no document derived. */
+export type HandDepositRow = { id: number; on: string; delta: number; interest: boolean };
+type OwnedRow = { id: number; amount: number; occurred_on: string; flow_kind: string | null };
 
+export type TermDepositPlan = {
+  owned: Map<string, OwnedRow>;
+  others: HandDepositRow[];
+  covered: string[];
+  booked: PlannedDeposit[];
+  leads: PlannedDeposit[];
+  /** Every certified period, and the banks any document names. */
+  certified: (TermDepositPeriod & { bank: string })[];
+  banks: string[];
+};
+
+/** The periods of `d` before the account's own first row for it (see the header), or null when none is missing. */
+function leadOf(key: string, d: StoredDeposit, others: readonly HandDepositRow[], taken: Set<number>, today: string): PlannedDeposit | null {
+  const periods = d.periods ?? [];
+  const last = periods.at(-1);
+  const reached = [...periods.map((p) => ({ on: p.start_on, amount: p.principal })), ...(last ? [{ on: last.end_on, amount: last.payout }] : [])];
+  for (const at of reached) {
+    const same = others.filter((o) => o.on === at.on && !o.interest && o.delta === at.amount);
+    if (same.length === 0) continue;
+    // The account pays the same amount out that day too: it already has the deposit's earlier life.
+    if (others.some((o) => o.on === at.on && o.delta === -at.amount)) return null;
+    const before = periods.filter((p) => p.end_on <= at.on);
+    if (before.length === 0 && !(d.opened && bankDayFrom(d.opened.start_on) < at.on)) return null;
+    const row = same.find((o) => !taken.has(o.id));
+    if (!row) conflict(d.number, `another deposit also reached ${at.amount} on ${at.on}, and the account has one row for both`);
+    taken.add(row.id);
+    const facts: StoredDeposit = { number: d.number, bank: d.bank, opened: d.opened, periods: before };
+    return { ...facts, key, schedule: termDepositSchedule(d.number, { ...facts, credit: { occurred_on: at.on, amount: at.amount } }, today) };
+  }
+  return null;
+}
+
+/** What the account's rows are to be: which documents it books, and which its own rows already hold. */
+function planDeposits(deposits: ReadonlyMap<string, StoredDeposit>, accountId: number, today: string): TermDepositPlan {
   const movements = db
     .prepare(
       `SELECT m.id, m.account_id, m.from_account_id, m.to_account_id, m.occurred_on, m.note, m.units_delta, m.flow_kind,
@@ -280,35 +324,83 @@ function settleStored(deposits: ReturnType<typeof storedDeposits>, today: string
     )
     .all({ a: accountId }) as DepositMovement[];
   const owned = new Map(movements.flatMap((m) => (m.owned_key ? [[m.owned_key, m] as const] : [])));
-  const others = movements.filter((m) => !m.owned_key).map((m) => ({ on: m.occurred_on, delta: signedClpDeltaForAccountMovement(m, accountId) }));
+  const others = movements
+    .filter((m) => !m.owned_key)
+    .map((m) => ({ id: m.id, on: m.occurred_on, delta: signedClpDeltaForAccountMovement(m, accountId), interest: m.flow_kind === SAVINGS_EARNINGS_FLOW_KIND }));
   const lastOther = others.at(-1)?.on ?? null;
 
   const credits = new Map<string, TermDepositCredit>();
-  for (const c of loadMovementBalanceCashCredits()) {
+  for (const c of deposits.size > 0 ? loadMovementBalanceCashCredits() : []) {
     const number = dapReferenceFromDescription(c.description);
     if (!number) continue;
     if (credits.has(number)) conflict(number, `two checking credits name it (${credits.get(number)!.occurred_on}, ${c.occurred_on})`);
     credits.set(number, { occurred_on: c.occurred_on, amount: c.amount_clp });
   }
 
-  const covered: string[] = [];
-  const awaiting: string[] = [];
-  const booked: TermDepositSchedule[] = [];
-  const wanted = new Map<string, { bank: string; number: string; part: Part; on: string; amount: number }>();
+  const plan: TermDepositPlan = {
+    owned,
+    others,
+    covered: [],
+    booked: [],
+    leads: [],
+    certified: [...deposits.values()].flatMap((d) => (d.periods ?? []).map((p) => ({ ...p, bank: d.bank }))),
+    banks: [...new Set([...deposits.values()].map((d) => d.bank))],
+  };
+  const taken = new Set<number>();
   for (const [key, d] of deposits) {
     const s = termDepositSchedule(d.number, { ...d, credit: credits.get(d.number) }, today);
-    if (lastOther != null && s.opened_on <= lastOther && !owned.has(`${key}|principal`)) {
-      covered.push(d.number);
-      continue;
-    }
-    booked.push(s);
-    if (s.awaiting_payout) awaiting.push(d.number);
-    const want = (part: Part, on: string, amount: number) => wanted.set(`${key}|${part}`, { bank: d.bank, number: d.number, part, on, amount });
-    if (s.opened_on <= today) want("principal", s.opened_on, s.principal);
-    if (s.closed) {
-      if (s.closed.amount !== s.principal) want("interest", s.closed.on, s.closed.amount - s.principal);
-      want("payout", s.closed.on, -s.closed.amount);
-    }
+    const lead = leadOf(key, d, others, taken, today);
+    if (lead) plan.leads.push(lead);
+    else if (lastOther != null && s.opened_on <= lastOther && !owned.has(`${key}|principal`)) plan.covered.push(d.number);
+    else plan.booked.push({ ...d, key, schedule: s });
+  }
+  return plan;
+}
+
+/** The deposit account's plan as of `today`, for its readers; null when there is no such account. */
+export function termDepositPlan(today: string): TermDepositPlan | null {
+  const accountId = findTermDepositAccount();
+  return accountId == null ? null : planDeposits(storedDeposits(), accountId, today);
+}
+
+/** How far a deposit's checking debit may be from its first day. */
+const OPENING_DEBIT_DAYS = 5;
+
+/** The day of the checking debit that paid `principal` into a deposit of `day`, or null. */
+function openingDebitDay(day: string, principal: number): string | null {
+  const near = loadAllCheckingWithdrawals()
+    .filter((w) => Math.abs(w.amount_clp) === principal && Math.abs(dayNumber(w.occurred_on) - dayNumber(day)) <= OPENING_DEBIT_DAYS)
+    .sort((a, b) => Math.abs(dayNumber(a.occurred_on) - dayNumber(day)) - Math.abs(dayNumber(b.occurred_on) - dayNumber(day)));
+  return near[0]?.occurred_on ?? null;
+}
+
+function settleStored(deposits: ReturnType<typeof storedDeposits>, today: string): TermDepositSettlement {
+  const accountId =
+    findTermDepositAccount() ??
+    createImportedAccount({ assetGroupSlug: "cash_eqs__dap", name: "Depósito a plazo", importKey: TERM_DEPOSIT_ACCOUNT_IMPORT_KEY });
+  const { owned, others, covered, booked, leads } = planDeposits(deposits, accountId, today);
+
+  const wanted = new Map<string, { bank: string; number: string; part: Part; on: string; amount: number; flowKind: string | null }>();
+  const want = (d: PlannedDeposit, part: Part, on: string, amount: number, flowKind: string | null) =>
+    wanted.set(`${d.key}|${part}`, { bank: d.bank, number: d.number, part, on, amount, flowKind });
+  const addedBefore: TermDepositSettlement["added_before"] = [];
+  const bookEnd = (d: PlannedDeposit) => {
+    const { closed, principal } = d.schedule;
+    if (!closed) return;
+    if (closed.amount !== principal) want(d, "interest", closed.on, closed.amount - principal, SAVINGS_EARNINGS_FLOW_KIND);
+    want(d, "payout", closed.on, -closed.amount, null);
+  };
+  for (const d of booked) {
+    if (d.schedule.opened_on <= today) want(d, "principal", d.schedule.opened_on, d.schedule.principal, null);
+    bookEnd(d);
+  }
+  for (const d of leads) {
+    const { opened_on, principal, closed } = d.schedule;
+    if (!closed) throw new Error(`term deposit ${d.number}: the account's own row for it is after ${today}`);
+    const paidOn = openingDebitDay(opened_on, principal);
+    want(d, "principal", opened_on, principal, paidOn == null ? FLOW_KIND_OPENING_BALANCE : null);
+    bookEnd(d);
+    addedBefore.push({ deposit_number: d.number, from: opened_on, to: closed.on, paid_on: paidOn });
   }
 
   let changed = deleteMovements([...owned].filter(([key]) => !wanted.has(key)).map(([, m]) => m.id));
@@ -317,24 +409,47 @@ function settleStored(deposits: ReturnType<typeof storedDeposits>, today: string
     const note = `import:dap|${PART_NOTE[w.part]}|doc=${w.number}`;
     const stored = owned.get(key);
     if (stored) {
-      if (stored.amount === w.amount && stored.occurred_on === w.on) continue;
+      if (stored.amount === w.amount && stored.occurred_on === w.on && stored.flow_kind === w.flowKind) continue;
       restateMovementAmount(stored.id, { amount: w.amount, currency: "clp", occurredOn: w.on, note });
+      if (stored.flow_kind !== w.flowKind) restateMovementUnits(stored.id, { amount: w.amount, unitsDelta: null, flowKind: w.flowKind, note });
     } else {
-      const id = insertMovement({
-        accountId,
-        amount: w.amount,
-        currency: "clp",
-        occurredOn: w.on,
-        note,
-        flowKind: w.part === "interest" ? SAVINGS_EARNINGS_FLOW_KIND : null,
-      });
+      const id = insertMovement({ accountId, amount: w.amount, currency: "clp", occurredOn: w.on, note, flowKind: w.flowKind });
       own.run(id, w.bank, w.number, w.part);
     }
     changed++;
   }
 
-  writeMarks(accountId, booked, others, today);
-  return { account_id: accountId, rows_changed: changed, covered, awaiting_payout: awaiting };
+  const balances = others.map((o) => ({ on: o.on, delta: o.delta }));
+  writeLeadMarks(accountId, leads.map((d) => d.schedule), balances);
+  writeMarks(accountId, booked.map((d) => d.schedule), balances, today);
+  return {
+    account_id: accountId,
+    rows_changed: changed,
+    covered,
+    awaiting_payout: booked.filter((d) => d.schedule.awaiting_payout).map((d) => d.number),
+    added_before: addedBefore,
+  };
+}
+
+const PUT_MARK = `INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, ?, ?, 'clp')
+     ON CONFLICT (account_id, as_of_date) DO UPDATE SET value = excluded.value, currency = excluded.currency`;
+
+/**
+ * The marks of the days before the account's own rows for a deposit: each bank day of the lead, and
+ * each day in it already marked. From its last day on the account's marks stand.
+ */
+function writeLeadMarks(accountId: number, leads: readonly TermDepositSchedule[], others: readonly { on: string; delta: number }[]): void {
+  const put = db.prepare(PUT_MARK);
+  const markOn = db.prepare(`SELECT value, currency FROM valuations WHERE account_id = ? AND as_of_date = ?`);
+  const days = new Set<string>();
+  for (const s of leads) for (let day = s.opened_on; s.closed && day < s.closed.on; day = addDaysIso(day, 1)) days.add(day);
+  for (const day of days) {
+    const mark = markOn.get(accountId, day) as { value: number; currency: string } | undefined;
+    if (!mark && !isChileBusinessDay(day)) continue;
+    const value = leads.reduce((sum, s) => sum + termDepositValueOn(s, day), 0) + others.reduce((sum, o) => (o.on <= day ? sum + o.delta : sum), 0);
+    if (mark && mark.value === value && isHomeCurrency(mark.currency)) continue;
+    put.run(accountId, day, value);
+  }
 }
 
 /** The account's marks from the first booked deposit's day: each bank day with a deposit open, and each day one opens or ends. */
@@ -351,10 +466,7 @@ function writeMarks(accountId: number, booked: readonly TermDepositSchedule[], o
       }[]
     ).map((v) => [v.as_of_date, v])
   );
-  const put = db.prepare(
-    `INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, ?, ?, 'clp')
-     ON CONFLICT (account_id, as_of_date) DO UPDATE SET value = excluded.value, currency = excluded.currency`
-  );
+  const put = db.prepare(PUT_MARK);
   for (let day = from; day <= today; day = addDaysIso(day, 1)) {
     const open = booked.some((s) => s.opened_on <= day && !(s.closed && s.closed.on <= day));
     if (!events.has(day) && !(open && isChileBusinessDay(day))) continue;
@@ -404,26 +516,45 @@ export function applyTermDepositReceipt(payload: TermDepositReceiptPayload, mess
   return settleTermDeposits(today);
 }
 
-/** `term_deposit.certificate` v1: stores the year's periods, then settles the account. */
-export function applyTermDepositCertificate(payload: TermDepositCertificatePayload, today: string): TermDepositCertificateApplied {
-  const { bank, year, certificate_number, periods } = payload;
-  for (const p of periods) requirePesoDeposit(p.currency, "term_deposit.certificate");
+/** `term_deposit.certificate` v2: stores the year's periods and totals, then settles the account. */
+export function applyTermDepositCertificate(payload: TermDepositCertificatePayload, today: string): Omit<TermDepositCertificateApplied, "interest_check"> {
+  const { bank, year, certificate_number, periods, totals, other_rows } = payload;
+  for (const { currency } of [...periods, totals]) requirePesoDeposit(currency, "term_deposit.certificate");
   type Period = (typeof periods)[number];
-  const fields = (p: Period | PeriodRow) => ({ currency: p.currency, principal: p.principal, payout: p.payout, end_on: p.end_on });
+  type StoredPeriod = PeriodRow & { id: number; real_interest: number | null; origin: string | null };
+  const fields = (p: Period | StoredPeriod) => ({
+    currency: p.currency,
+    principal: p.principal,
+    payout: p.payout,
+    end_on: p.end_on,
+    real_interest: p.real_interest,
+    origin: p.origin,
+  });
+  const storedPeriod = (p: Period) =>
+    db
+      .prepare(
+        `SELECT id, ${PERIOD_COLUMNS}, ${minorAmountSql("real_interest_minor", "currency")} AS real_interest, origin
+         FROM term_deposit_periods WHERE bank = ? AND deposit_number = ? AND start_on = ?`
+      )
+      .get(bank, p.deposit_number, p.start_on) as StoredPeriod | undefined;
   storeOnce<Period>(periods, {
     table: "term_deposit_periods",
     key: (p) => `${bank}|${p.deposit_number}|${p.start_on}`,
     load: (p) => {
-      const row = db
-        .prepare(`SELECT ${PERIOD_COLUMNS} FROM term_deposit_periods WHERE bank = ? AND deposit_number = ? AND start_on = ?`)
-        .get(bank, p.deposit_number, p.start_on) as PeriodRow | undefined;
-      return row ? fields(row) : undefined;
+      const row = storedPeriod(p);
+      return row ? { id: row.id, ...fields(row) } : undefined;
     },
     row: fields,
     insert: (p) => {
       db.prepare(
-        `INSERT INTO term_deposit_periods (bank, deposit_number, start_on, end_on, currency, principal_minor, payout_minor) VALUES (?, ?, ?, ?, ?, ?, ?)`
-      ).run(bank, p.deposit_number, p.start_on, p.end_on, p.currency, toMinorIn(p.principal, p.currency), toMinorIn(p.payout, p.currency));
+        `INSERT INTO term_deposit_periods (bank, deposit_number, start_on, end_on, currency, principal_minor, payout_minor, real_interest_minor, origin)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(bank, p.deposit_number, p.start_on, p.end_on, p.currency, toMinorIn(p.principal, p.currency), toMinorIn(p.payout, p.currency), toMinorIn(p.real_interest, p.currency), p.origin);
+    },
+    fill: (stored, p) => {
+      if (stored.real_interest != null) return [];
+      db.prepare(`UPDATE term_deposit_periods SET real_interest_minor = ?, origin = ? WHERE id = ?`).run(toMinorIn(p.real_interest, p.currency), p.origin, stored.id);
+      return ["real_interest", "origin"];
     },
   });
   // A rectified certificate that leaves a period out would otherwise keep the old one's row.
@@ -435,7 +566,7 @@ export function applyTermDepositCertificate(payload: TermDepositCertificatePaylo
     }[]
   ).find((p) => !listed.has(`${p.deposit_number}|${p.start_on}`));
   if (dropped) conflict(dropped.deposit_number, `another certificate of ${year} lists its period from ${dropped.start_on}, and this one does not`);
-  db.prepare(`INSERT INTO term_deposit_certificates (bank, year, certificate_number) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`).run(bank, year, certificate_number);
+  storeCertificateTotals({ bank, year, certificate_number, totals, other_rows });
 
   const settled = settleTermDeposits(today);
   const receipts = (db.prepare(`SELECT ${RECEIPT_COLUMNS} FROM term_deposit_receipts WHERE bank = ?`).all(bank) as ReceiptRow[]);
@@ -447,4 +578,33 @@ export function applyTermDepositCertificate(payload: TermDepositCertificatePaylo
     only_in_certificate: certified.filter((n) => !mailed.has(n)),
     only_in_receipts: [...new Set(receipts.filter((r) => bankDayFrom(r.end_on).startsWith(`${year}-`)).map((r) => r.deposit_number))].filter((n) => !certified.includes(n)),
   };
+}
+
+/** A certificate's own totals; one stored before migration 511 has none, and takes them now. */
+function storeCertificateTotals(c: Pick<TermDepositCertificatePayload, "bank" | "year" | "certificate_number" | "totals" | "other_rows">): void {
+  const { currency } = c.totals;
+  const row = {
+    currency,
+    real_positive_minor: toMinorIn(c.totals.real_positive, currency),
+    real_negative_minor: toMinorIn(c.totals.real_negative, currency),
+    adjusted_positive_minor: toMinorIn(c.totals.adjusted_positive, currency),
+    adjusted_negative_minor: toMinorIn(c.totals.adjusted_negative, currency),
+    other_rows: c.other_rows,
+  };
+  const id = [c.bank, c.year, c.certificate_number] as const;
+  const columns = Object.keys(row);
+  storeOnce([row], {
+    table: "term_deposit_certificates",
+    key: () => id.join("|"),
+    load: () => db.prepare(`SELECT ${columns.join(", ")} FROM term_deposit_certificates WHERE bank = ? AND year = ? AND certificate_number = ?`).get(...id) as Record<string, unknown> | undefined,
+    row: (r) => r,
+    insert: (r) => {
+      db.prepare(`INSERT INTO term_deposit_certificates (bank, year, certificate_number, ${columns.join(", ")}) VALUES (?, ?, ?, ${columns.map(() => "?").join(", ")})`).run(...id, ...Object.values(r));
+    },
+    fill: (stored, r) => {
+      if (stored.currency != null) return [];
+      db.prepare(`UPDATE term_deposit_certificates SET ${columns.map((x) => `${x} = ?`).join(", ")} WHERE bank = ? AND year = ? AND certificate_number = ?`).run(...Object.values(r), ...id);
+      return columns;
+    },
+  });
 }

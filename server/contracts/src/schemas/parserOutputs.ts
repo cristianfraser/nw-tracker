@@ -141,6 +141,13 @@ export const parsedTermDepositCertificatesSchema = z.looseObject({
             origin: z.string(),
           })
         ),
+        /** The summary page's totals over every row, positive amounts: as earned, then updated to December. */
+        totals: z.looseObject({
+          real_positive: z.number().int().nonnegative(),
+          real_negative: z.number().int().nonnegative(),
+          adjusted_positive: z.number().int().nonnegative(),
+          adjusted_negative: z.number().int().nonnegative(),
+        }),
       }),
       z.looseObject({ source_file: z.string(), parse_status: z.literal("error"), parse_error: z.string() }),
     ])

@@ -40,7 +40,7 @@ async function main(): Promise<number> {
     client.send(
       termDepositCertificateKind,
       payload,
-      { channel: "file", ref: `${payload.bank}-1890-${payload.year}-${payload.certificate_number}`, label: path.basename(file) },
+      { channel: "file", ref: `${payload.bank}-1890-${payload.year}-${payload.certificate_number}-v${termDepositCertificateKind.schema_version}`, label: path.basename(file) },
       { dryRun }
     )
   );
@@ -58,6 +58,12 @@ async function main(): Promise<number> {
       staged++;
       inserted += a.rows_changed;
       log(`    ${a.confirmed.length} deposit(s) the mails state too, ${a.only_in_certificate.length} only here`);
+      for (const d of a.added_before) {
+        notices.push(`deposit ${d.deposit_number}: its periods from ${d.from} to ${d.to} were added, ${d.paid_on ? `paid by the checking debit of ${d.paid_on}` : "with no checking debit on file (opening balance)"}`);
+      }
+      if (a.interest_check?.status === "differs") notices.push(`${payload.year}: the bank interest does not agree — ${a.interest_check.differences.join("; ")}`);
+      const missing = a.interest_check ? a.interest_check.informants - a.interest_check.payers : 0;
+      if (missing > 0) notices.push(`${payload.year}: the SII counts ${missing} more informant(s) of bank interest than the app has`);
       if (a.only_in_receipts.length > 0) notices.push(`the certificate of ${payload.year} does not list deposit(s) ${a.only_in_receipts.join(", ")}, which the bank's mails say ended that year`);
     }
     if (!dryRun && o.kind === "final") markDepositCertificateSent(file);

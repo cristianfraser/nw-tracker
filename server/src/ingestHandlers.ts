@@ -6,6 +6,7 @@ import {
   type IngestPayloadOf,
   type IngestResult,
   type IngestSource,
+  type TermDepositCertificateApplied,
 } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { receiveIngestDocument, type IngestApplyContext, type IngestHandlerResult } from "./ingestReceiver.js";
@@ -45,6 +46,7 @@ import { applyUnemploymentFundDocuments } from "./afcCertImport.js";
 import { applyMortgageLenderStatement } from "./mortgageLenderStatementApply.js";
 import { applyMortgagePaymentReceipt } from "./mortgagePaymentReceiptsApply.js";
 import { applyTermDepositCertificate, applyTermDepositReceipt } from "./termDeposits.js";
+import { settleBankInterest } from "./f22/bankInterestCheck.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { applyPurchaseShipments, applyShipmentTracking } from "./shipments.js";
 import { applyCardPromotions } from "./cardPromotions/cardPromotionsApply.js";
@@ -243,7 +245,18 @@ const HANDLERS: IngestHandlerMap = {
   "term_deposit.receipt": {
     apply: ({ payload, envelope }) => ({ details: applyTermDepositReceipt(payload, envelope.source.ref, chileCalendarTodayYmd()) }),
   },
-  "term_deposit.certificate": { apply: ({ payload }) => ({ details: applyTermDepositCertificate(payload, chileCalendarTodayYmd()) }) },
+  "term_deposit.certificate": {
+    apply: ({ payload }) => {
+      const today = chileCalendarTodayYmd();
+      const applied = applyTermDepositCertificate(payload, today);
+      const check = settleBankInterest(payload.year + 1, today);
+      const details: TermDepositCertificateApplied = {
+        ...applied,
+        interest_check: check && { status: check.status, differences: check.differences, informants: check.informants, payers: check.payers },
+      };
+      return { details };
+    },
+  },
   "utility.bill": { apply: ({ payload }) => ({ details: applyUtilityBills(payload) }) },
   "purchase.shipments": { apply: ({ payload, envelope }) => applyPurchaseShipments(payload, envelope.source.ref) },
   "shipment.tracking": { apply: ({ payload }) => ({ details: applyShipmentTracking(payload) }) },

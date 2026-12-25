@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import term_deposit_certificate as cert  # noqa: E402
 from shared_schema import load_schema, validate  # noqa: E402
-from term_deposit_certificate_fixture import RENEWED, write_certificate  # noqa: E402
+from term_deposit_certificate_fixture import RENEWED, TWO_IN_A_MONTH, write_certificate  # noqa: E402
 
 
 class CertificateTest(unittest.TestCase):
@@ -41,6 +41,13 @@ class CertificateTest(unittest.TestCase):
             "principal": 1_005_000, "payout": 1_010_500, "interest": 5_500, "real_interest": -700, "origin": "03",
         })
 
+    def test_the_totals_as_earned_and_updated_to_december(self) -> None:
+        self.assertEqual(self.read()["totals"], {"real_positive": 1_200, "real_negative": 700, "adjusted_positive": 1_208, "adjusted_negative": 700})
+
+    def test_a_month_is_rounded_as_a_whole_not_row_by_row(self) -> None:
+        c = self.read(TWO_IN_A_MONTH, total="666", positive="666", negative="0", adjusted_positive="671", adjusted_negative="0", months={11: {0: "666", 6: "671"}})
+        self.assertEqual(c["totals"]["adjusted_positive"], 671)
+
     def test_a_table_that_runs_over_two_pages(self) -> None:
         self.assertEqual(self.read(rows_per_page=1)["rows"], self.read()["rows"])
 
@@ -48,7 +55,12 @@ class CertificateTest(unittest.TestCase):
         off = (*RENEWED[0][:6], "5.001,00", *RENEWED[0][7:])
         for kwargs, why in (
             ({"total": "501"}, "printed total"),
-            ({"positive": "1.300", "negative": "800"}, "summary page"),
+            ({"positive": "1.300", "negative": "800"}, "totals of the summary page"),
+            ({"adjusted_positive": "1.209"}, "totals of the summary page"),
+            ({"factors": {11: "1,017"}}, "not its factor's in Noviembre"),
+            ({"months": {11: {0: "1.200", 6: "1.208"}}}, "summary page in Diciembre"),
+            ({"factors": {11: "1.007"}}, "no factor for Noviembre"),
+            ({"year": 2024}, "not paid in 2024"),
             ({"rows": [off, RENEWED[1]]}, "difference of its amounts"),
         ):
             with self.subTest(why), self.assertRaisesRegex(cert.CertificateError, why):

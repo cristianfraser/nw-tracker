@@ -30,6 +30,8 @@
  *   `UNEXPLAINED_FLOWS_START_MONTH` on and once each of the month's cartolas is on file (its
  *   movements are then all in, so one read decides, as for the other history sections). With no
  *   start month chosen the section judges nothing.
+ * - **DJ 1890 against the app** (`bank-interest:<tax year>`, `f22/bankInterestCheck.ts`): the bank
+ *   interest the SII states for a year is what the ledger and the banks' certificates give.
  */
 import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
 import { reportCheckCompleted, reportCheckFailed } from "./checkFailures.js";
@@ -46,6 +48,7 @@ import { db } from "./db.js";
 import { isGoalKnownByNameOnly } from "./fintualGoalUnits.js";
 import { requireAt } from "./requireAt.js";
 import { liveEvidenceSql } from "./flows/flowEvidence.js";
+import { bankInterestYears, judgeBankInterest } from "./f22/bankInterestCheck.js";
 import { dj1929YearsToJudge, judgeDj1929Brokers, type Dj1929BrokerVerdict } from "./dj1929/brokerCheck.js";
 import {
   isMovementTransferRow,
@@ -57,7 +60,7 @@ import {
 export type IntegrityFinding = { key: string; title: string; body: string };
 
 export type IntegritySection = {
-  section: "units" | "anchor" | "links" | "card_cuotas" | "contributions" | "unexplained" | "dj1929";
+  section: "units" | "anchor" | "links" | "card_cuotas" | "contributions" | "unexplained" | "dj1929" | "bank_interest";
   checked: number;
   findings: IntegrityFinding[];
   /** Open keys of the section's prefixes it did not judge this run: neither raised nor resolved. */
@@ -350,6 +353,17 @@ export function checkDj1929Brokers(
   };
 }
 
+/** DJ 1890 against the ledger and the certificates (`f22/bankInterestCheck.ts`), every year that has one. */
+export function checkBankInterest(todayYmd = chileCalendarTodayYmd()): IntegritySection {
+  const verdicts = bankInterestYears().flatMap((y) => judgeBankInterest(y, todayYmd) ?? []);
+  return {
+    section: "bank_interest",
+    checked: verdicts.filter((v) => v.status !== "not_compared").length,
+    findings: verdicts.filter((v) => v.status === "differs").map((v) => ({ key: v.key, title: v.title, body: v.body })),
+    held: verdicts.filter((v) => v.status === "not_compared").map((v) => v.key),
+  };
+}
+
 /** One section: what it checks, the key prefixes it settles, and the check. */
 export type LedgerIntegritySectionSpec = {
   section: IntegritySection["section"];
@@ -365,6 +379,7 @@ const SECTIONS: readonly LedgerIntegritySectionSpec[] = [
   { section: "contributions", prefixes: ["contribution-credit:"], run: () => checkContributionCredits() },
   { section: "unexplained", prefixes: ["unexplained-flows:"], run: () => checkUnexplainedFlows() },
   { section: "dj1929", prefixes: ["dj1929-broker:"], run: () => checkDj1929Brokers() },
+  { section: "bank_interest", prefixes: ["bank-interest:"], run: () => checkBankInterest() },
 ];
 
 /**

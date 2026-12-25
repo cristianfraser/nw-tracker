@@ -12,7 +12,9 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { chileCalendarTodayYmd } from "../src/chileDate.js";
 import { db } from "../src/db.js";
+import { settleBankInterest } from "../src/f22/bankInterestCheck.js";
 import { assertF22Identities, parseF22CompactoText } from "./lib/siiF22Compacto.js";
 import {
   informedDjFileKey,
@@ -76,4 +78,6 @@ if (!APPLY) {
     for (const d of djs) for (const f of d.fields) putDj.run(year, d.djCode, f.field, f.value, d.file);
   })();
   console.log(`Wrote AT${year}.`);
+  const check = settleBankInterest(year, chileCalendarTodayYmd());
+  if (check) console.log(`DJ 1890 against the app: ${check.status}${check.differences.map((d) => `\n  ${d}`).join("")}`);
 }

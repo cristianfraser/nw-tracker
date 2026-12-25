@@ -1,0 +1,138 @@
+/** Rules on made-up figures; then the estimate and the check on the synthetic person's own database, in a transaction undone after each. */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { clearAggregationCache } from "../cacheRegistry.js";
+import { hasOpenAppMessage } from "../appMessages.js";
+import { db } from "../db.js";
+import { insertSavingsCredit } from "../interestParts.js";
+import { createMovementForAccount } from "../movementCreate.js";
+import { ipcReajuste, type OfficialIpcLookup } from "../siiOfficialIpc.js";
+import { bankInterestNotEstimated, decemberFactorThousandths, depositRealInterest, updatedToDecember } from "./bankInterest.js";
+import { bankInterestConditionKey, judgeBankInterest, settleBankInterest } from "./bankInterestCheck.js";
+import { buildF22Draft } from "./draft.js";
+
+describe("the rules", () => {
+  const period = { start_on: "a", end_on: "b", principal: 1_000_000, payout: 1_005_000 };
+  const uf = (end: number) => (d: string) => (d === "a" ? 1_000 : end);
+
+  it("takes the principal's inflation off the interest, and no deflation", () => {
+    expect(depositRealInterest(period, uf(1_002))).toBe(3_000);
+    expect(depositRealInterest(period, uf(1_010))).toBe(-5_000);
+    expect(depositRealInterest(period, uf(990))).toBe(5_000);
+  });
+
+  // October to November of 2096 is 0,7 %; the index restarts in January.
+  const months: Record<string, { variationPct: number; indexPoints: number; splicedRatio?: number }> = {
+    "2095-12-01": { variationPct: 0, indexPoints: 200 },
+    "2096-01-01": { variationPct: 0.7, indexPoints: 100, splicedRatio: 1.0063 },
+    ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`2096-${String(i + 2).padStart(2, "0")}-01`, { variationPct: 0, indexPoints: 100 }])),
+    "2096-11-01": { variationPct: 0.7, indexPoints: 100.7 },
+  };
+  const ipcOf = (spliced: boolean) => {
+    const lookup: OfficialIpcLookup = (m) => (months[m] ? { ...months[m], splicedRatio: spliced ? months[m].splicedRatio : null } : null);
+    return ipcReajuste({ round: true, floorAtZero: true, lookup, latestMonth: "2096-11-01" });
+  };
+
+  it("bridges a base change of the index by its spliced growth", () => {
+    expect(decemberFactorThousandths(2096, "01", ipcOf(false))).toBe(1_014);
+    expect(decemberFactorThousandths(2096, "01", ipcOf(true))).toBe(1_013);
+  });
+
+  it("rounds a bank's month as a whole, each sign apart, and each bank by itself", () => {
+    const ipc = ipcOf(true);
+    const paid = (informant: string, real: number, paid_on = "2096-11-05") => ({ informant, real, paid_on });
+    expect(updatedToDecember([paid("a", 333), paid("a", 333)], 2096, ipc)).toEqual({ positive: 671, negative: 0 });
+    expect(updatedToDecember([paid("a", 333), paid("b", 333)], 2096, ipc)).toEqual({ positive: 670, negative: 0 });
+    expect(updatedToDecember([paid("a", 1_000), paid("a", -1_000), paid("a", 500, "2096-12-03")], 2096, ipc)).toEqual({ positive: 1_507, negative: 1_007 });
+    expect(() => updatedToDecember([paid("a", 1, "2095-11-05")], 2096, ipc)).toThrow(/2095/);
+  });
+});
+
+describe("a year of a savings account", () => {
+  const TAX_YEAR = 2026;
+  const TODAY = "2026-06-01";
+  let account = 0;
+  const statedBySii = (positive: number, negative = 0, informants = 1) => {
+    const ins = db.prepare(`INSERT INTO sii_informed_dj (tax_year, dj_code, field, value, source_file) VALUES (?, 1890, ?, ?, 'vitest')`);
+    ins.run(TAX_YEAR, "A: Cantidad de Informantes", String(informants));
+    ins.run(TAX_YEAR, "B: Intereses / Positivo", String(positive));
+    ins.run(TAX_YEAR, "C: Intereses / Negativo", String(negative));
+  };
+  const credit = (amount: number, part: "interest" | "inflation_adjustment") =>
+    insertSavingsCredit({ accountId: account, amount, currency: "clp", occurredOn: "2025-12-31", note: "vitest" }, part);
+
+  beforeEach(() => {
+    db.exec("SAVEPOINT vitest_bank_interest");
+    db.prepare(`DELETE FROM sii_informed_dj WHERE tax_year = ? AND dj_code = 1890`).run(TAX_YEAR);
+    db.prepare(`DELETE FROM sii_f22_filed WHERE tax_year = ?`).run(TAX_YEAR);
+    const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__cuenta_ahorro_vivienda'`).get() as { id: number };
+    account = Number(db.prepare(`INSERT INTO accounts (name, asset_group_id) VALUES ('vitest ahorro', ?)`).run(group.id).lastInsertRowid);
+    clearAggregationCache();
+  });
+  afterEach(() => {
+    db.exec("ROLLBACK TO vitest_bank_interest; RELEASE vitest_bank_interest");
+    clearAggregationCache();
+  });
+
+  it("is estimated as code 152 from the interest alone, until the DJ is on file", () => {
+    credit(5_000, "interest");
+    credit(90_000, "inflation_adjustment");
+    const draft = buildF22Draft(TAX_YEAR, TODAY);
+    expect(draft.draft).toMatchObject({ 152: 5_000, 1878: 5_000 });
+    expect(draft.estimatedCodes).toEqual(expect.arrayContaining([152, 1878]));
+
+    statedBySii(7_000);
+    clearAggregationCache();
+    const stated = buildF22Draft(TAX_YEAR, TODAY);
+    expect(stated.draft[152]).toBe(7_000);
+    expect(stated.estimatedCodes).not.toContain(152);
+  });
+
+  it("names a credit nobody marked, only while the figure is an estimate", () => {
+    db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, flow_kind, note) VALUES (?, 100, 'clp', '2025-12-31', 'savings_earnings', 'vitest')`).run(account);
+    const window = { fromYmd: "2025-01-01", throughYmd: "2025-12-31" };
+    expect(bankInterestNotEstimated(TAX_YEAR, 2025, window, TODAY)).toEqual([{ reason: "unmarked", deposit_number: null, from: "2025-12-31", to: "2025-12-31" }]);
+    statedBySii(0);
+    expect(bankInterestNotEstimated(TAX_YEAR, 2025, window, TODAY)).toEqual([]);
+  });
+
+  it("raises a difference with the SII once, says which side has what, and ends when they agree", () => {
+    const key = bankInterestConditionKey(TAX_YEAR);
+    credit(5_000, "interest");
+    statedBySii(5_070, 0, 2);
+    const v = settleBankInterest(TAX_YEAR, TODAY);
+    expect(v).toMatchObject({ status: "differs", informants: 2, payers: 1, computed: { positive: 5_000, negative: 0 } });
+    expect(v?.body).toMatch(/SII states \+5070 .* give \+5000/);
+    expect(v?.body).toMatch(/counts 2 informant\(s\), the app has interest from 1/);
+    expect(hasOpenAppMessage(key)).toBe(true);
+    db.prepare(`UPDATE sii_informed_dj SET value = '5000' WHERE tax_year = ? AND field LIKE 'B:%'`).run(TAX_YEAR);
+    expect(settleBankInterest(TAX_YEAR, TODAY)?.status).toBe("agrees");
+    expect(hasOpenAppMessage(key)).toBe(false);
+  });
+
+  it("holds a certificate to the ledger and to the formula", () => {
+    db.prepare(
+      `INSERT INTO term_deposit_certificates (bank, year, certificate_number, currency, real_positive_minor, real_negative_minor, adjusted_positive_minor, adjusted_negative_minor, other_rows)
+       VALUES ('vitestbank', 2025, '7000009', 'clp', 999999, 0, 999999, 0, 0)`
+    ).run();
+    db.prepare(
+      `INSERT INTO term_deposit_periods (bank, deposit_number, start_on, end_on, currency, principal_minor, payout_minor, real_interest_minor, origin)
+       VALUES ('vitestbank', '099900000009', '2025-11-03', '2025-12-03', 'clp', 1000000, 1000001, 999999, '03')`
+    ).run();
+    statedBySii(999_999);
+    const v = judgeBankInterest(TAX_YEAR, TODAY);
+    expect(v?.stated).toEqual({ positive: 999_999, negative: 0 });
+    expect(v?.differences).toEqual(expect.arrayContaining([expect.stringMatching(/states 999999 of real interest .* formula gives/)]));
+  });
+
+  it("marks a hand-entered credit, and refuses the mark elsewhere", () => {
+    const body = { amount: 1_200, currency: "clp", occurred_on: "2025-12-31", interest_part: "interest" };
+    const r = createMovementForAccount(account, body);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.write.flow_kind).toBe("savings_earnings");
+    expect(db.prepare(`SELECT part FROM movement_interest_parts WHERE movement_id = ?`).get(r.id)).toEqual({ part: "interest" });
+    expect(() => createMovementForAccount(account, { ...body, amount: -1 })).toThrow(/positive/);
+    expect(() => createMovementForAccount(account, { ...body, interest_part: "other" })).toThrow(/interest_part/);
+    const checking = db.prepare(`SELECT a.id FROM accounts a JOIN asset_groups g ON g.id = a.asset_group_id WHERE g.slug = 'cash_eqs__cuenta_corriente' LIMIT 1`).get() as { id: number };
+    expect(() => createMovementForAccount(checking.id, body)).toThrow(/housing savings/);
+  });
+});
