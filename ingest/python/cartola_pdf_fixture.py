@@ -201,6 +201,35 @@ def foreign_page(sections: list, daily: list, commissions: tuple = ("SIN COMISIO
     return [cells((10, "DETALLE DE MOVIMIENTOS"), (92, "SALDOS DIARIOS")), header, *left, "INFORMACION DE CUENTA CORRIENTE"]
 
 
+# The mailed rendering of the same table: its header over three lines, the columns in the peso
+# cartola's order, every amount in the ABONOS column, and the daily balances without their days.
+FOREIGN_MAIL_HEADER = [
+    cells((80, "CHEQUES Y OTROS"), (98, "DEPOSITOS Y OTROS")),
+    cells((0, "FECHA"), (8, "SUCURSAL"), (40, "DESCRIPCION"), (68, "N° DCTO"), (115, "SALDO")),
+    cells((82, "CARGOS"), (100, "ABONOS")),
+]
+FOREIGN_MAIL_AMOUNT_END = 108
+
+
+def foreign_mail_page(
+    sections: list, balances: list, commissions: tuple = ("SIN COMISIONES EN EL PERIODO",), header: list = FOREIGN_MAIL_HEADER, amount_end: int = FOREIGN_MAIL_AMOUNT_END
+) -> list:
+    """`foreign_page`'s sections as the mailed layout places them; `balances` = cents, oldest first,
+    printed from the first row's line."""
+    left: list = []
+    for title, rows in sections:
+        left += [cells((24, title)), cells((24, "*" * 21))]
+        for doc, dd_mm, cents, branch, description in rows:
+            items = [(0, dd_mm), (7, branch), (24, description)]
+            if doc:
+                items.append((68, doc))
+            left.append(cells(*items, right(amount_end, foreign_cents(cents))))
+    left += ["", cells((24, "Resumen de Comisiones")), cells((24, "*" * 21)), *(cells((24, c)) for c in commissions)]
+    for i, cents in enumerate(balances, start=2):
+        left[i] = cells((0, left[i]), right(124, foreign_cents(cents)))
+    return [cells((10, "DETALLE DE MOVIMIENTOS"), (92, "SALDOS DIARIOS")), *header, *left, "INFORMACION DE CUENTA CORRIENTE"]
+
+
 def foreign_layout_text(*, account: str, number: str, desde: str, hasta: str, totals: list) -> str:
     """Its `pdftotext -layout` head and totals block (`totals`: the seven amounts, in cents)."""
     return "\n".join(

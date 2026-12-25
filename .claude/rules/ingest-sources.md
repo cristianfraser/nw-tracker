@@ -852,7 +852,8 @@ paths:
 - **On «page or browser has been closed», read `~/Library/Logs/DiagnosticReports/` before touching selectors.**
 - **The facturación PDF endpoint never succeeds**: the web session reads the JSON, the PDF comes by mail.
 - **Past cartolas come from the site's Cartolas view** (`siteCartolas.ts`), last in the full session: the months of the open
-  history gaps (`bank_statement_gaps`), and the dollar account's, which the bank mails to nobody. An answered month is in
+  history gaps (`bank_statement_gaps`), and the dollar account's closed months (mailed too, in another layout than
+  the download; the parser reads both). An answered month is in
   the document ledger and never asked again; «none» is final 15 days after the month ends.
   - The view states cartolas older than the PDFs the bank keeps, and its button then stays disabled: only `DocRecientes`
     says whether there is a document. That list also names accounts the view does not show, which the step states as

@@ -22,8 +22,11 @@ DAILY = [("14/10", 170025), ("15/10", 169025), ("20/10", 20000)]
 TOTALS = [20000, 0, 150025, 0, 150025, 0, 20000]
 
 
-def parse(*, sections=(CARGOS, ABONOS), daily=DAILY, totals=TOTALS, desde="30/09/2026", hasta="30/10/2026", pages=None, **page):
-    grid = pages or [fx.foreign_page(list(sections), list(daily), **page)]
+def parse(*, sections=(CARGOS, ABONOS), daily=DAILY, totals=TOTALS, desde="30/09/2026", hasta="30/10/2026", pages=None, mail=False, **page):
+    if mail:
+        grid = pages or [fx.foreign_mail_page(list(sections), [cents for _, cents in daily], **page)]
+    else:
+        grid = pages or [fx.foreign_page(list(sections), list(daily), **page)]
     text = fx.foreign_layout_text(account="0-051-00-00000-1", number="3", desde=desde, hasta=hasta, totals=list(totals))
     return parse_foreign_cartola(text, [fx.words_from_grid(g) for g in grid], "synthetic.pdf")
 
@@ -70,6 +73,37 @@ class ForeignCartolaTest(unittest.TestCase):
         self.assertRefused("in the FECHA column", sections=[("Cheques o Cargos", []), ("Otros Titulos", []), ABONOS])
         self.assertRefused("the table header reads", header=fx.FOREIGN_HEADER.replace("MONTO", "VALOR"))
         self.assertRefused("before any section", sections=[("Otros Titulos", [])])
+
+    def test_the_mailed_layout_reads_as_the_sites(self) -> None:
+        # One year, and two, where each balance's day comes from what its rows add up to.
+        for desde in ("30/09/2026", "20/10/2024"):
+            mailed = parse(mail=True, desde=desde)
+            self.assertEqual((mailed["parse_status"], mailed["parse_error"]), ("ok", None))
+            self.assertEqual(mailed, parse(desde=desde))
+        whole = fx.foreign_mail_page([CARGOS, ABONOS], [cents for _, cents in DAILY])
+        head = len(fx.FOREIGN_MAIL_HEADER) + 1
+        self.assertEqual(parse(mail=True, pages=[whole[: head + 4], [*whole[:head], *whole[head + 4 :]]]), parse())
+
+    def test_the_mailed_layout_orders_balances_by_date_within_a_year(self) -> None:
+        # Two days that move the same amount: their dates say which balance is whose.
+        abonos = ("Depositos o Abonos", [("7000001", "16/10", 500, "Agencia Uno", "Abono"), ("7000002", "14/10", 500, "Agencia Uno", "Abono")])
+        kw = dict(sections=[abonos], daily=[("14/10", 500), ("16/10", 1000)], totals=[0, 0, 1000, 0, 0, 0, 1000])
+        self.assertEqual(parse(mail=True, **kw), parse(**kw))
+        self.assertEqual(parse(mail=True, **kw)["parse_status"], "ok")
+        self.assertRefused("2 days take", mail=True, desde="20/10/2024", **kw)
+
+    def test_what_the_mailed_layout_does_not_settle_is_refused(self) -> None:
+        self.assertRefused("2 balances for rows of 3 days", mail=True, daily=DAILY[1:])
+        self.assertRefused("the rows give a balance", mail=True, daily=[("14/10", 170000), *DAILY[1:]])
+        self.assertRefused("0 days take", mail=True, desde="20/10/2024", daily=[("14/10", 170000), *DAILY[1:]])
+        self.assertRefused("not a date of the period", mail=True, desde="16/10/2026")
+        self.assertRefused("has never held an amount", mail=True, amount_end=90)
+        self.assertRefused("a layout this parser does not know", mail=True, header=fx.FOREIGN_MAIL_HEADER[:2])
+        self.assertRefused(
+            "a layout this parser does not know",
+            mail=True,
+            header=[fx.FOREIGN_MAIL_HEADER[0], fx.FOREIGN_MAIL_HEADER[1].replace("SALDO", "VALOR"), fx.FOREIGN_MAIL_HEADER[2]],
+        )
 
     def test_the_entry_is_the_shared_schemas(self) -> None:
         schema = load_schema("parsed-foreign-cartola-pdf-file")
