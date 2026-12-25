@@ -36,7 +36,8 @@
  * row keeps its id, day and dollars, so its tax lot is the same purchase with its exact shares.
  *
  * Applying a list stamps the latest dollar-cash and holdings differences as compared
- * (`stampBrokerListCompared`), so the feeder reads the list again only for a new difference.
+ * (`stampBrokerListCompared`), so the feeder reads the list again only for a new difference,
+ * or when the compare no longer answers for the old one (`brokerListCompareStands`).
  */
 import { minorAmountSql } from "./moneySql.js";
 import { roundToMinorIn } from "./displayUnits.js";
@@ -50,9 +51,9 @@ import { accountsWithEquityTicker, accountsWithEquityTickerAtBroker, equityTicke
 import { SAVINGS_EARNINGS_FLOW_KIND } from "./cashAccountInterest.js";
 import { claimLedgerRows, type LedgerCandidate } from "./matching/ledgerClaims.js";
 import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
-import { signedNativeDeltaForAccountMovement, transferFromLegUnits, transferToLegUnits } from "./movementTransfer.js";
+import { signedNativeDeltaForAccountMovement } from "./movementTransfer.js";
 import { HOLDING_SHARES_EPS, stampBrokerListCompared, stockUnitsAtBroker } from "./brokerHoldings.js";
-import { recordBrokerListCompare, type BrokerListProblem, type BrokerListedMovement } from "./conditionTriage/brokerListCompares.js";
+import { bookedTradeUnits, recordBrokerListCompare, type BrokerListProblem, type BrokerListedMovement } from "./conditionTriage/brokerListCompares.js";
 import { chileWallClockAt } from "./chileDate.js";
 
 /** A withdrawal's wire lands on its value day, a few business days after Fintual executes it. */
@@ -333,9 +334,10 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
     const id = claimed[i];
     if ((m.kind !== "buy" && m.kind !== "sell") || id == null || m.units == null) return;
     const r = byId.get(id)!;
-    const booked = Math.abs((m.kind === "buy" ? transferToLegUnits(r) : transferFromLegUnits(r)) ?? 0);
+    const booked = bookedTradeUnits(m.kind, r);
     const fill = m.kind === "buy" ? roundedFillOf(booked, Number(m.units)) : null;
-    if (fill != null && r.to_account_id != null && onlyPair(i, id) && fromMail.get(id) !== undefined) {
+    const rounding = fill == null ? null : fromMail.get(id) === undefined ? "not_from_mail" : onlyPair(i, id) ? null : "not_only_pair";
+    if (fill != null && r.to_account_id != null && rounding == null) {
       restated.set(i, { id, stock: r.to_account_id, booked, fill });
       return;
     }
@@ -346,6 +348,7 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
         listed: listed(m),
         why: "the paired trade books other shares than the fill",
         booked_units: booked,
+        rounding,
       });
     }
   });

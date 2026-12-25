@@ -2,7 +2,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { brokerHoldingsKind } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { rolledBack } from "./ingestReceiver.js";
-import { insertMovement } from "./movementWrites.js";
+import { insertMovement, setMovementUnits } from "./movementWrites.js";
+import { recordBrokerListCompare, type BrokerListProblem } from "./conditionTriage/brokerListCompares.js";
 import {
   applyBrokerHoldings,
   BROKER_HOLDING_DIFFERS_TITLE,
@@ -11,10 +12,17 @@ import {
   stampBrokerListCompared,
 } from "./brokerHoldings.js";
 
+/** A list compared at `at`, as its apply records it: the stamp and the quantities it judged. */
+function listCompared(at: string, problems: BrokerListProblem[] = []): void {
+  stampBrokerListCompared("fintual", at);
+  recordBrokerListCompare({ broker: "fintual", readAt: at, list: null, problems, written: 0 });
+}
+
 const PREFIX = "vitest broker holdings";
 const TICKER = "ZZHA";
 const UNHELD = "ZZHB";
 const READ_AT = "2097-10-31T12:00:00-03:00";
+const COMPARED_AT = "2097-10-31T12:05:00-03:00";
 
 let wallet = 0;
 let otherCash = 0;
@@ -54,6 +62,7 @@ beforeAll(() => {
 afterEach(() => {
   db.prepare(`DELETE FROM broker_holding_reads WHERE source_ref = 'vitest-broker-holdings'`).run();
   db.prepare(`DELETE FROM broker_balance_reads WHERE account_id = ?`).run(wallet);
+  db.prepare(`DELETE FROM broker_list_compares WHERE read_at = ?`).run(COMPARED_AT);
   db.prepare(`DELETE FROM app_messages WHERE condition_key IN (?, ?)`).run(
     brokerHoldingConditionKey("fintual", TICKER),
     brokerHoldingConditionKey("fintual", UNHELD)
@@ -67,8 +76,8 @@ afterAll(() => {
   db.prepare(`DELETE FROM accounts WHERE id IN (?, ?, ?)`).run(wallet, otherCash, stock);
 });
 
-function buy(units: string, day = "2097-10-02", cash = wallet): void {
-  insertMovement({ fromAccountId: cash, toAccountId: stock, amount: 60, currency: "usd", occurredOn: day, unitsDelta: units, flowKind: "stock_buy" });
+function buy(units: string, day = "2097-10-02", cash = wallet): number {
+  return insertMovement({ fromAccountId: cash, toAccountId: stock, amount: 60, currency: "usd", occurredOn: day, unitsDelta: units, flowKind: "stock_buy" });
 }
 
 describe("applyBrokerHoldings", () => {
@@ -135,9 +144,41 @@ describe("applyBrokerHoldings", () => {
   it("carries a compared list along the same difference, and a changed difference needs another", () => {
     buy("1.5");
     read([{ symbol: TICKER, shares: "1.6" }]);
-    stampBrokerListCompared("fintual", "2097-10-31T12:05:00-03:00");
+    listCompared(COMPARED_AT);
     expect(mine(read([{ symbol: TICKER, shares: "1.6" }]))[0]).toMatchObject({ streak: 2, list_compared: true });
     expect(mine(read([{ symbol: TICKER, shares: "1.7" }]))[0]).toMatchObject({ streak: 1, list_compared: false });
+  });
+
+  it("asks for the list again when the compare did not judge the quantities on file", () => {
+    const id = buy("0.1234");
+    const fill = { symbol: TICKER, shares: "0.123449876" };
+    const compared = () => mine(read([fill]))[0]!.list_compared;
+    const units = (rounding?: BrokerListProblem["rounding"]): BrokerListProblem => ({
+      kind: "units_differ",
+      movement_id: id,
+      listed: {
+        list_id: "vitest", occurred_on: "2097-10-02", occurred_at: "2097-10-02T15:00:00Z", kind: "buy", ticker: TICKER,
+        amount: 60, currency: "usd", units: 0.123449876, counter_amount: null, counter_currency: null,
+      },
+      why: "vitest",
+      booked_units: 0.1234,
+      gate: null,
+      ...(rounding === undefined ? {} : { rounding }),
+    });
+    read([fill]);
+    // An older compare, which never asked whether the mail had rounded the fill.
+    listCompared(COMPARED_AT, [units()]);
+    expect(compared()).toBe(false);
+    // One that asked and left the row stands, until the row books other shares.
+    db.prepare(`DELETE FROM broker_list_compares WHERE read_at = ?`).run(COMPARED_AT);
+    listCompared(COMPARED_AT, [units("not_from_mail")]);
+    expect([compared(), compared()]).toEqual([true, true]);
+    setMovementUnits(id, 0.1235);
+    buy("-0.0001", "2097-10-03");
+    expect(compared()).toBe(false);
+    // A stamp with no compare on file answers for nothing.
+    stampBrokerListCompared("fintual", "2097-10-31T12:06:00-03:00");
+    expect(compared()).toBe(false);
   });
 
   it("leaves nothing behind on a dry run: no read, no notification, no stamp", () => {
