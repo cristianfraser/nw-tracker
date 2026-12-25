@@ -82,7 +82,8 @@ missing, and starts nothing:
   in the repository.
 - **[Homebrew](https://brew.sh)**, then `brew install poppler qpdf uv` (`pdftotext` and `qpdf` read the PDFs,
   `uv` installs the Python that parses them).
-- **The Python environment:** `(cd ingest/python && uv sync --frozen)`.
+- **The Python environment:** `(cd ingest/python && uv sync --frozen)`, again after an update that changes
+  `ingest/python/uv.lock`.
 - **Google Chrome**, only if a source signs in to a site: `brew install --cask google-chrome`.
 - **Lider BCI** alone needs a second Python environment; `ingest/README.md` has its three commands.
 

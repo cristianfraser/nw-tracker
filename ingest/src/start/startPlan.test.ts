@@ -14,6 +14,7 @@ const facts = (over: Partial<StartFacts> = {}, has: Partial<StartFacts["has"]> =
   backups: false,
   databaseExists: false,
   env: {},
+  pythonEnvBehind: [],
   portFree: { server: true, ingest: true },
   clientBuild: "current",
   clientDistIsLink: false,
@@ -97,6 +98,9 @@ describe("npm start: what it would launch", () => {
       expect.stringContaining("uv sync --frozen"),
     ]);
     expect(problems(facts({ nodeVersion: "24.20.1" }, { qpdf: false }))).toEqual([expect.stringMatching(/Fix: brew install qpdf$/)]);
+    expect(problems(facts({ pythonEnvBehind: ["calendars 4.1 is missing", "reader-kit is 1.9, not 2.0"] }))).toEqual([
+      expect.stringMatching(/calendars 4\.1 is missing; reader-kit is 1\.9, not 2\.0.*Fix: \(cd ingest\/python && uv sync --frozen\)/),
+    ]);
     expect(problems(facts({}, { sqlite: false }))).toEqual([expect.stringContaining("node-gyp rebuild --release")]);
   });
 
