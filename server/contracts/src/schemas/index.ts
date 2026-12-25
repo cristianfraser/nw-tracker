@@ -8,6 +8,7 @@ import {
   parsedForeignCartolaPdfFileSchema,
   parsedGroceryReceiptSchema,
   parsedPayrollIndexSchema,
+  parsedTermDepositCertificatesSchema,
 } from "./parserOutputs.js";
 
 export * from "./ccCards.js";
@@ -27,6 +28,7 @@ export const SHARED_FILE_SCHEMAS = {
   "parsed-cartola-pdf-file": parsedCartolaPdfFileSchema,
   "parsed-foreign-cartola-pdf-file": parsedForeignCartolaPdfFileSchema,
   "parsed-grocery-receipt": parsedGroceryReceiptSchema,
+  "parsed-term-deposit-certificates": parsedTermDepositCertificatesSchema,
 } as const;
 
 export type SharedFileSchemaName = keyof typeof SHARED_FILE_SCHEMAS;

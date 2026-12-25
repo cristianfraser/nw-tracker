@@ -147,6 +147,36 @@ export const parsedGroceryReceiptSchema = z.looseObject({
   parser_version: z.number().int(),
 });
 
+/** Santander's yearly deposit certificates (`term_deposit_certificate.py`; `ingest/src/termDeposits/santanderCertificate.ts`). */
+export const parsedTermDepositCertificatesSchema = z.looseObject({
+  certificates: z.array(
+    z.union([
+      z.looseObject({
+        source_file: z.string(),
+        parse_status: z.literal("ok"),
+        year: z.number().int(),
+        number: z.string(),
+        rows: z.array(
+          z.looseObject({
+            currency: z.string(),
+            document_number: z.string(),
+            start_on: z.string(),
+            end_on: z.string(),
+            principal: z.number().int(),
+            payout: z.number().int(),
+            interest: z.number().int(),
+            real_interest: z.number().int(),
+            /** The certificate's own code of what the row is (`03`: a term deposit). */
+            origin: z.string(),
+          })
+        ),
+      }),
+      z.looseObject({ source_file: z.string(), parse_status: z.literal("error"), parse_error: z.string() }),
+    ])
+  ),
+});
+
+export type ParsedTermDepositCertificate = z.infer<typeof parsedTermDepositCertificatesSchema>["certificates"][number];
 export type ParsedPayrollRowContract = z.infer<typeof parsedPayrollRowSchema>;
 export type ParsedCartolaPdfEntry = z.infer<typeof parsedCartolaPdfEntrySchema>;
 export type ParsedForeignCartolaPdfEntry = z.infer<typeof parsedForeignCartolaPdfEntrySchema>;

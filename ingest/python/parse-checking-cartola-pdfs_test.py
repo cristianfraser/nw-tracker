@@ -121,6 +121,19 @@ class ColumnErrorTest(unittest.TestCase):
     def test_table_without_its_header(self) -> None:
         self.assert_refused([_cells((10, "DETALLE DE MOVIMIENTOS")), grid_row("02/10", "Centro", "Traspaso", cargo="25.000")], "header")
 
+    def test_header_labels_of_a_reissued_pdf(self) -> None:
+        # The site's PDFs of old months print «ABONOS» 8.1 points under the SUCURSAL line, and the first row 21.
+        def word(x: float, y: float, text: str, width: float = 30.0) -> tuple:
+            return (x, y, x + width, y + 8.0, text)
+
+        page = [
+            word(32, 0, "FECHA", 24), word(67, 0, "SUCURSAL", 39), word(191, 0, "DESCRIPCION", 49), word(328, 0, "Nº", 8),
+            word(368, 0, "CHEQUES", 35), word(554, 0, "SALDO", 24), word(387, 8.1, "CARGOS"), word(469, 8.1, "ABONOS"),
+            word(32, 21.2, "02/10", 24), word(59, 21.2, "Centro"), word(112, 21.2, "Traspaso"), word(494, 21.2, "25.000", 29),
+        ]
+        [row] = mod.checking_table_rows([page], "sintetica.pdf")
+        self.assertEqual((row.description, row.cargo, row.abono), ("Traspaso", "", "25.000"))
+
     def test_row_with_no_amount_or_with_both(self) -> None:
         self.assert_refused(grid_page([grid_row("02/10", "Centro", "Traspaso")]), "02/10 Centro Traspaso", "neither")
         self.assert_refused(grid_page([grid_row("02/10", "Centro", "Traspaso", cargo="1.000", abono="2.000")]), "both")

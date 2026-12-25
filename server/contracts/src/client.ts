@@ -14,6 +14,11 @@ import { jobHeartbeatPath } from "./jobs.js";
 import { INGEST_SOURCE_SWITCHES_API_PATH, sourceSwitchesReportSchema, type SourceSwitchesReport } from "./sourceSwitches.js";
 import { INGEST_ERRORS_API_PATH, ingestServiceErrorSchema, type IngestServiceError } from "./requests/ingestErrors.js";
 import {
+  BANK_STATEMENT_GAPS_TASK,
+  bankStatementGapsRequestSchema,
+  bankStatementGapsResultSchema,
+  type BankStatementGapsRequest,
+  type BankStatementGapsResult,
   CC_MANUAL_PAYMENT_TASK,
   ccManualPaymentRequestSchema,
   ccManualPaymentResultSchema,
@@ -141,6 +146,8 @@ export interface IngestClient {
   recordManualCardPayment(request: CcManualPaymentRequest): Promise<CcManualPaymentResult>;
   /** The shipments a carrier reader should read now (`tasks.ts`, `shipments_to_track`). */
   shipmentsToTrack(): Promise<ShipmentsToTrackResult>;
+  /** The months a bank's accounts miss a statement for (`tasks.ts`, `bank_statement_gaps`). */
+  bankStatementGaps(request: BankStatementGapsRequest): Promise<BankStatementGapsResult>;
   /** Report one of the ingest service's own process errors (`requests/ingestErrors.ts`). */
   reportServiceError(error: IngestServiceError): Promise<void>;
 }
@@ -234,6 +241,10 @@ export function createIngestClient(options: IngestClientOptions): IngestClient {
     async shipmentsToTrack() {
       const json = await post(`${INGEST_TASKS_API_PATH}/${SHIPMENTS_TO_TRACK_TASK}`, shipmentsToTrackRequestSchema.parse({}));
       return shipmentsToTrackResultSchema.parse(json);
+    },
+    async bankStatementGaps(request) {
+      const json = await post(`${INGEST_TASKS_API_PATH}/${BANK_STATEMENT_GAPS_TASK}`, bankStatementGapsRequestSchema.parse(request));
+      return bankStatementGapsResultSchema.parse(json);
     },
     async reportServiceError(error) {
       await post(INGEST_ERRORS_API_PATH, ingestServiceErrorSchema.parse(error));

@@ -46,7 +46,7 @@ import type { SpCesantiaRow } from "./afcCicSeries.js";
 import { applyUnemploymentFundDocuments, fetchUnemploymentFundPrices } from "./afcCertImport.js";
 import { applyMortgageLenderStatement } from "./mortgageLenderStatementApply.js";
 import { applyMortgagePaymentReceipt } from "./mortgagePaymentReceiptsApply.js";
-import { applyTermDepositReceipt } from "./termDeposits.js";
+import { applyTermDepositCertificate, applyTermDepositReceipt } from "./termDeposits.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { applyPurchaseShipments, applyShipmentTracking } from "./shipments.js";
 import { applyCardPromotions } from "./cardPromotions/cardPromotionsApply.js";
@@ -250,6 +250,7 @@ const HANDLERS: IngestHandlerMap = {
   "term_deposit.receipt": {
     apply: ({ payload, envelope }) => ({ details: applyTermDepositReceipt(payload, envelope.source.ref, chileCalendarTodayYmd()) }),
   },
+  "term_deposit.certificate": { apply: ({ payload }) => ({ details: applyTermDepositCertificate(payload, chileCalendarTodayYmd()) }) },
   "utility.bill": { apply: ({ payload }) => ({ details: applyUtilityBills(payload) }) },
   "purchase.shipments": { apply: ({ payload, envelope }) => applyPurchaseShipments(payload, envelope.source.ref) },
   "shipment.tracking": { apply: ({ payload }) => ({ details: applyShipmentTracking(payload) }) },

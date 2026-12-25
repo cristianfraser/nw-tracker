@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { currencyCodeSchema } from "./formats/index.js";
+import { currencyCodeSchema, yearMonthSchema } from "./formats/index.js";
 import { ingestKeyedNoticesSchema } from "./ingestNotices.js";
 import { TRACKING_READERS } from "./kinds/purchaseShipments.js";
 
@@ -163,3 +163,30 @@ export const shipmentsToTrackResultSchema = z
   .strict();
 
 export type ShipmentsToTrackResult = z.infer<typeof shipmentsToTrackResultSchema>;
+
+/**
+ * The months a bank's accounts miss a statement for (`POST /api/ingest/tasks/bank_statement_gaps`,
+ * server `bankStatementGaps.ts`): what a feeder signed in to that bank may download. Oldest first.
+ */
+export const BANK_STATEMENT_GAPS_TASK = "bank_statement_gaps";
+
+export const bankStatementGapsRequestSchema = z.object({ issuer: z.enum(["santander"]) }).strict();
+
+export type BankStatementGapsRequest = z.infer<typeof bankStatementGapsRequestSchema>;
+
+export const bankStatementGapsResultSchema = z
+  .object({
+    accounts: z.array(
+      z
+        .object({
+          /** The account's number as the bank states it, digits only. */
+          number: z.string().min(1),
+          currency: currencyCodeSchema,
+          months: z.array(yearMonthSchema).min(1),
+        })
+        .strict()
+    ),
+  })
+  .strict();
+
+export type BankStatementGapsResult = z.infer<typeof bankStatementGapsResultSchema>;

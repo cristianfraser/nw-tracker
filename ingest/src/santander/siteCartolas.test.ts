@@ -1,0 +1,194 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { Page } from "playwright-core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { spanishMonthName } from "nw-tracker-contracts";
+import type { ApiCall, Recorder } from "../capture.js";
+import { APP_BASE, ENDPOINT, SELECTOR } from "./routes.js";
+import { documentHeld, issuedCartola, monthIsSettled, slideOfAccount } from "./siteCartolaAnswers.js";
+import { fetchGapCartolas, fetchUsdCartolas } from "./siteCartolas.js";
+
+/** Synthetic accounts: the contract form the API uses, and the printed form of the page and the document list. */
+const PESOS = { contract: "000099900011", printed: "0-000-99-90001-1", slide: "Cuenta Corriente\n\n0 000 99 90001 1\n\n$1.000" };
+const USD = { contract: "005199900022", printed: "0-051-99-90002-2", slide: "Cuenta Corriente Dólar\n\n0 051 99 90002 2\n\nUSD 0,00" };
+
+const call = (endpoint: string, requestBody: unknown, responseBody: unknown, status = 200): ApiCall => ({
+  endpoint, url: `https://bank.example/${endpoint}`, status, requestBody, responseBody, receivedAt: "2026-11-05T12:00:00.000Z",
+});
+const ok = { METADATA: { STATUS: "0", DESCRIPCION: "OK" } };
+
+const historyCall = (contract: string, month: string, number: string | null, of = contract) =>
+  call(
+    ENDPOINT.cartolaHistory,
+    { Cabecera: {}, INPUT: { CONTRATO: contract, MESCONSULTA: month.slice(5), ANOCONSULTA: month.slice(0, 4) } },
+    { ...ok, DATA: { AS_TIB_ConsultaUltCartolaHistorica: number === null
+      ? { INFO: { CODERR: "16", DESERR: "No existe el registro buscado." } }
+      : { INFO: { CODERR: "00" }, OUTPUT: { MATRIZ: [{ NUMEROCARTOLA: `${number}   `, NUMEROCUENTA: of, FECHADESDE: `${month}-28` }] } } } }
+  );
+const documentsCall = (month: string, printed: readonly string[]) =>
+  call(
+    ENDPOINT.recentDocuments,
+    { Entrada: { fechaDesde: `${month.replace("-", "")}01`, fechaHasta: `${month.replace("-", "")}30` } },
+    { ...ok, DATA: { DocRecientes_Response: { INFO: { CODERR: "0" }, Result: printed.length === 0 ? null : { Registro: printed.map((numeroDoc) => ({ numeroDoc })) } } } }
+  );
+
+describe("the Cartolas view's answers", () => {
+  it("reads the cartola of the account and month asked for, among other calls", () => {
+    const calls = [historyCall(PESOS.contract, "2020-01", "36"), historyCall(USD.contract, "2020-01", null), historyCall(PESOS.contract, "2020-02", "37")];
+    expect(issuedCartola(calls, PESOS.printed, "2020-01")).toBe("36");
+    expect(issuedCartola(calls, USD.printed, "2020-01")).toBeNull();
+    expect(issuedCartola(calls, PESOS.printed, "2020-03")).toBeUndefined();
+  });
+
+  it("refuses a cartola of another account and an answer that is no answer", () => {
+    expect(() => issuedCartola([historyCall(PESOS.contract, "2020-01", "36", USD.contract)], PESOS.contract, "2020-01")).toThrow(/another account/);
+    const failed = { ...historyCall(PESOS.contract, "2020-01", null), responseBody: { METADATA: { STATUS: "101", DESCRIPCION: "Error al validar" } } };
+    expect(() => issuedCartola([failed], PESOS.contract, "2020-01")).toThrow(/STATUS 101/);
+    expect(() => documentHeld([{ ...documentsCall("2020-01", []), status: 500 }], PESOS.contract, "2020-01")).toThrow(/HTTP 500/);
+  });
+
+  it("says whether the bank still holds the account's document", () => {
+    const calls = [documentsCall("2020-01", [USD.printed]), documentsCall("2020-02", []), documentsCall("2020-03", [USD.printed, PESOS.printed])];
+    expect(["2020-01", "2020-02", "2020-03", "2020-04"].map((m) => documentHeld(calls, PESOS.contract, m))).toEqual([false, false, true, undefined]);
+  });
+
+  it("finds the slide by the number it prints, never by a balance", () => {
+    expect(slideOfAccount([PESOS.slide, USD.slide], USD.contract)).toBe(1);
+    expect(slideOfAccount(["Cuenta Vista\n0 070 11 11111 1\n$99.900.011"], PESOS.contract)).toBe(-1);
+  });
+
+  it("takes «none» for final only two weeks after the month", () => {
+    expect(monthIsSettled("2026-10", "2026-11-14")).toBe(false);
+    expect(monthIsSettled("2026-10", "2026-11-15")).toBe(true);
+  });
+});
+
+type Product = { contract: string; printed: string; slide: string };
+/** What the fake bank has: per account, the cartola number of each month, and whether its PDF is held. */
+type Bank = { products: Product[]; cartolas: Record<string, Record<string, { number: string; held: boolean }>> };
+
+/** The Cartolas view as the steps drive it: its carousel, calendar and download button, answering like the bank. */
+function fakeSite(bank: Bank) {
+  const calls: ApiCall[] = [];
+  const asked: string[] = [];
+  let slide = 0;
+  let route = "/private/home";
+  let month = "2026-10";
+  let year = "";
+  let download: { suggestedFilename(): string; saveAs(to: string): Promise<void> } | null = null;
+  const product = () => bank.products[slide]!;
+  const show = () => {
+    const p = product();
+    const cartola = bank.cartolas[p.contract]?.[month];
+    asked.push(`${p.contract} ${month}`);
+    calls.push(historyCall(p.contract, month, cartola?.number ?? null));
+    if (cartola) {
+      calls.push(documentsCall(month, bank.products.filter((q) => bank.cartolas[q.contract]?.[month]?.held).map((q) => q.printed)));
+    }
+  };
+  const node = (over: Record<string, unknown>): Record<string, unknown> => {
+    const self: Record<string, unknown> = { first: () => self, filter: () => self, waitFor: async () => undefined, count: async () => 1, getAttribute: async () => "", ...over };
+    return self;
+  };
+  let resolveDownload: ((d: NonNullable<typeof download>) => void) | null = null;
+  const page = {
+    url: () => `${APP_BASE}#${route}`,
+    // Setting the route the page is on loads nothing, as in the browser.
+    evaluate: async (_fn: unknown, to: string) => {
+      if (to === route) return;
+      route = to;
+      show();
+    },
+    keyboard: { press: async () => undefined },
+    waitForFunction: () => new Promise(() => undefined),
+    waitForEvent: () => new Promise((resolve) => (resolveDownload = resolve)),
+    locator: (selector: string) => {
+      if (selector === SELECTOR.swiperSlide) return node({ allInnerTexts: async () => bank.products.map((p) => p.slide) });
+      if (selector === SELECTOR.swiperActiveSlide) return node({ innerText: async () => product().slide });
+      if (selector === SELECTOR.swiperBullet) return node({ nth: (i: number) => node({ click: async () => { slide = i; show(); } }) });
+      const label = /aria-label="(.+)"/.exec(selector)?.[1];
+      if (label === undefined) return node({ click: async () => undefined });
+      if (/^\d{4}$/.test(label)) {
+        return node({ getAttribute: async () => (Number(label) < 2016 ? SELECTOR.calendarCellDisabled : ""), click: async () => { year = label; } });
+      }
+      return node({ click: async () => {
+        const n = Array.from({ length: 12 }, (_, i) => i + 1).find((m) => `${spanishMonthName(m)} de ${year}` === label);
+        month = `${year}-${String(n).padStart(2, "0")}`;
+        show();
+      } });
+    },
+    getByRole: () => node({ click: async () => {
+      const contract = product().contract;
+      const at = month;
+      calls.push(call(ENDPOINT.documentFile, { INPUT: { formato: "PDF", contrato: product().printed, fechaInicio: `${at.replace("-", "")}28` } }, ok));
+      resolveDownload?.({
+        suggestedFilename: () => "cartola-1.pdf",
+        saveAs: async (to) => fs.writeFileSync(to, `%PDF-1.5 ${contract} ${at}`),
+      });
+    } }),
+  };
+  return { page: page as unknown as Page, recorder: { calls, callsFor: (endpoint: string) => calls.filter((c) => c.endpoint === endpoint) } as unknown as Recorder, asked };
+}
+
+describe("the steps", () => {
+  let dir = "";
+  const opts = () => ({ destDir: path.join(dir, "inbox"), today: "2026-11-20", remember: true });
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-site-cartolas-test-"));
+    vi.stubEnv("CFRASER_CSV_DIR", dir);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const inbox = () => fs.readdirSync(path.join(dir, "inbox")).toSorted();
+
+  it("downloads the gap months the bank holds, and asks for none twice", async () => {
+    const bank: Bank = {
+      products: [USD, PESOS],
+      cartolas: { [PESOS.contract]: { "2020-01": { number: "36", held: true }, "2019-12": { number: "35", held: false } } },
+    };
+    const gaps = { accounts: [
+      { number: PESOS.contract, currency: "clp" as const, months: ["2015-05", "2019-11", "2019-12", "2020-01"] },
+      { number: "007011111111", currency: "clp" as const, months: ["2021-08"] },
+    ] };
+    const site = fakeSite(bank);
+    const detail = await fetchGapCartolas(site.page, site.recorder, gaps, opts());
+    expect(detail).toBe("·0011: 1 saved (2020-01), 3 the bank does not have; ·1111: not offered by the site (1 month(s) missing)");
+    expect(inbox()).toEqual(["santander-site-cartola-900011-2020-01.pdf"]);
+    expect(fs.readFileSync(path.join(dir, "inbox", inbox()[0]!), "utf8")).toContain(`${PESOS.contract} 2020-01`);
+
+    const again = fakeSite(bank);
+    expect(await fetchGapCartolas(again.page, again.recorder, { accounts: [gaps.accounts[0]!] }, opts())).toBe("the bank has none of the months still missing");
+    expect(again.asked).toEqual([]);
+  });
+
+  it("asks a month again while the bank may still issue its cartola", async () => {
+    const gaps = { accounts: [{ number: PESOS.contract, currency: "clp" as const, months: ["2026-10"] }] };
+    const early = { ...opts(), today: "2026-11-03" };
+    const first = fakeSite({ products: [PESOS], cartolas: {} });
+    await fetchGapCartolas(first.page, first.recorder, gaps, early);
+    const second = fakeSite({ products: [PESOS], cartolas: { [PESOS.contract]: { "2026-10": { number: "117", held: true } } } });
+    expect(await fetchGapCartolas(second.page, second.recorder, gaps, early)).toContain("1 saved (2026-10)");
+  });
+
+  it("walks the dollar account back to its cartola Nº 1 and no further", async () => {
+    const site = fakeSite({
+      products: [PESOS, USD],
+      cartolas: { [USD.contract]: { "2026-09": { number: "2", held: true }, "2026-08": { number: "1", held: true } } },
+    });
+    const usdRow = { NUMEROCONTRATO: USD.contract, AGRUPACIONCOMERCIAL: "CCC", CODIGOMONEDA: "USD", MONTODISPONIBLE: "000000000000000000" };
+    site.recorder.calls.push(call(ENDPOINT.productSummary, {}, summaryWith(usdRow)));
+    // The gap step before it leaves the page on the view, on another account.
+    await fetchGapCartolas(site.page, site.recorder, { accounts: [{ number: PESOS.contract, currency: "clp", months: ["2020-01"] }] }, opts());
+    expect(await fetchUsdCartolas(site.page, site.recorder, opts())).toBe("USD: 2 saved (2026-09, 2026-08), 1 the bank does not have");
+    expect(site.asked.at(-1)).toBe(`${USD.contract} 2026-08`);
+    expect(await fetchUsdCartolas(site.page, site.recorder, opts())).toBe("no new closed month");
+  });
+});
+
+/** The landing page's product summary with one deposit account. */
+function summaryWith(row: Record<string, string>): unknown {
+  return { ...ok, DATA: { OUTPUT: { MATRICES: { MATRIZCAPTACIONES: { e1: [row] } } } } };
+}

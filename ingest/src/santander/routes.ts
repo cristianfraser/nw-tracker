@@ -28,6 +28,12 @@ export const ROUTE = {
   cardBilled: "/private/Saldos_TC/main/billed",
   /** Cuenta corriente movements — carries "Descargar últimos movimientos" + "Ir a cartolas". */
   checkingMovements: "/private/saldos/main/movimientos",
+  /** Issued cartolas by month, of the accounts in its carousel. */
+  cartolas: "/private/saldos/main/cartolas",
+  /** Term deposits open and to be collected; it has no view of the ones paid out. */
+  termDeposits: "/private/depositoPlazo/main/home/depositos",
+  /** The bank's tax certificates by income year, on the investments tab. */
+  taxCertificates: "/private/certificados_tributarios/main/certificado/periodo/inversion",
 } as const;
 
 /** API endpoints (basenames under `api-dsk.santander.cl/perdsk/…`). */
@@ -36,6 +42,14 @@ export const ENDPOINT = {
   cardStatement: "estadoCuentaNacional",
   /** Every product with its balances, requested by the landing page once per login. */
   productSummary: "cruceProductosOnline",
+  /** Whether one account had a cartola issued in one month. */
+  cartolaHistory: "ultCartolaHistorica",
+  /** The documents of every product the bank still holds for one month. */
+  recentDocuments: "DocRecientes",
+  /** One document's bytes. */
+  documentFile: "buzonVirtual",
+  /** A year's tax certificates of one tab (`openbanking.santander.cl/loan/document/v2/<rut>/<year>/<tab>/certificates`). */
+  taxCertificates: "certificates",
 } as const;
 
 export const SELECTOR = {
@@ -79,28 +93,31 @@ export const SELECTOR = {
   swiperNext: ".swiper-button-next",
   swiperActiveSlide: ".swiper-slide-active",
   swiperDisabled: "swiper-button-disabled",
+  swiperSlide: ".swiper-slide",
+  swiperBullet: ".swiper-pagination-bullet",
+  /** The cartolas view's month search: a calendar of years, then of months, that applies on the choice. */
+  cartolaDateSearch: "#btn-buscar-fecha",
+  calendarCell: "button.mat-calendar-body-cell",
+  calendarCellDisabled: "mat-calendar-body-disabled",
+  /** The tax certificates view: its year, «2024 (año tributario 2025)», and a card per certificate. */
+  taxYearSelect: "mat-select",
+  selectOption: "mat-option",
+  certificateCard: ".product-container",
+  certificateDownload: ".download-icon",
 } as const;
 
 /** Text triggers, matched case-insensitively so accents/casing changes don't break the run. */
 export const TEXT = {
   downloadCheckingMovements: /descargar\s+últimos\s+movimientos/i,
-  /** The movements view's link to its CARTOLAS view (2026-08-05; the view's own tab is `cartolasTab`). */
-  goToCartolas: /ir\s+a\s+cartolas/i,
-  /** The account views' CARTOLAS tab (beside MI CUENTA and MOVIMIENTOS, 2026-08-05 screenshot). */
-  cartolasTab: /^\s*cartolas\s*$/i,
-  /** A listed cartola's Excel link (beside «Descargar PDF»). */
-  downloadExcel: /descargar\s+excel/i,
-  /** The cartolas view's month search (seen 2026-08-05, never opened by the session). */
-  searchByDate: /buscar\s+por\s+fecha/i,
-  /** UNCONFIRMED: the month search's confirm button. */
-  searchConfirm: /^\s*(buscar|consultar|aceptar)\s*$/i,
+  /** The chosen month's cartola. The cuenta corriente has an Excel beside it, the other accounts only this. */
+  downloadPdf: /descargar\s+pdf/i,
+  /** What the tax certificates view shows when the bank's service did not answer. */
+  retryCertificates: /^\s*reintentar\s*$/i,
   viewStatement: /ver\s+estado\s+de\s+cuenta/i,
   payBy: /pagar\s+hasta:?\s*(\d{2})\/(\d{2})\/(\d{4})/i,
   /** Currency tabs above the movements table — USD only loads once "Dólares" is clicked. */
   currencyClp: /^\s*pesos\s*$/i,
   currencyUsd: /^\s*dólares\s*$/i,
-  /** A rendered cartola row; until it appears the list is still skeleton placeholders. */
-  cartolaIssued: /cartola\s+emitida/i,
   /**
    * The «¿Necesitas más tiempo?» inactivity prompt's keep button. Its sibling is «Cerrar sesión»,
    * which must never be matched — hence the full phrase, not a bare «sesión».

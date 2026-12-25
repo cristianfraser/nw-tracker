@@ -7,6 +7,7 @@ File the statement PDFs the mail fetchers drop in `cfraser/inbox/` under cfraser
   cartolas-cuenta-corriente-me/YYYY-MM-DD cartola cuenta corriente me <account tail> [n].pdf
   cartolas-cuenta-vista/YYYY-MM-DD cartola cuenta vista [n].pdf
   cartolas-linea-credito/YYYY-MM-DD cartola linea credito [n].pdf
+  certificados-depositos-a-plazo/YYYY certificado 1890 <number>.pdf   (the bank's yearly deposit certificate)
   cartolas-otras-cuentas/YYYY-MM-DD cartola cuenta <account tail>.pdf   (ignored accounts, never imported)
 
 Every inbox PDF comes from a fetcher that knows its source. The Lider BCI statement is named by its
@@ -65,6 +66,12 @@ from cc_statement_header import (  # noqa: E402
 )
 import cc_cards  # noqa: E402
 from pdf_files import pdf_files  # noqa: E402
+from term_deposit_certificate import (  # noqa: E402
+    CertificateError,
+    certificate_file_name,
+    certificate_header,
+    is_deposit_certificate_text,
+)
 
 from cartola_pdf_kind import (  # noqa: E402
     CARTOLA_PRODUCT_CHECKING,
@@ -110,6 +117,7 @@ CART_DIR = CFRASER / "cartolas-cuenta-corriente"
 FOREIGN_CART_DIR = CFRASER / "cartolas-cuenta-corriente-me"
 VISTA_DIR = CFRASER / "cartolas-cuenta-vista"
 LINEA_DIR = CFRASER / "cartolas-linea-credito"
+DEPOSIT_CERTIFICATES_DIR = CFRASER / "certificados-depositos-a-plazo"
 # Cartolas for bank accounts this tracker does not model. They are filed out of the way rather
 # than dropped, so the inbox stays clear and the documents are still on disk, but no importer
 # ever scans this directory.
@@ -412,6 +420,33 @@ def organize_credit_card(dry_run: bool) -> tuple[int, list[str]]:
     return moved, errors
 
 
+def organize_deposit_certificates(dry_run: bool) -> tuple[int, list[str]]:
+    """File the bank's yearly deposit certificates, named by the year and number they print."""
+    errors: list[str] = []
+    moved = 0
+    for p in inbox_pdfs():
+        if is_claimed(p):
+            continue
+        text = pdftotext_layout(p)
+        if text is None or not is_deposit_certificate_text(text):
+            continue
+        claim(p)
+        try:
+            dest = DEPOSIT_CERTIFICATES_DIR / certificate_file_name(certificate_header(text))
+        except CertificateError as e:
+            errors.append(f"{p.name}: {e} (left in the inbox)")
+            continue
+        moved += 1
+        if dest.exists():
+            move_inbox_duplicate(p, dry_run=dry_run, reason=f"{dest.relative_to(CFRASER)} already exists")
+            continue
+        print(f"{p.name} -> {dest.relative_to(CFRASER)}")
+        if not dry_run:
+            DEPOSIT_CERTIFICATES_DIR.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(p), str(dest))
+    return moved, errors
+
+
 # Inbox files left where they are this run because a person marked them «not a statement».
 _ACKNOWLEDGED: list[str] = []
 
@@ -681,12 +716,14 @@ def main() -> int:
     n_decrypted = decrypt_inbox_pdfs(args.dry_run)
     n_vista = organize_cuenta_vista(args.dry_run)
     n_text_cartolas, cartola_errors = organize_santander_cartolas_by_text(args.dry_run)
+    n_certificates, certificate_errors = organize_deposit_certificates(args.dry_run)
     n_documents, document_errors = organize_non_statements(args.dry_run)
     n_cc, cc_errors = organize_credit_card(args.dry_run)
-    errors = [*_RUN_ERRORS, *cartola_errors, *document_errors, *cc_errors]
+    errors = [*_RUN_ERRORS, *cartola_errors, *certificate_errors, *document_errors, *cc_errors]
     print(
         f"decrypted: {n_decrypted} file(s); cuenta-vista: {n_vista} file(s); "
-        f"cartolas by text: {n_text_cartolas} file(s); other documents: {n_documents} file(s); "
+        f"cartolas by text: {n_text_cartolas} file(s); deposit certificates: {n_certificates} file(s); "
+        f"other documents: {n_documents} file(s); "
         f"marked not a statement: {len(_ACKNOWLEDGED)} file(s); credit-card: {n_cc} file(s)"
     )
     unplaced = unplaced_files(errors)
