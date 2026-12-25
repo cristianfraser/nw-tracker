@@ -20,8 +20,9 @@
  *
  * Between two accounts of one bank the bank's own print decides before amount and day
  * (`ownTraspasoEvidence.ts`): a traspaso it prints on both sides is a pair whatever else has its amount
- * nearby, and the only class that converts by itself (`ownTraspasoSettle.ts`); two rows it does not print
- * as one are never "high".
+ * nearby; two rows it does not print as one are never "high". A line that names someone else
+ * (`mirrorCounterparts.ts`) is no pair of the account it does not name, unless a person linked the two.
+ * Which candidates convert by themselves, `automaticMirrorSettle.ts` says.
  *
  * Scope (2026-07, user-decided; any currency since 2026-11-12): plain pairs in one currency, corriente↔vista pairs, and fund↔checking
  * pairs where exactly one leg carries cuotas (`units_delta` moves onto the transfer row —
@@ -50,6 +51,7 @@ import { db } from "./db.js";
 import { FLOW_PARTS_BY_LINE_SQL } from "./flows/flowParts.js";
 import { MONTH_BUCKET_INTERNAL_TRANSFER_CATEGORIES } from "./flowsCheckingGastos.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
+import { bankPrintedText, counterpartReader, type CounterpartReader } from "./mirrorCounterparts.js";
 import { ownTraspasoEvidence } from "./ownTraspasoEvidence.js";
 import { EXPENSE_DEPOSIT_LINKS_SQL } from "./flows/flowLinks.js";
 import { isForeignCashAccountIn } from "./cashCurrency.js";
@@ -101,6 +103,8 @@ export type MirrorPairCandidate = {
    * competing same-amount outflow in the window is ambiguous: the matcher picked one of them.
    */
   linked: boolean;
+  /** The link is one a person made: the pair is answered, whatever months its legs are in. */
+  linked_by_hand: boolean;
   /** The bank prints both legs as one traspaso of the client's (`ownTraspasoEvidence.ts`): its competitors by amount do not count. */
   own_traspaso: boolean;
   /** One bank lists both legs and does not print them as one traspaso of the client's. */
@@ -141,7 +145,7 @@ const USER_CLASSIFIED_INCOME_SQL = `SELECT 1 FROM flow_income_overrides o
  */
 const NON_SPENDING_CATEGORY_SLUGS = ["unclassified", "deposits", "checking_internal_transfer", "no_cuenta"];
 
-type EligibleLegRow = {
+export type EligibleLegRow = {
   id: number;
   account_id: number;
   account_name: string;
@@ -151,6 +155,8 @@ type EligibleLegRow = {
   currency: string;
   units_delta: number | null;
   note: string | null;
+  /** The automatic transfer this leg already is, when a settle judges it again: the row itself is gone. */
+  transfer?: { movement_id: number; printed: string | null; document_no: string | null };
 };
 
 /** Buda wallet and coin rows (`buda_wallet_movement_kinds`, `crypto_movement_kinds`), never a transfer leg. */
@@ -343,7 +349,7 @@ export function mirrorLegDirectionAllowed(
   return true;
 }
 
-type LinkedLegPair = { out: EligibleLegRow; in: EligibleLegRow; link_source: "auto" | "manual" };
+export type LinkedLegPair = { out: EligibleLegRow; in: EligibleLegRow; link_source: "auto" | "manual" };
 
 /**
  * Pairs already established by the gastos matcher: 1:1 `funded_deposit` links (auto or
@@ -352,7 +358,7 @@ type LinkedLegPair = { out: EligibleLegRow; in: EligibleLegRow; link_source: "au
  * (the link already explains them), but the known pairing converts directly. Links with no real
  * outflow row, and partial/multi allocations (they cannot become one 1:1 transfer), are skipped.
  */
-function collectLinkedLegPairs(): LinkedLegPair[] {
+export function collectLinkedLegPairs(): LinkedLegPair[] {
   const rows = db
     .prepare(
       `SELECT purchase_key, deposit_movement_id, link_source
@@ -400,7 +406,7 @@ function collectLinkedLegPairs(): LinkedLegPair[] {
   return pairs;
 }
 
-type PairingContext = {
+export type PairingContext = {
   outs: EligibleLegRow[];
   ins: EligibleLegRow[];
   rejected: Set<string>;
@@ -408,9 +414,11 @@ type PairingContext = {
   fundCredits: Set<number>;
   checkingIds: Set<number>;
   kindSlugFor: (accountId: number) => string | null;
+  /** What the legs' bank lines and mails say of each other. */
+  counterparts: () => CounterpartReader;
 };
 
-function loadPairingContext(): PairingContext {
+export function loadPairingContext(): PairingContext {
   const legs = loadEligibleLegs();
   const checkingIds = new Set(listMovementBalanceCashAccountIds());
   const kindSlugByAccount = new Map<number, string | null>();
@@ -431,6 +439,7 @@ function loadPairingContext(): PairingContext {
     }
   }
   const spent = loadSpendingCategorizedOutflowIds(outs, checkingIds);
+  let counterparts: CounterpartReader | null = null;
   return {
     outs: outs.filter((o) => !spent.has(o.id)),
     ins,
@@ -438,6 +447,7 @@ function loadPairingContext(): PairingContext {
     fundCredits: unemploymentFundBankRowIds(),
     checkingIds,
     kindSlugFor,
+    counterparts: () => (counterparts ??= counterpartReader(kindSlugFor)),
   };
 }
 
@@ -468,8 +478,16 @@ export function mirrorEligibleInflowsOf(accountId: number): MirrorPairLeg[] {
     .map((i) => ({ id: i.id, occurred_on: i.occurred_on, amount: i.amount, currency: i.currency }));
 }
 
-/** The pairing rule for one (outflow, inflow): amount, accounts, the unemployment fund's credits, units, window, rejection. */
-function pairingWindow(
+/** A leg as its bank line and its mail are read. */
+export const counterpartLeg = (leg: EligibleLegRow, side: "out" | "in") => ({
+  movement_id: leg.transfer?.movement_id ?? leg.id,
+  account_id: leg.account_id,
+  side,
+  printed: leg.transfer != null ? leg.transfer.printed : bankPrintedText(leg.id),
+});
+
+/** The pairing rule for one (outflow, inflow): amount, accounts, the unemployment fund's credits, units, window, rejection, whom the lines name. */
+export function pairingWindow(
   ctx: PairingContext,
   out: EligibleLegRow,
   inn: EligibleLegRow
@@ -490,6 +508,7 @@ function pairingWindow(
     if (!mirrorPairDaysAllowed(out.occurred_on, inn.occurred_on)) return null;
   }
   if (ctx.rejected.has(`${out.id}|${inn.id}`)) return null;
+  if (ctx.counterparts().verdict(counterpartLeg(out, "out"), counterpartLeg(inn, "in")) === "someone_else") return null;
   return { gap: Math.abs(daysBetweenIso(out.occurred_on, inn.occurred_on)), monthPrecision };
 }
 
@@ -565,39 +584,41 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
     const inKind = ctx.kindSlugFor(lp.in.account_id);
     if (!mirrorLegDirectionAllowed(outKind, lp.out.note, "out")) continue;
     if (!mirrorLegDirectionAllowed(inKind, lp.in.note, "in")) continue;
+    const byHand = lp.link_source === "manual";
+    if (!byHand && ctx.counterparts().verdict(counterpartLeg(lp.out, "out"), counterpartLeg(lp.in, "in")) === "someone_else") continue;
     usedOut.add(lp.out.id);
     usedIn.add(lp.in.id);
     const monthStraddle = monthKey(lp.in.occurred_on) !== monthKey(lp.out.occurred_on);
     // An auto link is the deposit matcher's pick; a same-amount outflow inside the window is an
     // equally good match by amount and date, so the reviewer chooses. A manual link is the user's.
-    const outAlternatives =
-      lp.link_source === "auto"
-        ? ctx.outs
-            .filter((o) => o.id !== lp.out.id && pairingWindow(ctx, o, lp.in) != null)
-            .map((o) => alternative(ctx, o, lp.in, "out"))
-        : [];
+    const outAlternatives = byHand
+      ? []
+      : ctx.outs
+          .filter((o) => o.id !== lp.out.id && pairingWindow(ctx, o, lp.in) != null)
+          .map((o) => alternative(ctx, o, lp.in, "out"));
     result.push({
       out: toLegDto(lp.out, outKind),
       in: toLegDto(lp.in, inKind),
       gap_days: Math.abs(daysBetweenIso(lp.out.occurred_on, lp.in.occurred_on)),
       within_business_day_window: bankDateMatchesTransferDate(lp.in.occurred_on, lp.out.occurred_on),
       month_precision: mirrorLegIsMonthPrecision(outKind) || mirrorLegIsMonthPrecision(inKind),
-      // Straddling linked pairs stay per-pair review: the transfer takes the checking (out)
-      // date, shifting the deposit's month attribution (e.g. cuotas count one month earlier).
+      // A straddling pair the matcher linked stays per-pair review: the transfer takes the checking
+      // (out) date, shifting the deposit's month attribution (e.g. cuotas count one month earlier).
       month_straddle: monthStraddle,
       out_candidate_count: 1,
       in_candidate_count: 1 + outAlternatives.length,
       out_alternatives: outAlternatives,
       in_alternatives: [],
-      confidence: monthStraddle || outAlternatives.length > 0 ? "ambiguous" : "high",
+      confidence: !byHand && (monthStraddle || outAlternatives.length > 0) ? "ambiguous" : "high",
       linked: true,
+      linked_by_hand: byHand,
       own_traspaso: false,
       bank_prints_apart: false,
       blocked_reason: pairBlockedReason(lp.out.id, lp.in.id),
     });
   }
 
-  const bank = ownTraspasoEvidence(ctx.outs, ctx.ins, ctx.kindSlugFor);
+  const bank = ownTraspasoEvidence(ctx.outs, ctx.ins, ctx.kindSlugFor, (l, side) => ctx.counterparts().statedBy(counterpartLeg(l, side)));
   const printed = bank.pairs.filter((p) => pairingWindow(ctx, p.out, p.in) != null);
   const printedPairs = new Set(printed.map((p) => `${p.out.id}|${p.in.id}`));
   const ranked: RawPair[] = [...printed.map((p) => ({ ...p, gap: 0, monthPrecision: false })), ...pairs];
@@ -638,6 +659,7 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
       in_alternatives: inAlternatives,
       confidence: high ? "high" : "ambiguous",
       linked: false,
+      linked_by_hand: false,
       own_traspaso: ownTraspaso,
       bank_prints_apart: printsApart,
       blocked_reason: pairBlockedReason(p.out.id, p.in.id),

@@ -11,6 +11,7 @@ import { CARTOLA_CHECKING_KIND_SLUGS } from "./accountRoles.js";
 import { bankRowText, isBankListedRow } from "./bankRowFacts.js";
 import { isCheckingCorrienteVistaTraspasoOutflow, isCheckingOwnTraspasoInflow, isCheckingOwnTraspasoOutflow } from "./checkingDescriptionPredicates.js";
 import { db } from "./db.js";
+import { inStatementOrder, interchangeableRows } from "./interchangeableRows.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 
 /** Whether a bank document prints the row as the client's own traspaso, out of the account (a negative amount) or into it. */
@@ -20,10 +21,13 @@ export function bankPrintsOwnTraspaso(movementId: number, amount: number): boole
   return amount < 0 ? isCheckingOwnTraspasoOutflow(text) : isCheckingOwnTraspasoInflow(text);
 }
 
-type Leg = { id: number; account_id: number; occurred_on: string; amount: number; currency: string };
+type Leg = { id: number; account_id: number; occurred_on: string; amount: number; currency: string; units_delta: number | null; note: string | null };
 
 export type OwnTraspasoEvidence<L extends Leg> = {
-  /** The outflow and inflow the bank prints as one traspaso, the only ones of their amount, day and direction. */
+  /**
+   * The outflow and inflow the bank prints as one traspaso, the only ones of their amount, day and direction;
+   * several equal ones in the order they are listed, when nothing tells them apart (`interchangeableRows.ts`).
+   */
   pairs: { out: L; in: L }[];
   /** Whether one bank lists both rows and does not print them as one traspaso of the client's. */
   contradicts: (out: L, inn: L) => boolean;
@@ -32,7 +36,9 @@ export type OwnTraspasoEvidence<L extends Leg> = {
 export function ownTraspasoEvidence<L extends Leg>(
   outs: readonly L[],
   ins: readonly L[],
-  kindSlugFor: (accountId: number) => string | null
+  kindSlugFor: (accountId: number) => string | null,
+  /** What the bank and its mail say of a row's other end. */
+  statedBy: (l: L, side: "out" | "in") => string
 ): OwnTraspasoEvidence<L> {
   const issuers = new Map(
     (db.prepare(`SELECT account_id, issuer FROM bank_account_numbers`).all() as { account_id: number; issuer: string }[]).map((r) => [r.account_id, r.issuer])
@@ -78,8 +84,18 @@ export function ownTraspasoEvidence<L extends Leg>(
   }
   const pairs: { out: L; in: L }[] = [];
   for (const g of groups.values()) {
-    const [out, inn] = [g.outs[0], g.ins[0]];
-    if (g.outs.length === 1 && g.ins.length === 1 && out && inn) pairs.push({ out, in: inn });
+    if (g.outs.length !== g.ins.length) continue;
+    const equal = (rows: readonly L[], side: "out" | "in") =>
+      interchangeableRows(rows, (l) => {
+        const text = bankRowText(l.id);
+        return JSON.stringify([text.description, text.document_no, statedBy(l, side)]);
+      });
+    if (g.outs.length > 1 && !(equal(g.outs, "out") && equal(g.ins, "in"))) continue;
+    const ins = inStatementOrder(g.ins);
+    for (const [n, out] of inStatementOrder(g.outs).entries()) {
+      const inn = ins[n];
+      if (inn != null) pairs.push({ out, in: inn });
+    }
   }
   return {
     pairs,

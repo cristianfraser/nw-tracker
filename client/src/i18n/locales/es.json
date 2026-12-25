@@ -3265,7 +3265,7 @@
     "refusedSome": "{{n}} pares no se convirtieron: sus patas tienen asignaciones en conflicto.",
     "refusedSomeOne": "1 par no se convirtió: sus patas tienen asignaciones en conflicto.",
     "automaticTitle": "Pareados automáticamente ({{n}})",
-    "automaticHint": "El banco imprime ambos lados como un traspaso entre tus cuentas, el mismo día y por el mismo monto. Deshacer uno devuelve sus dos movimientos y rechaza el par.",
+    "automaticHint": "El banco imprime ambos lados como un traspaso entre tus cuentas, la línea o el correo del banco nombra la otra cuenta y ningún otro movimiento calza, o ya habías vinculado los dos. Deshacer uno devuelve sus dos movimientos y rechaza el par.",
     "undo": "Deshacer",
     "undoPair": "Deshacer: {{pair}}",
     "badgeOwnTraspaso": "el banco imprime ambos como traspaso propio",

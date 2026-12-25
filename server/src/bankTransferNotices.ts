@@ -16,7 +16,7 @@
  * a transfer to some other account. A notice that names two tracked accounts takes the row that is that
  * move over any other of its amount in the window (an ATM withdrawal the same day): the transfer
  * between the two, or the row the bank prints as the client's own traspaso, so it pairs the same
- * before and after `ownTraspasoSettle.ts` made the two rows one transfer. Rows left tied that
+ * before and after `automaticMirrorSettle.ts` made the two rows one transfer. Rows left tied that
  * differ only by id are twins and pair in order; any other tie is left unpaired and reported.
  *
  * A paired row the bank filed after the mail's day, inside its posting window, is dated the mail's
@@ -33,6 +33,7 @@ import type { BankAccountTransferNoticesApplyDetails, BankAccountTransferNotices
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
+import { brokerByAccount } from "./brokerBankLines.js";
 import { bankPrintsOwnTraspaso } from "./ownTraspasoEvidence.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { storeOnce } from "./ingestReceiver.js";
@@ -242,6 +243,16 @@ function loadCounterpartyAccounts(): CounterpartyAccounts {
     (map.get(key) ?? map.set(key, new Set()).get(key)!).add(r.account_id);
   }
   return { byRut, byNumber };
+}
+
+/** The counterparties, with each broker's RUT (`broker_bank_identities`) naming the broker's accounts too. */
+function withBrokerAccounts(c: CounterpartyAccounts): CounterpartyAccounts {
+  const byRut = new Map([...c.byRut].map(([rut, ids]) => [rut, new Set(ids)]));
+  const brokers = [...brokerByAccount()];
+  for (const { rut, broker } of db.prepare(`SELECT value AS rut, broker FROM broker_bank_identities WHERE kind = 'rut'`).all() as { rut: string; broker: string }[]) {
+    byRut.set(rut, new Set([...(byRut.get(rut) ?? []), ...brokers.filter(([, b]) => b === broker).map(([id]) => id)]));
+  }
+  return { byRut, byNumber: c.byNumber };
 }
 
 /**
@@ -691,10 +702,13 @@ export function settleBankTransferNotices(todayYmd: string = chileCalendarTodayY
     }));
     const notices = stored.map((s) => s.notice);
     const counterparties = loadCounterpartyAccounts();
+    // A transfer to a broker's account ranks as one to the RUT it names, whoever made it a transfer: a mail
+    // must stay on the line that `automaticMirrorSettle.ts` paired by it.
+    const matchedBy = withBrokerAccounts(counterparties);
     let legs: TransferCandidateLeg[] = [];
     const matchAll = () => {
       legs = loadTransferCandidateLegs([...new Set(tracked.values())]);
-      return matchTransferNotices(notices, tracked, legs, counterparties, (l) => bankPrintsOwnTraspaso(l.movement_id, l.amount));
+      return matchTransferNotices(notices, tracked, legs, matchedBy, (l) => bankPrintsOwnTraspaso(l.movement_id, l.amount));
     };
     let match = matchAll();
     const synthesized = writeMovementsFromMails(stored, match, tracked, counterparties, todayYmd);
@@ -730,6 +744,37 @@ export type TransferCounterpartyDto = {
   /** When the mail was sent (Chile clock). */
   sent_at_chile: string;
 };
+
+/** Whom a mail names at the other end of a bank movement's side, as they compare. */
+export type NoticeCounterpart = { rut: string | null; account_number: string | null };
+
+/**
+ * `<movement_id>|<account_id>` → the party at the other end of that side: the recipient of the money that
+ * left it, the sender of the money that arrived.
+ */
+export function noticeCounterpartsByMovementSide(): Map<string, NoticeCounterpart> {
+  const rows = db
+    .prepare(
+      `SELECT t.movement_id, t.account_id, n.from_rut, n.from_account_number, n.to_rut, n.to_account_number,
+              m.to_account_id = t.account_id OR (m.account_id = t.account_id AND m.amount_minor > 0) AS arrived
+       FROM movement_transfer_notices t JOIN bank_transfer_notices n USING (message_id) JOIN movements m ON m.id = t.movement_id`
+    )
+    .all() as {
+    movement_id: number;
+    account_id: number;
+    from_rut: string | null;
+    from_account_number: string | null;
+    to_rut: string | null;
+    to_account_number: string | null;
+    arrived: number | null;
+  }[];
+  return new Map(
+    rows.map((r) => {
+      const [rut, number] = r.arrived ? [r.from_rut, r.from_account_number] : [r.to_rut, r.to_account_number];
+      return [`${r.movement_id}|${r.account_id}`, { rut: normalizeRut(rut) || null, account_number: normalizeAccountNumber(number) || null }];
+    })
+  );
+}
 
 /** `<movement_id>|<account_id>` → the counterparty of every bank movement side a mail describes. */
 export function transferCounterpartiesByMovementSide(): Map<string, TransferCounterpartyDto> {

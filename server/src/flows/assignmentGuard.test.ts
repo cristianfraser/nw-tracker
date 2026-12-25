@@ -57,6 +57,8 @@ const ROW_ID_REFERENCES: Record<string, string> = {
   term_deposit_movements: "the rows a term deposit's receipts and certificates derive (structured state of those rows, migration 472)",
   santander_synthetic_cc_payment_transfers: "the transfer a payment receipt wrote",
   transfer_notice_movements: "the movement a transfer mail wrote",
+  automatic_mirror_rules: "the rule that paired an automatic transfer (structured state of that row, migration 525)",
+  movement_mirror_merge_links: "the deposit link a converted pair replaced, for its undo (structured state of that row, migration 525)",
 };
 
 const KEY_COLUMN = /purchase_key$/;

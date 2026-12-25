@@ -207,15 +207,20 @@ paths:
 
 - **A pair is one transfer instead of two legs**: the originals are kept in `movement_mirror_merges`, and undo is
   `undoMirrorConversion`. Only an automatic pair has a route for it.
-- **Only a pair the bank itself prints as the client's own traspaso on both sides converts by itself**
-  (`ownTraspasoSettle.ts`), never a "high" one: amount and day alone also paired rows a person then refused. Before
-  widening the class, `scripts/benchmark-mirror-pairs.ts` must count zero rejected, filed or other pairs in it.
+- **A pair converts by itself (`automaticMirrorSettle.ts`) only when the bank prints both sides as the client's own
+  traspaso, when a person linked the two, or when a line or its mail names the other account and nothing else fits**,
+  never as a "high" one: amount and day alone also paired rows a person then refused. A line that says nothing still
+  competes, since a mail may sit on the wrong line. Across a month end only a fund's or a broker's pair does it, inside
+  the matcher's five days; between bank accounts that waits for a person. Before widening a class,
+  `scripts/benchmark-mirror-pairs.ts` must end with zero wrong.
+- **A pair made because a line names the account is judged again on every settle** and withdrawn, unrefused, when a
+  later row fits it too: otherwise the result depends on which document came first.
 - **Undoing an automatic pair rejects it**, and a rejection moves with a row another folds into: lost, the next import
   would make the pair again.
 - **The transfer keeps the legs' flow identity**, so what a person filed survives. Legs that cannot share one flow are
   left alone, never merged by dropping a record.
-- **Same-day siblings cannot be told apart by amount and date**: they are ambiguous, never auto-chosen, two equal
-  traspasos of one day included.
+- **Same-day siblings cannot be told apart by amount and date**: they are ambiguous, never auto-chosen, unless as many
+  equal rows stand on both sides and nothing tells them apart (`interchangeableRows.ts`): then any choice is the same.
 - **What a person classified is never a leg** (income, a checking debit categorized as spending); the other exclusions
   are in the `movementMirrorPairs.ts` header. Legs in two currencies never pair.
 - **Date each side of a transfer as its valuation evidence moves** (`accountDeposits.ts`): a month-precision leg keeps

@@ -26,6 +26,7 @@ function pair(outId: number, from: number, to: number, confidence: "high" | "amb
     month_straddle: false,
     linked: false,
     own_traspaso: false,
+    linked_by_hand: false,
     bank_prints_apart: false,
     out_candidate_count: 1,
     in_candidate_count: 1,

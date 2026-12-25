@@ -45,6 +45,8 @@ export interface MirrorPairCandidate {
   month_straddle: boolean;
   /** Pair comes from an existing expense_deposit_links row (gastos match), not the heuristic. */
   linked: boolean;
+  /** The link is one a person made. */
+  linked_by_hand: boolean;
   /** The bank prints both legs as one traspaso of the client's: its competitors by amount do not count. */
   own_traspaso: boolean;
   /** One bank lists both legs and does not print them as one traspaso of the client's. */

@@ -400,6 +400,8 @@ export function markInputRuleForSource(source: string): MarkInputRule {
  * neither list.
  */
 export const UNLOGGED_TABLES: readonly string[] = [
+  // Why a pair converted by itself, and the link it replaced: written with the conversion, read by the settle and an undo.
+  "automatic_mirror_rules", "movement_mirror_merge_links",
   // The history gaps change only with a cartola month or a movement, both logged (bankHistoryGaps.ts).
   "bank_history_gaps", "bank_history_gap_movements",
   // A goal account born from a mail: written once with the account it names, in the apply that books its first movement (logged).

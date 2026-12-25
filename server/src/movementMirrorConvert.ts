@@ -25,8 +25,6 @@
  */
 import { minorAmountSql } from "./moneySql.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
-
-
 import { db } from "./db.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
 import {
@@ -75,6 +73,9 @@ export class MirrorPairConflictError extends Error {
   }
 }
 
+/** Why a pair converted by itself (`automatic_mirror_rules`). */
+export type AutomaticMirrorRule = "own_traspaso" | "manual_link" | "named_counterpart";
+
 export type ConvertedMirrorPair = {
   transfer_movement_id: number;
   out_movement_id: number;
@@ -117,9 +118,9 @@ function signedMirrorLegAmount(leg: LegRow, side: "out" | "in"): number {
  * and nothing is written. A pair whose legs carry conflicting assignments (`mirrorLegFlowsConflict`,
  * the candidate's `blocked_reason`) is left alone and listed in `refused`, and the others convert;
  * when every requested pair is refused, MirrorPairConflictError says which and why. `automatic` marks the
- * conversions no person asked for (`ownTraspasoSettle.ts`).
+ * conversions no person asked for, with the rule that made them (`automaticMirrorSettle.ts`).
  */
-export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: boolean } = {}): { converted: ConvertedMirrorPair[]; refused: RefusedMirrorPair[] } {
+export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: AutomaticMirrorRule } = {}): { converted: ConvertedMirrorPair[]; refused: RefusedMirrorPair[] } {
   if (pairs.length === 0) return { converted: [], refused: [] };
   const legStmt = db.prepare(
     `SELECT id, account_id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, units_delta, note, flow_kind
@@ -140,6 +141,12 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: b
   // (No ON DELETE CASCADE on this FK, so it must go explicitly before the leg.)
   const delIncomeOverride = db.prepare(
     `DELETE FROM flow_income_overrides WHERE flow_id = (SELECT flow_id FROM movements WHERE id = ?)`
+  );
+  const insRule = db.prepare(`INSERT INTO automatic_mirror_rules (transfer_movement_id, rule) VALUES (?, ?)`);
+  const keepManualLink = db.prepare(
+    `INSERT INTO movement_mirror_merge_links (transfer_movement_id, portion, piece_seq, account_id, payment_clp, amortization_clp, created_at)
+     SELECT ?, portion, piece_seq, account_id, payment_clp, amortization_clp, created_at FROM flow_links
+     WHERE kind = 'funded_deposit' AND link_source = 'manual' AND flow_id = ? AND counterpart_flow_id = ?`
   );
   const delLegLink = db.prepare(
     `DELETE FROM flow_links WHERE kind = 'funded_deposit' AND ((flow_id = ? AND counterpart_flow_id = ?) OR (flow_id = ? AND counterpart_flow_id = ?))`
@@ -208,8 +215,9 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: b
         // The listing each deleted leg's evidence stated, for an undo (`restoreMirrorLegListing`).
         ...Object.values(mirrorLegListingOf(listedFactsOfMovement(out.id, db))),
         ...Object.values(mirrorLegListingOf(listedFactsOfMovement(inn.id, db))),
-        opts.automatic === true ? 1 : 0
+        opts.automatic != null ? 1 : 0
       );
+      if (opts.automatic != null) insRule.run(transferId, opts.automatic);
       // Each deleted leg was its account's own listing of the money: its bank day (its own
       // posting row, else its date — a post-cutoff daily row is stored on an earlier day) stays
       // as the transfer's posting day there (a bank cartola files it under that day).
@@ -217,11 +225,17 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: b
       recordBankPosting(transferId, inn.account_id, bankPostedOn(inn.id, inn.account_id));
       delIncomeOverride.run(out.id);
       delIncomeOverride.run(inn.id);
-      // A deposit link between the two legs is the pairing itself: the transfer replaces it.
+      // A deposit link between the two legs is the pairing itself: the transfer replaces it. A person's is kept for an undo.
+      keepManualLink.run(transferId, outFlow, inFlow);
       delLegLink.run(outFlow, inFlow, inFlow, outFlow);
       foldMirrorLegFlowsIntoTransfer(transferId, checkingMovementPurchaseKey(transferId), [out.id, inn.id]);
       // A foreign account's statement keeps its line, now the transfer's.
       for (const leg of [out.id, inn.id]) db.prepare(`UPDATE foreign_account_statement_rows SET movement_id = ? WHERE movement_id = ?`).run(transferId, leg);
+      // The mail of a leg, and the record of a leg written from one, are the transfer's from now on.
+      for (const leg of [out.id, inn.id]) {
+        db.prepare(`UPDATE movement_transfer_notices SET movement_id = ? WHERE movement_id = ?`).run(transferId, leg);
+        db.prepare(`UPDATE transfer_notice_movements SET movement_id = ? WHERE movement_id = ?`).run(transferId, leg);
+      }
       deleteMovements([out.id, inn.id]);
       converted.push({
         transfer_movement_id: transferId,
@@ -246,9 +260,9 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: b
  * transfer on the leg's account (written at conversion when the leg's bank day differed from the
  * transfer's date — a post-cutoff daily row is stored before the day the bank filed it). Without
  * a stored row there is nothing to carry (conversions before migration 199 recorded none). So does the line
- * it is on a foreign account's statement.
+ * it is on a foreign account's statement, its mail and the record of a row written from one.
  */
-function carryStoredBankPosting(transferMovementId: number, restoredId: number, accountId: number): void {
+function carryLegRecords(transferMovementId: number, restoredId: number, accountId: number): void {
   const stored = db
     .prepare(`SELECT posted_on FROM movement_bank_postings WHERE movement_id = ? AND account_id = ?`)
     .get(transferMovementId, accountId) as { posted_on: string } | undefined;
@@ -257,6 +271,9 @@ function carryStoredBankPosting(transferMovementId: number, restoredId: number, 
     `UPDATE foreign_account_statement_rows SET movement_id = ?
      WHERE movement_id = ? AND statement_id IN (SELECT id FROM foreign_account_statements WHERE account_id = ?)`
   ).run(restoredId, transferMovementId, accountId);
+  for (const table of ["movement_transfer_notices", "transfer_notice_movements"]) {
+    db.prepare(`UPDATE ${table} SET movement_id = ? WHERE movement_id = ? AND account_id = ?`).run(restoredId, transferMovementId, accountId);
+  }
 }
 
 /**
@@ -358,7 +375,7 @@ export function undoMirrorConversion(transferMovementId: number): {
         note: merge.out_note,
       });
       // The restored leg takes back its bank day (the transfer's posting on that account) and its listing.
-      carryStoredBankPosting(transferMovementId, outId, row.from_account_id!);
+      carryLegRecords(transferMovementId, outId, row.from_account_id!);
       restoreMirrorLegListing(outId, keptListing(merge, "out"), db);
       const flows = restoreMirrorLegFlows(
         transferMovementId,
@@ -391,8 +408,8 @@ export function undoMirrorConversion(transferMovementId: number): {
     });
     // Each restored leg takes back its bank day (the transfer's posting on its account; a
     // post-cutoff daily row is stored before the day the bank filed it).
-    carryStoredBankPosting(transferMovementId, outId, fromId);
-    carryStoredBankPosting(transferMovementId, inId, toId);
+    carryLegRecords(transferMovementId, outId, fromId);
+    carryLegRecords(transferMovementId, inId, toId);
     restoreMirrorLegListing(outId, keptListing(merge, "out"), db);
     restoreMirrorLegListing(inId, keptListing(merge, "in"), db);
     const flows = restoreMirrorLegFlows(
@@ -400,6 +417,12 @@ export function undoMirrorConversion(transferMovementId: number): {
       { movementId: outId, accountId: fromId, key: restoredLegKey(outId, fromId) },
       { movementId: inId, accountId: toId, key: restoredLegKey(inId, toId) }
     );
+    // The link a person had made between the legs, on their flows again.
+    db.prepare(
+      `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source, created_at)
+       SELECT ?, portion, piece_seq, 'funded_deposit', ?, account_id, payment_clp, amortization_clp, 'manual', created_at
+       FROM movement_mirror_merge_links WHERE transfer_movement_id = ?`
+    ).run(movementFlowId(outId), movementFlowId(inId), transferMovementId);
     deleteMovements([transferMovementId]);
     flows.finish();
     return { restored_out_id: outId, restored_in_id: inId };
