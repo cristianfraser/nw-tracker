@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MAIL_HISTORY_STEP_LABELS } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { firstImportPending, firstImportWaitsForRates } from "./firstImport.js";
 import { mailProbeTick } from "./ingestMailProbe.js";
@@ -26,6 +27,20 @@ let slot = 0;
 /** Each run on a slot of its own: a kind has one run per slot. */
 const insertRun = (kind: string, status: string): void =>
   void db.prepare(`INSERT INTO ingest_runs (kind, slot_at, status, reason) VALUES (?, ?, ?, 'vitest-first-import')`).run(kind, new Date(AT.getTime() + slot++ * 3_600_000).toISOString(), status);
+
+/** The newest run's report, or its progress so far; `skipped` are the labels its gates left out. */
+function run(kind: string, column: "steps_json" | "progress_json", steps: object[], skipped: string[] = []): void {
+  insertRun(kind, column === "steps_json" ? "done" : "requested");
+  report(column, steps, skipped);
+}
+function report(column: "steps_json" | "progress_json", steps: object[], skipped: string[] = []): void {
+  const units = [{ id: "mail", skipped: skipped.map((label) => ({ label, reason: "vitest" })) }];
+  const [stored, shape] = column === "steps_json" ? [steps, JSON.stringify(units)] : [{ steps, units }, null];
+  db.prepare(`UPDATE ingest_runs SET steps_json = NULL, progress_json = NULL, units_json = ? WHERE id = (SELECT MAX(id) FROM ingest_runs)`).run(shape);
+  db.prepare(`UPDATE ingest_runs SET ${column} = ? WHERE id = (SELECT MAX(id) FROM ingest_runs)`).run(JSON.stringify(stored));
+}
+const passed = (label: string) => ({ label, ok: true });
+const read = (label: string, done: number, total = 120) => ({ label, ok: true, first_read: { done, total } });
 
 describe("an installation's first import", () => {
   it("is pending until a full sources poll reported, clean or failed", async () => {
@@ -63,32 +78,76 @@ describe("an installation's first import", () => {
 
   it("the mail's first read counts each step by its newest report, the running run's too, until all are over", async () => {
     await onNewInstallation({ rates: true }, () => {
-      const run = (status: string, column: "steps_json" | "progress_json", steps: object[]): void => {
-        insertRun("mail", status);
-        db.prepare(`UPDATE ingest_runs SET ${column} = ? WHERE id = (SELECT MAX(id) FROM ingest_runs)`).run(JSON.stringify(column === "steps_json" ? steps : { steps }));
-      };
+      // Every step of an installation has been read before; the ones below are new.
+      run("nightly", "steps_json", MAIL_HISTORY_STEP_LABELS.map(passed));
       expect(mailFirstReadMonths()).toBeNull();
-      run("done", "steps_json", [
+      run("mail", "steps_json", [
         { label: "a", ok: true, first_read: { done: 10, total: 120 } },
         { label: "b", ok: true, first_read: { done: 40, total: 60 } },
         { label: "c", ok: true, first_read: { done: 5, total: 5 } },
       ]);
       // 55 of the 185 months of the three, over the 120 the longest history has.
       expect(mailFirstReadMonths()).toEqual({ done: 35, total: 120 });
-      run("requested", "progress_json", [{ label: "a", ok: true, first_read: { done: 30, total: 120 } }, { label: "b", ok: false }]);
+      run("mail", "progress_json", [{ label: "a", ok: true, first_read: { done: 30, total: 120 } }, { label: "b", ok: false }]);
       expect(mailFirstReadMonths()).toEqual({ done: 48, total: 120 });
-      run("done", "steps_json", [{ label: "a", ok: true, first_read: { done: 1, total: 120 } }]);
+      run("mail", "steps_json", [{ label: "a", ok: true, first_read: { done: 1, total: 120 } }]);
       db.prepare(`UPDATE ingest_runs SET dry_run = 1 WHERE id = (SELECT MAX(id) FROM ingest_runs)`).run();
       expect(mailFirstReadMonths()).toEqual({ done: 48, total: 120 });
       // One ends, read twice in one run: what it read still counts while the other goes on.
-      run("done", "steps_json", [
+      run("mail", "steps_json", [
         { label: "a", ok: true, first_read: { done: 60, total: 120 } },
         { label: "a", ok: true, first_read: { done: 120, total: 120 } },
       ]);
       expect(mailFirstReadMonths()).toEqual({ done: 107, total: 120 });
-      run("done", "steps_json", [{ label: "a", ok: true }]);
+      run("mail", "steps_json", [{ label: "a", ok: true }]);
       expect(mailFirstReadMonths()).toEqual({ done: 107, total: 120 });
-      run("done", "steps_json", [{ label: "b", ok: true }]);
+      run("mail", "steps_json", [{ label: "b", ok: true }]);
+      expect(mailFirstReadMonths()).toBeNull();
+    });
+  });
+
+  it("the count of a new mailbox never goes back, and stands until every mail step has read its history", async () => {
+    await onNewInstallation({ rates: true }, () => {
+      const [first, second, last, ...others] = MAIL_HISTORY_STEP_LABELS;
+      const lender = others.pop()!;
+      const seen: number[] = [];
+      const look = () => {
+        const months = mailFirstReadMonths();
+        expect(months, `after ${seen.join(", ")}`).toMatchObject({ total: 120 });
+        seen.push(months!.done);
+      };
+      // The running poll's steps end one by one: what has not begun is not read, so one that ended whole is not all.
+      const steps: object[] = [read(first, 120)];
+      run("nightly", "progress_json", steps);
+      look();
+      for (const step of [read(second, 90), read(second, 120), ...others.map((l) => read(l, 60, 60)), read(last, 60)]) {
+        steps.push(step);
+        report("progress_json", steps);
+        look();
+      }
+      report("steps_json", steps, [lender]);
+      look();
+      // The next runs go on with the last one; the steps that were read whole have nothing to say of it.
+      run("mail", "steps_json", [passed(first), passed(second), read(last, 70)]);
+      look();
+      run("nightly", "progress_json", [passed(first)]);
+      look();
+      // It could open one of its two inboxes: fewer months than it had read.
+      run("mail", "steps_json", [{ ...read(last, 50), ok: false }]);
+      look();
+      expect(seen).toEqual([...seen].sort((a, b) => a - b));
+      expect(seen.at(-1)).toBeLessThan(120);
+      run("mail", "steps_json", [read(last, 120)]);
+      expect(mailFirstReadMonths()).toBeNull();
+    });
+  });
+
+  it("a mail step that failed before it read anything keeps the count open", async () => {
+    await onNewInstallation({ rates: true }, () => {
+      const [failed, ...others] = MAIL_HISTORY_STEP_LABELS;
+      run("nightly", "steps_json", [{ label: failed, ok: false }, ...others.map((l) => read(l, 120))]);
+      expect(mailFirstReadMonths()).toEqual({ done: 112, total: 120 });
+      run("mail", "steps_json", [read(failed, 120)]);
       expect(mailFirstReadMonths()).toBeNull();
     });
   });

@@ -12,7 +12,7 @@ import { resolveCfraserDir } from "../paths.js";
  * account; every pipeline run sends the pending documents again with its own
  * (`checkingCartolaStepArgs`, `inbox/cartolaSteps.ts`) and `import:checking-cartolas` /
  * `import:cuenta-vista-cartolas` / `import:foreign-checking-cartolas` rewrite the list from the server's answer
- * (`nextPendingCartolas`): a document answered `refused` or `parse_error` stays (its problems
+ * (`nextPendingCartolas`): a document answered `refused`, `waiting` or `parse_error` stays (its problems
  * reported again), one imported, confirmed or already on file leaves, and one asked for that no
  * reader found (filed away, deleted) leaves with a notice. A PDF reader that fails as a whole, or a
  * send that fails, makes every document the run asked for pending (`parse_error` / `not_sent`,
@@ -28,7 +28,7 @@ export type PendingCartola = {
   document: string;
   /** When it first stayed pending (ISO instant). */
   since: string;
-  /** Why it is pending: the server's status last time (`refused` | `parse_error`), or `not_sent`. */
+  /** Why it is pending: the server's status last time (`refused` | `waiting` | `parse_error`), or `not_sent`. */
   status: string;
   problems: string[];
 };
@@ -77,7 +77,7 @@ export type PendingUpdate = {
   dropped: string[];
 };
 
-const STAYS = new Set(["refused", "parse_error"]);
+const STAYS = new Set(["refused", "waiting", "parse_error"]);
 
 /** A PDF reader that failed as a whole: the PDFs the run asked it for, and its error. */
 export type ReaderFailure = { documents: readonly string[]; error: string };

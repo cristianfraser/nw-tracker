@@ -83,6 +83,14 @@ describe("ledger integrity: units never below zero", () => {
     expect(f?.body).toContain("-1 units");
   });
 
+  it("states the units as they are stored, without the float noise of their sum", () => {
+    trade("stock_buy", "0.1", "2097-03-02");
+    trade("stock_buy", "0.2", "2097-03-03");
+    trade("stock_sell", "0.4", "2097-03-04");
+    expect(0.1 + 0.2 - 0.4).not.toBe(-0.1);
+    expect(mine()[0]?.body).toContain("holds -0.1 units at");
+  });
+
   it("holds each broker's shares on their own: selling at one what was bought at the other is a finding", () => {
     trade("stock_buy", "3", "2097-03-02", cashA);
     trade("stock_sell", "1", "2097-03-03", cashB);

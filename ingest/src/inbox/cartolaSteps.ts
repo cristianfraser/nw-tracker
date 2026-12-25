@@ -1,7 +1,7 @@
 /**
  * The inbox pipeline's cartola steps (`pipelineMain.ts`): which documents they send, and how a
  * failure counts. An ordinary run sends the PDFs the organizer filed in this run plus the cartolas
- * still pending (`santander/cartolaPending.ts`: refused or unreadable before), each format by its
+ * still pending (`santander/cartolaPending.ts`: refused, waiting or unreadable before), each format by its
  * own list — an empty list sends none of that format, so a PDF arriving alone never sends the xlsx
  * history (an xlsx reaches the folder only through the account's upload). `--checking` / `--cuenta-vista` send every document on disk (the explicit cross-check of
  * the history). A failing cartola step never stops the pipeline: the rest runs and the pipeline
@@ -15,7 +15,7 @@ export type CheckingCartolaStepInput = {
   dryRun: boolean;
   /** PDF basenames the organizer filed this run. */
   pdfFiled: readonly string[];
-  /** Documents still pending (refused or unreadable before). */
+  /** Documents still pending (refused, waiting or unreadable before). */
   pending: readonly string[];
 };
 

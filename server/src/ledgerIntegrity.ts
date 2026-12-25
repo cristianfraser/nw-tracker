@@ -56,6 +56,7 @@ import {
   unitsDeltaForAccountMovement,
   type MovementUnitsDeltaRow,
 } from "./movementTransfer.js";
+import { unitsText } from "./unitsText.js";
 
 export type IntegrityFinding = { key: string; title: string; body: string };
 
@@ -69,6 +70,7 @@ export type IntegritySection = {
 
 /** Below this a running count is negative: shares are stored to 1e-9, cuotas to 4 decimals, coins to 8. */
 const NEGATIVE_EPS = { stock: 1e-6, cuota: 5e-5, coin: 1e-8 } as const;
+const UNIT_DECIMALS = { stock: 9, cuota: 4, coin: 8 } as const;
 
 type UnitsRow = MovementUnitsDeltaRow & { id: number; occurred_on: string };
 
@@ -154,15 +156,18 @@ export function checkNegativeUnits(): IntegritySection {
     const profiled = accountProfileOptional(id)?.quantity.kind;
     const quantity = ticker != null && profiled !== "coin" ? "stock" : profiled;
     let negative: ReturnType<typeof firstNegativeDay>;
+    let kind: keyof typeof NEGATIVE_EPS = "cuota";
     if (quantity === "stock") {
+      kind = "stock";
       const rows = sortedRows(stockRows.all(id, id, id, ...BROKERAGE_SHARE_UNITS_FLOW_KINDS) as UnitsRow[]);
-      negative = firstNegativeDay(rows, stockStep(id), NEGATIVE_EPS.stock);
+      negative = firstNegativeDay(rows, stockStep(id), NEGATIVE_EPS[kind]);
     } else if (isGoalKnownByNameOnly(id)) {
       // Its value is unknown until it is declared, so it has no quantity; its mails' cuotas still have to add up.
-      negative = firstNegativeDay(sortedRows(ledgerRows.all(id, id, id) as UnitsRow[]), ledgerStep(id), NEGATIVE_EPS.cuota);
+      negative = firstNegativeDay(sortedRows(ledgerRows.all(id, id, id) as UnitsRow[]), ledgerStep(id), NEGATIVE_EPS[kind]);
     } else if (quantity === "coin" || quantity === "cuota_ledger" || quantity === "fintual_goal") {
+      if (quantity === "coin") kind = "coin";
       const rows = sortedRows(ledgerRows.all(id, id, id) as UnitsRow[]);
-      negative = firstNegativeDay(rows, ledgerStep(id), quantity === "coin" ? NEGATIVE_EPS.coin : NEGATIVE_EPS.cuota);
+      negative = firstNegativeDay(rows, ledgerStep(id), NEGATIVE_EPS[kind]);
     } else continue;
     checked += 1;
     if (!negative) continue;
@@ -176,7 +181,7 @@ export function checkNegativeUnits(): IntegritySection {
       key: `negative-units:${id}`,
       title: "Units below zero",
       body:
-        `«${accountName(id)}» holds ${negative.units} units at the end of ${negative.day}${where}: ` +
+        `«${accountName(id)}» holds ${unitsText(negative.units, UNIT_DECIMALS[kind])} units at the end of ${negative.day}${where}: ` +
         (isGoalKnownByNameOnly(id)
           ? `its mails sell more cuotas than they buy — deposits older than the mailbox, or another goal's under an earlier name. Its value stays unknown until its certificado is imported.`
           : `more left than came in — a sale or withdrawal booked twice, or a buy, deposit or split missing before it.`),
