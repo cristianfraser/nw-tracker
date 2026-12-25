@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { lenderReceiptsSkip, loadSetupConfig, saveSetupConfig, setupConfigPath, sourceSwitchedOff, sourceSwitches } from "./setupConfig.js";
+import { lenderReceiptsSkip, lenderSkip, loadSetupConfig, saveSetupConfig, setupConfigPath, sourceSwitchedOff, sourceSwitches } from "./setupConfig.js";
 
 describe("cfraser/setup.json", () => {
   beforeEach(() => {
@@ -55,6 +55,8 @@ describe("cfraser/setup.json", () => {
     old(true);
     expect(loadSetupConfig()?.mortgage).toEqual({ lender: "metlife", paid_with: "account" });
     expect(lenderReceiptsSkip("metlife")).toMatch(/paid from an account/);
+    // Its prepayment simulations are mailed all the same.
+    expect(lenderSkip("metlife")).toBeNull();
     // A stated mortgage is never read over.
     write({ version: 1, sources: { metlife: { enabled: true } }, mortgage: { lender: "other" } });
     expect(loadSetupConfig()?.mortgage).toEqual({ lender: "other" });

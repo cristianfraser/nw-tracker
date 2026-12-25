@@ -221,7 +221,51 @@ export interface LoanCuotaLinksResponse {
   matchers: LoanCuotaMatcherDto[];
   linked: LoanCuotaLinkedLine[];
   to_pick: LoanCuotaToPick[];
+  capital: LoanCapitalPaymentsDto;
 }
+
+/** A bank debit of a down payment or a prepayment. */
+export interface LoanCapitalDebitDto {
+  purchase_key: string;
+  account_name: string;
+  date: string;
+  merchant: string;
+  amount: Money;
+  /** The bank's own fee inside `amount`; null when it has none. */
+  fee: Money | null;
+  /** Already linked (a suggestion can complete a payment linked in part). */
+  linked: boolean;
+}
+
+/** Which payment of capital: a prepayment has its number once the ledger has it. */
+export interface LoanCapitalPaymentName {
+  kind: "down_payment" | "prepayment";
+  number: number | null;
+}
+
+/** A payment of capital and the sets of debits that may have paid it, for the person to confirm one or refuse all. */
+export interface LoanCapitalSuggestion extends LoanCapitalPaymentName {
+  paid_on: string;
+  /** What the ledger row, or the simulation, states. */
+  amount: Money;
+  options: { id: string; debits: LoanCapitalDebitDto[] }[];
+  simulation: { quoted_on: string; capital_loan: Money; capital: Money; interest: Money; commission: Money; total: Money } | null;
+  /** Confirming writes the whole payment; false: its split waits for the lender's figures. */
+  split_ready: boolean;
+}
+
+/** A loan's down payment and prepayments at the bank (server `loanCapitalPayments.ts`). */
+export interface LoanCapitalPaymentsDto {
+  suggestions: LoanCapitalSuggestion[];
+  /**
+   * Confirmed prepayments the lender's figures are missing for: all of them, or (`balance_on_file`)
+   * only how it splits. `split_ready`: its simulation can settle it now.
+   */
+  waiting: { debit: LoanCapitalDebitDto; balance_on_file: boolean; split_ready: boolean }[];
+  linked: (LoanCapitalPaymentName & { paid_on: string; amount: Money; debits: LoanCapitalDebitDto[] })[];
+}
+
+export type LoanCapitalAnswer = "confirm" | "refuse";
 
 /** What declaring a matcher would tie (`…/loan-cuota-matchers/preview`), or tied (`…/loan-cuota-matchers`). */
 export interface LoanCuotaMatcherResult {

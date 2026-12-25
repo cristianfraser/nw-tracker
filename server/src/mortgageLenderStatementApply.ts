@@ -46,6 +46,9 @@ import { db } from "./db.js";
 import { nextMismatchStreak, settleDifference } from "./differenceStreak.js";
 import { DEPTO_LOAN_CURRENCY, DEPTO_PAYMENT_CURRENCY, type DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
+import { prepaymentMissingBefore } from "./loanCapitalPayments.js";
+import { roundToCurrency } from "./displayUnits.js";
+import { settleWaitingFromLenderBalance } from "./loanPrepaymentLedger.js";
 import { storedPairRate } from "./rates.js";
 import { IngestConflict, IngestRefusal } from "./ingestReceiver.js";
 import { commitMortgagePayment } from "./mortgagePaymentCreate.js";
@@ -192,6 +195,13 @@ function checkReceipts(payload: Payload, h: HistoryRow, out: Difference[]): void
   }
 }
 
+/** The balance a paid cuota started from: the one after it and what it paid of capital, at its day's UF. */
+function balanceBeforeCuota(h: HistoryRow, balanceAfterUf: number): number {
+  const uf = storedPairRate("uf", "clp", h.paid_on!);
+  if (!uf) throw new Error(`mortgage.lender_statement: no UF on file on or before ${h.paid_on}`);
+  return roundToCurrency(balanceAfterUf + ((h.amortization_pesos ?? 0) + (h.extra_amortization_pesos ?? 0)) / uf.mid, DEPTO_LOAN_CURRENCY);
+}
+
 function inputFromHistory(h: HistoryRow, balanceAfterUf: number, quote: StoredLenderQuote | null): MortgagePaymentInput {
   return {
     occurred_on: h.paid_on!,
@@ -208,8 +218,10 @@ function inputFromHistory(h: HistoryRow, balanceAfterUf: number, quote: StoredLe
 }
 
 /** What the app derives from the lender's figures must be the lender's own; differences listed. */
-function checkWrite(h: HistoryRow, ledger: readonly DeptoMortgageSheetRow[], input: MortgagePaymentInput): Difference[] {
+function checkWrite(ledgerLoanId: number, h: HistoryRow, ledger: readonly DeptoMortgageSheetRow[], input: MortgagePaymentInput): Difference[] {
   const out: Difference[] = [];
+  const missing = prepaymentMissingBefore(ledgerLoanId, h.paid_on!);
+  if (missing) return [{ cuota: h.cuota, field: "prepayment", lender: null, ledger: missing }];
   const unmodelled: [string, number | null][] = [
     ["default_interest", h.default_interest_pesos],
     ["collection_fee", h.collection_fee_pesos],
@@ -287,6 +299,14 @@ export function applyMortgageLenderStatement(payload: Payload): MortgageLenderSt
     // last-paid fields while its balance already counts the payment (seen 2026-11-11); the latest
     // paid history row is then that cuota. The write's
     // balance-chain check (before − principal at the day's UF ≈ the stated balance) still decides.
+    // With every paid cuota on file, a balance below the ledger's is the one a waiting prepayment left.
+    // Before the comparison below, which would read it as the last cuota's.
+    if (
+      paidRows.every((h) => ledger.some((r) => numericCuota(r.cuota) === h.cuota)) &&
+      settleWaitingFromLenderBalance(loanId, readYmd, payload.credit.balance_uf)
+    ) {
+      ledger = deptoLedgerForLoan(loanId);
+    }
     const lastPaid = payload.credit.last_paid_cuota ?? paidRows.at(-1)?.cuota ?? null;
     for (const h of paidRows) {
       const isLast = lastPaid === h.cuota;
@@ -309,9 +329,11 @@ export function applyMortgageLenderStatement(payload: Payload): MortgageLenderSt
         });
         continue;
       }
+      // A prepayment confirmed before this cuota: the balance the cuota started from is what it left.
+      if (settleWaitingFromLenderBalance(loanId, h.paid_on!, balanceBeforeCuota(h, balanceAfter))) ledger = deptoLedgerForLoan(loanId);
       const quote = mortgageLenderQuoteForCuota(loanId, h.cuota);
       const input = inputFromHistory(h, balanceAfter, quote);
-      const d = checkWrite(h, ledger, input);
+      const d = checkWrite(loanId, h, ledger, input);
       if (d.length > 0) {
         differences.push(...d);
         details.paid.push({ cuota: h.cuota, outcome: "written", detail: `refused: ${d.length} difference(s)` });

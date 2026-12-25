@@ -90,7 +90,7 @@ export function listMortgageExtraPayments(accountId: number): ExtraPayment[] {
   const rows = db
     .prepare(
       `SELECT m.id AS movement_id, m.occurred_on AS date, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.flow_kind AS flow_kind,
-              d.cuota AS cuota, d.payment_currency AS payment_currency,
+              d.cuota AS cuota, d.payment_currency AS payment_currency, d.parts_difference_reason AS parts_difference_reason,
               ${minorAmountSql("d.principal_minor", "d.payment_currency")} AS amortizacion_clp,
               ${minorAmountSql("d.extra_principal_minor", "d.payment_currency")} AS amortizacion_ext_clp,
               ${minorAmountSql("d.interest_minor", "d.payment_currency")} AS interes_clp,
@@ -108,6 +108,7 @@ export function listMortgageExtraPayments(accountId: number): ExtraPayment[] {
     flow_kind: string | null;
     cuota: string;
     payment_currency: string;
+    parts_difference_reason: string | null;
     amortizacion_clp: number | null;
     amortizacion_ext_clp: number | null;
     interes_clp: number | null;
@@ -121,6 +122,8 @@ export function listMortgageExtraPayments(accountId: number): ExtraPayment[] {
     const pesos = (v: number): number => paymentAmountInPesos(v, r.payment_currency, r.date);
     const amortization = r.amortizacion_ext_clp ?? 0;
     if (r.flow_kind === "prepago_parcial_hipotecario") {
+      // The lender has not stated how it splits (`loanPrepaymentLedger.ts`): nothing to compare until it does.
+      if (r.parts_difference_reason != null && r.amortizacion_clp == null && r.amortizacion_ext_clp == null) continue;
       // A prepago outside a cuota: its principal and the bank's prepayment charge are what prepaying
       // cost (the charge pays nothing down); its interest and insurance had accrued and would have been
       // paid at the next cuota anyway. The parts must still add up to the payment.

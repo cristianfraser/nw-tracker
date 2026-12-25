@@ -26,6 +26,7 @@ import {
   propertyLegFlowKind,
 } from "./deptoDividendosLedger.js";
 import { createImportedAccount, insertImportedAccount } from "./importedAccounts.js";
+import { requestExpenseLinkSync } from "./expenseLinkSync.js";
 import { InputError } from "./inputError.js";
 import { requireLoanCoins } from "./mortgagePaymentCompute.js";
 import { insertMovement } from "./movementWrites.js";
@@ -118,6 +119,8 @@ export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateRe
       origin: "manual",
       ...loanPaymentColumnsFromPaymentRow(pie, loanCurrency, paymentCurrency),
     });
+    // The bank debits that paid the down payment are found now, not at the next import.
+    requestExpenseLinkSync();
     return { property_account_id: propertyId, loan_account_id: loanId };
   })();
 }

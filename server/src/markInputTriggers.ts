@@ -410,6 +410,8 @@ export const UNLOGGED_TABLES: readonly string[] = [
   "position_opening_evidence",
   // Which card a bank's contract number is of: read only while a card document is imported.
   "card_contracts",
+  // Read only by the loan's bank-payments block, built on each request; what a confirmation moves (ledger rows, links, parts) is logged.
+  "mortgage_prepayment_simulations", "loan_prepayment_ties",
   // Which mail a deposit's transfer stands for: written with the movement it names, in the same apply (logged).
   "broker_deposit_mail_claims", "broker_transfer_lines",
   // What a foreign statement's lines are in the ledger: written with the movements they name, in the same apply (logged).

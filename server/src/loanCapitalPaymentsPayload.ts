@@ -1,0 +1,212 @@
+/**
+ * The loan page's down payment and prepayments at the bank, and the person's answers to them: the
+ * suggestions of `loanCapitalPayments.ts` confirmed or refused, a confirmed prepayment settled, a
+ * link taken back. Part of the bank-payments block (`loanCuotaLinksPayload.ts`).
+ */
+import type { LoanCapitalAnswer, LoanCapitalDebitDto, LoanCapitalPaymentName, LoanCapitalPaymentsDto } from "nw-tracker-contracts/dto";
+import { accountProfile } from "./accountProfile.js";
+import { deptoPropertyIdOfAccount } from "./accountRoles.js";
+import { DEPOSITS_CC_EXPENSE_SLUG, getCcExpenseCategoryBySlug } from "./ccExpenseCategories.js";
+import { db } from "./db.js";
+import { DEPTO_PAYMENT_CURRENCY, isDeptoPieCuota } from "./deptoDividendosLedger.js";
+import { requestExpenseLinkSync } from "./expenseLinkSync.js";
+import { deleteFlowCategory, getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
+import { flowIdForKey } from "./flows/flowIdentity.js";
+import { InputError } from "./inputError.js";
+import {
+  capitalDebitOfFlow,
+  capitalLinksOf,
+  capitalRows,
+  exactSimulationFee,
+  planLoanCapitalPayments,
+  prepaymentSimulation,
+  waitingPrepayments,
+  writeCapitalLinks,
+  type CapitalBankLine,
+  type CapitalDebit,
+  type PrepaymentSimulation,
+} from "./loanCapitalPayments.js";
+import { prepagoNumber, removePrepaymentRow, settleFromBalance, settleFromSimulation, simulationSplitReady, stateSplit, unsplitPrepayments, type StatedSplit } from "./loanPrepaymentLedger.js";
+import { setLoanCuotaLink } from "./loanCuotaLinks.js";
+
+const pesos = (value: number) => ({ value, currency: DEPTO_PAYMENT_CURRENCY });
+
+function debitDto(d: CapitalDebit, fee: number | null, linked: boolean): LoanCapitalDebitDto {
+  return {
+    purchase_key: d.purchaseKey,
+    account_name: accountProfile(d.accountId).name,
+    date: d.occurredOn,
+    merchant: d.merchant,
+    amount: pesos(d.amount),
+    fee: fee ? pesos(fee) : null,
+    linked,
+  };
+}
+
+const nameOf = (cuota: string): LoanCapitalPaymentName =>
+  isDeptoPieCuota(cuota) ? { kind: "down_payment", number: null } : { kind: "prepayment", number: prepagoNumber(cuota) };
+
+function simulationDto(s: PrepaymentSimulation) {
+  return {
+    quoted_on: s.quoted_on,
+    capital_loan: { value: s.capital_loan, currency: s.loan_currency },
+    capital: pesos(s.capital),
+    interest: pesos(s.interest),
+    commission: pesos(s.commission),
+    total: pesos(s.total),
+  };
+}
+
+export function loanCapitalPayments(loanAccountId: number, lines: readonly CapitalBankLine[]): LoanCapitalPaymentsDto {
+  const plan = planLoanCapitalPayments(lines);
+  const suggested = plan.suggested.filter((f) => f.row.loanAccountId === loanAccountId);
+  return {
+    suggestions: [
+      ...[...new Set(suggested.map((f) => f.row))].map((row) => ({
+        ...nameOf(row.cuota),
+        paid_on: row.occurredOn,
+        amount: pesos(row.amount),
+        options: suggested.filter((f) => f.row === row).map((f) => ({
+          id: f.id,
+          debits: f.debits.map((d) => debitDto(d, f.fees.get(d.flowId) ?? null, f.linkedFlowIds.includes(d.flowId))),
+        })),
+        simulation: null,
+        split_ready: true,
+      })),
+      ...plan.simulated
+        .filter((f) => f.loanAccountId === loanAccountId)
+        .map((f) => ({
+          kind: "prepayment" as const,
+          number: null,
+          paid_on: f.debit.occurredOn,
+          amount: pesos(f.simulation.total),
+          options: [{ id: f.id, debits: [debitDto(f.debit, f.exactFee, false)] }],
+          simulation: simulationDto(f.simulation),
+          split_ready: f.exactFee != null && simulationSplitReady(loanAccountId, f.debit.occurredOn, f.simulation),
+        })),
+    ],
+    waiting: [
+      ...waitingPrepayments(loanAccountId).map((w) => {
+        const s = w.simulationId == null ? null : prepaymentSimulation(w.simulationId);
+        return {
+          debit: debitDto(w.debit, null, true),
+          balance_on_file: false,
+          split_ready: s != null && exactSimulationFee(w.debit, s) != null && simulationSplitReady(loanAccountId, w.debit.occurredOn, s),
+        };
+      }),
+      ...unsplitPrepayments(loanAccountId).map((p) => ({ debit: debitDto(p.debit, null, true), balance_on_file: true, split_ready: false })),
+    ],
+    linked: capitalRows()
+      .filter((r) => r.loanAccountId === loanAccountId)
+      .flatMap((r) => {
+        const links = capitalLinksOf(r.depositFlowId);
+        return links.length === 0
+          ? []
+          : [{ ...nameOf(r.cuota), paid_on: r.occurredOn, amount: pesos(r.amount), debits: links.map((l) => debitDto(l.debit, l.fee, true)) }];
+      }),
+  };
+}
+
+function requireLoan(loanAccountId: number): void {
+  const propertyId = deptoPropertyIdOfAccount(loanAccountId);
+  if (propertyId == null || propertyId === loanAccountId) throw new InputError(`account ${loanAccountId} is not the loan of a property`);
+}
+
+/** Runs a write with the sync that reads it, as one. */
+function withSync(write: () => void): void {
+  db.transaction(() => {
+    write();
+    requestExpenseLinkSync();
+  })();
+}
+
+/** Files a waiting debit under «deposits»: it went into the property, not into spending. */
+function fileAsDeposit(d: CapitalDebit): void {
+  const deposits = getCcExpenseCategoryBySlug(DEPOSITS_CC_EXPENSE_SLUG);
+  if (!deposits) throw new Error(`no «${DEPOSITS_CC_EXPENSE_SLUG}» expense category on file`);
+  putFlowCategory(d.accountId, d.purchaseKey, deposits.id, "replace");
+}
+
+/**
+ * The person's answer to a suggestion, named by its id in the plan as it stands now. `confirm` links
+ * its debits; a simulation paid to the letter becomes the ledger's prepayment, any other waits for
+ * the lender's figures. `refuse` answers for the payment, not the one option: every debit any of its
+ * options proposes, and no person linked, is marked as no payment of the loan.
+ */
+export function answerLoanCapitalSuggestion(loanAccountId: number, id: string, answer: LoanCapitalAnswer, lines: readonly CapitalBankLine[]): void {
+  requireLoan(loanAccountId);
+  const plan = planLoanCapitalPayments(lines);
+  const fit = plan.suggested.find((f) => f.id === id && f.row.loanAccountId === loanAccountId);
+  const simulated = plan.simulated.find((f) => f.id === id && f.loanAccountId === loanAccountId);
+  if (!fit && !simulated) throw new InputError("that suggestion no longer stands: reload the page");
+  withSync(() => {
+    if (answer === "refuse") {
+      const debits = simulated
+        ? [simulated.debit]
+        : plan.suggested.filter((f) => f.row === fit?.row).flatMap((f) => f.debits.filter((d) => !f.linkedFlowIds.includes(d.flowId)));
+      for (const key of new Set(debits.map((d) => d.purchaseKey))) setLoanCuotaLink(loanAccountId, key, "refused");
+    } else if (fit) {
+      writeCapitalLinks(fit, "manual");
+    } else if (simulated) {
+      const { debit, simulation } = simulated;
+      if (simulated.exactFee != null && simulationSplitReady(loanAccountId, debit.occurredOn, simulation)) {
+        settleFromSimulation(loanAccountId, debit, simulation);
+        return;
+      }
+      db.prepare(`INSERT INTO loan_prepayment_ties (flow_id, loan_account_id, simulation_id) VALUES (?, ?, ?)`).run(debit.flowId, loanAccountId, simulation.id);
+      fileAsDeposit(debit);
+    }
+  });
+}
+
+/**
+ * Settles a waiting prepayment: from what the lender states after it, or from its simulation when
+ * nothing is given. One settled by its balance alone takes its split here later.
+ */
+export function settleLoanPrepayment(loanAccountId: number, purchaseKey: string, balanceAfter: number | null, split: StatedSplit | null = null): void {
+  requireLoan(loanAccountId);
+  const flowId = flowIdForKey(purchaseKey);
+  const waiting = waitingPrepayments(loanAccountId).find((w) => w.debit.flowId === flowId);
+  if (!waiting && flowId != null && split && balanceAfter == null) {
+    withSync(() => stateSplit(loanAccountId, flowId, split));
+    return;
+  }
+  if (!waiting) throw new InputError("that bank debit waits for no split");
+  withSync(() => {
+    if (balanceAfter != null) {
+      settleFromBalance(loanAccountId, waiting.debit.flowId, balanceAfter, split);
+      return;
+    }
+    if (split) throw new InputError("a split needs the balance the lender states after the prepayment");
+    const simulation = waiting.simulationId == null ? null : prepaymentSimulation(waiting.simulationId);
+    if (!simulation) throw new InputError("no simulation says how it splits: give the lender's balance after it");
+    settleFromSimulation(loanAccountId, waiting.debit, simulation);
+  });
+}
+
+/**
+ * Takes back a debit's link to a down payment or a prepayment, whoever made it, and marks it as no
+ * payment of the loan so the sync does not make it again. A ledger row a confirmation wrote goes with it.
+ */
+export function unlinkLoanCapitalDebit(loanAccountId: number, purchaseKey: string): void {
+  requireLoan(loanAccountId);
+  const flowId = flowIdForKey(purchaseKey);
+  const debit = flowId == null ? null : capitalDebitOfFlow(flowId);
+  const tie = db.prepare(`SELECT property_movement_id FROM loan_prepayment_ties WHERE flow_id = ? AND loan_account_id = ?`).get(flowId, loanAccountId) as
+    | { property_movement_id: number | null }
+    | undefined;
+  const row = capitalRows().find((r) => r.loanAccountId === loanAccountId && capitalLinksOf(r.depositFlowId).some((l) => l.debit.flowId === flowId));
+  if (!debit || (!tie && !row)) throw new InputError("that bank debit is linked to no down payment or prepayment of the loan");
+  withSync(() => {
+    if (row) {
+      db.prepare(`DELETE FROM flow_links WHERE kind = 'funded_deposit' AND flow_id = ? AND counterpart_flow_id = ?`).run(debit.flowId, row.depositFlowId);
+      db.prepare(`DELETE FROM flow_parts WHERE flow_id = ? AND kind = 'bank_fee'`).run(debit.flowId);
+    }
+    if (tie?.property_movement_id != null) removePrepaymentRow(loanAccountId, tie.property_movement_id);
+    db.prepare(`DELETE FROM loan_prepayment_ties WHERE flow_id = ?`).run(debit.flowId);
+    if (getFlowCategory(debit.accountId, debit.purchaseKey)?.category_id === getCcExpenseCategoryBySlug(DEPOSITS_CC_EXPENSE_SLUG)?.id) {
+      deleteFlowCategory(debit.accountId, debit.purchaseKey);
+    }
+    setLoanCuotaLink(loanAccountId, debit.purchaseKey, "refused");
+  });
+}

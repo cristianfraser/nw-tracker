@@ -26,6 +26,7 @@
     "import:utility-bills": "tsx --import ./src/handRun/preload.ts src/utilities/utilityBillMailsMain.ts",
     "import:metlife-receipts": "tsx --import ./src/handRun/preload.ts src/metlife/paymentReceiptsMain.ts",
     "import:term-deposit-certificates": "tsx --import ./src/handRun/preload.ts src/termDeposits/certificatesMain.ts",
+    "import:mortgage-simulations": "tsx --import ./src/handRun/preload.ts src/mortgage/prepaymentSimulationsMain.ts",
     "import:term-deposits": "tsx --import ./src/handRun/preload.ts src/termDeposits/receiptsMain.ts",
     "import:shipment-mails": "tsx --import ./src/handRun/preload.ts src/shipments/shipmentMailsMain.ts",
     "track:shipments": "tsx --import ./src/handRun/preload.ts src/carriers/trackShipmentsMain.ts",

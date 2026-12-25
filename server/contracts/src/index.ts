@@ -43,6 +43,7 @@ export * from "./kinds/fundAccountTransactions.js";
 export * from "./kinds/unemploymentFundDocuments.js";
 export * from "./kinds/utilityBill.js";
 export * from "./kinds/mortgagePaymentReceipt.js";
+export * from "./kinds/mortgagePrepaymentSimulation.js";
 export * from "./kinds/termDepositReceipt.js";
 export * from "./kinds/termDepositCertificate.js";
 export * from "./kinds/mortgageLenderStatement.js";

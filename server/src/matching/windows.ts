@@ -269,6 +269,24 @@ export const MATCH_WINDOWS = {
     amount: "exact",
     note: "the stored deposit link keeps this wider window until the flow model decides (F9 step 3)",
   },
+  loan_capital_debit: {
+    anchor: "ledger down payment's or prepayment's day",
+    candidate: "bank debit",
+    ...sym(5),
+    unit: "business_days",
+    amount: "sum",
+    note: "one or several debits add up to it and their bank fee, which is stated on the link",
+  },
+  loan_prepayment_simulation: {
+    anchor: "day the lender calculated the simulation for",
+    candidate: "bank debit",
+    daysBefore: 3,
+    daysAfter: 10,
+    unit: "business_days",
+    amount: "tolerance",
+    toleranceFraction: 0.02,
+    note: "a simulation is often paid on another day at other figures: it only ever suggests",
+  },
 
   // ── receipts, orders and recurring payments ────────────────────────────────────────────────────
   receipt: {

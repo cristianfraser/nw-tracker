@@ -35,6 +35,7 @@ import {
 import { loadMortgageCuotaLinkedFlows } from "./mortgagePaymentCardMatch.js";
 import { ambiguousMortgageCuotasOfLoan } from "./expenseDepositLinks.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
+import { loanCapitalPayments } from "./loanCapitalPaymentsPayload.js";
 
 /** How many lines a candidate search returns. */
 const CANDIDATE_LIMIT = 50;
@@ -43,7 +44,7 @@ const CANDIDATE_LIMIT = 50;
  * A bank line a cuota can be: a card charge or an account debit in pesos. A debit the expense lines
  * carry in two portions (spending and its deposit-paired part) is listed once, by its first.
  */
-function bankLines(): FlowCcExpenseLineRow[] {
+export function bankLines(): FlowCcExpenseLineRow[] {
   const seen = new Set<string>();
   return cachedFlowsExpenseLines().filter((l) => {
     if ((l.source !== "cc" && l.source !== "checking") || !(l.amount_clp > 0)) return false;
@@ -115,6 +116,7 @@ export function loanCuotaLinksResponse(loanAccountId: number): LoanCuotaLinksRes
         lines: lines.filter((l) => keys.has(l.purchase_key)).sort(newestFirst).map(candidateDto),
       };
     }),
+    capital: loanCapitalPayments(loanAccountId, lines),
   };
 }
 

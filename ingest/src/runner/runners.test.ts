@@ -56,6 +56,7 @@ describe("runSourcesPoll, full profile", () => {
       "server-task utility_bills_settle",
       "import:shipment-mails",
       "track:shipments",
+      "import:mortgage-simulations",
       "import:metlife-receipts",
       "import:apple-mail",
       "fetch:emails",

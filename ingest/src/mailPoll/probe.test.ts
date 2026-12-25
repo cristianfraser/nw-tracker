@@ -48,6 +48,7 @@ const ROUTES: ProbeRoutes = {
   ],
   "utility-bills": () => [],
   "metlife-receipts": () => [],
+  "mortgage-simulations": () => [],
   "term-deposit-mails": () => [],
   "shipment-mails": () => [],
 };

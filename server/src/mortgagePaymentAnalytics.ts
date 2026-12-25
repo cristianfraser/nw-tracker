@@ -155,7 +155,9 @@ export function computeMortgagePaymentAnalytics(
       : null;
 
   let interes_oculto_clp: number | null = null;
-  if (delta_credito_amort_clp != null) {
+  // A prepayment whose split the lender has not stated has no capital to compare.
+  const partsStated = row.amortizacion_clp != null || row.amortizacion_ext_clp != null;
+  if (delta_credito_amort_clp != null && partsStated) {
     interes_oculto_clp = amortTotalClp - delta_credito_amort_clp;
   }
 

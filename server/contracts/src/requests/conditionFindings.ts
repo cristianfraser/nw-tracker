@@ -60,6 +60,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "bank-balance:", tier: "synthetic" },
   { prefix: "mortgage-balance:", tier: "rules" },
   { prefix: "mortgage-cuota-ambiguous:", tier: "none", reason: "only the person knows which bank line paid the cuota: the loan's page asks for the pick" },
+  { prefix: "loan-capital-to-confirm:", tier: "none", reason: "only the person knows whether a debit paid the down payment or a prepayment: the loan's page asks to confirm or refuse it" },
   { prefix: "fintual-login", tier: "none", reason: "only the person can sign in to Fintual; the message names the command" },
   { prefix: "fintual-goal-shares:", tier: "rules" },
   { prefix: "fintual-goal-nav:", tier: "rules" },

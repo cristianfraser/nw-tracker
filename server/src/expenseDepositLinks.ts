@@ -1,7 +1,10 @@
+import { flowIdForKey } from "./flows/flowIdentity.js";
 import { dayWithinWindow } from "nw-tracker-contracts";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { lenderMerchantPatterns, lenderMerchantPatternsOfLoan } from "./accountRoles.js";
 import { accountBucketKindSlug } from "./accountBucket.js";
+import { clearAutoCapitalFees, prepaymentTiedFlowIds, syncLoanCapitalLinks, type CapitalPlan } from "./loanCapitalPayments.js";
+import { settleLoanCapitalConditions } from "./loanCapitalConditions.js";
 import { isRefusedCuotaLine, linkedLoanOfPurchaseKey, syncLoanCuotaLinks } from "./loanCuotaLinks.js";
 import { dashboardBucketForAssetGroupSlug } from "./assetGroupTree.js";
 import {
@@ -823,8 +826,10 @@ export function computeManualDepositAssertions(
   lines: readonly GastosLineForExpenseDepositLink[],
   depositCandidates?: readonly DepositMatchCandidate[]
 ): ManualDepositAssertion[] {
+  const prepayments = prepaymentTiedFlowIds();
   const asserted = lines
-    .filter(lineIsManualDepositAssertion)
+    // A confirmed prepayment waits for its own ledger row, never for another account's deposit.
+    .filter((l) => lineIsManualDepositAssertion(l) && !prepayments.has(flowIdForKey(l.purchase_key) ?? -1))
     .sort(
       (a, b) =>
         purchaseDateForGastosLine(a).localeCompare(purchaseDateForGastosLine(b)) ||
@@ -944,16 +949,21 @@ function syncManualDepositAssertionLinks(
 export function syncExpenseDepositLinksFromGastosLines(
   lines: readonly GastosLineForExpenseDepositLink[]
 ): void {
-  const ambiguous = withoutChurn(
-    ["flow_links", "cc_expense_line_categories", "loan_cuota_links"],
+  const { ambiguous, capital } = withoutChurn(
+    ["flow_links", "flow_parts", "flow_categories", "cc_expense_line_categories", "loan_cuota_links"],
     ["created_at"],
     () => syncExpenseDepositLinksFromGastosLinesChurning(lines)
   );
   settleAmbiguousMortgageCuotaConditions(ambiguous);
+  settleLoanCapitalConditions(capital);
 }
 
-function syncExpenseDepositLinksFromGastosLinesChurning(lines: readonly GastosLineForExpenseDepositLink[]): AmbiguousMortgageCuota[] {
+function syncExpenseDepositLinksFromGastosLinesChurning(lines: readonly GastosLineForExpenseDepositLink[]): {
+  ambiguous: AmbiguousMortgageCuota[];
+  capital: CapitalPlan;
+} {
   const storedPairs = storedAutoCuotaPairs();
+  clearAutoCapitalFees();
   clearAutoExpenseDepositLinks();
   // First: the cuota pairing below reads which loan each bank line is tied to.
   syncLoanCuotaLinks(lines);
@@ -965,7 +975,8 @@ function syncExpenseDepositLinksFromGastosLinesChurning(lines: readonly GastosLi
   // paired with its real outflow.
   syncManualDepositAssertionLinks(lines);
   assignBillsCategoryToMortgageLinkedLines();
-  return ambiguous;
+  // Last: it takes only the debits no other pass explained.
+  return { ambiguous, capital: syncLoanCapitalLinks(lines) };
 }
 
 export function enrichFlowLinesWithExpenseDepositLinks<
