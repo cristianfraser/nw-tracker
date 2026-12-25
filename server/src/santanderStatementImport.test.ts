@@ -4,7 +4,7 @@ import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
 import { jsonOwnedClosesForAccount, santanderJsonSourcePdf, statementSourceOwnerForClose } from "./ccStatementJsonSource.js";
 import { importStatementDocuments } from "./cards/statementLinePlanApply.js";
 import { db } from "./db.js";
-import { assertNoCardRoutingConflict, buildSantanderStatement, inheritedStatementCtx, resolveJsonCuotaCanonicalRowId, secondaryStatementIsStaleEcho, writeSantanderStatements } from "./santanderStatementImport.js";
+import { assertNoCardRoutingConflict, buildSantanderStatement, inheritedStatementCtx, secondaryStatementIsStaleEcho, writeSantanderStatements } from "./santanderStatementImport.js";
 import type { CardStatementCurrency, CardStatementLine } from "nw-tracker-contracts";
 import { VITEST_SANTANDER_CC_MASTER_NOTES } from "./test/vitestDbSeed.js";
 
@@ -187,20 +187,136 @@ describe("santanderStatementImport", () => {
     ).toThrow(/TotalPagos/);
   });
 
-  it("reuses an existing contract's canonical id for a matching cuota", () => {
-    const id = masterId();
-    if (id == null) return;
-    db.prepare(
-      `INSERT INTO cc_installment_purchases
-         (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source)
-       VALUES (?, 'vitest-json', 'VITEST-JSON-R1', '2026-04-01', 60000, 'clp', 6, 'MUEBLES VITEST', 'pdf')`
-    ).run(id);
-    expect(resolveJsonCuotaCanonicalRowId(id, "vitest-json", "2026-04-01", 60_000, 6, "MUEBLES VITEST")).toBe(
-      "VITEST-JSON-R1"
-    );
-    expect(
-      resolveJsonCuotaCanonicalRowId(id, "vitest-json", "2026-04-01", 60_000, 6, "OTRA TIENDA")
-    ).toMatch(/^json-loan\|/);
+  describe("cuota purchases become plans", () => {
+    const SHOP = "MUEBLES VITEST";
+    const BASE_ID = "json-loan|af993658e5ae5e94";
+
+    const cuotaRow = (number: number, merchant = SHOP) =>
+      line({
+        kind: "installment",
+        merchant,
+        amount: 10_000,
+        installment: { number, count: 6, cuota_amount: 10_000, total_amount: 60_000 },
+        transaction_date: "2026-09-05",
+      });
+
+    /** One facturación, September (cuota 1) or October (cuota 2), with the given cuota rows. */
+    function facturacion(id: number, month: "09" | "10", rows: CardStatementLine[]) {
+      const ctx =
+        month === "09"
+          ? { ...CTX, accountId: id }
+          : { ...CTX, accountId: id, statementDate: "20/10/2026", periodFrom: "20/09/2026", payBy: "10/11/2026" };
+      return buildSantanderStatement("clp", rows, totals({}), ctx);
+    }
+
+    /** The test's plans in twin order, each with its cuotas and the line that paid each one. */
+    function plansOf(id: number) {
+      const plans = db
+        .prepare(
+          `SELECT id, canonical_row_id, twin_index FROM cc_installment_purchases
+           WHERE account_id = ? AND purchase_date = '2026-09-05' AND cuotas_totales = 6 ORDER BY twin_index, id`
+        )
+        .all(id) as { id: number; canonical_row_id: string; twin_index: number }[];
+      return plans.map((p) => ({
+        ...p,
+        payments: db
+          .prepare(`SELECT cuota_current, parser_row_id FROM cc_installment_payments WHERE purchase_id = ? ORDER BY pay_by_date`)
+          .all(p.id) as { cuota_current: number; parser_row_id: string }[],
+      }));
+    }
+
+    const lineIds = (statement: { lines: { document: { line_id: string | null } }[] }) => statement.lines.map((l) => l.document.line_id);
+
+    function insertPdfPlan(id: number, canonical: string, twin: number): number {
+      return Number(
+        db
+          .prepare(
+            `INSERT INTO cc_installment_purchases
+               (account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales, merchant, source, twin_index)
+             VALUES (?, 'vitest-json', ?, '2026-09-05', 60000, 'clp', 6, ?, 'pdf', ?)`
+          )
+          .run(id, canonical, SHOP, twin).lastInsertRowid
+      );
+    }
+
+    it("gives identical purchases of one day a plan each, and every later statement pays each one", () => {
+      const id = masterId();
+      if (id == null) return;
+      const september = facturacion(id, "09", [cuotaRow(1), cuotaRow(1)]);
+      const [sep0, sep1] = lineIds(september);
+      writeSantanderStatements(id, [september]);
+      const first = plansOf(id);
+      expect(first.map((p) => [p.twin_index, p.canonical_row_id])).toEqual([
+        [0, BASE_ID],
+        [1, `${BASE_ID}#dup1`],
+      ]);
+      expect(first.map((p) => p.payments.map((y) => y.parser_row_id))).toEqual([[sep0], [sep1]]);
+
+      const october = facturacion(id, "10", [cuotaRow(2), cuotaRow(2)]);
+      const [oct0, oct1] = lineIds(october);
+      writeSantanderStatements(id, [october]);
+      const second = plansOf(id);
+      expect(second.map((p) => p.id)).toEqual(first.map((p) => p.id));
+      expect(second.map((p) => p.payments.map((y) => y.parser_row_id))).toEqual([
+        [sep0, oct0],
+        [sep1, oct1],
+      ]);
+
+      writeSantanderStatements(id, [facturacion(id, "09", [cuotaRow(1), cuotaRow(1)])]);
+      writeSantanderStatements(id, [facturacion(id, "10", [cuotaRow(2), cuotaRow(2)])]);
+      expect(plansOf(id)).toEqual(second);
+    });
+
+    it("tells twins apart when the bank words the shop differently on each row", () => {
+      const id = masterId();
+      if (id == null) return;
+      // Two line keys (the names differ), one purchase identity (the stem before the cuota wording).
+      writeSantanderStatements(id, [facturacion(id, "09", [cuotaRow(1), cuotaRow(1, `${SHOP} CUOTA COMERCIO`)])]);
+      expect(plansOf(id).map((p) => p.payments.length)).toEqual([1, 1]);
+    });
+
+    it("pays the plans a PDF started, one to one in twin order", () => {
+      const id = masterId();
+      if (id == null) return;
+      // Stored out of twin order, so neither row id nor canonical id gives the pairing.
+      const twin1 = insertPdfPlan(id, "VITEST-JSON-A", 1);
+      const twin0 = insertPdfPlan(id, "VITEST-JSON-B", 0);
+      const september = facturacion(id, "09", [cuotaRow(1), cuotaRow(1)]);
+      const [sep0, sep1] = lineIds(september);
+      writeSantanderStatements(id, [september]);
+      expect(plansOf(id).map((p) => [p.id, p.canonical_row_id, p.payments.map((y) => y.parser_row_id)])).toEqual([
+        [twin0, "VITEST-JSON-B", [sep0]],
+        [twin1, "VITEST-JSON-A", [sep1]],
+      ]);
+    });
+
+    it("splits a plan that twins were collapsed into when their statement is written again", () => {
+      const id = masterId();
+      if (id == null) return;
+      const september = facturacion(id, "09", [cuotaRow(1), cuotaRow(1)]);
+      const [sep0, sep1] = lineIds(september);
+      writeSantanderStatements(id, [september]);
+      // As the importer left it when both twins had one id: one plan, numbered as the last twin, paid by its line.
+      const kept = plansOf(id)[0]!.id;
+      db.prepare(`DELETE FROM cc_installment_purchases WHERE account_id = ? AND canonical_row_id = ?`).run(id, `${BASE_ID}#dup1`);
+      db.prepare(`UPDATE cc_installment_purchases SET twin_index = 1 WHERE id = ?`).run(kept);
+      db.prepare(`UPDATE cc_installment_payments SET parser_row_id = ? WHERE purchase_id = ?`).run(sep1, kept);
+
+      // The next close alone cannot split it: the second plan would start a month after the first.
+      const collapsed = plansOf(id);
+      expect(() => writeSantanderStatements(id, [facturacion(id, "10", [cuotaRow(2), cuotaRow(2)])])).toThrow(
+        /Twin plans start on the same statement/
+      );
+      expect(plansOf(id)).toEqual(collapsed);
+
+      writeSantanderStatements(id, [september]);
+      const plans = plansOf(id);
+      expect(plans.map((p) => [p.twin_index, p.canonical_row_id, p.payments.map((y) => y.parser_row_id)])).toEqual([
+        [0, BASE_ID, [sep0]],
+        [1, `${BASE_ID}#dup1`, [sep1]],
+      ]);
+      expect(plans[0]!.id).toBe(kept);
+    });
   });
 
   it("writes through the merge, takes ownership, and guards later PDF imports of the close", () => {

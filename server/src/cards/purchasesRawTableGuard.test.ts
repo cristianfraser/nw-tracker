@@ -33,7 +33,7 @@ const RAW_TABLE_READERS: Record<string, string> = {
   "flows/flowAdoption.ts": "raw: a new line's document key and card → the flow retired with it (take-back on insert)",
   "ccManualInstallmentStatementReconcile.ts": "raw: manual plan replaced by its statement twin",
   "cardStatementCrossCheck.ts": "raw: JSON vs ledger cross-check",
-  "santanderStatementImport.ts": "raw: stale-echo and plan lookups by canonical_row_id",
+  "santanderStatementImport.ts": "raw: stale-echo lookup",
   "ccExpenseCategories.ts": "raw: purchase key → line ids through parser_row_id (key resolvers)",
   "expenseDepositLinks.ts": "raw: mortgage-link category writer by line id",
   "ccExpenseGenericTransferBackfill.ts": "raw: category backfill",
