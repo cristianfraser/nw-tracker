@@ -1,6 +1,6 @@
 import Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { runLoanPaymentType570 } from "./loanPaymentType570.js";
 
 const migration = (file: string) => readFileSync(new URL(`../../migrations/${file}`, import.meta.url), "utf8");
@@ -21,7 +21,13 @@ it("migration 570 gives each loan with a ledger what the code used for all, keep
   dbi.exec(migration("547_loan_terms.sql"));
   dbi.prepare(`INSERT INTO loan_field_statements VALUES (2, 'loan.term_cuotas', 'vitest_bank', NULL, NULL, NULL, 240, '1990-01-01')`).run();
   dbi.exec(migration("570_loan_payment_type.sql"));
-  runLoanPaymentType570(dbi);
+  // An evening in Chile, already the next day in UTC.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-07-01T01:00:00Z") });
+  try {
+    runLoanPaymentType570(dbi);
+  } finally {
+    vi.useRealTimers();
+  }
   const of = (id: number) => dbi.prepare(`SELECT field, source, number, choice FROM loan_field_statements WHERE loan_account_id = ? ORDER BY field`).raw().all(id);
   const carried = [
     ["loan.cuota_day", "person", 11, null],
@@ -29,6 +35,7 @@ it("migration 570 gives each loan with a ledger what the code used for all, keep
     ["loan.payment_type", "person", null, "variable"],
   ];
   expect(of(1)).toEqual(carried);
+  expect(dbi.prepare(`SELECT DISTINCT stated_on FROM loan_field_statements WHERE loan_account_id = 1`).pluck().all()).toEqual(["2026-06-30"]);
   expect(of(2)).toEqual([...carried, ["loan.term_cuotas", "vitest_bank", 240, null]]);
   // No ledger yet: a person states it.
   expect(of(3)).toEqual([]);

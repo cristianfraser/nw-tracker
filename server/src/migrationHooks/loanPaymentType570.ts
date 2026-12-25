@@ -1,4 +1,5 @@
 import type { Database as DatabaseType } from "better-sqlite3";
+import { chileCalendarTodayYmd } from "../chileDate.js";
 import { writeLogTriggerSql } from "../markInputTriggers.js";
 
 /** What the code applied to every loan before this migration, and no row held. */
@@ -21,12 +22,13 @@ export function runLoanPaymentType570(dbi: DatabaseType): void {
     )
     .all() as { id: number }[];
   const put = dbi.prepare(
-    `INSERT INTO loan_field_statements (loan_account_id, field, source, number, choice, stated_on) VALUES (?, ?, 'person', ?, ?, date('now'))
+    `INSERT INTO loan_field_statements (loan_account_id, field, source, number, choice, stated_on) VALUES (?, ?, 'person', ?, ?, ?)
      ON CONFLICT (loan_account_id, field, source) DO NOTHING`
   );
+  const today = chileCalendarTodayYmd();
   for (const { id } of loans) {
-    put.run(id, "loan.payment_type", null, "variable");
-    put.run(id, "loan.cuota_day", CUOTA_DAY, null);
-    put.run(id, "loan.minimum_extra_cuotas", MINIMUM_EXTRA_CUOTAS, null);
+    put.run(id, "loan.payment_type", null, "variable", today);
+    put.run(id, "loan.cuota_day", CUOTA_DAY, null, today);
+    put.run(id, "loan.minimum_extra_cuotas", MINIMUM_EXTRA_CUOTAS, null, today);
   }
 }
