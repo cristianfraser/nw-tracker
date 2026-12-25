@@ -1,3 +1,5 @@
+import { ClassifiedStepError } from "../stepFailure.js";
+
 /**
  * Santander's API mixes key casing between endpoints (`Cabecera`/`Entrada` on the movements call,
  * `cabecera`/`INPUT` on the statement one), so every lookup here is case-insensitive.
@@ -17,6 +19,21 @@ export function pickString(obj: unknown, ...keys: string[]): string | null {
   return typeof value === "string" || typeof value === "number" ? String(value) : null;
 }
 
+/** The gateway's STATUS when it could not reach the bank's own service (its page says «No es posible abrir la Url»). */
+const GATEWAY_UNREACHABLE_STATUS = "600";
+
+/**
+ * Throw when the gateway says it could not reach the service behind it: the bank's side, for a while.
+ * Transient, so a later run reads it; nothing is retried here, since a retry could cost a sign-in.
+ */
+export function assertGatewayReached(responseBody: unknown, endpoint: string): void {
+  if (pickString(pick(responseBody, "METADATA"), "STATUS") !== GATEWAY_UNREACHABLE_STATUS) return;
+  throw new ClassifiedStepError(
+    { class: "transient", kind: "timeout" },
+    `${endpoint}: temporary failure at the bank, its gateway could not reach its own service (STATUS ${GATEWAY_UNREACHABLE_STATUS})`,
+  );
+}
+
 /**
  * Success is reported at two levels and BOTH must be checked.
  *
@@ -29,6 +46,7 @@ export function assertApiOk(responseBody: unknown, endpoint: string): void {
   const metadata = pick(responseBody, "METADATA");
   const status = pickString(metadata, "STATUS");
   if (status === null) throw new Error(`${endpoint}: response has no METADATA.STATUS`);
+  assertGatewayReached(responseBody, endpoint);
   if (status !== "0") {
     // Cut short: the gateway's STATUS 101 («Error al validar token Oauth 2.0: …») quotes the whole
     // bearer token, which must not reach the run log or the diagnostics (seen 2026-10-10).

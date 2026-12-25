@@ -10,7 +10,7 @@
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { addCalendarMonths, monthEndUtcYmd, normalizeAccountNumber } from "nw-tracker-contracts";
 import type { ApiCall } from "../capture.js";
-import { assertApiOk, pick, pickString } from "./payload.js";
+import { assertApiOk, assertGatewayReached, pick, pickString } from "./payload.js";
 import { ENDPOINT } from "./routes.js";
 
 type Call = Pick<ApiCall, "endpoint" | "status" | "requestBody" | "responseBody">;
@@ -33,6 +33,8 @@ export function cartolaHistoryRequest(call: Pick<ApiCall, "endpoint" | "requestB
 
 /** The bank's result code, once the call and the gateway say it went through. */
 function resultCode(call: Call, envelope: unknown): string {
+  // Before the HTTP status: a gateway that reached nothing is temporary whatever status it came with.
+  assertGatewayReached(call.responseBody, call.endpoint);
   if (call.status !== 200) throw new Error(`${call.endpoint}: HTTP ${call.status}`);
   const code = pickString(pick(envelope, "INFO"), "CODERR");
   // Neither envelope nor code: the gateway's own error, if it states one, says more.
