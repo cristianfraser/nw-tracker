@@ -6,7 +6,7 @@ import { db } from "../db.js";
 import { insertSavingsCredit } from "../interestParts.js";
 import { createMovementForAccount } from "../movementCreate.js";
 import { ipcReajuste, type OfficialIpcLookup } from "../siiOfficialIpc.js";
-import { bankInterestNotEstimated, decemberFactorThousandths, depositRealInterest, updatedToDecember } from "./bankInterest.js";
+import { bankInterestNotEstimated, decemberFactorThousandths, depositRealInterest, estimatedBankInterest, updatedToDecember } from "./bankInterest.js";
 import { bankInterestConditionKey, judgeBankInterest, settleBankInterest } from "./bankInterestCheck.js";
 import { buildF22Draft } from "./draft.js";
 
@@ -28,13 +28,23 @@ describe("the rules", () => {
     "2096-11-01": { variationPct: 0.7, indexPoints: 100.7 },
   };
   const ipcOf = (spliced: boolean) => {
-    const lookup: OfficialIpcLookup = (m) => (months[m] ? { ...months[m], splicedRatio: spliced ? months[m].splicedRatio : null } : null);
+    const lookup: OfficialIpcLookup = (m) => {
+      const month = months[m];
+      if (!month) return null;
+      const { splicedRatio = null, ...printed } = month;
+      return spliced ? { ...printed, splicedRatio } : printed;
+    };
     return ipcReajuste({ round: true, floorAtZero: true, lookup, latestMonth: "2096-11-01" });
   };
 
   it("bridges a base change of the index by its spliced growth", () => {
     expect(decemberFactorThousandths(2096, "01", ipcOf(false))).toBe(1_014);
     expect(decemberFactorThousandths(2096, "01", ipcOf(true))).toBe(1_013);
+  });
+
+  it("refuses a base change whose spliced growth is not stored", () => {
+    const lookup: OfficialIpcLookup = (m) => (months[m] ? { ...months[m], splicedRatio: null } : null);
+    expect(() => decemberFactorThousandths(2096, "01", ipcReajuste({ round: true, floorAtZero: true, lookup, latestMonth: "2096-11-01" }))).toThrow(/spliced index/);
   });
 
   it("rounds a bank's month as a whole, each sign apart, and each bank by itself", () => {
@@ -85,6 +95,27 @@ describe("a year of a savings account", () => {
     const stated = buildF22Draft(TAX_YEAR, TODAY);
     expect(stated.draft[152]).toBe(7_000);
     expect(stated.estimatedCodes).not.toContain(152);
+  });
+
+  it("is a line-17 loss (169), deducted from the year's gains, when inflation was higher", () => {
+    const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__dap'`).get() as { id: number };
+    const other = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__cuenta_vista'`).get() as { id: number };
+    db.prepare(`UPDATE accounts SET asset_group_id = ? WHERE asset_group_id = ?`).run(other.id, group.id);
+    const loss = () => buildF22Draft(TAX_YEAR, TODAY).lossOffset.parts.reduce((s, p) => s + p.lossClp, 0);
+    const before = { loss: loss(), draft: buildF22Draft(TAX_YEAR, TODAY).draft };
+    const dap = Number(db.prepare(`INSERT INTO accounts (name, asset_group_id) VALUES ('vitest dap', ?)`).run(group.id).lastInsertRowid);
+    const put = db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, 'vitest')`);
+    put.run(dap, 100_000_000, "2025-03-03");
+    put.run(dap, -100_000_000, "2025-05-05");
+    clearAggregationCache();
+    const { negative, net } = estimatedBankInterest(2025, TODAY, { fromYmd: "2025-01-01", throughYmd: "2025-12-31" });
+    expect(net).toBe(-negative);
+    expect(negative).toBeGreaterThan(0);
+    const draft = buildF22Draft(TAX_YEAR, TODAY);
+    expect(draft.estimatedCodes).toContain(169);
+    expect(draft.draft[152]).toBeUndefined();
+    expect(loss() - before.loss).toBe(negative);
+    expect(draft.draft[304] ?? 0).toBeLessThanOrEqual(before.draft[304] ?? 0);
   });
 
   it("names a credit nobody marked, only while the figure is an estimate", () => {

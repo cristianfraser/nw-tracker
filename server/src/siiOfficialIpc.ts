@@ -153,7 +153,7 @@ export function verifyOfficialIpcAgainstUf(
  */
 export const IPC_BASE_CHANGE_THRESHOLD_PP = 1;
 
-/** `splicedRatio`: the month's growth in the Banco Central's spliced index, on a lookup that asks for it. */
+/** `splicedRatio`: the month's growth in the Banco Central's spliced index, on a lookup that asks for it; null when it asked and that index is not stored. */
 export type OfficialIpcLookup = (month: string) => { variationPct: number; indexPoints: number; splicedRatio?: number | null } | null;
 
 /**
@@ -179,6 +179,7 @@ export function officialIpcVariationPctBetween(fromMonth: string, toMonth: strin
     const cur = at(m);
     const ratio = cur.indexPoints / previous.indexPoints;
     const sameBase = Math.abs((ratio - 1) * 100 - cur.variationPct) <= IPC_BASE_CHANGE_THRESHOLD_PP;
+    if (!sameBase && cur.splicedRatio === null) throw new Error(`IPC variation: the index restarts in ${m}, and the spliced index of that month and the one before is not stored`);
     factor *= sameBase ? ratio : (cur.splicedRatio ?? 1 + cur.variationPct / 100);
     previous = cur;
   }
@@ -217,7 +218,7 @@ export function loadOfficialIpcLookup(spliced = false): OfficialIpcLookup {
        LEFT JOIN ipc_daily b ON b.date = date(o.month, '-1 month')`
     )
     .all() as { month: string; variation_pct: number; index_points: number; spliced: number | null }[];
-  const map = new Map(rows.map((r) => [r.month, { variationPct: r.variation_pct, indexPoints: r.index_points, splicedRatio: spliced ? r.spliced : null }] as const));
+  const map = new Map(rows.map((r) => [r.month, { variationPct: r.variation_pct, indexPoints: r.index_points, ...(spliced ? { splicedRatio: r.spliced } : {}) }] as const));
   return (month) => map.get(month) ?? null;
 }
 
