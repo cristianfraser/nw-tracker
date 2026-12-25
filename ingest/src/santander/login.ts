@@ -35,6 +35,12 @@ const LOGIN_REDIRECT_TIMEOUT_MS = 90_000;
  * type its code in the window) before the login gives up.
  */
 const CONFIRMATION_WAIT_MS = 180_000;
+/**
+ * How long a confirmation request must stand before a login with nobody there fails on it. The
+ * wording is a guess, and the latch it leaves ends only by hand: text that passes by while a login
+ * goes through (5-7 s) must not fail that login.
+ */
+const CONFIRMATION_SETTLE_MS = 15_000;
 /** Pause between polls of the URL and of the rejection toast while that redirect is pending. */
 const LOGIN_REDIRECT_POLL_MS = 500;
 /** How much of the login frame's text the failure message quotes; the full text goes to the file. */
@@ -384,7 +390,8 @@ async function throwIfLoginRejected(page: Page, frame: FrameLocator): Promise<vo
  *
  * The request latches further logins off as soon as it is seen (`loginLatch.ts`, as a confirmation,
  * never as a refused clave), so a run killed while it waits leaves the latch too; the login that
- * goes through clears it. With nobody there the login fails at once. With someone there it waits
+ * goes through clears it. With nobody there the login fails once the request has stood for
+ * `CONFIRMATION_SETTLE_MS`; one that leaves the page before is none. With someone there it waits
  * `CONFIRMATION_WAIT_MS` and looks only at where the window is: a mistyped code's «datos
  * incorrectos» is not a refused clave, and the person may still correct it.
  */
@@ -393,6 +400,13 @@ async function confirmedByPerson(page: Page, frame: FrameLocator, scope: Page | 
   const request = scope.getByText(TEXT.identityChallenge).first();
   if (!(await request.isVisible().catch(() => false))) return false;
   const words = (await request.innerText({ timeout: 2_000 }).catch(() => "")).replace(/\s+/g, " ").trim();
+  if (!confirmation.attended) {
+    const settled = Date.now() + CONFIRMATION_SETTLE_MS;
+    while (Date.now() < settled) {
+      await page.waitForTimeout(LOGIN_REDIRECT_POLL_MS);
+      if (!(await request.isVisible().catch(() => false))) return false;
+    }
+  }
   confirmation.asked = true;
   recordLoginChallenge(words, { announce: !confirmation.attended });
   const fail = async (reason: string, message: string): Promise<never> => {

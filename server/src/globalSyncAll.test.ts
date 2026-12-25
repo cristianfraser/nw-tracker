@@ -619,7 +619,12 @@ describe("runGlobalSyncAll: the Fintual poll", () => {
       expect(conditions("fintual-login")).toEqual([]);
       for (const status of [408, 429, 500, 503]) expect(isFintualLoginRefusal(status, { error: "later" }), String(status)).toBe(false);
       expect(isFintualLoginRefusal(403, "<html>")).toBe(false);
-      expect(isFintualLoginRefusal(422, { error: "invalid" })).toBe(true);
+      expect(isFintualLoginRefusal(403, "<html>login</html>")).toBe(false);
+      expect(isFintualLoginRefusal(401, { error: "Bearer token seems to be missing" })).toBe(false);
+      for (const status of [400, 403, 422, 423]) {
+        expect(isFintualLoginRefusal(status, { error: "param is missing or the value is empty: user" }), String(status)).toBe(false);
+        expect(isFintualLoginRefusal(status, { errors: ["Email o contraseña inválidos"] }), String(status)).toBe(true);
+      }
     });
   });
 

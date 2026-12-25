@@ -224,14 +224,21 @@ export function extractAccessTokenFromLoginJson(body: unknown): string {
   return token.trim();
 }
 
+/** Words of an answer about the e-mail or password it was sent (no list of Fintual's is known). */
+const SPEAKS_OF_CREDENTIALS = /password|contrase|credential|credencial|e-?mail|correo|log ?in|sign ?in|locked|bloquead/i;
+
 /**
  * Whether an answer to the sign-in refuses the e-mail or password. UNVERIFIED: no refusal of this
- * endpoint is on record. A 401 is one whatever its body; the other statuses only with a JSON body,
- * the sign-in's own answer, since an HTML page is something in front of it. Every other failure (a
- * 404, a 429 or 5xx left after the retries, the network) is not, and the next sync tries again.
+ * endpoint is on record. The block it starts ends only by hand, so an answer that may be about
+ * something else is none: a 401 is a refusal unless it asks for a bearer token (what Fintual's
+ * gateway answered when it took over `/api/real_assets`); a 400, 403, 422 or 423, which a changed
+ * request shape or a firewall also gives, only with a JSON body that speaks of the credentials.
+ * After any other failure the next sync tries again.
  */
 export function isFintualLoginRefusal(status: number, body: unknown): boolean {
-  return status === 401 || ([400, 403, 422, 423].includes(status) && typeof body === "object" && body !== null);
+  const text = typeof body === "string" ? body : JSON.stringify(body);
+  if (status === 401) return !/bearer/i.test(text);
+  return [400, 403, 422, 423].includes(status) && typeof body === "object" && SPEAKS_OF_CREDENTIALS.test(text);
 }
 
 /** POST /api/access_tokens. A refused e-mail or password blocks the next ones (`fintualLoginBlock.ts`). */

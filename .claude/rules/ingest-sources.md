@@ -771,8 +771,9 @@ paths:
 - **A rejected clave latches logins off** (`loginLatch.ts`) until the Keychain item changes. A confirmation step latches
   them until a `--force` run logs in with someone there to confirm. No code path may skip the latch.
 - **Only a run by hand waits for a person to confirm** (`confirmedByPerson`): a scheduled run shows its window too, so
-  «somebody there» is a terminal on stdin (`loginIsAttended`), never the window alone. After a confirmation request no
-  failure is retried, a bounce included: a retry sends the clave and the request again.
+  «somebody there» is a terminal on stdin (`loginIsAttended`), never the window alone. A scheduled
+  one fails once the request has stood 15 s, since the wording is a guess and its latch ends only by hand. After a
+  confirmation request no failure is retried, a bounce included: a retry sends the clave and the request again.
 - **The homepage panel goes first.** The two-step page is only for a homepage with no login button, since nearly every
   login through it bounced.
 - **Wait for the call a view makes, never for `networkidle`:** the bank's analytics never go quiet, so it always times out.

@@ -166,15 +166,22 @@ describe.each(["two_step", "panel"] as const)("the bank asks to confirm the logi
     expect(santanderLoginLatch.latchKind()).toBe("challenge");
   });
 
-  it("with nobody there, fails at once and latches the confirmation", async () => {
+  it("with nobody there, fails within seconds and latches the confirmation", async () => {
     const bank = asks(route);
     const { error, seconds } = await run(bank, false);
     expect(stepFailureClassOf(error)).toEqual({ class: "needs_owner", kind: "login_challenge" });
-    expect(seconds).toBeLessThan(5);
+    expect(seconds).toBeLessThan(20);
     expect(waitingLines()).toEqual([]);
     expect(bank.submits).toBe(1);
     expect(santanderLoginLatch.latchKind()).toBe("challenge");
   });
+});
+
+it.each(["two_step", "panel"] as const)("words that pass by while an unattended login goes through are no request (%s route)", async (route) => {
+  const bank = asks(route, 7_000);
+  expect((await run(bank, false)).error).toBeNull();
+  expect(bank.submits).toBe(1);
+  expect(santanderLoginLatch.isLatched()).toBe(false);
 });
 
 describe("after the bank asked to confirm the login", () => {

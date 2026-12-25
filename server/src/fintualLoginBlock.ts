@@ -49,7 +49,7 @@ export function clearFintualLoginBlock(): void {
 const whatToDo = (): string =>
   `Sign in at fintual.cl by hand to confirm the e-mail and password, then store them again with npm run setup (its Fintual step), ` +
   `or correct FINTUAL_EMAIL and FINTUAL_PASSWORD in the repo-root .env and restart the server, where the sign-in is kept there. ` +
-  `To try the same password once more, delete ${fintualLoginBlockPath()}.`;
+  `If they are right, delete ${fintualLoginBlockPath()}: the next sync tries them once more.`;
 
 /** Throws while the sign-in is blocked; ends the block when the credential (`changedAt`, asked only then) is newer than the refusal. */
 export function assertFintualLoginNotBlocked(changedAt: () => Date | null): void {

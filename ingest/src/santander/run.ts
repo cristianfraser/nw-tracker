@@ -73,7 +73,7 @@ export function sweepStaleRetryProfiles(tmpDir: string, nowMs: number): string[]
 }
 
 /** `cleanup` removes a throwaway browser profile once its session is closed. */
-type Session = { context: BrowserContext; page: Page; keepAlive: SessionKeepAlive; cleanup?: () => void };
+export type Session = { context: BrowserContext; page: Page; keepAlive: SessionKeepAlive; cleanup?: () => void };
 
 /**
  * Whether someone is there to answer a confirmation request: the command was typed at a terminal and
@@ -120,6 +120,109 @@ async function sessionIsLoggedIn(page: Page): Promise<boolean> {
 
 function browserIsGone(session: Session, err: unknown): boolean {
   return session.page.isClosed() || BROWSER_GONE_PATTERN.test(errorMessage(err));
+}
+
+/** What {@link stepLoop} needs of its run; tests hand in fakes. */
+export type StepLoopDeps = {
+  only: string[];
+  /** Appended to a failure's message. */
+  traceNote: string;
+  isLoggedIn(page: Page): Promise<boolean>;
+  login(page: Page): Promise<void>;
+  openSession(bounced?: LoginBouncedError): Promise<Session>;
+  closeSession(session: Session): Promise<void>;
+  onStep(stepName: string): void;
+  onStepEnd(page: Page, stepName: string, ok: boolean): Promise<void>;
+  saveDiagnostics(page: Page, stepName: string, detail: string): Promise<void>;
+};
+
+/** The run's steps over one session, which a relaunch replaces: `finish` closes the one in use and counts. */
+export function stepLoop(first: Session, deps: StepLoopDeps) {
+  let session = first;
+  let relaunches = 0;
+  let sessionExtensions = 0;
+  let sessionDead = false;
+  /** A re-login ended in something only a person can settle (`needsPerson`): no step logs in again. */
+  let loginNeedsPerson = false;
+  const results: StepResult[] = [];
+
+  /**
+   * Run one named step against the live session. When the step fails because the browser is gone,
+   * relaunch once and retry the same step; later steps then continue on the new session. A step
+   * that fails for any other reason is recorded and the run moves on, as before.
+   */
+  const step = async (name: string, stepName: string, run: (page: Page) => Promise<string>): Promise<void> => {
+    if (!shouldRunStep(deps.only, stepName)) return;
+    if (sessionDead || loginNeedsPerson) {
+      const why = loginNeedsPerson ? "the bank's login needs a person" : "the browser died and could not be relaunched";
+      results.push({ name, ok: false, detail: `skipped — ${why}` });
+      noteStepFailure(null);
+      return;
+    }
+    for (;;) {
+      try {
+        // The inactivity prompt can still win a race with the keep-alive poll; a logged-out page
+        // would otherwise fail every remaining step on selectors that no longer exist. The URL is
+        // read on a still window (`sessionIsLoggedIn`): judged mid-redirect it once read logged in.
+        if (!session.page.isClosed() && !(await deps.isLoggedIn(session.page))) {
+          log(`session is no longer logged in before "${name}" — logging in again`);
+          await deps.login(session.page).catch((err: unknown) => {
+            loginNeedsPerson = needsPerson(err);
+            throw err;
+          });
+        }
+        deps.onStep(stepName);
+        const detail = await run(session.page);
+        await deps.onStepEnd(session.page, stepName, true);
+        results.push({ name, ok: true, detail });
+        return;
+      } catch (err) {
+        // The step context at the throw (card, currency) rides on the message, the diagnostics and the report.
+        const detail = withErrorContext(errorMessage(err), err) + deps.traceNote;
+        log(`✗ ${name}: ${detail}`);
+        if (!session.page.isClosed()) {
+          await deps.saveDiagnostics(session.page, stepName, detail);
+          await deps.onStepEnd(session.page, stepName, false);
+        }
+        const stack = err instanceof Error ? err.stack : undefined;
+        // A mid-run re-login the bank bounced is retried like a dead browser: in a fresh one.
+        const bounced = err instanceof LoginBouncedError;
+        if (loginNeedsPerson || !(bounced || browserIsGone(session, err)) || relaunches >= MAX_BROWSER_RELAUNCHES) {
+          results.push({ name, ok: false, detail, stack });
+          // What the step's failure is, for the run report (`stepFailure.ts`); a retried one is not noted.
+          noteStepFailure(err);
+          return;
+        }
+        relaunches += 1;
+        log(
+          `${bounced ? "re-login bounced" : "browser died mid-run"} — relaunching (${relaunches}/${MAX_BROWSER_RELAUNCHES}) and retrying "${name}"`
+        );
+        sessionExtensions += session.keepAlive.extensions;
+        await deps.closeSession(session);
+        try {
+          session = await deps.openSession(bounced ? err : undefined);
+        } catch (relaunchErr) {
+          sessionDead = true;
+          noteStepFailure(relaunchErr);
+          results.push({
+            name,
+            ok: false,
+            detail: `${detail} — relaunch failed: ${errorMessage(relaunchErr)}`,
+            stack: relaunchErr instanceof Error ? relaunchErr.stack : stack,
+          });
+          return;
+        }
+      }
+    }
+  };
+
+  /** Close the session in use; what the run's summary counts. */
+  const finish = async (): Promise<{ relaunches: number; sessionExtensions: number }> => {
+    sessionExtensions += session.keepAlive.extensions;
+    await deps.closeSession(session);
+    return { relaunches, sessionExtensions };
+  };
+  return { step, results, finish };
 }
 
 /**
@@ -270,82 +373,21 @@ async function runSantanderSession(opts: RunOptions): Promise<number> {
     if (err instanceof Error) err.message += traceNote;
     throw err;
   }
-  let relaunches = 0;
-  let sessionExtensions = 0;
-  let sessionDead = false;
-  /** A re-login ended in something only a person can settle (`needsPerson`): no step logs in again. */
-  let loginNeedsPerson = false;
-  const results: StepResult[] = [];
-
-  /**
-   * Run one named step against the live session. When the step fails because the browser is gone,
-   * relaunch once and retry the same step; later steps then continue on the new session. A step
-   * that fails for any other reason is recorded and the run moves on, as before.
-   */
-  const step = async (name: string, stepName: string, run: (page: Page) => Promise<string>): Promise<void> => {
-    if (!shouldRunStep(opts.only, stepName)) return;
-    if (sessionDead || loginNeedsPerson) {
-      const why = loginNeedsPerson ? "the bank's login needs a person" : "the browser died and could not be relaunched";
-      results.push({ name, ok: false, detail: `skipped — ${why}` });
-      noteStepFailure(null);
-      return;
-    }
-    for (;;) {
-      try {
-        // The inactivity prompt can still win a race with the keep-alive poll; a logged-out page
-        // would otherwise fail every remaining step on selectors that no longer exist. The URL is
-        // read on a still window (`sessionIsLoggedIn`): judged mid-redirect it once read logged in.
-        if (!session.page.isClosed() && !(await sessionIsLoggedIn(session.page))) {
-          log(`session is no longer logged in before "${name}" — logging in again`);
-          await login(session.page, recorder, config.rut, password, experiments.typing, attended).catch((err: unknown) => {
-            loginNeedsPerson = needsPerson(err);
-            throw err;
-          });
-        }
-        recorder.currentStep = stepName;
-        const detail = await run(session.page);
-        await recorder.trace?.writeStepEnd(session.page, stepName, true);
-        results.push({ name, ok: true, detail });
-        return;
-      } catch (err) {
-        // The step context at the throw (card, currency) rides on the message, the diagnostics and the report.
-        const detail = withErrorContext(errorMessage(err), err) + traceNote;
-        log(`✗ ${name}: ${detail}`);
-        if (!session.page.isClosed()) {
-          await saveStepDiagnostics(session.page, stepName, detail, recorder);
-          await recorder.trace?.writeStepEnd(session.page, stepName, false);
-        }
-        const stack = err instanceof Error ? err.stack : undefined;
-        // A mid-run re-login the bank bounced is retried like a dead browser: in a fresh one.
-        const bounced = err instanceof LoginBouncedError;
-        if (loginNeedsPerson || !(bounced || browserIsGone(session, err)) || relaunches >= MAX_BROWSER_RELAUNCHES) {
-          results.push({ name, ok: false, detail, stack });
-          // What the step's failure is, for the run report (`stepFailure.ts`); a retried one is not noted.
-          noteStepFailure(err);
-          return;
-        }
-        relaunches += 1;
-        log(
-          `${bounced ? "re-login bounced" : "browser died mid-run"} — relaunching (${relaunches}/${MAX_BROWSER_RELAUNCHES}) and retrying "${name}"`
-        );
-        sessionExtensions += session.keepAlive.extensions;
-        await closeSession(session);
-        try {
-          session = await openSession(bounced ? err : undefined);
-        } catch (relaunchErr) {
-          sessionDead = true;
-          noteStepFailure(relaunchErr);
-          results.push({
-            name,
-            ok: false,
-            detail: `${detail} — relaunch failed: ${errorMessage(relaunchErr)}`,
-            stack: relaunchErr instanceof Error ? relaunchErr.stack : stack,
-          });
-          return;
-        }
-      }
-    }
-  };
+  const loop = stepLoop(session, {
+    only: opts.only,
+    traceNote,
+    isLoggedIn: sessionIsLoggedIn,
+    login: (page) => login(page, recorder, config.rut, password, experiments.typing, attended),
+    openSession,
+    closeSession,
+    onStep: (stepName) => {
+      recorder.currentStep = stepName;
+    },
+    onStepEnd: async (page, stepName, ok) => recorder.trace?.writeStepEnd(page, stepName, ok),
+    saveDiagnostics: (page, stepName, detail) => saveStepDiagnostics(page, stepName, detail, recorder),
+  });
+  const { step, results } = loop;
+  let totals: Awaited<ReturnType<typeof loop.finish>>;
 
   /**
    * A balance poll asks the server first and reads only the listings it names (no statements);
@@ -408,9 +450,9 @@ async function runSantanderSession(opts: RunOptions): Promise<number> {
       });
     }
   } finally {
-    sessionExtensions += session.keepAlive.extensions;
-    await closeSession(session);
+    totals = await loop.finish();
   }
+  const { relaunches, sessionExtensions } = totals;
 
   log("");
   log("Summary:");
