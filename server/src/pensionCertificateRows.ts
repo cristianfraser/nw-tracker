@@ -57,8 +57,8 @@ const signed = (r: PensionMovement, n: number) => (r.direction === "credit" ? n 
 export function readCertificates(
   manager: string,
   certificates: readonly FundCertificate[],
-  /** Nothing of this manager is on file: only its last stay is read, what came before is the arrival. */
-  firstRead: boolean
+  /** Whether anything of this manager before a day is on file: if not, only its last stay is read, what came before is the arrival. */
+  onFileBefore: (day: string) => boolean
 ): ReadCertificates {
   const out: ReadCertificates = {
     own: new Map(),
@@ -80,7 +80,7 @@ export function readCertificates(
   const ownDays = (code: string) => all.filter((x) => x.row.code === code && x.day !== null && !x.earlier).map((x) => x.day!).sort();
   const lastArrival = ownDays(ARRIVAL_CODE).at(-1);
   // A member who left and came back: the first stay is before what the last arrival brought.
-  const leftBefore = firstRead && lastArrival !== undefined ? ownDays(DEPARTURE_CODE).filter((d) => d < lastArrival).at(-1) : undefined;
+  const leftBefore = lastArrival !== undefined && !onFileBefore(lastArrival) ? ownDays(DEPARTURE_CODE).filter((d) => d < lastArrival).at(-1) : undefined;
 
   const ownRows: DatedRow[] = [];
   for (const { c, rows } of dated) {

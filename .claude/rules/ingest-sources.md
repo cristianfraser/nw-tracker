@@ -530,7 +530,8 @@ paths:
     the fund each row prints (`movementsByFund`).
   - **Money in another account than CCO (APV, cuenta 2) fails the run by name**: the app does not model it.
   - **What the account held before its first row is one opening row** (`pension_opening_movements`), an
-    `opening_balance` like a broker's, derived only while the ledger holds nothing older. Never derive it again to make a later total fit: only an earlier
+    `opening_balance` like a broker's, derived only while the ledger holds nothing older and no unmatched arrival is
+    listed. Never derive it again to make a later total fit: only an earlier
     certificate changes it.
   - The certificates are the source, never the home page's list, which omits contributions the unemployment insurance
     paid.

@@ -164,7 +164,7 @@ export type PensionFundApplyDetails = {
   fund: string;
   account_id: number;
   rows: PensionExpectedRow[];
-  /** What the account held before its first own row, as one row; null when nothing. */
+  /** What the account held before its first own row, printed by no certificate, as one row; null when nothing. */
   opening: { occurred_on: string; pesos: number; cuotas: number } | null;
   /** Rows of an earlier fund manager the certificate repeats: what they left is the opening or the transfer. */
   earlier_manager_rows: number;
