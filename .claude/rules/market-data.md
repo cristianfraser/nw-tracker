@@ -93,10 +93,8 @@ paths:
   which reads the dot as thousands.
 - **A stored IPC month that differs is a revision or rebase and is never spliced on.** Reload with
   `npm run backfill:sbif-utm-ipc -w nw-tracker-server -- --replace-ipc`.
-- **The spliced IPC is not the INE's official variation in every month.** A tax reajuste reads
-  `ipc_official_monthly`, and `ipc_daily` only for the month that index restarts (January 2019 and 2024): the
-  published 0,7% gives 4,8% for 2024 where the SII's factor is 4,7%. So an install with no Banco Central account has no
-  reajuste across a restart (409, `ipc_index`).
+- **The spliced IPC is not the INE's official variation in every month.** A tax reajuste that must follow the SII reads
+  `ipc_official_monthly`, never `ipc_daily`.
 
 **The AFP account's ledger and price** (`afpUnoOfficialSync.ts`, `afpDisplayFrame.ts`, `pensionLedgerShape.ts`,
 `spAfpFundUnits.ts`, `afpAccounts.ts`)

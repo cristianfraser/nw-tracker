@@ -260,3 +260,28 @@ export function roundReajustePct(pct: number): number {
   const f = 10 ** SII_REAJUSTE_PCT_DECIMALS;
   return Math.round(pct * f) / f;
 }
+
+/**
+ * The months the INE restarted the printed IPC index on a new base, each with the index of that
+ * month and of the one before on one common base («índice empalmado»): their ratio is the month's
+ * growth, which the printed index cannot say and the published one-decimal variation says too
+ * coarsely (0,7% of January 2024 gives 4,8% to November, where the SII's factor is 4,7%).
+ *
+ * Source: the Banco Central's public spliced index, base 2023 = 100 (series G073.IPC.IND.2023.M for
+ * 2019 and 2024; for 2014 the two decimals its web table «IPC, índice empalmado» prints). They give
+ * the SII's year-end factors of the three years, month by month (`siiOfficialIpc.test.ts`). The base
+ * changes every five years, so the next one is due in January 2029.
+ */
+export const IPC_BASE_CHANGES: readonly { month: string; previousIndex: number; index: number; decimals: number }[] = [
+  { month: "2014-01-01", previousIndex: 64.44, index: 64.56, decimals: 2 },
+  { month: "2019-01-01", previousIndex: 76.2438433, index: 76.32845509, decimals: 7 },
+  { month: "2024-01-01", previousIndex: 101.0423593, index: 101.7178701, decimals: 7 },
+];
+
+/** A base change's growth, and how far the rounding of its two figures lets the exact one be; throws for a month not listed. */
+export function ipcBaseChangeRatio(month: string): { ratio: number; tolerance: number } {
+  const c = IPC_BASE_CHANGES.find((x) => x.month === month);
+  if (!c) throw new Error(`IPC variation: the index restarts in ${month}, a base change IPC_BASE_CHANGES (legalParameters.ts) does not list`);
+  const half = 0.5 * 10 ** -c.decimals;
+  return { ratio: c.index / c.previousIndex, tolerance: (c.index / c.previousIndex) * (half / c.index + half / c.previousIndex) };
+}

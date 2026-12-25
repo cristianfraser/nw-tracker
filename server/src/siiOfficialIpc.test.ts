@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { roundReajustePct } from "./legalParameters.js";
 import {
   ipcReajuste,
+  monthBeforeYmd,
   officialIpcVariationPctBetween,
   parseSiiUtmIpcPage,
   ufWindowForIpcMonth,
@@ -79,10 +81,10 @@ describe("verifyOfficialIpcAgainstUf", () => {
 describe("officialIpcVariationPctBetween", () => {
   // Printed index points: base-2018 values up to 2023-12, then the base-2023 restart.
   const rows = new Map([
-    ["2023-11-01", { variationPct: 0.7, indexPoints: 134.8, splicedRatio: 1.0075 }],
-    ["2023-12-01", { variationPct: -0.5, indexPoints: 134.1, splicedRatio: 0.9947 }],
-    ["2024-01-01", { variationPct: 0.7, indexPoints: 101.72, splicedRatio: 1.0067 }],
-    ["2024-02-01", { variationPct: 0.6, indexPoints: 102.33, splicedRatio: 1.0059 }],
+    ["2023-11-01", { variationPct: 0.7, indexPoints: 134.8, splicedRatio: null }],
+    ["2023-12-01", { variationPct: -0.5, indexPoints: 134.1, splicedRatio: null }],
+    ["2024-01-01", { variationPct: 0.7, indexPoints: 101.72, splicedRatio: null }],
+    ["2024-02-01", { variationPct: 0.6, indexPoints: 102.33, splicedRatio: null }],
   ]);
   const lookup = (m: string) => rows.get(m) ?? null;
 
@@ -90,10 +92,29 @@ describe("officialIpcVariationPctBetween", () => {
     expect(officialIpcVariationPctBetween("2023-11-01", "2023-12-01", lookup)).toBeCloseTo((134.1 / 134.8 - 1) * 100, 10);
   });
 
-  it("bridges a base change with that month's growth in the spliced index, and only there", () => {
-    const expected = ((134.1 / 134.8) * 1.0067 * (102.33 / 101.72) - 1) * 100;
+  it("bridges a base change with its published link, with no spliced index stored", () => {
+    const expected = ((134.1 / 134.8) * (101.7178701 / 101.0423593) * (102.33 / 101.72) - 1) * 100;
     expect(officialIpcVariationPctBetween("2023-11-01", "2024-02-01", lookup)).toBeCloseTo(expected, 10);
     expect(officialIpcVariationPctBetween("2024-01-01", "2024-01-01", lookup)).toBe(0);
+  });
+
+  it("holds the stored spliced index to the link, naming the month", () => {
+    const stating = (splicedRatio: number) => (m: string) => {
+      const row = rows.get(m);
+      return row ? { ...row, splicedRatio: m === "2024-01-01" ? splicedRatio : null } : null;
+    };
+    const pct = (l: OfficialIpcLookup) => officialIpcVariationPctBetween("2023-12-01", "2024-01-01", l);
+    expect(pct(stating(101.7178701 / 101.0423593))).toBe(pct(lookup));
+    expect(() => pct(stating(1.007))).toThrow(/2024-01-01 grew ×1\.007 in the stored spliced index/);
+    // 2014's link has two decimals: a finer figure within their rounding agrees, the 0,2% printed for the month too.
+    const y2014 = (splicedRatio: number): OfficialIpcLookup => (m) => ({ variationPct: 0.2, indexPoints: m === "2014-01-01" ? 101.69 : 111.88, splicedRatio });
+    expect(() => officialIpcVariationPctBetween("2013-12-01", "2014-01-01", y2014(1.0018))).not.toThrow();
+    expect(() => officialIpcVariationPctBetween("2013-12-01", "2014-01-01", y2014(1.0025))).toThrow(/2014-01-01/);
+  });
+
+  it("refuses a restart whose link is not listed", () => {
+    const restart: OfficialIpcLookup = (m) => ({ variationPct: 0.3, indexPoints: m === "2029-01-01" ? 100.4 : 130, splicedRatio: 1.003 });
+    expect(() => officialIpcVariationPctBetween("2028-12-01", "2029-01-01", restart)).toThrow(/2029-01-01.*IPC_BASE_CHANGES/);
   });
 
   it("throws on a missing month", () => {
@@ -103,24 +124,30 @@ describe("officialIpcVariationPctBetween", () => {
 
 /**
  * The SII's own year-end factors («Factores de actualización», sii.cl/valores_y_fechas/renta/<AT>/
- * personas_naturales.html, AT2020 and AT2025) for the two years in which the index restarts in
- * January. The index points are the SII's; the restart's growth is the spliced index's, base 2023.
+ * personas_naturales.html, AT2015, AT2020 and AT2025) for the years whose January restarts the index,
+ * from the SII's printed points alone: no spliced index is stored.
  */
 describe("the SII's year-end factors of a year whose index restarts", () => {
   const YEARS = [
     {
+      year: 2014,
+      november: 111.22,
+      december: 111.88,
+      points: [101.69, 102.18, 103.04, 103.68, 104.03, 104.08, 104.32, 104.66, 105.54, 106.64, 106.66],
+      factors: [1.051, 1.049, 1.044, 1.035, 1.029, 1.025, 1.025, 1.022, 1.019, 1.011, 1, 1],
+      // A loss of earlier years: November to November.
+      carried: 1.057,
+    },
+    {
       year: 2019,
-      splicedJanuary: 76.32845509 / 76.2438433,
       november: 119.57,
       december: 119.45,
       points: [100.75, 100.79, 101.27, 101.54, 102.15, 102.2, 102.43, 102.62, 102.63, 103.47, 103.55],
       factors: [1.029, 1.028, 1.027, 1.023, 1.02, 1.014, 1.013, 1.011, 1.009, 1.009, 1.001, 1],
-      // A loss of earlier years: November to November.
       carried: 1.028,
     },
     {
       year: 2024,
-      splicedJanuary: 101.7178701 / 101.0423593,
       november: 134.82,
       december: 134.1,
       points: [101.72, 102.32, 102.7, 103.24, 103.52, 103.42, 104.19, 104.45, 104.54, 105.56, 105.83],
@@ -129,13 +156,16 @@ describe("the SII's year-end factors of a year whose index restarts", () => {
     },
   ];
 
-  it.each(YEARS)("$year, month by month", ({ year, splicedJanuary, november, december, points, factors, carried }) => {
+  it.each(YEARS)("$year, month by month", ({ year, november, december, points, factors, carried }) => {
     const first = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}-01`;
     const index = new Map([[first(year - 1, 11), november], [first(year - 1, 12), december], ...points.map((p, i) => [first(year, i + 1), p] as const)]);
     const lookup: OfficialIpcLookup = (m) => {
       const indexPoints = index.get(m);
+      const before = index.get(monthBeforeYmd(m));
+      if (indexPoints == null) return null;
       // The variation only tells a restart from an ordinary month.
-      return indexPoints == null ? null : { indexPoints, variationPct: 0, splicedRatio: m === first(year, 1) ? splicedJanuary : null };
+      const variationPct = m === first(year, 1) || before == null ? 0 : roundReajustePct((indexPoints / before - 1) * 100);
+      return { indexPoints, variationPct, splicedRatio: null };
     };
     const ipc = ipcReajuste({ round: true, floorAtZero: true, lookup, latestMonth: first(year, 11) });
     const factor = (from: string) => Math.round((1 + ipc.pct(from, first(year, 11)) / 100) * 1000) / 1000;

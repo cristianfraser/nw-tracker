@@ -56,6 +56,9 @@ paths:
   A new writer of such credits goes through `insertSavingsCredit`.
 - **Refresh `legalParameters.ts` each January.** An unlisted year throws, and the demo needs next year's pension
   caps and minimum wage.
+- **An INE base change needs its link in `IPC_BASE_CHANGES`** (next due January 2029), or every reajuste across it throws.
+  `ipc_daily` never supplies the figure: an install with no Banco Central account has none. Where it is stored it must
+  agree, or the reajuste throws naming the month.
 - **The F22 chain must reproduce the filed return before it adds anything** (`buildF22Draft` throws otherwise).
   That is what makes its additions trustworthy.
 - **Unknown is listed, never guessed:** unparsed payslip months are named; a dividend without its gross and
