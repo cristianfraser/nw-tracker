@@ -27,9 +27,11 @@ CREATE TABLE foreign_account_statement_rows (
   amount_minor INTEGER NOT NULL CHECK (typeof(amount_minor) = 'integer') CHECK (amount_minor <> 0),
   -- The payment order an incoming wire's line names (`incoming_wire_notices.reference`).
   wire_reference TEXT CHECK (wire_reference <> ''),
-  movement_id INTEGER UNIQUE REFERENCES movements(id) ON DELETE SET NULL,
+  -- A transfer between two such accounts is a line of each one's statement.
+  movement_id INTEGER REFERENCES movements(id) ON DELETE SET NULL,
   PRIMARY KEY (statement_id, position)
 ) WITHOUT ROWID;
+CREATE INDEX idx_foreign_account_statement_rows_movement ON foreign_account_statement_rows (movement_id);
 
 -- A foreign account's debit that paid a card's debt in the same currency (foreignCardPayments.ts),
 -- and what proved it: the card's payment line or header, or the ABONO total of the statement that closed

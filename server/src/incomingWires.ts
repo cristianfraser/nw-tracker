@@ -243,7 +243,9 @@ function addStatementCredits(wires: Wire[], credits: readonly StatementCredit[])
         w.account_id === c.account_id &&
         w.currency === c.currency &&
         w.amount_cents === cents(c.amount) &&
-        Math.abs(daysBetweenIso(w.value_date, c.posted_on)) <= NOTICES_OF_ONE_WIRE_DAYS
+        Math.abs(daysBetweenIso(w.value_date, c.posted_on)) <= NOTICES_OF_ONE_WIRE_DAYS &&
+        // The account's bank numbers the order in its notice as in its statement: another number is another wire.
+        !w.notices.some((n) => n.reported_by === "receiving_bank" && n.reference != null && n.reference !== c.reference)
     );
     // The bank's own order number says which; else the nearest day.
     const wire =

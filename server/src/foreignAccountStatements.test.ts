@@ -16,6 +16,7 @@ import { pairForeignCardPayments } from "./foreignCardPayments.js";
 import { applyIncomingWires } from "./incomingWires.js";
 import { createMovementForAccount } from "./movementCreate.js";
 import { createPanelAccount } from "./createPanelAccount.js";
+import { convertMirrorPairs, undoMirrorConversion } from "./movementMirrorConvert.js";
 import { brokerNotification } from "./test/brokerNotificationFixtures.js";
 
 const NUMBER = "0055443322";
@@ -254,6 +255,13 @@ describe("a statement credit that is a broker's wire", () => {
     expect(rowsOf(accountId)).toHaveLength(1);
   });
 
+  it("another order of the same amount is another wire: which one the broker sent is a person's to say", () => {
+    applyIncomingWires({ notices: [notice({ date: "2035-10-08", amount: 742.16 })] });
+    apply(statement({ from: "2035-10-01", to: "2035-10-31", days: [["2035-10-08", [{ amount: 742.16, wire: "200000000078" }]]] }));
+    request(req);
+    expect(rowsOf(accountId)).toEqual([expect.objectContaining({ account_id: accountId, flow_kind: "deposit" })]);
+  });
+
   it("another amount is no proof: the request waits", () => {
     apply(s());
     request({ ...req, net: 742.15 });
@@ -336,4 +344,37 @@ it("the site's listing confirms a line the statement wrote", () => {
   expect(JSON.stringify(read("2035-03-05"))).toContain(`"movement_id":${rowsOf(accountId)[0]!.id}`);
   // The bank stated that line's day: a listing row of another day is other money.
   expect(JSON.stringify(read("2035-03-06"))).not.toContain(`"movement_id":${rowsOf(accountId)[0]!.id}`);
+});
+
+describe("a transfer between two accounts with statements", () => {
+  const OTHER = "0055443399";
+  let other = 0;
+  const lines = () =>
+    db.prepare(`SELECT s.account_id, r.movement_id FROM foreign_account_statement_rows r JOIN foreign_account_statements s ON s.id = r.statement_id ORDER BY s.account_id`).all();
+  const sent = () => statement({ from: "2035-03-01", to: "2035-03-31", opening: 500, days: [["2035-03-05", [{ amount: -500 }]]] });
+  const got = () => applyForeignBankStatements({ account: { issuer: "santander", number: OTHER }, statements: [statement({ from: "2035-03-01", to: "2035-03-31", days: [["2035-03-05", [{ amount: 500 }]]] })] });
+  beforeEach(() => {
+    other = dollars("vitest_second_statements", "checking_accounts");
+    db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', ?, 'usd')`).run(other, OTHER);
+  });
+
+  it("is one movement, a line of each one's statement", () => {
+    hand({ amount: 500, day: "2035-02-01", kind: "deposit" });
+    const made = createMovementForAccount(accountId, { counterpart_account_id: other, counterpart_role: "to", amount: 500, currency: "usd", occurred_on: "2035-03-05" });
+    if (!made.ok) throw new Error("transfer refused");
+    expect(apply(sent()).files[0]).toMatchObject({ status: "imported", movements_confirmed: 1 });
+    expect(got().files[0]).toMatchObject({ status: "imported", movements_imported: 0, movements_confirmed: 1 });
+    expect(rowsOf(other)).toHaveLength(1);
+  });
+
+  it("keeps both lines when a person pairs the two rows, and gives them back on undo", () => {
+    apply(sent());
+    got();
+    const [out, into] = [rowsOf(accountId).find((r) => r.flow_kind === "withdrawal")!.id, rowsOf(other)[0]!.id];
+    const { converted } = convertMirrorPairs([{ out_movement_id: out, in_movement_id: into }]);
+    const id = converted[0]!.transfer_movement_id;
+    expect(lines()).toEqual([{ account_id: accountId, movement_id: id }, { account_id: other, movement_id: id }]);
+    const legs = undoMirrorConversion(id);
+    expect(lines()).toEqual([{ account_id: accountId, movement_id: legs.restored_out_id }, { account_id: other, movement_id: legs.restored_in_id }]);
+  });
 });

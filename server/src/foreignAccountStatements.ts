@@ -217,7 +217,14 @@ function importStatement(account: Account, s: ForeignBankStatement): { imported:
     insStatement.run(accountId, currency, s.document, s.period_from, s.period_to, opening, toMinorIn(s.closing_balance, currency), hash, openingId).lastInsertRowid
   );
   const consumed = new Set<number>(
-    (db.prepare(`SELECT movement_id AS id FROM foreign_account_statement_rows WHERE movement_id IS NOT NULL`).all() as { id: number }[]).map((r) => r.id)
+    (
+      db
+        .prepare(
+          `SELECT r.movement_id AS id FROM foreign_account_statement_rows r JOIN foreign_account_statements s ON s.id = r.statement_id
+           WHERE s.account_id = ? AND r.movement_id IS NOT NULL`
+        )
+        .all(accountId) as { id: number }[]
+    ).map((r) => r.id)
   );
   let position = 0;
   let imported = 0;
