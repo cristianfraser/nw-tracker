@@ -21,9 +21,8 @@ import { isLoanLenderMerchant, mortgageLenderMerchantSqlPrefilter } from "./expe
 import { findLines } from "./cards/purchases.js";
 import { nextPeriodStartIsoForBillingMonth } from "./cards/facturacion.js";
 import { billingMonthContainingPurchase, closeDateForBillingMonth } from "./cards/facturacion.js";
-import { mortgageCuotaDueOn, mortgageCuotaWindow } from "./mortgageCuotaDay.js";
+import { mortgageCuotaCycleOf, mortgageCuotaWindow } from "./mortgageCuotaDay.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { monthKeyFromYmd } from "./calendarMonth.js";
 import { storedPairRatesInRange } from "./rates.js";
 import { propertyLoanPairs } from "./accountRoles.js";
 import { loanTerms } from "./loanTerms.js";
@@ -285,8 +284,7 @@ export function mortgageUfReminderOfLoan(todayYmd: string, loanAccountId: number
 
   // Active cycle = this month if today is on/after the cuota's day, else last month. If it's already
   // paid, look ahead one cycle so the day-9/10 heads-up for next month's cuota can show.
-  const thisMonth = monthKeyFromYmd(todayYmd);
-  const baseCycle = todayYmd >= mortgageCuotaDueOn(thisMonth, cuotaDay) ? thisMonth : addCalendarMonths(thisMonth, -1);
+  const baseCycle = mortgageCuotaCycleOf(todayYmd, cuotaDay);
   const baseWindow = windowFor(baseCycle);
   const basePaid = mortgagePaidInWindow(baseWindow.window_start, baseWindow.window_end, loanAccountId);
 

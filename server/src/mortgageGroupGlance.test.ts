@@ -178,6 +178,8 @@ describe("mortgage group glance", () => {
       expect(g.loans[0]).toEqual(before.loans[0]);
       expect(g.loans[1]).toMatchObject({ payoff: null, next: { min_loan: null, min: null, agreed: { loan: 25.5 } } });
       expect(g.next!.min).toBeCloseTo(g.loans[0]!.next!.min! + g.loans[1]!.next!.agreed!.value, 6);
+      // The rate its last cuota paid, as a variable loan's.
+      expect(g.loans[1]!.annual_rate).toBeCloseTo(before.loans[1]!.annual_rate!, 12);
       const own = g.payments!.next.find((n) => n.loan?.account_id === loans[1])!;
       expect(own.agreed!.share).toBeCloseTo(25.5 / g.payments!.bar_scale_loan, 9);
       expect(g.payments!.fixed_payment).toBeUndefined();

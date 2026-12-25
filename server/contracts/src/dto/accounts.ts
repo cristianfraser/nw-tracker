@@ -1025,7 +1025,7 @@ export interface DeptoBalanceBandDto {
 
 /** One projected payoff path from today's balance. */
 export interface DeptoPayoffPathDto {
-  /** Amortization per cuota (usual pace) or null (the minimum's annuity amortizes a growing part). */
+  /** Amortization per cuota (usual pace) or null (an annuity amortizes a growing part). */
   amortization_loan: number | null;
   end_date: string;
   cuotas: number;
@@ -1046,18 +1046,30 @@ export interface DeptoProjectionDto {
   usual: DeptoPayoffPathDto;
   /** The usual pace's next cuota in full (loan currency): its amortization, interest on today's balance, insurance. */
   usual_payment_loan: number;
-  /** The minimum: an annuity ending at the loan's full term (the minimum scenario's, 30 years). */
+  /** The minimum: an annuity over the cuotas the minimum cuota is spread over, the loan's extra ones included. */
   minimum: DeptoPayoffPathDto;
   saving: { interest_loan: number; interest: number; years_earlier: number };
   /** The term strip, longest first, with the usual pace inserted at its place (`highlighted`). */
   terms: { term: DeptoTermKey; years: number | null; payment_loan: number | null; payment_pay: number | null; highlighted: boolean }[];
 }
 
+/** The payoff of a loan with a fixed payment: one path, to the last cuota of its term. */
+export interface DeptoAgreedProjectionDto {
+  /** The agreed payment, the same each cuota: in the loan's currency, and in the payment's at the next cuota's day. */
+  payment_loan: number;
+  payment_pay: number | null;
+  payoff: DeptoPayoffPathDto;
+}
+
 export interface DeptoMortgageGlanceDto {
   payments: DeptoPaymentsListDto;
   balance: DeptoBalanceBandDto;
-  /** Null when the loan has no regular cuota yet, its payment is fixed, or nobody stated what it needs (its type, day, rate or term). */
+  /** Null when the loan has no regular cuota yet, its payment is fixed, or nobody stated what it needs (its type, day, rate, term or extra cuotas). */
   projection: DeptoProjectionDto | null;
+  /** Present on a loan with a fixed payment; null when it has no next cuota, or nobody stated its rate or term. */
+  agreed_projection?: DeptoAgreedProjectionDto | null;
+  /** Present on a loan with a fixed payment: the last cuota's interest ÷ the balance before it; null before the first. */
+  monthly_rate?: number | null;
 }
 
 interface DeptoGlanceBase {
