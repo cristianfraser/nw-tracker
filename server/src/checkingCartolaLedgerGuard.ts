@@ -34,6 +34,7 @@ import type { ParsedCheckingCartola } from "./checkingCartolaParse.js";
 import {
   CHECKING_LEDGER_REPAIR,
   getCartolaDerivedAnchor,
+  ledgerAnchorHolds,
   nonAnchorClpFlowTotals,
   storedCheckingLedgerAnchor,
 } from "./checkingCartolaBalances.js";
@@ -65,7 +66,8 @@ export class CartolaImportRefusal extends Error {
 
 export type CheckingLedgerAnchorAt = { amount_clp: number; occurred_on: string };
 
-export type CartolaLedgerFrame = { kind: "established"; anchor: CheckingLedgerAnchorAt } | { kind: "derives_anchor" };
+/** `on_file`: the anchor is the stored one, not one this run derived and has not written yet. */
+export type CartolaLedgerFrame = { kind: "established"; anchor: CheckingLedgerAnchorAt; on_file: boolean } | { kind: "derives_anchor" };
 
 /**
  * Which anchor the cartola of `periodMonth` is checked against (see the module doc). `runAnchor`:
@@ -83,7 +85,7 @@ export function cartolaLedgerFrame(
   const atOrBefore = dbHandle
     .prepare(`SELECT 1 FROM checking_cartola_imports WHERE account_id = ? AND period_month <= ? LIMIT 1`)
     .get(accountId, periodMonth);
-  return atOrBefore == null ? { kind: "derives_anchor" } : { kind: "established", anchor: { amount_clp: anchor.amount_clp, occurred_on: anchor.occurred_on } };
+  return atOrBefore == null ? { kind: "derives_anchor" } : { kind: "established", anchor: { amount_clp: anchor.amount_clp, occurred_on: anchor.occurred_on }, on_file: runAnchor == null };
 }
 
 /** The account's balance at the end of `ymd` by the bank's posting day, `anchorClp` as the opening. */
@@ -104,7 +106,7 @@ export function assertNoLedgerDrift(accountId: number, cartola: ParsedCheckingCa
   if (frame.kind !== "established" || fromRun) return;
   const derived = getCartolaDerivedAnchor(accountId, dbHandle);
   if (derived == null) return;
-  if (derived.amount_clp === frame.anchor.amount_clp && derived.occurred_on === frame.anchor.occurred_on) return;
+  if (ledgerAnchorHolds(frame.anchor, derived)) return;
   throw new CartolaImportRefusal(cartola.period_month, cartola.source_file, "ledger_drift", [
     `the ledger already disagrees with the cartolas on file before this one: the newest (${derived.period_month}) derives an anchor of ` +
       `${derived.amount_clp} CLP on ${derived.occurred_on}, the one on file is ${frame.anchor.amount_clp} CLP on ${frame.anchor.occurred_on} ` +
@@ -200,7 +202,9 @@ export function assertCartolaLedgerAfterApply(
     }
   }
   if (problems.length === 0 && frame.kind === "established" && derived != null) {
-    if (derived.amount_clp !== frame.anchor.amount_clp || derived.occurred_on !== frame.anchor.occurred_on) {
+    // The day is read again: a row this cartola confirmed on a later bank day may have moved it back.
+    const occurred_on = (frame.on_file ? storedCheckingLedgerAnchor(accountId, dbHandle)?.occurred_on : null) ?? frame.anchor.occurred_on;
+    if (!ledgerAnchorHolds({ amount_clp: frame.anchor.amount_clp, occurred_on }, derived)) {
       reason = "anchor_would_move";
       problems.push(
         `once applied, the newest cartola (${derived.period_month}) no longer lands on its closing balance: the anchor would move from ` +

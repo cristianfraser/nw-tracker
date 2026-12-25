@@ -1,8 +1,9 @@
 import type { Database } from "better-sqlite3";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { movementNotAnchorSql } from "./flows/flowEvidence.js";
 import { db } from "./db.js";
-import { deleteAccountMovementsByNote, insertMovement, restateMovementAmount } from "./movementWrites.js";
+import { deleteAccountMovementsByNote, insertMovement, LEDGER_ANCHOR_NOTE_PREFIX, restateMovementAmount } from "./movementWrites.js";
 import { stateMovementDescription } from "./movementListingFacts.js";
 import { cacheKeyCheckingBalance } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
@@ -120,7 +121,6 @@ export function clearCheckingAccountValuations(accountId: number, dbHandle: Data
   return r.changes;
 }
 
-const ANCHOR_NOTE_PREFIX = "import:cartola|anchor|";
 /** A ledger anchor's description, stated on its evidence (`stateMovementDescription`). */
 const ANCHOR_DESCRIPTION = "saldo final";
 
@@ -159,11 +159,11 @@ export type EnsureCheckingLedgerAnchorResult = {
 };
 
 export function checkingLedgerAnchorNote(periodMonth: string): string {
-  return `${ANCHOR_NOTE_PREFIX}${periodMonth}|${ANCHOR_DESCRIPTION}`;
+  return `${LEDGER_ANCHOR_NOTE_PREFIX}${periodMonth}|${ANCHOR_DESCRIPTION}`;
 }
 
 export function isCheckingLedgerAnchorNote(note: string | null | undefined): boolean {
-  return note != null && note.startsWith(ANCHOR_NOTE_PREFIX);
+  return note != null && note.startsWith(LEDGER_ANCHOR_NOTE_PREFIX);
 }
 
 function priorMonthYm(periodMonth: string): string {
@@ -248,15 +248,42 @@ export function getCheckingTimelineStartMonth(
   return keys.length > 0 ? keys[0]! : null;
 }
 
+/**
+ * The day the anchor belongs on: the month-end before the timeline starts, or the day before the
+ * earliest row dated by then. Such a row is one the bank filed in the first month and a mail or a
+ * receipt dated earlier: the timeline counts it on the bank's day, the balance on its own.
+ */
 function defaultAnchorPlacementDate(
   accountId: number,
   dbHandle: Database = db
 ): string | null {
   const startMonth = getCheckingTimelineStartMonth(accountId, dbHandle);
   if (!startMonth) return null;
-  return defaultCheckingLedgerAnchorDate(startMonth);
+  const monthEnd = defaultCheckingLedgerAnchorDate(startMonth);
+  const { day } = dbHandle
+    .prepare(
+      `SELECT MIN(m.occurred_on) AS day FROM movements m
+       WHERE (m.account_id = ? OR m.from_account_id = ? OR m.to_account_id = ?)
+         AND m.occurred_on <= ?
+         AND ${movementNotAnchorSql("m")}
+         AND ${bankListedSql("m")}`
+    )
+    .get(accountId, accountId, accountId, monthEnd) as { day: string | null };
+  return day == null ? monthEnd : addDaysIso(day, -1);
 }
 
+/**
+ * Whether an anchor is still the one the cartolas derive: the same amount, dated no later than the
+ * derived day. Later means the ledger holds a row from before the anchor. Earlier is an anchor that
+ * made room for a row since dated later or gone (`moveLedgerAnchorBefore`), and changes no balance
+ * a cartola states.
+ */
+export function ledgerAnchorHolds(
+  anchor: { amount_clp: number; occurred_on: string },
+  derived: { amount_clp: number; occurred_on: string }
+): boolean {
+  return anchor.amount_clp === derived.amount_clp && anchor.occurred_on <= derived.occurred_on;
+}
 
 
 /**
@@ -384,7 +411,7 @@ export function getCheckingLedgerAnchor(
        WHERE account_id = ? AND note LIKE ?
        LIMIT 1`
     )
-    .get(accountId, `${ANCHOR_NOTE_PREFIX}%`) as
+    .get(accountId, `${LEDGER_ANCHOR_NOTE_PREFIX}%`) as
     | ({ id: number; occurred_on: string } & MovementAmountFields)
     | undefined;
   if (!existing) return null;
@@ -402,7 +429,7 @@ export function getCheckingLedgerAnchor(
 }
 
 export function clearCheckingLedgerAnchor(accountId: number, dbHandle: Database = db): boolean {
-  return deleteAccountMovementsByNote(accountId, `${ANCHOR_NOTE_PREFIX}%`, dbHandle) > 0;
+  return deleteAccountMovementsByNote(accountId, `${LEDGER_ANCHOR_NOTE_PREFIX}%`, dbHandle) > 0;
 }
 
 /** UI save: keep user amount/date; note uses latest cartola month as target. */
@@ -422,7 +449,7 @@ export function upsertCheckingLedgerAnchor(
     .prepare(
       `SELECT id FROM movements WHERE account_id = ? AND note LIKE ? LIMIT 1`
     )
-    .get(accountId, `${ANCHOR_NOTE_PREFIX}%`) as { id: number } | undefined;
+    .get(accountId, `${LEDGER_ANCHOR_NOTE_PREFIX}%`) as { id: number } | undefined;
 
   writeAnchorRow(accountId, existing?.id ?? null, { amount, occurredOn, note }, dbHandle);
   return getCheckingLedgerAnchor(accountId, dbHandle);
@@ -472,13 +499,14 @@ export function storedCheckingLedgerAnchor(
        WHERE account_id = ? AND note LIKE ?
        LIMIT 1`
     )
-    .get(accountId, `${ANCHOR_NOTE_PREFIX}%`) as ({ id: number; occurred_on: string; note: string } & MovementAmountFields) | undefined;
+    .get(accountId, `${LEDGER_ANCHOR_NOTE_PREFIX}%`) as ({ id: number; occurred_on: string; note: string } & MovementAmountFields) | undefined;
   return row ? { id: row.id, amount_clp: Math.round(movementClpLegOrZero(row)), occurred_on: row.occurred_on, note: row.note } : null;
 }
 
 /**
  * The account's ledger anchor: the opening balance that makes the walk land on the newest cartola's
- * closing balance (`getCartolaDerivedAnchor`), dated the month-end before the timeline starts.
+ * closing balance (`getCartolaDerivedAnchor`), dated before every movement of the ledger
+ * (`defaultAnchorPlacementDate`).
  *
  * **An anchor on file is pinned.** Every cartola import checks the ledger against the cartola's
  * printed opening and closing balances with the anchor on file (`checkingCartolaLedgerGuard.ts`),
@@ -526,27 +554,29 @@ export function ensureCheckingLedgerAnchor(
   const existing = storedCheckingLedgerAnchor(accountId, dbHandle);
 
   if (existing) {
-    const same = existing.amount_clp === amount && existing.occurred_on === occurredOn;
-    if (!same && opts?.repin !== true) {
+    const repin = opts?.repin === true;
+    if (!repin && !ledgerAnchorHolds(existing, { amount_clp: amount, occurred_on: occurredOn })) {
       throw new CheckingLedgerAnchorPinnedError(accountId, existing, { amount_clp: amount, occurred_on: occurredOn, period_month: periodMonth });
     }
+    const day = repin ? occurredOn : existing.occurred_on;
+    const same = existing.amount_clp === amount && existing.occurred_on === day;
     if (same && existing.note === note) {
       return {
         inserted: false,
         updated: false,
         cleared: false,
         amount_clp: amount,
-        occurred_on: occurredOn,
+        occurred_on: day,
         anchor_period_month: periodMonth,
       };
     }
-    writeAnchorRow(accountId, existing.id, { amount, occurredOn, note }, dbHandle);
+    writeAnchorRow(accountId, existing.id, { amount, occurredOn: day, note }, dbHandle);
     return {
       inserted: false,
       updated: !same,
       cleared: false,
       amount_clp: amount,
-      occurred_on: occurredOn,
+      occurred_on: day,
       anchor_period_month: periodMonth,
     };
   }

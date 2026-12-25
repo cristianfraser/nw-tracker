@@ -1,8 +1,8 @@
 /**
  * The movements write funnel (docs/untangle-plan.md F11): the one writer of the `movements` table
  * (`movementWritesGuard.test.ts`). A row inserted ({@link insertMovement}; a bank's peso row with
- * its retired flow taken back, {@link insertBankPesoMovement}), deleted, re-dated with the bank's
- * day kept as its posting day, or restated in place by the few shapes the writers need.
+ * its retired flow taken back, {@link insertBankPesoMovement}), deleted, re-dated, or restated in
+ * place by the few shapes the writers need.
  *
  * Beyond what its name says, a function writes its row and nothing else. The mark-input and write-log triggers see each
  * write (docs/cache-registry.md) and the `flow_movements_ai` trigger gives a new row its flow; a
@@ -17,9 +17,9 @@
 import { minorAmountSql } from "./moneySql.js";
 import type { Database, Statement } from "better-sqlite3";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
-import { recordBankPosting, type OccurredOnBasis } from "./movementBankPostings.js";
 import { requestExpenseLinkSync, withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
 import { adoptRetiredMovementFlow, type RetiredMovementAdoption } from "./flows/flowAdoption.js";
 import { recordMovementFlowFirstSeen } from "./flows/flowFirstSeen.js";
@@ -372,15 +372,22 @@ export function promoteSingleLegToTransfer(
   return changes === 1;
 }
 
+/** Moves a movement to another day. A bank row keeps the bank's day: `redateMovementKeepingBankDay`. */
+export function restateMovementDay(movementId: number, occurredOn: string, dbHandle: Database = db): void {
+  dbHandle.prepare(`UPDATE movements SET occurred_on = ? WHERE id = ?`).run(occurredOn, movementId);
+}
+
+/** The note prefix of a cash cartola account's ledger anchor (`checkingCartolaBalances.ts`). */
+export const LEDGER_ANCHOR_NOTE_PREFIX = "import:cartola|anchor|";
+
 /**
- * Moves a movement to the day the money moved (`occurred_on`), keeping the day a bank document
- * filed it on the account as its posting day (`movement_bank_postings`), which reconciliation reads.
- * `basis` says what the new day rests on (default `evidence`; `fetch` for a listing's fetch day).
+ * Keeps the account's ledger anchor its first movement when a row the bank filed after the anchor
+ * (`bankPostedOn`) is dated on or before it: the anchor goes to the day before the row. Its amount
+ * never changes. A row the bank itself filed by the anchor's day is history the cartolas do not
+ * hold, so it moves nothing and the ledger's checks report it.
  */
-export function redateMovementKeepingBankDay(
-  row: { movementId: number; accountId: number; occurredOn: string; bankPostedOn: string; basis?: OccurredOnBasis },
-  dbHandle: Database = db
-): void {
-  dbHandle.prepare(`UPDATE movements SET occurred_on = ? WHERE id = ?`).run(row.occurredOn, row.movementId);
-  recordBankPosting(row.movementId, row.accountId, row.bankPostedOn, dbHandle, row.basis ?? "evidence");
+export function moveLedgerAnchorBefore(accountId: number, row: { occurredOn: string; bankPostedOn: string }, dbHandle: Database = db): void {
+  dbHandle
+    .prepare(`UPDATE movements SET occurred_on = ? WHERE account_id = ? AND note LIKE ? AND occurred_on >= ? AND occurred_on < ?`)
+    .run(addDaysIso(row.occurredOn, -1), accountId, `${LEDGER_ANCHOR_NOTE_PREFIX}%`, row.occurredOn, row.bankPostedOn);
 }

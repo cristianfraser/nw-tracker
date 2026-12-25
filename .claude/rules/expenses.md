@@ -156,7 +156,9 @@ paths:
 
 - **A checking balance is derived from movements**, plus one synthetic anchor that carries the opening balance.
 - **An anchor on file is pinned and never moves to absorb a discrepancy**: an anchor that follows the data cannot detect
-  bad data.
+  bad data. Only its day moves, and only back: a mail or a receipt can date a row the bank filed after the anchor on
+  or before it, and recording the bank's day (`recordBankPosting`) then puts the anchor the day before the row. A row
+  with no such posting moves nothing, and the checks report it.
 - **To repair a ledger off its cartolas, follow `CHECKING_LEDGER_REPAIR`**, which the errors print. Afterwards every
   month of the month table must read ledger = cartola: forcing a later month than the one off re-derives the anchor
   around the error.

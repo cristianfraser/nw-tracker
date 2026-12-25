@@ -16,6 +16,7 @@
  */
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
+import { moveLedgerAnchorBefore, restateMovementDay } from "./movementWrites.js";
 
 /**
  * JOIN fragment exposing `bp.posted_on` for movements aliased `m`; binds ONE parameter, the
@@ -36,7 +37,8 @@ export type OccurredOnBasis = "evidence" | "fetch";
 /**
  * Record that the bank posted `movementId` on `accountId` at `postedOn`. A posting on the
  * movement's own date removes any stored row (sparse). Throws when the movement does not touch
- * the account — a posting can only belong to one of the movement's own legs.
+ * the account — a posting can only belong to one of the movement's own legs. A row it leaves dated
+ * on or before the account's ledger anchor moves the anchor before it (`moveLedgerAnchorBefore`).
  */
 export function recordBankPosting(
   movementId: number,
@@ -71,6 +73,7 @@ export function recordBankPosting(
        WHERE posted_on IS NOT excluded.posted_on OR occurred_on_basis IS NOT excluded.occurred_on_basis`
     )
     .run(movementId, accountId, postedOn, basis);
+  moveLedgerAnchorBefore(accountId, { occurredOn: mv.occurred_on, bankPostedOn: postedOn }, dbHandle);
 }
 
 /** The bank's posting day of a movement on an account (its own date when none is stored). */
@@ -90,4 +93,17 @@ export function occurredOnBasis(movementId: number, accountId: number, dbHandle:
     .prepare(`SELECT occurred_on_basis FROM movement_bank_postings WHERE movement_id = ? AND account_id = ?`)
     .get(movementId, accountId) as { occurred_on_basis: OccurredOnBasis } | undefined;
   return row?.occurred_on_basis ?? "evidence";
+}
+
+/**
+ * Moves a movement to the day the money moved (`occurred_on`), keeping the day a bank document
+ * filed it on the account as its posting day (`movement_bank_postings`), which reconciliation reads.
+ * `basis` says what the new day rests on (default `evidence`; `fetch` for a listing's fetch day).
+ */
+export function redateMovementKeepingBankDay(
+  row: { movementId: number; accountId: number; occurredOn: string; bankPostedOn: string; basis?: OccurredOnBasis },
+  dbHandle: Database = db
+): void {
+  restateMovementDay(row.movementId, row.occurredOn, dbHandle);
+  recordBankPosting(row.movementId, row.accountId, row.bankPostedOn, dbHandle, row.basis ?? "evidence");
 }

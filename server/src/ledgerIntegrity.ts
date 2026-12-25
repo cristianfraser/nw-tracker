@@ -13,7 +13,7 @@
  *   may be stored in either order. Option contracts are signed by design and not checked.
  * - **I2 the checking anchor still derives** (`checking-anchor:<account>`): for every account with
  *   a cartola saldo on file, the anchor the newest cartola derives (`getCartolaDerivedAnchor`) must
- *   be the one on file — the import guard's own `ledger_drift` test, asked every night instead of at
+ *   be the one on file (`ledgerAnchorHolds`) — the import guard's own `ledger_drift` test, asked every night instead of at
  *   the next cartola.
  * - **I8 links resolve** (`foreign-keys`, `flow-evidence`): `PRAGMA foreign_key_check` finds no
  *   row, and every live flow evidence row (`flow_evidence`, a polymorphic link with no foreign key)
@@ -37,7 +37,7 @@ import { accountProfileOptional } from "./accountProfile.js";
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
 import { FLOW_KIND_OPENING_UNITS } from "./movementFlowType.js";
 import { openingEntryCashAccountId } from "./positionOpeningHoldings.js";
-import { getCartolaDerivedAnchor, storedCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
+import { getCartolaDerivedAnchor, ledgerAnchorHolds, storedCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
 import { ccBilledCuotasIdentity, type CcBilledCuotasMonth } from "./ccBilledCuotasIdentity.js";
 import { missingContributionCredits } from "./contributionCredits.js";
 import { UNEXPLAINED_FLOWS_START_MONTH, UNEXPLAINED_FLOWS_TOLERANCE_CLP, unexplainedFlowsOff } from "./flowsUnexplained.js";
@@ -187,7 +187,7 @@ export function checkCheckingAnchors(): IntegritySection {
     const derived = getCartolaDerivedAnchor(id);
     const stored = storedCheckingLedgerAnchor(id);
     if (derived == null && stored == null) continue;
-    if (derived != null && stored != null && derived.amount_clp === stored.amount_clp && derived.occurred_on === stored.occurred_on) continue;
+    if (derived != null && stored != null && ledgerAnchorHolds(stored, derived)) continue;
     findings.push({
       key: `checking-anchor:${id}`,
       title: "Checking ledger off its cartolas",

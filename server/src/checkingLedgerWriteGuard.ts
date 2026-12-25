@@ -11,7 +11,7 @@
  */
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
-import { getCartolaDerivedAnchor, storedCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
+import { getCartolaDerivedAnchor, getCheckingTimelineStartMonth, storedCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
 import { cartolaClosingDay } from "./checkingCartolaMonthBounds.js";
 import { InputError } from "./inputError.js";
 import { settleBankHistoryGaps } from "./bankHistoryGaps.js";
@@ -53,12 +53,12 @@ export function guardCheckingLedgerWrite<T>(
   dbHandle: Database = db
 ): { result: T; drift: CheckingLedgerDrift[] } {
   return dbHandle.transaction(() => {
-    const before = new Map<number, { amount_clp: number; occurred_on: string }>();
+    const before = new Map<number, { amount_clp: number; start_month: string | null }>();
     const drift: CheckingLedgerDrift[] = [];
     for (const id of new Set(accountIds)) {
       const derived = getCartolaDerivedAnchor(id, dbHandle);
       if (derived == null) continue;
-      before.set(id, derived);
+      before.set(id, { amount_clp: derived.amount_clp, start_month: getCheckingTimelineStartMonth(id, dbHandle) });
       const stored = storedCheckingLedgerAnchor(id, dbHandle);
       if (stored && stored.amount_clp !== derived.amount_clp) {
         drift.push({ account_id: id, stored_anchor_clp: stored.amount_clp, derived_anchor_clp: derived.amount_clp });
@@ -69,7 +69,7 @@ export function guardCheckingLedgerWrite<T>(
     for (const id of before.keys()) settleBankHistoryGaps(id, "hand entry", dbHandle);
     for (const [id, b] of before) {
       const after = getCartolaDerivedAnchor(id, dbHandle);
-      if (after == null || after.amount_clp !== b.amount_clp || after.occurred_on !== b.occurred_on) {
+      if (after == null || after.amount_clp !== b.amount_clp || getCheckingTimelineStartMonth(id, dbHandle) !== b.start_month) {
         throw new CheckingLedgerContradictedError(id, cartolaMonthCovering(id, occurredOn, dbHandle), (b.amount_clp - (after?.amount_clp ?? 0)));
       }
     }
