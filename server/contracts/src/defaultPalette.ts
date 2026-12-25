@@ -7,9 +7,10 @@
  * groups accounts hang from (`asset_groups`): a slug with no entry takes a shade of its nearest
  * ancestor's entry (`paletteShadeRgb`).
  *
- * The roots are the author's own colours. Three of them are too dark for a line on the dark theme
+ * The roots are the author's own colours. Two of them are too dark for a line on the dark theme
  * (under 3:1 on its surface) and are lightened in HSL, hue and saturation kept, only as far as 3:1:
- * liabilities from 143,24,24, real estate from 91,40,189, brokerage from 36,36,191.
+ * liabilities from 143,24,24, brokerage from 36,36,191. Real estate is an orchid instead of the
+ * author's violet, which was hard to tell from brokerage (CIEDE2000 7; 19 now).
  *
  * Every entry is read on the dark theme's background at 3:1 or more; Win95 draws stored colours
  * through its 16-colour mapping (client `dataColors.ts`), where the net-worth buckets land on
@@ -30,8 +31,8 @@ export const DEFAULT_PALETTE_RGB: Readonly<Record<string, string>> = {
   // What is still free to spend, on the liabilities chart.
   liabilities_ref_disponible: "94,234,212",
   liabilities_ref_disponible_total: "45,212,191",
-  // Violet.
-  real_estate: "119,69,216",
+  // Orchid: 5:1 on the dark surface; on Win95's grey face it is drawn as its VGA purple.
+  real_estate: "186,104,240",
   // Amber: the hub over brokerage and retirement, and the «invested» line.
   inversiones: "245,158,11",
   // Blue; crypto its own gold.
@@ -57,15 +58,17 @@ export function defaultPaletteHex(slug: string): string {
 }
 
 /**
- * The entry of the first slug in `slugs` that has one: pass a node's own slug and then its
- * ancestors', nearest first. Null when none has (a page node, a tree of a test's own).
+ * The first slug in `slugs` with a palette entry: pass a node's own slug and then its ancestors',
+ * nearest first. Null when none has (a page node, a tree of a test's own).
  */
+export function defaultPaletteFamilySlug(slugs: readonly string[]): string | null {
+  return slugs.find((slug) => DEFAULT_PALETTE_RGB[slug] !== undefined) ?? null;
+}
+
+/** The entry of `defaultPaletteFamilySlug(slugs)`. */
 export function defaultPaletteFamilyRgb(slugs: readonly string[]): string | null {
-  for (const slug of slugs) {
-    const rgb = DEFAULT_PALETTE_RGB[slug];
-    if (rgb !== undefined) return rgb;
-  }
-  return null;
+  const slug = defaultPaletteFamilySlug(slugs);
+  return slug === null ? null : (DEFAULT_PALETTE_RGB[slug] ?? null);
 }
 
 /**
@@ -138,7 +141,8 @@ function fromHsl({ h, s, l }: Hsl): string {
 /**
  * The `n`-th shade of a colour: 0 is the colour itself, each next one the same hue family at
  * another lightness, leaning a little to one side of the hue. A pure function of its inputs, so the
- * n-th member of a bucket has the same colour on every database.
+ * same base and position give the same colour on every database. The base may be any colour a
+ * person picked: a grey's first shades are greys, later ones faintly tinted.
  */
 export function paletteShadeRgb(baseRgb: string, n: number): string {
   if (!Number.isInteger(n) || n < 0) throw new Error(`default palette: shade ${n} of ${baseRgb}`);
@@ -150,10 +154,11 @@ export function paletteShadeRgb(baseRgb: string, n: number): string {
   const side = index % 2 === 0 ? 1 : -1;
   const lightness = levels[index];
   if (lightness === undefined) throw new Error(`default palette: no lightness level ${index}`);
+  const lean = base.h + side * (SHADE_HUE_STEP + SHADE_ROUND_HUE_STEP * round);
   const shade: Hsl = {
-    h: (base.h + side * (SHADE_HUE_STEP + SHADE_ROUND_HUE_STEP * round) + 360) % 360,
-    // A white or a grey has no hue to keep.
-    s: base.s === 0 ? 0 : Math.max(0.3, Math.min(1, base.s) * SHADE_ROUND_SATURATION ** round),
+    h: ((lean + 360) % 360 + (lean < -360 ? 360 : 0)) % 360,
+    // A white or a grey has no hue to keep, until its lightness levels run out.
+    s: base.s === 0 && round === 0 ? 0 : Math.max(0.3, Math.min(1, base.s) * SHADE_ROUND_SATURATION ** round),
     l: lightness,
   };
   // A blue or a violet is darker to the eye than its HSL lightness says: lift it until it reads.

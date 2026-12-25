@@ -116,9 +116,10 @@ function signedMirrorLegAmount(leg: LegRow, side: "out" | "in"): number {
  * stale UI, a double submit, or a leg consumed by another conversion throws MirrorConvertStaleError
  * and nothing is written. A pair whose legs carry conflicting assignments (`mirrorLegFlowsConflict`,
  * the candidate's `blocked_reason`) is left alone and listed in `refused`, and the others convert;
- * when every requested pair is refused, MirrorPairConflictError says which and why.
+ * when every requested pair is refused, MirrorPairConflictError says which and why. `automatic` marks the
+ * conversions no person asked for (`ownTraspasoSettle.ts`).
  */
-export function convertMirrorPairs(pairs: MirrorPairRef[]): { converted: ConvertedMirrorPair[]; refused: RefusedMirrorPair[] } {
+export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: boolean } = {}): { converted: ConvertedMirrorPair[]; refused: RefusedMirrorPair[] } {
   if (pairs.length === 0) return { converted: [], refused: [] };
   const legStmt = db.prepare(
     `SELECT id, account_id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency, units_delta, note, flow_kind
@@ -130,8 +131,9 @@ export function convertMirrorPairs(pairs: MirrorPairRef[]): { converted: Convert
        out_movement_id, out_occurred_on, out_amount_minor, out_currency, out_units_delta, out_note,
        in_movement_id, in_occurred_on, in_amount_minor, in_currency, in_units_delta, in_note,
        ${mirrorLegListingColumns("out")},
-       ${mirrorLegListingColumns("in")}
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       ${mirrorLegListingColumns("in")},
+       automatic
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
   // Income include/exclude overrides describe the single-leg row as an income candidate; once
   // converted to a transfer the row is internal by construction and the override is moot.
@@ -205,7 +207,8 @@ export function convertMirrorPairs(pairs: MirrorPairRef[]): { converted: Convert
         inn.note,
         // The listing each deleted leg's evidence stated, for an undo (`restoreMirrorLegListing`).
         ...Object.values(mirrorLegListingOf(listedFactsOfMovement(out.id, db))),
-        ...Object.values(mirrorLegListingOf(listedFactsOfMovement(inn.id, db)))
+        ...Object.values(mirrorLegListingOf(listedFactsOfMovement(inn.id, db))),
+        opts.automatic === true ? 1 : 0
       );
       // Each deleted leg was its account's own listing of the money: its bank day (its own
       // posting row, else its date — a post-cutoff daily row is stored on an earlier day) stays

@@ -11,13 +11,15 @@ import { checkingAccountId } from "./checkingCartolaImport.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 import {
   WITHDRAWAL_PAIR_WINDOW_DAYS,
-  findUnpairedBankCredit,
+  matchRetiroCredits,
   fintualGoalAccountId,
   promoteBankCreditToTransfer,
   retiroDestinationAccount,
 } from "./fintualWithdrawalPairing.js";
 
 const PREFIX = "vitest-fintual-pairing";
+
+const creditOf = (account_id: number, amount: number, paid_on: string) => matchRetiroCredits([{ account_id, amount, paid_on, from: "goal" }])[0];
 
 describe("fintualWithdrawalPairing", () => {
   const created: number[] = [];
@@ -78,34 +80,33 @@ describe("fintualWithdrawalPairing", () => {
   it("pairs the one credit of the amount dated from the payment day through the window", () => {
     expect(WITHDRAWAL_PAIR_WINDOW_DAYS).toBe(5);
     const id = credit("2087-03-03", 1_300_000);
-    expect(findUnpairedBankCredit(checking, 1_300_000, "2087-03-02")).toEqual({ id, occurred_on: "2087-03-03" });
+    expect(creditOf(checking, 1_300_000, "2087-03-02")).toEqual({ id, occurred_on: "2087-03-03" });
     // Whole pesos: a stored 1.300.000,4 rounds to the mail's amount.
-    expect(findUnpairedBankCredit(checking, 1_300_000.4, "2087-03-02")).toEqual({ id, occurred_on: "2087-03-03" });
-    expect(findUnpairedBankCredit(checking, 1_300_001, "2087-03-02")).toBeNull();
+    expect(creditOf(checking, 1_300_000.4, "2087-03-02")).toEqual({ id, occurred_on: "2087-03-03" });
+    expect(creditOf(checking, 1_300_001, "2087-03-02")).toBeNull();
   });
 
   it("reaches exactly five days after the payment day and never before it", () => {
     const last = credit("2087-03-07", 200_000);
-    expect(findUnpairedBankCredit(checking, 200_000, "2087-03-02")).toEqual({ id: last, occurred_on: "2087-03-07" });
-    // From 2087-03-01 the credit is on the sixth day; with a 4-day window, from 03-02 it is the fifth.
-    expect(findUnpairedBankCredit(checking, 200_000, "2087-03-01")).toBeNull();
-    expect(findUnpairedBankCredit(checking, 200_000, "2087-03-02", 4)).toBeNull();
-    expect(findUnpairedBankCredit(checking, 200_000, "2087-03-08")).toBeNull();
+    expect(creditOf(checking, 200_000, "2087-03-02")).toEqual({ id: last, occurred_on: "2087-03-07" });
+    // From 2087-03-01 the credit is on the sixth day.
+    expect(creditOf(checking, 200_000, "2087-03-01")).toBeNull();
+    expect(creditOf(checking, 200_000, "2087-03-08")).toBeNull();
     credit("2087-03-14", 300_000);
-    expect(findUnpairedBankCredit(checking, 300_000, "2087-03-08")).toBeNull();
+    expect(creditOf(checking, 300_000, "2087-03-08")).toBeNull();
   });
 
   it("refuses two candidates of the same amount, and pairs again once one of them is a transfer", () => {
     const a = credit("2087-03-03", 500_000);
     const b = credit("2087-03-05", 500_000);
-    expect(findUnpairedBankCredit(checking, 500_000, "2087-03-02")).toBe("ambiguous");
+    expect(creditOf(checking, 500_000, "2087-03-02")).toBe("ambiguous");
     promoteBankCreditToTransfer(a, goalId, checking, `${PREFIX} retiro A`);
-    expect(findUnpairedBankCredit(checking, 500_000, "2087-03-02")).toEqual({ id: b, occurred_on: "2087-03-05" });
+    expect(creditOf(checking, 500_000, "2087-03-02")).toEqual({ id: b, occurred_on: "2087-03-05" });
   });
 
   it("ignores a dollar credit of the same figure", () => {
     credit("2087-03-03", 700_000, "usd");
-    expect(findUnpairedBankCredit(checking, 700_000, "2087-03-02")).toBeNull();
+    expect(creditOf(checking, 700_000, "2087-03-02")).toBeNull();
   });
 
   it("promotes the credit in place: same id, goal → checking, with the cuotas", () => {
@@ -122,7 +123,7 @@ describe("fintualWithdrawalPairing", () => {
       note: `${PREFIX} retiro`,
     });
     expect(bankPostedOn(id, checking)).toBe("2087-03-03");
-    expect(findUnpairedBankCredit(checking, 900_000, "2087-03-02")).toBeNull();
+    expect(creditOf(checking, 900_000, "2087-03-02")).toBeNull();
     // An already-paired row is never promoted twice.
     expect(() => promoteBankCreditToTransfer(id, goalId, checking, `${PREFIX} again`)).toThrow(/not an unpaired single-leg row/);
   });
@@ -130,7 +131,7 @@ describe("fintualWithdrawalPairing", () => {
   it("re-dates a month-straddling credit to the payment day, keeping the bank's day as its posting", () => {
     // Paid Friday 2087-02-28 after the cutoff, posted Monday 2087-03-03.
     const id = credit("2087-03-03", 1_000_000);
-    expect(findUnpairedBankCredit(checking, 1_000_000, "2087-02-28")).toEqual({ id, occurred_on: "2087-03-03" });
+    expect(creditOf(checking, 1_000_000, "2087-02-28")).toEqual({ id, occurred_on: "2087-03-03" });
     promoteBankCreditToTransfer(id, goalId, checking, `${PREFIX} retiro`, "700.5", "2087-02-28");
     expect(db.prepare(`SELECT occurred_on FROM movements WHERE id = ?`).get(id)).toEqual({ occurred_on: "2087-02-28" });
     expect(bankPostedOn(id, checking)).toBe("2087-03-03");

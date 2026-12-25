@@ -31,6 +31,9 @@ paths:
   Rows a resend must restate identically go through `storeOnce`.
 - **A rate series the install has not loaded is a 409 `series_not_synced`** (`SeriesNotSyncedError`), never a 500: the
   feeder keeps the document staged and passes (`ingestWaitingFor`).
+- **A card or account not on file yet is a 422 `undeclared_account`**, never a 500: its statement or cartola creates it.
+  A poll tries a bank session's import again once, after those documents (`importBankFeeds`), **under the same label**:
+  a second label would leave a failure no later pass covers.
 - **A disagreement is an `IngestConflict`:** everything rolls back and the feeder gets an answer, never a 500.
   Handlers never pick the status.
 - **A dry run is only the envelope's `dry_run`**, never a payload flag: the handler runs and is rolled back.

@@ -199,7 +199,7 @@ const DEMO_NIGHTLY_STEPS: Readonly<Record<string, readonly string[]>> = {
   "santander-imports": ["Santander movements", "Santander USD movements"],
   "lider-fetch": ["fetch Lider BCI"],
   "lider-import": ["Lider BCI movements"],
-  "card-checks": ["Convert CC payment mirrors after card feed", "CC bank cupo check", "Mortgage card match check"],
+  "card-checks": ["Convert CC payment mirrors after card feed", "Mortgage card match check"],
   transfers: ["Transfer mails"],
   "payment-receipts": ["Payment receipt mails"],
   "utility-bills": ["Utility bill mails"],
@@ -208,6 +208,7 @@ const DEMO_NIGHTLY_STEPS: Readonly<Record<string, readonly string[]>> = {
   "afp-uno": ["AFP UNO (apply)"],
   payslips: ["parse payslips", "payroll parameters", "import payslips"],
   "statement-json": ["Santander statements (apply)"],
+  "statement-checks": ["CC bank cupo check"],
 };
 
 const DEMO_HOURLY_STEPS: Readonly<Record<string, readonly string[]>> = {
@@ -297,7 +298,6 @@ export function nightlyPlan(r: Rng, ymd: Ymd, payslipNight: boolean, hasMortgage
     step(r, "Santander movements", 2, 5),
     step(r, "Santander USD movements", 1, 3),
     step(r, "Convert CC payment mirrors after card feed", 1, 3),
-    step(r, "CC bank cupo check", 2, 5),
     ...(hasMortgage ? [step(r, "Mortgage card match check", 1, 2)] : []),
     step(r, "Transfer mails", 6, 13),
     step(r, "Payment receipt mails", 5, 11),
@@ -307,6 +307,7 @@ export function nightlyPlan(r: Rng, ymd: Ymd, payslipNight: boolean, hasMortgage
     step(r, "AFP UNO (apply)", 24, 41),
     ...(payslipNight ? [step(r, "parse payslips", 3, 6), step(r, "payroll parameters", 2, 4), step(r, "import payslips", 2, 5)] : []),
     step(r, "Santander statements (apply)", 2, 6),
+    step(r, "CC bank cupo check", 2, 5),
     ...(lider ? [step(lider, "fetch Lider BCI", 20, 36), step(lider, "Lider BCI movements", 1, 3)] : []),
   ];
   return {

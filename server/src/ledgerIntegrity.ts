@@ -31,7 +31,7 @@
  *   movements are then all in, so one read decides, as for the other history sections). With no
  *   start month chosen the section judges nothing.
  */
-import { hasOpenAppMessage, insertAppMessage, openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
+import { hasOpenAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { reportCheckCompleted, reportCheckFailed } from "./checkFailures.js";
 import { accountProfileOptional } from "./accountProfile.js";
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
@@ -369,7 +369,8 @@ const SECTIONS: readonly LedgerIntegritySectionSpec[] = [
 
 /**
  * Runs every section and settles the conditions: a found key without an open notification raises
- * one, an open key of a section that ran and no longer finds it is resolved. A section that throws
+ * one, an open one gets the finding's present text, an open key of a section that ran and no longer
+ * finds it is resolved. A section that throws
  * leaves its own keys alone and is listed in `failed`, and raises `check-failed:ledger-integrity:<section>`
  * (once while open; the section's next run that completes ends it); the others settle. `dryRun`:
  * nothing raised or resolved. `sections`: tests.
@@ -399,9 +400,8 @@ export function runLedgerIntegrityCheck(
   const raised: string[] = [];
   const resolved: string[] = [];
   for (const f of found.values()) {
-    if (hasOpenAppMessage(f.key)) continue;
-    raised.push(f.key);
-    insertAppMessage("notification", f.title, f.body, { conditionKey: f.key, dryRun: opts.dryRun });
+    if (!hasOpenAppMessage(f.key)) raised.push(f.key);
+    raiseConditionOnce(f.key, f.title, f.body, { dryRun: opts.dryRun });
   }
   for (const prefix of settledPrefixes) {
     for (const key of openAppMessageKeys(prefix)) {

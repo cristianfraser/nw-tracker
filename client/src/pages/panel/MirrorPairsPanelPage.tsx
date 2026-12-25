@@ -14,6 +14,7 @@ import { loadableClass } from "../../components/ui/Loadable";
 import { Pill } from "../../components/ui/Pill";
 import { Button } from "@crfrsr/ui";
 import type {
+  AutomaticMirrorPair,
   CcPaymentMirrorCandidateDto,
   CcPaymentMirrorRefDto,
   MirrorLegDto,
@@ -62,6 +63,8 @@ function AccountLink({ id, name }: { id: number; name: string }) {
 function pairFlags(p: MirrorPairCandidate, t: (k: string, o?: Record<string, unknown>) => string): string[] {
   const flags: string[] = [];
   if (p.linked) flags.push(t("mirrorPairs.badgeLinked"));
+  if (p.own_traspaso) flags.push(t("mirrorPairs.badgeOwnTraspaso"));
+  if (p.bank_prints_apart) flags.push(t("mirrorPairs.badgeBankPrintsApart"));
   if (p.month_precision) flags.push(t("mirrorPairs.badgeMonthPrecision"));
   if (p.month_straddle) flags.push(t("mirrorPairs.badgeMonthStraddle"));
   if (!p.within_business_day_window && !p.month_precision && !p.linked) {
@@ -242,6 +245,14 @@ export function MirrorPairsPanelPage() {
     },
     onError: (e) => setActionError(e instanceof Error ? e.message : String(e)),
   });
+  const undoAutomatic = useMutation({
+    mutationFn: (transferMovementId: number) => api.undoAutomaticMovementMirror(transferMovementId),
+    onSuccess: () => {
+      setActionError(null);
+      invalidateAll();
+    },
+    onError: (e) => setActionError(e instanceof Error ? e.message : String(e)),
+  });
   const unreject = useMutation({
     mutationFn: (pairs: MirrorPairRef[]) => api.unrejectMovementMirrors(pairs),
     onSuccess: () => invalidateResources(queryClient, resources.movementMirrors()),
@@ -264,11 +275,12 @@ export function MirrorPairsPanelPage() {
   const ambiguous: MirrorPairSection<MirrorPairCandidate> = data?.ambiguous ?? EMPTY_SECTION;
   const blocked: MirrorPairSection<MirrorPairCandidate> = data?.blocked ?? EMPTY_SECTION;
   const cc: MirrorPairSection<CcPaymentMirrorCandidateDto> = data?.cc_payments ?? EMPTY_SECTION;
+  const automatic: MirrorPairSection<AutomaticMirrorPair> = data?.automatic ?? EMPTY_SECTION;
   const rejected = data?.rejected ?? [];
 
   const selectedHigh = sectionPairs(high).filter((p) => !unchecked.has(pairKey(p)));
   const selectedCc = sectionPairs(cc).filter((p) => !ccUnchecked.has(ccPairKey(p)));
-  const busy = convert.isPending || reject.isPending || unreject.isPending || convertCc.isPending;
+  const busy = convert.isPending || reject.isPending || unreject.isPending || convertCc.isPending || undoAutomatic.isPending;
 
   const setKeys =
     (set: (f: (prev: Set<string>) => Set<string>) => void) => (keys: string[], on: boolean) =>
@@ -392,6 +404,31 @@ export function MirrorPairsPanelPage() {
     };
   };
 
+  const automaticRow = (p: AutomaticMirrorPair): PairRowItem => ({
+    key: String(p.transfer_movement_id),
+    check: null,
+    from: p.out.occurred_on,
+    to: null,
+    amount: legAmountText(p.out),
+    units: null,
+    flags: [],
+    note: legNote(p),
+    actions: (
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={busy}
+        aria-label={t("mirrorPairs.undoPair", {
+          pair: pairName(p.out.occurred_on, legAmountText(p.out), p.out.account_name, p.in.account_name),
+        })}
+        onClick={() => undoAutomatic.mutate(p.transfer_movement_id)}
+      >
+        {t("mirrorPairs.undo")}
+      </Button>
+    ),
+    alternatives: null,
+  });
+
   const ccRow = (p: CcPaymentMirrorCandidateDto): PairRowItem => ({
     key: ccPairKey(p),
     check: pairCheckbox(
@@ -514,6 +551,22 @@ export function MirrorPairsPanelPage() {
           </p>
         </>
       )}
+
+      {automatic.count > 0 ? (
+        <>
+          <h3>{t("mirrorPairs.automaticTitle", { n: automatic.count })}</h3>
+          <p className="muted">{t("mirrorPairs.automaticHint")}</p>
+          {automatic.routes.map((route) => (
+            <RouteBlock
+              key={`${route.from.account_id}|${route.to.account_id}`}
+              route={route}
+              check={null}
+              actions
+              rows={route.pairs.map(automaticRow)}
+            />
+          ))}
+        </>
+      ) : null}
 
       {rejected.length > 0 ? (
         <>

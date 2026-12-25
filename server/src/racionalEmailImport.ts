@@ -53,6 +53,8 @@ import type { BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
 import { newStockBucketSlug } from "./brokerInstruments.js";
 import { notificationChileYmd } from "./brokerNotifications.js";
 import { matchConversionsOnFile, matchDepositsOnFile, matchPartsOnFile, onFileAmbiguousReason, type OnFileVerdict } from "./brokerMoneyOnFile.js";
+import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
+import { recordDepositMailClaim } from "./brokerMailTransfers.js";
 import { depositLinesAmbiguousReason, matchDepositCheckingLines, promoteCheckingLineToDeposit, type DepositMailQuery } from "./brokerDepositCheckingLines.js";
 
 /** Same sanity band as the CC divisas mirror tier: an implied CLP/USD far outside is a parse bug. */
@@ -88,6 +90,8 @@ export type RacionalEmailPlannedMovement = {
   code?: BrokerPlanRefusalCode;
   /** A deposit: the last day a plain checking line dated after the mail may be it (`brokerDepositCheckingLines.ts`). */
   checking_line_window_end?: string;
+  /** A deposit's mail day, when it takes its line's day. */
+  checking_line_mail_day?: string;
   /** A deposit checking already lists as a plain line: that line becomes the transfer, in place. */
   promote_movement_id?: number;
 };
@@ -388,7 +392,7 @@ function markOnFileByAnyRoute(rows: readonly RacionalEmailPlannedMovement[]): Ra
 
 function depositQuery(row: RacionalEmailPlannedMovement): DepositMailQuery | null {
   if (row.kind !== "deposit" || row.duplicate_of != null || row.requires_manual != null || row.from_account_id == null || row.checking_line_window_end == null) return null;
-  return { message_id: row.source.message_id, occurred_on: row.occurred_on, amount: row.amount, checking_account_ids: [row.from_account_id], window_end: row.checking_line_window_end };
+  return { broker: "racional", message_id: row.source.message_id, occurred_on: row.occurred_on, amount: row.amount, checking_account_ids: [row.from_account_id], window_end: row.checking_line_window_end, arrived_in: row.to_account_id ?? "" };
 }
 
 /**
@@ -436,7 +440,7 @@ export function planRacionalEmailMovements(
     if (verdict == null) return row;
     if ("duplicate_of" in verdict) return { ...row, duplicate_of: verdict.duplicate_of };
     if ("ambiguous" in verdict) return { ...row, code: "checking_line_ambiguous" as const, requires_manual: depositLinesAmbiguousReason(verdict.ambiguous) };
-    return { ...row, occurred_on: verdict.occurred_on, promote_movement_id: verdict.promote_movement_id };
+    return { ...row, occurred_on: verdict.occurred_on, checking_line_mail_day: row.occurred_on, promote_movement_id: verdict.promote_movement_id };
   });
 }
 
@@ -496,6 +500,7 @@ export function applyRacionalEmailMovements(
       throw new Error(`planned ${p.kind} on ${p.occurred_on} has unresolved legs`);
     }
     if (p.promote_movement_id != null) {
+      if (p.checking_line_mail_day == null || p.checking_line_window_end == null) throw new Error(`deposit ${p.source.message_id}: promoted with no mail day or window`);
       promoteCheckingLineToDeposit({
         broker: "racional",
         message_id: p.source.message_id,
@@ -503,6 +508,8 @@ export function applyRacionalEmailMovements(
         checking_account_id: fromAccountId,
         broker_account_id: toAccountId,
         occurred_on: p.occurred_on,
+        mail_day: p.checking_line_mail_day,
+        window_end: p.checking_line_window_end,
       });
       result.inserted += 1;
       result.movement_ids.push(p.promote_movement_id);
@@ -520,6 +527,15 @@ export function applyRacionalEmailMovements(
       unitsDelta: p.units_delta,
       flowKind: p.flow_kind,
     });
+    if (p.checking_line_window_end != null) {
+      recordDepositMailClaim({
+        broker: "racional",
+        message_id: p.source.message_id,
+        movement_id: movementId,
+        unlisted: { mail_day: p.occurred_on, window_end: p.checking_line_window_end },
+      });
+      resettleOpenBankHistoryGaps([fromAccountId], `deposit mail:${p.source.message_id}`);
+    }
     result.inserted += 1;
     result.movement_ids.push(movementId);
   }

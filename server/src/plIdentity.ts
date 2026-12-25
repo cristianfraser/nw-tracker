@@ -17,7 +17,8 @@
  * The daily side is built uncached and reduced to month sums at once (a full-history payload per
  * scope would stay on the heap), one scope at a time with requests going first. A closed month is
  * judged only when every one of its days has a P/L (a month a group starts in has days before its
- * first value); the current month never. Tolerance: two of the unit's coins (the sums are
+ * first value); the current month never. A month whose monthly P/L is empty because a member is left out of
+ * returns whole (`valuationIncomplete.ts`) is judged as a P/L of zero: the days must add nothing of it either. Tolerance: two of the unit's coins (the sums are
  * unrounded; on the synthetic data they agree to 1e-9). A difference notifies once the same
  * difference stood for two days (`settleStoredStreak`, key `pl-identity:<unit>`; the streak is
  * stored, so a restart continues it, and a check run again the same day counts once). Never on the demo.
@@ -33,6 +34,7 @@ import { getGroupConsolidatedMonthlyRows } from "./groupConsolidatedTables.js";
 import { monthlyPerfForAccountId } from "./groupMonthlyPerfConsolidation.js";
 import { zeroCloseEps } from "./perfKernel.js";
 import { rentabilidadGroupSlugs } from "./rentabilidadDailyWarm.js";
+import { returnLeavesOutWhole } from "./valuationIncomplete.js";
 import { listAccountsForGroupTab, type TsUnit } from "./valuationTimeseries.js";
 
 export type PlIdentityDifference = { scope: string; month: string; daily: number; monthly: number };
@@ -65,7 +67,9 @@ export function comparePlGrains(
   daily: ReadonlyMap<string, { sum: number; partial: boolean }>,
   monthly: readonly { as_of_date: string; nominal_pl: number | null }[],
   today: string,
-  exempt: ReadonlySet<string> = new Set()
+  exempt: ReadonlySet<string> = new Set(),
+  /** Whether a member is left out of returns whole on the day of a monthly row: only then may its P/L be empty. */
+  leavesOutWhole: (ymd: string) => boolean = () => false
 ): { checked: number; differences: PlIdentityDifference[] } {
   const currentMonth = today.slice(0, 7);
   const tolerance = 2 * zeroCloseEps(unit);
@@ -76,9 +80,12 @@ export function comparePlGrains(
     if (month >= currentMonth || exempt.has(month)) continue;
     const d = daily.get(month);
     if (d == null || d.partial) continue;
-    if (row.nominal_pl == null) throw new Error(`P/L identity: ${scope} ${month} has days with a P/L and no monthly P/L`);
+    if (row.nominal_pl == null && !leavesOutWhole(row.as_of_date)) {
+      throw new Error(`P/L identity: ${scope} ${month} has days with a P/L and no monthly P/L`);
+    }
+    const monthlyPl = row.nominal_pl ?? 0;
     checked += 1;
-    if (Math.abs(d.sum - row.nominal_pl) >= tolerance) differences.push({ scope, month, daily: d.sum, monthly: row.nominal_pl });
+    if (Math.abs(d.sum - monthlyPl) >= tolerance) differences.push({ scope, month, daily: d.sum, monthly: monthlyPl });
   }
   return { checked, differences };
 }
@@ -102,7 +109,9 @@ function checkScope(slug: string, unit: TsUnit, today: string): { checked: numbe
     for (const m of expandYearMonthsInclusive(from < firstRow.slice(0, 7) ? from : firstRow.slice(0, 7), firstRow.slice(0, 7))) exempt.add(m);
   }
   const daily = dailyPlByMonth(series.points);
-  return comparePlGrains(unit, slug, daily, getGroupConsolidatedMonthlyRows(slug, unit), today, exempt);
+  return comparePlGrains(unit, slug, daily, getGroupConsolidatedMonthlyRows(slug, unit), today, exempt, (ymd) =>
+    accounts.some((a) => returnLeavesOutWhole(a.account_id, ymd))
+  );
 }
 
 /** The Rentabilidad groups and the Pasivos groups, each once. */

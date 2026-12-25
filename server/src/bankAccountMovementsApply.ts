@@ -5,13 +5,14 @@ import type {
   ForeignAccountMovementsApplyDetails,
 } from "nw-tracker-contracts";
 import { db } from "./db.js";
-import { checkingAccountId } from "./checkingCartolaImport.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
 import { settleSplitRetiros } from "./fintualSplitRetiros.js";
+import { settleOwnTraspasos } from "./ownTraspasoSettle.js";
 import { createImportBatch } from "./importBatches.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
 import { IngestRefusal } from "./ingestReceiver.js";
 import { isHomeCurrency } from "./displayUnits.js";
+import { cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
 import { confirmForeignAccountMovements } from "./foreignAccountMovementsConfirm.js";
 import { recordBankListingRead } from "./bankDataCoverage.js";
 import { chileWallClockAt } from "./chileDate.js";
@@ -34,7 +35,13 @@ function declaredNumbers(issuer: string, currency: string): DeclaredNumber[] {
 export function accountIdForIssuerBankAccount(account: BankAccountMovementsPayload["account"]): number {
   if (account.product !== "checking") throw new Error(`No ledger account for the ${account.issuer} ${account.product} account`);
   if (isHomeCurrency(account.currency)) {
-    if (account.issuer === "santander") return checkingAccountId();
+    if (account.issuer === "santander") {
+      const accountId = cartolaCashAccountIdOptional("cuenta_corriente");
+      if (accountId == null) {
+        throw new IngestRefusal("undeclared_account", "No ledger account is the Santander checking account yet: its cartola creates it, so import that first.");
+      }
+      return accountId;
+    }
     throw new Error(`No ledger account for the ${account.issuer} ${account.product} account`);
   }
   const code = account.currency.toUpperCase();
@@ -45,7 +52,8 @@ export function accountIdForIssuerBankAccount(account: BankAccountMovementsPaylo
     (r) => normalizeAccountNumber(r.number) === normalizeAccountNumber(account.number!)
   );
   if (named.length === 0) {
-    throw new Error(
+    throw new IngestRefusal(
+      "undeclared_account",
       `No ledger account declares the ${account.issuer} ${code} account number ending …${account.number.slice(-4)} (bank_account_numbers) — refused`
     );
   }
@@ -159,6 +167,7 @@ export function applyFetchedBankAccountMovements(
     recordBankListingRead(details.account_id, chileWallClockAt(fetchedAt).ymd, payload.movements.map((m) => m.date));
     // Judged once the listing's days are on record.
     settleSplitRetiros();
+    settleOwnTraspasos();
   }
   return details;
 }

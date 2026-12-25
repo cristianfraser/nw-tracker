@@ -1,22 +1,25 @@
 /**
  * An account whose value cannot be stated, and what that leaves out of every return.
  *
- * Three stored states make a valuation incomplete, each derived from its own records and gone the
+ * Four stored states make a valuation incomplete, each derived from its own records and gone the
  * moment they are completed:
  *  - `goal_not_declared`: a Fintual goal a mail created (`fintualNamedGoals.ts`), known only by
  *    its name: no fund, no cuotas held, so no value at all, while its mails book money leaving it;
  *  - `price_history_missing`: a stock whose stored prices do not reach its first movement yet
  *    (`equityPriceHistory.ts`): unvalued on its first days;
  *  - `cost_unknown`: shares held before the first document on file with no cost stated
- *    (`positionOpeningHoldings.ts`): they have a market value and no cost to measure a gain from.
+ *    (`positionOpeningHoldings.ts`): they have a market value and no cost to measure a gain from;
+ *  - `units_unknown`: dividends on file prove earlier shares and nothing states how many, so the
+ *    money they paid has no value behind it. Counted, it is a gain on the day it was paid for a
+ *    group and a gain of the position's first valued month for its monthly rows.
  *
  * **The return of a scope is the return of what can be valued.** Money that left an account with
  * no value behind it, or the value of shares nobody knows the cost of, would read as a gain of the
  * whole amount. So the incomplete part of an account stays out of the RETURN legs (P/L, %, the
  * capital flows they are measured against) of the account and of every group above it, while its
  * VALUE stays in every total. The first two states leave the whole account out; `cost_unknown`
- * leaves out the unknown-cost shares only, in FIFO order (the tax lots' order), so the position's
- * P/L is that of the shares whose cost is known:
+ * leaves out the unknown-cost shares only, in FIFO order (the tax lots' order), and
+ * `units_unknown` those dividends only, so the position's P/L is that of the shares on file:
  *  - flows: {@link returnViewOfDepositEvents} drops the excluded part of each capital event, in
  *    the one loader every aggregate reads (`accountDeposits.ts`, the display deposit events);
  *  - values: {@link returnExcludedValueShare} is the share of the account's value on a day that a
@@ -51,7 +54,7 @@ export type ValuationIncomplete = {
 type UnitsStep = { day: string; unknown: number; total: number };
 
 type Entry = ValuationIncomplete & {
-  /** `cost_unknown` only: the shares by day, and the excluded share of each movement's capital flow. */
+  /** A position left out in part: its shares by day, and the excluded share of each movement's capital flow. Null = left out whole. */
   steps: UnitsStep[] | null;
   flowShareByMovement: Map<number, number> | null;
 };
@@ -117,6 +120,32 @@ function costUnknownEntry(accountId: number): Entry | null {
   };
 }
 
+/**
+ * A position whose dividends prove earlier shares no document, read or person counted
+ * (`position_opening_holdings` with no entry): the money of those dividends is left out, and the
+ * shares on file are valued as ever.
+ */
+function unitsUnknownEntry(accountId: number): Entry | null {
+  const dividends = db
+    .prepare(
+      `SELECT e.movement_id, e.day, h.closed_at FROM position_opening_evidence e JOIN position_opening_holdings h ON h.id = e.holding_id
+       WHERE h.account_id = ? AND h.movement_id IS NULL AND e.kind = 'dividend_before_first_purchase' ORDER BY e.day, e.movement_id`
+    )
+    .all(accountId) as { movement_id: number; day: string; closed_at: string | null }[];
+  const first = dividends[0];
+  const last = dividends[dividends.length - 1];
+  if (first == null || last == null) return null;
+  return {
+    account_id: accountId,
+    reason: "units_unknown",
+    from_day: first.day,
+    to_day: last.closed_at == null ? null : last.day,
+    unknown_cost_units: null,
+    steps: [],
+    flowShareByMovement: new Map(dividends.map((d) => [d.movement_id, 1])),
+  };
+}
+
 function firstMovementDay(accountId: number): string | null {
   const row = db
     .prepare(`SELECT MIN(substr(occurred_on, 1, 10)) AS day FROM movements WHERE account_id = @a OR from_account_id = @a OR to_account_id = @a`)
@@ -152,11 +181,11 @@ function buildIndex(): ReadonlyMap<number, Entry> {
       if (day != null) whole(h.id, "price_history_missing", day);
     }
   }
-  // Shares held before the first document on file: the ones no cost was stated for.
+  // Shares held before the first document on file: the ones no cost was stated for, or that nothing counts.
   const openings = db.prepare(`SELECT account_id FROM position_opening_holdings ORDER BY account_id`).all() as { account_id: number }[];
   for (const o of openings) {
     if (out.has(o.account_id)) continue;
-    const entry = costUnknownEntry(o.account_id);
+    const entry = costUnknownEntry(o.account_id) ?? unitsUnknownEntry(o.account_id);
     if (entry != null) out.set(o.account_id, entry);
   }
   return out;
@@ -195,6 +224,11 @@ export function returnExcludedValueShare(accountId: number, ymd: string): number
     at = s;
   }
   return at == null || !(at.total > 0) ? 0 : Math.min(1, at.unknown / at.total);
+}
+
+/** Whether a return leaves the whole account out on `ymd`: neither grain states a P/L of it (`plIdentity.ts`). */
+export function returnLeavesOutWhole(accountId: number, ymd: string): boolean {
+  return returnExcludedValueShare(accountId, ymd) >= 1;
 }
 
 /**

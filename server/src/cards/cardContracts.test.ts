@@ -53,6 +53,7 @@ describe("card contracts learned from the bank", () => {
       expect(db.prepare(`SELECT COUNT(*) AS n FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ?`).get(accountId)).toEqual({ n: 1 });
     });
     expect(() => cardAccountForIssuerNumber(contract(CONTRACT))).toThrow(/on no card yet/);
+    expect(() => cardAccountForIssuerNumber(contract(CONTRACT))).toThrow(expect.objectContaining({ code: "undeclared_account" }));
   });
 
   it("the product summary teaches the contract too", () => {
@@ -75,6 +76,7 @@ describe("card contracts learned from the bank", () => {
     const apply = (last4: string) =>
       applyListing(listing([], observed(balanceRow(CONTRACT, last4, "clp", 100_000, 0))), "card-movements-vitest-contract-bad.json");
     expect(() => rolledBack(() => apply(UNKNOWN_LAST4))).toThrow(/No credit-card master account carries the plastic ·6699/);
+    expect(() => rolledBack(() => apply(UNKNOWN_LAST4))).toThrow(expect.objectContaining({ code: "undeclared_account" }));
     expect(() =>
       rolledBack(() => {
         apply(LAST4);

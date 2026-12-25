@@ -14,6 +14,7 @@
  */
 import { minorAmountSql } from "./moneySql.js";
 import type { Database } from "better-sqlite3";
+import { recordBankCounterpart } from "./bankCounterpart.js";
 import type { ParsedCheckingMovement } from "./checkingCartolaParse.js";
 import type { PartialBankMovement } from "./partialBankMovement.js";
 
@@ -64,7 +65,8 @@ export function cartolaListingFacts(periodMonth: string, mv: ParsedCheckingMovem
 }
 
 /**
- * Writes a bank row's listing facts onto its evidence. Throws when the row has no cartola or
+ * Writes a bank row's listing facts onto its evidence, and the counterpart its description prints
+ * (`bankCounterpart.ts`). Throws when the row has no cartola or
  * daily-listing evidence (its note does not name a bank document) or the day is not ISO.
  */
 export function recordBankListingFacts(
@@ -91,6 +93,7 @@ export function recordBankListingFacts(
     )
     .run(facts.bank_day, facts.description, facts.document_no, facts.period_month, facts.branch, facts.position, movementId).changes;
   if (changes !== 1) throw new Error(`movement ${movementId}: no cartola or daily-listing evidence to state its listing on`);
+  recordBankCounterpart(movementId, facts.description, dbHandle);
 }
 
 /** The evidence columns {@link listedFactsOfEvidence} reads (alias `e`). */

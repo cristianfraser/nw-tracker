@@ -6410,6 +6410,10 @@
         "cost_unknown": {
           "en": "{{units}} shares have no cost on file: their value counts, their gain cannot be stated. Enter what they cost on its page.",
           "es": "{{units}} acciones no tienen costo registrado: su valor cuenta, su ganancia no se puede calcular. Ingresa lo que costaron en su página."
+        },
+        "units_unknown": {
+          "en": "Dividends on file prove earlier shares and nothing states how many, so those dividends stay out. Enter the shares held before on its page.",
+          "es": "Hay dividendos registrados que prueban acciones anteriores y nada dice cuántas, así que esos dividendos quedan fuera. Ingresa en su página las acciones que tenías antes."
         }
       }
     },
@@ -9574,6 +9578,30 @@
     "refusedSomeOne": {
       "en": "1 pair was not converted: its legs carry conflicting assignments.",
       "es": "1 par no se convirtió: sus patas tienen asignaciones en conflicto."
+    },
+    "automaticTitle": {
+      "en": "Paired automatically ({{n}})",
+      "es": "Pareados automáticamente ({{n}})"
+    },
+    "automaticHint": {
+      "en": "The bank prints both sides as a transfer between your own accounts, on the same day and for the same amount. Undoing one gives back its two movements and rejects the pair.",
+      "es": "El banco imprime ambos lados como un traspaso entre tus cuentas, el mismo día y por el mismo monto. Deshacer uno devuelve sus dos movimientos y rechaza el par."
+    },
+    "undo": {
+      "en": "Undo",
+      "es": "Deshacer"
+    },
+    "undoPair": {
+      "en": "Undo: {{pair}}",
+      "es": "Deshacer: {{pair}}"
+    },
+    "badgeOwnTraspaso": {
+      "en": "the bank prints both as your own transfer",
+      "es": "el banco imprime ambos como traspaso propio"
+    },
+    "badgeBankPrintsApart": {
+      "en": "the bank does not print them as one transfer",
+      "es": "el banco no los imprime como un mismo traspaso"
     },
     "rejectedTitle": {
       "en": "Rejected ({{n}})",

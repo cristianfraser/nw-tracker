@@ -34,13 +34,13 @@ const FULL_BEFORE_CLOSE = [
   "metlife",
   "apple",
   "broker-fetch",
+  "fintual-catalog",
   "broker-imports",
   "racional",
   "afp-uno",
   "afc",
   "payslips",
   "holiday-calendars",
-  "fintual-catalog",
   "sec-issuers",
   "db-backup-mail",
 ] as const;
@@ -72,20 +72,23 @@ export const SOURCES_POLL_UNITS = {
   "metlife-read": { label: "MetLife portal", stage: "settle", regular: ["imports"] },
   "fintual-wallet": { label: "Fintual wallet", stage: "settle", regular: ["imports"] },
   "broker-fetch": { label: "Broker mail", stage: "start", full: [] },
-  "broker-imports": { label: "Broker imports", stage: "brokers", full: ["broker-fetch", "transfers"] },
+  // Before the broker imports: a mail names a fund the account does not hold by the catalog's name for it.
+  "fintual-catalog": { label: "Fintual catalog", stage: "start", full: [] },
+  "broker-imports": { label: "Broker imports", stage: "brokers", full: ["broker-fetch", "fintual-catalog", "transfers"] },
   racional: { label: "Racional", stage: "brokers", full: ["broker-imports"] },
   "afp-uno": { label: "AFP UNO", stage: "start", full: [] },
   afc: { label: "AFC", stage: "brokers", full: ["mail", "racional"] },
   payslips: { label: "Payslips", stage: "brokers", full: ["mail", "afc"] },
   "holiday-calendars": { label: "Holiday calendars", stage: "close", full: [] },
-  "fintual-catalog": { label: "Fintual catalog", stage: "close", full: [] },
   "sec-issuers": { label: "SEC issuers", stage: "close", full: [] },
   "db-backup-mail": { label: "Database backup mail", stage: "close", full: [] },
   // After both bank sessions: its own Chrome never launches beside theirs, whatever the browser locks.
   "santander-promos": { label: "Santander promotions", stage: "start", regular: ["santander", "lider-fetch"] },
   "statement-json": { label: "Statement JSON", stage: "close", full: FULL_BEFORE_CLOSE },
+  // What a facturación only the statement JSON brings changes: its payments paired, the banks' cupos judged.
+  "statement-checks": { label: "Checks after the statements", stage: "close", full: ["statement-json"] },
   // The ledger's invariants over what the run wrote (units, checking anchors, links).
-  "ledger-integrity": { label: "Ledger integrity", stage: "close", full: ["statement-json"] },
+  "ledger-integrity": { label: "Ledger integrity", stage: "close", full: ["statement-checks"] },
   // Last: nothing else writes under cfraser/ once every other unit settled.
   "cfraser-backup": { label: "cfraser backup", stage: "close", full: ["statement-json"] },
 } as const satisfies Record<string, SourcesPollUnit>;
@@ -138,6 +141,21 @@ export const POLL_UNITS: Readonly<Record<IngestPollKind, Readonly<Record<string,
   hourly: HOURLY_POLL_UNITS,
   mail: MAIL_POLL_UNITS,
 };
+
+/**
+ * Step labels that judge less in some polls than in the others (the same work asked with fewer
+ * alarms), with those polls. Everywhere else one label is one check, whichever poll runs it.
+ */
+export const LABELS_JUDGING_LESS: Readonly<Record<string, readonly IngestPollKind[]>> = {
+  // `--no-alarms`: only the full run fails on an overdue bill.
+  "Follow utility bills": ["hourly", "mail"],
+};
+
+/** Whether a step's pass in one poll says that its failure in another is over. */
+export function stepPassCovers(label: string, passedIn: IngestPollKind, failedIn: IngestPollKind): boolean {
+  const less = Object.hasOwn(LABELS_JUDGING_LESS, label) ? LABELS_JUDGING_LESS[label] ?? [] : [];
+  return !less.includes(passedIn) || less.includes(failedIn);
+}
 
 /** The sources poll's profile of a run kind: the daily slot's `nightly` runs are `full`, the other slots' `hourly` runs `regular`. */
 export function sourcesPollProfile(kind: Exclude<IngestPollKind, "mail">): SourcesPollProfile {

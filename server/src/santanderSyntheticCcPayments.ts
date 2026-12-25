@@ -8,7 +8,7 @@
  * delivered the checking debit yet (the daily «últimos movimientos» xlsx only arrives with the
  * nightly bank session). Each synthesis is recorded here; when the bank's own listing of the
  * debit shows up, the checking importers skip it as `superseded_by_transfer`
- * (`findMatchingInternalTransferLegId`) and stamp the confirmation — the skip inserts nothing,
+ * (`transferLegAssignment.ts`) and stamp the confirmation — the skip inserts nothing,
  * so the stamp is the only trace that the bank really moved the money. A row still unconfirmed is
  * overdue only once the paying account's own bank documents answer for the whole posting window
  * (`bankDataCoverage.ts`): the receipt's debit is then known not to be there. Until they do (no daily

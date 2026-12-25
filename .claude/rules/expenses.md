@@ -206,10 +206,16 @@ paths:
 **Mirror pairs** (`movementMirrorPairs.ts`, `movementMirrorConvert.ts`, `flows/mirrorLegFlows.ts`)
 
 - **A pair is one transfer instead of two legs**: the originals are kept in `movement_mirror_merges`, and undo is
-  `undoMirrorConversion`, with no route or command.
+  `undoMirrorConversion`. Only an automatic pair has a route for it.
+- **Only a pair the bank itself prints as the client's own traspaso on both sides converts by itself**
+  (`ownTraspasoSettle.ts`), never a "high" one: amount and day alone also paired rows a person then refused. Before
+  widening the class, `scripts/benchmark-mirror-pairs.ts` must count zero rejected, filed or other pairs in it.
+- **Undoing an automatic pair rejects it**, and a rejection moves with a row another folds into: lost, the next import
+  would make the pair again.
 - **The transfer keeps the legs' flow identity**, so what a person filed survives. Legs that cannot share one flow are
   left alone, never merged by dropping a record.
-- **Same-day siblings cannot be told apart by amount and date**: they are ambiguous, never auto-chosen.
+- **Same-day siblings cannot be told apart by amount and date**: they are ambiguous, never auto-chosen, two equal
+  traspasos of one day included.
 - **What a person classified is never a leg** (income, a checking debit categorized as spending); the other exclusions
   are in the `movementMirrorPairs.ts` header. Legs in two currencies never pair.
 - **Date each side of a transfer as its valuation evidence moves** (`accountDeposits.ts`): a month-precision leg keeps

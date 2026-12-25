@@ -15,7 +15,7 @@ import path from "node:path";
 import { bankAccountMovementsKind, type ForeignAccountMovementsApplyDetails } from "nw-tracker-contracts";
 import { resolveCaptureDir } from "../paths.js";
 import { ingestClient } from "../serverApi.js";
-import { archiveSent, sendStaged } from "../stagedFiles.js";
+import { archiveSent, sendStaged, WAIT_FOR_ACCOUNT_FLAG } from "../stagedFiles.js";
 import { readUsdCapture, santanderUsdMovementsPayload, splitUsdCapturesByNumber, stagedUsdCaptureDirs } from "./checkingUsdFeed.js";
 import { reportStepResult } from "../stepResult.js";
 
@@ -65,6 +65,7 @@ async function main(): Promise<number> {
   }
   const client = ingestClient();
   const { exitCode } = await sendStaged(docs, {
+    waitForAccount: process.argv.includes(WAIT_FOR_ACCOUNT_FLAG),
     path: (d) => d.dir,
     send: (d) =>
       client.send(bankAccountMovementsKind, d.payload, {

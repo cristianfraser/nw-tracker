@@ -2102,7 +2102,8 @@
       "reason": {
         "goal_not_declared": "Known only from mails: nothing states its fund or what it holds. Declare the goal on its page and its figures count again.",
         "price_history_missing": "No stored price reaches its first movement, so those days have no value.",
-        "cost_unknown": "{{units}} shares have no cost on file: their value counts, their gain cannot be stated. Enter what they cost on its page."
+        "cost_unknown": "{{units}} shares have no cost on file: their value counts, their gain cannot be stated. Enter what they cost on its page.",
+        "units_unknown": "Dividends on file prove earlier shares and nothing states how many, so those dividends stay out. Enter the shares held before on its page."
       }
     },
     "valuedFromStatements": {
@@ -3217,6 +3218,12 @@
     },
     "refusedSome": "{{n}} pairs were not converted: their legs carry conflicting assignments.",
     "refusedSomeOne": "1 pair was not converted: its legs carry conflicting assignments.",
+    "automaticTitle": "Paired automatically ({{n}})",
+    "automaticHint": "The bank prints both sides as a transfer between your own accounts, on the same day and for the same amount. Undoing one gives back its two movements and rejects the pair.",
+    "undo": "Undo",
+    "undoPair": "Undo: {{pair}}",
+    "badgeOwnTraspaso": "the bank prints both as your own transfer",
+    "badgeBankPrintsApart": "the bank does not print them as one transfer",
     "rejectedTitle": "Rejected ({{n}})",
     "restore": "Restore",
     "selectAll": "Select all",

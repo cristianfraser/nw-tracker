@@ -134,14 +134,13 @@ describe("a deposit mail and the checking line that already books it", () => {
     });
   });
 
-  it("leaves two mails that one line may be for a person", () => {
+  it("gives one line to one of two equal mails and writes the other, and the mails sent again change nothing", () => {
     rolledBack(() => {
       checkingLine("2098-03-12");
-      const details = send(deposit("2098-03-12", "twin-a"), deposit("2098-03-12", "twin-b"));
-      // One mail takes the line; the other has a line that fits and is not its own.
-      expect(details.planned.map((r) => r.state).sort()).toEqual(["manual", "promoted"]);
-      expect(details.planned.find((r) => r.state === "manual")?.code).toBe("checking_line_ambiguous");
-      expect(transfersToRacional()).toBe(1);
+      const mails = [deposit("2098-03-12", "twin-a"), deposit("2098-03-12", "twin-b")];
+      expect(send(...mails).planned.map((r) => r.state).sort()).toEqual(["new", "promoted"]);
+      expect(send(...mails).planned.map((r) => r.state)).toEqual(["duplicate", "duplicate"]);
+      expect(transfersToRacional()).toBe(2);
     });
   });
 
