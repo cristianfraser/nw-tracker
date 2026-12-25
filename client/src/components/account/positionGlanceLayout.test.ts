@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setDecimalSeparatorForFormatting } from "../../format";
+import i18n from "../../i18n";
 import {
   directionArrow,
   formatSignedMoney,
@@ -66,6 +67,15 @@ describe("a fund series on the sub-line", () => {
     expect(fundSeriesLabel({ kind: "afp", series_key: "afp_uno_cuota_a", manager: "uno", fund: "A" }, t)).toBe(
       'accountDetail.positionGlance.fundSeries.afp|{"fund":"A","manager":"accountDetail.positionGlance.fundSeries.afpManager.uno"}'
     );
+  });
+
+  it("has a name for every manager in the Superintendencia's file", () => {
+    for (const manager of ["capital", "cuprum", "habitat", "modelo", "planvital", "provida", "uno"]) {
+      const key = `accountDetail.positionGlance.fundSeries.afpManager.${manager}`;
+      const translate = (k: string, o?: Record<string, string>) => (o ? i18n.t(k, o) : i18n.t(k));
+      expect(i18n.exists(key)).toBe(true);
+      expect(fundSeriesLabel({ kind: "afp", series_key: `afp_${manager}_cuota_a`, manager, fund: "A" }, translate)).toContain("AFP ");
+    }
   });
 
   it("throws on an AFP manager it has no name for", () => {

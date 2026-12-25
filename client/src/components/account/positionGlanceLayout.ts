@@ -73,7 +73,7 @@ export function sparklinePoints(points: readonly { x: number; y: number }[], wid
 }
 
 /** The AFP managers the client has names for (`accountDetail.positionGlance.fundSeries.afpManager`). */
-const AFP_MANAGERS: ReadonlySet<string> = new Set(["uno", "planvital", "modelo"]);
+const AFP_MANAGERS: ReadonlySet<string> = new Set(["uno", "planvital", "modelo", "habitat", "capital", "cuprum", "provida"]);
 
 type Translate = (key: string, options?: Record<string, string>) => string;
 

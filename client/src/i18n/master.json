@@ -6610,7 +6610,11 @@
         "afpManager": {
           "uno": { "en": "AFP UNO", "es": "AFP UNO" },
           "planvital": { "en": "AFP PlanVital", "es": "AFP PlanVital" },
-          "modelo": { "en": "AFP Modelo", "es": "AFP Modelo" }
+          "modelo": { "en": "AFP Modelo", "es": "AFP Modelo" },
+          "habitat": { "en": "AFP Habitat", "es": "AFP Habitat" },
+          "capital": { "en": "AFP Capital", "es": "AFP Capital" },
+          "cuprum": { "en": "AFP Cuprum", "es": "AFP Cuprum" },
+          "provida": { "en": "AFP ProVida", "es": "AFP ProVida" }
         }
       },
       "basket": {

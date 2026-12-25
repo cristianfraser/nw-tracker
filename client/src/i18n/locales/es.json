@@ -2230,7 +2230,11 @@
         "afpManager": {
           "uno": "AFP UNO",
           "planvital": "AFP PlanVital",
-          "modelo": "AFP Modelo"
+          "modelo": "AFP Modelo",
+          "habitat": "AFP Habitat",
+          "capital": "AFP Capital",
+          "cuprum": "AFP Cuprum",
+          "provida": "AFP ProVida"
         }
       },
       "basket": {
