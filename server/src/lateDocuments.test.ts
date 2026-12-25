@@ -1,7 +1,16 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { clearAggregationCache } from "./cacheRegistry.js";
+import { cardStoppedBilling } from "./cards/lifecycle.js";
 import { parseServerConfig } from "./config.js";
 import { db } from "./db.js";
-import type { ImportSyncDocumentCell, ImportSyncDocumentCellState, ImportSyncDocumentCoveragePayload } from "./importSyncDocumentCoverage.js";
+import {
+  buildImportSyncDocumentYears,
+  importSyncColumnEnds,
+  type ImportSyncDocumentCell,
+  type ImportSyncDocumentCellState,
+  type ImportSyncDocumentCoveragePayload,
+} from "./importSyncDocumentCoverage.js";
+import { hasImportSyncDocumentForMonth } from "./importSyncDocumentFilePath.js";
 import type { ImportSyncDocumentAccount } from "./importSyncDocumentTypes.js";
 import {
   LATE_DOCUMENT_TITLE,
@@ -151,6 +160,119 @@ describe("notifyLateDocuments", () => {
     expect(row().resolved_at).toBeNull();
     resolveArrivedDocuments(documentCellStatesByConditionKey(column(acc, ["2026-10"], ["imported"])));
     expect(row().resolved_at).not.toBeNull();
+  });
+});
+
+describe("a card that stopped billing", () => {
+  const KEY = "credit_card_master|santander|vitest-late-stopped";
+  let cardId = 0;
+
+  beforeAll(() => {
+    const bucket = db.prepare(`SELECT id FROM asset_groups WHERE slug IN ('credit_card', 'credit_cards__credit_card') LIMIT 1`).get() as { id: number };
+    cardId = Number(
+      db.prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, 'Vitest · late stopped card', ?, ?)`).run(bucket.id, KEY, KEY).lastInsertRowid
+    );
+    db.prepare(
+      `INSERT INTO credit_card_account_config (account_id, billing_cycle_start_day, billing_cycle_end_day, card_last4, issuer) VALUES (?, 21, 20, '0002', 'santander')`
+    ).run(cardId);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    db.prepare(`DELETE FROM cc_statements WHERE account_id = ?`).run(cardId);
+    db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(cardId);
+    db.prepare(`DELETE FROM late_document_notifications WHERE account_id = ?`).run(cardId);
+    db.prepare(`DELETE FROM app_messages WHERE condition_key LIKE ?`).run(`late-document:${cardId}:%`);
+    clearAggregationCache();
+  });
+  afterAll(() => {
+    db.prepare(`DELETE FROM accounts WHERE id = ?`).run(cardId);
+    clearAggregationCache();
+  });
+
+  function statement(sourcePdf: string, from: string, to: string, currency = "clp"): void {
+    db.prepare(
+      `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, card_last4, currency)
+       VALUES (?, 'A', ?, ?, ?, ?, '0002', ?)`
+    ).run(cardId, sourcePdf, to, from, to, currency);
+  }
+
+  /** The card's columns as the matrix builds them (the statements on file and the rule that ends a column), on a day of 2026-11 or later. */
+  function cardColumn(months: string[], today = "2026-11-10", currencies: (string | undefined)[] = [undefined]): Payload {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${today}T15:00:00Z`));
+    clearAggregationCache();
+    const accounts = currencies.map((c): ImportSyncDocumentAccount => ({
+      account_id: cardId,
+      label: "Vitest · late stopped card",
+      document_kind: "cc_statement",
+      ...(c ? { cc_statement_currency: c } : {}),
+    }));
+    const raw = months.map((ym) =>
+      accounts.map((acc) => ({ imported: hasImportSyncDocumentForMonth(acc, ym), document: null, file_sin_movimientos: false }))
+    );
+    return { months, accounts, cells: buildImportSyncDocumentYears(months, importSyncColumnEnds(accounts, today), raw, today.slice(0, 7)).cells };
+  }
+
+  it("a dormant card expects no month after its last statement, and ends the conditions already open for them", () => {
+    statement("2026-06-24 estado de cuenta tarjeta 0002.pdf", "25/05/2026", "24/06/2026");
+    const months = ["2026-11", "2026-10", "2026-09", "2026-08", "2026-07", "2026-06"];
+    const key = lateDocumentConditionKey({ account_id: cardId, document_kind: "cc_statement", currency: "clp", month: "2026-10" });
+    // Raised before the card read as stopped.
+    notifyLateDocuments(
+      lateDocuments(column({ account_id: cardId, label: "Vitest · late stopped card", document_kind: "cc_statement" }, ["2026-10"], ["missing"]), "2026-11-10")
+    );
+    const payload = cardColumn(months);
+    expect(cardStoppedBilling(cardId)).toBe(true);
+    expect(payload.cells.map((r) => r[0]!.state)).toEqual(["after_last", "after_last", "after_last", "after_last", "after_last", "imported_no_file"]);
+    expect(lateMonths(payload, "2026-11-10")).toEqual([]);
+    expect(resolveArrivedDocuments(documentCellStatesByConditionKey(payload))).toBe(1);
+    const row = db.prepare(`SELECT resolved_at FROM app_messages WHERE condition_key = ?`).get(key) as { resolved_at: string | null };
+    expect(row.resolved_at).not.toBeNull();
+  });
+
+  it("the first month after the last statement is late even when the card reads as stopped, once per currency, and ages out", () => {
+    statement("2026-09-24 estado de cuenta tarjeta 0002.pdf", "25/08/2026", "24/09/2026");
+    statement("2026-09-24 estado de cuenta tarjeta usd 0002.pdf", "25/08/2026", "24/09/2026", "usd");
+    const late = (months: string[], today: string) => {
+      const payload = cardColumn(months, today, ["clp", "usd"]);
+      expect(cardStoppedBilling(cardId)).toBe(true);
+      return { payload, late: lateDocuments(payload, today) };
+    };
+    const first = late(["2026-11", "2026-10", "2026-09"], "2026-11-07");
+    expect(first.late.map((d) => `${d.currency}:${d.month}`)).toEqual(["clp:2026-10", "usd:2026-10"]);
+    expect(notifyLateDocuments(first.late)).toHaveLength(2);
+    // November is never late, and October stays open to the end of the check's window.
+    const last = late(["2027-01", "2026-12", "2026-11", "2026-10", "2026-09"], "2027-01-06");
+    expect(last.late.map((d) => `${d.currency}:${d.month}`)).toEqual(["clp:2026-10", "usd:2026-10"]);
+    expect(resolveArrivedDocuments(documentCellStatesByConditionKey(last.payload))).toBe(0);
+    const after = late(["2027-01", "2026-12", "2026-11", "2026-10", "2026-09"], "2027-01-07");
+    expect(after.late).toEqual([]);
+    expect(resolveArrivedDocuments(documentCellStatesByConditionKey(after.payload))).toBe(2);
+  });
+
+  it("a month closed because the card read as stopped is raised again once the card bills", () => {
+    statement("2026-08-24 estado de cuenta tarjeta 0002.pdf", "25/07/2026", "24/08/2026");
+    const months = ["2026-11", "2026-10", "2026-09", "2026-08"];
+    statement("import:web-paste|open|vitest", "21/10/2026", "20/11/2026");
+    const notify = () => notifyLateDocuments(lateDocuments(cardColumn(months), "2026-11-10")).map((d) => d.month);
+    expect(notify()).toEqual(["2026-10", "2026-09"]);
+    // Paid off: its stored value ends at zero, which reads as stopped.
+    db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, '2026-11-09', 0, 'clp')`).run(cardId);
+    const stopped = cardColumn(months);
+    expect(cardStoppedBilling(cardId)).toBe(true);
+    expect(resolveArrivedDocuments(documentCellStatesByConditionKey(stopped))).toBe(1);
+    expect(notify()).toEqual([]);
+    db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(cardId);
+    expect(notify()).toEqual(["2026-10"]);
+  });
+
+  it("a card that still bills keeps its missed month late", () => {
+    statement("2026-09-24 estado de cuenta tarjeta 0002.pdf", "25/08/2026", "24/09/2026");
+    // October's statement never came; the bank's listing shows November's open bucket.
+    statement("import:web-paste|open|vitest", "21/10/2026", "20/11/2026");
+    const payload = cardColumn(["2026-11", "2026-10", "2026-09"]);
+    expect(cardStoppedBilling(cardId)).toBe(false);
+    expect(lateMonths(payload, "2026-11-10")).toEqual(["2026-10@2026-11-07"]);
   });
 });
 

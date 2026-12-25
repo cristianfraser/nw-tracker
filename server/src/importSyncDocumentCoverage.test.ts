@@ -11,7 +11,7 @@ import {
 import {
   buildImportSyncDocumentCoveragePayload,
   buildImportSyncDocumentYears,
-  importSyncColumnsEndingAtLastDocument,
+  importSyncColumnEnds,
 } from "./importSyncDocumentCoverage.js";
 import {
   CcStatementPdfPathError,
@@ -199,6 +199,7 @@ describe("importSyncDocumentCoverage", () => {
 });
 
 describe("buildImportSyncDocumentYears", () => {
+  const atLast = (month: string) => month;
   /** A cell whose month has `fileName` on disk (null: none). */
   const document = (fileName: string | null): ImportSyncDocumentRef | null =>
     fileName == null
@@ -209,7 +210,7 @@ describe("buildImportSyncDocumentYears", () => {
   it("leaves the months before a column's first document out and adds each year up", () => {
     // Newest first. Column 0 starts in 2030-11; column 1 has a hole in 2031-01 and a file never imported.
     const months = ["2031-02", "2031-01", "2030-12", "2030-11", "2030-10"];
-    const { cells, years } = buildImportSyncDocumentYears(months, [false, false], [
+    const { cells, years } = buildImportSyncDocumentYears(months, [null, null], [
       [cell(false), cell(false, "b-2031-02.pdf")],
       [cell(true, "a-2031-01.pdf"), cell(false)],
       [cell(true), cell(true, "b-2030-12.pdf", true)],
@@ -233,7 +234,7 @@ describe("buildImportSyncDocumentYears", () => {
     // Column 0 has nothing for the current month yet; column 1's statement already arrived.
     const { cells, years } = buildImportSyncDocumentYears(
       ["2031-02", "2031-01"],
-      [false, false],
+      [null, null],
       [
         [cell(false), cell(true, "b-2031-02.pdf")],
         [cell(true, "a-2031-01.pdf"), cell(true, "b-2031-01.pdf")],
@@ -250,7 +251,7 @@ describe("buildImportSyncDocumentYears", () => {
     // January: neither column has its document yet; both have documents in earlier years.
     const { cells, years } = buildImportSyncDocumentYears(
       ["2031-01", "2030-12"],
-      [false, false],
+      [null, null],
       [
         [cell(false), cell(false)],
         [cell(true, "a-2030-12.pdf"), cell(true, "b-2030-12.pdf")],
@@ -271,7 +272,7 @@ describe("buildImportSyncDocumentYears", () => {
   it("reads a cartola with no movements that was never imported as not imported", () => {
     const { cells } = buildImportSyncDocumentYears(
       ["2031-01"],
-      [false],
+      [null],
       [[cell(false, "a-2031-01.pdf", true)]],
       "2031-02"
     );
@@ -279,7 +280,7 @@ describe("buildImportSyncDocumentYears", () => {
   });
 
   it("gives a column with no document at all no counted month", () => {
-    const { cells, years } = buildImportSyncDocumentYears(["2031-01"], [false], [[cell(false)]], "2031-01");
+    const { cells, years } = buildImportSyncDocumentYears(["2031-01"], [null], [[cell(false)]], "2031-01");
     expect(cells[0]![0]!.state).toBe("before_first");
     expect(years).toEqual([{ year: 2031, month_indexes: [0], columns: [null], columns_counted: 0, columns_complete: 0, incomplete_columns: [] }]);
   });
@@ -288,7 +289,7 @@ describe("buildImportSyncDocumentYears", () => {
     // Column 0 (a retired card) has its last document in 2030-11, a hole in 2030-10 and its first in
     // 2030-09; column 1 runs on. Newest first.
     const months = ["2031-02", "2031-01", "2030-12", "2030-11", "2030-10", "2030-09", "2030-08"];
-    const { cells, years } = buildImportSyncDocumentYears(months, [true, false], [
+    const { cells, years } = buildImportSyncDocumentYears(months, [atLast, null], [
       [cell(false), cell(false)],
       [cell(false), cell(true, "b-2031-01.pdf")],
       [cell(false), cell(false)],
@@ -318,7 +319,7 @@ describe("buildImportSyncDocumentYears", () => {
     // whose last document is the month in progress; then one with no document at all.
     const { cells, years } = buildImportSyncDocumentYears(
       ["2031-02", "2031-01", "2030-12"],
-      [true, true, true, true],
+      [atLast, atLast, atLast, atLast],
       [
         [cell(false), cell(false), cell(true, "c-2031-02.pdf"), cell(false)],
         [cell(true, "clp-2031-01.pdf"), cell(false), cell(false), cell(false)],
@@ -342,7 +343,7 @@ describe("buildImportSyncDocumentYears", () => {
   });
 });
 
-describe("importSyncColumnsEndingAtLastDocument", () => {
+describe("importSyncColumnEnds", () => {
   const IMPORT_KEY = "credit_card_master|santander|vitest-coverage-retired";
   let accountId = 0;
 
@@ -368,13 +369,16 @@ describe("importSyncColumnsEndingAtLastDocument", () => {
   it("ends both columns of a card whose config retires it, and no cartola column", () => {
     const card = { account_id: accountId, label: "", document_kind: "cc_statement" as const };
     expect(
-      importSyncColumnsEndingAtLastDocument([
-        { account_id: accountId, label: "", document_kind: "checking_cartola" },
-        { ...card, cc_statement_currency: "clp" },
-        { ...card, cc_statement_currency: "usd" },
-      ])
-    ).toEqual([false, true, true]);
+      importSyncColumnEnds(
+        [
+          { account_id: accountId, label: "", document_kind: "checking_cartola" },
+          { ...card, cc_statement_currency: "clp" },
+          { ...card, cc_statement_currency: "usd" },
+        ],
+        "2031-02-10"
+      ).map((end) => end?.("2031-01") ?? null)
+    ).toEqual([null, "2031-01", "2031-01"]);
     db.prepare(`UPDATE credit_card_account_config SET nav_retired = 0 WHERE account_id = ?`).run(accountId);
-    expect(importSyncColumnsEndingAtLastDocument([card])).toEqual([false]);
+    expect(importSyncColumnEnds([card], "2031-02-10")).toEqual([null]);
   });
 });

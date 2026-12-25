@@ -190,3 +190,9 @@
     grid-column: 1 / -1;
   }
 }
+
+/* No loan in the app: what is missing, one line per statement. */
+.noLoan {
+  display: grid;
+  gap: var(--space-4);
+}

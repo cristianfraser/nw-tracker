@@ -1476,6 +1476,18 @@
   },
   "liabilities": {
     "mortgageGroup": {
+      "noLoan": {
+        "en": "There is no mortgage in the app yet.",
+        "es": "Aún no hay ningún crédito hipotecario en la app."
+      },
+      "noLoanDocumentsWaiting": {
+        "en": "A lender's documents are on file, waiting for their loan. Once the property and its loan exist, the documents fill in what they state.",
+        "es": "Hay documentos de una institución guardados, a la espera de su crédito. Cuando existan la propiedad y su crédito, los documentos completan lo que indican."
+      },
+      "createLoan": {
+        "en": "Create the property and its loan",
+        "es": "Crear la propiedad y su crédito"
+      },
       "paymentsMixedCurrencies": {
         "en": "The loans are in different currencies, so their payments are not one list: each loan's page has its own.",
         "es": "Los créditos están en monedas distintas, así que sus dividendos no forman una lista: cada crédito tiene la suya en su página."

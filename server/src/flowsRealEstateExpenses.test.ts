@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
+import { cachedSidebarNavPayload } from "./sidebarNavChartBuckets.js";
 import {
   buildChartScopes,
   buildRealEstateExpensesPayload,
@@ -280,5 +282,29 @@ describe("buildChartScopes", () => {
         depto__mortgage_extra_amortization: -350_000,
       },
     ]);
+  });
+});
+
+describe("the first tracked place", () => {
+  it("puts the real-estate page and the place in the menu, without a restart, and a later place beside it", () => {
+    db.exec("BEGIN");
+    try {
+      // A new install: no place, so the boot seed made no page.
+      db.prepare(`DELETE FROM expense_accounts`).run();
+      db.prepare(`DELETE FROM portfolio_groups WHERE slug = 'flows_expenses_real_estate'`).run();
+      const placesInMenu = () => {
+        const expenses = cachedSidebarNavPayload().flows?.children.find((n) => n.slug === "flows_expenses");
+        const page = expenses?.children.find((n) => n.route_path === "/flows/expenses/real_estate");
+        return page?.children.map((n) => n.expense_account_slug) ?? null;
+      };
+      expect(placesInMenu()).toBeNull();
+      createRealEstatePlace({ slug: "vitest_nav_a", label: "Vitest nav A" });
+      expect(placesInMenu()).toEqual(["vitest_nav_a"]);
+      createRealEstatePlace({ slug: "vitest_nav_b", label: "Vitest nav B" });
+      expect(placesInMenu()).toEqual(["vitest_nav_a", "vitest_nav_b"]);
+    } finally {
+      db.exec("ROLLBACK");
+      clearAggregationCache();
+    }
   });
 });

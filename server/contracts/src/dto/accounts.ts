@@ -1266,6 +1266,12 @@ export interface LiabilitiesGlanceDto {
 export interface MortgageGroupGlanceDto {
   unit: DisplayUnitCode;
   as_of: string;
+  /**
+   * The app has no mortgage account, so there is nothing to sum (the page says it instead of
+   * drawing zeros); `documents_waiting`: a lender's documents on file wait for the loan
+   * (`mortgageLenderConditions.ts`). Null with any mortgage account.
+   */
+  no_loan: { documents_waiting: boolean } | null;
   /** Σ today's balances. */
   balance: number;
   /**

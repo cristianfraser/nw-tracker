@@ -9,6 +9,7 @@ import type {
   FlowCcExpenseLineSource,
 } from "./flowsExpenses.js";
 import { merchantMatchesExpectation } from "./realEstateExpenseMerchants.js";
+import { ensureRealEstateExpensesNavPage } from "./seedNavTree.js";
 import { dfl2ContribucionesHalvedThroughYear, dfl2ContribucionesHalvingYears } from "./legalParameters.js";
 import {
   billMonthFromSpentOn,
@@ -257,7 +258,7 @@ export function setRealEstatePlaceDfl2(slug: string, input: RealEstatePlaceDfl2I
 
 const PLACE_SLUG_RE = /^[a-z0-9_]+$/;
 
-/** Create a tracked place (a row under the real_estate expense group). */
+/** Create a tracked place (a row under the real_estate expense group) and its entry in the menu. */
 export function createRealEstatePlace(opts: {
   slug: string;
   label: string;
@@ -280,48 +281,52 @@ export function createRealEstatePlace(opts: {
     if (!acc) throw new Error(`unknown property account id ${opts.propertyAccountId}`);
   }
 
-  const group = db
-    .prepare(`SELECT id FROM expense_groups WHERE slug = 'real_estate'`)
-    .get() as { id: number } | undefined;
-  const groupId =
-    group?.id ??
-    Number(
+  const id = db.transaction((): number => {
+    const group = db
+      .prepare(`SELECT id FROM expense_groups WHERE slug = 'real_estate'`)
+      .get() as { id: number } | undefined;
+    const groupId =
+      group?.id ??
+      Number(
+        db
+          .prepare(`INSERT INTO expense_groups (slug, label, sort_order) VALUES ('real_estate', 'Inmuebles', 0)`)
+          .run().lastInsertRowid
+      );
+
+    const dup = db
+      .prepare(`SELECT 1 FROM expense_accounts WHERE group_id = ? AND slug = ?`)
+      .get(groupId, slug);
+    if (dup) throw new Error(`place '${slug}' already exists`);
+
+    const maxSort = db
+      .prepare(`SELECT COALESCE(MAX(sort_order), 0) AS m FROM expense_accounts WHERE group_id = ?`)
+      .get(groupId) as { m: number };
+    const sortOrder = maxSort.m + 10;
+
+    const dfl2 = dfl2Columns(opts.dfl2 ?? { dfl2: false });
+    const placeId = Number(
       db
-        .prepare(`INSERT INTO expense_groups (slug, label, sort_order) VALUES ('real_estate', 'Inmuebles', 0)`)
-        .run().lastInsertRowid
+        .prepare(
+          `INSERT INTO expense_accounts (group_id, slug, label, sort_order, active_from, active_to, property_account_id,
+                                         dfl2, dfl2_built_m2, dfl2_reception_year)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          groupId,
+          slug,
+          label,
+          sortOrder,
+          opts.activeFrom || null,
+          opts.activeTo || null,
+          opts.propertyAccountId ?? null,
+          dfl2.dfl2,
+          dfl2.m2,
+          dfl2.year
+        ).lastInsertRowid
     );
-
-  const dup = db
-    .prepare(`SELECT 1 FROM expense_accounts WHERE group_id = ? AND slug = ?`)
-    .get(groupId, slug);
-  if (dup) throw new Error(`place '${slug}' already exists`);
-
-  const maxSort = db
-    .prepare(`SELECT COALESCE(MAX(sort_order), 0) AS m FROM expense_accounts WHERE group_id = ?`)
-    .get(groupId) as { m: number };
-  const sortOrder = maxSort.m + 10;
-
-  const dfl2 = dfl2Columns(opts.dfl2 ?? { dfl2: false });
-  const id = Number(
-    db
-      .prepare(
-        `INSERT INTO expense_accounts (group_id, slug, label, sort_order, active_from, active_to, property_account_id,
-                                       dfl2, dfl2_built_m2, dfl2_reception_year)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        groupId,
-        slug,
-        label,
-        sortOrder,
-        opts.activeFrom || null,
-        opts.activeTo || null,
-        opts.propertyAccountId ?? null,
-        dfl2.dfl2,
-        dfl2.m2,
-        dfl2.year
-      ).lastInsertRowid
-  );
+    ensureRealEstateExpensesNavPage();
+    return placeId;
+  })();
   return placeToDto(listRealEstatePlaces().find((p) => p.id === id)!);
 }
 
