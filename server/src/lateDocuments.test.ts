@@ -5,7 +5,7 @@ import { parseServerConfig } from "./config.js";
 import { db } from "./db.js";
 import {
   buildImportSyncDocumentYears,
-  importSyncColumnsEndingAtLastDocument,
+  importSyncColumnEnds,
   type ImportSyncDocumentCell,
   type ImportSyncDocumentCellState,
   type ImportSyncDocumentCoveragePayload,
@@ -179,6 +179,7 @@ describe("a card that stopped billing", () => {
   afterEach(() => {
     vi.useRealTimers();
     db.prepare(`DELETE FROM cc_statements WHERE account_id = ?`).run(cardId);
+    db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(cardId);
     db.prepare(`DELETE FROM late_document_notifications WHERE account_id = ?`).run(cardId);
     db.prepare(`DELETE FROM app_messages WHERE condition_key LIKE ?`).run(`late-document:${cardId}:%`);
     clearAggregationCache();
@@ -188,24 +189,31 @@ describe("a card that stopped billing", () => {
     clearAggregationCache();
   });
 
-  function statement(sourcePdf: string, from: string, to: string): void {
+  function statement(sourcePdf: string, from: string, to: string, currency = "clp"): void {
     db.prepare(
       `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to, card_last4, currency)
-       VALUES (?, 'A', ?, ?, ?, ?, '0002', 'clp')`
-    ).run(cardId, sourcePdf, to, from, to);
+       VALUES (?, 'A', ?, ?, ?, ?, '0002', ?)`
+    ).run(cardId, sourcePdf, to, from, to, currency);
   }
 
-  /** The card's column as the matrix builds it (the statements on file and the rule that ends a column), on 2026-11-10. */
-  function cardColumn(months: string[]): Payload {
+  /** The card's columns as the matrix builds them (the statements on file and the rule that ends a column), on a day of 2026-11 or later. */
+  function cardColumn(months: string[], today = "2026-11-10", currencies: (string | undefined)[] = [undefined]): Payload {
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-11-10T15:00:00Z"));
+    vi.setSystemTime(new Date(`${today}T15:00:00Z`));
     clearAggregationCache();
-    const acc: ImportSyncDocumentAccount = { account_id: cardId, label: "Vitest · late stopped card", document_kind: "cc_statement" };
-    const raw = months.map((ym) => [{ imported: hasImportSyncDocumentForMonth(acc, ym), document: null, file_sin_movimientos: false }]);
-    return { months, accounts: [acc], cells: buildImportSyncDocumentYears(months, importSyncColumnsEndingAtLastDocument([acc]), raw, "2026-11").cells };
+    const accounts = currencies.map((c): ImportSyncDocumentAccount => ({
+      account_id: cardId,
+      label: "Vitest · late stopped card",
+      document_kind: "cc_statement",
+      ...(c ? { cc_statement_currency: c } : {}),
+    }));
+    const raw = months.map((ym) =>
+      accounts.map((acc) => ({ imported: hasImportSyncDocumentForMonth(acc, ym), document: null, file_sin_movimientos: false }))
+    );
+    return { months, accounts, cells: buildImportSyncDocumentYears(months, importSyncColumnEnds(accounts, today), raw, today.slice(0, 7)).cells };
   }
 
-  it("expects no month after its last statement, and ends the conditions already open for them", () => {
+  it("a dormant card expects no month after its last statement, and ends the conditions already open for them", () => {
     statement("2026-06-24 estado de cuenta tarjeta 0002.pdf", "25/05/2026", "24/06/2026");
     const months = ["2026-11", "2026-10", "2026-09", "2026-08", "2026-07", "2026-06"];
     const key = lateDocumentConditionKey({ account_id: cardId, document_kind: "cc_statement", currency: "clp", month: "2026-10" });
@@ -220,6 +228,42 @@ describe("a card that stopped billing", () => {
     expect(resolveArrivedDocuments(documentCellStatesByConditionKey(payload))).toBe(1);
     const row = db.prepare(`SELECT resolved_at FROM app_messages WHERE condition_key = ?`).get(key) as { resolved_at: string | null };
     expect(row.resolved_at).not.toBeNull();
+  });
+
+  it("the first month after the last statement is late even when the card reads as stopped, once per currency, and ages out", () => {
+    statement("2026-09-24 estado de cuenta tarjeta 0002.pdf", "25/08/2026", "24/09/2026");
+    statement("2026-09-24 estado de cuenta tarjeta usd 0002.pdf", "25/08/2026", "24/09/2026", "usd");
+    const late = (months: string[], today: string) => {
+      const payload = cardColumn(months, today, ["clp", "usd"]);
+      expect(cardStoppedBilling(cardId)).toBe(true);
+      return { payload, late: lateDocuments(payload, today) };
+    };
+    const first = late(["2026-11", "2026-10", "2026-09"], "2026-11-07");
+    expect(first.late.map((d) => `${d.currency}:${d.month}`)).toEqual(["clp:2026-10", "usd:2026-10"]);
+    expect(notifyLateDocuments(first.late)).toHaveLength(2);
+    // November is never late, and October stays open to the end of the check's window.
+    const last = late(["2027-01", "2026-12", "2026-11", "2026-10", "2026-09"], "2027-01-06");
+    expect(last.late.map((d) => `${d.currency}:${d.month}`)).toEqual(["clp:2026-10", "usd:2026-10"]);
+    expect(resolveArrivedDocuments(documentCellStatesByConditionKey(last.payload))).toBe(0);
+    const after = late(["2027-01", "2026-12", "2026-11", "2026-10", "2026-09"], "2027-01-07");
+    expect(after.late).toEqual([]);
+    expect(resolveArrivedDocuments(documentCellStatesByConditionKey(after.payload))).toBe(2);
+  });
+
+  it("a month closed because the card read as stopped is raised again once the card bills", () => {
+    statement("2026-08-24 estado de cuenta tarjeta 0002.pdf", "25/07/2026", "24/08/2026");
+    const months = ["2026-11", "2026-10", "2026-09", "2026-08"];
+    statement("import:web-paste|open|vitest", "21/10/2026", "20/11/2026");
+    const notify = () => notifyLateDocuments(lateDocuments(cardColumn(months), "2026-11-10")).map((d) => d.month);
+    expect(notify()).toEqual(["2026-10", "2026-09"]);
+    // Paid off: its stored value ends at zero, which reads as stopped.
+    db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, '2026-11-09', 0, 'clp')`).run(cardId);
+    const stopped = cardColumn(months);
+    expect(cardStoppedBilling(cardId)).toBe(true);
+    expect(resolveArrivedDocuments(documentCellStatesByConditionKey(stopped))).toBe(1);
+    expect(notify()).toEqual([]);
+    db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(cardId);
+    expect(notify()).toEqual(["2026-10"]);
   });
 
   it("a card that still bills keeps its missed month late", () => {

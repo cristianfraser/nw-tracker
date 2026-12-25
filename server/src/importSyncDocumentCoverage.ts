@@ -10,6 +10,7 @@ import { importSyncCartolaSinMovimientosForMonth } from "./importSyncCartolaSinM
 import { listImportSyncDocumentAccounts } from "./importSyncDocumentAccounts.js";
 import { importSyncDocumentPathsByMonth, importSyncDocumentRef } from "./importSyncDocumentFile.js";
 import { cardNavRetired, cardStoppedBilling } from "./cards/lifecycle.js";
+import { documentLateIsRecent } from "./documentLateDays.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
 
 import type { ImportSyncDocumentAccount } from "./importSyncDocumentTypes.js";
@@ -25,7 +26,7 @@ export type {
 /**
  * What a month's cell shows, decided here so the page only picks a mark: a month before the
  * column's first document is `before_first` (drawn empty, counted nowhere); on a column that ends
- * at its last document (a card retired or that stopped billing), a month after that document is `after_last`, the same;
+ * (a card retired or that stopped billing, `importSyncColumnEnds`), a month after its last expected one is `after_last`, the same;
  * and the month in progress with no document yet is `not_due` (its cartola or statement cannot
  * exist before the month ends or the card closes), counted nowhere either.
  */
@@ -62,7 +63,7 @@ export type ImportSyncDocumentYear = {
   month_indexes: number[];
   /**
    * Per column of `accounts`; null = the column has no document by this year, or (a column that
-   * ends at its last document) none from this year on.
+   * ends) none from this year on.
    */
   columns: (ImportSyncDocumentYearColumn | null)[];
   /**
@@ -108,19 +109,22 @@ function outsideColumn(state: ImportSyncDocumentCellState): boolean {
   return state === "before_first" || state === "after_last";
 }
 
+/** The last month a column that ends expects a document of, given the month of its last document; null: it runs on. */
+export type ImportSyncColumnEnd = ((lastDocumentMonth: string) => string) | null;
+
 /**
- * Marks the months before each column's first document, the months after the last document of
- * a column that ends there (`endsAtLastDocument[col]`, one per column), and the month in progress
- * (`currentYm`) while it has no document, and adds the rest up by year. A column that ends at its
- * last document and has none at all reads like any column with none (every month `before_first`).
+ * Marks the months before each column's first document, the months after the last one a column that
+ * ends expects (`columnEnds[col]`, one per column), and the month in progress (`currentYm`) while it
+ * has no document, and adds the rest up by year. A column that ends and has no document at all reads
+ * like any column with none (every month `before_first`).
  */
 export function buildImportSyncDocumentYears(
   months: string[],
-  endsAtLastDocument: readonly boolean[],
+  columnEnds: readonly ImportSyncColumnEnd[],
   rawCells: RawImportSyncDocumentCell[][],
   currentYm: string
 ): { cells: ImportSyncDocumentCell[][]; years: ImportSyncDocumentYear[] } {
-  const columnCount = endsAtLastDocument.length;
+  const columnCount = columnEnds.length;
   rawCells.forEach((row, rowIdx) => {
     if (row.length !== columnCount) {
       throw new Error(`import-sync coverage: month ${months[rowIdx]} has ${row.length} cells for ${columnCount} columns`);
@@ -136,15 +140,15 @@ export function buildImportSyncDocumentYears(
     for (let row = months.length - 1; row >= 0; row -= 1) if (holdsDocument(row, col)) return row;
     return -1;
   });
-  const lastRow = Array.from({ length: columnCount }, (_, col) => {
-    if (!endsAtLastDocument[col]) return -1;
-    for (let row = 0; row < months.length; row += 1) if (holdsDocument(row, col)) return row;
-    return -1;
+  const lastExpected = columnEnds.map((end, col) => {
+    const lastDocumentMonth = end && months.find((_, row) => holdsDocument(row, col));
+    return end && lastDocumentMonth ? end(lastDocumentMonth) : null;
   });
   const cells = rawCells.map((row, rowIdx) =>
     row.map((c, col): ImportSyncDocumentCell => {
       if (rowIdx > firstRow[col]!) return { ...c, state: "before_first" };
-      if (rowIdx < lastRow[col]!) return { ...c, state: "after_last" };
+      const last = lastExpected[col] ?? null;
+      if (last != null && ymCompare(months[rowIdx]!, last) > 0) return { ...c, state: "after_last" };
       const state = cellState(c);
       return { ...c, state: state === "missing" && months[rowIdx] === currentYm ? "not_due" : state };
     })
@@ -176,15 +180,22 @@ export function buildImportSyncDocumentYears(
 }
 
 /**
- * Per column, whether it ends at its last document: a card retired by its config (`cardNavRetired`)
- * or that stopped billing (`cardStoppedBilling`) gets no statement after it, so each of its columns
- * (CLP and USD alike) stops at its own last document; a cartola column and any other card's run to
- * the month in progress.
+ * Per column, where it ends. A card retired by its config (`cardNavRetired`): each of its columns
+ * (CLP and USD alike) at its own last document. A card that stopped billing (`cardStoppedBilling`):
+ * one month later while that month can still be reported late, since a card whose first statement
+ * goes missing reads as stopped before that statement is due; then at its last document too. A
+ * cartola column and any other card's run to the month in progress.
  */
-export function importSyncColumnsEndingAtLastDocument(accounts: readonly ImportSyncDocumentAccount[]): boolean[] {
-  return accounts.map(
-    (acc) => acc.document_kind === "cc_statement" && (cardNavRetired(acc.account_id) || cardStoppedBilling(acc.account_id))
-  );
+export function importSyncColumnEnds(accounts: readonly ImportSyncDocumentAccount[], todayYmd: string): ImportSyncColumnEnd[] {
+  return accounts.map((acc) => {
+    if (acc.document_kind !== "cc_statement") return null;
+    if (cardNavRetired(acc.account_id)) return (last) => last;
+    if (!cardStoppedBilling(acc.account_id)) return null;
+    return (last) => {
+      const next = addCalendarMonths(last, 1);
+      return documentLateIsRecent(acc.document_kind, next, todayYmd) ? next : last;
+    };
+  });
 }
 
 function buildMonthRangeDesc(currentYm: string, earliestYm: string | null): string[] {
@@ -214,7 +225,8 @@ export function buildImportSyncDocumentCoveragePayload(
     assertAllCcStatementPdfsResolvable();
   }
   const accounts = listImportSyncDocumentAccounts();
-  const currentYm = monthKeyFromYmd(chileCalendarTodayYmd());
+  const todayYmd = chileCalendarTodayYmd();
+  const currentYm = monthKeyFromYmd(todayYmd);
 
   let earliestYm: string | null = null;
   const byAccount = accounts.map((acc) => {
@@ -249,7 +261,7 @@ export function buildImportSyncDocumentCoveragePayload(
 
   const { cells, years } = buildImportSyncDocumentYears(
     monthList,
-    importSyncColumnsEndingAtLastDocument(accounts),
+    importSyncColumnEnds(accounts, todayYmd),
     rawCells,
     currentYm
   );

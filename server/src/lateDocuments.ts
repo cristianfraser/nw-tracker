@@ -1,8 +1,8 @@
 import { nextDailyRunAtMs } from "./dailySlot.js";
 import { HOME_CURRENCY, isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
-import { documentLateOn } from "./documentLateDays.js";
+import { documentLateIsRecent, documentLateOn } from "./documentLateDays.js";
 import { insertAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
-import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { serverConfig } from "./config.js";
 import { db } from "./db.js";
 import {
@@ -24,8 +24,6 @@ import type { ImportSyncDocumentAccount, ImportSyncDocumentKind } from "./import
  */
 
 export { documentLateOn } from "./documentLateDays.js";
-/** Only months that went late this recently notify: old holes in the history stay quiet. */
-export const LATE_DOCUMENT_RECENT_DAYS = 60;
 
 export const LATE_DOCUMENT_TITLE = "Document not received";
 export const LATE_DOCUMENT_CHECK_FAILED_TITLE = "Document check failed";
@@ -71,7 +69,7 @@ export function lateDocumentColumnKey(acc: ImportSyncDocumentAccount): LateDocum
 
 /**
  * The (column, month) pairs late on `todayYmd`: state `missing`, late day reached, and that day at
- * most {@link LATE_DOCUMENT_RECENT_DAYS} back. Every other state (`not_due`, `before_first`,
+ * most `LATE_DOCUMENT_RECENT_DAYS` back. Every other state (`not_due`, `before_first`,
  * `after_last`, a file not imported, an import without its file) is never late. Column order, then
  * newest month first.
  */
@@ -79,7 +77,6 @@ export function lateDocuments(
   payload: Pick<ImportSyncDocumentCoveragePayload, "months" | "accounts" | "cells">,
   todayYmd: string
 ): LateDocument[] {
-  const oldestLateOn = chileCalendarAddDays(todayYmd, -LATE_DOCUMENT_RECENT_DAYS);
   const out: LateDocument[] = [];
   payload.accounts.forEach((acc, col) => {
     payload.months.forEach((month, row) => {
@@ -87,7 +84,7 @@ export function lateDocuments(
       if (!cell) throw new Error(`late documents: no cell for month ${month}, column ${col}`);
       if (cell.state !== "missing") return;
       const lateOn = documentLateOn(acc.document_kind, month);
-      if (lateOn > todayYmd || lateOn < oldestLateOn) return;
+      if (lateOn > todayYmd || !documentLateIsRecent(acc.document_kind, month, todayYmd)) return;
       out.push({ ...lateDocumentColumnKey(acc), month, late_on: lateOn, label: acc.label });
     });
   });
@@ -113,13 +110,21 @@ export function documentCellStatesByConditionKey(
  * Resolves the open «Document not received» notifications whose cell the matrix still shows and
  * no longer as `missing`. A key whose column or month the matrix no longer has (a card that left
  * the masters, another cartola account) stays open: nothing says the document arrived, and the
- * user resolves it by hand (`POST /api/messages/resolve`).
+ * user resolves it by hand (`POST /api/messages/resolve`). A month resolved because its card's
+ * column ended before it (`after_last`) is forgotten too: the document never came, so it is raised
+ * again if the card turns out to still bill.
  */
 export function resolveArrivedDocuments(cells: ReadonlyMap<string, ImportSyncDocumentCellState>): number {
+  const forget = db.prepare(
+    `DELETE FROM late_document_notifications
+     WHERE @key = '${LATE_DOCUMENT_KEY_PREFIX}' || account_id || ':' || document_kind || ':' || currency || ':' || month`
+  );
   let resolved = 0;
   for (const key of openAppMessageKeys(LATE_DOCUMENT_KEY_PREFIX)) {
     const state = cells.get(key);
-    if (state != null && state !== "missing") resolved += resolveAppMessages(key);
+    if (state == null || state === "missing") continue;
+    resolved += resolveAppMessages(key);
+    if (state === "after_last") forget.run({ key });
   }
   return resolved;
 }
