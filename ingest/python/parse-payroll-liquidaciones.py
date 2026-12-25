@@ -54,6 +54,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from statement_values import parse_clp_amount as parse_clp_amount_printed  # noqa: E402
+from pdf_files import pdf_files  # noqa: E402
 
 
 def parser_version_hash() -> str:
@@ -602,7 +603,7 @@ def is_copy_path(path: Path) -> bool:
 def list_pdf_paths() -> List[Path]:
     if not LIQUIDACIONES_DIR.is_dir():
         raise RuntimeError(f"liquidaciones dir not found: {LIQUIDACIONES_DIR}")
-    return sorted(p for p in LIQUIDACIONES_DIR.rglob("*.pdf") if not is_copy_path(p))
+    return [p for p in pdf_files(LIQUIDACIONES_DIR, recursive=True) if not is_copy_path(p)]
 
 
 def copy_paths_for(payslip: Path) -> List[Path]:
@@ -616,7 +617,7 @@ def copy_paths_for(payslip: Path) -> List[Path]:
 def orphan_copy_paths() -> List[Path]:
     """Copies whose payslip is not on file (a writer always keeps the payslip with its first copy)."""
     orphans = []
-    for p in sorted(LIQUIDACIONES_DIR.rglob("*.pdf")):
+    for p in pdf_files(LIQUIDACIONES_DIR, recursive=True):
         if not is_copy_path(p):
             continue
         payslip = p.parent.parent / f"{p.name.split('.', 1)[0]}.pdf"

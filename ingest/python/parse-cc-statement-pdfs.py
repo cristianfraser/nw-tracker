@@ -73,6 +73,7 @@ from cc_pdf_qpdf import (  # noqa: E402
     qpdf_available,
 )
 import cc_cards  # noqa: E402
+from pdf_files import pdf_files  # noqa: E402
 # One list of section-3 charge merchants for the parse (which lines are section-3 rows) and the
 # reconcile (which section a line sums into) — see cc_statement_line_rules.py.
 from cc_statement_line_rules import RE_CLP_SECTION3_CHARGE, RE_PRINTED_PAYMENT_PREFIX, is_printed_payment  # noqa: E402
@@ -3211,7 +3212,7 @@ def discover_pdf_jobs(pdfs_dir: Path, issuer: Optional[str] = None) -> List[Tupl
     jobs: List[Tuple[str, Path]] = []
     if not pdfs_dir.is_dir():
         return jobs
-    for entry in sorted(pdfs_dir.rglob("*.pdf")):
+    for entry in pdf_files(pdfs_dir, recursive=True):
         # Quarantined by folder: unreadable scans, and readable statements whose parse does not
         # reconcile against the printed header (see credit-card-statements/pending-review/).
         if is_excluded_cc_pdf_path(entry):

@@ -54,10 +54,9 @@ describe("the checking cartola reader's lists", () => {
     expect(readCheckingCartolas({ dir, pdf: false, skipPdfParse: true, onlyXlsx: [] })).toEqual({ statements: [], unreadable: [], accountNumbers: new Map() });
     expect(readCheckingCartolas({ dir, pdf: false, skipPdfParse: true }).unreadable.map((u) => u.document)).toEqual(["cartola cuenta corriente 2026-10.xlsx"]);
   });
-  it("an organizer that left a PDF unplaced defers its failure; one that died without its manifest stops the pipeline", () => {
-    expect(organizeStepOutcome(0, true, [])).toBe("ok");
-    expect(organizeStepOutcome(1, true, ["TERMS.pdf: no rule places it"])).toBe("defer");
-    expect(organizeStepOutcome(1, false, [])).toBe("exit");
-    expect(organizeStepOutcome(1, true, [])).toBe("exit");
+  it("an organizer that passes is ok whatever it left unplaced; one that fails defers with its manifest and stops the pipeline without it", () => {
+    expect(organizeStepOutcome(0, true)).toBe("ok");
+    expect(organizeStepOutcome(1, true)).toBe("defer");
+    expect(organizeStepOutcome(1, false)).toBe("exit");
   });
 });

@@ -1,3 +1,4 @@
+import { isPdfFileName } from "nw-tracker-contracts/formats/pdfFileName";
 // A replaced month read in other text carries its categories and names (registers the hook).
 import "./checkingRestatementCarry.js";
 import { describeRestatementCarry, restatementCarryIsEmpty } from "./checkingRestatementHook.js";
@@ -35,7 +36,7 @@ import { movementWrite } from "./movementWrites.js";
 
 /** The import log names a PDF statement `pdf:<file>`, as the cartola import always has. */
 function logLabel(document: string): string {
-  return document.toLowerCase().endsWith(".pdf") ? `pdf:${document}` : document;
+  return isPdfFileName(document) ? `pdf:${document}` : document;
 }
 
 export function parsedCartolaFromStatement(statement: BankAccountStatement): ParsedCheckingCartola {

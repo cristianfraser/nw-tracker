@@ -20,6 +20,7 @@ export type CheckingCartolaStepInput = {
 };
 
 import fs from "node:fs";
+import { isPdfFileName } from "nw-tracker-contracts/formats/pdfFileName";
 
 /** A script of `ingest/package.json` and the arguments after it: what the pipeline runs as a step. */
 export type IngestScriptStep = { script: string; args: string[] };
@@ -67,12 +68,12 @@ export function cuentaVistaCartolaStep(o: CuentaVistaCartolaStepInput): IngestSc
 }
 
 /**
- * Whether the inbox holds a PDF the organizer would read (it reads `inbox/*.pdf`; matched here
- * whatever the case, so a doubt runs it). None: the organizer would file nothing and write an empty
- * manifest, so the pipeline skips it.
+ * Whether the inbox holds a PDF the organizer would read (`pdf_files.py`: a name ending in `.pdf`
+ * in any case). None: the organizer would file nothing and write an empty manifest, so the pipeline
+ * skips it.
  */
 export function inboxHoldsPdf(inboxDir: string): boolean {
-  return fs.existsSync(inboxDir) && fs.readdirSync(inboxDir).some((name) => /\.pdf$/i.test(name));
+  return fs.existsSync(inboxDir) && fs.readdirSync(inboxDir).some(isPdfFileName);
 }
 
 /** A step whose failure is reported at the end, not by stopping the pipeline: the first non-zero code is kept. */
@@ -82,12 +83,12 @@ export function deferStepFailure(deferred: number, code: number): number {
 
 /**
  * What the pipeline does after the inbox organizer: `exit` when it failed without writing its
- * manifest (a crash: nothing is known about what it filed), or failed with no error to report;
- * `defer` when it left PDFs unplaced (its manifest's `errors`): they are the step's problems, the
- * files stay in the inbox and fail the step every run, and the pipeline goes on with what was
- * filed; `ok` otherwise.
+ * manifest (a crash: nothing is known about what it filed); `defer` when it failed with one (an
+ * error that is no file left in the inbox): the step fails at the end and the pipeline goes on with
+ * what was filed; `ok` otherwise — a PDF left unplaced does not fail it (the organizer exits 0),
+ * it is a condition of its own (`unplacedPdfNotices`).
  */
-export function organizeStepOutcome(code: number, manifestWritten: boolean, errors: readonly string[]): "ok" | "defer" | "exit" {
-  if (code !== 0 && (!manifestWritten || errors.length === 0)) return "exit";
-  return errors.length > 0 ? "defer" : "ok";
+export function organizeStepOutcome(code: number, manifestWritten: boolean): "ok" | "defer" | "exit" {
+  if (code === 0) return "ok";
+  return manifestWritten ? "defer" : "exit";
 }

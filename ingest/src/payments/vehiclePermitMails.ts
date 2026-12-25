@@ -21,6 +21,7 @@
  * The output carries no RUT, name or address. A mail from another sender, another subject or with no
  * PDF decodes to null; a permit mail whose PDF does not read as described throws.
  */
+import { isPdfFileName } from "nw-tracker-contracts/formats/pdfFileName";
 import { parseChileanNumber } from "nw-tracker-contracts";
 import type { ProcessorReceipt } from "nw-tracker-contracts";
 import type { ArchivedMail } from "../email/mailFetcher.js";
@@ -205,7 +206,7 @@ function readPermit(text: string, mail: ArchivedMail): VehiclePermitReceipt {
 export function decodeMaipuVehiclePermit(mail: ArchivedMail): VehiclePermitReceipt | null {
   if (senderAddress(mail.from) !== MAIPU_PERMIT_SENDER) return null;
   if (!/permiso de circulacion/.test(fold(mail.subject))) return null;
-  const pdfs = (mail.attachments ?? []).filter((a) => /\.pdf$/i.test(a.filename));
+  const pdfs = (mail.attachments ?? []).filter((a) => isPdfFileName(a.filename));
   if (pdfs.length === 0) return null;
   if (pdfs.length > 1) fail(mail, `${pdfs.length} PDFs, expected one permit`);
   return readPermit(pdfs[0]!.text, mail);
@@ -244,7 +245,7 @@ export const VEHICLE_PERMIT_PROCESSORS: readonly PaymentProcessor[] = [
     slug: "municipalidad_maipu",
     from: MAIPU_PERMIT_SENDER,
     wantSubject: (s) => /permiso de circulaci/i.test(s.normalize("NFD").replace(/[̀-ͯ]/g, "")),
-    pdfAttachment: (filename) => /\.pdf$/i.test(filename),
+    pdfAttachment: isPdfFileName,
     decode: maipuVehiclePermitReceipt,
   },
 ];

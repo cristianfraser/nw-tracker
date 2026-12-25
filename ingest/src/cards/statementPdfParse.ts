@@ -1,3 +1,4 @@
+import { isPdfFileName } from "nw-tracker-contracts/formats/pdfFileName";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -30,7 +31,7 @@ export async function parseCardStatementPdf(
   if (!issuer) throw new Error("a card statement PDF is parsed for its account's issuer, and the request names none");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-cc-pdf-"));
   try {
-    const name = path.basename(filename).toLowerCase().endsWith(".pdf") ? path.basename(filename) : `${path.basename(filename)}.pdf`;
+    const name = isPdfFileName(path.basename(filename)) ? path.basename(filename) : `${path.basename(filename)}.pdf`;
     fs.writeFileSync(path.join(dir, name), content);
     const outCsv = path.join(dir, "parsed.csv");
     const { code, output } = await new Promise<{ code: number; output: string }>((resolve) => {

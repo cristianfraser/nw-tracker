@@ -33,6 +33,7 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from cartola_text import cartola_text
+from pdf_files import pdf_files
 from cartola_pdf_kind import (
     account_digits,
     is_checking_cartola_text,
@@ -525,7 +526,7 @@ def main() -> int:
     reparse = cartola_reparse_names(sys.argv)
     pdfs_dir = resolve_pdfs_dir()
     out_path = resolve_output_json()
-    all_pdfs = sorted(pdfs_dir.glob("*.pdf")) if pdfs_dir.is_dir() else []
+    all_pdfs = pdf_files(pdfs_dir) if pdfs_dir.is_dir() else []
     if only is not None:
         pdfs = [p for p in all_pdfs if p.name in only]
         missing = sorted(only - {p.name for p in pdfs})

@@ -2,6 +2,7 @@
  * Mail bodies and attachments as the fetchers read them: decoding a MIME body to its text,
  * finding the body and PDF parts in a message's structure, naming what is saved.
  */
+import { isPdfFileName } from "nw-tracker-contracts/formats/pdfFileName";
 import path from "node:path";
 import type { MessageStructureObject } from "imapflow";
 
@@ -98,7 +99,7 @@ export function attachmentsFromStructure(node: MessageStructureObject | undefine
 export function safeAttachmentName(filename: string, fallback: string): string {
   const base = path.basename(String(filename ?? "").replace(/\\/g, "/")).trim();
   const cleaned = base.replace(/[^A-Za-z0-9 ._-]/g, "_");
-  if (!cleaned || cleaned.startsWith(".") || !cleaned.toLowerCase().endsWith(".pdf")) return fallback;
+  if (!cleaned || cleaned.startsWith(".") || !isPdfFileName(cleaned)) return fallback;
   return cleaned;
 }
 

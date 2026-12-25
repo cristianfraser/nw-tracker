@@ -23,6 +23,7 @@
  * reported as an unavailable balance, never as zero. Exit status: non-zero when the sign-in, a
  * document or the server fails.
  */
+import { isPdfFileName } from "nw-tracker-contracts/formats/pdfFileName";
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright-core";
@@ -152,7 +153,7 @@ async function downloadCertificatePdf(page: Page): Promise<Buffer> {
         return (w.__nwInlineDownloads ?? []).splice(0);
       })
       .catch(() => [] as { name: string; href: string }[]);
-    const pdf = entries.find((e) => e.href.startsWith("data:application/pdf") || /\.pdf$/i.test(e.name));
+    const pdf = entries.find((e) => e.href.startsWith("data:application/pdf") || isPdfFileName(e.name));
     if (pdf) {
       const bytes = decodeDataUrl(pdf.href);
       if (bytes.subarray(0, 5).toString("latin1") !== "%PDF-") throw new Error(`AFC: the page-built file «${pdf.name}» is not a PDF`);

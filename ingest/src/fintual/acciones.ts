@@ -2,6 +2,7 @@
  * Fintual «Acciones» PDFs staged by `fetch:fintual-docs` under `cfraser/fintual-acciones/`
  * (`cartolas/`, `certificados/`) → one `broker.dividend_statement` per document.
  */
+import { isPdfFileName } from "nw-tracker-contracts/formats/pdfFileName";
 import fs from "node:fs";
 import path from "node:path";
 import type { BrokerDividendStatementPayload } from "nw-tracker-contracts";
@@ -18,7 +19,7 @@ export function listFintualAccionesFiles(root = resolveFintualAccionesDir()): { 
     if (!fs.existsSync(dir)) return [];
     return fs
       .readdirSync(dir)
-      .filter((n) => n.toLowerCase().endsWith(".pdf"))
+      .filter(isPdfFileName)
       .sort()
       .map((n) => path.join(dir, n));
   };
