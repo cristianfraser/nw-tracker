@@ -16,7 +16,7 @@ import { db } from "./db.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
 import { receiveIngest } from "./ingestHandlers.js";
-import { addLoanPrepayment, answerCapitalProposal, answerLoanCapitalSuggestion, changeRecordedPrepayment, changeWaitingPrepayment, loanCapitalPayments, settleLoanPrepayment, unlinkLoanCapitalDebit } from "./loanCapitalPaymentsPayload.js";
+import { addLoanPrepayment, answerCapitalProposal, answerLenderCredit, answerLoanCapitalSuggestion, changeRecordedPrepayment, changeWaitingPrepayment, loanCapitalPayments, settleLoanPrepayment, unlinkLoanCapitalDebit } from "./loanCapitalPaymentsPayload.js";
 import { bankLines } from "./loanCuotaLinksPayload.js";
 import { buildMortgageCompleteness, setLoanFields } from "./mortgageCompleteness.js";
 import { mortgageFillStoppedConditionKey } from "./mortgageLenderConditions.js";
@@ -307,6 +307,36 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
     forgetRolledBackSavepoint();
     clearAggregationCache();
     expect(ledger(loan).at(-1)).toEqual(["4", 1842]);
+  });
+
+  it("gives the documents back when a person says their credit is not the loan's, and takes them again on a yes", () => {
+    send(portal(6, LENT - 60));
+    const loan = property();
+    const full = ledger(loan);
+    expect(full).toHaveLength(7);
+    const credit = { lender: "metlife", credit_number: CREDIT };
+    expect(buildMortgageCompleteness().entries[0]).toMatchObject({ credit, refused_credits: [] });
+    const own = () => {
+      syncExpenseLinksNow();
+      return openAppMessageKeys("mortgage-lender-waiting:").length;
+    };
+    answerLenderCredit(loan, { ...credit, is_the_loans: false });
+    clearAggregationCache();
+    expect(ledger(loan)).toEqual([["pie", 2000]]);
+    expect([waiting(), own()]).toEqual([1, 1]);
+    for (const table of ["loan_field_statements", "mortgage_lender_quotes", "mortgage_lender_balance_reads", "loan_lender_credits"]) {
+      expect(db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE loan_account_id = ?`).get(loan)).toEqual({ n: 0 });
+    }
+    // Its figures still fit, and never name the loan again by themselves.
+    send({ ...portal(6, LENT - 60), read_at: "1995-06-21T10:00:00-03:00" });
+    expect(ledger(loan)).toEqual([["pie", 2000]]);
+    expect(buildMortgageCompleteness().entries[0]).toMatchObject({ credit: null, refused_credits: [credit] });
+    answerLenderCredit(loan, { ...credit, is_the_loans: true });
+    clearAggregationCache();
+    expect(ledger(loan)).toEqual(full);
+    expect([waiting(), own()]).toEqual([0, 0]);
+    expect(() => answerLenderCredit(loan, { ...credit, is_the_loans: true })).toThrow("matched since");
+    forgetRolledBackSavepoint();
   });
 
   it("keeps what a person put on a cuota written again, and refuses to lose it", () => {

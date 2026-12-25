@@ -9,6 +9,7 @@
  * written or already there and the stated balance equal to the ledger's. Then all the waiting
  * readings are applied, oldest first, or none is (an applied one is kept, marked); the loan keeps the credit number from there on. The
  * amount lent names it too, when one loan alone opened with it and one waiting credit alone states it.
+ * A person can say it is not that loan's credit: all goes back, and no figure names it again.
  * They are tried again when a reading arrives, when a property is created, when a cuota is logged by
  * hand and when a prepayment is confirmed, typed or taken back, and until then a condition says what
  * is missing (`mortgageLenderConditions.ts`).
@@ -32,7 +33,7 @@ import { IngestConflict, IngestRefusal, rolledBack } from "./ingestReceiver.js";
 import { InputError } from "./inputError.js";
 import { recordLenderFields } from "./loanFieldStatements.js";
 import { LoanFillRefused, loanFillStopText, planLoanFill, takeLendersBalances, writeLoanFill } from "./loanFillForward.js";
-import { loanAccountIdForLenderOptional, loanHasLenderCredit, loanOfLenderCredit, recordLoanLenderCredit } from "./loanLenderCredits.js";
+import { isRefusedCredit, loanAccountIdForLenderOptional, loanHasLenderCredit, loanOfLenderCredit, recordLoanLenderCredit, type LenderCredit } from "./loanLenderCredits.js";
 import { balanceSourceOf } from "./loanPaymentBalanceSource.js";
 import { waitingPrepayments } from "./loanCapitalPayments.js";
 import { LONGEST_CUOTA_GAP } from "./loanPrepaymentLedger.js";
@@ -51,10 +52,10 @@ import { readingOfLoanFacts, readingOfStatement, waitingLenderReadings, type Len
 import { forgetRolledBackSavepoint } from "./savepointRollback.js";
 
 /** The loans no document has named: created by hand, in the currencies the lender states. */
-function unnamedLoans({ loan, payment }: LenderCurrencies): number[] {
+function unnamedLoans({ loan, payment }: LenderCurrencies, credit: LenderCredit): number[] {
   return propertyLoanPairsWithLoan()
     .map((p) => p.loanAccountId)
-    .filter((id) => lenderMerchantPatternsOfLoan(id).length === 0 && !loanHasLenderCredit(id))
+    .filter((id) => lenderMerchantPatternsOfLoan(id).length === 0 && !loanHasLenderCredit(id) && !isRefusedCredit(id, credit.lender, credit.credit_number))
     .filter((id) => {
       const [opening] = deptoLedgerForLoan(id);
       return opening?.loan_currency === loan && opening.payment_currency === payment;
@@ -141,7 +142,7 @@ function loanOfAmountLent(lender: string, creditNumber: string, readings: readon
   const others = waitingCreditKeys().filter((c) => c.lender !== lender || c.credit_number !== creditNumber);
   if (others.some((c) => loanOfLenderCredit(c.lender, c.credit_number) == null && lentBy(waitingLenderReadings(c.lender, c.credit_number)) === lent)) return null;
   const granted = readings.flatMap((r) => r.payload.credit.granted_on ?? []).at(-1);
-  const [only, ...more] = unnamedLoans(reading.currencies).filter((id) => {
+  const [only, ...more] = unnamedLoans(reading.currencies, { lender, credit_number: creditNumber }).filter((id) => {
     const [opening] = deptoLedgerForLoan(id);
     return opening?.credito_restante_uf === lent && (granted == null || Math.abs(daysBetweenIso(granted, opening.occurred_on)) <= LONGEST_CUOTA_GAP);
   });
@@ -150,14 +151,13 @@ function loanOfAmountLent(lender: string, creditNumber: string, readings: readon
 
 const lentBy = (readings: readonly WaitingLenderReading[]): number | null => readings.flatMap((r) => r.payload.credit.original_debt_uf ?? []).at(-1) ?? null;
 
-type CreditKey = { lender: string; credit_number: string };
-const waitingCreditKeys = (): CreditKey[] => db.prepare(`SELECT DISTINCT lender, credit_number FROM mortgage_lender_readings WHERE applied_at IS NULL ORDER BY lender, credit_number`).all() as CreditKey[];
+const waitingCreditKeys = (): LenderCredit[] => db.prepare(`SELECT DISTINCT lender, credit_number FROM mortgage_lender_readings WHERE applied_at IS NULL ORDER BY lender, credit_number`).all() as LenderCredit[];
 
-function takeReadings({ lender, credit_number }: CreditKey): void {
+function takeReadings({ lender, credit_number }: LenderCredit): void {
   db.prepare(`UPDATE mortgage_lender_readings SET applied_at = datetime('now') WHERE lender = ? AND credit_number = ? AND applied_at IS NULL`).run(lender, credit_number);
 }
 
-function sayWhy({ lender, credit_number }: CreditKey, reason: string): Attempt {
+function sayWhy({ lender, credit_number }: LenderCredit, reason: string): Attempt {
   db.prepare(`UPDATE mortgage_lender_readings SET waiting_reason = ? WHERE lender = ? AND credit_number = ? AND applied_at IS NULL AND waiting_reason <> ?`).run(reason, lender, credit_number, reason);
   return { reason };
 }
@@ -167,7 +167,7 @@ function recordFields(loanId: number, lender: string, readings: readonly LenderR
 }
 
 /** Fills the ledger of the loan these readings are of; once it has all their cuotas, the newest reading is applied to it and they go. */
-function settleKnownLoan(loanId: number, credit: CreditKey): Attempt {
+function settleKnownLoan(loanId: number, credit: LenderCredit): Attempt {
   const readings = waitingLenderReadings(credit.lender, credit.credit_number);
   recordFields(loanId, credit.lender, readings);
   const newest = readings.at(-1);
@@ -198,14 +198,14 @@ function inSavepoint<T>(write: () => T): { value: T } | { reason: string } {
 }
 
 /** Applies the waiting readings of one credit if a loan proves to be it; else says on them why they wait. */
-function settleCredit(credit: CreditKey): Attempt {
+function settleCredit(credit: LenderCredit): Attempt {
   const { lender, credit_number } = credit;
   const known = loanOfLenderCredit(lender, credit_number);
   if (known != null) return settleKnownLoan(known, credit);
   const readings = waitingLenderReadings(lender, credit_number);
   const [first] = readings;
   if (!first) throw new Error(`no reading of ${lender} ${credit_number} waits`);
-  const attempts = unnamedLoans(first.currencies).map((loanId) => {
+  const attempts = unnamedLoans(first.currencies, credit).map((loanId) => {
     if (waitingPrepayments(loanId).length > 0) {
       const { closes, stop } = planLoanFill(loanId, readings);
       return { loanId, attempt: closes ? "walk" as const : { reason: stop ? loanFillStopText(stop) : "its payments do not reach the lender's last reading" } };
@@ -259,8 +259,8 @@ export function applyWaitingLenderReadings(): void {
 }
 
 /** The credits of which a reading on file, waiting or applied, is this loan's. */
-export function creditKeysOfLoan(loanId: number): CreditKey[] {
-  const all = db.prepare(`SELECT DISTINCT lender, credit_number FROM mortgage_lender_readings ORDER BY lender, credit_number`).all() as CreditKey[];
+export function creditKeysOfLoan(loanId: number): LenderCredit[] {
+  const all = db.prepare(`SELECT DISTINCT lender, credit_number FROM mortgage_lender_readings ORDER BY lender, credit_number`).all() as LenderCredit[];
   return all.filter((c) => loanOfLenderCredit(c.lender, c.credit_number) === loanId);
 }
 

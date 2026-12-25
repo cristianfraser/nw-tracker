@@ -18,6 +18,7 @@
  * is only kept on one that is written again.
  */
 import { daysBetweenIso } from "nw-tracker-contracts/formats/dates";
+import { resolveAppMessages } from "./appMessages.js";
 import { db } from "./db.js";
 import {
   deptoPaymentHumanNote,
@@ -32,13 +33,15 @@ import {
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { InputError } from "./inputError.js";
+import { dropLenderFields } from "./loanFieldStatements.js";
 import { samePayment } from "./loanFillForward.js";
-import type { BalanceStater } from "./loanPaymentBalanceSource.js";
+import { refuseLoanLenderCredit, type LenderCredit } from "./loanLenderCredits.js";
+import { markBalanceDerived, type BalanceStater } from "./loanPaymentBalanceSource.js";
 import { BALANCE_TOLERANCE, LEAST_CAPITAL_SHARE, LONGEST_CUOTA_GAP, paymentMovementIds, writePrepaymentRow } from "./loanPrepaymentLedger.js";
 import { keepStatedPrepayment, statedPrepayments, type CapitalSource, type StatedPrepayment } from "./loanStatedPrepayments.js";
 import { applyWaitingLenderReadings, creditKeysOfLoan, loanWaitsForItsReadings } from "./mortgageLenderReadings.js";
 import { mortgageLenderQuoteForCuota } from "./mortgageLenderQuotes.js";
-import { storedCuotaOf } from "./mortgageLenderStatementApply.js";
+import { mortgageBalanceConditionKey, storedCuotaOf } from "./mortgageLenderStatementApply.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
 import { appliedLenderReadings, waitingLenderReadings, type WaitingLenderReading } from "./mortgageWaitingReadings.js";
 import { deleteMovements, movementRecordsNaming, restateBankRowDocument } from "./movementWrites.js";
@@ -245,6 +248,38 @@ function restore(was: LedgerPayment, links: readonly BankLink[], now: LedgerPaym
   }
 }
 
+type Taking = { taken: LedgerPayment[]; unapply: WaitingLenderReading[] };
+
+/** What goes back from the payment `from` of the ledger on, but for `without`; or why it cannot. */
+function planTaking(loanId: number, payments: readonly LedgerPayment[], from: number, day: string, without: LedgerPayment | null): Taking | { problem: string } {
+  const start = startOf(payments, from);
+  const taken = payments.slice(start).filter((p) => p.leg.movement_id !== without?.leg.movement_id);
+  const firstDay = payments[start]?.sheet.occurred_on ?? day;
+  const credits = creditKeysOfLoan(loanId);
+  const applied = credits.flatMap((c) => appliedLenderReadings(c.lender, c.credit_number));
+  const readings = [...applied, ...credits.flatMap((c) => waitingLenderReadings(c.lender, c.credit_number))];
+  const listed = (p: LedgerPayment): boolean => readings.some((r) => (isPrepayment(p) ? listsPrepayment(r, p.sheet) : listsCuota(r, p.sheet)));
+  const lost = taken.find((p) => (!isPrepayment(p) || p.leg.origin === "import") && !listed(p));
+  if (lost) return { problem: `${nameOf(lost)} is in no document of the lender the app kept, so it cannot be written again` };
+  const named = taken.find((p) => paymentMovementIds(p.leg.movement_id).some((id) => movementRecordsNaming(id).some((t) => t !== "loan_payments")));
+  if (named) return { problem: `another record names the movement of ${nameOf(named)}` };
+  return { taken, unapply: applied.filter((r) => r.balanceOn >= firstDay || taken.some((p) => !isPrepayment(p) && listsCuota(r, p.sheet))) };
+}
+
+/** Takes payments out of the ledger: the readings and the prepayments they came from wait again. */
+function putBack(loanId: number, { taken, unapply }: Taking, without: LedgerPayment | null): void {
+  const waits = taken.filter((p) => isPrepayment(p) && (p.leg.origin === "manual" || p.leg.capital_source != null || p.leg.balance_stated_by === "person"));
+  // Before its movement goes: the tie would go with it.
+  for (const p of taken) db.prepare(`UPDATE loan_prepayment_ties SET property_movement_id = NULL WHERE property_movement_id = ?`).run(p.leg.movement_id);
+  deletePayments(without ? [without, ...taken] : taken);
+  for (const { id, payload } of unapply) {
+    db.prepare(`UPDATE mortgage_lender_readings SET applied_at = NULL WHERE id = ?`).run(id);
+    // Read once: applied again, it would count as a second read of the same difference.
+    db.prepare(`DELETE FROM mortgage_lender_balance_reads WHERE loan_account_id = ? AND lender = ? AND read_at = ?`).run(loanId, payload.lender, payload.read_at);
+  }
+  for (const p of waits) letWait(loanId, p);
+}
+
 /** Takes the payments from the change on back and lets them be written again; or says why it cannot. */
 function takeBack(loanId: number, day: string | null, without: LedgerPayment | null, add: TypedPrepayment | null): { problem: string } | null {
   const payments = ledgerPayments(loanId);
@@ -252,31 +287,11 @@ function takeBack(loanId: number, day: string | null, without: LedgerPayment | n
     ...(without ? [payments.findIndex((p) => p.leg.movement_id === without.leg.movement_id)] : []),
     ...(day == null ? [] : [payments.findIndex((p) => !isDeptoPieCuota(p.sheet.cuota) && p.sheet.occurred_on >= day)]),
   ].filter((i) => i >= 0);
-  const start = startOf(payments, starts.length === 0 ? payments.length : Math.min(...starts));
-  const taken = payments.slice(start).filter((p) => p.leg.movement_id !== without?.leg.movement_id);
-  const firstDay = payments[start]?.sheet.occurred_on ?? day ?? "";
-  const credits = creditKeysOfLoan(loanId);
-  const applied = credits.flatMap((c) => appliedLenderReadings(c.lender, c.credit_number));
-  const readings = [...applied, ...credits.flatMap((c) => waitingLenderReadings(c.lender, c.credit_number))];
-  const listed = (p: LedgerPayment): boolean => readings.some((r) => (isPrepayment(p) ? listsPrepayment(r, p.sheet) : listsCuota(r, p.sheet)));
-  const lost = taken.find((p) => (!isPrepayment(p) || p.leg.origin === "import") && !listed(p));
-  if (lost) return { problem: `${nameOf(lost)} comes after it and is in no document of the lender the app kept, so it cannot be written again` };
-  const named = taken.find((p) => paymentMovementIds(p.leg.movement_id).some((id) => movementRecordsNaming(id).some((t) => t !== "loan_payments")));
-  if (named) return { problem: `another record names the movement of ${nameOf(named)}` };
-
+  const plan = planTaking(loanId, payments, starts.length === 0 ? payments.length : Math.min(...starts), day ?? "", without);
+  if ("problem" in plan) return plan;
+  const { taken } = plan;
   const links = new Map(taken.map((p) => [p, p.leg.tie_flow_id == null ? personsLinksTo(p) : []]));
-  const waits = taken.filter((p) => isPrepayment(p) && (p.leg.origin === "manual" || p.leg.capital_source != null || p.leg.balance_stated_by === "person"));
-  // Before its movement goes: the tie would go with it.
-  for (const p of taken) db.prepare(`UPDATE loan_prepayment_ties SET property_movement_id = NULL WHERE property_movement_id = ?`).run(p.leg.movement_id);
-  deletePayments(without ? [without, ...taken] : taken);
-  for (const r of applied) {
-    const { payload } = r;
-    if (r.balanceOn < firstDay && !taken.some((p) => !isPrepayment(p) && listsCuota(r, p.sheet))) continue;
-    db.prepare(`UPDATE mortgage_lender_readings SET applied_at = NULL WHERE id = ?`).run(r.id);
-    // Read once: applied again, it would count as a second read of the same difference.
-    db.prepare(`DELETE FROM mortgage_lender_balance_reads WHERE loan_account_id = ? AND lender = ? AND read_at = ?`).run(loanId, payload.lender, payload.read_at);
-  }
-  for (const p of waits) letWait(loanId, p);
+  putBack(loanId, plan, without);
   if (add) keepStatedPrepayment(loanId, add);
   applyWaitingLenderReadings();
 
@@ -309,4 +324,26 @@ export function changeLedgerPrepayment(loanId: number, without: LedgerPayment | 
 /** Takes the ledger back to before `day`, for a prepayment of that day which waits; false, with nothing changed, when it cannot go back. */
 export function takeLedgerBackTo(loanId: number, day: string): boolean {
   return takeBack(loanId, day, null, null) == null;
+}
+
+/**
+ * A person's word that a credit is not this loan's: what its lender's readings wrote goes back to them,
+ * and they wait for their own loan. The cuotas logged by hand before them stay.
+ */
+export function detachLenderCredit(loanId: number, credit: LenderCredit): void {
+  const payments = ledgerPayments(loanId);
+  const from = payments.findIndex((p) => p.leg.origin === "import" && !isDeptoPieCuota(p.sheet.cuota));
+  const plan = planTaking(loanId, payments, from < 0 ? payments.length : from, "", null);
+  if ("problem" in plan) throw new InputError(plan.problem);
+  const own = plan.taken.find((p) => !isPrepayment(p) && (p.leg.origin === "manual" || personsLinksTo(p).length > 0));
+  if (own) throw new InputError(`${nameOf(own)} was logged or linked by hand after the lender's first one, and would be lost`);
+  putBack(loanId, { ...plan, unapply: appliedLenderReadings(credit.lender, credit.credit_number) }, null);
+  // What stays was the person's: the lender's word on its balances goes.
+  const said = ledgerPayments(loanId).filter((p) => p.leg.balance_stated_by === "lender");
+  markBalanceDerived(said.flatMap((p) => paymentMovementIds(p.leg.movement_id)));
+  dropLenderFields(loanId, credit.lender);
+  db.prepare(`DELETE FROM mortgage_lender_quotes WHERE loan_account_id = ? AND lender = ? AND credit_number = ?`).run(loanId, credit.lender, credit.credit_number);
+  refuseLoanLenderCredit(loanId, credit);
+  resolveAppMessages(mortgageBalanceConditionKey(loanId));
+  applyWaitingLenderReadings();
 }

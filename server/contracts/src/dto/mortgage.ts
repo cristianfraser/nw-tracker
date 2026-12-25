@@ -373,6 +373,9 @@ export interface MortgageCompletenessEntryDto {
   typed_prepayments: LoanStatedPrepaymentDto[];
   /** What the person typed and the ledger has. */
   recorded_prepayments: LoanRecordedPrepaymentDto[];
+  /** The lender's credit the loan is known by, which a person can say is not its; and the ones they said so of. */
+  credit: { lender: string; credit_number: string } | null;
+  refused_credits: { lender: string; credit_number: string }[];
 }
 
 /** `GET /api/real-estate/completeness`: every property and its loan, then every credit whose documents wait for one. */

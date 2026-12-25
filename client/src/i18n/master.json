@@ -6393,6 +6393,11 @@
         "correct": { "en": "Correct", "es": "Corregir" },
         "cancel": { "en": "Cancel", "es": "Cancelar" },
         "correctNote": { "en": "The payments after it follow the correction, or wait again if the lender's balances do not explain it.", "es": "Las cuotas posteriores siguen la corrección, o vuelven a quedar a la espera si los saldos de la institución no la explican." },
+        "creditTitle": { "en": "The lender's credit", "es": "Crédito de la institución" },
+        "creditOwn": { "en": "The documents of {{lender}}, credit {{number}}, fill in this loan. If they are of another one, what they wrote here is taken back and they wait for it.", "es": "Los documentos de {{lender}}, crédito {{number}}, completan este crédito. Si son de otro, se deshace lo que escribieron aquí y quedan a la espera del suyo." },
+        "creditRefused": { "en": "You said credit {{number}} of {{lender}} is not this loan.", "es": "Dijiste que el crédito {{number}} de {{lender}} no es este." },
+        "creditRefuse": { "en": "Not this loan's", "es": "No es de este crédito" },
+        "creditAccept": { "en": "It is this loan's", "es": "Sí es de este crédito" },
         "remove": { "en": "Remove", "es": "Quitar" },
         "loadFailed": { "en": "Could not load the loan's data: {{error}}", "es": "No se pudieron cargar los datos del crédito: {{error}}" }
       },

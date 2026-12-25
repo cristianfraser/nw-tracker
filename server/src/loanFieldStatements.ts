@@ -60,6 +60,11 @@ export function recordLenderFields(loanAccountId: number, lender: string, facts:
   }
 }
 
+/** Drops what a lender said of a loan that is not its. */
+export function dropLenderFields(loanAccountId: number, lender: string): void {
+  db.prepare(`DELETE FROM loan_field_statements WHERE loan_account_id = ? AND source = ?`).run(loanAccountId, lender);
+}
+
 /** Keeps what a person typed; null takes their word back. */
 export function recordPersonField(loanAccountId: number, field: StatedLoanField, value: string | number | null, loanCurrency: string, today: string): void {
   if (value == null) db.prepare(`DELETE FROM loan_field_statements WHERE loan_account_id = ? AND field = ? AND source = ?`).run(loanAccountId, field, PERSON);

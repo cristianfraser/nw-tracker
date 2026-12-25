@@ -419,6 +419,8 @@ export const UNLOGGED_TABLES: readonly string[] = [
   // A lender's readings no loan takes yet, what a person or a lender says of a loan, and the prepayments the ledger cannot take yet: read only by payloads
   // built on each request (mortgageCompleteness.ts), and what an apply writes from them is logged.
   "mortgage_lender_readings", "loan_field_statements", "loan_stated_prepayments",
+  // Read only while a lender's document looks for its loan.
+  "loan_lender_credit_refusals",
   // Which mail a deposit's transfer stands for: written with the movement it names, in the same apply (logged).
   "broker_deposit_mail_claims", "broker_transfer_lines",
   // What a foreign statement's lines are in the ledger: written with the movements they name, in the same apply (logged).

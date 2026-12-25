@@ -25,7 +25,7 @@ import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { InputError } from "./inputError.js";
 import { STATED_LOAN_FIELDS, fieldStatementsOfLoan, isPersonsStatement, recordPersonField } from "./loanFieldStatements.js";
 import { settleLoanFieldConditions } from "./loanFieldConditions.js";
-import { creditOfLoan, loanLenderNames } from "./loanLenderCredits.js";
+import { creditOfLoan, loanLenderNames, refusedCreditsOfLoan } from "./loanLenderCredits.js";
 import { recordedPrepayments } from "./loanCapitalPaymentsPayload.js";
 import { isBankLinked } from "./loanLedgerRework.js";
 import type { BalanceStater } from "./loanPaymentBalanceSource.js";
@@ -171,6 +171,8 @@ function entryOfProperty(propertyAccountId: number, loanAccountId: number | null
       split: p.split,
       of_bank_movement: p.flowId != null,
     })),
+    credit: loanAccountId == null ? null : creditOfLoan(loanAccountId),
+    refused_credits: loanAccountId == null ? [] : refusedCreditsOfLoan(loanAccountId),
     recorded_prepayments: loanAccountId == null ? [] : recordedPrepayments(loanAccountId).map((p) => ({
       movement_id: p.leg.movement_id,
       paid_on: p.sheet.occurred_on,
@@ -202,6 +204,8 @@ function entryOfCredit(lender: string, creditNumber: string): MortgageCompletene
     stop: null,
     typed_prepayments: [],
     recorded_prepayments: [],
+    credit: null,
+    refused_credits: [],
   };
 }
 

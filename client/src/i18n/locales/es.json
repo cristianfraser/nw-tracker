@@ -2082,6 +2082,11 @@
         "correct": "Corregir",
         "cancel": "Cancelar",
         "correctNote": "Las cuotas posteriores siguen la corrección, o vuelven a quedar a la espera si los saldos de la institución no la explican.",
+        "creditTitle": "Crédito de la institución",
+        "creditOwn": "Los documentos de {{lender}}, crédito {{number}}, completan este crédito. Si son de otro, se deshace lo que escribieron aquí y quedan a la espera del suyo.",
+        "creditRefused": "Dijiste que el crédito {{number}} de {{lender}} no es este.",
+        "creditRefuse": "No es de este crédito",
+        "creditAccept": "Sí es de este crédito",
         "remove": "Quitar",
         "loadFailed": "No se pudieron cargar los datos del crédito: {{error}}"
       },

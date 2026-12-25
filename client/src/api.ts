@@ -736,6 +736,8 @@ export const api = {
     j<{ ok: boolean }>(`/api/accounts/${id}/loan-fields`, { method: "PUT", body: JSON.stringify(body) }),
   answerLoanCapitalFigure: (id: string | number, body: MortgageReq.LoanCapitalFigureBody) =>
     j<{ ok: boolean }>(`/api/accounts/${id}/loan-capital-figures`, { method: "POST", body: JSON.stringify(body) }),
+  answerLoanLenderCredit: (id: string | number, body: MortgageReq.LoanLenderCreditBody) =>
+    j<{ ok: boolean }>(`/api/accounts/${id}/loan-lender-credits`, { method: "POST", body: JSON.stringify(body) }),
   addLoanPrepayment: (id: string | number, body: MortgageReq.LoanPrepaymentBody) =>
     j<{ ok: boolean }>(`/api/accounts/${id}/loan-prepayments`, { method: "POST", body: JSON.stringify(body) }),
   correctLoanPrepayment: (id: string | number, at: LoanPrepaymentRef, body: MortgageReq.LoanPrepaymentBody) =>

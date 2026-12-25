@@ -125,6 +125,17 @@ export const loanCapitalFigureBodySchema = z.object({
 });
 export type LoanCapitalFigureBody = z.input<typeof loanCapitalFigureBodySchema>;
 
+/**
+ * `POST /api/accounts/:id/loan-lender-credits`: whether a lender's credit is this loan's. No takes back what its
+ * documents wrote, and they wait for their loan; yes takes back an earlier no.
+ */
+export const loanLenderCreditBodySchema = z.object({
+  lender: requiredText("lender is required"),
+  credit_number: requiredText("credit_number is required"),
+  is_the_loans: z.boolean({ error: "is_the_loans must be true or false" }),
+});
+export type LoanLenderCreditBody = z.input<typeof loanLenderCreditBodySchema>;
+
 /** `POST /api/accounts/:id/loan-capital-unlinks`: a debit is no down payment or prepayment of the loan. */
 export const loanCapitalUnlinkBodySchema = z.object({ purchase_key: requiredText("purchase_key is required") });
 export type LoanCapitalUnlinkBody = z.input<typeof loanCapitalUnlinkBodySchema>;

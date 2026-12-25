@@ -2082,6 +2082,11 @@
         "correct": "Correct",
         "cancel": "Cancel",
         "correctNote": "The payments after it follow the correction, or wait again if the lender's balances do not explain it.",
+        "creditTitle": "The lender's credit",
+        "creditOwn": "The documents of {{lender}}, credit {{number}}, fill in this loan. If they are of another one, what they wrote here is taken back and they wait for it.",
+        "creditRefused": "You said credit {{number}} of {{lender}} is not this loan.",
+        "creditRefuse": "Not this loan's",
+        "creditAccept": "It is this loan's",
         "remove": "Remove",
         "loadFailed": "Could not load the loan's data: {{error}}"
       },

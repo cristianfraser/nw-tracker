@@ -600,7 +600,8 @@ paths:
   - **A reading no loan takes is stored and waits** (`mortgageLenderReadings.ts`), under
     `mortgage-lender-waiting:<lender>:<credit>`: before the loan exists, or while its ledger does not reach the
     lender's first cuota. The first loan the figures fit gets the credit number (`loan_lender_credits`), which names the loan
-    from then on. Two that fit get nothing.
+    from then on. Two that fit get nothing. A person can say the credit is not the loan's: what it wrote goes back, and
+    `loan_lender_credit_refusals` keeps any figure from naming that loan again.
   - A cuota with a charge the ledger has no column for is refused.
   - The balance check is a verdict that must stand two reads: the portal may lag behind.
   - The sign-in code may be requested three times at most, so a run asks once and never resends. A refused clave latches

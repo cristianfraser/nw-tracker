@@ -32,7 +32,7 @@ import { putFlowCategory } from "./flows/flowCategories.js";
 import { ensureFlowForKey, flowIdForKey, movementFlowId } from "./flows/flowIdentity.js";
 import { resolveExpenseKey } from "./flows/flowKeyResolve.js";
 import { cuotaMatcherPatternFromBankText } from "./loanCuotaLinks.js";
-import { loanHasLenderCredit, loanOfLenderCredit } from "./loanLenderCredits.js";
+import { isRefusedCredit, loanHasLenderCredit, loanOfLenderCredit } from "./loanLenderCredits.js";
 import { isChileBusinessDay } from "./marketHolidays.js";
 import { MATCH_WINDOWS, type MatchWindow } from "./matching/windows.js";
 import { minorAmountSql } from "./moneySql.js";
@@ -398,7 +398,7 @@ function partialSimulations(): PrepaymentSimulation[] {
 export function loanOfSimulation(s: Pick<PrepaymentSimulation, "lender" | "credit_number" | "loan_currency" | "original_loan">): number | null {
   const loans = propertyLoanPairsWithLoan()
     .map((p) => ({ id: p.loanAccountId, rows: deptoLedgerForLoan(p.loanAccountId), patterns: lenderMerchantPatternsOfLoan(p.loanAccountId) }))
-    .filter((l) => l.rows[0]?.loan_currency === s.loan_currency);
+    .filter((l) => l.rows[0]?.loan_currency === s.loan_currency && !isRefusedCredit(l.id, s.lender, s.credit_number));
   const only = (fit: typeof loans): number | null => (fit.length === 1 ? (fit[0]?.id ?? null) : null);
   const known = loanOfLenderCredit(s.lender, s.credit_number);
   if (known != null && loans.some((l) => l.id === known)) return known;

@@ -11,6 +11,7 @@ import {
   loanCapitalAnswerBodySchema,
   loanCapitalUnlinkBodySchema,
   loanCapitalFigureBodySchema,
+  loanLenderCreditBodySchema,
   loanPrepaymentBodySchema,
   loanPrepaymentSettleBodySchema,
   loanCuotaLinkBodySchema,
@@ -20,7 +21,7 @@ import {
   loanFieldsBodySchema,
   propertyCreateBodySchema,
 } from "nw-tracker-contracts/requests/mortgage";
-import { addLoanPrepayment, answerCapitalProposal, answerLoanCapitalSuggestion, changeRecordedPrepayment, changeWaitingPrepayment, settleLoanPrepayment, unlinkLoanCapitalDebit } from "../loanCapitalPaymentsPayload.js";
+import { addLoanPrepayment, answerCapitalProposal, answerLenderCredit, answerLoanCapitalSuggestion, changeRecordedPrepayment, changeWaitingPrepayment, settleLoanPrepayment, unlinkLoanCapitalDebit } from "../loanCapitalPaymentsPayload.js";
 import {
   bankLines,
   declareLoanCuotaMatcherFromLine,
@@ -209,6 +210,11 @@ app.post("/api/accounts/:id/loan-prepayment-settlements", writeHandler((req, res
 
 app.post("/api/accounts/:id/loan-capital-figures", writeHandler((req, res) => {
   answerCapitalProposal(accountIdFromReq(req), parseBody(loanCapitalFigureBodySchema, req));
+  res.json({ ok: true });
+}));
+
+app.post("/api/accounts/:id/loan-lender-credits", writeHandler((req, res) => {
+  answerLenderCredit(accountIdFromReq(req), parseBody(loanLenderCreditBodySchema, req));
   res.json({ ok: true });
 }));
 

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@crfrsr/ui";
-import type { LoanFieldsBody } from "nw-tracker-contracts/requests/mortgage";
+import type { LoanFieldsBody, LoanLenderCreditBody } from "nw-tracker-contracts/requests/mortgage";
 import { api, type LoanPrepaymentRef } from "../../api";
 import { cn } from "../../cn";
 import { formatMoney, formatNumberInput, parseNumberInputOrThrow } from "../../format";
@@ -65,6 +65,7 @@ export function LoanData({ accountId, payCurrency }: { accountId: number; payCur
         <summary>{t("accountDetail.depto.loanData.prepaymentTitle")}</summary>
         <PrepaymentForm accountId={accountId} payCurrency={payCurrency} onDone={done} />
       </details>
+      <LenderCredits accountId={accountId} entry={entry} onDone={done} />
     </div>
   );
 }
@@ -209,6 +210,34 @@ function TypedPrepayment({ accountId, prepayment: p, payCurrency, onDone }: { ac
       {drop.error ? <p className="error">{drop.error.message}</p> : null}
       {editing ? <PrepaymentForm accountId={accountId} payCurrency={payCurrency} correcting={p} onDone={onDone} /> : null}
     </li>
+  );
+}
+
+/** The lender's credit the loan was matched with, and the ones a person said are not its: either answer can be taken back. */
+function LenderCredits({ accountId, entry, onDone }: { accountId: number; entry: MortgageCompletenessEntryDto; onDone: () => void }) {
+  const { t } = useTranslation();
+  const answer = useMutation({ mutationFn: (body: LoanLenderCreditBody) => api.answerLoanLenderCredit(accountId, body), onSuccess: onDone });
+  const rows = [
+    ...(entry.credit ? [{ credit: entry.credit, own: true }] : []),
+    // One credit at a time names a loan.
+    ...(entry.credit ? [] : entry.refused_credits.map((credit) => ({ credit, own: false }))),
+  ];
+  if (rows.length === 0) return null;
+  return (
+    <details>
+      <summary>{t("accountDetail.depto.loanData.creditTitle")}</summary>
+      <ul className={cn(styles.rows, styles.form)}>
+        {rows.map(({ credit, own }) => (
+          <li key={`${credit.lender}:${credit.credit_number}`} className={styles.row}>
+            <span className={styles.text}>{t(`accountDetail.depto.loanData.${own ? "creditOwn" : "creditRefused"}`, { lender: credit.lender, number: credit.credit_number })}</span>
+            <Button onClick={() => answer.mutate({ ...credit, is_the_loans: !own })} disabled={answer.isPending}>
+              {t(`accountDetail.depto.loanData.${own ? "creditRefuse" : "creditAccept"}`)}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {answer.error ? <p className="error">{answer.error.message}</p> : null}
+    </details>
   );
 }
 

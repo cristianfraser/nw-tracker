@@ -4,7 +4,7 @@
  * link taken back. Part of the bank-payments block (`loanCuotaLinksPayload.ts`).
  */
 import type { LoanCapitalAnswer, LoanCapitalDebitDto, LoanCapitalPaymentName, LoanCapitalPaymentsDto } from "nw-tracker-contracts/dto";
-import type { LoanCapitalFigureBody, LoanPrepaymentBody } from "nw-tracker-contracts/requests/mortgage";
+import type { LoanCapitalFigureBody, LoanLenderCreditBody, LoanPrepaymentBody } from "nw-tracker-contracts/requests/mortgage";
 import { accountProfile } from "./accountProfile.js";
 import { deptoPropertyIdOfAccount } from "./accountRoles.js";
 import { DEPOSITS_CC_EXPENSE_SLUG, getCcExpenseCategoryBySlug } from "./ccExpenseCategories.js";
@@ -12,7 +12,7 @@ import { db } from "./db.js";
 import { DEPTO_PAYMENT_CURRENCY, isDeptoPieCuota, isDeptoPrepagoCuota, loanToPaymentRate } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { currencySmallestCoin } from "./displayUnits.js";
-import { requestExpenseLinkSync } from "./expenseLinkSync.js";
+import { requestExpenseLinkSync, withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
 import { deleteFlowCategory, getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { flowIdForKey } from "./flows/flowIdentity.js";
 import { InputError } from "./inputError.js";
@@ -33,7 +33,8 @@ import {
 import { dropStatedPrepayment, keepStatedPrepayment, stateCapitalOf, statedPrepayments, type PersonsCapital, type StatedPrepayment } from "./loanStatedPrepayments.js";
 import { applyWaitingLenderReadings, loanFillStop, loanWaitsForItsReadings } from "./mortgageLenderReadings.js";
 import { samePayment } from "./loanFillForward.js";
-import { changeLedgerPrepayment, isBankLinked, ledgerPayments, takeLedgerBackTo, type LedgerPayment, type TypedPrepayment } from "./loanLedgerRework.js";
+import { creditOfLoan, dropLenderCreditRefusal, loanOfLenderCredit, recordLoanLenderCredit } from "./loanLenderCredits.js";
+import { changeLedgerPrepayment, detachLenderCredit, isBankLinked, ledgerPayments, takeLedgerBackTo, type LedgerPayment, type TypedPrepayment } from "./loanLedgerRework.js";
 import { requireLoanCoins } from "./mortgagePaymentCompute.js";
 import { LEAST_CAPITAL_SHARE, feeOfSplit, prepagoNumber, settleFromBalance, settleFromSimulation, simulationSplitReady, stateSplit, unsplitPrepayments, type StatedSplit } from "./loanPrepaymentLedger.js";
 import { setLoanCuotaLink } from "./loanCuotaLinks.js";
@@ -121,12 +122,14 @@ function requireLoan(loanAccountId: number): void {
   if (propertyId == null || propertyId === loanAccountId) throw new InputError(`account ${loanAccountId} is not the loan of a property`);
 }
 
-/** Runs a write with the sync that reads it, as one. */
+/** Runs a write with the sync that reads it, as one: the sync comes last, once a write in steps is whole. */
 function withSync(write: () => void): void {
-  db.transaction(() => {
-    write();
-    requestExpenseLinkSync();
-  })();
+  db.transaction(() =>
+    withExpenseLinkSyncDeferred(() => {
+      write();
+      requestExpenseLinkSync();
+    })
+  )();
 }
 
 /** Files a waiting debit under «deposits»: it went into the property, not into spending. */
@@ -295,6 +298,24 @@ export function changeRecordedPrepayment(loanAccountId: number, movementId: numb
   if (isBankLinked(recorded)) throw new InputError(`a bank movement is linked to the prepayment of ${recorded.sheet.occurred_on}: remove that link first, in the bank payments of this loan`, 409);
   const typed = body && typedPrepayment(loanAccountId, body);
   withSync(() => (typed ? placePrepayment(loanAccountId, typed, recorded) : changeLedgerPrepayment(loanAccountId, recorded, null)));
+}
+
+/** A person's word on whether the lender's credit is this loan's: no, for the one it is known by; yes, for one refused before. */
+export function answerLenderCredit(loanAccountId: number, { lender, credit_number, is_the_loans: yes }: LoanLenderCreditBody): void {
+  requireLoan(loanAccountId);
+  const credit = { lender, credit_number };
+  const own = creditOfLoan(loanAccountId);
+  withSync(() => {
+    if (!yes) {
+      if (own?.lender !== lender || own.credit_number !== credit_number) throw new InputError("the loan is not known by that credit any more: reload the page", 409);
+      detachLenderCredit(loanAccountId, credit);
+      return;
+    }
+    if (own || loanOfLenderCredit(lender, credit_number) != null) throw new InputError("the loan or that credit has been matched since: reload the page", 409);
+    if (!dropLenderCreditRefusal(loanAccountId, credit)) throw new InputError("that credit was not refused for this loan", 404);
+    recordLoanLenderCredit(loanAccountId, lender, credit_number);
+    applyWaitingLenderReadings();
+  });
 }
 
 /**
