@@ -207,6 +207,28 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
     expect(ledger(loan)).toEqual(FILLED);
   });
 
+  it("asks how a prepayment split when its balance fits before and after the cuota of its day", () => {
+    const loan = property();
+    send(portal(6, LENT - 60 - 200));
+    confirm(loan, paidOn(2), 100 * UF);
+    confirm(loan, "1995-04-15", 110 * UF);
+    // The cuota of the prepayment's day waits with it.
+    expect(ledger(loan)).toEqual([["pie", 2000], ["1", 1990]]);
+    const settle = (capital: number | null) => {
+      const key = loanCapitalPayments(loan, bankLines()).waiting.find((w) => w.debit.date === paidOn(2))?.debit.purchase_key ?? "";
+      settleLoanPrepayment(loan, key, 1890, capital == null ? null : { capital, interest: 0, charge: 0 });
+      applyWaitingLenderReadings();
+    };
+    // The lender's paper counts the prepayment first. The other order would close too, the second prepayment taking the cuota's 10 UF.
+    settle(null);
+    expect(ledger(loan)).toEqual([["pie", 2000], ["1", 1990]]);
+    expect(stop()).toMatchObject({ kind: "order", payment_on: paidOn(2) });
+    settle(100 * UF);
+    expect(ledger(loan)).toEqual([
+      ["pie", 2000], ["1", 1990], ["prepago 1", 1890], ["2", 1880], ["3", 1870], ["4", 1860], ["prepago 2", 1760], ["5", 1750], ["6", 1740],
+    ]);
+  });
+
   it("takes a prepayment typed with no bank debit, and lets go of one taken back", () => {
     const loan = property();
     send(portal(6, ONE));

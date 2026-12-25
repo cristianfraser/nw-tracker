@@ -11,8 +11,8 @@
  * - equal, within {@link WALK_TOLERANCE} and the rounding of each prepayment's document: all of it is written;
  * - more, and exactly one confirmed prepayment between them has no known capital, whose payment the
  *   difference is 90 to 100 % of (the rest is its interest and charge, `LEAST_CAPITAL_SHARE`): that is its capital;
- * - more, and several such prepayments could share it: what was paid before the first of them is
- *   written, and that one needs the balance the lender states after it;
+ * - more, and several such prepayments could share it: what was paid before the day of the first of
+ *   them is written, and that one needs the balance the lender states after it;
  * - anything else: nothing between the two is written. The place of what is missing is not known, so
  *   no balance in between is either.
  *
@@ -20,6 +20,9 @@
  * counts: a simulation is an offer, and with a bank line near it is a suggestion on the loan's page.
  * Months of grace can add their interest to the debt, by an amount no document states: the balance
  * after them is asked for, unless the figures prove it did not grow.
+ *
+ * A cuota and a prepayment of one day are taken in that order, which moves no balance at the end of the
+ * day. Only a balance stated after such a prepayment tells the order; when both close, its capital has to.
  *
  * {@link planLoanFill} writes nothing.
  */
@@ -178,7 +181,8 @@ function walk(s: Segment, currencies: LenderCurrencies): Verdict {
   const [first, ...others] = open;
   if (!first) throw new Error("a loan fill lost its open prepayment");
   if (others.length === 0) return { steps: steps({ ...s, events: s.events.map((e) => (e === first ? { ...first, capital: unexplained } : e)) }, round), stop: null };
-  const before = s.events.slice(0, s.events.indexOf(first));
+  // Not the cuota of its own day: the balance asked for can be from before that cuota or after it.
+  const before = s.events.filter((e) => e.day < first.day);
   let balance = s.start;
   const written = before.map((event): Step => {
     const from = balance;
@@ -248,27 +252,62 @@ export function planLoanFill(loanId: number, readings: readonly LenderReading[])
   const prepayments = pendingPrepayments(loanId, ledger, lenderList.map(figuresOfLender).filter((f) => f.day > opening.occurred_on), currencies);
   const late = prepayments.find((p) => p.day < newest.occurred_on);
   if (late) return differs(newest.occurred_on, `the prepayment of ${late.day} was paid before the ledger's last payment (${newest.cuota}, ${newest.occurred_on}) and is not in it`);
-  const events: FillEvent[] = [...cuotas, ...prepayments].sort(
-    (a, b) => a.day.localeCompare(b.day) || Number(ofPrepayment(a)) - Number(ofPrepayment(b)) || (a.type === "cuota" && b.type === "cuota" ? a.row.cuota - b.row.cuota : 0)
-  );
-
   const graceful = !ledger.some((r) => numericCuota(r.cuota) != null) && listed.some(({ row }) => row.total_pesos === 0 && (row.paid_on ?? row.due_on) > opening.occurred_on && row.cuota < (cuotas[0]?.row.cuota ?? 0));
   const afterGrace = graceful ? loanFieldValue(loanId, "loan.balance_after_grace") : null;
   const numbers = new Set([...listed.map(({ row }) => row.cuota), ...ledger.map((r) => numericCuota(r.cuota)).filter((n) => n != null)]);
   // The first cuota of the loan has none before it; what was paid by the day the ledger opens is in its opening balance.
   const complete = cuotas.every(({ row }) => row.cuota === 1 || numbers.has(row.cuota - 1));
 
+  const base = {
+    readings, currencies, complete, graceUnknown: graceful && !afterGrace, from: newest.occurred_on,
+    start: typeof afterGrace?.value === "number" ? afterGrace.value : newest.credito_restante_uf,
+  };
+  const eitherOrder = prepayments.filter((p) => p.balanceAfter != null && cuotas.some((c) => c.day === p.day));
+  const inOrder = (first: readonly Prepayment[]): FillEvent[] => {
+    const rank = (e: FillEvent) => (e.type === "cuota" ? 1 : first.includes(e) ? 0 : 2);
+    return [...cuotas, ...prepayments].sort((a, b) => a.day.localeCompare(b.day) || rank(a) - rank(b) || (a.type === "cuota" && b.type === "cuota" ? a.row.cuota - b.row.cuota : 0));
+  };
+  const plans = subsets(eitherOrder).map((first) => planOf({ ...base, events: inOrder(first) }));
+  const furthest = Math.max(...plans.map((p) => p.steps.length));
+  const [best, ...rivals] = plans.filter((p) => p.steps.length === furthest);
+  if (!best) throw new Error("a loan fill made no plan");
+  const agreed = best.steps.findIndex((step, i) => rivals.some((r) => r.steps[i]?.event !== step.event || r.steps[i]?.after !== step.after));
+  if (agreed < 0) return best;
+  const unsure = best.steps[agreed]?.event.day ?? newest.occurred_on;
+  return {
+    steps: best.steps.slice(0, agreed),
+    stop: { kind: "order", from_on: unsure, to_on: unsure, amount: null, payment_on: unsure, detail: null, loan_currency: currencies.loan },
+  };
+}
+
+/** Every choice of some of `items`, none first; past three the first ones only, which leaves the default order for the rest. */
+function subsets<T>(items: readonly T[]): T[][] {
+  return items.slice(0, 3).reduce<T[][]>((all, item) => [...all, ...all.map((s) => [...s, item])], [[]]);
+}
+
+type Walkable = {
+  events: readonly FillEvent[];
+  readings: readonly LenderReading[];
+  currencies: LenderCurrencies;
+  start: number;
+  from: string;
+  graceUnknown: boolean;
+  complete: boolean;
+};
+
+/** The walk over events in one order. */
+function planOf({ events, readings, currencies, complete, graceUnknown, ...first }: Walkable): LoanFillPlan {
   const anchors = statedBalances(events, readings);
   const plan: LoanFillPlan = { steps: [], stop: null };
   let at = 0;
-  let balance = typeof afterGrace?.value === "number" ? afterGrace.value : newest.credito_restante_uf;
-  let from = newest.occurred_on;
+  let balance = first.start;
+  let from = first.from;
   let failed: Verdict | null = null;
   for (const anchor of anchors) {
     const segment = events.slice(at, anchor.count);
     if (segment.length === 0) continue;
     const to = segment.at(-1)?.day ?? from;
-    const verdict = walk({ events: segment, start: balance, end: anchor.balance, from, to, graceUnknown: graceful && !afterGrace && at === 0, complete }, currencies);
+    const verdict = walk({ events: segment, start: balance, end: anchor.balance, from, to, graceUnknown: graceUnknown && at === 0, complete }, currencies);
     if (verdict.stop) {
       failed ??= verdict;
       // A portal can lag behind a payment: a later reading may close over the one that did not.
@@ -358,6 +397,8 @@ export function loanFillStopText(stop: LoanFillStopDto): string {
       );
     case "prepayment":
       return `Several prepayments share what the debt fell by up to ${stop.to_on}: on the loan's page, enter the balance the lender states after the one of ${stop.payment_on}, and the cuotas after it follow.`;
+    case "order":
+      return `The prepayment of ${stop.payment_on} was paid on a cuota's day, and the balance given for it fits before that cuota and after it: on the loan's page, enter with the balance how the prepayment split.`;
     case "grace":
       return (
         `The loan had months of grace, and the lender does not state what was owed after them: on the loan's page, enter the debt when the first cuota was due.` +

@@ -301,11 +301,11 @@ export type MortgageStatedLoanDto = Pick<MortgageFacts, "property" | "loan" | "d
 /**
  * Why the lender's cuotas stop short of its last one (`loanFillForward.ts`). `unexplained`: the debt moved
  * by `amount` between the two days and nothing on file says why; `prepayment`: the one of `payment_on`
- * needs the balance after it; `grace`: the debt after the months of grace is not stated (`amount`: what
+ * needs the balance after it; `order`: that balance fits before and after the cuota of its day, so its split is needed; `grace`: the debt after the months of grace is not stated (`amount`: what
  * it was if no prepayment is missing); `missing_cuotas`; `differs`: `detail` says how.
  */
 export interface LoanFillStopDto {
-  kind: "unexplained" | "prepayment" | "grace" | "missing_cuotas" | "differs";
+  kind: "unexplained" | "prepayment" | "order" | "grace" | "missing_cuotas" | "differs";
   from_on: string;
   to_on: string;
   /** In the loan's currency. */
