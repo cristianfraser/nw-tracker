@@ -121,6 +121,12 @@ function syntheticRetirosCheck(o: TaskOptions): TaskOutcome {
 
 const CUPO_TITLE = "Credit card bank cupo";
 
+/** A judged verdict states its difference. */
+function requireDiff(diff: number | null, snapshotId: number): number {
+  if (diff == null) throw new Error(`cc_bank_cupo_checks: the judged verdict of snapshot ${snapshotId} states no difference`);
+  return diff;
+}
+
 /**
  * The bank's own cupo utilizado per card and currency (the latest product summary) against what
  * the app says each card owes. Runs after the movements were read (nightly, and an hourly balance
@@ -129,12 +135,6 @@ const CUPO_TITLE = "Credit card bank cupo";
  * goes to the log (import sync). The step fails only when the latest feed carried no summary.
  * A capture an earlier run already judged is reported again but raises nothing.
  */
-/** A judged verdict states its difference. */
-function requireDiff(diff: number | null, snapshotId: number): number {
-  if (diff == null) throw new Error(`cc_bank_cupo_checks: the judged verdict of snapshot ${snapshotId} states no difference`);
-  return diff;
-}
-
 function ccBankCupoCheck(o: TaskOptions): TaskOutcome {
   if (o.recheck_issuer !== undefined && ccIssuerBySlug(o.recheck_issuer) === null) {
     throw new Error(`cc_bank_cupo_check: unknown issuer to recheck: ${o.recheck_issuer}`);

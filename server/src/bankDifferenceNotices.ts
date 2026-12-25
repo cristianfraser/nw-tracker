@@ -226,9 +226,11 @@ export function settleBankDifferences(
   readings: readonly BankDifferenceReading[],
   body: (accountId: number) => string
 ): void {
+  // Lider's readings carry Chile's offset and the others UTC: instants are stored and compared in UTC.
+  const inUtc = readings.map((r) => ({ ...r, observed_at: new Date(r.observed_at).toISOString() }));
   db.transaction(() => {
-    for (const accountId of new Set(readings.map((r) => r.account_id))) {
-      settleAccount(family, accountId, readings.filter((r) => r.account_id === accountId), body(accountId));
+    for (const accountId of new Set(inUtc.map((r) => r.account_id))) {
+      settleAccount(family, accountId, inUtc.filter((r) => r.account_id === accountId), body(accountId));
     }
   })();
 }

@@ -102,6 +102,19 @@ describe("bank difference notifications", () => {
     expect(notified()).toEqual([]);
   });
 
+  it("orders readings by their instant, whatever offset they are stated with", () => {
+    check("03-01 03", { [HOME_CURRENCY]: 100 });
+    check("03-01 10", { [HOME_CURRENCY]: 100 });
+    expect(notified()).toEqual([]);
+    // 12:00Z, nine hours after the first, though its text sorts before the second's.
+    settleBankDifferences(
+      "balance",
+      [{ account_id: account, currency: HOME_CURRENCY, observed_at: "2024-03-01T09:00:00-03:00", status: "mismatch", diff: 100, fresh: true }],
+      () => `${PREFIX}: still`
+    );
+    expect(notified()).toHaveLength(1);
+  });
+
   it("does not count a reading judged by an earlier run", () => {
     check("03-01 03", { [HOME_CURRENCY]: 100 });
     check("03-01 11", { [HOME_CURRENCY]: 100 }, false);
