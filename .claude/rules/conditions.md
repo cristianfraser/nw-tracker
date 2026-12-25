@@ -43,6 +43,7 @@ paths:
 `bank-cupo:<account>:<currency>`, `bank-balance:<account>:<currency>`, `broker-balance:<account>:<currency>`,
 `broker-holding:<broker>:<symbol>`, `broker-mail:<broker>:<hash>`, `mortgage-balance:<loan>`,
 `mortgage-cuota-ambiguous:<loan>:<cuota>`, `loan-capital-to-confirm:<loan>`,
+`mortgage-receipt-waiting:<receipt>`, `mortgage-receipt-to-confirm:<receipt>`, `mortgage-lender-waiting:<lender>:<credit>`,
 `fintual-login`, `fintual-goal-shares:<account>`, `fintual-goal-nav:<account>`, `fintual-goal-name:<name>`, `retiro-unlisted:<movement>`, `deposit-unlisted:<movement>`, `unemployment-fund:<account>`,
 `unemployment-fund-month:<account>`, `unemployment-fund-statements-waiting`, `unemployment-fund-payments-waiting`, `unemployment-fund-withdrawals-differ`, `dj1929-broker:<broker>:<tax year>`, `bank-interest:<tax year>`,
 `late-document:<account>:<kind>:<currency>:<month>`, `late-document-check`, `reminder:<id>`,

@@ -258,16 +258,16 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
     if (skip) ctx.skip();
     const before = movementCount();
     db.prepare(
-      `INSERT INTO mortgage_payment_receipts (lender, transaction_id, paid_on, amount_clp, credit_number, dividend_number, due_on, card_account_id, message_id)
-       VALUES ('metlife', 'tx-fixture', '1990-03-11', 799999, ?, ?, '1990-04-10', ?, 'msg-fixture')`
-    ).run(CREDIT, `${CREDIT}199004`, mortgageId);
+      `INSERT INTO mortgage_payment_receipts (lender, transaction_id, paid_on, amount_clp, credit_number, dividend_number, due_on, message_id)
+       VALUES ('metlife', 'tx-fixture', '1990-03-11', 799999, ?, ?, '1990-04-10', 'msg-fixture')`
+    ).run(CREDIT, `${CREDIT}199004`);
     try {
       const r = send(AFTER, true);
       expect(r.status).toBe("conflict");
       expect(r.conflicts?.map((c) => c.fields[0])).toContain("receipt tx-fixture amount");
       expect(movementCount()).toBe(before);
       // The scheduler sees a receipt the ledger lacks.
-      expect(metlifeReadInputs()).toMatchObject({ hasLoan: true, ledgerLastDueMonth: "1990-03" });
+      expect(metlifeReadInputs()).toMatchObject({ wanted: true, ledgerLastDueMonth: "1990-03" });
     } finally {
       db.prepare(`DELETE FROM mortgage_payment_receipts WHERE transaction_id = 'tx-fixture'`).run();
     }

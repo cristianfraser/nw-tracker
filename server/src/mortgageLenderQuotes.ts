@@ -1,35 +1,17 @@
 /**
  * The mortgage lender's stored quotes (`mortgage_lender_quotes`, migration 308, written by
  * `mortgageLenderStatementApply.ts`) and the lookups the readers and the run scheduler share: the
- * loan a lender names, the latest quote of a cuota, what the scheduler asks before a MetLife read.
+ * latest quote of a cuota, what the scheduler asks before a MetLife read.
  */
 import { addCalendarMonths } from "nw-tracker-contracts";
-import { accountsWithRole, propertyLoanPairsWithLoan, storedRolesOfAccount } from "./accountRoles.js";
 import { db } from "./db.js";
 import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
+import { loanAccountIdForLenderOptional } from "./loanLenderCredits.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
 import { firstMortgageScheduleYmd, mortgageScheduleYmdForCuota, type MortgageCuotaQuote } from "./mortgageScenarioPayments.js";
-
-/** The loans whose `lender_pattern` words name lender `lender` (its slug, e.g. «metlife»). */
-function loansOfLender(lender: string): number[] {
-  const want = lender.trim().toUpperCase();
-  const loans = new Set(propertyLoanPairsWithLoan().map((p) => p.loanAccountId));
-  return accountsWithRole("lender_pattern").filter(
-    (id) =>
-      loans.has(id) &&
-      storedRolesOfAccount(id).some((r) => r.role === "lender_pattern" && r.param.split(/\s+/).includes(want))
-  );
-}
-
-/** The one loan of lender `lender`, or null when none; several throw. */
-export function loanAccountIdForLenderOptional(lender: string): number | null {
-  const ids = loansOfLender(lender);
-  if (ids.length > 1) {
-    throw new Error(`mortgage lender «${lender}»: ${ids.length} loans name it (${ids.join(", ")}) — expected one`);
-  }
-  return ids[0] ?? null;
-}
+import { waitingLenderReadings } from "./mortgageLenderConditions.js";
+import { sourceStatedOn } from "./sourceSwitches.js";
 
 export type StoredLenderQuote = {
   id: number;
@@ -89,20 +71,30 @@ export function lastLedgerCuotaDueMonth(ledger: readonly DeptoMortgageSheetRow[]
 /** The lender whose portal the `metlife_read` request reads. */
 export const METLIFE_LENDER = "metlife";
 
-/** What `decideMetlifeRead` needs from the database (all but the clock and the last request). */
+/**
+ * What `decideMetlifeRead` needs from the database (all but the clock and the last request). With no
+ * loan on file yet the portal is still read once the person turned it on: its readings wait for the
+ * loan, and say themselves what the ledger would (the latest cuota quoted, and the latest paid).
+ */
 export function metlifeReadInputs(): {
-  hasLoan: boolean;
+  wanted: boolean;
   latestQuoteDueOn: string | null;
   ledgerLastDueMonth: string | null;
   receipts: { due_on: string; paid_on: string }[];
 } {
   const loanId = loanAccountIdForLenderOptional(METLIFE_LENDER);
-  if (loanId == null) return { hasLoan: false, latestQuoteDueOn: null, ledgerLastDueMonth: null, receipts: [] };
+  if (loanId == null && !sourceStatedOn(METLIFE_LENDER)) return { wanted: false, latestQuoteDueOn: null, ledgerLastDueMonth: null, receipts: [] };
   const receipts = db
     .prepare(`SELECT due_on, paid_on FROM mortgage_payment_receipts WHERE lender = ? ORDER BY due_on`)
     .all(METLIFE_LENDER) as { due_on: string; paid_on: string }[];
+  if (loanId == null) {
+    const waiting = waitingLenderReadings(METLIFE_LENDER);
+    const quoted = waiting.flatMap((r) => r.payload.pending.map((p) => p.due_on)).sort();
+    const paid = waiting.flatMap((r) => r.payload.history.filter((h) => h.status === "paid").map((h) => h.due_on)).sort();
+    return { wanted: true, latestQuoteDueOn: quoted.at(-1) ?? null, ledgerLastDueMonth: paid.at(-1)?.slice(0, 7) ?? null, receipts };
+  }
   return {
-    hasLoan: true,
+    wanted: true,
     latestQuoteDueOn: latestMortgageLenderQuoteDueOn(loanId),
     ledgerLastDueMonth: lastLedgerCuotaDueMonth(deptoLedgerForLoan(loanId)),
     receipts,

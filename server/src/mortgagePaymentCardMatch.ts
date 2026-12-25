@@ -26,6 +26,7 @@ import { deptoPropertyIdOfAccount, propertyLoanPairsWithLoan } from "./accountRo
 import { isHomeCurrency } from "./displayUnits.js";
 import { linkedFlowsOfLoan } from "./loanCuotaLinks.js";
 import { ambiguousMortgageCuotasOfLoan } from "./expenseDepositLinks.js";
+import { receiptWaitsForLine } from "./mortgageReceiptCharges.js";
 import { minorAmountSql } from "./moneySql.js";
 import { movementDescription } from "./bankRowFacts.js";
 import { isChileBusinessDay } from "./marketHolidays.js";
@@ -263,6 +264,12 @@ export function checkMortgageCardMatches(todayYmd: string = chileCalendarTodayYm
     }
     const deadline = addChileBusinessDays(p.paid_on, OVERDUE_BUSINESS_DAYS);
     const overdue = todayYmd >= deadline;
+    if (overdue && receiptWaitsForLine(p.paid_on, p.pago_clp)) {
+      // The lender's receipt proves the payment and has its own condition: a card with no daily feed shows it weeks later.
+      report.push(`⚠ cuota ${p.cuota} ${p.paid_on} $${p.pago_clp}: paid by the lender's receipt, no bank line yet`);
+      notices.push(`cuota ${p.cuota} of ${p.paid_on} ($${p.pago_clp}) has the lender's receipt and waits for its bank line`);
+      continue;
+    }
     if (overdue) ok = false;
     report.push(
       `${overdue ? "⚠" : "·"} cuota ${p.cuota} ${p.paid_on} $${p.pago_clp}: no card line yet${overdue ? ` (deadline ${deadline} passed — the card was never charged what the sheet says)` : ` (until ${deadline})`}`

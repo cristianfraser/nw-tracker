@@ -65,7 +65,7 @@ export const MATCH_WINDOWS = {
     amount: "exact",
   },
   planted_charge: {
-    anchor: "planted charge line (a grocery receipt's, a lender receipt's)",
+    anchor: "planted charge line (a grocery receipt's)",
     candidate: "the bank's listing of the same purchase",
     daysBefore: 0,
     daysAfter: 3,
@@ -268,6 +268,15 @@ export const MATCH_WINDOWS = {
     unit: "days",
     amount: "exact",
     note: "the stored deposit link keeps this wider window until the flow model decides (F9 step 3)",
+  },
+  lender_receipt_charge: {
+    anchor: "lender receipt's payment day",
+    candidate: "card charge or account debit that paid it",
+    daysBefore: 1,
+    daysAfter: 5,
+    unit: "days",
+    amount: "exact",
+    note: "a statement can print the charge a day before the lender dates it; the text or a tie has to name the lender as well",
   },
   loan_capital_debit: {
     anchor: "ledger down payment's or prepayment's day",

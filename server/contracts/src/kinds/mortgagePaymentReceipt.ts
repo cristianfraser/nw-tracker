@@ -8,13 +8,11 @@ const text = z.string().trim().min(1);
  * «Pago de dividendo realizado» mail: what was paid, when, the lender's transaction id, the credit,
  * the dividend paid and its due date. The source ref is the mail's message id.
  *
- * The mail does not say which card paid. `card_last4` is the feeder's declaration
- * (`cfraser/metlife-fetch.json` `paid_with_card_last4`): the card the cuota is charged to, on
- * which the server plants the charge until the card's statement prints it.
+ * The mail does not say what paid: the server finds the charge among the cards' and accounts' lines.
  */
 export const mortgagePaymentReceiptKind = defineIngestKind({
   kind: "mortgage.payment_receipt",
-  schema_version: 1,
+  schema_version: 2,
   description: "A mortgage lender's receipt for one cuota paid online.",
   ref: "document",
   payload: z
@@ -32,7 +30,6 @@ export const mortgagePaymentReceiptKind = defineIngestKind({
       dividend_number: text,
       /** The dividend's due date («Fecha de vencimiento»). */
       due_on: z.iso.date(),
-      card_last4: z.string().regex(/^\d{4}$/),
     })
     .strict(),
 });
@@ -42,11 +39,5 @@ export type MortgagePaymentReceiptPayload = z.infer<typeof mortgagePaymentReceip
 /** `details` of an applied `mortgage.payment_receipt`. */
 export type MortgagePaymentReceiptApplyDetails = {
   receipt_id: number;
-  card_account_id: number;
-  /**
-   * `planted`: the charge was added to the card's open cycle; `on_file`: the card already lists it
-   * (its statement, a paste, a re-send).
-   */
-  card_line: "planted" | "on_file";
   detail: string;
 };

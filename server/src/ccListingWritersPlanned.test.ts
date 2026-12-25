@@ -64,7 +64,7 @@ describe("a hand paste through the planner", () => {
 });
 
 describe("a planting source (a receipt's charge) through the planner", () => {
-  const plant = (rows: CcListingLine[]) => insertLines(cardId, { lines: rows, errors: [] }, "cc_lender_receipt");
+  const plant = (rows: CcListingLine[]) => insertLines(cardId, { lines: rows, errors: [] }, "cc_lider_boleta");
 
   it("a receipt over the bank's reworded line is held by it: nothing written, the bank's wording kept", () => {
     insertLines(cardId, { lines: [row("TOKU *VITEST HIPOTECAR,SANTIAGO", 753_000, "bank row")], errors: [] }, "cc_santander_fetch");

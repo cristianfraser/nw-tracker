@@ -1,9 +1,7 @@
 /**
  * Send MetLife Hipotecario's «Pago de dividendo realizado» receipts to the server as
- * `mortgage.payment_receipt`: the server records the cuota paid and plants its charge on the card
- * that paid it (`paid_with_card_last4` in `cfraser/metlife-fetch.json` — the mail does not say)
- * until the card's statement prints it. The card is read when a receipt decodes: without it that
- * receipt fails and stays pending, and a mailbox with no receipt needs no file.
+ * `mortgage.payment_receipt`: the server records the cuota paid and finds the card charge or the
+ * account debit that paid it, now or when the bank's line arrives.
  *
  *   npm run import:metlife-receipts -w nw-tracker-ingest                 # new mail + pending (the runs)
  *   npm run import:metlife-receipts -w nw-tracker-ingest -- --days=45    # a window read
@@ -16,14 +14,12 @@
  * resent. `--days=N` is a window read (staged as `cfraser/metlife-mail/receipts-window.json`) that
  * touches neither cursor nor pending; a dry run writes neither. Each receipt is its own document
  * (source ref = the message id), so a re-send answers `duplicate`.
- * Reports the receipts the server had not seen as `staged` and the card charges it planted as
- * `inserted`. A receipt mail that does not decode, a conflict, a failed send or a mail pending for
+ * Reports the receipts the server had not seen as `staged`. A receipt mail that does not decode, a conflict, a failed send or a mail pending for
  * 45 days fails the step; the other receipts still go.
  */
 import { addDaysIso, chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { mortgagePaymentReceiptKind, type MortgagePaymentReceiptApplyDetails } from "nw-tracker-contracts";
 import fs from "node:fs";
-import { metlifeReceiptCardLast4 } from "../config.js";
 import { withMailSession, type MailSession } from "../email/imapSession.js";
 import { readMailStream } from "../email/mailCursor.js";
 import { archiveMails, type ArchivedMail } from "../email/mailFetcher.js";
@@ -45,10 +41,10 @@ const ARCHIVE = METLIFE_RECEIPT_ARCHIVE;
 type Receipt = { mail: ArchivedMail; payload: ReturnType<typeof mortgagePaymentReceiptKind.payload.parse> };
 
 const describe = (p: Receipt["payload"]) =>
-  `${p.paid_on} $${p.amount_clp} dividend ${p.dividend_number} (due ${p.due_on}) tx ${p.transaction_id} · card ·${p.card_last4}`;
+  `${p.paid_on} $${p.amount_clp} dividend ${p.dividend_number} (due ${p.due_on}) tx ${p.transaction_id}`;
 
 /** The default run: the MetLife stream's pending receipts, one request per mail. */
-async function streamMain(session: MailSession, cardLast4: () => string): Promise<number> {
+async function streamMain(session: MailSession): Promise<number> {
   const spec = { ...ARCHIVE, stream: METLIFE_RECEIPT_STREAM, bootstrapDays: DEFAULT_DAYS };
   const read = await readMailStream(session, spec, { dryRun });
   const client = dryRun ? null : ingestClient();
@@ -56,7 +52,7 @@ async function streamMain(session: MailSession, cardLast4: () => string): Promis
     reads: [{ label: spec.label, read }],
     mails: read.pending.map((pending) => ({ source: null, stream: spec.stream, label: spec.label, pending })),
     decode: (m): Receipt | null => {
-      const payload = metlifeReceiptPayload(m.pending.mail, cardLast4);
+      const payload = metlifeReceiptPayload(m.pending.mail);
       return payload ? { mail: m.pending.mail, payload } : null;
     },
     assemble: (decoded) => groupDecoded(decoded, (r: Receipt) => r.mail.message_id),
@@ -66,26 +62,22 @@ async function streamMain(session: MailSession, cardLast4: () => string): Promis
   log(`${read.pending.length} pending mail(s), ${read.fresh} new`);
   if (dryRun) for (const m of read.pending) log(`  pending: ${m.mail.sent_at_chile} «${m.mail.subject}» — dry run, not sent`);
   let fresh = 0;
-  let planted = 0;
   for (const a of sent.answers) {
     if (a.result.status === "conflict") continue;
     const d = a.result.details as MortgagePaymentReceiptApplyDetails;
-    if (a.result.status === "applied") {
-      fresh++;
-      if (d.card_line === "planted") planted++;
-    }
-    log(`  ${describe(a.items[0]!.item.payload)} — ${a.result.status}: card line ${d.card_line} · ${d.detail}`);
+    if (a.result.status === "applied") fresh++;
+    log(`  ${describe(a.items[0]!.item.payload)} — ${a.result.status}: ${d.detail}`);
   }
   for (const p of sent.problems) log(p);
   // Every pending receipt was decoded again in this run: the ones that still do not read are the family's notices
   // (an old one of the first read is in that read's own).
   if (!dryRun) reportKeyedNotices("metlife-receipt-undecoded", undecodedReceiptNotices(sent.undecodable.filter((u) => !u.mail.pending.old)));
-  reportStepResult({ staged: fresh, inserted: planted, ...(sent.problems.length > 0 ? { problems: sent.problems.slice(0, 20) } : {}) });
+  reportStepResult({ staged: fresh, ...(sent.problems.length > 0 ? { problems: sent.problems.slice(0, 20) } : {}) });
   return sent.problems.length > 0 ? 1 : 0;
 }
 
 /** `--days=N`: a window read, sent mail by mail; no cursor or pending. */
-async function windowMain(session: MailSession, cardLast4: () => string, days: number): Promise<number> {
+async function windowMain(session: MailSession, days: number): Promise<number> {
   const toYmd = chileDayOf(new Date());
   const { file } = await archiveMails({ session, ...ARCHIVE, fromYmd: addDaysIso(toYmd, -days), toYmd, fileName: "receipts-window.json" });
   // json-ok: archiveMails wrote this file as ArchivedMail[] (mailFetcher.ts)
@@ -95,7 +87,7 @@ async function windowMain(session: MailSession, cardLast4: () => string, days: n
   const receipts: Receipt[] = [];
   for (const mail of mails) {
     try {
-      const payload = metlifeReceiptPayload(mail, cardLast4);
+      const payload = metlifeReceiptPayload(mail);
       if (payload) receipts.push({ mail, payload });
     } catch (err) {
       log(`UNDECODABLE ${mail.sent_at_chile} «${mail.subject}»: ${err instanceof Error ? err.message : String(err)}`);
@@ -110,7 +102,6 @@ async function windowMain(session: MailSession, cardLast4: () => string, days: n
 
   const client = ingestClient();
   let fresh = 0;
-  let planted = 0;
   for (const r of receipts) {
     try {
       const result = await client.send(mortgagePaymentReceiptKind, r.payload, { channel: "email", ref: r.mail.message_id, label: r.mail.subject });
@@ -120,28 +111,23 @@ async function windowMain(session: MailSession, cardLast4: () => string, days: n
         continue;
       }
       const d = result.details as MortgagePaymentReceiptApplyDetails;
-      if (result.status === "applied") {
-        fresh++;
-        if (d.card_line === "planted") planted++;
-      }
-      log(`  ${describe(r.payload)} — ${result.status}: card line ${d.card_line} · ${d.detail}`);
+      if (result.status === "applied") fresh++;
+      log(`  ${describe(r.payload)} — ${result.status}: ${d.detail}`);
     } catch (err) {
       log(`  ${describe(r.payload)} — FAILED: ${describeIngestFailure(err)}`);
       failed++;
     }
   }
-  reportStepResult({ staged: fresh, inserted: planted });
+  reportStepResult({ staged: fresh });
   return failed > 0 ? 1 : 0;
 }
 
 async function main(session: MailSession): Promise<number> {
-  // Read when the first receipt decodes: a mailbox with no MetLife receipt needs no card.
-  const cardLast4 = metlifeReceiptCardLast4;
   const daysArg = arg("days");
-  if (daysArg == null) return streamMain(session, cardLast4);
+  if (daysArg == null) return streamMain(session);
   const days = Number(daysArg);
   if (!Number.isInteger(days) || days < 1) throw new Error(`--days must be a positive integer`);
-  return windowMain(session, cardLast4, days);
+  return windowMain(session, days);
 }
 
 withMailSession(main)

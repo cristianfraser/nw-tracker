@@ -28,6 +28,7 @@ import {
   pickLoanCuotaLine,
   setLoanCuotaLinkOfLine,
 } from "../loanCuotaLinksPayload.js";
+import { applyWaitingLenderReadings } from "../mortgageLenderReadings.js";
 import { createPropertyByHand } from "../realEstateSetup.js";
 import { buildMortgageUfReminder, mortgageUfReminderOff } from "../mortgageUfReminder.js";
 import { deploymentProfile } from "../config.js";
@@ -110,6 +111,8 @@ app.post("/api/accounts/:id/mortgage-payments", writeHandler((req, res) => {
   const id = accountIdFromReq(req);
   const input = parseMortgagePaymentBody(req.body);
   const committed = commitMortgagePayment(id, input);
+  // A ledger that reaches the lender's first cuota takes the readings that waited for it.
+  applyWaitingLenderReadings();
   res.status(201).json({ ...committed, sheet_row: mortgageLedgerRowDto(committed.sheet_row) });
 }));
 

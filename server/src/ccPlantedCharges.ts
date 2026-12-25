@@ -3,10 +3,8 @@
  * `cc_planted_charge_lines`), and the bank's later listing of the same purchase.
  *
  * A grocery receipt paid with the Lider card writes its line the day of the purchase
- * (`storeReceiptApply.ts`, batch kind `cc_lider_boleta`), a lender's receipt its cuota charge
- * (`mortgagePaymentReceiptsApply.ts`, `cc_lender_receipt`). Both are written under the merchant the
- * bank prints, so when the bank lists the purchase the same day its line dedupes on the one-shot key
- * (or as a fuzzy twin: the lender's name cut by the site). But the bank sometimes lists a purchase on
+ * (`storeReceiptApply.ts`, batch kind `cc_lider_boleta`), under the merchant the bank prints, so when
+ * the bank lists the purchase the same day its line dedupes on the one-shot key. But the bank sometimes lists a purchase on
  * a later posting day: a boleta of Saturday 07/11 (printed 17:06) came back as «EXPRESS LYON,
  * SANTIAGO» 1x.xxx dated Monday 09/11, and imported as a second charge (the bank's cupo was off by
  * exactly that). Other boletas, a Sunday 20:30 one included, were listed on their own day.
@@ -23,7 +21,7 @@
 import { db } from "./db.js";
 
 /** Import batch kinds that plant a charge line (never absorbed against themselves). */
-export const PLANTED_CHARGE_SOURCES = ["cc_lider_boleta", "cc_lender_receipt"] as const;
+export const PLANTED_CHARGE_SOURCES = ["cc_lider_boleta"] as const;
 export type PlantedChargeSource = (typeof PLANTED_CHARGE_SOURCES)[number];
 
 export function isPlantedChargeSource(kind: string | null | undefined): kind is PlantedChargeSource {

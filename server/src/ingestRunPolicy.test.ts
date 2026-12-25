@@ -332,7 +332,7 @@ describe("the mortgage lender's quote slot and read", () => {
   const read = (over: Partial<Parameters<typeof decideMetlifeRead>[0]>) =>
     decideMetlifeRead({
       now: at("2026-11-11T10:00:30Z"),
-      hasLoan: true,
+      wanted: true,
       latestQuoteDueOn: "2026-11-10",
       ledgerLastDueMonth: "2026-11",
       receipts: [],
@@ -345,7 +345,7 @@ describe("the mortgage lender's quote slot and read", () => {
     expect(read({ latestQuoteDueOn: "2026-12-10" })).toBeNull();
     expect(read({ lastReadRequestedAt: at("2026-11-11T09:30:00Z") })).toBeNull();
     expect(read({ lastReadRequestedAt: at("2026-11-11T08:59:00Z") })).toMatchObject({ mode: "quote" });
-    expect(read({ hasLoan: false })).toBeNull();
+    expect(read({ wanted: false })).toBeNull();
   });
 
   it("reads the posted cuota while a recent receipt names a cuota the ledger lacks, any day", () => {

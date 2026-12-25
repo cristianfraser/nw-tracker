@@ -6,7 +6,8 @@
  * `loan_of` roles (`accountIdentityKeys.ts`), so nothing here writes a role. The ledger's opening
  * row is the «pie»: what the person had paid into the property on `opened_on` and what was owed
  * that day, with the property's appraisal of that day beside it. From there the ledger is the same
- * as any other: cuotas are logged on the loan (`mortgagePaymentCreate.ts`).
+ * as any other: cuotas are logged on the loan (`mortgagePaymentCreate.ts`), or come from the
+ * lender's documents, the ones that were waiting for the loan included (`mortgageLenderReadings.ts`).
  *
  * A property with no loan gets its account and its appraisal and no ledger: it is listed without a
  * value, since a property's value is net equity from a ledger and `loan_payments` needs a loan.
@@ -28,6 +29,7 @@ import {
 import { createImportedAccount, insertImportedAccount } from "./importedAccounts.js";
 import { requestExpenseLinkSync } from "./expenseLinkSync.js";
 import { InputError } from "./inputError.js";
+import { applyWaitingLenderReadings } from "./mortgageLenderReadings.js";
 import { requireLoanCoins } from "./mortgagePaymentCompute.js";
 import { insertMovement } from "./movementWrites.js";
 import { convertFlowOrNull } from "./rates.js";
@@ -119,6 +121,8 @@ export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateRe
       origin: "manual",
       ...loanPaymentColumnsFromPaymentRow(pie, loanCurrency, paymentCurrency),
     });
+    // What the lender already stated of this loan goes in with it.
+    applyWaitingLenderReadings();
     // The bank debits that paid the down payment are found now, not at the next import.
     requestExpenseLinkSync();
     return { property_account_id: propertyId, loan_account_id: loanId };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mimeBodyToText } from "../email/mime.js";
-import { decodeMetlifePaymentReceipt, metlifeReceiptPayload, undecodedReceiptNotices } from "./paymentReceiptMail.js";
+import { metlifeReceiptPayload, undecodedReceiptNotices } from "./paymentReceiptMail.js";
 
 // Synthetic values throughout.
 const SUBJECT = "Pago de dividendo realizado";
@@ -27,34 +27,22 @@ const EXPECTED = {
   due_on: "2030-03-10",
 };
 
-describe("decodeMetlifePaymentReceipt", () => {
+describe("metlifeReceiptPayload", () => {
   it("reads the archive's rendering of the HTML mail", () => {
-    expect(decodeMetlifePaymentReceipt({ subject: SUBJECT, text: mimeBodyToText(HTML, 8000) })).toEqual(EXPECTED);
+    expect(metlifeReceiptPayload({ subject: SUBJECT, text: mimeBodyToText(HTML, 8000) })).toEqual(EXPECTED);
   });
   it("reads Gmail's plain rendering with its table borders", () => {
-    expect(decodeMetlifePaymentReceipt({ subject: SUBJECT, text: GMAIL_PLAIN })).toEqual(EXPECTED);
+    expect(metlifeReceiptPayload({ subject: SUBJECT, text: GMAIL_PLAIN })).toEqual(EXPECTED);
   });
   it("tolerates accents lost to unknown entities", () => {
     const lossy = mimeBodyToText(HTML.replace("&oacute;n", "&#243;n").replace("&eacute;", "&#233;"), 8000);
-    expect(decodeMetlifePaymentReceipt({ subject: SUBJECT, text: lossy })).toEqual(EXPECTED);
+    expect(metlifeReceiptPayload({ subject: SUBJECT, text: lossy })).toEqual(EXPECTED);
   });
   it("is null for another mail from the sender", () => {
-    expect(decodeMetlifePaymentReceipt({ subject: "Tu cartola anual", text: "Monto total pagado $1" })).toBeNull();
+    expect(metlifeReceiptPayload({ subject: "Tu cartola anual", text: "Monto total pagado $1" })).toBeNull();
   });
   it("throws on a receipt subject that does not decode", () => {
-    expect(() => decodeMetlifePaymentReceipt({ subject: SUBJECT, text: "El pago de tu dividendo se realizó exitosamente" })).toThrow(/does not decode/);
-  });
-});
-
-describe("metlifeReceiptPayload", () => {
-  it("asks for the card only when the mail is a receipt", () => {
-    const noCard = (): string => {
-      throw new Error("no card declared");
-    };
-    // A mailbox with other MetLife mail and no receipt needs no card on file.
-    expect(metlifeReceiptPayload({ subject: "Tu cartola anual", text: "Monto total pagado $1" }, noCard)).toBeNull();
-    expect(() => metlifeReceiptPayload({ subject: SUBJECT, text: GMAIL_PLAIN }, noCard)).toThrow(/no card declared/);
-    expect(metlifeReceiptPayload({ subject: SUBJECT, text: GMAIL_PLAIN }, () => "0042")).toEqual({ ...EXPECTED, card_last4: "0042" });
+    expect(() => metlifeReceiptPayload({ subject: SUBJECT, text: "El pago de tu dividendo se realizó exitosamente" })).toThrow(/does not decode/);
   });
 });
 

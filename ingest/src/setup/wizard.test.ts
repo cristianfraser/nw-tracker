@@ -326,34 +326,26 @@ describe("npm run setup", () => {
       expect(readJson("lider-fetch.json")).toEqual({ rut: RUT, keychain_service: "nw-tracker-lider" });
     });
 
-    it("a mortgage with a lender that is read, paid by card: the card, the lender's file and its portal", async () => {
-      const r = await run(["3", "n", "1", "", "k", "", "10", "y", "1", "", "12a4", "1234", "y", "metlife clave", ""], { keychain: stored() });
+    it("a mortgage with a lender that is read: its portal, and no question about how the cuota is paid", async () => {
+      const r = await run(["3", "n", "1", "", "k", "", "10", "y", "1", "y", "metlife clave", ""], { keychain: stored() });
       expect(r.questions).toContain("Which lender is it with?\n  [1] MetLife  [o] another lender  (Enter = o) ");
-      expect(loadSetupConfig()?.mortgage).toEqual({ lender: "metlife", paid_with: "card" });
+      expect(loadSetupConfig()?.mortgage).toEqual({ lender: "metlife" });
+      expect(r.questions.filter((q) => /Last 4 digits|How is/.test(q))).toEqual([]);
       expect(await lenderSkips()).toEqual([]);
-      expect(r.text()).toMatch(/10\. Mortgage: MetLife, paid with the card ending 1234; its portal: on: 12345678-5, password stored$/m);
+      expect(r.text()).toMatch(/10\. Mortgage: MetLife; its portal: on: 12345678-5, password stored$/m);
       expect(r.text()).toMatch(/Banco Santander: the tracker will not sign in there\. What it mails you is still read with your mail\./);
       expect(loadSetupConfig()?.sources).toMatchObject({ mail: { enabled: true }, santander: { enabled: false }, metlife: { enabled: true } });
-      expect(r.text()).toMatch(/Four digits/);
-      expect(readJson("metlife-fetch.json")).toEqual({ rut: RUT, paid_with_card_last4: "1234", keychain_service: "nw-tracker-metlife" });
+      expect(readJson("metlife-fetch.json")).toEqual({ rut: RUT, keychain_service: "nw-tracker-metlife" });
       expect(readJson("email-fetch.json")).toEqual({ inboxes: [{ address: "me@example.com", provider: "gmail" }] });
       // The inbox was kept as it was: not checked, its password not asked.
       expect(r.checked).toEqual([]);
       expect(r.stored).toEqual([`nw-tracker-metlife/${RUT}`]);
     });
 
-    it("a mortgage paid from an account: no card is asked or kept, no receipt is read, the portal is still offered", async () => {
-      fs.writeFileSync(path.join(dir, "metlife-fetch.json"), JSON.stringify({ rut: RUT, paid_with_card_last4: "1234" }));
-      const r = await run(["10", "y", "1", "a", "y", "metlife clave", ""], { keychain: stored() });
-      expect(r.questions.filter((q) => /Last 4 digits/.test(q))).toEqual([]);
-      expect(loadSetupConfig()).toMatchObject({ mortgage: { lender: "metlife", paid_with: "account" }, sources: { metlife: { enabled: true } } });
-      expect(readJson("metlife-fetch.json")).toEqual({ rut: RUT });
-      expect(await lenderSkips()).toEqual(["the cuota is paid from an account, and MetLife mails a receipt only for one charged to a card (npm run setup)"]);
-      expect(r.text()).toMatch(/declare how the payment shows at the bank/);
-      expect(r.text()).toMatch(/10\. Mortgage: MetLife, paid from an account; its portal: on: 12345678-5, password stored$/m);
-      // The answer on file is the default the next time: Enter keeps the lender and the account.
-      const kept = await run(["10", "", "", "", "", "", ""], { keychain: r });
-      expect(loadSetupConfig()?.mortgage).toEqual({ lender: "metlife", paid_with: "account" });
+    it("the mortgage on file is the default the next time: Enter keeps the lender and its portal", async () => {
+      const first = await run(["10", "y", "1", "y", "metlife clave", ""], { keychain: stored() });
+      const kept = await run(["10", "", "", "", "", ""], { keychain: first });
+      expect(loadSetupConfig()).toMatchObject({ mortgage: { lender: "metlife" }, sources: { metlife: { enabled: true } } });
       expect(kept.stored).toEqual([]);
     });
 
@@ -367,11 +359,13 @@ describe("npm run setup", () => {
       expect(r.text()).toMatch(/declare how the payment shows at the bank/);
       expect(r.text()).toMatch(/10\. Mortgage: at another lender, kept by hand in the app$/m);
       expect(await lenderSkips()).toEqual(["the mortgage is not with MetLife: its payments are kept by hand in the app (npm run setup)"]);
-      // Coming from MetLife: its portal goes off, and the card on its file is the person's, so the file stays.
-      await run(["10", "y", "1", "c", "1234", "n", ""], { keychain: stored() });
+      // Coming from MetLife: its portal goes off, and a file with a key of the person's stays.
+      fs.writeFileSync(path.join(dir, "metlife-fetch.json"), JSON.stringify({ rut: RUT, kept_by_hand: "0001" }));
+      await run(["10", "y", "1", "y", "metlife clave", ""], { keychain: stored() });
       await run(["10", "", "o", ""], { keychain: stored() });
       expect(loadSetupConfig()?.mortgage).toEqual({ lender: "other" });
-      expect(readJson("metlife-fetch.json")).toMatchObject({ paid_with_card_last4: "1234" });
+      expect(loadSetupConfig()?.sources.metlife).toEqual({ enabled: false });
+      expect(readJson("metlife-fetch.json")).toMatchObject({ kept_by_hand: "0001" });
       expect((await lenderSkips()).length).toBeGreaterThan(0);
     });
 
@@ -380,8 +374,8 @@ describe("npm run setup", () => {
       fs.writeFileSync(path.join(dir, "setup.json"), JSON.stringify(old));
       fs.writeFileSync(path.join(dir, "metlife-fetch.json"), JSON.stringify({ rut: RUT, paid_with_card_last4: "1234" }));
       const r = await run([""], { keychain: stored() });
-      expect(readJson("setup.json")).toEqual({ ...old, mortgage: { lender: "metlife", paid_with: "card" }, backups: { enabled: false } });
-      expect(r.text()).toMatch(/10\. Mortgage: MetLife, paid with the card ending 1234; its portal: sign-in off$/m);
+      expect(readJson("setup.json")).toEqual({ ...old, mortgage: { lender: "metlife" }, backups: { enabled: false } });
+      expect(r.text()).toMatch(/10\. Mortgage: MetLife; its portal: sign-in off$/m);
       expect(await lenderSkips()).toEqual([]);
     });
 
@@ -392,24 +386,24 @@ describe("npm run setup", () => {
       expect(r.text()).not.toMatch(/12\.345/);
     });
 
-    it("with no answer stored, a card on the lender's file is the default: Enter keeps its receipts read", async () => {
+    it("with no answer stored, a card on the lender's file is the default: Enter keeps its mails read", async () => {
       // Set up by hand: no setup.json, and the lender's file names the card.
       fs.rmSync(path.join(dir, "setup.json"));
       fs.writeFileSync(path.join(dir, "metlife-fetch.json"), JSON.stringify({ rut: RUT, paid_with_card_last4: "1234" }));
       // Every step in turn: mail off, the RUT, then Enter for all the rest.
-      const r = await run(["n", RUT, ...Array<string>(14).fill("")], { keychain: stored() });
-      expect(loadSetupConfig()?.mortgage).toEqual({ lender: "metlife", paid_with: "card" });
-      expect(readJson("metlife-fetch.json")).toMatchObject({ paid_with_card_last4: "1234" });
+      const r = await run(["n", RUT, ...Array<string>(12).fill("")], { keychain: stored() });
+      expect(loadSetupConfig()?.mortgage).toEqual({ lender: "metlife" });
       expect(await lenderSkips()).toEqual([]);
       expect(r.text()).toMatch(/Nothing is read from MetLife here/);
     });
 
-    it("says MetLife's documents fill in the payments only where something of it is read", async () => {
-      const card = await run(["10", "y", "1", "c", "1234", "n", ""], { keychain: stored() });
-      expect(card.text()).toMatch(/MetLife's documents then fill in/);
-      const account = await run(["10", "", "", "a", "n", ""], { keychain: stored() });
-      expect(account.text()).not.toMatch(/documents then fill in/);
-      expect(account.text()).toMatch(/Nothing is read from MetLife here/);
+    it("says what of MetLife is read, and that it waits for the loan", async () => {
+      const mails = await run(["10", "y", "1", "n", ""], { keychain: stored() });
+      expect(mails.text()).toMatch(/is kept, and the app says when it is waiting for the loan/);
+      expect(mails.text()).toMatch(/Without the portal, a payment's detail .* is entered by hand/);
+      const portal = await run(["10", "", "", "y", "metlife clave", ""], { keychain: stored() });
+      expect(portal.text()).toMatch(/The portal states only the last payments/);
+      expect(portal.text()).not.toMatch(/Nothing is read from MetLife here/);
     });
 
     it("MetLife: a no writes no lender file, and a changed RUT reaches one that is there", async () => {
@@ -422,20 +416,18 @@ describe("npm run setup", () => {
       expect(readJson("metlife-fetch.json")).toMatchObject({ rut: "11111111-1", paid_with_card_last4: "1234" });
     });
 
-    it("no mortgage removes a lender's file that holds only the RUT; the receipts are skipped by the answer, not by the file", async () => {
+    it("no mortgage removes a lender's file that holds only the RUT; its mails are skipped by the answer, not by the file", async () => {
       fs.writeFileSync(path.join(dir, "metlife-fetch.json"), JSON.stringify({ rut: RUT, keychain_service: "nw-tracker-metlife" }));
-      // The file is there and the question was never answered: still a skip.
-      expect(await lenderSkips()).toEqual(["the mortgage question is not answered yet (npm run setup)"]);
+      // The question was never answered: what it mails is read.
+      expect(await lenderSkips()).toEqual([]);
       await run(["10", "n", ""], { keychain: stored() });
       expect(exists("metlife-fetch.json")).toBe(false);
       expect(loadSetupConfig()).toMatchObject({ mortgage: { lender: "none" }, sources: { metlife: { enabled: false } } });
       expect(await lenderSkips()).toEqual(["no mortgage on this install (npm run setup)"]);
     });
 
-    it("an installation set up by hand, with no setup.json, reads the receipts where the lender's file is", async () => {
+    it("an installation set up by hand, with no setup.json, reads the lender's mails", async () => {
       fs.rmSync(path.join(dir, "setup.json"));
-      expect(await lenderSkips()).toEqual(["no MetLife credit is set up on this install (metlife-fetch.json)"]);
-      fs.writeFileSync(path.join(dir, "metlife-fetch.json"), JSON.stringify({ rut: RUT }));
       expect(await lenderSkips()).toEqual([]);
     });
 
@@ -525,15 +517,14 @@ describe("npm run setup", () => {
       expect(afcLoginMethod()).toBe("clave_unica");
     });
 
-    it("MetLife: the receipt mails get their card with the portal's sign-in left off", async () => {
-      const r = await run(["10", "y", "1", "", "1234", "n", ""], { keychain: stored() });
+    it("MetLife: its mails are read with the portal's sign-in left off", async () => {
+      const r = await run(["10", "y", "1", "n", ""], { keychain: stored() });
       expect(loadSetupConfig()?.sources).toMatchObject({ metlife: { enabled: false } });
-      // The card goes to the lender's file, and the runner then reads the receipts.
-      expect(readJson("metlife-fetch.json")).toEqual({ rut: RUT, paid_with_card_last4: "1234", keychain_service: "nw-tracker-metlife" });
+      expect(exists("metlife-fetch.json")).toBe(false);
       expect(await lenderSkips()).toEqual([]);
-      expect(r.text()).toMatch(/payment receipts MetLife mails you are read with your mail/);
+      expect(r.text()).toMatch(/payment receipts and prepayment simulations it mails are read/);
       expect(r.stored).toEqual([]);
-      // No mortgage there: nothing more is asked, and the card on file stays.
+      // No mortgage there: nothing more is asked.
       const none = await run(["10", "n", ""], { keychain: stored() });
       expect(none.questions.filter((q) => /sign in to MetLife/.test(q))).toEqual([]);
     });

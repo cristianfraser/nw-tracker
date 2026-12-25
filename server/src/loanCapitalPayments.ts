@@ -32,6 +32,7 @@ import { putFlowCategory } from "./flows/flowCategories.js";
 import { ensureFlowForKey, flowIdForKey, movementFlowId } from "./flows/flowIdentity.js";
 import { resolveExpenseKey } from "./flows/flowKeyResolve.js";
 import { cuotaMatcherPatternFromBankText } from "./loanCuotaLinks.js";
+import { loanHasLenderCredit, loanOfLenderCredit } from "./loanLenderCredits.js";
 import { isChileBusinessDay } from "./marketHolidays.js";
 import { MATCH_WINDOWS, type MatchWindow } from "./matching/windows.js";
 import { minorAmountSql } from "./moneySql.js";
@@ -94,6 +95,7 @@ export type LedgerFit = {
 export type PrepaymentSimulation = {
   id: number;
   lender: string;
+  credit_number: string;
   quoted_on: string;
   loan_currency: string;
   original_loan: number;
@@ -356,7 +358,7 @@ function fitsOfRow({ row, held, need }: OpenRow, free: readonly CapitalDebit[], 
 }
 
 type SimulationRow = {
-  id: number; lender: string; quoted_on: string; loan_currency: string; payment_currency: string; original_loan_minor: number;
+  id: number; lender: string; credit_number: string; quoted_on: string; loan_currency: string; payment_currency: string; original_loan_minor: number;
   capital_loan_minor: number; capital_minor: number; commission_minor: number; interest_minor: number; other_minor: number;
   unpaid_minor: number; total_minor: number;
 };
@@ -365,14 +367,14 @@ function simulationOf(r: SimulationRow): PrepaymentSimulation {
   const loan = (v: number) => fromMinorIn(v, r.loan_currency);
   const pay = (v: number) => fromMinorIn(v, r.payment_currency);
   return {
-    id: r.id, lender: r.lender, quoted_on: r.quoted_on, loan_currency: r.loan_currency,
+    id: r.id, lender: r.lender, credit_number: r.credit_number, quoted_on: r.quoted_on, loan_currency: r.loan_currency,
     original_loan: loan(r.original_loan_minor), capital_loan: loan(r.capital_loan_minor),
     capital: pay(r.capital_minor), commission: pay(r.commission_minor), interest: pay(r.interest_minor),
     other: pay(r.other_minor), unpaid: pay(r.unpaid_minor), total: pay(r.total_minor),
   };
 }
 
-const SIMULATION_COLUMNS = `id, lender, quoted_on, loan_currency, payment_currency, original_loan_minor, capital_loan_minor,
+const SIMULATION_COLUMNS = `id, lender, credit_number, quoted_on, loan_currency, payment_currency, original_loan_minor, capital_loan_minor,
   capital_minor, commission_minor, interest_minor, other_minor, unpaid_minor, total_minor`;
 
 export function prepaymentSimulation(id: number): PrepaymentSimulation | null {
@@ -389,18 +391,20 @@ function partialSimulations(): PrepaymentSimulation[] {
 }
 
 /**
- * The loan a simulation is of: the one whose `lender_pattern` names its lender; else the one whose
+ * The loan a simulation is of: the one known by its credit or named by a `lender_pattern`; else the one whose
  * ledger opens at the granted amount; else the only loan stated in its currency that names no lender
  * (one entered by hand). Null while none fits, or several.
  */
-export function loanOfSimulation(s: Pick<PrepaymentSimulation, "lender" | "loan_currency" | "original_loan">): number | null {
+export function loanOfSimulation(s: Pick<PrepaymentSimulation, "lender" | "credit_number" | "loan_currency" | "original_loan">): number | null {
   const loans = propertyLoanPairsWithLoan()
     .map((p) => ({ id: p.loanAccountId, rows: deptoLedgerForLoan(p.loanAccountId), patterns: lenderMerchantPatternsOfLoan(p.loanAccountId) }))
     .filter((l) => l.rows[0]?.loan_currency === s.loan_currency);
   const only = (fit: typeof loans): number | null => (fit.length === 1 ? (fit[0]?.id ?? null) : null);
+  const known = loanOfLenderCredit(s.lender, s.credit_number);
+  if (known != null && loans.some((l) => l.id === known)) return known;
   const named = loans.filter((l) => l.patterns.some((words) => words.includes(s.lender.toUpperCase())));
   if (named.length > 0) return only(named);
-  const unnamed = loans.filter((l) => l.patterns.length === 0);
+  const unnamed = loans.filter((l) => l.patterns.length === 0 && !loanHasLenderCredit(l.id));
   return only(unnamed.filter((l) => l.rows[0]?.credito_restante_uf === s.original_loan)) ?? only(unnamed);
 }
 

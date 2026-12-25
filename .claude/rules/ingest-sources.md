@@ -315,7 +315,7 @@ paths:
     cupo identity** (`ccListingCupoIdentity.ts`). In a currency not proved, nothing is annulled and a row under another
     name is inserted and reported. The fetch must therefore wait for `consultasaldos`.
   - Lider lists the cuotas of existing plans again at their purchase day: the plan already counts them.
-  - **Planted charges** (`ccPlantedCharges.ts`): a boleta or lender receipt writes its line before the bank lists it, and the
+  - **Planted charges** (`ccPlantedCharges.ts`): a boleta writes its line before the bank lists it, and the
     bank may date it up to three days later. Inside that window it is never annulled, and a receipt never restates a line
     the bank already listed.
   - Each issuer's cupo is judged on its own latest capture.
@@ -558,13 +558,19 @@ paths:
 
 **Mortgage**
 
-- **`mortgage.payment_receipt`: the lender's receipt for a cuota paid online** (`mortgagePaymentReceiptsApply.ts`)
-  plants the charge on the card before the bank lists it («Planted charges»). The mail names no card: the feeder states
-  it from `cfraser/metlife-fetch.json`, read only when a receipt decodes, so a mailbox with none needs no file. A receipt
-  mail that does not decode is a `metlife-receipt-undecoded` notice per mail, beside the step's failure.
+- **`mortgage.payment_receipt`: the lender's receipt for a cuota paid online never adds a charge**
+  (`mortgageReceiptCharges.ts`). The mail names neither card nor account, so every link sync looks for its line on all of
+  them (exact pesos, a few days, the lender's name in the bank's text) and pairs one to one; several candidates, or one
+  that does not name the lender, ask a person. A receipt with no line yet waits. Never ask which card pays: it changes.
 - **`mortgage.lender_statement`: MetLife's portal** (`mortgageLenderStatementApply.ts`).
-  - **A cuota on file is only cross-checked**: any difference is a conflict and nothing is written, the quote included.
-  - Only the credit's last paid cuota can be written, because only its balance is stated; an earlier one waits.
+  - **A cuota on file is only cross-checked**, one logged by hand too: any difference is a conflict and nothing is
+    written, the quote included. The same day and pesos make it the same cuota, whatever number the person gave it.
+  - Only the balance after the last paid cuota is stated. Missing cuotas are written when the ledger's balance before
+    them, less the lender's principal, arrives at it; otherwise nothing is.
+  - **A reading no loan takes is stored and waits** (`mortgageLenderReadings.ts`), under
+    `mortgage-lender-waiting:<lender>:<credit>`: before the loan exists, or while its ledger does not reach the
+    lender's first cuota. The first loan the figures fit gets the credit number (`loan_lender_credits`), which names the loan
+    from then on. Two that fit get nothing.
   - A cuota with a charge the ledger has no column for is refused.
   - The balance check is a verdict that must stand two reads: the portal may lag behind.
   - The sign-in code may be requested three times at most, so a run asks once and never resends. A refused clave latches
@@ -583,14 +589,15 @@ paths:
 - **Which bank lines pay a loan is stored in `loan_cuota_links`, for any lender** (`loanCuotaLinks.ts`), written when a
   line fits a matcher the person declared on the loan (paying account and words) or is tied by hand. The sync only
   inserts: a `refused` row is a person's «not a payment» and must survive every run. A `lender_pattern` role is the
-  matcher of a loan that has none declared, on card lines only. Never read a lender's name from a merchant at runtime.
+  matcher of a loan that has none declared, on card lines only. A line is never tied by a lender's name in
+  its text alone: only a receipt of those pesos and days may read it.
 - **A link says who was paid, never the cuota's split**: principal, interest and insurance are only what the lender
   states (`loan_payments`). A tied line with no cuota waits for its detail; nothing derives a ledger row from it.
   The nightly check fails only for a loan whose cuotas a lender import writes; one kept by hand gets a notice.
 - **`mortgage.prepayment_simulation`: what a lender says a prepayment would cost on a stated day**
   (`mortgagePrepaymentSimulationApply.ts`). It is not a payment: it is stored, with or without a loan on file, and only
-  ever suggests a debit. Its split counts for the one debit paid on that day at its total plus the bank's fee. It is read
-  whatever pays the cuota (`lenderSkip`, not `lenderReceiptsSkip`), and each PDF has its own number style.
+  ever suggests a debit. Its split counts for the one debit paid on that day at its total plus the bank's fee. Each PDF has
+  its own number style.
 - **The down payment and the prepayments are linked by `loanCapitalPayments.ts`, for any lender and bank.** The sync
   links by itself only one combination that adds up to the coin, or to the coin plus a fee this account is known to
   charge; anything else is a suggestion on the loan's page (`loan-capital-to-confirm:<loan>`).
@@ -599,9 +606,6 @@ paths:
   - **A balance does not give a prepayment's capital**: the drop at the day's rate has missed it by thousands of pesos.
     A prepayment known only by its balance keeps its parts empty until the lender's split is entered.
   - No cuota is written after a confirmed prepayment with no balance: its own balance would be wrong.
-- **Any other lender document on an install with no loan is a 422 (`undeclared_account`)**, and the receipts step is a skip
-  unless the mortgage answer says its cuota is charged to a card (`lenderReceiptsSkip`): an install with no property
-  must run every poll clean.
 
 ## Setup and the source switches
 
@@ -615,7 +619,7 @@ paths:
   who switched the source off, and a mail step declares none.
 - **A mail step never calls `loadBankConfig`**, which demands what only the sign-in needs (the login name) and would fail
   the step on an installation that reads the mail and never signs in. It reads the one value it needs
-  (`mailDocumentRut`, `metlifeReceiptCardLast4`), and only once a document that needs it has arrived.
+  (`mailDocumentRut`), and only once a document that needs it has arrived.
 - **A switched-off step is a skip whose outcome says `skipped`**, with `ok` true and an empty result so the gates find
   nothing. Code that records a bank read from `ok` must look at `skipped` first: no session was opened.
 - **The server knows the switches only from what ingest states** (`source_switches`, stored whole in the table of that
@@ -639,13 +643,13 @@ paths:
   cannot use is answered in `waiting` with why, never a failure of the step, and the server says so under
   `unemployment-fund-statements-waiting` until a send leaves none.
 - **The RUT is written into every `<source>-fetch.json` that carries one**, sources left off included: each reader derives
-  its PDF password from its own file. Not a mortgage lender's: only the lender the person names gets its file, and
+  its PDF password from its own file. Not a mortgage lender's: only the sign-in to its portal writes its file, and
   another answer removes one that holds only the RUT. A file that already holds the same RUT keeps its spelling.
 - **The lenders that are read are one list** (`ingest/src/mortgageLenders.ts`): the wizard's choices, the ids
   `setup.json`'s `mortgage.lender` takes beside `none` and `other`, and the runner's skip all come from it. A new
   lender is an entry there, never a branch in the wizard.
-- **Whether a lender's receipts are read is the `mortgage` answer, never that its file exists.** Only an installation
-  with no `setup.json` is judged by `<lender>-fetch.json`, having nothing else to ask. A `setup.json` from before the
+- **A lender's mails are left out only by a mortgage answer that says so** (`lenderSkip`): unanswered, they are read and
+  kept, and the app asks for the loan. A `setup.json` from before the
   key is read as what its answers meant (`mortgageOfOlderFile`): do not drop that reading while such files exist.
 - **A Keychain account is matched by `canonicalAccount`** (contracts `formats/identifiers.ts`), since `security -a` is
   letter for letter and would add a second item. The wizard writes the stored item's spelling into the file, which the

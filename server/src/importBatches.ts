@@ -14,7 +14,6 @@ export type ImportBatchKind =
    * A charge planted from a lender's receipt for a cuota paid by card (`mortgagePaymentReceiptsApply.ts`),
    * on a card with no daily feed; the card's statement settles it.
    */
-  | "cc_lender_receipt"
   /** A card's PAGO, planted when cuota purchases on another card paid its facturado. */
   | "cc_financing_payment"
   /**

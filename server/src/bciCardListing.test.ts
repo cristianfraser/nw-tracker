@@ -10,7 +10,8 @@ import { ccOwedByCurrency, owedFrameStream } from "./ccOwedByCurrency.js";
 import { normalizeTransactionDateIso } from "./ccInstallmentPayBy.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
-import { LENDER_CARD_MERCHANT, applyMortgagePaymentReceipt } from "./mortgagePaymentReceiptsApply.js";
+import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
+import { applyMortgagePaymentReceipt } from "./mortgagePaymentReceiptsApply.js";
 import { recordBankCupoCapture } from "./santanderBankCupo.js";
 import { applyListing, balanceRow, listing, listingCard, listingLine } from "./test/cardListingPayloads.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
@@ -48,7 +49,6 @@ function receipt(): MortgagePaymentReceiptPayload {
     credit_number: "VITEST-CREDIT-BCI",
     dividend_number: "9",
     due_on: D_LENDER,
-    card_last4: LAST4,
   };
 }
 
@@ -83,7 +83,7 @@ beforeAll(() => {
 
 afterAll(() => {
   db.prepare(`DELETE FROM cc_bank_cupo_captures WHERE source_file LIKE ?`).run(`${REF}%`);
-  db.prepare(`DELETE FROM mortgage_payment_receipts WHERE card_account_id = ?`).run(cardId);
+  db.prepare(`DELETE FROM mortgage_payment_receipts WHERE credit_number = 'VITEST-CREDIT-BCI'`).run();
   db.prepare(`DELETE FROM import_batches WHERE raw_text LIKE ?`).run(`%"account_id":${cardId},%`);
   deleteTempCardMaster(cardId);
   clearAggregationCache();
@@ -101,26 +101,28 @@ describe("the Lider BCI card's unbilled listing", () => {
     }
   });
 
-  it("imports the lines once, skips the plan's cuota, and keeps the planted lender charge as the one charge", () => {
-    // The lender's receipt planted the cuota's charge before the bank listed it.
-    expect(applyMortgagePaymentReceipt(receipt(), "<vitest-bci-listing@example.test>").card_line).toBe("planted");
+  it("imports the lines once and skips the plan's cuota; the lender's receipt adds no charge and takes the listed one", () => {
+    // The lender's receipt arrives before the bank lists the cuota.
+    applyMortgagePaymentReceipt(receipt(), "<vitest-bci-listing@example.test>");
+    expect(cardLines()).toEqual([]);
 
     const first = applyListing(listing([listingCard(LAST4, lines(), null, "bci")], balances(0, `${TODAY}T14:00:00.000Z`)), `${REF}-1.json`);
     const card = first.accounts[0]!;
     expect(card.account_id).toBe(cardId);
-    expect(card).toMatchObject({ lines_parsed: 3, inserted: 1, feed_close: null, mirror: null });
+    expect(card).toMatchObject({ lines_parsed: 3, inserted: 2, feed_close: null, mirror: null });
     const batch = db.prepare(`SELECT kind FROM import_batches WHERE id = ?`).get(card.batch_id) as { kind: string };
     expect(batch.kind).toBe("cc_lider_fetch");
 
-    const merchants = cardLines().map((l) => [l.merchant, l.amount]);
-    expect(merchants).toEqual([
-      [LENDER_CARD_MERCHANT.metlife, 882_144],
+    expect(cardLines().map((l) => [l.merchant, l.amount]).sort()).toEqual([
+      ["TOKU *METLIFE HIPOTE", 882_144],
       ["VITEST HOGAR", 21_990],
     ]);
-    // The lender's planted charge is registered; the listing's same-day row was its fuzzy twin.
-    expect(db.prepare(`SELECT source FROM cc_planted_charge_lines WHERE account_id = ?`).all(cardId)).toEqual([
-      { source: "cc_lender_receipt" },
-    ]);
+    // Under Vitest a write does not re-sync the links by itself.
+    syncExpenseLinksNow();
+    const charge = db
+      .prepare(`SELECT l.merchant FROM mortgage_payment_receipts r JOIN cc_statement_lines l ON l.flow_id = r.flow_id WHERE r.credit_number = 'VITEST-CREDIT-BCI'`)
+      .all();
+    expect(charge).toEqual([{ merchant: "TOKU *METLIFE HIPOTE" }]);
 
     // The next listing is the same list: nothing new.
     const again = applyListing(listing([listingCard(LAST4, lines(), null, "bci")]), `${REF}-2.json`);

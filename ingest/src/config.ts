@@ -18,12 +18,6 @@ export type BankConfig = {
   keychain_service: string;
   /** Login username AND Keychain account: the RUT or the e-mail, per bank. */
   loginAccount: string;
-  /**
-   * MetLife only, optional: the card the mortgage cuota is paid with (4 digits) —
-   * `"paid_with_card_last4"` in `cfraser/metlife-fetch.json`. The receipt mail does not name the
-   * card, so `import:metlife-receipts` declares it (`metlifeReceiptCardLast4`); the login ignores it.
-   */
-  paid_with_card_last4: string | null;
 };
 
 export type { BankName } from "./bankName.js";
@@ -47,14 +41,6 @@ export function resolveBankConfigPath(bank: BankName): string {
   return path.join(resolveCfraserDir(), `${bank}-fetch.json`);
 }
 
-/**
- * Whether this install set the site up (its `<bank>-fetch.json` exists). A poll leaves out the
- * steps of a site nobody configured; a file that exists but reads wrong still fails its step.
- */
-export function bankConfigExists(bank: BankName): boolean {
-  return fs.existsSync(resolveBankConfigPath(bank));
-}
-
 export function loadBankConfig(bank: BankName): BankConfig {
   const file = resolveBankConfigPath(bank);
   const kind = LOGIN_IDENTIFIER[bank];
@@ -76,17 +62,7 @@ export function loadBankConfig(bank: BankName): BankConfig {
   }
   const keychain_service = String(cfg.keychain_service ?? `nw-tracker-${bank}`).trim();
   assertKeychainServiceBelongsToBank(bank, keychain_service, file);
-  const paid_with_card_last4 = readOptionalCardLast4(cfg, file);
-  return { rut, email, keychain_service, loginAccount, paid_with_card_last4 };
-}
-
-/** An optional card ending: absent → null; present → exactly four digits, else the file is wrong. */
-function readOptionalCardLast4(cfg: Partial<BankConfig>, file: string): string | null {
-  const raw = cfg.paid_with_card_last4;
-  if (raw === undefined || raw === null || raw === "") return null;
-  const value = String(raw).trim();
-  if (!/^\d{4}$/.test(value)) throw new Error(`${file} "paid_with_card_last4" must be the card's last four digits, got ${JSON.stringify(value)}.`);
-  return value;
+  return { rut, email, keychain_service, loginAccount };
 }
 
 /**
@@ -94,7 +70,7 @@ function readOptionalCardLast4(cfg: Partial<BankConfig>, file: string): string |
  * (a login name, a Keychain item), so mail is read on an installation that never signs in there.
  * Null when the file or the key is absent.
  */
-function mailReaderValue(bank: BankName, key: "rut" | "paid_with_card_last4"): string | null {
+function mailReaderValue(bank: BankName, key: "rut"): string | null {
   const file = resolveBankConfigPath(bank);
   if (!fs.existsSync(file)) return null;
   const value = parseJsonWith(z.record(z.string(), z.unknown()), fs.readFileSync(file, "utf8"), file)[key];
@@ -129,23 +105,6 @@ export function mailDocumentRut(bank: "afc" | "buk"): string {
     throw new Error(`${resolveBankConfigPath(bank)} holds no "rut": the PDF this mail brought is locked with it. Run npm run setup (the RUT step), or write { "rut": "12345678-5" } there.`);
   }
   return rut;
-}
-
-/**
- * The card MetLife's cuotas are charged to. The receipt mail does not print it and the server
- * plants the charge on that card, so a receipt cannot be sent without it; asked for only when a
- * receipt arrives, so an installation with no MetLife mortgage needs no file.
- */
-export function metlifeReceiptCardLast4(): string {
-  const value = mailReaderValue("metlife", "paid_with_card_last4");
-  if (value === null) {
-    throw new Error(
-      `${resolveBankConfigPath("metlife")} holds no "paid_with_card_last4" (the card the mortgage cuota is charged to; the receipt mail does not say). ` +
-        `Run npm run setup (the mortgage step), or write { "paid_with_card_last4": "1234" } there.`
-    );
-  }
-  if (!/^\d{4}$/.test(value)) throw new Error(`${resolveBankConfigPath("metlife")} "paid_with_card_last4" must be the card's last four digits, got ${JSON.stringify(value)}.`);
-  return value;
 }
 
 /**

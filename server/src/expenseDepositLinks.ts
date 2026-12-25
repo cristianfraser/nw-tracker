@@ -5,6 +5,8 @@ import { lenderMerchantPatterns, lenderMerchantPatternsOfLoan } from "./accountR
 import { accountBucketKindSlug } from "./accountBucket.js";
 import { clearAutoCapitalFees, prepaymentTiedFlowIds, syncLoanCapitalLinks, type CapitalPlan } from "./loanCapitalPayments.js";
 import { settleLoanCapitalConditions } from "./loanCapitalConditions.js";
+import { settleMortgageLenderConditions } from "./mortgageLenderConditions.js";
+import { planMortgageReceiptCharges, settleMortgageReceiptConditions, storeMortgageReceiptCharges, type ReceiptChargePlan } from "./mortgageReceiptCharges.js";
 import { isRefusedCuotaLine, linkedLoanOfPurchaseKey, syncLoanCuotaLinks } from "./loanCuotaLinks.js";
 import { dashboardBucketForAssetGroupSlug } from "./assetGroupTree.js";
 import {
@@ -72,6 +74,7 @@ export type GastosLineForExpenseDepositLink = Pick<
   | "purchase_key"
   | "category_slug"
   | "amount_clp"
+  | "amount_usd"
   | "purchase_notes"
   | "merchant"
   | "purchase_on"
@@ -949,24 +952,30 @@ function syncManualDepositAssertionLinks(
 export function syncExpenseDepositLinksFromGastosLines(
   lines: readonly GastosLineForExpenseDepositLink[]
 ): void {
-  const { ambiguous, capital } = withoutChurn(
-    ["flow_links", "flow_parts", "flow_categories", "cc_expense_line_categories", "loan_cuota_links"],
+  const { ambiguous, capital, receipts } = withoutChurn(
+    ["flow_links", "flow_parts", "flow_categories", "cc_expense_line_categories", "loan_cuota_links", "mortgage_payment_receipts"],
     ["created_at"],
     () => syncExpenseDepositLinksFromGastosLinesChurning(lines)
   );
   settleAmbiguousMortgageCuotaConditions(ambiguous);
   settleLoanCapitalConditions(capital);
+  settleMortgageReceiptConditions(receipts);
+  settleMortgageLenderConditions();
 }
 
 function syncExpenseDepositLinksFromGastosLinesChurning(lines: readonly GastosLineForExpenseDepositLink[]): {
   ambiguous: AmbiguousMortgageCuota[];
   capital: CapitalPlan;
+  receipts: ReceiptChargePlan;
 } {
   const storedPairs = storedAutoCuotaPairs();
   clearAutoCapitalFees();
   clearAutoExpenseDepositLinks();
   // First: the cuota pairing below reads which loan each bank line is tied to.
   syncLoanCuotaLinks(lines);
+  // Reads those ties and adds the ones a lender's receipt proves.
+  const receipts = planMortgageReceiptCharges(lines);
+  storeMortgageReceiptCharges(receipts);
   const { ambiguous } = syncMortgageExpenseDepositLinksFromSheet(lines, storedPairs);
   for (const line of lines) {
     tryAutoLinkExpenseDepositLine(line);
@@ -976,7 +985,7 @@ function syncExpenseDepositLinksFromGastosLinesChurning(lines: readonly GastosLi
   syncManualDepositAssertionLinks(lines);
   assignBillsCategoryToMortgageLinkedLines();
   // Last: it takes only the debits no other pass explained.
-  return { ambiguous, capital: syncLoanCapitalLinks(lines) };
+  return { ambiguous, capital: syncLoanCapitalLinks(lines), receipts };
 }
 
 export function enrichFlowLinesWithExpenseDepositLinks<

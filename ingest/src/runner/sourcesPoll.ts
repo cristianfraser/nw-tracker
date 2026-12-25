@@ -85,10 +85,8 @@ type CommonOptions = {
   manual?: boolean;
   /** The server's request to read MetLife's portal this run (`quote` | `posted`), or null. */
   metlifeRead: IngestRunRequest["metlife_read"];
-  /** Why the lender's receipts are not read this run (the install has no lender set up); unset: read them. */
-  lenderReceiptsSkip?: string;
-  /** Why the prepayment simulations a lender mails are not read this run; unset: read them. */
-  lenderSimulationsSkip?: string;
+  /** Why nothing the lender mails (receipts, prepayment simulations) is read this run; unset: read them. */
+  lenderMailsSkip?: string;
   /** Why the copies that leave the machine are not made this run (`backupsSkip`); unset: make them. */
   backupsSkip?: string;
   /** Keep a Lider read the moment it was tried (`recordLiderFetch`). */
@@ -446,23 +444,23 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
 
   // ── MetLife, Apple, the Fintual wallet ────────────────────────────────────────────────────────
 
-  // Full: MetLife's receipts for cuotas paid online (the cuota's charge on the card that paid it),
+  // Full: MetLife's prepayment simulations and its receipts for cuotas paid online,
   // then its portal when the server asks or the receipts step just stored a new receipt.
   const metlife = cardChecks
     ? unit("metlife", [cardChecks], async (y) => {
-        if (o.lenderSimulationsSkip) skipAtom(y, A.mortgageSimulations, dry ? "dry" : "run", o.lenderSimulationsSkip);
-        else await runAtom(y, A.mortgageSimulations, dry ? "dry" : "run");
-        if (o.lenderReceiptsSkip) {
-          skipAtom(y, A.metlifeReceipts, dry ? "dry" : "run", o.lenderReceiptsSkip);
+        if (o.lenderMailsSkip) {
+          skipAtom(y, A.mortgageSimulations, dry ? "dry" : "run", o.lenderMailsSkip);
+          skipAtom(y, A.metlifeReceipts, dry ? "dry" : "run", o.lenderMailsSkip);
           await runMetlifeRead(y, o.metlifeRead, 0, dry, manual);
           return;
         }
+        await runAtom(y, A.mortgageSimulations, dry ? "dry" : "run");
         const receipts = await runAtom(y, A.metlifeReceipts, dry ? "dry" : "run");
         await runMetlifeRead(y, o.metlifeRead, receipts.result.staged ?? 0, dry, manual);
       })
     : null;
 
-  // Full: Apple's mails, once the card lines they explain are in (a MetLife receipt plants one):
+  // Full: Apple's mails, once the card lines they explain are in:
   // which app each charge paid for.
   if (metlife) {
     unit("apple", [metlife], async (y) => {
