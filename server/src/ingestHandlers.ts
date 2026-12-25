@@ -31,7 +31,7 @@ import {
 import { applyCardStatement } from "./cardStatementApply.js";
 import { applyCanonicalCardStatements } from "./ccParsedStatementsApply.js";
 import { applyMerchantPurchaseDocument } from "./merchantPurchaseDocumentApply.js";
-import { applyPensionAccountBalance, applyPensionAccountCertificates } from "./pensionAccountCertificatesApply.js";
+import { applyPensionAccountBalance, applyPensionAccountCertificates, fetchPensionPrices } from "./pensionAccountCertificatesApply.js";
 import { applyUnemploymentFundBalance } from "./unemploymentFundBalanceApply.js";
 import { applyFintualWalletRead } from "./fintualWalletInterestApply.js";
 import { applyRacionalRead } from "./racionalMovementsImport.js";
@@ -44,6 +44,7 @@ import { applyBrokerDj1929File } from "./brokerDj1929FileApply.js";
 import { applyBrokerDividendStatement } from "./brokerDividendStatementApply.js";
 import { applyFundAccountTransactions } from "./fintualCertImport.js";
 import type { SpCesantiaRow } from "./afcCicSeries.js";
+import type { SpAfpFundUnitRow } from "./spAfpFundUnits.js";
 import { applyUnemploymentFundDocuments, fetchUnemploymentFundPrices } from "./afcCertImport.js";
 import { applyMortgageLenderStatement } from "./mortgageLenderStatementApply.js";
 import { applyMortgagePaymentReceipt } from "./mortgagePaymentReceiptsApply.js";
@@ -189,7 +190,11 @@ const HANDLERS: IngestHandlerMap = {
     }),
   },
   "pension_account.certificates": {
-    apply: ({ payload, envelope }) => ({ details: applyPensionAccountCertificates(payload, envelope.source.ref) }),
+    // The unit value's history, for a new account.
+    prepare: (payload) => fetchPensionPrices(payload),
+    apply: ({ payload, envelope, prepared }) => ({
+      details: applyPensionAccountCertificates(payload, envelope.source.ref, prepared as SpAfpFundUnitRow[]),
+    }),
   },
   "broker.movements": {
     apply({ payload, envelope }) {

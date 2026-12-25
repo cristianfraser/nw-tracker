@@ -509,6 +509,9 @@ paths:
   stated cuotas differ from the ledger's.
   - **Missing rows are written only when nothing disagrees**; anything else writes nothing and fails the step. A
     withdrawal is never written here: enter it by hand.
+  - **What the account held before its first certificate is one opening row** (`pension_opening_movements`), derived
+    only while the ledger holds nothing older. Never derive it again to make a later total fit: only an earlier
+    certificate changes it.
   - The certificates are the source, never the home page's list, which omits contributions the unemployment insurance
     paid.
   - The app's value on the day of that valor cuota must equal UNO's pesos to 1 peso, once that price is on file.

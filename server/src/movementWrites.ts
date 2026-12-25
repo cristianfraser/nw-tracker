@@ -280,6 +280,7 @@ const MOVEMENT_RECORD_REFERENCES: readonly { table: string; column: string }[] =
   { table: "loan_payments", column: "movement_id" },
   { table: "payslip_advances", column: "movement_id" },
   { table: "pension_contribution_periods", column: "movement_id" },
+  { table: "pension_opening_movements", column: "movement_id" },
   { table: "unemployment_fund_provisional_fees", column: "movement_id" },
   { table: "unemployment_fund_statement_movements", column: "movement_id" },
   { table: "term_deposit_movements", column: "movement_id" },

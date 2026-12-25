@@ -253,6 +253,7 @@ function printDetails(d: PensionAccountCertificatesApplyDetails): void {
       `  ${r.occurred_on ?? "(pending)"}  ${r.period}  ${r.kind.padEnd(22)} ${String(r.pesos).padStart(9)} clp ${r.cuotas.toFixed(2).padStart(7)} cuotas  [${r.state}${id}]${r.detail ? ` ${r.detail}` : ""}`
     );
   }
+  if (d.opening) console.log(`  ${d.opening.occurred_on}  held before the certificates: ${d.opening.cuotas.toFixed(2)} cuotas, ${d.opening.pesos} clp`);
   console.log(`  balance: stated ${d.balance.stated_cuotas.toFixed(4)} cuotas, ledger after this read ${d.balance.ledger_cuotas_after.toFixed(4)}`);
   printValueCheck(d.value_check);
   if (d.applied && apply) console.log(`  → ${d.inserted} row(s) written`);

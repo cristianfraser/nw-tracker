@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
-import { afpUnoAccountIds, listAfpFundAccounts, liveAfpUnoAccountId } from "./afpAccounts.js";
+import { afpAccountImportKey } from "./accountIdentityKeys.js";
+import { ensureAfpUnoAccount, findAfpUnoAccountId, requireAfpUnoAccountId } from "./afpAccounts.js";
 import { AFP_UNO_CUOTA_SERIES_KEY, afpDisplaySeriesKey, parseAfpDisplaySeriesKey } from "./afpUnoSeries.js";
 import { cuotaLedgerDisplayTicker, cuotaLedgerSeriesKeyForAccount } from "./cuotaLedgerAccounts.js";
+import { IngestRefusal, rolledBack } from "./ingestReceiver.js";
 
 const FIXTURE_PREFIX = "vitest afpAccounts";
+const UNO_KEY = afpAccountImportKey("uno", "A");
 
 function afpBucketId(): number {
   const bucket = db
@@ -24,22 +27,6 @@ function insertAfpAccount(name: string, seriesKey: string | null): number {
       .run(afpBucketId(), `${FIXTURE_PREFIX} ${name}`, `test:afp-accounts|${name}`, `test:afp-accounts|${name}`, seriesKey)
       .lastInsertRowid
   );
-}
-
-/** The test DB's own afp accounts, set aside while a case needs an exact count. */
-function withOtherAfpAccountsHidden<T>(fn: () => T): T {
-  const bucket = afpBucketId();
-  const others = db
-    .prepare(`SELECT id, fund_series_key FROM accounts WHERE asset_group_id = ? AND name NOT LIKE ?`)
-    .all(bucket, `${FIXTURE_PREFIX}%`) as { id: number; fund_series_key: string | null }[];
-  const park = db.prepare(`UPDATE accounts SET fund_series_key = 'vitest:parked' WHERE id = ?`);
-  const restore = db.prepare(`UPDATE accounts SET fund_series_key = ? WHERE id = ?`);
-  for (const o of others) park.run(o.id);
-  try {
-    return fn();
-  } finally {
-    for (const o of others) restore.run(o.fund_series_key, o.id);
-  }
 }
 
 afterEach(() => {
@@ -81,50 +68,36 @@ describe("cuotaLedgerSeriesKeyForAccount (afp)", () => {
   });
 });
 
-describe("liveAfpUnoAccountId", () => {
-  it("throws when no afp account declares the UNO series", () => {
-    withOtherAfpAccountsHidden(() => {
-      insertAfpAccount("planvital", "afp_planvital_cuota_a");
-      expect(afpUnoAccountIds()).toEqual([]);
-      expect(() => liveAfpUnoAccountId()).toThrow(AFP_UNO_CUOTA_SERIES_KEY);
+describe("findAfpUnoAccountId", () => {
+  const withoutAccount = (fn: () => void) =>
+    rolledBack(() => {
+      db.prepare(`UPDATE accounts SET import_key = 'test:afp-accounts|parked', fund_series_key = 'afp_modelo_cuota_a' WHERE import_key = ?`).run(UNO_KEY);
+      fn();
+    });
+
+  it("creates the account once, and finds it by its key", () => {
+    withoutAccount(() => {
+      expect(findAfpUnoAccountId()).toBeNull();
+      expect(() => requireAfpUnoAccountId()).toThrow(UNO_KEY);
+      const id = ensureAfpUnoAccount();
+      expect([findAfpUnoAccountId(), requireAfpUnoAccountId(), ensureAfpUnoAccount()]).toEqual([id, id, id]);
     });
   });
 
-  it("returns the one account on the UNO series, beside the chain's earlier funds", () => {
-    withOtherAfpAccountsHidden(() => {
-      const planvital = insertAfpAccount("planvital", "afp_planvital_cuota_a");
-      const uno = insertAfpAccount("uno", AFP_UNO_CUOTA_SERIES_KEY);
-      expect(liveAfpUnoAccountId()).toBe(uno);
-      const listed = listAfpFundAccounts().filter((r) => r.name.startsWith(FIXTURE_PREFIX));
-      expect(listed.map((r) => [r.id, r.fund_series_key])).toEqual([
-        [planvital, "afp_planvital_cuota_a"],
-        [uno, AFP_UNO_CUOTA_SERIES_KEY],
-      ]);
+  it("refuses, naming it, an account made by hand on the UNO series instead of adding a second one", () => {
+    withoutAccount(() => {
+      const byHand = insertAfpAccount("by hand", AFP_UNO_CUOTA_SERIES_KEY);
+      expect(findAfpUnoAccountId()).toBeNull();
+      expect(() => ensureAfpUnoAccount()).toThrow(IngestRefusal);
+      expect(() => ensureAfpUnoAccount()).toThrow(`account ${byHand} `);
     });
   });
 
-  it("throws when two afp accounts declare the UNO series", () => {
-    withOtherAfpAccountsHidden(() => {
-      const a = insertAfpAccount("uno-1", AFP_UNO_CUOTA_SERIES_KEY);
-      const b = insertAfpAccount("uno-2", AFP_UNO_CUOTA_SERIES_KEY);
-      expect(() => liveAfpUnoAccountId()).toThrow(new RegExp(`2 afp accounts.*${a}, ${b}`));
+  it("throws when the account is priced by another series", () => {
+    withoutAccount(() => {
+      const id = ensureAfpUnoAccount();
+      db.prepare(`UPDATE accounts SET fund_series_key = 'afp_planvital_cuota_a' WHERE id = ?`).run(id);
+      expect(() => findAfpUnoAccountId()).toThrow(/afp_planvital_cuota_a, expected afp_uno_cuota_a/);
     });
-  });
-
-  it("ignores an account on the UNO series outside the afp kind", () => {
-    const other = db
-      .prepare(`SELECT id FROM asset_groups WHERE slug LIKE '%cuenta_corriente%' LIMIT 1`)
-      .get() as { id: number } | undefined;
-    if (!other) return;
-    const id = Number(
-      db
-        .prepare(
-          `INSERT INTO accounts (asset_group_id, name, notes, import_key, fund_series_key, exclude_from_group_totals)
-           VALUES (?, ?, ?, ?, ?, 0)`
-        )
-        .run(other.id, `${FIXTURE_PREFIX} not-afp`, "test:afp-accounts|not-afp", "test:afp-accounts|not-afp", AFP_UNO_CUOTA_SERIES_KEY)
-        .lastInsertRowid
-    );
-    expect(afpUnoAccountIds()).not.toContain(id);
   });
 });

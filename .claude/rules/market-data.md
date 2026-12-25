@@ -105,8 +105,8 @@ paths:
   `fund_unit_daily`. Logged, each sync dropped the whole history tier.
 - **The display series shows a business day's value from the next business day**, the day it is published. A pending
   value is never written ahead as a carry.
-- **One account per fund manager and fund**, priced by the series in `accounts.fund_series_key`. The live UNO account is
-  found by its series (`liveAfpUnoAccountId`), never by `import_key`.
+- **One account per fund manager and fund**, priced by the series in `accounts.fund_series_key`. The UNO account is
+  found by its import key and created by its first certificates (`afpAccounts.ts`).
 - **A fund switch is one transfer with both cuota counts** (`afp_fund_switch`). The sending fund's series ends on its
   sale price's day, so money in transit keeps exactly the pesos that left.
 - **A generational fund (2027) will be a new account and a migration.**
