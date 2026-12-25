@@ -1,6 +1,7 @@
 /**
  * How good the matcher of transfers between own accounts is (`movementMirrorPairs.ts`), measured
- * against the pairs a person settled. Prints counts only: no amount, name, account number or date.
+ * against the pairs a person settled. Prints counts only, and when each batch of
+ * conversions was made: no amount, name, account number or movement date.
  *
  *   npx tsx scripts/benchmark-mirror-pairs.ts <database> [--truth=<database>]      (from `server/`)
  *

@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { BankAccountStatementsPayload } from "nw-tracker-contracts";
+import { applyFetchedBankAccountMovements } from "./bankAccountMovementsApply.js";
+import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
 import { db } from "./db.js";
 import { recordBankListingRead } from "./bankDataCoverage.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
-import { finishCartolaImportRun, importCartolaList } from "./checkingCartolaImport.js";
+import { checkingAccountId, finishCartolaImportRun, importCartolaList } from "./checkingCartolaImport.js";
 import type { ParsedCheckingCartola, ParsedCheckingMovement } from "./checkingCartolaParse.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
 import "./expenseAssignmentWrites.js";
@@ -215,6 +218,69 @@ describe("settleOwnTraspasos", () => {
       `INSERT INTO flow_categories (flow_id, account_id, category_id) SELECT ?, ?, id FROM cc_expense_categories WHERE slug = 'checking_internal_transfer'`
     ).run(flow(idsOf(a.corriente)[0]!), a.corriente);
     expect(settleOwnTraspasos()).toHaveLength(1);
+  }));
+});
+
+describe("the imports settle own traspasos themselves", () => {
+  const numberOf = (account: number) => (db.prepare(`SELECT number FROM bank_account_numbers WHERE account_id = ?`).get(account) as { number: string }).number;
+  const statement = (account: number, product: "checking" | "demand_deposit", movement: ParsedCheckingMovement): BankAccountStatementsPayload => ({
+    account: { issuer: "santander", product, number: numberOf(account) },
+    force_reimport: false,
+    statements: [
+      {
+        document: `1807-02 ${product}.pdf`,
+        period_month: "1807-02",
+        period_from: "1807-01-31",
+        period_to: "1807-02-28",
+        opening_balance: 900_000,
+        closing_balance: 900_000 + movement.amount_clp,
+        month_closing_balances: null,
+        movements: [{ date: movement.occurred_on, branch: movement.branch, description: movement.description, document_no: "", amount: movement.amount_clp }],
+        skipped_rows: [],
+        notes: [],
+      },
+    ],
+    unreadable: [],
+  });
+
+  it("a cartola import pairs, says so, and importing it again changes nothing", inRollback(() => {
+    const a = { corriente: createAccount("cuenta_corriente", "santander"), vista: createAccount("cuenta_vista", "santander") };
+    applyBankAccountStatements(statement(a.corriente, "checking", OUT()));
+    expect(transfers(a)).toEqual([]);
+    const details = applyBankAccountStatements(statement(a.vista, "demand_deposit", IN()));
+    expect(details.report.some((l) => l.includes("paired by themselves"))).toBe(true);
+    const after = state(a);
+    expect(after.transfers).toHaveLength(1);
+    applyBankAccountStatements(statement(a.vista, "demand_deposit", IN()));
+    applyBankAccountStatements(statement(a.corriente, "checking", OUT()));
+    expect(state(a)).toEqual(after);
+  }));
+
+  it("a fetched listing pairs, and fetching it again changes nothing", inRollback(() => {
+    const corriente = checkingAccountId();
+    db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency)
+      SELECT ?, 'santander', '990011', 'clp' WHERE NOT EXISTS (SELECT 1 FROM bank_account_numbers WHERE account_id = ?)`).run(corriente, corriente);
+    const vista = createAccount("cuenta_vista", "santander");
+    cartola(vista, [IN()]);
+    const made = () => db.prepare(`SELECT id FROM movements WHERE from_account_id = ? AND to_account_id = ?`).all(corriente, vista);
+    const fetchListing = () =>
+      applyFetchedBankAccountMovements(
+        {
+          account: { issuer: "santander", product: "checking", currency: "clp" },
+          movements: [
+            { date: "1807-02-05", description: "Compra", amount: -1_000, currency: "clp", document_no: null, wire_reference: null },
+            { date: "1807-02-10", description: TO_VISTA, amount: -AMOUNT, currency: "clp", document_no: null, wire_reference: null },
+          ],
+          rejected_rows: [],
+        },
+        "vitest own traspaso listing",
+        new Date("1807-02-11T18:00:00Z")
+      );
+    fetchListing();
+    const first = made();
+    expect(first).toHaveLength(1);
+    fetchListing();
+    expect(made()).toEqual(first);
   }));
 });
 
