@@ -29,14 +29,15 @@ export const SP_USER_AGENT = "nw-tracker (personal finance tracker; SP valor cuo
 
 /** One of the Superintendencia's CSVs. A site that is down is `SeriesSourceDownError`; any other refusal a plain error. */
 export async function fetchSpCsv(label: string, url: string, signal?: AbortSignal): Promise<string> {
+  const source = label.replace(/:.*/, "");
   let res;
   try {
     res = await fetchOutboundText({ label, url, userAgent: SP_USER_AGENT, signal, decode: "latin1" });
   } catch (err) {
     if (signal?.aborted) throw err;
-    throw new SeriesSourceDownError(`${label}: the Superintendencia de Pensiones did not answer (${err instanceof Error ? err.message : String(err)}); send it again later`, { cause: err });
+    throw new SeriesSourceDownError(`${source}: the Superintendencia de Pensiones did not answer (${err instanceof Error ? err.message : String(err)}); send it again later`, { cause: err });
   }
-  const message = `${label}: HTTP ${res.status} fetching ${url}`;
+  const message = `${source}: HTTP ${res.status} fetching ${url}`;
   if (res.status >= 500 || res.status === 429) throw new SeriesSourceDownError(message);
   if (!res.ok) throw new Error(message);
   return res.text;
