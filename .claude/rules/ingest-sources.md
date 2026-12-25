@@ -600,6 +600,11 @@ paths:
     lender's first cuota. The first loan the figures fit gets the credit number (`loan_lender_credits`), which names the loan
     from then on. Two that fit get nothing.
   - A cuota with a charge the ledger has no column for is refused.
+  - The balance check is a verdict that must stand two reads: the portal may lag behind.
+  - The sign-in code may be requested three times at most, so a run asks once and never resends. A refused clave latches
+    logins off until the Keychain item changes.
+  - The bank posts the new cuota overnight before the 11th, hence that day's extra run at 07:00. A run that stores a new
+    receipt reads the portal in the same run.
 - **What describes a mortgage is one field set** (`server/contracts/src/mortgageFields.ts`), for any lender. A source
   declares there what it always states and what it may (`mortgageSources.ts`); a new lender sends
   `mortgage.loan_facts`, whose envelope refuses a claimed field left out. A typed value never replaces the lender's, nor
@@ -610,11 +615,6 @@ paths:
   every write that can explain more (a confirmed debit, a typed prepayment, a loan field) must call
   `applyWaitingLenderReadings`.
   - A cuota and a prepayment of one day come in either order, and only a stated balance tells which: never assume one.
-  - The balance check is a verdict that must stand two reads: the portal may lag behind.
-  - The sign-in code may be requested three times at most, so a run asks once and never resends. A refused clave latches
-    logins off until the Keychain item changes.
-  - The bank posts the new cuota overnight before the 11th, hence that day's extra run at 07:00. A run that stores a new
-    receipt reads the portal in the same run.
 - **A cuota and the bank line that paid it are tied by one stored link** (`mortgagePaymentCardMatch.ts`, the
   `funded_deposit` flow link the Expenses page splits the dividendo by). Never pair them again at read time: a second
   rule missed charges and pairings made by hand.
