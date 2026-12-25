@@ -48,3 +48,19 @@ export function loanHasLenderCredit(loanAccountId: number): boolean {
 export function recordLoanLenderCredit(loanAccountId: number, lender: string, creditNumber: string): void {
   db.prepare(`INSERT INTO loan_lender_credits (loan_account_id, lender, credit_number) VALUES (?, ?, ?)`).run(loanAccountId, lender, creditNumber);
 }
+
+/** The credit number a loan is known by, or null: an imported one is named by its lender alone. */
+export function creditOfLoan(loanAccountId: number): { lender: string; credit_number: string } | null {
+  return (
+    (db.prepare(`SELECT lender, credit_number FROM loan_lender_credits WHERE loan_account_id = ?`).get(loanAccountId) as
+      | { lender: string; credit_number: string }
+      | undefined) ?? null
+  );
+}
+
+/** Who says which lender a loan is of: the credit's slug, or `import` for the words an importer gave it. */
+export function loanLenderNames(loanAccountId: number): string[] {
+  const credit = creditOfLoan(loanAccountId);
+  if (credit) return [credit.lender];
+  return storedRolesOfAccount(loanAccountId).some((r) => r.role === "lender_pattern") ? ["import"] : [];
+}

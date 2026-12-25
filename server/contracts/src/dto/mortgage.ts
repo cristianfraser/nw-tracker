@@ -1,5 +1,6 @@
 import type { DisplayUnitCode } from "./core.js";
 import type { Money } from "./flows.js";
+import type { MortgageFacts, MortgageField } from "../mortgageFields.js";
 
 /** One deposit event in the response's `unit` (at its own day's rate) and the running total. */
 export interface DepositInflowEventInUnit {
@@ -278,4 +279,68 @@ export interface LoanCuotaMatcherResult {
 export interface PropertyCreateResponse {
   property_account_id: number;
   loan_account_id: number | null;
+}
+
+/**
+ * Whether one field of the mortgage field set (`mortgageFields.ts`) is on file for a loan. `none_yet`:
+ * a payment's field of a loan with no such payment, so nothing is missing.
+ */
+export interface MortgageFieldStatusDto {
+  field: MortgageField;
+  required: boolean;
+  status: "on_file" | "missing" | "none_yet";
+  /** Who stated it: `manual` (typed in the app), `import` (an importer's file), `derived` (worked out from other figures), or a lender's slug. */
+  sources: string[];
+  /** Of a payment's field: how many payments lack it. */
+  missing_rows: number | null;
+}
+
+/** What a waiting lender's documents state of the property, the loan and the down payment: a person starts the loan from it and gives the rest. */
+export type MortgageStatedLoanDto = Pick<MortgageFacts, "property" | "loan" | "down_payment"> & { lender: string; credit_number: string };
+
+/**
+ * Why the lender's cuotas stop short of its last one (`loanFillForward.ts`). `unexplained`: the debt moved
+ * by `amount` between the two days and nothing on file says why; `prepayment`: the one of `payment_on`
+ * needs the balance after it; `grace`: the debt after the months of grace is not stated (`amount`: what
+ * it was if no prepayment is missing); `missing_cuotas`; `differs`: `detail` says how.
+ */
+export interface LoanFillStopDto {
+  kind: "unexplained" | "prepayment" | "grace" | "missing_cuotas" | "differs";
+  from_on: string;
+  to_on: string;
+  /** In the loan's currency. */
+  amount: number | null;
+  loan_currency: string;
+  payment_on: string | null;
+  detail: string | null;
+}
+
+/** A prepayment a person typed that waits for the cuotas before it. */
+export interface LoanStatedPrepaymentDto {
+  id: number;
+  paid_on: string;
+  amount: Money;
+  balance_after: Money | null;
+}
+
+export interface MortgageCompletenessEntryDto {
+  /** Null while the property is not in the app: the documents of `stated` wait for it. */
+  property_account_id: number | null;
+  loan_account_id: number | null;
+  loan_currency: string | null;
+  fields: MortgageFieldStatusDto[];
+  /** The required fields a person still has to give. */
+  missing_required: MortgageField[];
+  stated: MortgageStatedLoanDto | null;
+  /** What the person typed of a field its lender does not state, or states otherwise. */
+  typed: { field: MortgageField; value: number | string }[];
+  /** Where the lender's cuotas stop, when some wait. */
+  stop: LoanFillStopDto | null;
+  /** What the person typed and the ledger has not reached. */
+  typed_prepayments: LoanStatedPrepaymentDto[];
+}
+
+/** `GET /api/real-estate/completeness`: every property and its loan, then every credit whose documents wait for one. */
+export interface MortgageCompletenessResponse {
+  entries: MortgageCompletenessEntryDto[];
 }

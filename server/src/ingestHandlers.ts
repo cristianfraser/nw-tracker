@@ -47,7 +47,7 @@ import { applyFundAccountTransactions } from "./fintualCertImport.js";
 import type { SpCesantiaRow } from "./afcCicSeries.js";
 import type { SpAfpFundUnitRow } from "./spAfpFundUnits.js";
 import { applyUnemploymentFundDocuments, fetchUnemploymentFundPrices } from "./afcCertImport.js";
-import { applyMortgageLenderStatement } from "./mortgageLenderReadings.js";
+import { applyMortgageLenderStatement, applyMortgageLoanFacts } from "./mortgageLenderReadings.js";
 import { applyMortgagePaymentReceipt } from "./mortgagePaymentReceiptsApply.js";
 import { applyTermDepositCertificate, applyTermDepositReceipt } from "./termDeposits.js";
 import { applyMortgagePrepaymentSimulation } from "./mortgagePrepaymentSimulationApply.js";
@@ -260,6 +260,7 @@ const HANDLERS: IngestHandlerMap = {
     },
   },
   "mortgage.lender_statement": { apply: ({ payload }) => ({ details: applyMortgageLenderStatement(payload) }) },
+  "mortgage.loan_facts": { apply: ({ payload }) => ({ details: applyMortgageLoanFacts(payload) }) },
   "mortgage.payment_receipt": {
     apply: ({ payload, envelope }) => ({ details: applyMortgagePaymentReceipt(payload, envelope.source.ref) }),
   },

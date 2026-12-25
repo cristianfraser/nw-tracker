@@ -4,8 +4,11 @@ import { MORTGAGE_FIELD_KEYS, mortgageFactsSchema, type MortgageField } from "..
 
 const field = z.enum(MORTGAGE_FIELD_KEYS as [MortgageField, ...MortgageField[]]);
 
-/** What the ledger needs of a loan's own facts to be matched and walked, whatever else a source has. */
-const NEEDED = ["loan.currency", "loan.payment_currency"] as const satisfies readonly MortgageField[];
+/** What the ledger needs of a reading to take its cuotas; whatever else a source has fills in more. */
+const NEEDED = [
+  "loan.currency", "loan.payment_currency", "loan.current_balance", "loan.balance_on",
+  "cuota.number", "cuota.paid_on", "cuota.total", "cuota.principal", "cuota.interest", "cuota.insurance_fire", "cuota.insurance_life",
+] as const satisfies readonly MortgageField[];
 
 /**
  * One reading of any lender's loan, in the terms of the mortgage field set (`mortgageFields.ts`):
@@ -37,11 +40,13 @@ export const mortgageLoanFactsKind = defineIngestKind({
         return;
       }
       for (const f of NEEDED) if (!p.supplies.always.includes(f)) ctx.addIssue({ code: "custom", path: ["supplies"], message: `a source has to supply ${f}` });
-      if (p.facts.loan?.current_balance !== undefined && p.facts.loan.balance_on === undefined) {
-        ctx.addIssue({ code: "custom", path: ["facts", "loan"], message: "a balance needs its day (balance_on)" });
-      }
       const checked = mortgageFactsSchema(p.supplies).safeParse(p.facts);
       if (!checked.success) for (const i of checked.error.issues) ctx.addIssue({ code: "custom", path: ["facts", ...i.path], message: i.message });
+      for (const [i, c] of (p.facts.cuotas ?? []).entries()) {
+        const parts = [c.principal, c.extra_principal, c.interest, c.insurance_fire, c.insurance_life, c.insurance_other, c.default_interest, c.collection_fee, c.unexplained];
+        const sum = parts.reduce<number>((a, v) => a + (v ?? 0), 0);
+        if (Math.abs(sum - (c.total ?? 0)) > 1) ctx.addIssue({ code: "custom", path: ["facts", "cuotas", i], message: `the parts add up to ${sum}, not ${c.total}` });
+      }
     }),
 });
 

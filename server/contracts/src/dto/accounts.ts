@@ -7,6 +7,7 @@ import type { PeriodReturnsPayload } from "./performance.js";
 import type { ExpenseLinkLabel, Money, ShownName, ShownNameDetail, TransferCounterparty } from "./flows.js";
 
 import type { OffHoursPriceFlags } from "./market.js";
+import type { MortgageField } from "../mortgageFields.js";
 import type { BookLedgerEditSchema, MovementCreateSchema } from "./ledgerSchemas.js";
 
 /** `GET /api/accounts/:id/valuation-timeseries` */
@@ -1269,9 +1270,10 @@ export interface MortgageGroupGlanceDto {
   /**
    * The app has no mortgage account, so there is nothing to sum (the page says it instead of
    * drawing zeros); `documents_waiting`: a lender's documents on file wait for the loan
-   * (`mortgageLenderConditions.ts`). Null with any mortgage account.
+   * (`mortgageLenderConditions.ts`); `missing`: the required fields those documents do not state.
+   * Null with any mortgage account.
    */
-  no_loan: { documents_waiting: boolean } | null;
+  no_loan: { documents_waiting: boolean; missing: MortgageField[] } | null;
   /** Σ today's balances. */
   balance: number;
   /**

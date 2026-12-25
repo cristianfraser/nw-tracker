@@ -151,7 +151,8 @@ export function commitMortgagePayment(
     throw new InputError(`Movement ledger already has cuota ${cuota} on ${occurred_on}`);
   }
 
-  const missing = prepaymentMissingBefore(mortgageId, occurred_on);
+  // Whoever states the balance it started from has placed the prepayments before it.
+  const missing = rawInput.balance_before_uf != null ? null : prepaymentMissingBefore(mortgageId, occurred_on);
   if (missing) throw new InputError(missing);
 
   const paymentRow = sheetRowToPaymentRow(sheet);

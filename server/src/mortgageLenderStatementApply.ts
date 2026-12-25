@@ -51,10 +51,10 @@ import type {
 import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
 import { nextMismatchStreak, settleDifference } from "./differenceStreak.js";
-import { DEPTO_LOAN_CURRENCY, DEPTO_PAYMENT_CURRENCY, type DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
+import { DEPTO_LOAN_CURRENCY, DEPTO_PAYMENT_CURRENCY, loanToPaymentRate, type DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { prepaymentMissingBefore } from "./loanCapitalPayments.js";
-import { roundToCurrency } from "./displayUnits.js";
+import { currencySmallestCoin, roundToCurrency } from "./displayUnits.js";
 import { BALANCE_TOLERANCE, LONGEST_CUOTA_GAP, settleWaitingFromLenderBalance } from "./loanPrepaymentLedger.js";
 import { balanceIsDerived, stateDerivedBalance } from "./loanPaymentBalanceSource.js";
 import { storedPairRate } from "./rates.js";
@@ -72,10 +72,15 @@ export const UF_TOLERANCE = 0.0002;
  * roundings plus the bank's own leave up to ~0,0003 UF. More is a wrong part or a wrong balance.
  */
 export const BALANCE_CHAIN_TOLERANCE_UF = 0.0005;
-const CLP_TOLERANCE = 1;
+
+/** The currencies a lender states its loan and its charges in. */
+export type LenderCurrencies = { loan: string; payment: string };
+const UF_IN_PESOS: LenderCurrencies = { loan: DEPTO_LOAN_CURRENCY, payment: DEPTO_PAYMENT_CURRENCY };
+/** The tolerances above are of the UF's coins; a balance in another currency has the same number of its own. */
+const balanceTolerance = (tolerance: number, currency: string): number => tolerance * (currencySmallestCoin(currency) / currencySmallestCoin(DEPTO_LOAN_CURRENCY));
 
 type Payload = MortgageLenderStatementPayload;
-type HistoryRow = Payload["history"][number];
+export type HistoryRow = Payload["history"][number];
 type PendingRow = Payload["pending"][number];
 
 const QUOTE_FIGURES = [
@@ -154,7 +159,7 @@ function storeQuote(
   return { stored: true, first_seen_at: firstSeen };
 }
 
-type Difference = { cuota: number; field: string; lender: number | string | null; ledger: number | string | null };
+export type Difference = { cuota: number; field: string; lender: number | string | null; ledger: number | string | null };
 
 function near(a: number | null | undefined, b: number | null | undefined, tol: number): boolean {
   if (a == null && b == null) return true;
@@ -162,9 +167,13 @@ function near(a: number | null | undefined, b: number | null | undefined, tol: n
   return Math.abs(a - b) <= tol;
 }
 
+/** One coin apart is a rounding; the slack is the float's. */
+const COIN_SLACK = 1.000001;
+
 /** The lender's paid cuota against the ledger's row of the same cuota. */
-function compareStored(h: HistoryRow, stored: DeptoMortgageSheetRow, balanceAfterUf: number | null): Difference[] {
+export function compareStored(h: HistoryRow, stored: DeptoMortgageSheetRow, balanceAfterUf: number | null): Difference[] {
   const out: Difference[] = [];
+  const coin = currencySmallestCoin(stored.payment_currency) * COIN_SLACK;
   const add = (field: string, lender: number | string | null, ledger: number | string | null) =>
     out.push({ cuota: h.cuota, field, lender, ledger });
   if (h.paid_on !== stored.occurred_on) add("paid_on", h.paid_on, stored.occurred_on);
@@ -176,12 +185,12 @@ function compareStored(h: HistoryRow, stored: DeptoMortgageSheetRow, balanceAfte
     ["insurance_fire", h.insurance.fire_pesos, stored.incendio_clp],
     ["insurance_life", h.insurance.life_pesos, stored.desgravamen_clp],
   ];
-  const apart = pairs.filter(([, l, s]) => !near(l, s, CLP_TOLERANCE));
+  const apart = pairs.filter(([, l, s]) => !near(l, s, coin));
   const [only] = apart;
   // The pesos the lender's row leaves unexplained, all in one part of the ledger's: no contradiction.
-  const placed = h.unexplained_pesos != null && apart.length === 1 && only != null && only[0] !== "total" && near((only[2] ?? 0) - (only[1] ?? 0), h.unexplained_pesos, CLP_TOLERANCE);
+  const placed = h.unexplained_pesos != null && apart.length === 1 && only != null && only[0] !== "total" && near((only[2] ?? 0) - (only[1] ?? 0), h.unexplained_pesos, coin);
   if (!placed) for (const [field, l, s] of apart) add(field, l, s);
-  if (balanceAfterUf != null && !near(balanceAfterUf, stored.credito_restante_uf, UF_TOLERANCE)) {
+  if (balanceAfterUf != null && !near(balanceAfterUf, stored.credito_restante_uf, balanceTolerance(UF_TOLERANCE, stored.loan_currency))) {
     add("balance_after", balanceAfterUf, stored.credito_restante_uf);
   }
   return out;
@@ -210,11 +219,29 @@ function checkReceipts(payload: Payload, h: HistoryRow, out: Difference[]): void
 /** No UF on file for a day the lender's figures need: a gap in the rates, not a fault of the reading. */
 export class MissingLenderRateError extends Error {}
 
-/** The balance a paid cuota started from: the one after it and what it paid of capital, at its day's UF. */
-function balanceBeforeCuota(h: HistoryRow, balanceAfterUf: number): number {
-  const uf = storedPairRate("uf", "clp", h.paid_on!);
-  if (!uf) throw new MissingLenderRateError(`mortgage.lender_statement: no UF on file on or before ${h.paid_on}`);
-  return roundToCurrency(balanceAfterUf + ((h.amortization_pesos ?? 0) + (h.extra_amortization_pesos ?? 0)) / uf.mid, DEPTO_LOAN_CURRENCY);
+/** Units of the payment currency per unit of the loan's on a cuota's day. A UF figure is worth its own day's UF: `exact` refuses an older one. */
+function rateOn(currencies: LenderCurrencies, day: string, exact = false): number {
+  const { loan, payment } = currencies;
+  if (loan !== DEPTO_LOAN_CURRENCY || payment !== DEPTO_PAYMENT_CURRENCY) {
+    const rate = loanToPaymentRate(loan, payment, day);
+    if (rate == null) throw new MissingLenderRateError(`mortgage reading: no ${loan} rate in ${payment} on file on or before ${day}`);
+    return rate;
+  }
+  const uf = storedPairRate("uf", "clp", day);
+  if (!uf) throw new MissingLenderRateError(`mortgage.lender_statement: no UF on file on or before ${day}`);
+  if (exact && uf.date !== day) throw new MissingLenderRateError(`mortgage.lender_statement: no UF for ${day} in uf_daily — sync the UF first`);
+  return uf.mid;
+}
+
+/** The debt a paid cuota took away, at its day's rate. */
+export function capitalOfCuota(h: HistoryRow, currencies: LenderCurrencies): number {
+  const rate = rateOn(currencies, h.paid_on!);
+  return ((h.amortization_pesos ?? 0) + (h.extra_amortization_pesos ?? 0)) / rate;
+}
+
+/** The balance a paid cuota started from: the one after it and what it paid of capital. */
+function balanceBeforeCuota(h: HistoryRow, balanceAfterUf: number, currencies: LenderCurrencies = UF_IN_PESOS): number {
+  return roundToCurrency(balanceAfterUf + capitalOfCuota(h, currencies), currencies.loan);
 }
 
 function inputFromHistory(h: HistoryRow, balanceAfterUf: number, quote: StoredLenderQuote | null): MortgagePaymentInput {
@@ -234,9 +261,16 @@ function inputFromHistory(h: HistoryRow, balanceAfterUf: number, quote: StoredLe
 }
 
 /** What the app derives from the lender's figures must be the lender's own; differences listed. */
-function checkWrite(ledgerLoanId: number, h: HistoryRow, ledger: readonly DeptoMortgageSheetRow[], input: MortgagePaymentInput): Difference[] {
+function checkWrite(
+  ledgerLoanId: number,
+  h: HistoryRow,
+  ledger: readonly DeptoMortgageSheetRow[],
+  input: MortgagePaymentInput,
+  currencies: LenderCurrencies,
+  chainTolerance: number
+): Difference[] {
   const out: Difference[] = [];
-  const missing = prepaymentMissingBefore(ledgerLoanId, h.paid_on!);
+  const missing = input.balance_before_uf != null ? null : prepaymentMissingBefore(ledgerLoanId, h.paid_on!);
   if (missing) return [{ cuota: h.cuota, field: "prepayment", lender: null, ledger: missing }];
   const unmodelled: [string, number | null][] = [
     ["default_interest", h.default_interest_pesos],
@@ -244,10 +278,7 @@ function checkWrite(ledgerLoanId: number, h: HistoryRow, ledger: readonly DeptoM
     ["insurance_other", h.insurance.other_pesos],
   ];
   for (const [field, v] of unmodelled) if ((v ?? 0) !== 0) out.push({ cuota: h.cuota, field, lender: v, ledger: "no column" });
-  const uf = storedPairRate("uf", "clp", h.paid_on!);
-  if (!uf || uf.date !== h.paid_on) {
-    throw new MissingLenderRateError(`mortgage.lender_statement: no UF for ${h.paid_on} in uf_daily (cuota ${h.cuota}) — sync the UF first`);
-  }
+  rateOn(currencies, h.paid_on!, true);
   let computed;
   try {
     computed = computeMortgagePaymentRow(ledger, input);
@@ -255,10 +286,10 @@ function checkWrite(ledgerLoanId: number, h: HistoryRow, ledger: readonly DeptoM
     out.push({ cuota: h.cuota, field: "compute", lender: e instanceof Error ? e.message : String(e), ledger: null });
     return out;
   }
-  if (!near(computed.sheet.amortizacion_clp, h.amortization_pesos, CLP_TOLERANCE)) {
+  if (!near(computed.sheet.amortizacion_clp, h.amortization_pesos, currencySmallestCoin(currencies.payment) * COIN_SLACK)) {
     out.push({ cuota: h.cuota, field: "principal", lender: h.amortization_pesos, ledger: computed.sheet.amortizacion_clp });
   }
-  if (!near(computed.credito_restante_derived_uf, input.credito_restante_uf, BALANCE_CHAIN_TOLERANCE_UF)) {
+  if (!near(computed.credito_restante_derived_uf, input.credito_restante_uf, chainTolerance)) {
     out.push({
       cuota: h.cuota,
       field: "balance_chain",
@@ -267,6 +298,24 @@ function checkWrite(ledgerLoanId: number, h: HistoryRow, ledger: readonly DeptoM
     });
   }
   return out;
+}
+
+/** Writes one paid cuota with the balances before and after it (`before` null: the ledger's own), or says what refuses it. */
+export function writeLenderCuota(
+  payload: Payload,
+  loanId: number,
+  h: HistoryRow,
+  balances: { before: number | null; after: number; derived: boolean; chainTolerance?: number },
+  currencies: LenderCurrencies = UF_IN_PESOS
+): { differences: Difference[] } | { movementId: number; quoted: boolean } {
+  const quote = mortgageLenderQuoteForCuota(loanId, h.cuota);
+  const input = { ...inputFromHistory(h, balances.after, quote), ...(balances.before != null ? { balance_before_uf: balances.before } : {}) };
+  const differences: Difference[] = [];
+  checkReceipts(payload, h, differences);
+  differences.push(...checkWrite(loanId, h, deptoLedgerForLoan(loanId), input, currencies, balances.chainTolerance ?? balanceTolerance(BALANCE_CHAIN_TOLERANCE_UF, currencies.loan)));
+  if (differences.length > 0) return { differences };
+  const committed = commitMortgagePayment(loanId, input, { origin: "import", balanceDerived: balances.derived });
+  return { movementId: committed.mortgage_movement_id, quoted: quote != null };
 }
 
 function conflict(differences: Difference[], details: MortgageLenderStatementApplyDetails): IngestConflict {
@@ -284,36 +333,36 @@ function conflict(differences: Difference[], details: MortgageLenderStatementApp
 }
 
 /** The ledger's row of a paid cuota: the same payment (its day and pesos), else the same cuota number. */
-function storedCuotaOf(ledger: readonly DeptoMortgageSheetRow[], h: HistoryRow): DeptoMortgageSheetRow | undefined {
+export function storedCuotaOf(ledger: readonly DeptoMortgageSheetRow[], h: HistoryRow): DeptoMortgageSheetRow | undefined {
   const cuotas = ledger.filter((r) => numericCuota(r.cuota) != null);
-  return cuotas.find((r) => r.occurred_on === h.paid_on && near(r.pago_clp, h.total_pesos, CLP_TOLERANCE)) ?? cuotas.find((r) => numericCuota(r.cuota) === h.cuota);
+  return cuotas.find((r) => r.occurred_on === h.paid_on && near(r.pago_clp, h.total_pesos, currencySmallestCoin(r.payment_currency) * COIN_SLACK)) ?? cuotas.find((r) => numericCuota(r.cuota) === h.cuota);
 }
 
 /**
  * Cuota → the balance after it: the stated one for the credit's last paid cuota and, going back from
  * it while no cuota is missing, the balance the next one started from.
  */
-function balancesAfterCuotas(paidRows: readonly HistoryRow[], lastPaid: number | null, balance: number): Map<number, number> {
+function balancesAfterCuotas(paidRows: readonly HistoryRow[], lastPaid: number | null, balance: number, currencies: LenderCurrencies = UF_IN_PESOS): Map<number, number> {
   const out = new Map<number, number>();
   let after = balance;
   for (let cuota = lastPaid; cuota != null; cuota -= 1) {
     const row = paidRows.find((h) => h.cuota === cuota);
     if (!row) break;
     out.set(cuota, after);
-    after = balanceBeforeCuota(row, after);
+    after = balanceBeforeCuota(row, after, currencies);
   }
   return out;
 }
 
 /** Whether the cuotas to write continue the ledger: the first starts from the newest balance on file. */
-function openRunCloses(ledger: readonly DeptoMortgageSheetRow[], first: HistoryRow, balanceAfterFirst: number): boolean {
+function openRunCloses(ledger: readonly DeptoMortgageSheetRow[], first: HistoryRow, balanceAfterFirst: number, currencies: LenderCurrencies): boolean {
   const newest = ledger.filter((r) => r.credito_restante_uf != null).at(-1);
   if (newest == null || newest.occurred_on > (first.paid_on ?? "")) return false;
-  return near(newest.credito_restante_uf, balanceBeforeCuota(first, balanceAfterFirst), BALANCE_CHAIN_TOLERANCE_UF);
+  return near(newest.credito_restante_uf, balanceBeforeCuota(first, balanceAfterFirst, currencies), balanceTolerance(BALANCE_CHAIN_TOLERANCE_UF, currencies.loan));
 }
 
 /** The cuotas of a reading that paid something, in order: a month of grace is a paid row of 0 pesos. */
-function paidCuotas(payload: Payload): HistoryRow[] {
+export function paidCuotas(payload: Payload): HistoryRow[] {
   return payload.history.filter((h) => h.status === "paid" && h.total_pesos !== 0).sort((a, b) => a.cuota - b.cuota);
 }
 
@@ -328,26 +377,26 @@ export function listsWholeHistory(payload: Payload): boolean {
  * worked back past one of them is false. Zero when the cuotas explain the debt; null when the reading
  * cannot say (it does not list every cuota, or not the original debt, or the debt grew first).
  */
-export function capitalMissingFromHistory(payload: Payload): number | null {
+export function capitalMissingFromHistory(payload: Payload, currencies: LenderCurrencies = UF_IN_PESOS): number | null {
   const lent = payload.credit.original_debt_uf;
-  const opening = listsWholeHistory(payload) ? openingBalanceOfReading(payload) : null;
+  const opening = listsWholeHistory(payload) ? openingBalanceOfReading(payload, currencies) : null;
   if (lent == null || opening == null || opening.cuota !== paidCuotas(payload)[0]?.cuota) return null;
-  const missing = roundToCurrency(lent - opening.balance_uf, DEPTO_LOAN_CURRENCY);
+  const missing = roundToCurrency(lent - opening.balance_uf, currencies.loan);
   if (Math.abs(missing) <= BALANCE_TOLERANCE) return 0;
   return missing > 0 ? missing : null;
 }
 
 /** What a loan has to have owed before the first cuota a reading lists for the reading to continue its ledger. */
-export function openingBalanceOfReading(payload: Payload): { cuota: number; paid_on: string; balance_uf: number } | null {
+export function openingBalanceOfReading(payload: Payload, currencies: LenderCurrencies = UF_IN_PESOS): { cuota: number; paid_on: string; balance_uf: number } | null {
   const paidRows = paidCuotas(payload);
-  const balances = balancesAfterCuotas(paidRows, payload.credit.last_paid_cuota ?? paidRows.at(-1)?.cuota ?? null, payload.credit.balance_uf);
+  const balances = balancesAfterCuotas(paidRows, payload.credit.last_paid_cuota ?? paidRows.at(-1)?.cuota ?? null, payload.credit.balance_uf, currencies);
   const first = paidRows.find((h) => balances.has(h.cuota));
   const after = first ? balances.get(first.cuota) : undefined;
-  return first?.paid_on && after != null ? { cuota: first.cuota, paid_on: first.paid_on, balance_uf: balanceBeforeCuota(first, after) } : null;
+  return first?.paid_on && after != null ? { cuota: first.cuota, paid_on: first.paid_on, balance_uf: balanceBeforeCuota(first, after, currencies) } : null;
 }
 
 /** Applies one reading to loan `loanId`; which loan it is, is `mortgageLenderReadings.ts`'s question. */
-export function applyLenderStatementToLoan(payload: Payload, loanId: number): MortgageLenderStatementApplyDetails {
+export function applyLenderStatementToLoan(payload: Payload, loanId: number, currencies: LenderCurrencies = UF_IN_PESOS): MortgageLenderStatementApplyDetails {
   return db.transaction((): MortgageLenderStatementApplyDetails => {
     const details: MortgageLenderStatementApplyDetails = { quote: null, paid: [] };
     const differences: Difference[] = [];
@@ -360,12 +409,12 @@ export function applyLenderStatementToLoan(payload: Payload, loanId: number): Mo
     }
 
     let ledger = deptoLedgerForLoan(loanId);
-    // This lender states its balances in UF and its charges in pesos: a loan on file in other currencies is not its.
-    const other = ledger.find((r) => r.loan_currency !== DEPTO_LOAN_CURRENCY || r.payment_currency !== DEPTO_PAYMENT_CURRENCY);
+    // A loan on file in other currencies than the lender states its balances and its charges in is not its.
+    const other = ledger.find((r) => r.loan_currency !== currencies.loan || r.payment_currency !== currencies.payment);
     if (other) {
       throw new IngestRefusal(
         "unsupported_currency",
-        `mortgage.lender_statement: the loan on file is in ${other.loan_currency}/${other.payment_currency}, the statement in ${DEPTO_LOAN_CURRENCY}/${DEPTO_PAYMENT_CURRENCY}`
+        `mortgage.lender_statement: the loan on file is in ${other.loan_currency}/${other.payment_currency}, the statement in ${currencies.loan}/${currencies.payment}`
       );
     }
     const readYmd = chileWallClockAt(new Date(payload.read_at)).ymd;
@@ -394,12 +443,12 @@ export function applyLenderStatementToLoan(payload: Payload, loanId: number): Mo
     }
     // A balance the app worked out gives way to the lender's, within what working it out can miss.
     const newest = newestLedgerRowOn(ledger, readYmd);
-    if (newest && balanceIsDerived(loanId, newest) && near(newest.credito_restante_uf, payload.credit.balance_uf, BALANCE_CHAIN_TOLERANCE_UF)) {
+    if (newest && balanceIsDerived(loanId, newest) && near(newest.credito_restante_uf, payload.credit.balance_uf, balanceTolerance(BALANCE_CHAIN_TOLERANCE_UF, currencies.loan))) {
       stateDerivedBalance(loanId, newest, payload.credit.balance_uf);
       ledger = deptoLedgerForLoan(loanId);
     }
     const lastPaid = payload.credit.last_paid_cuota ?? paidRows.at(-1)?.cuota ?? null;
-    const balances = balancesAfterCuotas(paidRows, lastPaid, payload.credit.balance_uf);
+    const balances = balancesAfterCuotas(paidRows, lastPaid, payload.credit.balance_uf, currencies);
     const [firstOpen] = paidRows.filter((h) => storedCuotaOf(ledger, h) == null && !beforeLedger(h));
     const afterFirstOpen = firstOpen ? balances.get(firstOpen.cuota) : undefined;
     let runCloses = false;
@@ -410,13 +459,13 @@ export function applyLenderStatementToLoan(payload: Payload, loanId: number): Mo
       if (
         before &&
         daysBetweenIso(before.occurred_on, firstOpen.paid_on!) <= LONGEST_CUOTA_GAP &&
-        settleWaitingFromLenderBalance(loanId, firstOpen.paid_on!, balanceBeforeCuota(firstOpen, afterFirstOpen), true)
+        settleWaitingFromLenderBalance(loanId, firstOpen.paid_on!, balanceBeforeCuota(firstOpen, afterFirstOpen, currencies), true)
       ) {
         ledger = deptoLedgerForLoan(loanId);
       }
       // Worked back past a prepayment the lender does not list, the loan's first balance is not one to continue from.
-      const fromTheStart = firstOpen.cuota === paidRows[0]?.cuota && (capitalMissingFromHistory(payload) ?? 0) !== 0;
-      runCloses = !fromTheStart && openRunCloses(ledger, firstOpen, afterFirstOpen);
+      const fromTheStart = firstOpen.cuota === paidRows[0]?.cuota && (capitalMissingFromHistory(payload, currencies) ?? 0) !== 0;
+      runCloses = !fromTheStart && openRunCloses(ledger, firstOpen, afterFirstOpen, currencies);
     }
     for (const h of paidRows) {
       if (beforeLedger(h)) {
@@ -427,8 +476,8 @@ export function applyLenderStatementToLoan(payload: Payload, loanId: number): Mo
       const stored = storedCuotaOf(ledger, h);
       // Unless the run closes, only the balance the reading states is one to write.
       const balanceAfter = isLast ? payload.credit.balance_uf : runCloses && !stored ? (balances.get(h.cuota) ?? null) : null;
-      checkReceipts(payload, h, differences);
       if (stored) {
+        checkReceipts(payload, h, differences);
         // A ledger row after this cuota (a prepago entered by hand) moves the balance on: the stated
         // balance is then today's, held to that row by the balance check below, not to this cuota's.
         const d = compareStored(h, stored, stored === newestLedgerRowOn(ledger, readYmd) ? balanceAfter : null);
@@ -437,6 +486,7 @@ export function applyLenderStatementToLoan(payload: Payload, loanId: number): Mo
         continue;
       }
       if (balanceAfter == null) {
+        checkReceipts(payload, h, differences);
         details.paid.push({
           cuota: h.cuota,
           outcome: "waiting",
@@ -444,23 +494,17 @@ export function applyLenderStatementToLoan(payload: Payload, loanId: number): Mo
         });
         continue;
       }
-      const quote = mortgageLenderQuoteForCuota(loanId, h.cuota);
-      const input = inputFromHistory(h, balanceAfter, quote);
-      const d = checkWrite(loanId, h, ledger, input);
-      if (d.length > 0) {
-        differences.push(...d);
-        details.paid.push({ cuota: h.cuota, outcome: "written", detail: `refused: ${d.length} difference(s)` });
+      // One written beside a difference goes back with it: the conflict below rolls the reading back.
+      const written = writeLenderCuota(payload, loanId, h, { before: null, after: balanceAfter, derived: !isLast }, currencies);
+      if ("differences" in written) {
+        differences.push(...written.differences);
+        details.paid.push({ cuota: h.cuota, outcome: "written", detail: `refused: ${written.differences.length} difference(s)` });
         continue;
       }
-      if (differences.length > 0) {
-        details.paid.push({ cuota: h.cuota, outcome: "written", detail: "refused: other differences in the reading" });
-        continue;
-      }
-      const committed = commitMortgagePayment(loanId, input, { origin: "import", balanceDerived: !isLast });
       details.paid.push({
         cuota: h.cuota,
         outcome: "written",
-        detail: `movement ${committed.mortgage_movement_id}, ${h.total_pesos} CLP on ${h.paid_on}, balance ${balanceAfter} UF${quote ? "" : " (no quote stored: min/max left empty)"}`,
+        detail: `movement ${written.movementId}, ${h.total_pesos} ${currencies.payment.toUpperCase()} on ${h.paid_on}, balance ${balanceAfter} ${currencies.loan.toUpperCase()}${written.quoted ? "" : " (no quote stored: min/max left empty)"}`,
       });
       ledger = deptoLedgerForLoan(loanId);
     }
@@ -492,12 +536,14 @@ function checkLenderBalance(payload: Payload, loanId: number, ledger: DeptoMortg
   const lenderBalance = payload.credit.balance_uf;
   const ledgerBalance = newest.credito_restante_uf;
   const rawDiff = Math.round((ledgerBalance - lenderBalance) * 10_000) / 10_000;
-  const status = Math.abs(rawDiff) <= UF_TOLERANCE ? "ok" : "mismatch";
+  const tolerance = balanceTolerance(UF_TOLERANCE, newest.loan_currency);
+  const status = Math.abs(rawDiff) <= tolerance ? "ok" : "mismatch";
   const diff = status === "ok" ? 0 : rawDiff;
+  const unit = newest.loan_currency.toUpperCase();
   const previous = db
     .prepare(`SELECT status, diff, streak FROM mortgage_lender_balance_reads WHERE loan_account_id = ? ORDER BY id DESC LIMIT 1`)
     .get(loanId) as { status: string; diff: number; streak: number } | undefined;
-  const streak = nextMismatchStreak(diff, previous ?? null, (a, b) => Math.abs(a - b) <= UF_TOLERANCE);
+  const streak = nextMismatchStreak(diff, previous ?? null, (a, b) => Math.abs(a - b) <= tolerance);
   db.prepare(
     `INSERT INTO mortgage_lender_balance_reads
        (loan_account_id, lender, read_at, ledger_cuota, ledger_on, lender_balance, ledger_balance, diff, status, streak)
@@ -520,8 +566,8 @@ function checkLenderBalance(payload: Payload, loanId: number, ledger: DeptoMortg
     settleDifference(mortgageBalanceConditionKey(loanId), verdict, () => ({
       title: "Mortgage balance differs from the lender",
       body:
-        `The lender (${payload.lender}) states a balance of ${lenderBalance} UF on ${readYmd}; the ledger's newest balance ` +
-        `(cuota ${newest.cuota}, ${newest.occurred_on}) is ${ledgerBalance} UF — ledger − lender = ${diff} UF, ` +
+        `The lender (${payload.lender}) states a balance of ${lenderBalance} ${unit} on ${readYmd}; the ledger's newest balance ` +
+        `(cuota ${newest.cuota}, ${newest.occurred_on}) is ${ledgerBalance} ${unit} — ledger − lender = ${diff} ${unit}, ` +
         `unchanged over ${streak} reads (a prepago the portal has not counted, or one the ledger lacks).`,
     }))
   );

@@ -6,15 +6,21 @@
  * `mortgage-lender-waiting:<lender>:<credit>`: a lender's documents (receipts, prepayment
  * simulations, portal readings) are of a mortgage the app does not have, or whose ledger they do not
  * fit. Resolved by the first sync that finds their loan.
+ *
+ * `mortgage-fill-stopped:<loan>`: the loan is known, and its ledger cannot take every cuota of its
+ * lender's readings yet: the reason `mortgageLenderReadings.ts` wrote on them says what a person has to
+ * confirm or type (`loanFillForward.ts`). Resolved by the first sync after the readings are taken.
  */
-import { mortgageLenderStatementKind, type MortgageLenderStatementPayload } from "nw-tracker-contracts";
-import { parseJsonWith } from "nw-tracker-contracts/formats/json";
+import { accountProfile } from "./accountProfile.js";
 import { propertyLoanPairsWithLoan } from "./accountRoles.js";
 import { openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
+import { loanOfLenderCredit } from "./loanLenderCredits.js";
+import { factsOfCredit, fieldNames, missingRequiredFields } from "./mortgageWaitingReadings.js";
 
 const KEY_PREFIX = "mortgage-lender-waiting:";
+const STOPPED_PREFIX = "mortgage-fill-stopped:";
 /** A mortgage whose lender last mailed longer ago than this is a finished one: nobody has to add it. */
 const RECENT_DOCUMENT_DAYS = 366;
 
@@ -22,16 +28,8 @@ export function mortgageLenderWaitingConditionKey(lender: string, creditNumber: 
   return `${KEY_PREFIX}${lender}:${creditNumber}`;
 }
 
-export type WaitingLenderReading = { id: number; payload: MortgageLenderStatementPayload };
-
-/** The waiting readings of a lender (of one credit of it), oldest first. */
-export function waitingLenderReadings(lender: string, creditNumber: string | null = null): WaitingLenderReading[] {
-  const rows = db
-    .prepare(`SELECT id, payload_json FROM mortgage_lender_readings WHERE lender = @lender AND (@credit IS NULL OR credit_number = @credit)`)
-    .all({ lender, credit: creditNumber }) as { id: number; payload_json: string }[];
-  return rows
-    .map((r) => ({ id: r.id, payload: parseJsonWith(mortgageLenderStatementKind.payload, r.payload_json, `mortgage_lender_readings ${r.id}`) }))
-    .sort((a, b) => Date.parse(a.payload.read_at) - Date.parse(b.payload.read_at));
+export function mortgageFillStoppedConditionKey(loanAccountId: number): string {
+  return `${STOPPED_PREFIX}${loanAccountId}`;
 }
 
 export const NO_LOAN_ON_FILE =
@@ -40,11 +38,12 @@ export const NO_LOAN_ON_FILE =
 
 type WaitingCredit = { lender: string; credit_number: string; reason: string };
 
+const readingReasons = (): WaitingCredit[] =>
+  db.prepare(`SELECT lender, credit_number, waiting_reason AS reason FROM mortgage_lender_readings ORDER BY julianday(read_at), id`).all() as WaitingCredit[];
+
 /** The credits whose documents wait for a loan, by condition key, each with why. */
 function waitingCredits(todayYmd: string): Map<string, WaitingCredit> {
-  const waiting = db
-    .prepare(`SELECT lender, credit_number, waiting_reason AS reason FROM mortgage_lender_readings ORDER BY read_at, id`)
-    .all() as WaitingCredit[];
+  const waiting = readingReasons().filter((w) => loanOfLenderCredit(w.lender, w.credit_number) == null);
   const byCredit = new Map<string, WaitingCredit>();
   // A loan by hand that no reading has named yet takes the receipts and simulations as they are.
   if (propertyLoanPairsWithLoan().length === 0) {
@@ -63,13 +62,27 @@ function waitingCredits(todayYmd: string): Map<string, WaitingCredit> {
   return byCredit;
 }
 
-/** Whether a lender's documents wait for a loan the app does not have: what the open conditions report, read from the documents. */
-export function mortgageDocumentsWaiting(todayYmd: string): boolean {
-  return waitingCredits(todayYmd).size > 0;
+/** The credits whose documents wait for a loan the app does not have: what the open conditions report, read from the documents. */
+export function creditsWaitingForLoan(todayYmd: string): { lender: string; credit_number: string }[] {
+  return [...waitingCredits(todayYmd).values()].map(({ lender, credit_number }) => ({ lender, credit_number }));
+}
+
+/** What the documents of a waiting credit do not state and a person has to give, by name. */
+function stillNeeded(c: WaitingCredit): string {
+  const missing = missingRequiredFields(factsOfCredit(c.lender, c.credit_number));
+  return missing.length === 0 ? "" : ` The documents do not state: ${fieldNames(missing)}.`;
 }
 
 export function settleMortgageLenderConditions(todayYmd: string = chileCalendarTodayYmd()): void {
   const byCredit = waitingCredits(todayYmd);
-  for (const [key, c] of byCredit) raiseConditionOnce(key, `Mortgage documents waiting for their loan: ${c.lender}`, c.reason);
+  for (const [key, c] of byCredit) raiseConditionOnce(key, `Mortgage documents waiting for their loan: ${c.lender}`, c.reason + stillNeeded(c));
   for (const key of openAppMessageKeys(KEY_PREFIX)) if (!byCredit.has(key)) resolveAppMessages(key);
+  const stopped = new Map(
+    readingReasons().flatMap((w) => {
+      const loanId = loanOfLenderCredit(w.lender, w.credit_number);
+      return loanId == null ? [] : [[mortgageFillStoppedConditionKey(loanId), { ...w, loanId }] as const];
+    })
+  );
+  for (const [key, w] of stopped) raiseConditionOnce(key, `Mortgage payments waiting: ${accountProfile(w.loanId).name}`, w.reason);
+  for (const key of openAppMessageKeys(STOPPED_PREFIX)) if (!stopped.has(key)) resolveAppMessages(key);
 }

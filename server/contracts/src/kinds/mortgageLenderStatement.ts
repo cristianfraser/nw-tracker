@@ -133,6 +133,8 @@ export type MortgageLenderStatementApplyDetails = {
   quote: { cuota: number; due_on: string; stored: boolean; first_seen_at: string } | null;
   /** Set when no loan on file takes the reading yet, with why: it is kept, and nothing below is filled in. */
   waiting_for_loan?: string;
+  /** Set when the loan is known and its ledger cannot take every cuota yet, with why: the reading is kept (`loanFillForward.ts`). */
+  fill_stopped?: string;
   /**
    * Paid cuotas: written to the ledger now, already there and equal, waiting (e.g. no balance after
    * it), paid before the ledger opens (its opening balance counts them), or a month of grace, which

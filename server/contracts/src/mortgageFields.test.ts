@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { mortgageLoanFactsKind, type MortgageLoanFactsPayload } from "./kinds/mortgageLoanFacts.js";
-import { mortgageFactsSchema, statesMortgageField, type MortgageFacts } from "./mortgageFields.js";
+import { mortgageLoanFactsKind } from "./kinds/mortgageLoanFacts.js";
+import { mortgageFactsSchema, statesMortgageField, type MortgageFacts, type MortgageField } from "./mortgageFields.js";
 import { MORTGAGE_SOURCES, mortgageFactsOf, mortgageFactsOfLoanFacts } from "./mortgageSources.js";
 
 const SUPPLY = { always: ["loan.currency", "loan.payment_currency", "cuota.number", "cuota.total"], when_stated: ["cuota.balance_after", "loan.annual_rate"] } as const;
@@ -28,18 +28,24 @@ describe("the mortgage field set", () => {
   });
 
   it("refuses an envelope that breaks its own declaration", () => {
-    const envelope = (over: Partial<MortgageLoanFactsPayload> = {}) =>
+    const always = [
+      "loan.currency", "loan.payment_currency", "loan.current_balance", "loan.balance_on",
+      "cuota.number", "cuota.paid_on", "cuota.total", "cuota.principal", "cuota.interest", "cuota.insurance_fire", "cuota.insurance_life",
+    ] as MortgageField[];
+    const cuota = { number: 1, paid_on: "2001-04-10", total: 900, principal: 500, interest: 390, insurance_fire: 6, insurance_life: 4 };
+    const loan = { currency: "usd", payment_currency: "usd", current_balance: 99_500, balance_on: "2001-05-02" };
+    const envelope = (sent: MortgageFacts = { loan, cuotas: [cuota] }, supplied: MortgageField[] = always) =>
       mortgageLoanFactsKind.payload.safeParse({
         lender: "otherbank", credit_number: "X-1", read_at: "2001-05-02T10:00:00-04:00",
-        supplies: { always: [...SUPPLY.always], when_stated: [...SUPPLY.when_stated] }, facts, ...over,
+        supplies: { always: supplied, when_stated: ["cuota.balance_after"] }, facts: sent,
       });
     const ok = envelope();
-    expect(ok.success).toBe(true);
     expect(ok.data && mortgageFactsOfLoanFacts(ok.data).loan).toMatchObject({ lender: "otherbank", credit_number: "X-1", currency: "usd" });
-    expect(envelope({ facts: { ...facts, cuotas: [{ total: 900 }] } }).success).toBe(false);
-    expect(envelope({ facts: { ...facts, property: { name: "Undeclared" } } }).success).toBe(false);
-    expect(envelope({ supplies: { always: ["loan.currency"], when_stated: [] }, facts: { loan: { currency: "usd" } } }).success).toBe(false);
-    expect(envelope({ supplies: { always: [...SUPPLY.always, "loan.lender"], when_stated: [] } }).success).toBe(false);
+    expect(envelope({ loan, cuotas: [{ ...cuota, interest: undefined }] }).success).toBe(false);
+    expect(envelope({ loan, cuotas: [cuota], property: { name: "Undeclared" } }).success).toBe(false);
+    expect(envelope({ loan, cuotas: [{ ...cuota, total: 1_900 }] }).success).toBe(false);
+    expect(envelope(undefined, always.filter((f) => f !== "loan.balance_on")).success).toBe(false);
+    expect(envelope(undefined, [...always, "loan.lender"]).success).toBe(false);
   });
 
   it("reads each mortgage kind's payload in these terms, leaving out what the document does", () => {

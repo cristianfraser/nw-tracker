@@ -1,0 +1,318 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  bankAccountMovementsKind,
+  mortgageLenderStatementKind,
+  mortgageLoanFactsKind,
+  mortgagePrepaymentSimulationKind,
+  type MortgageFacts,
+  type MortgageField,
+  type MortgageLenderStatementApplyDetails,
+  type MortgageLenderStatementPayload,
+} from "nw-tracker-contracts";
+import { propertyLoanPairs } from "./accountRoles.js";
+import { openAppMessageKeys } from "./appMessages.js";
+import { clearAggregationCache } from "./cacheRegistry.js";
+import { db } from "./db.js";
+import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
+import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
+import { receiveIngest } from "./ingestHandlers.js";
+import { addLoanPrepayment, answerLoanCapitalSuggestion, dropLoanPrepayment, loanCapitalPayments, settleLoanPrepayment } from "./loanCapitalPaymentsPayload.js";
+import { bankLines } from "./loanCuotaLinksPayload.js";
+import { buildMortgageCompleteness, setLoanFields } from "./mortgageCompleteness.js";
+import { mortgageFillStoppedConditionKey } from "./mortgageLenderConditions.js";
+import { applyWaitingLenderReadings, mortgageHistoryOnFile } from "./mortgageLenderReadings.js";
+import { createPropertyByHand } from "./realEstateSetup.js";
+import { forgetRolledBackSavepoint } from "./savepointRollback.js";
+
+/** A loan of 2000 UF granted 1995-01-05 and its lender's cuotas, 10 UF of capital a month: synthetic, every test rolled back. */
+const UF = 40_000;
+const LENT = 2000;
+const CREDIT = "VITEST-FF-1";
+const month = (n: number) => `1995-${String(n).padStart(2, "0")}`;
+const paidOn = (n: number) => `${month(n)}-11`;
+
+type History = MortgageLenderStatementPayload["history"][number];
+const cuota = (n: number, over: Partial<History> = {}): History => ({
+  cuota: n, due_on: `${month(n)}-10`, status: "paid", paid_on: paidOn(n),
+  amortization_pesos: 10 * UF, extra_amortization_pesos: 0, interest_pesos: 300_000, default_interest_pesos: 0, collection_fee_pesos: 0,
+  total_pesos: 10 * UF + 344_000,
+  insurance: { fire_uf: 1, life_uf: 0.1, other_uf: null, fire_pesos: 40_000, life_pesos: 4_000, other_pesos: 0 },
+  ...over,
+});
+const grace = (n: number): History =>
+  cuota(n, { amortization_pesos: 0, interest_pesos: 0, total_pesos: 0, insurance: { fire_uf: null, life_uf: null, other_uf: null, fire_pesos: 0, life_pesos: 0, other_pesos: 0 } });
+/** The portal after cuota `last`, every cuota from the first listed and one balance stated. */
+const portal = (last: number, balance: number, history = Array.from({ length: last }, (_, i) => cuota(i + 1))): MortgageLenderStatementPayload => ({
+  lender: "metlife", credit_number: CREDIT, read_at: `${month(last)}-20T10:00:00-03:00`,
+  credit: { balance_uf: balance, original_debt_uf: LENT, granted_on: "1995-01-05", total_cuotas: null, last_paid_cuota: null, last_paid_on: null, last_paid_pesos: null },
+  pending: [], history,
+});
+
+describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 }, () => {
+  let sent = 0;
+  beforeEach((ctx) => {
+    if (propertyLoanPairs().length > 0) ctx.skip();
+    db.exec("BEGIN");
+    for (const table of ["mortgage_lender_readings", "mortgage_payment_receipts", "mortgage_prepayment_simulations"]) db.prepare(`DELETE FROM ${table}`).run();
+    for (let n = 1; n <= 9; n += 1) {
+      for (const day of ["05", "11", "15", "20"]) {
+        db.prepare(`INSERT INTO uf_daily (date, clp_per_uf) VALUES (?, ?) ON CONFLICT DO UPDATE SET clp_per_uf = excluded.clp_per_uf`).run(`${month(n)}-${day}`, UF);
+      }
+    }
+    db.prepare(`INSERT INTO fx_daily (date, clp_per_usd) VALUES ('1995-01-01', 400)`).run();
+    db.prepare(`INSERT INTO eur_daily (date, clp_per_eur) VALUES ('1995-01-01', 440)`).run();
+    db.prepare(`INSERT INTO fx_rates (base, quote, date, mid, source) VALUES ('eur', 'usd', '1995-01-01', 1.1, 'vitest')`).run();
+  });
+  afterEach(() => {
+    if (db.inTransaction) db.exec("ROLLBACK");
+    clearAggregationCache();
+  });
+
+  const send = (p: MortgageLenderStatementPayload) => {
+    const r = receiveIngest(mortgageLenderStatementKind.kind, p, { source: { channel: "web_session", ref: p.read_at } });
+    expect(r.status).toBe("applied");
+    return r.details as unknown as MortgageLenderStatementApplyDetails;
+  };
+  const property = (over: { opened_on?: string; balance?: number; credit?: { lender: string; credit_number: string }; currency?: string } = {}) =>
+    createPropertyByHand({
+      name: "Vitest Fill", opened_on: over.opened_on ?? "1995-01-05", appraisal_currency: over.currency ?? "uf", appraisal: 300_000,
+      loan: {
+        name: "Vitest Fill Banco", currency: over.currency ?? "uf", payment_currency: over.currency ?? "clp", balance_loan: over.balance ?? LENT, equity_paid_pay: 40_000,
+        credit: over.credit ?? null,
+      },
+    }).loan_account_id ?? 0;
+  /** A bank debit of `day` a person confirms as a prepayment, as the loan's page and its route do. `capital`: its simulation says it to the letter. */
+  const confirm = (loan: number, day: string, paid: number, capital: number | null = null) => {
+    sent += 1;
+    const source = { source: { channel: "file" as const, ref: `vitest-ff-${sent}.xlsx`, fetched_at: "1995-10-01T15:00:00-03:00" } };
+    const debit = { date: day, description: `VALE VISTA VITESTFF ${sent}`, currency: "clp", amount: -paid, document_no: null, wire_reference: null };
+    expect(receiveIngest(bankAccountMovementsKind.kind, { account: { issuer: "santander", product: "checking", currency: "clp" }, movements: [debit], rejected_rows: [] }, source).status).toBe("applied");
+    const split = { capital_loan: capital ?? paid / UF, capital: capital == null ? paid : capital * UF, commission: 0, interest: capital == null ? 0 : paid - capital * UF };
+    receiveIngest(
+      mortgagePrepaymentSimulationKind.kind,
+      {
+        lender: "metlife", credit_number: CREDIT, quoted_on: day, kind: "partial", loan_currency: "uf", payment_currency: "clp", original_loan: LENT,
+        ...split, other: 0, unpaid: capital == null ? 1 : 0, total: paid,
+      },
+      { source: { channel: "email", ref: `<vitest-ff-${sent}@x>` } }
+    );
+    clearAggregationCache();
+    syncExpenseLinksNow();
+    clearAggregationCache();
+    const [s] = loanCapitalPayments(loan, bankLines()).suggestions.filter((x) => x.options.some((o) => o.debits.some((d) => d.date === day)));
+    answerLoanCapitalSuggestion(loan, s?.options[0]?.id ?? "", "confirm", bankLines());
+    applyWaitingLenderReadings();
+    clearAggregationCache();
+  };
+  const ledger = (loan: number) => deptoLedgerForLoan(loan).map((r) => [r.cuota, r.credito_restante_uf]);
+  const stop = () => buildMortgageCompleteness().entries[0]?.stop ?? null;
+  const stopped = (loan: number) => {
+    syncExpenseLinksNow();
+    return openAppMessageKeys("mortgage-fill-stopped:").includes(mortgageFillStoppedConditionKey(loan));
+  };
+  const waiting = () => (db.prepare(`SELECT COUNT(*) AS n FROM mortgage_lender_readings`).get() as { n: number }).n;
+
+  /** Six cuotas and a prepayment of 100 UF of capital between the third and the fourth. */
+  const ONE = LENT - 60 - 100;
+  const FILLED = [["pie", 2000], ["1", 1990], ["2", 1980], ["3", 1970], ["prepago 1", 1870], ["4", 1860], ["5", 1850], ["6", 1840]];
+
+  it("writes nothing while a fall of the debt is unexplained, says where and how much, and goes on once the prepayment is confirmed", () => {
+    send(portal(6, ONE));
+    const loan = property();
+    // The amount lent names the loan, and no cuota can be placed.
+    expect(ledger(loan)).toEqual([["pie", 2000]]);
+    expect(stop()).toMatchObject({ kind: "unexplained", from_on: "1995-01-05", to_on: paidOn(6), amount: 100, loan_currency: "uf" });
+    expect(stopped(loan)).toBe(true);
+    // The cuotas are on file, so the reader does not take the whole history again.
+    expect(mortgageHistoryOnFile({ lender: "metlife" })).toEqual({ paid_through: paidOn(6) });
+    confirm(loan, "1995-03-15", 101 * UF);
+    expect(ledger(loan)).toEqual(FILLED);
+    expect(stop()).toBeNull();
+    expect(stopped(loan)).toBe(false);
+    expect(waiting()).toBe(0);
+    // A balance the walk worked out is marked; the lender's one is not.
+    const derived = db.prepare(`SELECT cuota FROM loan_payments WHERE loan_account_id = ? AND leg = 'loan' AND balance_derived = 0`).all(loan);
+    expect(derived).toEqual([{ cuota: "6" }]);
+  });
+
+  it("gives the same ledger whatever came first", () => {
+    const orders: (() => number)[] = [
+      () => {
+        const loan = property();
+        confirm(loan, "1995-03-15", 101 * UF);
+        send(portal(6, ONE));
+        return loan;
+      },
+      () => {
+        const loan = property();
+        send(portal(6, ONE));
+        confirm(loan, "1995-03-15", 101 * UF);
+        return loan;
+      },
+      () => {
+        send(portal(2, LENT - 20));
+        send(portal(6, ONE));
+        const loan = property({ credit: { lender: "metlife", credit_number: CREDIT } });
+        confirm(loan, "1995-03-15", 101 * UF);
+        return loan;
+      },
+    ];
+    for (const run of orders) {
+      db.exec("SAVEPOINT vitest_order");
+      const loan = run();
+      expect(ledger(loan)).toEqual(FILLED);
+      expect(waiting()).toBe(0);
+      db.exec("ROLLBACK TO vitest_order");
+      db.exec("RELEASE vitest_order");
+      forgetRolledBackSavepoint();
+      clearAggregationCache();
+    }
+  });
+
+  it("does not take a payment the fall of the debt does not fit", () => {
+    const loan = property();
+    send(portal(6, ONE));
+    confirm(loan, "1995-03-15", 130 * UF);
+    expect(ledger(loan)).toEqual([["pie", 2000]]);
+    expect(stop()).toMatchObject({ kind: "unexplained", amount: 100 });
+  });
+
+  it("with two prepayments of unknown capital writes up to the first, and the rest once its balance is given", () => {
+    const loan = property();
+    send(portal(6, LENT - 60 - 150));
+    confirm(loan, "1995-02-15", 101 * UF);
+    confirm(loan, "1995-04-15", 51 * UF);
+    expect(ledger(loan)).toEqual([["pie", 2000], ["1", 1990], ["2", 1980]]);
+    expect(stop()).toMatchObject({ kind: "prepayment", payment_on: "1995-02-15" });
+    const key = loanCapitalPayments(loan, bankLines()).waiting.find((w) => w.debit.date === "1995-02-15")?.debit.purchase_key ?? "";
+    settleLoanPrepayment(loan, key, 1880);
+    applyWaitingLenderReadings();
+    expect(ledger(loan)).toEqual([
+      ["pie", 2000], ["1", 1990], ["2", 1980], ["prepago 1", 1880], ["3", 1870], ["4", 1860], ["prepago 2", 1810], ["5", 1800], ["6", 1790],
+    ]);
+  });
+
+  it("needs nothing more for a second prepayment whose simulation was paid to the letter", () => {
+    const loan = property();
+    send(portal(6, LENT - 60 - 150));
+    confirm(loan, "1995-02-15", 101 * UF, 100);
+    confirm(loan, "1995-04-15", 51 * UF);
+    expect(ledger(loan).map((r) => r[1])).toEqual([2000, 1990, 1980, 1880, 1870, 1860, 1810, 1800, 1790]);
+  });
+
+  it("takes a prepayment paid on a cuota's day, after the cuota", () => {
+    const loan = property();
+    send(portal(6, ONE));
+    confirm(loan, paidOn(3), 101 * UF);
+    expect(ledger(loan)).toEqual(FILLED);
+  });
+
+  it("takes a prepayment typed with no bank debit, and lets go of one taken back", () => {
+    const loan = property();
+    send(portal(6, ONE));
+    addLoanPrepayment(loan, { paid_on: "1995-03-15", amount_pay: 60 * UF });
+    expect(ledger(loan)).toHaveLength(1);
+    const [typed] = buildMortgageCompleteness().entries[0]?.typed_prepayments ?? [];
+    expect(typed?.amount).toEqual({ value: 60 * UF, currency: "clp" });
+    dropLoanPrepayment(loan, typed?.id ?? 0);
+    addLoanPrepayment(loan, { paid_on: "1995-03-15", amount_pay: 101 * UF, balance_after_loan: 1870 });
+    expect(ledger(loan)).toEqual(FILLED);
+    expect(buildMortgageCompleteness().entries[0]?.typed_prepayments).toEqual([]);
+    // With nothing of the lender's waiting, one that cannot follow the ledger is refused.
+    expect(() => addLoanPrepayment(loan, { paid_on: "1995-06-15", amount_pay: 50 * UF })).toThrow("cannot take that prepayment");
+    addLoanPrepayment(loan, { paid_on: "1995-06-15", amount_pay: 50 * UF, balance_after_loan: 1791 });
+    expect(ledger(loan).at(-1)).toEqual(["prepago 2", 1791]);
+  });
+
+  it("asks what was owed after months of grace that added interest, and does not when the debt did not grow", () => {
+    const history = [grace(1), grace(2), ...[3, 4, 5].map((n) => cuota(n))];
+    const loan = property();
+    db.exec("SAVEPOINT vitest_grace");
+    send(portal(5, LENT - 30, history));
+    expect(ledger(loan).map((r) => r[1])).toEqual([2000, 1990, 1980, 1970]);
+    db.exec("ROLLBACK TO vitest_grace");
+    db.exec("RELEASE vitest_grace");
+    forgetRolledBackSavepoint();
+    clearAggregationCache();
+
+    send(portal(5, LENT + 17 - 30, history));
+    expect(ledger(loan)).toHaveLength(1);
+    expect(stop()).toMatchObject({ kind: "grace", amount: 2017 });
+    expect(buildMortgageCompleteness().entries[0]?.missing_required).toEqual(["loan.balance_after_grace"]);
+    setLoanFields(loan, { balance_after_grace_loan: 2017 });
+    applyWaitingLenderReadings();
+    expect(ledger(loan)).toEqual([["pie", 2000], ["3", 2007], ["4", 1997], ["5", 1987]]);
+  });
+
+  it("starts from a later day with the balance of that day", () => {
+    send(portal(6, ONE));
+    const loan = property({ opened_on: "1995-04-05", balance: 1870, credit: { lender: "metlife", credit_number: CREDIT } });
+    expect(ledger(loan)).toEqual([["pie", 1870], ["4", 1860], ["5", 1850], ["6", 1840]]);
+  });
+
+  it("does not hide a missing cuota in a prepayment", () => {
+    const loan = property();
+    send(portal(6, LENT - 60 - 100, [1, 2, 3, 5, 6].map((n) => cuota(n))));
+    confirm(loan, "1995-03-15", 111 * UF);
+    expect(ledger(loan)).toHaveLength(1);
+    expect(stop()?.kind).toBe("missing_cuotas");
+  });
+
+  it("names no loan when two opened with the amount lent", () => {
+    property();
+    property();
+    expect(send(portal(6, ONE)).waiting_for_loan).toBeDefined();
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM loan_lender_credits`).get()).toEqual({ n: 0 });
+  });
+
+  describe("another lender, by the field set alone", () => {
+    const always = [
+      "loan.currency", "loan.payment_currency", "loan.current_balance", "loan.balance_on", "loan.original_principal", "loan.starts_on", "loan.annual_rate", "loan.term_cuotas",
+      "property.value", "property.value_currency", "property.valued_on", "down_payment.amount", "down_payment.paid_on",
+      "cuota.number", "cuota.paid_on", "cuota.total", "cuota.principal", "cuota.interest", "cuota.insurance_fire", "cuota.insurance_life", "cuota.balance_after",
+      "prepayment.paid_on", "prepayment.amount", "prepayment.balance_after",
+    ] as MortgageField[];
+    const paid = (n: number, balance_after: number) => ({ number: n, paid_on: paidOn(n), total: 900, principal: 500.5, interest: 389.5, insurance_fire: 6, insurance_life: 4, balance_after });
+    const facts: MortgageFacts = {
+      loan: { currency: "usd", payment_currency: "usd", current_balance: 88_498.5, balance_on: "1995-03-20", original_principal: 100_000, starts_on: "1995-01-05", annual_rate: 0.05, term_cuotas: 240 },
+      property: { value: 300_000, value_currency: "usd", valued_on: "1995-01-05" },
+      down_payment: { amount: 40_000, paid_on: "1995-01-05" },
+      cuotas: [paid(1, 99_499.5), paid(2, 98_999), paid(3, 88_498.5)],
+      prepayments: [{ paid_on: "1995-02-15", amount: 10_050, balance_after: 88_999 }],
+    };
+    const read = (sentFacts: MortgageFacts = facts) =>
+      receiveIngest(
+        mortgageLoanFactsKind.kind,
+        { lender: "vitest_bank", credit_number: "VB-1", read_at: "1995-03-20T10:00:00-03:00", supplies: { always, when_stated: [] }, facts: sentFacts },
+        { source: { channel: "file", ref: "vitest-facts" } }
+      );
+
+    it("asks a person only for the two names, and fills the loan with its own prepayment and balances", () => {
+      expect(read().status).toBe("applied");
+      const [entry] = buildMortgageCompleteness().entries;
+      expect(entry?.missing_required).toEqual(["property.name", "loan.name"]);
+      expect(entry?.stated).toMatchObject({ property: { value: 300_000 }, down_payment: { amount: 40_000 }, loan: { original_principal: 100_000 } });
+      const loan = property({ currency: "usd", balance: 100_000, credit: { lender: "vitest_bank", credit_number: "VB-1" } });
+      expect(ledger(loan)).toEqual([["pie", 100_000], ["1", 99_499.5], ["2", 98_999], ["prepago 1", 88_999], ["3", 88_498.5]]);
+      const [filled] = buildMortgageCompleteness().entries;
+      expect(filled?.missing_required).toEqual([]);
+      expect(filled?.fields.find((f) => f.field === "loan.annual_rate")?.sources).toEqual(["vitest_bank"]);
+      // Read again: everything is there, and nothing is written twice.
+      const again = ledger(loan);
+      expect(receiveIngest(
+        mortgageLoanFactsKind.kind,
+        { lender: "vitest_bank", credit_number: "VB-1", read_at: "1995-03-21T10:00:00-03:00", supplies: { always, when_stated: [] }, facts: { ...facts, loan: { ...facts.loan, balance_on: "1995-03-21" } } },
+        { source: { channel: "file", ref: "vitest-facts-2" } }
+      ).status).toBe("applied");
+      expect(ledger(loan)).toEqual(again);
+      expect(waiting()).toBe(0);
+    });
+
+    it("stops at the first balance that does not follow, with what came before it written", () => {
+      read({ ...facts, prepayments: [] });
+      const loan = property({ currency: "usd", balance: 100_000, credit: { lender: "vitest_bank", credit_number: "VB-1" } });
+      expect(ledger(loan).map((r) => r[0])).toEqual(["pie", "1", "2"]);
+      expect(stop()).toMatchObject({ kind: "unexplained", from_on: paidOn(2), to_on: paidOn(3), amount: 10_000 });
+    });
+  });
+});

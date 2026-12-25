@@ -61,6 +61,8 @@ export const propertyCreateBodySchema = z.object({
       balance_loan: positive("loan.balance_loan"),
       payment_currency: requiredText("loan.payment_currency is required"),
       equity_paid_pay: positive("loan.equity_paid_pay"),
+      /** The credit whose documents wait for this loan, when the person started it from them. */
+      credit: z.object({ lender: requiredText("loan.credit.lender is required"), credit_number: requiredText("loan.credit.credit_number is required") }).nullish(),
     })
     .nullish(),
 });
@@ -114,3 +116,28 @@ export type LoanPrepaymentSettleBody = z.input<typeof loanPrepaymentSettleBodySc
 /** `POST /api/accounts/:id/loan-capital-unlinks`: a debit is no down payment or prepayment of the loan. */
 export const loanCapitalUnlinkBodySchema = z.object({ purchase_key: requiredText("purchase_key is required") });
 export type LoanCapitalUnlinkBody = z.input<typeof loanCapitalUnlinkBodySchema>;
+
+/**
+ * `PUT /api/accounts/:id/loan-fields`: what a person states of the loan itself, for the fields of the
+ * mortgage field set (`mortgageFields.ts`) the ledger has no row for. One left out is not touched;
+ * null takes it back. A lender's own word on a field stands beside it and is the one read.
+ */
+export const loanFieldsBodySchema = z.object({
+  starts_on: ymd("starts_on").nullish(),
+  first_cuota_on: ymd("first_cuota_on").nullish(),
+  balance_after_grace_loan: z.number().positive("balance_after_grace_loan must be a positive number").nullish(),
+  term_cuotas: z.number().int("term_cuotas must be a whole number").positive().nullish(),
+  /** A fraction: 0.045 is 4.5%. */
+  annual_rate: z.number().min(0).lt(1, "annual_rate is a fraction: 0.045 is 4.5%").nullish(),
+});
+export type LoanFieldsBody = z.input<typeof loanFieldsBodySchema>;
+
+/**
+ * `POST /api/accounts/:id/loan-prepayments`: a prepayment a person states with no bank debit to confirm.
+ * It goes into the ledger when the cuotas before it are there. What it took off the debt is the
+ * balance after it, or its split; with neither, the lender's next balance has to say.
+ */
+export const loanPrepaymentBodySchema = loanPrepaymentSettleBodySchema
+  .omit({ purchase_key: true })
+  .extend({ paid_on: ymd("paid_on"), amount_pay: positive("amount_pay") });
+export type LoanPrepaymentBody = z.input<typeof loanPrepaymentBodySchema>;
