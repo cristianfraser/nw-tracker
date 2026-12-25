@@ -4,8 +4,8 @@
  *
  *  - `own_traspaso`: the bank prints both rows as the client's own traspaso under one day (`ownTraspasoEvidence.ts`);
  *  - `manual_link`: a person had linked the two rows (a deposit link), whatever months they are in;
- *  - `named_counterpart`: the bank's line or its mail names the other account, and nothing else could be
- *    either side (`namedCounterpartPairs.ts`).
+ *  - `named_counterpart`: the bank's line or its mail names the other account, both sides prove they are a
+ *    transfer's, and nothing else could be either side (`namedCounterpartPairs.ts`).
  *
  * Every other candidate waits for a person in the mirrors panel, a high-confidence one included: amount and
  * day alone paired rows that a person then refused. A pair also waits until a bank document settles its day
@@ -79,7 +79,7 @@ function withdraw({ transfer: transferId, out_day, in_day }: NamedCounterpartVer
     const row = db.prepare(`SELECT account_id, occurred_on FROM movements WHERE id = ?`).get(id) as { account_id: number; occurred_on: string };
     if (row.occurred_on !== day) redateMovementKeepingBankDay({ movementId: id, accountId: row.account_id, occurredOn: day, bankPostedOn: bankPostedOn(id, row.account_id) });
   }
-  console.log(`transfer ${transferId}, paired by itself, withdrawn: another row that fits it is on file, or its line names someone else`);
+  console.log(`transfer ${transferId}, paired by itself, withdrawn: another row that fits it is on file, its line names someone else, or a side does not prove it is a transfer's`);
   return true;
 }
 

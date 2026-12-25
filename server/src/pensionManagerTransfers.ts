@@ -2,19 +2,25 @@
  * Money that moves between two pension accounts: a change of fund (`pensionCertificateRows.ts` pairs its two
  * sides) and a change of fund manager, both one `afp_fund_switch` transfer, no income and no expense.
  *
- * A change of manager reaches the app one side at a time, or never. Units of two managers never compare. What
- * proves the two sides are one, the arrival no earlier than the departure and at most
- * `MATCH_WINDOWS.pension_manager_transfer` after it, is either:
- *  - the new manager's certificate, when it states what left the old one: the one account that holds exactly those
- *    units and whose manager had that price. The arrival's pesos may differ by what the market moved meanwhile
- *    (real ones differed by up to 2 %);
- *  - without that, the same pesos on both, to the peso each document rounds to, with one departure and one
- *    arrival that fit. Being the only two open proves nothing.
- * With no other pension account on file holding anything, an arrival is the account's opening balance.
+ * A change of manager reaches the app one side at a time, or never. Units of two managers never compare. A
+ * departure and an arrival fit when the arrival is no earlier than the departure, at most
+ * `MATCH_WINDOWS.pension_manager_transfer` after it, and either:
+ *  - the new manager's certificate states what left the old one: those units, at that manager's price of that
+ *    day. The arrival's pesos may differ by what the market moved meanwhile (real ones differed by up to 2 %);
+ *  - or both have the same pesos, to the peso each document rounds to.
+ * They are one transfer only when each fits nothing else, whichever way the other would fit: two candidates
+ * are a person's to tell apart, and being the only two open proves nothing. With no other pension account on
+ * file holding anything, an arrival is the account's opening balance.
  *
- * A side with no match writes no movement: it is kept in `pension_open_transfers`, the balance checks count
- * it, the old account keeps its units at the day's price they were sold at, and `pension-transfer:<account>`
- * tells the person, who enters the transfer by hand. The next read finds it by its units and closes it.
+ * Every read writes its sides to `pension_open_transfers`, and {@link settlePensionManagerTransfers} judges all
+ * of them at once, the transfers it made before (`pension_manager_transfer_matches`) as the two sides they
+ * were: a second side that fits, read later, withdraws the transfer. What the certificates stated is kept
+ * (`pension_arrival_statements`), so the result is the same whichever document came first. A transfer a person
+ * entered is no side any more: it is never withdrawn and competes with nothing.
+ *
+ * A side with no match writes no movement: the balance checks count it, the old account keeps its units at the
+ * day's price they were sold at, and `pension-transfer:<account>` tells the person, who enters the transfer by
+ * hand. The next read finds it by its units and closes it.
  */
 import { daysBetweenIso } from "nw-tracker-contracts";
 import { listAfpFundAccounts, type AfpFundAccount } from "./afpAccounts.js";
@@ -26,7 +32,8 @@ import { HOME_CURRENCY, toMinorIn } from "./displayUnits.js";
 import { minorAmountSql } from "./moneySql.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { FLOW_KIND_AFP_FUND_SWITCH } from "./movementFlowType.js";
-import { insertMovement } from "./movementWrites.js";
+import { nothingFiled } from "./interchangeableRows.js";
+import { deleteMovements, insertMovement } from "./movementWrites.js";
 import type { MoveSide, ReadCertificates } from "./pensionCertificateRows.js";
 import { CUOTA_TOLERANCE, certificateRowPriceWindow, firstVisibleDayOfValue } from "./pensionLedgerShape.js";
 
@@ -36,11 +43,7 @@ const { daysAfter: MAX_TRANSIT_DAYS, toleranceFraction: MAX_MARKET_MOVE } = MATC
 /** A certificate prints whole pesos. */
 const PESOS_ROUNDING = 1;
 
-type DatedPesos = { occurred_on: string; pesos: number };
-
 const inTransit = (outDay: string, inDay: string) => inDay >= outDay && Math.abs(daysBetweenIso(outDay, inDay)) <= MAX_TRANSIT_DAYS;
-const samePesosInTransit = (out: DatedPesos, inn: DatedPesos) =>
-  inTransit(out.occurred_on, inn.occurred_on) && Math.abs(out.pesos - inn.pesos) <= PESOS_ROUNDING;
 
 /** One side of a transfer in the plan of one fund's account. */
 export type PlannedMove = {
@@ -98,6 +101,10 @@ function openTransfers(): OpenRow[] {
     .all() as OpenRow[];
 }
 
+export function isOpenPensionSide(accountId: number, direction: "in" | "out", day: string): boolean {
+  return openTransfers().some((o) => o.account_id === accountId && o.direction === direction && o.occurred_on === day);
+}
+
 /** The units an account's open sides move, signed: what its manager counts and its ledger does not. */
 export function openTransferCuotas(accountId: number): number {
   return openTransfers()
@@ -132,8 +139,6 @@ export function planPensionMoves(
     list.push({ kind, side, cuotas: sign * side.cuotas, pesos: sign * side.pesos, ...state } as PlannedMove);
     out.set(side.fund, list);
   };
-  const accounts = listAfpFundAccounts();
-  const open = openTransfers();
   const name = manager.toUpperCase();
 
   for (const s of read.switches) {
@@ -157,8 +162,7 @@ export function planPensionMoves(
     add(s.in, 1, "fund_switch", { state: "new", transfer });
   }
 
-  // Arrivals: every other manager's account that still holds units is where one may come from.
-  const waiting: MoveSide[] = [];
+  const anotherHeldUnits = heldByAnotherManager(manager);
   for (const a of read.arrivals) {
     const id = accountOf(a.fund);
     const opening = openingOf(id);
@@ -168,99 +172,53 @@ export function planPensionMoves(
       add(a, 1, "manager_transfer", { state: "present", movement_id: onFile });
     } else if (opening && opening.occurred_on === a.occurred_on && Math.abs(opening.cuotas - a.cuotas) < CUOTA_TOLERANCE) {
       add(a, 1, "manager_transfer", { state: "present", movement_id: opening.id });
-    } else waiting.push(a);
+    } else if (!anotherHeldUnits && opening === null) add(a, 1, "manager_transfer", { state: "opening" });
+    else add(a, 1, "manager_transfer", { state: "open", direction: "in" });
   }
-  const senders = accounts.filter((s) => s.afp !== manager && afpCuotasCumulativeThroughDate(s.accountId, "9999-12-31") >= CUOTA_TOLERANCE);
-  const fitting = (a: MoveSide) =>
-    senders.flatMap((s) => {
-      const held = afpCuotasCumulativeThroughDate(s.accountId, "9999-12-31");
-      return read.earlierDepartures
-        .filter((d) => Math.abs(d.cuotas - held) < CUOTA_TOLERANCE)
-        .flatMap((d) => {
-          const day = soldOn(s, d);
-          const pesosFit = Math.abs(a.pesos - d.pesos) <= d.pesos * MAX_MARKET_MOVE + PESOS_ROUNDING;
-          return day !== null && inTransit(day, a.occurred_on) && pesosFit ? [{ s, d, day }] : [];
-        });
-    });
-  const ownIds = new Set(accounts.filter((a) => a.afp === manager).map((a) => a.accountId));
-  const openElsewhere = (direction: "in" | "out") => open.filter((o) => o.direction === direction && !ownIds.has(o.account_id));
-  const accountById = (accountId: number): AfpFundAccount => {
-    const found = accounts.find((a) => a.accountId === accountId);
-    if (!found) throw new Error(`pension: account ${accountId} of a change of manager is no AFP fund's`);
-    return found;
-  };
-  /** Dated the arrival, for the pesos that left. */
-  const managerTransfer = (from: AfpFundAccount, left: DatedPesos & { cuotas: number }, to: AfpFundAccount, arrived: DatedPesos & { cuotas: number }): NewTransfer => ({
-    from: { accountId: from.accountId, afp: from.afp, fund: from.fund, soldOn: left.occurred_on, cuotas: left.cuotas },
-    to: { accountId: to.accountId, cuotas: arrived.cuotas },
-    occurredOn: arrived.occurred_on,
-    pesos: left.pesos,
-    note: `Traspaso AFP ${from.afp.toUpperCase()} → ${to.afp.toUpperCase()}`,
-  });
-  /** Accounts whose departure a certificate has already matched in this read. */
-  const emptied = new Set<number>();
-  const unstated: MoveSide[] = [];
-  for (const a of waiting) {
-    const id = accountOf(a.fund);
-    if (senders.length === 0 && openingOf(id) === null) {
-      add(a, 1, "manager_transfer", { state: "opening" });
-      continue;
-    }
-    // Two arrivals (a balance in two funds) are told apart by the fund the units left and reached.
-    const found = fitting(a).filter((f) => waiting.length === 1 || f.d.fund === a.fund);
-    const only = found.length === 1 ? found[0] : undefined;
-    if (!only || (waiting.length > 1 && waiting.filter((w) => w.fund === a.fund).length > 1)) {
-      if (found.length === 0) unstated.push(a);
-      else add(a, 1, "manager_transfer", { state: "open", direction: "in" });
-      continue;
-    }
-    emptied.add(only.s.accountId);
-    add(a, 1, "manager_transfer", { state: "new", transfer: managerTransfer(only.s, { ...only.d, occurred_on: only.day }, accountById(id), a) });
-  }
-
-  // Arrivals no certificate says the origin of: the departure on file of the same pesos, one to one.
-  for (const a of unstated) {
-    const departed = openElsewhere("out").filter((o) => !emptied.has(o.account_id) && samePesosInTransit(o, a));
-    const only = departed.length === 1 ? departed[0] : undefined;
-    if (!only || [...waiting, ...openElsewhere("in")].filter((i) => samePesosInTransit(only, i)).length !== 1) {
-      add(a, 1, "manager_transfer", { state: "open", direction: "in" });
-      continue;
-    }
-    add(a, 1, "manager_transfer", { state: "new", transfer: managerTransfer(accountById(only.account_id), only, accountById(accountOf(a.fund)), a) });
-  }
-
-  const leaving = read.departures.filter((d) => {
-    const id = accountOf(d.fund);
-    const onFile = legOnFile(id, "out", d, used);
-    if (onFile === null) return true;
-    used.add(onFile);
-    add(d, -1, "manager_transfer", { state: "present", movement_id: onFile });
-    return false;
-  });
-  for (const d of leaving) {
-    const arrived = openElsewhere("in").filter((o) => samePesosInTransit(d, o));
-    const only = arrived.length === 1 ? arrived[0] : undefined;
-    if (!only || [...leaving, ...openElsewhere("out")].filter((o) => samePesosInTransit(o, only)).length !== 1) {
-      add(d, -1, "manager_transfer", { state: "open", direction: "out" });
-      continue;
-    }
-    add(d, -1, "manager_transfer", { state: "new", transfer: managerTransfer(accountById(accountOf(d.fund)), d, accountById(only.account_id), only) });
+  for (const d of read.departures) {
+    const onFile = legOnFile(accountOf(d.fund), "out", d, used);
+    if (onFile !== null) {
+      used.add(onFile);
+      add(d, -1, "manager_transfer", { state: "present", movement_id: onFile });
+    } else add(d, -1, "manager_transfer", { state: "open", direction: "out" });
   }
   return out;
 }
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
-/** Writes the new transfers and the open sides of a plan; returns each transfer's movement id. */
+/** Whether another manager's account holds units, or held the ones a transfer of ours moved out: where an arrival may come from. */
+function heldByAnotherManager(manager: string): boolean {
+  const emptied = new Set(madeByTheMatcher().map((m) => m.out.account_id));
+  return listAfpFundAccounts().some((s) => s.afp !== manager && (emptied.has(s.accountId) || afpCuotasCumulativeThroughDate(s.accountId, "9999-12-31") >= CUOTA_TOLERANCE));
+}
+
+/**
+ * Keeps what the certificates say left earlier managers beside each arrival it may explain. Two arrivals close in time (a
+ * balance in two funds) are told apart by the fund the units left and reached.
+ */
+export function recordArrivalStatements(read: Pick<ReadCertificates, "arrivals" | "earlierDepartures">, accountOf: (fund: string) => number): void {
+  const put = db.prepare(
+    `INSERT INTO pension_arrival_statements (account_id, arrived_on, fund, period, cuotas, valor_cuota, amount_minor, currency) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT DO NOTHING`
+  );
+  for (const a of read.arrivals) {
+    const several = read.arrivals.some((b) => b !== a && Math.abs(daysBetweenIso(a.occurred_on, b.occurred_on)) <= MAX_TRANSIT_DAYS);
+    for (const d of read.earlierDepartures) {
+      if (several && d.fund !== a.fund) continue;
+      if (d.cuotas <= 0 || Math.abs(a.pesos - d.pesos) > d.pesos * MAX_MARKET_MOVE + PESOS_ROUNDING) continue;
+      put.run(accountOf(a.fund), a.occurred_on, d.fund, d.period, d.cuotas, d.valor_cuota, toMinorIn(d.pesos, HOME_CURRENCY), HOME_CURRENCY);
+    }
+  }
+}
+
+/** Writes the changes of fund and the open sides of a plan; returns the movement id of each change of fund. */
 export function writePensionMoves(moves: ReadonlyMap<string, readonly PlannedMove[]>, accountOf: (fund: string) => number): Map<NewTransfer, number> {
   const ids = new Map<NewTransfer, number>();
   for (const [fund, list] of moves) {
     for (const m of list) {
       if (m.state === "open") {
-        db.prepare(
-          `INSERT INTO pension_open_transfers (account_id, direction, occurred_on, amount_minor, currency, cuotas) VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT(account_id, direction, occurred_on) DO NOTHING`
-        ).run(accountOf(fund), m.direction, m.side.occurred_on, toMinorIn(m.side.pesos, HOME_CURRENCY), HOME_CURRENCY, m.side.cuotas);
+        openSide({ account_id: accountOf(fund), direction: m.direction, occurred_on: m.side.occurred_on, pesos: m.side.pesos, cuotas: m.side.cuotas });
       }
       if (m.state !== "new" || ids.has(m.transfer)) continue;
       const { from, to, occurredOn, pesos, note } = m.transfer;
@@ -281,25 +239,173 @@ export function writePensionMoves(moves: ReadonlyMap<string, readonly PlannedMov
     }
   }
   closeSettledTransfers();
-  endEmptiedSeries(moves, accountOf);
+  for (const [fund, list] of moves) {
+    for (const m of list) {
+      if (m.state === "new") endIfEmptied(m.transfer.from.accountId, m.transfer.from.soldOn);
+      else if (m.state === "open" && m.direction === "out") endIfEmptied(accountOf(fund), m.side.occurred_on);
+    }
+  }
   return ids;
 }
 
 /** The display series of a fund a move emptied ends the day it was sold, whether its other side is known or not. */
-function endEmptiedSeries(moves: ReadonlyMap<string, readonly PlannedMove[]>, accountOf: (fund: string) => number): void {
-  const accounts = new Map(listAfpFundAccounts().map((a) => [a.accountId, a]));
-  const emptied = (id: number) => Math.abs(afpCuotasCumulativeThroughDate(id, "9999-12-31") + openTransferCuotas(id)) < CUOTA_TOLERANCE;
-  const end = (id: number, day: string) => {
-    const a = accounts.get(id);
-    if (!a) throw new Error(`pension: account ${id} is no AFP fund's`);
-    if (emptied(id)) endAfpDisplay(a, day);
-  };
-  for (const [fund, list] of moves) {
-    for (const m of list) {
-      if (m.state === "new") end(m.transfer.from.accountId, m.transfer.from.soldOn);
-      else if (m.state === "open" && m.direction === "out") end(accountOf(fund), m.side.occurred_on);
+function endIfEmptied(accountId: number, day: string): void {
+  if (Math.abs(unitsNotLeft(accountId)) < CUOTA_TOLERANCE) endAfpDisplay(accountById(accountId), day);
+}
+
+/** The units an account holds that no side on file says left. Pairing two sides or opening them again does not change it. */
+const unitsNotLeft = (accountId: number) => afpCuotasCumulativeThroughDate(accountId, "9999-12-31") + openTransferCuotas(accountId);
+
+function accountById(accountId: number): AfpFundAccount {
+  const found = listAfpFundAccounts().find((a) => a.accountId === accountId);
+  if (!found) throw new Error(`pension: account ${accountId} of a change of manager is no AFP fund's`);
+  return found;
+}
+
+function openSide(o: OpenRow): void {
+  db.prepare(
+    `INSERT INTO pension_open_transfers (account_id, direction, occurred_on, amount_minor, currency, cuotas) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(account_id, direction, occurred_on) DO NOTHING`
+  ).run(o.account_id, o.direction, o.occurred_on, toMinorIn(o.pesos, HOME_CURRENCY), HOME_CURRENCY, o.cuotas);
+}
+
+function closeSide(o: OpenRow): void {
+  db.prepare(`DELETE FROM pension_open_transfers WHERE account_id = ? AND direction = ? AND occurred_on = ?`).run(o.account_id, o.direction, o.occurred_on);
+}
+
+/** The transfers the matcher made, as the two sides they were. */
+function madeByTheMatcher(): { transfer: number; out: OpenRow; in: OpenRow }[] {
+  const rows = db
+    .prepare(
+      `SELECT m.id, m.from_account_id, m.to_account_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS out_pesos,
+              m.units_delta, m.counter_units_delta, x.out_occurred_on, ${minorAmountSql("x.in_amount_minor", "x.in_currency")} AS in_pesos
+         FROM pension_manager_transfer_matches x JOIN movements m ON m.id = x.transfer_movement_id ORDER BY m.id`
+    )
+    .all() as {
+    id: number; from_account_id: number; to_account_id: number; occurred_on: string; out_pesos: number;
+    units_delta: number; counter_units_delta: number; out_occurred_on: string; in_pesos: number;
+  }[];
+  return rows.map((r) => ({
+    transfer: r.id,
+    out: { account_id: r.from_account_id, direction: "out", occurred_on: r.out_occurred_on, pesos: r.out_pesos, cuotas: r.units_delta },
+    in: { account_id: r.to_account_id, direction: "in", occurred_on: r.occurred_on, pesos: r.in_pesos, cuotas: r.counter_units_delta },
+  }));
+}
+
+/** A side being judged: `transfer` when it is in one the matcher made. */
+type Side = OpenRow & { transfer: number | null };
+
+export type MadeManagerTransfer = { movement_id: number; out: OpenRow; in: OpenRow };
+
+/**
+ * Makes one transfer of each departure and arrival that fit each other and nothing else, and withdraws the ones
+ * it made that no longer do; one a person filed something on stands. Returns the transfers made now.
+ */
+export function settlePensionManagerTransfers(): MadeManagerTransfer[] {
+  return db.transaction(() => {
+    closeSettledTransfers();
+    const made = madeByTheMatcher();
+    const open = openTransfers().map((o): Side => ({ ...o, transfer: null }));
+    const outs = [...open.filter((o) => o.direction === "out"), ...made.map((m): Side => ({ ...m.out, transfer: m.transfer }))];
+    const ins = [...open.filter((o) => o.direction === "in"), ...made.map((m): Side => ({ ...m.in, transfer: m.transfer }))];
+
+    const insOf = new Map<Side, Set<Side>>();
+    const outsOf = new Map<Side, Set<Side>>();
+    const fit = (out: Side, inn: Side) => {
+      (insOf.get(out) ?? insOf.set(out, new Set()).get(out)!).add(inn);
+      (outsOf.get(inn) ?? outsOf.set(inn, new Set()).get(inn)!).add(out);
+    };
+    const between = (out: Side, inn: Side) => accountById(out.account_id).afp !== accountById(inn.account_id).afp && inTransit(out.occurred_on, inn.occurred_on);
+
+    // A departure a certificate states is one on file, or that of the account that still holds exactly those units.
+    const recordable = new Set<Side>();
+    for (const inn of ins) {
+      for (const d of statementsBeside(inn)) {
+        const said: { side: Side; onFile: boolean }[] = [];
+        for (const s of listAfpFundAccounts()) {
+          const day = s.fund === d.fund ? soldOn(s, d) : null;
+          if (day === null) continue;
+          const known = outs.find((o) => o.account_id === s.accountId && o.occurred_on === day && Math.abs(o.cuotas - d.cuotas) < CUOTA_TOLERANCE);
+          const side: Side = known ?? { account_id: s.accountId, direction: "out", occurred_on: day, pesos: d.pesos, cuotas: d.cuotas, transfer: null };
+          if (!known && Math.abs(unitsNotLeft(s.accountId) - d.cuotas) >= CUOTA_TOLERANCE) continue;
+          if (between(side, inn)) said.push({ side, onFile: known !== undefined });
+        }
+        for (const { side, onFile } of said) {
+          if (!onFile) {
+            outs.push(side);
+            if (said.length === 1) recordable.add(side);
+          }
+          fit(side, inn);
+        }
+      }
     }
-  }
+    // By the pesos last, over the departures known from a certificate alone too.
+    for (const out of outs) {
+      for (const inn of ins) if (between(out, inn) && Math.abs(out.pesos - inn.pesos) <= PESOS_ROUNDING) fit(out, inn);
+    }
+
+    const pairs: [Side, Side][] = [];
+    for (const [out, fitting] of insOf) {
+      const [inn] = fitting;
+      if (inn && fitting.size === 1 && outsOf.get(inn)?.size === 1) pairs.push([out, inn]);
+    }
+    const standing = new Set(pairs.flatMap(([out, inn]) => (out.transfer !== null && out.transfer === inn.transfer ? [out.transfer] : [])));
+    for (const m of made) {
+      if (standing.has(m.transfer)) continue;
+      if (!nothingFiled(m.transfer)) {
+        standing.add(m.transfer);
+        continue;
+      }
+      deleteMovements([m.transfer]);
+      openSide(m.out);
+      openSide(m.in);
+      console.log(`pension transfer ${m.transfer}, matched by itself, withdrawn: another side that fits it is on file`);
+    }
+
+    const written: MadeManagerTransfer[] = [];
+    const paired = new Set<Side>();
+    for (const [out, inn] of pairs) {
+      paired.add(out);
+      if ([out, inn].some((s) => s.transfer !== null && standing.has(s.transfer))) continue;
+      const [from, to] = [accountById(out.account_id), accountById(inn.account_id)];
+      closeSide(out);
+      closeSide(inn);
+      // Dated the arrival, for the pesos that left.
+      const id = insertMovement({
+        fromAccountId: from.accountId,
+        toAccountId: to.accountId,
+        amount: out.pesos,
+        currency: HOME_CURRENCY,
+        occurredOn: inn.occurred_on,
+        note: `Traspaso AFP ${from.afp.toUpperCase()} → ${to.afp.toUpperCase()}`,
+        unitsDelta: out.cuotas,
+        counterUnitsDelta: inn.cuotas,
+        flowKind: FLOW_KIND_AFP_FUND_SWITCH,
+      });
+      db.prepare(`INSERT INTO pension_manager_transfer_matches (transfer_movement_id, out_occurred_on, in_amount_minor, in_currency) VALUES (?, ?, ?, ?)`).run(
+        id, out.occurred_on, toMinorIn(inn.pesos, HOME_CURRENCY), HOME_CURRENCY
+      );
+      endIfEmptied(from.accountId, out.occurred_on);
+      written.push({ movement_id: id, out, in: inn });
+    }
+    // One that fits several arrivals waits like any other departure.
+    for (const side of recordable) {
+      if (paired.has(side)) continue;
+      openSide(side);
+      endIfEmptied(side.account_id, side.occurred_on);
+    }
+    return written;
+  })();
+}
+
+/** What the certificates that brought an arrival say left earlier managers and may be it. */
+function statementsBeside(arrival: OpenRow): Omit<MoveSide, "occurred_on">[] {
+  return db
+    .prepare(
+      `SELECT fund, period, cuotas, valor_cuota, ${minorAmountSql("amount_minor", "currency")} AS pesos
+         FROM pension_arrival_statements WHERE account_id = ? AND arrived_on = ? ORDER BY fund, period, cuotas, valor_cuota`
+    )
+    .all(arrival.account_id, arrival.occurred_on) as Omit<MoveSide, "occurred_on">[];
 }
 
 /** Drops the open sides a transfer on file now answers, whoever wrote it. */
@@ -307,22 +413,22 @@ function closeSettledTransfers(): void {
   for (const o of openTransfers()) {
     const side = { fund: "", period: "", occurred_on: o.occurred_on, pesos: o.pesos, cuotas: o.cuotas, valor_cuota: 0 };
     if (legOnFile(o.account_id, o.direction, side, new Set()) === null) continue;
-    db.prepare(`DELETE FROM pension_open_transfers WHERE account_id = ? AND direction = ? AND occurred_on = ?`).run(o.account_id, o.direction, o.occurred_on);
+    closeSide(o);
   }
 }
 
 const TITLE = "Pension money changed fund manager and only one side is on file";
 
-/** Closes what a transfer entered by hand settled, then raises or ends each account's condition. */
+/** Judges the sides again, a transfer entered by hand having settled its own, then raises or ends each account's condition. */
 export function reportOpenPensionTransfers(): void {
-  closeSettledTransfers();
+  settlePensionManagerTransfers();
   const names = new Map((db.prepare(`SELECT id, name FROM accounts`).all() as { id: number; name: string }[]).map((a) => [a.id, a.name]));
   const byAccount = new Map<string, string[]>();
   for (const o of openTransfers()) {
     const what = `${o.cuotas} cuotas ($${o.pesos}) ${o.direction === "out" ? "left" : "reached"} account ${o.account_id} «${names.get(o.account_id) ?? "?"}» on ${o.occurred_on}`;
     const how =
       o.direction === "out"
-        ? `No document says where they went yet, so the account keeps them at the price they were sold at. The new manager's certificates write the transfer when they arrive; if the app does not read that manager, enter it on this account's page as an outflow to the new account, dated the day they arrived there (at most ${MAX_TRANSIT_DAYS} days after they left), with those pesos and cuotas and the cuotas that arrived there`
+        ? `No document says for certain where they went, so the account keeps them at the price they were sold at. The new manager's certificates write the transfer when they arrive; if the app does not read that manager, enter it on this account's page as an outflow to the new account, dated the day they arrived there (at most ${MAX_TRANSIT_DAYS} days after they left), with those pesos and cuotas and the cuotas that arrived there`
         : "The app cannot tell which pension account they came from, so they are not counted in this one. Enter it on this account's page as an inflow from the account they left, with that day, those pesos and cuotas and the cuotas that left there";
     const key = `${KEY_PREFIX}${o.account_id}`;
     byAccount.set(key, [...(byAccount.get(key) ?? []), `${what}. ${how}.`]);

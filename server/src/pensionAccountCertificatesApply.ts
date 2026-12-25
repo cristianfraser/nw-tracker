@@ -37,9 +37,12 @@ import {
   type ShapedLedgerRow,
 } from "./pensionLedgerShape.js";
 import {
+  isOpenPensionSide,
   openTransferCuotas,
   planPensionMoves,
+  recordArrivalStatements,
   reportOpenPensionTransfers,
+  settlePensionManagerTransfers,
   writePensionMoves,
   type PlannedMove,
 } from "./pensionManagerTransfers.js";
@@ -80,6 +83,8 @@ import { UnpublishedFundError, upsertSpAfpFundUnits, type SpAfpFundUnitRow } fro
  * pesos at a 100.000 valor cuota — a row-matching tolerance would hide it.
  */
 const BALANCE_TOLERANCE = 0.00005;
+
+const OTHER_SIDE_UNKNOWN = "the other fund manager's side is not on file, or more than one could be it";
 
 export type PensionLedgerRow = { id: number; occurred_on: string; amount: number; units_delta: number };
 export type PensionSeriesRow = { day: string; unit_value: number };
@@ -308,7 +313,8 @@ export function planPensionCertificates(
   const ledgerAfter = ledgerRowsCuotas + (opening?.cuotas ?? 0) + sumCuotas(fresh) + movedCuotas(["new"]);
   // A side of a change of manager with no match is no row of the ledger; the manager counts it.
   if (pendingCount === 0 && Math.abs(ledgerAfter + movedCuotas(["open"]) - payload.balance.cuotas) >= BALANCE_TOLERANCE) {
-    problems.push(`the ledger would hold ${ledgerAfter.toFixed(4)} cuotas; the fund manager states ${payload.balance.cuotas.toFixed(4)}`);
+    const waiting = moves.some((m) => m.state === "open") ? ` and ${movedCuotas(["open"]).toFixed(4)} of a change of manager` : "";
+    problems.push(`the ledger would hold ${ledgerAfter.toFixed(4)} cuotas${waiting}; the fund manager states ${payload.balance.cuotas.toFixed(4)}`);
   }
   for (const m of moves) {
     if (m.state === "opening") continue;
@@ -320,7 +326,7 @@ export function planPensionCertificates(
       cuotas: m.cuotas,
       state: m.state,
       movement_id: m.state === "present" ? m.movement_id : null,
-      detail: m.state === "open" ? "the other fund manager's side is not on file" : null,
+      detail: m.state === "open" ? OTHER_SIDE_UNKNOWN : null,
     });
   }
   out.sort((a, b) => (a.occurred_on ?? "9999").localeCompare(b.occurred_on ?? "9999"));
@@ -505,13 +511,23 @@ function applyCertificates(
         }
         perFund.set(p.fund, n);
       }
+      recordArrivalStatements(read, accountOf);
       const transfers = writePensionMoves(moves, accountOf);
+      const matched = settlePensionManagerTransfers();
       for (const p of plans) {
         for (const r of p.plan.rows.filter((x) => x.state === "new" && isMoveRow(x))) {
           const move = p.moves.find((m) => m.state === "new" && m.side.occurred_on === r.occurred_on && m.cuotas === r.cuotas);
           if (move?.state !== "new") throw new Error(`pension: the ${r.kind} of ${r.occurred_on} has no planned transfer`);
           r.movement_id = transfers.get(move.transfer) ?? null;
         }
+        // What the settle made of each side: a transfer now, or one it withdrew.
+        for (const r of p.plan.rows.filter((x) => x.kind === "manager_transfer")) {
+          const direction = r.cuotas > 0 ? "in" : "out";
+          const now = matched.find((t) => t[direction].account_id === p.accountId && t[direction].occurred_on === r.occurred_on);
+          if (now) Object.assign(r, { state: "new", movement_id: now.movement_id, detail: null });
+          else if (isOpenPensionSide(p.accountId, direction, r.occurred_on!)) Object.assign(r, { state: "open", movement_id: null, detail: OTHER_SIDE_UNKNOWN });
+        }
+        p.plan.ledger_cuotas_after = round4(loadPensionLedger(p.accountId).reduce((t, l) => t + l.units_delta, 0));
         const holding = stated.get(p.fund);
         if (!holding || holding.cuotas === 0) continue;
         if (Math.abs(openTransferCuotas(p.accountId)) >= CUOTA_TOLERANCE) {
@@ -523,7 +539,7 @@ function applyCertificates(
         problems.push(...value.problems);
       }
       if (problems.length > 0) throw new PlanDisagrees();
-      const inserted = [...perFund.values()].reduce((t, n) => t + n, 0) + transfers.size;
+      const inserted = [...perFund.values()].reduce((t, n) => t + n, 0) + transfers.size + matched.length;
       written = { inserted, perFund };
     })();
   } catch (err) {
