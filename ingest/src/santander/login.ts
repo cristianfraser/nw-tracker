@@ -30,6 +30,11 @@ const CONNECTION_RETRY_SETTLE_MS = 10_000;
 const MAX_OVERLAY_DISMISSALS = 3;
 /** How long the private app has to take over the window after the login form is submitted. */
 const LOGIN_REDIRECT_TIMEOUT_MS = 90_000;
+/**
+ * How long a person has to answer the bank's confirmation request (approve it in the bank's app, or
+ * type its code in the window) before the login gives up.
+ */
+const CONFIRMATION_WAIT_MS = 180_000;
 /** Pause between polls of the URL and of the rejection toast while that redirect is pending. */
 const LOGIN_REDIRECT_POLL_MS = 500;
 /** How much of the login frame's text the failure message quotes; the full text goes to the file. */
@@ -201,9 +206,10 @@ async function waitForLandingPage(
   recorder: Recorder,
   baselineCount: number,
   route: LoginRoute,
+  confirmation: Confirmation,
 ): Promise<void> {
   const callsBefore = recorder.calls.length;
-  const deadline = Date.now() + LANDING_WAIT_MS;
+  let deadline = Date.now() + LANDING_WAIT_MS;
   const ready = () =>
     landingPageReady({
       loggedIn: isLoggedIn(page),
@@ -211,6 +217,10 @@ async function waitForLandingPage(
       baselineCount,
     });
   while (!ready() && Date.now() < deadline) {
+    // The panel's redirect only proves the bank's host: it can lead to the two-step page, asking to confirm.
+    if (route !== "saved_session" && isIdentityLoginUrl(page.url()) && (await confirmedByPerson(page, frame, page, confirmation))) {
+      deadline = Date.now() + LANDING_WAIT_MS;
+    }
     await page.waitForTimeout(LANDING_POLL_MS);
   }
   if (ready()) return;
@@ -250,6 +260,21 @@ export class LoginBouncedError extends Error {
     super(message);
   }
 }
+
+/**
+ * The bank asked a person to confirm the login and nobody did (or the login ended otherwise after the
+ * request). The clave was not refused, and it must not be sent again on account of this: no caller
+ * retries it, in this browser or another.
+ */
+export class LoginChallengeError extends ClassifiedStepError {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super({ class: "needs_owner", kind: "login_challenge" }, message, options);
+    this.name = "LoginChallengeError";
+  }
+}
+
+/** One login's confirmation request: whether a person is there to answer it, and whether the bank made it. */
+type Confirmation = { readonly attended: boolean; asked: boolean };
 
 /** The homepage showed no login button: nothing was typed, so another route may still be tried. */
 class HomepageLoginUnavailableError extends Error {
@@ -354,6 +379,53 @@ async function throwIfLoginRejected(page: Page, frame: FrameLocator): Promise<vo
 }
 
 /**
+ * Whether the bank asked to confirm the login and a person did: false when `scope` shows no request
+ * (or this login's was already answered), true once the window is on a private route.
+ *
+ * The request latches further logins off as soon as it is seen (`loginLatch.ts`, as a confirmation,
+ * never as a refused clave), so a run killed while it waits leaves the latch too; the login that
+ * goes through clears it. With nobody there the login fails at once. With someone there it waits
+ * `CONFIRMATION_WAIT_MS` and looks only at where the window is: a mistyped code's «datos
+ * incorrectos» is not a refused clave, and the person may still correct it.
+ */
+async function confirmedByPerson(page: Page, frame: FrameLocator, scope: Page | FrameLocator, confirmation: Confirmation): Promise<boolean> {
+  if (confirmation.asked) return false;
+  const request = scope.getByText(TEXT.identityChallenge).first();
+  if (!(await request.isVisible().catch(() => false))) return false;
+  const words = (await request.innerText({ timeout: 2_000 }).catch(() => "")).replace(/\s+/g, " ").trim();
+  confirmation.asked = true;
+  recordLoginChallenge(words, { announce: !confirmation.attended });
+  const fail = async (reason: string, message: string): Promise<never> => {
+    const { base } = await saveLoginDiagnostics(page, frame, `${reason}: ${words}`, ["--- visible controls ---", ...(await pageControls(page))]);
+    throw new LoginChallengeError(`${message} (on ${page.url()}) — evidence in ${base}.{png,txt}`);
+  };
+  if (!confirmation.attended) {
+    await fail(
+      "asks for a confirmation",
+      `The bank asks to confirm the login («${words}») after the clave — an unattended run cannot answer it. ` +
+        `Run the fetch by hand with \`--force\` while at hand: it waits ${CONFIRMATION_WAIT_MS / 1000}s for you to confirm`,
+    );
+  }
+  log(
+    `WAITING FOR YOU: the bank asks to confirm this login («${words}»). Approve it in the Santander app on your phone, ` +
+      `or type the code it sent in the Chrome window — waiting up to ${CONFIRMATION_WAIT_MS / 1000}s`,
+  );
+  const deadline = Date.now() + CONFIRMATION_WAIT_MS;
+  while (!isLoggedIn(page)) {
+    if (Date.now() >= deadline) {
+      await fail(
+        "confirmation not answered",
+        `Waited ${CONFIRMATION_WAIT_MS / 1000}s for the bank's confirmation request («${words}») to be approved, and the login did not go through. ` +
+          `The clave was not refused. Logins stay off until one is confirmed: run the fetch again with \`--force\` when you can approve it`,
+      );
+    }
+    await page.waitForTimeout(LOGIN_REDIRECT_POLL_MS);
+  }
+  log("the login was confirmed");
+  return true;
+}
+
+/**
  * The page's visible inputs and buttons, one line each: tag, id, name, type and a button's text —
  * never an input's value, so the clave cannot reach the diagnostics file. For a page whose markup the
  * scraper does not know yet (the two-step login's later steps), this is what the next fix is written from.
@@ -387,9 +459,16 @@ async function pageControls(page: Page): Promise<string[]> {
  * clave under «Ingresar», then the private app. The page is top-level, so every locator is the page's;
  * `frame` is only handed to the diagnostics (it reads «unreadable» there). A remembered user skips
  * step one (the page opens on the clave). A confirmation step after the clave (push, SMS or e-mail
- * code) fails the login naming it: nothing unattended can answer one.
+ * code) is `confirmedByPerson`'s.
  */
-async function loginOnIdentityPage(page: Page, frame: FrameLocator, rut: string, password: string, typing: FieldTyping): Promise<void> {
+async function loginOnIdentityPage(
+  page: Page,
+  frame: FrameLocator,
+  rut: string,
+  password: string,
+  typing: FieldTyping,
+  confirmation: Confirmation,
+): Promise<void> {
   logStep("logging in (two-step login page)");
   const rutInput = page.locator(SELECTOR.identityRut);
   const passInputs = page.locator(`${SELECTOR.identityPass}:visible`);
@@ -482,16 +561,7 @@ async function loginOnIdentityPage(page: Page, frame: FrameLocator, rut: string,
     } else {
       onAppLoginSince = null;
     }
-    const challenge = page.getByText(TEXT.identityChallenge).first();
-    if (await challenge.isVisible().catch(() => false)) {
-      const words = ((await challenge.innerText({ timeout: 2_000 }).catch(() => "")) || "").replace(/\s+/g, " ").trim();
-      recordLoginChallenge(words);
-      await fail(
-        `asks for a confirmation: ${words}`,
-        `The bank asks to confirm the login («${words}») after the clave — an unattended run cannot answer it`,
-        { class: "needs_owner", kind: "login_challenge" },
-      );
-    }
+    if (await confirmedByPerson(page, frame, page, confirmation)) return;
     if (Date.now() >= deadline) {
       await fail("no private route after «Ingresar»", `No private-app route ${LOGIN_REDIRECT_TIMEOUT_MS / 1000}s after «Ingresar» on the two-step login page`);
     }
@@ -506,11 +576,15 @@ async function loginOnIdentityPage(page: Page, frame: FrameLocator, rut: string,
  * The toast is checked while the redirect is pending, so a rejection fails within one poll and the
  * log carries the bank's own words; anything else ends in the timeout, and both outcomes leave the
  * frame's text and a screenshot behind (`saveLoginDiagnostics`) so the log says what was on screen.
+ *
+ * A request to confirm the login is looked for in the panel's frame only: the homepage around it
+ * carries its own copy, whose fraud warnings speak of verification codes.
  */
-async function waitForLoginRedirect(page: Page, frame: FrameLocator): Promise<void> {
+async function waitForLoginRedirect(page: Page, frame: FrameLocator, confirmation: Confirmation): Promise<void> {
   const deadline = Date.now() + LOGIN_REDIRECT_TIMEOUT_MS;
   while (!redirectedToPrivateApp(page)) {
     await throwIfLoginRejected(page, frame);
+    if (await confirmedByPerson(page, frame, frame, confirmation)) return;
     if (Date.now() >= deadline) {
       const { base, frameText } = await saveLoginDiagnostics(page, frame, "no redirect after the login form was submitted");
       throw new Error(
@@ -557,19 +631,45 @@ async function assertNotBotBlocked(page: Page): Promise<void> {
  * (`waitForLandingPage`, recorded through `recorder`).
  *
  * One attempt: a bounce throws `LoginBouncedError`, and the retry belongs to the caller, which
- * owns the browser (a retry in the browser that bounced often bounces again).
+ * owns the browser (a retry in the browser that bounced often bounces again). Once the bank has
+ * asked to confirm the login every failure is a `LoginChallengeError`, which nobody retries.
+ * `attended`: a person is at the window to answer that request (`confirmedByPerson`).
  */
-export async function login(page: Page, recorder: Recorder, rut: string, password: string, typing: FieldTyping): Promise<void> {
+export async function login(
+  page: Page,
+  recorder: Recorder,
+  rut: string,
+  password: string,
+  typing: FieldTyping,
+  attended: boolean,
+): Promise<void> {
+  const confirmation: Confirmation = { attended, asked: false };
+  try {
+    await loginOnce(page, recorder, rut, password, typing, confirmation);
+  } catch (err) {
+    if (!confirmation.asked || err instanceof LoginChallengeError) throw err;
+    throw new LoginChallengeError(`The login ended after the bank asked to confirm it: ${firstLine(err)}`, { cause: err });
+  }
+}
+
+async function loginOnce(
+  page: Page,
+  recorder: Recorder,
+  rut: string,
+  password: string,
+  typing: FieldTyping,
+  confirmation: Confirmation,
+): Promise<void> {
   // Before any page: a re-login mid-run already has the first landing's call on record.
   const productSummaryBaseline = countApiCalls(recorder.calls, ENDPOINT.productSummary);
   const frame = page.frameLocator(SELECTOR.loginFrame);
   try {
-    await loginViaHomepage(page, frame, recorder, rut, password, typing, productSummaryBaseline);
+    await loginViaHomepage(page, frame, recorder, rut, password, typing, confirmation, productSummaryBaseline);
   } catch (err) {
     // A homepage with no login button (2026-12-08/09) typed nothing: the two-step page is tried.
     if (!(err instanceof HomepageLoginUnavailableError)) throw err;
     log(`${firstLine(err)} — trying the two-step login page instead`);
-    if (await loginDirect(page, frame, recorder, rut, password, typing, productSummaryBaseline)) return;
+    if (await loginDirect(page, frame, recorder, rut, password, typing, confirmation, productSummaryBaseline)) return;
     throw err;
   }
 }
@@ -588,6 +688,7 @@ async function loginDirect(
   rut: string,
   password: string,
   typing: FieldTyping,
+  confirmation: Confirmation,
   productSummaryBaseline: number,
 ): Promise<boolean> {
   try {
@@ -602,12 +703,12 @@ async function loginDirect(
   while (Date.now() < deadline) {
     if (isLoggedIn(page)) {
       logStep("session still valid — skipping login");
-      await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "saved_session");
+      await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "saved_session", confirmation);
       return true;
     }
     if (isIdentityLoginUrl(page.url()) && (await fields.isVisible().catch(() => false))) {
-      await loginOnIdentityPage(page, frame, rut, password, typing);
-      await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "two_step");
+      await loginOnIdentityPage(page, frame, rut, password, typing, confirmation);
+      await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "two_step", confirmation);
       logStep("logged in");
       clearLoginLatch("the bank accepted the login");
       return true;
@@ -626,10 +727,11 @@ async function loginViaHomepage(
   rut: string,
   password: string,
   typing: FieldTyping,
+  confirmation: Confirmation,
   productSummaryBaseline: number,
 ): Promise<void> {
   await openLoginPanel(page, frame);
-  const firstTry = await waitForPanelForm(page, frame, recorder, rut, password, typing, productSummaryBaseline, LOGIN_FORM_STALL_MS);
+  const firstTry = await waitForPanelForm(page, frame, recorder, rut, password, typing, confirmation, productSummaryBaseline, LOGIN_FORM_STALL_MS);
   if (firstTry.outcome === "done") return;
   let formReady = firstTry.outcome === "form";
   if (!formReady) {
@@ -637,7 +739,7 @@ async function loginViaHomepage(
     // placeholders). A fresh homepage gets a fresh frame; nothing has been typed, so this is safe.
     log(`login form not rendered ${LOGIN_FORM_STALL_MS / 1000}s after opening the panel (${await loginFrameState(page)}) — loading the homepage again`);
     await openLoginPanel(page, frame);
-    const secondTry = await waitForPanelForm(page, frame, recorder, rut, password, typing, productSummaryBaseline, LOGIN_FORM_TIMEOUT_MS);
+    const secondTry = await waitForPanelForm(page, frame, recorder, rut, password, typing, confirmation, productSummaryBaseline, LOGIN_FORM_TIMEOUT_MS);
     if (secondTry.outcome === "done") return;
     formReady = secondTry.outcome === "form";
   }
@@ -657,7 +759,7 @@ async function loginViaHomepage(
         `The login frame shows: «${excerpt(frameText)}» — evidence in ${base}.{png,txt}`,
     );
   }
-  await submitPanelForm(page, frame, recorder, rut, password, typing, productSummaryBaseline);
+  await submitPanelForm(page, frame, recorder, rut, password, typing, confirmation, productSummaryBaseline);
 }
 
 /** Whether the homepage's login panel (or its iframe) is up: a click behind it is intercepted. */
@@ -740,6 +842,7 @@ async function waitForPanelForm(
   rut: string,
   password: string,
   typing: FieldTyping,
+  confirmation: Confirmation,
   productSummaryBaseline: number,
   timeoutMs: number,
 ): Promise<{ outcome: "form" | "done" | "stalled" }> {
@@ -751,7 +854,7 @@ async function waitForPanelForm(
     if (isLoggedIn(page)) {
       logStep("session still valid — skipping login");
       // The landing page loads the same way; its product-summary call is what the steps read.
-      await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "saved_session");
+      await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "saved_session", confirmation);
       return { outcome: "done" };
     }
     if (await rutInput.isVisible().catch(() => false)) {
@@ -769,8 +872,8 @@ async function waitForPanelForm(
         .isVisible()
         .catch(() => false))
     ) {
-      await loginOnIdentityPage(page, frame, rut, password, typing);
-      await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "two_step");
+      await loginOnIdentityPage(page, frame, rut, password, typing, confirmation);
+      await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "two_step", confirmation);
       logStep("logged in");
       clearLoginLatch("the bank accepted the login");
       return { outcome: "done" };
@@ -813,6 +916,7 @@ async function submitPanelForm(
   rut: string,
   password: string,
   typing: FieldTyping,
+  confirmation: Confirmation,
   productSummaryBaseline: number,
 ): Promise<void> {
   const rutInput = frame.locator(SELECTOR.loginRut);
@@ -841,8 +945,8 @@ async function submitPanelForm(
 
   await frame.locator(SELECTOR.loginSubmit).click();
 
-  await waitForLoginRedirect(page, frame);
-  await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "panel");
+  await waitForLoginRedirect(page, frame, confirmation);
+  await waitForLandingPage(page, frame, recorder, productSummaryBaseline, "panel", confirmation);
   logStep("logged in");
   clearLoginLatch("the bank accepted the login");
 }

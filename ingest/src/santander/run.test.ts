@@ -2,7 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { sessionVerdict, sweepStaleRetryProfiles } from "./run.js";
+import { LoginBouncedError, LoginChallengeError } from "./login.js";
+import { loginIsAttended, needsPerson, sessionVerdict, sweepStaleRetryProfiles } from "./run.js";
+import { ClassifiedStepError } from "../stepFailure.js";
 
 const PRIVATE = "https://mibanco.santander.cl/UI.Web.HB/Private_new/frame/#/private/saldos/main/movimientos";
 const PUBLIC = "https://banco.santander.cl/";
@@ -20,6 +22,21 @@ describe("sessionVerdict", () => {
     // The inactivity logout: the first read still says private, the second the public site.
     expect(sessionVerdict(PRIVATE, PUBLIC)).toBe("moving");
     expect(sessionVerdict(PUBLIC, PRIVATE)).toBe("moving");
+  });
+});
+
+describe("a login that needs a person", () => {
+  it("has one only at a terminal with its window in view: a scheduled run shows a window too", () => {
+    expect(loginIsAttended({ background: false, atTerminal: true })).toBe(true);
+    expect(loginIsAttended({ background: true, atTerminal: true })).toBe(false);
+    expect(loginIsAttended({ background: false, atTerminal: undefined })).toBe(false);
+  });
+
+  it("is an unanswered confirmation or a refused clave, never a bounce or a dead browser", () => {
+    expect(needsPerson(new LoginChallengeError("x"))).toBe(true);
+    expect(needsPerson(new ClassifiedStepError({ class: "needs_owner", kind: "credentials_rejected" }, "x"))).toBe(true);
+    expect(needsPerson(new LoginBouncedError("panel", "x"))).toBe(false);
+    expect(needsPerson(new Error("Target page, context or browser has been closed"))).toBe(false);
   });
 });
 

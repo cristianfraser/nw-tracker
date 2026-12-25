@@ -19,8 +19,8 @@ export function recordCredentialsRejected(message: string): void {
   santanderLoginLatch.recordCredentialsRejected(message);
 }
 
-export function recordLoginChallenge(message: string): void {
-  santanderLoginLatch.recordChallenge(message);
+export function recordLoginChallenge(message: string, opts?: { announce: boolean }): void {
+  santanderLoginLatch.recordChallenge(message, opts);
 }
 
 export function clearLoginLatch(reason: string): void {

@@ -126,7 +126,7 @@ export const TEXT = {
   /**
    * A confirmation the two-step page can ask for after the clave (a push to the bank's app, an SMS or
    * e-mail code: «Por favor, confirma que eres tú», «Notificación lista para pulsar!», «Introduzca su
-   * código»). Nothing unattended can answer it, so the login fails naming it.
+   * código»): `confirmedByPerson` in `login.ts`. The bank's own copy; none has been seen on a real login.
    */
   identityChallenge: /confirma que eres t[uú]|notificaci[oó]n (lista para pulsar|enviada)|introduzca su c[oó]digo|c[oó]digo de verificaci[oó]n/i,
   /**

@@ -43,8 +43,8 @@ export type LoginLatch = {
    */
   latchKind(): LatchKind | null;
   recordCredentialsRejected(message: string): void;
-  /** The site asked to confirm the login after the clave (see above). */
-  recordChallenge(message: string): void;
+  /** The site asked to confirm the login after the clave (see above). `announce: false` while someone is being asked to: they are told what to do instead. */
+  recordChallenge(message: string, opts?: { announce: boolean }): void;
   clear(reason: string): void;
   /** Throw before any browser opens when the last login was a credentials rejection (see above). */
   assertNotLatched(keychainService: string, account: string, force: boolean, readModifiedAt?: (service: string, account: string) => Date | null): void;
@@ -91,9 +91,9 @@ export function loginLatch(spec: LoginLatchSpec): LoginLatch {
       write({ at: new Date().toISOString(), message, kind: "credentials" });
       log(`${spec.site} rejected the credentials — logins are latched off until the Keychain item is updated (${file()})`);
     },
-    recordChallenge(message) {
+    recordChallenge(message, { announce } = { announce: true }) {
       write({ at: new Date().toISOString(), message, kind: "challenge" });
-      log(`${spec.site} asked to confirm the login — logins are latched off until a run with --force logs in (${file()})`);
+      if (announce) log(`${spec.site} asked to confirm the login — logins are latched off until a run with --force logs in (${file()})`);
     },
     clear,
     assertNotLatched(keychainService, account, force, readModifiedAt = readKeychainItemModifiedAt) {
@@ -107,7 +107,7 @@ export function loginLatch(spec: LoginLatchSpec): LoginLatch {
         throw new Error(
           `Not logging in: ${spec.site} asked to confirm the login on ${latch.at} («${latch.message}»), which an ` +
             `unattended run cannot answer, and each new login would ask again. Run the fetch by hand with ` +
-            `\`--force\` while at hand to confirm it; the latch clears once that login succeeds.`,
+            `\`--force\` while at hand: it waits for you to confirm, and the latch clears once that login succeeds.`,
         );
       }
       const modified = readModifiedAt(keychainService, account);
