@@ -145,9 +145,10 @@ learns the switches from the next run and stops asking for the sources that are 
 with no `cfraser/setup.json` at all runs every source.)
 
 **Mortgage:** the wizard asks whether you have one and with which lender. Only MetLife is read by itself
-(the receipts it mails for a payment made with a card, and its portal). A property and its loan at any other
-lender are added by hand in the app (Control panel, Accounts, "New property"), and on the loan's page you
-declare how the payment shows at the bank, so each one is tied to the loan.
+(the receipts and prepayment simulations it mails, and its portal). The property and its loan are added by
+hand in the app in every case (Control panel, Accounts, "New property"): what MetLife sent before that is kept
+and applied then. For any other lender, you declare on the loan's page how the payment shows at the bank, so
+each one is tied to the loan.
 
 **AFC:** the wizard asks whether you sign in to its site with the AFC's own password or with ClaveÚnica,
 and keeps that one. With mail alone, the statements the AFC mails create the account and set its balance,

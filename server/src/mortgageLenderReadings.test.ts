@@ -1,0 +1,149 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mortgageLenderStatementKind, type MortgageLenderStatementApplyDetails, type MortgageLenderStatementPayload } from "nw-tracker-contracts";
+import { propertyLoanPairs } from "./accountRoles.js";
+import { openAppMessageKeys } from "./appMessages.js";
+import { clearAggregationCache } from "./cacheRegistry.js";
+import { db } from "./db.js";
+import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
+import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
+import { receiveIngest } from "./ingestHandlers.js";
+import { mortgageLenderWaitingConditionKey } from "./mortgageLenderConditions.js";
+import { applyWaitingLenderReadings } from "./mortgageLenderReadings.js";
+import { metlifeReadInputs } from "./mortgageLenderQuotes.js";
+import { commitMortgagePayment } from "./mortgagePaymentCreate.js";
+import { createPropertyByHand } from "./realEstateSetup.js";
+
+/** A loan created by hand and its lender's portal, all synthetic and far in the past; every test is rolled back. */
+const UF = 40_000;
+const CREDIT = "VITEST-LR-1";
+const CONDITION = mortgageLenderWaitingConditionKey("metlife", CREDIT);
+
+type History = MortgageLenderStatementPayload["history"][number];
+/** Cuota `n`, paid in month n of 1993: 10 UF of capital, 300.000 of interest, 44.000 of insurance. */
+const paidOn = (n: number) => `1993-${String(n).padStart(2, "0")}-11`;
+const paid = (n: number, over: Partial<History> = {}): History => ({
+  cuota: n, due_on: `1993-${String(n + 1).padStart(2, "0")}-10`, status: "paid", paid_on: paidOn(n),
+  amortization_pesos: 10 * UF, extra_amortization_pesos: 0, interest_pesos: 300_000, default_interest_pesos: 0, collection_fee_pesos: 0,
+  total_pesos: 10 * UF + 344_000,
+  insurance: { fire_uf: 1, life_uf: 0.1, other_uf: null, fire_pesos: 40_000, life_pesos: 4_000, other_pesos: 0 },
+  ...over,
+});
+/** The portal after cuota `last`, listing it and the two before; the loan owed 2000 UF before cuota 1. */
+const reading = (last: number, history = [paid(last), paid(last - 1), paid(last - 2)]): MortgageLenderStatementPayload => ({
+  lender: "metlife", credit_number: CREDIT, read_at: `${paidOn(last).slice(0, 8)}12T10:00:00-03:00`,
+  credit: { balance_uf: 2000 - 10 * last, original_debt_uf: null, total_cuotas: 360, last_paid_cuota: last, last_paid_on: paidOn(last), last_paid_pesos: 744_000 },
+  pending: [], history,
+});
+
+describe("a lender's readings and a loan created by hand", { timeout: 60_000 }, () => {
+  beforeEach((ctx) => {
+    if (propertyLoanPairs().length > 0) ctx.skip();
+    db.exec("BEGIN");
+    for (let n = 1; n <= 9; n += 1) {
+      for (const day of [paidOn(n), `1993-0${n}-05`]) {
+        db.prepare(`INSERT INTO uf_daily (date, clp_per_uf) VALUES (?, ?) ON CONFLICT DO UPDATE SET clp_per_uf = excluded.clp_per_uf`).run(day, UF);
+      }
+    }
+    db.prepare(`INSERT INTO fx_daily (date, clp_per_usd) VALUES ('1993-01-01', 400)`).run();
+    db.prepare(`INSERT INTO eur_daily (date, clp_per_eur) VALUES ('1993-01-01', 440)`).run();
+    db.prepare(`INSERT INTO fx_rates (base, quote, date, mid, source) VALUES ('eur', 'usd', '1993-01-01', 1.1, 'vitest')`).run();
+  });
+  afterEach(() => {
+    if (db.inTransaction) db.exec("ROLLBACK");
+    clearAggregationCache();
+  });
+
+  const send = (p: MortgageLenderStatementPayload) => {
+    const r = receiveIngest(mortgageLenderStatementKind.kind, p, { source: { channel: "web_session", ref: p.read_at } });
+    return { status: r.status, details: r.details as unknown as MortgageLenderStatementApplyDetails };
+  };
+  const property = (openedOn: string, balance: number, name = "Vitest Reading") =>
+    createPropertyByHand({
+      name, opened_on: openedOn, appraisal_currency: "uf", appraisal: 3000,
+      loan: { name: `${name} Banco`, currency: "uf", payment_currency: "clp", balance_loan: balance, equity_paid_pay: 40_000_000 },
+    }).loan_account_id ?? 0;
+  const ledger = (loan: number) => deptoLedgerForLoan(loan).map((r) => [r.cuota, r.occurred_on, r.pago_clp, r.amortizacion_clp, r.credito_restante_uf]);
+  const conditions = () => {
+    syncExpenseLinksNow();
+    return openAppMessageKeys("mortgage-lender-waiting:");
+  };
+  const reason = () => (db.prepare(`SELECT waiting_reason AS r FROM mortgage_lender_readings ORDER BY id DESC LIMIT 1`).get() as { r: string } | undefined)?.r;
+  const byHand = (loan: number, n: number, cuota: string, interest = 300_000) =>
+    commitMortgagePayment(loan, {
+      occurred_on: paidOn(n), pago_clp: 744_000, interes_clp: interest, incendio_clp: 40_000, desgravamen_clp: 4_000, cuota,
+      min_uf: null, max_uf: null, amortizacion_ext_clp: 0, credito_restante_uf: null,
+    });
+
+  const FILLED = [
+    ["pie", "1993-03-05", 40_000_000, null, 1980],
+    ["3", paidOn(3), 744_000, 400_000, 1970],
+    ["4", paidOn(4), 744_000, 400_000, 1960],
+    ["5", paidOn(5), 744_000, 400_000, 1950],
+  ];
+
+  it("keeps the reading with no loan on file, says what to create, and fills the loan once it is", () => {
+    const first = send(reading(5));
+    expect(first.status).toBe("applied");
+    expect(first.details.waiting_for_loan).toContain("owed 1980 UF before cuota 3");
+    expect(conditions()).toEqual([CONDITION]);
+    const loan = property("1993-03-05", 1980);
+    expect(ledger(loan)).toEqual(FILLED);
+    expect(conditions()).toEqual([]);
+    expect(reason()).toBeUndefined();
+    // From here on the credit number names the loan.
+    expect(send(reading(6)).details.paid.map((p) => p.outcome)).toEqual(["matches", "matches", "written"]);
+    expect(metlifeReadInputs().wanted).toBe(true);
+  });
+
+  it("gives the same ledger when the loan came first", () => {
+    const loan = property("1993-03-05", 1980);
+    expect(send(reading(5)).details.paid.map((p) => p.outcome)).toEqual(["written", "written", "written"]);
+    expect(ledger(loan)).toEqual(FILLED);
+  });
+
+  it("applies every waiting reading, oldest first, and leaves out what was paid before the loan opens", () => {
+    send(reading(4));
+    send(reading(6));
+    const loan = property("1993-04-05", 1970);
+    expect(ledger(loan).map((r) => [r[0], r[4]])).toEqual([["pie", 1970], ["4", 1960], ["5", 1950], ["6", 1940]]);
+  });
+
+  it("waits while the ledger does not reach the lender's first cuota, and goes on from the cuota a person logs", () => {
+    const loan = property("1993-02-05", 1990);
+    const before = ledger(loan);
+    expect(send(reading(5)).details.waiting_for_loan).toBeDefined();
+    expect(ledger(loan)).toEqual(before);
+    expect(conditions()).toEqual([CONDITION]);
+    byHand(loan, 2, "1");
+    applyWaitingLenderReadings();
+    expect(ledger(loan).map((r) => [r[0], r[4]])).toEqual([["pie", 1990], ["1", 1980], ["3", 1970], ["4", 1960], ["5", 1950]]);
+    expect(conditions()).toEqual([]);
+  });
+
+  it("never writes over a cuota logged by hand: an equal one stands under its own number, a different one stops the reading", () => {
+    const loan = property("1993-03-05", 1980);
+    byHand(loan, 3, "1");
+    const rows = () => db.prepare(`SELECT * FROM loan_payments WHERE loan_account_id = ? AND origin = 'manual' ORDER BY movement_id`).all(loan);
+    const logged = rows();
+    db.exec("SAVEPOINT vitest_equal");
+    expect(send(reading(5)).details.paid.map((p) => p.outcome)).toEqual(["matches", "written", "written"]);
+    expect(rows()).toEqual(logged);
+    expect(ledger(loan).map((r) => r[0])).toEqual(["pie", "1", "4", "5"]);
+    db.exec("ROLLBACK TO vitest_equal");
+    db.exec("RELEASE vitest_equal");
+    clearAggregationCache();
+
+    // The lender splits the same payment otherwise.
+    const other = paid(3, { interest_pesos: 290_000, amortization_pesos: 410_000 });
+    const before = ledger(loan);
+    expect(send(reading(5, [paid(5), paid(4), other])).details.waiting_for_loan).toContain("cuota 3 principal");
+    expect(ledger(loan)).toEqual(before);
+    expect(rows()).toEqual(logged);
+  });
+
+  it("applies to none when two loans fit", () => {
+    const loans = [property("1993-03-05", 1980), property("1993-03-05", 1980, "Vitest Reading Twin")];
+    expect(send(reading(5)).details.waiting_for_loan).toContain("more than one loan");
+    for (const loan of loans) expect(ledger(loan)).toHaveLength(1);
+  });
+});

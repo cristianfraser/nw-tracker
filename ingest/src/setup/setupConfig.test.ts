@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { lenderReceiptsSkip, lenderSkip, loadSetupConfig, saveSetupConfig, setupConfigPath, sourceSwitchedOff, sourceSwitches } from "./setupConfig.js";
+import { lenderSkip, loadSetupConfig, saveSetupConfig, setupConfigPath, sourceSwitchedOff, sourceSwitches } from "./setupConfig.js";
 
 describe("cfraser/setup.json", () => {
   beforeEach(() => {
@@ -38,25 +38,26 @@ describe("cfraser/setup.json", () => {
     // Never asked: nothing is made up.
     old();
     expect(loadSetupConfig()?.mortgage).toBeUndefined();
-    expect(lenderReceiptsSkip("metlife")).toMatch(/not answered yet/);
+    expect(lenderSkip("metlife")).toBeNull();
     // "No mortgage with MetLife".
     old(false);
     expect(loadSetupConfig()).toEqual({ version: 1, rut: "12345678-5", sources: { mail: { enabled: true }, metlife: { enabled: false } }, mortgage: { lender: "none" } });
-    expect(lenderReceiptsSkip("metlife")).toMatch(/no mortgage/);
+    expect(lenderSkip("metlife")).toMatch(/no mortgage/);
     // A yes wrote the card, whatever the portal's switch then said.
     fs.writeFileSync(lenderFile, JSON.stringify({ rut: "12345678-5", paid_with_card_last4: "1234" }));
     for (const portal of [false, true]) {
       old(portal);
-      expect(loadSetupConfig()?.mortgage, String(portal)).toEqual({ lender: "metlife", paid_with: "card" });
-      expect(lenderReceiptsSkip("metlife")).toBeNull();
+      expect(loadSetupConfig()?.mortgage, String(portal)).toEqual({ lender: "metlife" });
+      expect(lenderSkip("metlife")).toBeNull();
     }
-    // The portal on with no card (a file edited by hand): the lender, and no receipt to read.
+    // The portal on with no card (a file edited by hand) is the lender too.
     fs.writeFileSync(lenderFile, JSON.stringify({ rut: "12345678-5" }));
     old(true);
-    expect(loadSetupConfig()?.mortgage).toEqual({ lender: "metlife", paid_with: "account" });
-    expect(lenderReceiptsSkip("metlife")).toMatch(/paid from an account/);
-    // Its prepayment simulations are mailed all the same.
+    expect(loadSetupConfig()?.mortgage).toEqual({ lender: "metlife" });
     expect(lenderSkip("metlife")).toBeNull();
+    // A file that answered the old question of how the cuota is paid reads, without that answer.
+    write({ version: 1, sources: {}, mortgage: { lender: "metlife", paid_with: "account" } });
+    expect(loadSetupConfig()?.mortgage).toEqual({ lender: "metlife" });
     // A stated mortgage is never read over.
     write({ version: 1, sources: { metlife: { enabled: true } }, mortgage: { lender: "other" } });
     expect(loadSetupConfig()?.mortgage).toEqual({ lender: "other" });
@@ -72,7 +73,6 @@ describe("cfraser/setup.json", () => {
       { version: 2, sources: {} },
       { version: 1 },
       { version: 1, sources: {}, mortgage: { lender: "bancoestado" } },
-      { version: 1, sources: {}, mortgage: { lender: "metlife" } },
       { version: 1, sources: {}, mortgage: { lender: "none", paid_with: "card" } },
       { version: 1, sources: {}, mortgage: { lender: "other", name: "a bank" } },
     ]) {

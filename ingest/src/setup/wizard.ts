@@ -23,7 +23,7 @@ import type { KeychainStore } from "../keychain.js";
 import { CLAVE_UNICA_KEYCHAIN_SERVICE } from "../claveUnica/login.js";
 import { afcLoginMethod, type AfcLoginMethod } from "../config.js";
 import { AUTOMATIC_LENDERS, automaticLender, type AutomaticLenderId } from "../mortgageLenders.js";
-import { fetchFileText, fetchKeychainService, readFetchFile, removeFetchFileKey, removeFetchFileWithoutOwnKeys, writeFetchFile, type FetchFileName } from "./fetchFiles.js";
+import { fetchFileText, fetchKeychainService, readFetchFile, removeFetchFileWithoutOwnKeys, writeFetchFile, type FetchFileName } from "./fetchFiles.js";
 import { loadSetupConfig, mortgageByCardOnFile, saveSetupConfig, type SetupConfig, type SourceId } from "./setupConfig.js";
 import { TerminalClosedError, type Terminal } from "./terminal.js";
 
@@ -433,37 +433,31 @@ function switchOtherLendersOff(ctx: Ctx, keep: AutomaticLenderId | null): void {
 
 const NEW_PROPERTY_HELP = 'In the app, Control panel > Accounts > "New property" adds the property and its loan.';
 
-/**
- * A lender the code reads: how its cuota is paid, then its portal's sign-in. The receipt it mails
- * names no card, so the card is asked here; a cuota paid from an account gets no receipt read.
- */
+/** A lender the code reads: its portal's sign-in is offered, and what it mails is read either way. */
 async function askAutomaticLender(ctx: Ctx, id: AutomaticLenderId): Promise<void> {
   const t = ctx.terminal;
   const lender = automaticLender(id);
   for (const line of lender.about) t.say(line);
-  const before = ctx.config.mortgage;
-  const cardOnFile = fetchFileText(id, "paid_with_card_last4");
-  const wasAccount = before?.lender === id && before.paid_with === "account";
-  const paid = await choose(t, "How is the monthly payment (the cuota) paid?", { c: "with a credit card", a: "from a bank account" }, wasAccount ? "a" : "c");
-  if (paid === "c") {
-    const last4 = await askText(t, "Last 4 digits of the card the mortgage payment is charged to", cardOnFile, (value) => (/^\d{4}$/.test(value) ? null : "Four digits, please."));
-    const rut = ctx.config.rut ?? (await askRut(ctx));
-    writeFetchFile(id, { ...rutPatch(id, rut), paid_with_card_last4: last4 });
-    ctx.config.mortgage = { lender: id, paid_with: "card" };
-    t.say(switchOf(ctx, "mail") === false ? "Saved." : `Saved: the payment receipts ${lender.name} mails you are read with your mail.`);
-  } else {
-    removeFetchFileKey(id, "paid_with_card_last4");
-    ctx.config.mortgage = { lender: id, paid_with: "account" };
-    t.say(`Saved. ${lender.name} mails no receipt for a payment from an account: on the loan's page in the app,`);
-    t.say("declare how the payment shows at the bank (the paying account and the words of its line).");
-  }
+  ctx.config.mortgage = { lender: id };
   switchOtherLendersOff(ctx, id);
   save(ctx);
-  t.say(NEW_PROPERTY_HELP);
+  const mailRead = switchOf(ctx, "mail") !== false;
+  t.say(mailRead ? "Saved. Nothing else is asked about how you pay: the payment is found on your cards and accounts." : "Saved.");
   await runLogin(ctx, lenderLogin(id));
-  // Its documents are the portal's reads and, for a card, the receipts that come by mail.
-  const read = switchOf(ctx, id) === true || (paid === "c" && switchOf(ctx, "mail") !== false);
-  t.say(read ? `${lender.name}'s documents then fill in the loan's payments.` : `Nothing is read from ${lender.name} here: the loan's payments are kept by hand in the app.`);
+  const portalRead = switchOf(ctx, id) === true;
+  if (!mailRead && !portalRead) {
+    t.say(`Nothing is read from ${lender.name} here: the loan's payments are kept by hand in the app.`);
+    t.say(NEW_PROPERTY_HELP);
+    return;
+  }
+  t.say(`${NEW_PROPERTY_HELP} What ${lender.name} sends before`);
+  t.say("that is kept, and the app says when it is waiting for the loan.");
+  if (portalRead) {
+    t.say("The portal states only the last payments. They fill in the loan when it opens with the balance owed just");
+    t.say("before them (the app says how much, once the portal was read); older payments are entered by hand.");
+  } else {
+    t.say("Without the portal, a payment's detail (principal, interest, insurance) is entered by hand on the loan's page.");
+  }
 }
 
 const mortgageStep: Step = {
@@ -471,14 +465,13 @@ const mortgageStep: Step = {
   status(ctx) {
     const mortgage = ctx.config.mortgage;
     if (mortgage === undefined) return "not set up yet";
-    if (!("paid_with" in mortgage)) return mortgage.lender === "none" ? "none" : "at another lender, kept by hand in the app";
-    const card = fetchFileText(mortgage.lender, "paid_with_card_last4");
-    const paid = mortgage.paid_with === "account" ? "from an account" : card ? `with the card ending ${card}` : "with a card that is not set (run this step again)";
-    return `${automaticLender(mortgage.lender).name}, paid ${paid}; its portal: ${loginStatus(ctx, lenderLogin(mortgage.lender))}`;
+    if (mortgage.lender === "none") return "none";
+    if (mortgage.lender === "other") return "at another lender, kept by hand in the app";
+    return `${automaticLender(mortgage.lender).name}; its portal: ${loginStatus(ctx, lenderLogin(mortgage.lender))}`;
   },
   async run(ctx) {
     const t = ctx.terminal;
-    // With no answer stored, a card on a lender's file is one: Enter must not switch its receipts off.
+    // With no answer stored, a card on a lender's file is one: Enter must not switch its mails off.
     const before = ctx.config.mortgage ?? mortgageByCardOnFile();
     const names = AUTOMATIC_LENDERS.map((lender) => lender.name).join(", ");
     t.say(`A mortgage's payments are read by themselves only from: ${names}. A property and its loan at`);

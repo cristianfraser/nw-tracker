@@ -403,22 +403,22 @@ export function metlifeQuoteSlotAtOrBefore(now: Date, latestQuoteDueOn: string |
  * of the last `METLIFE_POSTED_READ_WINDOW_DAYS` names a cuota due after the ledger's last one (the
  * portal states the posted cuota's parts and the balance after it); else `quote` while the cycle's
  * quote is missing (`metlifeQuoteMissing`); else null. Never within
- * `METLIFE_READ_MIN_GAP_MINUTES` of the last run that asked for a read, and never without a loan.
+ * `METLIFE_READ_MIN_GAP_MINUTES` of the last run that asked for a read, and never while the portal is not `wanted`.
  */
 export function decideMetlifeRead(i: {
   now: Date;
-  /** Whether a loan of the lender exists (the demo and the test DB have none). */
-  hasLoan: boolean;
+  /** Whether the portal is one to read: a loan of the lender is on file, or the person turned it on and its loan is still to be created. */
+  wanted: boolean;
   /** Latest due day a stored quote of the loan names, or null. */
   latestQuoteDueOn: string | null;
-  /** The month (YYYY-MM) the ledger's last regular cuota was due in, or null. */
+  /** The month (YYYY-MM) the last regular cuota known (the ledger's, or a waiting reading's) was due in, or null. */
   ledgerLastDueMonth: string | null;
   /** The stored payment receipts of the lender's credit: the cuota's due day and the payment day. */
   receipts: readonly { due_on: string; paid_on: string }[];
   /** When the last run that asked for a read was requested, or null. */
   lastReadRequestedAt: Date | null;
 }): { mode: "quote" | "posted"; reason: string } | null {
-  if (!i.hasLoan) return null;
+  if (!i.wanted) return null;
   if (i.lastReadRequestedAt != null) {
     const since = i.now.getTime() - i.lastReadRequestedAt.getTime();
     if (since >= 0 && since < METLIFE_READ_MIN_GAP_MINUTES * 60_000) return null;

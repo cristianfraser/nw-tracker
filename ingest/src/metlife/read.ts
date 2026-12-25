@@ -300,6 +300,7 @@ export function describeLenderStatementResult(result: IngestResult): { lines: st
   const lines = [`server: ${result.status}${result.dry_run ? " (dry run)" : ""}${result.message ? ` — ${result.message}` : ""}`];
   for (const c of result.conflicts ?? []) lines.push(`  conflict ${c.at}: ${c.message}`);
   const details = (result.details ?? {}) as Partial<MortgageLenderStatementApplyDetails>;
+  if (details.waiting_for_loan) lines.push(`  kept until its loan is on file: ${details.waiting_for_loan}`);
   const quote = details.quote ?? null;
   lines.push(
     quote

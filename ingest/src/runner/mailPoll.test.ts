@@ -219,23 +219,12 @@ describe("runMailPoll", () => {
     expect(filed.calls).toContain("server-task utility_bills_settle --no-alarms");
   });
 
-  it("leaves the lender's receipts out on an install with no lender set up", async () => {
+  it("leaves the lender's mails out on an install with no lender set up", async () => {
     const none = fakeRunner({});
     const { options } = mailOptions({ due: dueOf("metlife-receipts") });
-    expect((await runMailPoll(none.x, { ...options, lenderReceiptsSkip: "no lender here" })).activity).toBe(false);
+    expect((await runMailPoll(none.x, { ...options, lenderMailsSkip: "no lender here" })).activity).toBe(false);
     expect(none.calls).toEqual([]);
     expect(none.notes).toContain("=== MetLife receipts (skipped — no lender here)");
-  });
-
-  it("reads the lender's prepayment simulations where it mails no receipts", async () => {
-    const x = fakeRunner({});
-    const { options } = mailOptions({ manual: true });
-    await runMailPoll(x.x, { ...options, lenderReceiptsSkip: "paid from an account" });
-    expect(x.calls).toContain("import:mortgage-simulations");
-    expect(x.calls).not.toContain("import:metlife-receipts");
-    const none = fakeRunner({});
-    await runMailPoll(none.x, { ...options, lenderReceiptsSkip: "no lender here", lenderSimulationsSkip: "no lender here" });
-    expect(none.calls).not.toContain("import:mortgage-simulations");
   });
 
   it("reads MetLife's receipts when due, and its portal unasked once a receipt was stored", async () => {

@@ -40,8 +40,8 @@ function isoOrThrow(raw: string, what: string): string {
   return iso;
 }
 
-/** The receipt without the card (the feeder declares it); null for another mail from the sender. */
-export function decodeMetlifePaymentReceipt(mail: Pick<ArchivedMail, "subject" | "text">): Omit<MortgagePaymentReceiptPayload, "card_last4"> | null {
+/** The receipt as the server takes it; null for another mail from the sender. */
+export function metlifeReceiptPayload(mail: Pick<ArchivedMail, "subject" | "text">): MortgagePaymentReceiptPayload | null {
   if (!isMetlifeReceiptSubject(mail.subject)) return null;
   const text = flatten(mail.text);
   const missing: string[] = [];
@@ -58,7 +58,7 @@ export function decodeMetlifePaymentReceipt(mail: Pick<ArchivedMail, "subject" |
   }
   const amountClp = parseChileanNumber(amount[1]!);
   if (!Number.isInteger(amountClp) || amountClp <= 0) throw new Error(`MetLife receipt: amount «${amount[1]}» is not whole positive pesos`);
-  return {
+  return mortgagePaymentReceiptKind.payload.parse({
     lender: "metlife",
     transaction_id: tx[1]!,
     paid_on: isoOrThrow(paid[1]!, "Fecha de pago"),
@@ -66,16 +66,7 @@ export function decodeMetlifePaymentReceipt(mail: Pick<ArchivedMail, "subject" |
     credit_number: detail[1]!,
     dividend_number: detail[2]!,
     due_on: isoOrThrow(detail[3]!, "Fecha de vencimiento"),
-  };
-}
-
-/**
- * A receipt with the card its cuota is charged to; null for another mail from the sender. `cardLast4`
- * is called only for a mail that is a receipt, so reading the stream needs no card until one arrives.
- */
-export function metlifeReceiptPayload(mail: Pick<ArchivedMail, "subject" | "text">, cardLast4: () => string): MortgagePaymentReceiptPayload | null {
-  const decoded = decodeMetlifePaymentReceipt(mail);
-  return decoded ? mortgagePaymentReceiptKind.payload.parse({ ...decoded, card_last4: cardLast4() }) : null;
+  });
 }
 
 /** What the MetLife receipt mails are searched and staged by. */

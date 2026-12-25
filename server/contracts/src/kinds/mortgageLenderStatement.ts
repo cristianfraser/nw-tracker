@@ -123,8 +123,13 @@ export type MortgageLenderStatementPayload = z.infer<typeof mortgageLenderStatem
 export type MortgageLenderStatementApplyDetails = {
   /** The cuota quoted now and whether this reading stored a new quote row for it. */
   quote: { cuota: number; due_on: string; stored: boolean; first_seen_at: string } | null;
-  /** Paid cuotas: written to the ledger now, already there and equal, or waiting (e.g. no balance after it). */
-  paid: { cuota: number; outcome: "written" | "matches" | "waiting"; detail: string }[];
+  /** Set when no loan on file takes the reading yet, with why: it is kept, and nothing below is filled in. */
+  waiting_for_loan?: string;
+  /**
+   * Paid cuotas: written to the ledger now, already there and equal, waiting (e.g. no balance after
+   * it), or paid before the ledger opens (its opening balance counts them).
+   */
+  paid: { cuota: number; outcome: "written" | "matches" | "waiting" | "before_ledger"; detail: string }[];
   /**
    * The credit's stated balance against the ledger's newest balance on the read's Chile day
    * (`mortgage_lender_balance_reads`); left out of a reading refused as a conflict.

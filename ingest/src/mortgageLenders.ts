@@ -1,9 +1,9 @@
 /**
- * The mortgage lenders the code reads by itself: the receipts they mail for a cuota charged to a
- * card, and their portal. A loan at any other lender is kept by hand in the app (its property and
+ * The mortgage lenders the code reads by itself: the receipts and prepayment simulations they
+ * mail, and their portal. A loan at any other lender is kept by hand in the app (its property and
  * loan added there, its cuotas tied to the bank's lines by the loan's own matcher). The setup
  * wizard builds its list from here, `setup.json` names one of these ids, and the runner's skip of
- * a lender's receipts asks by id. A leaf.
+ * a lender's mails asks by id. A leaf.
  *
  * A lender's id is its sign-in source and the name of its `cfraser/<id>-fetch.json`.
  */
@@ -24,9 +24,10 @@ export const AUTOMATIC_LENDERS = [
     id: "metlife",
     name: "MetLife",
     about: [
-      "MetLife Hipotecario: the receipts it mails for a payment made with a card are read with your mail.",
-      "Signing in to its portal adds the mortgage's balance and each payment's detail. It signs in with",
-      "your RUT, and the portal mails a sign-in code each time, which the tracker reads from your inbox.",
+      "MetLife Hipotecario: the payment receipts and prepayment simulations it mails are read with your",
+      "mail, and each payment is found by itself on the card or account that made it. Signing in to its",
+      "portal adds the mortgage's balance and the detail of the last payments. It signs in with your RUT,",
+      "and the portal mails a sign-in code each time, which the tracker reads from your inbox.",
     ],
     password: "MetLife portal password (clave)",
   },

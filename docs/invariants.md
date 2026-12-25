@@ -77,7 +77,7 @@ lists the places with the same shape found on 2026-12-15.
 | Payslip recompute | every payslip read | AFP, health, AFC, tax recompute to the printed lines | law + Previred parameters | report («Revisión») | no | `payslipChecks.ts` |
 | Payslip sums | parse | lines = totals; haberes − descuentos = líquido | the payslip | fail | no | `parse-payroll-liquidaciones.py` |
 | Payslip deposit | payslip import | each payslip pairs one deposit | checking | exit 1 | links | `payslipsApply.ts` |
-| Mortgage lender statement | MetLife read | each paid cuota's parts, day and balance chain = ledger | lender portal | conflict, nothing written | writes the last paid cuota | `mortgageLenderStatementApply.ts` |
+| Mortgage lender statement | MetLife read | each paid cuota's parts, day and balance chain = ledger | lender portal | conflict, nothing written | writes the paid cuotas the ledger lacks; a reading no loan takes waits | `mortgageLenderStatementApply.ts` |
 | Mortgage cuota ↔ card line | nightly | each cuota has its card line and back, within 5 business days | card lines | fail step | no | `mortgagePaymentCardMatch.ts` |
 | Prepago sequencing | ledger build | a prepago never raises the balance | ledger | throw | no | `deptoDividendosLedger.ts` |
 | Utility bills | `utility_bills_settle` | each bill finds its one charge in its window | card / checking charges | fail step (conflict; overdue nightly) | creates the bill row | `utilityBillsApply.ts` |

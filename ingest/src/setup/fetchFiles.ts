@@ -1,7 +1,7 @@
 /**
  * The per-source files the fetchers read (`cfraser/<name>-fetch.json`: `config.ts`'s for the sites,
  * `lider-fetch.json` for the Python Lider fetcher), as the setup wizard writes them: a key it does
- * not set is kept as it was (an account number, the card a mortgage is paid with).
+ * not set is kept as it was (an account number).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -40,14 +40,6 @@ export function fetchKeychainService(name: FetchFileName): string {
 export function removeFetchFileWithoutOwnKeys(name: FetchFileName): void {
   const held = readFetchFile(name);
   if (held !== null && Object.keys(held).every((key) => key === "rut" || key === "keychain_service")) fs.rmSync(fetchFilePath(name));
-}
-
-/** Take one key out of the file, where it is there. */
-export function removeFetchFileKey(name: FetchFileName, key: string): void {
-  const held = readFetchFile(name);
-  if (held === null || !(key in held)) return;
-  const { [key]: _removed, ...rest } = held;
-  writeFileAtomic(fetchFilePath(name), `${JSON.stringify(rest, null, 2)}\n`);
 }
 
 /** Set `patch`'s keys, keep the others, and state the Keychain service (the Lider fetcher requires the key). */

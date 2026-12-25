@@ -48,6 +48,7 @@ describe("mortgageCuotaLineCandidates", () => {
         purchase_key: "line-pr:test",
         category_slug: "bills",
         amount_clp: 1_294_871,
+        amount_usd: null,
         purchase_notes: "",
         merchant: "METLIFE CHILE SEGUROS",
         purchase_on: "2025-09-24",

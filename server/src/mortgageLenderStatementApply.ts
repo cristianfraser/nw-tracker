@@ -3,20 +3,22 @@
  * lender's portal (MetLife Hipotecario's «Centro de pago»): the credit's balance, the cuota the bank
  * asks for now (its quote) and the cuotas of the last months.
  *
- * - The loan: the one loan whose `lender_pattern` words name the lender (`METLIFE`); none or
- *   several throw.
+ * - The loan is given by `mortgageLenderReadings.ts`, which keeps a reading no loan on file takes yet.
  * - The quote: every pending cuota's figures go to `mortgage_lender_quotes` (migration 308), its
  *   insurance in UF from the cuota's own history row; a reading whose figures equal the latest row
  *   stored for that cuota stores nothing. «Upcoming» and the mortgage scenarios read it
  *   (`mortgageLenderQuoteForCuota`).
- * - A paid cuota the ledger has (by cuota number on the loan's `loan_payments`) is cross-checked
+ * - A paid cuota the ledger has (the same pesos on the same day, whatever number a person gave it, else
+ *   the same cuota number) is never written over. It is cross-checked
  *   field by field — principal, extra principal, interest, the two insurances and the total to the
  *   peso, the payment day, and for the credit's last paid cuota the balance after it to
  *   `UF_TOLERANCE` (only while that cuota is the ledger's newest row: after a later row the stated
  *   balance is the balance check's); any difference is an `IngestConflict` listing every field, nothing written.
  * - A paid cuota the ledger lacks is written through `commitMortgagePayment` (origin `import`: a
- *   lender's portal is an import like the sheet was) only when it is the credit's last paid cuota —
- *   the only one whose balance after the reading states — else it waits. The pesos, the day and the
+ *   lender's portal is an import like the sheet was) when its balance after is known: the credit's
+ *   last paid cuota has the stated one, and the ones before it the balance the next cuota started
+ *   from, when every cuota from the ledger's newest row on is in the reading and the balances meet
+ *   there (`balancesAfterCuotas`, `openRunCloses`); else it waits. The pesos, the day and the
  *   parts are the lender's, the balance after is the credit's; the minimum and maximum are the
  *   latest stored quote of that cuota, or null when it was paid before any quote was read
  *   (`loan_payments.min_payment` / `max_payment` are nullable; the split does not need them, the
@@ -54,7 +56,7 @@ import { IngestConflict, IngestRefusal } from "./ingestReceiver.js";
 import { commitMortgagePayment } from "./mortgagePaymentCreate.js";
 import { computeMortgagePaymentRow, numericCuota } from "./mortgagePaymentCompute.js";
 import type { MortgagePaymentInput } from "./mortgagePaymentTypes.js";
-import { loanAccountIdForLenderOptional, mortgageLenderQuoteForCuota, type StoredLenderQuote } from "./mortgageLenderQuotes.js";
+import { mortgageLenderQuoteForCuota, type StoredLenderQuote } from "./mortgageLenderQuotes.js";
 
 /** 4-decimal UF figures on both sides; 0,0002 is the CLP→UF rounding noise, never a real gap. */
 export const UF_TOLERANCE = 0.0002;
@@ -195,10 +197,13 @@ function checkReceipts(payload: Payload, h: HistoryRow, out: Difference[]): void
   }
 }
 
+/** No UF on file for a day the lender's figures need: a gap in the rates, not a fault of the reading. */
+export class MissingLenderRateError extends Error {}
+
 /** The balance a paid cuota started from: the one after it and what it paid of capital, at its day's UF. */
 function balanceBeforeCuota(h: HistoryRow, balanceAfterUf: number): number {
   const uf = storedPairRate("uf", "clp", h.paid_on!);
-  if (!uf) throw new Error(`mortgage.lender_statement: no UF on file on or before ${h.paid_on}`);
+  if (!uf) throw new MissingLenderRateError(`mortgage.lender_statement: no UF on file on or before ${h.paid_on}`);
   return roundToCurrency(balanceAfterUf + ((h.amortization_pesos ?? 0) + (h.extra_amortization_pesos ?? 0)) / uf.mid, DEPTO_LOAN_CURRENCY);
 }
 
@@ -230,7 +235,7 @@ function checkWrite(ledgerLoanId: number, h: HistoryRow, ledger: readonly DeptoM
   for (const [field, v] of unmodelled) if ((v ?? 0) !== 0) out.push({ cuota: h.cuota, field, lender: v, ledger: "no column" });
   const uf = storedPairRate("uf", "clp", h.paid_on!);
   if (!uf || uf.date !== h.paid_on) {
-    throw new Error(`mortgage.lender_statement: no UF for ${h.paid_on} in uf_daily (cuota ${h.cuota}) — sync the UF first`);
+    throw new MissingLenderRateError(`mortgage.lender_statement: no UF for ${h.paid_on} in uf_daily (cuota ${h.cuota}) — sync the UF first`);
   }
   let computed;
   try {
@@ -267,12 +272,46 @@ function conflict(differences: Difference[], details: MortgageLenderStatementApp
   );
 }
 
-export function applyMortgageLenderStatement(payload: Payload): MortgageLenderStatementApplyDetails {
-  // An install with no loan at this lender refuses the read (a 422 the feeder reports), never a 500.
-  const loanId = loanAccountIdForLenderOptional(payload.lender);
-  if (loanId == null) {
-    throw new IngestRefusal("undeclared_account", `mortgage.lender_statement: no loan on file is this lender's («${payload.lender}»). A loan added by hand takes no lender documents yet: its cuotas are entered on its page`);
+/** The ledger's row of a paid cuota: the same payment (its day and pesos), else the same cuota number. */
+function storedCuotaOf(ledger: readonly DeptoMortgageSheetRow[], h: HistoryRow): DeptoMortgageSheetRow | undefined {
+  const cuotas = ledger.filter((r) => numericCuota(r.cuota) != null);
+  return cuotas.find((r) => r.occurred_on === h.paid_on && near(r.pago_clp, h.total_pesos, CLP_TOLERANCE)) ?? cuotas.find((r) => numericCuota(r.cuota) === h.cuota);
+}
+
+/**
+ * Cuota → the balance after it: the stated one for the credit's last paid cuota and, going back from
+ * it while no cuota is missing, the balance the next one started from.
+ */
+function balancesAfterCuotas(paidRows: readonly HistoryRow[], lastPaid: number | null, balance: number): Map<number, number> {
+  const out = new Map<number, number>();
+  let after = balance;
+  for (let cuota = lastPaid; cuota != null; cuota -= 1) {
+    const row = paidRows.find((h) => h.cuota === cuota);
+    if (!row) break;
+    out.set(cuota, after);
+    after = balanceBeforeCuota(row, after);
   }
+  return out;
+}
+
+/** Whether the cuotas to write continue the ledger: the first starts from the newest balance on file. */
+function openRunCloses(ledger: readonly DeptoMortgageSheetRow[], first: HistoryRow, balanceAfterFirst: number): boolean {
+  const newest = ledger.filter((r) => r.credito_restante_uf != null).at(-1);
+  if (newest == null || newest.occurred_on > (first.paid_on ?? "")) return false;
+  return near(newest.credito_restante_uf, balanceBeforeCuota(first, balanceAfterFirst), BALANCE_CHAIN_TOLERANCE_UF);
+}
+
+/** What a loan has to have owed before the first cuota a reading lists for the reading to continue its ledger. */
+export function openingBalanceOfReading(payload: Payload): { cuota: number; paid_on: string; balance_uf: number } | null {
+  const paidRows = payload.history.filter((h) => h.status === "paid").sort((a, b) => a.cuota - b.cuota);
+  const balances = balancesAfterCuotas(paidRows, payload.credit.last_paid_cuota ?? paidRows.at(-1)?.cuota ?? null, payload.credit.balance_uf);
+  const first = paidRows.find((h) => balances.has(h.cuota));
+  const after = first ? balances.get(first.cuota) : undefined;
+  return first?.paid_on && after != null ? { cuota: first.cuota, paid_on: first.paid_on, balance_uf: balanceBeforeCuota(first, after) } : null;
+}
+
+/** Applies one reading to loan `loanId`; which loan it is, is `mortgageLenderReadings.ts`'s question. */
+export function applyLenderStatementToLoan(payload: Payload, loanId: number): MortgageLenderStatementApplyDetails {
   return db.transaction((): MortgageLenderStatementApplyDetails => {
     const details: MortgageLenderStatementApplyDetails = { quote: null, paid: [] };
     const differences: Difference[] = [];
@@ -295,6 +334,13 @@ export function applyMortgageLenderStatement(payload: Payload): MortgageLenderSt
     }
     const readYmd = chileWallClockAt(new Date(payload.read_at)).ymd;
     const paidRows = payload.history.filter((h) => h.status === "paid").sort((a, b) => a.cuota - b.cuota);
+    // What was paid up to the day the ledger opens is in its opening balance.
+    const opensOn = ledger[0]?.occurred_on ?? "";
+    const beforeLedger = (h: HistoryRow) => storedCuotaOf(ledger, h) == null && (h.paid_on ?? "") <= opensOn;
+    if (readYmd < opensOn) {
+      details.paid = paidRows.map((h) => ({ cuota: h.cuota, outcome: "before_ledger", detail: `paid before the ledger opens (${opensOn})` }));
+      return details;
+    }
     // The cuota the stated balance follows. Right after a payment the portal blanks the credit's
     // last-paid fields while its balance already counts the payment (seen 2026-11-11); the latest
     // paid history row is then that cuota. The write's
@@ -302,16 +348,30 @@ export function applyMortgageLenderStatement(payload: Payload): MortgageLenderSt
     // With every paid cuota on file, a balance below the ledger's is the one a waiting prepayment left.
     // Before the comparison below, which would read it as the last cuota's.
     if (
-      paidRows.every((h) => ledger.some((r) => numericCuota(r.cuota) === h.cuota)) &&
+      paidRows.every((h) => storedCuotaOf(ledger, h) != null || beforeLedger(h)) &&
       settleWaitingFromLenderBalance(loanId, readYmd, payload.credit.balance_uf)
     ) {
       ledger = deptoLedgerForLoan(loanId);
     }
     const lastPaid = payload.credit.last_paid_cuota ?? paidRows.at(-1)?.cuota ?? null;
+    const balances = balancesAfterCuotas(paidRows, lastPaid, payload.credit.balance_uf);
+    const [firstOpen] = paidRows.filter((h) => storedCuotaOf(ledger, h) == null && !beforeLedger(h));
+    const afterFirstOpen = firstOpen ? balances.get(firstOpen.cuota) : undefined;
+    let runCloses = false;
+    if (firstOpen && afterFirstOpen != null) {
+      // A prepayment confirmed before the first of them: the balance that cuota started from is what it left.
+      if (settleWaitingFromLenderBalance(loanId, firstOpen.paid_on!, balanceBeforeCuota(firstOpen, afterFirstOpen))) ledger = deptoLedgerForLoan(loanId);
+      runCloses = openRunCloses(ledger, firstOpen, afterFirstOpen);
+    }
     for (const h of paidRows) {
+      if (beforeLedger(h)) {
+        details.paid.push({ cuota: h.cuota, outcome: "before_ledger", detail: `paid by the day the ledger opens (${opensOn})` });
+        continue;
+      }
       const isLast = lastPaid === h.cuota;
-      const balanceAfter = isLast ? payload.credit.balance_uf : null;
-      const stored = ledger.find((r) => numericCuota(r.cuota) === h.cuota);
+      const stored = storedCuotaOf(ledger, h);
+      // Unless the run closes, only the balance the reading states is one to write.
+      const balanceAfter = isLast ? payload.credit.balance_uf : runCloses && !stored ? (balances.get(h.cuota) ?? null) : null;
       checkReceipts(payload, h, differences);
       if (stored) {
         // A ledger row after this cuota (a prepago entered by hand) moves the balance on: the stated
@@ -321,16 +381,14 @@ export function applyMortgageLenderStatement(payload: Payload): MortgageLenderSt
         details.paid.push({ cuota: h.cuota, outcome: "matches", detail: d.length === 0 ? "equal to the ledger" : `${d.length} difference(s)` });
         continue;
       }
-      if (!isLast || balanceAfter == null) {
+      if (balanceAfter == null) {
         details.paid.push({
           cuota: h.cuota,
           outcome: "waiting",
-          detail: `not the credit's last paid cuota (${lastPaid ?? "none"}): no balance after it is stated`,
+          detail: `not the credit's last paid cuota (${lastPaid ?? "none"}), and the reading does not continue the ledger up to it: its balance after is not known`,
         });
         continue;
       }
-      // A prepayment confirmed before this cuota: the balance the cuota started from is what it left.
-      if (settleWaitingFromLenderBalance(loanId, h.paid_on!, balanceBeforeCuota(h, balanceAfter))) ledger = deptoLedgerForLoan(loanId);
       const quote = mortgageLenderQuoteForCuota(loanId, h.cuota);
       const input = inputFromHistory(h, balanceAfter, quote);
       const d = checkWrite(loanId, h, ledger, input);
@@ -364,12 +422,12 @@ export function mortgageBalanceConditionKey(loanAccountId: number): string {
 
 type BalanceVerdict = NonNullable<MortgageLenderStatementApplyDetails["balance"]>;
 
-/** S7: the credit's stated balance vs the ledger's newest balance on the read's Chile day. */
 /** The ledger's newest row with a balance on or before `ymd` (the ledger is in balance order). */
 function newestLedgerRowOn(ledger: DeptoMortgageSheetRow[], ymd: string): DeptoMortgageSheetRow | undefined {
   return ledger.filter((r) => r.occurred_on <= ymd && r.credito_restante_uf != null).at(-1);
 }
 
+/** S7: the credit's stated balance vs the ledger's newest balance on the read's Chile day. */
 function checkLenderBalance(payload: Payload, loanId: number, ledger: DeptoMortgageSheetRow[]): BalanceVerdict {
   const readYmd = chileWallClockAt(new Date(payload.read_at)).ymd;
   const newest = newestLedgerRowOn(ledger, readYmd);

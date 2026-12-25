@@ -45,7 +45,7 @@ import { applyBrokerDividendStatement } from "./brokerDividendStatementApply.js"
 import { applyFundAccountTransactions } from "./fintualCertImport.js";
 import type { SpCesantiaRow } from "./afcCicSeries.js";
 import { applyUnemploymentFundDocuments, fetchUnemploymentFundPrices } from "./afcCertImport.js";
-import { applyMortgageLenderStatement } from "./mortgageLenderStatementApply.js";
+import { applyMortgageLenderStatement } from "./mortgageLenderReadings.js";
 import { applyMortgagePaymentReceipt } from "./mortgagePaymentReceiptsApply.js";
 import { applyTermDepositCertificate, applyTermDepositReceipt } from "./termDeposits.js";
 import { applyMortgagePrepaymentSimulation } from "./mortgagePrepaymentSimulationApply.js";
