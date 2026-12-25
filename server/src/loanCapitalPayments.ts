@@ -424,11 +424,13 @@ function simulationSettled(s: PrepaymentSimulation, loanAccountId: number, rows:
 
 /**
  * The bank fee of a debit that paid `s` to the letter: on its day (made or charged), at its total,
- * with no row the ledger has no column for. Null for any other debit: its split is not the simulation's.
+ * with no row the ledger has no column for and rows that add up to it. Null for any other debit: its split is not the simulation's.
  */
 export function exactSimulationFee(debit: CapitalDebit, s: PrepaymentSimulation, known: readonly KnownFee[] = knownFees()): number | null {
   const onDay = debit.occurredOn === s.quoted_on || debit.postedOn === s.quoted_on;
   if (!onDay || s.other !== 0 || s.unpaid !== 0) return null;
+  // The ledger takes parts that miss their payment by one coin at most (`loanPaymentParts.ts`).
+  if (Math.abs(s.capital + s.interest + s.commission - s.total) > 1) return null;
   return feeAbove(debit, s.total, known);
 }
 

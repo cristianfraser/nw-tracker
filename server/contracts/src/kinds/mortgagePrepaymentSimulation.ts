@@ -44,6 +44,9 @@ export const mortgagePrepaymentSimulationKind = defineIngestKind({
     .strict(),
 });
 
+/** Its rows and its total are each rounded to a coin on their own, so they can differ by this many coins. */
+export const PREPAYMENT_SIMULATION_ROUNDING_COINS = 3;
+
 export type MortgagePrepaymentSimulationPayload = z.infer<typeof mortgagePrepaymentSimulationKind.payload>;
 
 /** `details` of an applied `mortgage.prepayment_simulation`. */

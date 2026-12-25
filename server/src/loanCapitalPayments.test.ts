@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bankAccountMovementsKind, mortgagePrepaymentSimulationKind, type MortgageLenderStatementPayload, type MortgagePrepaymentSimulationPayload } from "nw-tracker-contracts";
-import { propertyLoanPairs } from "./accountRoles.js";
+import { buildAccountDetailBundle } from "./accountDetailBundle.js";
+import { deptoPropertyIdOfAccount, propertyLoanPairs } from "./accountRoles.js";
 import { openAppMessageKeys } from "./appMessages.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
@@ -222,6 +223,15 @@ describe("a loan's down payment and prepayments at the bank", { timeout: 60_000 
     expect(after.linked.map((p) => p.debits.map(feeOf))).toEqual([[FEE]]);
   });
 
+  it("stores a simulation whose rounded rows miss its total by some coins, and leaves its split to the lender", () => {
+    expect(simulate({ total: 3_020_002 }).status).toBe("applied");
+    debits([["1994-01-20", 3_020_002 + FEE]]);
+    property(20_500_000);
+    const [s] = sync().suggestions;
+    expect(s?.split_ready).toBe(false);
+    expect(answer(s?.options[0]?.id, "confirm").waiting).toHaveLength(1);
+  });
+
   /** Paid two banking days late, for a little more. */
   const paidLate = () => {
     simulate();
@@ -308,7 +318,7 @@ describe("a loan's down payment and prepayments at the bank", { timeout: 60_000 
     expect(after.linked[0]?.debits.map(feeOf)).toEqual([FEE]);
   });
 
-  it("keeps a balance without inventing its split, and takes the split later", () => {
+  it("keeps a balance without inventing its split, and takes the split later", async () => {
     const key = paidLate();
     expect(settleWaitingFromLenderBalance(loan, "1994-02-10", 1500)).toBe(false);
     expect(settleWaitingFromLenderBalance(loan, "1994-02-10", 1900)).toBe(true);
@@ -317,6 +327,9 @@ describe("a loan's down payment and prepayments at the bank", { timeout: 60_000 
     });
     expect(listMortgageExtraPayments(loan)).toEqual([]);
     expect(sync().waiting).toMatchObject([{ balance_on_file: true }]);
+    // The property page draws it by what the balance fell.
+    const glance = (await buildAccountDetailBundle(deptoPropertyIdOfAccount(loan)!, "clp", "monthly"))?.depto_glance;
+    expect(glance?.kind === "property" && glance.property.value.prepagos).toEqual([{ date: "1994-01-24", amount_loan: 100 }]);
 
     settleLoanPrepayment(loan, key, null, SPLIT);
     expect(sync().waiting).toEqual([]);

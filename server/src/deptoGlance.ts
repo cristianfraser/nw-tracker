@@ -310,9 +310,13 @@ function propertyValueBand(
   const valueThen = valueIn(pieAppraisal, loanCurrency, unit, pieRow.occurred_on, "asset", "the appraisal at purchase");
   return {
     points,
-    prepagos: ledger
-      .filter((r) => isDeptoPrepagoCuota(r.cuota))
-      .map((r) => ({ date: r.occurred_on, amount_loan: requireNumber(r.amortizacion_total_loan, `prepago ${r.cuota}'s amortization`) })),
+    prepagos: ledger.flatMap((r, i) => {
+      if (!isDeptoPrepagoCuota(r.cuota)) return [];
+      // One whose split the lender has not stated (`loanPrepaymentLedger.ts`) paid what its balance fell by.
+      const fell = (): number =>
+        requireNumber(ledger[i - 1]?.credito_restante_loan, `balance before ${r.cuota}`) - requireNumber(r.credito_restante_loan, `balance after ${r.cuota}`);
+      return [{ date: r.occurred_on, amount_loan: r.amortizacion_total_loan ?? fell() }];
+    }),
     ownership: {
       owned_loan: owned,
       owed_loan: owed,

@@ -3,7 +3,7 @@
  * mail repeats it. It writes no payment and needs no loan on file: which loan it is of and which
  * bank debit may have paid it are decided when the expense links sync (`loanCapitalPayments.ts`).
  */
-import type { MortgagePrepaymentSimulationApplyDetails, MortgagePrepaymentSimulationPayload } from "nw-tracker-contracts";
+import { PREPAYMENT_SIMULATION_ROUNDING_COINS, type MortgagePrepaymentSimulationApplyDetails, type MortgagePrepaymentSimulationPayload } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { isLoadedCurrency, toMinorIn } from "./displayUnits.js";
 import { IngestRefusal } from "./ingestReceiver.js";
@@ -16,8 +16,7 @@ export function applyMortgagePrepaymentSimulation(p: MortgagePrepaymentSimulatio
   const loan = (v: number) => toMinorIn(v, p.loan_currency);
   const pay = (v: number) => toMinorIn(v, p.payment_currency);
   const parts = pay(p.capital) + pay(p.commission) + pay(p.interest) + pay(p.other) + pay(p.unpaid);
-  // Each row and the total are rounded on their own.
-  if (Math.abs(parts - pay(p.total)) > 1) {
+  if (Math.abs(parts - pay(p.total)) > PREPAYMENT_SIMULATION_ROUNDING_COINS) {
     throw new IngestRefusal("invalid_payload", `mortgage.prepayment_simulation of ${p.quoted_on}: its rows add up to ${parts}, not to its total of ${pay(p.total)}`);
   }
   const identity = [p.lender, p.credit_number, p.quoted_on, p.kind, loan(p.capital_loan), pay(p.total)] as const;

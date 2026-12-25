@@ -10,15 +10,13 @@
  * - Both columns are held to each other: the rows add up to the total, and the capital in the loan's
  *   currency at the printed rate is the capital in pesos.
  */
-import { mortgagePrepaymentSimulationKind, parseChileanNumber, parseDdMmYyToIso, parseUsNumber, type MortgagePrepaymentSimulationPayload } from "nw-tracker-contracts";
+import { mortgagePrepaymentSimulationKind, PREPAYMENT_SIMULATION_ROUNDING_COINS, parseChileanNumber, parseDdMmYyToIso, parseUsNumber, type MortgagePrepaymentSimulationPayload } from "nw-tracker-contracts";
 
 const TITLE = /LIQUIDACI\S{1,2}N PREPAGO DE CR\S{1,2}DITO HIPOTECARIO/i;
 const STYLES = [
   { figure: /^\d{1,3}(?:\.\d{3})*,\d+$|^\d{1,3}(?:\.\d{3})*$/, rate: /^\d{1,3}(?:\.\d{3})*,\d{2}$/, parse: parseChileanNumber },
   { figure: /^\d{1,3}(?:,\d{3})*\.\d+$|^\d{1,3}(?:,\d{3})*$/, rate: /^\d{1,3}(?:,\d{3})*\.\d{2}$/, parse: parseUsNumber },
 ];
-/** Up to six rows, each rounded to a coin on its own. */
-const ROUNDING_COINS = 3;
 
 const LOAN_CURRENCY = "uf";
 const PAYMENT_CURRENCY = "clp";
@@ -64,7 +62,7 @@ export function decodeMetlifePrepaymentSimulation(text: string): MortgagePrepaym
   const total = row("TOTAL A PAGAR");
   const parts = [capital, commission, interest, ...others, ...unpaid];
   const pesos = (rows: readonly { pesos: number }[]) => rows.reduce((s, r) => s + r.pesos, 0);
-  if (Math.abs(pesos(parts) - total.pesos) > ROUNDING_COINS) fail(`its rows add up to ${pesos(parts)}, not to its total of ${total.pesos}`);
+  if (Math.abs(pesos(parts) - total.pesos) > PREPAYMENT_SIMULATION_ROUNDING_COINS) fail(`its rows add up to ${pesos(parts)}, not to its total of ${total.pesos}`);
   // The loan's figure is rounded to its fourth decimal, half of which is worth this many pesos.
   const slack = 1 + style.parse(rate) * 0.0001;
   if (Math.abs(capital.loan * style.parse(rate) - capital.pesos) > slack) fail("its capital in UF is not its capital in pesos at its own rate");
