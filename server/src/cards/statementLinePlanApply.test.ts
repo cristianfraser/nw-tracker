@@ -857,6 +857,46 @@ describe("statement-line plan applied", () => {
     });
   });
 
+  describe("two dollar charges of one day and amount, the shop spelled two ways", () => {
+    const document = (...names: string[]) => [statement(names.map((n, i) => line("2026-06-05", n, 12.9, { currency: "usd", id: `kra-twin-${i}` })), "usd")];
+    /** A receipt that settled the line (a link only this row has). */
+    const claimReceipt = (lineId: number) =>
+      db.prepare(`INSERT INTO card_payment_receipt_claims (message_id, flow_id) VALUES ('vitest-kra-receipt', (SELECT flow_id FROM cc_statement_lines WHERE id = ?))`).run(lineId);
+
+    it("each printed line restates the row of its own name, and a second import writes nothing", () => {
+      const slash = bucketLine("2026-06-05", "PLAY.EXAMPLE/BILL", 12.9, { currency: "usd" });
+      const space = bucketLine("2026-06-05", "PLAY.EXAMPLE BILL", 12.9, { currency: "usd" });
+      const category = categorize(slash);
+      claimReceipt(slash);
+      const sts = document("PLAY.EXAMPLE BILL", "PLAY.EXAMPLE/BILL");
+      const r = importPlan(sts);
+      expect(r.kept).toEqual(r.keptBefore);
+      expect(r.result.inserted).toEqual([]);
+      expect(r.lines.map((l) => [l.id, l.source_pdf, l.merchant, l.categories])).toEqual([
+        [slash, PDF_USD, "PLAY.EXAMPLE/BILL", `gastos:-1:${category}`],
+        [space, PDF_USD, "PLAY.EXAMPLE BILL", null],
+      ]);
+      const changes = () => (db.prepare(`SELECT total_changes() AS n`).get() as { n: number }).n;
+      const before = changes();
+      const again = importStatementDocuments(accountId, sts, { replaceStatementKeys: statementKeysOf(sts) }).keep_rows;
+      expect([again.restated, again.inserted, again.removed, again.folded]).toEqual([[], [], [], []]);
+      expect(lineFacts()).toEqual(r.lines);
+      expect(changes()).toBe(before);
+    });
+
+    it("a receipt on one row and names that do not say which line it is: refused, nothing written", () => {
+      const one = bucketLine("2026-06-05", "ACME STORE", 12.9, { currency: "usd" });
+      const two = bucketLine("2026-06-05", "ACME STORE", 12.9, { currency: "usd" });
+      claimReceipt(two);
+      const before = lineFacts();
+      const sts = document("OPERADOR UNO", "OPERADOR DOS");
+      expect(() => importStatementDocuments(accountId, sts, { replaceStatementKeys: statementKeysOf(sts) })).toThrow(
+        new RegExp(`nothing was written: .*«OPERADOR UNO».*«OPERADOR DOS».*line ${one}, line ${two}`)
+      );
+      expect(lineFacts()).toEqual(before);
+    });
+  });
+
   it("a plan naming a row that is not on file is refused, naming the document line", () => {
     const listed = bucketLine("2026-06-25", "OTRO", 1_000);
     const st = statement([line("2026-06-02", "ACME STORE", 12_000)]);

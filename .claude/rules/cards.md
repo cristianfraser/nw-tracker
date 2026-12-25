@@ -241,6 +241,10 @@ paths:
   - On a parser fix, a changed amount pairs only when one line went and one came for that day, currency and merchant. A
     different merchant at the same amount never pairs: a dropped phantom line would hand its category to an unrelated
     purchase.
+  - **A line has one counterpart, given once**: a later pass never pairs again what the bucket's settlement decided (two
+    passes that disagreed on twins spelled two ways joined both charges, and the close could not import). Twins pair by
+    the shop's name, then in print order; when no name decides and the rows hold different things (a category, a
+    receipt, a refund), the import throws.
   - Every line removed with no row to take its identity is reported (`cards/removedCardLines.ts`), and notified when the
     user had filed something on it. A new way of removing a line reports there too.
   - A document already on file as it states writes nothing (`statementPlanWritesNothing`).

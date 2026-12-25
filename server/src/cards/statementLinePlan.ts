@@ -29,6 +29,8 @@
  *     statement bills (the same purchase, or under another shape: `statementLineRestatingBucketLine`; a
  *     credit by its signed amount, one to one) is its line's row, a cuota-tagged line goes to the one
  *     plan the documents bring of its principal near its day; the annulments settle;
+ *     Twins of one day, amount and currency spelled two ways pair inside their group, by name, then
+ *     in order; two that hold different things and that no name tells apart are ambiguous;
  *  5. what a replaced statement gave up pairs with its document lines (`planCcLineMoves`: the same
  *     parser row, then identity; a split re-parse fans out), then a source takeover pairs what is
  *     left of one close by the settle figures and the merchant's rendering, then a line whose amount
@@ -50,7 +52,7 @@ import {
   linePurchaseIso,
   planBucketSettlement,
   sameBucketLineFigures,
-  type BucketSettlementLine,
+  type SettledLine,
   type PlanPrepaymentLineRole,
   type StatementLineForMatching,
 } from "../ccOpenWebPastePdfReconcile.js";
@@ -71,7 +73,7 @@ import type { CardLineKind } from "nw-tracker-contracts";
 // ── input ────────────────────────────────────────────────────────────────────────────────────────
 
 /** A card line's columns as the matchers read them (stored shape: padded `dd/mm/yyyy` days). */
-export type PlanLineColumns = BucketSettlementLine & {
+export type PlanLineColumns = SettledLine & {
   installment_flag: boolean;
   /** Its stored kind (`cc_statement_lines.kind`; a document line's own). */
   kind: CardLineKind;
@@ -93,6 +95,8 @@ export type PlanFileLine = PlanLineColumns & {
   arrival: FlowArrival;
   /** What its flow carries (`cardLineAssignmentSignature`), for the re-import fan-out; null when nothing. */
   assignment_signature: string | null;
+  /** What is filed on it or linked to it (`cardLineFiledSignature`), read for a listing line with a twin; null when nothing. */
+  filed_signature: string | null;
 };
 
 /** A statement as the account lists it once the import's headers are on file (`listCcStatementsForAccount` order). */
@@ -523,6 +527,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
   const plansTaken = new Set([...superseded].map(([, p]) => p.id));
   const taggedPlan = new Map<number, CardPlanForMatching>();
   const severalCandidates = new Set<number>();
+  const undecidedTwins: { fromLineIds: number[]; toLineIds: number[] }[] = [];
   for (const month of input.closed_months) {
     const statementLines: StatementLineForMatching<LiveLine>[] = [];
     for (const sid of month.statement_ids) {
@@ -549,6 +554,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
       planted,
       prepaymentRoles,
       cuotaPurchaseKind: (id) => live.get(id)?.cuota_purchase_kind ?? null,
+      filedSignature: (id) => fileById.get(id)?.filed_signature ?? null,
       planCoversOneShot: (merchant, iso, amount, currency) => findPlanAmong(input.plans_after, merchant, iso, amount, currency) != null,
       documentPlans: input.plans_after.filter((p) => !planIdsBefore.has(p.id) && !plansTaken.has(p.id)),
       lineKind: (id) => {
@@ -564,6 +570,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
       plansTaken.add(p.id);
     }
     for (const id of settlement.severalCandidates) severalCandidates.add(id);
+    undecidedTwins.push(...settlement.undecidedTwins);
     for (const s of settlement.settledBy) {
       settledFrom.set(s.fromLineId, { to: s.toLineId, by: s.by });
       // The statement line's flow folds into the bucket line's (`applyCardLinePlan`'s fold).
@@ -638,6 +645,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
     return {
       lineId: l.id,
       accountId: input.account_id,
+      merchant: l.merchant,
       parserRowId: parserRowId && !parserRowId.startsWith("synthetic:") ? parserRowId : null,
       installment: l.installment_flag,
       identity: ccLineIdentity({
@@ -657,7 +665,13 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
   const vanishedRefs = [...vanished].sort((a, b) => a - b).map((id) => ref(fileById.get(id)!));
   const appearedRefs = [...live.values()].filter((l) => l.doc).map(ref);
   const survivorRefs = [...live.values()].filter((l) => !l.doc).map(ref);
-  const moves = planCcLineMoves(vanishedRefs, appearedRefs, survivorRefs);
+  // A bucket line step 4 gave to a document line is decided: its identity pairs with nothing else.
+  const decided = new Map(
+    [...restated.map((r) => [r.from, r.to] as const), ...[...settledFrom].map(([from, s]) => [from, s.to] as const)].filter(([, to]) =>
+      docOfVirtual.has(to)
+    )
+  );
+  const moves = planCcLineMoves(vanishedRefs, appearedRefs, survivorRefs, decided);
   const signature = (r: CcLineRef): string | null => fileById.get(r.lineId)?.assignment_signature ?? null;
   // A payment, a divisas abono or a debt transfer line moves debt and may be paired with a bank
   // debit: its copies are never folded into one another (they keep the outcome they had: removed,
@@ -984,6 +998,18 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
           }
         : {}),
       ...(ambiguity ? { ambiguity } : {}),
+    });
+  }
+
+  for (const t of undecidedTwins) {
+    const printed = t.toLineIds.map((id) => {
+      const d = docOfVirtual.get(id);
+      return `«${live.get(id)!.merchant ?? ""}» (${d ? `line #${d.index + 1}` : `line ${id} on file`})`;
+    });
+    plan.ambiguous.push({
+      what: `two charges of one day and amount hold different categories, notes or links, and the names do not say which is ${printed.join(" and which is ")}`,
+      rows: t.fromLineIds.map((id) => ({ kind: "line", id })),
+      docs: [],
     });
   }
 

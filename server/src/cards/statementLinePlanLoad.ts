@@ -36,7 +36,7 @@ import { listPlantedPaymentLines } from "../ccPlantedPayments.js";
 import { planPrepaymentRows } from "../ccPlanPrepaymentsRead.js";
 import { flowArrival, type FlowArrival } from "../flows/flowFirstSeen.js";
 import { requireStoredCardLineKind } from "./lineKinds.js";
-import { cardLineAssignmentSignature, ccLineRefFromRow, CC_LINE_REF_SELECT } from "../flows/cardLineAdoption.js";
+import { cardLineAssignmentSignature, cardLineFiledSignature, ccLineRefFromRow, CC_LINE_REF_SELECT } from "../flows/cardLineAdoption.js";
 import {
   closedPeriodIsoRange,
   pdfClosedBillingMonthsFromImport,
@@ -73,6 +73,8 @@ type FileLineRow = {
   parser_row_id: string | null;
   dedupe_key: string | null;
   cuota_purchase_kind: string | null;
+  origin_card_last4: string | null;
+  source_pdf: string;
   flow_id: number | null;
   kind: string | null;
   statement_date: string;
@@ -113,8 +115,8 @@ export function loadCardStatementLinePlanInput(
   const rows = db
     .prepare(
       `SELECT l.id, l.statement_id, l.transaction_date, l.posting_date, l.merchant, ${minorAmountSql("l.amount_minor", "l.currency")} AS amount, l.currency, l.installment_flag,
-              l.nro_cuota_current, l.nro_cuota_total, l.parser_row_id, l.dedupe_key, l.cuota_purchase_kind, l.flow_id, l.kind,
-              s.statement_date, s.currency AS statement_currency
+              l.nro_cuota_current, l.nro_cuota_total, l.parser_row_id, l.dedupe_key, l.cuota_purchase_kind, l.origin_card_last4, l.flow_id, l.kind,
+              s.source_pdf, s.statement_date, s.currency AS statement_currency
        FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
        WHERE s.account_id = ? ORDER BY l.id`
     )
@@ -128,6 +130,14 @@ export function loadCardStatementLinePlanInput(
       r,
     ])
   );
+  // Only listing lines of one day and amount can be twins a statement has to tell apart.
+  const twinKey = (r: FileLineRow): string | null =>
+    isListingSourceKind(ccStatementSourceKindOf(r.source_pdf)) && r.installment_flag === 0
+      ? `${r.currency}|${r.amount}|${r.transaction_date ?? r.posting_date}`
+      : null;
+  const twinCount = new Map<string | null, number>();
+  for (const r of rows) twinCount.set(twinKey(r), (twinCount.get(twinKey(r)) ?? 0) + 1);
+  const hasTwin = (r: FileLineRow): boolean => twinKey(r) != null && twinCount.get(twinKey(r))! > 1;
   const file_lines: PlanFileLine[] = rows.map((r) => ({
     id: r.id,
     statement_id: r.statement_id,
@@ -142,6 +152,8 @@ export function loadCardStatementLinePlanInput(
     parser_row_id: r.parser_row_id,
     dedupe_key: r.dedupe_key,
     cuota_purchase_kind: r.cuota_purchase_kind,
+    origin_card_last4: r.origin_card_last4,
+    filed_signature: hasTwin(r) ? cardLineFiledSignature(ccLineRefFromRow(refRows.get(r.id)!)) : null,
     kind: requireStoredCardLineKind(r.kind, r.id),
     statement_close: closeKey(r.statement_date, r.statement_currency),
     plan_match_amount: planAmount.get(r.id) ?? null,
@@ -222,6 +234,7 @@ export function loadCardStatementLinePlanInput(
           nro_cuota_current: columns.nro_cuota_current,
           nro_cuota_total: columns.nro_cuota_total,
           parser_row_id: columns.parser_row_id,
+          origin_card_last4: line.origin_card_last4 ?? statement.card_last4,
           plan_match_amount: oneShotAmount != null && oneShotAmount > 0 ? oneShotAmount : null,
           raw_dedupe_keys: canonicalLineDedupeKeys(cardGroup, line),
           date_iso: line.transaction_date ?? line.posting_date ?? null,

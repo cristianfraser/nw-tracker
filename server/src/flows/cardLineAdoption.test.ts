@@ -27,11 +27,36 @@ function importStatement(accountId: number, records: ReturnType<typeof record>[]
   replaceStatementLines(accountId, statements, { replaceStatementKeys: statementKeysOf(statements) });
 }
 
-function ref(lineId: number, parserRowId: string | null, identity: string): CcLineRef {
-  return { lineId, accountId: 1, parserRowId, installment: false, identity };
+function ref(lineId: number, parserRowId: string | null, identity: string, merchant: string | null = null): CcLineRef {
+  return { lineId, accountId: 1, parserRowId, installment: false, identity, merchant };
 }
 
 describe("planCcLineMoves", () => {
+  it("two spellings of one identity pair by the name as printed, not by order", () => {
+    const plan = planCcLineMoves(
+      [ref(1, null, "A", "PLAY.EXAMPLE/BILL"), ref(2, null, "A", "PLAY.EXAMPLE BILL")],
+      [ref(10, null, "A", "PLAY.EXAMPLE BILL"), ref(11, null, "A", "PLAY.EXAMPLE/BILL")]
+    );
+    expect(plan.moves.map((m) => [m.from.lineId, m.to.lineId])).toEqual([
+      [1, 11],
+      [2, 10],
+    ]);
+  });
+
+  it("a decided pair stands, and only what is left of its identity is paired", () => {
+    const olds = [ref(1, null, "A"), ref(2, null, "A")];
+    const news = [ref(10, null, "A"), ref(11, null, "A")];
+    const pairs = (decided: [number, number][], appeared = news) => {
+      const plan = planCcLineMoves(olds, appeared, [], new Map(decided));
+      return { moves: plan.moves.map((m) => [m.from.lineId, m.to.lineId]), ambiguous: plan.ambiguous.map((r) => r.lineId) };
+    };
+    expect(pairs([[1, 11]])).toEqual({ moves: [[1, 11], [2, 10]], ambiguous: [] });
+    // Both decided beside a third line of the identity: nothing is left to guess.
+    expect(pairs([[1, 11], [2, 10]], [...news, ref(12, null, "A")])).toEqual({ moves: [[1, 11], [2, 10]], ambiguous: [] });
+    // Decided onto a line of another identity: out of this group.
+    expect(pairs([[1, 99]], [news[0]!])).toEqual({ moves: [[2, 10]], ambiguous: [] });
+  });
+
   it("pairs by parser_row_id first, then by identity", () => {
     const plan = planCcLineMoves(
       [ref(1, "same", "A"), ref(2, "old", "B")],
