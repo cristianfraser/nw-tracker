@@ -37,25 +37,26 @@ import { raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { db } from "./db.js";
 import { deleteMovements, insertMovement, restateMovementUnits, setMovementUnits } from "./movementWrites.js";
 import { deleteProvisionalFeesThrough } from "./unemploymentFundProvisionalFees.js";
+import { claimUnemploymentFundPayments, settleUnemploymentFundPaymentConditions } from "./unemploymentFundPayments.js";
 import { recordContributionPeriods } from "./pensionContributionPeriods.js";
 import { AFC_CIC_SERIES_KEY, fetchSpCesantiaYear, upsertAfcCicRows, type SpCesantiaRow } from "./afcCicSeries.js";
 import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { fundUnitClpOnOrBefore } from "./fundUnitDaily.js";
 import { monthKeyFromYmd } from "nw-tracker-contracts/formats/months";
-import { contributionsOf, planStatementIntervals, statedBalances, UnemploymentFundStatementConflict, type StatementInterval, type UnemploymentFundStatementFact } from "./unemploymentFundStatementPlan.js";
+import { contributionsOf, planStatementIntervals, statedBalances, UnemploymentFundStatementConflict, withdrawalNotOnFile, type StatementInterval, type UnemploymentFundStatementFact } from "./unemploymentFundStatementPlan.js";
 import {
   applyStatedBalances,
   deleteStatementValuations,
   ensureUnemploymentFundAccount,
   findUnemploymentFundAccountId,
+  outflowsOnFile,
   statementMovements,
   statementValuations,
   storedStatements,
   storeStatement,
   syncStatementMovements,
   unemploymentFundHoldsUnits,
-  withdrawalOnFile,
   type WantedStatementMovement,
 } from "./unemploymentFundStatements.js";
 
@@ -254,6 +255,9 @@ export type AfcWithdrawalPlanItem = {
   status: "set" | "unchanged";
 };
 
+/** How far the price of a payment's day may have moved from the one the fund paid it at. */
+const EMPTYING_PAYMENT_PRICE_LAG = 0.005;
+
 function storedValuationOnOrAfter(accountId: number, dayYmd: string): { as_of_date: string; value: number } | null {
   return (
     (db
@@ -265,8 +269,8 @@ function storedValuationOnOrAfter(accountId: number, dayYmd: string): { as_of_da
 /**
  * Units for every outflow (single-leg negative row without a P/L flow kind, or a transfer leaving
  * the account), walking the ledger in date order: a withdrawal after which the account's own
- * stored valuation reads 0 closes the position and takes exactly the cuotas held; any other one
- * is priced at the valor cuota of its date. Mutates nothing; `applyAfcWithdrawalUnits` writes.
+ * stored valuation reads 0, or one a hair over what is held, closes the position and takes exactly
+ * the cuotas held; any other one is priced at the valor cuota of its date. Mutates nothing; `applyAfcWithdrawalUnits` writes.
  */
 export function planAfcWithdrawalUnits(accountId: number): AfcWithdrawalPlanItem[] {
   const seriesKey = requireAfcSeriesKey(accountId);
@@ -289,10 +293,14 @@ export function planAfcWithdrawalUnits(accountId: number): AfcWithdrawalPlanItem
     // Closing = the account's own next stored valuation reads 0 and nothing else moves the
     // ledger before it (a later row would mean this withdrawal did not empty the account).
     const nextStored = storedValuationOnOrAfter(accountId, m.occurred_on);
-    const closes =
+    const emptied =
       nextStored?.value === 0 &&
       !rows.some((r) => r.id !== m.id && r.occurred_on > m.occurred_on && r.occurred_on <= nextStored.as_of_date);
-    const unitsAbs = closes ? round4(running) : round4(Math.abs(m.amount) / px);
+    const atPrice = round4(Math.abs(m.amount) / px);
+    // The fund priced the payment days before the bank listed it, so one that took everything can read a
+    // little over what is held. Further over is a missing contribution, and stays visible.
+    const closes = emptied || (atPrice > running && atPrice <= running * (1 + EMPTYING_PAYMENT_PRICE_LAG));
+    const unitsAbs = closes ? round4(running) : atPrice;
     const current = m.units_delta == null ? null : Math.abs(m.units_delta);
     const status: AfcWithdrawalPlanItem["status"] =
       current != null && Math.abs(current - unitsAbs) <= 0.00005 ? "unchanged" : "set";
@@ -426,8 +434,8 @@ export function statementContributionsMissing(accountId: number, f: Unemployment
 
 /**
  * The statements on a unit ledger, given that their contributions agree with it:
- * - the months of contributions the certificate does not reach, and a withdrawal no other row
- *   states, are the statement's, in units of the closing day;
+ * - the months of contributions the certificate does not reach, and what no other row states of a
+ *   withdrawal, are the statement's, in units of the closing day;
  * - each printed balance is met by one true-up, the commission or the gain. Where nothing explains
  *   the change before it (the balance held before the first document, a missing statement) units the
  *   ledger lacks are money brought forward: a true-up would show them as gain.
@@ -435,7 +443,7 @@ export function statementContributionsMissing(accountId: number, f: Unemployment
 export function applyStatements(accountId: number, facts: readonly UnemploymentFundStatementFact[], log: (line: string) => void): number {
   const seriesKey = requireAfcSeriesKey(accountId);
   const span = certificateSpan(accountId);
-  const intervals = planStatementIntervals(facts, "opening");
+  const intervals = planStatementIntervals(facts, "opening", outflowsOnFile(accountId));
   const wanted: WantedStatementMovement[] = [];
   const unexplained = new Set<string>();
   for (const i of intervals) {
@@ -444,7 +452,7 @@ export function applyStatements(accountId: number, facts: readonly UnemploymentF
     const beyondSpan = i.from != null && (span === null || monthKeyFromYmd(i.to) < span.first_month || monthKeyFromYmd(i.from) >= span.last_month);
     const own = i.contributions.filter((c) => (c.month == null ? beyondSpan : outsideSpan(span, c.month)));
     row("contributions", contributionsOf({ contributions: own }));
-    if (i.withdrawal > 0 && !withdrawalOnFile(accountId, i.from!, i.to)) row("withdrawal", -i.withdrawal);
+    row("withdrawal", -withdrawalNotOnFile(i));
     const spanCovers = span !== null && span.first_day <= (i.from ?? i.to) && span.last_month >= monthKeyFromYmd(i.to);
     const undated = i.contributions.some((c) => c.month == null) && !beyondSpan;
     if (!spanCovers && (i.brought_forward !== 0 || undated)) unexplained.add(i.to);
@@ -563,9 +571,28 @@ export async function fetchUnemploymentFundPrices(
 // ---------------------------------------------------------------------------------------------
 
 /**
+ * The fund's payments a bank document just brought ({@link claimUnemploymentFundPayments}): each leaves the
+ * account, which is then derived again, so that the ledger is the same whichever of the bank's line and the
+ * statement that prints the withdrawal came first. For the importers of bank rows; returns how many it claimed.
+ */
+export function settleUnemploymentFundPayments(): number {
+  return db.transaction(() => {
+    const accountId = findUnemploymentFundAccountId();
+    const { claimed, redated, waiting } = claimUnemploymentFundPayments(accountId);
+    if (accountId !== null && claimed + redated > 0) {
+      if (unemploymentFundHoldsUnits(accountId)) applyToUnitLedger(accountId, null, [], () => {});
+      else applyStatedBalances(accountId, statementValuations(accountId));
+    }
+    settleUnemploymentFundPaymentConditions(accountId, waiting);
+    return claimed;
+  })();
+}
+
+/**
  * Applies a send, in one transaction. The statements are stored first and everything is derived from
  * all the stored ones. While no certificate has come the account is valued from them
- * (`applyStatedBalances`). With one, or once the account holds units, it is the cuota ledger: (1) the
+ * (`applyStatedBalances`). The fund's payments among the bank's rows are claimed before that, in case the
+ * account is new to them. With a certificate, or once the account holds units, it is the cuota ledger: (1) the
  * certificate's contributions (insert / update units / mismatch); (2) units on every withdrawal
  * (pay-date valor cuota, or the closing −Σ when the account's stored valuation reads 0 right after);
  * (3) the statements (`applyStatements`), after deleting the provisional commission dated through the
@@ -602,6 +629,14 @@ function applyDocuments(payload: UnemploymentFundDocumentsPayload, prices: reado
   }
 
   let written: number;
+  if (payload.certificate !== null && !heldUnits) {
+    if (prices.length > 0) log(`${AFC_CIC_SERIES_KEY}: ${upsertAfcCicRows(prices, { dryRun: false, note: "sp:cesantia-csv|first certificate" }).inserted} unit values stored`);
+    const deleted = deleteStatementValuations(accountId, statedBefore, new Map());
+    db.prepare(`UPDATE accounts SET fund_series_key = ? WHERE id = ?`).run(AFC_CIC_SERIES_KEY, accountId);
+    log(`Account ${accountId} now holds units of ${AFC_CIC_SERIES_KEY} (${deleted} stated balance(s) replaced)`);
+  }
+  const payments = claimUnemploymentFundPayments(accountId);
+  if (payments.claimed > 0) log(`Payments of the fund listed by the bank: ${payments.claimed} now withdrawals from account ${accountId}`);
   if (payload.certificate === null && !heldUnits) {
     log(`No certificate of contributions yet: account ${accountId} is valued from its statements' balances`);
     const r = applyStatedBalances(accountId, statedBefore);
@@ -609,14 +644,10 @@ function applyDocuments(payload: UnemploymentFundDocumentsPayload, prices: reado
     log(`→ balances written ${r.balances_set}; movements inserted ${r.rows.inserted}, updated ${r.rows.updated}, deleted ${r.rows.deleted}`);
     written = r.balances_set + r.rows.inserted + r.rows.updated + r.rows.deleted;
   } else {
-    if (!heldUnits) {
-      if (prices.length > 0) log(`${AFC_CIC_SERIES_KEY}: ${upsertAfcCicRows(prices, { dryRun: false, note: "sp:cesantia-csv|first certificate" }).inserted} unit values stored`);
-      const deleted = deleteStatementValuations(accountId, statedBefore, new Map());
-      db.prepare(`UPDATE accounts SET fund_series_key = ? WHERE id = ?`).run(AFC_CIC_SERIES_KEY, accountId);
-      log(`Account ${accountId} now holds units of ${AFC_CIC_SERIES_KEY} (${deleted} stated balance(s) replaced)`);
-    }
     written = applyToUnitLedger(accountId, payload.certificate, waiting, log);
   }
+  written += payments.claimed + payments.redated;
+  settleUnemploymentFundPaymentConditions(accountId, payments.waiting);
   for (const w of waiting) log(`not used — the statement to ${w.period_to}: ${w.reason}`);
   return { account_id: accountId, report, rows_written: written, ...(waiting.length ? { waiting } : {}) };
 }

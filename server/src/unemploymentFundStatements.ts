@@ -11,7 +11,8 @@
  * brought forward are money in, a withdrawal is money out, and what is left of the change is gain
  * (`unemploymentFundStatementPlan.ts`). A statement prints a contribution's month, never its day, and
  * a movement on any earlier day would raise the balance before a document states it
- * (`storedMarkFlowCarry.ts`).
+ * (`storedMarkFlowCarry.ts`). A payment the bank lists lowers the balance on its own day
+ * (`unemploymentFundPayments.ts`), and the statement that prints it then only confirms it.
  *
  * Everything is derived from the stored statements on every send, so neither the order they arrive in
  * nor a repeated send changes the result. Once the certificate comes the account holds units
@@ -28,12 +29,15 @@ import { createImportedAccount } from "./importedAccounts.js";
 import { minorAmountSql } from "./moneySql.js";
 import { deleteMovements, insertMovement, restateMovementUnits } from "./movementWrites.js";
 import {
-  contributionsOf,
   issuedAfter,
   planStatementIntervals,
   statedBalances,
+  statedMovements,
   UnemploymentFundStatementConflict,
+  type Outflow,
+  type StatedMovement,
   type StatementInterval,
+  type StatementPart,
   type UnemploymentFundStatementFact,
 } from "./unemploymentFundStatementPlan.js";
 
@@ -164,7 +168,6 @@ export function storeStatement(accountId: number, statement: Statement): "stored
 // The movements written from them
 // ---------------------------------------------------------------------------------------------
 
-export type StatementPart = "contributions" | "withdrawal" | "brought_forward";
 export type StatementMovement = { id: number; part: StatementPart; day: string; amount: number; units: number | null };
 export type StatementRowCounts = { inserted: number; updated: number; deleted: number };
 
@@ -184,7 +187,7 @@ const NOTE: Record<StatementPart, string> = {
   brought_forward: "saldo anterior, sin detalle",
 };
 
-export type WantedStatementMovement = { part: StatementPart; from: string | null; day: string; amount: number; units: number | null };
+export type WantedStatementMovement = StatedMovement & { units: number | null };
 
 /** Makes the rows of `parts` (of one day, when given) the wanted ones, one per part and day; a row already right keeps its id. */
 export function syncStatementMovements(accountId: number, parts: readonly StatementPart[], wanted: readonly WantedStatementMovement[], onDay?: string): StatementRowCounts {
@@ -210,12 +213,18 @@ export function syncStatementMovements(accountId: number, parts: readonly Statem
   return out;
 }
 
-const OTHER_ROWS_SQL = `FROM movements WHERE occurred_on > @from AND occurred_on <= @to AND flow_kind IS NULL
-  AND id NOT IN (SELECT movement_id FROM unemployment_fund_statement_movements)`;
+/** A row that took money out of the account and is no statement's: the bank's credit made a transfer, a hand entry. */
+export type OutflowRow = Outflow & { id: number; to_account_id: number | null };
 
-/** Whether a withdrawal from elsewhere (its bank credit, a hand entry) is already in the ledger after `from` and through `to`. */
-export function withdrawalOnFile(accountId: number, from: string, to: string): boolean {
-  return db.prepare(`SELECT 1 ${OTHER_ROWS_SQL} AND (from_account_id = @a OR (account_id = @a AND amount_minor < 0)) LIMIT 1`).get({ a: accountId, from, to }) !== undefined;
+export function outflowsOnFile(accountId: number): OutflowRow[] {
+  return db
+    .prepare(
+      `SELECT id, occurred_on AS day, to_account_id, ABS(${minorAmountSql("amount_minor", "currency")}) AS amount FROM movements
+        WHERE flow_kind IS NULL AND (from_account_id = @a OR (account_id = @a AND amount_minor < 0))
+          AND id NOT IN (SELECT movement_id FROM unemployment_fund_statement_movements)
+        ORDER BY occurred_on, id`
+    )
+    .all({ a: accountId }) as OutflowRow[];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -240,7 +249,8 @@ export function deleteStatementValuations(accountId: number, written: ReadonlyMa
  * `before` is `statementValuations` from before this send.
  */
 export function applyStatedBalances(accountId: number, before: ReadonlyMap<string, number>): { balances_set: number; rows: StatementRowCounts; intervals: StatementInterval[] } {
-  const intervals = planStatementIntervals(storedStatements(accountId), "closing");
+  const outflows = outflowsOnFile(accountId);
+  const intervals = planStatementIntervals(storedStatements(accountId), "closing", outflows);
   const balances = new Map(intervals.map((i) => [i.to, i.balance]));
   let set = deleteStatementValuations(accountId, before, balances);
   const upsert = db.prepare(
@@ -249,13 +259,6 @@ export function applyStatedBalances(accountId: number, before: ReadonlyMap<strin
       WHERE value IS NOT excluded.value OR currency IS NOT excluded.currency`
   );
   for (const [day, value] of balances) set += upsert.run(accountId, day, value, HOME_CURRENCY).changes;
-  const wanted = intervals.flatMap((i): WantedStatementMovement[] => {
-    const row = (part: StatementPart, amount: number): WantedStatementMovement => ({ part, from: i.from, day: i.to, amount, units: null });
-    return [
-      row("brought_forward", i.brought_forward),
-      row("contributions", contributionsOf(i)),
-      row("withdrawal", i.withdrawal > 0 && !withdrawalOnFile(accountId, i.from!, i.to) ? -i.withdrawal : 0),
-    ];
-  });
+  const wanted = statedMovements(intervals, outflows).map((m) => ({ ...m, units: null }));
   return { balances_set: set, rows: syncStatementMovements(accountId, ["brought_forward", "contributions", "withdrawal"], wanted), intervals };
 }

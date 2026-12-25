@@ -2,7 +2,8 @@
  * The counterpart a bank row prints: who the money went to or came from.
  *
  * Santander writes it into the description of a transfer: a RUT padded to ten characters, then
- * «Transf.», «Transf a» or «Transf de» and the name, any part of which a row may lack. It is read
+ * «Transf.», «Transf a» or «Transf de» and the name, any part of which a row may lack. A company's
+ * payment («PAGO PROVEEDOR», «P.PROVEEDOR») is written the same way, its name cut short. It is read
  * once, when the row's listing facts are written (`recordBankListingFacts`), into
  * `bank_row_counterparts`, and matchers compare those columns, never the text. A row that is not on
  * file yet is read by the same function, so a line decides the same before and after it is stored.
@@ -16,14 +17,19 @@ import { normalizeRut, rutVerifierHolds } from "nw-tracker-contracts/formats/ide
 
 export type BankCounterpart = { rut: string | null; name: string | null };
 
-const WITH_RUT = /^(\d{8,9}[\dk])\s+transf\b\.?\s*(?:(?:a|de)\s+)?(.*)$/i;
+const WITH_RUT = /^(\d{8,9}[\dk])\s+(?:transf\b\.?\s*(?:(?:a|de)\s+)?|p(?:ago\s+|\.\s*)proveedor\b\s*)(.*)$/i;
+/** Where the name goes, a company's payment may repeat the RUT. */
+const REPEATED_RUT = /^\d{8,9}[\dk]$/i;
 const NAME_ONLY = /^transf\b\.?\s*(?:a|de)\s+(.+)$/i;
 
 /** The counterpart a bank description prints, or null when it prints none. */
 export function printedCounterpart(description: string): BankCounterpart | null {
   const text = collapseSpaces(description);
   const withRut = WITH_RUT.exec(text);
-  if (withRut?.[1] != null && rutVerifierHolds(withRut[1])) return { rut: normalizeRut(withRut[1]), name: withRut[2] || null };
+  if (withRut?.[1] != null && rutVerifierHolds(withRut[1])) {
+    const name = withRut[2] ?? "";
+    return { rut: normalizeRut(withRut[1]), name: name === "" || REPEATED_RUT.test(name) ? null : name };
+  }
   const name = NAME_ONLY.exec(text)?.[1];
   return name == null ? null : { rut: null, name };
 }

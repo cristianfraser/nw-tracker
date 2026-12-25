@@ -126,6 +126,12 @@ paths:
 - **Statement-written movements are told by `unemployment_fund_statement_movements`** and derived again from the stored
   statements on every send. They record no contribution period: a statement prints the month of payment, not the
   period, and the missing-contribution check reads periods.
+- **The AFC's payment in the bank is the withdrawal** (`unemploymentFundPayments.ts`), told by the printed RUT
+  (`unemployment_fund_bank_identities`), and the statement that prints it months later only confirms it: a statement row
+  is written for what no movement explains. A total that disagrees keeps the statement's balance and raises
+  `unemployment-fund-withdrawals-differ`.
+- **A payment may exceed the last stated balance** by what came in since: the excess is brought forward on the payment's
+  day, or the value would go below zero.
 - **A cuota ledger is any kind in `CUOTA_LEDGER_KINDS`**, the US fund accounts too.
 - **The ledger is rebuilt from the AFC documents** by `npm run import:afc-cert` (flags in
   `ingest/src/afc/importDocumentsMain.ts`). Without `--apply` it rolls back after its report. A changed contribution

@@ -23,6 +23,7 @@ import { runPositionOpeningHoldings486 } from "./migrationHooks/positionOpeningH
 import { runAutomaticMirrorPairs501 } from "./migrationHooks/automaticMirrorPairs501.js";
 import { runCashOpeningBalances490 } from "./migrationHooks/cashOpeningBalances490.js";
 import { runBankRowCounterparts500 } from "./migrationHooks/bankRowCounterparts500.js";
+import { runCompanyPaymentCounterparts507 } from "./migrationHooks/companyPaymentCounterparts507.js";
 import {
   SCHEMA_BASELINE_APPLIED_MIGRATIONS,
   SCHEMA_BASELINE_LAST_MIGRATION,
@@ -183,6 +184,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "500_bank_row_counterparts.sql": runBankRowCounterparts500,
   "501_automatic_mirror_pairs.sql": runAutomaticMirrorPairs501,
   "502_unemployment_fund_statements.sql": runUnemploymentFundStatements502,
+  "507_unemployment_fund_bank_identities.sql": runCompanyPaymentCounterparts507,
   "510_term_deposit_certificates.sql": runTermDepositCertificates510,
 };
 

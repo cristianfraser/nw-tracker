@@ -8,6 +8,7 @@ import { db } from "./db.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
 import { settleSplitRetiros } from "./fintualSplitRetiros.js";
 import { settleOwnTraspasos } from "./ownTraspasoSettle.js";
+import { settleUnemploymentFundPayments } from "./afcCertImport.js";
 import { createImportBatch } from "./importBatches.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
 import { IngestRefusal } from "./ingestReceiver.js";
@@ -148,6 +149,7 @@ export function applyBankAccountMovements(
     skipped_superseded_by_mail: result.skipped_superseded_by_mail,
     errors: payload.rejected_rows,
   });
+  settleUnemploymentFundPayments();
   return { account_id: accountId, batch_id, ...result };
 }
 
@@ -168,6 +170,7 @@ export function applyFetchedBankAccountMovements(
     // Judged once the listing's days are on record.
     settleSplitRetiros();
     settleOwnTraspasos();
+    settleUnemploymentFundPayments();
   }
   return details;
 }
