@@ -256,6 +256,15 @@ paths:
   - **A filed cartola stays pending until its import answers for it** (`cartolaPending.ts`), since it has already left the
     inbox. Each pending document is a `cartola-pending` notice, read off that list, which ends when the list drops it. The pipeline sends only filed and pending ones; the whole history is `npm run import:cfraser-inbox -- --checking`
     or `--cuenta-vista`.
+- **`bank_account.foreign_statements`: Santander's «CUENTA CORRIENTE ME» cartolas** (`foreignAccountStatements.ts`), the
+  only document that inserts a foreign checking account's rows.
+  - **It prints no currency and no year**, and its period can span years, so DD/MM may be two dates. Both come from
+    evidence on file (the declared number, a wire notice, a row of the same money) or the statement is refused and stays
+    pending: never default to dollars or to the latest year.
+  - A missing statement refuses the ones after it (its reason names the span): there is no history gap here, unlike pesos.
+  - **Its lines become a transfer in place, never a second movement**: a broker's wire (`incomingWires.ts`), a card's debt
+    paid in its own currency (`foreignCardPayments.ts`). The bank files a card payment made at a branch as a cash
+    withdrawal, so only the card's documents, to the coin and one to one, make it one.
 - **`bank_account.transfer_notices`: who each transfer was with** (`bankTransferNotices.ts`), which no cartola prints.
   - Every pairing is rebuilt from the stored notices on each settle, so nothing may depend on what a send carried. The mail
     step only prints what the settle finds; the settle step is the one that fails.
@@ -270,7 +279,7 @@ paths:
   - Account numbers and counterparties (`bank_account_numbers`, `transfer_counterparty_accounts`) are personal data: live
     database only.
 - **`bank_account.incoming_wires`: a broker's dollar withdrawal, booked from mail** (`incomingWires.ts`). The broker's own
-  confirmation books nothing, because it can still be cancelled; only a bank's notice proves the money moved. Each request
+  confirmation books nothing, because it can still be cancelled; only a bank's notice, or its statement's line, proves the money moved. Each request
   is booked once, even if its movements are deleted later.
 
 **Cards** (the write rules are in cards.md)
@@ -748,7 +757,7 @@ paths:
   one payment, so the card's other payments of that money take their lines first (pass 3c, by the transfers into the
   card). Any other planted payment is restated by
   currency, amount and day, never by wording (`ccPlantedPayments.ts`), and an ambiguous one pairs nothing.
-- **A payment with no receipt mail** (a branch, the dollar account) is entered with `npm run cc:manual-payment -w nw-tracker-ingest -- --from=<id> --card=<id> --amount=<n> --currency=clp|usd --date=YYYY-MM-DD [--transfer=<movement id>]`. Running it twice changes nothing.
+- **A payment with no receipt mail** (a branch, or the dollar account before its cartola pairs it) is entered with `npm run cc:manual-payment -w nw-tracker-ingest -- --from=<id> --card=<id> --amount=<n> --currency=clp|usd --date=YYYY-MM-DD [--transfer=<movement id>]`. Running it twice changes nothing.
 - **A movement written from mail counts in the shown balance at once, and in no sum held to a bank document until one
   confirms it** (`bankListedSql`: card payment receipts, Fintual withdrawals, transfer notices). The bank may file it in
   the next cartola, and counted on the mail's day it made both cartolas refuse. A new sum compared with a printed
@@ -769,8 +778,8 @@ paths:
 
 - **A listing names its account number, and the server checks it.** The dollar account's workbook downloads under the peso
   one's name, and its rows would land in the peso ledger.
-- **The dollar account's feed confirms the ledger and never inserts** (`foreignAccountMovementsConfirm.ts`): each of its
-  rows has its own document, so an unexplained one is reported for a person to enter.
+- **The dollar account's feed confirms the ledger and never inserts** (`foreignAccountMovementsConfirm.ts`): its
+  cartola does, so an unexplained row is reported until that is imported or a person enters it.
 - **A row the listing shows twice is two charges** (`webPasteListingDedupeKeys`). Collapsing them leaves the app one charge
   short until the statement.
 - **The hourly Santander balance poll** (`bankProductSummaryApply.ts`) reads only the listings of products that disagree
@@ -780,7 +789,7 @@ paths:
   bank's own, so any difference is a missing or repeated line. A snapshot on another close is `indeterminate`.
 - **The bank's own deposit-account balances are checked too** (`bankAccountBalances.ts`), only for numbers declared in
   `bank_account_numbers`. A foreign cuenta corriente the summary lists is declared from it, and created when the app has
-  none: no document of its own names it. The dollar feed takes its account number from the same summary.
+  none: its cartola prints the number but not the currency. The dollar feed takes its account number from the same summary.
 - **Santander names a card by its contract number, and only its own documents say whose it is** (`card_contracts`,
   `cards/documentAccount.ts`): learned from the balances and the statement headers, which state the plastic too. A
   plastic no card carries is refused, so a card's statement is imported before its first listing.

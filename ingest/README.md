@@ -250,7 +250,7 @@ or, for an upload, from `CC_PARSE_ISSUER` (the account's issuer), never from the
 The payroll parser (`parse-payroll-liquidaciones.py`) writes `cfraser/payroll-parsing-output/all.json`,
 which `import:payroll-liquidaciones` sends. The cartola PDF parsers (`parse-checking-cartola-pdfs.py`,
 `parse-cuenta-vista-cartola-pdfs.py`, `cartola_layout.py`) write their JSON to `cfraser/`, where
-`import:checking-cartolas` / `import:cuenta-vista-cartolas` read it. The line rules the parser
+`import:checking-cartolas` / `import:foreign-checking-cartolas` / `import:cuenta-vista-cartolas` read it. The line rules the parser
 sums with are `server/contracts/data/ccStatementLineRules.json`, the ones the server's import gate reads.
 
 ## Layout
@@ -266,8 +266,8 @@ sums with are `server/contracts/data/ccStatementLineRules.json`, the ones the se
 | `src/santander/checking.ts` | cuenta corriente movements `.xlsx` + cartola |
 | `src/capture.ts` | API recorder / screenshots |
 | `src/keychain.ts` | reads the clave from the macOS Keychain |
-| `src/santander/checkingCartolaXlsx.ts`, `cartolas.ts` | monthly cartolas (xlsx + PDF JSON) → `bank_account.statements` (`import:checking-cartolas`, `import:cuenta-vista-cartolas`), and the `santander.checking_cartola_xlsx` upload parse |
+| `src/santander/checkingCartolaXlsx.ts`, `cartolas.ts` | monthly cartolas (xlsx + PDF JSON) → `bank_account.statements` (`import:checking-cartolas`, `import:cuenta-vista-cartolas`) and `bank_account.foreign_statements` (`import:foreign-checking-cartolas`), and the `santander.checking_cartola_xlsx` upload parse |
 | `src/cards/` | the parsed card statements → `card.statement` (`import:cc-statements`), and the `card_statement.pdf` upload parse |
 | `src/payroll/` | the parsed payslips → `employment.payslips` (`import:payroll-liquidaciones`) |
 | `src/grocery/` | grocery receipts → `store.receipt` (`import:grocery-receipts`): the photo inbox, the staged corpus and its import stamps |
-| `python/` | the card statement PDF parser (`parse:cc-pdfs`), the cartola PDF parsers (`parse:checking-cartola-pdfs`, `parse:cuenta-vista-cartola-pdfs`), the grocery receipt parsers and their Apple Vision OCR helper (`parse:grocery-receipts`; the Swift helper compiles into `python/.ocr_bin/`), the inbox organizer (`organize:inbox`), qpdf repair / OCR (used by the parser and the organizer); `npm run test:python` |
+| `python/` | the card statement PDF parser (`parse:cc-pdfs`), the cartola PDF parsers (`parse:checking-cartola-pdfs`, `parse:foreign-checking-cartola-pdfs`, `parse:cuenta-vista-cartola-pdfs`), the grocery receipt parsers and their Apple Vision OCR helper (`parse:grocery-receipts`; the Swift helper compiles into `python/.ocr_bin/`), the inbox organizer (`organize:inbox`), qpdf repair / OCR (used by the parser and the organizer); `npm run test:python` |

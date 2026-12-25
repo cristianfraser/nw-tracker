@@ -21,6 +21,7 @@ import { creditCardMasterMetaForAccount, webPasteLineDedupeKey } from "./ccWebPa
 import { listingLineFromCardListingLine } from "./cardListingLines.js";
 
 import { db } from "./db.js";
+import { supersedeForeignStatementRows } from "./foreignAccountRows.js";
 import { insertMovement } from "./movementWrites.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { nextChileBankDayYmd } from "./marketHolidays.js";
@@ -181,6 +182,7 @@ export function recordManualCardPayment(input: ManualCardPaymentInput): ManualCa
         note,
         flowKind: FLOW_KIND_PAGO_TARJETA,
       });
+      supersedeForeignStatementRows(transferId);
     }
     const ins = db
       .prepare(

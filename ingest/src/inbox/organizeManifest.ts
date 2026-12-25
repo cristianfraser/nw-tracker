@@ -11,6 +11,7 @@ import { resolveCfraserDir } from "../paths.js";
 export type CfraserOrganizeManifest = {
   cuenta_vista_pdfs: string[];
   checking_pdfs: string[];
+  foreign_checking_pdfs: string[];
   credit_card_pdfs: string[];
   errors: string[];
   /** The same unplaced files one by one: the sha256 of each one's bytes keys its condition and its «not a statement» mark. */
@@ -22,7 +23,7 @@ export function resolveCfraserOrganizeManifestPath(): string {
 }
 
 export function emptyCfraserOrganizeManifest(): CfraserOrganizeManifest {
-  return { cuenta_vista_pdfs: [], checking_pdfs: [], credit_card_pdfs: [], errors: [], unplaced: [] };
+  return { cuenta_vista_pdfs: [], checking_pdfs: [], foreign_checking_pdfs: [], credit_card_pdfs: [], errors: [], unplaced: [] };
 }
 
 export function loadCfraserOrganizeManifest(
@@ -34,6 +35,7 @@ export function loadCfraserOrganizeManifest(
   return {
     cuenta_vista_pdfs: [...(raw.cuenta_vista_pdfs ?? [])],
     checking_pdfs: [...(raw.checking_pdfs ?? [])],
+    foreign_checking_pdfs: [...(raw.foreign_checking_pdfs ?? [])],
     credit_card_pdfs: [...(raw.credit_card_pdfs ?? [])],
     errors: [...(raw.errors ?? [])],
     unplaced: [...(raw.unplaced ?? [])],

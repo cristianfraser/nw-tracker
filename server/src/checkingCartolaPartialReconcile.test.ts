@@ -289,7 +289,7 @@ describe("checkingCartolaPartialReconcile", () => {
     const description = "COM.MANTENCION PLAN";
     const officialNote = movementNote(periodMonth, "Agustinas", description, "", {
       occurredOn,
-      amountClp,
+      amountMinor: amountClp,
       cartolaIndex: 0,
     });
 

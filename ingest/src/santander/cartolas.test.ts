@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { bankAccountForeignStatementsKind } from "nw-tracker-contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readCheckingCartolas, readCuentaVistaCartolas, statementFromParsedCartola, statementsByAccount, statementsTheContractTakes } from "./cartolas.js";
+import { readCheckingCartolas, readCuentaVistaCartolas, readForeignCheckingCartolas, statementFromParsedCartola, statementsByAccount, statementsTheContractTakes } from "./cartolas.js";
 
 function entry(file: string, status: "ok" | "error", error: string | null = null) {
   return {
@@ -63,6 +64,31 @@ describe("cartola PDF batch", () => {
       { document: "b.pdf", error: "b.pdf: row «02/01 Centro …»: nothing in the SUCURSAL column" },
     ]);
 
+  });
+
+  it("reads the foreign-currency account's cartolas by account, a wire's row with its order number", () => {
+    const row = (amount: number, description: string) => ({ amount, branch: "Centro", description, document_no: "" });
+    const foreign = (source_file: string, parse_status: string, days: unknown[]) => ({
+      source_file, account_number: "990000000033", cartola_no: "1", period_from: "2035-12-31", period_to: "2036-01-31",
+      opening_balance: 0, closing_balance: 0, days, parse_status, parse_error: parse_status === "ok" ? null : "a commission",
+    });
+    const days = [
+      { dates: ["2036-01-10"], closing_balance: 50.25, movements: [row(50.25, "Rec Or de Pago 000000000042")] },
+      { dates: ["2036-01-11"], closing_balance: 0, movements: [row(-50.25, "Giro de prueba")] },
+    ];
+    fs.writeFileSync(
+      path.join(root, "foreign-checking-cartolas-from-pdf.json"),
+      JSON.stringify({ generated_at: "2036-02-01T00:00:00Z", pdfs_dir: root, cartolas: [foreign("me.pdf", "ok", days), foreign("me 2.pdf", "error", []), foreign("old.pdf", "ok", days)] })
+    );
+    const calls: unknown[] = [];
+    const runParser = (...args: unknown[]) => (calls.push(args), { ok: true as const });
+    const read = readForeignCheckingCartolas({ skipPdfParse: false, onlyPdf: ["me.pdf", "me 2.pdf"], runParser });
+    expect(calls).toEqual([["parse-checking-cartola-pdfs.py", ["me.pdf", "me 2.pdf"], ["--foreign"]]]);
+    expect(read.unreadable).toEqual([{ document: "me 2.pdf", error: "a commission" }]);
+    const statements = read.byNumber.get("990000000033")!;
+    expect(statements.map((s) => s.document)).toEqual(["me.pdf"]);
+    expect(statements[0]!.days.flatMap((d) => d.movements.map((m) => m.wire_reference))).toEqual(["000000000042", null]);
+    bankAccountForeignStatementsKind.payload.parse({ account: { issuer: "santander", number: "990000000033" }, statements });
   });
 
   it("a parser that did not finish sends nothing of its PDFs, whatever JSON a previous run left", () => {

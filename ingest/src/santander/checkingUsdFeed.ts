@@ -30,7 +30,7 @@ const OK_CODE = "00";
 const NO_DATA_CODE = "BGE0071";
 /** The wording Santander files an incoming wire under; its observation carries the order number. */
 const INCOMING_WIRE_CODE = /^rec\.?\s*or\.?\s*de\s*pago$/i;
-const INCOMING_WIRE_OBSERVATION = /^REC\s+OR\s+DE\s+PAGO\s+(\d+)$/i;
+export const INCOMING_WIRE_OBSERVATION = /^REC\s+OR\s+DE\s+PAGO\s+(\d+)$/i;
 
 type ApigeeMovement = {
   accountingDate: string;

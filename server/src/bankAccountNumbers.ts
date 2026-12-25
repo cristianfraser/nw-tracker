@@ -63,12 +63,33 @@ export function accountForBankNumber({ issuer, product, number }: NumberedAccoun
   return accountId;
 }
 
+/**
+ * The account and currency of a foreign cuenta corriente known only by its number, for a statement
+ * that prints no currency: the number's declaration, else the one currency `namedCurrencies` gives (what
+ * other documents say of the number), which declares it. Null when neither tells.
+ */
+export function foreignAccountForNumber(issuer: string, number: string, namedCurrencies: () => readonly string[]): { accountId: number; currency: string } | null {
+  const declared = () =>
+    declaredNumbers().filter(
+      (r) => r.issuer === issuer && !isHomeCurrency(r.currency) && normalizeAccountNumber(r.number) === normalizeAccountNumber(number)
+    );
+  let found = declared();
+  if (found.length === 0) {
+    const named = namedCurrencies().filter((c) => !isHomeCurrency(c));
+    if (named.length !== 1) return null;
+    declareForeignCheckingNumbers(issuer, [{ number, product: "checking", currency: named[0]! }]);
+    found = declared();
+  }
+  if (found.length > 1) throw new Error(`${issuer} account ·${number.slice(-4)} is declared in ${found.length} foreign currencies`);
+  return found[0] ? { accountId: found[0].account_id, currency: found[0].currency } : null;
+}
+
 /** The `checking_accounts` bucket new foreign accounts are filed under, and what they are called. */
 const FOREIGN_CHECKING = { bucketSlug: "checking_accounts", name: "Cuenta corriente", key: "cuenta_corriente" } as const;
 
 /**
  * Declares the foreign cuentas corrientes a bank's product summary lists and no account declares.
- * No statement of such an account is imported, so the summary is the only document that names it.
+ * Their statements do not print their currency ({@link foreignAccountForNumber}), so the summary is what names it.
  * A number that several accounts without one could be stays undeclared, and is reported as such.
  * Call it in the import's transaction.
  */

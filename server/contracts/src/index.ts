@@ -33,6 +33,7 @@ export * from "./cards/parsedStatementColumns.js";
 export * from "./ccStatementLineRules.js";
 export * from "./bankDescriptionRules.js";
 export * from "./kinds/bankAccountStatements.js";
+export * from "./kinds/bankAccountForeignStatements.js";
 export * from "./kinds/storeReceipt.js";
 export * from "./kinds/storeReceiptBacklog.js";
 export * from "./kinds/employmentPayslips.js";

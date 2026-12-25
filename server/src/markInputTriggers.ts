@@ -413,6 +413,8 @@ export const UNLOGGED_TABLES: readonly string[] = [
   // Which mail a deposit's transfer stands for: written with the movement it names, in the same apply (logged).
   "broker_deposit_mail_claims",
   // Who a bank row prints, and the brokers' printed identities: read only while an import matches lines to transfers.
+  // What a foreign statement's lines are in the ledger: written with the movements they name, in the same apply (logged).
+  "foreign_account_statements", "foreign_account_statement_rows", "foreign_card_payments",
   "bank_row_counterparts", "broker_bank_identities",
   "app_messages", "bank_account_balance_checks", "bank_listing_reads", "card_payment_receipt_claims", "source_switches", "rate_row_sources", "broker_list_compares", "broker_mail_unclassified", "condition_answers", "condition_findings", "condition_fix_facts", "condition_fix_movements", "condition_fix_reviews", "condition_triage_attempts", "triage_fix_patterns", "bank_account_balance_snapshots", "broker_balance_reads", "broker_catalog_assets", "broker_holding_reads", "issuer_situs_overrides", "sec_issuers", "sec_tickers",
   "cc_bank_cupo_captures", "cc_bank_cupo_checks", "cc_statement_verifications", "merchant_receipt_coverage", "cc_bank_cupo_snapshots", "app_notifications", "display_settings", "flow_contribuciones_marks", "fintual_goal_reads", "fintual_goal_sightings", "fx_daily_yahoo_rejected", "identity_check_streaks", "ingest_documents", "ingest_runs",

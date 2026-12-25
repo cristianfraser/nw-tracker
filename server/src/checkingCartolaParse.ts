@@ -65,7 +65,8 @@ export function parseCartolaAmount(raw: string): number | null {
 
 export type MovementNoteOpts = {
   occurredOn: string;
-  amountClp: number;
+  /** In the coins of the account's currency: a peso is its own. */
+  amountMinor: number;
   /** Stable position in the parsed cartola (disambiguates identical rows). */
   cartolaIndex: number;
 };
@@ -84,7 +85,7 @@ export function movementNote(
   ];
   if (documentNo) parts.push(`doc:${documentNo}`);
   parts.push(`on:${opts.occurredOn}`);
-  parts.push(`amt:${opts.amountClp}`);
+  parts.push(`amt:${opts.amountMinor}`);
   parts.push(`idx:${opts.cartolaIndex}`);
   return parts.join("|");
 }

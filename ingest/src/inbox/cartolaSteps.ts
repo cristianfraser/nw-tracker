@@ -1,5 +1,5 @@
 /**
- * The inbox pipeline's two cartola steps (`pipelineMain.ts`): which documents they send, and how a
+ * The inbox pipeline's cartola steps (`pipelineMain.ts`): which documents they send, and how a
  * failure counts. An ordinary run sends the PDFs the organizer filed in this run plus the cartolas
  * still pending (`santander/cartolaPending.ts`: refused or unreadable before), each format by its
  * own list — an empty list sends none of that format, so a PDF arriving alone never sends the xlsx
@@ -46,7 +46,8 @@ export function checkingCartolaStep(o: CheckingCartolaStepInput): IngestScriptSt
   return { script: "import:checking-cartolas", args };
 }
 
-export type CuentaVistaCartolaStepInput = {
+/** A step whose account's cartolas are PDFs only. */
+export type PdfCartolaStepInput = {
   force: boolean;
   skipPdfParse: boolean;
   dryRun: boolean;
@@ -55,7 +56,16 @@ export type CuentaVistaCartolaStepInput = {
 };
 
 /** The `import:cuenta-vista-cartolas` step of this run, or null when there is nothing to send. */
-export function cuentaVistaCartolaStep(o: CuentaVistaCartolaStepInput): IngestScriptStep | null {
+export function cuentaVistaCartolaStep(o: PdfCartolaStepInput): IngestScriptStep | null {
+  return pdfCartolaStep("import:cuenta-vista-cartolas", o);
+}
+
+/** The `import:foreign-checking-cartolas` step of this run, or null when there is nothing to send. */
+export function foreignCheckingCartolaStep(o: PdfCartolaStepInput): IngestScriptStep | null {
+  return pdfCartolaStep("import:foreign-checking-cartolas", o);
+}
+
+function pdfCartolaStep(script: string, o: PdfCartolaStepInput): IngestScriptStep | null {
   const args: string[] = [];
   if (!o.force) {
     const pdf = unique([...o.pdfFiled, ...o.pending]);
@@ -64,7 +74,7 @@ export function cuentaVistaCartolaStep(o: CuentaVistaCartolaStepInput): IngestSc
   }
   if (o.skipPdfParse) args.push("--skip-pdf-parse");
   if (o.dryRun) args.push("--dry-run");
-  return { script: "import:cuenta-vista-cartolas", args };
+  return { script, args };
 }
 
 /**

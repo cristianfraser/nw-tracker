@@ -14,6 +14,21 @@ from cartola_text import cartola_text
 
 from statement_values import parse_clp_amount
 
+# One word as the PDF places it: (x0, y0, x1, y1, text), in points (PyMuPDF's `get_text("words")`).
+PdfWord = Tuple[float, float, float, float, str]
+
+# Words of a line within this many points of each other's vertical centre are on one row.
+ROW_Y_TOLERANCE = 2.0
+
+
+def word_mid_y(w: PdfWord) -> float:
+    return (w[1] + w[3]) / 2
+
+
+class CartolaColumnError(ValueError):
+    """A cartola's table, or its totals, that cannot be read as its layout prints them."""
+
+
 RE_AMOUNT = re.compile(r"\d{1,3}(?:\.\d{3})+")
 # Legacy cartolas sometimes show sub-10k CLP without thousand separators (e.g. "900", "566", "850").
 RE_SMALL_TRAILING = re.compile(r"\s(\d{1,4})\s*$")
@@ -476,7 +491,7 @@ RE_VISTA_SUMMARY = re.compile(
 
 RE_CHECKING_SUMMARY = re.compile(
     r"SALDO\s+INICIAL\s+DEPOSITOS\s+OTROS\s+ABONOS\s+CHEQUES\s+OTROS\s+CARGOS\s+IMPUESTOS\s+SALDO\s+FINAL\s+"
-    r"([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)",
+    r"([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)",
     re.I | re.S,
 )
 
@@ -497,11 +512,17 @@ def parse_vista_summary_totals(text: str) -> Optional[CartolaSummaryTotals]:
     )
 
 
-def parse_checking_summary_totals(flat: str) -> Optional[CartolaSummaryTotals]:
+def checking_summary_cells(flat: str) -> Optional[Tuple[str, ...]]:
+    """The seven amounts of INFORMACION DE CUENTA CORRIENTE as printed (pesos, or a foreign account's decimals)."""
     m = RE_CHECKING_SUMMARY.search(flat)
-    if not m:
+    return m.groups() if m else None
+
+
+def parse_checking_summary_totals(flat: str) -> Optional[CartolaSummaryTotals]:
+    cells = checking_summary_cells(flat)
+    if cells is None:
         return None
-    nums = [parse_clp_amount(g) for g in m.groups()]
+    nums = [parse_clp_amount(g) for g in cells]
     if any(v is None for v in nums):
         return None
     saldo_inicial, depositos, otros_abonos, cheques, otros_cargos, impuestos, saldo_final = nums
@@ -630,10 +651,11 @@ def served_cartola_entry(entry: dict, pdf_sha256: str) -> dict:
     reading settled would otherwise be refused by the statements contract on every run), and the
     PDF's sha256 stamped when the entry predates it."""
     out = dict(entry)
-    out["movements"] = [
-        {**m, **{k: cartola_text(m[k]) for k in CARTOLA_TEXT_CELLS if isinstance(m.get(k), str)}}
-        for m in (entry.get("movements") or [])
-    ]
+    if "movements" in entry:  # a foreign account's cartola (`foreign_checking_cartola.py`) nests them in its days
+        out["movements"] = [
+            {**m, **{k: cartola_text(m[k]) for k in CARTOLA_TEXT_CELLS if isinstance(m.get(k), str)}}
+            for m in (entry["movements"] or [])
+        ]
     if not out.get("pdf_sha256"):
         out["pdf_sha256"] = pdf_sha256
     return out

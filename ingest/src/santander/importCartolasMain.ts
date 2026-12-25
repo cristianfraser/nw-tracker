@@ -3,6 +3,7 @@
  * The server imports the periods it does not hold yet.
  *
  *   npm run import:checking-cartolas -w nw-tracker-ingest [-- flags]
+ *   npm run import:foreign-checking-cartolas -w nw-tracker-ingest [-- flags]   (`bank_account.foreign_statements`)
  *   npm run import:cuenta-vista-cartolas -w nw-tracker-ingest [-- flags]
  *
  * Flags: --dry-run (report only), --force-reimport (re-import periods already imported),
@@ -17,9 +18,16 @@
  * step problem, listed in the run's notification. Such a cartola stays pending
  * (`cartolaPending.ts`) and the inbox pipeline sends it again on every run until it imports.
  */
-import { bankAccountStatementsKind, type BankAccountStatementsApplyDetails } from "nw-tracker-contracts";
+import { bankAccountForeignStatementsKind, bankAccountStatementsKind, type BankAccountStatementsApplyDetails } from "nw-tracker-contracts";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
-import { listCartolaPdfs, readCheckingCartolas, readCuentaVistaCartolas, statementsByAccount, statementsTheContractTakes } from "./cartolas.js";
+import {
+  listCartolaPdfs,
+  readCheckingCartolas,
+  readCuentaVistaCartolas,
+  readForeignCheckingCartolas,
+  statementsByAccount,
+  statementsTheContractTakes,
+} from "./cartolas.js";
 import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import {
   isDocumentName,
@@ -43,17 +51,44 @@ const list = (name: string) =>
     .filter(Boolean);
 const account = argv.find((a) => a.startsWith("--account="))?.slice("--account=".length);
 
-async function main(): Promise<number> {
-  if (account !== "checking" && account !== "cuenta-vista") {
-    console.error("Usage: --account=checking|cuenta-vista");
-    return 2;
-  }
-  const dryRun = flag("dry-run");
-  // The account's pending list, as it stands after this run, is its `cartola-pending` notices.
-  const reportPending = () =>
-    reportKeyedNotices("cartola-pending", pendingCartolaNotices(account, readPendingCartolas(account)), process.env, { subjectPrefixes: [pendingCartolaSubjectPrefix(account)] });
-  const onlyXlsx = list("only-xlsx");
-  const onlyPdf = list("only-pdf");
+/** What a send of cartolas answers, whatever its kind. */
+type CartolasApplied = Pick<BankAccountStatementsApplyDetails, "files" | "report">;
+
+/** The documents of this run, and their send: one envelope per account number. */
+type CartolasToSend = {
+  documents: string[];
+  unreadable: { document: string; error: string }[];
+  send(dryRun: boolean): Promise<CartolasApplied>;
+};
+
+function merged(parts: readonly CartolasApplied[]): CartolasApplied {
+  return { files: parts.flatMap((p) => p.files), report: parts.flatMap((p) => p.report) };
+}
+
+function foreignCartolas(onlyPdf: string[] | undefined): CartolasToSend {
+  const read = readForeignCheckingCartolas({ skipPdfParse: flag("skip-pdf-parse"), onlyPdf });
+  return {
+    documents: [...read.byNumber.values()].flat().map((s) => s.document),
+    unreadable: read.unreadable,
+    async send(dryRun) {
+      const parts: CartolasApplied[] = [
+        {
+          // This kind carries no unreadable document: they join the server's answer here.
+          files: read.unreadable.map((u) => ({ file: `pdf:${u.document}`, period_month: "", status: "parse_error", movements_parsed: 0, movements_imported: 0, error: u.error, problems: [] })),
+          report: [],
+        },
+      ];
+      for (const [number, statements] of read.byNumber) {
+        const payload = bankAccountForeignStatementsKind.payload.parse({ account: { issuer: "santander", number }, statements });
+        const result = await ingestClient().send(bankAccountForeignStatementsKind, payload, { channel: "file", ref: "foreign-checking-cartolas" }, { dryRun });
+        parts.push(result.details as CartolasApplied);
+      }
+      return merged(parts);
+    },
+  };
+}
+
+function pesoCartolas(account: "checking" | "cuenta-vista", onlyXlsx: string[] | undefined, onlyPdf: string[] | undefined): CartolasToSend {
   const raw =
     account === "checking"
       ? readCheckingCartolas({
@@ -67,7 +102,7 @@ async function main(): Promise<number> {
   // A statement the contract refuses (a cell outside the shared reading) is that document's
   // problem, never the run's: it goes as unreadable (named, pending) and the others are sent.
   const read = statementsTheContractTakes(raw);
-  // One envelope per account number; what no reader could read goes with the first.
+  // What no reader could read goes with the first account's envelope.
   const groups = statementsByAccount(read);
   const payloads = (groups.length > 0 ? groups : [{ number: undefined, statements: [] }]).map((g, i) =>
     bankAccountStatementsKind.payload.parse({
@@ -77,9 +112,35 @@ async function main(): Promise<number> {
       unreadable: i === 0 ? read.unreadable : [],
     })
   );
+  return {
+    documents: read.statements.map((s) => s.document),
+    unreadable: read.unreadable,
+    async send(dryRun) {
+      const parts: CartolasApplied[] = [];
+      for (const payload of payloads) {
+        const result = await ingestClient().send(bankAccountStatementsKind, payload, { channel: "file", ref: `${account}-cartolas` }, { dryRun });
+        parts.push(result.details as CartolasApplied);
+      }
+      return merged(parts);
+    },
+  };
+}
+
+async function main(): Promise<number> {
+  if (account !== "checking" && account !== "cuenta-vista" && account !== "foreign-checking") {
+    console.error("Usage: --account=checking|cuenta-vista|foreign-checking");
+    return 2;
+  }
+  const dryRun = flag("dry-run");
+  // The account's pending list, as it stands after this run, is its `cartola-pending` notices.
+  const reportPending = () =>
+    reportKeyedNotices("cartola-pending", pendingCartolaNotices(account, readPendingCartolas(account)), process.env, { subjectPrefixes: [pendingCartolaSubjectPrefix(account)] });
+  const onlyXlsx = list("only-xlsx");
+  const onlyPdf = list("only-pdf");
+  const read = account === "foreign-checking" ? foreignCartolas(onlyPdf) : pesoCartolas(account, onlyXlsx, onlyPdf);
   // The documents this run asked for: a format without its `--only-…` list is read in full (the
   // PDFs not at all with `--xlsx-only`).
-  const pdfRead = account === "cuenta-vista" || !flag("xlsx-only");
+  const pdfRead = account !== "checking" || !flag("xlsx-only");
   const asked = (doc: string): boolean =>
     /\.xlsx$/i.test(doc) ? (account === "checking" && (onlyXlsx == null || onlyXlsx.includes(doc))) : pdfRead && (onlyPdf == null || onlyPdf.includes(doc));
   const previous = readPendingCartolas(account);
@@ -89,14 +150,9 @@ async function main(): Promise<number> {
   // were read by nobody, and stay pending with its error.
   const wholeFailure = read.unreadable.find((u) => !isDocumentName(u.document));
   const readerFailure: ReaderFailure | null = wholeFailure ? { documents: onlyPdf ?? listCartolaPdfs(account), error: wholeFailure.error } : null;
-  const details: Pick<BankAccountStatementsApplyDetails, "files" | "report"> = { files: [], report: [] };
+  let details: CartolasApplied;
   try {
-    for (const payload of payloads) {
-      const result = await ingestClient().send(bankAccountStatementsKind, payload, { channel: "file", ref: `${account}-cartolas` }, { dryRun });
-      const d = result.details as BankAccountStatementsApplyDetails;
-      details.files.push(...d.files);
-      details.report.push(...d.report);
-    }
+    details = await read.send(dryRun);
   } catch (err) {
     console.error(`FAILED — ${describeIngestFailure(err)}`);
     // Every document of this run waits (one already applied is answered as on file) for the next one, an unreadable one
@@ -109,7 +165,7 @@ async function main(): Promise<number> {
         pendingAfterFailedSend(
           previous,
           [
-            ...read.statements.map((s) => ({ document: s.document, status: "not_sent", problem: why })),
+            ...read.documents.map((document) => ({ document, status: "not_sent", problem: why })),
             ...unreadable.map((u) => ({ document: u.document, status: "parse_error", problem: u.error })),
             ...(readerFailure?.documents ?? []).map((d) => ({ document: d, status: "parse_error", problem: readerFailure!.error })),
           ],

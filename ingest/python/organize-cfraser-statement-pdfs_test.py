@@ -191,6 +191,7 @@ class MailedCartolaByTextTest(unittest.TestCase):
         patches = {
             "CFRASER": root,
             "CART_DIR": root / "cartolas-cuenta-corriente",
+            "FOREIGN_CART_DIR": root / "cartolas-cuenta-corriente-me",
             "LINEA_DIR": root / "cartolas-linea-credito",
             "VISTA_DIR": root / "cartolas-cuenta-vista",
             "OTHER_ACCOUNTS_DIR": root / "cartolas-otras-cuentas",
@@ -201,7 +202,6 @@ class MailedCartolaByTextTest(unittest.TestCase):
             "resolve_inbox_dir": lambda: inbox,
             "pdftotext_layout": lambda path: Path(path).read_text(encoding="utf-8"),
             "_CLAIMED_THIS_RUN": set(),
-            "_UNTRACKED_PARKED": [],
             # Stored as digits: compared by digits with the printed `0-070-00-00009-9`.
             "_ORGANIZE_IDENTIFIERS": {**SYNTHETIC_IDENTIFIERS, "santander_ignored_cartola_accounts": ["007000000099"]},
         }
@@ -213,15 +213,14 @@ class MailedCartolaByTextTest(unittest.TestCase):
             moved, errors = mod.organize_santander_cartolas_by_text(False)
             moved_cc, cc_errors = mod.organize_credit_card(False)
             manifest = {k: list(v) for k, v in mod._INBOX_MANIFEST.items()}
-            parked = list(mod._UNTRACKED_PARKED)
         finally:
             for k, v in saved.items():
                 setattr(mod, k, v)
-        return root, inbox, moved, errors, moved_cc, cc_errors, manifest, parked
+        return root, inbox, moved, errors, moved_cc, cc_errors, manifest
 
     def test_tracked_peso_checking_cartola_filed_under_its_printed_period(self) -> None:
         text = _cartola_text("CUENTA CORRIENTE ML", "0-000-00-01234-5", "116", "31/08/2026", "30/09/2026")
-        root, inbox, moved, errors, moved_cc, cc_errors, manifest, _ = self._run(
+        root, inbox, moved, errors, moved_cc, cc_errors, manifest = self._run(
             {"LCA_CTA_CTE_CRONO-11_444444.pdf": text}
         )
         self.assertEqual((moved, errors, moved_cc, cc_errors), (1, [], 0, []))
@@ -229,23 +228,21 @@ class MailedCartolaByTextTest(unittest.TestCase):
         self.assertTrue(dest.is_file())
         self.assertEqual(manifest["checking_pdfs"], ["cartolas-cuenta-corriente/2026-09-30 cartola cuenta corriente 116.pdf"])
 
-    def test_dollar_checking_cartola_parked_and_reported_not_imported(self) -> None:
+    def test_foreign_checking_cartola_filed_for_import_and_ignored_when_its_account_is(self) -> None:
         text = _cartola_text("CUENTA CORRIENTE ME", "0-051-00-00000-1", "1", "20/10/2024", "30/10/2026")
-        root, inbox, moved, errors, moved_cc, cc_errors, manifest, parked = self._run(
-            {"LCA_CTA_CTE_CARABO-12_555555.pdf": text}
-        )
-        self.assertEqual((moved, errors, moved_cc, cc_errors), (1, [], 0, []))
-        dest = root / "cartolas-otras-cuentas" / "2026-10-30 cartola cuenta corriente me 00000 1.pdf"
-        self.assertTrue(dest.is_file())
-        self.assertEqual(manifest["checking_pdfs"], [])
-        self.assertEqual(len(parked), 1)
-        self.assertFalse(list((root / "cartolas-cuenta-corriente").glob("*.pdf")) if (root / "cartolas-cuenta-corriente").is_dir() else [])
+        ignored = _cartola_text("CUENTA CORRIENTE ME", "0-070-00-00009-9", "1", "20/10/2024", "30/10/2026")
+        root, inbox, moved, errors, moved_cc, cc_errors, manifest = self._run({"cartola-1.pdf": text, "cartola-2.pdf": ignored})
+        self.assertEqual((moved, errors, moved_cc, cc_errors), (2, [], 0, []))
+        filed = "cartolas-cuenta-corriente-me/2026-10-30 cartola cuenta corriente me 00000 1.pdf"
+        self.assertTrue((root / filed).is_file())
+        self.assertEqual((manifest["foreign_checking_pdfs"], manifest["checking_pdfs"]), ([filed], []))
+        self.assertTrue((root / "cartolas-otras-cuentas" / "2026-10-30 cartola cuenta 00009.pdf").is_file())
 
     def test_a_cartola_of_another_account_is_filed_with_its_number_in_the_name(self) -> None:
         checking = _cartola_text("CUENTA CORRIENTE ML", "0-000-00-05555-1", "7", "31/08/2026", "30/09/2026")
         linea = _cartola_text("CTA CTE CREDITO", "0-010-00-09999-9", "4", "31/12/2025", "28/01/2026")
-        root, _inbox, moved, errors, _mcc, cc_errors, manifest, parked = self._run({"LCA_CTA_CTE_CRONO-1_1.pdf": checking, "LCA_CTA_CTE_X-1_2.pdf": linea})
-        self.assertEqual((moved, errors, cc_errors, parked), (2, [], [], []))
+        root, _inbox, moved, errors, _mcc, cc_errors, manifest = self._run({"LCA_CTA_CTE_CRONO-1_1.pdf": checking, "LCA_CTA_CTE_X-1_2.pdf": linea})
+        self.assertEqual((moved, errors, cc_errors), (2, [], []))
         self.assertEqual(manifest["checking_pdfs"], ["cartolas-cuenta-corriente/2026-09-30 cartola cuenta corriente 05555 7.pdf"])
         self.assertTrue((root / "cartolas-linea-credito" / "2026-01-28 cartola linea credito 09999 4.pdf").is_file())
 
@@ -268,7 +265,7 @@ class MailedCartolaByTextTest(unittest.TestCase):
 
     def test_same_cartola_mailed_again_goes_to_inbox_duplicates(self) -> None:
         text = _cartola_text("CUENTA CORRIENTE ML", "0-000-00-01234-5", "116", "31/08/2026", "30/09/2026")
-        root, inbox, moved, errors, _mcc, cc_errors, manifest, _ = self._run(
+        root, inbox, moved, errors, _mcc, cc_errors, manifest = self._run(
             {"LCA_CTA_CTE_CRONO-99_1.pdf": text},
             existing={"cartolas-cuenta-corriente/2026-09-30 cartola cuenta corriente 116.pdf": text},
         )
@@ -281,7 +278,7 @@ class MailedCartolaByTextTest(unittest.TestCase):
             "CUENTA CORRIENTE ML\n0-000-00-01234-5\nDETALLE DE MOVIMIENTOS\n"
             "01/09 Agustinas Traspaso 12.345 987.654\n"
         )
-        _root, inbox, moved, errors, _mcc, cc_errors, _m, _p = self._run({"LCA_CTA_CTE_CRONO-5_6.pdf": text})
+        _root, inbox, moved, errors, _mcc, cc_errors, _m = self._run({"LCA_CTA_CTE_CRONO-5_6.pdf": text})
         self.assertEqual(moved, 0)
         self.assertEqual(len(errors), 1)
         self.assertIn("header", errors[0])
@@ -443,6 +440,7 @@ class InboxRunTest(unittest.TestCase):
         patches = {
             "CFRASER": root,
             "CART_DIR": root / "cartolas-cuenta-corriente",
+            "FOREIGN_CART_DIR": root / "cartolas-cuenta-corriente-me",
             "LINEA_DIR": root / "cartolas-linea-credito",
             "VISTA_DIR": root / "cartolas-cuenta-vista",
             "OTHER_ACCOUNTS_DIR": root / "cartolas-otras-cuentas",

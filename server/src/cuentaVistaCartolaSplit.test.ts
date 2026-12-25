@@ -107,7 +107,7 @@ describe("splitCuentaVistaCartolaByCalendarMonth", () => {
 
     const noteNov = movementNote("2019-11", "401", "Giro ATM", "1", {
       occurredOn: "2019-11-05",
-      amountClp: -7500,
+      amountMinor: -7500,
       cartolaIndex: 0,
     });
     expect(noteNov.startsWith("import:cartola|2019-11|")).toBe(true);

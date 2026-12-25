@@ -86,6 +86,8 @@ function costKnown(row: Pick<CashOpeningBalance, "basis" | "manual_acquired_on" 
  */
 export function cashOpeningEntryCostClp(movementId: number): number | null {
   const row = db.prepare(`SELECT ${COLUMNS_SQL} FROM cash_opening_balances c WHERE c.movement_id = ?`).get(movementId) as CashOpeningBalance | undefined;
+  // A foreign account's statement printed what it opened with, never what it cost (`foreignAccountStatements.ts`).
+  if (row == null && db.prepare(`SELECT 1 FROM foreign_account_statements WHERE opening_movement_id = ?`).get(movementId) != null) return null;
   if (row == null) throw new Error(`opening entry ${movementId} belongs to no cash_opening_balances row`);
   if (!costKnown(row)) return null;
   if (row.manual_cost_currency == null || !isHomeCurrency(row.manual_cost_currency)) {

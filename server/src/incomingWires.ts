@@ -3,8 +3,8 @@
  * currency the request states: from the broker's cash account in that currency (`broker_cash`
  * `<broker>|<currency>`) to the destination account declared in it (`bank_account_numbers`).
  *
- * The receiving account (a foreign-currency bank account) has no movement feed, so mails are the only evidence. Three
- * mails describe one withdrawal:
+ * The receiving account's own statement (`foreignAccountStatements.ts`) may take months, so mails
+ * come first. Three of them describe one withdrawal:
  *
  * - The broker's confirmation (Fintual «Retiro en dólares confirmado», `broker.notifications`
  *   kind `withdrawal_requested`): gross, fee, net, destination account and the day it will pay.
@@ -12,12 +12,13 @@
  * - The sending bank's copy of the transfer message (Banco Security's MT103: value date, amount,
  *   ordering customer, beneficiary account) and the receiving bank's notice (Santander «orden de
  *   pago recibida»: order number and amount), `bank_account.incoming_wires`. Either one proves
- *   the money moved.
+ *   the money moved, and so does the line of a statement that names a payment order.
  *
  * A request pairs with the one wire into its destination account for exactly its net amount, from
  * the day it was requested to a week past its pay day. The pair books a transfer broker cash →
  * destination account for the net, on the wire's value date, plus the broker's fee as a `cash_fee`
- * on the broker cash account (gross − net). Every apply re-pairs everything stored; a booking is
+ * on the broker cash account (gross − net). A credit the account's statement already wrote becomes that
+ * transfer in place, never a second one. Every apply re-pairs everything stored; a booking is
  * recorded per request and never repeated, even after its movements are deleted.
  */
 import { minorAmountSql } from "./moneySql.js";
@@ -34,7 +35,9 @@ import type {
 
 import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
-import { insertMovement } from "./movementWrites.js";
+import { redateMovementKeepingBankDay } from "./movementBankPostings.js";
+import { insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
+import { supersedeForeignStatementRows } from "./foreignAccountRows.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { storeOnce } from "./ingestReceiver.js";
 import { accountOrNull, brokerCashAccountIdIn } from "./brokerAdapter.js";
@@ -213,11 +216,43 @@ function noticeAccountId(n: IncomingWireNotice): number | null {
 
 type Wire = {
   account_id: number | null;
+  currency: string;
   amount_cents: number;
   /** The sending bank's value date when one mailed, else the receiving bank's notice day. */
   value_date: string;
   notices: IncomingWireNotice[];
+  /** The account's own statement line for it, still a credit from nowhere. */
+  statement_row: StatementCredit | null;
 };
+
+type StatementCredit = { movement_id: number; account_id: number; currency: string; amount: number; posted_on: string; reference: string };
+
+/** The credits statements list as payment orders that no transfer explains yet. */
+const listStatementCredits = db.prepare(
+  `SELECT m.id AS movement_id, m.account_id, r.currency, ${minorAmountSql("r.amount_minor", "r.currency")} AS amount, r.posted_on, r.wire_reference AS reference
+   FROM foreign_account_statement_rows r JOIN movements m ON m.id = r.movement_id
+   WHERE r.amount_minor > 0 AND r.wire_reference IS NOT NULL AND m.account_id IS NOT NULL ORDER BY r.posted_on, m.id`
+);
+
+/** Ties each statement credit to the wire its notices already describe, or makes it a wire of its own. */
+function addStatementCredits(wires: Wire[], credits: readonly StatementCredit[]): void {
+  for (const c of credits) {
+    const same = wires.filter(
+      (w) =>
+        w.statement_row == null &&
+        w.account_id === c.account_id &&
+        w.currency === c.currency &&
+        w.amount_cents === cents(c.amount) &&
+        Math.abs(daysBetweenIso(w.value_date, c.posted_on)) <= NOTICES_OF_ONE_WIRE_DAYS
+    );
+    // The bank's own order number says which; else the nearest day.
+    const wire =
+      same.find((w) => w.notices.some((n) => n.reference === c.reference)) ??
+      same.sort((a, b) => Math.abs(daysBetweenIso(a.value_date, c.posted_on)) - Math.abs(daysBetweenIso(b.value_date, c.posted_on)))[0];
+    if (wire) wire.statement_row = c;
+    else wires.push({ account_id: c.account_id, currency: c.currency, amount_cents: cents(c.amount), value_date: c.posted_on, notices: [], statement_row: c });
+  }
+}
 
 /** Notices of one wire (same account, amount and dates within two days, one per side) grouped. */
 export function groupWireNotices(notices: readonly IncomingWireNotice[], accountOf: (n: IncomingWireNotice) => number | null): Wire[] {
@@ -233,7 +268,7 @@ export function groupWireNotices(notices: readonly IncomingWireNotice[], account
     const wire = wires.find(
       (w) =>
         w.account_id === account_id &&
-        w.notices.every((x) => x.currency === n.currency) &&
+        w.currency === n.currency &&
         w.amount_cents === cents(n.amount) &&
         !w.notices.some((x) => x.reported_by === n.reported_by) &&
         w.notices.every((x) => Math.abs(daysBetweenIso(x.value_date, n.value_date)) <= NOTICES_OF_ONE_WIRE_DAYS)
@@ -242,7 +277,7 @@ export function groupWireNotices(notices: readonly IncomingWireNotice[], account
       wire.notices.push(n);
       if (n.reported_by === "sending_bank") wire.value_date = n.value_date;
     } else {
-      wires.push({ account_id, amount_cents: cents(n.amount), value_date: n.value_date, notices: [n] });
+      wires.push({ account_id, currency: n.currency, amount_cents: cents(n.amount), value_date: n.value_date, notices: [n], statement_row: null });
     }
   }
   return wires;
@@ -290,6 +325,8 @@ export function bookIncomingWires(today: string = chileCalendarTodayYmd()): Inco
     notices.filter((n) => !claimedNotices.has(n.message_id)),
     noticeAccountId
   );
+  addStatementCredits(wires, listStatementCredits.all() as StatementCredit[]);
+  const statementRows = new Map<string, StatementCredit>();
   const report: IncomingWireBookingReport = { booked: [], waiting: [], unmatched: [], ambiguous: [] };
   const used = new Set<Wire>();
 
@@ -305,7 +342,7 @@ export function bookIncomingWires(today: string = chileCalendarTodayYmd()): Inco
       (w) =>
         !used.has(w) &&
         w.account_id === toAccount &&
-        w.notices.every((n) => n.currency === r.currency) &&
+        w.currency === r.currency &&
         w.amount_cents === cents(r.net_amount) &&
         w.value_date >= requestedDay &&
         w.value_date <= addDaysIso(r.due_on, WIRE_AFTER_DUE_DAYS) &&
@@ -328,6 +365,7 @@ export function bookIncomingWires(today: string = chileCalendarTodayYmd()): Inco
     }
     const wire = candidates[0]!;
     used.add(wire);
+    if (wire.statement_row) statementRows.set(r.message_id, wire.statement_row);
     const from = brokerCashAccountIdIn(r.broker, r.currency);
     const existing = findExistingTransfer.get(
       from,
@@ -363,7 +401,8 @@ export function bookIncomingWires(today: string = chileCalendarTodayYmd()): Inco
   }
 
   for (const w of wires) {
-    if (used.has(w)) continue;
+    // A statement credit no notice describes is a deposit like any other, not a mail left unread.
+    if (used.has(w) || w.notices.length === 0) continue;
     report.unmatched.push({
       value_date: w.value_date,
       amount: w.amount_cents / 100,
@@ -374,15 +413,21 @@ export function bookIncomingWires(today: string = chileCalendarTodayYmd()): Inco
 
   if (report.booked.length > 0) {
     db.transaction(() => {
-      for (const b of report.booked) writeBooking(b, requests.find((r) => r.message_id === b.request_message_id)!);
+      for (const b of report.booked) {
+        writeBooking(b, requests.find((r) => r.message_id === b.request_message_id)!, statementRows.get(b.request_message_id) ?? null);
+      }
     }).immediate();
   }
   return report;
 }
 
-function writeBooking(b: Booking, r: WithdrawalRequest): void {
+function writeBooking(b: Booking, r: WithdrawalRequest, listed: StatementCredit | null): void {
   const broker = r.broker === "fintual" ? "Fintual" : r.broker;
-  if (b.transfer_movement_id == null) {
+  if (b.transfer_movement_id != null) supersedeForeignStatementRows(b.transfer_movement_id);
+  else if (listed != null) {
+    promoteStatementCredit(b, listed);
+    b.transfer_movement_id = listed.movement_id;
+  } else {
     b.transfer_movement_id = insertMovement({
       fromAccountId: b.from_account_id,
       toAccountId: b.to_account_id,
@@ -408,6 +453,21 @@ function writeBooking(b: Booking, r: WithdrawalRequest): void {
   ).run(b.request_message_id, b.value_date, b.transfer_movement_id, b.fee_movement_id);
   const link = db.prepare(`INSERT INTO incoming_wire_booking_notices (notice_message_id, request_message_id) VALUES (?, ?)`);
   for (const id of b.notices) link.run(id, b.request_message_id);
+}
+
+/** The statement's credit becomes the transfer from the broker, on the wire's value date; its note stays the bank's line. */
+function promoteStatementCredit(b: Booking, listed: StatementCredit): void {
+  const { note } = db.prepare(`SELECT note FROM movements WHERE id = ?`).get(listed.movement_id) as { note: string | null };
+  const promoted = promoteSingleLegToTransfer(listed.movement_id, {
+    fromAccountId: b.from_account_id,
+    toAccountId: b.to_account_id,
+    note,
+    unitsDelta: null,
+    occurredOn: null,
+    flowKind: null,
+  });
+  if (!promoted) throw new Error(`movement ${listed.movement_id}: no statement credit to turn into the wire's transfer`);
+  redateMovementKeepingBankDay({ movementId: listed.movement_id, accountId: b.to_account_id, occurredOn: b.value_date, bankPostedOn: listed.posted_on });
 }
 
 /**

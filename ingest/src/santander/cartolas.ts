@@ -2,7 +2,16 @@ import { isPdfFileName } from "nw-tracker-contracts/formats/pdfFileName";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { bankAccountStatementSchema, bankStatementSkippedRowSchema, parsedCartolaPdfFileSchema, type BankAccountStatement, type ParsedCartolaPdfEntry } from "nw-tracker-contracts";
+import {
+  bankAccountStatementSchema,
+  bankStatementSkippedRowSchema,
+  parsedCartolaPdfFileSchema,
+  parsedForeignCartolaPdfFileSchema,
+  type BankAccountStatement,
+  type ForeignBankStatement,
+  type ParsedCartolaPdfEntry,
+  type ParsedForeignCartolaPdfEntry,
+} from "nw-tracker-contracts";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { resolveCfraserDir, resolveRepoRoot } from "../paths.js";
 import { ingestPython, pythonDir } from "../pythonEnv.js";
@@ -11,11 +20,14 @@ import {
   parseCheckingCartolaFile,
   type ParsedCheckingCartola,
 } from "./checkingCartolaXlsx.js";
+import type { CartolaAccountKey } from "./cartolaPending.js";
+import { INCOMING_WIRE_OBSERVATION } from "./checkingUsdFeed.js";
 
 /**
  * Santander's monthly cartolas → `bank_account.statements`: the cuenta corriente's from its xlsx
  * (`cfraser/excels/cuenta corriente/`) and PDFs (`cfraser/cartolas-cuenta-corriente/`), the cuenta
- * vista's from its PDFs (`cfraser/cartolas-cuenta-vista/`). The PDFs are read by the Python parsers
+ * vista's from its PDFs (`cfraser/cartolas-cuenta-vista/`); and those of the foreign-currency cuenta
+ * corriente (`cfraser/cartolas-cuenta-corriente-me/`) → `bank_account.foreign_statements`. The PDFs are read by the Python parsers
  * (`ingest/python/parse-checking-cartola-pdfs.py`, `parse-cuenta-vista-cartola-pdfs.py`), which
  * write their result as JSON in `cfraser/`. A cartola that does not parse fails only itself: the
  * parser writes its reason beside the others and exits 0, the readable ones are sent, and the
@@ -82,15 +94,20 @@ export function checkingCartolaXlsxDir(): string {
   return envDir("CFRASER_CHECKING_CARTOLAS_DIR", path.join(resolveCfraserDir(), "excels", "cuenta corriente"));
 }
 
+/** The folder of each account's cartola PDFs, and the env variable that moves it (the parsers read the same). */
+const PDF_DIRS: Record<CartolaAccountKey, { env: string; folder: string }> = {
+  checking: { env: "CFRASER_CHECKING_CARTOLA_PDFS_DIR", folder: "cartolas-cuenta-corriente" },
+  "foreign-checking": { env: "CFRASER_FOREIGN_CHECKING_CARTOLA_PDFS_DIR", folder: "cartolas-cuenta-corriente-me" },
+  "cuenta-vista": { env: "CFRASER_CUENTA_VISTA_PDFS_DIR", folder: "cartolas-cuenta-vista" },
+};
+
 /** The folder the PDF parser of the account reads (its env override, as the parser reads it). */
-export function cartolaPdfDir(account: "checking" | "cuenta-vista"): string {
-  return account === "checking"
-    ? envDir("CFRASER_CHECKING_CARTOLA_PDFS_DIR", path.join(resolveCfraserDir(), "cartolas-cuenta-corriente"))
-    : envDir("CFRASER_CUENTA_VISTA_PDFS_DIR", path.join(resolveCfraserDir(), "cartolas-cuenta-vista"));
+export function cartolaPdfDir(account: CartolaAccountKey): string {
+  return envDir(PDF_DIRS[account].env, path.join(resolveCfraserDir(), PDF_DIRS[account].folder));
 }
 
 /** The PDFs a full scan asks the account's parser for: every `*.pdf` in its folder (basenames). */
-export function listCartolaPdfs(account: "checking" | "cuenta-vista"): string[] {
+export function listCartolaPdfs(account: CartolaAccountKey): string[] {
   const dir = cartolaPdfDir(account);
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir).filter((f) => isPdfFileName(f) && fs.statSync(path.join(dir, f)).isFile()).sort();
@@ -99,11 +116,11 @@ export function listCartolaPdfs(account: "checking" | "cuenta-vista"): string[] 
 /** A parser run: finished (its JSON holds every cartola's status), or the reason it did not. */
 export type ParserRun = { ok: true } | { ok: false; error: string };
 
-export type ParserRunner = (script: string, only: readonly string[] | undefined) => ParserRun;
+export type ParserRunner = (script: string, only: readonly string[] | undefined, flags?: readonly string[]) => ParserRun;
 
 /** Run one of the Python cartola parsers; its stderr is echoed, and its last line names a failure. */
-function runPythonParser(script: string, only: readonly string[] | undefined): ParserRun {
-  const args = [path.join(pythonDir(), script)];
+function runPythonParser(script: string, only: readonly string[] | undefined, flags: readonly string[] = []): ParserRun {
+  const args = [path.join(pythonDir(), script), ...flags];
   if (only?.length) args.push(`--only=${only.join(",")}`);
   const r = spawnSync(ingestPython(), args, {
     cwd: resolveRepoRoot(),
@@ -196,6 +213,66 @@ export function readCuentaVistaCartolas(opts: {
     }
   }
   collectPdfEntries(readPdfJson(json), opts.onlyPdf, out);
+  return out;
+}
+
+export type ForeignStatementsRead = {
+  /** By the number of the account they print, which the parser requires. */
+  byNumber: Map<string, ForeignBankStatement[]>;
+  unreadable: { document: string; error: string }[];
+};
+
+function foreignStatementFromPdfEntry(e: ParsedForeignCartolaPdfEntry): ForeignBankStatement {
+  if (e.period_from == null || e.period_to == null || e.opening_balance == null || e.closing_balance == null) {
+    throw new Error(`${e.source_file}: read as ok with no period or balances`);
+  }
+  return {
+    document: e.source_file,
+    period_from: e.period_from,
+    period_to: e.period_to,
+    opening_balance: e.opening_balance,
+    closing_balance: e.closing_balance,
+    days: e.days.map((d) => ({
+      dates: d.dates,
+      closing_balance: d.closing_balance,
+      movements: d.movements.map((m) => ({
+        branch: m.branch,
+        description: m.description,
+        document_no: m.document_no,
+        amount: m.amount,
+        wire_reference: m.amount > 0 ? (INCOMING_WIRE_OBSERVATION.exec(m.description)?.[1] ?? null) : null,
+      })),
+    })),
+  };
+}
+
+/** The foreign-currency cuenta corriente's cartolas (PDFs only). */
+export function readForeignCheckingCartolas(opts: {
+  skipPdfParse: boolean;
+  onlyPdf?: readonly string[];
+  runParser?: ParserRunner;
+}): ForeignStatementsRead {
+  const out: ForeignStatementsRead = { byNumber: new Map(), unreadable: [] };
+  if (opts.onlyPdf != null && opts.onlyPdf.length === 0) return out;
+  if (!opts.skipPdfParse) {
+    const run = (opts.runParser ?? runPythonParser)("parse-checking-cartola-pdfs.py", opts.onlyPdf, ["--foreign"]);
+    if (!run.ok) {
+      out.unreadable.push({ document: "foreign-checking-pdf", error: run.error });
+      return out;
+    }
+  }
+  const json = path.join(resolveCfraserDir(), "foreign-checking-cartolas-from-pdf.json");
+  // No PDF in the folder: the parser writes no file.
+  if (!fs.existsSync(json)) return out;
+  const only = opts.onlyPdf != null ? new Set(opts.onlyPdf) : null;
+  for (const e of parseJsonWith(parsedForeignCartolaPdfFileSchema, fs.readFileSync(json, "utf8"), `parsed cartola file ${json}`).cartolas) {
+    if (only && !only.has(e.source_file)) continue;
+    if (e.parse_status !== "ok" || e.account_number == null) {
+      out.unreadable.push({ document: e.source_file, error: e.parse_error ?? `PDF ${e.parse_status}` });
+      continue;
+    }
+    out.byNumber.set(e.account_number, [...(out.byNumber.get(e.account_number) ?? []), foreignStatementFromPdfEntry(e)]);
+  }
   return out;
 }
 

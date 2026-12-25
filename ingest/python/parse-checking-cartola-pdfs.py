@@ -19,6 +19,9 @@ its stored reading: its PDF is not read again while its bytes are the ones read
 reading among them is still kept); `--reparse=a.pdf` (repeatable) reads a PDF again whatever is
 stored — a new cartola a parser misread, after the parser fix (a re-read that fails keeps the
 stored reading).
+
+`--foreign`: the foreign-currency account's cartolas instead (`foreign_checking_cartola.py`), from
+`cfraser/cartolas-cuenta-corriente-me/` into cfraser/foreign-checking-cartolas-from-pdf.json.
 """
 
 from __future__ import annotations
@@ -40,8 +43,11 @@ CFRASER_DIR = REPO_ROOT / "cfraser"
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from cartola_layout import (
+    ROW_Y_TOLERANCE,
+    CartolaColumnError,
     CartolaRowDateError,
     PdfCartolaRowDates,
+    PdfWord,
     cartola_reparse_names,
     merge_cartola_entries,
     parse_checking_summary_totals,
@@ -49,10 +55,12 @@ from cartola_layout import (
     reconcile_cartola_movements,
     stored_cartola_entries,
     unknown_reparse_names,
+    word_mid_y,
     write_cartola_json,
 )
 from cartola_pdf_kind import account_digits, peek_cartola_pdf_account
 from cartola_text import cartola_text
+from foreign_checking_cartola import parse_foreign_cartola
 from pdf_files import pdf_files
 from statement_values import parse_clp_amount, parse_dd_mm_yy_to_iso
 
@@ -67,11 +75,12 @@ RE_SALDO_ROW = re.compile(
 )
 
 
-def resolve_pdfs_dir() -> Path:
-    env = os.environ.get("CFRASER_CHECKING_CARTOLA_PDFS_DIR", "").strip()
+def resolve_pdfs_dir(foreign: bool = False) -> Path:
+    name = "CFRASER_FOREIGN_CHECKING_CARTOLA_PDFS_DIR" if foreign else "CFRASER_CHECKING_CARTOLA_PDFS_DIR"
+    env = os.environ.get(name, "").strip()
     if env:
         return Path(env).resolve()
-    return CFRASER_DIR / "cartolas-cuenta-corriente"
+    return CFRASER_DIR / ("cartolas-cuenta-corriente-me" if foreign else "cartolas-cuenta-corriente")
 
 
 def period_month_from_hasta(hasta_iso: str) -> str:
@@ -165,18 +174,9 @@ class ParsedCartola:
     extractor: str = ""
 
 
-class CartolaColumnError(ValueError):
-    """A DETALLE DE MOVIMIENTOS row whose cells cannot be placed in the header's columns."""
-
-
-# One word as the PDF places it: (x0, y0, x1, y1, text), in points (PyMuPDF's `get_text("words")`).
-PdfWord = Tuple[float, float, float, float, str]
-
 RE_ROW_DATE_WORD = re.compile(r"\d{2}/\d{2}")
 # The 2018–2021 PDFs print a row's date and branch as one word («02/01» glued to the branch name).
 RE_GLUED_DATE_WORD = re.compile(r"(\d{2}/\d{2})(\S+)")
-# Words of a line within this many points of the date word's vertical centre are on its row.
-ROW_Y_TOLERANCE = 2.0
 
 
 @dataclass(frozen=True)
@@ -216,10 +216,6 @@ def import_fitz():
     return fitz
 
 
-def _word_mid_y(w: PdfWord) -> float:
-    return (w[1] + w[3]) / 2
-
-
 def _table_header(words: List[PdfWord]) -> Optional[Tuple[PdfWord, PdfWord]]:
     """The SUCURSAL and DESCRIPCION labels of the table header (one line; the page head also prints
     «SUCURSAL:» above the account, on a line of its own)."""
@@ -227,7 +223,7 @@ def _table_header(words: List[PdfWord]) -> Optional[Tuple[PdfWord, PdfWord]]:
         if suc[4] != "SUCURSAL":
             continue
         for desc in words:
-            if desc[4] == "DESCRIPCION" and abs(_word_mid_y(desc) - _word_mid_y(suc)) <= ROW_Y_TOLERANCE:
+            if desc[4] == "DESCRIPCION" and abs(word_mid_y(desc) - word_mid_y(suc)) <= ROW_Y_TOLERANCE:
                 return suc, desc
     return None
 
@@ -253,9 +249,9 @@ class HeaderColumns(NamedTuple):
 
 
 def _header_columns(words: List[PdfWord], desc: PdfWord, source_file: str, page_no: int) -> HeaderColumns:
-    y = _word_mid_y(desc)
+    y = word_mid_y(desc)
     near = sorted(
-        (w for w in words if abs(_word_mid_y(w) - y) <= HEADER_LABEL_Y_TOLERANCE and w[0] > desc[2]), key=lambda w: w[0]
+        (w for w in words if abs(word_mid_y(w) - y) <= HEADER_LABEL_Y_TOLERANCE and w[0] > desc[2]), key=lambda w: w[0]
     )
 
     def label(name: str, *spellings: str) -> float:
@@ -344,7 +340,7 @@ def checking_table_rows(pages: List[List[PdfWord]], source_file: str) -> List[Ta
     """
     rows: List[TableRow] = []
     for page_no, words in enumerate(pages, start=1):
-        ordered = sorted(_split_glued_dates(words), key=lambda w: (round(_word_mid_y(w)), w[0]))
+        ordered = sorted(_split_glued_dates(words), key=lambda w: (round(word_mid_y(w)), w[0]))
         header = _table_header(ordered)
         if header is None:
             if any(w[4].upper() == "DETALLE" for w in ordered):
@@ -355,20 +351,20 @@ def checking_table_rows(pages: List[List[PdfWord]], source_file: str) -> List[Ta
             continue
         suc, desc = header
         columns = _header_columns(ordered, desc, source_file, page_no)
-        header_y = _word_mid_y(suc)
+        header_y = word_mid_y(suc)
         end_y = None
         for i, w in enumerate(ordered):
-            if _word_mid_y(w) > header_y + ROW_Y_TOLERANCE and _is_table_end(ordered, i):
-                end_y = _word_mid_y(w)
+            if word_mid_y(w) > header_y + ROW_Y_TOLERANCE and _is_table_end(ordered, i):
+                end_y = word_mid_y(w)
                 break
         for w in ordered:
-            y = _word_mid_y(w)
+            y = word_mid_y(w)
             if y <= header_y + ROW_Y_TOLERANCE or (end_y is not None and y >= end_y - ROW_Y_TOLERANCE):
                 continue
             if not RE_ROW_DATE_WORD.fullmatch(w[4]) or w[2] > suc[0]:
                 continue
             cells = sorted(
-                (o for o in ordered if o is not w and abs(_word_mid_y(o) - y) <= ROW_Y_TOLERANCE and o[0] >= w[2]),
+                (o for o in ordered if o is not w and abs(word_mid_y(o) - y) <= ROW_Y_TOLERANCE and o[0] >= w[2]),
                 key=lambda o: o[0],
             )
             branch = [o[4] for o in cells if o[0] < suc[2]]
@@ -637,6 +633,29 @@ def parse_pdf_file(pdf_path: Path) -> ParsedCartola:
     )
 
 
+def parse_foreign_pdf_file(pdf_path: Path) -> dict:
+    """A cartola of the foreign-currency account («CUENTA CORRIENTE ME»), as its JSON entry."""
+    text = extract_pdf_text_pdftotext(pdf_path)
+    if not text or not is_readable_cartola_text(text):
+        return {
+            **parse_foreign_cartola("", [], pdf_path.name),
+            "parse_status": "unreadable",
+            "parse_error": "no readable cartola text (pdftotext); a scan or an encrypted PDF is not read",
+        }
+    return parse_foreign_cartola(text, read_pdf_words(pdf_path), pdf_path.name)
+
+
+def parse_peso_pdf_file(pdf_path: Path) -> dict:
+    return {**cartola_to_dict(parse_pdf_file(pdf_path)), "account_number": account_digits(peek_cartola_pdf_account(pdf_path)) or None}
+
+
+def cartola_summary_line(c: dict, foreign: bool) -> str:
+    """What the run prints of a cartola it read."""
+    if foreign:
+        return f"to {c['period_to']} ({sum(len(d['movements']) for d in c['days'])} movements)"
+    return f"{c['period_month']} [{c['extractor']}] ({len(c['movements'])} movements, saldo final {c['saldo_final_clp']})"
+
+
 def cartola_to_dict(c: ParsedCartola) -> dict:
     d = asdict(c)
     d["movements"] = [asdict(m) for m in c.movements]
@@ -653,9 +672,10 @@ def parse_only_basenames(argv: list[str]) -> set[str] | None:
 
 def main() -> int:
     only = parse_only_basenames(sys.argv)
-    pdfs_dir = resolve_pdfs_dir()
+    foreign = "--foreign" in sys.argv
+    pdfs_dir = resolve_pdfs_dir(foreign)
     reparse = cartola_reparse_names(sys.argv)
-    json_path = CFRASER_DIR / "checking-cartolas-from-pdf.json"
+    json_path = CFRASER_DIR / ("foreign-checking-cartolas-from-pdf.json" if foreign else "checking-cartolas-from-pdf.json")
     if not pdfs_dir.is_dir():
         print(f"No PDF directory: {pdfs_dir}", file=sys.stderr)
         return 1
@@ -679,7 +699,7 @@ def main() -> int:
     stored = stored_cartola_entries(json_path)
     try:
         entries, parsed, refused = read_cartolas(
-            pdfs, stored, lambda pdf: {**cartola_to_dict(parse_pdf_file(pdf)), "account_number": account_digits(peek_cartola_pdf_account(pdf)) or None}, reparse=reparse
+            pdfs, stored, parse_foreign_pdf_file if foreign else parse_peso_pdf_file, reparse=reparse
         )
     except PdfDependencyError as e:
         print(str(e), file=sys.stderr)
@@ -690,10 +710,7 @@ def main() -> int:
             errors += 1
             print(f"  {c['source_file']}: {c['parse_status']} — {c['parse_error']}", file=sys.stderr)
         else:
-            print(
-                f"  {c['source_file']}: {c['period_month']} [{c['extractor']}] "
-                f"({len(c['movements'])} movements, saldo final {c['saldo_final_clp']})"
-            )
+            print(f"  {c['source_file']}: {cartola_summary_line(c, foreign)}")
     for c in refused:
         print(
             f"  {c['source_file']}: --reparse read {c['parse_status']} — {c['parse_error']}; its stored reading stays",
