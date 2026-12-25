@@ -616,7 +616,7 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
     });
   }
 
-  const bank = ownTraspasoEvidence(ctx.outs, ctx.ins, ctx.kindSlugFor);
+  const bank = ownTraspasoEvidence(ctx.outs, ctx.ins, ctx.kindSlugFor, (l, side) => ctx.counterparts().statedBy(counterpartLeg(l, side)));
   const printed = bank.pairs.filter((p) => pairingWindow(ctx, p.out, p.in) != null);
   const printedPairs = new Set(printed.map((p) => `${p.out.id}|${p.in.id}`));
   const ranked: RawPair[] = [...printed.map((p) => ({ ...p, gap: 0, monthPrecision: false })), ...pairs];

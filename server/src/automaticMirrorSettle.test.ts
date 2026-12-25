@@ -127,7 +127,14 @@ describe("settleAutomaticMirrorPairs", () => {
     expect(mine(a).map((c) => [c.confidence, c.bank_prints_apart, c.own_traspaso])).toEqual([["ambiguous", true, false]]);
   }));
 
-  it("two equal traspasos of one day wait", inRollback((a) => {
+  it("two equal traspasos of one day are two pairs, in the order each statement lists them", inRollback((a) => {
+    cartola(a.corriente, [OUT(), OUT()]);
+    cartola(a.vista, [IN(), IN()]);
+    const [outs, ins] = [idsOf(a.corriente), idsOf(a.vista)];
+    expect(settleAutomaticMirrorPairs().converted.map((c) => [c.out_movement_id, c.in_movement_id])).toEqual([[outs[0], ins[0]], [outs[1], ins[1]]]);
+  }));
+
+  it("two equal traspasos of one day that their document numbers tell apart wait", inRollback((a) => {
     cartola(a.corriente, [mv("1807-02-10", -AMOUNT, TO_VISTA, "1"), mv("1807-02-10", -AMOUNT, TO_VISTA, "2")]);
     cartola(a.vista, [mv("1807-02-10", AMOUNT, FROM_CORRIENTE, "1"), mv("1807-02-10", AMOUNT, FROM_CORRIENTE, "2")]);
     settleAutomaticMirrorPairs();
