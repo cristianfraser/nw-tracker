@@ -58,6 +58,7 @@ const ROW_ID_REFERENCES: Record<string, string> = {
   santander_synthetic_cc_payment_transfers: "the transfer a payment receipt wrote",
   transfer_notice_movements: "the movement a transfer mail wrote",
   pension_manager_transfer_matches: "the two sides of a pension transfer the matcher made, to judge it again (structured state of that row, migration 550)",
+  pension_arrival_openings: "an opening balance that is an arrival from an earlier manager, to judge it again (structured state of that row, migration 565)",
   automatic_mirror_rules: "the rule that paired an automatic transfer (structured state of that row, migration 525)",
   movement_mirror_merge_links: "the deposit link a converted pair replaced, for its undo (structured state of that row, migration 525)",
 };

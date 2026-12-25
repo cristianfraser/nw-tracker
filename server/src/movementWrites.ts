@@ -397,17 +397,23 @@ export function promoteSingleLegToTransfer(
     occurredOn: string | null;
     /** The transfer's flow kind; absent, the row keeps its own. */
     flowKind?: string | null;
+    /** What left the first account, in the row's currency, when it is not what the row says arrived. */
+    amount?: number;
+    /** The to-leg's units, when both sides move units. */
+    counterUnitsDelta?: number;
   },
   dbHandle: Database = db
 ): boolean {
+  const { currency } = (dbHandle.prepare(`SELECT currency FROM movements WHERE id = ?`).get(movementId) as { currency: string } | undefined) ?? {};
+  if (currency === undefined) return false;
   const changes = dbHandle
     .prepare(
       `UPDATE movements
-       SET account_id = NULL, from_account_id = ?, to_account_id = ?, amount_minor = ABS(amount_minor), note = ?, units_delta = ?,
-           occurred_on = COALESCE(?, occurred_on), flow_kind = CASE WHEN ? THEN ? ELSE flow_kind END
+       SET account_id = NULL, from_account_id = ?, to_account_id = ?, amount_minor = COALESCE(?, ABS(amount_minor)), note = ?, units_delta = ?,
+           counter_units_delta = COALESCE(?, counter_units_delta), occurred_on = COALESCE(?, occurred_on), flow_kind = CASE WHEN ? THEN ? ELSE flow_kind END
        WHERE id = ? AND from_account_id IS NULL AND to_account_id IS NULL`
     )
-    .run(row.fromAccountId, row.toAccountId, row.note, row.unitsDelta, row.occurredOn, row.flowKind !== undefined ? 1 : 0, row.flowKind ?? null, movementId).changes;
+    .run(row.fromAccountId, row.toAccountId, row.amount === undefined ? null : toMinorIn(row.amount, currency), row.note, row.unitsDelta, row.counterUnitsDelta ?? null, row.occurredOn, row.flowKind !== undefined ? 1 : 0, row.flowKind ?? null, movementId).changes;
   return changes === 1;
 }
 

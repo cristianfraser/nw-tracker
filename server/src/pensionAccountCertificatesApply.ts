@@ -15,7 +15,7 @@ import { assertFundSeriesClp } from "./fundUnitDaily.js";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { ensureAfpAccount, findAfpAccountId, listAfpFundAccounts } from "./afpAccounts.js";
 import { backfillAfpDisplay, fetchMissingAfpYears } from "./afpUnoOfficialSync.js";
-import { afpDisplaySeriesKey } from "./afpUnoSeries.js";
+import { afpDisplaySeriesKey, type AfpFund } from "./afpUnoSeries.js";
 import { noteSavepointRolledBack } from "./cacheRegistry.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 
@@ -37,12 +37,15 @@ import {
   type ShapedLedgerRow,
 } from "./pensionLedgerShape.js";
 import {
+  claimArrivalOpenings,
   isOpenPensionSide,
+  isSide,
   openTransferCuotas,
   planPensionMoves,
   recordArrivalStatements,
   reportOpenPensionTransfers,
   settlePensionManagerTransfers,
+  unitsNotLeft,
   writePensionMoves,
   type PlannedMove,
 } from "./pensionManagerTransfers.js";
@@ -68,9 +71,8 @@ import { UnpublishedFundError, upsertSpAfpFundUnits, type SpAfpFundUnitRow } fro
  * side, and /panel/mirror-pairs joins the two.
  *
  * The first certificates create the account (`afpAccounts.ts`) and are asked for in full. What the account
- * held before them is one **opening** row (`pension_opening_movements`): what arrived from the earlier
- * manager as the certificate prints it, or, with no arrival on it, the stated balance less
- * every row on file, on the day before the first one, at that day's price. The latter is derived once, while the
+ * held before them, with no arrival on them, is one **opening** row (`pension_opening_movements`): the stated balance less
+ * every row on file, on the day before the first one, at that day's price. It is derived once, while the
  * ledger holds nothing older than the certificate and no read has agreed with it yet; after that a total
  * that differs is a problem, as for any ledger. It is an `opening_balance`, as a broker's cash held before
  * its first document is: capital of its day, no income and no listed movement. An earlier certificate that
@@ -84,6 +86,7 @@ import { UnpublishedFundError, upsertSpAfpFundUnits, type SpAfpFundUnitRow } fro
  */
 const BALANCE_TOLERANCE = 0.00005;
 
+const NO_EARLIER_MANAGER = "no account on file could have sent it: counted as an opening balance";
 const OTHER_SIDE_UNKNOWN = "the other fund manager's side is not on file, or more than one could be it";
 
 export type PensionLedgerRow = { id: number; occurred_on: string; amount: number; units_delta: number };
@@ -273,7 +276,7 @@ export function planPensionCertificates(
   const openingCuotas = openingRow?.units_delta ?? 0;
   const pendingCount = out.filter((r) => r.state === "pending").length;
   const movedCuotas = (states: readonly PlannedMove["state"][]) => sumCuotas(moves.filter((m) => states.includes(m.state)));
-  const arrival = moves.find((m) => m.state === "opening");
+  const arrives = moves.some((m) => m.state === "open" && m.direction === "in");
 
   let opening: PensionOpening | null = openingRow && { occurred_on: openingRow.occurred_on, pesos: openingRow.amount, cuotas: openingRow.units_delta };
   const openAt = (day: string, cuotas: number): PensionOpening | null => {
@@ -290,9 +293,7 @@ export function planPensionCertificates(
     }
     return { occurred_on: day, pesos: roundToCurrency(held * price.unit_value, HOME_CURRENCY), cuotas: held };
   };
-  if (arrival) {
-    opening = { occurred_on: arrival.side.occurred_on, pesos: arrival.pesos, cuotas: arrival.cuotas };
-  } else if (openingRow) {
+  if (openingRow) {
     // The opening already counts a row an earlier certificate brings: the ones older than it, and, when a
     // later read is in, every one that read did not list.
     const within = fresh.filter((r) => on.superseded || r.occurred_on! <= openingRow.occurred_on);
@@ -300,7 +301,7 @@ export function planPensionCertificates(
       const dayBefore = chileCalendarAddDays(windowStart!, -1);
       opening = openAt(dayBefore < openingRow.occurred_on ? dayBefore : openingRow.occurred_on, openingCuotas - sumCuotas(within));
     }
-  } else if (!on.superseded && !on.openingSettled && (windowStart != null || pendingCount === 0)) {
+  } else if (!arrives && !on.superseded && !on.openingSettled && (windowStart != null || pendingCount === 0)) {
     const start = [windowStart, ...moves.map((m) => m.side.occurred_on)].filter((d) => d != null).sort()[0] ?? `${payload.movements.from_period}-01`;
     if (!ledger.some((l) => l.occurred_on < start)) {
       const listed = payload.movements.rows.reduce((t, r) => t + signedCuotas(r), 0) + movedCuotas(["present", "new", "open"]) + sumCuotas(on.pendingMoves ?? []);
@@ -317,7 +318,6 @@ export function planPensionCertificates(
     problems.push(`the ledger would hold ${ledgerAfter.toFixed(4)} cuotas${waiting}; the fund manager states ${payload.balance.cuotas.toFixed(4)}`);
   }
   for (const m of moves) {
-    if (m.state === "opening") continue;
     out.push({
       period: m.side.period,
       kind: m.kind,
@@ -419,6 +419,14 @@ function otherManagersPrices(manager: string, fund: string, fromDay: string): Fu
   return (valor, from, before) => (byPrice.get(cents(valor)) ?? []).some((d) => d >= from && d < before);
 }
 
+/** Whether the units a read of `readDay` states have left since: an older document does not reopen the series that ended with them. */
+function leftSince(f: AfpFund, readDay: string): boolean {
+  const id = findAfpAccountId(f);
+  if (id === null || loadPensionLedger(id).length === 0 || Math.abs(unitsNotLeft(id)) >= CUOTA_TOLERANCE) return false;
+  const end = db.prepare(`SELECT MAX(day) FROM fund_unit_daily WHERE series_key = ?`).pluck().get(afpDisplaySeriesKey(f.afp, f.fund)) as string | null;
+  return end !== null && readDay <= end;
+}
+
 type FundPlan = { fund: string; accountId: number; openingId: number | null; plan: PensionPlan; moves: PlannedMove[]; earlier: number };
 
 const NO_PROBLEM_READ = `SELECT 1 FROM pension_account_reads WHERE account_id = ? AND problems_json = '[]'`;
@@ -430,11 +438,12 @@ function applyCertificates(
 ): PensionAccountCertificatesApplyDetails {
   const { manager } = payload;
   const stated = new Map(payload.holdings.map((h) => [h.fund, h]));
+  const readDay = chileWallClockAt(new Date(payload.read_at)).ymd;
   const heldCuotas = (fund: string) => stated.get(fund)?.cuotas ?? 0;
   upsertSpAfpFundUnits(prices, { dryRun: false });
   const seriesOf = new Map<string, PensionSeriesRow[]>();
   for (const { fund } of payload.movements) {
-    backfillAfpDisplay({ afp: manager, fund }, heldCuotas(fund) > 0, chileCalendarTodayYmd());
+    backfillAfpDisplay({ afp: manager, fund }, heldCuotas(fund) > 0 && !leftSince({ afp: manager, fund }, readDay), chileCalendarTodayYmd());
     const series = loadSeries(afpDisplaySeriesKey(manager, fund));
     if (heldCuotas(fund) > 0 && series.length === 0) {
       throw unpricedFund(manager, fund, "the Superintendencia de Pensiones' file of that fund has no value of this manager");
@@ -442,7 +451,7 @@ function applyCertificates(
     seriesOf.set(fund, series);
   }
 
-  const firstRead = !listAfpFundAccounts().some((a) => a.afp === manager && loadPensionLedger(a.accountId).length > 0);
+  const ownLedgers = listAfpFundAccounts().filter((a) => a.afp === manager).flatMap((a) => loadPensionLedger(a.accountId));
   const read = readCertificates(
     manager,
     payload.movements.map((m) => ({
@@ -451,7 +460,7 @@ function applyCertificates(
       series: seriesOf.get(m.fund)!,
       isAnotherManagersPrice: otherManagersPrices(manager, m.fund, firstPriceDay(m)),
     })),
-    firstRead
+    (day) => ownLedgers.some((l) => l.occurred_on < day)
   );
 
   // A fund only an earlier manager held is on the certificates and in no account of this one.
@@ -467,14 +476,15 @@ function applyCertificates(
     if (id === undefined) throw new Error(`pension: no account of ${fundName(manager, fund)}`);
     return id;
   };
-  const moves = planPensionMoves(manager, read, accountOf, pensionOpening);
+  claimArrivalOpenings(read.arrivals, accountOf);
+  const moves = planPensionMoves(manager, read, accountOf);
 
   const problems = [...read.problems];
   const plans: FundPlan[] = [];
   for (const m of payload.movements) {
     const accountId = accounts.get(m.fund);
     if (accountId === undefined) continue;
-    const openingId = pensionOpening(accountId)?.id ?? null;
+    const openingId = pensionOpeningId(accountId);
     const ledger = loadPensionLedger(accountId);
     const fundMoves = moves.get(m.fund) ?? [];
     const pendingMoves = read.pendingMoves.filter((p) => p.fund === m.fund);
@@ -497,7 +507,6 @@ function applyCertificates(
 
   // The app's value is read with the rows written, then they are taken back if anything disagrees (a dry
   // run is the ingest receiver's rollback).
-  const readDay = chileWallClockAt(new Date(payload.read_at)).ymd;
   const checks = new Map<string, PensionValueCheck>();
   let written: { inserted: number; perFund: Map<string, number> } | null = null;
   try {
@@ -513,19 +522,23 @@ function applyCertificates(
       }
       recordArrivalStatements(read, accountOf);
       const transfers = writePensionMoves(moves, accountOf);
-      const matched = settlePensionManagerTransfers();
+      const settled = settlePensionManagerTransfers();
       for (const p of plans) {
         for (const r of p.plan.rows.filter((x) => x.state === "new" && isMoveRow(x))) {
           const move = p.moves.find((m) => m.state === "new" && m.side.occurred_on === r.occurred_on && m.cuotas === r.cuotas);
           if (move?.state !== "new") throw new Error(`pension: the ${r.kind} of ${r.occurred_on} has no planned transfer`);
           r.movement_id = transfers.get(move.transfer) ?? null;
         }
-        // What the settle made of each side: a transfer now, or one it withdrew.
+        // What the settle made of each side: a transfer or an opening now, or one it withdrew.
         for (const r of p.plan.rows.filter((x) => x.kind === "manager_transfer")) {
           const direction = r.cuotas > 0 ? "in" : "out";
-          const now = matched.find((t) => t[direction].account_id === p.accountId && t[direction].occurred_on === r.occurred_on);
+          const side = { occurred_on: r.occurred_on!, cuotas: Math.abs(r.cuotas) };
+          const isRow = (s: Parameters<typeof isSide>[0]) => isSide(s, p.accountId, side);
+          const now = settled.transfers.find((t) => isRow(t[direction]));
+          const opened = direction === "in" ? settled.openings.find((o) => isRow(o.in)) : undefined;
           if (now) Object.assign(r, { state: "new", movement_id: now.movement_id, detail: null });
-          else if (isOpenPensionSide(p.accountId, direction, r.occurred_on!)) Object.assign(r, { state: "open", movement_id: null, detail: OTHER_SIDE_UNKNOWN });
+          else if (opened) Object.assign(r, { state: "new", movement_id: opened.movement_id, detail: NO_EARLIER_MANAGER });
+          else if (isOpenPensionSide(p.accountId, direction, side)) Object.assign(r, { state: "open", movement_id: null, detail: OTHER_SIDE_UNKNOWN });
         }
         p.plan.ledger_cuotas_after = round4(loadPensionLedger(p.accountId).reduce((t, l) => t + l.units_delta, 0));
         const holding = stated.get(p.fund);
@@ -539,7 +552,7 @@ function applyCertificates(
         problems.push(...value.problems);
       }
       if (problems.length > 0) throw new PlanDisagrees();
-      const inserted = [...perFund.values()].reduce((t, n) => t + n, 0) + transfers.size + matched.length;
+      const inserted = [...perFund.values()].reduce((t, n) => t + n, 0) + transfers.size + settled.transfers.length + settled.openings.length;
       written = { inserted, perFund };
     })();
   } catch (err) {
@@ -611,13 +624,8 @@ function insertPensionRow(accountId: number, r: PensionExpectedRow): number {
 }
 
 /** The account's opening row (`pension_opening_movements`), or null when it has none. */
-function pensionOpening(accountId: number): { id: number; occurred_on: string; cuotas: number } | null {
-  const row = db
-    .prepare(
-      `SELECT m.id, m.occurred_on, m.units_delta AS cuotas FROM pension_opening_movements o JOIN movements m ON m.id = o.movement_id WHERE o.account_id = ?`
-    )
-    .get(accountId) as { id: number; occurred_on: string; cuotas: number } | undefined;
-  return row ?? null;
+function pensionOpeningId(accountId: number): number | null {
+  return (db.prepare(`SELECT movement_id FROM pension_opening_movements WHERE account_id = ?`).pluck().get(accountId) as number | undefined) ?? null;
 }
 
 /** Makes the opening row the wanted one; one already right keeps its id. Returns how many rows it wrote. */

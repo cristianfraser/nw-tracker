@@ -113,9 +113,15 @@ paths:
 - **A fund switch is one transfer with both cuota counts** (`afp_fund_switch`). The sending fund's series ends on its
   sale price's day, so money in transit keeps exactly the pesos that left.
 - **A change of manager is the same transfer**, matched one to one within 30 days: by the cuotas and seller's price the
-  new manager's certificate states, or by equal pesos, never because each side is the only one open. Real sides
+  new manager's certificate states, or, only when it states none, by equal pesos, never because each side is the only
+  one open. Real sides
   differ by up to 2 %, so without that certificate most wait. An unmatched side writes no movement: it waits in
   `pension_open_transfers`, which every balance check must count.
+- **Two arrivals or departures of one account and day are two sides, told apart by their cuotas** (a balance in two
+  funds may reach one; none seen yet); two alike fail the read.
+- **An arrival is an opening balance only when no other manager's account held units before its day**
+  (`pension_arrival_openings`), and it stays a candidate: decided in the settle from what is on file, never in the read,
+  or the order of the documents would show.
 - **A transfer the matcher made is judged again on every read** (`pension_manager_transfer_matches`) and goes back to two
   waiting sides when another side fits it by either proof, so the order of the documents does not matter. One a person
   entered, or filed something on, stays.
