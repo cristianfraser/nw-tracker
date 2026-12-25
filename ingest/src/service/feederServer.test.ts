@@ -1,6 +1,6 @@
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { IngestRunCompletion, IngestRunKind, MailDueAnswer } from "nw-tracker-contracts";
+import { SOURCE_IDS, type IngestRunCompletion, type IngestRunKind, type MailDueAnswer, type SourceSwitches } from "nw-tracker-contracts";
 import { createFeederServer, reportWithRetry, type FeederDeps } from "./feederServer.js";
 
 const DONE: IngestRunCompletion = {
@@ -39,6 +39,7 @@ async function start(over: Partial<FeederDeps> = {}) {
     report: async (runId, completion) => void reports.push({ runId, completion }),
     santanderState: () => DONE.santander_state,
     liderState: () => DONE.lider_state!,
+    sourceSwitches: () => ({}),
     log: () => {},
     ...over,
   });
@@ -80,6 +81,14 @@ describe("feeder server", () => {
     expect(s.feeder.current()).toBeNull();
     expect(s.reports).toEqual([]);
     expect((await s.post({ run_id: 10, kind: "hourly", reason: ":30 slot", santander_fetch: null })).status).toBe(202);
+  });
+
+  it("states the switches in the report of a run that could not start", async () => {
+    const source_switches = Object.fromEntries(SOURCE_IDS.map((s) => [s, s === "mail"])) as SourceSwitches;
+    const s = await start({ run: () => Promise.reject(new Error("runner crashed")), sourceSwitches: () => ({ source_switches }) });
+    expect((await s.post({ run_id: 11, kind: "hourly", reason: ":30 slot", santander_fetch: null })).status).toBe(202);
+    await s.feeder.idle();
+    expect(s.reports).toEqual([{ runId: 11, completion: expect.objectContaining({ exit_code: 127, source_switches }) }]);
   });
 
   it("never runs a run id twice: a repeated request is answered, not run again", async () => {

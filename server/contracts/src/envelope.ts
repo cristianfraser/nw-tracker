@@ -134,6 +134,7 @@ export const INGEST_ERROR_CODES = [
   "invalid_job_request",
   /** `POST /api/ingest/errors`: a body that is not a service error (`requests/ingestErrors.ts`). */
   "invalid_service_error",
+  "invalid_source_switches",
   /** `POST /api/ingest/server-outages`: a gap that is not a valid outage (`requests/serverOutages.ts`). */
   "invalid_server_outage",
 ] as const;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { INGEST_API_PATH } from "./envelope.js";
 
 /**
  * The sources an installation switches on or off in `npm run setup` (ingest's `cfraser/setup.json`),
@@ -10,10 +11,17 @@ export type SourceId = (typeof SOURCE_IDS)[number];
 const sourceIdSchema = z.enum(SOURCE_IDS);
 
 /**
- * Every source's switch as a run report states it (`source_switches`): true only for a source the
- * person answered yes to. An installation with no setup file sends none.
+ * Every source's switch as ingest reports it (`source_switches`): true only for a source the person
+ * answered yes to. An installation with no setup file leaves it out, and every source of it is on.
  */
 export const sourceSwitchesSchema = z.record(sourceIdSchema, z.boolean());
 export type SourceSwitches = z.infer<typeof sourceSwitchesSchema>;
+
+/** What the ingest service sends when it starts: the switches, before any run states them. */
+export const sourceSwitchesReportSchema = z.object({ source_switches: sourceSwitchesSchema.optional() }).strict();
+export type SourceSwitchesReport = z.infer<typeof sourceSwitchesReportSchema>;
+
+/** Where the service reports them (`POST`). */
+export const INGEST_SOURCE_SWITCHES_API_PATH = `${INGEST_API_PATH}/source-switches`;
 
 export { sourceIdSchema };

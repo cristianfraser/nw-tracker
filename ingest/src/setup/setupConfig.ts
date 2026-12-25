@@ -117,6 +117,12 @@ export function sourceSwitches(): Record<SourceId, boolean> | null {
   return Object.fromEntries(SOURCE_IDS.map((source) => [source, config.sources[source]?.enabled === true])) as Record<SourceId, boolean>;
 }
 
+/** The switches as every report to the server carries them: left out where the wizard never ran. */
+export function reportedSourceSwitches(): { source_switches?: Record<SourceId, boolean> } {
+  const source_switches = sourceSwitches();
+  return source_switches === null ? {} : { source_switches };
+}
+
 /** Why a source's steps are left out, or null when they run (see the header for what absent means). */
 export function sourceSwitchedOff(source: SourceId): string | null {
   const config = loadSetupConfig();

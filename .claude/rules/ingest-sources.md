@@ -546,15 +546,19 @@ paths:
   (`mailDocumentRut`, `metlifeReceiptCardLast4`), and only once a document that needs it has arrived.
 - **A switched-off step is a skip whose outcome says `skipped`**, with `ok` true and an empty result so the gates find
   nothing. Code that records a bank read from `ok` must look at `skipped` first: no session was opened.
-- **The server knows the switches only from run reports** (`source_switches`, stored whole in the `source_switches`
-  table, `server/src/sourceSwitches.ts`); it never reads the file, and no rows means every source is on. A report
-  without the field clears the table, so a feeder that stops sending it switches everything back on.
-  - A change in the wizard reaches the server with the next run's report. Until then it may still ask for the read,
-    which ingest leaves out either way.
+- **The server knows the switches only from what ingest states** (`source_switches`, stored whole in the table of that
+  name, `server/src/sourceSwitches.ts`): when the service starts and in every run report. It never reads the file. A
+  statement without the field is an installation with no `setup.json`, stored as every source on, so a feeder that
+  stops sending it switches everything back on.
+  - **No rows means nothing was stated yet, never «every source on»**: the first market sync of a new installation can
+    run before the statement arrives.
+  - A change in the wizard reaches the server with the next statement. Until then it may still ask for the read, which
+    ingest leaves out either way.
   - The polls themselves are always scheduled: they carry the work no switch covers, and the report.
   - A step left out by a switch is a skip that names its `source`. Only such a skip settles a failed step without a
     pass (`resolveSwitchedOffIngestUnits`): any other skip still resolves nothing.
-  - A server-side check or read that needs a source's sign-in asks `sourceSwitchedOff` before it runs or raises.
+  - A read that signs in from the server itself asks `sourceStatedOn`; a check, or a read asked of ingest, asks
+    `sourceSwitchedOff`.
 - **The AFC's site is signed in to with its own clave or with ClaveÚnica**, as `"login"` in `afc-fetch.json` says
   (`afcLoginMethod`; absent means its own clave). The clave is that method's Keychain item. Nothing else signs in with
   ClaveÚnica.

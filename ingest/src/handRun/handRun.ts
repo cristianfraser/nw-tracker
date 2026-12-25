@@ -21,7 +21,7 @@ import path from "node:path";
 import type { IngestHandRunReport } from "nw-tracker-contracts";
 import { ALL_ATOMS, atomSwitchedOff, type Atom } from "../runner/atoms.js";
 import { runStepRecord } from "../runner/steps.js";
-import { sourceSwitches } from "../setup/setupConfig.js";
+import { reportedSourceSwitches } from "../setup/setupConfig.js";
 import { readStepResult } from "../stepResult.js";
 
 /** Runs a command whose source is switched off, for this one run. */
@@ -61,7 +61,6 @@ export function handRunReport(run: {
   /** The step's result file; null when the command was left out. */
   resultFile: string | null;
 }): IngestHandRunReport {
-  const switches = sourceSwitches();
   const seconds = Math.max(0, Math.round((run.finishedAt.getTime() - run.startedAt.getTime()) / 1000));
   return {
     command: run.script,
@@ -70,7 +69,7 @@ export function handRunReport(run: {
     exit_code: run.exitCode,
     dry_run: run.dryRun,
     steps: run.resultFile === null ? [] : [runStepRecord(run.script, run.exitCode === 0, seconds, readStepResult(run.resultFile))],
-    ...(switches === null ? {} : { source_switches: switches }),
+    ...reportedSourceSwitches(),
   };
 }
 

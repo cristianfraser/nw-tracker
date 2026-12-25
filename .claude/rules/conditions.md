@@ -102,7 +102,7 @@ paths:
 - **A dry run raises and resolves nothing.**
 - **A source the installation switched off raises nothing and its open keys end** (`sourceSwitches.ts`): `bank-login:`
   of that bank, a unit's key whose failed steps are now left out by the switch, `sync:fintual`. The switches come from
-  run reports only (ingest-sources.md, «Setup and the source switches»).
+  ingest only (ingest-sources.md, «Setup and the source switches»).
 
 ## Errors, scheduler and jobs
 
