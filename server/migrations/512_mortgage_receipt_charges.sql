@@ -40,6 +40,10 @@ CREATE TABLE mortgage_lender_readings (
   UNIQUE (lender, credit_number, read_at)
 );
 
+-- 1 where the app worked the balance out (from the next or the previous one and the capital paid): the
+-- lender's own takes its place when it states it (loanPaymentBalanceSource.ts).
+ALTER TABLE loan_payments ADD COLUMN balance_derived INTEGER NOT NULL DEFAULT 0 CHECK (balance_derived IN (0, 1));
+
 -- Which loan a lender's credit is, for a loan created by hand: written once the lender's own figures
 -- close on the loan's ledger. An imported loan is named by its `lender_pattern` role instead.
 CREATE TABLE loan_lender_credits (

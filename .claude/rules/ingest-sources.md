@@ -566,7 +566,8 @@ paths:
   - **A cuota on file is only cross-checked**, one logged by hand too: any difference is a conflict and nothing is
     written, the quote included. The same day and pesos make it the same cuota, whatever number the person gave it.
   - Only the balance after the last paid cuota is stated. Missing cuotas are written when the ledger's balance before
-    them, less the lender's principal, arrives at it; otherwise nothing is.
+    them, less the lender's principal, arrives at it; otherwise nothing is. A balance the app worked out is marked
+    `loan_payments.balance_derived` (a writer of one calls `markBalanceDerived`), and the lender's replaces it.
   - **A reading no loan takes is stored and waits** (`mortgageLenderReadings.ts`), under
     `mortgage-lender-waiting:<lender>:<credit>`: before the loan exists, or while its ledger does not reach the
     lender's first cuota. The first loan the figures fit gets the credit number (`loan_lender_credits`), which names the loan

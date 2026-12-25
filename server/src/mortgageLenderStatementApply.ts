@@ -18,7 +18,7 @@
  *   lender's portal is an import like the sheet was) when its balance after is known: the credit's
  *   last paid cuota has the stated one, and the ones before it the balance the next cuota started
  *   from, when every cuota from the ledger's newest row on is in the reading and the balances meet
- *   there (`balancesAfterCuotas`, `openRunCloses`); else it waits. The pesos, the day and the
+ *   there (`balancesAfterCuotas`, `openRunCloses`), marked as derived; else it waits. The pesos, the day and the
  *   parts are the lender's, the balance after is the credit's; the minimum and maximum are the
  *   latest stored quote of that cuota, or null when it was paid before any quote was read
  *   (`loan_payments.min_payment` / `max_payment` are nullable; the split does not need them, the
@@ -38,6 +38,7 @@
  *
  * One transaction: a conflict rolls everything back, a dry run is the receiver's rollback.
  */
+import { daysBetweenIso } from "nw-tracker-contracts/formats/dates";
 import type {
   IngestConflictEntry,
   MortgageLenderStatementApplyDetails,
@@ -50,7 +51,8 @@ import { DEPTO_LOAN_CURRENCY, DEPTO_PAYMENT_CURRENCY, type DeptoMortgageSheetRow
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { prepaymentMissingBefore } from "./loanCapitalPayments.js";
 import { roundToCurrency } from "./displayUnits.js";
-import { settleWaitingFromLenderBalance } from "./loanPrepaymentLedger.js";
+import { LONGEST_CUOTA_GAP, settleWaitingFromLenderBalance } from "./loanPrepaymentLedger.js";
+import { balanceIsDerived, stateDerivedBalance } from "./loanPaymentBalanceSource.js";
 import { storedPairRate } from "./rates.js";
 import { IngestConflict, IngestRefusal } from "./ingestReceiver.js";
 import { commitMortgagePayment } from "./mortgagePaymentCreate.js";
@@ -353,6 +355,12 @@ export function applyLenderStatementToLoan(payload: Payload, loanId: number): Mo
     ) {
       ledger = deptoLedgerForLoan(loanId);
     }
+    // A balance the app worked out gives way to the lender's, within what working it out can miss.
+    const newest = newestLedgerRowOn(ledger, readYmd);
+    if (newest && balanceIsDerived(loanId, newest) && near(newest.credito_restante_uf, payload.credit.balance_uf, BALANCE_CHAIN_TOLERANCE_UF)) {
+      stateDerivedBalance(loanId, newest, payload.credit.balance_uf);
+      ledger = deptoLedgerForLoan(loanId);
+    }
     const lastPaid = payload.credit.last_paid_cuota ?? paidRows.at(-1)?.cuota ?? null;
     const balances = balancesAfterCuotas(paidRows, lastPaid, payload.credit.balance_uf);
     const [firstOpen] = paidRows.filter((h) => storedCuotaOf(ledger, h) == null && !beforeLedger(h));
@@ -360,7 +368,15 @@ export function applyLenderStatementToLoan(payload: Payload, loanId: number): Mo
     let runCloses = false;
     if (firstOpen && afterFirstOpen != null) {
       // A prepayment confirmed before the first of them: the balance that cuota started from is what it left.
-      if (settleWaitingFromLenderBalance(loanId, firstOpen.paid_on!, balanceBeforeCuota(firstOpen, afterFirstOpen))) ledger = deptoLedgerForLoan(loanId);
+      // Not with a cuota missing before it: the prepayment would take that cuota's capital for its own.
+      const before = ledger.filter((r) => r.occurred_on <= firstOpen.paid_on!).at(-1);
+      if (
+        before &&
+        daysBetweenIso(before.occurred_on, firstOpen.paid_on!) <= LONGEST_CUOTA_GAP &&
+        settleWaitingFromLenderBalance(loanId, firstOpen.paid_on!, balanceBeforeCuota(firstOpen, afterFirstOpen), true)
+      ) {
+        ledger = deptoLedgerForLoan(loanId);
+      }
       runCloses = openRunCloses(ledger, firstOpen, afterFirstOpen);
     }
     for (const h of paidRows) {
@@ -401,7 +417,7 @@ export function applyLenderStatementToLoan(payload: Payload, loanId: number): Mo
         details.paid.push({ cuota: h.cuota, outcome: "written", detail: "refused: other differences in the reading" });
         continue;
       }
-      const committed = commitMortgagePayment(loanId, input, { origin: "import" });
+      const committed = commitMortgagePayment(loanId, input, { origin: "import", balanceDerived: !isLast });
       details.paid.push({
         cuota: h.cuota,
         outcome: "written",

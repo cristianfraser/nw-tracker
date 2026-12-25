@@ -12,7 +12,7 @@
  * text names it, or the line is tied to the receipt's loan (`loan_cuota_links`: a matcher, a lender
  * pattern, a person). One a person tied goes before the others, one a person refused is never it.
  * More lines than receipts for the same payment is a question for a person, and so is a line of those
- * pesos that names no lender. With no line at all the receipt waits.
+ * pesos that names no lender, or one that receipts of two credits share. With no line at all the receipt waits.
  *
  * An attached line is a cuota of the receipt's loan, so it is tied to it: a loan created by hand
  * needs no matcher for what a receipt proves.
@@ -154,7 +154,9 @@ export function planMortgageReceiptCharges(lines: readonly ReceiptBankLine[]): R
 
   const waiting: Receipt[] = [];
   for (const group of connectedGroups(named)) {
-    if (group.lines.length > group.receipts.length) {
+    // Two credits of equal pesos and days: a line tied to neither loan says nothing of which it paid.
+    const severalCredits = new Set(group.receipts.map((r) => `${r.lender}|${r.credit_number}`)).size > 1;
+    if (group.lines.length > group.receipts.length || severalCredits) {
       for (const receipt of group.receipts) toConfirm.push({ receipt, lines: named.get(receipt)?.length ?? 0, named: true });
       continue;
     }
@@ -213,7 +215,7 @@ export function settleMortgageReceiptConditions(plan: ReceiptChargePlan, todayYm
       key,
       `Mortgage receipt to match: ${receiptName(receipt)}`,
       (named
-        ? `${lines} bank lines fit this receipt equally, so it is matched to none. `
+        ? `${lines === 1 ? "The bank line that fits this receipt fits another one too" : `${lines} bank lines fit this receipt equally`}, so it is matched to none. `
         : `${lines === 1 ? "A bank line" : `${lines} bank lines`} of exactly this receipt's pesos may be its payment, but the bank's text does not name the lender. `) +
         `On the loan's page, under its bank payments, tie the line that paid it, or mark the ones that did not as «not a payment». ` +
         `If the property and its loan are not in the app yet, create them first.`

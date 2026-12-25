@@ -160,6 +160,14 @@ describe("the bank line a lender's receipt was paid with", { timeout: 60_000 }, 
     expect(conditions()).toEqual([]);
   });
 
+  it("leaves a line that receipts of two credits fit to a person", () => {
+    statement("4747", [[PAID_ON, LENDER_TEXT, AMOUNT]]);
+    receipt(1);
+    receipt(2, { credit_number: `${CREDIT}-OTHER` });
+    expect(attached()).toMatchObject([{ card: null }]);
+    expect(conditions()).toEqual([1, 2].map((n) => mortgageReceiptToConfirmConditionKey(idOf(n))).sort());
+  });
+
   it("asks about a line of the same pesos that does not name the lender, and takes a person's tie", () => {
     const { loan_account_id } = property();
     receipt(1);

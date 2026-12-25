@@ -138,7 +138,8 @@ found with `grep -rn` in `.claude/rules/`.
 **Property and mortgage** (`deptoLedgerFromMovements.ts`, `deptoDividendosLedger.ts`)
 
 - **There can be several properties and loans**: loop over `propertyLoanPairs()`, never assume one.
-- **`loan_payments` stores only what the bank states**; everything derived is computed at read.
+- **`loan_payments` stores only what the bank states**; everything derived is computed at read. The one exception is a
+  balance the lender has not stated, marked `balance_derived` (`loanPaymentBalanceSource.ts`).
 - **A loan is stated in the currency its `loan_payments` rows name, and a property in its appraisal's**: any currency
   with a stored rate, the two need not match, and the UF is no special case. Its cuotas are charged in the currency
   their movements name, a third one. The ledger's `_uf` fields are in the loan's currency and its `_clp` fields in the

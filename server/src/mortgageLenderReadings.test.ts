@@ -106,6 +106,25 @@ describe("a lender's readings and a loan created by hand", { timeout: 60_000 }, 
     expect(ledger(loan)).toEqual(FILLED);
   });
 
+  it("marks the balances it worked out, and the lender's own replaces one when a reading states it", () => {
+    const loan = property("1993-03-05", 1980);
+    send(reading(5));
+    const balances = () =>
+      db
+        .prepare(`SELECT cuota, balance_after_minor AS balance, balance_derived AS derived FROM loan_payments WHERE loan_account_id = ? AND leg = 'loan' ORDER BY movement_id`)
+        .all(loan) as { cuota: string; balance: number; derived: number }[];
+    const [three, four, five] = balances().filter((r) => ["3", "4", "5"].includes(r.cuota));
+    expect([three, four, five].map((r) => r?.derived)).toEqual([1, 1, 0]);
+    // An earlier reading that arrives late states the balance after cuota 4, a rounding away.
+    const late = reading(4, [paid(4), paid(3)]);
+    expect(send({ ...late, credit: { ...late.credit, balance_uf: 1960.0004 } }).status).toBe("applied");
+    expect(ledger(loan).find((r) => r[0] === "4")?.[4]).toBe(1960.0004);
+    expect(balances().find((r) => r.cuota === "4")?.derived).toBe(0);
+    expect(balances().find((r) => r.cuota === "3")).toEqual(three);
+    // Stated now: another figure is a difference, not a correction.
+    expect(send({ ...late, read_at: "1993-04-13T10:00:00-03:00", credit: { ...late.credit, balance_uf: 1960.0009 } }).status).toBe("conflict");
+  });
+
   it("applies every waiting reading, oldest first, and leaves out what was paid before the loan opens", () => {
     send(reading(4));
     send(reading(6));

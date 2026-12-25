@@ -27,6 +27,7 @@ import {
 } from "./mortgagePaymentCompute.js";
 import { prepaymentMissingBefore } from "./loanCapitalPayments.js";
 import { mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
+import { markBalanceDerived } from "./loanPaymentBalanceSource.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { mortgagePaymentBodySchema } from "nw-tracker-contracts/requests/mortgage";
 import { parseRequestBody } from "nw-tracker-contracts/requests/issues";
@@ -122,12 +123,13 @@ export type CommitMortgagePaymentResult = {
  * Writes the cuota's two movements (mortgage + property) and their `loan_payments` rows. The
  * property's appraisal is not written: the ledger carries the latest one forward.
  * `origin` names the writer — `manual` for the form, `import` for the lender's portal (`mortgage.lender_statement`) — and the
- * human note follows it.
+ * human note follows it. `balanceDerived` says the balance after is not the lender's; unset, it is
+ * derived when the input gives none.
  */
 export function commitMortgagePayment(
   accountId: number,
   rawInput: MortgagePaymentInput,
-  opts: { origin: "manual" | "import" } = { origin: "manual" }
+  opts: { origin: "manual" | "import"; balanceDerived?: boolean } = { origin: "manual" }
 ): CommitMortgagePaymentResult {
   const manual = opts.origin === "manual";
   requireDeptoMortgageAccount(accountId);
@@ -187,6 +189,7 @@ export function commitMortgagePayment(
       origin: opts.origin,
       ...paymentCols,
     });
+    if (opts.balanceDerived ?? !computed.credito_restante_used_override) markBalanceDerived([mortgageMovementId, propertyMovementId]);
     // The new cuota's parts on its property-leg flow (the compute makes them add up to the payment).
     syncLoanPaymentFlowParts([]);
     // The bank line that paid this cuota pairs with it now, not at the next import. Inside the
