@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import type { PensionContribution, PensionMovement } from "nw-tracker-contracts";
+import type { PensionAccountCertificatesPayload, PensionContribution, PensionMovement } from "nw-tracker-contracts";
 import { parseChileanNumber, parsePensionFundCode } from "nw-tracker-contracts";
 
 /**
@@ -222,4 +222,25 @@ export function parseMovementsCertificate(text: string): MovementsCertificate {
     to_period: period(to[1]!, to[2]!),
     rows,
   };
+}
+
+/**
+ * The certificate as one per fund: every fund the server named, with rows or not, and every other its rows
+ * name. A fund the server has a ledger for (`recent`) is cut to the períodos from `recentFrom`, as is a fund
+ * it did not name while it has any ledger; the rest is whole.
+ */
+export function movementsByFund(
+  certificate: MovementsCertificate,
+  named: readonly { fund: string; history: "full" | "recent" }[],
+  recentFrom: string
+): PensionAccountCertificatesPayload["movements"] {
+  const { rows, ...header } = certificate;
+  const others = named.every((f) => f.history === "full") ? "full" : "recent";
+  const history = new Map(rows.map((r) => [r.fund, others as "full" | "recent"]));
+  for (const f of named) history.set(f.fund, f.history);
+  return [...history].flatMap(([fund, h]) => {
+    const from_period = h === "recent" && header.from_period < recentFrom ? recentFrom : header.from_period;
+    const kept = rows.filter((r) => r.fund === fund && r.period >= from_period);
+    return kept.length === 0 && !named.some((f) => f.fund === fund) ? [] : [{ ...header, from_period, fund, rows: kept }];
+  });
 }

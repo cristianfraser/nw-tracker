@@ -10,10 +10,11 @@
  * equal the ledger's, the server checks the stated pesos against the app's value and that is
  * the read. When they differ, something moved, and the certificates are read and sent as one
  * `pension_account.certificates`, which says what and writes it: the contributions, and the movements of
- * each fund the server names (the stated ones and any its ledger still holds).
+ * each fund. The site ignores the fund it is asked for and prints every fund's rows (it did for two funds the
+ * account never held, 2026-12-25), so one certificate is read and split by the fund on each row.
  *
- * A fund with no ledger yet is asked for in full. The site gives the account's whole life, the years at
- * earlier managers included: `numPeriodos: "T"`, and any `strPerDesde`. The rest is asked for twelve months.
+ * A fund with no ledger yet is read in full. The site gives the account's whole life, the years at
+ * earlier managers included: `numPeriodos: "T"`, and any `strPerDesde`. The rest is read for twelve months.
  *
  * The private site signs in from www.uno.cl (RUT + clave; the page's own invisible reCAPTCHA
  * makes its token — nothing here touches it) and its home page then calls the portal's JSON
@@ -24,7 +25,7 @@
  * The server decides what is new.
  *
  * The PDFs are kept only when the server wrote rows from them (`cfraser/afp-uno-certs/
- * <issued>-cotizaciones.pdf` / `-movimientos-<fund>.pdf`, the evidence for those rows); a read with
+ * <issued>-cotizaciones.pdf` / `-movimientos.pdf`, the evidence for those rows); a read with
  * nothing new deletes them — the site issues the same certificates again on request. A
  * certificate that does not parse stays in `afp-uno-certs/incoming/` for a look, until the next
  * run clears it.
@@ -57,7 +58,7 @@ import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { assertRunAllowed, minIntervalArg } from "../runGuard.js";
 import { chileWallClock } from "../santander/fetchHistory.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
-import { parseContributionsCertificate, parseMovementsCertificate, pdfLayoutText } from "./certificates.js";
+import { parseContributionsCertificate, movementsByFund, parseMovementsCertificate, pdfLayoutText } from "./certificates.js";
 import { tryLogin } from "./login.js";
 import { gotoOnceMore } from "../navigation.js";
 import { noteStepFailure } from "../stepFailure.js";
@@ -180,7 +181,7 @@ async function signInAndReadHome(page: Page, rut: string, clave: string, run: Si
         const accounts = json.respuestaTraerDetalleSaldos?.cuentaDetalleSaldo ?? [];
         for (const a of accounts) if (a.cuenta !== "CCO" && a.fondo.some((f) => f.saldoCuota > 0)) otherAccounts.add(a.cuenta);
         const cco = accounts.filter((a) => a.cuenta === "CCO");
-        // The page also asks about the voluntary products; those answers carry no CCO.
+        // One answer states every account; the other «consulta-…» endpoints this URL test matches state none.
         if (cco.length === 0) return;
         if (cco.length !== 1) throw new Error(`consulta: ${cco.length} CCO accounts, expected one`);
         funds = cco[0]!.fondo;
@@ -365,7 +366,7 @@ async function readAndSend(run: SiteRun, rut: string, clave: string, readAt: Dat
   };
   let home: HomeRead;
   let contributions: ReturnType<typeof parseContributionsCertificate>;
-  const movements: PensionAccountCertificatesPayload["movements"] = [];
+  let movements: PensionAccountCertificatesPayload["movements"];
   try {
     const page = await firstPage(context);
     run.attach(page);
@@ -408,24 +409,16 @@ async function readAndSend(run: SiteRun, rut: string, clave: string, readAt: Dat
     contributions = parseContributionsCertificate(
       await certificateText(home, "cotizaciones", { numPeriodos: inFull.size > 0 ? "T" : String(CERTIFICATE_PERIODS) }, "cotizaciones")
     );
-    const funds = new Set(balance.funds.map((f) => f.fund));
-    // A fund the account left before its first read is stated nowhere: its contributions name it.
-    if (inFull.size === funds.size) {
-      for (const { fund } of contributions.rows) {
-        if (funds.has(fund)) continue;
-        funds.add(fund);
-        inFull.add(fund);
-      }
-    }
-    for (const fund of funds) {
-      const text = await certificateText(
+    const recentFrom = monthsBack(ym, CERTIFICATE_PERIODS);
+    const certificate = parseMovementsCertificate(
+      await certificateText(
         home,
         "movimientos-pdf",
-        { TipoFondo: fund, strPerDesde: inFull.has(fund) ? FIRST_PERIOD : monthsBack(ym, CERTIFICATE_PERIODS), strPerHasta: ym },
-        `movimientos-${fund}`
-      );
-      movements.push({ fund, ...parseMovementsCertificate(text) });
-    }
+        { TipoFondo: balance.funds[0]!.fund, strPerDesde: inFull.size > 0 ? FIRST_PERIOD : recentFrom, strPerHasta: ym },
+        "movimientos"
+      )
+    );
+    movements = movementsByFund(certificate, balance.funds, yyyymmToPeriod(recentFrom));
     await run.end(page, "certificates", true);
   } catch (err) {
     // Before the window closes, so the failed stage keeps its page.
@@ -456,7 +449,7 @@ async function readAndSend(run: SiteRun, rut: string, clave: string, readAt: Dat
     await run.end(null, "certificates-send", false, `not sent: ${describeIngestFailure(err)}`);
     return 1;
   }
-  console.log(`\nAFP UNO ${apply ? "" : "(report only) "}— folios ${[contributions, ...movements].map((c) => c.folio).join(" / ")}`);
+  console.log(`\nAFP UNO ${apply ? "" : "(report only) "}— folios ${contributions.folio} / ${movements[0]!.folio}`);
   printDetails(details);
   await run.end(null, "certificates-send", details.problems.length === 0, details.problems.length > 0 ? `${details.problems.length} problem(s)` : `${details.inserted} row(s) written`);
 

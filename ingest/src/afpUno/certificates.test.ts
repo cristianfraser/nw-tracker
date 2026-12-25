@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseContributionsCertificate, parseMovementsCertificate } from "./certificates.js";
+import { parseContributionsCertificate, movementsByFund, parseMovementsCertificate } from "./certificates.js";
 
 // Synthetic certificates in the `pdftotext -layout` shape of AFP UNO's (2026-09): spacing,
 // wrapped rows and page furniture as the real ones print them; names and RUTs invented.
@@ -102,5 +102,21 @@ describe("parseMovementsCertificate", () => {
 
   it("fails on a row with a second peso amount", () => {
     expect(() => parseMovementsCertificate(MOVEMENTS.replace("Valor Cuota         133 ", "Valor Cuota         133   99 "))).toThrow(/one peso amount/);
+  });
+});
+
+describe("movementsByFund", () => {
+  const all = parseMovementsCertificate(MOVEMENTS);
+  const [first, second, ...rest] = all.rows;
+  const certificate = { ...all, from_period: "1981-05", rows: [{ ...first!, period: "2001-02", fund: "G1" }, { ...second!, period: "2026-01", fund: "G1" }, ...rest.map((r) => ({ ...r, period: "2001-02" }))] };
+  const read = (named: Parameters<typeof movementsByFund>[1]) => movementsByFund(certificate, named, "2025-12").map((m) => [m.fund, m.from_period, m.rows.length]);
+
+  it("gives each fund its rows, a named one with none included, and a fund the server did not name", () => {
+    expect(read([{ fund: "A", history: "full" }, { fund: "B", history: "full" }])).toEqual([["G1", "1981-05", 2], ["A", "1981-05", rest.length], ["B", "1981-05", 0]]);
+  });
+
+  it("cuts a fund that has a ledger to its recent months, whatever the certificate was asked for", () => {
+    expect(read([{ fund: "A", history: "recent" }, { fund: "G1", history: "full" }])).toEqual([["G1", "1981-05", 2], ["A", "2025-12", 0]]);
+    expect(read([{ fund: "A", history: "recent" }])).toEqual([["G1", "2025-12", 1], ["A", "2025-12", 0]]);
   });
 });

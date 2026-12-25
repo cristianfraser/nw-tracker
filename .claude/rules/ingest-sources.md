@@ -520,6 +520,8 @@ paths:
     checked, not rebuilt. The site returns the years at earlier managers too, with no manager printed: a row belongs to
     the manager whose official price it carries (`pensionCertificateRows.ts`), and the earlier ones are counted, not
     written.
+  - **UNO's movements certificate holds every fund's rows whatever fund it is asked for**: it is read once and split by
+    the fund each row prints (`movementsByFund`).
   - **Money in another account than CCO (APV, cuenta 2) fails the run by name**: the app does not model it.
   - **What the account held before its first row is one opening row** (`pension_opening_movements`), an
     `opening_balance` like a broker's, derived only while the ledger holds nothing older. Never derive it again to make a later total fit: only an earlier
