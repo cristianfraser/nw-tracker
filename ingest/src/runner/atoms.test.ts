@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
-import { LABELS_JUDGING_LESS, type IngestPollKind } from "nw-tracker-contracts";
+import { LABELS_JUDGING_LESS, MAIL_HISTORY_STEP_LABELS, type IngestPollKind } from "nw-tracker-contracts";
 import { describe, expect, it } from "vitest";
 import { ALL_ATOMS, ATOMS, atomCommand, type Poll } from "./atoms.js";
 import { exclusiveLockKey } from "./lanes.js";
+import { MAIL_STEP_TIMEOUT_MS } from "./stepTimeouts.js";
 
 const scripts = JSON.parse(fs.readFileSync(path.join(__dirname, "../../package.json"), "utf8")).scripts as Record<string, string>;
 
@@ -53,6 +54,13 @@ describe("the atom registry", () => {
     expect(ALL_ATOMS.filter((a) => a.failure).map((a) => a.id)).toEqual(["santander-promos"]);
     // A browser window: it queues behind the bank sessions for the shared lock.
     expect(exclusiveLockKey(ATOMS.santanderPromos.resource, false)).toBe(exclusiveLockKey(ATOMS.liderSession.resource, false));
+  });
+
+  it("lists every step of the daily poll that reads a mailbox's history", () => {
+    const readers = ALL_ATOMS.filter((a) => a.resource === "gmail" && a.timeoutMs === MAIL_STEP_TIMEOUT_MS);
+    const labels = readers.flatMap((a) => (a.forms.run?.polls.includes("daily") ? [a.forms.run.label] : []));
+    expect(labels).toHaveLength(readers.length);
+    expect([...MAIL_HISTORY_STEP_LABELS].sort()).toEqual(labels.sort());
   });
 
   it("keeps the time limit of each class of step", () => {

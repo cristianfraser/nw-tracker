@@ -151,6 +151,29 @@ export const LABELS_JUDGING_LESS: Readonly<Record<string, readonly IngestPollKin
   "Follow utility bills": ["hourly", "mail"],
 };
 
+/**
+ * The mail steps that read a new mailbox's whole history (`first_read` in their report), by label: the
+ * daily poll runs every one. The count of a first read knows by them what no run has read yet
+ * (`server/src/mailFirstRead.ts`); `atoms.test.ts` holds the list to the registry.
+ */
+export const MAIL_HISTORY_STEP_LABELS = [
+  "Santander e-mail documents",
+  "Lider statement e-mail",
+  "Lider boletas",
+  "Fintual Acciones documents",
+  "Apple receipts e-mail",
+  "AFC cartolas e-mail",
+  "Buk payslip e-mail",
+  "fetch broker e-mail",
+  "Transfer mails",
+  "Payment receipt mails",
+  "Shipment check",
+  "Utility bill mails",
+  "MetLife receipts",
+  "Prepayment simulation mails",
+  "Term deposit receipts",
+] as const;
+
 /** Whether a step's pass in one poll says that its failure in another is over. */
 export function stepPassCovers(label: string, passedIn: IngestPollKind, failedIn: IngestPollKind): boolean {
   const less = Object.hasOwn(LABELS_JUDGING_LESS, label) ? LABELS_JUDGING_LESS[label] ?? [] : [];
