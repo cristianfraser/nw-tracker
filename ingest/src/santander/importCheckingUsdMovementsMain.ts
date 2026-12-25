@@ -15,8 +15,8 @@ import path from "node:path";
 import { bankAccountMovementsKind, type ForeignAccountMovementsApplyDetails } from "nw-tracker-contracts";
 import { resolveCaptureDir } from "../paths.js";
 import { ingestClient } from "../serverApi.js";
-import { sendStaged } from "../stagedFiles.js";
-import { readUsdCapture, santanderUsdMovementsPayload, stagedUsdCaptureDirs } from "./checkingUsdFeed.js";
+import { archiveSent, sendStaged } from "../stagedFiles.js";
+import { readUsdCapture, santanderUsdMovementsPayload, splitUsdCapturesByNumber, stagedUsdCaptureDirs } from "./checkingUsdFeed.js";
 import { reportStepResult } from "../stepResult.js";
 
 const dryRun = process.argv.includes("--dry-run");
@@ -42,16 +42,18 @@ async function main(): Promise<number> {
   console.log(`=== Import checking USD movements${dryRun ? " (dry run)" : ""} ===`);
   const archiveDir = path.join(capturesDir, "imported");
   const unexplained: string[] = [];
-  const docs = dirs.map((dir) => {
-    const capture = readUsdCapture(dir);
-    if (capture.accountNumber === null) throw new Error(`${dir}/meta.json does not state the account's number: remove the folder, the next session reads the account again`);
-    return {
-      dir,
-      name: path.basename(dir),
-      capture,
-      payload: bankAccountMovementsKind.payload.parse(santanderUsdMovementsPayload(capture, capture.accountNumber)),
-    };
-  });
+  const { named, unnamed } = splitUsdCapturesByNumber(dirs.map(readUsdCapture));
+  for (const capture of unnamed) {
+    // Nothing is lost: the server only confirms rows, and the next session lists the account again.
+    if (!dryRun) archiveSent(capture.dir, path.join(capturesDir, "unnamed"));
+    console.log(`  ${path.basename(capture.dir)}: does not state the account's number, not sent${dryRun ? "" : "; moved to unnamed/"}`);
+  }
+  const docs = named.map((capture) => ({
+    dir: capture.dir,
+    name: path.basename(capture.dir),
+    capture,
+    payload: bankAccountMovementsKind.payload.parse(santanderUsdMovementsPayload(capture, capture.accountNumber)),
+  }));
   if (dryRun) {
     for (const d of docs) {
       console.log(`  ${d.name}: ${d.payload.movements.length} row(s) decoded`);

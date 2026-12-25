@@ -228,6 +228,18 @@ export function readUsdCapture(dir: string): UsdCapture {
 }
 
 /**
+ * The captures that state their account's number, and those written before the step recorded it
+ * (`meta.json` had only the fetch time), which name no account to send them for.
+ */
+export function splitUsdCapturesByNumber(captures: readonly UsdCapture[]): {
+  named: (UsdCapture & { accountNumber: string })[];
+  unnamed: UsdCapture[];
+} {
+  const isNamed = (c: UsdCapture): c is UsdCapture & { accountNumber: string } => c.accountNumber !== null;
+  return { named: captures.filter(isNamed), unnamed: captures.filter((c) => !isNamed(c)) };
+}
+
+/**
  * A capture as one `bank_account.movements` payload for the dollar account. The
  * capture's request must name that account (the contract number, leading zeros ignored, as
  * `checkingUsd.ts` identifies it) in dollars; the payload names the account by that

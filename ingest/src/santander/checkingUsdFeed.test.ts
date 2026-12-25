@@ -8,6 +8,7 @@ import {
   parseImpliedCentsAmount,
   readUsdCapture,
   santanderUsdMovementsPayload,
+  splitUsdCapturesByNumber,
   stagedUsdCaptureDirs,
 } from "./checkingUsdFeed.js";
 
@@ -176,6 +177,16 @@ describe("captures on disk", () => {
     expect(() => santanderUsdMovementsPayload(other, USD_NUMBER)).toThrow(/not the dollar account/);
     const pesos = readUsdCapture(writeCapture("b-usd", { accountId: `0401${USD_NUMBER}`, currency: "CLP" }));
     expect(() => santanderUsdMovementsPayload(pesos, USD_NUMBER)).toThrow(/not the dollar account/);
+  });
+
+  it("sets apart a capture whose meta.json does not state the account's number", () => {
+    const body = { accountId: `0401${USD_NUMBER}`, currency: "USD" };
+    const older = writeCapture("2026-10-10T01-00-25-usd", body);
+    fs.writeFileSync(path.join(older, "meta.json"), JSON.stringify({ fetchedAt: "2026-10-10T01:01:17.055Z", slideIndex: 2 }));
+    const newer = writeCapture("2026-10-11T01-00-25-usd", body);
+    const { named, unnamed } = splitUsdCapturesByNumber([older, newer].map(readUsdCapture));
+    expect(named.map((c) => [c.dir, c.accountNumber])).toEqual([[newer, USD_NUMBER]]);
+    expect(unnamed.map((c) => c.dir)).toEqual([older]);
   });
 
   it("lists the -usd capture directories oldest first and nothing else", () => {
