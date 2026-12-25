@@ -190,7 +190,14 @@ export function commitMortgagePayment(
       ...paymentCols,
     });
     if (opts.balanceDerived ?? !computed.credito_restante_used_override) markBalanceDerived([mortgageMovementId, propertyMovementId]);
-    // The new cuota's parts on its property-leg flow (the compute makes them add up to the payment).
+    if (rawInput.unexplained_clp) {
+      db.prepare(`UPDATE loan_payments SET parts_difference_reason = ? WHERE movement_id IN (?, ?)`).run(
+        "the lender's own row is short of its total",
+        mortgageMovementId,
+        propertyMovementId
+      );
+    }
+    // The new cuota's parts on its property-leg flow (the compute makes them add up to the payment, or the reason above says why not).
     syncLoanPaymentFlowParts([]);
     // The bank line that paid this cuota pairs with it now, not at the next import. Inside the
     // transaction: a pairing that throws (two lines fit the cuota) must leave no half-saved payment.

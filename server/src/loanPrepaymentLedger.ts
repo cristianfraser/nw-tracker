@@ -51,7 +51,7 @@ import { requireAt } from "./requireAt.js";
 /** A cuota is monthly and may be paid late: an older row before a prepayment means cuotas are missing. */
 export const LONGEST_CUOTA_GAP = 45;
 /** Two balances of the lender agree within its own rounding of the capital, in the loan's currency. */
-const BALANCE_TOLERANCE = 0.01;
+export const BALANCE_TOLERANCE = 0.01;
 /** The least of a prepayment its capital is: the rest is accrued interest and a charge of about a month and a half's. */
 const LEAST_CAPITAL_SHARE = 0.9;
 

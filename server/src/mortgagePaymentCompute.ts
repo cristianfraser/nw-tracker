@@ -184,6 +184,11 @@ export function computeMortgagePaymentRow(
     throw new InputError("amortizacion_ext_clp must be a non-negative number");
   }
 
+  const unexplained_clp = rawInput.unexplained_clp ?? 0;
+  if (unexplained_clp !== 0 && !explicitAmortExt) {
+    throw new Error("a cuota whose row leaves pesos unexplained must state its extra principal: they would be taken for it");
+  }
+
   const cuota = (rawInput.cuota?.trim() || suggestNextMortgageCuota(ledger)).trim();
   if (!cuota) throw new InputError("cuota is required");
 
@@ -240,7 +245,7 @@ export function computeMortgagePaymentRow(
   let amortizacion_ext_clp: number;
   if (explicitAmortExt) {
     amortizacion_ext_clp = roundPay(rawInput.amortizacion_ext_clp!);
-    amortizacion_clp = roundPay(pago_clp - interes_clp - incendio_clp - desgravamen_clp - amortizacion_ext_clp);
+    amortizacion_clp = roundPay(pago_clp - interes_clp - incendio_clp - desgravamen_clp - amortizacion_ext_clp - unexplained_clp);
     if (amortizacion_clp < 0) {
       throw new InputError(
         `Negative amortización: pago ${pago_clp} − interés ${interes_clp} − incendio ${incendio_clp} − desgravamen ${desgravamen_clp} − prepago ${amortizacion_ext_clp} = ${amortizacion_clp}`
@@ -267,7 +272,7 @@ export function computeMortgagePaymentRow(
   }
 
   const componentSum =
-    interes_clp + incendio_clp + desgravamen_clp + amortizacion_clp + amortizacion_ext_clp;
+    interes_clp + incendio_clp + desgravamen_clp + amortizacion_clp + amortizacion_ext_clp + unexplained_clp;
   if (Math.abs(componentSum - pago_clp) > PAYMENT_RECONCILE_TOLERANCE_CLP) {
     throw new InputError(
       `Payment components (${componentSum}) do not match pago_clp (${pago_clp}) within ±${PAYMENT_RECONCILE_TOLERANCE_CLP} CLP`

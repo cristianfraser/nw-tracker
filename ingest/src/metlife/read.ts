@@ -5,9 +5,14 @@
  * itself with the session's token. The raw answers of every live read are kept under
  * `cfraser/metlife-captures/read-<stamp>/` (personal data stays in cfraser).
  *
+ * The page lists the last six months of cuotas. The server says up to when they are on file
+ * (`mortgage_history_on_file`): with nothing yet, or a longer gap, the page is asked for the rest
+ * (`./history.ts`), from the day the credit was granted. `--whole-history` asks for all of it again.
+ *
  * `--from-capture=<dir>` builds the same payload from a saved directory instead of logging in —
- * a supervised capture (`NNN-<endpoint>.json` files, the latest of each answer taken) or a read's
- * own `credits.json` / `pending.json` / `history.json`.
+ * a supervised capture (`NNN-<endpoint>.json` files, the latest of each answer taken, and of the
+ * history the latest per range of days) or a read's own `credits.json` / `pending.json` /
+ * `history.json` / `history-<n>.json`.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -27,8 +32,18 @@ import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
 import { codeFromTerminal } from "./capture.js";
 import { waitForMetlifeCode } from "./codeMail.js";
+import { takeHistorySince } from "./history.js";
 import { metlifeLoginLatch, signInWithMetlife } from "./login.js";
-import { METLIFE_API_HOST, metlifeApiName, metlifeReadAt, metlifeStatementPayload, type MetlifeApiCall, type MetlifeApiName } from "./statement.js";
+import {
+  METLIFE_API_HOST,
+  metlifeApiName,
+  metlifeGrantedOn,
+  metlifeReadAt,
+  metlifeStatementPayload,
+  type MetlifeApiCall,
+  type MetlifeApiName,
+  type MetlifeCalls,
+} from "./statement.js";
 import { gotoOnceMore } from "../navigation.js";
 
 const BANK = "metlife" as const;
@@ -45,15 +60,22 @@ export type MetlifeReadOptions = {
   minIntervalMinutes: number;
   codeFromStdin: boolean;
   background: boolean;
+  /** Take every cuota of the credit, whatever is on file. */
+  wholeHistory: boolean;
 };
+
+/** What a session hears: the last answer of each, and every history answer in order. */
+type Heard = { latest: Map<MetlifeApiName, MetlifeApiCall>; history: MetlifeApiCall[] };
 
 /**
  * The three answers in a saved directory: every `*.json` holding a recorded call whose URL is one
- * of them; the last file (by name) of each kept. A missing answer throws.
+ * of them; the last file (by name) of each kept, and of the history the last per range of days asked
+ * for. A missing answer throws.
  */
-export function loadMetlifeCaptureDir(dir: string): Record<MetlifeApiName, MetlifeApiCall> {
+export function loadMetlifeCaptureDir(dir: string): MetlifeCalls {
   if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw new Error(`${dir} is not a directory`);
   const found: Partial<Record<MetlifeApiName, MetlifeApiCall>> = {};
+  const history = new Map<string, MetlifeApiCall>();
   for (const name of fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
     let raw: unknown;
     try {
@@ -66,14 +88,18 @@ export function loadMetlifeCaptureDir(dir: string): Record<MetlifeApiName, Metli
     if (typeof call.url !== "string" || typeof call.status !== "number") continue;
     const api = metlifeApiName(call.url);
     if (!api || call.status !== 200) continue;
-    found[api] = { url: call.url, status: call.status, requestBody: call.requestBody ?? null, responseBody: call.responseBody ?? null, receivedAt: String(call.receivedAt ?? "") };
+    const answer: MetlifeApiCall = { url: call.url, status: call.status, requestBody: call.requestBody ?? null, responseBody: call.responseBody ?? null, receivedAt: String(call.receivedAt ?? "") };
+    found[api] = answer;
+    if (api === "history") history.set(JSON.stringify((answer.requestBody as { dateRange?: unknown } | null)?.dateRange ?? null), answer);
   }
-  const missing = API_NAMES.filter((n) => !found[n]);
-  if (missing.length > 0) throw new Error(`${dir}: no ${missing.join(", ")} answer (status 200) from ${METLIFE_API_HOST}`);
-  return found as Record<MetlifeApiName, MetlifeApiCall>;
+  const { credits, pending } = found;
+  if (!credits || !pending || history.size === 0) {
+    throw new Error(`${dir}: no ${API_NAMES.filter((n) => !found[n]).join(", ")} answer (status 200) from ${METLIFE_API_HOST}`);
+  }
+  return { credits, pending, history: [...history.values()] };
 }
 
-async function recordResponse(response: Response, into: Map<MetlifeApiName, MetlifeApiCall>): Promise<void> {
+async function recordResponse(response: Response, into: Heard): Promise<void> {
   const api = metlifeApiName(response.url());
   if (!api) return;
   if (response.request().method() === "OPTIONS") return;
@@ -93,7 +119,9 @@ async function recordResponse(response: Response, into: Map<MetlifeApiName, Metl
       requestBody = posted;
     }
   }
-  into.set(api, { url: response.url(), status: response.status(), requestBody, responseBody, receivedAt: new Date().toISOString() });
+  const answer = { url: response.url(), status: response.status(), requestBody, responseBody, receivedAt: new Date().toISOString() };
+  into.latest.set(api, answer);
+  if (api === "history") into.history.push(answer);
   log(`MetLife: ${api} answered ${response.status()}`);
 }
 
@@ -205,24 +233,23 @@ async function visibleControls(page: Page): Promise<string[]> {
   }
 }
 
-async function readLive(opts: MetlifeReadOptions, stamp: string): Promise<{ calls: Record<MetlifeApiName, MetlifeApiCall>; run: SiteRun }> {
+async function readLive(opts: MetlifeReadOptions, stamp: string): Promise<{ calls: MetlifeCalls; run: SiteRun }> {
   const config = loadBankConfig(BANK);
   metlifeLoginLatch.assertNotLatched(config.keychain_service, config.loginAccount, opts.force);
   const clave = readKeychainSecret(config.keychain_service, config.loginAccount);
+  // Before the sign-in: a server that does not answer costs none.
+  const paidThrough = opts.wholeHistory ? null : (await ingestClient().mortgageHistoryOnFile({ lender: BANK })).paid_through;
+  log(`MetLife: ${paidThrough ? `cuotas on file up to ${paidThrough}` : "the whole history of cuotas is to be taken"}`);
   assertRunAllowed(BANK, opts.minIntervalMinutes, opts.force);
   // The always-on trace of this read (docs/ingest-diagnostics-plan.md §5.4); a failure names its folder.
   const run = new SiteRun(BANK, stamp, [clave]);
   try {
-    const answers = await readAnswers(opts, run, config.rut, clave);
-    const calls = Object.fromEntries(
-      API_NAMES.map((n) => {
-        const call = answers.get(n);
-        if (!call) throw new Error(`MetLife: no ${n} answer after the read`);
-        return [n, call];
-      }),
-    ) as Record<MetlifeApiName, MetlifeApiCall>;
+    const calls = await readAnswers(opts, run, config.rut, clave, paidThrough);
     const dir = ensureDir(path.join(resolveCaptureDir(BANK), `read-${stamp}`));
-    for (const n of API_NAMES) fs.writeFileSync(path.join(dir, `${n}.json`), JSON.stringify(calls[n], null, 2));
+    const save = (name: string, call: MetlifeApiCall) => fs.writeFileSync(path.join(dir, `${name}.json`), JSON.stringify(call, null, 2));
+    save("credits", calls.credits);
+    save("pending", calls.pending);
+    calls.history.forEach((call, i) => save(i === 0 ? "history" : `history-${i + 1}`, call));
     log(`MetLife: answers saved under ${dir}`);
     return { calls, run };
   } catch (err) {
@@ -232,13 +259,14 @@ async function readLive(opts: MetlifeReadOptions, stamp: string): Promise<{ call
   }
 }
 
-async function readAnswers(opts: MetlifeReadOptions, run: SiteRun, rut: string, clave: string): Promise<Map<MetlifeApiName, MetlifeApiCall>> {
-  const answers = new Map<MetlifeApiName, MetlifeApiCall>();
+async function readAnswers(opts: MetlifeReadOptions, run: SiteRun, rut: string, clave: string, paidThrough: string | null): Promise<MetlifeCalls> {
+  const heard: Heard = { latest: new Map(), history: [] };
+  const answers = heard.latest;
   const context: BrowserContext = await launchBrowser({ bank: BANK, headless: false, background: opts.background });
   run.attachContext(context);
   try {
     context.on("response", (response) => {
-      void recordResponse(response, answers).catch((err: unknown) => log(`MetLife: an answer could not be read (${err instanceof Error ? err.message : String(err)})`));
+      void recordResponse(response, heard).catch((err: unknown) => log(`MetLife: an answer could not be read (${err instanceof Error ? err.message : String(err)})`));
     });
     let page: Page = await firstPage(context);
     run.attach(page);
@@ -285,6 +313,18 @@ async function readAnswers(opts: MetlifeReadOptions, run: SiteRun, rut: string, 
       throw new Error(`MetLife: the portal did not give all three answers (${state}); controls on the last page: ${(await visibleControls(page)).join(" | ").slice(0, 400)} (${await saveClaveUnicaDiagnostics(page, "metlife-read")})`);
     }
     await run.end(page, "answers", true);
+    const taken = (name: MetlifeApiName): MetlifeApiCall => {
+      const call = answers.get(name);
+      if (!call) throw new Error(`MetLife: no ${name} answer after the read`);
+      return call;
+    };
+    const [credits, pending, listed] = [taken("credits"), taken("pending"), taken("history")];
+    run.begin("older-cuotas");
+    const since = paidThrough ?? metlifeGrantedOn(credits);
+    if (since == null) throw new Error("MetLife: the credits answer does not say when the credit was granted, so its whole history cannot be asked for");
+    const history = await takeHistorySince(page, heard.history, listed, since);
+    await run.end(page, "older-cuotas", true, `${history.length - 1} older range(s) taken`);
+    return { credits, pending, history };
   } catch (err) {
     // Before the window closes, so the failed stage keeps its page.
     await run.failOpenStage(err);
@@ -292,7 +332,6 @@ async function readAnswers(opts: MetlifeReadOptions, run: SiteRun, rut: string, 
   } finally {
     await context.close().catch(() => undefined);
   }
-  return answers;
 }
 
 /** What the server did with a reading, as run-log lines; plus the counts the runner reads. */
@@ -336,7 +375,7 @@ export async function runMetlifeRead(opts: MetlifeReadOptions): Promise<number> 
   }
 }
 
-async function sendReading(opts: MetlifeReadOptions, stamp: string, calls: Record<MetlifeApiName, MetlifeApiCall>, run: SiteRun | null): Promise<number> {
+async function sendReading(opts: MetlifeReadOptions, stamp: string, calls: MetlifeCalls, run: SiteRun | null): Promise<number> {
   run?.begin("send");
   const payload = metlifeStatementPayload(calls, metlifeReadAt(calls));
   log(

@@ -8,13 +8,14 @@ const cuota = z.number().int().positive();
 
 /**
  * One reading of a mortgage lender's customer portal (MetLife Hipotecario's «Centro de pago»):
- * what the portal's own API states about the credit, the cuota due and the cuotas of the last
- * months, as stated — amounts in the currency printed, dates as ISO days. The source ref names the
+ * what the portal's own API states about the credit, the cuota due and its cuotas (the last months'
+ * or, on a first read, all of them), as stated — amounts in the currency printed, dates as ISO days. The source ref names the
  * reading (its timestamp): a `read` kind, sent every time the portal is read.
  *
  * `pending` is the cuota the bank asks for now (its quote: minimum and maximum, amortization and
  * interest at the day's UF); its insurance is printed only in UF, on that cuota's `history` row
- * (status `pending`). A `paid` history row carries what the payment posted, insurance in pesos.
+ * (status `pending`). A `paid` history row carries what the payment posted, insurance in pesos; a
+ * month of grace is a `paid` row of 0 pesos.
  */
 export const mortgageLenderInsuranceSchema = z
   .object({
@@ -59,6 +60,11 @@ export const mortgageLenderHistorySchema = z
     default_interest_pesos: pesos.nullable(),
     collection_fee_pesos: pesos.nullable(),
     total_pesos: pesos.nullable(),
+    /**
+     * What the lender's own total has above the parts it lists, when it does: the row leaves it
+     * unexplained, and so does the reader. Left out when the parts add up.
+     */
+    unexplained_pesos: pesos.positive().optional(),
     insurance: mortgageLenderInsuranceSchema,
   })
   .strict()
@@ -66,18 +72,18 @@ export const mortgageLenderHistorySchema = z
   .refine(
     (h) => {
       if (h.status !== "paid") return true;
-      const parts = [h.amortization_pesos, h.extra_amortization_pesos ?? 0, h.interest_pesos, h.default_interest_pesos ?? 0, h.collection_fee_pesos ?? 0, h.insurance.fire_pesos, h.insurance.life_pesos, h.insurance.other_pesos ?? 0];
+      const parts = [h.amortization_pesos, h.extra_amortization_pesos ?? 0, h.interest_pesos, h.default_interest_pesos ?? 0, h.collection_fee_pesos ?? 0, h.insurance.fire_pesos, h.insurance.life_pesos, h.insurance.other_pesos ?? 0, h.unexplained_pesos ?? 0];
       if (parts.some((x) => x == null) || h.total_pesos == null) return false;
       const sum = (parts as number[]).reduce((a, b) => a + b, 0);
       return Math.abs(sum - h.total_pesos) <= 1;
     },
-    { message: "a paid cuota's parts must add up to its total (to the peso)" }
+    { message: "a paid cuota's parts, and what its row leaves unexplained, must add up to its total (to the peso)" }
   );
 
 export const mortgageLenderStatementKind = defineIngestKind({
   kind: "mortgage.lender_statement",
   schema_version: 1,
-  description: "One reading of a mortgage lender's portal: the credit, the cuota due and recent cuotas.",
+  description: "One reading of a mortgage lender's portal: the credit, the cuota due and its cuotas.",
   ref: "read",
   payload: z
     .object({
@@ -89,6 +95,8 @@ export const mortgageLenderStatementKind = defineIngestKind({
         .object({
           balance_uf: uf,
           original_debt_uf: uf.nullable(),
+          /** The day the lender granted the credit, when it states it. */
+          granted_on: z.iso.date().nullable().optional(),
           total_cuotas: cuota.nullable(),
           last_paid_cuota: cuota.nullable(),
           last_paid_on: z.iso.date().nullable(),
@@ -127,9 +135,10 @@ export type MortgageLenderStatementApplyDetails = {
   waiting_for_loan?: string;
   /**
    * Paid cuotas: written to the ledger now, already there and equal, waiting (e.g. no balance after
-   * it), or paid before the ledger opens (its opening balance counts them).
+   * it), paid before the ledger opens (its opening balance counts them), or a month of grace, which
+   * paid nothing.
    */
-  paid: { cuota: number; outcome: "written" | "matches" | "waiting" | "before_ledger"; detail: string }[];
+  paid: { cuota: number; outcome: "written" | "matches" | "waiting" | "before_ledger" | "nothing_paid"; detail: string }[];
   /**
    * The credit's stated balance against the ledger's newest balance on the read's Chile day
    * (`mortgage_lender_balance_reads`); left out of a reading refused as a conflict.
