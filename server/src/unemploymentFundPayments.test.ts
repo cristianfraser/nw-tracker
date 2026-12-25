@@ -196,8 +196,6 @@ describe("a payment of the unemployment fund, the account valued at its statemen
       ["1807-06-11", "brought_forward", 1_500],
       ["1807-06-11", "contributions", 10_000],
       ["1807-06-11", "to bank", 33_500],
-      // The 1.500 the statement calls gain are its gain.
-      ["1807-08-31", "brought_forward", -1_500],
     ]);
   }), 30_000);
 

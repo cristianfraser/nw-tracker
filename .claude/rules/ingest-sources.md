@@ -476,6 +476,8 @@ paths:
     prints no date of issue. Two that disagree without one are refused, never guessed.
   - **The 2019 table layout prints no credited amount**: its net of the solidarity share is within a thousandth of it.
     It is marked `contributions_derived` and never checked against the certificate.
+  - **A bank import that brings an AFC payment derives the account again** (`settleUnemploymentFundPayments`). With no
+    account the credit stays as it is under `unemployment-fund-payments-waiting`: never create one from a bank row.
 - **`unemployment_fund.balance`: the stated balance against the app's** (`unemploymentFundBalanceApply.ts`). It is
   compared in cuotas, at the valor cuota of two Chilean business days before the read: the page prices it there and
   states no date.

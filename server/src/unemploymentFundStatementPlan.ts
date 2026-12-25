@@ -187,8 +187,8 @@ export function planStatementIntervals(facts: readonly UnemploymentFundStatement
  * A payment may take more than the last stated balance: the contributions and the gain since then,
  * which no statement prints yet. The balance cannot go below zero, so that part is money that came in by
  * the payment's day. The statement that later prints the stretch counts it once: it is taken from the
- * contributions printed there, and anything beyond them goes back out as brought forward on the
- * closing day, where the change is the statement's gain.
+ * contributions printed there. What is left was gain, and stays brought forward: taking it back on the
+ * closing day would be a withdrawal nobody made, which the flows pages could not explain.
  */
 export function statedMovements(intervals: readonly StatementInterval[], outflows: readonly Outflow[]): StatedMovement[] {
   const out: StatedMovement[] = [];
@@ -223,7 +223,7 @@ export function statedMovements(intervals: readonly StatementInterval[], outflow
       add("contributions", null, s.day, contributed);
       add("brought_forward", null, s.day, s.amount - contributed);
       contributions -= contributed;
-      brought -= s.amount - contributed;
+      brought -= Math.max(0, Math.min(brought, s.amount - contributed));
     }
     add("brought_forward", i.from, i.to, brought);
     add("contributions", i.from, i.to, contributions);
