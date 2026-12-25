@@ -51,6 +51,44 @@ export function securityFailureNote(stderr: string): string {
   return stderr.split("\n").find((line) => line.trim() !== "" && !line.startsWith("password:"))?.trim() ?? "";
 }
 
+/** A service or account name goes into a `security -i` command line: only characters that need no quoting. */
+export function plainKeychainName(what: string, value: string): string {
+  if (!/^[A-Za-z0-9@._+-]+$/.test(value)) throw new Error(`Keychain ${what} ${JSON.stringify(value)} has a character a Keychain item name here may not hold`);
+  return value;
+}
+
+/**
+ * The longest command `security -i` takes, its newline included. It cuts a longer line there, stores
+ * the item with half its secret and runs the rest as another command, whose text it prints.
+ */
+const SECURITY_COMMAND_MAX = 4095;
+
+/**
+ * Why a secret cannot be kept in the Keychain, or null. Any text is read back as itself (accents and
+ * «ñ» included); a line break or another control character is refused because no site's password
+ * field takes one, so it can only be a paste gone wrong.
+ */
+export function keychainSecretProblem(secret: string): string | null {
+  if (!secret) return "an empty secret is not stored";
+  return /[\u0000-\u001f\u007f]/.test(secret) ? "it has a line break or another character no password field takes" : null;
+}
+
+/**
+ * The command that writes an item, for `security -i`'s stdin, the secret in hexadecimal (`-X`): it
+ * never reaches a process argument list, and no character of it needs quoting. Throws, without the
+ * secret, on one that cannot be kept. What `security` prints about a write can repeat the command:
+ * never put it in an error, and read the item back.
+ */
+export function keychainStoreCommand(service: string, account: string, secret: string): string {
+  const refused = (why: string): Error => new Error(`the secret of the Keychain item "${service}"/"${account}" was not stored: ${why}`);
+  const problem = keychainSecretProblem(secret);
+  if (problem !== null) throw refused(problem);
+  const hex = Buffer.from(secret, "utf8").toString("hex");
+  const command = `add-generic-password -U -s ${plainKeychainName("service", service)} -a ${plainKeychainName("account", account)} -X ${hex}\n`;
+  if (command.length > SECURITY_COMMAND_MAX) throw refused(`its ${hex.length / 2} bytes are more than one security command takes`);
+  return command;
+}
+
 /**
  * The stderr line `security … -g` prints for a secret: the same rule the other way, for the fakes
  * the Keychain tests hand in.

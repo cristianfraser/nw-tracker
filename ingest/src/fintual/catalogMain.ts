@@ -6,7 +6,7 @@
  *   … -- --force                                                 # read now whatever the last read was
  *   … -- --dry-run                                               # read, then the server applies and rolls back
  *
- * Signed in with `FINTUAL_COOKIE` (the session the wallet import uses), a few searches at a time
+ * Signed in with the session the wallet import uses (`gql.ts`), a few searches at a time
  * with a pause, so the walk (~1 700 searches) takes a few minutes. The last read is in
  * `cfraser/.fintual-catalog-state.json`.
  */

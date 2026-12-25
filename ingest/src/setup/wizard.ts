@@ -17,7 +17,9 @@ import { canonicalAccount, formatRut, normalizeRut, rutVerifierHolds } from "nw-
 import { loadMailInboxes, mailInboxesConfigPath, mailInboxOf, mailProviderOf, saveMailInboxes, type MailInbox, type MailProvider } from "../email/emailConfig.js";
 import { DB_BACKUP_KEYCHAIN_ACCOUNT, DB_BACKUP_KEYCHAIN_SERVICE } from "../backup/dbMailBackup.js";
 import { FINTUAL_KEYCHAIN_SERVICE } from "../fintual/session.js";
-import { keychainSecretProblem, type KeychainStore } from "../keychain.js";
+import { FINTUAL_SESSION_COMMAND } from "nw-tracker-contracts/fintualSession";
+import { keychainSecretProblem } from "nw-tracker-contracts/formats/keychainSecret";
+import type { KeychainStore } from "../keychain.js";
 import { CLAVE_UNICA_KEYCHAIN_SERVICE } from "../claveUnica/login.js";
 import { afcLoginMethod, type AfcLoginMethod } from "../config.js";
 import { AUTOMATIC_LENDERS, automaticLender, type AutomaticLenderId } from "../mortgageLenders.js";
@@ -615,8 +617,6 @@ const backupsStep: Step = {
     t.say(enabled ? "Backups are on, from the next nightly run." : "Backups are off.");
   },
 };
-
-const FINTUAL_SESSION_COMMAND = "npm run fetch:fintual-session -w nw-tracker-ingest";
 
 const RUT_ABOUT = "It signs in with your RUT.";
 

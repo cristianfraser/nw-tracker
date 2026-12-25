@@ -45,6 +45,11 @@
       "nw-compiled": "./src/groceryReceiptUploads.js",
       "default": "./src/groceryReceiptUploads.ts"
     },
+    "./fintualSession": {
+      "types": "./src/fintualSession.ts",
+      "nw-compiled": "./src/fintualSession.js",
+      "default": "./src/fintualSession.ts"
+    },
     "./triageActions": {
       "types": "./src/triageActions.ts",
       "nw-compiled": "./src/triageActions.js",

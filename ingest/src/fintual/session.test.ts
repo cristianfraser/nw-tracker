@@ -1,12 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { fintualSessionCookie } from "./gql.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fintualSessionStore } from "./gql.js";
 import { signInToFintual, type FintualPageState, type FintualSignInDeps } from "./session.js";
 
 const CREDS = { email: "me@example.com", password: "typed-pass" };
 
 /**
  * A sign-in page that shows `states` in turn (the last one stays), with a clock that only `sleep`
- * moves. The cookie exists from the first load, as a visitor's does; `signedInFrom` is the number of
+ * moves. The session exists from the first load; `signedInFrom` is the number of
  * states after which a request with it is answered as signed in.
  */
 function fakeSite(states: FintualPageState[], signedInFrom: number) {
@@ -16,10 +16,12 @@ function fakeSite(states: FintualPageState[], signedInFrom: number) {
   const deps: FintualSignInDeps = {
     page: {
       open: async () => void events.push("open"),
+      openSignIn: async () => void events.push("open sign-in"),
       state: async () => states[Math.min(reads++, states.length - 1)] ?? "unknown",
       submitCredentials: async (email, password) => void events.push(`form ${email} ${password.length}`),
       submitCode: async (code) => void events.push(`code ${code}`),
-      sessionCookie: async () => "cookie-value",
+      session: async () => "cookie-value",
+      cookieNames: async () => ["_ga", "monolith_token"],
     },
     probe: async (cookie) => {
       events.push(`probe ${cookie}`);
@@ -30,6 +32,7 @@ function fakeSite(states: FintualPageState[], signedInFrom: number) {
     now: () => new Date(clock),
     log: () => undefined,
     timeoutMs: 10_000,
+    settleMs: 4_000,
     pollMs: 1_000,
   };
   return { deps, events };
@@ -38,13 +41,13 @@ function fakeSite(states: FintualPageState[], signedInFrom: number) {
 describe("signInToFintual", () => {
   it("sends the form once and is done when the app answers as signed in", async () => {
     const { deps, events } = fakeSite(["unknown", "form", "form", "unknown", "app"], 5);
-    expect(await signInToFintual(CREDS, deps)).toEqual({ cookie: "cookie-value", passwordSent: true });
+    expect(await signInToFintual(CREDS, deps)).toEqual({ session: "cookie-value", passwordSent: true });
     expect(events.filter((e) => !e.startsWith("probe"))).toEqual(["open", "form me@example.com 10"]);
   });
 
   it("sends no password when the browser is still signed in", async () => {
     const { deps, events } = fakeSite(["app"], 0);
-    expect(await signInToFintual(CREDS, deps)).toEqual({ cookie: "cookie-value", passwordSent: false });
+    expect(await signInToFintual(CREDS, deps)).toEqual({ session: "cookie-value", passwordSent: false });
     expect(events).toEqual(["open", "probe cookie-value"]);
   });
 
@@ -87,10 +90,12 @@ function livePage(view: FintualPageState, signedIn = false) {
   const deps: FintualSignInDeps = {
     page: {
       open: async () => {},
+      openSignIn: async () => void (events.push("open sign-in"), (site.view = "form")),
       state: async () => site.view,
       submitCredentials: async () => void (events.push("form"), (site.view = "code")),
       submitCode: async (code) => void (events.push(`code ${code}`), (site.view = "app"), (site.signedIn = true)),
-      sessionCookie: async () => (site.signedIn ? "session-cookie" : "visitor-cookie"),
+      session: async () => (site.signedIn ? "session-cookie" : null),
+      cookieNames: async () => ["_ga", "uid"],
     },
     probe: async (cookie) => cookie === "session-cookie",
     code: (_requestedAt, signal) =>
@@ -108,6 +113,7 @@ function livePage(view: FintualPageState, signedIn = false) {
     now: () => new Date(clock),
     log: (line) => void logs.push(line),
     timeoutMs: 10_000,
+    settleMs: 4_000,
     pollMs: 1_000,
   };
   return { deps, events, logs, site, whenIdle: (run: () => void) => void (onSleep = run) };
@@ -120,13 +126,13 @@ describe("signInToFintual with a person at the window", () => {
     whenIdle(() => {
       if (++sleeps === 3) Object.assign(site, { view: "app", signedIn: true });
     });
-    expect(await signInToFintual(CREDS, deps)).toEqual({ cookie: "session-cookie", passwordSent: true });
+    expect(await signInToFintual(CREDS, deps)).toEqual({ session: "session-cookie", passwordSent: true });
     expect(events).toEqual(["form", "asked", "withdrawn"]);
   });
 
   it("sends nothing to a browser already signed in, even where a password field is visible", async () => {
     const { deps, events } = livePage("form", true);
-    expect(await signInToFintual(CREDS, deps)).toEqual({ cookie: "session-cookie", passwordSent: false });
+    expect(await signInToFintual(CREDS, deps)).toEqual({ session: "session-cookie", passwordSent: false });
     expect(events).toEqual([]);
   });
 
@@ -161,41 +167,67 @@ describe("signInToFintual with a person at the window", () => {
     expect(error).toMatch(/typing the code failed: locator\.fill: Timeout/);
     expect(error).not.toContain("654321");
   });
+});
 
-  it("logs what it waits for once, never the cookie", async () => {
-    const { deps, logs } = livePage("app");
-    await expect(signInToFintual(CREDS, deps)).rejects.toThrow(/not answered as signed in/);
-    expect(logs).toHaveLength(1);
-    expect(logs[0]).not.toContain("cookie-value");
+describe("a page of the app without a session", () => {
+  const passwords = (events: string[]) => events.filter((e) => e.startsWith("form")).length;
+
+  it("fails soon after the sign-in, naming the cookies the browser holds and never a value", async () => {
+    const { deps, events, logs, site } = livePage("form");
+    deps.code = async () => "654321";
+    deps.page.submitCode = async () => void (site.view = "app");
+    const started = deps.now().getTime();
+    const error = await signInToFintual(CREDS, deps).catch((err: unknown) => String(err));
+    expect(error).toMatch(/after 4 s no session cookie found: the browser holds _ga, uid, not monolith_token/);
+    expect(deps.now().getTime() - started).toBeLessThan(10_000);
+    expect(passwords(events)).toBe(1);
+    expect(logs.filter((l) => l.includes("no session cookie found"))).toHaveLength(1);
+  });
+
+  it("says so when it holds one Fintual does not take, asked about a few times only", async () => {
+    const { deps, events } = fakeSite(["form", "app"], 99);
+    const logs: string[] = [];
+    deps.log = (line) => void logs.push(line);
+    await expect(signInToFintual(CREDS, deps)).rejects.toThrow(/after 4 s a request with the browser's session is not answered as signed in/);
+    expect(logs.join("\n")).not.toContain("cookie-value");
+    expect(events.filter((e) => e.startsWith("probe"))).toHaveLength(3);
+  });
+
+  it("waits for the app to renew what an earlier sign-in left, and sends no password", async () => {
+    const { deps, events, site, whenIdle } = livePage("app");
+    let sleeps = 0;
+    whenIdle(() => void (++sleeps === 2 && (site.signedIn = true)));
+    expect(await signInToFintual(CREDS, deps)).toEqual({ session: "session-cookie", passwordSent: false });
+    expect(events).toEqual([]);
+  });
+
+  it("asks for the form once when the app does not renew it, and sends the password once", async () => {
+    const { deps, events } = livePage("app");
+    deps.code = async () => "654321";
+    expect(await signInToFintual(CREDS, deps)).toEqual({ session: "session-cookie", passwordSent: true });
+    expect(events).toEqual(["open sign-in", "form", "code 654321"]);
   });
 });
 
-describe("fintualSessionCookie", () => {
-  const withEnv = (value: string | undefined, run: () => void): void => {
-    const before = process.env.FINTUAL_COOKIE;
-    // Set even when empty: the root .env is loaded without overriding what the environment already names.
-    process.env.FINTUAL_COOKIE = value ?? "";
-    try {
-      run();
-    } finally {
-      if (before === undefined) delete process.env.FINTUAL_COOKIE;
-      else process.env.FINTUAL_COOKIE = before;
-    }
-  };
+describe("fintualSessionStore", () => {
+  beforeEach(() => vi.stubEnv("FINTUAL_COOKIE", ""));
+  afterEach(() => vi.unstubAllEnvs());
 
-  it("is the Keychain's cookie, as the header the site expects", () => {
-    withEnv(undefined, () => expect(fintualSessionCookie(() => "stored-value")).toBe("_fintual_session_cookie=stored-value"));
+  it("reads and renews the Keychain's session", () => {
+    let kept = "stored-value";
+    const store = fintualSessionStore(() => kept, (session) => void (kept = session));
+    expect(store.read()).toBe("stored-value");
+    store.write?.("renewed");
+    expect(store.read()).toBe("renewed");
   });
 
-  it("reads .env's FINTUAL_COOKIE first while it is set, in either form", () => {
-    const never = (): string => {
-      throw new Error("the Keychain was read");
+  it("reads .env's FINTUAL_COOKIE first while it is set, and never rewrites it", () => {
+    vi.stubEnv("FINTUAL_COOKIE", "env-value");
+    const never = (): never => {
+      throw new Error("the Keychain was used");
     };
-    withEnv("env-value", () => expect(fintualSessionCookie(never)).toBe("_fintual_session_cookie=env-value"));
-    withEnv('"a=1; b=2"', () => expect(fintualSessionCookie(never)).toBe("a=1; b=2"));
-  });
-
-  it("names the sign-in command when there is no session anywhere", () => {
-    withEnv(undefined, () => expect(() => fintualSessionCookie(() => null)).toThrow(/npm run fetch:fintual-session -w nw-tracker-ingest/));
+    const store = fintualSessionStore(never, never);
+    expect(store.read()).toBe("env-value");
+    expect(store.write).toBeNull();
   });
 });

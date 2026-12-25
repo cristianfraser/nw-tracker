@@ -160,9 +160,9 @@ reads the observed dollar and euro, the CPI index and older UF and UTM from it. 
 the official CPI come from the SII. `BCENTRAL_EMAIL` and `BCENTRAL_PASSWORD` in `.env` are read first.
 
 **Fintual:** setup keeps its e-mail and password in the Keychain and signs in once, in a Chrome window, to
-get the session the dollar wallet's reads need; the session is kept in the Keychain too. When it expires,
-sign in again with `npm run fetch:fintual-session -w nw-tracker-ingest`. That sign-in has not finished a
-run against the real site yet (`ingest/src/fintual/sessionBrowser.ts` says what is unverified). The goals the
+get the session that the goals', the dollar wallet's and the asset list's reads need; the session is kept in
+the Keychain too, and the reads renew it. When it ends, «Needs attention» says so: sign in again with
+`npm run fetch:fintual-session -w nw-tracker-ingest`. The goals the
 app tracks are a table in code (`server/src/fintualGoals.ts`).
 
 ## Running locally

@@ -1,33 +1,42 @@
 /**
- * Where the Fintual poll's secrets come from: the repo-root `.env` when it names them (an
- * installation set up by hand), else the macOS Keychain items `npm run setup` keeps —
- * the password under `nw-tracker-fintual` (account = the sign-in e-mail) and the session cookie
- * under `nw-tracker-fintual-session` / `cookie`, which ingest's `fetch:fintual-session` writes
- * after signing in. A secret is read with `security … -g` on each use (the contracts' `keychainSecret.ts`
- * says why not `-w`) and never stored or logged.
- *
- * A read that is refused or not answered in time is an error, except for the cookie of an
- * installation whose `.env` holds the sign-in: it asked no Keychain before and needs none, so it goes
- * on without a cookie and says so in the log.
+ * Where the Fintual poll's session comes from: the repo-root `.env`'s `FINTUAL_COOKIE` while it is
+ * set (an installation set up by hand), else the macOS Keychain item that ingest's
+ * `fetch:fintual-session` writes after signing in and both processes renew (contracts
+ * `fintualSession.ts`). A secret is read with `security … -g` on each use (the contracts'
+ * `keychainSecret.ts` says why not `-w`) and never logged. The password is ingest's alone.
  *
  * Off a Mac there is no Keychain and only the environment is read (the hosted demo syncs nothing).
  */
+import { FINTUAL_SESSION_KEYCHAIN, type FintualSessionStore } from "nw-tracker-contracts/fintualSession";
 import { liveEnvRaw, liveEnvText } from "./config.js";
-import { rootDotenvValuesChangedAt } from "./rootDotenv.js";
-import { keychainDeps, keychainItemAccount, keychainItemChangedAt, keychainItemSecret, type KeychainDeps, type SecurityRun } from "./serverKeychain.js";
+import { keychainDeps, keychainItemAccount, keychainItemSecret, storeKeychainItem, type KeychainDeps } from "./serverKeychain.js";
 
 const PASSWORD_SERVICE = "nw-tracker-fintual";
-const COOKIE_ITEM = { service: "nw-tracker-fintual-session", account: "cookie" } as const;
+const SESSION = { what: "the Fintual session", ...FINTUAL_SESSION_KEYCHAIN };
 
-export type FintualSecurityRun = SecurityRun;
-export type FintualCredentialDeps = KeychainDeps;
+const keychainSession = (deps: KeychainDeps): string | null => keychainItemSecret(deps, SESSION.what, SESSION.service, SESSION.account);
 
-/** The session cookie as stored (a bare value, or `name=value` pairs from `.env`); null when there is none. */
-export function fintualSessionCookieValue(deps: FintualCredentialDeps = keychainDeps()): string | null {
+/** The session `/gql/` is read with. A Keychain that cannot be read throws: it is not «nobody signed in». */
+export function fintualSessionStore(depsNow: () => KeychainDeps = keychainDeps): FintualSessionStore {
+  const fromEnv = (): string | null => liveEnvText("FINTUAL_COOKIE", depsNow().env);
+  return {
+    read: () => fromEnv() ?? keychainSession(depsNow()),
+    get write() {
+      return fromEnv() === null ? (session: string) => storeKeychainItem(depsNow(), SESSION.what, SESSION.service, SESSION.account, session) : null;
+    },
+  };
+}
+
+/**
+ * The cookie sent beside a saved API token, or null when there is none. An installation whose `.env`
+ * holds the sign-in asked no Keychain before and needs none for the token: one that cannot be read
+ * is said in the log and left out.
+ */
+export function fintualCookieBesideToken(deps: KeychainDeps = keychainDeps()): string | null {
   const fromEnv = liveEnvText("FINTUAL_COOKIE", deps.env);
   if (fromEnv !== null) return fromEnv;
   try {
-    return keychainItemSecret(deps, "the Fintual session", COOKIE_ITEM.service, COOKIE_ITEM.account);
+    return keychainSession(deps);
   } catch (err) {
     if (!liveEnvText("FINTUAL_EMAIL", deps.env) || !liveEnvRaw("FINTUAL_PASSWORD", deps.env)) throw err;
     console.warn(`Fintual: going on without a session cookie. ${err instanceof Error ? err.message : String(err)}`);
@@ -35,30 +44,7 @@ export function fintualSessionCookieValue(deps: FintualCredentialDeps = keychain
   }
 }
 
-/**
- * The e-mail and password of `POST /api/access_tokens`. The Keychain item is found by its service
- * alone and its account is the e-mail (`"acct"<blob>="…"` in the item's attributes), so the e-mail
- * needs no second home.
- */
-export function fintualLoginCredentials(deps: FintualCredentialDeps = keychainDeps()): { email: string; password: string } {
-  const missing =
-    "No Fintual sign-in: run npm run setup (the Fintual step keeps the e-mail and password in the Keychain), " +
-    "or set FINTUAL_EMAIL and FINTUAL_PASSWORD in the repo-root `.env` (see `.env.example`).";
-  let email = liveEnvText("FINTUAL_EMAIL", deps.env);
-  const envPassword = liveEnvRaw("FINTUAL_PASSWORD", deps.env);
-  if (email && envPassword) return { email, password: envPassword };
-  if (!email) {
-    const account = keychainItemAccount(deps, "the Fintual password", PASSWORD_SERVICE);
-    if (account === null) throw new Error(missing);
-    email = account;
-  }
-  const password = envPassword || keychainItemSecret(deps, "the Fintual password", PASSWORD_SERVICE, email);
-  if (!password) throw new Error(missing);
-  return { email, password };
-}
-
-/** When the password {@link fintualLoginCredentials} answers was last changed, or null when that cannot be told. Reads no secret. */
-export function fintualCredentialChangedAt(email: string, deps: FintualCredentialDeps = keychainDeps()): Date | null {
-  if (liveEnvRaw("FINTUAL_PASSWORD", deps.env)) return rootDotenvValuesChangedAt();
-  return keychainItemChangedAt(deps, "the Fintual password", PASSWORD_SERVICE, email);
+/** The e-mail this installation signs in to Fintual with, or null: `.env`'s, else the account of the password's Keychain item. */
+export function fintualAccountEmail(deps: KeychainDeps = keychainDeps()): string | null {
+  return liveEnvText("FINTUAL_EMAIL", deps.env) ?? keychainItemAccount(deps, "the Fintual password", PASSWORD_SERVICE);
 }

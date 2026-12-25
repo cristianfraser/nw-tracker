@@ -604,17 +604,21 @@ paths:
   `server/contracts/src/formats/keychainSecret.ts` (Python: `ingest/python/keychain_secret.py`, same case file). `-w`
   prints a secret with an «ñ» or an accent as bare hexadecimal, which cannot be told from a password made of hex digits;
   `-g` marks it (`0x…`), and quotes a plain one.
-- **The Fintual session** (`ingest/src/fintual/session.ts`): the cookie every `/gql/` read needs is kept in the Keychain
-  (`nw-tracker-fintual-session`), by a sign-in in the site's own Chrome profile; the server reads the same item, and the
-  password's (`fintualCredentials.ts`). `.env`'s `FINTUAL_COOKIE`, `FINTUAL_EMAIL` and `FINTUAL_PASSWORD` win while set.
+- **The Fintual session** (`ingest/src/fintual/session.ts`): the login cookies every `/gql/` read needs are kept in one
+  Keychain item (`nw-tracker-fintual-session`), by a sign-in in the site's own Chrome profile. Server and ingest both read
+  it, and renew it as the site does (contracts `fintualSession.ts`): never read or write the item another way.
+  `.env`'s `FINTUAL_COOKIE` wins while set and is never renewed.
+  - The access token lives 5 minutes and each renewal replaces the refresh token (7 days), so a renewed session is stored
+    before it is used, and a refused renewal first looks whether the other process renewed it.
   - The password is sent once per run, never again: a form still shown is a failure.
   - The sign-in follows what the page shows, not a list of steps: a person at the window may do any of them, so the
     code question is withdrawn when the page moves on. A browser driver's error repeats what it typed: keep its first
     line only.
-  - A visitor has the cookie too, so only an answered request proves a session.
-  - Nothing schedules the sign-in: an expired session fails the wallet step until `fetch:fintual-session` is run.
-  - Its addresses and selectors are guesses until a supervised run (`sessionBrowser.ts`, `UNVERIFIED`).
-  - The server finds the password by its service alone, so the wizard removes the old item when the e-mail changes.
+  - Only a request answered as signed in (`me`) proves a session, never a cookie's presence.
+  - Nothing schedules the sign-in: an ended session fails ingest's reads, and the server's evening poll raises
+    `fintual-login`, until `fetch:fintual-session` is run.
+  - The server finds the account's e-mail by the password item's service alone, so the wizard removes the old item when
+    the e-mail changes.
 - **`npm start` is a personal installation's whole runtime** (`ingest/src/start/`): the ingest service and the server
   with the built client and the scheduler on, as children it stops and never restarts. What it turns on is set in
   its children's environment (`startPlan.ts`), never as a default the home server's LaunchAgents would inherit.

@@ -1,23 +1,22 @@
+import { FINTUAL_ACCESS_COOKIE } from "nw-tracker-contracts/fintualSession";
+
 /**
- * Signing in to Fintual's website for its session cookie, which every `/gql/` read needs and which
- * no API hands out (`POST /api/access_tokens` gives a token the `/gql/` endpoint does not take).
+ * Signing in to Fintual's website for its session, which every `/gql/` read needs and which no API
+ * hands out (the one that gave a token, `POST /api/access_tokens`, answers 404 «No route matches» on 2026-12-24).
  *
  * `signInToFintual` is the whole decision, over a page it cannot see (`FintualSignInPage`) and a
  * probe. It follows the page, not a list of steps: a person at the window can do any of them (the
  * code, a captcha, a form laid out differently), so each look acts on what is there now, and a
  * browser that is or becomes signed in ends it, a question for a code withdrawn. It sends the
  * password ONCE (a few refused sign-ins may lock the account), types one code, and is done only
- * when a request made with the cookie is answered as signed in: a visitor has a cookie too.
+ * when a request made with the session's cookies is answered as signed in. A page of the signed-in
+ * app with no such session is given `settleMs`, not the time a person needs: nobody can act on it.
  *
- * The cookie is kept in the Keychain (`FINTUAL_SESSION_KEYCHAIN`), never in a file.
+ * What the session's cookies are, how it is kept and how it is renewed: contracts `fintualSession.ts`.
  */
 
 /** The Keychain item of the Fintual password: the account is the sign-in e-mail. */
 export const FINTUAL_KEYCHAIN_SERVICE = "nw-tracker-fintual";
-/** The Keychain item the session cookie's value is kept in. The server reads the same one (`fintualCredentials.ts`). */
-export const FINTUAL_SESSION_KEYCHAIN = { service: "nw-tracker-fintual-session", account: "cookie" } as const;
-/** The session cookie's name, as the browser sends it (seen in the site's requests). */
-export const FINTUAL_COOKIE_NAME = "_fintual_session_cookie";
 
 /**
  * What the sign-in page shows: its form, a field for a one-time code, a page of the signed-in app, or
@@ -26,21 +25,25 @@ export const FINTUAL_COOKIE_NAME = "_fintual_session_cookie";
 export type FintualPageState = "form" | "code" | "app" | "unknown";
 
 export type FintualSignInPage = {
-  /** Open the sign-in address; a browser that is still signed in lands in the app. */
+  /** Open the app where the browser may still be signed in (its page renews the session itself), else the sign-in address. */
   open(): Promise<void>;
+  /** Open the sign-in address. */
+  openSignIn(): Promise<void>;
   state(): Promise<FintualPageState>;
   /** Fill the form and send it. */
   submitCredentials(email: string, password: string): Promise<void>;
   /** Type the one-time code and send it. */
   submitCode(code: string): Promise<void>;
-  /** The session cookie's value as the browser holds it now, or null. */
-  sessionCookie(): Promise<string | null>;
+  /** The session as the browser holds it now (`fintualSessionFromCookies`), or null. */
+  session(): Promise<string | null>;
+  /** The names of the site's cookies the browser holds, for the log. */
+  cookieNames(): Promise<string[]>;
 };
 
 export type FintualSignInDeps = {
   page: FintualSignInPage;
-  /** Whether a request made with this cookie value is answered as signed in. */
-  probe(cookieValue: string): Promise<boolean>;
+  /** Whether a request made with this session is answered as signed in. */
+  probe(session: string): Promise<boolean>;
   /**
    * The one-time code for a request made at `requestedAt`: typed by the person, or read from the
    * mail. `signal` aborts when the code is not needed any more.
@@ -51,46 +54,54 @@ export type FintualSignInDeps = {
   log(line: string): void;
   /** How long each wait may take: the one for the form, for the code, and after each of them. */
   timeoutMs?: number;
+  /** How long a page of the app may show before a session is found. */
+  settleMs?: number;
   pollMs?: number;
 };
 
 export type FintualSignInResult = {
-  /** The cookie's value (never logged). */
-  cookie: string;
+  /** The session to keep (never logged). */
+  session: string;
   /** False when the browser was still signed in and no password was sent. */
   passwordSent: boolean;
 };
 
 const DEFAULT_TIMEOUT_MS = 180_000;
+const DEFAULT_SETTLE_MS = 30_000;
 const DEFAULT_POLL_MS = 1_500;
+/** How often one session is asked about in the app: it changes when the site signs in or renews it. */
+const PROBES_PER_SESSION = 3;
 
 /** What is being waited for, by what the page shows and what was already sent. */
 function waitingFor(state: FintualPageState, passwordSent: boolean, codeSent: boolean): string {
   if (state === "form" && passwordSent) return "the sign-in form to go away: it is still shown after the password was sent once, so Fintual may have refused it (it is not sent again)";
   if (state === "code" && codeSent) return "the code field to go away: it is still shown after the code was typed once, so Fintual may have refused it";
-  if (state === "app") return "a signed-in session: the page left the sign-in, but a request with its cookie is not answered as signed in";
   return "the sign-in form or the app: the page shows neither";
 }
 
 export async function signInToFintual(creds: { email: string; password: string }, deps: FintualSignInDeps): Promise<FintualSignInResult> {
   const { page } = deps;
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const settleMs = deps.settleMs ?? DEFAULT_SETTLE_MS;
   const pollMs = deps.pollMs ?? DEFAULT_POLL_MS;
   const deadlineFromNow = (): number => deps.now().getTime() + timeoutMs;
   const timedOut = (what: string): Error => new Error(`Fintual sign-in did not finish: waited ${Math.round(timeoutMs / 1000)} s for ${what}.`);
 
-  let asked: string | null = null;
-  let answered: string | null = null;
-  /** The session cookie when a request with it is answered, else null. */
-  const session = async (state: FintualPageState): Promise<string | null> => {
-    const cookie = await page.sessionCookie();
-    if (cookie === null || cookie === answered) return cookie;
-    // While the form or the code field shows, a cookie is asked about once: signing in changes it.
-    if ((state === "form" || state === "code") && cookie === asked) return null;
-    asked = cookie;
-    if (!(await deps.probe(cookie))) return null;
-    answered = cookie;
-    return cookie;
+  let asked = { session: "", times: 0 };
+  /** The browser's session when a request with it is answered, else null. */
+  const provenSession = async (state: FintualPageState): Promise<string | null> => {
+    const session = await page.session();
+    if (session === null) return null;
+    if (session !== asked.session) asked = { session, times: 0 };
+    // While the form or the code field shows, once: signing in changes it.
+    if (asked.times >= (state === "form" || state === "code" ? 1 : PROBES_PER_SESSION)) return null;
+    asked.times += 1;
+    return (await deps.probe(session)) ? session : null;
+  };
+  /** Why a page of the app is not a session yet: the browser has none, or Fintual does not take it. */
+  const unsettled = async (): Promise<string> => {
+    if ((await page.session()) !== null) return "a request with the browser's session is not answered as signed in";
+    return `no session cookie found: the browser holds ${(await page.cookieNames()).join(", ") || "no cookie of the site"}, not ${FINTUAL_ACCESS_COOKIE}`;
   };
 
   /** Fill and send; a failure after the page left that step is the person having done it first. */
@@ -103,6 +114,9 @@ export async function signInToFintual(creds: { email: string; password: string }
       throw new Error(`Fintual sign-in: ${what} failed: ${(err instanceof Error ? err.message : String(err)).split("\n")[0]}`);
     }
   };
+
+  /** A session proven while the code was asked for. */
+  let found: string | null = null;
 
   /** Ask for the code and type it; false when the page moved on before there was one to type. */
   const enterCode = async (requestedAt: Date): Promise<boolean> => {
@@ -118,7 +132,9 @@ export async function signInToFintual(creds: { email: string; password: string }
       await Promise.race([settled, deps.sleep(pollMs)]);
       if (got.answer !== undefined) break;
       const state = await page.state();
-      if (state === "app" || state === "form" || (await session(state)) !== null) {
+      const session = await provenSession(state);
+      if (session !== null) found = session;
+      if (state === "app" || state === "form" || session !== null) {
         withdraw.abort();
         deps.log("Fintual: the page moved on in the window, the code is not needed here any more");
         return false;
@@ -141,13 +157,17 @@ export async function signInToFintual(creds: { email: string; password: string }
   let requestedAt = deps.now();
   let deadline = deadlineFromNow();
   let logged = "";
+  /** Since when a page of the app shows without a session. */
+  let appSince: number | null = null;
+  let signInOpened = false;
   for (;;) {
     const state = await page.state();
-    const cookie = await session(state);
-    if (cookie !== null) {
+    const session: string | null = found ?? (await provenSession(state));
+    if (session !== null) {
       deps.log(passwordSent ? "Fintual: signed in" : "Fintual: the browser was already signed in");
-      return { cookie, passwordSent };
+      return { session, passwordSent };
     }
+    appSince = state === "app" ? (appSince ?? deps.now().getTime()) : null;
     if (state === "form" && !passwordSent) {
       deps.log("Fintual: sending the sign-in form");
       // Set first: a send that fails half-way is never tried again.
@@ -158,6 +178,18 @@ export async function signInToFintual(creds: { email: string; password: string }
     } else if (state === "code" && !codeSent) {
       codeSent = await enterCode(requestedAt);
       deadline = deadlineFromNow();
+    } else if (appSince !== null) {
+      const why = await unsettled();
+      if (why !== logged) deps.log(`Fintual: the page is the signed-in app, but ${why}`);
+      logged = why;
+      if (deps.now().getTime() - appSince >= settleMs) {
+        if (passwordSent || signInOpened) throw new Error(`Fintual sign-in: the page is the signed-in app, but after ${Math.round(settleMs / 1000)} s ${why}.`);
+        // The browser was once signed in and is not any more: the form is asked for, once.
+        signInOpened = true;
+        appSince = null;
+        await page.openSignIn();
+        deadline = deadlineFromNow();
+      }
     } else {
       const what = waitingFor(state, passwordSent, codeSent);
       if (what !== logged) deps.log(`Fintual: waiting for ${what}`);

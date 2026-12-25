@@ -49,11 +49,11 @@ export function decodeSearchAnswer(data: unknown, search: string): CatalogAsset[
 
 export type CatalogSearch = (search: string) => Promise<CatalogAsset[]>;
 
-/** One search against Fintual, with the session cookie. */
-export function fintualCatalogSearch(cookie?: string): CatalogSearch {
+/** One search against Fintual, signed in. */
+export function fintualCatalogSearch(): CatalogSearch {
   return async (search) =>
     decodeSearchAnswer(
-      await fintualGql("StocksSearchAssets", SEARCH_QUERY, { search, limit: SEARCH_LIMIT }, { referer: FINTUAL_CATALOG_REFERER, ...(cookie ? { cookie } : {}) }),
+      await fintualGql("StocksSearchAssets", SEARCH_QUERY, { search, limit: SEARCH_LIMIT }, { referer: FINTUAL_CATALOG_REFERER }),
       search
     );
 }

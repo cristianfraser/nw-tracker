@@ -1,8 +1,7 @@
 /**
  * Fintual goal valuation for the evening poll: each goal's dated valuation, Fintual's OWN share
  * count per fund and the cash in transit, from the site's `/gql/` "latest accrued balance"
- * queries — the cookie-authed Apollo endpoint the web app itself reads (same `FINTUAL_COOKIE`
- * as `GET /api/goals`).
+ * queries, read with the web session (`fintualApiLib.ts`).
  *
  * Valor cuota for the publish day = fund valuation ÷ Fintual's shares — never ÷ the ledger's
  * cuota count. The ledger lags Fintual whenever a retiro or a deposit is in transit: on
@@ -334,8 +333,6 @@ function ledgerUnitsForGoal(row: FintualGoalRowWithMatch): number | null {
  * than date or price anything by guess.
  */
 export async function resolveFintualGoalNavs(
-  _email: string,
-  _token: string,
   rows: FintualGoalRowWithMatch[],
   cl: ChileWallClock
 ): Promise<ResolveFintualGoalNavsResult> {
@@ -364,8 +361,10 @@ export async function resolveFintualGoalNavs(
 
   const out: FintualGoalNavResolution[] = [];
   for (const row of rows) {
-    const goalsApiNavClp = row.navClp;
     const balance = balances.get(row.id);
+    // A web goal's NAV is its own balance, asked for by its id: the list's figure is matched to the
+    // goal by a second list, where a goal without an entry reads as zero.
+    const goalsApiNavClp = row.navFromWeb === true && balance ? balance.accruedValuationClp : row.navClp;
     let sharesValuationClp: number | null = null;
     let units: number | null = null;
     let fintualShares: number | null = null;
@@ -390,7 +389,7 @@ export async function resolveFintualGoalNavs(
           fintualShares = fund.shares;
           fundPriceClp = fund.fundPriceClp;
         }
-        mismatch = Math.abs(goalsApiNavClp - expectedGoalsApiNavClp(balance)) > MISMATCH_CLP;
+        mismatch = row.navFromWeb !== true && Math.abs(goalsApiNavClp - expectedGoalsApiNavClp(balance)) > MISMATCH_CLP;
       }
     }
 

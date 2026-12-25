@@ -1,8 +1,7 @@
 /**
  * The rule for a site that refused the stored credential: no further login sends it until the stored
- * credential is newer than the refusal. Shared by the logins ingest makes (`ingest/src/loginLatch.ts`)
- * and the one the server makes (`server/src/fintualLoginBlock.ts`); each keeps its own file, its
- * messages and its way of asking when the credential last changed.
+ * credential is newer than the refusal. Kept for every login ingest makes (`ingest/src/loginLatch.ts`),
+ * which owns the files, the messages and asking when the credential last changed.
  */
 
 /** `credentials`: the site refused them. `challenge`: it asked a person to confirm the login. */

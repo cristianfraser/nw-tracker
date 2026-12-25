@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { accountSpellings, canonicalAccount } from "nw-tracker-contracts/formats/identifiers";
-import { keychainItemModifiedAt, keychainSecretFromSecurityOutput, securityFailureNote } from "nw-tracker-contracts/formats/keychainSecret";
+import { keychainItemModifiedAt, keychainSecretFromSecurityOutput, keychainStoreCommand, plainKeychainName, securityFailureNote } from "nw-tracker-contracts/formats/keychainSecret";
 
 /** One call of the `security` command: its arguments, and what to type on its stdin. Tests hand in a fake. */
 export type SecurityRun = (args: readonly string[], input?: string) => { status: number | null; stdout: string; stderr: string };
@@ -97,36 +97,12 @@ export type KeychainStore = {
   remove(service: string, account: string): void;
 };
 
-/** A service or account name goes into a `security -i` command line: only characters that need no quoting. */
-function plainName(what: string, value: string): string {
-  if (!/^[A-Za-z0-9@._+-]+$/.test(value)) throw new Error(`Keychain ${what} ${JSON.stringify(value)} has a character a Keychain item name here may not hold`);
-  return value;
-}
-
 /**
- * The longest command `security -i` takes, its newline included. It cuts a longer line there, stores
- * the item with half its secret and runs the rest as another command, whose text it prints.
- */
-const SECURITY_COMMAND_MAX = 4095;
-
-/**
- * Why a secret cannot be kept in the Keychain, or null. Any text is read back as itself (accents and
- * «ñ» included: `readKeychainSecretIfPresent`); a line break or another control character is refused
- * because no site's password field takes one, so it can only be a paste gone wrong.
- */
-export function keychainSecretProblem(secret: string): string | null {
-  if (!secret) return "an empty secret is not stored";
-  return /[\u0000-\u001f\u007f]/.test(secret) ? "it has a line break or another character no password field takes" : null;
-}
-
-/**
- * The macOS Keychain through `security`. A secret is written as a command on `security -i`'s stdin,
- * in hexadecimal (`-X`): it never reaches a process argument list, and no character of it needs
- * quoting. The item is then read back and must hold what was written. What `security` prints about a
- * write never goes into an error: it can repeat the command.
+ * The macOS Keychain through `security`. A secret is written on `security -i`'s stdin
+ * (`keychainStoreCommand`), then read back: the item must hold what was written.
  */
 export function keychainStore(run: SecurityRun = runSecurity): KeychainStore {
-  const find = (service: string, account: string) => findItem(run, plainName("service", service), plainName("account", account));
+  const find = (service: string, account: string) => findItem(run, plainKeychainName("service", service), plainKeychainName("account", account));
   const storedAccount = (service: string, account: string): string | null => {
     const r = find(service, account);
     if (r.status === 0) return r.account;
@@ -143,20 +119,10 @@ export function keychainStore(run: SecurityRun = runSecurity): KeychainStore {
       }
     },
     store(service, account, secret) {
-      const problem = keychainSecretProblem(secret);
-      if (problem !== null) throw new Error(`the secret of the Keychain item "${service}"/"${account}" was not stored: ${problem}`);
-      const hex = Buffer.from(secret, "utf8").toString("hex");
-      const commandFor = (spelling: string): string => {
-        const command = `add-generic-password -U -s ${plainName("service", service)} -a ${plainName("account", spelling)} -X ${hex}\n`;
-        if (command.length > SECURITY_COMMAND_MAX) {
-          throw new Error(`the secret of the Keychain item "${service}"/"${account}" was not stored: its ${hex.length / 2} bytes are more than one security command takes`);
-        }
-        return command;
-      };
       // Refused before anything runs.
-      commandFor(account);
+      keychainStoreCommand(service, account, secret);
       const at = storedAccount(service, account) ?? account;
-      const written = run(["-i"], commandFor(at));
+      const written = run(["-i"], keychainStoreCommand(service, at, secret));
       if (written.status !== 0) throw new Error(`security -i exited ${written.status ?? "by signal"} writing the Keychain item "${service}"/"${account}"`);
       const back = run(["find-generic-password", "-s", service, "-a", at, "-g"]);
       if (back.status !== 0 || keychainSecretFromSecurityOutput(back.stderr) !== secret) {
