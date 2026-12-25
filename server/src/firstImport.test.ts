@@ -73,14 +73,22 @@ describe("an installation's first import", () => {
         { label: "b", ok: true, first_read: { done: 40, total: 60 } },
         { label: "c", ok: true, first_read: { done: 5, total: 5 } },
       ]);
-      // 50 of the 180 months of the two, over the 120 the longer history has.
-      expect(mailFirstReadMonths()).toEqual({ done: 33, total: 120 });
+      // 55 of the 185 months of the three, over the 120 the longest history has.
+      expect(mailFirstReadMonths()).toEqual({ done: 35, total: 120 });
       run("requested", "progress_json", [{ label: "a", ok: true, first_read: { done: 30, total: 120 } }, { label: "b", ok: false }]);
-      expect(mailFirstReadMonths()).toEqual({ done: 46, total: 120 });
+      expect(mailFirstReadMonths()).toEqual({ done: 48, total: 120 });
       run("done", "steps_json", [{ label: "a", ok: true, first_read: { done: 1, total: 120 } }]);
       db.prepare(`UPDATE ingest_runs SET dry_run = 1 WHERE id = (SELECT MAX(id) FROM ingest_runs)`).run();
-      expect(mailFirstReadMonths()).toEqual({ done: 46, total: 120 });
-      run("done", "steps_json", [{ label: "a", ok: true, first_read: { done: 120, total: 120 } }, { label: "b", ok: true }]);
+      expect(mailFirstReadMonths()).toEqual({ done: 48, total: 120 });
+      // One ends, read twice in one run: what it read still counts while the other goes on.
+      run("done", "steps_json", [
+        { label: "a", ok: true, first_read: { done: 60, total: 120 } },
+        { label: "a", ok: true, first_read: { done: 120, total: 120 } },
+      ]);
+      expect(mailFirstReadMonths()).toEqual({ done: 107, total: 120 });
+      run("done", "steps_json", [{ label: "a", ok: true }]);
+      expect(mailFirstReadMonths()).toEqual({ done: 107, total: 120 });
+      run("done", "steps_json", [{ label: "b", ok: true }]);
       expect(mailFirstReadMonths()).toBeNull();
     });
   });
