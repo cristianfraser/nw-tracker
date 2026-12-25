@@ -82,12 +82,13 @@ const rowsOf = (id: number) =>
          FROM movements WHERE account_id = ? ORDER BY occurred_on, id`
     )
     .all(id);
+/** The transfers the importer wrote; one a person entered has no note. */
 const transfers = () =>
   db
     .prepare(
       `SELECT from_account_id AS src, to_account_id AS dst, occurred_on AS day, ${minorAmountSql("amount_minor", "currency")} AS amount,
               units_delta AS cuotas, counter_units_delta AS counter
-         FROM movements WHERE flow_kind = 'afp_fund_switch' AND note LIKE '%AFP%ZETA%' ORDER BY id`
+         FROM movements WHERE flow_kind = 'afp_fund_switch' AND note LIKE '% AFP %' ORDER BY id`
     )
     .all();
 const conditions = () => openAppMessageKeys("pension-transfer:");
@@ -479,6 +480,43 @@ describe("a change of manager", () => {
       const chain = endsOf([zetaSays, () => send(read("kappa", {}, { A: [arrived, kappaLeft, left, ...atZeta] })), arrival("omega", "2022-09-21", kappaLeft.pesos)]);
       expect(chain[0]).toMatchObject({ openings: [], open: [], waiting: 0 });
       for (const end of chain) expect(end).toEqual(chain[0]);
+    });
+
+    it("does not pair by equal pesos with a departure its certificate contradicts, in every order", () => {
+      // The certificate states what left omega; zeta's departure has the arrival's very pesos.
+      const units = Math.round((left.pesos / priceOn("kappa|A", DAY)) * 100) / 100;
+      const same = row("kappa|A", "110710", DAY, units, left.pesos);
+      const stated = row("omega|A", "120700", "2022-05-10", -Math.round((left.pesos / priceOn("omega|A", "2022-05-10")) * 100) / 100, left.pesos);
+      const kappaSaysOmega = () => send(read("kappa", { A: units }, { A: [same, stated] }));
+      const alone = endsOf([zetaHeld, zetaSays, kappaSaysOmega], () =>
+        expect(db.prepare(`SELECT body FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).pluck().get(`pension-transfer:${account("kappa", "A")}`)).toMatch(`says they left an earlier manager as ${stated.cuotas} cuotas`)
+      );
+      expect(alone[0]).toMatchObject({ transfers: [], openings: [], open: [{ direction: "in" }, { direction: "out" }], waiting: 2 });
+      for (const end of alone) expect(end).toEqual(alone[0]);
+      // First without what it came from, by its pesos the transfer; the certificate read later takes it back.
+      fresh(() => {
+        zetaSays();
+        kappaSamePesos();
+        expect(outcome()).toEqual({ transfers: 1, waiting: 0 });
+        kappaSaysOmega();
+        expect(outcome()).toEqual({ transfers: 0, waiting: 2 });
+      });
+      // With omega's own document the stated one is the transfer, and zeta's waits.
+      const omegaSays = () => send(read("omega", {}, { A: [row("omega|A", "110101", "2022-04-11", stated.cuotas), stated] }));
+      const both = endsOf([zetaSays, omegaSays, kappaSaysOmega]);
+      expect(both[0]).toMatchObject({ transfers: [{ src: "import:afp|afp=omega|fund=A", cuotas: stated.cuotas }], openings: [], open: [{ direction: "out", cuotas: 30 }], waiting: 1 });
+      for (const end of both) expect(end).toEqual(both[0]);
+    });
+
+    it("does not pair by equal pesos when its certificate states two arrivals and what left other funds", () => {
+      fresh(() => {
+        zetaSays();
+        const inA = row("kappa|A", "110710", DAY, Math.round((left.pesos / priceOn("kappa|A", DAY)) * 100) / 100, left.pesos);
+        const inG = row("kappa|G1", "110710", DAY, 1);
+        const stated = row("omega|A", "120700", "2022-05-10", -Math.round((left.pesos / priceOn("omega|A", "2022-05-10")) * 100) / 100, left.pesos);
+        send(read("kappa", { A: inA.cuotas, G1: inG.cuotas }, { A: [inA], G1: [inG, { ...stated, fund: "G1", valor_cuota: priceOn("zeta|G1", "2022-05-10") }] }));
+        expect(outcome()).toEqual({ transfers: 0, waiting: 3 });
+      });
     });
 
     it("keeps its units and its value on every day after it, and nothing is counted twice", () => {

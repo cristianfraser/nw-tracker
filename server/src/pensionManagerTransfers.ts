@@ -7,7 +7,9 @@
  * `MATCH_WINDOWS.pension_manager_transfer` after it, and either:
  *  - the new manager's certificate states what left the old one: those units, at that manager's price of that
  *    day. The arrival's pesos may differ by what the market moved meanwhile (real ones differed by up to 2 %);
- *  - or both have the same pesos, to the peso each document rounds to.
+ *  - or, when no certificate states what the arrival came from, both have the same pesos, to the peso each
+ *    document rounds to. A certificate that states another departure than the one on file contradicts it, and
+ *    both wait.
  * They are one transfer only when each fits nothing else, whichever way the other would fit: two candidates
  * are a person's to tell apart, and being the only two open proves nothing. An arrival that fits nothing waits
  * when another manager's account held units before it. When none did, no account on file could have sent it: it is
@@ -228,8 +230,8 @@ function heldByAnotherManager(arrival: OpenRow): boolean {
 }
 
 /**
- * Keeps what the certificates say left earlier managers beside each arrival it may explain. Two arrivals close in time (a
- * balance in two funds) are told apart by the fund the units left and reached.
+ * Keeps what the certificates say left earlier managers beside each arrival it may explain. Of two arrivals close in time (a
+ * balance in two funds), each takes what left a fund of its own code; with none, all it may be, for a person to tell apart.
  */
 export function recordArrivalStatements(read: Pick<ReadCertificates, "arrivals" | "earlierDepartures">, accountOf: (fund: string) => number): void {
   const put = db.prepare(
@@ -238,9 +240,9 @@ export function recordArrivalStatements(read: Pick<ReadCertificates, "arrivals" 
   );
   for (const a of read.arrivals) {
     const several = read.arrivals.some((b) => b !== a && Math.abs(daysBetweenIso(a.occurred_on, b.occurred_on)) <= MAX_TRANSIT_DAYS);
-    for (const d of read.earlierDepartures) {
-      if (several && d.fund !== a.fund) continue;
-      if (d.cuotas <= 0 || Math.abs(a.pesos - d.pesos) > d.pesos * MAX_MARKET_MOVE + PESOS_ROUNDING) continue;
+    const mayBe = read.earlierDepartures.filter((d) => d.cuotas > 0 && Math.abs(a.pesos - d.pesos) <= d.pesos * MAX_MARKET_MOVE + PESOS_ROUNDING);
+    const ofItsFund = mayBe.filter((d) => d.fund === a.fund);
+    for (const d of several && ofItsFund.length > 0 ? ofItsFund : mayBe) {
       put.run(accountOf(a.fund), a.occurred_on, d.fund, d.period, d.cuotas, d.valor_cuota, toMinorIn(d.pesos, HOME_CURRENCY), HOME_CURRENCY);
     }
   }
@@ -388,9 +390,11 @@ export function settlePensionManagerTransfers(): SettledTransfers {
         }
       }
     }
-    // By the pesos last, over the departures known from a certificate alone too.
+    // By the pesos last, over the departures known from a certificate alone too, and only for an arrival whose
+    // certificate states none: one it states that is on file fits already, and any other contradicts it.
+    const unstated = ins.filter((inn) => statementsBeside(inn).length === 0);
     for (const out of outs) {
-      for (const inn of ins) if (between(out, inn) && Math.abs(out.pesos - inn.pesos) <= PESOS_ROUNDING) fit(out, inn);
+      for (const inn of unstated) if (between(out, inn) && Math.abs(out.pesos - inn.pesos) <= PESOS_ROUNDING) fit(out, inn);
     }
 
     const pairs: [Side, Side][] = [];
@@ -507,6 +511,12 @@ function closeSettledTransfers(): SettledTransfers["heldBack"] {
   return arrivalOpenings().filter((o) => answered(o) && !withdrawOpening(o.movement_id));
 }
 
+/** What the certificate says an arrival came from, for the person to compare. */
+function statedOf(o: OpenRow): string {
+  const said = o.direction === "in" ? statementsBeside(o).map((d) => `${d.cuotas} cuotas of a fund ${d.fund} at ${d.valor_cuota} ($${d.pesos})`) : [];
+  return said.length === 0 ? "" : `; its certificate says they left an earlier manager as ${said.join(", or ")}`;
+}
+
 const TITLE = "Pension money changed fund manager and only one side is on file";
 
 /** Judges the sides again, a transfer entered by hand having settled its own, then raises or ends each account's condition. */
@@ -526,7 +536,7 @@ export function reportOpenPensionTransfers(): void {
     const how =
       o.direction === "out"
         ? `No document says for certain where they went, so the account keeps them at the price they were sold at. The new manager's certificates write the transfer when they arrive; if the app does not read that manager, enter it on this account's page as an outflow to the new account, dated the day they arrived there (at most ${MAX_TRANSIT_DAYS} days after they left), with those pesos and cuotas and the cuotas that arrived there`
-        : "The app cannot tell which pension account they came from, so they are not counted in this one. Enter it on this account's page as an inflow from the account they left, with that day, those pesos and cuotas and the cuotas that left there";
+        : `The app cannot tell which pension account they came from, so they are not counted in this one${statedOf(o)}. Enter it on this account's page as an inflow from the account they left, with that day, those pesos and cuotas and the cuotas that left there`;
     say(o, how);
   }
   for (const key of openAppMessageKeys(KEY_PREFIX)) if (!byAccount.has(key)) resolveAppMessages(key);
