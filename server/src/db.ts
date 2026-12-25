@@ -18,6 +18,7 @@ import { installChartReferenceLineTriggers } from "./migrationHooks/chartReferen
 import { reinstallMovementFlowInsertTrigger } from "./migrationHooks/movementFlowTrigger.js";
 import { runFintualGoals484 } from "./migrationHooks/fintualGoals484.js";
 import { runPositionOpeningHoldings486 } from "./migrationHooks/positionOpeningHoldings486.js";
+import { runAutomaticMirrorPairs501 } from "./migrationHooks/automaticMirrorPairs501.js";
 import { runCashOpeningBalances490 } from "./migrationHooks/cashOpeningBalances490.js";
 import { runBankRowCounterparts500 } from "./migrationHooks/bankRowCounterparts500.js";
 import {
@@ -178,6 +179,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "486_position_opening_holdings.sql": runPositionOpeningHoldings486,
   "490_cash_opening_balances.sql": runCashOpeningBalances490,
   "500_bank_row_counterparts.sql": runBankRowCounterparts500,
+  "501_automatic_mirror_pairs.sql": runAutomaticMirrorPairs501,
 };
 
 /**

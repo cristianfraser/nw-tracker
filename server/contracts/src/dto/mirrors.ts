@@ -45,6 +45,10 @@ export interface MirrorPairCandidate {
   month_straddle: boolean;
   /** Pair comes from an existing expense_deposit_links row (gastos match), not the heuristic. */
   linked: boolean;
+  /** The bank prints both legs as one traspaso of the client's: its competitors by amount do not count. */
+  own_traspaso: boolean;
+  /** One bank lists both legs and does not print them as one traspaso of the client's. */
+  bank_prints_apart: boolean;
   out_candidate_count: number;
   in_candidate_count: number;
   /** Other outflows that could pair with this inflow, and other inflows for this outflow. */
@@ -56,6 +60,14 @@ export interface MirrorPairCandidate {
 }
 
 export interface RejectedMirrorPair {
+  out: MirrorLegDto;
+  in: MirrorLegDto;
+  created_at: string;
+}
+
+/** A transfer the app made by itself from two bank rows; `out` and `in` are the rows as they were. */
+export interface AutomaticMirrorPair {
+  transfer_movement_id: number;
   out: MirrorLegDto;
   in: MirrorLegDto;
   created_at: string;
@@ -113,7 +125,7 @@ export interface MirrorPairSection<P> {
 
 /**
  * /panel/mirror-pairs, built by the server: high-confidence and ambiguous pairs, the blocked pairs
- * apart, convertible card payments (blocked ones left out), each grouped by route; rejected pairs
+ * apart, convertible card payments (blocked ones left out), the pairs made automatically, each grouped by route; rejected pairs
  * as a flat list.
  */
 export interface MovementMirrorCandidatesResponse {
@@ -121,6 +133,8 @@ export interface MovementMirrorCandidatesResponse {
   ambiguous: MirrorPairSection<MirrorPairCandidate>;
   blocked: MirrorPairSection<MirrorPairCandidate>;
   cc_payments: MirrorPairSection<CcPaymentMirrorCandidateDto>;
+  /** Transfers the app made by itself, newest first inside a route: each can be undone. */
+  automatic: MirrorPairSection<AutomaticMirrorPair>;
   rejected: RejectedMirrorPair[];
 }
 

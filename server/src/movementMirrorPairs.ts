@@ -18,6 +18,11 @@
  * converts in its place (`resolveMirrorPairRef`): amount and date cannot tell same-day siblings
  * apart, so the greedy pick between them is an id order, never evidence.
  *
+ * Between two accounts of one bank the bank's own print decides before amount and day
+ * (`ownTraspasoEvidence.ts`): a traspaso it prints on both sides is a pair whatever else has its amount
+ * nearby, and the only class that converts by itself (`ownTraspasoSettle.ts`); two rows it does not print
+ * as one are never "high".
+ *
  * Scope (2026-07, user-decided; any currency since 2026-11-12): plain pairs in one currency, corriente↔vista pairs, and fund↔checking
  * pairs where exactly one leg carries cuotas (`units_delta` moves onto the transfer row —
  * cuota readers already add transferLegUnitsThroughDate on top of the account_id ledger).
@@ -45,6 +50,7 @@ import { db } from "./db.js";
 import { FLOW_PARTS_BY_LINE_SQL } from "./flows/flowParts.js";
 import { MONTH_BUCKET_INTERNAL_TRANSFER_CATEGORIES } from "./flowsCheckingGastos.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
+import { ownTraspasoEvidence } from "./ownTraspasoEvidence.js";
 import { EXPENSE_DEPOSIT_LINKS_SQL } from "./flows/flowLinks.js";
 import { isForeignCashAccountIn } from "./cashCurrency.js";
 import { HOME_CURRENCY } from "./displayUnits.js";
@@ -94,6 +100,10 @@ export type MirrorPairCandidate = {
    * competing same-amount outflow in the window is ambiguous: the matcher picked one of them.
    */
   linked: boolean;
+  /** The bank prints both legs as one traspaso of the client's (`ownTraspasoEvidence.ts`): its competitors by amount do not count. */
+  own_traspaso: boolean;
+  /** One bank lists both legs and does not print them as one traspaso of the client's. */
+  bank_prints_apart: boolean;
   /** Eligible non-rejected inflows this outflow could claim (computed before greedy consumption). */
   out_candidate_count: number;
   in_candidate_count: number;
@@ -511,8 +521,8 @@ function pairBlockedReason(outId: number, inId: number): MirrorPairBlockedReason
  * All current mirror-pair candidates, greedily consumed 1:1 (gap asc, amount desc, ids asc).
  * Rejected combinations are skipped during enumeration, so a rejected pair's legs stay free to
  * match other partners. Candidate counts and alternatives are computed on the full non-rejected
- * match sets before greedy consumption. Link-established pairs come first and consume their legs
- * before the heuristic runs.
+ * match sets before greedy consumption. Link-established pairs come first and consume their legs, then
+ * the ones the bank prints as one traspaso, before the heuristic runs.
  */
 export function listMirrorPairCandidates(): MirrorPairCandidate[] {
   const ctx = loadPairingContext();
@@ -576,20 +586,29 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
       in_alternatives: [],
       confidence: monthStraddle || outAlternatives.length > 0 ? "ambiguous" : "high",
       linked: true,
+      own_traspaso: false,
+      bank_prints_apart: false,
       blocked_reason: pairBlockedReason(lp.out.id, lp.in.id),
     });
   }
 
-  for (const p of pairs) {
+  const bank = ownTraspasoEvidence(ctx.outs, ctx.ins, ctx.kindSlugFor);
+  const printed = bank.pairs.filter((p) => pairingWindow(ctx, p.out, p.in) != null);
+  const printedPairs = new Set(printed.map((p) => `${p.out.id}|${p.in.id}`));
+  const ranked: RawPair[] = [...printed.map((p) => ({ ...p, gap: 0, monthPrecision: false })), ...pairs];
+
+  for (const p of ranked) {
     if (usedOut.has(p.out.id) || usedIn.has(p.in.id)) continue;
     usedOut.add(p.out.id);
     usedIn.add(p.in.id);
 
     const flags = pairFlags(p.out, p.in);
-    const inAlternatives = (insByOut.get(p.out.id) ?? [])
+    const ownTraspaso = printedPairs.has(`${p.out.id}|${p.in.id}`);
+    const printsApart = bank.contradicts(p.out, p.in);
+    const inAlternatives = (ownTraspaso ? [] : (insByOut.get(p.out.id) ?? []))
       .filter((i) => i.id !== p.in.id)
       .map((i) => alternative(ctx, p.out, i, "in"));
-    const outAlternatives = (outsByIn.get(p.in.id) ?? [])
+    const outAlternatives = (ownTraspaso ? [] : (outsByIn.get(p.in.id) ?? []))
       .filter((o) => o.id !== p.out.id)
       .map((o) => alternative(ctx, o, p.in, "out"));
     // Month-precision pairs skip the bank-window requirement: the converted transfer carries the
@@ -597,6 +616,7 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
     const high =
       inAlternatives.length === 0 &&
       outAlternatives.length === 0 &&
+      !printsApart &&
       !flags.monthStraddle &&
       (p.monthPrecision || flags.withinWindow);
 
@@ -613,6 +633,8 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
       in_alternatives: inAlternatives,
       confidence: high ? "high" : "ambiguous",
       linked: false,
+      own_traspaso: ownTraspaso,
+      bank_prints_apart: printsApart,
       blocked_reason: pairBlockedReason(p.out.id, p.in.id),
     });
   }

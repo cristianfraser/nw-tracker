@@ -1,5 +1,6 @@
 /** The /panel/mirror-pairs payload: candidates split into sections, each grouped by route. */
 import type {
+  AutomaticMirrorPair,
   CcPaymentMirrorCandidateDto,
   MirrorPairCandidate,
   MirrorPairSection,
@@ -30,7 +31,7 @@ export function mirrorPairSection<P>(
   return { count: pairs.length, routes: [...groups.values()] };
 }
 
-const legRoute = (p: MirrorPairCandidate) => ({
+const legRoute = (p: Pick<MirrorPairCandidate, "out" | "in">) => ({
   from: { account_id: p.out.account_id, account_name: p.out.account_name },
   to: { account_id: p.in.account_id, account_name: p.in.account_name },
 });
@@ -43,7 +44,8 @@ const ccRoute = (p: CcPaymentMirrorCandidateDto) => ({
 export function buildMirrorPairsPanel(
   pairs: MirrorPairCandidate[],
   ccPairs: CcPaymentMirrorCandidateDto[],
-  rejected: RejectedMirrorPair[]
+  rejected: RejectedMirrorPair[],
+  automatic: AutomaticMirrorPair[]
 ): MovementMirrorCandidatesResponse {
   return {
     high: mirrorPairSection(
@@ -66,6 +68,7 @@ export function buildMirrorPairsPanel(
       ccPairs.filter((p) => !p.blocked),
       ccRoute
     ),
+    automatic: mirrorPairSection(automatic, legRoute),
     rejected,
   };
 }
