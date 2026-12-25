@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "../../cn";
-import { shownNameText, useTranslation } from "../../i18n";
+import { flowTypeNameText, shownNameText, useTranslation } from "../../i18n";
 import { currencyFormatInfo, formatGroupedDecimal, formatMoney } from "../../format";
 import { formatDayWeekdayLabel, formatMonthShortLabel, formatYearMonthLabel } from "../../formatDateLabel";
 import { useCheckingStatement } from "../../queries/hooks";
@@ -180,9 +180,10 @@ export function BalanceStrip({
   );
 }
 
-/** What a row is, the word it opens with; null on a fee (the bank's own name says it). */
+/** What a row is, the word it opens with; null on a fee the bank names. A row nothing else names reads as its type. */
 function rowTypeLabel(row: CheckingStatementRowDto, t: (key: string) => string): string | null {
   if (row.kind === "history_gap") return t("accountDetail.checking.statement.type.historyGap");
+  if (row.vendor == null && row.counterpart == null) return flowTypeNameText(row.type_name);
   if (row.kind === "card_payment") return t("accountDetail.checking.statement.type.cardPayment");
   if (row.kind === "fee") return null;
   if (row.kind === "conversion") return t("accountDetail.checking.statement.type.conversion");

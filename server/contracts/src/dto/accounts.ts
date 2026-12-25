@@ -642,10 +642,11 @@ export interface CheckingStatementRowDto {
   /**
    * A bank movement's names, as an expense row shows them (server `expenseLineDisplayNames`): the
    * bank's text, the catalog's / counterparty's name, the link label, the transfer notice behind it.
-   * Null on a transfer between own accounts, named by its account.
+   * Null on a transfer between own accounts, named by its account, and on a row with no text of its
+   * own (entered with no note, a balance held before the documents), named by `type_name`.
    */
   vendor: CheckingStatementVendorDto | null;
-  /** The movement type (`flow_type_name`), shown beside a transfer's account. */
+  /** The movement type (`flow_type_name`), the name of a row with neither `vendor` nor `counterpart`. */
   type_name: FlowTypeName;
   /** The other account of a transfer between own accounts, and whether the money came from it or went to it. */
   counterpart: { account_id: number; name: string; direction: "in" | "out" } | null;

@@ -269,6 +269,24 @@ describe("checking statement of a cash ledger without cartolas", () => {
     expect(s.months[0]!.reconciliation).toEqual({ status: "open" });
   });
 
+  it("leaves a row entered with no note to its type, and refuses a bank's row that prints no text", () => {
+    const id = Number(
+      db
+        .prepare(
+          `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, 125, 'usd', '2025-06-30', NULL, 'savings_earnings')`
+        )
+        .run(usdId).lastInsertRowid
+    );
+    try {
+      const row = buildCheckingStatement(usdId).months.flatMap((m) => m.rows).find((r) => r.movement_id === id);
+      expect(row).toMatchObject({ amount: 1.25, vendor: null, party: null, counterpart: null, type_name: { key: "savings_earnings" } });
+      db.prepare(`UPDATE flow_evidence SET source_kind = 'daily_listing' WHERE source_table = 'movements' AND source_row_id = ?`).run(id);
+      expect(() => buildCheckingStatement(usdId)).toThrow(/has no name/);
+    } finally {
+      db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
+    }
+  });
+
   it("shows the same conversion from the peso side, with the dollars as its other side", () => {
     const rows = buildCheckingStatement(pesoCashId).months.flatMap((m) => m.rows);
     expect(rows.map((r) => [r.kind, r.amount, r.balance_after])).toEqual([
