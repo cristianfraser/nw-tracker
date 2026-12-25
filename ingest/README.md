@@ -19,8 +19,8 @@ Banks: **santander**, **racional**. Each has its own config file, Keychain item,
 Chrome profile. Santander signs in with a **RUT**; Racional signs in with an **e-mail**
 (`"email"` instead of `"rut"` in its config, and that same value is the Keychain account).
 
-1. **Config** — personal identifiers stay in gitignored `cfraser/`, never in the repo
-   (same convention as `cfraser/organize-identifiers.json`). Create `cfraser/<bank>-fetch.json`:
+1. **Config** — personal identifiers stay in gitignored `cfraser/`, never in the repo.
+   Create `cfraser/<bank>-fetch.json`:
 
    ```json
    {

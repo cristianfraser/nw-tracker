@@ -80,7 +80,7 @@ type CcIssuerDef = {
   unbilled_listing: boolean;
   /**
    * The issuer's fetched unbilled listing (`card.unbilled_movements`): how it names a card —
-   * Santander by its contract number (mapped through `cfraser/organize-identifiers.json`), BCI by
+   * Santander by its contract number (`card_contracts`), BCI by
    * the plastic's last4 (its site shows no contract number) — and the import batch kind its lines
    * are logged under. Null for an issuer no feeder reads.
    */

@@ -387,6 +387,7 @@ const USD_TABLE: Table = {
   }),
   "$.meta": OBJECT,
   "$.meta.fetchedAt": TIMESTAMP,
+  "$.meta.accountNumber": DROP,
   "$.meta.slideIndex": DROP,
   "$.meta.carouselLabels": DROP,
   "$.meta.route": DROP,

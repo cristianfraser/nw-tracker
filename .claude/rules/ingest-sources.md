@@ -760,7 +760,11 @@ paths:
 - **The bank's own cupo is checked with no tolerance** (`ccBankCupoCheck.ts`, `ccOwedByCurrency.ts`): the identity is the
   bank's own, so any difference is a missing or repeated line. A snapshot on another close is `indeterminate`.
 - **The bank's own deposit-account balances are checked too** (`bankAccountBalances.ts`), only for numbers declared in
-  `bank_account_numbers`.
+  `bank_account_numbers`. A foreign cuenta corriente the summary lists is declared from it, and created when the app has
+  none: no document of its own names it. The dollar feed takes its account number from the same summary.
+- **Santander names a card by its contract number, and only its own documents say whose it is** (`card_contracts`,
+  `cards/documentAccount.ts`): learned from the balances and the statement headers, which state the plastic too. A
+  plastic no card carries is refused, so a card's statement is imported before its first listing.
 - **A bank mismatch is a notification, one per product and currency, and never fails the step.** It stays open until a
   check finds the two agreeing.
 

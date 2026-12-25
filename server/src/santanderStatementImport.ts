@@ -298,7 +298,7 @@ export function assertNoCardRoutingConflict(
     throw new Error(
       `Card routing conflict for plastic ·${cardLast4}: the bank's Cuenta maps to account ` +
         `${cuentaAccountId} but the card registry (cc-cards.json) routes its PDFs to account ` +
-        `${registryAccountId}. Fix the genealogy (consolidation redirect / organize-identifiers) ` +
+        `${registryAccountId}. Fix the genealogy (consolidation redirect / card_contracts) ` +
         `before importing this statement from JSON.`
     );
   }

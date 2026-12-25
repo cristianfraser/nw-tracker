@@ -183,9 +183,8 @@ Left for later phases, noted during Phase 1:
 - The payment-mirror conversion and the bank cupo check still run as their own nightly steps
   (`convert:cc-payment-mirrors`, `check:cc-bank-cupo`) rather than inside the server after the
   apply.
-- The server still maps a Santander account number to its card through
-  `cfraser/organize-identifiers.json`, now on the ingest request path; that mapping belongs in the
-  database.
+- The server mapped a Santander account number to its card through a file on the ingest request
+  path. Done since: the map is `card_contracts`, learned from the bank's documents.
 
 ### Phase 2 — server-owned schedule and run protocol
 

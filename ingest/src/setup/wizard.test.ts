@@ -289,7 +289,7 @@ describe("npm run setup", () => {
       saveSetupConfig({ version: 1, rut: RUT, sources: { mail: { enabled: true }, santander: { enabled: true }, racional: { enabled: false } } });
       fs.writeFileSync(path.join(dir, "email-fetch.json"), JSON.stringify({ inboxes: [{ address: "me@example.com" }] }));
       // Written by hand before the wizard: another spelling of the RUT, and a key the wizard does not know.
-      fs.writeFileSync(path.join(dir, "santander-fetch.json"), JSON.stringify({ rut: "12.345.678-5", usd_checking_account_number: "0001" }));
+      fs.writeFileSync(path.join(dir, "santander-fetch.json"), JSON.stringify({ rut: "12.345.678-5", kept_by_hand: "0001" }));
     });
     const stored = () => fakeKeychain({ "nw-tracker-gmail/me@example.com": "stored-mail-secret", "nw-tracker-santander/12.345.678-5": "stored-bank-secret" });
 
@@ -322,7 +322,7 @@ describe("npm run setup", () => {
       // Santander kept (Enter, Enter), the same RUT typed again, then Santander's password replaced.
       expect(r.stored).toEqual(["nw-tracker-santander/12.345.678-5"]);
       expect(r.items.get("nw-tracker-santander/12.345.678-5")).toBe("new clave");
-      expect(readJson("santander-fetch.json")).toEqual({ rut: "12.345.678-5", usd_checking_account_number: "0001" });
+      expect(readJson("santander-fetch.json")).toEqual({ rut: "12.345.678-5", kept_by_hand: "0001" });
       expect(readJson("lider-fetch.json")).toEqual({ rut: RUT, keychain_service: "nw-tracker-lider" });
     });
 

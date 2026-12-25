@@ -406,6 +406,8 @@ export const UNLOGGED_TABLES: readonly string[] = [
   "fintual_named_goals",
   // What proved a position's earlier shares changes only with its holding row or a movement, both logged.
   "position_opening_evidence",
+  // Which card a bank's contract number is of: read only while a card document is imported.
+  "card_contracts",
   // Which mail a deposit's transfer stands for: written with the movement it names, in the same apply (logged).
   "broker_deposit_mail_claims",
   "app_messages", "bank_account_balance_checks", "bank_listing_reads", "card_payment_receipt_claims", "source_switches", "rate_row_sources", "broker_list_compares", "broker_mail_unclassified", "condition_answers", "condition_findings", "condition_fix_facts", "condition_fix_movements", "condition_fix_reviews", "condition_triage_attempts", "triage_fix_patterns", "bank_account_balance_snapshots", "broker_balance_reads", "broker_catalog_assets", "broker_holding_reads", "issuer_situs_overrides", "sec_issuers", "sec_tickers",

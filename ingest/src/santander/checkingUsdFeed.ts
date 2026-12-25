@@ -198,6 +198,8 @@ export type UsdCapture = {
   request: { url: string; body: string | null };
   response: unknown;
   fetchedAt: string | null;
+  /** The dollar account's number as the session's product summary stated it (`meta.json`). */
+  accountNumber: string | null;
 };
 
 /** The capture under `dir` (`request.json`, `response.json`, `meta.json`); throws on a missing file. */
@@ -213,27 +215,29 @@ export function readUsdCapture(dir: string): UsdCapture {
   const body = request.body == null ? null : String(request.body);
   const response = JSON.parse(fs.readFileSync(responseFile, "utf8")) as unknown;
   let fetchedAt: string | null = null;
+  let accountNumber: string | null = null;
   const metaFile = path.join(dir, "meta.json");
   if (fs.existsSync(metaFile)) {
-    // json-ok: only fetchedAt is read, and it is checked below
+    // json-ok: only fetchedAt and accountNumber are read, and they are checked below
     const meta = JSON.parse(fs.readFileSync(metaFile, "utf8")) as unknown;
     if (isRecord(meta) && typeof meta.fetchedAt === "string") fetchedAt = meta.fetchedAt;
+    if (isRecord(meta) && typeof meta.accountNumber === "string") accountNumber = meta.accountNumber;
   }
   const stamp = path.basename(dir).replace(/-usd$/, "");
-  return { dir, stamp, request: { url: request.url, body }, response, fetchedAt };
+  return { dir, stamp, request: { url: request.url, body }, response, fetchedAt, accountNumber };
 }
 
 /**
- * A capture as one `bank_account.movements` payload for the configured dollar account. The
+ * A capture as one `bank_account.movements` payload for the dollar account. The
  * capture's request must name that account (the contract number, leading zeros ignored, as
- * `checkingUsd.ts` identifies it) in dollars; the payload names the account by the configured
+ * `checkingUsd.ts` identifies it) in dollars; the payload names the account by that
  * number, which the server checks against its own declaration.
  */
 export function santanderUsdMovementsPayload(capture: UsdCapture, usdAccountNumber: string): BankAccountMovementsPayload {
   const request = transactionsRequestAccount(capture.request.url, capture.request.body);
   if (!request) throw new Error(`${capture.dir}: the captured request is not a transactions call for an account`);
   if (!requestNamesUsdAccount(request, usdAccountNumber)) {
-    throw new Error(`${capture.dir}: the captured request is for account …${request.account.slice(-4)} (${request.currency ?? "no currency"}), not the configured dollar account`);
+    throw new Error(`${capture.dir}: the captured request is for account …${request.account.slice(-4)} (${request.currency ?? "no currency"}), not the dollar account`);
   }
   if (request.currency === null || !/^usd$/i.test(request.currency.trim())) {
     throw new Error(`${capture.dir}: the captured request names currency «${request.currency ?? ""}», not USD`);

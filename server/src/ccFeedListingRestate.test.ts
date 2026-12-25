@@ -1,10 +1,8 @@
 import { minorAmountSql } from "./moneySql.js";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CardListingLine } from "nw-tracker-contracts";
 import { db } from "./db.js";
+import { learnCardContract } from "./cards/documentAccount.js";
 import { toMinorIn } from "./displayUnits.js";
 import { applyListing, listing, listingCard, listingLine } from "./test/cardListingPayloads.js";
 import { convertStatementLineToInstallmentPurchase } from "./ccInstallmentManual.js";
@@ -41,9 +39,7 @@ const contado = (date: string, merchant: string, amount: number) =>
 
 describe("card feed: a listing restates the purchases on file (the 2026-12-01 incident)", () => {
   let accountId = 0;
-  let tmpDir = "";
   let feedSeq = 0;
-  const prevIdentifiers = process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS;
 
   /** One feed of the card; `stated` = the listing states the close's SALDO INICIAL (pesos proved complete), else no close (unproved). */
   function feed(lines: CardListingLine[], observedAt: string, close: "stated" | "none" = "stated") {
@@ -99,10 +95,7 @@ describe("card feed: a listing restates the purchases on file (the 2026-12-01 in
          card_last4, layout, currency, monto_facturado_minor, next_period_from, next_period_to)
        VALUES (?, ?, 'vitest-listing-restate 2026-11-25 clp.pdf', '25/11/2026', '25/10/2026', '25/11/2026', ?, 'compact', 'clp', ?, '25/11/2026', '24/12/2026')`
     ).run(accountId, CARD_GROUP, LAST4, CLOSE_CLP);
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vitest-listing-restate-"));
-    const identifiers = path.join(tmpDir, "organize-identifiers.json");
-    fs.writeFileSync(identifiers, JSON.stringify({ santander_80_account_to_card_last4: { [BANK_ACCOUNT]: LAST4 } }));
-    process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS = identifiers;
+    learnCardContract({ issuer: "santander", number: BANK_ACCOUNT }, LAST4);
   });
 
   afterEach(() => {
@@ -121,9 +114,6 @@ describe("card feed: a listing restates the purchases on file (the 2026-12-01 in
     db.prepare(`DELETE FROM import_batches WHERE raw_text LIKE ?`).run(`%"account_id":${accountId},%`);
     db.prepare(`DELETE FROM credit_card_account_config WHERE account_id = ?`).run(accountId);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-    if (prevIdentifiers == null) delete process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS;
-    else process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS = prevIdentifiers;
   });
 
   it("keeps each plan alone on its own line, its days, arrival and key; the one-shot stays; nothing new; a repeat writes nothing", () => {

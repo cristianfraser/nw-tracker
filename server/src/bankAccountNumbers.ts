@@ -1,14 +1,17 @@
 /**
- * Which peso account a bank statement is of, by the account number it prints
- * (`bank_account_numbers`). A number no account declares takes the account of its product that
- * declares none — one created before its number was known — and otherwise creates its own: two
- * cuentas vista are two accounts. So no account number has to be declared by hand.
+ * Which account a bank's account number is (`bank_account_numbers`): a peso account by the number its
+ * statement prints, a foreign cuenta corriente by the one the bank's product summary lists. A number
+ * no account declares takes the account of its product that declares none — one created before its
+ * number was known — and otherwise creates its own: two cuentas vista are two accounts. So no account
+ * number has to be declared by hand.
  */
 import { normalizeAccountNumber, type BankAccountStatementsPayload } from "nw-tracker-contracts";
+import { foreignCashCurrencyOf } from "./cashCurrency.js";
+import { createPanelAccount } from "./createPanelAccount.js";
 import { db } from "./db.js";
-import { HOME_CURRENCY } from "./displayUnits.js";
+import { HOME_CURRENCY, isHomeCurrency } from "./displayUnits.js";
 import { createImportedAccount } from "./importedAccounts.js";
-import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
+import { accountIdsUnderCheckingAccounts, listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { kindSlugForAccount } from "./portfolioGroupTree.js";
 
 type NumberedAccount = BankAccountStatementsPayload["account"] & { number: string };
@@ -23,10 +26,12 @@ type DeclaredNumber = { account_id: number; issuer: string; number: string; curr
 const declaredNumbers = (): DeclaredNumber[] =>
   db.prepare(`SELECT account_id, issuer, number, currency FROM bank_account_numbers`).all() as DeclaredNumber[];
 
-/** The peso account that declares `number`, or null. */
-export function declaredBankAccountId(issuer: string, number: string, declared = declaredNumbers()): number | null {
+const insNumber = db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, ?, ?, ?)`);
+
+/** The account that declares `number` in `currency` (pesos unless named), or null. */
+export function declaredBankAccountId(issuer: string, number: string, declared = declaredNumbers(), currency = HOME_CURRENCY): number | null {
   const named = declared.filter(
-    (r) => r.issuer === issuer && r.currency === HOME_CURRENCY && normalizeAccountNumber(r.number) === normalizeAccountNumber(number)
+    (r) => r.issuer === issuer && r.currency === currency && normalizeAccountNumber(r.number) === normalizeAccountNumber(number)
   );
   if (named.length > 1) throw new Error(`${issuer} account ·${number.slice(-4)} is declared for ${named.length} accounts`);
   return named[0]?.account_id ?? null;
@@ -54,6 +59,41 @@ export function accountForBankNumber({ issuer, product, number }: NumberedAccoun
       name: ofKind.length === 0 ? name : `${name} ·${number.slice(-4)}`,
       importKey: `import:bank|issuer=${issuer}|number=${number}`,
     });
-  db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, ?, ?, ?)`).run(accountId, issuer, number, HOME_CURRENCY);
+  insNumber.run(accountId, issuer, number, HOME_CURRENCY);
   return accountId;
+}
+
+/** The `checking_accounts` bucket new foreign accounts are filed under, and what they are called. */
+const FOREIGN_CHECKING = { bucketSlug: "checking_accounts", name: "Cuenta corriente", key: "cuenta_corriente" } as const;
+
+/**
+ * Declares the foreign cuentas corrientes a bank's product summary lists and no account declares.
+ * No statement of such an account is imported, so the summary is the only document that names it.
+ * A number that several accounts without one could be stays undeclared, and is reported as such.
+ * Call it in the import's transaction.
+ */
+export function declareForeignCheckingNumbers(issuer: string, accounts: readonly { number: string; product: string; currency: string }[]): void {
+  for (const { number, product, currency } of accounts) {
+    if (product !== "checking" || isHomeCurrency(currency)) continue;
+    const declared = declaredNumbers();
+    if (declaredBankAccountId(issuer, number, declared, currency) != null) continue;
+    const ofCurrency = accountIdsUnderCheckingAccounts().filter((id) => foreignCashCurrencyOf(id) === currency);
+    const undeclared = ofCurrency.filter((id) => !declared.some((r) => r.account_id === id));
+    if (undeclared.length > 1) continue;
+    insNumber.run(undeclared[0] ?? createForeignChecking(number, currency, ofCurrency.length > 0), issuer, number, currency);
+  }
+}
+
+function createForeignChecking(number: string, currency: string, another: boolean): number {
+  const last4 = number.slice(-4);
+  return createPanelAccount({
+    account: {
+      account_type: "foreign_cash",
+      currency,
+      name: `${FOREIGN_CHECKING.name} ${currency.toUpperCase()}${another ? ` ·${last4}` : ""}`,
+      bucket_slug: FOREIGN_CHECKING.bucketSlug,
+      category_slug: `${FOREIGN_CHECKING.key}_${currency}${another ? `_${last4}` : ""}`,
+      exclude_from_group_totals: false,
+    },
+  }).account_id;
 }

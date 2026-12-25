@@ -1,7 +1,7 @@
 import type { CardUnbilledMovementsPayload } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
-import { cardAccountForIssuerNumber } from "./cards/documentAccount.js";
+import { cardAccountForIssuerNumber, learnCardContract } from "./cards/documentAccount.js";
 import { requireCardCurrency } from "./cards/cardCurrencies.js";
 import { ccIssuerSlugForMasterAccount } from "./ccIssuerForAccount.js";
 import type { CcIssuerSlug } from "./ccIssuers.js";
@@ -25,7 +25,8 @@ export type SantanderBankCupo = {
 type IssuerBalances = NonNullable<CardUnbilledMovementsPayload["issuer_balances"]>;
 
 /**
- * Route each reported balance to its card master. Throws on a bank account and a plastic that
+ * Route each reported balance to its card master, learning the contract of a card it states for the
+ * first time (`card_contracts`). Throws on a bank account and a plastic that
  * route to different masters, and on two rows for one master and currency. (The row shape and
  * cupo = utilizado + disponible are the contract's to check.)
  */
@@ -36,12 +37,13 @@ export function bankCupoRowsFromListing(
   const seen = new Set<string>();
   for (const r of rows) {
     const where = `${r.account.number} ${r.currency}`;
+    learnCardContract(r.account, r.card_last4);
     const accountId = cardAccountForIssuerNumber(r.account);
     const byPlastic = resolveMasterAccountIdForImportCardLast4(r.card_last4);
     if (byPlastic !== accountId) {
       throw new Error(
         `Bank cupo ${where}: the bank account routes to card master ${accountId} but plastic ` +
-          `·${r.card_last4} to ${byPlastic ?? "no master"} — fix cfraser/organize-identifiers.json or cc-cards.json`
+          `·${r.card_last4} to ${byPlastic ?? "no master"} — fix cc-cards.json or the contract's row in card_contracts`
       );
     }
     const key = `${accountId}|${r.currency}`;

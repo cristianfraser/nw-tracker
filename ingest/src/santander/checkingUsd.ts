@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page, Response } from "playwright-core";
-import type { BankConfig } from "../config.js";
+import type { Recorder } from "../capture.js";
 import { ensureDir, resolveCaptureDir } from "../paths.js";
 import { log, logStep } from "../log.js";
+import { santanderAccountBalances } from "./cardFeed.js";
+import { collectDepositBalances, type CardMovementsResult } from "./cards.js";
 import { ROUTE, SELECTOR } from "./routes.js";
 import { openRoute } from "./navigate.js";
 import { pick, pickString } from "./payload.js";
@@ -21,7 +23,7 @@ import { reportKeyedNotices } from "../stepResult.js";
  * shape is unknown, so this step only RECORDS it, verbatim, under
  * `cfraser/santander-captures/<stamp>-usd/` for a decoder to be written from; nothing here is
  * imported, downloaded or staged. The account is told apart by the REQUEST BODY it is asked for
- * (`accountId` ending in the configured number + `currency`, or Tibco's `NumeroCuenta` +
+ * (`accountId` ending in the number the session's product summary states + `currency`, or Tibco's `NumeroCuenta` +
  * `Divisa`), never by what the slide shows. Report-only: not reaching it is a message, not a
  * failure — the peso download before it and the statements after it must not depend on it.
  */
@@ -83,8 +85,8 @@ export function transactionsRequestAccount(url: string, body: unknown): Transact
 const bareNumber = (n: string) => n.replace(/\D/g, "").replace(/^0+/, "");
 
 /**
- * Whether a transactions request is for the configured dollar account: the request's account
- * (digits only) ends with the configured number (leading zeros ignored — Apigee prefixes the
+ * Whether a transactions request is for the dollar account: the request's account
+ * (digits only) ends with its number (leading zeros ignored — Apigee prefixes the
  * office), and the currency, when the body names one, is not the peso. The number alone is the
  * identity (a contract number names one account); the currency only guards against a peso call
  * that somehow carried the dollar contract, since the bank's own code for USD is not known yet.
@@ -111,6 +113,8 @@ export type UsdTransactionsCall = {
 
 export type UsdCaptureMeta = {
   fetchedAt: string;
+  /** The dollar account's number as the product summary states it: what the import names the account by. */
+  accountNumber: string;
   /** The carousel move that produced the call (0 = the slide the page opened on). */
   slideIndex: number;
   route: TransactionsRoute;
@@ -190,13 +194,32 @@ function notReached(reason: string): string {
   return text;
 }
 
+/**
+ * The dollar cuenta corriente of the session's product summary: its number, null when the client has
+ * none. Throws when the summary did not say, or lists two (the step reads one account).
+ */
+export function usdCheckingNumber(summary: Pick<CardMovementsResult, "accounts" | "accountsError">): string | null {
+  const { payload, reason } = santanderAccountBalances({ fetchedAt: "", slides: [], ...summary });
+  if (!payload) throw new Error(`the product summary states no deposit account (${reason})`);
+  const dollars = payload.accounts.filter((a) => a.product === "checking" && a.currency === "usd"); // convention-ok: this step reads Santander's dollar cuenta corriente
+  if (dollars.length > 1) throw new Error(`the product summary lists ${dollars.length} dollar accounts, and this step reads one`);
+  return dollars[0]?.number ?? null;
+}
+
 /** The step's outcome line; «USD account not reached: …» is the report-only non-outcome ({@link notReached}). */
-export async function fetchCheckingUsdMovements(page: Page, config: BankConfig, stamp: string): Promise<string> {
+export async function fetchCheckingUsdMovements(page: Page, recorder: Recorder, stamp: string): Promise<string> {
   logStep("cuenta corriente USD — capture");
-  const usdNumber = config.usd_checking_account_number;
-  if (!usdNumber) {
-    return notReached("santander-fetch.json declares no usd_checking_account_number");
+  let usdNumber: string | null;
+  try {
+    usdNumber = usdCheckingNumber(collectDepositBalances(recorder));
+  } catch (err) {
+    return notReached(errorMessage(err));
   }
+  if (usdNumber === null) {
+    reportKeyedNotices("santander-checking-usd", []);
+    return "no dollar account at the bank";
+  }
+  const accountNumber = usdNumber;
   const calls: UsdTransactionsCall[] = [];
   const onResponse = (response: Response): void => {
     const url = response.url();
@@ -215,7 +238,7 @@ export async function fetchCheckingUsdMovements(page: Page, config: BankConfig, 
   };
   page.on("response", onResponse);
   const deadline = Date.now() + STEP_BUDGET_MS;
-  const findUsd = (): UsdTransactionsCall | undefined => calls.find((c) => requestNamesUsdAccount(c.request, usdNumber));
+  const findUsd = (): UsdTransactionsCall | undefined => calls.find((c) => requestNamesUsdAccount(c.request, accountNumber));
   try {
     if (!page.url().includes(ROUTE.checkingMovements)) await openRoute(page, ROUTE.checkingMovements);
     let labels = await carouselLabels(page);
@@ -241,7 +264,7 @@ export async function fetchCheckingUsdMovements(page: Page, config: BankConfig, 
       const reason =
         calls.length === 0
           ? "no transactions call was observed on any slide"
-          : `${calls.length} transactions call(s) observed, none for the configured USD account`;
+          : `${calls.length} transactions call(s) observed, none for the USD account`;
       await saveStepDiagnostics(page, "checking-usd-movements", reason);
       return notReached(`${reason} (${labels.length} carousel slide(s) seen)`);
     }
@@ -255,7 +278,7 @@ export async function fetchCheckingUsdMovements(page: Page, config: BankConfig, 
       log(`(screenshot failed: ${errorMessage(err).split("\n")[0]})`);
       screenshotFile = null;
     }
-    writeUsdCapture(capturesDir, stamp, found, { fetchedAt: new Date().toISOString(), slideIndex, carouselLabels: labels }, screenshotFile);
+    writeUsdCapture(capturesDir, stamp, found, { fetchedAt: new Date().toISOString(), accountNumber, slideIndex, carouselLabels: labels }, screenshotFile);
     // Reached: the family's notice, if one stands, ends.
     reportKeyedNotices("santander-checking-usd", []);
     return `USD account captured: slide ${slideIndex}, ${found.request.route}, HTTP ${found.status}, ${found.responseBody.length} bytes → ${path.basename(dir)}/`;

@@ -1,11 +1,9 @@
 import { minorAmountSql } from "./moneySql.js";
 import { FLOW_CATEGORY_ROWS_SQL } from "./test/flowFixtures.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./db.js";
+import { learnCardContract } from "./cards/documentAccount.js";
 import type { CardListingLine } from "nw-tracker-contracts";
 import { firstCuotaBillingMonth } from "./ccCuotaPurchaseKinds.js";
 import { applyListing, balanceRow, listing, listingCard, listingLine } from "./test/cardListingPayloads.js";
@@ -75,8 +73,6 @@ function septemberLines(): CardListingLine[] {
 
 describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
   let accountId = 0;
-  let tmpDir = "";
-  const prevIdentifiers = process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS;
 
   function insertStatement(opts: {
     source: string;
@@ -205,10 +201,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
       nextTo: "24/09/2026",
     });
     insertStatement({ source: "vitest 2026-08-25 usd.pdf", date: "25/08/2026", from: "23/07/2026", to: "25/08/2026", currency: "usd", monto: 412.35 });
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vitest-feed-cuotas-"));
-    const identifiers = path.join(tmpDir, "organize-identifiers.json");
-    fs.writeFileSync(identifiers, JSON.stringify({ santander_80_account_to_card_last4: { [BANK_ACCOUNT]: LAST4 } }));
-    process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS = identifiers;
+    learnCardContract({ issuer: "santander", number: BANK_ACCOUNT }, LAST4);
   });
 
   afterEach(() => {
@@ -226,9 +219,6 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     db.prepare(`DELETE FROM import_batches WHERE raw_text LIKE ?`).run(`%"account_id":${accountId},%`);
     db.prepare(`DELETE FROM credit_card_account_config WHERE account_id = ?`).run(accountId);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-    if (prevIdentifiers == null) delete process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS;
-    else process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS = prevIdentifiers;
   });
 
   /** Category slug and origin of the bucket line the feed wrote for this merchant. */
