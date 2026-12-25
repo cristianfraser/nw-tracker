@@ -288,4 +288,17 @@ describe("the certificate of contributions and the mailed statements", () => {
     const stored = db.prepare(`SELECT DISTINCT substr(day, 1, 4) FROM fund_unit_daily WHERE series_key = ?`).pluck().all(AFC_CIC_SERIES_KEY) as string[];
     expect([2020, 2021].filter((y) => !stored.includes(String(y))).every((y) => asked.includes(y))).toBe(true);
   });
+
+  it("asks for no unit value once the account holds units, even with a year missing", async () => {
+    db.exec("BEGIN");
+    try {
+      send([], certificate("2023-02"));
+      const asked: number[] = [];
+      db.prepare(`DELETE FROM fund_unit_daily WHERE series_key = ? AND day LIKE '2022-%'`).run(AFC_CIC_SERIES_KEY);
+      expect(await fetchUnemploymentFundPrices({ provider: "afc", certificate: certificate("2023-02"), statements: [] }, async (y) => (asked.push(y), []))).toEqual([]);
+      expect(asked).toEqual([]);
+    } finally {
+      db.exec("ROLLBACK");
+    }
+  });
 });

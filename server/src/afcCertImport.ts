@@ -543,6 +543,8 @@ export async function fetchUnemploymentFundPrices(
 ): Promise<SpCesantiaRow[]> {
   if (payload.certificate === null) return [];
   const accountId = findUnemploymentFundAccountId();
+  // An account on units has its history and is kept by the sync: a send must not wait on (or fail with) the Superintendencia.
+  if (accountId !== null && unemploymentFundHoldsUnits(accountId)) return [];
   const days = [
     ...payload.certificate.legs.map((l) => l.paid_on),
     ...payload.statements.map((s) => s.opening.date),
