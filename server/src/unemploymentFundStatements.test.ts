@@ -5,6 +5,7 @@ import { AFC_CIC_SERIES_KEY, type SpCesantiaRow } from "./afcCicSeries.js";
 import { applyUnemploymentFundDocuments, fetchUnemploymentFundPrices, UNEMPLOYMENT_FUND_STATEMENTS_WAITING_KEY } from "./afcCertImport.js";
 import { UNEMPLOYMENT_FUND_ACCOUNT_IMPORT_KEY } from "./accountIdentityKeys.js";
 import { getBucketDailySeries } from "./dailySeries.js";
+import { buildDashboardAccountRow } from "./dashboardAccounts.js";
 import { db } from "./db.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { minorAmountSql } from "./moneySql.js";
@@ -109,6 +110,7 @@ describe("an unemployment fund account with mailed statements alone", () => {
       const steps = ["2021-04-30", "2021-08-30", "2021-08-31", "2021-12-30", "2021-12-31", "2022-12-30", "2022-12-31", "2023-04-29", "2023-04-30", "2023-12-31"];
       expect(steps.map((day) => valueOn(id, day))).toEqual([92_500, 92_500, 134_000, 134_000, 176_500, 176_500, 300_000, 300_000, 0, 0]);
       expect(statementsValuedThrough(id)).toBe("2023-04-30");
+      expect(buildDashboardAccountRow(id, "clp")).toMatchObject({ valued_from_statements_on: "2023-04-30" });
     });
   });
 
@@ -192,7 +194,7 @@ describe("the certificate of contributions and the mailed statements", () => {
       expect(id).toBe(stated);
       expect(db.prepare(`SELECT fund_series_key FROM accounts WHERE id = ?`).pluck().get(id)).toBe(AFC_CIC_SERIES_KEY);
       expect(rowIds(id).valuations).toEqual([]);
-      expect(statementsValuedThrough(id)).toBeNull();
+      expect(buildDashboardAccountRow(id, "clp")).not.toHaveProperty("valued_from_statements_on");
       // Only the certificate's silence is left to the statements: the withdrawal.
       expect(statementRows(id)).toEqual([["2023-04-30", "withdrawal", -324_000]]);
       const contributions = ledger(id).filter((r) => r.kind == null && r.part == null);

@@ -69,7 +69,7 @@ lists the places with the same shape found on 2026-12-15.
 |---|---|---|---|---|---|---|
 | AFP certificates vs ledger | nightly when cuotas differ | each certificate row has its ledger row; total = stated balance | UNO certificates | fail step | writes missing rows when nothing disagrees | `pensionAccountCertificatesApply.ts` |
 | AFP stated value | every AFP read | app value = UNO pesos to 1 peso | UNO home balance | fail step | no | `pensionAccountCertificatesApply.ts` |
-| AFC documents | `import:afc-cert` | cartola identity; certificate cotizaciones = cartola's | AFC PDFs | refuse | cotizaciones + true-ups | `afcCertImport.ts` |
+| AFC documents | `import:afc-cert`, mailed cartolas | cartola identity; certificate cotizaciones = cartola's; one balance per day | AFC PDFs | refuse beside a certificate; else notify `unemployment-fund-statements-waiting` | cotizaciones + true-ups, or the stated balances | `afcCertImport.ts`, `unemploymentFundStatements.ts` |
 | AFC contribution overdue | nightly from the 14th | the month's contribution is credited | AFC certificate | fail step when overdue | no | `ingestRunPolicy.ts` |
 | AFC balance | nightly read | ledger cuotas = AFC saldo ÷ valor cuota, within 0,25 %; same credited month | AFC home | notified after two reads | books the commission as provisional | `unemploymentFundBalanceApply.ts` |
 | Payslip recompute | every payslip read | AFP, health, AFC, tax recompute to the printed lines | law + Previred parameters | report («Revisión») | no | `payslipChecks.ts` |

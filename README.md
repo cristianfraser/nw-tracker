@@ -150,10 +150,10 @@ lender are added by hand in the app (Control panel, Accounts, "New property"), a
 declare how the payment shows at the bank, so each one is tied to the loan.
 
 **AFC:** the wizard asks whether you sign in to its site with the AFC's own password or with ClaveÚnica,
-and keeps that one. The statements the AFC mails are imported with mail alone, but each one needs the
-contributions of its period, which only the site's certificate lists: until the tracker signs in there
-(or you import a downloaded certificate with `npm run import:afc-cert -w nw-tracker-ingest`), a mailed
-statement waits and changes nothing.
+and keeps that one. With mail alone, the statements the AFC mails create the account and set its balance,
+which stays the same from one statement to the next. Once the tracker signs in there (or you import a
+downloaded certificate with `npm run import:afc-cert -w nw-tracker-ingest`), the same account holds every
+contribution on its day and its exact value.
 
 **Banco Central (optional):** with a BDE account, setup keeps its password in the Keychain and the server
 reads the observed dollar and euro, the CPI index and older UF and UTM from it. Without one, UF, UTM and
