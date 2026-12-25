@@ -1068,8 +1068,8 @@ export interface DeptoMortgageGlanceDto {
   projection: DeptoProjectionDto | null;
   /** Present on a loan with a fixed payment; null when it has no next cuota, or nobody stated its rate or term. */
   agreed_projection?: DeptoAgreedProjectionDto | null;
-  /** Present on a loan with a fixed payment: the last cuota's interest ÷ the balance before it; null before the first. */
-  monthly_rate?: number | null;
+  /** The rate the last cuota was charged, projection or not: its interest ÷ the balance before it; null before the first. */
+  monthly_rate: number | null;
 }
 
 interface DeptoGlanceBase {

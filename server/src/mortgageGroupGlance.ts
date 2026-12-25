@@ -108,7 +108,7 @@ function buildChart(glances: readonly { accountId: number; glance: MortgageGlanc
 
 function loanDto(accountId: number, name: string, glance: MortgageGlance, unit: TsUnit, asOf: string): MortgageGroupLoanDto {
   const { balance, projection } = glance.mortgage;
-  const monthlyRate = projection?.monthly_rate ?? glance.mortgage.monthly_rate ?? null;
+  const monthlyRate = glance.mortgage.monthly_rate;
   const next = glance.mortgage.payments.next;
   return {
     account_id: accountId,

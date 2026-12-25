@@ -168,6 +168,19 @@ describe("mortgage group glance", () => {
     }
   });
 
+  it("a variable loan nobody stated the minimum's extra cuotas of keeps its rate, with no payoff", async () => {
+    if (skip) return;
+    const group = async () => (await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))!;
+    const before = (await group()).loans[1]!;
+    expect(before.payoff).not.toBeNull();
+    setLoanFields(loans[1]!, { minimum_extra_cuotas: null });
+    try {
+      expect((await group()).loans[1]).toMatchObject({ payoff: null, annual_rate: before.annual_rate });
+    } finally {
+      setLoanFields(loans[1]!, { minimum_extra_cuotas: 3 });
+    }
+  });
+
   it("a fixed loan beside a variable one: the agreed payment for the one, the minimum for the other, and their sum", async () => {
     if (skip) return;
     const group = async () => (await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))!;

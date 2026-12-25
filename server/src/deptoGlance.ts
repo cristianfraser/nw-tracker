@@ -564,12 +564,8 @@ function buildMortgage(
     payments,
     balance,
     projection: nextScenario == null ? null : deptoProjection({ ledger, next: nextScenario, terms, unit, asOf }),
-    ...(fixed
-      ? {
-          agreed_projection: deptoAgreedProjection({ next: mortgageLedger.agreed_next ?? null, balance: balance.left_loan, terms, asOf }),
-          monthly_rate: loanMonthlyRate(ledger),
-        }
-      : {}),
+    ...(fixed ? { agreed_projection: deptoAgreedProjection({ next: mortgageLedger.agreed_next ?? null, balance: balance.left_loan, terms, asOf }) } : {}),
+    monthly_rate: loanMonthlyRate(ledger),
   };
 }
 
