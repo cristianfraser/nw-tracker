@@ -23,6 +23,9 @@ function LoanRow({ loan, unit, several }: { loan: MortgageGroupLoanDto; unit: st
   const { t } = useTranslation();
   const native = (value: number) => formatMoney({ value, currency: loan.loan_currency });
   const showUnit = loan.loan_currency !== unit;
+  // The agreed payment of a fixed one, else the minimum.
+  const nextLoan = loan.next?.agreed?.loan ?? loan.next?.min_loan;
+  const nextInUnit = loan.next?.agreed?.value ?? loan.next?.min;
   return (
     <li className={styles.row}>
       <span className={cn(styles.name, styles.cName)}>
@@ -43,10 +46,10 @@ function LoanRow({ loan, unit, several }: { loan: MortgageGroupLoanDto; unit: st
         {loan.next ? (
           <>
             <em className={styles.lbl}>{t("liabilities.mortgageGroup.colNext")} </em>
-            {loan.next.min_loan != null ? native(loan.next.min_loan) : "—"}
+            {nextLoan != null ? native(nextLoan) : "—"}
             <span className={styles.sub}>
               {loan.next.date}
-              {showUnit && loan.next.min != null ? ` · ${formatMoney({ value: loan.next.min, currency: unit })}` : ""}
+              {showUnit && nextInUnit != null ? ` · ${formatMoney({ value: nextInUnit, currency: unit })}` : ""}
             </span>
           </>
         ) : (

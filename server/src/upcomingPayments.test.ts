@@ -66,6 +66,8 @@ describe("mortgageUpcomingItems", () => {
     loanCurrency: "uf",
     nextCuota: 33,
     nextScheduleYmd: "2026-11-11",
+    cuotaDay: 11,
+    agreed: null,
     minUf: 20,
     maxUf: 30,
     quote: null,
@@ -132,6 +134,22 @@ describe("mortgageUpcomingItems", () => {
     ]);
     const fixed = mortgageUpcomingItems({ ...base, quote, usualPaceUf: [10.5] }, TODAY, "2026-11", flatUf);
     expect(fixed.map((i) => [i.amount, i.estimated])).toEqual([[420_000, false]]);
+  });
+
+  it("follows the loan's own day: a short month's last one, and a window that ends the day before the next", () => {
+    const own = { ...base, cuotaDay: 31, nextScheduleYmd: "2027-01-31" };
+    expect(mortgageUpcomingItems(own, TODAY, "2027-03", flatUf).map((i) => i.due_iso)).toEqual(["2027-01-31", "2027-02-28", "2027-03-31"]);
+    expect(mortgageUpcomingItems(own, "2027-02-27", "2027-01", flatUf)[0]!.overdue).toBe(false);
+    expect(mortgageUpcomingItems(own, "2027-02-28", "2027-01", flatUf)[0]!.overdue).toBe(true);
+  });
+
+  it("lists a fixed payment at the agreed amount on its day, with no bounds, until the term ends", () => {
+    const fixed = { ...base, agreed: { paymentUf: 12.5, lastCuota: 34 }, minUf: null, maxUf: null };
+    const items = mortgageUpcomingItems(fixed, "2026-11-12", "2027-03", flatUf);
+    expect(items.map((i) => [i.cuota, i.due_iso, i.amount, i.bounds_clp, i.estimated, i.overdue])).toEqual([
+      [33, "2026-11-11", 500_000, null, false, true],
+      [34, "2026-12-11", 500_000, null, true, false],
+    ]);
   });
 });
 

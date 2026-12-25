@@ -2,7 +2,8 @@
  * Correct a stored cuota's minimum payment (`loan_payments.min_payment`, the lender's «cuota
  * mínima» in the loan currency) — `PATCH /api/accounts/:id/mortgage-payments/:cuota/minimum`.
  *
- * - A prepago has no minimum: refused.
+ * - A prepago has no minimum, nor has a loan with a fixed payment: refused, as is a loan whose
+ *   payment type nobody stated.
  * - A cuota logged by hand (`origin = 'manual'`) whose stored split is the one its stored minimum
  *   gives (`computeMortgagePaymentRow`) was split off that minimum, so the split is done again
  *   with the new minimum: same pesos, same parts, the stored balance after it as the stated
@@ -27,7 +28,7 @@ import {
   loanPaymentRowSql,
 } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
-import { loanTerms } from "./loanTerms.js";
+import { loanPaymentType, loanTerms } from "./loanTerms.js";
 import { computeMortgagePaymentRow, numericCuota, requireLoanCoins } from "./mortgagePaymentCompute.js";
 import { requireDeptoMortgageAccount } from "./mortgagePaymentCreate.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
@@ -45,6 +46,9 @@ export function editMortgagePaymentMinimum(loanAccountId: number, cuota: string,
   requireDeptoMortgageAccount(loanAccountId);
   const label = cuota.trim();
   if (numericCuota(label) == null) throw new InputError(`Cuota ${label} has no minimum payment (only a regular cuota has one)`);
+  const paymentType = loanPaymentType(loanAccountId);
+  if (paymentType === "fixed") throw new InputError("a loan with a fixed payment has no minimum");
+  if (paymentType == null) throw new InputError("the loan's payment type is needed first: state it in its data");
   if (!Number.isFinite(minLoan) || minLoan <= 0) throw new InputError("min_loan must be a positive number");
 
   const legs = db

@@ -27,6 +27,9 @@
  *   path amortizes the usual pace each cuota; the minimum path pays the annuity that ends at the
  *   loan's full term (the minimum cuota's, `loanTerms.ts`), recomputed each
  *   cuota. Interest totals leave insurance out. Null while nobody stated the loan's rate or term.
+ * - **Fixed payment:** the list shows the agreed payment alone. A cuota is principal, interest and
+ *   insurance (what is stored as extra is principal of the agreed payment), it has no minimum, and
+ *   there is no projection. While nobody stated the payment type there is no next cuota either.
  */
 import type {
   AccountMortgageLedgerResponse,
@@ -46,6 +49,7 @@ import type {
   DeptoPaymentPart,
   DeptoPaymentRowDto,
   DeptoPaymentTotalsDto,
+  DeptoPaymentsListDto,
   DeptoPayoffPathDto,
   DeptoPlMonthDto,
   DeptoPrepayBlockDto,
@@ -79,7 +83,8 @@ import {
 import { computeMortgagePrepaymentComparison, type MortgagePrepaymentComparison } from "./mortgagePrepaymentComparison.js";
 import { mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
-import { loanTerms, type LoanTerms } from "./loanTerms.js";
+import { loanPaymentType, loanTerms, type LoanTerms } from "./loanTerms.js";
+import { mortgageCuotaDueOn } from "./mortgageCuotaDay.js";
 import { mortgageUsualPace, usualPacePaymentsLoan } from "./mortgageUsualPace.js";
 import { convertFlow, type TsUnit } from "./rates.js";
 import { convertValue } from "./valueConvert.js";
@@ -125,11 +130,6 @@ function share(part: number, whole: number): number {
 function requireNumber(v: number | null | undefined, what: string): number {
   if (v == null || !Number.isFinite(v)) throw new Error(`depto glance: ${what} is missing`);
   return v;
-}
-
-/** `YYYY-MM-DD` one calendar month later, the day kept (cuotas fall on the same day each month). */
-function addMonthKeepDay(ymd: string, months: number): string {
-  return `${addCalendarMonths(ymd.slice(0, 7), months)}${ymd.slice(7)}`;
 }
 
 function valueIn(qty: number, from: string, unit: TsUnit, ymd: string, side: "asset" | "debt", what: string): number {
@@ -535,10 +535,16 @@ function buildMortgage(
   if (pieRows.length !== 1) throw new Error(`depto glance: the ledger has ${pieRows.length} pie rows`);
   const pie = pieRows[0]!;
   const nextScenario = (mortgageLedger.payment_scenarios ?? []).find((s) => s.is_next_payment) ?? null;
+  const fixed = loanPaymentType(accountId) === "fixed";
 
   // The prepaid-vs-invested block is not built here: it reads a benchmark series, and a stale one
   // must fail only its column (`GET /api/accounts/:id/depto-prepayments`), never the whole page.
-  const payments = deptoPaymentsList({ loanRows, pie, next: nextScenario });
+  const payments = deptoPaymentsList({
+    loanRows,
+    pie,
+    next: nextScenario,
+    ...(fixed ? { fixed: { next: mortgageLedger.agreed_next ?? null } } : {}),
+  });
 
   const years = [...(perf!.yearly ?? [])]
     .sort((a, b) => a.as_of_date.localeCompare(b.as_of_date))
@@ -555,18 +561,26 @@ function buildMortgage(
   };
 }
 
-/** The «Dividendos» list: the next cuota, the Σ row, one row per payment (newest first). */
+/** A fixed payment's cuota has one principal and no minimum, however the stored row splits it; a prepago keeps its own capital. */
+function agreedCuotaRow(r: DeptoMortgageSheetRow): DeptoMortgageSheetRow {
+  if (isDeptoPrepagoCuota(r.cuota)) return r;
+  return { ...r, amortizacion_loan: r.amortizacion_total_loan, amortizacion_ext_loan: null, min_loan: null };
+}
+
+/** The «Dividendos» list: the next cuota, the Σ row, one row per payment (newest first). `fixed`: a loan with a fixed payment, and its next cuota. */
 export function deptoPaymentsList(args: {
   loanRows: readonly DeptoMortgageSheetRow[];
   pie: DeptoMortgageSheetRow;
   next: NonNullable<AccountMortgageLedgerResponse["payment_scenarios"]>[number] | null;
-}) {
-  const { loanRows, pie, next } = args;
+  fixed?: { next: NonNullable<AccountMortgageLedgerResponse["agreed_next"]> | null };
+}): DeptoPaymentsListDto {
+  const { pie, next, fixed } = args;
+  const loanRows = fixed ? args.loanRows.map(agreedCuotaRow) : args.loanRows;
   const regular = loanRows.filter((r) => !isDeptoPrepagoCuota(r.cuota));
   const scaleBasis = Math.max(0, ...regular.map((r) => requireNumber(r.pago_loan, `cuota ${r.cuota} in the loan currency`)));
   // A loan just entered has its opening row and no payment yet: an empty list, the bars scaled by
   // the next cuota when the ledger can state one.
-  const firstPaid = loanRows[0]?.pago_loan ?? next?.min_payment_loan ?? null;
+  const firstPaid = loanRows[0]?.pago_loan ?? next?.min_payment_loan ?? fixed?.next?.payment_loan ?? null;
   const scale = scaleBasis > 0 ? niceCeil(scaleBasis) : firstPaid != null && firstPaid > 0 ? niceCeil(firstPaid) : 1;
 
   const rows: DeptoPaymentRowDto[] = loanRows.map((r) => {
@@ -665,9 +679,28 @@ export function deptoPaymentsList(args: {
       max_share: max?.payment_loan != null ? Math.min(1, max.payment_loan / scale) : null,
       quoted: next.quoted === true,
     };
+  } else if (fixed?.next) {
+    const { cuota, occurred_on, payment_loan, payment_pay } = fixed.next;
+    nextDto = {
+      cuota,
+      date: occurred_on,
+      min_loan: null,
+      min_pay: null,
+      max_loan: null,
+      max_pay: null,
+      min_share: null,
+      max_share: null,
+      quoted: false,
+      agreed: {
+        loan: payment_loan,
+        pay: requireNumber(payment_pay, "the agreed payment in the payment currency"),
+        share: Math.min(1, payment_loan / scale),
+      },
+    };
   }
 
   return {
+    ...(fixed ? { fixed_payment: true as const } : {}),
     next: nextDto,
     totals,
     rows: rows.reverse(),
@@ -786,6 +819,8 @@ export function projectPayoff(args: {
   balance: number;
   monthlyRate: number;
   firstDate: string;
+  /** The loan's day of the month: a shorter month's cuota falls on its last day. */
+  cuotaDay: number;
   asOf: string;
   mode: { pace: number } | { annuityCuotas: number };
 }): DeptoPayoffPathDto {
@@ -811,7 +846,7 @@ export function projectPayoff(args: {
       a = Math.min(pmt - i, bal);
       if (k === 1) a = bal;
     }
-    if (n > 0) date = addMonthKeepDay(date, 1);
+    if (n > 0) date = mortgageCuotaDueOn(addCalendarMonths(date.slice(0, 7), 1), args.cuotaDay);
     bal -= a;
     if (bal < 1e-9) bal = 0;
     interest += i;
@@ -834,13 +869,14 @@ export function deptoProjection(args: {
   ledger: readonly DeptoMortgageSheetRow[];
   next: NonNullable<AccountMortgageLedgerResponse["payment_scenarios"]>[number];
   /** The loan's own: with no rate or no term there is no minimum to project. */
-  terms: Pick<LoanTerms, "annual_rate" | "term_cuotas">;
+  terms: Pick<LoanTerms, "annual_rate" | "term_cuotas" | "cuota_day">;
   unit: TsUnit;
   asOf: string;
 }): DeptoProjectionDto | null {
   const { ledger, next, unit, asOf } = args;
   const termCuotas = args.terms.term_cuotas;
-  if (args.terms.annual_rate == null || termCuotas == null) return null;
+  const cuotaDay = args.terms.cuota_day;
+  if (args.terms.annual_rate == null || termCuotas == null || cuotaDay == null) return null;
   const usualPace = mortgageUsualPace(ledger);
   if (usualPace == null) return null;
   const { pace_loan: pace, monthly_rate: rate, balance_loan: balance, last_cuota: lastCuota } = usualPace;
@@ -848,11 +884,12 @@ export function deptoProjection(args: {
   if (lastNumber == null) throw new Error(`depto glance: cuota '${lastCuota.cuota}' is not a number`);
   // Past the last cuota of the stated term there is no minimum either.
   if (termCuotas <= lastNumber) return null;
-  const usual = projectPayoff({ balance, monthlyRate: rate, firstDate: next.occurred_on, asOf, mode: { pace } });
+  const usual = projectPayoff({ balance, monthlyRate: rate, firstDate: next.occurred_on, cuotaDay, asOf, mode: { pace } });
   const minimum = projectPayoff({
     balance,
     monthlyRate: rate,
     firstDate: next.occurred_on,
+    cuotaDay,
     asOf,
     mode: { annuityCuotas: termCuotas - lastNumber },
   });

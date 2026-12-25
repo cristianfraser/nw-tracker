@@ -12,12 +12,14 @@
  * in (a UF loan paid in pesos). The property's value names its own.
  */
 import { z } from "zod";
+import { LOAN_PAYMENT_TYPES, type LoanPaymentType } from "./dto/apiConstants.js";
 
-type FieldType = "text" | "day" | "count" | "currency" | "rate" | "amount";
+type FieldType = "text" | "day" | "month_day" | "count" | "currency" | "rate" | "amount" | "payment_type";
+export { LOAN_PAYMENT_TYPES, type LoanPaymentType };
 /** The currency an amount is in: the loan's, the payments', or the one the property is valued in. */
 type FieldUnit = "loan" | "payment" | "value";
 /** What the app computes of a loan from its own data. */
-export type MortgageFigure = "minimum_cuota" | "projection" | "benchmark" | "life_insurance";
+export type MortgageFigure = "next_cuota" | "minimum_cuota" | "projection" | "benchmark" | "life_insurance";
 type FieldSpec = {
   type: FieldType;
   unit?: FieldUnit;
@@ -27,6 +29,8 @@ type FieldSpec = {
   meaning: string;
   /** The figures that are not computed without it. */
   needed_for?: readonly MortgageFigure[];
+  /** The only payment type whose loans have the field; left out, both do. */
+  only_for?: LoanPaymentType;
 };
 
 export const MORTGAGE_FIELDS = {
@@ -42,6 +46,10 @@ export const MORTGAGE_FIELDS = {
   "loan.starts_on": { type: "day", required: true, label: "the loan's start day", meaning: "The day the lender granted the loan; the ledger opens then, or on a later day the person starts from." },
   "loan.original_principal": { type: "amount", unit: "loan", required: true, label: "the amount lent", meaning: "What was owed the day the ledger opens: the amount lent, or the balance of the later day started from." },
   "loan.balance_after_grace": { type: "amount", unit: "loan", required: false, label: "the debt when the first cuota was due", meaning: "What was owed after months of grace whose interest the lender added to the debt; needed only then." },
+  "loan.payment_type": { type: "payment_type", required: true, label: "the payment type", meaning: "Whether the person pays an agreed cuota (fixed) or chooses what to pay above a minimum (variable). Nothing infers it: the lender states it or a person picks it.", needed_for: ["next_cuota", "minimum_cuota", "projection"] },
+  "loan.cuota_day": { type: "month_day", required: false, label: "the cuota's day of the month", meaning: "The day of the month each cuota is due from; in a shorter month, its last day.", needed_for: ["next_cuota", "minimum_cuota", "projection"] },
+  "loan.minimum_extra_cuotas": { type: "count", required: false, only_for: "variable", label: "the minimum's extra cuotas", meaning: "The minimum is the annuity over the number of cuotas, less the cuota's own number, plus this many: 1 ends with the term, more makes the minimum lower.", needed_for: ["minimum_cuota"] },
+  "loan.agreed_payment": { type: "amount", unit: "loan", required: false, only_for: "fixed", label: "the agreed payment", meaning: "The whole cuota as agreed with the lender, its insurance included.", needed_for: ["next_cuota"] },
   "loan.term_cuotas": { type: "count", required: false, label: "the number of cuotas", meaning: "How many cuotas the loan was granted for.", needed_for: ["minimum_cuota", "projection"] },
   "loan.annual_rate": { type: "rate", required: false, label: "the annual rate", meaning: "The loan's yearly interest rate, as a fraction (0.045 is 4.5%).", needed_for: ["minimum_cuota", "projection", "benchmark"] },
   "loan.life_insurance_factor": { type: "rate", required: false, label: "the life insurance factor", meaning: "A cuota's life insurance as a fraction of what is owed just before it: that balance, in the payments' currency at the cuota's day, times this factor is the cuota's life insurance (0.00005 is 0.005% each month).", needed_for: ["life_insurance"] },
@@ -82,9 +90,19 @@ export function isMortgageField(key: string): key is MortgageField {
   return Object.hasOwn(MORTGAGE_FIELDS, key);
 }
 
-/** The figures a field is needed for. */
-export function figuresNeeding(field: MortgageField): readonly MortgageFigure[] {
-  return (MORTGAGE_FIELDS[field] as FieldSpec).needed_for ?? [];
+/** The figures only a loan with a variable payment has. */
+const VARIABLE_FIGURES: readonly MortgageFigure[] = ["minimum_cuota", "projection"];
+
+/** The figures a field is needed for in a loan of this payment type; with the type not stated, any it could need. */
+export function figuresNeeding(field: MortgageField, paymentType: LoanPaymentType | null): readonly MortgageFigure[] {
+  const all = (MORTGAGE_FIELDS[field] as FieldSpec).needed_for ?? [];
+  return paymentType === "fixed" ? all.filter((f) => !VARIABLE_FIGURES.includes(f)) : all;
+}
+
+/** Whether a loan of this payment type has the field; with the type not stated, only the fields both types have. */
+export function isFieldOfPaymentType(field: MortgageField, paymentType: LoanPaymentType | null): boolean {
+  const only = (MORTGAGE_FIELDS[field] as FieldSpec).only_for;
+  return only === undefined || only === paymentType;
 }
 
 /** The groups a loan has one of, and the ones it has a list of. */
@@ -92,7 +110,7 @@ const ONE_GROUPS = ["property", "loan", "down_payment"] as const;
 const LIST_GROUPS = { cuota: "cuotas", prepayment: "prepayments" } as const;
 type ListGroup = keyof typeof LIST_GROUPS;
 
-type ValueOf<T extends FieldType> = T extends "count" | "rate" | "amount" ? number : string;
+type ValueOf<T extends FieldType> = T extends "month_day" | "count" | "rate" | "amount" ? number : T extends "payment_type" ? LoanPaymentType : string;
 type FieldsOf<G extends string> = {
   [F in MortgageField as F extends `${G}.${infer N}` ? N : never]?: ValueOf<(typeof MORTGAGE_FIELDS)[F]["type"]>;
 };
@@ -112,10 +130,12 @@ export type MortgageFieldSupply = { always: readonly MortgageField[]; when_state
 const VALUE_SCHEMAS: Record<FieldType, z.ZodType> = {
   text: z.string().trim().min(1),
   day: z.iso.date(),
+  month_day: z.number().int().min(1).max(31),
   count: z.number().int().positive(),
   currency: z.string().regex(/^[a-z]{2,5}$/),
   rate: z.number().min(0).lt(1),
   amount: z.number().nonnegative(),
+  payment_type: z.enum(LOAN_PAYMENT_TYPES),
 };
 
 /** The schema of what a source with this supply sends: its fields and no other, the ones it always supplies present. */

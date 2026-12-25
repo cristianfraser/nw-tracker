@@ -63,7 +63,7 @@ describe("mortgage group glance with no loan", () => {
       // The lender states the debt and not the property, the down payment or the day it was granted.
       expect((await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))?.no_loan).toEqual({
         documents_waiting: true,
-        missing: ["property.name", "property.valued_on", "property.value", "property.value_currency", "loan.name", "loan.starts_on", "down_payment.paid_on", "down_payment.amount"],
+        missing: ["property.name", "property.valued_on", "property.value", "property.value_currency", "loan.name", "loan.starts_on", "loan.payment_type", "down_payment.paid_on", "down_payment.amount"],
       });
     } finally {
       db.exec("ROLLBACK");
@@ -132,8 +132,9 @@ describe("mortgage group glance", () => {
         }
       }
     });
-    setLoanFields(loans[0]!, { annual_rate: 0.03, term_cuotas: 240 });
-    setLoanFields(loans[1]!, { annual_rate: 0.06, term_cuotas: 360 });
+    const variable = { payment_type: "variable", cuota_day: 11, minimum_extra_cuotas: 3 } as const;
+    setLoanFields(loans[0]!, { ...variable, annual_rate: 0.03, term_cuotas: 240 });
+    setLoanFields(loans[1]!, { ...variable, annual_rate: 0.06, term_cuotas: 360 });
     clearAggregationCache();
   });
 
@@ -164,6 +165,47 @@ describe("mortgage group glance", () => {
       expect(g.payments!.next.map((n) => n.min_share == null).sort()).toEqual([false, true]);
     } finally {
       setLoanFields(loans[1]!, { annual_rate: 0.06 });
+    }
+  });
+
+  it("a fixed loan beside a variable one: the agreed payment for the one, the minimum for the other, and their sum", async () => {
+    if (skip) return;
+    const group = async () => (await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))!;
+    const before = await group();
+    setLoanFields(loans[1]!, { payment_type: "fixed", agreed_payment_loan: 25.5 });
+    try {
+      const g = await group();
+      expect(g.loans[0]).toEqual(before.loans[0]);
+      expect(g.loans[1]).toMatchObject({ payoff: null, next: { min_loan: null, min: null, agreed: { loan: 25.5 } } });
+      expect(g.next!.min).toBeCloseTo(g.loans[0]!.next!.min! + g.loans[1]!.next!.agreed!.value, 6);
+      const own = g.payments!.next.find((n) => n.loan?.account_id === loans[1])!;
+      expect(own.agreed!.share).toBeCloseTo(25.5 / g.payments!.bar_scale_loan, 9);
+      expect(g.payments!.fixed_payment).toBeUndefined();
+      const minimums = (id: number) => g.payments!.rows.filter((r) => r.loan?.account_id === id).map((r) => r.min_loan);
+      expect(minimums(loans[0]!)).toEqual([30, 30, 30]);
+      expect(minimums(loans[1]!)).toEqual([null, null, null]);
+
+      setLoanFields(loans[0]!, { payment_type: "fixed", agreed_payment_loan: 31 });
+      const both = await group();
+      expect(both.payments!.fixed_payment).toBe(true);
+      // Nothing to range over: what is due.
+      expect(both.next).toMatchObject({ count: 2, max: null });
+    } finally {
+      for (const id of loans) setLoanFields(id, { payment_type: "variable", agreed_payment_loan: null });
+    }
+  });
+
+  it("a loan with no payment type leaves the group's next sum unknown", async () => {
+    if (skip) return;
+    setLoanFields(loans[1]!, { payment_type: null });
+    try {
+      const g = (await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))!;
+      expect(g.loans[1]!.next).toBeNull();
+      expect(g.next!.min).toBeNull();
+      expect(g.next!.max).toBeNull();
+      expect(g.total?.next_min).toBeNull();
+    } finally {
+      setLoanFields(loans[1]!, { payment_type: "variable" });
     }
   });
 

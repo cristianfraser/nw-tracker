@@ -27,7 +27,7 @@ import {
 } from "./mortgagePaymentCompute.js";
 import { prepaymentMissingBefore } from "./loanCapitalPayments.js";
 import { mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
-import { loanTerms } from "./loanTerms.js";
+import { loanPaymentType, loanTerms } from "./loanTerms.js";
 import { markBalanceDerived, markBalanceStatedBy } from "./loanPaymentBalanceSource.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { mortgagePaymentBodySchema } from "nw-tracker-contracts/requests/mortgage";
@@ -45,12 +45,15 @@ export function mortgagePaymentCreateSchemaForAccount(
   if (!accountHasRole(accountId, "loan_of")) return null;
   const ledger = deptoLedgerForLoan(accountId);
   if (ledger.length === 0) return null;
+  const { life_insurance_factor, payment_type } = loanTerms(accountId);
   return {
     next_cuota: suggestNextMortgageCuota(ledger),
     loan_currency: deptoLedgerLoanCurrency(ledger),
     payment_currency: deptoLedgerPaymentCurrency(ledger),
     default_incendio_pay: defaultIncendioClpFromLedger(ledger),
-    ...(loanTerms(accountId).life_insurance_factor == null ? { desgravamen_required: true } : {}),
+    ...(life_insurance_factor == null ? { desgravamen_required: true } : {}),
+    ...(payment_type === "fixed" ? { fixed_payment: true } : {}),
+    ...(payment_type == null ? { payment_type_required: true } : {}),
   };
 }
 
@@ -81,6 +84,21 @@ function requireComputed(value: number | null, field: string): number {
   return value;
 }
 
+/**
+ * A cuota typed by hand, as its loan's payment type reads it. Variable: the principal is split off the
+ * minimum. Fixed: all that is no interest or insurance is principal, so a minimum, a maximum or an
+ * extra is refused. With no type stated nothing says which: refused.
+ */
+function typedPaymentInput(loanAccountId: number, input: MortgagePaymentInput): MortgagePaymentInput {
+  const type = loanPaymentType(loanAccountId);
+  if (type == null) throw new InputError("the loan's payment type is needed first: state it in its data");
+  if (type === "variable") return input;
+  if (input.min_uf != null || input.max_uf != null || input.amortizacion_ext_clp != null) {
+    throw new InputError("a loan with a fixed payment has no minimum, maximum or extra capital");
+  }
+  return { ...input, amortizacion_ext_clp: 0 };
+}
+
 /** The form's preview, in the payload's role-named keys (`mortgageLedgerDto.ts`). */
 export function previewMortgagePayment(
   accountId: number,
@@ -88,7 +106,7 @@ export function previewMortgagePayment(
 ): MortgagePaymentPreviewResponse {
   requireDeptoMortgageAccount(accountId);
   const ledger = deptoLedgerForLoan(accountId);
-  const computed = computeMortgagePaymentRow(ledger, rawInput, loanTerms(accountId));
+  const computed = computeMortgagePaymentRow(ledger, typedPaymentInput(accountId, rawInput), loanTerms(accountId));
   const { input } = computed;
   return {
     sheet: mortgageLedgerRowDto(computed.sheet),
@@ -141,7 +159,7 @@ export function commitMortgagePayment(
   if (propertyId == null) throw new Error(`Mortgage account ${mortgageId} is the loan of no property`);
 
   const ledger = deptoLedgerForLoan(mortgageId);
-  const computed = computeMortgagePaymentRow(ledger, rawInput, loanTerms(accountId));
+  const computed = computeMortgagePaymentRow(ledger, manual ? typedPaymentInput(accountId, rawInput) : rawInput, loanTerms(accountId));
   const { sheet } = computed;
   const cuota = sheet.cuota;
   const occurred_on = sheet.occurred_on;

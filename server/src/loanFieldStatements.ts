@@ -9,6 +9,7 @@ import { db } from "./db.js";
 import { fromMinorIn, toMinorIn } from "./displayUnits.js";
 
 export const STATED_LOAN_FIELDS = [
+  "loan.payment_type", "loan.cuota_day", "loan.minimum_extra_cuotas", "loan.agreed_payment",
   "loan.starts_on", "loan.original_principal", "loan.balance_after_grace", "loan.term_cuotas", "loan.annual_rate", "loan.life_insurance_factor", "loan.first_cuota_on",
 ] as const;
 export type StatedLoanField = (typeof STATED_LOAN_FIELDS)[number];
@@ -17,14 +18,14 @@ const PERSON = "person";
 
 export type FieldStatement = { field: StatedLoanField; source: string; value: string | number; currency: string | null; stated_on: string };
 
-type Row = { field: StatedLoanField; source: string; amount_minor: number | null; currency: string | null; day: string | null; number: number | null; stated_on: string };
+type Row = { field: StatedLoanField; source: string; amount_minor: number | null; currency: string | null; day: string | null; number: number | null; choice: string | null; stated_on: string };
 
 export function fieldStatementsOfLoan(loanAccountId: number): FieldStatement[] {
   const rows = db
-    .prepare(`SELECT field, source, amount_minor, currency, day, number, stated_on FROM loan_field_statements WHERE loan_account_id = ? ORDER BY field, source`)
+    .prepare(`SELECT field, source, amount_minor, currency, day, number, choice, stated_on FROM loan_field_statements WHERE loan_account_id = ? ORDER BY field, source`)
     .all(loanAccountId) as Row[];
   return rows.map((r) => {
-    const value = r.amount_minor != null && r.currency != null ? fromMinorIn(r.amount_minor, r.currency) : (r.day ?? r.number);
+    const value = r.amount_minor != null && r.currency != null ? fromMinorIn(r.amount_minor, r.currency) : (r.day ?? r.number ?? r.choice);
     if (value == null) throw new Error(`loan ${loanAccountId}: ${r.field} of ${r.source} has no value`);
     return { field: r.field, source: r.source, value, currency: r.currency, stated_on: r.stated_on };
   });
@@ -41,12 +42,14 @@ export function loanFieldValue(loanAccountId: number, field: StatedLoanField): F
 function writeStatement(loanAccountId: number, field: StatedLoanField, source: string, value: string | number, currency: string, statedOn: string): void {
   const type = MORTGAGE_FIELDS[field].type;
   const amount = type === "amount" ? toMinorIn(Number(value), currency) : null;
+  const day = type === "day" ? value : null;
+  const choice = type === "payment_type" ? value : null;
   db.prepare(
-    `INSERT INTO loan_field_statements (loan_account_id, field, source, amount_minor, currency, day, number, stated_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO loan_field_statements (loan_account_id, field, source, amount_minor, currency, day, number, choice, stated_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (loan_account_id, field, source) DO UPDATE SET amount_minor = excluded.amount_minor, currency = excluded.currency,
-       day = excluded.day, number = excluded.number, stated_on = excluded.stated_on
-       WHERE excluded.stated_on >= stated_on`
-  ).run(loanAccountId, field, source, amount, amount == null ? null : currency, type === "day" ? value : null, amount == null && type !== "day" ? value : null, statedOn);
+       day = excluded.day, number = excluded.number, choice = excluded.choice, stated_on = excluded.stated_on
+       WHERE excluded.source = '${PERSON}' OR excluded.stated_on >= stated_on`
+  ).run(loanAccountId, field, source, amount, amount == null ? null : currency, day, amount == null && day == null && choice == null ? value : null, choice, statedOn);
 }
 
 /** Keeps what a lender's reading of `statedOn` says of the loan itself; an older reading never replaces a newer one's word. */
@@ -65,7 +68,7 @@ export function dropLenderFields(loanAccountId: number, lender: string): void {
   db.prepare(`DELETE FROM loan_field_statements WHERE loan_account_id = ? AND source = ?`).run(loanAccountId, lender);
 }
 
-/** Keeps what a person typed; null takes their word back. */
+/** Keeps what a person typed, whatever day their word before it carries: typing is always the newer one. Null takes their word back. */
 export function recordPersonField(loanAccountId: number, field: StatedLoanField, value: string | number | null, loanCurrency: string, today: string): void {
   if (value == null) db.prepare(`DELETE FROM loan_field_statements WHERE loan_account_id = ? AND field = ? AND source = ?`).run(loanAccountId, field, PERSON);
   else writeStatement(loanAccountId, field, PERSON, value, loanCurrency, today);

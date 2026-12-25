@@ -1,6 +1,6 @@
 import Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { db } from "../db.js";
 import { runLoanTerms547 } from "./loanTerms547.js";
 
@@ -33,11 +33,18 @@ describe("migration 547", () => {
     const dbi = before(2, 6.5);
     dbi.prepare(`INSERT INTO loan_field_statements VALUES (2, 'loan.term_cuotas', 'person', NULL, NULL, NULL, 240, '1990-01-01')`).run();
     dbi.exec(migration("547_loan_terms.sql"));
-    runLoanTerms547(dbi);
+    // An evening in Chile, already the next day in UTC.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-07-01T01:00:00Z") });
+    try {
+      runLoanTerms547(dbi);
+    } finally {
+      vi.useRealTimers();
+    }
     const of = (id: number) =>
       dbi.prepare(`SELECT field, number FROM loan_field_statements WHERE loan_account_id = ? AND source = 'person' ORDER BY field`).raw().all(id);
     expect(of(1)).toEqual([["loan.annual_rate", 0.065], ["loan.life_insurance_factor", expect.any(Number)], ["loan.term_cuotas", 360]]);
     expect(of(2)[2]).toEqual(["loan.term_cuotas", 240]);
+    expect(dbi.prepare(`SELECT DISTINCT stated_on FROM loan_field_statements WHERE loan_account_id = 1`).pluck().all()).toEqual(["2026-06-30"]);
     expect(dbi.prepare(`SELECT slug FROM benchmarks`).pluck().all()).toEqual(["uf"]);
     dbi.exec(`DELETE FROM mark_input_changes`);
     dbi.prepare(`UPDATE loan_field_statements SET stated_on = '1990-01-02'`).run();

@@ -139,8 +139,8 @@ describe("several properties, each with its own loan", () => {
       { origin: "import" }
     );
     // Two rates, two terms; only A's insurance factor is known.
-    setLoanFields(loans[0]!, { annual_rate: 0.03, term_cuotas: 240, life_insurance_factor: 0.00005 });
-    setLoanFields(loans[1]!, { annual_rate: 0.07, term_cuotas: 360 });
+    setLoanFields(loans[0]!, { payment_type: "variable", cuota_day: 11, minimum_extra_cuotas: 3, annual_rate: 0.03, term_cuotas: 240, life_insurance_factor: 0.00005 });
+    setLoanFields(loans[1]!, { payment_type: "variable", cuota_day: 5, minimum_extra_cuotas: 1, annual_rate: 0.07, term_cuotas: 360 });
     createRealEstatePlace({ slug: placeSlugs[0]!, label: "Two place A", propertyAccountId: props[0]! });
     createRealEstatePlace({ slug: placeSlugs[1]!, label: "Two place B", propertyAccountId: props[1]! });
     clearAggregationCache();
@@ -204,8 +204,8 @@ describe("several properties, each with its own loan", () => {
     };
     const a = read(loans[0]!);
     const b = read(loans[1]!);
-    expect(a.next.min_payment_loan).toBe(computeMortgageScenarioPaymentUf(2988.6, 240, 3, a.insurance, 0.03));
-    expect(b.next.min_payment_loan).toBe(computeMortgageScenarioPaymentUf(6000, 360, 2, b.insurance, 0.07));
+    expect(a.next.min_payment_loan).toBe(computeMortgageScenarioPaymentUf(2988.6, 240, 3, a.insurance, 0.03, 3));
+    expect(b.next.min_payment_loan).toBe(computeMortgageScenarioPaymentUf(6000, 360, 2, b.insurance, 0.07, 1));
     expect(a.next.scenarios.map((s) => s.term)).toEqual([15, 12, 10, 5, "max"]);
     // The interest its rate would charge on the balance before cuota 1 (the opening one).
     expect(a.rows[1]!.interes_calculado_uf).toBeCloseTo(3950 * (1.03 ** (1 / 12) - 1), 4);

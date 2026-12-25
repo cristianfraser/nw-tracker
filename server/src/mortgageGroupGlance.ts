@@ -18,6 +18,7 @@
  */
 import type {
   DeptoGlanceDto,
+  DeptoNextCuotaDto,
   DeptoPaymentBarDto,
   DeptoPrepayBlockDto,
   MortgageGroupPaymentsDto,
@@ -127,6 +128,9 @@ function loanDto(accountId: number, name: string, glance: MortgageGlance, unit: 
             min_loan: next.min_loan,
             max_loan: next.max_loan,
             min: next.min_pay == null ? null : inUnit(next.min_pay, glance.payment_currency, unit, asOf, `account ${accountId} next cuota`),
+            ...(next.agreed
+              ? { agreed: { loan: next.agreed.loan, value: inUnit(next.agreed.pay, glance.payment_currency, unit, asOf, `account ${accountId} next cuota`) } }
+              : {}),
           },
     annual_rate: projection == null ? null : (1 + projection.monthly_rate) ** 12 - 1,
     payoff: projection == null ? null : { date: projection.usual.end_date, cuotas: projection.usual.cuotas },
@@ -186,6 +190,7 @@ function mergedPayments(loans: readonly { accountId: number; name: string; glanc
           ...n,
           min_share: n.min_loan == null ? null : Math.min(1, n.min_loan / scale),
           max_share: n.max_loan != null ? Math.min(1, n.max_loan / scale) : null,
+          ...(n.agreed ? { agreed: { ...n.agreed, share: Math.min(1, n.agreed.loan / scale) } } : {}),
           loan: tag(l),
         },
       ];
@@ -203,6 +208,7 @@ function mergedPayments(loans: readonly { accountId: number; name: string; glanc
   };
   const partsTotal = Object.values(parts).reduce((a, b) => a + b, 0);
   return {
+    ...(loans.every((l) => l.glance.mortgage.payments.fixed_payment) ? { fixed_payment: true as const } : {}),
     loan_currency: loanCurrency,
     payment_currency: paymentCurrency,
     next,
@@ -292,19 +298,26 @@ export async function buildMortgageGroupGlance(slug: string, unit: TsUnit): Prom
   const nextOnes = withLedger.filter((x) => x.glance.mortgage.payments.next != null);
   let next: MortgageGroupNextDto | null = null;
   if (nextOnes.length > 0) {
-    const dates = nextOnes.map((x) => x.glance.mortgage.payments.next!.date).sort();
-    const maxes = nextOnes.map((x) => x.glance.mortgage.payments.next!.max_pay);
+    const cuotas = nextOnes.map((x) => ({ glance: x.glance, own: x.glance.mortgage.payments.next! }));
+    const dates = cuotas.map((c) => c.own.date).sort();
+    // What is due at least and at most; a loan still owed with none (its type or day not stated) leaves the sum unknown, never partial.
+    const unknown = withLedger.some((x) => x.glance.mortgage.payments.next == null && x.glance.mortgage.balance.left_loan > 0);
+    const total = (what: string, pick: (n: DeptoNextCuotaDto) => number | null): number | null => {
+      if (unknown) return null;
+      let out = 0;
+      for (const { glance, own } of cuotas) {
+        const pay = own.agreed?.pay ?? pick(own);
+        if (pay == null) return null;
+        out += todayPay(glance, pay, what);
+      }
+      return out;
+    };
     next = {
       first_date: dates[0]!,
       last_date: dates[dates.length - 1]!,
       count: nextOnes.length,
-      // One loan with no minimum leaves the sum unknown, never partial.
-      min: nextOnes.some((x) => x.glance.mortgage.payments.next!.min_pay == null)
-        ? null
-        : nextOnes.reduce((a, x) => a + todayPay(x.glance, x.glance.mortgage.payments.next!.min_pay!, "next cuota minimum"), 0),
-      max: maxes.some((m) => m == null)
-        ? null
-        : nextOnes.reduce((a, x) => a + todayPay(x.glance, x.glance.mortgage.payments.next!.max_pay!, "next cuota maximum"), 0),
+      min: total("next cuota minimum", (n) => n.min_pay),
+      max: cuotas.every((c) => c.own.agreed) ? null : total("next cuota maximum", (n) => n.max_pay),
     };
   }
 

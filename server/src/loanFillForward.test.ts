@@ -74,14 +74,17 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
     expect(r.status).toBe("applied");
     return r.details as unknown as MortgageLenderStatementApplyDetails;
   };
-  const property = (over: { opened_on?: string; balance?: number; credit?: { lender: string; credit_number: string }; currency?: string } = {}) =>
-    createPropertyByHand({
+  const property = (over: { opened_on?: string; balance?: number; credit?: { lender: string; credit_number: string }; currency?: string } = {}) => {
+    const loan = createPropertyByHand({
       name: "Vitest Fill", opened_on: over.opened_on ?? "1995-01-05", appraisal_currency: over.currency ?? "uf", appraisal: 300_000,
       loan: {
         name: "Vitest Fill Banco", currency: over.currency ?? "uf", payment_currency: over.currency ?? "clp", balance_loan: over.balance ?? LENT, equity_paid_pay: 40_000,
         credit: over.credit ?? null,
       },
     }).loan_account_id ?? 0;
+    setLoanFields(loan, { payment_type: "variable" });
+    return loan;
+  };
   /** A bank debit of `day` a person confirms as a prepayment, as the loan's page and its route do. `capital`: its simulation says it to the letter. */
   const confirm = (loan: number, day: string, paid: number, capital: number | null = null) => {
     sent += 1;
@@ -325,7 +328,7 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
     expect(ledger(loan)).toEqual([["pie", 2000]]);
     expect([waiting(), own()]).toEqual([1, 1]);
     for (const table of ["loan_field_statements", "mortgage_lender_quotes", "mortgage_lender_balance_reads", "loan_lender_credits"]) {
-      expect(db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE loan_account_id = ?`).get(loan)).toEqual({ n: 0 });
+      expect(db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE loan_account_id = ?${table === "loan_field_statements" ? " AND source <> 'person'" : ""}`).get(loan)).toEqual({ n: 0 });
     }
     // Its figures still fit, and never name the loan again by themselves.
     send({ ...portal(6, LENT - 60), read_at: "1995-06-21T10:00:00-03:00" });
@@ -693,10 +696,10 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
         { source: { channel: "file", ref: "vitest-facts" } }
       );
 
-    it("asks a person only for the two names, and fills the loan with its own prepayment and balances", () => {
+    it("asks a person only for the two names and how the cuota is set, and fills the loan with its own prepayment and balances", () => {
       expect(read().status).toBe("applied");
       const [entry] = buildMortgageCompleteness().entries;
-      expect(entry?.missing_required).toEqual(["property.name", "loan.name"]);
+      expect(entry?.missing_required).toEqual(["property.name", "loan.name", "loan.payment_type"]);
       expect(entry?.stated).toMatchObject({ property: { value: 300_000 }, down_payment: { amount: 40_000 }, loan: { original_principal: 100_000 } });
       const loan = property({ currency: "usd", balance: 100_000, credit: { lender: "vitest_bank", credit_number: "VB-1" } });
       expect(ledger(loan)).toEqual([["pie", 100_000], ["1", 99_499.5], ["2", 98_999], ["prepago 1", 88_999], ["3", 88_498.5]]);

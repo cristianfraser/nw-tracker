@@ -611,7 +611,14 @@ function writeMortgage(m: Ledger["mortgages"][number], ids: Map<Acct, number>): 
     }
     // What the loan is computed by, as he would type it from the contract.
     const first = m.cuotas.find((c) => c.n === 1);
+    const newest = m.cuotas.filter((c) => c.n != null).at(-1);
     setLoanFields(loanId, {
+      payment_type: h.payment.type,
+      cuota_day: h.cuotaDay,
+      ...(h.payment.type === "variable" ? { minimum_extra_cuotas: h.payment.minimumExtraCuotas } : {}),
+      ...(h.payment.type === "fixed" && newest
+        ? { agreed_payment_loan: r4(newest.pmtUf + (h.lender.incendioClp + h.lender.desgravamenClp) / newest.ufDay) }
+        : {}),
       annual_rate: Math.round(h.monthlyRate * 12 * 1e6) / 1e6,
       term_cuotas: h.termMonths,
       ...(first ? { life_insurance_factor: Math.round((h.lender.desgravamenClp / (m.principalUf * first.ufDay)) * 1e8) / 1e8 } : {}),

@@ -1,5 +1,6 @@
 /** Request bodies of the mortgage payment routes (`server/src/routes/mortgage.ts`). */
 import { z } from "zod";
+import { LOAN_PAYMENT_TYPES } from "../dto/apiConstants.js";
 import { requiredText } from "./fields.js";
 
 const required = (key: string) => z.number({ error: `${key} is required` });
@@ -149,6 +150,12 @@ export const loanFieldsBodySchema = z.object({
   starts_on: ymd("starts_on").nullish(),
   first_cuota_on: ymd("first_cuota_on").nullish(),
   balance_after_grace_loan: z.number().positive("balance_after_grace_loan must be a positive number").nullish(),
+  payment_type: z.enum(LOAN_PAYMENT_TYPES, { error: "payment_type must be variable or fixed" }).nullish(),
+  /** The day of the month each cuota is due from. */
+  cuota_day: z.number().int("cuota_day must be a whole number").min(1, "cuota_day is a day of the month").max(31, "cuota_day is a day of the month").nullish(),
+  minimum_extra_cuotas: z.number().int("minimum_extra_cuotas must be a whole number").positive("minimum_extra_cuotas must be a positive number").nullish(),
+  /** The whole cuota of a loan with a fixed payment, in the loan's currency. */
+  agreed_payment_loan: z.number().positive("agreed_payment_loan must be a positive number").nullish(),
   term_cuotas: z.number().int("term_cuotas must be a whole number").positive().nullish(),
   /** A fraction: 0.045 is 4.5%. */
   annual_rate: z.number().min(0).lt(1, "annual_rate is a fraction: 0.045 is 4.5%").nullish(),

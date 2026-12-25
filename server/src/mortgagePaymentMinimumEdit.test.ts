@@ -12,6 +12,7 @@ import {
   type DeptoDividendosPaymentRow,
 } from "./deptoDividendosLedger.js";
 import { InputError } from "./inputError.js";
+import { setLoanFields } from "./mortgageCompleteness.js";
 import { commitMortgagePayment } from "./mortgagePaymentCreate.js";
 import { editMortgagePaymentMinimum } from "./mortgagePaymentMinimumEdit.js";
 
@@ -94,6 +95,7 @@ describe("editMortgagePaymentMinimum", () => {
         insertLoanPaymentRow({ movement_id: Number(m.lastInsertRowid), loan_account_id: loan, leg: "loan", origin: "import", ...loanPaymentColumnsFromPaymentRow(r) });
       }
     }
+    setLoanFields(loan, { payment_type: "variable" });
     // Cuota 2 through the payment form: split off its minimum of 11 UF.
     commitMortgagePayment(loan, {
       occurred_on: "1991-03-11",

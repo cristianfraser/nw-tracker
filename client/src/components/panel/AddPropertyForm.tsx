@@ -39,7 +39,8 @@ export function AddPropertyForm() {
   const stated = (currencies?.currencies ?? []).filter((c) => STATED_TIERS.includes(c.tier));
   // Until one is picked, each starts in the first currency the server lists.
   const completeness = useQuery({ queryKey: queryKeys.mortgageCompleteness(), queryFn: api.mortgageCompleteness });
-  const waiting = (completeness.data?.entries ?? []).flatMap((e) => (e.stated ? [{ ...e.stated, key: `${e.stated.lender}:${e.stated.credit_number}`, missing: e.missing_required }] : []));
+  // The payment type is picked on the loan's own page: this form does not ask for it.
+  const waiting = (completeness.data?.entries ?? []).flatMap((e) => (e.stated ? [{ ...e.stated, key: `${e.stated.lender}:${e.stated.credit_number}`, missing: e.missing_required.filter((f) => f !== "loan.payment_type") }] : []));
   // Null until the person chooses: with one credit waiting the form starts from it.
   const [documentsKey, setDocumentsKey] = useState<string | null>(null);
   const [laterDay, setLaterDay] = useState(false);

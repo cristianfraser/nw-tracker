@@ -7,9 +7,8 @@ import {
 } from "./mortgageUfReminder.js";
 import { getVitestSantanderCcMasterAccountId, wipeVitestCcFixtureData } from "./test/vitestDbSeed.js";
 import { insertLoanPaymentRow } from "./deptoDividendosLedger.js";
-import { useLenderPatternsFixture } from "./test/lenderPatternsFixture.js";
-
-useLenderPatternsFixture();
+import { loanAccountImportKey, propertyAccountImportKey } from "./accountIdentityKeys.js";
+import { recordPersonField } from "./loanFieldStatements.js";
 
 /**
  * Cycle month 2099-06, default 21→20 config: payable window 2099-06-11 … 2099-07-10,
@@ -138,10 +137,18 @@ describe("buildMortgageUfReminder (assembler, synthetic fixture)", () => {
   const masterId = getVitestSantanderCcMasterAccountId();
   const insertedUfDates: string[] = [];
   let paidMovementId: number | null = null;
-  let paidAccountId: number | null = null;
+  let property = 0;
+  let loan = 0;
 
   beforeAll(() => {
     if (masterId == null) return;
+    const group = (slug: string) => (db.prepare(`SELECT id FROM asset_groups WHERE slug = ?`).get(slug) as { id: number }).id;
+    const ins = db.prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, ?, 'vitest', ?)`);
+    property = Number(ins.run(group("real_estate__property"), "UF reminder home", propertyAccountImportKey("vitest_uf_reminder")).lastInsertRowid);
+    loan = Number(ins.run(group("liabilities__mortgage"), "UF reminder loan", loanAccountImportKey("vitest_uf_reminder")).lastInsertRowid);
+    db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'lender_pattern', 'METLIFE HIPOTE')`).run(loan);
+    recordPersonField(loan, "loan.payment_type", "variable", "uf", "2099-01-01");
+    recordPersonField(loan, "loan.cuota_day", 11, "uf", "2099-01-01");
 
     // One statement + a mortgage-merchant line on the fixture master.
     const stmt = db
@@ -175,9 +182,9 @@ describe("buildMortgageUfReminder (assembler, synthetic fixture)", () => {
   afterAll(() => {
     if (masterId != null) wipeVitestCcFixtureData();
     for (const date of insertedUfDates) db.prepare(`DELETE FROM uf_daily WHERE date = ?`).run(date);
-    if (paidAccountId != null) {
-      db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(paidAccountId); // cascades loan_payments
-      db.prepare(`DELETE FROM accounts WHERE id = ?`).run(paidAccountId);
+    for (const id of [loan, property]) {
+      db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(id); // cascades loan_payments
+      db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
     }
   });
 
@@ -228,25 +235,28 @@ describe("buildMortgageUfReminder (assembler, synthetic fixture)", () => {
     expect(r.reason).toBe("uf_unavailable");
   });
 
+  it("follows the loan's own day, and reminds of no fixed payment nor of a loan whose type nobody stated", () => {
+    if (masterId == null) return;
+    recordPersonField(loan, "loan.cuota_day", 5, "uf", "2099-01-02");
+    expect(buildMortgageUfReminder("2099-06-11")).toMatchObject({ window_start: "2099-06-05", window_end: "2099-07-04", reason: "uf_unavailable" });
+    recordPersonField(loan, "loan.cuota_day", 11, "uf", "2099-01-02");
+    for (const type of ["fixed", null]) {
+      recordPersonField(loan, "loan.payment_type", type, "uf", "2099-01-02");
+      expect(buildMortgageUfReminder("2099-06-11")).toMatchObject({ show: false, reason: "not_qualified" });
+    }
+    recordPersonField(loan, "loan.payment_type", "variable", "uf", "2099-01-02");
+    expect(buildMortgageUfReminder("2099-06-11").show).toBe(true);
+  });
+
   it("hides with already_paid once a numeric-cuota mortgage payment is logged in the window", () => {
     if (masterId == null) return;
-    const group = db.prepare(`SELECT id FROM asset_groups ORDER BY id LIMIT 1`).get() as { id: number };
-    paidAccountId = Number(
-      db
-        .prepare(
-          `INSERT INTO accounts (asset_group_id, name, notes, import_key)
-           VALUES (?, 'Vitest mortgage payer', NULL, 'vitest|mortgage-uf|payer')`
-        )
-        .run(group.id).lastInsertRowid
-    );
-
     // A prepago in the window must NOT count as paid.
     const prepagoMov = db
       .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', '2099-06-12', NULL)`)
-      .run(paidAccountId, 1_000_000);
+      .run(loan, 1_000_000);
     insertLoanPaymentRow({
       movement_id: Number(prepagoMov.lastInsertRowid),
-      loan_account_id: paidAccountId!,
+      loan_account_id: loan,
       leg: "loan",
       origin: "manual",
       cuota: "prepago 1",
@@ -267,11 +277,11 @@ describe("buildMortgageUfReminder (assembler, synthetic fixture)", () => {
     // A regular numeric cuota → already_paid.
     const paidMov = db
       .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', '2099-06-11', NULL)`)
-      .run(paidAccountId, 1_200_000);
+      .run(loan, 1_200_000);
     paidMovementId = Number(paidMov.lastInsertRowid);
     insertLoanPaymentRow({
       movement_id: paidMovementId,
-      loan_account_id: paidAccountId!,
+      loan_account_id: loan,
       leg: "loan",
       origin: "manual",
       cuota: "999",

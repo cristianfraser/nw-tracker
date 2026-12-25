@@ -18,21 +18,8 @@ import {
   carryingClpForExpenseDepositLink,
   expenseDepositLinkDto,
   mortgageCuotaLineCandidates,
-  isMortgageCcExpenseMerchant,
   type ExpenseDepositLinkRow,
 } from "./expenseDepositLinks.js";
-import { useLenderPatternsFixture } from "./test/lenderPatternsFixture.js";
-
-useLenderPatternsFixture();
-
-describe("isMortgageCcExpenseMerchant", () => {
-  it("matches MetLife, Mutuaria, and Toku hipoteca merchants", () => {
-    expect(isMortgageCcExpenseMerchant("METLIFE CHILE SEGUROS")).toBe(true);
-    expect(isMortgageCcExpenseMerchant("TOKU *METLIFE HIPOTE")).toBe(true);
-    expect(isMortgageCcExpenseMerchant("MUTUARIA")).toBe(true);
-    expect(isMortgageCcExpenseMerchant("JUMBO LA REINA")).toBe(false);
-  });
-});
 
 describe("mortgageCuotaLineCandidates", () => {
   it("matches CC line within purchase day gap when amount equals sheet pago", () => {

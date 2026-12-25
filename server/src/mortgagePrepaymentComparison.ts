@@ -6,6 +6,7 @@ import { chileCalendarAddDays, chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
+import { loanPaymentType } from "./loanTerms.js";
 import { loanMonthlyRate } from "./mortgageLoanRate.js";
 import { flowEventInUnit } from "./rates.js";
 import { windowIrr } from "./irr.js";
@@ -116,8 +117,11 @@ export function listMortgageExtraPayments(accountId: number): ExtraPayment[] {
     desgravamen_clp: number | null;
     prepayment_charge_clp: number | null;
   }[];
+  // A fixed payment has no minimum to pay above: only its prepagos were extra.
+  const fixed = loanPaymentType(accountId) === "fixed";
   const out: ExtraPayment[] = [];
   for (const r of rows) {
+    if (fixed && r.flow_kind !== "prepago_parcial_hipotecario") continue;
     // The comparison runs in pesos: a payment charged in another currency converts at its own day.
     const pesos = (v: number): number => paymentAmountInPesos(v, r.payment_currency, r.date);
     const amortization = r.amortizacion_ext_clp ?? 0;

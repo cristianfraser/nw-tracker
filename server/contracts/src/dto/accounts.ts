@@ -70,6 +70,10 @@ export interface MortgagePaymentCreateSchema {
   default_incendio_pay: number | null;
   /** Present when nobody stated the loan's life insurance factor: that part has to be typed. */
   desgravamen_required?: true;
+  /** Present on a loan with a fixed payment: no minimum, maximum or extra capital to type. */
+  fixed_payment?: true;
+  /** Present when nobody stated the loan's payment type: a cuota cannot be logged until someone does. */
+  payment_type_required?: true;
 }
 
 /** The body of `POST /api/accounts/:id/mortgage-payments` and its `/preview`. */
@@ -979,9 +983,13 @@ export interface DeptoNextCuotaDto {
   max_share: number | null;
   /** The minimum and maximum are the lender's quote, not a projection. */
   quoted: boolean;
+  /** Present on a loan with a fixed payment, whose minimum and maximum are null: the agreed payment, and its bar's share of the scale. */
+  agreed?: { loan: number; pay: number; share: number };
 }
 
 export interface DeptoPaymentsListDto {
+  /** Present on a loan with a fixed payment: no minimum, and no extra capital inside a cuota. */
+  fixed_payment?: true;
   next: DeptoNextCuotaDto | null;
   totals: DeptoPaymentTotalsDto;
   rows: DeptoPaymentRowDto[];
@@ -1048,7 +1056,7 @@ export interface DeptoProjectionDto {
 export interface DeptoMortgageGlanceDto {
   payments: DeptoPaymentsListDto;
   balance: DeptoBalanceBandDto;
-  /** Null when the loan has no regular cuota yet, or nobody stated its rate or term. */
+  /** Null when the loan has no regular cuota yet, its payment is fixed, or nobody stated what it needs (its type, day, rate or term). */
   projection: DeptoProjectionDto | null;
 }
 
@@ -1082,7 +1090,14 @@ export interface MortgageGroupLoanDto {
   /** Paid ÷ original (loan currency). */
   paid_share: number;
   /** The next cuota (the loan page's first payments row): its minimum in the loan currency, and its payment-currency minimum in the unit at today's rate. */
-  next: { date: string; min_loan: number | null; max_loan: number | null; min: number | null } | null;
+  next: {
+    date: string;
+    min_loan: number | null;
+    max_loan: number | null;
+    min: number | null;
+    /** Present on a loan with a fixed payment: the agreed payment in the loan's currency, and in the unit. */
+    agreed?: { loan: number; value: number };
+  } | null;
   /** The monthly rate of the last regular cuota, compounded to a year; null before the first cuota. */
   annual_rate: number | null;
   /** The payoff at the usual pace (the loan page's projection); null before the first cuota. */
@@ -1102,6 +1117,8 @@ export interface MortgageGroupPaymentLoanDto {
  * largest of the loans' scales). The loans share one loan and one payment currency.
  */
 export interface MortgageGroupPaymentsDto {
+  /** Present when every loan's payment is fixed: no cuota has a minimum. */
+  fixed_payment?: true;
   loan_currency: string;
   payment_currency: string;
   next: (DeptoNextCuotaDto & { loan: MortgageGroupPaymentLoanDto | null })[];
@@ -1111,14 +1128,14 @@ export interface MortgageGroupPaymentsDto {
   default_benchmark: string;
 }
 
-/** The cuotas due next across the loans, in the unit at today's rate. */
+/** The cuotas due next across the loans, in the unit at today's rate; a fixed payment is at least and at most the agreed one. */
 export interface MortgageGroupNextDto {
   first_date: string;
   last_date: string;
   count: number;
   /** Null when a loan has none (its rate or term is not stated). */
   min: number | null;
-  /** Null when a loan's lender quotes no maximum. */
+  /** Null when a loan's lender quotes no maximum, or every payment is fixed (`min` is then what is due). */
   max: number | null;
 }
 

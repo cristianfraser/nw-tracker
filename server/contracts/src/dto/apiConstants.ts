@@ -94,3 +94,11 @@ export const CLIENT_OUTDATED_ERROR = "client_outdated";
  * `STRIP_BREAKDOWN_MAX_LINES − 1` and one closing «+N more» line (`breakdown_cap`).
  */
 export const STRIP_BREAKDOWN_MAX_LINES = 6;
+
+/**
+ * How a loan's cuota is set. `variable`: the person pays what they choose above a minimum, and the app
+ * computes that minimum, the payoff projection and the extra capital. `fixed`: they pay the agreed cuota.
+ * Not the rate's kind: a fixed or a mixed rate can have either.
+ */
+export const LOAN_PAYMENT_TYPES = ["variable", "fixed"] as const;
+export type LoanPaymentType = (typeof LOAN_PAYMENT_TYPES)[number];

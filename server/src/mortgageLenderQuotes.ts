@@ -9,7 +9,7 @@ import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { loanAccountIdForLenderOptional } from "./loanLenderCredits.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
-import { firstMortgageScheduleYmd, mortgageScheduleYmdForCuota, type MortgageCuotaQuote } from "./mortgageScenarioPayments.js";
+import { lastLedgerCuotaScheduleMonth, type MortgageCuotaQuote } from "./mortgageScenarioPayments.js";
 import { waitingLenderReadings } from "./mortgageWaitingReadings.js";
 import { sourceStatedOn } from "./sourceSwitches.js";
 
@@ -56,16 +56,12 @@ export function latestMortgageLenderQuoteDueOn(loanAccountId: number): string | 
 
 /**
  * The month (YYYY-MM) the ledger's last regular cuota on its schedule was due in: cuota N is
- * scheduled the 11th of month S (`mortgageScenarioPayments.ts`, counted from the first cuota) and
- * due by the 10th of S + 1 (`mortgageCuotaDay.ts`). Null when the ledger has no regular cuota.
+ * scheduled in month S (`mortgageScenarioPayments.ts`, counted from the first cuota) and the lender
+ * calls it due in S + 1, the last month it can be paid in. Null when the ledger has no regular cuota.
  */
 export function lastLedgerCuotaDueMonth(ledger: readonly DeptoMortgageSheetRow[]): string | null {
-  const numeric = ledger.map((r) => numericCuota(r.cuota)).filter((n): n is number => n != null);
-  const first = firstMortgageScheduleYmd(ledger);
-  if (numeric.length === 0 || !first) return null;
-  const schedule = mortgageScheduleYmdForCuota(first, Math.min(...numeric), Math.max(...numeric));
-  if (!schedule) return null;
-  return addCalendarMonths(schedule.slice(0, 7), 1);
+  const scheduled = lastLedgerCuotaScheduleMonth(ledger);
+  return scheduled == null ? null : addCalendarMonths(scheduled, 1);
 }
 
 /** The lender whose portal the `metlife_read` request reads. */

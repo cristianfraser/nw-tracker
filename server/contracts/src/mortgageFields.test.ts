@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mortgageLoanFactsKind } from "./kinds/mortgageLoanFacts.js";
-import { mortgageFactsSchema, statesMortgageField, type MortgageFacts, type MortgageField } from "./mortgageFields.js";
+import { LOAN_PAYMENT_TYPES, figuresNeeding, isFieldOfPaymentType, mortgageFactsSchema, statesMortgageField, type MortgageFacts, type MortgageField } from "./mortgageFields.js";
 import { MORTGAGE_SOURCES, mortgageFactsOf, mortgageFactsOfLoanFacts } from "./mortgageSources.js";
 
 const SUPPLY = { always: ["loan.currency", "loan.payment_currency", "cuota.number", "cuota.total"], when_stated: ["cuota.balance_after", "loan.annual_rate"] } as const;
@@ -19,6 +19,17 @@ describe("the mortgage field set", () => {
     expect(refused({ ...facts, cuotas: [{ number: 1, total: 900, interest: 400 }] })).toBe(true);
     expect(refused({ ...facts, loan: { ...facts.loan, rate: 0.05 } })).toBe(true);
     expect(schema.safeParse({ ...facts, cuotas: [] }).success).toBe(true);
+  });
+
+  it("takes a source's word on the payment type, and needs of each type only what it has", () => {
+    const schema = mortgageFactsSchema({ always: ["loan.payment_type"], when_stated: ["loan.cuota_day"] });
+    expect(LOAN_PAYMENT_TYPES.every((payment_type) => schema.safeParse({ loan: { payment_type, cuota_day: 31 } }).success)).toBe(true);
+    expect(schema.safeParse({ loan: { payment_type: "mixed" } }).success).toBe(false);
+    expect(schema.safeParse({ loan: { payment_type: "fixed", cuota_day: 32 } }).success).toBe(false);
+    expect(figuresNeeding("loan.cuota_day", "variable")).toContain("minimum_cuota");
+    expect(figuresNeeding("loan.cuota_day", "fixed")).toEqual(["next_cuota"]);
+    expect([null, ...LOAN_PAYMENT_TYPES].map((t) => isFieldOfPaymentType("loan.agreed_payment", t))).toEqual([false, false, true]);
+    expect(isFieldOfPaymentType("loan.cuota_day", null)).toBe(true);
   });
 
   it("says of a list whether every entry states a field", () => {

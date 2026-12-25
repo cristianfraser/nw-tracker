@@ -1821,6 +1821,7 @@
       "previewCreditoDerived": "derived: {{value}}",
       "previewMortgageClp": "Mortgage balance CLP",
       "previewNetClp": "Property net value CLP",
+      "paymentTypeRequired": "State the loan's payment type first, fixed or variable, in the loan's data on this page.",
       "previewPagoUf": "Payment UF",
       "saveBtn": "Record payment",
       "saveSuccess": "Payment recorded. Balances updated.",
@@ -2057,6 +2058,7 @@
         "missingOptional": "Not on file, and not needed: {{fields}}.",
         "neededFor": "Not calculated without the {{field}}: {{figures}}.",
         "figure": {
+          "next_cuota": "the next payment",
           "minimum_cuota": "the minimum payment",
           "projection": "the payoff projection",
           "benchmark": "the comparison with the loan's own rate",
@@ -2079,6 +2081,11 @@
           "other": "Enter another figure",
           "figure": "What it took off the debt ({{currency}})",
           "figureRequired": "Enter what the prepayment took off the debt."
+        },
+        "paymentType": {
+          "none": "Not stated",
+          "variable": "Variable: you choose what to pay above a minimum",
+          "fixed": "Fixed: you pay the agreed amount"
         },
         "editTitle": "Complete the loan's data",
         "ratePercent": "annual rate (%)",
@@ -2184,6 +2191,7 @@
       "colBalance": "balance",
       "colMin": "min",
       "compareWith": "Compare prepayments with",
+      "prepayDeltaTitleFixed": "What was prepaid, today: prepaid in the loan vs invested in the benchmark on the same day. Δ = prepaid − invested: positive when prepaying came out ahead, negative when investing would have. A prepago counts its principal and prepayment charge.",
       "prepayDeltaTitle": "What was paid above the minimum, today: prepaid in the loan vs invested in the benchmark on the same day. Δ = prepaid − invested: positive when prepaying came out ahead, negative when investing would have. A prepago counts its principal and prepayment charge (its interest had accrued and would have been paid anyway), so one with a charge starts behind by it.",
       "prepagoNumber": "P{{n}}",
       "registerPayment": "Record payment",
@@ -3031,6 +3039,7 @@
       "billMonthEditAction": "Edit billed month",
       "paidOnHint": "paid {{date}}",
       "mortgagePartsHint": "amortization {{amortization}} · extra {{extra}} · interest and insurance {{carrying}}",
+      "mortgagePartsHintFixed": "amortization {{amortization}} · interest and insurance {{carrying}}",
       "coversHint": "covers {{from}} – {{to}}",
       "monthsCoveredLabel": "Months covered"
     },
@@ -4941,6 +4950,10 @@
       "starts_on": "loan start day",
       "original_principal": "amount lent",
       "balance_after_grace": "debt after the months of grace",
+      "payment_type": "payment type",
+      "cuota_day": "payment's day of the month",
+      "minimum_extra_cuotas": "extra payments in the minimum's term",
+      "agreed_payment": "agreed payment, insurance included",
       "term_cuotas": "number of payments",
       "annual_rate": "annual rate",
       "life_insurance_factor": "life insurance factor",

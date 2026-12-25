@@ -93,7 +93,7 @@ function SplitBar({ bar, scale, loanCurrency }: { bar: DeptoPaymentBarDto; scale
 }
 
 /** Prepaid vs invested today: two thin bars, then Δ (prepaid − invested) and its % (tone by sign: red when investing would have come out ahead). */
-function PrepayCell({ cell, unit, irr }: { cell: DeptoPrepayCellDto | undefined; unit: string; irr?: ReactNode }) {
+function PrepayCell({ cell, unit, title, irr }: { cell: DeptoPrepayCellDto | undefined; unit: string; /** What the figures compare. */ title: string; irr?: ReactNode }) {
   const { t } = useTranslation();
   if (!cell || cell.delta == null) return <span className={cn("mono", styles.r, styles.muted)}>—</span>;
   return (
@@ -115,7 +115,7 @@ function PrepayCell({ cell, unit, irr }: { cell: DeptoPrepayCellDto | undefined;
         </span>
         {irr}
       </span>
-      <Tooltip content={t("accountDetail.depto.prepayDeltaTitle")}>
+      <Tooltip content={title}>
         <span className={cn(styles.r, styles[toneOf(cell.delta) ?? "muted"])}>
           <span className={styles.line}>{signedMoney(cell.delta, unit)}</span>
           {cell.delta_pct != null ? <span className={styles.sub}>{pct1Signed(cell.delta_pct)}</span> : null}
@@ -174,6 +174,10 @@ export function DeptoPaymentsList({
   const rows = expanded ? payments.rows : payments.rows.slice(0, COLLAPSED_ROWS);
   const totals = payments.totals;
   const nexts = payments.next;
+  // A fixed payment has no minimum: its column is blank, and only its prepagos are compared.
+  const fixed = payments.fixed_payment === true;
+  const noMinimum = fixed ? "" : "—";
+  const prepayTitle = t(fixed ? "accountDetail.depto.prepayDeltaTitleFixed" : "accountDetail.depto.prepayDeltaTitle");
   const prepayClass = prepayLoading ? "loadable is-loading" : undefined;
   const irr = (pct: number | null, color: string, annualized: boolean) =>
     pct == null ? (
@@ -194,8 +198,8 @@ export function DeptoPaymentsList({
           <span className={styles.r}>{t("accountDetail.depto.colAmortization")}</span>
           <span className={styles.r}>{t("accountDetail.depto.colInterest")}</span>
           <span className={styles.r}>{t("accountDetail.depto.colBalance")}</span>
-          <span className={styles.r}>{t("accountDetail.depto.colMin")}</span>
-          <Tooltip content={t("accountDetail.depto.prepayDeltaTitle")} focusable={false}>
+          <span className={styles.r}>{fixed ? null : t("accountDetail.depto.colMin")}</span>
+          <Tooltip content={prepayTitle} focusable={false}>
             <span className={styles.r}>
               {options.length ? (
                 <select
@@ -211,43 +215,47 @@ export function DeptoPaymentsList({
           </Tooltip>
         </div>
 
-        {nexts.map((next) => (
-          <div key={`${next.loan?.account_id ?? ""}:${next.cuota}`} data-select-row="" className={cn(styles.payRow, styles.payNext)}>
-            <span className="mono">
-              <b className={styles.line}>
-                <LoanSwatch loan={next.loan} />
-                {next.cuota}
-              </b>
-              <span className={styles.sub}>{next.date}</span>
-            </span>
-            <Cell
-              lines={[
-                next.min_loan != null ? formatMoney({ value: next.min_loan, currency: loanCurrency }) : "—",
-                next.min_pay != null ? formatMoney({ value: next.min_pay, currency: payCurrency }) : "",
-              ]}
-            />
-            <span className={styles.sbar}>
-              <span className={styles.ghost} style={{ width: w(next.min_share ?? 0) }} />
-              {next.max_share != null ? (
-                <span className={styles.ghostHi} style={{ width: w(next.max_share - (next.min_share ?? 0)) }} />
-              ) : null}
-              {next.max_loan != null ? <em className="mono">{formatMoney({ value: next.max_loan, currency: loanCurrency })}</em> : null}
-            </span>
-            <span />
-            <span />
-            <span />
-            <span className={cn("mono", styles.r, styles.muted)}>
-              {next.min_loan != null ? formatMoney({ value: next.min_loan, currency: loanCurrency }) : "—"}
-            </span>
-            <span className={styles.r}>
-              {onRegisterPayment ? (
-                <button type="button" className={styles.btn} onClick={onRegisterPayment}>
-                  {t("accountDetail.depto.registerPayment")}
-                </button>
-              ) : null}
-            </span>
-          </div>
-        ))}
+        {nexts.map((next) => {
+          // The agreed payment of a fixed one, else the minimum.
+          const due = next.agreed ?? { loan: next.min_loan, pay: next.min_pay, share: next.min_share };
+          return (
+            <div key={`${next.loan?.account_id ?? ""}:${next.cuota}`} data-select-row="" className={cn(styles.payRow, styles.payNext)}>
+              <span className="mono">
+                <b className={styles.line}>
+                  <LoanSwatch loan={next.loan} />
+                  {next.cuota}
+                </b>
+                <span className={styles.sub}>{next.date}</span>
+              </span>
+              <Cell
+                lines={[
+                  due.loan != null ? formatMoney({ value: due.loan, currency: loanCurrency }) : "—",
+                  due.pay != null ? formatMoney({ value: due.pay, currency: payCurrency }) : "",
+                ]}
+              />
+              <span className={styles.sbar}>
+                <span className={styles.ghost} style={{ width: w(due.share ?? 0) }} />
+                {next.max_share != null ? (
+                  <span className={styles.ghostHi} style={{ width: w(next.max_share - (next.min_share ?? 0)) }} />
+                ) : null}
+                {next.max_loan != null ? <em className="mono">{formatMoney({ value: next.max_loan, currency: loanCurrency })}</em> : null}
+              </span>
+              <span />
+              <span />
+              <span />
+              <span className={cn("mono", styles.r, styles.muted)}>
+                {next.min_loan != null ? formatMoney({ value: next.min_loan, currency: loanCurrency }) : noMinimum}
+              </span>
+              <span className={styles.r}>
+                {onRegisterPayment ? (
+                  <button type="button" className={styles.btn} onClick={onRegisterPayment}>
+                    {t("accountDetail.depto.registerPayment")}
+                  </button>
+                ) : null}
+              </span>
+            </div>
+          );
+        })}
 
         <div className={cn(styles.payRow, styles.payTotal)}>
           <span className="mono">
@@ -259,7 +267,7 @@ export function DeptoPaymentsList({
           <Cell
             lines={[
               formatMoney({ value: totals.amortization_loan, currency: loanCurrency }),
-              `+${formatMoney({ value: totals.extra_loan, currency: loanCurrency })}`,
+              fixed && totals.extra_loan === 0 ? null : `+${formatMoney({ value: totals.extra_loan, currency: loanCurrency })}`,
               formatMoney({ value: totals.amortization_total_pay, currency: payCurrency }),
             ]}
           />
@@ -278,6 +286,7 @@ export function DeptoPaymentsList({
             <PrepayCell
               cell={block?.totals}
               unit={unit}
+              title={prepayTitle}
               irr={
                 block ? (
                   <span className={styles.irr}>
@@ -300,11 +309,19 @@ export function DeptoPaymentsList({
             unit={unit}
             cell={block?.rows[row.key]}
             prepayClass={prepayClass}
-            onEditMinimum={onEditMinimum}
+            noMinimum={noMinimum}
+            prepayTitle={prepayTitle}
+            onEditMinimum={fixed ? null : onEditMinimum}
           />
         ))}
       </div>
       <div className={styles.foot}>
+        {/* With no next cuota to list there is no row to hold it. */}
+        {nexts.length === 0 && onRegisterPayment ? (
+          <button type="button" className={styles.btn} onClick={onRegisterPayment}>
+            {t("accountDetail.depto.registerPayment")}
+          </button>
+        ) : null}
         {prepayFailed ? <span className="error">{t("accountDetail.depto.prepayLoadFailed")}</span> : null}
         {partial && partial.covered_from ? (
           <span className="mono">
@@ -333,6 +350,8 @@ function PaymentRow({
   unit,
   cell,
   prepayClass,
+  noMinimum,
+  prepayTitle,
   onEditMinimum,
 }: {
   row: DeptoPaymentRowDto & LoanTag;
@@ -342,6 +361,8 @@ function PaymentRow({
   unit: string;
   cell: DeptoPrepayCellDto | undefined;
   prepayClass: string | undefined;
+  noMinimum: string;
+  prepayTitle: string;
   onEditMinimum: ((row: DeptoPaymentRowDto) => void) | null;
 }) {
   const { t } = useTranslation();
@@ -386,11 +407,11 @@ function PaymentRow({
         ) : row.min_loan != null ? (
           formatMoney({ value: row.min_loan, currency: loanCurrency })
         ) : (
-          "—"
+          noMinimum
         )}
       </span>
       <span className={prepayClass}>
-        <PrepayCell cell={cell} unit={unit} />
+        <PrepayCell cell={cell} unit={unit} title={prepayTitle} />
       </span>
     </div>
   );
