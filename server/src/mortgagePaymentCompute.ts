@@ -193,7 +193,7 @@ export function computeMortgagePaymentRow(
   if (!cuota) throw new InputError("cuota is required");
 
   const prior = priorMortgagePaymentRow(ledger, occurred_on, cuota);
-  const balanceBeforeUf = prior?.credito_restante_uf;
+  const balanceBeforeUf = rawInput.balance_before_uf ?? prior?.credito_restante_uf;
   if (balanceBeforeUf == null || !Number.isFinite(balanceBeforeUf)) {
     throw new InputError(
       "Cannot compute payment: no prior crédito restante UF in ledger (log payments in order)"

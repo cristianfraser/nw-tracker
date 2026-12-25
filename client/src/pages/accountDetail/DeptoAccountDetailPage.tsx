@@ -7,6 +7,7 @@ import { AccountFlowsSection } from "../../components/account/AccountFlowsSectio
 import { AccountActions } from "../../components/account/AccountActions";
 import { MortgagePaymentForm } from "../../components/account/MortgagePaymentForm";
 import { LoanBankPayments } from "../../components/account/LoanBankPayments";
+import { LoanData } from "../../components/account/LoanData";
 import { MortgageMinimumForm } from "../../components/account/MortgageMinimumForm";
 import { DeptoHeader } from "../../components/depto/DeptoHeader";
 import { DeptoPropertyBands } from "../../components/depto/DeptoPropertyGlance";
@@ -104,6 +105,12 @@ export function DeptoAccountDetailPage({ data }: { data: AccountDetailPageData }
               ) : null}
             </div>
           </PageGridTile>
+          {paymentCreate && payCurrency ? (
+            <PageGridTile id="depto-loan-data">
+              <h2>{t("accountDetail.depto.loanData.title")}</h2>
+              <LoanData accountId={summary.account_id} payCurrency={payCurrency} />
+            </PageGridTile>
+          ) : null}
           {paymentCreate ? (
             <PageGridTile id="depto-bank-payments">
               <h2>{t("accountDetail.depto.bank.title")}</h2>

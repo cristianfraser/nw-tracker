@@ -15,6 +15,10 @@ describe("prepaymentSettlement", () => {
     expect(prepaymentSettlement({}, true)).toEqual({ ok: false, missing: "split" });
     expect(prepaymentSettlement(split, true)).toEqual({ ok: true, body: { balance_after_loan: null, split: read } });
   });
+  it("asks for nothing of a prepayment that may be stated alone, but for the rest of a split", () => {
+    expect(prepaymentSettlement({}, false, true)).toEqual({ ok: true, body: { balance_after_loan: null, split: null } });
+    expect(prepaymentSettlement({ capital: "3000000" }, false, true)).toEqual({ ok: false, missing: "split" });
+  });
   it("refuses a figure that does not read", () => {
     expect(prepaymentSettlement({ balance: "abc" }, false)).toMatchObject({ ok: false, message: expect.any(String) });
   });

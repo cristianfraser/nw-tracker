@@ -29,6 +29,14 @@
   height: 1.75rem;
 }
 
+/* A value the form knows already, on the line of the controls beside it. */
+.given {
+  min-height: 1.75rem;
+  display: flex;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
 /* A paragraph over a form: what the section is, or that it has nothing yet. */
 .note {
   margin: 0 0 var(--space-6);

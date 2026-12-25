@@ -35,7 +35,7 @@ import type { TsUnit } from "./rates.js";
 import { convertValue } from "./valueConvert.js";
 import { getBenchmark } from "./benchmarkLevels.js";
 import { deptoPrepayBlock } from "./deptoGlance.js";
-import { mortgageDocumentsWaiting } from "./mortgageLenderConditions.js";
+import { waitingCreditsMissing } from "./mortgageCompleteness.js";
 import { computeMortgageGroupPrepaymentComparison } from "./mortgagePrepaymentComparison.js";
 
 /** The one group the page serves (the Pasivos › mortgage node). */
@@ -308,7 +308,7 @@ export async function buildMortgageGroupGlance(slug: string, unit: TsUnit): Prom
   return {
     unit,
     as_of: asOf,
-    no_loan: rows.length === 0 ? { documents_waiting: mortgageDocumentsWaiting(asOf) } : null,
+    no_loan: rows.length === 0 ? waitingCreditsMissing(asOf) : null,
     balance: balanceTotal,
     strip: {
       // A loan with no day figure (opened today) leaves the day unknown, never a partial sum.

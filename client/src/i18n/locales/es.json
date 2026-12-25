@@ -557,6 +557,7 @@
     "mortgageGroup": {
       "noLoan": "Aún no hay ningún crédito hipotecario en la app.",
       "noLoanDocumentsWaiting": "Hay documentos de una institución guardados, a la espera de su crédito. Cuando existan la propiedad y su crédito, los documentos completan lo que indican.",
+      "noLoanMissing": "Los documentos no indican: {{fields}}.",
       "createLoan": "Crear la propiedad y su crédito",
       "paymentsMixedCurrencies": "Los créditos están en monedas distintas, así que sus dividendos no forman una lista: cada crédito tiene la suya en su página.",
       "loanCount": "{{count}} créditos",
@@ -1107,6 +1108,13 @@
   },
   "panelAccounts": {
     "addProperty": {
+      "documents": "Partir desde",
+      "documentsOf": "los documentos de {{lender}}, crédito {{number}}",
+      "noDocuments": "ningún documento",
+      "documentsNote": "Lo que indican los documentos ya está puesto. Falta: {{fields}}.",
+      "documentsComplete": "Los documentos indican todo lo que el crédito necesita: revísalo y créalo.",
+      "laterDay": "Partir de un día posterior, con las cifras de ese día",
+      "valuedAt": "Los documentos la valoran en {{amount}} al {{date}}.",
       "title": "Nueva propiedad",
       "note": "Una propiedad y, si lo tiene, su crédito hipotecario con cualquier institución. Ingresa las cifras a un mismo día: el de la compra, o cualquier día posterior desde el que quieras partir. Los pagos desde ese día se registran en la página del crédito.",
       "name": "Nombre de la propiedad",
@@ -2034,6 +2042,35 @@
       "colAccumulated": "Acumulado"
     },
     "depto": {
+      "loanData": {
+        "title": "Datos del crédito",
+        "complete": "Están todos los datos que el crédito necesita.",
+        "missing": "Falta: {{fields}}.",
+        "missingOptional": "No están, y no son necesarios: {{fields}}.",
+        "stop": {
+          "unexplained": "No están registradas todas las cuotas de la institución: entre {{from}} y {{to}} la deuda se movió {{amount}} más de lo que explican las cuotas y los prepagos confirmados. Si falta un prepago, confirma abajo su movimiento bancario o agrégalo aquí.",
+          "prepayment": "Las cuotas de la institución llegan hasta el prepago del {{payment}}: ingresa el saldo que la institución indica después de él.",
+          "order": "El prepago del {{payment}} se pagó el mismo día que una cuota, y su saldo calza antes y después de ella: ingresa, junto al saldo, el desglose del prepago.",
+          "grace": "El crédito tuvo meses de gracia. Ingresa cuánto se debía al terminar, antes de la primera cuota.",
+          "graceAmount": "El crédito tuvo meses de gracia. Ingresa cuánto se debía al terminar, antes de la primera cuota: {{amount}} si no falta ningún prepago.",
+          "missing_cuotas": "Los documentos de la institución se saltan una cuota entre {{from}} y {{to}}, así que las siguientes esperan.",
+          "differs": "Las cifras de la institución no coinciden con las registradas entre {{from}} y {{to}}, así que las cuotas siguientes esperan: {{detail}}"
+        },
+        "editTitle": "Completar los datos del crédito",
+        "ratePercent": "tasa anual (%)",
+        "save": "Guardar",
+        "prepaymentTitle": "Agregar un prepago sin movimiento bancario",
+        "prepaymentNote": "Indica el saldo posterior, o su desglose, si la institución lo informa. Sin ellos, tendrá que explicarlo el próximo saldo de la institución.",
+        "paidOn": "Fecha de pago",
+        "amount": "Monto ({{currency}})",
+        "amountRequired": "Ingresa el monto pagado.",
+        "add": "Agregar",
+        "typedTitle": "Prepagos que agregaste, a la espera de las cuotas anteriores",
+        "typedRow": "{{date}}: {{amount}}",
+        "typedBalance": "saldo posterior {{amount}}",
+        "remove": "Quitar",
+        "loadFailed": "No se pudieron cargar los datos del crédito: {{error}}"
+      },
       "bank": {
         "title": "Pagos en el banco",
         "note": "Indica cómo aparece el pago de este crédito en tu banco: elige un pago entre tus movimientos y todo movimiento de esa cuenta con las mismas palabras queda asociado al crédito, los que ya están y los que lleguen después.",
@@ -4851,5 +4888,59 @@
     "amountMin": "Mín.:",
     "amountMax": "Máx.:",
     "search": "Buscar:"
+  },
+  "mortgageFields": {
+    "property": {
+      "name": "nombre de la propiedad",
+      "valued_on": "día del valor de la propiedad",
+      "value": "valor de la propiedad",
+      "value_currency": "moneda del valor de la propiedad"
+    },
+    "loan": {
+      "name": "nombre del crédito",
+      "lender": "institución",
+      "credit_number": "número del crédito",
+      "currency": "moneda del crédito",
+      "payment_currency": "moneda de los pagos",
+      "starts_on": "día de inicio del crédito",
+      "original_principal": "monto prestado",
+      "balance_after_grace": "deuda después de los meses de gracia",
+      "term_cuotas": "número de cuotas",
+      "annual_rate": "tasa anual",
+      "first_cuota_on": "día de la primera cuota",
+      "current_balance": "saldo adeudado actual",
+      "balance_on": "día del saldo",
+      "balance_after_cuota": "cuota a la que corresponde el saldo"
+    },
+    "down_payment": {
+      "paid_on": "día del pie",
+      "amount": "pie",
+      "paid_by": "movimientos bancarios del pie"
+    },
+    "cuota": {
+      "number": "número de la cuota",
+      "due_on": "vencimiento de la cuota",
+      "paid_on": "día de pago de la cuota",
+      "total": "total de la cuota",
+      "principal": "capital de la cuota",
+      "extra_principal": "capital extra de la cuota",
+      "interest": "interés de la cuota",
+      "insurance_fire": "seguro de incendio",
+      "insurance_life": "seguro de desgravamen",
+      "insurance_other": "otros seguros",
+      "default_interest": "interés por mora",
+      "collection_fee": "gasto de cobranza",
+      "unexplained": "diferencia entre la cuota y sus partes",
+      "balance_after": "saldo después de la cuota"
+    },
+    "prepayment": {
+      "paid_on": "día del prepago",
+      "amount": "monto del prepago",
+      "capital": "capital del prepago",
+      "capital_loan": "capital del prepago en la moneda del crédito",
+      "interest": "interés del prepago",
+      "charge": "comisión del prepago",
+      "balance_after": "saldo después del prepago"
+    }
   }
 }

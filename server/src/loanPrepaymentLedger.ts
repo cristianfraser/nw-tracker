@@ -53,7 +53,7 @@ export const LONGEST_CUOTA_GAP = 45;
 /** Two balances of the lender agree within its own rounding of the capital, in the loan's currency. */
 export const BALANCE_TOLERANCE = 0.01;
 /** The least of a prepayment its capital is: the rest is accrued interest and a charge of about a month and a half's. */
-const LEAST_CAPITAL_SHARE = 0.9;
+export const LEAST_CAPITAL_SHARE = 0.9;
 
 const PARTS_UNSTATED = "prepayment: only the balance after it is known, not how it splits";
 
@@ -110,23 +110,32 @@ export function prepagoNumber(cuota: string): number | null {
 const nextPrepagoLabel = (ledger: readonly DeptoMortgageSheetRow[]): string =>
   `prepago ${Math.max(0, ...ledger.filter((r) => isDeptoPrepagoCuota(r.cuota)).map((r) => prepagoNumber(r.cuota) ?? 0)) + 1}`;
 
-function writePrepaymentRow(
-  loanAccountId: number,
-  debit: CapitalDebit,
-  figures: { fee: number; split: StatedSplit | null; balance: number; balanceDerived: boolean; simulationId: number | null; cuota?: string }
-): void {
+type PrepaymentFigures = {
+  fee: number;
+  split: StatedSplit | null;
+  balance: number;
+  balanceDerived: boolean;
+  simulationId: number | null;
+  cuota?: string;
+  origin?: "manual" | "import";
+};
+
+/** `payment`: the bank debit that paid it, or only its day and amount when no debit is confirmed (the sync then looks for one). */
+export function writePrepaymentRow(loanAccountId: number, payment: CapitalDebit | { occurredOn: string; amount: number }, figures: PrepaymentFigures): void {
+  const debit = "flowId" in payment ? payment : null;
   const propertyId = deptoPropertyIdOfAccount(loanAccountId);
   if (propertyId == null) throw new Error(`loan ${loanAccountId} is the loan of no property`);
   const ledger = deptoLedgerForLoan(loanAccountId);
-  const [{ prior }] = placesInLedger(ledger, debit.occurredOn);
+  const [{ prior }] = placesInLedger(ledger, payment.occurredOn);
   const { loan_currency: loanCurrency, payment_currency: paymentCurrency } = prior;
+  const origin = figures.origin ?? "manual";
   const cuota = figures.cuota ?? nextPrepagoLabel(ledger);
-  const paid = debit.amount - figures.fee;
+  const paid = payment.amount - figures.fee;
   const columns = {
     ...loanPaymentColumnsFromPaymentRow(
       {
         cuota,
-        occurred_on: debit.occurredOn,
+        occurred_on: payment.occurredOn,
         amount_clp: paid,
         credito_restante_uf: figures.balance,
         min_uf: null,
@@ -148,11 +157,11 @@ function writePrepaymentRow(
       accountId: name === "loan" ? loanAccountId : propertyId,
       amount: paid,
       currency: paymentCurrency,
-      occurredOn: debit.occurredOn,
-      note: deptoPaymentHumanNote(name, cuota, true),
+      occurredOn: payment.occurredOn,
+      note: deptoPaymentHumanNote(name, cuota, origin === "manual"),
       ...(flowKind ? { flowKind } : {}),
     });
-    insertLoanPaymentRow({ movement_id: movementId, loan_account_id: loanAccountId, leg: name, origin: "manual", ...columns });
+    insertLoanPaymentRow({ movement_id: movementId, loan_account_id: loanAccountId, leg: name, origin, ...columns });
     db.prepare(`UPDATE loan_payments SET parts_difference_reason = ? WHERE movement_id = ?`).run(figures.split ? null : PARTS_UNSTATED, movementId);
     return movementId;
   };
@@ -160,6 +169,7 @@ function writePrepaymentRow(
   const propertyMovementId = leg("property");
   if (figures.balanceDerived) markBalanceDerived([loanMovementId, propertyMovementId]);
   syncLoanPaymentFlowParts([]);
+  if (!debit) return;
   writeCapitalLinks(
     {
       row: { loanAccountId, cuota, occurredOn: debit.occurredOn, amount: paid, depositFlowId: movementFlowId(propertyMovementId) },
@@ -175,7 +185,7 @@ function writePrepaymentRow(
 }
 
 /** What the debit has above a stated split: the bank's fee, which it must be able to be. */
-function feeOfSplit(debit: CapitalDebit, split: StatedSplit): number {
+export function feeOfSplit(debit: CapitalDebit, split: StatedSplit): number {
   const stated = split.capital + split.interest + split.charge;
   const fee = feeAbove(debit, stated);
   if (fee == null) throw new InputError(`the split adds up to ${stated}, which a bank debit of ${debit.amount} does not pay`);

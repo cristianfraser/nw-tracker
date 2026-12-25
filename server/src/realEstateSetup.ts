@@ -16,6 +16,7 @@ import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import type { PropertyCreateResponse } from "nw-tracker-contracts/dto";
 import type { PropertyCreateBody } from "nw-tracker-contracts/requests/mortgage";
 import { loanAccountImportKey, propertyAccountImportKey } from "./accountIdentityKeys.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { coreCurrencyCodes, displayUnitCodes, isLoadedCurrency } from "./displayUnits.js";
 import {
@@ -29,6 +30,8 @@ import {
 import { createImportedAccount, insertImportedAccount } from "./importedAccounts.js";
 import { requestExpenseLinkSync } from "./expenseLinkSync.js";
 import { InputError } from "./inputError.js";
+import { recordLoanLenderCredit } from "./loanLenderCredits.js";
+import { creditsWaitingForLoan } from "./mortgageLenderConditions.js";
 import { applyWaitingLenderReadings } from "./mortgageLenderReadings.js";
 import { requireLoanCoins } from "./mortgagePaymentCompute.js";
 import { insertMovement } from "./movementWrites.js";
@@ -53,6 +56,13 @@ function freePropertyKey(name: string): string {
     const key = n === 1 ? base : `${base}_${n}`;
     if (!taken(key)) return key;
   }
+}
+
+/** The person started the loan from a credit's documents: it is that credit's, and its cuotas are walked from the figures given. */
+function recordCreditOfWaitingDocuments(loanId: number, credit: { lender: string; credit_number: string }): void {
+  const waits = creditsWaitingForLoan(chileCalendarTodayYmd()).some((c) => c.lender === credit.lender && c.credit_number === credit.credit_number);
+  if (!waits) throw new InputError("the documents this loan was started from no longer wait: reload the page", 409);
+  recordLoanLenderCredit(loanId, credit.lender, credit.credit_number);
 }
 
 export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateResponse {
@@ -121,6 +131,7 @@ export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateRe
       origin: "manual",
       ...loanPaymentColumnsFromPaymentRow(pie, loanCurrency, paymentCurrency),
     });
+    if (loan.credit) recordCreditOfWaitingDocuments(loanId, loan.credit);
     // What the lender already stated of this loan goes in with it.
     applyWaitingLenderReadings();
     // The bank debits that paid the down payment are found now, not at the next import.

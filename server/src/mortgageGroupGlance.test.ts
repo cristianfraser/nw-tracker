@@ -47,12 +47,23 @@ describe("mortgage group glance with no loan", () => {
       db.prepare(`DELETE FROM mortgage_payment_receipts`).run();
       db.prepare(`DELETE FROM mortgage_prepayment_simulations`).run();
       db.prepare(`DELETE FROM mortgage_lender_readings`).run();
-      expect((await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))?.no_loan).toEqual({ documents_waiting: false });
+      expect((await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))?.no_loan).toEqual({ documents_waiting: false, missing: [] });
+      const read_at = `${chileCalendarTodayYmd()}T10:00:00-03:00`;
       db.prepare(
         `INSERT INTO mortgage_lender_readings (lender, credit_number, read_at, payload_json, waiting_reason)
-         VALUES ('vitest-lender', 'VITEST-NL-1', ?, '{}', 'vitest')`
-      ).run(`${chileCalendarTodayYmd()}T10:00:00-03:00`);
-      expect((await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))?.no_loan).toEqual({ documents_waiting: true });
+         VALUES ('vitest_lender', 'VITEST-NL-1', @read_at, @payload, 'vitest')`
+      ).run({
+        read_at,
+        payload: JSON.stringify({
+          lender: "vitest_lender", credit_number: "VITEST-NL-1", read_at, pending: [], history: [],
+          credit: { balance_uf: 900, original_debt_uf: 1000, total_cuotas: null, last_paid_cuota: null, last_paid_on: null, last_paid_pesos: null },
+        }),
+      });
+      // The lender states the debt and not the property, the down payment or the day it was granted.
+      expect((await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))?.no_loan).toEqual({
+        documents_waiting: true,
+        missing: ["property.name", "property.valued_on", "property.value", "property.value_currency", "loan.name", "loan.starts_on", "down_payment.paid_on", "down_payment.amount"],
+      });
     } finally {
       db.exec("ROLLBACK");
       clearAggregationCache();

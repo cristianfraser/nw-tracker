@@ -10,7 +10,7 @@ import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { loanAccountIdForLenderOptional } from "./loanLenderCredits.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
 import { firstMortgageScheduleYmd, mortgageScheduleYmdForCuota, type MortgageCuotaQuote } from "./mortgageScenarioPayments.js";
-import { waitingLenderReadings } from "./mortgageLenderConditions.js";
+import { waitingLenderReadings } from "./mortgageWaitingReadings.js";
 import { sourceStatedOn } from "./sourceSwitches.js";
 
 export type StoredLenderQuote = {
@@ -87,18 +87,13 @@ export function metlifeReadInputs(): {
   const receipts = db
     .prepare(`SELECT due_on, paid_on FROM mortgage_payment_receipts WHERE lender = ? ORDER BY due_on`)
     .all(METLIFE_LENDER) as { due_on: string; paid_on: string }[];
-  if (loanId == null) {
-    const waiting = waitingLenderReadings(METLIFE_LENDER);
-    const quoted = waiting.flatMap((r) => r.payload.pending.map((p) => p.due_on)).sort();
-    const paid = waiting.flatMap((r) => r.payload.history.filter((h) => h.status === "paid").map((h) => h.due_on)).sort();
-    return { wanted: true, latestQuoteDueOn: quoted.at(-1) ?? null, ledgerLastDueMonth: paid.at(-1)?.slice(0, 7) ?? null, receipts };
-  }
-  return {
-    wanted: true,
-    latestQuoteDueOn: latestMortgageLenderQuoteDueOn(loanId),
-    ledgerLastDueMonth: lastLedgerCuotaDueMonth(deptoLedgerForLoan(loanId)),
-    receipts,
-  };
+  // What the readings that wait state, for a loan not on file yet or one whose ledger cannot take them all.
+  const waiting = waitingLenderReadings(METLIFE_LENDER).map((r) => r.payload);
+  const quoted = waiting.flatMap((p) => p.pending.map((c) => c.due_on));
+  const paid = waiting.flatMap((p) => p.history.filter((h) => h.status === "paid").map((h) => h.due_on.slice(0, 7)));
+  const stored = loanId == null ? null : { quote: latestMortgageLenderQuoteDueOn(loanId), paid: lastLedgerCuotaDueMonth(deptoLedgerForLoan(loanId)) };
+  const latest = (days: (string | null | undefined)[]): string | null => days.filter((d) => d != null).sort().at(-1) ?? null;
+  return { wanted: true, latestQuoteDueOn: latest([...quoted, stored?.quote]), ledgerLastDueMonth: latest([...paid, stored?.paid]), receipts };
 }
 
 /**

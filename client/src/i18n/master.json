@@ -1484,6 +1484,7 @@
         "en": "A lender's documents are on file, waiting for their loan. Once the property and its loan exist, the documents fill in what they state.",
         "es": "Hay documentos de una institución guardados, a la espera de su crédito. Cuando existan la propiedad y su crédito, los documentos completan lo que indican."
       },
+      "noLoanMissing": { "en": "The documents do not state: {{fields}}.", "es": "Los documentos no indican: {{fields}}." },
       "createLoan": {
         "en": "Create the property and its loan",
         "es": "Crear la propiedad y su crédito"
@@ -3123,6 +3124,13 @@
   },
   "panelAccounts": {
     "addProperty": {
+      "documents": { "en": "Start from", "es": "Partir desde" },
+      "documentsOf": { "en": "the documents of {{lender}}, credit {{number}}", "es": "los documentos de {{lender}}, crédito {{number}}" },
+      "noDocuments": { "en": "no document", "es": "ningún documento" },
+      "documentsNote": { "en": "What the documents state is filled in. Still needed: {{fields}}.", "es": "Lo que indican los documentos ya está puesto. Falta: {{fields}}." },
+      "documentsComplete": { "en": "The documents state everything the loan needs: check it and create it.", "es": "Los documentos indican todo lo que el crédito necesita: revísalo y créalo." },
+      "laterDay": { "en": "Start from a later day, with the figures of that day", "es": "Partir de un día posterior, con las cifras de ese día" },
+      "valuedAt": { "en": "The documents value it at {{amount}} on {{date}}.", "es": "Los documentos la valoran en {{amount}} al {{date}}." },
       "title": { "en": "New property", "es": "Nueva propiedad" },
       "note": {
         "en": "A property and, if it has one, its mortgage at any lender. Enter the figures as of one day: the purchase day, or any later day you want to start from. Payments from then on are recorded on the loan's page.",
@@ -6345,6 +6353,35 @@
       }
     },
     "depto": {
+      "loanData": {
+        "title": { "en": "The loan's data", "es": "Datos del crédito" },
+        "complete": { "en": "Every figure the loan needs is on file.", "es": "Están todos los datos que el crédito necesita." },
+        "missing": { "en": "Still needed: {{fields}}.", "es": "Falta: {{fields}}." },
+        "missingOptional": { "en": "Not on file, and not needed: {{fields}}.", "es": "No están, y no son necesarios: {{fields}}." },
+        "stop": {
+          "unexplained": { "en": "The lender's payments are not all recorded: between {{from}} and {{to}} the debt moved by {{amount}} more than the payments and confirmed prepayments explain. If a prepayment is missing, confirm its bank movement below or add it here.", "es": "No están registradas todas las cuotas de la institución: entre {{from}} y {{to}} la deuda se movió {{amount}} más de lo que explican las cuotas y los prepagos confirmados. Si falta un prepago, confirma abajo su movimiento bancario o agrégalo aquí." },
+          "prepayment": { "en": "The lender's payments stop at the prepayment of {{payment}}: enter the balance the lender states after it.", "es": "Las cuotas de la institución llegan hasta el prepago del {{payment}}: ingresa el saldo que la institución indica después de él." },
+          "order": { "en": "The prepayment of {{payment}} was paid on a payment's day, and its balance fits before that payment and after it: enter with the balance how the prepayment split.", "es": "El prepago del {{payment}} se pagó el mismo día que una cuota, y su saldo calza antes y después de ella: ingresa, junto al saldo, el desglose del prepago." },
+          "grace": { "en": "The loan had months of grace. Enter what was owed once they ended, before the first payment.", "es": "El crédito tuvo meses de gracia. Ingresa cuánto se debía al terminar, antes de la primera cuota." },
+          "graceAmount": { "en": "The loan had months of grace. Enter what was owed once they ended, before the first payment: {{amount}} if no prepayment is missing.", "es": "El crédito tuvo meses de gracia. Ingresa cuánto se debía al terminar, antes de la primera cuota: {{amount}} si no falta ningún prepago." },
+          "missing_cuotas": { "en": "The lender's documents skip a payment between {{from}} and {{to}}, so the later ones wait.", "es": "Los documentos de la institución se saltan una cuota entre {{from}} y {{to}}, así que las siguientes esperan." },
+          "differs": { "en": "The lender's figures do not agree with the ones on file between {{from}} and {{to}}, so the later payments wait: {{detail}}", "es": "Las cifras de la institución no coinciden con las registradas entre {{from}} y {{to}}, así que las cuotas siguientes esperan: {{detail}}" }
+        },
+        "editTitle": { "en": "Complete the loan's data", "es": "Completar los datos del crédito" },
+        "ratePercent": { "en": "annual rate (%)", "es": "tasa anual (%)" },
+        "save": { "en": "Save", "es": "Guardar" },
+        "prepaymentTitle": { "en": "Add a prepayment with no bank movement", "es": "Agregar un prepago sin movimiento bancario" },
+        "prepaymentNote": { "en": "Give the balance after it, or how it split, if the lender says so. Without them, the lender's next balance has to explain it.", "es": "Indica el saldo posterior, o su desglose, si la institución lo informa. Sin ellos, tendrá que explicarlo el próximo saldo de la institución." },
+        "paidOn": { "en": "Paid on", "es": "Fecha de pago" },
+        "amount": { "en": "Amount ({{currency}})", "es": "Monto ({{currency}})" },
+        "amountRequired": { "en": "Enter the amount paid.", "es": "Ingresa el monto pagado." },
+        "add": { "en": "Add", "es": "Agregar" },
+        "typedTitle": { "en": "Prepayments you added, waiting for the payments before them", "es": "Prepagos que agregaste, a la espera de las cuotas anteriores" },
+        "typedRow": { "en": "{{date}}: {{amount}}", "es": "{{date}}: {{amount}}" },
+        "typedBalance": { "en": "balance after it {{amount}}", "es": "saldo posterior {{amount}}" },
+        "remove": { "en": "Remove", "es": "Quitar" },
+        "loadFailed": { "en": "Could not load the loan's data: {{error}}", "es": "No se pudieron cargar los datos del crédito: {{error}}" }
+      },
       "bank": {
         "title": { "en": "Payments at the bank", "es": "Pagos en el banco" },
         "note": {
@@ -14616,6 +14653,60 @@
     "search": {
       "en": "Search:",
       "es": "Buscar:"
+    }
+  },
+  "mortgageFields": {
+    "property": {
+      "name": { "en": "property name", "es": "nombre de la propiedad" },
+      "valued_on": { "en": "day of the property's value", "es": "día del valor de la propiedad" },
+      "value": { "en": "property value", "es": "valor de la propiedad" },
+      "value_currency": { "en": "currency of the property's value", "es": "moneda del valor de la propiedad" }
+    },
+    "loan": {
+      "name": { "en": "loan name", "es": "nombre del crédito" },
+      "lender": { "en": "lender", "es": "institución" },
+      "credit_number": { "en": "credit number", "es": "número del crédito" },
+      "currency": { "en": "loan currency", "es": "moneda del crédito" },
+      "payment_currency": { "en": "payment currency", "es": "moneda de los pagos" },
+      "starts_on": { "en": "loan start day", "es": "día de inicio del crédito" },
+      "original_principal": { "en": "amount lent", "es": "monto prestado" },
+      "balance_after_grace": { "en": "debt after the months of grace", "es": "deuda después de los meses de gracia" },
+      "term_cuotas": { "en": "number of payments", "es": "número de cuotas" },
+      "annual_rate": { "en": "annual rate", "es": "tasa anual" },
+      "first_cuota_on": { "en": "day of the first payment", "es": "día de la primera cuota" },
+      "current_balance": { "en": "balance owed now", "es": "saldo adeudado actual" },
+      "balance_on": { "en": "day of the balance", "es": "día del saldo" },
+      "balance_after_cuota": { "en": "payment the balance follows", "es": "cuota a la que corresponde el saldo" }
+    },
+    "down_payment": {
+      "paid_on": { "en": "day of the down payment", "es": "día del pie" },
+      "amount": { "en": "down payment", "es": "pie" },
+      "paid_by": { "en": "bank movements of the down payment", "es": "movimientos bancarios del pie" }
+    },
+    "cuota": {
+      "number": { "en": "payment number", "es": "número de la cuota" },
+      "due_on": { "en": "payment due day", "es": "vencimiento de la cuota" },
+      "paid_on": { "en": "payment day", "es": "día de pago de la cuota" },
+      "total": { "en": "payment total", "es": "total de la cuota" },
+      "principal": { "en": "payment capital", "es": "capital de la cuota" },
+      "extra_principal": { "en": "extra capital in a payment", "es": "capital extra de la cuota" },
+      "interest": { "en": "payment interest", "es": "interés de la cuota" },
+      "insurance_fire": { "en": "fire insurance", "es": "seguro de incendio" },
+      "insurance_life": { "en": "life insurance", "es": "seguro de desgravamen" },
+      "insurance_other": { "en": "other insurance", "es": "otros seguros" },
+      "default_interest": { "en": "default interest", "es": "interés por mora" },
+      "collection_fee": { "en": "collection fee", "es": "gasto de cobranza" },
+      "unexplained": { "en": "difference between a payment and its parts", "es": "diferencia entre la cuota y sus partes" },
+      "balance_after": { "en": "balance after a payment", "es": "saldo después de la cuota" }
+    },
+    "prepayment": {
+      "paid_on": { "en": "prepayment day", "es": "día del prepago" },
+      "amount": { "en": "prepayment amount", "es": "monto del prepago" },
+      "capital": { "en": "prepayment capital", "es": "capital del prepago" },
+      "capital_loan": { "en": "prepayment capital in the loan's currency", "es": "capital del prepago en la moneda del crédito" },
+      "interest": { "en": "prepayment interest", "es": "interés del prepago" },
+      "charge": { "en": "prepayment charge", "es": "comisión del prepago" },
+      "balance_after": { "en": "balance after a prepayment", "es": "saldo después del prepago" }
     }
   }
 }

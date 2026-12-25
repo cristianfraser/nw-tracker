@@ -557,6 +557,7 @@
     "mortgageGroup": {
       "noLoan": "There is no mortgage in the app yet.",
       "noLoanDocumentsWaiting": "A lender's documents are on file, waiting for their loan. Once the property and its loan exist, the documents fill in what they state.",
+      "noLoanMissing": "The documents do not state: {{fields}}.",
       "createLoan": "Create the property and its loan",
       "paymentsMixedCurrencies": "The loans are in different currencies, so their payments are not one list: each loan's page has its own.",
       "loanCount": "{{count}} loans",
@@ -1107,6 +1108,13 @@
   },
   "panelAccounts": {
     "addProperty": {
+      "documents": "Start from",
+      "documentsOf": "the documents of {{lender}}, credit {{number}}",
+      "noDocuments": "no document",
+      "documentsNote": "What the documents state is filled in. Still needed: {{fields}}.",
+      "documentsComplete": "The documents state everything the loan needs: check it and create it.",
+      "laterDay": "Start from a later day, with the figures of that day",
+      "valuedAt": "The documents value it at {{amount}} on {{date}}.",
       "title": "New property",
       "note": "A property and, if it has one, its mortgage at any lender. Enter the figures as of one day: the purchase day, or any later day you want to start from. Payments from then on are recorded on the loan's page.",
       "name": "Property name",
@@ -2034,6 +2042,35 @@
       "colAccumulated": "Accumulated"
     },
     "depto": {
+      "loanData": {
+        "title": "The loan's data",
+        "complete": "Every figure the loan needs is on file.",
+        "missing": "Still needed: {{fields}}.",
+        "missingOptional": "Not on file, and not needed: {{fields}}.",
+        "stop": {
+          "unexplained": "The lender's payments are not all recorded: between {{from}} and {{to}} the debt moved by {{amount}} more than the payments and confirmed prepayments explain. If a prepayment is missing, confirm its bank movement below or add it here.",
+          "prepayment": "The lender's payments stop at the prepayment of {{payment}}: enter the balance the lender states after it.",
+          "order": "The prepayment of {{payment}} was paid on a payment's day, and its balance fits before that payment and after it: enter with the balance how the prepayment split.",
+          "grace": "The loan had months of grace. Enter what was owed once they ended, before the first payment.",
+          "graceAmount": "The loan had months of grace. Enter what was owed once they ended, before the first payment: {{amount}} if no prepayment is missing.",
+          "missing_cuotas": "The lender's documents skip a payment between {{from}} and {{to}}, so the later ones wait.",
+          "differs": "The lender's figures do not agree with the ones on file between {{from}} and {{to}}, so the later payments wait: {{detail}}"
+        },
+        "editTitle": "Complete the loan's data",
+        "ratePercent": "annual rate (%)",
+        "save": "Save",
+        "prepaymentTitle": "Add a prepayment with no bank movement",
+        "prepaymentNote": "Give the balance after it, or how it split, if the lender says so. Without them, the lender's next balance has to explain it.",
+        "paidOn": "Paid on",
+        "amount": "Amount ({{currency}})",
+        "amountRequired": "Enter the amount paid.",
+        "add": "Add",
+        "typedTitle": "Prepayments you added, waiting for the payments before them",
+        "typedRow": "{{date}}: {{amount}}",
+        "typedBalance": "balance after it {{amount}}",
+        "remove": "Remove",
+        "loadFailed": "Could not load the loan's data: {{error}}"
+      },
       "bank": {
         "title": "Payments at the bank",
         "note": "Tell the app how this loan's payment shows at your bank: pick one payment among your movements and every movement of that account with the same words is tied to the loan, the ones already on file and the ones that arrive later.",
@@ -4851,5 +4888,59 @@
     "amountMin": "Min:",
     "amountMax": "Max:",
     "search": "Search:"
+  },
+  "mortgageFields": {
+    "property": {
+      "name": "property name",
+      "valued_on": "day of the property's value",
+      "value": "property value",
+      "value_currency": "currency of the property's value"
+    },
+    "loan": {
+      "name": "loan name",
+      "lender": "lender",
+      "credit_number": "credit number",
+      "currency": "loan currency",
+      "payment_currency": "payment currency",
+      "starts_on": "loan start day",
+      "original_principal": "amount lent",
+      "balance_after_grace": "debt after the months of grace",
+      "term_cuotas": "number of payments",
+      "annual_rate": "annual rate",
+      "first_cuota_on": "day of the first payment",
+      "current_balance": "balance owed now",
+      "balance_on": "day of the balance",
+      "balance_after_cuota": "payment the balance follows"
+    },
+    "down_payment": {
+      "paid_on": "day of the down payment",
+      "amount": "down payment",
+      "paid_by": "bank movements of the down payment"
+    },
+    "cuota": {
+      "number": "payment number",
+      "due_on": "payment due day",
+      "paid_on": "payment day",
+      "total": "payment total",
+      "principal": "payment capital",
+      "extra_principal": "extra capital in a payment",
+      "interest": "payment interest",
+      "insurance_fire": "fire insurance",
+      "insurance_life": "life insurance",
+      "insurance_other": "other insurance",
+      "default_interest": "default interest",
+      "collection_fee": "collection fee",
+      "unexplained": "difference between a payment and its parts",
+      "balance_after": "balance after a payment"
+    },
+    "prepayment": {
+      "paid_on": "prepayment day",
+      "amount": "prepayment amount",
+      "capital": "prepayment capital",
+      "capital_loan": "prepayment capital in the loan's currency",
+      "interest": "prepayment interest",
+      "charge": "prepayment charge",
+      "balance_after": "balance after a prepayment"
+    }
   }
 }

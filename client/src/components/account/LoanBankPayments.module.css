@@ -47,3 +47,27 @@
   flex: 1 1 14rem;
   min-width: 0;
 }
+
+/* The loan's data: sentences and disclosures, one under the other. */
+.stack {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.stack p {
+  margin: 0;
+}
+
+/* A form inside a disclosure, clear of its summary. */
+.form {
+  margin: var(--space-4) 0;
+}
+
+/* A field's name, which reads inside a sentence, as a label. */
+.label {
+  display: block;
+}
+
+.label::first-letter {
+  text-transform: uppercase;
+}

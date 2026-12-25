@@ -10,14 +10,16 @@ import { editMortgagePaymentMinimum } from "../mortgagePaymentMinimumEdit.js";
 import {
   loanCapitalAnswerBodySchema,
   loanCapitalUnlinkBodySchema,
+  loanPrepaymentBodySchema,
   loanPrepaymentSettleBodySchema,
   loanCuotaLinkBodySchema,
   loanCuotaPickBodySchema,
   loanCuotaMatcherBodySchema,
   mortgageMinimumEditBodySchema,
+  loanFieldsBodySchema,
   propertyCreateBodySchema,
 } from "nw-tracker-contracts/requests/mortgage";
-import { answerLoanCapitalSuggestion, settleLoanPrepayment, unlinkLoanCapitalDebit } from "../loanCapitalPaymentsPayload.js";
+import { addLoanPrepayment, answerLoanCapitalSuggestion, dropLoanPrepayment, settleLoanPrepayment, unlinkLoanCapitalDebit } from "../loanCapitalPaymentsPayload.js";
 import {
   bankLines,
   declareLoanCuotaMatcherFromLine,
@@ -28,6 +30,7 @@ import {
   pickLoanCuotaLine,
   setLoanCuotaLinkOfLine,
 } from "../loanCuotaLinksPayload.js";
+import { buildMortgageCompleteness, setLoanFields } from "../mortgageCompleteness.js";
 import { applyWaitingLenderReadings } from "../mortgageLenderReadings.js";
 import { createPropertyByHand } from "../realEstateSetup.js";
 import { buildMortgageUfReminder, mortgageUfReminderOff } from "../mortgageUfReminder.js";
@@ -129,6 +132,18 @@ app.post("/api/real-estate/properties", writeHandler((req, res) => {
   res.status(201).json(createPropertyByHand(parseBody(propertyCreateBodySchema, req)));
 }));
 
+// Which fields of the mortgage field set each property and loan has, and what is missing
+// (`mortgageCompleteness.ts`); the ones a person states of a loan.
+app.get("/api/real-estate/completeness", (_req, res) => {
+  res.json(buildMortgageCompleteness());
+});
+
+app.put("/api/accounts/:id/loan-fields", writeHandler((req, res) => {
+  setLoanFields(accountIdFromReq(req), parseBody(loanFieldsBodySchema, req));
+  applyWaitingLenderReadings();
+  res.json({ ok: true });
+}));
+
 // How a loan's cuotas show at the bank (`loanCuotaLinks.ts`): the declared matchers and the bank
 // movements tied to the loan; the movements a matcher can be taken from; a matcher previewed,
 // declared and removed; one movement tied or untied by hand. An account that is no loan is a 400.
@@ -174,10 +189,12 @@ app.post("/api/accounts/:id/loan-cuota-picks", writeHandler((req, res) => {
 }));
 
 // The down payment and the prepayments at the bank (`loanCapitalPayments.ts`): a suggestion
-// answered, a confirmed prepayment settled, a debit's link taken back.
+// answered, a confirmed prepayment settled, a debit's link taken back. Each can let the lender's cuotas
+// that wait go further (`loanFillForward.ts`), so they are tried again.
 app.post("/api/accounts/:id/loan-capital-answers", writeHandler((req, res) => {
   const body = parseBody(loanCapitalAnswerBodySchema, req);
   answerLoanCapitalSuggestion(accountIdFromReq(req), body.id, body.answer, bankLines());
+  applyWaitingLenderReadings();
   res.json({ ok: true });
 }));
 
@@ -185,11 +202,29 @@ app.post("/api/accounts/:id/loan-prepayment-settlements", writeHandler((req, res
   const body = parseBody(loanPrepaymentSettleBodySchema, req);
   const split = body.split ? { capital: body.split.capital_pay, interest: body.split.interest_pay, charge: body.split.charge_pay } : null;
   settleLoanPrepayment(accountIdFromReq(req), body.purchase_key, body.balance_after_loan ?? null, split);
+  applyWaitingLenderReadings();
   res.json({ ok: true });
 }));
 
 app.post("/api/accounts/:id/loan-capital-unlinks", writeHandler((req, res) => {
   unlinkLoanCapitalDebit(accountIdFromReq(req), parseBody(loanCapitalUnlinkBodySchema, req).purchase_key);
+  applyWaitingLenderReadings();
+  res.json({ ok: true });
+}));
+
+// A prepayment typed with no bank debit confirmed, and one that still waits taken back.
+app.post("/api/accounts/:id/loan-prepayments", writeHandler((req, res) => {
+  addLoanPrepayment(accountIdFromReq(req), parseBody(loanPrepaymentBodySchema, req));
+  res.status(201).json({ ok: true });
+}));
+
+app.delete("/api/accounts/:id/loan-prepayments/:prepaymentId", writeHandler((req, res) => {
+  const id = Number(req.params.prepaymentId);
+  if (!Number.isInteger(id)) {
+    res.status(400).json({ error: "prepayment id must be a whole number" });
+    return;
+  }
+  dropLoanPrepayment(accountIdFromReq(req), id);
   res.json({ ok: true });
 }));
 

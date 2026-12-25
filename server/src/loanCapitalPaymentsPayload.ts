@@ -4,11 +4,14 @@
  * link taken back. Part of the bank-payments block (`loanCuotaLinksPayload.ts`).
  */
 import type { LoanCapitalAnswer, LoanCapitalDebitDto, LoanCapitalPaymentName, LoanCapitalPaymentsDto } from "nw-tracker-contracts/dto";
+import type { LoanPrepaymentBody } from "nw-tracker-contracts/requests/mortgage";
 import { accountProfile } from "./accountProfile.js";
 import { deptoPropertyIdOfAccount } from "./accountRoles.js";
 import { DEPOSITS_CC_EXPENSE_SLUG, getCcExpenseCategoryBySlug } from "./ccExpenseCategories.js";
 import { db } from "./db.js";
 import { DEPTO_PAYMENT_CURRENCY, isDeptoPieCuota } from "./deptoDividendosLedger.js";
+import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
+import { currencySmallestCoin } from "./displayUnits.js";
 import { requestExpenseLinkSync } from "./expenseLinkSync.js";
 import { deleteFlowCategory, getFlowCategory, putFlowCategory } from "./flows/flowCategories.js";
 import { flowIdForKey } from "./flows/flowIdentity.js";
@@ -18,6 +21,7 @@ import {
   capitalLinksOf,
   capitalRows,
   exactSimulationFee,
+  knownFeeOf,
   planLoanCapitalPayments,
   prepaymentSimulation,
   waitingPrepayments,
@@ -26,7 +30,10 @@ import {
   type CapitalDebit,
   type PrepaymentSimulation,
 } from "./loanCapitalPayments.js";
-import { prepagoNumber, removePrepaymentRow, settleFromBalance, settleFromSimulation, simulationSplitReady, stateSplit, unsplitPrepayments, type StatedSplit } from "./loanPrepaymentLedger.js";
+import { dropStatedPrepayment, keepStatedPrepayment, statedPrepayments } from "./loanStatedPrepayments.js";
+import { applyWaitingLenderReadings, loanWaitsForItsReadings } from "./mortgageLenderReadings.js";
+import { requireLoanCoins } from "./mortgagePaymentCompute.js";
+import { feeOfSplit, prepagoNumber, removePrepaymentRow, settleFromBalance, settleFromSimulation, simulationSplitReady, stateSplit, unsplitPrepayments, type StatedSplit } from "./loanPrepaymentLedger.js";
 import { setLoanCuotaLink } from "./loanCuotaLinks.js";
 
 const pesos = (value: number) => ({ value, currency: DEPTO_PAYMENT_CURRENCY });
@@ -149,13 +156,61 @@ export function answerLoanCapitalSuggestion(loanAccountId: number, id: string, a
       writeCapitalLinks(fit, "manual");
     } else if (simulated) {
       const { debit, simulation } = simulated;
-      if (simulated.exactFee != null && simulationSplitReady(loanAccountId, debit.occurredOn, simulation)) {
+      // While the lender's cuotas wait, the walk places it (`loanFillForward.ts`): the ledger's last balance may not be the one before it.
+      if (simulated.exactFee != null && !loanWaitsForItsReadings(loanAccountId) && simulationSplitReady(loanAccountId, debit.occurredOn, simulation)) {
         settleFromSimulation(loanAccountId, debit, simulation);
         return;
       }
       db.prepare(`INSERT INTO loan_prepayment_ties (flow_id, loan_account_id, simulation_id) VALUES (?, ?, ?)`).run(debit.flowId, loanAccountId, simulation.id);
       fileAsDeposit(debit);
     }
+  });
+}
+
+/** Keeps the figures given for a confirmed debit until the lender's cuotas before it are in the ledger. */
+function keepFiguresOfDebit(loanAccountId: number, debit: CapitalDebit, balanceAfter: number, split: StatedSplit | null): void {
+  const [opening] = deptoLedgerForLoan(loanAccountId);
+  if (!opening) throw new Error(`loan ${loanAccountId} has no ledger`);
+  requireLoanCoins({ balance_after_loan: balanceAfter }, opening.loan_currency);
+  const fee = split ? feeOfSplit(debit, split) : knownFeeOf(debit);
+  keepStatedPrepayment(loanAccountId, {
+    flowId: debit.flowId, paidOn: debit.occurredOn, amount: debit.amount - fee, paymentCurrency: opening.payment_currency, split, loanCurrency: opening.loan_currency, balanceAfter,
+  });
+}
+
+/**
+ * A prepayment a person states with no bank debit confirmed: into the ledger now, or once the cuotas
+ * before it are there. The sync then looks for the debits that paid it.
+ */
+export function addLoanPrepayment(loanAccountId: number, body: LoanPrepaymentBody): void {
+  requireLoan(loanAccountId);
+  const [opening] = deptoLedgerForLoan(loanAccountId);
+  if (!opening) throw new InputError("the loan has no ledger to add a prepayment to");
+  const { loan_currency: loanCurrency, payment_currency: paymentCurrency } = opening;
+  if (body.paid_on <= opening.occurred_on) throw new InputError(`the ledger opens on ${opening.occurred_on}: what was paid by then is in its opening balance`);
+  const split = body.split ? { capital: body.split.capital_pay, interest: body.split.interest_pay, charge: body.split.charge_pay } : null;
+  requireLoanCoins({ balance_after_loan: body.balance_after_loan ?? null }, loanCurrency);
+  requireLoanCoins({ amount_pay: body.amount_pay, capital_pay: split?.capital ?? null, interest_pay: split?.interest ?? null, charge_pay: split?.charge ?? null }, paymentCurrency);
+  if (split && Math.abs(split.capital + split.interest + split.charge - body.amount_pay) > currencySmallestCoin(paymentCurrency) / 2) {
+    throw new InputError("the split does not add up to the prepayment's amount");
+  }
+  withSync(() => {
+    keepStatedPrepayment(loanAccountId, {
+      flowId: null, paidOn: body.paid_on, amount: body.amount_pay, paymentCurrency, split, loanCurrency, balanceAfter: body.balance_after_loan ?? null,
+    });
+    applyWaitingLenderReadings();
+    if (!loanWaitsForItsReadings(loanAccountId) && statedPrepayments(loanAccountId).length > 0) {
+      throw new InputError("the ledger cannot take that prepayment: it has to follow the last payment, within a cuota of it, and lower the balance by most of what was paid. Give the balance the lender states after it");
+    }
+  });
+}
+
+/** Takes back a typed prepayment the ledger has not reached. */
+export function dropLoanPrepayment(loanAccountId: number, id: number): void {
+  requireLoan(loanAccountId);
+  withSync(() => {
+    if (!dropStatedPrepayment(loanAccountId, id)) throw new InputError("that prepayment does not wait any more", 404);
+    applyWaitingLenderReadings();
   });
 }
 
@@ -174,6 +229,10 @@ export function settleLoanPrepayment(loanAccountId: number, purchaseKey: string,
   if (!waiting) throw new InputError("that bank debit waits for no split");
   withSync(() => {
     if (balanceAfter != null) {
+      if (loanWaitsForItsReadings(loanAccountId)) {
+        keepFiguresOfDebit(loanAccountId, waiting.debit, balanceAfter, split);
+        return;
+      }
       settleFromBalance(loanAccountId, waiting.debit.flowId, balanceAfter, split);
       return;
     }

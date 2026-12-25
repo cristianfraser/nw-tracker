@@ -32,6 +32,7 @@ describe("resources", () => {
     expect(keysOf(resources.accountMovements(42))).toEqual([
       queryKeys.accountDetailAll("42"),
       queryKeys.accountFlowsAll(),
+      queryKeys.mortgageCompleteness(),
       queryKeys.mortgageGroupGlanceAll(),
       queryKeys.realEstateGroupGlanceAll(),
       queryKeys.liabilitiesGlanceAll(),

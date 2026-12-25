@@ -31,4 +31,9 @@ export type MortgagePaymentInput = {
    * portal states it: it is stored as a declared difference, never put into the principal.
    */
   unexplained_clp?: number;
+  /**
+   * The balance this payment started from, when it is not the one the ledger's row before it left:
+   * months of grace added interest to the debt. Only the fill from the lender's cuotas states it.
+   */
+  balance_before_uf?: number;
 };

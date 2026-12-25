@@ -227,6 +227,8 @@ export const queryKeys = {
   /** A loan's bank payments (`GET /api/accounts/:id/loan-cuota-links`) and the movements a matcher can be taken from. */
   loanCuotaLinks: (accountId: number) => ["loanCuota", accountId, "links"] as const,
   loanCuotaCandidates: (accountId: number, q: string) => ["loanCuota", accountId, "candidates", q] as const,
+  /** Which fields each property and its loan have and lack (`GET /api/real-estate/completeness`). */
+  mortgageCompleteness: () => ["mortgageCompleteness"] as const,
   loanCuotaAll: (accountId: number) => ["loanCuota", accountId] as const,
   /** The real-estate group page; its own prefix, so a property's or a loan's writes refresh every unit of it. */
   realEstateGroupGlance: (group: string, unit: DisplayUnit) =>

@@ -5,6 +5,7 @@ import { lenderMerchantPatterns, lenderMerchantPatternsOfLoan } from "./accountR
 import { accountBucketKindSlug } from "./accountBucket.js";
 import { clearAutoCapitalFees, prepaymentTiedFlowIds, syncLoanCapitalLinks, type CapitalPlan } from "./loanCapitalPayments.js";
 import { settleLoanCapitalConditions } from "./loanCapitalConditions.js";
+import { settleLoanFieldConditions } from "./loanFieldConditions.js";
 import { settleMortgageLenderConditions } from "./mortgageLenderConditions.js";
 import { planMortgageReceiptCharges, settleMortgageReceiptConditions, storeMortgageReceiptCharges, type ReceiptChargePlan } from "./mortgageReceiptCharges.js";
 import { isRefusedCuotaLine, linkedLoanOfPurchaseKey, syncLoanCuotaLinks } from "./loanCuotaLinks.js";
@@ -961,6 +962,7 @@ export function syncExpenseDepositLinksFromGastosLines(
   settleLoanCapitalConditions(capital);
   settleMortgageReceiptConditions(receipts);
   settleMortgageLenderConditions();
+  settleLoanFieldConditions();
 }
 
 function syncExpenseDepositLinksFromGastosLinesChurning(lines: readonly GastosLineForExpenseDepositLink[]): {
