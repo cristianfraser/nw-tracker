@@ -58,7 +58,7 @@ export type DemoDbReport = {
   statementLines: number;
   installmentPlans: number;
   payslips: { contract: number; contractor: number; us: number; linked: number; unmatched: number };
-  /** Each property: its loan's cuotas on file, the cuota card lines linked, the rents marked. */
+  /** Each property: its loan's cuotas on file, the bank lines linked (the down payment's too), the rents marked. */
   properties: { key: string; equityClp: number; loanClp: number; cuotas: number; linkedCardLines: number; rents: number; bills: number }[];
   /** The US chapter's cards (the dollar and the euro card): statements, lines, payments, plans. */
   abroadCards: { card: string; currency: string; statements: number; lines: number; payments: number; plans: number }[];
@@ -524,9 +524,10 @@ function checkReturnsAcrossTheBorder(ledger: Ledger, today: Ymd, problems: strin
 
 /**
  * Every house: the app's loan balance and property equity are the story's, every cuota and prepago is
- * a `loan_payments` row of its own loan, every regular cuota's card line is linked to the deposit it
- * funded, every rent credit is the rent of its place, every bill a bill row of its place, and a DFL-2
- * place's contribuciones are halved exactly the years the app says the halving lasts.
+ * a `loan_payments` row of its own loan, the bank line of the down payment and of each of those is
+ * linked to the deposit it funded, every rent credit is the rent of its place, every bill a bill row
+ * of its place, and a DFL-2 place's contribuciones are halved exactly the years the app says the
+ * halving lasts.
  */
 function checkProperties(ledger: Ledger, ids: Map<Acct, number>, market: MarketReader, today: Ymd, problems: string[]): DemoDbReport["properties"] {
   const out: DemoDbReport["properties"] = [];
@@ -558,8 +559,8 @@ function checkProperties(ledger: Ledger, ids: Map<Acct, number>, market: MarketR
         WHERE l.kind = 'funded_deposit' AND l.depto_cuota IS NOT NULL AND d.account_id = ?`,
       propertyId
     );
-    const regular = m.cuotas.filter((c) => c.n != null && c.date <= today).length;
-    if (linked !== regular) problems.push(`${h.key}: ${regular} regular cuotas, ${linked} cuota card lines linked to their deposit`);
+    // The down payment is linked like a cuota or a prepago, and is no row of `loan_payments`' loan leg.
+    if (linked !== cuotas + 1) problems.push(`${h.key}: a down payment and ${cuotas} cuotas and prepagos, ${linked} bank lines linked to their deposit`);
 
     const place = places.get(h.key);
     if (!place) {

@@ -527,6 +527,7 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
   const payslipNights = new Set(ledger.payslips.map((p) => p.payDate));
   const hasMortgage = ledger.mortgages.length > 0;
   const triageStoryNight = chileCalendarAddDays(today, -2);
+  const besideTriageStory = [chileCalendarAddDays(today, -3), lastNight];
 
   // IBKR's cash story (its own stream): the days before the history are driven here, the rest inside it.
   const ibkr = planIbkrCashStory(today, stream(person.seed, `ibkr-cash|${today}`));
@@ -562,8 +563,9 @@ export function writeIngestHistory(ledger: Ledger, ids: Map<Acct, number>, perso
       // One stream per day, drawn in a fixed order: a day's runs never depend on another day's.
       const r = stream(person.seed, `${monthOf(ymd)}|ingest|${ymd}`);
       // The night before last the bank session always fails, so the morning's triage pick finds it (transient) and last night's run passes it.
+      // The nights beside it never fail: one before would open the condition a day early, and one after would leave it open.
       // S3's night and the one before always run their checks (bankBalanceStory.ts); the draw is still made, so the stream stays put.
-      const bankFails = (r.chance(1 / 28) && !bankStoryReads.includes(ymd)) || ymd === triageStoryNight;
+      const bankFails = (r.chance(1 / 28) && !bankStoryReads.includes(ymd) && !besideTriageStory.includes(ymd)) || ymd === triageStoryNight;
       // Lider BCI's steps draw from streams of their own, so the day's draws above and below stay put.
       const hasLider = person.cards.some((c) => c.issuer === "bci" && c.from <= monthOf(ymd));
       const liderStream = (label: string): Rng | null => (hasLider ? stream(person.seed, `${monthOf(ymd)}|ingest|${ymd}|lider|${label}`) : null);
