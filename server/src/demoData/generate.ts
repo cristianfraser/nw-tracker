@@ -790,7 +790,7 @@ const GROUP_COLORS: ReadonlyArray<[string, string]> = [
   ["cash_eqs", "160,218,232"],
   ["cash_savings", "157,227,245"],
   ["liabilities", "143,24,24"],
-  ["real_estate", "91,40,189"],
+  ["real_estate", "186,104,240"],
   ["retirement", "26,171,19"],
   ["retirement_afp_afc", "32,201,58"],
   ["retirement_apv", "38,181,126"],
