@@ -1752,7 +1752,8 @@
       "addRow": "Add flow",
       "saveBtn": "Save flows",
       "saved": "{{count}} flow(s) saved.",
-      "invalid": "Each row needs a date (YYYY-MM-DD), a CLP amount, units, and a counterpart account."
+      "invalid": "Each row needs a date (YYYY-MM-DD), a CLP amount, units, and a counterpart account.",
+      "counterUnitsLabel": "Units in the other account"
     },
     "bookLedger": {
       "interestPart": {

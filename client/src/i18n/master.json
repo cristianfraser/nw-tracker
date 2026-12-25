@@ -5310,6 +5310,10 @@
       "invalid": {
         "en": "Each row needs a date (YYYY-MM-DD), a CLP amount, units, and a counterpart account.",
         "es": "Cada fila requiere fecha (AAAA-MM-DD), monto CLP, cuotas y cuenta contraparte."
+      },
+      "counterUnitsLabel": {
+        "en": "Units in the other account",
+        "es": "Cuotas en la otra cuenta"
       }
     },
     "bookLedger": {

@@ -297,8 +297,8 @@ export function reportOpenPensionTransfers(): void {
     const what = `${o.cuotas} cuotas ($${o.pesos}) ${o.direction === "out" ? "left" : "reached"} account ${o.account_id} «${names.get(o.account_id) ?? "?"}» on ${o.occurred_on}`;
     const how =
       o.direction === "out"
-        ? "No document says where they went yet, so the account keeps them at the price they were sold at. The new manager's certificates write the transfer when they arrive; if the app does not read that manager, enter it by hand from this account to the new one, with the cuotas that left and the ones that arrived"
-        : "The app cannot tell which pension account they came from, so they are not counted in this one. Enter the transfer by hand from the account they left, with the cuotas that left and the ones that arrived";
+        ? "No document says where they went yet, so the account keeps them at the price they were sold at. The new manager's certificates write the transfer when they arrive; if the app does not read that manager, enter it on this account's page as an outflow to the new account, with those pesos and cuotas and the cuotas that arrived there"
+        : "The app cannot tell which pension account they came from, so they are not counted in this one. Enter it on this account's page as an inflow from the account they left, with that day, those pesos and cuotas and the cuotas that left there";
     const key = `${KEY_PREFIX}${o.account_id}`;
     byAccount.set(key, [...(byAccount.get(key) ?? []), `${what}. ${how}.`]);
   }

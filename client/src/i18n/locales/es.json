@@ -1752,7 +1752,8 @@
       "addRow": "Añadir flujo",
       "saveBtn": "Registrar flujos",
       "saved": "{{count}} flujo(s) registrado(s).",
-      "invalid": "Cada fila requiere fecha (AAAA-MM-DD), monto CLP, cuotas y cuenta contraparte."
+      "invalid": "Cada fila requiere fecha (AAAA-MM-DD), monto CLP, cuotas y cuenta contraparte.",
+      "counterUnitsLabel": "Cuotas en la otra cuenta"
     },
     "bookLedger": {
       "interestPart": {

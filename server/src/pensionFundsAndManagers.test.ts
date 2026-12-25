@@ -8,7 +8,7 @@ import { chileCalendarAddDays } from "./chileDate.js";
 import { db } from "./db.js";
 import { IngestRefusal, rolledBack } from "./ingestReceiver.js";
 import { minorAmountSql } from "./moneySql.js";
-import { insertMovement } from "./movementWrites.js";
+import { createMovementForAccount } from "./movementCreate.js";
 import { applyPensionAccountBalance, applyPensionAccountCertificates, fetchPensionPrices } from "./pensionAccountCertificatesApply.js";
 import { syncWatchlistFromApp } from "./watchlist.js";
 import { UnpublishedFundError, type SpAfpFundUnitRow } from "./spAfpFundUnits.js";
@@ -246,7 +246,11 @@ describe("a change of manager", () => {
       expect(transfers()).toEqual([]);
       expect(cuotas(kappa)).toBe(2);
       expect(conditions()).toEqual([`pension-transfer:${kappa}`]);
-      insertMovement({ fromAccountId: zeta, toAccountId: kappa, amount: left.pesos, currency: "clp", occurredOn: "2022-05-20", unitsDelta: 31, counterUnitsDelta: arrivedCuotas, flowKind: "afp_fund_switch" });
+      // What the account's form sends, as the message says it.
+      const entered = createMovementForAccount(kappa, {
+        occurred_on: arrivalShows, amount: arrived.pesos, currency: "clp", units_delta: 31, counter_units_delta: arrivedCuotas, counterpart_account_id: zeta, counterpart_role: "from",
+      });
+      expect(entered).toMatchObject({ ok: true, write: { flow_kind: "afp_fund_switch" } });
       expect(send(kappaFull())).toMatchObject({ applied: true, inserted: 0, problems: [], funds: [{ value_check: { status: "match" } }] });
       expect(conditions()).toEqual([]);
       expect(cuotas(kappa)).toBe(arrivedCuotas + 2);
@@ -255,6 +259,27 @@ describe("a change of manager", () => {
 });
 
 describe("a first read of the whole life", () => {
+  it("asks for everything while a fund has no ledger, and for the recent months after", () => {
+    fresh(() => {
+      const p = read("zeta", { A: 5 }, { A: [row("zeta|A", "110101", "2022-04-11", 5)] });
+      const balance = () => applyPensionAccountBalance({ manager: "zeta", product: "mandatory", read_at: p.read_at, holdings: p.holdings, recent_movements: [] });
+      expect(balance()).toMatchObject({ certificates_needed: true, funds: [{ fund: "A", account_id: null, history: "full" }] });
+      send(p);
+      expect(balance()).toMatchObject({ certificates_needed: false, funds: [{ fund: "A", history: "recent" }] });
+    });
+  });
+
+  it("creates no account for a fund only an earlier manager's rows name", () => {
+    for (const g1 of [[], [row("kappa|G1", "110101", "2021-06-10", 4), row("kappa|G1", "120700", "2022-05-11", -4)]]) {
+      fresh(() => {
+        const p = read("zeta", { A: 6 }, { A: [row("zeta|A", "110710", "2022-05-18", 5), row("zeta|A", "110101", "2022-06-10", 1)], G1: g1 });
+        expect(send(p)).toMatchObject({ applied: true, inserted: 2, problems: [] });
+        expect(findAfpAccountId({ afp: "zeta", fund: "G1" })).toBeNull();
+        expect(conditions()).toEqual([]);
+      });
+    }
+  });
+
   it("writes every row back to the first price, withdrawals included, and opens with what is older", () => {
     fresh(() => {
       const old: PensionMovement = { ...row("zeta|A", "110101", "2021-02-10", 7), period: "1995-03", valor_cuota: 123.45 };
