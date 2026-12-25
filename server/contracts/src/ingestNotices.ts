@@ -36,6 +36,8 @@ export const INGEST_NOTICE_FAMILIES = [
   "card-statement-unverified",
   // A cartola filed and not imported yet: refused, unreadable or not sent (the cartola imports), by account and document.
   "cartola-pending",
+  // A bank's yearly deposit certificate the server refused or that does not read (the certificates import), by file.
+  "deposit-certificate-pending",
   // A MetLife receipt mail that does not decode (the MetLife receipts step), by mail.
   "metlife-receipt-undecoded",
   // A broker's mails that were not booked: those a person must settle, those that wait, those no template reads
@@ -103,6 +105,7 @@ const INGEST_NOTICE_FAMILY_TITLES: Record<IngestNoticeFamily, string> = {
   "inbox-pdf-unplaced": "inbox PDF no rule places",
   "card-statement-unverified": "card statement not verified",
   "cartola-pending": "cartola not imported",
+  "deposit-certificate-pending": "deposit certificate not imported",
   "metlife-receipt-undecoded": "MetLife receipt not read",
   "broker-mail-review": "broker mail not booked",
   "mail-first-read-skipped": "old mail not read",

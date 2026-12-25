@@ -101,6 +101,7 @@ async function fetchYear(page: Page, recorder: Recorder, year: number, destDir: 
     await cards.nth(i).locator(SELECTOR.certificateDownload).click({ timeout: 10_000 });
     const answer = await answered(() => certificateFileCall(recorder.calls.slice(before), year), `the certificate of ${year}`);
     if (isOffline(answer)) return { kind: "offline" };
+    if (answer.status !== 200) throw new Error(`certificate of ${year}: HTTP ${answer.status}`);
     const name = `santander-certificado-${CERTIFICATE}-${year}${i === 0 ? "" : `-${i + 1}`}.pdf`;
     writePdf(Buffer.from(pickString(answer.responseBody, "content") ?? "", "base64"), `certificate of ${year}`, destDir, name);
   }

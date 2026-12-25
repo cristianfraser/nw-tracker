@@ -536,7 +536,7 @@ paths:
   - The first run reads five years of mail, because a deposit open today may be old. Do not shorten it to the usual weeks.
 - **`term_deposit.certificate`: the bank's yearly certificate** (DJ 1890), the second source of the same deposits, by their
   number. It lists the renewals nobody mails. What both state must agree, whichever came first: a difference is a conflict,
-  and the file is sent again on every run until it is settled.
+  which stands as a `deposit-certificate-pending` notice, and the file is sent again on every run until it is settled.
   - A receipt states calendar days and the certificate the bank day each falls on: compare them as bank days.
   - The certificate does not say that a deposit renewed or was paid out. Its last period is final only when the certificate
     of the year its renewal would end in is on file too.

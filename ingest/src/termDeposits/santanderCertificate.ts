@@ -1,12 +1,15 @@
 /**
  * Santander's yearly deposit certificates (DJ 1890) → `term_deposit.certificate`. The inbox organizer
  * files the PDFs; one the server has taken is written in the document ledger and not sent again. One
- * it refused, or that does not read, is not: it is sent, and fails the step, on every run until it is settled.
+ * it refused, or that does not read, is not: it is sent again on every run and stands as a
+ * `deposit-certificate-pending` notice until it is taken or its file is gone.
  */
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  INGEST_RUN_STEP_LINE_MAX,
   parsedTermDepositCertificatesSchema,
   termDepositCertificateKind,
   type ParsedTermDepositCertificate,
@@ -36,6 +39,14 @@ export function depositCertificatesToSend(all = false): string[] {
 }
 
 export const markDepositCertificateSent = (file: string): void => recordDocument("santander", LEDGER_KIND, path.basename(file));
+
+/** One `deposit-certificate-pending` notice per certificate not taken, keyed by a hash of its file name. */
+export function pendingCertificateNotices(pending: readonly { file: string; reason: string }[]): { subject: string; text: string }[] {
+  return pending.map(({ file, reason }) => ({
+    subject: createHash("sha256").update(path.basename(file)).digest("hex").slice(0, 32),
+    text: `${path.basename(file)} is not imported: ${reason}. It is tried again on every run; delete it from ${path.basename(certificatesDir())}/ to leave it out.`.slice(0, INGEST_RUN_STEP_LINE_MAX),
+  }));
+}
 
 /** Read with the Python parser, one entry per file. */
 export function readDepositCertificates(files: readonly string[]): ParsedTermDepositCertificate[] {

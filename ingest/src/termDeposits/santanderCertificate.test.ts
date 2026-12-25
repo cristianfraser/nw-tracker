@@ -3,8 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ingestKeyedNoticeSchema, ingestNoticeConditionKey } from "nw-tracker-contracts";
 import { ingestPython, pythonDir } from "../pythonEnv.js";
-import { depositCertificatePayload, depositCertificatesToSend, markDepositCertificateSent, readDepositCertificates } from "./santanderCertificate.js";
+import { depositCertificatePayload, depositCertificatesToSend, markDepositCertificateSent, pendingCertificateNotices, readDepositCertificates } from "./santanderCertificate.js";
 
 describe("Santander's deposit certificates", () => {
   let dir = "";
@@ -34,5 +35,18 @@ describe("Santander's deposit certificates", () => {
     markDepositCertificateSent(file);
     expect(depositCertificatesToSend()).toEqual([]);
     expect(depositCertificatesToSend(true)).toEqual([file]);
+  });
+
+  it("a certificate not taken is one notice of its own, whatever the reason says", () => {
+    const [a, again, b] = pendingCertificateNotices([
+      { file: "/x/2023 certificado.pdf", reason: "term_deposit:099: the certificate states another amount" },
+      { file: "/y/2023 certificado.pdf", reason: "z".repeat(5000) },
+      { file: "/x/2024 certificado.pdf", reason: "no total" },
+    ]);
+    if (!a || !again || !b) throw new Error("one notice per certificate");
+    expect(a.text).toContain("the certificate states another amount");
+    expect(again.subject).toBe(a.subject);
+    expect(b.subject).not.toBe(a.subject);
+    for (const n of [a, again, b]) expect(ingestKeyedNoticeSchema.safeParse({ key: ingestNoticeConditionKey("deposit-certificate-pending", n.subject), text: n.text }).success).toBe(true);
   });
 });

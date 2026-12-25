@@ -4,15 +4,16 @@
  *   npm run import:term-deposit-certificates -w nw-tracker-ingest [-- --dry-run] [--all]
  *
  * `--all` sends the ones already taken too (a database rebuilt from the files). A certificate that
- * does not read, a conflict or a failed send fails the step; the others still go.
+ * does not read or disagrees with what is stored is a keyed notice, not a failure: nothing changes
+ * until a person settles it. A failed send fails the step. The others still go.
  */
 import path from "node:path";
 import { termDepositCertificateKind, type TermDepositCertificateApplied } from "nw-tracker-contracts";
 import { sendEachItem } from "../email/pendingSend.js";
 import { log } from "../log.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
-import { reportStepResult } from "../stepResult.js";
-import { depositCertificatePayload, depositCertificatesToSend, markDepositCertificateSent, readDepositCertificates } from "./santanderCertificate.js";
+import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
+import { depositCertificatePayload, depositCertificatesToSend, markDepositCertificateSent, pendingCertificateNotices, readDepositCertificates } from "./santanderCertificate.js";
 
 const dryRun = process.argv.includes("--dry-run");
 
@@ -20,15 +21,17 @@ async function main(): Promise<number> {
   const files = depositCertificatesToSend(process.argv.includes("--all"));
   if (files.length === 0) {
     log("No deposit certificate to send.");
+    if (!dryRun) reportKeyedNotices("deposit-certificate-pending", []);
     reportStepResult({ nothing_to_do: "no new certificate" });
     return 0;
   }
   const problems: string[] = [];
   const notices: string[] = [];
+  const pending: { file: string; reason: string }[] = [];
   const read = readDepositCertificates(files).flatMap((c, i) => {
     const file = files[i]!; // convention-ok: the parser answers one entry per file, in order
     if (c.parse_status === "error") {
-      problems.push(`${path.basename(file)}: ${c.parse_error}`);
+      pending.push({ file, reason: c.parse_error });
       return [];
     }
     const { payload, otherRows } = depositCertificatePayload(c);
@@ -48,7 +51,11 @@ async function main(): Promise<number> {
   let inserted = 0;
   for (const o of outcomes) {
     const { file, payload } = o.item;
-    if (o.kind === "conflict" || o.kind === "failed") {
+    if (o.kind === "conflict") {
+      pending.push({ file, reason: o.message });
+      continue;
+    }
+    if (o.kind === "failed") {
       problems.push(`${path.basename(file)}: ${o.message}`);
       continue;
     }
@@ -62,7 +69,9 @@ async function main(): Promise<number> {
     }
     if (!dryRun && o.kind === "final") markDepositCertificateSent(file);
   }
-  for (const line of [...problems, ...notices]) log(line);
+  const standing = pendingCertificateNotices(pending);
+  for (const line of [...problems, ...standing.map((n) => n.text), ...notices]) log(line);
+  if (!dryRun) reportKeyedNotices("deposit-certificate-pending", standing);
   reportStepResult({ staged, inserted, ...(problems.length > 0 ? { problems } : {}), ...(notices.length > 0 ? { notices } : {}) });
   return problems.length > 0 ? 1 : 0;
 }
