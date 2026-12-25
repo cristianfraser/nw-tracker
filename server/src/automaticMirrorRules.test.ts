@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type { TransferNotice } from "nw-tracker-contracts";
+import { normalizeRut } from "nw-tracker-contracts/formats/identifiers";
 import { settleAutomaticMirrorPairs, undoAutomaticMirrorPair } from "./automaticMirrorSettle.js";
 import { cartolaRowPurchaseKey } from "./bankRowFacts.js";
+import { applyBankTransferNotices } from "./bankTransferNotices.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { finishCartolaImportRun, importCartolaList } from "./checkingCartolaImport.js";
 import type { ParsedCheckingMovement } from "./checkingCartolaParse.js";
@@ -11,6 +14,7 @@ import { keyTarget, targetParams } from "./flows/flowKeyedAssignments.js";
 import { FINTUAL_NAMED_GOAL_IMPORT_KEY_PREFIX } from "./fintualNamedGoals.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { listMirrorPairCandidates } from "./movementMirrorPairs.js";
+import { ownerRuts } from "./ownerRut.js";
 
 /** Synthetic accounts and people in 1809, each case in a rolled-back transaction. */
 const rut = (digits: number): string => {
@@ -23,6 +27,8 @@ const rut = (digits: number): string => {
   return `${digits}${v === 11 ? "0" : v === 10 ? "k" : v}`;
 };
 const OWNER = rut(11_111_112);
+const STRANGER = rut(22_222_223);
+const printedRut = (r: string) => r.padStart(10, "0");
 const TO_OTHER_BANK = "Transf. Internet a otro Bancos";
 const AMOUNT = 76_543;
 const SAVINGS_NUMBER = "880011";
@@ -75,6 +81,15 @@ function row(accountId: number, day: string, amount: number, units: number | nul
     db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, units_delta, note) VALUES (?, ?, 'clp', ?, ?, ?)`).run(accountId, amount, day, units, note).lastInsertRowid
   );
 }
+/** The mail of money that left the cuenta corriente. */
+function mail(day: string, to: { rut: string | null; number: string }, amount = AMOUNT, n = 1): void {
+  const party = (r: string | null, number: string) => ({ name: "Ana Rojas", rut: r, bank: null, account_type: null, account_number: number, email: null });
+  const notice: TransferNotice = {
+    message_id: `<vitest-auto-mirror-${day}-${to.number}-${n}@test>`, sent_at_chile: `${day} 1${n}:02`, subject: "Transferencia", kind: "outgoing",
+    date: day, amount, from: party(OWNER, CORRIENTE_NUMBER), to: party(to.rut, to.number), comment: null, scheduled: false,
+  };
+  applyBankTransferNotices({ issuer: "santander", notices: [notice] });
+}
 const singles = (accountId: number) =>
   db.prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on > '1809-01-02' AND COALESCE(note, '') NOT LIKE 'import:cartola|anchor|%' ORDER BY id`).pluck().all(accountId) as number[];
 const only = (accountId: number): number => {
@@ -91,6 +106,7 @@ const transfers = (w: World) =>
     .all(w.corriente) as { rule: string; f: number; t: number; day: string }[];
 const offered = (w: World) => listMirrorPairCandidates().filter((c) => c.out.account_id === w.corriente || c.in.account_id === w.corriente);
 const settle = settleAutomaticMirrorPairs;
+const TO_STRANGER = { rut: STRANGER, number: "777001" };
 
 describe("a pair a person linked by hand", () => {
   const link = (w: World, source: "manual" | "auto") =>
@@ -125,3 +141,53 @@ describe("a pair a person linked by hand", () => {
   }));
 });
 
+describe("a pair that names someone else", () => {
+  const twoAccounts = (w: World) => {
+    const vista = account("cash_eqs__cuenta_vista");
+    db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', '990022', 'clp')`).run(vista);
+    return { ...w, vista };
+  };
+
+  it("is not offered when the arriving line prints a stranger's RUT", world((w0) => {
+    const w = twoAccounts(w0);
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
+    cartola(w.vista, [line("1809-02-10", AMOUNT, `${printedRut(STRANGER)} Transf. ANA ROJAS`)]);
+    expect(offered(w)).toEqual([]);
+  }));
+
+  it("is not offered when the outgoing line's mail names a stranger, and is without the mail", world((w) => {
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
+    row(w.savings, "1809-02-28", AMOUNT);
+    expect(offered(w)).toHaveLength(1);
+    mail("1809-02-10", TO_STRANGER);
+    expect(offered(w)).toEqual([]);
+  }));
+
+  it("the bank's own-traspaso print wins over a mail that sits on the line", world((w0) => {
+    const w = twoAccounts(w0);
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, "Traspaso Internet a Cuentamática")]);
+    cartola(w.vista, [line("1809-02-10", AMOUNT, "Traspaso Internet desde Cta.Ct")]);
+    mail("1809-02-10", TO_STRANGER);
+    db.prepare(`INSERT OR IGNORE INTO movement_transfer_notices (movement_id, account_id, message_id) SELECT ?, ?, message_id FROM bank_transfer_notices WHERE to_rut = ?`).run(
+      only(w.corriente), w.corriente, STRANGER
+    );
+    expect(offered(w).map((c) => c.own_traspaso)).toEqual([true]);
+    settle();
+    expect(transfers(w).map((t) => t.rule)).toEqual(["own_traspaso"]);
+  }));
+});
+
+describe("ownerRuts", () => {
+  it("without a record, takes the one RUT the mails state as the client's, and none when they state two", world((w) => {
+    db.prepare(`DELETE FROM owner_identity WHERE kind = 'rut'`).run();
+    clearAggregationCache();
+    db.prepare(`DELETE FROM bank_transfer_notices`).run();
+    expect(ownerRuts()).toBeNull();
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
+    mail("1809-02-10", TO_STRANGER);
+    expect([...ownerRuts()!]).toEqual([normalizeRut(OWNER)]);
+    db.prepare(`INSERT INTO bank_transfer_notices (message_id, issuer, sent_at_chile, subject, kind, notice_date, amount, scheduled, from_rut, to_rut)
+                VALUES ('<vitest-auto-mirror-two@test>', 'santander', '1809-02-11 10:00', 'Transferencia', 'outgoing', '1809-02-11', 5, 0, ?, ?)`).run(STRANGER, STRANGER);
+    expect(ownerRuts()).toBeNull();
+  }));
+});

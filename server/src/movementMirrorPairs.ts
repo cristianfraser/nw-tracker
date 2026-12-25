@@ -20,7 +20,8 @@
  *
  * Between two accounts of one bank the bank's own print decides before amount and day
  * (`ownTraspasoEvidence.ts`): a traspaso it prints on both sides is a pair whatever else has its amount
- * nearby; two rows it does not print as one are never "high".
+ * nearby; two rows it does not print as one are never "high". A line that names someone else
+ * (`mirrorCounterparts.ts`) is no pair of the account it does not name, unless a person linked the two.
  * Which candidates convert by themselves, `automaticMirrorSettle.ts` says.
  *
  * Scope (2026-07, user-decided; any currency since 2026-11-12): plain pairs in one currency, corriente↔vista pairs, and fund↔checking
@@ -50,6 +51,7 @@ import { db } from "./db.js";
 import { FLOW_PARTS_BY_LINE_SQL } from "./flows/flowParts.js";
 import { MONTH_BUCKET_INTERNAL_TRANSFER_CATEGORIES } from "./flowsCheckingGastos.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
+import { bankPrintedText, counterpartReader, type CounterpartReader } from "./mirrorCounterparts.js";
 import { ownTraspasoEvidence } from "./ownTraspasoEvidence.js";
 import { EXPENSE_DEPOSIT_LINKS_SQL } from "./flows/flowLinks.js";
 import { isForeignCashAccountIn } from "./cashCurrency.js";
@@ -410,6 +412,8 @@ type PairingContext = {
   fundCredits: Set<number>;
   checkingIds: Set<number>;
   kindSlugFor: (accountId: number) => string | null;
+  /** What the legs' bank lines and mails say of each other. */
+  counterparts: () => CounterpartReader;
 };
 
 function loadPairingContext(): PairingContext {
@@ -433,6 +437,7 @@ function loadPairingContext(): PairingContext {
     }
   }
   const spent = loadSpendingCategorizedOutflowIds(outs, checkingIds);
+  let counterparts: CounterpartReader | null = null;
   return {
     outs: outs.filter((o) => !spent.has(o.id)),
     ins,
@@ -440,6 +445,7 @@ function loadPairingContext(): PairingContext {
     fundCredits: unemploymentFundBankRowIds(),
     checkingIds,
     kindSlugFor,
+    counterparts: () => (counterparts ??= counterpartReader(kindSlugFor)),
   };
 }
 
@@ -470,7 +476,15 @@ export function mirrorEligibleInflowsOf(accountId: number): MirrorPairLeg[] {
     .map((i) => ({ id: i.id, occurred_on: i.occurred_on, amount: i.amount, currency: i.currency }));
 }
 
-/** The pairing rule for one (outflow, inflow): amount, accounts, the unemployment fund's credits, units, window, rejection. */
+/** A leg as its bank line and its mail are read. */
+const counterpartLeg = (leg: EligibleLegRow, side: "out" | "in") => ({
+  movement_id: leg.id,
+  account_id: leg.account_id,
+  side,
+  printed: bankPrintedText(leg.id),
+});
+
+/** The pairing rule for one (outflow, inflow): amount, accounts, the unemployment fund's credits, units, window, rejection, whom the lines name. */
 function pairingWindow(
   ctx: PairingContext,
   out: EligibleLegRow,
@@ -492,6 +506,7 @@ function pairingWindow(
     if (!mirrorPairDaysAllowed(out.occurred_on, inn.occurred_on)) return null;
   }
   if (ctx.rejected.has(`${out.id}|${inn.id}`)) return null;
+  if (ctx.counterparts().verdict(counterpartLeg(out, "out"), counterpartLeg(inn, "in")) === "someone_else") return null;
   return { gap: Math.abs(daysBetweenIso(out.occurred_on, inn.occurred_on)), monthPrecision };
 }
 
@@ -568,6 +583,7 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
     if (!mirrorLegDirectionAllowed(outKind, lp.out.note, "out")) continue;
     if (!mirrorLegDirectionAllowed(inKind, lp.in.note, "in")) continue;
     const byHand = lp.link_source === "manual";
+    if (!byHand && ctx.counterparts().verdict(counterpartLeg(lp.out, "out"), counterpartLeg(lp.in, "in")) === "someone_else") continue;
     usedOut.add(lp.out.id);
     usedIn.add(lp.in.id);
     const monthStraddle = monthKey(lp.in.occurred_on) !== monthKey(lp.out.occurred_on);

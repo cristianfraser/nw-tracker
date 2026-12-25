@@ -731,6 +731,37 @@ export type TransferCounterpartyDto = {
   sent_at_chile: string;
 };
 
+/** Whom a mail names at the other end of a bank movement's side, as they compare. */
+export type NoticeCounterpart = { rut: string | null; account_number: string | null };
+
+/**
+ * `<movement_id>|<account_id>` → the party at the other end of that side: the recipient of the money that
+ * left it, the sender of the money that arrived.
+ */
+export function noticeCounterpartsByMovementSide(): Map<string, NoticeCounterpart> {
+  const rows = db
+    .prepare(
+      `SELECT t.movement_id, t.account_id, n.from_rut, n.from_account_number, n.to_rut, n.to_account_number,
+              m.to_account_id = t.account_id OR (m.account_id = t.account_id AND m.amount_minor > 0) AS arrived
+       FROM movement_transfer_notices t JOIN bank_transfer_notices n USING (message_id) JOIN movements m ON m.id = t.movement_id`
+    )
+    .all() as {
+    movement_id: number;
+    account_id: number;
+    from_rut: string | null;
+    from_account_number: string | null;
+    to_rut: string | null;
+    to_account_number: string | null;
+    arrived: number | null;
+  }[];
+  return new Map(
+    rows.map((r) => {
+      const [rut, number] = r.arrived ? [r.from_rut, r.from_account_number] : [r.to_rut, r.to_account_number];
+      return [`${r.movement_id}|${r.account_id}`, { rut: normalizeRut(rut) || null, account_number: normalizeAccountNumber(number) || null }];
+    })
+  );
+}
+
 /** `<movement_id>|<account_id>` → the counterparty of every bank movement side a mail describes. */
 export function transferCounterpartiesByMovementSide(): Map<string, TransferCounterpartyDto> {
   const rows = db
