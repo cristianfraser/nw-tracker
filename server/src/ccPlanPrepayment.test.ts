@@ -1,9 +1,7 @@
-import fs from "node:fs";
 import { toMinorIn } from "./displayUnits.js";
-import os from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./db.js";
+import { learnCardContract } from "./cards/documentAccount.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { applyListing, listingCard, listingLine } from "./test/cardListingPayloads.js";
 import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
@@ -33,9 +31,7 @@ const PAID = "2026-11-13";
 
 describe("a plan the bank prepaid", () => {
   let accountId = 0;
-  let tmpDir = "";
   let feedSeq = 0;
-  const prevIdentifiers = process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS;
 
   function insertStatement(opts: { source: string; date: string; from?: string; to?: string; currency: "clp" | "usd"; monto?: number | null; nextFrom?: string; nextTo?: string }): number {
     return Number(
@@ -118,10 +114,7 @@ describe("a plan the bank prepaid", () => {
     insertStatement({ source: "vitest 2026-10-23 clp.pdf", date: "23/10/2026", from: "24/09/2026", to: "23/10/2026", currency: "clp", monto: FACTURADO, nextFrom: "23/10/2026", nextTo: "23/11/2026" });
     insertStatement({ source: "vitest 2026-10-23 usd.pdf", date: "23/10/2026", from: "24/09/2026", to: "23/10/2026", currency: "usd", monto: 0 });
     db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, '2026-10-30', ?, 'clp')`).run(accountId, FACTURADO);
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vitest-prepay-"));
-    const identifiers = path.join(tmpDir, "organize-identifiers.json");
-    fs.writeFileSync(identifiers, JSON.stringify({ santander_80_account_to_card_last4: { [BANK_ACCOUNT]: LAST4 } }));
-    process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS = identifiers;
+    learnCardContract({ issuer: "santander", number: BANK_ACCOUNT }, LAST4);
     clearAggregationCache();
   });
 
@@ -138,9 +131,6 @@ describe("a plan the bank prepaid", () => {
     db.prepare(`DELETE FROM import_batches WHERE raw_text LIKE ?`).run(`%"account_id":${accountId},%`);
     db.prepare(`DELETE FROM credit_card_account_config WHERE account_id = ?`).run(accountId);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-    if (prevIdentifiers == null) delete process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS;
-    else process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS = prevIdentifiers;
     restoreDerivedCardState();
   });
 

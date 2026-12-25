@@ -1,8 +1,6 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./db.js";
+import { learnCardContract } from "./cards/documentAccount.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { applyListing, listingCard, listingLine } from "./test/cardListingPayloads.js";
 import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
@@ -27,9 +25,7 @@ describe("refunds linked to their purchase", () => {
     const LAST4 = "9966";
     const BANK_ACCOUNT = "800099990066";
     let accountId = 0;
-    let tmpDir = "";
     let feedSeq = 0;
-    const prevIdentifiers = process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS;
 
     const addPlan = (merchant: string) =>
       createManualCcInstallmentPurchase(accountId, {
@@ -62,10 +58,7 @@ describe("refunds linked to their purchase", () => {
       insert.run(accountId, "vitest 2026-10-23 clp.pdf", LAST4, "clp", 500_000);
       insert.run(accountId, "vitest 2026-10-23 usd.pdf", LAST4, "usd", 0);
       db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, '2026-10-30', 500000, 'clp')`).run(accountId);
-      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vitest-refund-links-"));
-      const identifiers = path.join(tmpDir, "organize-identifiers.json");
-      fs.writeFileSync(identifiers, JSON.stringify({ santander_80_account_to_card_last4: { [BANK_ACCOUNT]: LAST4 } }));
-      process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS = identifiers;
+      learnCardContract({ issuer: "santander", number: BANK_ACCOUNT }, LAST4);
       clearAggregationCache();
     });
 
@@ -75,9 +68,6 @@ describe("refunds linked to their purchase", () => {
       db.prepare(`DELETE FROM cc_bank_cupo_captures WHERE source_file LIKE 'card-movements-vitest-refund-links-%'`).run();
       db.prepare(`DELETE FROM import_batches WHERE raw_text LIKE ?`).run(`%"account_id":${accountId},%`);
       deleteTempCardMaster(accountId);
-      fs.rmSync(tmpDir, { recursive: true, force: true });
-      if (prevIdentifiers == null) delete process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS;
-      else process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS = prevIdentifiers;
       clearAggregationCache();
     });
 

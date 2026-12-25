@@ -33,7 +33,6 @@ What is still in the way:
 | A broker's sale or dividend of shares bought before the first mail on file | the money is booked and the position created; the shares no mail states are recorded as missing (`position_opening_holdings`), counted only as far as the sales prove them, with no cost; the position's row and page say «history before <day> missing» and the broker has one condition (`position-opening:<broker>`). A split of such shares is still refused (`position_history_missing`) | the earlier shares: the purchase's own mail, the broker's signed-in read (its stated shares size them), or the position page's «shares held before» form, the only one that can state a cost |
 | Fintual goals (funds, APV) | a mail prints a goal's name, fund, serie and cuotas, never the goal's id or the public serie its prices come from; the goals are rows (`fintual_goals`) and the signed-in sync declares a new one once its valor cuota proves its public serie (`fintualGoalDiscovery.ts`); by hand: `npm run fintual:declare-goal -w nw-tracker-server` | the first mail of a goal no account carries creates the goal's account by its name (`fintualNamedGoals.ts`), valueless until the goal is declared and then bound to its id; an install that never signs in to Fintual declares its goals by hand; the mails of 2018-03 to 2018-08 state no cuotas and «Movimos …» none for the goal it went to, so those come from the certificado |
 | Fintual tax file | no UTM stored; UF and UTM are Banco Central series, which need credentials | those credentials, or the series from somewhere public, before any import |
-| The bank's card feed | nothing maps its contract numbers to the cards on a new install | read the mapping from the bank (run 2) |
 | Setup | `npm run setup` asks for the inboxes, the RUT and each sign-in; it was written without a Mac and has not been run on one | a first run of it on the new Mac |
 | Utility bills | no place for the service account | ask which home, once per service account |
 | Mortgage receipt mails | a receipt needs the card the cuota is charged to; a mailbox without receipts needs nothing | answered in the setup's MetLife step, with the portal's sign-in on or off |
@@ -54,6 +53,8 @@ Defects found and fixed:
 | Card accounts and a Lider card's number had to be configured | accounts come from their statements, a replaced plastic joining the card it continues; the number comes from the mail that brought the statement |
 | A failed card or receipt step held back the cartolas, or skipped the steps after it | the other steps still run, and the command fails at the end |
 | The first card import failed for lack of a rate | an empty database loads the whole dollar history (from 2010) on its first market sync |
+| The bank's card feed was refused, as nothing mapped its contract numbers to the cards | the map is learned from the bank's own documents (`card_contracts`) |
+| The dollar account's number had to be declared | it comes from the bank's product summary, which creates the account too |
 | An unreadable receipt failed the others | it fails only itself |
 | A receipt did not say which account paid | it does, checking or cuenta vista |
 | The "payments with no bank listing" check flagged payments whose bank documents are missing | it needs the account's documents to cover the days |

@@ -1,10 +1,8 @@
 import { minorAmountSql } from "./moneySql.js";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cardUnbilledMovementsKind } from "nw-tracker-contracts";
 import { db } from "./db.js";
+import { learnCardContract } from "./cards/documentAccount.js";
 import { bankCupoConditionKey, runIngestTask } from "./ingestTasks.js";
 import { toMinorIn } from "./displayUnits.js";
 import { bankCupoRowsFromListing } from "./santanderBankCupo.js";
@@ -43,8 +41,6 @@ const BANK_USD_USED = 900 + 12.34;
 describe("bank cupo check", () => {
   let accountId = 0;
   let otherAccountId = 0;
-  let tmpDir = "";
-  const prevIdentifiers = process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS;
 
   function insertStatement(currency: "clp" | "usd", monto: number): void {
     db.prepare(
@@ -124,10 +120,7 @@ describe("bank cupo check", () => {
     insertStatement("usd", 400);
     insertPlan("2026-09-05", 300_000, 3, "2026-10");
     insertPlan("2026-10-01", 100_000, 2, "2026-11");
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vitest-bank-cupo-"));
-    const identifiers = path.join(tmpDir, "organize-identifiers.json");
-    fs.writeFileSync(identifiers, JSON.stringify({ santander_80_account_to_card_last4: { [BANK_ACCOUNT]: LAST4 } }));
-    process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS = identifiers;
+    learnCardContract({ issuer: "santander", number: BANK_ACCOUNT }, LAST4);
   });
 
   afterEach(() => {
@@ -146,9 +139,6 @@ describe("bank cupo check", () => {
       db.prepare(`DELETE FROM credit_card_account_config WHERE account_id = ?`).run(id);
       db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
     }
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-    if (prevIdentifiers == null) delete process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS;
-    else process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS = prevIdentifiers;
   });
 
   it("routes each reported balance to its card master", () => {

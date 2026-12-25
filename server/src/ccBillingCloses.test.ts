@@ -1,8 +1,6 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { db } from "./db.js";
+import { learnCardContract } from "./cards/documentAccount.js";
 import { toMinorIn } from "./displayUnits.js";
 import { closeDayOffsetDays, closeEvidenceForBillingMonth, nextPeriodStartIsoForBillingMonth } from "./cards/facturacion.js";
 import { feedCloseStatementMismatches, recordFeedBillingClose } from "./ccBillingCloses.js";
@@ -64,8 +62,6 @@ function fileUnderCreditCardGroup(cardId: number): void {
 
 describe("credit-card close evidence", () => {
   let accountId = 0;
-  let tmpDir = "";
-  const prevIdentifiers = process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS;
 
   function insertStatement(opts: {
     source: string;
@@ -188,10 +184,7 @@ describe("credit-card close evidence", () => {
       currency: "usd",
       monto: 412.35,
     });
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vitest-close-evidence-"));
-    const identifiers = path.join(tmpDir, "organize-identifiers.json");
-    fs.writeFileSync(identifiers, JSON.stringify({ santander_80_account_to_card_last4: { [BANK_ACCOUNT]: LAST4 } }));
-    process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS = identifiers;
+    learnCardContract({ issuer: "santander", number: BANK_ACCOUNT }, LAST4);
   });
 
   afterEach(() => {
@@ -207,9 +200,6 @@ describe("credit-card close evidence", () => {
     db.prepare(`DELETE FROM import_batches WHERE raw_text LIKE ?`).run(`%"account_id":${accountId},%`);
     db.prepare(`DELETE FROM credit_card_account_config WHERE account_id = ?`).run(accountId);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-    if (prevIdentifiers == null) delete process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS;
-    else process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS = prevIdentifiers;
   });
 
   it("reads the announced close and Santander's close-day rule from the statement", () => {

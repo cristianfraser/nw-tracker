@@ -3,8 +3,9 @@
  * landing page's product summary, read at every login) and the nightly check of the accounts the
  * app knows against their ledgers.
  *
- * Which app account a bank number is lives in `bank_account_numbers` (declared once per account
- * on the live database — account numbers are personal data). An undeclared number is recorded and
+ * Which app account a bank number is lives in `bank_account_numbers` (account numbers are personal
+ * data: live database only). A peso account's is declared by its statements, a foreign cuenta
+ * corriente's here (`declareForeignCheckingNumbers`). An undeclared number is recorded and
  * reported, never checked. The check reads the ledger at the Chile day of the observation through
  * the display readers (a row dated that day or known ahead of it counts), the bank's balance being
  * the one at login: equal to the cent, else a mismatch — a movement the ledger is missing or holds
@@ -14,6 +15,7 @@
  * its coin: pesos against the peso checking ledger, any other currency against the cash ledger held
  * in it (`foreignCashBalanceAt`). A declared account whose ledger is held in another currency throws.
  */
+import { declareForeignCheckingNumbers } from "./bankAccountNumbers.js";
 import { foreignCashBalanceAt, isForeignCashAccountIn } from "./foreignCashAccounts.js";
 import { normalizeAccountNumber, type BankAccountBalancesApplyDetails, type BankAccountBalancesPayload } from "nw-tracker-contracts";
 import { checkingMovementBalanceClpAt } from "./checkingCartolaBalances.js";
@@ -63,6 +65,7 @@ export function applyBankAccountBalances(received: BankAccountBalancesPayload, s
     ),
   });
   db.transaction(() => {
+    declareForeignCheckingNumbers(payload.issuer, payload.accounts);
     for (const a of payload.accounts) {
       const accountId = declaredAccountId(payload.issuer, a.number, a.currency);
       if (accountId != null) {

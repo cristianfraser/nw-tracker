@@ -404,7 +404,7 @@ describe("currencies on receipt", () => {
   const balances = (currency: string) => ({
     issuer: "santander",
     observed_at: "2026-11-12T10:00:00-03:00",
-    accounts: [{ number: "900000001", product: "checking" as const, currency, balance: 10.5, label: "Cuenta vitest", status: "VIGENTE" }],
+    accounts: [{ number: "900000001", product: "demand_deposit" as const, currency, balance: 10.5, label: "Cuenta vitest", status: "VIGENTE" }],
   });
 
   // The balances handler takes any currency the app knows (any-currency C4); a handler that still

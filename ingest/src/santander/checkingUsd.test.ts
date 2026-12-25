@@ -3,11 +3,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Recorder, SANTANDER_API_HOST_FRAGMENTS } from "../capture.js";
-import { loadBankConfig } from "../config.js";
 import {
   requestNamesUsdAccount,
   transactionsRequestAccount,
   transactionsRouteOf,
+  usdCheckingNumber,
   writeUsdCapture,
   type UsdTransactionsCall,
 } from "./checkingUsd.js";
@@ -49,7 +49,7 @@ describe("transactionsRequestAccount", () => {
 });
 
 describe("requestNamesUsdAccount", () => {
-  it("matches the configured number at the end of the request's account, leading zeros ignored", () => {
+  it("matches the account's number at the end of the request's account, leading zeros ignored", () => {
     expect(requestNamesUsdAccount({ route: "apigee", account: `0401${USD_NUMBER}`, currency: "USD" }, USD_NUMBER)).toBe(true);
     expect(requestNamesUsdAccount({ route: "tibco", account: USD_NUMBER.replace(/^0+/, ""), currency: null }, USD_NUMBER)).toBe(true);
     expect(requestNamesUsdAccount({ route: "apigee", account: "0401009900119999", currency: "USD" }, USD_NUMBER)).toBe(false);
@@ -76,7 +76,7 @@ describe("writeUsdCapture", () => {
       receivedAt: "2026-10-09T01:02:03.000Z",
       request: { route: "apigee", account: `0401${USD_NUMBER}`, currency: "USD" },
     };
-    const out = writeUsdCapture(dir, "2026-10-09T01-02-00", call, { fetchedAt: "2026-10-09T01:02:04.000Z", slideIndex: 3, carouselLabels: ["Cuenta Corriente", "Cta Corriente MX"] }, "slide.png");
+    const out = writeUsdCapture(dir, "2026-10-09T01-02-00", call, { fetchedAt: "2026-10-09T01:02:04.000Z", accountNumber: USD_NUMBER, slideIndex: 3, carouselLabels: ["Cuenta Corriente", "Cta Corriente MX"] }, "slide.png");
     expect(path.basename(out)).toBe("2026-10-09T01-02-00-usd");
     expect(fs.readFileSync(path.join(out, "response.json"), "utf8")).toBe(call.responseBody);
     const request = JSON.parse(fs.readFileSync(path.join(out, "request.json"), "utf8")) as Record<string, unknown>;
@@ -85,6 +85,7 @@ describe("writeUsdCapture", () => {
     const meta = JSON.parse(fs.readFileSync(path.join(out, "meta.json"), "utf8")) as Record<string, unknown>;
     expect(meta).toEqual({
       fetchedAt: "2026-10-09T01:02:04.000Z",
+      accountNumber: USD_NUMBER,
       slideIndex: 3,
       route: "apigee",
       status: 200,
@@ -96,32 +97,25 @@ describe("writeUsdCapture", () => {
   });
 });
 
-describe("the santander-fetch.json usd_checking_account_number field", () => {
-  let cfraserDir: string;
-  let prevEnv: string | undefined;
-  beforeEach(() => {
-    cfraserDir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-cfraser-"));
-    prevEnv = process.env.CFRASER_CSV_DIR;
-    process.env.CFRASER_CSV_DIR = cfraserDir;
+describe("usdCheckingNumber", () => {
+  const row = (number: string, currency: string, group = "CCC") => ({
+    NUMEROCONTRATO: number,
+    AGRUPACIONCOMERCIAL: group,
+    CODIGOMONEDA: currency,
+    MONTODISPONIBLE: "000000000000000000",
+    GLOSACORTA: "CTA CORRIENTE",
+    GLOSAESTADO: "ACTIVA",
   });
-  afterEach(() => {
-    if (prevEnv === undefined) delete process.env.CFRASER_CSV_DIR;
-    else process.env.CFRASER_CSV_DIR = prevEnv;
-    fs.rmSync(cfraserDir, { recursive: true, force: true });
-  });
-  const write = (cfg: Record<string, unknown>) =>
-    fs.writeFileSync(path.join(cfraserDir, "santander-fetch.json"), JSON.stringify({ rut: "11.111.111-1", ...cfg }));
+  const summary = (...rows: Record<string, string>[]) => ({ accounts: { observedAt: "2026-10-09T01:02:03.000Z", rows } });
 
-  it("is null when absent and the digits when declared", () => {
-    write({});
-    expect(loadBankConfig("santander").usd_checking_account_number).toBeNull();
-    write({ usd_checking_account_number: USD_NUMBER });
-    expect(loadBankConfig("santander").usd_checking_account_number).toBe(USD_NUMBER);
+  it("is the number of the summary's dollar cuenta corriente, null when it lists none", () => {
+    expect(usdCheckingNumber(summary(row("000011112222", "CLP"), row(USD_NUMBER, "USD")))).toBe(USD_NUMBER);
+    expect(usdCheckingNumber(summary(row("000011112222", "CLP"), row(USD_NUMBER, "USD", "CCM")))).toBeNull();
   });
 
-  it("refuses a value that is not the number's digits", () => {
-    write({ usd_checking_account_number: "0-099-00-11223-3" });
-    expect(() => loadBankConfig("santander")).toThrow(/digits only/);
+  it("throws when the session has no summary, or two dollar accounts", () => {
+    expect(() => usdCheckingNumber({ accounts: null, accountsError: "no call this session" })).toThrow(/no call this session/);
+    expect(() => usdCheckingNumber(summary(row(USD_NUMBER, "USD"), row("009900113344", "USD")))).toThrow(/2 dollar accounts/);
   });
 });
 

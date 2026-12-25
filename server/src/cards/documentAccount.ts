@@ -3,55 +3,62 @@
  * belongs to. A document names its card one of two ways —
  *
  * - as its issuer does (`{ issuer, number }`: the feed listing, the statement JSON, the issuer's
- *   balances): Santander by its account (contract) number, mapped through gitignored
- *   `cfraser/organize-identifiers.json` (`santander_80_account_to_card_last4`, the same identity
- *   table the inbox organizer files the statement PDFs by) to the card's last4; BCI, whose site
- *   shows no contract number, by the plastic's last4 itself;
+ *   balances): Santander by its account (contract) number, which `card_contracts` maps to the
+ *   master; BCI, whose site shows no contract number, by the plastic's last4 itself;
  * - by the plastic's last4 (a parsed statement's `card_last4`, else the last4 in its file name).
  *
- * Either way the last4 goes through the card registry's consolidation redirects
- * (`cfraser/cc-cards.json`) to the master whose `credit_card_account_config.card_last4` it is.
+ * A last4 goes through the card registry's consolidation redirects (`cfraser/cc-cards.json`) to the
+ * master whose `credit_card_account_config.card_last4` it is, else the one with statements of it.
+ * A contract is learned from the bank ({@link learnCardContract}), the first time a document states
+ * it beside its plastic.
  * Import-time only — never a request path. An unmapped number is a data problem to fix, never a
  * card to skip; the statements of a last4 no master carries say which card it is
  * (`cards/newPlastics.ts`).
  */
-import fs from "node:fs";
-import path from "node:path";
 import type { CardCanonicalStatement } from "nw-tracker-contracts";
-import { resolveCfraserCsvDir } from "../cfraserPaths.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "../ccConsolidatedCards.js";
-import { ccIssuerBySlug, type CcIssuerSlug } from "../ccIssuers.js";
+import { ccIssuerBySlug, type CcIssuer, type CcIssuerSlug } from "../ccIssuers.js";
 import { ccIssuerSlugForMasterAccount } from "../ccIssuerForAccount.js";
 import { listCreditCardMasterAccountIdsForIssuer } from "../creditCardTree.js";
-import { liveEnvText } from "../config.js";
+import { db } from "../db.js";
 
-type OrganizeIdentifiers = {
-  santander_80_account_to_card_last4?: Record<string, string>;
-};
+const selContract = db.prepare(`SELECT account_id FROM card_contracts WHERE issuer = ? AND contract_number = ?`);
+const insContract = db.prepare(`INSERT INTO card_contracts (issuer, contract_number, account_id, card_last4) VALUES (?, ?, ?, ?)`);
 
-export function resolveOrganizeIdentifiersPath(): string {
-  const override = liveEnvText("NW_TRACKER_ORGANIZE_IDENTIFIERS");
-  if (override) return path.resolve(override);
-  return path.join(resolveCfraserCsvDir(), "organize-identifiers.json");
+function contractAccountId(issuer: string, contractNumber: string): number | null {
+  return (selContract.get(issuer, contractNumber) as { account_id: number } | undefined)?.account_id ?? null;
 }
 
-function loadIdentifiers(): OrganizeIdentifiers {
-  const file = resolveOrganizeIdentifiersPath();
-  if (!fs.existsSync(file)) {
+/** The master whose plastic is `last4`; throws when no card carries it, or another issuer's does. */
+function masterOfIssuerPlastic(issuer: CcIssuer, last4: string, number: string): number {
+  const accountId = resolveMasterAccountIdForImportCardLast4(last4);
+  if (!accountId) {
     throw new Error(
-      `Missing ${file} — it maps Santander account numbers to card last4. ` +
-        `Restore it from the backups directory.`
+      `No credit-card master account carries the plastic ·${last4} (${issuer.display_brand} account ${number}): its statement creates it, so import that first.`
     );
   }
-  return JSON.parse(fs.readFileSync(file, "utf8")) as OrganizeIdentifiers;
+  assertMasterIssuer(issuer, accountId, number);
+  return accountId;
 }
 
-/** Card last4 for a Santander account number, or null when the mapping has no entry. */
-export function cardLast4ForSantanderAccount(account: string): string | null {
-  const key = String(account ?? "").trim();
-  if (!key) return null;
-  const map = loadIdentifiers().santander_80_account_to_card_last4 ?? {};
-  return map[key] ?? null;
+function assertMasterIssuer(issuer: CcIssuer, accountId: number, number: string): void {
+  const masterIssuer = ccIssuerSlugForMasterAccount(accountId);
+  if (masterIssuer !== issuer.slug) {
+    throw new Error(`${issuer.display_brand} account ${number} routes to card master ${accountId}, whose issuer is ${masterIssuer}`);
+  }
+}
+
+/**
+ * Stores which card a contract is of, from a document that states the contract and its plastic
+ * together. A contract already stored keeps its card: the reader of the document compares the two
+ * and reports a plastic that belongs to another one. A plastic no card carries throws. Nothing to
+ * learn from an issuer that names its cards by the plastic. Call it in the import's transaction.
+ */
+export function learnCardContract(account: { issuer: string; number: string }, plasticLast4: string): void {
+  const issuer = ccIssuerBySlug(account.issuer);
+  if (issuer?.listing_feed?.names_card_by !== "contract_number") return;
+  if (contractAccountId(issuer.slug, account.number) != null) return;
+  insContract.run(issuer.slug, account.number, masterOfIssuerPlastic(issuer, plasticLast4, account.number), plasticLast4);
 }
 
 /**
@@ -67,34 +74,21 @@ export function cardAccountForIssuerNumber(account: { issuer: string; number: st
   if (!issuer || !namesCardBy) {
     throw new Error(`No card-account mapping for issuer "${account.issuer}" (account ${account.number})`);
   }
-  let last4: string;
   if (namesCardBy === "contract_number") {
-    // The one contract-number table on file is Santander's (the inbox organizer's).
-    const mapped = issuer.slug === "santander" ? cardLast4ForSantanderAccount(account.number) : null;
-    if (!mapped) {
+    const accountId = contractAccountId(issuer.slug, account.number);
+    if (accountId == null) {
       throw new Error(
-        `${issuer.display_brand} account ${account.number} is not in santander_80_account_to_card_last4 ` +
-          `(cfraser/organize-identifiers.json) — add its card last4.`
+        `${issuer.display_brand} account ${account.number} is on no card yet (card_contracts), and this document does not state its plastic: ` +
+          `the bank's product summary and its statements do.`
       );
     }
-    last4 = mapped;
-  } else {
-    if (!/^\d{4}$/.test(account.number)) {
-      throw new Error(`${issuer.display_brand} names its card by the plastic's last4, not «${account.number}»`);
-    }
-    last4 = account.number;
+    assertMasterIssuer(issuer, accountId, account.number);
+    return accountId;
   }
-  const accountId = resolveMasterAccountIdForImportCardLast4(last4);
-  if (!accountId) {
-    throw new Error(`No credit-card master account has card_last4 ${last4} (${issuer.display_brand} account ${account.number}).`);
+  if (!/^\d{4}$/.test(account.number)) {
+    throw new Error(`${issuer.display_brand} names its card by the plastic's last4, not «${account.number}»`);
   }
-  const masterIssuer = ccIssuerSlugForMasterAccount(accountId);
-  if (masterIssuer !== issuer.slug) {
-    throw new Error(
-      `${issuer.display_brand} account ${account.number} routes to card master ${accountId}, whose issuer is ${masterIssuer}`
-    );
-  }
-  return accountId;
+  return masterOfIssuerPlastic(issuer, account.number, account.number);
 }
 
 /** The plastic a statement names: its `card_last4`, else the last4 in its file name (`… tarjeta <last4>.pdf`). */

@@ -1,10 +1,8 @@
 import { minorAmountSql } from "./moneySql.js";
-import fs from "node:fs";
 import { toMinorIn } from "./displayUnits.js";
-import os from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "./db.js";
+import { learnCardContract } from "./cards/documentAccount.js";
 import { flowArrival, recordCardLineFlowFirstSeen, recordPlanFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { applyListing, balanceRow, listing, listingCard, listingLine } from "./test/cardListingPayloads.js";
 import { judgeLatestBankCupoCapture } from "./ccBankCupoCheck.js";
@@ -32,8 +30,6 @@ const AUG_USD = 412.35;
 
 describe("annulled purchases: the writers", () => {
   let accountId = 0;
-  let tmpDir = "";
-  const prevIdentifiers = process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS;
   let feedSeq = 0;
 
   function insertStatement(opts: {
@@ -167,10 +163,7 @@ describe("annulled purchases: the writers", () => {
       nextTo: "24/09/2026",
     });
     insertStatement({ source: "vitest 2026-08-25 usd.pdf", date: "25/08/2026", from: "23/07/2026", to: "25/08/2026", currency: "usd", monto: AUG_USD });
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vitest-annulled-"));
-    const identifiers = path.join(tmpDir, "organize-identifiers.json");
-    fs.writeFileSync(identifiers, JSON.stringify({ santander_80_account_to_card_last4: { [BANK_ACCOUNT]: LAST4 } }));
-    process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS = identifiers;
+    learnCardContract({ issuer: "santander", number: BANK_ACCOUNT }, LAST4);
   });
 
   afterEach(() => {
@@ -187,9 +180,6 @@ describe("annulled purchases: the writers", () => {
     db.prepare(`DELETE FROM import_batches WHERE raw_text LIKE ?`).run(`%"account_id":${accountId},%`);
     db.prepare(`DELETE FROM credit_card_account_config WHERE account_id = ?`).run(accountId);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-    if (prevIdentifiers == null) delete process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS;
-    else process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS = prevIdentifiers;
     restoreDerivedCardState();
   });
 

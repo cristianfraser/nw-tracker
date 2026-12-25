@@ -149,15 +149,16 @@ describe("captures on disk", () => {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "request.json"), JSON.stringify({ url: APIGEE_URL, route: "apigee", status: 200, body: JSON.stringify(body) }));
     fs.writeFileSync(path.join(dir, "response.json"), JSON.stringify(res));
-    fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify({ fetchedAt: "2026-10-11T01:01:17.055Z", slideIndex: 2 }));
+    fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify({ fetchedAt: "2026-10-11T01:01:17.055Z", accountNumber: USD_NUMBER, slideIndex: 2 }));
     return dir;
   }
 
-  it("turns a capture into a dollar payload the contract accepts, naming the configured account", () => {
+  it("turns a capture into a dollar payload the contract accepts, naming the account by its number", () => {
     const dir = writeCapture("2026-10-11T01-00-25-usd", { accountId: `0401${USD_NUMBER}`, currency: "USD", commercialGroup: "" });
     const capture = readUsdCapture(dir);
     expect(capture.stamp).toBe("2026-10-11T01-00-25");
     expect(capture.fetchedAt).toBe("2026-10-11T01:01:17.055Z");
+    expect(capture.accountNumber).toBe(USD_NUMBER);
     const payload = santanderUsdMovementsPayload(capture, USD_NUMBER);
     expect(bankAccountMovementsKind.payload.safeParse(payload).success).toBe(true);
     expect(payload).toEqual({
@@ -172,9 +173,9 @@ describe("captures on disk", () => {
 
   it("refuses a capture of another account or of the peso currency", () => {
     const other = readUsdCapture(writeCapture("a-usd", { accountId: "0401009900998877", currency: "USD" }));
-    expect(() => santanderUsdMovementsPayload(other, USD_NUMBER)).toThrow(/not the configured dollar account/);
+    expect(() => santanderUsdMovementsPayload(other, USD_NUMBER)).toThrow(/not the dollar account/);
     const pesos = readUsdCapture(writeCapture("b-usd", { accountId: `0401${USD_NUMBER}`, currency: "CLP" }));
-    expect(() => santanderUsdMovementsPayload(pesos, USD_NUMBER)).toThrow(/not the configured dollar account/);
+    expect(() => santanderUsdMovementsPayload(pesos, USD_NUMBER)).toThrow(/not the dollar account/);
   });
 
   it("lists the -usd capture directories oldest first and nothing else", () => {

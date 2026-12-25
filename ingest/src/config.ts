@@ -6,8 +6,8 @@ import type { BankName } from "./bankName.js";
 import { resolveCfraserDir } from "./paths.js";
 
 /**
- * Personal identifiers live in gitignored `cfraser/`, never in the repo — same convention as
- * `cfraser/organize-identifiers.json`. The RUT is both the login username and the Keychain account.
+ * Personal identifiers live in gitignored `cfraser/`, never in the repo. The RUT is both the
+ * login username and the Keychain account.
  */
 export type BankConfig = {
   /** Login RUT, e.g. "12.345.678-5" — empty for banks that sign in with an email. */
@@ -18,14 +18,6 @@ export type BankConfig = {
   keychain_service: string;
   /** Login username AND Keychain account: the RUT or the e-mail, per bank. */
   loginAccount: string;
-  /**
-   * Santander only, optional: the dollar cuenta corriente's account number (digits only, as the
-   * bank prints it in a contract id — leading zeros allowed) — `"usd_checking_account_number"` in
-   * `cfraser/santander-fetch.json`. The `checking-usd-movements` step identifies that account's
-   * transactions call by this number in the REQUEST BODY, never by what is on screen. Null when
-   * the file does not declare one: the step then reports itself as not reached.
-   */
-  usd_checking_account_number: string | null;
   /**
    * MetLife only, optional: the card the mortgage cuota is paid with (4 digits) —
    * `"paid_with_card_last4"` in `cfraser/metlife-fetch.json`. The receipt mail does not name the
@@ -84,9 +76,8 @@ export function loadBankConfig(bank: BankName): BankConfig {
   }
   const keychain_service = String(cfg.keychain_service ?? `nw-tracker-${bank}`).trim();
   assertKeychainServiceBelongsToBank(bank, keychain_service, file);
-  const usd_checking_account_number = readOptionalAccountNumber(cfg, "usd_checking_account_number", file);
   const paid_with_card_last4 = readOptionalCardLast4(cfg, file);
-  return { rut, email, keychain_service, loginAccount, usd_checking_account_number, paid_with_card_last4 };
+  return { rut, email, keychain_service, loginAccount, paid_with_card_last4 };
 }
 
 /** An optional card ending: absent → null; present → exactly four digits, else the file is wrong. */
@@ -154,17 +145,6 @@ export function metlifeReceiptCardLast4(): string {
     );
   }
   if (!/^\d{4}$/.test(value)) throw new Error(`${resolveBankConfigPath("metlife")} "paid_with_card_last4" must be the card's last four digits, got ${JSON.stringify(value)}.`);
-  return value;
-}
-
-/** An optional account-number field: absent → null; present → digits only, else the file is wrong. */
-function readOptionalAccountNumber(cfg: Partial<BankConfig>, key: "usd_checking_account_number", file: string): string | null {
-  const raw = cfg[key];
-  if (raw === undefined || raw === null || raw === "") return null;
-  const value = String(raw).trim();
-  if (!/^\d{4,}$/.test(value)) {
-    throw new Error(`${file} "${key}" must be the account number's digits only (leading zeros allowed), got ${JSON.stringify(value)}.`);
-  }
   return value;
 }
 

@@ -13,8 +13,6 @@
  */
 import path from "node:path";
 import { bankAccountMovementsKind, type ForeignAccountMovementsApplyDetails } from "nw-tracker-contracts";
-import { loadBankConfig } from "../config.js";
-import { log } from "../log.js";
 import { resolveCaptureDir } from "../paths.js";
 import { ingestClient } from "../serverApi.js";
 import { sendStaged } from "../stagedFiles.js";
@@ -42,20 +40,16 @@ async function main(): Promise<number> {
     return 0;
   }
   console.log(`=== Import checking USD movements${dryRun ? " (dry run)" : ""} ===`);
-  const config = loadBankConfig("santander");
-  if (!config.usd_checking_account_number) {
-    log("santander-fetch.json declares no usd_checking_account_number — nothing to decode against");
-    return 1;
-  }
   const archiveDir = path.join(capturesDir, "imported");
   const unexplained: string[] = [];
   const docs = dirs.map((dir) => {
     const capture = readUsdCapture(dir);
+    if (capture.accountNumber === null) throw new Error(`${dir}/meta.json does not state the account's number: remove the folder, the next session reads the account again`);
     return {
       dir,
       name: path.basename(dir),
       capture,
-      payload: bankAccountMovementsKind.payload.parse(santanderUsdMovementsPayload(capture, config.usd_checking_account_number!)),
+      payload: bankAccountMovementsKind.payload.parse(santanderUsdMovementsPayload(capture, capture.accountNumber)),
     };
   });
   if (dryRun) {

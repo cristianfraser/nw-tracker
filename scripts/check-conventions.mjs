@@ -405,7 +405,6 @@ const JSON_PARSE_HELPER = path.join(process.cwd(), "server", "contracts", "src",
  */
 const JSON_PARSE_PENDING = new Map([
   ["server/src/bcentralApi.ts", 1],
-  ["server/src/cards/documentAccount.ts", 1],
   ["server/src/equityBolsaSantiagoEod.ts", 1],
   ["server/src/equityYahooEod.ts", 1],
   ["server/src/fintualApiLib.ts", 2],

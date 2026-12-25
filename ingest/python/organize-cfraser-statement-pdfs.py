@@ -191,8 +191,7 @@ def write_inbox_manifest(path: Path | None, errors: list[str], unplaced: list[di
 # All of it is optional: a cartola says which account it is of, and an account not named here is filed
 # and imported too, its number in the file names (`account_name_suffix`).
 # Account ids are compared by their digits, so `0-000-00-00001-1` (as a cartola prints it) and
-# `000000000011` name the same account. Other keys are other readers' (the server maps the card feed's
-# contract numbers through `santander_80_account_to_card_last4`, `server/src/cards/documentAccount.ts`).
+# `000000000011` name the same account. Other keys are ignored.
 # Tests point NW_TRACKER_ORGANIZE_IDENTIFIERS at a synthetic copy.
 ORGANIZE_IDENTIFIERS_PATH = Path(
     os.environ.get("NW_TRACKER_ORGANIZE_IDENTIFIERS", str(CFRASER / "organize-identifiers.json"))

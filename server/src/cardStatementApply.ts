@@ -10,7 +10,7 @@ import { diffStatementAgainstLedger } from "./cardStatementCrossCheck.js";
 import { removedCardLineReport } from "./cards/removedCardLines.js";
 import { filterUnchangedStatements } from "./ccStatementFingerprint.js";
 import { padCcStatementDate, statementSourceOwnerForClose } from "./ccStatementJsonSource.js";
-import { cardAccountForIssuerNumber } from "./cards/documentAccount.js";
+import { cardAccountForIssuerNumber, learnCardContract } from "./cards/documentAccount.js";
 import { cardPrimaryStatementCurrency, requireCardCurrency } from "./cards/cardCurrencies.js";
 import {
   assertNoCardRoutingConflict,
@@ -141,6 +141,7 @@ function reviewStatement(accountId: number, statementDate: string, payload: Card
 }
 
 export function applyCardStatement(payload: CardIssuerStatementPayload): CardStatementApplyDetails {
+  if (payload.titular_last4) learnCardContract(payload.account, payload.titular_last4);
   return applyCardStatementToAccount(cardAccountForIssuerNumber(payload.account), payload);
 }
 

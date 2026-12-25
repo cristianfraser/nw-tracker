@@ -114,7 +114,7 @@ describe("replay: Santander dollar account capture", () => {
     const request = obj(capture.request);
     const payload = bankAccountMovementsKind.payload.parse(
       santanderUsdMovementsPayload(
-        { dir: "fixture", stamp: "fixture", request: { url: str(request.url), body: str(request.body) }, response: capture.response, fetchedAt: str(obj(capture.meta).fetchedAt) },
+        { dir: "fixture", stamp: "fixture", request: { url: str(request.url), body: str(request.body) }, response: capture.response, fetchedAt: str(obj(capture.meta).fetchedAt), accountNumber: null },
         str(capture.configured_account_number),
       ),
     );

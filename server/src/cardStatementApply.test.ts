@@ -1,12 +1,10 @@
 import { minorAmountSql } from "./moneySql.js";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cardIssuerStatementSchema, type CardIssuerStatementPayload, type CardStatementLine } from "nw-tracker-contracts";
 import { applyCardStatement } from "./cardStatementApply.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { db } from "./db.js";
+import { learnCardContract } from "./cards/documentAccount.js";
 import { toMinorIn } from "./displayUnits.js";
 import { openWebPasteSourcePdf } from "./ccOpenWebPasteRepair.js";
 
@@ -83,8 +81,6 @@ describe("card.statement line signs", () => {
 
 describe("applyCardStatement", () => {
   let accountId = 0;
-  let tmpDir = "";
-  const prevIdentifiers = process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS;
 
   function insertStatement(currency: "clp" | "usd", close: string, source: string): number {
     return Number(
@@ -112,10 +108,7 @@ describe("applyCardStatement", () => {
     // The previous facturación, which the written one inherits its card group and period start from.
     insertStatement("clp", "25/08/2026", "vitest card statement 2026-08-25.pdf");
     insertStatement("usd", "25/08/2026", "vitest card statement usd 2026-08-25.pdf");
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vitest-card-statement-"));
-    const identifiers = path.join(tmpDir, "organize-identifiers.json");
-    fs.writeFileSync(identifiers, JSON.stringify({ santander_80_account_to_card_last4: { [BANK_ACCOUNT]: LAST4 } }));
-    process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS = identifiers;
+    learnCardContract({ issuer: "santander", number: BANK_ACCOUNT }, LAST4);
   });
 
   afterEach(() => {
@@ -127,9 +120,6 @@ describe("applyCardStatement", () => {
     db.prepare(`DELETE FROM import_batches WHERE raw_text LIKE ?`).run(`%"account_id":${accountId},%`);
     db.prepare(`DELETE FROM credit_card_account_config WHERE account_id = ?`).run(accountId);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-    if (prevIdentifiers == null) delete process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS;
-    else process.env.NW_TRACKER_ORGANIZE_IDENTIFIERS = prevIdentifiers;
   });
 
   function linesOf(currency: "clp" | "usd"): { merchant: string; amount: number | null; currency: string }[] {

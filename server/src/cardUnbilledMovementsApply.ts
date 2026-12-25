@@ -265,8 +265,8 @@ export function applyCardUnbilledMovements(
       ),
     });
   }
-  // Validated before any write, recorded after the lines: the check compares it with the ledger
-  // this listing leaves behind.
+  // Read before any line is written, recorded after them: the check compares it with the ledger this
+  // listing leaves behind. Before the cards too: it teaches the contract each of them is named by.
   const bankCupo = bankCupoCaptureFromListing(payload.issuer_balances);
   const issuer = listingIssuer(payload);
 

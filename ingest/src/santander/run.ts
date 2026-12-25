@@ -430,7 +430,7 @@ async function runSantanderSession(opts: RunOptions): Promise<number> {
     // transactions call, verbatim, for a decoder to be written from. Report-only by design — the
     // function answers «USD account not reached: …» instead of throwing (a dead browser excepted).
     if (listingWanted("checking-usd-movements")) {
-      await step("checking USD movements", "checking-usd-movements", (page) => fetchCheckingUsdMovements(page, config, stamp));
+      await step("checking USD movements", "checking-usd-movements", (page) => fetchCheckingUsdMovements(page, recorder, stamp));
     }
 
     // A facturación's statement only exists after its close: skip the tabs until one is due.
