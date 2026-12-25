@@ -31,7 +31,7 @@ export const DEFAULT_PALETTE_RGB: Readonly<Record<string, string>> = {
   // What is still free to spend, on the liabilities chart.
   liabilities_ref_disponible: "94,234,212",
   liabilities_ref_disponible_total: "45,212,191",
-  // Orchid: 3:1 or more on the dark surface and on white.
+  // Orchid: 5:1 on the dark surface; on Win95's grey face it is drawn as its VGA purple.
   real_estate: "186,104,240",
   // Amber: the hub over brokerage and retirement, and the «invested» line.
   inversiones: "245,158,11",
@@ -156,7 +156,7 @@ export function paletteShadeRgb(baseRgb: string, n: number): string {
   if (lightness === undefined) throw new Error(`default palette: no lightness level ${index}`);
   const lean = base.h + side * (SHADE_HUE_STEP + SHADE_ROUND_HUE_STEP * round);
   const shade: Hsl = {
-    h: ((lean % 360) + 360) % 360,
+    h: ((lean + 360) % 360 + (lean < -360 ? 360 : 0)) % 360,
     // A white or a grey has no hue to keep, until its lightness levels run out.
     s: base.s === 0 && round === 0 ? 0 : Math.max(0.3, Math.min(1, base.s) * SHADE_ROUND_SATURATION ** round),
     l: lightness,

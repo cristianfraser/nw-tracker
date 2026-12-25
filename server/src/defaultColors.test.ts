@@ -162,7 +162,7 @@ describe("migration 479 on a database built before the palette", () => {
     expect(dbi.prepare(`SELECT color_rgb FROM portfolio_groups WHERE slug = 'cash_eqs'`).pluck().get()).toBeNull();
   });
 
-  it("gives siblings distinct shades of any colour a person picks, the same on every build", () => {
+  it("gives siblings shades of any colour a person picks, the same on every build", () => {
     for (const base of ["255,255,255", "128,128,128", "0,0,0", "0,0,91", "128,128,255", "255,240,200"]) {
       const build = () => {
         const dbi = installBuiltBeforeThePalette();
@@ -171,7 +171,13 @@ describe("migration 479 on a database built before the palette", () => {
         return Array.from({ length: 12 }, () => newAccount(dbi, "cash_eqs__dap"));
       };
       const colors = build();
-      expect(new Set(colors).size, base).toBe(colors.length);
+      const rgb = colors.map((c) => c.split(",").map(Number));
+      for (let i = 0; i < rgb.length; i++) {
+        for (let j = i + 1; j < rgb.length; j++) {
+          const apart = Math.hypot(...(rgb[i] ?? []).map((v, k) => v - (rgb[j]?.[k] ?? 0)));
+          expect(apart, `${base} ${colors[i]} ${colors[j]}`).toBeGreaterThan(12);
+        }
+      }
       expect(build(), base).toEqual(colors);
     }
   });
