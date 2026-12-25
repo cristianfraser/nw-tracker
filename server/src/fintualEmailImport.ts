@@ -50,7 +50,7 @@ import { brokerNotificationIsBookable, notificationChileYmd } from "./brokerNoti
 import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
 import { matchConversionsOnFile, matchDepositsOnFile, matchPartsOnFile, onFileAmbiguousReason, type OnFileVerdict } from "./brokerMoneyOnFile.js";
 import { requireAt } from "./requireAt.js";
-import { recordDepositMailClaim, transferDayOfLine } from "./brokerMailTransfers.js";
+import { recordDepositMailClaim, recordPromotedLine, retiroLineDays, transferDayOfLine } from "./brokerMailTransfers.js";
 import { depositLinesAmbiguousReason, matchDepositCheckingLines, promoteCheckingLineToDeposit, type DepositMailQuery } from "./brokerDepositCheckingLines.js";
 import { syntheticRetiroMovementIdForMessageId } from "./fintualSyntheticRetiros.js";
 import { brokerSymbolForFundName, NEW_STOCK_BUCKET_SLUG, newStockBucketSlug } from "./brokerInstruments.js";
@@ -438,7 +438,7 @@ function bookRetiros(planned: readonly FintualPlannedMovement[]): FintualPlanned
     if (match === "ambiguous") return manual("several unpaired checking credits, or another retiro of the same pesos, match — link it in /panel/mirror-pairs");
     if (match != null) {
       // The payment day is when the money moved; the credit's date may be the bank's next-workday posting.
-      return { ...booked, occurred_on: transferDayOfLine(match.occurred_on, q.paid_on), promote_movement_id: match.id };
+      return { ...booked, occurred_on: transferDayOfLine(match.occurred_on, q.paid_on), promote_movement_id: match.id, retiro_paid_on: q.paid_on };
     }
     // The bank caps a transfer, so a large retiro arrives as several credits of one day.
     const parts = findSplitBankCredits(q.account_id, q.amount, q.paid_on);
@@ -603,7 +603,7 @@ function markFintualDepositsOnFile(planned: readonly FintualPlannedMovement[]): 
 
 function depositQuery(p: FintualPlannedMovement): DepositMailQuery | null {
   if (p.checking_line == null || !isOpen(p)) return null;
-  return { broker: "fintual", message_id: p.source.message_id, occurred_on: p.checking_line.occurred_on, amount: p.amount, checking_account_ids: p.checking_line.account_ids, window_end: p.checking_line.window_end };
+  return { broker: "fintual", message_id: p.source.message_id, occurred_on: p.checking_line.occurred_on, amount: p.amount, checking_account_ids: p.checking_line.account_ids, window_end: p.checking_line.window_end, arrived_in: p.to_account_id ?? p.create_goal_account?.name ?? "" };
 }
 
 /**
@@ -785,6 +785,8 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
           checking_account_id: fromAccountId,
           broker_account_id: toAccountId,
           occurred_on: p.occurred_on,
+          mail_day: p.checking_line.occurred_on,
+          window_end: p.checking_line.window_end,
           units_delta: p.units_delta,
         });
         movement_ids[index] = p.promote_movement_id;
@@ -795,6 +797,8 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
         continue;
       }
       if (p.promote_movement_id != null) {
+        if (p.retiro_paid_on == null) throw new Error(`retiro ${p.source.message_id}: promoted with no payment day`);
+        recordPromotedLine(p.promote_movement_id, { account_id: toAccountId, broker: "fintual", mail_day: p.retiro_paid_on, ...retiroLineDays(p.retiro_paid_on) });
         promoteBankCreditToTransfer(
           p.promote_movement_id,
           fromAccountId,

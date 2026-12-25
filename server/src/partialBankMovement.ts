@@ -10,3 +10,10 @@ export type PartialBankMovement = {
   amount_clp: number;
   document_no: string;
 };
+
+/** The note a daily-listing row is stored with, its key. */
+export function partialMovementNote(mv: PartialBankMovement): string {
+  const desc = mv.description.replace(/\|/g, "/").slice(0, 120);
+  const doc = mv.document_no ? `|doc:${mv.document_no}` : "";
+  return `import:cartola-partial|${mv.occurred_on}|${mv.amount_clp}|${desc}${doc}`;
+}

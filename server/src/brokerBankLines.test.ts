@@ -195,6 +195,15 @@ describe.each(Object.entries(BANK))("a broker's mail and two bank lines that fit
     const early = ORDERS.map((o) => run(o, "racional", [deposit("2097-03-15")], () => importLines([{ day: "2097-03-12", description: "Transf. enviada", amount: -AMOUNT }])));
     expect(early[0]!.rows).toEqual(early[1]!.rows);
     expect(early[1]!.rows.map((r) => [r.day, r.t !== 0])).toEqual([["2097-03-12", true]]);
+    // Every day around each window, its edges included.
+    for (const [broker, mail, sign] of [["racional", deposit("2097-03-20"), -1], ["fintual", retiro("2097-03-20"), 1]] as const) {
+      const booked = Array.from({ length: 16 }, (_, i) => `2097-03-${13 + i}`).filter((day) => {
+        const [mailFirst, bankFirst] = ORDERS.map((o) => run(o, broker, [mail], () => byListing([{ day, description: "Transf. Internet a otro Bancos", amount: sign * AMOUNT }])));
+        expect(mailFirst!.rows, `${broker} ${day}`).toEqual(bankFirst!.rows);
+        return bankFirst!.rows.length === 1;
+      });
+      expect([booked[0], booked.includes("2097-03-28")], broker).toEqual([broker === "racional" ? "2097-03-15" : "2097-03-20", false]);
+    }
   });
 
   it("ends the pending mail once the person enters its deposit and pairs it with a line", () => {
@@ -237,6 +246,57 @@ describe.each(Object.entries(BANK))("a broker's mail and two bank lines that fit
     );
     expect(bankFirst!.rows).toEqual(mailFirst!.rows);
     expect(bankFirst!.rows.every((r) => r.t !== 0)).toBe(true);
+  });
+});
+
+/** Every order of `items`. */
+function orders<T>(items: readonly T[]): T[][] {
+  return items.length === 0 ? [[]] : items.flatMap((x, i) => orders([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => [x, ...rest]));
+}
+
+describe("a broker's mail and two lines that fit it, listed by two documents", () => {
+  const A = "2097-03-12";
+  const B = "2097-03-14";
+  const texts = {
+    neither: ["Transf. Internet a otro Bancos", "Traspaso a Cuenta de Otro Banco"],
+    both: ["RUT Transf a cuenta", "RUT Transf a cuenta"],
+    "the first": ["RUT Transf a cuenta", "Traspaso a Cuenta de Otro Banco"],
+    "the second": ["Transf. Internet a otro Bancos", "RUT Transf a cuenta"],
+  };
+  const cases = Object.entries(texts).flatMap(([which, two]) => [true, false].map((again) => ({ which, two, again })));
+  const kinds = [
+    { broker: "racional", mail: () => deposit(A), sign: -1 },
+    { broker: "fintual", mail: () => retiro(A), sign: 1 },
+  ] as const;
+
+  it.each(cases)("leaves one ledger in every order: $which prints the broker, the second document lists the first's line again: $again", ({ which, two, again }) => {
+    for (const { broker, mail, sign } of kinds) {
+      const line = (day: string, text: string): Line => ({ day, description: text.replace("RUT", rutOf(broker)), amount: sign * AMOUNT });
+      const [a, b] = [line(A, two[0]!), line(B, two[1]!)];
+      const steps = {
+        mail: () => void applyBrokerNotifications({ broker, notifications: [mail()] }),
+        first: () => byListing([a]),
+        second: () => byListing(again ? [a, b] : [b]),
+      };
+      const run = (order: (keyof typeof steps)[]) =>
+        rolledBack(() => {
+          const goal = fintualGoal();
+          for (const step of order) steps[step]();
+          // The next run sends every mail again.
+          steps.mail();
+          const rows = ledger().map((r) => ({ ...r, f: r.f === goal ? "goal" : r.f, t: r.t === 0 ? 0 : r.t === checkingAccountId() ? "checking" : "broker" }));
+          const plain = db
+            .prepare(`SELECT m.occurred_on AS day, e.stated_description AS d FROM movements m JOIN flow_evidence e ON e.source_table = 'movements' AND e.source_row_id = m.id WHERE m.account_id = ? AND m.occurred_on LIKE '2097-03-%' ORDER BY 1`)
+            .all(checkingAccountId());
+          for (const step of ["first", "second", "mail"] as const) steps[step]();
+          expect(ledger()).toHaveLength(rows.length);
+          return { rows, plain };
+        });
+      const bankFirst = run(["first", "second", "mail"]);
+      expect(bankFirst.rows, broker).toHaveLength(2);
+      expect(bankFirst.plain, broker).toHaveLength(which.startsWith("the") ? 1 : 2);
+      for (const order of orders(["mail", "first", "second"] as const)) expect(run(order), `${broker}: ${order.join(", ")}`).toEqual(bankFirst);
+    }
   });
 });
 

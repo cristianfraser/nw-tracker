@@ -4,6 +4,8 @@ import { assignTransferLegs, type AssignableBankLine, type OpenMailTransfer } fr
 
 const line = (key: number, day: string, more: Partial<AssignableBankLine> = {}): AssignableBankLine => ({
   key,
+  description: "",
+  document_no: "",
   bank_day: day,
   stored_day: day,
   signed_coins: 500,
@@ -39,7 +41,27 @@ describe("assignTransferLegs", () => {
     const filed = { id: 5, posted_on: "2097-03-31", occurred_on: "2097-03-28", signed_coins: 500, stated_day: false, broker: null };
     const r = assignTransferLegs([line(1, "2097-03-31"), line(2, "2097-04-01")], [filed], [retiro(9, "2097-03-31")]);
     expect([...r.leg_of]).toEqual([[1, 5], [2, 9]]);
-    expect([...r.listed_mail_transfers]).toEqual([[9, "2097-04-01"]]);
+    expect([...r.listed_mail_transfers].map(([id, l]) => [id, l.stored_day])).toEqual([[9, "2097-04-01"]]);
+  });
+
+  it("judges a mail's transfer that has its line again only when a new line fits it", () => {
+    const has = (id: number, day: string) => ({ ...retiro(id, "2097-03-31"), line: { bank_day: day, stored_day: day, printed: null } });
+    const leg = (id: number, day: string) => ({ id, posted_on: null, occurred_on: day, signed_coins: 500, stated_day: false, broker: null });
+    const again = assignTransferLegs([line(1, "2097-03-31")], [leg(9, "2097-03-31")], [], [has(9, "2097-03-31")]);
+    expect([[...again.leg_of], again.withdrawn]).toEqual([[[1, 9]], []]);
+    // The other line prints another broker, or is a bank charge: neither can be its money.
+    for (const more of [{ printed: "racional" as const }, { no_mail_transfer: true }, { signed_coins: 501 }]) {
+      expect(assignTransferLegs([line(2, "2097-04-01", more)], [leg(9, "2097-03-31")], [], [has(9, "2097-03-31")]).withdrawn).toEqual([]);
+    }
+    // Listed by itself, the new line is never taken for the transfer's own; the line it had is not in the document and gets its row back.
+    const other = assignTransferLegs([line(2, "2097-04-01", { window_start: "2097-03-31" })], [leg(9, "2097-03-31")], [], [has(9, "2097-03-31")]);
+    expect([other.leg_of.size, other.withdrawn, other.restored]).toEqual([0, [9], [9]]);
+  });
+
+  it("gives a mail's second transfer its own line and leaves the first with its own", () => {
+    const first = { ...retiro(8, "2097-03-31"), line: { bank_day: "2097-03-31", stored_day: "2097-03-31", printed: null } };
+    const r = assignTransferLegs([line(0, "2097-04-01")], [], [retiro(9, "2097-04-01")], [first]);
+    expect([[...r.leg_of], r.withdrawn]).toEqual([[[0, 9]], []]);
   });
 
   it("offers no bank charge and no line that has its own row to a mail's transfer", () => {

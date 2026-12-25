@@ -11,7 +11,7 @@ import { MOVEMENT_CLP_LEG_SQL } from "./movementAmounts.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPostings.js";
 import { listTransferNoticeCandidates } from "./transferNoticeMovements.js";
 import { brokerPrintedIn } from "./brokerBankLines.js";
-import { openMailTransfers } from "./brokerMailTransfers.js";
+import { matchedMailTransfers, openMailTransfers } from "./brokerMailTransfers.js";
 import { loadTransferLegs, postingWindowStartOf } from "./checkingTransferLegReconcile.js";
 import { priorChileBankDayYmd } from "./marketHolidays.js";
 import { flowArrival } from "./flows/flowFirstSeen.js";
@@ -116,7 +116,8 @@ export function loadCheckingCartolaPlanInput(
     rows: fileRows,
     transfer_legs: loadTransferLegs(accountId, dbHandle).filter((l) => !isOpen.has(l.id)),
     open_mail_transfers: open,
-    lines_elsewhere: linesElsewhere.map((mv) => ({ occurred_on: mv.occurred_on, amount_clp: mv.amount_clp, description: mv.description, printed_broker: brokerPrintedIn(mv.description) })),
+    matched_mail_transfers: matchedMailTransfers(accountId, dbHandle),
+    lines_elsewhere: linesElsewhere.map((mv) => ({ occurred_on: mv.occurred_on, amount_clp: mv.amount_clp, description: mv.description, document_no: mv.document_no, printed_broker: brokerPrintedIn(mv.description) })),
     mail_notices: listTransferNoticeCandidates(accountId, dbHandle),
     window_start: windowStart,
     stated_day_window_start: statedDayWindowStart,

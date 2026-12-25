@@ -10,7 +10,7 @@ import { dailyListingFacts, recordBankListingFacts } from "./movementListingFact
 import { normalizeForPartialMatch, partialDescriptionsMatch, partialMovementSupersededByCartola } from "./checkingCartolaPartialReconcile.js";
 import { claimTransferLegForBankRow, loadTransferLegs, postingWindowStartOf } from "./checkingTransferLegReconcile.js";
 import { priorChileBankDayYmd } from "./marketHolidays.js";
-import { applyMailTransferVerdicts, openMailTransfers } from "./brokerMailTransfers.js";
+import { applyMailTransferVerdicts, matchedMailTransfers, openMailTransfers } from "./brokerMailTransfers.js";
 import { assignTransferLegs } from "./transferLegAssignment.js";
 import { confirmSyntheticRetiroForTransferLeg } from "./fintualSyntheticRetiros.js";
 import { confirmSyntheticCcPaymentForTransferLeg } from "./santanderSyntheticCcPayments.js";
@@ -23,15 +23,9 @@ import {
   findTransferNoticeMovementForBankRow,
 } from "./transferNoticeMovements.js";
 
-import type { PartialBankMovement } from "./partialBankMovement.js";
+import { partialMovementNote, type PartialBankMovement } from "./partialBankMovement.js";
 
-export type { PartialBankMovement } from "./partialBankMovement.js";
-
-export function partialMovementNote(mv: PartialBankMovement): string {
-  const desc = mv.description.replace(/\|/g, "/").slice(0, 120);
-  const doc = mv.document_no ? `|doc:${mv.document_no}` : "";
-  return `import:cartola-partial|${mv.occurred_on}|${mv.amount_clp}|${desc}${doc}`;
-}
+export { partialMovementNote, type PartialBankMovement } from "./partialBankMovement.js";
 
 const noteRows = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND note = ? ORDER BY id`);
 
@@ -182,6 +176,8 @@ function importPartialMovements(
           : [
               {
                 key: i,
+                description: mv.description,
+                document_no: mv.document_no,
                 bank_day: mv.occurred_on,
                 stored_day: partialRowOccurredOn(mv.occurred_on, fetchDay),
                 signed_coins: mv.amount_clp,
@@ -193,7 +189,8 @@ function importPartialMovements(
             ]
       ),
       loadTransferLegs(accountId).filter((l) => !isOpen.has(l.id)),
-      open
+      open,
+      matchedMailTransfers(accountId)
     );
     applyMailTransferVerdicts(accountId, assigned);
     for (const [i, mv] of movements.entries()) {

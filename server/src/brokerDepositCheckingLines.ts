@@ -26,7 +26,7 @@
 import { daysBetweenIso } from "nw-tracker-contracts";
 import type { BrokerSlug } from "./brokerSlug.js";
 import { brokerPrintedOn, lineMayBeOf } from "./brokerBankLines.js";
-import { recordDepositMailClaim, transferDayOfLine } from "./brokerMailTransfers.js";
+import { depositLineDays, recordDepositMailClaim, recordPromotedLine, transferDayOfLine } from "./brokerMailTransfers.js";
 import { db } from "./db.js";
 import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
 import { brokerLineVerdicts } from "./matching/brokerLineVerdicts.js";
@@ -45,6 +45,8 @@ export type DepositMailQuery = {
   checking_account_ids: readonly number[];
   /** The last day a line dated after the mail may be this deposit. */
   window_end: string;
+  /** Where the pesos arrived: two deposits into one account are interchangeable, two into different ones are not. */
+  arrived_in: string | number;
 };
 
 export type DepositCheckingLineVerdict =
@@ -100,7 +102,7 @@ export function matchDepositCheckingLines(queries: readonly (DepositMailQuery | 
         .map(({ line, printed }) => ({ named: printed != null, id: line.id, distance: Math.abs(daysBetweenIso(q.occurred_on, line.occurred_on)), day: line.occurred_on, account_id }))
     );
   });
-  const lines = brokerLineVerdicts(candidates, (i) => queries[i]?.broker ?? "");
+  const lines = brokerLineVerdicts(candidates, (i) => queries[i]?.arrived_in ?? "");
   for (const [i, verdict] of lines.entries()) {
     const q = queries[i];
     if (q == null || verdict == null) continue;
@@ -128,12 +130,16 @@ export function promoteCheckingLineToDeposit(p: {
   /** Where the pesos arrived: the broker's peso balance, or the goal a deposit went straight to. */
   broker_account_id: number;
   occurred_on: string;
+  /** The mail's day and the last day its line may have (`DepositMailQuery`). */
+  mail_day: string;
+  window_end: string;
   /** The cuotas the deposit bought, when it went straight to a goal. */
   units_delta?: string | null;
 }): void {
   const before = db.prepare(`SELECT note FROM movements WHERE id = ?`).get(p.movement_id) as { note: string | null } | undefined;
   if (before == null) throw new Error(`deposit mail ${p.message_id}: checking line ${p.movement_id} is gone`);
   const bankDay = bankPostedOn(p.movement_id, p.checking_account_id);
+  recordPromotedLine(p.movement_id, { account_id: p.checking_account_id, broker: p.broker, mail_day: p.mail_day, ...depositLineDays(p.mail_day, p.window_end) });
   const promoted = promoteSingleLegToTransfer(p.movement_id, {
     fromAccountId: p.checking_account_id,
     toAccountId: p.broker_account_id,

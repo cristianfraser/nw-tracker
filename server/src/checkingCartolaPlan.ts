@@ -40,7 +40,7 @@ import { checkingMovementContentMatches, normalizeForPartialMatch } from "./chec
 import type { BrokerSlug } from "./brokerSlug.js";
 import { isCheckingBankChargeDescription } from "./checkingBankCharges.js";
 import type { TransferLegCandidate } from "./checkingTransferLegReconcile.js";
-import { assignTransferLegs, type AssignableBankLine, type MailTransferVerdicts, type OpenMailTransfer } from "./transferLegAssignment.js";
+import { assignTransferLegs, type AssignableBankLine, type MailTransferVerdicts, type MatchedMailTransfer, type OpenMailTransfer } from "./transferLegAssignment.js";
 import { pickTransferNoticeMovementForBankRow, type TransferNoticeCandidate } from "./transferNoticeMovements.js";
 import type { FlowArrival } from "./flows/flowFirstSeen.js";
 import { compareArrival } from "./flows/flowFirstSeen.js";
@@ -94,8 +94,10 @@ export type CheckingCartolaPlanInput = {
   transfer_legs: TransferLegCandidate[];
   /** The transfers a broker's mail wrote that no bank document lists yet (not among `transfer_legs`). */
   open_mail_transfers: OpenMailTransfer[];
+  /** The ones that have their line and may still be judged again (among `transfer_legs`). */
+  matched_mail_transfers: MatchedMailTransfer[];
   /** The movements of the other months the same import brings: they may be those transfers' lines too. */
-  lines_elsewhere: Pick<CheckingCartolaMovement, "occurred_on" | "amount_clp" | "description" | "printed_broker">[];
+  lines_elsewhere: Pick<CheckingCartolaMovement, "occurred_on" | "amount_clp" | "description" | "document_no" | "printed_broker">[];
   mail_notices: TransferNoticeCandidate[];
   /** `priorChileBankDayYmd(day) ?? day`, for each movement day. */
   window_start: Record<string, string>;
@@ -141,7 +143,7 @@ export function planCheckingCartola(input: CheckingCartolaPlanInput): CheckingCa
   const plan: CheckingCartolaPlan = {
     keep: [],
     confirm: [],
-    mail_transfers: { listed_mail_transfers: new Map(), withdrawn: [] },
+    mail_transfers: { listed_mail_transfers: new Map(), withdrawn: [], restored: [] },
     insert: [],
     fold: [],
     remove: [],
@@ -237,6 +239,8 @@ export function planCheckingCartola(input: CheckingCartolaPlanInput): CheckingCa
   );
   const bankLine = (mv: CheckingCartolaPlanInput["lines_elsewhere"][number], key: number): AssignableBankLine => ({
     key,
+    description: mv.description,
+    document_no: String(mv.document_no ?? "").trim(),
     bank_day: mv.occurred_on,
     stored_day: mv.occurred_on,
     signed_coins: mv.amount_clp,
@@ -256,9 +260,10 @@ export function planCheckingCartola(input: CheckingCartolaPlanInput): CheckingCa
       ...input.lines_elsewhere.map((mv, i) => ({ ...bankLine(mv, input.movements.length + i), elsewhere: true })),
     ],
     input.transfer_legs,
-    input.open_mail_transfers
+    input.open_mail_transfers,
+    input.matched_mail_transfers
   );
-  plan.mail_transfers = { listed_mail_transfers: assigned.listed_mail_transfers, withdrawn: assigned.withdrawn };
+  plan.mail_transfers = { listed_mail_transfers: assigned.listed_mail_transfers, withdrawn: assigned.withdrawn, restored: assigned.restored };
   for (const mv of input.movements) {
     const onFile = rowOf.get(mv.index);
     if (onFile) {

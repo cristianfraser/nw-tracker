@@ -22,6 +22,8 @@ export type FintualPlannedMovement = {
   promote_split?: SplitCredit[];
   /** A retiro nothing on file stands for, before it is held to the bank's credits. */
   awaits_credit?: boolean;
+  /** The payment day its mail states, when the retiro takes its credit's day. */
+  retiro_paid_on?: string;
   /**
    * Transfer written from the mail alone — the checking credit is not in the ledger yet (the
    * daily xlsx only arrives with the nightly bank session). Recorded in

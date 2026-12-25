@@ -411,7 +411,7 @@ export const UNLOGGED_TABLES: readonly string[] = [
   // Which card a bank's contract number is of: read only while a card document is imported.
   "card_contracts",
   // Which mail a deposit's transfer stands for: written with the movement it names, in the same apply (logged).
-  "broker_deposit_mail_claims",
+  "broker_deposit_mail_claims", "broker_transfer_lines",
   // Who a bank row prints, and the brokers' printed identities: read only while an import matches lines to transfers.
   "bank_row_counterparts", "broker_bank_identities",
   "app_messages", "bank_account_balance_checks", "bank_listing_reads", "card_payment_receipt_claims", "source_switches", "rate_row_sources", "broker_list_compares", "broker_mail_unclassified", "condition_answers", "condition_findings", "condition_fix_facts", "condition_fix_movements", "condition_fix_reviews", "condition_triage_attempts", "triage_fix_patterns", "bank_account_balance_snapshots", "broker_balance_reads", "broker_catalog_assets", "broker_holding_reads", "issuer_situs_overrides", "sec_issuers", "sec_tickers",

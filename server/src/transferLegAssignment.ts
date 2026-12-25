@@ -9,6 +9,10 @@
  *     `withdrawn`, which leaves the ledger the bank's document would have found without the mail;
  *  3. any other transfer inside the posting window.
  *
+ * A mail's transfer that has its line is judged again in 2, with that line, when a new line fits it and the
+ * bank's documents did not answer for all its days yet: one that would no longer be that line is `withdrawn`
+ * too, as the ledger may not depend on which of the two lines was listed first.
+ *
  * In 1 and 3 the lines that print a broker choose first, among that broker's transfers (`brokerBankLines.ts`).
  */
 import { daysBetweenIso } from "nw-tracker-contracts/formats/dates";
@@ -32,8 +36,13 @@ export type OpenMailTransfer = {
   other_account_id: number;
 };
 
+/** A mail's transfer that has its line, while another may still fit it (`broker_transfer_lines`). */
+export type MatchedMailTransfer = OpenMailTransfer & { line: { bank_day: string; stored_day: string; printed: BrokerSlug | null } };
+
 export type AssignableBankLine = {
   key: number;
+  description: string;
+  document_no: string;
   /** The bank's day. */
   bank_day: string;
   /** The day the line would be stored on: a listing read before the bank's day stores the read's. */
@@ -50,10 +59,12 @@ export type AssignableBankLine = {
 
 /** What the lines decide of the open mail-written transfers (`applyMailTransferVerdicts`). */
 export type MailTransferVerdicts = {
-  /** The ones that found their line, with the line's stored day. */
-  listed_mail_transfers: Map<number, string>;
-  /** The ones left to a person: several lines, or another transfer, may be theirs. */
+  /** The ones that found their line. */
+  listed_mail_transfers: Map<number, AssignableBankLine>;
+  /** The ones whose mail decides again: several lines, or another transfer, may be theirs. */
   withdrawn: number[];
+  /** Of the withdrawn, the ones that had a line this document does not list: it gets its row back. */
+  restored: number[];
 };
 
 export type TransferLegAssignment = MailTransferVerdicts & {
@@ -64,9 +75,11 @@ export type TransferLegAssignment = MailTransferVerdicts & {
 export function assignTransferLegs(
   lines: readonly AssignableBankLine[],
   storedLegs: readonly TransferLegCandidate[],
-  open: readonly OpenMailTransfer[]
+  open: readonly OpenMailTransfer[],
+  /** Among `storedLegs` too. */
+  matched: readonly MatchedMailTransfer[] = []
 ): TransferLegAssignment {
-  const out: TransferLegAssignment = { leg_of: new Map(), listed_mail_transfers: new Map(), withdrawn: [] };
+  const out: TransferLegAssignment = { leg_of: new Map(), listed_mail_transfers: new Map(), withdrawn: [], restored: [] };
   const legs = storedLegs.map((l) => ({ ...l }));
   const consumed = new Set<number>();
   const settled = new Set<number>();
@@ -89,19 +102,43 @@ export function assignTransferLegs(
   claimBrokerFirst(lines, (line) => legs.filter((l) => (l.posted_on ?? (l.stated_day ? null : l.occurred_on)) === line.bank_day));
 
   const free = lines.filter((l) => !settled.has(l.key) && l.no_mail_transfer !== true);
+  type Fitting = Pick<AssignableBankLine, "key" | "signed_coins" | "stored_day" | "printed">;
+  const fits = (l: Fitting, t: OpenMailTransfer) =>
+    l.signed_coins === t.signed_coins && l.stored_day >= t.first_day && l.stored_day <= t.last_day && lineMayBeOf(l.printed, t.broker);
+  // The matched transfers count only when a new line may be one's: with none, nothing about them changed.
+  const judged = matched.some((t) => free.some((l) => fits(l, t))) ? matched : [];
+  /** Their lines, under keys no line of the document has; the document's own reading of one goes first. */
+  const listedLineOf = (id: number) => lines.find((l) => out.leg_of.get(l.key) === id);
+  const own = judged.map((t, i): Fitting => ({ key: -1 - i, signed_coins: t.signed_coins, stored_day: t.line.stored_day, printed: (listedLineOf(t.id) ?? t.line).printed }));
+  const transfers = [...open, ...judged];
   const verdicts = brokerLineVerdicts(
-    open.map((t) =>
-      free
-        .filter((l) => l.signed_coins === t.signed_coins && l.stored_day >= t.first_day && l.stored_day <= t.last_day && lineMayBeOf(l.printed, t.broker))
+    transfers.map((t) =>
+      [...free, ...own]
+        .filter((l) => (l.key < 0 && transfers[open.length - 1 - l.key] === t) || fits(l, t))
         .map((l) => ({ id: l.key, distance: Math.abs(daysBetweenIso(t.mail_day, l.stored_day)), named: l.printed != null }))
     ),
-    (i) => open[i]?.other_account_id ?? -1
+    (i) => transfers[i]?.other_account_id ?? -1
   );
+  for (const [i, t] of judged.entries()) {
+    const verdict = verdicts[open.length + i];
+    // Between two mails' lines either way round is the same ledger.
+    if (verdict != null && "line" in verdict && verdict.line < 0) continue;
+    out.withdrawn.push(t.id);
+    const listed = listedLineOf(t.id);
+    if (listed == null) {
+      out.restored.push(t.id);
+      continue;
+    }
+    out.leg_of.delete(listed.key);
+    settled.delete(listed.key);
+  }
+  for (const t of matched) consumed.add(t.id);
   const lineOf = new Map(free.map((l) => [l.key, l]));
   for (const [i, t] of open.entries()) {
     const verdict = verdicts[i];
     if (verdict == null) continue;
-    if ("ambiguous" in verdict) {
+    // A line another mail's transfer has: that one is withdrawn, and their mails decide between them.
+    if ("ambiguous" in verdict || verdict.line < 0) {
       out.withdrawn.push(t.id);
       continue;
     }
@@ -110,7 +147,7 @@ export function assignTransferLegs(
     if (line == null) throw new Error(`mail-written transfer ${t.id}: matched to line ${verdict.line}, which was not offered`);
     if (line.elsewhere) continue;
     out.leg_of.set(line.key, t.id);
-    out.listed_mail_transfers.set(t.id, line.stored_day);
+    out.listed_mail_transfers.set(t.id, line);
   }
 
   claimBrokerFirst(lines.filter((l) => l.elsewhere !== true), () => legs);
