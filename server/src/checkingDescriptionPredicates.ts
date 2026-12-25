@@ -104,11 +104,12 @@ export function checkingWithdrawalMayAutoMatchDeposit(description: string): bool
 
 /**
  * Whether the bank prints a line as a transfer, by the whole text it printed: never cash, a purchase, a fee
- * («Comisión Transf…»), a card's or credit line's payment, or a text no rule knows.
+ * («Comisión Transf…»), a card's or credit line's payment, money a bank gave back, or a text no rule knows.
+ * Starting with the word is not enough: «Traspaso a Línea de Crédito» and «TEF Comisión» do.
  */
 export function bankPrintsTransfer(description: string): boolean {
   const d = description.trim();
-  if (bankDescriptionPattern("cc_payment").test(d)) return false;
+  if (bankDescriptionPattern("cc_payment").test(d) || bankDescriptionPattern("transfer_of_another_kind").test(d)) return false;
   return bankDescriptionPattern("transfer").test(d) || printedCounterpart(d) != null;
 }
 

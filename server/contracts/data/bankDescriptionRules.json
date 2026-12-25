@@ -19,7 +19,8 @@
     "dap_abonado": "\\bDAP\\s+(\\d+)\\s+ABONADO\\b",
     "cobro_vvista_dap": "\\bCOBRO\\s+VVISTA\\s+(\\d+)",
     "long_numeric_cargo_ref": "^\\d{10,}$",
-    "transfer": "^(?:\\d{8,}[\\dk]?\\s+)?(?:(?:ABONO|CARGO)\\s+(?:POR\\s+)?)?(?:TRANSF(?:ERENCIAS?)?|TRASPASO|TEF)\\b"
+    "transfer": "^(?:\\d{8,}[\\dk]?\\s+)?(?:(?:ABONO|CARGO)\\s+(?:POR\\s+)?)?(?:TRANSF(?:ERENCIAS?)?|TRASPASO|TEF)\\b",
+    "transfer_of_another_kind": "\\bL[IÍ]NEA\\b|\\bTARJETA\\b|\\bT\\.?\\s*CR[EÉ]DITO|\\bCOMPRAS?\\b|\\bCOMISI[OÓ]N|\\bDEVUELT|\\bDEVOLUCI|\\bRECHAZ|\\bREVERS"
   },
   "unions": {
     "own_traspaso_outflow": [

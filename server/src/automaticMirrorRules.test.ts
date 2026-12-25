@@ -250,7 +250,9 @@ describe("a line that names the other account", () => {
 
   it("a credit whose mail names the account by its number pairs with a transfer out of it, never with cash or a purchase", () => {
     expect(ownerCredit(TO_OTHER_BANK, 2, true)).toEqual({ made: 1, offered: 0 });
-    for (const debit of [CASH, "COMPRA SUPERMERCADO", "Comisión Transf. a otro Banco"]) expect(ownerCredit(debit, 1, true), debit).toEqual({ made: 0, offered: 1 });
+    for (const debit of [
+      CASH, "COMPRA SUPERMERCADO", "Comisión Transf. a otro Banco", "Traspaso a Línea de Crédito", "Traspaso a Tarjeta Crédito", "Transferencia Compra Webpay", "TEF Comisión", "Transf. devuelta",
+    ]) expect(ownerCredit(debit, 1, true), debit).toEqual({ made: 0, offered: 1 });
   });
 
   it("a mail that sits on a cash withdrawal proves nothing", world((w) => {
