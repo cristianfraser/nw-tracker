@@ -12,6 +12,10 @@ export const mirrorPairsRequestSchema = z.object({
 });
 export type MirrorPairsRequest = z.input<typeof mirrorPairsRequestSchema>;
 
+/** `POST /api/movement-mirrors/undo-automatic`: a transfer the app made by itself. */
+export const undoAutomaticMirrorRequestSchema = z.object({ transfer_movement_id: rowIdSchema });
+export type UndoAutomaticMirrorRequest = z.input<typeof undoAutomaticMirrorRequestSchema>;
+
 /** `POST /api/movement-mirrors/convert-cc-payments`: each checking debit and the card evidence it pays. */
 export const ccPaymentMirrorsRequestSchema = z.object({
   pairs: z

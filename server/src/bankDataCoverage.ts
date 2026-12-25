@@ -65,6 +65,14 @@ export function bankDocumentsSettledThrough(accountId: number, dbHandle: Databas
 }
 
 /**
+ * Whether one of the account's bank documents settles `day`: it lists every movement of that day, and no
+ * more can come. A listing's own read day is not settled.
+ */
+export function bankDocumentsSettleDay(accountId: number, day: string, dbHandle: Database = db): boolean {
+  return documentSpans(accountId, dbHandle).some((s) => s.first <= day && day <= s.settledThrough);
+}
+
+/**
  * Whether the account's bank documents together answer for every day from `from` through `to`, a
  * listing's read day included.
  */

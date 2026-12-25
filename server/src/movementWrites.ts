@@ -186,7 +186,7 @@ export function insertBankPesoMovement(
  * one cannot be deleted), a payslip's advance paid by that row (a kept row naming it already keeps
  * its own), and a broker withdrawal booked onto the row (`incoming_wire_bookings`, whose transfer the
  * dollar cost lots require; its fee row is another movement) or the pending arrival the row landed
- * (`pending_arrivals.landed_movement_id`). Everything on the flow follows through
+ * (`pending_arrivals.landed_movement_id`), and the mirror pairs a person refused with it. Everything on the flow follows through
  * adoption.
  */
 export function repointMovementReferences(fromId: number, toId: number, dbHandle: Database = db): void {
@@ -196,6 +196,11 @@ export function repointMovementReferences(fromId: number, toId: number, dbHandle
   dbHandle.prepare(`DELETE FROM payslip_advances WHERE movement_id = ?`).run(fromId);
   dbHandle.prepare(`UPDATE incoming_wire_bookings SET transfer_movement_id = ? WHERE transfer_movement_id = ?`).run(toId, fromId);
   dbHandle.prepare(`UPDATE pending_arrivals SET landed_movement_id = ? WHERE landed_movement_id = ?`).run(toId, fromId);
+  // A refused pair stays refused on the kept row: lost, an import could make it again (ownTraspasoSettle.ts).
+  // A transfer is no leg of a pair, so nothing moves to one.
+  if (dbHandle.prepare(`SELECT 1 FROM movements WHERE id = ? AND account_id IS NOT NULL`).get(toId) == null) return;
+  dbHandle.prepare(`UPDATE OR IGNORE movement_mirror_pair_rejections SET out_movement_id = ? WHERE out_movement_id = ?`).run(toId, fromId);
+  dbHandle.prepare(`UPDATE OR IGNORE movement_mirror_pair_rejections SET in_movement_id = ? WHERE in_movement_id = ?`).run(toId, fromId);
 }
 
 /**
@@ -243,8 +248,7 @@ function repointTaxSettlements(fromId: number, toId: number, dbHandle: Database)
 
 /**
  * Records outside the flows that name a movement by id and go with it (a cascade) or block its
- * delete, beyond what {@link repointMovementReferences} moves and the row's own bank posting and
- * mirror-pair refusals: a superseding row's import reports them. They stay: a loan payment, a
+ * delete, beyond what {@link repointMovementReferences} moves and the row's own bank posting: a superseding row's import reports them. They stay: a loan payment, a
  * pension period, an event time and a dividend detail name rows of a loan, pension or broker
  * account, never a checking row a cartola folds; a transfer notice pairing decides its row's
  * evidence kind (`mail_notice`), and the kept row carries its own pairing; a booked withdrawal's fee

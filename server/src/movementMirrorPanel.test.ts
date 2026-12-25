@@ -25,6 +25,8 @@ function pair(outId: number, from: number, to: number, confidence: "high" | "amb
     month_precision: false,
     month_straddle: false,
     linked: false,
+    own_traspaso: false,
+    bank_prints_apart: false,
     out_candidate_count: 1,
     in_candidate_count: 1,
     out_alternatives: [],
@@ -57,6 +59,7 @@ describe("buildMirrorPairsPanel", () => {
     const panel = buildMirrorPairsPanel(
       [pair(1, 1, 2, "high"), pair(2, 3, 1, "high"), pair(3, 1, 2, "ambiguous"), pair(4, 1, 2, "high")],
       [],
+      [],
       []
     );
     expect(panel.high.count).toBe(3);
@@ -72,13 +75,13 @@ describe("buildMirrorPairsPanel", () => {
 
   it("shows a blocked pair apart, never among the convertible ones", () => {
     const blocked = { ...pair(5, 1, 2, "high"), blocked_reason: "conflicting_note" as const };
-    const panel = buildMirrorPairsPanel([pair(1, 1, 2, "high"), blocked], [], []);
+    const panel = buildMirrorPairsPanel([pair(1, 1, 2, "high"), blocked], [], [], []);
     expect(panel.high.routes[0]!.pairs.map((p) => p.out.movement_id)).toEqual([1]);
     expect(panel.blocked.routes[0]!.pairs.map((p) => [p.out.movement_id, p.blocked_reason])).toEqual([[5, "conflicting_note"]]);
   });
 
   it("routes card payments to the card and leaves blocked ones out", () => {
-    const panel = buildMirrorPairsPanel([], [ccPair(1, 9, false), ccPair(2, 9, true), ccPair(3, 8, false)], []);
+    const panel = buildMirrorPairsPanel([], [ccPair(1, 9, false), ccPair(2, 9, true), ccPair(3, 8, false)], [], []);
     expect(panel.cc_payments.count).toBe(2);
     expect(panel.cc_payments.routes.map((r) => [r.to.account_id, r.pairs.length])).toEqual([
       [9, 1],

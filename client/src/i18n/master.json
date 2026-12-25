@@ -9567,6 +9567,30 @@
       "en": "1 pair was not converted: its legs carry conflicting assignments.",
       "es": "1 par no se convirtió: sus patas tienen asignaciones en conflicto."
     },
+    "automaticTitle": {
+      "en": "Paired automatically ({{n}})",
+      "es": "Pareados automáticamente ({{n}})"
+    },
+    "automaticHint": {
+      "en": "The bank prints both sides as a transfer between your own accounts, on the same day and for the same amount. Undoing one gives back its two movements and rejects the pair.",
+      "es": "El banco imprime ambos lados como un traspaso entre tus cuentas, el mismo día y por el mismo monto. Deshacer uno devuelve sus dos movimientos y rechaza el par."
+    },
+    "undo": {
+      "en": "Undo",
+      "es": "Deshacer"
+    },
+    "undoPair": {
+      "en": "Undo: {{pair}}",
+      "es": "Deshacer: {{pair}}"
+    },
+    "badgeOwnTraspaso": {
+      "en": "the bank prints both as your own transfer",
+      "es": "el banco imprime ambos como traspaso propio"
+    },
+    "badgeBankPrintsApart": {
+      "en": "the bank does not print them as one transfer",
+      "es": "el banco no los imprime como un mismo traspaso"
+    },
     "rejectedTitle": {
       "en": "Rejected ({{n}})",
       "es": "Rechazados ({{n}})"
