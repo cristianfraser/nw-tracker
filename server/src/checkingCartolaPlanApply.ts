@@ -118,7 +118,7 @@ export function applyCheckingCartolaPlan(
     cartola.movements.forEach((mv, index) => {
       const note = movementNote(cartola.period_month, mv.branch, mv.description, mv.document_no, {
         occurredOn: mv.occurred_on,
-        amountClp: mv.amount_clp,
+        amountMinor: mv.amount_clp,
         cartolaIndex: index,
       });
       const listed = cartolaListingFacts(cartola.period_month, mv, index);

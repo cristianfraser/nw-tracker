@@ -87,6 +87,35 @@ export const parsedCartolaPdfFileSchema = z.looseObject({
   cartolas: z.array(parsedCartolaPdfEntrySchema),
 });
 
+/**
+ * One cartola in `foreign-checking-cartolas-from-pdf.json` (`parse-checking-cartola-pdfs.py --foreign`;
+ * `ingest/src/santander/cartolas.ts`). Amounts are as printed; one that did not parse holds only why.
+ */
+export const parsedForeignCartolaPdfEntrySchema = z.looseObject({
+  source_file: z.string(),
+  account_number: z.string().regex(/^\d+$/).nullable(),
+  period_from: z.string().nullable(),
+  period_to: z.string().nullable(),
+  opening_balance: z.number().nullable(),
+  closing_balance: z.number().nullable(),
+  days: z.array(
+    z.looseObject({
+      dates: z.array(z.string()),
+      closing_balance: z.number(),
+      movements: z.array(z.looseObject({ amount: z.number(), branch: z.string(), description: z.string(), document_no: z.string() })),
+    })
+  ),
+  parse_status: z.enum(["ok", "unreadable", "error"]),
+  parse_error: z.string().nullable(),
+  pdf_sha256: z.string().optional(),
+});
+
+export const parsedForeignCartolaPdfFileSchema = z.looseObject({
+  generated_at: z.string(),
+  pdfs_dir: z.string(),
+  cartolas: z.array(parsedForeignCartolaPdfEntrySchema),
+});
+
 /** A grocery receipt's `parsed.json` (`parse-grocery-receipts.py`; `ingest/src/grocery/stagedReceipts.ts` `ParsedReceipt`). */
 export const parsedGroceryReceiptSchema = z.looseObject({
   chain: z.string().optional(),
@@ -120,4 +149,5 @@ export const parsedGroceryReceiptSchema = z.looseObject({
 
 export type ParsedPayrollRowContract = z.infer<typeof parsedPayrollRowSchema>;
 export type ParsedCartolaPdfEntry = z.infer<typeof parsedCartolaPdfEntrySchema>;
+export type ParsedForeignCartolaPdfEntry = z.infer<typeof parsedForeignCartolaPdfEntrySchema>;
 export type ParsedGroceryReceiptContract = z.infer<typeof parsedGroceryReceiptSchema>;

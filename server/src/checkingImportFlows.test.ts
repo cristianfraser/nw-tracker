@@ -126,7 +126,7 @@ describe("checking import flow lists (inserted_flows / skipped_flows)", () => {
     };
     const officialNote = movementNote(periodMonth, "Agustinas", mv.description, "", {
       occurredOn: mv.occurred_on,
-      amountClp: mv.amount_clp,
+      amountMinor: mv.amount_clp,
       cartolaIndex: 0,
     });
     db.prepare(`DELETE FROM movements WHERE account_id = ? AND note = ?`).run(

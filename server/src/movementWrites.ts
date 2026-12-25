@@ -180,13 +180,31 @@ export function insertBankPesoMovement(
 }
 
 /**
+ * A single-leg row a foreign-currency account's statement lists (`amount` signed), as {@link insertBankPesoMovement}
+ * writes a peso one: positive with its direction in the flow kind.
+ */
+export function insertBankForeignMovement(
+  row: { accountId: number; amount: number; currency: string; occurredOn: string; note: string; listed: BankListingFacts },
+  dbHandle: Database = db
+): number {
+  const id = insertMovement(
+    { accountId: row.accountId, amount: Math.abs(row.amount), currency: row.currency, occurredOn: row.occurredOn, note: row.note, flowKind: row.amount > 0 ? "deposit" : "withdrawal" },
+    dbHandle
+  );
+  recordBankListingFacts(id, row.listed, dbHandle);
+  adoptRetiredMovementFlow(id, dbHandle);
+  return id;
+}
+
+/**
  * A row replacing another (the same money: a cartola row, a transfer leg or a mail row listing a
  * daily row) that a record outside the flows names by id as the money it describes: the payslip a
  * daily salary row paid (the link references movements without a cascade, so a row still carrying
  * one cannot be deleted), a payslip's advance paid by that row (a kept row naming it already keeps
  * its own), and a broker withdrawal booked onto the row (`incoming_wire_bookings`, whose transfer the
  * dollar cost lots require; its fee row is another movement) or the pending arrival the row landed
- * (`pending_arrivals.landed_movement_id`), and the mirror pairs a person refused with it. Everything on the flow follows through
+ * (`pending_arrivals.landed_movement_id`), the foreign statement line it is, and the mirror pairs a person refused
+ * with it. Everything on the flow follows through
  * adoption.
  */
 export function repointMovementReferences(fromId: number, toId: number, dbHandle: Database = db): void {
@@ -195,6 +213,7 @@ export function repointMovementReferences(fromId: number, toId: number, dbHandle
   dbHandle.prepare(`UPDATE OR IGNORE payslip_advances SET movement_id = ? WHERE movement_id = ?`).run(toId, fromId);
   dbHandle.prepare(`DELETE FROM payslip_advances WHERE movement_id = ?`).run(fromId);
   dbHandle.prepare(`UPDATE incoming_wire_bookings SET transfer_movement_id = ? WHERE transfer_movement_id = ?`).run(toId, fromId);
+  dbHandle.prepare(`UPDATE foreign_account_statement_rows SET movement_id = ? WHERE movement_id = ?`).run(toId, fromId);
   dbHandle.prepare(`UPDATE pending_arrivals SET landed_movement_id = ? WHERE landed_movement_id = ?`).run(toId, fromId);
   // A refused pair stays refused on the kept row: lost, an import could make it again (ownTraspasoSettle.ts).
   // A transfer is no leg of a pair, so nothing moves to one.
@@ -364,6 +383,8 @@ export function promoteSingleLegToTransfer(
     note: string | null;
     unitsDelta: number | string | null;
     occurredOn: string | null;
+    /** The transfer's flow kind; absent, the row keeps its own. */
+    flowKind?: string | null;
   },
   dbHandle: Database = db
 ): boolean {
@@ -371,10 +392,10 @@ export function promoteSingleLegToTransfer(
     .prepare(
       `UPDATE movements
        SET account_id = NULL, from_account_id = ?, to_account_id = ?, amount_minor = ABS(amount_minor), note = ?, units_delta = ?,
-           occurred_on = COALESCE(?, occurred_on)
+           occurred_on = COALESCE(?, occurred_on), flow_kind = CASE WHEN ? THEN ? ELSE flow_kind END
        WHERE id = ? AND from_account_id IS NULL AND to_account_id IS NULL`
     )
-    .run(row.fromAccountId, row.toAccountId, row.note, row.unitsDelta, row.occurredOn, movementId).changes;
+    .run(row.fromAccountId, row.toAccountId, row.note, row.unitsDelta, row.occurredOn, row.flowKind !== undefined ? 1 : 0, row.flowKind ?? null, movementId).changes;
   return changes === 1;
 }
 

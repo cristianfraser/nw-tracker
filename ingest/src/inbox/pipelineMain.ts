@@ -70,7 +70,7 @@ import {
   resolveCfraserOrganizeManifestPath,
   unplacedPdfNotices,
 } from "./organizeManifest.js";
-import { checkingCartolaStep, cuentaVistaCartolaStep, deferStepFailure, inboxHoldsPdf, organizeStepOutcome, type IngestScriptStep } from "./cartolaSteps.js";
+import { checkingCartolaStep, cuentaVistaCartolaStep, deferStepFailure, foreignCheckingCartolaStep, inboxHoldsPdf, organizeStepOutcome, type IngestScriptStep } from "./cartolaSteps.js";
 import { readPendingCartolas, recordFiledCartolas } from "../santander/cartolaPending.js";
 
 const INGEST_DIR = path.join(resolveRepoRoot(), "ingest");
@@ -179,6 +179,7 @@ async function main(): Promise<void> {
     // recorded before anything below can stop the run.
     if (!dryRun) {
       recordFiledCartolas("checking", basenamesFromCfraserOrganizePaths(organizeManifest.checking_pdfs), filedAt);
+      recordFiledCartolas("foreign-checking", basenamesFromCfraserOrganizePaths(organizeManifest.foreign_checking_pdfs), filedAt);
       recordFiledCartolas("cuenta-vista", basenamesFromCfraserOrganizePaths(organizeManifest.cuenta_vista_pdfs), filedAt);
     }
     const outcome = organizeStepOutcome(code, manifestWritten);
@@ -267,6 +268,24 @@ async function main(): Promise<void> {
     deferredFailureCode = deferStepFailure(deferredFailureCode, code);
   } else {
     console.log("\n=== Import checking cartolas (skipped; pass --checking or drop cartola in inbox) ===");
+  }
+
+  // The foreign-currency cuenta corriente's cartolas. One no evidence settles yet (its currency, the
+  // year of its rows) stays pending and is sent again on every run.
+  const foreignStep = hasFlag("skip-checking")
+    ? null
+    : foreignCheckingCartolaStep({
+        force: forceChecking,
+        skipPdfParse: hasFlag("skip-checking-pdf-parse"),
+        dryRun,
+        pdfFiled: basenamesFromCfraserOrganizePaths(organizeManifest.foreign_checking_pdfs),
+        pending: readPendingCartolas("foreign-checking").map((p) => p.document),
+      });
+  if (foreignStep) {
+    const code = runStep("Import foreign-currency checking cartolas", foreignStep);
+    deferredFailureCode = deferStepFailure(deferredFailureCode, code);
+  } else {
+    console.log("\n=== Import foreign-currency checking cartolas (skipped; pass --checking or drop cartola in inbox) ===");
   }
 
   // Daily checking «últimos movimientos» xlsx from the web session (fetchCheckingMovements):

@@ -178,6 +178,46 @@ def month_renderings(spec: dict) -> tuple:
     )
 
 
+def foreign_cents(cents: int) -> str:
+    return f"{pesos(cents // 100)},{cents % 100:02d}"
+
+
+# The foreign-currency account's table: one MONTO column, the rows under their section's title, and
+# SALDOS DIARIOS beside them, line by line, whatever row is on the line.
+FOREIGN_HEADER = cells((0, "Nº DCTO"), (10, "FECHA"), (22, "MONTO"), (38, "SUCURSAL"), (64, "DESCRIPCION"), (94, "FECHA"), (106, "SALDO"))
+
+
+def foreign_page(sections: list, daily: list, commissions: tuple = ("SIN COMISIONES EN EL PERIODO",), header: str = FOREIGN_HEADER) -> list:
+    """The grid of a foreign cartola: `sections` = (title, rows), a row = (doc, dd/mm, cents, branch,
+    description); `daily` = (dd/mm, cents), printed from the first line under the first title."""
+    left: list = []
+    for title, rows in sections:
+        left += [cells((48, title)), cells((48, "*" * 21))]
+        for doc, dd_mm, cents, branch, description in rows:
+            left.append(cells((0, doc), (10, dd_mm), right(35, foreign_cents(cents)), (36, branch), (48, description)))
+    left += ["", cells((48, "Resumen de Comisiones")), cells((48, "*" * 21)), *(cells((48, c)) for c in commissions)]
+    for i, (dd_mm, cents) in enumerate(daily, start=2):
+        left[i] = cells((0, left[i]), (94, dd_mm), right(119, foreign_cents(cents)))
+    return [cells((10, "DETALLE DE MOVIMIENTOS"), (92, "SALDOS DIARIOS")), header, *left, "INFORMACION DE CUENTA CORRIENTE"]
+
+
+def foreign_layout_text(*, account: str, number: str, desde: str, hasta: str, totals: list) -> str:
+    """Its `pdftotext -layout` head and totals block (`totals`: the seven amounts, in cents)."""
+    return "\n".join(
+        [
+            cells((80, "CUENTA CORRIENTE ME")),
+            cells((80, f"{account} 009 00000000")),
+            cells((80, "CARTOLA"), (95, "DESDE"), (110, "HASTA"), (125, "PAGINA")),
+            cells((56, "0323-M-C-01")),
+            cells((82, number), (92, desde), (108, hasta), (125, "1 de 1")),
+            cells((20, "DETALLE DE MOVIMIENTOS")),
+            "INFORMACION DE CUENTA CORRIENTE",
+            "SALDO INICIAL  DEPOSITOS  OTROS ABONOS  CHEQUES  OTROS CARGOS  IMPUESTOS  SALDO FINAL",
+            "  ".join(foreign_cents(c) for c in totals),
+        ]
+    )
+
+
 def main() -> int:
     spec = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     layout, grid = month_renderings(spec)

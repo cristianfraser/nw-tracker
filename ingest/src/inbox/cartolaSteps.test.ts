@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { checkingCartolaStep, cuentaVistaCartolaStep, deferStepFailure, inboxHoldsPdf, organizeStepOutcome } from "./cartolaSteps.js";
+import { checkingCartolaStep, cuentaVistaCartolaStep, deferStepFailure, foreignCheckingCartolaStep, inboxHoldsPdf, organizeStepOutcome } from "./cartolaSteps.js";
 
 const base = { force: false, skipCheckingPdf: false, skipPdfParse: false, dryRun: false, pdfFiled: [], pending: [] };
 
@@ -15,6 +15,7 @@ describe("the inbox pipeline's cartola steps", () => {
     expect(checkingCartolaStep({ ...base, pdfFiled: ["2026-10-30 cartola.pdf"], pending: ["2026-09-30 cartola.pdf", "Agosto 2026.xlsx"] })).toEqual({ script: "import:checking-cartolas", args: ["--only-xlsx=Agosto 2026.xlsx", "--only-pdf=2026-10-30 cartola.pdf,2026-09-30 cartola.pdf"] });
     expect(checkingCartolaStep({ ...base, pending: ["Agosto 2026.xlsx"] })).toEqual({ script: "import:checking-cartolas", args: ["--only-xlsx=Agosto 2026.xlsx", "--xlsx-only"] });
     expect(cuentaVistaCartolaStep({ force: false, skipPdfParse: false, dryRun: false, pdfFiled: [], pending: ["vista 84.pdf"] })).toEqual({ script: "import:cuenta-vista-cartolas", args: ["--only-pdf=vista 84.pdf"] });
+    expect(foreignCheckingCartolaStep({ force: false, skipPdfParse: false, dryRun: false, pdfFiled: ["me 1.pdf"], pending: ["me 1.pdf"] })).toEqual({ script: "import:foreign-checking-cartolas", args: ["--only-pdf=me 1.pdf"] });
   });
 
   it("nothing filed and nothing pending runs no step; --checking scans everything", () => {

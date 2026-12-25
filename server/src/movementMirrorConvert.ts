@@ -220,6 +220,8 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: b
       // A deposit link between the two legs is the pairing itself: the transfer replaces it.
       delLegLink.run(outFlow, inFlow, inFlow, outFlow);
       foldMirrorLegFlowsIntoTransfer(transferId, checkingMovementPurchaseKey(transferId), [out.id, inn.id]);
+      // A foreign account's statement keeps its line, now the transfer's.
+      for (const leg of [out.id, inn.id]) db.prepare(`UPDATE foreign_account_statement_rows SET movement_id = ? WHERE movement_id = ?`).run(transferId, leg);
       deleteMovements([out.id, inn.id]);
       converted.push({
         transfer_movement_id: transferId,
@@ -243,13 +245,18 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: b
  * A restored leg takes back the bank day its transfer kept for it: a stored posting row of the
  * transfer on the leg's account (written at conversion when the leg's bank day differed from the
  * transfer's date — a post-cutoff daily row is stored before the day the bank filed it). Without
- * a stored row there is nothing to carry (conversions before migration 199 recorded none).
+ * a stored row there is nothing to carry (conversions before migration 199 recorded none). So does the line
+ * it is on a foreign account's statement.
  */
 function carryStoredBankPosting(transferMovementId: number, restoredId: number, accountId: number): void {
   const stored = db
     .prepare(`SELECT posted_on FROM movement_bank_postings WHERE movement_id = ? AND account_id = ?`)
     .get(transferMovementId, accountId) as { posted_on: string } | undefined;
   if (stored) recordBankPosting(restoredId, accountId, stored.posted_on);
+  db.prepare(
+    `UPDATE foreign_account_statement_rows SET movement_id = ?
+     WHERE movement_id = ? AND statement_id IN (SELECT id FROM foreign_account_statements WHERE account_id = ?)`
+  ).run(restoredId, transferMovementId, accountId);
 }
 
 /**

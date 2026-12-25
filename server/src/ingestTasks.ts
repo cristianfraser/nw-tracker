@@ -3,6 +3,7 @@
  * run inside the server — the one process that writes the database. Each answers with whether
  * the run's step passes and its report.
  */
+import { describeForeignCardPayments, pairForeignCardPayments } from "./foreignCardPayments.js";
 import { ingestNoticeConditionKey, utilityBillOutcomeAlarms, type IngestKeyedNotices, type IngestTaskName, type IngestTaskResult, type UtilityBillSettlement } from "nw-tracker-contracts";
 import { settleBankTransferNotices } from "./bankTransferNotices.js";
 import { settleIncomingWires } from "./incomingWires.js";
@@ -44,9 +45,9 @@ type TaskOutcome = Omit<IngestTaskResult, "task">;
  * takes the card's credit date and the debit keeps its bank posting.
  */
 function ccPaymentMirrors(o: TaskOptions): TaskOutcome {
+  const report = describeForeignCardPayments(pairForeignCardPayments({ dryRun: o.dry_run }));
   const candidates = listCcPaymentMirrorCandidates();
-  if (candidates.length === 0) return { ok: true, report: ["No CC payment mirror candidates."] };
-  const report: string[] = [];
+  if (candidates.length === 0) return { ok: true, report: [...report, "No CC payment mirror candidates."] };
   const auto = candidates.filter((c) => !c.blocked);
   for (const c of candidates) {
     const state = c.blocked ? `[blocked: ${c.blocked_reason}]` : o.dry_run ? "[would convert]" : "[converting]";

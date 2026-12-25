@@ -4,9 +4,10 @@ File the statement PDFs the mail fetchers drop in `cfraser/inbox/` under cfraser
 
   credit-card-statements/<card-last4>/clp|usd/YYYY-MM-DD estado de cuenta tarjeta[ usd] <last4>.pdf
   cartolas-cuenta-corriente/YYYY-MM-DD cartola cuenta corriente [n].pdf
+  cartolas-cuenta-corriente-me/YYYY-MM-DD cartola cuenta corriente me <account tail> [n].pdf
   cartolas-cuenta-vista/YYYY-MM-DD cartola cuenta vista [n].pdf
   cartolas-linea-credito/YYYY-MM-DD cartola linea credito [n].pdf
-  cartolas-otras-cuentas/YYYY-MM-DD cartola <product> <account tail> [n].pdf   (never imported)
+  cartolas-otras-cuentas/YYYY-MM-DD cartola cuenta <account tail>.pdf   (ignored accounts, never imported)
 
 Every inbox PDF comes from a fetcher that knows its source. The Lider BCI statement is named by its
 fetcher (`lider-<mail date> <number>.pdf`, `fetch:lider-statements`) and filed as a Lider statement.
@@ -106,6 +107,7 @@ def resolve_inbox_dir() -> Path:
 
 CC_DIR = CFRASER / "credit-card-statements"
 CART_DIR = CFRASER / "cartolas-cuenta-corriente"
+FOREIGN_CART_DIR = CFRASER / "cartolas-cuenta-corriente-me"
 VISTA_DIR = CFRASER / "cartolas-cuenta-vista"
 LINEA_DIR = CFRASER / "cartolas-linea-credito"
 # Cartolas for bank accounts this tracker does not model. They are filed out of the way rather
@@ -129,6 +131,7 @@ def inbox_statement_issuer(name: str) -> str:
 _INBOX_MANIFEST: dict[str, list[str]] = {
     "cuenta_vista_pdfs": [],
     "checking_pdfs": [],
+    "foreign_checking_pdfs": [],
     "credit_card_pdfs": [],
 }
 
@@ -197,7 +200,8 @@ ORGANIZE_IDENTIFIERS_PATH = Path(
     os.environ.get("NW_TRACKER_ORGANIZE_IDENTIFIERS", str(CFRASER / "organize-identifiers.json"))
 )
 
-# The account whose cartolas are filed without its number in the name, by its key in the identifiers file.
+# The account whose cartolas are filed without its number in the name, by its key in the identifiers file
+# (a foreign-currency cuenta corriente has none: its file names always carry its number).
 ACCOUNT_KEY_OF_PRODUCT = {
     CARTOLA_PRODUCT_CHECKING: "santander_checking_cartola_account",
     CARTOLA_PRODUCT_LINEA_CREDITO: "santander_linea_credito_account",
@@ -217,7 +221,7 @@ _ORGANIZE_IDENTIFIERS = _load_organize_identifiers()
 
 def tracked_account(product: str) -> str:
     """The digits of the account the identifiers file names for the product; empty when it names none."""
-    return account_digits(_ORGANIZE_IDENTIFIERS.get(ACCOUNT_KEY_OF_PRODUCT[product]))
+    return account_digits(_ORGANIZE_IDENTIFIERS.get(ACCOUNT_KEY_OF_PRODUCT.get(product, "")))
 
 
 def ignored_accounts() -> set[str]:
@@ -567,39 +571,6 @@ def organize_cuenta_vista(dry_run: bool) -> int:
     return moved
 
 
-def park_untracked_account_cartola(
-    p: Path,
-    hasta: str,
-    product_label: str,
-    account: str | None,
-    cartola_no: str | None,
-    *,
-    dry_run: bool,
-) -> int:
-    """
-    File a cartola of an account no importer models in `cartolas-otras-cuentas/`, named by its
-    product, account tail, period end and cartola number, and say so: the bank mails these next
-    to the tracked documents, and importing one as the tracked account would be wrong, while
-    failing the run over a document nobody imports would block every other import.
-    """
-    tail = account.rsplit("-", 2)[1] if account and "-" in account else (account or "sin-cuenta")
-    stem = f"{hasta} cartola {product_label} {tail}{cartola_no_suffix(cartola_no)}"
-    dest = OTHER_ACCOUNTS_DIR / f"{stem}.pdf"
-    if dest.exists():
-        move_inbox_duplicate(p, dry_run=dry_run, reason=f"{dest.relative_to(CFRASER)} already exists")
-        return 1
-    print(f"{p.name} -> {dest.relative_to(CFRASER)} (untracked account {account}: not imported)")
-    _UNTRACKED_PARKED.append(f"{p.name} -> {dest.relative_to(CFRASER)}")
-    if not dry_run:
-        OTHER_ACCOUNTS_DIR.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(p), str(dest))
-    return 1
-
-
-# Untracked-account cartolas parked this run (reported in the run summary).
-_UNTRACKED_PARKED: list[str] = []
-
-
 def pdftotext_layout(path: Path) -> str | None:
     """`pdftotext -layout` text, or None when the PDF cannot be read (encrypted, damaged)."""
     proc = subprocess.run(
@@ -642,7 +613,7 @@ def organize_santander_cartolas_by_text(dry_run: bool) -> tuple[int, list[str]]:
     - a cuenta corriente in pesos → `cartolas-cuenta-corriente/`
     - a línea de crédito → `cartolas-linea-credito/`
     - an ignored account → `cartolas-otras-cuentas/` (as `file_ignored_account_cartola`)
-    - a foreign-currency cuenta corriente («ME») → `cartolas-otras-cuentas/`, reported
+    - a foreign-currency cuenta corriente («ME») → `cartolas-cuenta-corriente-me/`
     Cuenta vista cartolas are `organize_cuenta_vista`'s (run before this); one without a readable
     header is an error here. A cartola without a readable header or account is an error, never a guess.
     """
@@ -668,13 +639,11 @@ def organize_santander_cartolas_by_text(dry_run: bool) -> tuple[int, list[str]]:
         if is_ignored_cartola_account(account):
             moved += file_ignored_account_cartola(p, hasta, account, dry_run=dry_run)
             continue
-        if product == CARTOLA_PRODUCT_CHECKING_FOREIGN:
-            # A foreign-currency cuenta corriente has no cartola importer: parked, reported, never imported.
-            moved += park_untracked_account_cartola(p, hasta, "cuenta corriente me", account, cartola_no, dry_run=dry_run)
-            continue
         suffix = account_name_suffix(product, account) + cartola_no_suffix(cartola_no)
         if product == CARTOLA_PRODUCT_CHECKING:
             folder, stem, manifest = CART_DIR, f"{hasta} cartola cuenta corriente{suffix}", "checking_pdfs"
+        elif product == CARTOLA_PRODUCT_CHECKING_FOREIGN:
+            folder, stem, manifest = FOREIGN_CART_DIR, f"{hasta} cartola cuenta corriente me{suffix}", "foreign_checking_pdfs"
         elif product == CARTOLA_PRODUCT_LINEA_CREDITO:
             folder, stem, manifest = LINEA_DIR, f"{hasta} cartola linea credito{suffix}", None
         else:
@@ -707,7 +676,6 @@ def main() -> int:
     reset_inbox_manifest()
     _RUN_ERRORS.clear()
     _CLAIMED_THIS_RUN.clear()
-    _UNTRACKED_PARKED.clear()
     _ACKNOWLEDGED.clear()
     manifest_path = Path(args.manifest) if args.manifest else None
     n_decrypted = decrypt_inbox_pdfs(args.dry_run)
@@ -721,8 +689,6 @@ def main() -> int:
         f"cartolas by text: {n_text_cartolas} file(s); other documents: {n_documents} file(s); "
         f"marked not a statement: {len(_ACKNOWLEDGED)} file(s); credit-card: {n_cc} file(s)"
     )
-    for line in _UNTRACKED_PARKED:
-        print(f"untracked-account cartola parked (not imported): {line}")
     unplaced = unplaced_files(errors)
     write_inbox_manifest(manifest_path, errors, unplaced)
     failures = errors_beyond_unplaced(errors, unplaced)

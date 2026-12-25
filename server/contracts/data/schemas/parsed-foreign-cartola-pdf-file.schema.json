@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "generated_at": {
+      "type": "string"
+    },
+    "pdfs_dir": {
+      "type": "string"
+    },
+    "cartolas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "source_file": {
+            "type": "string"
+          },
+          "account_number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d+$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opening_balance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closing_balance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "dates": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "closing_balance": {
+                  "type": "number"
+                },
+                "movements": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "number"
+                      },
+                      "branch": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "document_no": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "amount",
+                      "branch",
+                      "description",
+                      "document_no"
+                    ],
+                    "additionalProperties": {}
+                  }
+                }
+              },
+              "required": [
+                "dates",
+                "closing_balance",
+                "movements"
+              ],
+              "additionalProperties": {}
+            }
+          },
+          "parse_status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unreadable",
+              "error"
+            ]
+          },
+          "parse_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pdf_sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_file",
+          "account_number",
+          "period_from",
+          "period_to",
+          "opening_balance",
+          "closing_balance",
+          "days",
+          "parse_status",
+          "parse_error"
+        ],
+        "additionalProperties": {}
+      }
+    }
+  },
+  "required": [
+    "generated_at",
+    "pdfs_dir",
+    "cartolas"
+  ],
+  "additionalProperties": {}
+}

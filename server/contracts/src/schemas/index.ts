@@ -5,6 +5,7 @@ import { ccCardRegistrySchema } from "./ccCards.js";
 import { ccStatementLineRulesSchema } from "./ccStatementLineRules.js";
 import {
   parsedCartolaPdfFileSchema,
+  parsedForeignCartolaPdfFileSchema,
   parsedGroceryReceiptSchema,
   parsedPayrollIndexSchema,
 } from "./parserOutputs.js";
@@ -24,6 +25,7 @@ export const SHARED_FILE_SCHEMAS = {
   "cc-statement-line-rules": ccStatementLineRulesSchema,
   "parsed-payroll-index": parsedPayrollIndexSchema,
   "parsed-cartola-pdf-file": parsedCartolaPdfFileSchema,
+  "parsed-foreign-cartola-pdf-file": parsedForeignCartolaPdfFileSchema,
   "parsed-grocery-receipt": parsedGroceryReceiptSchema,
 } as const;
 

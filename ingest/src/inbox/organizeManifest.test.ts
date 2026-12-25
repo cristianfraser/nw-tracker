@@ -22,11 +22,13 @@ describe("the organize manifest", () => {
       manifestFile({
         cuenta_vista_pdfs: [],
         checking_pdfs: ["cartolas-cuenta-corriente/a.pdf"],
+        foreign_checking_pdfs: ["cartolas-cuenta-corriente-me/b.pdf"],
         credit_card_pdfs: [],
         errors: ["DOC-1_2.pdf: no rule places it — its text is neither a card statement nor a cartola (left in the inbox)"],
       })
     );
     expect(manifest.checking_pdfs).toEqual(["cartolas-cuenta-corriente/a.pdf"]);
+    expect(manifest.foreign_checking_pdfs).toEqual(["cartolas-cuenta-corriente-me/b.pdf"]);
     expect(manifest.errors).toEqual([expect.stringMatching(/^DOC-1_2\.pdf: no rule places it/)]);
   });
 

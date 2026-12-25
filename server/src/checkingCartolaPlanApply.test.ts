@@ -145,7 +145,7 @@ describe("cartola plan applied", () => {
 
   const noteOf = (c: ParsedCheckingCartola, index: number) => {
     const m = c.movements[index]!;
-    return movementNote(c.period_month, m.branch, m.description, m.document_no, { occurredOn: m.occurred_on, amountClp: m.amount_clp, cartolaIndex: index });
+    return movementNote(c.period_month, m.branch, m.description, m.document_no, { occurredOn: m.occurred_on, amountMinor: m.amount_clp, cartolaIndex: index });
   };
 
   it("a daily row the cartola lists is restated in place: the same ledger, its row, flow, stamp and category kept", () => {
@@ -350,7 +350,7 @@ describe("cartola plan applied", () => {
     return {
       movementId: id,
       accountId: checking,
-      note: movementNote(c.period_month, m.branch, m.description, m.document_no, { occurredOn: m.occurred_on, amountClp: m.amount_clp, cartolaIndex: 0 }),
+      note: movementNote(c.period_month, m.branch, m.description, m.document_no, { occurredOn: m.occurred_on, amountMinor: m.amount_clp, cartolaIndex: 0 }),
       amount: m.amount_clp,
       flowKind: null,
       listed: cartolaListingFacts(c.period_month, m, 0),

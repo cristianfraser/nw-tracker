@@ -11,7 +11,7 @@ import { resolveCfraserDir } from "../paths.js";
  * stay missing in silence. The pending list lives in `cfraser/.cartola-pending.json`, one list per
  * account; every pipeline run sends the pending documents again with its own
  * (`checkingCartolaStepArgs`, `inbox/cartolaSteps.ts`) and `import:checking-cartolas` /
- * `import:cuenta-vista-cartolas` rewrite the list from the server's answer
+ * `import:cuenta-vista-cartolas` / `import:foreign-checking-cartolas` rewrite the list from the server's answer
  * (`nextPendingCartolas`): a document answered `refused` or `parse_error` stays (its problems
  * reported again), one imported, confirmed or already on file leaves, and one asked for that no
  * reader found (filed away, deleted) leaves with a notice. A PDF reader that fails as a whole, or a
@@ -22,7 +22,7 @@ import { resolveCfraserDir } from "../paths.js";
  * import answers for it. The file is written through a temp file and a rename.
  */
 
-export type CartolaAccountKey = "checking" | "cuenta-vista";
+export type CartolaAccountKey = "checking" | "cuenta-vista" | "foreign-checking";
 
 export type PendingCartola = {
   document: string;
@@ -176,7 +176,7 @@ export function recordFiledCartolas(account: CartolaAccountKey, documents: reado
 
 /** The subjects of one account's `cartola-pending` notices start with this: each account's import judges its own. */
 export function pendingCartolaSubjectPrefix(account: CartolaAccountKey): string {
-  return account === "checking" ? "checking-" : "vista-";
+  return account === "cuenta-vista" ? "vista-" : `${account}-`;
 }
 
 /**

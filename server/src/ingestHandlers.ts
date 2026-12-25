@@ -15,6 +15,7 @@ import { applyBrokerBalances } from "./brokerBalances.js";
 import { applyBrokerHoldings } from "./brokerHoldings.js";
 import { applyBankProductSummary } from "./bankProductSummaryApply.js";
 import { applyBankTransferNotices } from "./bankTransferNotices.js";
+import { applyForeignBankStatements } from "./foreignAccountStatements.js";
 import { applyIncomingWires } from "./incomingWires.js";
 import { buildFlowsExpenseLines } from "./flowsExpenses.js";
 import { requestExpenseLinkSync, withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
@@ -163,6 +164,7 @@ const HANDLERS: IngestHandlerMap = {
   },
   "store.receipt_backlog": { apply: ({ payload }) => ({ details: applyStoreReceiptBacklog(payload) }) },
   "bank_account.statements": { apply: ({ payload }) => ({ details: applyBankAccountStatements(payload) }) },
+  "bank_account.foreign_statements": { apply: ({ payload }) => ({ details: applyForeignBankStatements(payload) }) },
   "merchant.purchase_document": {
     apply: ({ payload, envelope }) => ({ details: applyMerchantPurchaseDocument(payload, envelope.source.ref) }),
   },

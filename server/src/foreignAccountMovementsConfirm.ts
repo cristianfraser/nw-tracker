@@ -4,7 +4,8 @@ import { isForeignCashAccountIn } from "./foreignCashAccounts.js";
 import type { BankAccountMovement, ForeignAccountMovementsApplyDetails } from "nw-tracker-contracts";
 
 
-import { claimTransferLegForBankRow, findMatchingTransferLegId } from "./checkingTransferLegReconcile.js";
+import { claimTransferLegForBankRow } from "./checkingTransferLegReconcile.js";
+import { findForeignAccountRow } from "./foreignAccountRows.js";
 import { db } from "./db.js";
 import { createImportBatch } from "./importBatches.js";
 
@@ -12,17 +13,14 @@ import { createImportBatch } from "./importBatches.js";
 /**
  * A foreign-currency bank account's recent movements (`bank_account.movements` in a currency other
  * than pesos; the Santander dollar account since 2026-10-10, any currency since 2026-11-12)
- * CONFIRM the ledger and never insert, in the listing's currency to its coin. Every row the dollar cuenta corriente can show is already on
- * file from its own document before the bank lists it: a broker's dollar withdrawal is booked
- * from the wire's notices (`incomingWires.ts`), a card payment from the dollar account is
- * entered by hand (`ccManualPayments.ts`), a conversion to pesos is a transfer the user writes.
- * So the listing is read as evidence, like the peso xlsx against a transfer leg: a row a
- * transfer leg on the account explains to the coin (`findMatchingTransferLegId`, the same
- * posting window) is `confirmed` and the bank's posting day recorded; a credit the bank files as
+ * CONFIRM the ledger and never insert, in the listing's currency to its coin. What inserts this account's rows is its statement
+ * (`foreignAccountStatements.ts`), and a broker's withdrawal is booked from the wire's notices
+ * (`incomingWires.ts`): the listing reaches back some 41 days, so it is read as evidence of what
+ * those wrote or a person entered. A row one of them explains to the coin (`findForeignAccountRow`) is `confirmed` and the bank's posting day recorded; a credit the bank files as
  * an incoming wire (`wire_reference`) whose booking has not landed yet is `awaiting_wire_booking`
  * (the next run brings it again; the wire step itself raises the alarm when the notices never
  * come); any other row is `unexplained` — reported, never written, and the feeder fails its step
- * on it, since a dollar row the app does not know about is a row to enter, not to guess at.
+ * on it, until the statement that lists it is imported, or a person enters it.
  *
  * Re-sending a listing is idempotent: a leg whose posting day is recorded matches that day again.
  * The import batch (`foreign_account_feed`) names the account and the currency it is held in.
@@ -46,7 +44,7 @@ export function confirmForeignAccountMovements(
       if (mv.currency !== currency) {
         throw new Error(`a ${mv.currency} row in a ${currency.toUpperCase()} account's listing (${mv.date} ${mv.description})`);
       }
-      const legId = findMatchingTransferLegId(accountId, currency, mv.date, mv.amount, consumed);
+      const legId = findForeignAccountRow(accountId, currency, mv.date, mv.amount, consumed);
       if (legId != null) {
         consumed.add(legId);
         claimTransferLegForBankRow(legId, accountId, mv.date);

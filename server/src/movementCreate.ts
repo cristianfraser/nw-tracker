@@ -7,6 +7,7 @@ import type { MovementCreateBody } from "nw-tracker-contracts/requests/movements
 import { accountRowForId } from "./accountRowForMovement.js";
 import { isCheckingLedgerAnchorNote } from "./checkingCartolaBalances.js";
 import { guardCheckingLedgerWrite, type CheckingLedgerDrift } from "./checkingLedgerWriteGuard.js";
+import { supersedeForeignStatementRows } from "./foreignAccountRows.js";
 import { supersedeImportedCheckingRowsForTransfer } from "./checkingTransferLegReconcile.js";
 import { recordHandEnteredCryptoMovementKind } from "./cryptoMovementKinds.js";
 import { cryptoEquityTickerForAccount } from "./cryptoValuation.js";
@@ -82,10 +83,10 @@ export function createMovementForAccount(accountId: number, input: MovementCreat
         flowKind: validated.flow_kind,
       });
       // Reverse dedup: if a matching checking bank row was already imported, this transfer supersedes it.
-      // Checking rows are CLP; a non-CLP transfer has no CLP leg to supersede.
+      // A foreign account's rows are its statement's (`foreignAccountStatements.ts`).
       const superseded = isHomeCurrency(validated.currency)
         ? supersedeImportedCheckingRowsForTransfer(id, validated.from_account_id, validated.to_account_id, validated.amount, validated.occurred_on)
-        : { removed_ids: [] as number[] };
+        : { removed_ids: supersedeForeignStatementRows(id) };
       return { id, superseded };
     });
     return {

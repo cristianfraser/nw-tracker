@@ -395,7 +395,7 @@ describe("the repair of a month written twice: clear the anchor, import the mont
       accountId: account,
       amount: twice.amount_clp,
       occurredOn: twice.occurred_on,
-      note: movementNote("1807-02", twice.branch, twice.description, twice.document_no, { occurredOn: twice.occurred_on, amountClp: twice.amount_clp, cartolaIndex: 3 }),
+      note: movementNote("1807-02", twice.branch, twice.description, twice.document_no, { occurredOn: twice.occurred_on, amountMinor: twice.amount_clp, cartolaIndex: 3 }),
       flowKind: null,
       listed: cartolaListingFacts("1807-02", twice, 3),
     });

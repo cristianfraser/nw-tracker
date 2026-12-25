@@ -223,6 +223,28 @@ function cardToCardPaymentEvidenceClaim(): (e: CcPaymentEvidence) => boolean {
     );
 }
 
+/**
+ * Card evidence a foreign account's debit accounts for (`foreign_card_payments`): the card's payment
+ * of that amount near the day the bank posted the debit, also when only a statement's total proved it
+ * and the line arrived later.
+ */
+function foreignCardPaymentEvidenceClaim(): (e: CcPaymentEvidence) => boolean {
+  const rows = db
+    .prepare(
+      `SELECT p.card_account_id, p.currency, ${minorAmountSql("p.amount_minor", "p.currency")} AS amount, r.posted_on
+       FROM foreign_card_payments p JOIN foreign_account_statement_rows r ON r.movement_id = p.transfer_movement_id`
+    )
+    .all() as { card_account_id: number; currency: string; amount: number; posted_on: string }[];
+  return (e) =>
+    rows.some(
+      (r) =>
+        r.card_account_id === e.cc_account_id &&
+        r.currency === e.currency &&
+        r.amount === e.amount_foreign &&
+        dayWithinWindow(r.posted_on, e.pago_iso, MATCH_WINDOWS.payment_mirror)
+    );
+}
+
 /** The evidence's payment key (`ccPaymentEvidenceKey`): its amount in the currency of the debt it paid. */
 function evidenceKey(e: CcPaymentEvidence): string {
   const amount = isHomeCurrency(e.currency) ? e.amount_clp : e.amount_foreign;
@@ -253,8 +275,10 @@ function unclaimedCcPaymentEvidence(): CcPaymentEvidence[] {
   const claimedByManualPayment = manualPaymentEvidenceClaim();
   // A facturado another card paid: its PAGO is that card's transfer, not a checking debit's.
   const claimedByCardToCardPayment = cardToCardPaymentEvidenceClaim();
+  // One paid in the debt's own currency from an account that holds it: no peso debit bought it.
+  const claimedByForeignDebit = foreignCardPaymentEvidenceClaim();
   return dedupeCcPaymentEvidence(evidenceRows).filter(
-    (e) => !converted.has(evidenceKey(e)) && !claimedByManualPayment(e) && !claimedByCardToCardPayment(e)
+    (e) => !converted.has(evidenceKey(e)) && !claimedByManualPayment(e) && !claimedByCardToCardPayment(e) && !claimedByForeignDebit(e)
   );
 }
 
@@ -267,6 +291,33 @@ function unclaimedCcPaymentEvidence(): CcPaymentEvidence[] {
 export function cardPaymentLinesNoAccountPaid(): CcPaymentEvidence[] {
   const offered = new Set(listCcPaymentMirrorCandidates().map((c) => evidenceKey(c.evidence)));
   return unclaimedCcPaymentEvidence().filter((e) => e.statement_line_id != null && !offered.has(evidenceKey(e)));
+}
+
+/**
+ * The card payments of a non-peso debt that nothing pays and no peso debit is a candidate for: what a
+ * debit in the debt's own currency can have paid (`foreignCardPayments.ts`).
+ */
+export function foreignPaymentEvidenceNoPesoDebitPays(): (CcPaymentEvidence & { amount_foreign: number })[] {
+  const offered = new Set(listCcPaymentMirrorCandidates().map((c) => evidenceKey(c.evidence)));
+  return unclaimedCcPaymentEvidence().flatMap((e) =>
+    e.amount_foreign != null && !offered.has(evidenceKey(e)) ? [{ ...e, amount_foreign: e.amount_foreign }] : []
+  );
+}
+
+/** Whether a currency purchase in pesos (`COMPRA DE DIVISAS`) that pays nothing yet could be `amount` of `currency`. */
+export function divisasDebitCouldPay(currency: string, amount: number, fits: (day: string) => boolean): boolean {
+  const debits = db
+    .prepare(
+      `SELECT m.occurred_on, m.note, ABS(${MOVEMENT_CLP_LEG_SQL}) AS clp FROM movements m
+       WHERE m.account_id IS NOT NULL AND m.flow_kind IS NULL AND ${MOVEMENT_CLP_LEG_SQL} < 0`
+    )
+    .all() as { occurred_on: string; note: string | null; clp: number }[];
+  return debits.some((m) => DIVISAS_DESC_RE.test(m.note ?? "") && fits(m.occurred_on) && impliedRateFits(currency, m.clp / amount, m.occurred_on));
+}
+
+function impliedRateFits(currency: string, implied: number, day: string): boolean {
+  const rate = dayRateClp(currency, day);
+  return rate != null && implied >= DIVISAS_IMPLIED_RATE_BAND[0] * rate && implied <= DIVISAS_IMPLIED_RATE_BAND[1] * rate;
 }
 
 export function listCcPaymentMirrorCandidates(): CcPaymentMirrorCandidate[] {
@@ -328,12 +379,7 @@ export function listCcPaymentMirrorCandidates(): CcPaymentMirrorCandidate[] {
     // A divisas debit bought some foreign currency: it pairs with the card's abono in THAT
     // currency, at an implied rate inside the band around the currency's own rate that day.
     const pool = isDivisas
-      ? foreignEvidence.filter((e) => {
-          const rate = dayRateClp(e.currency, e.pago_iso);
-          if (rate == null) return false;
-          const implied = amount / (e.amount_foreign ?? Number.NaN);
-          return implied >= DIVISAS_IMPLIED_RATE_BAND[0] * rate && implied <= DIVISAS_IMPLIED_RATE_BAND[1] * rate;
-        })
+      ? foreignEvidence.filter((e) => impliedRateFits(e.currency, amount / (e.amount_foreign ?? Number.NaN), e.pago_iso))
       : byAmount.get(amount) ?? [];
     const { ranked: near, tiedAtTop } = rankByDistance(
       pool.filter((e) => dayWithinWindow(out.occurred_on, e.pago_iso, MATCH_WINDOWS.payment_mirror)),
