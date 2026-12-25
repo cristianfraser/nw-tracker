@@ -43,6 +43,8 @@ export type StartFacts = {
     scraplingEnv: boolean;
     chrome: boolean;
   };
+  /** What `uv.lock` states and the Python environment lacks (`ingest/python/env_lock_check.py`); empty when they agree or none is built. */
+  pythonEnvBehind: readonly string[];
   /** Whether nothing listens on each port yet. */
   portFree: { server: boolean; ingest: boolean };
   /** `client/dist` against the commit checked out: built for it, built for another, or not built. */
@@ -103,6 +105,8 @@ function problemsOf(facts: StartFacts, setup: SetupConfig): string[] {
   }
   if (!facts.has.pythonEnv) {
     problems.push("The Python environment of the PDF parsers is not built. Fix: brew install uv && (cd ingest/python && uv sync --frozen)");
+  } else if (facts.pythonEnvBehind.length > 0) {
+    problems.push(`The Python environment is not the one ingest/python/uv.lock states (${facts.pythonEnvBehind.join("; ")}). Fix: (cd ingest/python && uv sync --frozen), with uv from brew install uv`);
   }
   const chromeFor = CHROME_SOURCES.filter(on);
   if (chromeFor.length > 0 && !facts.has.chrome) {

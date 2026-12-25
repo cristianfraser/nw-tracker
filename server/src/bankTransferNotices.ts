@@ -13,8 +13,11 @@
  * own accounts, the notice that a scheduled transfer was set up) finds nothing left to pair with.
  * Among rows on the same day the matcher prefers, in order: a transfer to or from the account the
  * counterparty is (`transfer_counterparty_accounts`, by RUT or account number), a single-leg row,
- * a transfer to some other account. Rows left tied that differ only by id are twins and pair in
- * order; any other tie is left unpaired and reported.
+ * a transfer to some other account. A notice that names two tracked accounts takes the row that is that
+ * move over any other of its amount in the window (an ATM withdrawal the same day): the transfer
+ * between the two, or the row the bank prints as the client's own traspaso, so it pairs the same
+ * before and after `ownTraspasoSettle.ts` made the two rows one transfer. Rows left tied that
+ * differ only by id are twins and pair in order; any other tie is left unpaired and reported.
  *
  * A paired row the bank filed after the mail's day, inside its posting window, is dated the mail's
  * day with the bank's day kept as its posting (`redatePairedRowsToMailDay`); the pairing reads the
@@ -30,6 +33,7 @@ import type { BankAccountTransferNoticesApplyDetails, BankAccountTransferNotices
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
+import { bankPrintsOwnTraspaso } from "./ownTraspasoEvidence.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { storeOnce } from "./ingestReceiver.js";
 import { listOverdueTransferNoticeMovements } from "./transferNoticeMovements.js";
@@ -84,7 +88,9 @@ export function matchTransferNotices(
   /** Bank account number (digits, no leading zeros) → tracked account id. */
   trackedAccounts: ReadonlyMap<string, number>,
   legs: readonly TransferCandidateLeg[],
-  counterparties: CounterpartyAccounts = { byRut: new Map(), byNumber: new Map() }
+  counterparties: CounterpartyAccounts = { byRut: new Map(), byNumber: new Map() },
+  /** Whether the bank prints a single-leg row as the client's own traspaso (`bankPrintsOwnTraspaso`). */
+  printsOwnTraspaso: (l: TransferCandidateLeg) => boolean = () => false
 ): TransferNoticeMatch {
   const tracked = new Set(trackedAccounts.values());
   const claimed = new Set<string>();
@@ -111,16 +117,20 @@ export function matchTransferNotices(
     n: TransferNotice,
     account: number,
     amount: number,
-    otherOk: (other: number | null) => boolean,
+    /** The tracked account the notice names on the other side. */
+    otherSide: number | null,
     counterparty: ReadonlySet<number>
   ): TransferCandidateLeg | "none" | "ambiguous" {
     const day = n.sent_at_chile.slice(0, 10);
-    const candidates = (byAccountAmount.get(`${account}|${amount}`) ?? [])
+    const otherOk = (other: number | null) => (other == null ? true : otherSide != null ? other === otherSide : !tracked.has(other));
+    const inWindow = (byAccountAmount.get(`${account}|${amount}`) ?? [])
       .filter((l) => !claimed.has(legKey(l)) && l.day >= day && l.day <= addDaysIso(day, WINDOW_DAYS) && otherOk(l.other_account_id))
       .sort((a, b) => a.day.localeCompare(b.day) || a.movement_id - b.movement_id);
-    if (candidates.length === 0) return "none";
+    if (inWindow.length === 0) return "none";
+    const ownMoves = otherSide != null && inWindow.length > 1 ? inWindow.filter((l) => l.other_account_id === otherSide || printsOwnTraspaso(l)) : [];
+    const candidates = ownMoves.length > 0 ? ownMoves : inWindow;
     const rank = (l: TransferCandidateLeg) =>
-      l.other_account_id != null && counterparty.has(l.other_account_id) ? 2 : l.other_account_id == null ? 1 : 0;
+      l.other_account_id != null && (l.other_account_id === otherSide || counterparty.has(l.other_account_id)) ? 2 : l.other_account_id == null ? 1 : 0;
     const sameDay = candidates.filter((l) => l.day === candidates[0]!.day);
     const best = Math.max(...sameDay.map(rank));
     const tied = sameDay.filter((l) => rank(l) === best);
@@ -176,10 +186,8 @@ export function matchTransferNotices(
           continue;
         }
       }
-      const otherOk = (other: number | null) =>
-        other == null ? true : s.other != null ? other === s.other : !tracked.has(other);
       const counterparty = accountsOf(s.amount < 0 ? n.to : n.from);
-      const leg = find(n, s.account, s.amount, otherOk, counterparty);
+      const leg = find(n, s.account, s.amount, s.other, counterparty);
       if (typeof leg === "string") {
         failed = leg;
         break;
@@ -686,7 +694,7 @@ export function settleBankTransferNotices(todayYmd: string = chileCalendarTodayY
     let legs: TransferCandidateLeg[] = [];
     const matchAll = () => {
       legs = loadTransferCandidateLegs([...new Set(tracked.values())]);
-      return matchTransferNotices(notices, tracked, legs, counterparties);
+      return matchTransferNotices(notices, tracked, legs, counterparties, (l) => bankPrintsOwnTraspaso(l.movement_id, l.amount));
     };
     let match = matchAll();
     const synthesized = writeMovementsFromMails(stored, match, tracked, counterparties, todayYmd);

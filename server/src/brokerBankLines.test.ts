@@ -86,6 +86,15 @@ const retiro = (day: string) =>
   fintualRetiroPaid({ goal: GOAL, amount_clp: AMOUNT, units: "92.3457", at: `${day}T16:00:00.000Z`, destination_account: NUMBER, message_id: `<vitest-lines-retiro-${day}@test>` });
 const deposit = (day: string, n = 1) =>
   brokerNotification({ kind: "deposit", subject: "Tu depósito está listo para invertir", occurred_at: `${day}T16:0${n}:00.000Z`, message_id: `<vitest-lines-deposit-${day}-${n}@test>`, amount: AMOUNT, currency: "clp" });
+/** A deposit announced on `day` and invested in the goal on `invested`. */
+const goalDeposit = (day: string, invested: string) => [
+  brokerNotification({ kind: "deposit_announced", subject: "Tu depósito se asignó", occurred_at: `${day}T15:00:00.000Z`, message_id: `<vitest-lines-told-${day}@test>`, amount: AMOUNT, currency: "clp", goal_name: GOAL }),
+  brokerNotification({
+    kind: "goal_investment", subject: "Invertimos tu depósito", occurred_at: `${invested}T22:30:00.000Z`, message_id: `<vitest-lines-goal-${invested}@test>`,
+    amount: AMOUNT, currency: "clp", funded_from: "deposit", executed_on: invested,
+    allocations: [{ goal_name: GOAL, fund_name: "Vitest Fund", serie: "A", apv_regime: null, amount: AMOUNT, units: "92.3457" }],
+  }),
+];
 
 /** The ledger one order leaves, and the state of the mails. */
 function run(order: Order, broker: BrokerSlug, mails: BrokerNotification[], bank: () => void) {
@@ -254,6 +263,15 @@ function orders<T>(items: readonly T[]): T[][] {
   return items.length === 0 ? [[]] : items.flatMap((x, i) => orders([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => [x, ...rest]));
 }
 
+it("joins a deposit on a goal alone to the line a later document lists, with the day and cuotas the bank first gives it", () => {
+  for (const bank of Object.values(BANK)) {
+    const lines: Line[] = [{ day: "2097-03-12", description: "Transf. Internet a otro Bancos", amount: -AMOUNT }];
+    const [mailFirst, bankFirst] = ORDERS.map((o) => run(o, "fintual", goalDeposit("2097-03-12", "2097-03-13"), () => bank(lines)));
+    expect(bankFirst!.rows).toMatchObject([{ day: "2097-03-12", t: "goal", units: 92.3457 }]);
+    expect(mailFirst).toMatchObject({ rows: bankFirst!.rows, waiting: 0 });
+  }
+});
+
 describe("a broker's mail and two lines that fit it, listed by two documents", () => {
   const A = "2097-03-12";
   const B = "2097-03-14";
@@ -265,8 +283,10 @@ describe("a broker's mail and two lines that fit it, listed by two documents", (
   };
   const cases = Object.entries(texts).flatMap(([which, two]) => [true, false].map((again) => ({ which, two, again })));
   const kinds = [
-    { broker: "racional", mail: () => deposit(A), sign: -1 },
-    { broker: "fintual", mail: () => retiro(A), sign: 1 },
+    { broker: "racional", mail: () => [deposit(A)], sign: -1 },
+    { broker: "fintual", mail: () => [retiro(A)], sign: 1 },
+    // Straight to a goal: on the goal alone until one line is it.
+    { broker: "fintual", mail: () => goalDeposit(A, B), sign: -1 },
   ] as const;
 
   it.each(cases)("leaves one ledger in every order: $which prints the broker, the second document lists the first's line again: $again", ({ which, two, again }) => {
@@ -274,7 +294,7 @@ describe("a broker's mail and two lines that fit it, listed by two documents", (
       const line = (day: string, text: string): Line => ({ day, description: text.replace("RUT", rutOf(broker)), amount: sign * AMOUNT });
       const [a, b] = [line(A, two[0]!), line(B, two[1]!)];
       const steps = {
-        mail: () => void applyBrokerNotifications({ broker, notifications: [mail()] }),
+        mail: () => void applyBrokerNotifications({ broker, notifications: mail() }),
         first: () => byListing([a]),
         second: () => byListing(again ? [a, b] : [b]),
       };
@@ -288,9 +308,10 @@ describe("a broker's mail and two lines that fit it, listed by two documents", (
           const plain = db
             .prepare(`SELECT m.occurred_on AS day, e.stated_description AS d FROM movements m JOIN flow_evidence e ON e.source_table = 'movements' AND e.source_row_id = m.id WHERE m.account_id = ? AND m.occurred_on LIKE '2097-03-%' ORDER BY 1`)
             .all(checkingAccountId());
+          const onGoal = db.prepare(`SELECT account_id IS NOT NULL AS alone, occurred_on, units_delta FROM movements WHERE ? IN (account_id, from_account_id, to_account_id)`).all(goal);
           for (const step of ["first", "second", "mail"] as const) steps[step]();
           expect(ledger()).toHaveLength(rows.length);
-          return { rows, plain };
+          return { rows, plain, onGoal };
         });
       const bankFirst = run(["first", "second", "mail"]);
       expect(bankFirst.rows, broker).toHaveLength(2);

@@ -34,6 +34,8 @@ export type OpenMailTransfer = {
   signed_coins: number;
   /** The account at its other end: two transfers of one are interchangeable. */
   other_account_id: number;
+  /** No transfer yet: the row its mail wrote on the goal alone, which its line makes one. */
+  goal_alone?: true;
 };
 
 /** A mail's transfer that has its line, while another may still fit it (`broker_transfer_lines`). */

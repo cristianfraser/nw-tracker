@@ -49,6 +49,15 @@ const buildStampFile = (repoRoot: string): string => path.join(repoRoot, "client
 
 const headCommit = (repoRoot: string): string => execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" }).trim();
 
+/** What the environment lacks of its lock, asked of its own interpreter; one that cannot answer is as unusable as a stale one. */
+function pythonEnvBehind(python: string): string[] {
+  const interpreter = path.join(python, ".venv", "bin", "python");
+  if (!fs.existsSync(interpreter)) return [];
+  const check = spawnSync(interpreter, ["-B", path.join(python, "env_lock_check.py")], { encoding: "utf8" });
+  if (check.status !== 0) return [`it could not be checked: ${check.error?.message ?? check.stderr.trim().split("\n").at(-1) ?? ""}`];
+  return check.stdout.split("\n").filter((line) => line !== "");
+}
+
 async function readFacts(repoRoot: string): Promise<StartFacts> {
   const dist = path.join(repoRoot, "client", "dist");
   const built = fs.existsSync(path.join(dist, "index.html"));
@@ -73,6 +82,7 @@ async function readFacts(repoRoot: string): Promise<StartFacts> {
       scraplingEnv: fs.existsSync(path.join(python, ".scrapling-venv", "bin", "python")),
       chrome: ["/Applications", path.join(os.homedir(), "Applications")].some((dir) => fs.existsSync(path.join(dir, "Google Chrome.app"))),
     },
+    pythonEnvBehind: pythonEnvBehind(python),
     portFree: {
       server: await portFree(parsePort("PORT", process.env.PORT, DEFAULT_SERVER_PORT)),
       ingest: await portFree(parsePort("INGEST_SERVICE_PORT", process.env.INGEST_SERVICE_PORT, DEFAULT_INGEST_SERVICE_PORT)),

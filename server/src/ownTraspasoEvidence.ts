@@ -13,6 +13,13 @@ import { isCheckingCorrienteVistaTraspasoOutflow, isCheckingOwnTraspasoInflow, i
 import { db } from "./db.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 
+/** Whether a bank document prints the row as the client's own traspaso, out of the account (a negative amount) or into it. */
+export function bankPrintsOwnTraspaso(movementId: number, amount: number): boolean {
+  if (!isBankListedRow(movementId)) return false;
+  const text = bankRowText(movementId).description;
+  return amount < 0 ? isCheckingOwnTraspasoOutflow(text) : isCheckingOwnTraspasoInflow(text);
+}
+
 type Leg = { id: number; account_id: number; occurred_on: string; amount: number; currency: string };
 
 export type OwnTraspasoEvidence<L extends Leg> = {

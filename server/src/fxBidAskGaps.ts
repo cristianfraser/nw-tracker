@@ -111,24 +111,23 @@ function gapRowForDate(date: string): FxBidAskGapRow | null {
   };
 }
 
-/** Materialize inferred rows for payment dates, then list gaps needing manual review. */
-export function listFxBidAskGaps(opts?: { materialize?: boolean }): FxBidAskGapRow[] {
-  const materialize = opts?.materialize !== false;
-  const dates = collectDirectionalFxPaymentDates();
-  const gaps: FxBidAskGapRow[] = [];
+/**
+ * Stores the buy and sell inferred from the mid for each payment day that has no row, up to the newest
+ * mid on file: a later day's close is still to come. The global sync's own step, after the forex day's
+ * close: the rates chart draws these rows. Returns how many were written.
+ */
+export function storeInferredBidAskOfPaymentDays(): number {
+  const newestMid = (db.prepare(`SELECT MAX(date) AS date FROM fx_daily`).get() as { date: string | null }).date;
+  if (newestMid == null) return 0;
+  const missing = collectDirectionalFxPaymentDates().filter((date) => date <= newestMid && fxBidAskRowOnDate(date) == null);
+  return db.transaction(() => missing.filter((date) => materializeInferredBidAskForDate(date) != null).length)();
+}
 
-  for (const date of dates) {
-    if (materialize) {
-      const row = fxBidAskRowOnDate(date);
-      if (!row || row.source === "mid_spread_inferred") {
-        materializeInferredBidAskForDate(date);
-      }
-    }
-    const gap = gapRowForDate(date);
-    if (gap) gaps.push(gap);
-  }
-
-  return gaps.sort((a, b) => b.date.localeCompare(a.date));
+/** The payment days with no observed rate, for manual review. Reads only. */
+export function listFxBidAskGaps(): FxBidAskGapRow[] {
+  return collectDirectionalFxPaymentDates()
+    .flatMap((date) => gapRowForDate(date) ?? [])
+    .sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export function upsertManualFxBidAskRow(

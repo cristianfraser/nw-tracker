@@ -8,6 +8,7 @@ import type { CashCheckedBroker } from "nw-tracker-contracts";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { db } from "../db.js";
 import { currentAppMessageJobId } from "../appMessages.js";
+import { transferFromLegUnits, transferToLegUnits } from "../movementTransfer.js";
 
 export const BROKER_LIST_PROBLEM_KINDS = ["listed_missing", "ledger_only", "units_differ", "not_writable"] as const;
 
@@ -40,6 +41,12 @@ export const brokerListProblemSchema = z
     why: z.string(),
     /** For `units_differ`: the shares the ledger books. */
     booked_units: z.number().nullable(),
+    /**
+     * For `units_differ`: why a row that books the fill as a mail rounds it was not restated to the
+     * whole fill; null: the counts differ by more than a rounding. Absent: the compare never asked,
+     * so its verdict does not stand ({@link brokerListCompareStands}).
+     */
+    rounding: z.enum(["not_from_mail", "not_only_pair"]).nullable().optional(),
     /** For `listed_missing`: the gate that held it back. */
     gate: z.enum(["cash", "shares", "shares_rolled_back", "dividend_only", "withdrawal", "ticker_holders"]).nullable(),
   })
@@ -47,6 +54,11 @@ export const brokerListProblemSchema = z
 export type BrokerListProblem = z.infer<typeof brokerListProblemSchema>;
 
 const problemsSchema = z.array(brokerListProblemSchema);
+
+/** The shares a trade between a broker's wallet and a stock account books, unsigned. */
+export function bookedTradeUnits(kind: "buy" | "sell", row: { units_delta: number | null; counter_units_delta: number | null }): number {
+  return Math.abs((kind === "buy" ? transferToLegUnits(row) : transferFromLegUnits(row)) ?? 0);
+}
 
 /** Records one applied list. Runs inside the receiver's transaction, so a dry run stores nothing. */
 export function recordBrokerListCompare(row: {
@@ -93,6 +105,27 @@ export function latestBrokerListCompares(broker: CashCheckedBroker, limit: numbe
     clean: clean === 1,
     problems: parseJsonWith(problemsSchema, problems_json, `broker_list_compares ${r.id} problems`),
   }));
+}
+
+/**
+ * Whether the list compared at `comparedAt` still answers for a symbol's difference. A verdict holds
+ * only for the quantities it judged, which the compare keeps: the list is compared again when no
+ * compare is on file for that instant, when a trade it judged now books other shares, or when it
+ * never asked whether a differing count is the fill rounded. A new compare answers all three, so a
+ * difference that stands is not read again every hour.
+ */
+export function brokerListCompareStands(broker: string, symbol: string, comparedAt: string): boolean {
+  const row = db
+    .prepare(`SELECT id, problems_json FROM broker_list_compares WHERE broker = ? AND read_at = ? ORDER BY id DESC LIMIT 1`)
+    .get(broker, comparedAt) as { id: number; problems_json: string } | undefined;
+  if (row == null) return false;
+  const movement = db.prepare(`SELECT units_delta, counter_units_delta FROM movements WHERE id = ?`);
+  return parseJsonWith(problemsSchema, row.problems_json, `broker_list_compares ${row.id} problems`)
+    .filter((p) => p.kind === "units_differ" && p.listed?.ticker === symbol)
+    .every((p) => {
+      const m = movement.get(p.movement_id) as { units_delta: number | null; counter_units_delta: number | null } | undefined;
+      return p.rounding !== undefined && m != null && bookedTradeUnits(p.listed?.kind === "buy" ? "buy" : "sell", m) === p.booked_units;
+    });
 }
 
 /** Days a list is kept whole; its problems stay. */

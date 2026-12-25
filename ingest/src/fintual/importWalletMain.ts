@@ -105,7 +105,7 @@ async function main(): Promise<number> {
 }
 
 /**
- * Read the wallet's whole list and send it with the balance it adds up to; the movements written,
+ * Read the wallet's whole list and send it with the balance it adds up to; the movements written or restated,
  * or null when the list could not be read, did not add up, or could not be sent.
  */
 async function reconcileWalletList(): Promise<number | null> {
@@ -174,7 +174,7 @@ async function reconcileWalletList(): Promise<number | null> {
   console.log(`  → ${details.duplicates} on file, ${apply ? `${details.inserted} written` : `${details.inserted} would be written (report only)`}`);
   for (const p of details.problems) console.log(`  PROBLEM: ${p}`);
   if (apply) reportStepResult({ notices: details.problems.map((p) => `Fintual wallet: ${p}`) });
-  return apply ? details.inserted : 0;
+  return apply ? details.inserted + details.movements.filter((m) => m.state === "restated").length : 0;
 }
 
 /**

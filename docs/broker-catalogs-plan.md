@@ -129,7 +129,7 @@ BBBB). No rule below reads a name.
   `company_tickers_mf.json`, then the submissions record of each CIK in scope that was never read or
   was read more than 180 days ago. At most 8 requests a second.
 - **Contact.** The SEC asks for a contact in the User-Agent. It comes from `SEC_USER_AGENT` in the
-  root `.env`, is never committed, and the step fails without it.
+  root `.env`, else from setup, and is never committed. Without it the step reads nothing and a notice stands.
 - **Scope, one of two (to choose):**
   - **(a) Registry only:** the instrument registry's equity tickers, asked of the server through a
     task, `sec_issuer_tickers`. That is tens of records, and all C2 needs.

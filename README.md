@@ -82,7 +82,8 @@ missing, and starts nothing:
   in the repository.
 - **[Homebrew](https://brew.sh)**, then `brew install poppler qpdf uv` (`pdftotext` and `qpdf` read the PDFs,
   `uv` installs the Python that parses them).
-- **The Python environment:** `(cd ingest/python && uv sync --frozen)`.
+- **The Python environment:** `(cd ingest/python && uv sync --frozen)`, again after an update that changes
+  `ingest/python/uv.lock`.
 - **Google Chrome**, only if a source signs in to a site: `brew install --cask google-chrome`.
 - **Lider BCI** alone needs a second Python environment; `ingest/README.md` has its three commands.
 
@@ -159,6 +160,11 @@ contribution on its day and its exact value.
 **Banco Central (optional):** with a BDE account, setup keeps its password in the Keychain and the server
 reads the observed dollar and euro, the CPI index and older UF and UTM from it. Without one, UF, UTM and
 the official CPI come from the SII. `BCENTRAL_EMAIL` and `BCENTRAL_PASSWORD` in `.env` are read first.
+
+**SEC contact e-mail (optional):** the US estate-tax page needs to know who issues each US-listed security,
+which the SEC publishes. The SEC asks every program that reads its site to name a contact e-mail, so setup asks
+for one and sends it with each of those requests. Without one, those records are not read.
+`SEC_USER_AGENT` in `.env` (`<app name> <e-mail>`) is read first.
 
 **Fintual:** setup keeps its e-mail and password in the Keychain and signs in once, in a Chrome window, to
 get the session that the goals', the dollar wallet's and the asset list's reads need; the session is kept in

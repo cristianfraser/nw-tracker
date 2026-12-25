@@ -22,11 +22,13 @@
  * named as a possible split, never booked.
  *
  * The broker's movement list explains a difference: each verdict says whether a list was compared
- * since the difference appeared (`list_compared`), stamped by {@link stampBrokerListCompared}.
+ * since the difference appeared (`list_compared`), stamped by {@link stampBrokerListCompared} and
+ * carried while that compare still answers for it (`brokerListCompareStands`).
  */
 import { settleFixOutcomes } from "./conditionTriage/ladder.js";
 import type { BrokerHoldingsApplyDetails, BrokerHoldingsPayload, BrokerHoldingVerdict, CashCheckedBroker } from "nw-tracker-contracts";
 import { accountsWithEquityTickerAtBroker, equityTickerForAccount } from "./accountEquityTicker.js";
+import { brokerListCompareStands } from "./conditionTriage/brokerListCompares.js";
 import { brokerAdapter, brokerCashAccountIdIn } from "./brokerAdapter.js";
 import { DIFFERENCE_NOTIFY_STREAK, nextMismatchStreak, settleDifference } from "./differenceStreak.js";
 import { chileWallClockAt } from "./chileDate.js";
@@ -186,7 +188,8 @@ export function applyBrokerHoldings(payload: BrokerHoldingsPayload, sourceRef: s
     const diff = status === "ok" ? 0 : exact;
     const previous = (previousOf.get(broker, symbol) as PreviousRead | undefined) ?? null;
     const streak = nextMismatchStreak(diff, previous);
-    const listComparedAt = status === "mismatch" && streak > 1 ? (previous?.list_compared_at ?? null) : null;
+    const comparedAt = status === "mismatch" && streak > 1 ? (previous?.list_compared_at ?? null) : null;
+    const listComparedAt = comparedAt != null && brokerListCompareStands(broker, symbol, comparedAt) ? comparedAt : null;
     ins.run(broker, sourceRef, payload.read_at, symbol, accountId, brokerShares, appUnits, exact, status, streak, listComparedAt);
     const key = brokerHoldingConditionKey(broker, symbol);
     const verdict: Omit<BrokerHoldingVerdict, "line"> = {

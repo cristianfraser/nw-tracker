@@ -55,6 +55,11 @@ const setupConfigSchema = z
     fintual: z.object({ email: z.email() }).strict().optional(),
     /** The Banco Central account's e-mail, kept for the wizard; the server reads it off the Keychain item. */
     bcentral: z.object({ email: z.email() }).strict().optional(),
+    /**
+     * The e-mail the SEC is given as the contact of the automated reads of its site (`sec/edgar.ts`);
+     * null: asked, and answered that it is not to be given. Absent: never answered.
+     */
+    sec: z.object({ contact_email: z.email().nullable() }).strict().optional(),
     /** Absent: the mortgage question was never answered. */
     mortgage: mortgageSchema.optional(),
     /** The copies that leave the machine (the database mail, the Drive copy of `cfraser/`). Absent: never answered ({@link backupsSkip}). */

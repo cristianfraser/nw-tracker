@@ -584,6 +584,29 @@ const bcentralStep: Step = {
   },
 };
 
+const secStep: Step = {
+  title: "SEC contact e-mail",
+  status(ctx) {
+    const sec = ctx.config.sec;
+    if (sec === undefined) return "not set up yet";
+    return sec.contact_email === null ? "off" : `on: ${sec.contact_email}`;
+  },
+  async run(ctx) {
+    const t = ctx.terminal;
+    const before = ctx.config.sec?.contact_email ?? null;
+    t.say("Optional. The SEC, the US markets regulator, publishes who issues each US-listed stock and fund, which the US");
+    t.say("estate-tax page needs. It asks every program that reads its site to name a contact e-mail, sent with each request.");
+    if (await yesNo(t, "Read it, giving the SEC an e-mail of yours?", ctx.config.sec?.contact_email !== null)) {
+      ctx.config.sec = { contact_email: await askText(t, "The e-mail to give the SEC", before ?? inboxesOnFile()[0]?.address ?? null, emailProblem) };
+      t.say("The SEC's records are read from the next nightly run. A .env that names SEC_USER_AGENT is read first.");
+    } else {
+      ctx.config.sec = { contact_email: null };
+      t.say("The SEC's records are not read.");
+    }
+    save(ctx);
+  },
+};
+
 const backupPassphraseStored = (ctx: Pick<Ctx, "keychain">): boolean => ctx.keychain.storedAccount(DB_BACKUP_KEYCHAIN_SERVICE, DB_BACKUP_KEYCHAIN_ACCOUNT) !== null;
 
 /**
@@ -669,6 +692,7 @@ const STEPS: readonly Step[] = [
   mortgageStep,
   bcentralStep,
   backupsStep,
+  secStep,
 ];
 
 // -- The wizard ---------------------------------------------------------------------------------------

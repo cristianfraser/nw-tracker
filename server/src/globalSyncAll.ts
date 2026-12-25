@@ -52,6 +52,7 @@ import {
 import {
   prepareSyncStepIfStale,
   recordSyncSourceAttempt,
+  runSyncStep,
   runSyncStepIfStale,
   syncErrorMessage,
   takeSyncStepOutcomes,
@@ -194,6 +195,7 @@ import {
   yahooFxUsdSyncDue,
   isYahooFxUsdStale,
 } from "./fxYahooEodSync.js";
+import { storeInferredBidAskOfPaymentDays } from "./fxBidAskGaps.js";
 import type { SyncChangeGroup } from "./syncRunLog.js";
 import type { MarketId } from "./marketSession.js";
 import { MARKET_EOD_SOURCES, type MarketEodSource } from "./syncSourceIds.js";
@@ -1591,6 +1593,14 @@ export async function runGlobalSyncAll(opts?: {
     );
 
     await writePreparedSyncSteps(prices, stepErrors, { state, changes: syncChanges, notes: stepNotes }, cl, { dryRun: syncDryRun });
+
+    // Its own step: a payment that cannot be read must not hold back the prices.
+    if (!syncDryRun) {
+      await runSyncStep("USD/CLP buy and sell of the payment days", stepErrors, async () => {
+        const stored = storeInferredBidAskOfPaymentDays();
+        if (stored > 0) console.log(`sync: USD/CLP buy and sell — ${stored} payment day(s) inferred from the mid`);
+      });
+    }
 
     const bcentral = loadBcentralCredentials();
     if (!bcentral) {

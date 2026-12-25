@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BankAccountStatementsPayload } from "nw-tracker-contracts";
+import { applyBankTransferNotices } from "./bankTransferNotices.js";
 import { applyFetchedBankAccountMovements } from "./bankAccountMovementsApply.js";
 import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
 import { db } from "./db.js";
@@ -206,7 +207,7 @@ describe("settleOwnTraspasos", () => {
     expect(db.prepare(`SELECT out_movement_id AS o FROM movement_mirror_pair_rejections WHERE in_movement_id = ?`).all(pair.in_movement_id)).toEqual([{ o: kept }]);
   }));
 
-  it("a row a person filed waits; the category «internal transfer» does not hold it", inRollback((a) => {
+  it("a row a person filed waits; the category «internal transfer» does not hold it and does not outlive it", inRollback((a) => {
     cartola(a.corriente, [OUT()]);
     cartola(a.vista, [IN()]);
     const flow = (id: number) => (db.prepare(`SELECT flow_id AS f FROM movements WHERE id = ?`).get(id) as { f: number }).f;
@@ -217,8 +218,47 @@ describe("settleOwnTraspasos", () => {
     db.prepare(
       `INSERT INTO flow_categories (flow_id, account_id, category_id) SELECT ?, ?, id FROM cc_expense_categories WHERE slug = 'checking_internal_transfer'`
     ).run(flow(idsOf(a.corriente)[0]!), a.corriente);
-    expect(settleOwnTraspasos()).toHaveLength(1);
+    const [made] = settleOwnTraspasos();
+    expect(db.prepare(`SELECT 1 FROM flow_categories WHERE flow_id = ?`).get(flow(made!.transfer_movement_id))).toBeUndefined();
   }));
+
+  it("the bank's mail of the move dates it, whether the rows are one transfer yet or not, and an ATM withdrawal of the amount keeps its day", () => {
+    const run = (mailFirst: boolean) => {
+      let seen: unknown;
+      inRollback((a) => {
+        cartola(a.corriente, [mv("1807-02-10", -AMOUNT, "Giro Cajero Automatico"), OUT()]);
+        cartola(a.vista, [IN()]);
+        const numberOf = (id: number) => (db.prepare(`SELECT number AS n FROM bank_account_numbers WHERE account_id = ?`).get(id) as { n: string }).n;
+        const party = (id: number) => ({ name: "Ana Rojas", rut: null, bank: null, account_type: null, account_number: numberOf(id), email: null });
+        const mail = () =>
+          applyBankTransferNotices({
+            issuer: "santander",
+            notices: [
+              {
+                message_id: "<vitest-own-traspaso@test>", sent_at_chile: "1807-02-09 15:02", subject: "Transferencia", kind: "between_own_products",
+                date: "1807-02-09", amount: AMOUNT, from: party(a.corriente), to: party(a.vista), comment: null, scheduled: false,
+              },
+            ],
+          });
+        if (mailFirst) mail();
+        expect(settleOwnTraspasos()).toHaveLength(1);
+        mail(); // The settle of a later run, which pairs again what it finds.
+        seen = db
+          .prepare(
+            `SELECT m.account_id IS NULL AS transfer, m.occurred_on, (SELECT COUNT(*) FROM movement_transfer_notices n WHERE n.movement_id = m.id) AS sides
+             FROM movements m WHERE ? IN (m.account_id, m.from_account_id) AND m.occurred_on > '1807-02-01' ORDER BY transfer`
+          )
+          .all(a.corriente);
+      })();
+      return seen;
+    };
+    const expected = [
+      { transfer: 0, occurred_on: "1807-02-10", sides: 0 },
+      { transfer: 1, occurred_on: "1807-02-09", sides: 2 },
+    ];
+    expect(run(true)).toEqual(expected);
+    expect(run(false)).toEqual(expected);
+  });
 });
 
 describe("the imports settle own traspasos themselves", () => {

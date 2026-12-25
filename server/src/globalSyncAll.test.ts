@@ -399,8 +399,8 @@ describe("runGlobalSyncAll: the Fintual poll", () => {
     expect(db.prepare(`SELECT 1 FROM accounts WHERE import_key = ?`).get(reserva.importKey)).toBeUndefined();
     accountId = Number(
       db
-        .prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, ?, ?, ?)`)
-        .run(group.id, "Vitest sync-all Reserva", reserva.importKey, reserva.importKey).lastInsertRowid
+        .prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key, fund_series_key) VALUES (?, ?, ?, ?, ?)`)
+        .run(group.id, "Vitest sync-all Reserva", reserva.importKey, reserva.importKey, reserva.seriesKey).lastInsertRowid
     );
   });
 

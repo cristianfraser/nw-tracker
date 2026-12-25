@@ -666,7 +666,8 @@ function matchFintualDepositLines(planned: readonly FintualPlannedMovement[]): F
     if (verdict != null && "promote_movement_id" in verdict) {
       return [{ ...p, from_account_id: verdict.checking_account_id, occurred_on: verdict.occurred_on, promote_movement_id: verdict.promote_movement_id }];
     }
-    if (p.checking_line.if_none === "goal_alone") return [onGoalAlone(p)];
+    // With no line yet the row still waits for one (`openMailTransfers`); between several it is the goal's for good.
+    if (p.checking_line.if_none === "goal_alone") return [verdict == null ? { ...onGoalAlone(p), checking_line: p.checking_line } : onGoalAlone(p)];
     if (p.checking_line.if_none === "drop") return [];
     return verdict == null ? [p] : [{ ...p, code: "checking_line_ambiguous" as const, requires_manual: depositLinesAmbiguousReason(verdict.ambiguous) }];
   });
@@ -756,7 +757,7 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
         else accountId = goal;
       }
       if (accountId != null) {
-        movement_ids[index] = insertMovement({
+        const goalRowId = insertMovement({
           accountId,
           amount: p.amount,
           currency: p.currency,
@@ -765,6 +766,11 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
           unitsDelta: p.units_delta,
           flowKind: p.flow_kind,
         });
+        movement_ids[index] = goalRowId;
+        if (p.checking_line != null) {
+          const unlisted = { mail_day: p.checking_line.occurred_on, window_end: p.checking_line.window_end };
+          recordDepositMailClaim({ broker: "fintual", message_id: p.source.message_id, movement_id: goalRowId, unlisted });
+        }
         continue;
       }
       if (fromAccountId == null || toAccountId == null) {

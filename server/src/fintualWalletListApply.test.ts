@@ -255,12 +255,15 @@ describe("applyFintualWalletList", () => {
       deposit();
       const byHand = mailBuy("2097-10-02", ROUNDED, false);
       expect(applyFintualWalletList(list(bought, 40)).problems).toHaveLength(1);
+      expect(latestBrokerListCompares("fintual", 1)[0]!.problems).toMatchObject([{ kind: "units_differ", rounding: "not_from_mail" }]);
       db.prepare(`DELETE FROM movements WHERE id = ?`).run(byHand);
       mailBuy("2097-10-02", ROUNDED);
       mailBuy("2097-10-03", ROUNDED);
       const twins = [mv("deposit", "2097-10-01", 200, { counter: { amount: 95000, currency: "clp" } }), bought[1]!, mv("buy", "2097-10-03", 60, { units: "0.123361111" })];
       applyFintualWalletList(list(twins, 80));
       expect((buys() as { units_delta: number }[]).map((b) => b.units_delta)).toEqual([ROUNDED, ROUNDED]);
+      const left = latestBrokerListCompares("fintual", 1)[0]!.problems.filter((p) => p.kind === "units_differ");
+      expect(left.map((p) => p.rounding)).toEqual(["not_only_pair", "not_only_pair"]);
     });
 
     it("knows a rounded fill from another count of shares", () => {
