@@ -586,7 +586,8 @@ paths:
 - **Which bank lines pay a loan is stored in `loan_cuota_links`, for any lender** (`loanCuotaLinks.ts`), written when a
   line fits a matcher the person declared on the loan (paying account and words) or is tied by hand. The sync only
   inserts: a `refused` row is a person's «not a payment» and must survive every run. A `lender_pattern` role is the
-  matcher of a loan that has none declared, on card lines only. Never read a lender's name from a merchant at runtime.
+  matcher of a loan that has none declared, on card lines only. A line is never tied by a lender's name in
+  its text alone: only a receipt of those pesos and days may read it.
 - **A link says who was paid, never the cuota's split**: principal, interest and insurance are only what the lender
   states (`loan_payments`). A tied line with no cuota waits for its detail; nothing derives a ledger row from it.
   The nightly check fails only for a loan whose cuotas a lender import writes; one kept by hand gets a notice.
@@ -639,7 +640,7 @@ paths:
   cannot use is answered in `waiting` with why, never a failure of the step, and the server says so under
   `unemployment-fund-statements-waiting` until a send leaves none.
 - **The RUT is written into every `<source>-fetch.json` that carries one**, sources left off included: each reader derives
-  its PDF password from its own file. Not a mortgage lender's: only the lender the person names gets its file, and
+  its PDF password from its own file. Not a mortgage lender's: only the sign-in to its portal writes its file, and
   another answer removes one that holds only the RUT. A file that already holds the same RUT keeps its spelling.
 - **The lenders that are read are one list** (`ingest/src/mortgageLenders.ts`): the wizard's choices, the ids
   `setup.json`'s `mortgage.lender` takes beside `none` and `other`, and the runner's skip all come from it. A new

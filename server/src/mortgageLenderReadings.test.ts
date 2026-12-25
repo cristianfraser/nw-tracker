@@ -86,6 +86,11 @@ describe("a lender's readings and a loan created by hand", { timeout: 60_000 }, 
     expect(first.status).toBe("applied");
     expect(first.details.waiting_for_loan).toContain("owed 1980 UF before cuota 3");
     expect(conditions()).toEqual([CONDITION]);
+    // The portal is one to read once the person turned it on, and the waiting reading says what was paid.
+    db.prepare(`INSERT INTO source_switches (source, enabled, reported_at) VALUES ('metlife', 0, '1993-06-12') ON CONFLICT(source) DO UPDATE SET enabled = 0`).run();
+    expect(metlifeReadInputs().wanted).toBe(false);
+    db.prepare(`UPDATE source_switches SET enabled = 1 WHERE source = 'metlife'`).run();
+    expect(metlifeReadInputs()).toMatchObject({ wanted: true, ledgerLastDueMonth: "1993-06" });
     const loan = property("1993-03-05", 1980);
     expect(ledger(loan)).toEqual(FILLED);
     expect(conditions()).toEqual([]);
