@@ -26,7 +26,7 @@ describe("staged Racional reads", () => {
     occurred_on: "2097-09-22",
     kind_class: "buy",
     movement_id: "uid_2097-09-22T16:17:43.885Z_797.01",
-    detail: "Recibiste 1,40465606 acciones de Vitest Synth (VTSYN), a un valor de US$567,40 por acción.",
+    detail: "Recibiste 4,63998344 acciones de Vitest Synth (VTSYN), a un valor de US$567,40 por acción.",
     detail_status: "opened",
   };
   const interestRow = { title: "Intereses", amount: "US$0,05", day: "21/09", occurred_on: "2097-09-21", kind_class: null };
@@ -44,7 +44,7 @@ describe("staged Racional reads", () => {
     ]);
     const decoded = decodeStagedRacionalRead(reads[1]!);
     expect(decoded.first_row_key).toBe("2097-09-22|buy|US$853,41");
-    expect(decoded.movements[0]).toMatchObject({ kind: "buy", ticker: "VTSYN", units: "1.40465606", amount: 853.41 });
+    expect(decoded.movements[0]).toMatchObject({ kind: "buy", ticker: "VTSYN", units: "4.63998344", amount: 853.41 });
     // The decoded read is exactly what the contract accepts.
     const parsed = brokerMovementsKind.payload.safeParse({
       broker: "racional",

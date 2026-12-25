@@ -206,7 +206,7 @@ function listedNumber(text: string, currency: string, what: string): number {
   return parseChileanNumber(m[1]!);
 }
 
-/** «6,20948563» → "6.20948563" (no float round-trip for 8-decimal share counts). */
+/** «2,13968786» → "2.13968786" (no float round-trip for 8-decimal share counts). */
 function decimalString(text: string, what: string): string {
   const t = text.trim();
   if (!isChileanNumber(t)) throw new Error(`racional: ${what} "${text}" is not a number`);

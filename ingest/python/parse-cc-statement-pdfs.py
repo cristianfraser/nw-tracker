@@ -625,7 +625,7 @@ def _intl_merchant_core(merchant: str, place: str = "") -> str:
         parts = m.split()
         if len(parts) >= 2:
             first = parts[0]
-            # Vertical pdftotext glues "EASYJET000K2K1TJ4 LUTON BEDS" (commas already stripped).
+            # Vertical pdftotext glues "EASYJET000AB1CD2 LUTON BEDS" (commas already stripped).
             if re.search(r"\d", first):
                 return first
         if "," in str(merchant or ""):
@@ -2090,7 +2090,7 @@ def _append_wide_precio_installment_row(
 
 def parse_tail_installment_suffix(suffix: str) -> Optional[Dict[str, Any]]:
     """
-    After the interest rate, e.g. 'N/CUOTAS PRECIO $7.41602/12APPLE.COM CL APPLE'.
+    After the interest rate, e.g. 'N/CUOTAS PRECIO $4.75956/12APPLE.COM CL APPLE'.
     """
     suf = suffix.strip()
     m = re.search(r"(\d{1,2})/(\d{1,2})([A-Za-z0-9*].*)$", suf)

@@ -344,7 +344,7 @@ describe("checkingCartolaPartialReconcile", () => {
     const bills = getCcExpenseCategoryBySlug("bills");
     if (accountId == null || bills == null) return;
     const periodMonth = "1800-03";
-    const listed = { occurred_on: "1800-03-15", amount_clp: -86_362, description: "0560112904 TRANSF A COMUNIDAD EDIFICIO", document_no: "0560112904" };
+    const listed = { occurred_on: "1800-03-15", amount_clp: -86_362, description: "0781235563 TRANSF A COMUNIDAD EDIFICIO", document_no: "0781235563" };
     removeMonth(accountId, periodMonth, [partialMovementNote(listed)]);
     const partialId = dailyRow(accountId, listed);
     uniqueCategoryInsert.run(accountId, checkingMovementPurchaseKey(partialId), bills.id);
@@ -373,7 +373,7 @@ describe("checkingCartolaPartialReconcile", () => {
     const accountId = testCheckingAccountId();
     if (accountId == null) return;
     const periodMonth = "1800-04";
-    const listed = { occurred_on: "1800-04-15", amount_clp: -76_063, description: "TRANSF A COMUNIDAD EDIFICIO VITEST", document_no: "0560112904" };
+    const listed = { occurred_on: "1800-04-15", amount_clp: -76_063, description: "TRANSF A COMUNIDAD EDIFICIO VITEST", document_no: "0781235563" };
     removeMonth(accountId, periodMonth, [partialMovementNote(listed)]);
     db.prepare(`DELETE FROM expense_accounts WHERE slug = 'vitest_cartola_place'`).run();
     const partialId = dailyRow(accountId, listed);
@@ -405,12 +405,12 @@ describe("checkingCartolaPartialReconcile", () => {
 
     const occurredOn = "1800-04-11";
     const amountClp = -67_541;
-    const description = "0560112904 Transf a COMUNIDAD EDIFICIO";
+    const description = "0781235563 Transf a COMUNIDAD EDIFICIO";
     const partialNote = partialMovementNote({
       occurred_on: occurredOn,
       amount_clp: amountClp,
       description,
-      document_no: "0560112904",
+      document_no: "0781235563",
     });
 
     db.prepare(`DELETE FROM movements WHERE account_id = ? AND note = ?`).run(

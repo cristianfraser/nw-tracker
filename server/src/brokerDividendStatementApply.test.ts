@@ -43,7 +43,7 @@ describe("broker.dividend_statement pairing", () => {
     withholding: 0.29,
     net: 1.67,
     per_share: 1.371796,
-    position_qty: 1.027327209,
+    position_qty: 1.100440935,
     record_date: "2026-06-18",
     withholding_rate_pct: 15,
     withholding_jurisdiction: "US",

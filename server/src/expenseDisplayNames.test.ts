@@ -524,7 +524,7 @@ describe("a cartola's own transfer lines", () => {
     expect(shown("Transf. a ANA PRUEBA")).toBe("Transf. a Ana Prueba");
     expect(shown("0156319643 TRANSF. JUAN PABLO PRUEBA SOTO")).toBe("Transf. de Juan Prueba");
     expect(shown("Transf de PEREZ SOTO")).toBe("Transf. de Perez Soto");
-    expect(shown("0938340005 Transf. COMERCIAL PRUEBA S A")).toBe("Transf. de Comercial Prueba");
+    expect(shown("0786453046 Transf. COMERCIAL PRUEBA S A")).toBe("Transf. de Comercial Prueba");
     // The same label a mail naming that counterparty gives.
     const mail = counterpartyLabel({ name: "JUAN PABLO PRUEBA SOTO", rut: null }, catalog, new Map());
     expect(shown("TRANSF. JUAN PABLO PRUEBA SOTO")).toBe(`Transf. de ${mail}`);

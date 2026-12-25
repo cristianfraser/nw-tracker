@@ -144,11 +144,11 @@ describe("movementTransfer", () => {
       counter_currency: null,
       occurred_on: "2026-06-16",
       note: null,
-      units_delta: 61.056979521,
+      units_delta: 20.942899243,
       flow_kind: "stock_sell",
       ticker: "OILK",
     };
-    expect(unitsDeltaForAccountMovement(row, fromId)).toBeCloseTo(-61.056979521, 8);
+    expect(unitsDeltaForAccountMovement(row, fromId)).toBeCloseTo(-20.942899243, 8);
     expect(unitsDeltaForAccountMovement(row, toId)).toBe(0);
     expect(signedNativeDeltaForAccountMovement(row, fromId, "usd")).toBe(0);
     expect(signedNativeDeltaForAccountMovement(row, toId, "usd")).toBe(3122.88);

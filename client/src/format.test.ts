@@ -408,7 +408,7 @@ describe("formatNumberInput", () => {
   });
 
   it("round-trips through parseNumberInput under either setting", () => {
-    const values = [0, 7, 1500, 1.125, 999.999, -12.5, 0.333, 59.760886574, 1.5e-7, 11.0333];
+    const values = [0, 7, 1500, 1.125, 999.999, -12.5, 0.333, 30.256309538, 1.5e-7, 11.0333];
     for (const sep of BOTH_SEPARATORS) {
       setDecimalSeparatorForFormatting(sep);
       for (const v of values) {

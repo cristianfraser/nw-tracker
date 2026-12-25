@@ -20,7 +20,7 @@ describe("Fintual trade mails carry the fill price", () => {
   });
 
   it("leaves the price empty when the preview does not carry it", () => {
-    const buy = fill("Invertiste US $1,67 dólares en 0,002152366 acciones de State Street SPDR S&P 500 ETF Trust", "");
+    const buy = fill("Invertiste US $1,67 dólares en 0,009938466 acciones de State Street SPDR S&P 500 ETF Trust", "");
     expect(buy).toMatchObject({ kind: "buy", amount: 1.67, price: null });
   });
 

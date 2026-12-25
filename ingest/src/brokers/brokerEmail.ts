@@ -417,9 +417,9 @@ function fintualSharesSaleFromSnippet(m: RegExpExecArray, snippet: string): Part
 }
 
 /**
- * Racional's snippet: "Acciones compradas 24.74186066 Precio promedio US$54.41 Monto comprado
+ * Racional's snippet: "Acciones compradas 41.69303435 Precio promedio US$54.41 Monto comprado
  * US$1245.37". The Margin-era template renders BOTH table column headers before each value
- * ("Acciones compradas Acciones vendidas 8.45850913 … Monto comprado Monto vendido US$5076.76")
+ * ("Acciones compradas Acciones vendidas 1.70471373 … Monto comprado Monto vendido US$5076.76")
  * — the subject («Invertiste en …» / «Vendiste …») is what says whether the single value is the
  * buy or the sale column. The sale mail uses the same template (first seen 2026-11-23).
  */
@@ -469,7 +469,7 @@ const FINTUAL_MATCHERS: Matcher[] = [
     },
   },
   {
-    // "Invertiste US $1,67 dólares en 0,002152366 acciones de State Street SPDR S&P 500 ETF Trust"
+    // "Invertiste US $1,67 dólares en 0,009938466 acciones de State Street SPDR S&P 500 ETF Trust"
     kind: "buy",
     is_transaction: true,
     re: /^Invertiste (?:US \$\s*)?([\d.,]+) d[óo]lares en ([\d.,]+) acciones de (.+)$/i,
@@ -496,7 +496,7 @@ const FINTUAL_MATCHERS: Matcher[] = [
     // "Reinvertimos tu dividendo de LIN" — the DRIP fill since 2026-09-18 (was an «Invertiste …
     // acciones de <fund name>» mail). Ticker in the subject; amount, price and share count in the
     // body: «Monto invertido US $10,75 Precio de la acción US $458,38 Acciones compradas
-    // 0,023452157» — Chilean number format, the share count kept as a decimal string.
+    // 0,061740469» — Chilean number format, the share count kept as a decimal string.
     kind: "buy",
     is_transaction: true,
     re: /^Reinvertimos tu dividendo de ([A-Z][A-Z0-9.]{0,9})\s*$/i,

@@ -182,7 +182,7 @@ describe("expense deposit link aggregate split", () => {
 });
 
 describe("cuota 4 Jun 2024 MUTUARIA on card 4141", () => {
-  const MUTUARIA_4141_KEY = "line-pr:14155140355ba3fc";
+  const MUTUARIA_4141_KEY = "line-pr:f0363071894e2ea8";
 
   it("enriches expense_deposit_links by purchase_key regardless of account_id on link row", () => {
     const linkRow: ExpenseDepositLinkRow = {

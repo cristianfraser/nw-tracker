@@ -27,11 +27,11 @@ const DIVIDEND = brokerNotification({
 });
 const REINVEST = brokerNotification({
   kind: "buy",
-  subject: "Invertiste US $1,67 dólares en 0,002152366 acciones de State Street SPDR S&P 500 ETF Trust",
+  subject: "Invertiste US $1,67 dólares en 0,009938466 acciones de State Street SPDR S&P 500 ETF Trust",
   occurred_at: "2026-08-05T13:33:15Z",
   fund_name: "State Street SPDR S&P 500 ETF Trust",
   amount: 1.67,
-  units: "0.002152366",
+  units: "0.009938466",
   currency: "usd",
 });
 
@@ -151,7 +151,7 @@ describe("fintualEmailImport", () => {
     expect(dividend.flow_kind).toBe("dividend_payout");
     expect(dividend.units_delta).toBeNull();
     expect(buy.flow_kind).toBe("stock_buy");
-    expect(buy.units_delta).toBe("0.002152366");
+    expect(buy.units_delta).toBe("0.009938466");
     expect(buy.occurred_on).toBe("2026-08-05");
   });
 
@@ -861,11 +861,11 @@ describe("fintualEmailImport", () => {
     if (db.prepare(`SELECT 1 FROM accounts WHERE equity_ticker = 'SOXQ'`).get()) return;
     const buy = brokerNotification({
       kind: "buy",
-      subject: "Invertiste US $814,71 dólares en 7,713961329 acciones de Invesco PHLX Semiconductor ETF",
+      subject: "Invertiste US $814,71 dólares en 9,685542446 acciones de Invesco PHLX Semiconductor ETF",
       occurred_at: "2097-10-07T14:27:31Z",
       fund_name: "Invesco PHLX Semiconductor ETF",
       amount: 814.71,
-      units: "7.713961329",
+      units: "9.685542446",
       currency: "usd",
     });
     // A broker's new stock is filed under Brokerage › Acciones, wherever its other stocks sit.
@@ -876,7 +876,7 @@ describe("fintualEmailImport", () => {
       from_account_id: accounts.usd,
       to_account_id: null,
       create_account: { ticker: "SOXQ", bucket_slug: "brokerage_acciones" },
-      units_delta: "7.713961329",
+      units_delta: "9.685542446",
       requires_manual: null,
     });
   });

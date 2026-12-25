@@ -30,7 +30,7 @@ const CASES: [string, ExpenseKey][] = [
   ],
   ["installment-pr:pdf-row-abc#4", { kind: "installment_pr", parserRowId: "pdf-row-abc#4" }],
   ["installment:91", { kind: "installment", purchaseId: 91 }],
-  ["line-pr:9011-2026-08|row:12#dup1", { kind: "line_pr", parserRowId: "9011-2026-08|row:12#dup1" }],
+  ["line-pr:1111-2026-08|row:12#dup1", { kind: "line_pr", parserRowId: "1111-2026-08|row:12#dup1" }],
   ["line:4410", { kind: "line", lineId: 4410 }],
   [
     "line-fallback:32:SHOP X:2026-01-03",

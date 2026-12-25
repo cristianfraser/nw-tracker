@@ -54,7 +54,7 @@ describe("importFintualCertificado", () => {
 
   it("a rolled-back run (the receiver's dry run) never writes: no accounts or movements created", () => {
     cleanupCertData();
-    writeCsv(["10/01/2025,1164983,Reserva,5000000,0,100,0,Transferencia electronica,50000"]);
+    writeCsv(["10/01/2025,1223273,Reserva,5000000,0,100,0,Transferencia electronica,50000"]);
 
     const res = rolledBack(() => importFintualCertificado(current, { maxMonth: "2099-12" }));
     expect(res.missing).toHaveLength(1);
@@ -65,8 +65,8 @@ describe("importFintualCertificado", () => {
   it("apply adds missing rows, writing state bonus to the column and leaving personal NULL", () => {
     cleanupCertData();
     writeCsv([
-      "10/01/2025,1164983,Reserva,5000000,0,100,0,Transferencia electronica,50000",
-      "15/03/2025,16749,mega caca APV-A,400000,0,10,0,Deposito CL,40000",
+      "10/01/2025,1223273,Reserva,5000000,0,100,0,Transferencia electronica,50000",
+      "15/03/2025,1444905,mega caca APV-A,400000,0,10,0,Deposito CL,40000",
     ]);
 
     const res = importFintualCertificado(current, { maxMonth: "2099-12" });
@@ -89,7 +89,7 @@ describe("importFintualCertificado", () => {
 
   it("is idempotent and non-destructive: re-apply matches existing, adds nothing, deletes nothing", () => {
     cleanupCertData();
-    writeCsv(["10/01/2025,1164983,Reserva,5000000,0,100,0,Transferencia electronica,50000"]);
+    writeCsv(["10/01/2025,1223273,Reserva,5000000,0,100,0,Transferencia electronica,50000"]);
 
     const first = importFintualCertificado(current, { maxMonth: "2099-12" });
     expect(first.missing).toHaveLength(1);
@@ -112,9 +112,9 @@ describe("importFintualCertificado", () => {
     cleanupCertData();
     writeCsv([
       // Deposit settled 09/01 — DB records it as a transfer dated the checking-outflow day (06/01).
-      "09/01/2025,1164983,Reserva,5000000,0,100,0,Transferencia electronica,50000",
+      "09/01/2025,1223273,Reserva,5000000,0,100,0,Transferencia electronica,50000",
       // Rescate settled 20/02 — DB records it as a fund→checking transfer dated 21/02.
-      "20/02/2025,1164983,Reserva,0,2000000,0,40,Transferencia electronica,50000",
+      "20/02/2025,1223273,Reserva,0,2000000,0,40,Transferencia electronica,50000",
     ]);
     // Ensure the account exists, then curate the two flows as transfer legs.
     importFintualCertificado(current, { maxMonth: "2099-12" });
@@ -141,7 +141,7 @@ describe("importFintualCertificado", () => {
 
   it("never touches curated rows: an edited amount is reported, not overwritten", () => {
     cleanupCertData();
-    writeCsv(["10/01/2025,1164983,Reserva,5000000,0,100,0,Transferencia electronica,50000"]);
+    writeCsv(["10/01/2025,1223273,Reserva,5000000,0,100,0,Transferencia electronica,50000"]);
     importFintualCertificado(current, { maxMonth: "2099-12" });
 
     const reservaId = certAccountId("import:fintual|cert|key=reserva2")!;

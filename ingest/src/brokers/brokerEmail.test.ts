@@ -45,12 +45,12 @@ describe("brokerEmail", () => {
     const buy = classifyBrokerEmail({
       sender: FINTUAL,
       subject:
-        "Invertiste US $1,67 dólares en 0,002152366 acciones de State Street SPDR S&P 500 ETF Trust",
+        "Invertiste US $1,67 dólares en 0,009938466 acciones de State Street SPDR S&P 500 ETF Trust",
       date: "2026-08-05T13:33:15Z",
     });
     expect(buy).toMatchObject({ kind: "buy", is_transaction: true, amount: 1.67, currency: "usd" });
     // 9 decimals must survive as a string, never a float round-trip.
-    expect(buy.units).toBe("0.002152366");
+    expect(buy.units).toBe("0.009938466");
   });
 
   it("parses a Fintual sale («Vendiste US $X dólares de N acciones de <fund>»)", () => {
@@ -96,7 +96,7 @@ describe("brokerEmail", () => {
       subject: "Reinvertimos tu dividendo de LIN",
       snippet:
         "Reinvertimos tu dividendo de LIN Hola Camila Reinvertimos tu dividendo de $10,75 en LIN " +
-        "Monto invertido US $10,75 Precio de la acción US $458,38 Acciones compradas 0,023452157 " +
+        "Monto invertido US $10,75 Precio de la acción US $458,38 Acciones compradas 0,061740469 " +
         "Si tienes dudas responde este correo y te ayudamos.",
       date: "2026-09-18T13:30:07Z",
     });
@@ -109,7 +109,7 @@ describe("brokerEmail", () => {
       price: 458.38,
       currency: "usd",
     });
-    expect(fill.units).toBe("0.023452157");
+    expect(fill.units).toBe("0.061740469");
     // A body the parser cannot read leaves the fill incomplete — a nudge, never a unit-less row.
     const bare = classifyBrokerEmail({
       sender: FINTUAL,
@@ -179,7 +179,7 @@ describe("brokerEmail", () => {
       sender: RACIONAL,
       subject: "Invertiste en Silver Trust ETF iShares (SLV)",
       snippet:
-        "Tu orden de compra de Silver Trust ETF iShares (SLV) Acciones compradas 24.74186066 " +
+        "Tu orden de compra de Silver Trust ETF iShares (SLV) Acciones compradas 41.69303435 " +
         "Precio promedio US$54.41 Monto comprado US$1245.37 Comisión transacción US$0 Horario Mercado",
       date: "2026-07-01T16:47:32Z",
     });
@@ -193,7 +193,7 @@ describe("brokerEmail", () => {
       price: 54.41,
       currency: "usd",
     });
-    expect(buy.units).toBe("24.74186066");
+    expect(buy.units).toBe("41.69303435");
   });
 
   it("reads a sale from the shared trade template (the sold column's values)", () => {
@@ -421,7 +421,7 @@ describe("brokerEmail", () => {
   it("names the fund a buy bought, HTML entities decoded", () => {
     const buy = classifyBrokerEmail({
       sender: FINTUAL,
-      subject: "Invertiste US $1,67 dólares en 0,002152366 acciones de State Street SPDR S&amp;P 500 ETF Trust",
+      subject: "Invertiste US $1,67 dólares en 0,009938466 acciones de State Street SPDR S&amp;P 500 ETF Trust",
       date: "2026-08-05T13:33:15Z",
     });
     expect(buy.fund_name).toBe("State Street SPDR S&P 500 ETF Trust");

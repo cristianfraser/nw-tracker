@@ -104,7 +104,7 @@ class CartolaLayoutTest(unittest.TestCase):
     def test_single_digit_trailing_abono_with_hint(self) -> None:
         bounds = mod.AmountColumnBounds(cargo_abono_split=99, saldo_min=146)
         line = (
-            "            0965014500 P.PROVEEDOR     0965014500"
+            "            0780017090 P.PROVEEDOR     0780017090"
             "                                                                                    8"
         )
         cargo, abono = mod.amounts_by_column(line, bounds)

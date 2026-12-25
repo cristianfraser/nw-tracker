@@ -148,7 +148,7 @@ export function BrokerageMovementRowFields({
             type="text"
             inputMode="decimal"
             value={row.unitsDelta}
-            placeholder={formatNumberInput(59.760886574)}
+            placeholder={formatNumberInput(30.256309538)}
             onChange={(e) => onChange({ ...row, unitsDelta: e.target.value })}
           />
         </Field>

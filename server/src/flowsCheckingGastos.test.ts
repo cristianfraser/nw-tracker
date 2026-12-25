@@ -1150,7 +1150,7 @@ describe("flowsCheckingGastos", () => {
       {
         occurred_on: "2025-11-17",
         amount_clp: -89_188,
-        description: "0560112904 Transf a COMUNIDAD EDIFICIO",
+        description: "0781235563 Transf a COMUNIDAD EDIFICIO",
       },
       deposits,
       {

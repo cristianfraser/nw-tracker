@@ -4,7 +4,7 @@
  * Report-first like every other document importer here; `apply` writes. The shapes it
  * produces were taken from the movements Racional trades already have in the ledger, not
  * invented — a buy is a transfer `Racional USD → <equity account>` carrying `units_delta`
- * (movement 11110: SLV 2026-07-01, US$1.245,37, 24,74186066 units), a dividend is the same
+ * (movement 11110: SLV 2026-07-01, US$1.245,37, 41,69303435 units), a dividend is the same
  * transfer reversed with no units, and a CLP deposit lands on Racional CLP.
  *
  * **Incremental by design.** The app lists movements newest-first, so the crawl stops at the
