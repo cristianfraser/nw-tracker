@@ -121,15 +121,29 @@ const OLDER_TITLE = "  período del\n1° de Septiembre al 31 de Diciembre de 209
 const OLDER_SENTENCE = "  período del\nÉsta es la cartola anual de su Cuenta Individual de Cesantía del período que\ncomprende desde el 1° de septiembre al 31 de diciembre de 2099.";
 const CURRENT_TITLE = "  período del 1 de Septiembre al 31 de Diciembre de 2099";
 
-// The 2019 table layout, as far as it is told apart: cuotas columns and a contributions table by month of pay.
+// The 2019 table layout: cuotas columns, gross contributions by month of pay, one signed amount per line at the right of
+// another table, and nothing beside a line that did not move.
 const TABLE_TEXT = [
   "Ésta es la cartola cuatrimestral de su Cuenta Individual de Cesantía del período que comprende desde el 1° de enero al 30 de abril de 2099.",
   "     Saldo inicial al                 Saldo inicial en cuotas            Valor cuota             Saldo inicial en pesos",
   "                   31/12/2098                          100,00               1.000,00                          100.000",
+  "",
   "             RUT o razón social empleador             Mes de pago        Mes remuneración           Monto en pesos",
   " EMPRESA UNO SPA                                     Enero     2099       Diciembre     2098                30.000",
+  "        Información de rentabilidad anual de los Fondos de Cesantía y Cesantía Solidario",
   "                                                                        Monto total de cotizaciones          30.000",
-  "                                                                        Fondo de Cesantía Solidario          -8.200",
+  "resultado de las inversiones de los Fondos.                             Fondo de Cesantía Solidario          -8.200",
+  "                                                                        Pago de beneficios",
+  "                                                                        Comisiones cobradas                    -150",
+  " Tipo de Fondo                  Últimos 12 meses                        Otros ingresos",
+  "                                                                        Ingreso aporte 10% pensión",
+  " Fondo de Cesantía (CIC)                    1,00                        Otros egresos",
+  " Fondo de Cesantía Solidario (FCS)          1,00                        Egreso aporte 10% pensión",
+  "Notas:                                                                  Ganancia del período                  1.350",
+  "",
+  "     Saldo final al                   Saldo final en cuotas              Valor cuota             Saldo final en pesos",
+  "",
+  "                   30/04/2099                          121,78               1.010,00                          123.000",
   "",
 ].join("\n");
 
@@ -142,11 +156,35 @@ describe("AFC cartola layouts", () => {
     }
   });
 
-  it("refuses two different periods, the 2019 table layout and a layout it does not know", () => {
+  it("refuses two different periods and a layout it does not know", () => {
     const two = `${CARTOLA_TEXT}comprende desde el 1° de enero al 31 de diciembre de 2099.`;
     expect(() => parseAfcCartola(two)).toThrow(/two different períodos/);
-    expect(() => parseAfcCartola(TABLE_TEXT)).toThrow(/table layout does not print the contributions/);
     expect(() => parseAfcCartola("vitest: some other document")).toThrow(/unknown layout/);
+  });
+
+  it("reads the 2019 table layout: its balances, and contributions net of the solidarity share, marked as not the credited amount", () => {
+    const c = parseAfcCartola(TABLE_TEXT);
+    expect(c).toMatchObject({
+      period_from_ymd: "2099-01-01",
+      saldo_inicial_ymd: "2098-12-31",
+      saldo_inicial_clp: 100000,
+      saldo_final_ymd: "2099-04-30",
+      saldo_final_clp: 123000,
+      cotizaciones_clp: 21800,
+      ganancia_clp: 1350,
+      comisiones_clp: 150,
+      uso_cuenta_clp: 0,
+      cotizaciones_netas: true,
+      detalle: [],
+    });
+    const sent = unemploymentFundDocumentsKind.payload.parse(unemploymentFundDocumentsPayload(null, [{ ...c, issued_on: "2099-06-04" }]));
+    expect(sent.statements[0]).toMatchObject({ contributions_derived: true, issued_on: "2099-06-04", detail: [] });
+  });
+
+  it("refuses a table whose lines do not explain the change, or that lacks one of them", () => {
+    expect(() => parseAfcCartola(TABLE_TEXT.replace("1.350", "1.351"))).toThrow(/saldo final/);
+    expect(() => parseAfcCartola(TABLE_TEXT.replace(/^.*Comisiones cobradas.*$/m, ""))).toThrow(/0 lines «Comisiones cobradas»/);
+    expect(() => parseAfcCartola(TABLE_TEXT.replace("121,78", "151,78"))).toThrow(/cuotas × valor cuota/);
   });
 });
 
@@ -154,12 +192,12 @@ describe("the staged cartolas", () => {
   it("reads the others when one does not parse, and names it", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vitest-afc-staged-"));
     try {
-      const texts: Record<string, string> = { "2019 old.pdf": TABLE_TEXT, "2099 new.pdf": CARTOLA_TEXT };
+      const texts: Record<string, string> = { "2019 other.pdf": "vitest: some other document", "2099 new.pdf": CARTOLA_TEXT };
       for (const f of [...Object.keys(texts), "2020 shut.pdf.locked"]) fs.writeFileSync(path.join(dir, f), "");
-      const read = readStagedAfcCartolas(dir, (file) => texts[path.basename(file)]!);
+      const read = readStagedAfcCartolas(dir, (file) => parseAfcCartola(texts[path.basename(file)]!));
       expect(read.files).toEqual(["2099 new.pdf"]);
       expect(read.cartolas).toEqual([parseAfcCartola(CARTOLA_TEXT)]);
-      expect(read.unreadable).toEqual([{ file: "2019 old.pdf", error: "afc cartola: the 2019 table layout does not print the contributions credited to the account" }]);
+      expect(read.unreadable).toEqual([{ file: "2019 other.pdf", error: "afc cartola: unknown layout" }]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

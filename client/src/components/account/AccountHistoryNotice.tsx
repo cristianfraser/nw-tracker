@@ -10,15 +10,16 @@ import { invalidateResources, resources } from "../../queries/resources";
 import { Tooltip } from "../ui/Tooltip";
 import styles from "./AccountHistoryNotice.module.css";
 
-/** What the server states of an account whose history is not all on file (`positionOpeningView.ts`, `equityPriceHistory.ts`). */
+/** What the server states of an account whose history is not all on file (`positionOpeningView.ts`, `equityPriceHistory.ts`, `unemploymentFundStatements.ts`). */
 export type AccountHistoryMarks = {
   history_missing_before?: string;
   price_history_missing_from?: string;
+  valued_from_statements_on?: string;
 };
 
 /**
- * The mark beside an account's name in a table row: «history missing» or «price history incomplete»,
- * with the day in its hover. Nothing for an account whose row states neither.
+ * The mark beside an account's name in a table row: «history missing», «price history incomplete» or
+ * «from statements», with the day in its hover. Nothing for an account whose row states none.
  */
 export function AccountHistoryMark({ row }: { row: AccountHistoryMarks | null | undefined }) {
   const { t } = useTranslation();
@@ -36,6 +37,13 @@ export function AccountHistoryMark({ row }: { row: AccountHistoryMarks | null | 
       </Tooltip>
     );
   }
+  if (row?.valued_from_statements_on != null) {
+    return (
+      <Tooltip content={t("accountDetail.valuedFromStatements.hint", { day: row.valued_from_statements_on })}>
+        <span className={styles.mark}>{t("accountDetail.valuedFromStatements.rowMark")}</span>
+      </Tooltip>
+    );
+  }
   return null;
 }
 
@@ -43,7 +51,7 @@ export function AccountHistoryMark({ row }: { row: AccountHistoryMarks | null | 
  * The position page's notice of a history that starts before its documents: the mark, what is
  * counted meanwhile, and for a stock the «shares held before <day>» form (`PUT
  * /api/accounts/:id/opening-holding`). One block for every width: its fields wrap under each other
- * on a phone. Renders nothing for an account with its whole history on file.
+ * on a phone. An account valued from its mailed statements says so here too. Renders nothing for an account with its whole history on file.
  */
 export function AccountHistoryNotice({
   accountId,
@@ -57,7 +65,8 @@ export function AccountHistoryNotice({
   const { t } = useTranslation();
   const missingBefore = row?.history_missing_before ?? null;
   const pricesFrom = row?.price_history_missing_from ?? null;
-  if (missingBefore == null && pricesFrom == null && opening == null) return null;
+  const statementsOn = row?.valued_from_statements_on ?? null;
+  if (missingBefore == null && pricesFrom == null && statementsOn == null && opening == null) return null;
   const units = opening != null ? formatInstrumentUnits(opening.units, "shares") : "";
   return (
     <section className={styles.notice}>
@@ -68,6 +77,12 @@ export function AccountHistoryNotice({
         </>
       ) : null}
       {pricesFrom != null ? <p className="muted">{t("accountDetail.historyMissing.pricesMissingHint", { day: pricesFrom })}</p> : null}
+      {statementsOn != null ? (
+        <>
+          <h2>{t("accountDetail.valuedFromStatements.title", { day: statementsOn })}</h2>
+          <p className="muted">{t("accountDetail.valuedFromStatements.hint", { day: statementsOn })}</p>
+        </>
+      ) : null}
       {opening != null ? (
         <>
           {opening.basis === "implied" ? <p>{t("accountDetail.historyMissing.impliedUnits", { units })}</p> : null}

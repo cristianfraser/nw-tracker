@@ -2105,6 +2105,11 @@
         "cost_unknown": "{{units}} acciones no tienen costo registrado: su valor cuenta, su ganancia no se puede calcular. Ingresa lo que costaron en su página."
       }
     },
+    "valuedFromStatements": {
+      "rowMark": "según cartolas",
+      "title": "Saldo de la cartola al {{day}}",
+      "hint": "Valorada con las cartolas que la AFC envía por correo: el saldo no cambia entre una y otra, la última al {{day}}, y lo que entró o salió entremedio lleva la fecha de la cartola que lo muestra. Iniciar sesión en la AFC desde la configuración trae cada cotización y el valor exacto de cada día."
+    },
     "historyMissing": {
       "rowMark": "historia incompleta",
       "before": "Falta la historia anterior al {{day}}",

@@ -11,7 +11,7 @@
 import path from "node:path";
 import { unemploymentFundDocumentsKind, type UnemploymentFundDocumentsApplyDetails } from "nw-tracker-contracts";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
-import { parseAfcCartola, parseAfcCotizacionesCertificate, pdfTextLayout, unemploymentFundDocumentsPayload } from "./documents.js";
+import { parseAfcCotizacionesCertificate, pdfTextLayout, readAfcCartolaPdf, unemploymentFundDocumentsPayload } from "./documents.js";
 
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const args = (name: string) => process.argv.filter((a) => a.startsWith(`--${name}=`)).map((a) => a.slice(name.length + 3));
@@ -26,7 +26,7 @@ async function main(): Promise<number> {
   }
   const payload = unemploymentFundDocumentsPayload(
     parseAfcCotizacionesCertificate(pdfTextLayout(fromCaller(certPath))),
-    args("cartola").map((p) => parseAfcCartola(pdfTextLayout(fromCaller(p))))
+    args("cartola").map((p) => readAfcCartolaPdf(fromCaller(p)))
   );
   const apply = process.argv.includes("--apply");
   try {

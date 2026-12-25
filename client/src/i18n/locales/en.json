@@ -2105,6 +2105,11 @@
         "cost_unknown": "{{units}} shares have no cost on file: their value counts, their gain cannot be stated. Enter what they cost on its page."
       }
     },
+    "valuedFromStatements": {
+      "rowMark": "from statements",
+      "title": "Balance of the statement to {{day}}",
+      "hint": "Valued from the statements the AFC mails: the balance stays the same from one to the next, the last one to {{day}}, and what entered or left in between is dated on the statement that prints it. Signing in to the AFC in the setup brings each contribution and the exact value of every day."
+    },
     "historyMissing": {
       "rowMark": "history missing",
       "before": "History before {{day}} is missing",

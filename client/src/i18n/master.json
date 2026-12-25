@@ -6413,6 +6413,14 @@
         }
       }
     },
+    "valuedFromStatements": {
+      "rowMark": { "en": "from statements", "es": "según cartolas" },
+      "title": { "en": "Balance of the statement to {{day}}", "es": "Saldo de la cartola al {{day}}" },
+      "hint": {
+        "en": "Valued from the statements the AFC mails: the balance stays the same from one to the next, the last one to {{day}}, and what entered or left in between is dated on the statement that prints it. Signing in to the AFC in the setup brings each contribution and the exact value of every day.",
+        "es": "Valorada con las cartolas que la AFC envía por correo: el saldo no cambia entre una y otra, la última al {{day}}, y lo que entró o salió entremedio lleva la fecha de la cartola que lo muestra. Iniciar sesión en la AFC desde la configuración trae cada cotización y el valor exacto de cada día."
+      }
+    },
     "historyMissing": {
       "rowMark": { "en": "history missing", "es": "historia incompleta" },
       "before": { "en": "History before {{day}} is missing", "es": "Falta la historia anterior al {{day}}" },

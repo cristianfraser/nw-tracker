@@ -61,6 +61,8 @@ export interface DashboardAccountRow {
   history_missing_before?: string;
   /** A stock whose stored prices do not reach back to its first movement yet (the next end-of-day sync loads them): that movement's day. Absent otherwise. */
   price_history_missing_from?: string;
+  /** An account whose value is the balance its last mailed statement printed: that balance's day (`unemploymentFundStatements.ts`). Absent otherwise. */
+  valued_from_statements_on?: string;
   /** True when any linked global sync source is currently stale. */
   sync_stale?: boolean;
   /** Set when today's value is an off-hours trade's price (the off-hours setting); absent otherwise. */

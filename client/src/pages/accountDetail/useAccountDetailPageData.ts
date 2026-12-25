@@ -153,8 +153,12 @@ export function useAccountDetailPageData(): AccountDetailPageData {
   const openingBalance = bundleReady ? detail?.opening_balance : undefined;
   const bundleRow = bundleReady ? detail?.dashboard_account_row : null;
   const historyMarks =
-    bundleRow?.history_missing_before != null || bundleRow?.price_history_missing_from != null
-      ? { history_missing_before: bundleRow.history_missing_before, price_history_missing_from: bundleRow.price_history_missing_from }
+    bundleRow?.history_missing_before != null || bundleRow?.price_history_missing_from != null || bundleRow?.valued_from_statements_on != null
+      ? {
+          history_missing_before: bundleRow.history_missing_before,
+          price_history_missing_from: bundleRow.price_history_missing_from,
+          valued_from_statements_on: bundleRow.valued_from_statements_on,
+        }
       : null;
   const checkingGlance = bundleReady ? detail?.checking_glance : undefined;
   const deptoGlance = bundleReady ? detail?.depto_glance : undefined;
