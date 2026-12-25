@@ -59,6 +59,8 @@ afterEach(() => {
 afterAll(() => {
   db.prepare(`DELETE FROM movements WHERE id IN (${movementIds.map(() => "?").join(",")})`).run(...movementIds);
   db.prepare(`DELETE FROM accounts WHERE id IN (?, ?)`).run(stock, cash);
+  // The watchlist row the dashboard builder adds for the account's ticker.
+  db.prepare(`DELETE FROM market_display_series WHERE source = 'account' AND kind = 'equity' AND series_key = ?`).run(TICKER);
   db.prepare(`DELETE FROM market_symbols WHERE ticker = ?`).run(TICKER);
 });
 
