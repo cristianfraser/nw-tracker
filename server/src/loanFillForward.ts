@@ -47,6 +47,7 @@ import {
   capitalOfCuota,
   compareStored,
   storedCuotaOf,
+  takeLendersSplit,
   writeLenderCuota,
   type Difference,
   type HistoryRow,
@@ -304,7 +305,7 @@ export function planLoanFill(loanId: number, readings: readonly LenderReading[])
   const paying = listed.filter(({ row }) => row.total_pesos !== 0);
   const contradiction = paying.flatMap(({ row }) => {
     const stored = storedCuotaOf(ledger, row);
-    return stored ? compareStored(row, stored, null) : [];
+    return stored ? compareStored(loanId, row, stored, null) : [];
   });
   const [first] = contradiction;
   if (first) return differs(paying.find((p) => p.row.cuota === first.cuota)?.row.paid_on ?? newest.occurred_on, differenceText(contradiction));
@@ -501,11 +502,16 @@ function lendersBalances(ledger: readonly DeptoMortgageSheetRow[], readings: rea
   ]);
 }
 
-/** Puts the lender's word on the balances of its readings in the place of a typed or worked-out one. The plan has checked they agree. */
-export function takeLendersBalances(loanId: number, readings: readonly LenderReading[]): void {
+/** Puts the lender's word on the balances and the splits of its readings in the place of a typed or worked-out one. The plan has checked they agree. */
+export function takeLendersFigures(loanId: number, readings: readonly LenderReading[]): void {
   for (const { row, balance } of lendersBalances(deptoLedgerForLoan(loanId), readings)) {
     const source = balanceSourceOf(loanId, row);
     if (source === "derived" || source === "person") stateLenderBalance(loanId, row, balance);
+  }
+  const ledger = deptoLedgerForLoan(loanId);
+  for (const { row } of mergedCuotas(readings)) {
+    const stored = row.total_pesos === 0 ? undefined : storedCuotaOf(ledger, row);
+    if (stored) takeLendersSplit(loanId, row, stored);
   }
 }
 

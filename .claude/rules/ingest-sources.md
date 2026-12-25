@@ -585,7 +585,8 @@ paths:
   that does not name the lender, ask a person. A receipt with no line yet waits. Never ask which card pays: it changes.
 - **`mortgage.lender_statement`: MetLife's portal** (`mortgageLenderStatementApply.ts`).
   - **A cuota on file is only cross-checked**, one logged by hand too: any difference is a conflict and nothing is
-    written, the quote included. The same day and pesos make it the same cuota, whatever number the person gave it.
+    written, the quote included. The one exception: of a `fixed` loan's cuota typed by hand, principal and extra are
+    compared as one sum, and the lender's split is taken. The same day and pesos make it the same cuota, whatever number the person gave it.
   - The portal lists six months of cuotas until its «Fecha inicio» is set. A first read takes them all, a later one what
     the server lacks (`mortgage_history_on_file`). **Set that field in one step, never empty it first**: the page then
     asks for no day and replaces the table with an error.
@@ -607,7 +608,8 @@ paths:
   - The balance check is a verdict that must stand two reads: the portal may lag behind.
   - The sign-in code may be requested three times at most, so a run asks once and never resends. A refused clave latches
     logins off until the Keychain item changes.
-  - The bank posts the new cuota overnight before the 11th, hence that day's extra run at 07:00. A run that stores a new
+  - The bank posts the new cuota overnight before the loan's cuota day (`loan.cuota_day`), hence that day's extra run at
+    07:00. With no day stated the portal is not read on a schedule (`mortgage-cuota-day-missing:<loan>`): never assume one. A run that stores a new
     receipt reads the portal in the same run.
 - **What describes a mortgage is one field set** (`server/contracts/src/mortgageFields.ts`), for any lender. A source
   declares there what it always states and what it may (`mortgageSources.ts`); a new lender sends
@@ -617,7 +619,7 @@ paths:
   life insurance factor), never by a default: without one, what needs it is null and the completeness names the field
   (`needed_for`).
 - **A loan's payment type is stated, never inferred** from its cuotas or its rate's kind. A `variable` one has a computed
-  minimum, a projection and extra capital; a `fixed` one shows the agreed payment alone, though `loan_payments` keeps
+  minimum, a projection and extra capital; a `fixed` one shows the agreed payment and one path to the term's last cuota, though `loan_payments` keeps
   whatever its lender states.
 - **A lender's cuotas are written from the balance the ledger opens with, as far as the stated balances are explained**
   (`loanFillForward.ts`; the rule is in its header). Only a prepayment a person confirmed or typed, or one the lender
