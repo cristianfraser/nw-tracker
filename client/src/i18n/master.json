@@ -9655,8 +9655,8 @@
       "es": "Pareados automáticamente ({{n}})"
     },
     "automaticHint": {
-      "en": "The bank prints both sides as a transfer between your own accounts, on the same day and for the same amount. Undoing one gives back its two movements and rejects the pair.",
-      "es": "El banco imprime ambos lados como un traspaso entre tus cuentas, el mismo día y por el mismo monto. Deshacer uno devuelve sus dos movimientos y rechaza el par."
+      "en": "The bank prints both sides as a transfer between your own accounts, the bank's line or email names the other account and no other movement fits, or you had already linked the two. Undoing one gives back its two movements and rejects the pair.",
+      "es": "El banco imprime ambos lados como un traspaso entre tus cuentas, la línea o el correo del banco nombra la otra cuenta y ningún otro movimiento calza, o ya habías vinculado los dos. Deshacer uno devuelve sus dos movimientos y rechaza el par."
     },
     "undo": {
       "en": "Undo",

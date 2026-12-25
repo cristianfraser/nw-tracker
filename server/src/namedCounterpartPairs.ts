@@ -11,7 +11,7 @@
  * or mail came first. Several equal rows against as many are pairs when nothing tells them apart
  * (`interchangeableRows.ts`).
  *
- * One side is a fund or a broker's account: between two of the owner's bank accounts nothing pairs here.
+ * Two accounts of one bank are never paired here: the bank prints those (`ownTraspasoEvidence.ts`).
  */
 import { MONTH_PRECISION_ACCOUNT_KIND_SLUGS } from "./monthPrecisionAccountKinds.js";
 import { bankDocumentsSettleDay } from "./bankDataCoverage.js";
@@ -159,7 +159,7 @@ export function judgeNamedCounterpartPairs(): NamedCounterpartVerdict {
   const settled = (l: Leg) => !isChecking(l) || l.transfer != null || (printed(l) != null && bankDocumentsSettleDay(l.account_id, bankPostedOn(l.id, l.account_id)));
   const proved = (out: Leg, inn: Leg) =>
     (isChecking(out) || isChecking(inn)) &&
-    (reader.atInstitution(out.account_id) || reader.atInstitution(inn.account_id)) &&
+    !reader.sameBank(out.account_id, inn.account_id) &&
     out.occurred_on.slice(0, 7) === inn.occurred_on.slice(0, 7) &&
     reader.verdict(counterpartLeg(out, "out"), counterpartLeg(inn, "in")) === "names";
   const free = (l: Leg) => l.transfer != null || (settled(l) && recordsLost(l.id).length === 0 && !namedByRefusal(l.id));

@@ -3260,7 +3260,7 @@
     "refusedSome": "{{n}} pairs were not converted: their legs carry conflicting assignments.",
     "refusedSomeOne": "1 pair was not converted: its legs carry conflicting assignments.",
     "automaticTitle": "Paired automatically ({{n}})",
-    "automaticHint": "The bank prints both sides as a transfer between your own accounts, on the same day and for the same amount. Undoing one gives back its two movements and rejects the pair.",
+    "automaticHint": "The bank prints both sides as a transfer between your own accounts, the bank's line or email names the other account and no other movement fits, or you had already linked the two. Undoing one gives back its two movements and rejects the pair.",
     "undo": "Undo",
     "undoPair": "Undo: {{pair}}",
     "badgeOwnTraspaso": "the bank prints both as your own transfer",

@@ -2,19 +2,23 @@ import { describe, expect, it } from "vitest";
 import type { TransferNotice } from "nw-tracker-contracts";
 import { normalizeRut } from "nw-tracker-contracts/formats/identifiers";
 import { settleAutomaticMirrorPairs, undoAutomaticMirrorPair } from "./automaticMirrorSettle.js";
+import { recordBankListingRead } from "./bankDataCoverage.js";
 import { cartolaRowPurchaseKey } from "./bankRowFacts.js";
-import { applyBankTransferNotices } from "./bankTransferNotices.js";
+import { applyBankTransferNotices, settleBankTransferNotices } from "./bankTransferNotices.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { finishCartolaImportRun, importCartolaList } from "./checkingCartolaImport.js";
 import type { ParsedCheckingMovement } from "./checkingCartolaParse.js";
+import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
 import { db } from "./db.js";
 import "./expenseAssignmentWrites.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { keyTarget, targetParams } from "./flows/flowKeyedAssignments.js";
 import { FINTUAL_NAMED_GOAL_IMPORT_KEY_PREFIX } from "./fintualNamedGoals.js";
 import { rolledBack } from "./ingestReceiver.js";
+import { convertMirrorPairs, undoMirrorConversion } from "./movementMirrorConvert.js";
 import { listMirrorPairCandidates } from "./movementMirrorPairs.js";
 import { ownerRuts } from "./ownerRut.js";
+import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 
 /** Synthetic accounts and people in 1809, each case in a rolled-back transaction. */
 const rut = (digits: number): string => {
@@ -31,6 +35,7 @@ const STRANGER = rut(22_222_223);
 const FINTUAL = () => db.prepare(`SELECT value FROM broker_bank_identities WHERE broker = 'fintual' AND kind = 'rut'`).pluck().get() as string;
 const printedRut = (r: string) => r.padStart(10, "0");
 const TO_OTHER_BANK = "Transf. Internet a otro Bancos";
+const CASH_DEPOSIT = "Deposito en efectivo";
 const AMOUNT = 76_543;
 const SAVINGS_NUMBER = "880011";
 
@@ -107,6 +112,7 @@ const transfers = (w: World) =>
     .all(w.corriente) as { rule: string; f: number; t: number; day: string }[];
 const offered = (w: World) => listMirrorPairCandidates().filter((c) => c.out.account_id === w.corriente || c.in.account_id === w.corriente);
 const settle = settleAutomaticMirrorPairs;
+const TO_SAVINGS = { rut: OWNER, number: SAVINGS_NUMBER };
 const TO_STRANGER = { rut: STRANGER, number: "777001" };
 const toFund = () => ({ rut: FINTUAL(), number: "555001" });
 
@@ -199,6 +205,66 @@ describe("a line that names the other account", () => {
     expect(transfers(w).map((t) => [t.rule, t.f, t.t])).toEqual([["named_counterpart", w.fund, w.corriente]]);
   }));
 
+  it("pairs money into the savings account in its month, and only then", world((w) => {
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK), line("1809-02-27", -AMOUNT - 1, TO_OTHER_BANK)]);
+    row(w.savings, "1809-02-28", AMOUNT);
+    row(w.savings, "1809-03-31", AMOUNT + 1);
+    mail("1809-02-10", TO_SAVINGS);
+    mail("1809-02-27", TO_SAVINGS, AMOUNT + 1, 2);
+    settle();
+    expect(transfers(w).map((t) => [t.rule, t.t, t.day])).toEqual([["named_counterpart", w.savings, "1809-02-10"]]);
+    expect(offered(w).map((c) => c.month_straddle)).toEqual([true]);
+  }));
+
+  it("a credit that prints the owner's RUT pairs with the one own account elsewhere whose number is on file, and with none of two", () => {
+    const elsewhere = (declared: number) => {
+      let made: number | null = null;
+      world((w) => {
+        const others = [account("cash_eqs__cuenta_vista"), account("cash_eqs__cuenta_vista")];
+        others.slice(0, declared).forEach((id, n) => db.prepare(`INSERT INTO transfer_counterparty_accounts (account_id, account_number) VALUES (?, ?)`).run(id, `88100${n}`));
+        cartola(others[0]!, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
+        cartola(w.corriente, [line("1809-02-10", AMOUNT, `${printedRut(OWNER)} Transf. ANA ROJAS`)]);
+        settle();
+        made = transfers(w).length;
+        expect(offered(w)).toHaveLength(1 - made);
+      })();
+      return made;
+    };
+    expect([0, 1, 2].map(elsewhere)).toEqual([0, 1, 0]);
+  });
+
+  it("money back from the savings account waits: nothing names its origin", world((w) => {
+    row(w.savings, "1809-02-28", -AMOUNT);
+    cartola(w.corriente, [line("1809-02-10", AMOUNT, CASH_DEPOSIT)]);
+    settle();
+    expect([transfers(w), offered(w).length]).toEqual([[], 1]);
+  }));
+
+  it("money sent to an own account the app does not hold waits", world((w) => {
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
+    row(w.savings, "1809-02-28", AMOUNT);
+    mail("1809-02-10", { rut: OWNER, number: "880099" });
+    settle();
+    expect([transfers(w), offered(w)]).toEqual([[], []]);
+  }));
+
+  it("a silent second line that fits keeps the pair manual: the mail may sit on the wrong one", world((w) => {
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK), line("1809-02-12", -AMOUNT, TO_OTHER_BANK)]);
+    row(w.savings, "1809-02-28", AMOUNT);
+    mail("1809-02-10", TO_SAVINGS);
+    settle();
+    expect([transfers(w), offered(w).length]).toEqual([[], 1]);
+  }));
+
+  it("a second line that names someone else is no competitor", world((w) => {
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK), line("1809-02-20", -AMOUNT, TO_OTHER_BANK)]);
+    row(w.savings, "1809-02-28", AMOUNT);
+    mail("1809-02-10", TO_SAVINGS);
+    mail("1809-02-20", TO_STRANGER, AMOUNT, 2);
+    settle();
+    expect(transfers(w).map((t) => t.day)).toEqual(["1809-02-10"]);
+  }));
+
   it("keeps what a person filed on the line, and an undo gives both rows back for good", world((w) => {
     cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
     const inn = row(w.fund, "1809-02-11", AMOUNT, 3.5);
@@ -225,6 +291,118 @@ describe("a line that names the other account", () => {
     );
     settle();
     expect(transfers(w)).toEqual([]);
+  }));
+});
+
+describe("whatever comes first, the result is one", () => {
+  const FITS = "1809-02-12";
+  const steps = {
+    first: (w: World) => {
+      importCheckingPartialMovements(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)], READ_AFTER_ROWS);
+      recordBankListingRead(w.corriente, "1809-02-11", ["1809-02-01", "1809-02-10"]);
+    },
+    second: (w: World) => {
+      importCheckingPartialMovements(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK), line(FITS, -AMOUNT, TO_OTHER_BANK)], READ_AFTER_ROWS);
+      recordBankListingRead(w.corriente, "1809-02-13", ["1809-02-01", FITS]);
+    },
+    savings: (w: World) => void row(w.savings, "1809-02-28", AMOUNT),
+    mail: () => mail("1809-02-10", TO_SAVINGS),
+  };
+  const run = (order: (keyof typeof steps)[]) => {
+    let end: unknown;
+    const seen: number[] = [];
+    world((w) => {
+      for (const s of order) {
+        steps[s](w);
+        // What the `transfer_notices_settle` task does after every import.
+        settleBankTransferNotices("1809-02-10");
+        settle();
+        seen.push(transfers(w).length);
+      }
+      expect(settle()).toEqual({ converted: [], withdrawn: 0 });
+      end = { transfers: transfers(w).map((t) => t.day), singles: [singles(w.corriente).length, singles(w.savings).length] };
+    })();
+    return { end, seen };
+  };
+
+  it("mail first or document first", () => {
+    const paired = { transfers: ["1809-02-10"], singles: [0, 0] };
+    for (const order of [["mail", "first", "savings"], ["first", "savings", "mail"], ["savings", "first", "mail"], ["savings", "mail", "first"]] as const) {
+      expect(run([...order]).end, order.join()).toEqual(paired);
+    }
+  });
+
+  it("a second fitting line listed later withdraws the pair, unrefused", () => {
+    const waits = { transfers: [], singles: [2, 1] };
+    const late = run(["first", "savings", "mail", "second"]);
+    expect(late).toEqual({ end: waits, seen: [0, 0, 1, 0] });
+    expect(run(["second", "savings", "mail"]).end).toEqual(waits);
+    expect(run(["mail", "savings", "second"]).end).toEqual(waits);
+  });
+
+  it("a withdrawn pair is still offered to a person", world((w) => {
+    for (const s of ["first", "savings", "mail"] as const) steps[s](w);
+    settle();
+    steps.second(w);
+    expect(settle().withdrawn).toBe(1);
+    expect(offered(w)).toHaveLength(1);
+    expect(db.prepare(`SELECT COUNT(*) FROM movement_mirror_pair_rejections WHERE out_movement_id = ?`).pluck().get(singles(w.corriente)[0])).toBe(0);
+  }));
+});
+
+describe("equal rows against as many", () => {
+  const twins = (w: World, docs: [string, string] = ["", ""]) => {
+    cartola(w.corriente, docs.map((d) => line("1809-02-10", -AMOUNT, TO_OTHER_BANK, d)));
+    const ins = [row(w.savings, "1809-02-28", AMOUNT), row(w.savings, "1809-02-28", AMOUNT)];
+    mail("1809-02-10", TO_SAVINGS, AMOUNT, 1);
+    mail("1809-02-10", TO_SAVINGS, AMOUNT, 2);
+    return { outs: singles(w.corriente), ins };
+  };
+
+  it("pair in statement order, and once more changes nothing", world((w) => {
+    const { outs, ins } = twins(w);
+    const { converted } = settle();
+    expect(converted.map((c) => [c.out_movement_id, c.in_movement_id])).toEqual([[outs[0], ins[0]], [outs[1], ins[1]]]);
+    expect(settle()).toEqual({ converted: [], withdrawn: 0 });
+    // A note written on one of the transfers later does not take the pairs apart.
+    db.prepare(`INSERT INTO flow_notes (flow_id, account_id, notes) VALUES (?, ?, 'vitest note')`).run(movementFlowId(converted[0]!.transfer_movement_id), w.corriente);
+    expect(settle()).toEqual({ converted: [], withdrawn: 0 });
+  }));
+
+  it("wait when a person filed one of them, when a document number tells them apart, or when one was refused", () => {
+    world((w) => {
+      const { outs } = twins(w);
+      db.prepare(`INSERT INTO flow_notes (flow_id, account_id, notes) VALUES (?, ?, 'vitest note')`).run(movementFlowId(outs[0]!), w.corriente);
+      expect(settle().converted).toEqual([]);
+    })();
+    world((w) => {
+      twins(w, ["1", "2"]);
+      expect(settle().converted).toEqual([]);
+    })();
+    world((w) => {
+      twins(w);
+      const [made] = settle().converted;
+      undoAutomaticMirrorPair(made!.transfer_movement_id);
+      expect(settle().converted).toEqual([]);
+    })();
+  });
+
+  it("two lines for one arrival wait", world((w) => {
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK), line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
+    row(w.savings, "1809-02-28", AMOUNT);
+    mail("1809-02-10", TO_SAVINGS, AMOUNT, 1);
+    mail("1809-02-10", TO_SAVINGS, AMOUNT, 2);
+    expect(settle().converted).toEqual([]);
+  }));
+});
+
+describe("a pair a person made", () => {
+  it("is never judged again", world((w) => {
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK), line("1809-02-12", -AMOUNT, TO_OTHER_BANK)]);
+    const inn = row(w.savings, "1809-02-28", AMOUNT);
+    const { converted } = convertMirrorPairs([{ out_movement_id: singles(w.corriente)[0]!, in_movement_id: inn }]);
+    expect(settle()).toEqual({ converted: [], withdrawn: 0 });
+    undoMirrorConversion(converted[0]!.transfer_movement_id);
   }));
 });
 
