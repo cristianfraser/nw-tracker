@@ -10,11 +10,13 @@ import { accountProfileOptional } from "./accountProfile.js";
 import { isMovementBalanceCashCategory } from "./movementBalanceCashAccounts.js";
 import { accountUsesForeignCashFlowKinds } from "./accountForeignCashFlows.js";
 import { accountRowForId } from "./accountRowForMovement.js";
+import { HOUSING_SAVINGS_KIND } from "./interestParts.js";
 import { movementCreateSchemaForAccount } from "./movementUnitsPolicy.js";
 
 export type BookLedgerEditSchema = {
   valuations: true;
-  movements: { units_delta: "optional" };
+  /** `interest_parts`: a credit may be typed as the bank's interest or its inflation adjustment. */
+  movements: { units_delta: "optional"; interest_parts: boolean };
 };
 
 export function bookLedgerEditSchemaForAccount(accountId: number): BookLedgerEditSchema | null {
@@ -40,6 +42,6 @@ export function bookLedgerEditSchemaForAccount(accountId: number): BookLedgerEdi
 
   return {
     valuations: true,
-    movements: { units_delta: "optional" },
+    movements: { units_delta: "optional", interest_parts: kind === HOUSING_SAVINGS_KIND },
   };
 }

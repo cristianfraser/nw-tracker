@@ -358,6 +358,7 @@ function termDepositsSettle(o: TaskOptions): TaskOutcome {
   const report = [`${s.rows_changed} term-deposit row(s) changed`];
   if (s.covered.length > 0) report.push(`  not booked, the account already had rows from their day on: ${s.covered.join(", ")}`);
   for (const n of s.awaiting_payout) report.push(`  deposit ${n}: past its stated end, no payout seen — still counted at the last amount the bank stated`);
+  for (const a of s.added_before.filter((x) => x.paid_on == null)) report.push(`  deposit ${a.deposit_number}: placed on ${a.from} with no checking debit on file — booked as an opening balance`);
   return settleOutcome(report, [], s.rows_changed, o);
 }
 

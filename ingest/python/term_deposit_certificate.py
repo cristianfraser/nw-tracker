@@ -9,7 +9,12 @@ row per renewal, under one document number.
 prints `{"certificates": [...]}` (shared schema `parsed-term-deposit-certificates`). A certificate
 that does not read fails only itself (`parse_status` `error`): every line of the table must be a row,
 each row's interest must be the difference of its amounts, and the rows must add up to the printed
-total and to the positive and negative totals of the summary page. That page is printed upside down.
+total and to the summary page, month by month. That page is printed upside down.
+
+The summary page updates each month to December: the month's positive real interest, and apart its
+negative one, times the month's printed factor, rounded to the peso. The page's updated totals are the
+sums of those months, and they are what the bank reports to the SII. Rounding each row instead misses
+them by a peso.
 
 Only peso rows have been seen. A row in another currency is an error, not a guess at its layout.
 """
@@ -37,6 +42,8 @@ Word = Tuple[float, float, float, float, str]
 LINE_Y_TOLERANCE = 2.5
 # «POSITIVO», «NEGATIVO» of: deposits, checking balances, other captaciones; then the three updated by the IPC.
 SUMMARY_COLUMNS = 12
+MONTHS = ("Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre")
+RE_FACTOR = re.compile(r"(\d),(\d{3})")
 
 
 class CertificateError(ValueError):
@@ -136,8 +143,20 @@ def _table(words: List[Word]) -> Optional[Tuple[List[Dict[str, Any]], Optional[i
     return (rows, None) if started else None
 
 
-def _summary_totals(words: List[Word], width: float, height: float) -> Optional[List[int]]:
-    """The summary page's totals by column, in the order the form numbers them; None for another page."""
+class Summary(NamedTuple):
+    """The summary page: each month's columns and factor (in thousandths), and the totals' columns, all without sign."""
+
+    months: List[List[int]]
+    factors: List[int]
+    totals: List[int]
+
+
+def _center(w: Word) -> float:
+    return (w[0] + w[2]) / 2
+
+
+def _summary(words: List[Word], width: float, height: float) -> Optional[Summary]:
+    """The summary page, its columns in the order the form numbers them; None for another page."""
     at = {w[4]: w for w in words if w[4] in ("CUADRO", "RESUMEN")}
     if len(at) < 2:
         return None
@@ -145,16 +164,57 @@ def _summary_totals(words: List[Word], width: float, height: float) -> Optional[
         words = [(width - w[2], height - w[3], width - w[0], height - w[1], w[4]) for w in words]
     lines = _lines(words)
     heads = next((line for line in lines if len(line) == SUMMARY_COLUMNS and [w[4] for w in line] == ["POSITIVO", "NEGATIVO"] * 6), None)
-    totals = next((line for line in lines if line[0][4] == "TOTALES"), None)
-    if heads is None or totals is None:
+    by_label = {line[0][4]: line[1:] for line in lines if line[0][4] in (*MONTHS, "TOTALES")}
+    if heads is None or "TOTALES" not in by_label:
         raise CertificateError("the summary page prints no columns or no totals")
-    out = [0] * SUMMARY_COLUMNS
-    for w in totals[1:]:
-        value = parse_clp_amount(w[4])
-        if value is None:
-            raise CertificateError(f"a total of the summary page is not read: {w[4]}")
-        out[min(range(SUMMARY_COLUMNS), key=lambda i: abs(heads[i][0] + heads[i][2] - w[0] - w[2]))] = abs(value)
-    return out
+    missing = [m for m in MONTHS if m not in by_label]
+    if missing:
+        raise CertificateError(f"the summary page prints no {missing[0]}")
+
+    def amounts(what: str, cells: List[Word]) -> List[int]:
+        out = [0] * SUMMARY_COLUMNS
+        for w in cells:
+            value = parse_clp_amount(w[4])
+            if value is None:
+                raise CertificateError(f"an amount of the summary page is not read ({what}): {w[4]}")
+            out[min(range(SUMMARY_COLUMNS), key=lambda i: abs(_center(heads[i]) - _center(w)))] = abs(value)
+        return out
+
+    months: List[List[int]] = []
+    factors: List[int] = []
+    for name in MONTHS:
+        # The factor stands between the columns as earned and the updated ones.
+        between = [w for w in by_label[name] if _center(heads[5]) < _center(w) < _center(heads[6]) and RE_FACTOR.fullmatch(w[4])]
+        if len(between) != 1:
+            raise CertificateError(f"the summary page prints no factor for {name}")
+        factors.append(int(between[0][4].replace(",", "")))
+        months.append(amounts(name, [w for w in by_label[name] if w is not between[0]]))
+    return Summary(months, factors, amounts("TOTALES", by_label["TOTALES"]))
+
+
+def _by_sign(values: List[int]) -> Tuple[int, int]:
+    """The positive and the negative columns, each added over deposits, balances and other captaciones."""
+    return sum(values[0::2]), sum(values[1::2])
+
+
+def _check_summary(rows: List[Dict[str, Any]], summary: Summary) -> Dict[str, int]:
+    """Holds the rows to the summary page (see the header for the rounding) and returns its totals."""
+    updated = (0, 0)
+    for month, (columns, factor) in enumerate(zip(summary.months, summary.factors), start=1):
+        of_month = [r["real_interest"] for r in rows if int(r["end_on"][5:7]) == month]
+        stated = (sum(v for v in of_month if v > 0), -sum(v for v in of_month if v < 0))
+        if stated != _by_sign(columns[:6]):
+            raise CertificateError(f"the rows do not add up to the summary page in {MONTHS[month - 1]}")
+        # Half a peso rounds up, in whole numbers.
+        adjusted = [(v * factor + 500) // 1000 for v in columns[:6]]
+        if adjusted != columns[6:]:
+            raise CertificateError(f"the summary page's updated amounts are not its factor's in {MONTHS[month - 1]}")
+        pos, neg = _by_sign(adjusted)
+        updated = (updated[0] + pos, updated[1] + neg)
+    real = (sum(r["real_interest"] for r in rows if r["real_interest"] > 0), -sum(r["real_interest"] for r in rows if r["real_interest"] < 0))
+    if real != _by_sign(summary.totals[:6]) or updated != _by_sign(summary.totals[6:]):
+        raise CertificateError("the months do not add up to the totals of the summary page")
+    return {"real_positive": real[0], "real_negative": real[1], "adjusted_positive": updated[0], "adjusted_negative": updated[1]}
 
 
 def parse_certificate(pages: List[Tuple[List[Word], float, float]], text: str) -> Dict[str, Any]:
@@ -164,9 +224,9 @@ def parse_certificate(pages: List[Tuple[List[Word], float, float]], text: str) -
     header = certificate_header(text)
     rows: List[Dict[str, Any]] = []
     total: Optional[int] = None
-    summary: Optional[List[int]] = None
+    summary: Optional[Summary] = None
     for words, width, height in pages:
-        found = _summary_totals(words, width, height)
+        found = _summary(words, width, height)
         if found is not None:
             summary = found
             continue
@@ -179,13 +239,11 @@ def parse_certificate(pages: List[Tuple[List[Word], float, float]], text: str) -
         total = table[1]
     if total is None or summary is None:
         raise CertificateError(f"no {'total of the table' if total is None else 'summary page'}")
-    positive = sum(r["real_interest"] for r in rows if r["real_interest"] > 0)
-    negative = -sum(r["real_interest"] for r in rows if r["real_interest"] < 0)
-    if positive - negative != total:
+    if sum(r["real_interest"] for r in rows) != total:
         raise CertificateError("the rows do not add up to the printed total")
-    if (positive, negative) != (sum(summary[0:6:2]), sum(summary[1:6:2])):
-        raise CertificateError("the rows do not add up to the totals of the summary page")
-    return {"year": header.year, "number": header.number, "rows": rows}
+    if any(not r["end_on"].startswith(f"{header.year}-") for r in rows):
+        raise CertificateError(f"a row was not paid in {header.year}")
+    return {"year": header.year, "number": header.number, "rows": rows, "totals": _check_summary(rows, summary)}
 
 
 def read_certificate(path: Path) -> Dict[str, Any]:

@@ -55,7 +55,7 @@ export function PositionAccountDetailPage({
   const glance = data.positionGlance ?? undefined;
   const surfaces = useAccountChartSurfaces(data);
   const { form: addMovementsForm } = useAccountMovementForm(data);
-  const showBookLedgerEdit = supportsBookLedgerEdit(summary.book_ledger_edit);
+  const bookLedgerEdit = supportsBookLedgerEdit(summary.book_ledger_edit) ? summary.book_ledger_edit : null;
   // undefined = still loading (the table frames itself); null = the server states none.
   const showPeriodReturns = periodReturns !== null;
   const noPerfRows = monthlyPerfRows.length === 0 && !loading;
@@ -194,8 +194,8 @@ export function PositionAccountDetailPage({
         </PageGridTile>
       ) : null}
 
-      {showBookLedgerEdit ? (
-        <AccountBookLedgerSection accountId={summary.account_id} />
+      {bookLedgerEdit ? (
+        <AccountBookLedgerSection accountId={summary.account_id} schema={bookLedgerEdit} />
       ) : null}
     </AccountDetailSharedLayout>
   );

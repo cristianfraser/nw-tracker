@@ -20,7 +20,7 @@ describe("bookLedgerEditSchemaForAccount", () => {
     try {
       expect(bookLedgerEditSchemaForAccount(id)).toEqual({
         valuations: true,
-        movements: { units_delta: "optional" },
+        movements: { units_delta: "optional", interest_parts: true },
       });
     } finally {
       db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);

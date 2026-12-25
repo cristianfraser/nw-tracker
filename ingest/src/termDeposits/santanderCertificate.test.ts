@@ -28,7 +28,7 @@ describe("Santander's deposit certificates", () => {
     if (c?.parse_status !== "ok") throw new Error("the synthetic certificate did not read");
     const { payload, otherRows } = depositCertificatePayload(c);
     expect(otherRows).toBe(0);
-    expect(payload).toMatchObject({ bank: "santander", year: 2023, certificate_number: "7000001" });
+    expect(payload).toMatchObject({ bank: "santander", year: 2023, certificate_number: "7000001", totals: { real_positive: 1_200, adjusted_positive: 1_208, real_negative: 700 }, other_rows: 0 });
     expect(payload.periods).toHaveLength(2);
     // Origin 02 is a savings account.
     expect(depositCertificatePayload({ ...c, rows: [{ ...c.rows[0]!, origin: "02" }, c.rows[1]!] })).toMatchObject({ otherRows: 1, payload: { periods: [{ start_on: "2023-11-02" }] } });

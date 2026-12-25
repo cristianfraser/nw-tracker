@@ -34,7 +34,8 @@
  * Real interest (DJ 1890) is the exempt income of línea 9 (152, art. 57 / art. 54 N°3): positive
  * less negative, and a net negative goes to line 17 (169) as the Suplemento instructs for
  * «resultados negativos … registrados en la línea 17» — never a negative 152, which made 136
- * negative and raised 304.
+ * negative and raised 304. Until the DJ is on file the ledger estimates it (`f22/bankInterest.ts`),
+ * under the same codes; `f22/bankInterestCheck.ts` then holds the DJ to that figure.
  *
  * 105 is a domestic dividend afecto al IGC (línea 2): an art. 107 fund's distributions, from DJ
  * 1922 when the custodian reported them, else estimated from the cash credited.
@@ -240,6 +241,7 @@ export function buildF22Draft(
     ...residentPart({
       taxYear,
       incomeYear,
+      todayYmd,
       split: regime === "split",
       residentWindow,
       blocks,

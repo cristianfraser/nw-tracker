@@ -160,6 +160,24 @@ function FundsNotEstimatedNotice({ data }: { data: TaxReturnResponse }) {
   );
 }
 
+/** The bank interest the estimate cannot cover, each with the days nothing states. */
+function BankInterestNotEstimatedNotice({ data }: { data: TaxReturnResponse }) {
+  const { t } = useTranslation();
+  if (data.bank_interest_not_estimated.length === 0) return null;
+  return (
+    <p className={styles.bad}>
+      {t("taxReturn.bankInterestNotEstimated.title")}{" "}
+      {data.bank_interest_not_estimated.map((u, i) => (
+        <Fragment key={`${u.reason}|${u.deposit_number ?? ""}|${u.from}|${i}`}>
+          {i > 0 ? "; " : null}
+          {t(`taxReturn.bankInterestNotEstimated.${u.reason}`, { from: u.from, to: u.to })}
+          {u.deposit_number ? ` (${u.deposit_number})` : null}
+        </Fragment>
+      ))}
+    </p>
+  );
+}
+
 /** What is left of the year's losses and gains after they offset each other, when there is something to say. */
 function LossOffsetSection({ data }: { data: TaxReturnResponse }) {
   const { t } = useTranslation();
@@ -905,6 +923,7 @@ export function F22ReturnSections({ data, loading, controls }: { data: TaxReturn
           <BasisSection data={data} />
           <SettlementSection data={data} />
           <FundsNotEstimatedNotice data={data} />
+          <BankInterestNotEstimatedNotice data={data} />
           <LossOffsetSection data={data} />
           <ExcludedSection data={data} />
           <PayrollWithholdingSection data={data} />

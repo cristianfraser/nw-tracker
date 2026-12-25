@@ -1752,6 +1752,12 @@
       "invalid": "Cada fila requiere fecha (AAAA-MM-DD), monto CLP, cuotas y cuenta contraparte."
     },
     "bookLedger": {
+      "interestPart": {
+        "label": "Qué es",
+        "contribution": "Aporte",
+        "interest": "Interés",
+        "inflation_adjustment": "Reajuste"
+      },
       "sectionTitle": "Valorización y flujos (manual)",
       "sectionHint": "Valorización = saldo en una fecha. Flujo = aporte o retiro en CLP. Monto positivo = ingreso; negativo = retiro.",
       "valuationTitle": "Añadir valorización",
@@ -4443,8 +4449,16 @@
     "taxYearLabel": "Año tributario",
     "taxYearOption": "AT{{year}} (ingresos {{income}})",
     "estimatedTitle": "Estimado desde la app hasta que el tercero lo informe",
-    "estimatedNote": "≈ estimado desde la app: rescates de fondos (FIFO, costo reajustado por IPC) e intereses del crédito hipotecario. Los reemplazan las DJ que los terceros presentan en marzo.",
+    "estimatedNote": "≈ estimado desde la app: rescates de fondos (FIFO, costo reajustado por IPC), intereses del crédito hipotecario e intereses reales de depósitos a plazo y cuentas de ahorro. Los reemplazan las DJ que los terceros presentan en marzo.",
     "fundsNotEstimated": "Fuera de la estimación de rescates de fondos hasta declarar la meta (conocida solo por sus correos, sin fondo ni cuotas registradas):",
+    "bankInterestNotEstimated": {
+      "title": "Fuera de la estimación de intereses bancarios:",
+      "payout": "un depósito a plazo desde el {{from}} sin pago registrado",
+      "renewals": "las renovaciones de un depósito a plazo entre el {{from}} y el {{to}}, que ningún documento informa",
+      "unmatched": "un movimiento de depósito a plazo del {{from}} que no calza con ningún depósito",
+      "currency": "intereses del {{from}} en una moneda distinta al peso",
+      "unmarked": "un abono de ahorro del {{from}} sin marcar como interés o como reajuste"
+    },
     "lossOffset": {
       "title": "Compensación de pérdidas",
       "summaryUnused": "pérdida sin compensar",

@@ -50,6 +50,13 @@ paths:
 - **One legal source, one reajuste, one set of F22 identities:** `legalParameters.ts`, `ipcReajuste`,
   `f22/identities.ts`. Taxable pay, legal health and the impuesto único base are decided in
   `payslipLineKinds.ts`. No caller keeps a copy.
+- **Bank interest (DJ 1890) has one computation, `f22/bankInterest.ts`,** for the draft's estimate, the check against the
+  SII and the demo. A bank rounds a month's sum, never each period. A filed form or the DJ always wins over the estimate.
+- **Only that factor bridges the January 2024 index restart with the spliced index** (`ipcReajuste`'s `spliced`): the
+  other items still use the published variation, which gives 4,8% where the SII's factor is 4,7%. Turning it on for them
+  moves years already drafted.
+- **A savings credit is income only when `movement_interest_parts` says `interest`;** the inflation adjustment is not.
+  A new writer of such credits goes through `insertSavingsCredit`.
 - **Refresh `legalParameters.ts` each January.** An unlisted year throws, and the demo needs next year's pension
   caps and minimum wage.
 - **The F22 chain must reproduce the filed return before it adds anything** (`buildF22Draft` throws otherwise).

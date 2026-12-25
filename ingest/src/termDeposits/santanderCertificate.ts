@@ -15,13 +15,15 @@ import {
   type ParsedTermDepositCertificate,
   type TermDepositCertificatePayload,
 } from "nw-tracker-contracts";
+import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { isPdfFileName } from "nw-tracker-contracts/formats/pdfFileName";
 import { hasDocument, recordDocument } from "../documentLedger.js";
 import { resolveCfraserDir } from "../paths.js";
 import { ingestPython, pythonDir } from "../pythonEnv.js";
 
-const LEDGER_KIND = "deposit-certificate-sent";
+/** The name carries the payload's version: a certificate sent before the bank's real interest was read is sent once more. */
+const LEDGER_KIND = "deposit-certificate-sent-v2";
 /** The certificate's codes for a term deposit (one per brand the bank had); the others are savings accounts, bonds and the like. */
 const DEPOSIT_ORIGINS = new Set(["03", "06", "07"]);
 
@@ -59,6 +61,7 @@ export function readDepositCertificates(files: readonly string[]): ParsedTermDep
 /** The payload, and how many of the certificate's rows are of something else than a term deposit. */
 export function depositCertificatePayload(c: Extract<ParsedTermDepositCertificate, { parse_status: "ok" }>): { payload: TermDepositCertificatePayload; otherRows: number } {
   const deposits = c.rows.filter((r) => DEPOSIT_ORIGINS.has(r.origin));
+  const { real_positive, real_negative, adjusted_positive, adjusted_negative } = c.totals;
   const payload = termDepositCertificateKind.payload.parse({
     bank: "santander",
     year: c.year,
@@ -70,7 +73,12 @@ export function depositCertificatePayload(c: Extract<ParsedTermDepositCertificat
       end_on: r.end_on,
       principal: r.principal,
       payout: r.payout,
+      real_interest: r.real_interest,
+      origin: r.origin,
     })),
+    // Every row of the table is in pesos (the parser reads no other).
+    totals: { currency: HOME_CURRENCY, real_positive, real_negative, adjusted_positive, adjusted_negative },
+    other_rows: c.rows.length - deposits.length,
   });
-  return { payload, otherRows: c.rows.length - deposits.length };
+  return { payload, otherRows: payload.other_rows };
 }

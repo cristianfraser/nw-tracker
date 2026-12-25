@@ -12,6 +12,7 @@ import { seedMarketSessions } from "./marketCalendars/marketSessionsWrite.js";
 import { runCardChangesDated470 } from "./migrationHooks/cardChangesDated470.js";
 import { runTermDepositReceipts472 } from "./migrationHooks/termDepositReceipts472.js";
 import { runTermDepositCertificates510 } from "./migrationHooks/termDepositCertificates510.js";
+import { runBankInterestStatement511 } from "./migrationHooks/bankInterestStatement511.js";
 import { runLoanCuotaLinks475 } from "./migrationHooks/loanCuotaLinks475.js";
 import { runDefaultColors479 } from "./migrationHooks/defaultColors479.js";
 import { runUnemploymentFundStatements502 } from "./migrationHooks/unemploymentFundStatements502.js";
@@ -186,6 +187,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "502_unemployment_fund_statements.sql": runUnemploymentFundStatements502,
   "507_unemployment_fund_bank_identities.sql": runCompanyPaymentCounterparts507,
   "510_term_deposit_certificates.sql": runTermDepositCertificates510,
+  "511_bank_interest_statement.sql": runBankInterestStatement511,
 };
 
 /**

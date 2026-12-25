@@ -9,6 +9,7 @@ import { db } from "./db.js";
 import { IngestConflict, IngestRefusal } from "./ingestReceiver.js";
 import { minorAmountSql } from "./moneySql.js";
 import { insertMovement } from "./movementWrites.js";
+import { termDepositPeriods } from "./termDepositPeriods.js";
 import { applyTermDepositCertificate, applyTermDepositReceipt, settleTermDeposits, termDepositSchedule, termDepositValueOn } from "./termDeposits.js";
 
 /** Synthetic deposits: no real number or amount. 2024-03-04 is a Monday; 2024-04-06 a Saturday. */
@@ -37,11 +38,21 @@ const period = (p: Partial<Period> = {}): Period => ({
   end_on: "2024-04-08",
   principal: 1_000_000,
   payout: 1_003_000,
+  real_interest: 1_000,
+  origin: "03",
   ...p,
 });
 const renewal = (p: Partial<Period> = {}) => period({ start_on: "2024-04-08", end_on: "2024-05-13", principal: 1_003_000, payout: 1_006_000, ...p });
 const certificate = (periods: Period[], p: Partial<TermDepositCertificatePayload> = {}): TermDepositCertificatePayload =>
-  termDepositCertificateKind.payload.parse({ bank: "santander", year: 2024, certificate_number: "7000001", periods, ...p });
+  termDepositCertificateKind.payload.parse({
+    bank: "santander",
+    year: 2024,
+    certificate_number: "7000001",
+    periods,
+    totals: { currency: "clp", real_positive: 1_000 * periods.length, real_negative: 0, adjusted_positive: 1_010 * periods.length, adjusted_negative: 0 },
+    other_rows: 0,
+    ...p,
+  });
 
 let seq = 0;
 const apply = (p: TermDepositReceiptPayload, today: string) => applyTermDepositReceipt(p, `<vitest-dap-${++seq}@example.test>`, today);
@@ -265,6 +276,62 @@ describe("term deposit documents", () => {
     expect(s).toMatchObject({ confirmed: [], only_in_certificate: [NUMBER], only_in_receipts: ["099900000005"] });
     expect(rows(id)).toHaveLength(6);
     expect(applyTermDepositCertificate(certificate([period()]), "2024-12-31").rows_changed).toBe(0);
+  }));
+
+  /** The account's own rows from the deposit's second period on, as someone typed them. */
+  const typedFrom = (id: number) => {
+    db.prepare(`DELETE FROM term_deposit_receipts WHERE deposit_number LIKE '0999%'`).run();
+    db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(id);
+    db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(id);
+    const typed = (occurredOn: string, amount: number, flowKind: string | null = null) => extraMovements.push(insertMovement({ accountId: id, amount, currency: "clp", occurredOn, note: "by hand", flowKind }));
+    typed("2024-04-08", 1_003_000);
+    typed("2024-05-13", 3_000, "savings_earnings");
+    typed("2024-05-13", -1_006_000);
+    db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, '2024-04-08', 1003000, 'clp'), (?, '2024-05-13', 0, 'clp')`).run(id, id);
+  };
+  const balance = (id: number, day: string) =>
+    (db.prepare(`SELECT COALESCE(SUM(${minorAmountSql("amount_minor", "currency")}), 0) AS n FROM movements WHERE account_id = ? AND occurred_on <= ?`).get(id, day) as { n: number }).n;
+
+  it("adds the periods before the account's own first row, paid by the checking debit, and leaves every later balance", withoutAccount(() => {
+    const id = applied(opened(), "2024-12-31");
+    typedFrom(id);
+    extraMovements.push(insertMovement({ accountId: checkingAccountId(), amount: -1_000_000, currency: "clp", occurredOn: "2024-03-05", note: "import:cartola|2024-03|vitest cargo|doc:0000002" }));
+    const s = applyTermDepositCertificate(certificate([period(), renewal()]), "2024-12-31");
+    expect(s).toMatchObject({ rows_changed: 3, covered: [], added_before: [{ deposit_number: NUMBER, from: "2024-03-04", to: "2024-04-08", paid_on: "2024-03-05" }] });
+    expect(["2024-03-04", "2024-04-08", "2024-05-13"].map((d) => balance(id, d))).toEqual([1_000_000, 1_003_000, 0]);
+    expect(rows(id)[0]).toEqual({ occurred_on: "2024-03-04", amount: 1_000_000, flow_kind: null });
+    expect([mark(id, "2024-03-04"), mark(id, "2024-04-05"), mark(id, "2024-04-08"), mark(id, "2024-04-09"), mark(id, "2024-05-13")]).toEqual([1_000_000, 1_002_743, 1_003_000, undefined, 0]);
+    expect(settleTermDeposits("2024-12-31").rows_changed).toBe(0);
+    expect(termDepositPeriods("2024-12-31")).toMatchObject({ paid: [{ start_on: "2024-03-04", bank: "santander" }, { start_on: "2024-04-08", bank: "santander" }], unknown: [] });
+  }));
+
+  it("books the first principal as an opening balance until its checking debit is on file", withoutAccount(() => {
+    const id = applied(opened(), "2024-12-31");
+    typedFrom(id);
+    expect(applyTermDepositCertificate(certificate([period(), renewal()]), "2024-12-31").added_before).toMatchObject([{ paid_on: null }]);
+    expect(rows(id)[0]).toMatchObject({ amount: 1_000_000, flow_kind: "opening_balance" });
+    extraMovements.push(insertMovement({ accountId: checkingAccountId(), amount: -1_000_000, currency: "clp", occurredOn: "2024-03-04", note: "import:cartola|2024-03|vitest cargo|doc:0000003" }));
+    expect(settleTermDeposits("2024-12-31").rows_changed).toBe(1);
+    expect(rows(id)[0]).toMatchObject({ flow_kind: null });
+  }));
+
+  it("adds nothing when the account's rows already renew into that day", withoutAccount(() => {
+    const id = applied(opened(), "2024-12-31");
+    typedFrom(id);
+    extraMovements.push(insertMovement({ accountId: id, amount: -1_003_000, currency: "clp", occurredOn: "2024-04-08", note: "by hand" }));
+    expect(applyTermDepositCertificate(certificate([period(), renewal()]), "2024-12-31")).toMatchObject({ rows_changed: 0, covered: [NUMBER], added_before: [] });
+  }));
+
+  it("fills what a certificate stored before its real interest was read lacks, and refuses another figure", withoutAccount(() => {
+    const cert = certificate([period(), renewal()]);
+    made.push(applyTermDepositCertificate(cert, "2024-12-31").account_id!);
+    db.prepare(`UPDATE term_deposit_periods SET real_interest_minor = NULL, origin = NULL WHERE deposit_number = ?`).run(NUMBER);
+    db.prepare(`UPDATE term_deposit_certificates SET currency = NULL, other_rows = NULL WHERE certificate_number = '7000001'`).run();
+    applyTermDepositCertificate(cert, "2024-12-31");
+    expect(db.prepare(`SELECT DISTINCT real_interest_minor AS r, origin FROM term_deposit_periods WHERE deposit_number = ?`).all(NUMBER)).toEqual([{ r: 1_000, origin: "03" }]);
+    expect(db.prepare(`SELECT currency, other_rows FROM term_deposit_certificates WHERE certificate_number = '7000001'`).get()).toEqual({ currency: "clp", other_rows: 0 });
+    const other = certificate([period({ real_interest: 999 }), renewal({ real_interest: 1_001 })]);
+    expect(() => applyTermDepositCertificate(other, "2024-12-31")).toThrow(IngestConflict);
   }));
 
   it("refuses a rectified certificate that changes or drops a period", withoutAccount(() => {

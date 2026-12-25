@@ -78,6 +78,38 @@
                   ],
                   "additionalProperties": {}
                 }
+              },
+              "totals": {
+                "type": "object",
+                "properties": {
+                  "real_positive": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "real_negative": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "adjusted_positive": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "adjusted_negative": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "real_positive",
+                  "real_negative",
+                  "adjusted_positive",
+                  "adjusted_negative"
+                ],
+                "additionalProperties": {}
               }
             },
             "required": [
@@ -85,7 +117,8 @@
               "parse_status",
               "year",
               "number",
-              "rows"
+              "rows",
+              "totals"
             ],
             "additionalProperties": {}
           },

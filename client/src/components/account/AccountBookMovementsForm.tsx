@@ -12,6 +12,10 @@ import { CounterpartAccountSelect } from "./CounterpartAccountSelect";
 import { FlowDirectionToggle, type FlowDirection } from "./FlowDirectionToggle";
 import { Button, Field, Input } from "@crfrsr/ui";
 
+/** What a savings account's credit is: the bank's interest is income to the tax return, the adjustment is not. */
+const INTEREST_PARTS = ["interest", "inflation_adjustment"] as const;
+type InterestPart = (typeof INTEREST_PARTS)[number];
+
 type BookMovementDraft = {
   id: string;
   occurredOn: string;
@@ -19,6 +23,7 @@ type BookMovementDraft = {
   amountClp: string;
   note: string;
   counterpartAccountId: number | "";
+  interestPart: InterestPart | "";
 };
 
 function newRowId(): string {
@@ -33,6 +38,7 @@ function emptyRow(): BookMovementDraft {
     amountClp: "",
     note: "",
     counterpartAccountId: "",
+    interestPart: "",
   };
 }
 
@@ -67,14 +73,20 @@ function buildPostBody(row: BookMovementDraft): Record<string, unknown> | null {
     currency: "clp",
     occurred_on: row.occurredOn.trim(),
     ...(note ? { note } : {}),
+    ...(isOwnCredit(row) && row.interestPart !== "" ? { interest_part: row.interestPart } : {}),
   };
 }
 
+/** Money the bank itself put in: nothing came from another account. */
+const isOwnCredit = (row: BookMovementDraft): boolean => row.direction === "in" && row.counterpartAccountId === "";
+
 type Props = {
   accountId: number;
+  /** Whether a credit may be typed as interest or as the inflation adjustment (a housing savings account). */
+  interestParts: boolean;
 };
 
-export function AccountBookMovementsForm({ accountId }: Props) {
+export function AccountBookMovementsForm({ accountId, interestParts }: Props) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [movements, setMovements] = useState<BookMovementDraft[]>([]);
@@ -182,6 +194,25 @@ export function AccountBookMovementsForm({ accountId }: Props) {
                 }
               />
             </div>
+            {interestParts && isOwnCredit(row) ? (
+              <label style={{ display: "block" }}>
+                <span style={{ display: "block", fontSize: "var(--font-size-prose)" }}>{t("accountDetail.bookLedger.interestPart.label")}</span>
+                <select
+                  value={row.interestPart}
+                  onChange={(e) => {
+                    const interestPart = INTEREST_PARTS.find((p) => p === e.target.value) ?? "";
+                    setMovements((prev) => prev.map((r) => (r.id === row.id ? { ...r, interestPart } : r)));
+                  }}
+                >
+                  <option value="">{t("accountDetail.bookLedger.interestPart.contribution")}</option>
+                  {INTEREST_PARTS.map((p) => (
+                    <option key={p} value={p}>
+                      {t(`accountDetail.bookLedger.interestPart.${p}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
             <div style={{ ...brokerageMovementFieldRowStyle(), display: "flex", alignItems: "flex-end" }}>
               <Button variant="secondary"
                 onClick={() => setMovements((prev) => prev.filter((r) => r.id !== row.id))}

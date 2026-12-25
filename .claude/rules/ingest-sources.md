@@ -548,7 +548,10 @@ paths:
   - The certificate does not say that a deposit renewed or was paid out. Its last period is final only when the certificate
     of the year its renewal would end in is on file too.
   - A deposit the mails state and the certificate of its year does not list is a notice, not a conflict.
-  - It feeds the deposits only. The tax return reads the SII's totals, which add up every bank's.
+  - Certified periods from before the account's own first row for a deposit are booked as a deposit paid out into that
+    row: never restate the row itself, or every later balance and mark moves.
+  - Its real interest and totals only check the app's own figures (`f22/bankInterestCheck.ts`). The tax return reads the
+    SII's totals, which add up every bank's.
 
 **Mortgage**
 

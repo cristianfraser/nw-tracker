@@ -1,7 +1,7 @@
 /** Server `bookLedgerEditSchemaForAccount` on the account summary / detail bundle. */
 export type BookLedgerEditSchema = {
   valuations: true;
-  movements: { units_delta: "optional" };
+  movements: { units_delta: "optional"; interest_parts: boolean };
 };
 
 /** Server `movementCreateSchemaForAccount` on the account summary / detail bundle. */

@@ -9,6 +9,7 @@ import { FOREIGN_TAX_CREDIT_CAP, IDPC_RATE } from "../legalParameters.js";
 import type { InformedDjField } from "../siiInformedDj.js";
 import type { F22WindowBlocks } from "./blocks.js";
 import { capCapitalLosses, computeF22Tax } from "./chain.js";
+import { estimatedBankInterest } from "./bankInterest.js";
 import { fundRedemptionGainsForYear, mortgageInterestDeduction, mortgageInterestForYear, type FundRedemption } from "./estimates.js";
 import { feesBox, writeFeesBoxCodes } from "./fees.js";
 import { f22Code305, f22Code955, f22ForeignSalaryCreditCap, f22PropertyTaxCreditCap } from "./identities.js";
@@ -39,6 +40,7 @@ export type F22ResidentResult = Pick<
 export type F22ResidentInput = {
   taxYear: number;
   incomeYear: number;
+  todayYmd: string;
   /** A departure year: this part runs through the declared day and `nonresident` is the rest. */
   split: boolean;
   residentWindow: DateWindow;
@@ -54,7 +56,7 @@ export type F22ResidentInput = {
 };
 
 export function residentPart(input: F22ResidentInput): F22ResidentResult {
-  const { taxYear, incomeYear, split, residentWindow, blocks, filed, dj, informed, utaClp, yearEndObservado, art107DistributionsClp, nonresident } =
+  const { taxYear, incomeYear, todayYmd, split, residentWindow, blocks, filed, dj, informed, utaClp, yearEndObservado, art107DistributionsClp, nonresident } =
     input;
   const { salary, crypto, dividends, foreignShares, art107, foreignFx, rentals, foreignSalary, foreignInterest } = blocks;
   // A return that already declared the APV as a worker independiente (code 770, AT2022) must not
@@ -145,6 +147,11 @@ export function residentPart(input: F22ResidentInput): F22ResidentResult {
     draftInput[1849] = rentals.taxableRentClp;
     draftInput[955] = f22Code955(draftInput);
   }
+  // The real interest banks report (DJ 1890), from the ledger until the DJ is on file. It takes the
+  // codes the DJ would, so what it does to the losses below is the same. A filed form keeps its own.
+  const interest = !filed && !dj.has(1890) ? estimatedBankInterest(incomeYear, todayYmd, residentWindow).net : 0;
+  if (interest > 0) draftInput[152] = draftInput[1878] = interest;
+  if (interest < 0) draftInput[169] = (draftInput[169] ?? 0) - interest;
   const declaredLossClp = draftInput[169] ?? 0;
   const addLoss = (clp: number) => {
     if (clp > 0) draftInput[169] = (draftInput[169] ?? 0) + clp;
@@ -152,9 +159,9 @@ export function residentPart(input: F22ResidentInput): F22ResidentResult {
   addLoss(-cryptoGain);
   addLoss(foreignFxLoss);
 
-  // Without a filed form or informed DJs, the codes third parties report in March come from the
+  // Without a filed form or informed DJs, the other codes third parties report in March come from the
   // ledger too (f22/estimates): fund redemptions and mortgage interest.
-  const estimatedCodes: number[] = [];
+  const estimatedCodes: number[] = interest > 0 ? [152, 1878] : interest < 0 ? [169] : [];
   // The dollars' exchange result is the app's own reading of the lots, not yet filed anywhere.
   if (foreignFx1901 > 0) estimatedCodes.push(1901);
   if (foreignFx1032 > 0) estimatedCodes.push(1032);

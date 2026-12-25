@@ -46,4 +46,9 @@ export type TermDepositSettlement = {
   covered: string[];
   /** Renewable deposits past their stated end with no payout seen: still counted, at the last amount the bank stated. */
   awaiting_payout: string[];
+  /**
+   * Deposits whose periods before the account's own first row for them were added from the documents.
+   * `paid_on`: the checking debit that paid the first one, or null when none is on file.
+   */
+  added_before: { deposit_number: string; from: string; to: string; paid_on: string | null }[];
 };
