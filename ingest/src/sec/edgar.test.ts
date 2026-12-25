@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { exchangeTickerCiks, issuerFactsFromSubmissions, mergeSecTickerFiles } from "./edgar.js";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { saveSetupConfig } from "../setup/setupConfig.js";
+import { exchangeTickerCiks, issuerFactsFromSubmissions, mergeSecTickerFiles, secContact, secContactNotices } from "./edgar.js";
 
 const exchangeFile = (rows: [number, string, string, string | null][]) =>
   JSON.stringify({ fields: ["cik", "name", "ticker", "exchange"], data: rows });
@@ -83,5 +87,27 @@ describe("SEC submissions record", () => {
 
   it("refuses a record for another registrant", () => {
     expect(() => issuerFactsFromSubmissions(record({}), 12, "2097-01-01T00:00:00.000Z")).toThrow(/CIK 11/);
+  });
+});
+
+describe("the contact the SEC is given", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("is .env's, else setup's e-mail; a notice stands only while neither was ever answered", () => {
+    vi.stubEnv("CFRASER_CSV_DIR", fs.mkdtempSync(path.join(os.tmpdir(), "sec-contact-")));
+    // Set and empty: the root .env of the checkout running the test is not read over it.
+    vi.stubEnv("SEC_USER_AGENT", "");
+    expect(secContact()).toEqual({ userAgent: null, why: "unset" });
+    expect(secContactNotices(secContact()).map((n) => n.subject)).toEqual(["email"]);
+
+    saveSetupConfig({ version: 1, sources: {}, sec: { contact_email: null } });
+    expect(secContact()).toEqual({ userAgent: null, why: "declined" });
+    expect(secContactNotices(secContact())).toEqual([]);
+
+    saveSetupConfig({ version: 1, sources: {}, sec: { contact_email: "me@example.com" } });
+    expect(secContact()).toEqual({ userAgent: "nw-tracker me@example.com" });
+    expect(secContactNotices(secContact())).toEqual([]);
+    vi.stubEnv("SEC_USER_AGENT", "own-name own@example.com");
+    expect(secContact()).toEqual({ userAgent: "own-name own@example.com" });
   });
 });

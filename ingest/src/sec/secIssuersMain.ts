@@ -12,7 +12,8 @@
  * At most {@link FETCHES_PER_RUN} records a run, {@link PACE_MS} apart (the SEC's limit is 10 a
  * second): a run that leaves records to fetch sends what it has and is due again the next night.
  * Records are kept in `cfraser/sec-issuers/issuers/<cik>.json` (the facts only), so a later run
- * fetches only new or stale ones. Needs `SEC_USER_AGENT` in the root `.env`.
+ * fetches only new or stale ones. With no contact to give the SEC (`secContact`) nothing is read, and the
+ * `sec-contact-missing` notice stands until there is one.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -22,16 +23,17 @@ import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { log } from "../log.js";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
-import { reportStepResult } from "../stepResult.js";
+import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import {
   exchangeTickerCiks,
   issuerFactsFromSubmissions,
   mergeSecTickerFiles,
+  secContact,
+  secContactNotices,
   SEC_TICKERS_EXCHANGE_URL,
   SEC_TICKERS_MF_URL,
   secGet,
   secSubmissionsUrl,
-  secUserAgent,
   type SecIssuerFacts,
 } from "./edgar.js";
 
@@ -93,6 +95,14 @@ async function fetchWithRetry(url: string, ua: string): Promise<string> {
 
 async function main(): Promise<number> {
   const now = new Date();
+  const contact = secContact();
+  // Judged before anything else, so an e-mail given ends the notice even on a night with nothing to read.
+  if (!dryRun) reportKeyedNotices("sec-contact-missing", secContactNotices(contact));
+  if (contact.userAgent === null) {
+    reportStepResult({ nothing_to_do: contact.why === "declined" ? "no e-mail is given to the SEC (npm run setup)" : "no contact e-mail for the SEC is set (npm run setup)" });
+    return 0;
+  }
+  const ua = contact.userAgent;
   const state = readState();
   if (
     !force &&
@@ -102,7 +112,6 @@ async function main(): Promise<number> {
     reportStepResult({ nothing_to_do: `read less than ${READ_EVERY_DAYS} days ago` });
     return 0;
   }
-  const ua = secUserAgent();
   ensureDir(issuersDir());
   const exchangeText = await fetchWithRetry(SEC_TICKERS_EXCHANGE_URL, ua);
   await sleep(PACE_MS);

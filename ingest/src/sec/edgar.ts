@@ -6,13 +6,14 @@
  * `security.issuers` sends are kept.
  *
  * The SEC asks automated clients to name a contact in the User-Agent and to stay under 10
- * requests a second: the contact is `SEC_USER_AGENT` in the root `.env` (never committed), and the
- * caller paces its requests.
+ * requests a second: the contact is `SEC_USER_AGENT` in the root `.env` (never committed), else the
+ * e-mail `npm run setup` asked for ({@link secContact}), and the caller paces its requests.
  */
 import { z } from "zod";
 import { secSymbolKey } from "nw-tracker-contracts";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { loadRootDotenv } from "../rootDotenv.js";
+import { loadSetupConfig } from "../setup/setupConfig.js";
 
 export const SEC_TICKERS_EXCHANGE_URL = "https://www.sec.gov/files/company_tickers_exchange.json";
 export const SEC_TICKERS_MF_URL = "https://www.sec.gov/files/company_tickers_mf.json";
@@ -21,11 +22,32 @@ export const secSubmissionsUrl = (cik: number): string => `https://data.sec.gov/
 /** Forms only a foreign private issuer files (annual reports and current reports). */
 const FOREIGN_FORMS: ReadonlySet<string> = new Set(["20-F", "20-F/A", "40-F", "40-F/A", "6-K", "6-K/A"]);
 
-export function secUserAgent(): string {
+/**
+ * The User-Agent the SEC is read with, or why it is not read: `declined` where setup was told not to
+ * give it an e-mail, `unset` where nothing states one.
+ */
+export type SecContact = { userAgent: string } | { userAgent: null; why: "declined" | "unset" };
+
+export function secContact(): SecContact {
   loadRootDotenv();
-  const ua = process.env.SEC_USER_AGENT?.trim().replace(/^["']|["']$/g, "");
-  if (!ua) throw new Error("SEC_USER_AGENT is not set in the root .env (the SEC asks for a contact: «<app name> <e-mail>»)");
-  return ua;
+  const stated = process.env.SEC_USER_AGENT?.trim().replace(/^["']|["']$/g, "");
+  if (stated) return { userAgent: stated };
+  const sec = loadSetupConfig()?.sec;
+  if (sec === undefined) return { userAgent: null, why: "unset" };
+  return sec.contact_email === null ? { userAgent: null, why: "declined" } : { userAgent: `nw-tracker ${sec.contact_email}` };
+}
+
+/** The standing `sec-contact-missing` notices: one while nobody was asked for the e-mail; a declined one is an answer. */
+export function secContactNotices(contact: SecContact): { subject: string; text: string }[] {
+  if (contact.userAgent !== null || contact.why === "declined") return [];
+  return [
+    {
+      subject: "email",
+      text:
+        "The SEC's records of who issues each US-listed security are not read: the SEC asks whoever reads its site automatically " +
+        "for a contact e-mail, and none is set. Run npm run setup, «SEC contact e-mail», to give one or to leave this read off.",
+    },
+  ];
 }
 
 /** One GET to the SEC, as text. An HTTP error throws, naming the status and the URL. */

@@ -219,7 +219,9 @@ paths:
   - A whole ratio between the two share counts is named as a possible split, never booked.
   - Racional's Bolsa ETFs are not judged: whether its answer lists them has not been seen.
 - **`security.issuers`: what the SEC states about each issuer** (`ingest/src/sec/`, `issuerSitus.ts`), for the US estate tax.
-  It needs `SEC_USER_AGENT`, the contact the SEC asks for, and stays under 10 requests a second. A correction by hand
+  It names a contact, as the SEC asks (`.env`'s `SEC_USER_AGENT`, else the e-mail given in setup), and stays under 10
+  requests a second. With none set it reads nothing and `ingest-notice:sec-contact-missing:email` stands; an e-mail
+  declined in setup raises nothing. A correction by hand
   (`npm run instrument:set-situs -w nw-tracker-server`) always wins and a read never touches it.
 - **The tables of these reads are unlogged** (`UNLOGGED_TABLES`, `markInputTriggers.ts`), so a write drops no cache: a cached
   payload that shows one must log it first.

@@ -125,8 +125,8 @@ async function runOnKeychain(answers: readonly string[], security: ReturnType<ty
   return { ...t, writes: security.calls.filter((call) => call.args[0] === "-i").length, items: [...security.items.keys()] };
 }
 
-/** Every login source after the mail and the RUT, declined. */
-const NO_TO_ALL_SITES = ["", "", "", "", "", "", "", "", ""];
+/** Every login source after the mail and the RUT, declined, and the SEC's e-mail. */
+const NO_TO_ALL_SITES = ["", "", "", "", "", "", "", "", "", "n"];
 
 describe("npm run setup", () => {
   beforeEach(freshFolder);
@@ -180,6 +180,8 @@ describe("npm run setup", () => {
       "", // Buk
       "", // a mortgage: no
       "", // Banco Central
+      "", // the SEC's records: yes
+      "", // with the inbox's address
     ]);
     expect(r.outcome).toBe("done");
     expect(loadSetupConfig()).toEqual({
@@ -198,6 +200,7 @@ describe("npm run setup", () => {
       },
       mortgage: { lender: "none" },
       backups: { enabled: false },
+      sec: { contact_email: "me@example.com" },
     });
     expect(readJson("email-fetch.json")).toEqual({ inboxes: [{ address: "me@example.com", provider: "gmail" }] });
     // Google prints the app password in groups: the spaces are not part of it.
@@ -308,7 +311,7 @@ describe("npm run setup", () => {
 
     it("changes one source and asks about no other", async () => {
       const r = await run(["x", "6", "y", "me@example.com", "racional pass", ""], { keychain: stored() });
-      expect(r.text()).toMatch(/Please type a number from 1 to 12/);
+      expect(r.text()).toMatch(/Please type a number from 1 to 13/);
       expect(r.questions.filter((q) => /Should the tracker/.test(q))).toEqual(["Should the tracker sign in to Racional? [y/N] "]);
       expect(loadSetupConfig()?.sources).toEqual({ mail: { enabled: true }, santander: { enabled: true }, racional: { enabled: true } });
       expect(readJson("racional-fetch.json")).toEqual({ email: "me@example.com", keychain_service: "nw-tracker-racional" });
@@ -397,7 +400,7 @@ describe("npm run setup", () => {
       fs.rmSync(path.join(dir, "setup.json"));
       fs.writeFileSync(path.join(dir, "metlife-fetch.json"), JSON.stringify({ rut: RUT, paid_with_card_last4: "1234" }));
       // Every step in turn: mail off, the RUT, then Enter for all the rest.
-      const r = await run(["n", RUT, ...Array<string>(14).fill("")], { keychain: stored() });
+      const r = await run(["n", RUT, ...Array<string>(14).fill(""), "n"], { keychain: stored() });
       expect(loadSetupConfig()?.mortgage).toEqual({ lender: "metlife", paid_with: "card" });
       expect(readJson("metlife-fetch.json")).toMatchObject({ paid_with_card_last4: "1234" });
       expect(await lenderSkips()).toEqual([]);
@@ -553,6 +556,20 @@ describe("npm run setup", () => {
       expect(kept.stored).toEqual([]);
       const declined = await run(["11", "n", ""], { keychain: yes });
       expect(declined.items.get("nw-tracker-bcentral/me@example.com")).toBe("bde pass");
+    });
+
+    it("SEC contact: the e-mail typed is kept and offered again, and a no is kept as an answer", async () => {
+      await run(["13", "", "not-an-address", "sec@example.com", ""], { keychain: stored() });
+      expect(loadSetupConfig()?.sec).toEqual({ contact_email: "sec@example.com" });
+      const kept = await run(["13", "", "", ""], { keychain: stored() });
+      expect(kept.text()).toMatch(/SEC contact e-mail: on: sec@example\.com/);
+      expect(loadSetupConfig()?.sec).toEqual({ contact_email: "sec@example.com" });
+      await run(["13", "n", ""], { keychain: stored() });
+      expect(loadSetupConfig()?.sec).toEqual({ contact_email: null });
+      // Enter keeps the no.
+      const off = await run(["13", "", ""], { keychain: stored() });
+      expect(off.text()).toMatch(/SEC contact e-mail: off/);
+      expect(loadSetupConfig()?.sec).toEqual({ contact_email: null });
     });
 
     it("Backups: off and unasked with no passphrase, a question once one is stored, and the nightly leaves both copies out while off", async () => {

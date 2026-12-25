@@ -160,6 +160,11 @@ contribution on its day and its exact value.
 reads the observed dollar and euro, the CPI index and older UF and UTM from it. Without one, UF, UTM and
 the official CPI come from the SII. `BCENTRAL_EMAIL` and `BCENTRAL_PASSWORD` in `.env` are read first.
 
+**SEC contact e-mail (optional):** the US estate-tax page needs to know who issues each US-listed security,
+which the SEC publishes. The SEC asks every program that reads its site to name a contact e-mail, so setup asks
+for one and sends it with each of those requests. Without one, those records are not read.
+`SEC_USER_AGENT` in `.env` (`<app name> <e-mail>`) is read first.
+
 **Fintual:** setup keeps its e-mail and password in the Keychain and signs in once, in a Chrome window, to
 get the session that the goals', the dollar wallet's and the asset list's reads need; the session is kept in
 the Keychain too, and the reads renew it. When it ends, «Needs attention» says so: sign in again with
