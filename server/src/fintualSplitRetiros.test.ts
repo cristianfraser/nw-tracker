@@ -4,10 +4,12 @@
  * of 2097 with no other bank document.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BankAccountStatementsPayload } from "nw-tracker-contracts";
+import type { BankAccountMovementsPayload, BankAccountStatementsPayload } from "nw-tracker-contracts";
+import { applyFetchedBankAccountMovements } from "./bankAccountMovementsApply.js";
 import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
 import { recordBankListingRead } from "./bankDataCoverage.js";
 import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
+import { checkingAccountId } from "./checkingCartolaImport.js";
 import { db } from "./db.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
 import { settleSplitRetiros } from "./fintualSplitRetiros.js";
@@ -90,6 +92,26 @@ describe("a retiro the bank received in parts", () => {
       settleSplitRetiros();
       expect(time.get(first)).toEqual(before);
       expect(db.prepare(`SELECT 1 FROM movements WHERE id = ?`).get(written.id)).toBeUndefined();
+    });
+  });
+
+  it("is settled by the fetched listing that covers its posting days", () => {
+    onLedger((goal) => {
+      const checking = checkingAccountId();
+      db.prepare(`DELETE FROM bank_account_numbers WHERE account_id IN (?, ?) AND currency = 'clp'`).run(checking, bank);
+      db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', ?, 'clp')`).run(checking, NUMBER);
+      send(retiro());
+      const rows = [{ date: "2097-03-08", amount: -1_000 }, ...PARTS.map((amount) => ({ date: "2097-03-12", amount }))];
+      applyFetchedBankAccountMovements(
+        {
+          account: { issuer: "santander", product: "checking", currency: "clp" },
+          movements: rows.map((r, i) => ({ ...r, currency: "clp", description: `Vitest fila ${i}`, document_no: String(i) })),
+          rejected_rows: [],
+        } as unknown as BankAccountMovementsPayload,
+        "vitest-split-listing",
+        new Date("2097-03-20T15:00:00.000Z")
+      );
+      expect(ledger(goal)).toMatchObject(PARTS.map((p) => ({ to_account_id: checking, amount_minor: p })));
     });
   });
 
