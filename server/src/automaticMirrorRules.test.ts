@@ -117,14 +117,16 @@ const TO_SAVINGS = { rut: OWNER, number: SAVINGS_NUMBER };
 const TO_STRANGER = { rut: STRANGER, number: "777001" };
 const toFund = () => ({ rut: FINTUAL(), number: "555001" });
 
+/** The deposit link between the corriente's one line and the savings book's one row. */
+const link = (w: World, source: "manual" | "auto") =>
+  db
+    .prepare(
+      `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source)
+       VALUES (?, ?, ?, 'funded_deposit', ?, ?, ?, ?, ?)`
+    )
+    .run(...targetParams(keyTarget(cartolaRowPurchaseKey(only(w.corriente), w.corriente, "deposit")!, true)), movementFlowId(only(w.savings)), w.corriente, AMOUNT, AMOUNT, source);
+
 describe("a pair a person linked by hand", () => {
-  const link = (w: World, source: "manual" | "auto") =>
-    db
-      .prepare(
-        `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source)
-         VALUES (?, ?, ?, 'funded_deposit', ?, ?, ?, ?, ?)`
-      )
-      .run(...targetParams(keyTarget(cartolaRowPurchaseKey(only(w.corriente), w.corriente, "deposit")!, true)), movementFlowId(only(w.savings)), w.corriente, AMOUNT, AMOUNT, source);
   const linksOf = (w: World) => db.prepare(`SELECT link_source, portion, piece_seq, payment_clp, amortization_clp FROM flow_links WHERE account_id = ?`).all(w.corriente);
 
   it("converts across months, and an undo gives the link back and is not converted again", world((w) => {
@@ -215,16 +217,38 @@ describe("a line that names the other account", () => {
     expect(transfers(w).map((t) => [t.rule, t.f, t.t])).toEqual([["named_counterpart", w.fund, w.corriente]]);
   }));
 
-  it("pairs money into the savings account in its month, and only then", world((w) => {
-    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK), line("1809-02-27", -AMOUNT - 1, TO_OTHER_BANK)]);
-    row(w.savings, "1809-02-28", AMOUNT);
-    row(w.savings, "1809-03-31", AMOUNT + 1);
-    mail("1809-02-10", TO_SAVINGS);
-    mail("1809-02-27", TO_SAVINGS, AMOUNT + 1, 2);
-    settle();
-    expect(transfers(w).map((t) => [t.rule, t.t, t.day])).toEqual([["named_counterpart", w.savings, "1809-02-10"]]);
-    expect(offered(w).map((c) => c.month_straddle)).toEqual([true]);
-  }));
+  it("a fund row that moves no units, or moves them the other way, waits for a person", () => {
+    for (const units of [null, 0, -3.5]) {
+      world((w) => {
+        cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
+        row(w.fund, "1809-02-11", AMOUNT, units);
+        mail("1809-02-10", toFund());
+        settle();
+        expect([transfers(w), offered(w).length], `${units} in`).toEqual([[], 1]);
+      })();
+      world((w) => {
+        row(w.fund, "1809-02-09", -AMOUNT, units == null ? null : -units);
+        cartola(w.corriente, [line("1809-02-10", AMOUNT, `${printedRut(FINTUAL())} Transf. FINTUAL AGF`)]);
+        settle();
+        expect([transfers(w), offered(w).length], `${units} out`).toEqual([[], 1]);
+      })();
+    }
+  });
+
+  it("a savings book's row waits whatever its note says, since it may be interest, and pairs once a person links it", () => {
+    for (const note of ["Intereses", "Depósito"]) {
+      world((w) => {
+        cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
+        row(w.savings, "1809-02-28", AMOUNT, null, note);
+        mail("1809-02-10", TO_SAVINGS);
+        settle();
+        expect([transfers(w), offered(w).length], note).toEqual([[], 1]);
+        link(w, "manual");
+        settle();
+        expect(transfers(w).map((t) => t.rule), note).toEqual(["manual_link"]);
+      })();
+    }
+  });
 
   /** A credit on the corriente that prints the owner's RUT, and an equal debit two days earlier on `others` accounts of another bank with a number on file. */
   const ownerCredit = (debit: string, others = 1, mailed = false) => {
@@ -257,8 +281,8 @@ describe("a line that names the other account", () => {
 
   it("a mail that sits on a cash withdrawal proves nothing", world((w) => {
     cartola(w.corriente, [line("1809-02-10", -AMOUNT, CASH)]);
-    row(w.savings, "1809-02-28", AMOUNT);
-    mail("1809-02-10", TO_SAVINGS);
+    row(w.fund, "1809-02-11", AMOUNT, 3.5);
+    mail("1809-02-10", toFund());
     settle();
     expect([transfers(w), offered(w).length]).toEqual([[], 1]);
   }));
@@ -280,17 +304,17 @@ describe("a line that names the other account", () => {
 
   it("a silent second line that fits keeps the pair manual: the mail may sit on the wrong one", world((w) => {
     cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK), line("1809-02-12", -AMOUNT, TO_OTHER_BANK)]);
-    row(w.savings, "1809-02-28", AMOUNT);
-    mail("1809-02-10", TO_SAVINGS);
+    row(w.fund, "1809-02-13", AMOUNT, 3.5);
+    mail("1809-02-10", toFund());
     settle();
     expect([transfers(w), offered(w).length]).toEqual([[], 1]);
   }));
 
   it("a second line that names someone else is no competitor", world((w) => {
-    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK), line("1809-02-20", -AMOUNT, TO_OTHER_BANK)]);
-    row(w.savings, "1809-02-28", AMOUNT);
-    mail("1809-02-10", TO_SAVINGS);
-    mail("1809-02-20", TO_STRANGER, AMOUNT, 2);
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK), line("1809-02-12", -AMOUNT, TO_OTHER_BANK)]);
+    row(w.fund, "1809-02-13", AMOUNT, 3.5);
+    mail("1809-02-10", toFund());
+    mail("1809-02-12", TO_STRANGER, AMOUNT, 2);
     settle();
     expect(transfers(w).map((t) => t.day)).toEqual(["1809-02-10"]);
   }));
@@ -335,8 +359,8 @@ describe("whatever comes first, the result is one", () => {
       importCheckingPartialMovements(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK), line(FITS, -AMOUNT, TO_OTHER_BANK)], READ_AFTER_ROWS);
       recordBankListingRead(w.corriente, "1809-02-13", ["1809-02-01", FITS]);
     },
-    savings: (w: World) => void row(w.savings, "1809-02-28", AMOUNT),
-    mail: () => mail("1809-02-10", TO_SAVINGS),
+    fund: (w: World) => void row(w.fund, "1809-02-13", AMOUNT, 3.5),
+    mail: () => mail("1809-02-10", toFund()),
   };
   const run = (order: (keyof typeof steps)[]) => {
     let end: unknown;
@@ -350,24 +374,24 @@ describe("whatever comes first, the result is one", () => {
         seen.push(transfers(w).length);
       }
       expect(settle()).toEqual({ converted: [], withdrawn: 0 });
-      end = { transfers: transfers(w).map((t) => t.day), singles: [singles(w.corriente).length, singles(w.savings).length] };
+      end = { transfers: transfers(w).map((t) => t.day), singles: [singles(w.corriente).length, singles(w.fund).length] };
     })();
     return { end, seen };
   };
 
   it("mail first or document first", () => {
     const paired = { transfers: ["1809-02-10"], singles: [0, 0] };
-    for (const order of [["mail", "first", "savings"], ["first", "savings", "mail"], ["savings", "first", "mail"], ["savings", "mail", "first"]] as const) {
+    for (const order of [["mail", "first", "fund"], ["first", "fund", "mail"], ["fund", "first", "mail"], ["fund", "mail", "first"]] as const) {
       expect(run([...order]).end, order.join()).toEqual(paired);
     }
   });
 
   it("a second fitting line listed later withdraws the pair, unrefused", () => {
     const waits = { transfers: [], singles: [2, 1] };
-    const late = run(["first", "savings", "mail", "second"]);
+    const late = run(["first", "fund", "mail", "second"]);
     expect(late).toEqual({ end: waits, seen: [0, 0, 1, 0] });
-    expect(run(["second", "savings", "mail"]).end).toEqual(waits);
-    expect(run(["mail", "savings", "second"]).end).toEqual(waits);
+    expect(run(["second", "fund", "mail"]).end).toEqual(waits);
+    expect(run(["mail", "fund", "second"]).end).toEqual(waits);
   });
 
   it("a mail that re-dates the departure moves the pair to the row that fits then, once", world((w) => {
@@ -385,7 +409,7 @@ describe("whatever comes first, the result is one", () => {
   }));
 
   it("a withdrawn pair is still offered to a person", world((w) => {
-    for (const s of ["first", "savings", "mail"] as const) steps[s](w);
+    for (const s of ["first", "fund", "mail"] as const) steps[s](w);
     settle();
     steps.second(w);
     expect(settle().withdrawn).toBe(1);
@@ -397,9 +421,9 @@ describe("whatever comes first, the result is one", () => {
 describe("equal rows against as many", () => {
   const twins = (w: World, docs: [string, string] = ["", ""]) => {
     cartola(w.corriente, docs.map((d) => line("1809-02-10", -AMOUNT, TO_OTHER_BANK, d)));
-    const ins = [row(w.savings, "1809-02-28", AMOUNT), row(w.savings, "1809-02-28", AMOUNT)];
-    mail("1809-02-10", TO_SAVINGS, AMOUNT, 1);
-    mail("1809-02-10", TO_SAVINGS, AMOUNT, 2);
+    const ins = [row(w.fund, "1809-02-11", AMOUNT, 3.5), row(w.fund, "1809-02-11", AMOUNT, 3.5)];
+    mail("1809-02-10", toFund(), AMOUNT, 1);
+    mail("1809-02-10", toFund(), AMOUNT, 2);
     return { outs: singles(w.corriente), ins };
   };
 
@@ -433,9 +457,9 @@ describe("equal rows against as many", () => {
 
   it("two lines for one arrival wait", world((w) => {
     cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK), line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
-    row(w.savings, "1809-02-28", AMOUNT);
-    mail("1809-02-10", TO_SAVINGS, AMOUNT, 1);
-    mail("1809-02-10", TO_SAVINGS, AMOUNT, 2);
+    row(w.fund, "1809-02-11", AMOUNT, 3.5);
+    mail("1809-02-10", toFund(), AMOUNT, 1);
+    mail("1809-02-10", toFund(), AMOUNT, 2);
     expect(settle().converted).toEqual([]);
   }));
 });
