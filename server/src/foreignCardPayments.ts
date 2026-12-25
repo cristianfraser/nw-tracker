@@ -17,7 +17,7 @@
 import { dayWithinWindow } from "nw-tracker-contracts";
 import { cardPaymentDebitConflict } from "./flows/mirrorLegFlows.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
-import { parseDdMmYyToIso } from "./ccInstallmentPayBy.js";
+import { statementPaymentsWithNoLine } from "./cards/headerPayments.js";
 import { divisasDebitCouldPay, foreignPaymentEvidenceNoPesoDebitPays } from "./ccPaymentMirrors.js";
 import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { db } from "./db.js";
@@ -61,25 +61,11 @@ const paymentProofs = (): Proof[] =>
     fits: (d) => dayWithinWindow(d, e.pago_iso, MATCH_WINDOWS.payment_mirror),
   }));
 
-/**
- * The card's statements in the currency that total what was paid (ABONO) and print no payment, header or
- * credit line it could be: the only trace a payment in the currency leaves on some closes.
- */
+/** The statements that total a payment and print no line for it (`statementPaymentsWithNoLine`): one read twice is one proof. */
 function statementTotalProofs(card: number, currency: string): Proof[] {
-  const rows = db
-    .prepare(
-      `SELECT s.statement_date, s.period_from, -s.abono_minor AS amount_minor FROM cc_statements s
-       WHERE s.account_id = ? AND s.currency = ? AND s.abono_minor < 0 AND s.period_from IS NOT NULL
-         AND COALESCE(s.monto_pagado_anterior_minor, 0) = 0 AND s.source_kind IN ('statement_pdf', 'statement_json', 'statement_other')
-         AND NOT EXISTS (SELECT 1 FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.amount_minor < 0)`
-    )
-    .all(card, currency) as { statement_date: string; period_from: string; amount_minor: number }[];
   const out = new Map<string, Proof>();
-  for (const r of rows) {
-    const close = parseDdMmYyToIso(r.statement_date);
-    const from = parseDdMmYyToIso(r.period_from);
-    if (!close || !from) continue;
-    out.set(`${close}|${r.amount_minor}`, { card_account_id: card, currency, amount_minor: r.amount_minor, kind: "statement_total", credited_on: close, fits: (d) => d >= from && d <= close });
+  for (const { period_from, close, amount_minor } of statementPaymentsWithNoLine(card, currency)) {
+    out.set(`${close}|${amount_minor}`, { card_account_id: card, currency, amount_minor, kind: "statement_total", credited_on: close, fits: (d) => d >= period_from && d <= close });
   }
   return [...out.values()];
 }

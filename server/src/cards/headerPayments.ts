@@ -13,7 +13,7 @@ import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
 import { roundToMinorIn } from "../displayUnits.js";
 import { requireHeaderPagoIso } from "../ccPaymentLines.js";
-import { ddMmYyyyFromIso } from "nw-tracker-contracts";
+import { ddMmYyyyFromIso, parseDdMmYyToIso } from "nw-tracker-contracts";
 
 /** A statement header's payment, positive, in its statement's currency. */
 export type HeaderPayment = {
@@ -120,4 +120,28 @@ export function statementPaymentKey(statementId: number, currency: string, amoun
  */
 export function headerCarriedByBodyLine(h: Pick<HeaderPayment, "statement_id" | "currency" | "amount">, bodyPayments: ReadonlySet<string>): boolean {
   return bodyPayments.has(statementPaymentKey(h.statement_id, h.currency, h.amount));
+}
+
+/** A statement's ABONO total no line of it explains: what was paid between `period_from` and `close`, positive. */
+export type UnlistedStatementPayment = { period_from: string; close: string; amount_minor: number };
+
+/**
+ * The card's statements in the currency that total what was paid (ABONO) and print no payment, header
+ * or credit line it could be: the only trace a payment in the currency leaves on some closes.
+ */
+export function statementPaymentsWithNoLine(accountId: number, currency: string): UnlistedStatementPayment[] {
+  const rows = db
+    .prepare(
+      `SELECT s.statement_date, s.period_from, -s.abono_minor AS amount_minor FROM cc_statements s
+       WHERE s.account_id = ? AND s.currency = ? AND s.abono_minor < 0 AND s.period_from IS NOT NULL
+         AND COALESCE(s.monto_pagado_anterior_minor, 0) = 0 AND s.source_kind IN ('statement_pdf', 'statement_json', 'statement_other')
+         AND NOT EXISTS (SELECT 1 FROM cc_statement_lines l WHERE l.statement_id = s.id AND l.amount_minor < 0)`
+    )
+    .all(accountId, currency) as { statement_date: string; period_from: string; amount_minor: number }[];
+  return rows.map((r) => {
+    const close = parseDdMmYyToIso(r.statement_date);
+    const period_from = parseDdMmYyToIso(r.period_from);
+    if (!close || !period_from) throw new Error(`card ${accountId}: a statement's period ${r.period_from}..${r.statement_date} is no date`);
+    return { period_from, close, amount_minor: r.amount_minor };
+  });
 }
