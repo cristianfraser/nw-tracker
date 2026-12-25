@@ -20,7 +20,7 @@ import { listCcStatementsForAccount, type CcStatementRow } from "../ccStatements
 import { isStatementSourceKind } from "../ccStatementSourceKind.js";
 import { billingMonthForManualLedgerPurchase, nextPeriodStartIsoForBillingMonth, pdfClosedBillingMonthsForAccount } from "./facturacion.js";
 import { parseOpenWebPasteBucket } from "./openWebPasteSource.js";
-import { closedPeriodIsoRange, planBucketSettlement, type BucketSettlementLine } from "../ccOpenWebPastePdfReconcile.js";
+import { closedPeriodIsoRange, planBucketSettlement, type SettledLine } from "../ccOpenWebPastePdfReconcile.js";
 import { listPlantedPaymentLines } from "../ccPlantedPayments.js";
 import { planPrepaymentRows } from "../ccPlanPrepaymentsRead.js";
 import { findPlanForOneShotLine, plansCoveringOneShotLine } from "./purchases.js";
@@ -46,10 +46,10 @@ export type CcBucketsNotComingResult = {
   removed_without_pair: CardLineRemovedWithoutPair[];
 };
 
-type BucketLine = BucketSettlementLine & { kind: string | null; cuota_purchase_kind: string | null };
+type BucketLine = SettledLine & { kind: string | null; cuota_purchase_kind: string | null };
 
 const selBucketLines = db.prepare<[number]>(
-  `SELECT id, merchant, transaction_date, posting_date, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, installment_flag, kind, cuota_purchase_kind
+  `SELECT id, merchant, transaction_date, posting_date, ${minorAmountSql("amount_minor", "currency")} AS amount, currency, installment_flag, origin_card_last4, kind, cuota_purchase_kind
    FROM cc_statement_lines WHERE statement_id = ? ORDER BY transaction_date, id`
 );
 
@@ -119,6 +119,8 @@ function settleOne(
     buckets: [{ billingMonth: month, currency, sourceKind: bucket.source_kind, lines }],
     planted: new Map(listPlantedPaymentLines(accountId).map((p) => [p.line_id, p])),
     prepaymentRoles,
+    // No statement line, so no twins to tell apart.
+    filedSignature: () => null,
     cuotaPurchaseKind: (id) => byId.get(id)?.cuota_purchase_kind ?? null,
     planCoversOneShot: (merchant, iso, amount, currency) => findPlanForOneShotLine(accountId, merchant, iso, amount, currency) != null,
     documentPlans: [],

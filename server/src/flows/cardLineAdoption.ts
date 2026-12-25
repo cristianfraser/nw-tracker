@@ -3,10 +3,11 @@
  *
  * The recogniser, pure (`planCcLineMoves`): a line that vanished is paired with one that appeared
  * first by the same parser_row_id, then by identity — account, statement currency, date, amounts,
- * cuota numbers and the merchant's letters and digits. Identical twins pair in id order (print
- * order); a group whose counts disagree is reported, never guessed; a vanished line whose identity
- * matches exactly one line that stayed is a removed copy of it. The statement-line planner pairs a
- * re-imported statement's lines with it (`cards/statementLinePlan.ts`), before anything is written.
+ * cuota numbers and the merchant's letters and digits. Lines of one identity pair by the shop's name
+ * as printed, then in id order (print order); a group whose counts disagree is reported, never
+ * guessed; a vanished line whose identity matches exactly one line that stayed is a removed copy of
+ * it. The statement-line planner pairs a re-imported statement's lines with it
+ * (`cards/statementLinePlan.ts`), before anything is written.
  *
  * The adoption (`adoptCardLineMoves`): a statement line paired with a vanished one takes over its
  * flow, so the category, «Único», note, big group, pieces and links stay where the user put them. A
@@ -17,12 +18,15 @@
 import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
 import { buildExpenseKey } from "../expenseKeys.js";
+import { generalRuleCategoryIdReaching } from "../expenseCategoryRules.js";
 import { statementLineDateIso } from "../ccInstallmentPayBy.js";
 import { adoptFlow, flowExists, rowFlowId } from "./flowAdoption.js";
 import { ensureFlowForKey, flowIdForKey } from "./flowIdentity.js";
 import { FLOW_HOLDING_TABLES } from "./flowTriggerSpecs.js";
 import { legacyAmountColumn, legacyAmountSlots } from "../cards/statementStorage.js";
 import { roundToMinorIn } from "../displayUnits.js";
+import { pairOneToOne } from "../matching/pairing.js";
+import { normalizeMerchantText } from "nw-tracker-contracts";
 
 export type CcLineIdentitySource = {
   account_id: number;
@@ -45,6 +49,8 @@ export type CcLineRef = {
   parserRowId: string | null;
   installment: boolean;
   identity: string;
+  /** The shop as printed: it tells apart lines of one identity whose names differ in punctuation. */
+  merchant: string | null;
   /** The line's flow when it was read (it outlives a line a re-import deleted). */
   flowId?: number | null;
 };
@@ -124,6 +130,7 @@ export function ccLineRefFromRow(
     parserRowId: usableParserRowId(row.parser_row_id),
     installment: row.installment_flag === 1,
     identity: ccLineIdentity(row),
+    merchant: row.merchant,
   };
 }
 
@@ -140,11 +147,16 @@ type CcLineRefRow = CcLineIdentitySource & { id: number; parser_row_id: string |
  * The recogniser: pairs each vanished line with the appeared line that is the same purchase (pure). `survivors`
  * are the lines present before and after; a vanished line nothing appeared for falls back to the
  * one survivor of its identity.
+ *
+ * `decided` names the vanished lines another rule already paired (a bucket line and the statement
+ * line that bills it: vanished id → appeared id). A line has one counterpart, so such a pair is
+ * repeated here, never made again another way, and only what is left of its identity is paired.
  */
 export function planCcLineMoves(
   vanished: CcLineRef[],
   appeared: CcLineRef[],
-  survivors: CcLineRef[] = []
+  survivors: CcLineRef[] = [],
+  decided: ReadonlyMap<number, number> = new Map()
 ): CcLineMovePlan {
   const moves: CcLineMove[] = [];
   const ambiguous: CcLineRef[] = [];
@@ -189,18 +201,45 @@ export function planCcLineMoves(
     const kept = survivorsByIdentity.get(identity);
     if (kept && !restByIdentity.has(identity)) besideSurvivors.push({ survivors: kept, news });
   }
-  for (const [identity, olds] of restByIdentity) {
+  for (const [identity, all] of restByIdentity) {
     const news = appearedByIdentity.get(identity) ?? [];
+    const settled = new Map<CcLineRef, CcLineRef>();
+    // A line decided onto a line of another identity (dated a day apart) has no say in this group.
+    const olds = all.filter((old) => {
+      const to = decided.get(old.lineId);
+      if (to == null) return true;
+      const target = news.find((n) => n.lineId === to);
+      if (target) settled.set(old, target);
+      return target != null;
+    });
+    if (olds.length === 0) continue;
+    const taken = new Set(settled.values());
+    const open = olds.filter((o) => !settled.has(o));
+    const free = news.filter((n) => !taken.has(n));
     const kept = survivorsByIdentity.get(identity) ?? [];
     if (news.length === 0 && kept.length === 1) {
       for (const from of olds) moves.push({ from, to: kept[0]!, by: "survivor" });
     } else if (news.length === 0) {
       gone.push(...olds);
-    } else if (news.length !== olds.length) {
-      ambiguous.push(...olds);
+    } else if (news.length === 1 && olds.length > 1) {
+      // Several copies of one line, the decided one among them.
+      ambiguous.push(...open);
       ambiguousGroups.push({ olds, news });
     } else {
-      olds.forEach((from, i) => moves.push({ from, to: news[i]!, by: "identity" }));
+      for (const [from, to] of settled) moves.push({ from, to, by: "identity" });
+      if (open.length === 0) continue;
+      if (open.length === free.length) {
+        // The same name as printed first, then print order.
+        const named = pairOneToOne(open, free, {
+          strategy: "nearest_global",
+          accepts: () => true,
+          distance: (a, b) => (normalizeMerchantText(a.merchant) === normalizeMerchantText(b.merchant) ? 0 : 1),
+        });
+        for (const p of named.pairs) moves.push({ from: p.left, to: p.right, by: "identity" });
+      } else {
+        ambiguous.push(...open);
+        ambiguousGroups.push({ olds: open, news: free.length > 0 ? free : news });
+      }
     }
   }
   return { moves, ambiguous, ambiguousGroups, besideSurvivors, gone };
@@ -352,6 +391,29 @@ export function cardLineAssignmentSignature(ref: CcLineRef): string | null {
     db.prepare(`SELECT seq, kind, category_id, amount_minor, note FROM flow_parts WHERE flow_id = ? ORDER BY seq`).all(partsFlowId),
   ];
   return parts.every((p) => p.length === 0) ? null : JSON.stringify(parts);
+}
+
+/**
+ * Everything the user or a matcher put on this line and not on another: its assignments, its own
+ * category override, the rule of its shop, and its links (a refund, a receipt, a facturado payment,
+ * a bill). Null when bare. Two lines with one signature are interchangeable for a pairing.
+ */
+export function cardLineFiledSignature(ref: CcLineRef): string | null {
+  const flowId = refFlowId(ref);
+  const rows = (sql: string, ...args: (number | null)[]) => db.prepare(sql).all(...args);
+  const held = [
+    cardLineAssignmentSignature(ref),
+    ref.merchant == null ? null : generalRuleCategoryIdReaching(ref.merchant),
+    rows(`SELECT category_id FROM cc_expense_line_categories WHERE statement_line_id = ?`, ref.lineId),
+    rows(`SELECT line_id FROM cc_planted_charge_lines WHERE line_id = ?`, ref.lineId),
+    rows(`SELECT rowid AS id FROM flow_links WHERE flow_id = ? OR counterpart_flow_id = ? ORDER BY rowid`, flowId, flowId),
+    rows(`SELECT flow_id, purchase_flow_id FROM card_refund_links WHERE flow_id = ? OR purchase_flow_id = ? ORDER BY flow_id`, flowId, flowId),
+    rows(`SELECT message_id FROM card_payment_receipt_claims WHERE flow_id = ?`, flowId),
+    rows(`SELECT financing_link_id FROM cc_facturado_payment_charges WHERE flow_id = ? ORDER BY financing_link_id`, flowId),
+    rows(`SELECT category_id FROM flow_refunds WHERE flow_id = ?`, flowId),
+    rows(`SELECT rowid AS id FROM flow_link_rejections WHERE flow_id = ? ORDER BY rowid`, flowId),
+  ];
+  return held.every((h) => h == null || (Array.isArray(h) && h.length === 0)) ? null : JSON.stringify(held);
 }
 
 /**

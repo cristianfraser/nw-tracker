@@ -4,9 +4,10 @@ import { merchantsMatchForCrossDedupe } from "./cards/purchases.js";
 import { plantedPaymentMatchesStatementLine, type PlantedPaymentRow } from "./ccPlantedPayments.js";
 import type { CardCanonicalStatement } from "nw-tracker-contracts";
 import type { CcStatementLineRow, CcStatementRow } from "./ccStatementsDb.js";
-import { dayWithinWindow, daysBetweenIso, isClpSection3Merchant, parseDdMmYyToIso, RE_USD_SECTION3 } from "nw-tracker-contracts";
+import { dayWithinWindow, daysBetweenIso, isClpSection3Merchant, normalizeMerchantText, parseDdMmYyToIso, RE_USD_SECTION3 } from "nw-tracker-contracts";
 import { purchaseAmountsMatch } from "./matching/installmentAmount.js";
 import { pairOneToOne } from "./matching/pairing.js";
+import { merchantLettersAndDigits } from "./flows/cardLineAdoption.js";
 import { bucketLineAnnullableGiven, statementLineRestatingBucketLine, type StatementChargeLike } from "./ccAnnulmentWriters.js";
 import { listingLineCurrency } from "./ccFeedCuotaPurchases.js";
 import { isHomeCurrency } from "./displayUnits.js";
@@ -46,11 +47,14 @@ export type BucketSettlementLine = Pick<
   "id" | "merchant" | "transaction_date" | "posting_date" | "amount" | "currency" | "installment_flag"
 >;
 
+/** A line as the settlement pairs it: with the plastic it names, null when the source states none. */
+export type SettledLine = BucketSettlementLine & { origin_card_last4: string | null };
+
 /** A statement line with the currency of the statement it sits on. */
 export type StatementLineForMatching<L extends BucketSettlementLine = BucketSettlementLine> = { line: L; currency: string };
 
 /** Everything {@link planBucketSettlement} reads, once the statement's lines are on file. */
-export type BucketSettlementInput<L extends BucketSettlementLine = BucketSettlementLine> = {
+export type BucketSettlementInput<L extends SettledLine = SettledLine> = {
   billingMonth: string;
   /** The currencies of the month's statements: each settles the open buckets of its own currency only. */
   statementCurrencies: ReadonlySet<string>;
@@ -66,6 +70,8 @@ export type BucketSettlementInput<L extends BucketSettlementLine = BucketSettlem
   prepaymentRoles: ReadonlyMap<number, PlanPrepaymentLineRole>;
   /** A bucket line's `cuota_purchase_kind` tag. */
   cuotaPurchaseKind: (lineId: number) => string | null;
+  /** What is filed on or linked to a bucket line (`cardLineFiledSignature`), null when nothing: whether two twins are interchangeable. */
+  filedSignature: (lineId: number) => string | null;
   /**
    * Whether a plan on file is the one-shot line's purchase, the line's amount in its `currency`
    * (`findPlanForOneShotLine`: a plan is a contract in its statement's currency, so only a plan in
@@ -114,6 +120,11 @@ export type BucketSettlementPlan = {
   taggedOntoPlan: { fromLineId: number; planId: number }[];
   /** Removed bucket lines a second-chance pairing found several candidates for (paired with none). */
   severalCandidates: number[];
+  /**
+   * Twins (one day, amount and currency on both sides) whose printed names leave the choice open
+   * while the two bucket lines hold different things: the caller refuses the import.
+   */
+  undecidedTwins: { fromLineIds: [number, number]; toLineIds: [number, number] }[];
 };
 
 /**
@@ -123,6 +134,9 @@ export type BucketSettlementPlan = {
  *
  *  - **On the statement** (same merchant, amount to the unit, date within a day — see
  *    {@link webPasteLineMatchesStatementLine}) → the statement line's row (`settledBy`).
+ *    Twins — the bucket and the statement carry the same number of charges of one day, amount and
+ *    currency, not all under one name — pair inside their group first ({@link pairTwinCharges}).
+ *    A line left over whose shop's name has the same letters and digits is that purchase too.
  *  - **Inside the billed cycle but not on the statement** → web-paste amounts are
  *    pre-authorization snapshots that don't line up one-to-one with settled lines (several
  *    grocery pre-auths collapse into one charge), so a statement line of the same currency within
@@ -157,17 +171,42 @@ export type BucketSettlementPlan = {
  * The statement-line planner (`cards/statementLinePlan.ts`) runs it on the lines as the import will
  * leave them.
  */
-export function planBucketSettlement<L extends BucketSettlementLine>(input: BucketSettlementInput<L>): BucketSettlementPlan {
+export function planBucketSettlement<L extends SettledLine>(input: BucketSettlementInput<L>): BucketSettlementPlan {
   const { statementCurrencies, closedPeriod, nextStart, statementLines, billingMonth } = input;
   const used = new Set<number>();
   const settledBy: BucketSettlementPlan["settledBy"] = [];
   const plantedConfirmations: { lineId: number; merchant: string }[] = [];
+  const inCycle = (iso: string): boolean => closedPeriod != null && iso >= closedPeriod.from && iso < nextStart;
+  /** A charge the settle may pair by its figures alone: no cuota purchase, payment, prepayment or plan's line. */
+  const plainCharge = (line: L, iso: string): boolean =>
+    bucketLineAnnullableGiven(line, input.cuotaPurchaseKind(line.id)) &&
+    !input.planted.has(line.id) &&
+    !input.prepaymentRoles.has(line.id) &&
+    !input.planCoversOneShot(line.merchant, iso, line.amount!, line.currency);
+  const twins = pairTwinCharges(
+    input.buckets
+      .filter((b) => b.billingMonth === billingMonth && b.sourceKind === "listing_open" && statementCurrencies.has(b.currency))
+      .flatMap((b) => b.lines)
+      .filter((l) => {
+        const iso = linePurchaseIso(l);
+        return iso != null && inCycle(iso) && plainCharge(l, iso);
+      }),
+    statementLines,
+    input.filedSignature
+  );
+  const reserved = new Set([...twins.pairs.values()].map((s) => s.line.id));
   const takeMatch = (line: L): boolean => {
+    const twin = twins.pairs.get(line.id);
+    if (twin) {
+      used.add(twin.line.id);
+      settledBy.push({ fromLineId: line.id, toLineId: twin.line.id, by: "same_purchase" });
+      return true;
+    }
     const plantedRow = input.planted.get(line.id);
     const prepaymentRole = input.prepaymentRoles.get(line.id);
     let by: BucketSettlementPlan["settledBy"][number]["by"] = "same_purchase";
     const hit = statementLines.find((s) => {
-      if (used.has(s.line.id)) return false;
+      if (used.has(s.line.id) || reserved.has(s.line.id)) return false;
       if (webPasteLineMatchesStatementLine(line, s)) return (by = "same_purchase"), true;
       if (plantedRow != null && plantedPaymentMatchesStatementLine(plantedRow, s.line)) return (by = "planted_payment"), true;
       if (prepaymentRole != null && planPrepaymentLineMatchesStatementLine(line, prepaymentRole, s)) return (by = "plan_prepayment"), true;
@@ -214,7 +253,7 @@ export function planBucketSettlement<L extends BucketSettlementLine>(input: Buck
         continue;
       }
       if (closedPeriod == null || purchaseIso == null) continue;
-      if (purchaseIso >= closedPeriod.from && purchaseIso < nextStart) {
+      if (inCycle(purchaseIso)) {
         // Not on the statement: the prepayment and its credit are no purchases the bank can void.
         if (input.prepaymentRoles.has(line.id)) {
           keptPrepaymentLines.push(line.id);
@@ -225,6 +264,20 @@ export function planBucketSettlement<L extends BucketSettlementLine>(input: Buck
         toMove.push(line.id);
       }
     }
+  }
+
+  // The same shop spelled with other punctuation, once every line had its own name's match.
+  const sameLetters = new Set<number>();
+  for (const { line, purchaseIso, sourceKind } of inCycleUnmatched) {
+    if (sourceKind !== "listing_open" || !plainCharge(line, purchaseIso)) continue;
+    const name = merchantLettersAndDigits(line.merchant);
+    const hit = statementLines.find(
+      (s) => !used.has(s.line.id) && name !== "" && name === merchantLettersAndDigits(s.line.merchant) && sameBucketLineFigures(line, s)
+    );
+    if (!hit) continue;
+    used.add(hit.line.id);
+    sameLetters.add(line.id);
+    settledBy.push({ fromLineId: line.id, toLineId: hit.line.id, by: "same_purchase" });
   }
 
   // The in-cycle lines no statement line took: restated by one, or voided by the bank.
@@ -244,6 +297,7 @@ export function planBucketSettlement<L extends BucketSettlementLine>(input: Buck
   const tagged: { line: L; iso: string }[] = [];
   for (const { line, purchaseIso, sourceKind } of inCycleUnmatched) {
     remove(line, purchaseIso);
+    if (sameLetters.has(line.id)) continue;
     const isBucket = sourceKind === "listing_open";
     if (!isBucket) continue;
     const cuotaKind = input.cuotaPurchaseKind(line.id);
@@ -323,7 +377,66 @@ export function planBucketSettlement<L extends BucketSettlementLine>(input: Buck
     matchable,
     taggedOntoPlan,
     severalCandidates,
+    undecidedTwins: twins.undecided,
   };
+}
+
+/** How well a bucket charge's shop agrees with a statement line's: as printed, by the cross-import rule, by letters and digits, not at all. */
+function merchantDisagreement(a: string | null, b: string | null): number {
+  if (normalizeMerchantText(a) === normalizeMerchantText(b)) return 0;
+  if (merchantsMatchForCrossDedupe(a, b)) return 1;
+  const letters = merchantLettersAndDigits(a);
+  return letters !== "" && letters === merchantLettersAndDigits(b) ? 2 : 3;
+}
+
+/**
+ * Twin charges paired inside their group (pure). A group is the bucket charges and the statement
+ * charges of one day, amount and currency, two or more on each side and as many on one as on the
+ * other, not all under one printed name (identical ones pair in print order anyway). Inside it the
+ * better agreement of shop names pairs first, then the same plastic, then the order: the Nth bucket
+ * line with the Nth statement line, the occurrence order `groupInstallmentLoanChains` tells twin
+ * plans apart by. `undecided`: two pairs the names and plastics would let swap, onto statement lines
+ * that are not the same text, while the bucket lines hold different things.
+ */
+function pairTwinCharges<L extends SettledLine>(
+  bucketLines: readonly L[],
+  statementLines: readonly StatementLineForMatching<L>[],
+  filedSignature: (lineId: number) => string | null
+): { pairs: Map<number, StatementLineForMatching<L>>; undecided: BucketSettlementPlan["undecidedTwins"] } {
+  const pairs = new Map<number, StatementLineForMatching<L>>();
+  const undecided: BucketSettlementPlan["undecidedTwins"] = [];
+  const name = (l: L): string => normalizeMerchantText(l.merchant);
+  const sameCharge = (a: L, b: L): boolean =>
+    linePurchaseIso(a) === linePurchaseIso(b) && a.currency === b.currency && sameCoin(a.amount!, b.amount!, a.currency);
+  const grouped = new Set<L>();
+  for (const first of bucketLines) {
+    if (grouped.has(first)) continue;
+    const lefts = bucketLines.filter((l) => sameCharge(first, l));
+    for (const l of lefts) grouped.add(l);
+    const rights = statementLines.filter(
+      (s) => !s.line.installment_flag && s.line.currency === s.currency && s.line.amount != null && sameCharge(first, s.line)
+    );
+    if (lefts.length < 2 || lefts.length !== rights.length) continue;
+    if (new Set([...lefts, ...rights.map((r) => r.line)].map(name)).size === 1) continue;
+    const distance = (l: L, s: StatementLineForMatching<L>): number => {
+      const cards = [l.origin_card_last4, s.line.origin_card_last4];
+      return 2 * merchantDisagreement(l.merchant, s.line.merchant) + (cards[0] && cards[1] && cards[0] !== cards[1] ? 1 : 0);
+    };
+    const chosen = pairOneToOne(lefts, rights, { strategy: "nearest_global", accepts: () => true, distance }).pairs;
+    chosen.forEach((p, i) => {
+      pairs.set(p.left.id, p.right);
+      for (const q of chosen.slice(i + 1)) {
+        const [a, b] = [p.right.line, q.right.line];
+        if (name(a) === name(b) && a.origin_card_last4 === b.origin_card_last4) continue;
+        const kept = [p.distance, q.distance].sort((x, y) => x - y);
+        const swapped = [distance(p.left, q.right), distance(q.left, p.right)].sort((x, y) => x - y);
+        if (kept[0] !== swapped[0] || kept[1] !== swapped[1]) continue;
+        if (filedSignature(p.left.id) === filedSignature(q.left.id)) continue;
+        undecided.push({ fromLineIds: [p.left.id, q.left.id], toLineIds: [a.id, b.id] });
+      }
+    });
+  }
+  return { pairs, undecided };
 }
 
 /** A refund on the bucket (stored kind `card_refund`: no payment, traspaso leg or charge), paired by its signed amount ({@link planBucketSettlement}). */

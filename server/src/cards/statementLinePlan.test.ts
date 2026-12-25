@@ -11,6 +11,7 @@ import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMast
 import { openWebPasteSourcePdf } from "../ccOpenWebPasteRepair.js";
 import { loadCardStatementLinePlanInput } from "./statementLinePlanLoad.js";
 import { compareArrival, planCardStatementLines, type CardStatementLinePlanInput, type PlanFileLine } from "./statementLinePlan.js";
+import { resolveStatementPlanAmbiguity } from "./statementLinePlanApply.js";
 import type { FlowArrival } from "../flows/flowFirstSeen.js";
 import { replaceStatementLines } from "./lineWrites.js";
 import { statementKeysOf } from "../ccInstallmentLedgerMerge.js";
@@ -364,6 +365,8 @@ describe("planCardStatementLines (pure)", () => {
       statement_close: "2026-06-20\tclp",
       arrival,
       assignment_signature: null,
+      filed_signature: null,
+      origin_card_last4: null,
     };
   }
 
@@ -399,6 +402,7 @@ describe("planCardStatementLines (pure)", () => {
             nro_cuota_current: 0,
             nro_cuota_total: 0,
             parser_row_id: `st:${i}`,
+            origin_card_last4: null,
             plan_match_amount: d.amount > 0 ? d.amount : null,
             raw_dedupe_keys: [`st:${i}`, `k|${d.iso}|${d.merchant}|${d.amount}`],
             amount_clp: d.amount,
@@ -467,6 +471,62 @@ describe("planCardStatementLines (pure)", () => {
     );
     expect(plan.keep.map((k) => [k.row.id, k.why])).toEqual([[6, "another_shape"]]);
     expect(plan.fold.map((f) => [f.row.id, f.into.id])).toEqual([[5, 6]]);
+  });
+
+  describe("twins: two charges of one day and amount", () => {
+    const DAY = "05/06/2026";
+    const twin = (id: number, merchant: string, over: Partial<PlanFileLine> = {}) => ({ ...fileLine(id, 10, DAY, merchant, 1_290), ...over });
+    const printed = (...merchants: string[]) => merchants.map((merchant) => ({ day: DAY, iso: "2026-06-05", merchant, amount: 1_290 }));
+    const kept = (i: CardStatementLinePlanInput) => {
+      const plan = planCardStatementLines(i);
+      return { keep: plan.keep.map((k) => [k.doc.index, k.row.id]), insert: plan.insert.map((x) => x.doc.index), ambiguous: plan.ambiguous.length };
+    };
+
+    it("one shop spelled two ways, printed in the other order: each line keeps its own name's row", () => {
+      const file = [twin(1, "PLAY.EXAMPLE/BILL"), twin(2, "PLAY.EXAMPLE BILL")];
+      const all = { keep: [[0, 2], [1, 1]], insert: [], ambiguous: 0 };
+      expect(kept(input(file, printed("PLAY.EXAMPLE BILL", "PLAY.EXAMPLE/BILL")))).toEqual(all);
+      // What is filed on them changes nothing where the name decides.
+      const filed = [twin(1, "PLAY.EXAMPLE/BILL", { filed_signature: "receipt" }), file[1]!];
+      expect(kept(input(filed, printed("PLAY.EXAMPLE BILL", "PLAY.EXAMPLE/BILL")))).toEqual(all);
+    });
+
+    it("a name that starts the other's goes to its own line", () => {
+      const file = [twin(1, "TIENDA NORTE"), twin(2, "TIENDA NORTE SUR")];
+      expect(kept(input(file, printed("TIENDA NORTE SUR", "TIENDA NORTE"))).keep).toEqual([[0, 2], [1, 1]]);
+    });
+
+    it("names that say nothing and nothing filed: the Nth row takes the Nth line", () => {
+      const file = [twin(1, "ACME STORE"), twin(2, "ACME STORE")];
+      expect(kept(input(file, printed("OPERADOR UNO", "OPERADOR DOS")))).toEqual({ keep: [[0, 1], [1, 2]], insert: [], ambiguous: 0 });
+    });
+
+    it("the plastic decides where the names do not", () => {
+      const i = input([twin(1, "ACME STORE", { origin_card_last4: "1111" }), twin(2, "ACME STORE", { origin_card_last4: "2222" })], printed("OPERADOR UNO", "OPERADOR DOS"));
+      i.incoming[0]!.lines[0]!.origin_card_last4 = "2222";
+      i.incoming[0]!.lines[1]!.origin_card_last4 = "1111";
+      expect(kept(i).keep).toEqual([[0, 2], [1, 1]]);
+    });
+
+    it("names that say nothing and a link on one row only: ambiguous, and the import refuses it", () => {
+      const i = input([twin(1, "ACME STORE", { filed_signature: "receipt" }), twin(2, "ACME STORE")], printed("OPERADOR UNO", "OPERADOR DOS"));
+      const plan = planCardStatementLines(i);
+      expect(plan.ambiguous.map((a) => a.rows.map((r) => r.id))).toEqual([[1, 2]]);
+      expect(() => resolveStatementPlanAmbiguity(plan, "vitest")).toThrow(/line 1, line 2/);
+      // Identical printed lines are one and the same choice.
+      expect(kept(input(i.file_lines, printed("ACME STORE", "ACME STORE"))).ambiguous).toBe(0);
+    });
+
+    it("a third identical charge the listing did not show is a new line", () => {
+      const file = [twin(1, "ACME STORE"), twin(2, "ACME STORE")];
+      const i = input(file, printed("ACME STORE", "ACME STORE", "ACME STORE"));
+      i.incoming[0]!.lines.forEach((l, n) => (l.raw_dedupe_keys = [`twin#dup${n}`]));
+      expect(kept(i)).toEqual({ keep: [[0, 1], [1, 2]], insert: [2], ambiguous: 0 });
+    });
+
+    it("a lone line spelled another way is its own shop's, not the first line of its amount", () => {
+      expect(kept(input([twin(1, "PLAY.EXAMPLE/BILL")], printed("LIBRERIA", "PLAY.EXAMPLE BILL")))).toEqual({ keep: [[1, 1]], insert: [0], ambiguous: 0 });
+    });
   });
 
   it("refuses a listing import", () => {
