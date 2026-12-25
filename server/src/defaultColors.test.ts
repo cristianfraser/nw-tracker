@@ -138,6 +138,50 @@ describe("migration 479 on a database built before the palette", () => {
     expect(dump(dbi)).toEqual(after);
   });
 
+  const storedColor = (dbi: DatabaseType, table: string, slug: string, rgb: string | null) =>
+    dbi.prepare(`UPDATE ${table} SET color_rgb = ? WHERE slug = ?`).run(rgb, slug);
+  const newAccount = (dbi: DatabaseType, assetGroupSlug: string) => {
+    const id = Number(dbi.prepare(`INSERT INTO accounts (asset_group_id) SELECT id FROM asset_groups WHERE slug = ?`).run(assetGroupSlug).lastInsertRowid);
+    return assignDefaultAccountColor(dbi, id);
+  };
+
+  it("shades a new account from its bucket group's stored colour, the palette's when it has none", () => {
+    const dbi = installBuiltBeforeThePalette();
+    dbi.prepare(`DELETE FROM accounts`).run();
+    dbi.prepare(`INSERT INTO portfolio_groups (slug) VALUES ('retirement')`).run();
+    storedColor(dbi, "portfolio_groups", "retirement", "200,0,120");
+    expect([newAccount(dbi, "retirement_afp_afc__afp"), newAccount(dbi, "retirement_afp_afc__afc")]).toEqual([
+      "200,0,120",
+      paletteShadeRgb("200,0,120", 1),
+    ]);
+    // The cards take the Pasivos group's colour, not a portfolio group's.
+    storedColor(dbi, "liability_groups", "liabilities_credit_card", "10,120,90");
+    expect(newAccount(dbi, "credit_cards__credit_card")).toBe("10,120,90");
+    // NULL: the group follows its largest member, so the palette names the hue.
+    expect(newAccount(dbi, "cash_eqs__dap")).toBe(palette("cash_eqs"));
+    expect(dbi.prepare(`SELECT color_rgb FROM portfolio_groups WHERE slug = 'cash_eqs'`).pluck().get()).toBeNull();
+  });
+
+  it("gives siblings distinct shades of any colour a person picks, the same on every build", () => {
+    for (const base of ["255,255,255", "128,128,128", "0,0,0", "0,0,91", "128,128,255", "255,240,200"]) {
+      const build = () => {
+        const dbi = installBuiltBeforeThePalette();
+        dbi.prepare(`DELETE FROM accounts`).run();
+        storedColor(dbi, "portfolio_groups", "cash_eqs", base);
+        return Array.from({ length: 12 }, () => newAccount(dbi, "cash_eqs__dap"));
+      };
+      const colors = build();
+      expect(new Set(colors).size, base).toBe(colors.length);
+      expect(build(), base).toEqual(colors);
+    }
+  });
+
+  it("never refuses an account a colour, however crowded its bucket", () => {
+    const dbi = installBuiltBeforeThePalette();
+    storedColor(dbi, "portfolio_groups", "cash_eqs", "128,128,128");
+    for (let i = 0; i < 130; i++) expect(newAccount(dbi, "cash_eqs__dap")).toMatch(/^\d+,\d+,\d+$/);
+  });
+
   it("changes nothing on a database with a coloured root", () => {
     const dbi = installBuiltBeforeThePalette();
     dbi.prepare(`UPDATE portfolio_groups SET color_rgb = '160,218,232' WHERE slug = 'cash_eqs'`).run();

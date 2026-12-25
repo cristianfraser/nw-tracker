@@ -23,6 +23,14 @@ describe("default palette", () => {
     }
   });
 
+  it("shades any colour a person may pick, far down the sequence and readable", () => {
+    for (const base of ["0,0,0", "128,128,128", "200,200,200", "0,0,91", "128,128,255", "255,0,40", "255,240,200"]) {
+      const shades = Array.from({ length: 96 }, (_, n) => paletteShadeRgb(base, n));
+      for (const shade of shades.slice(1)) expect(contrastOnDarkSurface(shade), `${base} ${shade}`).toBeGreaterThanOrEqual(3);
+      expect(new Set(shades).size, base).toBeGreaterThanOrEqual(24);
+    }
+  });
+
   it("keeps the net-worth buckets apart from each other", () => {
     const buckets = ["cash_eqs", "liabilities", "real_estate", "inversiones", "brokerage", "retirement"].map((s) => DEFAULT_PALETTE_RGB[s] ?? "");
     for (let i = 0; i < buckets.length; i++) {

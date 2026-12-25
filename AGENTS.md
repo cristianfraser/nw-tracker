@@ -71,7 +71,8 @@ found with `grep -rn` in `.claude/rules/`.
   found by its plastic (`resolveMasterAccountIdForImportCardLast4`), and an account by its role (`accountRoles.ts`), never
   by a private lookup.
 - **A group's or an account's colour is stored when it is created** (`defaultColors.ts`), from the one palette in
-  `server/contracts/src/defaultPalette.ts`: a new creator calls it, and no workspace keeps a colour list of its own. A
+  `server/contracts/src/defaultPalette.ts`: a new creator calls it, and no workspace keeps a colour list of its own. An
+  account's shade comes from its bucket's stored colour, not the palette's. A
   group's NULL colour is a choice («follow my largest member»), not a missing value.
 - **Payloads have no top-level `source`**: the client always reads the database. How a row entered is its `origin`
   (`dataOrigin.ts`).
