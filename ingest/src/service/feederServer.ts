@@ -24,6 +24,7 @@ import {
   type IngestRunRequest,
   type LiderState,
   type SantanderState,
+  type SourceSwitchesReport,
 } from "nw-tracker-contracts";
 
 /**
@@ -51,6 +52,8 @@ export type FeederDeps = {
   santanderState: () => SantanderState;
   /** The Lider BCI facts for a report written here (a run that could not start). */
   liderState: () => LiderState;
+  /** The installation's source switches, for the same report: left out of it, every source would read as on. */
+  sourceSwitches: () => SourceSwitchesReport;
   log: (message: string) => void;
   token?: string | null;
   /** Upload formats (`POST /parse/<format>`); `NotThisFormatError` from one is a 422 `not_this_format`. */
@@ -197,6 +200,7 @@ export function createFeederServer(deps: FeederDeps): { server: http.Server; cur
           santander_state: deps.santanderState(),
           lider: null,
           lider_state: deps.liderState(),
+          ...deps.sourceSwitches(),
         };
       }
     } finally {

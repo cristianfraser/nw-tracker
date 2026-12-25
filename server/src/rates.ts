@@ -338,6 +338,12 @@ export function pairHasStoredQuote(p: RatePair, ymd: string): boolean {
   return registeredPair(p).series.onOrBefore(ymd) != null;
 }
 
+/** Whether every pair a conversion between the two codes walks has a stored rate by today: an empty series converts nothing. */
+export function hasStoredRates(from: CurrencyCode, to: CurrencyCode): boolean {
+  const today = chileCalendarTodayYmd();
+  return conversionPairs(from, to).every((p) => pairHasStoredQuote(p, today));
+}
+
 /** Every date the pair has a stored row, ascending. */
 export function pairStoredDates(p: RatePair): string[] {
   return registeredPair(p).series.dates();

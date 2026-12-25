@@ -97,6 +97,10 @@ function codedErrorMessage(body: Record<string, unknown>): string | null {
   if (body.code === "series_not_synced" && typeof body.series === "string" && isUnsyncedSeries(body.series)) {
     return i18n.t(`common.seriesNotSynced.${body.series}`);
   }
+  // A display currency the install holds no rates of (server: `displayUnits.ts`).
+  if (body.code === "unit_without_rates" && typeof body.unit === "string") {
+    return i18n.t("common.unitWithoutRates", { unit: body.unit.toUpperCase() });
+  }
   return null;
 }
 

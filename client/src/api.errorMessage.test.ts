@@ -14,6 +14,12 @@ describe("apiErrorMessage", () => {
     expect(apiErrorMessage(JSON.stringify({ error: "" }))).toBe('{"error":""}');
   });
 
+  it("words a coded error itself: a display currency with no rates", () => {
+    const message = apiErrorMessage(JSON.stringify({ error: "server English", code: "unit_without_rates", unit: "eur" }));
+    expect(message).toContain("EUR");
+    expect(message).not.toBe("server English");
+  });
+
   it("words a coded error itself: a movement a cartola on file contradicts", () => {
     const body = JSON.stringify({ error: "server English", code: "checking_ledger_contradicted", account_id: 22, month: "2026-09", difference: 5000 });
     const message = apiErrorMessage(body);

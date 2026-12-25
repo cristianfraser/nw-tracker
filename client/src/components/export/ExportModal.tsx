@@ -64,8 +64,8 @@ export function ExportToolbarButton({
   const [sections, setSections] = useState<Set<Section>>(() => new Set(SECTIONS));
   const [unit, setUnit] = useState<string>("clp");
   const { data: currencies } = useCurrencies();
-  // The core currencies the server loads (pesos and dollars until it answers), pesos first.
-  const loadedUnits = currencies?.currencies.filter((c) => c.tier === "core").map((c) => c.code);
+  // The display units the server offers (pesos and dollars until it answers), pesos first.
+  const loadedUnits = currencies?.currencies.filter((c) => c.display_unit).map((c) => c.code);
   const unitOptions =
     loadedUnits && loadedUnits.length > 0
       ? ["clp", ...loadedUnits.filter((c) => c !== "clp").sort((a, b) => a.localeCompare(b))]

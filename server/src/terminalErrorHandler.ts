@@ -1,5 +1,5 @@
 import type express from "express";
-import { DisplayUnitRequestError } from "./displayUnits.js";
+import { DisplayUnitRequestError, DisplayUnitWithoutRatesError } from "./displayUnits.js";
 import { InputError } from "./inputError.js";
 import { reportRuntimeError } from "./runtimeErrors.js";
 import { SeriesNotSyncedError } from "./seriesNotSynced.js";
@@ -30,7 +30,8 @@ export function isClientError(err: unknown): boolean {
  * The last middleware: a route throw (or rejection) answers JSON instead of Express's HTML stack
  * page, and the process stays up. A request the user can fix, thrown outside `writeHandler` (a
  * display unit, a route's `parseBody`, a documents request), answers its own status; a rate series
- * the install never synced answers 409 `series_not_synced` (`seriesNotSynced.ts`), a result asked
+ * the install never synced answers 409 `series_not_synced` (`seriesNotSynced.ts`), a display unit it
+ * holds no rates of 409 `unit_without_rates` (`displayUnits.ts`), a result asked
  * of shares whose purchase is not on file, or of foreign currency held before the first document, 409
  * `cost_basis_unknown` (`taxLots.ts`; the latter with its `currency`); anything else
  * 500, recorded as a server error (`error:<signature>`, runtimeErrors.ts).
@@ -61,7 +62,7 @@ export function terminalErrorHandler(
   }
   if (res.headersSent) return;
   if (err instanceof DisplayUnitRequestError || err instanceof InputError) {
-    res.status(err.status).json({ error: msg });
+    res.status(err.status).json({ error: msg, ...(err instanceof DisplayUnitWithoutRatesError ? { code: err.code, unit: err.unit } : {}) });
     return;
   }
   res.status(500).json({ error: msg });

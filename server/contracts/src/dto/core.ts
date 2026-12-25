@@ -147,8 +147,10 @@ export interface CurrencyDto {
   display_digits: number;
   /** The symbol goes after the figure («1.234,00 UF»), not before it («US$1.234,50»). */
   symbol_after: boolean;
-  /** `core`: a display unit, kept current; `on_demand`: loaded when something holds it. */
+  /** `core`: kept current, and money can move in it; `on_demand`: loaded when something holds it. */
   tier: string;
+  /** Figures can be shown in it: a core currency whose rates are on file. */
+  display_unit: boolean;
 }
 
 export interface CurrenciesResponse {

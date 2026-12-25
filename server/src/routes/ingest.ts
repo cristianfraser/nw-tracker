@@ -11,6 +11,7 @@ import {
   ingestRunProgressSchema,
   ingestRunShapeSchema,
   ingestTaskRequestSchema,
+  sourceSwitchesReportSchema,
   INGEST_TASK_NAMES,
   CC_MANUAL_PAYMENT_TASK,
   SHIPMENTS_TO_TRACK_TASK,
@@ -27,6 +28,7 @@ import { IngestRefusal, receiveIngestDocument } from "../ingestReceiver.js";
 import { SeriesNotSyncedError } from "../seriesNotSynced.js";
 import { completeIngestRun, ingestRunById, listRecentIngestRuns, recordHandRun, recordIngestRunProgress, recordIngestRunShape } from "../ingestRuns.js";
 import { runIngestTask } from "../ingestTasks.js";
+import { storeReportedSourceSwitches } from "../sourceSwitches.js";
 import { recordManualCardPayment } from "../ccManualPayments.js";
 import { shipmentsToTrack } from "../shipments.js";
 import { withAppMessageJob } from "../appMessages.js";
@@ -257,6 +259,17 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
       return;
     }
     recordIngestServiceError(reported.data);
+    res.json({ ok: true });
+  });
+
+  // The installation's switches, stated when the ingest service starts: before `/:kind`, like «errors».
+  router.post("/source-switches", (req, res) => {
+    const report = sourceSwitchesReportSchema.safeParse(req.body ?? {});
+    if (!report.success) {
+      res.status(400).json({ error: "invalid_source_switches", message: "Not a source switches report.", issues: report.error.issues } satisfies IngestErrorBody);
+      return;
+    }
+    storeReportedSourceSwitches(report.data.source_switches, new Date());
     res.json({ ok: true });
   });
 

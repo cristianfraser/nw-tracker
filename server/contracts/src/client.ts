@@ -11,6 +11,7 @@ import {
 import type { IngestKindDefinition } from "./defineKind.js";
 import { INGEST_HAND_RUNS_API_PATH, INGEST_RUNS_API_PATH, ingestHandRunReportSchema, type IngestHandRunReport, ingestRunCompletionSchema, ingestRunProgressSchema, ingestRunShapeSchema, type IngestRunCompletion, type IngestRunProgress, type IngestRunShape } from "./runs.js";
 import { jobHeartbeatPath } from "./jobs.js";
+import { INGEST_SOURCE_SWITCHES_API_PATH, sourceSwitchesReportSchema, type SourceSwitchesReport } from "./sourceSwitches.js";
 import { INGEST_ERRORS_API_PATH, ingestServiceErrorSchema, type IngestServiceError } from "./requests/ingestErrors.js";
 import {
   CC_MANUAL_PAYMENT_TASK,
@@ -130,6 +131,8 @@ export interface IngestClient {
   completeRun(runId: number, completion: IngestRunCompletion): Promise<void>;
   /** Report a command run by hand (`ingestHandRunReportSchema`). */
   reportHandRun(report: IngestHandRunReport): Promise<void>;
+  /** State the installation's source switches outside a run (`sourceSwitches.ts`). */
+  reportSourceSwitches(report: SourceSwitchesReport): Promise<void>;
   /** The worker holding queue job `jobId` is alive (`jobs.ts`). Throws on a refusal (the job is not running). */
   heartbeatJob(jobId: number): Promise<void>;
   /** Ask the server to run one of its tasks (`tasks.ts`); resolves with its report. */
@@ -213,6 +216,9 @@ export function createIngestClient(options: IngestClientOptions): IngestClient {
     },
     async reportHandRun(report) {
       await post(INGEST_HAND_RUNS_API_PATH, ingestHandRunReportSchema.parse(report));
+    },
+    async reportSourceSwitches(report) {
+      await post(INGEST_SOURCE_SWITCHES_API_PATH, sourceSwitchesReportSchema.parse(report));
     },
     async heartbeatJob(jobId) {
       await post(jobHeartbeatPath(jobId), {});

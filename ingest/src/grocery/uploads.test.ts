@@ -89,6 +89,7 @@ describe("receipt uploads", () => {
       report: async () => {},
       santanderState: () => ({ last_attempt_at: null, last_success_at: null, login_latched: false }),
       liderState: () => ({ last_attempt_at: null, last_success_at: null, latched: null }),
+      sourceSwitches: () => ({}),
       log: () => {},
       groceryReceipts: {
         upload: (u) => stageGroceryReceiptUpload(u, d, NOW),

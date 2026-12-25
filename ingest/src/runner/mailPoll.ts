@@ -17,7 +17,7 @@ import type { StepOutcome, StepRunner } from "./steps.js";
  *       │                                                  ▼
  *       │   imports: inbox pipeline (a document staged) → broker imports → Acciones → Apple
  *       │                                                  ▼
- *       │   transfers → utility bills;  MetLife receipts → MetLife read (a receipt stored);
+ *       │   transfers, term deposits → utility bills;  MetLife receipts → MetLife read (a receipt stored);
  *       │   payment receipts;  Racional crawl (when the Racional mail import asked for one);
  *       │   Fintual wallet (when Fintual mail was imported)
  *       └─ shipments: the store and courier mails
@@ -44,6 +44,7 @@ export type MailPollOptions = {
 export type MailPollResult = { santander: null; lider: null; activity: boolean };
 
 const NOT_DUE = "no new mail from its senders";
+const NO_BANK_LINES = "no bank lines landed this run";
 
 export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<MailPollResult> {
   const plan = new LanePlan(x, o.lanes, { sink: o.units ?? null, describe: MAIL_POLL_UNITS, onDeclared: o.onShapeDeclared, onProgress: o.onProgress, solo: o.solo });
@@ -126,8 +127,14 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
   // A transfer to or from the checking account is mailed the moment it is made; its movement is
   // written from the mail (the settles) until the bank's feed lists it.
   const transfers = plan.unit("transfers", [imports], async (y) => {
-    // A receipt books its own deposit; the sources poll follows the ones on file.
-    const deposits = (await mailCommand(y, "term-deposit-mails", A.termDepositMails, o.dryRun ? "dry" : "run"))?.result.inserted ?? 0;
+    // A receipt books its own deposit. The ones on file are settled when bank lines may have landed: a
+    // cartola's credit ends a deposit nobody mails about, which would count beside it until then.
+    let deposits = (await mailCommand(y, "term-deposit-mails", A.termDepositMails, o.dryRun ? "dry" : "run"))?.result.inserted ?? 0;
+    if (o.dryRun || o.solo === "transfers" || (await imports.done).inboxRan) {
+      deposits += (await settleStep(y, o.dryRun, A.termDepositsSettle)).result.inserted ?? 0;
+    } else {
+      skipAtom(y, A.termDepositsSettle, "run", NO_BANK_LINES);
+    }
     const sent = await mailCommand(y, "transfer-mails", A.transferMails, o.dryRun ? "dry" : "run");
     if (sent == null && o.solo !== "transfers") {
       skipAtom(y, A.transferNoticesSettle, o.dryRun ? "dry" : "run", NOT_DUE);
@@ -149,7 +156,7 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
       const settled = await runAtom(y, A.utilityBillsSettle, o.dryRun ? "hourlyDry" : "hourly");
       filed = settled.result.inserted ?? 0;
     } else {
-      skipAtom(y, A.utilityBillsSettle, "hourly", "no bank lines landed this run");
+      skipAtom(y, A.utilityBillsSettle, "hourly", NO_BANK_LINES);
     }
     return { mails: staged(sent), filed };
   }, { mails: 0, filed: 0 });

@@ -4,6 +4,8 @@ import express from "express";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
+  SOURCE_IDS,
+  type SourceSwitches,
   IngestRequestError,
   bankAccountBalancesKind,
   bankAccountMovementsKind,
@@ -18,6 +20,7 @@ import { db } from "../db.js";
 import { enqueueJob } from "../jobQueue.js";
 import { INGEST_HANDLERS, type IngestApplyContext, type IngestHandler } from "../ingestHandlers.js";
 import { IngestConflict } from "../ingestReceiver.js";
+import { storeReportedSourceSwitches } from "../sourceSwitches.js";
 import { pesosOrDollars } from "../ingestCurrencies.js";
 import { SeriesNotSyncedError } from "../seriesNotSynced.js";
 import { serverOutageTitle } from "../serverOutages.js";
@@ -506,6 +509,23 @@ describe("POST /api/ingest/errors", () => {
     const refused = await post(base, "errors", { ...reported, error_class: "not a class" });
     expect(refused.status).toBe(400);
     expect(((await refused.json()) as { error: string }).error).toBe("invalid_service_error");
+  });
+});
+
+describe("POST /api/ingest/source-switches", () => {
+  const stored = () => db.prepare(`SELECT source, enabled FROM source_switches ORDER BY rowid`).all();
+  afterEach(() => storeReportedSourceSwitches(undefined, new Date()));
+
+  it("stores what the service states when it starts; no setup file is every source on", async () => {
+    const base = await startApp({ kinds, handlers: { "test.note": recordingHandler().handler }, auth: LOCAL_AUTH });
+    const client = createIngestClient({ baseUrl: base, feederId: "vitest" });
+    db.prepare(`DELETE FROM source_switches`).run();
+    await client.reportSourceSwitches({ source_switches: Object.fromEntries(SOURCE_IDS.map((s) => [s, s === "mail"])) as SourceSwitches });
+    expect(stored()).toEqual(SOURCE_IDS.map((source) => ({ source, enabled: source === "mail" ? 1 : 0 })));
+    await client.reportSourceSwitches({});
+    expect(stored()).toEqual(SOURCE_IDS.map((source) => ({ source, enabled: 1 })));
+    expect((await post(base, "source-switches", { source_switches: { mail: "yes" } })).status).toBe(400);
+    expect(stored()).toEqual(SOURCE_IDS.map((source) => ({ source, enabled: 1 })));
   });
 });
 

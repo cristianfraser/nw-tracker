@@ -6,7 +6,7 @@
  * stale predicates below and in each source's module, the wake times in `syncSourceSchedule.ts`.
  * No Fintual script imports — safe for `tsc` / in-server use.
  */
-import { sourceSwitchedOff } from "./sourceSwitches.js";
+import { sourceStatedOn } from "./sourceSwitches.js";
 import { listPricedSessionMarketIds } from "./marketSymbols.js";
 import { deploymentProfile } from "./config.js";
 import { afpUnoPublisher, isAfpUnoOfficialStale, latestOfficialUnoDay } from "./afpUnoOfficialSync.js";
@@ -527,8 +527,8 @@ export const SYNC_SOURCES: { readonly [S in GlobalSyncSource]: SyncSourceDefinit
   },
   fintual: {
     label: "Fintual",
-    // The goals read signs in: an installation that switched Fintual off in its setup has no such read.
-    configured: () => !sourceSwitchedOff("fintual"),
+    // The goals read signs in from here: only once ingest stated that the installation has Fintual on.
+    configured: () => sourceStatedOn("fintual"),
     stale: (c) => isFintualSyncStale(c.cl, c.state),
     publisherLag: {
       overdueHourChile: EVENING_PUBLISH_HOUR_CHILE,
