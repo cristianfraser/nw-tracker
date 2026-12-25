@@ -1,4 +1,3 @@
-import cors from "cors";
 import express from "express";
 import { httpRequestLogMiddleware } from "./httpRequestLog.js";
 import { apiInFlightMiddleware } from "./apiRequestsInFlight.js";
@@ -9,12 +8,12 @@ import { startGlobalSyncScheduler } from "./globalSyncScheduler.js";
 import { startLiveMarketQuotesScheduler } from "./liveMarketQuotesScheduler.js";
 import { loadRootDotenv } from "./rootDotenv.js";
 import {
+  apiCorsMiddleware,
   crossSiteWriteGuardMiddleware,
   demoReadOnlyMiddleware,
   frameGuardMiddleware,
   hostAllowlistMiddleware,
   resolveBindHost,
-  resolveCorsOrigins,
   useCaseSensitiveRouting,
 } from "./httpSecurity.js";
 import { bootstrapDemoModeIfEnabled, settleDemoPristineAtBoot } from "./demoMode.js";
@@ -116,7 +115,7 @@ app.use(frameGuardMiddleware());
 // Other websites stay out of the personal API (off in the demo): a rebound Host is refused, then
 // a write from another site's page (httpSecurity.ts).
 app.use(hostAllowlistMiddleware(config));
-app.use(cors({ origin: resolveCorsOrigins(), exposedHeaders: [LIVE_INPUTS_HEADER] }));
+app.use(apiCorsMiddleware([LIVE_INPUTS_HEADER], config));
 app.use(crossSiteWriteGuardMiddleware(config));
 // The cache warmer steps aside while a request is in flight (apiRequestsInFlight.ts).
 app.use(apiInFlightMiddleware());

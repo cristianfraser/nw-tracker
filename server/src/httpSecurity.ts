@@ -1,3 +1,4 @@
+import cors from "cors";
 import express, { type Express, type RequestHandler, type Router } from "express";
 import { hostHeaderHostname, serverConfig, type ServerConfig } from "./config.js";
 import { demoWriteAllowedByPolicy } from "./demoWritePolicy.js";
@@ -59,9 +60,19 @@ export function resolveBindHost(): string {
   return serverConfig().bindHost;
 }
 
-/** CORS allowlist from `CORS_ALLOWED_ORIGINS` (comma-separated); Vite dev/preview origins by default. */
-export function resolveCorsOrigins(): string[] {
-  return serverConfig().corsOrigins;
+// --- CORS ----------------------------------------------------------------------------
+//
+// Only the API answers with CORS headers. The static client is loaded by its own pages, same-origin,
+// and `cors()` puts `Vary: Origin` on whatever it touches: Safari then does not reuse a preloaded
+// font for the stylesheet's request of it, and downloads every preloaded font twice.
+
+/**
+ * `cors` for `/api` paths only, with the allowlist from `CORS_ALLOWED_ORIGINS` (comma-separated;
+ * Vite dev/preview origins by default). Any other path passes through without a CORS header.
+ */
+export function apiCorsMiddleware(exposedHeaders: string[], config: ServerConfig = serverConfig()): RequestHandler {
+  const apiCors = cors({ origin: config.corsOrigins, exposedHeaders });
+  return (req, res, next) => (isApiPath(req.path) ? apiCors(req, res, next) : next());
 }
 
 // --- Demo read-only guard -----------------------------------------------------------

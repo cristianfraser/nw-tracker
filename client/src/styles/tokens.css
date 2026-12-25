@@ -524,7 +524,7 @@
  *                        `--head-gap` on the list is its column gap. [data-sort-arrow]: asc | desc
  *   [data-tool-panel]    a row's panel of tools: its chips are pickers and notices, not list cells
  *   [data-pill]          a `Pill`; `[data-swatch]` when its fill is a data colour, which a theme may
- *                        keep as a small square beside plain text in a list
+ *                        keep as a small square beside plain text in a list and in a card's title
  *   === end B5 ===
  *
  *   docked bar  --docked-bar-shadow (the edge of the bar docked at the bottom of a list's selection)

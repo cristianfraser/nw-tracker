@@ -36,6 +36,7 @@ type SeriesProps = {
   onAnimationStart?: () => void;
   onAnimationEnd?: () => void;
   type?: unknown;
+  stackId?: unknown;
   stroke?: unknown;
   strokeWidth?: number;
   fillOpacity?: number | string;
@@ -62,6 +63,25 @@ type SeriesSlot = {
   start: () => void;
   end: () => void;
 };
+
+/** The stacked areas or the bars of a chart, as Recharts holds them. */
+type OrderedGroup = { generation: number; mounted: string[] };
+
+/**
+ * The order Recharts holds a group of series in once `next` is rendered over `mounted`: it keeps
+ * the ones already there where they are and adds a newly mounted one at the end, wherever it sits
+ * among the children.
+ */
+export function mountOrderAfter(mounted: readonly string[], next: readonly string[]): string[] {
+  const kept = mounted.filter((k) => next.includes(k));
+  return [...kept, ...next.filter((k) => !mounted.includes(k))];
+}
+
+/** The group whose order a viewer sees: bars stack or sit side by side, areas stack; null for a series drawn on its own. */
+function orderedGroupOf(type: unknown, stackId: unknown): string | null {
+  if (type === Bar) return "bars";
+  return type === Area && stackId != null ? `areas:${String(stackId)}` : null;
+}
 
 function isShareable(v: unknown): boolean {
   if (Array.isArray(v)) return true;
@@ -129,6 +149,9 @@ function tweenMsFor(type: unknown): number {
  *    placeholder zeros becoming values, or the caller's `animationKey`); a live update of today's
  *    point redraws without a tween.
  *
+ * The order of bars and stacked areas is the children's: Recharts stacks in mount order, so when a
+ * series would mount out of place ({@link mountOrderAfter}) its whole group remounts.
+ *
  * Animation is the wrapper's, never the consumer's (`chartEntrance.ts`): each series tweens for its
  * type's {@link CHART_TWEEN_MS} unless it states its own duration; while the chart's `entrance`
  * is pending or running, lines and areas do not animate (the wrapper's wipe reveals them) and
@@ -149,6 +172,7 @@ export function useStableChartInputs<D>(
   const shape = useRef<{ key: string | null; until: number }>({ key: null, until: 0 });
   const series = useRef(new Map<string, SeriesSlot>());
   const wasAnimate = useRef(true);
+  const orderedGroups = useRef(new Map<string, OrderedGroup>());
 
   let xKey: string | null = null;
   const seriesKeys: string[] = [];
@@ -189,12 +213,15 @@ export function useStableChartInputs<D>(
   wasAnimate.current = animate;
 
   const seriesSeen = new Map<string, number>();
+  const seriesIdOf = (el: ReactElement, seen: Map<string, number>): string => {
+    const base = el.key ?? `series:${String((el.props as SeriesProps).dataKey ?? "")}`;
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return `${base}:${n}`;
+  };
   const stabilizeSeries = (el: ReactElement): ReactElement => {
     const props = el.props as SeriesProps;
-    const base = el.key ?? `series:${String(props.dataKey ?? "")}`;
-    const n = seriesSeen.get(base) ?? 0;
-    seriesSeen.set(base, n + 1);
-    const id = `${base}:${n}`;
+    const id = seriesIdOf(el, seriesSeen);
     let slot = series.current.get(id);
     if (slot == null) {
       const created: SeriesSlot = { running: false, entranceGrow: false, epoch: 0, onStart: undefined, onEnd: undefined, start: () => {}, end: () => {} };
@@ -216,8 +243,10 @@ export function useStableChartInputs<D>(
     // A plain bar is drawn hidden while the entrance waits and remounts when it starts, so it
     // grows from its baseline (Recharts' own first draw) for the entrance's length.
     const entranceKey = isBar && entrance.phase === "pending" ? "|in" : "";
+    const group = orderedGroupOf(el.type, props.stackId);
+    const generation = group == null ? 0 : (orderedGroups.current.get(group)?.generation ?? 0);
     const next: Partial<SeriesProps> & { key: string } = {
-      key: `${el.key ?? ""}|e${slot.epoch}${entranceKey}`,
+      key: `${el.key ?? ""}|e${slot.epoch}g${generation}${entranceKey}`,
       onAnimationStart: slot.start,
       onAnimationEnd: slot.end,
     };
@@ -237,6 +266,30 @@ export function useStableChartInputs<D>(
     }
     return cloneElement(el as ReactElement<SeriesProps>, { ...next, ...themedSeriesProps(el.type, props, theme) });
   };
+
+  const groupOrder = new Map<string, string[]>();
+  const orderSeen = new Map<string, number>();
+  const collectOrder = (node: ReactNode) => {
+    Children.forEach(node, (child) => {
+      if (!isValidElement(child)) return;
+      if (child.type === Fragment) return collectOrder((child.props as { children?: ReactNode }).children);
+      if (!isSeries(child.type)) return;
+      const id = seriesIdOf(child, orderSeen);
+      const group = orderedGroupOf(child.type, (child.props as SeriesProps).stackId);
+      if (group == null) return;
+      const entry = groupOrder.get(group) ?? [];
+      // A new epoch remounts that series alone, so it counts as a new one here.
+      entry.push(`${id}|e${series.current.get(id)?.epoch ?? 0}`);
+      groupOrder.set(group, entry);
+    });
+  };
+  collectOrder(children);
+  for (const [group, mountKeys] of groupOrder) {
+    const held = orderedGroups.current.get(group);
+    const inPlace = held == null || mountOrderAfter(held.mounted, mountKeys).every((k, i) => k === mountKeys[i]);
+    orderedGroups.current.set(group, { generation: (held?.generation ?? 0) + (inPlace ? 0 : 1), mounted: mountKeys });
+  }
+  for (const group of orderedGroups.current.keys()) if (!groupOrder.has(group)) orderedGroups.current.delete(group);
 
   const seen = new Map<string, number>();
   const stabilizeAxis = (el: ReactElement, isX: boolean): ReactElement => {

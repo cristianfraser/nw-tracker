@@ -3,9 +3,38 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0c0f14" />
+    <style>
+      /* Each theme's page colour, painted while the stylesheet is still loading (the build puts its
+         link in the body for that: vite.config.ts). `:where` so the stylesheet's own rules win.
+         themePreference.test.ts holds these to each theme's `--bg`. */
+      :where(html[data-theme="default"]) {
+        color-scheme: dark;
+        background-color: #0c0f14;
+      }
+      :where(html[data-theme="win95"]) {
+        color-scheme: light;
+        background-color: #c0c0c0;
+      }
+    </style>
+    <!-- Each theme's faces (src/styles/fonts.css): the ones `APP_THEME_FONTS` of
+         src/themePreference.ts loads, which the first render waits for (main.tsx). They have no
+         `rel`, so nothing is fetched; the script below makes the stored theme's `preload`, and a
+         visitor downloads no other theme's fonts before the page is idle. Vite rewrites these
+         paths to the same hashed assets the @font-face rules use. -->
+    <link data-theme-font="default" as="font" type="font/woff2" crossorigin href="/src/fonts/dm-sans-latin-opsz-normal.woff2" />
+    <link data-theme-font="default" as="font" type="font/woff2" crossorigin href="/src/fonts/jetbrains-mono-latin-wght-normal.woff2" />
+    <link data-theme-font="win95" as="font" type="font/woff2" crossorigin href="/src/fonts/win95/ms_sans_serif.woff2" />
+    <link data-theme-font="win95" as="font" type="font/woff2" crossorigin href="/src/fonts/win95/ms_sans_serif_bold.woff2" />
+    <link data-theme-font="win95" as="font" type="font/woff2" crossorigin href="/src/fonts/win95/nw_win95_sans_ext.woff2" />
+    <link data-theme-font="win95" as="font" type="font/woff2" crossorigin href="/src/fonts/win95/nw_win95_sans_ext_bold.woff2" />
+    <link data-theme-font="win95" as="font" type="font/woff2" crossorigin href="/src/fonts/win95/nw_win95_figures.woff2" />
+    <link data-theme-font="win95" as="font" type="font/woff2" crossorigin href="/src/fonts/win95/nw_win95_figures_bold.woff2" />
+    <link data-theme-font="win95" as="font" type="font/woff2" crossorigin href="/src/fonts/win95/DepartureMono-Regular.woff2" />
     <script>
-      // The theme is on <html> before anything paints. The list repeats APP_THEMES of
-      // src/themePreference.ts (themePreference.test.ts holds them together).
+      // The theme is on <html> before anything paints, and its fonts start downloading now. The
+      // list repeats APP_THEMES of src/themePreference.ts (themePreference.test.ts holds them
+      // together).
       (function () {
         var themes = ["default", "win95"];
         var theme = null;
@@ -14,7 +43,13 @@
         } catch (e) {
           // storage blocked: the default
         }
-        document.documentElement.dataset.theme = themes.indexOf(theme) === -1 ? "default" : theme;
+        if (themes.indexOf(theme) === -1) theme = "default";
+        var root = document.documentElement;
+        root.dataset.theme = theme;
+        var fonts = document.querySelectorAll('link[data-theme-font="' + theme + '"]');
+        for (var i = 0; i < fonts.length; i++) fonts[i].rel = "preload";
+        // The browser's chrome (iOS Safari's toolbar) takes the same colour.
+        document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).backgroundColor;
       })();
     </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -38,11 +73,6 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="The NW Tracker dashboard: net-worth cards and a daily net-worth chart." />
     <meta name="twitter:card" content="summary_large_image" />
-    <!-- Self-hosted fonts (src/styles/fonts.css). The latin files are preloaded so they
-         usually arrive before first paint and the page never swaps fonts; Vite rewrites
-         these paths to the same hashed assets the @font-face rules use. -->
-    <link rel="preload" as="font" type="font/woff2" crossorigin href="/src/fonts/dm-sans-latin-opsz-normal.woff2" />
-    <link rel="preload" as="font" type="font/woff2" crossorigin href="/src/fonts/jetbrains-mono-latin-wght-normal.woff2" />
     <script>
       // Cloudflare Web Analytics — loaded only when a site token was substituted at build
       // time (VITE_CF_ANALYTICS_TOKEN, set on the hosted demo; vite.config defaults it to
@@ -102,6 +132,11 @@
     </script>
   </head>
   <body>
+    <!-- Draws nothing. iOS Safari shows its own surface (black in dark mode), not the page, while a
+         loading page holds nothing it counts as content. An empty <svg> counts (33×33 did); a <div>
+         over the whole screen and a sized <img> did not. It stays above the stylesheet's link
+         (vite.config.ts): behind it, it is not parsed until the sheet arrives. -->
+    <svg width="200" height="200" style="position: absolute; top: 0; left: 0; pointer-events: none" aria-hidden="true"></svg>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

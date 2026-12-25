@@ -1,5 +1,5 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { resolveVersionInfo } from "../scripts/version-info.mjs";
 import { pointerFeedbackCss } from "./scripts/postcss-pointer-feedback.mjs";
 import { pdfjsAssets } from "./scripts/vite-pdfjs-assets.mjs";
@@ -20,9 +20,37 @@ const apiProxy = {
   },
 };
 
+/**
+ * The built stylesheet's link, moved from `<head>` into `<body>`, just before `#root`. In the head it
+ * holds back every paint, and the blank page is the browser's own colour; in the body it holds back
+ * only what follows it, so the page is already the theme's colour (index.html's inline style). iOS
+ * Safari also wants something above the link that it counts as content (index.html's empty svg).
+ *
+ * The script after the link is what keeps the app's code behind the stylesheet: a script waits for
+ * it, and so the parser does. Without it WebKit runs the app's module script before the stylesheet
+ * has loaded. It must not be empty: an empty script waits for nothing.
+ */
+function stylesheetInBody(): Plugin {
+  return {
+    name: "nw-stylesheet-in-body",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html) {
+        const links = html.match(/[ \t]*<link rel="stylesheet"[^>]*>\n?/g);
+        if (links?.length !== 1) throw new Error(`index.html: expected one stylesheet link, found ${links?.length ?? 0}`);
+        const [link] = links;
+        const root = '<div id="root">';
+        if (!html.includes(root)) throw new Error("index.html: no #root to put the stylesheet link before");
+        return html.replace(link, "").replace(root, `${link.trim()}\n    <script>0</script>\n    ${root}`);
+      },
+    },
+  };
+}
+
 export default defineConfig({
   // pdfjsAssets: pdf.js's fonts and decoders for the document viewer (scripts/vite-pdfjs-assets.mjs).
-  plugins: [react(), pdfjsAssets()],
+  plugins: [react(), pdfjsAssets(), stylesheetInBody()],
   // Bake the client version into the bundle (dev-server start / build time). The
   // server reports its own version at /api/health — see scripts/version-info.mjs.
   define: { __NW_CLIENT_VERSION__: JSON.stringify(resolveVersionInfo()) },

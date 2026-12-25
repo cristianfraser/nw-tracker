@@ -68,9 +68,11 @@ export function CcGlanceCupoBar({
           <XAxis type="number" domain={[0, 1]} hide allowDataOverflow />
           <YAxis type="category" hide />
           {appTooltipElement(spec, { shared: false, isAnimationActive: false })}
+          {/* Keyed by position, never by segment: Recharts stacks in mount order, so a month that
+              mounts later (another card opened in place) would be drawn after the ones already there. */}
           {segments.map((s, i) => (
             <Bar
-              key={s.key}
+              key={i}
               dataKey={`s${i}`}
               stackId="cupo"
               isAnimationActive={false}
