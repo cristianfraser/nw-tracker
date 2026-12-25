@@ -799,6 +799,15 @@ paths:
 - **The checking xlsx is caught in the page, not downloaded** (`browser.ts`): Chrome 152 and later crash on that download.
 - **On «page or browser has been closed», read `~/Library/Logs/DiagnosticReports/` before touching selectors.**
 - **The facturación PDF endpoint never succeeds**: the web session reads the JSON, the PDF comes by mail.
+- **Past cartolas come from the site's Cartolas view** (`siteCartolas.ts`), last in the full session: the months of the open
+  history gaps (`bank_statement_gaps`), and the dollar account's, which the bank mails to nobody. An answered month is in
+  the document ledger and never asked again; «none» is final 15 days after the month ends.
+  - The view states cartolas older than the PDFs the bank keeps, and its button then stays disabled: only `DocRecientes`
+    says whether there is a document. That list also names accounts the view does not show, which the step states as
+    «not offered».
+  - Setting the route the page is already on loads nothing, so a step must not wait for a call after it.
+- **The site lists no past term deposit**, only open and uncollected ones: the mails are the only source of the past.
+  `siteTermDeposits.ts` keeps an answer that lists one and imports nothing, since none has been seen yet.
 - **Context frames are passed explicitly, never through AsyncLocalStorage** (`trace.ts`), which the keep-alive timer would
   inherit. Traces hold real bank data: never commit one or use it as a fixture as it is.
 - `SANTANDER_LOGIN_KEYSTROKES` and `SANTANDER_BROWSER_PATCHRIGHT` are experiments, off by default (`experiments.ts`).

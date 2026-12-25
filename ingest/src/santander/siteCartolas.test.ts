@@ -73,6 +73,7 @@ function fakeSite(bank: Bank) {
   const calls: ApiCall[] = [];
   const asked: string[] = [];
   let slide = 0;
+  let route = "/private/home";
   let month = "2026-10";
   let year = "";
   let download: { suggestedFilename(): string; saveAs(to: string): Promise<void> } | null = null;
@@ -92,8 +93,13 @@ function fakeSite(bank: Bank) {
   };
   let resolveDownload: ((d: NonNullable<typeof download>) => void) | null = null;
   const page = {
-    url: () => `${APP_BASE}#/private/home`,
-    evaluate: async () => show(),
+    url: () => `${APP_BASE}#${route}`,
+    // Setting the route the page is on loads nothing, as in the browser.
+    evaluate: async (_fn: unknown, to: string) => {
+      if (to === route) return;
+      route = to;
+      show();
+    },
     keyboard: { press: async () => undefined },
     waitForFunction: () => new Promise(() => undefined),
     waitForEvent: () => new Promise((resolve) => (resolveDownload = resolve)),
@@ -130,7 +136,6 @@ describe("the steps", () => {
   const opts = () => ({ destDir: path.join(dir, "inbox"), today: "2026-11-20", remember: true });
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-site-cartolas-test-"));
-    fs.mkdirSync(path.join(dir, "inbox"));
     vi.stubEnv("CFRASER_CSV_DIR", dir);
   });
   afterEach(() => {
@@ -175,6 +180,8 @@ describe("the steps", () => {
     });
     const usdRow = { NUMEROCONTRATO: USD.contract, AGRUPACIONCOMERCIAL: "CCC", CODIGOMONEDA: "USD", MONTODISPONIBLE: "000000000000000000" };
     site.recorder.calls.push(call(ENDPOINT.productSummary, {}, summaryWith(usdRow)));
+    // The gap step before it leaves the page on the view, on another account.
+    await fetchGapCartolas(site.page, site.recorder, { accounts: [{ number: PESOS.contract, currency: "clp", months: ["2020-01"] }] }, opts());
     expect(await fetchUsdCartolas(site.page, site.recorder, opts())).toBe("USD: 2 saved (2026-09, 2026-08), 1 the bank does not have");
     expect(site.asked.at(-1)).toBe(`${USD.contract} 2026-08`);
     expect(await fetchUsdCartolas(site.page, site.recorder, opts())).toBe("no new closed month");

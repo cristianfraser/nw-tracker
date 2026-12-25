@@ -6,6 +6,7 @@ import { normalizeAccountNumber, spanishMonthName, type BankStatementGapsResult 
 import type { ApiCall, Recorder } from "../capture.js";
 import { hasDocument, recordDocument } from "../documentLedger.js";
 import { log, logStep } from "../log.js";
+import { ensureDir } from "../paths.js";
 import { downloadTo } from "../wait.js";
 import { collectDepositBalances } from "./cards.js";
 import { usdCheckingNumber } from "./checkingUsd.js";
@@ -104,7 +105,7 @@ async function fetchMonth(page: Page, recorder: Recorder, account: string, month
     const bytes = fs.readFileSync(saved);
     if (bytes.subarray(0, 5).toString("latin1") !== "%PDF-") throw new Error(`cartola of ${month}: the download is no PDF (${bytes.length} bytes)`);
     // The site names every account's file `cartola-<Nº>.pdf`, so two accounts' would overwrite each other.
-    const file = path.join(destDir, `santander-site-cartola-${normalizeAccountNumber(account).slice(-6)}-${month}.pdf`);
+    const file = path.join(ensureDir(destDir), `santander-site-cartola-${normalizeAccountNumber(account).slice(-6)}-${month}.pdf`);
     fs.copyFileSync(saved, file);
     return { kind: "saved", file, number };
   } finally {
@@ -118,10 +119,13 @@ async function fetchSiteCartolas(page: Page, recorder: Recorder, wanted: readonl
   const remember = (account: string, month: string): void => {
     if (opts.remember) recordDocument("santander", LEDGER_KIND, ledgerKey(account, month));
   };
-  const from = recorder.calls.length;
-  await openRoute(page, ROUTE.cartolas);
+  // Already on the view (the step before this one), the route changes nothing and the view asks nothing.
+  if (!page.url().includes(ROUTE.cartolas)) {
+    const from = recorder.calls.length;
+    await openRoute(page, ROUTE.cartolas);
+    await answered(() => recorder.calls.slice(from).some((c) => cartolaHistoryRequest(c) !== null) || undefined, "the month it opens on");
+  }
   await page.locator(SELECTOR.cartolaDateSearch).waitFor({ state: "visible", timeout: ANSWER_WAIT_MS });
-  await answered(() => recorder.calls.slice(from).some((c) => cartolaHistoryRequest(c) !== null) || undefined, "the month it opens on");
   const lines: string[] = [];
   for (const { account, label, months, stopAtFirstCartola } of wanted) {
     if (!(await showAccount(page, recorder, account))) {
