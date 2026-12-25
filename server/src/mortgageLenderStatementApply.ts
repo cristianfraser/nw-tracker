@@ -3,7 +3,8 @@
  * lender's portal (MetLife Hipotecario's «Centro de pago»): the credit's balance, the cuota the bank
  * asks for now (its quote) and its cuotas: the last months', or all of them on a first read.
  *
- * - The loan is given by `mortgageLenderReadings.ts`, which keeps a reading no loan on file takes yet.
+ * - The loan is given by `mortgageLenderReadings.ts`, which keeps a reading no loan on file takes yet,
+ *   and one of a loan with a prepayment that waits: that one is walked (`loanFillForward.ts`).
  * - The quote: every pending cuota's figures go to `mortgage_lender_quotes` (migration 308), its
  *   insurance in UF from the cuota's own history row; a reading whose figures equal the latest row
  *   stored for that cuota stores nothing. «Upcoming» and the mortgage scenarios read it
@@ -42,7 +43,6 @@
  *
  * One transaction: a conflict rolls everything back, a dry run is the receiver's rollback.
  */
-import { daysBetweenIso } from "nw-tracker-contracts/formats/dates";
 import type {
   IngestConflictEntry,
   MortgageLenderStatementApplyDetails,
@@ -55,8 +55,8 @@ import { DEPTO_LOAN_CURRENCY, DEPTO_PAYMENT_CURRENCY, loanToPaymentRate, type De
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { prepaymentMissingBefore } from "./loanCapitalPayments.js";
 import { currencySmallestCoin, roundToCurrency } from "./displayUnits.js";
-import { BALANCE_TOLERANCE, LONGEST_CUOTA_GAP, settleWaitingFromLenderBalance } from "./loanPrepaymentLedger.js";
-import { balanceIsDerived, stateDerivedBalance } from "./loanPaymentBalanceSource.js";
+import { BALANCE_TOLERANCE } from "./loanPrepaymentLedger.js";
+import { balanceSourceOf, stateLenderBalance } from "./loanPaymentBalanceSource.js";
 import { storedPairRate } from "./rates.js";
 import { IngestConflict, IngestRefusal } from "./ingestReceiver.js";
 import { commitMortgagePayment } from "./mortgagePaymentCreate.js";
@@ -434,18 +434,12 @@ export function applyLenderStatementToLoan(payload: Payload, loanId: number, cur
     // last-paid fields while its balance already counts the payment (seen 2026-11-11); the latest
     // paid history row is then that cuota. The write's
     // balance-chain check (before − principal at the day's UF ≈ the stated balance) still decides.
-    // With every paid cuota on file, a balance below the ledger's is the one a waiting prepayment left.
-    // Before the comparison below, which would read it as the last cuota's.
-    if (
-      paidRows.every((h) => storedCuotaOf(ledger, h) != null || beforeLedger(h)) &&
-      settleWaitingFromLenderBalance(loanId, readYmd, payload.credit.balance_uf)
-    ) {
-      ledger = deptoLedgerForLoan(loanId);
-    }
-    // A balance the app worked out gives way to the lender's, within what working it out can miss.
+    // A balance the app worked out gives way to the lender's, within what working it out can miss; one a person typed, when it is the same.
     const newest = newestLedgerRowOn(ledger, readYmd);
-    if (newest && balanceIsDerived(loanId, newest) && near(newest.credito_restante_uf, payload.credit.balance_uf, balanceTolerance(BALANCE_CHAIN_TOLERANCE_UF, currencies.loan))) {
-      stateDerivedBalance(loanId, newest, payload.credit.balance_uf);
+    const source = newest ? balanceSourceOf(loanId, newest) : null;
+    const slack = source === "derived" ? BALANCE_CHAIN_TOLERANCE_UF : source === "person" ? UF_TOLERANCE : null;
+    if (newest && slack != null && near(newest.credito_restante_uf, payload.credit.balance_uf, balanceTolerance(slack, currencies.loan))) {
+      stateLenderBalance(loanId, newest, payload.credit.balance_uf);
       ledger = deptoLedgerForLoan(loanId);
     }
     const lastPaid = payload.credit.last_paid_cuota ?? paidRows.at(-1)?.cuota ?? null;
@@ -454,16 +448,6 @@ export function applyLenderStatementToLoan(payload: Payload, loanId: number, cur
     const afterFirstOpen = firstOpen ? balances.get(firstOpen.cuota) : undefined;
     let runCloses = false;
     if (firstOpen && afterFirstOpen != null) {
-      // A prepayment confirmed before the first of them: the balance that cuota started from is what it left.
-      // Not with a cuota missing before it: the prepayment would take that cuota's capital for its own.
-      const before = ledger.filter((r) => r.occurred_on <= firstOpen.paid_on!).at(-1);
-      if (
-        before &&
-        daysBetweenIso(before.occurred_on, firstOpen.paid_on!) <= LONGEST_CUOTA_GAP &&
-        settleWaitingFromLenderBalance(loanId, firstOpen.paid_on!, balanceBeforeCuota(firstOpen, afterFirstOpen, currencies), true)
-      ) {
-        ledger = deptoLedgerForLoan(loanId);
-      }
       // Worked back past a prepayment the lender does not list, the loan's first balance is not one to continue from.
       const fromTheStart = firstOpen.cuota === paidRows[0]?.cuota && (capitalMissingFromHistory(payload, currencies) ?? 0) !== 0;
       runCloses = !fromTheStart && openRunCloses(ledger, firstOpen, afterFirstOpen, currencies);

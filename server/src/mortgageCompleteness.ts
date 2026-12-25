@@ -3,8 +3,8 @@
  * property and its loan, who stated them, and which required ones a person still has to give. Also
  * for the credits whose documents wait for a loan the app does not have. The client only renders it.
  *
- * What the ledger holds is read from its rows (their `origin`, and `balance_derived` for a balance
- * worked out); what it has no row for from `loan_field_statements`. Nothing here changes a figure.
+ * What the ledger holds is read from its rows (their `origin`, and whose a balance is:
+ * `loanPaymentBalanceSource.ts`); what it has no row for from `loan_field_statements`. Nothing here changes a figure.
  */
 import {
   MORTGAGE_FIELDS,
@@ -28,7 +28,10 @@ import { InputError } from "./inputError.js";
 import { LOAN_BENCHMARK_INDEX } from "./loanBenchmarks.js";
 import { STATED_LOAN_FIELDS, fieldStatementsOfLoan, isPersonsStatement, recordPersonField } from "./loanFieldStatements.js";
 import { settleLoanFieldConditions } from "./loanFieldConditions.js";
-import { creditOfLoan, loanLenderNames } from "./loanLenderCredits.js";
+import { creditOfLoan, loanLenderNames, refusedCreditsOfLoan } from "./loanLenderCredits.js";
+import { recordedPrepayments } from "./loanCapitalPaymentsPayload.js";
+import { isBankLinked } from "./loanLedgerPayments.js";
+import type { BalanceStater } from "./loanPaymentBalanceSource.js";
 import { statedPrepayments } from "./loanStatedPrepayments.js";
 import { loanFillStop } from "./mortgageLenderReadings.js";
 import { creditsWaitingForLoan } from "./mortgageLenderConditions.js";
@@ -40,6 +43,7 @@ type PaymentRow = {
   origin: string;
   balance: number | null;
   derived: 0 | 1;
+  stated_by: BalanceStater | null;
   principal: number | null;
   interest: number | null;
   fire: number | null;
@@ -79,7 +83,7 @@ function neededFor(field: MortgageField, status: Status, loanCurrency: string | 
 function paymentRows(loanAccountId: number): PaymentRow[] {
   return db
     .prepare(
-      `SELECT cuota, origin, balance_after_minor AS balance, balance_derived AS derived, principal_minor AS principal, interest_minor AS interest,
+      `SELECT cuota, origin, balance_after_minor AS balance, balance_derived AS derived, balance_stated_by AS stated_by, principal_minor AS principal, interest_minor AS interest,
               insurance_fire_minor AS fire, insurance_life_minor AS life, extra_principal_minor AS extra, prepayment_charge_minor AS charge
        FROM loan_payments WHERE loan_account_id = ? AND leg = 'property'`
     )
@@ -87,14 +91,21 @@ function paymentRows(loanAccountId: number): PaymentRow[] {
 }
 
 /** The state of a payment's field over the rows of its kind. `waiting`: payments a person confirmed that the ledger does not have yet. */
-function listStatus(field: MortgageField, rows: readonly PaymentRow[], waiting: number): Status {
+function listStatus(field: MortgageField, rows: readonly PaymentRow[], waiting: number, lenders: readonly string[]): Status {
   if (rows.length + waiting === 0) return { status: "none_yet", sources: [], missing_rows: null };
   if (ALWAYS_ON_A_ROW.includes(field)) return onFile(...(rows.length > 0 ? rows.map((r) => r.origin) : ["manual"]));
   const column = ({ ...CUOTA_COLUMNS, ...PREPAYMENT_COLUMNS } as Partial<Record<MortgageField, keyof PaymentRow>>)[field];
   if (!column) return MISSING;
   const lack = rows.filter((r) => r[column] == null).length + waiting;
   if (lack > 0) return { ...MISSING, missing_rows: lack };
-  return onFile(...rows.map((r) => (column === "balance" && r.derived === 1 ? "derived" : r.origin)));
+  return onFile(...rows.flatMap((r) => (column === "balance" ? balanceSources(r, lenders) : [r.origin])));
+}
+
+/** Whose the balance after a payment is; the row's writer when that is not on record. */
+function balanceSources(r: PaymentRow, lenders: readonly string[]): readonly string[] {
+  if (r.derived === 1) return ["derived"];
+  if (r.stated_by === "person") return ["manual"];
+  return r.stated_by === "lender" && r.origin === "manual" ? lenders : [r.origin];
 }
 
 function entryOfProperty(propertyAccountId: number, loanAccountId: number | null): MortgageCompletenessEntryDto {
@@ -130,15 +141,15 @@ function entryOfProperty(propertyAccountId: number, loanAccountId: number | null
     "loan.payment_currency": opening ? onFile(openingOrigin) : MISSING,
     "loan.starts_on": pie ? onFile(openingOrigin) : MISSING,
     "loan.original_principal": pie?.credito_restante_uf != null ? onFile(openingOrigin) : MISSING,
-    "loan.current_balance": newestRow ? onFile(newestRow.derived === 1 ? "derived" : newestRow.origin) : MISSING,
+    "loan.current_balance": newestRow ? onFile(...balanceSources(newestRow, lenders)) : MISSING,
     "loan.balance_on": newestRow ? onFile(newestRow.origin) : MISSING,
     "down_payment.paid_on": pie ? onFile(openingOrigin) : MISSING,
     "down_payment.amount": pie ? onFile(openingOrigin) : MISSING,
     "down_payment.paid_by": linkedPie ? onFile("manual") : MISSING,
   };
   const status = (field: MortgageField): Status => {
-    if (field.startsWith("cuota.")) return listStatus(field, rows.filter((r) => !isDeptoPieCuota(r.cuota) && !isDeptoPrepagoCuota(r.cuota)), 0);
-    if (field.startsWith("prepayment.")) return listStatus(field, rows.filter((r) => isDeptoPrepagoCuota(r.cuota)), waitingPrepayments);
+    if (field.startsWith("cuota.")) return listStatus(field, rows.filter((r) => !isDeptoPieCuota(r.cuota) && !isDeptoPrepagoCuota(r.cuota)), 0, lenders);
+    if (field.startsWith("prepayment.")) return listStatus(field, rows.filter((r) => isDeptoPrepagoCuota(r.cuota)), waitingPrepayments, lenders);
     // A lender's own word is what a field is read by, whoever typed it first.
     const stated = statements.filter((s) => s.field === field).map((s) => (isPersonsStatement(s) ? "manual" : s.source));
     const base = own[field] ?? MISSING;
@@ -170,6 +181,18 @@ function entryOfProperty(propertyAccountId: number, loanAccountId: number | null
       paid_on: p.paidOn,
       amount: { value: p.amount, currency: p.paymentCurrency },
       balance_after: p.balanceAfter == null ? null : { value: p.balanceAfter, currency: p.loanCurrency },
+      split: p.split,
+      of_bank_movement: p.flowId != null,
+    })),
+    credit: loanAccountId == null ? null : creditOfLoan(loanAccountId),
+    refused_credits: loanAccountId == null ? [] : refusedCreditsOfLoan(loanAccountId),
+    recorded_prepayments: loanAccountId == null ? [] : recordedPrepayments(loanAccountId).map((p) => ({
+      movement_id: p.leg.movement_id,
+      paid_on: p.sheet.occurred_on,
+      amount: { value: p.sheet.pago_clp, currency: p.sheet.payment_currency },
+      balance_after: p.leg.balance_derived === 1 || p.leg.balance_after == null ? null : { value: p.leg.balance_after, currency: p.leg.loan_currency },
+      split: p.leg.extra_principal == null || p.leg.interest == null ? null : { capital: p.leg.extra_principal, interest: p.leg.interest, charge: p.leg.prepayment_charge ?? 0 },
+      bank_linked: isBankLinked(p),
     })),
   };
 }
@@ -194,6 +217,9 @@ function entryOfCredit(lender: string, creditNumber: string): MortgageCompletene
     typed: [],
     stop: null,
     typed_prepayments: [],
+    recorded_prepayments: [],
+    credit: null,
+    refused_credits: [],
   };
 }
 

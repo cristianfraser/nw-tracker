@@ -28,7 +28,7 @@ import {
 import { prepaymentMissingBefore } from "./loanCapitalPayments.js";
 import { mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
 import { loanTerms } from "./loanTerms.js";
-import { markBalanceDerived } from "./loanPaymentBalanceSource.js";
+import { markBalanceDerived, markBalanceStatedBy } from "./loanPaymentBalanceSource.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { mortgagePaymentBodySchema } from "nw-tracker-contracts/requests/mortgage";
 import { parseRequestBody } from "nw-tracker-contracts/requests/issues";
@@ -125,8 +125,8 @@ export type CommitMortgagePaymentResult = {
  * Writes the cuota's two movements (mortgage + property) and their `loan_payments` rows. The
  * property's appraisal is not written: the ledger carries the latest one forward.
  * `origin` names the writer — `manual` for the form, `import` for the lender's portal (`mortgage.lender_statement`) — and the
- * human note follows it. `balanceDerived` says the balance after is not the lender's; unset, it is
- * derived when the input gives none.
+ * human note follows it, as who stated the balance after does. `balanceDerived` says nobody did; unset,
+ * it is derived when the input gives none.
  */
 export function commitMortgagePayment(
   accountId: number,
@@ -192,7 +192,9 @@ export function commitMortgagePayment(
       origin: opts.origin,
       ...paymentCols,
     });
-    if (opts.balanceDerived ?? !computed.credito_restante_used_override) markBalanceDerived([mortgageMovementId, propertyMovementId]);
+    const legs = [mortgageMovementId, propertyMovementId];
+    if (opts.balanceDerived ?? !computed.credito_restante_used_override) markBalanceDerived(legs);
+    else markBalanceStatedBy(legs, manual ? "person" : "lender");
     if (rawInput.unexplained_clp) {
       db.prepare(`UPDATE loan_payments SET parts_difference_reason = ? WHERE movement_id IN (?, ?)`).run(
         "the lender's own row is short of its total",

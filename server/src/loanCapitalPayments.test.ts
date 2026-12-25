@@ -9,12 +9,12 @@ import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
 import { receiveIngest } from "./ingestHandlers.js";
 import { loanCapitalConditionKey } from "./loanCapitalConditions.js";
-import { answerLoanCapitalSuggestion, loanCapitalPayments, settleLoanPrepayment, unlinkLoanCapitalDebit } from "./loanCapitalPaymentsPayload.js";
+import { answerCapitalProposal, answerLoanCapitalSuggestion, loanCapitalPayments, settleLoanPrepayment, unlinkLoanCapitalDebit } from "./loanCapitalPaymentsPayload.js";
 import { prepaymentMissingBefore } from "./loanCapitalPayments.js";
-import { settleWaitingFromLenderBalance } from "./loanPrepaymentLedger.js";
 import { bankLines } from "./loanCuotaLinksPayload.js";
 import { listMortgageExtraPayments } from "./mortgagePrepaymentComparison.js";
 import { deleteMovements } from "./movementWrites.js";
+import { loanFillStop } from "./mortgageLenderReadings.js";
 import { createPropertyByHand } from "./realEstateSetup.js";
 
 /**
@@ -269,13 +269,18 @@ describe("a loan's down payment and prepayments at the bank", { timeout: 60_000 
     );
   };
 
-  it("takes the balance from the lender's next statement", () => {
+  /** A person's yes to the capital the app worked out. */
+  const confirmProposal = (capital: number) => answerCapitalProposal(loan, { id: loanFillStop(loan)?.proposal?.id ?? "", proposed_loan: capital, capital_loan: capital });
+
+  it("proposes the capital by the lender's next statement, and writes it on a yes", () => {
     paidLate();
     expect(statement(1900, []).status).toBe("applied");
+    expect(deptoLedgerForLoan(loan)).toHaveLength(1);
+    confirmProposal(100);
     expect(deptoLedgerForLoan(loan).map((r) => [r.cuota, r.credito_restante_uf])).toEqual([["pie", 2000], ["prepago 1", 1900]]);
   });
 
-  it("takes the balance the next cuota started from", () => {
+  it("proposes the capital by the balance the next cuota started from", () => {
     paidLate();
     const r = statement(1890, [
       {
@@ -285,6 +290,8 @@ describe("a loan's down payment and prepayments at the bank", { timeout: 60_000 
       },
     ]);
     expect(r.conflicts ?? []).toEqual([]);
+    expect(deptoLedgerForLoan(loan)).toHaveLength(1);
+    confirmProposal(100);
     expect(deptoLedgerForLoan(loan).map((x) => [x.cuota, x.credito_restante_uf])).toEqual([["pie", 2000], ["prepago 1", 1900], ["1", 1890]]);
   });
 
@@ -320,8 +327,8 @@ describe("a loan's down payment and prepayments at the bank", { timeout: 60_000 
 
   it("keeps a balance without inventing its split, and takes the split later", async () => {
     const key = paidLate();
-    expect(settleWaitingFromLenderBalance(loan, "1994-02-10", 1500)).toBe(false);
-    expect(settleWaitingFromLenderBalance(loan, "1994-02-10", 1900)).toBe(true);
+    expect(() => settleLoanPrepayment(loan, key, 1500)).toThrow(/does not explain/);
+    settleLoanPrepayment(loan, key, 1900);
     expect(deptoLedgerForLoan(loan).at(-1)).toMatchObject({
       cuota: "prepago 1", credito_restante_uf: 1900, amortizacion_ext_clp: null, interes_clp: null, interes_oculto_clp: null,
     });

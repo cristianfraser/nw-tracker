@@ -16,7 +16,7 @@ import { propertyLoanPairsWithLoan } from "./accountRoles.js";
 import { openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
-import { loanOfLenderCredit } from "./loanLenderCredits.js";
+import { isRefusedCredit, loanOfLenderCredit } from "./loanLenderCredits.js";
 import { factsOfCredit, fieldNames, missingRequiredFields } from "./mortgageWaitingReadings.js";
 
 const KEY_PREFIX = "mortgage-lender-waiting:";
@@ -39,24 +39,24 @@ export const NO_LOAN_ON_FILE =
 type WaitingCredit = { lender: string; credit_number: string; reason: string };
 
 const readingReasons = (): WaitingCredit[] =>
-  db.prepare(`SELECT lender, credit_number, waiting_reason AS reason FROM mortgage_lender_readings ORDER BY julianday(read_at), id`).all() as WaitingCredit[];
+  db.prepare(`SELECT lender, credit_number, waiting_reason AS reason FROM mortgage_lender_readings WHERE applied_at IS NULL ORDER BY julianday(read_at), id`).all() as WaitingCredit[];
 
 /** The credits whose documents wait for a loan, by condition key, each with why. */
 function waitingCredits(todayYmd: string): Map<string, WaitingCredit> {
   const waiting = readingReasons().filter((w) => loanOfLenderCredit(w.lender, w.credit_number) == null);
   const byCredit = new Map<string, WaitingCredit>();
-  // A loan by hand that no reading has named yet takes the receipts and simulations as they are.
-  if (propertyLoanPairsWithLoan().length === 0) {
-    const mailed = db
-      .prepare(
-        `SELECT DISTINCT lender, credit_number FROM (
-           SELECT lender, credit_number, paid_on AS day FROM mortgage_payment_receipts
-           UNION ALL SELECT lender, credit_number, quoted_on FROM mortgage_prepayment_simulations
-         ) WHERE day >= ?`
-      )
-      .all(chileCalendarAddDays(todayYmd, -RECENT_DOCUMENT_DAYS)) as { lender: string; credit_number: string }[];
-    for (const m of mailed) byCredit.set(mortgageLenderWaitingConditionKey(m.lender, m.credit_number), { ...m, reason: NO_LOAN_ON_FILE });
-  }
+  const loans = propertyLoanPairsWithLoan().map((p) => p.loanAccountId);
+  const mailed = db
+    .prepare(
+      `SELECT DISTINCT lender, credit_number FROM (
+         SELECT lender, credit_number, paid_on AS day FROM mortgage_payment_receipts
+         UNION ALL SELECT lender, credit_number, quoted_on FROM mortgage_prepayment_simulations
+       ) WHERE day >= ?`
+    )
+    .all(chileCalendarAddDays(todayYmd, -RECENT_DOCUMENT_DAYS)) as { lender: string; credit_number: string }[];
+  // A loan by hand that no reading has named yet takes the receipts and simulations as they are, unless a person said the credit is not its.
+  const forNone = mailed.filter((m) => loans.every((id) => isRefusedCredit(id, m.lender, m.credit_number)));
+  for (const m of forNone) byCredit.set(mortgageLenderWaitingConditionKey(m.lender, m.credit_number), { ...m, reason: NO_LOAN_ON_FILE });
   // The newest reading's reason is the one that holds.
   for (const w of waiting) byCredit.set(mortgageLenderWaitingConditionKey(w.lender, w.credit_number), w);
   return byCredit;

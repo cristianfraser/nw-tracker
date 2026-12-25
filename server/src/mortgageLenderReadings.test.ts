@@ -67,7 +67,7 @@ describe("a lender's readings and a loan created by hand", { timeout: 60_000 }, 
     syncExpenseLinksNow();
     return openAppMessageKeys("mortgage-lender-waiting:");
   };
-  const reason = () => (db.prepare(`SELECT waiting_reason AS r FROM mortgage_lender_readings ORDER BY id DESC LIMIT 1`).get() as { r: string } | undefined)?.r;
+  const reason = () => (db.prepare(`SELECT waiting_reason AS r FROM mortgage_lender_readings WHERE applied_at IS NULL ORDER BY id DESC LIMIT 1`).get() as { r: string } | undefined)?.r;
   const byHand = (loan: number, n: number, cuota: string, interest = 300_000) =>
     commitMortgagePayment(loan, {
       occurred_on: paidOn(n), pago_clp: 744_000, interes_clp: interest, incendio_clp: 40_000, desgravamen_clp: 4_000, cuota,

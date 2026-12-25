@@ -10,6 +10,8 @@ import { editMortgagePaymentMinimum } from "../mortgagePaymentMinimumEdit.js";
 import {
   loanCapitalAnswerBodySchema,
   loanCapitalUnlinkBodySchema,
+  loanCapitalFigureBodySchema,
+  loanLenderCreditBodySchema,
   loanPrepaymentBodySchema,
   loanPrepaymentSettleBodySchema,
   loanCuotaLinkBodySchema,
@@ -19,7 +21,7 @@ import {
   loanFieldsBodySchema,
   propertyCreateBodySchema,
 } from "nw-tracker-contracts/requests/mortgage";
-import { addLoanPrepayment, answerLoanCapitalSuggestion, dropLoanPrepayment, settleLoanPrepayment, unlinkLoanCapitalDebit } from "../loanCapitalPaymentsPayload.js";
+import { addLoanPrepayment, answerCapitalProposal, answerLenderCredit, answerLoanCapitalSuggestion, changeRecordedPrepayment, changeWaitingPrepayment, settleLoanPrepayment, unlinkLoanCapitalDebit } from "../loanCapitalPaymentsPayload.js";
 import {
   bankLines,
   declareLoanCuotaMatcherFromLine,
@@ -35,7 +37,7 @@ import { applyWaitingLenderReadings } from "../mortgageLenderReadings.js";
 import { createPropertyByHand } from "../realEstateSetup.js";
 import { buildMortgageUfReminder, mortgageUfReminderOff } from "../mortgageUfReminder.js";
 import { deploymentProfile } from "../config.js";
-import { writeHandler } from "../inputError.js";
+import { InputError, writeHandler } from "../inputError.js";
 import { buildMortgageGroupGlance, mortgageGroupPrepayBlock } from "../mortgageGroupGlance.js";
 import { buildLiabilitiesGlance } from "../liabilitiesGlance.js";
 import { buildRealEstateGroupGlance } from "../realEstateGroupGlance.js";
@@ -206,27 +208,44 @@ app.post("/api/accounts/:id/loan-prepayment-settlements", writeHandler((req, res
   res.json({ ok: true });
 }));
 
+app.post("/api/accounts/:id/loan-capital-figures", writeHandler((req, res) => {
+  answerCapitalProposal(accountIdFromReq(req), parseBody(loanCapitalFigureBodySchema, req));
+  res.json({ ok: true });
+}));
+
+app.post("/api/accounts/:id/loan-lender-credits", writeHandler((req, res) => {
+  answerLenderCredit(accountIdFromReq(req), parseBody(loanLenderCreditBodySchema, req));
+  res.json({ ok: true });
+}));
+
 app.post("/api/accounts/:id/loan-capital-unlinks", writeHandler((req, res) => {
   unlinkLoanCapitalDebit(accountIdFromReq(req), parseBody(loanCapitalUnlinkBodySchema, req).purchase_key);
   applyWaitingLenderReadings();
   res.json({ ok: true });
 }));
 
-// A prepayment typed with no bank debit confirmed, and one that still waits taken back.
+// A prepayment typed with no bank debit confirmed: added, then corrected or removed while it waits
+// (by its id) or once it is in the ledger (by its movement).
 app.post("/api/accounts/:id/loan-prepayments", writeHandler((req, res) => {
   addLoanPrepayment(accountIdFromReq(req), parseBody(loanPrepaymentBodySchema, req));
   res.status(201).json({ ok: true });
 }));
 
-app.delete("/api/accounts/:id/loan-prepayments/:prepaymentId", writeHandler((req, res) => {
-  const id = Number(req.params.prepaymentId);
-  if (!Number.isInteger(id)) {
-    res.status(400).json({ error: "prepayment id must be a whole number" });
-    return;
-  }
-  dropLoanPrepayment(accountIdFromReq(req), id);
-  res.json({ ok: true });
-}));
+const TYPED_PREPAYMENTS = [
+  ["/api/accounts/:id/loan-prepayments/:key", changeWaitingPrepayment],
+  ["/api/accounts/:id/loan-ledger-prepayments/:key", changeRecordedPrepayment],
+] as const;
+for (const [path, change] of TYPED_PREPAYMENTS) {
+  const answer = (withBody: boolean) =>
+    writeHandler((req, res) => {
+      const key = Number(req.params.key);
+      if (!Number.isInteger(key)) throw new InputError("the prepayment's id must be a whole number");
+      change(accountIdFromReq(req), key, withBody ? parseBody(loanPrepaymentBodySchema, req) : null);
+      res.json({ ok: true });
+    });
+  app.put(path, answer(true));
+  app.delete(path, answer(false));
+}
 
 /** Tarjeta de crédito: cupos desde SQLite (`cc_installment_*` o estados PDF); sin lectura runtime del CSV. */
 }

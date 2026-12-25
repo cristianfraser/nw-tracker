@@ -303,11 +303,12 @@ export type MortgageStatedLoanDto = Pick<MortgageFacts, "property" | "loan" | "d
 /**
  * Why the lender's cuotas stop short of its last one (`loanFillForward.ts`). `unexplained`: the debt moved
  * by `amount` between the two days and nothing on file says why; `prepayment`: the one of `payment_on`
- * needs the balance after it; `order`: that balance fits before and after the cuota of its day, so its split is needed; `grace`: the debt after the months of grace is not stated (`amount`: what
+ * needs the balance after it; `capital`: the app worked out what the one of `payment_on` took off the debt,
+ * and a person has to say yes to it (`proposal`); `order`: that balance fits before and after the cuota of its day, so its split is needed; `grace`: the debt after the months of grace is not stated (`amount`: what
  * it was if no prepayment is missing); `missing_cuotas`; `differs`: `detail` says how.
  */
 export interface LoanFillStopDto {
-  kind: "unexplained" | "prepayment" | "order" | "grace" | "missing_cuotas" | "differs";
+  kind: "unexplained" | "capital" | "prepayment" | "order" | "grace" | "missing_cuotas" | "differs";
   from_on: string;
   to_on: string;
   /** In the loan's currency. */
@@ -315,6 +316,23 @@ export interface LoanFillStopDto {
   loan_currency: string;
   payment_on: string | null;
   detail: string | null;
+  /** Of a `capital` stop, and only of one. */
+  proposal: LoanCapitalProposalDto | null;
+}
+
+/** What a prepayment took off the debt by the lender's balances, when no document states it. */
+export interface LoanCapitalProposalDto {
+  /** Names the prepayment in the answer (`POST …/loan-capital-figures`). */
+  id: string;
+  paid_on: string;
+  /** What was paid, without the bank's fee. */
+  amount: Money;
+  /** The figure proposed, in the loan's currency. */
+  capital: Money;
+  /** Another figure a person confirmed for it, which the balances no longer give. */
+  confirmed_before: Money | null;
+  /** What a yes writes: how many payments, up to which day, and what is owed after the last. */
+  writes: { payments: number; until_on: string; balance: Money };
 }
 
 /** A prepayment a person typed that waits for the cuotas before it. */
@@ -323,6 +341,21 @@ export interface LoanStatedPrepaymentDto {
   paid_on: string;
   amount: Money;
   balance_after: Money | null;
+  split: { capital: number; interest: number; charge: number } | null;
+  /** The figures given for a confirmed bank movement: its day and amount are the movement's. */
+  of_bank_movement: boolean;
+}
+
+/** A prepayment a person typed that is in the ledger, named by its movement. */
+export interface LoanRecordedPrepaymentDto {
+  movement_id: number;
+  paid_on: string;
+  amount: Money;
+  /** The balance after it, when somebody stated it: null, the app worked it out. */
+  balance_after: Money | null;
+  split: { capital: number; interest: number; charge: number } | null;
+  /** A person linked a bank movement to it: that link goes first. */
+  bank_linked: boolean;
 }
 
 export interface MortgageCompletenessEntryDto {
@@ -340,6 +373,11 @@ export interface MortgageCompletenessEntryDto {
   stop: LoanFillStopDto | null;
   /** What the person typed and the ledger has not reached. */
   typed_prepayments: LoanStatedPrepaymentDto[];
+  /** What the person typed and the ledger has. */
+  recorded_prepayments: LoanRecordedPrepaymentDto[];
+  /** The lender's credit the loan is known by, which a person can say is not its; and the ones they said so of. */
+  credit: { lender: string; credit_number: string } | null;
+  refused_credits: { lender: string; credit_number: string }[];
 }
 
 /** `GET /api/real-estate/completeness`: every property and its loan, then every credit whose documents wait for one. */

@@ -14,6 +14,7 @@ import { runTermDepositReceipts472 } from "./migrationHooks/termDepositReceipts4
 import { runTermDepositCertificates510 } from "./migrationHooks/termDepositCertificates510.js";
 import { runBankInterestStatement511 } from "./migrationHooks/bankInterestStatement511.js";
 import { runMortgageReceiptCharges512 } from "./migrationHooks/mortgageReceiptCharges512.js";
+import { reinstallLoanPaymentUpdateTrigger } from "./migrationHooks/loanPaymentUpdateTrigger.js";
 import { runPensionAnyFund515 } from "./migrationHooks/pensionAnyFund515.js";
 import { runPensionOpeningMovements513 } from "./migrationHooks/pensionOpeningMovements513.js";
 import { runPensionSidesByCuotas566 } from "./migrationHooks/pensionSidesByCuotas566.js";
@@ -201,6 +202,9 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "520_fintual_goal_roles_from_rows.sql": runFintualGoalRoles520,
   "547_loan_terms.sql": runLoanTerms547,
   "555_savings_row_kinds.sql": runSavingsRowKinds555,
+  // `capital_source`, then `balance_stated_by`, join the update trigger.
+  "560_loan_capital_proposals.sql": (dbi) => reinstallLoanPaymentUpdateTrigger(dbi, "migration 560"),
+  "561_loan_ledger_rework.sql": (dbi) => reinstallLoanPaymentUpdateTrigger(dbi, "migration 561"),
   "566_pension_sides_by_cuotas.sql": runPensionSidesByCuotas566,
 };
 

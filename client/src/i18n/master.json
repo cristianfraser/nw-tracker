@@ -6414,12 +6414,21 @@
         },
         "stop": {
           "unexplained": { "en": "The lender's payments are not all recorded: between {{from}} and {{to}} the debt moved by {{amount}} more than the payments and confirmed prepayments explain. If a prepayment is missing, confirm its bank movement below or add it here.", "es": "No están registradas todas las cuotas de la institución: entre {{from}} y {{to}} la deuda se movió {{amount}} más de lo que explican las cuotas y los prepagos confirmados. Si falta un prepago, confirma abajo su movimiento bancario o agrégalo aquí." },
+          "capital": { "en": "Between {{from}} and {{to}} the debt fell by {{amount}} more than the payments explain. The prepayment of {{payment}} ({{paid}}) can be all of it, but no document of the lender says so. If a smaller prepayment is missing in those days, add it here first.", "es": "Entre {{from}} y {{to}} la deuda bajó {{amount}} más de lo que explican las cuotas. El prepago del {{payment}} ({{paid}}) puede ser todo eso, pero ningún documento de la institución lo dice. Si en esos días falta un prepago menor, agrégalo aquí primero." },
           "prepayment": { "en": "The lender's payments stop at the prepayment of {{payment}}: enter the balance the lender states after it.", "es": "Las cuotas de la institución llegan hasta el prepago del {{payment}}: ingresa el saldo que la institución indica después de él." },
           "order": { "en": "The prepayment of {{payment}} was paid on a payment's day, and its balance fits before that payment and after it: enter with the balance how the prepayment split.", "es": "El prepago del {{payment}} se pagó el mismo día que una cuota, y su saldo calza antes y después de ella: ingresa, junto al saldo, el desglose del prepago." },
           "grace": { "en": "The loan had months of grace. Enter what was owed once they ended, before the first payment.", "es": "El crédito tuvo meses de gracia. Ingresa cuánto se debía al terminar, antes de la primera cuota." },
           "graceAmount": { "en": "The loan had months of grace. Enter what was owed once they ended, before the first payment: {{amount}} if no prepayment is missing.", "es": "El crédito tuvo meses de gracia. Ingresa cuánto se debía al terminar, antes de la primera cuota: {{amount}} si no falta ningún prepago." },
           "missing_cuotas": { "en": "The lender's documents skip a payment between {{from}} and {{to}}, so the later ones wait.", "es": "Los documentos de la institución se saltan una cuota entre {{from}} y {{to}}, así que las siguientes esperan." },
           "differs": { "en": "The lender's figures do not agree with the ones on file between {{from}} and {{to}}, so the later payments wait: {{detail}}", "es": "Las cifras de la institución no coinciden con las registradas entre {{from}} y {{to}}, así que las cuotas siguientes esperan: {{detail}}" }
+        },
+        "proposal": {
+          "writes": { "en": "With that figure the payments up to {{until}} are recorded ({{n}} in all), and {{balance}} is owed after the last one.", "es": "Con esa cifra se registran los pagos hasta el {{until}} ({{n}} en total), y después del último se deben {{balance}}." },
+          "confirmedBefore": { "en": "You confirmed {{amount}} for it before, and the lender's balances no longer give that figure.", "es": "Antes confirmaste {{amount}} para este prepago, y los saldos de la institución ya no dan esa cifra." },
+          "confirm": { "en": "Yes, it paid off {{amount}}", "es": "Sí, abonó {{amount}} a la deuda" },
+          "other": { "en": "Enter another figure", "es": "Ingresar otra cifra" },
+          "figure": { "en": "What it took off the debt ({{currency}})", "es": "Cuánto abonó a la deuda ({{currency}})" },
+          "figureRequired": { "en": "Enter what the prepayment took off the debt.", "es": "Ingresa cuánto abonó el prepago a la deuda." }
         },
         "editTitle": { "en": "Complete the loan's data", "es": "Completar los datos del crédito" },
         "ratePercent": { "en": "annual rate (%)", "es": "tasa anual (%)" },
@@ -6437,6 +6446,16 @@
         "typedTitle": { "en": "Prepayments you added, waiting for the payments before them", "es": "Prepagos que agregaste, a la espera de las cuotas anteriores" },
         "typedRow": { "en": "{{date}}: {{amount}}", "es": "{{date}}: {{amount}}" },
         "typedBalance": { "en": "balance after it {{amount}}", "es": "saldo posterior {{amount}}" },
+        "recordedTitle": { "en": "Prepayments you added", "es": "Prepagos que agregaste" },
+        "bankLinked": { "en": "linked to a bank movement: remove that link below to correct it", "es": "vinculado a un movimiento bancario: quita ese vínculo abajo para corregirlo" },
+        "correct": { "en": "Correct", "es": "Corregir" },
+        "cancel": { "en": "Cancel", "es": "Cancelar" },
+        "correctNote": { "en": "The payments after it follow the correction, or wait again if the lender's balances do not explain it.", "es": "Las cuotas posteriores siguen la corrección, o vuelven a quedar a la espera si los saldos de la institución no la explican." },
+        "creditTitle": { "en": "The lender's credit", "es": "Crédito de la institución" },
+        "creditOwn": { "en": "The documents of {{lender}}, credit {{number}}, fill in this loan. If they are of another one, what they wrote here is taken back and they wait for it.", "es": "Los documentos de {{lender}}, crédito {{number}}, completan este crédito. Si son de otro, se deshace lo que escribieron aquí y quedan a la espera del suyo." },
+        "creditRefused": { "en": "You said credit {{number}} of {{lender}} is not this loan.", "es": "Dijiste que el crédito {{number}} de {{lender}} no es este." },
+        "creditRefuse": { "en": "Not this loan's", "es": "No es de este crédito" },
+        "creditAccept": { "en": "It is this loan's", "es": "Sí es de este crédito" },
         "remove": { "en": "Remove", "es": "Quitar" },
         "loadFailed": { "en": "Could not load the loan's data: {{error}}", "es": "No se pudieron cargar los datos del crédito: {{error}}" }
       },

@@ -1,5 +1,6 @@
 /**
- * The readings of a lender kept until the ledger takes them (`mortgage_lender_readings`), and what
+ * The readings of a lender (`mortgage_lender_readings`): the ones that wait for the ledger to take them,
+ * the ones it was written from (`applied_at`), kept so it can be written again, and what
  * all the documents of a credit state in the terms of the mortgage field set: the readings, the
  * receipts and the prepayment simulations. Written and applied by `mortgageLenderReadings.ts`.
  */
@@ -89,10 +90,15 @@ function readingOf(payload: MortgageLenderStatementPayload, facts: MortgageFacts
 }
 
 /** The waiting readings of a lender (of one credit of it), oldest first. */
-export function waitingLenderReadings(lender: string, creditNumber: string | null = null): WaitingLenderReading[] {
+export const waitingLenderReadings = (lender: string, creditNumber: string | null = null): WaitingLenderReading[] => readingsOnFile(lender, creditNumber, false);
+
+/** The readings of a credit the ledger was written from, oldest first. */
+export const appliedLenderReadings = (lender: string, creditNumber: string): WaitingLenderReading[] => readingsOnFile(lender, creditNumber, true);
+
+function readingsOnFile(lender: string, creditNumber: string | null, applied: boolean): WaitingLenderReading[] {
   const rows = db
-    .prepare(`SELECT id, kind, payload_json FROM mortgage_lender_readings WHERE lender = @lender AND (@credit IS NULL OR credit_number = @credit)`)
-    .all({ lender, credit: creditNumber }) as { id: number; kind: ReadingKind; payload_json: string }[];
+    .prepare(`SELECT id, kind, payload_json FROM mortgage_lender_readings WHERE lender = @lender AND (@credit IS NULL OR credit_number = @credit) AND (applied_at IS NOT NULL) = @applied`)
+    .all({ lender, credit: creditNumber, applied: applied ? 1 : 0 }) as { id: number; kind: ReadingKind; payload_json: string }[];
   return rows
     .map((r) => {
       const where = `mortgage_lender_readings ${r.id}`;

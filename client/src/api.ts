@@ -265,6 +265,10 @@ function expensesSpentQuery(p: import("./types").ExpensesSpentParams): URLSearch
   return q;
 }
 
+/** A typed prepayment: one that waits, by its id, or one in the ledger, by its movement. */
+export type LoanPrepaymentRef = { waiting: number } | { recorded: number };
+const loanPrepaymentPath = (at: LoanPrepaymentRef): string => ("waiting" in at ? `loan-prepayments/${at.waiting}` : `loan-ledger-prepayments/${at.recorded}`);
+
 /** `GET|PUT /api/settings/off-hours-prices`: the switch, and whether this deployment offers it (not the demo). */
 export type OffHoursPricesSettingResponse = { enabled: boolean; available: boolean };
 
@@ -731,10 +735,16 @@ export const api = {
   mortgageCompleteness: () => j<import("./types").MortgageCompletenessResponse>("/api/real-estate/completeness"),
   setLoanFields: (id: string | number, body: MortgageReq.LoanFieldsBody) =>
     j<{ ok: boolean }>(`/api/accounts/${id}/loan-fields`, { method: "PUT", body: JSON.stringify(body) }),
+  answerLoanCapitalFigure: (id: string | number, body: MortgageReq.LoanCapitalFigureBody) =>
+    j<{ ok: boolean }>(`/api/accounts/${id}/loan-capital-figures`, { method: "POST", body: JSON.stringify(body) }),
+  answerLoanLenderCredit: (id: string | number, body: MortgageReq.LoanLenderCreditBody) =>
+    j<{ ok: boolean }>(`/api/accounts/${id}/loan-lender-credits`, { method: "POST", body: JSON.stringify(body) }),
   addLoanPrepayment: (id: string | number, body: MortgageReq.LoanPrepaymentBody) =>
     j<{ ok: boolean }>(`/api/accounts/${id}/loan-prepayments`, { method: "POST", body: JSON.stringify(body) }),
-  dropLoanPrepayment: (id: string | number, prepaymentId: number) =>
-    j<{ ok: boolean }>(`/api/accounts/${id}/loan-prepayments/${prepaymentId}`, { method: "DELETE" }),
+  correctLoanPrepayment: (id: string | number, at: LoanPrepaymentRef, body: MortgageReq.LoanPrepaymentBody) =>
+    j<{ ok: boolean }>(`/api/accounts/${id}/${loanPrepaymentPath(at)}`, { method: "PUT", body: JSON.stringify(body) }),
+  dropLoanPrepayment: (id: string | number, at: LoanPrepaymentRef) =>
+    j<{ ok: boolean }>(`/api/accounts/${id}/${loanPrepaymentPath(at)}`, { method: "DELETE" }),
   /** The shares a stock position held before its first document, by hand (server `positionOpeningHoldings.ts`). */
   putOpeningHolding: (id: string | number, body: AccountsReq.PositionOpeningHoldingPut) =>
     j<{ opening_holding: PositionOpeningHoldingDto | null }>(`/api/accounts/${id}/opening-holding`, {

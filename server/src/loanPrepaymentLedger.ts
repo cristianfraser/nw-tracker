@@ -43,7 +43,8 @@ import {
   type CapitalDebit,
   type PrepaymentSimulation,
 } from "./loanCapitalPayments.js";
-import { markBalanceDerived } from "./loanPaymentBalanceSource.js";
+import type { CapitalSource } from "./loanStatedPrepayments.js";
+import { markBalanceDerived, markBalanceStatedBy, type BalanceStater } from "./loanPaymentBalanceSource.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
 import { minorAmountSql } from "./moneySql.js";
 import { requireAt } from "./requireAt.js";
@@ -114,8 +115,11 @@ type PrepaymentFigures = {
   fee: number;
   split: StatedSplit | null;
   balance: number;
-  balanceDerived: boolean;
+  /** Whose `balance` is; null: worked out by the app. */
+  balanceBy: BalanceStater | null;
   simulationId: number | null;
+  /** Who said what it took off the debt, when no document did. */
+  capitalSource?: CapitalSource | null;
   cuota?: string;
   origin?: "manual" | "import";
 };
@@ -162,12 +166,15 @@ export function writePrepaymentRow(loanAccountId: number, payment: CapitalDebit 
       ...(flowKind ? { flowKind } : {}),
     });
     insertLoanPaymentRow({ movement_id: movementId, loan_account_id: loanAccountId, leg: name, origin, ...columns });
-    db.prepare(`UPDATE loan_payments SET parts_difference_reason = ? WHERE movement_id = ?`).run(figures.split ? null : PARTS_UNSTATED, movementId);
+    db.prepare(`UPDATE loan_payments SET parts_difference_reason = ?, capital_source = ? WHERE movement_id = ?`).run(
+      figures.split ? null : PARTS_UNSTATED, figures.split ? null : (figures.capitalSource ?? null), movementId
+    );
     return movementId;
   };
   const loanMovementId = leg("loan");
   const propertyMovementId = leg("property");
-  if (figures.balanceDerived) markBalanceDerived([loanMovementId, propertyMovementId]);
+  if (figures.balanceBy) markBalanceStatedBy([loanMovementId, propertyMovementId], figures.balanceBy);
+  else markBalanceDerived([loanMovementId, propertyMovementId]);
   syncLoanPaymentFlowParts([]);
   if (!debit) return;
   writeCapitalLinks(
@@ -193,7 +200,7 @@ export function feeOfSplit(debit: CapitalDebit, split: StatedSplit): number {
 }
 
 /** Both legs of the payment a movement is a leg of. */
-function paymentMovementIds(movementId: number): number[] {
+export function paymentMovementIds(movementId: number): number[] {
   const rows = db
     .prepare(
       `SELECT p.movement_id AS id FROM loan_payments p JOIN movements m ON m.id = p.movement_id
@@ -230,22 +237,21 @@ export function settleFromSimulation(loanAccountId: number, debit: CapitalDebit,
     fee,
     split: { capital: simulation.capital, interest: simulation.interest, charge: simulation.commission },
     balance: at.balance,
-    balanceDerived: true,
+    balanceBy: null,
     simulationId: simulation.id,
   });
 }
 
 /**
- * Writes the waiting prepayment `flowId` from the balance the lender states after it, with its split
- * when the lender gives one. The capital that balance leaves must be most of what was paid, and no
+ * Writes the waiting prepayment `flowId` from the balance a person says the lender states after it, with
+ * its split when the lender gives one. The capital that balance leaves must be most of what was paid, and no
  * more: else another payment is missing or the balance is not that day's.
  */
 export function settleFromBalance(
   loanAccountId: number,
   flowId: number,
   balance: number,
-  split: StatedSplit | null = null,
-  balanceDerived = false
+  split: StatedSplit | null = null
 ): void {
   const waiting = waitingPrepayments(loanAccountId).find((w) => w.debit.flowId === flowId);
   if (!waiting) throw new InputError("that bank debit waits for no split");
@@ -265,29 +271,29 @@ export function settleFromBalance(
     fee,
     split,
     balance: roundToCurrency(balance, loanCurrency),
-    balanceDerived,
+    balanceBy: "person",
     simulationId: waiting.simulationId,
   });
 }
 
-type UnsplitPrepayment = { debit: CapitalDebit; cuota: string; balance: number; balanceDerived: boolean; simulationId: number | null; movementId: number };
+type UnsplitPrepayment = { debit: CapitalDebit; cuota: string; balance: number; balanceBy: BalanceStater | null; simulationId: number | null; movementId: number };
 
 /** The prepayments the ledger has with their balance and no split, oldest first. */
 export function unsplitPrepayments(loanAccountId: number): UnsplitPrepayment[] {
   const rows = db
     .prepare(
-      `SELECT t.flow_id, t.simulation_id, p.movement_id, p.cuota, ${minorAmountSql("p.balance_after_minor", "p.loan_currency")} AS balance, p.balance_derived
+      `SELECT t.flow_id, t.simulation_id, p.movement_id, p.cuota, ${minorAmountSql("p.balance_after_minor", "p.loan_currency")} AS balance, p.balance_derived, p.balance_stated_by
        FROM loan_prepayment_ties t
        JOIN loan_payments p ON p.movement_id = t.property_movement_id
        JOIN movements m ON m.id = p.movement_id
        WHERE t.loan_account_id = ? AND p.principal_minor IS NULL AND p.extra_principal_minor IS NULL
        ORDER BY m.occurred_on, m.id`
     )
-    .all(loanAccountId) as { flow_id: number; simulation_id: number | null; movement_id: number; cuota: string; balance: number; balance_derived: 0 | 1 }[];
+    .all(loanAccountId) as { flow_id: number; simulation_id: number | null; movement_id: number; cuota: string; balance: number; balance_derived: 0 | 1; balance_stated_by: BalanceStater | null }[];
   return rows.map((r) => {
     const debit = capitalDebitOfFlow(r.flow_id);
     if (!debit) throw new Error(`loan ${loanAccountId}: ${r.cuota} is tied to flow ${r.flow_id}, which is no debit in pesos`);
-    return { debit, cuota: r.cuota, balance: r.balance, balanceDerived: r.balance_derived === 1, simulationId: r.simulation_id, movementId: r.movement_id };
+    return { debit, cuota: r.cuota, balance: r.balance, balanceBy: r.balance_derived === 1 ? null : (r.balance_stated_by ?? "person"), simulationId: r.simulation_id, movementId: r.movement_id };
   });
 }
 
@@ -297,38 +303,5 @@ export function stateSplit(loanAccountId: number, flowId: number, split: StatedS
   if (!row) throw new InputError("that bank debit waits for no split");
   const fee = feeOfSplit(row.debit, split);
   deleteMovements(paymentMovementIds(row.movementId));
-  writePrepaymentRow(loanAccountId, row.debit, { fee, split, balance: row.balance, balanceDerived: row.balanceDerived, simulationId: row.simulationId, cuota: row.cuota });
-}
-
-/**
- * The balance the lender states on `day`, or the one its next cuota started from: when one prepayment
- * waits before it, that is the balance after the prepayment. Settles it and returns true; false when
- * none waits, several do (one balance cannot part them), or the balance does not explain it (a portal
- * that has not counted it yet).
- */
-export function settleWaitingFromLenderBalance(loanAccountId: number, day: string, balance: number, balanceDerived = false): boolean {
-  const waiting = waitingPrepayments(loanAccountId).filter((w) => w.debit.occurredOn <= day);
-  const [only] = waiting;
-  if (!only || waiting.length > 1) return false;
-  try {
-    db.transaction(() => settleFromBalance(loanAccountId, only.debit.flowId, balance, null, balanceDerived))();
-    return true;
-  } catch (e) {
-    // It stays waiting, and the cuota's own balance check reports the gap.
-    if (e instanceof InputError) return false;
-    throw e;
-  }
-}
-
-/** Takes a prepayment's ledger row back; refused once a later payment stands on its balance. */
-export function removePrepaymentRow(loanAccountId: number, propertyMovementId: number): void {
-  const row = db
-    .prepare(`SELECT p.cuota, m.occurred_on FROM loan_payments p JOIN movements m ON m.id = p.movement_id WHERE p.movement_id = ?`)
-    .get(propertyMovementId) as { cuota: string; occurred_on: string } | undefined;
-  if (!row) throw new Error(`movement ${propertyMovementId} is no loan payment`);
-  const last = deptoLedgerForLoan(loanAccountId).at(-1);
-  if (last?.cuota !== row.cuota || last.occurred_on !== row.occurred_on) {
-    throw new InputError(`payments after ${row.cuota} start from its balance: it cannot be taken back`);
-  }
-  deleteMovements(paymentMovementIds(propertyMovementId));
+  writePrepaymentRow(loanAccountId, row.debit, { fee, split, balance: row.balance, balanceBy: row.balanceBy, simulationId: row.simulationId, cuota: row.cuota });
 }

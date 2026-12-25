@@ -11,6 +11,7 @@ import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
 import { receiveIngest } from "./ingestHandlers.js";
 import { bankLines } from "./loanCuotaLinksPayload.js";
 import { setLoanCuotaLink } from "./loanCuotaLinks.js";
+import { detachLenderCredit } from "./loanLedgerRework.js";
 import { recordLoanLenderCredit } from "./loanLenderCredits.js";
 import { mortgageLenderWaitingConditionKey } from "./mortgageLenderConditions.js";
 import { mortgageReceiptToConfirmConditionKey, mortgageReceiptWaitingConditionKey } from "./mortgageReceiptCharges.js";
@@ -195,6 +196,20 @@ describe("the bank line a lender's receipt was paid with", { timeout: 60_000 }, 
     expect(
       db.prepare(`SELECT k.loan_account_id, k.link_source FROM loan_cuota_links k JOIN mortgage_payment_receipts r ON r.flow_id = k.flow_id`).all()
     ).toEqual([{ loan_account_id, link_source: "auto" }]);
+  });
+
+  it("unties the line when a person says the credit is not the loan's, and does not tie it again", () => {
+    receipt(1);
+    statement("4747", [[PAID_ON, LENDER_TEXT, AMOUNT]]);
+    const loan = property().loan_account_id ?? 0;
+    recordLoanLenderCredit(loan, "metlife", CREDIT);
+    sync();
+    const ties = () => db.prepare(`SELECT COUNT(*) AS n FROM loan_cuota_links WHERE loan_account_id = ?`).get(loan);
+    expect(ties()).toEqual({ n: 1 });
+    detachLenderCredit(loan, { lender: "metlife", credit_number: CREDIT });
+    sync();
+    expect(ties()).toEqual({ n: 0 });
+    expect(openAppMessageKeys("mortgage-lender-waiting:")).toEqual([mortgageLenderWaitingConditionKey("metlife", CREDIT)]);
   });
 
   it("is stored once, and a resend that states other figures is a conflict", () => {

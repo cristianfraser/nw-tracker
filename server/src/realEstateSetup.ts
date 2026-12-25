@@ -30,6 +30,7 @@ import {
 import { createImportedAccount, insertImportedAccount } from "./importedAccounts.js";
 import { requestExpenseLinkSync } from "./expenseLinkSync.js";
 import { InputError } from "./inputError.js";
+import { markBalanceStatedBy } from "./loanPaymentBalanceSource.js";
 import { recordLoanLenderCredit } from "./loanLenderCredits.js";
 import { creditsWaitingForLoan } from "./mortgageLenderConditions.js";
 import { applyWaitingLenderReadings } from "./mortgageLenderReadings.js";
@@ -131,6 +132,7 @@ export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateRe
       origin: "manual",
       ...loanPaymentColumnsFromPaymentRow(pie, loanCurrency, paymentCurrency),
     });
+    markBalanceStatedBy([movementId], "person");
     if (loan.credit) recordCreditOfWaitingDocuments(loanId, loan.credit);
     // What the lender already stated of this loan goes in with it.
     applyWaitingLenderReadings();
