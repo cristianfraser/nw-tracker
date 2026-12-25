@@ -68,7 +68,7 @@ calendar.
 - `lateDocuments.ts` / `documentLateDays.ts`: a cartola is late from the 25th of the next month, a
   card statement from the 7th (`documentLateOn(kind, month)`), checked daily at 09:00 against the
   import-sync coverage. This gives an «expected by» date per (account, kind, currency, month).
-- MetLife: the next cuota's quote appears on the 11th and is read hourly until stored
+- MetLife: the next cuota's quote appears on the loan's cuota day and is read hourly until stored
   (`mortgage_lender_quotes`). It is not an event of its own: it turns the mortgage item from «≈»
   into a stated figure.
 - Scheduled ingest runs (nightly 22:00, hourly) live on the Activity page.
