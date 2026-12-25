@@ -72,8 +72,9 @@ type Product = { contract: string; printed: string; slide: string };
 type Bank = {
   products: Product[];
   cartolas: Record<string, Record<string, { number: string; held: boolean }>>;
-  /** `<contract> <month>`: how that month fails — the gateway reaches nothing, an answer of another shape, a PDF refused or never arriving. */
-  fails?: Record<string, "unreachable" | "malformed" | "pdf-refused" | "pdf-lost">;
+  /** `<contract> <month>`: how that month fails — the gateway reaches nothing, an answer of another shape, a PDF refused, never arriving or
+   * behind another file (`pdf-late`), or a month cell that takes no click and leaves the calendar on its months. */
+  fails?: Record<string, "unreachable" | "malformed" | "pdf-refused" | "pdf-lost" | "pdf-late" | "month-stuck">;
   /** An account whose slide the carousel cannot be turned to. */
   stuck?: string;
 };
@@ -107,6 +108,8 @@ function fakeSite(bank: Bank) {
     const self: Record<string, unknown> = { first: () => self, filter: () => self, waitFor: async () => undefined, count: async () => 1, getAttribute: async () => "", ...over };
     return self;
   };
+  /** The calendar is open on a year's months, and no key closes it. */
+  let onMonths = false;
   let resolveDownload: ((d: NonNullable<typeof download>) => void) | null = null;
   const page = {
     url: () => `${APP_BASE}#${route}`,
@@ -129,13 +132,20 @@ function fakeSite(bank: Bank) {
         show();
       } }) });
       const label = /aria-label="(.+)"/.exec(selector)?.[1];
-      if (label === undefined) return node({ click: async () => undefined });
+      if (label === undefined) {
+        return node({ click: async () => undefined, getAttribute: async () => (onMonths ? `enero de ${year}` : "2008") });
+      }
       if (/^\d{4}$/.test(label)) {
-        return node({ getAttribute: async () => (Number(label) < 2016 ? SELECTOR.calendarCellDisabled : ""), click: async () => { year = label; } });
+        return node({ count: async () => (onMonths || Number(label) < 2008 ? 0 : 1), getAttribute: async () => (Number(label) < 2016 ? SELECTOR.calendarCellDisabled : ""), click: async () => { year = label; } });
       }
       return node({ click: async () => {
         const n = Array.from({ length: 12 }, (_, i) => i + 1).find((m) => `${spanishMonthName(m)} de ${year}` === label);
-        month = `${year}-${String(n).padStart(2, "0")}`;
+        const chosen = `${year}-${String(n).padStart(2, "0")}`;
+        if (bank.fails?.[`${product().contract} ${chosen}`] === "month-stuck") {
+          onMonths = true;
+          throw new Error("click: the month is covered");
+        }
+        month = chosen;
         show();
       } });
     },
@@ -151,7 +161,7 @@ function fakeSite(bank: Bank) {
       if (fails === "pdf-refused") throw new Error("no file followed");
       resolveDownload?.({
         suggestedFilename: () => "cartola-1.pdf",
-        saveAs: async (to) => fs.writeFileSync(to, `%PDF-1.5 ${contract} ${at}`),
+        saveAs: async (to) => fs.writeFileSync(to, fails === "pdf-late" ? "PK another step's file" : `%PDF-1.5 ${contract} ${at}`),
       });
     } }),
   };
@@ -274,6 +284,24 @@ describe("a month or account that fails", () => {
     expect(failed.detail).toContain("·0011: 1 saved (2020-01), 0 the bank does not have, 1 failed, 1 left for the next run; ·0022: 1 left for the next run");
     expect(fs.readdirSync(path.join(dir, "inbox"))).toEqual(["santander-site-cartola-900011-2020-01.pdf"]);
     expect((await run(site, gaps(false))).detail).toContain("not asked");
+  });
+
+  it("asks for no other file when another step's came in place of the month's", async () => {
+    const failed = await run(fakeSite(bank({ [`${PESOS.contract} 2019-12`]: "pdf-late" })));
+    expect(failed.detail).toContain("the download is no PDF");
+    expect(failed.detail).toContain("1 failed, 1 left for the next run; ·0022: 1 left for the next run");
+    expect(fs.readdirSync(path.join(dir, "inbox"))).toEqual(["santander-site-cartola-900011-2020-01.pdf"]);
+  });
+
+  it("never takes a calendar left on a failed month's year for «the bank has none»", async () => {
+    const failed = await run(fakeSite(bank({ [`${PESOS.contract} 2020-01`]: "month-stuck" })), gaps(false));
+    expect(failed.detail).toContain("·0011: 0 saved, 0 the bank does not have, 3 failed");
+    expect((await run(fakeSite(bank({})), gaps(false))).detail).toContain("3 saved");
+  });
+
+  it("settles a month of a year before the calendar's first", async () => {
+    const early = { accounts: [{ number: PESOS.contract, currency: "clp" as const, months: ["2005-03"] }] };
+    expect((await run(fakeSite(bank({})), early)).detail).toBe("·0011: 0 saved, 1 the bank does not have");
   });
 });
 

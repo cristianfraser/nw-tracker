@@ -74,7 +74,12 @@ async function chooseMonth(page: Page, month: string): Promise<boolean> {
   await page.locator(SELECTOR.cartolaDateSearch).click({ timeout: 10_000 });
   const yearCell = page.locator(`${SELECTOR.calendarCell}[aria-label="${year}"]`);
   await page.locator(SELECTOR.calendarCell).first().waitFor({ state: "visible", timeout: 10_000 });
-  if ((await yearCell.count()) === 0 || (await yearCell.getAttribute("class"))?.includes(SELECTOR.calendarCellDisabled)) {
+  const listed = (await yearCell.count()) > 0;
+  // Only a calendar of years that begins later says «not reached». One still on another choice's months
+  // (a month before this one failed) lists no year at all, and «none» would settle this month for good.
+  const first = listed ? null : await page.locator(SELECTOR.calendarCell).first().getAttribute("aria-label");
+  if (!listed && !(/^\d{4}$/.test(first ?? "") && first! > year)) throw new Error(`the calendar does not show ${year}: it begins at «${first ?? ""}»`);
+  if (!listed || (await yearCell.getAttribute("class"))?.includes(SELECTOR.calendarCellDisabled)) {
     await page.keyboard.press("Escape");
     return false;
   }
@@ -83,7 +88,7 @@ async function chooseMonth(page: Page, month: string): Promise<boolean> {
   return true;
 }
 
-/** A download that failed with no refusal from the bank: its file may still land in the page. */
+/** A failure after the download's click with no refusal from the bank: the month's file may still land in the page. */
 class PendingDownloadError extends Error {}
 
 /** Pages with such a download: no step asks them for another file. A relaunch brings a new page. */
@@ -91,13 +96,13 @@ const pendingDownloads = new WeakMap<Page, StepFailureClassReport>();
 
 const failureClassOf = (err: unknown): StepFailureClassReport => stepFailureClassOf(err) ?? "unclassified";
 
-/** Throw what the bank answered to the PDF's own call, when it refused it: then no file follows. */
+/** Throw what the bank answered to the PDF's own call, when it refused it: then no file follows. A redirect is no refusal. */
 function assertPdfNotRefused(calls: readonly ApiCall[], account: string, month: string): void {
   const call = calls.findLast((c) => isCartolaPdfCall(c, account, month));
   if (!call) return;
   const status = pickString(pick(call.responseBody, "METADATA"), "STATUS");
   if (status !== null && status !== "0") assertApiOk(call.responseBody, ENDPOINT.documentFile);
-  if (call.status !== 200) throw new Error(`${ENDPOINT.documentFile}: HTTP ${call.status}`);
+  if (call.status >= 400) throw new Error(`${ENDPOINT.documentFile}: HTTP ${call.status}`);
 }
 
 type MonthOutcome = { kind: "saved"; file: string; number: string } | { kind: "none"; why: string };
@@ -114,15 +119,16 @@ async function fetchMonth(page: Page, recorder: Recorder, account: string, month
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nw-site-cartola-"));
   try {
     const button = page.getByRole("button", { name: TEXT.downloadPdf }).filter({ visible: true }).first();
-    const saved = await downloadTo(page, tmp, () => button.click({ timeout: 10_000 }), 45_000).catch((err: unknown) => {
-      if (browserGoneError(page, err)) throw err;
-      assertPdfNotRefused(calls(), account, month);
-      throw new PendingDownloadError(`the PDF's download did not arrive: ${errorMessage(err).split("\n")[0]}`, { cause: err });
-    });
+    const saved = await downloadTo(page, tmp, () => button.click({ timeout: 10_000 }), 45_000);
     await answered(() => calls().some((c) => isCartolaPdfCall(c, account, month)) || undefined, `the PDF of ${month}`);
     // The site names every account's file `cartola-<Nº>.pdf`, so two accounts' would overwrite each other.
     const name = `santander-site-cartola-${normalizeAccountNumber(account).slice(-6)}-${month}.pdf`;
     return { kind: "saved", file: writePdf(fs.readFileSync(saved), `cartola of ${month}`, destDir, name), number };
+  } catch (err) {
+    if (browserGoneError(page, err)) throw err;
+    assertPdfNotRefused(calls(), account, month);
+    // Also when a file came: one that is no PDF, or that no call asked for, was another's, and this month's is still due.
+    throw new PendingDownloadError(`the PDF's download did not arrive: ${errorMessage(err).split("\n")[0]}`, { cause: err });
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -174,7 +180,7 @@ async function fetchSiteCartolas(page: Page, recorder: Recorder, wanted: readonl
   const lines: string[] = [];
   const failures: Failure[] = [];
   for (const { account, label, months, stopAtFirstCartola } of wanted) {
-    if (pendingDownloads.has(page)) {
+    if (pendingDownloads.has(page) || Date.now() > deadline) {
       lines.push(`${label}: ${months.length} left for the next run`);
       continue;
     }
