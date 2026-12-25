@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   applyCcFacturadoFinancingProjection,
+  isFinancingProjectionKey,
   planFinancingInterest,
   statementFacturadoInFrameForBillingMonth,
 } from "./ccFacturadoFinancingProjectionLines.js";
@@ -146,6 +147,16 @@ function monthGastos(rows: { period_month: string; gastos_mes: number }[], m: st
 }
 
 describe("ccFacturadoFinancingProjection", () => {
+  it("keys every line it makes as a projection, which the readers of bank rows leave out", () => {
+    const { lines, links } = buildScenario();
+    const given = new Set(lines.map((l) => l.purchase_key));
+    const out = applyCcFacturadoFinancingProjection(lines, links, FACTURADO, interestOf);
+    const made = out.filter((l) => !given.has(l.purchase_key));
+    expect(made.length).toBeGreaterThan(0);
+    expect(made.every((l) => isFinancingProjectionKey(l.purchase_key))).toBe(true);
+    expect([...given].some(isFinancingProjectionKey)).toBe(false);
+  });
+
   it("tags financed as total_only and financing as excluded", () => {
     const { lines, links } = buildScenario();
     const out = applyCcFacturadoFinancingProjection(lines, links, FACTURADO, interestOf);

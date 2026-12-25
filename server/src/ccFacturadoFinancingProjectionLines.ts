@@ -20,7 +20,12 @@ import { splitPrincipalIntoCuotaAmounts } from "./cards/cuotaSplit.js";
 import type { CcCuotaSplit } from "./ccIssuers.js";
 import type { ExpenseLineProjected, ExpenseLineRefundLinked } from "./expenseLineTypes.js";
 
+const PROJECTION_KEY_PREFIX = "financing-proj";
 
+/** Whether a line's key is a projected cuota's (or the rest's) of a financed facturación: no bank row and no flow carries it. */
+export function isFinancingProjectionKey(purchaseKey: string): boolean {
+  return purchaseKey.startsWith(PROJECTION_KEY_PREFIX);
+}
 
 /**
  * Facturado-financing projection.
@@ -420,7 +425,7 @@ export function applyCcFacturadoFinancingProjection(
                 : src.amount_usd_at_expense * ((carryRest + amortRest) / src.amount_clp),
             gastos_scope: "split_only",
             category_statement_line_id: srcCategoryAnchorId,
-            purchase_key: `financing-proj-rest:${link.id}:${src.purchase_key}`,
+            purchase_key: `${PROJECTION_KEY_PREFIX}-rest:${link.id}:${src.purchase_key}`,
             expense_deposit_links: [
               { ...mortgageLink, payment_clp: carryRest + amortRest, carrying_clp: carryRest, amortization_clp: amortRest },
             ],
@@ -444,7 +449,7 @@ export function applyCcFacturadoFinancingProjection(
               installmentTotal: src.amount_clp,
               merchant: src.merchant,
               merchantKey: src.merchant_key,
-              purchaseKey: `financing-proj:${link.id}:${src.purchase_key}:${m}`,
+              purchaseKey: `${PROJECTION_KEY_PREFIX}:${link.id}:${src.purchase_key}:${m}`,
               expenseDepositLinks: [
                 {
                   ...mortgageLink,
@@ -477,7 +482,7 @@ export function applyCcFacturadoFinancingProjection(
           ...restMoney,
           gastos_scope: "split_only",
           category_statement_line_id: srcCategoryAnchorId,
-          purchase_key: `financing-proj-rest:${link.id}:${src.purchase_key}`,
+          purchase_key: `${PROJECTION_KEY_PREFIX}-rest:${link.id}:${src.purchase_key}`,
         });
       }
       const slices = splitEvenlyInCoins(financed, n, frame);
@@ -496,7 +501,7 @@ export function applyCcFacturadoFinancingProjection(
             installmentTotal: srcAmount,
             merchant: src.merchant,
             merchantKey: src.merchant_key,
-            purchaseKey: `financing-proj:${link.id}:${src.purchase_key}:${m}`,
+            purchaseKey: `${PROJECTION_KEY_PREFIX}:${link.id}:${src.purchase_key}:${m}`,
           })
         );
       });
@@ -522,7 +527,7 @@ export function applyCcFacturadoFinancingProjection(
             installmentTotal: null,
             merchant: anchor.merchant,
             merchantKey: anchor.merchant_key,
-            purchaseKey: `financing-proj-gap:${link.id}:${m}`,
+            purchaseKey: `${PROJECTION_KEY_PREFIX}-gap:${link.id}:${m}`,
           })
         );
       });

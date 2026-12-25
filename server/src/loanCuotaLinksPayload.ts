@@ -14,6 +14,7 @@ import { accountProfile } from "./accountProfile.js";
 import { db } from "./db.js";
 import { deptoPropertyIdOfAccount } from "./accountRoles.js";
 import { normalizeCcExpenseMerchantKey } from "./ccExpenseCategories.js";
+import { isFinancingProjectionKey } from "./ccFacturadoFinancingProjectionLines.js";
 import { DEPTO_PAYMENT_CURRENCY } from "./deptoDividendosLedger.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import type { FlowCcExpenseLineRow } from "./expenseLineTypes.js";
@@ -48,6 +49,7 @@ export function bankLines(): FlowCcExpenseLineRow[] {
   const seen = new Set<string>();
   return cachedFlowsExpenseLines().filter((l) => {
     if ((l.source !== "cc" && l.source !== "checking") || !(l.amount_clp > 0)) return false;
+    if (isFinancingProjectionKey(l.purchase_key)) return false;
     // A line in another currency carries converted pesos, which no cuota's bank movement equals.
     if (l.amount != null && !isHomeCurrency(l.amount.currency)) return false;
     const id = `${l.source}:${l.statement_line_id}`;
