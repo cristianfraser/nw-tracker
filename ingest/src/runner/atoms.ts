@@ -360,9 +360,10 @@ export const ATOMS = {
   /**
    * The bank's «cuotas sin interés en todo» page, read in a real Chrome window of its own profile
    * (docs/history/santander-promos-calendar-plan.md). A failure is logged, never badged: the calendar is the surface.
+   * The page needs no sign-in, but its promotions are of the bank's cards: it follows the bank's switch.
    * Its label is the contracts' (the server finds the last read of the page by it).
    */
-  santanderPromos: defineAtom({ id: "santander-promos", script: "fetch:santander-promos", resource: "portal:santander-promos", timeoutMs: PORTAL_STEP_TIMEOUT_MS, failure: "log" }, runDry(HOURLY, SANTANDER_PROMOS_STEP_LABEL)),
+  santanderPromos: defineAtom({ id: "santander-promos", script: "fetch:santander-promos", source: "santander", resource: "portal:santander-promos", timeoutMs: PORTAL_STEP_TIMEOUT_MS, failure: "log" }, runDry(HOURLY, SANTANDER_PROMOS_STEP_LABEL)),
   /** The holiday calendars: the libraries read at most weekly, feriados.cl checked monthly (docs/holiday-calendars-plan.md). */
   holidayCalendars: defineAtom({ id: "holiday-calendars", script: "fetch:holiday-calendars", resource: "server" }, runDry(DAILY, "Holiday calendars")),
   /** The exchanges' sessions, read at most weekly, after the holidays the server holds the NYSE's closed days to (`holidays/sessionsMain.ts`). */

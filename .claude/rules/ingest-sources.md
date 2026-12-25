@@ -612,7 +612,7 @@ paths:
   shown as «not set up yet».
 - **A source's switch covers its site's sign-in only; everything mailed follows the mail switch**, whatever the source's
   own says. So a step that signs in declares its source on its atom (`Atom.source`), or it runs and fails for someone
-  who switched the source off, and a mail step declares none.
+  who switched the source off, and a mail step declares none. The bank's public promotions page declares it too.
 - **A mail step never calls `loadBankConfig`**, which demands what only the sign-in needs (the login name) and would fail
   the step on an installation that reads the mail and never signs in. It reads the one value it needs
   (`mailDocumentRut`, `metlifeReceiptCardLast4`), and only once a document that needs it has arrived.

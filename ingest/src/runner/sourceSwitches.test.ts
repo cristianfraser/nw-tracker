@@ -41,7 +41,7 @@ function switchOff(...sources: SourceId[]): void {
 
 /** The scripts that need each source's own sign-in. What a source mails (MetLife's receipts) is the mail switch's. */
 const SCRIPTS_OF: Partial<Record<SourceId, string[]>> = {
-  santander: ["fetch:santander", "import:santander-movements", "import:checking-usd-movements", "import:santander-statements"],
+  santander: ["fetch:santander", "import:santander-movements", "import:checking-usd-movements", "import:santander-statements", "fetch:santander-promos"],
   lider: ["fetch:lider-bci", "import:lider-movements"],
   fintual: ["import:fintual-positions", "import:fintual-wallet", "fetch:fintual-catalog"],
   racional: ["fetch:racional", "import:racional-movements"],
@@ -63,7 +63,7 @@ describe("a source switched off in cfraser/setup.json", () => {
     for (const atom of ALL_ATOMS) if (atom.source) (found[atom.source] ??= []).push(atom.script);
     for (const scripts of Object.values(found)) scripts.sort();
     expect(found).toEqual(declared);
-    expect(ALL_ATOMS.filter((a) => a.resource.startsWith("portal:") && !a.source).map((a) => a.id)).toEqual(["santander-promos"]);
+    expect(ALL_ATOMS.filter((a) => a.resource.startsWith("portal:") && !a.source).map((a) => a.id)).toEqual([]);
   });
 
   it("skips the step with its reason and records no step: a skip never passes for a run", async () => {
@@ -102,7 +102,8 @@ describe("a source switched off in cfraser/setup.json", () => {
     const units: IngestRunUnit[] = [];
     const recorded: LiderFetchOutcome[] = [];
     const result = await runSourcesPoll(off.x, { ...FULL, units, recordLiderFetch: (o) => void recorded.push(o) });
-    const mine = SCRIPTS_OF[source]!;
+    // The promotions page is the regular poll's alone.
+    const mine = SCRIPTS_OF[source]!.filter((s) => s !== "fetch:santander-promos");
     expect([...scriptsRun(all.calls)].filter((s) => !scriptsRun(off.calls).has(s)).sort()).toEqual([...mine].sort());
     expect(off.x.steps.every((s) => s.ok)).toBe(true);
     const skips = units.flatMap((u) => u.skipped ?? []).filter((k) => k.reason === `${source} is switched off (npm run setup)`);
@@ -116,11 +117,12 @@ describe("a source switched off in cfraser/setup.json", () => {
     switchOff("santander", "lider");
     const { x, calls, notes } = fakeRunner();
     const recorded: LiderFetchOutcome[] = [];
-    const result = await runSourcesPoll(x, { ...REGULAR, recordLiderFetch: (o) => void recorded.push(o) });
+    const result = await runSourcesPoll(x, { ...REGULAR, santanderPromosFetch: { reason: "asked" }, recordLiderFetch: (o) => void recorded.push(o) });
     expect(result).toMatchObject({ santander: null, lider: null });
     expect(recorded).toEqual([]);
     expect([...scriptsRun(calls)].filter((s) => /santander|lider/.test(s))).toEqual([]);
     expect(notes).toContain("=== Santander balance poll (skipped — santander is switched off (npm run setup))");
+    expect(notes).toContain("=== Santander promotions (skipped — santander is switched off (npm run setup))");
     expect(notes).toContain("=== fetch Lider BCI (hourly) (skipped — lider is switched off (npm run setup))");
     expect(notes).toContain("=== Lider BCI movements (hourly) (skipped — no Lider BCI listing was read this hour)");
   });
