@@ -73,6 +73,7 @@ class FakeBank {
       blur: async () => undefined,
       fill: async (value: string) => void this.fields.set(String(key), value),
       inputValue: async () => this.fields.get(String(key)) ?? "",
+      allInnerTexts: async (): Promise<string[]> => [(inFrame ? this.frameText : this.pageText).join("\n")],
       innerText: async () =>
         key instanceof RegExp ? ((inFrame ? this.frameText : this.pageText).find((t) => key.test(t)) ?? "") : (inFrame ? this.frameText : this.pageText).join("\n"),
     };
