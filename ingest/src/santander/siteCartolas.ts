@@ -141,13 +141,13 @@ async function failureOf(page: Page, err: unknown, label: string, month: string 
 }
 
 /**
- * The step's failure: one line, what failed first (the run report cuts it), by reason. Its class is
- * transient only when every failure's was (`mergeStepFailureClass`).
+ * The step's failure: one line, by reason, the reason before its months (the run report cuts the line's
+ * end). Its class is transient only when every failure's was (`mergeStepFailureClass`).
  */
 function stepError(failures: readonly Failure[], summary: string): Error {
   const byReason = new Map<string, Failure[]>();
   for (const f of failures) byReason.set(f.reason, [...(byReason.get(f.reason) ?? []), f]);
-  const failed = [...byReason].map(([reason, group]) => `${group.map((f) => (f.month ? `${f.label} ${f.month}` : f.label)).join(", ")} (${reason})`);
+  const failed = [...byReason].map(([reason, group]) => `${reason}: ${group.map((f) => (f.month ? `${f.label} ${f.month}` : f.label)).join(", ")}`);
   const message = `failed: ${failed.join("; ")} — ${summary}`;
   const failureClass = failures.map((f) => f.failureClass).reduce<StepFailureClassReport | undefined>(mergeStepFailureClass, undefined);
   return failureClass === undefined || failureClass === "unclassified" ? new Error(message) : new ClassifiedStepError(failureClass, message);

@@ -74,6 +74,8 @@ type Bank = {
   cartolas: Record<string, Record<string, { number: string; held: boolean }>>;
   /** `<contract> <month>`: how that month fails — the gateway reaches nothing, an answer of another shape, a PDF refused or never arriving. */
   fails?: Record<string, "unreachable" | "malformed" | "pdf-refused" | "pdf-lost">;
+  /** An account whose slide the carousel cannot be turned to. */
+  stuck?: string;
 };
 
 /** The Cartolas view as the steps drive it: its carousel, calendar and download button, answering like the bank. */
@@ -121,7 +123,11 @@ function fakeSite(bank: Bank) {
     locator: (selector: string) => {
       if (selector === SELECTOR.swiperSlide) return node({ allInnerTexts: async () => bank.products.map((p) => p.slide) });
       if (selector === SELECTOR.swiperActiveSlide) return node({ innerText: async () => product().slide });
-      if (selector === SELECTOR.swiperBullet) return node({ nth: (i: number) => node({ click: async () => { slide = i; show(); } }) });
+      if (selector === SELECTOR.swiperBullet) return node({ nth: (i: number) => node({ click: async () => {
+        if (bank.products[i]!.contract === bank.stuck) throw new Error("click: the bullet is covered");
+        slide = i;
+        show();
+      } }) });
       const label = /aria-label="(.+)"/.exec(selector)?.[1];
       if (label === undefined) return node({ click: async () => undefined });
       if (/^\d{4}$/.test(label)) {
@@ -241,7 +247,7 @@ describe("a month or account that fails", () => {
   it("keeps what the others answered, fails by name and asks the failed one again", async () => {
     const failed = await run(fakeSite(bank({ [`${PESOS.contract} 2019-12`]: "unreachable", [`${PESOS.contract} 2019-11`]: "pdf-refused" })));
     expect(failed.failureClass).toEqual({ class: "transient", kind: "timeout" });
-    expect(failed.detail).toMatch(/^failed: ·0011 2019-12 \(.*temporary failure at the bank.*; ·0011 2019-11 \(/);
+    expect(failed.detail).toMatch(/^failed: ultCartolaHistorica: temporary failure at the bank.*: ·0011 2019-12; .*: ·0011 2019-11 — /);
     expect(failed.detail).toContain("·0011: 1 saved (2020-01), 0 the bank does not have, 2 failed; ·0022: 1 saved (2020-01)");
     expect(fs.readdirSync(path.join(dir, "inbox"))).toHaveLength(2);
 
@@ -249,10 +255,17 @@ describe("a month or account that fails", () => {
     expect((await run(again)).detail).toBe("·0011: 2 saved (2019-12, 2019-11), 0 the bank does not have");
   });
 
+  it("goes on to the next account when one cannot be shown", async () => {
+    const failed = await run(fakeSite({ ...bank({}), products: [USD, PESOS], stuck: PESOS.contract }), {
+      accounts: [...gaps().accounts],
+    });
+    expect(failed.detail).toContain("failed: click: the bullet is covered: ·0011 — ·0022: 1 saved (2020-01)");
+  });
+
   it("is unclassified when any failure is", async () => {
     const failed = await run(fakeSite(bank({ [`${PESOS.contract} 2020-01`]: "unreachable", [`${USD.contract} 2020-01`]: "malformed" })));
     expect(failed.failureClass).toBeNull();
-    expect(failed.detail).toContain("·0022 2020-01 (");
+    expect(failed.detail).toContain(": ·0022 2020-01");
   });
 
   it("asks for no other file once a download may still arrive, in this step or the next", async () => {
