@@ -2059,7 +2059,8 @@
             "interest": "Interest (if stated)",
             "charge": "Charge (if stated)"
           },
-          "splitIncomplete": "Enter the capital, the interest and the charge, or none of them.",
+          "balanceMissing": "Enter the balance the lender states after the prepayment.",
+          "splitIncomplete": "Enter the capital, the interest and the charge together.",
           "refuseAll": "None of these",
           "save": "Save",
           "useSimulation": "Split it as simulated",

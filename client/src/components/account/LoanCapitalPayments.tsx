@@ -3,13 +3,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@crfrsr/ui";
 import { api } from "../../api";
-import { formatMoney, parseNumberInput } from "../../format";
+import { formatMoney } from "../../format";
 import type { LoanCapitalDebitDto, LoanCapitalPaymentName, LoanCapitalPaymentsDto } from "../../types";
 import styles from "./LoanBankPayments.module.css";
-
-/** What the lender states after a prepayment: its balance and, when it says so, how the payment split. */
-const SPLIT = ["capital", "interest", "charge"] as const;
-type Figure = "balance" | (typeof SPLIT)[number];
+import { PREPAYMENT_SPLIT, prepaymentSettlement, type PrepaymentFigure } from "./prepaymentSettlement";
 
 /**
  * A loan's down payment and prepayments at the bank (server `loanCapitalPayments.ts`): what the
@@ -18,7 +15,7 @@ type Figure = "balance" | (typeof SPLIT)[number];
  */
 export function LoanCapitalPayments({ accountId, capital, onDone }: { accountId: number; capital: LoanCapitalPaymentsDto; onDone: () => void }) {
   const { t } = useTranslation();
-  const [figures, setFigures] = useState<Record<string, Partial<Record<Figure, string>>>>({});
+  const [figures, setFigures] = useState<Record<string, Partial<Record<PrepaymentFigure, string>>>>({});
   const [error, setError] = useState<string | null>(null);
   const write = useMutation({
     mutationFn: (send: () => Promise<{ ok: boolean }>) => send(),
@@ -48,22 +45,13 @@ export function LoanCapitalPayments({ accountId, capital, onDone }: { accountId:
     </>
   );
   const save = (key: string, balanceOnFile: boolean) => {
-    const typed = figures[key] ?? {};
-    const read = (f: Figure): number | null => {
-      const parsed = parseNumberInput(typed[f] ?? "");
-      if (!parsed.ok) throw new Error(parsed.message);
-      return parsed.value;
-    };
-    try {
-      const [balance, capitalPaid, interest, charge] = [read("balance"), ...SPLIT.map(read)];
-      const stated = [capitalPaid, interest, charge].filter((v) => v != null).length;
-      if (stated > 0 && (capitalPaid == null || interest == null || charge == null)) throw new Error(t("accountDetail.depto.bank.capital.splitIncomplete"));
-      const split = capitalPaid != null && interest != null && charge != null ? { capital_pay: capitalPaid, interest_pay: interest, charge_pay: charge } : null;
-      if (balanceOnFile ? split == null : balance == null) return;
-      write.mutate(() => api.settleLoanPrepayment(accountId, { purchase_key: key, balance_after_loan: balance, split }));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+    const settlement = prepaymentSettlement(figures[key] ?? {}, balanceOnFile);
+    if (settlement.ok) {
+      write.mutate(() => api.settleLoanPrepayment(accountId, { purchase_key: key, ...settlement.body }));
+      return;
     }
+    if ("message" in settlement) setError(settlement.message);
+    else setError(t(settlement.missing === "split" ? "accountDetail.depto.bank.capital.splitIncomplete" : "accountDetail.depto.bank.capital.balanceMissing"));
   };
 
   return (
@@ -126,7 +114,7 @@ export function LoanCapitalPayments({ accountId, capital, onDone }: { accountId:
             {capital.waiting.map(({ debit, balance_on_file, split_ready }) => (
               <li key={debit.purchase_key} className={styles.row}>
                 {debitCells(debit)}
-                {(balance_on_file ? SPLIT : (["balance", ...SPLIT] as const)).map((f) => (
+                {(balance_on_file ? PREPAYMENT_SPLIT : (["balance", ...PREPAYMENT_SPLIT] as const)).map((f) => (
                   <input
                     key={f}
                     type="text"

@@ -6361,7 +6361,8 @@
             "interest": { "en": "Interest (if stated)", "es": "Interés (si lo indica)" },
             "charge": { "en": "Charge (if stated)", "es": "Comisión (si la indica)" }
           },
-          "splitIncomplete": { "en": "Enter the capital, the interest and the charge, or none of them.", "es": "Ingresa el capital, el interés y la comisión, o ninguno." },
+          "balanceMissing": { "en": "Enter the balance the lender states after the prepayment.", "es": "Ingresa el saldo que el banco indica después del prepago." },
+          "splitIncomplete": { "en": "Enter the capital, the interest and the charge together.", "es": "Ingresa juntos el capital, el interés y la comisión." },
           "refuseAll": { "en": "None of these", "es": "Ninguno de estos" },
           "save": { "en": "Save", "es": "Guardar" },
           "useSimulation": { "en": "Split it as simulated", "es": "Desglosar según la simulación" },

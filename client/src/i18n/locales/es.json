@@ -2059,7 +2059,8 @@
             "interest": "Interés (si lo indica)",
             "charge": "Comisión (si la indica)"
           },
-          "splitIncomplete": "Ingresa el capital, el interés y la comisión, o ninguno.",
+          "balanceMissing": "Ingresa el saldo que el banco indica después del prepago.",
+          "splitIncomplete": "Ingresa juntos el capital, el interés y la comisión.",
           "refuseAll": "Ninguno de estos",
           "save": "Guardar",
           "useSimulation": "Desglosar según la simulación",
