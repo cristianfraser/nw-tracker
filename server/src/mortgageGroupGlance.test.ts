@@ -39,6 +39,27 @@ function paymentRow(overrides: Partial<DeptoDividendosPaymentRow>): DeptoDividen
   };
 }
 
+describe("mortgage group glance with no loan", () => {
+  it("says there is none, and whether a lender's documents wait for it", async (ctx) => {
+    if (propertyLoanPairs().length > 0) ctx.skip();
+    db.exec("BEGIN");
+    try {
+      db.prepare(`DELETE FROM mortgage_payment_receipts`).run();
+      db.prepare(`DELETE FROM mortgage_prepayment_simulations`).run();
+      db.prepare(`DELETE FROM mortgage_lender_readings`).run();
+      expect((await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))?.no_loan).toEqual({ documents_waiting: false });
+      db.prepare(
+        `INSERT INTO mortgage_lender_readings (lender, credit_number, read_at, payload_json, waiting_reason)
+         VALUES ('vitest-lender', 'VITEST-NL-1', ?, '{}', 'vitest')`
+      ).run(`${chileCalendarTodayYmd()}T10:00:00-03:00`);
+      expect((await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))?.no_loan).toEqual({ documents_waiting: true });
+    } finally {
+      db.exec("ROLLBACK");
+      clearAggregationCache();
+    }
+  });
+});
+
 describe("mortgage group glance", () => {
   const props: number[] = [];
   const loans: number[] = [];
@@ -122,6 +143,7 @@ describe("mortgage group glance", () => {
     const g = await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, unit);
     if (g == null) throw new Error("no glance");
     expect(g.unit).toBe(unit);
+    expect(g.no_loan).toBeNull();
     expect(g.loans.map((l) => l.account_id)).toEqual(loans);
 
     let balance = 0;

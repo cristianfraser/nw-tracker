@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Navigate, useLocation } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { cn } from "../cn";
 import { useTranslation } from "../i18n";
 import { useDisplayPreferences } from "../context/DisplayPreferencesContext";
@@ -31,7 +31,8 @@ const BLANK = "\u00a0";
  * mortgage page's, summed in the display unit; the loan list keeps each loan's own currency beside
  * it and links to its page, where the payoff projection lives; then every loan's payments as one
  * list, the loan page's list merged by the server. The page only picks and formats;
- * while the payload is pending the frames render blank and dimmed.
+ * while the payload is pending the frames render blank and dimmed. With no loan at all (the server's
+ * `no_loan`) it says so and links to the form that creates one.
  */
 export function MortgageGroupPage() {
   const { pathname } = useLocation();
@@ -56,6 +57,15 @@ export function MortgageGroupPage() {
     );
   }
 
+  if (glance?.no_loan) {
+    return (
+      <main>
+        <PageTitleRow title={title} loading={loading} />
+        <NoLoan documentsWaiting={glance.no_loan.documents_waiting} />
+      </main>
+    );
+  }
+
   return (
     <main>
       <MortgageGroupHeader title={title} glance={glance} loading={loading} />
@@ -75,6 +85,20 @@ export function MortgageGroupPage() {
         {node ? <PaymentsTile slug={node.slug} glance={glance} loading={loading} /> : null}
       </div>
     </main>
+  );
+}
+
+/** No mortgage in the app: what is missing, whether documents wait for it, and where it is created. */
+function NoLoan({ documentsWaiting }: { documentsWaiting: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <PageGridTile id="mortgage-no-loan" className={styles.noLoan}>
+      <p>{t("liabilities.mortgageGroup.noLoan")}</p>
+      {documentsWaiting ? <p>{t("liabilities.mortgageGroup.noLoanDocumentsWaiting")}</p> : null}
+      <p>
+        <Link to="/panel/accounts">{t("liabilities.mortgageGroup.createLoan")}</Link>
+      </p>
+    </PageGridTile>
   );
 }
 

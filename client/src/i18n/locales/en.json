@@ -555,6 +555,9 @@
   },
   "liabilities": {
     "mortgageGroup": {
+      "noLoan": "There is no mortgage in the app yet.",
+      "noLoanDocumentsWaiting": "A lender's documents are on file, waiting for their loan. Once the property and its loan exist, the documents fill in what they state.",
+      "createLoan": "Create the property and its loan",
       "paymentsMixedCurrencies": "The loans are in different currencies, so their payments are not one list: each loan's page has its own.",
       "loanCount": "{{count}} loans",
       "nextPayment": "next payment",

@@ -38,11 +38,14 @@ export const NO_LOAN_ON_FILE =
   "Documents of a mortgage are on file, and no loan in the app is it. They are kept. " +
   "In Control panel > Accounts > «New property», create the property and its loan: the documents then fill in what they state.";
 
-export function settleMortgageLenderConditions(todayYmd: string = chileCalendarTodayYmd()): void {
+type WaitingCredit = { lender: string; credit_number: string; reason: string };
+
+/** The credits whose documents wait for a loan, by condition key, each with why. */
+function waitingCredits(todayYmd: string): Map<string, WaitingCredit> {
   const waiting = db
     .prepare(`SELECT lender, credit_number, waiting_reason AS reason FROM mortgage_lender_readings ORDER BY read_at, id`)
-    .all() as { lender: string; credit_number: string; reason: string }[];
-  const byCredit = new Map<string, { lender: string; credit_number: string; reason: string }>();
+    .all() as WaitingCredit[];
+  const byCredit = new Map<string, WaitingCredit>();
   // A loan by hand that no reading has named yet takes the receipts and simulations as they are.
   if (propertyLoanPairsWithLoan().length === 0) {
     const mailed = db
@@ -57,6 +60,16 @@ export function settleMortgageLenderConditions(todayYmd: string = chileCalendarT
   }
   // The newest reading's reason is the one that holds.
   for (const w of waiting) byCredit.set(mortgageLenderWaitingConditionKey(w.lender, w.credit_number), w);
+  return byCredit;
+}
+
+/** Whether a lender's documents wait for a loan the app does not have: what the open conditions report, read from the documents. */
+export function mortgageDocumentsWaiting(todayYmd: string): boolean {
+  return waitingCredits(todayYmd).size > 0;
+}
+
+export function settleMortgageLenderConditions(todayYmd: string = chileCalendarTodayYmd()): void {
+  const byCredit = waitingCredits(todayYmd);
   for (const [key, c] of byCredit) raiseConditionOnce(key, `Mortgage documents waiting for their loan: ${c.lender}`, c.reason);
   for (const key of openAppMessageKeys(KEY_PREFIX)) if (!byCredit.has(key)) resolveAppMessages(key);
 }
