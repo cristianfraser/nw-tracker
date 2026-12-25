@@ -2049,12 +2049,21 @@
         "missingOptional": "No están, y no son necesarios: {{fields}}.",
         "stop": {
           "unexplained": "No están registradas todas las cuotas de la institución: entre {{from}} y {{to}} la deuda se movió {{amount}} más de lo que explican las cuotas y los prepagos confirmados. Si falta un prepago, confirma abajo su movimiento bancario o agrégalo aquí.",
+          "capital": "Entre {{from}} y {{to}} la deuda bajó {{amount}} más de lo que explican las cuotas. El prepago del {{payment}} ({{paid}}) puede ser todo eso, pero ningún documento de la institución lo dice. Si en esos días falta un prepago menor, agrégalo aquí primero.",
           "prepayment": "Las cuotas de la institución llegan hasta el prepago del {{payment}}: ingresa el saldo que la institución indica después de él.",
           "order": "El prepago del {{payment}} se pagó el mismo día que una cuota, y su saldo calza antes y después de ella: ingresa, junto al saldo, el desglose del prepago.",
           "grace": "El crédito tuvo meses de gracia. Ingresa cuánto se debía al terminar, antes de la primera cuota.",
           "graceAmount": "El crédito tuvo meses de gracia. Ingresa cuánto se debía al terminar, antes de la primera cuota: {{amount}} si no falta ningún prepago.",
           "missing_cuotas": "Los documentos de la institución se saltan una cuota entre {{from}} y {{to}}, así que las siguientes esperan.",
           "differs": "Las cifras de la institución no coinciden con las registradas entre {{from}} y {{to}}, así que las cuotas siguientes esperan: {{detail}}"
+        },
+        "proposal": {
+          "writes": "Con esa cifra se registran los pagos hasta el {{until}} ({{n}} en total), y después del último se deben {{balance}}.",
+          "confirmedBefore": "Antes confirmaste {{amount}} para este prepago, y los saldos de la institución ya no dan esa cifra.",
+          "confirm": "Sí, abonó {{amount}} a la deuda",
+          "other": "Ingresar otra cifra",
+          "figure": "Cuánto abonó a la deuda ({{currency}})",
+          "figureRequired": "Ingresa cuánto abonó el prepago a la deuda."
         },
         "editTitle": "Completar los datos del crédito",
         "ratePercent": "tasa anual (%)",

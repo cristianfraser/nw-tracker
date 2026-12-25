@@ -8,7 +8,7 @@ import { cn } from "../../cn";
 import { formatMoney, formatNumberInput, parseNumberInputOrThrow } from "../../format";
 import { queryKeys } from "../../queries/keys";
 import { invalidateResources, resources } from "../../queries/resources";
-import type { LoanFillStopDto, MortgageCompletenessEntryDto } from "../../types";
+import type { LoanCapitalProposalDto, LoanFillStopDto, MortgageCompletenessEntryDto } from "../../types";
 import { useFormCheck } from "../ui/formCheck";
 import panel from "../panel/PanelForm.module.css";
 import styles from "./LoanBankPayments.module.css";
@@ -46,6 +46,7 @@ export function LoanData({ accountId, payCurrency }: { accountId: number; payCur
   return (
     <div className={styles.stack}>
       {entry.stop ? <StopText stop={entry.stop} /> : null}
+      {entry.stop?.proposal ? <CapitalProposal key={`${entry.stop.proposal.id}:${entry.stop.proposal.capital.value}`} accountId={accountId} proposal={entry.stop.proposal} onDone={done} /> : null}
       {entry.missing_required.length > 0 ? (
         <p>{t("accountDetail.depto.loanData.missing", { fields: mortgageFieldNames(t, entry.missing_required) })}</p>
       ) : entry.stop ? null : (
@@ -79,8 +80,72 @@ function StopText({ stop }: { stop: LoanFillStopDto }) {
         payment: stop.payment_on ?? "",
         amount: stop.amount == null ? "" : formatMoney({ value: stop.amount, currency: stop.loan_currency }),
         detail: stop.detail ?? "",
+        paid: stop.proposal ? formatMoney(stop.proposal.amount) : "",
       })}
     </p>
+  );
+}
+
+/** What a prepayment took off the debt, worked out by the app: a yes, or the person's own figure. */
+function CapitalProposal({ accountId, proposal, onDone }: { accountId: number; proposal: LoanCapitalProposalDto; onDone: () => void }) {
+  const { t } = useTranslation();
+  const [own, setOwn] = useState<string | null>(null);
+  const answer = useMutation({
+    mutationFn: (capital: number) => api.answerLoanCapitalFigure(accountId, { id: proposal.id, proposed_loan: proposal.capital.value, capital_loan: capital }),
+    onSuccess: onDone,
+  });
+  const saveOwn = useMutation({
+    mutationFn: async () => {
+      const typed = parseNumberInputOrThrow(own ?? "");
+      if (typed == null || !(typed > 0)) throw new Error(t("accountDetail.depto.loanData.proposal.figureRequired"));
+      await answer.mutateAsync(typed);
+    },
+  });
+  const busy = answer.isPending || saveOwn.isPending;
+  const error = saveOwn.error ?? answer.error;
+  return (
+    <div className={cn(styles.block, styles.stack)}>
+      <p>
+        {t("accountDetail.depto.loanData.proposal.writes", {
+          n: proposal.writes.payments,
+          until: proposal.writes.until_on,
+          balance: formatMoney(proposal.writes.balance),
+        })}
+      </p>
+      {proposal.confirmed_before ? (
+        <p className="muted">{t("accountDetail.depto.loanData.proposal.confirmedBefore", { amount: formatMoney(proposal.confirmed_before) })}</p>
+      ) : null}
+      <div className={styles.row}>
+        <Button onClick={() => answer.mutate(proposal.capital.value)} disabled={busy}>
+          {t("accountDetail.depto.loanData.proposal.confirm", { amount: formatMoney(proposal.capital) })}
+        </Button>
+        {own == null ? (
+          <Button onClick={() => setOwn("")} disabled={busy}>
+            {t("accountDetail.depto.loanData.proposal.other")}
+          </Button>
+        ) : null}
+      </div>
+      {own == null ? null : (
+        <form
+          className={panel.form}
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveOwn.mutate();
+          }}
+        >
+          <label className={cn(panel.field, panel.fieldWide)}>
+            <span className="muted">{t("accountDetail.depto.loanData.proposal.figure", { currency: proposal.capital.currency.toUpperCase() })}</span>
+            <input type="text" inputMode="decimal" value={own} onChange={(e) => setOwn(e.target.value)} />
+          </label>
+          <div className={panel.actions}>
+            <Button type="submit" disabled={busy}>
+              {t("accountDetail.depto.loanData.save")}
+            </Button>
+          </div>
+        </form>
+      )}
+      {error ? <p className="error">{error.message}</p> : null}
+    </div>
   );
 }
 

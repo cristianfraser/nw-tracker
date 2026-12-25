@@ -16,7 +16,7 @@ import { db } from "./db.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
 import { receiveIngest } from "./ingestHandlers.js";
-import { addLoanPrepayment, answerLoanCapitalSuggestion, dropLoanPrepayment, loanCapitalPayments, settleLoanPrepayment } from "./loanCapitalPaymentsPayload.js";
+import { addLoanPrepayment, answerCapitalProposal, answerLoanCapitalSuggestion, dropLoanPrepayment, loanCapitalPayments, settleLoanPrepayment } from "./loanCapitalPaymentsPayload.js";
 import { bankLines } from "./loanCuotaLinksPayload.js";
 import { buildMortgageCompleteness, setLoanFields } from "./mortgageCompleteness.js";
 import { mortgageFillStoppedConditionKey } from "./mortgageLenderConditions.js";
@@ -104,6 +104,14 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
     applyWaitingLenderReadings();
     clearAggregationCache();
   };
+  const proposal = () => stop()?.proposal ?? null;
+  /** A person's answer to the figure proposed: a yes, or `own`. */
+  const figure = (loan: number, own: number | null = null) => {
+    const p = proposal();
+    if (!p) throw new Error("nothing is proposed");
+    answerCapitalProposal(loan, { id: p.id, proposed_loan: p.capital.value, capital_loan: own ?? p.capital.value });
+    clearAggregationCache();
+  };
   const ledger = (loan: number) => deptoLedgerForLoan(loan).map((r) => [r.cuota, r.credito_restante_uf]);
   const stop = () => buildMortgageCompleteness().entries[0]?.stop ?? null;
   const stopped = (loan: number) => {
@@ -116,7 +124,7 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
   const ONE = LENT - 60 - 100;
   const FILLED = [["pie", 2000], ["1", 1990], ["2", 1980], ["3", 1970], ["prepago 1", 1870], ["4", 1860], ["5", 1850], ["6", 1840]];
 
-  it("writes nothing while a fall of the debt is unexplained, says where and how much, and goes on once the prepayment is confirmed", () => {
+  it("writes nothing while a fall of the debt is unexplained, says where and how much, and proposes the capital of the prepayment that can be it", () => {
     send(portal(6, ONE));
     const loan = property();
     // The amount lent names the loan, and no cuota can be placed.
@@ -126,6 +134,15 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
     // The cuotas are on file, so the reader does not take the whole history again.
     expect(mortgageHistoryOnFile({ lender: "metlife" })).toEqual({ paid_through: paidOn(6) });
     confirm(loan, "1995-03-15", 101 * UF);
+    expect(ledger(loan)).toEqual([["pie", 2000]]);
+    const uf = (value: number) => ({ value, currency: "uf" });
+    expect(stop()).toMatchObject({
+      kind: "capital", from_on: "1995-01-05", to_on: paidOn(6), payment_on: "1995-03-15",
+      proposal: { paid_on: "1995-03-15", amount: { value: 101 * UF, currency: "clp" }, capital: uf(100), confirmed_before: null, writes: { payments: 7, until_on: paidOn(6), balance: uf(1840) } },
+    });
+    expect(stopped(loan)).toBe(true);
+    expect(() => answerCapitalProposal(loan, { id: proposal()?.id ?? "", proposed_loan: 99, capital_loan: 99 })).toThrow("no longer the one proposed");
+    figure(loan);
     expect(ledger(loan)).toEqual(FILLED);
     expect(stop()).toBeNull();
     expect(stopped(loan)).toBe(false);
@@ -133,6 +150,56 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
     // A balance the walk worked out is marked; the lender's one is not.
     const derived = db.prepare(`SELECT cuota FROM loan_payments WHERE loan_account_id = ? AND leg = 'loan' AND balance_derived = 0`).all(loan);
     expect(derived).toEqual([{ cuota: "6" }]);
+    // Who said the capital stays on the row.
+    expect(db.prepare(`SELECT cuota, capital_source, extra_principal_minor FROM loan_payments WHERE loan_account_id = ? AND leg = 'loan' AND capital_source IS NOT NULL`).all(loan)).toEqual([
+      { cuota: "prepago 1", capital_source: "confirmed", extra_principal_minor: null },
+    ]);
+  });
+
+  it("writes nothing silently when a smaller prepayment is forgotten beside the one confirmed", () => {
+    const loan = property();
+    // 93 of capital, and 7 more nobody listed.
+    send(portal(6, ONE));
+    confirm(loan, "1995-03-15", 101 * UF);
+    expect(ledger(loan)).toEqual([["pie", 2000]]);
+    db.exec("SAVEPOINT vitest_own");
+    figure(loan, 93);
+    expect(ledger(loan)).toEqual([["pie", 2000]]);
+    expect(stop()).toMatchObject({ kind: "unexplained", amount: 7 });
+    expect(() => addLoanPrepayment(loan, { paid_on: "1995-05-15", amount_pay: 7 * UF, split: { capital_pay: 7 * UF, interest_pay: 0, charge_pay: 0 } })).not.toThrow();
+    expect(ledger(loan).map((r) => r[1])).toEqual([2000, 1990, 1980, 1970, 1877, 1867, 1857, 1850, 1840]);
+    db.exec("ROLLBACK TO vitest_own");
+    db.exec("RELEASE vitest_own");
+    forgetRolledBackSavepoint();
+    clearAggregationCache();
+
+    expect(() => figure(loan, 80)).toThrow("does not take");
+    // Added before the yes: the figure proposed is then the right one.
+    addLoanPrepayment(loan, { paid_on: "1995-05-15", amount_pay: 7 * UF, split: { capital_pay: 7 * UF, interest_pay: 0, charge_pay: 0 } });
+    expect(proposal()?.capital.value).toBe(93);
+  });
+
+  it("writes a prepayment by itself when the lender states what was owed at the end of its day", () => {
+    const loan = property();
+    send({ ...portal(3, LENT - 30 - 100), read_at: "1995-03-15T20:00:00-03:00" });
+    confirm(loan, "1995-03-15", 101 * UF);
+    expect(ledger(loan)).toEqual(FILLED.slice(0, 5));
+    expect(waiting()).toBe(0);
+  });
+
+  it("lets a prepayment wait that the lender has not counted yet, and proposes once it has", () => {
+    const loan = property();
+    confirm(loan, "1995-03-15", 101 * UF);
+    send(portal(3, LENT - 30));
+    expect(ledger(loan)).toHaveLength(4);
+    expect(stop()).toBeNull();
+    expect(stopped(loan)).toBe(false);
+    send(portal(4, LENT - 40 - 100, [cuota(4)]));
+    expect(ledger(loan)).toHaveLength(4);
+    // A month with a stated balance on each side can still hide a second one.
+    expect(stop()).toMatchObject({ kind: "capital", from_on: paidOn(3), to_on: paidOn(4) });
+    figure(loan);
+    expect(ledger(loan)).toEqual(FILLED.slice(0, 6));
   });
 
   it("gives the same ledger whatever came first", () => {
@@ -141,12 +208,14 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
         const loan = property();
         confirm(loan, "1995-03-15", 101 * UF);
         send(portal(6, ONE));
+        figure(loan);
         return loan;
       },
       () => {
         const loan = property();
         send(portal(6, ONE));
         confirm(loan, "1995-03-15", 101 * UF);
+        figure(loan);
         return loan;
       },
       () => {
@@ -154,6 +223,7 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
         send(portal(6, ONE));
         const loan = property({ credit: { lender: "metlife", credit_number: CREDIT } });
         confirm(loan, "1995-03-15", 101 * UF);
+        figure(loan);
         return loan;
       },
     ];
@@ -187,6 +257,8 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
     const key = loanCapitalPayments(loan, bankLines()).waiting.find((w) => w.debit.date === "1995-02-15")?.debit.purchase_key ?? "";
     settleLoanPrepayment(loan, key, 1880);
     applyWaitingLenderReadings();
+    expect(proposal()).toMatchObject({ paid_on: "1995-04-15", capital: { value: 50 } });
+    figure(loan);
     expect(ledger(loan)).toEqual([
       ["pie", 2000], ["1", 1990], ["2", 1980], ["prepago 1", 1880], ["3", 1870], ["4", 1860], ["prepago 2", 1810], ["5", 1800], ["6", 1790],
     ]);
@@ -197,6 +269,7 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
     send(portal(6, LENT - 60 - 150));
     confirm(loan, "1995-02-15", 101 * UF, 100);
     confirm(loan, "1995-04-15", 51 * UF);
+    figure(loan);
     expect(ledger(loan).map((r) => r[1])).toEqual([2000, 1990, 1980, 1880, 1870, 1860, 1810, 1800, 1790]);
   });
 
@@ -204,6 +277,7 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
     const loan = property();
     send(portal(6, ONE));
     confirm(loan, paidOn(3), 101 * UF);
+    figure(loan);
     expect(ledger(loan)).toEqual(FILLED);
   });
 
@@ -224,6 +298,7 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
     expect(ledger(loan)).toEqual([["pie", 2000], ["1", 1990]]);
     expect(stop()).toMatchObject({ kind: "order", payment_on: paidOn(2) });
     settle(100 * UF);
+    figure(loan);
     expect(ledger(loan)).toEqual([
       ["pie", 2000], ["1", 1990], ["prepago 1", 1890], ["2", 1880], ["3", 1870], ["4", 1860], ["prepago 2", 1760], ["5", 1750], ["6", 1740],
     ]);

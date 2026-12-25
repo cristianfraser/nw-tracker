@@ -301,11 +301,12 @@ export type MortgageStatedLoanDto = Pick<MortgageFacts, "property" | "loan" | "d
 /**
  * Why the lender's cuotas stop short of its last one (`loanFillForward.ts`). `unexplained`: the debt moved
  * by `amount` between the two days and nothing on file says why; `prepayment`: the one of `payment_on`
- * needs the balance after it; `order`: that balance fits before and after the cuota of its day, so its split is needed; `grace`: the debt after the months of grace is not stated (`amount`: what
+ * needs the balance after it; `capital`: the app worked out what the one of `payment_on` took off the debt,
+ * and a person has to say yes to it (`proposal`); `order`: that balance fits before and after the cuota of its day, so its split is needed; `grace`: the debt after the months of grace is not stated (`amount`: what
  * it was if no prepayment is missing); `missing_cuotas`; `differs`: `detail` says how.
  */
 export interface LoanFillStopDto {
-  kind: "unexplained" | "prepayment" | "order" | "grace" | "missing_cuotas" | "differs";
+  kind: "unexplained" | "capital" | "prepayment" | "order" | "grace" | "missing_cuotas" | "differs";
   from_on: string;
   to_on: string;
   /** In the loan's currency. */
@@ -313,6 +314,23 @@ export interface LoanFillStopDto {
   loan_currency: string;
   payment_on: string | null;
   detail: string | null;
+  /** Of a `capital` stop, and only of one. */
+  proposal: LoanCapitalProposalDto | null;
+}
+
+/** What a prepayment took off the debt by the lender's balances, when no document states it. */
+export interface LoanCapitalProposalDto {
+  /** Names the prepayment in the answer (`POST …/loan-capital-figures`). */
+  id: string;
+  paid_on: string;
+  /** What was paid, without the bank's fee. */
+  amount: Money;
+  /** The figure proposed, in the loan's currency. */
+  capital: Money;
+  /** Another figure a person confirmed for it, which the balances no longer give. */
+  confirmed_before: Money | null;
+  /** What a yes writes: how many payments, up to which day, and what is owed after the last. */
+  writes: { payments: number; until_on: string; balance: Money };
 }
 
 /** A prepayment a person typed that waits for the cuotas before it. */

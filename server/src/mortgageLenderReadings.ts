@@ -32,7 +32,9 @@ import { InputError } from "./inputError.js";
 import { recordLenderFields } from "./loanFieldStatements.js";
 import { LoanFillRefused, loanFillStopText, planLoanFill, writeLoanFill } from "./loanFillForward.js";
 import { loanAccountIdForLenderOptional, loanHasLenderCredit, loanOfLenderCredit, recordLoanLenderCredit } from "./loanLenderCredits.js";
+import { waitingPrepayments } from "./loanCapitalPayments.js";
 import { LONGEST_CUOTA_GAP } from "./loanPrepaymentLedger.js";
+import { statedPrepayments } from "./loanStatedPrepayments.js";
 import { NO_LOAN_ON_FILE } from "./mortgageLenderConditions.js";
 import {
   MissingLenderRateError,
@@ -201,12 +203,20 @@ function settleCredit(credit: CreditKey): Attempt {
   const [first] = readings;
   if (!first) throw new Error(`no reading of ${lender} ${credit_number} waits`);
   const attempts = unnamedLoans(first.currencies).map((loanId) => {
+    if (waitingPrepayments(loanId).length > 0) {
+      const { closes, stop } = planLoanFill(loanId, readings);
+      return { loanId, attempt: closes ? "walk" as const : { reason: stop ? loanFillStopText(stop) : "its payments do not reach the lender's last reading" } };
+    }
     const attempt = rolledBack(() => applyAll(loanId, readings));
     forgetRolledBackSavepoint();
     return { loanId, attempt };
   });
-  const fitting = attempts.filter((a) => "details" in a.attempt);
+  const fitting = attempts.filter((a) => a.attempt === "walk" || "details" in a.attempt);
   const [only] = fitting;
+  if (only?.attempt === "walk" && fitting.length === 1) {
+    recordLoanLenderCredit(only.loanId, lender, credit_number);
+    return settleKnownLoan(only.loanId, credit);
+  }
   if (only && fitting.length === 1) {
     const applied = applyAll(only.loanId, readings);
     if (!("details" in applied)) throw new Error(`loan ${only.loanId} took the lender's readings once and not again: ${applied.reason}`);
@@ -220,7 +230,7 @@ function settleCredit(credit: CreditKey): Attempt {
     recordLoanLenderCredit(byAmount, lender, credit_number);
     return settleKnownLoan(byAmount, credit);
   }
-  const tried = attempts.flatMap((a) => ("reason" in a.attempt ? [{ loanId: a.loanId, reason: a.attempt.reason }] : []));
+  const tried = attempts.flatMap((a) => (a.attempt !== "walk" && "reason" in a.attempt ? [{ loanId: a.loanId, reason: a.attempt.reason }] : []));
   return sayWhy(credit, waitingReason(readings, tried, fitting.length > 1));
 }
 
@@ -264,7 +274,9 @@ function applyReading(kind: ReadingKind, payload: MortgageLenderStatementPayload
   return db.transaction((): MortgageLenderStatementApplyDetails => {
     const loanId = loanOfLenderCredit(lender, credit_number);
     let direct: MortgageLenderStatementApplyDetails | null = null;
-    if (loanId != null && waitingLenderReadings(lender, credit_number).length === 0) {
+    // A prepayment that waits is placed by the walk, which asks a person where no document proves its capital.
+    const pending = loanId != null && (waitingPrepayments(loanId).length > 0 || statedPrepayments(loanId).length > 0);
+    if (loanId != null && !pending && waitingLenderReadings(lender, credit_number).length === 0) {
       // What it states against the ledger is a conflict, as it always was: nothing waits to explain it.
       direct = applyLenderStatementToLoan(reading.payload, loanId, reading.currencies);
       recordFields(loanId, lender, [reading]);

@@ -4,12 +4,12 @@
  * link taken back. Part of the bank-payments block (`loanCuotaLinksPayload.ts`).
  */
 import type { LoanCapitalAnswer, LoanCapitalDebitDto, LoanCapitalPaymentName, LoanCapitalPaymentsDto } from "nw-tracker-contracts/dto";
-import type { LoanPrepaymentBody } from "nw-tracker-contracts/requests/mortgage";
+import type { LoanCapitalFigureBody, LoanPrepaymentBody } from "nw-tracker-contracts/requests/mortgage";
 import { accountProfile } from "./accountProfile.js";
 import { deptoPropertyIdOfAccount } from "./accountRoles.js";
 import { DEPOSITS_CC_EXPENSE_SLUG, getCcExpenseCategoryBySlug } from "./ccExpenseCategories.js";
 import { db } from "./db.js";
-import { DEPTO_PAYMENT_CURRENCY, isDeptoPieCuota } from "./deptoDividendosLedger.js";
+import { DEPTO_PAYMENT_CURRENCY, isDeptoPieCuota, loanToPaymentRate } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { currencySmallestCoin } from "./displayUnits.js";
 import { requestExpenseLinkSync } from "./expenseLinkSync.js";
@@ -30,10 +30,10 @@ import {
   type CapitalDebit,
   type PrepaymentSimulation,
 } from "./loanCapitalPayments.js";
-import { dropStatedPrepayment, keepStatedPrepayment, statedPrepayments } from "./loanStatedPrepayments.js";
-import { applyWaitingLenderReadings, loanWaitsForItsReadings } from "./mortgageLenderReadings.js";
+import { dropStatedPrepayment, keepStatedPrepayment, stateCapitalOf, statedPrepayments, type PersonsCapital, type StatedPrepayment } from "./loanStatedPrepayments.js";
+import { applyWaitingLenderReadings, loanFillStop, loanWaitsForItsReadings } from "./mortgageLenderReadings.js";
 import { requireLoanCoins } from "./mortgagePaymentCompute.js";
-import { feeOfSplit, prepagoNumber, removePrepaymentRow, settleFromBalance, settleFromSimulation, simulationSplitReady, stateSplit, unsplitPrepayments, type StatedSplit } from "./loanPrepaymentLedger.js";
+import { LEAST_CAPITAL_SHARE, feeOfSplit, prepagoNumber, removePrepaymentRow, settleFromBalance, settleFromSimulation, simulationSplitReady, stateSplit, unsplitPrepayments, type StatedSplit } from "./loanPrepaymentLedger.js";
 import { setLoanCuotaLink } from "./loanCuotaLinks.js";
 
 const pesos = (value: number) => ({ value, currency: DEPTO_PAYMENT_CURRENCY });
@@ -174,7 +174,39 @@ function keepFiguresOfDebit(loanAccountId: number, debit: CapitalDebit, balanceA
   requireLoanCoins({ balance_after_loan: balanceAfter }, opening.loan_currency);
   const fee = split ? feeOfSplit(debit, split) : knownFeeOf(debit);
   keepStatedPrepayment(loanAccountId, {
-    flowId: debit.flowId, paidOn: debit.occurredOn, amount: debit.amount - fee, paymentCurrency: opening.payment_currency, split, loanCurrency: opening.loan_currency, balanceAfter,
+    flowId: debit.flowId, paidOn: debit.occurredOn, amount: debit.amount - fee, paymentCurrency: opening.payment_currency, split, loanCurrency: opening.loan_currency, balanceAfter, capital: null,
+  });
+}
+
+/**
+ * The person's answer to the capital the app proposes for a prepayment, as the proposal stands now:
+ * the same figure is a yes to it, and holds while the balances give it; another one is theirs.
+ */
+export function answerCapitalProposal(loanAccountId: number, body: LoanCapitalFigureBody): void {
+  requireLoan(loanAccountId);
+  const proposal = loanFillStop(loanAccountId)?.proposal;
+  if (!proposal || proposal.id !== body.id || proposal.capital.value !== body.proposed_loan) throw new InputError("that figure is no longer the one proposed: reload the page", 409);
+  const { amount, capital: proposed, paid_on: paidOn } = proposal;
+  requireLoanCoins({ capital_loan: body.capital_loan }, proposed.currency);
+  const rate = loanToPaymentRate(proposed.currency, amount.currency, paidOn);
+  if (rate == null) throw new Error(`no ${proposed.currency} rate on file on or before ${paidOn}`);
+  const share = (body.capital_loan * rate) / amount.value;
+  const isProposed = body.capital_loan === proposed.value;
+  if (!isProposed && (share > 1 + 1e-9 || share < LEAST_CAPITAL_SHARE)) {
+    throw new InputError(`a payment of ${amount.value} ${amount.currency.toUpperCase()} does not take ${body.capital_loan} ${proposed.currency.toUpperCase()} off the debt`);
+  }
+  const capital: PersonsCapital = { loan: body.capital_loan, source: isProposed ? "confirmed" : "typed" };
+  const [kind, ref] = proposal.id.split(":");
+  const onFile = statedPrepayments(loanAccountId).find((s) => (kind === "stated" ? s.id === Number(ref) : kind === "flow" && s.flowId === Number(ref)));
+  withSync(() => {
+    if (onFile) stateCapitalOf(loanAccountId, onFile, capital);
+    else {
+      const row: Omit<StatedPrepayment, "id"> = {
+        flowId: kind === "flow" ? Number(ref) : null, paidOn, amount: amount.value, paymentCurrency: amount.currency, split: null, loanCurrency: proposed.currency, balanceAfter: null, capital,
+      };
+      keepStatedPrepayment(loanAccountId, row);
+    }
+    applyWaitingLenderReadings();
   });
 }
 
@@ -196,7 +228,7 @@ export function addLoanPrepayment(loanAccountId: number, body: LoanPrepaymentBod
   }
   withSync(() => {
     keepStatedPrepayment(loanAccountId, {
-      flowId: null, paidOn: body.paid_on, amount: body.amount_pay, paymentCurrency, split, loanCurrency, balanceAfter: body.balance_after_loan ?? null,
+      flowId: null, paidOn: body.paid_on, amount: body.amount_pay, paymentCurrency, split, loanCurrency, balanceAfter: body.balance_after_loan ?? null, capital: null,
     });
     applyWaitingLenderReadings();
     if (!loanWaitsForItsReadings(loanAccountId) && statedPrepayments(loanAccountId).length > 0) {

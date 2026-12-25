@@ -614,6 +614,10 @@ paths:
   lists, explains a fall: **never write from a simulation there**. What stops it is `mortgage-fill-stopped:<loan>`, and
   every write that can explain more (a confirmed debit, a typed prepayment, a loan field) must call
   `applyWaitingLenderReadings`.
+  - **What the debt fell by is never written as a prepayment's capital by itself**: a smaller prepayment nobody listed
+    would be hidden in it, even between two stated balances a month apart. It is a proposal on the stop
+    (`LoanFillStopDto.proposal`), and a person's yes is kept in `capital_source`. Only a balance the lender states for the end
+    of the prepayment's own day needs no yes. Every reading of a loan with a waiting prepayment goes through the walk.
   - A cuota and a prepayment of one day come in either order, and only a stated balance tells which: never assume one.
 - **A cuota and the bank line that paid it are tied by one stored link** (`mortgagePaymentCardMatch.ts`, the
   `funded_deposit` flow link the Expenses page splits the dividendo by). Never pair them again at read time: a second

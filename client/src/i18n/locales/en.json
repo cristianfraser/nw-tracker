@@ -2049,12 +2049,21 @@
         "missingOptional": "Not on file, and not needed: {{fields}}.",
         "stop": {
           "unexplained": "The lender's payments are not all recorded: between {{from}} and {{to}} the debt moved by {{amount}} more than the payments and confirmed prepayments explain. If a prepayment is missing, confirm its bank movement below or add it here.",
+          "capital": "Between {{from}} and {{to}} the debt fell by {{amount}} more than the payments explain. The prepayment of {{payment}} ({{paid}}) can be all of it, but no document of the lender says so. If a smaller prepayment is missing in those days, add it here first.",
           "prepayment": "The lender's payments stop at the prepayment of {{payment}}: enter the balance the lender states after it.",
           "order": "The prepayment of {{payment}} was paid on a payment's day, and its balance fits before that payment and after it: enter with the balance how the prepayment split.",
           "grace": "The loan had months of grace. Enter what was owed once they ended, before the first payment.",
           "graceAmount": "The loan had months of grace. Enter what was owed once they ended, before the first payment: {{amount}} if no prepayment is missing.",
           "missing_cuotas": "The lender's documents skip a payment between {{from}} and {{to}}, so the later ones wait.",
           "differs": "The lender's figures do not agree with the ones on file between {{from}} and {{to}}, so the later payments wait: {{detail}}"
+        },
+        "proposal": {
+          "writes": "With that figure the payments up to {{until}} are recorded ({{n}} in all), and {{balance}} is owed after the last one.",
+          "confirmedBefore": "You confirmed {{amount}} for it before, and the lender's balances no longer give that figure.",
+          "confirm": "Yes, it paid off {{amount}}",
+          "other": "Enter another figure",
+          "figure": "What it took off the debt ({{currency}})",
+          "figureRequired": "Enter what the prepayment took off the debt."
         },
         "editTitle": "Complete the loan's data",
         "ratePercent": "annual rate (%)",

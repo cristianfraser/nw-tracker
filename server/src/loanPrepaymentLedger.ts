@@ -43,6 +43,7 @@ import {
   type CapitalDebit,
   type PrepaymentSimulation,
 } from "./loanCapitalPayments.js";
+import type { CapitalSource } from "./loanStatedPrepayments.js";
 import { markBalanceDerived } from "./loanPaymentBalanceSource.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
 import { minorAmountSql } from "./moneySql.js";
@@ -116,6 +117,8 @@ type PrepaymentFigures = {
   balance: number;
   balanceDerived: boolean;
   simulationId: number | null;
+  /** Who said what it took off the debt, when no document did. */
+  capitalSource?: CapitalSource | null;
   cuota?: string;
   origin?: "manual" | "import";
 };
@@ -162,7 +165,9 @@ export function writePrepaymentRow(loanAccountId: number, payment: CapitalDebit 
       ...(flowKind ? { flowKind } : {}),
     });
     insertLoanPaymentRow({ movement_id: movementId, loan_account_id: loanAccountId, leg: name, origin, ...columns });
-    db.prepare(`UPDATE loan_payments SET parts_difference_reason = ? WHERE movement_id = ?`).run(figures.split ? null : PARTS_UNSTATED, movementId);
+    db.prepare(`UPDATE loan_payments SET parts_difference_reason = ?, capital_source = ? WHERE movement_id = ?`).run(
+      figures.split ? null : PARTS_UNSTATED, figures.split ? null : (figures.capitalSource ?? null), movementId
+    );
     return movementId;
   };
   const loanMovementId = leg("loan");
@@ -244,8 +249,7 @@ export function settleFromBalance(
   loanAccountId: number,
   flowId: number,
   balance: number,
-  split: StatedSplit | null = null,
-  balanceDerived = false
+  split: StatedSplit | null = null
 ): void {
   const waiting = waitingPrepayments(loanAccountId).find((w) => w.debit.flowId === flowId);
   if (!waiting) throw new InputError("that bank debit waits for no split");
@@ -265,7 +269,7 @@ export function settleFromBalance(
     fee,
     split,
     balance: roundToCurrency(balance, loanCurrency),
-    balanceDerived,
+    balanceDerived: false,
     simulationId: waiting.simulationId,
   });
 }
@@ -298,26 +302,6 @@ export function stateSplit(loanAccountId: number, flowId: number, split: StatedS
   const fee = feeOfSplit(row.debit, split);
   deleteMovements(paymentMovementIds(row.movementId));
   writePrepaymentRow(loanAccountId, row.debit, { fee, split, balance: row.balance, balanceDerived: row.balanceDerived, simulationId: row.simulationId, cuota: row.cuota });
-}
-
-/**
- * The balance the lender states on `day`, or the one its next cuota started from: when one prepayment
- * waits before it, that is the balance after the prepayment. Settles it and returns true; false when
- * none waits, several do (one balance cannot part them), or the balance does not explain it (a portal
- * that has not counted it yet).
- */
-export function settleWaitingFromLenderBalance(loanAccountId: number, day: string, balance: number, balanceDerived = false): boolean {
-  const waiting = waitingPrepayments(loanAccountId).filter((w) => w.debit.occurredOn <= day);
-  const [only] = waiting;
-  if (!only || waiting.length > 1) return false;
-  try {
-    db.transaction(() => settleFromBalance(loanAccountId, only.debit.flowId, balance, null, balanceDerived))();
-    return true;
-  } catch (e) {
-    // It stays waiting, and the cuota's own balance check reports the gap.
-    if (e instanceof InputError) return false;
-    throw e;
-  }
 }
 
 /** Takes a prepayment's ledger row back; refused once a later payment stands on its balance. */

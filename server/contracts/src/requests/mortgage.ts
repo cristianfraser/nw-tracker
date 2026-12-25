@@ -113,6 +113,18 @@ export const loanPrepaymentSettleBodySchema = z.object({
 });
 export type LoanPrepaymentSettleBody = z.input<typeof loanPrepaymentSettleBodySchema>;
 
+/**
+ * `POST /api/accounts/:id/loan-capital-figures`: a person's answer to the capital the app proposes for a
+ * prepayment (`LoanFillStopDto.proposal`), in the loan's currency. `proposed_loan` is the figure they
+ * saw; `capital_loan` the same one says yes to it, and any other is their own.
+ */
+export const loanCapitalFigureBodySchema = z.object({
+  id: requiredText("id is required"),
+  proposed_loan: positive("proposed_loan"),
+  capital_loan: positive("capital_loan"),
+});
+export type LoanCapitalFigureBody = z.input<typeof loanCapitalFigureBodySchema>;
+
 /** `POST /api/accounts/:id/loan-capital-unlinks`: a debit is no down payment or prepayment of the loan. */
 export const loanCapitalUnlinkBodySchema = z.object({ purchase_key: requiredText("purchase_key is required") });
 export type LoanCapitalUnlinkBody = z.input<typeof loanCapitalUnlinkBodySchema>;

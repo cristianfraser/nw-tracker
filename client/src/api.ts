@@ -730,6 +730,8 @@ export const api = {
   mortgageCompleteness: () => j<import("./types").MortgageCompletenessResponse>("/api/real-estate/completeness"),
   setLoanFields: (id: string | number, body: MortgageReq.LoanFieldsBody) =>
     j<{ ok: boolean }>(`/api/accounts/${id}/loan-fields`, { method: "PUT", body: JSON.stringify(body) }),
+  answerLoanCapitalFigure: (id: string | number, body: MortgageReq.LoanCapitalFigureBody) =>
+    j<{ ok: boolean }>(`/api/accounts/${id}/loan-capital-figures`, { method: "POST", body: JSON.stringify(body) }),
   addLoanPrepayment: (id: string | number, body: MortgageReq.LoanPrepaymentBody) =>
     j<{ ok: boolean }>(`/api/accounts/${id}/loan-prepayments`, { method: "POST", body: JSON.stringify(body) }),
   dropLoanPrepayment: (id: string | number, prepaymentId: number) =>
