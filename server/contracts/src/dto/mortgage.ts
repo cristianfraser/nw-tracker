@@ -112,7 +112,7 @@ export interface DeptoPaymentScenarioCell {
 
 /** Reference only — min/max payment scenarios from the loan ledger (not movements). */
 export interface DeptoPaymentScenarioRow {
-  /** Schedule date (11th of month), not bank payment date. */
+  /** Schedule date (the loan's cuota day), not bank payment date. */
   occurred_on: string;
   cuota: string;
   loan_currency: string;
@@ -156,6 +156,8 @@ export interface AccountMortgageLedgerResponse {
   meta: AccountMortgageLedgerMeta | null;
   rows: DeptoMortgageSheetRow[];
   payment_scenarios?: DeptoPaymentScenarioRow[];
+  /** Present on a loan with a fixed payment, which has no scenarios: its next cuota at the agreed payment, null when there is none. */
+  agreed_next?: { cuota: string; occurred_on: string; payment_loan: number; payment_pay: number | null } | null;
   /** One entry per regular (numeric-label) cuota in `rows`, keyed by `cuota`. */
   card_matches: MortgagePaymentCardMatch[];
   /** Bank lines tied to the loan that no ledger cuota claimed. */

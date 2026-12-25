@@ -28,7 +28,7 @@ import {
   type MortgagePaymentCardMatch,
 } from "./mortgagePaymentCardMatch.js";
 import { loanTerms } from "./loanTerms.js";
-import { buildDeptoPaymentScenarioRows } from "./mortgageScenarioPayments.js";
+import { buildDeptoPaymentScenarioRows, nextAgreedCuota } from "./mortgageScenarioPayments.js";
 
 export type {
   AccountMortgageLedgerMeta,
@@ -167,6 +167,8 @@ export function mortgageLedgerDto(args: {
   loanAccountId: number | null;
 }): AccountMortgageLedgerResponse {
   const { accountId, ledger, rows, loanAccountId } = args;
+  const terms = loanTerms(loanAccountId);
+  const agreed = nextAgreedCuota(ledger, terms);
   const matches = loanAccountId != null ? mortgageCardMatches(loanAccountId) : { payments: [], unmatched_lines: [] };
   return {
     account_id: accountId,
@@ -175,9 +177,19 @@ export function mortgageLedgerDto(args: {
     rows: rows.map(mortgageLedgerRowDto),
     payment_scenarios: buildDeptoPaymentScenarioRows(
       ledger,
-      loanTerms(loanAccountId),
+      terms,
       loanAccountId != null ? nextCuotaQuoteForLoan(loanAccountId, ledger) : null
     ).map(paymentScenarioRowDto),
+    ...(terms.payment_type === "fixed"
+      ? {
+          agreed_next: agreed && {
+            cuota: String(agreed.cuota),
+            occurred_on: agreed.due_on,
+            payment_loan: agreed.payment_uf,
+            payment_pay: agreed.payment_clp,
+          },
+        }
+      : {}),
     card_matches: matches.payments.map(mortgagePaymentCardMatchDto),
     card_lines_without_payment: matches.unmatched_lines.map(mortgageCardLineDto),
   };

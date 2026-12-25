@@ -1821,6 +1821,7 @@
       "previewCreditoDerived": "derivado: {{value}}",
       "previewMortgageClp": "Saldo hipoteca CLP",
       "previewNetClp": "Valor neto inmueble CLP",
+      "paymentTypeRequired": "Indica primero si el dividendo del crédito es fijo o variable, en los datos del crédito de esta página.",
       "previewPagoUf": "Pago UF",
       "saveBtn": "Registrar cuota",
       "saveSuccess": "Cuota registrada. Saldos actualizados.",
@@ -2057,6 +2058,7 @@
         "missingOptional": "No están, y no son necesarios: {{fields}}.",
         "neededFor": "Sin este dato ({{field}}) no se calcula: {{figures}}.",
         "figure": {
+          "next_cuota": "la próxima cuota",
           "minimum_cuota": "la cuota mínima",
           "projection": "la proyección del término",
           "benchmark": "la comparación con la tasa del crédito",
@@ -2079,6 +2081,11 @@
           "other": "Ingresar otra cifra",
           "figure": "Cuánto abonó a la deuda ({{currency}})",
           "figureRequired": "Ingresa cuánto abonó el prepago a la deuda."
+        },
+        "paymentType": {
+          "none": "Sin indicar",
+          "variable": "Dividendo variable: eliges cuánto pagar sobre un mínimo",
+          "fixed": "Dividendo fijo: pagas el monto pactado"
         },
         "editTitle": "Completar los datos del crédito",
         "ratePercent": "tasa anual (%)",
@@ -2184,6 +2191,7 @@
       "colBalance": "saldo",
       "colMin": "mín",
       "compareWith": "Comparar prepagos con",
+      "prepayDeltaTitleFixed": "Lo prepagado, hoy: prepagado en el crédito frente a invertido en el benchmark el mismo día. Δ = prepagado − invertido: positivo cuando prepagar salió mejor, negativo cuando invertir habría salido mejor. Un prepago cuenta su amortización y comisión de prepago.",
       "prepayDeltaTitle": "Lo pagado sobre el mínimo, hoy: prepagado en el crédito frente a invertido en el benchmark el mismo día. Δ = prepagado − invertido: positivo cuando prepagar salió mejor, negativo cuando invertir habría salido mejor. Un prepago cuenta su amortización y comisión de prepago (sus intereses ya estaban devengados y se habrían pagado igual), así que uno con comisión parte atrás por ella.",
       "prepagoNumber": "P{{n}}",
       "registerPayment": "Registrar pago",
@@ -4941,6 +4949,10 @@
       "starts_on": "día de inicio del crédito",
       "original_principal": "monto prestado",
       "balance_after_grace": "deuda después de los meses de gracia",
+      "payment_type": "tipo de dividendo",
+      "cuota_day": "día del mes de la cuota",
+      "minimum_extra_cuotas": "cuotas adicionales en el plazo de la cuota mínima",
+      "agreed_payment": "dividendo pactado, con seguros",
       "term_cuotas": "número de cuotas",
       "annual_rate": "tasa anual",
       "life_insurance_factor": "factor del seguro de desgravamen",

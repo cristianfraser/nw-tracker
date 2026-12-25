@@ -1,6 +1,7 @@
 /**
  * Which fields of the mortgage field set (`mortgageFields.ts` in the contracts) are on file for each
- * property and its loan, who stated them, and which required ones a person still has to give. Also
+ * property and its loan, who stated them, and which required ones a person still has to give. A field
+ * only the other payment type has is left out. Also
  * for the credits whose documents wait for a loan the app does not have. The client only renders it.
  *
  * What the ledger holds is read from its rows (their `origin`, and whose a balance is:
@@ -10,12 +11,14 @@ import {
   MORTGAGE_FIELDS,
   MORTGAGE_FIELD_KEYS,
   figuresNeeding,
+  isFieldOfPaymentType,
   isMortgageField,
   isMortgageListField,
   statesMortgageField,
   type MortgageFacts,
   type MortgageField,
   type MortgageFigure,
+  type LoanPaymentType,
 } from "nw-tracker-contracts";
 import type { MortgageCompletenessEntryDto, MortgageCompletenessResponse, MortgageFieldStatusDto, MortgageGroupGlanceDto } from "nw-tracker-contracts/dto";
 import type { LoanFieldsBody } from "nw-tracker-contracts/requests/mortgage";
@@ -27,6 +30,7 @@ import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { InputError } from "./inputError.js";
 import { LOAN_BENCHMARK_INDEX } from "./loanBenchmarks.js";
 import { STATED_LOAN_FIELDS, fieldStatementsOfLoan, isPersonsStatement, recordPersonField } from "./loanFieldStatements.js";
+import { loanPaymentType } from "./loanTerms.js";
 import { settleLoanFieldConditions } from "./loanFieldConditions.js";
 import { creditOfLoan, loanLenderNames, refusedCreditsOfLoan } from "./loanLenderCredits.js";
 import { recordedPrepayments } from "./loanCapitalPaymentsPayload.js";
@@ -75,9 +79,9 @@ const onFile = (...sources: string[]): Status => ({ status: "on_file", sources: 
 const MISSING: Status = { status: "missing", sources: [], missing_rows: null };
 
 /** What the app leaves out while a field of a loan is missing; only a currency with an index has a benchmark at the loan's rate. */
-function neededFor(field: MortgageField, status: Status, loanCurrency: string | null): MortgageFigure[] {
+function neededFor(field: MortgageField, status: Status, loanCurrency: string | null, paymentType: LoanPaymentType | null): MortgageFigure[] {
   if (status.status !== "missing") return [];
-  return figuresNeeding(field).filter((f) => f !== "benchmark" || loanCurrency === LOAN_BENCHMARK_INDEX);
+  return figuresNeeding(field, paymentType).filter((f) => f !== "benchmark" || loanCurrency === LOAN_BENCHMARK_INDEX);
 }
 
 function paymentRows(loanAccountId: number): PaymentRow[] {
@@ -156,15 +160,16 @@ function entryOfProperty(propertyAccountId: number, loanAccountId: number | null
     return stated.length > 0 ? onFile(...stated, ...base.sources) : base;
   };
   const stop = loanAccountId == null ? null : loanFillStop(loanAccountId);
+  const paymentType = loanAccountId == null ? null : loanPaymentType(loanAccountId);
   const typedPrepayments = loanAccountId == null ? [] : statedPrepayments(loanAccountId);
-  const fields = MORTGAGE_FIELD_KEYS.filter((f) => loanAccountId != null || f.startsWith("property.")).map((field) => {
+  const fields = MORTGAGE_FIELD_KEYS.filter((f) => (loanAccountId != null || f.startsWith("property.")) && isFieldOfPaymentType(f, paymentType)).map((field) => {
     const own = status(field);
     return {
       field,
       // After months of grace nothing else says what was owed.
       required: MORTGAGE_FIELDS[field].required || (field === "loan.balance_after_grace" && stop?.kind === "grace"),
       ...own,
-      needed_for: neededFor(field, own, opening?.loan_currency ?? null),
+      needed_for: neededFor(field, own, opening?.loan_currency ?? null, paymentType),
     };
   });
   return {
@@ -201,16 +206,17 @@ function entryOfCredit(lender: string, creditNumber: string): MortgageCompletene
   const { cuotas, prepayments, ...single } = factsOfCredit(lender, creditNumber);
   const facts: MortgageFacts = { ...single, cuotas, prepayments };
   const missing = missingRequiredFields(facts);
+  const paymentType = single.loan?.payment_type ?? null;
   return {
     property_account_id: null,
     loan_account_id: null,
     loan_currency: single.loan?.currency ?? null,
-    fields: MORTGAGE_FIELD_KEYS.map((field) => {
+    fields: MORTGAGE_FIELD_KEYS.filter((f) => isFieldOfPaymentType(f, paymentType)).map((field) => {
       const required = MORTGAGE_FIELDS[field].required;
       if (statesMortgageField(facts, field)) return { field, required, ...onFile(lender), needed_for: [] };
       const rows = field.startsWith("cuota.") ? cuotas : prepayments;
       const own: Status = isMortgageListField(field) && (rows ?? []).length === 0 ? { status: "none_yet", sources: [], missing_rows: null } : MISSING;
-      return { field, required, ...own, needed_for: neededFor(field, own, single.loan?.currency ?? null) };
+      return { field, required, ...own, needed_for: neededFor(field, own, single.loan?.currency ?? null, paymentType) };
     }),
     missing_required: missing,
     stated: { ...single, lender, credit_number: creditNumber },
@@ -244,12 +250,14 @@ export function setLoanFields(loanAccountId: number, body: LoanFieldsBody): void
   const propertyId = deptoPropertyIdOfAccount(loanAccountId);
   const [opening] = propertyId == null || propertyId === loanAccountId ? [] : deptoLedgerForLoan(loanAccountId);
   if (!opening) throw new InputError(`account ${loanAccountId} is not a loan with a ledger`);
-  requireLoanCoins({ balance_after_grace_loan: body.balance_after_grace_loan ?? null }, opening.loan_currency);
+  const { balance_after_grace_loan = null, agreed_payment_loan = null } = body;
+  requireLoanCoins({ balance_after_grace_loan, agreed_payment_loan }, opening.loan_currency);
   const today = chileCalendarTodayYmd();
   db.transaction(() => {
     for (const field of STATED_LOAN_FIELDS) {
       if (!isMortgageField(field)) continue;
-      const key = field === "loan.balance_after_grace" ? "balance_after_grace_loan" : field.slice("loan.".length);
+      const own = field.slice("loan.".length);
+      const key = MORTGAGE_FIELDS[field].type === "amount" ? `${own}_loan` : own;
       const value = (body as Record<string, string | number | null | undefined>)[key];
       if (value !== undefined) recordPersonField(loanAccountId, field, value, opening.loan_currency, today);
     }

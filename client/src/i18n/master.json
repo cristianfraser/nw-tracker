@@ -5541,6 +5541,7 @@
         "en": "Property net value CLP",
         "es": "Valor neto inmueble CLP"
       },
+      "paymentTypeRequired": { "en": "State the loan's payment type first, fixed or variable, in the loan's data on this page.", "es": "Indica primero si el dividendo del crédito es fijo o variable, en los datos del crédito de esta página." },
       "previewPagoUf": {
         "en": "Payment UF",
         "es": "Pago UF"
@@ -6395,6 +6396,7 @@
           "es": "Sin este dato ({{field}}) no se calcula: {{figures}}."
         },
         "figure": {
+          "next_cuota": { "en": "the next payment", "es": "la próxima cuota" },
           "minimum_cuota": {
             "en": "the minimum payment",
             "es": "la cuota mínima"
@@ -6429,6 +6431,11 @@
           "other": { "en": "Enter another figure", "es": "Ingresar otra cifra" },
           "figure": { "en": "What it took off the debt ({{currency}})", "es": "Cuánto abonó a la deuda ({{currency}})" },
           "figureRequired": { "en": "Enter what the prepayment took off the debt.", "es": "Ingresa cuánto abonó el prepago a la deuda." }
+        },
+        "paymentType": {
+          "none": { "en": "Not stated", "es": "Sin indicar" },
+          "variable": { "en": "Variable: you choose what to pay above a minimum", "es": "Dividendo variable: eliges cuánto pagar sobre un mínimo" },
+          "fixed": { "en": "Fixed: you pay the agreed amount", "es": "Dividendo fijo: pagas el monto pactado" }
         },
         "editTitle": { "en": "Complete the loan's data", "es": "Completar los datos del crédito" },
         "ratePercent": { "en": "annual rate (%)", "es": "tasa anual (%)" },
@@ -6555,6 +6562,7 @@
       "colBalance": { "en": "balance", "es": "saldo" },
       "colMin": { "en": "min", "es": "mín" },
       "compareWith": { "en": "Compare prepayments with", "es": "Comparar prepagos con" },
+      "prepayDeltaTitleFixed": { "en": "What was prepaid, today: prepaid in the loan vs invested in the benchmark on the same day. Δ = prepaid − invested: positive when prepaying came out ahead, negative when investing would have. A prepago counts its principal and prepayment charge.", "es": "Lo prepagado, hoy: prepagado en el crédito frente a invertido en el benchmark el mismo día. Δ = prepagado − invertido: positivo cuando prepagar salió mejor, negativo cuando invertir habría salido mejor. Un prepago cuenta su amortización y comisión de prepago." },
       "prepayDeltaTitle": {
         "en": "What was paid above the minimum, today: prepaid in the loan vs invested in the benchmark on the same day. Δ = prepaid − invested: positive when prepaying came out ahead, negative when investing would have. A prepago counts its principal and prepayment charge (its interest had accrued and would have been paid anyway), so one with a charge starts behind by it.",
         "es": "Lo pagado sobre el mínimo, hoy: prepagado en el crédito frente a invertido en el benchmark el mismo día. Δ = prepagado − invertido: positivo cuando prepagar salió mejor, negativo cuando invertir habría salido mejor. Un prepago cuenta su amortización y comisión de prepago (sus intereses ya estaban devengados y se habrían pagado igual), así que uno con comisión parte atrás por ella."
@@ -14752,6 +14760,10 @@
       "starts_on": { "en": "loan start day", "es": "día de inicio del crédito" },
       "original_principal": { "en": "amount lent", "es": "monto prestado" },
       "balance_after_grace": { "en": "debt after the months of grace", "es": "deuda después de los meses de gracia" },
+      "payment_type": { "en": "payment type", "es": "tipo de dividendo" },
+      "cuota_day": { "en": "payment's day of the month", "es": "día del mes de la cuota" },
+      "minimum_extra_cuotas": { "en": "extra payments in the minimum's term", "es": "cuotas adicionales en el plazo de la cuota mínima" },
+      "agreed_payment": { "en": "agreed payment, insurance included", "es": "dividendo pactado, con seguros" },
       "term_cuotas": { "en": "number of payments", "es": "número de cuotas" },
       "annual_rate": { "en": "annual rate", "es": "tasa anual" },
       "life_insurance_factor": {

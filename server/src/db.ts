@@ -24,6 +24,7 @@ import { runUnemploymentFundStatements502 } from "./migrationHooks/unemploymentF
 import { runUnemploymentFundProvisionalFees469 } from "./migrationHooks/unemploymentFundProvisionalFees469.js";
 import { installChartReferenceLineTriggers } from "./migrationHooks/chartReferenceLineTriggers.js";
 import { reinstallMovementFlowInsertTrigger } from "./migrationHooks/movementFlowTrigger.js";
+import { runLoanPaymentType570 } from "./migrationHooks/loanPaymentType570.js";
 import { runLoanTerms547 } from "./migrationHooks/loanTerms547.js";
 import { runFintualGoalRoles520 } from "./migrationHooks/fintualGoalRoles520.js";
 import { runSavingsRowKinds555 } from "./migrationHooks/savingsRowKinds555.js";
@@ -206,6 +207,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "560_loan_capital_proposals.sql": (dbi) => reinstallLoanPaymentUpdateTrigger(dbi, "migration 560"),
   "561_loan_ledger_rework.sql": (dbi) => reinstallLoanPaymentUpdateTrigger(dbi, "migration 561"),
   "566_pension_sides_by_cuotas.sql": runPensionSidesByCuotas566,
+  "570_loan_payment_type.sql": runLoanPaymentType570,
 };
 
 /**

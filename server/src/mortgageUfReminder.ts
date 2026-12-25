@@ -1,8 +1,8 @@
 /**
- * UF-timing reminder for the credit-card-paid Depto mortgage cuota.
+ * UF-timing reminder for the mortgage cuota of a variable payment, paid with a credit card.
  *
- * The cuota is payable from the 11th of the cycle month through the 10th of the next month,
- * denominated in UF and charged to CLP at the UF of the pay date. UF normally rises daily, so
+ * The cuota is payable from its own day of the cycle month (`loan.cuota_day`, the 11th in the examples
+ * here) through the day before the next one's, denominated in UF and charged to CLP at the UF of the pay date. UF normally rises daily, so
  * paying on the 11th is cheapest. In months where UF is flat or falling it is better to wait:
  * past the CC cierre so the charge lands on the NEXT facturación (a month of float) at the
  * same-or-lower UF — and, if UF keeps falling into the next publication window, later still.
@@ -17,14 +17,16 @@
  * once the post-cierre UF is known (~days 9–10), i.e. just before the 11th.
  */
 import { db } from "./db.js";
-import { isLoanLenderMerchant, isMortgageCcExpenseMerchant, mortgageLenderMerchantSqlPrefilter } from "./expenseDepositLinks.js";
+import { isLoanLenderMerchant, mortgageLenderMerchantSqlPrefilter } from "./expenseDepositLinks.js";
 import { findLines } from "./cards/purchases.js";
 import { nextPeriodStartIsoForBillingMonth } from "./cards/facturacion.js";
 import { billingMonthContainingPurchase, closeDateForBillingMonth } from "./cards/facturacion.js";
-import { MORTGAGE_CUOTA_DAY, mortgageCuotaWindow } from "./mortgageCuotaDay.js";
+import { mortgageCuotaDueOn, mortgageCuotaWindow } from "./mortgageCuotaDay.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { monthKeyFromYmd } from "./calendarMonth.js";
 import { storedPairRatesInRange } from "./rates.js";
+import { propertyLoanPairs } from "./accountRoles.js";
+import { loanTerms } from "./loanTerms.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
 import { supersededTargetLast4 } from "./cards/lifecycle.js";
 import { resolveMasterAccountIdForCardLast4 } from "./cards/config.js";
@@ -47,10 +49,10 @@ export type MortgageUfReminderPayload = {
   reason: MortgageUfReminderHiddenReason | null;
   /** Cycle month (YYYY-MM) whose cuota is being evaluated. */
   cycle_month: string | null;
-  /** Payable window: 11th of cycle month … 10th of the next month. */
+  /** Payable window: the cuota's day of the cycle month … the day before the next one's. */
   window_start: string | null;
   window_end: string | null;
-  /** Cierre of the facturación a day-11 payment lands on (the bank's close evidence). */
+  /** Cierre of the facturación a payment on the window's first day lands on (the bank's close evidence). */
   cierre_iso: string | null;
   /**
    * First date whose charge rolls to the next facturación: the next cycle's first day — the
@@ -149,7 +151,7 @@ export function decideMortgageUfReminder(
   }
 
   // Qualify the month: delaying past the cierre must be at least as cheap as the standard
-  // day-11 payment. A rising month (uf_after > uf_start) → pay normally, nothing to remind.
+  // payment on the window's first day. A rising month (uf_after > uf_start) → pay normally, nothing to remind.
   if (!(ufAfterCierre <= ufAtWindowStart)) return hidden("not_qualified", input);
 
   // Recommend the UF-minimizing date over the still-payable window; latest on ties (max float,
@@ -193,20 +195,18 @@ export function decideMortgageUfReminder(
 }
 
 /**
- * Resolve the operational CC master that pays the mortgage, from its statement lines: any
- * lender's, or loan `loanAccountId`'s own lender (its `lender_pattern` rows) when given.
+ * Resolve the operational CC master that pays the loan, from the statement lines that name its
+ * own lender (its `lender_pattern` rows).
  */
-function resolveMortgageCcMasterId(loanAccountId?: number): number | null {
-  const namesLender = (merchant: string | null): boolean =>
-    loanAccountId != null ? isLoanLenderMerchant(merchant, loanAccountId) : isMortgageCcExpenseMerchant(merchant);
-  // SQL prefilter is a safe superset of `isMortgageCcExpenseMerchant` (its patterns are all
+function resolveMortgageCcMasterId(loanAccountId: number): number | null {
+  // SQL prefilter is a safe superset of `isLoanLenderMerchant` (its patterns are all
   // ASCII substrings; the normalizer only trims/collapses/uppercases). Newest statement first
   // (id order tracks import recency; statement_date is DD/MM/YYYY, unsafe to sort as text).
   const rows = findLines({ merchantSql: mortgageLenderMerchantSqlPrefilter, order: "newest_statement", limit: 25 });
 
   let masterId: number | null = null;
   for (const r of rows) {
-    if (namesLender(r.merchant)) {
+    if (isLoanLenderMerchant(r.merchant, loanAccountId)) {
       masterId = r.account_id;
       break;
     }
@@ -232,30 +232,28 @@ function cardLast4ForAccount(accountId: number): string | null {
   return l4 || null;
 }
 
-/**
- * True if a regular (numeric-cuota) mortgage payment is logged with occurred_on in [from, to] —
- * on any loan, or on loan `loanAccountId` when given.
- */
-function mortgagePaidInWindow(fromYmd: string, toYmd: string, loanAccountId?: number): boolean {
+/** True if a regular (numeric-cuota) payment of the loan is logged with occurred_on in [from, to]. */
+function mortgagePaidInWindow(fromYmd: string, toYmd: string, loanAccountId: number): boolean {
   const rows = db
     .prepare(
       `SELECT p.cuota AS cuota
        FROM loan_payments p
        JOIN movements m ON m.id = p.movement_id
-       WHERE p.leg = 'loan' AND m.occurred_on >= ? AND m.occurred_on <= ?
-         AND (? IS NULL OR p.loan_account_id = ?)`
+       WHERE p.leg = 'loan' AND m.occurred_on >= ? AND m.occurred_on <= ? AND p.loan_account_id = ?`
     )
-    .all(fromYmd, toYmd, loanAccountId ?? null, loanAccountId ?? null) as { cuota: string }[];
+    .all(fromYmd, toYmd, loanAccountId) as { cuota: string }[];
   // Prepagos / pie are capital events, not the scheduled cuota — exclude via numericCuota.
   return rows.some((r) => numericCuota(r.cuota) != null);
 }
 
-/** Assemble the reminder state from the DB (todayYmd injectable for tests). */
-export function buildMortgageUfReminder(
-  todayYmd: string = chileCalendarTodayYmd(),
-  /** One loan's reminder (its lender's card lines, its payments); any loan's when omitted. */
-  loanAccountId?: number
-): MortgageUfReminderPayload {
+/** The toast's state: the first loan with something to remind, else why the first one has nothing (todayYmd injectable for tests). */
+export function buildMortgageUfReminder(todayYmd: string = chileCalendarTodayYmd()): MortgageUfReminderPayload {
+  const each = propertyLoanPairs().flatMap((p) => (p.loanAccountId == null ? [] : [mortgageUfReminderOfLoan(todayYmd, p.loanAccountId)]));
+  return each.find((r) => r.show) ?? each[0] ?? { ...mortgageUfReminderOff(), reason: "no_cc_mortgage_line" };
+}
+
+/** One loan's reminder, from its own cuota day, its lender's card lines and its payments; none for a fixed payment, or while its type or day is not stated. */
+export function mortgageUfReminderOfLoan(todayYmd: string, loanAccountId: number): MortgageUfReminderPayload {
   const masterId = resolveMortgageCcMasterId(loanAccountId);
   const emptyWindow = {
     today_ymd: todayYmd,
@@ -270,25 +268,25 @@ export function buildMortgageUfReminder(
     ufByYmd: new Map<string, number>(),
   } satisfies MortgageUfReminderDecisionInput;
   if (masterId == null) return hidden("no_cc_mortgage_line", emptyWindow);
+  const { payment_type, cuota_day: cuotaDay } = loanTerms(loanAccountId);
+  if (payment_type !== "variable" || cuotaDay == null) return hidden("not_qualified", emptyWindow);
   // The reminder times a payment by the UF's daily move: a loan stated in another currency has no such day to pick.
-  if (loanAccountId != null) {
-    const stated = db
-      .prepare(`SELECT DISTINCT loan_currency FROM loan_payments WHERE loan_account_id = ?`)
-      .all(loanAccountId) as { loan_currency: string }[];
-    if (stated.some((r) => r.loan_currency !== "uf")) return hidden("not_qualified", emptyWindow); // convention-ok: this reminder is about the UF itself
-  }
+  const stated = db
+    .prepare(`SELECT DISTINCT loan_currency FROM loan_payments WHERE loan_account_id = ?`)
+    .all(loanAccountId) as { loan_currency: string }[];
+  if (stated.some((r) => r.loan_currency !== "uf")) return hidden("not_qualified", emptyWindow); // convention-ok: this reminder is about the UF itself
 
   const card_last4 = cardLast4ForAccount(masterId);
 
   const windowFor = (cycleMonth: string) => {
-    const w = mortgageCuotaWindow(cycleMonth);
+    const w = mortgageCuotaWindow(cycleMonth, cuotaDay);
     return { window_start: w.start, window_end: w.end };
   };
 
-  // Active cycle = this month if today is on/after the 11th, else last month. If it's already
+  // Active cycle = this month if today is on/after the cuota's day, else last month. If it's already
   // paid, look ahead one cycle so the day-9/10 heads-up for next month's cuota can show.
-  const day = Number(todayYmd.slice(8, 10));
-  const baseCycle = day >= MORTGAGE_CUOTA_DAY ? monthKeyFromYmd(todayYmd) : addCalendarMonths(monthKeyFromYmd(todayYmd), -1);
+  const thisMonth = monthKeyFromYmd(todayYmd);
+  const baseCycle = todayYmd >= mortgageCuotaDueOn(thisMonth, cuotaDay) ? thisMonth : addCalendarMonths(thisMonth, -1);
   const baseWindow = windowFor(baseCycle);
   const basePaid = mortgagePaidInWindow(baseWindow.window_start, baseWindow.window_end, loanAccountId);
 

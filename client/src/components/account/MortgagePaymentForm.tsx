@@ -61,7 +61,8 @@ function buildBody(
   creditoRestante: string,
   cuota: string,
   useDesgravamenOverride: boolean,
-  useAmortExtOverride: boolean
+  useAmortExtOverride: boolean,
+  fixedPayment: boolean
 ): MortgagePaymentInputDto | null {
   const pago_pay = parsePayInput(pago);
   const interes_pay = parsePayInput(interes);
@@ -80,12 +81,13 @@ function buildBody(
     if (des == null) return null;
     body.desgravamen_pay = des;
   }
-  // The split needs EITHER the bank's minimum installment (min_loan) OR an explicit prepago.
-  if (useAmortExtOverride) {
+  // The split needs EITHER the bank's minimum installment (min_loan) OR an explicit prepago; a fixed
+  // payment has neither: what is no interest or insurance is its principal.
+  if (!fixedPayment && useAmortExtOverride) {
     const ext = parsePayInput(amortExt);
     if (ext == null) return null;
     body.amortizacion_ext_pay = ext;
-  } else {
+  } else if (!fixedPayment) {
     const min_loan = parseMinLoanInput(minLoan);
     if (min_loan == null) return null;
     body.min_loan = min_loan;
@@ -106,6 +108,7 @@ export function MortgagePaymentForm({
   const { t } = useTranslation();
   const { decimalSeparator, language } = useDisplayPreferences();
   const queryClient = useQueryClient();
+  const fixedPayment = schema.fixed_payment === true;
   const [occurredOn, setOccurredOn] = useState("");
   const [pagoClp, setPagoClp] = useState("");
   const [interesClp, setInteresClp] = useState("");
@@ -143,7 +146,8 @@ export function MortgagePaymentForm({
           creditoRestanteUf,
           cuota,
           useDesgravamenOverride,
-          useAmortExtOverride
+          useAmortExtOverride,
+          fixedPayment
         ),
         inputError: null,
       };
@@ -162,6 +166,7 @@ export function MortgagePaymentForm({
     cuota,
     useDesgravamenOverride,
     useAmortExtOverride,
+    fixedPayment,
     decimalSeparator,
     language,
   ]);
@@ -226,6 +231,15 @@ export function MortgagePaymentForm({
     },
   });
 
+  if (schema.payment_type_required) {
+    return (
+      <PageGridTile id="mortgage-payment">
+        <h2>{t("accountDetail.mortgagePayment.sectionTitle")}</h2>
+        <p>{t("accountDetail.mortgagePayment.paymentTypeRequired")}</p>
+      </PageGridTile>
+    );
+  }
+
   return (
     <PageGridTile id="mortgage-payment">
       <h2>{t("accountDetail.mortgagePayment.sectionTitle")}</h2>
@@ -246,18 +260,20 @@ export function MortgagePaymentForm({
         <Field label={t("accountDetail.mortgagePayment.interesClpLabel")}>
           <Input value={interesClp} onChange={(e) => setInteresClp(e.target.value)} inputMode="numeric" />
         </Field>
-        <Field label={t("accountDetail.mortgagePayment.minUfLabel")}>
-          <Input
-            value={minUf}
-            onChange={(e) => setMinUf(e.target.value)}
-            inputMode="decimal"
-            disabled={useAmortExtOverride}
-            placeholder={formatNumberInput(13.2041)}
-          />
-          <span className="muted" style={{ fontSize: "var(--font-size-prose-sm)" }}>
-            {t("accountDetail.mortgagePayment.minUfHint")}
-          </span>
-        </Field>
+        {fixedPayment ? null : (
+          <Field label={t("accountDetail.mortgagePayment.minUfLabel")}>
+            <Input
+              value={minUf}
+              onChange={(e) => setMinUf(e.target.value)}
+              inputMode="decimal"
+              disabled={useAmortExtOverride}
+              placeholder={formatNumberInput(13.2041)}
+            />
+            <span className="muted" style={{ fontSize: "var(--font-size-prose-sm)" }}>
+              {t("accountDetail.mortgagePayment.minUfHint")}
+            </span>
+          </Field>
+        )}
         <Field label={t("accountDetail.mortgagePayment.creditoRestanteUfLabel")}>
           <Input
             value={creditoRestanteUf}
@@ -294,25 +310,27 @@ export function MortgagePaymentForm({
             </label>
           </span>
         </div>
-        <div style={{ ...brokerageMovementFieldRowStyle(), alignItems: "flex-start" }}>
-          <span style={brokerageMovementFieldLabelStyle()}>{t("accountDetail.mortgagePayment.amortExtClpLabel")}</span>
-          <span style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)", flex: 1 }}>
-            <Input
-              value={amortExtClp}
-              onChange={(e) => setAmortExtClp(e.target.value)}
-              inputMode="numeric"
-              disabled={!useAmortExtOverride}
-            />
-            <label style={{ fontSize: "var(--font-size-prose)" }}>
-              <input
-                type="checkbox"
-                checked={useAmortExtOverride}
-                onChange={(e) => setUseAmortExtOverride(e.target.checked)}
-              />{" "}
-              <span data-focus-label="">{t("accountDetail.mortgagePayment.amortExtOverride")}</span>
-            </label>
-          </span>
-        </div>
+        {fixedPayment ? null : (
+          <div style={{ ...brokerageMovementFieldRowStyle(), alignItems: "flex-start" }}>
+            <span style={brokerageMovementFieldLabelStyle()}>{t("accountDetail.mortgagePayment.amortExtClpLabel")}</span>
+            <span style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)", flex: 1 }}>
+              <Input
+                value={amortExtClp}
+                onChange={(e) => setAmortExtClp(e.target.value)}
+                inputMode="numeric"
+                disabled={!useAmortExtOverride}
+              />
+              <label style={{ fontSize: "var(--font-size-prose)" }}>
+                <input
+                  type="checkbox"
+                  checked={useAmortExtOverride}
+                  onChange={(e) => setUseAmortExtOverride(e.target.checked)}
+                />{" "}
+                <span data-focus-label="">{t("accountDetail.mortgagePayment.amortExtOverride")}</span>
+              </label>
+            </span>
+          </div>
+        )}
       </div>
 
       {(inputError ?? previewError) ? (
@@ -329,14 +347,16 @@ export function MortgagePaymentForm({
               {formatMoney({ value: preview.sheet.amortizacion_pay ?? 0, currency: preview.payment_currency })}
             </div>
           </div>
-          <div className="card">
-            <div className="label">{t("accountDetail.mortgagePayment.previewAmortExt")}</div>
-            <div className="value mono">
-              {preview.sheet.amortizacion_ext_pay != null
-                ? formatMoney({ value: preview.sheet.amortizacion_ext_pay, currency: preview.payment_currency })
-                : "—"}
+          {fixedPayment ? null : (
+            <div className="card">
+              <div className="label">{t("accountDetail.mortgagePayment.previewAmortExt")}</div>
+              <div className="value mono">
+                {preview.sheet.amortizacion_ext_pay != null
+                  ? formatMoney({ value: preview.sheet.amortizacion_ext_pay, currency: preview.payment_currency })
+                  : "—"}
+              </div>
             </div>
-          </div>
+          )}
           <div className="card">
             <div className="label">{t("accountDetail.mortgagePayment.previewUfDay")}</div>
             <div className="value mono">

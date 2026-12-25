@@ -13,6 +13,7 @@ import { receiveIngest } from "./ingestHandlers.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { loanTerms } from "./loanTerms.js";
+import { setLoanFields } from "./mortgageCompleteness.js";
 import { buildDeptoPaymentScenarioRows } from "./mortgageScenarioPayments.js";
 import { latestMortgageLenderQuoteDueOn, metlifeReadInputs, nextCuotaQuoteForLoan } from "./mortgageLenderQuotes.js";
 import { mortgageBalanceConditionKey } from "./mortgageLenderStatementApply.js";
@@ -176,6 +177,7 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
         insertLoanPaymentRow({ movement_id: Number(mort.lastInsertRowid), loan_account_id: mortgageId, leg: "loan", origin: "import", ...loanPaymentColumnsFromPaymentRow(r) });
       }
     }
+    setLoanFields(mortgageId, { payment_type: "variable", cuota_day: 11 });
   });
 
   afterAll(() => {

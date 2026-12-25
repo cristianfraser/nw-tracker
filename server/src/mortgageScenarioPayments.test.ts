@@ -4,9 +4,10 @@ import { snapshotTables } from "./test/snapshotTables.js";
 import {
   buildDeptoPaymentScenarioRows,
   computeMortgageScenarioPaymentUf,
-  firstMortgageScheduleYmd,
-  mortgageScheduleYmdForCuota,
-  mortgageScheduleYmdInMonth,
+  lastLedgerCuotaScheduleMonth,
+  mortgageScheduleMonthForCuota,
+  nextAgreedCuota,
+  nextCuotaOfLedger,
 } from "./mortgageScenarioPayments.js";
 import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 
@@ -81,57 +82,49 @@ function sheetRow(overrides: Partial<DeptoMortgageSheetRow>): DeptoMortgageSheet
   };
 }
 
-describe("mortgage schedule dates (day 11)", () => {
-  it("maps any day in a month to that month's 11th", () => {
-    expect(mortgageScheduleYmdInMonth("2024-05-23")).toBe("2024-05-11");
-    expect(mortgageScheduleYmdInMonth("2024-05-01")).toBe("2024-05-11");
-    expect(mortgageScheduleYmdInMonth("garbage")).toBeNull();
-  });
-
+describe("mortgage schedule", () => {
   it("schedules cuota N by month offset from the first numeric cuota", () => {
-    expect(mortgageScheduleYmdForCuota("2021-08-11", 2, 2)).toBe("2021-08-11");
-    expect(mortgageScheduleYmdForCuota("2021-08-11", 2, 14)).toBe("2022-08-11");
-    // December rollover crosses the year boundary.
-    expect(mortgageScheduleYmdForCuota("2021-11-11", 1, 3)).toBe("2022-01-11");
-    // Cuotas before the anchor have no schedule date.
-    expect(mortgageScheduleYmdForCuota("2021-08-11", 2, 1)).toBeNull();
+    expect(mortgageScheduleMonthForCuota("2021-08", 2, 2)).toBe("2021-08");
+    expect(mortgageScheduleMonthForCuota("2021-08", 2, 14)).toBe("2022-08");
+    // Cuotas before the anchor are not on the schedule.
+    expect(mortgageScheduleMonthForCuota("2021-08", 2, 1)).toBeNull();
   });
 
-  it("first schedule anchor skips the pie row", () => {
-    const ledger = [
-      { cuota: "pie", occurred_on: "2026-03-15" },
-      { cuota: "1", occurred_on: "2026-04-20" },
-      { cuota: "2", occurred_on: "2026-05-19" },
-    ];
-    expect(firstMortgageScheduleYmd(ledger)).toBe("2026-04-11");
-    expect(firstMortgageScheduleYmd([{ cuota: "pie", occurred_on: "2026-03-15" }])).toBeNull();
+  it("counts from the first payment, never the pie, and takes the loan's own day", () => {
+    const pie = { cuota: "pie", occurred_on: "2026-11-15" };
+    const ledger = [pie, { cuota: "1", occurred_on: "2026-12-20" }, { cuota: "2", occurred_on: "2027-01-19" }];
+    expect(lastLedgerCuotaScheduleMonth(ledger)).toBe("2027-01");
+    expect(nextCuotaOfLedger(ledger, 5)).toEqual({ cuota: 3, due_on: "2027-02-05" });
+    // A day February does not have is its last one.
+    expect(nextCuotaOfLedger(ledger, 31)).toEqual({ cuota: 3, due_on: "2027-02-28" });
+    expect(nextCuotaOfLedger([pie], 5)).toBeNull();
   });
 });
 
 describe("computeMortgageScenarioPaymentUf (French amortization + seguros)", () => {
   // Constants hand-derived from bal·r/(1−(1+r)^−(plazo−num+3)) + seguros at 6% annual.
   it("matches the sheet formula for known inputs", () => {
-    expect(computeMortgageScenarioPaymentUf(1000, 360, 1, 0.5, 0.06)).toBe(6.48368);
-    expect(computeMortgageScenarioPaymentUf(500, 60, 12, 0, 0.06)).toBe(11.13135);
+    expect(computeMortgageScenarioPaymentUf(1000, 360, 1, 0.5, 0.06, 3)).toBe(6.48368);
+    expect(computeMortgageScenarioPaymentUf(500, 60, 12, 0, 0.06, 3)).toBe(11.13135);
   });
 
   it("shorter plazo means a higher payment for the same balance", () => {
-    const p30 = computeMortgageScenarioPaymentUf(2000, 360, 24, 1.2, 0.06)!;
-    const p5 = computeMortgageScenarioPaymentUf(2000, 60, 24, 1.2, 0.06)!;
+    const p30 = computeMortgageScenarioPaymentUf(2000, 360, 24, 1.2, 0.06, 3)!;
+    const p5 = computeMortgageScenarioPaymentUf(2000, 60, 24, 1.2, 0.06, 3)!;
     expect(p30).toBe(13.46056);
     expect(p5).toBe(57.77214);
     expect(p5).toBeGreaterThan(p30);
   });
 
   it("returns null for exhausted balances or plazos shorter than the payment number", () => {
-    expect(computeMortgageScenarioPaymentUf(0, 360, 1, 0.5, 0.06)).toBeNull();
-    expect(computeMortgageScenarioPaymentUf(-10, 360, 1, 0.5, 0.06)).toBeNull();
-    expect(computeMortgageScenarioPaymentUf(1000, 60, 100, 0, 0.06)).toBeNull();
+    expect(computeMortgageScenarioPaymentUf(0, 360, 1, 0.5, 0.06, 3)).toBeNull();
+    expect(computeMortgageScenarioPaymentUf(-10, 360, 1, 0.5, 0.06, 3)).toBeNull();
+    expect(computeMortgageScenarioPaymentUf(1000, 60, 100, 0, 0.06, 3)).toBeNull();
   });
 });
 
 describe("buildDeptoPaymentScenarioRows", () => {
-  const TERMS = { annual_rate: 0.06, term_cuotas: 360 };
+  const TERMS = { payment_type: "variable" as const, cuota_day: 11, minimum_extra_cuotas: 3, annual_rate: 0.06, term_cuotas: 360 };
   const ledger: DeptoMortgageSheetRow[] = [
     sheetRow({ cuota: "pie", occurred_on: "2026-03-15" }),
     sheetRow({
@@ -184,13 +177,13 @@ describe("buildDeptoPaymentScenarioRows", () => {
     const rows = buildDeptoPaymentScenarioRows(ledger, TERMS);
     const r1 = rows[0]!;
     // Balance before cuota 1 = restante after (1000) + amortización (2).
-    const expectedMinUf = computeMortgageScenarioPaymentUf(1002, 360, 1, 0.5, 0.06);
+    const expectedMinUf = computeMortgageScenarioPaymentUf(1002, 360, 1, 0.5, 0.06, 3);
     expect(r1.min_payment_uf).toBe(expectedMinUf);
     expect(r1.min_payment_clp).toBe(Math.round(expectedMinUf! * UF_ON_APR_11));
     // The other terms are the ones shorter than the loan's own.
     expect(r1.scenarios.map((s) => s.term)).toEqual([25, 20, 15, 12, 10, 5, "max"]);
     const t5 = r1.scenarios.find((s) => s.term === 5)!;
-    expect(t5.payment_uf).toBe(computeMortgageScenarioPaymentUf(1002, 60, 1, 0.5, 0.06));
+    expect(t5.payment_uf).toBe(computeMortgageScenarioPaymentUf(1002, 60, 1, 0.5, 0.06, 3));
   });
 
   it("max is the bank's posted cuota máxima, not an amortization term", () => {
@@ -213,7 +206,7 @@ describe("buildDeptoPaymentScenarioRows", () => {
     const rows = buildDeptoPaymentScenarioRows(ledger, TERMS);
     const next = rows[2]!;
     // Next row uses credito_restante_uf as-is (no amortización add-back), payment number 3.
-    const expectedUf = computeMortgageScenarioPaymentUf(998, 360, 3, 0.5, 0.06);
+    const expectedUf = computeMortgageScenarioPaymentUf(998, 360, 3, 0.5, 0.06, 3);
     expect(next.min_payment_uf).toBe(expectedUf);
     // Latest uf_daily row on-or-before the projected date is 2026-05-11.
     expect(next.min_payment_clp).toBe(Math.round(expectedUf! * UF_ON_MAY_11));
@@ -234,27 +227,52 @@ describe("buildDeptoPaymentScenarioRows", () => {
   it("a quote of another cuota is ignored", () => {
     const rows = buildDeptoPaymentScenarioRows(ledger, TERMS, { cuota: 7, min_uf: 10.25, max_uf: 79.5 });
     expect(rows[2]!.quoted).toBeUndefined();
-    expect(rows[2]!.min_payment_uf).toBe(computeMortgageScenarioPaymentUf(998, 360, 3, 0.5, 0.06));
+    expect(rows[2]!.min_payment_uf).toBe(computeMortgageScenarioPaymentUf(998, 360, 3, 0.5, 0.06, 3));
   });
 
   it("two loans at other rates and terms: each minimum is its own annuity, beside the terms shorter than its own", () => {
-    const next = (terms: { annual_rate: number | null; term_cuotas: number | null }) => buildDeptoPaymentScenarioRows(ledger, terms)[2]!;
+    const next = (terms: { annual_rate: number; term_cuotas: number }) => buildDeptoPaymentScenarioRows(ledger, { ...TERMS, ...terms })[2]!;
     const short = next({ annual_rate: 0.03, term_cuotas: 240 });
-    expect(short.min_payment_uf).toBe(computeMortgageScenarioPaymentUf(998, 240, 3, 0.5, 0.03));
+    expect(short.min_payment_uf).toBe(computeMortgageScenarioPaymentUf(998, 240, 3, 0.5, 0.03, 3));
     expect(short.scenarios.map((s) => s.term)).toEqual([15, 12, 10, 5, "max"]);
     expect(short.min_payment_uf).not.toBe(next(TERMS).min_payment_uf);
     // At no interest it is the balance over the cuotas left.
-    expect(computeMortgageScenarioPaymentUf(1000, 120, 23, 1, 0)).toBe(11);
+    expect(computeMortgageScenarioPaymentUf(1000, 120, 23, 1, 0, 3)).toBe(11);
   });
 
   it("without a rate no term is computed, without a term no minimum; the lender's quote needs neither", () => {
-    const noRate = buildDeptoPaymentScenarioRows(ledger, { annual_rate: null, term_cuotas: 360 });
+    const noRate = buildDeptoPaymentScenarioRows(ledger, { ...TERMS, annual_rate: null, term_cuotas: 360 });
     expect(noRate.map((r) => r.min_payment_uf)).toEqual([null, null, null]);
     expect(noRate[2]!.scenarios.filter((s) => s.payment_uf != null).map((s) => s.term)).toEqual(["max"]);
-    const noTerm = buildDeptoPaymentScenarioRows(ledger, { annual_rate: 0.06, term_cuotas: null })[2]!;
+    const noTerm = buildDeptoPaymentScenarioRows(ledger, { ...TERMS, annual_rate: 0.06, term_cuotas: null })[2]!;
     expect(noTerm.min_payment_uf).toBeNull();
-    expect(noTerm.scenarios.find((s) => s.term === 5)?.payment_uf).toBe(computeMortgageScenarioPaymentUf(998, 60, 3, 0.5, 0.06));
-    const quoted = buildDeptoPaymentScenarioRows(ledger, { annual_rate: null, term_cuotas: null }, { cuota: 3, min_uf: 10.25, max_uf: 79.5 })[2]!;
+    expect(noTerm.scenarios.find((s) => s.term === 5)?.payment_uf).toBe(computeMortgageScenarioPaymentUf(998, 60, 3, 0.5, 0.06, 3));
+    const quoted = buildDeptoPaymentScenarioRows(ledger, { ...TERMS, annual_rate: null, term_cuotas: null }, { cuota: 3, min_uf: 10.25, max_uf: 79.5 })[2]!;
     expect(quoted).toMatchObject({ quoted: true, min_payment_uf: 10.25 });
+  });
+
+  it("another cuota day moves the schedule, and other extra cuotas the minimum", () => {
+    const rows = buildDeptoPaymentScenarioRows(ledger, { ...TERMS, cuota_day: 5, minimum_extra_cuotas: 1 });
+    expect(rows.map((r) => r.occurred_on)).toEqual(["2026-04-05", "2026-05-05", "2026-06-05"]);
+    expect(rows[2]!.min_payment_uf).toBe(computeMortgageScenarioPaymentUf(998, 360, 3, 0.5, 0.06, 1));
+    expect(rows[2]!.min_payment_uf).toBeGreaterThan(buildDeptoPaymentScenarioRows(ledger, TERMS)[2]!.min_payment_uf!);
+  });
+
+  it("computes nothing without what it needs: no row without the type or the day, no figure without the extra cuotas", () => {
+    expect(buildDeptoPaymentScenarioRows(ledger, { ...TERMS, payment_type: null })).toEqual([]);
+    expect(buildDeptoPaymentScenarioRows(ledger, { ...TERMS, cuota_day: null })).toEqual([]);
+    const next = buildDeptoPaymentScenarioRows(ledger, { ...TERMS, minimum_extra_cuotas: null })[2]!;
+    expect(next.min_payment_uf).toBeNull();
+    expect(next.scenarios.filter((c) => c.payment_uf != null).map((c) => c.term)).toEqual(["max"]);
+  });
+
+  it("a fixed payment has no scenario, and its next cuota is the agreed payment until the term or the debt ends", () => {
+    const fixed = { payment_type: "fixed" as const, cuota_day: 11, agreed_payment: 12.5, term_cuotas: 360 };
+    expect(buildDeptoPaymentScenarioRows(ledger, { ...TERMS, ...fixed })).toEqual([]);
+    expect(nextAgreedCuota(ledger, fixed)).toMatchObject({ cuota: 3, due_on: "2026-06-11", payment_uf: 12.5, payment_clp: Math.round(12.5 * UF_ON_MAY_11) });
+    expect(nextAgreedCuota(ledger, { ...fixed, term_cuotas: 2 })).toBeNull();
+    expect(nextAgreedCuota(ledger.map((r) => ({ ...r, credito_restante_uf: 0 })), fixed)).toBeNull();
+    expect(nextAgreedCuota(ledger, { ...fixed, agreed_payment: null })).toBeNull();
+    expect(nextAgreedCuota(ledger, { ...fixed, payment_type: "variable" })).toBeNull();
   });
 });

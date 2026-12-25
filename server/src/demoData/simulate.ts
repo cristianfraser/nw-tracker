@@ -25,7 +25,7 @@ import {
 } from "../legalParameters.js";
 import { dfl2ContribucionesHalvedThroughYear } from "../legalParameters.js";
 import { legalHealthClp } from "../payslipLineKinds.js";
-import { MORTGAGE_CUOTA_DAY } from "../mortgageCuotaDay.js";
+import { mortgageCuotaDueOn } from "../mortgageCuotaDay.js";
 import { afpDisplaySeriesKey } from "../afpUnoSeries.js";
 import { ccIssuerBySlug } from "../ccIssuers.js";
 import { derivedPayByIso } from "../ccInstallmentPayBy.js";
@@ -1689,7 +1689,7 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
       }
       const mortgage = mortgages.get(h.key);
       if (mortgage && month > h.month) {
-        const day = ymd(month, MORTGAGE_CUOTA_DAY);
+        const day = mortgageCuotaDueOn(month, h.cuotaDay);
         if (day <= today) {
           const n = mortgage.cuotas.filter((c) => c.n != null).length + 1;
           const balanceUf = mortgageBalanceUf(mortgage);

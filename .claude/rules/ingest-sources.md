@@ -613,8 +613,12 @@ paths:
   declares there what it always states and what it may (`mortgageSources.ts`); a new lender sends
   `mortgage.loan_facts`, whose envelope refuses a claimed field left out. A typed value never replaces the lender's, nor
   the lender's silently a typed one: `mortgage-field-differs:<loan>:<field>`.
-- **A loan is computed by its own rate, term and life insurance factor** (`loanTerms.ts`), never by a default: without one,
-  what needs it is null and the completeness names the field (`needed_for`).
+- **A loan is computed by its own data** (`loanTerms.ts`: payment type, cuota day, rate, term, the minimum's extra cuotas,
+  life insurance factor), never by a default: without one, what needs it is null and the completeness names the field
+  (`needed_for`).
+- **A loan's payment type is stated, never inferred** from its cuotas or its rate's kind. A `variable` one has a computed
+  minimum, a projection and extra capital; a `fixed` one shows the agreed payment alone, though `loan_payments` keeps
+  whatever its lender states.
 - **A lender's cuotas are written from the balance the ledger opens with, as far as the stated balances are explained**
   (`loanFillForward.ts`; the rule is in its header). Only a prepayment a person confirmed or typed, or one the lender
   lists, explains a fall: **never write from a simulation there**. What stops it is `mortgage-fill-stopped:<loan>`, and

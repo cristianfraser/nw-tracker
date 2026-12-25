@@ -14,6 +14,7 @@ import { registerExpenseLinkSync } from "./expenseLinkSync.js";
 import { cachedFlowsExpenseLines } from "./flowsMortgageCarrying.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { INGEST_HANDLERS } from "./ingestHandlers.js";
+import { setLoanFields } from "./mortgageCompleteness.js";
 import { mortgageCuotaAmbiguousConditionKey } from "./mortgageCuotaConditions.js";
 import { checkMortgageCardMatches, mortgageCardMatches } from "./mortgagePaymentCardMatch.js";
 import { registerAccountsRoutes } from "./routes/accounts.js";
@@ -194,6 +195,7 @@ describe("a mortgage at any lender, added by hand", () => {
     expect(made.status, JSON.stringify(made.json)).toBe(201);
     propertyId = made.json.property_account_id;
     loanId = made.json.loan_account_id ?? 0;
+    setLoanFields(loanId, { payment_type: "variable" });
     expect(deptoPropertyIdOfAccount(loanId)).toBe(propertyId);
     clearAggregationCache();
     expect(loadDeptoLedgerForProperty(propertyId).map((r) => [r.cuota, r.credito_restante_uf])).toEqual([["pie", 4000]]);
@@ -320,6 +322,7 @@ describe("a mortgage at any lender, added by hand", () => {
     expect(second.status, JSON.stringify(second.json)).toBe(201);
     secondPropertyId = second.json.property_account_id;
     secondLoanId = second.json.loan_account_id ?? 0;
+    setLoanFields(secondLoanId, { payment_type: "variable" });
     clearAggregationCache();
     // The dollar appraisal reads in the loan's pesos at the day's rate (400 a dollar).
     expect(loadDeptoLedgerForProperty(secondPropertyId).map((r) => [r.loan_currency, r.credito_restante_uf, r.valor_vivienda_uf])).toEqual([
@@ -508,6 +511,7 @@ describe("a mortgage at any lender, added by hand", () => {
     expect(made.status, JSON.stringify(made.json)).toBe(201);
     dollarPropertyId = made.json.property_account_id;
     dollarLoanId = made.json.loan_account_id ?? 0;
+    setLoanFields(dollarLoanId, { payment_type: "variable" });
     clearAggregationCache();
     expect(
       loadDeptoLedgerForProperty(dollarPropertyId).map((r) => [r.loan_currency, r.payment_currency, r.pago_clp, r.restante_clp, r.uf_clp_day])

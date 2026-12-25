@@ -7,7 +7,8 @@ import { db } from "./db.js";
 import { loanFieldConditionKey, settleLoanFieldConditions } from "./loanFieldConditions.js";
 import { loanFieldValue, recordLenderFields } from "./loanFieldStatements.js";
 import { buildMortgageCompleteness, setLoanFields } from "./mortgageCompleteness.js";
-import { commitMortgagePayment } from "./mortgagePaymentCreate.js";
+import { commitMortgagePayment, previewMortgagePayment } from "./mortgagePaymentCreate.js";
+import { editMortgagePaymentMinimum } from "./mortgagePaymentMinimumEdit.js";
 import { createPropertyByHand } from "./realEstateSetup.js";
 
 /** A property and loan by hand, synthetic and in 1993; every test is rolled back. */
@@ -43,8 +44,8 @@ describe("which fields of a mortgage are on file", { timeout: 60_000 }, () => {
   };
   const field = (name: string) => entry().fields.find((f) => f.field === name);
 
-  it("has every required field of a loan made by hand, and nothing missing before its first payment", () => {
-    expect(entry()).toMatchObject({ loan_account_id: loan, loan_currency: "uf", missing_required: [], stated: null, typed: [] });
+  it("has every required field of a loan made by hand, and only its payment type missing before its first payment", () => {
+    expect(entry()).toMatchObject({ loan_account_id: loan, loan_currency: "uf", missing_required: ["loan.payment_type"], stated: null, typed: [] });
     expect(field("loan.original_principal")).toMatchObject({ status: "on_file", sources: ["manual"] });
     expect(field("cuota.interest")).toMatchObject({ status: "none_yet" });
     expect(field("loan.annual_rate")).toMatchObject({ required: false, status: "missing" });
@@ -53,16 +54,55 @@ describe("which fields of a mortgage are on file", { timeout: 60_000 }, () => {
   it("names the fields the loan's figures are not computed without, until a person types them", () => {
     const needed = () => entry().fields.filter((f) => f.needed_for.length > 0).map((f) => [f.field, f.needed_for]);
     expect(needed()).toEqual([
+      ["loan.payment_type", ["next_cuota", "minimum_cuota", "projection"]],
+      ["loan.cuota_day", ["next_cuota", "minimum_cuota", "projection"]],
       ["loan.term_cuotas", ["minimum_cuota", "projection"]],
       ["loan.annual_rate", ["minimum_cuota", "projection", "benchmark"]],
       ["loan.life_insurance_factor", ["life_insurance"]],
     ]);
-    setLoanFields(loan, loanFieldsBodySchema.parse({ term_cuotas: 240, annual_rate: 0.04, life_insurance_factor: 0.00005 }));
+    setLoanFields(loan, loanFieldsBodySchema.parse({ term_cuotas: 240, annual_rate: 0.04, life_insurance_factor: 0.00005, cuota_day: 11 }));
+    expect(needed().map(([f]) => f)).toEqual(["loan.payment_type"]);
+    setLoanFields(loan, loanFieldsBodySchema.parse({ payment_type: "variable" }));
+    expect(entry().missing_required).toEqual([]);
+    expect(needed()).toEqual([["loan.minimum_extra_cuotas", ["minimum_cuota"]]]);
+    setLoanFields(loan, loanFieldsBodySchema.parse({ minimum_extra_cuotas: 1 }));
     expect(needed()).toEqual([]);
     expect(field("loan.life_insurance_factor")).toMatchObject({ status: "on_file", sources: ["manual"] });
   });
 
+  it("asks a fixed payment for the agreed amount, and for nothing only a variable one has", () => {
+    setLoanFields(loan, loanFieldsBodySchema.parse({ payment_type: "fixed", minimum_extra_cuotas: 3 }));
+    const needed = Object.fromEntries(entry().fields.filter((f) => f.needed_for.length > 0).map((f) => [f.field, f.needed_for]));
+    expect(needed).toEqual({
+      "loan.cuota_day": ["next_cuota"],
+      "loan.agreed_payment": ["next_cuota"],
+      "loan.annual_rate": ["benchmark"],
+      "loan.life_insurance_factor": ["life_insurance"],
+    });
+    expect(field("loan.minimum_extra_cuotas")).toBeUndefined();
+    setLoanFields(loan, loanFieldsBodySchema.parse({ agreed_payment_loan: 12.5 }));
+    expect(entry().typed).toContainEqual({ field: "loan.agreed_payment", value: 12.5 });
+    expect(() => setLoanFields(loan, { agreed_payment_loan: 12.123456 })).toThrow(/agreed_payment_loan must have at most/);
+    expect(loanFieldsBodySchema.safeParse({ cuota_day: 32 }).success).toBe(false);
+    expect(loanFieldsBodySchema.safeParse({ payment_type: "mixed" }).success).toBe(false);
+  });
+
+  it("takes a typed cuota as its payment type says: refused with none, split off the minimum, or all principal", () => {
+    const cuota = { occurred_on: "1993-02-11", pago_clp: 744_000, interes_clp: 300_000, incendio_clp: 40_000, desgravamen_clp: 4_000, cuota: "1" };
+    expect(() => previewMortgagePayment(loan, { ...cuota, min_uf: 15 })).toThrow(/payment type is needed first/);
+    setLoanFields(loan, { payment_type: "variable" });
+    expect(previewMortgagePayment(loan, { ...cuota, min_uf: 15 }).sheet).toMatchObject({ amortizacion_pay: 256_000, amortizacion_ext_pay: 144_000 });
+    setLoanFields(loan, { payment_type: "fixed" });
+    expect(() => commitMortgagePayment(loan, { ...cuota, min_uf: 15 })).toThrow(/fixed payment has no minimum/);
+    commitMortgagePayment(loan, cuota);
+    expect(db.prepare(`SELECT principal_minor, extra_principal_minor FROM loan_payments WHERE loan_account_id = ? AND leg = 'loan' AND cuota = '1'`).raw().get(loan)).toEqual([400_000, null]);
+    expect(() => editMortgagePaymentMinimum(loan, "1", 15)).toThrow(/fixed payment has no minimum/);
+    setLoanFields(loan, { payment_type: null });
+    expect(() => editMortgagePaymentMinimum(loan, "1", 15)).toThrow(/payment type is needed first/);
+  });
+
   it("says a balance the app worked out is derived, and names the figure a payment lacks", () => {
+    setLoanFields(loan, { payment_type: "variable" });
     const paid = commitMortgagePayment(loan, {
       occurred_on: "1993-02-11", pago_clp: 744_000, interes_clp: 300_000, incendio_clp: 40_000, desgravamen_clp: 4_000, cuota: "1",
       min_uf: null, max_uf: null, amortizacion_ext_clp: 0, credito_restante_uf: null,

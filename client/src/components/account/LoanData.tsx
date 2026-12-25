@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@crfrsr/ui";
+import { LOAN_PAYMENT_TYPES } from "nw-tracker-contracts/dto/apiConstants";
 import type { LoanFieldsBody, LoanLenderCreditBody } from "nw-tracker-contracts/requests/mortgage";
 import { api, type LoanPrepaymentRef } from "../../api";
 import { cn } from "../../cn";
@@ -17,6 +18,10 @@ import { PREPAYMENT_SPLIT, prepaymentSettlement, type PrepaymentFigure } from ".
 
 /** The loan's own fields a person can state, and the request's key of each. */
 const TYPED_FIELDS = [
+  { field: "loan.payment_type", key: "payment_type", kind: "choice" },
+  { field: "loan.agreed_payment", key: "agreed_payment_loan", kind: "number" },
+  { field: "loan.cuota_day", key: "cuota_day", kind: "number" },
+  { field: "loan.minimum_extra_cuotas", key: "minimum_extra_cuotas", kind: "number" },
   { field: "loan.balance_after_grace", key: "balance_after_grace_loan", kind: "number" },
   { field: "loan.first_cuota_on", key: "first_cuota_on", kind: "day" },
   { field: "loan.term_cuotas", key: "term_cuotas", kind: "number" },
@@ -24,6 +29,9 @@ const TYPED_FIELDS = [
   { field: "loan.life_insurance_factor", key: "life_insurance_factor", kind: "percent" },
 ] as const satisfies readonly { field: string; key: keyof LoanFieldsBody; kind: string }[];
 type TypedField = (typeof TYPED_FIELDS)[number];
+
+/** The fields typed in the loan's currency, which their label names. */
+const AMOUNT_FIELDS: readonly TypedField["field"][] = ["loan.balance_after_grace", "loan.agreed_payment"];
 
 /** The label of a field typed as a percentage. */
 const PERCENT_LABELS = {
@@ -270,7 +278,7 @@ function LoanFieldsForm({ accountId, entry, onDone }: { accountId: number; entry
   // What a lender states is not asked: only what nobody states, or what the person typed.
   const shown = TYPED_FIELDS.filter(({ field }) => {
     const status = entry.fields.find((f) => f.field === field);
-    return status?.status === "missing" || status?.sources.every((s) => s === "manual");
+    return status != null && (status.status === "missing" || status.sources.every((s) => s === "manual"));
   });
   const onFile = (f: TypedField): string => {
     const value = entry.typed.find((v) => v.field === f.field)?.value;
@@ -285,7 +293,7 @@ function LoanFieldsForm({ accountId, entry, onDone }: { accountId: number; entry
       for (const f of shown) {
         const text = texts[f.field];
         if (text === undefined || text === onFile(f)) continue;
-        if (f.kind === "day") body[f.key] = text === "" ? null : text;
+        if (f.kind === "day" || f.kind === "choice") body[f.key] = text === "" ? null : text;
         else {
           const n = parseNumberInputOrThrow(text);
           body[f.key] = n != null && f.kind === "percent" ? Math.round(n * 1e8) / 1e10 : n;
@@ -298,7 +306,7 @@ function LoanFieldsForm({ accountId, entry, onDone }: { accountId: number; entry
   const labelOf = (f: TypedField): string => {
     if (f.kind === "percent") return t(PERCENT_LABELS[f.field]);
     const name = t(`mortgageFields.${f.field}`);
-    return f.field === "loan.balance_after_grace" && entry.loan_currency ? `${name} (${entry.loan_currency.toUpperCase()})` : name;
+    return AMOUNT_FIELDS.includes(f.field) && entry.loan_currency ? `${name} (${entry.loan_currency.toUpperCase()})` : name;
   };
   if (shown.length === 0) return null;
   return (
@@ -312,12 +320,23 @@ function LoanFieldsForm({ accountId, entry, onDone }: { accountId: number; entry
       {shown.map((f) => (
         <label key={f.field} className={cn(panel.field, panel.fieldWide)}>
           <span className={cn("muted", styles.label)}>{labelOf(f)}</span>
-          <input
-            type={f.kind === "day" ? "date" : "text"}
-            inputMode={f.kind === "day" ? undefined : "decimal"}
-            value={texts[f.field] ?? onFile(f)}
-            onChange={(e) => setTexts((all) => ({ ...all, [f.field]: e.target.value }))}
-          />
+          {f.kind === "choice" ? (
+            <select value={texts[f.field] ?? onFile(f)} onChange={(e) => setTexts((all) => ({ ...all, [f.field]: e.target.value }))}>
+              <option value="">{t("accountDetail.depto.loanData.paymentType.none")}</option>
+              {LOAN_PAYMENT_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {t(`accountDetail.depto.loanData.paymentType.${type}`)}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              type={f.kind === "day" ? "date" : "text"}
+              inputMode={f.kind === "day" ? undefined : "decimal"}
+              value={texts[f.field] ?? onFile(f)}
+              onChange={(e) => setTexts((all) => ({ ...all, [f.field]: e.target.value }))}
+            />
+          )}
         </label>
       ))}
       <div className={panel.actions}>

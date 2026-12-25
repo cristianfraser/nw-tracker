@@ -18,19 +18,18 @@ import { placeColorRgb, recurringPaymentColorRgb } from "./chartColorRgb.js";
 import { placeBillPesosSql, requirePlaceBillPesos } from "./placeBillAmount.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { convertCurrency, type CurrencyCode } from "./rates.js";
-import { HOME_CURRENCY, roundToCurrency } from "./displayUnits.js";
-import { MORTGAGE_WINDOW_END_DAY } from "./mortgageCuotaDay.js";
+import { HOME_CURRENCY, isHomeCurrency, roundToCurrency } from "./displayUnits.js";
+import { mortgageCuotaDueOn, mortgageCuotaWindow } from "./mortgageCuotaDay.js";
 import { buildDashboardCcUpcomingPayments, type CcUpcomingPaymentRow } from "./dashboardCcUpcomingPayments.js";
 import { loadAllDeptoLedgers } from "./deptoLedgerFromMovements.js";
 import { DEPTO_LOAN_CURRENCY as UF_CURRENCY, loanCurrencyClpRate, type DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import { loanTerms } from "./loanTerms.js";
 import {
   buildDeptoPaymentScenarioRows,
-  firstMortgageScheduleYmd,
-  mortgageScheduleYmdForCuota,
+  nextAgreedCuota,
 } from "./mortgageScenarioPayments.js";
 import { buildUpcomingTimeline } from "./calendar/upcomingTimeline.js";
-import { buildMortgageUfReminder } from "./mortgageUfReminder.js";
+import { mortgageUfReminderOfLoan } from "./mortgageUfReminder.js";
 import { nextCuotaQuoteForLoan } from "./mortgageLenderQuotes.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
 import { mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
@@ -224,9 +223,15 @@ export type MortgageUpcomingInput = {
   name: string;
   /** The mortgage account's page. */
   route_path: string;
-  /** The next cuota to pay (the last one in the ledger + 1) and its schedule day (the 11th). */
+  /** The next cuota to pay (the last one in the ledger + 1), its schedule day, and the loan's day of the month (`loan.cuota_day`). */
   nextCuota: number;
   nextScheduleYmd: string;
+  cuotaDay: number;
+  /**
+   * A loan with a fixed payment: the agreed payment and the last cuota its term states (null when it
+   * states none). Every other figure here is then null, and the cuota is due on its day.
+   */
+  agreed: { paymentUf: number; lastCuota: number | null } | null;
   /** The currency the loan is stated in: what every `…Uf` figure here is in (the UF, for the first loans). */
   loanCurrency: string;
   /**
@@ -246,19 +251,22 @@ export type MortgageUpcomingInput = {
    * (`mortgageUsualPaceForUpcoming`: the minimum is shown).
    */
   usualPaceUf: readonly number[] | null;
-  /** The UF module's best pay date for the cuota of `bestPay.month` (null = the 11th is best). */
+  /** The UF module's best pay date for the cuota of `bestPay.month` (null = the cuota's own day is best). */
   bestPay: { month: string; date: string } | null;
 };
 
 /**
  * The mortgage's cuotas from the next unpaid one through the horizon: each on its best day to pay
- * (the 11th unless the UF module found a later, cheaper one), one figure in pesos at that day's UF
+ * (the loan's cuota day unless the UF module found a later, cheaper one), one figure in pesos at that day's UF
  * (projected past the last published one): the payment along the loan's usual pace, clamped to
  * the cuota's minimum and maximum, or the minimum while the loan has no pace. The next cuota's
  * minimum and maximum are the lender's quote when one is stored, the rest projections; both ride
  * along as `bounds_clp` for the hover. Estimated («≈») unless a quote is stored and the figure is
  * its minimum to the peso (a fixed dividendo): a pace is a habit, not a bill. Overdue past its
- * window (10th of the next month). Past the cuota the usual pace pays the loan off with, the minimum.
+ * window (the day before the next cuota's). Past the cuota the usual pace pays the loan off with, the minimum.
+ *
+ * A fixed payment is the agreed one on its day, through the stated term: no bounds, estimated while its
+ * pesos wait for that day's rate, overdue the day after.
  */
 export function mortgageUpcomingItems(
   input: MortgageUpcomingInput,
@@ -269,7 +277,40 @@ export function mortgageUpcomingItems(
   const out: UpcomingPaymentItem[] = [];
   let cuota = input.nextCuota;
   let schedule = input.nextScheduleYmd;
+  // Pesos per unit of the loan's currency that day: the UF is projected past its last published
+  // value, any other currency reads its latest stored rate.
+  const loanRate = (due: string, n: number): number => {
+    const uf = input.loanCurrency === UF_CURRENCY ? ufOn(due) : loanCurrencyClpRate(input.loanCurrency, due);
+    if (uf == null) throw new Error(`Mortgage: no ${input.loanCurrency} rate on or before ${due} for cuota ${n}`);
+    return uf;
+  };
+  const cuotaItem = (own: Pick<UpcomingPaymentItem, "due_iso" | "amount" | "bounds_clp" | "estimated" | "overdue">) =>
+    item({
+      key: `mortgage|${input.loanAccountId}|${cuota}`,
+      kind: "mortgage",
+      name: input.name,
+      detail: { kind: "cuota", n: cuota, count: null },
+      route_path: input.route_path,
+      account_id: input.loanAccountId,
+      due_kind: "on",
+      cuota,
+      ...own,
+    });
+  const advance = () => {
+    cuota += 1;
+    schedule = mortgageCuotaDueOn(addCalendarMonths(schedule.slice(0, 7), 1), input.cuotaDay);
+  };
   for (let k = 0; schedule.slice(0, 7) <= horizonEndMonth; k += 1) {
+    if (input.agreed) {
+      const { paymentUf, lastCuota } = input.agreed;
+      if (lastCuota != null && cuota > lastCuota) break;
+      const amount = Math.round(paymentUf * loanRate(schedule, cuota));
+      out.push(
+        cuotaItem({ due_iso: schedule, amount, bounds_clp: null, estimated: !isHomeCurrency(input.loanCurrency) && schedule > todayYmd, overdue: todayYmd > schedule })
+      );
+      advance();
+      continue;
+    }
     const quoted = cuota === input.nextCuota ? input.quote : null;
     const minUf = quoted?.minUf ?? input.minUf;
     const statedMaxUf = quoted?.maxUf ?? input.maxUf;
@@ -277,11 +318,8 @@ export function mortgageUpcomingItems(
     if (minUf == null && paceUf == null) break;
     const month = schedule.slice(0, 7);
     const due = input.bestPay && input.bestPay.month === month ? input.bestPay.date : schedule;
-    const windowEnd = dayInMonth(addCalendarMonths(month, 1), MORTGAGE_WINDOW_END_DAY);
-    // Pesos per unit of the loan's currency that day: the UF is projected past its last published
-    // value, any other currency reads its latest stored rate.
-    const uf = input.loanCurrency === UF_CURRENCY ? ufOn(due) : loanCurrencyClpRate(input.loanCurrency, due);
-    if (uf == null) throw new Error(`Mortgage: no ${input.loanCurrency} rate on or before ${due} for cuota ${cuota}`);
+    const windowEnd = mortgageCuotaWindow(month, input.cuotaDay).end;
+    const uf = loanRate(due, cuota);
     if (minUf != null && statedMaxUf != null && !(minUf <= statedMaxUf)) {
       throw new Error(`Mortgage: cuota ${cuota}'s minimum ${minUf} is above its maximum ${statedMaxUf} (${input.loanCurrency})`);
     }
@@ -289,24 +327,15 @@ export function mortgageUpcomingItems(
     const maxUf = statedMaxUf ?? shownUf;
     const amount = Math.round(shownUf * uf);
     out.push(
-      item({
-        key: `mortgage|${input.loanAccountId}|${cuota}`,
-        kind: "mortgage",
-        name: input.name,
-        detail: { kind: "cuota", n: cuota, count: null },
-        route_path: input.route_path,
-        account_id: input.loanAccountId,
+      cuotaItem({
         due_iso: due,
-        due_kind: "on",
-        amount: amount,
+        amount,
         bounds_clp: minUf == null ? null : { min: Math.round(minUf * uf), max: Math.round(maxUf * uf) },
         estimated: quoted == null || amount !== Math.round(quoted.minUf * uf),
         overdue: todayYmd > windowEnd,
-        cuota,
       })
     );
-    cuota += 1;
-    schedule = `${addCalendarMonths(month, 1)}-${schedule.slice(8, 10)}`;
+    advance();
   }
   return out;
 }
@@ -490,30 +519,43 @@ function mortgageInput(
   horizonEndMonth: string
 ): MortgageUpcomingInput | null {
   if (ledger.length === 0) return null;
-  const next = buildDeptoPaymentScenarioRows(ledger, loanTerms(mortgageId)).find((r) => r.is_next_payment);
+  const terms = loanTerms(mortgageId);
+  if (terms.cuota_day == null) return null;
+  const payment = { loanAccountId: mortgageId, name: mortgagePaymentName(propertyAccountId, mortgageId), route_path: accountRoutePath(mortgageId), cuotaDay: terms.cuota_day };
+  const agreed = nextAgreedCuota(ledger, terms);
+  if (agreed) {
+    return {
+      ...payment,
+      nextCuota: agreed.cuota,
+      nextScheduleYmd: agreed.due_on,
+      loanCurrency: agreed.loan_currency,
+      agreed: { paymentUf: agreed.payment_uf, lastCuota: terms.term_cuotas },
+      minUf: null,
+      maxUf: null,
+      quote: null,
+      usualPaceUf: null,
+      bestPay: null,
+    };
+  }
+  const next = buildDeptoPaymentScenarioRows(ledger, terms).find((r) => r.is_next_payment);
   if (!next) return null;
   const nextCuota = numericCuota(next.cuota);
   if (nextCuota == null) throw new Error(`Mortgage: next cuota «${next.cuota}» is not a number`);
-  const firstSchedule = firstMortgageScheduleYmd(ledger);
-  const numeric = ledger.map((r) => numericCuota(r.cuota)).filter((n): n is number => n != null);
-  if (!firstSchedule || numeric.length === 0) return null;
-  const nextScheduleYmd = mortgageScheduleYmdForCuota(firstSchedule, Math.min(...numeric), nextCuota);
-  if (!nextScheduleYmd) throw new Error(`Mortgage: no schedule day for cuota ${nextCuota}`);
+  const nextScheduleYmd = next.occurred_on;
   const minUf = next.min_payment_uf;
   const maxUf = next.scenarios.find((s) => s.term === "max")?.payment_uf ?? null;
   const quoteOfNext = nextCuotaQuoteForLoan(mortgageId, ledger);
   const usualPace = mortgageUsualPaceForUpcoming(ledger.map(mortgageLedgerRowDto));
   let cuotasInHorizon = 0;
   for (let m = nextScheduleYmd.slice(0, 7); m <= horizonEndMonth; m = addCalendarMonths(m, 1)) cuotasInHorizon += 1;
-  const reminder = buildMortgageUfReminder(todayYmd, mortgageId);
+  const reminder = mortgageUfReminderOfLoan(todayYmd, mortgageId);
   const bestPay =
     reminder.show && reminder.cycle_month && reminder.best_pay_date
       ? { month: reminder.cycle_month, date: reminder.best_pay_date }
       : null;
   return {
-    loanAccountId: mortgageId,
-    name: mortgagePaymentName(propertyAccountId, mortgageId),
-    route_path: accountRoutePath(mortgageId),
+    ...payment,
+    agreed: null,
     nextCuota,
     nextScheduleYmd,
     loanCurrency: next.loan_currency,

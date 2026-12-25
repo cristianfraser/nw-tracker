@@ -7,6 +7,7 @@ import { db } from "./db.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
 import { receiveIngest } from "./ingestHandlers.js";
+import { setLoanFields } from "./mortgageCompleteness.js";
 import { mortgageLenderWaitingConditionKey } from "./mortgageLenderConditions.js";
 import { applyWaitingLenderReadings, mortgageHistoryOnFile } from "./mortgageLenderReadings.js";
 import { metlifeReadInputs } from "./mortgageLenderQuotes.js";
@@ -57,11 +58,14 @@ describe("a lender's readings and a loan created by hand", { timeout: 60_000 }, 
     const r = receiveIngest(mortgageLenderStatementKind.kind, p, { source: { channel: "web_session", ref: p.read_at } });
     return { status: r.status, details: r.details as unknown as MortgageLenderStatementApplyDetails };
   };
-  const property = (openedOn: string, balance: number, name = "Vitest Reading") =>
-    createPropertyByHand({
+  const property = (openedOn: string, balance: number, name = "Vitest Reading") => {
+    const loan = createPropertyByHand({
       name, opened_on: openedOn, appraisal_currency: "uf", appraisal: 3000,
       loan: { name: `${name} Banco`, currency: "uf", payment_currency: "clp", balance_loan: balance, equity_paid_pay: 40_000_000 },
     }).loan_account_id ?? 0;
+    setLoanFields(loan, { payment_type: "variable" });
+    return loan;
+  };
   const ledger = (loan: number) => deptoLedgerForLoan(loan).map((r) => [r.cuota, r.occurred_on, r.pago_clp, r.amortizacion_clp, r.credito_restante_uf]);
   const conditions = () => {
     syncExpenseLinksNow();

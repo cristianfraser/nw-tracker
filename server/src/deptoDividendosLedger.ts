@@ -45,7 +45,7 @@ export type DeptoPaymentScenarioRow = {
   loan_currency: string;
   /** The payments' currency: what the `_clp` figures are in. */
   payment_currency: string;
-  /** Schedule date (day 11 of month), not the bank payment date. */
+  /** Schedule date (the loan's cuota day), not the bank payment date. */
   occurred_on: string;
   cuota: string;
   /** The annuity that ends with the loan's own term, or the lender's quote; null while neither is known (`loanTerms.ts`). */

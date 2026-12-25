@@ -141,16 +141,6 @@ export function splittableMortgageLinkOf(
   return hasSplittableMortgageExpenseDepositLink(link) ? link : null;
 }
 
-/**
- * A card merchant that pays the depto mortgage: one of the loan's lender patterns
- * (`lender_pattern` role, `accountRoles.ts`) — every word of a pattern in the merchant.
- */
-export function isMortgageCcExpenseMerchant(merchant: string | null | undefined): boolean {
-  const key = normalizeCcExpenseMerchantKey(merchant ?? "");
-  if (!key) return false;
-  return lenderMerchantPatterns().some((words) => words.every((w) => key.includes(w)));
-}
-
 /** True when `merchant` names loan `loanAccountId`'s lender (one of its own `lender_pattern` rows). */
 export function isLoanLenderMerchant(merchant: string | null | undefined, loanAccountId: number): boolean {
   const key = normalizeCcExpenseMerchantKey(merchant ?? "");
@@ -160,7 +150,7 @@ export function isLoanLenderMerchant(merchant: string | null | undefined, loanAc
 
 /**
  * A SQL prefilter (`UPPER(<column>) LIKE …` alternatives) that is a superset of
- * {@link isMortgageCcExpenseMerchant}: each pattern's first word. Never matches when no loan has a
+ * {@link isLoanLenderMerchant} over every loan: each pattern's first word. Never matches when no loan has a
  * lender pattern.
  */
 export function mortgageLenderMerchantSqlPrefilter(column: string): { sql: string; params: string[] } {

@@ -83,6 +83,7 @@ describe("F22 identities", () => {
 
 describe("the mortgage cuota window", () => {
   it("opens on the cuota day and closes the day before the next cycle's", () => {
-    expect(mortgageCuotaWindow("2026-12")).toEqual({ start: "2026-12-11", end: "2027-01-10" });
+    expect(mortgageCuotaWindow("2026-12", 11)).toEqual({ start: "2026-12-11", end: "2027-01-10" });
+    expect(mortgageCuotaWindow("2027-01", 30)).toEqual({ start: "2027-01-30", end: "2027-02-27" });
   });
 });

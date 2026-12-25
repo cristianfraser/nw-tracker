@@ -3,6 +3,7 @@ import { db } from "./db.js";
 import { paymentAmountInPesos } from "./deptoDividendosLedger.js";
 import { PLACE_BILL_CURRENCY } from "./placeBillAmount.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
+import { loanPaymentType } from "./loanTerms.js";
 import { assertLoanPaymentPartsCurrent, loanPaymentPartsByFlow } from "./flows/loanPaymentParts.js";
 import type {
   FlowCcExpenseLineRow,
@@ -75,7 +76,7 @@ export type RealEstateBillSlot = {
   covers_from: string;
   /**
    * A mortgage cuota as paid, split: the scheduled amortización, the extra amortization paid above
-   * the minimum, and carrying = interés + fire and mortgage-life insurance. Null on every other bill.
+   * the minimum (none in a fixed payment), and carrying = interés + fire and mortgage-life insurance. Null on every other bill.
    */
   mortgage_parts: { amortization: number; extra_amortization: number; carrying: number } | null;
   can_link: boolean;
@@ -549,7 +550,7 @@ export function mortgageCuotaBillMonths(rows: readonly MortgageCuotaPaymentRow[]
     anchorVotes.set(anchor, (anchorVotes.get(anchor) ?? 0) + 1);
   });
   // Mode wins; on a vote tie prefer the smallest anchor — payments run late
-  // (the payable window opens on the 11th), never early, so the lower anchor is
+  // (the payable window opens on the loan's cuota day), never early, so the lower anchor is
   // the on-schedule one.
   let anchor: number | null = null;
   let best = 0;
@@ -598,7 +599,7 @@ function mortgageLedgerSlots(places: readonly RealEstatePlaceRow[]): RealEstateB
   const partsByFlow = loanPaymentPartsByFlow();
   const slots: RealEstateBillSlot[] = [];
   const stmt = db.prepare(
-    `SELECT m.occurred_on, p.cuota, p.payment_currency, m.flow_id
+    `SELECT m.occurred_on, p.cuota, p.payment_currency, p.loan_account_id, m.flow_id
      FROM movements m
      JOIN loan_payments p ON p.movement_id = m.id
      WHERE m.account_id = ?
@@ -612,18 +613,22 @@ function mortgageLedgerSlots(places: readonly RealEstatePlaceRow[]): RealEstateB
       occurred_on: string;
       cuota: string;
       payment_currency: string;
+      loan_account_id: number;
       flow_id: number | null;
     }[];
+    // Nothing is paid above a fixed payment: what its rows store as extra is its principal.
+    const fixedLoans = new Set([...new Set(fetched.map((r) => r.loan_account_id))].filter((id) => loanPaymentType(id) === "fixed"));
     const rows = fetched.map((r) => {
       // A place bill is pesos: a cuota charged in another currency converts at its own day.
       const pesos = (v: number): number => paymentAmountInPesos(v, r.payment_currency, r.occurred_on);
       if (r.flow_id == null) throw new Error(`mortgage cuota ${r.cuota} (${r.occurred_on}): the property leg has no flow`);
       const parts = partsByFlow.get(r.flow_id) ?? {};
+      const fixed = fixedLoans.has(r.loan_account_id);
       return {
         occurred_on: r.occurred_on,
         cuota: r.cuota,
-        amortization_clp: pesos(parts.principal ?? 0),
-        extra_amortization_clp: pesos(parts.extra_principal ?? 0),
+        amortization_clp: pesos((parts.principal ?? 0) + (fixed ? (parts.extra_principal ?? 0) : 0)),
+        extra_amortization_clp: fixed ? 0 : pesos(parts.extra_principal ?? 0),
         carrying_clp: pesos((parts.interest ?? 0) + (parts.insurance_fire ?? 0) + (parts.insurance_life ?? 0)),
       };
     }).filter((r) => r.amortization_clp + r.extra_amortization_clp + r.carrying_clp > 0);
