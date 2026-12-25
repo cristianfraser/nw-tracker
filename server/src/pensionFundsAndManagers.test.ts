@@ -1,0 +1,285 @@
+import type { PensionAccountCertificatesPayload, PensionMovement } from "nw-tracker-contracts";
+import { describe, expect, it } from "vitest";
+import { findAfpAccountId, listFollowedAfpFundAccounts } from "./afpAccounts.js";
+import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
+import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
+import { openAppMessageKeys } from "./appMessages.js";
+import { chileCalendarAddDays } from "./chileDate.js";
+import { db } from "./db.js";
+import { IngestRefusal, rolledBack } from "./ingestReceiver.js";
+import { minorAmountSql } from "./moneySql.js";
+import { insertMovement } from "./movementWrites.js";
+import { applyPensionAccountBalance, applyPensionAccountCertificates, fetchPensionPrices } from "./pensionAccountCertificatesApply.js";
+import { syncWatchlistFromApp } from "./watchlist.js";
+import { UnpublishedFundError, type SpAfpFundUnitRow } from "./spAfpFundUnits.js";
+
+/**
+ * Funds and managers the code has no list of, on a synthetic member. Managers `zeta` and `kappa` and the
+ * fund codes are invented; each (manager, fund) has a price level of its own and one peso more each day, so
+ * a price names its manager, its fund and its day.
+ */
+const RUT = "11.111.111-1";
+const LEVEL: Record<string, number> = { "zeta|A": 10_000, "zeta|G1": 30_000, "kappa|A": 50_000, "kappa|G1": 70_000 };
+const FROM = "2021-01-01";
+const DAYS = 730;
+const priceOn = (key: string, day: string) => LEVEL[key]! + Math.round((Date.parse(day) - Date.parse(FROM)) / 86_400_000);
+const pricesOf = (...keys: string[]): SpAfpFundUnitRow[] =>
+  keys.flatMap((key) => {
+    const [afp, fund] = key.split("|") as [string, string];
+    return Array.from({ length: DAYS }, (_, i) => {
+      const day = chileCalendarAddDays(FROM, i);
+      return { afp, fund, day, unit_value: priceOn(key, day), provisional: false };
+    });
+  });
+const ALL = pricesOf(...Object.keys(LEVEL));
+
+/** A row at `key`'s price of `day`; its pesos follow from the cuotas unless given. */
+function row(key: string, code: string, day: string, cuotas: number, pesos = Math.round(Math.abs(cuotas) * priceOn(key, day))): PensionMovement {
+  return {
+    period: day.slice(0, 7),
+    direction: cuotas < 0 ? "debit" : "credit",
+    code,
+    description: `code ${code}`,
+    pesos,
+    cuotas: Math.abs(cuotas),
+    valor_cuota: priceOn(key, day),
+    employer_rut: code === "110101" ? RUT : null,
+    fund: key.split("|")[1]!,
+  };
+}
+
+/** A read on 2022-11-22 (a Tuesday) stating `holdings`; the site's price is Friday's. */
+function read(manager: string, holdings: Record<string, number>, rows: Record<string, PensionMovement[]>, readDay = "2022-11-22"): PensionAccountCertificatesPayload {
+  const header = { issued_on: readDay, from_period: "1981-05", to_period: readDay.slice(0, 7) };
+  const priced = chileCalendarAddDays(readDay, -4);
+  const contributions = Object.values(rows).flat().filter((r) => r.code === "110101");
+  return {
+    manager,
+    product: "mandatory",
+    read_at: `${readDay}T15:00:00Z`,
+    holdings: Object.entries(holdings).map(([fund, cuotas]) => {
+      const valor_cuota = priceOn(`${manager}|${fund}`, priced);
+      return { fund, cuotas, valor_cuota, pesos: Math.round(cuotas * valor_cuota) };
+    }),
+    recent_movements: [],
+    contributions: {
+      ...header,
+      folio: "F1",
+      rows: contributions.map((r) => ({ period: r.period, description: "COTIZACION NORMAL", paid_on: `${r.period}-10`, pesos: r.pesos, cuotas: r.cuotas, valor_cuota: r.valor_cuota, payer_rut: RUT, fund: r.fund })),
+    },
+    movements: Object.entries(rows).map(([fund, list]) => ({ ...header, folio: `F-${fund}`, fund, rows: list })),
+  };
+}
+
+const send = (p: PensionAccountCertificatesPayload, prices = ALL) => applyPensionAccountCertificates(p, "test:pension-funds", prices);
+const account = (afp: string, fund: string) => findAfpAccountId({ afp, fund })!;
+const rowsOf = (id: number) =>
+  db
+    .prepare(
+      `SELECT occurred_on AS day, ${minorAmountSql("amount_minor", "currency")} AS amount, units_delta AS cuotas, flow_kind AS kind
+         FROM movements WHERE account_id = ? ORDER BY occurred_on, id`
+    )
+    .all(id);
+const transfers = () =>
+  db
+    .prepare(
+      `SELECT from_account_id AS src, to_account_id AS dst, occurred_on AS day, ${minorAmountSql("amount_minor", "currency")} AS amount,
+              units_delta AS cuotas, counter_units_delta AS counter
+         FROM movements WHERE flow_kind = 'afp_fund_switch' AND note LIKE '%AFP%ZETA%' ORDER BY id`
+    )
+    .all();
+const conditions = () => openAppMessageKeys("pension-transfer:");
+const cuotas = (id: number) => afpCuotasCumulativeThroughDate(id, "2099-12-31");
+
+/** No pension account holds anything, as on an install whose member never had another. */
+function fresh(fn: () => void): void {
+  rolledBack(() => {
+    db.prepare(`DELETE FROM movements WHERE account_id IN (SELECT id FROM accounts WHERE fund_series_key LIKE 'afp\\_%' ESCAPE '\\')
+      OR from_account_id IN (SELECT id FROM accounts WHERE fund_series_key LIKE 'afp\\_%' ESCAPE '\\')
+      OR to_account_id IN (SELECT id FROM accounts WHERE fund_series_key LIKE 'afp\\_%' ESCAPE '\\')`).run();
+    fn();
+  });
+}
+
+describe("a fund the app has no list of", () => {
+  it("is an account of its own, beside another fund held at the same time", () => {
+    fresh(() => {
+      const p = read("zeta", { A: 30, G1: 5 }, {
+        A: [row("zeta|A", "110101", "2022-03-11", 10), row("zeta|A", "110101", "2022-04-11", 20)],
+        G1: [row("zeta|G1", "110101", "2022-04-11", 5)],
+      });
+      expect(send(p)).toMatchObject({ applied: true, inserted: 3, problems: [], funds: [{ fund: "A", value_check: { status: "match" } }, { fund: "G1", value_check: { status: "match" } }] });
+      const id = account("zeta", "G1");
+      expect(db.prepare(`SELECT name, import_key, fund_series_key FROM accounts WHERE id = ?`).get(id)).toEqual({
+        name: "ZETA-G1",
+        import_key: "import:afp|afp=zeta|fund=G1",
+        fund_series_key: "afp_zeta_cuota_g1",
+      });
+      expect([cuotas(account("zeta", "A")), cuotas(id)]).toEqual([30, 5]);
+      expect(listFollowedAfpFundAccounts().filter((a) => a.afp === "zeta").map((a) => a.fund).sort()).toEqual(["A", "G1"]);
+      syncWatchlistFromApp();
+      expect(db.prepare(`SELECT label, source FROM market_display_series WHERE slug = 'afp_zeta_cuota_g1'`).get()).toEqual({ label: "ZETA-G1", source: "account" });
+      expect(send(p)).toMatchObject({ applied: true, inserted: 0, problems: [] });
+      expect(applyPensionAccountBalance({ manager: p.manager, product: p.product, read_at: p.read_at, holdings: p.holdings, recent_movements: [] })).toMatchObject({
+        certificates_needed: false,
+      });
+    });
+  });
+
+  it("without published unit values is refused by name, and creates nothing", async () => {
+    const p = read("zeta", {}, { X9: [] });
+    p.holdings = [{ fund: "X9", cuotas: 5, valor_cuota: 100, pesos: 500 }];
+    const unpublished = async (fund: string) => {
+      throw new UnpublishedFundError(fund);
+    };
+    await expect(fetchPensionPrices(p, unpublished)).rejects.toThrow(IngestRefusal);
+    await expect(fetchPensionPrices(p, unpublished)).rejects.toThrow(/AFP ZETA's fund X9.*publishes no unit values/);
+    // The fund is published, without this manager.
+    expect(() => send(p, [])).toThrow(/AFP ZETA's fund X9.*no value of this manager/);
+    expect(findAfpAccountId({ afp: "zeta", fund: "X9" })).toBeNull();
+  });
+});
+
+describe("a change of fund inside a manager", () => {
+  const A = [row("zeta|A", "110101", "2022-03-11", 10)];
+  const pesos = Math.round(10 * priceOn("zeta|A", "2022-05-11"));
+  const bought = Math.round((pesos / priceOn("zeta|G1", "2022-05-11")) * 100) / 100;
+  const sold = row("zeta|A", "120999", "2022-05-11", -10, pesos);
+  const got = row("zeta|G1", "110999", "2022-05-11", bought, pesos);
+
+  it("is one transfer, no income and no expense, and the fund left keeps no price after it", () => {
+    fresh(() => {
+      send(read("zeta", { A: 10 }, { A }, "2022-04-22"));
+      const p = read("zeta", { G1: bought }, { A: [...A, sold], G1: [got] });
+      expect(send(p)).toMatchObject({ applied: true, inserted: 1, problems: [] });
+      const [a, g] = [account("zeta", "A"), account("zeta", "G1")];
+      expect(transfers()).toEqual([{ src: a, dst: g, day: "2022-05-12", amount: pesos, cuotas: 10, counter: bought }]);
+      expect(rowsOf(g)).toEqual([]);
+      expect([cuotas(a), cuotas(g)]).toEqual([0, bought]);
+      expect(db.prepare(`SELECT MAX(day) FROM fund_unit_daily WHERE series_key = 'afp_zeta_cuota_a'`).pluck().get()).toBe("2022-05-12");
+      expect(listFollowedAfpFundAccounts().filter((x) => x.afp === "zeta").map((x) => x.fund)).toEqual(["G1"]);
+      expect(send(p)).toMatchObject({ applied: true, inserted: 0, problems: [] });
+      expect(transfers()).toHaveLength(1);
+      expect(db.prepare(`SELECT MAX(day) FROM fund_unit_daily WHERE series_key = 'afp_zeta_cuota_a'`).pluck().get()).toBe("2022-05-12");
+    });
+  });
+
+  it("writes the same on a first read", () => {
+    fresh(() => {
+      expect(send(read("zeta", { G1: bought }, { A: [...A, sold], G1: [got] }))).toMatchObject({ applied: true, inserted: 2, problems: [] });
+      expect(transfers()).toHaveLength(1);
+      expect([cuotas(account("zeta", "A")), cuotas(account("zeta", "G1"))]).toEqual([0, bought]);
+    });
+  });
+
+  it("is never guessed: two rows that could be the other side, or none, fail the read", () => {
+    fresh(() => {
+      const twice = send(read("zeta", { G1: 2 * bought }, { A: [...A, sold], G1: [got, got] }));
+      expect(twice).toMatchObject({ applied: false, inserted: 0 });
+      expect(twice.problems.join()).toMatch(/more than one row could be the other side/);
+      const none = send(read("zeta", { G1: 0 }, { A: [...A, sold], G1: [] }));
+      expect(none.applied).toBe(false);
+      expect(none.problems.join()).toMatch(/no other fund received them/);
+      expect(transfers()).toEqual([]);
+    });
+  });
+});
+
+describe("a change of manager", () => {
+  // 30 cuotas at zeta, sold 2022-05-11; kappa received them on 2022-05-18.
+  const atZeta = [row("zeta|A", "110101", "2022-03-11", 10), row("zeta|A", "110101", "2022-04-11", 20)];
+  const left = row("zeta|A", "120700", "2022-05-11", -30);
+  const arrivedCuotas = 6.05;
+  const arrived = row("kappa|A", "110710", "2022-05-18", arrivedCuotas);
+  const atKappa = row("kappa|A", "110101", "2022-06-10", 2);
+  const kappaFull = () => read("kappa", { A: arrivedCuotas + 2 }, { A: [atKappa, arrived, left, ...atZeta] });
+  const zetaLast = () => read("zeta", {}, { A: [...atZeta, left] });
+  const soldShows = "2022-05-12";
+  const arrivalShows = "2022-05-19";
+
+  it("on a new install is the opening balance, the earlier manager's rows left out", () => {
+    fresh(() => {
+      const r = send(kappaFull());
+      expect(r).toMatchObject({ applied: true, inserted: 2, problems: [], funds: [{ earlier_manager_rows: 3, value_check: { status: "match" } }] });
+      expect(rowsOf(account("kappa", "A"))).toEqual([
+        { day: arrivalShows, amount: arrived.pesos, cuotas: arrivedCuotas, kind: "opening_balance" },
+        { day: "2022-06-13", amount: atKappa.pesos, cuotas: 2, kind: null },
+      ]);
+      expect(findAfpAccountId({ afp: "zeta", fund: "A" })).toBeNull();
+      expect(conditions()).toEqual([]);
+      expect(send(kappaFull())).toMatchObject({ applied: true, inserted: 0, problems: [] });
+    });
+  });
+
+  it("closes the old account with one transfer when the new manager's certificate arrives, in either order", () => {
+    for (const zetaSaysItLeft of [true, false]) {
+      fresh(() => {
+        send(read("zeta", { A: 30 }, { A: atZeta }, "2022-04-22"));
+        const zeta = account("zeta", "A");
+        if (zetaSaysItLeft) {
+          expect(send(zetaLast())).toMatchObject({ applied: true, inserted: 0, problems: [], funds: [{ rows: expect.arrayContaining([expect.objectContaining({ state: "open", cuotas: -30 })]) as unknown }] });
+          expect(conditions()).toEqual([`pension-transfer:${zeta}`]);
+          // The money in transit keeps the pesos it was sold for, and the site's empty balance agrees.
+          expect(accountMarkClpAtYmd(zeta, "2022-09-01")?.value_clp).toBe(left.pesos);
+          expect(applyPensionAccountBalance({ manager: "zeta", product: "mandatory", read_at: "2022-11-22T15:00:00Z", holdings: [], recent_movements: [] }).certificates_needed).toBe(false);
+          expect(send(zetaLast())).toMatchObject({ applied: true, inserted: 0, problems: [] });
+        }
+        expect(send(kappaFull())).toMatchObject({ applied: true, inserted: 2, problems: [] });
+        expect(transfers()).toEqual([{ src: zeta, dst: account("kappa", "A"), day: arrivalShows, amount: left.pesos, cuotas: 30, counter: arrivedCuotas }]);
+        expect([cuotas(zeta), cuotas(account("kappa", "A"))]).toEqual([0, arrivedCuotas + 2]);
+        expect(db.prepare(`SELECT MAX(day) FROM fund_unit_daily WHERE series_key = 'afp_zeta_cuota_a'`).pluck().get()).toBe(soldShows);
+        expect(conditions()).toEqual([]);
+        expect(send(kappaFull())).toMatchObject({ applied: true, inserted: 0, problems: [] });
+        expect(send(zetaLast())).toMatchObject({ applied: true, inserted: 0, problems: [] });
+        expect(conditions()).toEqual([]);
+      });
+    }
+  });
+
+  it("with no proof of which account it came from waits for a person, and the transfer they enter settles it", () => {
+    fresh(() => {
+      // The account on file holds 31, not the 30 the certificate says left.
+      send(read("zeta", { A: 31 }, { A: [...atZeta, row("zeta|A", "110101", "2022-04-20", 1)] }, "2022-04-26"));
+      const zeta = account("zeta", "A");
+      expect(send(kappaFull())).toMatchObject({ applied: true, inserted: 1, problems: [], funds: [{ value_check: { status: "waiting" } }] });
+      const kappa = account("kappa", "A");
+      expect(transfers()).toEqual([]);
+      expect(cuotas(kappa)).toBe(2);
+      expect(conditions()).toEqual([`pension-transfer:${kappa}`]);
+      insertMovement({ fromAccountId: zeta, toAccountId: kappa, amount: left.pesos, currency: "clp", occurredOn: "2022-05-20", unitsDelta: 31, counterUnitsDelta: arrivedCuotas, flowKind: "afp_fund_switch" });
+      expect(send(kappaFull())).toMatchObject({ applied: true, inserted: 0, problems: [], funds: [{ value_check: { status: "match" } }] });
+      expect(conditions()).toEqual([]);
+      expect(cuotas(kappa)).toBe(arrivedCuotas + 2);
+    });
+  });
+});
+
+describe("a first read of the whole life", () => {
+  it("writes every row back to the first price, withdrawals included, and opens with what is older", () => {
+    fresh(() => {
+      const old: PensionMovement = { ...row("zeta|A", "110101", "2021-02-10", 7), period: "1995-03", valor_cuota: 123.45 };
+      const p = read("zeta", { A: 22 }, {
+        A: [row("zeta|A", "110101", "2022-04-11", 5), row("zeta|A", "122774", "2021-08-11", -3), row("zeta|A", "110101", "2021-06-10", 13), old],
+      });
+      expect(send(p)).toMatchObject({ applied: true, inserted: 4, problems: [], funds: [{ earlier_manager_rows: 1, opening: { occurred_on: "2021-06-10", cuotas: 7 } }] });
+      expect((rowsOf(account("zeta", "A")) as { cuotas: number }[]).map((r) => r.cuotas)).toEqual([7, 13, -3, 5]);
+    });
+  });
+
+  it("reads only the last stay of a member who left and came back", () => {
+    fresh(() => {
+      const p = read("zeta", { A: 9 }, {
+        A: [
+          row("zeta|A", "110101", "2022-07-11", 1),
+          row("zeta|A", "110710", "2022-05-18", 8),
+          row("kappa|A", "120700", "2022-05-11", -2),
+          row("kappa|A", "110710", "2021-09-08", 2),
+          row("zeta|A", "120700", "2021-09-01", -10),
+          row("zeta|A", "110101", "2021-06-10", 10),
+        ],
+      });
+      expect(send(p)).toMatchObject({ applied: true, inserted: 2, problems: [], funds: [{ earlier_manager_rows: 4 }] });
+      expect(conditions()).toEqual([]);
+    });
+  });
+});

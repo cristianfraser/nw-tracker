@@ -1,5 +1,5 @@
 /**
- * Read AFP UNO's mandatory account (the nightly, every night):
+ * Read AFP UNO's mandatory account, in every fund it is in (the nightly, every night):
  *
  *   npm run fetch:afp-uno -w nw-tracker-ingest                          # report only
  *   npm run fetch:afp-uno -w nw-tracker-ingest -- --apply --background  # write (the nightly)
@@ -8,22 +8,29 @@
  *
  * The home page's balance goes to the server first (`pension_account.balance`). When its cuotas
  * equal the ledger's, the server checks the stated pesos against the app's value and that is
- * the read. When they differ, something moved, and the two certificates are read and sent as one
- * `pension_account.certificates`, which says what and writes it.
+ * the read. When they differ, something moved, and the certificates are read and sent as one
+ * `pension_account.certificates`, which says what and writes it: the contributions, and the movements of
+ * each fund the server names (the stated ones and any its ledger still holds).
+ *
+ * A fund with no ledger yet is asked for in full. The site gives the account's whole life, the years at
+ * earlier managers included: `numPeriodos: "T"`, and any `strPerDesde`. The rest is asked for twelve months.
  *
  * The private site signs in from www.uno.cl (RUT + clave; the page's own invisible reCAPTCHA
  * makes its token — nothing here touches it) and its home page then calls the portal's JSON
  * API for the stated balance (`productos-voluntarios/consulta`) and the recent movements
  * (`afiliado-movimientos/movimientos-portal`, tipoProducto CCO). The two certificates are asked
- * of the same API with the headers the page itself sent: `afiliado-certificado/cotizaciones` (12
- * períodos) and `afiliado-certificado/movimientos-pdf` (the last 12 months), each a base64 PDF.
+ * of the same API with the headers the page itself sent: `afiliado-certificado/cotizaciones` and
+ * `afiliado-certificado/movimientos-pdf`, each a base64 PDF.
  * The server decides what is new.
  *
  * The PDFs are kept only when the server wrote rows from them (`cfraser/afp-uno-certs/
- * <issued>-cotizaciones.pdf` / `-movimientos.pdf`, the evidence for those rows); a read with
+ * <issued>-cotizaciones.pdf` / `-movimientos-<fund>.pdf`, the evidence for those rows); a read with
  * nothing new deletes them — the site issues the same certificates again on request. A
  * certificate that does not parse stays in `afp-uno-certs/incoming/` for a look, until the next
  * run clears it.
+ *
+ * Only the mandatory account (CCO) is read. Money the site states in another one (APV, cuenta 2, agreed
+ * deposits) fails the run, which names it: the app would be missing it.
  *
  * Exit status: non-zero when the read fails or the server reports a problem.
  */
@@ -34,8 +41,10 @@ import {
   pensionAccountBalanceKind,
   pensionAccountCertificatesKind,
   type PensionAccountBalanceApplyDetails,
+  type PensionAccountBalancePayload,
   type PensionAccountCertificatesApplyDetails,
   type PensionAccountCertificatesPayload,
+  type PensionValueCheck,
 } from "nw-tracker-contracts";
 import { firstPage, launchBrowser } from "../browser.js";
 import { runStampNow } from "../capture.js";
@@ -69,6 +78,8 @@ const HOME_WAIT_MS = 90_000;
  */
 const LOGIN_ANSWER_TIMEOUT_MS = 90_000;
 const CERTIFICATE_PERIODS = 12;
+/** The month the AFP system began: a movements certificate from here holds everything. */
+const FIRST_PERIOD = "198105";
 
 const apply = process.argv.includes("--apply");
 const background = process.argv.includes("--background");
@@ -93,7 +104,10 @@ type HomeRead = {
   /** Headers of the page's own portal API call — its session, replayed for the certificates. */
   headers: Record<string, string>;
   movements: PortalMovement[];
-  fund: ConsultaFund;
+  /** The mandatory account's funds; empty once it holds none. */
+  funds: ConsultaFund[];
+  /** Codes of the other accounts the site states money in, filled as the page's answers arrive. */
+  otherAccounts: Set<string>;
 };
 
 function certsDir(): string {
@@ -141,7 +155,8 @@ async function saveDiagnostics(page: Page, label: string, extra: readonly string
  */
 async function signInAndReadHome(page: Page, rut: string, clave: string, run: SiteRun): Promise<HomeRead> {
   let movements: { list: PortalMovement[]; headers: Record<string, string> } | null = null;
-  let fund: ConsultaFund | null = null;
+  let funds: ConsultaFund[] | null = null;
+  const otherAccounts = new Set<string>();
   // Every portal API answer (time, status, path), kept for the diagnostics of a home page that
   // never delivered what the read needs.
   const apiAnswers: string[] = [];
@@ -162,13 +177,13 @@ async function signInAndReadHome(page: Page, rut: string, clave: string, run: Si
         const json = (await response.json()) as {
           respuestaTraerDetalleSaldos?: { cuentaDetalleSaldo?: { cuenta: string; fondo: ConsultaFund[] }[] };
         };
-        const cco = json.respuestaTraerDetalleSaldos?.cuentaDetalleSaldo?.filter((c) => c.cuenta === "CCO") ?? [];
+        const accounts = json.respuestaTraerDetalleSaldos?.cuentaDetalleSaldo ?? [];
+        for (const a of accounts) if (a.cuenta !== "CCO" && a.fondo.some((f) => f.saldoCuota > 0)) otherAccounts.add(a.cuenta);
+        const cco = accounts.filter((a) => a.cuenta === "CCO");
         // The page also asks about the voluntary products; those answers carry no CCO.
         if (cco.length === 0) return;
-        if (cco.length !== 1 || cco[0]!.fondo.length !== 1) {
-          throw new Error(`consulta: expected one CCO account in one fund, got ${JSON.stringify(cco).slice(0, 300)}`);
-        }
-        fund = cco[0]!.fondo[0]!;
+        if (cco.length !== 1) throw new Error(`consulta: ${cco.length} CCO accounts, expected one`);
+        funds = cco[0]!.fondo;
       }
     })().catch((err: unknown) => log(`AFP UNO: home API response not read — ${err instanceof Error ? err.message : String(err)}`));
   });
@@ -209,10 +224,10 @@ async function signInAndReadHome(page: Page, rut: string, clave: string, run: Si
 
   const waitForHome = async (): Promise<void> => {
     const deadline = Date.now() + HOME_WAIT_MS;
-    while ((!movements || !fund) && Date.now() < deadline) await page.waitForTimeout(500);
+    while ((!movements || !funds) && Date.now() < deadline) await page.waitForTimeout(500);
   };
   await waitForHome();
-  if (!movements || !fund) {
+  if (!movements || !funds) {
     // The home page can show the balance without the scraper ever seeing its `consulta` answer
     // (2026-11-12 and 11-19; the next night's run passed both times): reload it once, as a person
     // would, and wait again. The listener above stays attached across the reload.
@@ -221,13 +236,13 @@ async function signInAndReadHome(page: Page, rut: string, clave: string, run: Si
     await page.reload({ waitUntil: "domcontentloaded" });
     await waitForHome();
   }
-  if (!movements || !fund) {
+  if (!movements || !funds) {
     log(`AFP UNO: ${await saveDiagnostics(page, "afp-uno-home", ["--- portal API answers ---", ...(apiAnswers.length > 0 ? apiAnswers : ["(none)"])])}`);
     throw new Error(`AFP UNO: the home page did not load its ${!movements ? "movements" : "balance"} within ${HOME_WAIT_MS / 1000} s`);
   }
   await run.end(page, "home", true);
   const m = movements as { list: PortalMovement[]; headers: Record<string, string> };
-  return { headers: m.headers, movements: m.list, fund: fund as ConsultaFund };
+  return { headers: m.headers, movements: m.list, funds: funds as ConsultaFund[], otherAccounts };
 }
 
 async function certificatePdf(api: APIRequestContext, headers: Record<string, string>, endpoint: string, body: object): Promise<Buffer> {
@@ -247,26 +262,30 @@ function monthsBack(ym: string, months: number): string {
 }
 
 function printDetails(d: PensionAccountCertificatesApplyDetails): void {
-  for (const r of d.rows) {
-    const id = r.movement_id != null ? ` → movement ${r.movement_id}` : "";
-    console.log(
-      `  ${r.occurred_on ?? "(pending)"}  ${r.period}  ${r.kind.padEnd(22)} ${String(r.pesos).padStart(9)} clp ${r.cuotas.toFixed(2).padStart(7)} cuotas  [${r.state}${id}]${r.detail ? ` ${r.detail}` : ""}`
-    );
+  for (const f of d.funds) {
+    console.log(`  fund ${f.fund} (account ${f.account_id})`);
+    for (const r of f.rows) {
+      const id = r.movement_id != null ? ` → movement ${r.movement_id}` : "";
+      console.log(
+        `  ${r.occurred_on ?? "(pending)"}  ${r.period}  ${r.kind.padEnd(22)} ${String(r.pesos).padStart(9)} clp ${r.cuotas.toFixed(2).padStart(7)} cuotas  [${r.state}${id}]${r.detail ? ` ${r.detail}` : ""}`
+      );
+    }
+    if (f.opening) console.log(`  ${f.opening.occurred_on}  held before: ${f.opening.cuotas.toFixed(2)} cuotas, ${f.opening.pesos} clp`);
+    if (f.earlier_manager_rows > 0) console.log(`  ${f.earlier_manager_rows} row(s) of before that, left out`);
+    console.log(`  balance: stated ${f.balance.stated_cuotas.toFixed(4)} cuotas, ledger after this read ${f.balance.ledger_cuotas_after.toFixed(4)}`);
+    if (f.value_check) printValueCheck(f.value_check);
   }
-  if (d.opening) console.log(`  ${d.opening.occurred_on}  held before the certificates: ${d.opening.cuotas.toFixed(2)} cuotas, ${d.opening.pesos} clp`);
-  console.log(`  balance: stated ${d.balance.stated_cuotas.toFixed(4)} cuotas, ledger after this read ${d.balance.ledger_cuotas_after.toFixed(4)}`);
-  printValueCheck(d.value_check);
   if (d.applied && apply) console.log(`  → ${d.inserted} row(s) written`);
   for (const p of d.problems) console.log(`  PROBLEM: ${p}`);
 }
 
-function balancePayload(home: HomeRead, readAt: Date) {
+/** What both kinds state of the account. */
+function statedAccount(home: HomeRead, readAt: Date): PensionAccountBalancePayload {
   return {
-    provider: "afp_uno" as const,
-    product: "mandatory" as const,
-    fund: home.fund.tipo,
+    manager: "uno",
+    product: "mandatory",
     read_at: readAt.toISOString(),
-    balance: { cuotas: home.fund.saldoCuota, valor_cuota: home.fund.valorCuota, pesos: home.fund.saldo },
+    holdings: home.funds.map((f) => ({ fund: f.tipo, cuotas: f.saldoCuota, valor_cuota: f.valorCuota, pesos: f.saldo })),
     recent_movements: recentMovements(home),
   };
 }
@@ -282,7 +301,7 @@ function recentMovements(home: HomeRead) {
   }));
 }
 
-function printValueCheck(v: PensionAccountCertificatesApplyDetails["value_check"]) {
+function printValueCheck(v: PensionValueCheck) {
   console.log(
     v.status === "waiting"
       ? `  value: website ${v.site_pesos} pesos — ${v.detail}`
@@ -291,9 +310,20 @@ function printValueCheck(v: PensionAccountCertificatesApplyDetails["value_check"
 }
 
 function printBalance(b: PensionAccountBalanceApplyDetails) {
-  console.log(`\nAFP UNO balance: website ${b.stated_cuotas.toFixed(4)} cuotas, ledger ${b.ledger_cuotas.toFixed(4)}`);
-  if (b.value_check) printValueCheck(b.value_check);
+  for (const f of b.funds) {
+    console.log(`\nAFP UNO balance, fund ${f.fund}: website ${f.stated_cuotas.toFixed(4)} cuotas, ledger ${f.ledger_cuotas.toFixed(4)}`);
+    if (f.value_check) printValueCheck(f.value_check);
+  }
 }
+
+/** Says which accounts the site states money in and this read leaves out; returns whether there is any. */
+function reportOtherAccounts(home: HomeRead): boolean {
+  if (home.otherAccounts.size === 0) return false;
+  console.log(`  PROBLEM: AFP UNO states money in ${[...home.otherAccounts].sort().join(", ")}, which the app does not read (only CCO, the mandatory account): it is missing from the app`);
+  return true;
+}
+
+type SavedPdf = { file: string; keepAs: (issuedOn: string) => string };
 
 async function main(): Promise<number> {
   // Config and Keychain first: a setup error is not a run and must not start the guard's clock.
@@ -323,22 +353,32 @@ async function readAndSend(run: SiteRun, rut: string, clave: string, readAt: Dat
   const ym = chileWallClock(readAt).slice(0, 7).replace("-", "");
   const context = await launchBrowser({ bank: BANK, headless: false, background });
   run.attachContext(context);
+  const stamp = readAt.toISOString().replace(/[:.]/g, "-");
+  const saved: SavedPdf[] = [];
+  /** Asks for a certificate and keeps it in `incoming/` before anything reads it. */
+  const certificateText = async (home: HomeRead, endpoint: string, body: object, name: string): Promise<string> => {
+    const pdf = await certificatePdf(context.request, home.headers, endpoint, { ...body, TipoProducto: "CCO", adjuntoCorreo: false });
+    const file = path.join(incomingDir(), `${stamp}-${name}.pdf`);
+    fs.writeFileSync(file, pdf);
+    saved.push({ file, keepAs: (issuedOn) => `${issuedOn}-${name}.pdf` });
+    return pdfLayoutText(pdf);
+  };
   let home: HomeRead;
-  let contributionsPdf: Buffer;
-  let movementsPdf: Buffer;
+  let contributions: ReturnType<typeof parseContributionsCertificate>;
+  const movements: PensionAccountCertificatesPayload["movements"] = [];
   try {
     const page = await firstPage(context);
     run.attach(page);
     home = await signInAndReadHome(page, rut, clave, run);
-    log(`AFP UNO: signed in — ${home.fund.saldoCuota} cuotas in fund ${home.fund.tipo}, ${home.movements.length} recent movement(s)`);
+    log(`AFP UNO: signed in — ${home.funds.map((f) => `${f.saldoCuota} cuotas in fund ${f.tipo}`).join(", ") || "no fund"}, ${home.movements.length} recent movement(s)`);
     // The stated cuotas decide whether the certificates are read: anything that moved cuotas
     // changes them. Equal, the server checks the stated pesos against the app's value instead.
     let balance: PensionAccountBalanceApplyDetails;
     run.begin("balance");
     try {
-      const result = await ingestClient().send(pensionAccountBalanceKind, balancePayload(home, readAt), {
+      const result = await ingestClient().send(pensionAccountBalanceKind, statedAccount(home, readAt), {
         channel: "web_session",
-        ref: `afp-uno-balance-${readAt.toISOString().replace(/[:.]/g, "-")}`,
+        ref: `afp-uno-balance-${stamp}`,
         fetched_at: readAt.toISOString(),
       });
       balance = result.details as PensionAccountBalanceApplyDetails;
@@ -354,28 +394,38 @@ async function readAndSend(run: SiteRun, rut: string, clave: string, readAt: Dat
       balance.problems.length === 0,
       balance.problems.length > 0 ? `${balance.problems.length} problem(s)` : balance.certificates_needed ? "certificates needed" : "ledger agrees",
     );
-    if (!balance.certificates_needed && !forceCertificates) {
+    if (balance.funds.length === 0 || (!balance.certificates_needed && !forceCertificates)) {
       for (const p of balance.problems) console.log(`  PROBLEM: ${p}`);
-      return balance.problems.length > 0 ? 1 : 0;
+      return reportOtherAccounts(home) || balance.problems.length > 0 ? 1 : 0;
     }
     log(
       balance.certificates_needed
-        ? `AFP UNO: the website states ${balance.stated_cuotas} cuotas, the ledger ${balance.ledger_cuotas} — reading the certificates`
+        ? "AFP UNO: the website's cuotas are not the ledger's — reading the certificates"
         : "AFP UNO: reading the certificates (--certificates)"
     );
     run.begin("certificates");
-    contributionsPdf = await certificatePdf(context.request, home.headers, "cotizaciones", {
-      TipoProducto: "CCO",
-      numPeriodos: String(CERTIFICATE_PERIODS),
-      adjuntoCorreo: false,
-    });
-    movementsPdf = await certificatePdf(context.request, home.headers, "movimientos-pdf", {
-      TipoFondo: home.fund.tipo,
-      TipoProducto: "CCO",
-      strPerDesde: monthsBack(ym, CERTIFICATE_PERIODS),
-      strPerHasta: ym,
-      adjuntoCorreo: false,
-    });
+    const inFull = new Set(balance.funds.filter((f) => f.history === "full").map((f) => f.fund));
+    contributions = parseContributionsCertificate(
+      await certificateText(home, "cotizaciones", { numPeriodos: inFull.size > 0 ? "T" : String(CERTIFICATE_PERIODS) }, "cotizaciones")
+    );
+    const funds = new Set(balance.funds.map((f) => f.fund));
+    // A fund the account left before its first read is stated nowhere: its contributions name it.
+    if (inFull.size === funds.size) {
+      for (const { fund } of contributions.rows) {
+        if (funds.has(fund)) continue;
+        funds.add(fund);
+        inFull.add(fund);
+      }
+    }
+    for (const fund of funds) {
+      const text = await certificateText(
+        home,
+        "movimientos-pdf",
+        { TipoFondo: fund, strPerDesde: inFull.has(fund) ? FIRST_PERIOD : monthsBack(ym, CERTIFICATE_PERIODS), strPerHasta: ym },
+        `movimientos-${fund}`
+      );
+      movements.push({ fund, ...parseMovementsCertificate(text) });
+    }
     await run.end(page, "certificates", true);
   } catch (err) {
     // Before the window closes, so the failed stage keeps its page.
@@ -385,28 +435,12 @@ async function readAndSend(run: SiteRun, rut: string, clave: string, readAt: Dat
     await context.close();
   }
   run.begin("certificates-send");
-
-  const stamp = readAt.toISOString().replace(/[:.]/g, "-");
-  const files = {
-    contributions: path.join(incomingDir(), `${stamp}-cotizaciones.pdf`),
-    movements: path.join(incomingDir(), `${stamp}-movimientos.pdf`),
+  const dropSaved = () => {
+    for (const s of saved) fs.rmSync(s.file, { force: true });
   };
-  fs.writeFileSync(files.contributions, contributionsPdf);
-  fs.writeFileSync(files.movements, movementsPdf);
-  const contributions = parseContributionsCertificate(pdfLayoutText(contributionsPdf));
-  const movements = parseMovementsCertificate(pdfLayoutText(movementsPdf));
-  log(`AFP UNO: ${contributions.rows.length} contribution(s), ${movements.rows.length} movement(s) on the certificates`);
+  log(`AFP UNO: ${contributions.rows.length} contribution(s), ${movements.map((m) => `${m.rows.length} movement(s) in fund ${m.fund}`).join(", ")} on the certificates`);
 
-  const payload: PensionAccountCertificatesPayload = pensionAccountCertificatesKind.payload.parse({
-    provider: "afp_uno",
-    product: "mandatory",
-    fund: home.fund.tipo,
-    read_at: readAt.toISOString(),
-    balance: { cuotas: home.fund.saldoCuota, valor_cuota: home.fund.valorCuota, pesos: home.fund.saldo },
-    recent_movements: recentMovements(home),
-    contributions,
-    movements,
-  });
+  const payload: PensionAccountCertificatesPayload = pensionAccountCertificatesKind.payload.parse({ ...statedAccount(home, readAt), contributions, movements });
 
   let details: PensionAccountCertificatesApplyDetails;
   try {
@@ -418,26 +452,23 @@ async function readAndSend(run: SiteRun, rut: string, clave: string, readAt: Dat
     details = result.details as PensionAccountCertificatesApplyDetails;
   } catch (err) {
     console.log(`AFP UNO: FAILED — ${describeIngestFailure(err)}`);
-    for (const f of Object.values(files)) fs.rmSync(f, { force: true });
+    dropSaved();
     await run.end(null, "certificates-send", false, `not sent: ${describeIngestFailure(err)}`);
     return 1;
   }
-  console.log(`\nAFP UNO ${apply ? "" : "(report only) "}— folios ${contributions.folio} / ${movements.folio}`);
+  console.log(`\nAFP UNO ${apply ? "" : "(report only) "}— folios ${[contributions, ...movements].map((c) => c.folio).join(" / ")}`);
   printDetails(details);
   await run.end(null, "certificates-send", details.problems.length === 0, details.problems.length > 0 ? `${details.problems.length} problem(s)` : `${details.inserted} row(s) written`);
 
   if (apply && details.inserted > 0) {
-    for (const [kind, file] of Object.entries(files)) {
-      const name = kind === "contributions" ? "cotizaciones" : "movimientos";
-      const kept = path.join(certsDir(), `${contributions.issued_on}-${name}.pdf`);
-      fs.renameSync(file, kept);
+    for (const s of saved) {
+      const kept = path.join(certsDir(), s.keepAs(contributions.issued_on));
+      fs.renameSync(s.file, kept);
       console.log(`  kept ${path.relative(resolveCfraserDir(), kept)}`);
     }
-  } else {
-    for (const f of Object.values(files)) fs.rmSync(f, { force: true });
-  }
+  } else dropSaved();
   if (!apply) console.log("\nReport only — nothing written.");
-  return details.problems.length > 0 ? 1 : 0;
+  return reportOtherAccounts(home) || details.problems.length > 0 ? 1 : 0;
 }
 
 process.exitCode = await main().catch((err: unknown) => {

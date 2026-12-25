@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { accountIdsWithAnyStaleSyncSource, inferSyncSourcesForAccount } from "./accountSyncSources.js";
 import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
+import { insertMovement } from "./movementWrites.js";
 
 describe("accountSyncSources", () => {
   it("infers fintual for cert v2 notes", () => {
@@ -24,26 +25,6 @@ describe("accountSyncSources", () => {
         fund_series_key: "fintual_risky_norris",
       })
     ).toEqual(["fintual"]);
-  });
-
-  it("infers afp_uno for the account declared on the UNO Fondo A series, whatever its import key", () => {
-    expect(
-      inferSyncSourcesForAccount({
-        id: 1,
-        import_key: "import:afp|afp=uno|fund=A",
-        equity_ticker: null,
-        fund_series_key: AFP_UNO_CUOTA_SERIES_KEY,
-      })
-    ).toEqual(["afp_uno"]);
-    // An earlier fund of the chain is not synced by the UNO source.
-    expect(
-      inferSyncSourcesForAccount({
-        id: 1,
-        import_key: "import:afp|afp=planvital|fund=A",
-        equity_ticker: null,
-        fund_series_key: "afp_planvital_cuota_a",
-      })
-    ).toEqual([]);
   });
 
   it("infers afc_cic for an account declared on the AFC CIC series", () => {
@@ -123,16 +104,22 @@ describe("accountSyncSources", () => {
       );
     const fintualId = mk("Sync fixture fintual", "import:fintual|cert|key=apv_b", null);
     const afpId = mk("Sync fixture AFP", "test:sync-fixture-afp", null, AFP_UNO_CUOTA_SERIES_KEY);
+    // A fund the money has left keeps its last price: no source follows it.
+    const leftId = mk("Sync fixture AFP left", "test:sync-fixture-afp-left", null, "afp_modelo_cuota_c");
+    for (const cuotas of [5, -5]) {
+      insertMovement({ accountId: leftId, amount: 1000 * cuotas, currency: "clp", occurredOn: "2030-01-02", unitsDelta: cuotas });
+    }
     const equityId = mk("Sync fixture SPY", "test:sync-fixture-spy", "SPY");
 
     try {
       expect(accountIdsWithAnyStaleSyncSource(["fintual"]).has(fintualId)).toBe(true);
       expect(accountIdsWithAnyStaleSyncSource(["afp_uno"]).has(afpId)).toBe(true);
+      expect(accountIdsWithAnyStaleSyncSource(["afp_uno"]).has(leftId)).toBe(false);
       expect(accountIdsWithAnyStaleSyncSource(["afp_uno"]).has(equityId)).toBe(false);
       expect(accountIdsWithAnyStaleSyncSource(["stocks_nyse"]).has(equityId)).toBe(true);
       expect(accountIdsWithAnyStaleSyncSource([]).size).toBe(0);
     } finally {
-      for (const id of [fintualId, afpId, equityId]) db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
+      for (const id of [fintualId, afpId, leftId, equityId]) db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
     }
   });
 });

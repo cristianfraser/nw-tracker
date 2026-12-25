@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { PensionAccountCertificatesPayload, PensionMovement } from "nw-tracker-contracts";
-import { checkPensionStatedValue, planPensionCertificates, type PensionLedgerRow } from "./pensionAccountCertificatesApply.js";
+import type { PensionMovement } from "nw-tracker-contracts";
+import { checkPensionStatedValue, planPensionCertificates, type PensionFundRead, type PensionLedgerRow } from "./pensionAccountCertificatesApply.js";
 
 const EMPLOYER = "11.111.111-1";
 const INSURER = "22.222.222-2";
@@ -9,25 +9,16 @@ function mv(period: string, direction: "credit" | "debit", code: string, pesos: 
   return { period, direction, code, description: `code ${code}`, pesos, cuotas, valor_cuota: valor, employer_rut: rut, fund: "A" };
 }
 
-function payload(movements: PensionMovement[], balance: number): PensionAccountCertificatesPayload {
+function payload(movements: PensionMovement[], balance: number): PensionFundRead {
   return {
-    provider: "afp_uno",
-    product: "mandatory",
-    fund: "A",
-    read_at: "2030-07-20T01:00:00Z",
-    balance: { cuotas: balance, valor_cuota: 1000, pesos: Math.round(balance * 1000) },
-    recent_movements: [],
+    balance: { cuotas: balance },
     contributions: {
-      folio: "F1",
-      issued_on: "2030-07-19",
-      from_period: "2030-03",
-      to_period: "2030-07",
       rows: [
         { period: "2030-03", description: "COTIZACION NORMAL", paid_on: "2030-04-10", pesos: 50_000, cuotas: 50, valor_cuota: 1000, payer_rut: EMPLOYER, fund: "A" },
         { period: "2030-04", description: "COTIZACION NORMAL", paid_on: "2030-05-10", pesos: 40_400, cuotas: 40, valor_cuota: 1010, payer_rut: EMPLOYER, fund: "A" },
       ],
     },
-    movements: { folio: "F2", issued_on: "2030-07-19", from_period: "2030-03", to_period: "2030-07", rows: movements },
+    movements: { from_period: "2030-03", rows: movements },
   };
 }
 
@@ -96,7 +87,7 @@ describe("planPensionCertificates", () => {
     ]);
   });
 
-  it("matches a withdrawal on its own row, its provisions cancelling, and never writes one", () => {
+  it("matches a withdrawal on its own row, its provisions cancelling, and calls for one the ledger lacks", () => {
     const moves = [
       ...MOVEMENTS,
       mv("2030-05", "debit", "122776", 10_200, 10, 1020),
@@ -104,7 +95,8 @@ describe("planPensionCertificates", () => {
       mv("2030-05", "debit", "122774", 10_200, 10, 1020),
     ];
     const missing = planPensionCertificates(payload(moves, 200.15), LEDGER, SERIES);
-    expect(missing.problems).toContain("período 2030-05: a withdrawal of 10 cuotas on 2030-05-22 is not in the ledger — enter it by hand");
+    expect(missing.problems).toEqual([]);
+    expect(missing.rows.find((r) => r.kind === "withdrawal")).toMatchObject({ state: "new", occurred_on: "2030-05-22", pesos: -10_200, cuotas: -10 });
     const ledger = [...LEDGER, { id: 4, occurred_on: "2030-05-22", amount: -10_200, units_delta: -10 }];
     const present = planPensionCertificates(payload(moves, 200.15), ledger, SERIES);
     expect(present.problems).toEqual([]);

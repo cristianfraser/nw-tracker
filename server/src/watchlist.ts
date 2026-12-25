@@ -1,3 +1,6 @@
+import { listFollowedAfpFundAccounts } from "./afpAccounts.js";
+import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
+import { cuotaLedgerDisplayTicker } from "./cuotaLedgerAccounts.js";
 import { listDistinctEquityTickersForSync } from "./accountEquityTicker.js";
 import { invalidateMarketDataAggregations } from "./cacheRegistry.js";
 import { listBenchmarkEquityTickers } from "./benchmarkLevels.js";
@@ -285,15 +288,27 @@ export function syncWatchlistFromApp(): void {
       );
     }
 
+    // The rates row of every AFP fund held; UNO's fund A has its builtin one, which outlives the account.
+    const afpFunds = new Map(
+      listFollowedAfpFundAccounts()
+        .filter((a) => a.seriesKey !== AFP_UNO_CUOTA_SERIES_KEY)
+        .map((a) => [a.seriesKey, cuotaLedgerDisplayTicker("afp", a.seriesKey)])
+    );
+    for (const [seriesKey, label] of afpFunds) {
+      if (db.prepare(`SELECT 1 FROM market_display_series WHERE slug = ?`).get(seriesKey) !== undefined) continue;
+      // Out of the ticker strip, as the AFC's: the client draws a fixed set of fund chips there.
+      stmtInsert.run(seriesKey, label, null, 31, "fund_unit", seriesKey, 0, 1, label, "account");
+    }
+
     // Delete only what went stale: this runs on read paths (the EOD caught-up checks), and a
     // write statement — even one that removes nothing — drops every database-state memo.
     const held = new Set(accountTickers.map((t) => t.toUpperCase()));
     const staleIds = (
       db
-        .prepare(`SELECT id, series_key FROM market_display_series WHERE source = 'account' AND kind = 'equity'`)
-        .all() as { id: number; series_key: string }[]
+        .prepare(`SELECT id, kind, series_key FROM market_display_series WHERE source = 'account' AND kind IN ('equity', 'fund_unit')`)
+        .all() as { id: number; kind: string; series_key: string }[]
     )
-      .filter((r) => !held.has(r.series_key.toUpperCase()))
+      .filter((r) => (r.kind === "equity" ? !held.has(r.series_key.toUpperCase()) : !afpFunds.has(r.series_key)))
       .map((r) => r.id);
     if (staleIds.length > 0) {
       db.prepare(

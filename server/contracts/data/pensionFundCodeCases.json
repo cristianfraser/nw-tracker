@@ -1,0 +1,13 @@
+[
+  { "raw": "A", "expect": "A" },
+  { "raw": "E", "expect": "E" },
+  { "raw": "F", "expect": "F" },
+  { "raw": "G1", "expect": "G1" },
+  { "raw": "2060", "expect": "2060" },
+  { "raw": "a", "expect": null },
+  { "raw": "", "expect": null },
+  { "raw": "FONDO A", "expect": null },
+  { "raw": "A,", "expect": null },
+  { "raw": "1.234", "expect": null },
+  { "raw": "ABCDEFGHIJKLM", "expect": null }
+]

@@ -449,7 +449,7 @@ export const WRITE_LOGGED_TABLES: readonly string[] = [
   "movement_event_times", "movement_mirror_merges", "movement_mirror_pair_rejections",
   "movement_transfer_notices", "movements", "payment_processor_receipts", "payment_receipt_charges",
   "payroll_afp_rates", "payroll_parameters", "payroll_work_earnings", "payslip_advances", "payslip_lines",
-  "pension_account_reads", "pension_contribution_periods", "pension_opening_movements",
+  "pension_account_reads", "pension_contribution_periods", "pension_open_transfers", "pension_opening_movements",
   "portfolio_group_items", "portfolio_groups", "recurring_payment_patterns", "recurring_payments",
   "santander_synthetic_cc_payment_transfers", "sii_f22_filed", "sii_informed_dj",
   "term_deposit_certificates", "term_deposit_movements", "term_deposit_periods", "term_deposit_receipts", "transfer_counterparty_accounts", "transfer_notice_movements", "uf_daily", "unemployment_fund_provisional_fees", "unemployment_fund_reads",

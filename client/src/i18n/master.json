@@ -4465,8 +4465,8 @@
       },
       "sources": {
         "afp_uno": {
-          "en": "AFP UNO",
-          "es": "AFP UNO"
+          "en": "AFP — unit values",
+          "es": "AFP — valores cuota"
         },
         "afc_cic": {
           "en": "AFC — Fondo de Cesantía (CIC) unit value",

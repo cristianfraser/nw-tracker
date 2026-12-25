@@ -1,4 +1,4 @@
-import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
+import { parseAfpDisplaySeriesKey } from "./afpUnoSeries.js";
 import { rnBasketOffHoursLegs, rnOffHoursLegPrice } from "./rnProxyOffHours.js";
 import {
   latestAfpUnoFundUnitRowOnOrBeforeForDisplay,
@@ -147,7 +147,7 @@ function fxValueOnOrBefore(ymd: string, today: string, now: Date): number | null
 /** Latest fund-unit row on or before `ymd`; the AFP series prefers quoted rows over cert scratch rows. */
 function fundUnitRowOnOrBefore(seriesKey: string, ymd: string): { day: string; unit_value: number } | null {
   const row =
-    seriesKey === AFP_UNO_CUOTA_SERIES_KEY
+    parseAfpDisplaySeriesKey(seriesKey) !== null
       ? latestAfpUnoFundUnitRowOnOrBeforeForDisplay(seriesKey, ymd)
       : latestFundUnitRowOnOrBefore(seriesKey, ymd);
   return row != null && Number.isFinite(row.unit_value) ? row : null;

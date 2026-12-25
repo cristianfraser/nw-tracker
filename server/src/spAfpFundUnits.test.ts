@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SeriesSourceDownError } from "./seriesNotSynced.js";
-import { fetchSpCsv, parseSpAfpCsv, spAfpCsvUrl } from "./spAfpFundUnits.js";
+import { UnpublishedFundError, fetchSpCsv, parseSpAfpCsv, spAfpCsvUrl } from "./spAfpFundUnits.js";
 
 const CSV = [
   "",
@@ -26,6 +26,11 @@ const CSV = [
 ].join("\r\n");
 
 describe("parseSpAfpCsv", () => {
+  it("names a fund the page publishes nothing of, and never takes another answer for it", () => {
+    expect(() => parseSpAfpCsv("<!-- 33: [tf] --><!-- 00 -->\n", "G1")).toThrow(UnpublishedFundError);
+    expect(() => parseSpAfpCsv("<html>down</html>", "G1")).not.toThrow(UnpublishedFundError);
+  });
+
   it("reads every block with its own AFP set, skips unpublished cells and flags provisional values", () => {
     const rows = parseSpAfpCsv(CSV, "A");
     expect(rows.map((r) => [r.afp, r.day, r.unit_value, r.provisional])).toEqual([

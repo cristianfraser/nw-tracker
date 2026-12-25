@@ -70,6 +70,12 @@ describe("parseContributionsCertificate", () => {
     ]);
   });
 
+  it("reads a fund of any code, and fails on what is not one", () => {
+    const other = parseContributionsCertificate(CONTRIBUTIONS.replace("95.334,33   22.222.222-2          A", "95.334,33   22.222.222-2          G1"));
+    expect(other.rows.map((r) => r.fund)).toEqual(["G1", "A"]);
+    expect(() => parseContributionsCertificate(CONTRIBUTIONS.replace("22.222.222-2          A", "22.222.222-2          a*"))).toThrow(/«a\*» is not a fund/);
+  });
+
   it("fails on a row line it cannot read", () => {
     expect(() => parseContributionsCertificate(CONTRIBUTIONS.replace("177.040", "136.72x"))).toThrow(/unreadable row/);
   });
@@ -87,6 +93,11 @@ describe("parseMovementsCertificate", () => {
       ["2030-03", "credit", "111415", "Cot. Normal Afil. Independiente Transf. Tesoreria General De La Rep. Rezagado", 6656, 0.17, 41261.81, "11.111.111-1"],
       ["2030-02", "debit", "122774", "3º Retiro 10%", 1023383, 18.1, 56401.25, null],
     ]);
+  });
+
+  it("reads a fund of any code, and fails on a row without one", () => {
+    expect(parseMovementsCertificate(MOVEMENTS.replace(/     A$/gm, "     G1")).rows.map((r) => r.fund)).toEqual(Array(6).fill("G1"));
+    expect(() => parseMovementsCertificate(MOVEMENTS.replace("56.401,25                  A", "56.401,25"))).toThrow(/«56\.401,25» is not a fund/);
   });
 
   it("fails on a row with a second peso amount", () => {

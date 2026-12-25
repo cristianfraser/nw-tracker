@@ -105,11 +105,18 @@ paths:
   `fund_unit_daily`. Logged, each sync dropped the whole history tier.
 - **The display series shows a business day's value from the next business day**, the day it is published. A pending
   value is never written ahead as a carry.
-- **One account per fund manager and fund**, priced by the series in `accounts.fund_series_key`. The UNO account is
-  found by its import key and created by its first certificates (`afpAccounts.ts`).
+- **One account per fund manager and fund**, priced by the series in `accounts.fund_series_key`, found by its import key
+  and created by its first certificates (`afpAccounts.ts`). Neither code comes from a list: a manager is the SP file's
+  column, a fund the code the certificate prints, and a pair the SP has no value for is refused by name.
+- **The sync follows the accounts, not UNO**: every AFP account that still holds cuotas. An emptied one keeps its last
+  price. The source id stays `afp_uno`, since its stored run state is keyed on it.
 - **A fund switch is one transfer with both cuota counts** (`afp_fund_switch`). The sending fund's series ends on its
   sale price's day, so money in transit keeps exactly the pesos that left.
-- **A generational fund (2027) will be a new account and a migration.**
+- **A change of manager is the same transfer**, matched by cuotas and the seller's price, one to one, never by pesos (they
+  differ while the money is out of the market). An unmatched side writes no movement: it waits in
+  `pension_open_transfers`, which every balance check must count.
+- **A generational fund (2027) needs no code here, but the SP's page must publish it**: on 2026-12-25 it took one-letter
+  fund codes only, and answers any other with a comment (`UnpublishedFundError`).
 
 **AFC, Fondo de Cesantía** (`afcCicSeries.ts`, `afcCertImport.ts`, ingest's `afc/documents.ts`)
 

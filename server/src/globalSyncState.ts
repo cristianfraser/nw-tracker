@@ -5,7 +5,7 @@ import { syncFilesDir } from "./syncFilesDir.js";
 import { MARKET_EOD_SOURCES } from "./syncSourceIds.js";
 
 export type GlobalSyncStateFile = {
-  /** ISO time of the last successful AFP UNO fetch from the SP (see `afpUnoPublisherLag`). */
+  /** ISO time of the last successful AFP valor cuota fetch from the SP (see `afpUnoPublisherLag`). */
   afpUnoLastCheckedAt?: string;
   /** Latest day the SP printed a UNO Fondo A value at that fetch. */
   afpUnoLastPublishedYmd?: string;

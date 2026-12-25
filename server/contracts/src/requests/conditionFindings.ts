@@ -68,6 +68,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "fintual-goal-shares:", tier: "rules" },
   { prefix: "fintual-goal-nav:", tier: "rules" },
   { prefix: "fintual-goal-name:", tier: "none", reason: "a name two goals carry, or that may be another name of a tracked one: only the person can say which goal it is, and the message says how" },
+  { prefix: "pension-transfer:", tier: "none", reason: "one side of a change of AFP whose other side is on no certificate: only the person knows which account it was, and the message says how to enter it" },
   { prefix: "retiro-unlisted:", tier: "none", reason: "only the person can see at the bank whether the money came and which credits are it; the message says how" },
   { prefix: "deposit-unlisted:", tier: "none", reason: "only the person can see at the bank which debit paid the deposit; the message says how to settle it" },
   { prefix: "unemployment-fund:", tier: "rules" },

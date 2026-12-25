@@ -1,44 +1,43 @@
 import { z } from "zod";
 import { defineIngestKind } from "../defineKind.js";
-import { pensionRecentMovementSchema, type PensionAccountCertificatesApplyDetails } from "./pensionAccountCertificates.js";
+import { pensionAccountFields, type PensionValueCheck } from "./pensionAccountCertificates.js";
 
 /**
- * A pension account's balance as the fund manager's home page states it — read every night.
- * The server compares the stated cuotas with the account's ledger: equal, it checks the stated
+ * A pension account's balance in each fund, as the fund manager's home page states it — read every
+ * night. The server compares the stated cuotas with each account's ledger: equal, it checks the stated
  * pesos against the app's value; different, it asks for the certificates
  * (`pension_account.certificates`), which say what moved.
  */
 export const pensionAccountBalanceKind = defineIngestKind({
   kind: "pension_account.balance",
-  schema_version: 1,
-  description: "A pension account's stated balance and recent movements, from its home page.",
+  schema_version: 2,
+  description: "A pension account's stated balances and recent movements, from its home page.",
   ref: "document",
-  payload: z
-    .object({
-      provider: z.enum(["afp_uno"]),
-      product: z.enum(["mandatory"]),
-      fund: z.string().regex(/^[A-E]$/),
-      read_at: z.iso.datetime({ offset: true }),
-      balance: z
-        .object({ cuotas: z.number().nonnegative(), valor_cuota: z.number().positive(), pesos: z.number().int().nonnegative() })
-        .strict(),
-      recent_movements: z.array(pensionRecentMovementSchema),
-    })
-    .strict(),
+  payload: z.object(pensionAccountFields).strict(),
 });
 
 export type PensionAccountBalancePayload = z.infer<typeof pensionAccountBalanceKind.payload>;
 
-/** `details` of an applied `pension_account.balance`. */
-export type PensionAccountBalanceApplyDetails = {
+/** One fund the site states or the ledger holds. */
+export type PensionFundBalance = {
+  fund: string;
   /** Null while no certificate has created the account. */
   account_id: number | null;
+  /** 0 for a fund the ledger holds and the site no longer states. */
   stated_cuotas: number;
   ledger_cuotas: number;
   /** The stated cuotas differ from the ledger's: something moved — read the certificates. */
   certificates_needed: boolean;
+  /** How far back its certificates go: all there is for a ledger with no row, else the last twelve months. */
+  history: "full" | "recent";
   /** Null when the cuotas differ (the certificates come first). */
-  value_check: PensionAccountCertificatesApplyDetails["value_check"] | null;
+  value_check: PensionValueCheck | null;
+};
+
+/** `details` of an applied `pension_account.balance`. */
+export type PensionAccountBalanceApplyDetails = {
+  funds: PensionFundBalance[];
+  certificates_needed: boolean;
   /** Data errors that fail the step. */
   problems: string[];
 };
