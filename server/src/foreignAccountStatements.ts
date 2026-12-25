@@ -15,7 +15,7 @@
  *
  * A statement that fails any of it is written nowhere (its savepoint rolls back) and the feeder sends
  * it again on every run. One that only lacks its currency or year is `waiting` for the evidence that
- * settles it, which is no failure; one the ledger, another statement or the evidence itself contradicts
+ * settles it, which is no failure until the feeder's limit on any wait passes (`ingest/src/pendingLimit.ts`); one the ledger, another statement or the evidence itself contradicts
  * is `refused`. Statements arrive in any order:
  * the money before the first one on file is an opening row, which an earlier statement replaces.
  * A statement missing between two is seen as an opening balance the ledger does not give, and refuses the later one.

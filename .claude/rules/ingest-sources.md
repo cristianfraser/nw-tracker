@@ -277,7 +277,7 @@ paths:
   - **It prints no currency and no year**, and its period can span years, so DD/MM may be two dates. Both come from
     evidence on file (the declared number, a wire notice, a row of the same money) or the statement is `waiting` and stays
     pending: never default to dollars or to the latest year. A wait fails no step, since the mail that ends it is read
-    after the inbox; the next inbox run takes it up. Evidence that contradicts itself is a refusal: waiting mends nothing.
+    after the inbox and the next inbox run takes it up, until the limit a stuck mail has too (`pendingLimit.ts`). Evidence that contradicts itself is a refusal: waiting mends nothing.
   - A missing statement refuses the ones after it (its reason names the span): there is no history gap here, unlike pesos.
   - **Its lines become a transfer in place, never a second movement**: a broker's wire (`incomingWires.ts`), a card's debt
     paid in its own currency (`foreignCardPayments.ts`). The bank files a card payment made at a branch as a cash
@@ -749,7 +749,7 @@ paths:
   - A source bounds its own history with `fullHistoryDays`, with the reason beside it.
   - `STEPS_BEFORE_THE_MARKS` is closed: it is how an installation older than the marks is not read from the start.
 - **Mail streams** (`mailCursor.ts`, `pendingSend.ts`): the cursor marks mail as seen, not as settled. A mail leaves
-  pending only on a final answer, and one stuck for 45 days is a problem on every run (a notice, if a first read brought it), never dropped.
+  pending only on a final answer, and one stuck past `PENDING_LIMIT_DAYS` (`pendingLimit.ts`) is a problem on every run (a notice, if a first read brought it), never dropped.
   Each inbox has its own cursor; pending is one.
   - Look at and release by hand: `npm run mail:pending -w nw-tracker-ingest`, then `-- --release --stream=<stream> --id=<message id> --reason=<why>`.
   - After fixing a decoder that had answered null, read a window by hand (`--days=`): those mails already left pending.

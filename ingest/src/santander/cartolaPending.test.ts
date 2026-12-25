@@ -13,9 +13,11 @@ import {
   pendingWithFiled,
   readPendingCartolas,
   recordFiledCartolas,
+  waitingPastLimitProblems,
   writePendingCartolas,
   type PendingCartola,
 } from "./cartolaPending.js";
+import { PENDING_LIMIT_DAYS } from "../pendingLimit.js";
 
 const file = (name: string, status: string, problems: string[] = []) => ({ file: name, period_month: "2026-09", status, movements_parsed: 1, movements_imported: 0, error: null, problems });
 const NOW = "2026-11-27T22:00:00.000Z";
@@ -117,6 +119,21 @@ describe("pending cartolas", () => {
     expect(refused.pending).toEqual([{ document: "2026-10-30 cartola.pdf", since: NOW, status: "refused", problems: ["ledger differs"] }]);
     // A run that skipped the PDFs (not asked) keeps it.
     expect(nextPendingCartolas(afterStop, () => false, [], NOW).pending).toEqual(afterStop);
+  });
+});
+
+describe("waitingPastLimitProblems", () => {
+  const since = "2036-02-01T10:00:00.000Z";
+  const after = (ms: number) => new Date(Date.parse(since) + PENDING_LIMIT_DAYS * 86_400_000 + ms);
+  const waiting: PendingCartola = { document: "vitest me.pdf", since, status: "waiting", problems: ["it prints no currency"] };
+
+  it("names the document and what is missing once it has waited past the limit, not before", () => {
+    expect(waitingPastLimitProblems([waiting], after(0))).toEqual([]);
+    expect(waitingPastLimitProblems([waiting], after(1))).toEqual([expect.stringMatching(/^vitest me\.pdf: waiting since 2036-02-01.*it prints no currency/)]);
+  });
+
+  it("says nothing of the other pending ones, whose own failure is reported on every run", () => {
+    expect(waitingPastLimitProblems([{ ...waiting, status: "refused" }, { ...waiting, status: "parse_error" }], after(1))).toEqual([]);
   });
 });
 

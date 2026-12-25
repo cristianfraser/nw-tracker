@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { BankAccountStatementsApplyDetails } from "nw-tracker-contracts";
 import { resolveCfraserDir } from "../paths.js";
+import { PENDING_LIMIT_DAYS, pendingPastLimit } from "../pendingLimit.js";
 
 /**
  * Cartolas the server refused or could not read stay pending until they import or a person files
@@ -17,7 +18,8 @@ import { resolveCfraserDir } from "../paths.js";
  * reader found (filed away, deleted) leaves with a notice. A PDF reader that fails as a whole, or a
  * send that fails, makes every document the run asked for pending (`parse_error` / `not_sent`,
  * with the reason): a PDF the organizer filed this run has left the inbox and is sent again only
- * from this list. The pipeline also records every cartola the organizers file as pending (`not_sent`,
+ * from this list. One `waiting` past `PENDING_LIMIT_DAYS` fails the step too, on every run until it is
+ * settled (`waitingPastLimitProblems`). The pipeline also records every cartola the organizers file as pending (`not_sent`,
  * `recordFiledCartolas`) before any later step can stop the run, so it leaves the list only once its
  * import answers for it. The file is written through a temp file and a rename.
  */
@@ -129,6 +131,20 @@ export function nextPendingCartolas(
     else pending.push(p);
   }
   return { pending, resolved, dropped };
+}
+
+/**
+ * The step's problems for the cartolas still `waiting` for evidence after the limit every pending
+ * document has: each names the document and what is missing. One waiting less is only its notice.
+ */
+export function waitingPastLimitProblems(pending: readonly PendingCartola[], now: Date): string[] {
+  return pending
+    .filter((p) => p.status === "waiting" && pendingPastLimit(p.since, now))
+    .map(
+      (p) =>
+        `${p.document}: waiting since ${p.since.slice(0, 10)}, over ${PENDING_LIMIT_DAYS} days: ${p.problems.join("; ")}. ` +
+        "This fails every run until that evidence is on file, or the document is moved out of its folder"
+    );
 }
 
 /**

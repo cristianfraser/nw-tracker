@@ -9,7 +9,6 @@ import {
   assertDistinctStreams,
   listPendingMails,
   listPendingStreams,
-  MAIL_PENDING_STALE_DAYS,
   newUidsSinceCursor,
   readMailCursor,
   readMailStream,
@@ -17,6 +16,7 @@ import {
   releasePendingMailByHand,
   type MailStreamSpec,
 } from "./mailCursor.js";
+import { PENDING_LIMIT_DAYS } from "../pendingLimit.js";
 import { groupDecoded, sendPendingMails, type StreamMail } from "./pendingSend.js";
 
 type FakeMail = { uid: number; messageId: string; subject: string; date: string; body: string };
@@ -253,7 +253,7 @@ describe("mail streams (cursor + pending)", () => {
 
   it("lists a mail pending for more than 45 days as stale, keeping its first staging time", async () => {
     await read([A]);
-    const later = new Date(NOW.getTime() + (MAIL_PENDING_STALE_DAYS + 1) * 86_400_000);
+    const later = new Date(NOW.getTime() + (PENDING_LIMIT_DAYS + 1) * 86_400_000);
     const r = await read([A, B], {}, false, later);
     expect(r.stale.map((p) => p.id)).toEqual(["<m1@x>"]);
     expect(r.pending.find((p) => p.id === "<m1@x>")!.staged_at).toBe(NOW.toISOString());
@@ -391,7 +391,7 @@ describe("sending pending mails (finality)", () => {
 
   it("reports a stale pending mail as a problem", async () => {
     await read([A]);
-    const later = new Date(NOW.getTime() + (MAIL_PENDING_STALE_DAYS + 1) * 86_400_000);
+    const later = new Date(NOW.getTime() + (PENDING_LIMIT_DAYS + 1) * 86_400_000);
     const r = await read([A], {}, false, later);
     const mails = r.pending.map((pending) => ({ source: null, stream: SPEC.stream, label: SPEC.label, pending }));
     const out = await sendPendingMails({ ...common, reads: [{ label: SPEC.label, read: r }], mails, perItem: false, send: async () => answer("applied", true) });
@@ -400,7 +400,7 @@ describe("sending pending mails (finality)", () => {
 
   it("does not report a stale mail that got its final answer in the same run", async () => {
     await read([A]);
-    const later = new Date(NOW.getTime() + (MAIL_PENDING_STALE_DAYS + 1) * 86_400_000);
+    const later = new Date(NOW.getTime() + (PENDING_LIMIT_DAYS + 1) * 86_400_000);
     const r = await read([A], {}, false, later);
     const mails = r.pending.map((pending) => ({ source: null, stream: SPEC.stream, label: SPEC.label, pending }));
     const out = await sendPendingMails({ ...common, reads: [{ label: SPEC.label, read: r }], mails, perItem: false, send: async () => answer("applied") });

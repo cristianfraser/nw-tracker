@@ -18,7 +18,8 @@
  * step problem, listed in the run's notification. Such a cartola stays pending
  * (`cartolaPending.ts`) and the inbox pipeline sends it again on every run until it imports. One the
  * server answers `waiting` (another document has to say what it does not print) stays pending too,
- * under its notice, and fails nothing.
+ * under its notice, and fails nothing until it has waited `PENDING_LIMIT_DAYS`: then it is a step
+ * problem on every run until it is settled.
  */
 import { bankAccountForeignStatementsKind, bankAccountStatementsKind, type BankAccountStatementsApplyDetails } from "nw-tracker-contracts";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
@@ -38,6 +39,7 @@ import {
   pendingCartolaNotices,
   pendingCartolaSubjectPrefix,
   readPendingCartolas,
+  waitingPastLimitProblems,
   writePendingCartolas,
   type ReaderFailure,
 } from "./cartolaPending.js";
@@ -146,7 +148,8 @@ async function main(): Promise<number> {
   const asked = (doc: string): boolean =>
     /\.xlsx$/i.test(doc) ? (account === "checking" && (onlyXlsx == null || onlyXlsx.includes(doc))) : pdfRead && (onlyPdf == null || onlyPdf.includes(doc));
   const previous = readPendingCartolas(account);
-  const now = new Date().toISOString();
+  const at = new Date();
+  const now = at.toISOString();
   // A PDF reader that failed as a whole comes back as one unreadable entry under a bare tag: the
   // PDFs it was asked for (the `--only-pdf` list; a full scan: every PDF in the account's folder)
   // were read by nobody, and stay pending with its error.
@@ -205,8 +208,12 @@ async function main(): Promise<number> {
     console.log(`  ${f.file} ${f.period_month} ${f.status}${f.movements_imported ? ` (${f.movements_imported} movement(s))` : ""}${f.error ? ` — ${f.error}` : ""}`);
   }
   for (const line of details.report) console.log(line);
+  const next = nextPendingCartolas(previous, asked, details.files, now, readerFailure);
+  for (const p of waitingPastLimitProblems(next.pending, at)) {
+    console.error(`  ${p}`);
+    problems.push(p);
+  }
   if (!dryRun) {
-    const next = nextPendingCartolas(previous, asked, details.files, now, readerFailure);
     writePendingCartolas(account, next.pending);
     reportPending();
     for (const doc of next.resolved) console.log(`  pending cartola ${doc}: imported, no longer pending`);

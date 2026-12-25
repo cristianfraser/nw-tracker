@@ -11,7 +11,8 @@
  * (no such mail, an empty reason) exits non-zero and changes nothing.
  */
 import { log } from "../log.js";
-import { listPendingMails, listPendingStreams, MAIL_PENDING_STALE_DAYS, releasedByHandLogFile, releasePendingMailByHand } from "./mailCursor.js";
+import { listPendingMails, listPendingStreams, releasedByHandLogFile, releasePendingMailByHand } from "./mailCursor.js";
+import { pendingPastLimit } from "../pendingLimit.js";
 
 const argv = process.argv.slice(2);
 const arg = (name: string) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -30,7 +31,7 @@ function main(): number {
     log(`logged in ${releasedByHandLogFile()}`);
     return 0;
   }
-  const staleBefore = Date.now() - MAIL_PENDING_STALE_DAYS * 86_400_000;
+  const now = new Date();
   const streams = stream ? [stream] : listPendingStreams();
   let total = 0;
   for (const s of streams) {
@@ -38,7 +39,7 @@ function main(): number {
     if (pending.length === 0) continue;
     log(`${s}: ${pending.length} pending`);
     for (const p of pending) {
-      const stale = Date.parse(p.staged_at) < staleBefore ? " STALE" : "";
+      const stale = pendingPastLimit(p.staged_at, now) ? " STALE" : "";
       log(`  ${p.mail.sent_at_chile} «${p.mail.subject}» id=${p.id} since ${p.staged_at.slice(0, 10)}${stale}`);
     }
     total += pending.length;
