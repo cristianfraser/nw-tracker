@@ -29,7 +29,11 @@
  *
  * Ledger rows of the wallet no listed movement stands for are reported (`ledger_only`) as problems:
  * in the app, not at Fintual. A paired buy or sell whose shares differ from the fill's by more than
- * `HOLDING_SHARES_EPS` is a problem too (pairing is by dollars; the row is reported, never restated).
+ * `HOLDING_SHARES_EPS` is a problem too (pairing is by dollars).
+ *
+ * The one thing restated on a row on file is a buy's shares ({@link roundedFillOf}): Fintual's older
+ * mails print them to {@link MAIL_SHARE_DECIMALS} decimals and the list states the whole fill. The
+ * row keeps its id, day and dollars, so its tax lot is the same purchase with its exact shares.
  *
  * Applying a list stamps the latest dollar-cash and holdings differences as compared
  * (`stampBrokerListCompared`), so the feeder reads the list again only for a new difference.
@@ -39,7 +43,8 @@ import { roundToMinorIn } from "./displayUnits.js";
 import type { BrokerMovement, BrokerMovementsApplyDetails, BrokerMovementsPayload } from "nw-tracker-contracts";
 import { daysBetweenIso, type CashCheckedBroker } from "nw-tracker-contracts";
 import { db } from "./db.js";
-import { insertMovement, type MovementInsert } from "./movementWrites.js";
+import { insertMovement, setMovementUnits, type MovementInsert } from "./movementWrites.js";
+import { settlePositionOpening } from "./positionOpeningHoldings.js";
 import { BROKER_SETTLEMENT_WINDOW_DAYS, fintualClpBalanceAccountId, fintualUsdAccountId } from "./brokerAdapter.js";
 import { accountsWithEquityTicker, accountsWithEquityTickerAtBroker, equityTickerForAccount } from "./accountEquityTicker.js";
 import { SAVINGS_EARNINGS_FLOW_KIND } from "./cashAccountInterest.js";
@@ -52,6 +57,20 @@ import { chileWallClockAt } from "./chileDate.js";
 
 /** A withdrawal's wire lands on its value day, a few business days after Fintual executes it. */
 const WITHDRAWAL_WIRE_DAYS = 10;
+
+/** The decimals Fintual's older buy mails round the shares to. */
+const MAIL_SHARE_DECIMALS = 4;
+const MAIL_SHARE_SCALE = 10 ** MAIL_SHARE_DECIMALS;
+
+/**
+ * The fill's exact shares when `booked` is that fill as a mail rounds it, else null (pure): booked
+ * at the mail's decimals, the fill rounding to the same count, and the fill stating more.
+ */
+export function roundedFillOf(booked: number, fill: number): number | null {
+  const count = Math.round(booked * MAIL_SHARE_SCALE);
+  if (count / MAIL_SHARE_SCALE !== booked || Math.round(fill * MAIL_SHARE_SCALE) !== count) return null;
+  return fill === booked ? null : fill;
+}
 
 type LedgerRow = {
   id: number;
@@ -263,7 +282,8 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
     return out;
   };
 
-  const claimed = claimLedgerRows(movements.map(candidatesOf));
+  const candidates = movements.map(candidatesOf);
+  const claimed = claimLedgerRows(candidates);
   const taken = new Set<number>(claimed.filter((id): id is number => id != null));
   const byId = new Map(ledger.map((r) => [r.id, r]));
 
@@ -300,12 +320,25 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
     )
     .all() as { gross_amount: number }[];
 
-  // Pairing is by dollars: a paired trade whose shares differ from the fill's is a problem.
+  // A row a broker's mail booked or matched: only then is a 4-decimal count the mail's rounding.
+  const fromMail = db.prepare(`SELECT 1 FROM movement_event_times WHERE movement_id = ? AND source = 'broker_mail'`);
+  /** The row and the list movement are each other's only candidate: the same purchase, not one of two alike. */
+  const onlyPair = (i: number, id: number): boolean =>
+    candidates[i]?.length === 1 && candidates.filter((c) => c.some((x) => x.id === id)).length === 1;
+  /** Rows whose shares take the fill's, by list index. */
+  const restated = new Map<number, { id: number; stock: number; booked: number; fill: number }>();
+
+  // Pairing is by dollars: a paired trade whose shares differ from the fill's is a problem, unless the mail rounded them.
   movements.forEach((m, i) => {
     const id = claimed[i];
     if ((m.kind !== "buy" && m.kind !== "sell") || id == null || m.units == null) return;
     const r = byId.get(id)!;
     const booked = Math.abs((m.kind === "buy" ? transferToLegUnits(r) : transferFromLegUnits(r)) ?? 0);
+    const fill = m.kind === "buy" ? roundedFillOf(booked, Number(m.units)) : null;
+    if (fill != null && r.to_account_id != null && onlyPair(i, id) && fromMail.get(id) !== undefined) {
+      restated.set(i, { id, stock: r.to_account_id, booked, fill });
+      return;
+    }
     if (Math.abs(booked - Number(m.units)) > HOLDING_SHARES_EPS) {
       problem(`movement ${id} (${r.occurred_on} ${m.kind} ${m.ticker} ${m.amount.toFixed(2)} usd) books ${booked} shares, Fintual's fill states ${m.units}`, {
         kind: "units_differ",
@@ -328,6 +361,8 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
       const r = byId.get(id)!;
       const fee = feeOf.get(i);
       const days = daysBetweenIso(m.occurred_on, r.occurred_on);
+      const exact = restated.get(i);
+      if (exact != null) return { ...base, state: "restated", detail: `movement ${id}: ${exact.booked} shares from the mail, ${exact.fill} in the fill` };
       return {
         ...base,
         state: "duplicate",
@@ -417,6 +452,9 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
   }
 
   stampBrokerListCompared("fintual", payload.read_at);
+  // Before the writes: the shares gate below counts them.
+  for (const { id, fill } of restated.values()) setMovementUnits(id, fill);
+  for (const stock of new Set([...restated.values()].map((r) => r.stock))) settlePositionOpening(stock, wallet);
   let inserted = 0;
   const cashGated = writes.filter((w) => w.relaxed == null);
   if (cashGated.length > 0) {

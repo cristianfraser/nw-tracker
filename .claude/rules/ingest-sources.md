@@ -169,7 +169,8 @@ paths:
     before a movement's mail is in would count toward the two reads that notify a difference.
   - **When cash or shares differ, the whole wallet list is compared once** (`fintualWalletListApply.ts`) and books what the
     mails missed, only if dated after the last read that agreed: an older gap has another cause and is for a person.
-  - It never books a withdrawal, whose destination and fee only the wire mails know, and never restates a row on file.
+  - It never books a withdrawal, whose destination and fee only the wire mails know, and restates one thing on a row on
+    file: a buy's shares, when a mail booked them rounded to 4 decimals and the list states the whole fill.
   - An unread kind of movement with rows in it throws, because the list must add up to the balance. Anything pending
     puts the comparison off to a later run.
   - `--holdings` also lets it book a symbol's trades by their stated shares. The scheduled runs do not pass it yet. `--reconcile` compares the list even when
