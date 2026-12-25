@@ -511,11 +511,12 @@ describe("a mortgage at any lender, added by hand", () => {
       opened_on: "1994-01-10",
       appraisal_currency: "usd",
       appraisal: 200_000,
-      loan: { name: "Vitest LCL Bank", currency: "usd", payment_currency: "usd", balance_loan: 150_000, equity_paid_pay: 50_000, payment_terms: { payment_type: "variable", cuota_day: 11, minimum_extra_cuotas: 3 } },
+      loan: { name: "Vitest LCL Bank", currency: "usd", payment_currency: "usd", balance_loan: 150_000, equity_paid_pay: 50_000, payment_terms: { payment_type: "fixed", cuota_day: 11, agreed_payment_loan: 1200.5 } },
     });
     expect(made.status, JSON.stringify(made.json)).toBe(201);
     dollarPropertyId = made.json.property_account_id;
     dollarLoanId = made.json.loan_account_id ?? 0;
+    expect(loanTerms(dollarLoanId)).toMatchObject({ payment_type: "fixed", cuota_day: 11, agreed_payment: 1200.5, minimum_extra_cuotas: null });
     clearAggregationCache();
     expect(
       loadDeptoLedgerForProperty(dollarPropertyId).map((r) => [r.loan_currency, r.payment_currency, r.pago_clp, r.restante_clp, r.uf_clp_day])
@@ -532,7 +533,6 @@ describe("a mortgage at any lender, added by hand", () => {
       incendio_pay: 10,
       desgravamen_pay: 5.25,
       cuota: "1",
-      min_loan: 1200.5,
       credito_restante_loan: 149_515,
     });
     expect(logged.status, JSON.stringify(logged.json)).toBe(201);

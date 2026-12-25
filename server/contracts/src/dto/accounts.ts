@@ -1040,7 +1040,7 @@ export interface DeptoPayoffPathDto {
 export type DeptoTermKey = number | "max" | "usual";
 
 export interface DeptoProjectionDto {
-  /** The monthly rate the paths use: the last cuota's interest ÷ the balance before it. */
+  /** The rate the last cuota was charged: its interest ÷ the balance before it. The paths use the stated one ÷ 12. */
   monthly_rate: number;
   /** The usual pace: median amortization (scheduled + extra) of the last five regular cuotas. */
   usual: DeptoPayoffPathDto;

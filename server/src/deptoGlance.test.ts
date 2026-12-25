@@ -27,6 +27,7 @@ import {
 } from "./deptoGlance.js";
 import { listBenchmarks } from "./benchmarkLevels.js";
 import { setLoanFields } from "./mortgageCompleteness.js";
+import { computeMortgageScenarioPaymentUf } from "./mortgageScenarioPayments.js";
 import { createRealEstatePlace } from "./flowsRealEstateExpenses.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { storedPairRate } from "./rates.js";
@@ -368,6 +369,23 @@ describe("the property and mortgage pages on one ledger", () => {
     expect(proj.usual.cuotas).toBe(276);
     // The minimum of cuota 5 is spread over the term's cuotas left and the loan's 3 extra ones.
     expect(proj.minimum.cuotas).toBe(360 - 5 + 3);
+    // Its first cuota is the next cuota's minimum by the formula, insurance aside, whatever rate the last cuota was charged.
+    const firstMinimum = async (rate: number) => {
+      setLoanFields(loan, { annual_rate: rate });
+      const at = (await cachedAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
+      if (at.kind !== "mortgage") throw new Error("not the mortgage page");
+      const { minimum, monthly_rate } = at.mortgage.projection!;
+      const paidDown = 2760 - minimum.path[1]!.balance_loan;
+      return { monthly_rate, firstCuota: paidDown + (2760 * rate) / 12, formula: computeMortgageScenarioPaymentUf(2760, 360, 5, 0, rate, 3)! };
+    };
+    try {
+      const at = await firstMinimum(0.08);
+      expect(at.firstCuota).toBeCloseTo(at.formula, 4);
+      expect(at.monthly_rate).toBe(proj.monthly_rate);
+      expect(at.monthly_rate).not.toBeCloseTo(0.08 / 12, 4);
+    } finally {
+      setLoanFields(loan, { annual_rate: 0.05 });
+    }
     expect(proj.saving.interest_loan).toBeCloseTo(proj.minimum.interest_loan - proj.usual.interest_loan, 9);
     expect(proj.terms.map((t) => t.term)).toEqual([30, 25, "usual", 20, 15, 12, 10, 5, "max"]);
     expect(proj.terms.find((t) => t.highlighted)!.years).toBe(23);

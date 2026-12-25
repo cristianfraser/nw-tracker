@@ -22,8 +22,8 @@
  * - **Usual pace** (mortgage): the median amortization (scheduled + extra, loan currency) of the
  *   last five regular cuotas — an odd count, so it is a cuota actually paid — and the usual
  *   payment along it (`mortgageUsualPace.ts`, shared with «Upcoming»).
- * - **Projection** (mortgage): from today's balance at the monthly rate the last regular cuota
- *   paid (its interest ÷ the balance before it), one cuota a month from the next one. The usual
+ * - **Projection** (mortgage): from today's balance at the loan's stated rate, the one the minimum's
+ *   formula uses, both paths alike so their saving compares, one cuota a month from the next one. The usual
  *   path amortizes the usual pace each cuota; the minimum path pays the minimum's annuity over the
  *   cuotas it is spread over (`minimumCuotasLeft`, past the term by the loan's extra cuotas).
  *   Interest totals leave insurance out. Null while nobody stated what the minimum needs.
@@ -920,8 +920,9 @@ export function deptoProjection(args: {
   // Past the last cuota it is spread over there is no minimum either.
   const annuityCuotas = minimumCuotasLeft(termCuotas, lastNumber + 1, extraCuotas);
   if (annuityCuotas <= 0) return null;
-  const usual = projectPayoff({ balance, monthlyRate: rate, firstDate: next.occurred_on, cuotaDay, asOf, mode: { pace } });
-  const minimum = projectPayoff({ balance, monthlyRate: rate, firstDate: next.occurred_on, cuotaDay, asOf, mode: { annuityCuotas } });
+  const statedRate = args.terms.annual_rate / 12;
+  const usual = projectPayoff({ balance, monthlyRate: statedRate, firstDate: next.occurred_on, cuotaDay, asOf, mode: { pace } });
+  const minimum = projectPayoff({ balance, monthlyRate: statedRate, firstDate: next.occurred_on, cuotaDay, asOf, mode: { annuityCuotas } });
   const savingLoan = minimum.interest_loan - usual.interest_loan;
   const loanCurrency = lastCuota.loan_currency;
 
