@@ -13,7 +13,7 @@ function details(o: Partial<BrokerNotificationsApplyDetails> = {}): BrokerNotifi
 describe("reviewBrokerImport", () => {
   it("finds nothing to say about booked and duplicate rows: no notice, exit 0", () => {
     const review = reviewBrokerImport(details({ planned: [row("new"), row("duplicate"), row("promoted"), row("creates_account")] }));
-    expect(review).toEqual({ person: [], waiting: [], unrecognised: [], failures: [] });
+    expect(review).toEqual({ person: [], waiting: [], unrecognised: [], overdue: [], failures: [] });
     expect(brokerMailReviewNotices("fintual", review)).toEqual([]);
     expect(brokerImportExitCode(review, false)).toBe(0);
   });
