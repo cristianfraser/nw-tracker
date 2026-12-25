@@ -7,7 +7,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { resolveRepoRoot } from "../paths.js";
 
-/** The pipeline as a process, over an empty `cfraser/` and a server that answers the two card-payment tasks. */
+/** The pipeline as a process, over an empty `cfraser/` and a server that answers the tasks. */
 async function runPipeline(checkOk: boolean): Promise<{ code: number | null; tasks: string[]; output: string }> {
   const cfraser = fs.mkdtempSync(path.join(os.tmpdir(), "nw-pipeline-"));
   const tasks: string[] = [];
@@ -38,7 +38,7 @@ async function runPipeline(checkOk: boolean): Promise<{ code: number | null; tas
 describe("the inbox pipeline", () => {
   it("an overdue synthesized payment fails the run at the end, after the steps below it", async () => {
     const { code, tasks, output } = await runPipeline(false);
-    expect(tasks, output).toEqual(["synthetic_cc_payments_check", "cc_payment_mirrors"]);
+    expect(tasks, output).toEqual(["synthetic_cc_payments_check", "synthetic_retiros_check", "cc_payment_mirrors"]);
     expect(output).toContain("Import cuenta vista cartolas");
     expect(output).toContain("Import grocery receipts");
     expect(output).toContain("=== import:cfraser-inbox done ===");

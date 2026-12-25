@@ -13,7 +13,9 @@ import { TRACKING_READERS } from "./kinds/purchaseShipments.js";
  * `cc_payment_mirrors`: pair checking debits with the card payments they paid and convert each
  * pair into a `pago_tarjeta` transfer. `synthetic_cc_payments_check`: fail when a card payment
  * synthesized from a receipt is missing from the paying account's bank documents although they cover
- * its deadline, or one entered by hand has no card line by its own. `cc_bank_cupo_check`: judge the
+ * its deadline, or one entered by hand has no card line by its own. `synthetic_retiros_check`: give a
+ * retiro written from its mail the bank credits that add up to it, and fail when no bank document lists
+ * one although they cover its deadline (`dry_run` reports only). `cc_bank_cupo_check`: judge the
  * bank's latest stated cupo against what the app says each card owes. `mortgage_card_match_check`:
  * fail when a recent mortgage cuota has no card line, or a mortgage card line no cuota, past its deadline.
  * `ledger_integrity_check`: units never below zero, the checking anchor the cartolas derive, links that
@@ -37,6 +39,7 @@ export const INGEST_TASKS_API_PATH = "/api/ingest/tasks";
 export const INGEST_TASK_NAMES = [
   "cc_payment_mirrors",
   "synthetic_cc_payments_check",
+  "synthetic_retiros_check",
   "cc_bank_cupo_check",
   "mortgage_card_match_check",
   "ledger_integrity_check",

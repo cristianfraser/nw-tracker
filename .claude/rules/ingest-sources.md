@@ -146,7 +146,9 @@ paths:
     the goal it went to, so that goal's cuotas are short until its certificado. An old goal name is not guessed to be a
     renamed goal. An announcement is covered by the investment or arrival of the same pesos, else it is a person's.
   - **A retiro is written with no bank credit only while the bank's documents do not cover its days**: past that it is
-    several credits of one day that add up to it, or a person's.
+    several credits of one day that add up to it, or a person's. The bank listing it later in parts matches no
+    transfer leg, so `fintualSplitRetiros.ts` runs after every import of a bank document and in the pipeline's
+    `synthetic_retiros_check`; it waits for those same days to be covered, as the one whole credit may still come.
   - A Racional sale counts its dollars from the trade day, though they arrive a day later: the ledger has no receivable.
 - **`broker.movements`: the Racional crawl** (`ingest/src/racional/`). It reads the answers of the app's own server functions,
   recognised by shape because their addresses change with every build.

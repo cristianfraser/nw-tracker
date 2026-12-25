@@ -311,7 +311,7 @@ export type BrokerPlannedMovementView = {
   synthesized?: boolean;
   promote_movement_id?: number;
   promote_goal_row?: boolean;
-  promote_split?: { movement_id: number }[];
+  promote_split?: { id: number }[];
   unknown_fund?: { name: string; price: number | null } | null;
 };
 
@@ -342,7 +342,7 @@ export function brokerPlanRow(p: BrokerPlannedMovementView): BrokerNotificationP
           : p.promote_movement_id != null
             ? `${p.promote_goal_row ? "the goal's own row" : "checking line"} ${p.promote_movement_id} becomes the transfer`
           : p.promote_split != null
-            ? `checking lines ${p.promote_split.map((c) => c.movement_id).join(", ")} become transfers`
+            ? `checking lines ${p.promote_split.map((c) => c.id).join(", ")} become transfers`
             : p.create_account
               ? `creates the ${p.create_account.ticker} position in ${p.create_account.bucket_slug}`
               : p.create_goal_account

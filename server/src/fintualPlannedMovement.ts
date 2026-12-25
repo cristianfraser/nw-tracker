@@ -1,4 +1,5 @@
 /** One ledger row a Fintual mail plans (`fintualEmailImport.ts`, `fintualGoalMails.ts`): what the apply writes, or why it does not. */
+import type { SplitCredit } from "./fintualWithdrawalPairing.js";
 import type { BrokerNotification } from "nw-tracker-contracts";
 import type { BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
 
@@ -18,7 +19,7 @@ export type FintualPlannedMovement = {
   /** `duplicate_of` is a single-leg row of the goal: nothing on file says where its pesos came from. */
   duplicate_is_single_leg?: boolean;
   /** A withdrawal the bank received as several credits of one day: each becomes a transfer with its share of the cuotas. */
-  promote_split?: { movement_id: number; units: string | null }[];
+  promote_split?: SplitCredit[];
   /**
    * Transfer written from the mail alone — the checking credit is not in the ledger yet (the
    * daily xlsx only arrives with the nightly bank session). Recorded in

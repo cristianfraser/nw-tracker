@@ -7,6 +7,7 @@ import type {
 import { db } from "./db.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
+import { settleSplitRetiros } from "./fintualSplitRetiros.js";
 import { createImportBatch } from "./importBatches.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
 import { IngestRefusal } from "./ingestReceiver.js";
@@ -156,6 +157,8 @@ export function applyFetchedBankAccountMovements(
   // A row the feeder could not read may be the one someone waits for: such a listing answers for no day.
   if (fetchedAt !== undefined && isHomeCurrency(payload.account.currency) && payload.rejected_rows.length === 0) {
     recordBankListingRead(details.account_id, chileWallClockAt(fetchedAt).ymd, payload.movements.map((m) => m.date));
+    // Judged once the listing's days are on record.
+    settleSplitRetiros();
   }
   return details;
 }

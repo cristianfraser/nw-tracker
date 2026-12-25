@@ -36,13 +36,13 @@ import {
   fintualUsdAccountId,
   planDepositFromMail,
 } from "./brokerAdapter.js";
-import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
 import { claimLedgerRows } from "./matching/ledgerClaims.js";
 import { recordSyntheticRetiroTransfer } from "./fintualSyntheticRetiros.js";
 import {
   findSplitBankCredits,
   findUnpairedBankCredit,
-  splitUnits,
+  promoteSplitCredits,
+  transferDayOfCredit,
   promoteBankCreditToTransfer,
   retiroDestinationAccount,
 } from "./fintualWithdrawalPairing.js";
@@ -160,11 +160,6 @@ function retiroSaleOnFile(goalAccountId: number, amount: number, units: string |
 function balanceSentOn(balanceAccountId: number, bankAccountId: number, amount: number, day: string): boolean {
   const whole = findNearbyTransfers.all(balanceAccountId, bankAccountId, "clp", day, addDaysIso(day, EMAIL_MATCH_WINDOW_DAYS)) as { amount: number }[];
   return whole.some((r) => Math.round(r.amount) === Math.round(amount)) || findSplitBankCredits(bankAccountId, amount, day, balanceAccountId) != null;
-}
-
-/** The day a promoted credit takes: the mail's payment day when the bank's date is its posting, else the credit's own. */
-function transferDayOfCredit(creditDay: string, paidOn: string): string {
-  return paidOn < creditDay && bankDateMatchesTransferDate(creditDay, paidOn) ? paidOn : creditDay;
 }
 
 export function planFintualEmailMovement(
@@ -415,7 +410,6 @@ export function planFintualEmailMovement(
           return { ...base, requires_manual: "several groups of unpaired checking credits add up to it — link them in /panel/mirror-pairs" };
         }
         if (parts != null) {
-          const units = splitUnits(event.units, parts.map((c) => c.amount));
           return {
             ...base,
             ...goalLeg,
@@ -423,7 +417,7 @@ export function planFintualEmailMovement(
             from_account_id: goalAccountId,
             to_account_id: bankAccountId,
             units_delta: event.units,
-            promote_split: parts.map((c, i) => ({ movement_id: c.id, units: units[i]! })),
+            promote_split: parts,
           };
         }
         // The bank's documents answer for every day it could have posted: the credit is not theirs to bring.
@@ -622,7 +616,7 @@ function refusePromoteCollisions(
 ): FintualPlannedMovement[] {
   const claimed = new Set<number>();
   return planned.map((p) => {
-    const promotes = p.promote_split?.map((c) => c.movement_id) ?? (p.promote_movement_id != null ? [p.promote_movement_id] : []);
+    const promotes = p.promote_split?.map((c) => c.id) ?? (p.promote_movement_id != null ? [p.promote_movement_id] : []);
     if (promotes.length === 0 || p.duplicate_of != null || p.requires_manual != null) {
       return p;
     }
@@ -779,8 +773,7 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
         continue;
       }
       if (p.promote_split != null) {
-        for (const c of p.promote_split) promoteBankCreditToTransfer(c.movement_id, fromAccountId, toAccountId, p.note, c.units, p.occurred_on);
-        movement_ids[index] = p.promote_split[0]!.movement_id;
+        movement_ids[index] = promoteSplitCredits(p.promote_split, { fromAccountId, toAccountId, note: p.note, units: p.units_delta, occurredOn: p.occurred_on });
         continue;
       }
       if (p.promote_movement_id != null) {

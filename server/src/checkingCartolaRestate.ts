@@ -161,7 +161,7 @@ export type ListedRowFold = {
  * Between two single-leg rows: a refund mark or an income classification on both (one per flow), and
  * the links and charges both cannot carry (`flowLinksMergeConflict`).
  */
-function listedRowFoldConflict(from: number, to: number, keptIsTransfer: boolean, dbHandle: Database): string | null {
+export function listedRowFoldConflict(from: number, to: number, keptIsTransfer: boolean, dbHandle: Database): string | null {
   const has = (table: string, flow: number) => dbHandle.prepare(`SELECT 1 FROM ${table} WHERE flow_id = ?`).get(flow) != null;
   for (const [table, what] of [
     ["flow_refunds", "a refund mark"],

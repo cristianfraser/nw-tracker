@@ -1,5 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "./db.js";
+import { ensureFintualNamedGoalAccount } from "./fintualNamedGoals.js";
+import { rolledBack } from "./ingestReceiver.js";
 import { insertMovement } from "./movementWrites.js";
 import { cardCuotaFindings, checkLinks, checkNegativeUnits, runLedgerIntegrityCheck } from "./ledgerIntegrity.js";
 import { checkFailedConditionKey } from "./checkFailures.js";
@@ -95,6 +97,19 @@ describe("ledger integrity: units never below zero", () => {
     trade("stock_buy", "1", "2097-03-01");
     expect(runLedgerIntegrityCheck({ dryRun: false }).resolved).toContain(key());
     expect(openCount()).toBe(0);
+  });
+});
+
+describe("ledger integrity: a goal known only by its mails' name", () => {
+  it("is a finding when its mails sell more cuotas than they buy", () => {
+    rolledBack(() => {
+      const goal = ensureFintualNamedGoalAccount(`${PREFIX} goal`);
+      const found = () => checkNegativeUnits().findings.filter((f) => f.key === `negative-units:${goal}`);
+      insertMovement({ accountId: goal, amount: 1000, currency: "clp", occurredOn: "2097-03-02", unitsDelta: "2" });
+      expect(found()).toEqual([]);
+      insertMovement({ accountId: goal, amount: -2000, currency: "clp", occurredOn: "2097-03-04", unitsDelta: "-3" });
+      expect(found()).toMatchObject([{ body: expect.stringContaining("until its certificado is imported") }]);
+    });
   });
 });
 
