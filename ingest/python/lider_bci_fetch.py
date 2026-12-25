@@ -448,16 +448,19 @@ def main() -> None:
             else:
                 login_failed(page, verdict)
 
-    def run(page: Any) -> None:
+    def listen(page: Any) -> None:
+        """Before the page loads: a saved session's dashboard answers while it does."""
+        TRACE.step = "login" if hand_check else "session"
         page.on("request", observe(on_request))
         page.on("requestfailed", observe(on_request_failed))
         page.on("response", on_response)
         page.on("framenavigated", observe(on_navigated))
         page.on("console", observe(on_console))
         page.on("pageerror", observe(on_page_error))
+
+    def run(page: Any) -> None:
         result["landed_url"] = page.url
         if hand_check:
-            TRACE.step = "login"
             sign_in(page)
             if not submit:
                 return
@@ -472,7 +475,6 @@ def main() -> None:
                 wait_for_balances(page, "dashboard")
                 stage_end(page, "dashboard", bool(answered(EP_BALANCES)))
         else:
-            TRACE.step = "session"
             proved = prove_saved_session(page, lambda: bool(answered(EP_BALANCES)), refused)
             result["session_proved"] = proved
             log(f"saved session: {'the bank answered' if proved else 'no answer yet, trying the movements page'} ({page.url})")
@@ -581,7 +583,7 @@ def main() -> None:
     with open_browser(args.headless) as session:
         try:
             # A saved session shows itself on a private page; the sign-in form is opened by hand only.
-            session.fetch(LOGIN_URL if hand_check else DASHBOARD_URL, page_action=action)
+            session.fetch(LOGIN_URL if hand_check else DASHBOARD_URL, page_setup=listen, page_action=action)
         except Exception as e:
             # The trace's network log is then still a readable plain file; close it with the reason.
             summary(result, ok=False, reason=f"{type(e).__name__}: {e}")

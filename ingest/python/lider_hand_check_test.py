@@ -114,9 +114,13 @@ class FakeSite:
         self.waits += 1
         if self.person_passes_after is not None and self.waits >= self.person_passes_after:
             self.token = "synthetic-token"
+        self.deliver()
+
+    def deliver(self) -> None:
         arrived, self.pending = self.pending, []
         for response in arrived:
-            self.handlers["response"](response)
+            if "response" in self.handlers:
+                self.handlers["response"](response)
 
     def wait_for_url(self, matches: Callable[[str], bool], timeout: float) -> None:
         if not matches(self.url):
@@ -173,9 +177,12 @@ class FetchTest(unittest.TestCase):
             def __exit__(self, *exc: Any) -> None:
                 return None
 
-            def fetch(self, url: str, page_action: Callable[[Any], None], **kwargs: Any) -> None:
+            def fetch(self, url: str, page_setup: Callable[[Any], None], page_action: Callable[[Any], None], **kwargs: Any) -> None:
                 test.fetches.append(kwargs)
+                page_setup(site)
                 site.go(url)
+                # The first page answers while it loads, before the action runs.
+                site.deliver()
                 page_action(site)
                 # The library loads the page again after a failure of its own.
                 page_action(site)
@@ -252,6 +259,7 @@ class FetchTest(unittest.TestCase):
         site = FakeSite(signed_in=True)
         code, out = self.run_main(site, tty=False)
         self.assertEqual(code, 0, out)
+        # The dashboard's own answer was kept: it is not opened a second time for it.
         self.assertEqual(site.visited, [HOME, lf.MOVEMENTS_URL])
         self.assertEqual(len(self.staged()), 1)
         self.assert_form_untouched(site)
