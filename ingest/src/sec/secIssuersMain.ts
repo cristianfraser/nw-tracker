@@ -22,6 +22,7 @@ import { securityIssuersKind, type SecurityIssuersApplyDetails } from "nw-tracke
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { log } from "../log.js";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
+import { loadRootDotenv } from "../rootDotenv.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import {
@@ -36,6 +37,8 @@ import {
   secSubmissionsUrl,
   type SecIssuerFacts,
 } from "./edgar.js";
+
+loadRootDotenv();
 
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");

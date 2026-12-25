@@ -12,7 +12,6 @@
 import { z } from "zod";
 import { secSymbolKey } from "nw-tracker-contracts";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
-import { loadRootDotenv } from "../rootDotenv.js";
 import { loadSetupConfig } from "../setup/setupConfig.js";
 
 export const SEC_TICKERS_EXCHANGE_URL = "https://www.sec.gov/files/company_tickers_exchange.json";
@@ -24,12 +23,11 @@ const FOREIGN_FORMS: ReadonlySet<string> = new Set(["20-F", "20-F/A", "40-F", "4
 
 /**
  * The User-Agent the SEC is read with, or why it is not read: `declined` where setup was told not to
- * give it an e-mail, `unset` where nothing states one.
+ * give it an e-mail, `unset` where nothing states one. The caller loads the root `.env` first.
  */
 export type SecContact = { userAgent: string } | { userAgent: null; why: "declined" | "unset" };
 
 export function secContact(): SecContact {
-  loadRootDotenv();
   const stated = process.env.SEC_USER_AGENT?.trim().replace(/^["']|["']$/g, "");
   if (stated) return { userAgent: stated };
   const sec = loadSetupConfig()?.sec;
@@ -45,7 +43,7 @@ export function secContactNotices(contact: SecContact): { subject: string; text:
       subject: "email",
       text:
         "The SEC's records of who issues each US-listed security are not read: the SEC asks whoever reads its site automatically " +
-        "for a contact e-mail, and none is set. Run npm run setup, «SEC contact e-mail», to give one or to leave this read off.",
+        "for a contact e-mail, and none is set. Run npm run setup, «SEC contact e-mail», to give one or to leave this read off, or set SEC_USER_AGENT in .env.",
     },
   ];
 }

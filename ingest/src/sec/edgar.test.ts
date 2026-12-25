@@ -95,7 +95,6 @@ describe("the contact the SEC is given", () => {
 
   it("is .env's, else setup's e-mail; a notice stands only while neither was ever answered", () => {
     vi.stubEnv("CFRASER_CSV_DIR", fs.mkdtempSync(path.join(os.tmpdir(), "sec-contact-")));
-    // Set and empty: the root .env of the checkout running the test is not read over it.
     vi.stubEnv("SEC_USER_AGENT", "");
     expect(secContact()).toEqual({ userAgent: null, why: "unset" });
     expect(secContactNotices(secContact()).map((n) => n.subject)).toEqual(["email"]);
