@@ -218,6 +218,32 @@ describe("what the statement does not print", () => {
     expect(apply(s).files[0]).toMatchObject({ status: "imported", movements_imported: 1, movements_confirmed: 1 });
   });
 
+  it("the year: evidence no order of its days fits is refused, not waited for", () => {
+    hand({ amount: 900, day: "2036-10-08", kind: "deposit" });
+    hand({ amount: 900, day: "2035-10-09", kind: "withdrawal" });
+    expect(apply(years([["10-08", [{ amount: 900 }]], ["10-09", [{ amount: -900 }]]])).files[0]).toMatchObject({
+      status: "refused",
+      problems: [expect.stringContaining("fit no dates")],
+    });
+  });
+
+  it("the currency: documents that name two are a contradiction, refused and not waited for", () => {
+    db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
+    applyIncomingWires({ notices: [notice({ date: "2035-03-05", amount: 900 }), { ...notice({ date: "2035-03-06", amount: 40 }), currency: "eur", reference: "200000000079" }] });
+    const refused = apply(statement({ from: "2035-03-01", to: "2035-03-31", days: [["2035-03-05", [{ amount: 900 }]]] }));
+    expect(refused).toMatchObject({ account_id: null, files: [{ status: "refused", problems: [expect.stringContaining("EUR")] }] });
+  });
+
+  it("the currency: a number two accounts could be is a person's to say", () => {
+    db.prepare(`DELETE FROM bank_account_numbers WHERE account_id = ?`).run(accountId);
+    dollars("vitest_foreign_statements_2", "checking_accounts");
+    applyIncomingWires({ notices: [notice({ date: "2035-03-05", amount: 900 })] });
+    expect(apply(statement({ from: "2035-03-01", to: "2035-03-31", days: [["2035-03-05", [{ amount: 900 }]]] })).files[0]).toMatchObject({
+      status: "refused",
+      problems: [expect.stringContaining("declare no number")],
+    });
+  });
+
   it("the currency: an undeclared number waits for a document that names it, which creates its account", () => {
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
     const s = statement({ from: "2035-03-01", to: "2035-03-31", days: [["2035-03-05", [{ amount: 900, wire: ORDER }]]] });

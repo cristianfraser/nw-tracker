@@ -2,7 +2,8 @@
  * The dates of a statement whose period holds a printed DD/MM in more than one year (a leaf, no
  * database). Its days are printed oldest first, so a set of dates is possible only when it goes
  * forward; a day whose movement is found on file, or named by a wire notice, is that date. The dates
- * are known when exactly one set is left: anything else is the caller's refusal, never a guess.
+ * are known when exactly one set is left. Several left are `open`: more evidence can settle them. None
+ * left is `contradicted`: the evidence or the reading of the statement is wrong, and no wait mends it.
  */
 export type UndatedDay = {
   /** Every date the day can be, oldest first. */
@@ -11,8 +12,8 @@ export type UndatedDay = {
   proved: readonly string[];
 };
 
-/** The one date of each day, or null when none or several sets of dates fit. */
-export function resolveStatementDays(days: readonly UndatedDay[]): string[] | null {
+/** The one date of each day, or why there is none: several sets of dates fit, or no set does. */
+export function resolveStatementDays(days: readonly UndatedDay[]): string[] | "open" | "contradicted" {
   const found: string[][] = [];
   const walk = (i: number, taken: string[]): void => {
     if (found.length > 1) return;
@@ -27,5 +28,7 @@ export function resolveStatementDays(days: readonly UndatedDay[]): string[] | nu
     for (const d of open) if (last === undefined || d > last) walk(i + 1, [...taken, d]);
   };
   walk(0, []);
-  return found.length === 1 ? found[0]! : null;
+  const [only, another] = found;
+  if (only === undefined) return "contradicted";
+  return another === undefined ? only : "open";
 }

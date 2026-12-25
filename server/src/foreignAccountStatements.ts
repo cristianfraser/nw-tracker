@@ -15,7 +15,8 @@
  *
  * A statement that fails any of it is written nowhere (its savepoint rolls back) and the feeder sends
  * it again on every run. One that only lacks its currency or year is `waiting` for the evidence that
- * settles it, which is no failure; one the ledger or another statement contradicts is `refused`. Statements arrive in any order:
+ * settles it, which is no failure; one the ledger, another statement or the evidence itself contradicts
+ * is `refused`. Statements arrive in any order:
  * the money before the first one on file is an opening row, which an earlier statement replaces.
  * A statement missing between two is seen as an opening balance the ledger does not give, and refuses the later one.
  */
@@ -28,7 +29,7 @@ import { movementNote } from "./checkingCartolaParse.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { claimTransferLegForBankRow, lastPostingDayOf } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
-import { fromMinorIn, isLoadedCurrency, toMinorIn } from "./displayUnits.js";
+import { fromMinorIn, isHomeCurrency, isLoadedCurrency, toMinorIn } from "./displayUnits.js";
 import { findForeignAccountRow, foreignAccountRows } from "./foreignAccountRows.js";
 import { resolveStatementDays } from "./foreignStatementDays.js";
 import { settleIncomingWires } from "./incomingWires.js";
@@ -66,7 +67,23 @@ function namedCurrencies(number: string, statements: readonly ForeignBankStateme
   for (const r of notices) {
     if (same(r.n) || wires.some((m) => m.wire_reference === r.reference && m.amount === r.amount)) out.add(r.currency);
   }
-  return [...out].filter(isLoadedCurrency);
+  return [...out].filter((c) => isLoadedCurrency(c) && !isHomeCurrency(c));
+}
+
+/** Why no account can be told for the number: only a currency nothing names yet is waited for. */
+function noAccountReason(number: string, named: readonly string[]): StatementRefusal {
+  const shown = `account ·${number.slice(-4)}`;
+  if (named.length === 0) {
+    return new StatementWaits(
+      `it prints no currency, and nothing on file says which one ${shown} is held in: the bank's balances step, or the mail of a wire to it, does`
+    );
+  }
+  const codes = named.map((c) => c.toUpperCase()).join(", ");
+  return new StatementRefusal(
+    named.length > 1
+      ? `it prints no currency, and the documents on file name several for ${shown}: ${codes}`
+      : `${shown} is held in ${codes}, and several accounts in ${codes} declare no number: which one it is, a person has to say`
+  );
 }
 
 /** The dates among `dates` that something on file proves the movement happened on. */
@@ -106,7 +123,13 @@ function resolvedDays(account: Account, s: ForeignBankStatement): string[] {
     proved: d.dates.length === 1 ? d.dates : [...new Set(d.movements.flatMap((m) => provedDates(account, m, d.dates)))],
   }));
   const resolved = resolveStatementDays(days);
-  if (resolved) return resolved;
+  if (resolved === "contradicted") {
+    throw new StatementRefusal(
+      `its days, oldest first as printed, fit no dates of its period ${s.period_from}..${s.period_to}: ${days.map((d) => (d.proved.length === 1 ? `${d.proved[0]} (on file)` : d.dates.join(" / "))).join("; ")}. ` +
+        `A movement on file has the wrong day, or the statement was misread`
+    );
+  }
+  if (resolved !== "open") return resolved;
   const open = days.filter((d) => d.dates.length > 1).map((d) => d.dates.join(" / "));
   throw new StatementWaits(
     `its period ${s.period_from}..${s.period_to} spans years and it prints no year: nothing on file says which of ${open.join("; ")} its rows are. ` +
@@ -277,11 +300,7 @@ export function applyForeignBankStatements(payload: BankAccountForeignStatements
     );
     const attempt = (s: ForeignBankStatement, log: FileLog): void => {
       try {
-        if (!account) {
-          throw new StatementWaits(
-            `it prints no currency, and nothing on file says which one account ·${number.slice(-4)} is held in: the bank's balances step, or the mail of a wire to it, does`
-          );
-        }
+        if (!account) throw noAccountReason(number, namedCurrencies(number, payload.statements));
         const done = db.transaction(() => importStatement(account, s))();
         if (done === "on_file") log.status = "skipped_already_imported";
         else {

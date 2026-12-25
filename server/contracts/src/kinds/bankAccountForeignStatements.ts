@@ -68,7 +68,7 @@ export type BankAccountForeignStatementsPayload = z.infer<typeof bankAccountFore
 
 /** `details` of an applied `bank_account.foreign_statements`. */
 export type BankAccountForeignStatementsApplyDetails = {
-  /** Null when no account could be told: every statement is then waiting. */
+  /** Null when no account could be told: every statement is then waiting or refused. */
   account_id: number | null;
   files: {
     /** `pdf:<document>`, as the peso cartolas are logged. */
