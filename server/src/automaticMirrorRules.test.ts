@@ -349,6 +349,20 @@ describe("whatever comes first, the result is one", () => {
     expect(run(["mail", "savings", "second"]).end).toEqual(waits);
   });
 
+  it("a mail that re-dates the departure moves the pair to the row that fits then, once", world((w) => {
+    // Filed on Monday the 13th; sent on Saturday the 11th, when the arrival of the 17th is out of reach and the one of the 12th is not.
+    cartola(w.corriente, [line("1809-02-13", -AMOUNT, `${printedRut(FINTUAL())} Transf. FINTUAL AGF`)]);
+    const early = row(w.fund, "1809-02-12", AMOUNT, 3.5);
+    const late = row(w.fund, "1809-02-17", AMOUNT, 3.5);
+    expect(settle().converted.map((c) => c.in_movement_id)).toEqual([late]);
+    mail("1809-02-11", toFund());
+    const again = settle();
+    expect([again.withdrawn, again.converted.map((c) => c.in_movement_id)]).toEqual([1, [early]]);
+    expect(transfers(w).map((t) => t.day)).toEqual(["1809-02-11"]);
+    settleBankTransferNotices("1809-02-11");
+    expect(settle()).toEqual({ converted: [], withdrawn: 0 });
+  }));
+
   it("a withdrawn pair is still offered to a person", world((w) => {
     for (const s of ["first", "savings", "mail"] as const) steps[s](w);
     settle();

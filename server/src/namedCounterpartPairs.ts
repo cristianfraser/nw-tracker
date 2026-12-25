@@ -41,8 +41,8 @@ type Leg = EligibleLegRow;
 
 export type NamedCounterpartVerdict = {
   pairs: MirrorPairRef[];
-  /** The transfers this rule made that it would not make now. */
-  withdrawn: number[];
+  /** The transfers this rule made that it would not make now, with the day each row was judged by. */
+  withdrawn: { transfer: number; out_day: string; in_day: string }[];
 };
 
 /** The transfers the rule made, as the two rows they were. */
@@ -200,7 +200,7 @@ export function judgeNamedCounterpartPairs(): NamedCounterpartVerdict {
       pairs.push({ out_movement_id: out.id, in_movement_id: inn.id });
     }
   }
-  return { pairs, withdrawn: made.map((m) => m.transfer).filter((id) => !kept.has(id)) };
+  return { pairs, withdrawn: made.filter((m) => !kept.has(m.transfer)).map((m) => ({ transfer: m.transfer, out_day: m.out.occurred_on, in_day: m.in.occurred_on })) };
 }
 
 /** Every row that could be a side: the panel's, the deposits the matcher linked, and the ones this rule already paired. A row a person linked is answered. */

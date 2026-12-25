@@ -24,7 +24,7 @@ import { db } from "./db.js";
 import { InputError } from "./inputError.js";
 import { holdsAssignment, recordsLost } from "./interchangeableRows.js";
 import { minorAmountSql } from "./moneySql.js";
-import { bankPostedOn } from "./movementBankPostings.js";
+import { bankPostedOn, redateMovementKeepingBankDay } from "./movementBankPostings.js";
 import {
   convertMirrorPairs,
   rejectMirrorPairs,
@@ -35,7 +35,7 @@ import {
 } from "./movementMirrorConvert.js";
 import { listMirrorPairCandidates, type MirrorPairCandidate } from "./movementMirrorPairs.js";
 import { movementWrite } from "./movementWrites.js";
-import { judgeNamedCounterpartPairs } from "./namedCounterpartPairs.js";
+import { judgeNamedCounterpartPairs, type NamedCounterpartVerdict } from "./namedCounterpartPairs.js";
 
 const settled = (leg: { movement_id: number; account_id: number }): boolean =>
   bankDocumentsSettleDay(leg.account_id, bankPostedOn(leg.movement_id, leg.account_id));
@@ -68,10 +68,17 @@ function convert(pairs: MirrorPairRef[], rule: AutomaticMirrorRule): ConvertedMi
   return converted;
 }
 
-/** Gives back the rows of a transfer the rule would not make now. One a record names keeps standing: the record would be lost. */
-function withdraw(transferId: number): boolean {
+/**
+ * Gives back the rows of a transfer the rule would not make now. One a record names keeps standing: the record would be lost.
+ * A row keeps the day a mail gave the transfer: on its earlier day the pair would fit again, and every run would make and withdraw it.
+ */
+function withdraw({ transfer: transferId, out_day, in_day }: NamedCounterpartVerdict["withdrawn"][number]): boolean {
   if (recordsLost(transferId).length > 0) return false;
-  undoMirrorConversion(transferId);
+  const legs = undoMirrorConversion(transferId);
+  for (const [id, day] of [[legs.restored_out_id, out_day], [legs.restored_in_id, in_day]] as const) {
+    const row = db.prepare(`SELECT account_id, occurred_on FROM movements WHERE id = ?`).get(id) as { account_id: number; occurred_on: string };
+    if (row.occurred_on !== day) redateMovementKeepingBankDay({ movementId: id, accountId: row.account_id, occurredOn: day, bankPostedOn: bankPostedOn(id, row.account_id) });
+  }
   console.log(`transfer ${transferId}, paired by itself, withdrawn: another row that fits it is on file, or its line names someone else`);
   return true;
 }
@@ -93,7 +100,9 @@ export function settleAutomaticMirrorPairs(): AutomaticMirrorSettlement {
     const converted = [...convert(ownTraspasos(), "own_traspaso"), ...convert(linkedByHand(), "manual_link")];
     const named = judgeNamedCounterpartPairs();
     const withdrawn = named.withdrawn.filter(withdraw).length;
-    converted.push(...convert(named.pairs, "named_counterpart"));
+    // A row given back may have its one pair elsewhere now: judged here, or the next settle would make it.
+    const pairs = withdrawn > 0 ? judgeNamedCounterpartPairs().pairs : named.pairs;
+    converted.push(...convert(pairs, "named_counterpart"));
     return { converted, withdrawn };
   });
 }
