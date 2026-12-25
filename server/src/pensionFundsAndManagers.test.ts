@@ -10,7 +10,7 @@ import { IngestRefusal, rolledBack } from "./ingestReceiver.js";
 import { minorAmountSql } from "./moneySql.js";
 import { createMovementForAccount } from "./movementCreate.js";
 import { applyPensionAccountBalance, applyPensionAccountCertificates, fetchPensionPrices } from "./pensionAccountCertificatesApply.js";
-import { reportOpenPensionTransfers } from "./pensionManagerTransfers.js";
+import { reportOpenPensionTransfers, settlePensionManagerTransfers } from "./pensionManagerTransfers.js";
 import { syncWatchlistFromApp } from "./watchlist.js";
 import { UnpublishedFundError, type SpAfpFundUnitRow } from "./spAfpFundUnits.js";
 
@@ -274,22 +274,147 @@ describe("a change of manager", () => {
         expect(written[0]).toEqual(written[1]);
       });
     }
+  });
 
-    it("two arrivals that fit wait, and so does the departure", () => {
+  describe("a second arrival that fits too", () => {
+    const DAY = "2022-05-18";
+    const kappaSamePesos = arrival("kappa", DAY, left.pesos);
+    const omegaSamePesos = arrival("omega", "2022-05-25", left.pesos);
+    const omegaStates = () => {
+      const got = row("omega|A", "110710", "2022-05-25", Math.round((left.pesos * 1.01 / priceOn("omega|A", "2022-05-25")) * 100) / 100);
+      return send(read("omega", { A: got.cuotas }, { A: [got, left, ...atZeta] }));
+    };
+    const open = () =>
+      db.prepare(`SELECT account_id AS account, direction, occurred_on AS day, ${minorAmountSql("amount_minor", "currency")} AS pesos, cuotas FROM pension_open_transfers ORDER BY account_id, direction, day`).all() as {
+        account: number; direction: string; day: string; pesos: number; cuotas: number;
+      }[];
+    /** The state without ids, which follow the order the documents came in. */
+    const state = () => {
+      const names = new Map((db.prepare(`SELECT id, import_key FROM accounts`).all() as { id: number; import_key: string }[]).map((a) => [a.id, a.import_key]));
+      return {
+        transfers: (transfers() as { src: number; dst: number; day: string }[]).map((t) => ({ ...t, src: names.get(t.src), dst: names.get(t.dst) })),
+        open: open().map((o) => ({ ...o, account: names.get(o.account) })).sort((x, y) => `${x.account}`.localeCompare(`${y.account}`)),
+        waiting: conditions().length,
+      };
+    };
+    const orders = <T,>(items: T[]): T[][] => (items.length < 2 ? [items] : items.flatMap((x, i) => orders(items.filter((_, j) => j !== i)).map((rest) => [x, ...rest])));
+    const endOf = (steps: (() => unknown)[]) => {
+      let end: ReturnType<typeof state> | null = null;
       fresh(() => {
         zetaHeld();
-        for (const afp of ["kappa", "omega"]) arrival(afp, "2022-05-18", left.pesos)();
-        send(zetaLast());
-        expect(outcome()).toEqual({ transfers: 0, waiting: 3 });
+        for (const step of steps) step();
+        end = state();
+        const ids = db.prepare(`SELECT MAX(id) FROM movements`).pluck();
+        const before = ids.get();
+        expect(settlePensionManagerTransfers()).toEqual([]);
+        reportOpenPensionTransfers();
+        // The documents once more, the last one first.
+        steps.at(-1)!();
+        steps[0]!();
+        expect([state(), ids.get()]).toEqual([end, before]);
       });
-      // Listed after the one arrival on file fitted alone, the second waits by itself.
+      return end!;
+    };
+
+    it("read later takes the transfer back: all three wait", () => {
       fresh(() => {
         zetaHeld();
         send(zetaLast());
-        for (const afp of ["kappa", "omega"]) arrival(afp, "2022-05-18", left.pesos)();
+        kappaSamePesos();
+        const [zeta, kappa] = [account("zeta", "A"), account("kappa", "A")];
+        expect(outcome()).toEqual({ transfers: 1, waiting: 0 });
+        expect(cuotas(kappa)).toBeGreaterThan(0);
+        expect(omegaSamePesos()).toMatchObject({ applied: true, inserted: 0, problems: [] });
+        expect(outcome()).toEqual({ transfers: 0, waiting: 3 });
+        // Nobody counts the money twice: it is in the account it left, at what it was sold for.
+        expect([cuotas(zeta), cuotas(kappa), cuotas(account("omega", "A"))]).toEqual([30, 0, 0]);
+        expect(accountMarkClpAtYmd(zeta, "2022-09-01")?.value_clp).toBe(left.pesos);
+      });
+    });
+
+    it("leaves all three waiting, whichever came first", () => {
+      const zetaSays = () => send(zetaLast());
+      const ends = orders([zetaSays, kappaSamePesos, omegaSamePesos]).map(endOf);
+      expect(ends[0]).toMatchObject({ transfers: [], waiting: 3 });
+      expect(ends[0]!.open.map((o) => o.direction).sort()).toEqual(["in", "in", "out"]);
+      for (const end of ends) expect(end).toEqual(ends[0]);
+    });
+
+    for (const [name, omega] of [["its pesos alone", omegaSamePesos], ["a certificate too", omegaStates]] as const) {
+      const [zetaSays, kappaStates] = [() => send(zetaLast()), () => send(kappaFull())];
+      const all = { silent: orders([kappaStates, omega]), stated: orders([zetaSays, kappaStates, omega]) };
+      for (const [old, list] of Object.entries(all)) {
+        it(`by ${name}, waits beside one a certificate proved, the old manager ${old}`, () => {
+          const ends = list.map(endOf);
+          expect(ends[0]).toMatchObject({ transfers: [], open: [{ direction: "in" }, { direction: "in" }, { direction: "out", day: soldShows, pesos: left.pesos, cuotas: 30 }], waiting: 3 });
+          for (const end of ends) expect(end).toEqual(ends[0]);
+        });
+      }
+    }
+
+    for (const [name, day, pesos] of [["in pesos", DAY, left.pesos + 2], ["being months later", "2022-09-14", left.pesos], ["being before the departure", "2022-05-04", left.pesos]] as const) {
+      it(`that does not fit, ${name}, leaves the transfer as it was`, () => {
+        const ends = orders([() => send(zetaLast()), kappaSamePesos, arrival("omega", day, pesos)]).map(endOf);
+        expect(ends[0]).toMatchObject({ transfers: [{ day: arrivalShows, cuotas: 30 }], open: [{ direction: "in" }], waiting: 1 });
+        for (const end of ends) expect(end).toEqual(ends[0]);
+      });
+    }
+
+    it("never takes back the transfer a person entered, before it came or to settle the wait", () => {
+      const enter = () => {
+        const kappa = account("kappa", "A");
+        const units = open().find((o) => o.account === kappa)!.cuotas;
+        expect(
+          createMovementForAccount(kappa, {
+            occurred_on: arrivalShows, amount: left.pesos, currency: "clp", units_delta: 30, counter_units_delta: units, counterpart_account_id: account("zeta", "A"), counterpart_role: "from",
+          })
+        ).toMatchObject({ ok: true });
+        reportOpenPensionTransfers();
+      };
+      const byHand = () => db.prepare(`SELECT COUNT(*) FROM movements WHERE flow_kind = 'afp_fund_switch' AND id NOT IN (SELECT transfer_movement_id FROM pension_manager_transfer_matches)`).pluck().get();
+      // Kappa's pesos differ, so both sides wait for the person; then omega's equal the departure's.
+      const kappaOther = arrival("kappa", DAY, left.pesos + 50);
+      const zetaSays = () => send(zetaLast());
+      const steps = [[zetaSays, kappaSamePesos, omegaSamePesos, enter], [zetaSays, kappaOther, enter, omegaSamePesos]];
+      for (const list of steps) {
+        fresh(() => {
+          const before = byHand() as number;
+          zetaHeld();
+          for (const step of list) step();
+          for (let n = 0; n < 2; n++) {
+            expect(outcome()).toEqual({ transfers: 0, waiting: 1 });
+            expect(open().map((o) => [o.account, o.direction])).toEqual([[account("omega", "A"), "in"]]);
+            expect(byHand()).toBe(before + 1);
+            send(zetaLast());
+            omegaSamePesos();
+          }
+        });
+      }
+    });
+
+    it("leaves a transfer a person wrote a note on, which would go with it", () => {
+      fresh(() => {
+        zetaHeld();
+        send(zetaLast());
+        kappaSamePesos();
+        const kappa = account("kappa", "A");
+        const made = db.prepare(`SELECT flow_id FROM movements WHERE to_account_id = ?`).pluck().get(kappa);
+        db.prepare(`INSERT INTO flow_notes (flow_id, account_id, notes) VALUES (?, ?, 'vitest note')`).run(made, kappa);
+        omegaSamePesos();
         expect(outcome()).toEqual({ transfers: 1, waiting: 1 });
       });
     });
+  });
+
+  it("what a certificate stated still proves the arrival when the old manager's units are read later", () => {
+    for (const kappaFirst of [true, false]) {
+      fresh(() => {
+        send(read("zeta", { A: 10 }, { A: atZeta.slice(0, 1) }, "2022-03-22"));
+        const steps = [() => send(kappaFull()), () => send(read("zeta", {}, { A: [...atZeta, left] }))];
+        for (const step of kappaFirst ? steps : steps.reverse()) expect(step()).toMatchObject({ applied: true, problems: [] });
+        expect(outcome(), `${kappaFirst}`).toEqual({ transfers: 1, waiting: 0 });
+      });
+    }
   });
 
   it("a certificate that states what left proves nothing of an arrival far in time or in pesos", () => {
