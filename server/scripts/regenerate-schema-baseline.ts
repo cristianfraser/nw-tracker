@@ -12,8 +12,8 @@
  * - every table and index, in `sqlite_master` order (`CREATE … IF NOT EXISTS`);
  * - the reference rows a fresh database holds that the asset-group seeders (`assetGroupSeed.ts`) do
  *   not write — the rows migrations and their hooks seeded (currencies, benchmarks, categories, the
- *   vendor catalog, outside parties, …; not the exchange sessions, which a new database reads from
- *   `sessionsSeed.json` through `seedMarketSessions`) — as INSERTs with SQLite's own `quote()` literals, plus
+ *   system outside parties, …; not the exchange sessions, which a new database reads from
+ *   `sessionsSeed.json` through `seedMarketSessions`, nor the owner's rows, OWNER_ROWS) — as INSERTs with SQLite's own `quote()` literals, plus
  *   `sqlite_sequence` as the fresh database has it (the change log `mark_input_changes` is left
  *   empty: it is state, read from its own MAX(id) at first use);
  * - every trigger, in `sqlite_master` order: SQLite fires a table's triggers newest first and the
@@ -25,6 +25,11 @@
  * A cell that differs between `--db` and `--twin` is build-time state (a timestamp a hook wrote): it
  * must be listed in BUILD_TIME_COLUMNS, which says the SQL that writes it on a new database; any
  * other difference throws. A seeder row the fresh database does not hold as written throws too.
+ *
+ * To regenerate without a squash (this script changed, not the schema), run it where `--last` is the
+ * newest migration: export the squash commit (`git log -- src/schemaBaseline.ts`) with `git archive`,
+ * install there, and run its own copy first, which must write that commit's file byte for byte; then
+ * run this one and copy the file back.
  */
 import Database from "better-sqlite3";
 import fs from "node:fs";
@@ -69,6 +74,17 @@ const BUILD_TIME_COLUMNS: Readonly<Record<string, string>> = {
  */
 const NOT_SEEDED = new Set(["schema_migrations", "mark_input_changes", "sqlite_sequence", "market_sessions"]);
 
+/**
+ * Rows old migrations wrote from the owner's own use, which a new install starts without: per table,
+ * the SQL condition that picks them. The owner's database keeps its own (it never reads the baseline).
+ */
+const OWNER_ROWS: Readonly<Record<string, string>> = {
+  // Display names learned from the owner's card and bank lines; a name the catalog misses is shown cleaned.
+  vendor_catalog: "source = 'seed'",
+  // The merchants of that catalog. The `system` parties stay: the flow triggers look them up by name.
+  outside_parties: "source = 'vendor_catalog'",
+};
+
 const db = new Database(dbPath, { readonly: true });
 const twin = new Database(twinPath, { readonly: true });
 
@@ -112,7 +128,8 @@ for (const table of tables) {
   const cols = (db.prepare(`SELECT name, hidden FROM pragma_table_xinfo(?)`).all(table) as { name: string; hidden: number }[])
     .filter((c) => c.hidden === 0)
     .map((c) => c.name);
-  const select = `SELECT ${cols.map((c) => `quote("${c}")`).join(", ")} FROM "${table}" ORDER BY rowid`;
+  const kept = table in OWNER_ROWS ? ` WHERE NOT (${OWNER_ROWS[table]})` : "";
+  const select = `SELECT ${cols.map((c) => `quote("${c}")`).join(", ")} FROM "${table}"${kept} ORDER BY rowid`;
   const rows = db.prepare(select).raw().all() as string[][];
   const twinRows = twin.prepare(select).raw().all() as string[][];
   if (twinRows.length !== rows.length) throw new Error(`${table}: ${rows.length} rows in --db, ${twinRows.length} in --twin`);
@@ -190,7 +207,7 @@ export const SCHEMA_BASELINE_STATEMENTS: readonly string[] = [
 ${list(schema)}
 ];
 
-/** Reference rows the migrations seeded (${seededCounts.join(", ")}), then \`sqlite_sequence\`. */
+/** Reference rows the migrations seeded, without the owner's (${seededCounts.join(", ")}), then \`sqlite_sequence\`. */
 export const SCHEMA_BASELINE_SEED_STATEMENTS: readonly string[] = [
 ${list(seed)}
 ];
