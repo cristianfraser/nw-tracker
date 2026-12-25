@@ -1,4 +1,4 @@
-import type { TermDepositReceiptPayload } from "nw-tracker-contracts";
+import { termDepositCertificateKind, type TermDepositCertificatePayload, type TermDepositReceiptPayload } from "nw-tracker-contracts";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
@@ -9,7 +9,7 @@ import { db } from "./db.js";
 import { IngestConflict, IngestRefusal } from "./ingestReceiver.js";
 import { minorAmountSql } from "./moneySql.js";
 import { insertMovement } from "./movementWrites.js";
-import { applyTermDepositReceipt, settleTermDeposits, termDepositSchedule, termDepositValueOn } from "./termDeposits.js";
+import { applyTermDepositCertificate, applyTermDepositReceipt, settleTermDeposits, termDepositSchedule, termDepositValueOn } from "./termDeposits.js";
 
 /** Synthetic deposits: no real number or amount. 2024-03-04 is a Monday; 2024-04-06 a Saturday. */
 const NUMBER = "099900000001";
@@ -27,6 +27,21 @@ const opened = (p: Partial<TermDepositReceiptPayload> = {}): TermDepositReceiptP
 });
 const collected = (p: Partial<TermDepositReceiptPayload> = {}) =>
   opened({ event: "collected", principal: 1_006_000, payout: 1_009_000, start_on: "2024-05-03", end_on: "2024-06-03", renewable: true, ...p });
+
+type Period = TermDepositCertificatePayload["periods"][number];
+/** 2024-04-06 is a Saturday, so the period that ends then is certified to Monday the 8th. */
+const period = (p: Partial<Period> = {}): Period => ({
+  deposit_number: NUMBER,
+  currency: "clp",
+  start_on: "2024-03-04",
+  end_on: "2024-04-08",
+  principal: 1_000_000,
+  payout: 1_003_000,
+  ...p,
+});
+const renewal = (p: Partial<Period> = {}) => period({ start_on: "2024-04-08", end_on: "2024-05-13", principal: 1_003_000, payout: 1_006_000, ...p });
+const certificate = (periods: Period[], p: Partial<TermDepositCertificatePayload> = {}): TermDepositCertificatePayload =>
+  termDepositCertificateKind.payload.parse({ bank: "santander", year: 2024, certificate_number: "7000001", periods, ...p });
 
 let seq = 0;
 const apply = (p: TermDepositReceiptPayload, today: string) => applyTermDepositReceipt(p, `<vitest-dap-${++seq}@example.test>`, today);
@@ -46,6 +61,8 @@ beforeAll(() => {
 afterEach(() => {
   for (const id of extraMovements.splice(0)) db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
   db.prepare(`DELETE FROM term_deposit_receipts WHERE deposit_number LIKE '0999%'`).run();
+  db.prepare(`DELETE FROM term_deposit_periods WHERE deposit_number LIKE '0999%'`).run();
+  db.prepare(`DELETE FROM term_deposit_certificates WHERE certificate_number LIKE '70000%'`).run();
   for (const id of made.splice(0)) {
     removeAccountPlacement(id);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
@@ -96,7 +113,43 @@ describe("termDepositSchedule", () => {
   });
 });
 
-describe("applyTermDepositReceipt", () => {
+describe("termDepositSchedule with certified periods", () => {
+  const { deposit_number: _n, currency: _c, ...p1 } = period();
+  const { deposit_number: _n2, currency: _c2, ...p2 } = renewal();
+  const receipt = { principal: 1_000_000, payout: 1_003_000, start_on: "2024-03-04", end_on: "2024-04-06", renewable: true };
+  const of2024 = { certifiedYears: new Set([2024]) };
+
+  it("takes a receipt's weekend for the bank day the certificate states", () => {
+    const s = termDepositSchedule(NUMBER, { opened: receipt, periods: [p1, p2], ...of2024 }, "2024-12-31");
+    expect(s).toMatchObject({ opened_on: "2024-03-04", principal: 1_000_000, closed: { on: "2024-05-13", amount: 1_006_000 }, awaiting_payout: false });
+    expect(termDepositValueOn(s, "2024-04-08")).toBe(1_003_000);
+  });
+
+  it("does not take a period for the last one while its renewal's year has no certificate", () => {
+    const late = { ...p1, start_on: "2024-11-04", end_on: "2024-12-04" };
+    const facts = { periods: [late], ...of2024 };
+    expect(termDepositSchedule(NUMBER, facts, "2025-06-01")).toMatchObject({ closed: null, awaiting_payout: true });
+    expect(termDepositSchedule(NUMBER, { ...facts, certifiedYears: new Set([2024, 2025]) }, "2025-06-01").closed).toEqual({ on: "2024-12-04", amount: 1_003_000 });
+    // Nothing certified yet says what the renewal paid: the credit does.
+    expect(termDepositSchedule(NUMBER, { ...facts, credit: { occurred_on: "2025-01-02", amount: 1_009_000 } }, "2025-06-01").closed).toEqual({ on: "2025-01-02", amount: 1_009_000 });
+  });
+
+  it.each<[string, Parameters<typeof termDepositSchedule>[1]]>([
+    ["another amount than the receipt", { opened: { ...receipt, payout: 1_003_001 }, periods: [p1] }],
+    ["another day than the receipt", { opened: { ...receipt, end_on: "2024-04-03" }, periods: [p1] }],
+    ["a renewal the receipt rules out", { opened: { ...receipt, renewable: false }, periods: [p1, p2] }],
+    ["a renewal for another amount than it had reached", { periods: [p1, { ...p2, principal: 1_002_000 }] }],
+    ["periods that overlap", { periods: [p1, { ...p2, start_on: "2024-04-05" }] }],
+    ["a period after the payout receipt", { collected: receipt, periods: [p1, p2] }],
+    ["a period the certificate should list and does not", { opened: receipt, periods: [p2] }],
+    ["another amount than the bank paid", { periods: [p1], credit: { occurred_on: "2024-04-08", amount: 1_002_999 } }],
+    ["a period that ends after the bank paid", { periods: [p1, p2], credit: { occurred_on: "2024-04-08", amount: 1_003_000 } }],
+  ])("refuses %s", (_what, facts) => {
+    expect(() => termDepositSchedule(NUMBER, { ...of2024, ...facts }, "2024-12-31")).toThrow(IngestConflict);
+  });
+});
+
+describe("term deposit documents", () => {
   // The synthetic person's own deposit account would be the one used: moved off its kind for the test.
   const park = () => {
     const other = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__cuenta_vista'`).get() as { id: number };
@@ -188,6 +241,37 @@ describe("applyTermDepositReceipt", () => {
     applied(opened({ deposit_number: "099900000003", start_on: "2024-04-10", end_on: "2024-05-10" }), "2024-05-01");
     expect(rows(id)).toHaveLength(3);
     expect(mark(id, "2024-04-10")).toBe(1_000_000);
+  }));
+
+  it("derives one ledger from a receipt and a certificate, whichever arrives first", withoutAccount(() => {
+    const mail = opened({ end_on: "2024-04-06", renewable: true });
+    const cert = certificate([period(), renewal()]);
+    const id = applied(mail, "2024-12-31");
+    expect(rows(id)).toHaveLength(1);
+    expect(applyTermDepositCertificate(cert, "2024-12-31")).toMatchObject({ confirmed: [NUMBER], only_in_certificate: [], only_in_receipts: [], awaiting_payout: [] });
+    const both = rows(id);
+    expect(both).toHaveLength(3);
+    expect(both.at(-1)).toMatchObject({ occurred_on: "2024-05-13", amount: -1_006_000 });
+
+    db.prepare(`DELETE FROM term_deposit_receipts WHERE deposit_number = ?`).run(NUMBER);
+    expect(settleTermDeposits("2024-12-31").rows_changed).toBe(0);
+    applied(mail, "2024-12-31");
+    expect(rows(id)).toEqual(both);
+  }));
+
+  it("creates a deposit only the certificate knows, and names one only a receipt does", withoutAccount(() => {
+    const id = applied(opened({ deposit_number: "099900000005" }), "2024-12-31");
+    const s = applyTermDepositCertificate(certificate([period()]), "2024-12-31");
+    expect(s).toMatchObject({ confirmed: [], only_in_certificate: [NUMBER], only_in_receipts: ["099900000005"] });
+    expect(rows(id)).toHaveLength(6);
+    expect(applyTermDepositCertificate(certificate([period()]), "2024-12-31").rows_changed).toBe(0);
+  }));
+
+  it("refuses a rectified certificate that changes or drops a period", withoutAccount(() => {
+    made.push(applyTermDepositCertificate(certificate([period(), renewal()]), "2024-12-31").account_id!);
+    const rectified = { certificate_number: "7000002" };
+    expect(() => applyTermDepositCertificate(certificate([period({ payout: 1_002_000 }), renewal()], rectified), "2024-12-31")).toThrow(IngestConflict);
+    expect(() => applyTermDepositCertificate(certificate([period()], rectified), "2024-12-31")).toThrow(IngestConflict);
   }));
 
   it("refuses a second receipt that states something else, and a deposit in another currency", withoutAccount(() => {

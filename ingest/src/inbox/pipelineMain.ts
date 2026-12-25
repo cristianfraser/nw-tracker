@@ -22,6 +22,7 @@
  * 5. Cuenta vista cartolas (filed plus pending, or all with `--cuenta-vista`), then, once every bank
  *    document of the run is in (a cuenta vista pays cards too), the card-payment receipts and the
  *    server tasks `synthetic_cc_payments_check`, `synthetic_retiros_check` and `cc_payment_mirrors`
+ *    With them, the bank's yearly deposit certificates not sent yet (`import:term-deposit-certificates`).
  * 6. Grocery receipts
  *
  * A step's failure is deferred (`deferStepFailure`): the steps after it run on and the pipeline exits
@@ -55,6 +56,7 @@ import { listGroceryReceiptInboxFiles } from "../grocery/inbox.js";
 import { defaultStagingRoots, hasPendingGroceryReceipts } from "../grocery/stagedReceipts.js";
 import { resolveCfraserDir, resolveInboxDir, resolveRepoRoot } from "../paths.js";
 import { readIngestScripts, stepCommandLine } from "../runner/steps.js";
+import { depositCertificatesToSend } from "../termDeposits/santanderCertificate.js";
 import { stagedCheckingMovementFiles } from "../santander/checkingMovements.js";
 import { listStagedReceiptFiles } from "../santander/paymentReceipts.js";
 import { reportWaitingReceipts } from "../santander/sendPaymentReceipts.js";
@@ -302,6 +304,13 @@ async function main(): Promise<void> {
     console.log(
       "\n=== Import cuenta vista cartolas (skipped; pass --cuenta-vista or drop CM cartola in inbox) ==="
     );
+  }
+
+  // The bank's yearly deposit certificates, after the cartolas: a checking credit dates a payout.
+  // Refused or unreadable ones are sent again on every run.
+  if (depositCertificatesToSend().length > 0) {
+    const code = runStep("Import term deposit certificates", { script: "import:term-deposit-certificates", args: dryRun ? ["--dry-run"] : [] });
+    deferredFailureCode = deferStepFailure(deferredFailureCode, code);
   }
 
   // Santander CC payment receipts (staged by fetch:santander-docs): ingest sends each one

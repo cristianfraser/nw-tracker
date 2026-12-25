@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "certificates": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "source_file": {
+                "type": "string"
+              },
+              "parse_status": {
+                "type": "string",
+                "const": "ok"
+              },
+              "year": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "number": {
+                "type": "string"
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "currency": {
+                      "type": "string"
+                    },
+                    "document_number": {
+                      "type": "string"
+                    },
+                    "start_on": {
+                      "type": "string"
+                    },
+                    "end_on": {
+                      "type": "string"
+                    },
+                    "principal": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "payout": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "interest": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "real_interest": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "origin": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "currency",
+                    "document_number",
+                    "start_on",
+                    "end_on",
+                    "principal",
+                    "payout",
+                    "interest",
+                    "real_interest",
+                    "origin"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            },
+            "required": [
+              "source_file",
+              "parse_status",
+              "year",
+              "number",
+              "rows"
+            ],
+            "additionalProperties": {}
+          },
+          {
+            "type": "object",
+            "properties": {
+              "source_file": {
+                "type": "string"
+              },
+              "parse_status": {
+                "type": "string",
+                "const": "error"
+              },
+              "parse_error": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "source_file",
+              "parse_status",
+              "parse_error"
+            ],
+            "additionalProperties": {}
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "certificates"
+  ],
+  "additionalProperties": {}
+}

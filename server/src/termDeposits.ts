@@ -1,6 +1,11 @@
 /**
- * Term deposits (depósitos a plazo) from the bank's receipts: `term_deposit.receipt` stores what a
- * receipt states, and {@link settleTermDeposits} derives the deposit account from every stored one.
+ * Term deposits (depósitos a plazo) from the bank's receipts and its yearly certificates.
+ * `term_deposit.receipt` stores what a receipt states, `term_deposit.certificate` the periods a year's
+ * certificate lists, and {@link settleTermDeposits} derives the deposit account from both.
+ *
+ * The two are one deposit by its number, and what both state must agree: another amount or another
+ * day is a conflict, whichever arrived first. A receipt states calendar days and the certificate the
+ * bank day each falls on, so days are compared as bank days.
  *
  * A receipt cannot book its own end: a deposit opened today matures on a later day, and a renewable
  * one keeps renewing with no mail until it is collected. So the ledger is derived again on each
@@ -10,16 +15,18 @@
  *   (`savings_earnings`) and the payout. The checking side is the bank statement's own row, netted by
  *   its text (`flowsCheckingGastos.ts`), so a transfer here would count the money twice.
  * - **When it ends**, by the best evidence on file: the checking credit that names the deposit
- *   («DAP <number> ABONADO»), the bank's `collected` receipt, or, for a deposit that does not renew
- *   (the bank mails nothing when it ends), its stated maturity on the next bank day. A renewable one
- *   with neither stays open at the last amount stated, and is reported.
+ *   («DAP <number> ABONADO»), the bank's `collected` receipt, its last certified period, or, for a
+ *   deposit that does not renew (the bank mails nothing when it ends), its stated maturity on the next
+ *   bank day. A certificate does not say whether a period was renewed: it was the last one when the
+ *   renewal would have ended in a year whose certificate is on file and does not list it. A renewable
+ *   deposit with none of these stays open at the last amount stated, and is reported.
  * - **Marks** are the sum over the deposits open each day, straight lines between the amounts the
- *   receipts state. Renewals nobody mailed are one line: their periods are not invented.
+ *   bank states. Renewals no document states are one line: their periods are not invented.
  * - **Rows this module does not own are never touched.** A deposit whose first day is on or before
  *   the account's last such row is taken as already entered there (`covered`) and is not booked.
  */
 import { addDaysIso } from "nw-tracker-contracts/formats/dates";
-import type { TermDepositReceiptPayload, TermDepositSettlement } from "nw-tracker-contracts";
+import type { TermDepositCertificateApplied, TermDepositCertificatePayload, TermDepositReceiptPayload, TermDepositSettlement } from "nw-tracker-contracts";
 import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { TERM_DEPOSIT_ACCOUNT_IMPORT_KEY } from "./accountIdentityKeys.js";
 import { TERM_DEPOSIT_KIND } from "./accountProfile.js";
@@ -39,6 +46,8 @@ import { deleteMovements, insertMovement, movementWrite, restateMovementAmount }
 
 /** What one receipt states, in pesos. */
 export type TermDepositStatement = { principal: number; payout: number; start_on: string; end_on: string; renewable: boolean };
+/** One period a yearly certificate lists, in pesos. */
+export type TermDepositPeriod = Omit<TermDepositStatement, "renewable">;
 export type TermDepositCredit = { occurred_on: string; amount: number };
 type Point = { on: string; value: number };
 export type TermDepositSchedule = {
@@ -57,15 +66,72 @@ function conflict(number: string, message: string): never {
   throw new IngestConflict(`${at}: ${message}`, [{ at, fields: [], message }]);
 }
 
-/** One deposit's life as of `today`, from its receipts and the checking credit that paid it (see the header). */
-export function termDepositSchedule(
-  number: string,
-  facts: { opened?: TermDepositStatement; collected?: TermDepositStatement; credit?: TermDepositCredit },
-  today: string
-): TermDepositSchedule {
-  const { opened, collected, credit } = facts;
-  const first = opened ?? collected;
-  if (!first) throw new Error(`term deposit ${number}: no receipt`);
+/** Periods of one deposit differ by a few days: each ends on a bank day. */
+const RENEWAL_LENGTH_SLACK_DAYS = 7;
+
+/** The day a deposit that ends on `day` is paid or renewed. */
+function bankDayFrom(day: string): string {
+  if (isChileBusinessDay(day)) return day;
+  const next = nextChileBusinessDayYmd(day);
+  if (!next) throw new Error(`term deposits: no bank day after ${day}`);
+  return next;
+}
+
+export type TermDepositFacts = {
+  opened?: TermDepositStatement;
+  collected?: TermDepositStatement;
+  credit?: TermDepositCredit;
+  /** What the certificates list, oldest first. */
+  periods?: readonly TermDepositPeriod[];
+  /** The years whose certificate is on file. */
+  certifiedYears?: ReadonlySet<number>;
+};
+
+/** Holds the certified periods to each other and to the receipts; returns the one the `collected` receipt states. */
+function assertPeriodsAgree(number: string, facts: TermDepositFacts): TermDepositPeriod | undefined {
+  const { opened, collected, periods = [], certifiedYears } = facts;
+  if (periods.length === 0) return undefined;
+  for (const [i, p] of periods.entries()) {
+    const before = periods[i - 1];
+    if (!before) continue;
+    if (p.start_on < before.end_on) conflict(number, `its certified periods from ${before.start_on} and ${p.start_on} overlap`);
+    if (p.start_on === before.end_on && p.principal !== before.payout) {
+      conflict(number, `it renewed on ${p.start_on} for ${p.principal}, not for the ${before.payout} it had reached`);
+    }
+  }
+  /** The certified period a receipt states: the same days, as bank days, and the same amounts. */
+  const certified = (event: string, r: TermDepositStatement): TermDepositPeriod | undefined => {
+    const [start, end] = [bankDayFrom(r.start_on), bankDayFrom(r.end_on)];
+    const p = periods.find((x) => x.start_on === start);
+    if (!p) {
+      if (certifiedYears?.has(Number(end.slice(0, 4)))) conflict(number, `the certificate lists no period from ${start}, which its ${event} receipt states`);
+      return undefined;
+    }
+    if (p.end_on !== end || p.principal !== r.principal || p.payout !== r.payout) {
+      conflict(number, `the certificate states ${p.principal} → ${p.payout} on ${p.end_on}, its ${event} receipt ${r.principal} → ${r.payout} on ${end}`);
+    }
+    return p;
+  };
+  if (opened) {
+    certified("opening", opened);
+    if (periods[0]!.start_on < opened.start_on) conflict(number, `the certificate lists a period from ${periods[0]!.start_on}, before it was placed on ${opened.start_on}`); // convention-ok: not empty, checked above
+    if (!opened.renewable && periods.length > 1) conflict(number, `the certificates list ${periods.length} periods, and its receipt says it does not renew`);
+  }
+  const last = collected && certified("payout", collected);
+  const after = collected && periods.find((p) => p.start_on >= bankDayFrom(collected.end_on));
+  if (after) conflict(number, `the certificate lists a period from ${after.start_on}, after its payout receipt of ${collected.end_on}`);
+  return last;
+}
+
+/** One deposit's life as of `today`, from the bank's documents and the checking credit that paid it (see the header). */
+export function termDepositSchedule(number: string, facts: TermDepositFacts, today: string): TermDepositSchedule {
+  const { opened, collected, credit, periods = [], certifiedYears } = facts;
+  const collectedPeriod = assertPeriodsAgree(number, facts);
+  const firstPeriod = periods[0];
+  const lastPeriod = periods.at(-1);
+  const first = opened ?? (firstPeriod && (!collected || firstPeriod.start_on <= bankDayFrom(collected.start_on)) ? firstPeriod : collected);
+  if (!first) throw new Error(`term deposit ${number}: no document states it`);
+  const renewable = (opened ?? collected)?.renewable;
   if (opened && collected && (collected.start_on < opened.start_on || collected.principal < opened.principal)) {
     conflict(number, `the payout receipt's last period (${collected.start_on}) does not follow the opening one (${opened.start_on})`);
   }
@@ -75,24 +141,33 @@ export function termDepositSchedule(
   if (credit && credit.occurred_on <= first.start_on) {
     conflict(number, `the bank paid it on ${credit.occurred_on}, not after its first day ${first.start_on}`);
   }
+  // The latest day a renewal of the last certified period would have ended.
+  const renewedBy =
+    lastPeriod && addDaysIso(lastPeriod.end_on, dayNumber(lastPeriod.end_on) - dayNumber(lastPeriod.start_on) + RENEWAL_LENGTH_SLACK_DAYS);
+  const certifiedLast = lastPeriod && renewedBy && (renewable === false || certifiedYears?.has(Number(renewedBy.slice(0, 4)))) ? lastPeriod : null;
+  if (credit && lastPeriod) {
+    const { occurred_on: paid, amount } = credit;
+    if (lastPeriod.end_on > paid) conflict(number, `the bank paid it on ${paid}, and its certificate lists a period to ${lastPeriod.end_on}`);
+    // The period a credit paid is in the certificate of the credit's year: without that one, it may be a later period.
+    if ((lastPeriod.end_on === paid || certifiedYears?.has(Number(paid.slice(0, 4)))) && amount !== lastPeriod.payout) {
+      conflict(number, `the bank paid ${amount} on ${paid}, its certificate says ${lastPeriod.payout}`);
+    }
+  }
 
-  const maturity = (day: string): string => {
-    if (isChileBusinessDay(day)) return day;
-    const next = nextChileBusinessDayYmd(day);
-    if (!next) throw new Error(`term deposit ${number}: no bank day after ${day}`);
-    return next;
-  };
   const end = credit
     ? { on: credit.occurred_on, amount: credit.amount }
     : collected
-      ? { on: collected.end_on, amount: collected.payout }
-      : !first.renewable
-        ? { on: maturity(first.end_on), amount: first.payout }
-        : null;
+      ? { on: collectedPeriod?.end_on ?? collected.end_on, amount: collected.payout }
+      : certifiedLast
+        ? { on: certifiedLast.end_on, amount: certifiedLast.payout }
+        : renewable === false
+          ? { on: bankDayFrom(first.end_on), amount: first.payout }
+          : null;
   if (end && end.amount < first.principal) conflict(number, `it was paid ${end.amount}, less than its principal ${first.principal}`);
 
   const stated: Point[] = [
     ...(opened ? [{ on: opened.start_on, value: opened.principal }, { on: opened.end_on, value: opened.payout }] : []),
+    ...periods.flatMap((p) => [{ on: p.start_on, value: p.principal }, { on: p.end_on, value: p.payout }]),
     ...(collected ? [{ on: collected.start_on, value: collected.principal }, { on: collected.end_on, value: collected.payout }] : []),
   ];
   // On a shared day (one period's end, the next one's start) the later receipt wins.
@@ -104,7 +179,7 @@ export function termDepositSchedule(
     principal: first.principal,
     points: [...byDay.values()].sort((a, b) => a.on.localeCompare(b.on)),
     closed,
-    awaiting_payout: end == null && first.end_on < today,
+    awaiting_payout: end == null && (lastPeriod ?? first).end_on < today,
   };
 }
 
@@ -159,14 +234,40 @@ type DepositMovement = MovementAmountFields & {
 type Part = "principal" | "interest" | "payout";
 const PART_NOTE: Readonly<Record<Part, string>> = { principal: "abono", interest: "interes", payout: "retiro" };
 
-/** Derives the deposit account from every stored receipt, through `today`; writes only what changed. */
-export function settleTermDeposits(today: string): TermDepositSettlement {
-  const receipts = db.prepare(`SELECT ${RECEIPT_COLUMNS} FROM term_deposit_receipts ORDER BY id`).all() as ReceiptRow[];
-  if (receipts.length === 0) return { account_id: findTermDepositAccount(), rows_changed: 0, covered: [], awaiting_payout: [] };
-  return movementWrite(() => db.transaction(() => settleStored(receipts, today))());
+type PeriodRow = TermDepositPeriod & { bank: string; deposit_number: string; currency: string };
+const PERIOD_COLUMNS = `bank, deposit_number, currency, ${minorAmountSql("principal_minor", "currency")} AS principal,
+  ${minorAmountSql("payout_minor", "currency")} AS payout, start_on, end_on`;
+
+/** Everything the bank's documents state of its deposits, by `<bank>|<number>`. */
+function storedDeposits(): Map<string, { number: string; bank: string } & Omit<TermDepositFacts, "credit">> {
+  const years = new Map<string, Set<number>>();
+  for (const c of db.prepare(`SELECT DISTINCT bank, year FROM term_deposit_certificates`).all() as { bank: string; year: number }[]) {
+    years.set(c.bank, (years.get(c.bank) ?? new Set()).add(c.year));
+  }
+  const deposits = new Map<string, { number: string; bank: string; periods: TermDepositPeriod[] } & Omit<TermDepositFacts, "credit" | "periods">>();
+  const depositOf = (r: { bank: string; deposit_number: string }) => {
+    const key = `${r.bank}|${r.deposit_number}`;
+    const d = deposits.get(key) ?? { number: r.deposit_number, bank: r.bank, periods: [], certifiedYears: years.get(r.bank) };
+    deposits.set(key, d);
+    return d;
+  };
+  for (const r of db.prepare(`SELECT ${RECEIPT_COLUMNS} FROM term_deposit_receipts ORDER BY id`).all() as ReceiptRow[]) {
+    depositOf(r)[r.event] = { principal: r.principal, payout: r.payout, start_on: r.start_on, end_on: r.end_on, renewable: r.renewable === 1 };
+  }
+  for (const p of db.prepare(`SELECT ${PERIOD_COLUMNS} FROM term_deposit_periods ORDER BY start_on, id`).all() as PeriodRow[]) {
+    depositOf(p).periods.push({ principal: p.principal, payout: p.payout, start_on: p.start_on, end_on: p.end_on });
+  }
+  return deposits;
 }
 
-function settleStored(receipts: readonly ReceiptRow[], today: string): TermDepositSettlement {
+/** Derives the deposit account from every stored document, through `today`; writes only what changed. */
+export function settleTermDeposits(today: string): TermDepositSettlement {
+  const deposits = storedDeposits();
+  if (deposits.size === 0) return { account_id: findTermDepositAccount(), rows_changed: 0, covered: [], awaiting_payout: [] };
+  return movementWrite(() => db.transaction(() => settleStored(deposits, today))());
+}
+
+function settleStored(deposits: ReturnType<typeof storedDeposits>, today: string): TermDepositSettlement {
   const accountId =
     findTermDepositAccount() ??
     createImportedAccount({ assetGroupSlug: "cash_eqs__dap", name: "Depósito a plazo", importKey: TERM_DEPOSIT_ACCOUNT_IMPORT_KEY });
@@ -188,14 +289,6 @@ function settleStored(receipts: readonly ReceiptRow[], today: string): TermDepos
     if (!number) continue;
     if (credits.has(number)) conflict(number, `two checking credits name it (${credits.get(number)!.occurred_on}, ${c.occurred_on})`);
     credits.set(number, { occurred_on: c.occurred_on, amount: c.amount_clp });
-  }
-
-  const deposits = new Map<string, { number: string; bank: string; opened?: TermDepositStatement; collected?: TermDepositStatement }>();
-  for (const r of receipts) {
-    const key = `${r.bank}|${r.deposit_number}`;
-    const d = deposits.get(key) ?? { number: r.deposit_number, bank: r.bank };
-    d[r.event] = { principal: r.principal, payout: r.payout, start_on: r.start_on, end_on: r.end_on, renewable: r.renewable === 1 };
-    deposits.set(key, d);
   }
 
   const covered: string[] = [];
@@ -275,12 +368,14 @@ function writeMarks(accountId: number, booked: readonly TermDepositSchedule[], o
   for (const day of stored.keys()) drop.run(accountId, day);
 }
 
+function requirePesoDeposit(currency: string, kind: string): void {
+  requireLoadedCurrency(currency, kind);
+  if (!isHomeCurrency(currency)) throw new IngestRefusal("unsupported_currency", `${kind}: a deposit in ${currency.toUpperCase()} is not handled yet`);
+}
+
 /** `term_deposit.receipt` v1: stores the receipt, then settles the account. */
 export function applyTermDepositReceipt(payload: TermDepositReceiptPayload, messageId: string, today: string): TermDepositSettlement {
-  requireLoadedCurrency(payload.currency, "term_deposit.receipt");
-  if (!isHomeCurrency(payload.currency)) {
-    throw new IngestRefusal("unsupported_currency", `term_deposit.receipt: a deposit in ${payload.currency.toUpperCase()} is not handled yet`);
-  }
+  requirePesoDeposit(payload.currency, "term_deposit.receipt");
   const fields = (r: Omit<ReceiptRow, "renewable" | "bank" | "deposit_number" | "event"> & { renewable: number | boolean }) => ({
     currency: r.currency,
     principal: r.principal,
@@ -307,4 +402,49 @@ export function applyTermDepositReceipt(payload: TermDepositReceiptPayload, mess
     },
   });
   return settleTermDeposits(today);
+}
+
+/** `term_deposit.certificate` v1: stores the year's periods, then settles the account. */
+export function applyTermDepositCertificate(payload: TermDepositCertificatePayload, today: string): TermDepositCertificateApplied {
+  const { bank, year, certificate_number, periods } = payload;
+  for (const p of periods) requirePesoDeposit(p.currency, "term_deposit.certificate");
+  type Period = (typeof periods)[number];
+  const fields = (p: Period | PeriodRow) => ({ currency: p.currency, principal: p.principal, payout: p.payout, end_on: p.end_on });
+  storeOnce<Period>(periods, {
+    table: "term_deposit_periods",
+    key: (p) => `${bank}|${p.deposit_number}|${p.start_on}`,
+    load: (p) => {
+      const row = db
+        .prepare(`SELECT ${PERIOD_COLUMNS} FROM term_deposit_periods WHERE bank = ? AND deposit_number = ? AND start_on = ?`)
+        .get(bank, p.deposit_number, p.start_on) as PeriodRow | undefined;
+      return row ? fields(row) : undefined;
+    },
+    row: fields,
+    insert: (p) => {
+      db.prepare(
+        `INSERT INTO term_deposit_periods (bank, deposit_number, start_on, end_on, currency, principal_minor, payout_minor) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(bank, p.deposit_number, p.start_on, p.end_on, p.currency, toMinorIn(p.principal, p.currency), toMinorIn(p.payout, p.currency));
+    },
+  });
+  // A rectified certificate that leaves a period out would otherwise keep the old one's row.
+  const listed = new Set(periods.map((p) => `${p.deposit_number}|${p.start_on}`));
+  const dropped = (
+    db.prepare(`SELECT deposit_number, start_on FROM term_deposit_periods WHERE bank = ? AND substr(end_on, 1, 4) = ?`).all(bank, String(year)) as {
+      deposit_number: string;
+      start_on: string;
+    }[]
+  ).find((p) => !listed.has(`${p.deposit_number}|${p.start_on}`));
+  if (dropped) conflict(dropped.deposit_number, `another certificate of ${year} lists its period from ${dropped.start_on}, and this one does not`);
+  db.prepare(`INSERT INTO term_deposit_certificates (bank, year, certificate_number) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`).run(bank, year, certificate_number);
+
+  const settled = settleTermDeposits(today);
+  const receipts = (db.prepare(`SELECT ${RECEIPT_COLUMNS} FROM term_deposit_receipts WHERE bank = ?`).all(bank) as ReceiptRow[]);
+  const mailed = new Set(receipts.map((r) => r.deposit_number));
+  const certified = [...new Set(periods.map((p) => p.deposit_number))];
+  return {
+    ...settled,
+    confirmed: certified.filter((n) => mailed.has(n)),
+    only_in_certificate: certified.filter((n) => !mailed.has(n)),
+    only_in_receipts: [...new Set(receipts.filter((r) => bankDayFrom(r.end_on).startsWith(`${year}-`)).map((r) => r.deposit_number))].filter((n) => !certified.includes(n)),
+  };
 }

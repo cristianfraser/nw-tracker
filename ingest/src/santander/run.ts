@@ -21,6 +21,7 @@ import { fetchCardMovements, fetchCardStatements } from "./cards.js";
 import { fetchCheckingMovements } from "./checking.js";
 import { fetchCheckingUsdMovements } from "./checkingUsd.js";
 import { fetchGapCartolas, fetchUsdCartolas } from "./siteCartolas.js";
+import { fetchTaxCertificates } from "./siteTaxCertificates.js";
 import { fetchTermDeposits } from "./siteTermDeposits.js";
 import { chileWallClock } from "./fetchHistory.js";
 import { ingestClient } from "../serverApi.js";
@@ -462,6 +463,8 @@ async function runSantanderSession(opts: RunOptions): Promise<number> {
       );
       await step("checking USD cartolas", "checking-usd-cartolas", (page) => fetchUsdCartolas(page, recorder, siteOpts));
       await step("term deposits", "term-deposits", (page) => fetchTermDeposits(page, stamp));
+      // The very last: its click also leaves the file in the page's download stash, for the next `downloadTo` to take.
+      await step("tax certificates", "tax-certificates", (page) => fetchTaxCertificates(page, recorder, siteOpts));
     }
   } finally {
     totals = await loop.finish();

@@ -45,7 +45,7 @@ const ROW_ID_REFERENCES: Record<string, string> = {
   pending_arrivals: "the transfer that landed money a broker mail promised",
   pension_contribution_periods: "the payroll month a contribution paid",
   unemployment_fund_provisional_fees: "a commission row booked from the stated balance, until the cartola states it (structured state of that row, migration 469)",
-  term_deposit_movements: "the rows a term deposit's receipts derive (structured state of those rows, migration 472)",
+  term_deposit_movements: "the rows a term deposit's receipts and certificates derive (structured state of those rows, migration 472)",
   santander_synthetic_cc_payment_transfers: "the transfer a payment receipt wrote",
   transfer_notice_movements: "the movement a transfer mail wrote",
 };

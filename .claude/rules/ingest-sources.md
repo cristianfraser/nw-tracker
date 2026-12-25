@@ -510,6 +510,14 @@ paths:
   - Rows are single-leg: the checking side is the statement's own row. A transfer would count the money twice.
   - Rows the account already had win: a deposit from their days is reported as covered, never booked beside them.
   - The first run reads five years of mail, because a deposit open today may be old. Do not shorten it to the usual weeks.
+- **`term_deposit.certificate`: the bank's yearly certificate** (DJ 1890), the second source of the same deposits, by their
+  number. It lists the renewals nobody mails. What both state must agree, whichever came first: a difference is a conflict,
+  and the file is sent again on every run until it is settled.
+  - A receipt states calendar days and the certificate the bank day each falls on: compare them as bank days.
+  - The certificate does not say that a deposit renewed or was paid out. Its last period is final only when the certificate
+    of the year its renewal would end in is on file too.
+  - A deposit the mails state and the certificate of its year does not list is a notice, not a conflict.
+  - It feeds the deposits only. The tax return reads the SII's totals, which add up every bank's.
 
 **Mortgage**
 
@@ -806,8 +814,13 @@ paths:
     says whether there is a document. That list also names accounts the view does not show, which the step states as
     «not offered».
   - Setting the route the page is already on loads nothing, so a step must not wait for a call after it.
-- **The site lists no past term deposit**, only open and uncollected ones: the mails are the only source of the past.
-  `siteTermDeposits.ts` keeps an answer that lists one and imports nothing, since none has been seen yet.
+- **The site's term-deposit view lists only open and uncollected ones.** `siteTermDeposits.ts` keeps an answer that lists
+  one and imports nothing, since none has been seen yet. Past ones are in the tax certificates view
+  (`siteTaxCertificates.ts`): three income years, asked for until answered, last year's until July.
+  - A redirect (302) there is no answer, cause unknown: some calls answered at the next try, one year's list never has.
+    The year is asked again at the next run, and fails the step only while it is due (until July).
+  - The file is read from its call's answer, not as a download: a download that never came keeps `downloadTo` listening,
+    and it took the next year's file.
 - **Context frames are passed explicitly, never through AsyncLocalStorage** (`trace.ts`), which the keep-alive timer would
   inherit. Traces hold real bank data: never commit one or use it as a fixture as it is.
 - `SANTANDER_LOGIN_KEYSTROKES` and `SANTANDER_BROWSER_PATCHRIGHT` are experiments, off by default (`experiments.ts`).

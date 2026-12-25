@@ -32,6 +32,8 @@ export const ROUTE = {
   cartolas: "/private/saldos/main/cartolas",
   /** Term deposits open and to be collected; it has no view of the ones paid out. */
   termDeposits: "/private/depositoPlazo/main/home/depositos",
+  /** The bank's tax certificates by income year, on the investments tab. */
+  taxCertificates: "/private/certificados_tributarios/main/certificado/periodo/inversion",
 } as const;
 
 /** API endpoints (basenames under `api-dsk.santander.cl/perdsk/…`). */
@@ -46,6 +48,8 @@ export const ENDPOINT = {
   recentDocuments: "DocRecientes",
   /** One document's bytes. */
   documentFile: "buzonVirtual",
+  /** A year's tax certificates of one tab (`openbanking.santander.cl/loan/document/v2/<rut>/<year>/<tab>/certificates`). */
+  taxCertificates: "certificates",
 } as const;
 
 export const SELECTOR = {
@@ -95,6 +99,11 @@ export const SELECTOR = {
   cartolaDateSearch: "#btn-buscar-fecha",
   calendarCell: "button.mat-calendar-body-cell",
   calendarCellDisabled: "mat-calendar-body-disabled",
+  /** The tax certificates view: its year, «2024 (año tributario 2025)», and a card per certificate. */
+  taxYearSelect: "mat-select",
+  selectOption: "mat-option",
+  certificateCard: ".product-container",
+  certificateDownload: ".download-icon",
 } as const;
 
 /** Text triggers, matched case-insensitively so accents/casing changes don't break the run. */
@@ -102,6 +111,8 @@ export const TEXT = {
   downloadCheckingMovements: /descargar\s+últimos\s+movimientos/i,
   /** The chosen month's cartola. The cuenta corriente has an Excel beside it, the other accounts only this. */
   downloadPdf: /descargar\s+pdf/i,
+  /** What the tax certificates view shows when the bank's service did not answer. */
+  retryCertificates: /^\s*reintentar\s*$/i,
   viewStatement: /ver\s+estado\s+de\s+cuenta/i,
   payBy: /pagar\s+hasta:?\s*(\d{2})\/(\d{2})\/(\d{4})/i,
   /** Currency tabs above the movements table — USD only loads once "Dólares" is clicked. */

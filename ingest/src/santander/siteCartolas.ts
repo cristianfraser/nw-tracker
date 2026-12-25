@@ -6,7 +6,6 @@ import { normalizeAccountNumber, spanishMonthName, type BankStatementGapsResult 
 import type { ApiCall, Recorder } from "../capture.js";
 import { hasDocument, recordDocument } from "../documentLedger.js";
 import { log, logStep } from "../log.js";
-import { ensureDir } from "../paths.js";
 import { downloadTo } from "../wait.js";
 import { collectDepositBalances } from "./cards.js";
 import { usdCheckingNumber } from "./checkingUsd.js";
@@ -21,6 +20,7 @@ import {
   monthIsSettled,
   slideOfAccount,
 } from "./siteCartolaAnswers.js";
+import { ANSWER_WAIT_MS, answered, writePdf } from "./siteView.js";
 
 /**
  * Past cartolas from the site's Cartolas view (`checking-cartolas`, `checking-usd-cartolas`): the
@@ -35,7 +35,6 @@ import {
 const LEDGER_KIND = "site-cartola";
 /** A step stops asking after this long and leaves the rest to the next night: the session has ten minutes in all. */
 const STEP_BUDGET_MS = 120_000;
-const ANSWER_WAIT_MS = 20_000;
 /** How far back a dollar account is asked for. Its cartola Nº 1 ends the search sooner. */
 const USD_MONTHS_BACK = 24;
 
@@ -46,17 +45,6 @@ const ledgerKey = (account: string, month: string): string => `${normalizeAccoun
 /** Months the bank has not answered for yet, latest first. */
 const unanswered = (account: string, months: readonly string[]): string[] =>
   months.filter((m) => !hasDocument("santander", LEDGER_KIND, ledgerKey(account, m))).toSorted((a, b) => b.localeCompare(a));
-
-/** The read's value once it is known; throws when the view never made the call. */
-async function answered<T>(read: () => T | undefined, what: string): Promise<T> {
-  const deadline = Date.now() + ANSWER_WAIT_MS;
-  for (;;) {
-    const value = read();
-    if (value !== undefined) return value;
-    if (Date.now() > deadline) throw new Error(`cartolas view: no answer for ${what} within ${ANSWER_WAIT_MS / 1000}s`);
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-}
 
 /** Bring the account's slide to the front; false when the view does not show the account. */
 async function showAccount(page: Page, recorder: Recorder, account: string): Promise<boolean> {
@@ -102,12 +90,9 @@ async function fetchMonth(page: Page, recorder: Recorder, account: string, month
     const button = page.getByRole("button", { name: TEXT.downloadPdf }).filter({ visible: true }).first();
     const saved = await downloadTo(page, tmp, () => button.click({ timeout: 10_000 }), 45_000);
     await answered(() => calls().some((c) => isCartolaPdfCall(c, account, month)) || undefined, `the PDF of ${month}`);
-    const bytes = fs.readFileSync(saved);
-    if (bytes.subarray(0, 5).toString("latin1") !== "%PDF-") throw new Error(`cartola of ${month}: the download is no PDF (${bytes.length} bytes)`);
     // The site names every account's file `cartola-<Nº>.pdf`, so two accounts' would overwrite each other.
-    const file = path.join(ensureDir(destDir), `santander-site-cartola-${normalizeAccountNumber(account).slice(-6)}-${month}.pdf`);
-    fs.copyFileSync(saved, file);
-    return { kind: "saved", file, number };
+    const name = `santander-site-cartola-${normalizeAccountNumber(account).slice(-6)}-${month}.pdf`;
+    return { kind: "saved", file: writePdf(fs.readFileSync(saved), `cartola of ${month}`, destDir, name), number };
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

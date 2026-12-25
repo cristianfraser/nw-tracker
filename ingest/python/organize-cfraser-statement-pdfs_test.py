@@ -910,5 +910,23 @@ class NonStatementTemplatesTest(unittest.TestCase):
                     non_statements.load_templates(path)
 
 
+class DepositCertificateInboxTest(unittest.TestCase):
+    def test_filed_by_its_text_and_a_second_copy_is_a_duplicate(self) -> None:
+        from term_deposit_certificate_fixture import write_certificate
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root, inbox = Path(tmp), Path(tmp) / "inbox"
+            inbox.mkdir()
+            write_certificate(inbox / "certificado-1890.pdf")
+            write_certificate(inbox / "certificado-1890 (1).pdf")
+            write_certificate(inbox / "otro banco.pdf", issuer="Sintetico")
+            with mock.patch.multiple(
+                mod, CFRASER=root, DEPOSIT_CERTIFICATES_DIR=root / "certificados", resolve_inbox_dir=lambda: inbox, _CLAIMED_THIS_RUN=set()
+            ):
+                self.assertEqual(mod.organize_deposit_certificates(False), (2, []))
+            self.assertEqual([p.name for p in (root / "certificados").iterdir()], ["2023 certificado 1890 7000001.pdf"])
+            self.assertEqual(sorted(p.name for p in inbox.iterdir()), ["duplicates", "otro banco.pdf"])
+
+
 if __name__ == "__main__":
     unittest.main()

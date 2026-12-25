@@ -9,8 +9,8 @@ import { ROUTE } from "./routes.js";
 
 /**
  * The site's term deposits (`term-deposits`). The view lists what is open and what waits to be
- * collected, and nothing else: a deposit paid out is on no page, its certificates tab included, so
- * past deposits come only from the bank's mails (`term_deposit.receipt`).
+ * collected, and nothing else: a deposit paid out comes from the bank's mails (`term_deposit.receipt`)
+ * and from its yearly certificate (`siteTaxCertificates.ts`).
  *
  * Capture only, as `checkingUsd.ts` began: no answer with a deposit in it has been seen (every
  * session so far had none), and the units and dates of its fields cannot be told from an empty one.

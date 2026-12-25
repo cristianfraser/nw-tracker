@@ -444,7 +444,7 @@ export const WRITE_LOGGED_TABLES: readonly string[] = [
   "pension_account_reads", "pension_contribution_periods",
   "portfolio_group_items", "portfolio_groups", "recurring_payment_patterns", "recurring_payments",
   "santander_synthetic_cc_payment_transfers", "sii_f22_filed", "sii_informed_dj",
-  "term_deposit_movements", "term_deposit_receipts", "transfer_counterparty_accounts", "transfer_notice_movements", "uf_daily", "unemployment_fund_provisional_fees", "unemployment_fund_reads",
+  "term_deposit_certificates", "term_deposit_movements", "term_deposit_periods", "term_deposit_receipts", "transfer_counterparty_accounts", "transfer_notice_movements", "uf_daily", "unemployment_fund_provisional_fees", "unemployment_fund_reads",
   "utility_bills", "utility_service_accounts", "utm_daily", "valuations", "vendor_catalog",
   "watchlist_composite_holdings", "watchlist_composite_meta", "watchlist_composite_position_holdings",
   "watchlist_composite_positions", "account_roles", "owner_identity", "outside_parties", "flows",

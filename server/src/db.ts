@@ -11,6 +11,7 @@ import { ensureRetirementCountryAssetGroups, seedAssetGroups } from "./assetGrou
 import { seedMarketSessions } from "./marketCalendars/marketSessionsWrite.js";
 import { runCardChangesDated470 } from "./migrationHooks/cardChangesDated470.js";
 import { runTermDepositReceipts472 } from "./migrationHooks/termDepositReceipts472.js";
+import { runTermDepositCertificates504 } from "./migrationHooks/termDepositCertificates504.js";
 import { runLoanCuotaLinks475 } from "./migrationHooks/loanCuotaLinks475.js";
 import { runDefaultColors479 } from "./migrationHooks/defaultColors479.js";
 import { runUnemploymentFundProvisionalFees469 } from "./migrationHooks/unemploymentFundProvisionalFees469.js";
@@ -176,6 +177,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "484_fintual_goals.sql": runFintualGoals484,
   "486_position_opening_holdings.sql": runPositionOpeningHoldings486,
   "490_cash_opening_balances.sql": runCashOpeningBalances490,
+  "504_term_deposit_certificates.sql": runTermDepositCertificates504,
 };
 
 /**

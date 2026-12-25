@@ -40,7 +40,7 @@ Options:
   --only=a,b         Run only these steps, so a re-test costs no extra requests.
                      santander: card-movements, checking-movements, checking-usd-movements,
                                 card-statements, checking-cartolas, checking-usd-cartolas,
-                                term-deposits
+                                term-deposits, tax-certificates
                      racional:  movements, positions
                      afp-uno:   capture (supervised: --capture, no --background);
                                 the nightly read is npm run fetch:afp-uno
