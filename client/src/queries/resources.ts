@@ -70,6 +70,7 @@ export const resources = {
   accountPage: (accountId: string | number): Invalidation[] => [
     { queryKey: queryKeys.accountDetailAll(String(accountId)) },
     { queryKey: queryKeys.deptoPrepaymentsAll() },
+    { queryKey: queryKeys.mortgageCompleteness() },
     { queryKey: queryKeys.mortgageGroupGlanceAll() },
     { queryKey: queryKeys.realEstateGroupGlanceAll() },
     { queryKey: queryKeys.liabilitiesGlanceAll() },
@@ -108,6 +109,7 @@ export const resources = {
   accountMovements: (accountId: string | number): Invalidation[] => [
     { queryKey: queryKeys.accountDetailAll(String(accountId)) },
     { queryKey: queryKeys.accountFlowsAll() },
+    { queryKey: queryKeys.mortgageCompleteness() },
     // A movement on a loan's or a card's page moves the mortgage group and Liabilities pages.
     { queryKey: queryKeys.mortgageGroupGlanceAll() },
     { queryKey: queryKeys.realEstateGroupGlanceAll() },

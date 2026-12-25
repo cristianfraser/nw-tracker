@@ -11,8 +11,11 @@ export type PrepaymentSettlement =
   | { ok: false; missing: "split" | "balance" }
   | { ok: false; message: string };
 
-/** The typed figures as the settlement the server takes: a split whole or not at all, and the balance unless it is on file. */
-export function prepaymentSettlement(typed: Partial<Record<PrepaymentFigure, string>>, balanceOnFile: boolean): PrepaymentSettlement {
+/**
+ * The typed figures as the settlement the server takes: a split whole or not at all, and the balance
+ * unless it is on file. `nothingNeeded`: a prepayment may be stated with neither.
+ */
+export function prepaymentSettlement(typed: Partial<Record<PrepaymentFigure, string>>, balanceOnFile: boolean, nothingNeeded = false): PrepaymentSettlement {
   const read: Partial<Record<PrepaymentFigure, number | null>> = {};
   for (const f of ["balance", ...PREPAYMENT_SPLIT] as const) {
     const parsed = parseNumberInput(typed[f] ?? "");
@@ -23,6 +26,6 @@ export function prepaymentSettlement(typed: Partial<Record<PrepaymentFigure, str
   const stated = PREPAYMENT_SPLIT.some((f) => read[f] != null);
   const split = capital != null && interest != null && charge != null ? { capital_pay: capital, interest_pay: interest, charge_pay: charge } : null;
   if (split == null && (stated || balanceOnFile)) return { ok: false, missing: "split" };
-  if (!balanceOnFile && balance == null) return { ok: false, missing: "balance" };
+  if (!balanceOnFile && !nothingNeeded && balance == null) return { ok: false, missing: "balance" };
   return { ok: true, body: { balance_after_loan: balanceOnFile ? null : balance, split } };
 }

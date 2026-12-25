@@ -726,6 +726,14 @@ export const api = {
     j<{ ok: boolean }>(`/api/accounts/${id}/loan-prepayment-settlements`, { method: "POST", body: JSON.stringify(body) }),
   unlinkLoanCapital: (id: string | number, body: MortgageReq.LoanCapitalUnlinkBody) =>
     j<{ ok: boolean }>(`/api/accounts/${id}/loan-capital-unlinks`, { method: "POST", body: JSON.stringify(body) }),
+  /** Which fields of the mortgage field set each property and loan has and lacks, and the documents waiting for a loan (`mortgageCompleteness.ts`). */
+  mortgageCompleteness: () => j<import("./types").MortgageCompletenessResponse>("/api/real-estate/completeness"),
+  setLoanFields: (id: string | number, body: MortgageReq.LoanFieldsBody) =>
+    j<{ ok: boolean }>(`/api/accounts/${id}/loan-fields`, { method: "PUT", body: JSON.stringify(body) }),
+  addLoanPrepayment: (id: string | number, body: MortgageReq.LoanPrepaymentBody) =>
+    j<{ ok: boolean }>(`/api/accounts/${id}/loan-prepayments`, { method: "POST", body: JSON.stringify(body) }),
+  dropLoanPrepayment: (id: string | number, prepaymentId: number) =>
+    j<{ ok: boolean }>(`/api/accounts/${id}/loan-prepayments/${prepaymentId}`, { method: "DELETE" }),
   /** The shares a stock position held before its first document, by hand (server `positionOpeningHoldings.ts`). */
   putOpeningHolding: (id: string | number, body: AccountsReq.PositionOpeningHoldingPut) =>
     j<{ opening_holding: PositionOpeningHoldingDto | null }>(`/api/accounts/${id}/opening-holding`, {

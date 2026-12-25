@@ -17,6 +17,7 @@ import { MortgageGroupChart } from "../components/liabilities/MortgageGroupChart
 import { MortgageLoanList } from "../components/liabilities/MortgageLoanList";
 import { mortgageLoansFromNav } from "../placeholders/mortgageLoansPlaceholder";
 import { DebtGlanceHeader } from "../components/liabilities/DebtGlanceHeader";
+import { mortgageFieldNames } from "../components/account/mortgageFieldNames";
 import { DeptoPaymentsList } from "../components/depto/DeptoPaymentsList";
 import depto from "../components/depto/Depto.module.css";
 import styles from "../components/liabilities/MortgageGroup.module.css";
@@ -61,7 +62,7 @@ export function MortgageGroupPage() {
     return (
       <main>
         <PageTitleRow title={title} loading={loading} />
-        <NoLoan documentsWaiting={glance.no_loan.documents_waiting} />
+        <NoLoan noLoan={glance.no_loan} />
       </main>
     );
   }
@@ -89,12 +90,13 @@ export function MortgageGroupPage() {
 }
 
 /** No mortgage in the app: what is missing, whether documents wait for it, and where it is created. */
-function NoLoan({ documentsWaiting }: { documentsWaiting: boolean }) {
+function NoLoan({ noLoan }: { noLoan: NonNullable<MortgageGroupGlanceDto["no_loan"]> }) {
   const { t } = useTranslation();
   return (
     <PageGridTile id="mortgage-no-loan" className={styles.noLoan}>
       <p>{t("liabilities.mortgageGroup.noLoan")}</p>
-      {documentsWaiting ? <p>{t("liabilities.mortgageGroup.noLoanDocumentsWaiting")}</p> : null}
+      {noLoan.documents_waiting ? <p>{t("liabilities.mortgageGroup.noLoanDocumentsWaiting")}</p> : null}
+      {noLoan.missing.length > 0 ? <p>{t("liabilities.mortgageGroup.noLoanMissing", { fields: mortgageFieldNames(t, noLoan.missing) })}</p> : null}
       <p>
         <Link to="/panel/accounts">{t("liabilities.mortgageGroup.createLoan")}</Link>
       </p>
