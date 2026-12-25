@@ -433,7 +433,7 @@ export function applyLenderStatementToLoan(payload: Payload, loanId: number): Mo
         // balance is then today's, held to that row by the balance check below, not to this cuota's.
         const d = compareStored(h, stored, stored === newestLedgerRowOn(ledger, readYmd) ? balanceAfter : null);
         differences.push(...d);
-        details.paid.push({ cuota: h.cuota, outcome: "matches", detail: d.length === 0 ? "equal to the ledger" : `${d.length} difference(s)` });
+        details.paid.push({ cuota: h.cuota, outcome: "matches", detail: d.length > 0 ? `${d.length} difference(s)` : `equal to the ledger${h.unexplained_pesos ? ` (the lender's row is short of its total by ${h.unexplained_pesos})` : ""}` });
         continue;
       }
       if (balanceAfter == null) {
