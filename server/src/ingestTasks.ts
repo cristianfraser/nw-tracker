@@ -19,7 +19,7 @@ import {
 } from "./ccBankCupoCheck.js";
 import { ccIssuerBySlug } from "./ccIssuers.js";
 import { convertCcPaymentMirrors, listCcPaymentMirrorCandidates } from "./ccPaymentMirrors.js";
-import { chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { describeParts, judgeOverdueRetiros, settleSplitRetiros } from "./fintualSplitRetiros.js";
 import { listOverdueUnconfirmedSyntheticCcPayments } from "./santanderSyntheticCcPayments.js";
@@ -168,7 +168,7 @@ function ccBankCupoCheckForIssuer(issuer: string, o: TaskOptions): TaskOutcome {
           {
             account_id: v.snapshot.account_id,
             currency: v.snapshot.currency,
-            day: chileWallClockAt(new Date(v.snapshot.observed_at)).ymd,
+            observed_at: v.snapshot.observed_at,
             status: v.status,
             diff: requireDiff(v.diff, v.snapshot.id),
             fresh: v.fresh,
@@ -202,7 +202,7 @@ function bankAccountBalanceCheck(o: TaskOptions): TaskOutcome {
     verdicts.map((v) => ({
       account_id: v.account_id,
       currency: v.currency,
-      day: chileWallClockAt(new Date(v.observed_at)).ymd,
+      observed_at: v.observed_at,
       status: v.status,
       diff: v.diff,
       fresh: v.fresh,

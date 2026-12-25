@@ -1,23 +1,24 @@
 -- What the two bank checks (card cupo, deposit-account balance) hold per account and currency to
--- notify quietly (bankDifferenceNotices.ts): the difference that stands, the one last notified, and
--- the days of both. A difference is app minus bank, in the currency's coins. NULL: none.
+-- notify quietly (bankDifferenceNotices.ts): the difference that stands, since when and when last
+-- read, and the one last notified. A difference is app minus bank, in the currency's coins. NULL: none.
 CREATE TABLE bank_difference_notices (
   family TEXT NOT NULL CHECK (family IN ('cupo', 'balance')),
   account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   currency TEXT NOT NULL REFERENCES currencies(code),
   standing_diff_minor INTEGER,
   told_diff_minor INTEGER,
-  opened_on TEXT CHECK (opened_on GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]'),
+  differs_since TEXT,
+  last_seen_at TEXT,
   told_on TEXT CHECK (told_on GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]'),
-  cleared_on TEXT CHECK (cleared_on GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]'),
-  PRIMARY KEY (family, account_id, currency)
+  PRIMARY KEY (family, account_id, currency),
+  CHECK ((standing_diff_minor IS NULL) = (differs_since IS NULL) AND (standing_diff_minor IS NULL) = (last_seen_at IS NULL))
 );
 
 -- The conditions already open were notified: without their rows the first check would notify them again.
-INSERT INTO bank_difference_notices (family, account_id, currency, standing_diff_minor, told_diff_minor, opened_on, told_on)
-SELECT o.family, o.account_id, o.currency, o.diff_minor, o.diff_minor, o.opened_on, o.told_on
+INSERT INTO bank_difference_notices (family, account_id, currency, standing_diff_minor, told_diff_minor, differs_since, last_seen_at, told_on)
+SELECT o.family, o.account_id, o.currency, o.diff_minor, o.diff_minor, o.differs_since, o.last_seen_at, o.told_on
 FROM (
-  SELECT g.family, g.account_id, g.currency, g.opened_on, g.told_on,
+  SELECT g.family, g.account_id, g.currency, g.differs_since, g.last_seen_at, g.told_on,
          CAST(ROUND(
            CASE g.family
              WHEN 'cupo' THEN (
@@ -37,7 +38,8 @@ FROM (
   FROM (
     SELECT CASE WHEN m.condition_key LIKE 'bank-cupo:%' THEN 'cupo' ELSE 'balance' END AS family,
            a.id AS account_id, c2.code AS currency,
-           date(MIN(m.created_at), '-3 hours') AS opened_on, date(MAX(m.created_at), '-3 hours') AS told_on
+           strftime('%Y-%m-%dT%H:%M:%fZ', MIN(m.created_at)) AS differs_since,
+           strftime('%Y-%m-%dT%H:%M:%fZ', MAX(m.created_at)) AS last_seen_at, date(MAX(m.created_at), '-3 hours') AS told_on
     FROM app_messages m
     JOIN accounts a ON 1
     JOIN currencies c2 ON m.condition_key IN ('bank-cupo:' || a.id || ':' || c2.code, 'bank-balance:' || a.id || ':' || c2.code)
