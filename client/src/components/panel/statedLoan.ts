@@ -1,4 +1,5 @@
-import type { MortgageStatedLoanDto } from "../../types";
+import type { LoanPaymentType } from "nw-tracker-contracts/dto/apiConstants";
+import type { MortgageCompletenessEntryDto, MortgageStatedLoanDto } from "../../types";
 
 /** What the form creates a property and its loan from; a field left out is one the person gives. */
 export interface StatedLoanValues {
@@ -11,6 +12,21 @@ export interface StatedLoanValues {
   paymentCurrency?: string;
   balance?: number;
   equityPaid?: number;
+  paymentType?: LoanPaymentType;
+  cuotaDay?: number;
+  minimumExtraCuotas?: number;
+  agreedPayment?: number;
+}
+
+/** What the form asks of how the cuota is set and the documents leave out: the type, or with one stated, its own fields. */
+export function missingPaymentTerms(stated: MortgageStatedLoanDto): MortgageCompletenessEntryDto["missing_required"] {
+  const { payment_type: type, cuota_day: day, minimum_extra_cuotas: extra, agreed_payment: agreed } = stated.loan ?? {};
+  return [
+    ...(type == null ? (["loan.payment_type"] as const) : []),
+    ...(day == null ? (["loan.cuota_day"] as const) : []),
+    ...(type === "variable" && extra == null ? (["loan.minimum_extra_cuotas"] as const) : []),
+    ...(type === "fixed" && agreed == null ? (["loan.agreed_payment"] as const) : []),
+  ];
 }
 
 /**
@@ -26,6 +42,10 @@ export function statedLoanValues(stated: MortgageStatedLoanDto, laterDay: boolea
     loanName: loan?.name,
     loanCurrency: loan?.currency,
     paymentCurrency: loan?.payment_currency,
+    paymentType: loan?.payment_type,
+    cuotaDay: loan?.cuota_day,
+    minimumExtraCuotas: loan?.minimum_extra_cuotas,
+    agreedPayment: loan?.agreed_payment,
   };
   const day = loan?.starts_on;
   if (laterDay || day == null) return own;

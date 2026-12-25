@@ -4,6 +4,7 @@ import express from "express";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bankAccountMovementsKind, createIngestClient } from "nw-tracker-contracts";
 import type { LoanCuotaCandidateLine, LoanCuotaLinksResponse, LoanCuotaMatcherResult, PropertyCreateResponse } from "nw-tracker-contracts/dto";
+import { loanTerms } from "./loanTerms.js";
 import { deptoPropertyIdOfAccount, propertyLoanPairs } from "./accountRoles.js";
 import { openAppMessageKeys } from "./appMessages.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -14,7 +15,6 @@ import { registerExpenseLinkSync } from "./expenseLinkSync.js";
 import { cachedFlowsExpenseLines } from "./flowsMortgageCarrying.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { INGEST_HANDLERS } from "./ingestHandlers.js";
-import { setLoanFields } from "./mortgageCompleteness.js";
 import { mortgageCuotaAmbiguousConditionKey } from "./mortgageCuotaConditions.js";
 import { checkMortgageCardMatches, mortgageCardMatches } from "./mortgagePaymentCardMatch.js";
 import { registerAccountsRoutes } from "./routes/accounts.js";
@@ -177,8 +177,14 @@ describe("a mortgage at any lender, added by hand", () => {
       opened_on: "1994-01-10",
       appraisal_currency: "uf",
       appraisal: 100,
-      loan: { name: "Vitest LCL Banco", currency: "uf", payment_currency: "uf", balance_loan: 80, equity_paid_pay: 20 },
+      loan: { name: "Vitest LCL Banco", currency: "uf", payment_currency: "uf", balance_loan: 80, equity_paid_pay: 20, payment_terms: { payment_type: "variable", cuota_day: 11, minimum_extra_cuotas: 3 } },
     });
+    // How the cuota is set comes whole, and only what its type has.
+    const loan = { name: "Vitest LCL Banco", currency: "uf", payment_currency: "clp", balance_loan: 80, equity_paid_pay: 20 };
+    for (const payment_terms of [undefined, { payment_type: "variable", cuota_day: 11 }, { payment_type: "fixed", cuota_day: 11, agreed_payment_loan: 2, minimum_extra_cuotas: 3 }]) {
+      const refused = await call<{ error: string }>("POST", "/api/real-estate/properties", { name: "Vitest LCL Antes", opened_on: "1994-01-10", appraisal_currency: "uf", appraisal: 100, loan: { ...loan, payment_terms } });
+      expect(refused.status).toBe(400);
+    }
     expect([paidInUf.status, paidInUf.json.error]).toEqual([400, expect.stringContaining("charged in uf")]);
     expect(propertyLoanPairs()).toEqual([]);
   });
@@ -190,13 +196,13 @@ describe("a mortgage at any lender, added by hand", () => {
       opened_on: "1994-01-10",
       appraisal_currency: "uf",
       appraisal: 5000,
-      loan: { name: "Banco Vitest LCL", currency: "uf", payment_currency: "clp", balance_loan: 4000, equity_paid_pay: 30_000_000 },
+      loan: { name: "Banco Vitest LCL", currency: "uf", payment_currency: "clp", balance_loan: 4000, equity_paid_pay: 30_000_000, payment_terms: { payment_type: "variable", cuota_day: 11, minimum_extra_cuotas: 3 } },
     });
     expect(made.status, JSON.stringify(made.json)).toBe(201);
     propertyId = made.json.property_account_id;
     loanId = made.json.loan_account_id ?? 0;
-    setLoanFields(loanId, { payment_type: "variable" });
     expect(deptoPropertyIdOfAccount(loanId)).toBe(propertyId);
+    expect(loanTerms(loanId)).toMatchObject({ payment_type: "variable", cuota_day: 11, minimum_extra_cuotas: 3, agreed_payment: null });
     clearAggregationCache();
     expect(loadDeptoLedgerForProperty(propertyId).map((r) => [r.cuota, r.credito_restante_uf])).toEqual([["pie", 4000]]);
     expect(deptoAccountMarkClpAtYmd(loanId, "1994-01-10")?.value_clp).toBe(4000 * UF);
@@ -317,12 +323,11 @@ describe("a mortgage at any lender, added by hand", () => {
       // Valued in dollars, with a loan stated in pesos: neither currency is the UF.
       appraisal_currency: "usd",
       appraisal: 100_000,
-      loan: { name: "Otro Banco Vitest LCL", currency: "clp", payment_currency: "clp", balance_loan: 30_000_000, equity_paid_pay: 10_000_000 },
+      loan: { name: "Otro Banco Vitest LCL", currency: "clp", payment_currency: "clp", balance_loan: 30_000_000, equity_paid_pay: 10_000_000, payment_terms: { payment_type: "variable", cuota_day: 11, minimum_extra_cuotas: 3 } },
     });
     expect(second.status, JSON.stringify(second.json)).toBe(201);
     secondPropertyId = second.json.property_account_id;
     secondLoanId = second.json.loan_account_id ?? 0;
-    setLoanFields(secondLoanId, { payment_type: "variable" });
     clearAggregationCache();
     // The dollar appraisal reads in the loan's pesos at the day's rate (400 a dollar).
     expect(loadDeptoLedgerForProperty(secondPropertyId).map((r) => [r.loan_currency, r.credito_restante_uf, r.valor_vivienda_uf])).toEqual([
@@ -506,12 +511,11 @@ describe("a mortgage at any lender, added by hand", () => {
       opened_on: "1994-01-10",
       appraisal_currency: "usd",
       appraisal: 200_000,
-      loan: { name: "Vitest LCL Bank", currency: "usd", payment_currency: "usd", balance_loan: 150_000, equity_paid_pay: 50_000 },
+      loan: { name: "Vitest LCL Bank", currency: "usd", payment_currency: "usd", balance_loan: 150_000, equity_paid_pay: 50_000, payment_terms: { payment_type: "variable", cuota_day: 11, minimum_extra_cuotas: 3 } },
     });
     expect(made.status, JSON.stringify(made.json)).toBe(201);
     dollarPropertyId = made.json.property_account_id;
     dollarLoanId = made.json.loan_account_id ?? 0;
-    setLoanFields(dollarLoanId, { payment_type: "variable" });
     clearAggregationCache();
     expect(
       loadDeptoLedgerForProperty(dollarPropertyId).map((r) => [r.loan_currency, r.payment_currency, r.pago_clp, r.restante_clp, r.uf_clp_day])

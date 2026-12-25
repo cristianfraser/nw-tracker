@@ -3148,6 +3148,7 @@
       "paymentCurrency": { "en": "Payments charged in", "es": "Pagos cobrados en" },
       "create": { "en": "Add property", "es": "Agregar propiedad" },
       "numberRequired": { "en": "Enter a number above zero in «{{field}}».", "es": "Ingresa un número mayor que cero en «{{field}}»." },
+      "paymentTypeRequired": { "en": "Choose the payment type.", "es": "Elige el tipo de dividendo." },
       "created": { "en": "Property added.", "es": "Propiedad agregada." },
       "openProperty": { "en": "Open the property", "es": "Abrir la propiedad" },
       "openLoan": { "en": "Open the loan", "es": "Abrir el crédito" }

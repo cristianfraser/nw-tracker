@@ -14,7 +14,7 @@
  */
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import type { PropertyCreateResponse } from "nw-tracker-contracts/dto";
-import type { PropertyCreateBody } from "nw-tracker-contracts/requests/mortgage";
+import type { LoanPaymentTerms, PropertyCreateBody } from "nw-tracker-contracts/requests/mortgage";
 import { loanAccountImportKey, propertyAccountImportKey } from "./accountIdentityKeys.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
@@ -28,6 +28,8 @@ import {
   propertyLegFlowKind,
 } from "./deptoDividendosLedger.js";
 import { createImportedAccount, insertImportedAccount } from "./importedAccounts.js";
+import { recordPersonField } from "./loanFieldStatements.js";
+import { factsOfCredit } from "./mortgageWaitingReadings.js";
 import { requestExpenseLinkSync } from "./expenseLinkSync.js";
 import { InputError } from "./inputError.js";
 import { markBalanceStatedBy } from "./loanPaymentBalanceSource.js";
@@ -66,6 +68,19 @@ function recordCreditOfWaitingDocuments(loanId: number, credit: { lender: string
   recordLoanLenderCredit(loanId, credit.lender, credit.credit_number);
 }
 
+/** Keeps how the loan's cuota is set as the person's word, but for what the documents it was started from state: that is the lender's. */
+function recordPaymentTerms(loanId: number, terms: LoanPaymentTerms, currency: string, credit: { lender: string; credit_number: string } | null): void {
+  const stated = credit ? factsOfCredit(credit.lender, credit.credit_number).loan : undefined;
+  const today = chileCalendarTodayYmd();
+  const keep = (field: "payment_type" | "cuota_day" | "minimum_extra_cuotas" | "agreed_payment", value: string | number) => {
+    if (stated?.[field] !== value) recordPersonField(loanId, `loan.${field}`, value, currency, today);
+  };
+  keep("payment_type", terms.payment_type);
+  keep("cuota_day", terms.cuota_day);
+  if (terms.payment_type === "variable") keep("minimum_extra_cuotas", terms.minimum_extra_cuotas);
+  else keep("agreed_payment", terms.agreed_payment_loan);
+}
+
 export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateResponse {
   const loan = body.loan ?? null;
   const appraisalCurrency = body.appraisal_currency.trim().toLowerCase();
@@ -83,7 +98,10 @@ export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateRe
     throw new InputError(`payments cannot be charged in ${paymentCurrency}: choose one of ${coreCurrencyCodes().join(", ")}`);
   }
   requireLoanCoins({ appraisal: body.appraisal }, appraisalCurrency);
-  if (loan != null && loanCurrency != null) requireLoanCoins({ balance_loan: loan.balance_loan }, loanCurrency);
+  if (loan != null && loanCurrency != null) {
+    const agreed = loan.payment_terms.payment_type === "fixed" ? loan.payment_terms.agreed_payment_loan : null;
+    requireLoanCoins({ balance_loan: loan.balance_loan, agreed_payment_loan: agreed }, loanCurrency);
+  }
   if (loan != null && paymentCurrency != null) requireLoanCoins({ equity_paid_pay: loan.equity_paid_pay }, paymentCurrency);
   // The opening row is a flow of that day, and every page converts it into the unit asked for.
   const flowCurrency = paymentCurrency ?? HOME_CURRENCY;
@@ -133,6 +151,7 @@ export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateRe
       ...loanPaymentColumnsFromPaymentRow(pie, loanCurrency, paymentCurrency),
     });
     markBalanceStatedBy([movementId], "person");
+    recordPaymentTerms(loanId, loan.payment_terms, loanCurrency, loan.credit ?? null);
     if (loan.credit) recordCreditOfWaitingDocuments(loanId, loan.credit);
     // What the lender already stated of this loan goes in with it.
     applyWaitingLenderReadings();

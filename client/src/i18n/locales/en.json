@@ -1129,6 +1129,7 @@
       "paymentCurrency": "Payments charged in",
       "create": "Add property",
       "numberRequired": "Enter a number above zero in «{{field}}».",
+      "paymentTypeRequired": "Choose the payment type.",
       "created": "Property added.",
       "openProperty": "Open the property",
       "openLoan": "Open the loan"
