@@ -33,6 +33,7 @@ import type { BankAccountTransferNoticesApplyDetails, BankAccountTransferNotices
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
+import { brokerByAccount } from "./brokerBankLines.js";
 import { bankPrintsOwnTraspaso } from "./ownTraspasoEvidence.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { storeOnce } from "./ingestReceiver.js";
@@ -242,6 +243,16 @@ function loadCounterpartyAccounts(): CounterpartyAccounts {
     (map.get(key) ?? map.set(key, new Set()).get(key)!).add(r.account_id);
   }
   return { byRut, byNumber };
+}
+
+/** The counterparties, with each broker's RUT (`broker_bank_identities`) naming the broker's accounts too. */
+function withBrokerAccounts(c: CounterpartyAccounts): CounterpartyAccounts {
+  const byRut = new Map([...c.byRut].map(([rut, ids]) => [rut, new Set(ids)]));
+  const brokers = [...brokerByAccount()];
+  for (const { rut, broker } of db.prepare(`SELECT value AS rut, broker FROM broker_bank_identities WHERE kind = 'rut'`).all() as { rut: string; broker: string }[]) {
+    byRut.set(rut, new Set([...(byRut.get(rut) ?? []), ...brokers.filter(([, b]) => b === broker).map(([id]) => id)]));
+  }
+  return { byRut, byNumber: c.byNumber };
 }
 
 /**
@@ -691,10 +702,13 @@ export function settleBankTransferNotices(todayYmd: string = chileCalendarTodayY
     }));
     const notices = stored.map((s) => s.notice);
     const counterparties = loadCounterpartyAccounts();
+    // A transfer to a broker's account ranks as one to the RUT it names, whoever made it a transfer: a mail
+    // must stay on the line that `automaticMirrorSettle.ts` paired by it.
+    const matchedBy = withBrokerAccounts(counterparties);
     let legs: TransferCandidateLeg[] = [];
     const matchAll = () => {
       legs = loadTransferCandidateLegs([...new Set(tracked.values())]);
-      return matchTransferNotices(notices, tracked, legs, counterparties, (l) => bankPrintsOwnTraspaso(l.movement_id, l.amount));
+      return matchTransferNotices(notices, tracked, legs, matchedBy, (l) => bankPrintsOwnTraspaso(l.movement_id, l.amount));
     };
     let match = matchAll();
     const synthesized = writeMovementsFromMails(stored, match, tracked, counterparties, todayYmd);

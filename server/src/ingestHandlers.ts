@@ -15,6 +15,7 @@ import { applyBankAccountBalances } from "./bankAccountBalances.js";
 import { applyBrokerBalances } from "./brokerBalances.js";
 import { applyBrokerHoldings } from "./brokerHoldings.js";
 import { applyBankProductSummary } from "./bankProductSummaryApply.js";
+import { settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
 import { applyBankTransferNotices } from "./bankTransferNotices.js";
 import { applyForeignBankStatements } from "./foreignAccountStatements.js";
 import { applyIncomingWires } from "./incomingWires.js";
@@ -235,7 +236,14 @@ const HANDLERS: IngestHandlerMap = {
   "bank.product_summary": {
     apply: ({ payload, envelope }) => ({ details: applyBankProductSummary(payload, envelope.source.ref) }),
   },
-  "bank_account.transfer_notices": { apply: ({ payload }) => ({ details: applyBankTransferNotices(payload) }) },
+  "bank_account.transfer_notices": {
+    apply({ payload }) {
+      const details = applyBankTransferNotices(payload);
+      // A mail names the account a line went to.
+      settleAutomaticMirrorPairs();
+      return { details };
+    },
+  },
   "bank_account.incoming_wires": { apply: ({ payload }) => ({ details: applyIncomingWires(payload) }) },
   "payment.processor_receipts": {
     apply({ payload }) {

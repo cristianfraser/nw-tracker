@@ -28,6 +28,7 @@ const rut = (digits: number): string => {
 };
 const OWNER = rut(11_111_112);
 const STRANGER = rut(22_222_223);
+const FINTUAL = () => db.prepare(`SELECT value FROM broker_bank_identities WHERE broker = 'fintual' AND kind = 'rut'`).pluck().get() as string;
 const printedRut = (r: string) => r.padStart(10, "0");
 const TO_OTHER_BANK = "Transf. Internet a otro Bancos";
 const AMOUNT = 76_543;
@@ -107,6 +108,7 @@ const transfers = (w: World) =>
 const offered = (w: World) => listMirrorPairCandidates().filter((c) => c.out.account_id === w.corriente || c.in.account_id === w.corriente);
 const settle = settleAutomaticMirrorPairs;
 const TO_STRANGER = { rut: STRANGER, number: "777001" };
+const toFund = () => ({ rut: FINTUAL(), number: "555001" });
 
 describe("a pair a person linked by hand", () => {
   const link = (w: World, source: "manual" | "auto") =>
@@ -174,6 +176,55 @@ describe("a pair that names someone else", () => {
     expect(offered(w).map((c) => c.own_traspaso)).toEqual([true]);
     settle();
     expect(transfers(w).map((t) => t.rule)).toEqual(["own_traspaso"]);
+  }));
+});
+
+describe("a line that names the other account", () => {
+  it("pairs a fund deposit, and one across a month end waits", world((w) => {
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK), line("1809-02-27", -AMOUNT - 1, TO_OTHER_BANK)]);
+    row(w.fund, "1809-02-11", AMOUNT, 3.5);
+    row(w.fund, "1809-03-01", AMOUNT + 1, 3.5);
+    expect(settle().converted).toEqual([]);
+    mail("1809-02-10", toFund());
+    mail("1809-02-27", toFund(), AMOUNT + 1, 2);
+    settle();
+    expect(transfers(w)).toEqual([{ rule: "named_counterpart", f: w.corriente, t: w.fund, day: "1809-02-10" }]);
+    expect(offered(w).map((c) => c.month_straddle)).toEqual([true]);
+  }));
+
+  it("pairs a fund withdrawal by the RUT the arriving line prints", world((w) => {
+    row(w.fund, "1809-02-09", -AMOUNT, -3.5);
+    cartola(w.corriente, [line("1809-02-10", AMOUNT, `${printedRut(FINTUAL())} Transf. FINTUAL AGF`)]);
+    settle();
+    expect(transfers(w).map((t) => [t.rule, t.f, t.t])).toEqual([["named_counterpart", w.fund, w.corriente]]);
+  }));
+
+  it("keeps what a person filed on the line, and an undo gives both rows back for good", world((w) => {
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
+    const inn = row(w.fund, "1809-02-11", AMOUNT, 3.5);
+    mail("1809-02-10", toFund());
+    const out = only(w.corriente);
+    db.prepare(`INSERT INTO flow_notes (flow_id, account_id, notes) VALUES (?, ?, 'vitest note')`).run(movementFlowId(out), w.corriente);
+    const noteOf = (id: number) => db.prepare(`SELECT notes FROM flow_notes WHERE flow_id = ?`).pluck().get(movementFlowId(id));
+    const mailsOf = (id: number) => db.prepare(`SELECT COUNT(*) FROM movement_transfer_notices WHERE movement_id = ?`).pluck().get(id);
+    const [made] = settle().converted;
+    expect([made?.out_movement_id, made?.in_movement_id]).toEqual([out, inn]);
+    expect([noteOf(made!.transfer_movement_id), mailsOf(made!.transfer_movement_id)]).toEqual(["vitest note", 1]);
+    const legs = undoAutomaticMirrorPair(made!.transfer_movement_id);
+    expect([noteOf(legs.out_movement_id), mailsOf(legs.out_movement_id)]).toEqual(["vitest note", 1]);
+    expect(settle()).toEqual({ converted: [], withdrawn: 0 });
+  }));
+
+  it("a row that a broker's deposit mail claimed waits: the claim goes with the row", world((w) => {
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
+    const inn = row(w.fund, "1809-02-11", AMOUNT, 3.5);
+    mail("1809-02-10", toFund());
+    const columns = db.prepare(`SELECT name, type FROM pragma_table_info('broker_deposit_mail_claims') WHERE "notnull" = 1 OR name = 'movement_id'`).all() as { name: string; type: string }[];
+    db.prepare(`INSERT INTO broker_deposit_mail_claims (${columns.map((c) => c.name).join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`).run(
+      ...columns.map((c) => (c.name === "movement_id" ? inn : c.name.endsWith("_id") && c.type === "INTEGER" ? w.fund : c.type === "INTEGER" ? 1 : c.name === "broker" ? "fintual" : "1809-02-11"))
+    );
+    settle();
+    expect(transfers(w)).toEqual([]);
   }));
 });
 

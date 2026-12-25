@@ -145,7 +145,7 @@ const USER_CLASSIFIED_INCOME_SQL = `SELECT 1 FROM flow_income_overrides o
  */
 const NON_SPENDING_CATEGORY_SLUGS = ["unclassified", "deposits", "checking_internal_transfer", "no_cuenta"];
 
-type EligibleLegRow = {
+export type EligibleLegRow = {
   id: number;
   account_id: number;
   account_name: string;
@@ -155,6 +155,8 @@ type EligibleLegRow = {
   currency: string;
   units_delta: number | null;
   note: string | null;
+  /** The automatic transfer this leg already is, when a settle judges it again: the row itself is gone. */
+  transfer?: { movement_id: number; printed: string | null; document_no: string | null };
 };
 
 /** Buda wallet and coin rows (`buda_wallet_movement_kinds`, `crypto_movement_kinds`), never a transfer leg. */
@@ -347,7 +349,7 @@ export function mirrorLegDirectionAllowed(
   return true;
 }
 
-type LinkedLegPair = { out: EligibleLegRow; in: EligibleLegRow; link_source: "auto" | "manual" };
+export type LinkedLegPair = { out: EligibleLegRow; in: EligibleLegRow; link_source: "auto" | "manual" };
 
 /**
  * Pairs already established by the gastos matcher: 1:1 `funded_deposit` links (auto or
@@ -356,7 +358,7 @@ type LinkedLegPair = { out: EligibleLegRow; in: EligibleLegRow; link_source: "au
  * (the link already explains them), but the known pairing converts directly. Links with no real
  * outflow row, and partial/multi allocations (they cannot become one 1:1 transfer), are skipped.
  */
-function collectLinkedLegPairs(): LinkedLegPair[] {
+export function collectLinkedLegPairs(): LinkedLegPair[] {
   const rows = db
     .prepare(
       `SELECT purchase_key, deposit_movement_id, link_source
@@ -404,7 +406,7 @@ function collectLinkedLegPairs(): LinkedLegPair[] {
   return pairs;
 }
 
-type PairingContext = {
+export type PairingContext = {
   outs: EligibleLegRow[];
   ins: EligibleLegRow[];
   rejected: Set<string>;
@@ -416,7 +418,7 @@ type PairingContext = {
   counterparts: () => CounterpartReader;
 };
 
-function loadPairingContext(): PairingContext {
+export function loadPairingContext(): PairingContext {
   const legs = loadEligibleLegs();
   const checkingIds = new Set(listMovementBalanceCashAccountIds());
   const kindSlugByAccount = new Map<number, string | null>();
@@ -477,15 +479,15 @@ export function mirrorEligibleInflowsOf(accountId: number): MirrorPairLeg[] {
 }
 
 /** A leg as its bank line and its mail are read. */
-const counterpartLeg = (leg: EligibleLegRow, side: "out" | "in") => ({
-  movement_id: leg.id,
+export const counterpartLeg = (leg: EligibleLegRow, side: "out" | "in") => ({
+  movement_id: leg.transfer?.movement_id ?? leg.id,
   account_id: leg.account_id,
   side,
-  printed: bankPrintedText(leg.id),
+  printed: leg.transfer != null ? leg.transfer.printed : bankPrintedText(leg.id),
 });
 
 /** The pairing rule for one (outflow, inflow): amount, accounts, the unemployment fund's credits, units, window, rejection, whom the lines name. */
-function pairingWindow(
+export function pairingWindow(
   ctx: PairingContext,
   out: EligibleLegRow,
   inn: EligibleLegRow

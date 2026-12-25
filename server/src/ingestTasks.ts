@@ -5,6 +5,7 @@
  */
 import { describeForeignCardPayments, pairForeignCardPayments } from "./foreignCardPayments.js";
 import { ingestNoticeConditionKey, utilityBillOutcomeAlarms, type IngestKeyedNotices, type IngestTaskName, type IngestTaskResult, type UtilityBillSettlement } from "nw-tracker-contracts";
+import { describeAutomaticMirrorSettlement, settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
 import { settleBankTransferNotices } from "./bankTransferNotices.js";
 import { settleIncomingWires } from "./incomingWires.js";
 import { rolledBack } from "./ingestReceiver.js";
@@ -268,13 +269,15 @@ function settleOutcome(report: string[], problems: string[], inserted: number, o
 /**
  * Transfer notices (`bankTransferNotices.ts`) over what is stored, without a send: every pairing
  * rebuilt against the bank rows now in, movements written for fresh notices no bank row lists yet,
- * paired rows re-dated to the mail's day. Fails on a mail-written movement no feed listed by its
+ * paired rows re-dated to the mail's day; then the moves between own accounts are judged by them
+ * (`automaticMirrorSettle.ts`). Fails on a mail-written movement no feed listed by its
  * deadline or a re-date another document disagrees with (the mail step only prints what its send's
  * settle found: this task, after it in every run, is where it fails). `inserted` = movements written.
  */
 function transferNoticesSettle(o: TaskOptions): TaskOutcome {
-  const s = inTaskTransaction(o, () => settleBankTransferNotices(chileCalendarTodayYmd()));
+  const { s, ownMoves } = inTaskTransaction(o, () => ({ s: settleBankTransferNotices(chileCalendarTodayYmd()), ownMoves: settleAutomaticMirrorPairs() }));
   const report = [`${s.paired} notice(s) paired with a bank row; unpaired ${JSON.stringify(s.unpaired)}`];
+  for (const l of describeAutomaticMirrorSettlement(ownMoves)) report.push(`  ${l}`);
   for (const a of s.ambiguous.slice(0, 20)) report.push(`  ambiguous: ${a}`);
   for (const w of s.synthesized) report.push(`  movement written from the mail: ${w.movement_id}, ${w.date} $${w.amount} on account ${w.account_id}`);
   for (const r of s.redated) report.push(`  re-dated to the mail's day: movement ${r.movement_id}, ${r.from} → ${r.to} (bank day kept as posting)`);

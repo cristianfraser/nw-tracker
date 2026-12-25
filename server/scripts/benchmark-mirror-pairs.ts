@@ -14,6 +14,11 @@
  * Both files are only read: the matcher works on a temporary copy, deleted at the end. Give a snapshot
  * (`npm run db:snapshot`), never a database a server has open: a file with a pending `-wal` is refused.
  *
+ * Then the pairs that convert by themselves (`automaticMirrorSettle.ts`) are made on the copy and held to the
+ * same truth, by rule and route: **a rejected, other or filed pair among them ends the run with an error**, and so
+ * does a second settle that changes anything. A pair of equal rows (accounts, amount and both days) is the one a person made
+ * even when they joined the rows the other way round.
+ *
  * Verdicts: «confirmed» a person converted the same pair; «document» the truth holds the same transfer,
  * written from a document; «rejected» a person refused the pair; «other pair» the truth holds a leg in another transfer; «filed» a person filed
  * a leg as spending or income; «undecided» the truth holds both legs unpaired and nobody judged them;
@@ -131,11 +136,19 @@ process.env.BACKGROUND_JOBS_ENABLED = "0";
 const { db } = await import("../src/db.js");
 const { listMirrorPairCandidates } = await import("../src/movementMirrorPairs.js");
 const { undoMirrorConversion } = await import("../src/movementMirrorConvert.js");
+const { registerExpenseLinkSync } = await import("../src/expenseLinkSync.js");
+const { settleAutomaticMirrorPairs } = await import("../src/automaticMirrorSettle.js");
+const { settleBankTransferNotices } = await import("../src/bankTransferNotices.js");
 const { bankPostedOn } = await import("../src/movementBankPostings.js");
 const { bankRowText } = await import("../src/bankRowFacts.js");
+const { minorAmountSql } = await import("../src/moneySql.js");
 const { toMinorIn } = await import("../src/displayUnits.js");
 const { accountKindSlugForAccountId } = await import("../src/accountBucket.js");
 const { daysBetweenIso } = await import("nw-tracker-contracts");
+
+// No deposit links are rebuilt here: an import settles before they are, and with a pair that funded a dollar account
+// undone, the dollars spent since have no origin and the rebuild refuses.
+registerExpenseLinkSync(() => {});
 
 const label = accountLabels(db);
 type Leg = { movement_id: number; account_id: number; amount: number; currency: string; kind_slug: string | null };
@@ -156,6 +169,8 @@ if (!cross) {
     truth.paired.add(`#${u.restored_out_id}`).add(`#${u.restored_in_id}`);
   }
   for (const table of ["movement_mirror_pair_rejections", "flow_income_overrides", "flow_parts", "flow_categories"]) db.prepare(`DELETE FROM ${table}`).run();
+  // Each mail meets the rows as an import would. A day before every mail: none is old enough to write a row of its own.
+  settleBankTransferNotices("1900-01-01");
 }
 
 const VERDICTS = ["confirmed", "document", "rejected", "other pair", "filed", "undecided", "unknown"] as const;
@@ -180,8 +195,8 @@ function verdictOf(out: string, inn: string): Verdict {
 }
 
 const candidates = listMirrorPairCandidates();
-/** The class that converts by itself (`automaticMirrorSettle.ts`), apart from the rest of "high". */
-const levelOf = (c: (typeof candidates)[number]) => (c.own_traspaso ? "automatic" : c.confidence);
+/** What the bank prints as an own traspaso, apart from the rest of "high". */
+const levelOf = (c: (typeof candidates)[number]) => (c.own_traspaso ? "printed" : c.confidence);
 const table = new Map<string, Map<Verdict, number>>();
 const levels = new Map<string, Map<Verdict, number>>();
 const add = (t: typeof table, row: string, v: Verdict) => {
@@ -248,3 +263,70 @@ if (!cross) {
   console.log(`\nconfirmed pairs proposed as such: ${found} of ${restored.length}; missed:`);
   for (const [k, n] of [...misses].sort((a, b) => b[1] - a[1])) console.log(`  ${String(n).padStart(4)}  ${k}`);
 }
+
+// The settle itself, on the copy.
+type LegRow = { id: number; account_id: number; amount: number; currency: string; day: string };
+const legRows = new Map(
+  (
+    db
+      .prepare(
+        `SELECT m.id, m.account_id, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, COALESCE(p.posted_on, m.occurred_on) AS day
+         FROM movements m LEFT JOIN movement_bank_postings p ON p.movement_id = m.id AND p.account_id = m.account_id WHERE m.account_id IS NOT NULL`
+      )
+      .all() as LegRow[]
+  ).map((r) => [r.id, r])
+);
+const legRow = (id: number) => {
+  const r = legRows.get(id);
+  if (r == null) throw new Error(`movement ${id}: no single row before the settle`);
+  return r;
+};
+const equalKey = (out: number, inn: number) => [legRow(out), legRow(inn)].map((l) => `${l.account_id}|${l.currency}|${l.amount}|${l.day}`).join(">");
+const routeOf = (out: number, inn: number) => [out, inn].map((id) => accountKindSlugForAccountId(legRow(id).account_id)).join(" > ");
+const equalConfirmed = new Map<string, number>();
+for (const p of restored) count(equalConfirmed, equalKey(p.out, p.inn));
+const settledByRoute = new Map<string, number>();
+for (const p of restored) count(settledByRoute, routeOf(p.out, p.inn));
+const linked = new Map(candidates.map((c) => [`${c.out.movement_id}>${c.in.movement_id}`, c.linked_by_hand]));
+
+left.confirmed = new Map(truth.confirmed);
+left.documents = new Map(truth.documents);
+/** The settle, without the lines it logs: they name movements and days. */
+const settleQuietly = () => {
+  const log = console.log;
+  console.log = () => {};
+  try {
+    return settleAutomaticMirrorPairs();
+  } finally {
+    console.log = log;
+  }
+};
+const { converted } = settleQuietly();
+const ruleOf = db.prepare(`SELECT rule FROM automatic_mirror_rules WHERE transfer_movement_id = ?`).pluck();
+const automatic = new Map<string, Map<Verdict, number>>();
+const reproduced = new Map<string, number>();
+let wrong = 0;
+let unlabelled = 0;
+for (const c of converted) {
+  const [o, i] = [c.out_movement_id, c.in_movement_id];
+  const [out, inn] = [o, i].map((id) => sideOf({ ...legRow(id), movement_id: id, kind_slug: null }));
+  if (out == null || inn == null) {
+    unlabelled++;
+    continue;
+  }
+  const verdict = !cross && take(equalConfirmed, equalKey(o, i)) ? "confirmed" : verdictOf(out, inn);
+  if (verdict === "rejected" || verdict === "other pair" || verdict === "filed") wrong++;
+  if (verdict === "confirmed") count(reproduced, routeOf(o, i));
+  add(automatic, `${String(ruleOf.get(c.transfer_movement_id))}${linked.get(`${o}>${i}`) ? " (linked)" : ""}: ${routeOf(o, i)}`, verdict);
+}
+console.log(`\nconverted by themselves: ${converted.length}${unlabelled > 0 ? `, ${unlabelled} on accounts with no bank number (not compared)` : ""}`);
+for (const [k, r] of [...automatic].sort()) console.log(`  ${k}: ${[...r].map(([v, n]) => `${n} ${v}`).join(", ")}`);
+if (!cross) {
+  console.log("a person's pairs reproduced, by route:");
+  for (const [k, n] of [...settledByRoute].sort()) console.log(`  ${k}: ${reproduced.get(k) ?? 0} of ${n}, ${n - (reproduced.get(k) ?? 0)} left`);
+}
+// The mails again too: each must stay on the transfer its line became.
+settleBankTransferNotices("1900-01-01");
+const again = settleQuietly();
+console.log(`wrong: ${wrong}; a second settle converts ${again.converted.length} and withdraws ${again.withdrawn}`);
+if (wrong > 0 || again.converted.length > 0 || again.withdrawn > 0) process.exitCode = 1;
