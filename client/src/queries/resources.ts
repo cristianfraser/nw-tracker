@@ -76,6 +76,8 @@ export const resources = {
     { queryKey: queryKeys.liabilitiesGlanceAll() },
     { queryKey: queryKeys.portfolioGroupCcLanesAll() },
   ],
+  /** The benchmarks built from the loans' own rates: their list is cached for good, and a new rate keeps the slug. */
+  loanBenchmarks: (): Invalidation[] => [{ queryKey: queryKeys.benchmarks() }, { queryKey: queryKeys.benchmarkComparisonAll() }],
   accountFlows: (): Invalidation[] => [{ queryKey: queryKeys.accountFlowsAll() }],
   accountValuations: (accountId: number | string): Invalidation[] => [
     { queryKey: queryKeys.accountValuations(accountId) },

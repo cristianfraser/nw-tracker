@@ -27,6 +27,15 @@ describe("resources", () => {
     expect(() => entityKeyLength(queryKeys.sidebarNav())).toThrow(/entity length/);
   });
 
+  it("a loan's new rate refetches the benchmark list and every comparison, whatever its slug", () => {
+    const qc = new QueryClient();
+    qc.setQueryData(queryKeys.benchmarks(), { benchmarks: [] });
+    qc.setQueryData(queryKeys.benchmarkComparison("g:brokerage", "mortgage:1", "usd"), {});
+    void invalidateResources(qc, resources.loanBenchmarks());
+    expect(qc.getQueryState(queryKeys.benchmarks())?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(queryKeys.benchmarkComparison("g:brokerage", "mortgage:1", "usd"))?.isInvalidated).toBe(true);
+  });
+
   it("pins what each account, panel and operations resource invalidates", () => {
     const keysOf = (list: { queryKey: readonly unknown[] }[]) => list.map((i) => i.queryKey);
     expect(keysOf(resources.accountMovements(42))).toEqual([

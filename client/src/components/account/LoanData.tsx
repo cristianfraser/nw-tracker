@@ -45,7 +45,13 @@ export function LoanData({ accountId, payCurrency }: { accountId: number; payCur
   const { data, error } = useQuery({ queryKey: queryKeys.mortgageCompleteness(), queryFn: api.mortgageCompleteness });
   const entry = data?.entries.find((e) => e.loan_account_id === accountId);
   const done = () =>
-    void invalidateResources(queryClient, resources.accountPage(accountId), [{ queryKey: queryKeys.loanCuotaAll(accountId) }], resources.dashboardAndNav());
+    void invalidateResources(
+      queryClient,
+      resources.accountPage(accountId),
+      resources.loanBenchmarks(),
+      [{ queryKey: queryKeys.loanCuotaAll(accountId) }],
+      resources.dashboardAndNav()
+    );
 
   if (error) return <p className="error">{t("accountDetail.depto.loanData.loadFailed", { error: error.message })}</p>;
   if (!entry) return null;
@@ -56,7 +62,7 @@ export function LoanData({ accountId, payCurrency }: { accountId: number; payCur
       {entry.stop ? <StopText stop={entry.stop} /> : null}
       {entry.missing_required.length > 0 ? (
         <p>{t("accountDetail.depto.loanData.missing", { fields: mortgageFieldNames(t, entry.missing_required) })}</p>
-      ) : entry.stop ? null : (
+      ) : entry.stop || needed.length > 0 ? null : (
         <p>{t("accountDetail.depto.loanData.complete")}</p>
       )}
       {needed.map((f) => (

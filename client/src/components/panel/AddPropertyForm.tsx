@@ -98,6 +98,7 @@ export function AddPropertyForm() {
       setError(null);
       void invalidateResources(
         queryClient,
+        resources.loanBenchmarks(),
         resources.panelAccounts(),
         resources.sidebarNav(),
         resources.dashboardAndNav(),

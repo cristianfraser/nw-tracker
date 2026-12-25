@@ -459,7 +459,7 @@ function PeriodReturnsCompactList({
 
 /**
  * Rentabilidad with its benchmark comparison: the choice is remembered per surface
- * (`<pageKey>.returns`), default the mortgage. A stored slug the server no longer lists falls
+ * (`<pageKey>.returns`), default the first loan at its own rate. A stored slug the server no longer lists falls
  * back to the default. `data` is null only while the payload loads (callers pass null with
  * `loading`, never as a server-stated absence — that gate stays on the caller); the comparison is
  * not fetched until a list is on screen. It is requested in the unit of the list on screen (the

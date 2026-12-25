@@ -215,6 +215,7 @@ export function MortgagePaymentForm({
       setPreview(null);
       void invalidateResources(
         queryClient,
+        resources.loanBenchmarks(),
         resources.accountPage(accountId),
         resources.dashboardAndNav(),
       );

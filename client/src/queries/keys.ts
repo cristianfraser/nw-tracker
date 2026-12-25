@@ -283,6 +283,7 @@ export const queryKeys = {
   deptoPrepaymentsAll: () => ["deptoPrepayments"] as const,
   benchmarkComparison: (scope: string, benchmark: string, unit: DisplayUnit) =>
     withEntity(["benchmarkComparison", scope, benchmark, unit] as const, 3),
+  benchmarkComparisonAll: () => ["benchmarkComparison"] as const,
   taxReturn: (taxYear: number | null) => ["tax-return", taxYear] as const,
   taxReturnAll: () => ["tax-return"] as const,
   wealthPercentileAll: () => ["wealth-percentile"] as const,
