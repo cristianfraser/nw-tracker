@@ -27,9 +27,10 @@
  * other difference throws. A seeder row the fresh database does not hold as written throws too.
  *
  * To regenerate without a squash (this script changed, not the schema), run it where `--last` is the
- * newest migration: export the squash commit (`git log -- src/schemaBaseline.ts`) with `git archive`,
- * install there, and run its own copy first, which must write that commit's file byte for byte; then
- * run this one and copy the file back.
+ * newest migration: export the squash commit (`git log -G'SCHEMA_BASELINE_LAST_MIGRATION =' --
+ * src/schemaBaseline.ts`) with `git archive`, install there (with its own workspace packages, not this
+ * checkout's), and run its own copy first, which must write that commit's file byte for byte; then run
+ * this one and copy the file back.
  */
 import Database from "better-sqlite3";
 import fs from "node:fs";
