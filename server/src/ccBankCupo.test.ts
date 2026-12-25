@@ -1,9 +1,10 @@
 import { minorAmountSql } from "./moneySql.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cardUnbilledMovementsKind } from "nw-tracker-contracts";
+import { bankDifferenceConditionKey } from "./bankDifferenceNotices.js";
 import { db } from "./db.js";
 import { learnCardContract } from "./cards/documentAccount.js";
-import { bankCupoConditionKey, runIngestTask } from "./ingestTasks.js";
+import { runIngestTask } from "./ingestTasks.js";
 import { toMinorIn } from "./displayUnits.js";
 import { bankCupoRowsFromListing } from "./santanderBankCupo.js";
 import { applyListing, balanceRow, listing, listingCard, listingLine } from "./test/cardListingPayloads.js";
@@ -394,7 +395,7 @@ describe("bank cupo check", () => {
         (
           db
             .prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE id > ? AND condition_key = ?`)
-            .get(messageFloor, bankCupoConditionKey(accountId, "clp")) as { n: number }
+            .get(messageFloor, bankDifferenceConditionKey("cupo", accountId, "clp")) as { n: number }
         ).n;
 
       // A run that read another bank leaves this reading's verdict as it was judged.

@@ -60,7 +60,11 @@ paths:
   import ends the per-mail ones still open (`brokerMailUnclassified.ts`). Its spec and triage rules stay for those.
 - **Raised but not listed: `pending-arrival:<id>`** (`pendingArrivals.ts`). It has no triage spec, so listing it above
   fails the test until it gets one.
-- **No recovery notification is ever posted.** A success is a `log` or nothing.
+- **No recovery notification is posted**, except by the two bank checks below. A success is a `log` or nothing.
+- **The `bank-cupo:` and `bank-balance:` checks notify quietly** (`bankDifferenceNotices.ts`, the owner's call): at most
+  one unread notification per account per day and family, none for the difference last notified, one when a difference
+  that outlived its day ends. Their conditions are raised already read wherever none is due, so an open condition is
+  not proof the owner was notified.
 - **One-shot findings carry no key**, and only a notification may carry one: a `log` is never resolved, so
   `insertAppMessage` throws on a keyed one.
 - **Resolving by hand means «I know».** A condition raised on each occurrence comes back on the next. A failing sync

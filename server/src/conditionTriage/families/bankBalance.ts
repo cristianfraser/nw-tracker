@@ -35,7 +35,7 @@ import type { JudgeReading, RulesContext, TriageFamilyModule } from "./types.js"
 
 const PREFIX = "bank-balance:";
 
-/** The key of the check's condition (`bankBalanceConditionKey` in `ingestTasks.ts`, rebuilt here to stay free of it). */
+/** The key of the check's condition (`bankDifferenceConditionKey` in `bankDifferenceNotices.ts`, rebuilt here to stay free of it). */
 function bankBalanceKey(accountId: number, currency: string): string {
   return `${PREFIX}${accountId}:${currency}`;
 }
