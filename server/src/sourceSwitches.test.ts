@@ -55,9 +55,12 @@ describe("the installation's source switches, as reported", () => {
       ).run();
     }
     const id = insertAppMessage("notification", "Sync source failing: Fintual", "vitest:switches", { conditionKey: "sync:fintual", jobId: null });
+    const refused = insertAppMessage("notification", "Fintual sign-in refused", "vitest:switches", { conditionKey: "fintual-login", jobId: null });
     storeReportedSourceSwitches(allOnBut("fintual"), NOW);
     expect(fintualStatus()).toBe("disabled");
-    expect(db.prepare(`SELECT resolved_at FROM app_messages WHERE id = ?`).get(id)).toEqual({ resolved_at: expect.any(String) });
+    for (const message of [id, refused]) {
+      expect(db.prepare(`SELECT resolved_at FROM app_messages WHERE id = ?`).get(message)).toEqual({ resolved_at: expect.any(String) });
+    }
     if (!hadStreak) expect(db.prepare(`SELECT 1 FROM sync_source_failure_streaks WHERE source = 'fintual'`).get()).toBeUndefined();
     storeReportedSourceSwitches(undefined, NOW);
     expect(fintualStatus()).toBe(before);

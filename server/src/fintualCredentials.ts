@@ -13,7 +13,8 @@
  * Off a Mac there is no Keychain and only the environment is read (the hosted demo syncs nothing).
  */
 import { liveEnvRaw, liveEnvText } from "./config.js";
-import { keychainDeps, keychainItemAccount, keychainItemSecret, type KeychainDeps, type SecurityRun } from "./serverKeychain.js";
+import { rootDotenvValuesChangedAt } from "./rootDotenv.js";
+import { keychainDeps, keychainItemAccount, keychainItemChangedAt, keychainItemSecret, type KeychainDeps, type SecurityRun } from "./serverKeychain.js";
 
 const PASSWORD_SERVICE = "nw-tracker-fintual";
 const COOKIE_ITEM = { service: "nw-tracker-fintual-session", account: "cookie" } as const;
@@ -54,4 +55,10 @@ export function fintualLoginCredentials(deps: FintualCredentialDeps = keychainDe
   const password = envPassword || keychainItemSecret(deps, "the Fintual password", PASSWORD_SERVICE, email);
   if (!password) throw new Error(missing);
   return { email, password };
+}
+
+/** When the password {@link fintualLoginCredentials} answers was last changed, or null when that cannot be told. Reads no secret. */
+export function fintualCredentialChangedAt(email: string, deps: FintualCredentialDeps = keychainDeps()): Date | null {
+  if (liveEnvRaw("FINTUAL_PASSWORD", deps.env)) return rootDotenvValuesChangedAt();
+  return keychainItemChangedAt(deps, "the Fintual password", PASSWORD_SERVICE, email);
 }

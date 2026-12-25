@@ -24,6 +24,7 @@ server/data/condition-triage/
 server/data/*.db.triage/
 server/data/.global-sync-state.json
 server/data/.fintual-api-session.json
+server/data/.fintual-login-rejected.json
 server/data/.fintual-goals-latest.json
 server/data/.sbif-api-gate.json
 server/data/.bcentral-api-gate.json

@@ -20,7 +20,8 @@ import { fetchOut } from "./httpOut.js";
 import { syncFilesDir } from "./syncFilesDir.js";
 import { chileWallClockNow, type ChileWallClock } from "./chileDate.js";
 import { fintualValuationAsOfYmd } from "./fintualSyncPolicy.js";
-import { fintualLoginCredentials, fintualSessionCookieValue } from "./fintualCredentials.js";
+import { assertFintualLoginNotBlocked, blockFintualLogin, clearFintualLoginBlock, FintualLoginRefusedError } from "./fintualLoginBlock.js";
+import { fintualCredentialChangedAt, fintualLoginCredentials, fintualSessionCookieValue } from "./fintualCredentials.js";
 import { fintualGoalById } from "./fintualGoals.js";
 import { loadRootDotenv } from "./rootDotenv.js";
 
@@ -223,7 +224,17 @@ export function extractAccessTokenFromLoginJson(body: unknown): string {
   return token.trim();
 }
 
-/** POST /api/access_tokens */
+/**
+ * Whether an answer to the sign-in refuses the e-mail or password. UNVERIFIED: no refusal of this
+ * endpoint is on record. A 401 is one whatever its body; the other statuses only with a JSON body,
+ * the sign-in's own answer, since an HTML page is something in front of it. Every other failure (a
+ * 404, a 429 or 5xx left after the retries, the network) is not, and the next sync tries again.
+ */
+export function isFintualLoginRefusal(status: number, body: unknown): boolean {
+  return status === 401 || ([400, 403, 422, 423].includes(status) && typeof body === "object" && body !== null);
+}
+
+/** POST /api/access_tokens. A refused e-mail or password blocks the next ones (`fintualLoginBlock.ts`). */
 export async function loginFintualApi(email: string, password: string): Promise<{ token: string }> {
   const url = `${FINTUAL_API_BASE}/access_tokens`;
   const res = await fetchFintualWithBackoff(
@@ -245,9 +256,13 @@ export async function loginFintualApi(email: string, password: string): Promise<
   }
   if (!res.ok) {
     const detail = typeof body === "string" ? body : JSON.stringify(body);
-    throw new Error(`Fintual login HTTP ${res.status}: ${detail}`);
+    const message = `Fintual login HTTP ${res.status}: ${detail}`;
+    if (!isFintualLoginRefusal(res.status, body)) throw new Error(message);
+    blockFintualLogin(`HTTP ${res.status}`);
+    throw new FintualLoginRefusedError(message);
   }
   const token = extractAccessTokenFromLoginJson(body);
+  clearFintualLoginBlock();
   return { token };
 }
 
@@ -340,7 +355,8 @@ export async function fintualGoalsAuthorized(email: string, token: string): Prom
 
 /**
  * Returns email + access token, reusing `server/data/.fintual-api-session.json` when still valid,
- * otherwise `POST /access_tokens` and persists after a successful `GET /api/goals` probe.
+ * otherwise `POST /access_tokens` (never while a refusal blocks it) and persists after a successful
+ * `GET /api/goals` probe.
  */
 export async function getValidFintualSession(): Promise<{ email: string; token: string }> {
   const { email, password } = requireFintualPasswordEnv();
@@ -348,6 +364,7 @@ export async function getValidFintualSession(): Promise<{ email: string; token: 
   if (saved && saved.email === email && (await fintualGoalsAuthorized(saved.email, saved.token))) {
     return { email: saved.email, token: saved.token };
   }
+  assertFintualLoginNotBlocked(() => fintualCredentialChangedAt(email));
   const { token } = await loginFintualApi(email, password);
   const probe = await fetchGoalsResponse(email, token);
   const probeText = await probe.text();

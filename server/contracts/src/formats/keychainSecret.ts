@@ -34,6 +34,18 @@ export function keychainSecretFromSecurityOutput(stderr: string): string {
   return quoted;
 }
 
+/**
+ * When an item was last modified, from the attributes `security find-generic-password` prints on
+ * stdout (`"mdat"<timedate>=0x… "20260805030915Z\000"`; no `-g` needed, so no secret is read). Null
+ * when they state none.
+ */
+export function keychainItemModifiedAt(stdout: string): Date | null {
+  const m = /"mdat"<timedate>=\S+\s+"(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z/.exec(stdout);
+  if (!m) return null;
+  const [, y, mo, d, h, mi, s] = m;
+  return new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s)));
+}
+
 /** Why `security` failed, from its stderr: its first line that is not the password's. Safe to put in an error. */
 export function securityFailureNote(stderr: string): string {
   return stderr.split("\n").find((line) => line.trim() !== "" && !line.startsWith("password:"))?.trim() ?? "";

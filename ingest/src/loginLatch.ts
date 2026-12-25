@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { credentialReplacedSince, loginLatchText, parseLoginLatch, type LoginLatchKind, type LoginLatchRecord } from "nw-tracker-contracts/formats/loginLatch";
 import { readKeychainItemModifiedAt } from "./keychain.js";
 import { log } from "./log.js";
 import { resolveCfraserDir } from "./paths.js";
@@ -21,9 +22,6 @@ import { resolveCfraserDir } from "./paths.js";
  * every time. A new clave does not answer it, so the Keychain item never clears that latch: a run
  * with `--force` started by hand (the user at the machine to confirm) does, once it logs in.
  */
-export type LatchKind = "credentials" | "challenge";
-type LatchRecord = { at: string; message: string; kind: LatchKind };
-
 export type LoginLatchSpec = {
   /** File under `cfraser/`, e.g. `.santander-login-rejected.json`. */
   fileName: string;
@@ -41,7 +39,7 @@ export type LoginLatch = {
    * Why the login is latched, for the run report's state (`bank-login:<bank>` on the server); null
    * when it is not, or when the latch file does not read (the fetch step throws naming the file).
    */
-  latchKind(): LatchKind | null;
+  latchKind(): LoginLatchKind | null;
   recordCredentialsRejected(message: string): void;
   /** The site asked to confirm the login after the clave (see above). `announce: false` while someone is being asked to: they are told what to do instead. */
   recordChallenge(message: string, opts?: { announce: boolean }): void;
@@ -53,20 +51,13 @@ export type LoginLatch = {
 export function loginLatch(spec: LoginLatchSpec): LoginLatch {
   const file = () => path.join(resolveCfraserDir(), spec.fileName);
 
-  function read(): LatchRecord | null {
+  function read(): LoginLatchRecord | null {
     const f = file();
-    if (!fs.existsSync(f)) return null;
-    // json-ok: at is checked below and throws; kind and message are read with defaults
-    const parsed = JSON.parse(fs.readFileSync(f, "utf8")) as Partial<LatchRecord>;
-    if (typeof parsed.at !== "string" || Number.isNaN(Date.parse(parsed.at))) {
-      throw new Error(`${f} is not a login latch (expected {"at": ISO date, "message": string}); delete it if stale.`);
-    }
-    const kind: LatchKind = parsed.kind === "challenge" ? "challenge" : "credentials";
-    return { at: parsed.at, message: String(parsed.message ?? ""), kind };
+    return fs.existsSync(f) ? parseLoginLatch(fs.readFileSync(f, "utf8"), f) : null;
   }
 
-  function write(latch: LatchRecord): void {
-    fs.writeFileSync(file(), `${JSON.stringify(latch, null, 2)}\n`);
+  function write(latch: LoginLatchRecord): void {
+    fs.writeFileSync(file(), loginLatchText(latch));
   }
 
   function clear(reason: string): void {
@@ -111,7 +102,7 @@ export function loginLatch(spec: LoginLatchSpec): LoginLatch {
         );
       }
       const modified = readModifiedAt(keychainService, account);
-      if (modified && modified.getTime() > Date.parse(latch.at)) {
+      if (credentialReplacedSince(latch, modified)) {
         clear(`the Keychain item was updated at ${modified.toISOString()}, after the rejection of ${latch.at}`);
         return;
       }

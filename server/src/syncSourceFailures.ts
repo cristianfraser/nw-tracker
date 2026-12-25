@@ -19,13 +19,16 @@
  * - The success that ends a streak resolves that key and writes «Sync source recovered» as a `log`.
  * - A dry run records nothing; a source the deployment never runs is never attempted and never recorded.
  *
+ * - A source whose failure has a condition of its own ({@link OWN_CONDITION}) raises no other while that one is open.
+ *
  * Retry cadence is untouched: this module only reads what the steps did.
  */
 import { sqliteUtcText, dateFromSqliteUtc } from "./sqliteUtc.js";
-import { insertAppMessage, resolveAppMessages } from "./appMessages.js";
+import { hasOpenAppMessage, insertAppMessage, resolveAppMessages } from "./appMessages.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { deploymentProfile } from "./config.js";
 import { db } from "./db.js";
+import { FINTUAL_LOGIN_CONDITION_KEY } from "./fintualLoginBlock.js";
 import type { GlobalSyncSource } from "./syncSourceIds.js";
 
 /**
@@ -52,6 +55,9 @@ export type SyncStreakSource = GlobalSyncSource | typeof SYNC_ALL_SOURCE;
 export function syncSourceConditionKey(source: SyncStreakSource): string {
   return `sync:${source}`;
 }
+
+/** The condition that already says why a source fails: one cause, one notification. */
+const OWN_CONDITION: Partial<Record<SyncStreakSource, string>> = { fintual: FINTUAL_LOGIN_CONDITION_KEY };
 
 export type SyncSourceOutcome = {
   source: SyncStreakSource;
@@ -99,6 +105,8 @@ function recordFailure(o: SyncSourceOutcome & { ok: false }): void {
   const streak = syncSourceFailureStreak(o.source)!;
   const failingForMs = o.at.getTime() - dateFromSqliteUtc(streak.failing_since).getTime();
   if (failingForMs < SYNC_SOURCE_FAILING_NOTIFY_AFTER_MS || streak.notified_at != null) return;
+  const own = OWN_CONDITION[o.source];
+  if (own !== undefined && hasOpenAppMessage(own)) return;
   insertAppMessage(
     "notification",
     `${SYNC_SOURCE_FAILING_TITLE_PREFIX}${o.label}`,
