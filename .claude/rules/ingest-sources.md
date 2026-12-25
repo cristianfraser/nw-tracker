@@ -682,13 +682,13 @@ paths:
   never passed, so nothing the step resolves ever resolved. The Lider mail's «Inserto Seguros.pdf» must still never be
   fetched: it would stand as a condition every month.
   - The organizer fails only on an error that names no file left in the inbox, or by dying.
-- **A PDF is a name ending in `.pdf` in any case** (`isPdfFileName`, `pdf_files.py`): never `glob("*.pdf")` or a
-  private regex, which skip a `.PDF` silently.
   - **A known document that is no statement is a named template** of `ingest/python/non_statement_templates.json`,
     recognised by its own title lines (each a whole line of the text) and filed under `cfraser/documents/<kind>/`.
     Never add a template that matches «anything else»: a file nobody recognises is marked by a person
     (`npm run mark:not-a-statement`, `cfraser/inbox-not-statements.json`, by its bytes) and then stays in the inbox,
     unreported.
+- **A PDF is a name ending in `.pdf` in any case** (`isPdfFileName`, `pdf_files.py`): never `glob("*.pdf")` or a
+  private regex, which skip a `.PDF` silently.
 - **A cartola of any account is filed**, unless `organize-identifiers.json` lists it as ignored; the file is optional.
   The account it names per product has files without a number, so changing that entry renames what is filed next.
 - **The organizer adds a new Lider card to `lider_filename_last4s`** in `cc-cards.json`, from the mail that brought its
