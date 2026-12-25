@@ -206,7 +206,7 @@ describe("settleOwnTraspasos", () => {
     expect(db.prepare(`SELECT out_movement_id AS o FROM movement_mirror_pair_rejections WHERE in_movement_id = ?`).all(pair.in_movement_id)).toEqual([{ o: kept }]);
   }));
 
-  it("a row a person filed waits; the category «internal transfer» does not hold it", inRollback((a) => {
+  it("a row a person filed waits; the category «internal transfer» does not hold it and does not outlive it", inRollback((a) => {
     cartola(a.corriente, [OUT()]);
     cartola(a.vista, [IN()]);
     const flow = (id: number) => (db.prepare(`SELECT flow_id AS f FROM movements WHERE id = ?`).get(id) as { f: number }).f;
@@ -217,7 +217,8 @@ describe("settleOwnTraspasos", () => {
     db.prepare(
       `INSERT INTO flow_categories (flow_id, account_id, category_id) SELECT ?, ?, id FROM cc_expense_categories WHERE slug = 'checking_internal_transfer'`
     ).run(flow(idsOf(a.corriente)[0]!), a.corriente);
-    expect(settleOwnTraspasos()).toHaveLength(1);
+    const [made] = settleOwnTraspasos();
+    expect(db.prepare(`SELECT 1 FROM flow_categories WHERE flow_id = ?`).get(flow(made!.transfer_movement_id))).toBeUndefined();
   }));
 });
 

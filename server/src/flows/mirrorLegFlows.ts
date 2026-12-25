@@ -21,6 +21,9 @@
  * read single-leg bank rows; the flows table and the checking page show the movement's own note):
  * they are kept on the flow for the undo.
  *
+ * The category «internal transfer» is the exception: it says of a single leg what the transfer now is,
+ * so it is dropped with the leg, and an undo does not bring it back.
+ *
  * Undo: the restored legs have new ids and fresh flows. Each first takes back a flow retired with
  * its own document (`adoptRetiredMovementFlow`: a conversion made before the legs' flows were
  * folded left them retired). Then every restored leg takes the transfer's arrival and event time
@@ -30,6 +33,7 @@
  * the key its line reads when it holds something.
  */
 import type { Database } from "better-sqlite3";
+import { CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG } from "../ccExpenseCategories.js";
 import { db } from "../db.js";
 import { expenseKeyParts, flowIdForKey, mergeFlowInto, movementFlowId } from "./flowIdentity.js";
 import { copyFlowFirstSeen } from "./flowFirstSeen.js";
@@ -157,6 +161,13 @@ function eventTimeOf(flowId: number, dbHandle: Database): string | null {
     ?.occurred_at ?? null;
 }
 
+/** Drops the category that only said «this row is half of an internal transfer». */
+function dropInternalTransferCategory(legFlowId: number, dbHandle: Database): void {
+  dbHandle
+    .prepare(`DELETE FROM flow_categories WHERE flow_id = ? AND category_id IN (SELECT id FROM cc_expense_categories WHERE slug = ?)`)
+    .run(legFlowId, CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG);
+}
+
 /**
  * Folds the legs' flows into the transfer's, before the legs are deleted. The caller has checked
  * {@link mirrorLegFlowsConflict}. The earliest stated event time is the one kept (a flow keeps the
@@ -177,6 +188,7 @@ export function foldMirrorLegFlowsIntoTransfer(
     .sort((x, y) => (x.at == null ? 1 : 0) - (y.at == null ? 1 : 0) || (x.at ?? "").localeCompare(y.at ?? "") || x.i - y.i);
   legs.forEach((leg, n) => {
     if (leg.flow === transferFlow) return;
+    dropInternalTransferCategory(leg.flow, dbHandle);
     // The first leg's rows win over the fresh transfer's (it has none); a second leg's equal row is the same assignment.
     mergeFlowInto(leg.flow, transferFlow, n === 0 ? "from" : "to", dbHandle);
   });
