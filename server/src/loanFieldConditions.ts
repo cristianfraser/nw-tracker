@@ -16,7 +16,7 @@ import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { settleStoredStreak } from "./differenceStreak.js";
 import { currencySmallestCoin } from "./displayUnits.js";
 import { fieldStatementsOfLoan, isPersonsStatement, type FieldStatement, type StatedLoanField } from "./loanFieldStatements.js";
-import { metlifeLoanWithoutCuotaDay } from "./mortgageLenderQuotes.js";
+import { metlifeLoansWithoutCuotaDay } from "./mortgageLenderQuotes.js";
 
 const KEY_PREFIX = "mortgage-field-differs:";
 const NO_CUOTA_DAY_PREFIX = "mortgage-cuota-day-missing:";
@@ -72,14 +72,16 @@ export function settleLoanFieldConditions(): void {
   }
   for (const key of openAppMessageKeys(KEY_PREFIX)) if (!judged.has(key)) resolveAppMessages(key);
 
-  const unread = metlifeLoanWithoutCuotaDay();
-  if (unread != null) {
+  const unread = new Set<string>();
+  for (const loanId of metlifeLoansWithoutCuotaDay()) {
+    const key = `${NO_CUOTA_DAY_PREFIX}${loanId}`;
+    unread.add(key);
     raiseConditionOnce(
-      `${NO_CUOTA_DAY_PREFIX}${unread}`,
-      `Mortgage data missing: ${accountProfile(unread).name}`,
+      key,
+      `Mortgage data missing: ${accountProfile(loanId).name}`,
       `Nobody stated ${MORTGAGE_FIELDS["loan.cuota_day"].label}, which says when the lender posts the next cuota, so its portal is not read on a schedule. ` +
         `Type it under the loan's data on its page.`
     );
   }
-  for (const key of openAppMessageKeys(NO_CUOTA_DAY_PREFIX)) if (key !== `${NO_CUOTA_DAY_PREFIX}${unread}`) resolveAppMessages(key);
+  for (const key of openAppMessageKeys(NO_CUOTA_DAY_PREFIX)) if (!unread.has(key)) resolveAppMessages(key);
 }

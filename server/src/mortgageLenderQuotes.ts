@@ -7,7 +7,7 @@ import { db } from "./db.js";
 import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import type { MetlifeQuoteDays } from "./ingestRunPolicy.js";
-import { loanAccountIdForLenderOptional } from "./loanLenderCredits.js";
+import { loanAccountIdForLenderOptional, loansOfLender } from "./loanLenderCredits.js";
 import { loanTerms } from "./loanTerms.js";
 import { mortgageCuotaWindow } from "./mortgageCuotaDay.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
@@ -69,10 +69,9 @@ export function lastLedgerCuotaDueMonth(ledger: readonly DeptoMortgageSheetRow[]
 /** The lender whose portal the `metlife_read` request reads. */
 export const METLIFE_LENDER = "metlife";
 
-/** The MetLife loan whose quote day nobody stated: its portal is not read until they do (`mortgage-cuota-day-missing:<loan>`). */
-export function metlifeLoanWithoutCuotaDay(): number | null {
-  const loanId = loanAccountIdForLenderOptional(METLIFE_LENDER);
-  return loanId != null && !sourceSwitchedOff(METLIFE_LENDER) && loanTerms(loanId).cuota_day == null ? loanId : null;
+/** The MetLife loans whose quote day nobody stated: the portal is not read until they do (`mortgage-cuota-day-missing:<loan>`). */
+export function metlifeLoansWithoutCuotaDay(): number[] {
+  return sourceSwitchedOff(METLIFE_LENDER) ? [] : loansOfLender(METLIFE_LENDER).filter((id) => loanTerms(id).cuota_day == null);
 }
 
 /**

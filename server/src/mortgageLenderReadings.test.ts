@@ -178,6 +178,12 @@ describe("a lender's readings and a loan created by hand", { timeout: 60_000 }, 
     const legs = () =>
       db.prepare(`SELECT leg, origin, principal_minor, extra_principal_minor, balance_after_minor FROM loan_payments WHERE loan_account_id = ? AND cuota = '3' ORDER BY leg`).raw().all(loan);
     expect(legs()).toEqual(["loan", "property"].map((leg) => [leg, "manual", 400_000, null, 19_700_000]));
+    // What the pages read of the payment follows its split, the rest of it as it was.
+    const parts = () =>
+      db.prepare(`SELECT f.kind, f.amount_minor FROM flow_parts f JOIN movements m ON m.flow_id = f.flow_id JOIN loan_payments p ON p.movement_id = m.id
+                  WHERE p.loan_account_id = ? AND p.cuota = '3' AND p.leg = 'property' ORDER BY f.kind`).raw().all(loan);
+    const others = [["insurance_fire", 40_000], ["insurance_life", 4_000], ["interest", 300_000]];
+    expect(parts()).toEqual([...others, ["principal", 400_000]]);
     // Another sum is a conflict, as on any loan.
     const more = split(100_000, { amortization_pesos: 310_000, interest_pesos: 290_000 });
     expect(send(reading(5, [paid(5), paid(4), more])).details.waiting_for_loan).toContain("cuota 3 principal with extra: lender 410000, ledger 400000");
@@ -188,6 +194,7 @@ describe("a lender's readings and a loan created by hand", { timeout: 60_000 }, 
     expect(send(same).details.paid.map((p) => p.outcome)).toEqual(["matches", "written", "written"]);
     const taken = ["loan", "property"].map((leg) => [leg, "manual", 300_000, 100_000, 19_700_000]);
     expect(legs()).toEqual(taken);
+    expect(parts()).toEqual([["extra_principal", 100_000], ...others, ["principal", 300_000]]);
     // Read again, nothing changes; and the walk, which plans before it writes, takes a split the same way.
     expect(send({ ...same, read_at: "1993-05-13T10:00:00-03:00" }).status).toBe("applied");
     expect(legs()).toEqual(taken);
@@ -215,6 +222,11 @@ describe("a lender's readings and a loan created by hand", { timeout: 60_000 }, 
     setLoanFields(loan, { cuota_day: 5 });
     expect(asked()).toEqual([]);
     expect(metlifeReadInputs().quoteDays).toEqual({ cuota_day: 5 });
+    // A second loan of the same lender is asked for its own.
+    const other = property("1993-03-05", 1500, "Vitest Reading Two");
+    db.prepare(`INSERT INTO loan_lender_credits (loan_account_id, lender, credit_number) VALUES (?, 'metlife', 'VITEST-LR-2')`).run(other);
+    setLoanFields(other, { cuota_day: null });
+    expect(asked()).toEqual([`mortgage-cuota-day-missing:${other}`]);
   });
 
   describe("the whole history", () => {
