@@ -186,16 +186,25 @@ describe("a pair that names someone else", () => {
 });
 
 describe("a line that names the other account", () => {
-  it("pairs a fund deposit, and one across a month end waits", world((w) => {
-    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK), line("1809-02-27", -AMOUNT - 1, TO_OTHER_BANK)]);
+  it("pairs a fund deposit, also across a month end up to five days apart, and a silent second line there still competes", world((w) => {
+    cartola(w.corriente, [
+      line("1809-02-10", -AMOUNT, TO_OTHER_BANK),
+      line("1809-02-24", -AMOUNT - 1, TO_OTHER_BANK),
+      line("1809-02-23", -AMOUNT - 2, TO_OTHER_BANK),
+      line("1809-02-26", -AMOUNT - 3, TO_OTHER_BANK),
+      line("1809-02-27", -AMOUNT - 3, TO_OTHER_BANK),
+    ].sort((a, b) => a.occurred_on.localeCompare(b.occurred_on)));
     row(w.fund, "1809-02-11", AMOUNT, 3.5);
-    row(w.fund, "1809-03-01", AMOUNT + 1, 3.5);
+    for (const n of [1, 2, 3]) row(w.fund, "1809-03-01", AMOUNT + n, 3.5);
     expect(settle().converted).toEqual([]);
     mail("1809-02-10", toFund());
-    mail("1809-02-27", toFund(), AMOUNT + 1, 2);
+    mail("1809-02-24", toFund(), AMOUNT + 1, 2);
+    mail("1809-02-23", toFund(), AMOUNT + 2, 3);
+    mail("1809-02-26", toFund(), AMOUNT + 3, 4);
     settle();
-    expect(transfers(w)).toEqual([{ rule: "named_counterpart", f: w.corriente, t: w.fund, day: "1809-02-10" }]);
-    expect(offered(w).map((c) => c.month_straddle)).toEqual([true]);
+    // 24 February to 1 March is five days, 23 February six.
+    expect(transfers(w)).toEqual(["1809-02-10", "1809-02-24"].map((day) => ({ rule: "named_counterpart", f: w.corriente, t: w.fund, day })));
+    expect(offered(w).map((c) => [c.out.amount, c.month_straddle])).toEqual([[-AMOUNT - 3, true]]);
   }));
 
   it("pairs a fund withdrawal by the RUT the arriving line prints", world((w) => {

@@ -1,8 +1,9 @@
 /**
  * The pairs a bank line proves by naming the other account (`mirrorCounterparts.ts`): an outflow and an
- * inflow of one amount, inside the pairing window and one month, where the line of a checking account names
- * the account of the other side and nothing else in the ledger could be either side. A pair across a month
- * end is a person's to make: the transfer takes the departure's day, which moves the arrival's month. A row that
+ * inflow of one amount, inside the pairing window (`MIRROR_PAIR_MAX_DAY_GAP`), where the line of a checking
+ * account names the account of the other side and nothing else in the ledger could be either side. With a fund
+ * or a broker the window may cross a month end; between two of the owner's bank accounts such a pair is a person's
+ * to make: the transfer takes the departure's day, which moves the arrival's month. A row that
  * names someone else is no competitor; **a row that says nothing is one**, because a mail is paired by
  * amount and day and may sit on the wrong line of two.
  *
@@ -160,7 +161,7 @@ export function judgeNamedCounterpartPairs(): NamedCounterpartVerdict {
   const proved = (out: Leg, inn: Leg) =>
     (isChecking(out) || isChecking(inn)) &&
     !reader.sameBank(out.account_id, inn.account_id) &&
-    out.occurred_on.slice(0, 7) === inn.occurred_on.slice(0, 7) &&
+    (out.occurred_on.slice(0, 7) === inn.occurred_on.slice(0, 7) || reader.atInstitution(out.account_id) || reader.atInstitution(inn.account_id)) &&
     reader.verdict(counterpartLeg(out, "out"), counterpartLeg(inn, "in")) === "names";
   const free = (l: Leg) => l.transfer != null || (settled(l) && recordsLost(l.id).length === 0 && !namedByRefusal(l.id));
   /** Rows no one can tell apart. What a person filed on a transfer already made does not take it apart. */

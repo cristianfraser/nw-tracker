@@ -210,8 +210,9 @@ paths:
 - **A pair converts by itself (`automaticMirrorSettle.ts`) only when the bank prints both sides as the client's own
   traspaso, when a person linked the two, or when a line or its mail names the other account and nothing else fits**,
   never as a "high" one: amount and day alone also paired rows a person then refused. A line that says nothing still
-  competes, since a mail may sit on the wrong line. Before widening a class, `scripts/benchmark-mirror-pairs.ts` must
-  end with zero wrong.
+  competes, since a mail may sit on the wrong line. Across a month end only a fund's or a broker's pair does it, inside
+  the matcher's five days; between bank accounts that waits for a person. Before widening a class,
+  `scripts/benchmark-mirror-pairs.ts` must end with zero wrong.
 - **A pair made because a line names the account is judged again on every settle** and withdrawn, unrefused, when a
   later row fits it too: otherwise the result depends on which document came first.
 - **Undoing an automatic pair rejects it**, and a rejection moves with a row another folds into: lost, the next import

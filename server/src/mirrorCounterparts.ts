@@ -62,6 +62,8 @@ export type CounterpartReader = {
   verdict: (out: CounterpartLeg, inn: CounterpartLeg) => CounterpartVerdict;
   /** What a line says of its other end, as text that is equal for lines that say the same. */
   statedBy: (leg: CounterpartLeg) => string;
+  /** Whether a broker or another institution known by its RUT holds the account, rather than a bank by its number. */
+  atInstitution: (accountId: number) => boolean;
   /** Whether one bank holds both accounts. */
   sameBank: (a: number, b: number) => boolean;
 };
@@ -151,6 +153,7 @@ export function counterpartReader(kindSlugFor: (accountId: number) => string | n
   };
 
   return {
+    atInstitution: (accountId) => atInstitution.has(accountId),
     sameBank,
     statedBy: (leg) => JSON.stringify(partyOf(leg)),
     verdict: (out, inn) => {
