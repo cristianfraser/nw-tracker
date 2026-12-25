@@ -16,23 +16,52 @@ async function findPasswordField(page: Page): Promise<Frame | null> {
   return null;
 }
 
-/**
- * Clicks on the button that opens the form, and how long each has to open it: long, because a click behind
- * a form still being drawn is refused by the browser.
- */
-const OPEN_CLICKS = 3;
+/** How long the page has to start listening to the button, and a click to open the form. */
+const READY_MS = 20_000;
 const FORM_OPEN_MS = 20_000;
+const OPEN_CLICKS = 3;
+/** A click again, which a form drawn late over the button would hold back. */
+const CLICK_AGAIN_MS = 5_000;
 
 /**
- * Click the button until the form is there, in this page or one it opened. The server draws the button
- * before the page's script listens to it, and a click in between is lost without a trace (the first
- * sign-in on a new browser profile, whose scripts are not cached, 2026-12-25): the form opening is the only
- * sign that the page was ready. Only this button is ever clicked twice; the form is submitted once.
+ * Wait until the page listens to the button. The server draws it, and React takes it over once its scripts
+ * have run, marking the element with its handlers (`__reactProps$…`); a plain link needs no script. In
+ * `waitForFunction`, which sees the page's own marks under both drivers (`wait.ts`).
+ */
+async function openerIsReady(page: Page): Promise<boolean> {
+  return page
+    .waitForFunction(
+      (name) =>
+        [...document.querySelectorAll<HTMLElement>("a, button, [role=button], [role=link]")].some(
+          (el) =>
+            new RegExp(name, "i").test(el.innerText || el.getAttribute("aria-label") || "") &&
+            (el.hasAttribute("href") || Object.keys(el).some((k) => k.startsWith("__reactProps$"))),
+        ),
+      LOGIN_LINK.source,
+      { timeout: READY_MS },
+    )
+    .then(
+      () => true,
+      (err: unknown) => {
+        if (err instanceof Error && err.name === "TimeoutError") return false;
+        throw err;
+      },
+    );
+}
+
+/**
+ * Open the form, in this page or one it opened. A click before the page listens is lost without a trace (the
+ * first sign-in on a new browser profile, whose scripts are not cached, 2026-12-25), so the click waits
+ * for the page, and is made again if no form came of it. Only this button is ever clicked twice; the
+ * form is submitted once.
  */
 async function openSignInForm(page: Page, link: Locator): Promise<{ page: Page; frame: Frame } | null> {
-  for (let click = 1; click <= OPEN_CLICKS && (await link.count()); click++) {
+  if (!(await link.count())) return null;
+  if (!(await openerIsReady(page))) log(`the page shows no sign of listening to its sign-in button after ${READY_MS / 1000} s — clicking all the same`);
+  for (let click = 1; click <= OPEN_CLICKS; click++) {
     log(`opening the sign-in form via «${(await link.innerText()).trim().slice(0, 40)}»${click > 1 ? ` (click ${click}: the one before opened nothing)` : ""}`);
-    await link.click();
+    if (click === 1) await link.click();
+    else await link.click({ timeout: CLICK_AGAIN_MS }).catch((err: Error) => log(`the button did not take click ${click}: ${err.message.split("\n")[0]}`));
     for (let waited = 0; waited < FORM_OPEN_MS; waited += 500) {
       await page.waitForTimeout(500);
       for (const p of page.context().pages()) {
