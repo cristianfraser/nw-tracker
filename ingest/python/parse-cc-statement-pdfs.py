@@ -2090,7 +2090,7 @@ def _append_wide_precio_installment_row(
 
 def parse_tail_installment_suffix(suffix: str) -> Optional[Dict[str, Any]]:
     """
-    After the interest rate, e.g. 'N/CUOTAS PRECIO $4.75956/12APPLE.COM CL APPLE'.
+    After the interest rate, e.g. 'N/CUOTAS PRECIO $4.75906/12APPLE.COM CL APPLE'.
     """
     suf = suffix.strip()
     m = re.search(r"(\d{1,2})/(\d{1,2})([A-Za-z0-9*].*)$", suf)
