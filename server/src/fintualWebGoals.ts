@@ -9,6 +9,7 @@
  *
  * With neither, `FintualSignInNeededError` (`fintualSignInCondition.ts`).
  */
+import { FintualSignInNeededError } from "nw-tracker-contracts/fintualSession";
 import { fetchFintualGqlDocument, fetchGoalsWithSavedToken, type FintualGoalRow } from "./fintualApiLib.js";
 
 export type FintualGoalsRead = {
@@ -62,7 +63,11 @@ function idOf(entry: Record<string, unknown>, field: string, what: string): stri
 export function decodeFintualWebGoals(data: unknown): FintualGoalsRead {
   const root = record(data, "the answer");
   // The site's own test of who asks: null is a visitor, whose empty lists would read as «no goals».
-  if (root.me == null) throw bad("answered as a visitor, not as the person signed in");
+  if (root.me == null) {
+    throw new FintualSignInNeededError(
+      "Fintual answered the goals' read as a visitor's: the session kept has ended (a FINTUAL_COOKIE line in the root .env is read before the one a sign-in keeps: delete it)"
+    );
+  }
   const nameOf = (entry: Record<string, unknown>, what: string): string => {
     if (typeof entry.name !== "string") throw bad(`an entry of ${what} has no name`);
     return entry.name;

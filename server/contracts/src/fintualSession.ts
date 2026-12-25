@@ -45,6 +45,8 @@ export class FintualSignInNeededError extends Error {
 /** A stored session as a `Cookie` header: `name=value` pairs as they are, a bare value under the old cookie's name. */
 export function fintualCookieHeader(stored: string): string {
   const text = stored.trim().replace(/^["']|["']$/g, "");
+  // Refused here: `fetch` repeats a header value it cannot send in its error.
+  if (/[\u0000-\u001f\u007f]/.test(text)) throw new Error("The Fintual session kept here has a line break or another control character: it cannot be sent");
   return text === "" || text.includes("=") ? text : `${LEGACY_COOKIE}=${text}`;
 }
 

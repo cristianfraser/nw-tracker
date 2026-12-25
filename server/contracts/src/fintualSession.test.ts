@@ -158,5 +158,7 @@ describe("the session's cookies", () => {
   it("are read as a header in either form a person pasted", () => {
     expect(fintualCookieHeader('"a=1; b=2"')).toBe("a=1; b=2");
     expect(fintualCookieHeader("value")).toBe("_fintual_session_cookie=value");
+    // Refused without repeating the value.
+    expect(() => fintualCookieHeader("a=secret\nb=2")).toThrow(/^(?!.*secret).*control character/);
   });
 });
