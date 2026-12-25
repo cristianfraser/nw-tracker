@@ -300,8 +300,10 @@ export async function buildMortgageGroupGlance(slug: string, unit: TsUnit): Prom
   if (nextOnes.length > 0) {
     const cuotas = nextOnes.map((x) => ({ glance: x.glance, own: x.glance.mortgage.payments.next! }));
     const dates = cuotas.map((c) => c.own.date).sort();
-    // What is due at least and at most; one loan with none leaves the sum unknown, never partial.
+    // What is due at least and at most; a loan still owed with none (its type or day not stated) leaves the sum unknown, never partial.
+    const unknown = withLedger.some((x) => x.glance.mortgage.payments.next == null && x.glance.mortgage.balance.left_loan > 0);
     const total = (what: string, pick: (n: DeptoNextCuotaDto) => number | null): number | null => {
+      if (unknown) return null;
       let out = 0;
       for (const { glance, own } of cuotas) {
         const pay = own.agreed?.pay ?? pick(own);

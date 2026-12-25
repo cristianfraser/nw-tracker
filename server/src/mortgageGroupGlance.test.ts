@@ -195,6 +195,20 @@ describe("mortgage group glance", () => {
     }
   });
 
+  it("a loan with no payment type leaves the group's next sum unknown", async () => {
+    if (skip) return;
+    setLoanFields(loans[1]!, { payment_type: null });
+    try {
+      const g = (await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))!;
+      expect(g.loans[1]!.next).toBeNull();
+      expect(g.next!.min).toBeNull();
+      expect(g.next!.max).toBeNull();
+      expect(g.total?.next_min).toBeNull();
+    } finally {
+      setLoanFields(loans[1]!, { payment_type: "variable" });
+    }
+  });
+
   it("is only the mortgage group's", async () => {
     expect(await buildMortgageGroupGlance("liabilities", "clp")).toBeNull();
   });
