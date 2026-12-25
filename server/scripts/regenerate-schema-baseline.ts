@@ -84,6 +84,8 @@ const OWNER_ROWS: Readonly<Record<string, string>> = {
   vendor_catalog: "source = 'seed'",
   // The merchants of that catalog. The `system` parties stay: the flow triggers look them up by name.
   outside_parties: "source = 'vendor_catalog'",
+  // The rate of the owner's own loan: each loan states its own (`loanTerms.ts`).
+  benchmarks: "slug = 'mortgage'",
 };
 
 const db = new Database(dbPath, { readonly: true });

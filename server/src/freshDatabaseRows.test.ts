@@ -45,7 +45,8 @@ describe("a new database", () => {
       expect.arrayContaining(["unclassified", "bills", "no_cuenta", "deposits", "checking_internal_transfer"])
     );
     expect(column(`SELECT id FROM markets`)).toEqual(expect.arrayContaining(["nyse", "santiago"]));
-    expect(column(`SELECT slug FROM benchmarks`)).toEqual(expect.arrayContaining(["mortgage", "spy", "uf"]));
+    expect(column(`SELECT slug FROM benchmarks`)).toEqual(expect.arrayContaining(["spy", "uf"]));
+    expect(column(`SELECT slug FROM benchmarks`)).not.toContain("mortgage");
     expect(column(`SELECT DISTINCT calendar FROM holidays ORDER BY calendar`)).toEqual(["chile", "nyse"]);
   });
 });
