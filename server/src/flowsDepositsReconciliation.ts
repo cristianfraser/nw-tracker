@@ -506,7 +506,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
     });
   }
 
-  // Internal net-worth ↔ net-worth transfers (e.g. caca daca → Reserva2 between Fintual goals) never
+  // Internal net-worth ↔ net-worth transfers (e.g. one Fintual goal → another) never
   // cross the checking boundary, so neither leg has a checking counterpart. Pair a still-unlinked
   // deposit with a still-unlinked redemption of the same amount in a different account within a few
   // days and mark both `resolved_internal_transfer` — they net out and are out of reconciliation scope.

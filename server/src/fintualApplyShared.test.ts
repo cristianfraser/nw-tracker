@@ -14,8 +14,8 @@ describe("fintualMappedGoalsApiSignature", () => {
     const resolutions: FintualGoalNavResolution[] = [
       {
         row: {
-          id: "2859",
-          name: "caca daca",
+          id: "9000002",
+          name: "Meta Viajes",
           navClp: 10_400_000,
           matchedNotes: "import:fintual|cert|key=risky_norris",
         },
@@ -30,20 +30,20 @@ describe("fintualMappedGoalsApiSignature", () => {
         closureLagsPublish: false,
       },
     ];
-    expect(fintualMappedGoalsApiSignature(resolutions)).toBe("2859:10000000");
+    expect(fintualMappedGoalsApiSignature(resolutions)).toBe("9000002:10000000");
   });
 });
 
 describe("collectFintualGoalValuationChanges v2", () => {
   it("logs valor cuota and goals API separately", () => {
-    // Own v2 fixture: goal 2859 resolves to the risky_norris cert-v2 account; a prior
+    // Own v2 fixture: goal 9000002 resolves to the risky_norris cert-v2 account; a prior
     // fund_unit_daily bar (4100 ≠ resolution 4136.9078) forces the "valor cuota" change.
     const group = db.prepare(`SELECT id FROM asset_groups ORDER BY id LIMIT 1`).get() as {
       id: number;
     };
     const accountId = Number(
       db
-        .prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, 'caca daca', ?, ?)`)
+        .prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, 'Meta Viajes', ?, ?)`)
         .run(group.id, "import:fintual|cert|key=risky_norris", "import:fintual|cert|key=risky_norris").lastInsertRowid
     );
     db.prepare(
@@ -56,8 +56,8 @@ describe("collectFintualGoalValuationChanges v2", () => {
       asOfDate: "2026-06-24",
       goals: [
         {
-          id: "2859",
-          name: "caca daca",
+          id: "9000002",
+          name: "Meta Viajes",
           navClp: 10_400_000,
           matchedNotes: "import:fintual|cert|key=risky_norris",
         },
@@ -109,7 +109,7 @@ describe("syncFintualFundUnitsFromResolutions", () => {
     try {
       const resolutions: FintualGoalNavResolution[] = [
         {
-          row: { id: "2859", name: "caca daca", navClp: 12_000, matchedNotes: notes },
+          row: { id: "9000002", name: "Meta Viajes", navClp: 12_000, matchedNotes: notes },
           goalsApiNavClp: 12_000, // a retiro in transit: nav ≠ shares, no price for this poll
           sharesValuationClp: null,
           appliedNavClp: 12_000,
@@ -148,7 +148,7 @@ describe("syncFintualFundUnitsFromResolutions", () => {
     try {
       const resolutions: FintualGoalNavResolution[] = [
         {
-          row: { id: "2859", name: "caca daca", navClp: 12_000, matchedNotes: notes },
+          row: { id: "9000002", name: "Meta Viajes", navClp: 12_000, matchedNotes: notes },
           goalsApiNavClp: 12_000,
           sharesValuationClp: 12_000,
           appliedNavClp: 12_000,

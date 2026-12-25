@@ -254,7 +254,7 @@ describe("breakdownForNavChild cash_savings", () => {
       }),
       {
         ...dash,
-        accounts: [dashRow(1, 2_000_000, "cash_eqs__fondo_reserva", "Reserva2")],
+        accounts: [dashRow(1, 2_000_000, "cash_eqs__fondo_reserva", "Meta Reserva")],
         card_metrics_by_slug: {},
       }
     );

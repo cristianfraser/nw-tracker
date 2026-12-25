@@ -100,7 +100,7 @@ describe("payrollWorkEarningsLinking", () => {
     db.prepare(`DELETE FROM movements WHERE id = ?`).run(movementId);
   });
 
-  it("links Dealsyte vista transfer via employer token with tolerance", () => {
+  it("links a vista transfer via employer token with tolerance", () => {
     const candidates = [
       asCandidate(201, "2019-07-01", 2_100_000, {
         description: "Transf. DEMOTECH CH",
@@ -116,6 +116,14 @@ describe("payrollWorkEarningsLinking", () => {
       new Set()
     );
     expect(result).toEqual({ kind: "linked", movement_id: 201 });
+  });
+
+  it("a salary the bank prints under another name links by the bank's own word for it, and without it only by the exact amount", () => {
+    const paid = (description: string, amount: number) =>
+      findPayrollAutoLinkMovement(2_100_000, "2019-06", "DEMOTECH CHILE SPA", [asCandidate(202, "2019-06-28", amount, { description })], new Set());
+    expect(paid("0001234567 REMUNERACION OTRAMARCA", 2_100_020)).toEqual({ kind: "linked", movement_id: 202 });
+    expect(paid("Transf. OTRAMARCA", 2_100_000)).toEqual({ kind: "linked", movement_id: 202 });
+    expect(paid("Transf. OTRAMARCA", 2_100_020)).toEqual({ kind: "unmatched" });
   });
 
   it("prefers deposit in month after period_month over same-month candidate", () => {

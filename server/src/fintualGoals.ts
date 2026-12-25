@@ -7,7 +7,7 @@
  *
  * A goal is declared by `declareFintualGoal` (`fintualGoalDeclare.ts`), which writes its row and
  * creates its account under `import:fintual|goal=<goal id>`; the goals that predate the table keep
- * their `import:fintual|cert|key=…` keys (migration 484 moved them in).
+ * their `import:fintual|cert|key=…` keys (migration 484 wrote their rows).
  */
 import { db } from "./db.js";
 import { dbStateMemo } from "./dbStateMemo.js";

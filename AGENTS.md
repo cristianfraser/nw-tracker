@@ -195,8 +195,9 @@ found with `grep -rn` in `.claude/rules/`.
   deletes the children.
 - **SQLite fires a table's triggers newest first and the change log depends on the order**: re-create them through
   `tableTriggerReinstall.ts`, the flow trigger through `movementFlowTrigger.ts`. These have no builder, so copy their
-  text from the baseline: `card_to_card_payments_ad`, `account_roles_identity_ai` / `_au`,
-  `account_roles_property_identity_ai` / `_au`, `flow_links_counterpart_movement_ad`, `flow_movements_evidence_au`.
+  text from a freshly built database, not the baseline (520 changed the identity pair since):
+  `card_to_card_payments_ad`, `account_roles_identity_ai` / `_au`, `account_roles_property_identity_ai` / `_au`,
+  `flow_links_counterpart_movement_ad`, `flow_movements_evidence_au`.
 - `assetGroupSeed.ts` pins the id of a generated row: run the generator again in the same commit as a change to it.
 - **A tsx script that imports `db.ts` applies pending migrations to whatever database it opens.** Check for untracked
   migrations first.

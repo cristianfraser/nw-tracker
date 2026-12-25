@@ -325,7 +325,7 @@ describe("fintualEmailImport", () => {
     if (!group) return;
     db.prepare(
       `INSERT INTO accounts (asset_group_id, name, exclude_from_group_totals, created_at, import_key)
-       VALUES (?, 'vitest Reserva2', 0, datetime('now'), 'import:fintual|cert|key=vitest-reserva2')`
+       VALUES (?, 'vitest Reserva Dos', 0, datetime('now'), 'import:fintual|cert|key=vitest-reserva2')`
     ).run(group.id);
     createdAccounts.push((db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id);
     db.prepare(
@@ -336,7 +336,7 @@ describe("fintualEmailImport", () => {
 
     // A multi-fund goal prints one count per fund — ingest then sends no cuota count at all.
     const planned = planFintualEmailBatch([
-      retiroPaid({ goal: "vitest Reserva2", amount_clp: 2000000, units: null, at: "2026-08-07T19:56:08Z" }),
+      retiroPaid({ goal: "vitest Reserva Dos", amount_clp: 2000000, units: null, at: "2026-08-07T19:56:08Z" }),
     ]);
     expect(planned[0]!.requires_manual).toMatch(/cuota/);
     expect(planned[0]!.promote_movement_id).toBeUndefined();

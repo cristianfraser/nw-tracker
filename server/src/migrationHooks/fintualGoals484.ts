@@ -25,27 +25,52 @@ END`,
 const COLUMNS = ["goal_id", "import_key", "name", "category_slug", "apv_leaf_slug", "name_words", "series_key", "public_serie", "fund_name", "rn_proxy", "apv", "display_order"];
 
 /**
- * The goals the constant held until this migration, in its order: a row is written only where the
- * goal's account exists, so an install that never had them starts with none. The test database's
- * goals are these too (`test/fintualGoalFixtures.ts`).
+ * What the four import keys the constant used held, in its order: the leaf kind, the APV leaf, and
+ * the fund and public serie at Fintual. Whose goals they were is not here: each goal's id and name are
+ * read from the database ({@link goalOnFile}).
  */
-export const FINTUAL_GOALS_BEFORE_484: readonly (readonly [string, string, string, string, string | null, string, string, number, string, 0 | 1, 0 | 1])[] = [
-  ["1164983", "import:fintual|cert|key=reserva2", "Reserva2", "fondo_reserva", null, "reserva", "fintual_cert_reserva2", 1, "Very Conservative Streep", 0, 0],
-  ["2859", "import:fintual|cert|key=risky_norris", "caca daca", "fintual_risky_norris", null, "caca daca", "fintual_cert_risky_norris", 6, "Risky Norris", 1, 0],
-  ["16749", "import:fintual|cert|key=apv_a", "mega caca", "apv_a", "retirement_apv_a__apv", "mega caca", "fintual_cert_apv_a", 7, "Risky Norris", 1, 1],
-  ["78515", "import:fintual|cert|key=apv_b", "mega cbcb", "apv_b", "retirement_apv_b__apv", "mega cbcb", "fintual_cert_apv_b", 7, "Risky Norris", 1, 1],
+const LEGACY_GOAL_KEYS: readonly {
+  slug: string;
+  categorySlug: string;
+  apvLeafSlug: string | null;
+  publicSerie: number;
+  fundName: string;
+  rnProxy: 0 | 1;
+  apv: 0 | 1;
+}[] = [
+  { slug: "reserva2", categorySlug: "fondo_reserva", apvLeafSlug: null, publicSerie: 1, fundName: "Very Conservative Streep", rnProxy: 0, apv: 0 },
+  { slug: "risky_norris", categorySlug: "fintual_risky_norris", apvLeafSlug: null, publicSerie: 6, fundName: "Risky Norris", rnProxy: 1, apv: 0 },
+  { slug: "apv_a", categorySlug: "apv_a", apvLeafSlug: "retirement_apv_a__apv", publicSerie: 7, fundName: "Risky Norris", rnProxy: 1, apv: 1 },
+  { slug: "apv_b", categorySlug: "apv_b", apvLeafSlug: "retirement_apv_b__apv", publicSerie: 7, fundName: "Risky Norris", rnProxy: 1, apv: 1 },
 ];
 
-/** Migration 484: the write-log triggers of `fintual_goals`, the keyed identity triggers, and the constant's goals as rows. */
+/** A name as the certificado's names are compared with it, as `foldFintualGoalName` had it. */
+const foldName = (name: string): string => name.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").split(/\s+/).filter(Boolean).join(" ");
+
+/** The goal of the account under `importKey`: its id is the account's `fintual_goal` role, its name the account's. Null without the account. */
+function goalOnFile(dbi: DatabaseType, importKey: string): { goalId: string; name: string } | null {
+  const account = dbi.prepare(`SELECT id, name FROM accounts WHERE import_key = ?`).get(importKey) as { id: number; name: string } | undefined;
+  if (!account) return null;
+  const roles = dbi.prepare(`SELECT param FROM account_roles WHERE account_id = ? AND role = 'fintual_goal'`).all(account.id) as { param: string }[];
+  const goalId = roles[0]?.param;
+  if (roles.length !== 1 || !goalId) {
+    throw new Error(`migration 484: account ${account.id} (${importKey}) has ${roles.length} fintual_goal role(s), not the one that says its goal id`);
+  }
+  return { goalId, name: account.name };
+}
+
+/** Migration 484: the write-log triggers of `fintual_goals`, the keyed identity triggers, and a row for each goal whose account predates the table. */
 export function runFintualGoals484(dbi: DatabaseType): void {
   for (const sql of writeLogTriggerSql("fintual_goals", COLUMNS, null)) dbi.exec(sql);
   for (const sql of FINTUAL_GOAL_IDENTITY_TRIGGERS) dbi.exec(sql);
-  const held = dbi.prepare(`SELECT 1 FROM accounts WHERE import_key = ?`);
   const insert = dbi.prepare(
-    `INSERT OR IGNORE INTO fintual_goals (goal_id, import_key, name, category_slug, apv_leaf_slug, name_words, series_key, public_serie, fund_name, rn_proxy, apv, display_order)
+    `INSERT INTO fintual_goals (goal_id, import_key, name, category_slug, apv_leaf_slug, name_words, series_key, public_serie, fund_name, rn_proxy, apv, display_order)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
-  FINTUAL_GOALS_BEFORE_484.forEach((g, order) => {
-    if (held.get(g[1]) !== undefined) insert.run(...g, order);
+  LEGACY_GOAL_KEYS.forEach((k, order) => {
+    const importKey = `import:fintual|cert|key=${k.slug}`;
+    const goal = goalOnFile(dbi, importKey);
+    if (!goal) return;
+    insert.run(goal.goalId, importKey, goal.name, k.categorySlug, k.apvLeafSlug, foldName(goal.name), `fintual_cert_${k.slug}`, k.publicSerie, k.fundName, k.rnProxy, k.apv, order);
   });
 }

@@ -21,6 +21,7 @@ import { runUnemploymentFundStatements502 } from "./migrationHooks/unemploymentF
 import { runUnemploymentFundProvisionalFees469 } from "./migrationHooks/unemploymentFundProvisionalFees469.js";
 import { installChartReferenceLineTriggers } from "./migrationHooks/chartReferenceLineTriggers.js";
 import { reinstallMovementFlowInsertTrigger } from "./migrationHooks/movementFlowTrigger.js";
+import { runFintualGoalRoles520 } from "./migrationHooks/fintualGoalRoles520.js";
 import { runFintualGoals484 } from "./migrationHooks/fintualGoals484.js";
 import { runPositionOpeningHoldings486 } from "./migrationHooks/positionOpeningHoldings486.js";
 import { runAutomaticMirrorPairs501 } from "./migrationHooks/automaticMirrorPairs501.js";
@@ -192,6 +193,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "511_bank_interest_statement.sql": runBankInterestStatement511,
   "512_mortgage_receipt_charges.sql": runMortgageReceiptCharges512,
   "513_pension_opening_movements.sql": runPensionOpeningMovements513,
+  "520_fintual_goal_roles_from_rows.sql": runFintualGoalRoles520,
 };
 
 /**
