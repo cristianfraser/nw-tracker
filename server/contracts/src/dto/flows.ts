@@ -1385,7 +1385,7 @@ export interface RealEstateBillSlot {
   /** First month the payment covers (`bill_month` when it covers one). */
   covers_from: string;
   /** A mortgage cuota as paid: amortización, extra amortization and carrying (interés + seguros). */
-  mortgage_parts: { amortization: number; extra_amortization: number; carrying: number } | null;
+  mortgage_parts: { amortization: number; /** Null in a fixed payment, which has none. */ extra_amortization: number | null; carrying: number } | null;
   can_link: boolean;
 }
 

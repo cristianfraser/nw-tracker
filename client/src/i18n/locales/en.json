@@ -3039,6 +3039,7 @@
       "billMonthEditAction": "Edit billed month",
       "paidOnHint": "paid {{date}}",
       "mortgagePartsHint": "amortization {{amortization}} · extra {{extra}} · interest and insurance {{carrying}}",
+      "mortgagePartsHintFixed": "amortization {{amortization}} · interest and insurance {{carrying}}",
       "coversHint": "covers {{from}} – {{to}}",
       "monthsCoveredLabel": "Months covered"
     },

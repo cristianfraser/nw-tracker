@@ -242,13 +242,17 @@ function RealEstateBillRow({
   }
   if (paid) notes.push({ key: "paid", text: t("expenses.realEstate.paidOnHint", { date: paid }) });
   if (slot.mortgage_parts) {
+    const { extra_amortization } = slot.mortgage_parts;
+    const parts = {
+      amortization: formatMoney({ value: slot.mortgage_parts.amortization, currency: slot.currency }),
+      carrying: formatMoney({ value: slot.mortgage_parts.carrying, currency: slot.currency }),
+    };
     notes.push({
       key: "mortgage",
-      text: t("expenses.realEstate.mortgagePartsHint", {
-        amortization: formatMoney({ value: slot.mortgage_parts.amortization, currency: slot.currency }),
-        extra: formatMoney({ value: slot.mortgage_parts.extra_amortization, currency: slot.currency }),
-        carrying: formatMoney({ value: slot.mortgage_parts.carrying, currency: slot.currency }),
-      }),
+      text:
+        extra_amortization == null
+          ? t("expenses.realEstate.mortgagePartsHintFixed", parts)
+          : t("expenses.realEstate.mortgagePartsHint", { ...parts, extra: formatMoney({ value: extra_amortization, currency: slot.currency }) }),
     });
   }
   if (slot.link && slot.expected_amount > 0 && slot.link.amount !== slot.expected_amount) {

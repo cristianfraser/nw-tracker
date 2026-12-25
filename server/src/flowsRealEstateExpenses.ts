@@ -76,9 +76,9 @@ export type RealEstateBillSlot = {
   covers_from: string;
   /**
    * A mortgage cuota as paid, split: the scheduled amortización, the extra amortization paid above
-   * the minimum (none in a fixed payment), and carrying = interés + fire and mortgage-life insurance. Null on every other bill.
+   * the minimum (null in a fixed payment, which has none), and carrying = interés + fire and mortgage-life insurance. Null on every other bill.
    */
-  mortgage_parts: { amortization: number; extra_amortization: number; carrying: number } | null;
+  mortgage_parts: { amortization: number; extra_amortization: number | null; carrying: number } | null;
   can_link: boolean;
 };
 
@@ -342,9 +342,10 @@ function placesInDateOrder(places: readonly RealEstatePlaceRow[]): RealEstatePla
 export function chartPartsOf(slot: RealEstateBillSlot): { kind: RealEstateChartSeriesDto["kind"]; amount: number }[] {
   if (slot.kind === "mortgage") {
     if (!slot.mortgage_parts) throw new Error(`real-estate chart: mortgage cuota ${slot.spent_on} has no parts`);
+    const extra = slot.mortgage_parts.extra_amortization;
     return [
       { kind: "mortgage_amortization", amount: slot.mortgage_parts.amortization },
-      { kind: "mortgage_extra_amortization", amount: slot.mortgage_parts.extra_amortization },
+      ...(extra == null ? [] : [{ kind: "mortgage_extra_amortization" as const, amount: extra }]),
       { kind: "mortgage_carrying", amount: slot.mortgage_parts.carrying },
     ];
   }
@@ -628,14 +629,14 @@ function mortgageLedgerSlots(places: readonly RealEstatePlaceRow[]): RealEstateB
         occurred_on: r.occurred_on,
         cuota: r.cuota,
         amortization_clp: pesos((parts.principal ?? 0) + (fixed ? (parts.extra_principal ?? 0) : 0)),
-        extra_amortization_clp: fixed ? 0 : pesos(parts.extra_principal ?? 0),
+        extra_amortization_clp: fixed ? null : pesos(parts.extra_principal ?? 0),
         carrying_clp: pesos((parts.interest ?? 0) + (parts.insurance_fire ?? 0) + (parts.insurance_life ?? 0)),
       };
-    }).filter((r) => r.amortization_clp + r.extra_amortization_clp + r.carrying_clp > 0);
+    }).filter((r) => r.amortization_clp + (r.extra_amortization_clp ?? 0) + r.carrying_clp > 0);
     const billMonths = mortgageCuotaBillMonths(rows);
     rows.forEach((r, i) => {
       const amortization = Math.round(r.amortization_clp);
-      const extra = Math.round(r.extra_amortization_clp);
+      const extra = r.extra_amortization_clp == null ? null : Math.round(r.extra_amortization_clp);
       const carrying = Math.round(r.carrying_clp);
       slots.push({
         expense_entry_id: null,
@@ -643,11 +644,11 @@ function mortgageLedgerSlots(places: readonly RealEstatePlaceRow[]): RealEstateB
         bill_month: billMonths[i]!,
         spent_on: r.occurred_on,
         kind: "mortgage",
-        expected_amount: amortization + extra + carrying,
+        expected_amount: amortization + (extra ?? 0) + carrying,
         currency: PLACE_BILL_CURRENCY,
         link: null,
         broken_link: null,
-        display_amount: amortization + extra + carrying,
+        display_amount: amortization + (extra ?? 0) + carrying,
         note: null,
         kwh: null,
         m3: null,

@@ -8806,6 +8806,10 @@
         "en": "amortization {{amortization}} · extra {{extra}} · interest and insurance {{carrying}}",
         "es": "amortización {{amortization}} · extra {{extra}} · interés y seguros {{carrying}}"
       },
+      "mortgagePartsHintFixed": {
+        "en": "amortization {{amortization}} · interest and insurance {{carrying}}",
+        "es": "amortización {{amortization}} · interés y seguros {{carrying}}"
+      },
       "coversHint": {
         "en": "covers {{from}} – {{to}}",
         "es": "cubre {{from}} – {{to}}"
