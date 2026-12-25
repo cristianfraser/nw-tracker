@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BankAccountMovementsPayload, BankAccountStatementsPayload } from "nw-tracker-contracts";
+import { openAppMessageKeys } from "./appMessages.js";
 import { applyFetchedBankAccountMovements } from "./bankAccountMovementsApply.js";
 import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
 import { recordBankListingRead } from "./bankDataCoverage.js";
@@ -123,12 +124,11 @@ describe("a retiro the bank received in parts", () => {
     });
   });
 
-  it("two groups that add up, or one group for two retiros, are a person's: nothing moves and the check fails", () => {
+  it("two groups that add up, or one group for two retiros, are a person's: nothing moves and the check says why", () => {
     const heldBack = (why: string) => {
       covered();
       const before = pesosAtBank();
       const check = runIngestTask("synthetic_retiros_check", { dry_run: true, recheck: false });
-      expect(check.ok).toBe(false);
       expect(check.report.join("\n")).toContain(why);
       expect(settleSplitRetiros()).toEqual([]);
       expect(pesosAtBank()).toBe(before);
@@ -146,13 +146,42 @@ describe("a retiro the bank received in parts", () => {
     });
   });
 
-  it("the check names a retiro no document lists", () => {
+  it("a group another retiro may own is a person's while that one is not due yet", () => {
+    onLedger(() => {
+      send(retiro("2097-03-12"), { ...retiro("2097-03-15"), units: "50.1234" });
+      PARTS.forEach((p) => credit(p, "2097-03-16"));
+      covered();
+      expect(settleSplitRetiros()).toEqual([]);
+      expect(runIngestTask("synthetic_retiros_check", { dry_run: true, recheck: false }).report.join("\n")).toContain("and to another retiro");
+    });
+  });
+
+  it("a credit a person filed as income is no part of a retiro", () => {
+    onLedger(() => {
+      send(retiro());
+      const ids = PARTS.map((p) => credit(p));
+      covered();
+      db.prepare(`INSERT INTO flow_income_overrides (flow_id, income_kind) SELECT flow_id, 'other' FROM movements WHERE id = ?`).run(ids[1]!);
+      expect(settleSplitRetiros()).toEqual([]);
+      expect(db.prepare(`SELECT account_id FROM movements WHERE id = ?`).get(ids[1]!)).toEqual({ account_id: bank });
+    });
+  });
+
+  it("the check names a retiro no document lists in one condition, which ends once it is settled", () => {
     onLedger(() => {
       send(retiro());
       covered();
-      const check = runIngestTask("synthetic_retiros_check", { dry_run: false, recheck: false });
-      expect(check.ok).toBe(false);
-      expect(check.report.join("\n")).toContain("no credit or group of credits of one day is its pesos");
+      const check = () => runIngestTask("synthetic_retiros_check", { dry_run: false, recheck: false });
+      const open = () => openAppMessageKeys("retiro-unlisted:");
+      const { id } = db.prepare(`SELECT movement_id AS id FROM fintual_synthetic_retiro_transfers WHERE paid_on = '2097-03-12'`).get() as { id: number };
+      runIngestTask("synthetic_retiros_check", { dry_run: true, recheck: false });
+      expect(open()).not.toContain(`retiro-unlisted:${id}`);
+      expect(check()).toMatchObject({ ok: true });
+      expect(check().report.join("\n")).toContain("no credit or group of credits of one day is its pesos");
+      expect(open().filter((k) => k === `retiro-unlisted:${id}`)).toHaveLength(1);
+      PARTS.forEach((p) => credit(p));
+      check();
+      expect(open()).not.toContain(`retiro-unlisted:${id}`);
     });
   });
 

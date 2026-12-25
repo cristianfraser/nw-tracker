@@ -64,6 +64,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "fintual-goal-shares:", tier: "rules" },
   { prefix: "fintual-goal-nav:", tier: "rules" },
   { prefix: "fintual-goal-name:", tier: "none", reason: "a name two goals carry, or that may be another name of a tracked one: only the person can say which goal it is, and the message says how" },
+  { prefix: "retiro-unlisted:", tier: "none", reason: "only the person can see at the bank whether the money came and which credits are it; the message says how" },
   { prefix: "unemployment-fund:", tier: "rules" },
   { prefix: "unemployment-fund-month:", tier: "rules" },
   { prefix: "unemployment-fund-statements-waiting", tier: "none", reason: "only the person can sign in to the AFC or bring its certificate: the message says how" },

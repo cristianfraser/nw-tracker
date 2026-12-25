@@ -23,6 +23,7 @@ import { db } from "./db.js";
 import { describeParts, judgeOverdueRetiros, settleSplitRetiros } from "./fintualSplitRetiros.js";
 import { listOverdueUnconfirmedSyntheticCcPayments } from "./santanderSyntheticCcPayments.js";
 import { listOverdueUnconfirmedManualCardPayments } from "./ccManualPayments.js";
+import { describeUnlistedRetiro, reportUnlistedRetiros } from "./retiroUnlistedCondition.js";
 import { checkMortgageCardMatches } from "./mortgagePaymentCardMatch.js";
 import { runLedgerIntegrityCheck } from "./ledgerIntegrity.js";
 import { settleTermDeposits } from "./termDeposits.js";
@@ -104,23 +105,15 @@ function syntheticCcPaymentsCheck(): TaskOutcome {
 /**
  * Retiros written from their mail that no bank document lists although those cover their posting days.
  * One the bank received in parts takes those credits first: a ledger written before that rule holds both.
+ * What is left is a condition each (`retiroUnlistedCondition.ts`), not a failed step.
  */
 function syntheticRetirosCheck(o: TaskOptions): TaskOutcome {
   const split = o.dry_run ? judgeOverdueRetiros().split : settleSplitRetiros();
   const { unlisted } = judgeOverdueRetiros();
   const report = split.map((r) => `retiro of ${r.paid_on} (movement ${r.movement_id}) ${o.dry_run ? "would become" : "is now"} ${describeParts(r)}`);
+  if (!o.dry_run) reportUnlistedRetiros(unlisted);
   if (unlisted.length === 0) return { ok: true, report: [...report, "No retiro written from its mail is missing from the bank's documents."] };
-  return {
-    ok: false,
-    report: [
-      ...report,
-      ...unlisted.map(
-        (r) =>
-          `⚠ retiro movement ${r.movement_id} (paid ${r.paid_on}, $${r.amount_clp}): the bank's documents cover through ${r.deadline ?? r.paid_on} ` +
-          `and none lists it: ${r.why}. Its pesos count in the account until it is settled: link the bank's credits in /panel/mirror-pairs and delete this movement, or delete it if the money never came`
-      ),
-    ],
-  };
+  return { ok: true, report: [...report, ...unlisted.map((r) => `⚠ ${describeUnlistedRetiro(r)}`)] };
 }
 
 const CUPO_TITLE = "Credit card bank cupo";

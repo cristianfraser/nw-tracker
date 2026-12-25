@@ -149,6 +149,7 @@ paths:
     several credits of one day that add up to it, or a person's. The bank listing it later in parts matches no
     transfer leg, so `fintualSplitRetiros.ts` runs after every import of a bank document and in the pipeline's
     `synthetic_retiros_check`; it waits for those same days to be covered, as the one whole credit may still come.
+    What it cannot settle is `retiro-unlisted:<movement>`, never a failed step: it stays until a person acts.
   - A Racional sale counts its dollars from the trade day, though they arrive a day later: the ledger has no receivable.
 - **`broker.movements`: the Racional crawl** (`ingest/src/racional/`). It reads the answers of the app's own server functions,
   recognised by shape because their addresses change with every build.
