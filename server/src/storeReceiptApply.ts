@@ -62,6 +62,7 @@ import { statementLineDateIso } from "./ccInstallmentPayBy.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { findLines } from "./cards/purchases.js";
+import { ensureGroceriesNavPage } from "./seedNavTree.js";
 import { chainBranchMerchant, GROCERY_CHAIN_LIDER } from "./groceryReceiptCardCharges.js";
 
 export { GROCERY_CHAIN_LIDER };
@@ -492,6 +493,7 @@ const writeReceipt = db.transaction(
   ): { receiptId: number; classified: number } => {
     const receiptId = writeReceiptRow(staged, receiptKey, resolution, rule);
     const classified = upsertReceiptItems(receiptId, staged.chain, staged.parsed);
+    if (resolution.action === "insert") ensureGroceriesNavPage();
     return { receiptId, classified };
   }
 );

@@ -181,6 +181,23 @@ function seedSidebarChildPage(
   linkGroup(g.parent_slug, g.slug, g.sort_order);
 }
 
+/**
+ * "Supermercado" (receipts + product catalog) exists once a receipt does: the boot seed creates it
+ * on a database that has one, and the first receipt written creates it (`storeReceiptApply.ts`), so
+ * a new install gets the page without a restart.
+ */
+export function ensureGroceriesNavPage(): void {
+  const hasGroceryReceipts = db.prepare(`SELECT 1 FROM grocery_receipts LIMIT 1`).get() !== undefined;
+  seedSidebarChildPage(hasGroceryReceipts, {
+    slug: "flows_expenses_groceries",
+    label: "Supermercado",
+    label_i18n_key: "sidebar.flowsExpensesGroceries",
+    parent_slug: "flows_expenses",
+    sort_order: 5,
+    route_path: "/flows/expenses/groceries",
+  });
+}
+
 /** Links every tracked place (`expense_accounts`) under the real-estate expenses node. */
 function linkExpenseAccounts(parentSlug: string) {
   const pid = (groupIdBySlug.get(parentSlug) as { id: number }).id;
@@ -652,18 +669,7 @@ export function seedNavTree(): void {
       sort_order: 0,
       route_path: "/flows/expenses/real_estate",
     });
-    // "Supermercado" (grocery receipts + product catalog) only exists once boletas have been
-    // imported — same data-driven rule as the real-estate node above.
-    const hasGroceryReceipts =
-      (db.prepare(`SELECT COUNT(*) AS c FROM grocery_receipts`).get() as { c: number }).c > 0;
-    seedSidebarChildPage(hasGroceryReceipts, {
-      slug: "flows_expenses_groceries",
-      label: "Supermercado",
-      label_i18n_key: "sidebar.flowsExpensesGroceries",
-      parent_slug: "flows_expenses",
-      sort_order: 5,
-      route_path: "/flows/expenses/groceries",
-    });
+    ensureGroceriesNavPage();
     upsert({
       slug: "flows_deposits",
       label: "Depósitos",

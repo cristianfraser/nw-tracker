@@ -1,7 +1,9 @@
 import { describe, expect, afterEach, it } from "vitest";
 import { rolledBack } from "./ingestReceiver.js";
 import { storeReceiptKind, type StoreReceiptPayload } from "nw-tracker-contracts";
+import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
+import { cachedSidebarNavPayload } from "./sidebarNavChartBuckets.js";
 import { groceryReceiptKey } from "./expenseKeys.js";
 import { VITEST_SANTANDER_CC_MASTER_NOTES } from "./test/vitestDbSeed.js";
 import {
@@ -120,6 +122,22 @@ describe("store.receipt apply", () => {
       discount_total_clp: 500,
       card_paid_clp: 0,
     });
+  });
+
+  it("the first receipt puts the groceries page in the menu, without a restart", () => {
+    db.exec("BEGIN");
+    try {
+      // A new install: no receipt, so the boot seed made no page.
+      db.prepare(`DELETE FROM grocery_receipts`).run();
+      db.prepare(`DELETE FROM portfolio_groups WHERE slug = 'flows_expenses_groceries'`).run();
+      const inMenu = () => JSON.stringify(cachedSidebarNavPayload()).includes('"/flows/expenses/groceries"');
+      expect(inMenu()).toBe(false);
+      applyStoreReceipt(receiptPayload("vitest-nav"));
+      expect(inMenu()).toBe(true);
+    } finally {
+      db.exec("ROLLBACK");
+      clearAggregationCache();
+    }
   });
 
   it("a dry run reports and writes nothing", () => {
