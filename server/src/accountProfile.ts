@@ -174,6 +174,9 @@ export const PAYROLL_FUNDED_KINDS: ReadonlySet<string> = CUOTA_LEDGER_KINDS;
 /** The term-deposit kind: its round-trips are netted on the checking side, never paired. */
 export const TERM_DEPOSIT_KIND = "dap";
 
+/** The unemployment fund's kind (AFC). */
+export const UNEMPLOYMENT_FUND_KIND = "afc";
+
 function rolesFromRows(rows: readonly { role: StoredAccountRole; param: string }[]): AccountRoles {
   const params = (role: StoredAccountRole) => rows.filter((r) => r.role === role).map((r) => r.param);
   const loanOf = params("loan_of");

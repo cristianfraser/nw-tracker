@@ -23,6 +23,8 @@ import "./expenseAssignmentWrites.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { runCompanyPaymentCounterparts507 } from "./migrationHooks/companyPaymentCounterparts507.js";
 import { minorAmountSql } from "./moneySql.js";
+import { rejectMirrorPairs } from "./movementMirrorConvert.js";
+import { listMirrorPairCandidates } from "./movementMirrorPairs.js";
 import { BANK_POSTED_ON_SQL } from "./movementBankPostings.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { sumClpThroughDate } from "./movementTransfer.js";
@@ -233,6 +235,21 @@ describe("a payment of the unemployment fund, the account valued at its statemen
     expect(results[0]).toEqual(results[1]);
   }));
 
+  it("dated on the closing, it leaves the bank's days and its opening balance as its cartola prints them", inRollback((bank) => {
+    // The first cartola on file: its opening balance is the anchor, of the day the payment moves to.
+    cartola(bank, "1807-09", [paid("1807-09-02", 100_000)]);
+    const anchor = () => db.prepare(`SELECT occurred_on AS day, amount_minor AS amount FROM movements WHERE account_id = ? AND note LIKE 'import:cartola|anchor|%'`).get(bank) as { day: string; amount: number };
+    const before = anchor();
+    const fund = send([JAN_APR, statement("1807-04-30", 102_000, "1807-08-31", ["1807-05"], 0, 100_000)]);
+    expect(ledger(fund, bank)).toContainEqual({ day: "1807-08-31", posted: "1807-09-02", what: "to bank", amount: 100_000, units: null });
+    expect(anchor().amount).toBe(before.amount);
+    expect(anchor().day < "1807-08-31").toBe(true);
+    // The guards of each import hold the ledger to the printed opening and closing, on the bank's day.
+    cartola(bank, "1807-09", [paid("1807-09-02", 100_000)], true);
+    cartola(bank, "1807-10", [{ day: "1807-10-20", amount: -1, description: "Compra" }]);
+    expect(sumClpThroughDate(bank, "1807-10-31")).toBe(999_999);
+  }));
+
   it("says so when the statement and the payments do not add up, and stops when they do", inRollback((bank) => {
     const less = statement("1807-04-30", 102_000, "1807-08-31", ["1807-05"], 1_500, 100_000);
     less.issued_on = "1807-09-10";
@@ -289,7 +306,21 @@ describe("which bank rows are the fund's payments", () => {
     const byHand = insertMovement({ accountId: fund, amount: -80_000, currency: "clp", occurredOn: "1807-05-13", note: "vitest retiro" });
     expect(cartola(bank, "1807-05", [FIRST()])).toBe(0);
     expect(valueOn(fund, "1807-05-14")).toBe(22_000);
-    expect(open(UNEMPLOYMENT_FUND_PAYMENTS_WAITING_KEY)).toEqual([expect.stringMatching(new RegExp(`movement ${byHand}\\): pair the two`))]);
+    expect(open(UNEMPLOYMENT_FUND_PAYMENTS_WAITING_KEY)).toEqual([expect.stringMatching(new RegExp(`movement ${byHand}\\): if they are one payment`))]);
+    // The person says they are two payments.
+    const credit = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on = '1807-05-14'`).pluck().get(bank) as number;
+    expect(listMirrorPairCandidates().filter((c) => c.in.movement_id === credit).map((c) => c.out.movement_id)).toEqual([byHand]);
+    rejectMirrorPairs([{ out_movement_id: byHand, in_movement_id: credit }]);
+    expect(settleUnemploymentFundPayments()).toBe(1);
+    expectNothingOpen();
+  }));
+
+  it("one that waits is never offered as the other leg of another account's debit", inRollback((bank) => {
+    cartola(bank, "1807-05", [FIRST(), { ...paid("1807-05-14", 70_000), description: "Abono" }]);
+    const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__cuenta_corriente'`).pluck().get();
+    const other = Number(db.prepare(`INSERT INTO accounts (asset_group_id, name) VALUES (?, 'vitest-fund-other')`).run(group).lastInsertRowid);
+    const debits = [80_000, 70_000].map((amount) => insertMovement({ accountId: other, amount: -amount, currency: "clp", occurredOn: "1807-05-13", note: "vitest" }));
+    expect(listMirrorPairCandidates().filter((c) => debits.includes(c.out.movement_id)).map((c) => c.out.amount)).toEqual([-70_000]);
   }));
 
   it("one a person marked as income stays income, and one they left out of income is still the withdrawal", inRollback((bank) => {

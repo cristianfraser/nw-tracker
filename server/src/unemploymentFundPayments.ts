@@ -31,13 +31,13 @@ import { bankPostedOn, redateMovementKeepingBankDay } from "./movementBankPostin
 import { mirrorEligibleInflowsOf } from "./movementMirrorPairs.js";
 import { movementRecordsNaming, promoteSingleLegToTransfer } from "./movementWrites.js";
 import { planStatementIntervals, withdrawalNotOnFile, type StatementInterval } from "./unemploymentFundStatementPlan.js";
+import { unemploymentFundBankRowIds } from "./unemploymentFundBankRows.js";
 import { outflowsOnFile, storedStatements, unemploymentFundHoldsUnits, type OutflowRow } from "./unemploymentFundStatements.js";
 
 export const UNEMPLOYMENT_FUND_PAYMENTS_WAITING_KEY = "unemployment-fund-payments-waiting";
 export const UNEMPLOYMENT_FUND_WITHDRAWALS_DIFFER_KEY = "unemployment-fund-withdrawals-differ";
 
 const POSTING_DAYS = MATCH_WINDOWS.broker_settlement.daysAfter;
-const FUND_RUTS_SQL = `SELECT c.movement_id FROM bank_row_counterparts c JOIN unemployment_fund_bank_identities i ON i.rut = c.rut`;
 
 type Credit = { id: number; account_id: number; occurred_on: string; amount: number };
 type WaitingCredit = Credit & { reason: string };
@@ -47,9 +47,9 @@ function unclaimedCredits(): Credit[] {
   const rows = db
     .prepare(
       `SELECT m.id, m.account_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount FROM movements m
-        WHERE m.account_id IS NOT NULL AND m.amount_minor > 0 AND m.id IN (${FUND_RUTS_SQL}) ORDER BY m.occurred_on, m.id`
+        WHERE m.account_id IS NOT NULL AND m.amount_minor > 0 AND m.id IN (SELECT value FROM json_each(?)) ORDER BY m.occurred_on, m.id`
     )
-    .all() as Credit[];
+    .all(JSON.stringify([...unemploymentFundBankRowIds()])) as Credit[];
   const eligible = new Set([...new Set(rows.map((r) => r.account_id))].flatMap((id) => mirrorEligibleInflowsOf(id).map((l) => l.id)));
   return rows.filter((r) => eligible.has(r.id));
 }
@@ -67,10 +67,22 @@ function filedAs(movementId: number): string | null {
   return named.length > 0 ? `another record names it (${named.join(", ")})` : null;
 }
 
+/** Whether an outflow on file is known not to be credit `c`: the pair was refused, or it already is another bank credit's transfer. */
+function knownToBeAnother(o: OutflowRow, c: Credit): boolean {
+  return (
+    db
+      .prepare(
+        `SELECT 1 FROM movement_mirror_pair_rejections WHERE out_movement_id = @o AND in_movement_id = @c
+         UNION ALL SELECT 1 FROM movement_mirror_merges WHERE transfer_movement_id = @o AND in_movement_id IS NOT NULL`
+      )
+      .get({ o: o.id, c: c.id }) !== undefined
+  );
+}
+
 function whyWaiting(c: Credit, accountId: number, outflows: readonly OutflowRow[], printed: ReadonlySet<number>): string | null {
-  const rivals = outflows.filter((o) => !printed.has(o.id) && o.amount === c.amount && Math.abs(daysBetweenIso(o.day, c.occurred_on)) <= MATCH_WINDOWS.mirror_pair.daysAfter);
+  const rivals = outflows.filter((o) => !printed.has(o.id) && o.amount === c.amount && Math.abs(daysBetweenIso(o.day, c.occurred_on)) <= MATCH_WINDOWS.mirror_pair.daysAfter && !knownToBeAnother(o, c));
   if (rivals.length > 0) {
-    return `the fund's account already holds a withdrawal of the same pesos about that day (movement ${rivals.map((r) => r.id).join(", ")}): pair the two in /panel/mirror-pairs, or delete that movement if this is another payment`;
+    return `the fund's account already holds a withdrawal of the same pesos about that day (movement ${rivals.map((r) => r.id).join(", ")}): if they are one payment, pair the two in /panel/mirror-pairs or delete that movement; if they are two, refuse the pair there`;
   }
   const filed = filedAs(c.id);
   if (filed != null) return `${filed}: remove that if the money is a withdrawal from the fund's account`;
@@ -110,10 +122,11 @@ export function claimUnemploymentFundPayments(accountId: number | null): { claim
   let claimed = 0;
   const credits = unclaimedCredits();
   if (accountId === null) return { claimed, redated: 0, waiting: credits.map((c) => ({ ...c, reason: "the app has no account of the fund yet" })) };
-  const printed = () => new Set(db.prepare(FUND_RUTS_SQL).pluck().all() as number[]);
+  // A claim changes a row in place, so the ids stand for the whole run.
+  const printed = unemploymentFundBankRowIds();
   const before = outflowsOnFile(accountId);
   for (const c of credits) {
-    const reason = whyWaiting(c, accountId, before, printed());
+    const reason = whyWaiting(c, accountId, before, printed);
     if (reason != null) {
       waiting.push({ ...c, reason });
       continue;
@@ -125,7 +138,7 @@ export function claimUnemploymentFundPayments(accountId: number | null): { claim
     claimed += 1;
     console.log(`unemployment fund payment of ${c.occurred_on}: movement ${c.id} is a transfer from account ${accountId} now`);
   }
-  return { claimed, redated: redateToClosing(accountId, printed()), waiting };
+  return { claimed, redated: redateToClosing(accountId, printed), waiting };
 }
 
 /** Why a stretch's payments are not the withdrawals its statements print; null when they agree or the bank has not answered yet. */

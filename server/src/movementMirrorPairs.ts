@@ -35,7 +35,7 @@
 import { minorAmountSql } from "./moneySql.js";
 import { movementNotAnchorSql } from "./flows/flowEvidence.js";
 import { FLOW_CATEGORIES_SQL } from "./flows/flowCategories.js";
-import { PAYROLL_FUNDED_KINDS, TERM_DEPOSIT_KIND } from "./accountProfile.js";
+import { PAYROLL_FUNDED_KINDS, TERM_DEPOSIT_KIND, UNEMPLOYMENT_FUND_KIND } from "./accountProfile.js";
 import { daysBetweenIso } from "nw-tracker-contracts";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { accountKindSlugForAccountId } from "./accountBucket.js";
@@ -54,6 +54,7 @@ import { ownTraspasoEvidence } from "./ownTraspasoEvidence.js";
 import { EXPENSE_DEPOSIT_LINKS_SQL } from "./flows/flowLinks.js";
 import { isForeignCashAccountIn } from "./cashCurrency.js";
 import { HOME_CURRENCY } from "./displayUnits.js";
+import { unemploymentFundBankRowIds } from "./unemploymentFundBankRows.js";
 
 export type MirrorLegDto = {
   movement_id: number;
@@ -403,6 +404,8 @@ type PairingContext = {
   outs: EligibleLegRow[];
   ins: EligibleLegRow[];
   rejected: Set<string>;
+  /** Credits a bank prints as the unemployment fund's: only a withdrawal from its account can be their other leg. */
+  fundCredits: Set<number>;
   checkingIds: Set<number>;
   kindSlugFor: (accountId: number) => string | null;
 };
@@ -432,6 +435,7 @@ function loadPairingContext(): PairingContext {
     outs: outs.filter((o) => !spent.has(o.id)),
     ins,
     rejected: loadRejectedPairKeys(),
+    fundCredits: unemploymentFundBankRowIds(),
     checkingIds,
     kindSlugFor,
   };
@@ -464,7 +468,7 @@ export function mirrorEligibleInflowsOf(accountId: number): MirrorPairLeg[] {
     .map((i) => ({ id: i.id, occurred_on: i.occurred_on, amount: i.amount, currency: i.currency }));
 }
 
-/** The pairing rule for one (outflow, inflow): amount, accounts, units, window, rejection. */
+/** The pairing rule for one (outflow, inflow): amount, accounts, the unemployment fund's credits, units, window, rejection. */
 function pairingWindow(
   ctx: PairingContext,
   out: EligibleLegRow,
@@ -473,6 +477,7 @@ function pairingWindow(
   if (inn.account_id === out.account_id) return null;
   if (inn.currency !== out.currency) return null;
   if (inn.amount !== Math.abs(out.amount)) return null;
+  if (ctx.fundCredits.has(inn.id) && ctx.kindSlugFor(out.account_id) !== UNEMPLOYMENT_FUND_KIND) return null;
   // One transfer row carries one units_delta — a pair where both legs move cuotas
   // (fund → fund) cannot be represented; leave those as two rows.
   if (legHasUnits(out) && legHasUnits(inn)) return null;
