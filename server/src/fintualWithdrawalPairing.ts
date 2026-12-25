@@ -5,6 +5,7 @@ import { db } from "./db.js";
 import { movementNotHistoryGapSql } from "./bankHistoryGaps.js";
 import { fintualGoalAccountsNamed } from "./fintualNamedGoals.js";
 import { groupsThatFit } from "./matching/groupsThatFit.js";
+import { mirrorEligibleInflowsOf } from "./movementMirrorPairs.js";
 import { promoteSingleLegToTransfer } from "./movementWrites.js";
 import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
 import { chileCalendarAddDays } from "./chileDate.js";
@@ -137,8 +138,12 @@ export function findSplitBankCredits(accountId: number, amountClp: number, paidO
     const credits = rows.filter((r) => r.occurred_on === day && Math.round(r.amount) < wanted);
     groups.push(...groupsThatFit(credits, (group) => group.reduce((sum, c) => sum + Math.round(c.amount), 0) === wanted));
   }
-  if (groups.length > 1) return "ambiguous";
-  return groups[0] ?? null;
+  if (groups.length === 0) return null;
+  // A credit a person filed as income, a salary's or a linked deposit is explained: it is no retiro's part.
+  const free = fromAccountId == null ? new Set(mirrorEligibleInflowsOf(accountId).map((l) => l.id)) : null;
+  const open = free == null ? groups : groups.filter((group) => group.every((c) => free.has(c.id)));
+  if (open.length > 1) return "ambiguous";
+  return open[0] ?? null;
 }
 
 /** A retiro's cuotas shared over its credits by their pesos, to the four decimals cuotas have; the last takes the rest. */
@@ -166,7 +171,7 @@ export function promoteBankCreditToTransfer(
   movementId: number,
   fromAccountId: number,
   toAccountId: number,
-  note: string,
+  note: string | null,
   unitsDelta: string | null = null,
   occurredOn: string | null = null
 ): void {
@@ -202,7 +207,7 @@ export function transferDayOfCredit(creditDay: string, paidOn: string): string {
  */
 export function promoteSplitCredits(
   parts: readonly SplitCredit[],
-  t: { fromAccountId: number; toAccountId: number; note: string; units: string | null; occurredOn: string }
+  t: { fromAccountId: number; toAccountId: number; note: string | null; units: string | null; occurredOn: string }
 ): number {
   const units = splitUnits(t.units, parts.map((c) => c.amount));
   parts.forEach((c, i) => promoteBankCreditToTransfer(c.id, t.fromAccountId, t.toAccountId, t.note, units[i]!, t.occurredOn));

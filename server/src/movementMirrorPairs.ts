@@ -432,8 +432,8 @@ export function mirrorPairDaysAllowed(outDay: string, inDay: string): boolean {
   return inDay >= outDay && Math.abs(daysBetweenIso(outDay, inDay)) <= MIRROR_PAIR_MAX_DAY_GAP;
 }
 
-/** An outflow the mirror rule may make one leg of a transfer, for a matcher that holds the other side as a document. */
-export type MirrorOutflowLeg = { id: number; occurred_on: string; amount: number; currency: string };
+/** A leg the mirror rule may make one side of a transfer, for a matcher that holds the other side as a document. */
+export type MirrorPairLeg = { id: number; occurred_on: string; amount: number; currency: string };
 
 /**
  * The single-leg outflows of `accountId` that may be one leg of a transfer between own accounts,
@@ -441,10 +441,17 @@ export type MirrorOutflowLeg = { id: number; occurred_on: string; amount: number
  * spending). For a matcher whose other side is no ledger row but a document that states the
  * arrival (a broker's deposit mail, `brokerDepositCheckingLines.ts`).
  */
-export function mirrorEligibleOutflowsOf(accountId: number): MirrorOutflowLeg[] {
+export function mirrorEligibleOutflowsOf(accountId: number): MirrorPairLeg[] {
   return loadPairingContext()
     .outs.filter((o) => o.account_id === accountId)
     .map((o) => ({ id: o.id, occurred_on: o.occurred_on, amount: o.amount, currency: o.currency }));
+}
+
+/** {@link mirrorEligibleOutflowsOf} for the inflows of `accountId`: a document states where the pesos left from (a retiro mail). */
+export function mirrorEligibleInflowsOf(accountId: number): MirrorPairLeg[] {
+  return loadPairingContext()
+    .ins.filter((i) => i.account_id === accountId)
+    .map((i) => ({ id: i.id, occurred_on: i.occurred_on, amount: i.amount, currency: i.currency }));
 }
 
 /** The pairing rule for one (outflow, inflow): amount, accounts, units, window, rejection. */

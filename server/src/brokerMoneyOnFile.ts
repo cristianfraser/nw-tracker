@@ -34,8 +34,12 @@ const AMOUNT_TOLERANCE = 0.005;
 const UNITS_TOLERANCE = 0.000001;
 
 export type OnFileVerdict =
-  /** These rows are the mail's money (several: its parts). `to_account_id`: where the first one put it. */
-  | { rows: number[]; to_account_id: number }
+  /**
+   * These rows are the mail's money (several: its parts). `to_account_id`: where the first one put it.
+   * `elsewhere`: rows of the same day and pesos no mail stands for that put them in another account: the
+   * money is on file either way, but not where.
+   */
+  | { rows: number[]; to_account_id: number; elsewhere?: number[] }
   /** These rows may be it, and nothing says which, or whether. */
   | { ambiguous: number[] };
 
@@ -112,7 +116,11 @@ function claimByDay<Q extends Query>(
     for (const id of claimed) if (id != null) taken.add(id);
     return claimed.map((id, i) => rowsOf[i]!.find((r) => r.id === id) ?? null);
   };
-  for (const [i, row] of claim((q, r) => r.occurred_on === q.occurred_on).entries()) if (row) verdicts[i] = verdictOf([row]);
+  for (const [i, row] of claim((q, r) => r.occurred_on === q.occurred_on).entries()) {
+    if (!row) continue;
+    const elsewhere = rowsOf[i]!.filter((r) => r.occurred_on === row.occurred_on && r.to_account_id !== row.to_account_id && !taken.has(r.id)).map((r) => r.id);
+    verdicts[i] = { ...verdictOf([row]), ...(elsewhere.length > 0 ? { elsewhere } : {}) };
+  }
   for (const [i, row] of claim(() => true).entries()) {
     if (!row) continue;
     const others = rowsOf[i]!.filter((r) => r.id !== row.id && !taken.has(r.id));

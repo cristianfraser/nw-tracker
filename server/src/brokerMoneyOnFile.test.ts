@@ -160,6 +160,17 @@ describe("a deposit on file by another route", () => {
   });
 });
 
+describe("two equal wires of one day into two accounts", () => {
+  it("leave the goal's inflow for a person: nothing says which wire bought its cuotas", () => {
+    onLedger(() => {
+      goalOnFile();
+      const toBalance = transfer("2098-03-12", checking, fintualClpBalanceAccountId());
+      const toWallet = transfer("2098-03-12", checking, fintualUsdAccountId(), { counter: 8000, kind: "fx_exchange" });
+      expect(rows(sendsNothing("fintual", investment("2098-03-12", "deposit")))).toEqual([["goal_investment", "manual", `movements ${toBalance}, ${toWallet}`]]);
+    });
+  });
+});
+
 describe("a purchase of dollars or shares on file by another route", () => {
   it("one wire checking → dollar wallet is the deposit, on the day before, and the funding; a plain line of the same pesos stays a line", () => {
     for (const broker of ["fintual", "racional"] as const) {
@@ -224,6 +235,43 @@ describe("a goal's own row and the mail that says where its pesos came from or w
       expect(movement(line)).toMatchObject({ from_account_id: checking, to_account_id: balance });
       expect(movement(inflow)).toMatchObject({ from_account_id: balance, to_account_id: goal, occurred_on: "2098-03-14", units_delta: 123.4567 });
       sendsNothing("fintual", ...mails);
+    });
+  });
+
+  it("joins an inflow its cuotas matched on another goal's account where it is, and creates no account", () => {
+    onLedger(() => {
+      const goal = goalOnFile();
+      const inflow = single("2098-03-14", goal, PESOS, 123.4567);
+      const other = investment("2098-03-13", "broker_balance");
+      const renamed = { ...other, allocations: other.allocations!.map((a) => ({ ...a, goal_name: "Vitest Otra Meta" })) };
+      const accounts = () => (db.prepare(`SELECT COUNT(*) AS n FROM accounts`).get() as { n: number }).n;
+      const before = accounts();
+      send("fintual", deposit("2098-03-12"), renamed);
+      expect(movement(inflow)).toMatchObject({ from_account_id: fintualClpBalanceAccountId(), to_account_id: goal });
+      expect(accounts()).toBe(before);
+    });
+  });
+
+  it("two retiros of the same pesos and cuotas need two rows on file: one row stands for one mail", () => {
+    onLedger(() => {
+      withNumber();
+      const goal = goalOnFile();
+      const mails = [retiro(), retiro()].map((m, i) => ({ ...m, message_id: `<vitest-equal-retiro-${i}@example.com>` }));
+      const first = transfer("2098-03-13", goal, checking, { units: 99.1234 });
+      const [a, b] = send("fintual", ...mails).planned;
+      expect([a!.state, b!.state]).toEqual(["duplicate", "synthesized"]);
+      expect(a!.detail).toContain(String(first));
+      expect(rows(sendsNothing("fintual", ...mails)).map((r) => r[1])).toEqual(["duplicate", "duplicate"]);
+    });
+  });
+
+  it("two equal retiros into the peso balance each take their own row", () => {
+    onLedger(() => {
+      const goal = goalOnFile();
+      const balance = fintualClpBalanceAccountId();
+      const on = [1, 2].map(() => transfer("2098-03-13", goal, balance, { units: 99.1234 }));
+      const mails = [0, 1].map((i) => ({ ...retiro({ paid_to: "broker_balance" }), message_id: `<vitest-equal-balance-${i}@example.com>` }));
+      expect(rows(sendsNothing("fintual", ...mails)).map((r) => r[2])).toEqual(on.map((id) => `movement ${id}`));
     });
   });
 

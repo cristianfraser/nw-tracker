@@ -28,7 +28,7 @@ import { db } from "./db.js";
 import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
 import { claimLedgerRows } from "./matching/ledgerClaims.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
-import { mirrorEligibleOutflowsOf, mirrorPairDaysAllowed, type MirrorOutflowLeg } from "./movementMirrorPairs.js";
+import { mirrorEligibleOutflowsOf, mirrorPairDaysAllowed, type MirrorPairLeg } from "./movementMirrorPairs.js";
 import { promoteSingleLegToTransfer } from "./movementWrites.js";
 
 /** A deposit mail looking for its checking line. */
@@ -62,7 +62,7 @@ export function claimedMovementId(messageId: string): number | null {
   return row?.movement_id ?? null;
 }
 
-function lineFits(line: MirrorOutflowLeg, q: DepositMailQuery, coins: number): boolean {
+function lineFits(line: MirrorPairLeg, q: DepositMailQuery, coins: number): boolean {
   if (line.currency !== HOME_CURRENCY || Math.round(line.amount * coins) !== -Math.round(q.amount * coins)) return false;
   return mirrorPairDaysAllowed(line.occurred_on, q.occurred_on) || (line.occurred_on > q.occurred_on && line.occurred_on <= q.window_end);
 }
@@ -83,8 +83,8 @@ function transferDay(lineDay: string, mailDay: string): string {
  */
 export function matchDepositCheckingLines(queries: readonly (DepositMailQuery | null)[]): (DepositCheckingLineVerdict | null)[] {
   const coins = 10 ** currencyMinorDigits(HOME_CURRENCY);
-  const eligibleByAccount = new Map<number, MirrorOutflowLeg[]>();
-  const eligible = (accountId: number): MirrorOutflowLeg[] => {
+  const eligibleByAccount = new Map<number, MirrorPairLeg[]>();
+  const eligible = (accountId: number): MirrorPairLeg[] => {
     let legs = eligibleByAccount.get(accountId);
     if (legs == null) eligibleByAccount.set(accountId, (legs = mirrorEligibleOutflowsOf(accountId)));
     return legs;

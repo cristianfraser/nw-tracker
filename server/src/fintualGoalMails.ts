@@ -353,7 +353,8 @@ export function planFintualGoalMails(events: readonly BrokerNotification[], take
     ],
     taken
   );
-  const isSingleLeg = db.prepare(`SELECT 1 FROM movements WHERE id = ? AND account_id IS NOT NULL`);
+  // A row with a kind of its own (a state bonus) came from nowhere on file.
+  const isSingleLeg = db.prepare(`SELECT 1 FROM movements WHERE id = ? AND account_id IS NOT NULL AND flow_kind IS NULL`);
   const settled = legs.map((l, i): FintualPlannedMovement => {
     // A line the mail was matched to on an earlier run is its movement, wherever the bank dated it.
     const onFile = (l.side === "in" ? inflows : outflows)[i] ?? (l.row.checking_line ? claimedMovementId(l.row.source.message_id) : null);

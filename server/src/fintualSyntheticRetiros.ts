@@ -108,6 +108,11 @@ export type OverdueSyntheticRetiro = {
  * bank documents, although those cover every day it could have posted on.
  */
 export function listOverdueUnconfirmedSyntheticRetiros(todayYmd: string, dbHandle: Database = db): OverdueSyntheticRetiro[] {
+  return listUnconfirmedSyntheticRetiros(todayYmd, dbHandle).flatMap(({ overdue, ...r }) => (overdue ? [r] : []));
+}
+
+/** Every synthesized retiro no bank document has confirmed, and whether it is overdue. */
+export function listUnconfirmedSyntheticRetiros(todayYmd: string, dbHandle: Database = db): (OverdueSyntheticRetiro & { overdue: boolean })[] {
   const rows = dbHandle
     .prepare(
       `SELECT s.movement_id, s.message_id, ${minorAmountSql("s.amount_clp_minor", "'clp'")} AS amount_clp, s.paid_on, m.to_account_id
@@ -117,10 +122,10 @@ export function listOverdueUnconfirmedSyntheticRetiros(todayYmd: string, dbHandl
        ORDER BY s.paid_on, s.movement_id`
     )
     .all() as (Omit<OverdueSyntheticRetiro, "deadline"> & { to_account_id: number | null })[];
-  return rows.flatMap(({ to_account_id, ...r }) => {
+  return rows.map(({ to_account_id, ...r }) => {
     if (to_account_id == null) throw new Error(`synthesized retiro ${r.movement_id} has no destination account: it is a transfer by construction`);
     const deadline = syntheticRetiroConfirmationDeadlineYmd(r.paid_on);
     const overdue = deadline == null || (todayYmd > deadline && bankDocumentsCover(to_account_id, r.paid_on, deadline, dbHandle));
-    return overdue ? [{ ...r, deadline }] : [];
+    return { ...r, deadline, overdue };
   });
 }
