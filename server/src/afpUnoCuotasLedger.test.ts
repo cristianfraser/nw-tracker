@@ -21,7 +21,7 @@ describe("AFP cuotas ledger", () => {
     );
     insMov.run(accountId, 1, "2017-05-31", "import:excel|cumulative-depositado|Table1-3|AFP|afp-cert:period=2017-05|cuotas=100", 100);
     // A small website-reconcile correction is a normal ledger movement — summed like any other.
-    insMov.run(accountId, 1, "2017-06-30", "import:excel|afp-cuotas-website-reconcile|delta=9.08|target=297.84|sum_before=100", 9.08);
+    insMov.run(accountId, 1, "2017-06-30", "import:excel|afp-cuotas-website-reconcile|delta=9.08|target=315.24|sum_before=100", 9.08);
     insMov.run(accountId, 1, "2018-01-31", "import:excel|cumulative-depositado|Table1-3|AFP|afp-cert:period=2018-01|cuotas=50", 50);
 
     expect(afpCuotasCumulativeThroughDate(accountId, "2017-05-31")).toBeCloseTo(100, 4);

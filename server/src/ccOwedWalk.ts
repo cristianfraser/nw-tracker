@@ -17,7 +17,7 @@
  * Today used to be valued by the live billing formula instead (facturado + cupo en cuotas −
  * cuota a pagar next mes). That is a different framing of the same debt, so the whole gap
  * between the two landed in today's delta: on 2026-07-23, with no purchase made that day,
- * ·0101 showed +1x.xxx — exactly one TGR cuota (9x.xxx ÷ 6) that the billing frame counts and
+ * ·6666 showed +1x.xxx — exactly one TGR cuota (9x.xxx ÷ 6) that the billing frame counts and
  * the evidence walk does not. Valuing today the same way as every other day makes a day with
  * no evidence read 0 by construction.
  *

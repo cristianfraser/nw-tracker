@@ -13,7 +13,7 @@
  * JSON — those statements get the report-only diff. The PDF-side rule lives in the statement
  * import (`jsonStatementsSupersededByPdf`: a PDF takes over a JSON-owned close).
  *
- * Field mapping was validated empirically against the 2026-07-23 facturación (card ·0901,
+ * Field mapping was validated empirically against the 2026-07-23 facturación (card ·3333,
  * statements 321/322) — see `ingest/src/santander/statementJson.ts` for the per-field traps. Header
  * mapping (national RESPUESTA → statement columns):
  *   - monto_facturado ← DeudaTotalFact (9xx.xxx matched the PDF-imported value exactly; it
@@ -282,9 +282,9 @@ export function inheritedStatementCtx(
 
 /**
  * The bank's Cuenta→master mapping and the card registry's plastic→master routing must agree
- * before anything is written. They disagreed for real on 2026-08-05: plastic ·0430 bills
- * under the dormant Cuenta ...0228 (mapped to the ·0161 master) per the bank's own Pan, while
- * cc-cards.json consolidates 0430 → 0901 — so five 2025 «tarjeta 0430» PDFs live on the 0901
+ * before anything is written. They disagreed for real on 2026-08-05: plastic ·7777 bills
+ * under the dormant Cuenta ...8888 (mapped to the ·2222 master) per the bank's own Pan, while
+ * cc-cards.json consolidates 7777 → 3333 — so five 2025 «tarjeta 7777» PDFs live on the 3333
  * master and a JSON write to the Cuenta-mapped account duplicated a facturación across two
  * accounts. Until the genealogy is fixed in config, importing either way would take a side.
  */
@@ -307,7 +307,7 @@ export function assertNoCardRoutingConflict(
 /**
  * The international endpoint's RESPUESTA has no dates, so a dormant account's response can
  * carry the LAST BILLED cycle's rows of that currency rather than the national close's — observed
- * on Cuenta ...0228, whose 24/11/2025 fetch re-served the 25/08/2025 facturación's ABONO. Rows
+ * on Cuenta ...8888, whose 24/11/2025 fetch re-served the 25/08/2025 facturación's ABONO. Rows
  * are a stale echo when every one of them (same transaction date + merchant + absolute amount)
  * already exists on an earlier statement of the account in `currency`; recurring subscriptions
  * re-bill on new dates, so date-exact matching keeps genuine repeat charges importable.

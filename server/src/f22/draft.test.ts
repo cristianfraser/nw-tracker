@@ -74,7 +74,7 @@ describe("capCapitalLosses", () => {
   });
 
   it("leaves a loss the pool absorbs untouched", () => {
-    const codes = { 155: 8_700_462, 169: 3_453 };
+    const codes = { 155: 7_309_422, 169: 3_453 };
     expect(capCapitalLosses(codes)[169]).toBe(3_453);
   });
 

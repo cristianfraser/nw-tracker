@@ -153,7 +153,7 @@ describe("facturación dollars at the rate actually paid", () => {
     insertStatement("25/08/2026", "23/07/2026", "25/08/2026", "clp", 200_000, "09/09/2026");
     const augustUsd = insertStatement("25/08/2026", "23/07/2026", "25/08/2026", "usd", 412.35, "09/09/2026");
     insertStatement("24/09/2026", "25/08/2026", "24/09/2026", "clp", 300_000, "09/10/2026");
-    insertStatement("24/09/2026", "25/08/2026", "24/09/2026", "usd", 1138.53, "09/10/2026");
+    insertStatement("24/09/2026", "25/08/2026", "24/09/2026", "usd", 1188.93, "09/10/2026");
     db.prepare(
       `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor, currency, installment_flag, dedupe_key, raw_line)
        VALUES (?, '10/08/2026', 'VITEST USD SHOP', 10000, 'usd', 0, 'vitest-usd-rate-shop', 'vitest')`
@@ -194,7 +194,7 @@ describe("facturación dollars at the rate actually paid", () => {
 
     const september = byMonth.get("2026-09")!;
     expect(facturadoOtherStreamIn(september, "usd")!.rate_source).toBe("live");
-    expect(facturadoOtherStreamIn(september, "usd")!.billing_amount).toBe(Math.round(1138.53 * facturadoOtherStreamIn(september, "usd")!.rate!));
+    expect(facturadoOtherStreamIn(september, "usd")!.billing_amount).toBe(Math.round(1188.93 * facturadoOtherStreamIn(september, "usd")!.rate!));
   });
 
   it("the expense lines of a facturación use the rate its row shows", () => {

@@ -141,7 +141,7 @@ describe("movementDividendDetails", () => {
       withholding_rate_pct: 15,
       withholding_jurisdiction: "US",
       tax_residency_country: "CHL",
-      per_share_amount: 1.903516,
+      per_share_amount: 1.371796,
       position_qty: 1.027327209,
       record_date: "2026-06-18",
       pay_date: "2026-07-31",
@@ -152,7 +152,7 @@ describe("movementDividendDetails", () => {
     expect(getMovementDividendDetail(id)).toMatchObject({
       source: "fintual_cartola",
       withholding_rate_pct: 15,
-      per_share_amount: 1.903516,
+      per_share_amount: 1.371796,
       record_date: "2026-06-18",
     });
 
@@ -179,7 +179,7 @@ describe("movementDividendDetails", () => {
       withholding_rate_pct: 15,
       withholding_jurisdiction: "US",
       tax_residency_country: "CHL",
-      per_share_amount: 1.903516,
+      per_share_amount: 1.371796,
       position_qty: 1.027327209,
       record_date: "2026-06-18",
       pay_date: "2026-07-31",

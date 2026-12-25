@@ -44,7 +44,7 @@ function receipt(): MortgagePaymentReceiptPayload {
     lender: "metlife",
     transaction_id: "VITEST-BCI-LISTING-TX",
     paid_on: D_LENDER,
-    amount_clp: 753_624,
+    amount_clp: 882_144,
     credit_number: "VITEST-CREDIT-BCI",
     dividend_number: "9",
     due_on: D_LENDER,
@@ -57,7 +57,7 @@ function lines() {
   return [
     listingLine(D_SHOP, "VITEST HOGAR", 21_990),
     listingLine(D_PLAN, "VITEST TIENDA CUOTAS", 100_000),
-    listingLine(D_LENDER, "TOKU *METLIFE HIPOTE", 753_624),
+    listingLine(D_LENDER, "TOKU *METLIFE HIPOTE", 882_144),
   ];
 }
 
@@ -114,7 +114,7 @@ describe("the Lider BCI card's unbilled listing", () => {
 
     const merchants = cardLines().map((l) => [l.merchant, l.amount]);
     expect(merchants).toEqual([
-      [LENDER_CARD_MERCHANT.metlife, 753_624],
+      [LENDER_CARD_MERCHANT.metlife, 882_144],
       ["VITEST HOGAR", 21_990],
     ]);
     // The lender's planted charge is registered; the listing's same-day row was its fuzzy twin.

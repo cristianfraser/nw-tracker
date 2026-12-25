@@ -8,10 +8,10 @@
  * (`fund_series_key` fintual_cert_*, not apv_*), FIFO as Fintual computes it, each lot's cost
  * reajustado by the official IPC from the month before the purchase to the month before the
  * redemption. Checked against DJ 1894 for 2025: redemptions 74.050.000 = the 52.450.000 redeemed +
- * 21.600.000 reinvested Fintual reported; gain 8.775.435 vs 8.700.462 reported (0,9%).
+ * 21.600.000 reinvested Fintual reported; gain 8.775.435 vs 7.309.422 reported (0,9%).
  *
  * Mortgage interest (codes 750 / 751): every `loan_payments` loan row's interest, prepayments
- * included (interest effectively paid). 2025: 4.892.161 vs 4.799.108 reported by the lender (+1,9%).
+ * included (interest effectively paid). 2025: 4.892.161 vs 3.861.668 reported by the lender (+1,9%).
  */
 import { db } from "../db.js";
 import { FINTUAL_NAMED_GOAL_IMPORT_KEY_PREFIX } from "../fintualNamedGoals.js";

@@ -102,7 +102,7 @@ export function paymentLineIdentityKey(l: PaymentNameLine): string | null {
 export function nameExpensePaymentLines<L extends PaymentNameLine>(lines: readonly L[], facts: PaymentNameFacts): L[] {
   const names = new Map<number, ExpenseLinePaymentName>();
   // A card is named by the plastic it is known by today (`facts.cards`), whatever a line carries:
-  // plan and pasted lines carry the master's identity (·0901), not the plastic (·0781).
+  // plan and pasted lines carry the master's identity (·3333), not the plastic (·1111).
   const card = (accountId: number, _line?: PaymentNameLine): PaymentNameCard | null => facts.cards.get(accountId) ?? null;
 
   // pays_card, and each record's paying card and day.
@@ -240,8 +240,8 @@ const selStatementPlastics = db.prepare(
 );
 
 /**
- * The plastic a card is known by today: its newest issued statement's titular card (·0781 for a
- * master whose identity is the replaced ·0901), else the config's card identity.
+ * The plastic a card is known by today: its newest issued statement's titular card (·1111 for a
+ * master whose identity is the replaced ·3333), else the config's card identity.
  */
 export function currentPlasticLast4(accountId: number): string | null {
   // Memoized on the database state: «Últimos movimientos» asks it for every card payment row.

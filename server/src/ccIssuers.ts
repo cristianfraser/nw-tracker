@@ -62,7 +62,7 @@ export type CcCuotaSplit = "floor_last_absorbs" | "round_half_up_last_absorbs";
 
 type CcIssuerDef = {
   slug: string;
-  /** The card's short brand as a payment line names it («Pago Lider ·0101»). */
+  /** The card's short brand as a payment line names it («Pago Lider ·6666»). */
   display_brand: string;
   sort_order: number;
   statement_currencies: CcStatementCurrencies;

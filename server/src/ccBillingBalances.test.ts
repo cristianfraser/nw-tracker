@@ -61,7 +61,7 @@ describe("normalizedPostCloseLines", () => {
        VALUES (?, ?, ?, ?, ?, 0, ?)`
     );
     // A nota de crédito carrying its purchase's date, printed four months later: billed at this close.
-    insertLine.run(statementId, "22/02/2036", "22/02/2036", "NOTA DE CREDITO", -445_842, "vitest-nota");
+    insertLine.run(statementId, "22/02/2036", "22/02/2036", "NOTA DE CREDITO", -370_242, "vitest-nota");
     // Exactly two months before the close counts as backdated too; a day later is a late posting.
     insertLine.run(statementId, "25/04/2036", "25/04/2036", "VITEST TWO CYCLES", 1_000, "vitest-two");
     insertLine.run(statementId, "26/04/2036", "26/04/2036", "VITEST LATE", 2_000, "vitest-late");
@@ -76,8 +76,8 @@ describe("normalizedPostCloseLines", () => {
 
 describe("statementHeaderFacturado", () => {
   it("takes the billed amount as printed, credit and zero included; none only when nothing is printed", () => {
-    expect(statementHeaderFacturado({ monto_facturado: 246_343 })).toBe(246_343);
-    expect(statementHeaderFacturado({ monto_facturado: -256_727 })).toBe(-256_727);
+    expect(statementHeaderFacturado({ monto_facturado: 296_743 })).toBe(296_743);
+    expect(statementHeaderFacturado({ monto_facturado: -289_487 })).toBe(-289_487);
     expect(statementHeaderFacturado({ monto_facturado: 0 })).toBe(0);
     expect(statementHeaderFacturado({ monto_facturado: null })).toBeNull();
   });

@@ -148,7 +148,7 @@ describe("CLP cash receiving a stock_sell is not an equity account", () => {
       db
         .prepare(
           `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta)
-           VALUES (?, ?, 2_954_094, 'clp', '2026-01-15', 'vitest-clp-sell-buy', 'stock_buy', 2259)`
+           VALUES (?, ?, 2_576_094, 'clp', '2026-01-15', 'vitest-clp-sell-buy', 'stock_buy', 2259)`
         )
         .run(walletId, equityId).lastInsertRowid
     );
@@ -156,7 +156,7 @@ describe("CLP cash receiving a stock_sell is not an equity account", () => {
       db
         .prepare(
           `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind, units_delta)
-           VALUES (?, ?, 2_992_723, 'clp', '2026-02-20', 'vitest-clp-sell-sell', 'stock_sell', 2259)`
+           VALUES (?, ?, 2_559_283, 'clp', '2026-02-20', 'vitest-clp-sell-sell', 'stock_sell', 2259)`
         )
         .run(equityId, walletId).lastInsertRowid
     );

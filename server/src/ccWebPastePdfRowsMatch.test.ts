@@ -28,12 +28,12 @@ describe("reconcilePurchaseRowsMatch", () => {
   it("matches EXPRESS PLAZA L web-paste to RECAUDACION EX PLAZA LYON PDF", () => {
     const pdf = row({
       merchant: "RECAUDACION EX PLAZA LYON",
-      amount: 566_338,
+      amount: 427_738,
       from_web_paste: false,
     });
     const web = row({
       merchant: "EXPRESS PLAZA L",
-      amount: 566_338,
+      amount: 427_738,
       from_web_paste: true,
       transaction_date: "20/06/2026",
     });
@@ -44,12 +44,12 @@ describe("reconcilePurchaseRowsMatch", () => {
   it("matches PAGO web-paste to MONTO CANCELADO PDF by abs amount", () => {
     const pdf = row({
       merchant: "MONTO CANCELADO",
-      amount: -5_833_630,
+      amount: -4_311_550,
       from_web_paste: false,
     });
     const web = row({
       merchant: "PAGO",
-      amount: -5_833_630,
+      amount: -4_311_550,
       from_web_paste: true,
     });
     expect(reconcilePurchaseRowsMatch(pdf, web)).toBe(true);

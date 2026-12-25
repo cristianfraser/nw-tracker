@@ -308,7 +308,7 @@ export type CcTailClosedFacturacion = {
  * unpaid facturado and the open cycle's new charges. With `closed`, the open cycle's charges
  * (clamped to the carry) ride until the open pay-by and the rest leaves on the closed pay-by;
  * without it the whole carry leaves on the open pay-by. The single drop used to hold the closed
- * facturado a month too long — 2026-09 ·0901, closed 24/09 and due 10/10, projected ~1,xx M of
+ * facturado a month too long — 2026-09 ·3333, closed 24/09 and due 10/10, projected ~1,xx M of
  * September's únicos as owed until the October pay-by (10/11). A payment made early shrinks the
  * carry and so the closed part, which is why the split reads it from today's owed.
  */

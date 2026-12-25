@@ -92,10 +92,10 @@ describe("transfer_notices_settle", () => {
   const pairedWith = (messageId: string) => db.prepare(`SELECT movement_id FROM movement_transfer_notices WHERE message_id = ?`).all(messageId);
 
   it("pairs a stored notice with the bank row that landed after it and re-dates the row, a dry run writing nothing", () => {
-    const n = notice("2026-10-08 15:02", 41_301, "outgoing");
+    const n = notice("2026-10-08 15:02", 43_821, "outgoing");
     storeBankTransferNotices({ issuer: "santander", notices: [n] });
     const description = `${NOTE_TAG} Transf a COMUNIDAD`;
-    importCheckingPartialMovements(account, [{ occurred_on: "2026-10-09", description, amount_clp: -41_301, document_no: "" }], READ_AFTER_ROWS);
+    importCheckingPartialMovements(account, [{ occurred_on: "2026-10-09", description, amount_clp: -43_821, document_no: "" }], READ_AFTER_ROWS);
     const id = (db.prepare(`SELECT id FROM movements WHERE account_id = ? AND note LIKE ?`).get(account, `%|${description}%`) as { id: number }).id;
 
     const dry = runIngestTask("transfer_notices_settle", DRY);

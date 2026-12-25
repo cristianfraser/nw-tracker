@@ -92,7 +92,7 @@ export type CcBillingDetailStatementRow = {
  * drawn from (`overlayBillingDetailMonthLines` in `creditCardChartSeries.ts`), so the table's
  * «Deuda en cuotas» and «Balance total» equal the chart point of the same month by construction.
  * Billed cuotas leave the plan debt on their pay-by (~10th of the next month), so a closed month
- * reads one billed cycle above its statement cupo here (·0901 2026-10: 5,6 M statement frame,
+ * reads one billed cycle above its statement cupo here (·3333 2026-10: 5,6 M statement frame,
  * 7,5 M on the 31st).
  */
 export type CcBillingDetailMonthRow = CcBillingDetailStatementRow & {
@@ -215,14 +215,14 @@ function pickSnapshotRow(
  * month, by statement or provisionally, carries its billed cuotas inside facturado, so its cupo is
  * the plan remainder after it. The rule used to key on the calendar month, which handed a month
  * closed on the 24th the live figure until the 31st and counted its billed cuotas twice: the
- * provisionally closed 2026-09 ·0901 row read 1x,xx M against an 8,xx M owed walk (first cuotas
+ * provisionally closed 2026-09 ·3333 row read 1x,xx M against an 8,xx M owed walk (first cuotas
  * only on statement-closed months, whose later cuotas the live figure already treats as paid).
  *
  * The live figure learns a cuota was billed from the statement that prints it, so while a month is
  * only provisionally closed its cuotas still count as unbilled there. The open month subtracts them
  * (`provisionalBilledCuotas`): the bank moved them into that month's facturado at the close, and
  * without it the open row carried them on top of the provisional row that already bills them —
- * 2026-10 ·0901 read 7,xx M of cuota debt against September's 5,xx M until the September
+ * 2026-10 ·3333 read 7,xx M of cuota debt against September's 5,xx M until the September
  * statement arrived.
  *
  * One rule for every reader, through {@link ccCupoFrame}: the detalle, the stored
@@ -1173,7 +1173,7 @@ function provisionalFacturado(accountId: number, frame: string, billingMonth: st
  * billed cuota (the bank's live «cupo utilizado en cuotas», which only frees it when the
  * payment posts); with the post-close remainder actually fed here it removed the billed
  * cuota twice, sinking every closed month-end anchor one cuota below true owed. Provably
- * wrong at the floor: after the 2025-01 facturación was paid in full (2025-01-31) the ·0781
+ * wrong at the floor: after the 2025-01 facturación was paid in full (2025-01-31) the ·1111
  * anchor read $2.xxx.xxx — below the $3.xxx.xxx still owed in unbilled cuotas alone.
  */
 export function billingDetailBalance(
@@ -1728,7 +1728,7 @@ function buildFacturacionesInner(
   const byMonth = statementSlotsByBillingMonth(accountId);
   const pdfClosed = pdfClosedBillingMonthsForAccount(accountId);
   // The detalle's cupo frame: a card that stopped billing has no statement pending, so a close it no
-  // longer bills is not a provisional facturación (without that gate the retired ·0161 read
+  // longer bills is not a provisional facturación (without that gate the retired ·2222 read
   // December 2025 as «provisoria» for good — its November statement announced that close), and
   // each facturación's «deuda en cuotas» is the frame's post-close rule.
   const cupoFrame = ccCupoFrame(accountId, ledgerMonths);

@@ -130,22 +130,22 @@ describe("incoming dollar wires", () => {
   });
 
   it("keeps a confirmed request until a wire pays it, then books the transfer and the fee once", () => {
-    const req = request({ at: "2097-10-05T22:22:33Z", net: 1138.53, gross: 1148.53, due: "2097-10-08" });
+    const req = request({ at: "2097-10-05T22:22:33Z", net: 1188.93, gross: 1198.93, due: "2097-10-08" });
     const first = applyBrokerNotifications({ broker: "fintual", notifications: [req] });
     expect(first.planned).toEqual([]);
     expect(first.usd_withdrawals?.waiting).toEqual([
-      { request_message_id: req.message_id, due_on: "2097-10-08", net_amount: 1138.53, overdue: false },
+      { request_message_id: req.message_id, due_on: "2097-10-08", net_amount: 1188.93, overdue: false },
     ]);
 
-    const sec = securityNotice({ date: "2097-10-08", amount: 1138.53 });
-    const san = santanderNotice({ date: "2097-10-08", amount: 1138.53 });
+    const sec = securityNotice({ date: "2097-10-08", amount: 1188.93 });
+    const san = santanderNotice({ date: "2097-10-08", amount: 1188.93 });
     const res = applyIncomingWires({ notices: [sec, san] });
     expect(res.new_notices).toBe(2);
     expect(res.bookings.booked).toHaveLength(1);
     const b = res.bookings.booked[0]!;
     expect(b).toMatchObject({
       value_date: "2097-10-08",
-      net_amount: 1138.53,
+      net_amount: 1188.93,
       fee_amount: 10,
       from_account_id: fintualUsd,
       to_account_id: santanderUsd,
@@ -153,7 +153,7 @@ describe("incoming dollar wires", () => {
     });
     expect(new Set(b.notices)).toEqual(new Set([sec.message_id, san.message_id]));
     const transfer = db.prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount FROM movements WHERE id = ?`).get(b.transfer_movement_id) as Record<string, unknown>;
-    expect(transfer).toMatchObject({ from_account_id: fintualUsd, to_account_id: santanderUsd, amount: 1138.53, currency: "usd", occurred_on: "2097-10-08" });
+    expect(transfer).toMatchObject({ from_account_id: fintualUsd, to_account_id: santanderUsd, amount: 1188.93, currency: "usd", occurred_on: "2097-10-08" });
     const fee = db.prepare(`SELECT *, ${minorAmountSql("amount_minor", "currency")} AS amount, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount FROM movements WHERE id = ?`).get(b.fee_movement_id) as Record<string, unknown>;
     expect(fee).toMatchObject({ account_id: fintualUsd, amount: 10, currency: "usd", flow_kind: "cash_fee", occurred_on: "2097-10-08" });
 

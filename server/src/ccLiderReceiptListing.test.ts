@@ -28,7 +28,7 @@ const AUG = 812_400;
 const BRANCH = "EXPRESS VITEST, SANTIAGO";
 const ACQUIRER = "SUPERMERCADO PLAZA VITEST LTDA.";
 const EARLIER = 9_000;
-const RECEIPT = 17_616;
+const RECEIPT = 18_636;
 
 let cardId = 0;
 let seq = 0;

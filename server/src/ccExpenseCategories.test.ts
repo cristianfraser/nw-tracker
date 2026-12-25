@@ -179,7 +179,7 @@ describe("ccExpenseCategories", () => {
     expect(isGenericTransferMerchantKey("CARGO MERCADO CAPITALES")).toBe(true);
     expect(isGenericTransferMerchantKey("TRANSFERENCIA A JUAN PEREZ")).toBe(false);
     expect(isGenericTransferMerchantKey("TRANSF 123456")).toBe(false);
-    expect(isGenericTransferMerchantKey("TRANSF. A PEDRO PAINEL GAJARDO")).toBe(false);
+    expect(isGenericTransferMerchantKey("TRANSF. A TOMAS FERRADA OLAVE")).toBe(false);
     expect(isGenericTransferMerchantKey("0768106274 TRANSF A FINTUAL")).toBe(false);
   });
 
@@ -736,7 +736,7 @@ describe("installment statement lines resolve their plan total for the purchase 
     // Twins: same account/date/cuotas/merchant, different totals (a facturado paid as two POS
     // transactions). A lone plan on another date checks the plain identity tier.
     const planA = Number(insPlan.run(accountId, `${tag}-a`, "2026-06-30", 1_200_000, merchant, merchant).lastInsertRowid);
-    const planB = Number(insPlan.run(accountId, `${tag}-b`, "2026-06-30", 1_267_034, merchant, merchant).lastInsertRowid);
+    const planB = Number(insPlan.run(accountId, `${tag}-b`, "2026-06-30", 1_365_314, merchant, merchant).lastInsertRowid);
     const planC = Number(insPlan.run(accountId, `${tag}-c`, "2026-07-01", 500_000, merchant, merchant).lastInsertRowid);
     db.prepare(
       `INSERT INTO cc_statements (account_id, card_group, source_pdf, statement_date, period_from, period_to)
@@ -759,7 +759,7 @@ describe("installment statement lines resolve their plan total for the purchase 
          VALUES (?, '2026-09-10', 400000, 'clp', 1, 3, ?, '2026-08')`
       ).run(planA, `${tag}-prid-a`);
       // Tier 3: no payment row, but the printed cuota (1.xxx.xxx ÷ 3) singles out plan B.
-      const viaCuota = line(1_267_034, 422_345, "30/06/2026", `${tag}-prid-b`);
+      const viaCuota = line(1_365_314, 455_105, "30/06/2026", `${tag}-prid-b`);
       // Twins with neither: legacy no-total key, never a guess.
       const ambiguous = line(1_200_000, null, "30/06/2026", `${tag}-prid-x`);
       // Tier 2: a lone plan resolves by identity alone.
@@ -769,7 +769,7 @@ describe("installment statement lines resolve their plan total for the purchase 
         `installment-h:${accountId}:2026-06-30:3:1200000:${merchant}`
       );
       expect(resolveCcExpensePurchaseKey(viaCuota)).toBe(
-        `installment-h:${accountId}:2026-06-30:3:1267034:${merchant}`
+        `installment-h:${accountId}:2026-06-30:3:1365314:${merchant}`
       );
       expect(resolveCcExpensePurchaseKey(ambiguous)).toBe(
         `installment-h:${accountId}:2026-06-30:3:${merchant}`
@@ -779,7 +779,7 @@ describe("installment statement lines resolve their plan total for the purchase 
       );
       // The stamped total agrees with the key on every tier.
       expect(loadCcStatementLineExpenseCtx(viaPayment)?.installment_plan_total).toBe(1_200_000);
-      expect(loadCcStatementLineExpenseCtx(viaCuota)?.installment_plan_total).toBe(1_267_034);
+      expect(loadCcStatementLineExpenseCtx(viaCuota)?.installment_plan_total).toBe(1_365_314);
       expect(loadCcStatementLineExpenseCtx(ambiguous)?.installment_plan_total).toBeNull();
       expect(loadCcStatementLineExpenseCtx(lone)?.installment_plan_total).toBe(500_000);
       // The flows builder's call shape (ISO date, raw row fields) resolves the same way.

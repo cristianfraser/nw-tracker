@@ -56,12 +56,12 @@ describe("installment interest", () => {
     if (!accountId) return;
     cleanup();
     // 3,09 %: principal 2xx.xxx, cuotas 1xx.xxx + 1xx.xxx + 1xx.xxx = 3xx.xxx → interest 2x.xxx.
-    const rated = insertPlan("rated", "2036-11-08", 323_698, 3);
-    insertCuotaLine(rated, "rated", "22/12/2036", 1, 295_141, 107_900, "3,09 %");
-    insertCuotaLine(rated, "rated", "24/01/2037", 2, 295_141, 107_900, "3,09 %");
+    const rated = insertPlan("rated", "2036-11-08", 414_418, 3);
+    insertCuotaLine(rated, "rated", "22/12/2036", 1, 385_861, 107_900, "3,09 %");
+    insertCuotaLine(rated, "rated", "24/01/2037", 2, 385_861, 107_900, "3,09 %");
     // 0 %: the cuotas round 7 pesos above the principal — not interest.
-    const free = insertPlan("free", "2036-11-09", 101_394, 3);
-    insertCuotaLine(free, "free", "22/12/2036", 1, 101_387, 33_798, "0,00% (T)");
+    const free = insertPlan("free", "2036-11-09", 108_954, 3);
+    insertCuotaLine(free, "free", "22/12/2036", 1, 124_067, 36_318, "0,00% (T)");
     // No statement yet (hand-entered or from the feed): no interest known.
     insertPlan("unprinted", "2036-11-10", 500_000, 3);
   });
@@ -82,8 +82,8 @@ describe("installment interest", () => {
       {
         purchase_id: planIds.rated,
         iso: "2036-11-08",
-        principal: 295_141,
-        total: 323_698,
+        principal: 385_861,
+        total: 414_418,
         interest: 28_557,
         rate_text: "3,09 %",
       },
@@ -94,8 +94,8 @@ describe("installment interest", () => {
     if (!accountId) return;
     const mine = (e: { iso: string }) => e.iso.startsWith("2036") || e.iso.startsWith("2037");
     const purchases = listSchedulePurchaseEvents(accountId, "clp").filter(mine);
-    expect(purchases).toContainEqual({ iso: "2036-11-08", amount: 295_141 });
-    expect(purchases).not.toContainEqual({ iso: "2036-11-08", amount: 323_698 });
+    expect(purchases).toContainEqual({ iso: "2036-11-08", amount: 385_861 });
+    expect(purchases).not.toContainEqual({ iso: "2036-11-08", amount: 414_418 });
     // 2x.xxx over 3 cuotas: 9.519 + 9.519 + 9.519; cuotas 1 and 2 at their printed closes.
     const interest = ccInstallmentInterestBillingEvents(accountId, "clp").filter(mine);
     expect(interest.slice(0, 2)).toEqual([

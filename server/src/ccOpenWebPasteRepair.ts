@@ -139,7 +139,7 @@ export type CcOpenWebPasteRepairResult = {
  * after a PDF close stay put; read paths attribute them to the current open month (see
  * {@link listStaleOpenWebPasteStatementDates}). The open bucket is created only when a line
  * moves into it: this runs on every card merge, and an eager create left a retired card an empty
- * «open» facturación each month (·0161, 2026-05 → 09). A step of the card merge: the card-line write
+ * «open» facturación each month (·2222, 2026-05 → 09). A step of the card merge: the card-line write
  * it runs in recomputes the balances once.
  */
 export function repairMisplacedOpenWebPasteBuckets(accountId: number): CcOpenWebPasteRepairResult {

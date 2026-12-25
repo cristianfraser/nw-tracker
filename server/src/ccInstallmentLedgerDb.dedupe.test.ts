@@ -7,7 +7,7 @@ describe("dedupeInstallmentPurchaseLedgerRows", () => {
       {
         id: 465,
         purchase_date: "2025-02-27",
-        total_amount: 881_134,
+        total_amount: 790_414,
         cuotas_totales: 12,
         merchant: "ROCA WEBPAY N/CUOTAS PRECIO",
         twin_index: 0,
@@ -16,7 +16,7 @@ describe("dedupeInstallmentPurchaseLedgerRows", () => {
       {
         id: 431,
         purchase_date: "2025-02-27",
-        total_amount: 881_134,
+        total_amount: 790_414,
         cuotas_totales: 12,
         merchant: "ROCA WEBPAY",
         twin_index: 0,
@@ -25,7 +25,7 @@ describe("dedupeInstallmentPurchaseLedgerRows", () => {
       {
         id: 478,
         purchase_date: "2025-02-27",
-        total_amount: 881_134,
+        total_amount: 790_414,
         cuotas_totales: 12,
         merchant: "ROCA WEBPAY",
         twin_index: 0,

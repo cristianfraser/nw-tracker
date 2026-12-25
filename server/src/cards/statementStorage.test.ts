@@ -42,7 +42,7 @@ describe("card line days as stored", () => {
   });
 
   it("refuses a printed day the parser row cannot read", () => {
-    expect(() => parsedStatements([record("13/05/2511001SANTIAG")])).toThrow(/transaction_date «13\/05\/2511001SANTIAG» is not a date/);
+    expect(() => parsedStatements([record("13/05/2568417SANTIAG")])).toThrow(/transaction_date «13\/05\/2568417SANTIAG» is not a date/);
   });
 });
 

@@ -18,7 +18,7 @@ function basePrior(overrides: Partial<DeptoMortgageSheetRow> = {}): DeptoMortgag
     loan_currency: "uf",
     payment_currency: "clp",
     occurred_on: "2026-05-11",
-    pago_clp: 3212395,
+    pago_clp: 3406435,
     pago_uf: 79.7641,
     pct_dividendo: null,
     uf_clp_day: 40273.69,
@@ -38,7 +38,7 @@ function basePrior(overrides: Partial<DeptoMortgageSheetRow> = {}): DeptoMortgag
     valor_vivienda_clp: null,
     min_uf: null,
     max_uf: null,
-    incendio_clp: 41651,
+    incendio_clp: 34091,
     incendio_uf: null,
     desgravamen_clp: 3041,
     desgravamen_uf: null,
@@ -50,9 +50,9 @@ function basePrior(overrides: Partial<DeptoMortgageSheetRow> = {}): DeptoMortgag
     amortizacion_total_clp: null,
     amortizacion_clp: 110000,
     amortizacion_uf: 2.73,
-    amortizacion_ext_clp: 2745638,
+    amortizacion_ext_clp: 3040478,
     amortizacion_ext_uf: 68.17,
-    interes_clp: 312065,
+    interes_clp: 218825,
     interes_uf: null,
     delta_credito_amort_clp: null,
     interes_oculto_clp: null,
@@ -93,20 +93,20 @@ describe("mortgagePaymentCompute", () => {
     const result = computeMortgagePaymentRow([prior], {
       occurred_on: TEST_UF_YMD,
       pago_clp: 750_200,
-      interes_clp: 298_968,
-      incendio_clp: 42_242,
+      interes_clp: 299_008,
+      incendio_clp: 37_202,
       desgravamen_clp: 2912,
       min_uf: 11.0333,
       cuota: "29",
     });
     expect(result.sheet.cuota).toBe("29");
-    expect(result.sheet.amortizacion_clp).toBe(106_531);
+    expect(result.sheet.amortizacion_clp).toBe(111_531);
     expect(result.sheet.amortizacion_ext_clp).toBe(299_547);
     expect(result.sheet.min_uf).toBe(11.0333);
-    expect(result.sheet.credito_restante_uf).toBe(1790.058);
+    expect(result.sheet.credito_restante_uf).toBe(1789.9356);
     // Components still reconcile to pago exactly.
     expect(
-      298_968 + 42_242 + 2912 + (result.sheet.amortizacion_clp ?? 0) + (result.sheet.amortizacion_ext_clp ?? 0)
+      299_008 + 37_202 + 2912 + (result.sheet.amortizacion_clp ?? 0) + (result.sheet.amortizacion_ext_clp ?? 0)
     ).toBe(750_200);
   });
 
@@ -121,8 +121,8 @@ describe("mortgagePaymentCompute", () => {
       computeMortgagePaymentRow([prior], {
         occurred_on: TEST_UF_YMD,
         pago_clp: 750_200,
-        interes_clp: 298_968,
-        incendio_clp: 42_242,
+        interes_clp: 299_008,
+        incendio_clp: 37_202,
         desgravamen_clp: 2912,
         cuota: "29",
       })
@@ -140,8 +140,8 @@ describe("mortgagePaymentCompute", () => {
       computeMortgagePaymentRow([prior], {
         occurred_on: TEST_UF_YMD,
         pago_clp: 750_200,
-        interes_clp: 298_968,
-        incendio_clp: 42_242,
+        interes_clp: 299_008,
+        incendio_clp: 37_202,
         desgravamen_clp: 2912,
         cuota: "29",
         min_uf: 18.12345,
@@ -160,8 +160,8 @@ describe("mortgagePaymentCompute", () => {
     const result = computeMortgagePaymentRow([prior], {
       occurred_on: TEST_UF_YMD,
       pago_clp: 750_200,
-      interes_clp: 298_968,
-      incendio_clp: 42_242,
+      interes_clp: 299_008,
+      incendio_clp: 37_202,
       desgravamen_clp: 2912,
       amortizacion_ext_clp: 299_547,
       min_uf: 11.0333,
@@ -169,7 +169,7 @@ describe("mortgagePaymentCompute", () => {
     });
     // Explicit prepago drives the split; amortización is the remainder.
     expect(result.sheet.amortizacion_ext_clp).toBe(299_547);
-    expect(result.sheet.amortizacion_clp).toBe(750_200 - 298_968 - 42_242 - 2912 - 299_547);
+    expect(result.sheet.amortizacion_clp).toBe(750_200 - 299_008 - 37_202 - 2912 - 299_547);
     expect(result.sheet.min_uf).toBe(11.0333);
   });
 
@@ -200,15 +200,15 @@ describe("mortgagePaymentCompute", () => {
     const prior = basePrior({
       cuota: "29",
       occurred_on: "2026-07-11",
-      credito_restante_uf: 1790.058,
+      credito_restante_uf: 1789.9356,
       valor_vivienda_uf: 5400,
       uf_clp_day: TEST_UF_CLP,
     });
     const input = {
       occurred_on: TEST_UF_YMD,
-      pago_clp: 753_333,
-      interes_clp: 297_349,
-      incendio_clp: 42_244,
+      pago_clp: 866_733,
+      interes_clp: 254_509,
+      incendio_clp: 37_204,
       desgravamen_clp: 2896,
       min_uf: 10.9928,
       cuota: "30",
@@ -236,16 +236,16 @@ describe("mortgagePaymentCompute", () => {
     const prior = basePrior({
       cuota: "29",
       occurred_on: "2026-07-11",
-      credito_restante_uf: 1790.058,
+      credito_restante_uf: 1789.9356,
       valor_vivienda_uf: 5400,
       uf_clp_day: TEST_UF_CLP,
     });
     expect(() =>
       computeMortgagePaymentRow([prior], {
         occurred_on: TEST_UF_YMD,
-        pago_clp: 753_333,
-        interes_clp: 297_349,
-        incendio_clp: 42_244,
+        pago_clp: 866_733,
+        interes_clp: 254_509,
+        incendio_clp: 37_204,
         desgravamen_clp: 2896,
         min_uf: 10.9928,
         cuota: "30",

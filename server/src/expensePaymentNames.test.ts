@@ -63,15 +63,15 @@ describe("nameExpensePaymentLines", () => {
     const k1 = "installment-h:vitest-pay-names-p1";
     const k2 = "installment-h:vitest-pay-names-p2";
     const t1 = line({ account_id: PAYING, amount_clp: 1_200_000, purchase_on: "2036-06-30", purchase_key: k1, line_role: "installment_purchase_total", statement_line_id: -81 });
-    const t2 = line({ account_id: PAYING, amount_clp: 1_267_034, purchase_on: "2036-06-30", purchase_key: k2, line_role: "installment_purchase_total", statement_line_id: -82 });
+    const t2 = line({ account_id: PAYING, amount_clp: 1_365_314, purchase_on: "2036-06-30", purchase_key: k2, line_role: "installment_purchase_total", statement_line_id: -82 });
     const p1 = line({ account_id: PAID, amount_clp: -1_200_000, purchase_on: "2036-06-30", merchant: "PAGO" });
-    const p2 = line({ account_id: PAID, amount_clp: -1_267_034, purchase_on: "2036-06-30", merchant: "PAGO" });
+    const p2 = line({ account_id: PAID, amount_clp: -1_365_314, purchase_on: "2036-06-30", merchant: "PAGO" });
     const stray = line({ account_id: PAID, amount_clp: -50_000, purchase_on: "2036-07-01", merchant: "PAGO" });
     const out = nameExpensePaymentLines(
       [t1, t2, p1, p2, stray],
       facts({
         payments: [
-          { paid_account_id: PAID, facturado_clp: 2_467_034, plans: [{ account_id: PAYING, purchase_key: k1 }, { account_id: PAYING, purchase_key: k2 }], charges: [] },
+          { paid_account_id: PAID, facturado_clp: 2_565_314, plans: [{ account_id: PAYING, purchase_key: k1 }, { account_id: PAYING, purchase_key: k2 }], charges: [] },
         ],
       })
     );

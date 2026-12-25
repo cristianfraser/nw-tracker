@@ -70,11 +70,11 @@ describe("computeCuotaRetirements", () => {
   it("cuotas-first on multi-leg partial payments: the first leg retires the cuota", () => {
     // Feb-2025 shape: facturado 8.xxx.xxx paid 3M + 3M + 2.xxx.xxx; cuota 1.115.824.
     const { drops, retired_on_by_month } = computeCuotaRetirements(
-      [month({ month: "2025-02", cuota: 1_115_824, pay_by_iso: "2025-03-10", close_iso: "2025-02-24", facturado: 8_784_951 })],
+      [month({ month: "2025-02", cuota: 1_115_824, pay_by_iso: "2025-03-10", close_iso: "2025-02-24", facturado: 9_790_431 })],
       [
         { iso: "2025-02-26", amount: 3_000_000 },
         { iso: "2025-03-01", amount: 3_000_000 },
-        { iso: "2025-03-10", amount: 2_784_951 },
+        { iso: "2025-03-10", amount: 2_144_871 },
       ],
       0
     );
@@ -102,10 +102,10 @@ describe("computeCuotaRetirements", () => {
     // Oct's payment is missing from evidence; Nov's exact payment must pay NOV, not fill Oct.
     const { drops, retired_on_by_month } = computeCuotaRetirements(
       [
-        month({ month: "2025-10", cuota: 400_170, pay_by_iso: "2025-11-10", close_iso: "2025-10-22", facturado: 3_394_140 }),
-        month({ month: "2025-11", cuota: 400_168, pay_by_iso: "2025-12-10", close_iso: "2025-11-24", facturado: 2_182_600 }),
+        month({ month: "2025-10", cuota: 400_170, pay_by_iso: "2025-11-10", close_iso: "2025-10-22", facturado: 4_198_020 }),
+        month({ month: "2025-11", cuota: 400_168, pay_by_iso: "2025-12-10", close_iso: "2025-11-24", facturado: 2_170_000 }),
       ],
-      [{ iso: "2025-11-28", amount: 2_182_600 }],
+      [{ iso: "2025-11-28", amount: 2_170_000 }],
       0
     );
     expect(drops).toEqual([

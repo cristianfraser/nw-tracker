@@ -197,14 +197,14 @@ describe("checkingFintualIncomingWireBatchMatchesLedgerNetWorthCapitalReturn", (
         account_id: 22,
         occurred_on: "2099-05-11",
         amount_clp: 6_000_000,
-        ...rowTextOfFixtureNote("import:cartola|2099-05|Agustinas|0768106274 Transf.|doc:9250424|on:2099-05-11|amt:6000000|idx:1"),
+        ...rowTextOfFixtureNote("import:cartola|2099-05|Agustinas|0768106274 Transf.|doc:9294441|on:2099-05-11|amt:6000000|idx:1"),
       },
       {
         movement_id: 2,
         account_id: 22,
         occurred_on: "2099-05-11",
         amount_clp: 7_000_000,
-        ...rowTextOfFixtureNote("import:cartola|2099-05|Agustinas|0768106274 Transf.|doc:9250424|on:2099-05-11|amt:7000000|idx:2"),
+        ...rowTextOfFixtureNote("import:cartola|2099-05|Agustinas|0768106274 Transf.|doc:9294441|on:2099-05-11|amt:7000000|idx:2"),
       },
     ]).batches[0]!;
     expect(batch.total_clp).toBe(13_000_000);

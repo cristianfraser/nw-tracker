@@ -14,7 +14,7 @@ import { buildFlowsExpensesPayload } from "./flowsExpenses.js";
 import { assignFlowExpenseLineCategory } from "./expenseAssignmentWrites.js";
 import { lineMoneyFromBuilderFields } from "./lineMoney.js";
 
-// Synthetic registry (vitest.config.ts): primary 0781-style cards, additional card 4999.
+// Synthetic registry (vitest.config.ts): primary 1111-style cards, additional card 4999.
 const ADDITIONAL = "4999";
 const PRIMARY = "4141";
 

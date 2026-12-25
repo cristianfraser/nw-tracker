@@ -8,7 +8,7 @@
     { "amount": 1680.3799999999999, "digits": 2, "minor": 168038, "whole": true, "note": "1643,28 + 37,1 in floats" },
     { "amount": -5.689893001203927e-15, "digits": 2, "minor": 0, "whole": true, "note": "120,44 − 120,34 − 0,1 in floats: 0, never −0" },
     { "amount": -120.44, "digits": 2, "minor": -12044, "whole": true },
-    { "amount": 13.775, "digits": 2, "minor": 1378, "whole": false, "note": "a third decimal: rounds half up, is no whole cent" },
+    { "amount": 14.495, "digits": 2, "minor": 1378, "whole": false, "note": "a third decimal: rounds half up, is no whole cent" },
     { "amount": 1.005, "digits": 2, "minor": 100, "whole": false, "note": "1,005 × 100 is 100,49999999999999: Math.round's answer, kept" },
     { "amount": 1500, "digits": 0, "minor": 1500, "whole": true },
     { "amount": 1500.4, "digits": 0, "minor": 1500, "whole": false },

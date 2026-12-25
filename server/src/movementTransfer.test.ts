@@ -79,7 +79,7 @@ describe("movementTransfer", () => {
       account_id: null,
       from_account_id: fromId,
       to_account_id: toId,
-      amount: 264.35,
+      amount: 329.75,
       currency: "usd",
       counter_amount: null,
       counter_currency: null,
@@ -89,7 +89,7 @@ describe("movementTransfer", () => {
       flow_kind: "stock_buy",
       ticker: "SPY",
     };
-    expect(signedNativeDeltaForAccountMovement(row, fromId, "usd")).toBe(-264.35);
+    expect(signedNativeDeltaForAccountMovement(row, fromId, "usd")).toBe(-329.75);
     expect(signedNativeDeltaForAccountMovement(row, toId, "usd")).toBe(0);
     expect(unitsDeltaForAccountMovement(row, toId)).toBe(4);
     expect(unitsDeltaForAccountMovement(row, fromId)).toBe(0);
@@ -102,7 +102,7 @@ describe("movementTransfer", () => {
       to_account_id: null,
       // Post-169 a single-leg row carries one native leg (the CHECK forbids a counter pair);
       // the USD leg is the one this flow kind credits.
-      amount: 3353.07,
+      amount: 3504.27,
       currency: "usd",
       counter_amount: null,
       counter_currency: null,
@@ -112,7 +112,7 @@ describe("movementTransfer", () => {
       flow_kind: "fx_exchange",
       ticker: null,
     };
-    expect(signedNativeDeltaForAccountMovement(row, fromId, "usd")).toBe(3353.07);
+    expect(signedNativeDeltaForAccountMovement(row, fromId, "usd")).toBe(3504.27);
   });
 
   it("legacy fx_purchase rows carrying share units stay off the USD cash ledger", () => {
@@ -138,7 +138,7 @@ describe("movementTransfer", () => {
       account_id: null,
       from_account_id: fromId,
       to_account_id: toId,
-      amount: 3072.48,
+      amount: 3122.88,
       currency: "usd",
       counter_amount: null,
       counter_currency: null,
@@ -151,7 +151,7 @@ describe("movementTransfer", () => {
     expect(unitsDeltaForAccountMovement(row, fromId)).toBeCloseTo(-61.056979521, 8);
     expect(unitsDeltaForAccountMovement(row, toId)).toBe(0);
     expect(signedNativeDeltaForAccountMovement(row, fromId, "usd")).toBe(0);
-    expect(signedNativeDeltaForAccountMovement(row, toId, "usd")).toBe(3072.48);
+    expect(signedNativeDeltaForAccountMovement(row, toId, "usd")).toBe(3122.88);
   });
 
   it("sums CLP through date with transfer + legacy rows", () => {

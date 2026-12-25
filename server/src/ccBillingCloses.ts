@@ -149,7 +149,7 @@ export function feedCrossCheckComparesStatement(
  * Where a feed-observed close disagrees with the imported statement of the same facturación.
  *
  * The SALDO INICIAL row is the statement's «Monto total facturado» by definition — verified on the
- * July 2026 ·0901 close in both currencies (9xx.xxx CLP, US$xxx,xx on the feed and on the PDFs) —
+ * July 2026 ·3333 close in both currencies (9xx.xxx CLP, US$xxx,xx on the feed and on the PDFs) —
  * and it is dated at the statement's close. A disagreement means one of the two parses is wrong.
  * A non-frame-side statement with no printed total (the JSON USD side's all-null header) is compared by
  * what its lines bill (`statementLinesBilled`, the figure its facturación row shows): a line

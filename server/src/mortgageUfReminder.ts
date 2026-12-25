@@ -8,7 +8,7 @@
  * same-or-lower UF — and, if UF keeps falling into the next publication window, later still.
  * The cierre and the first day of the next cycle are the bank's (`closeDateForBillingMonth`,
  * `nextPeriodStartIsoForBillingMonth`). The config's 21→20 cycle had put them on the 20th and
- * the 21st, while ·0901 closes between the 22nd and the 26th: a charge paid «after the cierre» on
+ * the 21st, while ·3333 closes between the 22nd and the 26th: a charge paid «after the cierre» on
  * those days still landed on the current facturación.
  *
  * This module produces the state a global toast renders. Missing FUTURE UF is a legitimate

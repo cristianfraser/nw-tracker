@@ -66,7 +66,7 @@ function septemberLines(): CardListingLine[] {
   return [
     listingLine("2026-08-27", "MUNICIPALIDAD DE MAIPU", 29_990, { cuota: COMERCIO_3 }),
     listingLine("2026-08-27", "MUNICIPALIDAD DE MAIPU", 79),
-    listingLine("2026-09-05", "FULLNEUMATICO QUILIN", 189_990, { cuota: CONTADO_UNKNOWN }),
+    listingLine("2026-09-05", "FULLNEUMATICO QUILIN", 167_310, { cuota: CONTADO_UNKNOWN }),
     listingLine("2026-09-03", "SUPERMERCADO VITEST", 10_000),
   ];
 }
@@ -273,7 +273,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     // Already on file as one-shots (a paste cut the names at 15 characters).
     const municipalidad = insertBucketLine(sept, "2026-08-27", "MUNICIPALIDAD D", 29_990);
-    const neumaticos = insertBucketLine(sept, "2026-09-05", "FULLNEUMATICO Q", 189_990);
+    const neumaticos = insertBucketLine(sept, "2026-09-05", "FULLNEUMATICO Q", 167_310);
     const super1 = insertBucketLine(sept, "2026-09-03", "SUPERMERCADO VITEST", 10_000);
 
     const imported = feed(septemberLines()).accounts[0]!;
@@ -318,7 +318,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     const october = ledger.months.find((m) => m.month === "2026-10");
     expect(october?.breakdown.map((b) => b.label)).toEqual(["MUNICIPALIDAD DE MAIPU"]);
     const detail = buildBillingDetailByMonth(accountId, ledger.months).find((d) => d.billing_month === "2026-09")!;
-    expect(detail.cupo_statement).toBe(29_990 + 189_990);
+    expect(detail.cupo_statement).toBe(29_990 + 167_310);
   });
 
   it("a feed-created plan keeps its line as the purchase's row; the bank's cuotas are not the user's to undo", () => {
@@ -377,7 +377,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
       expect.objectContaining({
         merchant: "FULLNEUMATICO QUILIN",
         purchase_date: "2026-09-05",
-        amount: 189_990,
+        amount: 167_310,
         kind: "precio_contado",
         billing_month: "2026-09",
       }),
@@ -388,8 +388,8 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     const walk = ccInstallmentDebtDailyFrame(accountId, ["2026-08-26", "2026-09-04", "2026-09-05", "2027-06-30"])!;
     expect(walk[0]).toBeNull();
     expect(walk[1]).toBe(29_990);
-    expect(walk[2]! - walk[1]!).toBe(189_990);
-    expect(walk[3]).toBe(189_990);
+    expect(walk[2]! - walk[1]!).toBe(167_310);
+    expect(walk[3]).toBe(167_310);
 
     // The monthly chart samples that walk at every month-end; the projected rows hold it flat too,
     // so the balance line never sits under the cuota line.
@@ -402,12 +402,12 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
       )
     );
     // Past the last pay-by the saldo is what is still owed in cuotas: the tagged purchase.
-    expect(chart.at(-1)).toMatchObject({ cupo_en_cuotas: 189_990, balance_total: 189_990 });
+    expect(chart.at(-1)).toMatchObject({ cupo_en_cuotas: 167_310, balance_total: 167_310 });
     const ledger = ccInstallmentsDbApiPayload(accountId);
     const projected = buildBillingDetailByMonth(accountId, ledger.months).filter((d) => d.projected);
     expect(projected.length).toBeGreaterThan(0);
     const last = projected.reduce((a, b) => (a.billing_month > b.billing_month ? a : b));
-    expect(last).toMatchObject({ cupo_statement: 189_990, balance_statement: 189_990 });
+    expect(last).toMatchObject({ cupo_statement: 167_310, balance_statement: 167_310 });
   });
 
   it("asks for the count: the line carries its type, and entering it pins the first cuota by type", () => {
@@ -473,13 +473,13 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
           `INSERT INTO cc_installment_purchases (
              account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales,
              merchant, description_merged, source, first_due_month
-           ) VALUES (?, ?, 'vitest-feed-cuotas-manual', '2026-08-28', 1598924, 'clp', 3, 'EXPRESS PLAZA L', NULL, 'manual', '2026-09')`
+           ) VALUES (?, ?, 'vitest-feed-cuotas-manual', '2026-08-28', 1629164, 'clp', 3, 'EXPRESS PLAZA L', NULL, 'manual', '2026-09')`
         )
         .run(accountId, CARD_GROUP).lastInsertRowid
     );
     const imported = feed(
       [
-        listingLine("2026-08-28", "RECAUDACION EX PLAZA LYON", 1_598_924, {
+        listingLine("2026-08-28", "RECAUDACION EX PLAZA LYON", 1_629_164, {
           cuota: { first_cuota_bills: "next_cycle", cuota_count: 3, count_source: "stamp_tax", stamp_tax_clp: 4_221 },
         }),
         listingLine("2026-08-28", "RECAUDACION EX PLAZA LYON", 4_221),
@@ -497,12 +497,12 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
 
   it("removes what the bank no longer lists from the current cycle, and nothing else", () => {
     const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
-    const voided = insertBucketLine(sept, "2026-09-03", "CONVENIO P.A.T.", 29_436); // restated below
-    const settled = insertBucketLine(sept, "2026-09-07", "SEG AUTO SANTANDER", 29_436);
+    const voided = insertBucketLine(sept, "2026-09-03", "CONVENIO P.A.T.", 24_156); // restated below
+    const settled = insertBucketLine(sept, "2026-09-07", "SEG AUTO SANTANDER", 24_156);
     const truncated = insertBucketLine(sept, "2026-09-09", "ALMACENES BILBA", 2_200); // pasted, 15 chars
     // Pending on the 11th, restated by the bank on the 12th: the import writes the 12th, so the
     // 11th is the stale twin.
-    const restated = insertBucketLine(sept, "2026-09-11", "PAYU *UBER TRIP", 10_499);
+    const restated = insertBucketLine(sept, "2026-09-11", "PAYU *UBER TRIP", 10_679);
     const payment = insertBucketLine(sept, "2026-09-08", "PAGO", -3_204_518); // planted from a receipt
     const lastCycle = insertBucketLine(sept, "2026-08-20", "OLD CYCLE PURCHASE", 5_000); // before the close
     // The dollar line sits on the month's dollar bucket, which no peso proof reaches.
@@ -518,9 +518,9 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
 
     const imported = feed(
       [
-        listingLine("2026-09-07", "SEG AUTO SANTANDER", 29_436),
+        listingLine("2026-09-07", "SEG AUTO SANTANDER", 24_156),
         listingLine("2026-09-09", "ALMACENES BILBAO", 2_200),
-        listingLine("2026-09-12", "PAYU *UBER TRIP", 10_499),
+        listingLine("2026-09-12", "PAYU *UBER TRIP", 10_679),
       ],
       // No dollar total: a failed Dólares tab must not read as «every USD purchase vanished».
       { usd: false }
@@ -546,7 +546,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
   it("a purchase the bank lists under another name stays the row the app first saw", () => {
     const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     // Written from the store's receipt under the store's name, the afternoon of the purchase.
-    const fromReceipt = insertBucketLine(sept, "2026-09-10", "EXPRESS VITEST, SANTIAGO", 17_616);
+    const fromReceipt = insertBucketLine(sept, "2026-09-10", "EXPRESS VITEST, SANTIAGO", 21_096);
     recordCardLineFlowFirstSeen(fromReceipt, "2026-09-10");
     const flowOf = (lineId: number): number =>
       (db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(lineId) as { flow_id: number }).flow_id;
@@ -555,14 +555,14 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     expect(arrival.kind).toBe("stamped");
 
     // The bank lists it that evening under the acquirer's legal name.
-    const imported = feed([listingLine("2026-09-10", "SUPERMERCADO PLAZA VITEST LTDA.", 17_616)], { usd: false }).accounts[0]!;
+    const imported = feed([listingLine("2026-09-10", "SUPERMERCADO PLAZA VITEST LTDA.", 21_096)], { usd: false }).accounts[0]!;
     // Restated in place under the bank's name: nothing removed, nothing new.
     expect(imported.mirror!.removed).toEqual([]);
     expect(imported.inserted).toBe(0);
     const lines = db
       .prepare(
         `SELECT l.id, l.merchant, l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-         WHERE s.account_id = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} = 17616`
+         WHERE s.account_id = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} = 21096`
       )
       .all(accountId) as { id: number; merchant: string; flow_id: number }[];
     expect(lines.map((l) => [l.id, l.merchant])).toEqual([[fromReceipt, "SUPERMERCADO PLAZA VITEST LTDA."]]);
@@ -573,13 +573,13 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
 
   it("carries nothing when two listed rows could be the restated purchase", () => {
     const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
-    const fromReceipt = insertBucketLine(sept, "2026-09-10", "EXPRESS VITEST, SANTIAGO", 17_616);
+    const fromReceipt = insertBucketLine(sept, "2026-09-10", "EXPRESS VITEST, SANTIAGO", 21_096);
     recordCardLineFlowFirstSeen(fromReceipt, "2026-09-10");
     const flow = (db.prepare(`SELECT flow_id FROM cc_statement_lines WHERE id = ?`).get(fromReceipt) as { flow_id: number }).flow_id;
     const imported = feed(
       [
-        listingLine("2026-09-12", "SUPERMERCADO PLAZA VITEST LTDA.", 17_616),
-        listingLine("2026-09-10", "SUPERMERCADO PLAZA VITEST LTDA.", 17_616),
+        listingLine("2026-09-12", "SUPERMERCADO PLAZA VITEST LTDA.", 21_096),
+        listingLine("2026-09-10", "SUPERMERCADO PLAZA VITEST LTDA.", 21_096),
       ],
       { usd: false }
     ).accounts[0]!;
@@ -587,7 +587,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     const flows = db
       .prepare(
         `SELECT l.flow_id FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-         WHERE s.account_id = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} = 17616`
+         WHERE s.account_id = ? AND ${minorAmountSql("l.amount_minor", "l.currency")} = 21096`
       )
       .all(accountId) as { flow_id: number }[];
     expect(flows).toHaveLength(2);

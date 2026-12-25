@@ -72,7 +72,7 @@ describe("ccTraspasoDeudaLinks", () => {
   function addPair(accountId: number, statementDate: string, txnIso: string) {
     const clpStmt = newStatement(accountId, statementDate, "clp");
     const usdStmt = newStatement(accountId, statementDate, "usd");
-    const clpLineId = addLine(clpStmt, txnIso, "TRASPASO A DEUDA NACIONAL", { clp: 167_192 });
+    const clpLineId = addLine(clpStmt, txnIso, "TRASPASO A DEUDA NACIONAL", { clp: 202_472 });
     const usdLineId = addLine(usdStmt, txnIso, "TRASPASO DE DEUDA INTERNACIO", { usd: -176.7 });
     return { clpLineId, usdLineId };
   }
@@ -88,7 +88,7 @@ describe("ccTraspasoDeudaLinks", () => {
         statement_date: "20/08/2026",
         to_line_id: clpLineId,
         to_currency: "clp",
-        to_amount: 167_192,
+        to_amount: 202_472,
         from_line_id: usdLineId,
         from_currency: "usd",
         from_amount: 176.7,
@@ -98,7 +98,7 @@ describe("ccTraspasoDeudaLinks", () => {
     expect(relinkCcTraspasoDeudaLinksForAccount(id)).toEqual({ links: 1 });
     // Relink is a derived-state rebuild — a second run keeps exactly one row.
     expect(relinkCcTraspasoDeudaLinksForAccount(id)).toEqual({ links: 1 });
-    expect(ccTraspasoLinkedFrameByOtherStreamLineId(id, "usd", "clp", () => null)).toEqual(new Map([[usdLineId, 167_192]]));
+    expect(ccTraspasoLinkedFrameByOtherStreamLineId(id, "usd", "clp", () => null)).toEqual(new Map([[usdLineId, 202_472]]));
   });
 
   it("keeps the links on file when the same pairs are found again, and rewrites one that changed", () => {
@@ -158,7 +158,7 @@ describe("ccTraspasoDeudaLinks", () => {
     if (id == null) return;
     const clpStmt = newStatement(id, "20/08/2026", "clp");
     const usdStmt = newStatement(id, "20/08/2026", "usd");
-    addLine(clpStmt, "2026-08-09", "TRASPASO A DEUDA NACIONAL", { clp: 167_192 });
+    addLine(clpStmt, "2026-08-09", "TRASPASO A DEUDA NACIONAL", { clp: 202_472 });
     const badUsd = addLine(usdStmt, "2026-08-09", "TRASPASO DE DEUDA INTERNACIO", { usd: 176.7 });
     expect(() => computeCcTraspasoDeudaPairsForAccount(id)).toThrow(/negative abono/);
 

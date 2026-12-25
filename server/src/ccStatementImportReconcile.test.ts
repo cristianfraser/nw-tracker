@@ -52,7 +52,7 @@ describe("ccStatementImportReconcile", () => {
   });
 
   /**
-   * Regression for a real drop: statement ·0781 23/07/2026 imported 691.43 against a printed
+   * Regression for a real drop: statement ·1111 23/07/2026 imported 691.43 against a printed
    * TOTAL OPERACIONES of 705,50, losing a 14,07 charge (one of a same-day twin pair). The old USD
    * band — 15% or a flat US$35 — passed it silently.
    */
@@ -162,11 +162,11 @@ describe("ccStatementImportReconcile", () => {
   it("reconciles legacy Santander rolling billing (4113-style anterior headers)", () => {
     const rows = [line({ amount: 231_099, merchant: "ALMACENES BILBAO" })];
     const result = reconcileRows("2017-09", rows, {
-      monto_facturado: 121_388,
+      monto_facturado: 126_428,
       compras_cargos: null,
       source_pdf: "2017-09-22 estado de cuenta tarjeta 4113.pdf",
-      monto_facturado_anterior: 208_093,
-      monto_pagado_anterior: -317_804,
+      monto_facturado_anterior: 263_533,
+      monto_pagado_anterior: -368_204,
       pdf_total_operaciones: 231_099,
     });
     expect(result.ok).toBe(true);
@@ -276,7 +276,7 @@ describe("ccStatementImportReconcile", () => {
     ];
     const rows4111 = [
       line({
-        amount: 7250.06,
+        amount: 9165.26,
         merchant: "BIG TRIP",
         currency: "usd",
           family: "international",
@@ -292,12 +292,12 @@ describe("ccStatementImportReconcile", () => {
       deuda_total: 84.77,
     };
     const header4111 = {
-      monto_facturado: 7250.06,
-      compras_cargos: 7250.06,
+      monto_facturado: 9165.26,
+      compras_cargos: 9165.26,
       source_pdf: "2025-07-23 estado de cuenta tarjeta usd 4111.pdf",
-      saldo_anterior: 1024.64,
-      abono: -1024.64,
-      deuda_total: 7250.06,
+      saldo_anterior: 1327.04,
+      abono: -1327.04,
+      deuda_total: 9165.26,
     };
     expect(reconcileRows("2025-07", rows4112, header4112).ok).toBe(true);
     expect(reconcileRows("2025-07", rows4111, header4111).ok).toBe(true);
@@ -309,7 +309,7 @@ describe("ccStatementImportReconcile", () => {
   it("includes traspaso deuda in USD balance reconcile", () => {
     const rows = [
       line({
-        amount: 248.99,
+        amount: 257.39,
         merchant: "HOTEL",
         currency: "usd",
           family: "international",
@@ -334,12 +334,12 @@ describe("ccStatementImportReconcile", () => {
       }),
     ];
     const result = reconcileRows("2025-10", rows, {
-      monto_facturado: 169.62,
-      compras_cargos: 248.99,
+      monto_facturado: 178.02,
+      compras_cargos: 257.39,
       source_pdf: "2025-10-22 estado de cuenta tarjeta usd 4111.pdf",
       saldo_anterior: 79.37,
       abono: -79.37,
-      deuda_total: 169.62,
+      deuda_total: 178.02,
     });
     expect(result.ok).toBe(true);
   });
@@ -369,7 +369,7 @@ describe("ccStatementImportReconcile", () => {
 
   it("fails (never skips) a BCI Lider import whose rows do not sum to monto facturado", () => {
     // The old `bci_incomplete_parse` hatch SKIPPED this case, which is exactly how the
-    // 2026-08 ·0101 facturación imported with 9 of 16 lines missing and nothing thrown
+    // 2026-08 ·6666 facturación imported with 9 of 16 lines missing and nothing thrown
     // (its >8% arm was tripped permanently by the doubled pdf_total_operaciones the old
     // concat-text collection produced). An incomplete row set must fail the hard gate.
     const rows = Array.from({ length: 11 }, (_, i) =>
@@ -382,10 +382,10 @@ describe("ccStatementImportReconcile", () => {
       })
     );
     const result = reconcileRows("2025-09", rows, {
-      monto_facturado: 227_393,
+      monto_facturado: 231_913,
       compras_cargos: null,
       source_pdf: "2025-09-26 estado de cuenta tarjeta 4343.pdf",
-      pdf_total_operaciones: 227_393,
+      pdf_total_operaciones: 231_913,
     });
     expect(result.skipped).toBe(false);
     expect(result.ok).toBe(false);
@@ -403,7 +403,7 @@ describe("ccStatementImportReconcile", () => {
         row_id: "bci-a",
       }),
       line({
-        amount: 27_393,
+        amount: 31_913,
         merchant: "SHOP B",
         parser_layout: "bci_lider_operaciones",
         dedupe_key: "bci-b",
@@ -411,10 +411,10 @@ describe("ccStatementImportReconcile", () => {
       }),
     ];
     const result = reconcileRows("2025-09", rows, {
-      monto_facturado: 227_393,
+      monto_facturado: 231_913,
       compras_cargos: null,
       source_pdf: "2025-09-26 estado de cuenta tarjeta 4343.pdf",
-      pdf_total_operaciones: 227_393,
+      pdf_total_operaciones: 231_913,
     });
     expect(result.skipped).toBe(false);
     expect(result.ok).toBe(true);
@@ -433,7 +433,7 @@ describe("ccStatementImportReconcile", () => {
         row_id: "op-a",
       }),
       line({
-        amount: -38_309,
+        amount: -33_269,
         merchant: "GLASS LIDER.CL (T)",
         parser_layout: "bci_lider_cargos",
         dedupe_key: "c-nota",
@@ -447,7 +447,7 @@ describe("ccStatementImportReconcile", () => {
         row_id: "c-impto",
       }),
       line({
-        amount: -566_338,
+        amount: -427_738,
         merchant: "PAGO",
         parser_layout: "bci_lider_cargos",
         dedupe_key: "c-pago",
@@ -455,7 +455,7 @@ describe("ccStatementImportReconcile", () => {
       }),
     ];
     const result = reconcileRows("2026-06", rows, {
-      monto_facturado: 250_000 - 38_309 + 811,
+      monto_facturado: 250_000 - 33_269 + 811,
       compras_cargos: null,
       source_pdf: "2026-06-26 estado de cuenta tarjeta 4343.pdf",
       pdf_total_operaciones: 250_000,

@@ -202,7 +202,7 @@ function mergeFacturaciones(ledgers: CcLedgerResponse[]): CcFacturacionServedRow
  * A merged month's «Total facturado»: every member's facturado, a member the plan only projects
  * contributing its cuota a pagar — the figure the table shows for it on its own (≈ cuota). Summing
  * the facturados alone dropped a projected card's cuotas from a month another card had already
- * opened (2026-10: ·0101's 3x.xxx missing beside ·0901's open facturación), so the group table
+ * opened (2026-10: ·6666's 3x.xxx missing beside ·3333's open facturación), so the group table
  * read below the historial bars. Null only when no member has billed the month.
  */
 function mergedTotalFacturado(

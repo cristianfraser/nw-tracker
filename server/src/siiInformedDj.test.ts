@@ -53,9 +53,9 @@ describe("parseF22CompactoText", () => {
   });
 
   it("the result adds art. 107's 10% impuesto único (1830) to 304", () => {
-    const codes = new Map([[158, 100], [170, 100], [304, 407_751], [1830, 18_000], [305, 425_751]]);
+    const codes = new Map([[158, 100], [170, 100], [304, 470_751], [1830, 18_000], [305, 488_751]]);
     expect(() => assertF22Identities(codes)).not.toThrow();
-    expect(() => assertF22Identities(new Map([...codes, [305, 407_751]]))).toThrow(/305 = 304 \+ 34 \+ 952 \+ 1830/);
+    expect(() => assertF22Identities(new Map([...codes, [305, 470_751]]))).toThrow(/305 = 304 \+ 34 \+ 952 \+ 1830/);
   });
 });
 

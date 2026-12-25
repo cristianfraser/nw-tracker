@@ -25,7 +25,7 @@
  * identical twins) take the one with the lowest ids; any other tie is ambiguous and nothing is
  * written. So is a purchase that fits two facturados, and a day with more than ten candidates.
  *
- * Real cases: ·0101's June 2026 facturado paid as two cuota purchases on 2026-06-30, August's as
+ * Real cases: ·6666's June 2026 facturado paid as two cuota purchases on 2026-06-30, August's as
  * one on 2026-08-28, July's and every month 2025-09 → 2026-05 in one charge, October's in one
  * charge on 2026-11-09.
  *

@@ -36,8 +36,8 @@ const line = (key: string, on: string, amount: number, merchant: string, extra: 
 describe("matchPaymentReceipts", () => {
   it("pairs by pesos inside the day window, nearest day first", () => {
     const { byPurchaseKey, unpaired } = matchPaymentReceipts(
-      [receipt("a", "2036-09-02 17:09", 125716), receipt("b", "2036-10-01 10:00", 999)],
-      [line("k1", "2036-09-02", 125716, "PAGOS.FLOW.CL (WEB)"), line("k2", "2036-09-09", 125716, "PAGOS.FLOW.CL (WEB)"), line("k3", "2036-09-30", 999, "X")]
+      [receipt("a", "2036-09-02 17:09", 120676), receipt("b", "2036-10-01 10:00", 999)],
+      [line("k1", "2036-09-02", 120676, "PAGOS.FLOW.CL (WEB)"), line("k2", "2036-09-09", 120676, "PAGOS.FLOW.CL (WEB)"), line("k3", "2036-09-30", 999, "X")]
     );
     expect(byPurchaseKey.get("k1")?.message_id).toBe("a");
     expect(byPurchaseKey.has("k2")).toBe(false);
@@ -77,30 +77,30 @@ describe("matchPaymentReceipts", () => {
 
   it("pairs an interest plan by the principal its statements print", () => {
     const { byPurchaseKey } = matchPaymentReceipts(
-      [receipt("a", "2036-11-08 03:59", 295141)],
-      [line("plan", "2036-11-08", 323698, "FLOW *COMUNIDAD", { line_role: "installment_purchase_total", principal_clp: 295141 })]
+      [receipt("a", "2036-11-08 03:59", 385861)],
+      [line("plan", "2036-11-08", 414418, "FLOW *COMUNIDAD", { line_role: "installment_purchase_total", principal_clp: 385861 })]
     );
     expect(byPurchaseKey.get("plan")?.message_id).toBe("a");
   });
 
   it("pairs a dollar order with the same dollars to the cent, never with pesos", () => {
-    const usd = { ...receipt("d", "2036-06-11 21:44", 139.35, "dynavap"), currency: "usd" as const };
+    const usd = { ...receipt("d", "2036-06-11 21:44", 166.95, "dynavap"), currency: "usd" as const };
     const { byPurchaseKey } = matchPaymentReceipts(
       [usd],
       [
         line("pesos", "2036-06-12", 139, "DYNAVAP LLC"),
         line("cents-off", "2036-06-12", 128000, "DYNAVAP LLC", { amount_usd: 139.3 }),
-        line("dollars", "2036-06-12", 128500, "DYNAVAP LLC", { amount_usd: 139.35 }),
+        line("dollars", "2036-06-12", 128500, "DYNAVAP LLC", { amount_usd: 166.95 }),
       ]
     );
     expect([...byPurchaseKey.keys()]).toEqual(["dollars"]);
   });
 
   it("pairs a split payment's charges all or none, each with its own line", () => {
-    const split = { ...receipt("ml", "2036-04-10 12:00", 15725, "mercadolibre"), charges: [{ amount: 8865, installments: null }, { amount: 6860, installments: null }] };
+    const split = { ...receipt("ml", "2036-04-10 12:00", 15665, "mercadolibre"), charges: [{ amount: 8865, installments: null }, { amount: 6860, installments: null }] };
     const { byPurchaseKey, chargeByPurchaseKey, receiptsPaired } = matchPaymentReceipts(
       [split],
-      [line("a", "2036-04-10", 8865, "MERCADOPAGO *SELLERA"), line("b", "2036-04-11", 6860, "MERCADOPAGO *SELLERB"), line("whole", "2036-04-10", 15725, "X")]
+      [line("a", "2036-04-10", 8865, "MERCADOPAGO *SELLERA"), line("b", "2036-04-11", 6860, "MERCADOPAGO *SELLERB"), line("whole", "2036-04-10", 15665, "X")]
     );
     expect(receiptsPaired).toBe(1);
     expect(byPurchaseKey.has("whole")).toBe(false);
@@ -118,7 +118,7 @@ describe("matchPaymentReceipts", () => {
       [amountless("n", "2036-01-20 10:00"), amountless("s", "2036-02-03 10:00", "Tienda Uno SpA"), receipt("amt", "2036-01-20 09:00", 5000, "mercadolibre")],
       [
         line("taken", "2036-01-20", 5000, "MP *MERCADO LIBRE"),
-        line("near", "2036-01-21", 74387, "MP *MERCADO LIBRE"),
+        line("near", "2036-01-21", 84467, "MP *MERCADO LIBRE"),
         line("far", "2036-01-24", 1000, "MERCADOPAGO*MERCADOLIBRE"),
         line("in-person", "2036-01-20", 9000, "MERPAGO*STREAT BURGER"),
         line("seller", "2036-02-03", 22970, "MERCADOPAGO *TIENDAUNO"),
@@ -158,13 +158,13 @@ describe("matchPaymentReceipts: shipments and order confirmations", () => {
         usd("o1", "2036-03-01 10:00", 50, "amazon_order", "114-1"),
         usd("s1", "2036-03-03 10:00", 50, "amazon", "114-1"),
         usd("o2", "2036-04-01 10:00", 43.58, "amazon_order", "114-2"),
-        usd("s2", "2036-04-02 10:00", 143.58, "amazon", "114-2"),
+        usd("s2", "2036-04-02 10:00", 150.18, "amazon", "114-2"),
       ],
       [usdLine("ship", "2036-03-03", 50), usdLine("gift-card", "2036-04-20", 43.58)]
     );
     expect(byPurchaseKey.get("ship")?.message_id).toBe("s1");
     expect(byPurchaseKey.get("gift-card")?.message_id).toBe("o2");
-    expect(unpaired).toEqual({ no_line: 1 }); // the 143.58 shipment; o1 is not missing a line
+    expect(unpaired).toEqual({ no_line: 1 }); // the 150.18 shipment; o1 is not missing a line
   });
 
   it("adds receipts of one order abroad in their own currency's coins and pairs the line printing that sum", () => {
@@ -199,11 +199,11 @@ describe("matchPaymentReceipts: Uber trip summaries", () => {
   it("reads a trip summary only when its trip has no paired receipt", () => {
     const { byPurchaseKey, unpaired } = matchPaymentReceipts(
       [
-        trip("sum1", "2036-01-11 14:34", 16786, "uber_trip_summary", "t1"),
-        trip("rcp1", "2036-01-11 14:45", 16786, "uber", "t1"),
+        trip("sum1", "2036-01-11 14:34", 12226, "uber_trip_summary", "t1"),
+        trip("rcp1", "2036-01-11 14:45", 12226, "uber", "t1"),
         trip("sum2", "2036-02-03 09:10", 5200, "uber_trip_summary", "t2"),
       ],
-      [line("ride1", "2036-01-11", 16786, "UBER *TRIP"), line("ride2", "2036-02-03", 5200, "UBER *TRIP")]
+      [line("ride1", "2036-01-11", 12226, "UBER *TRIP"), line("ride2", "2036-02-03", 5200, "UBER *TRIP")]
     );
     expect(byPurchaseKey.get("ride1")?.message_id).toBe("rcp1");
     expect(byPurchaseKey.get("ride2")?.message_id).toBe("sum2");
@@ -259,18 +259,18 @@ describe("matchPaymentReceipts: stays", () => {
 
   it("pairs a stay the property charged at booking or at check-in, weeks after the mail", () => {
     const { byPurchaseKey } = matchPaymentReceipts(
-      [stay("s1", "2036-03-01 10:00", 595.91, "Hotel Prueba", "2036-07-08", "2036-07-11")],
-      [eurLine("early", "2036-03-02", 595.91, "OTRO"), eurLine("checkin", "2036-07-08", 595.91, "HOTEL PRUEBA")]
+      [stay("s1", "2036-03-01 10:00", 444.71, "Hotel Prueba", "2036-07-08", "2036-07-11")],
+      [eurLine("early", "2036-03-02", 444.71, "OTRO"), eurLine("checkin", "2036-07-08", 444.71, "HOTEL PRUEBA")]
     );
     expect(byPurchaseKey.get("checkin")?.message_id).toBe("s1"); // the check-in day itself beats a day after the mail
     const atBooking = matchPaymentReceipts(
-      [stay("s1", "2036-03-01 10:00", 595.91, "Hotel Prueba", "2036-07-08", "2036-07-11")],
-      [eurLine("early", "2036-03-02", 595.91, "HOTEL PRUEBA")]
+      [stay("s1", "2036-03-01 10:00", 444.71, "Hotel Prueba", "2036-07-08", "2036-07-11")],
+      [eurLine("early", "2036-03-02", 444.71, "HOTEL PRUEBA")]
     );
     expect(atBooking.byPurchaseKey.get("early")?.message_id).toBe("s1");
     const later = matchPaymentReceipts(
-      [stay("s1", "2036-03-01 10:00", 595.91, "Hotel Prueba", "2036-07-08", "2036-07-11")],
-      [eurLine("checkin", "2036-07-08", 595.91, "HOTEL PRUEBA")]
+      [stay("s1", "2036-03-01 10:00", 444.71, "Hotel Prueba", "2036-07-08", "2036-07-11")],
+      [eurLine("checkin", "2036-07-08", 444.71, "HOTEL PRUEBA")]
     );
     expect(later.byPurchaseKey.get("checkin")?.message_id).toBe("s1");
   });
@@ -278,21 +278,21 @@ describe("matchPaymentReceipts: stays", () => {
   it("pairs only a reservation's latest Booking mail", () => {
     const { byPurchaseKey } = matchPaymentReceipts(
       [
-        { ...stay("old", "2036-05-01 10:00", 452.81, "Hotel Uno", "2036-06-06", "2036-06-11", "Hotel at Booking.com"), sent_at_chile: "2036-05-01 10:00" },
+        { ...stay("old", "2036-05-01 10:00", 482.81, "Hotel Uno", "2036-06-06", "2036-06-11", "Hotel at Booking.com"), sent_at_chile: "2036-05-01 10:00" },
         // An update restates the reservation, its payment still dated the day it was taken.
-        { ...stay("new", "2036-05-01 10:00", 452.81, "Hotel Uno", "2036-06-06", "2036-06-11", "Hotel at Booking.com"), order_ref: "old", sent_at_chile: "2036-05-03 09:00" },
+        { ...stay("new", "2036-05-01 10:00", 482.81, "Hotel Uno", "2036-06-06", "2036-06-11", "Hotel at Booking.com"), order_ref: "old", sent_at_chile: "2036-05-03 09:00" },
       ],
-      [eurLine("paid", "2036-05-01", 452.81, "Hotel at Booking.com")]
+      [eurLine("paid", "2036-05-01", 482.81, "Hotel at Booking.com")]
     );
     expect(byPurchaseKey.get("paid")?.message_id).toBe("new");
   });
 
   it("links a stay no line carries at its amount to the lines named like the property during the stay, as a guess", () => {
     const { byPurchaseKey, chargeByPurchaseKey, unpaired } = matchPaymentReceipts(
-      [stay("g", "2036-09-01 10:00", 258.48, "Résidence Exemple Prueba", "2036-10-02", "2036-10-06")],
+      [stay("g", "2036-09-01 10:00", 229.68, "Résidence Exemple Prueba", "2036-10-02", "2036-10-06")],
       [
         eurLine("a", "2036-10-02", 69.12, "EXEMPLE PLAGE"),
-        eurLine("b", "2036-10-02", 192.56, "EXEMPLE PLAGE"),
+        eurLine("b", "2036-10-02", 239.36, "EXEMPLE PLAGE"),
         eurLine("other", "2036-10-03", 50, "RESIDENCE OTRA"),
         eurLine("square", "2036-10-03", 40, "TIENDA PRUEBA"),
         eurLine("town", "2036-10-03", 30, "SUPER CIUDAD"),
@@ -313,14 +313,14 @@ describe("matchPaymentReceipts: stays", () => {
 describe("matchPaymentReceipts: tickets", () => {
   it("pairs Paylogic's first mail of an order, the one sent when it was paid", () => {
     const paylogic = (id: string, sent: string): StoredPaymentReceipt => ({
-      ...receipt(id, sent, 276.08, "paylogic"),
+      ...receipt(id, sent, 261.68, "paylogic"),
       currency: "eur",
       order_ref: "99000001",
       sent_at_chile: sent,
     });
     const { byPurchaseKey, unpaired } = matchPaymentReceipts(
       [paylogic("later", "2037-02-19 15:40"), paylogic("first", "2036-12-03 20:13"), paylogic("tickets", "2037-07-08 18:18")],
-      [line("k", "2036-12-04", 300000, "PAYLOGIC", { amount_usd: 290.1, amount_orig: 276.08, amount_orig_currency: null })]
+      [line("k", "2036-12-04", 300000, "PAYLOGIC", { amount_usd: 290.1, amount_orig: 261.68, amount_orig_currency: null })]
     );
     expect(byPurchaseKey.get("k")?.message_id).toBe("first");
     expect(unpaired).toEqual({});
@@ -367,7 +367,7 @@ describe("storePaymentProcessorReceipts", () => {
         sent_at_chile: "2036-04-10 12:00",
         processor: "mercadolibre",
         payee: { name: "A, B", rut: null, email: null },
-        amount: 15725,
+        amount: 15665,
         currency: "clp",
         paid_at_chile: "2036-04-10 12:00",
         order_ref: null,

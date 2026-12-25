@@ -106,7 +106,7 @@ describe("fintualEmailImport", () => {
   });
 
   it("falls back to the fund-name map for an ordinary purchase", () => {
-    // No dividend to pair with — e.g. "Invertiste US $2.237,19 … acciones de Linde plc".
+    // No dividend to pair with — e.g. "Invertiste US $2.867,19 … acciones de Linde plc".
     expect(tickerFromFundName("Linde plc")).toBe("LIN");
     expect(tickerFromFundName("State Street SPDR S&P 500 ETF Trust")).toBe("SPY");
     expect(tickerFromFundName("Some Brand New Fund")).toBeNull();
@@ -240,7 +240,7 @@ describe("fintualEmailImport", () => {
     const email = retiroPaid({
       goal: "vitest Reserva",
       amount_clp: 1300000,
-      units: "900.3208",
+      units: "962.3128",
       at: "2026-08-07T19:56:08Z",
     });
 
@@ -248,7 +248,7 @@ describe("fintualEmailImport", () => {
     expect(planned[0]).toMatchObject({
       promote_movement_id: creditId,
       from_account_id: goalId,
-      units_delta: "900.3208",
+      units_delta: "962.3128",
       // The e-mail's payment date (Friday), not the bank's next-workday posting date (Monday
       // the 10th): the wire beat the 14:00 cutoff, and Friday is still inside the cartola
       // re-import dedupe window for a Monday bank row.
@@ -269,7 +269,7 @@ describe("fintualEmailImport", () => {
     };
     expect(row.from_account_id).toBe(goalId);
     expect(row.to_account_id).toBe(checkingId);
-    expect(row.units_delta).toBeCloseTo(900.3208, 4);
+    expect(row.units_delta).toBeCloseTo(962.3128, 4);
     expect(row.occurred_on).toBe("2026-08-07");
   });
 
@@ -455,7 +455,7 @@ describe("fintualEmailImport", () => {
     const email = retiroPaid({
       goal: "vitest Reserva Disp",
       amount_clp: 100000,
-      units: "68.8876",
+      units: "62.8396",
       at: "2097-09-29T14:00:33Z",
       paid_to: "broker_balance",
     });
@@ -463,7 +463,7 @@ describe("fintualEmailImport", () => {
     expect(planned[0]).toMatchObject({
       from_account_id: goalId,
       to_account_id: balanceId,
-      units_delta: "68.8876",
+      units_delta: "62.8396",
       occurred_on: "2097-09-29",
       requires_manual: null,
       duplicate_of: null,
@@ -477,7 +477,7 @@ describe("fintualEmailImport", () => {
       .get(goalId) as { id: number; to_account_id: number; amount: number; units_delta: number };
     created.push(mov.id);
     expect(mov).toMatchObject({ to_account_id: balanceId, amount: 100000 });
-    expect(mov.units_delta).toBeCloseTo(68.8876, 4);
+    expect(mov.units_delta).toBeCloseTo(62.8396, 4);
     // A later run finds it.
     expect(planFintualEmailBatch([email])[0]!.duplicate_of).toBe(mov.id);
   });
@@ -669,7 +669,7 @@ describe("fintualEmailImport", () => {
     // threw and rolled back the batch on every run for four days. Ingest collapses copies by
     // Message-ID; the contract refuses a payload that still repeats one.
     const id = `<vitest-dup-${Date.now()}@example>`;
-    const copy = retiroMail("dup", 100000, "69.1041", "2026-08-31T15:08:35Z", id);
+    const copy = retiroMail("dup", 100000, "68.0961", "2026-08-31T15:08:35Z", id);
     const parsed = brokerNotificationsKind.payload.safeParse({
       broker: "fintual",
       notifications: [copy, { ...copy }],
@@ -681,8 +681,8 @@ describe("fintualEmailImport", () => {
     // Different Message-IDs are different events even when amount, cuotas and day coincide.
     const seeded = seedGoalAndCredit("twin", 100000, "2026-08-31");
     if (!seeded) return;
-    const a = retiroMail("twin", 100000, "69.1041", "2026-08-31T15:08:35Z", `<vitest-twin-a-${Date.now()}>`);
-    const b = retiroMail("twin", 100000, "69.1041", "2026-08-31T15:47:56Z", `<vitest-twin-b-${Date.now()}>`);
+    const a = retiroMail("twin", 100000, "68.0961", "2026-08-31T15:08:35Z", `<vitest-twin-a-${Date.now()}>`);
+    const b = retiroMail("twin", 100000, "68.0961", "2026-08-31T15:47:56Z", `<vitest-twin-b-${Date.now()}>`);
 
     const planned = planFintualEmailBatch([a, b]);
     expect(planned).toHaveLength(2);
@@ -699,7 +699,7 @@ describe("fintualEmailImport", () => {
     if (!seeded) return;
     const read = db.prepare(`INSERT INTO bank_listing_reads (account_id, read_on, listed_from) VALUES (?, '2093-08-20', '2093-08-01')`).run(seeded.checkingId);
     try {
-      const planned = planFintualEmailBatch([retiroMail("covered", 50000, "34.5414", "2093-08-07T15:49:25Z")]);
+      const planned = planFintualEmailBatch([retiroMail("covered", 50000, "38.3214", "2093-08-07T15:49:25Z")]);
       expect(planned[0]!.requires_manual).toMatch(/list no credit/);
       expect(planned[0]!.synthesized).toBeUndefined();
     } finally {
@@ -714,7 +714,7 @@ describe("fintualEmailImport", () => {
     const seeded = seedGoalAndCredit("early", 50000, "2093-08-28");
     if (!seeded) return;
     const planned = planFintualEmailBatch([
-      retiroMail("early", 50000, "34.5414", "2093-09-01T15:49:25Z", `<vitest-early-${Date.now()}>`),
+      retiroMail("early", 50000, "38.3214", "2093-09-01T15:49:25Z", `<vitest-early-${Date.now()}>`),
     ]);
     expect(planned[0]!.promote_movement_id).toBeUndefined();
     // With no forward-dated candidate the mail synthesizes its own transfer (a Tuesday: next
@@ -826,7 +826,7 @@ describe("fintualEmailImport", () => {
       kind: "wallet_funded",
       subject: "Compraste dólares",
       occurred_at: "2097-10-07T14:24:53Z",
-      amount: 711.05,
+      amount: 685.85,
       clp_amount: 700000,
       price: 984.46,
       currency: "usd",
@@ -837,7 +837,7 @@ describe("fintualEmailImport", () => {
       to_account_id: accounts.usd,
       amount: 700000,
       currency: "clp",
-      counter_amount: 711.05,
+      counter_amount: 685.85,
       counter_currency: "usd",
       flow_kind: "fx_exchange",
       requires_manual: null,
@@ -847,7 +847,7 @@ describe("fintualEmailImport", () => {
       .prepare(`SELECT id, ${minorAmountSql("counter_amount_minor", "counter_currency")} AS counter_amount, counter_currency FROM movements WHERE from_account_id = ? AND to_account_id = ? AND occurred_on = '2097-10-07'`)
       .get(accounts.clp, accounts.usd) as { id: number; counter_amount: number; counter_currency: string };
     created.push(mov.id);
-    expect(mov).toMatchObject({ counter_amount: 711.05, counter_currency: "usd" });
+    expect(mov).toMatchObject({ counter_amount: 685.85, counter_currency: "usd" });
     expect(planFintualEmailBatch([mail])[0]!.duplicate_of).toBe(mov.id);
     // A mail missing the pesos is never booked at a guessed rate.
     const noPesos = planFintualEmailBatch([{ ...mail, message_id: "<vitest-no-pesos@test>", clp_amount: null }]);
@@ -861,10 +861,10 @@ describe("fintualEmailImport", () => {
     if (db.prepare(`SELECT 1 FROM accounts WHERE equity_ticker = 'SOXQ'`).get()) return;
     const buy = brokerNotification({
       kind: "buy",
-      subject: "Invertiste US $789,51 dólares en 7,713961329 acciones de Invesco PHLX Semiconductor ETF",
+      subject: "Invertiste US $814,71 dólares en 7,713961329 acciones de Invesco PHLX Semiconductor ETF",
       occurred_at: "2097-10-07T14:27:31Z",
       fund_name: "Invesco PHLX Semiconductor ETF",
-      amount: 789.51,
+      amount: 814.71,
       units: "7.713961329",
       currency: "usd",
     });
@@ -909,7 +909,7 @@ describe("fintualEmailImport", () => {
       const v = vistaWithNumber();
       const goal = v ? seedGoal("dest-vista") : null;
       if (!v || goal == null) return;
-      const mail = retiroPaid({ goal: "vitest Reserva dest-vista", amount_clp: 100000, units: "68.4288", at: AT, destination_account: v.number });
+      const mail = retiroPaid({ goal: "vitest Reserva dest-vista", amount_clp: 100000, units: "75.2328", at: AT, destination_account: v.number });
       const [row] = planFintualEmailBatch([mail]);
       expect(row).toMatchObject({ from_account_id: goal, to_account_id: v.vista, synthesized: true, requires_manual: null });
 
@@ -938,7 +938,7 @@ describe("fintualEmailImport", () => {
       };
       const onVista = credit(v.vista, "2097-11-28");
       credit(checkingAccountId(), "2097-11-28");
-      const mail = retiroPaid({ goal: "vitest Reserva dest-promote", amount_clp: 100000, units: "68.4288", at: AT, destination_account: v.number });
+      const mail = retiroPaid({ goal: "vitest Reserva dest-promote", amount_clp: 100000, units: "75.2328", at: AT, destination_account: v.number });
       const [row] = planFintualEmailBatch([mail]);
       expect(row).toMatchObject({ promote_movement_id: onVista, to_account_id: v.vista, requires_manual: null });
 
@@ -949,7 +949,7 @@ describe("fintualEmailImport", () => {
 
     it("leaves a retiro for a person when the mail names no account or one nobody declared", () => {
       if (!seedGoal("dest-manual")) return;
-      const base = { goal: "vitest Reserva dest-manual", amount_clp: 100000, units: "68.4288", at: AT };
+      const base = { goal: "vitest Reserva dest-manual", amount_clp: 100000, units: "75.2328", at: AT };
       const none = planFintualEmailBatch([fintualRetiroPaid(base)]);
       expect(none[0]!.requires_manual).toMatch(/names no destination account/);
       expect(none[0]!.synthesized).toBeUndefined();

@@ -175,8 +175,8 @@ describe("real-estate chart scopes", () => {
 
 describe("spreadOverCoveredMonths", () => {
   it("keeps a one-month bill in its month", () => {
-    expect(spreadOverCoveredMonths({ bill_month: "2023-06", months_covered: 1, display_amount: 84_787 })).toEqual([
-      { month: "2023-06", amount: 84_787 },
+    expect(spreadOverCoveredMonths({ bill_month: "2023-06", months_covered: 1, display_amount: 91_327 })).toEqual([
+      { month: "2023-06", amount: 91_327 },
     ]);
   });
 

@@ -134,11 +134,11 @@ describe("applyBankAccountMovements for a dollar account", () => {
     // The wire's booking (broker USD → the account) and a card payment entered by hand, dated the
     // day before the bank listed them, as a 14:00-cutoff posting would be.
     const wire = db
-      .prepare(`INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 113853, 'usd', '2097-10-07', ?)`)
+      .prepare(`INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 118893, 'usd', '2097-10-07', ?)`)
       .run(brokerUsdId, usdAccountId, `${PREFIX} wire booking`);
     const payment = db
       .prepare(
-        `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 113853, 'usd', '2097-10-09', ?, 'pago_tarjeta')`
+        `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 118893, 'usd', '2097-10-09', ?, 'pago_tarjeta')`
       )
       .run(usdAccountId, cardId, `${PREFIX} card payment`);
     const before = movementsOf(usdAccountId).n;
@@ -146,8 +146,8 @@ describe("applyBankAccountMovements for a dollar account", () => {
       {
         account: { ...account_, number: NUMBER },
         movements: [
-          row("2097-10-08", 1138.53, "Rec Or de Pago REC OR DE PAGO 1", "1"),
-          { ...row("2097-10-09", -1138.53, "Giro en Efectivo por Caja"), occurred_at_chile: "2097-10-09 11:41" },
+          row("2097-10-08", 1188.93, "Rec Or de Pago REC OR DE PAGO 1", "1"),
+          { ...row("2097-10-09", -1188.93, "Giro en Efectivo por Caja"), occurred_at_chile: "2097-10-09 11:41" },
           row("2097-10-12", 500, "Rec Or de Pago REC OR DE PAGO 2", "2"),
           row("2097-10-12", -0.08, "Comision mantencion"),
         ],
@@ -176,7 +176,7 @@ describe("applyBankAccountMovements for a dollar account", () => {
     ).toEqual({ occurred_at: "2097-10-09T14:41:00.000Z", source: "santander_account_feed" });
     // Sent again: the same legs match on their recorded posting day, nothing changes.
     const again = applyBankAccountMovements(
-      { account: { ...account_, number: NUMBER }, movements: [row("2097-10-08", 1138.53, "Rec Or de Pago REC OR DE PAGO 1", "1")], rejected_rows: [] },
+      { account: { ...account_, number: NUMBER }, movements: [row("2097-10-08", 1188.93, "Rec Or de Pago REC OR DE PAGO 1", "1")], rejected_rows: [] },
       `${PREFIX} capture again`,
       READ_AFTER_ROWS.fetchedAt
     ) as ForeignAccountMovementsApplyDetails;

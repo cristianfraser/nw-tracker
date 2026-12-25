@@ -60,7 +60,7 @@ describe("canonical card line: the parser's rows", () => {
     expect(storedCardLineDate("5/8/2026", "2026-08-05")).toBe("05/08/2026");
     expect(storedCardLineDate(null, "2026-08-05")).toBe("05/08/2026");
     expect(storedCardLineDate(null, null)).toBeNull();
-    expect(() => storedCardLineDate("13/05/2511001SANTIAG", null)).toThrow(/not a date/);
+    expect(() => storedCardLineDate("13/05/2568417SANTIAG", null)).toThrow(/not a date/);
     expect(STORED_CARD_LINE_DATE_PATTERN.test(storedCardLineDate(null, "2026-12-31")!)).toBe(true);
   });
 

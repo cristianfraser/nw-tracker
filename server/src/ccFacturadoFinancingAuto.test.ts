@@ -147,11 +147,11 @@ describe("facturado paid with purchases on another card", () => {
     cleanup();
 
     // 2036-01: two cuota purchases on one day, plus an unrelated one and one before the close.
-    facturado("2036-01", 2_467_034);
+    facturado("2036-01", 2_565_314);
     ids.planA = plan("a", "2036-01-30", 1_200_000);
-    ids.planB = plan("b", "2036-01-30", 1_267_034);
+    ids.planB = plan("b", "2036-01-30", 1_365_314);
     plan("other", "2036-01-30", 99_990);
-    plan("early", "2036-01-20", 2_467_034);
+    plan("early", "2036-01-20", 2_565_314);
 
     // 2036-02: one charge at a Lider store; a charge of the same pesos elsewhere and groceries ignored.
     facturado("2036-02", 1_234_567);
@@ -230,7 +230,7 @@ describe("facturado paid with purchases on another card", () => {
   it("finds the one combination of a day's cuota purchases that adds up to the facturado", () => {
     if (!financed || !financing) return;
     const m = matches.find(forMonth("2036-01"));
-    expect(m).toMatchObject({ facturado: 2_467_034, currency: "clp", paid_on: "2036-01-30", status: "complete", payment_on_file: false });
+    expect(m).toMatchObject({ facturado: 2_565_314, currency: "clp", paid_on: "2036-01-30", status: "complete", payment_on_file: false });
     expect(lineIds(m)).toEqual([`plan:${ids.planA}`, `plan:${ids.planB}`].sort());
   });
 
@@ -291,7 +291,7 @@ describe("facturado paid with purchases on another card", () => {
     expect(recorded.sort()).toEqual(["2036-01", "2036-02", "2036-03", "2036-04", "2036-05", "2036-06", "2036-11", "2036-12"]);
     const planted = applied.payments_planted.filter((p) => p.financed_account_id === financed).map((p) => p.amount);
     expect(planted.sort((a, b) => a - b)).toEqual(
-      [654_321, 777_777, 812_345, 1_100_000, 1_200_000, 1_200_000, 1_234_567, 1_300_000, 2_467_034].sort((a, b) => a - b)
+      [654_321, 777_777, 812_345, 1_100_000, 1_200_000, 1_200_000, 1_234_567, 1_300_000, 2_565_314].sort((a, b) => a - b)
     );
 
     const records = listCcFacturadoFinancingLinks().filter((l) => l.financed_account_id === financed);

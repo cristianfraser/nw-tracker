@@ -19,23 +19,23 @@ function cuota27Row(): DeptoMortgageSheetRow {
     loan_currency: "uf",
     payment_currency: "clp",
     occurred_on: "2026-05-11",
-    pago_clp: 3_212_395,
+    pago_clp: 3_406_435,
     pago_uf: 79.7641,
     uf_clp_day: 40_273.69,
     credito_restante_uf: 1835.4735,
     restante_clp: 73_921_291,
     amortizacion_clp: 110_000,
     amortizacion_uf: 2.73,
-    amortizacion_ext_clp: 2_745_638,
+    amortizacion_ext_clp: 3_040_478,
     amortizacion_ext_uf: 68.17,
-    interes_clp: 312_065,
+    interes_clp: 218_825,
     interes_uf: 7.7486,
     valor_neto_clp: 143_556_635,
     delta_credito_clp: -2_082_544,
     delta_valor_neto_clp: null,
-    incendio_clp: 41_651,
+    incendio_clp: 34_091,
     desgravamen_clp: 3041,
-    total_seguros_clp: 44_692,
+    total_seguros_clp: 37_132,
     seguros_interes_uf: null,
     seguros_interes_clp: null,
     amortizacion_total_uf: null,
@@ -80,7 +80,7 @@ function cuota26Row(): DeptoMortgageSheetRow {
     pago_uf: 79.7669,
     amortizacion_ext_uf: 67.8,
     amortizacion_ext_clp: 2_703_241,
-    interes_clp: 320_289,
+    interes_clp: 277_449,
     delta_credito_clp: -2_763_245,
   };
 }
@@ -117,9 +117,9 @@ describe("computeMortgagePaymentAnalytics", () => {
     expect(a.pct_de_total).toBe(formatSheetPercent(50.4));
     expect(a.interes_calculado_uf).toBeCloseTo(7.6909, 4);
     expect(a.delta_credito_amort_clp).toBe(2_082_544);
-    expect(a.interes_oculto_clp).toBe(773_094);
-    expect(a.interes_real_clp).toBe(1_085_159);
-    expect(a.interes_oculto_b_clp).toBe(-773_094);
+    expect(a.interes_oculto_clp).toBe(1_067_934);
+    expect(a.interes_real_clp).toBe(1_286_759);
+    expect(a.interes_oculto_b_clp).toBe(-1_067_934);
     const amortInt = Number(a.amort_interes_text?.replace(",", ".") ?? "0");
     expect(amortInt).toBeCloseTo(9.1508, 2);
   });

@@ -75,11 +75,11 @@ describe("stock_buy transfer field validation + ticker default", () => {
       {
         occurred_on: "2026-07-01",
         flow_kind: "stock_buy",
-        amount: 1346.17,
+        amount: 1245.37,
         currency: "usd",
-        counter_amount: 24.741861, // leftover from a CLP field before switching flow type
+        counter_amount: 17.547261, // leftover from a CLP field before switching flow type
         counter_currency: "clp",
-        units_delta: 24.741861,
+        units_delta: 17.547261,
         counterpart_account_id: usdId,
         counterpart_role: "from",
       },
@@ -96,9 +96,9 @@ describe("stock_buy transfer field validation + ticker default", () => {
       {
         occurred_on: "2026-07-01",
         flow_kind: "stock_buy",
-        amount: 1346.17,
+        amount: 1245.37,
         currency: "usd",
-        units_delta: 24.741861,
+        units_delta: 17.547261,
         counterpart_account_id: usdId,
         counterpart_role: "from",
       },
@@ -106,10 +106,10 @@ describe("stock_buy transfer field validation + ticker default", () => {
     );
     expect(v.ok).toBe(true);
     if (v.ok && v.mode === "transfer") {
-      expect(v.amount).toBe(1346.17);
+      expect(v.amount).toBe(1245.37);
       expect(v.currency).toBe("usd");
       expect(v.counter_amount).toBeNull();
-      expect(v.units_delta).toBeCloseTo(24.741861, 6);
+      expect(v.units_delta).toBeCloseTo(17.547261, 6);
     }
   });
 

@@ -2,10 +2,10 @@
  * The two number styles the sources print, one parser each. A source says which style it reads;
  * nothing guesses from the separators, because «1.234» is 1234 in one style and 1.234 in the other.
  *
- * - Chilean: dots group thousands, the comma is the decimal — «1.346,17», «3.000.000», «-392,00».
+ * - Chilean: dots group thousands, the comma is the decimal — «1.245,37», «3.000.000», «-392,00».
  *   The bank cartolas, the parsed-statement CSV, the SII and SP tables and the broker e-mail
  *   subjects print this.
- * - US: commas group thousands, the dot is the decimal — «1,346.17», «54.41». Racional's e-mail
+ * - US: commas group thousands, the dot is the decimal — «1,245.37», «54.41». Racional's e-mail
  *   body prints this, in the same e-mail as a Chilean subject.
  *
  * Both throw on anything else. The Python reader (`ingest/python/statement_values.py`) and these
@@ -28,7 +28,7 @@ export function isChileanNumber(raw: string): boolean {
   return CHILEAN_NUMBER.test(compact(raw));
 }
 
-/** Chilean number → JS number: "1.346,17" → 1346.17; "3.000.000" → 3000000. */
+/** Chilean number → JS number: "1.245,37" → 1245.37; "3.000.000" → 3000000. */
 export function parseChileanNumber(raw: string): number {
   const text = compact(raw);
   if (!CHILEAN_NUMBER.test(text)) {
@@ -39,7 +39,7 @@ export function parseChileanNumber(raw: string): number {
   return n;
 }
 
-/** US number → JS number: "1,346.17" → 1346.17. */
+/** US number → JS number: "1,245.37" → 1245.37. */
 export function parseUsNumber(raw: string): number {
   const text = compact(raw);
   if (!US_NUMBER.test(text)) {

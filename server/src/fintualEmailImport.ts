@@ -391,7 +391,7 @@ export function planFintualEmailMovement(
 
       // A retiro sells cuotas, and the goal's value is cuotas × px — promoting the transfer
       // without the cuota count would keep the goal's cuota ledger (and value) unchanged
-      // forever. The e-mail body prints it («… Serie A (900,3208 cuotas)»); the classifier
+      // forever. The e-mail body prints it («… Serie A (962,3128 cuotas)»); the classifier
       // leaves units null when the body names zero or several funds, and either way the
       // pairing needs a human. cash_returned is money that never bought cuotas, so it is
       // exempt.

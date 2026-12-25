@@ -78,7 +78,7 @@ describe("checking import flow lists (inserted_flows / skipped_flows)", () => {
 
     const fee = {
       occurred_on: "1799-05-27",
-      amount_clp: -27_794,
+      amount_clp: -31_274,
       description: "COM.MANTENCION PLAN",
       document_no: "",
     };
@@ -120,7 +120,7 @@ describe("checking import flow lists (inserted_flows / skipped_flows)", () => {
     const periodMonth = "1799-06";
     const mv = {
       occurred_on: "1799-06-27",
-      amount_clp: -27_282,
+      amount_clp: -20_022,
       description: "vitest-flow superseded",
       document_no: "",
     };

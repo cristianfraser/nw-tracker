@@ -497,7 +497,7 @@ const PLAN_PREPAYMENT_STATEMENT_MERCHANT: Record<PlanPrepaymentLineRole, RegExp>
 /**
  * A bucket line of a plan the bank prepaid, against the statement line that bills it. The feed
  * lists the prepayment and its credit under the purchase's merchant («MP *MERCADOPAGO NT»), the
- * statement prints them as «PREPAGO EN CUOTAS» and «NOTA DE CREDITO» (·7817, 24/11/2026), so the
+ * statement prints them as «PREPAGO EN CUOTAS» and «NOTA DE CREDITO» (·4444, 24/11/2026), so the
  * merchant test is the statement's wording for the line's side; currency, amount and day window
  * are any bucket line's.
  */

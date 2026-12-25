@@ -157,9 +157,9 @@ describe("flowsCheckingGastos", () => {
 
   it("detects mercado capitales cargo and DAP abono descriptions", () => {
     expect(isMercadoCapitalesCargoDescription("Cargo Mercado Capitales")).toBe(true);
-    expect(isMercadoCapitalesCargoDescription("00350323026433811444")).toBe(true);
+    expect(isMercadoCapitalesCargoDescription("00350323026433877084")).toBe(true);
     expect(isMercadoCapitalesCargoDescription("TRASPASO A FINTUAL")).toBe(false);
-    expect(isDapAbonoDescription("DAP 026434101963 ABONADO")).toBe(true);
+    expect(isDapAbonoDescription("DAP 026434179611 ABONADO")).toBe(true);
     expect(isDapAbonoDescription("Depósito con Vales Vista")).toBe(false);
   });
 
@@ -167,31 +167,31 @@ describe("flowsCheckingGastos", () => {
     const credits: CheckingCredit[] = [
       {
         occurred_on: "2024-03-11",
-        amount_clp: 30_621_285,
-        ...rowTextOfFixtureNote("import:cartola|2024-03|PENALOLEN|DAP 026433811444 ABONADO|doc:3811444"),
+        amount_clp: 29_741_805,
+        ...rowTextOfFixtureNote("import:cartola|2024-03|PENALOLEN|DAP 026433877084 ABONADO|doc:3877084"),
       },
       {
         occurred_on: "2024-03-18",
-        amount_clp: 43_728_153,
-        ...rowTextOfFixtureNote("import:cartola|2024-03|PENALOLEN|DAP 026434101963 ABONADO|doc:4101963"),
+        amount_clp: 55_244_553,
+        ...rowTextOfFixtureNote("import:cartola|2024-03|PENALOLEN|DAP 026434179611 ABONADO|doc:4179611"),
       },
       {
         occurred_on: "2024-03-25",
-        amount_clp: 53_880_515,
-        ...rowTextOfFixtureNote("import:cartola|2024-03|PENALOLEN|DAP 026434299119 ABONADO|doc:4299119"),
+        amount_clp: 50_481_035,
+        ...rowTextOfFixtureNote("import:cartola|2024-03|PENALOLEN|DAP 026434395664 ABONADO|doc:4395664"),
       },
       {
         occurred_on: "2024-04-02",
-        amount_clp: 57_960_336,
-        ...rowTextOfFixtureNote("import:cartola|2024-04|PENALOLEN|DAP 026434575337 ABONADO|doc:4575337"),
+        amount_clp: 57_961_596,
+        ...rowTextOfFixtureNote("import:cartola|2024-04|PENALOLEN|DAP 026434608504 ABONADO|doc:4608504"),
       },
     ];
     expect(
       withdrawalIsReversedByDapAbono(
         {
           occurred_on: "2024-03-04",
-          amount_clp: -30_589_409,
-          ...rowTextOfFixtureNote("import:cartola|2024-03|O.Gerencia|00350323026433811444|doc:3811444"),
+          amount_clp: -29_709_929,
+          ...rowTextOfFixtureNote("import:cartola|2024-03|O.Gerencia|00350323026433877084|doc:3877084"),
         },
         credits
       )
@@ -200,8 +200,8 @@ describe("flowsCheckingGastos", () => {
       withdrawalIsReversedByDapAbono(
         {
           occurred_on: "2024-03-11",
-          amount_clp: -43_682_633,
-          ...rowTextOfFixtureNote("import:cartola|2024-03|O.Gerencia|Cargo Mercado Capitales|doc:4101963"),
+          amount_clp: -55_199_033,
+          ...rowTextOfFixtureNote("import:cartola|2024-03|O.Gerencia|Cargo Mercado Capitales|doc:4179611"),
         },
         credits
       )
@@ -210,8 +210,8 @@ describe("flowsCheckingGastos", () => {
       withdrawalIsReversedByDapAbono(
         {
           occurred_on: "2024-03-18",
-          amount_clp: -53_823_153,
-          ...rowTextOfFixtureNote("import:cartola|2024-03|O.Gerencia|Cargo Mercado Capitales|doc:4299119"),
+          amount_clp: -50_423_673,
+          ...rowTextOfFixtureNote("import:cartola|2024-03|O.Gerencia|Cargo Mercado Capitales|doc:4395664"),
         },
         credits
       )
@@ -221,19 +221,19 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2024-03-26",
           amount_clp: -57_900_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-03|O.Gerencia|Cargo Mercado Capitales|doc:4575337"),
+          ...rowTextOfFixtureNote("import:cartola|2024-03|O.Gerencia|Cargo Mercado Capitales|doc:4608504"),
         },
         credits
       )
     ).toBe(true);
   });
 
-  it("treats long-window DAP maturity as non-gasto (Aug 2024 doc 8818234)", () => {
+  it("treats long-window DAP maturity as non-gasto (Aug 2024 doc 8857704)", () => {
     const credits: CheckingCredit[] = [
       {
         occurred_on: "2024-09-09",
-        amount_clp: 903_255,
-        ...rowTextOfFixtureNote("import:cartola|2024-09|PENALOLEN|DAP 026438818234 ABONADO|doc:8818234"),
+        amount_clp: 902_815,
+        ...rowTextOfFixtureNote("import:cartola|2024-09|PENALOLEN|DAP 026438857704 ABONADO|doc:8857704"),
       },
     ];
     expect(
@@ -241,26 +241,26 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2024-08-09",
           amount_clp: -900_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-08|O.Gerencia|00350323026438818234|doc:8818234"),
+          ...rowTextOfFixtureNote("import:cartola|2024-08|O.Gerencia|00350323026438857704|doc:8857704"),
         },
         credits
       )
     ).toBe(true);
   });
 
-  it("treats Aug 2024 DAP maturity with ~0.49% interest as non-gasto (doc 9204418)", () => {
+  it("treats Aug 2024 DAP maturity with ~0.49% interest as non-gasto (doc 9268115)", () => {
     expect(
       withdrawalIsReversedByDapAbono(
         {
           occurred_on: "2024-08-23",
-          amount_clp: -4_140_553,
-          ...rowTextOfFixtureNote("import:cartola|2024-08|O.Gerencia|Cargo Mercado Capitales|doc:9204418"),
+          amount_clp: -4_077_553,
+          ...rowTextOfFixtureNote("import:cartola|2024-08|O.Gerencia|Cargo Mercado Capitales|doc:9268115"),
         },
         [
           {
             occurred_on: "2024-10-04",
-            amount_clp: 4_160_842,
-            ...rowTextOfFixtureNote("import:cartola|2024-10|PENALOLEN|DAP 026439204418 ABONADO|doc:9204418"),
+            amount_clp: 4_097_533,
+            ...rowTextOfFixtureNote("import:cartola|2024-10|PENALOLEN|DAP 026439268115 ABONADO|doc:9268115"),
           },
         ]
       )
@@ -270,15 +270,15 @@ describe("flowsCheckingGastos", () => {
   it("does not reverse MC cargo when DAP ABONADO fails pairing checks", () => {
     const cargo = {
       occurred_on: "2024-08-23",
-      amount_clp: -4_140_553,
-      ...rowTextOfFixtureNote("import:cartola|2024-08|O.Gerencia|Cargo Mercado Capitales|doc:9204418"),
+      amount_clp: -4_077_553,
+      ...rowTextOfFixtureNote("import:cartola|2024-08|O.Gerencia|Cargo Mercado Capitales|doc:9268115"),
     };
     expect(
       withdrawalIsReversedByDapAbono(cargo, [
         {
           occurred_on: "2024-08-20",
           amount_clp: 4_200_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-08|PENALOLEN|DAP 026439204418 ABONADO|doc:9204418"),
+          ...rowTextOfFixtureNote("import:cartola|2024-08|PENALOLEN|DAP 026439268115 ABONADO|doc:9268115"),
         },
       ])
     ).toBe(false);
@@ -287,7 +287,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2024-09-23",
           amount_clp: 4_300_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-09|PENALOLEN|DAP 026439204418 ABONADO|doc:9204418"),
+          ...rowTextOfFixtureNote("import:cartola|2024-09|PENALOLEN|DAP 026439268115 ABONADO|doc:9268115"),
         },
       ])
     ).toBe(false);
@@ -296,7 +296,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2025-08-23",
           amount_clp: 4_600_000,
-          ...rowTextOfFixtureNote("import:cartola|2025-08|PENALOLEN|DAP 026439204418 ABONADO|doc:9204418"),
+          ...rowTextOfFixtureNote("import:cartola|2025-08|PENALOLEN|DAP 026439268115 ABONADO|doc:9268115"),
         },
       ])
     ).toBe(false);
@@ -372,19 +372,19 @@ describe("flowsCheckingGastos", () => {
     ).toBe(true);
   });
 
-  it("treats cuenta vista COBRO VVISTA DAP return as non-gasto for MC cargo (Aug 2024 doc 9204418)", () => {
+  it("treats cuenta vista COBRO VVISTA DAP return as non-gasto for MC cargo (Aug 2024 doc 9268115)", () => {
     expect(
       withdrawalIsReversedByDapAbono(
         {
           occurred_on: "2024-08-23",
-          amount_clp: -4_140_553,
-          ...rowTextOfFixtureNote("import:cartola|2024-08|O.Gerencia|Cargo Mercado Capitales|doc:9204418"),
+          amount_clp: -4_077_553,
+          ...rowTextOfFixtureNote("import:cartola|2024-08|O.Gerencia|Cargo Mercado Capitales|doc:9268115"),
         },
         [
           {
             occurred_on: "2024-10-04",
-            amount_clp: 4_160_842,
-            ...rowTextOfFixtureNote("import:cartola|2024-10|PENALOLEN|COBRO VVISTA 026439204418-0000|doc:9204418"),
+            amount_clp: 4_097_533,
+            ...rowTextOfFixtureNote("import:cartola|2024-10|PENALOLEN|COBRO VVISTA 026439268115-0000|doc:9268115"),
           },
         ]
       )
@@ -396,13 +396,13 @@ describe("flowsCheckingGastos", () => {
     const checkingCredits: CheckingCredit[] = [
       {
         occurred_on: "2099-03-11",
-        amount_clp: 30_621_285,
-        ...rowTextOfFixtureNote("import:cartola|2099-03|PENALOLEN|DAP 026433811444 ABONADO|doc:3811444"),
+        amount_clp: 29_741_805,
+        ...rowTextOfFixtureNote("import:cartola|2099-03|PENALOLEN|DAP 026433877084 ABONADO|doc:3877084"),
       },
       {
         occurred_on: "2099-09-09",
-        amount_clp: 903_255,
-        ...rowTextOfFixtureNote("import:cartola|2099-09|PENALOLEN|DAP 026438818234 ABONADO|doc:8818234"),
+        amount_clp: 902_815,
+        ...rowTextOfFixtureNote("import:cartola|2099-09|PENALOLEN|DAP 026438857704 ABONADO|doc:8857704"),
       },
     ];
 
@@ -410,23 +410,23 @@ describe("flowsCheckingGastos", () => {
       insertCheckingCartolaWithdrawal(
         corrienteId,
         "2099-03-04",
-        -30_589_409,
-        "00350323026433811444",
-        { cartolaMonth: "2099-03", branch: "O.Gerencia", doc: "3811444", idx: 8802 }
+        -29_709_929,
+        "00350323026433877084",
+        { cartolaMonth: "2099-03", branch: "O.Gerencia", doc: "3877084", idx: 8802 }
       ),
       insertCheckingCartolaWithdrawal(
         corrienteId,
         "2099-08-09",
         -900_000,
-        "00350323026438818234",
-        { cartolaMonth: "2099-08", branch: "O.Gerencia", doc: "8818234", idx: 8803 }
+        "00350323026438857704",
+        { cartolaMonth: "2099-08", branch: "O.Gerencia", doc: "8857704", idx: 8803 }
       ),
       insertCheckingCartolaWithdrawal(
         corrienteId,
         "2099-11-18",
-        -19_799_625,
+        -17_269_545,
         "Cargo Mercado Capitales",
-        { cartolaMonth: "2099-11", branch: "Providenci", doc: "6665868", idx: 8804 }
+        { cartolaMonth: "2099-11", branch: "Providenci", doc: "6721639", idx: 8804 }
       ),
     ];
 
@@ -452,7 +452,7 @@ describe("flowsCheckingGastos", () => {
     expect(mcMerchants("2099-11")).toEqual([
       expect.objectContaining({
         id: movementIds[2],
-        amount: 19_799_625,
+        amount: 17_269_545,
         merchant: "Cargo Mercado Capitales",
       }),
     ]);
@@ -465,22 +465,22 @@ describe("flowsCheckingGastos", () => {
       {
         occurred_on: "2024-01-02",
         amount_clp: -7_500_000,
-        ...rowTextOfFixtureNote("import:cartola|2024-01|O.Gerencia|Cargo Mercado Capitales|doc:1783095"),
+        ...rowTextOfFixtureNote("import:cartola|2024-01|O.Gerencia|Cargo Mercado Capitales|doc:1845077"),
       },
       {
         occurred_on: "2024-01-09",
         amount_clp: -13_000_000,
-        ...rowTextOfFixtureNote("import:cartola|2024-01|O.Gerencia|Cargo Mercado Capitales|doc:2070963"),
+        ...rowTextOfFixtureNote("import:cartola|2024-01|O.Gerencia|Cargo Mercado Capitales|doc:2138554"),
       },
       {
         occurred_on: "2024-01-25",
         amount_clp: -6_514_000,
-        ...rowTextOfFixtureNote("import:cartola|2024-01|O.Gerencia|Cargo Mercado Capitales|doc:2588709"),
+        ...rowTextOfFixtureNote("import:cartola|2024-01|O.Gerencia|Cargo Mercado Capitales|doc:2659693"),
       },
       {
         occurred_on: "2024-01-31",
         amount_clp: -3_000_000,
-        ...rowTextOfFixtureNote("import:cartola|2024-01|O.Gerencia|Cargo Mercado Capitales|doc:2786306"),
+        ...rowTextOfFixtureNote("import:cartola|2024-01|O.Gerencia|Cargo Mercado Capitales|doc:2874669"),
       },
     ];
     const deposits: DepositMatchCandidate[] = [
@@ -526,7 +526,7 @@ describe("flowsCheckingGastos", () => {
     expect(isExcludedCheckingWithdrawal("TRASPASO A FINTUAL")).toBe(false);
     expect(isExcludedCheckingWithdrawal("TRASPASO A FONDO RESERVA")).toBe(true);
     expect(isExcludedCheckingWithdrawal("DEPOSITO A RESERVA FINTUAL")).toBe(true);
-    // CMR is a card (·0876): paying it is a card payment like any other.
+    // CMR is a card (·9999): paying it is a card payment like any other.
     expect(isExcludedCheckingWithdrawal("PAGO EN LINEA PROM. CMR FALABE")).toBe(true);
     expect(isExcludedCheckingWithdrawal("PAGO EN LINEA CMR FALABELLA")).toBe(true);
   });
@@ -670,7 +670,7 @@ describe("flowsCheckingGastos", () => {
       },
       {
         occurred_on: "2019-08-01",
-        amount_clp: 2_124_100,
+        amount_clp: 1_683_100,
         account_id: vistaId,
         category_slug: "cuenta_vista",
         group_slug: "cash_eqs",
@@ -861,7 +861,7 @@ describe("flowsCheckingGastos", () => {
       },
       {
         occurred_on: "2017-11-30",
-        amount_clp: 37_914,
+        amount_clp: 42_954,
         account_id: 99,
         category_slug: "cuenta_vista",
         group_slug: "cash_eqs",
@@ -909,7 +909,7 @@ describe("flowsCheckingGastos", () => {
     const deposits: DepositMatchCandidate[] = [
       {
         occurred_on: "2017-11-30",
-        amount_clp: 37_914,
+        amount_clp: 42_954,
         account_id: 10,
         category_slug: "cuenta_corriente",
         group_slug: "cash_eqs",
@@ -941,7 +941,7 @@ describe("flowsCheckingGastos", () => {
     const split = splitCheckingWithdrawalAgainstDeposits(
       {
         occurred_on: "2019-07-15",
-        amount_clp: -365_970,
+        amount_clp: -393_690,
         description: "PAGO EN LINEA PROM. CMR FALABE",
       },
       [],
@@ -953,15 +953,15 @@ describe("flowsCheckingGastos", () => {
       }
     );
     expect(split.internalClp).toBe(0);
-    expect(split.gastosClp).toBe(365_970);
+    expect(split.gastosClp).toBe(393_690);
 
     const vistaIdReal = requireVistaId();
     const movId = insertCheckingCartolaWithdrawal(
       vistaIdReal,
       "2099-07-15",
-      -365_970,
+      -393_690,
       "PAGO EN LINEA PROM. CMR FALABE",
-      { cartolaMonth: "2099-07", branch: "93", doc: "0114200", idx: 8811 }
+      { cartolaMonth: "2099-07", branch: "93", doc: "0121638", idx: 8811 }
     );
     const lines = buildCheckingGastosLines({
       accountId: vistaIdReal,
@@ -969,8 +969,8 @@ describe("flowsCheckingGastos", () => {
       checkingCredits: [
         {
           occurred_on: "2099-07-15",
-          amount_clp: 365_970,
-          ...rowTextOfFixtureNote("import:cartola|2099-07|401|Traspaso Internet desde Cta.Ct|on:2099-07-15|amt:365970|idx:10"),
+          amount_clp: 393_690,
+          ...rowTextOfFixtureNote("import:cartola|2099-07|401|Traspaso Internet desde Cta.Ct|on:2099-07-15|amt:393690|idx:10"),
         },
       ],
     });
@@ -1102,7 +1102,7 @@ describe("flowsCheckingGastos", () => {
     const deposits: DepositMatchCandidate[] = [
       {
         occurred_on: "2023-05-31",
-        amount_clp: 527_950,
+        amount_clp: 621_190,
         account_id: 23,
         category_slug: "cuenta_ahorro_vivienda",
         group_slug: "cash_eqs",
@@ -1149,7 +1149,7 @@ describe("flowsCheckingGastos", () => {
     const split = splitCheckingWithdrawalAgainstDeposits(
       {
         occurred_on: "2025-11-17",
-        amount_clp: -86_668,
+        amount_clp: -89_188,
         description: "0560112904 Transf a COMUNIDAD EDIFICIO",
       },
       deposits,
@@ -1161,7 +1161,7 @@ describe("flowsCheckingGastos", () => {
       }
     );
     expect(split.internalClp).toBe(0);
-    expect(split.gastosClp).toBe(86_668);
+    expect(split.gastosClp).toBe(89_188);
   });
 
   it("splits a reserva wire: 4M reserva internal + 600k acciones deposit", () => {
@@ -1453,7 +1453,7 @@ describe("flowsCheckingGastos", () => {
   });
 
   it("checkingWithdrawalMayAutoMatchDeposit rejects named payee wires", () => {
-    expect(checkingWithdrawalMayAutoMatchDeposit("Agustinas Transf a CORRADI DELGADO")).toBe(
+    expect(checkingWithdrawalMayAutoMatchDeposit("Agustinas Transf a FERRADA OLAVE")).toBe(
       false
     );
     expect(checkingWithdrawalMayAutoMatchDeposit("Agustinas Transf. Internet a otro Bancos")).toBe(
@@ -1482,13 +1482,13 @@ describe("flowsCheckingGastos", () => {
     ).toBe("deposits");
   });
 
-  it("does not auto-match CORRADI wire against coincident cross-account inflow (Aug 2017)", () => {
+  it("does not auto-match FERRADA wire against coincident cross-account inflow (Aug 2017)", () => {
     const corrienteId = 10;
     const split = splitCheckingWithdrawalAgainstDeposits(
       {
         occurred_on: "2017-08-29",
         amount_clp: -30_000,
-        description: "Agustinas Transf a CORRADI DELGADO",
+        description: "Agustinas Transf a FERRADA OLAVE",
       },
       [
         {
