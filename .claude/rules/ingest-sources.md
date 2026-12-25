@@ -330,6 +330,7 @@ paths:
   - Every stated date is kept as a reading and the latest one shows, so a date set by hand stands until the carrier
     changes its own.
   - **An open delivery stays listed until something closes it**, late or undated: nothing may hide it by age.
+    Past its tracking window (`TRACKING_WINDOW_DAYS`) it is only no longer read or asked about.
   - A courier mail can come before the store's; it stays pending until the order is on file.
   - A printed date goes through `readDeliveryDate`; one that does not read throws. EDEN's shop prints mm/dd/yyyy.
   - Mercado Libre's mails print no order number: the purchase id is in their links, so its archive must keep links
@@ -346,7 +347,8 @@ paths:
     it says it does not know.
   - Only the carrier's «Official» estimate is a date; 17TRACK's own model is not.
   - 17TRACK is a reader, never a shipment's carrier. When it cannot place a carrier, map the name the mail prints in
-    `track17_printed_carriers`; it helps only a number not registered yet.
+    `track17_printed_carriers`; it helps only a number not registered yet. A mapped name is never asked about, even
+    with 17TRACK off. A carrier with no reader of its own goes there, not in `shipment_carriers`.
 - **`calendar.holidays`: Chile and NYSE from the `holidays` library** (`holidayCalendarsApply.ts`).
   - The library has no Chilean election days: `ingest/data/chileElectionDays.json` is the only hand-kept holiday data.
     Extend it when Servel sets a date; a runoff enters once confirmed.

@@ -176,8 +176,9 @@ CREATE TABLE shipment_date_readings (
   `GET`-shaped, `server/src/ingestTasks.ts` style); ingest reads each, at most once an hour per
   shipment, and sends the reads. A read that changes the date or the status becomes a reading; a
   read equal to the latest adds nothing. Stops on delivered or cancelled only; once `unconfirmed` (two
-  days past the latest reading's date) it is read daily for as long as it stays open. One failing carrier fails its shipments' reads and the
-  step reports it; the other shipments still update.
+  days past the latest reading's date) it is read daily while it stays open. One failing carrier fails its shipments' reads and the
+  step reports it; the other shipments still update. Past its tracking window a shipment is not
+  read at all (below).
 - **17TRACK (built 2026-12-08, `ingest/src/carriers/track17.ts`).** With
   `SHIPMENT_TRACKING_17TRACK_ENABLED=1` in the server's environment (default off, never on the demo)
   `shipments_to_track` lists a number with no carrier of its own for the reader `track17`
@@ -202,7 +203,10 @@ CREATE TABLE shipment_date_readings (
   accents folded, spaces collapsed, lowercase) to a 17TRACK carrier code; `shipments_to_track` lists
   it as `track17_carrier`, and the reader registers the number under it (reads stay by number
   alone). A mapped carrier 17TRACK still cannot place fails the step (the mapping is wrong), never
-  a carrier question. A new mapping is a migration row.
+  a carrier question; nor is it asked about while 17TRACK is off. A new mapping is a migration row.
+- **Tracking window (migration 506).** A shipment with no news (mail, carrier event, carrier or
+  number set by hand) for 90 days (`TRACKING_WINDOW_DAYS`: DHL purges most tracking numbers
+  about then) is marked `tracking_window_passed_on`: not read, not asked about, still open and listed.
 - **What leaves the app:** only the tracking number, to that carrier's own endpoint (or, later, to
   an aggregator the user turned on). Tracking is per shipment (`tracking_enabled`); a store whose
   mails carry no number is never tracked.
@@ -239,7 +243,7 @@ CREATE TABLE shipment_date_readings (
 | **D3** | MercadoLibre: weekday and range readings, «Llegó tu compra». Built 2026-12-08 (store `mercadolibre`, migration 426): «Compraste», «en camino», «Ya puedes retirar», «Recibiste / Llegó tu compra»; the purchase id is only in the mails' links (the archive keeps the links a source asks for, `ArchiveSpec.link`); one shipment per purchase, closed by its first delivered mail (a purchase from several sellers is several packages the order mail does not name). The pickup point's «código de seguimiento» is not sent as a tracking number. |
 | **D4** | Amazon: per-item «Arriving» days as shipments, shipment mails' status. |
 | **D5** | AliExpress: orders from one checkout, «Paquete» status mails; packages mapped to orders where the mail says so. |
-| **D2b** | EDEN, both senders (built 2026-12-08, store `eden`, migration 425): undated until a carrier or a person dates it; the printed carriers (Renewal Logistics, DHL Express) have no reader, so a number raises «Which carrier is this?». |
+| **D2b** | EDEN, both senders (built 2026-12-08, store `eden`, migration 425): undated until a carrier or a person dates it; the printed carriers (Renewal Logistics, DHL Express) have no reader of their own: each maps to a 17TRACK code (migrations 427, 506), so neither raises «Which carrier is this?». |
 | **Detection** | Built 2026-12-08: the «Shipment check» step reports, as notices, new shipping-subject mails from senders no source reads (stream `shipment-mails/unread`, one notice per sender, each mail once). No ignore table: add one only if a sender keeps reporting noise. |
 | **D6** | Aggregator fallback (17TRACK) for numbers no reader covers, behind an explicit setting. Built 2026-12-08 (reader `track17`, below); not yet run against the live API. |
 
