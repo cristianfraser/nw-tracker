@@ -372,6 +372,11 @@ describe("the mortgage lender's quote slot and read", () => {
     expect(read({ lastReadRequestedAt: at("2026-11-11T09:30:00Z") })).toBeNull();
     expect(read({ lastReadRequestedAt: at("2026-11-11T08:59:00Z") })).toMatchObject({ mode: "quote" });
     expect(read({ quoteDays: null })).toBeNull();
+    // Paid before its quote was read: the portal has none to give, to the end of the window.
+    for (const now of [at("2026-11-25T15:00:00Z"), at("2026-12-05T15:00:00Z")]) {
+      expect(read({ now })).toMatchObject({ mode: "quote" });
+      expect(read({ now, ledgerLastDueMonth: "2026-12" })).toBeNull();
+    }
   });
 
   it("reads the posted cuota while a recent receipt names a cuota the ledger lacks, any day", () => {

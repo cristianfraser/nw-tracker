@@ -409,7 +409,7 @@ export function metlifeQuoteSlotAtOrBefore(now: Date, days: MetlifeQuoteDays | n
  * Whether this run reads the mortgage lender's portal, and why: `posted` while a payment receipt
  * of the last `METLIFE_POSTED_READ_WINDOW_DAYS` names a cuota due after the ledger's last one (the
  * portal states the posted cuota's parts and the balance after it); else `quote` while the cycle's
- * quote is missing (`metlifeQuoteMissing`); else null. Never within
+ * quote is missing (`metlifeQuoteMissing`) and its cuota is not in the ledger; else null. Never within
  * `METLIFE_READ_MIN_GAP_MINUTES` of the last run that asked for a read, and never without `quoteDays`.
  */
 export function decideMetlifeRead(i: {
@@ -438,7 +438,9 @@ export function decideMetlifeRead(i: {
   if (awaiting) {
     return { mode: "posted", reason: `a payment receipt (paid ${awaiting.paid_on}) names the cuota due ${awaiting.due_on}, which the ledger lacks` };
   }
-  if (metlifeQuoteMissing(i.now, i.quoteDays, i.latestQuoteDueOn)) {
+  // A cuota paid before its quote was read has none any more: the portal lists only what is unpaid.
+  const paid = "cuota_day" in i.quoteDays && i.ledgerLastDueMonth != null && i.ledgerLastDueMonth >= metlifeCycleAt(today, i.quoteDays.cuota_day).dueMonth;
+  if (!paid && metlifeQuoteMissing(i.now, i.quoteDays, i.latestQuoteDueOn)) {
     return {
       mode: "quote",
       reason: `no quote for ${"cuota_day" in i.quoteDays ? `the cuota due in ${metlifeCycleAt(today, i.quoteDays.cuota_day).dueMonth}` : "the next cuota"} yet (latest quote due ${i.latestQuoteDueOn ?? "none"})`,
