@@ -6,6 +6,7 @@ import { loanAccountImportKey, propertyAccountImportKey } from "./accountIdentit
 import { placeAccount, removeAccountPlacement } from "./accountPlacement.js";
 import { propertyLoanPairs } from "./accountRoles.js";
 import { buildAccountDetailBundle } from "./accountDetailBundle.js";
+import { cachedAccountDetailBundle } from "./accountDetailBundle.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import {
@@ -299,7 +300,7 @@ describe("the property and mortgage pages on one ledger", () => {
   it("builds the mortgage page of a loan nobody stated the rate or term of, without what needs them; typing them brings it back", async () => {
     if (skip) return;
     const page = async () => {
-      const g = (await buildAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
+      const g = (await cachedAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
       if (g.kind !== "mortgage") throw new Error("not the mortgage page");
       return g;
     };
