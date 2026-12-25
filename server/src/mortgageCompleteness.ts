@@ -27,7 +27,7 @@ import { STATED_LOAN_FIELDS, fieldStatementsOfLoan, isPersonsStatement, recordPe
 import { settleLoanFieldConditions } from "./loanFieldConditions.js";
 import { creditOfLoan, loanLenderNames, refusedCreditsOfLoan } from "./loanLenderCredits.js";
 import { recordedPrepayments } from "./loanCapitalPaymentsPayload.js";
-import { isBankLinked } from "./loanLedgerRework.js";
+import { isBankLinked } from "./loanLedgerPayments.js";
 import type { BalanceStater } from "./loanPaymentBalanceSource.js";
 import { statedPrepayments } from "./loanStatedPrepayments.js";
 import { loanFillStop } from "./mortgageLenderReadings.js";

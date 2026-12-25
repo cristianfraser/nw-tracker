@@ -339,6 +339,99 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
     forgetRolledBackSavepoint();
   });
 
+  const refuse = (loan: number) => {
+    answerLenderCredit(loan, { lender: "metlife", credit_number: CREDIT, is_the_loans: false });
+    clearAggregationCache();
+  };
+  const logByHand = (loan: number, n: number) =>
+    commitMortgagePayment(loan, {
+      occurred_on: paidOn(n), pago_clp: 10 * UF + 344_000, interes_clp: 300_000, incendio_clp: 40_000, desgravamen_clp: 4_000, cuota: String(n),
+      min_uf: 18.6, max_uf: null, amortizacion_ext_clp: null, credito_restante_uf: null,
+    });
+
+  it("asks again for a capital confirmed on the figures of a credit refused, and keeps the one a person typed", () => {
+    const loan = property();
+    send(portal(6, ONE));
+    confirm(loan, "1995-03-15", 101 * UF);
+    figure(loan);
+    expect(ledger(loan)).toEqual(FILLED);
+    refuse(loan);
+    expect(ledger(loan)).toEqual([["pie", 2000]]);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM loan_stated_prepayments WHERE loan_account_id = ?`).get(loan)).toEqual({ n: 0 });
+    // Another credit of the same figures: its debt says what the debit took off, and a person says yes to it anew.
+    send({ ...portal(6, ONE), credit_number: "VITEST-FF-2" });
+    expect(ledger(loan)).toEqual([["pie", 2000]]);
+    expect(proposal()).toMatchObject({ capital: { value: 100 }, confirmed_before: null });
+    figure(loan);
+    expect(ledger(loan)).toEqual(FILLED);
+  });
+
+  it("does not take the capital from a refused credit's simulation", () => {
+    const loan = property();
+    send(portal(6, ONE));
+    confirm(loan, "1995-03-15", 101 * UF, 100);
+    expect(ledger(loan)).toEqual(FILLED);
+    refuse(loan);
+    send({ ...portal(6, ONE), credit_number: "VITEST-FF-2" });
+    expect(ledger(loan)).toEqual([["pie", 2000]]);
+    expect(proposal()).toMatchObject({ capital: { value: 100 } });
+  });
+
+  it("keeps a typed prepayment, and the cuotas logged by hand before the lender's, when the credit is refused", () => {
+    const loan = property();
+    logByHand(loan, 1);
+    logByHand(loan, 2);
+    send(portal(6, ONE));
+    addLoanPrepayment(loan, typed("1995-03-15", 101, 100));
+    expect(ledger(loan)).toEqual(FILLED);
+    refuse(loan);
+    // With no lender to wait for, the ledger is the person's own: what they logged and typed, one after the other.
+    expect(ledger(loan)).toEqual([...FILLED.slice(0, 3), ["prepago 1", 1880]]);
+    expect(whose(loan).filter((r) => r[1] === "lender")).toEqual([]);
+    answerLenderCredit(loan, { lender: "metlife", credit_number: CREDIT, is_the_loans: true });
+    clearAggregationCache();
+    expect(ledger(loan)).toEqual(FILLED);
+  });
+
+  it("puts a prepayment typed before the lender's cuotas came in its place among them", () => {
+    const loan = property();
+    logByHand(loan, 1);
+    logByHand(loan, 2);
+    addLoanPrepayment(loan, typed("1995-03-15", 101, 100));
+    expect(ledger(loan)).toEqual([...FILLED.slice(0, 3), ["prepago 1", 1880]]);
+    send(portal(6, ONE));
+    expect(ledger(loan)).toEqual(FILLED);
+    expect([stop(), waiting()]).toEqual([null, 0]);
+  });
+
+  it("leaves that prepayment where it is when the lender's figures do not close over it", () => {
+    const loan = property();
+    logByHand(loan, 1);
+    logByHand(loan, 2);
+    addLoanPrepayment(loan, typed("1995-03-15", 101, 95));
+    const before = ledger(loan);
+    send(portal(6, ONE));
+    expect(ledger(loan)).toEqual(before);
+    expect(stop()).toMatchObject({ kind: "differs" });
+    // Corrected, it closes.
+    changeRecordedPrepayment(loan, recordedId("1995-03-15"), typed("1995-03-15", 101, 100));
+    clearAggregationCache();
+    expect(ledger(loan)).toEqual(FILLED);
+  });
+
+  it("refuses to take the credit from the loan when a cuota logged by hand after the lender's would be lost", () => {
+    const loan = property();
+    send(portal(3, LENT - 30));
+    logByHand(loan, 4);
+    const before = ledger(loan);
+    expect(before).toHaveLength(5);
+    expect(() => refuse(loan)).toThrow("cuota 4");
+    forgetRolledBackSavepoint();
+    clearAggregationCache();
+    expect(ledger(loan)).toEqual(before);
+    expect(buildMortgageCompleteness().entries[0]).toMatchObject({ credit: { credit_number: CREDIT }, refused_credits: [] });
+  });
+
   it("keeps what a person put on a cuota written again, and refuses to lose it", () => {
     const loan = property();
     send(portal(6, ONE));

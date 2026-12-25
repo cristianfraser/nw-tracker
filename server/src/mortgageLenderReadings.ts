@@ -33,6 +33,7 @@ import { IngestConflict, IngestRefusal, rolledBack } from "./ingestReceiver.js";
 import { InputError } from "./inputError.js";
 import { recordLenderFields } from "./loanFieldStatements.js";
 import { LoanFillRefused, loanFillStopText, planLoanFill, takeLendersBalances, writeLoanFill } from "./loanFillForward.js";
+import { letLastPrepaymentsWait } from "./loanLedgerPayments.js";
 import { isRefusedCredit, loanAccountIdForLenderOptional, loanHasLenderCredit, loanOfLenderCredit, recordLoanLenderCredit, type LenderCredit } from "./loanLenderCredits.js";
 import { balanceSourceOf } from "./loanPaymentBalanceSource.js";
 import { waitingPrepayments } from "./loanCapitalPayments.js";
@@ -45,6 +46,7 @@ import {
   capitalMissingFromHistory,
   listsWholeHistory,
   openingBalanceOfReading,
+  storedCuotaOf,
   type LenderCurrencies,
 } from "./mortgageLenderStatementApply.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
@@ -166,6 +168,22 @@ function recordFields(loanId: number, lender: string, readings: readonly LenderR
   for (const r of readings) recordLenderFields(loanId, lender, r.facts, r.balanceOn);
 }
 
+/** A prepayment written before the cuotas that precede it came: it takes its place among them when all then closes, else it stays where it is and the fill says so. */
+function placeLastPrepayments(loanId: number, readings: readonly WaitingLenderReading[]): void {
+  const ledger = deptoLedgerForLoan(loanId);
+  const opened = ledger[0]?.occurred_on ?? "";
+  const [earliest] = readings
+    .flatMap((r) => r.payload.history)
+    .flatMap((h) => (h.status === "paid" && h.total_pesos !== 0 && h.paid_on != null && h.paid_on > opened && !storedCuotaOf(ledger, h) ? [h.paid_on] : []))
+    .sort();
+  if (earliest == null || !ledger.some((r) => isDeptoPrepagoCuota(r.cuota) && r.occurred_on > earliest)) return;
+  inSavepoint(() => {
+    letLastPrepaymentsWait(loanId, earliest);
+    const { stop } = planLoanFill(loanId, readings);
+    if (stop) throw new LoanFillRefused(loanFillStopText(stop));
+  });
+}
+
 /** Fills the ledger of the loan these readings are of; once it has all their cuotas, the newest reading is applied to it and they go. */
 function settleKnownLoan(loanId: number, credit: LenderCredit): Attempt {
   const readings = waitingLenderReadings(credit.lender, credit.credit_number);
@@ -173,6 +191,7 @@ function settleKnownLoan(loanId: number, credit: LenderCredit): Attempt {
   const newest = readings.at(-1);
   if (!newest) throw new Error(`loan ${loanId}: no reading of its credit waits`);
   const filled = inSavepoint(() => {
+    placeLastPrepayments(loanId, readings);
     const plan = planLoanFill(loanId, readings);
     writeLoanFill(loanId, plan);
     if (!plan.stop) takeLendersBalances(loanId, readings);

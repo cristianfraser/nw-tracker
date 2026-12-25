@@ -34,7 +34,8 @@ import { dropStatedPrepayment, keepStatedPrepayment, stateCapitalOf, statedPrepa
 import { applyWaitingLenderReadings, loanFillStop, loanWaitsForItsReadings } from "./mortgageLenderReadings.js";
 import { samePayment } from "./loanFillForward.js";
 import { creditOfLoan, dropLenderCreditRefusal, loanOfLenderCredit, recordLoanLenderCredit } from "./loanLenderCredits.js";
-import { changeLedgerPrepayment, detachLenderCredit, isBankLinked, ledgerPayments, takeLedgerBackTo, type LedgerPayment, type TypedPrepayment } from "./loanLedgerRework.js";
+import { isBankLinked, ledgerPayments, type LedgerPayment } from "./loanLedgerPayments.js";
+import { changeLedgerPrepayment, detachLenderCredit, takeLedgerBackTo, type TypedPrepayment } from "./loanLedgerRework.js";
 import { requireLoanCoins } from "./mortgagePaymentCompute.js";
 import { LEAST_CAPITAL_SHARE, feeOfSplit, prepagoNumber, settleFromBalance, settleFromSimulation, simulationSplitReady, stateSplit, unsplitPrepayments, type StatedSplit } from "./loanPrepaymentLedger.js";
 import { setLoanCuotaLink } from "./loanCuotaLinks.js";

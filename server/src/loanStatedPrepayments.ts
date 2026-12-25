@@ -80,6 +80,25 @@ export function stateCapitalOf(loanAccountId: number, p: StatedPrepayment, capit
   );
 }
 
+/**
+ * Drops what a credit's documents gave the ones that wait: its balances, the capitals a person said yes to, which the app
+ * had worked out from them, and the splits of its simulations. What a person typed stays, and a confirmed debit stays
+ * the loan's: left with no figure, it waits by its tie.
+ */
+export function forgetLendersFigures(loanAccountId: number, credit: { lender: string; credit_number: string }): void {
+  const its = `loan_account_id = @loan AND simulation_id IN (SELECT id FROM mortgage_prepayment_simulations WHERE lender = @lender AND credit_number = @credit_number)`;
+  const of = { loan: loanAccountId, ...credit };
+  db.prepare(
+    `UPDATE loan_stated_prepayments SET capital_minor = NULL, interest_minor = NULL, charge_minor = NULL
+     WHERE flow_id IN (SELECT flow_id FROM loan_prepayment_ties WHERE ${its})
+       AND capital_minor = (SELECT s.capital_minor FROM loan_prepayment_ties t JOIN mortgage_prepayment_simulations s ON s.id = t.simulation_id WHERE t.flow_id = loan_stated_prepayments.flow_id)`
+  ).run(of);
+  db.prepare(`UPDATE loan_prepayment_ties SET simulation_id = NULL WHERE ${its}`).run(of);
+  db.prepare(`UPDATE loan_stated_prepayments SET balance_after_minor = NULL, balance_stated_by = NULL WHERE loan_account_id = ? AND balance_stated_by = 'lender'`).run(loanAccountId);
+  db.prepare(`UPDATE loan_stated_prepayments SET capital_loan_minor = NULL, capital_source = NULL WHERE loan_account_id = ? AND capital_source = 'confirmed'`).run(loanAccountId);
+  db.prepare(`DELETE FROM loan_stated_prepayments WHERE loan_account_id = ? AND flow_id IS NOT NULL AND capital_minor IS NULL AND balance_after_minor IS NULL AND capital_loan_minor IS NULL`).run(loanAccountId);
+}
+
 /** Drops one; false when the loan has no such row. */
 export function dropStatedPrepayment(loanAccountId: number, id: number): boolean {
   return db.prepare(`DELETE FROM loan_stated_prepayments WHERE loan_account_id = ? AND id = ?`).run(loanAccountId, id).changes > 0;

@@ -24,7 +24,7 @@ import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import type { FlowCcExpenseLineRow } from "./expenseLineTypes.js";
 import { ensureFlowForKey } from "./flows/flowIdentity.js";
-import { loanOfLenderCredit } from "./loanLenderCredits.js";
+import { isRefusedCredit, loanOfLenderCredit } from "./loanLenderCredits.js";
 import { isChileBusinessDay } from "./marketHolidays.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 
@@ -143,7 +143,7 @@ export function planMortgageReceiptCharges(lines: readonly ReceiptBankLine[]): R
   for (const receipt of receipts) {
     const loan = loanOfLenderCredit(receipt.lender, receipt.credit_number);
     const fitting = bankLines.filter(
-      (l) => l.amount === receipt.amount_clp && inWindow(receipt, l.day) && (l.link == null || loan == null || l.link.loan_account_id === loan)
+      (l) => l.amount === receipt.amount_clp && inWindow(receipt, l.day) && (l.link == null || (loan == null ? !isRefusedCredit(l.link.loan_account_id, receipt.lender, receipt.credit_number) : l.link.loan_account_id === loan))
     );
     const candidate = (l: (typeof bankLines)[number]): Candidate => ({ flowId: l.flowId, day: l.day, tiedByHand: l.link?.link_source === "manual" });
     const lenders = fitting.filter((l) => l.link != null || namesLender(l.text, receipt.lender)).map(candidate);

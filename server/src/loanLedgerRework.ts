@@ -23,84 +23,28 @@ import { db } from "./db.js";
 import {
   deptoPaymentHumanNote,
   isDeptoPieCuota,
-  isDeptoPrepagoCuota,
   loanPaymentMinor,
-  loanPaymentRowSql,
   loanToPaymentRate,
   type DeptoMortgageSheetRow,
-  type LoanPaymentRow,
 } from "./deptoDividendosLedger.js";
-import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { InputError } from "./inputError.js";
 import { dropLenderFields } from "./loanFieldStatements.js";
 import { samePayment } from "./loanFillForward.js";
+import { deletePayments, isNamedElsewhere, isPrepayment, ledgerPayments, letWait, nameOf, personsLinksTo, type BankLink, type LedgerPayment } from "./loanLedgerPayments.js";
 import { refuseLoanLenderCredit, type LenderCredit } from "./loanLenderCredits.js";
-import { markBalanceDerived, type BalanceStater } from "./loanPaymentBalanceSource.js";
+import { markBalanceDerived } from "./loanPaymentBalanceSource.js";
 import { BALANCE_TOLERANCE, LEAST_CAPITAL_SHARE, LONGEST_CUOTA_GAP, paymentMovementIds, writePrepaymentRow } from "./loanPrepaymentLedger.js";
-import { keepStatedPrepayment, statedPrepayments, type CapitalSource, type StatedPrepayment } from "./loanStatedPrepayments.js";
+import { forgetLendersFigures, keepStatedPrepayment, statedPrepayments, type StatedPrepayment } from "./loanStatedPrepayments.js";
 import { applyWaitingLenderReadings, creditKeysOfLoan, loanWaitsForItsReadings } from "./mortgageLenderReadings.js";
 import { mortgageLenderQuoteForCuota } from "./mortgageLenderQuotes.js";
 import { mortgageBalanceConditionKey, storedCuotaOf } from "./mortgageLenderStatementApply.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
 import { appliedLenderReadings, waitingLenderReadings, type WaitingLenderReading } from "./mortgageWaitingReadings.js";
-import { deleteMovements, movementRecordsNaming, restateBankRowDocument } from "./movementWrites.js";
+import { restateBankRowDocument } from "./movementWrites.js";
 
-type Leg = LoanPaymentRow & {
-  occurred_on: string; flow_id: number; balance_derived: 0 | 1; balance_stated_by: BalanceStater | null;
-  capital_source: CapitalSource | null; parts_difference_reason: string | null; tie_flow_id: number | null;
-};
-/** A payment of the ledger: its row as read, its property leg, and the balance before it. */
-export type LedgerPayment = { sheet: DeptoMortgageSheetRow; leg: Leg; before: number | null };
 /** A prepayment as typed: no bank debit is confirmed for it. */
 export type TypedPrepayment = Omit<StatedPrepayment, "id">;
-
-const keyOf = (p: { cuota: string; occurred_on: string }): string => `${p.occurred_on}|${p.cuota}`;
-
-/** The loan's payments in the ledger's order, the opening one first. */
-export function ledgerPayments(loanId: number): LedgerPayment[] {
-  const legs = db
-    .prepare(
-      `SELECT ${loanPaymentRowSql()}, m.occurred_on, m.flow_id, p.balance_derived, p.balance_stated_by, p.capital_source,
-              p.parts_difference_reason, t.flow_id AS tie_flow_id
-       FROM loan_payments p JOIN movements m ON m.id = p.movement_id LEFT JOIN loan_prepayment_ties t ON t.property_movement_id = p.movement_id
-       WHERE p.loan_account_id = ? AND p.leg = 'property'`
-    )
-    .all(loanId) as Leg[];
-  const byKey = new Map(legs.map((l) => [keyOf(l), l]));
-  const ledger = deptoLedgerForLoan(loanId);
-  return ledger.map((sheet, i) => {
-    const leg = byKey.get(keyOf(sheet));
-    if (!leg) throw new Error(`loan ${loanId}: ${sheet.cuota} of ${sheet.occurred_on} has no property leg on file`);
-    return { sheet, leg, before: ledger[i - 1]?.credito_restante_uf ?? null };
-  });
-}
-
-const isPrepayment = (p: LedgerPayment): boolean => isDeptoPrepagoCuota(p.sheet.cuota);
-const nameOf = (p: LedgerPayment): string => (isPrepayment(p) ? `the prepayment of ${p.sheet.occurred_on}` : `cuota ${p.sheet.cuota} of ${p.sheet.occurred_on}`);
-
-type BankLink = { flow_id: number; portion: string; piece_seq: number; account_id: number; payment_clp: number; amortization_clp: number; fee_minor: number | null };
-
-/** The bank movements a person linked to a payment; the sync makes its own again. */
-const personsLinksTo = (p: LedgerPayment): BankLink[] =>
-  db
-    .prepare(
-      `SELECT l.flow_id, l.portion, l.piece_seq, l.account_id, l.payment_clp, l.amortization_clp,
-              (SELECT f.amount_minor FROM flow_parts f WHERE f.flow_id = l.flow_id AND f.kind = 'bank_fee') AS fee_minor
-       FROM flow_links l WHERE l.kind = 'funded_deposit' AND l.link_source = 'manual' AND l.counterpart_flow_id = ?`
-    )
-    .all(p.leg.flow_id) as BankLink[];
-
-/** Whether a person linked or confirmed a bank movement as this payment. */
-export const isBankLinked = (p: LedgerPayment): boolean => p.leg.tie_flow_id != null || personsLinksTo(p).length > 0;
-
-/** Deletes payments, with the bank's fee stated on the debits linked to them: their links go by themselves. */
-function deletePayments(payments: readonly LedgerPayment[]): void {
-  for (const { leg } of payments) {
-    db.prepare(`DELETE FROM flow_parts WHERE kind = 'bank_fee' AND flow_id IN (SELECT flow_id FROM flow_links WHERE kind = 'funded_deposit' AND counterpart_flow_id = ?)`).run(leg.flow_id);
-    deleteMovements(paymentMovementIds(leg.movement_id));
-  }
-}
 
 /** `after`: the balance the added prepayment leaves. `shifted`: the balances worked out that change. */
 type Plan = { after: number | null; shifted: { payment: LedgerPayment; balance: number }[] };
@@ -203,20 +147,6 @@ const listsCuota = (r: WaitingLenderReading, sheet: DeptoMortgageSheetRow): bool
 const listsPrepayment = (r: WaitingLenderReading, sheet: DeptoMortgageSheetRow): boolean =>
   (r.facts.prepayments ?? []).some((p) => p.paid_on !== undefined && p.amount !== undefined && samePayment({ day: sheet.occurred_on, amount: sheet.pago_clp }, { day: p.paid_on, amount: p.amount }));
 
-/** Puts a prepayment taken from the ledger back among the ones that wait, with what a person or a document said of it. */
-function letWait(loanId: number, { sheet, leg, before }: LedgerPayment): void {
-  const split = leg.extra_principal != null && leg.interest != null ? { capital: leg.extra_principal, interest: leg.interest, charge: leg.prepayment_charge ?? 0 } : null;
-  const stated = leg.balance_derived === 0;
-  // A confirmed debit waits by its tie; typed figures are kept beside it only when there are some.
-  if (leg.tie_flow_id != null && !stated && !split && leg.capital_source == null) return;
-  if (leg.capital_source != null && (before == null || leg.balance_after == null)) throw new Error(`loan ${loanId}: ${sheet.cuota} has a capital and no balances around it`);
-  keepStatedPrepayment(loanId, {
-    flowId: leg.tie_flow_id, paidOn: sheet.occurred_on, amount: sheet.pago_clp, paymentCurrency: leg.payment_currency, loanCurrency: leg.loan_currency, split,
-    balanceAfter: stated ? leg.balance_after : null, balanceBy: stated ? (leg.balance_stated_by ?? "person") : null,
-    capital: leg.capital_source == null || before == null || leg.balance_after == null ? null : { loan: roundToCurrency(before - leg.balance_after, leg.loan_currency), source: leg.capital_source },
-  });
-}
-
 /** What a person put on a cuota, which a reading does not bring back. */
 function personsOwn(loanId: number, { leg, sheet }: LedgerPayment, links: readonly BankLink[]): boolean {
   if (leg.origin === "manual" || links.length > 0) return true;
@@ -261,7 +191,7 @@ function planTaking(loanId: number, payments: readonly LedgerPayment[], from: nu
   const listed = (p: LedgerPayment): boolean => readings.some((r) => (isPrepayment(p) ? listsPrepayment(r, p.sheet) : listsCuota(r, p.sheet)));
   const lost = taken.find((p) => (!isPrepayment(p) || p.leg.origin === "import") && !listed(p));
   if (lost) return { problem: `${nameOf(lost)} is in no document of the lender the app kept, so it cannot be written again` };
-  const named = taken.find((p) => paymentMovementIds(p.leg.movement_id).some((id) => movementRecordsNaming(id).some((t) => t !== "loan_payments")));
+  const named = taken.find(isNamedElsewhere);
   if (named) return { problem: `another record names the movement of ${nameOf(named)}` };
   return { taken, unapply: applied.filter((r) => r.balanceOn >= firstDay || taken.some((p) => !isPrepayment(p) && listsCuota(r, p.sheet))) };
 }
@@ -332,7 +262,11 @@ export function takeLedgerBackTo(loanId: number, day: string): boolean {
  */
 export function detachLenderCredit(loanId: number, credit: LenderCredit): void {
   const payments = ledgerPayments(loanId);
-  const from = payments.findIndex((p) => p.leg.origin === "import" && !isDeptoPieCuota(p.sheet.cuota));
+  // From the first payment its documents wrote, or whose capital was taken from them.
+  const from = payments.findIndex(
+    (p) => !isDeptoPieCuota(p.sheet.cuota) &&
+      (p.leg.origin === "import" || p.leg.capital_source === "confirmed" || (isPrepayment(p) && (p.leg.tie_flow_id != null || p.leg.balance_stated_by === "lender")))
+  );
   const plan = planTaking(loanId, payments, from < 0 ? payments.length : from, "", null);
   if ("problem" in plan) throw new InputError(plan.problem);
   const own = plan.taken.find((p) => !isPrepayment(p) && (p.leg.origin === "manual" || personsLinksTo(p).length > 0));
@@ -341,6 +275,11 @@ export function detachLenderCredit(loanId: number, credit: LenderCredit): void {
   // What stays was the person's: the lender's word on its balances goes.
   const said = ledgerPayments(loanId).filter((p) => p.leg.balance_stated_by === "lender");
   markBalanceDerived(said.flatMap((p) => paymentMovementIds(p.leg.movement_id)));
+  forgetLendersFigures(loanId, credit);
+  // The bank lines its receipts tied to the loan; the sync ties again those the loan's own words name.
+  db.prepare(
+    `DELETE FROM loan_cuota_links WHERE loan_account_id = ? AND link_source = 'auto' AND flow_id IN (SELECT flow_id FROM mortgage_payment_receipts WHERE lender = ? AND credit_number = ?)`
+  ).run(loanId, credit.lender, credit.credit_number);
   dropLenderFields(loanId, credit.lender);
   db.prepare(`DELETE FROM mortgage_lender_quotes WHERE loan_account_id = ? AND lender = ? AND credit_number = ?`).run(loanId, credit.lender, credit.credit_number);
   refuseLoanLenderCredit(loanId, credit);
