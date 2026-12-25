@@ -28,7 +28,7 @@ import { hasOpenAppMessage, insertAppMessage, resolveAppMessages } from "./appMe
 import { chileWallClockAt } from "./chileDate.js";
 import { deploymentProfile } from "./config.js";
 import { db } from "./db.js";
-import { FINTUAL_LOGIN_CONDITION_KEY } from "./fintualLoginBlock.js";
+import { FINTUAL_LOGIN_CONDITION_KEY } from "./fintualSignInCondition.js";
 import type { GlobalSyncSource } from "./syncSourceIds.js";
 
 /**

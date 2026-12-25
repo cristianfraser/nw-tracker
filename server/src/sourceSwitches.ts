@@ -13,7 +13,7 @@
 import { SOURCE_IDS, type SourceId, type SourceSwitches } from "nw-tracker-contracts";
 import { resolveAppMessages } from "./appMessages.js";
 import { db } from "./db.js";
-import { FINTUAL_LOGIN_CONDITION_KEY } from "./fintualLoginBlock.js";
+import { FINTUAL_LOGIN_CONDITION_KEY } from "./fintualSignInCondition.js";
 import { dropSyncSourceFailureStreak } from "./syncSourceFailures.js";
 
 /** Keep the switches ingest stated in place of the stored ones; `undefined` (no setup file there) is every source on. */
@@ -23,7 +23,7 @@ export function storeReportedSourceSwitches(switches: SourceSwitches | undefined
     db.prepare(`DELETE FROM source_switches`).run();
     const insert = db.prepare(`INSERT INTO source_switches (source, enabled, reported_at) VALUES (?, ?, ?)`);
     for (const source of SOURCE_IDS) insert.run(source, stated(source) ? 1 : 0, now.toISOString());
-    // The sync's Fintual read is the server's own: nothing of a run report ends its failure streak or its refused sign-in.
+    // The sync's Fintual read is the server's own: nothing of a run report ends its failure streak or its missing sign-in.
     if (!stated("fintual")) {
       dropSyncSourceFailureStreak("fintual");
       resolveAppMessages("sync:fintual");

@@ -132,9 +132,10 @@ paths:
 `fintualGoalNavs.ts`, `fintualGoalChecks.ts`)
 
 - **A closure day older than the applied one never moves the sync state back**: only that day's cuotas are written.
-- **A refused Fintual password is never sent again until the stored one changes** (`fintualLoginBlock.ts`): the sync asks
-  every 15 minutes and would lock the account. Only an answer that refuses it blocks; which answers do is a guess
-  (`isFintualLoginRefusal`). A new sign-in from the server uses the same rule (contracts `formats/loginLatch.ts`).
+- **The server never sends Fintual's password** (`fintualSignInCondition.ts`): the sync asks every 15 minutes and would
+  lock the account, and the API's sign-in is gone. The goals come from the web session a person's sign-in leaves
+  (`fintualWebGoals.ts`), or from an API token saved before, which cannot be made again: never delete its file.
+- **A goal read from the web has no second statement of its NAV**, so its `nav` check is left unjudged.
 - **Valor cuota is Fintual's valuation divided by Fintual's own share count**, never by the ledger's cuotas, which lag
   while cash is in transit.
 - **A goal with no Fintual price this poll writes nothing.** Never infer one from NAV and cuotas.

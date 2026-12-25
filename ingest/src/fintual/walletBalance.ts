@@ -2,7 +2,7 @@
  * The cash Fintual states its dollar wallet holds, read from the site's own `/gql/` — the
  * `stocksWallet` field the wallet page asks for (query text from Fintual's web bundle, 2026-12-15:
  * `stocksWallet { id balance { amount currency } updatedAt }`, plus `pendingAssetBuysAmount` from the
- * home summary) — with the session cookie of the other Fintual reads (`FINTUAL_COOKIE`).
+ * home summary) — with the session of the other Fintual reads (`gql.ts`).
  *
  * Sent as `broker.balances`; the server holds it to the Fintual USD ledger. The figures beside the
  * balance ride in `stated` for a person comparing them: which one the ledger follows while a buy is
@@ -10,7 +10,7 @@
  * in any currency but dollars: a silently missing figure would read as a difference.
  */
 import type { BrokerBalance } from "nw-tracker-contracts";
-import { fintualGql, fintualSessionCookie } from "./gql.js";
+import { fintualGql } from "./gql.js";
 
 const OPERATION = "NwTrackerStocksWallet";
 const QUERY = `query ${OPERATION} { stocksWallet { id balance { amount currency } pendingAssetBuysAmount updatedAt } }`;
@@ -50,7 +50,6 @@ export function decodeFintualWalletBalance(data: unknown): BrokerBalance {
 /** The dollar wallet's balance as Fintual states it now. */
 export async function fetchFintualWalletBalance(): Promise<BrokerBalance> {
   const data = await fintualGql(OPERATION, QUERY, {}, {
-    cookie: fintualSessionCookie(),
     referer: "https://fintual.cl/f/stocks/wallet/",
   });
   return decodeFintualWalletBalance(data);
@@ -93,7 +92,6 @@ export function decodeFintualPesoBalance(data: unknown): BrokerBalance {
 /** Fintual's peso balance as it states it now. */
 export async function fetchFintualPesoBalance(): Promise<BrokerBalance> {
   const data = await fintualGql(PESO_OPERATION, PESO_QUERY, {}, {
-    cookie: fintualSessionCookie(),
     referer: "https://fintual.cl/f/stocks/wallet/",
   });
   return decodeFintualPesoBalance(data);

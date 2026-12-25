@@ -1,15 +1,15 @@
 /**
  * Fintual's dollar wallet cash interest («Ganancia dólares» in the app's activity list), read from
  * the site's own `/gql/` — the `stocksWalletCashInterests` field the wallet's movements page asks
- * for (operation `WalletMovements`, captured 2026-10-30) — with the session cookie the server's
- * evening Fintual poll uses (`FINTUAL_COOKIE` in the root `.env`).
+ * for (operation `WalletMovements`, captured 2026-10-30) — with the session of the other
+ * Fintual reads (`gql.ts`).
  *
  * A row is `{ id, date, createdAt, amount }`: `date` is the day Fintual credits it (2026-06-30,
  * 2026-10-30, both month-ends), `amount` dollars. No mail announces it; the Alpaca cartola prints
  * it ~10 days later. A changed shape throws: a silently empty list would read as «no interest».
  */
 import type { BrokerMovement } from "nw-tracker-contracts";
-import { fintualGql, fintualSessionCookie } from "./gql.js";
+import { fintualGql } from "./gql.js";
 
 const OPERATION = "NwTrackerWalletCashInterests";
 const QUERY =
@@ -59,19 +59,17 @@ export function decodeFintualCashInterests(data: unknown): BrokerMovement[] {
   });
 }
 
-async function fetchPage(cookie: string, offset: number): Promise<unknown> {
+async function fetchPage(offset: number): Promise<unknown> {
   return fintualGql(OPERATION, QUERY, { limit: PAGE, offset }, {
-    cookie,
     referer: "https://fintual.cl/f/stocks/wallet/movements/",
   });
 }
 
 /** Every cash interest credit the wallet has had, newest first as Fintual lists them. */
 export async function fetchFintualCashInterests(): Promise<BrokerMovement[]> {
-  const cookie = fintualSessionCookie();
   const out: BrokerMovement[] = [];
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const rows = decodeFintualCashInterests(await fetchPage(cookie, page * PAGE));
+    const rows = decodeFintualCashInterests(await fetchPage(page * PAGE));
     out.push(...rows);
     if (rows.length < PAGE) return out;
   }

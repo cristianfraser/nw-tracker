@@ -60,7 +60,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "bank-balance:", tier: "synthetic" },
   { prefix: "mortgage-balance:", tier: "rules" },
   { prefix: "mortgage-cuota-ambiguous:", tier: "none", reason: "only the person knows which bank line paid the cuota: the loan's page asks for the pick" },
-  { prefix: "fintual-login", tier: "none", reason: "only the person can correct a refused password; the message says how" },
+  { prefix: "fintual-login", tier: "none", reason: "only the person can sign in to Fintual; the message names the command" },
   { prefix: "fintual-goal-shares:", tier: "rules" },
   { prefix: "fintual-goal-nav:", tier: "rules" },
   { prefix: "fintual-goal-name:", tier: "none", reason: "two goals share a name: only the person can say which one a mail means, and the message says how" },

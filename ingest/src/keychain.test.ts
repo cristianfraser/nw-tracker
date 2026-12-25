@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fakeSecurity } from "./fakeSecurity.testHelper.js";
-import { keychainSecretProblem, keychainStore, readKeychainItemModifiedAt, readKeychainSecret, readKeychainSecretIfPresent, type SecurityRun } from "./keychain.js";
+import { keychainSecretProblem } from "nw-tracker-contracts/formats/keychainSecret";
+import { keychainStore, readKeychainItemModifiedAt, readKeychainSecret, readKeychainSecretIfPresent, type SecurityRun } from "./keychain.js";
 
 /** A `security` with no item, whose writes fail with `stderr`. */
 const refusingWrites = (stderr: string): SecurityRun => (args) => ({ status: args[0] === "-i" ? 1 : 44, stdout: "", stderr });

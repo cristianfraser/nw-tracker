@@ -10,17 +10,6 @@ export function repoRootFromSrc(): string {
   return path.resolve(__dirname, "..", "..");
 }
 
-/**
- * When the values this process holds from the repo-root `.env` were last written there: the file's
- * modification time, or null when it was edited after the process started (a variable already set
- * keeps its old value until a restart), is not there or is not read.
- */
-export function rootDotenvValuesChangedAt(file = path.join(repoRootFromSrc(), ".env"), processStartedMs = performance.timeOrigin): Date | null {
-  if (parseEnvFlag("NW_TRACKER_ROOT_DOTENV", process.env.NW_TRACKER_ROOT_DOTENV) === false || !fs.existsSync(file)) return null;
-  const { mtime } = fs.statSync(file);
-  return mtime.getTime() < processStartedMs ? mtime : null;
-}
-
 let loadedFromStamp: string | null = null;
 let checkedAtMs = -Infinity;
 

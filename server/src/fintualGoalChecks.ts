@@ -56,6 +56,8 @@ export function judgeableFintualGoalFigures(r: FintualGoalNavResolution): Judged
     const app = r.units ?? 0;
     out.push({ check: "shares", stated: r.fintualShares, app, diff: app - r.fintualShares, tolerance: SHARES_MISMATCH_UNITS });
   }
+  // Read from the web, the nav is the same balance stated once more: it proves nothing.
+  if (r.row.navFromWeb === true) return out;
   const expected = expectedGoalsApiNavClpOf(r.sharesValuationClp, r.pending);
   out.push({ check: "nav", stated: r.goalsApiNavClp, app: expected, diff: r.goalsApiNavClp - expected, tolerance: MISMATCH_CLP });
   return out;

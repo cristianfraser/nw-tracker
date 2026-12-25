@@ -1,15 +1,13 @@
 /**
  * The real halves of the Fintual sign-in (`session.ts`): the page in the installed Chrome, the probe
- * against `/gql/`, the code mail, and the Keychain on both ends (password in, cookie out).
+ * against `/gql/`, the code mail, and the Keychain on both ends (password in, session out).
  *
- * ONE supervised run has reached Fintual: the form was found and sent, and a code step was seen.
- * No run has finished a sign-in, so the probe (`probeFintualSession`), which now decides everything,
- * is untried, as is every address, selector and mail pattern in `UNVERIFIED` beyond that: correct
- * them here from what a run at the machine's screen shows
- * (`npm run fetch:fintual-session -w nw-tracker-ingest`). Where a guess is wrong the person can
- * finish the step by hand in the window and the cookie is still collected.
+ * `SITE` is what the unattended run of 2026-12-24 found true: the form was filled and sent once, the
+ * code read from its mail and typed, and the browser reached the signed-in home. Where the site
+ * changes, the person can finish the step by hand in the window and the session is still collected.
  */
 import type { Page } from "playwright-core";
+import { FINTUAL_REFRESH_COOKIE, FINTUAL_SESSION_KEYCHAIN, fintualSessionFromCookies } from "nw-tracker-contracts/fintualSession";
 import { firstPage, launchBrowser } from "../browser.js";
 import { waitForMailedCode } from "../email/codeMail.js";
 import { keychainStore, readKeychainSecret, type KeychainStore } from "../keychain.js";
@@ -17,25 +15,21 @@ import { log } from "../log.js";
 import { resolveFintualProfileDir } from "../paths.js";
 import { fintualGql } from "./gql.js";
 import {
-  FINTUAL_COOKIE_NAME,
   FINTUAL_KEYCHAIN_SERVICE,
-  FINTUAL_SESSION_KEYCHAIN,
   signInToFintual,
   type FintualPageState,
   type FintualSignInPage,
   type FintualSignInResult,
 } from "./session.js";
 
-/** UNVERIFIED, each one: see the header. */
-const UNVERIFIED = {
-  /** The sign-in address; a signed-in browser is expected to be sent on to the app from it. */
+const SITE = {
+  homeUrl: "https://fintual.cl/f/home/",
   signInUrl: "https://fintual.cl/f/sign-in/",
   /** A path that is still the sign-in, whatever it shows. */
   signInPath: /sign-in|sign_in|login/i,
   email: 'input[type="email"], input[name="email"], input[autocomplete="username"]',
   password: 'input[type="password"]',
   submit: 'button[type="submit"]',
-  /** Whether Fintual asks for a code at all is not known. */
   code: 'input[autocomplete="one-time-code"], input[name*="code" i], input[name*="otp" i]',
   /** The code mail, read only by a run with nobody at the terminal. */
   codeMailSender: "fintual",
@@ -53,29 +47,36 @@ const OPEN_TIMEOUT_MS = 60_000;
 function browserPage(page: Page): FintualSignInPage {
   page.setDefaultTimeout(FIELD_TIMEOUT_MS);
   const send = async (): Promise<void> => {
-    const submit = page.locator(UNVERIFIED.submit).first();
+    const submit = page.locator(SITE.submit).first();
     if (await submit.isVisible()) await submit.click();
     else await page.keyboard.press("Enter");
   };
+  const siteCookies = () => page.context().cookies("https://fintual.cl");
+  const goTo = async (url: string): Promise<void> => {
+    await page.goto(url, { waitUntil: "domcontentloaded", timeout: OPEN_TIMEOUT_MS });
+  };
   return {
     async open() {
-      await page.goto(UNVERIFIED.signInUrl, { waitUntil: "domcontentloaded", timeout: OPEN_TIMEOUT_MS });
+      // The app's own page renews a session whose access token ran out, and sends an ended one to the sign-in.
+      const renewable = (await siteCookies()).some((c) => c.name === FINTUAL_REFRESH_COOKIE);
+      await goTo(renewable ? SITE.homeUrl : SITE.signInUrl);
     },
+    openSignIn: () => goTo(SITE.signInUrl),
     async state(): Promise<FintualPageState> {
-      if (await visible(page, UNVERIFIED.password)) return "form";
-      if (await visible(page, UNVERIFIED.code)) return "code";
+      if (await visible(page, SITE.password)) return "form";
+      if (await visible(page, SITE.code)) return "code";
       const url = new URL(page.url());
-      return url.hostname.endsWith("fintual.cl") && !UNVERIFIED.signInPath.test(url.pathname) ? "app" : "unknown";
+      return url.hostname.endsWith("fintual.cl") && !SITE.signInPath.test(url.pathname) ? "app" : "unknown";
     },
     async submitCredentials(email, password) {
-      const emailInput = page.locator(UNVERIFIED.email).first();
+      const emailInput = page.locator(SITE.email).first();
       // A form that asks only the password (the browser remembers the account) has no e-mail field to fill.
       if ((await emailInput.isVisible()) && (await emailInput.isEditable())) {
         await emailInput.fill(email);
         const landed = (await emailInput.inputValue()).trim();
         if (landed.toLowerCase() !== email.toLowerCase()) throw new Error(`Fintual sign-in: the e-mail field holds "${landed}" after typing, expected "${email}"`);
       }
-      const passInput = page.locator(UNVERIFIED.password).first();
+      const passInput = page.locator(SITE.password).first();
       await passInput.fill(password);
       // Never compare or log the value itself: its length proves the field took it.
       const length = (await passInput.inputValue()).length;
@@ -83,51 +84,47 @@ function browserPage(page: Page): FintualSignInPage {
       await send();
     },
     async submitCode(code) {
-      await page.locator(UNVERIFIED.code).first().fill(code);
+      await page.locator(SITE.code).first().fill(code);
       await send();
     },
-    async sessionCookie() {
-      const cookies = await page.context().cookies("https://fintual.cl");
-      return cookies.find((c) => c.name === FINTUAL_COOKIE_NAME)?.value ?? null;
-    },
+    session: async () => fintualSessionFromCookies(await siteCookies()),
+    cookieNames: async () => (await siteCookies()).map((c) => c.name).sort(),
   };
 }
 
 const PROBE_TIMEOUT_MS = 30_000;
 
-/**
- * A request only a signed-in session gets an answer to. UNVERIFIED: that a visitor's cookie is
- * answered with an HTTP or GraphQL error, or a null wallet, and not with a wallet.
- */
-async function probeFintualSession(cookieValue: string): Promise<boolean> {
+/** Whether Fintual says who is signed in with this session: the question its own app asks to know (`me`, null for a visitor). */
+async function probeFintualSession(session: string): Promise<boolean> {
   const operation = "NwTrackerSessionProbe";
   try {
-    const data = (await fintualGql(operation, `query ${operation} { stocksWallet { id } trxClCashBalance { amountClp } }`, {}, {
-      cookie: `${FINTUAL_COOKIE_NAME}=${cookieValue}`,
-      referer: "https://fintual.cl/f/",
+    const data = (await fintualGql(operation, `query ${operation} { me { id } }`, {}, {
+      session: { send: (request) => request(session) },
+      referer: SITE.homeUrl,
       timeoutMs: PROBE_TIMEOUT_MS,
-    })) as { stocksWallet?: unknown; trxClCashBalance?: unknown } | null;
-    return data != null && (data.stocksWallet != null || data.trxClCashBalance != null);
+    })) as { me?: unknown } | null;
+    if (data?.me != null) return true;
+    log("Fintual session probe: answered as a visitor");
   } catch (err) {
-    log(`Fintual session probe: not signed in yet (${err instanceof Error ? err.message.slice(0, 120) : String(err)})`);
-    return false;
+    log(`Fintual session probe: ${err instanceof Error ? err.message.slice(0, 120) : String(err)}`);
   }
+  return false;
 }
 
 /** The one-time code from the mail, for a run with nobody there to type it. */
 function mailedFintualCode(requestedAt: Date): Promise<string> {
   return waitForMailedCode({
     label: "Fintual",
-    sender: UNVERIFIED.codeMailSender,
-    subject: UNVERIFIED.codeMailSubject,
-    extractCode: (text) => UNVERIFIED.codeInMail.exec(text)?.[1] ?? null,
-    validityMs: UNVERIFIED.codeValidityMs,
+    sender: SITE.codeMailSender,
+    subject: SITE.codeMailSubject,
+    extractCode: (text) => SITE.codeInMail.exec(text)?.[1] ?? null,
+    validityMs: SITE.codeValidityMs,
     requestedAt,
   });
 }
 
 /**
- * Sign in as `email` with the password the Keychain holds and keep the session cookie there.
+ * Sign in as `email` with the password the Keychain holds and keep the session there.
  * `askCode` is how a person at the terminal gives a one-time code (its signal withdraws the
  * question); without it the code mail is read.
  * The window is visible when someone is there, parked off-screen otherwise.
@@ -153,7 +150,7 @@ export async function fintualSignInAndStore(opts: {
         log,
       }
     );
-    (opts.keychain ?? keychainStore()).store(FINTUAL_SESSION_KEYCHAIN.service, FINTUAL_SESSION_KEYCHAIN.account, result.cookie);
+    (opts.keychain ?? keychainStore()).store(FINTUAL_SESSION_KEYCHAIN.service, FINTUAL_SESSION_KEYCHAIN.account, result.session);
     return { passwordSent: result.passwordSent };
   } finally {
     await context.close();

@@ -97,12 +97,9 @@ import { liveAfpUnoAccountId } from "./afpAccounts.js";
 import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
 import { fetchAfcCicFromSp } from "./afcCicSeries.js";
 import {
-  fetchFintualGoalsRaw,
-  getValidFintualSession,
   loadGoalIdOverrides,
   loadRootDotenv,
   matchGoalToImportNotes,
-  parseGoalsFromResponse,
   writeGoalsSnapshot,
 } from "./fintualApiLib.js";
 import {
@@ -120,7 +117,8 @@ import {
   priorAccountValuation,
   syncFintualFundUnitsFromResolutions,
 } from "./fintualApplyShared.js";
-import { settleFintualLoginCondition } from "./fintualLoginBlock.js";
+import { settleFintualLoginCondition } from "./fintualSignInCondition.js";
+import { readFintualGoals } from "./fintualWebGoals.js";
 import { fintualCertGoalImportKeyById } from "./fintualCertV2.js";
 import { writeFintualGoalNavs } from "./fintualGoalNavs.js";
 import { discoverFintualGoals } from "./fintualGoalDiscovery.js";
@@ -376,12 +374,32 @@ function fundUnitValuesOnDay(ymd: string): string {
   return rows.map((r) => `${r.series_key}:${r.unit_value}`).join("|");
 }
 
+/** The signed-in half of the goals poll: the goals, and each tracked one's valuation. Writes only what discovery does. */
+async function readFintualGoalValues(pollCl: ChileWallClock, overrides: Record<string, string>, notes: SyncStepNote[]) {
+  const { goals, notValued } = await readFintualGoals();
+  for (const message of notValued) notes.push({ step: "Fintual", message });
+  // A goal is tracked by its id alone (`fintual_goals`). One the app does not track is named in
+  // the step's notes and left out of the poll — never priced onto an account by its name.
+  const untracked = goals.filter((g) => fintualCertGoalImportKeyById(g.id) == null);
+  // It is declared once its price proves its serie (`fintualGoalDiscovery.ts`), and valued from
+  // the next poll on.
+  for (const message of await discoverFintualGoals(untracked, { dryRun: syncDryRun })) notes.push({ step: "Fintual", message });
+  const rowsWithMatch = goals
+    .filter((g) => fintualCertGoalImportKeyById(g.id) != null)
+    .map((g) => ({ ...g, matchedNotes: matchGoalToImportNotes(g.id, g.name, overrides) }));
+  try {
+    return { rowsWithMatch, ...(await resolveFintualGoalNavs(rowsWithMatch, pollCl)) };
+  } finally {
+    clearFintualRealAssetNavCaches();
+  }
+}
+
 async function runFintual(
   cl: ReturnType<typeof chileWallClockNow>,
   state: GlobalSyncStateFile,
   changes: SyncFieldChange[],
   notes: SyncStepNote[]
-): Promise<{ pending: boolean; fintualNoChange?: boolean; polled?: boolean; authError?: unknown }> {
+): Promise<{ pending: boolean; fintualNoChange?: boolean; polled?: boolean; readError?: unknown }> {
   // Pre-18:00 polls happen only as carries: an unresolved prior evening (sig/publish based), a
   // held fund whose publish-day bar is still missing (late publisher — invisible to sig checks),
   // or the user forcing the source stale from the UI («Marcar desactualizado» must always poll).
@@ -411,41 +429,18 @@ async function runFintual(
     return { pending: false };
   }
 
-  let session;
+  const overrides = loadGoalIdOverrides();
+  let read;
   try {
-    session = await getValidFintualSession();
-    settleFintualLoginCondition("signed_in", syncDryRun);
+    read = await readFintualGoalValues(pollCl, overrides, notes);
   } catch (e) {
     settleFintualLoginCondition({ error: e }, syncDryRun);
-    console.warn(`sync: Fintual — auth failed: ${e instanceof Error ? e.message : e}`);
+    console.warn(`sync: Fintual — goals not read: ${e instanceof Error ? e.message : e}`);
     // The step fails once the public serie check (which needs no login) has run.
-    return { pending: false, polled: true, authError: e };
+    return { pending: false, polled: true, readError: e };
   }
-
-  const raw = await fetchFintualGoalsRaw(session.email, session.token);
-  const rows = parseGoalsFromResponse(raw);
-  const overrides = loadGoalIdOverrides();
-  // A goal is tracked by its id alone (`fintual_goals`). One the app does not track is named in
-  // the step's notes and left out of the poll — never priced onto an account by its name.
-  const untracked = rows.filter((g) => fintualCertGoalImportKeyById(g.id) == null);
-  // It is declared once its price proves its serie (`fintualGoalDiscovery.ts`), and valued from
-  // the next poll on.
-  for (const message of await discoverFintualGoals(untracked, { dryRun: syncDryRun })) notes.push({ step: "Fintual", message });
-  const rowsWithMatch = rows
-    .filter((g) => fintualCertGoalImportKeyById(g.id) != null)
-    .map((g) => ({
-      ...g,
-      matchedNotes: matchGoalToImportNotes(g.id, g.name, overrides),
-    }));
-  let resolutions;
-  let publishYmd = cl.ymd;
-  try {
-    const resolved = await resolveFintualGoalNavs(session.email, session.token, rowsWithMatch, pollCl);
-    resolutions = resolved.resolutions;
-    publishYmd = resolved.publishYmd;
-  } finally {
-    clearFintualRealAssetNavCaches();
-  }
+  settleFintualLoginCondition("read", syncDryRun);
+  const { rowsWithMatch, resolutions, publishYmd } = read;
   for (const r of resolutions) {
     const line = describeFintualGoalResolution(r);
     if (line) console.log(`sync: Fintual — ${line}`);
@@ -1551,7 +1546,7 @@ export async function runGlobalSyncAll(opts?: {
         // An attempt of its own source; when that source's step runs below, the step records it.
         if (!stale.includes("fintual_official_serie")) recordSyncSourceAttempt("fintual_official_serie", stepErrors, officialSerieCheck);
       }
-      if (fintualResult.authError !== undefined) throw new Error(`auth failed: ${syncErrorMessage(fintualResult.authError)}`);
+      if (fintualResult.readError !== undefined) throw fintualResult.readError;
     });
 
     await runSyncStepIfStale("fintual_official_serie", stale, stepErrors, state!, cl, async () => {
