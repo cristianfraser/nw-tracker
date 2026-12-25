@@ -9,6 +9,7 @@ import { AFP_UNO_CUOTA_SERIES_KEY, AFP_UNO_FUND } from "./afpUnoSeries.js";
 import { cuotaLedgerDisplayTicker } from "./cuotaLedgerAccounts.js";
 import { db } from "./db.js";
 import { createImportedAccount } from "./importedAccounts.js";
+import { IngestRefusal } from "./ingestReceiver.js";
 
 const AFP_UNO_ACCOUNT_IMPORT_KEY = afpAccountImportKey("uno", AFP_UNO_FUND);
 
@@ -31,15 +32,26 @@ export function requireAfpUnoAccountId(): number {
   return id;
 }
 
-/** The account, created when the fund's first certificates arrive. */
+/**
+ * The account, created when the fund's first certificates arrive. Another account on the fund's series, one
+ * made by hand, would hold the same units twice: the read is refused until it is deleted.
+ */
 export function ensureAfpUnoAccount(): number {
-  return (
-    findAfpUnoAccountId() ??
-    createImportedAccount({
-      assetGroupSlug: "retirement_afp_afc__afp",
-      name: cuotaLedgerDisplayTicker("afp", AFP_UNO_CUOTA_SERIES_KEY),
-      importKey: AFP_UNO_ACCOUNT_IMPORT_KEY,
-      fundSeriesKey: AFP_UNO_CUOTA_SERIES_KEY,
-    })
-  );
+  const found = findAfpUnoAccountId();
+  if (found !== null) return found;
+  const other = db.prepare(`SELECT id, name FROM accounts WHERE fund_series_key = ? LIMIT 1`).get(AFP_UNO_CUOTA_SERIES_KEY) as
+    | { id: number; name: string }
+    | undefined;
+  if (other) {
+    throw new IngestRefusal(
+      "undeclared_account",
+      `AFP: account ${other.id} «${other.name}» holds AFP UNO's fund ${AFP_UNO_FUND} without its import key (${AFP_UNO_ACCOUNT_IMPORT_KEY}): delete it and read again, the certificates create the account`
+    );
+  }
+  return createImportedAccount({
+    assetGroupSlug: "retirement_afp_afc__afp",
+    name: cuotaLedgerDisplayTicker("afp", AFP_UNO_CUOTA_SERIES_KEY),
+    importKey: AFP_UNO_ACCOUNT_IMPORT_KEY,
+    fundSeriesKey: AFP_UNO_CUOTA_SERIES_KEY,
+  });
 }

@@ -67,7 +67,7 @@ function read(from: number, to: number, extra: PensionMovement[] = []): PensionA
 
 function fromZero(fn: () => void): void {
   rolledBack(() => {
-    db.prepare(`UPDATE accounts SET import_key = 'test:pension-from-zero|parked' WHERE import_key = 'import:afp|afp=uno|fund=A'`).run();
+    db.prepare(`UPDATE accounts SET import_key = 'test:pension-from-zero|parked', fund_series_key = 'afp_modelo_cuota_a' WHERE import_key = 'import:afp|afp=uno|fund=A'`).run();
     db.prepare(`DELETE FROM fund_unit_daily WHERE series_key = ?`).run(AFP_UNO_CUOTA_SERIES_KEY);
     db.prepare(`DELETE FROM pension_fund_unit_official WHERE afp = 'uno'`).run();
     fn();

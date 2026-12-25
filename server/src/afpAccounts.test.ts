@@ -4,7 +4,7 @@ import { afpAccountImportKey } from "./accountIdentityKeys.js";
 import { ensureAfpUnoAccount, findAfpUnoAccountId, requireAfpUnoAccountId } from "./afpAccounts.js";
 import { AFP_UNO_CUOTA_SERIES_KEY, afpDisplaySeriesKey, parseAfpDisplaySeriesKey } from "./afpUnoSeries.js";
 import { cuotaLedgerDisplayTicker, cuotaLedgerSeriesKeyForAccount } from "./cuotaLedgerAccounts.js";
-import { rolledBack } from "./ingestReceiver.js";
+import { IngestRefusal, rolledBack } from "./ingestReceiver.js";
 
 const FIXTURE_PREFIX = "vitest afpAccounts";
 const UNO_KEY = afpAccountImportKey("uno", "A");
@@ -71,17 +71,25 @@ describe("cuotaLedgerSeriesKeyForAccount (afp)", () => {
 describe("findAfpUnoAccountId", () => {
   const withoutAccount = (fn: () => void) =>
     rolledBack(() => {
-      db.prepare(`UPDATE accounts SET import_key = 'test:afp-accounts|parked' WHERE import_key = ?`).run(UNO_KEY);
+      db.prepare(`UPDATE accounts SET import_key = 'test:afp-accounts|parked', fund_series_key = 'afp_modelo_cuota_a' WHERE import_key = ?`).run(UNO_KEY);
       fn();
     });
 
-  it("finds the account by its key alone, whatever else holds the UNO series", () => {
+  it("creates the account once, and finds it by its key", () => {
     withoutAccount(() => {
-      insertAfpAccount("same series", AFP_UNO_CUOTA_SERIES_KEY);
       expect(findAfpUnoAccountId()).toBeNull();
       expect(() => requireAfpUnoAccountId()).toThrow(UNO_KEY);
       const id = ensureAfpUnoAccount();
       expect([findAfpUnoAccountId(), requireAfpUnoAccountId(), ensureAfpUnoAccount()]).toEqual([id, id, id]);
+    });
+  });
+
+  it("refuses, naming it, an account made by hand on the UNO series instead of adding a second one", () => {
+    withoutAccount(() => {
+      const byHand = insertAfpAccount("by hand", AFP_UNO_CUOTA_SERIES_KEY);
+      expect(findAfpUnoAccountId()).toBeNull();
+      expect(() => ensureAfpUnoAccount()).toThrow(IngestRefusal);
+      expect(() => ensureAfpUnoAccount()).toThrow(`account ${byHand} `);
     });
   });
 
