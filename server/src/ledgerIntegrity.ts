@@ -32,6 +32,7 @@
  *   start month chosen the section judges nothing.
  * - **DJ 1890 against the app** (`bank-interest:<tax year>`, `f22/bankInterestCheck.ts`): the bank
  *   interest the SII states for a year is what the ledger and the banks' certificates give.
+ * - **A savings account's rows say what they are** (`savings-row-kinds:<account>`, `savingsRows.ts`).
  */
 import { hasOpenAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { reportCheckCompleted, reportCheckFailed } from "./checkFailures.js";
@@ -56,12 +57,13 @@ import {
   unitsDeltaForAccountMovement,
   type MovementUnitsDeltaRow,
 } from "./movementTransfer.js";
+import { SAVINGS_ROW_KINDS_KEY_PREFIX, savingsRowKindFindings } from "./savingsRows.js";
 import { unitsText } from "./unitsText.js";
 
 export type IntegrityFinding = { key: string; title: string; body: string };
 
 export type IntegritySection = {
-  section: "units" | "anchor" | "links" | "card_cuotas" | "contributions" | "unexplained" | "dj1929" | "bank_interest";
+  section: "units" | "anchor" | "links" | "card_cuotas" | "contributions" | "unexplained" | "dj1929" | "bank_interest" | "savings_kinds";
   checked: number;
   findings: IntegrityFinding[];
   /** Open keys of the section's prefixes it did not judge this run: neither raised nor resolved. */
@@ -385,6 +387,7 @@ const SECTIONS: readonly LedgerIntegritySectionSpec[] = [
   { section: "unexplained", prefixes: ["unexplained-flows:"], run: () => checkUnexplainedFlows() },
   { section: "dj1929", prefixes: ["dj1929-broker:"], run: () => checkDj1929Brokers() },
   { section: "bank_interest", prefixes: ["bank-interest:"], run: () => checkBankInterest() },
+  { section: "savings_kinds", prefixes: [SAVINGS_ROW_KINDS_KEY_PREFIX], run: () => ({ section: "savings_kinds", ...savingsRowKindFindings() }) },
 ];
 
 /**

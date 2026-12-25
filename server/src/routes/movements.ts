@@ -1,7 +1,7 @@
 import { valuationCurrency, valuationsAreAppraisals } from "../valuationValue.js";
 import { accountKindSlugForAccountId } from "../accountBucket.js";
 import { accountHasRole } from "../accountRoles.js";
-/** Manual movement create, valuations upsert, aggregation cache clear. Split verbatim from index.ts; paths unchanged. */
+/** Manual movement create, the kinds of a savings account's rows, valuations upsert, aggregation cache clear. Split verbatim from index.ts; paths unchanged. */
 import express from "express";
 import { db } from "../db.js";
 import { createMovementForAccount } from "../movementCreate.js";
@@ -9,8 +9,10 @@ import { accountIdFromReq, parseBody } from "./shared.js";
 import { writeHandler } from "../inputError.js";
 import {
   movementCreateBodySchema,
+  savingsRowKindSchema,
   valuationUpsertSchema,
 } from "nw-tracker-contracts/requests/movements";
+import { savingsRowsResponse, setSavingsRowKind } from "../savingsRows.js";
 import { cryptoEquityTickerForAccount } from "../cryptoValuation.js";
 
 export function registerMovementsRoutes(app: express.Express): void {
@@ -22,6 +24,14 @@ app.post("/api/accounts/:id/movements", writeHandler((req, res) => {
     return;
   }
   res.status(201).json(out.body);
+}));
+
+app.get("/api/accounts/:id/savings-rows", writeHandler((req, res) => {
+  res.json(savingsRowsResponse(accountIdFromReq(req)));
+}));
+
+app.put("/api/accounts/:id/savings-rows/:movementId", writeHandler((req, res) => {
+  res.json(setSavingsRowKind(accountIdFromReq(req), Number(req.params.movementId), parseBody(savingsRowKindSchema, req).kind));
 }));
 
 app.get("/api/accounts/:id/valuations", (req, res) => {

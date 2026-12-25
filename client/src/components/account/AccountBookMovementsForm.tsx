@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { savingsRowKindFields, type SavingsRowKind } from "nw-tracker-contracts/dto/savingsRows";
 import { api } from "../../api";
 import { parseNumberInputOrThrow } from "../../format";
 import { invalidateResources, resources } from "../../queries/resources";
@@ -10,20 +11,18 @@ import {
 } from "../panel/BrokerageMovementsSection";
 import { CounterpartAccountSelect } from "./CounterpartAccountSelect";
 import { FlowDirectionToggle, type FlowDirection } from "./FlowDirectionToggle";
+import { SavingsRowKindSelect } from "./SavingsRowKinds";
 import { Button, Field, Input } from "@crfrsr/ui";
 
-/** What a savings account's credit is: the bank's interest is income to the tax return, the adjustment is not. */
-const INTEREST_PARTS = ["interest", "inflation_adjustment"] as const;
-type InterestPart = (typeof INTEREST_PARTS)[number];
-
-type BookMovementDraft = {
+export type BookMovementDraft = {
   id: string;
   occurredOn: string;
   direction: FlowDirection;
   amountClp: string;
   note: string;
   counterpartAccountId: number | "";
-  interestPart: InterestPart | "";
+  /** What the row is, on an account whose rows state it. */
+  rowKind: SavingsRowKind | "";
 };
 
 function newRowId(): string {
@@ -38,7 +37,7 @@ function emptyRow(): BookMovementDraft {
     amountClp: "",
     note: "",
     counterpartAccountId: "",
-    interestPart: "",
+    rowKind: "",
   };
 }
 
@@ -51,7 +50,7 @@ function parseAbsClp(raw: string): number | null {
   return n != null && n !== 0 ? Math.abs(n) : null;
 }
 
-function buildPostBody(row: BookMovementDraft): Record<string, unknown> | null {
+export function buildPostBody(row: BookMovementDraft): Record<string, unknown> | null {
   const magnitude = parseAbsClp(row.amountClp);
   if (magnitude == null) return null;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(row.occurredOn.trim())) return null;
@@ -67,34 +66,37 @@ function buildPostBody(row: BookMovementDraft): Record<string, unknown> | null {
       counterpart_role: row.direction === "in" ? ("from" as const) : ("to" as const),
     };
   }
-  // Plain movement on this account: In = deposit (+), Out = withdrawal (−).
+  // A movement of the account itself: its kind says the direction where rows state one, else In (+) / Out (−).
+  const fields = row.rowKind === "" ? null : savingsRowKindFields(row.rowKind);
+  const direction = fields?.side ?? row.direction;
   return {
-    amount: row.direction === "in" ? magnitude : -magnitude,
+    amount: direction === "in" ? magnitude : -magnitude,
     currency: "clp",
     occurred_on: row.occurredOn.trim(),
     ...(note ? { note } : {}),
-    ...(isOwnCredit(row) && row.interestPart !== "" ? { interest_part: row.interestPart } : {}),
+    ...(fields != null ? { flow_kind: fields.flow_kind, interest_part: fields.interest_part } : {}),
   };
 }
 
-/** Money the bank itself put in: nothing came from another account. */
-const isOwnCredit = (row: BookMovementDraft): boolean => row.direction === "in" && row.counterpartAccountId === "";
-
 type Props = {
   accountId: number;
-  /** Whether a credit may be typed as interest or as the inflation adjustment (a housing savings account). */
-  interestParts: boolean;
+  /** What a row of the account itself can be, stated on each (a savings account); null where rows state none. */
+  rowKinds: readonly SavingsRowKind[] | null;
 };
 
-export function AccountBookMovementsForm({ accountId, interestParts }: Props) {
+export function AccountBookMovementsForm({ accountId, rowKinds }: Props) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [movements, setMovements] = useState<BookMovementDraft[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [lastSavedCount, setLastSavedCount] = useState<number | null>(null);
 
+  /** A row with another account is a transfer, which needs no kind. */
+  const statesKind = (row: BookMovementDraft): boolean => rowKinds != null && row.counterpartAccountId === "";
+
   const saveMutation = useMutation({
     mutationFn: async (rows: BookMovementDraft[]) => {
+      if (rows.some((r) => statesKind(r) && r.rowKind === "")) throw new Error(t("accountDetail.bookLedger.rowKind.missing"));
       const bodies = rows.map(buildPostBody).filter((b): b is Record<string, unknown> => b != null);
       if (bodies.length === 0 || bodies.length !== rows.length) {
         throw new Error(t("accountDetail.bookLedger.movementInvalid"));
@@ -111,7 +113,7 @@ export function AccountBookMovementsForm({ accountId, interestParts }: Props) {
       setMovements([]);
       setFormError(null);
       setLastSavedCount(count);
-      void invalidateResources(queryClient, resources.accountMovements(accountId));
+      void invalidateResources(queryClient, resources.accountMovements(accountId), resources.savingsRows(accountId));
     },
     onError: (err: Error) => {
       setFormError(err.message);
@@ -146,17 +148,29 @@ export function AccountBookMovementsForm({ accountId, interestParts }: Props) {
                 }
               />
             </Field>
-            <div style={brokerageMovementFieldRowStyle()}>
-              <span style={brokerageMovementFieldLabelStyle()}>{t("accountDetail.flowDirection.label")}</span>
-              <FlowDirectionToggle
-                value={row.direction}
-                onChange={(direction) =>
-                  setMovements((prev) =>
-                    prev.map((r) => (r.id === row.id ? { ...r, direction } : r))
-                  )
-                }
-              />
-            </div>
+            {rowKinds != null && statesKind(row) ? (
+              <div style={brokerageMovementFieldRowStyle()}>
+                <span style={brokerageMovementFieldLabelStyle()}>{t("accountDetail.bookLedger.rowKind.label")}</span>
+                <SavingsRowKindSelect
+                  value={row.rowKind}
+                  kinds={rowKinds}
+                  label={t("accountDetail.bookLedger.rowKind.label")}
+                  onChange={(rowKind) => setMovements((prev) => prev.map((r) => (r.id === row.id ? { ...r, rowKind } : r)))}
+                />
+              </div>
+            ) : (
+              <div style={brokerageMovementFieldRowStyle()}>
+                <span style={brokerageMovementFieldLabelStyle()}>{t("accountDetail.flowDirection.label")}</span>
+                <FlowDirectionToggle
+                  value={row.direction}
+                  onChange={(direction) =>
+                    setMovements((prev) =>
+                      prev.map((r) => (r.id === row.id ? { ...r, direction } : r))
+                    )
+                  }
+                />
+              </div>
+            )}
             <Field label={t("accountDetail.bookLedger.amountClpLabel")}>
               <Input
                 type="text"
@@ -194,25 +208,6 @@ export function AccountBookMovementsForm({ accountId, interestParts }: Props) {
                 }
               />
             </div>
-            {interestParts && isOwnCredit(row) ? (
-              <label style={{ display: "block" }}>
-                <span style={{ display: "block", fontSize: "var(--font-size-prose)" }}>{t("accountDetail.bookLedger.interestPart.label")}</span>
-                <select
-                  value={row.interestPart}
-                  onChange={(e) => {
-                    const interestPart = INTEREST_PARTS.find((p) => p === e.target.value) ?? "";
-                    setMovements((prev) => prev.map((r) => (r.id === row.id ? { ...r, interestPart } : r)));
-                  }}
-                >
-                  <option value="">{t("accountDetail.bookLedger.interestPart.contribution")}</option>
-                  {INTEREST_PARTS.map((p) => (
-                    <option key={p} value={p}>
-                      {t(`accountDetail.bookLedger.interestPart.${p}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
             <div style={{ ...brokerageMovementFieldRowStyle(), display: "flex", alignItems: "flex-end" }}>
               <Button variant="secondary"
                 onClick={() => setMovements((prev) => prev.filter((r) => r.id !== row.id))}

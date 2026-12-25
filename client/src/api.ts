@@ -10,6 +10,7 @@ import type * as AccountsReq from "nw-tracker-contracts/requests/accounts";
 import type * as GroceriesReq from "nw-tracker-contracts/requests/groceries";
 import type { SetShipmentDateInput, SetShipmentTrackingInput } from "nw-tracker-contracts/requests/shipments";
 import type * as MovementsReq from "nw-tracker-contracts/requests/movements";
+import type { SavingsRowsResponse } from "nw-tracker-contracts/dto/savingsRows";
 import type * as MortgageReq from "nw-tracker-contracts/requests/mortgage";
 import type * as SyncReq from "nw-tracker-contracts/requests/sync";
 import type * as ConditionReq from "nw-tracker-contracts/requests/conditionFindings";
@@ -747,6 +748,9 @@ export const api = {
       `/api/accounts/${id}/mortgage-payments/${encodeURIComponent(cuota)}/minimum`,
       { method: "PATCH", body: JSON.stringify(body) }
     ),
+  savingsRows: (id: string | number) => j<SavingsRowsResponse>(`/api/accounts/${id}/savings-rows`),
+  setSavingsRowKind: (id: string | number, movementId: number, body: MovementsReq.SavingsRowKindUpdate) =>
+    j<SavingsRowsResponse>(`/api/accounts/${id}/savings-rows/${movementId}`, { method: "PUT", body: JSON.stringify(body) }),
   accountValuations: (id: string | number) =>
     j<{ valuations: { id: number; as_of_date: string; value: number; currency: string }[] }>(
       `/api/accounts/${id}/valuations`

@@ -7,7 +7,7 @@
 import { minorAmountSql } from "../moneySql.js";
 import { db } from "../db.js";
 import type { DateWindow } from "../dateWindow.js";
-import type { InterestPart } from "../interestParts.js";
+import type { InterestPart } from "../savingsRows.js";
 import { loadAccountPayers, type AccountPayer } from "./payers.js";
 
 export type InterestFact = {

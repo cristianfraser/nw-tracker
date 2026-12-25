@@ -1756,11 +1756,19 @@
       "counterUnitsLabel": "Cuotas en la otra cuenta"
     },
     "bookLedger": {
-      "interestPart": {
+      "rowKind": {
         "label": "Qué es",
-        "contribution": "Aporte",
+        "choose": "Elegir…",
+        "missing": "Indica qué es cada flujo.",
+        "deposit": "Aporte",
+        "withdrawal": "Retiro",
         "interest": "Interés",
-        "inflation_adjustment": "Reajuste"
+        "inflation_adjustment": "Reajuste",
+        "cash_fee": "Comisión",
+        "opening_balance": "Saldo inicial",
+        "unclassifiedTitle": "Movimientos sin tipo",
+        "unclassifiedHint": "{{count}} movimiento(s) no indican qué son, así que ninguno se empareja solo con la línea del banco que lo pagó.",
+        "classifiedTitle": "Movimientos con su tipo ({{count}})"
       },
       "sectionTitle": "Valorización y flujos (manual)",
       "sectionHint": "Valorización = saldo en una fecha. Flujo = aporte o retiro en CLP. Monto positivo = ingreso; negativo = retiro.",

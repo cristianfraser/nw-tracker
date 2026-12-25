@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { clearAggregationCache } from "../cacheRegistry.js";
 import { hasOpenAppMessage } from "../appMessages.js";
 import { db } from "../db.js";
-import { insertSavingsCredit } from "../interestParts.js";
+import { insertSavingsRow } from "../savingsRows.js";
 import { createMovementForAccount } from "../movementCreate.js";
 import { ipcReajuste, type OfficialIpcLookup } from "../siiOfficialIpc.js";
 import { bankInterestNotEstimated, depositRealInterest, estimatedBankInterest, updatedToDecember } from "./bankInterest.js";
@@ -44,7 +44,7 @@ describe("a year of a savings account", () => {
     ins.run(TAX_YEAR, "C: Intereses / Negativo", String(negative));
   };
   const credit = (amount: number, part: "interest" | "inflation_adjustment") =>
-    insertSavingsCredit({ accountId: account, amount, currency: "clp", occurredOn: "2025-12-31", note: "vitest" }, part);
+    insertSavingsRow({ accountId: account, amount, currency: "clp", occurredOn: "2025-12-31", note: "vitest" }, part);
 
   beforeEach(() => {
     db.exec("SAVEPOINT vitest_bank_interest");
@@ -132,13 +132,13 @@ describe("a year of a savings account", () => {
   });
 
   it("marks a hand-entered credit, and refuses the mark elsewhere", () => {
-    const body = { amount: 1_200, currency: "clp", occurred_on: "2025-12-31", interest_part: "interest" };
+    const body = { amount: 1_200, currency: "clp", occurred_on: "2025-12-31", flow_kind: "savings_earnings", interest_part: "interest" };
     const r = createMovementForAccount(account, body);
     if (!r.ok) throw new Error(r.error);
     expect(r.write.flow_kind).toBe("savings_earnings");
     expect(db.prepare(`SELECT part FROM movement_interest_parts WHERE movement_id = ?`).get(r.id)).toEqual({ part: "interest" });
     expect(() => createMovementForAccount(account, { ...body, amount: -1 })).toThrow(/positive/);
-    expect(() => createMovementForAccount(account, { ...body, interest_part: "other" })).toThrow(/interest_part/);
+    expect(() => createMovementForAccount(account, { ...body, interest_part: "other" })).toThrow(/must state what it is/);
     const checking = db.prepare(`SELECT a.id FROM accounts a JOIN asset_groups g ON g.id = a.asset_group_id WHERE g.slug = 'cash_eqs__cuenta_corriente' LIMIT 1`).get() as { id: number };
     expect(() => createMovementForAccount(checking.id, body)).toThrow(/housing savings/);
   });

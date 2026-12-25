@@ -3,10 +3,10 @@
  * condition-triage fix (`conditionTriage/apply.ts`) write through it, so a fix is exactly what the
  * user would have typed.
  */
+import { savingsRowKindFields } from "nw-tracker-contracts/dto/savingsRows";
 import type { MovementCreateBody } from "nw-tracker-contracts/requests/movements";
 import { accountRowForId } from "./accountRowForMovement.js";
 import { accountBucketKindSlug } from "./accountBucket.js";
-import { SAVINGS_EARNINGS_FLOW_KIND } from "./cashAccountInterest.js";
 import { isCheckingLedgerAnchorNote } from "./checkingCartolaBalances.js";
 import { guardCheckingLedgerWrite, type CheckingLedgerDrift } from "./checkingLedgerWriteGuard.js";
 import { supersedeForeignStatementRows } from "./foreignAccountRows.js";
@@ -16,9 +16,9 @@ import { cryptoEquityTickerForAccount } from "./cryptoValuation.js";
 import { db } from "./db.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { InputError } from "./inputError.js";
-import { HOUSING_SAVINGS_KIND, insertSavingsCredit, interestPartOfInput } from "./interestParts.js";
 import { validateMovementCreate } from "./movementUnitsPolicy.js";
 import { insertMovement } from "./movementWrites.js";
+import { HOUSING_SAVINGS_KIND, insertSavingsRow, savingsRowKindOfInput } from "./savingsRows.js";
 
 /**
  * The ledger already disagreed with its cartolas before this write (not the write's doing):
@@ -51,8 +51,8 @@ export function createMovementForAccount(accountId: number, input: MovementCreat
   if (!account) return { ok: false, status: 404, error: "Account not found." };
   const validated = validateMovementCreate(account, input, accountId);
   if (!validated.ok) return { ok: false, status: validated.status, error: validated.error };
-  const part = interestPartOfInput(input.interest_part);
-  if (part && (validated.mode !== "standard" || accountBucketKindSlug(account.bucket_slug) !== HOUSING_SAVINGS_KIND)) {
+  const ownSavingsRow = validated.mode === "standard" && accountBucketKindSlug(account.bucket_slug) === HOUSING_SAVINGS_KIND;
+  if (input.interest_part != null && !ownSavingsRow) {
     throw new InputError("interest_part is for a housing savings account's own credit, with no other account");
   }
   const write = (v: { occurred_on: string; flow_kind?: string | null; amount: number; currency: string; units_delta: number | null }): MovementCreateWrite => ({
@@ -130,9 +130,11 @@ export function createMovementForAccount(accountId: number, input: MovementCreat
     return { ok: true, id, write: write(validated), body: { id, units_delta: validated.units_delta, flow_kind: validated.flow_kind, ...(crypto_kind ? { crypto_kind } : {}) } };
   }
   const { amount, currency, occurred_on, note, units_delta } = validated;
-  if (part) {
-    const id = insertSavingsCredit({ accountId, amount, currency, occurredOn: occurred_on, note }, part);
-    return { ok: true, id, write: write({ ...validated, flow_kind: SAVINGS_EARNINGS_FLOW_KIND }), body: { id, units_delta, interest_part: part } };
+  if (ownSavingsRow) {
+    const kind = savingsRowKindOfInput(input);
+    const { flow_kind, interest_part } = savingsRowKindFields(kind);
+    const id = insertSavingsRow({ accountId, amount, currency, occurredOn: occurred_on, note, unitsDelta: units_delta }, kind);
+    return { ok: true, id, write: write({ ...validated, flow_kind }), body: { id, units_delta, flow_kind, ...(interest_part != null ? { interest_part } : {}) } };
   }
   const insert = () => insertMovement({ accountId, amount, currency, occurredOn: occurred_on, note, unitsDelta: units_delta });
   // The anchor row itself is not judged against the anchor; any other movement on a cash cartola

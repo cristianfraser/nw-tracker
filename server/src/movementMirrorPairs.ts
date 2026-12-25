@@ -56,6 +56,7 @@ import { ownTraspasoEvidence } from "./ownTraspasoEvidence.js";
 import { EXPENSE_DEPOSIT_LINKS_SQL } from "./flows/flowLinks.js";
 import { isForeignCashAccountIn } from "./cashCurrency.js";
 import { HOME_CURRENCY } from "./displayUnits.js";
+import { HOUSING_SAVINGS_KIND } from "./savingsRows.js";
 import { unemploymentFundBankRowIds } from "./unemploymentFundBankRows.js";
 
 export type MirrorLegDto = {
@@ -155,6 +156,8 @@ export type EligibleLegRow = {
   currency: string;
   units_delta: number | null;
   note: string | null;
+  /** What the row states it is, on an account whose peso rows state it ({@link accountStatesLegKinds}). */
+  stated_kind?: "deposit" | "withdrawal" | null;
   /** The automatic transfer this leg already is, when a settle judges it again: the row itself is gone. */
   transfer?: { movement_id: number; printed: string | null; document_no: string | null };
 };
@@ -163,9 +166,27 @@ export type EligibleLegRow = {
 const NOT_BUDA_ROW_SQL = `NOT EXISTS (SELECT 1 FROM buda_wallet_movement_kinds b WHERE b.movement_id = m.id)
          AND NOT EXISTS (SELECT 1 FROM crypto_movement_kinds c WHERE c.movement_id = m.id)`;
 
+/** A peso row's kinds that can be a transfer leg; the account decides whether a stated one is ({@link kindIsLegOnItsAccount}). */
+const LEG_KIND_SQL = `(m.flow_kind IS NULL OR m.flow_kind IN ('deposit', 'withdrawal'))`;
+
+/**
+ * Whether a peso account's rows state what they are, so `deposit` and `withdrawal` prove a transfer leg: a
+ * savings account (`savingsRows.ts`) and a broker's peso cash, whose form asks for the kind. Not a peso
+ * account under Checking, whose rows are the bank's.
+ */
+function accountStatesLegKinds(accountId: number): boolean {
+  const kind = accountKindSlugForAccountId(accountId);
+  return kind === HOUSING_SAVINGS_KIND || (kind === "clp" && !listMovementBalanceCashAccountIds().includes(accountId));
+}
+
+function kindIsLegOnItsAccount(r: EligibleLegRow): boolean {
+  return r.stated_kind == null || accountStatesLegKinds(r.account_id);
+}
+
 /**
  * Legs eligible for pairing. Pesos: single-leg rows with no flow_kind (the sign is the direction),
- * optionally carrying cuotas. Another currency: single-leg `deposit` / `withdrawal` rows (a foreign
+ * optionally carrying cuotas, and the `deposit` / `withdrawal` rows of an account whose rows state their
+ * kind ({@link accountStatesLegKinds}). Another currency: single-leg `deposit` / `withdrawal` rows (a foreign
  * row carries its direction in `flow_kind`, its amount positive) on a cash ledger held in that
  * currency, with no units — a dollar or euro checking account and its savings account, each
  * listing one move before the transfer model; a units row there (a 401(k) contribution) is no
@@ -184,15 +205,18 @@ function loadEligibleLegs(): EligibleLegRow[] {
          AND NOT EXISTS (SELECT 1 FROM ${EXPENSE_DEPOSIT_LINKS_SQL} l WHERE l.deposit_movement_id = m.id)
          AND NOT EXISTS (SELECT 1 FROM payroll_work_earnings p WHERE p.movement_id = m.id)
          AND NOT EXISTS (${USER_CLASSIFIED_INCOME_SQL})`;
-  const pesos = db
-    .prepare(
-      `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.units_delta, m.note
-       FROM movements m
-       JOIN accounts a ON a.id = m.account_id
-       WHERE m.currency = '${HOME_CURRENCY}' AND m.flow_kind IS NULL AND ${shared}
-       ORDER BY m.occurred_on, m.id`
-    )
-    .all() as EligibleLegRow[];
+  const pesos = (
+    db
+      .prepare(
+        `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.units_delta, m.note,
+                m.flow_kind AS stated_kind
+         FROM movements m
+         JOIN accounts a ON a.id = m.account_id
+         WHERE m.currency = '${HOME_CURRENCY}' AND ${LEG_KIND_SQL} AND ${shared}
+         ORDER BY m.occurred_on, m.id`
+      )
+      .all() as EligibleLegRow[]
+  ).filter(kindIsLegOnItsAccount);
   const foreign = (
     db
       .prepare(
@@ -341,8 +365,7 @@ export function mirrorLegDirectionAllowed(
   direction: "out" | "in"
 ): boolean {
   if (kindSlug != null && kindSlug === TERM_DEPOSIT_KIND) return false;
-  // State-bonus rows carry a non-null flow_kind and so are already excluded by loadEligibleLegs
-  // (`flow_kind IS NULL`); no note check is needed here.
+  // State-bonus rows carry a flow_kind of their own and so are already excluded by loadEligibleLegs; no note check is needed here.
   if (direction === "in") {
     if (kindSlug != null && PAYROLL_FUNDED_KINDS.has(kindSlug)) return false;
   }
@@ -375,18 +398,18 @@ export function collectLinkedLegPairs(): LinkedLegPair[] {
     byDeposit.set(r.deposit_movement_id, (byDeposit.get(r.deposit_movement_id) ?? 0) + 1);
   }
   const depositStmt = db.prepare(
-    `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.units_delta, m.note
+    `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.units_delta, m.note, m.flow_kind AS stated_kind
      FROM movements m JOIN accounts a ON a.id = m.account_id
      WHERE m.id = ? AND m.account_id IS NOT NULL
-       AND m.flow_kind IS NULL AND m.currency = '${HOME_CURRENCY}' AND ${minorAmountSql("m.amount_minor", "m.currency")} > 0
+       AND ${LEG_KIND_SQL} AND m.currency = '${HOME_CURRENCY}' AND ${minorAmountSql("m.amount_minor", "m.currency")} > 0
        AND ${NOT_BUDA_ROW_SQL}
        AND NOT EXISTS (SELECT 1 FROM payroll_work_earnings p WHERE p.movement_id = m.id)
        AND NOT EXISTS (${USER_CLASSIFIED_INCOME_SQL})`
   );
   const outMetaStmt = db.prepare(
-    `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.units_delta, m.note
+    `SELECT m.id, m.account_id, a.name AS account_name, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, m.units_delta, m.note, m.flow_kind AS stated_kind
      FROM movements m JOIN accounts a ON a.id = m.account_id
-     WHERE m.id = ? AND m.flow_kind IS NULL AND m.currency = '${HOME_CURRENCY}' AND ${minorAmountSql("m.amount_minor", "m.currency")} < 0`
+     WHERE m.id = ? AND ${LEG_KIND_SQL} AND m.currency = '${HOME_CURRENCY}' AND ${minorAmountSql("m.amount_minor", "m.currency")} < 0`
   );
   const pairs: LinkedLegPair[] = [];
   for (const r of rows) {
@@ -399,7 +422,7 @@ export function collectLinkedLegPairs(): LinkedLegPair[] {
     if (outId == null) continue;
     const out = outMetaStmt.get(outId) as EligibleLegRow | undefined;
     const inn = depositStmt.get(r.deposit_movement_id) as EligibleLegRow | undefined;
-    if (!out || !inn) continue;
+    if (!out || !inn || !kindIsLegOnItsAccount(out) || !kindIsLegOnItsAccount(inn)) continue;
     if (Math.round(Math.abs(out.amount)) !== Math.round(inn.amount)) continue;
     pairs.push({ out, in: inn, link_source: r.link_source });
   }

@@ -5317,14 +5317,26 @@
       }
     },
     "bookLedger": {
-      "interestPart": {
+      "rowKind": {
         "label": {
           "en": "What it is",
           "es": "Qué es"
         },
-        "contribution": {
+        "choose": {
+          "en": "Choose…",
+          "es": "Elegir…"
+        },
+        "missing": {
+          "en": "Say what each flow is.",
+          "es": "Indica qué es cada flujo."
+        },
+        "deposit": {
           "en": "Money put in",
           "es": "Aporte"
+        },
+        "withdrawal": {
+          "en": "Money taken out",
+          "es": "Retiro"
         },
         "interest": {
           "en": "Interest",
@@ -5333,6 +5345,26 @@
         "inflation_adjustment": {
           "en": "Inflation adjustment",
           "es": "Reajuste"
+        },
+        "cash_fee": {
+          "en": "Fee",
+          "es": "Comisión"
+        },
+        "opening_balance": {
+          "en": "Opening balance",
+          "es": "Saldo inicial"
+        },
+        "unclassifiedTitle": {
+          "en": "Rows with no kind",
+          "es": "Movimientos sin tipo"
+        },
+        "unclassifiedHint": {
+          "en": "{{count}} row(s) do not say what they are, so none is paired by itself with the bank line that paid it.",
+          "es": "{{count}} movimiento(s) no indican qué son, así que ninguno se empareja solo con la línea del banco que lo pagó."
+        },
+        "classifiedTitle": {
+          "en": "Rows with their kind ({{count}})",
+          "es": "Movimientos con su tipo ({{count}})"
         }
       },
       "sectionTitle": {
