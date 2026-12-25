@@ -240,7 +240,7 @@ describe("a broker cash account that spends money it never received on file", ()
 
 // The observado, whatever the day; the official IPC flat.
 const observadoOn = () => 900;
-const ipcLookup: OfficialIpcLookup = (month) => (month < "2096-01-01" || month > "2099-12-01" ? null : { variationPct: 0, indexPoints: 100 });
+const ipcLookup: OfficialIpcLookup = (month) => (month < "2096-01-01" || month > "2099-12-01" ? null : { variationPct: 0, indexPoints: 100, splicedRatio: null });
 const options: ForeignFxTaxGainsOptions = { posture: "oficio_2573", purchaseCost: "pesos_paid", route: "idpc_1901", ipc: { latestMonth: "2099-12-01", lookup: ipcLookup } };
 /** The tax walk over the wallet's stored rows alone, with the stored cost of its opening entry. */
 const loadWallet = () => {

@@ -6,7 +6,7 @@
  * to the legal 7% of the taxable base, unemployment insurance) — and the impuesto único withheld,
  * both «actualizados» to December by the SII's year-end factor for the month (the official IPC
  * from the month before to November, one decimal, never negative). Checked against the filed
- * returns: AT2023 and AT2026 to the peso, AT2021 / AT2025 within the factors' rounding.
+ * returns: AT2023 to the peso, AT2025 and AT2026 within two pesos.
  *
  * Only Chilean CLP salary liquidaciones count (a USD wire is fees, not art. 42 N°1; a US W-2 pay
  * stub is US-source pay, filed on the 1040). A month whose

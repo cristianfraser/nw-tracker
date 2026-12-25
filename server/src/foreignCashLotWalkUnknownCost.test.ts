@@ -110,7 +110,7 @@ const observadoOn = (currency: string, ymd: string) => {
   if (currency !== "usd") throw new Error(`no observado for ${currency}`);
   return ymd < "2098-01-01" ? 900 : 950;
 };
-const ipcLookup: OfficialIpcLookup = (month) => (month < "2096-01-01" || month > "2099-12-01" ? null : { variationPct: 0, indexPoints: 100 });
+const ipcLookup: OfficialIpcLookup = (month) => (month < "2096-01-01" || month > "2099-12-01" ? null : { variationPct: 0, indexPoints: 100, splicedRatio: null });
 const options: ForeignFxTaxGainsOptions = { posture: "oficio_2573", purchaseCost: "observado", route: "idpc_1901", ipc: { latestMonth: "2099-12-01", lookup: ipcLookup } };
 
 /** 100 dollars held before the documents; 60 spent on a stock in 2097, 100 bought and 120 spent in 2098, 10 spent in 2099. */

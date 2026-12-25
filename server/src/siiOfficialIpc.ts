@@ -14,7 +14,7 @@ import { db } from "./db.js";
 import { parseChileanNumber } from "./chileanNumber.js";
 import { fetchOutboundText } from "./outboundFetch.js";
 import { SII_USER_AGENT } from "./ufSiiSync.js";
-import { roundReajustePct } from "./legalParameters.js";
+import { ipcBaseChangeRatio, roundReajustePct } from "./legalParameters.js";
 import { SeriesNotSyncedError } from "./seriesNotSynced.js";
 
 export type OfficialIpcMonth = { month: string; variationPct: number; indexPoints: number };
@@ -153,8 +153,19 @@ export function verifyOfficialIpcAgainstUf(
  */
 export const IPC_BASE_CHANGE_THRESHOLD_PP = 1;
 
-/** `splicedRatio`: the month's growth in the Banco Central's spliced index, on a lookup that asks for it; null when it asked and that index is not stored. */
-export type OfficialIpcLookup = (month: string) => { variationPct: number; indexPoints: number; splicedRatio?: number | null } | null;
+/** `splicedRatio`: the month's growth in the Banco Central's spliced index (`ipc_daily`), only held against `IPC_BASE_CHANGES` where the printed index restarts; null when that index is not stored. */
+export type OfficialIpcLookup = (month: string) => { variationPct: number; indexPoints: number; splicedRatio: number | null } | null;
+
+/** What the other source's own rounding may add (its figures carry seven decimals or more). */
+const SPLICED_RATIO_SLACK = 1e-8;
+
+function baseChangeGrowth(month: string, splicedRatio: number | null): number {
+  const { ratio, tolerance } = ipcBaseChangeRatio(month);
+  if (splicedRatio != null && Math.abs(splicedRatio - ratio) > tolerance + SPLICED_RATIO_SLACK) {
+    throw new Error(`IPC variation: ${month} grew ×${splicedRatio} in the stored spliced index (ipc_daily) but ×${ratio} in IPC_BASE_CHANGES`);
+  }
+  return ratio;
+}
 
 /**
  * Percentage variation of the official IPC from the end of `fromMonth` to the end of `toMonth`
@@ -162,8 +173,9 @@ export type OfficialIpcLookup = (month: string) => { variationPct: number; index
  * purchase, to = the month before the sale; for the year-end reajuste, to = November. As the SII
  * computes it: the ratio of the printed index points inside one base (so January 2025 → November
  * 2025 is 109,47 / 105,62 = 3,645%, the 3,6% of Circular 5/2026 — chaining the one-decimal
- * variations would give 3,7%), bridged across a base change by that month's published variation,
- * or by its growth in the spliced index on a lookup that carries it ({@link IpcReajusteOptions.spliced}).
+ * variations would give 3,7%), bridged across a base change by that month's published link
+ * (`IPC_BASE_CHANGES`), so an install with no Banco Central account computes it too. Where the
+ * spliced index is stored it must state the same growth.
  * Unrounded; throws when a month in between is not stored.
  */
 export function officialIpcVariationPctBetween(fromMonth: string, toMonth: string, lookup: OfficialIpcLookup): number {
@@ -179,8 +191,7 @@ export function officialIpcVariationPctBetween(fromMonth: string, toMonth: strin
     const cur = at(m);
     const ratio = cur.indexPoints / previous.indexPoints;
     const sameBase = Math.abs((ratio - 1) * 100 - cur.variationPct) <= IPC_BASE_CHANGE_THRESHOLD_PP;
-    if (!sameBase && cur.splicedRatio === null) throw new Error(`IPC variation: the index restarts in ${m}, and the spliced index of that month and the one before is not stored`);
-    factor *= sameBase ? ratio : (cur.splicedRatio ?? 1 + cur.variationPct / 100);
+    factor *= sameBase ? ratio : baseChangeGrowth(m, cur.splicedRatio);
     previous = cur;
   }
   return (factor - 1) * 100;
@@ -209,7 +220,7 @@ export function latestOfficialIpcMonth(): string {
   return m;
 }
 
-export function loadOfficialIpcLookup(spliced = false): OfficialIpcLookup {
+export function loadOfficialIpcLookup(): OfficialIpcLookup {
   const rows = db
     .prepare(
       `SELECT o.month, o.variation_pct, o.index_points, s.ipc_index / b.ipc_index AS spliced
@@ -218,7 +229,7 @@ export function loadOfficialIpcLookup(spliced = false): OfficialIpcLookup {
        LEFT JOIN ipc_daily b ON b.date = date(o.month, '-1 month')`
     )
     .all() as { month: string; variation_pct: number; index_points: number; spliced: number | null }[];
-  const map = new Map(rows.map((r) => [r.month, { variationPct: r.variation_pct, indexPoints: r.index_points, ...(spliced ? { splicedRatio: r.spliced } : {}) }] as const));
+  const map = new Map(rows.map((r) => [r.month, { variationPct: r.variation_pct, indexPoints: r.index_points, splicedRatio: r.spliced }] as const));
   return (month) => map.get(month) ?? null;
 }
 
@@ -290,13 +301,6 @@ export type IpcReajusteOptions = {
   round: boolean;
   /** Every percentage as {@link IpcReajuste.yearEndPct} gives it (the SII's year-end factors). */
   floorAtZero?: boolean;
-  /**
-   * Bridge a base change with the Banco Central's spliced index, as the INE accumulates a year: from
-   * December 2023 to November 2024 it gives 4,7%, the factor the banks and the SII use, where the
-   * one-decimal variation of January gives 4,8%. Only the bank interest asks for it so far: asking
-   * for it everywhere moves the other items of years already drafted.
-   */
-  spliced?: boolean;
   /** Injected for tests; the stored official IPC by default. */
   lookup?: OfficialIpcLookup;
   latestMonth?: string;
@@ -326,7 +330,7 @@ export function ipcReajuste(opts: IpcReajusteOptions): IpcReajuste {
   let between: ((a: string, b: string) => number) | null = null;
   const latestMonth = () => (latest ??= latestOfficialIpcMonth());
   const raw = (fromMonth: string, toMonth: string): number => {
-    between ??= officialIpcVariationPctWithStandIn(opts.lookup ?? loadOfficialIpcLookup(opts.spliced), latestMonth());
+    between ??= officialIpcVariationPctWithStandIn(opts.lookup ?? loadOfficialIpcLookup(), latestMonth());
     const p = between(fromMonth, toMonth);
     return opts.round ? roundReajustePct(p) : p;
   };

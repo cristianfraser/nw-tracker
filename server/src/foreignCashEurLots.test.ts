@@ -113,7 +113,7 @@ describe("euro cash lots", () => {
 
   it("puts the euro result in the F22 codes", () => {
     // Flat IPC: the December reajuste is 0, so the codes are the nominal result.
-    const lookup: OfficialIpcLookup = () => ({ variationPct: 0, indexPoints: 100 });
+    const lookup: OfficialIpcLookup = () => ({ variationPct: 0, indexPoints: 100, splicedRatio: null });
     const r = foreignFxTaxGainsForYear(
       2098,
       { posture: "oficio_2573", purchaseCost: "observado", route: "idpc_1901", ipc: { latestMonth: "2098-11-01", lookup } },

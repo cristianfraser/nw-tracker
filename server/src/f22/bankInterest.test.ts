@@ -6,7 +6,7 @@ import { db } from "../db.js";
 import { insertSavingsCredit } from "../interestParts.js";
 import { createMovementForAccount } from "../movementCreate.js";
 import { ipcReajuste, type OfficialIpcLookup } from "../siiOfficialIpc.js";
-import { bankInterestNotEstimated, decemberFactorThousandths, depositRealInterest, estimatedBankInterest, updatedToDecember } from "./bankInterest.js";
+import { bankInterestNotEstimated, depositRealInterest, estimatedBankInterest, updatedToDecember } from "./bankInterest.js";
 import { bankInterestConditionKey, judgeBankInterest, settleBankInterest } from "./bankInterestCheck.js";
 import { buildF22Draft } from "./draft.js";
 
@@ -20,35 +20,11 @@ describe("the rules", () => {
     expect(depositRealInterest(period, uf(990))).toBe(5_000);
   });
 
-  // October to November of 2096 is 0,7 %; the index restarts in January.
-  const months: Record<string, { variationPct: number; indexPoints: number; splicedRatio?: number }> = {
-    "2095-12-01": { variationPct: 0, indexPoints: 200 },
-    "2096-01-01": { variationPct: 0.7, indexPoints: 100, splicedRatio: 1.0063 },
-    ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`2096-${String(i + 2).padStart(2, "0")}-01`, { variationPct: 0, indexPoints: 100 }])),
-    "2096-11-01": { variationPct: 0.7, indexPoints: 100.7 },
-  };
-  const ipcOf = (spliced: boolean) => {
-    const lookup: OfficialIpcLookup = (m) => {
-      const month = months[m];
-      if (!month) return null;
-      const { splicedRatio = null, ...printed } = month;
-      return spliced ? { ...printed, splicedRatio } : printed;
-    };
-    return ipcReajuste({ round: true, floorAtZero: true, lookup, latestMonth: "2096-11-01" });
-  };
-
-  it("bridges a base change of the index by its spliced growth", () => {
-    expect(decemberFactorThousandths(2096, "01", ipcOf(false))).toBe(1_014);
-    expect(decemberFactorThousandths(2096, "01", ipcOf(true))).toBe(1_013);
-  });
-
-  it("refuses a base change whose spliced growth is not stored", () => {
-    const lookup: OfficialIpcLookup = (m) => (months[m] ? { ...months[m], splicedRatio: null } : null);
-    expect(() => decemberFactorThousandths(2096, "01", ipcReajuste({ round: true, floorAtZero: true, lookup, latestMonth: "2096-11-01" }))).toThrow(/spliced index/);
-  });
+  // October to November of 2096 is 0,7 %.
+  const lookup: OfficialIpcLookup = (m) => (m < "2096-11-01" ? { variationPct: 0, indexPoints: 100, splicedRatio: null } : { variationPct: 0.7, indexPoints: 100.7, splicedRatio: null });
 
   it("rounds a bank's month as a whole, each sign apart, and each bank by itself", () => {
-    const ipc = ipcOf(true);
+    const ipc = ipcReajuste({ round: true, floorAtZero: true, lookup, latestMonth: "2096-11-01" });
     const paid = (informant: string, real: number, paid_on = "2096-11-05") => ({ informant, real, paid_on });
     expect(updatedToDecember([paid("a", 333), paid("a", 333)], 2096, ipc)).toEqual({ positive: 671, negative: 0 });
     expect(updatedToDecember([paid("a", 333), paid("b", 333)], 2096, ipc)).toEqual({ positive: 670, negative: 0 });
