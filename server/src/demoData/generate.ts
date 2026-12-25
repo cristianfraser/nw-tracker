@@ -120,6 +120,7 @@ import { assertDemoTriageStory } from "./triageHistory.js";
 import { declareDemoInterestPayers, writeDemoDj1929BrokerFiles } from "./dj1929Files.js";
 import { demoAnnulmentLine, linkDemoCardRefunds, markDemoAnnulment } from "./cardStories.js";
 import { writeGroceryReceipts } from "./groceryReceipts.js";
+import { writeDemoVendorNames } from "./vendorNames.js";
 import { declareDemoIncomeRegime } from "./incomeRegimes.js";
 import {
   aprilSettlementsFromTaxModules,
@@ -913,6 +914,7 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   if (n > 0) throw new Error(`demo: target DB already has ${n} accounts — point NW_TRACKER_TEST_DB at a fresh file`);
 
   seedHolidayCalendars();
+  writeDemoVendorNames();
   // The instruments first: the registry decides every holding's calendar and currency.
   declareDemoInstruments([...person.brokerTickers, ...(person.btc ? [BTC_TICKER] : []), ...(person.eth ? [ETH_TICKER] : [])]);
   declareDemoIssuers(person.brokerTickers);

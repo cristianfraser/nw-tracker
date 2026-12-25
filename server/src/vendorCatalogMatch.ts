@@ -8,9 +8,9 @@
  *                the branch in parentheses («JUMBO BILBAO» → «Jumbo (Bilbao)»)
  *   - `rut`    — a transfer counterparty's RUT (digits + verifier, no dots or dash) → its name
  *
- * Patterns are stored folded (`foldVendorName`): upper case, no accents, single spaces. Generic
- * brands are seeded by the migration (`source = 'seed'`); the user's own entries — people, RUTs,
- * places — are personal data, loaded on the live DB from an untracked file
+ * Patterns are stored folded (`foldVendorName`): upper case, no accents, single spaces. A new
+ * database has no entries; `source = 'seed'` rows exist only where the old migrations wrote them.
+ * The user's own entries — people, RUTs, places — are personal data, loaded from an untracked file
  * (`server/scripts/load-vendor-catalog.ts`, `source = 'user'`), and win over a seed entry of the
  * same pattern because they are matched first.
  *
