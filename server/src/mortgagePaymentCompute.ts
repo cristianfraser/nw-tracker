@@ -14,12 +14,10 @@ import {
   mortgageAnalyticsMetaFromLedger,
   roundUf4,
 } from "./mortgagePaymentAnalytics.js";
+import type { LoanTerms } from "./loanTerms.js";
 import type { MortgagePaymentInput } from "./mortgagePaymentTypes.js";
 
 export type { MortgagePaymentInput } from "./mortgagePaymentTypes.js";
-
-/** Calibrated from recent Depto cuotas: desgravamen_clp ≈ balance_before_clp × rate. */
-const DESGRAVAMEN_CLP_PER_CLP_BALANCE = 0.00003961;
 
 const PAYMENT_RECONCILE_TOLERANCE_CLP = 1;
 
@@ -33,7 +31,8 @@ const CREDITO_RESTANTE_OVERRIDE_TOLERANCE_UF = 0.005;
 export type MortgagePaymentComputeResult = {
   sheet: DeptoMortgageSheetRow;
   input: MortgagePaymentInput;
-  desgravamen_default_clp: number;
+  /** Null while nobody stated the loan's insurance factor. */
+  desgravamen_default_clp: number | null;
   desgravamen_used_override: boolean;
   credito_restante_derived_uf: number;
   credito_restante_used_override: boolean;
@@ -120,14 +119,15 @@ export function defaultIncendioClpFromLedger(ledger: readonly DeptoMortgageSheet
   return null;
 }
 
-export function defaultDesgravamenClp(balanceBeforeUf: number, ufClpDay: number): number {
+/** A cuota's life insurance: what is owed before it, in the payments' currency, × the loan's own factor. */
+export function defaultDesgravamenClp(balanceBeforeUf: number, ufClpDay: number, factor: number): number {
   if (!Number.isFinite(balanceBeforeUf) || balanceBeforeUf <= 0) {
     throw new Error("Cannot compute desgravamen: invalid balance-before UF");
   }
   if (!Number.isFinite(ufClpDay) || ufClpDay <= 0) {
     throw new Error("Cannot compute desgravamen: invalid UF día");
   }
-  return balanceBeforeUf * ufClpDay * DESGRAVAMEN_CLP_PER_CLP_BALANCE;
+  return balanceBeforeUf * ufClpDay * factor;
 }
 
 function priorMortgagePaymentRow(
@@ -160,7 +160,8 @@ function sortSheetRows(a: DeptoMortgageSheetRow, b: DeptoMortgageSheetRow): numb
 
 export function computeMortgagePaymentRow(
   ledger: readonly DeptoMortgageSheetRow[],
-  rawInput: MortgagePaymentInput
+  rawInput: MortgagePaymentInput,
+  terms: Pick<LoanTerms, "annual_rate" | "life_insurance_factor">
 ): MortgagePaymentComputeResult {
   requireYmd(rawInput.occurred_on);
   const occurred_on = rawInput.occurred_on.trim();
@@ -209,12 +210,16 @@ export function computeMortgagePaymentRow(
     throw new Error(`No ${loanCurrency} rate on file on or before ${occurred_on}`);
   }
 
-  const desgravamen_default_clp = roundPay(defaultDesgravamenClp(balanceBeforeUf, uf_clp_day));
+  const desgravamen_default_clp =
+    terms.life_insurance_factor == null ? null : roundPay(defaultDesgravamenClp(balanceBeforeUf, uf_clp_day, terms.life_insurance_factor));
   const desgravamen_used_override =
     rawInput.desgravamen_clp != null && Number.isFinite(rawInput.desgravamen_clp);
   const desgravamen_clp = desgravamen_used_override
     ? roundPay(rawInput.desgravamen_clp!)
     : desgravamen_default_clp;
+  if (desgravamen_clp == null) {
+    throw new InputError("the life insurance is needed: type it, or state the loan's life insurance factor in its data");
+  }
 
   if (desgravamen_clp < 0) throw new InputError("desgravamen_clp must be non-negative");
 
@@ -406,7 +411,7 @@ export function computeMortgagePaymentRow(
     interes_acum_clp,
   };
 
-  const analyticsMeta = mortgageAnalyticsMetaFromLedger(ledger);
+  const analyticsMeta = mortgageAnalyticsMetaFromLedger(ledger, terms.annual_rate);
   const analytics = computeMortgagePaymentAnalytics(
     sheetBase,
     prior,

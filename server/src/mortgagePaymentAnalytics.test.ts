@@ -11,6 +11,7 @@ import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 const meta = {
   hipoteca_tras_pie_uf: 3950,
   pie_restante_clp: 146_632_532,
+  annual_rate: 0.06,
 };
 
 function cuota27Row(): DeptoMortgageSheetRow {
@@ -97,13 +98,13 @@ function cuota15Row(): DeptoMortgageSheetRow {
 describe("mortgageMonthlyRateCompound", () => {
   it("matches cuota 27 reference interest", () => {
     const bal = 1769.1747;
-    const calc = Math.round(bal * mortgageMonthlyRateCompound() * 1e4) / 1e4;
-    expect(calc).toBeCloseTo(7.1373, 4);
+    const calc = Math.round(bal * mortgageMonthlyRateCompound(0.06) * 1e4) / 1e4;
+    expect(calc).toBeCloseTo(8.6115, 4);
   });
 });
 
 describe("computeMortgagePaymentAnalytics", () => {
-  it("fills cuota 27 analytics from CSV calibration", () => {
+  it("fills cuota 27 analytics, the two rate figures at the loan's own rate", () => {
     const prior = cuota26Row();
     const row = cuota27Row();
     const ledger = [cuota15Row(), prior, row];
@@ -112,16 +113,23 @@ describe("computeMortgagePaymentAnalytics", () => {
     expect(a.pct_dividendo).toBe(formatSheetPercent(4.6));
     expect(a.mm_pct).toBe(formatSheetPercent(1.0));
     expect(a.yy_pct).toBe(formatSheetPercent(2.9));
-    expect(a.tasa_plus).toBeCloseTo(7.85, 1);
+    expect(a.tasa_plus).toBeCloseTo(8.9, 1);
     expect(a.pct_credito_uf).toBe(formatSheetPercent(43.0));
     expect(a.pct_de_total).toBe(formatSheetPercent(50.4));
-    expect(a.interes_calculado_uf).toBeCloseTo(7.1373, 4);
+    expect(a.interes_calculado_uf).toBeCloseTo(8.6115, 4);
     expect(a.delta_credito_amort_clp).toBe(2_082_544);
     expect(a.interes_oculto_clp).toBe(1_067_934);
     expect(a.interes_real_clp).toBe(1_286_759);
     expect(a.interes_oculto_b_clp).toBe(-1_067_934);
     const amortInt = Number(a.amort_interes_text?.replace(",", ".") ?? "0");
     expect(amortInt).toBeCloseTo(9.1508, 2);
+  });
+
+  it("leaves the two rate figures out of a loan with no rate on file, and nothing else", () => {
+    const prior = cuota26Row();
+    const row = cuota27Row();
+    const at = (annual_rate: number | null) => computeMortgagePaymentAnalytics(row, prior, [cuota15Row(), prior, row], { ...meta, annual_rate });
+    expect(at(null)).toEqual({ ...at(0.06), tasa_plus: null, interes_calculado_uf: null });
   });
 
   it("balance before payment matches ledger roll-forward", () => {
@@ -138,7 +146,7 @@ describe("mortgageAnalyticsMetaFromLedger", () => {
       credito_restante_uf: 3950,
       restante_clp: 146_632_532,
     };
-    const m = mortgageAnalyticsMetaFromLedger([pie]);
+    const m = mortgageAnalyticsMetaFromLedger([pie], 0.06);
     expect(m.hipoteca_tras_pie_uf).toBe(3950);
     expect(m.pie_restante_clp).toBe(146_632_532);
   });

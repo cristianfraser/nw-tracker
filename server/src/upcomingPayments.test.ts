@@ -94,6 +94,16 @@ describe("mortgageUpcomingItems", () => {
     ]);
   });
 
+  it("with no minimum (the loan's rate or term is not stated), shows the pace with no bounds, the quoted cuota with its own, and nothing past them", () => {
+    const paced = mortgageUpcomingItems({ ...base, minUf: null, usualPaceUf: [25, 35] }, TODAY, "2027-03", flatUf);
+    expect(paced.map((i) => [i.cuota, i.amount, i.bounds_clp])).toEqual([
+      [33, 1_000_000, null],
+      [34, 1_200_000, null],
+    ]);
+    const quoted = mortgageUpcomingItems({ ...base, minUf: null, quote: { minUf: 10.5, maxUf: 75 } }, TODAY, "2027-03", flatUf);
+    expect(quoted.map((i) => [i.cuota, i.amount, i.bounds_clp])).toEqual([[33, 420_000, { min: 420_000, max: 3_000_000 }]]);
+  });
+
   it("takes the UF module's best day for its month, and is overdue only past the 10th of the next month", () => {
     const items = mortgageUpcomingItems(
       { ...base, nextScheduleYmd: "2026-10-11", bestPay: { month: "2026-10", date: "2026-10-27" } },

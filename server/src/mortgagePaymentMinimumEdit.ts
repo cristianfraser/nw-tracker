@@ -27,6 +27,7 @@ import {
   loanPaymentRowSql,
 } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
+import { loanTerms } from "./loanTerms.js";
 import { computeMortgagePaymentRow, numericCuota, requireLoanCoins } from "./mortgagePaymentCompute.js";
 import { requireDeptoMortgageAccount } from "./mortgagePaymentCreate.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
@@ -84,7 +85,7 @@ export function editMortgagePaymentMinimum(loanAccountId: number, cuota: string,
         max_uf: row.max_uf,
         amortizacion_ext_clp: null,
         credito_restante_uf: need(row.credito_restante_uf, "balance after"),
-      });
+      }, loanTerms(loanAccountId));
       return loanPaymentColumnsFromPaymentRow(sheetRowToPaymentRow(computed.sheet), computed.sheet.loan_currency, computed.sheet.payment_currency);
     };
     const current = splitFor(loanLeg.min_payment);

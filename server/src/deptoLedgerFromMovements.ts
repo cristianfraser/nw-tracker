@@ -54,6 +54,7 @@ import {
   loanPaymentRowSql,
 } from "./deptoDividendosLedger.js";
 import { type MovementAmountFields } from "./movementAmounts.js";
+import { loanTerms } from "./loanTerms.js";
 import {
   computeMortgagePaymentAnalytics,
   mortgageAnalyticsMetaFromLedger,
@@ -190,7 +191,8 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
   if (!accountHasRole(propertyId, "property")) {
     throw new Error(`depto ledger: account ${propertyId} holds no property role`);
   }
-  assertLoanPaymentsPlaced(propertyLoanPairs());
+  const pairs = propertyLoanPairs();
+  assertLoanPaymentsPlaced(pairs);
 
   const movements = db
     .prepare(
@@ -323,7 +325,7 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
   assertDeptoPrepagoSequencing(base);
 
   // Pass 2 — consecutive deltas, cumsums, and recomputed analysis columns.
-  const meta = mortgageAnalyticsMetaFromLedger(base);
+  const meta = mortgageAnalyticsMetaFromLedger(base, loanTerms(pairs.find((p) => p.propertyAccountId === propertyId)?.loanAccountId ?? null).annual_rate);
   const balanceAfterPieUf = base.find((r) => isDeptoPieCuota(r.cuota))?.credito_restante_uf ?? null;
   let pagoAcum = 0;
   let amortAcum = 0;

@@ -27,6 +27,7 @@ import {
 } from "./mortgagePaymentCompute.js";
 import { prepaymentMissingBefore } from "./loanCapitalPayments.js";
 import { mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
+import { loanTerms } from "./loanTerms.js";
 import { markBalanceDerived } from "./loanPaymentBalanceSource.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { mortgagePaymentBodySchema } from "nw-tracker-contracts/requests/mortgage";
@@ -49,6 +50,7 @@ export function mortgagePaymentCreateSchemaForAccount(
     loan_currency: deptoLedgerLoanCurrency(ledger),
     payment_currency: deptoLedgerPaymentCurrency(ledger),
     default_incendio_pay: defaultIncendioClpFromLedger(ledger),
+    ...(loanTerms(accountId).life_insurance_factor == null ? { desgravamen_required: true } : {}),
   };
 }
 
@@ -86,7 +88,7 @@ export function previewMortgagePayment(
 ): MortgagePaymentPreviewResponse {
   requireDeptoMortgageAccount(accountId);
   const ledger = deptoLedgerForLoan(accountId);
-  const computed = computeMortgagePaymentRow(ledger, rawInput);
+  const computed = computeMortgagePaymentRow(ledger, rawInput, loanTerms(accountId));
   const { input } = computed;
   return {
     sheet: mortgageLedgerRowDto(computed.sheet),
@@ -139,7 +141,7 @@ export function commitMortgagePayment(
   if (propertyId == null) throw new Error(`Mortgage account ${mortgageId} is the loan of no property`);
 
   const ledger = deptoLedgerForLoan(mortgageId);
-  const computed = computeMortgagePaymentRow(ledger, rawInput);
+  const computed = computeMortgagePaymentRow(ledger, rawInput, loanTerms(accountId));
   const { sheet } = computed;
   const cuota = sheet.cuota;
   const occurred_on = sheet.occurred_on;

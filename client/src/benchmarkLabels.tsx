@@ -8,6 +8,7 @@ import type { BenchmarkOption } from "./types";
  */
 const BENCHMARK_LABEL_KEYS: ReadonlySet<string> = new Set([
   "benchmarks.mortgage",
+  "benchmarks.mortgageOf",
   "benchmarks.spy",
   "benchmarks.riskyNorris",
   "benchmarks.uf",
@@ -27,7 +28,7 @@ export function benchmarkOptionLabel(t: TFunction, o: BenchmarkOption): string {
   if (o.label_i18n_key == null || !BENCHMARK_LABEL_KEYS.has(o.label_i18n_key)) {
     throw new Error(`benchmark ${o.slug}: no translation for ${o.label_i18n_key}`);
   }
-  return t(o.label_i18n_key, { rate: o.rate_pct != null ? formatPct(o.rate_pct) : "" });
+  return t(o.label_i18n_key, { rate: o.rate_pct != null ? formatPct(o.rate_pct) : "", name: o.label ?? "" });
 }
 
 /** Select options: market benchmarks first, then the user's own groups under their own heading. */

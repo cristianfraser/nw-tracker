@@ -60,6 +60,7 @@ import { balanceIsDerived, stateDerivedBalance } from "./loanPaymentBalanceSourc
 import { storedPairRate } from "./rates.js";
 import { IngestConflict, IngestRefusal } from "./ingestReceiver.js";
 import { commitMortgagePayment } from "./mortgagePaymentCreate.js";
+import { loanTerms } from "./loanTerms.js";
 import { computeMortgagePaymentRow, numericCuota } from "./mortgagePaymentCompute.js";
 import type { MortgagePaymentInput } from "./mortgagePaymentTypes.js";
 import { mortgageLenderQuoteForCuota, type StoredLenderQuote } from "./mortgageLenderQuotes.js";
@@ -281,7 +282,7 @@ function checkWrite(
   rateOn(currencies, h.paid_on!, true);
   let computed;
   try {
-    computed = computeMortgagePaymentRow(ledger, input);
+    computed = computeMortgagePaymentRow(ledger, input, loanTerms(ledgerLoanId));
   } catch (e) {
     out.push({ cuota: h.cuota, field: "compute", lender: e instanceof Error ? e.message : String(e), ledger: null });
     return out;

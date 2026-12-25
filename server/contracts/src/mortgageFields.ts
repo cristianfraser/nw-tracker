@@ -16,6 +16,8 @@ import { z } from "zod";
 type FieldType = "text" | "day" | "count" | "currency" | "rate" | "amount";
 /** The currency an amount is in: the loan's, the payments', or the one the property is valued in. */
 type FieldUnit = "loan" | "payment" | "value";
+/** What the app computes of a loan from its own data. */
+export type MortgageFigure = "minimum_cuota" | "projection" | "benchmark" | "life_insurance";
 type FieldSpec = {
   type: FieldType;
   unit?: FieldUnit;
@@ -23,6 +25,8 @@ type FieldSpec = {
   /** The field's name in a message; pages use `mortgageFields.<key>` of the client's texts. */
   label: string;
   meaning: string;
+  /** The figures that are not computed without it. */
+  needed_for?: readonly MortgageFigure[];
 };
 
 export const MORTGAGE_FIELDS = {
@@ -38,8 +42,9 @@ export const MORTGAGE_FIELDS = {
   "loan.starts_on": { type: "day", required: true, label: "the loan's start day", meaning: "The day the lender granted the loan; the ledger opens then, or on a later day the person starts from." },
   "loan.original_principal": { type: "amount", unit: "loan", required: true, label: "the amount lent", meaning: "What was owed the day the ledger opens: the amount lent, or the balance of the later day started from." },
   "loan.balance_after_grace": { type: "amount", unit: "loan", required: false, label: "the debt when the first cuota was due", meaning: "What was owed after months of grace whose interest the lender added to the debt; needed only then." },
-  "loan.term_cuotas": { type: "count", required: false, label: "the number of cuotas", meaning: "How many cuotas the loan was granted for." },
-  "loan.annual_rate": { type: "rate", required: false, label: "the annual rate", meaning: "The loan's yearly interest rate, as a fraction (0.045 is 4.5%)." },
+  "loan.term_cuotas": { type: "count", required: false, label: "the number of cuotas", meaning: "How many cuotas the loan was granted for.", needed_for: ["minimum_cuota", "projection"] },
+  "loan.annual_rate": { type: "rate", required: false, label: "the annual rate", meaning: "The loan's yearly interest rate, as a fraction (0.045 is 4.5%).", needed_for: ["minimum_cuota", "projection", "benchmark"] },
+  "loan.life_insurance_factor": { type: "rate", required: false, label: "the life insurance factor", meaning: "A cuota's life insurance as a fraction of what is owed just before it: that balance, in the payments' currency at the cuota's day, times this factor is the cuota's life insurance (0.00005 is 0.005% each month).", needed_for: ["life_insurance"] },
   "loan.first_cuota_on": { type: "day", required: false, label: "the first cuota's day", meaning: "The day the first cuota that paid something was due." },
   "loan.current_balance": { type: "amount", unit: "loan", required: true, label: "the balance owed now", meaning: "What is owed after the last payment stated: where the payments have to arrive." },
   "loan.balance_on": { type: "day", required: false, label: "the day of the balance", meaning: "The day the balance owed was stated." },
@@ -75,6 +80,11 @@ export const MORTGAGE_FIELD_KEYS = Object.keys(MORTGAGE_FIELDS) as MortgageField
 
 export function isMortgageField(key: string): key is MortgageField {
   return Object.hasOwn(MORTGAGE_FIELDS, key);
+}
+
+/** The figures a field is needed for. */
+export function figuresNeeding(field: MortgageField): readonly MortgageFigure[] {
+  return (MORTGAGE_FIELDS[field] as FieldSpec).needed_for ?? [];
 }
 
 /** The groups a loan has one of, and the ones it has a list of. */

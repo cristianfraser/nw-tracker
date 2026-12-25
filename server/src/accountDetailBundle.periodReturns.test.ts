@@ -60,15 +60,15 @@ describe("accountDetailBundle period_returns", () => {
   });
 
   it("a cash account — a bank's pesos, a broker's dollars — has period returns and a benchmark row in every core unit", async () => {
-    const mortgage = getBenchmark("mortgage");
-    if (mortgage == null) throw new Error("the test person has no mortgage benchmark");
+    const uf = getBenchmark("uf");
+    if (uf == null) throw new Error("the UF benchmark is not on file");
     for (const slug of ["cash_eqs__cuenta_corriente", "cash_eqs__cash_savings__broker_usd__usd"]) {
       const id = accountIdInAssetGroup(slug);
       expect(isInvestmentPerformanceAccount(id)).toBe(true);
       for (const unit of warmedDisplayUnits()) {
         const bundle = await buildAccountDetailBundle(id, unit, "monthly");
         expect(bundle?.period_returns?.periods.length ?? 0).toBeGreaterThan(0);
-        const comparison = benchmarkComparisonForAccount(id, mortgage, unit);
+        const comparison = benchmarkComparisonForAccount(id, uf, unit);
         expect(comparison?.periods.length ?? 0).toBeGreaterThan(0);
       }
     }

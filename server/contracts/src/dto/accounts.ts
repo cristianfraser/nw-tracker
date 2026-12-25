@@ -68,6 +68,8 @@ export interface MortgagePaymentCreateSchema {
   /** The currency the payment and its parts are typed in. */
   payment_currency: string;
   default_incendio_pay: number | null;
+  /** Present when nobody stated the loan's life insurance factor: that part has to be typed. */
+  desgravamen_required?: true;
 }
 
 /** The body of `POST /api/accounts/:id/mortgage-payments` and its `/preview`. */
@@ -91,7 +93,8 @@ export interface MortgagePaymentPreviewResponse {
   input: MortgagePaymentInputDto;
   loan_currency: string;
   payment_currency: string;
-  desgravamen_default_pay: number;
+  /** Null while nobody stated the loan's life insurance factor. */
+  desgravamen_default_pay: number | null;
   desgravamen_used_override: boolean;
   credito_restante_derived_loan: number;
   credito_restante_used_override: boolean;
@@ -966,12 +969,13 @@ export interface DeptoPaymentTotalsDto {
 export interface DeptoNextCuotaDto {
   cuota: string;
   date: string;
-  min_loan: number;
-  min_pay: number;
+  /** Null while nobody stated the loan's rate or term and its lender quoted none. */
+  min_loan: number | null;
+  min_pay: number | null;
   max_loan: number | null;
   max_pay: number | null;
   /** Where the dashed min…max range sits on the list's bar scale. */
-  min_share: number;
+  min_share: number | null;
   max_share: number | null;
   /** The minimum and maximum are the lender's quote, not a projection. */
   quoted: boolean;
@@ -1024,7 +1028,8 @@ export interface DeptoPayoffPathDto {
   path: { date: string; balance_loan: number }[];
 }
 
-export type DeptoTermKey = 30 | 25 | 20 | 15 | 12 | 10 | 5 | "max" | "usual";
+/** A term in years (the loan's own first), the lender's maximum, or the usual pace. */
+export type DeptoTermKey = number | "max" | "usual";
 
 export interface DeptoProjectionDto {
   /** The monthly rate the paths use: the last cuota's interest ÷ the balance before it. */
@@ -1043,7 +1048,7 @@ export interface DeptoProjectionDto {
 export interface DeptoMortgageGlanceDto {
   payments: DeptoPaymentsListDto;
   balance: DeptoBalanceBandDto;
-  /** Null when the loan has no regular cuota yet (no rate to project with). */
+  /** Null when the loan has no regular cuota yet, or nobody stated its rate or term. */
   projection: DeptoProjectionDto | null;
 }
 
@@ -1077,7 +1082,7 @@ export interface MortgageGroupLoanDto {
   /** Paid ÷ original (loan currency). */
   paid_share: number;
   /** The next cuota (the loan page's first payments row): its minimum in the loan currency, and its payment-currency minimum in the unit at today's rate. */
-  next: { date: string; min_loan: number; max_loan: number | null; min: number } | null;
+  next: { date: string; min_loan: number | null; max_loan: number | null; min: number | null } | null;
   /** The monthly rate of the last regular cuota, compounded to a year; null before the first cuota. */
   annual_rate: number | null;
   /** The payoff at the usual pace (the loan page's projection); null before the first cuota. */
@@ -1111,7 +1116,8 @@ export interface MortgageGroupNextDto {
   first_date: string;
   last_date: string;
   count: number;
-  min: number;
+  /** Null when a loan has none (its rate or term is not stated). */
+  min: number | null;
   /** Null when a loan's lender quotes no maximum. */
   max: number | null;
 }

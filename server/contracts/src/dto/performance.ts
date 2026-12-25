@@ -26,6 +26,8 @@ export interface BenchmarkOption {
   /** A group row: its nav label key, or null (then `label`). */
   label_i18n_key: string | null;
   label?: string;
+  /** The loan a mortgage's own rate is of (`label`: its name, when several loans have one). */
+  loan_account_id?: number;
   /** `index_plus_rate` benchmarks: the yearly rate (for the label); null otherwise. */
   rate_pct: number | null;
 }

@@ -23,6 +23,7 @@ import { MORTGAGE_WINDOW_END_DAY } from "./mortgageCuotaDay.js";
 import { buildDashboardCcUpcomingPayments, type CcUpcomingPaymentRow } from "./dashboardCcUpcomingPayments.js";
 import { loadAllDeptoLedgers } from "./deptoLedgerFromMovements.js";
 import { DEPTO_LOAN_CURRENCY as UF_CURRENCY, loanCurrencyClpRate, type DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
+import { loanTerms } from "./loanTerms.js";
 import {
   buildDeptoPaymentScenarioRows,
   firstMortgageScheduleYmd,
@@ -231,9 +232,10 @@ export type MortgageUpcomingInput = {
   /**
    * Projected minimum (amortization at the remaining balance) and the bank's posted máxima, in the
    * loan's currency. The maximum is null for a loan whose cuotas state none (the form does not ask
-   * for it): the figure shown is then bounded only from below.
+   * for it): the figure shown is then bounded only from below. The minimum is null for a loan whose rate or term
+   * nobody stated: its cuotas are listed at the usual pace with no bounds, and not at all past it.
    */
-  minUf: number;
+  minUf: number | null;
   maxUf: number | null;
   /** The lender's quote of `nextCuota` (`mortgage_lender_quotes`): its figures replace the projection for that cuota only. */
   quote: { minUf: number; maxUf: number } | null;
@@ -268,6 +270,11 @@ export function mortgageUpcomingItems(
   let cuota = input.nextCuota;
   let schedule = input.nextScheduleYmd;
   for (let k = 0; schedule.slice(0, 7) <= horizonEndMonth; k += 1) {
+    const quoted = cuota === input.nextCuota ? input.quote : null;
+    const minUf = quoted?.minUf ?? input.minUf;
+    const statedMaxUf = quoted?.maxUf ?? input.maxUf;
+    const paceUf = input.usualPaceUf?.[k] ?? null;
+    if (minUf == null && paceUf == null) break;
     const month = schedule.slice(0, 7);
     const due = input.bestPay && input.bestPay.month === month ? input.bestPay.date : schedule;
     const windowEnd = dayInMonth(addCalendarMonths(month, 1), MORTGAGE_WINDOW_END_DAY);
@@ -275,17 +282,10 @@ export function mortgageUpcomingItems(
     // value, any other currency reads its latest stored rate.
     const uf = input.loanCurrency === UF_CURRENCY ? ufOn(due) : loanCurrencyClpRate(input.loanCurrency, due);
     if (uf == null) throw new Error(`Mortgage: no ${input.loanCurrency} rate on or before ${due} for cuota ${cuota}`);
-    const quoted = cuota === input.nextCuota ? input.quote : null;
-    const minUf = quoted?.minUf ?? input.minUf;
-    const statedMaxUf = quoted?.maxUf ?? input.maxUf;
-    if (statedMaxUf != null && !(minUf <= statedMaxUf)) {
+    if (minUf != null && statedMaxUf != null && !(minUf <= statedMaxUf)) {
       throw new Error(`Mortgage: cuota ${cuota}'s minimum ${minUf} is above its maximum ${statedMaxUf} (${input.loanCurrency})`);
     }
-    let shownUf = minUf;
-    if (input.usualPaceUf != null) {
-      const paceUf = input.usualPaceUf[k];
-      if (paceUf != null) shownUf = Math.min(Math.max(paceUf, minUf), statedMaxUf ?? Infinity);
-    }
+    const shownUf = Math.min(Math.max(paceUf ?? 0, minUf ?? 0), paceUf == null ? Infinity : (statedMaxUf ?? Infinity));
     const maxUf = statedMaxUf ?? shownUf;
     const amount = Math.round(shownUf * uf);
     out.push(
@@ -299,7 +299,7 @@ export function mortgageUpcomingItems(
         due_iso: due,
         due_kind: "on",
         amount: amount,
-        bounds_clp: { min: Math.round(minUf * uf), max: Math.round(maxUf * uf) },
+        bounds_clp: minUf == null ? null : { min: Math.round(minUf * uf), max: Math.round(maxUf * uf) },
         estimated: quoted == null || amount !== Math.round(quoted.minUf * uf),
         overdue: todayYmd > windowEnd,
         cuota,
@@ -490,7 +490,7 @@ function mortgageInput(
   horizonEndMonth: string
 ): MortgageUpcomingInput | null {
   if (ledger.length === 0) return null;
-  const next = buildDeptoPaymentScenarioRows(ledger).find((r) => r.is_next_payment);
+  const next = buildDeptoPaymentScenarioRows(ledger, loanTerms(mortgageId)).find((r) => r.is_next_payment);
   if (!next) return null;
   const nextCuota = numericCuota(next.cuota);
   if (nextCuota == null) throw new Error(`Mortgage: next cuota «${next.cuota}» is not a number`);
@@ -501,7 +501,6 @@ function mortgageInput(
   if (!nextScheduleYmd) throw new Error(`Mortgage: no schedule day for cuota ${nextCuota}`);
   const minUf = next.min_payment_uf;
   const maxUf = next.scenarios.find((s) => s.term === "max")?.payment_uf ?? null;
-  if (minUf == null) throw new Error(`Mortgage: cuota ${nextCuota} has no projected minimum`);
   const quoteOfNext = nextCuotaQuoteForLoan(mortgageId, ledger);
   const usualPace = mortgageUsualPaceForUpcoming(ledger.map(mortgageLedgerRowDto));
   let cuotasInHorizon = 0;

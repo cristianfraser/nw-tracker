@@ -43,10 +43,10 @@ function LoanRow({ loan, unit, several }: { loan: MortgageGroupLoanDto; unit: st
         {loan.next ? (
           <>
             <em className={styles.lbl}>{t("liabilities.mortgageGroup.colNext")} </em>
-            {native(loan.next.min_loan)}
+            {loan.next.min_loan != null ? native(loan.next.min_loan) : "—"}
             <span className={styles.sub}>
               {loan.next.date}
-              {showUnit ? ` · ${formatMoney({ value: loan.next.min, currency: unit })}` : ""}
+              {showUnit && loan.next.min != null ? ` · ${formatMoney({ value: loan.next.min, currency: unit })}` : ""}
             </span>
           </>
         ) : (

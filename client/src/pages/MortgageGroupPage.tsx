@@ -135,7 +135,7 @@ function NextPayments({ glance, loading }: { glance: MortgageGroupGlanceDto | un
         <>
           <span>{next.first_date === next.last_date ? next.first_date : `${next.first_date} … ${next.last_date}`}</span>
           <span>
-            {formatMoney({ value: next.min, currency: unit })}
+            {next.min != null ? formatMoney({ value: next.min, currency: unit }) : "—"}
             {next.max != null ? ` … ${formatMoney({ value: next.max, currency: unit })}` : ""}
           </span>
         </>

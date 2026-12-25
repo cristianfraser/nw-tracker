@@ -609,6 +609,8 @@ paths:
   declares there what it always states and what it may (`mortgageSources.ts`); a new lender sends
   `mortgage.loan_facts`, whose envelope refuses a claimed field left out. A typed value never replaces the lender's, nor
   the lender's silently a typed one: `mortgage-field-differs:<loan>:<field>`.
+- **A loan is computed by its own rate, term and life insurance factor** (`loanTerms.ts`), never by a default: without one,
+  what needs it is null and the completeness names the field (`needed_for`).
 - **A lender's cuotas are written from the balance the ledger opens with, as far as the stated balances are explained**
   (`loanFillForward.ts`; the rule is in its header). Only a prepayment a person confirmed or typed, or one the lender
   lists, explains a fall: **never write from a simulation there**. What stops it is `mortgage-fill-stopped:<loan>`, and

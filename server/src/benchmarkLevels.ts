@@ -4,10 +4,12 @@ import { equityQuoteCurrency, resolveEquityQuote } from "./equityQuote.js";
 import { isCurrencyCode } from "./rates.js";
 import { groupDailyPctPoints } from "./dailyPctSeries.js";
 import { runningGrowth } from "./perfKernel.js";
+import { LOAN_BENCHMARK_INDEX, listLoanBenchmarks } from "./loanBenchmarks.js";
 import type { TsUnit } from "./valuationTimeseries.js";
 
 /**
- * Benchmarks for the Rentabilidad comparison (`benchmarks`, migration 207) and their daily
+ * Benchmarks for the Rentabilidad comparison (each loan's, `loanBenchmarks.ts`, then the rows of
+ * `benchmarks`, migration 207) and their daily
  * total-return level in the benchmark's own currency. The comparison only ever reads ratios
  * of levels, so a level's scale is arbitrary.
  *
@@ -40,6 +42,8 @@ export type BenchmarkRow = {
   rate_pct: number | null;
   portfolio_group_slug: string | null;
   sort_order: number;
+  /** The loan a mortgage benchmark is of, and its name when several loans have one. */
+  loan?: { account_id: number; name: string | null };
 };
 
 export type BenchmarkLevelSeries = {
@@ -53,14 +57,31 @@ export type BenchmarkLevelSeries = {
 
 export const MAX_CARRY_DAYS = 10;
 
+function loanBenchmarkRows(): BenchmarkRow[] {
+  return listLoanBenchmarks().map((b) => ({
+    slug: b.slug,
+    kind: "index_plus_rate",
+    label_i18n_key: b.name == null ? "benchmarks.mortgage" : "benchmarks.mortgageOf",
+    ticker: null,
+    withholding_pct: null,
+    series_key: null,
+    index_key: LOAN_BENCHMARK_INDEX,
+    rate_pct: b.ratePct,
+    portfolio_group_slug: null,
+    sort_order: 0,
+    loan: { account_id: b.loanAccountId, name: b.name },
+  }));
+}
+
 export function listBenchmarks(): BenchmarkRow[] {
-  return db
+  const stored = db
     .prepare(
       `SELECT slug, kind, label_i18n_key, ticker, withholding_pct, series_key, index_key, rate_pct,
               portfolio_group_slug, sort_order
        FROM benchmarks ORDER BY sort_order, slug`
     )
     .all() as BenchmarkRow[];
+  return [...loanBenchmarkRows(), ...stored];
 }
 
 /** Whether a fund series a `fund_unit` benchmark follows has any value on file. */

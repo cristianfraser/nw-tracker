@@ -6,6 +6,7 @@ import { loanAccountImportKey, propertyAccountImportKey } from "./accountIdentit
 import { placeAccount, removeAccountPlacement } from "./accountPlacement.js";
 import { propertyLoanPairs } from "./accountRoles.js";
 import { buildAccountDetailBundle } from "./accountDetailBundle.js";
+import { cachedAccountDetailBundle } from "./accountDetailBundle.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import {
@@ -24,6 +25,8 @@ import {
   niceCeil,
   projectPayoff,
 } from "./deptoGlance.js";
+import { listBenchmarks } from "./benchmarkLevels.js";
+import { setLoanFields } from "./mortgageCompleteness.js";
 import { createRealEstatePlace } from "./flowsRealEstateExpenses.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { storedPairRate } from "./rates.js";
@@ -292,6 +295,28 @@ describe("the property and mortgage pages on one ledger", () => {
     });
     expect(cost.window).toMatchObject({ from: month(-3), to: month(-2) });
     expect(g.property.movement_count).toBe(rows.length);
+  });
+
+  it("builds the mortgage page of a loan nobody stated the rate or term of, without what needs them; typing them brings it back", async () => {
+    if (skip) return;
+    const page = async () => {
+      const g = (await cachedAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
+      if (g.kind !== "mortgage") throw new Error("not the mortgage page");
+      return g;
+    };
+    const bare = await page();
+    expect(bare.header.hero_loan).toBe(2760);
+    expect(bare.mortgage.payments.next).toMatchObject({ cuota: "5", min_loan: null, min_pay: null, min_share: null, max_loan: 80 });
+    expect(bare.mortgage.projection).toBeNull();
+    // Still listed, at the pace its cuotas had.
+    const upcoming = mortgageUpcomingMonthsByLoan(today, "clp").filter((l) => l.loanAccountId === loan).flatMap((l) => l.months.flatMap((m) => m.items));
+    expect(upcoming[0]).toMatchObject({ cuota: 5, bounds_clp: null });
+    expect(listBenchmarks().some((b) => b.loan != null)).toBe(false);
+
+    // The cached pages follow the typed figures by themselves: the write is logged.
+    setLoanFields(loan, { annual_rate: 0.05, term_cuotas: 360 });
+    expect((await page()).mortgage.projection).not.toBeNull();
+    expect((await page()).mortgage.payments.next!.min_loan).toBeGreaterThan(0);
   });
 
   it("builds the mortgage page: the payments list, the balance band and the payoff projection", async () => {

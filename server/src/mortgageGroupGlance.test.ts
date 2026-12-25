@@ -13,6 +13,7 @@ import {
   upsertPropertyAppraisalUf,
   type DeptoDividendosPaymentRow,
 } from "./deptoDividendosLedger.js";
+import { setLoanFields } from "./mortgageCompleteness.js";
 import { buildMortgageGroupGlance, MORTGAGE_GROUP_SLUG } from "./mortgageGroupGlance.js";
 
 /**
@@ -131,6 +132,8 @@ describe("mortgage group glance", () => {
         }
       }
     });
+    setLoanFields(loans[0]!, { annual_rate: 0.03, term_cuotas: 240 });
+    setLoanFields(loans[1]!, { annual_rate: 0.06, term_cuotas: 360 });
     clearAggregationCache();
   });
 
@@ -143,6 +146,25 @@ describe("mortgage group glance", () => {
       db.prepare(`DELETE FROM accounts WHERE id = ?`).run(id);
     }
     clearAggregationCache();
+  });
+
+  it("lists a loan whose rate is not on file without its minimum and payoff, and never a partial sum of the minimums", async () => {
+    if (skip) return;
+    const group = async () => (await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))!;
+    const minimums = (await group()).loans.map((l) => l.next?.min_loan);
+    expect(minimums.every((m) => m != null && m > 0)).toBe(true);
+    expect((await group()).next?.min).toBeGreaterThan(0);
+    setLoanFields(loans[1]!, { annual_rate: null });
+    try {
+      const g = await group();
+      expect(g.loans.map((l) => l.next?.min_loan)).toEqual([minimums[0], null]);
+      expect(g.loans[1]).toMatchObject({ payoff: null, next: { min: null } });
+      expect(g.next).toMatchObject({ count: 2, min: null });
+      expect(g.total?.next_min).toBeNull();
+      expect(g.payments!.next.map((n) => n.min_share == null).sort()).toEqual([false, true]);
+    } finally {
+      setLoanFields(loans[1]!, { annual_rate: 0.06 });
+    }
   });
 
   it("is only the mortgage group's", async () => {

@@ -196,7 +196,8 @@ describe("loadDeptoLedgerForProperty (synthetic fixture)", () => {
     // recomputed analysis columns present
     expect(c2.pct_dividendo).toBeTruthy();
     expect(c2.pct_credito_uf).toBeTruthy();
-    expect(c2.interes_calculado_uf).not.toBeNull();
+    // Nobody stated this loan's rate: what needs it is not computed.
+    expect(c2.interes_calculado_uf).toBeNull();
 
     const prepago = ledger[3]!;
     expect(prepago.cuota).toBe("prepago 3");
