@@ -69,6 +69,8 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "unemployment-fund:", tier: "rules" },
   { prefix: "unemployment-fund-month:", tier: "rules" },
   { prefix: "unemployment-fund-statements-waiting", tier: "none", reason: "a statement that contradicts another, or contributions the ledger lacks: only the person can sign in to the AFC or bring its certificate, and the message says how" },
+  { prefix: "unemployment-fund-payments-waiting", tier: "none", reason: "a payment of the AFC that has no account yet, may be a withdrawal already on file, or was filed as something else: only the person can say, and the message says how" },
+  { prefix: "unemployment-fund-withdrawals-differ", tier: "none", reason: "the AFC's statement and the bank disagree on what was taken out: only the person can see where the rest went, and the message says what it may be" },
   { prefix: "late-document:", tier: "rules" },
   { prefix: "late-document-check", tier: "rules" },
   { prefix: "negative-units:", tier: "rules" },

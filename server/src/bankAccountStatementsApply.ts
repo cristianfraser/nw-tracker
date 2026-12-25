@@ -18,6 +18,7 @@ import { cuentaVistaAccountId } from "./movementBalanceCashAccounts.js";
 import type { ImportFlowItem, SkippedImportFlowItem } from "./checkingPartialMovementsImport.js";
 import { describeParts, settleSplitRetiros } from "./fintualSplitRetiros.js";
 import { settleOwnTraspasos } from "./ownTraspasoSettle.js";
+import { settleUnemploymentFundPayments } from "./afcCertImport.js";
 import { movementWrite } from "./movementWrites.js";
 
 /**
@@ -125,6 +126,7 @@ function applyStatements(
   // A retiro its mail wrote that these cartolas list in parts is those credits now.
   const splitRetiros = settleSplitRetiros();
   const ownTraspasos = settleOwnTraspasos();
+  const fundPayments = settleUnemploymentFundPayments();
 
   const refused = fileLogs.filter((f) => f.status === "refused");
   const confirmed = fileLogs.filter((f) => f.status === "confirmed");
@@ -136,6 +138,7 @@ function applyStatements(
     ...refused.flatMap((f) => [`  REFUSED ${f.file} (${f.period_month}), nothing written:`, ...(f.problems ?? []).map((p) => `    ${p}`)]),
     ...splitRetiros.map((r) => `  retiro of ${r.paid_on} (movement ${r.movement_id}) is ${describeParts(r)}: counted once now`),
     ...(ownTraspasos.length > 0 ? [`  ${ownTraspasos.length} traspaso(s) between own accounts paired by themselves (listed in the mirrors panel)`] : []),
+    ...(fundPayments > 0 ? [`  ${fundPayments} payment(s) of the AFC are withdrawals from its account now`] : []),
     // A month imported again in place whose rows read in other text: what the carry kept.
     ...fileLogs.flatMap((f) =>
       f.restatement_carry && !restatementCarryIsEmpty(f.restatement_carry)
