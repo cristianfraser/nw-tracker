@@ -25,6 +25,7 @@ describe("refunds linked to their purchase", () => {
     const LAST4 = "9966";
     const BANK_ACCOUNT = "800099990066";
     let accountId = 0;
+    let catalogId = 0;
     let feedSeq = 0;
 
     const addPlan = (merchant: string) =>
@@ -59,11 +60,16 @@ describe("refunds linked to their purchase", () => {
       insert.run(accountId, "vitest 2026-10-23 usd.pdf", LAST4, "usd", 0);
       db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, '2026-10-30', 500000, 'clp')`).run(accountId);
       learnCardContract({ issuer: "santander", number: BANK_ACCOUNT }, LAST4);
+      // The name the store's own statement text is shown under: a database knows none by itself.
+      catalogId = Number(
+        db.prepare(`INSERT INTO vendor_catalog (match_kind, pattern, display, source) VALUES ('exact', 'MERCADO LIBRE', 'Vitest Mercado', 'user')`).run().lastInsertRowid
+      );
       clearAggregationCache();
     });
 
     afterEach(() => {
       vi.useRealTimers();
+      db.prepare(`DELETE FROM vendor_catalog WHERE id = ?`).run(catalogId);
       db.prepare(`DELETE FROM payment_processor_receipts WHERE message_id = ?`).run(RECEIPT_ID);
       db.prepare(`DELETE FROM cc_bank_cupo_captures WHERE source_file LIKE 'card-movements-vitest-refund-links-%'`).run();
       db.prepare(`DELETE FROM import_batches WHERE raw_text LIKE ?`).run(`%"account_id":${accountId},%`);
@@ -98,16 +104,16 @@ describe("refunds linked to their purchase", () => {
     });
 
     it("a paired refund under another merchant does not change the purchase's name", () => {
-      // «MP *MERCADO LIBRE» is the catalog's MercadoLibre; the plan prints the cut «MP *MERCADO».
+      // «MP *MERCADO LIBRE» is the catalog entry's text; the plan prints the cut «MP *MERCADO».
       addPlan("MP *MERCADO");
       feed([listingLine("2026-11-06", "MP *MERCADO LIBRE", 9_000)]);
       const before = lines().find((l) => l.line_role === "installment_purchase_total")!;
-      expect(before.display_merchant).toBe("Mercadolibre (Chile)");
+      expect(before.display_merchant).toBe("Vitest Mercado");
       feed([credit("MP *MERCADOPAGO NT"), prepago("MP *MERCADOPAGO NT")]);
       const total = lines().find((l) => l.line_role === "installment_purchase_total")!;
-      expect(total.display_merchant).toBe("Mercadolibre (Chile)");
+      expect(total.display_merchant).toBe("Vitest Mercado");
       const refund = lines().find((l) => l.amount!.value < 0)!;
-      expect(refund.refund_of?.display_merchant).toBe("Mercadolibre (Chile)");
+      expect(refund.refund_of?.display_merchant).toBe("Vitest Mercado");
     });
 
     it("an amountless MercadoLibre receipt links the plan's line, and the refund copies the purchase's receipt", () => {
@@ -135,7 +141,7 @@ describe("refunds linked to their purchase", () => {
       const all = lines();
       const total = all.find((l) => l.line_role === "installment_purchase_total")!;
       expect(total.payment_receipt?.processor).toBe("mercadolibre");
-      expect(total.display_merchant).toBe("Mercadolibre (Chile)");
+      expect(total.display_merchant).toBe("Vitest Mercado");
       expect(total.link_label?.text).toBe("Tienda Prueba");
       const refund = all.find((l) => l.amount!.value < 0)!;
       expect(refund.payment_receipt).toBeUndefined();

@@ -106,60 +106,15 @@ describe("vendor catalog", () => {
     expect(catalog.lookupRut("11.111.111-k")).toBe("Arriendo Prueba");
   });
 
-  it("seeds the brands migration 249 adds", () => {
-    const seeded = loadVendorCatalog();
-    expect(seeded.lookup("ARCOSDEVALPARAISO")).toBe("McDonald's (San Martín)");
-    expect(seeded.lookup("SABA ARAUCO PAO")).toBe("Saba (Parque Arauco)");
-    expect(seeded.lookup("SABA PLAZA BELLAVISTA")).toBe("Saba (Plaza Bellavista)");
-    expect(seeded.lookup("IKEA OPEN KENNEDY")).toBe("Ikea (Parque Arauco)");
-    expect(seeded.lookup("IKEA OPEN KENNE")).toBe("Ikea (Parque Arauco)");
-    expect(seeded.lookup("IKEA PLAZA OESTE")).toBe("Ikea (Plaza Oeste)");
-    expect(seeded.lookup("SABA ARAUCO KEN")).toBe("Saba (Parque Arauco)");
-    expect(seeded.lookup("CLINICA ALEMANA PZA EGANA")).toBe("Clínica Alemana (Plaza Egaña)");
-    expect(seeded.lookup("DL*GOOGLE YOUTUBE")).toBe("YouTube Premium");
-    expect(seeded.lookup("ANTHROPIC* CLAUDE SUB")).toBe("Claude");
-    expect(seeded.lookup("RENDER.COM")).toBe("render.com");
-  });
-
-  it("seeds the brands migration 250 adds", () => {
-    const seeded = loadVendorCatalog();
-    expect(seeded.lookup("AMAZON* 4H4FI9OJ5")).toBe("Amazon.com");
-    expect(seeded.lookup("MERCADO PAGO 4 TCOM")).toBe("Mercado Pago");
-    expect(seeded.lookup("MUEVO COPEC")).toBe("Copec (App)");
-    expect(seeded.lookup("OKM SUECIA")).toBe("Oxxo (Suecia)");
-    expect(seeded.lookup("LONDON COFFEE ALCANT")).toBe("Santander Work/Café (Alcántara)");
-    expect(seeded.lookup("HIPER PUENTE NUEVO.")).toBe("Hiper Lider (Puente Nuevo)");
-    expect(seeded.lookup("IKEA COM")).toBe("Ikea");
-    expect(seeded.lookup("GOOGLE PLAY-YO")).toBe("YouTube Premium");
-    expect(seeded.lookup("OK MARKET S.A.")).toBe("Oxxo");
-    expect(seeded.lookup("MUNICIPALIDAD DE MAIPU")).toBe("Permiso de circulación (Maipú)");
-  });
-
-  it("seeds the names migration 386 adds: Isapre Colmena on the card and the checking listing", () => {
-    const seeded = loadVendorCatalog();
-    expect(seeded.lookup("PAGO PROVEEDOR COLMENA GOL")).toBe("Isapre Colmena");
-    expect(seeded.lookup("COLMENA GOLDEN CROSS")).toBe("Isapre Colmena");
-  });
-
-  it("seeds the names migration 325 adds: store numbers in brackets, Oxxo for OK Market", () => {
-    const seeded = loadVendorCatalog();
-    expect(seeded.lookup("SB 731")).toBe("Salcobrand (731)");
-    expect(seeded.lookup("CRUZ VERDE CV 1034")).toBe("Cruz Verde (1034)");
-    expect(seeded.lookup("CRUZVERDE CV 1096")).toBe("Cruz Verde (1096)");
-    expect(seeded.lookup("FARM CRUZ VERDE CV 792")).toBe("Cruz Verde (792)");
-    expect(seeded.lookup("C. VERDE LAS COND 1234")).toBe("Cruz Verde (Las Condes 1234)");
-    expect(seeded.lookup("CV 1223")).toBe("Cruz Verde (1223)");
-    expect(seeded.lookup("TOTTUS KENNEDY II")).toBe("Tottus (Kennedy II)");
-    expect(seeded.lookup("DECATHLON CHILE SPA")).toBe("Decathlon");
-    expect(seeded.lookup("OKM CENTRO")).toBe("Oxxo (Centro)");
-    expect(seeded.lookup("OK MARKET APOQUINDO")).toBe("OK Market (Apoquindo)");
-    expect(seeded.lookup("PUNTO COPEC MACUL")).toBe("Punto Copec (Macul)");
-    expect(seeded.lookup("CPS COPEC POE")).toBe("Copec");
-    expect(seeded.lookup("UPA] F123 APOQUINDO")).toBe("Upa! (Apoquindo)");
-    expect(seeded.lookup("DECATHLON MUT")).toBe("Decathlon (MUT)");
-    expect(seeded.lookup("GLOVOXPRODUCC")).toBe("Glovox");
-    expect(seeded.lookup("GLOVO #C1R73BBF")).toBe("Glovo");
-    expect(seeded.lookup("NAME-CHEAP.COM* QODD6H")).toBe("namecheap.com");
+  it("drops a chain's codes, its legal form and a trailing dot from the branch, and keeps a store number", () => {
+    const chain = vendorCatalogFromEntries([seed("branch", "FARMACIA PRUEBA", "Farmacia Prueba"), seed("branch", "FP", "Farmacia Prueba")]);
+    expect(chain.lookup("FP 731")).toBe("Farmacia Prueba (731)");
+    expect(chain.lookup("FARMACIA PRUEBA FP 1034")).toBe("Farmacia Prueba (1034)");
+    expect(chain.lookup("FARMACIA PRUEBA LAS COND 1234")).toBe("Farmacia Prueba (Las Condes 1234)");
+    expect(chain.lookup("FARMACIA PRUEBA KENNEDY II")).toBe("Farmacia Prueba (Kennedy II)");
+    expect(chain.lookup("FARMACIA PRUEBA PUENTE NUEVO.")).toBe("Farmacia Prueba (Puente Nuevo)");
+    expect(chain.lookup("FARMACIA PRUEBA CHILE SPA")).toBe("Farmacia Prueba");
+    expect(chain.lookup("FARMACIA PRUEBA S.A.")).toBe("Farmacia Prueba");
   });
 
   it("spells a branch's places and completes the one a cut branch starts", () => {
@@ -181,16 +136,19 @@ describe("vendor catalog", () => {
     expect(m?.branchChoices).toEqual(expect.arrayContaining(["Lider Express (Very Long Name Las Condes)"]));
   });
 
-  it("stores a picked branch, matched before the seed's branch row", () => {
-    db.prepare(`DELETE FROM vendor_catalog WHERE source = 'choice'`).run();
+  it("stores a picked branch, matched before its chain's branch entry", () => {
+    const cut = "VITEST EXPRESS VERY LONG NAME LAS";
+    const clean = () => db.prepare(`DELETE FROM vendor_catalog WHERE pattern LIKE 'VITEST EXPRESS%'`).run();
+    clean();
     try {
-      expect(() => saveVendorBranchChoice("EXPRESS VERY LONG NAME LAS", "Lider Express (Nowhere)")).toThrow(/not a branch/);
-      saveVendorBranchChoice("EXPRESS VERY LONG NAME LAS", "Lider Express (Very Long Name Las Condes)");
-      const after = loadVendorCatalog().match("EXPRESS VERY LONG NAME LAS");
+      db.prepare(`INSERT INTO vendor_catalog (match_kind, pattern, display, source) VALUES ('branch', 'VITEST EXPRESS', 'Vitest Express', 'user')`).run();
+      expect(() => saveVendorBranchChoice(cut, "Vitest Express (Nowhere)")).toThrow(/not a branch/);
+      saveVendorBranchChoice(cut, "Vitest Express (Very Long Name Las Condes)");
+      const after = loadVendorCatalog().match(cut);
       // The pick names the branch; the category rule stays the brand's.
-      expect(after).toEqual({ display: "Lider Express (Very Long Name Las Condes)", brand: "Lider Express", branchChoices: null });
+      expect(after).toEqual({ display: "Vitest Express (Very Long Name Las Condes)", brand: "Vitest Express", branchChoices: null });
     } finally {
-      db.prepare(`DELETE FROM vendor_catalog WHERE source = 'choice'`).run();
+      clean();
     }
   });
 
