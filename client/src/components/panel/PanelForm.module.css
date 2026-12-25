@@ -23,6 +23,11 @@
   box-sizing: border-box;
 }
 
+/* Some names read inside a sentence too (a mortgage field's): as a label they start in capitals. */
+.field > span:first-child::first-letter {
+  text-transform: uppercase;
+}
+
 /* One height for every control of a row, whatever the browser gives a select, a date field or a
    text field, so the labels over them sit on one line. */
 .field > :is(select, input:not([type="checkbox"], [type="radio"])) {
