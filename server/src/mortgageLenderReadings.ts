@@ -32,7 +32,7 @@ import { requireLoadedCurrency } from "./ingestCurrencies.js";
 import { IngestConflict, IngestRefusal, rolledBack } from "./ingestReceiver.js";
 import { InputError } from "./inputError.js";
 import { recordLenderFields } from "./loanFieldStatements.js";
-import { LoanFillRefused, loanFillStopText, planLoanFill, takeLendersBalances, writeLoanFill } from "./loanFillForward.js";
+import { LoanFillRefused, loanFillStopText, planLoanFill, takeLendersFigures, writeLoanFill } from "./loanFillForward.js";
 import { letLastPrepaymentsWait } from "./loanLedgerPayments.js";
 import { isRefusedCredit, loanAccountIdForLenderOptional, loanHasLenderCredit, loanOfLenderCredit, recordLoanLenderCredit, type LenderCredit } from "./loanLenderCredits.js";
 import { balanceSourceOf } from "./loanPaymentBalanceSource.js";
@@ -194,7 +194,7 @@ function settleKnownLoan(loanId: number, credit: LenderCredit): Attempt {
     placeLastPrepayments(loanId, readings);
     const plan = planLoanFill(loanId, readings);
     writeLoanFill(loanId, plan);
-    if (!plan.stop) takeLendersBalances(loanId, readings);
+    if (!plan.stop) takeLendersFigures(loanId, readings);
     return plan;
   });
   if ("reason" in filled) return sayWhy(credit, filled.reason);
@@ -296,9 +296,9 @@ export function loanFillStop(loanId: number): LoanFillStopDto | null {
   return readings.length === 0 ? null : planLoanFill(loanId, readings).stop;
 }
 
-/** The ledger's balances and whose they are, to tell whether a reading changed any. */
+/** What a reading can change of the payments on file: their balances and whose they are, and the split of their capital. */
 const ledgerFigures = (loanId: number): string =>
-  JSON.stringify(db.prepare(`SELECT movement_id, balance_after_minor, balance_derived, balance_stated_by FROM loan_payments WHERE loan_account_id = ? ORDER BY movement_id`).all(loanId));
+  JSON.stringify(db.prepare(`SELECT movement_id, balance_after_minor, balance_derived, balance_stated_by, principal_minor, extra_principal_minor FROM loan_payments WHERE loan_account_id = ? ORDER BY movement_id`).all(loanId));
 
 /** Whether a prepayment a person typed or confirmed came after the last balance the lender stated. */
 function typedSinceLendersBalance(loanId: number): boolean {

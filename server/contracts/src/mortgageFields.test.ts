@@ -27,7 +27,7 @@ describe("the mortgage field set", () => {
     expect(schema.safeParse({ loan: { payment_type: "mixed" } }).success).toBe(false);
     expect(schema.safeParse({ loan: { payment_type: "fixed", cuota_day: 32 } }).success).toBe(false);
     expect(figuresNeeding("loan.cuota_day", "variable")).toContain("minimum_cuota");
-    expect(figuresNeeding("loan.cuota_day", "fixed")).toEqual(["next_cuota"]);
+    expect(figuresNeeding("loan.cuota_day", "fixed")).toEqual(["next_cuota", "projection"]);
     expect([null, ...LOAN_PAYMENT_TYPES].map((t) => isFieldOfPaymentType("loan.agreed_payment", t))).toEqual([false, false, true]);
     expect(isFieldOfPaymentType("loan.cuota_day", null)).toBe(true);
   });

@@ -78,11 +78,10 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
     const loan = createPropertyByHand({
       name: "Vitest Fill", opened_on: over.opened_on ?? "1995-01-05", appraisal_currency: over.currency ?? "uf", appraisal: 300_000,
       loan: {
-        name: "Vitest Fill Banco", currency: over.currency ?? "uf", payment_currency: over.currency ?? "clp", balance_loan: over.balance ?? LENT, equity_paid_pay: 40_000,
+        name: "Vitest Fill Banco", currency: over.currency ?? "uf", payment_currency: over.currency ?? "clp", balance_loan: over.balance ?? LENT, equity_paid_pay: 40_000, payment_terms: { payment_type: "variable", cuota_day: 11, minimum_extra_cuotas: 3 },
         credit: over.credit ?? null,
       },
     }).loan_account_id ?? 0;
-    setLoanFields(loan, { payment_type: "variable" });
     return loan;
   };
   /** A bank debit of `day` a person confirms as a prepayment, as the loan's page and its route do. `capital`: its simulation says it to the letter. */

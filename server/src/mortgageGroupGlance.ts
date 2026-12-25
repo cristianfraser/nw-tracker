@@ -108,6 +108,7 @@ function buildChart(glances: readonly { accountId: number; glance: MortgageGlanc
 
 function loanDto(accountId: number, name: string, glance: MortgageGlance, unit: TsUnit, asOf: string): MortgageGroupLoanDto {
   const { balance, projection } = glance.mortgage;
+  const monthlyRate = projection?.monthly_rate ?? glance.mortgage.monthly_rate ?? null;
   const next = glance.mortgage.payments.next;
   return {
     account_id: accountId,
@@ -132,7 +133,7 @@ function loanDto(accountId: number, name: string, glance: MortgageGlance, unit: 
               ? { agreed: { loan: next.agreed.loan, value: inUnit(next.agreed.pay, glance.payment_currency, unit, asOf, `account ${accountId} next cuota`) } }
               : {}),
           },
-    annual_rate: projection == null ? null : (1 + projection.monthly_rate) ** 12 - 1,
+    annual_rate: monthlyRate == null ? null : (1 + monthlyRate) ** 12 - 1,
     payoff: projection == null ? null : { date: projection.usual.end_date, cuotas: projection.usual.cuotas },
   };
 }

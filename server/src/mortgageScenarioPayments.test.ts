@@ -93,11 +93,26 @@ describe("mortgage schedule", () => {
   it("counts from the first payment, never the pie, and takes the loan's own day", () => {
     const pie = { cuota: "pie", occurred_on: "2026-11-15" };
     const ledger = [pie, { cuota: "1", occurred_on: "2026-12-20" }, { cuota: "2", occurred_on: "2027-01-19" }];
-    expect(lastLedgerCuotaScheduleMonth(ledger)).toBe("2027-01");
-    expect(nextCuotaOfLedger(ledger, 5)).toEqual({ cuota: 3, due_on: "2027-02-05" });
+    const day = (cuota_day: number, first_cuota_on: string | null = null) => ({ cuota_day, first_cuota_on });
+    expect(lastLedgerCuotaScheduleMonth(ledger, day(5))).toBe("2027-01");
+    expect(nextCuotaOfLedger(ledger, day(5))).toEqual({ cuota: 3, due_on: "2027-02-05" });
     // A day February does not have is its last one.
-    expect(nextCuotaOfLedger(ledger, 31)).toEqual({ cuota: 3, due_on: "2027-02-28" });
-    expect(nextCuotaOfLedger([pie], 5)).toBeNull();
+    expect(nextCuotaOfLedger(ledger, day(31))).toEqual({ cuota: 3, due_on: "2027-02-28" });
+    expect(nextCuotaOfLedger([pie], day(5))).toBeNull();
+    expect(lastLedgerCuotaScheduleMonth(ledger, { cuota_day: null, first_cuota_on: null })).toBeNull();
+  });
+
+  it("counts from the stated day of the first cuota, not from when it was paid", () => {
+    // Cuota 1, due from 11 December, was paid in January.
+    const late = [{ cuota: "pie", occurred_on: "2026-11-15" }, { cuota: "1", occurred_on: "2027-01-05" }, { cuota: "2", occurred_on: "2027-01-20" }];
+    const next = (first_cuota_on: string | null) => nextCuotaOfLedger(late, { cuota_day: 11, first_cuota_on });
+    expect(next(null)).toEqual({ cuota: 3, due_on: "2027-03-11" });
+    // The day its window opens and the day it closes are of the same cuota.
+    for (const day of ["2026-12-11", "2027-01-10"]) expect(next(day)).toEqual({ cuota: 3, due_on: "2027-02-11" });
+    // Stating what the ledger already implies moves nothing.
+    expect(next("2027-01-11")).toEqual(next(null));
+    // The ledger was opened after the first cuota, so it does not have it: it counts from its own first.
+    expect(next("2020-01-11")).toEqual(next(null));
   });
 });
 
@@ -124,7 +139,7 @@ describe("computeMortgageScenarioPaymentUf (French amortization + seguros)", () 
 });
 
 describe("buildDeptoPaymentScenarioRows", () => {
-  const TERMS = { payment_type: "variable" as const, cuota_day: 11, minimum_extra_cuotas: 3, annual_rate: 0.06, term_cuotas: 360 };
+  const TERMS = { payment_type: "variable" as const, cuota_day: 11, first_cuota_on: null, minimum_extra_cuotas: 3, annual_rate: 0.06, term_cuotas: 360 };
   const ledger: DeptoMortgageSheetRow[] = [
     sheetRow({ cuota: "pie", occurred_on: "2026-03-15" }),
     sheetRow({
@@ -267,7 +282,7 @@ describe("buildDeptoPaymentScenarioRows", () => {
   });
 
   it("a fixed payment has no scenario, and its next cuota is the agreed payment until the term or the debt ends", () => {
-    const fixed = { payment_type: "fixed" as const, cuota_day: 11, agreed_payment: 12.5, term_cuotas: 360 };
+    const fixed = { payment_type: "fixed" as const, cuota_day: 11, first_cuota_on: null, agreed_payment: 12.5, term_cuotas: 360 };
     expect(buildDeptoPaymentScenarioRows(ledger, { ...TERMS, ...fixed })).toEqual([]);
     expect(nextAgreedCuota(ledger, fixed)).toMatchObject({ cuota: 3, due_on: "2026-06-11", payment_uf: 12.5, payment_clp: Math.round(12.5 * UF_ON_MAY_11) });
     expect(nextAgreedCuota(ledger, { ...fixed, term_cuotas: 2 })).toBeNull();

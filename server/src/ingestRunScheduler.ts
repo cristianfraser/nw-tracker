@@ -189,7 +189,7 @@ function runRequestExtras(kind: IngestPollKind, now: Date, { manual }: { manual:
     // re-imports while the newest payslip waits for its deposit.
     payslips: payslips && sourceSwitchedOff("buk") ? { ...payslips, fetch: false } : payslips,
     // Either kind reads the mortgage lender's portal while the cycle's quote is missing (from 07:00
-    // on the 11th) or a payment receipt names a cuota the ledger lacks; at most once an hour.
+    // on the loan's cuota day) or a payment receipt names a cuota the ledger lacks; at most once an hour.
     // The mail poll reads the portal only for a receipt it brought in itself (`runMetlifeRead`).
     metlifeRead: kind === "mail" || sourceSwitchedOff("metlife") ? null : decideMetlifeRead({ now, ...metlifeReadInputs(), lastReadRequestedAt: lastMetlifeReadRequestedAt() }),
     liderFetch: pollRequest(lider),
@@ -381,13 +381,14 @@ export function ingestSchedulerTick(now: Date): IngestTickOutcome {
     firstImportWaitLogged = true;
     return { decision: { action: "idle" }, job_id: null };
   }
+  const metlife = metlifeReadInputs();
   const decision = decideIngestRun({
     now,
     lastNightlySlot: laterOf(lastAnsweredSlot("nightly"), lastJobSlot("nightly")),
     lastHourlySlot: laterOf(lastAnsweredSlot("hourly"), lastJobSlot("hourly")),
     lastDailyRunAt: lastNightlyRecordedAt(),
-    // 07:00 on the 11th while the cycle's lender quote is missing: the bank posted the cuota overnight.
-    extraHourlySlot: metlifeQuoteSlotAtOrBefore(now, metlifeReadInputs().latestQuoteDueOn),
+    // 07:00 on the loan's cuota day while the cycle's lender quote is missing: the bank posted the cuota overnight.
+    extraHourlySlot: metlifeQuoteSlotAtOrBefore(now, metlife.quoteDays, metlife.latestQuoteDueOn),
   });
   if (decision.action === "idle") return { decision, job_id: null };
   if (decision.action === "skip") {

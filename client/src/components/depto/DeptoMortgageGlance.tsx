@@ -2,7 +2,7 @@ import { cn } from "../../cn";
 import { useTranslation } from "../../i18n";
 import { PageGridTile } from "../layout/PageGridTile";
 import { loadableClass } from "../ui/Loadable";
-import type { DeptoBalanceBandDto, DeptoProjectionDto } from "../../types";
+import type { DeptoAgreedProjectionDto, DeptoBalanceBandDto, DeptoPayoffPathDto, DeptoProjectionDto } from "../../types";
 import { BalanceChart, ChartBox, ProjectionChart } from "./DeptoCharts";
 import { pct1, signedMoney, toneOf, years1 } from "./deptoFormat";
 import styles from "./Depto.module.css";
@@ -100,6 +100,52 @@ export function DeptoBalanceBand({
   );
 }
 
+/** When a path ends, in how many cuotas and years, and the interest it pays. */
+function PayoffEnd({ payoff, loanCurrency, accent = false }: { payoff: DeptoPayoffPathDto; loanCurrency: string; accent?: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <div className={cn("mono", styles.payoffKey, accent && styles.acc)}>{payoff.end_date}</div>
+      <div className={cn("mono", styles.q)}>
+        {t("accountDetail.depto.cuotasYears", { cuotas: payoff.cuotas, years: years1(payoff.years) })} ·{" "}
+        <span className={styles.neg}>{formatMoney({ value: payoff.interest_loan, currency: loanCurrency })}</span>
+      </div>
+    </>
+  );
+}
+
+/** The payoff of a loan with a fixed payment: the balance so far, the agreed payment and its path to the term's last cuota. */
+export function DeptoAgreedProjection({
+  balance,
+  projection,
+  loanCurrency,
+  payCurrency,
+}: {
+  balance: DeptoBalanceBandDto;
+  projection: DeptoAgreedProjectionDto;
+  loanCurrency: string;
+  payCurrency: string;
+}) {
+  const { t } = useTranslation();
+  const { payoff, payment_loan, payment_pay } = projection;
+  return (
+    <PageGridTile id="depto-projection" className={cn(styles.scope, styles.projection)}>
+      <ChartBox ariaLabel={t("accountDetail.depto.projectionChart")}>
+        {(cw, ch) => <ProjectionChart balance={balance} payoff={payoff} loanCurrency={loanCurrency} w={cw} h={ch} />}
+      </ChartBox>
+      <div className={styles.payoff}>
+        <div>
+          <div className={styles.q}>
+            {t("accountDetail.depto.usualPace", { amount: formatMoney({ value: payment_loan, currency: loanCurrency }) })}
+            {payment_pay != null ? ` · ${formatMoney({ value: payment_pay, currency: payCurrency })}` : null}
+          </div>
+          <PayoffEnd payoff={payoff} loanCurrency={loanCurrency} accent />
+        </div>
+      </div>
+    </PageGridTile>
+  );
+}
+
 /**
  * The payoff projection: the balance so far and the two paths to zero (the usual pace, the
  * minimum), their end dates, cuotas, years and interest, the saving between them, then the term
@@ -125,7 +171,7 @@ export function DeptoProjection({
   return (
     <PageGridTile id="depto-projection" className={cn(styles.scope, styles.projection)}>
       <ChartBox ariaLabel={t("accountDetail.depto.projectionChart")}>
-        {(cw, ch) => <ProjectionChart balance={balance} projection={projection} loanCurrency={loanCurrency} w={cw} h={ch} />}
+        {(cw, ch) => <ProjectionChart balance={balance} payoff={usual} minimum={minimum} loanCurrency={loanCurrency} w={cw} h={ch} />}
       </ChartBox>
       <div className={styles.payoff}>
         <div>
@@ -134,19 +180,11 @@ export function DeptoProjection({
               amount: formatMoney({ value: projection.usual_payment_loan, currency: loanCurrency }),
             })}
           </div>
-          <div className={cn("mono", styles.payoffKey, styles.acc)}>{usual.end_date}</div>
-          <div className={cn("mono", styles.q)}>
-            {t("accountDetail.depto.cuotasYears", { cuotas: usual.cuotas, years: years1(usual.years) })} ·{" "}
-            <span className={styles.neg}>{formatMoney({ value: usual.interest_loan, currency: loanCurrency })}</span>
-          </div>
+          <PayoffEnd payoff={usual} loanCurrency={loanCurrency} accent />
         </div>
         <div>
           <div className={styles.q}>{t("accountDetail.depto.minimum")}</div>
-          <div className={cn("mono", styles.payoffKey)}>{minimum.end_date}</div>
-          <div className={cn("mono", styles.q)}>
-            {t("accountDetail.depto.cuotasYears", { cuotas: minimum.cuotas, years: years1(minimum.years) })} ·{" "}
-            <span className={styles.neg}>{formatMoney({ value: minimum.interest_loan, currency: loanCurrency })}</span>
-          </div>
+          <PayoffEnd payoff={minimum} loanCurrency={loanCurrency} />
         </div>
         <div>
           <div className={styles.q}>{t("accountDetail.depto.saving")}</div>

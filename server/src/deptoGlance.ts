@@ -22,18 +22,21 @@
  * - **Usual pace** (mortgage): the median amortization (scheduled + extra, loan currency) of the
  *   last five regular cuotas — an odd count, so it is a cuota actually paid — and the usual
  *   payment along it (`mortgageUsualPace.ts`, shared with «Upcoming»).
- * - **Projection** (mortgage): from today's balance at the monthly rate the last regular cuota
- *   paid (its interest ÷ the balance before it), one cuota a month from the next one. The usual
- *   path amortizes the usual pace each cuota; the minimum path pays the annuity that ends at the
- *   loan's full term (the minimum cuota's, `loanTerms.ts`), recomputed each
- *   cuota. Interest totals leave insurance out. Null while nobody stated the loan's rate or term.
+ * - **Projection** (mortgage): from today's balance at the loan's stated rate, the one the minimum's
+ *   formula uses, both paths alike so their saving compares, one cuota a month from the next one. The usual
+ *   path amortizes the usual pace each cuota; the minimum path pays the minimum's annuity over the
+ *   cuotas it is spread over (`minimumCuotasLeft`, past the term by the loan's extra cuotas).
+ *   Interest totals leave insurance out. Null while nobody stated what the minimum needs.
  * - **Fixed payment:** the list shows the agreed payment alone. A cuota is principal, interest and
- *   insurance (what is stored as extra is principal of the agreed payment), it has no minimum, and
- *   there is no projection. While nobody stated the payment type there is no next cuota either.
+ *   insurance (what is stored as extra is principal of the agreed payment), and it has no minimum.
+ *   Its projection (`agreed_projection`) is one path: today's balance paid off at the stated rate by
+ *   the last cuota of the stated term. The agreed payment is shown beside it and not checked against
+ *   it. While nobody stated the payment type there is no next cuota either.
  */
 import type {
   AccountMortgageLedgerResponse,
   DashboardAccountRow,
+  DeptoAgreedProjectionDto,
   DeptoBalanceBandDto,
   DeptoBalancePointDto,
   DeptoCostBandDto,
@@ -83,7 +86,9 @@ import {
 import { computeMortgagePrepaymentComparison, type MortgagePrepaymentComparison } from "./mortgagePrepaymentComparison.js";
 import { mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
-import { loanPaymentType, loanTerms, type LoanTerms } from "./loanTerms.js";
+import { loanTerms, type LoanTerms } from "./loanTerms.js";
+import { loanMonthlyRate } from "./mortgageLoanRate.js";
+import { annuityPayment, minimumCuotasLeft } from "./mortgageScenarioPayments.js";
 import { mortgageCuotaDueOn } from "./mortgageCuotaDay.js";
 import { mortgageUsualPace, usualPacePaymentsLoan } from "./mortgageUsualPace.js";
 import { convertFlow, type TsUnit } from "./rates.js";
@@ -535,7 +540,8 @@ function buildMortgage(
   if (pieRows.length !== 1) throw new Error(`depto glance: the ledger has ${pieRows.length} pie rows`);
   const pie = pieRows[0]!;
   const nextScenario = (mortgageLedger.payment_scenarios ?? []).find((s) => s.is_next_payment) ?? null;
-  const fixed = loanPaymentType(accountId) === "fixed";
+  const terms = loanTerms(accountId);
+  const fixed = terms.payment_type === "fixed";
 
   // The prepaid-vs-invested block is not built here: it reads a benchmark series, and a stale one
   // must fail only its column (`GET /api/accounts/:id/depto-prepayments`), never the whole page.
@@ -557,7 +563,13 @@ function buildMortgage(
   return {
     payments,
     balance,
-    projection: nextScenario == null ? null : deptoProjection({ ledger, next: nextScenario, terms: loanTerms(accountId), unit, asOf }),
+    projection: nextScenario == null ? null : deptoProjection({ ledger, next: nextScenario, terms, unit, asOf }),
+    ...(fixed
+      ? {
+          agreed_projection: deptoAgreedProjection({ next: mortgageLedger.agreed_next ?? null, balance: balance.left_loan, terms, asOf }),
+          monthly_rate: loanMonthlyRate(ledger),
+        }
+      : {}),
   };
 }
 
@@ -842,8 +854,7 @@ export function projectPayoff(args: {
     if ("pace" in mode) a = Math.min(mode.pace, bal);
     else {
       const k = mode.annuityCuotas - n;
-      const pmt = r === 0 ? bal / k : (bal * r) / (1 - (1 + r) ** -k);
-      a = Math.min(pmt - i, bal);
+      a = Math.min(annuityPayment(bal, r, k) - i, bal);
       if (k === 1) a = bal;
     }
     if (n > 0) date = mortgageCuotaDueOn(addCalendarMonths(date.slice(0, 7), 1), args.cuotaDay);
@@ -863,36 +874,55 @@ export function projectPayoff(args: {
   };
 }
 
+/**
+ * A fixed payment's timeline: the agreed payment on each cuota day, and what is owed after each one until
+ * the term's last. Null with no next cuota, or while nobody stated the rate or the term.
+ */
+export function deptoAgreedProjection(args: {
+  next: AccountMortgageLedgerResponse["agreed_next"];
+  balance: number;
+  terms: Pick<LoanTerms, "annual_rate" | "term_cuotas" | "cuota_day">;
+  asOf: string;
+}): DeptoAgreedProjectionDto | null {
+  const { next, balance, asOf } = args;
+  const { annual_rate: annualRate, term_cuotas: termCuotas, cuota_day: cuotaDay } = args.terms;
+  if (next == null || annualRate == null || termCuotas == null || cuotaDay == null) return null;
+  const cuota = numericCuota(next.cuota);
+  if (cuota == null) throw new Error(`depto glance: cuota '${next.cuota}' is not a number`);
+  const annuityCuotas = termCuotas - cuota + 1;
+  return {
+    payment_loan: next.payment_loan,
+    payment_pay: next.payment_pay,
+    payoff: projectPayoff({ balance, monthlyRate: annualRate / 12, firstDate: next.occurred_on, cuotaDay, asOf, mode: { annuityCuotas } }),
+  };
+}
+
 /** The payoff projection, its three blocks and the term strip with the usual pace in it. */
 export function deptoProjection(args: {
   /** The whole ledger, pie first: the row before a loan's first cuota is the pie's. */
   ledger: readonly DeptoMortgageSheetRow[];
   next: NonNullable<AccountMortgageLedgerResponse["payment_scenarios"]>[number];
-  /** The loan's own: with no rate or no term there is no minimum to project. */
-  terms: Pick<LoanTerms, "annual_rate" | "term_cuotas" | "cuota_day">;
+  /** The loan's own: with no rate, term or extra cuotas there is no minimum to project. */
+  terms: Pick<LoanTerms, "annual_rate" | "term_cuotas" | "cuota_day" | "minimum_extra_cuotas">;
   unit: TsUnit;
   asOf: string;
 }): DeptoProjectionDto | null {
   const { ledger, next, unit, asOf } = args;
   const termCuotas = args.terms.term_cuotas;
   const cuotaDay = args.terms.cuota_day;
-  if (args.terms.annual_rate == null || termCuotas == null || cuotaDay == null) return null;
+  const extraCuotas = args.terms.minimum_extra_cuotas;
+  if (args.terms.annual_rate == null || termCuotas == null || cuotaDay == null || extraCuotas == null) return null;
   const usualPace = mortgageUsualPace(ledger);
   if (usualPace == null) return null;
   const { pace_loan: pace, monthly_rate: rate, balance_loan: balance, last_cuota: lastCuota } = usualPace;
   const lastNumber = numericCuota(lastCuota.cuota);
   if (lastNumber == null) throw new Error(`depto glance: cuota '${lastCuota.cuota}' is not a number`);
-  // Past the last cuota of the stated term there is no minimum either.
-  if (termCuotas <= lastNumber) return null;
-  const usual = projectPayoff({ balance, monthlyRate: rate, firstDate: next.occurred_on, cuotaDay, asOf, mode: { pace } });
-  const minimum = projectPayoff({
-    balance,
-    monthlyRate: rate,
-    firstDate: next.occurred_on,
-    cuotaDay,
-    asOf,
-    mode: { annuityCuotas: termCuotas - lastNumber },
-  });
+  // Past the last cuota it is spread over there is no minimum either.
+  const annuityCuotas = minimumCuotasLeft(termCuotas, lastNumber + 1, extraCuotas);
+  if (annuityCuotas <= 0) return null;
+  const statedRate = args.terms.annual_rate / 12;
+  const usual = projectPayoff({ balance, monthlyRate: statedRate, firstDate: next.occurred_on, cuotaDay, asOf, mode: { pace } });
+  const minimum = projectPayoff({ balance, monthlyRate: statedRate, firstDate: next.occurred_on, cuotaDay, asOf, mode: { annuityCuotas } });
   const savingLoan = minimum.interest_loan - usual.interest_loan;
   const loanCurrency = lastCuota.loan_currency;
 

@@ -538,6 +538,10 @@
   border-left: 0;
 }
 
+.payoff > div:only-child {
+  grid-column: 1 / -1;
+}
+
 .payoffKey {
   font-size: var(--font-size-100);
   font-weight: 600;

@@ -1129,6 +1129,7 @@
       "paymentCurrency": "Pagos cobrados en",
       "create": "Agregar propiedad",
       "numberRequired": "Ingresa un número mayor que cero en «{{field}}».",
+      "paymentTypeRequired": "Elige el tipo de dividendo.",
       "created": "Propiedad agregada.",
       "openProperty": "Abrir la propiedad",
       "openLoan": "Abrir el crédito"

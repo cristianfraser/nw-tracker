@@ -21,6 +21,8 @@ export type LoanTerms = {
   annual_rate: number | null;
   /** The number of cuotas the loan was granted for. */
   term_cuotas: number | null;
+  /** The day the first cuota that paid something was due: where the schedule counts from (`mortgageScenarioPayments.ts`). */
+  first_cuota_on: string | null;
   /** A cuota's life insurance ÷ the balance before it, both in the payments' currency. */
   life_insurance_factor: number | null;
 };
@@ -33,12 +35,19 @@ export const NO_LOAN_TERMS: LoanTerms = {
   agreed_payment: null,
   annual_rate: null,
   term_cuotas: null,
+  first_cuota_on: null,
   life_insurance_factor: null,
 };
 
 function numberOf(loanAccountId: number, field: StatedLoanField): number | null {
   const value = loanFieldValue(loanAccountId, field)?.value ?? null;
   if (value != null && typeof value !== "number") throw new Error(`loan ${loanAccountId}: ${field} is not a number`);
+  return value;
+}
+
+function dayOf(loanAccountId: number, field: StatedLoanField): string | null {
+  const value = loanFieldValue(loanAccountId, field)?.value ?? null;
+  if (value != null && typeof value !== "string") throw new Error(`loan ${loanAccountId}: ${field} is not a day`);
   return value;
 }
 
@@ -60,6 +69,7 @@ export function loanTerms(loanAccountId: number | null): LoanTerms {
     agreed_payment: numberOf(loanAccountId, "loan.agreed_payment"),
     annual_rate: numberOf(loanAccountId, "loan.annual_rate"),
     term_cuotas: numberOf(loanAccountId, "loan.term_cuotas"),
+    first_cuota_on: dayOf(loanAccountId, "loan.first_cuota_on"),
     life_insurance_factor: numberOf(loanAccountId, "loan.life_insurance_factor"),
   };
 }

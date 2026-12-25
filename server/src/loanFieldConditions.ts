@@ -3,18 +3,23 @@
  * another. The lender's is the one read and the person's is kept, so the person says which is right:
  * by typing the lender's, or taking theirs back. It is raised once the lender has said it on two
  * days (`differenceStreak.ts`) and ends when they agree.
+ *
+ * `mortgage-cuota-day-missing:<loan>`: the portal of the loan's lender is read from the cuota's day on, and
+ * nobody stated it, so it is not read. It ends when the day is stated or the source is switched off.
  */
 import { MORTGAGE_FIELDS } from "nw-tracker-contracts";
 import { accountProfile } from "./accountProfile.js";
 import { propertyLoanPairsWithLoan } from "./accountRoles.js";
-import { openAppMessageKeys, resolveAppMessages } from "./appMessages.js";
+import { openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { db } from "./db.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { settleStoredStreak } from "./differenceStreak.js";
 import { currencySmallestCoin } from "./displayUnits.js";
 import { fieldStatementsOfLoan, isPersonsStatement, type FieldStatement, type StatedLoanField } from "./loanFieldStatements.js";
+import { metlifeLoanWithoutCuotaDay } from "./mortgageLenderQuotes.js";
 
 const KEY_PREFIX = "mortgage-field-differs:";
+const NO_CUOTA_DAY_PREFIX = "mortgage-cuota-day-missing:";
 
 export function loanFieldConditionKey(loanAccountId: number, field: StatedLoanField): string {
   return `${KEY_PREFIX}${loanAccountId}:${field}`;
@@ -66,4 +71,15 @@ export function settleLoanFieldConditions(): void {
     }
   }
   for (const key of openAppMessageKeys(KEY_PREFIX)) if (!judged.has(key)) resolveAppMessages(key);
+
+  const unread = metlifeLoanWithoutCuotaDay();
+  if (unread != null) {
+    raiseConditionOnce(
+      `${NO_CUOTA_DAY_PREFIX}${unread}`,
+      `Mortgage data missing: ${accountProfile(unread).name}`,
+      `Nobody stated ${MORTGAGE_FIELDS["loan.cuota_day"].label}, which says when the lender posts the next cuota, so its portal is not read on a schedule. ` +
+        `Type it under the loan's data on its page.`
+    );
+  }
+  for (const key of openAppMessageKeys(NO_CUOTA_DAY_PREFIX)) if (key !== `${NO_CUOTA_DAY_PREFIX}${unread}`) resolveAppMessages(key);
 }
