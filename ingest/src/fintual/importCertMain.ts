@@ -63,6 +63,10 @@ async function main(): Promise<number> {
     console.log(`\n${apply ? "Added" : "Would add"} ${res.missing.length} missing certificado row(s):`);
     for (const m of res.missing) console.log(`  ${m.date}  ${short(m.account)}  ${m.amount_clp}`);
   }
+  if (res.held?.length) {
+    console.log(`\n${res.held.length} certificado row(s) not added: their pesos and cuotas stand on an account a mail created under a goal's name — «Needs attention» asks whose name it is:`);
+    for (const h of res.held) console.log(`  ${h.date}  ${short(h.account)}  ${h.amount_clp}  [account ${h.on_account_id}]`);
+  }
   if (res.db_only.length > 0) {
     console.log(`\n${res.db_only.length} DB flow(s) the certificado does not cover (manual entries / older certs — left untouched):`);
     for (const d of res.db_only) console.log(`  ${d.date}  ${short(d.account)}  ${d.amount_clp}  [${d.kind}]`);

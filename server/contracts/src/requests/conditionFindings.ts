@@ -63,7 +63,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "fintual-login", tier: "none", reason: "only the person can correct a refused password; the message says how" },
   { prefix: "fintual-goal-shares:", tier: "rules" },
   { prefix: "fintual-goal-nav:", tier: "rules" },
-  { prefix: "fintual-goal-name:", tier: "none", reason: "two goals share a name: only the person can say which one a mail means, and the message says how" },
+  { prefix: "fintual-goal-name:", tier: "none", reason: "a name two goals carry, or that may be another name of a tracked one: only the person can say which goal it is, and the message says how" },
   { prefix: "unemployment-fund:", tier: "rules" },
   { prefix: "unemployment-fund-month:", tier: "rules" },
   { prefix: "unemployment-fund-statements-waiting", tier: "none", reason: "only the person can sign in to the AFC or bring its certificate: the message says how" },

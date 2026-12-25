@@ -8,6 +8,15 @@ export type FintualPlannedMovement = {
    * of a withdrawal e-mail that found its bank leg, the debit of a deposit checking already lists.
    */
   promote_movement_id?: number;
+  /**
+   * `promote_movement_id` is a goal's own single-leg row, not a checking line: the certificado booked the
+   * goal's end first, and the mail says the other end is the peso balance.
+   */
+  promote_goal_row?: boolean;
+  /** The arrival mail whose pesos an investment from the balance spent. */
+  funded_by?: string;
+  /** `duplicate_of` is a single-leg row of the goal: nothing on file says where its pesos came from. */
+  duplicate_is_single_leg?: boolean;
   /** A withdrawal the bank received as several credits of one day: each becomes a transfer with its share of the cuotas. */
   promote_split?: { movement_id: number; units: string | null }[];
   /**
@@ -44,6 +53,8 @@ export type FintualPlannedMovement = {
   flow_kind: string | null;
   note: string;
   duplicate_of: number | null;
+  /** The rows on file that add up to it, when it is stored in parts (`duplicate_of` is the first). */
+  duplicate_parts?: number[];
   requires_manual: string | null;
   /** The typed refusal of a row left for later (`BrokerNotificationPlanRow.code`). */
   code?: BrokerPlanRefusalCode;
@@ -54,8 +65,8 @@ export type FintualPlannedMovement = {
   checking_line?: { account_ids: readonly number[]; occurred_on: string; window_end: string; if_none: "as_planned" | "goal_alone" | "drop" };
   /** A goal's part of a deposit split over several: from the peso balance when the deposit's own row is booked, else on the goal alone. */
   split_deposit?: boolean;
-  /** The goal a `goal_name_ambiguous` row could not place, when the mail names several. */
-  ambiguous_goal?: string;
+  /** The goal a `goal_name_ambiguous` or `goal_name_unconfirmed` row could not place, when the mail names several. */
+  refused_goal?: string;
   /** A buy or sale whose fund name `FUND_NAME_TICKERS` does not know: the feeder looks it up. */
   unknown_fund?: { name: string; price: number | null } | null;
 };

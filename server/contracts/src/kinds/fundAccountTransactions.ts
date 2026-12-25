@@ -54,6 +54,11 @@ export type FundAccountTransactionsApplyDetails = {
   matched: number;
   /** Transactions no flow covers — added when applied. `account` is the fund account's import key. */
   missing: { account: string; date: string; amount_clp: number }[];
+  /**
+   * Transactions whose pesos and units stand on an account known only by a name (`on_account_id`): the
+   * same goal under a name nobody has confirmed. Never added; a condition asks whose name it is.
+   */
+  held?: { account: string; date: string; amount_clp: number; on_account_id: number }[];
   /** Flows on the fund accounts no transaction covers (manual entries, older certificates) — never changed. */
   db_only: { account: string; date: string; amount_clp: number; kind: string }[];
   /** Unit values recorded from the certificate. */

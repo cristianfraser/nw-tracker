@@ -4,6 +4,7 @@ import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 import { db } from "./db.js";
 import { movementNotHistoryGapSql } from "./bankHistoryGaps.js";
 import { fintualGoalAccountsNamed } from "./fintualNamedGoals.js";
+import { groupsThatFit } from "./matching/groupsThatFit.js";
 import { promoteSingleLegToTransfer } from "./movementWrites.js";
 import { chileCalendarAddDays } from "./chileDate.js";
 import { normalizeAccountNumber } from "nw-tracker-contracts";
@@ -109,9 +110,6 @@ export function findUnpairedBankCredit(
   return rows[0]!;
 }
 
-/** More unpaired credits than this on one day are not one retiro's parts to search. */
-const SPLIT_CREDITS_MAX = 12;
-
 export type SplitCredit = CheckingCreditMatch & { amount: number };
 
 /**
@@ -135,11 +133,7 @@ export function findSplitBankCredits(accountId: number, amountClp: number, paidO
   const groups: SplitCredit[][] = [];
   for (const day of new Set(rows.map((r) => r.occurred_on))) {
     const credits = rows.filter((r) => r.occurred_on === day && Math.round(r.amount) < wanted);
-    if (credits.length > SPLIT_CREDITS_MAX) continue;
-    for (let mask = 1; mask < 1 << credits.length; mask++) {
-      const group = credits.filter((_, i) => (mask >> i) & 1);
-      if (group.length > 1 && group.reduce((sum, c) => sum + Math.round(c.amount), 0) === wanted) groups.push(group);
-    }
+    groups.push(...groupsThatFit(credits, (group) => group.reduce((sum, c) => sum + Math.round(c.amount), 0) === wanted));
   }
   if (groups.length > 1) return "ambiguous";
   return groups[0] ?? null;

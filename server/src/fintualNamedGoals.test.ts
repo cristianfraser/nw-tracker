@@ -127,7 +127,7 @@ describe("a Fintual goal a mail names before anything else knows it", () => {
       declareFintualGoal({ goalId: GOAL_ID, name: GOAL, fundName: "Vitest Fund", publicSerie: 990511, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false });
       db.prepare(`UPDATE accounts SET name = 'Vitest other title' WHERE import_key = ?`).run(`import:fintual|goal=${GOAL_ID}`);
       const details = send([story()[1]!, story()[2]!]);
-      expect(details.planned.map((r) => [r.state, r.code])).toEqual([["manual", "undeclared_account"], ["manual", "undeclared_account"]]);
+      expect(details.planned.map((r) => [r.state, r.code])).toEqual([["manual", "goal_name_unconfirmed"], ["manual", "goal_name_unconfirmed"]]);
       expect(details.written).toBe(0);
       expect(db.prepare(`SELECT COUNT(*) AS n FROM accounts WHERE import_key LIKE 'import:fintual|goal-name=%'`).get()).toEqual({ n: 0 });
     });

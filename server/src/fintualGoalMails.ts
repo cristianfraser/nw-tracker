@@ -34,8 +34,7 @@ import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { DEPOSIT_FLOW_KIND_STATE } from "./depositFlowKind.js";
 import type { FintualPlannedMovement } from "./fintualPlannedMovement.js";
-import { goalIdsByInvestmentName } from "./fintualCertV2.js";
-import { fintualGoalAccountIds, fintualGoalAccountsNamed, fintualGoalNameKey, isFintualGoalKnownByNameOnly } from "./fintualNamedGoals.js";
+import { fintualGoalAccountIds, fintualGoalAccountsNamed, fintualGoalNameCommand, fintualGoalNameKey, fintualGoalsNameMayMean, isFintualGoalKnownByNameOnly } from "./fintualNamedGoals.js";
 import { claimLedgerRows, type LedgerCandidate } from "./matching/ledgerClaims.js";
 import { minorAmountSql } from "./moneySql.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
@@ -53,24 +52,27 @@ const BALANCE_WAIT_DAYS = 10;
 /** How far apart two announcements of one deposit are dated (the question and its answer). */
 const SAME_ANNOUNCEMENT_DAYS = 1;
 /** Cuotas are printed to four decimals. */
-const UNITS_TOLERANCE = 0.00005;
+export const FINTUAL_UNITS_TOLERANCE = 0.00005;
 
 export type MailGoal = { account_id: number | null } | { requires_manual: string; code: BrokerPlanRefusalCode };
 
 /**
  * The account a mail's goal name means: the one that carries it, or null when the mail is to create
- * it. Refused when two carry it, and when a tracked goal goes by this name in the certificado while
- * its account is called otherwise: a second account would split that goal's ledger.
+ * it. Refused when two carry it, and when it may be another name of a tracked goal, until the person
+ * says whose it is: a second account would split that goal's ledger.
  */
 export function goalOfMail(name: string): MailGoal {
   const named = fintualGoalAccountsNamed(name);
   if (named.length > 1) {
     return { code: "goal_name_ambiguous", requires_manual: `${named.length} Fintual goal accounts are named "${name}" — the mail does not say which one it means` };
   }
-  if (named.length === 0 && goalIdsByInvestmentName(name).length > 0) {
+  const mayMean = named.length === 0 ? fintualGoalsNameMayMean(name) : [];
+  if (mayMean.length > 0) {
     return {
-      code: "undeclared_account",
-      requires_manual: `no Fintual goal account is named "${name}", but the certificado files that name on a tracked goal — link it in /panel/mirror-pairs`,
+      code: "goal_name_unconfirmed",
+      requires_manual:
+        `"${name}" may be another name of ${mayMean.map((g) => `goal ${g.goalId} "${g.name}"`).join(" or of ")} — ` +
+        `say so once: ${fintualGoalNameCommand(name)} --goal=<id> --apply (--own for a goal of its own)`,
     };
   }
   return { account_id: named[0] ?? null };
@@ -162,7 +164,7 @@ function goalRowsOnFile(side: "in" | "out", amount: number, day: string, account
 function goalCandidates(side: "in" | "out", amount: number, units: string | null, day: string, goalAccountId: number | null): LedgerCandidate[] {
   return goalRowsOnFile(side, amount, day, fintualGoalAccountIds())
     .filter(({ row, account_id }) =>
-      account_id === goalAccountId || (units != null && row.units_delta != null && Math.abs(Math.abs(Number(row.units_delta)) - Number(units)) < UNITS_TOLERANCE)
+      account_id === goalAccountId || (units != null && row.units_delta != null && Math.abs(Math.abs(Number(row.units_delta)) - Number(units)) < FINTUAL_UNITS_TOLERANCE)
     )
     .map(({ row }) => ({ id: row.id, distance: Math.abs(daysBetweenIso(day, row.occurred_on)) }));
 }
@@ -192,7 +194,7 @@ type GoalLeg = { row: FintualPlannedMovement; side: "in" | "out"; units: string 
 /** Puts the goal on the row: its account, or the name it is created by. */
 function withGoal(row: FintualPlannedMovement, side: "in" | "out", name: string, apvRegime: "a" | "b" | null, units: string | null): GoalLeg {
   const goal = goalOfMail(name);
-  if ("requires_manual" in goal) return { row: { ...row, ...goal, ambiguous_goal: name }, side, units, goal_account_id: null };
+  if ("requires_manual" in goal) return { row: { ...row, ...goal, refused_goal: name }, side, units, goal_account_id: null };
   const leg = side === "in" ? "to" : "from";
   return {
     row: {
@@ -292,8 +294,10 @@ export function planFintualGoalMails(events: readonly BrokerNotification[], take
     if (split) funding.push(fundingRow(n, told.reduce((min, t) => (t.day < min ? t.day : min), day), n.amount!, day));
     if (fromBalance) {
       const arrival = arrivals.find((a) => !a.used && samePesos(a.n.amount!, n.amount!) && within(a.day, day, BALANCE_WAIT_DAYS));
-      if (arrival) arrival.used = true;
-      else unfunded.push(inv);
+      if (arrival) {
+        arrival.used = true;
+        for (const leg of own) leg.row = { ...leg.row, funded_by: arrival.n.message_id };
+      } else unfunded.push(inv);
     }
   }
 
@@ -349,11 +353,12 @@ export function planFintualGoalMails(events: readonly BrokerNotification[], take
     ],
     taken
   );
+  const isSingleLeg = db.prepare(`SELECT 1 FROM movements WHERE id = ? AND account_id IS NOT NULL`);
   const settled = legs.map((l, i): FintualPlannedMovement => {
     // A line the mail was matched to on an earlier run is its movement, wherever the bank dated it.
     const onFile = (l.side === "in" ? inflows : outflows)[i] ?? (l.row.checking_line ? claimedMovementId(l.row.source.message_id) : null);
     if (l.row.requires_manual != null) return l.row;
-    if (onFile != null) return { ...l.row, duplicate_of: onFile };
+    if (onFile != null) return { ...l.row, duplicate_of: onFile, ...(isSingleLeg.get(onFile) !== undefined ? { duplicate_is_single_leg: true } : {}) };
     if (declaredHistoryRunsThrough(l.goal_account_id, l.row.occurred_on)) return { ...l.row, requires_manual: HISTORY_MISMATCH };
     return l.row;
   });

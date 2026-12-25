@@ -17,7 +17,7 @@
  * e-mail-dated row and a certificado-dated one for the same event recognise each other.
  */
 import type { FintualPlannedMovement } from "./fintualPlannedMovement.js";
-import { goalOfMail, isFintualGoalMail, onGoalAlone, planFintualGoalMails } from "./fintualGoalMails.js";
+import { FINTUAL_UNITS_TOLERANCE, goalOfMail, isFintualGoalMail, onGoalAlone, planFintualGoalMails } from "./fintualGoalMails.js";
 import { ensureFintualNamedGoalAccount } from "./fintualNamedGoals.js";
 import { bankDocumentsCover } from "./bankDataCoverage.js";
 import { minorAmountSql } from "./moneySql.js";
@@ -26,7 +26,7 @@ import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts";
 import { accountIdForEquityTicker, accountsWithEquityTicker, accountsWithEquityTickerAtBroker } from "./accountEquityTicker.js";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { db } from "./db.js";
-import { insertMovement } from "./movementWrites.js";
+import { insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
 import {
   accountOrNull,
@@ -49,7 +49,8 @@ import {
 import type { BrokerNotification } from "nw-tracker-contracts";
 import { brokerNotificationIsBookable, notificationChileYmd } from "./brokerNotifications.js";
 import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
-import { depositLinesAmbiguousReason, matchDepositCheckingLines, promoteCheckingLineToDeposit } from "./brokerDepositCheckingLines.js";
+import { matchConversionsOnFile, matchDepositsOnFile, matchPartsOnFile, onFileAmbiguousReason, type OnFileVerdict } from "./brokerMoneyOnFile.js";
+import { depositLinesAmbiguousReason, matchDepositCheckingLines, promoteCheckingLineToDeposit, type DepositMailQuery } from "./brokerDepositCheckingLines.js";
 import { syntheticRetiroMovementIdForMessageId } from "./fintualSyntheticRetiros.js";
 import { brokerSymbolForFundName, NEW_STOCK_BUCKET_SLUG, newStockBucketSlug } from "./brokerInstruments.js";
 
@@ -139,6 +140,26 @@ function positionToCreate(ticker: string): { create_account: { ticker: string; b
     return { requires_manual: `ticker ${ticker} is not registered in market_symbols — run \`npm run register:market-symbols -w nw-tracker-server\`` };
   }
   return { create_account: { ticker, bucket_slug: bucket, leg: "from" } };
+}
+
+/** The row that already took a retiro's pesos and cuotas out of the goal, wherever it put them (null: a single-leg row, which does not say). */
+function retiroSaleOnFile(goalAccountId: number, amount: number, units: string | null, day: string): { id: number; occurred_on: string; to_account_id: number | null } | null {
+  if (units == null) return null;
+  const rows = db
+    .prepare(
+      `SELECT id, occurred_on, to_account_id FROM movements
+       WHERE (from_account_id = ? OR (account_id = ? AND amount_minor < 0)) AND currency = 'clp' AND ROUND(ABS(${minorAmountSql("amount_minor", "currency")})) = ROUND(?)
+         AND ABS(ABS(units_delta) - ?) < ? AND occurred_on BETWEEN ? AND ?
+       ORDER BY ABS(julianday(occurred_on) - julianday(?)), id`
+    )
+    .all(goalAccountId, goalAccountId, amount, Number(units), FINTUAL_UNITS_TOLERANCE, addDaysIso(day, -EMAIL_MATCH_WINDOW_DAYS), addDaysIso(day, EMAIL_MATCH_WINDOW_DAYS), day) as { id: number; occurred_on: string; to_account_id: number | null }[];
+  return rows[0] ?? null;
+}
+
+/** Whether the peso balance sent these pesos on to the bank account, in one transfer or in several of one day. */
+function balanceSentOn(balanceAccountId: number, bankAccountId: number, amount: number, day: string): boolean {
+  const whole = findNearbyTransfers.all(balanceAccountId, bankAccountId, "clp", day, addDaysIso(day, EMAIL_MATCH_WINDOW_DAYS)) as { amount: number }[];
+  return whole.some((r) => Math.round(r.amount) === Math.round(amount)) || findSplitBankCredits(bankAccountId, amount, day, balanceAccountId) != null;
 }
 
 /** The day a promoted credit takes: the mail's payment day when the bank's date is its posting, else the credit's own. */
@@ -316,19 +337,22 @@ export function planFintualEmailMovement(
               "the e-mail body does not name a single cuota count — enter the retiro by hand with its cuotas",
           };
         }
-        return {
-          ...base,
-          ...goalLeg,
-          from_account_id: goalAccountId,
-          to_account_id: fintualClpBalanceAccountId(),
-          units_delta: event.units,
-        };
+        const sale = goalAccountId == null ? null : retiroSaleOnFile(goalAccountId, base.amount, event.units, base.occurred_on);
+        const toBalance = { ...base, ...goalLeg, from_account_id: goalAccountId, to_account_id: fintualClpBalanceAccountId(), units_delta: event.units };
+        if (sale == null) return toBalance;
+        // The certificado booked the goal's end alone: the mail says where the pesos went.
+        if (sale.to_account_id == null) return { ...toBalance, occurred_on: sale.occurred_on, promote_movement_id: sale.id, promote_goal_row: true };
+        return { ...toBalance, duplicate_of: sale.id };
       }
       // This exact mail already produced a synthesized transfer: the strongest possible
       // duplicate evidence, and checked first because `fintual_synthetic_retiro_transfers`
       // is UNIQUE on message_id — reaching the insert again would abort the whole batch.
       const synthesized = syntheticRetiroMovementIdForMessageId(event.message_id);
       if (synthesized != null) return { ...base, duplicate_of: synthesized };
+      // The goal's pesos and cuotas left it on file already: into any account but the peso balance, that is this retiro.
+      const sold = goalAccountId == null ? null : retiroSaleOnFile(goalAccountId, base.amount, event.units, base.occurred_on);
+      const balance = accountOrNull(() => fintualClpBalanceAccountId());
+      if (sold != null && (sold.to_account_id == null || sold.to_account_id !== balance)) return { ...base, duplicate_of: sold.id };
       // Where the pesos landed: the account number a «Pagamos tu retiro» mail prints (the corriente
       // or the cuenta vista have numbers of their own). A «Devolvimos tu saldo» that prints none went
       // to the corriente.
@@ -357,6 +381,12 @@ export function planFintualEmailMovement(
       if (already) return { ...base, duplicate_of: already.id };
       const alreadySplit = findSplitBankCredits(bankAccountId, base.amount, base.occurred_on, goalAccountId ?? undefined);
       if (goalAccountId != null && Array.isArray(alreadySplit)) return { ...base, duplicate_of: alreadySplit[0]!.id };
+
+      // Sold into the peso balance on file: this retiro too, when those pesos went on to the bank.
+      if (sold != null && balance != null) {
+        if (balanceSentOn(balance, bankAccountId, base.amount, base.occurred_on)) return { ...base, duplicate_of: sold.id };
+        return { ...base, requires_manual: `the cuotas left the goal for the peso balance on file (movement ${sold.id}), and nothing on file takes those pesos on to the bank — enter that transfer by hand` };
+      }
 
       // A retiro sells cuotas, and the goal's value is cuotas × px — promoting the transfer
       // without the cuota count would keep the goal's cuota ledger (and value) unchanged
@@ -492,6 +522,94 @@ export function markFintualDuplicates(
   });
 }
 
+const isOpen = (p: FintualPlannedMovement): boolean => p.duplicate_of == null && p.requires_manual == null;
+const stoodFor = (rows: readonly FintualPlannedMovement[]): Set<number> =>
+  new Set(rows.flatMap((p) => (p.duplicate_of == null ? [] : (p.duplicate_parts ?? [p.duplicate_of]))));
+
+/** The row as what the ledger holds of its money makes it: that row's duplicate, or a person's. */
+function withOnFile(p: FintualPlannedMovement, verdict: OnFileVerdict | null | undefined): FintualPlannedMovement {
+  if (verdict == null) return p;
+  if ("ambiguous" in verdict) return { ...p, requires_manual: onFileAmbiguousReason(verdict.ambiguous) };
+  return { ...p, duplicate_of: verdict.rows[0]!, ...(verdict.rows.length > 1 ? { duplicate_parts: verdict.rows } : {}) };
+}
+
+/**
+ * The dollar purchases and trades no row of their own accounts stands for, held to the same money
+ * booked by another route or in parts (`brokerMoneyOnFile.ts`). The deposits wait for the goal mails
+ * ({@link markFintualDepositsOnFile}).
+ */
+function markFintualTradesOnFile(planned: readonly FintualPlannedMovement[]): FintualPlannedMovement[] {
+  const parts = matchPartsOnFile(
+    planned.map((p) => {
+      const { kind } = p.source;
+      if (!isOpen(p) || p.from_account_id == null || p.to_account_id == null) return null;
+      const base = { occurred_on: p.occurred_on, from_account_id: p.from_account_id, to_account_id: p.to_account_id, currency: p.currency, amount: p.amount };
+      if (kind === "wallet_funded") return { ...base, second: { of: "counter" as const, value: p.counter_amount! } };
+      return (kind === "buy" || kind === "sell") && p.units_delta != null ? { ...base, second: { of: "units" as const, value: p.units_delta } } : null;
+    }),
+    stoodFor(planned)
+  );
+  const inParts = planned.map((p, i) => withOnFile(p, parts[i]));
+  const conversions = matchConversionsOnFile(
+    "fintual",
+    inParts.map((p) => (isOpen(p) && p.source.kind === "wallet_funded" ? { occurred_on: p.occurred_on, pesos: p.amount, dollars: p.counter_amount! } : null)),
+    // A deposit's row may be the funding's too: one wire from checking into the wallet.
+    stoodFor(inParts.filter((p) => p.source.kind !== "deposit"))
+  );
+  return inParts.map((p, i) => withOnFile(p, conversions[i]));
+}
+
+/**
+ * The rows whose pesos left checking, held to the transfers from checking into any account of Fintual.
+ * A wire that a mail says went straight to a goal, on file as pesos into the peso balance, is the
+ * goal's inflow from there; on file into another account, it is a person's.
+ */
+function markFintualDepositsOnFile(planned: readonly FintualPlannedMovement[]): FintualPlannedMovement[] {
+  const fromChecking = (p: FintualPlannedMovement) => p.source.kind === "deposit" || p.source.funded_from === "deposit";
+  const verdicts = matchDepositsOnFile("fintual", planned.map(depositQuery), stoodFor(planned.filter(fromChecking)), stoodFor(planned.filter((p) => !fromChecking(p))));
+  const balance = accountOrNull(() => fintualClpBalanceAccountId());
+  const marked = planned.map((p, i): FintualPlannedMovement => {
+    const verdict = verdicts[i];
+    if (verdict == null || "ambiguous" in verdict || p.checking_line?.if_none !== "goal_alone" || verdict.to_account_id === p.to_account_id) return withOnFile(p, verdict);
+    if (verdict.to_account_id !== balance) return withOnFile(p, { ambiguous: verdict.rows });
+    const { checking_line: _line, ...row } = p;
+    return { ...row, from_account_id: balance };
+  });
+  // The parts of a split deposit follow the deposit's own row to a person.
+  const refused = new Map(marked.flatMap((p) => (p.checking_line?.if_none === "drop" && p.requires_manual != null ? [[p.source.message_id, p.requires_manual] as const] : [])));
+  return marked.map((p) => (p.split_deposit && isOpen(p) && refused.has(p.source.message_id) ? { ...p, requires_manual: refused.get(p.source.message_id)! } : p));
+}
+
+function depositQuery(p: FintualPlannedMovement): DepositMailQuery | null {
+  if (p.checking_line == null || !isOpen(p)) return null;
+  return { message_id: p.source.message_id, occurred_on: p.checking_line.occurred_on, amount: p.amount, checking_account_ids: p.checking_line.account_ids, window_end: p.checking_line.window_end };
+}
+
+/**
+ * A goal's inflow the certificado booked on the goal alone, once its mail says it came from the peso
+ * balance and the deposit that paid it is booked there: it becomes the transfer from the balance, or
+ * those pesos would count in the balance and in the goal.
+ */
+function joinGoalRowsToTheirBalance(planned: readonly FintualPlannedMovement[]): FintualPlannedMovement[] {
+  if (!planned.some((p) => p.duplicate_is_single_leg && p.funded_by != null)) return [...planned];
+  const balance = fintualClpBalanceAccountId();
+  const arrivesOn = db.prepare(`SELECT to_account_id, occurred_on FROM movements WHERE id = ?`);
+  const inBalance = new Set(
+    planned
+      .filter((p) => {
+        if (p.source.kind !== "deposit" || p.requires_manual != null) return false;
+        const to = p.duplicate_of == null ? p.to_account_id : (arrivesOn.get(p.duplicate_of) as { to_account_id: number | null }).to_account_id;
+        return to === balance;
+      })
+      .map((p) => p.source.message_id)
+  );
+  return planned.map((p) => {
+    if (!p.duplicate_is_single_leg || p.duplicate_of == null || p.funded_by == null || !inBalance.has(p.funded_by)) return p;
+    const { occurred_on } = arrivesOn.get(p.duplicate_of) as { occurred_on: string };
+    return { ...p, occurred_on, duplicate_of: null, promote_movement_id: p.duplicate_of, promote_goal_row: true };
+  });
+}
+
 /**
  * Two rows in one batch that would promote the SAME checking credit cannot both be right: the
  * first rewrites the row into a transfer and the second's UPDATE matches nothing and throws,
@@ -528,13 +646,7 @@ function refusePromoteCollisions(
  * mail for a person, and a goal's inflow on the goal alone, for the mirror pairs to join.
  */
 function matchFintualDepositLines(planned: readonly FintualPlannedMovement[]): FintualPlannedMovement[] {
-  const verdicts = matchDepositCheckingLines(
-    planned.map((p) =>
-      p.checking_line != null && p.duplicate_of == null && p.requires_manual == null
-        ? { message_id: p.source.message_id, occurred_on: p.checking_line.occurred_on, amount: p.amount, checking_account_ids: p.checking_line.account_ids, window_end: p.checking_line.window_end }
-        : null
-    )
-  );
+  const verdicts = matchDepositCheckingLines(planned.map(depositQuery));
   const matched = planned.flatMap((p, index): FintualPlannedMovement[] => {
     if (p.checking_line == null || p.duplicate_of != null || p.requires_manual != null) return [p];
     const verdict = verdicts[index] ?? null;
@@ -560,9 +672,10 @@ export type FintualEmailBatchPlan = {
 export function planFintualEmailMails(events: readonly BrokerNotification[]): FintualEmailBatchPlan {
   const fintual = events.filter((e) => brokerNotificationIsBookable(e) && !isFintualGoalMail(e));
   const ordered = [...fintual].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
-  const moves = markFintualDuplicates(ordered.map((e) => planFintualEmailMovement(e, fintual)));
-  const goals = planFintualGoalMails(events, new Set(moves.flatMap((p) => p.duplicate_of ?? [])));
-  const planned = refusePromoteCollisions(matchFintualDepositLines([...moves, ...goals.rows])).sort((a, b) =>
+  const moves = markFintualTradesOnFile(markFintualDuplicates(ordered.map((e) => planFintualEmailMovement(e, fintual))));
+  // The deposits come after: a wire checking → goal on file is the arrival's row and its investment's too.
+  const goals = planFintualGoalMails(events, stoodFor(moves));
+  const planned = refusePromoteCollisions(joinGoalRowsToTheirBalance(matchFintualDepositLines(markFintualDepositsOnFile([...moves, ...goals.rows])))).sort((a, b) =>
     a.source.occurred_at.localeCompare(b.source.occurred_at)
   );
   // A deposit mail with no amount that found its line is told by it.
@@ -572,6 +685,15 @@ export function planFintualEmailMails(events: readonly BrokerNotification[]): Fi
 
 export function planFintualEmailBatch(events: readonly BrokerNotification[]): FintualPlannedMovement[] {
   return planFintualEmailMails(events).planned;
+}
+
+/** Joins a goal's single-leg row to the peso balance, in place: its day and note stay. */
+function promoteGoalRow(movementId: number, fromAccountId: number, toAccountId: number, unitsDelta: string | null): void {
+  const row = db.prepare(`SELECT note, units_delta FROM movements WHERE id = ?`).get(movementId) as { note: string | null; units_delta: number | null };
+  const units = row.units_delta == null ? unitsDelta : Math.abs(row.units_delta);
+  if (!promoteSingleLegToTransfer(movementId, { fromAccountId, toAccountId, note: row.note, unitsDelta: units, occurredOn: null })) {
+    throw new Error(`Movement ${movementId} is no longer a goal's single-leg row — not joined to the peso balance`);
+  }
 }
 
 export function applyFintualEmailMovements(planned: readonly FintualPlannedMovement[]): number {
@@ -635,6 +757,11 @@ export function applyFintualEmailMovementsWithIds(planned: readonly FintualPlann
       }
       if (fromAccountId == null || toAccountId == null) {
         throw new Error(`planned ${p.source.kind} on ${p.occurred_on} has unresolved legs`);
+      }
+      if (p.promote_movement_id != null && p.promote_goal_row) {
+        promoteGoalRow(p.promote_movement_id, fromAccountId, toAccountId, p.units_delta);
+        movement_ids[index] = p.promote_movement_id;
+        continue;
       }
       // A withdrawal that found its bank leg rewrites that row instead of inserting: the money is
       // already in the ledger once, and a second row would be the double count this avoids.

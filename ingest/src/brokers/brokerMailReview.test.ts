@@ -117,7 +117,7 @@ describe("brokerMailReviewNotices", () => {
     expect(notices[0]?.text).toBe(
       "Racional mail not booked: 3 need(s) a person, 1 wait(s) for the installation, 4 of no known template. Nothing was written for them; the import lists each one. " +
         "Needs a person: 2 × deposit: several checking lines may be it; 1 × buy: could not be booked as it stands. " +
-        "Waits (nothing to do): 1 × deposit: an account it names is not on file. " +
+        "Waits for what the installation lacks: 1 × deposit: an account it names is not on file. " +
         "No template reads (1 subject pattern(s); ⚠ names money or a trade): 4 × «Una novedad para ti»."
     );
   });

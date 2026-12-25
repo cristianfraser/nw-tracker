@@ -124,6 +124,7 @@ import { settleFintualLoginCondition } from "./fintualLoginBlock.js";
 import { fintualCertGoalImportKeyById } from "./fintualCertV2.js";
 import { writeFintualGoalNavs } from "./fintualGoalNavs.js";
 import { discoverFintualGoals } from "./fintualGoalDiscovery.js";
+import { learnFintualGoalName } from "./fintualNamedGoals.js";
 import { recordFintualGoalChecks } from "./fintualGoalChecks.js";
 import {
   fintualCertV2AnyHeldFundMissingDayRow,
@@ -428,6 +429,7 @@ async function runFintual(
   // A goal is tracked by its id alone (`fintual_goals`). One the app does not track is named in
   // the step's notes and left out of the poll — never priced onto an account by its name.
   const untracked = rows.filter((g) => fintualCertGoalImportKeyById(g.id) == null);
+  if (!syncDryRun) for (const g of rows) learnFintualGoalName(g.id, g.name, "goals_read");
   // It is declared once its price proves its serie (`fintualGoalDiscovery.ts`), and valued from
   // the next poll on.
   for (const message of await discoverFintualGoals(untracked, { dryRun: syncDryRun })) notes.push({ step: "Fintual", message });

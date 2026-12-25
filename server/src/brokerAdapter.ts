@@ -299,6 +299,8 @@ export type BrokerPlannedMovementView = {
   units_delta: string | null;
   counter_amount: number | null;
   duplicate_of: number | null;
+  /** The rows on file that add up to it, when it is stored in parts (`duplicate_of` is the first). */
+  duplicate_parts?: number[];
   requires_manual: string | null;
   create_account: { ticker: string; bucket_slug: string } | null;
   create_goal_account?: { name: string };
@@ -308,6 +310,7 @@ export type BrokerPlannedMovementView = {
   code?: BrokerNotificationPlanRow["code"];
   synthesized?: boolean;
   promote_movement_id?: number;
+  promote_goal_row?: boolean;
   promote_split?: { movement_id: number }[];
   unknown_fund?: { name: string; price: number | null } | null;
 };
@@ -332,12 +335,12 @@ export function brokerPlanRow(p: BrokerPlannedMovementView): BrokerNotificationP
               : "new";
   const detail =
     p.duplicate_of != null
-      ? `already in the ledger as movement ${p.duplicate_of}`
+      ? `already in the ledger as movement${(p.duplicate_parts?.length ?? 1) > 1 ? "s" : ""} ${(p.duplicate_parts ?? [p.duplicate_of]).join(", ")}`
       : p.requires_manual ??
         (p.synthesized
           ? "synthesized from the mail; the bank's listing of the credit will dedupe as superseded_by_transfer"
           : p.promote_movement_id != null
-            ? `checking line ${p.promote_movement_id} becomes the transfer`
+            ? `${p.promote_goal_row ? "the goal's own row" : "checking line"} ${p.promote_movement_id} becomes the transfer`
           : p.promote_split != null
             ? `checking lines ${p.promote_split.map((c) => c.movement_id).join(", ")} become transfers`
             : p.create_account

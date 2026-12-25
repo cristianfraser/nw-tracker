@@ -192,11 +192,12 @@ export type BrokerNotificationPlanRow = {
    * `position_history_missing`: a split of shares no account holds (bought before the first
    * document on file; a dividend or a sale of such shares is booked and its position created). `undeclared_account`: it names an account the install
    * does not have and no mail can create (the bank account a deposit left). `goal_name_ambiguous`: it names a Fintual
-   * goal by a name two accounts carry. `checking_line_ambiguous`: a deposit that checking lists, where amount and day
+   * goal by a name two accounts carry. `goal_name_unconfirmed`: by one that may be another name of a tracked goal, until the
+   * person says whose it is. `checking_line_ambiguous`: a deposit that checking lists, where amount and day
    * cannot say which of several lines (or of several mails) is which. The first two wait for the install
    * ({@link BROKER_PLAN_WAITING_CODES}); the others, and a `manual` row with no code, need a person.
    */
-  code?: "position_history_missing" | "undeclared_account" | "goal_name_ambiguous" | "checking_line_ambiguous";
+  code?: "position_history_missing" | "undeclared_account" | "goal_name_ambiguous" | "goal_name_unconfirmed" | "checking_line_ambiguous";
   /** A buy or sale whose fund name no ticker is known for (the feeder looks the name up). */
   unknown_fund?: { name: string; price: number | null } | null;
 };

@@ -404,6 +404,8 @@ export const UNLOGGED_TABLES: readonly string[] = [
   "bank_history_gaps", "bank_history_gap_movements",
   // A goal account born from a mail: written once with the account it names, in the apply that books its first movement (logged).
   "fintual_named_goals",
+  // Which goal a printed name means: it moves no money, and the movements a mail then books are logged.
+  "fintual_goal_names",
   // What proved a position's earlier shares changes only with its holding row or a movement, both logged.
   "position_opening_evidence",
   // Which mail a deposit's transfer stands for: written with the movement it names, in the same apply (logged).

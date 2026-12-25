@@ -119,9 +119,11 @@ paths:
     it out.
   - **A mail of a Fintual goal no account carries creates that goal's account by its name** (`fintualNamedGoals.ts`),
     with no fund series and so no value; an APV goal only when the mail states its régimen. A name two goal accounts carry is refused (`goal_name_ambiguous`) with a
-    condition: the name is matched exactly, by its key. A name the certificado files on a tracked goal whose account is
-    called otherwise is refused too (`undeclared_account`): a second account would hold withdrawals with no value behind
-    them, which wrecks its groups' returns.
+    condition: the name is matched exactly, by its key. One goal's other names are rows (`fintual_goal_names`), written
+    only from a source that prints the name beside the goal's id or from the person (`fintual:goal-name`). A name that
+    looks like a tracked goal's waits for that answer (`goal_name_unconfirmed`): likeness only proposes. Declaring a goal
+    waits the same way while an account a mail created may be it, and a certificado row whose pesos and cuotas stand on
+    such an account is held: nothing here can join two ledgers of one goal afterwards.
   - **What stays unbooked is a recorded state, never a failed step** (`brokerMailReview.ts`): a row for a person, a
     row that waits for the install (`BROKER_PLAN_WAITING_CODES`) and the unclassified mails are one notice per broker,
     `ingest-notice:broker-mail-review:<broker>`, raised only by an applying run. The step fails on a template that
@@ -134,6 +136,10 @@ paths:
     (`broker_deposit_mail_claims`, which is how a mail sent again is known). Several lines or mails that fit are
     `checking_line_ambiguous`, never a pick. With no checking account the deposit waits (`undeclared_account`); with
     one and no line it is written from the mail, as before.
+  - **Money on file by another route is that money** (`brokerMoneyOnFile.ts`): each mail is compared by its own end of it,
+    so one row may stand for a deposit (pesos leaving checking) and for the funding or investment it paid, and the two
+    ends must not share one «taken» set. It runs before the plain checking lines: an unrelated line of the same pesos
+    was once taken for a deposit whose transfer sat a day later. A row of another day needs to be the only thing that fits.
   - A deposit or wire to Fintual goes through Fintual CLP; older deposits went from checking straight to a goal and stay so.
   - **Fintual's fund mails** (`fintualFundMail.ts`, `fintualGoalMails.ts`): where the pesos came from is the template's to
     say (`funded_from`), never the year's. Cuotas are booked as printed and never solved for: «Movimos» prints none for
