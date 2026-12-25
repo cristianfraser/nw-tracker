@@ -74,7 +74,8 @@ describe("a cartola month read from its xlsx and its PDF", () => {
     const pdf = pdfReading();
     expect(xlsx.movements).toHaveLength(spec.rows.length);
     expect(stated(pdf)).toEqual(stated(xlsx));
-  });
+    // The PDF is read by a Python process: seconds on the home server's gate.
+  }, 30_000);
 
   it("reads the cells in the shared reading (spaces collapsed, accent damage repaired, the PDF's overflow word kept)", () => {
     const xlsx = parseCheckingCartolaWorkbook(workbookOf(spec), spec.file_xlsx);
