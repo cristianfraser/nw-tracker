@@ -302,10 +302,13 @@ export type BrokerPlannedMovementView = {
   requires_manual: string | null;
   create_account: { ticker: string; bucket_slug: string } | null;
   create_goal_account?: { name: string };
+  /** A single-leg row's account. */
+  account_id?: number | null;
   /** The typed refusal of a row left for later (`BrokerNotificationPlanRow.code`). */
   code?: BrokerNotificationPlanRow["code"];
   synthesized?: boolean;
   promote_movement_id?: number;
+  promote_split?: { movement_id: number }[];
   unknown_fund?: { name: string; price: number | null } | null;
 };
 
@@ -324,7 +327,7 @@ export function brokerPlanRow(p: BrokerPlannedMovementView): BrokerNotificationP
           ? "creates_account"
           : p.synthesized
             ? "synthesized"
-            : p.promote_movement_id != null
+            : p.promote_movement_id != null || p.promote_split != null
               ? "promoted"
               : "new";
   const detail =
@@ -335,6 +338,8 @@ export function brokerPlanRow(p: BrokerPlannedMovementView): BrokerNotificationP
           ? "synthesized from the mail; the bank's listing of the credit will dedupe as superseded_by_transfer"
           : p.promote_movement_id != null
             ? `checking line ${p.promote_movement_id} becomes the transfer`
+          : p.promote_split != null
+            ? `checking lines ${p.promote_split.map((c) => c.movement_id).join(", ")} become transfers`
             : p.create_account
               ? `creates the ${p.create_account.ticker} position in ${p.create_account.bucket_slug}`
               : p.create_goal_account
@@ -347,7 +352,7 @@ export function brokerPlanRow(p: BrokerPlannedMovementView): BrokerNotificationP
     kind: p.source.kind as BrokerNotificationPlanRow["kind"],
     amount: p.amount,
     currency: p.currency as BrokerNotificationPlanRow["currency"],
-    legs: legs(p.from_account_id, p.to_account_id),
+    legs: legs(p.from_account_id, p.to_account_id) ?? (p.account_id != null ? `→ ${p.account_id}` : null),
     units: p.units_delta,
     state,
     detail,

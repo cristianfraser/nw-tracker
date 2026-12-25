@@ -37,7 +37,8 @@ export type DepositMailQuery = {
   /** The mail's Chile day: when the broker says the pesos arrived. */
   occurred_on: string;
   amount: number;
-  checking_account_id: number;
+  /** The accounts the pesos may have left: a line of any of them fits, and two that fit are ambiguous. */
+  checking_account_ids: readonly number[];
   /** The last day a line dated after the mail may be this deposit. */
   window_end: string;
 };
@@ -46,7 +47,7 @@ export type DepositCheckingLineVerdict =
   /** The mail already stands for this movement (`broker_deposit_mail_claims`). */
   | { duplicate_of: number }
   /** This checking line is the deposit: it becomes the transfer, dated `occurred_on`. */
-  | { promote_movement_id: number; occurred_on: string }
+  | { promote_movement_id: number; occurred_on: string; checking_account_id: number }
   /** These lines fit and the batch cannot say which is the mail's. */
   | { ambiguous: number[] };
 
@@ -56,7 +57,7 @@ export function depositLinesAmbiguousReason(movementIds: readonly number[]): str
 }
 
 /** The movement a deposit mail was matched to, or null. */
-function claimedMovementId(messageId: string): number | null {
+export function claimedMovementId(messageId: string): number | null {
   const row = db.prepare(`SELECT movement_id FROM broker_deposit_mail_claims WHERE message_id = ?`).get(messageId) as { movement_id: number } | undefined;
   return row?.movement_id ?? null;
 }
@@ -96,9 +97,11 @@ export function matchDepositCheckingLines(queries: readonly (DepositMailQuery | 
       verdicts[index] = { duplicate_of: claimed };
       return null;
     }
-    return eligible(q.checking_account_id)
-      .filter((line) => lineFits(line, q, coins))
-      .map((line) => ({ id: line.id, distance: Math.abs(daysBetweenIso(q.occurred_on, line.occurred_on)), day: line.occurred_on }));
+    return q.checking_account_ids.flatMap((account_id) =>
+      eligible(account_id)
+        .filter((line) => lineFits(line, q, coins))
+        .map((line) => ({ id: line.id, distance: Math.abs(daysBetweenIso(q.occurred_on, line.occurred_on)), day: line.occurred_on, account_id }))
+    );
   });
   const claimed = claimLedgerRows(candidates);
   const taken = new Set(claimed.filter((id): id is number => id != null));
@@ -110,7 +113,7 @@ export function matchDepositCheckingLines(queries: readonly (DepositMailQuery | 
       verdicts[index] = { ambiguous: list.map((c) => c.id).sort((a, b) => a - b) };
       continue;
     }
-    verdicts[index] = { promote_movement_id: mine.id, occurred_on: transferDay(mine.day, q.occurred_on) };
+    verdicts[index] = { promote_movement_id: mine.id, occurred_on: transferDay(mine.day, q.occurred_on), checking_account_id: mine.account_id };
   }
   return verdicts;
 }
@@ -125,8 +128,11 @@ export function promoteCheckingLineToDeposit(p: {
   message_id: string;
   movement_id: number;
   checking_account_id: number;
+  /** Where the pesos arrived: the broker's peso balance, or the goal a deposit went straight to. */
   broker_account_id: number;
   occurred_on: string;
+  /** The cuotas the deposit bought, when it went straight to a goal. */
+  units_delta?: string | null;
 }): void {
   const before = db.prepare(`SELECT note FROM movements WHERE id = ?`).get(p.movement_id) as { note: string | null } | undefined;
   if (before == null) throw new Error(`deposit mail ${p.message_id}: checking line ${p.movement_id} is gone`);
@@ -135,7 +141,7 @@ export function promoteCheckingLineToDeposit(p: {
     fromAccountId: p.checking_account_id,
     toAccountId: p.broker_account_id,
     note: before.note,
-    unitsDelta: null,
+    unitsDelta: p.units_delta ?? null,
     occurredOn: p.occurred_on,
   });
   if (!promoted) throw new Error(`deposit mail ${p.message_id}: movement ${p.movement_id} was not an unpaired single-leg row — not promoted`);

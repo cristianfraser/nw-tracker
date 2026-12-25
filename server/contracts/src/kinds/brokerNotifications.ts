@@ -4,6 +4,23 @@ import { defineIngestKind } from "../defineKind.js";
 import type { IncomingWireBookingReport } from "./bankAccountIncomingWires.js";
 import type { PendingArrivalsApplyReport } from "./pendingArrivalsReport.js";
 
+/** One line of a fund investment: what one goal bought of one fund, as the notification prints it. */
+export const goalAllocationSchema = z
+  .object({
+    /** Null when the notification names no goal (Fintual's mails of 2018 and early 2019). */
+    goal_name: z.string().min(1).max(200).nullable(),
+    fund_name: z.string().min(1).max(200),
+    /** The fund's serie as printed («A», «APV»), when it is. */
+    serie: z.string().min(1).max(20).nullable(),
+    /** The APV régimen the notification prints with the goal («… APV-A»). */
+    apv_regime: z.enum(["a", "b"]).nullable(),
+    amount: z.number().positive(),
+    units: z.string().regex(/^\d+(?:\.\d+)?$/),
+  })
+  .strict();
+
+export type GoalAllocation = z.infer<typeof goalAllocationSchema>;
+
 /**
  * One broker notification about money that moved, as the notification states it. Each field
  * is filled only when the notification prints it; the server decides whether what is stated
@@ -39,6 +56,14 @@ export const brokerNotificationSchema = z
       // A stock split the broker applied to the holder's shares: `units` before, `units_after`
       // after; the server records the split (`equitySplits.ts`).
       "stock_split",
+      // Pesos that bought cuotas of one or more goals (Fintual's «Invertimos tu …»): `allocations`
+      // says of which, `funded_from` where the template says the pesos came from.
+      "goal_investment",
+      // Pesos moved from `goal_name` to `to_goal_name` (Fintual's «Movimos …»): `units` left the first.
+      "goal_transfer",
+      // A deposit or bank transfer the broker acknowledged before investing it (assigned to a goal, asking for one,
+      // asked of the bank): no movement of its own once the investment or the arrival is on file.
+      "deposit_announced",
     ]),
     ticker: z.string().regex(/^[A-Z][A-Z0-9.]{0,9}$/).nullable(),
     /** The fund a buy names when it names no ticker («… acciones de <fund name>»). */
@@ -77,6 +102,18 @@ export const brokerNotificationSchema = z
     amount_final: z.boolean().nullable().optional(),
     /** The broker's order number a cancellation prints. */
     order_number: z.string().regex(/^\d+$/).nullable().optional(),
+    /** What a `goal_investment` bought, one entry per goal and fund. */
+    allocations: z.array(goalAllocationSchema).min(1).nullable().optional(),
+    /** Where a `goal_investment`'s pesos came from: a wire, the broker's peso balance, the State's APV bonus. */
+    funded_from: z.enum(["deposit", "broker_balance", "state_bonus"]).nullable().optional(),
+    /** The day the event happened, when the notification prints one (its own day otherwise). */
+    executed_on: z.iso.date().nullable().optional(),
+    /** The minute it happened, as printed: two notifications of one minute and the same allocations are one event. */
+    executed_at: z.iso.datetime({ offset: true }).nullable().optional(),
+    /** The APV régimen printed with `goal_name` («… APV-A»). */
+    goal_apv_regime: z.enum(["a", "b"]).nullable().optional(),
+    /** The goal a `goal_transfer`'s pesos went to. */
+    to_goal_name: z.string().min(1).max(200).nullable().optional(),
   })
   .strict();
 
@@ -143,7 +180,7 @@ export type BrokerNotificationPlanRow = {
   kind: BrokerNotification["kind"];
   amount: number;
   currency: "clp" | "usd"; // convention-ok: Racional and Fintual hold broker cash in pesos and dollars only
-  /** `from → to` account ids, or null for a single-leg row. */
+  /** `from → to` account ids, `→ account` for a row of one account, null when nothing names one yet. */
   legs: string | null;
   units: string | null;
   /** new | synthesized | promoted | creates_account | duplicate | manual | conflict */
@@ -174,6 +211,8 @@ export type BrokerNotificationsApplyDetails = {
   written: number;
   /** Notifications the server cannot book (no amount stated) and no crawl answers. */
   incomplete: { occurred_at: string; kind: string; subject: string }[];
+  /** Notifications another one's movement stands for: a repeated mail, an announcement of an investment on file, a deposit whose amount its investment states. */
+  covered?: { occurred_at: string; kind: string; subject: string }[];
   /** Racional only: whether a browser crawl must answer a notification. */
   fetch: { needed: boolean; reasons: string[]; nudges: number; answered: number } | null;
   /** Fintual only: retiros synthesized from a mail whose bank credit never appeared. */

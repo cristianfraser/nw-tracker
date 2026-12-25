@@ -9,8 +9,8 @@ import {
   pairedDividendTicker,
   planFintualEmailBatch,
   tickerFromFundName,
-  type FintualPlannedMovement,
 } from "./fintualEmailImport.js";
+import type { FintualPlannedMovement } from "./fintualPlannedMovement.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
 import { cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
 import { bankPostedOn } from "./movementBankPostings.js";
@@ -489,6 +489,7 @@ describe("fintualEmailImport", () => {
    * stranding in the day's P/L. The checking importers later skip the bank's listing as
    * superseded_by_transfer and stamp the confirmation row this synthesis records.
    */
+  // 2093 has 2026's weekdays and no bank document: on a day the bank's documents cover, nothing is synthesized.
   it("synthesizes the transfer from the mail when the checking credit is not imported yet", () => {
     let checkingId: number;
     try {
@@ -511,14 +512,14 @@ describe("fintualEmailImport", () => {
       goal: "vitest Reserva Synth",
       amount_clp: 654321,
       units: "452.7789",
-      at: "2026-08-07T15:17:53Z",
+      at: "2093-08-07T15:17:53Z",
     });
     const planned = planFintualEmailBatch([email]);
     expect(planned[0]).toMatchObject({
       from_account_id: goalId,
       to_account_id: checkingId,
       units_delta: "452.7789",
-      occurred_on: "2026-08-07",
+      occurred_on: "2093-08-07",
       synthesized: true,
       requires_manual: null,
       duplicate_of: null,
@@ -541,7 +542,7 @@ describe("fintualEmailImport", () => {
     expect(mov.to_account_id).toBe(checkingId);
     expect(mov.amount).toBe(654321);
     expect(mov.units_delta).toBeCloseTo(452.7789, 4);
-    expect(mov.occurred_on).toBe("2026-08-07");
+    expect(mov.occurred_on).toBe("2093-08-07");
 
     const expectation = db
       .prepare(
@@ -552,7 +553,7 @@ describe("fintualEmailImport", () => {
     expect(expectation).toMatchObject({
       message_id: email.message_id,
       amount_clp: 654321,
-      paid_on: "2026-08-07",
+      paid_on: "2093-08-07",
       confirmed_on: null,
     });
 
@@ -614,11 +615,11 @@ describe("fintualEmailImport", () => {
     // Paid Monday the 31st: the bank may post the credit on September 1st — the transfer is
     // still dated the 31st, and the bank row brings its posting day when it lands.
     const planned = planFintualEmailBatch([
-      retiroPaid({ goal: "vitest Reserva EOM", amount_clp: 123456, units: "80.5", at: "2026-08-31T14:00:00Z" }),
+      retiroPaid({ goal: "vitest Reserva EOM", amount_clp: 123456, units: "80.5", at: "2093-08-31T14:00:00Z" }),
     ]);
     expect(planned[0]!.requires_manual).toBeNull();
     expect(planned[0]!.synthesized).toBe(true);
-    expect(planned[0]!.occurred_on).toBe("2026-08-31");
+    expect(planned[0]!.occurred_on).toBe("2093-08-31");
   });
 
   /** Goal account + one unpaired checking credit; returns null on a DB without a cuenta corriente. */
@@ -693,14 +694,27 @@ describe("fintualEmailImport", () => {
     expect(applyFintualEmailMovements(planned)).toBe(1);
   });
 
+  it("leaves a retiro for a person when the bank's documents of those days list no such credit", () => {
+    const seeded = seedGoalAndCredit("covered", 50000, "2093-09-20"); // credit far away: unused
+    if (!seeded) return;
+    const read = db.prepare(`INSERT INTO bank_listing_reads (account_id, read_on, listed_from) VALUES (?, '2093-08-20', '2093-08-01')`).run(seeded.checkingId);
+    try {
+      const planned = planFintualEmailBatch([retiroMail("covered", 50000, "34.5414", "2093-08-07T15:49:25Z")]);
+      expect(planned[0]!.requires_manual).toMatch(/list no credit/);
+      expect(planned[0]!.synthesized).toBeUndefined();
+    } finally {
+      db.prepare(`DELETE FROM bank_listing_reads WHERE rowid = ?`).run(read.lastInsertRowid);
+    }
+  });
+
   it("never pairs a credit dated before the payment day", () => {
     // 2026-09-01: the $5x.xxx retiro's real bank leg was not imported yet, and the symmetric
-    // window handed it an unrelated $5x.xxx credit from 2026-08-28 — which got rewritten in
+    // window handed it an unrelated $5x.xxx credit from 2093-08-28 — which got rewritten in
     // place into a Fintual transfer. A wire cannot post before the fund paid it.
-    const seeded = seedGoalAndCredit("early", 50000, "2026-08-28");
+    const seeded = seedGoalAndCredit("early", 50000, "2093-08-28");
     if (!seeded) return;
     const planned = planFintualEmailBatch([
-      retiroMail("early", 50000, "34.5414", "2026-09-01T15:49:25Z", `<vitest-early-${Date.now()}>`),
+      retiroMail("early", 50000, "34.5414", "2093-09-01T15:49:25Z", `<vitest-early-${Date.now()}>`),
     ]);
     expect(planned[0]!.promote_movement_id).toBeUndefined();
     // With no forward-dated candidate the mail synthesizes its own transfer (a Tuesday: next
@@ -724,18 +738,18 @@ describe("fintualEmailImport", () => {
   it("recognises its own synthesis by Message-ID even when the ledger row moved", () => {
     // The synthetic table is UNIQUE on message_id; if the transfer were later re-dated outside
     // the ±5-day ledger match the importer must still see the mail as done, not re-insert.
-    const seeded = seedGoalAndCredit("moved", 77777, "2026-09-20"); // credit far away: unused
+    const seeded = seedGoalAndCredit("moved", 77777, "2093-09-20"); // credit far away: unused
     if (!seeded) return;
     const id = `<vitest-moved-${Date.now()}>`;
-    const mail = retiroMail("moved", 77777, "55.5", "2026-08-04T15:00:00Z", id);
+    const mail = retiroMail("moved", 77777, "55.5", "2093-08-04T15:00:00Z", id);
     const first = planFintualEmailBatch([mail]);
     expect(first[0]!.synthesized).toBe(true);
     expect(applyFintualEmailMovements(first)).toBe(1);
     const mov = db
-      .prepare(`SELECT id FROM movements WHERE from_account_id = ? AND occurred_on = '2026-08-04'`)
+      .prepare(`SELECT id FROM movements WHERE from_account_id = ? AND occurred_on = '2093-08-04'`)
       .get(seeded.goalId) as { id: number };
     created.push(mov.id);
-    db.prepare(`UPDATE movements SET occurred_on = '2026-07-01' WHERE id = ?`).run(mov.id);
+    db.prepare(`UPDATE movements SET occurred_on = '2093-07-01' WHERE id = ?`).run(mov.id);
 
     const again = planFintualEmailBatch([mail]);
     expect(again[0]!.duplicate_of).toBe(mov.id);

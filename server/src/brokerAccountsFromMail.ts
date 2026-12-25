@@ -38,8 +38,10 @@ const BROKER_CASH_IDENTITY: Record<BrokerSlug, Record<BrokerCurrency, { name: st
 /**
  * The broker cash accounts a notification states exist, by what its kind means: a trade or a
  * dividend settles in the dollar wallet, a peso deposit lands in the peso balance, a dollar
- * purchase names both, a retiro left at the broker the peso balance. Nothing for a kind that
- * names no cash account of the broker's (a retiro paid to a bank, a request, a split).
+ * purchase names both, a retiro left at the broker the peso balance. So does fund money that
+ * passes through that balance: an investment paid from it, a deposit split over several goals, a
+ * move between goals, a balance returned. Nothing for a kind that names no cash account of the
+ * broker's (a retiro paid to a bank, a request, a split).
  */
 export function brokerCashStatedBy(broker: BrokerSlug, n: BrokerNotification): BrokerCurrency[] {
   switch (n.kind) {
@@ -55,6 +57,12 @@ export function brokerCashStatedBy(broker: BrokerSlug, n: BrokerNotification): B
       return ["clp", "usd"]; // convention-ok: Fintual and Racional hold broker cash in pesos and dollars only
     case "withdrawal_paid":
       return n.paid_to === "broker_balance" ? ["clp"] : [];
+    case "cash_returned":
+      return n.goal_name == null ? ["clp"] : []; // convention-ok: Fintual's «saldo disponible» is pesos
+    case "goal_transfer":
+      return ["clp"]; // convention-ok: Fintual moves pesos between goals
+    case "goal_investment":
+      return n.funded_from === "broker_balance" || (n.funded_from === "deposit" && (n.allocations?.length ?? 0) > 1) ? ["clp"] : []; // convention-ok: Fintual's fund goals are in pesos
     default:
       return [];
   }

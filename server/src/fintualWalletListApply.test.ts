@@ -5,7 +5,8 @@ import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
 import { applyFintualWalletList } from "./fintualWalletListApply.js";
 import { latestBrokerListCompares } from "./conditionTriage/brokerListCompares.js";
-import { markFintualDuplicates, type FintualPlannedMovement } from "./fintualEmailImport.js";
+import { markFintualDuplicates } from "./fintualEmailImport.js";
+import type { FintualPlannedMovement } from "./fintualPlannedMovement.js";
 import { brokerNotification } from "./test/brokerNotificationFixtures.js";
 
 const PREFIX = "vitest fintual wallet list";

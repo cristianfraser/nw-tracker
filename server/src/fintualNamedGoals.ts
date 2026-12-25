@@ -1,7 +1,7 @@
 /**
- * A Fintual goal a mail names before anything else knows it. A withdrawal's mail prints the
- * goal's name and the money (and cuotas) that left it, never the goal's id, its fund or what it
- * still holds. The money is a fact, so it is booked: the goal's fund account is created under
+ * A Fintual goal a mail names before anything else knows it. An investment's or a withdrawal's mail
+ * prints the goal's name and the money and cuotas that moved, never the goal's id or what it
+ * holds. The money is a fact, so it is booked: the goal's fund account is created under
  * `import:fintual|goal-name=<name key>` ({@link ensureFintualNamedGoalAccount}), an account with
  * no fund series and so no value, whose row shows «history before <day> missing».
  *
@@ -15,6 +15,7 @@
  */
 import { collapseSpaces, foldAccents } from "nw-tracker-contracts";
 import { placeAccount } from "./accountPlacement.js";
+import { assetGroupBySlug } from "./assetGroupTree.js";
 import { raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { db } from "./db.js";
 import { assignDefaultAccountColor } from "./defaultColors.js";
@@ -45,6 +46,20 @@ export function fintualGoalAccountsNamed(name: string): number[] {
   return rows.filter((r) => fintualGoalNameKey(r.name) === key).map((r) => r.id);
 }
 
+/** Every Fintual goal's fund account, declared or known by name. */
+export function fintualGoalAccountIds(): number[] {
+  return (
+    db
+      .prepare(`SELECT id FROM accounts WHERE ${fintualGoalImportKeySql("import_key")} OR import_key LIKE '${FINTUAL_NAMED_GOAL_IMPORT_KEY_PREFIX}%' ORDER BY id`)
+      .all() as { id: number }[]
+  ).map((r) => r.id);
+}
+
+/** Whether the account's goal is known only by the name a mail printed. */
+export function isFintualGoalKnownByNameOnly(accountId: number): boolean {
+  return db.prepare(`SELECT 1 FROM accounts WHERE id = ? AND import_key LIKE '${FINTUAL_NAMED_GOAL_IMPORT_KEY_PREFIX}%'`).get(accountId) !== undefined;
+}
+
 export function fintualGoalNameConditionKey(name: string): string {
   return `fintual-goal-name:${fintualGoalNameKey(name)}`;
 }
@@ -59,8 +74,17 @@ export function raiseFintualGoalNameAmbiguous(name: string, what: string): void 
   );
 }
 
+/** The leaf a new goal is filed in: its APV régimen's when the mail states one, as its declaration would (`fintualGoalDeclare.ts`). */
+function namedGoalLeafId(apvRegime: "a" | "b" | null): number {
+  if (apvRegime == null) return assetGroupIdForImportKind(NAMED_GOAL_KIND_SLUG);
+  const slug = `retirement_apv_${apvRegime}__apv`;
+  const leaf = assetGroupBySlug(slug);
+  if (!leaf) throw new Error(`Fintual goal by name: missing asset group ${slug}`);
+  return leaf.id;
+}
+
 /** The account of the goal a mail names, created when no account carries the name. Throws on two. */
-export function ensureFintualNamedGoalAccount(name: string): number {
+export function ensureFintualNamedGoalAccount(name: string, apvRegime: "a" | "b" | null = null): number {
   const shown = collapseSpaces(name);
   const key = fintualGoalNameKey(name);
   if (key === "") throw new Error("Fintual goal by name: the name is empty");
@@ -72,7 +96,7 @@ export function ensureFintualNamedGoalAccount(name: string): number {
     const id = Number(
       db
         .prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key, exclude_from_group_totals) VALUES (?, ?, ?, ?, 0)`)
-        .run(assetGroupIdForImportKind(NAMED_GOAL_KIND_SLUG), shown, importKey, importKey).lastInsertRowid
+        .run(namedGoalLeafId(apvRegime), shown, importKey, importKey).lastInsertRowid
     );
     db.prepare(`INSERT INTO fintual_named_goals (name_key, account_id) VALUES (?, ?)`).run(key, id);
     assignDefaultAccountColor(db, id);

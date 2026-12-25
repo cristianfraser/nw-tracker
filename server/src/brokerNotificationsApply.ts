@@ -1,12 +1,13 @@
-import { raiseFintualGoalNameAmbiguous } from "./fintualNamedGoals.js";
+import { daysBetweenIso } from "nw-tracker-contracts/formats/dates";
+import { fintualGoalNameKey, raiseFintualGoalNameAmbiguous } from "./fintualNamedGoals.js";
 import type {
   BrokerNotificationsApplyDetails,
   BrokerNotificationsPayload,
 } from "nw-tracker-contracts";
 
-import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest, racionalFetchDecision } from "./brokerNotifications.js";
+import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest, notificationChileYmd, notificationEventYmd, racionalFetchDecision } from "./brokerNotifications.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { applyFintualEmailMovementsWithIds, planFintualEmailBatch } from "./fintualEmailImport.js";
+import { applyFintualEmailMovementsWithIds, planFintualEmailMails } from "./fintualEmailImport.js";
 import { listOverdueUnconfirmedSyntheticRetiros } from "./fintualSyntheticRetiros.js";
 import { applyRacionalEmailMovements, planRacionalEmailMovements } from "./racionalEmailImport.js";
 import { brokerAdapter, brokerPlanRow, type BrokerSlug } from "./brokerAdapter.js";
@@ -38,6 +39,9 @@ import { settleCashOpeningsOfBroker } from "./cashOpeningBalances.js";
  */
 
 
+/** How long after a goal's whole balance was asked for its paid retiro still answers the request. */
+const TOTAL_RETIRO_PAID_WITHIN_DAYS = 7;
+
 /** Notifications that describe no movement: requests and their cancellations (pending arrivals), splits. */
 const NOT_MOVEMENTS = new Set<BrokerNotificationsPayload["notifications"][number]["kind"]>([
   "withdrawal_requested",
@@ -54,20 +58,38 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   const accountsCreated = ensureBrokerCashAccountsStated(broker, notifications);
   // A requested withdrawal is not a movement: a dollar one is kept until the wire's own mail
   // arrives, a peso one is a pending arrival until its paid retiro lands it.
-  const planned = planFintualEmailBatch(notifications.filter((n) => !NOT_MOVEMENTS.has(n.kind)));
+  const { planned, covered } = planFintualEmailMails(notifications.filter((n) => !NOT_MOVEMENTS.has(n.kind)));
   let eventTimesStamped = 0;
   // A goal name two accounts carry is a person's call, and says so in «Needs attention».
   for (const p of planned) {
-    const goal = p.source.goal_name;
+    const goal = p.ambiguous_goal ?? p.source.goal_name;
     if (p.code === "goal_name_ambiguous" && goal != null) raiseFintualGoalNameAmbiguous(goal, `A Fintual mail names the goal «${goal}», and more than one account carries that name.`);
   }
   const applied = applyFintualEmailMovementsWithIds(planned);
   const written = applied.written;
+  // «Pediste un retiro total» prints no pesos: the paid retiro of that goal says them.
+  for (const n of notifications) {
+    if (n.kind !== "withdrawal_requested" || n.amount != null || n.goal_name == null) continue;
+    const asked = notificationEventYmd(n);
+    const paid = planned.some(
+      (p) =>
+        p.source.kind === "withdrawal_paid" &&
+        p.requires_manual == null &&
+        p.source.goal_name != null &&
+        fintualGoalNameKey(p.source.goal_name) === fintualGoalNameKey(n.goal_name!) &&
+        p.occurred_on >= asked &&
+        daysBetweenIso(asked, p.occurred_on) <= TOTAL_RETIRO_PAID_WITHIN_DAYS
+    );
+    if (paid) covered.push(n);
+  }
+  const isCovered = new Set(covered.map((n) => n.message_id));
   // The mail's send time orders the movement within its day (`movement_event_times`): a
   // re-sent mail stamps the movement it matched too, and an existing stamp is kept.
   for (const [index, movementId] of applied.movement_ids.entries()) {
     if (movementId == null) continue;
-    const source = planned[index]!.source;
+    const { source } = planned[index]!;
+    // A mail read for a day it prints, not its own, says nothing of the order within that day.
+    if (notificationEventYmd(source) !== notificationChileYmd(source)) continue;
     if (recordMovementEventTime(movementId, source.occurred_at, "broker_mail", source.message_id)) {
       eventTimesStamped += 1;
     }
@@ -92,8 +114,9 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
     written,
     // Fintual sends no browser to fetch: an incomplete notification is for a human.
     incomplete: notifications
-      .filter((n) => !brokerNotificationIsBookable(n))
+      .filter((n) => !brokerNotificationIsBookable(n) && !isCovered.has(n.message_id))
       .map((n) => ({ occurred_at: n.occurred_at, kind: n.kind, subject: n.subject })),
+    ...(covered.length > 0 ? { covered: covered.map((n) => ({ occurred_at: n.occurred_at, kind: n.kind, subject: n.subject })) } : {}),
     fetch: null,
     overdue_synthetic_retiros: listOverdueUnconfirmedSyntheticRetiros(chileCalendarTodayYmd()).map((o) => ({
       movement_id: o.movement_id,

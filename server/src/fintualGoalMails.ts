@@ -1,0 +1,381 @@
+/**
+ * Fintual's fund mails → planned movements of its goals: «Invertimos tu …» (`goal_investment`),
+ * «Movimos …» (`goal_transfer`) and the mails that only announce a deposit (`deposit_announced`).
+ *
+ * What the pesos did is the template's to say (`funded_from`), never the year's:
+ * - **from the peso balance**: Fintual CLP → goal, with the cuotas the mail prints;
+ * - **from a wire, one goal**: the checking line that is the wire becomes checking → goal
+ *   (`brokerDepositCheckingLines.ts`, whose accounts are every checking member: the older wires left
+ *   the cuenta vista). With no such line, or several, the goal's inflow is booked on the goal alone:
+ *   its pesos and cuotas are facts, and which account they left is the mirror pairs' question;
+ * - **from a wire, several goals**: one bank line cannot be two transfers, so the line becomes
+ *   checking → Fintual CLP and each goal takes its part from there (on the goals alone with no line);
+ * - **the State's APV bonus**: an inflow of the goal alone, `state_bonus`.
+ *
+ * «Movimos …» prints the cuotas sold and only the pesos bought. One row's units would count for both
+ * goals, so it is two rows through Fintual CLP, the second without cuotas: they are never worked out.
+ *
+ * **One operation, one booking.** A deposit split over goals is mailed once per goal: mails of the same
+ * printed minute and allocations are one. An announcement is covered by the investment, or the arrival,
+ * of the same pesos within days; one that nothing follows is for a person. A deposit mail with no
+ * amount takes its investment's only when a checking line of exactly those pesos says so too.
+ *
+ * **What is on file** is an inflow of the goal of the same pesos within the settlement window, or one of
+ * any goal with the same cuotas too (Fintual lets a goal be renamed, and its old mails print the old
+ * name). A goal Fintual's read declared has a ledger that must add up: an investment it does not hold,
+ * in the middle of its history, is for a person.
+ */
+import { addDaysIso, daysBetweenIso, type BrokerNotification, type GoalAllocation } from "nw-tracker-contracts";
+import { accountOrNull, BROKER_SETTLEMENT_WINDOW_DAYS, fintualClpBalanceAccountId } from "./brokerAdapter.js";
+import type { BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
+import { claimedMovementId } from "./brokerDepositCheckingLines.js";
+import { brokerNotificationIsBookable, notificationEventYmd } from "./brokerNotifications.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
+import { db } from "./db.js";
+import { DEPOSIT_FLOW_KIND_STATE } from "./depositFlowKind.js";
+import type { FintualPlannedMovement } from "./fintualPlannedMovement.js";
+import { goalIdsByInvestmentName } from "./fintualCertV2.js";
+import { fintualGoalAccountIds, fintualGoalAccountsNamed, fintualGoalNameKey, isFintualGoalKnownByNameOnly } from "./fintualNamedGoals.js";
+import { claimLedgerRows, type LedgerCandidate } from "./matching/ledgerClaims.js";
+import { minorAmountSql } from "./moneySql.js";
+import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
+
+const GOAL_MAIL_KINDS: ReadonlySet<BrokerNotification["kind"]> = new Set(["goal_investment", "goal_transfer", "deposit_announced"]);
+
+export function isFintualGoalMail(n: BrokerNotification): boolean {
+  return GOAL_MAIL_KINDS.has(n.kind);
+}
+
+/** How long after a deposit was announced its investment may follow (a weekend and a holiday). */
+const ANNOUNCED_TO_INVESTED_DAYS = 7;
+/** How long pesos may wait in Fintual's balance: it returns a deposit nobody invests after 7 days, 10 in 2025. */
+const BALANCE_WAIT_DAYS = 10;
+/** How far apart two announcements of one deposit are dated (the question and its answer). */
+const SAME_ANNOUNCEMENT_DAYS = 1;
+/** Cuotas are printed to four decimals. */
+const UNITS_TOLERANCE = 0.00005;
+
+export type MailGoal = { account_id: number | null } | { requires_manual: string; code: BrokerPlanRefusalCode };
+
+/**
+ * The account a mail's goal name means: the one that carries it, or null when the mail is to create
+ * it. Refused when two carry it, and when a tracked goal goes by this name in the certificado while
+ * its account is called otherwise: a second account would split that goal's ledger.
+ */
+export function goalOfMail(name: string): MailGoal {
+  const named = fintualGoalAccountsNamed(name);
+  if (named.length > 1) {
+    return { code: "goal_name_ambiguous", requires_manual: `${named.length} Fintual goal accounts are named "${name}" — the mail does not say which one it means` };
+  }
+  if (named.length === 0 && goalIdsByInvestmentName(name).length > 0) {
+    return {
+      code: "undeclared_account",
+      requires_manual: `no Fintual goal account is named "${name}", but the certificado files that name on a tracked goal — link it in /panel/mirror-pairs`,
+    };
+  }
+  return { account_id: named[0] ?? null };
+}
+
+const samePesos = (a: number, b: number): boolean => Math.round(a) === Math.round(b);
+const within = (from: string, to: string, days: number): boolean => to >= from && daysBetweenIso(from, to) <= days;
+
+type Announcement = { n: BrokerNotification; day: string; used: boolean };
+type Investment = { n: BrokerNotification; day: string; allocations: GoalAllocation[] };
+
+function rowOf(n: BrokerNotification, day: string, amount: number): FintualPlannedMovement {
+  return {
+    source: n,
+    occurred_on: day,
+    from_account_id: null,
+    to_account_id: null,
+    account_id: null,
+    amount,
+    currency: "clp",
+    counter_amount: null,
+    counter_currency: null,
+    create_account: null,
+    units_delta: null,
+    flow_kind: null,
+    note: `Fintual · ${n.subject}`.slice(0, 300),
+    duplicate_of: null,
+    requires_manual: null,
+  };
+}
+
+/** Mails that repeat an investment (same printed minute, same allocations) apart from the first of each. */
+function withoutRepeats(investments: readonly Investment[]): { kept: Investment[]; repeats: BrokerNotification[] } {
+  const seen = new Set<string>();
+  const kept: Investment[] = [];
+  const repeats: BrokerNotification[] = [];
+  for (const inv of investments) {
+    const key = inv.n.executed_at == null ? null : JSON.stringify([inv.n.executed_at, inv.allocations.map((a) => [a.goal_name && fintualGoalNameKey(a.goal_name), a.amount, a.units]).sort()]);
+    if (key != null && seen.has(key)) {
+      repeats.push(inv.n);
+      continue;
+    }
+    if (key != null) seen.add(key);
+    kept.push(inv);
+  }
+  return { kept, repeats };
+}
+
+/** Marks the announcements of `amount` nearest before `day` (every mail of that one deposit) as told by it. */
+function claimAnnouncements(announcements: readonly Announcement[], amount: number, day: string, days: number, goalName: string | null): Announcement[] {
+  const fits = announcements.filter((a) => !a.used && samePesos(a.n.amount!, amount) && within(a.day, day, days));
+  // The goal can be changed after the assignment mail: one of another goal counts only when none names this one.
+  const own = goalName == null ? fits : fits.filter((a) => a.n.goal_name == null || fintualGoalNameKey(a.n.goal_name) === fintualGoalNameKey(goalName));
+  const pool = own.length > 0 ? own : fits;
+  const latest = pool.reduce<string | null>((max, a) => (max == null || a.day > max ? a.day : max), null);
+  if (latest == null) return [];
+  const claimed = pool.filter((a) => daysBetweenIso(a.day, latest) <= SAME_ANNOUNCEMENT_DAYS);
+  for (const a of claimed) a.used = true;
+  return claimed;
+}
+
+/** Rows of the pesos that touch one of the goals; last parameter: a single-leg row's sign. */
+const stmtGoalRows = (goalIds: readonly number[]) =>
+  db.prepare(
+    `SELECT id, occurred_on, account_id, from_account_id, to_account_id, units_delta FROM movements
+     WHERE currency = 'clp' AND ROUND(ABS(${minorAmountSql("amount_minor", "currency")})) = ROUND(?) AND occurred_on BETWEEN ? AND ?
+       AND (account_id IN (${goalIds.join(",")}) OR from_account_id IN (${goalIds.join(",")}) OR to_account_id IN (${goalIds.join(",")}))
+       AND (account_id IS NULL OR (amount_minor > 0) = ?)`
+  );
+
+type GoalRow = { id: number; occurred_on: string; account_id: number | null; from_account_id: number | null; to_account_id: number | null; units_delta: number | string | null };
+
+/** The rows on file that move these pesos into (or out of) a goal around the day. */
+function goalRowsOnFile(side: "in" | "out", amount: number, day: string, accountIds: readonly number[]): { row: GoalRow; account_id: number }[] {
+  if (accountIds.length === 0) return [];
+  const rows = stmtGoalRows(accountIds).all(
+    amount,
+    addDaysIso(day, -BROKER_SETTLEMENT_WINDOW_DAYS),
+    addDaysIso(day, BROKER_SETTLEMENT_WINDOW_DAYS),
+    side === "in" ? 1 : 0
+  ) as GoalRow[];
+  return rows.flatMap((row) => {
+    const account_id = row.account_id ?? (side === "in" ? row.to_account_id : row.from_account_id);
+    return account_id != null && accountIds.includes(account_id) ? [{ row, account_id }] : [];
+  });
+}
+
+/** What may already stand for these pesos of the goal: its own rows, or another goal's with the same cuotas. */
+function goalCandidates(side: "in" | "out", amount: number, units: string | null, day: string, goalAccountId: number | null): LedgerCandidate[] {
+  return goalRowsOnFile(side, amount, day, fintualGoalAccountIds())
+    .filter(({ row, account_id }) =>
+      account_id === goalAccountId || (units != null && row.units_delta != null && Math.abs(Math.abs(Number(row.units_delta)) - Number(units)) < UNITS_TOLERANCE)
+    )
+    .map(({ row }) => ({ id: row.id, distance: Math.abs(daysBetweenIso(day, row.occurred_on)) }));
+}
+
+const stmtHistoryAround = db.prepare(
+  `SELECT EXISTS (SELECT 1 FROM movements WHERE ? IN (account_id, from_account_id, to_account_id) AND occurred_on < ?) AS before,
+          EXISTS (SELECT 1 FROM movements WHERE ? IN (account_id, from_account_id, to_account_id) AND occurred_on > ?) AS after`
+);
+
+/** Whether a declared goal's ledger runs through the day: what it lacks there is a mismatch, not a mail to book. */
+function declaredHistoryRunsThrough(goalAccountId: number | null, day: string): boolean {
+  if (goalAccountId == null || isFintualGoalKnownByNameOnly(goalAccountId)) return false;
+  const r = stmtHistoryAround.get(
+    goalAccountId,
+    addDaysIso(day, -BROKER_SETTLEMENT_WINDOW_DAYS),
+    goalAccountId,
+    addDaysIso(day, BROKER_SETTLEMENT_WINDOW_DAYS)
+  ) as { before: number; after: number };
+  return r.before === 1 && r.after === 1;
+}
+
+const HISTORY_MISMATCH = "the goal's movements on file run through that day and none is this one — compare it with the goal's certificado";
+
+/** One goal's leg of a row before its ledger check. */
+type GoalLeg = { row: FintualPlannedMovement; side: "in" | "out"; units: string | null; goal_account_id: number | null };
+
+/** Puts the goal on the row: its account, or the name it is created by. */
+function withGoal(row: FintualPlannedMovement, side: "in" | "out", name: string, apvRegime: "a" | "b" | null, units: string | null): GoalLeg {
+  const goal = goalOfMail(name);
+  if ("requires_manual" in goal) return { row: { ...row, ...goal, ambiguous_goal: name }, side, units, goal_account_id: null };
+  const leg = side === "in" ? "to" : "from";
+  return {
+    row: {
+      ...row,
+      units_delta: units,
+      ...(side === "in" ? { to_account_id: goal.account_id } : { from_account_id: goal.account_id }),
+      ...(goal.account_id == null ? { create_goal_account: { name, leg, apv_regime: apvRegime } } : {}),
+    },
+    side,
+    units,
+    goal_account_id: goal.account_id,
+  };
+}
+
+/** A row whose goal takes the pesos from no account on file: a single-leg inflow of the goal. */
+export function onGoalAlone(p: FintualPlannedMovement): FintualPlannedMovement {
+  const { checking_line: _line, ...row } = p;
+  return {
+    ...row,
+    from_account_id: null,
+    to_account_id: null,
+    account_id: p.to_account_id,
+    ...(p.create_goal_account ? { create_goal_account: { ...p.create_goal_account, leg: "single" as const } } : {}),
+  };
+}
+
+export type FintualGoalMailsPlan = {
+  rows: FintualPlannedMovement[];
+  /** Mails another one's rows stand for, whatever the checking lines say. */
+  covered: BrokerNotification[];
+};
+
+/**
+ * Plans the goal mails of a batch. `events` is the whole batch: the arrivals («Recibimos tu depósito»)
+ * tell which announcements and investments are already accounted for. `taken`: ledger rows the rest
+ * of the batch stands for.
+ */
+export function planFintualGoalMails(events: readonly BrokerNotification[], taken: ReadonlySet<number>): FintualGoalMailsPlan {
+  const bookable = events.filter(brokerNotificationIsBookable).sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+  const investments = withoutRepeats(
+    bookable.filter((n) => n.kind === "goal_investment").map((n) => ({ n, day: notificationEventYmd(n), allocations: n.allocations! }))
+  );
+  const covered = [...investments.repeats];
+  const announcements: Announcement[] = bookable
+    .filter((n) => n.kind === "deposit_announced")
+    .map((n) => ({ n, day: notificationEventYmd(n), used: false }));
+  const arrivals = bookable.filter((n) => n.kind === "deposit").map((n) => ({ n, day: notificationEventYmd(n), used: false }));
+
+  const legs: GoalLeg[] = [];
+  const funding: FintualPlannedMovement[] = [];
+  const checking = listMovementBalanceCashAccountIds();
+  const line = (occurredOn: string, windowEnd: string, ifNone: "goal_alone" | "drop") => ({
+    account_ids: checking,
+    occurred_on: occurredOn,
+    window_end: windowEnd,
+    if_none: ifNone,
+  });
+  const fundingRow = (n: BrokerNotification, day: string, amount: number, windowEnd: string): FintualPlannedMovement => ({
+    ...rowOf(n, day, amount),
+    to_account_id: fintualClpBalanceAccountId(),
+    checking_line: line(day, windowEnd, "drop"),
+  });
+
+  const unfunded: Investment[] = [];
+  for (const inv of investments.kept) {
+    const { n, day, allocations } = inv;
+    const fromBalance = n.funded_from === "broker_balance";
+    // The announcements this investment completes: the question names the whole deposit, an assignment a goal's part.
+    const told = fromBalance
+      ? []
+      : [
+          ...claimAnnouncements(announcements, n.amount!, day, ANNOUNCED_TO_INVESTED_DAYS, allocations.length === 1 ? allocations[0]!.goal_name : null),
+          ...(allocations.length > 1 ? allocations.flatMap((a) => claimAnnouncements(announcements, a.amount, day, ANNOUNCED_TO_INVESTED_DAYS, a.goal_name)) : []),
+        ];
+    const assigned = new Map(told.filter((a) => a.n.goal_name != null).map((a) => [fintualGoalNameKey(a.n.goal_name!), a.n]));
+    const split = n.funded_from === "deposit" && allocations.length > 1;
+    const own: GoalLeg[] = [];
+    for (const a of allocations) {
+      const row = rowOf(n, day, a.amount);
+      const only = a.goal_name == null && assigned.size === 1 ? [...assigned.values()][0]! : null;
+      const name = a.goal_name ?? only?.goal_name ?? null;
+      const regime = a.apv_regime ?? only?.goal_apv_regime ?? null;
+      if (name == null) {
+        own.push({ row: { ...row, requires_manual: "the mail names no goal, and no assignment mail of the same pesos says which one" }, side: "in", units: a.units, goal_account_id: null });
+        continue;
+      }
+      const leg = withGoal(row, "in", name, regime, a.units);
+      if (leg.goal_account_id == null && leg.row.requires_manual == null && a.serie?.toUpperCase() === "APV" && regime == null) {
+        leg.row = { ...leg.row, requires_manual: `the mail says the goal "${name}" is APV and not its régimen — create the goal's account by hand` };
+      }
+      if (n.funded_from === "state_bonus") leg.row = { ...onGoalAlone(leg.row), flow_kind: DEPOSIT_FLOW_KIND_STATE };
+      else if (fromBalance || split) leg.row = { ...leg.row, from_account_id: fintualClpBalanceAccountId(), ...(split ? { split_deposit: true } : {}) };
+      else leg.row = { ...leg.row, checking_line: line(told.reduce((min, t) => (t.day < min ? t.day : min), day), day, "goal_alone") };
+      own.push(leg);
+    }
+    legs.push(...own);
+    if (split) funding.push(fundingRow(n, told.reduce((min, t) => (t.day < min ? t.day : min), day), n.amount!, day));
+    if (fromBalance) {
+      const arrival = arrivals.find((a) => !a.used && samePesos(a.n.amount!, n.amount!) && within(a.day, day, BALANCE_WAIT_DAYS));
+      if (arrival) arrival.used = true;
+      else unfunded.push(inv);
+    }
+  }
+
+  // An announced transfer that no arrival mail followed: its investment from the balance says it came.
+  const stillUnfunded: Investment[] = [];
+  for (const inv of unfunded) {
+    const told = claimAnnouncements(announcements, inv.n.amount!, inv.day, BALANCE_WAIT_DAYS, null);
+    if (told.length === 0) stillUnfunded.push(inv);
+    else funding.push(fundingRow(told[0]!.n, told[0]!.day, inv.n.amount!, inv.day));
+  }
+  // An arrival mail whose body carried no amount, and the one investment that waits for a deposit.
+  for (const n of events.filter((e) => e.kind === "deposit" && e.amount == null)) {
+    const day = notificationEventYmd(n);
+    const fits = stillUnfunded.filter((inv) => within(day, inv.day, BROKER_SETTLEMENT_WINDOW_DAYS));
+    if (fits.length === 1) funding.push(fundingRow(n, day, fits[0]!.n.amount!, fits[0]!.day));
+  }
+
+  // An announced deposit may be on file as an inflow of a goal, or of the peso balance.
+  const balance = accountOrNull(() => fintualClpBalanceAccountId());
+  const holders = [...fintualGoalAccountIds(), ...(balance == null ? [] : [balance])];
+  const announcedAlone: { a: Announcement; row: FintualPlannedMovement }[] = [];
+  const today = chileCalendarTodayYmd();
+  for (const a of announcements) {
+    if (a.used || arrivals.some((d) => samePesos(d.n.amount!, a.n.amount!) && within(a.day, d.day, BALANCE_WAIT_DAYS))) {
+      covered.push(a.n);
+      continue;
+    }
+    // Its investment may still be on its way.
+    if (daysBetweenIso(a.day, today) <= BALANCE_WAIT_DAYS) continue;
+    announcedAlone.push({ a, row: rowOf(a.n, a.day, a.n.amount!) });
+  }
+
+  for (const n of bookable.filter((e) => e.kind === "goal_transfer")) {
+    const day = notificationEventYmd(n);
+    const through = fintualClpBalanceAccountId();
+    const out = withGoal(rowOf(n, day, n.amount!), "out", n.goal_name!, n.goal_apv_regime ?? null, n.units!);
+    out.row = { ...out.row, to_account_id: through };
+    const into = withGoal(rowOf(n, day, n.amount!), "in", n.to_goal_name!, null, null);
+    into.row = { ...into.row, from_account_id: through };
+    legs.push(out, into);
+  }
+
+  const candidatesOf = (side: "in" | "out") =>
+    legs.map((l) => (l.side !== side || l.row.requires_manual != null ? null : goalCandidates(side, l.row.amount, l.units, l.row.occurred_on, l.goal_account_id)));
+  // The two sides apart: one goal → goal row on file is both rows of its mail.
+  const outflows = claimLedgerRows(candidatesOf("out"), taken);
+  const inflows = claimLedgerRows(
+    [
+      ...candidatesOf("in"),
+      ...announcedAlone.map(({ row }) =>
+        goalRowsOnFile("in", row.amount, row.occurred_on, holders).map((r) => ({ id: r.row.id, distance: Math.abs(daysBetweenIso(row.occurred_on, r.row.occurred_on)) }))
+      ),
+    ],
+    taken
+  );
+  const settled = legs.map((l, i): FintualPlannedMovement => {
+    // A line the mail was matched to on an earlier run is its movement, wherever the bank dated it.
+    const onFile = (l.side === "in" ? inflows : outflows)[i] ?? (l.row.checking_line ? claimedMovementId(l.row.source.message_id) : null);
+    if (l.row.requires_manual != null) return l.row;
+    if (onFile != null) return { ...l.row, duplicate_of: onFile };
+    if (declaredHistoryRunsThrough(l.goal_account_id, l.row.occurred_on)) return { ...l.row, requires_manual: HISTORY_MISMATCH };
+    return l.row;
+  });
+  // The rows of one mail are booked together or not at all: a part on file means the rest is there in another shape.
+  const byMail = new Map<string, FintualPlannedMovement[]>();
+  for (const row of settled) byMail.set(row.source.message_id, [...(byMail.get(row.source.message_id) ?? []), row]);
+  const whole = settled.map((row) => {
+    const siblings = byMail.get(row.source.message_id)!;
+    if (row.duplicate_of != null || row.requires_manual != null || siblings.every((s) => s.duplicate_of == null && s.requires_manual == null)) return row;
+    return { ...row, requires_manual: "another part of the same mail is on file already or could not be booked — enter this part by hand" };
+  });
+  const writes = new Set(whole.filter((r) => r.duplicate_of == null && r.requires_manual == null).map((r) => r.source.message_id));
+  const rows = [
+    // A split deposit's own row is written with its goals' parts, never on its own.
+    ...funding.filter((f) => f.source.kind !== "goal_investment" || writes.has(f.source.message_id)),
+    ...whole,
+    ...announcedAlone.map(({ row }, i): FintualPlannedMovement => {
+      const onFile = inflows[legs.length + i];
+      return onFile != null
+        ? { ...row, duplicate_of: onFile }
+        : { ...row, requires_manual: "the mail announces a deposit, and no mail on file states the goal and the cuotas it bought — enter it by hand on its goal" };
+    }),
+  ];
+  return { rows, covered };
+}

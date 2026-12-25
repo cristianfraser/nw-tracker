@@ -117,8 +117,8 @@ paths:
     from the ledger, so keep every new writer of a broker cash account's movements calling it. The entry is capital of
     its day (like the checking anchor), never income, P/L or a listed movement, and the broker's list comparison leaves
     it out.
-  - **A retiro of a Fintual goal no account carries creates that goal's account by its name** (`fintualNamedGoals.ts`),
-    with no fund series and so no value. A name two goal accounts carry is refused (`goal_name_ambiguous`) with a
+  - **A mail of a Fintual goal no account carries creates that goal's account by its name** (`fintualNamedGoals.ts`),
+    with no fund series and so no value; an APV goal only when the mail states its régimen. A name two goal accounts carry is refused (`goal_name_ambiguous`) with a
     condition: the name is matched exactly, by its key. A name the certificado files on a tracked goal whose account is
     called otherwise is refused too (`undeclared_account`): a second account would hold withdrawals with no value behind
     them, which wrecks its groups' returns.
@@ -135,6 +135,12 @@ paths:
     `checking_line_ambiguous`, never a pick. With no checking account the deposit waits (`undeclared_account`); with
     one and no line it is written from the mail, as before.
   - A deposit or wire to Fintual goes through Fintual CLP; older deposits went from checking straight to a goal and stay so.
+  - **Fintual's fund mails** (`fintualFundMail.ts`, `fintualGoalMails.ts`): where the pesos came from is the template's to
+    say (`funded_from`), never the year's. Cuotas are booked as printed and never solved for: «Movimos» prints none for
+    the goal it went to, so that goal's cuotas are short until its certificado. An old goal name is not guessed to be a
+    renamed goal. An announcement is covered by the investment or arrival of the same pesos, else it is a person's.
+  - **A retiro is written with no bank credit only while the bank's documents do not cover its days**: past that it is
+    several credits of one day that add up to it, or a person's.
   - A Racional sale counts its dollars from the trade day, though they arrive a day later: the ledger has no receivable.
 - **`broker.movements`: the Racional crawl** (`ingest/src/racional/`). It reads the answers of the app's own server functions,
   recognised by shape because their addresses change with every build.

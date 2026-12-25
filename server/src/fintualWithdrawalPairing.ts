@@ -109,6 +109,55 @@ export function findUnpairedBankCredit(
   return rows[0]!;
 }
 
+/** More unpaired credits than this on one day are not one retiro's parts to search. */
+const SPLIT_CREDITS_MAX = 12;
+
+export type SplitCredit = CheckingCreditMatch & { amount: number };
+
+/**
+ * The credits of one day on `accountId` that add up to a retiro the bank received in parts, within the
+ * same window as a single credit. With `fromAccountId`, the transfers from that goal already on file
+ * instead of unpaired credits. Two groups that add up are ambiguous.
+ */
+export function findSplitBankCredits(accountId: number, amountClp: number, paidOn: string, fromAccountId?: number): SplitCredit[] | "ambiguous" | null {
+  const legs =
+    fromAccountId == null
+      ? `account_id = ? AND from_account_id IS NULL AND to_account_id IS NULL AND amount_minor > 0`
+      : `to_account_id = ? AND from_account_id = ?`;
+  const rows = db
+    .prepare(
+      `SELECT id, occurred_on, ${minorAmountSql("amount_minor", "currency")} AS amount FROM movements
+       WHERE ${legs} AND ${movementNotHistoryGapSql("movements")} AND currency = 'clp' AND occurred_on BETWEEN ? AND ?
+       ORDER BY occurred_on, id`
+    )
+    .all(accountId, ...(fromAccountId == null ? [] : [fromAccountId]), paidOn, chileCalendarAddDays(paidOn, WITHDRAWAL_PAIR_WINDOW_DAYS)) as SplitCredit[];
+  const wanted = Math.round(amountClp);
+  const groups: SplitCredit[][] = [];
+  for (const day of new Set(rows.map((r) => r.occurred_on))) {
+    const credits = rows.filter((r) => r.occurred_on === day && Math.round(r.amount) < wanted);
+    if (credits.length > SPLIT_CREDITS_MAX) continue;
+    for (let mask = 1; mask < 1 << credits.length; mask++) {
+      const group = credits.filter((_, i) => (mask >> i) & 1);
+      if (group.length > 1 && group.reduce((sum, c) => sum + Math.round(c.amount), 0) === wanted) groups.push(group);
+    }
+  }
+  if (groups.length > 1) return "ambiguous";
+  return groups[0] ?? null;
+}
+
+/** A retiro's cuotas shared over its credits by their pesos, to the four decimals cuotas have; the last takes the rest. */
+export function splitUnits(units: string | null, amounts: readonly number[]): (string | null)[] {
+  if (units == null) return amounts.map(() => null);
+  const all = Math.round(Number(units) * 1e4);
+  const total = amounts.reduce((sum, a) => sum + a, 0);
+  let left = all;
+  return amounts.map((a, i) => {
+    const part = i === amounts.length - 1 ? left : Math.round((all * a) / total);
+    left -= part;
+    return (part / 1e4).toFixed(4);
+  });
+}
+
 /**
  * Turn the bank credit on `toAccountId` into a Fintual → that account transfer, in place.
  *

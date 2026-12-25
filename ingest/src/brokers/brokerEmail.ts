@@ -6,8 +6,12 @@ import {
   parseUsNumber,
   type BrokerNotification,
   type UnclassifiedBrokerMail,
+  type GoalAllocation,
   UNCLASSIFIED_SNIPPET_MAX,
 } from "nw-tracker-contracts";
+
+import { chileWallClockIso, decimalString, goalNameFromPrinted, yearlessSpanishDate, ymdOf } from "./mailFields.js";
+import { announcedDeposit, fundInvestment, goalMove, paidRetiro } from "./fintualFundMail.js";
 
 /**
  * Broker notification e-mails → typed events, and those events → the server's
@@ -20,10 +24,9 @@ import {
  * reputation cost — which is why e-mail is the change detector and the Racional scrape only
  * runs when a new transaction e-mail says there is something to fetch.
  *
- * Everything here is parsed from the SUBJECT plus Gmail's short snippet. The HTML bodies are
- * ~30KB of table layout carrying no data the subject lacks, so they are deliberately not used.
+ * Everything here is parsed from the SUBJECT plus the staged text of the body (`snippet`).
  *
- * Patterns below were read off real messages (2026-03 … 2026-12). Every mail ends as one of three:
+ * Patterns below were read off real messages (2018-03 … 2026-12). Every mail ends as one of three:
  * a money template (a notification for the server), a known template that moves no money
  * (`notice`, `order_placed`, `statement`, `certificate`: listed below, so nothing lands there by
  * default; such a mail is done, with no condition), or `other` — no template reads it. An `other`
@@ -51,6 +54,10 @@ export type BrokerEmailKind =
   | "wallet_funded"
   | "portfolio_buy"
   | "stock_split"
+  // Fintual's fund goals (`fintualFundMail.ts`): cuotas bought, pesos moved between goals, a deposit only announced.
+  | "goal_investment"
+  | "goal_transfer"
+  | "deposit_announced"
   | "statement"
   | "certificate"
   // A known template that moves no money (a login code, a prospectus, marketing, a monthly summary).
@@ -129,6 +136,16 @@ export type BrokerEmailEvent = {
   amount_final: boolean | null;
   /** The order number a cancellation prints («Número de Orden: …»). */
   order_number: string | null;
+  /** The APV régimen printed with `goal_name`. */
+  goal_apv_regime: "a" | "b" | null;
+  /** The goal «Movimos $ X a <goal>» moved the pesos to. */
+  to_goal_name: string | null;
+  /** What an investment mail bought, one line per goal and fund. */
+  allocations: GoalAllocation[] | null;
+  funded_from: "deposit" | "broker_balance" | "state_bonus" | null;
+  /** The day the mail says it happened, and the minute when it prints one. */
+  executed_on: string | null;
+  executed_at: string | null;
   occurred_at: string;
   subject: string;
   /** IMAP Message-ID of the source mail (null for hand-built inputs). */
@@ -151,6 +168,9 @@ const REQUIRED_FIELDS: Partial<Record<BrokerEmailKind, (keyof BrokerEmailEvent)[
   cash_returned: ["amount"],
   withdrawal_requested: ["amount", "gross_amount", "destination_account", "due_on"],
   stock_split: ["ticker", "units", "units_after"],
+  goal_investment: ["amount", "allocations", "funded_from"],
+  goal_transfer: ["amount", "goal_name", "to_goal_name", "units"],
+  deposit_announced: ["amount"],
 };
 
 /**
@@ -202,14 +222,6 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Share counts keep their decimals as a string; Racional/Fintual print up to 9. */
-function decimalString(raw: string): string {
-  const t = String(raw ?? "").trim();
-  // "0,002152366" (comma decimal) vs "24.74186066" (dot decimal, Racional's body).
-  if (t.includes(",")) return t.replace(/\./g, "").replace(",", ".");
-  return t;
-}
-
 /**
  * A Fintual dollar amount: comma decimal, the thousands grouped by a dot, a comma or nothing —
  * the same mail has printed «US $1138,53» and «US $1,138,53».
@@ -228,80 +240,6 @@ export function nextDayOfMonth(fromYmd: string, day: number): string {
     d.setUTCDate(d.getUTCDate() + 1);
   }
   throw new Error(`No day ${day} within a month of ${fromYmd}`);
-}
-
-/** A Spanish weekday as printed («miércoles») → 0 (Sunday) … 6, or null. */
-function spanishWeekday(raw: string): number | null {
-  const names = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
-  const i = names.indexOf(foldAccents(String(raw ?? "")).trim().toLowerCase());
-  return i >= 0 ? i : null;
-}
-
-function ymdOf(year: number, month: number, day: number): string | null {
-  const d = new Date(Date.UTC(year, month - 1, day));
-  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
-  return d.toISOString().slice(0, 10);
-}
-
-/**
- * A printed day and month with no year («el viernes 7 de agosto») as a date: the next such date on
- * or after `fromYmd` (`direction: "on_or_after"`: an expected day, a cancel deadline) or the latest
- * on or before it (`"on_or_before"`: the request's own day, which a mail sent at request time cannot
- * postdate). A printed weekday must be that date's; anything that does not read is null, never a
- * guess. A request mailed on 30 December for «el lunes 4 de enero» is next year's 4 January.
- */
-export function yearlessSpanishDate(
-  fromYmd: string,
-  printed: { day: string; month: string; weekday?: string | null },
-  direction: "on_or_after" | "on_or_before"
-): string | null {
-  const day = Number(printed.day);
-  const month = monthFromSpanishName(printed.month);
-  if (!Number.isInteger(day) || month == null) return null;
-  const fromYear = Number(fromYmd.slice(0, 4));
-  let ymd = ymdOf(fromYear, month, day);
-  if (direction === "on_or_after" && (ymd == null || ymd < fromYmd)) ymd = ymdOf(fromYear + 1, month, day);
-  if (direction === "on_or_before" && (ymd == null || ymd > fromYmd)) ymd = ymdOf(fromYear - 1, month, day);
-  if (ymd == null) return null;
-  if (printed.weekday) {
-    const weekday = spanishWeekday(printed.weekday);
-    if (weekday == null || new Date(`${ymd}T00:00:00Z`).getUTCDay() !== weekday) return null;
-  }
-  return ymd;
-}
-
-const chileClock = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "America/Santiago",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
-/**
- * A Chile wall-clock minute as an instant with its offset (`2026-08-12T10:15:00-04:00`): the one
- * offset of Santiago's two (−03:00, −04:00) under which the instant reads back as that minute. A
- * minute the clock skips (the spring change) is null.
- */
-export function chileWallClockIso(ymd: string, hour: number, minute: number): string | null {
-  const [y, m, d] = ymd.split("-").map(Number) as [number, number, number];
-  const hh = String(hour).padStart(2, "0");
-  const mm = String(minute).padStart(2, "0");
-  for (const offset of [3, 4]) {
-    const instant = new Date(Date.UTC(y, m - 1, d, hour + offset, minute));
-    if (chileClock.format(instant) === `${ymd} ${hh}:${mm}`) return `${ymd}T${hh}:${mm}:00-0${offset}:00`;
-  }
-  return null;
-}
-
-/** «Pagamos tu retiro de 🏦 Reserva» → «Reserva»: emoji stripped, whitespace collapsed. */
-function goalNameFromPrinted(raw: string): string {
-  return String(raw ?? "")
-    .replace(/[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 /**
@@ -423,9 +361,12 @@ type Matcher = {
 function fintualTradeFromSubject(m: RegExpExecArray, snippet: string): Partial<BrokerEmailEvent> {
   const amount = parseChileanNumber(m[1]!);
   const units = decimalString(m[2]!);
-  const priceMatch = /Precio de la acci[óo]n US \$\s*([\d.,]+)/i.exec(snippet);
+  // «La compra fue a US $ X la acción» until 2026-02.
+  const priceMatch = /(?:Precio de la acci[óo]n|La compra fue a) US \$\s*([\d.,]*\d)/i.exec(snippet);
   const price = priceMatch ? parseChileanNumber(priceMatch[1]!) : null;
-  if (price != null && Math.abs(Number(units) * price - amount) > amount * 0.01) {
+  // Those older mails print four decimals of a share, which for a small reinvestment is more than 1 % of it.
+  const rounding = 0.5 * 10 ** -(units.split(".")[1]?.length ?? 0);
+  if (price != null && Math.abs(Number(units) * price - amount) > amount * 0.01 + rounding * price) {
     throw new Error(`Fintual trade mail: ${units} shares × US$${price} does not make US$${amount} («${m[0]}»)`);
   }
   return {
@@ -531,7 +472,7 @@ const FINTUAL_MATCHERS: Matcher[] = [
     // "Invertiste US $1,67 dólares en 0,002152366 acciones de State Street SPDR S&P 500 ETF Trust"
     kind: "buy",
     is_transaction: true,
-    re: /^Invertiste US \$\s*([\d.,]+) d[óo]lares en ([\d.,]+) acciones de (.+)$/i,
+    re: /^Invertiste (?:US \$\s*)?([\d.,]+) d[óo]lares en ([\d.,]+) acciones de (.+)$/i,
     // The body states the fill price: «Monto invertido US $ 1.000,00 Precio de la acción US $ 99,50».
     read: (m, snippet) => fintualTradeFromSubject(m, snippet),
   },
@@ -577,7 +518,7 @@ const FINTUAL_MATCHERS: Matcher[] = [
     // the matching "Invertiste" arrives when it executes, and counting both would double.
     kind: "order_placed",
     is_transaction: false,
-    re: /^Invertiremos US \$\s*([\d.,]+)/i,
+    re: /^Invertiremos (?:US \$\s*)?([\d.,]+)/i,
     read: (m) => ({ amount: parseChileanNumber(m[1]!), currency: "usd" }),
   },
   {
@@ -585,7 +526,7 @@ const FINTUAL_MATCHERS: Matcher[] = [
     // «Pagamos tu retiro» is — but the server keeps it as a pending arrival until that lands.
     kind: "withdrawal_requested",
     is_transaction: true,
-    re: /^Pediste (?:retirar (?:de|desde)|un retiro de)\s+(.+)$/i,
+    re: /^Pediste (?:retirar (?:\$\s*[\d.]+ )?(?:de|desde)|un retiro de)\s+(.+)$/i,
     read: (m, snippet, date) => fintualPesoRetiroRequest(m[1]!, snippet, date),
   },
   {
@@ -638,33 +579,48 @@ const FINTUAL_MATCHERS: Matcher[] = [
     kind: "withdrawal_paid",
     is_transaction: true,
     re: /^Pagamos tu retiro(?: de\s+(.+))?$/i,
-    read: (m, snippet) => {
-      const body = /Pagamos tu retiro de \$\s*([\d.,]+)/i.exec(snippet);
-      // «El retiro se hizo desde el Fondo Mutuo Very Conservative Streep Serie A (900,3208
-      // cuotas).» — the cuota count the goal sold, which is what lets the promoted transfer leg
-      // reduce the goal's cuota ledger. Only trusted when the body prints exactly ONE count: a
-      // goal invested across several funds would print one per fund, and a single number would
-      // be wrong for all of them.
-      // Since 2026-09-29 a retiro to the Fintual balance prints it as «… Serie A, equivalente a
-      // 68,8876 cuotas .» instead.
-      const cuotas = [...snippet.matchAll(/(?:\(|equivalente a\s+)([\d.,]+)\s*cuotas\b/gi)];
-      const paidTo = /disponibles? para invertir en Fintual/i.test(snippet)
-        ? ("fintual" as const)
-        : /cuenta de banco|Destino Cuenta/i.test(snippet)
-          ? ("bank" as const)
-          : null;
-      // «Destino Cuenta 9990005005 de Banco Santander»: the account the pesos went to, which is
-      // not always the corriente (the cuenta vista has a number of its own).
-      const destination = /Destino Cuenta\s+(\d+)\b/i.exec(snippet);
-      const goal = goalNameFromPrinted(m[1] ?? "");
-      return {
-        ...(goal ? { goal_name: goal } : {}),
-        ...(body ? { amount: parseChileanNumber(body[1]!), currency: "clp" as const } : {}),
-        ...(cuotas.length === 1 ? { units: decimalString(cuotas[0]![1]!) } : {}),
-        ...(paidTo ? { paid_to: paidTo } : {}),
-        ...(destination ? { destination_account: destination[1]! } : {}),
-      };
-    },
+    read: (m, snippet) => paidRetiro({ goal: m[1] }, snippet),
+  },
+  {
+    // The same event until 2025-10 («Te transferimos $ X») and in 2020 («Te depositamos $ X»): the goal is in the body.
+    kind: "withdrawal_paid",
+    is_transaction: true,
+    re: /^Te (?:transferimos|depositamos) \$\s*([\d.]+)$/i,
+    read: (m, snippet) => paidRetiro({ amount: m[1] }, snippet),
+  },
+  // Pesos that bought cuotas (`fintualFundMail.ts`): of a wire, of the Fintual balance, of the State's bonus.
+  { kind: "goal_investment", is_transaction: true, re: /^Invertimos tu dep[óo]sito$/i, read: (_m, snippet, date) => fundInvestment("deposit", snippet, date) },
+  { kind: "goal_investment", is_transaction: true, re: /^Invertimos tu plata en .+$/i, read: (_m, snippet, date) => fundInvestment("broker_balance", snippet, date) },
+  { kind: "goal_investment", is_transaction: true, re: /^Invertimos tu beneficio (?:estatal APV-[AB]|del Estado)$/i, read: (_m, snippet, date) => fundInvestment("state_bonus", snippet, date) },
+  { kind: "goal_transfer", is_transaction: true, re: /^Movimos \$\s*([\d.]+) a (.+)$/i, read: (m, snippet) => goalMove(m[1]!, m[2]!, snippet) },
+  {
+    // A deposit assigned to a goal, or a transfer from another APV: the investment's own mail follows with its cuotas.
+    kind: "deposit_announced",
+    is_transaction: true,
+    re: /^(?:Tu dep[óo]sito|Tu traspaso de APV) se asign[óo](?: a '(.+)')?$/i,
+    read: (m, snippet) => announcedDeposit({ goal: m[1] }, snippet),
+  },
+  {
+    // «¿Dónde asignamos tu depósito de $ X del día D de M?», «Elige dónde asignar tu depósito de …». Its day is
+    // UTC's, so a deposit of the evening prints tomorrow: the mail's own day is the deposit's.
+    kind: "deposit_announced",
+    is_transaction: true,
+    re: /d[óo]nde asign(?:amos|ar) tu dep[óo]sito de \$\s*([\d.]+) del d[íi]a \d{1,2} de \p{L}+\??$/iu,
+    read: (m, snippet) => announcedDeposit({ amount: m[1] }, snippet),
+  },
+  {
+    // 2018, before the investment had a mail of its own: these are the only mail of their deposit.
+    kind: "deposit_announced",
+    is_transaction: true,
+    re: /^Recibimos (?:un dep[óo]sito tuyo|tu primer dep[óo]sito para '(.+)')$/i,
+    read: (m, snippet) => announcedDeposit({ goal: m[1] }, snippet),
+  },
+  {
+    // A direct debit asked of the bank («Se descontará de tu banco en 1 día hábil y llegará a Fintual al día hábil siguiente»).
+    kind: "deposit_announced",
+    is_transaction: true,
+    re: /^Pediste traspasar desde tu cuenta de banco$/i,
+    read: (_m, snippet) => announcedDeposit({}, snippet),
   },
   {
     // "Recibimos tu depósito" (since 2026-10): a wire landed in the Fintual balance, waiting to be
@@ -704,8 +660,12 @@ const FINTUAL_MATCHERS: Matcher[] = [
     is_transaction: true,
     re: /^Devolvimos tu saldo/i,
     read: (_m, snippet) => {
-      const body = /Devolvimos (?:tus|los)? ?\$\s*([\d.,]+)/i.exec(snippet);
-      return body ? { amount: parseChileanNumber(body[1]!), currency: "clp" } : {};
+      const body = /Devolvimos (?:tus|los)? ?\$\s*([\d.,]*\d)/i.exec(snippet);
+      const destination = /La transferencia se hizo el .+? a tu cuenta (\d+) del\b/i.exec(snippet);
+      return {
+        ...(body ? { amount: parseChileanNumber(body[1]!), currency: "clp" as const } : {}),
+        ...(destination ? { destination_account: destination[1]! } : {}),
+      };
     },
   },
   { kind: "certificate", is_transaction: false, re: /^Certificado de Transacciones/i },
@@ -720,7 +680,7 @@ const FINTUAL_MATCHERS: Matcher[] = [
     /^C[óo]digo para entrar$/i,
     /^Nueva passkey agregada$/i,
     /^Agregaste una nueva cuenta bancaria$/i,
-    /^[A-Z][A-Z&. -]+ Important Information$/,
+    /^[A-Z][A-Z0-9&. -]+ Important Information$/,
     /^Your Prospectus Documents Are Available Online$/i,
     // A reminder that a deposit waits to be invested: «Recibimos tu depósito» booked it.
     /^Tienes disponible para invertir$/i,
@@ -733,8 +693,21 @@ const FINTUAL_MATCHERS: Matcher[] = [
     // An order cancelled before it filled moves nothing.
     /^Cancelaste tu compra de [A-Z][A-Z0-9.]{0,9}$/,
     /^Cancelaste tu inversi[óo]n en [^$]+$/i,
+    // The 2020 request of a retiro: «Te depositamos $ X» is its payment.
+    /^Retiro de dinero de [^$]+$/i,
+    // 2019: each goal's balance and net deposits of a day, no movement.
+    /^Tu inversi[óo]n en Fintual$/i,
+    /^Certificado de inversi[óo]n(?: en Acciones)?$/i,
+    /^(?:Copia (?:de )?)?Contratos? (?:de|Administraci[óo]n) [^$]+$/i,
+    /^(?:Folletos de los fondos|(?:Estos son los|Los) costos de nuestros fondos|Informe (?:anual )?de costos de los fondos Fintual)$/i,
+    /^(?:Bienvenido a Fintual!|Verificaci[óo]n de identidad exitosa|¿Qu[ée] nos pas[óo]\?.*|¿Has hecho un dep[óo]sito a plazo alguna vez\?)$/iu,
+    /^(?:Ya puedes invertir en Acciones|Ahora tus d[óo]lares generar[áa]n rentabilidad|[ÚU]ltima oportunidad para actualizar estado laboral)$/iu,
+    /^Aprovecha y optimiza tu declaraci[óo]n de impuestos \d{4}$/i,
   ]),
   // «Pediste comprar ANT»: the order, not the fill (like «Invertiremos …»).
+  // Orders over a goal's pesos: «Invertimos tu plata en …» and «Movimos …» are the fills.
+  { kind: "order_placed", is_transaction: false, re: /^Invertiremos tu plata en .+$/i },
+  { kind: "order_placed", is_transaction: false, re: /^Pediste mover \$\s*[\d.]+ de .+$/i },
   { kind: "order_placed", is_transaction: false, re: /^Pediste (?:comprar|vender) [A-Z][A-Z0-9.]{0,9}$/ },
 ];
 
@@ -809,6 +782,36 @@ const RACIONAL_MATCHERS: Matcher[] = [
     },
   },
   {
+    // "Aumentaste los dólares de tu Billetera 💸" (2026-03): the same conversion before its subject named the dollars —
+    // «tus $X dólares ya están en tránsito … Estos dólares los compraste con tu depósito de $Y, a un
+    // precio promedio de $Z por dólar».
+    kind: "wallet_funded",
+    is_transaction: true,
+    re: /^Aumentaste los d[óo]lares de tu Billetera/i,
+    read: (_m, snippet) => {
+      const usd = /\btus \$\s*([\d.,]*\d) d[óo]lares/i.exec(snippet);
+      const clp = /con tu dep[óo]sito de \$\s*([\d.,]*\d)/i.exec(snippet);
+      const rate = /precio promedio de \$\s*([\d.,]*\d) por d[óo]lar/i.exec(snippet);
+      return {
+        currency: "usd" as const,
+        ...(usd ? { amount: parseChileanNumber(usd[1]!) } : {}),
+        ...(clp ? { clp_amount: parseChileanNumber(clp[1]!) } : {}),
+        ...(rate ? { price: parseChileanNumber(rate[1]!) } : {}),
+      };
+    },
+  },
+  {
+    // The deposit's mails of 2026-03: «Realizaste un depósito a tu Billetera de Stocks 🏦» («Depositaste $X a tu
+    // Billetera de Stocks») and «<name>, invierte tu nuevo depósito 🏦» («… invertir tu depósito de $X»).
+    kind: "deposit",
+    is_transaction: true,
+    re: /^(?:Realizaste un dep[óo]sito a tu Billetera de Stocks|\p{L}+, invierte tu nuevo dep[óo]sito)/iu,
+    read: (_m, snippet) => {
+      const clp = /(?:Depositaste|invertir tu dep[óo]sito de) \$\s*([\d.,]*\d)/i.exec(snippet);
+      return clp ? { amount: parseChileanNumber(clp[1]!), currency: "clp" as const } : {};
+    },
+  },
+  {
     // "Tu depósito de CLP $3.xxx.xxx está listo para invertir"
     kind: "deposit",
     is_transaction: true,
@@ -866,6 +869,12 @@ const RACIONAL_MATCHERS: Matcher[] = [
     /^Actualizamos nuestros t[ée]rminos$/i,
     /^The Monthly [a-záéíóú]+: [^$\d]+$/i,
     /^Paga \d+% menos en la comisi[óo]n de Portafolios$/i,
+    /^\S*\s*(?:Tu c[óo]digo de seguridad para iniciar sesi[óo]n|Restablecer tu contrase[ñn]a)$/iu,
+    /^Racional - (?:Confirma tu correo|Contratos)$/i,
+    /^Activaste Stocks Boost/i,
+    /^Impuestos \d{4}: lo que necesitas saber/i,
+    /^Lleg[óo] la \d+\.\d+: /i,
+    /^Tus dep[óo]sitos ahora rebalancean tus Portafolios$/i,
   ]),
 ];
 
@@ -915,6 +924,12 @@ export function classifyBrokerEmail(input: BrokerEmailInput): BrokerEmailEvent {
     cancel_until: null,
     amount_final: null,
     order_number: null,
+    goal_apv_regime: null,
+    to_goal_name: null,
+    allocations: null,
+    funded_from: null,
+    executed_on: null,
+    executed_at: null,
     occurred_at: input.date,
     subject,
     message_id: input.message_id ?? null,
@@ -922,8 +937,10 @@ export function classifyBrokerEmail(input: BrokerEmailInput): BrokerEmailEvent {
   if (!broker) return base;
 
   const matchers = broker === "fintual" ? FINTUAL_MATCHERS : RACIONAL_MATCHERS;
+  // From 2020 to 2024 some Fintual subjects carry the broker's name before the template.
+  const template = subject.replace(/^\[Fintual\]\s*/, "");
   for (const matcher of matchers) {
-    const m = matcher.re.exec(subject);
+    const m = matcher.re.exec(template);
     if (!m) continue;
     const event: BrokerEmailEvent = {
       ...base,
@@ -962,7 +979,10 @@ function eventRichness(e: BrokerEmailEvent): number {
     (e.requested_at != null ? 1 : 0) +
     (e.cancel_until != null ? 1 : 0) +
     (e.amount_final != null ? 1 : 0) +
-    (e.order_number != null ? 1 : 0)
+    (e.order_number != null ? 1 : 0) +
+    (e.goal_name != null ? 1 : 0) +
+    (e.allocations != null ? 1 : 0) +
+    (e.executed_at != null ? 1 : 0)
   );
 }
 
@@ -1014,6 +1034,9 @@ const NOTIFICATION_KINDS = new Set<BrokerNotification["kind"]>([
   "withdrawal_requested",
   "withdrawal_cancelled",
   "stock_split",
+  "goal_investment",
+  "goal_transfer",
+  "deposit_announced",
 ]);
 
 /** One money mail as the server's canonical notification. */
@@ -1048,8 +1071,12 @@ export function toBrokerNotification(e: BrokerEmailEvent): BrokerNotification {
         }
       : {}),
     ...(kind === "withdrawal_cancelled" ? { requested_at: e.requested_at, order_number: e.order_number } : {}),
-    ...(kind === "withdrawal_paid" && e.destination_account != null ? { destination_account: e.destination_account } : {}),
+    ...((kind === "withdrawal_paid" || kind === "cash_returned") && e.destination_account != null ? { destination_account: e.destination_account } : {}),
     ...(kind === "stock_split" ? { units_after: e.units_after } : {}),
+    ...(kind === "goal_investment" ? { allocations: e.allocations, funded_from: e.funded_from, executed_at: e.executed_at } : {}),
+    ...(kind === "goal_transfer" ? { to_goal_name: e.to_goal_name } : {}),
+    ...(e.executed_on != null ? { executed_on: e.executed_on } : {}),
+    ...(e.goal_apv_regime != null ? { goal_apv_regime: e.goal_apv_regime } : {}),
   };
 }
 
