@@ -87,12 +87,13 @@ function row(accountId: number, day: string, amount: number, units: number | nul
     db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, units_delta, note) VALUES (?, ?, 'clp', ?, ?, ?)`).run(accountId, amount, day, units, note).lastInsertRowid
   );
 }
-/** The mail of money that left the cuenta corriente. */
-function mail(day: string, to: { rut: string | null; number: string }, amount = AMOUNT, n = 1): void {
+/** The mail of money that left the cuenta corriente for `other`, or came into it from there. */
+function mail(day: string, other: { rut: string | null; number: string }, amount = AMOUNT, n = 1, kind: "outgoing" | "incoming" = "outgoing"): void {
   const party = (r: string | null, number: string) => ({ name: "Ana Rojas", rut: r, bank: null, account_type: null, account_number: number, email: null });
+  const [mine, theirs] = [party(OWNER, CORRIENTE_NUMBER), party(other.rut, other.number)];
   const notice: TransferNotice = {
-    message_id: `<vitest-auto-mirror-${day}-${to.number}-${n}@test>`, sent_at_chile: `${day} 1${n}:02`, subject: "Transferencia", kind: "outgoing",
-    date: day, amount, from: party(OWNER, CORRIENTE_NUMBER), to: party(to.rut, to.number), comment: null, scheduled: false,
+    message_id: `<vitest-auto-mirror-${day}-${other.number}-${n}@test>`, sent_at_chile: `${day} 1${n}:02`, subject: "Transferencia", kind,
+    date: day, amount, from: kind === "outgoing" ? mine : theirs, to: kind === "outgoing" ? theirs : mine, comment: null, scheduled: false,
   };
   applyBankTransferNotices({ issuer: "santander", notices: [notice] });
 }
@@ -225,22 +226,40 @@ describe("a line that names the other account", () => {
     expect(offered(w).map((c) => c.month_straddle)).toEqual([true]);
   }));
 
-  it("a credit that prints the owner's RUT pairs with the one own account elsewhere whose number is on file, and with none of two", () => {
-    const elsewhere = (declared: number) => {
-      let made: number | null = null;
-      world((w) => {
-        const others = [account("cash_eqs__cuenta_vista"), account("cash_eqs__cuenta_vista")];
-        others.slice(0, declared).forEach((id, n) => db.prepare(`INSERT INTO transfer_counterparty_accounts (account_id, account_number) VALUES (?, ?)`).run(id, `88100${n}`));
-        cartola(others[0]!, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
-        cartola(w.corriente, [line("1809-02-10", AMOUNT, `${printedRut(OWNER)} Transf. ANA ROJAS`)]);
-        settle();
-        made = transfers(w).length;
-        expect(offered(w)).toHaveLength(1 - made);
-      })();
-      return made;
-    };
-    expect([0, 1, 2].map(elsewhere)).toEqual([0, 1, 0]);
+  /** A credit on the corriente that prints the owner's RUT, and an equal debit two days earlier on `others` accounts of another bank with a number on file. */
+  const ownerCredit = (debit: string, others = 1, mailed = false) => {
+    let seen: { made: number; offered: number } | null = null;
+    world((w) => {
+      const elsewhere = Array.from({ length: others }, () => account("cash_eqs__cuenta_vista"));
+      elsewhere.forEach((id, n) => db.prepare(`INSERT INTO transfer_counterparty_accounts (account_id, account_number) VALUES (?, ?)`).run(id, `88100${n}`));
+      cartola(elsewhere[0]!, [line("1809-02-08", -AMOUNT, debit)]);
+      cartola(w.corriente, [line("1809-02-10", AMOUNT, `${printedRut(OWNER)} Transf. ANA ROJAS`)]);
+      if (mailed) mail("1809-02-10", { rut: OWNER, number: "881000" }, AMOUNT, 1, "incoming");
+      settle();
+      seen = { made: transfers(w).length, offered: offered(w).length };
+    })();
+    return seen;
+  };
+  const CASH = "Giro en Cajero Automático";
+
+  it("the owner's RUT on a credit names no account, not even the only one it could be: a person decides", () => {
+    for (const others of [1, 2]) {
+      for (const debit of [CASH, TO_OTHER_BANK]) expect(ownerCredit(debit, others), `${debit}, ${others}`).toEqual({ made: 0, offered: 1 });
+    }
   });
+
+  it("a credit whose mail names the account by its number pairs with a transfer out of it, never with cash or a purchase", () => {
+    expect(ownerCredit(TO_OTHER_BANK, 2, true)).toEqual({ made: 1, offered: 0 });
+    for (const debit of [CASH, "COMPRA SUPERMERCADO", "Comisión Transf. a otro Banco"]) expect(ownerCredit(debit, 1, true), debit).toEqual({ made: 0, offered: 1 });
+  });
+
+  it("a mail that sits on a cash withdrawal proves nothing", world((w) => {
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, CASH)]);
+    row(w.savings, "1809-02-28", AMOUNT);
+    mail("1809-02-10", TO_SAVINGS);
+    settle();
+    expect([transfers(w), offered(w).length]).toEqual([[], 1]);
+  }));
 
   it("money back from the savings account waits: nothing names its origin", world((w) => {
     row(w.savings, "1809-02-28", -AMOUNT);

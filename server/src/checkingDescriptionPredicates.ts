@@ -11,6 +11,7 @@ import {
   normalizeCcExpenseMerchantKey,
 } from "./ccExpenseCategories.js";
 import { isExactGenericUniqueMerchantKey } from "./expenseGenericUniqueMerchants.js";
+import { printedCounterpart } from "./bankCounterpart.js";
 import { bankDescriptionMatchesUnion, bankDescriptionPattern } from "./cards/bankDescriptions.js";
 import { DAP_ABONO_RULES } from "./cards/bankDescriptionRules.js";
 import { isInvestmentDepositTargetGroup } from "./navTreeModel.js";
@@ -99,6 +100,16 @@ export function checkingWithdrawalMayAutoMatchDeposit(description: string): bool
   if (isExactGenericUniqueMerchantKey(merchantKey)) return true;
   if (isGenericTransferMerchantKey(merchantKey)) return true;
   return false;
+}
+
+/**
+ * Whether the bank prints a line as a transfer, by the whole text it printed: never cash, a purchase, a fee
+ * («Comisión Transf…»), a card's or credit line's payment, or a text no rule knows.
+ */
+export function bankPrintsTransfer(description: string): boolean {
+  const d = description.trim();
+  if (bankDescriptionPattern("cc_payment").test(d)) return false;
+  return bankDescriptionPattern("transfer").test(d) || printedCounterpart(d) != null;
 }
 
 /** Santander capital-markets money order charge (downpayment rail). */
