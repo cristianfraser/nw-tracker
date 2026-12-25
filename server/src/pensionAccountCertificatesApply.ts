@@ -39,6 +39,7 @@ import {
 import {
   claimArrivalOpenings,
   isOpenPensionSide,
+  isSide,
   openTransferCuotas,
   planPensionMoves,
   recordArrivalStatements,
@@ -531,12 +532,13 @@ function applyCertificates(
         // What the settle made of each side: a transfer or an opening now, or one it withdrew.
         for (const r of p.plan.rows.filter((x) => x.kind === "manager_transfer")) {
           const direction = r.cuotas > 0 ? "in" : "out";
-          const isRow = (s: { account_id: number; occurred_on: string }) => s.account_id === p.accountId && s.occurred_on === r.occurred_on;
+          const side = { occurred_on: r.occurred_on!, cuotas: Math.abs(r.cuotas) };
+          const isRow = (s: Parameters<typeof isSide>[0]) => isSide(s, p.accountId, side);
           const now = settled.transfers.find((t) => isRow(t[direction]));
           const opened = direction === "in" ? settled.openings.find((o) => isRow(o.in)) : undefined;
           if (now) Object.assign(r, { state: "new", movement_id: now.movement_id, detail: null });
           else if (opened) Object.assign(r, { state: "new", movement_id: opened.movement_id, detail: NO_EARLIER_MANAGER });
-          else if (isOpenPensionSide(p.accountId, direction, r.occurred_on!)) Object.assign(r, { state: "open", movement_id: null, detail: OTHER_SIDE_UNKNOWN });
+          else if (isOpenPensionSide(p.accountId, direction, side)) Object.assign(r, { state: "open", movement_id: null, detail: OTHER_SIDE_UNKNOWN });
         }
         p.plan.ledger_cuotas_after = round4(loadPensionLedger(p.accountId).reduce((t, l) => t + l.units_delta, 0));
         const holding = stated.get(p.fund);

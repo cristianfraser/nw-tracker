@@ -411,7 +411,8 @@ describe("a change of manager", () => {
     });
   });
 
-  describe("an arrival read before the earlier manager's documents", () => {
+  // Each case replays every order of its documents, twice: past 5 s on a loaded machine.
+  describe("an arrival read before the earlier manager's documents", { timeout: 60_000 }, () => {
     const zetaSays = () => send(zetaLast());
     const kappaStates = () => send(kappaFull());
     const DAY = "2022-05-18";
@@ -516,6 +517,54 @@ describe("a change of manager", () => {
         const stated = row("omega|A", "120700", "2022-05-10", -Math.round((left.pesos / priceOn("omega|A", "2022-05-10")) * 100) / 100, left.pesos);
         send(read("kappa", { A: inA.cuotas, G1: inG.cuotas }, { A: [inA], G1: [inG, { ...stated, fund: "G1", valor_cuota: priceOn("zeta|G1", "2022-05-10") }] }));
         expect(outcome()).toEqual({ transfers: 0, waiting: 3 });
+      });
+    });
+
+    describe("with another into the same account on the same day", () => {
+      // Two funds at zeta, one at kappa: the certificate prints two arrivals at one price.
+      const inG = [row("zeta|G1", "110101", "2022-03-11", 5)];
+      const leftG = row("zeta|G1", "120700", "2022-05-11", -5);
+      const zetaA = () => send(read("zeta", {}, { A: [...atZeta, left] }));
+      const zetaBoth = () => send(read("zeta", {}, { A: [...atZeta, left], G1: [...inG, leftG] }));
+      const got = (pesos: number) => row("kappa|A", "110710", DAY, Math.round((pesos / priceOn("kappa|A", DAY)) * 100) / 100, pesos);
+      const [first, second] = [got(left.pesos), got(leftG.pesos)];
+      const units = Math.round((first.cuotas + second.cuotas) * 100) / 100;
+      const byPesos = () => send(read("kappa", { A: units }, { A: [first, second] }));
+      const stated = () => send(read("kappa", { A: units }, { A: [first, second, left, ...atZeta], G1: [leftG, ...inG] }));
+
+      it("each is its own opening balance, and its own transfer once the earlier manager's documents are read, in every order", () => {
+        fresh(() => {
+          expect(byPesos()).toMatchObject({ applied: true, inserted: 2, problems: [], funds: [{ value_check: { status: "match" } }] });
+          expect(state()).toMatchObject({ openings: [{ cuotas: second.cuotas }, { cuotas: first.cuotas }], open: [], waiting: 0 });
+        });
+        for (const kappa of [byPesos, stated]) {
+          const ends = endsOf([zetaBoth, kappa], () => expect(cuotas(account("kappa", "A"))).toBe(units));
+          expect(ends[0]).toMatchObject({ openings: [], open: [], waiting: 0 });
+          expect((ends[0] as { transfers: { cuotas: number; counter: number }[] }).transfers.map((t) => [t.cuotas, t.counter]).sort()).toEqual([[30, first.cuotas], [5, second.cuotas]]);
+          for (const end of ends) expect(end).toEqual(ends[0]);
+        }
+      });
+
+      it("the one with no departure waits, and the person is told of both when neither has one", () => {
+        const one = endsOf([zetaA, byPesos]);
+        expect(one[0]).toMatchObject({ transfers: [{ cuotas: 30 }], openings: [], open: [{ direction: "in", cuotas: second.cuotas }], waiting: 1 });
+        for (const end of one) expect(end).toEqual(one[0]);
+        fresh(() => {
+          zetaHeld();
+          byPesos();
+          expect(open().map((o) => o.cuotas).sort()).toEqual([first.cuotas, second.cuotas].sort());
+          const body = db.prepare(`SELECT body FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).pluck().get(`pension-transfer:${account("kappa", "A")}`);
+          for (const s of [first, second]) expect(body).toContain(`${s.cuotas} cuotas ($${s.pesos}) reached`);
+        });
+      });
+
+      it("alike in cuotas, fails the read by its day and writes nothing", () => {
+        fresh(() => {
+          const r = send(read("kappa", { A: 2 * first.cuotas }, { A: [first, first] }));
+          expect(r).toMatchObject({ applied: false, inserted: 0 });
+          expect(r.problems.join()).toMatch(new RegExp(`two rows of ${first.cuotas} cuotas that came from another manager on ${arrivalShows}`));
+          expect(state()).toMatchObject({ openings: [], open: [] });
+        });
       });
     });
 

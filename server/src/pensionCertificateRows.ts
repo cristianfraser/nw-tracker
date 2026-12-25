@@ -13,6 +13,7 @@
 import type { PensionMovement } from "nw-tracker-contracts";
 import {
   ARRIVAL_CODE,
+  CUOTA_TOLERANCE,
   certificateRowPriceWindow,
   DEPARTURE_CODE,
   firstVisibleDayOfValue,
@@ -138,7 +139,14 @@ export function readCertificates(
     if (r.code === ARRIVAL_CODE || r.code === DEPARTURE_CODE) {
       if (r.cuotas === 0) continue;
       if (r.day === null) pend(r);
-      else (r.code === ARRIVAL_CODE ? out.arrivals : out.departures).push(side(r, r.day));
+      else {
+        const sides = r.code === ARRIVAL_CODE ? out.arrivals : out.departures;
+        // Two of one day are two when their cuotas differ (a balance in two funds); two alike cannot be told apart.
+        if (sides.some((s) => s.fund === r.fund && s.occurred_on === r.day && Math.abs(s.cuotas - r.cuotas) < CUOTA_TOLERANCE)) {
+          out.problems.push(`período ${r.period}: fund ${r.fund} has two rows of ${r.cuotas} cuotas that ${r.code === ARRIVAL_CODE ? "came from" : "went to"} another manager on ${r.day} (${r.code} ${r.description}), and nothing tells one from the other`);
+        }
+        sides.push(side(r, r.day));
+      }
       continue;
     }
     if (certificates.length > 1 && r.direction === "debit" && r.cuotas > 0 && !SINGLE_FUND_CODES.has(r.code)) {

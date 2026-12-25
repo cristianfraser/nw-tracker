@@ -18,9 +18,10 @@
  * Every read writes its sides to `pension_open_transfers`, and {@link settlePensionManagerTransfers} judges all
  * of them at once, the transfers it made before (`pension_manager_transfer_matches`) as the two sides they
  * were and the openings as the arrivals they are: a second side that fits, read later, withdraws the transfer,
- * and an earlier manager's documents, read later, turn the opening into the transfer's arrival or into one that waits. What the certificates stated is kept
- * (`pension_arrival_statements`), so the result is the same whichever document came first. A transfer a person
- * entered is no side any more: it is never withdrawn and competes with nothing.
+ * and an earlier manager's documents, read later, turn the opening into the transfer's arrival or into one that
+ * waits. What the certificates stated is kept (`pension_arrival_statements`), so the result is the same whichever
+ * document came first. A transfer a person entered is no side any more: it is never withdrawn and competes with
+ * nothing.
  *
  * A side with no match writes no movement: the balance checks count it, the old account keeps its units at the
  * day's price they were sold at, and `pension-transfer:<account>` tells the person, who enters the transfer by
@@ -80,7 +81,7 @@ const stmtLegs = db.prepare(
 );
 
 /** The transfer on file that is this side, by its units, within the days a transfer takes; the one dated nearest when two moved the same. */
-function legOnFile(accountId: number, direction: "in" | "out", side: MoveSide, used: ReadonlySet<number>): number | null {
+function legOnFile(accountId: number, direction: "in" | "out", side: SideOfDay, used: ReadonlySet<number>): number | null {
   const gap = (l: Leg) => Math.abs(daysBetweenIso(l.occurred_on, side.occurred_on));
   const legs = (stmtLegs.all({ id: accountId }) as Leg[])
     .filter((l) => !used.has(l.id) && gap(l) <= MAX_TRANSIT_DAYS)
@@ -104,8 +105,8 @@ function openTransfers(): OpenRow[] {
     .all() as OpenRow[];
 }
 
-export function isOpenPensionSide(accountId: number, direction: "in" | "out", day: string): boolean {
-  return openTransfers().some((o) => o.account_id === accountId && o.direction === direction && o.occurred_on === day);
+export function isOpenPensionSide(accountId: number, direction: "in" | "out", side: SideOfDay): boolean {
+  return openTransfers().some((o) => o.direction === direction && isSide(o, accountId, side));
 }
 
 /** The units an account's open sides move, signed: what its manager counts and its ledger does not. */
@@ -135,7 +136,10 @@ function arrivalOpenings(): (OpenRow & { movement_id: number })[] {
     .all() as (OpenRow & { movement_id: number })[];
 }
 
-const isSide = (o: Pick<OpenRow, "account_id" | "occurred_on" | "cuotas">, accountId: number, side: Pick<MoveSide, "occurred_on" | "cuotas">) =>
+type SideOfDay = Pick<MoveSide, "occurred_on" | "cuotas">;
+
+/** Two sides of one account and day are told apart by their cuotas; a read that lists two alike is refused (`pensionCertificateRows.ts`). */
+export const isSide = (o: SideOfDay & { account_id: number }, accountId: number, side: SideOfDay): boolean =>
   o.account_id === accountId && o.occurred_on === side.occurred_on && Math.abs(o.cuotas - side.cuotas) < CUOTA_TOLERANCE;
 
 /** An opening row written before arrivals had a table of their own (migration 565) that a certificate now lists as an arrival is one. */
@@ -235,7 +239,7 @@ function heldByAnotherManager(arrival: OpenRow): boolean {
  */
 export function recordArrivalStatements(read: Pick<ReadCertificates, "arrivals" | "earlierDepartures">, accountOf: (fund: string) => number): void {
   const put = db.prepare(
-    `INSERT INTO pension_arrival_statements (account_id, arrived_on, fund, period, cuotas, valor_cuota, amount_minor, currency) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO pension_arrival_statements (account_id, arrived_on, arrived_cuotas, fund, period, cuotas, valor_cuota, amount_minor, currency) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT DO NOTHING`
   );
   for (const a of read.arrivals) {
@@ -243,7 +247,7 @@ export function recordArrivalStatements(read: Pick<ReadCertificates, "arrivals" 
     const mayBe = read.earlierDepartures.filter((d) => d.cuotas > 0 && Math.abs(a.pesos - d.pesos) <= d.pesos * MAX_MARKET_MOVE + PESOS_ROUNDING);
     const ofItsFund = mayBe.filter((d) => d.fund === a.fund);
     for (const d of several && ofItsFund.length > 0 ? ofItsFund : mayBe) {
-      put.run(accountOf(a.fund), a.occurred_on, d.fund, d.period, d.cuotas, d.valor_cuota, toMinorIn(d.pesos, HOME_CURRENCY), HOME_CURRENCY);
+      put.run(accountOf(a.fund), a.occurred_on, a.cuotas, d.fund, d.period, d.cuotas, d.valor_cuota, toMinorIn(d.pesos, HOME_CURRENCY), HOME_CURRENCY);
     }
   }
 }
@@ -299,14 +303,12 @@ function accountById(accountId: number): AfpFundAccount {
 }
 
 function openSide(o: OpenRow): void {
-  db.prepare(
-    `INSERT INTO pension_open_transfers (account_id, direction, occurred_on, amount_minor, currency, cuotas) VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT(account_id, direction, occurred_on) DO NOTHING`
-  ).run(o.account_id, o.direction, o.occurred_on, toMinorIn(o.pesos, HOME_CURRENCY), HOME_CURRENCY, o.cuotas);
+  if (isOpenPensionSide(o.account_id, o.direction, o)) return;
+  db.prepare(`INSERT INTO pension_open_transfers (account_id, direction, occurred_on, amount_minor, currency, cuotas) VALUES (?, ?, ?, ?, ?, ?)`).run(o.account_id, o.direction, o.occurred_on, toMinorIn(o.pesos, HOME_CURRENCY), HOME_CURRENCY, o.cuotas);
 }
 
 function closeSide(o: OpenRow): void {
-  db.prepare(`DELETE FROM pension_open_transfers WHERE account_id = ? AND direction = ? AND occurred_on = ?`).run(o.account_id, o.direction, o.occurred_on);
+  db.prepare(`DELETE FROM pension_open_transfers WHERE account_id = ? AND direction = ? AND occurred_on = ? AND cuotas = ?`).run(o.account_id, o.direction, o.occurred_on, o.cuotas);
 }
 
 /** The transfers the matcher made, as the two sides they were. */
@@ -376,7 +378,7 @@ export function settlePensionManagerTransfers(): SettledTransfers {
         for (const s of listAfpFundAccounts()) {
           const day = s.fund === d.fund ? soldOn(s, d) : null;
           if (day === null) continue;
-          const known = outs.find((o) => o.account_id === s.accountId && o.occurred_on === day && Math.abs(o.cuotas - d.cuotas) < CUOTA_TOLERANCE);
+          const known = outs.find((o) => isSide(o, s.accountId, { occurred_on: day, cuotas: d.cuotas }));
           const side: Side = known ?? { account_id: s.accountId, direction: "out", occurred_on: day, pesos: d.pesos, cuotas: d.cuotas, ...none };
           if (!known && Math.abs(unitsNotLeft(s.accountId) - d.cuotas) >= CUOTA_TOLERANCE) continue;
           if (between(side, inn)) said.push({ side, onFile: known !== undefined });
@@ -498,15 +500,23 @@ function statementsBeside(arrival: OpenRow): Omit<MoveSide, "occurred_on">[] {
   return db
     .prepare(
       `SELECT fund, period, cuotas, valor_cuota, ${minorAmountSql("amount_minor", "currency")} AS pesos
-         FROM pension_arrival_statements WHERE account_id = ? AND arrived_on = ? ORDER BY fund, period, cuotas, valor_cuota`
+         FROM pension_arrival_statements WHERE account_id = ? AND arrived_on = ? AND ABS(arrived_cuotas - ?) < ? ORDER BY fund, period, cuotas, valor_cuota`
     )
-    .all(arrival.account_id, arrival.occurred_on) as Omit<MoveSide, "occurred_on">[];
+    .all(arrival.account_id, arrival.occurred_on, arrival.cuotas, CUOTA_TOLERANCE) as Omit<MoveSide, "occurred_on">[];
 }
 
-/** Drops the open sides and the openings a transfer on file now answers, whoever wrote it; returns the openings it could not. */
+/**
+ * Drops the open sides and the openings a transfer a person entered now answers, one side for each; returns the
+ * openings it could not. One the matcher made answers the two sides it was made of, and no other.
+ */
 function closeSettledTransfers(): SettledTransfers["heldBack"] {
-  const answered = (o: OpenRow) =>
-    legOnFile(o.account_id, o.direction, { fund: "", period: "", occurred_on: o.occurred_on, pesos: o.pesos, cuotas: o.cuotas, valor_cuota: 0 }, new Set()) !== null;
+  const made = madeByTheMatcher().map((m) => m.transfer);
+  const used = { in: new Set(made), out: new Set(made) };
+  const answered = (o: OpenRow) => {
+    const leg = legOnFile(o.account_id, o.direction, o, used[o.direction]);
+    if (leg !== null) used[o.direction].add(leg);
+    return leg !== null;
+  };
   for (const o of openTransfers()) if (answered(o)) closeSide(o);
   return arrivalOpenings().filter((o) => answered(o) && !withdrawOpening(o.movement_id));
 }

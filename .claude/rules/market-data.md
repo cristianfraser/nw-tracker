@@ -117,6 +117,8 @@ paths:
   one open. Real sides
   differ by up to 2 %, so without that certificate most wait. An unmatched side writes no movement: it waits in
   `pension_open_transfers`, which every balance check must count.
+- **Two arrivals or departures of one account and day are two sides, told apart by their cuotas** (a balance in two
+  funds may reach one; none seen yet); two alike fail the read.
 - **An arrival is an opening balance only when no other manager's account held units before its day**
   (`pension_arrival_openings`), and it stays a candidate: decided in the settle from what is on file, never in the read,
   or the order of the documents would show.
