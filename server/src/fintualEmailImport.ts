@@ -620,7 +620,7 @@ function markFintualDepositsOnFile(planned: readonly FintualPlannedMovement[]): 
 
 function depositQuery(p: FintualPlannedMovement): DepositMailQuery | null {
   if (p.checking_line == null || !isOpen(p)) return null;
-  return { message_id: p.source.message_id, occurred_on: p.checking_line.occurred_on, amount: p.amount, checking_account_ids: p.checking_line.account_ids, window_end: p.checking_line.window_end };
+  return { broker: "fintual", message_id: p.source.message_id, occurred_on: p.checking_line.occurred_on, amount: p.amount, checking_account_ids: p.checking_line.account_ids, window_end: p.checking_line.window_end };
 }
 
 /**

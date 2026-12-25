@@ -37,6 +37,7 @@
 import { cartolaText } from "nw-tracker-contracts";
 import type { ParsedCheckingMovement } from "./checkingCartolaParse.js";
 import { checkingMovementContentMatches, normalizeForPartialMatch } from "./checkingCartolaPartialReconcile.js";
+import type { BrokerSlug } from "./brokerSlug.js";
 import { pickTransferLegForBankRow, type TransferLegCandidate } from "./checkingTransferLegReconcile.js";
 import { pickTransferNoticeMovementForBankRow, type TransferNoticeCandidate } from "./transferNoticeMovements.js";
 import type { FlowArrival } from "./flows/flowFirstSeen.js";
@@ -79,6 +80,8 @@ export type CheckingCartolaMovement = ParsedCheckingMovement & {
   document_key: string;
   /** Its facts as the row will list them once written. */
   listed: CheckingListedFacts;
+  /** The broker its description prints (`brokerBankLines.ts`), else null. */
+  printed_broker: BrokerSlug | null;
 };
 
 export type CheckingCartolaPlanInput = {
@@ -216,20 +219,32 @@ export function planCheckingCartola(input: CheckingCartolaPlanInput): CheckingCa
         })
     )
   );
+  const claimLeg = (mv: CheckingCartolaMovement, among: readonly TransferLegCandidate[]): number | null => {
+    const windowStart = input.window_start[mv.occurred_on] ?? mv.occurred_on;
+    const statedDayWindowStart = input.stated_day_window_start[mv.occurred_on] ?? mv.occurred_on;
+    const leg = pickTransferLegForBankRow(among, mv.occurred_on, windowStart, statedDayWindowStart, mv.amount_clp, consumedLegs, mv.printed_broker);
+    if (leg == null) return null;
+    consumedLegs.add(leg);
+    // The claim records the bank's day as the leg's posting (later rows match it only that day).
+    legs.find((x) => x.id === leg)!.posted_on = mv.occurred_on;
+    return leg;
+  };
+  // The movements that print a broker claim that broker's legs before any other movement looks for one.
+  const namedLeg = new Map<number, number>();
+  for (const mv of input.movements) {
+    if (mv.printed_broker == null || rowOf.has(mv.index)) continue;
+    const leg = claimLeg(mv, legs.filter((l) => l.broker === mv.printed_broker));
+    if (leg != null) namedLeg.set(mv.index, leg);
+  }
   for (const mv of input.movements) {
     const onFile = rowOf.get(mv.index);
     if (onFile) {
       outcomeOf.set(mv.index, { kind: "row", id: onFile.id, why: onFile.why });
       continue;
     }
-    const windowStart = input.window_start[mv.occurred_on] ?? mv.occurred_on;
     const statedDayWindowStart = input.stated_day_window_start[mv.occurred_on] ?? mv.occurred_on;
-    const leg = pickTransferLegForBankRow(legs, mv.occurred_on, windowStart, statedDayWindowStart, mv.amount_clp, consumedLegs);
+    const leg = namedLeg.get(mv.index) ?? claimLeg(mv, legs);
     if (leg != null) {
-      consumedLegs.add(leg);
-      // The claim records the bank's day as the leg's posting (later rows match it only that day).
-      const l = legs.find((x) => x.id === leg)!;
-      l.posted_on = mv.occurred_on;
       plan.confirm.push({ row_id: leg, movement: mv.index, why: "transfer_leg" });
       viaLegOrMail.set(mv.index, "transfer_leg");
       continue;

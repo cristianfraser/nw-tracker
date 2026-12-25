@@ -5,6 +5,7 @@ import { db } from "./db.js";
 import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
 import { chileWallClockAt } from "./chileDate.js";
 import { recordBankPosting } from "./movementBankPostings.js";
+import { brokerPrintedIn } from "./brokerBankLines.js";
 import { dailyListingFacts, recordBankListingFacts } from "./movementListingFacts.js";
 import { normalizeForPartialMatch, partialDescriptionsMatch, partialMovementSupersededByCartola } from "./checkingCartolaPartialReconcile.js";
 import { claimTransferLegForBankRow, findMatchingInternalTransferLegId } from "./checkingTransferLegReconcile.js";
@@ -160,6 +161,17 @@ function importPartialMovements(
       claimedRows.add((sameNote.find((r) => !claimedRows.has(r.id)) ?? sameNote[0]!).id);
       return true;
     });
+    // Then the rows that print a broker claim that broker's transfers, before any other row looks for one
+    // (`brokerBankLines.ts`). A row the loop below settles by an earlier rule claims none here either.
+    const printed = movements.map((mv) => brokerPrintedIn(mv.description));
+    const namedLeg = new Map<number, number>();
+    for (const [i, mv] of movements.entries()) {
+      if (printed[i] == null || exactOnFile[i] || partialMovementSupersededByCartola(accountId, mv) || relistedDailyRow(accountId, mv, claimedRows) != null) continue;
+      const leg = findMatchingInternalTransferLegId(accountId, mv.occurred_on, mv.amount_clp, consumedTransferLegs, db, { printed: printed[i], ofPrintedOnly: true });
+      if (leg == null) continue;
+      consumedTransferLegs.add(leg);
+      namedLeg.set(i, leg);
+    }
     for (const [i, mv] of movements.entries()) {
       const note = partialMovementNote(mv);
       if (exactOnFile[i]) {
@@ -192,12 +204,8 @@ function importPartialMovements(
         skipped_flows.push({ ...flowOf(mv), reason: "restated" });
         continue;
       }
-      const transferLegId = findMatchingInternalTransferLegId(
-        accountId,
-        mv.occurred_on,
-        mv.amount_clp,
-        consumedTransferLegs
-      );
+      const transferLegId =
+        namedLeg.get(i) ?? findMatchingInternalTransferLegId(accountId, mv.occurred_on, mv.amount_clp, consumedTransferLegs, db, { printed: printed[i] });
       if (transferLegId != null) {
         consumedTransferLegs.add(transferLegId);
         claimTransferLegForBankRow(transferLegId, accountId, mv.occurred_on);

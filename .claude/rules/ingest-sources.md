@@ -145,6 +145,11 @@ paths:
     say (`funded_from`), never the year's. Cuotas are booked as printed and never solved for: «Movimos» prints none for
     the goal it went to, so that goal's cuotas are short until its certificado. An old goal name is not guessed to be a
     renamed goal. An announcement is covered by the investment or arrival of the same pesos, else it is a person's.
+  - **Of several bank lines that fit a broker's money, the one that prints the broker is it** (`brokerBankLines.ts`), and
+    a line that prints another broker never is. A mail looking for its line and a bank document looking for the
+    transfer a mail wrote must both ask that module, or the ledger depends on which arrived first. Anybody else's RUT
+    decides nothing (deposits go through payment processors), so without the broker's it stays a person's. A broker's
+    RUT and printed name live only in `broker_bank_identities`, and a new broker adds its rows there.
   - **A retiro is written with no bank credit only while the bank's documents do not cover its days**: past that it is
     several credits of one day that add up to it, or a person's. The bank listing it later in parts matches no
     transfer leg, so `fintualSplitRetiros.ts` runs after every import of a bank document and in the pipeline's

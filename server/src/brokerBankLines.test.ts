@@ -1,0 +1,230 @@
+/**
+ * A broker's money against the bank lines that may be it (`brokerBankLines.ts`), through the imports and
+ * in both arrival orders: the ledger a mail and a bank document leave must not depend on which came
+ * first. Each case runs in a transaction that is rolled back, on days of 2097 no fixture uses.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BrokerNotification } from "nw-tracker-contracts";
+import { printedCounterpart } from "./bankCounterpart.js";
+import { brokerCashAccountIdIn } from "./brokerAdapter.js";
+import { brokerPrintedIn } from "./brokerBankLines.js";
+import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
+import type { BrokerSlug } from "./brokerSlug.js";
+import { checkingAccountId, importCheckingCartola } from "./checkingCartolaImport.js";
+import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
+import { supersedeImportedCheckingRowsForTransfer } from "./checkingTransferLegReconcile.js";
+import { db } from "./db.js";
+import { declareFintualGoal } from "./fintualGoalDeclare.js";
+import { rolledBack } from "./ingestReceiver.js";
+import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPostings.js";
+import { insertMovement } from "./movementWrites.js";
+import { runBankRowCounterparts500 } from "./migrationHooks/bankRowCounterparts500.js";
+import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
+
+const GOAL = "Vitest Linea Corredora";
+const NUMBER = "9900990088";
+const AMOUNT = 1_234_567;
+/** A RUT of nobody, its verifier holding. */
+const SOMEONE = "0111111111";
+
+/** The broker's own RUT as the bank pads it. */
+const rutOf = (broker: BrokerSlug): string =>
+  (db.prepare(`SELECT value FROM broker_bank_identities WHERE broker = ? AND kind = 'rut'`).get(broker) as { value: string }).value.padStart(10, "0");
+
+type Line = { day: string; description: string; amount: number };
+type Order = "mail first" | "bank first";
+
+const byCartola = (lines: Line[]) => {
+  const checking = checkingAccountId();
+  importCheckingCartola(checking, {
+    source_file: "vitest-broker-lines.xlsx",
+    period_month: "2097-03",
+    period_from: "2097-03-01",
+    period_to: "2097-03-31",
+    saldo_inicial_clp: 10_000_000,
+    saldo_final_clp: 10_000_000 + lines.reduce((s, l) => s + l.amount, 0),
+    movements: lines.map((l) => ({ occurred_on: l.day, amount_clp: l.amount, branch: "Agustinas", description: l.description, document_no: "" })),
+    skipped: [],
+    notes: [],
+  });
+};
+const byListing = (lines: Line[]) => {
+  importCheckingPartialMovements(
+    checkingAccountId(),
+    lines.map((l) => ({ occurred_on: l.day, amount_clp: l.amount, description: l.description, document_no: "" })),
+    { fetchedAt: new Date("2097-04-02T15:00:00.000Z") }
+  );
+};
+const BANK = { cartola: byCartola, "daily listing": byListing };
+
+/** What the month's rows of checking are, by the bank's day: a transfer names its other end. */
+const ledger = () => {
+  const checking = checkingAccountId();
+  return db
+    .prepare(
+      `SELECT ${BANK_POSTED_ON_SQL} AS bank_day, m.occurred_on AS day, m.amount_minor AS amount, COALESCE(m.from_account_id, 0) AS f, COALESCE(m.to_account_id, 0) AS t, m.units_delta AS units
+       FROM movements m ${BANK_POSTING_JOIN_SQL}
+       WHERE (m.account_id = ? OR m.from_account_id = ? OR m.to_account_id = ?) AND m.occurred_on LIKE '2097-03-%' AND COALESCE(m.note, '') NOT LIKE 'import:cartola|anchor|%'
+       ORDER BY 1, 4, 5`
+    )
+    .all(checking, checking, checking, checking) as { bank_day: string; day: string; amount: number; f: number; t: number; units: number | null }[];
+};
+
+const fintualGoal = (): number => {
+  const goal = declareFintualGoal({ goalId: "990088001", name: GOAL, fundName: "Vitest Fund", publicSerie: 990088, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false }).accountId;
+  db.prepare(`DELETE FROM bank_account_numbers WHERE account_id = ? AND currency = 'clp'`).run(checkingAccountId());
+  db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', ?, 'clp')`).run(checkingAccountId(), NUMBER);
+  return goal;
+};
+const retiro = (day: string) =>
+  fintualRetiroPaid({ goal: GOAL, amount_clp: AMOUNT, units: "92.3457", at: `${day}T16:00:00.000Z`, destination_account: NUMBER, message_id: `<vitest-lines-retiro-${day}@test>` });
+const deposit = (day: string) =>
+  brokerNotification({ kind: "deposit", subject: "Tu depósito está listo para invertir", occurred_at: `${day}T16:00:00.000Z`, message_id: `<vitest-lines-deposit-${day}@test>`, amount: AMOUNT, currency: "clp" });
+
+/** The ledger one order leaves, and the state of the mails. */
+function run(order: Order, broker: BrokerSlug, mails: BrokerNotification[], bank: () => void) {
+  return rolledBack(() => {
+    const goal = fintualGoal();
+    const send = () => applyBrokerNotifications({ broker, notifications: mails });
+    const first = order === "mail first" ? (send(), bank(), null) : (bank(), send());
+    const rows = ledger();
+    // The mails sent again book nothing, whatever came first.
+    expect(send().written).toBe(0);
+    expect(ledger()).toEqual(rows);
+    return { rows: rows.map((r) => ({ ...r, f: r.f === goal ? "goal" : r.f, t: r.t === goal ? "goal" : r.t })), planned: first?.planned ?? null };
+  });
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2097-04-02T15:00:00.000Z") });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe.each(Object.entries(BANK))("a broker's mail and two bank lines that fit it, listed by a %s", (_name, importLines) => {
+  it("books a retiro on the credit that prints Fintual's RUT, in both orders", () => {
+    const lines = (): Line[] => [
+      { day: "2097-03-13", description: `${SOMEONE} Transf. Otra Empresa`, amount: AMOUNT },
+      { day: "2097-03-12", description: `${rutOf("fintual")} Transf.`, amount: AMOUNT },
+    ];
+    const [mailFirst, bankFirst] = (["mail first", "bank first"] as const).map((o) => run(o, "fintual", [retiro("2097-03-12")], () => importLines(lines())));
+    expect(bankFirst!.rows).toEqual(mailFirst!.rows);
+    expect(bankFirst!.rows.map((r) => [r.bank_day, r.f])).toEqual([["2097-03-12", "goal"], ["2097-03-13", 0]]);
+  });
+
+  it("books a deposit on the debit that names the broker, in both orders, whichever is printed first", () => {
+    for (const swap of [false, true]) {
+      const lines = (): Line[] => {
+        const two = [
+          { day: "2097-03-12", description: "Traspaso a Cuenta de Otro Banco", amount: -AMOUNT },
+          { day: "2097-03-12", description: "Transf a RACIONAL APP", amount: -AMOUNT },
+        ];
+        return swap ? two.reverse() : two;
+      };
+      const ends = (["mail first", "bank first"] as const).map((o) =>
+        rolledBack(() => {
+          const send = () => applyBrokerNotifications({ broker: "racional", notifications: [deposit("2097-03-12")] });
+          if (o === "mail first") send();
+          importLines(lines());
+          if (o === "bank first") send();
+          // The plain line left is the one that names nobody.
+          const plain = db
+            .prepare(`SELECT e.stated_description AS d FROM movements m JOIN flow_evidence e ON e.source_table = 'movements' AND e.source_row_id = m.id WHERE m.account_id = ? AND m.occurred_on = '2097-03-12'`)
+            .all(checkingAccountId());
+          return { plain, rows: ledger() };
+        })
+      );
+      expect(ends[1]).toEqual(ends[0]);
+      expect(ends[0]!.plain).toEqual([{ d: "Traspaso a Cuenta de Otro Banco" }]);
+      expect(ends[0]!.rows.filter((r) => r.t !== 0)).toHaveLength(1);
+    }
+  });
+
+  it("leaves the mail for a person when no line, or more than one, prints the broker", () => {
+    const nobody = (day: string): Line => ({ day, description: `${SOMEONE} Transf. Otra Empresa`, amount: AMOUNT });
+    const named = (day: string): Line => ({ day, description: `${rutOf("fintual")} Transf.`, amount: AMOUNT });
+    for (const line of [nobody, named]) {
+      const { planned, rows } = run("bank first", "fintual", [retiro("2097-03-12")], () => importLines([line("2097-03-12"), line("2097-03-13")]));
+      expect(planned!.map((p) => p.state)).toEqual(["manual"]);
+      expect(rows.map((r) => r.f)).toEqual([0, 0]);
+    }
+  });
+
+  it("books two deposits on two debits of which one names the broker, in both orders", () => {
+    const lines = (): Line[] => [
+      { day: "2097-03-12", description: "Transf. Internet a otro Bancos", amount: -AMOUNT },
+      { day: "2097-03-13", description: `${rutOf("racional")} Transf a Racional App`, amount: -AMOUNT },
+    ];
+    const [mailFirst, bankFirst] = (["mail first", "bank first"] as const).map((o) =>
+      run(o, "racional", [deposit("2097-03-12"), deposit("2097-03-13")], () => importLines(lines()))
+    );
+    expect(bankFirst!.rows).toEqual(mailFirst!.rows);
+    expect(bankFirst!.rows.every((r) => r.t !== 0)).toBe(true);
+  });
+});
+
+it("never gives one broker the line that prints the other", () => {
+  const lines = (): Line[] => [{ day: "2097-03-12", description: `${rutOf("fintual")} Transf a Fintual Adm`, amount: -AMOUNT }];
+  const [mailFirst, bankFirst] = (["mail first", "bank first"] as const).map((o) => run(o, "racional", [deposit("2097-03-12")], () => byListing(lines())));
+  expect(bankFirst!.rows).toEqual(mailFirst!.rows);
+  // The line stays Fintual's, plain, and the deposit is a transfer of its own.
+  expect(bankFirst!.rows.filter((r) => r.t !== 0)).toHaveLength(1);
+  expect(bankFirst!.rows).toHaveLength(2);
+});
+
+it("a transfer entered by hand takes the row that names its broker, not the earlier one", () => {
+  rolledBack(() => {
+    byListing([
+      { day: "2097-03-12", description: "Traspaso a Cuenta de Otro Banco", amount: -AMOUNT },
+      { day: "2097-03-12", description: `${rutOf("racional")} Transf a Racional App`, amount: -AMOUNT },
+    ]);
+    const checking = checkingAccountId();
+    // Racional's accounts are created by its first mail.
+    applyBrokerNotifications({ broker: "racional", notifications: [deposit("2097-01-15")] });
+    const racional = brokerCashAccountIdIn("racional", "clp");
+    const id = insertMovement({ fromAccountId: checking, toAccountId: racional, amount: AMOUNT, currency: "clp", occurredOn: "2097-03-12" });
+    const { removed_ids } = supersedeImportedCheckingRowsForTransfer(id, checking, racional, AMOUNT, "2097-03-12");
+    expect(removed_ids).toHaveLength(1);
+    const left = db
+      .prepare(`SELECT e.stated_description AS d FROM movements m JOIN flow_evidence e ON e.source_table = 'movements' AND e.source_row_id = m.id WHERE m.account_id = ? AND m.occurred_on = '2097-03-12'`)
+      .all(checking);
+    expect(left).toEqual([{ d: "Traspaso a Cuenta de Otro Banco" }]);
+  });
+});
+
+describe("the counterpart a bank row prints", () => {
+  it("reads the RUT and the name, and no name where the text names nobody", () => {
+    expect(printedCounterpart(`${SOMEONE}  TRANSF. Persona  De Prueba`)).toEqual({ rut: "111111111", name: "Persona De Prueba" });
+    expect(printedCounterpart(`${SOMEONE} Transf a Empresa`)).toEqual({ rut: "111111111", name: "Empresa" });
+    expect(printedCounterpart(`${SOMEONE} Transf.`)).toEqual({ rut: "111111111", name: null });
+    expect(printedCounterpart("Transf. a EMPRESA DE PRUEBA")).toEqual({ rut: null, name: "EMPRESA DE PRUEBA" });
+    for (const text of ["Transf. Internet a otro Bancos", "Traspaso a Cuenta de Otro Banco", "0111111112 Transf. Persona", "Compra Nacional"]) {
+      expect(printedCounterpart(text), text).toBeNull();
+    }
+  });
+
+  it("is a broker by its RUT, by its name only with no RUT printed, and by whole words", () => {
+    expect(brokerPrintedIn(`${rutOf("racional")} Transf a cualquiera`)).toBe("racional");
+    expect(brokerPrintedIn("Transf a Racional App")).toBe("racional");
+    expect(brokerPrintedIn(`${SOMEONE} Transf a Racional App`)).toBeNull();
+    expect(brokerPrintedIn("Transf a Racionales")).toBeNull();
+  });
+
+  it("is stated for the rows on file by the migration as the importer states it", () => {
+    rolledBack(() => {
+      byListing([
+        { day: "2097-03-12", description: `${SOMEONE} Transf. Persona De Prueba`, amount: 1 },
+        { day: "2097-03-12", description: "Transf a Racional App", amount: -2 },
+        { day: "2097-03-12", description: `${rutOf("fintual")} Transf.`, amount: 3 },
+        { day: "2097-03-12", description: "Compra", amount: -4 },
+      ]);
+      const all = () => db.prepare(`SELECT * FROM bank_row_counterparts ORDER BY movement_id`).all();
+      const written = all();
+      expect(written.length).toBeGreaterThanOrEqual(3);
+      db.prepare(`DELETE FROM bank_row_counterparts`).run();
+      runBankRowCounterparts500(db);
+      expect(all()).toEqual(written);
+    });
+  });
+});
