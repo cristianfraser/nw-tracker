@@ -7,8 +7,9 @@
  * - `monolith_token` is what a request is let in by, and lives five minutes;
  * - when `/gql/` answers 401 the page sends `POST /abff/auth/refresh` with its cookies, once however
  *   many requests wait for it, and repeats the request once. That answer 401 is an ended session;
- * - `auth_refresh_token` is what renews, and lives seven days. Whether a renewal extends it, or
- *   replaces it, is not known: whatever cookies the answer sets are kept before anything else is sent.
+ * - `auth_refresh_token` is what renews, and lives seven days; each renewal sets a new one with seven
+ *   more, so a session in use does not end by age. The old one may stop working, so the cookies an
+ *   answer sets are kept before anything else is sent.
  *
  * No password is ever sent from here: an ended session is {@link FintualSignInNeededError}, for a person.
  */

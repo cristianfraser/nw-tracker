@@ -599,8 +599,8 @@ paths:
   Keychain item (`nw-tracker-fintual-session`), by a sign-in in the site's own Chrome profile. Server and ingest both read
   it, and renew it as the site does (contracts `fintualSession.ts`): never read or write the item another way.
   `.env`'s `FINTUAL_COOKIE` wins while set and is never renewed.
-  - The access token lives 5 minutes and each renewal may replace the refresh token, so a renewed session is stored before
-    it is used, and a refused renewal first looks whether the other process renewed it.
+  - The access token lives 5 minutes and each renewal replaces the refresh token (7 days), so a renewed session is stored
+    before it is used, and a refused renewal first looks whether the other process renewed it.
   - The password is sent once per run, never again: a form still shown is a failure.
   - The sign-in follows what the page shows, not a list of steps: a person at the window may do any of them, so the
     code question is withdrawn when the page moves on. A browser driver's error repeats what it typed: keep its first
