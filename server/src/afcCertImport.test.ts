@@ -5,22 +5,21 @@ import { AFC_CIC_SERIES_KEY } from "./afcCicSeries.js";
 import {
   afcCartolaTrueUpNoteKey,
   afcContributionNoteKey,
-  applyAfcCartolaTrueUps,
-  applyAfcStatementsAlone,
+  applyAfcTrueUp,
   applyAfcCertImport,
   applyAfcWithdrawalUnits,
   groupAfcContributions,
-  type AfcCartola,
   type AfcCotizacionesCertificate,
-  planAfcCartolaTrueUps,
+  planAfcTrueUp,
   planAfcCertImport,
   planAfcWithdrawalUnits,
+  applyStatements,
   settleUnemploymentFundStatementsWaiting,
+  statementContributionsMissing,
   UNEMPLOYMENT_FUND_STATEMENTS_WAITING_KEY,
 } from "./afcCertImport.js";
+import type { UnemploymentFundStatementFact } from "./unemploymentFundStatementPlan.js";
 import { resolveAppMessages } from "./appMessages.js";
-import { deleteMovements } from "./movementWrites.js";
-import { insertProvisionalFee } from "./unemploymentFundProvisionalFees.js";
 import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
 import { leafAssetGroupIdForKindSlug } from "./assetGroupTree.js";
 
@@ -80,38 +79,16 @@ const CERT: AfcCotizacionesCertificate = {
   "total_clp": 70000
 };
 
-const CARTOLA: AfcCartola = {
-  "period_from_ymd": "2099-09-01",
-  "period_to_ymd": "2099-12-31",
-  "saldo_inicial_ymd": "2099-08-31",
-  "saldo_inicial_clp": 100000,
-  "cotizaciones_clp": 48000,
-  "otros_ingresos_clp": 0,
-  "ganancia_clp": 0,
-  "total_ingresos_clp": 48000,
-  "comisiones_clp": 500,
-  "otros_egresos_clp": 0,
-  "uso_cuenta_clp": 60000,
-  "total_egresos_clp": 60500,
-  "saldo_final_ymd": "2099-12-31",
-  "saldo_final_clp": 87500,
-  "detalle": [
-    {
-      "employer": "EMPRESA DOS LIMITADA",
-      "pay_month_ym": "2099-10",
-      "amount_clp": 44000
-    },
-    {
-      "employer": "EMPRESA TRES LIMITADA",
-      "pay_month_ym": "2099-11",
-      "amount_clp": 3000
-    },
-    {
-      "employer": "EMPRESA CUATRO SA",
-      "pay_month_ym": "2099-12",
-      "amount_clp": 1000
-    }
-  ]
+const CARTOLA: UnemploymentFundStatementFact = {
+  opened_on: "2099-08-31",
+  opening: 100000,
+  closed_on: "2099-12-31",
+  closing: 87500,
+  issued_on: null,
+  contributions: 48000,
+  contributions_derived: false,
+  withdrawals: 60000,
+  months: new Map([["2099-10", 44000], ["2099-11", 3000], ["2099-12", 1000]]),
 };
 
 /** A copy with one leg's amount and the printed TOTAL raised by a peso. */
@@ -225,20 +202,19 @@ describe("AFC ledger rebuild (test DB)", () => {
     expect(applyAfcWithdrawalUnits(w)).toBe(1);
     expect(afpCuotasCumulativeThroughDate(accountId, "2099-12-31")).toBe(2.5);
 
-    const cartola = CARTOLA;
-    const plan = planAfcCartolaTrueUps(accountId, cartola);
-    expect(plan.ledger_cotizaciones_clp).toBe(48000);
-    // Inicial: saldo 100.000 ÷ 4000 = 25 cuotas vs the 5,5 in the ledger → +19,5 (7x.xxx, yield-like).
-    // Final: 8x.xxx ÷ 4000 = 21,875 vs 5,5 + 19,5 + 11 + 0,75 + 0,25 − 15 = 22 → −0,125 (−500 = the printed commission).
-    expect(plan.trueups.map((t) => [t.which, t.units, t.amount_clp, t.flow_kind, t.status])).toEqual([
-      ["inicial", 19.5, 78000, "savings_earnings", "insert"],
-      ["final", -0.125, -500, "cash_fee", "insert"],
-    ]);
-    expect(applyAfcCartolaTrueUps(plan)).toEqual({ inserted: 2, updated: 0, deleted: 0 });
+    expect(statementContributionsMissing(accountId, CARTOLA)).toBeNull();
+    // Inicial: saldo 100.000 ÷ 4000 = 25 cuotas vs the 5,5 in the ledger → +19,5 (yield-like).
+    // Final: 87.500 ÷ 4000 = 21,875 vs 5,5 + 19,5 + 11 + 0,75 + 0,25 − 15 = 22 → −0,125 (−500 = the printed commission).
+    const opening = planAfcTrueUp(accountId, CARTOLA.opened_on, CARTOLA.opening);
+    expect([opening.units, opening.amount_clp, opening.flow_kind, opening.status]).toEqual([19.5, 78000, "savings_earnings", "insert"]);
+    applyAfcTrueUp(accountId, opening);
+    const closing = planAfcTrueUp(accountId, CARTOLA.closed_on, CARTOLA.closing);
+    expect([closing.units, closing.amount_clp, closing.flow_kind, closing.status]).toEqual([-0.125, -500, "cash_fee", "insert"]);
+    applyAfcTrueUp(accountId, closing);
     expect(afpCuotasCumulativeThroughDate(accountId, "2099-12-31")).toBe(21.875);
 
-    const again = planAfcCartolaTrueUps(accountId, cartola);
-    expect(again.trueups.map((t) => t.status)).toEqual(["unchanged", "unchanged"]);
+    // The statement as a whole finds both true-ups and the withdrawal on file: nothing to write.
+    expect(applyStatements(accountId, [CARTOLA], () => undefined)).toBe(0);
     const finalRow = db
       .prepare(`SELECT ${minorAmountSql("amount_minor", "currency")} AS amount, flow_kind FROM movements WHERE account_id = ? AND note LIKE ?`)
       .get(accountId, `${afcCartolaTrueUpNoteKey("2099-12-31")}%`) as { amount: number; flow_kind: string };
@@ -247,7 +223,7 @@ describe("AFC ledger rebuild (test DB)", () => {
 
   it("keys a true-up on the saldo day alone, so the next cartola's saldo inicial is the same row", () => {
     // Runs after the true-ups above were applied: one row per boundary day, keyed by the day.
-    for (const day of [CARTOLA.saldo_inicial_ymd, CARTOLA.saldo_final_ymd]) {
+    for (const day of [CARTOLA.opened_on, CARTOLA.closed_on]) {
       const rows = db
         .prepare(`SELECT note FROM movements WHERE account_id = ? AND note LIKE 'AFC ajuste cartola%' AND occurred_on = ?`)
         .all(accountId, day) as { note: string }[];
@@ -258,72 +234,24 @@ describe("AFC ledger rebuild (test DB)", () => {
     db.prepare(`UPDATE movements SET note = ? WHERE account_id = ? AND note LIKE ?`).run(
       "vitest other note",
       accountId,
-      `${afcCartolaTrueUpNoteKey(CARTOLA.saldo_final_ymd)} %`
+      `${afcCartolaTrueUpNoteKey(CARTOLA.closed_on)} %`
     );
-    const again = planAfcCartolaTrueUps(accountId, CARTOLA);
-    expect(again.trueups.map((t) => [t.which, t.existing_id == null])).toEqual([
-      ["inicial", false],
-      ["final", true],
-    ]);
+    expect(planAfcTrueUp(accountId, CARTOLA.opened_on, CARTOLA.opening).existing_id).not.toBeNull();
+    expect(planAfcTrueUp(accountId, CARTOLA.closed_on, CARTOLA.closing).existing_id).toBeNull();
     db.prepare(`UPDATE movements SET note = ? WHERE account_id = ? AND note = ?`).run(
-      `${afcCartolaTrueUpNoteKey(CARTOLA.saldo_final_ymd)} restored`,
+      `${afcCartolaTrueUpNoteKey(CARTOLA.closed_on)} restored`,
       accountId,
       "vitest other note"
     );
   });
 
 
-  it("refuses a cartola whose cotizaciones are not all in the ledger", () => {
-    // One more peso-thousand of cotizaciones than the ledger holds (the detalle's second row).
-    const cartola: AfcCartola = {
-      ...CARTOLA,
-      cotizaciones_clp: 49000,
-      total_ingresos_clp: 49000,
-      saldo_final_clp: 88500,
-      detalle: CARTOLA.detalle.map((d, i) => (i === 1 ? { ...d, amount_clp: 4000 } : d)),
-    };
-    expect(() => planAfcCartolaTrueUps(accountId, cartola)).toThrow(/import the certificate first/);
+  it("says what the ledger lacks of a cartola's cotizaciones", () => {
+    const more = { ...CARTOLA, contributions: 49000, months: new Map([...CARTOLA.months, ["2099-11", 4000]]) };
+    expect(statementContributionsMissing(accountId, more)).toMatch(/48,000 of the 49,000 pesos/);
   });
 
-  it("mailed statements with no certificate: a covered one is applied, an uncovered one waits and changes nothing", () => {
-    const statement = (c: AfcCartola) => ({
-      period_from: c.period_from_ymd,
-      period_to: c.period_to_ymd,
-      opening: { date: c.saldo_inicial_ymd, balance: c.saldo_inicial_clp },
-      closing: { date: c.saldo_final_ymd, balance: c.saldo_final_clp },
-      contributions: c.cotizaciones_clp,
-      other_income: c.otros_ingresos_clp,
-      gain: c.ganancia_clp,
-      total_income: c.total_ingresos_clp,
-      commissions: c.comisiones_clp,
-      other_outflows: c.otros_egresos_clp,
-      account_use: c.uso_cuenta_clp,
-      total_outflows: c.total_egresos_clp,
-      detail: c.detalle.map((d) => ({ employer: d.employer, pay_month: d.pay_month_ym, amount: d.amount_clp })),
-    });
-    // The next period, whose contributions no certificate has brought.
-    const later: AfcCartola = { ...CARTOLA, period_from_ymd: "2100-01-01", period_to_ymd: "2100-04-30", saldo_inicial_ymd: "2099-12-31", saldo_final_ymd: "2100-04-30" };
-    // Commission booked ahead of that later cartola: it stays while the cartola waits.
-    const readId = Number(
-      db
-        .prepare(`INSERT INTO unemployment_fund_reads (provider, account_id, read_at, received_at, app_value_clp) VALUES ('afc', ?, '2100-02-15', '2100-02-15', 0)`)
-        .run(accountId).lastInsertRowid
-    );
-    const read = { price_day: "2100-02-15", pesos: 1000, unit_value: 3200, contribution_month: null };
-    const fee = insertProvisionalFee(accountId, readId, 0.01, read, read);
-    const rowsBefore = db.prepare(`SELECT COUNT(*) AS n FROM movements WHERE account_id = ?`).get(accountId) as { n: number };
-    const details = applyAfcStatementsAlone(accountId, [statement(CARTOLA), statement(later)]);
-    expect(details.waiting).toEqual([{ period_to: "2100-04-30", reason: expect.stringMatching(/only the certificate of contributions prints/) }]);
-    expect(details.report.join("\n")).toMatch(/unchanged\s+saldo final\s+2099-12-31/);
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM movements WHERE account_id = ?`).get(accountId)).toEqual(rowsBefore);
-    expect(details.report.join("\n")).not.toMatch(/provisional commission replaced/);
-    deleteMovements([fee.movement_id]);
-    db.prepare(`DELETE FROM unemployment_fund_reads WHERE id = ?`).run(readId);
-    // No account on the fund's series yet: every statement waits, none fails.
-    expect(applyAfcStatementsAlone(null, [statement(CARTOLA)]).waiting).toEqual([{ period_to: "2099-12-31", reason: "there is no unemployment fund account yet" }]);
-  });
-
-  it("statements that wait raise one condition saying what unblocks them, once, and the send that leaves none resolves it", () => {
+  it("statements left out raise one condition saying what unblocks them, once, and the send that leaves none resolves it", () => {
     const open = () =>
       db.prepare(`SELECT title, body FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).all(UNEMPLOYMENT_FUND_STATEMENTS_WAITING_KEY) as { title: string; body: string }[];
     const before = (db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM app_messages`).get() as { id: number }).id;

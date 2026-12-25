@@ -2106,6 +2106,11 @@
         "units_unknown": "Dividends on file prove earlier shares and nothing states how many, so those dividends stay out. Enter the shares held before on its page."
       }
     },
+    "valuedFromStatements": {
+      "rowMark": "from statements",
+      "title": "Balance of the statement to {{day}}",
+      "hint": "Valued from the statements the AFC mails: the balance stays the same from one to the next, the last one to {{day}}, and what entered or left in between is dated on the statement that prints it. Signing in to the AFC in the setup brings each contribution and the exact value of every day."
+    },
     "historyMissing": {
       "rowMark": "history missing",
       "before": "History before {{day}} is missing",

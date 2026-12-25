@@ -68,7 +68,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "deposit-unlisted:", tier: "none", reason: "only the person can see at the bank which debit paid the deposit; the message says how to settle it" },
   { prefix: "unemployment-fund:", tier: "rules" },
   { prefix: "unemployment-fund-month:", tier: "rules" },
-  { prefix: "unemployment-fund-statements-waiting", tier: "none", reason: "only the person can sign in to the AFC or bring its certificate: the message says how" },
+  { prefix: "unemployment-fund-statements-waiting", tier: "none", reason: "a statement that contradicts another, or contributions the ledger lacks: only the person can sign in to the AFC or bring its certificate, and the message says how" },
   { prefix: "late-document:", tier: "rules" },
   { prefix: "late-document-check", tier: "rules" },
   { prefix: "negative-units:", tier: "rules" },

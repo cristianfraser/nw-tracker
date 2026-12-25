@@ -6,13 +6,14 @@
  *    empleador, renta imponible, monto and the exact fecha de pago, two legs per período, closed
  *    by a `TOTAL` line the parse must reproduce.
  * 2. **Estado cuatrimestral** (cartola) — saldo inicial / final with their dates, the period's
- *    cotizaciones (by mes de pago), ganancia, comisiones; every printed identity is checked.
+ *    cotizaciones (by mes de pago), ganancia, comisiones; every printed identity is checked. The
+ *    2019 cartolas are another layout (`parseTableCartola`).
  *
  * Fail-fast: a layout change surfaces as a thrown error, never as a skipped cotización.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import type { UnemploymentFundDocumentsPayload } from "nw-tracker-contracts";
+import { parseChileanNumber, type UnemploymentFundDocumentsPayload } from "nw-tracker-contracts";
 
 const SPANISH_MONTHS: Record<string, number> = {
   enero: 1,
@@ -53,6 +54,12 @@ export function pdfTextLayout(filePath: string): string {
   const abs = filePath.trim();
   if (!abs || !fs.existsSync(abs)) throw new Error(`afc: file not found: ${filePath}`);
   return execFileSync("pdftotext", ["-layout", abs, "-"], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+}
+
+/** The day the file says it was made; null when it says none. A cartola prints no date of issue, and a corrected one repeats its period. */
+export function pdfCreatedOn(filePath: string): string | null {
+  const info = execFileSync("pdfinfo", ["-isodates", filePath], { encoding: "utf8" });
+  return /^CreationDate:\s+(\d{4}-\d{2}-\d{2})/m.exec(info)?.[1] ?? null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -203,6 +210,10 @@ export type AfcCartola = {
   saldo_final_ymd: string;
   saldo_final_clp: number;
   detalle: { employer: string; pay_month_ym: string; amount_clp: number }[];
+  /** The 2019 table layout: `cotizaciones_clp` is the printed total less the solidarity fund's share, near what was credited; no `detalle`. */
+  cotizaciones_netas?: true;
+  /** The day the document was made (`pdfCreatedOn`). */
+  issued_on?: string;
 };
 
 /**
@@ -216,16 +227,11 @@ const STATEMENT_LAYOUT_RE = /Total de cotizaciones\s+Otros ingresos/;
 /** The 2019 layout: balances in cuotas and pesos around a table of contributions by month of pay and of salary. */
 const TABLE_LAYOUT_RE = /Saldo inicial en cuotas/;
 
-/**
- * Throws on any layout but the one read. The 2019 table layout is known and refused: it prints each contribution with
- * the share that goes to the solidarity fund, and that share as a deduction whose net is not the amount the fund's
- * later statements show as credited to the account, the figure the server checks against the ledger.
- */
-function assertReadableLayout(text: string): void {
+/** Which of the two known layouts the text is; throws on any other. */
+function layoutOf(text: string): "statement" | "table" {
   const statement = STATEMENT_LAYOUT_RE.test(text);
-  const table = TABLE_LAYOUT_RE.test(text);
-  if (statement === table) throw new Error("afc cartola: unknown layout");
-  if (table) throw new Error("afc cartola: the 2019 table layout does not print the contributions credited to the account");
+  if (statement === TABLE_LAYOUT_RE.test(text)) throw new Error("afc cartola: unknown layout");
+  return statement ? "statement" : "table";
 }
 
 function periodOf(text: string): { from: string; to: string } {
@@ -252,12 +258,72 @@ function monthOrThrow(word: string): number {
   return mo;
 }
 
-/** Parse the cuatrimestral cartola; every printed identity is checked, a mismatch throws. */
+const TABLE_BALANCE_ROW_RE = /^\s*(\d{2})\/(\d{2})\/(\d{4})\s+([\d.]+,\d+)\s+([\d.]+,\d+)\s+([\d.]+)\s*$/;
+
+/**
+ * The 2019 layout: each balance as cuotas × valor cuota = pesos, and one signed amount per line of
+ * what moved it. It prints the contributions before the solidarity fund's share, and that share as
+ * a deduction; their net is within a thousandth of what the account was credited, never exactly it, so
+ * it is marked (`cotizaciones_netas`) and the months of its table, which are gross, are not read.
+ */
+function parseTableCartola(lines: readonly string[], period: { from: string; to: string }): AfcCartola {
+  const balance = (which: "inicial" | "final"): { day: string; pesos: number } => {
+    const at = lines.findIndex((l) => new RegExp(`Saldo ${which} en cuotas`).test(l));
+    const row = TABLE_BALANCE_ROW_RE.exec(lines.slice(at + 1).find((l) => l.trim() !== "") ?? "");
+    if (at < 0 || !row) throw new Error(`afc cartola: saldo ${which} not found`);
+    const pesos = parseClpInteger(row[6]!);
+    const [cuotas, valor] = [parseChileanNumber(row[4]!), parseChileanNumber(row[5]!)];
+    // Both factors are printed to two decimals.
+    if (Math.abs(cuotas * valor - pesos) > 0.01 * (cuotas + valor) + 1) throw new Error(`afc cartola: saldo ${which} ≠ cuotas × valor cuota`);
+    return { day: ymd(Number(row[3]), Number(row[2]), Number(row[1])), pesos };
+  };
+  /** The signed amount at the end of the label's line: a blank is a line nothing moved. */
+  const amount = (label: string, printed: "always" | "when any"): number => {
+    const re = new RegExp(`(?:^|\\s)${label}(?:\\s+(-?[\\d.]+))?\\s*$`);
+    const found = lines.map((l) => re.exec(l)).filter((m) => m !== null);
+    if (found.length !== 1) throw new Error(`afc cartola: ${found.length} lines «${label}»`);
+    const raw = found[0]![1];
+    if (raw === undefined && printed === "always") throw new Error(`afc cartola: no amount beside «${label}»`);
+    return raw === undefined ? 0 : parseClpInteger(raw);
+  };
+  const opening = balance("inicial");
+  const closing = balance("final");
+  const cotizaciones_clp = amount("Monto total de cotizaciones", "always") + amount("Fondo de Cesantía Solidario", "always");
+  const otros_ingresos_clp = amount("Otros ingresos", "when any") + amount("Ingreso aporte 10% pensión", "when any");
+  const ganancia_clp = amount("Ganancia del período", "always");
+  const comisiones_clp = 0 - amount("Comisiones cobradas", "always");
+  const otros_egresos_clp = 0 - amount("Otros egresos", "when any") - amount("Egreso aporte 10% pensión", "when any");
+  const uso_cuenta_clp = 0 - amount("Pago de beneficios", "when any");
+  const total_ingresos_clp = cotizaciones_clp + otros_ingresos_clp + ganancia_clp;
+  const total_egresos_clp = comisiones_clp + otros_egresos_clp + uso_cuenta_clp;
+  if (opening.pesos + total_ingresos_clp - total_egresos_clp !== closing.pesos) throw new Error("afc cartola: saldo final ≠ inicial + Σ printed lines");
+  return {
+    period_from_ymd: period.from,
+    period_to_ymd: period.to,
+    saldo_inicial_ymd: opening.day,
+    saldo_inicial_clp: opening.pesos,
+    cotizaciones_clp,
+    otros_ingresos_clp,
+    ganancia_clp,
+    total_ingresos_clp,
+    comisiones_clp,
+    otros_egresos_clp,
+    uso_cuenta_clp,
+    total_egresos_clp,
+    saldo_final_ymd: closing.day,
+    saldo_final_clp: closing.pesos,
+    detalle: [],
+    cotizaciones_netas: true,
+  };
+}
+
+/** Parse the cartola, cuatrimestral or annual; every printed identity is checked, a mismatch throws. */
 export function parseAfcCartola(text: string): AfcCartola {
   const lines = text.split(/\r?\n/).map((l) => l.replace(/\s+$/, ""));
   const joined = lines.join("\n");
-  assertReadableLayout(joined);
+  const layout = layoutOf(joined);
   const period = periodOf(joined);
+  if (layout === "table") return parseTableCartola(lines, period);
   const si = SALDO_INICIAL_RE.exec(joined);
   const sf = SALDO_FINAL_RE.exec(joined);
   if (!si) throw new Error("afc cartola: saldo inicial not found");
@@ -334,6 +400,11 @@ export function parseAfcCartola(text: string): AfcCartola {
   };
 }
 
+export function readAfcCartolaPdf(filePath: string): AfcCartola {
+  const issued = pdfCreatedOn(filePath);
+  return { ...parseAfcCartola(pdfTextLayout(filePath)), ...(issued === null ? {} : { issued_on: issued }) };
+}
+
 // ---------------------------------------------------------------------------------------------
 // The ingest kind
 // ---------------------------------------------------------------------------------------------
@@ -361,7 +432,9 @@ export function unemploymentFundDocumentsPayload(
       period_to: c.period_to_ymd,
       opening: { date: c.saldo_inicial_ymd, balance: c.saldo_inicial_clp },
       closing: { date: c.saldo_final_ymd, balance: c.saldo_final_clp },
+      ...(c.issued_on ? { issued_on: c.issued_on } : {}),
       contributions: c.cotizaciones_clp,
+      ...(c.cotizaciones_netas ? { contributions_derived: c.cotizaciones_netas } : {}),
       other_income: c.otros_ingresos_clp,
       gain: c.ganancia_clp,
       total_income: c.total_ingresos_clp,

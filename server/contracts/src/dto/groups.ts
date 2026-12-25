@@ -173,9 +173,10 @@ export interface GroupGlanceRowDto extends OffHoursPriceFlags {
   /** The nav label / account name (the server's; translate `label_i18n_key` when present). */
   label: string;
   label_i18n_key: string | null;
-  /** An account row's marks of a history not all on file (the dashboard row's): the first document's day, the first movement no stored price reaches. */
+  /** An account row's marks of a history not all on file (the dashboard row's): the first document's day, the first movement no stored price reaches, the day of the statement it is valued from. */
   history_missing_before?: string;
   price_history_missing_from?: string;
+  valued_from_statements_on?: string;
   route_path: string;
   /**
    * The id of this child's line in the grouped valuation block / bar key in the grouped P/L bars

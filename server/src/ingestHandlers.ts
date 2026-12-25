@@ -41,7 +41,8 @@ import { applyPayrollParameters } from "./payrollParametersApply.js";
 import { applyBrokerDj1929File } from "./brokerDj1929FileApply.js";
 import { applyBrokerDividendStatement } from "./brokerDividendStatementApply.js";
 import { applyFundAccountTransactions } from "./fintualCertImport.js";
-import { applyUnemploymentFundDocuments } from "./afcCertImport.js";
+import type { SpCesantiaRow } from "./afcCicSeries.js";
+import { applyUnemploymentFundDocuments, fetchUnemploymentFundPrices } from "./afcCertImport.js";
 import { applyMortgageLenderStatement } from "./mortgageLenderStatementApply.js";
 import { applyMortgagePaymentReceipt } from "./mortgagePaymentReceiptsApply.js";
 import { applyTermDepositReceipt } from "./termDeposits.js";
@@ -144,7 +145,11 @@ function cardUnbilledDetails(result: CardUnbilledMovementsImportResult): CardUnb
 }
 
 const HANDLERS: IngestHandlerMap = {
-  "unemployment_fund.documents": { apply: ({ payload }) => ({ details: applyUnemploymentFundDocuments(payload) }) },
+  "unemployment_fund.documents": {
+    // The unit value's history, for the first certificate.
+    prepare: (payload) => fetchUnemploymentFundPrices(payload),
+    apply: ({ payload, prepared }) => ({ details: applyUnemploymentFundDocuments(payload, prepared as SpCesantiaRow[]) }),
+  },
   "fund_account.transactions": { apply: ({ payload }) => ({ details: applyFundAccountTransactions(payload) }) },
   "broker.dividend_statement": { apply: ({ payload }) => ({ details: applyBrokerDividendStatement(payload) }) },
   "broker.dj1929_file": { apply: ({ payload }) => ({ details: applyBrokerDj1929File(payload) }) },

@@ -7,9 +7,9 @@ import { defineIngestKind } from "../defineKind.js";
  * of paid contributions and any number of four-monthly statements, as printed. The server
  * rebuilds the account's cuota ledger from them — each contribution at the unit value of its pay
  * date, each withdrawal at the unit value of its date (or closing the position), and one true-up
- * per printed balance for the commission the fund deducts in units. The account is the one on
- * the fund's unit-value series; a dry run (the envelope's `dry_run`) rolls every change back after
- * the report.
+ * per printed balance for the commission the fund deducts in units. Statements alone, before any
+ * certificate, value the account from their balances. The server creates the account; a dry run (the
+ * envelope's `dry_run`) rolls every change back after the report.
  */
 
 const pesos = z.number().int();
@@ -45,7 +45,14 @@ export const unemploymentFundStatementSchema = z
     period_to: isoDateSchema,
     opening: z.object({ date: isoDateSchema, balance: pesos }).strict(),
     closing: z.object({ date: isoDateSchema, balance: pesos }).strict(),
+    /** The day the fund made the document, when the file says it: of two statements for a period, the later one is right. */
+    issued_on: isoDateSchema.optional(),
     contributions: pesos,
+    /**
+     * True for a layout that prints no credited amount: `contributions` is then its printed total less
+     * the share of the solidarity fund, near the amount credited but not it, and `detail` is empty.
+     */
+    contributions_derived: z.literal(true).optional(),
     other_income: pesos,
     gain: pesos,
     total_income: pesos,
@@ -73,9 +80,7 @@ export const unemploymentFundDocumentsKind = defineIngestKind({
     .object({
       provider: z.enum(["afc"]),
       /**
-       * Null in a send of mailed statements alone: only the fund's site gives the certificate. A
-       * statement the ledger's contributions do not cover then waits (`waiting`), since its true-up
-       * would book the missing contributions as commission.
+       * Null in a send of mailed statements alone: only the fund's site gives the certificate.
        */
       certificate: unemploymentFundCertificateSchema.nullable(),
       statements: z.array(unemploymentFundStatementSchema),
@@ -87,9 +92,11 @@ export type UnemploymentFundDocumentsPayload = z.infer<typeof unemploymentFundDo
 
 /** `details` of an applied `unemployment_fund.documents`: the rebuild's report, line by line. */
 export type UnemploymentFundDocumentsApplyDetails = {
-  /** Null when no account is on the fund's unit-value series yet (a send without a certificate only). */
+  /** Null when a send with no document finds no account. */
   account_id: number | null;
   report: string[];
-  /** Statements of a send without a certificate that were not applied, each with why. Absent when none waits. */
+  /** Rows this send wrote or deleted: movements, unit counts and stated balances. */
+  rows_written?: number;
+  /** Statements that could not be used, each with why. Absent when none. */
   waiting?: { period_to: string; reason: string }[];
 };

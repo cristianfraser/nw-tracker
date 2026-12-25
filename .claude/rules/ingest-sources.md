@@ -472,9 +472,10 @@ paths:
 - **`unemployment_fund.documents`: the AFC certificate and cartolas** (`afcCertImport.ts`), sent together and
   idempotent. The ledger's rules are in market-data.md. **A cartola's true-up is keyed on its saldo day**, because one
   period's closing is the next one's opening.
-  - **The 2019 table layout of the cartola is refused, never derived**: it does not print the contributions credited to
-    the account. Its rows are gross of the solidarity fund's share, and that gross less the printed deduction does not
-    equal what a later statement shows for the same months, so the server would refuse the whole send.
+  - **Two cartolas of one period are ranked by the PDF's creation day** (`issued_on`): the fund mails a corrected one and
+    prints no date of issue. Two that disagree without one are refused, never guessed.
+  - **The 2019 table layout prints no credited amount**: its net of the solidarity share is within a thousandth of it.
+    It is marked `contributions_derived` and never checked against the certificate.
 - **`unemployment_fund.balance`: the stated balance against the app's** (`unemploymentFundBalanceApply.ts`). It is
   compared in cuotas, at the valor cuota of two Chilean business days before the read: the page prices it there and
   states no date.
@@ -591,12 +592,10 @@ paths:
 - **The AFC's site is signed in to with its own clave or with ClaveÚnica**, as `"login"` in `afc-fetch.json` says
   (`afcLoginMethod`; absent means its own clave). The clave is that method's Keychain item. Nothing else signs in with
   ClaveÚnica.
-- **The mailed AFC cartolas are sent alone where the AFC's sign-in is off** (`import:afc-cartolas`, no certificate). A
-  cartola books only the commission at its printed balances, on top of contributions that only the site's certificate
-  prints, so one the ledger does not cover is answered as `waiting` and changes nothing: applying it would book the
-  missing contributions as commission. Never make that wait a failure: it is the normal state of a mail-only installation.
-  The server says so once, under `unemployment-fund-statements-waiting`, and the first send that leaves none waiting
-  resolves it.
+- **The mailed AFC cartolas are sent alone where the AFC's sign-in is off** (`import:afc-cartolas`, no certificate). They
+  create the account and value it; the certificate turns it into the unit ledger (market-data.md). One the server
+  cannot use is answered in `waiting` with why, never a failure of the step, and the server says so under
+  `unemployment-fund-statements-waiting` until a send leaves none.
 - **The RUT is written into every `<source>-fetch.json` that carries one**, sources left off included: each reader derives
   its PDF password from its own file. Not a mortgage lender's: only the lender the person names gets its file, and
   another answer removes one that holds only the RUT. A file that already holds the same RUT keeps its spelling.

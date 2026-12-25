@@ -13,6 +13,7 @@ import { runCardChangesDated470 } from "./migrationHooks/cardChangesDated470.js"
 import { runTermDepositReceipts472 } from "./migrationHooks/termDepositReceipts472.js";
 import { runLoanCuotaLinks475 } from "./migrationHooks/loanCuotaLinks475.js";
 import { runDefaultColors479 } from "./migrationHooks/defaultColors479.js";
+import { runUnemploymentFundStatements502 } from "./migrationHooks/unemploymentFundStatements502.js";
 import { runUnemploymentFundProvisionalFees469 } from "./migrationHooks/unemploymentFundProvisionalFees469.js";
 import { installChartReferenceLineTriggers } from "./migrationHooks/chartReferenceLineTriggers.js";
 import { reinstallMovementFlowInsertTrigger } from "./migrationHooks/movementFlowTrigger.js";
@@ -180,6 +181,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "490_cash_opening_balances.sql": runCashOpeningBalances490,
   "500_bank_row_counterparts.sql": runBankRowCounterparts500,
   "501_automatic_mirror_pairs.sql": runAutomaticMirrorPairs501,
+  "502_unemployment_fund_statements.sql": runUnemploymentFundStatements502,
 };
 
 /**

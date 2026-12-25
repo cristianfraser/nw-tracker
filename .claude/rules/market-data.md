@@ -119,12 +119,20 @@ paths:
   AFP keeps stored rows first.
 - **An `afc` account with no series key is not modeled in cuotas** and keeps the stored marks. Any other cuota-ledger
   account without one throws.
+- **Until its first certificate the account is its mailed statements' balances** (`unemploymentFundStatements.ts`): one
+  valuation per printed balance, and what moved it dated that same day, or the mark's flow carry would raise the value
+  before a document states it. Setting the series key is the switch to units, one way.
+- **A change no statement explains is brought forward, never gain**: the balance before the first one, a missing one.
+- **Statement-written movements are told by `unemployment_fund_statement_movements`** and derived again from the stored
+  statements on every send. They record no contribution period: a statement prints the month of payment, not the
+  period, and the missing-contribution check reads periods.
 - **A cuota ledger is any kind in `CUOTA_LEDGER_KINDS`**, the US fund accounts too.
 - **The ledger is rebuilt from the AFC documents** by `npm run import:afc-cert` (flags in
   `ingest/src/afc/importDocumentsMain.ts`). Without `--apply` it rolls back after its report. A changed contribution
   amount is a mismatch, never overwritten.
 - **A cartola true-up is P/L, never capital**, and is refused when the period's contributions in the ledger differ from
-  the cartola's total: it must not absorb a missing one as commission.
+  the cartola's total: it must not absorb a missing one as commission. Months before the certificate's first payment or
+  after its last are the statement's own, until a certificate reaches them.
 - **A withdrawal the account's next stored valuation shows as emptying it closes with exactly the cuotas held.**
 - **Full price history:** `npm run backfill:afc-cic -w nw-tracker-server`.
 

@@ -6,11 +6,10 @@
  *
  * The step of an installation that reads the mail and does not sign in to the AFC's site; where it
  * does, the nightly read (`fetch.ts`) sends the same cartolas beside the certificate of
- * contributions. A cartola books the fund's commission at its two printed balances, on top of the
- * contributions in the ledger, which only the certificate prints. So one whose period the ledger
- * does not cover is answered as waiting and changes nothing: that is this step's result, not a
- * failure, and every staged cartola is sent again on each run until it is taken. One that does not
- * parse is a problem of the step (exit 1), after the others were sent.
+ * contributions. Until a certificate has come, the cartolas' balances are the account's value; after
+ * one, they confirm it. Every staged cartola is sent on each run, and one already in the account
+ * changes nothing. One the server cannot use is answered with why: that is this step's result, not a
+ * failure. One that does not parse is a problem of the step (exit 1), after the others were sent.
  */
 import { unemploymentFundDocumentsKind, type UnemploymentFundDocumentsApplyDetails } from "nw-tracker-contracts";
 import { log } from "../log.js";
@@ -44,15 +43,13 @@ async function main(): Promise<number> {
     const d = result.details as UnemploymentFundDocumentsApplyDetails;
     for (const line of d.report) log(`  ${line}`);
     const waiting = d.waiting ?? [];
-    const inserted = d.report.reduce((n, line) => n + Number(/true-ups: inserted (\d+)/.exec(line)?.[1] ?? 0), 0);
-    if (waiting.length > 0) {
-      log(`AFC: ${waiting.length} cartola(s) wait for the certificate of contributions, which only the AFC's site gives (npm run setup, the AFC step; or import:afc-cert with a downloaded one)`);
-    }
+    const inserted = d.rows_written ?? 0;
+    for (const w of waiting) log(`AFC: the cartola to ${w.period_to} was not used: ${w.reason}`);
     if (problems.length > 0) {
       reportStepResult({ ...(inserted > 0 ? { inserted } : {}), problems });
       return 1;
     }
-    reportStepResult(inserted > 0 ? { inserted } : { nothing_to_do: waiting.length > 0 ? `${waiting.length} cartola(s) wait for the certificate of contributions` : "every cartola is already in the ledger" });
+    reportStepResult(inserted > 0 ? { inserted } : { nothing_to_do: waiting.length > 0 ? `${waiting.length} cartola(s) could not be used` : "every cartola is already in the account" });
     return 0;
   } catch (err) {
     log(`AFC cartolas FAILED: ${describeIngestFailure(err)}`);

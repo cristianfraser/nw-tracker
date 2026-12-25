@@ -21,11 +21,14 @@
  *    commission — `savings_earnings` when below) lands the ledger exactly on it. Both flow kinds
  *    are P/L to every deposit reader, never personal capital.
  *
+ * The mail brings the second one alone. Until a certificate comes the account is valued from the
+ * statements' balances (`unemploymentFundStatements.ts`); the first certificate turns it into this
+ * ledger, and the statements keep only what the certificate does not reach (`applyStatements`).
+ *
  * Identity is the note key (`AFC cotización — período YYYY-MM (pago YYYY-MM-DD)`,
  * `AFC ajuste cartola — saldo YYYY-MM-DD`, one per printed saldo day), the same convention the bank importers
  * use; re-imports are idempotent and a changed printed amount is reported as a mismatch, never
- * overwritten. Report-first: `planAfcCertImport` / `planAfcCartolaTrueUps` compute, `apply…`
- * write.
+ * overwritten.
  */
 import { minorAmountSql } from "./moneySql.js";
 import type { UnemploymentFundDocumentsApplyDetails, UnemploymentFundDocumentsPayload } from "nw-tracker-contracts";
@@ -35,9 +38,26 @@ import { db } from "./db.js";
 import { deleteMovements, insertMovement, restateMovementUnits, setMovementUnits } from "./movementWrites.js";
 import { deleteProvisionalFeesThrough } from "./unemploymentFundProvisionalFees.js";
 import { recordContributionPeriods } from "./pensionContributionPeriods.js";
-import { AFC_CIC_SERIES_KEY } from "./afcCicSeries.js";
+import { AFC_CIC_SERIES_KEY, fetchSpCesantiaYear, upsertAfcCicRows, type SpCesantiaRow } from "./afcCicSeries.js";
 import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { fundUnitClpOnOrBefore } from "./fundUnitDaily.js";
+import { monthKeyFromYmd } from "nw-tracker-contracts/formats/months";
+import { contributionsOf, planStatementIntervals, statedBalances, UnemploymentFundStatementConflict, type StatementInterval, type UnemploymentFundStatementFact } from "./unemploymentFundStatementPlan.js";
+import {
+  applyStatedBalances,
+  deleteStatementValuations,
+  ensureUnemploymentFundAccount,
+  findUnemploymentFundAccountId,
+  statementMovements,
+  statementValuations,
+  storedStatements,
+  storeStatement,
+  syncStatementMovements,
+  unemploymentFundHoldsUnits,
+  withdrawalOnFile,
+  type WantedStatementMovement,
+} from "./unemploymentFundStatements.js";
 
 // ---------------------------------------------------------------------------------------------
 // Certificado de cotizaciones
@@ -251,13 +271,15 @@ function storedValuationOnOrAfter(accountId: number, dayYmd: string): { as_of_da
 export function planAfcWithdrawalUnits(accountId: number): AfcWithdrawalPlanItem[] {
   const seriesKey = requireAfcSeriesKey(accountId);
   const rows = listAccountMovements(accountId);
+  // A statement's own rows carry their units already (`applyStatements`).
+  const fromStatements = new Set(statementMovements(accountId).map((m) => m.id));
   const items: AfcWithdrawalPlanItem[] = [];
   let running = 0;
   for (const m of rows) {
     const isTransfer = m.account_id == null;
     const outflow = isTransfer ? m.from_account_id === accountId : m.amount < 0;
     const plFlow = m.flow_kind === "cash_fee" || m.flow_kind === "savings_earnings";
-    if (!outflow || plFlow) {
+    if (!outflow || plFlow || fromStatements.has(m.id)) {
       const u = m.units_delta ?? 0;
       running = round4(running + (isTransfer ? (m.to_account_id === accountId ? Math.abs(u) : -Math.abs(u)) : u));
       continue;
@@ -297,24 +319,6 @@ export function applyAfcWithdrawalUnits(items: readonly AfcWithdrawalPlanItem[])
 // Estado cuatrimestral (cartola) — commission true-ups at the printed saldos
 // ---------------------------------------------------------------------------------------------
 
-export type AfcCartola = {
-  period_from_ymd: string;
-  period_to_ymd: string;
-  saldo_inicial_ymd: string;
-  saldo_inicial_clp: number;
-  cotizaciones_clp: number;
-  otros_ingresos_clp: number;
-  ganancia_clp: number;
-  total_ingresos_clp: number;
-  comisiones_clp: number;
-  otros_egresos_clp: number;
-  uso_cuenta_clp: number;
-  total_egresos_clp: number;
-  saldo_final_ymd: string;
-  saldo_final_clp: number;
-  detalle: { employer: string; pay_month_ym: string; amount_clp: number }[];
-};
-
 /**
  * One true-up per printed saldo DAY: a period's saldo final is the next period's saldo inicial,
  * the same figure, so both cartolas describe one row (2026-10-17 — the mailed cartolas arriving
@@ -326,14 +330,12 @@ export function afcCartolaTrueUpNoteKey(dayYmd: string): string {
 }
 
 
-
-export type AfcCartolaTrueUp = {
-  which: "inicial" | "final";
+export type AfcTrueUp = {
   day_ymd: string;
   saldo_clp: number;
   px: number;
   target_units: number;
-  /** Ledger cuotas through the day, excluding this boundary's own true-up row. */
+  /** Ledger cuotas through the day, excluding this day's own true-up row. */
   ledger_units: number;
   /** Units the true-up row carries (negative = commission). */
   units: number;
@@ -341,14 +343,6 @@ export type AfcCartolaTrueUp = {
   flow_kind: "cash_fee" | "savings_earnings" | null;
   existing_id: number | null;
   status: "insert" | "update" | "unchanged" | "none" | "delete";
-};
-
-export type AfcCartolaPlan = {
-  account_id: number;
-  cartola: AfcCartola;
-  /** Certificate-imported contributions paid inside the period, checked against the cartola. */
-  ledger_cotizaciones_clp: number;
-  trueups: AfcCartolaTrueUp[];
 };
 
 function trueUpRowFor(accountId: number, dayYmd: string): AfcMovementRow | null {
@@ -360,96 +354,126 @@ function trueUpRowFor(accountId: number, dayYmd: string): AfcMovementRow | null 
   return rows[0] ?? null;
 }
 
-/** A cartola whose period's contributions are not all in the ledger: the certificate that prints them comes first. */
-export class AfcCartolaNotCoveredError extends Error {
-  override name = "AfcCartolaNotCoveredError";
+/** The true-up that lands the ledger on a printed saldo. Days are planned and applied oldest first: a later one counts the earlier rows. */
+export function planAfcTrueUp(accountId: number, day: string, saldo: number): AfcTrueUp {
+  const px = requirePx(requireAfcSeriesKey(accountId), day);
+  const target = round4(saldo / px);
+  const existing = trueUpRowFor(accountId, day);
+  const ledger = round4(afpCuotasCumulativeThroughDate(accountId, day) - (existing?.units_delta ?? 0));
+  const units = round4(target - ledger);
+  const amount = Math.round(units * px);
+  let status: AfcTrueUp["status"];
+  if (Math.abs(amount) < 1) status = existing ? "delete" : "none";
+  else if (!existing) status = "insert";
+  else if (Math.abs((existing.units_delta ?? 0) - units) > 0.00005 || Math.round(existing.amount) !== amount) status = "update";
+  else status = "unchanged";
+  return {
+    day_ymd: day,
+    saldo_clp: saldo,
+    px,
+    target_units: target,
+    ledger_units: ledger,
+    units,
+    amount_clp: amount,
+    flow_kind: amount === 0 ? null : amount < 0 ? "cash_fee" : "savings_earnings",
+    existing_id: existing?.id ?? null,
+    status,
+  };
+}
+
+export function applyAfcTrueUp(accountId: number, t: AfcTrueUp): void {
+  const note = `${afcCartolaTrueUpNoteKey(t.day_ymd)} · saldo $${t.saldo_clp} ÷ ${t.px} = ${t.target_units} cuotas vs ledger ${t.ledger_units}`;
+  if (t.status === "insert") {
+    insertMovement({ accountId, amount: t.amount_clp, currency: HOME_CURRENCY, occurredOn: t.day_ymd, note, unitsDelta: t.units, flowKind: t.flow_kind });
+  } else if (t.status === "update") {
+    restateMovementUnits(t.existing_id!, { amount: t.amount_clp, unitsDelta: t.units, flowKind: t.flow_kind, note });
+  } else if (t.status === "delete") {
+    deleteMovements([t.existing_id!]);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The statements on a unit ledger
+// ---------------------------------------------------------------------------------------------
+
+/** The certificate's contributions on file: the months only it speaks for run from its first payment to its last. */
+type CertificateSpan = { rows: { day: string; amount: number }[]; first_day: string; first_month: string; last_month: string } | null;
+
+function certificateSpan(accountId: number): CertificateSpan {
+  const rows = listAccountMovements(accountId)
+    .filter((m) => m.account_id === accountId && (m.note ?? "").startsWith("AFC cotización — período"))
+    .map((m) => ({ day: m.occurred_on, amount: Math.round(m.amount) }));
+  if (rows.length === 0) return null;
+  return { rows, first_day: rows[0]!.day, first_month: monthKeyFromYmd(rows[0]!.day), last_month: monthKeyFromYmd(rows.at(-1)!.day) };
+}
+
+const outsideSpan = (span: CertificateSpan, month: string): boolean => span === null || month < span.first_month || month > span.last_month;
+
+/**
+ * Whether the ledger holds a statement's contributions, in pesos: the certificate's rows paid in its
+ * period, plus its own months the certificate does not reach. Null when they agree. The 2019 layout
+ * prints no exact figure to check.
+ */
+export function statementContributionsMissing(accountId: number, f: UnemploymentFundStatementFact): string | null {
+  if (f.contributions_derived) return null;
+  const span = certificateSpan(accountId);
+  const certified = (span?.rows ?? []).filter((r) => r.day > f.opened_on && r.day <= f.closed_on).reduce((a, r) => a + r.amount, 0);
+  const own = [...f.months].filter(([m]) => outsideSpan(span, m)).reduce((a, [, amount]) => a + amount, 0);
+  return certified + own === f.contributions
+    ? null
+    : `the ledger holds ${fmt(certified + own)} of the ${fmt(f.contributions)} pesos of contributions it prints for ${f.opened_on}..${f.closed_on}`;
 }
 
 /**
- * True-ups at both printed saldos. The inicial boundary is planned first and its units are
- * folded into the ledger before the final boundary is measured (both computed against the
- * current DB plus the planned inicial row). The period's contributions in the ledger must equal
- * the cartola's «Total de cotizaciones» — otherwise the certificate import is incomplete and the
- * true-up would silently absorb missing cotizaciones as «commission».
+ * The statements on a unit ledger, given that their contributions agree with it:
+ * - the months of contributions the certificate does not reach, and a withdrawal no other row
+ *   states, are the statement's, in units of the closing day;
+ * - each printed balance is met by one true-up, the commission or the gain. Where nothing explains
+ *   the change before it (the balance held before the first document, a missing statement) units the
+ *   ledger lacks are money brought forward: a true-up would show them as gain.
  */
-export function planAfcCartolaTrueUps(accountId: number, cartola: AfcCartola): AfcCartolaPlan {
+export function applyStatements(accountId: number, facts: readonly UnemploymentFundStatementFact[], log: (line: string) => void): number {
   const seriesKey = requireAfcSeriesKey(accountId);
-  const rows = listAccountMovements(accountId).filter((m) => m.account_id === accountId);
-  const inPeriod = rows.filter(
-    (m) =>
-      m.occurred_on > cartola.saldo_inicial_ymd &&
-      m.occurred_on <= cartola.saldo_final_ymd &&
-      (m.note ?? "").startsWith("AFC cotización — período")
-  );
-  const ledger_cotizaciones_clp = inPeriod.reduce((a, m) => a + Math.round(m.amount), 0);
-  if (ledger_cotizaciones_clp !== cartola.cotizaciones_clp) {
-    throw new AfcCartolaNotCoveredError(
-      `afc cartola: ledger cotizaciones ${ledger_cotizaciones_clp} in (${cartola.saldo_inicial_ymd}, ${cartola.saldo_final_ymd}] ≠ printed ${cartola.cotizaciones_clp} — import the certificate first`
+  const span = certificateSpan(accountId);
+  const intervals = planStatementIntervals(facts, "opening");
+  const wanted: WantedStatementMovement[] = [];
+  const unexplained = new Set<string>();
+  for (const i of intervals) {
+    const px = requirePx(seriesKey, i.to);
+    const row = (part: WantedStatementMovement["part"], amount: number) => wanted.push({ part, from: i.from, day: i.to, amount, units: round4(amount / px) });
+    const beyondSpan = i.from != null && (span === null || monthKeyFromYmd(i.to) < span.first_month || monthKeyFromYmd(i.from) >= span.last_month);
+    const own = i.contributions.filter((c) => (c.month == null ? beyondSpan : outsideSpan(span, c.month)));
+    row("contributions", contributionsOf({ contributions: own }));
+    if (i.withdrawal > 0 && !withdrawalOnFile(accountId, i.from!, i.to)) row("withdrawal", -i.withdrawal);
+    const spanCovers = span !== null && span.first_day <= (i.from ?? i.to) && span.last_month >= monthKeyFromYmd(i.to);
+    const undated = i.contributions.some((c) => c.month == null) && !beyondSpan;
+    if (!spanCovers && (i.brought_forward !== 0 || undated)) unexplained.add(i.to);
+  }
+  const r = syncStatementMovements(accountId, ["contributions", "withdrawal"], wanted);
+  let written = r.inserted + r.updated + r.deleted;
+
+  const days = statedBalances(facts);
+  const stale = statementMovements(accountId).filter((m) => m.part === "brought_forward" && !unexplained.has(m.day));
+  written += deleteMovements(stale.map((m) => m.id));
+  for (const i of intervals) {
+    const day = i.to;
+    const brought = statementMovements(accountId).find((m) => m.part === "brought_forward" && m.day === day);
+    let t = planAfcTrueUp(accountId, day, days.get(day)!);
+    if (unexplained.has(day)) {
+      const units = round4(t.units + (brought?.units ?? 0));
+      const amount = Math.round(units * t.px);
+      const b = syncStatementMovements(accountId, ["brought_forward"], amount > 0 ? [{ part: "brought_forward", from: i.from, day, amount, units }] : [], day);
+      written += b.inserted + b.updated + b.deleted;
+      t = planAfcTrueUp(accountId, day, days.get(day)!);
+    }
+    applyAfcTrueUp(accountId, t);
+    if (t.status !== "unchanged" && t.status !== "none") written += 1;
+    log(
+      `${t.status.padEnd(10)} saldo ${day}  target ${t.target_units.toFixed(4)} cuotas, ledger ${t.ledger_units.toFixed(4)} → true-up ${t.units.toFixed(4)} cuotas = ${fmt(t.amount_clp)} CLP (${t.flow_kind ?? "—"})`
     );
   }
-  const trueups: AfcCartolaTrueUp[] = [];
-  let carriedInicialUnits = 0;
-  for (const which of ["inicial", "final"] as const) {
-    const day = which === "inicial" ? cartola.saldo_inicial_ymd : cartola.saldo_final_ymd;
-    const saldo = which === "inicial" ? cartola.saldo_inicial_clp : cartola.saldo_final_clp;
-    const px = requirePx(seriesKey, day);
-    const target = round4(saldo / px);
-    const existing = trueUpRowFor(accountId, day);
-    const existingUnits = existing?.units_delta ?? 0;
-    // Ledger through the day, minus this boundary's own row, plus the inicial row as planned.
-    const ledger = round4(afpCuotasCumulativeThroughDate(accountId, day) - existingUnits + (which === "final" ? carriedInicialUnits : 0));
-    const units = round4(target - ledger);
-    const amount = Math.round(units * px);
-    const flow_kind: AfcCartolaTrueUp["flow_kind"] = amount === 0 ? null : amount < 0 ? "cash_fee" : "savings_earnings";
-    let status: AfcCartolaTrueUp["status"];
-    if (Math.abs(amount) < 1) status = existing ? "delete" : "none";
-    else if (!existing) status = "insert";
-    else if (Math.abs((existing.units_delta ?? 0) - units) > 0.00005 || Math.round(existing.amount) !== amount) status = "update";
-    else status = "unchanged";
-
-    if (which === "inicial") {
-      // What the final boundary will see: the planned inicial units replace the stored ones.
-      carriedInicialUnits = round4(units - existingUnits);
-    }
-    trueups.push({ which, day_ymd: day, saldo_clp: saldo, px, target_units: target, ledger_units: ledger, units, amount_clp: amount, flow_kind, existing_id: existing?.id ?? null, status });
-  }
-  return { account_id: accountId, cartola, ledger_cotizaciones_clp, trueups };
-}
-
-function trueUpNote(t: AfcCartolaTrueUp, c: AfcCartola): string {
-  return (
-    `${afcCartolaTrueUpNoteKey(t.day_ymd)} · ${t.which} de la cartola ${c.period_from_ymd}..${c.period_to_ymd}` +
-    ` · saldo $${t.saldo_clp} ÷ ${t.px} = ${t.target_units} cuotas vs ledger ${t.ledger_units}` +
-    (t.which === "final" ? ` · comisiones impresas $${c.comisiones_clp}` : "")
-  );
-}
-
-export function applyAfcCartolaTrueUps(plan: AfcCartolaPlan): { inserted: number; updated: number; deleted: number } {
-  const out = { inserted: 0, updated: 0, deleted: 0 };
-  db.transaction(() => {
-    for (const t of plan.trueups) {
-      const note = trueUpNote(t, plan.cartola);
-      if (t.status === "insert") {
-        insertMovement({
-          accountId: plan.account_id,
-          amount: t.amount_clp,
-          currency: HOME_CURRENCY,
-          occurredOn: t.day_ymd,
-          note,
-          unitsDelta: t.units,
-          flowKind: t.flow_kind,
-        });
-        out.inserted += 1;
-      } else if (t.status === "update") {
-        restateMovementUnits(t.existing_id!, { amount: t.amount_clp, unitsDelta: t.units, flowKind: t.flow_kind, note });
-        out.updated += 1;
-      } else if (t.status === "delete") {
-        deleteMovements([t.existing_id!]);
-        out.deleted += 1;
-      }
-    }
-  })();
-  return out;
+  log(`→ statement rows and true-ups written: ${written}`);
+  return written;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -470,146 +494,141 @@ export function afcCertificateFromPayload(c: NonNullable<UnemploymentFundDocumen
   };
 }
 
-export function afcCartolaFromPayload(s: UnemploymentFundDocumentsPayload["statements"][number]): AfcCartola {
-  return {
-    period_from_ymd: s.period_from,
-    period_to_ymd: s.period_to,
-    saldo_inicial_ymd: s.opening.date,
-    saldo_inicial_clp: s.opening.balance,
-    cotizaciones_clp: s.contributions,
-    otros_ingresos_clp: s.other_income,
-    ganancia_clp: s.gain,
-    total_ingresos_clp: s.total_income,
-    comisiones_clp: s.commissions,
-    otros_egresos_clp: s.other_outflows,
-    uso_cuenta_clp: s.account_use,
-    total_egresos_clp: s.total_outflows,
-    saldo_final_ymd: s.closing.date,
-    saldo_final_clp: s.closing.balance,
-    detalle: s.detail.map((d) => ({ employer: d.employer, pay_month_ym: d.pay_month, amount_clp: d.amount })),
-  };
-}
-
 function fmt(n: number): string {
   return Math.round(n).toLocaleString("en-US"); // convention-ok: import report text
 }
 
-/** The account on the fund's unit-value series; null when there is none yet. Several throw. */
-function findAfcAccountId(): number | null {
-  const rows = db.prepare(`SELECT id FROM accounts WHERE fund_series_key = ? ORDER BY id`).all(AFC_CIC_SERIES_KEY) as { id: number }[];
-  if (rows.length > 1) throw new Error(`expected one account on ${AFC_CIC_SERIES_KEY}, found ${rows.length}`);
-  return rows[0]?.id ?? null;
-}
+type Waiting = NonNullable<UnemploymentFundDocumentsApplyDetails["waiting"]>;
 
-function resolveAfcAccountId(): number {
-  const id = findAfcAccountId();
-  if (id === null) throw new Error(`expected one account on ${AFC_CIC_SERIES_KEY}, found 0`);
-  return id;
-}
+const statementTitle = (f: UnemploymentFundStatementFact): string =>
+  `Statement ${f.opened_on} ${fmt(f.opening)} → ${f.closed_on} ${fmt(f.closing)}; contributions ${fmt(f.contributions)}${f.contributions_derived ? " (total less the solidarity share)" : ""}, withdrawals ${fmt(f.withdrawals)}`;
 
-const cartolaTitle = (cartola: AfcCartola): string =>
-  `Cartola ${cartola.period_from_ymd}..${cartola.period_to_ymd}: saldo ${cartola.saldo_inicial_ymd} ${fmt(cartola.saldo_inicial_clp)} → ${cartola.saldo_final_ymd} ${fmt(cartola.saldo_final_clp)}; ` +
-  `cotizaciones ${fmt(cartola.cotizaciones_clp)}, ganancia ${fmt(cartola.ganancia_clp)}, comisiones ${fmt(cartola.comisiones_clp)}`;
-
-/** One cartola's true-ups, after deleting the provisional commission dated through its closing. */
-function applyCartola(accountId: number, cartola: AfcCartola, log: (line: string) => void): void {
-  const provisional = deleteProvisionalFeesThrough(accountId, cartola.saldo_final_ymd);
-  if (provisional.rows > 0) log(`→ provisional commission replaced by this cartola: ${provisional.rows} row(s), ${provisional.cuotas.toFixed(4)} cuotas`);
-  const cplan = planAfcCartolaTrueUps(accountId, cartola);
-  for (const t of cplan.trueups) {
-    log(
-      `${t.status.padEnd(10)} saldo ${t.which.padEnd(7)} ${t.day_ymd}  target ${t.target_units.toFixed(4)} cuotas, ledger ${t.ledger_units.toFixed(4)} → true-up ${t.units.toFixed(4)} cuotas = ${fmt(t.amount_clp)} CLP (${t.flow_kind ?? "—"})`
-    );
-  }
-  const r3 = applyAfcCartolaTrueUps(cplan);
-  log(`→ true-ups: inserted ${r3.inserted}, updated ${r3.updated}, deleted ${r3.deleted}`);
-}
-
-/**
- * Mailed statements with no certificate (the mail brings the cartola; only the fund's site gives the
- * certificate). A cartola the ledger's contributions cover gets its true-ups, exactly as beside a
- * certificate. One they do not cover is left as it was and answered as waiting: it is applied by
- * the first send that brings the certificate, or once the contributions are in the ledger.
- */
-export function applyAfcStatementsAlone(accountId: number | null, statements: UnemploymentFundDocumentsPayload["statements"]): UnemploymentFundDocumentsApplyDetails {
-  const report: string[] = [];
-  const log = (line: string) => report.push(line);
-  const waiting: NonNullable<UnemploymentFundDocumentsApplyDetails["waiting"]> = [];
-  log(`No certificate of contributions in this send: ${statements.length} statement(s) alone`);
-  for (const statement of statements) {
-    const cartola = afcCartolaFromPayload(statement);
-    log(`\n${cartolaTitle(cartola)}`);
-    if (accountId === null) {
-      waiting.push({ period_to: cartola.period_to_ymd, reason: "there is no unemployment fund account yet" });
-      continue;
-    }
-    const applied: string[] = [];
-    try {
-      // Its own savepoint: the provisional commission it deletes comes back when it has to wait, so
-      // what it reports counts only once it applied.
-      db.transaction(() => applyCartola(accountId, cartola, (line) => applied.push(line)))();
-      report.push(...applied);
-    } catch (err) {
-      if (!(err instanceof AfcCartolaNotCoveredError)) throw err;
-      waiting.push({ period_to: cartola.period_to_ymd, reason: "the ledger does not hold all of its period's contributions, which only the certificate of contributions prints" });
-    }
-  }
-  for (const w of waiting) log(`waiting — the statement to ${w.period_to}: ${w.reason}`);
-  return { account_id: accountId, report, ...(waiting.length ? { waiting } : {}) };
-}
-
-/**
- * Rebuild / reconcile the AFC cuota ledger from the documents, in one transaction: (1) the
- * certificate's contributions (insert / update units / mismatch); (2) units on every
- * withdrawal (pay-date valor cuota, or the closing −Σ when the account's stored valuation reads
- * 0 right after); (3) one true-up per cartola boundary, after deleting the provisional commission
- * dated through its closing (`unemploymentFundProvisionalFees.ts`); (4) closing withdrawals re-measured after
- * them; (5) checks on the resulting ledger. A dry run is the ingest receiver's (rolled back), so
- * the report shows the exact post-import ledger and nothing is written.
- *
- * Without a certificate only (3) runs, per statement (`applyAfcStatementsAlone`).
- */
-export function applyUnemploymentFundDocuments(payload: UnemploymentFundDocumentsPayload): UnemploymentFundDocumentsApplyDetails {
-  const details = applyUnemploymentFundDocumentsNow(payload);
-  settleUnemploymentFundStatementsWaiting(details.waiting ?? []);
-  return details;
-}
-
-/** The one condition for mailed statements that wait for the certificate of contributions; it names no account, since there may be none yet. */
+/** The one condition for mailed statements that cannot be used; it names no account, since there may be none yet. */
 export const UNEMPLOYMENT_FUND_STATEMENTS_WAITING_KEY = "unemployment-fund-statements-waiting";
 
 /**
- * Raised by a send that leaves statements waiting and resolved by the first send that leaves none
- * (the certificate came, or the ledger now covers them). Inside the receiver's transaction, so a
- * dry run raises and resolves nothing.
+ * Raised by a send that leaves statements out, each with why, and resolved by the first send that
+ * leaves none. Inside the receiver's transaction, so a dry run raises and resolves nothing.
  */
-export function settleUnemploymentFundStatementsWaiting(waiting: NonNullable<UnemploymentFundDocumentsApplyDetails["waiting"]>): void {
+export function settleUnemploymentFundStatementsWaiting(waiting: Waiting): void {
   if (waiting.length === 0) {
     resolveAppMessages(UNEMPLOYMENT_FUND_STATEMENTS_WAITING_KEY);
     return;
   }
-  const periods = waiting.map((w) => w.period_to).sort();
   raiseConditionOnce(
     UNEMPLOYMENT_FUND_STATEMENTS_WAITING_KEY,
-    "AFC statements wait for the certificate of contributions",
+    "AFC statements could not be used",
     [
-      `${waiting.length} mailed AFC statement(s) are not in the ledger yet (periods to ${periods.join(", ")}).`,
-      "A statement only trues the balance up; the contributions of its period are printed by the AFC's certificate of contributions alone, which the mail never brings.",
-      "To import them: sign in to the AFC (npm run setup, then the nightly run reads the certificate), or download the certificate from the AFC's site and import it beside the statements (npm run import:afc-cert -- --cert=<pdf> --cartola=<pdf> --apply).",
+      `${waiting.length} AFC statement(s) are not in the account:`,
+      ...[...waiting].sort((a, b) => a.period_to.localeCompare(b.period_to)).map((w) => `- the one to ${w.period_to}: ${w.reason}`),
+      "The AFC's certificate of contributions settles it: sign in to the AFC (npm run setup, then the nightly run reads the certificate), or download a new one from the AFC's site and import it (npm run import:afc-cert -- --cert=<pdf> --apply).",
       "The statements stay staged and are sent again on every run; this ends by itself once they import.",
     ].join("\n"),
     { jobId: null }
   );
 }
 
-function applyUnemploymentFundDocumentsNow(payload: UnemploymentFundDocumentsPayload): UnemploymentFundDocumentsApplyDetails {
-  if (payload.certificate === null) return applyAfcStatementsAlone(findAfcAccountId(), payload.statements);
+// ---------------------------------------------------------------------------------------------
+// The unit value's history, for the account's first certificate
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The unit value is synced only while an account holds the fund, and then from the current year
+ * on: the first certificate brings the years before it. Asks the Superintendencia for the years
+ * with no stored row, before the receiver's transaction; writes nothing.
+ */
+export async function fetchUnemploymentFundPrices(
+  payload: UnemploymentFundDocumentsPayload,
+  fetchYear: (year: number) => Promise<SpCesantiaRow[]> = fetchSpCesantiaYear
+): Promise<SpCesantiaRow[]> {
+  if (payload.certificate === null) return [];
+  const accountId = findUnemploymentFundAccountId();
+  // An account on units has its history and is kept by the sync: a send must not wait on (or fail with) the Superintendencia.
+  if (accountId !== null && unemploymentFundHoldsUnits(accountId)) return [];
+  const days = [
+    ...payload.certificate.legs.map((l) => l.paid_on),
+    ...payload.statements.map((s) => s.opening.date),
+    ...(accountId === null ? [] : storedStatements(accountId).map((s) => s.opened_on)),
+  ];
+  const first = Number(days.reduce((a, b) => (a < b ? a : b)).slice(0, 4));
+  const last = Number(chileCalendarTodayYmd().slice(0, 4));
+  const stored = db.prepare(`SELECT 1 FROM fund_unit_daily WHERE series_key = ? AND day BETWEEN ? AND ? LIMIT 1`);
+  const rows: SpCesantiaRow[] = [];
+  for (let year = first; year <= last; year += 1) {
+    if (stored.get(AFC_CIC_SERIES_KEY, `${year}-01-01`, `${year}-12-31`) === undefined) rows.push(...(await fetchYear(year)));
+  }
+  return rows;
+}
+
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Applies a send, in one transaction. The statements are stored first and everything is derived from
+ * all the stored ones. While no certificate has come the account is valued from them
+ * (`applyStatedBalances`). With one, or once the account holds units, it is the cuota ledger: (1) the
+ * certificate's contributions (insert / update units / mismatch); (2) units on every withdrawal
+ * (pay-date valor cuota, or the closing −Σ when the account's stored valuation reads 0 right after);
+ * (3) the statements (`applyStatements`), after deleting the provisional commission dated through the
+ * last one's closing (`unemploymentFundProvisionalFees.ts`); (4) closing withdrawals re-measured after
+ * them; (5) checks on the resulting ledger. A dry run is the ingest receiver's (rolled back), so the
+ * report shows the exact result and nothing is written.
+ */
+export function applyUnemploymentFundDocuments(payload: UnemploymentFundDocumentsPayload, prices: readonly SpCesantiaRow[] = []): UnemploymentFundDocumentsApplyDetails {
+  return db.transaction(() => {
+    const details = applyDocuments(payload, prices);
+    settleUnemploymentFundStatementsWaiting(details.waiting ?? []);
+    return details;
+  })();
+}
+
+function applyDocuments(payload: UnemploymentFundDocumentsPayload, prices: readonly SpCesantiaRow[]): UnemploymentFundDocumentsApplyDetails {
   const report: string[] = [];
   const log = (line: string) => report.push(line);
-  const accountId = resolveAfcAccountId();
-  const cert = afcCertificateFromPayload(payload.certificate);
-  log(`Certificado de cotizaciones: ${cert.legs.length} legs, total ${fmt(cert.total_clp)} CLP`);
-  db.transaction(() => {
+  if (payload.certificate === null && payload.statements.length === 0) return { account_id: findUnemploymentFundAccountId(), report };
+  const accountId = ensureUnemploymentFundAccount();
+  const heldUnits = unemploymentFundHoldsUnits(accountId);
+  const statedBefore = heldUnits ? new Map<string, number>() : statementValuations(accountId);
+
+  const waiting: Waiting = [];
+  const newestLast = [...payload.statements].sort((a, b) => a.closing.date.localeCompare(b.closing.date) || (a.issued_on ?? "").localeCompare(b.issued_on ?? ""));
+  for (const s of newestLast) {
+    try {
+      const r = db.transaction(() => storeStatement(accountId, s))();
+      if (r !== "unchanged") log(`${r === "stored" ? "new statement" : "superseded by a later statement"}: ${s.opening.date} → ${s.closing.date}`);
+    } catch (err) {
+      if (!(err instanceof UnemploymentFundStatementConflict)) throw err;
+      waiting.push({ period_to: s.period_to, reason: err.message });
+    }
+  }
+
+  let written: number;
+  if (payload.certificate === null && !heldUnits) {
+    log(`No certificate of contributions yet: account ${accountId} is valued from its statements' balances`);
+    const r = applyStatedBalances(accountId, statedBefore);
+    for (const i of r.intervals) log(intervalLine(i));
+    log(`→ balances written ${r.balances_set}; movements inserted ${r.rows.inserted}, updated ${r.rows.updated}, deleted ${r.rows.deleted}`);
+    written = r.balances_set + r.rows.inserted + r.rows.updated + r.rows.deleted;
+  } else {
+    if (!heldUnits) {
+      if (prices.length > 0) log(`${AFC_CIC_SERIES_KEY}: ${upsertAfcCicRows(prices, { dryRun: false, note: "sp:cesantia-csv|first certificate" }).inserted} unit values stored`);
+      const deleted = deleteStatementValuations(accountId, statedBefore, new Map());
+      db.prepare(`UPDATE accounts SET fund_series_key = ? WHERE id = ?`).run(AFC_CIC_SERIES_KEY, accountId);
+      log(`Account ${accountId} now holds units of ${AFC_CIC_SERIES_KEY} (${deleted} stated balance(s) replaced)`);
+    }
+    written = applyToUnitLedger(accountId, payload.certificate, waiting, log);
+  }
+  for (const w of waiting) log(`not used — the statement to ${w.period_to}: ${w.reason}`);
+  return { account_id: accountId, report, rows_written: written, ...(waiting.length ? { waiting } : {}) };
+}
+
+const intervalLine = (i: StatementInterval): string =>
+  `${i.from ?? "—"} → ${i.to}  balance ${fmt(i.balance)}  contributions ${fmt(contributionsOf(i))}  withdrawal ${fmt(i.withdrawal)}  brought forward ${fmt(i.brought_forward)}`;
+
+function applyToUnitLedger(accountId: number, certificate: UnemploymentFundDocumentsPayload["certificate"], waiting: Waiting, log: (line: string) => void): number {
+  let written = 0;
+  if (certificate !== null) {
+    const cert = afcCertificateFromPayload(certificate);
+    log(`Certificado de cotizaciones: ${cert.legs.length} legs, total ${fmt(cert.total_clp)} CLP`);
     const plan = planAfcCertImport(accountId, cert);
     const counts = { insert: 0, unchanged: 0, update_units: 0, mismatch: 0 };
     log(`\n[1] Contributions — account ${accountId}, series ${plan.series_key}`);
@@ -624,48 +643,69 @@ function applyUnemploymentFundDocumentsNow(payload: UnemploymentFundDocumentsPay
     log(`→ insert ${counts.insert}, unchanged ${counts.unchanged}, update units ${counts.update_units}, mismatch ${counts.mismatch}`);
     const r1 = applyAfcCertImport(plan);
     log(`→ wrote: inserted ${r1.inserted}, units updated ${r1.units_updated}, mismatches skipped ${r1.mismatches}`);
+    written += r1.inserted + r1.units_updated;
+  }
 
-    const withdrawals = (label: string, quiet: boolean) => {
-      const wplan = planAfcWithdrawalUnits(accountId);
-      log(`\n${label} — ${wplan.length}`);
-      for (const w of wplan) {
-        if (quiet && w.status === "unchanged") continue;
-        log(
-          `${w.status.padEnd(10)} id ${w.movement.id}  ${w.movement.occurred_on}  ${fmt(Math.abs(w.movement.amount)).padStart(12)}  px ${w.px.toFixed(2)}  cuotas ${w.units_abs.toFixed(4)}${w.closes_position ? "  (closes the position)" : ""}`
-        );
-      }
-      log(`→ units set on ${applyAfcWithdrawalUnits(wplan)} withdrawal(s)`);
-    };
-    withdrawals("[2] Withdrawals", false);
-
-    for (const statement of payload.statements) {
-      const cartola = afcCartolaFromPayload(statement);
-      log(`\n[3] ${cartolaTitle(cartola)}`);
-      applyCartola(accountId, cartola, log);
-    }
-    if (payload.statements.length > 0) withdrawals("[4] Withdrawals after the true-ups (changed rows only)", true);
-
-    log(`\n[5] Resulting ledger checks`);
-    const stored = db
-      .prepare(`SELECT as_of_date, value FROM valuations WHERE account_id = ? ORDER BY as_of_date`)
-      .all(accountId) as { as_of_date: string; value: number }[];
-    const diffs: number[] = [];
-    for (const v of stored) {
-      const px = fundUnitClpOnOrBefore(AFC_CIC_SERIES_KEY, v.as_of_date);
-      if (px == null) continue;
-      const derived = Math.round(afpCuotasCumulativeThroughDate(accountId, v.as_of_date) * px);
-      if (v.value > 0) diffs.push((derived - v.value) / v.value);
-    }
-    if (diffs.length > 0) {
-      const abs = diffs.map(Math.abs).sort((a, b) => a - b);
+  const withdrawals = (label: string, quiet: boolean): number => {
+    const wplan = planAfcWithdrawalUnits(accountId);
+    log(`\n${label} — ${wplan.length}`);
+    for (const w of wplan) {
+      if (quiet && w.status === "unchanged") continue;
       log(
-        `stored excel month-ends vs ledger × valor cuota: n=${diffs.length}, median |diff| ${(abs[Math.floor(abs.length / 2)]! * 100).toFixed(2)}%, max |diff| ${(abs[abs.length - 1]! * 100).toFixed(2)}%`
+        `${w.status.padEnd(10)} id ${w.movement.id}  ${w.movement.occurred_on}  ${fmt(Math.abs(w.movement.amount)).padStart(12)}  px ${w.px.toFixed(2)}  cuotas ${w.units_abs.toFixed(4)}${w.closes_position ? "  (closes the position)" : ""}`
       );
     }
-    const last = db
-      .prepare(`SELECT occurred_on FROM movements WHERE account_id = ? OR from_account_id = ? OR to_account_id = ? ORDER BY date(occurred_on) DESC, id DESC LIMIT 1`)
-      .get(accountId, accountId, accountId) as { occurred_on: string } | undefined;
-    if (last) log(`cuotas after the last movement (${last.occurred_on}): ${afpCuotasCumulativeThroughDate(accountId, last.occurred_on).toFixed(4)}`);
-  })();
-  return { account_id: accountId, report };
+    const n = applyAfcWithdrawalUnits(wplan);
+    written += n;
+    log(`→ units set on ${n} withdrawal(s)`);
+    return n;
+  };
+  withdrawals("[2] Withdrawals", false);
+
+  const usable: UnemploymentFundStatementFact[] = [];
+  for (const f of storedStatements(accountId)) {
+    const missing = statementContributionsMissing(accountId, f);
+    if (missing === null) usable.push(f);
+    // The certificate prints every contribution: a statement that disagrees with it is a fault to look at, never a difference to book.
+    else if (certificate !== null) throw new Error(`afc: statement to ${f.closed_on}: ${missing}, beside a certificate that should print them all`);
+    else waiting.push({ period_to: f.closed_on, reason: `${missing}; only the certificate of contributions prints the rest` });
+  }
+  if (usable.length > 0) {
+    log(`\n[3] Statements — ${usable.length}`);
+    for (const f of usable) log(statementTitle(f));
+    const provisional = deleteProvisionalFeesThrough(accountId, usable.at(-1)!.closed_on);
+    if (provisional.rows > 0) log(`→ provisional commission replaced by a statement: ${provisional.rows} row(s), ${provisional.cuotas.toFixed(4)} cuotas`);
+    written += provisional.rows + applyStatements(accountId, usable, log);
+    // A withdrawal that emptied the account takes the cuotas the true-ups left, which moves the next
+    // balance's true-up, and that one the next such withdrawal: a round per withdrawal at most.
+    let rounds = 0;
+    while (withdrawals("[4] Withdrawals after the true-ups (changed rows only)", true) > 0) {
+      rounds += 1;
+      if (rounds > 20) throw new Error("afc: the withdrawals and the statements' true-ups do not settle");
+      written += applyStatements(accountId, usable, log);
+    }
+  }
+
+  log(`\n[5] Resulting ledger checks`);
+  const stored = db
+    .prepare(`SELECT as_of_date, value FROM valuations WHERE account_id = ? ORDER BY as_of_date`)
+    .all(accountId) as { as_of_date: string; value: number }[];
+  const diffs: number[] = [];
+  for (const v of stored) {
+    const px = fundUnitClpOnOrBefore(AFC_CIC_SERIES_KEY, v.as_of_date);
+    if (px == null) continue;
+    const derived = Math.round(afpCuotasCumulativeThroughDate(accountId, v.as_of_date) * px);
+    if (v.value > 0) diffs.push((derived - v.value) / v.value);
+  }
+  if (diffs.length > 0) {
+    const abs = diffs.map(Math.abs).sort((a, b) => a - b);
+    log(
+      `stored excel month-ends vs ledger × valor cuota: n=${diffs.length}, median |diff| ${(abs[Math.floor(abs.length / 2)]! * 100).toFixed(2)}%, max |diff| ${(abs[abs.length - 1]! * 100).toFixed(2)}%`
+    );
+  }
+  const last = db
+    .prepare(`SELECT occurred_on FROM movements WHERE account_id = ? OR from_account_id = ? OR to_account_id = ? ORDER BY date(occurred_on) DESC, id DESC LIMIT 1`)
+    .get(accountId, accountId, accountId) as { occurred_on: string } | undefined;
+  if (last) log(`cuotas after the last movement (${last.occurred_on}): ${afpCuotasCumulativeThroughDate(accountId, last.occurred_on).toFixed(4)}`);
+  return written;
 }

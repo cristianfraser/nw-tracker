@@ -62,6 +62,7 @@ const config: KnipConfig = {
   },
   "ignoreBinaries": [
     "pdftotext",
+    "pdfinfo",
     "qpdf",
     "sips",
     "caffeinate",
