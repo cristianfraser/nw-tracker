@@ -460,7 +460,7 @@ export const WRITE_LOGGED_TABLES: readonly string[] = [
   "purchase_stores", "shipment_carriers", "markets", "market_sessions", "market_yahoo_zones", "chart_reference_lines",
   "position_opening_holdings",
   "cash_opening_balances",
-  "unemployment_fund_statements",
+  "unemployment_fund_statements", "unemployment_fund_statement_months", "unemployment_fund_statement_movements",
 ];
 
 /**

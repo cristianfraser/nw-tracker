@@ -644,7 +644,7 @@ function applyToUnitLedger(accountId: number, certificate: UnemploymentFundDocum
     written += r1.inserted + r1.units_updated;
   }
 
-  const withdrawals = (label: string, quiet: boolean) => {
+  const withdrawals = (label: string, quiet: boolean): number => {
     const wplan = planAfcWithdrawalUnits(accountId);
     log(`\n${label} — ${wplan.length}`);
     for (const w of wplan) {
@@ -656,6 +656,7 @@ function applyToUnitLedger(accountId: number, certificate: UnemploymentFundDocum
     const n = applyAfcWithdrawalUnits(wplan);
     written += n;
     log(`→ units set on ${n} withdrawal(s)`);
+    return n;
   };
   withdrawals("[2] Withdrawals", false);
 
@@ -673,7 +674,14 @@ function applyToUnitLedger(accountId: number, certificate: UnemploymentFundDocum
     const provisional = deleteProvisionalFeesThrough(accountId, usable.at(-1)!.closed_on);
     if (provisional.rows > 0) log(`→ provisional commission replaced by a statement: ${provisional.rows} row(s), ${provisional.cuotas.toFixed(4)} cuotas`);
     written += provisional.rows + applyStatements(accountId, usable, log);
-    withdrawals("[4] Withdrawals after the true-ups (changed rows only)", true);
+    // A withdrawal that emptied the account takes the cuotas the true-ups left, which moves the next
+    // balance's true-up, and that one the next such withdrawal: a round per withdrawal at most.
+    let rounds = 0;
+    while (withdrawals("[4] Withdrawals after the true-ups (changed rows only)", true) > 0) {
+      rounds += 1;
+      if (rounds > 20) throw new Error("afc: the withdrawals and the statements' true-ups do not settle");
+      written += applyStatements(accountId, usable, log);
+    }
   }
 
   log(`\n[5] Resulting ledger checks`);

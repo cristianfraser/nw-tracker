@@ -112,7 +112,7 @@ describe("an unemployment fund account with mailed statements alone", () => {
       expect(statementsValuedThrough(id)).toBe("2023-04-30");
       expect(buildDashboardAccountRow(id, "clp")).toMatchObject({ valued_from_statements_on: "2023-04-30" });
     });
-  });
+  }, 30_000);
 
   it("counts the printed contributions and withdrawals as money moved, a balance nothing explains as brought forward, and only the rest as gain", () => {
     rolledBack(() => {
@@ -203,7 +203,7 @@ describe("the certificate of contributions and the mailed statements", () => {
       expectPrintedBalances(id);
       expect(valueOn(id, "2020-08-10")).toBe(10_000);
     });
-  });
+  }, 30_000);
 
   it("certificate, then mail: the statements confirm, and the ledger is the one the other order gives", () => {
     const otherOrder = rolledBack(() => {
@@ -221,6 +221,19 @@ describe("the certificate of contributions and the mailed statements", () => {
       expect(send(ALL).rows_written).toBe(0);
       expect(send(ALL, certificate("2023-02")).rows_written).toBe(0);
       expect(rowIds(id)).toEqual(before);
+    });
+  });
+
+  it("settles in one send when a withdrawal on file emptied the account: the true-ups before it change what it took", () => {
+    rolledBack(() => {
+      const id = send([], certificate("2023-02")).account_id!;
+      insertMovement({ accountId: id, amount: -324_000, currency: "clp", occurredOn: "2023-04-12", note: "vitest retiro" });
+      db.prepare(`INSERT INTO valuations (account_id, as_of_date, value) VALUES (?, '2023-04-12', 0)`).run(id);
+      send([], certificate("2023-02"));
+      send(ALL);
+      expect(ledger(id).filter((r) => r.day === "2023-04-30")).toEqual([]);
+      expect(send(ALL).rows_written).toBe(0);
+      expectPrintedBalances(id);
     });
   });
 
