@@ -2442,6 +2442,7 @@
       "uf": "La UF aún no se sincroniza. Se carga sola en la próxima sincronización de mercado.",
       "utm": "La UTM aún no se sincroniza. Se carga sola en la próxima sincronización de mercado.",
       "ipc_official": "El IPC oficial aún no se sincroniza. Se carga solo en la próxima sincronización de mercado.",
+      "ipc_index": "Esta página necesita el índice IPC del Banco Central, que no está sincronizado: requiere una cuenta gratuita del Banco Central (BCENTRAL_EMAIL y BCENTRAL_PASSWORD en el .env del servidor).",
       "observado_usd": "El dólar observado aún no se sincroniza. Se carga solo en la próxima sincronización de mercado.",
       "observado_eur": "Esta página necesita el euro observado del Banco Central, que no está sincronizado: requiere una cuenta gratuita del Banco Central (BCENTRAL_EMAIL y BCENTRAL_PASSWORD en el .env del servidor)."
     },

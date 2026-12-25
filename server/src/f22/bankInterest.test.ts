@@ -21,34 +21,27 @@ describe("the rules", () => {
   });
 
   // October to November of 2096 is 0,7 %; the index restarts in January.
-  const months: Record<string, { variationPct: number; indexPoints: number; splicedRatio?: number }> = {
-    "2095-12-01": { variationPct: 0, indexPoints: 200 },
+  const months: Record<string, NonNullable<ReturnType<OfficialIpcLookup>>> = {
+    "2095-12-01": { variationPct: 0, indexPoints: 200, splicedRatio: null },
     "2096-01-01": { variationPct: 0.7, indexPoints: 100, splicedRatio: 1.0063 },
-    ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`2096-${String(i + 2).padStart(2, "0")}-01`, { variationPct: 0, indexPoints: 100 }])),
-    "2096-11-01": { variationPct: 0.7, indexPoints: 100.7 },
+    ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`2096-${String(i + 2).padStart(2, "0")}-01`, { variationPct: 0, indexPoints: 100, splicedRatio: null }])),
+    "2096-11-01": { variationPct: 0.7, indexPoints: 100.7, splicedRatio: null },
   };
-  const ipcOf = (spliced: boolean) => {
-    const lookup: OfficialIpcLookup = (m) => {
-      const month = months[m];
-      if (!month) return null;
-      const { splicedRatio = null, ...printed } = month;
-      return spliced ? { ...printed, splicedRatio } : printed;
-    };
-    return ipcReajuste({ round: true, floorAtZero: true, lookup, latestMonth: "2096-11-01" });
-  };
+  const ipcOf = (lookup: OfficialIpcLookup) => ipcReajuste({ round: true, floorAtZero: true, lookup, latestMonth: "2096-11-01" });
+  const stored: OfficialIpcLookup = (m) => months[m] ?? null;
 
   it("bridges a base change of the index by its spliced growth", () => {
-    expect(decemberFactorThousandths(2096, "01", ipcOf(false))).toBe(1_014);
-    expect(decemberFactorThousandths(2096, "01", ipcOf(true))).toBe(1_013);
+    // 1,0063 × 1,007 = 1,0133.
+    expect(decemberFactorThousandths(2096, "01", ipcOf(stored))).toBe(1_013);
   });
 
   it("refuses a base change whose spliced growth is not stored", () => {
-    const lookup: OfficialIpcLookup = (m) => (months[m] ? { ...months[m], splicedRatio: null } : null);
-    expect(() => decemberFactorThousandths(2096, "01", ipcReajuste({ round: true, floorAtZero: true, lookup, latestMonth: "2096-11-01" }))).toThrow(/spliced index/);
+    const unspliced: OfficialIpcLookup = (m) => (months[m] ? { ...months[m], splicedRatio: null } : null);
+    expect(() => decemberFactorThousandths(2096, "01", ipcOf(unspliced))).toThrow(/spliced index/);
   });
 
   it("rounds a bank's month as a whole, each sign apart, and each bank by itself", () => {
-    const ipc = ipcOf(true);
+    const ipc = ipcOf(stored);
     const paid = (informant: string, real: number, paid_on = "2096-11-05") => ({ informant, real, paid_on });
     expect(updatedToDecember([paid("a", 333), paid("a", 333)], 2096, ipc)).toEqual({ positive: 671, negative: 0 });
     expect(updatedToDecember([paid("a", 333), paid("b", 333)], 2096, ipc)).toEqual({ positive: 670, negative: 0 });

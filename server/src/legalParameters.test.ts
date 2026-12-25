@@ -38,9 +38,9 @@ describe("legal parameters", () => {
 describe("the IPC reajuste", () => {
   const lookup: OfficialIpcLookup = (m) =>
     ({
-      "2025-01-01": { variationPct: 0, indexPoints: 100 },
-      "2025-02-01": { variationPct: 1.04, indexPoints: 101.04 },
-      "2025-03-01": { variationPct: -0.5, indexPoints: 100.53 },
+      "2025-01-01": { variationPct: 0, indexPoints: 100, splicedRatio: null },
+      "2025-02-01": { variationPct: 1.04, indexPoints: 101.04, splicedRatio: null },
+      "2025-03-01": { variationPct: -0.5, indexPoints: 100.53, splicedRatio: null },
     })[m] ?? null;
 
   it("rounds to the SII's decimal and, for year-end factors, never goes below zero", () => {

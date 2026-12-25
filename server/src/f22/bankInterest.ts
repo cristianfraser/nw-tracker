@@ -27,7 +27,7 @@ export function depositRealInterest(p: TermDepositPeriod, uf: (ymd: string) => n
   return Math.round(p.payout - p.principal - p.principal * inflation);
 }
 
-const decemberIpc = (): IpcReajuste => ipcReajuste({ round: true, floorAtZero: true, spliced: true });
+const decemberIpc = (): IpcReajuste => ipcReajuste({ round: true, floorAtZero: true });
 
 /** The factor that updates an amount paid in `month` («MM») of `incomeYear` to December, in thousandths. */
 export function decemberFactorThousandths(incomeYear: number, month: string, ipc: IpcReajuste = decemberIpc()): number {

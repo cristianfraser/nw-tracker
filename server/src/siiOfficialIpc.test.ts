@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  ipcReajuste,
   officialIpcVariationPctBetween,
   parseSiiUtmIpcPage,
   ufWindowForIpcMonth,
   verifyOfficialIpcAgainstUf,
+  type OfficialIpcLookup,
 } from "./siiOfficialIpc.js";
 
 // The SII's table shape (utm<year>.htm), 2026 values: January–August published, the rest pending.
@@ -77,10 +79,10 @@ describe("verifyOfficialIpcAgainstUf", () => {
 describe("officialIpcVariationPctBetween", () => {
   // Printed index points: base-2018 values up to 2023-12, then the base-2023 restart.
   const rows = new Map([
-    ["2023-11-01", { variationPct: 0.7, indexPoints: 134.8 }],
-    ["2023-12-01", { variationPct: -0.5, indexPoints: 134.1 }],
-    ["2024-01-01", { variationPct: 0.7, indexPoints: 101.72 }],
-    ["2024-02-01", { variationPct: 0.6, indexPoints: 102.33 }],
+    ["2023-11-01", { variationPct: 0.7, indexPoints: 134.8, splicedRatio: 1.0075 }],
+    ["2023-12-01", { variationPct: -0.5, indexPoints: 134.1, splicedRatio: 0.9947 }],
+    ["2024-01-01", { variationPct: 0.7, indexPoints: 101.72, splicedRatio: 1.0067 }],
+    ["2024-02-01", { variationPct: 0.6, indexPoints: 102.33, splicedRatio: 1.0059 }],
   ]);
   const lookup = (m: string) => rows.get(m) ?? null;
 
@@ -88,13 +90,56 @@ describe("officialIpcVariationPctBetween", () => {
     expect(officialIpcVariationPctBetween("2023-11-01", "2023-12-01", lookup)).toBeCloseTo((134.1 / 134.8 - 1) * 100, 10);
   });
 
-  it("bridges a base change with the published variation", () => {
-    const expected = ((134.1 / 134.8) * 1.007 * (102.33 / 101.72) - 1) * 100;
+  it("bridges a base change with that month's growth in the spliced index, and only there", () => {
+    const expected = ((134.1 / 134.8) * 1.0067 * (102.33 / 101.72) - 1) * 100;
     expect(officialIpcVariationPctBetween("2023-11-01", "2024-02-01", lookup)).toBeCloseTo(expected, 10);
     expect(officialIpcVariationPctBetween("2024-01-01", "2024-01-01", lookup)).toBe(0);
   });
 
   it("throws on a missing month", () => {
     expect(() => officialIpcVariationPctBetween("2024-01-01", "2024-03-01", lookup)).toThrow(/2024-03-01/);
+  });
+});
+
+/**
+ * The SII's own year-end factors («Factores de actualización», sii.cl/valores_y_fechas/renta/<AT>/
+ * personas_naturales.html, AT2020 and AT2025) for the two years in which the index restarts in
+ * January. The index points are the SII's; the restart's growth is the spliced index's, base 2023.
+ */
+describe("the SII's year-end factors of a year whose index restarts", () => {
+  const YEARS = [
+    {
+      year: 2019,
+      splicedJanuary: 76.32845509 / 76.2438433,
+      november: 119.57,
+      december: 119.45,
+      points: [100.75, 100.79, 101.27, 101.54, 102.15, 102.2, 102.43, 102.62, 102.63, 103.47, 103.55],
+      factors: [1.029, 1.028, 1.027, 1.023, 1.02, 1.014, 1.013, 1.011, 1.009, 1.009, 1.001, 1],
+      // A loss of earlier years: November to November.
+      carried: 1.028,
+    },
+    {
+      year: 2024,
+      splicedJanuary: 101.7178701 / 101.0423593,
+      november: 134.82,
+      december: 134.1,
+      points: [101.72, 102.32, 102.7, 103.24, 103.52, 103.42, 104.19, 104.45, 104.54, 105.56, 105.83],
+      factors: [1.047, 1.04, 1.034, 1.03, 1.025, 1.022, 1.023, 1.016, 1.013, 1.012, 1.003, 1],
+      carried: 1.042,
+    },
+  ];
+
+  it.each(YEARS)("$year, month by month", ({ year, splicedJanuary, november, december, points, factors, carried }) => {
+    const first = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}-01`;
+    const index = new Map([[first(year - 1, 11), november], [first(year - 1, 12), december], ...points.map((p, i) => [first(year, i + 1), p] as const)]);
+    const lookup: OfficialIpcLookup = (m) => {
+      const indexPoints = index.get(m);
+      // The variation only tells a restart from an ordinary month.
+      return indexPoints == null ? null : { indexPoints, variationPct: 0, splicedRatio: m === first(year, 1) ? splicedJanuary : null };
+    };
+    const ipc = ipcReajuste({ round: true, floorAtZero: true, lookup, latestMonth: first(year, 11) });
+    const factor = (from: string) => Math.round((1 + ipc.pct(from, first(year, 11)) / 100) * 1000) / 1000;
+    expect(Array.from({ length: 12 }, (_, i) => factor(i === 0 ? first(year - 1, 12) : first(year, i)))).toEqual(factors);
+    expect(factor(first(year - 1, 11))).toBe(carried);
   });
 });

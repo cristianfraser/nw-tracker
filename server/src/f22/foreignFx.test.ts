@@ -16,7 +16,7 @@ const ipcLookup: OfficialIpcLookup = (month) => {
   const m = Number(month.slice(5, 7));
   const n = (y - 2023) * 12 + m - 12; // 0 at 2023-12
   if (n < 0 || month > "2025-06-01") return null;
-  return { variationPct: 0.4, indexPoints: 100 * 1.004 ** n };
+  return { variationPct: 0.4, indexPoints: 100 * 1.004 ** n, splicedRatio: null };
 };
 const ipc = { latestMonth: "2025-06-01", lookup: ipcLookup };
 const pct = (from: string, to: string) => {
@@ -119,7 +119,7 @@ describe("foreignFxTaxGainsForYear", () => {
     const r = foreignFxTaxGainsForYear(2025, base, loaderOf(late));
     expect(r.disposals[0]!.decemberPct).toBe(0);
     expect(r.resultDecemberClp).toBe(5_000);
-    const deflating = { latestMonth: "2025-11-01", lookup: ((m) => ({ variationPct: -0.5, indexPoints: m <= "2025-01-01" ? 100 : 99 })) as OfficialIpcLookup };
+    const deflating = { latestMonth: "2025-11-01", lookup: ((m) => ({ variationPct: -0.5, indexPoints: m <= "2025-01-01" ? 100 : 99, splicedRatio: null })) as OfficialIpcLookup };
     const r2 = foreignFxTaxGainsForYear(2025, { ...base, ipc: deflating }, loaderOf(late));
     expect(r2.disposals[0]!.decemberPct).toBe(0);
   });

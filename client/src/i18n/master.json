@@ -7197,6 +7197,10 @@
         "en": "The official IPC has not been synced yet. It loads by itself at the next market sync.",
         "es": "El IPC oficial aún no se sincroniza. Se carga solo en la próxima sincronización de mercado."
       },
+      "ipc_index": {
+        "en": "This page needs the Banco Central's IPC index, which is not synced: it needs a free Banco Central account (BCENTRAL_EMAIL and BCENTRAL_PASSWORD in the server's .env).",
+        "es": "Esta página necesita el índice IPC del Banco Central, que no está sincronizado: requiere una cuenta gratuita del Banco Central (BCENTRAL_EMAIL y BCENTRAL_PASSWORD en el .env del servidor)."
+      },
       "observado_usd": {
         "en": "The dólar observado has not been synced yet. It loads by itself at the next market sync.",
         "es": "El dólar observado aún no se sincroniza. Se carga solo en la próxima sincronización de mercado."

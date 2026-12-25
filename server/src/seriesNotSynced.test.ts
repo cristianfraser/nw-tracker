@@ -16,6 +16,7 @@ import { availableF22TaxYears, buildF22Payload } from "./f22/payload.js";
 import { rateSeriesSynced, SeriesNotSyncedError } from "./seriesNotSynced.js";
 import { upsertUtmRows } from "./sbifSyncDb.js";
 import { terminalErrorHandler } from "./terminalErrorHandler.js";
+import { officialIpcVariationPctBetween, type OfficialIpcLookup } from "./siiOfficialIpc.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 import { ufProjector } from "./ufProjection.js";
 import { buildUpcomingPayments } from "./upcomingPayments.js";
@@ -77,6 +78,17 @@ describe("the pages that need a series nobody loaded", () => {
     db.prepare(`INSERT INTO fx_daily_bcentral (date, clp_per_usd) VALUES ('2020-01-02', 750)`).run();
     expect(() => dollarObservadoOnOrBefore("2019-12-31")).toThrow(/^No dólar observado on or before 2019-12-31$/);
     db.prepare(`DELETE FROM fx_daily_bcentral WHERE date = '2020-01-02'`).run();
+  });
+
+  it("a reajuste across the restart of the official index names the IPC index", () => {
+    const lookup: OfficialIpcLookup = (m) => ({ variationPct: 0.7, indexPoints: m < "2024-01-01" ? 134.1 : 101.72, splicedRatio: null });
+    const restoreIpc = snapshotTables(["ipc_daily"]);
+    try {
+      db.exec("DELETE FROM ipc_daily");
+      expect(() => officialIpcVariationPctBetween("2023-12-01", "2024-01-01", lookup)).toThrow(notSynced("ipc_index"));
+    } finally {
+      restoreIpc();
+    }
   });
 
   it("answers 409 with the series, and is not recorded as a server error", () => {

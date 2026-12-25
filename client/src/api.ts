@@ -104,7 +104,7 @@ function codedErrorMessage(body: Record<string, unknown>): string | null {
   return null;
 }
 
-const UNSYNCED_SERIES = ["uf", "utm", "ipc_official", "observado_usd", "observado_eur"] as const;
+const UNSYNCED_SERIES = ["uf", "utm", "ipc_official", "ipc_index", "observado_usd", "observado_eur"] as const;
 const isUnsyncedSeries = (s: string): s is (typeof UNSYNCED_SERIES)[number] => (UNSYNCED_SERIES as readonly string[]).includes(s);
 
 /**
