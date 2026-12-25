@@ -2626,6 +2626,10 @@
       "trackingRefInvalid": { "en": "The number is 4 to 40 letters, digits or dashes.", "es": "El número tiene de 4 a 40 letras, dígitos o guiones." },
       "carrierNeedsRef": { "en": "A carrier needs its tracking number.", "es": "Un transportista necesita su número de seguimiento." },
       "mailNames": { "en": "The mail names «{{carrier}}».", "es": "El correo dice «{{carrier}}»." },
+      "unread": {
+        "track17_off": { "en": "The app does not read this number: 17TRACK is off.", "es": "La app no lee este número: 17TRACK está apagado." },
+        "window_passed": { "en": "The app no longer reads this number: there has been no news of it for 90 days.", "es": "La app ya no lee este número: no hay novedades de él hace 90 días." }
+      },
       "word": {
         "ordered": { "en": "processing", "es": "en proceso" },
         "labelCreated": { "en": "label", "es": "etiqueta" },

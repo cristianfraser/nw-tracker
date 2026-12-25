@@ -1,7 +1,7 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import express from "express";
-import { CARRIER_SLUGS, PURCHASE_STORES, addDaysIso, readCaseFile, readDeliveryDate, type PurchaseShipmentsPayload, type ReadDeliveryDate, type StatedDeliveryDate } from "nw-tracker-contracts";
+import { CARRIER_SLUGS, INGEST_TASKS_API_PATH, PURCHASE_STORES, SHIPMENTS_TO_TRACK_TASK, addDaysIso, readCaseFile, readDeliveryDate, type PurchaseShipmentsPayload, type ReadDeliveryDate, type StatedDeliveryDate } from "nw-tracker-contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
 import { buildCalendarPayloadFor } from "./calendar/calendarPayload.js";
@@ -9,6 +9,7 @@ import { deliveryEvents } from "./calendar/calendarEvents.js";
 import { withUpcomingIncoming } from "./calendar/upcomingIncoming.js";
 import { db } from "./db.js";
 import { receiveIngest } from "./ingestHandlers.js";
+import { registerIngestRoutes } from "./routes/ingest.js";
 import { registerShipmentRoutes } from "./routes/shipments.js";
 import {
   applyPurchaseShipments,
@@ -245,13 +246,14 @@ describe("purchase.shipments: store and courier mails", () => {
     expect(openCarrierQuestions(id)).toBe(1);
     expect((db.prepare(`SELECT COUNT(*) AS n FROM app_messages WHERE condition_key = ?`).get(shipmentCarrierConditionKey(id)) as { n: number }).n).toBe(1);
     const trackingOf = () => listOpenShipments("2096-03-03").find((s) => s.id === id)?.tracking;
-    expect(trackingOf()).toEqual({ carrier: null, carrier_printed: "VITEST FREIGHT SA", ref: "VTUNKNOWN01", enabled: true, page: { site: "track17", url: "https://t.17track.net/en#nums=VTUNKNOWN01" } });
+    expect(trackingOf()).toEqual({ carrier: null, carrier_printed: "VITEST FREIGHT SA", ref: "VTUNKNOWN01", enabled: true, page: { site: "track17", url: "https://t.17track.net/en#nums=VTUNKNOWN01" }, unread: "track17_off" });
     const { setShipmentTrackingByHand } = await import("./shipments.js");
     setShipmentTrackingByHand(id, { carrier: null, tracking_ref: "VTUNKNOWN01", tracking_enabled: false });
     expect(openCarrierQuestions(id)).toBe(0);
-    expect(trackingOf()).toEqual({ carrier: null, carrier_printed: "VITEST FREIGHT SA", ref: "VTUNKNOWN01", enabled: false, page: { site: "track17", url: "https://t.17track.net/en#nums=VTUNKNOWN01" } });
+    expect(trackingOf()).toEqual({ carrier: null, carrier_printed: "VITEST FREIGHT SA", ref: "VTUNKNOWN01", enabled: false, page: { site: "track17", url: "https://t.17track.net/en#nums=VTUNKNOWN01" }, unread: null });
     setShipmentTrackingByHand(id, { carrier: "dhl_supply_chain_cl", tracking_ref: "VTKNOWN0002", tracking_enabled: true });
-    expect(trackingOf()).toEqual({ carrier: "dhl_supply_chain_cl", carrier_printed: "VITEST FREIGHT SA", ref: "VTKNOWN0002", enabled: true, page: { site: "dhl_supply_chain_cl", url: "https://mysctrackandtrace.dhl.com/cview/search?c=CL&lang=ES&num=VTKNOWN0002" } });
+    // `unread` left out: a change by hand is dated by the real clock, decades before this fixture's day.
+    expect(trackingOf()).toMatchObject({ carrier: "dhl_supply_chain_cl", carrier_printed: "VITEST FREIGHT SA", ref: "VTKNOWN0002", enabled: true, page: { site: "dhl_supply_chain_cl", url: "https://mysctrackandtrace.dhl.com/cview/search?c=CL&lang=ES&num=VTKNOWN0002" } });
     expect(openCarrierQuestions(id)).toBe(0);
   });
 });
@@ -490,6 +492,38 @@ describe("tracking window: a shipment with no news for TRACKING_WINDOW_DAYS", ()
     expect(openCarrierQuestions(unknown.id)).toBe(0);
     expect(stateOf(known.id).state).toBe("expected");
     expect(listOpenShipments(past).some((s) => s.id === known.id)).toBe(true);
+  });
+
+  it("the to-track task marks on a real call and writes nothing on a dry run", async () => {
+    const { id } = mailed("VTWINDOW0008", { printed: "VITEST FREIGHT SA", sentOn: "2020-01-02", today: "2020-01-02" });
+    const app = express();
+    app.use(express.json());
+    registerIngestRoutes(app);
+    const server = await new Promise<Server>((resolve) => {
+      const started: Server = app.listen(0, "127.0.0.1", () => resolve(started));
+    });
+    try {
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}${INGEST_TASKS_API_PATH}/${SHIPMENTS_TO_TRACK_TASK}`;
+      const call = async (body: object) =>
+        expect((await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).status).toBe(200);
+      await call({ dry_run: true });
+      expect(passedOn(id)).toBeNull();
+      expect(openCarrierQuestions(id)).toBe(1);
+      await call({});
+      expect(passedOn(id)).not.toBeNull();
+      expect(openCarrierQuestions(id)).toBe(0);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it("says on the open shipment why its number is not read", () => {
+    const unread = (id: number, today: string) => listOpenShipments(today).find((s) => s.id === id)?.tracking.unread;
+    const mapped = mailed("VTWINDOW0009", { printed: "DHL EXPRESS" });
+    const own = mailed("VTWINDOW0010", { carrier: "dhl_supply_chain_cl" });
+    expect(unread(mapped.id, SENT)).toBe("track17_off");
+    expect(unread(own.id, SENT)).toBeNull();
+    expect(unread(own.id, dayAfter(TRACKING_WINDOW_DAYS + 1))).toBe("window_passed");
   });
 
   it("asks nothing about a shipment first mailed past the window", () => {

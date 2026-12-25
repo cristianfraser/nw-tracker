@@ -19,7 +19,7 @@
  * neither cursor nor pending; a dry run writes neither.
  *
  * The default run is the polls' «Shipment check»: once the mails are in, it asks the server which
- * shipments a carrier should read now (`shipments_to_track`, a read) and reports how many as
+ * shipments a carrier should read now (`shipments_to_track`) and reports how many as
  * `shipments_due`, so the run leaves «Track shipments» out when none is due. A failed ask is a
  * problem of the step and reports no count (the run then reads the carriers anyway).
  *
@@ -120,7 +120,7 @@ async function streamMain(session: MailSession): Promise<number> {
   // After the mails: a mail applied above may have made a shipment trackable.
   let due: number | null = null;
   try {
-    due = (await (client ?? ingestClient()).shipmentsToTrack()).shipments.length;
+    due = (await (client ?? ingestClient()).shipmentsToTrack({ dry_run: dryRun })).shipments.length;
     log(`${due} shipment(s) due a carrier read`);
   } catch (err) {
     problems.push(`shipments to track: ${describeIngestFailure(err)}`);

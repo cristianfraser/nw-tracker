@@ -229,7 +229,9 @@ export interface CalendarDto {
 /**
  * A shipment's tracking as stored: its carrier (null = none the app reads), the carrier the mail
  * printed, its number, whether it is read, and `page` the public page that tracks the number: its
- * carrier's own, else 17TRACK's (`site` names which; null with no number).
+ * carrier's own, else 17TRACK's (`site` names which; null with no number). `unread`: why the app reads
+ * nowhere a number it should track — no carrier of its own while 17TRACK is off, or no news for so
+ * long that carriers no longer keep it — else null.
  */
 export type ShipmentTrackingDto = {
   carrier: CarrierSlug | null;
@@ -237,6 +239,7 @@ export type ShipmentTrackingDto = {
   ref: string | null;
   enabled: boolean;
   page: { site: TrackingReader; url: string } | null;
+  unread: "track17_off" | "window_passed" | null;
 };
 
 /** `GET /api/shipments/carriers`: the carriers a shipment can be set to, and whether 17TRACK reads a number with none. */

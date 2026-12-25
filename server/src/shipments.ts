@@ -211,7 +211,7 @@ function track17CarrierOf(s: Pick<ShipmentRow, "carrier_printed">): number | nul
 }
 
 /** What reads a shipment's number: its carrier's reader, else 17TRACK while it is turned on. */
-function trackingReaderOf(s: ShipmentRow): TrackingReader | null {
+function trackingReaderOf(s: Pick<ShipmentRow, "carrier">): TrackingReader | null {
   if (s.carrier != null) return s.carrier;
   return serverConfig().shipmentTracking17Track ? "track17" : null;
 }
@@ -228,6 +228,23 @@ function carrierQuestionApplies(s: ShipmentRow): boolean {
   );
 }
 
+/** Whether a shipment's latest news (a mail, a carrier event, a carrier or number set by hand) is older than the tracking window. */
+function trackingWindowPassed(s: Pick<ShipmentRow, "last_news_on" | "last_event_at">, today: string): boolean {
+  const eventDay = s.last_event_at == null ? null : chileWallClockAt(new Date(s.last_event_at)).ymd;
+  const news = [s.last_news_on, eventDay].filter((d): d is string => d != null).sort().at(-1);
+  return news != null && addDaysIso(news, TRACKING_WINDOW_DAYS) < today;
+}
+
+/** Why nothing reads an open shipment's number although it is to be tracked; null when something does, or there is nothing to read. */
+function unreadReason(
+  s: Pick<ShipmentRow, "carrier" | "tracking_ref" | "tracking_enabled" | "last_news_on" | "last_event_at">,
+  today: string
+): ShipmentTrackingDto["unread"] {
+  if (s.tracking_ref == null || s.tracking_enabled !== 1) return null;
+  if (trackingWindowPassed(s, today)) return "window_passed";
+  return trackingReaderOf(s) == null ? "track17_off" : null;
+}
+
 /**
  * Marks or unmarks an open shipment as past its tracking window on `today` (writes only on a
  * change), and resolves a carrier question that no longer applies.
@@ -236,9 +253,7 @@ function syncTrackingWindow(id: number, today: string): void {
   const s = loadShipment(id);
   if (!s) throw new Error(`no shipment ${id}`);
   if (!isOpen(s)) return;
-  const eventDay = s.last_event_at == null ? null : chileWallClockAt(new Date(s.last_event_at)).ymd;
-  const news = [s.last_news_on, eventDay].filter((d): d is string => d != null).sort().at(-1);
-  const passed = news != null && addDaysIso(news, TRACKING_WINDOW_DAYS) < today;
+  const passed = trackingWindowPassed(s, today);
   if (passed !== (s.tracking_window_passed_on != null)) {
     // `carrier_asked_at` is cleared so a shipment that comes back into the window is asked again.
     db.prepare(`UPDATE shipments SET tracking_window_passed_on = ?, carrier_asked_at = NULL WHERE id = ?`).run(passed ? today : null, id);
@@ -629,13 +644,13 @@ export function listOpenShipments(today: string): OpenShipment[] {
   const rows = db
     .prepare(
       `SELECT s.id, s.label, s.state, s.carrier_stage, s.last_event_at, s.last_event_place,
-              s.carrier, s.carrier_printed, s.tracking_ref, s.tracking_enabled, o.store, st.name AS store_name
+              s.carrier, s.carrier_printed, s.tracking_ref, s.tracking_enabled, s.last_news_on, o.store, st.name AS store_name
          FROM shipments s JOIN purchase_orders o ON o.id = s.order_id JOIN purchase_stores st ON st.slug = o.store
         WHERE s.state IN ('expected', 'in_transit') ORDER BY s.id`
     )
     .all() as (Pick<
       ShipmentRow,
-      "id" | "label" | "state" | "carrier_stage" | "last_event_at" | "last_event_place" | "carrier" | "carrier_printed" | "tracking_ref" | "tracking_enabled"
+      "id" | "label" | "state" | "carrier_stage" | "last_event_at" | "last_event_place" | "carrier" | "carrier_printed" | "tracking_ref" | "tracking_enabled" | "last_news_on"
     > & {
     store: PurchaseStore;
     store_name: string;
@@ -671,6 +686,7 @@ export function listOpenShipments(today: string): OpenShipment[] {
         ref: r.tracking_ref,
         enabled: r.tracking_enabled === 1,
         page: r.tracking_ref == null ? null : trackingPage({ ...r, tracking_ref: r.tracking_ref }),
+        unread: unreadReason(r, today),
       },
     });
   }

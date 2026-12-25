@@ -207,6 +207,8 @@ CREATE TABLE shipment_date_readings (
 - **Tracking window (migration 506).** A shipment with no news (mail, carrier event, carrier or
   number set by hand) for 90 days (`TRACKING_WINDOW_DAYS`: DHL purges most tracking numbers
   about then) is marked `tracking_window_passed_on`: not read, not asked about, still open and listed.
+  The marking runs with `shipments_to_track`, rolled back on `dry_run`. The delivery's actions say why
+  a number is not read (`unread`).
 - **What leaves the app:** only the tracking number, to that carrier's own endpoint (or, later, to
   an aggregator the user turned on). Tracking is per shipment (`tracking_enabled`); a store whose
   mails carry no number is never tracked.

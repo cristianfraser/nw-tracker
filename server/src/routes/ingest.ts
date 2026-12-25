@@ -26,7 +26,7 @@ import {
 import { caseSensitiveRouter } from "../httpSecurity.js";
 import { ingestAuthMiddleware, type IngestAuthConfig } from "../ingestAuth.js";
 import { INGEST_HANDLERS, type IngestHandler } from "../ingestHandlers.js";
-import { IngestRefusal, receiveIngestDocument } from "../ingestReceiver.js";
+import { IngestRefusal, receiveIngestDocument, rolledBack } from "../ingestReceiver.js";
 import { SeriesNotSyncedError } from "../seriesNotSynced.js";
 import { completeIngestRun, ingestRunById, listRecentIngestRuns, recordHandRun, recordIngestRunProgress, recordIngestRunShape } from "../ingestRuns.js";
 import { runIngestTask } from "../ingestTasks.js";
@@ -220,7 +220,8 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
     res.json(result);
   });
 
-  // The shipments a carrier reader should read now (shipments.ts): a list, not a report.
+  // The shipments a carrier reader should read now (shipments.ts): a list, not a report. Listing
+  // marks those past their tracking window, rolled back on a dry run.
   router.post(`/tasks/${SHIPMENTS_TO_TRACK_TASK}`, (req, res) => {
     const jobId = requestJobId(req, res);
     if (jobId === undefined) return;
@@ -229,7 +230,7 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
       res.status(400).json({ error: "invalid_task_request", message: "Not a shipments-to-track request.", issues: request.error.issues } satisfies IngestErrorBody);
       return;
     }
-    const result = shipmentsToTrack();
+    const result = request.data.dry_run ? rolledBack(() => shipmentsToTrack()) : shipmentsToTrack();
     console.log(`ingest-tasks: ${SHIPMENTS_TO_TRACK_TASK} — ${result.shipments.length} shipment(s)`);
     res.json(result);
   });

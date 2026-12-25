@@ -28,6 +28,7 @@ import {
   SHIPMENTS_TO_TRACK_TASK,
   shipmentsToTrackRequestSchema,
   shipmentsToTrackResultSchema,
+  type ShipmentsToTrackRequest,
   type ShipmentsToTrackResult,
   ingestTaskRequestSchema,
   ingestTaskResultSchema,
@@ -145,7 +146,7 @@ export interface IngestClient {
   /** Record a card payment entered by hand (`tasks.ts`, `cc_manual_payment`). */
   recordManualCardPayment(request: CcManualPaymentRequest): Promise<CcManualPaymentResult>;
   /** The shipments a carrier reader should read now (`tasks.ts`, `shipments_to_track`). */
-  shipmentsToTrack(): Promise<ShipmentsToTrackResult>;
+  shipmentsToTrack(request?: ShipmentsToTrackRequest): Promise<ShipmentsToTrackResult>;
   /** The months a bank's accounts miss a statement for (`tasks.ts`, `bank_statement_gaps`). */
   bankStatementGaps(request: BankStatementGapsRequest): Promise<BankStatementGapsResult>;
   /** Report one of the ingest service's own process errors (`requests/ingestErrors.ts`). */
@@ -238,8 +239,8 @@ export function createIngestClient(options: IngestClientOptions): IngestClient {
       const json = await post(`${INGEST_TASKS_API_PATH}/${CC_MANUAL_PAYMENT_TASK}`, ccManualPaymentRequestSchema.parse(request));
       return ccManualPaymentResultSchema.parse(json);
     },
-    async shipmentsToTrack() {
-      const json = await post(`${INGEST_TASKS_API_PATH}/${SHIPMENTS_TO_TRACK_TASK}`, shipmentsToTrackRequestSchema.parse({}));
+    async shipmentsToTrack(request = {}) {
+      const json = await post(`${INGEST_TASKS_API_PATH}/${SHIPMENTS_TO_TRACK_TASK}`, shipmentsToTrackRequestSchema.parse(request));
       return shipmentsToTrackResultSchema.parse(json);
     },
     async bankStatementGaps(request) {

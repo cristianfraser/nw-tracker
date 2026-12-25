@@ -943,6 +943,10 @@
       "trackingRefInvalid": "The number is 4 to 40 letters, digits or dashes.",
       "carrierNeedsRef": "A carrier needs its tracking number.",
       "mailNames": "The mail names «{{carrier}}».",
+      "unread": {
+        "track17_off": "The app does not read this number: 17TRACK is off.",
+        "window_passed": "The app no longer reads this number: there has been no news of it for 90 days."
+      },
       "word": {
         "ordered": "processing",
         "labelCreated": "label",

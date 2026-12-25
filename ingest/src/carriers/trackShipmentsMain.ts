@@ -22,7 +22,7 @@ const dryRun = process.argv.slice(2).includes("--dry-run");
 
 async function main(): Promise<number> {
   const client = ingestClient();
-  const { shipments } = await client.shipmentsToTrack();
+  const { shipments } = await client.shipmentsToTrack({ dry_run: dryRun });
   log(`${shipments.length} shipment(s) to read`);
   if (shipments.length === 0) return 0;
   const payload: ShipmentTrackingPayload = { reads: [], failures: [] };

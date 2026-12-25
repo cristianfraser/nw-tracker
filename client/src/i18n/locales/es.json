@@ -943,6 +943,10 @@
       "trackingRefInvalid": "El número tiene de 4 a 40 letras, dígitos o guiones.",
       "carrierNeedsRef": "Un transportista necesita su número de seguimiento.",
       "mailNames": "El correo dice «{{carrier}}».",
+      "unread": {
+        "track17_off": "La app no lee este número: 17TRACK está apagado.",
+        "window_passed": "La app ya no lee este número: no hay novedades de él hace 90 días."
+      },
       "word": {
         "ordered": "en proceso",
         "labelCreated": "etiqueta",

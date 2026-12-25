@@ -98,6 +98,7 @@ export function DeliveryActionsPanel({ event, id, onDone }: { event: CalendarEve
       {tracking.page != null && tracking.ref != null ? (
         <TrackingPageLine trackingRef={tracking.ref} page={tracking.page} />
       ) : null}
+      {tracking.unread != null ? <p className={styles.hint}>{t(`calendar.delivery.unread.${tracking.unread}`)}</p> : null}
       {form === "date" ? (
         <form
           className={styles.dateForm}
