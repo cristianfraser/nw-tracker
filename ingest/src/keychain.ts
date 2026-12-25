@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { accountSpellings, canonicalAccount } from "nw-tracker-contracts/formats/identifiers";
-import { keychainSecretFromSecurityOutput, securityFailureNote } from "nw-tracker-contracts/formats/keychainSecret";
+import { keychainItemModifiedAt, keychainSecretFromSecurityOutput, securityFailureNote } from "nw-tracker-contracts/formats/keychainSecret";
 
 /** One call of the `security` command: its arguments, and what to type on its stdin. Tests hand in a fake. */
 export type SecurityRun = (args: readonly string[], input?: string) => { status: number | null; stdout: string; stderr: string };
@@ -44,17 +44,13 @@ function findItem(run: SecurityRun, service: string, account: string, flags: rea
 /**
  * When the Keychain item was last modified — read from its attributes, without `-w`, so the secret
  * itself never leaves the Keychain here. Null when the item is missing or its date cannot be read; any other failure of `security` throws.
- * `security` prints it as `"mdat"<timedate>=0x… "20260805030915Z\000"`.
  */
 export function readKeychainItemModifiedAt(service: string, account: string, run: SecurityRun = runSecurity): Date | null {
   const r = findItem(run, service, account);
   if (r.status === SECURITY_ITEM_NOT_FOUND) return null;
   // A locked Keychain or no GUI session is not «missing» and must not read as it.
   if (r.status !== 0) throw new Error(`Keychain item "${service}"/"${account}" could not be read: ${securityFailureNote(r.stderr)}`);
-  const m = /"mdat"<timedate>=\S+\s+"(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z/.exec(r.stdout);
-  if (!m) return null;
-  const [, y, mo, d, h, mi, s] = m;
-  return new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s)));
+  return keychainItemModifiedAt(r.stdout);
 }
 
 /**

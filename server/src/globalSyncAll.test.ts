@@ -18,6 +18,9 @@ import { lastSyncRunAt } from "./syncRunLog.js";
 import { setAggregationInvalidationListener } from "./cacheRegistry.js";
 import { fintualGoals } from "./fintualGoals.js";
 import { BCENTRAL_CREDENTIALS_CONDITION_KEY } from "./globalSyncAll.js";
+import { isFintualLoginRefusal } from "./fintualApiLib.js";
+import { securityPasswordOutput } from "nw-tracker-contracts/formats/keychainSecret";
+import { SECURITY_ITEM_NOT_FOUND, useSecurityRun, type SecurityRun } from "./serverKeychain.js";
 
 /** 2030-01-16 (a Wednesday, far after any generated history) 20:00 Chile: the fx day has closed in New York, London's has not. */
 const WED_EVENING = new Date("2030-01-16T23:00:00Z");
@@ -517,6 +520,107 @@ describe("runGlobalSyncAll: the Fintual poll", () => {
     expect(streakFailures("fintual")).toBe(1);
     // The check itself worked: an attempt of its own source.
     expect(streakFailures("fintual_official_serie")).toBeNull();
+  });
+
+  describe("a refused password", () => {
+    const SIGN_IN = "https://fintual.cl/api/access_tokens";
+    const signIns = () => calls.filter((c) => c.url === SIGN_IN).length;
+    const conditions = (key: string) =>
+      (db.prepare(`SELECT resolved_at FROM app_messages WHERE condition_key = ? ORDER BY id`).all(key) as { resolved_at: string | null }[]).map((r) =>
+        r.resolved_at === null ? "open" : "resolved"
+      );
+    const blockFile = () => path.join(filesDir, ".fintual-login-rejected.json");
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    let answer: () => Response;
+    /** The Keychain item's modification date; the e-mail and password are its own. */
+    let storedAt: string;
+    const forget = () => {
+      db.prepare(`DELETE FROM app_messages WHERE condition_key IN ('fintual-login', 'sync:fintual')`).run();
+      db.prepare(`DELETE FROM sync_source_failure_streaks WHERE source = 'fintual'`).run();
+    };
+    const sync = (opts: { dryRun?: boolean } = {}) => runGlobalSyncAll({ ...opts, sources: ["fintual"] });
+
+    beforeEach(() => {
+      vi.stubEnv("NW_TRACKER_ROOT_DOTENV", "0");
+      vi.stubEnv("FINTUAL_EMAIL", "");
+      vi.stubEnv("FINTUAL_PASSWORD", "");
+      storedAt = "20300101000000Z";
+      const security: SecurityRun = (args) => ({
+        status: 0,
+        stdout: `    "acct"<blob>="vitest@example.invalid"\n    "mdat"<timedate>=0x00  "${storedAt}\\000"\n`,
+        stderr: args.includes("-g") ? securityPasswordOutput("vitest") : "",
+      });
+      // The Keychain is asked on a Mac only.
+      Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
+      useSecurityRun(security);
+      answer = () => json({ error: "bad credentials" }, 401);
+      routes.unshift((url) => (url === SIGN_IN ? answer() : null));
+      forget();
+    });
+    afterEach(() => {
+      Object.defineProperty(process, "platform", platform);
+      useSecurityRun(() => ({ status: SECURITY_ITEM_NOT_FOUND, stdout: "", stderr: "" }));
+      forget();
+    });
+
+    it("is sent once, raises one condition however long it fails, and is tried again once it is stored anew", async () => {
+      expect(await sync()).toBe(1);
+      vi.setSystemTime(new Date(WED_EVENING.getTime() + 15 * 60_000));
+      expect(await sync()).toBe(1);
+      vi.setSystemTime(new Date("2030-01-17T23:00:00Z"));
+      expect(await sync()).toBe(1);
+      expect(signIns()).toBe(1);
+      expect(conditions("fintual-login")).toEqual(["open"]);
+      expect(conditions("sync:fintual")).toEqual([]);
+      expect(fs.readFileSync(blockFile(), "utf8")).not.toMatch(/vitest/);
+
+      // Stored again and still wrong: sent once more, and blocked again.
+      storedAt = "20300117230000Z";
+      expect(await sync()).toBe(1);
+      expect(await sync()).toBe(1);
+      expect(signIns()).toBe(2);
+
+      storedAt = "20300117230500Z";
+      vi.setSystemTime(new Date("2030-01-17T23:10:00Z"));
+      answer = () => json({ data: { attributes: { token: "vitest-token" } } });
+      expect(await sync()).toBe(0);
+      expect(signIns()).toBe(3);
+      expect(conditions("fintual-login")).toEqual(["resolved"]);
+      expect(fs.existsSync(blockFile())).toBe(false);
+    });
+
+    it("is not sent again by a dry run, which writes no message", async () => {
+      expect(await sync({ dryRun: true })).toBe(1);
+      expect(await sync({ dryRun: true })).toBe(1);
+      expect(signIns()).toBe(1);
+      expect(conditions("fintual-login")).toEqual([]);
+    });
+
+    it("is tried again when a person deletes the block", async () => {
+      await sync();
+      fs.rmSync(blockFile());
+      await sync();
+      expect(signIns()).toBe(2);
+    });
+
+    it("does not stop a saved token that still works, and the condition stands", async () => {
+      await sync();
+      fs.writeFileSync(path.join(filesDir, ".fintual-api-session.json"), JSON.stringify({ email: "vitest@example.invalid", token: "vitest-token", updatedAt: "2030-01-16T00:00:00Z" }));
+      expect(await sync()).toBe(0);
+      expect(signIns()).toBe(1);
+      expect(conditions("fintual-login")).toEqual(["open"]);
+    });
+
+    it("is told from a failure that refused nothing: that one is tried again by the next sync", async () => {
+      answer = () => new Response("<html>not found</html>", { status: 404 });
+      expect(await sync()).toBe(1);
+      expect(await sync()).toBe(1);
+      expect(signIns()).toBe(2);
+      expect(conditions("fintual-login")).toEqual([]);
+      for (const status of [408, 429, 500, 503]) expect(isFintualLoginRefusal(status, { error: "later" }), String(status)).toBe(false);
+      expect(isFintualLoginRefusal(403, "<html>")).toBe(false);
+      expect(isFintualLoginRefusal(422, { error: "invalid" })).toBe(true);
+    });
   });
 
   it("the goals poll's failed serie check is a failed attempt of the official serie source, counted once", async () => {

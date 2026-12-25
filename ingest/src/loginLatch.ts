@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { credentialReplacedSince, loginLatchText, parseLoginLatch, type LoginLatchKind, type LoginLatchRecord } from "nw-tracker-contracts/formats/loginLatch";
 import { readKeychainItemModifiedAt } from "./keychain.js";
 import { log } from "./log.js";
 import { resolveCfraserDir } from "./paths.js";
@@ -21,9 +22,6 @@ import { resolveCfraserDir } from "./paths.js";
  * every time. A new clave does not answer it, so the Keychain item never clears that latch: a run
  * with `--force` started by hand (the user at the machine to confirm) does, once it logs in.
  */
-export type LatchKind = "credentials" | "challenge";
-type LatchRecord = { at: string; message: string; kind: LatchKind };
-
 export type LoginLatchSpec = {
   /** File under `cfraser/`, e.g. `.santander-login-rejected.json`. */
   fileName: string;
@@ -41,10 +39,10 @@ export type LoginLatch = {
    * Why the login is latched, for the run report's state (`bank-login:<bank>` on the server); null
    * when it is not, or when the latch file does not read (the fetch step throws naming the file).
    */
-  latchKind(): LatchKind | null;
+  latchKind(): LoginLatchKind | null;
   recordCredentialsRejected(message: string): void;
-  /** The site asked to confirm the login after the clave (see above). */
-  recordChallenge(message: string): void;
+  /** The site asked to confirm the login after the clave (see above). `announce: false` while someone is being asked to: they are told what to do instead. */
+  recordChallenge(message: string, opts?: { announce: boolean }): void;
   clear(reason: string): void;
   /** Throw before any browser opens when the last login was a credentials rejection (see above). */
   assertNotLatched(keychainService: string, account: string, force: boolean, readModifiedAt?: (service: string, account: string) => Date | null): void;
@@ -53,20 +51,13 @@ export type LoginLatch = {
 export function loginLatch(spec: LoginLatchSpec): LoginLatch {
   const file = () => path.join(resolveCfraserDir(), spec.fileName);
 
-  function read(): LatchRecord | null {
+  function read(): LoginLatchRecord | null {
     const f = file();
-    if (!fs.existsSync(f)) return null;
-    // json-ok: at is checked below and throws; kind and message are read with defaults
-    const parsed = JSON.parse(fs.readFileSync(f, "utf8")) as Partial<LatchRecord>;
-    if (typeof parsed.at !== "string" || Number.isNaN(Date.parse(parsed.at))) {
-      throw new Error(`${f} is not a login latch (expected {"at": ISO date, "message": string}); delete it if stale.`);
-    }
-    const kind: LatchKind = parsed.kind === "challenge" ? "challenge" : "credentials";
-    return { at: parsed.at, message: String(parsed.message ?? ""), kind };
+    return fs.existsSync(f) ? parseLoginLatch(fs.readFileSync(f, "utf8"), f) : null;
   }
 
-  function write(latch: LatchRecord): void {
-    fs.writeFileSync(file(), `${JSON.stringify(latch, null, 2)}\n`);
+  function write(latch: LoginLatchRecord): void {
+    fs.writeFileSync(file(), loginLatchText(latch));
   }
 
   function clear(reason: string): void {
@@ -91,9 +82,9 @@ export function loginLatch(spec: LoginLatchSpec): LoginLatch {
       write({ at: new Date().toISOString(), message, kind: "credentials" });
       log(`${spec.site} rejected the credentials — logins are latched off until the Keychain item is updated (${file()})`);
     },
-    recordChallenge(message) {
+    recordChallenge(message, { announce } = { announce: true }) {
       write({ at: new Date().toISOString(), message, kind: "challenge" });
-      log(`${spec.site} asked to confirm the login — logins are latched off until a run with --force logs in (${file()})`);
+      if (announce) log(`${spec.site} asked to confirm the login — logins are latched off until a run with --force logs in (${file()})`);
     },
     clear,
     assertNotLatched(keychainService, account, force, readModifiedAt = readKeychainItemModifiedAt) {
@@ -107,11 +98,11 @@ export function loginLatch(spec: LoginLatchSpec): LoginLatch {
         throw new Error(
           `Not logging in: ${spec.site} asked to confirm the login on ${latch.at} («${latch.message}»), which an ` +
             `unattended run cannot answer, and each new login would ask again. Run the fetch by hand with ` +
-            `\`--force\` while at hand to confirm it; the latch clears once that login succeeds.`,
+            `\`--force\` while at hand: it waits for you to confirm, and the latch clears once that login succeeds.`,
         );
       }
       const modified = readModifiedAt(keychainService, account);
-      if (modified && modified.getTime() > Date.parse(latch.at)) {
+      if (credentialReplacedSince(latch, modified)) {
         clear(`the Keychain item was updated at ${modified.toISOString()}, after the rejection of ${latch.at}`);
         return;
       }

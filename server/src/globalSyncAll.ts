@@ -120,6 +120,7 @@ import {
   priorAccountValuation,
   syncFintualFundUnitsFromResolutions,
 } from "./fintualApplyShared.js";
+import { settleFintualLoginCondition } from "./fintualLoginBlock.js";
 import { fintualCertGoalImportKeyById } from "./fintualCertV2.js";
 import { writeFintualGoalNavs } from "./fintualGoalNavs.js";
 import { discoverFintualGoals } from "./fintualGoalDiscovery.js";
@@ -413,7 +414,9 @@ async function runFintual(
   let session;
   try {
     session = await getValidFintualSession();
+    settleFintualLoginCondition("signed_in", syncDryRun);
   } catch (e) {
+    settleFintualLoginCondition({ error: e }, syncDryRun);
     console.warn(`sync: Fintual — auth failed: ${e instanceof Error ? e.message : e}`);
     // The step fails once the public serie check (which needs no login) has run.
     return { pending: false, polled: true, authError: e };

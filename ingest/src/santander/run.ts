@@ -26,7 +26,7 @@ import { keepSessionAlive, type SessionKeepAlive } from "./sessionKeepAlive.js";
 import { statementsDueToday } from "./statementSchedule.js";
 import { formatBalancePollResult, readHomePageBesideSummary, requestBalancePoll } from "./balancePoll.js";
 import { reportStepResult } from "../stepResult.js";
-import { noteStepFailure } from "../stepFailure.js";
+import { noteStepFailure, stepFailureClassOf } from "../stepFailure.js";
 
 /**
  * How many times one run may relaunch Chrome after it dies mid-session.
@@ -74,6 +74,20 @@ export function sweepStaleRetryProfiles(tmpDir: string, nowMs: number): string[]
 
 /** `cleanup` removes a throwaway browser profile once its session is closed. */
 type Session = { context: BrowserContext; page: Page; keepAlive: SessionKeepAlive; cleanup?: () => void };
+
+/**
+ * Whether someone is there to answer a confirmation request: the command was typed at a terminal and
+ * its window can be seen. The window alone says nothing: the scheduled runs show theirs, on a machine
+ * nobody is looking at, but the runner gives them no terminal.
+ */
+export function loginIsAttended(run: { background: boolean; atTerminal: boolean | undefined }): boolean {
+  return run.atTerminal === true && !run.background;
+}
+
+/** A login failure only a person can settle (a refused clave, an unanswered confirmation): the clave is not sent again after it. */
+export function needsPerson(loginError: unknown): boolean {
+  return stepFailureClassOf(loginError)?.class === "needs_owner";
+}
 
 export type SessionVerdict = "logged_in" | "logged_out" | "moving";
 
@@ -142,6 +156,7 @@ async function runSantanderSession(opts: RunOptions): Promise<number> {
   assertLoginNotLatched(config.keychain_service, config.rut, opts.force);
   const password = readKeychainSecret(config.keychain_service, config.rut);
   const experiments = readSantanderExperiments();
+  const attended = loginIsAttended({ background: opts.background, atTerminal: process.stdin.isTTY });
   log(`login: typing ${experiments.typing}, driver ${experiments.engine}`);
   assertRunAllowed("santander", opts.minIntervalMinutes, opts.force);
   for (const dir of sweepStaleRetryProfiles(os.tmpdir(), Date.now())) log(`removed a killed run's throwaway profile ${dir}`);
@@ -181,7 +196,7 @@ async function runSantanderSession(opts: RunOptions): Promise<number> {
       recorder.attach(page);
       recorder.currentStep = "login";
       try {
-        await login(page, recorder, config.rut, password, experiments.typing);
+        await login(page, recorder, config.rut, password, experiments.typing, attended);
       } catch (err) {
         // The login is no step: its failure (a bounce back to the login page included) leaves its frames here.
         await recorder.trace?.writeStepEnd(page, "login", false);
@@ -258,6 +273,8 @@ async function runSantanderSession(opts: RunOptions): Promise<number> {
   let relaunches = 0;
   let sessionExtensions = 0;
   let sessionDead = false;
+  /** A re-login ended in something only a person can settle (`needsPerson`): no step logs in again. */
+  let loginNeedsPerson = false;
   const results: StepResult[] = [];
 
   /**
@@ -267,8 +284,9 @@ async function runSantanderSession(opts: RunOptions): Promise<number> {
    */
   const step = async (name: string, stepName: string, run: (page: Page) => Promise<string>): Promise<void> => {
     if (!shouldRunStep(opts.only, stepName)) return;
-    if (sessionDead) {
-      results.push({ name, ok: false, detail: "skipped — the browser died and could not be relaunched" });
+    if (sessionDead || loginNeedsPerson) {
+      const why = loginNeedsPerson ? "the bank's login needs a person" : "the browser died and could not be relaunched";
+      results.push({ name, ok: false, detail: `skipped — ${why}` });
       noteStepFailure(null);
       return;
     }
@@ -279,7 +297,10 @@ async function runSantanderSession(opts: RunOptions): Promise<number> {
         // read on a still window (`sessionIsLoggedIn`): judged mid-redirect it once read logged in.
         if (!session.page.isClosed() && !(await sessionIsLoggedIn(session.page))) {
           log(`session is no longer logged in before "${name}" — logging in again`);
-          await login(session.page, recorder, config.rut, password, experiments.typing);
+          await login(session.page, recorder, config.rut, password, experiments.typing, attended).catch((err: unknown) => {
+            loginNeedsPerson = needsPerson(err);
+            throw err;
+          });
         }
         recorder.currentStep = stepName;
         const detail = await run(session.page);
@@ -297,7 +318,7 @@ async function runSantanderSession(opts: RunOptions): Promise<number> {
         const stack = err instanceof Error ? err.stack : undefined;
         // A mid-run re-login the bank bounced is retried like a dead browser: in a fresh one.
         const bounced = err instanceof LoginBouncedError;
-        if (!(bounced || browserIsGone(session, err)) || relaunches >= MAX_BROWSER_RELAUNCHES) {
+        if (loginNeedsPerson || !(bounced || browserIsGone(session, err)) || relaunches >= MAX_BROWSER_RELAUNCHES) {
           results.push({ name, ok: false, detail, stack });
           // What the step's failure is, for the run report (`stepFailure.ts`); a retried one is not noted.
           noteStepFailure(err);

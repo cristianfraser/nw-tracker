@@ -235,7 +235,7 @@ const SANTANDER_LATCH_BODY = {
   credentials:
     "The bank rejected the stored clave, so logins are latched off. Log in by hand to confirm the current clave and store it in the Keychain; the latch clears itself on the next run.",
   challenge:
-    "The bank asked to confirm the login (a push or a code), which an unattended run cannot answer, so logins are latched off. Run the Santander fetch by hand with --force while at hand to confirm it.",
+    "The bank asked to confirm the login (a push or a code), which an unattended run cannot answer, so logins are latched off. Run the Santander fetch by hand with --force while at hand: it waits 3 minutes for you to approve it in the bank's app.",
   unknown: "Logins are latched off after a rejected clave or a confirmation step (see the run log).",
 } as const;
 

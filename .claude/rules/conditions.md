@@ -43,7 +43,7 @@ paths:
 `bank-cupo:<account>:<currency>`, `bank-balance:<account>:<currency>`, `broker-balance:<account>:<currency>`,
 `broker-holding:<broker>:<symbol>`, `broker-mail:<broker>:<hash>`, `mortgage-balance:<loan>`,
 `mortgage-cuota-ambiguous:<loan>:<cuota>`,
-`fintual-goal-shares:<account>`, `fintual-goal-nav:<account>`, `fintual-goal-name:<name>`, `unemployment-fund:<account>`,
+`fintual-login`, `fintual-goal-shares:<account>`, `fintual-goal-nav:<account>`, `fintual-goal-name:<name>`, `unemployment-fund:<account>`,
 `unemployment-fund-month:<account>`, `unemployment-fund-statements-waiting`, `dj1929-broker:<broker>:<tax year>`,
 `late-document:<account>:<kind>:<currency>:<month>`, `late-document-check`, `reminder:<id>`,
 `shipment-carrier:<id>`, `grocery-receipt:<root>/<dir>`,
@@ -101,7 +101,7 @@ paths:
   (`stepFailure.ts`). Only the triage reads it.
 - **A dry run raises and resolves nothing.**
 - **A source the installation switched off raises nothing and its open keys end** (`sourceSwitches.ts`): `bank-login:`
-  of that bank, a unit's key whose failed steps are now left out by the switch, `sync:fintual`. The switches come from
+  of that bank, a unit's key whose failed steps are now left out by the switch, `sync:fintual`, `fintual-login`. The switches come from
   ingest only (ingest-sources.md, «Setup and the source switches»).
 
 ## Errors, scheduler and jobs

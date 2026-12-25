@@ -5,7 +5,7 @@
  * Off a Mac there is no Keychain: every item reads as absent.
  */
 import { spawnSync } from "node:child_process";
-import { keychainSecretFromSecurityOutput, securityFailureNote } from "nw-tracker-contracts/formats/keychainSecret";
+import { keychainItemModifiedAt, keychainSecretFromSecurityOutput, securityFailureNote } from "nw-tracker-contracts/formats/keychainSecret";
 
 /** One call of the `security` command. Tests hand in a fake. */
 export type SecurityRun = (args: readonly string[]) => { status: number | null; stdout: string; stderr: string };
@@ -49,6 +49,12 @@ export function findKeychainItem(deps: KeychainDeps, what: string, args: readonl
 export function keychainItemSecret(deps: KeychainDeps, what: string, service: string, account: string): string | null {
   const found = findKeychainItem(deps, what, ["-s", service, "-a", account, "-g"]);
   return found === null ? null : keychainSecretFromSecurityOutput(found.stderr) || null;
+}
+
+/** When an item was last written, or null when there is no such item or it states no date. Reads no secret. */
+export function keychainItemChangedAt(deps: KeychainDeps, what: string, service: string, account: string): Date | null {
+  const found = findKeychainItem(deps, what, ["-s", service, "-a", account]);
+  return found === null ? null : keychainItemModifiedAt(found.stdout);
 }
 
 /** The account of a service's item (`"acct"<blob>="…"` in its attributes), or null when there is no item. */
