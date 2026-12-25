@@ -94,7 +94,7 @@
   "card movements read": {
     "calls": [
       "fetch:santander --balance-poll",
-      "import:santander-movements",
+      "import:santander-movements --wait-for-account",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
       "fetch:lider-bci",
@@ -207,7 +207,7 @@
   "dollar checking read": {
     "calls": [
       "fetch:santander --balance-poll",
-      "import:checking-usd-movements",
+      "import:checking-usd-movements --wait-for-account",
       "fetch:lider-bci",
       "import:lider-movements",
       "server-task cc_bank_cupo_check",
@@ -263,10 +263,10 @@
   "every listing read, a difference stands": {
     "calls": [
       "fetch:santander --balance-poll",
-      "import:santander-movements",
+      "import:santander-movements --wait-for-account",
+      "import:checking-usd-movements --wait-for-account",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
-      "import:checking-usd-movements",
       "fetch:lider-bci",
       "import:lider-movements",
       "server-task contribuciones_bills",
@@ -291,9 +291,9 @@
     "labels": [
       "santander: Santander balance poll",
       "santander: Santander movements (balance poll)",
+      "santander: Santander USD movements (balance poll)",
       "santander: Convert CC payment mirrors (balance poll)",
       "santander: Contribuciones bills (balance poll)",
-      "santander: Santander USD movements (balance poll)",
       "lider-fetch: fetch Lider BCI (hourly)",
       "lider-import: Lider BCI movements (hourly)",
       "lider-import: Contribuciones bills (Lider BCI)",
@@ -663,10 +663,10 @@
   "manual, every read asked": {
     "calls": [
       "fetch:santander --balance-poll --min-interval=0",
-      "import:santander-movements",
+      "import:santander-movements --wait-for-account",
+      "import:checking-usd-movements --wait-for-account",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
-      "import:checking-usd-movements",
       "fetch:lider-bci --retry-turnstile",
       "import:lider-movements",
       "server-task contribuciones_bills",
@@ -691,9 +691,9 @@
     "labels": [
       "santander: Santander balance poll",
       "santander: Santander movements (balance poll)",
+      "santander: Santander USD movements (balance poll)",
       "santander: Convert CC payment mirrors (balance poll)",
       "santander: Contribuciones bills (balance poll)",
-      "santander: Santander USD movements (balance poll)",
       "lider-fetch: fetch Lider BCI (hourly)",
       "lider-import: Lider BCI movements (hourly)",
       "lider-import: Contribuciones bills (Lider BCI)",
@@ -730,10 +730,10 @@
       "fetch:santander --balance-poll",
       "fetch:santander-promos",
       "import:cfraser-inbox",
-      "import:checking-usd-movements",
+      "import:checking-usd-movements --wait-for-account",
       "import:fintual-wallet --apply",
       "import:lider-movements",
-      "import:santander-movements",
+      "import:santander-movements --wait-for-account",
       "server-task cc_bank_cupo_check --recheck=santander",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
@@ -754,9 +754,9 @@
     "labels": [
       "santander: Santander balance poll",
       "santander: Santander movements (balance poll)",
+      "santander: Santander USD movements (balance poll)",
       "santander: Convert CC payment mirrors (balance poll)",
       "santander: Contribuciones bills (balance poll)",
-      "santander: Santander USD movements (balance poll)",
       "lider-fetch: fetch Lider BCI (hourly)",
       "lider-import: Lider BCI movements (hourly)",
       "lider-import: Contribuciones bills (Lider BCI)",
@@ -790,10 +790,10 @@
   "solo santander": {
     "calls": [
       "fetch:santander --balance-poll",
-      "import:santander-movements",
+      "import:santander-movements --wait-for-account",
+      "import:checking-usd-movements --wait-for-account",
       "server-task cc_payment_mirrors",
-      "server-task contribuciones_bills",
-      "import:checking-usd-movements"
+      "server-task contribuciones_bills"
     ],
     "notes": [
       "balance-poll — the hour's poll",
@@ -802,9 +802,9 @@
     "labels": [
       "santander: Santander balance poll",
       "santander: Santander movements (balance poll)",
+      "santander: Santander USD movements (balance poll)",
       "santander: Convert CC payment mirrors (balance poll)",
-      "santander: Contribuciones bills (balance poll)",
-      "santander: Santander USD movements (balance poll)"
+      "santander: Contribuciones bills (balance poll)"
     ],
     "units": {},
     "result": {

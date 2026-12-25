@@ -126,6 +126,8 @@ describe("applyBankAccountMovements for a dollar account", () => {
     expect(accountIdForIssuerBankAccount({ ...account_, number: NUMBER.replace(/^0+/, "") })).toBe(usdAccountId);
     expect(() => accountIdForIssuerBankAccount(account_)).toThrow(/must name its account number/);
     expect(() => accountIdForIssuerBankAccount({ ...account_, number: "009900000000" })).toThrow(/No ledger account declares/);
+    // A wait for the account's cartola, not a server error: the feeder tries again once it is in.
+    expect(() => accountIdForIssuerBankAccount({ ...account_, number: "009900000000" })).toThrow(expect.objectContaining({ code: "undeclared_account" }));
   });
 
   it("confirms the rows the ledger holds, waits for an unbooked wire, reports the rest, inserts nothing", () => {

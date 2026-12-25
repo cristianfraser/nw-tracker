@@ -21,6 +21,7 @@ import { ccIssuerBySlug, type CcIssuer, type CcIssuerSlug } from "../ccIssuers.j
 import { ccIssuerSlugForMasterAccount } from "../ccIssuerForAccount.js";
 import { listCreditCardMasterAccountIdsForIssuer } from "../creditCardTree.js";
 import { db } from "../db.js";
+import { IngestRefusal } from "../ingestReceiver.js";
 
 const selContract = db.prepare(`SELECT account_id FROM card_contracts WHERE issuer = ? AND contract_number = ?`);
 const insContract = db.prepare(`INSERT INTO card_contracts (issuer, contract_number, account_id, card_last4) VALUES (?, ?, ?, ?)`);
@@ -29,11 +30,12 @@ function contractAccountId(issuer: string, contractNumber: string): number | nul
   return (selContract.get(issuer, contractNumber) as { account_id: number } | undefined)?.account_id ?? null;
 }
 
-/** The master whose plastic is `last4`; throws when no card carries it, or another issuer's does. */
+/** The master whose plastic is `last4`. No card carries it yet: a refusal the feeder may wait on. Another issuer's does: throws. */
 function masterOfIssuerPlastic(issuer: CcIssuer, last4: string, number: string): number {
   const accountId = resolveMasterAccountIdForImportCardLast4(last4);
   if (!accountId) {
-    throw new Error(
+    throw new IngestRefusal(
+      "undeclared_account",
       `No credit-card master account carries the plastic ·${last4} (${issuer.display_brand} account ${number}): its statement creates it, so import that first.`
     );
   }
@@ -77,7 +79,8 @@ export function cardAccountForIssuerNumber(account: { issuer: string; number: st
   if (namesCardBy === "contract_number") {
     const accountId = contractAccountId(issuer.slug, account.number);
     if (accountId == null) {
-      throw new Error(
+      throw new IngestRefusal(
+        "undeclared_account",
         `${issuer.display_brand} account ${account.number} is on no card yet (card_contracts), and this document does not state its plastic: ` +
           `the bank's product summary and its statements do.`
       );

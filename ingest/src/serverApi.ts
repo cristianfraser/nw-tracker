@@ -82,6 +82,16 @@ export function ingestWaitingFor(err: unknown): string | null {
   return err.body.message;
 }
 
+/**
+ * What the server lacks when it refused a document because it names a card or account no account on
+ * file is yet (422 `undeclared_account`), or null for every other failure: the card's statement or
+ * the account's cartola creates it, so the same send may pass once those are in.
+ */
+export function ingestAccountNotKnown(err: unknown): string | null {
+  if (!(err instanceof IngestRequestError) || err.httpStatus !== 422 || err.body?.error !== "undeclared_account") return null;
+  return err.body.message;
+}
+
 /** A request failure in words a run log can act on: a server that is down, that never answered, or its refusal. */
 export function describeIngestFailure(err: unknown): string {
   if (err instanceof IngestRequestError) return err.message;

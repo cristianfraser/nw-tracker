@@ -3,7 +3,8 @@ import path from "node:path";
 import { IngestRequestError, type IngestResult } from "nw-tracker-contracts";
 import { log } from "./log.js";
 import { ensureDir } from "./paths.js";
-import { describeIngestFailure } from "./serverApi.js";
+import { describeIngestFailure, ingestAccountNotKnown } from "./serverApi.js";
+import { reportStepResult } from "./stepResult.js";
 
 /**
  * The one send → archive loop of the commands that hand staged documents to the server. A sent
@@ -18,6 +19,13 @@ export function archiveSent(from: string, dir: string, name = path.basename(from
   fs.renameSync(from, to);
   return to;
 }
+
+/**
+ * The runner's first try of a bank import (`importBankFeeds`, `runner/molecules.ts`): a document that
+ * names a card or account not on file yet waits, staged, for the second try, and the step passes.
+ * Without the flag (the second try, a run by hand) the same refusal fails.
+ */
+export const WAIT_FOR_ACCOUNT_FLAG = "--wait-for-account";
 
 export type SendStagedOutcome = { exitCode: 0 | 1; sent: number; conflicts: number };
 
@@ -38,6 +46,8 @@ export async function sendStaged<D>(
     report(doc: D, result: IngestResult, archivedTo: string | null): void;
     /** For documents independent of each other: one the server refuses holds back none of the others. */
     onAnsweredFailure?(doc: D, err: IngestRequestError): void;
+    /** {@link WAIT_FOR_ACCOUNT_FLAG}: stop at a document whose account is not on file yet, report it as waiting, and pass. */
+    waitForAccount?: boolean;
   }
 ): Promise<SendStagedOutcome> {
   const out: SendStagedOutcome = { exitCode: 0, sent: 0, conflicts: 0 };
@@ -47,6 +57,12 @@ export async function sendStaged<D>(
     try {
       result = await o.send(doc);
     } catch (err) {
+      const notKnown = o.waitForAccount ? ingestAccountNotKnown(err) : null;
+      if (notKnown != null) {
+        log(`WAITING ${path.basename(file)}: ${notKnown}`);
+        reportStepResult({ waiting_for_account: true, nothing_to_do: `waits for an account not on file yet: ${notKnown}` });
+        return out;
+      }
       log(`FAILED ${path.basename(file)}: ${describeIngestFailure(err)}`);
       out.exitCode = 1;
       if (o.onAnsweredFailure && err instanceof IngestRequestError) {

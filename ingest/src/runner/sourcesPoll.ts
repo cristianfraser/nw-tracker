@@ -11,7 +11,7 @@ import {
 import { ATOMS as A, atomSwitchedOff, runAtom, skipAtom, skipAtomIfSwitchedOff } from "./atoms.js";
 import { LanePlan, type LaneOptions, type Unit, type RunShape } from "./lanes.js";
 import { runLiderFetch, runLiderImport } from "./liderState.js";
-import { manualGapArgs, runMetlifeRead, runShipments, settleStep } from "./molecules.js";
+import { fetchCreatingDocuments, importBankFeeds, manualGapArgs, runMetlifeRead, runShipments, settleStep, type BankFeedImport } from "./molecules.js";
 import type { StepRunner } from "./steps.js";
 
 /**
@@ -65,6 +65,10 @@ import type { StepRunner } from "./steps.js";
  *       (the carriers need nothing: they start with the run;
  *        the promotions page, when asked, after the Santander and Lider sessions)
  * ```
+ *
+ * The documents that create a card or an account come before the bank's own data: the full run ends
+ * the first read of the bank's mails first (`fetchCreatingDocuments`), and an import that still names
+ * an account not on file is tried once more after them, in its own unit (`importBankFeeds`).
  *
  * The two profiles order their Santander imports differently on purpose: the full run imports the
  * card feed after the inbox pipeline (the statements and payment receipts it files come first);
@@ -229,13 +233,15 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
               note: read == null ? "the server never answered" : read.length > 0 ? `read ${read.join(", ")}` : "every product agrees",
             };
             // What the session staged is imported even when a later listing failed.
-            if (listings.includes("card-movements")) {
-              await runAtom(y, A.santanderMovements, "balancePoll");
+            const cards = listings.includes("card-movements");
+            const feeds: BankFeedImport[] = [];
+            if (cards) feeds.push((...extra) => runAtom(y, A.santanderMovements, "balancePoll", ...extra));
+            if (listings.includes("checking-usd-movements")) feeds.push((...extra) => runAtom(y, A.checkingUsdMovements, "balancePoll", ...extra));
+            // What creates accounts here: the statements and cartolas the mail poll staged.
+            await importBankFeeds(y, feeds, async () => void (await runAtom(y, A.inbox, "run")));
+            if (cards) {
               await runAtom(y, A.ccPaymentMirrors, "balancePoll");
               await runAtom(y, A.contribucionesBills, "balancePoll");
-            }
-            if (listings.includes("checking-usd-movements")) {
-              await runAtom(y, A.checkingUsdMovements, "balancePoll");
             }
           }
         }
@@ -253,6 +259,11 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
         let afcCartolasSaved = 0;
         let payslipMailsSaved = 0;
         for (const atom of [A.santanderDocs, A.liderBoletas, A.liderStatements, A.fintualDocs, A.appleMailFetch, A.afcCartolas, A.bukPayslipMails]) {
+          // The bank documents create the cards and accounts the bank's own data names below.
+          if (!dry && (atom === A.santanderDocs || atom === A.liderStatements)) {
+            await fetchCreatingDocuments(y, atom);
+            continue;
+          }
           const r = await runAtom(y, atom, dry ? "dry" : "run");
           if (dry) continue;
           if (atom === A.afcCartolas) afcCartolasSaved = r.result.staged ?? 0;
@@ -273,8 +284,20 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
   // session: confirms its ledger rows, inserts nothing).
   const santanderImports = inbox
     ? unit("santander-imports", [inbox], async (y) => {
-        await runAtom(y, A.santanderMovements, dry ? "dry" : "run");
-        await runAtom(y, A.checkingUsdMovements, dry ? "dry" : "run");
+        if (dry) {
+          await runAtom(y, A.santanderMovements, "dry");
+          await runAtom(y, A.checkingUsdMovements, "dry");
+          return;
+        }
+        await importBankFeeds(
+          y,
+          [(...extra) => runAtom(y, A.santanderMovements, "run", ...extra), (...extra) => runAtom(y, A.checkingUsdMovements, "run", ...extra)],
+          // The document fetch once more, for one that failed or stopped short above.
+          async () => {
+            await fetchCreatingDocuments(y, A.santanderDocs);
+            await runAtom(y, A.inbox, "run");
+          }
+        );
       })
     : null;
 
