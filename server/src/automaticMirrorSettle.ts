@@ -1,68 +1,82 @@
 /**
- * Moves between two of the owner's accounts at one bank that become one transfer by themselves, after every
- * import of a bank document: the pairs the bank prints as the client's own traspaso on both sides under one
- * day, one of each (`ownTraspasoEvidence.ts`). Every other candidate waits for a person in the mirrors
- * panel, a high-confidence one included: amount and day alone paired rows that a person then refused.
+ * The moves between the owner's accounts that become one transfer by themselves, after every import of a bank
+ * document:
  *
- * A pair also waits until a bank document settles its day on both accounts, so a second equal traspaso
- * still to arrive is never guessed away and the result does not depend on which document came first. One that
- * a person refused is not made again, and one whose rows hold an assignment (a category, a note, a link, an
- * income mark) or are named by another record waits.
+ *  - `own_traspaso`: the bank prints both rows as the client's own traspaso under one day (`ownTraspasoEvidence.ts`);
+ *  - `manual_link`: a person had linked the two rows (a deposit link), whatever months they are in.
  *
- * The conversion is marked (`movement_mirror_merges.automatic`); undoing it in the panel leaves the pair refused.
+ * Every other candidate waits for a person in the mirrors panel, a high-confidence one included: amount and
+ * day alone paired rows that a person then refused. A pair also waits until a bank document settles its day
+ * on the bank's side, and one that a person refused is not made again.
+ *
+ * The conversion is marked (`movement_mirror_merges.automatic`, `automatic_mirror_rules`); undoing it in the
+ * panel leaves the pair refused.
  */
 import type { AutomaticMirrorPair } from "nw-tracker-contracts/dto/mirrors";
 import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { bankDocumentsSettleDay } from "./bankDataCoverage.js";
-import { CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG } from "./ccExpenseCategories.js";
 import { db } from "./db.js";
-import { movementFlowId } from "./flows/flowIdentity.js";
-import { FLOW_HOLDING_TABLES } from "./flows/flowTriggerSpecs.js";
 import { InputError } from "./inputError.js";
+import { holdsAssignment, recordsLost } from "./interchangeableRows.js";
 import { minorAmountSql } from "./moneySql.js";
 import { bankPostedOn } from "./movementBankPostings.js";
-import { convertMirrorPairs, rejectMirrorPairs, undoMirrorConversion, type ConvertedMirrorPair } from "./movementMirrorConvert.js";
-import { listMirrorPairCandidates } from "./movementMirrorPairs.js";
-import { movementRecordsNaming, movementWrite } from "./movementWrites.js";
-
-/** Records naming the movement that a conversion or its undo would lose. A transfer mail's pairing is rebuilt on every settle. */
-const recordsLost = (movementId: number): string[] => movementRecordsNaming(movementId).filter((t) => t !== "movement_transfer_notices");
+import {
+  convertMirrorPairs,
+  rejectMirrorPairs,
+  undoMirrorConversion,
+  type AutomaticMirrorRule,
+  type ConvertedMirrorPair,
+  type MirrorPairRef,
+} from "./movementMirrorConvert.js";
+import { listMirrorPairCandidates, type MirrorPairCandidate } from "./movementMirrorPairs.js";
+import { movementWrite } from "./movementWrites.js";
 
 const settled = (leg: { movement_id: number; account_id: number }): boolean =>
   bankDocumentsSettleDay(leg.account_id, bankPostedOn(leg.movement_id, leg.account_id));
 
-/** Whether anything but the category «internal transfer», which the category rules write and the conversion agrees with, is filed on the row. */
-const holdsAssignment = (movementId: number): boolean => {
-  const flowId = movementFlowId(movementId);
-  return [...FLOW_HOLDING_TABLES, "flow_links"].some((table) => {
-    const other =
-      table === "flow_categories" ? `AND category_id NOT IN (SELECT id FROM cc_expense_categories WHERE slug = '${CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG}')` : "";
-    return db.prepare(`SELECT 1 FROM ${table} WHERE flow_id = ? ${other}`).get(flowId) != null;
-  });
-};
+const refOf = (c: MirrorPairCandidate): MirrorPairRef => ({ out_movement_id: c.out.movement_id, in_movement_id: c.in.movement_id });
 
-/** Converts every pair the module doc describes; returns them. */
-export function settleOwnTraspasos(): ConvertedMirrorPair[] {
-  const pairs = listMirrorPairCandidates().filter(
-    (c) =>
-      c.own_traspaso &&
-      c.blocked_reason == null &&
-      [c.out, c.in].every((leg) => settled(leg) && !holdsAssignment(leg.movement_id) && recordsLost(leg.movement_id).length === 0)
-  );
-  if (pairs.length === 0) return [];
-  const { converted } = movementWrite(() =>
-    convertMirrorPairs(
-      pairs.map((c) => ({ out_movement_id: c.out.movement_id, in_movement_id: c.in.movement_id })),
-      { automatic: true }
+function ownTraspasos(): MirrorPairRef[] {
+  return listMirrorPairCandidates()
+    .filter(
+      (c) =>
+        c.own_traspaso &&
+        c.blocked_reason == null &&
+        [c.out, c.in].every((leg) => settled(leg) && !holdsAssignment(leg.movement_id) && recordsLost(leg.movement_id).length === 0)
     )
-  );
+    .map(refOf);
+}
+
+function linkedByHand(): MirrorPairRef[] {
+  return listMirrorPairCandidates()
+    .filter((c) => c.linked_by_hand && c.blocked_reason == null && [c.out, c.in].every((leg) => recordsLost(leg.movement_id).length === 0))
+    .map(refOf);
+}
+
+function convert(pairs: MirrorPairRef[], rule: AutomaticMirrorRule): ConvertedMirrorPair[] {
+  if (pairs.length === 0) return [];
+  const { converted } = convertMirrorPairs(pairs, { automatic: rule });
   for (const c of converted) {
-    console.log(`own traspaso of ${c.occurred_on}: movements ${c.out_movement_id} and ${c.in_movement_id} are transfer ${c.transfer_movement_id} now`);
+    console.log(`${rule} of ${c.occurred_on}: movements ${c.out_movement_id} and ${c.in_movement_id} are transfer ${c.transfer_movement_id} now`);
   }
   return converted;
 }
 
-/** The transfers {@link settleOwnTraspasos} made, newest first, for the panel. */
+export type AutomaticMirrorSettlement = { converted: ConvertedMirrorPair[] };
+
+/** The settlement as an import's report says it; nothing when it changed nothing. */
+export function describeAutomaticMirrorSettlement(s: AutomaticMirrorSettlement): string[] {
+  return [
+    ...(s.converted.length > 0 ? [`${s.converted.length} move(s) between own accounts paired by themselves (listed in the mirrors panel)`] : []),
+  ];
+}
+
+/** Converts what the module doc says. */
+export function settleAutomaticMirrorPairs(): AutomaticMirrorSettlement {
+  return movementWrite(() => ({ converted: [...convert(ownTraspasos(), "own_traspaso"), ...convert(linkedByHand(), "manual_link")] }));
+}
+
+/** The transfers {@link settleAutomaticMirrorPairs} made, newest first, for the panel. */
 export function listAutomaticMirrorPairs(): AutomaticMirrorPair[] {
   const rows = db
     .prepare(

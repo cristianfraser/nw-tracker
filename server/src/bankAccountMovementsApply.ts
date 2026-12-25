@@ -7,7 +7,7 @@ import type {
 import { db } from "./db.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
 import { settleSplitRetiros } from "./fintualSplitRetiros.js";
-import { settleOwnTraspasos } from "./ownTraspasoSettle.js";
+import { settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
 import { settleUnemploymentFundPayments } from "./afcCertImport.js";
 import { createImportBatch } from "./importBatches.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
@@ -169,7 +169,7 @@ export function applyFetchedBankAccountMovements(
     recordBankListingRead(details.account_id, chileWallClockAt(fetchedAt).ymd, payload.movements.map((m) => m.date));
     // Judged once the listing's days are on record.
     settleSplitRetiros();
-    settleOwnTraspasos();
+    settleAutomaticMirrorPairs();
     settleUnemploymentFundPayments();
   }
   return details;

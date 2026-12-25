@@ -16,7 +16,7 @@
  * a transfer to some other account. A notice that names two tracked accounts takes the row that is that
  * move over any other of its amount in the window (an ATM withdrawal the same day): the transfer
  * between the two, or the row the bank prints as the client's own traspaso, so it pairs the same
- * before and after `ownTraspasoSettle.ts` made the two rows one transfer. Rows left tied that
+ * before and after `automaticMirrorSettle.ts` made the two rows one transfer. Rows left tied that
  * differ only by id are twins and pair in order; any other tie is left unpaired and reported.
  *
  * A paired row the bank filed after the mail's day, inside its posting window, is dated the mail's

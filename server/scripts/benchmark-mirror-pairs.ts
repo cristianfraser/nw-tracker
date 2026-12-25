@@ -180,7 +180,7 @@ function verdictOf(out: string, inn: string): Verdict {
 }
 
 const candidates = listMirrorPairCandidates();
-/** The class that converts by itself (`ownTraspasoSettle.ts`), apart from the rest of "high". */
+/** The class that converts by itself (`automaticMirrorSettle.ts`), apart from the rest of "high". */
 const levelOf = (c: (typeof candidates)[number]) => (c.own_traspaso ? "automatic" : c.confidence);
 const table = new Map<string, Map<Verdict, number>>();
 const levels = new Map<string, Map<Verdict, number>>();

@@ -15,7 +15,7 @@ import { convertMirrorPairs, rejectMirrorPairs, unrejectMirrorPairs } from "./mo
 import { listMirrorPairCandidates } from "./movementMirrorPairs.js";
 import { sumClpThroughDate } from "./movementTransfer.js";
 import { repointMovementReferences } from "./movementWrites.js";
-import { listAutomaticMirrorPairs, settleOwnTraspasos, undoAutomaticMirrorPair } from "./ownTraspasoSettle.js";
+import { listAutomaticMirrorPairs, settleAutomaticMirrorPairs, undoAutomaticMirrorPair } from "./automaticMirrorSettle.js";
 import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 
 /** Two synthetic accounts of one bank in 1807, each case in a rolled-back transaction. */
@@ -94,12 +94,12 @@ const mine = (a: Accounts) => listMirrorPairCandidates().filter((c) => c.out.acc
 const OUT = () => mv("1807-02-10", -AMOUNT, TO_VISTA);
 const IN = () => mv("1807-02-10", AMOUNT, FROM_CORRIENTE);
 
-describe("settleOwnTraspasos", () => {
+describe("settleAutomaticMirrorPairs", () => {
   it("pairs a traspaso the bank prints on both sides, balances unchanged, marked automatic", inRollback((a) => {
     cartola(a.corriente, [OUT()]);
     cartola(a.vista, [IN()]);
     const before = state(a).balances;
-    expect(settleOwnTraspasos()).toHaveLength(1);
+    expect(settleAutomaticMirrorPairs().converted).toHaveLength(1);
     expect(state(a)).toEqual({ transfers: [{ f: a.corriente, t: a.vista, day: "1807-02-10" }], singles: 0, balances: before });
     expect(listAutomaticMirrorPairs().filter((p) => p.out.account_id === a.corriente).map((p) => [p.out.amount, p.in.amount])).toEqual([[-AMOUNT, AMOUNT]]);
   }));
@@ -107,7 +107,7 @@ describe("settleOwnTraspasos", () => {
   it("reads the direction: two opposite traspasos of one amount and day are two pairs", inRollback((a) => {
     cartola(a.corriente, [OUT(), mv("1807-02-10", AMOUNT, FROM_VISTA)]);
     cartola(a.vista, [IN(), mv("1807-02-10", -AMOUNT, TO_CORRIENTE)]);
-    settleOwnTraspasos();
+    settleAutomaticMirrorPairs();
     expect(transfers(a).map((t) => [t.f, t.t]).sort()).toEqual([[a.corriente, a.vista], [a.vista, a.corriente]].sort());
   }));
 
@@ -115,14 +115,14 @@ describe("settleOwnTraspasos", () => {
     cartola(a.corriente, [mv("1807-02-10", -AMOUNT, TO_OTHER_BANK), OUT()]);
     cartola(a.vista, [IN()]);
     const [other] = idsOf(a.corriente);
-    settleOwnTraspasos();
+    settleAutomaticMirrorPairs();
     expect([transfers(a).length, idsOf(a.corriente)]).toEqual([1, [other]]);
   }));
 
   it("money sent to another bank that meets an equal arrival waits, and not as high confidence", inRollback((a) => {
     cartola(a.corriente, [mv("1807-02-10", -AMOUNT, TO_OTHER_BANK)]);
     cartola(a.vista, [IN()]);
-    settleOwnTraspasos();
+    settleAutomaticMirrorPairs();
     expect(transfers(a)).toEqual([]);
     expect(mine(a).map((c) => [c.confidence, c.bank_prints_apart, c.own_traspaso])).toEqual([["ambiguous", true, false]]);
   }));
@@ -130,7 +130,7 @@ describe("settleOwnTraspasos", () => {
   it("two equal traspasos of one day wait", inRollback((a) => {
     cartola(a.corriente, [mv("1807-02-10", -AMOUNT, TO_VISTA, "1"), mv("1807-02-10", -AMOUNT, TO_VISTA, "2")]);
     cartola(a.vista, [mv("1807-02-10", AMOUNT, FROM_CORRIENTE, "1"), mv("1807-02-10", AMOUNT, FROM_CORRIENTE, "2")]);
-    settleOwnTraspasos();
+    settleAutomaticMirrorPairs();
     expect(transfers(a)).toEqual([]);
     expect(mine(a).map((c) => c.confidence)).toEqual(["ambiguous", "ambiguous"]);
   }));
@@ -138,7 +138,7 @@ describe("settleOwnTraspasos", () => {
   it("two outflows for one arrival wait", inRollback((a) => {
     cartola(a.corriente, [mv("1807-02-10", -AMOUNT, TO_VISTA, "1"), mv("1807-02-10", -AMOUNT, TO_VISTA, "2")]);
     cartola(a.vista, [IN()]);
-    settleOwnTraspasos();
+    settleAutomaticMirrorPairs();
     expect(transfers(a)).toEqual([]);
   }));
 
@@ -146,7 +146,7 @@ describe("settleOwnTraspasos", () => {
     const elsewhere = createAccount("cuenta_vista", "vitestbank2");
     cartola(a.corriente, [OUT()]);
     cartola(elsewhere, [IN()]);
-    settleOwnTraspasos();
+    settleAutomaticMirrorPairs();
     expect(transfers(a)).toEqual([]);
   }));
 
@@ -154,7 +154,7 @@ describe("settleOwnTraspasos", () => {
     cartola(a.corriente, [OUT()]);
     cartola(a.vista, []);
     db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', '1807-02-10', ?)`).run(a.vista, AMOUNT, FROM_CORRIENTE);
-    settleOwnTraspasos();
+    settleAutomaticMirrorPairs();
     expect(transfers(a)).toEqual([]);
   }));
 
@@ -165,12 +165,12 @@ describe("settleOwnTraspasos", () => {
         const load = { corriente: () => cartola(a.corriente, [OUT()]), vista: () => cartola(a.vista, [IN()]) };
         for (const which of order) {
           load[which]();
-          settleOwnTraspasos();
+          settleAutomaticMirrorPairs();
         }
         const s = state(a);
         load.corriente();
         load.vista();
-        expect(settleOwnTraspasos()).toEqual([]);
+        expect(settleAutomaticMirrorPairs().converted).toEqual([]);
         expect(state(a)).toEqual(s);
         result = { ...s, transfers: s.transfers.map((t) => [t.f === a.corriente, t.t === a.vista, t.day]) };
       })();
@@ -182,15 +182,15 @@ describe("settleOwnTraspasos", () => {
   it("a listing's traspaso pairs once its day is settled, and its cartola adds nothing after", inRollback((a) => {
     listing(a.corriente, "1807-02-10", [OUT()]);
     listing(a.vista, "1807-02-10", [IN()]);
-    settleOwnTraspasos();
+    settleAutomaticMirrorPairs();
     // Read on the day itself: a second equal traspaso may still come.
     expect(transfers(a)).toEqual([]);
     listing(a.corriente, "1807-02-11", [OUT()]);
     listing(a.vista, "1807-02-11", [IN()]);
-    expect(settleOwnTraspasos()).toHaveLength(1);
+    expect(settleAutomaticMirrorPairs().converted).toHaveLength(1);
     cartola(a.corriente, [OUT()]);
     cartola(a.vista, [IN()]);
-    settleOwnTraspasos();
+    settleAutomaticMirrorPairs();
     expect([transfers(a).length, idsOf(a.corriente), idsOf(a.vista)]).toEqual([1, [], []]);
   }));
 
@@ -199,7 +199,7 @@ describe("settleOwnTraspasos", () => {
     cartola(a.vista, [IN()]);
     const pair = { out_movement_id: idsOf(a.corriente)[0]!, in_movement_id: idsOf(a.vista)[0]! };
     rejectMirrorPairs([pair]);
-    expect(settleOwnTraspasos()).toEqual([]);
+    expect(settleAutomaticMirrorPairs().converted).toEqual([]);
     const kept = Number(
       db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on) VALUES (?, ?, 'clp', '1807-02-10')`).run(a.corriente, -AMOUNT).lastInsertRowid
     );
@@ -213,12 +213,12 @@ describe("settleOwnTraspasos", () => {
     const flow = (id: number) => (db.prepare(`SELECT flow_id AS f FROM movements WHERE id = ?`).get(id) as { f: number }).f;
     const inFlow = flow(idsOf(a.vista)[0]!);
     db.prepare(`INSERT INTO flow_income_overrides (flow_id, is_excluded) VALUES (?, 1)`).run(inFlow);
-    expect(settleOwnTraspasos()).toEqual([]);
+    expect(settleAutomaticMirrorPairs().converted).toEqual([]);
     db.prepare(`DELETE FROM flow_income_overrides WHERE flow_id = ?`).run(inFlow);
     db.prepare(
       `INSERT INTO flow_categories (flow_id, account_id, category_id) SELECT ?, ?, id FROM cc_expense_categories WHERE slug = 'checking_internal_transfer'`
     ).run(flow(idsOf(a.corriente)[0]!), a.corriente);
-    const [made] = settleOwnTraspasos();
+    const [made] = settleAutomaticMirrorPairs().converted;
     expect(db.prepare(`SELECT 1 FROM flow_categories WHERE flow_id = ?`).get(flow(made!.transfer_movement_id))).toBeUndefined();
   }));
 
@@ -241,7 +241,7 @@ describe("settleOwnTraspasos", () => {
             ],
           });
         if (mailFirst) mail();
-        expect(settleOwnTraspasos()).toHaveLength(1);
+        expect(settleAutomaticMirrorPairs().converted).toHaveLength(1);
         mail(); // The settle of a later run, which pairs again what it finds.
         seen = db
           .prepare(
@@ -329,15 +329,15 @@ describe("undoAutomaticMirrorPair", () => {
     cartola(a.corriente, [OUT()]);
     cartola(a.vista, [IN()]);
     const before = state(a);
-    const [made] = settleOwnTraspasos();
+    const [made] = settleAutomaticMirrorPairs().converted;
     const pair = undoAutomaticMirrorPair(made!.transfer_movement_id);
     expect(state(a)).toEqual(before);
     cartola(a.corriente, [OUT()]);
     cartola(a.vista, [IN()]);
-    expect(settleOwnTraspasos()).toEqual([]);
+    expect(settleAutomaticMirrorPairs().converted).toEqual([]);
     expect(state(a)).toEqual(before);
     unrejectMirrorPairs([pair]);
-    expect(settleOwnTraspasos()).toHaveLength(1);
+    expect(settleAutomaticMirrorPairs().converted).toHaveLength(1);
   }));
 
   it("a pair a person converted is not undone here", inRollback((a) => {

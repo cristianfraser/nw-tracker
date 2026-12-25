@@ -20,8 +20,8 @@
  *
  * Between two accounts of one bank the bank's own print decides before amount and day
  * (`ownTraspasoEvidence.ts`): a traspaso it prints on both sides is a pair whatever else has its amount
- * nearby, and the only class that converts by itself (`ownTraspasoSettle.ts`); two rows it does not print
- * as one are never "high".
+ * nearby; two rows it does not print as one are never "high".
+ * Which candidates convert by themselves, `automaticMirrorSettle.ts` says.
  *
  * Scope (2026-07, user-decided; any currency since 2026-11-12): plain pairs in one currency, corriente↔vista pairs, and fund↔checking
  * pairs where exactly one leg carries cuotas (`units_delta` moves onto the transfer row —
@@ -101,6 +101,8 @@ export type MirrorPairCandidate = {
    * competing same-amount outflow in the window is ambiguous: the matcher picked one of them.
    */
   linked: boolean;
+  /** The link is one a person made: the pair is answered, whatever months its legs are in. */
+  linked_by_hand: boolean;
   /** The bank prints both legs as one traspaso of the client's (`ownTraspasoEvidence.ts`): its competitors by amount do not count. */
   own_traspaso: boolean;
   /** One bank lists both legs and does not print them as one traspaso of the client's. */
@@ -565,32 +567,33 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
     const inKind = ctx.kindSlugFor(lp.in.account_id);
     if (!mirrorLegDirectionAllowed(outKind, lp.out.note, "out")) continue;
     if (!mirrorLegDirectionAllowed(inKind, lp.in.note, "in")) continue;
+    const byHand = lp.link_source === "manual";
     usedOut.add(lp.out.id);
     usedIn.add(lp.in.id);
     const monthStraddle = monthKey(lp.in.occurred_on) !== monthKey(lp.out.occurred_on);
     // An auto link is the deposit matcher's pick; a same-amount outflow inside the window is an
     // equally good match by amount and date, so the reviewer chooses. A manual link is the user's.
-    const outAlternatives =
-      lp.link_source === "auto"
-        ? ctx.outs
-            .filter((o) => o.id !== lp.out.id && pairingWindow(ctx, o, lp.in) != null)
-            .map((o) => alternative(ctx, o, lp.in, "out"))
-        : [];
+    const outAlternatives = byHand
+      ? []
+      : ctx.outs
+          .filter((o) => o.id !== lp.out.id && pairingWindow(ctx, o, lp.in) != null)
+          .map((o) => alternative(ctx, o, lp.in, "out"));
     result.push({
       out: toLegDto(lp.out, outKind),
       in: toLegDto(lp.in, inKind),
       gap_days: Math.abs(daysBetweenIso(lp.out.occurred_on, lp.in.occurred_on)),
       within_business_day_window: bankDateMatchesTransferDate(lp.in.occurred_on, lp.out.occurred_on),
       month_precision: mirrorLegIsMonthPrecision(outKind) || mirrorLegIsMonthPrecision(inKind),
-      // Straddling linked pairs stay per-pair review: the transfer takes the checking (out)
-      // date, shifting the deposit's month attribution (e.g. cuotas count one month earlier).
+      // A straddling pair the matcher linked stays per-pair review: the transfer takes the checking
+      // (out) date, shifting the deposit's month attribution (e.g. cuotas count one month earlier).
       month_straddle: monthStraddle,
       out_candidate_count: 1,
       in_candidate_count: 1 + outAlternatives.length,
       out_alternatives: outAlternatives,
       in_alternatives: [],
-      confidence: monthStraddle || outAlternatives.length > 0 ? "ambiguous" : "high",
+      confidence: !byHand && (monthStraddle || outAlternatives.length > 0) ? "ambiguous" : "high",
       linked: true,
+      linked_by_hand: byHand,
       own_traspaso: false,
       bank_prints_apart: false,
       blocked_reason: pairBlockedReason(lp.out.id, lp.in.id),
@@ -638,6 +641,7 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
       in_alternatives: inAlternatives,
       confidence: high ? "high" : "ambiguous",
       linked: false,
+      linked_by_hand: false,
       own_traspaso: ownTraspaso,
       bank_prints_apart: printsApart,
       blocked_reason: pairBlockedReason(p.out.id, p.in.id),

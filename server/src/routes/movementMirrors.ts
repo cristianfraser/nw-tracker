@@ -12,7 +12,7 @@ import { ccPaymentMirrorsRequestSchema, mirrorPairsRequestSchema, undoAutomaticM
 import { parseBody } from "./shared.js";
 import { listMirrorPairCandidates, listRejectedMirrorPairs } from "../movementMirrorPairs.js";
 import { buildMirrorPairsPanel } from "../movementMirrorPanel.js";
-import { listAutomaticMirrorPairs, undoAutomaticMirrorPair } from "../ownTraspasoSettle.js";
+import { listAutomaticMirrorPairs, undoAutomaticMirrorPair } from "../automaticMirrorSettle.js";
 import {
   convertCcPaymentMirrors,
   listCcPaymentMirrorCandidates,
