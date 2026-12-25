@@ -13,8 +13,9 @@
  * - the **year** of its days, when its period spans several (`foreignStatementDays.ts`): from a wire's
  *   notice with the same order number, the broker's request it pays, or a row on file for the same money.
  *
- * A statement that fails any of it is refused whole (its savepoint rolls back) and the feeder sends
- * it again on every run, so evidence that arrives later settles it. Statements arrive in any order:
+ * A statement that fails any of it is written nowhere (its savepoint rolls back) and the feeder sends
+ * it again on every run. One that only lacks its currency or year is `waiting` for the evidence that
+ * settles it, which is no failure; one the ledger or another statement contradicts is `refused`. Statements arrive in any order:
  * the money before the first one on file is an opening row, which an earlier statement replaces.
  * A statement missing between two is seen as an opening balance the ledger does not give, and refuses the later one.
  */
@@ -41,6 +42,8 @@ type StatementMovement = ForeignBankStatement["days"][number]["movements"][numbe
 
 /** Why a statement is not imported: it rolls its savepoint back and becomes the file's problem. */
 class StatementRefusal extends Error {}
+/** Nothing is wrong with the statement: what it does not print, no document on file says yet. */
+class StatementWaits extends StatementRefusal {}
 
 const daysOf = (s: ForeignBankStatement) => s.days;
 const contentHash = (s: ForeignBankStatement): string =>
@@ -105,7 +108,7 @@ function resolvedDays(account: Account, s: ForeignBankStatement): string[] {
   const resolved = resolveStatementDays(days);
   if (resolved) return resolved;
   const open = days.filter((d) => d.dates.length > 1).map((d) => d.dates.join(" / "));
-  throw new StatementRefusal(
+  throw new StatementWaits(
     `its period ${s.period_from}..${s.period_to} spans years and it prints no year: nothing on file says which of ${open.join("; ")} its rows are. ` +
       `Enter one of its movements by hand on its real day and it imports on the next run`
   );
@@ -275,7 +278,7 @@ export function applyForeignBankStatements(payload: BankAccountForeignStatements
     const attempt = (s: ForeignBankStatement, log: FileLog): void => {
       try {
         if (!account) {
-          throw new StatementRefusal(
+          throw new StatementWaits(
             `it prints no currency, and nothing on file says which one account ·${number.slice(-4)} is held in: the bank's balances step, or the mail of a wire to it, does`
           );
         }
@@ -289,19 +292,20 @@ export function applyForeignBankStatements(payload: BankAccountForeignStatements
         }
       } catch (err) {
         if (!(err instanceof StatementRefusal)) throw err;
-        log.status = "refused";
+        log.status = err instanceof StatementWaits ? "waiting" : "refused";
         log.problems = [err.message];
       }
     };
     statements.forEach((s, i) => attempt(s, files[i]!));
+    const isOpen = (log: FileLog) => log.status === "refused" || log.status === "waiting";
     // One imported may be the month a refused one waited for, on either side of it: try those again until none gains.
     for (let gained = files.some((f) => f.status === "imported"); gained; ) {
       gained = false;
       statements.forEach((s, i) => {
         const log = files[i]!;
-        if (log.status !== "refused") return;
+        if (!isOpen(log)) return;
         attempt(s, log);
-        gained ||= log.status !== "refused";
+        gained ||= !isOpen(log);
       });
     }
     const report = files.map((f) => `foreign checking: ${f.file} ${f.status}${f.status === "imported" ? ` (${f.movements_imported} added, ${f.movements_confirmed} already in the ledger)` : ""}`);

@@ -198,9 +198,9 @@ describe("what the statement does not print", () => {
   const years = (days: [string, Move[]][]) =>
     statement({ from: "2034-10-20", to: "2036-10-30", days: days.map(([md, m]) => [[`2035-${md}`, `2036-${md}`], m]) });
 
-  it("the year: refused until a wire's notice or a row on file says which", () => {
+  it("the year: waits until a wire's notice or a row on file says which", () => {
     const s = years([["10-08", [{ amount: 900, wire: ORDER }]], ["10-09", [{ amount: -900 }]]]);
-    expect(apply(s).files[0]).toMatchObject({ status: "refused", problems: [expect.stringContaining("2035-10-08 / 2036-10-08")] });
+    expect(apply(s).files[0]).toMatchObject({ status: "waiting", problems: [expect.stringContaining("2035-10-08 / 2036-10-08")] });
     applyIncomingWires({ notices: [notice({ date: "2036-10-08", amount: 900 })] });
     expect(apply(s).files[0]!.status).toBe("imported");
     expect(rowsOf(accountId).map((r) => r.occurred_on)).toEqual(["2036-10-08", "2036-10-09"]);
@@ -221,9 +221,9 @@ describe("what the statement does not print", () => {
   it("the currency: an undeclared number waits for a document that names it, which creates its account", () => {
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(accountId);
     const s = statement({ from: "2035-03-01", to: "2035-03-31", days: [["2035-03-05", [{ amount: 900, wire: ORDER }]]] });
-    const refused = apply(s);
-    expect(refused).toMatchObject({ account_id: null, files: [{ status: "refused", problems: [expect.stringContaining("prints no currency")] }] });
-    expect(refused.files[0]!.problems[0]).not.toContain(NUMBER);
+    const waiting = apply(s);
+    expect(waiting).toMatchObject({ account_id: null, files: [{ status: "waiting", problems: [expect.stringContaining("prints no currency")] }] });
+    expect(waiting.files[0]!.problems[0]).not.toContain(NUMBER);
     applyIncomingWires({ notices: [notice({ date: "2035-03-05", amount: 900, account: null })] });
     const done = apply(s);
     expect(done.files[0]!.status).toBe("imported");

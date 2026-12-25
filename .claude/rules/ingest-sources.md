@@ -275,8 +275,9 @@ paths:
 - **`bank_account.foreign_statements`: Santander's «CUENTA CORRIENTE ME» cartolas** (`foreignAccountStatements.ts`), the
   only document that inserts a foreign checking account's rows.
   - **It prints no currency and no year**, and its period can span years, so DD/MM may be two dates. Both come from
-    evidence on file (the declared number, a wire notice, a row of the same money) or the statement is refused and stays
-    pending: never default to dollars or to the latest year.
+    evidence on file (the declared number, a wire notice, a row of the same money) or the statement is `waiting` and stays
+    pending: never default to dollars or to the latest year. A wait fails no step, since the mail that ends it is read
+    after the inbox; the next inbox run takes it up.
   - A missing statement refuses the ones after it (its reason names the span): there is no history gap here, unlike pesos.
   - **Its lines become a transfer in place, never a second movement**: a broker's wire (`incomingWires.ts`), a card's debt
     paid in its own currency (`foreignCardPayments.ts`). The bank files a card payment made at a branch as a cash

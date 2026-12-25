@@ -16,7 +16,9 @@
  * Exit status: non-zero when a cartola could not be read or imported, or the server refused one
  * (the ledger does not agree with it, or it states a month on file differently): each reason is a
  * step problem, listed in the run's notification. Such a cartola stays pending
- * (`cartolaPending.ts`) and the inbox pipeline sends it again on every run until it imports.
+ * (`cartolaPending.ts`) and the inbox pipeline sends it again on every run until it imports. One the
+ * server answers `waiting` (another document has to say what it does not print) stays pending too,
+ * under its notice, and fails nothing.
  */
 import { bankAccountForeignStatementsKind, bankAccountStatementsKind, type BankAccountStatementsApplyDetails } from "nw-tracker-contracts";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
@@ -186,6 +188,10 @@ async function main(): Promise<number> {
   const problems: string[] = [];
   for (const f of details.files) {
     if (f.status === "skipped_already_imported") continue;
+    if (f.status === "waiting") {
+      console.log(`  ${f.file} ${f.period_month} WAITING, nothing written: ${f.problems.join("; ")}`);
+      continue;
+    }
     if (f.status === "refused") {
       // Nothing of it was written; every reason reaches the run's notification.
       console.error(`  ${f.file} ${f.period_month} REFUSED, nothing written:`);

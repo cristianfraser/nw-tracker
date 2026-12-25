@@ -68,14 +68,17 @@ export type BankAccountForeignStatementsPayload = z.infer<typeof bankAccountFore
 
 /** `details` of an applied `bank_account.foreign_statements`. */
 export type BankAccountForeignStatementsApplyDetails = {
-  /** Null when no account could be told: every statement is then refused. */
+  /** Null when no account could be told: every statement is then waiting. */
   account_id: number | null;
   files: {
     /** `pdf:<document>`, as the peso cartolas are logged. */
     file: string;
     /** The month the period ends in. */
     period_month: string;
-    /** imported | skipped_already_imported | refused (nothing of it written: `problems` says why). */
+    /**
+     * imported | skipped_already_imported | refused | waiting (nothing of either written: `problems`
+     * says why). `waiting`: another document has to say what this one does not print, which is no failure.
+     */
     status: string;
     movements_parsed: number;
     movements_imported: number;
