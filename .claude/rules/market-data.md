@@ -112,8 +112,9 @@ paths:
   price. The source id stays `afp_uno`, since its stored run state is keyed on it.
 - **A fund switch is one transfer with both cuota counts** (`afp_fund_switch`). The sending fund's series ends on its
   sale price's day, so money in transit keeps exactly the pesos that left.
-- **A change of manager is the same transfer**, matched by cuotas and the seller's price, one to one, never by pesos (they
-  differ while the money is out of the market). An unmatched side writes no movement: it waits in
+- **A change of manager is the same transfer**, matched one to one within 30 days: by the cuotas and seller's price the
+  new manager's certificate states, else by equal pesos, never because each side is the only one open. Real sides
+  differ by up to 2 %, so without that certificate most wait. An unmatched side writes no movement: it waits in
   `pension_open_transfers`, which every balance check must count.
 - **A generational fund (2027) needs no code here, but the SP's page must publish it**: on 2026-12-25 it took one-letter
   fund codes only, and answers any other with a comment (`UnpublishedFundError`).
