@@ -1,5 +1,6 @@
 import { minorAmountSql } from "./moneySql.js";
 import { BROKER_SETTLEMENT_WINDOW_DAYS } from "./brokerAdapter.js";
+import { brokerPrintedOn, linesLeftFor } from "./brokerBankLines.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 import { db } from "./db.js";
 import { movementNotHistoryGapSql } from "./bankHistoryGaps.js";
@@ -80,9 +81,9 @@ export function retiroDestinationAccount(destinationAccount: string | null | und
  * {@link WITHDRAWAL_PAIR_WINDOW_DAYS}.
  *
  * Restricted to single-leg rows (`from_account_id`/`to_account_id` null): a row that is already a
- * transfer has been attributed, and re-promoting it would rewrite a real relationship. Ambiguity is
- * refused rather than guessed — two candidate credits of the same amount in the window means the
- * e-mail cannot say which one it paid. Credits dated BEFORE the payment day are never
+ * transfer has been attributed, and re-promoting it would rewrite a real relationship. Of several
+ * credits of the same amount the one the bank prints Fintual on is it (`brokerBankLines.ts`); ambiguity
+ * is refused rather than guessed: with none or two such credits the e-mail cannot say which one it paid. Credits dated BEFORE the payment day are never
  * candidates: they cannot be this retiro's money.
  */
 export function findUnpairedBankCredit(
@@ -108,9 +109,9 @@ export function findUnpairedBankCredit(
       paidOn,
       chileCalendarAddDays(paidOn, windowDays)
     ) as CheckingCreditMatch[];
-  if (rows.length === 0) return null;
-  if (rows.length > 1) return "ambiguous";
-  return rows[0]!;
+  const left = linesLeftFor(rows, "fintual");
+  if (left.length > 1) return "ambiguous";
+  return left[0] ?? null;
 }
 
 export type SplitCredit = CheckingCreditMatch & { amount: number };
@@ -143,8 +144,10 @@ export function findSplitBankCredits(accountId: number, amountClp: number, paidO
   // A credit a person filed as income (or, above, as a refund), a salary's or a linked deposit is explained: it is no retiro's part.
   const free = fromAccountId == null ? new Set(mirrorEligibleInflowsOf(accountId).map((l) => l.id)) : null;
   const open = free == null ? groups : groups.filter((group) => group.every((c) => free.has(c.id)));
-  if (open.length > 1) return "ambiguous";
-  return open[0] ?? null;
+  if (open.length <= 1 || fromAccountId != null) return open.length > 1 ? "ambiguous" : (open[0] ?? null);
+  // Several groups of credits: the ones made only of credits that print Fintual go first, as for a single credit.
+  const named = open.filter((group) => group.every((c) => brokerPrintedOn(c.id) === "fintual"));
+  return named.length === 1 ? named[0]! : "ambiguous";
 }
 
 /** A retiro's cuotas shared over its credits by their pesos, to the four decimals cuotas have; the last takes the rest. */

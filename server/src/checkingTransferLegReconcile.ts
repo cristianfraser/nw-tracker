@@ -28,6 +28,8 @@ import {
   MOVEMENT_CLP_LEG_SQL,
 } from "./movementAmounts.js";
 import { bucketSlugForAccountId } from "./accountBucket.js";
+import type { BrokerSlug } from "./brokerSlug.js";
+import { brokerByAccount, lineMayBeOf, linesLeftFor } from "./brokerBankLines.js";
 import { isMovementBalanceCashCategory } from "./movementBalanceCashAccounts.js";
 
 
@@ -49,6 +51,10 @@ type TransferLegRow = MovementTransferRow & { id: number };
  * bankDate]`), across a month boundary too. Candidates closest to the bank date are preferred
  * (same-day before an earlier day).
  *
+ * `printed`: the broker the row prints (`brokerBankLines.ts`). A caller with several rows asks first for
+ * the ones that print a broker with `ofPrintedOnly` (that broker's legs alone), so a row that prints
+ * nobody never takes the leg of one that names it.
+ *
  * The caller that consumes the match records the bank date with {@link claimTransferLegForBankRow}.
  */
 export function findMatchingTransferLegId(
@@ -57,7 +63,8 @@ export function findMatchingTransferLegId(
   bankDateYmd: string,
   amountSigned: number,
   consumed: Set<number>,
-  dbHandle: Database = db
+  dbHandle: Database = db,
+  { printed = null, ofPrintedOnly = false }: PrintedBroker = {}
 ): number | null {
   if (!Number.isFinite(amountSigned) || amountSigned === 0) return null;
   const coins = 10 ** currencyMinorDigits(currency);
@@ -78,20 +85,37 @@ export function findMatchingTransferLegId(
        ORDER BY (bp.posted_on IS NOT NULL) DESC, m.occurred_on DESC, m.id DESC`
     )
     .all(accountId, accountId, accountId, bankDateYmd, statedDayWindowStart, bankDateYmd) as (TransferLegRow & { posted_on: string | null; stated_day: number })[];
+  const brokers = printed == null || rows.length === 0 ? null : brokerByAccount();
+  const legs = rows.map((r) => ({
+    id: r.id,
+    posted_on: r.posted_on,
+    occurred_on: r.occurred_on,
+    signed_coins: Math.round(signedNativeDeltaForAccountMovement(r, accountId, currency) * coins),
+    stated_day: r.stated_day === 1,
+    broker: legBroker(r, accountId, brokers),
+  }));
   return pickTransferLegForBankRow(
-    rows.map((r) => ({
-      id: r.id,
-      posted_on: r.posted_on,
-      occurred_on: r.occurred_on,
-      signed_coins: Math.round(signedNativeDeltaForAccountMovement(r, accountId, currency) * coins),
-      stated_day: r.stated_day === 1,
-    })),
+    ofPrintedOnly ? legs.filter((l) => l.broker != null && l.broker === printed) : legs,
     bankDateYmd,
     windowStart,
     statedDayWindowStart,
     target,
-    consumed
+    consumed,
+    printed
   );
+}
+
+/** What a bank row prints of a broker, for {@link findMatchingTransferLegId}. */
+export type PrintedBroker = { printed?: BrokerSlug | null; ofPrintedOnly?: boolean };
+
+/** The broker at the other end of a leg touching `accountId`. */
+export function legBroker(
+  leg: { from_account_id: number | null; to_account_id: number | null },
+  accountId: number,
+  brokers: ReadonlyMap<number, BrokerSlug> | null
+): BrokerSlug | null {
+  const other = leg.from_account_id === accountId ? leg.to_account_id : leg.from_account_id;
+  return other == null ? null : (brokers?.get(other) ?? null);
 }
 
 /** A transfer leg touching the account, as {@link pickTransferLegForBankRow} reads it. */
@@ -104,6 +128,8 @@ export type TransferLegCandidate = {
   signed_coins: number;
   /** Written from a mail that states its day and not yet listed by the bank ({@link STATED_DAY_SQL}). */
   stated_day: boolean;
+  /** The broker whose account is at its other end ({@link legBroker}), else null. */
+  broker: BrokerSlug | null;
 };
 
 /**
@@ -117,7 +143,8 @@ export const STATED_DAY_SQL = `(NOT (${bankListedSql("m")}))`;
  * {@link findMatchingTransferLegId}'s rule over given legs (pure): a leg with a known posting
  * matches only that day, one with none the window `[windowStart, bankDate]`, or the one from
  * `statedDayWindowStart` when a mail states its day; the same signed coin;
- * not consumed; legs with a known posting first, then the latest day, then the higher id.
+ * not consumed; never another broker's leg than the one the row prints; legs with a known posting
+ * first, then the latest day, then the higher id.
  */
 export function pickTransferLegForBankRow(
   legs: readonly TransferLegCandidate[],
@@ -125,7 +152,8 @@ export function pickTransferLegForBankRow(
   windowStart: string,
   statedDayWindowStart: string,
   targetCoins: number,
-  consumed: ReadonlySet<number>
+  consumed: ReadonlySet<number>,
+  printed: BrokerSlug | null
 ): number | null {
   const candidates = legs
     .filter((r) =>
@@ -140,7 +168,7 @@ export function pickTransferLegForBankRow(
         b.id - a.id
     );
   for (const r of candidates) {
-    if (consumed.has(r.id)) continue;
+    if (consumed.has(r.id) || !lineMayBeOf(printed, r.broker)) continue;
     if (r.signed_coins === targetCoins) return r.id;
   }
   return null;
@@ -155,9 +183,10 @@ export function findMatchingInternalTransferLegId(
   bankDateYmd: string,
   amountClpSigned: number,
   consumed: Set<number>,
-  dbHandle: Database = db
+  dbHandle: Database = db,
+  printed: PrintedBroker = {}
 ): number | null {
-  return findMatchingTransferLegId(accountId, HOME_CURRENCY, bankDateYmd, amountClpSigned, consumed, dbHandle);
+  return findMatchingTransferLegId(accountId, HOME_CURRENCY, bankDateYmd, amountClpSigned, consumed, dbHandle, printed);
 }
 
 /** Claim a matched transfer leg for the bank row that lists it: records the bank's posting day. */
@@ -226,7 +255,7 @@ export function lastPostingDayOf(paidOn: string): string {
  * account, so when a transfer touching a cartola checking account is created we remove the already
  * imported bank row it supersedes — leaving the single transfer as the one representation (symmetric
  * with the import-time skip); the transfer adopts the row's flow first. Matching is signed amount +
- * the same business-day window, one-to-one.
+ * the same business-day window, one-to-one; a row that prints the broker at the other end goes first.
  */
 export function supersedeImportedCheckingRowsForTransfer(
   transferMovementId: number,
@@ -239,6 +268,7 @@ export function supersedeImportedCheckingRowsForTransfer(
   const mag = Math.abs(amountClp);
   const removed_ids: number[] = [];
   if (!Number.isFinite(mag) || mag === 0) return { removed_ids };
+  const brokers = brokerByAccount();
   // to-endpoint sees +abono, from-endpoint sees −cargo.
   for (const [endpoint, signed] of [
     [toAccountId, mag] as const,
@@ -259,7 +289,8 @@ export function supersedeImportedCheckingRowsForTransfer(
          ORDER BY ${BANK_POSTED_ON_SQL} ASC, m.id ASC`
       )
       .all(endpoint, endpoint, Math.round(signed), occurredOn, occurredOn) as { id: number; bank_posted_on: string }[];
-    const match = candidates.find((r) => bankDateMatchesTransferDate(r.bank_posted_on, occurredOn));
+    const fitting = candidates.filter((r) => bankDateMatchesTransferDate(r.bank_posted_on, occurredOn));
+    const match = linesLeftFor(fitting, legBroker({ from_account_id: fromAccountId, to_account_id: toAccountId }, endpoint, brokers))[0];
     if (!match) continue;
     // Adoption (F9 step 4): the transfer is the money the bank row listed, so it takes over the
     // row's flow and whatever the user hung off it (a category, a refund mark, a note).

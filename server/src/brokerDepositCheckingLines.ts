@@ -15,14 +15,17 @@
  * line the bank dated after the mail, up to the adapter's `debitWindowEnd` (a wire after the
  * cutoff posts on the next bank day).
  *
- * One to one across the batch (`claimLedgerRows`, nearest day first). A mail whose lines are not
+ * One to one across the batch (`claimLedgerRows`, nearest day first), in two rounds: the lines that
+ * print the broker first, then, for the mails left, the ones that print no broker
+ * (`brokerBankLines.ts`). In a round, a mail whose lines are not
  * all taken (two equal debits in the window and one mail), or whose line another mail took, is
  * ambiguous: amount and day cannot say which line it is, so it is left for a person, never chosen.
  * The match is remembered (`broker_deposit_mail_claims`), so the mail sent again is its movement's
  * duplicate wherever the transfer is dated.
  */
 import { daysBetweenIso } from "nw-tracker-contracts";
-import type { BrokerSlug } from "./brokerAdapter.js";
+import type { BrokerSlug } from "./brokerSlug.js";
+import { brokerPrintedOn, lineMayBeOf } from "./brokerBankLines.js";
 import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
 import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
@@ -33,6 +36,7 @@ import { promoteSingleLegToTransfer } from "./movementWrites.js";
 
 /** A deposit mail looking for its checking line. */
 export type DepositMailQuery = {
+  broker: BrokerSlug;
   message_id: string;
   /** The mail's Chile day: when the broker says the pesos arrived. */
   occurred_on: string;
@@ -100,20 +104,27 @@ export function matchDepositCheckingLines(queries: readonly (DepositMailQuery | 
     return q.checking_account_ids.flatMap((account_id) =>
       eligible(account_id)
         .filter((line) => lineFits(line, q, coins))
-        .map((line) => ({ id: line.id, distance: Math.abs(daysBetweenIso(q.occurred_on, line.occurred_on)), day: line.occurred_on, account_id }))
+        .map((line) => ({ line, printed: brokerPrintedOn(line.id) }))
+        .filter(({ printed }) => lineMayBeOf(printed, q.broker))
+        .map(({ line, printed }) => ({ named: printed != null, id: line.id, distance: Math.abs(daysBetweenIso(q.occurred_on, line.occurred_on)), day: line.occurred_on, account_id }))
     );
   });
-  const claimed = claimLedgerRows(candidates);
-  const taken = new Set(claimed.filter((id): id is number => id != null));
-  for (const [index, list] of candidates.entries()) {
-    const q = queries[index];
-    if (q == null || list == null || list.length === 0) continue;
-    const mine = list.find((c) => c.id === claimed[index]);
-    if (mine == null || list.some((c) => !taken.has(c.id))) {
-      verdicts[index] = { ambiguous: list.map((c) => c.id).sort((a, b) => a - b) };
-      continue;
+  const taken = new Set<number>();
+  for (const named of [true, false]) {
+    const round = candidates.map((list, index) => (verdicts[index] != null ? null : (list?.filter((c) => !named || c.named) ?? null)));
+    const claimed = claimLedgerRows(round, taken);
+    for (const id of claimed) if (id != null) taken.add(id);
+    for (const [index, list] of round.entries()) {
+      const q = queries[index];
+      if (q == null || list == null || list.length === 0) continue;
+      const mine = list.find((c) => c.id === claimed[index]);
+      // Every line that prints the broker went to a nearer mail: the lines that print none are still to try.
+      if (mine == null && named) continue;
+      verdicts[index] =
+        mine == null || list.some((c) => !taken.has(c.id))
+          ? { ambiguous: list.map((c) => c.id).sort((a, b) => a - b) }
+          : { promote_movement_id: mine.id, occurred_on: transferDay(mine.day, q.occurred_on), checking_account_id: mine.account_id };
     }
-    verdicts[index] = { promote_movement_id: mine.id, occurred_on: transferDay(mine.day, q.occurred_on), checking_account_id: mine.account_id };
   }
   return verdicts;
 }

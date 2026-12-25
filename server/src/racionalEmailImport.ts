@@ -388,7 +388,7 @@ function markOnFileByAnyRoute(rows: readonly RacionalEmailPlannedMovement[]): Ra
 
 function depositQuery(row: RacionalEmailPlannedMovement): DepositMailQuery | null {
   if (row.kind !== "deposit" || row.duplicate_of != null || row.requires_manual != null || row.from_account_id == null || row.checking_line_window_end == null) return null;
-  return { message_id: row.source.message_id, occurred_on: row.occurred_on, amount: row.amount, checking_account_ids: [row.from_account_id], window_end: row.checking_line_window_end };
+  return { broker: "racional", message_id: row.source.message_id, occurred_on: row.occurred_on, amount: row.amount, checking_account_ids: [row.from_account_id], window_end: row.checking_line_window_end };
 }
 
 /**

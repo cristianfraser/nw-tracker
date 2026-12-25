@@ -2102,7 +2102,8 @@
       "reason": {
         "goal_not_declared": "Conocida solo por correos: nada dice su fondo ni lo que tiene. Declara la meta en su página y sus cifras vuelven a contar.",
         "price_history_missing": "Ningún precio guardado llega a su primer movimiento, así que esos días no tienen valor.",
-        "cost_unknown": "{{units}} acciones no tienen costo registrado: su valor cuenta, su ganancia no se puede calcular. Ingresa lo que costaron en su página."
+        "cost_unknown": "{{units}} acciones no tienen costo registrado: su valor cuenta, su ganancia no se puede calcular. Ingresa lo que costaron en su página.",
+        "units_unknown": "Hay dividendos registrados que prueban acciones anteriores y nada dice cuántas, así que esos dividendos quedan fuera. Ingresa en su página las acciones que tenías antes."
       }
     },
     "historyMissing": {

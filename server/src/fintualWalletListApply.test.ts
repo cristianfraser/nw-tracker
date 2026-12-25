@@ -2,8 +2,9 @@ import { minorAmountSql } from "./moneySql.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { brokerMovementsKind, type BrokerMovement } from "nw-tracker-contracts";
 import { db } from "./db.js";
+import { loadEquityTaxLotEvents } from "./equityTaxLotEvents.js";
 import { insertMovement } from "./movementWrites.js";
-import { applyFintualWalletList } from "./fintualWalletListApply.js";
+import { applyFintualWalletList, roundedFillOf } from "./fintualWalletListApply.js";
 import { latestBrokerListCompares } from "./conditionTriage/brokerListCompares.js";
 import { markFintualDuplicates } from "./fintualEmailImport.js";
 import type { FintualPlannedMovement } from "./fintualPlannedMovement.js";
@@ -103,6 +104,27 @@ function seedLedger(): void {
   insertMovement({ accountId: wallet, amount: 5, currency: "usd", occurredOn: "2097-11-06", flowKind: "cash_fee" });
 }
 
+function mailRow(over: Partial<FintualPlannedMovement>): FintualPlannedMovement {
+  return {
+    source: brokerNotification({ kind: "dividend", subject: "vitest", occurred_at: "2097-11-21T12:00:00Z", ticker: TICKER, amount: 1, currency: "usd" }),
+    occurred_on: "2097-11-21",
+    from_account_id: null,
+    to_account_id: null,
+    account_id: null,
+    amount: 0,
+    currency: "usd",
+    counter_amount: null,
+    counter_currency: null,
+    create_account: null,
+    units_delta: null,
+    flow_kind: null,
+    note: "vitest",
+    duplicate_of: null,
+    requires_manual: null,
+    ...over,
+  };
+}
+
 const SEEDED = [
   mv("deposit", "2097-10-01", 100),
   mv("buy", "2097-10-02", 60),
@@ -190,6 +212,64 @@ describe("applyFintualWalletList", () => {
     const d = applyFintualWalletList(list([...SEEDED.slice(0, 1), mv("buy", "2097-10-02", 60, { units: "1.6" }), ...SEEDED.slice(2)], SEEDED_BALANCE));
     expect(d.movements[1]!.state).toBe("duplicate");
     expect(d.problems).toEqual([expect.stringMatching(/books 1\.5 shares, Fintual's fill states 1\.6/)]);
+  });
+
+  describe("a buy a mail booked with its shares rounded to 4 decimals", () => {
+    const FILL = "0.123449876";
+    const ROUNDED = 0.1234;
+    /** A buy as the mail's import leaves it: the row and the mail's stamp on it. */
+    function mailBuy(day: string, units: number, stamped = true): number {
+      const id = insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 60, currency: "usd", occurredOn: day, unitsDelta: units, flowKind: "stock_buy" });
+      if (stamped) db.prepare(`INSERT INTO movement_event_times (movement_id, occurred_at, source, message_id) VALUES (?, ?, 'broker_mail', '<vitest-wallet-list-buy>')`).run(id, `${day}T15:00:00.000Z`);
+      return id;
+    }
+    const bought = [mv("deposit", "2097-10-01", 100), mv("buy", "2097-10-02", 60, { units: FILL })];
+    const deposit = () =>
+      insertMovement({ fromAccountId: pesos, toAccountId: wallet, amount: 95000, currency: "clp", counterAmount: 100, counterCurrency: "usd", occurredOn: "2097-10-01", flowKind: "fx_exchange" });
+    const buys = () => db.prepare(`SELECT id, occurred_on, units_delta FROM movements WHERE to_account_id = ? AND flow_kind = 'stock_buy' ORDER BY id`).all(stock);
+
+    it("takes the fill's shares in place, and its lot is the same purchase", () => {
+      deposit();
+      const id = mailBuy("2097-10-02", ROUNDED);
+      const before = loadEquityTaxLotEvents(stock).events;
+      const d = applyFintualWalletList(list(bought, 40));
+      expect(d.movements[1]).toMatchObject({ state: "restated" });
+      expect([d.inserted, d.problems]).toEqual([0, []]);
+      expect(buys()).toEqual([{ id, occurred_on: "2097-10-02", units_delta: Number(FILL) }]);
+      expect(loadEquityTaxLotEvents(stock).events).toEqual(before.map((e) => ({ ...e, units: Number(FILL) })));
+      // The same list again finds it exact.
+      expect(applyFintualWalletList(list(bought, 40)).movements[1]!.state).toBe("duplicate");
+    });
+
+    it("ends the same when the list books the buy first and the mail comes later, which writes nothing back", () => {
+      deposit();
+      agreeingReadAt("2097-10-01T20:00:00Z");
+      expect(applyFintualWalletList(list(bought, 40)).inserted).toBe(1);
+      const booked = buys() as { id: number }[];
+      expect(booked).toEqual([{ id: expect.any(Number), occurred_on: "2097-10-02", units_delta: Number(FILL) }]);
+      const [mail] = markFintualDuplicates([mailRow({ occurred_on: "2097-10-02", from_account_id: wallet, to_account_id: stock, amount: 60, units_delta: String(ROUNDED), flow_kind: "stock_buy" })]);
+      expect(mail?.duplicate_of).toBe(booked[0]?.id);
+    });
+
+    it("leaves for a person a row no mail booked, and one of two purchases alike", () => {
+      deposit();
+      const byHand = mailBuy("2097-10-02", ROUNDED, false);
+      expect(applyFintualWalletList(list(bought, 40)).problems).toHaveLength(1);
+      db.prepare(`DELETE FROM movements WHERE id = ?`).run(byHand);
+      mailBuy("2097-10-02", ROUNDED);
+      mailBuy("2097-10-03", ROUNDED);
+      const twins = [mv("deposit", "2097-10-01", 200, { counter: { amount: 95000, currency: "clp" } }), bought[1]!, mv("buy", "2097-10-03", 60, { units: "0.123361111" })];
+      applyFintualWalletList(list(twins, 80));
+      expect((buys() as { units_delta: number }[]).map((b) => b.units_delta)).toEqual([ROUNDED, ROUNDED]);
+    });
+
+    it("knows a rounded fill from another count of shares", () => {
+      expect(roundedFillOf(0.1234, 0.123449876)).toBe(0.123449876);
+      expect(roundedFillOf(1.0124, 1.012350001)).toBe(1.012350001);
+      expect(roundedFillOf(0.1234, 0.12345)).toBeNull();
+      expect(roundedFillOf(0.12341, 0.123412)).toBeNull();
+      expect(roundedFillOf(0.1234, 0.1234)).toBeNull();
+    });
   });
 
   it("keeps each difference as a structured problem of the list's compare row", () => {
@@ -334,27 +414,6 @@ describe("applyFintualWalletList: the shares gate", () => {
 });
 
 describe("a row the list booked, against the mail that comes later", () => {
-  function mailRow(over: Partial<FintualPlannedMovement>): FintualPlannedMovement {
-    return {
-      source: brokerNotification({ kind: "dividend", subject: "vitest", occurred_at: "2097-11-21T12:00:00Z", ticker: TICKER, amount: 1, currency: "usd" }),
-      occurred_on: "2097-11-21",
-      from_account_id: null,
-      to_account_id: null,
-      account_id: null,
-      amount: 0,
-      currency: "usd",
-      counter_amount: null,
-      counter_currency: null,
-      create_account: null,
-      units_delta: null,
-      flow_kind: null,
-      note: "vitest",
-      duplicate_of: null,
-      requires_manual: null,
-      ...over,
-    };
-  }
-
   it("is the duplicate the mail planner finds for the dividend, the buy and the dollar purchase", () => {
     agreeingReadAt("2097-01-01T00:00:00Z");
     const d = applyFintualWalletList(

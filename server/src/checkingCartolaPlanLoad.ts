@@ -12,7 +12,8 @@ import { MOVEMENT_AMOUNT_COLUMNS_SQL, MOVEMENT_CLP_LEG_SQL } from "./movementAmo
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPostings.js";
 import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
 import { listTransferNoticeCandidates } from "./transferNoticeMovements.js";
-import { postingWindowStartOf, STATED_DAY_SQL } from "./checkingTransferLegReconcile.js";
+import { brokerByAccount, brokerPrintedIn } from "./brokerBankLines.js";
+import { legBroker, postingWindowStartOf, STATED_DAY_SQL } from "./checkingTransferLegReconcile.js";
 import { priorChileBankDayYmd } from "./marketHolidays.js";
 import { flowArrival } from "./flows/flowFirstSeen.js";
 import { flowHoldsAssignments } from "./flows/mirrorLegFlows.js";
@@ -80,6 +81,8 @@ export function loadCheckingCartolaPlanInput(
     )
     .all(accountId, accountId, accountId) as (MovementTransferRow & { id: number; posted_on: string | null; stated_day: number })[];
 
+  const brokers = brokerByAccount();
+
   const retired: Record<string, number[]> = {};
   for (const r of dbHandle
     .prepare(
@@ -106,6 +109,7 @@ export function loadCheckingCartolaPlanInput(
       ...mv,
       index,
       document_key: documentKey,
+      printed_broker: brokerPrintedIn(mv.description),
       listed: { bank_day: facts.bank_day, amount_clp: mv.amount_clp, description: facts.description, document_no: facts.document_no, period_month: facts.period_month },
     };
   });
@@ -121,6 +125,7 @@ export function loadCheckingCartolaPlanInput(
       occurred_on: l.occurred_on,
       signed_coins: Math.round(signedNativeDeltaForAccountMovement(l, accountId, HOME_CURRENCY) * 10 ** currencyMinorDigits(HOME_CURRENCY)),
       stated_day: l.stated_day === 1,
+      broker: legBroker(l, accountId, brokers),
     })),
     mail_notices: listTransferNoticeCandidates(accountId, dbHandle),
     window_start: windowStart,

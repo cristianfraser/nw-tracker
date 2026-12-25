@@ -145,6 +145,11 @@ paths:
     say (`funded_from`), never the year's. Cuotas are booked as printed and never solved for: «Movimos» prints none for
     the goal it went to, so that goal's cuotas are short until its certificado. An old goal name is not guessed to be a
     renamed goal. An announcement is covered by the investment or arrival of the same pesos, else it is a person's.
+  - **Of several bank lines that fit a broker's money, the one that prints the broker is it** (`brokerBankLines.ts`), and
+    a line that prints another broker never is. A mail looking for its line and a bank document looking for the
+    transfer a mail wrote must both ask that module, or the ledger depends on which arrived first. Anybody else's RUT
+    decides nothing (deposits go through payment processors), so without the broker's it stays a person's. A broker's
+    RUT and printed name live only in `broker_bank_identities`, and a new broker adds its rows there.
   - **A retiro is written with no bank credit only while the bank's documents do not cover its days**: past that it is
     several credits of one day that add up to it, or a person's. The bank listing it later in parts matches no
     transfer leg, so `fintualSplitRetiros.ts` runs after every import of a bank document and in the pipeline's
@@ -169,7 +174,8 @@ paths:
     before a movement's mail is in would count toward the two reads that notify a difference.
   - **When cash or shares differ, the whole wallet list is compared once** (`fintualWalletListApply.ts`) and books what the
     mails missed, only if dated after the last read that agreed: an older gap has another cause and is for a person.
-  - It never books a withdrawal, whose destination and fee only the wire mails know, and never restates a row on file.
+  - It never books a withdrawal, whose destination and fee only the wire mails know, and restates one thing on a row on
+    file: a buy's shares, when a mail booked them rounded to 4 decimals and the list states the whole fill.
   - An unread kind of movement with rows in it throws, because the list must add up to the balance. Anything pending
     puts the comparison off to a later run.
   - `--holdings` also lets it book a symbol's trades by their stated shares. The scheduled runs do not pass it yet. `--reconcile` compares the list even when
