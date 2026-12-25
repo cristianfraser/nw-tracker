@@ -300,7 +300,7 @@ describe("bank login latches", () => {
     login_latched: latched,
     ...(latched ? { login_latch: "credentials" as const } : {}),
   });
-  const lider = (latched: "hand_check" | "login_rejected" | null) => ({ last_attempt_at: null, last_success_at: null, latched });
+  const lider = (latched: "hand_check" | "turnstile" | "login_rejected" | null) => ({ last_attempt_at: null, last_success_at: null, latched });
 
   it("a rejected clave raises at once, and a report with the latch cleared resolves it", () => {
     completeIngestRun(requested("hourly"), completion([], { santander_state: santander(true) }));
@@ -332,6 +332,40 @@ describe("bank login latches", () => {
     expect(isOpen(key)).toBe(true);
     completeIngestRun(requested("hourly"), completion([], { lider_state: lider(null) }));
     expect(isOpen(key)).toBe(false);
+  });
+
+  it("a Turnstile latch raises only when a second one follows the first with no clean read between", () => {
+    const turnstile = { mode: "nightly" as const, outcome: "turnstile" as const, note: null };
+    const clean = { mode: "nightly" as const, outcome: "ok" as const, note: null };
+    completeIngestRun(requested("nightly"), completion([], { lider: turnstile, lider_state: lider("turnstile") }));
+    expect(isOpen(bankLoginConditionKey("lider"))).toBe(false);
+    completeIngestRun(requested("nightly"), completion([], { lider: clean, lider_state: lider(null) }));
+    completeIngestRun(requested("nightly"), completion([], { lider: turnstile, lider_state: lider("turnstile") }));
+    expect(isOpen(bankLoginConditionKey("lider"))).toBe(false);
+    // A vetoed hourly between them is no read.
+    completeIngestRun(requested("hourly"), completion([], { lider: { mode: "poll", outcome: "vetoed", note: null }, lider_state: lider("turnstile") }));
+    completeIngestRun(requested("nightly"), completion([], { lider: turnstile, lider_state: lider("turnstile") }));
+    expect(isOpen(bankLoginConditionKey("lider"))).toBe(true);
+    completeIngestRun(requested("nightly"), completion([], { lider: clean, lider_state: lider(null) }));
+    expect(isOpen(bankLoginConditionKey("lider"))).toBe(false);
+  });
+
+  it("a lapsed Turnstile latch resolves bank-login:lider only on a clean Lider read", () => {
+    const turnstile = { mode: "nightly" as const, outcome: "turnstile" as const, note: null };
+    completeIngestRun(requested("nightly"), completion([], { lider: turnstile, lider_state: lider("turnstile") }));
+    completeIngestRun(requested("nightly"), completion([], { lider: turnstile, lider_state: lider("turnstile") }));
+    expect(isOpen(bankLoginConditionKey("lider"))).toBe(true);
+    // 20 h later the latch lapses: a report without a latch but no Lider read leaves it open…
+    completeIngestRun(requested("hourly"), completion([], { lider_state: lider(null) }));
+    expect(isOpen(bankLoginConditionKey("lider"))).toBe(true);
+    // …and so does a read that failed for another reason.
+    completeIngestRun(requested("hourly"), completion([], { lider: { mode: "poll", outcome: "failed", note: null }, lider_state: lider(null) }));
+    expect(isOpen(bankLoginConditionKey("lider"))).toBe(true);
+    // The next night's Turnstile failure does not notify again: the key never closed.
+    completeIngestRun(requested("nightly"), completion([], { lider: turnstile, lider_state: lider("turnstile") }));
+    expect(written().filter((m) => m.condition_key === bankLoginConditionKey("lider"))).toHaveLength(1);
+    completeIngestRun(requested("hourly"), completion([], { lider: { mode: "poll", outcome: "ok", note: null }, lider_state: lider(null) }));
+    expect(isOpen(bankLoginConditionKey("lider"))).toBe(false);
   });
 
   it("a Santander session failed by the latch raises bank-login:santander alone, and is no pass of its step", () => {

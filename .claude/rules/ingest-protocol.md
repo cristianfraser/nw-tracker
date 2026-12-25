@@ -96,7 +96,7 @@ paths:
 - **The inbox imports run beside no pairer's or settle task's send.** Only a unit that starts with the run (shipments,
   carriers, AFP UNO) may send meanwhile, so a new sending unit must be placed before or after them.
 - **A manual run skips the preventive guards, never a rejected login.** It skips the minimum gaps, the daily-slot
-  clearance, but keeps a rejected clave, a confirmation step or Lider's wait for a person. It passes
+  clearance and Lider's Turnstile latch, but keeps a rejected clave, a confirmation step or Lider's wait for a person. It passes
   `--min-interval=0`, never `--force`, which also downloads documents again.
 - **A manual run is marked in the job payload (`manual: true`), never read from the reason text.**
 - **A unit run is its own run kind (`unit`)**, so queries by a poll's kind do not count it: it answers no slot. The

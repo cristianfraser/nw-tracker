@@ -137,7 +137,8 @@ supervised trial; `ingest/src/runner/runGates.ts`).
 - Racional asks for this device's passkey: a supervised `npm run fetch:racional -- --capture
   --force` (PARSERS.md «Racional»).
 - Lider BCI: `npm run fetch:lider-bci -w nw-tracker-ingest -- --hand-check` at the screen: pass the site's
-  bot check in the window, and the app signs in and keeps the session.
+  bot check in the window, and the app signs in and keeps the session. (Not needed with `"solve_bot_check": true` in
+  `cfraser/lider-fetch.json`: the program then passes the check by itself.)
 - Santander, the AFP and AFC portals, MetLife and Buk sign in on the first run; watch the first
   daily poll.
 

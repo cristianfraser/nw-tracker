@@ -654,7 +654,7 @@ const STEPS: readonly Step[] = [
     id: "lider",
     name: "Lider BCI card",
     identifier: "rut",
-    about: ["Lider BCI card: its statement comes by mail. Signing in to the card's site adds the purchases", `not billed yet. ${RUT_ABOUT} That site blocks the password after three wrong tries.`, "It also asks to verify you are human, which the tracker never answers: someone must be there to sign in."],
+    about: ["Lider BCI card: its statement comes by mail. Signing in to the card's site adds the purchases", `not billed yet. ${RUT_ABOUT} That site blocks the password after three wrong tries.`, "It also asks to verify you are human, which the tracker leaves to you: someone must be there to sign in."],
     password: "Lider BCI card site password (clave)",
     firstSignIn: [
       "Once npm start is running, sign in to Lider BCI at this computer. Run this in another terminal:",

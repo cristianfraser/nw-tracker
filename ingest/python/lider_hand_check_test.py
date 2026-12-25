@@ -46,6 +46,9 @@ class FakeLocator:
     def __init__(self, site: "FakeSite", selector: str) -> None:
         self.site, self.selector, self.first = site, selector, self
 
+    def wait_for(self, state: str, timeout: float) -> None:
+        return None
+
     def count(self) -> int:
         return 1
 
@@ -72,7 +75,12 @@ class FakeSite:
     """The site and its page: private pages answer a signed-in browser and send any other to /login."""
 
     def __init__(self, signed_in: bool = False, person_passes_after: int | None = None,
-                 drops_after_dashboard: bool = False, check_on_private_pages: bool = False) -> None:
+                 drops_after_dashboard: bool = False, check_on_private_pages: bool = False,
+                 solver_passes: bool = True, shows: dict[int, str] | None = None, ends_at: int | None = None) -> None:
+        self.solver_passes = solver_passes
+        # What the movements page shows by itself, and when the site ends the session, in seconds on it.
+        self.shows, self.ends_at, self.seconds = shows or {}, ends_at, 0.0
+        self.body = "page text"
         self.signed_in = signed_in
         self.person_passes_after = person_passes_after
         self.drops_after_dashboard = drops_after_dashboard
@@ -112,6 +120,13 @@ class FakeSite:
 
     def wait_for_timeout(self, ms: float) -> None:
         self.waits += 1
+        if self.url == lf.MOVEMENTS_URL:
+            self.seconds += ms / 1000
+            for at, text in self.shows.items():
+                if self.seconds >= at:
+                    self.body = text
+            if self.ends_at is not None and self.seconds >= self.ends_at:
+                self.url = LOGIN
         if self.person_passes_after is not None and self.waits >= self.person_passes_after:
             self.token = "synthetic-token"
         self.deliver()
@@ -133,7 +148,10 @@ class FakeSite:
         return FakeLocator(self, text)
 
     def inner_text(self, selector: str, timeout: float | None = None) -> str:
-        return "page text"
+        return self.body
+
+    def content(self) -> str:
+        return f'<div role="dialog">{self.body}<script>x</script></div>'
 
     def screenshot(self, path: str, full_page: bool, timeout: float | None = None) -> None:
         Path(path).write_bytes(b"png")
@@ -156,6 +174,7 @@ class FetchTest(unittest.TestCase):
         for name, value in {
             "REPO": self.root, "CFRASER": self.cfraser, "CONFIG_PATH": self.cfraser / "config.json",
             "LATCH_PATH": self.cfraser / "rejected.json", "HAND_CHECK_LATCH_PATH": self.latch,
+            "TURNSTILE_LATCH_PATH": self.cfraser / "turnstile.json",
             "FEED_DIR": self.feed, "DIAGNOSTICS": self.cfraser / "diagnostics", "PROFILE_DIR": self.profile,
             "CAPTURES": self.cfraser / "captures", "keychain_password": self.keychain, "TRACE": lf.TRACE,
         }.items():
@@ -183,6 +202,8 @@ class FetchTest(unittest.TestCase):
                 site.go(url)
                 # The first page answers while it loads, before the action runs.
                 site.deliver()
+                if kwargs.get("solve_cloudflare") and site.solver_passes and "/login" in site.url:
+                    site.token = "synthetic-token"
                 page_action(site)
                 # The library loads the page again after a failure of its own.
                 page_action(site)
@@ -199,6 +220,10 @@ class FetchTest(unittest.TestCase):
             except SystemExit as e:
                 code = e.code if isinstance(e.code, int) else 1
         return code, out.getvalue()
+
+    def set_switch(self, value: Any) -> None:
+        config = {"rut": RUT, "keychain_service": "synthetic", "solve_bot_check": value}
+        (self.cfraser / "config.json").write_text(json.dumps(config))
 
     def staged(self) -> list[Path]:
         return list(self.feed.glob("*.json")) if self.feed.exists() else []
@@ -300,6 +325,74 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(json.loads(self.latch.read_text())["reason"], hc.NEVER_SIGNED_IN)
         self.assertFalse(self.profile.exists())
         self.assertEqual(self.sessions, [])
+
+
+    # the installation's switch
+    def test_with_the_switch_on_a_scheduled_run_signs_in_when_the_session_ended(self) -> None:
+        self.set_switch(True)
+        hc.write_latch(self.latch, hc.SESSION_ENDED)
+        site = FakeSite()
+        code, out = self.run_main(site, tty=False)
+        self.assertEqual(code, 0, out)
+        self.assertIs(self.sessions[0]["solve_cloudflare"], True)
+        self.assertIs(self.fetches[0]["solve_cloudflare"], True)
+        self.assertEqual(site.clicks.count(lf.SEL_SUBMIT), 1)
+        self.assertEqual(len(self.staged()), 1)
+        self.assertFalse(self.latch.exists())
+        self.assertNotIn(CLAVE, out)
+
+    def test_with_the_switch_on_a_failed_check_latches_for_20_hours_and_waits_for_nobody(self) -> None:
+        self.set_switch(True)
+        site = FakeSite(solver_passes=False)
+        code, out = self.run_main(site, tty=False)
+        self.assertEqual(code, lf.EXIT_TURNSTILE, out)
+        self.assertEqual(site.typed, {})
+        self.assertFalse(self.latch.exists())
+        code, _ = self.run_main(FakeSite(), tty=False)
+        self.assertEqual((code, len(self.sessions)), (lf.EXIT_TURNSTILE, 1))
+        code, out = self.run_main(FakeSite(), "--retry-turnstile", tty=False)
+        self.assertEqual((code, len(self.sessions)), (0, 2), out)
+        self.assertFalse(lf.TURNSTILE_LATCH_PATH.exists())
+
+    def test_with_the_switch_on_a_hand_check_still_leaves_the_check_to_the_person(self) -> None:
+        self.set_switch(True)
+        site = FakeSite(person_passes_after=20)
+        code, out = self.run_main(site, "--hand-check")
+        self.assertEqual(code, 0, out)
+        self.assertGreaterEqual(site.waits, 20)
+        self.assert_never_solves()
+
+    def test_the_switch_off_ignores_what_only_the_switch_on_uses(self) -> None:
+        self.set_switch(False)
+        lf.TURNSTILE_LATCH_PATH.write_text("{}")
+        site = FakeSite()
+        code, _ = self.run_main(site, "--retry-turnstile", tty=False)
+        self.assertEqual(code, lf.EXIT_HAND_CHECK)
+        self.assert_form_untouched(site)
+        self.assert_never_solves()
+
+    def test_any_other_value_of_the_switch_refuses_to_run(self) -> None:
+        for value in ("true", 1, None):
+            self.set_switch(value)
+            with self.assertRaisesRegex(SystemExit, "solve_bot_check"):
+                hc.solves_bot_check(json.loads((self.cfraser / "config.json").read_text()))
+            self.assertEqual(self.run_main(FakeSite(signed_in=True), tty=False)[0], 1)
+        self.assertEqual(self.sessions, [])
+
+    # a supervised capture
+    def test_a_supervised_capture_keeps_what_the_open_session_shows_until_it_ends(self) -> None:
+        modal = "Puedes mantener tu sesion activa eyJhbGciOiJI.eyJzdWIiOiJ0.c2lnbmF0"
+        site = FakeSite(person_passes_after=1, shows={600: modal}, ends_at=900)
+        code, out = self.run_main(site, "--hand-check", "--capture")
+        self.assertEqual(code, 0, out)
+        folder = next((self.cfraser / "captures").iterdir())
+        kept = "".join(p.read_text() for p in sorted(folder.glob("watch-*")) if p.suffix != ".png")
+        self.assertIn("mantener tu sesion activa", kept)
+        self.assertNotIn("eyJhbGciOiJI", kept)
+        watch = json.loads((folder / "result.json").read_text())["session_watch"]
+        self.assertAlmostEqual(watch["ended_after_seconds"], 892, delta=10)
+        self.assertEqual(len(watch["events"]), 2)
+        self.assertNotIn(modal, site.clicks)
 
 
 class SavedSessionTest(unittest.TestCase):

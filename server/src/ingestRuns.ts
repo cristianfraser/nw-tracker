@@ -77,7 +77,6 @@ export type IngestRunRow = {
   /** The hourly poll asked for a Lider BCI read (migration 327); null on the nightly, which always reads it. */
   lider_request: "poll" | null;
   lider_request_reason: string | null;
-  /** `turnstile`: only on runs from before a person answered the site's check. */
   lider_outcome: "ok" | "failed" | "turnstile" | "vetoed" | null;
   lider_note: string | null;
   lider_state_json: string | null;
@@ -415,7 +414,7 @@ export function completeIngestRun(id: number, completion: IngestRunCompletion): 
     storeReportedSourceSwitches(completion.source_switches, now);
     if (!completion.dry_run) {
       recordIngestRunMessage(ingestRunById(id)!);
-      settleBankLogins(completion, row.job_id);
+      settleBankLogins(id, completion, row.job_id);
       const poll = row.kind === "unit" ? row.poll : row.kind;
       if (completion.units && poll) resolveSwitchedOffIngestUnits(poll, completion.units);
     }

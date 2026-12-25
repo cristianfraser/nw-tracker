@@ -1,18 +1,22 @@
 """Lider BCI web session through Scrapling's browser.
 
-The sign-in page carries Cloudflare's bot check, and the program never answers it: a person does, in
-a run by hand (`--hand-check`, lider_hand_check.py), and that run then signs in with the stored
-clave. Every other run reads with the session the browser profile keeps and never touches the
-sign-in form.
+The sign-in page carries Cloudflare's bot check. A person answers it, in a run by hand
+(`--hand-check`, lider_hand_check.py), and that run then signs in with the stored clave. Every other
+run reads with the session the browser profile keeps and never touches the sign-in form.
 
-`--hand-check` goes with every mode; `--form-only` needs it:
+An installation may opt in to the program passing the check by itself: `"solve_bot_check": true` in
+cfraser/lider-fetch.json (off when absent). Its other runs then open the sign-in page with Scrapling's
+solver on and sign in whenever the session has ended.
+
+`--hand-check` goes with every mode and never solves; `--form-only` needs it or the switch:
   * feed (default): open the session, then the movements page, keep the bank's answers for the national and
     international «Por facturar» lists (`movfacturarpesos`, `movfacturardolares`), the credit-line
     balances (`consultasaldos`) and the card header (`consultadatoscabecera`), and stage them as
     ONE file cfraser/lider-card-feed/lider-card-movements-<UTC stamp>.json holding the raw bodies
     (decoding is `ingest/src/lider/cardFeed.ts`'s job). No national list → no file, exit 1.
   * --capture: the old full capture — screenshots and every JSON answer under
-    cfraser/lider-captures/<stamp>/.
+    cfraser/lider-captures/<stamp>/. With --hand-check it then watches the open session for up to 30 min
+    and keeps what the page shows by itself (`watch_session`).
   * --form-only: once the person passed the check, type RUT + clave, check the form; nothing is sent.
 
 Safety, since the bank blocks the clave after 3 failed logins:
@@ -29,13 +33,16 @@ Safety, since the bank blocks the clave after 3 failed logins:
     --force). Any other failure (generic site error, unknown text) is transient: diagnostics
     saved, no latch, non-zero exit, the page text logged so a human can add real wording;
   * a session that has ended, or a check the site shows, writes cfraser/.lider-hand-check-needed.json
-    and exits 3; later runs refuse, without opening the site, until a --hand-check run has signed in.
+    and exits 3; later runs refuse, without opening the site, until a --hand-check run has signed in;
+  * with the switch on instead, a check the solver did not pass writes cfraser/.lider-turnstile-failed.json
+    and exits 5; later runs refuse for 20 hours, unless --retry-turnstile (the daily run: one retry a day)
+    or --force. --retry-turnstile never overrides the rejected-login latch and does nothing with the switch off.
 Request bodies are never kept (the login request carries the clave); the password is never printed.
 Feed mode also writes the always-on trace cfraser/lider-traces/<stamp>/ (lider_trace.py; layout and
 retention as ingest/src/trace.ts): frame HTML per stage, the bank answers kept, network.jsonl.gz,
 console.jsonl.gz, summary.json and the FAILED mark. A trace write never fails the fetch.
 
-Run: ingest/python/.scrapling-venv/bin/python ingest/python/lider_bci_fetch.py [--capture|--form-only] [--hand-check] [--headless] [--force]
+Run: ingest/python/.scrapling-venv/bin/python ingest/python/lider_bci_fetch.py [--capture|--form-only] [--hand-check] [--headless] [--retry-turnstile] [--force]
 The last line printed is a machine-readable summary: `[lider] summary {json}`.
 """
 
@@ -53,16 +60,20 @@ from typing import Any
 from keychain_secret import keychain_password
 from lider_browser_cache import clear_http_cache
 from lider_hand_check import (
-    NEVER_SIGNED_IN, HandCheckNeeded, clear_latch, person_needed, prove_saved_session, wait_for_person, write_latch,
+    NEVER_SIGNED_IN, HandCheckNeeded, clear_latch, on_login, person_needed, prove_saved_session, solves_bot_check,
+    wait_for_person, watch_session, write_latch,
 )
 from lider_login_failure import classify_login_failure, login_answer_verdict
-from lider_trace import LiderTrace, balances_requests, bank_endpoints_seen, mask_tokens, page_reads
+from lider_trace import LiderTrace, balances_requests, bank_endpoints_seen, mask_tokens, page_reads, sanitize_html
 
 REPO = Path(__file__).resolve().parents[2]
 CFRASER = REPO / "cfraser"
 CONFIG_PATH = CFRASER / "lider-fetch.json"
 LATCH_PATH = CFRASER / ".lider-login-rejected.json"
 HAND_CHECK_LATCH_PATH = CFRASER / ".lider-hand-check-needed.json"
+TURNSTILE_LATCH_PATH = CFRASER / ".lider-turnstile-failed.json"
+TURNSTILE_RETRY_HOURS = 20
+TURNSTILE_WAIT_SECONDS = 60
 FEED_DIR = CFRASER / "lider-card-feed"
 DIAGNOSTICS = CFRASER / "scraper-diagnostics"
 # A person has to sign in (ingest/src/runner/atoms.ts `LIDER_HAND_CHECK_EXIT_CODE`).
@@ -70,6 +81,8 @@ EXIT_HAND_CHECK = 3
 # The login stalled with no refusal: the bank accepted it (or never answered) and the page never
 # left /login. Transient (ingest/src/runner/atoms.ts `LIDER_LOGIN_STALL_EXIT_CODE`).
 EXIT_LOGIN_STALL = 4
+# The solver did not pass the check, or its latch refused the run (`LIDER_TURNSTILE_EXIT_CODE` there).
+EXIT_TURNSTILE = 5
 PROFILE_DIR = CFRASER / ".lider-browser-profile"
 CAPTURES = CFRASER / "lider-captures"
 
@@ -151,13 +164,30 @@ def refuse_without_session(result: dict[str, Any]) -> None:
         stop_for_hand_check(result, NEVER_SIGNED_IN)
 
 
-def open_browser(headless: bool) -> Any:
-    """The browser on the kept profile. Scrapling can answer Cloudflare's check itself: that stays off."""
+def check_turnstile_latch(ignore: bool) -> None:
+    """With the switch on: no new try within 20 hours of a check the solver did not pass."""
+    if not TURNSTILE_LATCH_PATH.exists() or ignore:
+        return
+    failed_at = json.loads(TURNSTILE_LATCH_PATH.read_text())["failed_at"]
+    age_h = (datetime.now(timezone.utc) - datetime.fromisoformat(failed_at)).total_seconds() / 3600
+    if age_h >= TURNSTILE_RETRY_HOURS:
+        log(f"Turnstile failure of {failed_at} is {age_h:.1f} h old; trying again.")
+        return
+    summary({"failed_at": failed_at}, ok=False, reason="turnstile_latched")
+    sys.exit(EXIT_TURNSTILE)
+
+
+def open_browser(headless: bool, solve: bool) -> Any:
+    """The browser on the kept profile. `solve`: Scrapling passes Cloudflare's check by itself."""
     # Imported here: the library lives in this script's own environment, not in the tests'.
     from scrapling.fetchers import StealthySession
 
-    return StealthySession(headless=headless, solve_cloudflare=False, timeout=PAGE_TIMEOUT_MS,
+    return StealthySession(headless=headless, solve_cloudflare=solve, timeout=PAGE_TIMEOUT_MS,
                            user_data_dir=str(PROFILE_DIR))
+
+
+class TurnstileFailed(RuntimeError):
+    """The solver was on and the page never got the check's token."""
 
 
 class LoginStalled(RuntimeError):
@@ -193,11 +223,11 @@ def main() -> None:
     ap.add_argument("--hand-check", action="store_true",
                     help="sign in: a person passes the site's bot check in the window, the app does the rest")
     ap.add_argument("--headless", action="store_true")
-    ap.add_argument("--force", action="store_true", help="ignore the rejected-login latch (by hand only)")
+    ap.add_argument("--force", action="store_true", help="ignore the rejected-login and Turnstile latches (by hand only)")
+    ap.add_argument("--retry-turnstile", action="store_true",
+                    help="with solve_bot_check on: try again although the check failed in the last 20 hours")
     args = ap.parse_args()
     hand_check: bool = args.hand_check
-    if args.form_only and not hand_check:
-        ap.error("--form-only checks the sign-in form, which only --hand-check opens")
     if hand_check and args.headless:
         ap.error("--hand-check needs a window a person can see: leave --headless out")
     if hand_check and not sys.stdin.isatty():
@@ -207,12 +237,19 @@ def main() -> None:
 
     cfg = json.loads(CONFIG_PATH.read_text())
     rut, service = cfg["rut"], cfg["keychain_service"]
+    # A run by hand leaves the check to the person at the screen, whatever the switch says.
+    solve = solves_bot_check(cfg) and not hand_check
+    signs_in = hand_check or solve
+    if args.form_only and not signs_in:
+        ap.error("--form-only checks the sign-in form, which only --hand-check opens")
     if submit:
         check_latch(service, rut, args.force)
-    if not hand_check:
+        if solve:
+            check_turnstile_latch(args.force or args.retry_turnstile)
+    if not signs_in:
         refuse_without_session({"mode": "feed" if feed else "capture"})
-    # Only the run that signs in reads the clave.
-    password = keychain_password(service, rut) if hand_check else ""
+    # Only a run that signs in reads the clave.
+    password = keychain_password(service, rut) if signs_in else ""
 
     now = datetime.now(timezone.utc)
     stamp = now.strftime("%Y-%m-%dT%H-%M-%S")
@@ -228,6 +265,7 @@ def main() -> None:
         if TRACE.dir:
             result["trace"] = str(TRACE.dir.relative_to(REPO))
     result["hand_check"] = hand_check
+    result["solve_bot_check"] = solve
     action_ran = False
     failed_stages: set[str] = set()
 
@@ -316,6 +354,8 @@ def main() -> None:
         return any(statuses.get(ep) in (401, 403) for ep in (EP_NATIONAL, EP_BALANCES))
 
     def stop_if_person_needed(page: Any) -> None:
+        if solve:
+            return  # The next run signs in by itself.
         reason = person_needed(page, refused())
         if reason:
             raise HandCheckNeeded(reason)
@@ -332,6 +372,8 @@ def main() -> None:
             result["error"] = f"{type(e).__name__}: {e}"
             if isinstance(e, HandCheckNeeded):
                 result["hand_check_needed"] = e.reason
+            if isinstance(e, TurnstileFailed):
+                result["turnstile_failed"] = True
             if isinstance(e, LoginStalled):
                 result["login_stalled"] = True
             try:
@@ -400,7 +442,7 @@ def main() -> None:
         )
 
     def sign_in(page: Any) -> None:
-        """A person passes the check, then the stored clave is typed and sent once."""
+        """Once the check is passed, the stored clave is typed and sent once."""
         rut_in = page.locator(SEL_RUT).first
         pass_in = page.locator(SEL_PASS).first
 
@@ -411,7 +453,18 @@ def main() -> None:
         def form_ready() -> bool:
             return rut_in.is_visible() and bool(token())
 
-        if not wait_for_person(page, form_ready, log):
+        def solved() -> bool:
+            """The solver ran before this: wait for its token. False: the saved session is still open."""
+            if not on_login(page):
+                return False
+            rut_in.wait_for(state="visible", timeout=30_000)
+            if not wait_for(page, token, TURNSTILE_WAIT_SECONDS):
+                shot(page, "turnstile-not-passed", always=True)
+                stage_end(page, "login", False)
+                raise TurnstileFailed("Turnstile never issued a token")
+            return True
+
+        if not (solved() if solve else wait_for_person(page, form_ready, log)):
             log("no sign-in needed: the page is past /login")
             return
         log("the check was passed — filling in the sign-in form")
@@ -450,7 +503,7 @@ def main() -> None:
 
     def listen(page: Any) -> None:
         """Before the page loads: a saved session's dashboard answers while it does."""
-        TRACE.step = "login" if hand_check else "session"
+        TRACE.step = "login" if signs_in else "session"
         page.on("request", observe(on_request))
         page.on("requestfailed", observe(on_request_failed))
         page.on("response", on_response)
@@ -460,7 +513,7 @@ def main() -> None:
 
     def run(page: Any) -> None:
         result["landed_url"] = page.url
-        if hand_check:
+        if signs_in:
             sign_in(page)
             if not submit:
                 return
@@ -488,8 +541,16 @@ def main() -> None:
             (out_dir / "movements-page.txt").write_text(page.inner_text("body"))
             result["movements_url"] = page.url
             stop_if_person_needed(page)
+            if hand_check:
+                result["session_watch"] = watch_session(page, lambda label, new: keep_watched(page, label, new), log)
             return
         read_feed(page)
+
+    def keep_watched(page: Any, label: str, new_lines: list[str]) -> None:
+        """What the page showed by itself: the new text, its HTML (the buttons are there) and a screenshot."""
+        (out_dir / f"{label}.txt").write_text(mask_tokens("\n".join(new_lines)))
+        (out_dir / f"{label}.html").write_text(sanitize_html(page.content()))
+        shot(page, label)
 
     def wait_for(page: Any, pred: Any, seconds: float) -> Any:
         for _ in range(int(seconds * 2)):
@@ -580,10 +641,11 @@ def main() -> None:
     removed = clear_http_cache(PROFILE_DIR)
     if removed:
         log(f"browser HTTP cache cleared ({', '.join(removed)})")
-    with open_browser(args.headless) as session:
+    with open_browser(args.headless, solve) as session:
         try:
-            # A saved session shows itself on a private page; the sign-in form is opened by hand only.
-            session.fetch(LOGIN_URL if hand_check else DASHBOARD_URL, page_setup=listen, page_action=action)
+            # A saved session shows itself on a private page; only a run that may sign in opens the form.
+            session.fetch(LOGIN_URL if signs_in else DASHBOARD_URL, page_setup=listen, page_action=action,
+                          solve_cloudflare=solve)
         except Exception as e:
             # The trace's network log is then still a readable plain file; close it with the reason.
             summary(result, ok=False, reason=f"{type(e).__name__}: {e}")
@@ -595,6 +657,14 @@ def main() -> None:
 
     if result.get("logged_in"):
         clear_latch(HAND_CHECK_LATCH_PATH, log)
+        TURNSTILE_LATCH_PATH.unlink(missing_ok=True)
+    if result.get("turnstile_failed"):
+        TURNSTILE_LATCH_PATH.write_text(json.dumps({
+            "failed_at": datetime.now(timezone.utc).isoformat(),
+            "reason": result["error"],
+        }, ensure_ascii=False, indent=2))
+        summary(result, ok=False, reason="turnstile_failed")
+        sys.exit(EXIT_TURNSTILE)
     if result.get("hand_check_needed"):
         stop_for_hand_check(result, result["hand_check_needed"])
     if result.get("login_stalled"):

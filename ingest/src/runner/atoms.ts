@@ -12,6 +12,8 @@ import type { AtomResource, IngestCommand, StepOutcome, StepRunner } from "./ste
 
 /** `fetch:lider-bci`'s exit status when a person has to sign in (`EXIT_HAND_CHECK`, lider_bci_fetch.py). */
 export const LIDER_HAND_CHECK_EXIT_CODE = 3;
+/** Its exit status when the program itself did not pass the check, or that latch refused the read (`EXIT_TURNSTILE`). */
+export const LIDER_TURNSTILE_EXIT_CODE = 5;
 /** The Lider login stalled on /login with nothing refusing the clave (`EXIT_LOGIN_STALL`, lider_bci_fetch.py). */
 export const LIDER_LOGIN_STALL_EXIT_CODE = 4;
 
@@ -195,7 +197,7 @@ export const ATOMS = {
     run: form(DAILY, "Santander USD movements"),
     dry: form(DAILY, dryLabel("Santander USD movements"), "--dry-run"),
   }),
-  // A person has to sign in (`bank-login:lider` says so), or the login stalled on /login with nothing
+  // A person has to sign in (`bank-login:lider` says so), the program failed the check itself, or the login stalled on /login with nothing
   // refusing the clave: the fetcher (Python) says so by its exit status.
   liderSession: defineAtom({
     id: "lider-session",
@@ -206,12 +208,14 @@ export const ATOMS = {
     provides: ["lider-listing"],
     exitClasses: {
       [LIDER_HAND_CHECK_EXIT_CODE]: { class: "needs_owner", kind: "login_challenge" },
+      [LIDER_TURNSTILE_EXIT_CODE]: { class: "transient", kind: "challenge_token" },
       [LIDER_LOGIN_STALL_EXIT_CODE]: { class: "transient", kind: "timeout" },
     },
     latchedExitCode: LIDER_HAND_CHECK_EXIT_CODE,
   }, {
     hourly: form(HOURLY, "fetch Lider BCI (hourly)"),
-    daily: form(DAILY, "fetch Lider BCI"),
+    // Where the program passes the check, the daily poll retries past a failed one; elsewhere the flag does nothing.
+    daily: form(DAILY, "fetch Lider BCI", "--retry-turnstile"),
   }),
   liderMovements: defineAtom({ id: "lider-movements", script: "import:lider-movements", source: "lider", resource: "server", needs: ["lider-listing"], provides: ["card-lines"] }, {
     hourly: form(HOURLY, "Lider BCI movements (hourly)"),

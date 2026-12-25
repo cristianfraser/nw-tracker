@@ -210,7 +210,7 @@ describe("a step's keyed notices", () => {
 describe("a step's failure class from its exit status", () => {
   it("states Lider BCI's wait for a person as a latched login and its login stall as a timeout", () => {
     const command = atomCommand(ATOMS.liderSession, "hourly");
-    expect(command.exitClasses).toEqual({ 3: { class: "needs_owner", kind: "login_challenge" }, 4: { class: "transient", kind: "timeout" } });
+    expect(command.exitClasses).toEqual({ 3: { class: "needs_owner", kind: "login_challenge" }, 4: { class: "transient", kind: "timeout" }, 5: { class: "transient", kind: "challenge_token" } });
     expect(command.latchedExitCode).toBe(3);
   });
 

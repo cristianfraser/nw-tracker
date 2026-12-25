@@ -531,6 +531,59 @@
       "activity": false
     }
   },
+  "lider turnstile": {
+    "calls": [
+      "fetch:santander --balance-poll",
+      "fetch:lider-bci",
+      "import:lider-movements",
+      "server-task cc_bank_cupo_check",
+      "server-task transfer_notices_settle",
+      "server-task incoming_wires_settle",
+      "server-task term_deposits_settle",
+      "track:shipments",
+      "fetch:metlife --read",
+      "import:fintual-wallet --apply",
+      "fetch:santander-promos"
+    ],
+    "notes": [
+      "balance-poll — the hour's poll",
+      "Lider BCI — the hour's read",
+      "=== inbox pipeline (skipped — nothing new staged)",
+      "=== Follow utility bills (skipped — no bank lines landed this hour)",
+      "MetLife read: the 11th",
+      "Santander promotions — the day's read"
+    ],
+    "labels": [
+      "santander: Santander balance poll",
+      "lider-fetch: fetch Lider BCI (hourly) (failed)",
+      "lider-import: Lider BCI movements (hourly)",
+      "imports: CC bank cupo check (Lider BCI)",
+      "transfers: Pair transfer notices",
+      "transfers: Book incoming wires",
+      "transfers: Mark term deposits",
+      "shipments: Track shipments",
+      "metlife-read: MetLife read (quote)",
+      "fintual-wallet: Fintual wallet interest (apply)",
+      "santander-promos: Santander promotions"
+    ],
+    "units": {
+      "imports": "ran; skipped inbox pipeline",
+      "utility-bills": "ran; skipped Follow utility bills"
+    },
+    "result": {
+      "santander": {
+        "mode": "balance-poll",
+        "outcome": "ok",
+        "note": "the server never answered"
+      },
+      "lider": {
+        "mode": "poll",
+        "outcome": "turnstile",
+        "note": "Cloudflare Turnstile did not pass"
+      },
+      "activity": false
+    }
+  },
   "lider wrote rows": {
     "calls": [
       "fetch:lider-bci",
@@ -667,7 +720,7 @@
       "import:checking-usd-movements --wait-for-account",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
-      "fetch:lider-bci",
+      "fetch:lider-bci --retry-turnstile",
       "import:lider-movements",
       "server-task contribuciones_bills",
       "import:cfraser-inbox",

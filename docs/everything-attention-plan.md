@@ -203,7 +203,8 @@ These are all server-side, read from the job and run rows:
   (`santander_state.login_latched`, `lider_state.latched`):
   - A **rejected credential** or a **challenge latch** raises at once: only a person clears it.
   - Lider's `hand_check` latch (the session ended, or the site shows its bot check) raises at once
-    too: only a person signs in there. The state's optional `login_latch`
+    too: only a person signs in there. With `solve_bot_check` on it is a Turnstile latch instead, which
+    clears itself after 20 h and raises only when a second one follows with no clean read between. The state's optional `login_latch`
     (`credentials` or `challenge`) is an addition of the build, for the body.
   - **End rule:** a report whose state shows the latch cleared.
   - The hourly veto stays a skip on its unit, so the run is not failed.
@@ -534,7 +535,7 @@ each with a closed list of kinds; `failure: "latched"` is unchanged beside it.
 | Class | Kind | Raised by |
 |---|---|---|
 | `transient` | `timeout` | a Playwright `TimeoutError` (by its `name`, through the `cause` chain) |
-| `transient` | `challenge_token` | nothing since Lider BCI's bot check waits for a person; on runs on file |
+| `transient` | `challenge_token` | Lider BCI's exit 5 (the Turnstile box gave no token, with `solve_bot_check` on), an atom's `exitClasses` |
 | `transient` | `min_gap` | the run guard's 30-minute refusal (`runGuard.ts`) |
 | `transient` | `form_input` | a sign-in form that did not hold what was typed (Santander's RUT, clave and password checks, Racional's e-mail and password) |
 | `needs_owner` | `passkey` | Racional asking for this device's passkey |
