@@ -17,8 +17,8 @@ function unitRank(code: string): number {
 
 /**
  * The display controls at the top of the sidebar's scroll area, scrolled out of sight until the
- * sidebar is scrolled back to its top (`AppSidebar`): the display currency — the core
- * currencies the server loads (`/api/currencies`), as a chip (`CurrencyPicker`) — and the
+ * sidebar is scrolled back to its top (`AppSidebar`): the display currency — the ones the
+ * server holds rates of (`/api/currencies`), as a chip (`CurrencyPicker`) — and the
  * off-hours prices moon. On a phone they come with the sidebar, in the nav drawer. (Período/Rango
  * live on each chart/table — per-surface controls, `surfaceDisplayPrefs.ts`; the number format and
  * chart style are in the settings panel, `/panel/settings`.)
@@ -27,9 +27,9 @@ export function SidebarDisplayControls() {
   const { t } = useTranslation();
   const { displayUnit, setDisplayUnit } = useDisplayPreferences();
   const { data: currencies } = useCurrencies();
-  // Pesos and dollars first, as the toggle always listed them; any other core currency after.
+  // Pesos and dollars first, as the toggle always listed them; any other currency after.
   const loaded = currencies?.currencies
-    .filter((c) => c.tier === "core")
+    .filter((c) => c.display_unit)
     .map((c) => c.code)
     .sort((a, b) => unitRank(a) - unitRank(b) || a.localeCompare(b));
   const codes = loaded && loaded.length > 0 ? loaded : [...FALLBACK_UNITS];

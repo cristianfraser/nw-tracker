@@ -126,8 +126,10 @@ found with `grep -rn` in `.claude/rules/`.
 
 **Display units** (`displayUnits.ts`)
 
-- **Any core currency is a display unit.** A payload is built in the one unit the request names (`?unit=`): no `*_usd`
-  twins, no fixed `Record` of units, no branch on a unit outside `rates.ts` and `valueConvert.ts`.
+- **Any core currency is a display unit once its rates are on file** (`displayUnitCodes`): what offers, warms or loops
+  over units reads that list, and what validates a movement's currency reads `coreCurrencyCodes`. A payload is built in
+  the one unit the request names (`?unit=`): no `*_usd` twins, no fixed `Record` of units, no branch on a unit outside
+  `rates.ts` and `valueConvert.ts`.
 - Some figures stay in their own currency whatever the unit: a card's billing frame, the tax returns, groceries, bid and
   ask gaps, each rate on the rates page.
 - «Zero» is the unit's smallest coin (`zeroCloseEps`), not a fixed number.

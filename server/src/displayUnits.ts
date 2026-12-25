@@ -3,6 +3,10 @@
  * `uf` where a surface accepts it. The one place a route reads `?unit=`; anything else is a 400,
  * never a silent fallback.
  *
+ * A unit is offered, warmed and served only once the install holds its rates ({@link displayUnitCodes}):
+ * a new one has none before its first sync, and the euro's come only with a Banco Central account. A
+ * request for one without is a 409 ({@link DisplayUnitWithoutRatesError}).
+ *
  * A surface whose builders only know CLP and USD (or CLP, USD and UF) names what it supports, and
  * a request for any other unit is refused with an error naming the surface
  * ({@link DisplayUnitNotSupportedError}) — never served in pesos.
@@ -10,6 +14,8 @@
 import { db } from "./db.js";
 import type { CurrenciesResponse, CurrencyDto } from "nw-tracker-contracts/dto";
 import { dbStateMemo } from "./dbStateMemo.js";
+import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
+import { hasStoredRates } from "./rates.js";
 import { fromMinor, isWholeCoin, roundToMinor, toMinor } from "nw-tracker-contracts/formats/money";
 
 const selCore = db.prepare(`SELECT code FROM currencies WHERE tier = 'core' ORDER BY code`);
@@ -19,6 +25,11 @@ export function coreCurrencyCodes(): readonly string[] {
   return dbStateMemo("currencies|core", "all", () => (selCore.all() as { code: string }[]).map((r) => r.code));
 }
 
+/** The core currencies a figure can be shown in now: those the install holds the rates of. */
+export function displayUnitCodes(): readonly string[] {
+  return coreCurrencyCodes().filter((code) => hasStoredRates(HOME_CURRENCY, code));
+}
+
 const selCurrencies = db.prepare(
   `SELECT code, symbol, minor_digits, COALESCE(display_digits, minor_digits) AS display_digits, symbol_after, tier
    FROM currencies ORDER BY CASE tier WHEN 'core' THEN 0 ELSE 1 END, code`
@@ -26,13 +37,23 @@ const selCurrencies = db.prepare(
 
 /** `GET /api/currencies`: every loaded currency (core first), for the client's unit picker and formats. */
 export function currenciesPayload(): CurrenciesResponse {
-  const rows = selCurrencies.all() as (Omit<CurrencyDto, "symbol_after"> & { symbol_after: number })[];
-  return { currencies: rows.map((r) => ({ ...r, symbol_after: r.symbol_after === 1 })) };
+  const rows = selCurrencies.all() as (Omit<CurrencyDto, "symbol_after" | "display_unit"> & { symbol_after: number })[];
+  const units = displayUnitCodes();
+  return { currencies: rows.map((r) => ({ ...r, symbol_after: r.symbol_after === 1, display_unit: units.includes(r.code) })) };
 }
 
 /** A display-unit problem in a request: the route answers it with its `status`, never a 500. */
 export class DisplayUnitRequestError extends Error {
-  readonly status = 400;
+  readonly status: 400 | 409 = 400;
+}
+
+/** The unit is known and the install holds none of its rates: a state of the install, not a bad request. */
+export class DisplayUnitWithoutRatesError extends DisplayUnitRequestError {
+  override readonly status = 409;
+  readonly code = "unit_without_rates";
+  constructor(readonly unit: string) {
+    super(`No rates on file for display unit ${unit}`);
+  }
 }
 
 /** A surface asked for a unit its builders do not support yet. */
@@ -62,7 +83,7 @@ export function parseDisplayUnit(raw: unknown, fallback: string, opts?: { allowU
 
 /**
  * A request's display unit: `?unit=<code>`, else CLP. With `supported`, a unit outside it throws
- * {@link DisplayUnitNotSupportedError}.
+ * {@link DisplayUnitNotSupportedError}; one the install holds no rates of, {@link DisplayUnitWithoutRatesError}.
  */
 export function requestDisplayUnit(
   query: Record<string, unknown>,
@@ -72,6 +93,7 @@ export function requestDisplayUnit(
   if (opts.supported && !opts.supported.includes(unit)) {
     throw new DisplayUnitNotSupportedError(unit, opts.surface, opts.supported);
   }
+  if (!hasStoredRates(HOME_CURRENCY, unit)) throw new DisplayUnitWithoutRatesError(unit);
   return unit;
 }
 
@@ -168,9 +190,9 @@ export function currencySmallestCoin(code: string): number {
   return 10 ** -currencyMinorDigits(code);
 }
 
-/** The units the warmers build caches for: every core currency. */
+/** The units the warmers build caches for: every one offered. */
 export function warmedDisplayUnits(): readonly string[] {
-  return coreCurrencyCodes();
+  return displayUnitCodes();
 }
 
 /** The ledger's home currency (pesos) and its test: one definition, shared with the client. */

@@ -16,7 +16,7 @@ import type { PropertyCreateResponse } from "nw-tracker-contracts/dto";
 import type { PropertyCreateBody } from "nw-tracker-contracts/requests/mortgage";
 import { loanAccountImportKey, propertyAccountImportKey } from "./accountIdentityKeys.js";
 import { db } from "./db.js";
-import { coreCurrencyCodes, isLoadedCurrency } from "./displayUnits.js";
+import { coreCurrencyCodes, displayUnitCodes, isLoadedCurrency } from "./displayUnits.js";
 import {
   deptoPaymentHumanNote,
   insertLoanPaymentRow,
@@ -73,7 +73,7 @@ export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateRe
   if (loan != null && paymentCurrency != null) requireLoanCoins({ equity_paid_pay: loan.equity_paid_pay }, paymentCurrency);
   // The opening row is a flow of that day, and every page converts it into the unit asked for.
   const flowCurrency = paymentCurrency ?? HOME_CURRENCY;
-  const noRate = coreCurrencyCodes().filter((unit) => convertFlowOrNull(1, flowCurrency, unit, body.opened_on) == null);
+  const noRate = displayUnitCodes().filter((unit) => convertFlowOrNull(1, flowCurrency, unit, body.opened_on) == null);
   if (noRate.length > 0) {
     throw new InputError(`no ${noRate.join(", ")} rate is on file on or before ${body.opened_on}: start from a later day`);
   }
