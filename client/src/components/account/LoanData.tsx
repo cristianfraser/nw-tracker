@@ -21,8 +21,15 @@ const TYPED_FIELDS = [
   { field: "loan.first_cuota_on", key: "first_cuota_on", kind: "day" },
   { field: "loan.term_cuotas", key: "term_cuotas", kind: "number" },
   { field: "loan.annual_rate", key: "annual_rate", kind: "percent" },
+  { field: "loan.life_insurance_factor", key: "life_insurance_factor", kind: "percent" },
 ] as const satisfies readonly { field: string; key: keyof LoanFieldsBody; kind: string }[];
 type TypedField = (typeof TYPED_FIELDS)[number];
+
+/** The label of a field typed as a percentage. */
+const PERCENT_LABELS = {
+  "loan.annual_rate": "accountDetail.depto.loanData.ratePercent",
+  "loan.life_insurance_factor": "accountDetail.depto.loanData.lifeInsurancePercent",
+} as const;
 
 /** A rate is stored as a fraction and typed as a percentage; rounded, so 0.07 reads 7. */
 const percentOf = (fraction: number) => Math.round(fraction * 1e10) / 1e8;
@@ -42,7 +49,8 @@ export function LoanData({ accountId, payCurrency }: { accountId: number; payCur
 
   if (error) return <p className="error">{t("accountDetail.depto.loanData.loadFailed", { error: error.message })}</p>;
   if (!entry) return null;
-  const optional = entry.fields.filter((f) => !f.required && f.status === "missing").map((f) => f.field);
+  const optional = entry.fields.filter((f) => !f.required && f.status === "missing" && f.needed_for.length === 0).map((f) => f.field);
+  const needed = entry.fields.filter((f) => f.needed_for.length > 0);
   return (
     <div className={styles.stack}>
       {entry.stop ? <StopText stop={entry.stop} /> : null}
@@ -51,8 +59,16 @@ export function LoanData({ accountId, payCurrency }: { accountId: number; payCur
       ) : entry.stop ? null : (
         <p>{t("accountDetail.depto.loanData.complete")}</p>
       )}
+      {needed.map((f) => (
+        <p key={f.field}>
+          {t("accountDetail.depto.loanData.neededFor", {
+            field: mortgageFieldNames(t, [f.field]),
+            figures: f.needed_for.map((g) => t(`accountDetail.depto.loanData.figure.${g}`)).join(", "),
+          })}
+        </p>
+      ))}
       <TypedPrepayments accountId={accountId} entry={entry} onDone={done} />
-      <details open={entry.stop?.kind === "grace"}>
+      <details open={entry.stop?.kind === "grace" || needed.length > 0}>
         <summary>{t("accountDetail.depto.loanData.editTitle")}</summary>
         {optional.length > 0 ? (
           <p className="muted">{t("accountDetail.depto.loanData.missingOptional", { fields: mortgageFieldNames(t, optional) })}</p>
@@ -142,7 +158,7 @@ function LoanFieldsForm({ accountId, entry, onDone }: { accountId: number; entry
     onSuccess: onDone,
   });
   const labelOf = (f: TypedField): string => {
-    if (f.kind === "percent") return t("accountDetail.depto.loanData.ratePercent");
+    if (f.kind === "percent") return t(PERCENT_LABELS[f.field]);
     const name = t(`mortgageFields.${f.field}`);
     return f.field === "loan.balance_after_grace" && entry.loan_currency ? `${name} (${entry.loan_currency.toUpperCase()})` : name;
   };

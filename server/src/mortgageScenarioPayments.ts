@@ -4,31 +4,13 @@ import {
   type DeptoMortgageSheetRow,
   type DeptoPaymentScenarioCell,
   type DeptoPaymentScenarioRow,
-  type DeptoPaymentScenarioTerm,
   isDeptoMortgagePaymentCuota,
 } from "./deptoDividendosLedger.js";
+import type { LoanTerms } from "./loanTerms.js";
 import { loanToPaymentRate, roundToPaymentCoin } from "./deptoDividendosLedger.js";
-
-/** Model annual rate (4,95%) — monthly = /12/100. */
-const DEFAULT_ANNUAL_RATE = 0.0495;
 
 /** Mortgage installments are scheduled on this day of each month (display + UF día lookup). */
 export const MORTGAGE_PAYMENT_DAY_OF_MONTH = 11;
-
-type AmortizationTerm = Exclude<DeptoPaymentScenarioTerm, "max">;
-
-const TERM_PLAZO_MESES: Record<AmortizationTerm, number> = {
-  30: 360,
-  25: 300,
-  20: 240,
-  15: 180,
-  12: 144,
-  10: 120,
-  5: 60,
-};
-
-/** The minimum payment's term in cuotas: the longest scenario (the minimum is its annuity). */
-export const MORTGAGE_MINIMUM_TERM_CUOTAS = TERM_PLAZO_MESES[30];
 
 function roundUf5(v: number): number {
   return Math.round(v * 1e5) / 1e5;
@@ -110,55 +92,54 @@ function balanceUfForNextPayment(row: DeptoMortgageSheetRow): number | null {
   return roundUf5(after);
 }
 
-/** French amortization P+I+seguros (UF) — matches Numbers `K36*r/(1-(1+r)^-n)+AY`. */
+/** French amortization P+I+seguros (UF) at the yearly rate ÷ 12 — matches Numbers `K36*r/(1-(1+r)^-n)+AY`. */
 export function computeMortgageScenarioPaymentUf(
   balanceUfBefore: number,
   plazoMesesTotal: number,
   paymentNum: number,
   insuranceUf: number,
-  annualRate: number = DEFAULT_ANNUAL_RATE
+  annualRate: number
 ): number | null {
   if (!Number.isFinite(balanceUfBefore) || balanceUfBefore <= 0) return null;
   if (plazoMesesTotal < paymentNum) return null;
   const remaining = plazoMesesTotal - paymentNum + 3;
   if (remaining <= 0) return null;
   const r = annualRate / 12;
+  if (r === 0) return roundUf5(balanceUfBefore / remaining + insuranceUf);
   const denom = 1 - Math.pow(1 + r, -remaining);
   if (denom <= 1e-12) return null;
   return roundUf5((balanceUfBefore * r) / denom + insuranceUf);
 }
 
-function scenarioCellAtScheduleUf(
-  term: DeptoPaymentScenarioTerm,
+function scheduledPayment(
   paymentUf: number | null,
   scheduleYmd: string,
   currencies: { loan_currency: string; payment_currency: string }
-): DeptoPaymentScenarioCell {
+): Pick<DeptoPaymentScenarioCell, "payment_uf" | "payment_clp"> {
   const ufClpDay = loanToPaymentRate(currencies.loan_currency, currencies.payment_currency, scheduleYmd);
   const paymentClp =
     paymentUf != null && ufClpDay != null && Number.isFinite(ufClpDay)
       ? roundToPaymentCoin(paymentUf * ufClpDay, currencies.payment_currency)
       : null;
-  return { term, payment_uf: paymentUf, payment_clp: paymentClp };
+  return { payment_uf: paymentUf, payment_clp: paymentClp };
 }
 
 function scenarioCell(
-  term: AmortizationTerm,
+  plazo: number | null,
   sheetRow: DeptoMortgageSheetRow,
   monthsPaid: number,
   scheduleYmd: string,
-  opts: { isNext: boolean }
-): DeptoPaymentScenarioCell {
-  const plazo = TERM_PLAZO_MESES[term];
+  opts: { isNext: boolean; annualRate: number | null }
+): Pick<DeptoPaymentScenarioCell, "payment_uf" | "payment_clp"> {
   const paymentNum = paymentNumber(sheetRow.cuota, monthsPaid);
   let paymentUf: number | null = null;
-  if (plazo >= paymentNum) {
+  if (plazo != null && opts.annualRate != null && plazo >= paymentNum) {
     const bal = opts.isNext ? balanceUfForNextPayment(sheetRow) : balanceUfBeforePayment(sheetRow);
     if (bal != null) {
-      paymentUf = computeMortgageScenarioPaymentUf(bal, plazo, paymentNum, insuranceUfFromRow(sheetRow));
+      paymentUf = computeMortgageScenarioPaymentUf(bal, plazo, paymentNum, insuranceUfFromRow(sheetRow), opts.annualRate);
     }
   }
-  return scenarioCellAtScheduleUf(term, paymentUf, scheduleYmd, sheetRow);
+  return scheduledPayment(paymentUf, scheduleYmd, sheetRow);
 }
 
 /**
@@ -166,7 +147,7 @@ function scenarioCell(
  * next row carries the last paid cuota's máxima, assumed to hold until the end of the loan.
  */
 function maxScenarioCell(sheetRow: DeptoMortgageSheetRow, scheduleYmd: string): DeptoPaymentScenarioCell {
-  return scenarioCellAtScheduleUf("max", sheetRow.max_uf, scheduleYmd, sheetRow);
+  return { term: "max", ...scheduledPayment(sheetRow.max_uf, scheduleYmd, sheetRow) };
 }
 
 function buildScenarioRow(
@@ -174,14 +155,16 @@ function buildScenarioRow(
   cuotaLabel: string,
   sheetRow: DeptoMortgageSheetRow,
   monthsPaid: number,
-  opts: { isNext: boolean }
+  opts: { isNext: boolean; annualRate: number | null; termCuotas: number | null }
 ): DeptoPaymentScenarioRow {
   const scenarios: DeptoPaymentScenarioCell[] = [];
   for (const term of DEPTO_PAYMENT_SCENARIO_TERMS) {
-    scenarios.push(scenarioCell(term, sheetRow, monthsPaid, scheduleYmd, opts));
+    const plazo = term * 12;
+    if (opts.termCuotas != null && plazo >= opts.termCuotas) continue;
+    scenarios.push({ term, ...scenarioCell(plazo, sheetRow, monthsPaid, scheduleYmd, opts) });
   }
   scenarios.push(maxScenarioCell(sheetRow, scheduleYmd));
-  const minCell = scenarios.find((s) => s.term === 30)!;
+  const minCell = scenarioCell(opts.termCuotas, sheetRow, monthsPaid, scheduleYmd, opts);
   return {
     occurred_on: scheduleYmd,
     cuota: cuotaLabel,
@@ -189,7 +172,7 @@ function buildScenarioRow(
     payment_currency: sheetRow.payment_currency,
     min_payment_uf: minCell.payment_uf,
     min_payment_clp: minCell.payment_clp,
-    scenarios: scenarios.filter((s) => s.term !== 30),
+    scenarios,
     ...(opts.isNext ? { is_next_payment: true } : {}),
   };
 }
@@ -199,7 +182,8 @@ export type MortgageCuotaQuote = { cuota: number; min_uf: number; max_uf: number
 
 /**
  * Reference payment scenarios on the mortgage schedule (day 11 each month).
- * Term columns use the amortization formula; `max` is the bank's posted cuota máxima (sheet `max_uf`).
+ * The minimum is the annuity over the loan's own term at its own rate (`terms`); without either it is
+ * null, and without the rate so are the term columns. Those use the same formula; `max` is the bank's posted cuota máxima (sheet `max_uf`).
  * CLP = UF × uf_daily on schedule date.
  * Appends a projected next-payment row at the end (shown first in the UI), on the schedule day of
  * the cuota after the ledger's last one. When the lender has
@@ -208,8 +192,10 @@ export type MortgageCuotaQuote = { cuota: number; min_uf: number; max_uf: number
  */
 export function buildDeptoPaymentScenarioRows(
   ledger: readonly DeptoMortgageSheetRow[],
+  terms: Pick<LoanTerms, "annual_rate" | "term_cuotas">,
   quote: MortgageCuotaQuote | null = null
 ): DeptoPaymentScenarioRow[] {
+  const loan = { annualRate: terms.annual_rate, termCuotas: terms.term_cuotas };
   const firstSchedule = firstMortgageScheduleYmd(ledger);
   if (!firstSchedule) return [];
 
@@ -232,7 +218,7 @@ export function buildDeptoPaymentScenarioRows(
     const scheduleYmd = mortgageScheduleYmdForCuota(firstSchedule, firstCuotaNum, cuotaNum);
     if (!scheduleYmd) continue;
     monthsPaid += 1;
-    historical.push(buildScenarioRow(scheduleYmd, sheetRow.cuota, sheetRow, monthsPaid, { isNext: false }));
+    historical.push(buildScenarioRow(scheduleYmd, sheetRow.cuota, sheetRow, monthsPaid, { isNext: false, ...loan }));
   }
 
   const lastPaid = numericRows[numericRows.length - 1]!;
@@ -246,11 +232,11 @@ export function buildDeptoPaymentScenarioRows(
     String(nextCuotaNum),
     { ...lastPaid, cuota: String(nextCuotaNum) },
     monthsPaid + 1,
-    { isNext: true }
+    { isNext: true, ...loan }
   );
   if (quote != null && quote.cuota === nextCuotaNum) {
-    const min = scenarioCellAtScheduleUf(30, quote.min_uf, nextScheduleYmd, lastPaid);
-    const max = scenarioCellAtScheduleUf("max", quote.max_uf, nextScheduleYmd, lastPaid);
+    const min = scheduledPayment(quote.min_uf, nextScheduleYmd, lastPaid);
+    const max = { term: "max" as const, ...scheduledPayment(quote.max_uf, nextScheduleYmd, lastPaid) };
     return [
       ...historical,
       {

@@ -129,6 +129,8 @@ export const loanFieldsBodySchema = z.object({
   term_cuotas: z.number().int("term_cuotas must be a whole number").positive().nullish(),
   /** A fraction: 0.045 is 4.5%. */
   annual_rate: z.number().min(0).lt(1, "annual_rate is a fraction: 0.045 is 4.5%").nullish(),
+  /** A cuota's life insurance ÷ the balance before it, both in the payments' currency. */
+  life_insurance_factor: z.number().min(0).lt(1, "life_insurance_factor is a fraction: 0.00005 is 0.005%").nullish(),
 });
 export type LoanFieldsBody = z.input<typeof loanFieldsBodySchema>;
 

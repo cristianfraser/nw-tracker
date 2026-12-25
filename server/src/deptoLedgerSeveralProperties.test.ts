@@ -24,6 +24,9 @@ import {
   mortgagePaymentCreateSchemaForAccount,
   previewMortgagePayment,
 } from "./mortgagePaymentCreate.js";
+import { benchmarkLevelSeries, getBenchmark, listBenchmarks } from "./benchmarkLevels.js";
+import { setLoanFields } from "./mortgageCompleteness.js";
+import { computeMortgageScenarioPaymentUf } from "./mortgageScenarioPayments.js";
 import { buildUpcomingPayments } from "./upcomingPayments.js";
 import { DEPTO_HIPOTECA_CHART_ACCOUNT_ID, DEPTO_VALOR_CHART_ACCOUNT_ID } from "./valuationTimeseries.js";
 
@@ -135,6 +138,9 @@ describe("several properties, each with its own loan", () => {
       },
       { origin: "import" }
     );
+    // Two rates, two terms; only A's insurance factor is known.
+    setLoanFields(loans[0]!, { annual_rate: 0.03, term_cuotas: 240, life_insurance_factor: 0.00005 });
+    setLoanFields(loans[1]!, { annual_rate: 0.07, term_cuotas: 360 });
     createRealEstatePlace({ slug: placeSlugs[0]!, label: "Two place A", propertyAccountId: props[0]! });
     createRealEstatePlace({ slug: placeSlugs[1]!, label: "Two place B", propertyAccountId: props[1]! });
     clearAggregationCache();
@@ -187,6 +193,41 @@ describe("several properties, each with its own loan", () => {
     expect(first(loans[1]!)?.key).toBe(`mortgage|${loans[1]}|2`);
     expect(first(loans[0]!)?.route_path).toBe(`/account/${loans[0]}`);
     expect(first(loans[1]!)?.name).toBe("Two place B");
+  });
+
+  it("computes each loan by its own rate, term and insurance factor", () => {
+    if (skip) return;
+    const read = (id: number) => {
+      const rows = deptoLedgerForAccount(id);
+      const next = mortgageLedgerDto({ accountId: id, ledger: rows, rows, loanAccountId: id }).payment_scenarios!.at(-1)!;
+      return { rows, next, insurance: rows.at(-1)!.total_seguros_uf! };
+    };
+    const a = read(loans[0]!);
+    const b = read(loans[1]!);
+    expect(a.next.min_payment_loan).toBe(computeMortgageScenarioPaymentUf(2988.6, 240, 3, a.insurance, 0.03));
+    expect(b.next.min_payment_loan).toBe(computeMortgageScenarioPaymentUf(6000, 360, 2, b.insurance, 0.07));
+    expect(a.next.scenarios.map((s) => s.term)).toEqual([15, 12, 10, 5, "max"]);
+    // The interest its rate would charge on the balance before cuota 1 (the opening one).
+    expect(a.rows[1]!.interes_calculado_uf).toBeCloseTo(3950 * (1.03 ** (1 / 12) - 1), 4);
+    expect(b.rows[1]!.interes_calculado_uf).toBeCloseTo(7900 * (1.07 ** (1 / 12) - 1), 4);
+
+    const own = listBenchmarks().filter((x) => x.loan != null);
+    expect(own.map((x) => [x.slug, x.rate_pct, x.label_i18n_key, x.loan!.name])).toEqual([
+      [`mortgage:${loans[0]}`, 3, "benchmarks.mortgageOf", "Two A loan"],
+      [`mortgage:${loans[1]}`, 7, "benchmarks.mortgageOf", "Two B loan"],
+    ]);
+    const growth = (slug: string) => {
+      const s = benchmarkLevelSeries(getBenchmark(slug)!, "2099-01-01", new Date(), "clp");
+      return s.levelAt("1991-02-11")! / s.levelAt("1991-01-10")!;
+    };
+    expect(growth(`mortgage:${loans[0]}`)).toBeCloseTo(1.03 ** (32 / 365), 10);
+    expect(growth(`mortgage:${loans[1]}`)).toBeCloseTo(1.07 ** (32 / 365), 10);
+
+    const cuota = { occurred_on: "1991-04-11", pago_clp: 1_500_000, interes_clp: 300_000, incendio_clp: 40_000, min_uf: 11 };
+    expect(previewMortgagePayment(loans[0]!, cuota).desgravamen_default_pay).toBe(Math.round(2988.6 * UF * 0.00005));
+    expect(mortgagePaymentCreateSchemaForAccount(loans[1]!)).toMatchObject({ desgravamen_required: true });
+    expect(() => previewMortgagePayment(loans[1]!, cuota)).toThrow(/life insurance is needed/);
+    expect(previewMortgagePayment(loans[1]!, { ...cuota, desgravamen_clp: 5_000 }).desgravamen_default_pay).toBeNull();
   });
 
   it("carries both pairs' overlay lines, the first on the historical ids", () => {

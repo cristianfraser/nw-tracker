@@ -154,7 +154,7 @@ export function DeptoPaymentsList({
   const surface = "accountId" in scope ? `account.${scope.accountId}.prepayments` : `group.${scope.portfolioGroup}.prepayments`;
   const { benchmark, setBenchmark } = useSurfaceBenchmark(surface, payments.default_benchmark);
   const benchmarks = useBenchmarks();
-  const options = (benchmarks.data?.benchmarks ?? []).filter((o) => o.slug !== "mortgage");
+  const options = (benchmarks.data?.benchmarks ?? []).filter((o) => o.loan_account_id == null);
   const selected = options.some((o) => o.slug === benchmark) ? benchmark : payments.default_benchmark;
   // Never in the bundle: a stale benchmark series fails this column only. Requested in the display
   // unit and held across a switch: the column draws the block on screen in its own unit (the rest
@@ -220,18 +220,25 @@ export function DeptoPaymentsList({
               </b>
               <span className={styles.sub}>{next.date}</span>
             </span>
-            <Cell lines={[formatMoney({ value: next.min_loan, currency: loanCurrency }), formatMoney({ value: next.min_pay, currency: payCurrency })]} />
+            <Cell
+              lines={[
+                next.min_loan != null ? formatMoney({ value: next.min_loan, currency: loanCurrency }) : "—",
+                next.min_pay != null ? formatMoney({ value: next.min_pay, currency: payCurrency }) : "",
+              ]}
+            />
             <span className={styles.sbar}>
-              <span className={styles.ghost} style={{ width: w(next.min_share) }} />
+              <span className={styles.ghost} style={{ width: w(next.min_share ?? 0) }} />
               {next.max_share != null ? (
-                <span className={styles.ghostHi} style={{ width: w(next.max_share - next.min_share) }} />
+                <span className={styles.ghostHi} style={{ width: w(next.max_share - (next.min_share ?? 0)) }} />
               ) : null}
               {next.max_loan != null ? <em className="mono">{formatMoney({ value: next.max_loan, currency: loanCurrency })}</em> : null}
             </span>
             <span />
             <span />
             <span />
-            <span className={cn("mono", styles.r, styles.muted)}>{formatMoney({ value: next.min_loan, currency: loanCurrency })}</span>
+            <span className={cn("mono", styles.r, styles.muted)}>
+              {next.min_loan != null ? formatMoney({ value: next.min_loan, currency: loanCurrency }) : "—"}
+            </span>
             <span className={styles.r}>
               {onRegisterPayment ? (
                 <button type="button" className={styles.btn} onClick={onRegisterPayment}>

@@ -1,6 +1,6 @@
 import type { DisplayUnitCode } from "./core.js";
 import type { Money } from "./flows.js";
-import type { MortgageFacts, MortgageField } from "../mortgageFields.js";
+import type { MortgageFacts, MortgageField, MortgageFigure } from "../mortgageFields.js";
 
 /** One deposit event in the response's `unit` (at its own day's rate) and the running total. */
 export interface DepositInflowEventInUnit {
@@ -293,6 +293,8 @@ export interface MortgageFieldStatusDto {
   sources: string[];
   /** Of a payment's field: how many payments lack it. */
   missing_rows: number | null;
+  /** The figures the app does not compute while the field is missing; empty when it is on file. */
+  needed_for: MortgageFigure[];
 }
 
 /** What a waiting lender's documents state of the property, the loan and the down payment: a person starts the loan from it and gives the rest. */

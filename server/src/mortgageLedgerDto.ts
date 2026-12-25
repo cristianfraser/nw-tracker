@@ -27,6 +27,7 @@ import {
   type MortgageCardLine,
   type MortgagePaymentCardMatch,
 } from "./mortgagePaymentCardMatch.js";
+import { loanTerms } from "./loanTerms.js";
 import { buildDeptoPaymentScenarioRows } from "./mortgageScenarioPayments.js";
 
 export type {
@@ -174,6 +175,7 @@ export function mortgageLedgerDto(args: {
     rows: rows.map(mortgageLedgerRowDto),
     payment_scenarios: buildDeptoPaymentScenarioRows(
       ledger,
+      loanTerms(loanAccountId),
       loanAccountId != null ? nextCuotaQuoteForLoan(loanAccountId, ledger) : null
     ).map(paymentScenarioRowDto),
     card_matches: matches.payments.map(mortgagePaymentCardMatchDto),

@@ -1193,7 +1193,7 @@ export const api = {
       !isHomeCurrency(unit) ? `/api/wealth-percentile?unit=${encodeURIComponent(unit)}` : "/api/wealth-percentile"
     ),
   benchmarks: () =>
-    j<{ benchmarks: import("./types").BenchmarkOption[] }>("/api/benchmarks"),
+    j<{ benchmarks: import("./types").BenchmarkOption[]; default_benchmark: string | null }>("/api/benchmarks"),
   /** The mortgage payments list's prepaid-vs-invested block for a benchmark other than the bundle's default. */
   deptoPrepayments: (accountId: number, benchmark: string, unit: DisplayUnit) =>
     j<import("./types").DeptoPrepayBlockDto | null>(

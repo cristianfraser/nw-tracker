@@ -62,6 +62,7 @@ import {
   upsertPropertyAppraisalUf,
   type DeptoDividendosPaymentRow,
 } from "../deptoDividendosLedger.js";
+import { setLoanFields } from "../mortgageCompleteness.js";
 import { commitMortgagePayment } from "../mortgagePaymentCreate.js";
 import {
   afpAccountImportKey,
@@ -607,6 +608,13 @@ function writeMortgage(m: Ledger["mortgages"][number], ids: Map<Acct, number>): 
       );
       upsertPropertyAppraisalUf(propertyId, c.date, r4(valueUfAt(c.date)));
     }
+    // What the loan is computed by, as he would type it from the contract.
+    const first = m.cuotas.find((c) => c.n === 1);
+    setLoanFields(loanId, {
+      annual_rate: Math.round(h.monthlyRate * 12 * 1e6) / 1e6,
+      term_cuotas: h.termMonths,
+      ...(first ? { life_insurance_factor: Math.round((h.lender.desgravamenClp / (m.principalUf * first.ufDay)) * 1e8) / 1e8 } : {}),
+    });
   }
 }
 

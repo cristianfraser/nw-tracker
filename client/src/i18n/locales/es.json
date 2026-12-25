@@ -2047,6 +2047,13 @@
         "complete": "Están todos los datos que el crédito necesita.",
         "missing": "Falta: {{fields}}.",
         "missingOptional": "No están, y no son necesarios: {{fields}}.",
+        "neededFor": "Sin este dato ({{field}}) no se calcula: {{figures}}.",
+        "figure": {
+          "minimum_cuota": "la cuota mínima",
+          "projection": "la proyección del término",
+          "benchmark": "la comparación con la tasa del crédito",
+          "life_insurance": "el seguro de desgravamen de una cuota nueva"
+        },
         "stop": {
           "unexplained": "No están registradas todas las cuotas de la institución: entre {{from}} y {{to}} la deuda se movió {{amount}} más de lo que explican las cuotas y los prepagos confirmados. Si falta un prepago, confirma abajo su movimiento bancario o agrégalo aquí.",
           "prepayment": "Las cuotas de la institución llegan hasta el prepago del {{payment}}: ingresa el saldo que la institución indica después de él.",
@@ -2058,6 +2065,7 @@
         },
         "editTitle": "Completar los datos del crédito",
         "ratePercent": "tasa anual (%)",
+        "lifeInsurancePercent": "seguro de desgravamen de cada cuota (% del saldo anterior)",
         "save": "Guardar",
         "prepaymentTitle": "Agregar un prepago sin movimiento bancario",
         "prepaymentNote": "Indica el saldo posterior, o su desglose, si la institución lo informa. Sin ellos, tendrá que explicarlo el próximo saldo de la institución.",
@@ -2358,6 +2366,7 @@
   },
   "benchmarks": {
     "mortgage": "Hipoteca (UF + {{rate}})",
+    "mortgageOf": "{{name}} (UF + {{rate}})",
     "spy": "S&P 500 (SPY)",
     "riskyNorris": "Risky Norris",
     "uf": "UF",
@@ -4907,6 +4916,7 @@
       "balance_after_grace": "deuda después de los meses de gracia",
       "term_cuotas": "número de cuotas",
       "annual_rate": "tasa anual",
+      "life_insurance_factor": "factor del seguro de desgravamen",
       "first_cuota_on": "día de la primera cuota",
       "current_balance": "saldo adeudado actual",
       "balance_on": "día del saldo",

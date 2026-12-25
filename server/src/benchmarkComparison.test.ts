@@ -218,38 +218,26 @@ describe("benchmark levels (synthetic ticker)", () => {
   });
 });
 
-describe("seeded benchmarks", () => {
-  it("lists the mortgage first and resolves each kind", () => {
-    const all = listBenchmarks();
-    expect(all[0]?.slug).toBe("mortgage");
-    expect(all.map((b) => b.kind).sort()).toEqual(
-      [
-        "equity_with_dividends",
-        "fund_unit",
-        "index_plus_rate",
-        "index_plus_rate",
-        "index_plus_rate",
-        "portfolio_group",
-        "portfolio_group",
-        "portfolio_group",
-        "portfolio_group",
-      ].sort()
-    );
+describe("benchmark rows", () => {
+  it("a fresh database has the market rows and no mortgage: that one is each loan's own", () => {
+    const all = listBenchmarks().filter((b) => b.loan == null);
+    expect(all[0]?.slug).toBe("spy");
+    expect(all.map((b) => b.slug)).not.toContain("mortgage");
+    expect(new Set(all.map((b) => b.kind))).toEqual(new Set(["equity_with_dividends", "fund_unit", "index_plus_rate", "portfolio_group"]));
   });
 
   it("UF + rate compounds the UF ratio at the yearly rate", () => {
-    const mortgage = getBenchmark("mortgage")!;
     const uf = getBenchmark("uf")!;
     const row = db
       .prepare(`SELECT MIN(date) AS a, MAX(date) AS b FROM uf_daily`)
       .get() as { a: string | null; b: string | null };
     if (row.a == null || row.b == null) return;
-    const m = benchmarkLevelSeries(mortgage, "2099-01-01", new Date(), "clp");
+    const m = benchmarkLevelSeries({ ...uf, slug: "vitest", rate_pct: 6 }, "2099-01-01", new Date(), "clp");
     const u = benchmarkLevelSeries(uf, "2099-01-01", new Date(), "clp");
     const a = row.a;
     const b = row.b;
     const days = (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000;
     const ufRatio = u.levelAt(b)! / u.levelAt(a)!;
-    expect(m.levelAt(b)! / m.levelAt(a)!).toBeCloseTo(ufRatio * Math.pow(1.0495, days / 365), 10);
+    expect(m.levelAt(b)! / m.levelAt(a)!).toBeCloseTo(ufRatio * Math.pow(1.06, days / 365), 10);
   });
 });

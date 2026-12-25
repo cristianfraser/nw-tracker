@@ -29,8 +29,8 @@ function roundUf4(v: number): number {
   return Math.round(v * 1e4) / 1e4;
 }
 
-/** Repayment term labels on row 2 of `depto-dividendos.csv` (years). */
-export const DEPTO_PAYMENT_SCENARIO_TERMS = [30, 25, 20, 15, 12, 10, 5] as const;
+/** The terms (years) a cuota is also computed for, beside the loan's own: only the ones shorter than it. */
+export const DEPTO_PAYMENT_SCENARIO_TERMS = [25, 20, 15, 12, 10, 5] as const;
 export type DeptoPaymentScenarioTerm = (typeof DEPTO_PAYMENT_SCENARIO_TERMS)[number] | "max";
 
 export type DeptoPaymentScenarioCell = {
@@ -48,7 +48,7 @@ export type DeptoPaymentScenarioRow = {
   /** Schedule date (day 11 of month), not the bank payment date. */
   occurred_on: string;
   cuota: string;
-  /** 30-year amortization (min payment) — updatable in the sheet. */
+  /** The annuity that ends with the loan's own term, or the lender's quote; null while neither is known (`loanTerms.ts`). */
   min_payment_uf: number | null;
   min_payment_clp: number | null;
   scenarios: DeptoPaymentScenarioCell[];

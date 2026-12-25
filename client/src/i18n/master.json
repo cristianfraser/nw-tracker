@@ -6358,6 +6358,28 @@
         "complete": { "en": "Every figure the loan needs is on file.", "es": "Están todos los datos que el crédito necesita." },
         "missing": { "en": "Still needed: {{fields}}.", "es": "Falta: {{fields}}." },
         "missingOptional": { "en": "Not on file, and not needed: {{fields}}.", "es": "No están, y no son necesarios: {{fields}}." },
+        "neededFor": {
+          "en": "Not calculated without the {{field}}: {{figures}}.",
+          "es": "Sin este dato ({{field}}) no se calcula: {{figures}}."
+        },
+        "figure": {
+          "minimum_cuota": {
+            "en": "the minimum payment",
+            "es": "la cuota mínima"
+          },
+          "projection": {
+            "en": "the payoff projection",
+            "es": "la proyección del término"
+          },
+          "benchmark": {
+            "en": "the comparison with the loan's own rate",
+            "es": "la comparación con la tasa del crédito"
+          },
+          "life_insurance": {
+            "en": "a new payment's life insurance",
+            "es": "el seguro de desgravamen de una cuota nueva"
+          }
+        },
         "stop": {
           "unexplained": { "en": "The lender's payments are not all recorded: between {{from}} and {{to}} the debt moved by {{amount}} more than the payments and confirmed prepayments explain. If a prepayment is missing, confirm its bank movement below or add it here.", "es": "No están registradas todas las cuotas de la institución: entre {{from}} y {{to}} la deuda se movió {{amount}} más de lo que explican las cuotas y los prepagos confirmados. Si falta un prepago, confirma abajo su movimiento bancario o agrégalo aquí." },
           "prepayment": { "en": "The lender's payments stop at the prepayment of {{payment}}: enter the balance the lender states after it.", "es": "Las cuotas de la institución llegan hasta el prepago del {{payment}}: ingresa el saldo que la institución indica después de él." },
@@ -6369,6 +6391,10 @@
         },
         "editTitle": { "en": "Complete the loan's data", "es": "Completar los datos del crédito" },
         "ratePercent": { "en": "annual rate (%)", "es": "tasa anual (%)" },
+        "lifeInsurancePercent": {
+          "en": "life insurance of each payment (% of the balance before it)",
+          "es": "seguro de desgravamen de cada cuota (% del saldo anterior)"
+        },
         "save": { "en": "Save", "es": "Guardar" },
         "prepaymentTitle": { "en": "Add a prepayment with no bank movement", "es": "Agregar un prepago sin movimiento bancario" },
         "prepaymentNote": { "en": "Give the balance after it, or how it split, if the lender says so. Without them, the lender's next balance has to explain it.", "es": "Indica el saldo posterior, o su desglose, si la institución lo informa. Sin ellos, tendrá que explicarlo el próximo saldo de la institución." },
@@ -6830,6 +6856,10 @@
     "mortgage": {
       "en": "Mortgage (UF + {{rate}})",
       "es": "Hipoteca (UF + {{rate}})"
+    },
+    "mortgageOf": {
+      "en": "{{name}} (UF + {{rate}})",
+      "es": "{{name}} (UF + {{rate}})"
     },
     "spy": {
       "en": "S&P 500 (SPY)",
@@ -14673,6 +14703,10 @@
       "balance_after_grace": { "en": "debt after the months of grace", "es": "deuda después de los meses de gracia" },
       "term_cuotas": { "en": "number of payments", "es": "número de cuotas" },
       "annual_rate": { "en": "annual rate", "es": "tasa anual" },
+      "life_insurance_factor": {
+        "en": "life insurance factor",
+        "es": "factor del seguro de desgravamen"
+      },
       "first_cuota_on": { "en": "day of the first payment", "es": "día de la primera cuota" },
       "current_balance": { "en": "balance owed now", "es": "saldo adeudado actual" },
       "balance_on": { "en": "day of the balance", "es": "día del saldo" },

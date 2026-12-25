@@ -6,6 +6,8 @@ import {
 } from "./mortgagePaymentCompute.js";
 import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 
+const TERMS = { annual_rate: 0.06, life_insurance_factor: 0.00005 };
+
 // Controlled UF rate on a far-future date so the split math is deterministic regardless of
 // what uf_daily holds in the synthetic test DB. on-or-before this date returns exactly this
 // row (nothing later exists), reproducing the real Depto rate on the day of the bug report.
@@ -98,7 +100,7 @@ describe("mortgagePaymentCompute", () => {
       desgravamen_clp: 2912,
       min_uf: 13.2041,
       cuota: "29",
-    });
+    }, TERMS);
     expect(result.sheet.cuota).toBe("29");
     expect(result.sheet.amortizacion_clp).toBe(200_197);
     expect(result.sheet.amortizacion_ext_clp).toBe(210_881);
@@ -125,7 +127,7 @@ describe("mortgagePaymentCompute", () => {
         incendio_clp: 37_202,
         desgravamen_clp: 2912,
         cuota: "29",
-      })
+      }, TERMS)
     ).toThrow(/cuota mínima/);
   });
 
@@ -145,7 +147,7 @@ describe("mortgagePaymentCompute", () => {
         desgravamen_clp: 2912,
         cuota: "29",
         min_uf: 18.12345,
-      })
+      }, TERMS)
     ).toThrow(/min_uf must have at most 4 decimals/);
   });
 
@@ -166,18 +168,27 @@ describe("mortgagePaymentCompute", () => {
       amortizacion_ext_clp: 210_881,
       min_uf: 13.2041,
       cuota: "29",
-    });
+    }, TERMS);
     // Explicit prepago drives the split; amortización is the remainder.
     expect(result.sheet.amortizacion_ext_clp).toBe(210_881);
     expect(result.sheet.amortizacion_clp).toBe(750_200 - 299_008 - 37_202 - 2912 - 210_881);
     expect(result.sheet.min_uf).toBe(13.2041);
   });
 
-  it("uses default desgravamen calibrated near historical cuota 27", () => {
+  it("a cuota's life insurance is the balance before it in pesos × the loan's factor", () => {
     const priorUf = 1769.1747;
     const ufDay = 40273.69;
-    const expected = defaultDesgravamenClp(priorUf, ufDay);
-    expect(Math.abs(expected - 2822)).toBeLessThanOrEqual(3);
+    const expected = defaultDesgravamenClp(priorUf, ufDay, TERMS.life_insurance_factor);
+    expect(expected).toBeCloseTo(3562.5597, 3);
+  });
+
+  it("works the life insurance out only with the loan's factor; a typed one needs none", () => {
+    const prior = basePrior({ cuota: "28", occurred_on: "2026-06-11", credito_restante_uf: 1800.0, uf_clp_day: TEST_UF_CLP });
+    const input = { occurred_on: TEST_UF_YMD, pago_clp: 750_200, interes_clp: 299_008, incendio_clp: 37_202, min_uf: 13.2041, cuota: "29" };
+    const none = { annual_rate: null, life_insurance_factor: null };
+    expect(computeMortgagePaymentRow([prior], input, TERMS).sheet.desgravamen_clp).toBe(Math.round(1800 * TEST_UF_CLP * 0.00005));
+    expect(() => computeMortgagePaymentRow([prior], input, none)).toThrow(/life insurance is needed/);
+    expect(computeMortgagePaymentRow([prior], { ...input, desgravamen_clp: 2912 }, none)).toMatchObject({ desgravamen_default_clp: null, sheet: { desgravamen_clp: 2912 } });
   });
 
   it("throws when UF rate is missing", () => {
@@ -189,7 +200,7 @@ describe("mortgagePaymentCompute", () => {
         interes_clp: 50_000,
         incendio_clp: 1000,
         cuota: "99",
-      })
+      }, TERMS)
     ).toThrow(/No uf rate/);
   });
 
@@ -213,7 +224,7 @@ describe("mortgagePaymentCompute", () => {
       min_uf: 13.1636,
       cuota: "30",
     };
-    const derived = computeMortgagePaymentRow([prior], input);
+    const derived = computeMortgagePaymentRow([prior], input, TERMS);
     expect(derived.credito_restante_used_override).toBe(false);
     expect(derived.sheet.credito_restante_uf).toBe(derived.credito_restante_derived_uf);
 
@@ -221,7 +232,7 @@ describe("mortgagePaymentCompute", () => {
     const result = computeMortgagePaymentRow([prior], {
       ...input,
       credito_restante_uf: stated,
-    });
+    }, TERMS);
     expect(result.credito_restante_used_override).toBe(true);
     expect(result.credito_restante_derived_uf).toBe(derived.credito_restante_derived_uf);
     expect(result.sheet.credito_restante_uf).toBeCloseTo(stated, 8);
@@ -250,7 +261,7 @@ describe("mortgagePaymentCompute", () => {
         min_uf: 13.1636,
         cuota: "30",
         credito_restante_uf: 1781.01,
-      })
+      }, TERMS)
     ).toThrow(/away from the derived/);
   });
 
@@ -265,7 +276,7 @@ describe("mortgagePaymentCompute", () => {
         desgravamen_clp: 1000,
         min_uf: 11.0,
         cuota: "28",
-      })
+      }, TERMS)
     ).toThrow(/Payment too small for scheduled cuota/);
   });
 });

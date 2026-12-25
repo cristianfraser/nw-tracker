@@ -414,9 +414,9 @@ export const UNLOGGED_TABLES: readonly string[] = [
   "card_contracts",
   // Read only by the loan's bank-payments block, built on each request; what a confirmation moves (ledger rows, links, parts) is logged.
   "mortgage_prepayment_simulations", "loan_prepayment_ties",
-  // A lender's readings no loan takes yet, what a person or a lender says of a loan, and the prepayments the ledger cannot take yet: read only by payloads
+  // A lender's readings no loan takes yet, and the prepayments the ledger cannot take yet: read only by payloads
   // built on each request (mortgageCompleteness.ts), and what an apply writes from them is logged.
-  "mortgage_lender_readings", "loan_field_statements", "loan_stated_prepayments",
+  "mortgage_lender_readings", "loan_stated_prepayments",
   // Which mail a deposit's transfer stands for: written with the movement it names, in the same apply (logged).
   "broker_deposit_mail_claims", "broker_transfer_lines",
   // What a foreign statement's lines are in the ledger: written with the movements they name, in the same apply (logged).
@@ -446,7 +446,7 @@ export const WRITE_LOGGED_TABLES: readonly string[] = [
   "fx_daily_bid_ask", "grocery_branch_merchants", "grocery_brands", "grocery_product_aliases",
   "grocery_products", "grocery_receipt_items", "grocery_receipts", "import_batches", "income_entries",
   "incoming_wire_booking_notices", "incoming_wire_bookings", "incoming_wire_notices", "instrument_issuers", "dj1929_interest_payers", "ipc_daily", "ipc_division_monthly",
-  "ipc_official_monthly", "liability_group_items", "liability_groups", "loan_cuota_links", "loan_cuota_matchers", "loan_lender_credits", "loan_payments",
+  "ipc_official_monthly", "liability_group_items", "liability_groups", "loan_cuota_links", "loan_cuota_matchers", "loan_field_statements", "loan_lender_credits", "loan_payments",
   "market_display_series", "market_symbols", "merchant_document_sources", "merchant_receipt_items",
   "merchant_receipts", "merchant_subscription_notices", "movement_bank_postings", "movement_dividend_details", "movement_interest_parts",
   "movement_event_times", "movement_mirror_merges", "movement_mirror_pair_rejections",
@@ -498,11 +498,12 @@ const INSERT_ASSIGNED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
  * schedule (the shipment tracker stamps `tracked_at` on every carrier read, hourly), so that write
  * drops no cache and makes no open tab refetch (migration 424). A card statement's import
  * fingerprint is read by the importer alone, and every line added to an open statement moves it
- * (migration 470).
+ * (migration 470). The day a loan's field was stated moves with every reading of its lender.
  */
 const UNLOGGED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   shipments: ["tracked_at", "carrier_asked_at", "last_news_on", "tracking_window_passed_on"],
   cc_statements: ["import_fingerprint"],
+  loan_field_statements: ["stated_on"],
 };
 
 /**

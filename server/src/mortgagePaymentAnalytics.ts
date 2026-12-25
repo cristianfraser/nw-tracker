@@ -1,11 +1,8 @@
 import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import { loanToPaymentRate } from "./deptoDividendosLedger.js";
 
-export const MORTGAGE_ANNUAL_RATE = 0.0495;
-export const MORTGAGE_NOMINAL_RATE_PCT = 4.95;
-
-export function mortgageMonthlyRateCompound(): number {
-  return Math.pow(1 + MORTGAGE_ANNUAL_RATE, 1 / 12) - 1;
+export function mortgageMonthlyRateCompound(annualRate: number): number {
+  return Math.pow(1 + annualRate, 1 / 12) - 1;
 }
 
 export function roundUf4(v: number): number {
@@ -15,6 +12,8 @@ export function roundUf4(v: number): number {
 export type MortgageAnalyticsMeta = {
   hipoteca_tras_pie_uf: number | null;
   pie_restante_clp: number | null;
+  /** The loan's own rate (`loanTerms.ts`); null when nobody stated it, and what reads it is not computed. */
+  annual_rate: number | null;
 };
 
 function ufClpDayForRow(row: DeptoMortgageSheetRow): number | null {
@@ -113,8 +112,8 @@ export function computeMortgagePaymentAnalytics(
   }
 
   let tasa_plus: number | null = null;
-  if (yyNumeric != null) {
-    tasa_plus = Math.round((yyNumeric + MORTGAGE_NOMINAL_RATE_PCT) * 100) / 100;
+  if (yyNumeric != null && meta.annual_rate != null) {
+    tasa_plus = Math.round((yyNumeric + meta.annual_rate * 100) * 100) / 100;
   }
 
   let pct_credito_uf: string | null = null;
@@ -142,9 +141,9 @@ export function computeMortgagePaymentAnalytics(
     prior?.credito_restante_uf != null && prior.credito_restante_uf > 0
       ? roundUf4(prior.credito_restante_uf)
       : balanceBefore;
-  if (balanceForReferenceInterest != null && balanceForReferenceInterest > 0) {
+  if (meta.annual_rate != null && balanceForReferenceInterest != null && balanceForReferenceInterest > 0) {
     interes_calculado_uf = roundUf4(
-      balanceForReferenceInterest * mortgageMonthlyRateCompound()
+      balanceForReferenceInterest * mortgageMonthlyRateCompound(meta.annual_rate)
     );
   }
 
@@ -198,11 +197,13 @@ export function computeMortgagePaymentAnalytics(
 }
 
 export function mortgageAnalyticsMetaFromLedger(
-  ledger: readonly DeptoMortgageSheetRow[]
+  ledger: readonly DeptoMortgageSheetRow[],
+  annualRate: number | null
 ): MortgageAnalyticsMeta {
   const pie = ledger.find((r) => r.cuota.toLowerCase() === "pie");
   return {
     hipoteca_tras_pie_uf: pie?.credito_restante_uf ?? null,
     pie_restante_clp: pie?.restante_clp ?? null,
+    annual_rate: annualRate,
   };
 }

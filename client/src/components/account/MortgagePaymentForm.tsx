@@ -113,7 +113,7 @@ export function MortgagePaymentForm({
     schema.default_incendio_pay != null ? formatNumberInput(schema.default_incendio_pay) : ""
   );
   const [desgravamenClp, setDesgravamenClp] = useState("");
-  const [useDesgravamenOverride, setUseDesgravamenOverride] = useState(false);
+  const [useDesgravamenOverride, setUseDesgravamenOverride] = useState(schema.desgravamen_required === true);
   const [minUf, setMinUf] = useState("");
   const [amortExtClp, setAmortExtClp] = useState("");
   const [creditoRestanteUf, setCreditoRestanteUf] = useState("");
@@ -180,7 +180,7 @@ export function MortgagePaymentForm({
           if (!cancelled) {
             setPreview(res);
             setPreviewError(null);
-            if (!useDesgravamenOverride) {
+            if (!useDesgravamenOverride && res.desgravamen_default_pay != null) {
               setDesgravamenClp(formatNumberInput(res.desgravamen_default_pay));
             }
           }
@@ -286,6 +286,7 @@ export function MortgagePaymentForm({
               <input
                 type="checkbox"
                 checked={useDesgravamenOverride}
+                disabled={schema.desgravamen_required === true}
                 onChange={(e) => setUseDesgravamenOverride(e.target.checked)}
               />{" "}
               <span data-focus-label="">{t("accountDetail.mortgagePayment.desgravamenOverride")}</span>

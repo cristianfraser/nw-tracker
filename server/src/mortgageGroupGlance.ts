@@ -126,7 +126,7 @@ function loanDto(accountId: number, name: string, glance: MortgageGlance, unit: 
             date: next.date,
             min_loan: next.min_loan,
             max_loan: next.max_loan,
-            min: inUnit(next.min_pay, glance.payment_currency, unit, asOf, `account ${accountId} next cuota`),
+            min: next.min_pay == null ? null : inUnit(next.min_pay, glance.payment_currency, unit, asOf, `account ${accountId} next cuota`),
           },
     annual_rate: projection == null ? null : (1 + projection.monthly_rate) ** 12 - 1,
     payoff: projection == null ? null : { date: projection.usual.end_date, cuotas: projection.usual.cuotas },
@@ -184,7 +184,7 @@ function mergedPayments(loans: readonly { accountId: number; name: string; glanc
       return [
         {
           ...n,
-          min_share: Math.min(1, n.min_loan / scale),
+          min_share: n.min_loan == null ? null : Math.min(1, n.min_loan / scale),
           max_share: n.max_loan != null ? Math.min(1, n.max_loan / scale) : null,
           loan: tag(l),
         },
@@ -298,7 +298,10 @@ export async function buildMortgageGroupGlance(slug: string, unit: TsUnit): Prom
       first_date: dates[0]!,
       last_date: dates[dates.length - 1]!,
       count: nextOnes.length,
-      min: nextOnes.reduce((a, x) => a + todayPay(x.glance, x.glance.mortgage.payments.next!.min_pay, "next cuota minimum"), 0),
+      // One loan with no minimum leaves the sum unknown, never partial.
+      min: nextOnes.some((x) => x.glance.mortgage.payments.next!.min_pay == null)
+        ? null
+        : nextOnes.reduce((a, x) => a + todayPay(x.glance, x.glance.mortgage.payments.next!.min_pay!, "next cuota minimum"), 0),
       max: maxes.some((m) => m == null)
         ? null
         : nextOnes.reduce((a, x) => a + todayPay(x.glance, x.glance.mortgage.payments.next!.max_pay!, "next cuota maximum"), 0),

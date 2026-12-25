@@ -12,6 +12,7 @@ import { DEPTO_PROPERTY_ACCOUNT_IMPORT_KEY, deptoLedgerForLoan } from "./deptoLe
 import { receiveIngest } from "./ingestHandlers.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
+import { loanTerms } from "./loanTerms.js";
 import { buildDeptoPaymentScenarioRows } from "./mortgageScenarioPayments.js";
 import { latestMortgageLenderQuoteDueOn, metlifeReadInputs, nextCuotaQuoteForLoan } from "./mortgageLenderQuotes.js";
 import { mortgageBalanceConditionKey } from "./mortgageLenderStatementApply.js";
@@ -204,7 +205,7 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
     expect(latestMortgageLenderQuoteDueOn(mortgageId!)).toBe("1990-04-10");
     // The scenario table and «Upcoming» read it for the next cuota.
     expect(nextCuotaQuoteForLoan(mortgageId!, deptoLedgerForLoan(mortgageId!))).toEqual({ cuota: 2, min_uf: 11, max_uf: 80 });
-    const next = buildDeptoPaymentScenarioRows(deptoLedgerForLoan(mortgageId!), nextCuotaQuoteForLoan(mortgageId!, deptoLedgerForLoan(mortgageId!))).at(-1)!;
+    const next = buildDeptoPaymentScenarioRows(deptoLedgerForLoan(mortgageId!), loanTerms(mortgageId!), nextCuotaQuoteForLoan(mortgageId!, deptoLedgerForLoan(mortgageId!))).at(-1)!;
     expect(next).toMatchObject({ cuota: "2", quoted: true, min_payment_uf: 11 });
     // The same reading again stores nothing.
     expect(send({ ...BEFORE, read_at: "1990-03-11T11:00:00-03:00" }, true).details.quote).toMatchObject({ stored: false, first_seen_at: BEFORE.read_at });

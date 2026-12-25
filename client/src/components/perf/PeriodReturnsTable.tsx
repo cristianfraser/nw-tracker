@@ -30,9 +30,6 @@ const PERIOD_LABEL_KEY: Record<PeriodReturnKey, string> = {
   total: "periodReturns.total",
 };
 
-/** Every Rentabilidad list compares against the mortgage until the user picks another. */
-const DEFAULT_BENCHMARK = "mortgage";
-
 /** Periods the lists show while the payload loads (blank rows, the loaded lists' usual height). */
 const COMPACT_PENDING_PERIODS: readonly PeriodReturnKey[] = ["d1", "w1", "mtd", "ytd", "total"];
 const FULL_PENDING_PERIODS: readonly PeriodReturnKey[] = ["d1", "w1", "mtd", "ytd", "y1", "total"];
@@ -493,10 +490,12 @@ export function PeriodReturnsWithBenchmark({
   compact?: boolean;
 }) {
   const { displayUnit } = useDisplayPreferences();
-  const { benchmark, setBenchmark } = useSurfaceBenchmark(surfaceId, DEFAULT_BENCHMARK);
   const benchmarks = useBenchmarks();
+  // The server's: the first loan at its own rate, else the first market benchmark.
+  const defaultBenchmark = benchmarks.data?.default_benchmark ?? "";
+  const { benchmark, setBenchmark } = useSurfaceBenchmark(surfaceId, defaultBenchmark);
   const options = benchmarks.data?.benchmarks ?? [];
-  const selected = options.some((o) => o.slug === benchmark) ? benchmark : DEFAULT_BENCHMARK;
+  const selected = options.some((o) => o.slug === benchmark) ? benchmark : defaultBenchmark;
   // A list pending with nothing to show has no unit yet: no comparison is asked for beside it.
   const listUnit = data?.unit;
   // Asked for in the list's own unit, so the pair flips together; the display unit's is warmed

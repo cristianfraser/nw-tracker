@@ -9,11 +9,13 @@
 import {
   MORTGAGE_FIELDS,
   MORTGAGE_FIELD_KEYS,
+  figuresNeeding,
   isMortgageField,
   isMortgageListField,
   statesMortgageField,
   type MortgageFacts,
   type MortgageField,
+  type MortgageFigure,
 } from "nw-tracker-contracts";
 import type { MortgageCompletenessEntryDto, MortgageCompletenessResponse, MortgageFieldStatusDto, MortgageGroupGlanceDto } from "nw-tracker-contracts/dto";
 import type { LoanFieldsBody } from "nw-tracker-contracts/requests/mortgage";
@@ -23,6 +25,7 @@ import { db } from "./db.js";
 import { isDeptoPieCuota, isDeptoPrepagoCuota, propertyAppraisalsAsc } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { InputError } from "./inputError.js";
+import { LOAN_BENCHMARK_INDEX } from "./loanBenchmarks.js";
 import { STATED_LOAN_FIELDS, fieldStatementsOfLoan, isPersonsStatement, recordPersonField } from "./loanFieldStatements.js";
 import { settleLoanFieldConditions } from "./loanFieldConditions.js";
 import { creditOfLoan, loanLenderNames } from "./loanLenderCredits.js";
@@ -63,9 +66,15 @@ const PREPAYMENT_COLUMNS = {
 /** What every payment row has: its day, its amount, and its label. */
 const ALWAYS_ON_A_ROW: readonly MortgageField[] = ["cuota.number", "cuota.paid_on", "cuota.total", "prepayment.paid_on", "prepayment.amount"];
 
-type Status = Omit<MortgageFieldStatusDto, "field" | "required">;
+type Status = Omit<MortgageFieldStatusDto, "field" | "required" | "needed_for">;
 const onFile = (...sources: string[]): Status => ({ status: "on_file", sources: [...new Set(sources)].sort(), missing_rows: null });
 const MISSING: Status = { status: "missing", sources: [], missing_rows: null };
+
+/** What the app leaves out while a field of a loan is missing; only a currency with an index has a benchmark at the loan's rate. */
+function neededFor(field: MortgageField, status: Status, loanCurrency: string | null): MortgageFigure[] {
+  if (status.status !== "missing") return [];
+  return figuresNeeding(field).filter((f) => f !== "benchmark" || loanCurrency === LOAN_BENCHMARK_INDEX);
+}
 
 function paymentRows(loanAccountId: number): PaymentRow[] {
   return db
@@ -137,12 +146,16 @@ function entryOfProperty(propertyAccountId: number, loanAccountId: number | null
   };
   const stop = loanAccountId == null ? null : loanFillStop(loanAccountId);
   const typedPrepayments = loanAccountId == null ? [] : statedPrepayments(loanAccountId);
-  const fields = MORTGAGE_FIELD_KEYS.filter((f) => loanAccountId != null || f.startsWith("property.")).map((field) => ({
-    field,
-    // After months of grace nothing else says what was owed.
-    required: MORTGAGE_FIELDS[field].required || (field === "loan.balance_after_grace" && stop?.kind === "grace"),
-    ...status(field),
-  }));
+  const fields = MORTGAGE_FIELD_KEYS.filter((f) => loanAccountId != null || f.startsWith("property.")).map((field) => {
+    const own = status(field);
+    return {
+      field,
+      // After months of grace nothing else says what was owed.
+      required: MORTGAGE_FIELDS[field].required || (field === "loan.balance_after_grace" && stop?.kind === "grace"),
+      ...own,
+      needed_for: neededFor(field, own, opening?.loan_currency ?? null),
+    };
+  });
   return {
     property_account_id: propertyAccountId,
     loan_account_id: loanAccountId,
@@ -171,9 +184,10 @@ function entryOfCredit(lender: string, creditNumber: string): MortgageCompletene
     loan_currency: single.loan?.currency ?? null,
     fields: MORTGAGE_FIELD_KEYS.map((field) => {
       const required = MORTGAGE_FIELDS[field].required;
-      if (statesMortgageField(facts, field)) return { field, required, ...onFile(lender) };
+      if (statesMortgageField(facts, field)) return { field, required, ...onFile(lender), needed_for: [] };
       const rows = field.startsWith("cuota.") ? cuotas : prepayments;
-      return { field, required, ...(isMortgageListField(field) && (rows ?? []).length === 0 ? { status: "none_yet" as const, sources: [], missing_rows: null } : MISSING) };
+      const own: Status = isMortgageListField(field) && (rows ?? []).length === 0 ? { status: "none_yet", sources: [], missing_rows: null } : MISSING;
+      return { field, required, ...own, needed_for: neededFor(field, own, single.loan?.currency ?? null) };
     }),
     missing_required: missing,
     stated: { ...single, lender, credit_number: creditNumber },

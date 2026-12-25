@@ -2047,6 +2047,13 @@
         "complete": "Every figure the loan needs is on file.",
         "missing": "Still needed: {{fields}}.",
         "missingOptional": "Not on file, and not needed: {{fields}}.",
+        "neededFor": "Not calculated without the {{field}}: {{figures}}.",
+        "figure": {
+          "minimum_cuota": "the minimum payment",
+          "projection": "the payoff projection",
+          "benchmark": "the comparison with the loan's own rate",
+          "life_insurance": "a new payment's life insurance"
+        },
         "stop": {
           "unexplained": "The lender's payments are not all recorded: between {{from}} and {{to}} the debt moved by {{amount}} more than the payments and confirmed prepayments explain. If a prepayment is missing, confirm its bank movement below or add it here.",
           "prepayment": "The lender's payments stop at the prepayment of {{payment}}: enter the balance the lender states after it.",
@@ -2058,6 +2065,7 @@
         },
         "editTitle": "Complete the loan's data",
         "ratePercent": "annual rate (%)",
+        "lifeInsurancePercent": "life insurance of each payment (% of the balance before it)",
         "save": "Save",
         "prepaymentTitle": "Add a prepayment with no bank movement",
         "prepaymentNote": "Give the balance after it, or how it split, if the lender says so. Without them, the lender's next balance has to explain it.",
@@ -2358,6 +2366,7 @@
   },
   "benchmarks": {
     "mortgage": "Mortgage (UF + {{rate}})",
+    "mortgageOf": "{{name}} (UF + {{rate}})",
     "spy": "S&P 500 (SPY)",
     "riskyNorris": "Risky Norris",
     "uf": "UF",
@@ -4907,6 +4916,7 @@
       "balance_after_grace": "debt after the months of grace",
       "term_cuotas": "number of payments",
       "annual_rate": "annual rate",
+      "life_insurance_factor": "life insurance factor",
       "first_cuota_on": "day of the first payment",
       "current_balance": "balance owed now",
       "balance_on": "day of the balance",

@@ -25,8 +25,8 @@
  * - **Projection** (mortgage): from today's balance at the monthly rate the last regular cuota
  *   paid (its interest ÷ the balance before it), one cuota a month from the next one. The usual
  *   path amortizes the usual pace each cuota; the minimum path pays the annuity that ends at the
- *   loan's full term (the minimum scenario's, `MORTGAGE_MINIMUM_TERM_CUOTAS`), recomputed each
- *   cuota. Interest totals leave insurance out.
+ *   loan's full term (the minimum cuota's, `loanTerms.ts`), recomputed each
+ *   cuota. Interest totals leave insurance out. Null while nobody stated the loan's rate or term.
  */
 import type {
   AccountMortgageLedgerResponse,
@@ -54,7 +54,6 @@ import type {
   DeptoPropertyGlanceDto,
   DeptoPropertyPlBandDto,
   DeptoPropertyValueBandDto,
-  DeptoTermKey,
   DeptoValuePointDto,
   AccountMonthlyPerformanceRow,
 } from "nw-tracker-contracts/dto";
@@ -80,7 +79,7 @@ import {
 import { computeMortgagePrepaymentComparison, type MortgagePrepaymentComparison } from "./mortgagePrepaymentComparison.js";
 import { mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
-import { MORTGAGE_MINIMUM_TERM_CUOTAS } from "./mortgageScenarioPayments.js";
+import { loanTerms, type LoanTerms } from "./loanTerms.js";
 import { mortgageUsualPace, usualPacePaymentsLoan } from "./mortgageUsualPace.js";
 import { convertFlow, type TsUnit } from "./rates.js";
 import { convertValue } from "./valueConvert.js";
@@ -552,7 +551,7 @@ function buildMortgage(
   return {
     payments,
     balance,
-    projection: nextScenario == null ? null : deptoProjection({ ledger, next: nextScenario, unit, asOf }),
+    projection: nextScenario == null ? null : deptoProjection({ ledger, next: nextScenario, terms: loanTerms(accountId), unit, asOf }),
   };
 }
 
@@ -654,15 +653,15 @@ export function deptoPaymentsList(args: {
   let nextDto: DeptoNextCuotaDto | null = null;
   if (next) {
     const max = next.scenarios.find((c) => c.term === "max") ?? null;
-    const minLoan = requireNumber(next.min_payment_loan, `the next cuota's minimum`);
+    const minLoan = next.min_payment_loan;
     nextDto = {
       cuota: next.cuota,
       date: next.occurred_on,
       min_loan: minLoan,
-      min_pay: requireNumber(next.min_payment_pay, `the next cuota's minimum in the payment currency`),
+      min_pay: minLoan == null ? null : requireNumber(next.min_payment_pay, `the next cuota's minimum in the payment currency`),
       max_loan: max?.payment_loan ?? null,
       max_pay: max?.payment_pay ?? null,
-      min_share: Math.min(1, minLoan / scale),
+      min_share: minLoan == null ? null : Math.min(1, minLoan / scale),
       max_share: max?.payment_loan != null ? Math.min(1, max.payment_loan / scale) : null,
       quoted: next.quoted === true,
     };
@@ -834,22 +833,28 @@ export function deptoProjection(args: {
   /** The whole ledger, pie first: the row before a loan's first cuota is the pie's. */
   ledger: readonly DeptoMortgageSheetRow[];
   next: NonNullable<AccountMortgageLedgerResponse["payment_scenarios"]>[number];
+  /** The loan's own: with no rate or no term there is no minimum to project. */
+  terms: Pick<LoanTerms, "annual_rate" | "term_cuotas">;
   unit: TsUnit;
   asOf: string;
 }): DeptoProjectionDto | null {
   const { ledger, next, unit, asOf } = args;
+  const termCuotas = args.terms.term_cuotas;
+  if (args.terms.annual_rate == null || termCuotas == null) return null;
   const usualPace = mortgageUsualPace(ledger);
   if (usualPace == null) return null;
   const { pace_loan: pace, monthly_rate: rate, balance_loan: balance, last_cuota: lastCuota } = usualPace;
   const lastNumber = numericCuota(lastCuota.cuota);
   if (lastNumber == null) throw new Error(`depto glance: cuota '${lastCuota.cuota}' is not a number`);
+  // Past the last cuota of the stated term there is no minimum either.
+  if (termCuotas <= lastNumber) return null;
   const usual = projectPayoff({ balance, monthlyRate: rate, firstDate: next.occurred_on, asOf, mode: { pace } });
   const minimum = projectPayoff({
     balance,
     monthlyRate: rate,
     firstDate: next.occurred_on,
     asOf,
-    mode: { annuityCuotas: MORTGAGE_MINIMUM_TERM_CUOTAS - lastNumber },
+    mode: { annuityCuotas: termCuotas - lastNumber },
   });
   const savingLoan = minimum.interest_loan - usual.interest_loan;
   const loanCurrency = lastCuota.loan_currency;
@@ -861,10 +866,10 @@ export function deptoProjection(args: {
   if (payRate == null) throw new Error(`depto glance: no ${loanCurrency}→${lastCuota.payment_currency} rate on or before ${next.occurred_on}`);
   const payCoin = 10 ** currencyMinorDigits(lastCuota.payment_currency);
   type Term = DeptoProjectionDto["terms"][number];
-  const minimumYears = MORTGAGE_MINIMUM_TERM_CUOTAS / 12;
+  const minimumYears = termCuotas / 12;
   const terms: Term[] = [
     {
-      term: minimumYears as DeptoTermKey,
+      term: minimumYears,
       years: minimumYears,
       payment_loan: next.min_payment_loan,
       payment_pay: next.min_payment_pay,
@@ -872,7 +877,7 @@ export function deptoProjection(args: {
     },
     ...next.scenarios.map(
       (c): Term => ({
-        term: c.term as DeptoTermKey,
+        term: c.term,
         years: c.term === "max" ? null : c.term,
         payment_loan: c.payment_loan,
         payment_pay: c.payment_pay,

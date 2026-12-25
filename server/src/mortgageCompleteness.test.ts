@@ -50,6 +50,18 @@ describe("which fields of a mortgage are on file", { timeout: 60_000 }, () => {
     expect(field("loan.annual_rate")).toMatchObject({ required: false, status: "missing" });
   });
 
+  it("names the fields the loan's figures are not computed without, until a person types them", () => {
+    const needed = () => entry().fields.filter((f) => f.needed_for.length > 0).map((f) => [f.field, f.needed_for]);
+    expect(needed()).toEqual([
+      ["loan.term_cuotas", ["minimum_cuota", "projection"]],
+      ["loan.annual_rate", ["minimum_cuota", "projection", "benchmark"]],
+      ["loan.life_insurance_factor", ["life_insurance"]],
+    ]);
+    setLoanFields(loan, loanFieldsBodySchema.parse({ term_cuotas: 240, annual_rate: 0.04, life_insurance_factor: 0.00005 }));
+    expect(needed()).toEqual([]);
+    expect(field("loan.life_insurance_factor")).toMatchObject({ status: "on_file", sources: ["manual"] });
+  });
+
   it("says a balance the app worked out is derived, and names the figure a payment lacks", () => {
     const paid = commitMortgagePayment(loan, {
       occurred_on: "1993-02-11", pago_clp: 744_000, interes_clp: 300_000, incendio_clp: 40_000, desgravamen_clp: 4_000, cuota: "1",

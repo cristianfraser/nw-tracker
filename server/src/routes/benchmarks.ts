@@ -2,6 +2,7 @@
 import { cacheKeyBenchmarkComparison } from "../cacheFamilies.js";
 import { buildRequestInputsUnlessCached, HOME_GROUP_SLUG } from "../requestInputs.js";
 import express from "express";
+import type { BenchmarkOption } from "nw-tracker-contracts/dto";
 import { benchmarkComparisonForAccount, benchmarkComparisonForGroup } from "../benchmarkComparison.js";
 import { benchmarkFundSeriesHasData, getBenchmark, listBenchmarks } from "../benchmarkLevels.js";
 import { db } from "../db.js";
@@ -15,20 +16,21 @@ import { requestDisplayUnit } from "../displayUnits.js";
 export function registerBenchmarkRoutes(app: express.Express): void {
   app.get("/api/benchmarks", (_req, res) => {
     // A `portfolio_group` row is named by its group, and is offered only while the group exists.
-    type BenchmarkOptionDto = {
-      slug: string;
-      kind: string;
-      label_i18n_key: string | null;
-      /** A `portfolio_group` row's group label (used when it has no i18n key). */
-      label?: string;
-      rate_pct: number | null;
-    };
-    const benchmarks = listBenchmarks().flatMap((b): BenchmarkOptionDto[] => {
+    const benchmarks = listBenchmarks().flatMap((b): BenchmarkOption[] => {
       // A fund benchmark is offered only while its series has values on file (the demo holds none
       // of Fintual's): one with no series would compare against nothing.
       if (b.kind === "fund_unit" && !benchmarkFundSeriesHasData(b.series_key!)) return [];
       if (b.kind !== "portfolio_group") {
-        return [{ slug: b.slug, kind: b.kind, label_i18n_key: b.label_i18n_key, rate_pct: b.rate_pct }];
+        return [
+          {
+            slug: b.slug,
+            kind: b.kind,
+            label_i18n_key: b.label_i18n_key,
+            rate_pct: b.rate_pct,
+            ...(b.loan ? { loan_account_id: b.loan.account_id } : {}),
+            ...(b.loan?.name != null ? { label: b.loan.name } : {}),
+          },
+        ];
       }
       const group = db
         .prepare(`SELECT label, label_i18n_key FROM portfolio_groups WHERE slug = ?`)
@@ -44,7 +46,8 @@ export function registerBenchmarkRoutes(app: express.Express): void {
         },
       ];
     });
-    res.json({ benchmarks });
+    // The one a Rentabilidad table compares against until the person picks another.
+    res.json({ benchmarks, default_benchmark: benchmarks[0]?.slug ?? null });
   });
 
   /**

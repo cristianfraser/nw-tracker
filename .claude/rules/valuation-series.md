@@ -210,7 +210,8 @@ paths:
 - **The benchmark row is a shadow portfolio:** the window's starting value and the same flows on the same days. It ends
   when the real scope reaches zero, and a benchmark with no level leaves the cell empty, never a guess.
 - **Money-weighted return is the IRR, never Modified Dietz,** which inflates on long windows with large flows both ways.
-- **A new benchmark of an existing kind is a `benchmarks` row, not code.**
+- **A new benchmark of an existing kind is a `benchmarks` row, not code;** a mortgage's is not a row but each loan's own
+  rate (`loanBenchmarks.ts`), so the list may start with none.
 - **Sanity check:** the SPY account against the SPY benchmark differs by tens of pesos over YTD and 1A (ex-date against
   pay-date reinvestment).
 
