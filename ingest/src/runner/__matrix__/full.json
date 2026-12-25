@@ -12,7 +12,7 @@
       "import:cfraser-inbox",
       "import:santander-movements --wait-for-account",
       "import:checking-usd-movements --wait-for-account",
-      "fetch:lider-bci --retry-turnstile",
+      "fetch:lider-bci",
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
@@ -140,7 +140,7 @@
       "import:cfraser-inbox",
       "import:santander-movements --wait-for-account",
       "import:checking-usd-movements --wait-for-account",
-      "fetch:lider-bci --retry-turnstile",
+      "fetch:lider-bci",
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
@@ -279,7 +279,7 @@
       "import:cfraser-inbox",
       "import:santander-movements --wait-for-account",
       "import:checking-usd-movements --wait-for-account",
-      "fetch:lider-bci --retry-turnstile",
+      "fetch:lider-bci",
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
@@ -418,7 +418,7 @@
       "import:cfraser-inbox",
       "import:santander-movements --wait-for-account",
       "import:checking-usd-movements --wait-for-account",
-      "fetch:lider-bci --retry-turnstile",
+      "fetch:lider-bci",
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
@@ -560,7 +560,7 @@
       "import:cfraser-inbox",
       "import:santander-movements --wait-for-account",
       "import:checking-usd-movements --wait-for-account",
-      "fetch:lider-bci --retry-turnstile",
+      "fetch:lider-bci",
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
@@ -699,7 +699,7 @@
       "import:cfraser-inbox",
       "import:santander-movements --wait-for-account",
       "import:checking-usd-movements --wait-for-account",
-      "fetch:lider-bci --retry-turnstile",
+      "fetch:lider-bci",
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
@@ -832,7 +832,7 @@
       "import:cfraser-inbox",
       "import:santander-movements --wait-for-account",
       "import:checking-usd-movements --wait-for-account",
-      "fetch:lider-bci --retry-turnstile",
+      "fetch:lider-bci",
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
@@ -958,7 +958,7 @@
       "activity": false
     }
   },
-  "lider turnstile": {
+  "lider needs a person": {
     "calls": [
       "fetch:santander --min-interval=0",
       "fetch:santander-docs",
@@ -971,7 +971,7 @@
       "import:cfraser-inbox",
       "import:santander-movements --wait-for-account",
       "import:checking-usd-movements --wait-for-account",
-      "fetch:lider-bci --retry-turnstile",
+      "fetch:lider-bci",
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
@@ -1091,8 +1091,8 @@
       },
       "lider": {
         "mode": "nightly",
-        "outcome": "turnstile",
-        "note": "Cloudflare Turnstile did not pass"
+        "outcome": "failed",
+        "note": "a person has to sign in (--hand-check)"
       },
       "activity": false
     }
@@ -1110,7 +1110,7 @@
       "import:cfraser-inbox",
       "import:santander-movements --wait-for-account",
       "import:checking-usd-movements --wait-for-account",
-      "fetch:lider-bci --retry-turnstile",
+      "fetch:lider-bci",
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
@@ -1348,7 +1348,7 @@
       "import:cfraser-inbox",
       "import:santander-movements --wait-for-account",
       "import:checking-usd-movements --wait-for-account",
-      "fetch:lider-bci --retry-turnstile",
+      "fetch:lider-bci",
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
@@ -1492,7 +1492,7 @@
       "fetch:fintual-catalog",
       "fetch:fintual-docs",
       "fetch:holiday-calendars",
-      "fetch:lider-bci --retry-turnstile",
+      "fetch:lider-bci",
       "fetch:lider-boletas",
       "fetch:lider-statements",
       "fetch:market-sessions",
@@ -1700,7 +1700,7 @@
   },
   "solo lider-fetch": {
     "calls": [
-      "fetch:lider-bci --retry-turnstile"
+      "fetch:lider-bci"
     ],
     "notes": [],
     "labels": [

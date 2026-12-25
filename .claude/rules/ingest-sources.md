@@ -330,7 +330,11 @@ paths:
     with a second login.
   - Only a page that states a wrong credential latches logins off, until the Keychain item changes. That wording is still a
     guess: add the real one to `lider_login_failure.py` when it is seen.
-  - A failed Turnstile latches for 20 hours. `--retry-turnstile`, the nightly's one retry, never overrides a rejected clave.
+  - **The app never answers the site's bot check: a person does** (owner's decision). Only `--hand-check`, by hand at the
+    screen, opens the sign-in form; it waits for the person, then types the stored clave and reads the card. Scrapling's
+    `solve_cloudflare` stays off.
+  - Any other run reads with the saved session. One that ended, or a check on the page, stops the run and latches
+    `hand_check` (`bank-login:lider`) until someone signs in: no run signs in by itself, even when the page holds a token.
   - Its browser profile keeps the sign-in and never the HTTP cache: after the site publishes a new build, a cached page
     stays blank.
   - Setup: Python 3.13 venv `ingest/python/.scrapling-venv`, `pip install "scrapling[fetchers]"`, then

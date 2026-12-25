@@ -79,8 +79,7 @@ type CommonOptions = {
   dryRun: boolean;
   /**
    * A run started by hand: the portals and the bank sessions skip their preventive gap
-   * (`--min-interval=0`); a regular run's Lider read passes `--retry-turnstile` (the full run's
-   * always does).
+   * (`--min-interval=0`; Lider's fetch has none, `liderVeto` keeps its gap).
    */
   manual?: boolean;
   /** The server's request to read MetLife's portal this run (`quote` | `posted`), or null. */
@@ -326,7 +325,7 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
     }
     if (skipAtomIfSwitchedOff(y, A.liderSession, "hourly")) return { outcome: null, read: false };
     y.note(`Lider BCI — ${r.liderFetch.reason}`);
-    return { outcome: await runLiderFetch(y, "poll", { dryRun: false, record: o.recordLiderFetch, manual: o.manual }), read: true };
+    return { outcome: await runLiderFetch(y, "poll", { dryRun: false, record: o.recordLiderFetch }), read: true };
   }, { outcome: null, read: false });
 
   // Imported after Santander's feeds, so the card imports reach the server in the order they always did.

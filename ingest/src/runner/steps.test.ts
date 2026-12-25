@@ -208,11 +208,10 @@ describe("a step's keyed notices", () => {
 });
 
 describe("a step's failure class from its exit status", () => {
-  it("states Lider BCI's Turnstile exit as a challenge token and its login stall as a timeout", () => {
-    expect(atomCommand(ATOMS.liderSession, "hourly").exitClasses).toEqual({
-      3: { class: "transient", kind: "challenge_token" },
-      4: { class: "transient", kind: "timeout" },
-    });
+  it("states Lider BCI's wait for a person as a latched login and its login stall as a timeout", () => {
+    const command = atomCommand(ATOMS.liderSession, "hourly");
+    expect(command.exitClasses).toEqual({ 3: { class: "needs_owner", kind: "login_challenge" }, 4: { class: "transient", kind: "timeout" } });
+    expect(command.latchedExitCode).toBe(3);
   });
 
   it("records the exit status's class on the failed step", async () => {
@@ -220,11 +219,12 @@ describe("a step's failure class from its exit status", () => {
     const logFd = fs.openSync(path.join(dir, "run.log"), "a");
     try {
       const x = processStepRunner({ cwd: dir, logFd, scripts: { three: "exit 3", one: "exit 1" } });
-      const classes = { 3: { class: "transient", kind: "challenge_token" } } as const;
-      await x.step("three", { script: "three", args: [], timeoutMs: 10_000, exitClasses: classes });
-      await x.step("one", { script: "one", args: [], timeoutMs: 10_000, exitClasses: classes });
-      expect(x.steps[0]).toMatchObject({ ok: false, failure_class: { class: "transient", kind: "challenge_token" } });
+      const classes = { 3: { class: "needs_owner", kind: "login_challenge" } } as const;
+      await x.step("three", { script: "three", args: [], timeoutMs: 10_000, exitClasses: classes, latchedExitCode: 3 });
+      await x.step("one", { script: "one", args: [], timeoutMs: 10_000, exitClasses: classes, latchedExitCode: 3 });
+      expect(x.steps[0]).toMatchObject({ ok: false, failure: "latched", failure_class: { class: "needs_owner", kind: "login_challenge" } });
       expect(x.steps[1]).not.toHaveProperty("failure_class");
+      expect(x.steps[1]).not.toHaveProperty("failure");
     } finally {
       fs.closeSync(logFd);
       fs.rmSync(dir, { recursive: true, force: true });

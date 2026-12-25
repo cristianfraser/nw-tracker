@@ -478,7 +478,7 @@
       "activity": false
     }
   },
-  "lider turnstile": {
+  "lider needs a person": {
     "calls": [
       "fetch:santander --balance-poll",
       "fetch:lider-bci",
@@ -525,8 +525,8 @@
       },
       "lider": {
         "mode": "poll",
-        "outcome": "turnstile",
-        "note": "Cloudflare Turnstile did not pass"
+        "outcome": "failed",
+        "note": "a person has to sign in (--hand-check)"
       },
       "activity": false
     }
@@ -667,7 +667,7 @@
       "import:checking-usd-movements --wait-for-account",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
-      "fetch:lider-bci --retry-turnstile",
+      "fetch:lider-bci",
       "import:lider-movements",
       "server-task contribuciones_bills",
       "import:cfraser-inbox",

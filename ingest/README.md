@@ -132,6 +132,20 @@ by `import:racional-movements`. The crawl is incremental: a cursor file
 headers in `src/racional/`; what a change must keep: the `broker.movements` entry in
 `.claude/rules/ingest-sources.md`.
 
+## Lider BCI
+
+```bash
+npm run fetch:lider-bci -w nw-tracker-ingest -- --hand-check   # sign in, at this machine's screen
+npm run fetch:lider-bci -w nw-tracker-ingest                   # read with the saved session
+```
+
+The sign-in page asks to verify you are human, and the app never answers that. `--hand-check` opens the page
+in a window and waits up to 5 minutes while you pass the check; then it types the stored RUT and clave, keeps
+the session in the browser profile (`cfraser/.lider-browser-profile/`) and reads the card. Every other run
+only reads: when the session has ended, or the check shows, it stops, and «Needs attention» asks for the first
+command. The reader has a Python environment of its own; `npm start -- --check` prints the command that
+builds it when it is missing.
+
 ## Constraints worth knowing
 
 - **Headless does not work — use `--background` instead.** Santander's edge serves a fake "Revisa tu

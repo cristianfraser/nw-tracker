@@ -51,10 +51,12 @@ export type IngestCommand = {
   failure?: "log";
   /**
    * The failure class an exit status of the command states (its atom's): a script that cannot
-   * report a step result says it by its exit code (Lider BCI's fetcher exits 3 when Turnstile
-   * issued no token). A class the command reported itself wins.
+   * report a step result says it by its exit code (Lider BCI's fetcher exits 3 when a person has to
+   * sign in). A class the command reported itself wins.
    */
   exitClasses?: Readonly<Record<number, IngestStepFailureClass>>;
+  /** The exit status that says the bank's login is latched off: what `login_latched` says in a step result. */
+  latchedExitCode?: number;
 };
 
 /** The exit status recorded for a step the runner killed at its time limit (the `timeout` command's). */
@@ -345,7 +347,8 @@ export function processStepRunner(opts: {
       } else {
         write(outcomeLine);
       }
-      const result = readStepResult(resultFile);
+      const reported = readStepResult(resultFile);
+      const result: StepResult = !timedOut && code === command.latchedExitCode ? { ...reported, login_latched: true } : reported;
       const record = runStepRecord(label, ok, seconds, result, timedOut ? command.timeoutMs : null, command.failure === "log", command.exitClasses?.[code] ?? null);
       steps.push(record);
       fs.rmSync(resultFile, { force: true });

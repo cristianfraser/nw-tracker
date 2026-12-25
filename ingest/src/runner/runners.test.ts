@@ -4,7 +4,7 @@ import path from "node:path";
 import type { IngestRunUnit } from "nw-tracker-contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runSourcesPoll, type SourcesPollOptions } from "./sourcesPoll.js";
-import { liderVeto, readLiderState, recordLiderFetch } from "./liderState.js";
+import { liderSignInNeeded, liderVeto, readLiderState, recordLiderFetch } from "./liderState.js";
 import { INGEST_JOB_ENV, stepJobId } from "../serverApi.js";
 import { runStepEnv, santanderVeto } from "./runRequest.js";
 import { runStepRecord } from "./steps.js";
@@ -41,7 +41,7 @@ describe("runSourcesPoll, full profile", () => {
       "import:cfraser-inbox",
       "import:santander-movements --wait-for-account",
       "import:checking-usd-movements --wait-for-account",
-      "fetch:lider-bci --retry-turnstile",
+      "fetch:lider-bci",
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
@@ -85,13 +85,13 @@ describe("runSourcesPoll, full profile", () => {
     expect(result.lider).toEqual({ mode: "nightly", outcome: "ok", note: null });
   });
 
-  it("imports what is staged and goes on when the Lider fetch fails, naming a failed Turnstile", async () => {
-    const turnstile = fakeRunner({}, [], { "fetch:lider-bci": 3 });
-    const result = await runSourcesPoll(turnstile.x, NIGHTLY);
-    expect(result.lider).toEqual({ mode: "nightly", outcome: "turnstile", note: "Cloudflare Turnstile did not pass" });
-    expect(turnstile.calls).toContain("import:lider-movements");
-    expect(turnstile.calls).toContain("server-task cc_bank_cupo_check");
-    expect(turnstile.calls.at(-1)).toBe("backup:cfraser");
+  it("imports what is staged and goes on when the Lider fetch fails, naming a sign-in that needs a person", async () => {
+    const waiting = fakeRunner({}, [], { "fetch:lider-bci": 3 });
+    const result = await runSourcesPoll(waiting.x, NIGHTLY);
+    expect(result.lider).toEqual({ mode: "nightly", outcome: "failed", note: "a person has to sign in (--hand-check)" });
+    expect(waiting.calls).toContain("import:lider-movements");
+    expect(waiting.calls).toContain("server-task cc_bank_cupo_check");
+    expect(waiting.calls.at(-1)).toBe("backup:cfraser");
     const rejected = fakeRunner({}, ["fetch:lider-bci"]);
     expect((await runSourcesPoll(rejected.x, NIGHTLY)).lider).toEqual({ mode: "nightly", outcome: "failed", note: "exit 1" });
   });
@@ -442,12 +442,12 @@ describe("runSourcesPoll, regular profile — Lider BCI", () => {
     expect(unasked.calls.some((c) => c.includes("lider-bci"))).toBe(false);
   });
 
-  it("names a failed Turnstile", async () => {
+  it("names a sign-in that needs a person", async () => {
     const { x } = fakeRunner({}, [], { "fetch:lider-bci": 3 });
     expect((await runSourcesPoll(x, { ...HOURLY, liderFetch: asked })).lider).toEqual({
       mode: "poll",
-      outcome: "turnstile",
-      note: "Cloudflare Turnstile did not pass",
+      outcome: "failed",
+      note: "a person has to sign in (--hand-check)",
     });
   });
 });
@@ -466,28 +466,36 @@ describe("Lider state", () => {
   };
 
   it("records attempts and successes, never a vetoed read", () => {
-    expect(readLiderState(now, dir)).toEqual({ last_attempt_at: null, last_success_at: null, latched: null });
+    expect(readLiderState(dir)).toEqual({ last_attempt_at: null, last_success_at: null, latched: null });
     recordLiderFetch({ mode: "poll", outcome: "vetoed", note: "x" }, now, dir);
-    expect(readLiderState(now, dir).last_attempt_at).toBeNull();
+    expect(readLiderState(dir).last_attempt_at).toBeNull();
     recordLiderFetch({ mode: "nightly", outcome: "ok", note: null }, new Date("2026-09-30T01:00:00Z"), dir);
     recordLiderFetch({ mode: "poll", outcome: "failed", note: "exit 1" }, new Date("2026-09-30T14:40:00Z"), dir);
-    expect(readLiderState(now, dir)).toEqual({
+    expect(readLiderState(dir)).toEqual({
       last_attempt_at: "2026-09-30T14:40:00.000Z",
       last_success_at: "2026-09-30T01:00:00.000Z",
       latched: null,
     });
-    expect(liderVeto(readLiderState(now, dir), now)).toBe("last attempt 20 min ago — waiting 35 min");
+    expect(liderVeto(readLiderState(dir), now)).toBe("last attempt 20 min ago — waiting 35 min");
   });
 
-  it("reads the fetcher's latches: a rejected clave until a later success, a Turnstile for 20 h", () => {
-    latch(".lider-turnstile-failed.json", new Date("2026-09-30T02:00:00Z"));
-    expect(readLiderState(now, dir).latched).toBe("turnstile");
-    expect(liderVeto(readLiderState(now, dir), now)).toMatch(/Turnstile/);
-    expect(readLiderState(new Date("2026-09-30T22:01:00Z"), dir).latched).toBeNull();
+  it("reads the fetcher's latches: a rejected clave until a later success, a wait for a person until the fetcher ends it", () => {
+    latch(".lider-hand-check-needed.json", new Date("2026-08-30T02:00:00Z"));
+    expect(readLiderState(dir).latched).toBe("hand_check");
+    expect(liderVeto(readLiderState(dir), now)).toContain("--hand-check");
     latch(".lider-login-rejected.json", new Date("2026-09-30T03:00:00Z"));
-    expect(readLiderState(now, dir).latched).toBe("login_rejected");
+    expect(readLiderState(dir).latched).toBe("login_rejected");
     recordLiderFetch({ mode: "nightly", outcome: "ok", note: null }, new Date("2026-09-30T04:00:00Z"), dir);
-    expect(readLiderState(now, dir).latched).toBeNull();
+    fs.rmSync(path.join(dir, ".lider-hand-check-needed.json"));
+    expect(readLiderState(dir).latched).toBeNull();
+  });
+
+  it("needs a sign-in by hand before the first one, and whenever the fetcher asked for one", () => {
+    expect(liderSignInNeeded(dir)).toBe(true);
+    fs.mkdirSync(path.join(dir, ".lider-browser-profile"));
+    expect(liderSignInNeeded(dir)).toBe(false);
+    latch(".lider-hand-check-needed.json", now);
+    expect(liderSignInNeeded(dir)).toBe(true);
   });
 });
 
@@ -510,23 +518,21 @@ describe("manual runs skip the preventive guards", () => {
     expect(santanderVeto({ ...recent, login_latched: true }, now, true)).toMatch(/latched/);
   });
 
-  it("liderVeto: the gap and the Turnstile latch are skipped, a rejected clave stands", () => {
+  it("liderVeto: the gap is skipped, a rejected clave and a wait for a person stand", () => {
     const recent = { last_attempt_at: "2026-09-30T14:40:00.000Z", last_success_at: null, latched: null } as const;
     expect(liderVeto(recent, now)).toMatch(/waiting/);
     expect(liderVeto(recent, now, true)).toBeNull();
-    expect(liderVeto({ ...recent, latched: "turnstile" }, now)).toMatch(/Turnstile/);
-    expect(liderVeto({ ...recent, latched: "turnstile" }, now, true)).toBeNull();
+    expect(liderVeto({ ...recent, latched: "hand_check" }, now, true)).toMatch(/person/);
     expect(liderVeto({ ...recent, latched: "login_rejected" }, now, true)).toMatch(/rejected/);
   });
 
-  it("the hourly balance poll and Lider read pass their guard-skipping flags only when manual", async () => {
+  it("the hourly balance poll passes its guard-skipping flag only when manual; the Lider read has none", async () => {
     for (const manual of [false, true]) {
       const { x, calls } = fakeRunner({ "fetch:santander": { fetch: [], differs: false } });
       await runSourcesPoll(x, { ...HOURLY, manual, santanderFetch: { mode: "balance-poll", reason: "hourly" }, liderFetch: asked });
       expect(calls.includes("fetch:santander --balance-poll --min-interval=0")).toBe(manual);
       expect(calls.includes("fetch:santander --balance-poll")).toBe(!manual);
-      expect(calls.includes("fetch:lider-bci --retry-turnstile")).toBe(manual);
-      expect(calls.includes("fetch:lider-bci")).toBe(!manual);
+      expect(calls).toContain("fetch:lider-bci");
     }
   });
 

@@ -56,6 +56,13 @@ class RedactionTest(unittest.TestCase):
         self.assertIn('"name": "ok"', out)
         self.assertIn("Bearer «token»", out)
 
+    def test_sanitize_html_drops_the_bot_checks_answer(self) -> None:
+        for html in ('<input type="hidden" name="cf-turnstile-response" value="0.sekret">',
+                     '<input value="0.sekret" id="cf-x" name="cf-turnstile-response">'):
+            out = lt.sanitize_html(f"<body>{html}<p>kept</p></body>")
+            self.assertNotIn("sekret", out)
+            self.assertIn("<p>kept</p>", out)
+
     def test_sanitize_html_drops_scripts_and_password_values(self) -> None:
         html = ('<body><script>var t="secret"</script><SCRIPT type="x">more</SCRIPT>'
                 '<input type="password" name="p" value="hunter2"><input type=\'password\' value=\'pw2\'>'

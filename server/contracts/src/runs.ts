@@ -89,12 +89,14 @@ export type SantanderFetchMode = (typeof SANTANDER_FETCH_MODES)[number];
  * Lider BCI's card site (`fetch:lider-bci` + `import:lider-movements`): the nightly always reads
  * it; an hourly poll reads it when the server asks (`lider_fetch`). A bank session the feeder
  * opens no sooner than this after the last attempt, and never while a latch stands: a rejected
- * clave (the bank blocks it after three failures) until the clave is replaced, a failed
- * Cloudflare Turnstile for `LIDER_TURNSTILE_LATCH_HOURS` (the nightly retries past that one).
+ * clave (the bank blocks it after three failures) until the clave is replaced; `hand_check` (the
+ * saved session ended, or the site shows its bot check, which only a person answers) until someone
+ * signs in with {@link LIDER_HAND_CHECK_COMMAND}.
  */
 export const LIDER_MIN_GAP_AFTER_ATTEMPT_MINUTES = 35;
-export const LIDER_TURNSTILE_LATCH_HOURS = 20;
-export const LIDER_LATCHES = ["login_rejected", "turnstile"] as const;
+export const LIDER_LATCHES = ["login_rejected", "hand_check"] as const;
+/** Signs in to Lider BCI's site with a person at the screen (`ingest/python/lider_hand_check.py` prints the same). */
+export const LIDER_HAND_CHECK_COMMAND = "npm run fetch:lider-bci -w nw-tracker-ingest -- --hand-check";
 
 /**
  * The hourly step that reads the bank's promotions page (`fetch:santander-promos`). A stored label
@@ -186,7 +188,7 @@ export const ingestRunRequestSchema = z
     santander_promos_skip: z.string().min(1).optional(),
     /**
      * A run the user started by hand («Run now», the queue's Retry): the runner skips the
-     * preventive bank guards (the 35-minute gap, the bank's run guard, the Turnstile latch) and
+     * preventive bank guards (the 35-minute gap, the bank's run guard) and
      * keeps the serious ones (a rejected clave). Left out on a scheduled run.
      */
     manual: z.literal(true).optional(),
@@ -267,12 +269,12 @@ export type IngestRunStepFailure = (typeof INGEST_RUN_STEP_FAILURES)[number];
  * (`server/src/conditionTriage/families/ingestUnit.ts`). A failure no source classified carries
  * none: unknown, possibly a code bug.
  * - `transient` — it clears by itself at a later run: `timeout` (a page load, navigation or wait ran
- *   out), `challenge_token` (a bot check issued no token: Lider BCI's Turnstile), `min_gap` (the
+ *   out), `challenge_token` (a bot check issued no token: only in runs on file, no step states it now), `min_gap` (the
  *   fetcher's run guard refused a read too soon after the previous one), `form_input` (a login
  *   field held something else after typing: an auto-formatter merged it).
  * - `needs_owner` — a person must act: `passkey` (the site asks for this device's passkey),
  *   `credentials_rejected` (the stored password was refused), `login_challenge` (the site asks to
- *   confirm the login: a push or a code).
+ *   confirm the login: a push, a code or a bot check).
  */
 export const INGEST_STEP_TRANSIENT_KINDS = ["timeout", "challenge_token", "min_gap", "form_input"] as const;
 export const INGEST_STEP_NEEDS_OWNER_KINDS = ["passkey", "credentials_rejected", "login_challenge"] as const;
@@ -405,14 +407,13 @@ export const liderStateSchema = z
 export type LiderState = z.infer<typeof liderStateSchema>;
 
 /**
- * What became of the run's Lider BCI fetch. `turnstile`: Cloudflare's check did not pass (the
- * fetcher latched itself off); `vetoed`: the feeder declined a read the server asked for (a latch,
+ * What became of the run's Lider BCI fetch. `vetoed`: the feeder declined a read the server asked for (a latch,
  * or the site was tried moments ago) — not an attempt.
  */
 export const liderFetchOutcomeSchema = z
   .object({
     mode: z.enum(["nightly", "poll"]),
-    outcome: z.enum(["ok", "failed", "turnstile", "vetoed"]),
+    outcome: z.enum(["ok", "failed", "vetoed"]),
     note: z.string().nullable(),
   })
   .strict();

@@ -135,19 +135,18 @@ describe("decideLiderPoll", () => {
     expect(decideLiderPoll({ now: at("2026-09-30T15:30:00Z"), state: null })).toHaveProperty("request");
   });
 
-  it("skips while a latch stands and right after an attempt", () => {
+  it("skips on a rejected clave and right after an attempt; a wait for a person is the feeder's to decline", () => {
     const now = at("2026-09-30T15:30:00Z");
     expect(decideLiderPoll({ now, state: state({ latched: "login_rejected" }) })).toHaveProperty("skip");
-    expect(decideLiderPoll({ now, state: state({ latched: "turnstile" }) })).toHaveProperty("skip");
+    expect(decideLiderPoll({ now, state: state({ latched: "hand_check" }) })).toHaveProperty("request");
     expect(decideLiderPoll({ now, state: state({ last_attempt_at: "2026-09-30T15:00:00.000Z" }) })).toHaveProperty("skip");
     expect(decideLiderPoll({ now, state: state({ last_attempt_at: "2026-09-30T14:55:00.000Z" }) })).toHaveProperty("request");
   });
 
-  it("a manual run skips the gap, the daily-slot clearance and the Turnstile latch, never a rejected clave", () => {
+  it("a manual run skips the gap, and the daily-slot clearance, never a rejected clave", () => {
     const now = at("2026-09-30T15:30:00Z");
     expect(decideLiderPoll({ now, state: state({ last_attempt_at: "2026-09-30T15:00:00.000Z" }), manual: true })).toHaveProperty("request");
     expect(decideLiderPoll({ now: at("2026-10-01T01:00:00Z"), state: state(), manual: true })).toHaveProperty("request");
-    expect(decideLiderPoll({ now, state: state({ latched: "turnstile" }), manual: true })).toHaveProperty("request");
     expect(decideLiderPoll({ now, state: state({ latched: "login_rejected" }), manual: true })).toHaveProperty("skip");
   });
 

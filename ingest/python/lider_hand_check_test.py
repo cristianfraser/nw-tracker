@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""The Lider fetch's sign-in rules, run through `main()` with the browser faked. Synthetic values; no network."""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from typing import Any, Callable
+from unittest import mock
+
+import lider_bci_fetch as lf
+import lider_hand_check as hc
+
+RUT, CLAVE = "11111111-1", "synthetic-clave"
+API = "https://api.retailcard.cl/ssff/api/"
+LOGIN, HOME = lf.LOGIN_URL, lf.DASHBOARD_URL
+
+
+class FakeResponse:
+    def __init__(self, endpoint: str, body: Any, status: int = 200) -> None:
+        self.url, self.status, self._body = API + endpoint, status, body
+        self.headers = {"content-type": "application/json"}
+        self.request = types.SimpleNamespace(method="POST", resource_type="xhr")
+
+    def json(self) -> Any:
+        return self._body
+
+
+class FakeFrame:
+    def __init__(self, url: str) -> None:
+        self.url = url
+
+    def content(self) -> str:
+        return "<body></body>"
+
+    def frame_element(self) -> Any:
+        return types.SimpleNamespace(is_visible=lambda: True)
+
+
+class FakeLocator:
+    def __init__(self, site: "FakeSite", selector: str) -> None:
+        self.site, self.selector, self.first = site, selector, self
+
+    def count(self) -> int:
+        return 1
+
+    def is_visible(self) -> bool:
+        return "/login" in self.site.url
+
+    def is_enabled(self) -> bool:
+        return True
+
+    def input_value(self) -> str:
+        return self.site.token if self.selector == lf.SEL_TOKEN else self.site.typed.get(self.selector, "")
+
+    def press_sequentially(self, text: str, delay: int) -> None:
+        self.site.typed[self.selector] = self.site.typed.get(self.selector, "") + text
+
+    def click(self, timeout: float | None = None) -> None:
+        self.site.clicks.append(self.selector)
+        if self.selector == lf.SEL_SUBMIT:
+            self.site.signed_in = True
+            self.site.go(HOME)
+
+
+class FakeSite:
+    """The site and its page: private pages answer a signed-in browser and send any other to /login."""
+
+    def __init__(self, signed_in: bool = False, person_passes_after: int | None = None,
+                 drops_after_dashboard: bool = False, check_on_private_pages: bool = False) -> None:
+        self.signed_in = signed_in
+        self.person_passes_after = person_passes_after
+        self.drops_after_dashboard = drops_after_dashboard
+        self.check_on_private_pages = check_on_private_pages
+        self.url, self.token, self.waits = "about:blank", "", 0
+        self.typed: dict[str, str] = {}
+        self.clicks: list[str] = []
+        self.visited: list[str] = []
+        self.handlers: dict[str, Callable[[Any], None]] = {}
+        self.pending: list[FakeResponse] = []
+        self.keyboard = types.SimpleNamespace(press=lambda key: None)
+        self.frames: list[FakeFrame] = [FakeFrame("https://site.test/")]
+
+    def on(self, event: str, handler: Callable[[Any], None]) -> None:
+        self.handlers[event] = handler
+
+    def go(self, url: str) -> None:
+        self.visited.append(url)
+        if url != LOGIN and self.check_on_private_pages:
+            self.url = url
+            self.frames = [FakeFrame(hc.CHALLENGE_FRAME + "turnstile")]
+        elif url == LOGIN or not self.signed_in:
+            self.url = LOGIN
+        else:
+            self.url = url
+            if url == HOME:
+                self.pending.append(FakeResponse(lf.EP_BALANCES, {"ok": True}))
+                self.signed_in = not self.drops_after_dashboard
+            else:
+                self.pending += [
+                    FakeResponse(lf.EP_HEADER, {"titular": {"tarjeta": "XXXX0000"}}),
+                    FakeResponse(lf.EP_NATIONAL, {"movimiento": []}),
+                ]
+
+    def goto(self, url: str, wait_until: str) -> None:
+        self.go(url)
+
+    def wait_for_timeout(self, ms: float) -> None:
+        self.waits += 1
+        if self.person_passes_after is not None and self.waits >= self.person_passes_after:
+            self.token = "synthetic-token"
+        arrived, self.pending = self.pending, []
+        for response in arrived:
+            self.handlers["response"](response)
+
+    def wait_for_url(self, matches: Callable[[str], bool], timeout: float) -> None:
+        if not matches(self.url):
+            raise TimeoutError("still there")
+
+    def locator(self, selector: str) -> FakeLocator:
+        return FakeLocator(self, selector)
+
+    def get_by_text(self, text: str, exact: bool) -> FakeLocator:
+        return FakeLocator(self, text)
+
+    def inner_text(self, selector: str, timeout: float | None = None) -> str:
+        return "page text"
+
+    def screenshot(self, path: str, full_page: bool, timeout: float | None = None) -> None:
+        Path(path).write_bytes(b"png")
+
+
+class FetchTest(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.cfraser = self.root / "cfraser"
+        self.profile = self.cfraser / "profile"
+        self.latch = self.cfraser / "hand-check.json"
+        self.feed = self.cfraser / "feed"
+        self.profile.mkdir(parents=True)
+        (self.cfraser / "config.json").write_text(json.dumps({"rut": RUT, "keychain_service": "synthetic"}))
+        self.keychain = mock.Mock(return_value=CLAVE)
+        self.sessions: list[dict[str, Any]] = []
+        self.fetches: list[dict[str, Any]] = []
+        for name, value in {
+            "REPO": self.root, "CFRASER": self.cfraser, "CONFIG_PATH": self.cfraser / "config.json",
+            "LATCH_PATH": self.cfraser / "rejected.json", "HAND_CHECK_LATCH_PATH": self.latch,
+            "FEED_DIR": self.feed, "DIAGNOSTICS": self.cfraser / "diagnostics", "PROFILE_DIR": self.profile,
+            "CAPTURES": self.cfraser / "captures", "keychain_password": self.keychain, "TRACE": lf.TRACE,
+        }.items():
+            patch = mock.patch.object(lf, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def run_main(self, site: FakeSite, *argv: str, tty: bool = True) -> tuple[int, str]:
+        """`main()` against the fake site: its exit status and everything it printed."""
+        test = self
+
+        class FakeSession:
+            def __init__(self, **kwargs: Any) -> None:
+                test.sessions.append(kwargs)
+
+            def __enter__(self) -> "FakeSession":
+                return self
+
+            def __exit__(self, *exc: Any) -> None:
+                return None
+
+            def fetch(self, url: str, page_action: Callable[[Any], None], **kwargs: Any) -> None:
+                test.fetches.append(kwargs)
+                site.go(url)
+                page_action(site)
+                # The library loads the page again after a failure of its own.
+                page_action(site)
+
+        library = types.SimpleNamespace(StealthySession=FakeSession)
+        out = io.StringIO()
+        code = 0
+        with mock.patch.dict(sys.modules, {"scrapling": types.SimpleNamespace(fetchers=library), "scrapling.fetchers": library}), \
+                mock.patch.object(sys, "argv", ["lider_bci_fetch.py", *argv]), \
+                mock.patch.object(sys, "stdin", types.SimpleNamespace(isatty=lambda: tty)), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            try:
+                lf.main()
+            except SystemExit as e:
+                code = e.code if isinstance(e.code, int) else 1
+        return code, out.getvalue()
+
+    def staged(self) -> list[Path]:
+        return list(self.feed.glob("*.json")) if self.feed.exists() else []
+
+    def assert_form_untouched(self, site: FakeSite) -> None:
+        self.assertEqual(site.typed, {})
+        self.assertEqual([c for c in site.clicks if c != "Internacionales"], [])
+        self.keychain.assert_not_called()
+
+    def assert_never_solves(self) -> None:
+        for kwargs in self.sessions:
+            self.assertIs(kwargs["solve_cloudflare"], False)
+        for kwargs in self.fetches:
+            self.assertFalse(kwargs.get("solve_cloudflare", False))
+
+    # a run by hand
+    def test_hand_check_waits_for_the_person_then_signs_in_once_and_reads(self) -> None:
+        hc.write_latch(self.latch, hc.SESSION_ENDED)
+        site = FakeSite(person_passes_after=20)
+        code, out = self.run_main(site, "--hand-check")
+        self.assertEqual(code, 0, out)
+        self.assertGreaterEqual(site.waits, 20)
+        self.assertEqual(site.typed, {lf.SEL_RUT: RUT, lf.SEL_PASS: CLAVE})
+        self.assertEqual(site.clicks.count(lf.SEL_SUBMIT), 1)
+        self.assertFalse(self.latch.exists())
+        self.assertEqual(len(self.staged()), 1)
+        self.assertIs(self.sessions[0]["headless"], False)
+        self.assertEqual(self.sessions[0]["user_data_dir"], str(self.profile))
+        self.assert_never_solves()
+        self.assertIn("pass the check in the window", out)
+        for secret in (CLAVE, "synthetic-token", RUT):
+            self.assertNotIn(secret, out)
+
+    def test_hand_check_nobody_answers_types_nothing_and_keeps_the_latch(self) -> None:
+        hc.write_latch(self.latch, hc.SESSION_ENDED)
+        site = FakeSite()
+        code, out = self.run_main(site, "--hand-check")
+        self.assertEqual(code, 1)
+        self.assertIn("was not passed within 5 min", out)
+        self.assertEqual((site.typed, site.clicks), ({}, []))
+        self.assertTrue(self.latch.exists())
+
+    def test_hand_check_needs_a_terminal_and_a_window(self) -> None:
+        for argv, tty in ((["--hand-check"], False), (["--hand-check", "--headless"], True), (["--form-only"], True)):
+            code, _ = self.run_main(FakeSite(), *argv, tty=tty)
+            self.assertEqual(code, 2, argv)
+        self.assertEqual(self.sessions, [])
+
+    def test_form_only_sends_nothing(self) -> None:
+        site = FakeSite(person_passes_after=1)
+        code, out = self.run_main(site, "--hand-check", "--form-only")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(site.typed[lf.SEL_PASS], CLAVE)
+        self.assertNotIn(lf.SEL_SUBMIT, site.clicks)
+
+    # a scheduled run
+    def test_a_scheduled_run_reads_with_the_saved_session(self) -> None:
+        site = FakeSite(signed_in=True)
+        code, out = self.run_main(site, tty=False)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(site.visited, [HOME, lf.MOVEMENTS_URL])
+        self.assertEqual(len(self.staged()), 1)
+        self.assert_form_untouched(site)
+        self.assert_never_solves()
+
+    def test_a_scheduled_run_stops_at_an_ended_session_even_with_a_token_on_the_page(self) -> None:
+        site = FakeSite(person_passes_after=0)
+        site.token = "synthetic-token"
+        code, out = self.run_main(site, tty=False)
+        self.assertEqual(code, lf.EXIT_HAND_CHECK, out)
+        self.assertEqual(json.loads(self.latch.read_text())["reason"], hc.SESSION_ENDED)
+        self.assertIn(hc.HAND_CHECK_COMMAND, out)
+        self.assert_form_untouched(site)
+        self.assert_never_solves()
+
+    def test_a_scheduled_run_stops_at_a_shown_check(self) -> None:
+        site = FakeSite(signed_in=True, check_on_private_pages=True)
+        code, out = self.run_main(site, tty=False)
+        self.assertEqual(code, lf.EXIT_HAND_CHECK, out)
+        self.assertEqual(json.loads(self.latch.read_text())["reason"], hc.CHECK_SHOWN)
+        self.assert_form_untouched(site)
+
+    def test_a_session_that_ends_between_pages_is_a_persons(self) -> None:
+        site = FakeSite(signed_in=True, drops_after_dashboard=True)
+        code, out = self.run_main(site, tty=False)
+        self.assertEqual(code, lf.EXIT_HAND_CHECK, out)
+        self.assertEqual(self.staged(), [])
+        self.assert_form_untouched(site)
+
+    def test_no_browser_opens_while_a_person_is_awaited_or_before_the_first_sign_in(self) -> None:
+        hc.write_latch(self.latch, hc.CHECK_SHOWN)
+        code, _ = self.run_main(FakeSite(signed_in=True), "--force", tty=False)
+        self.assertEqual(code, lf.EXIT_HAND_CHECK)
+        self.latch.unlink()
+        self.profile.rmdir()
+        code, _ = self.run_main(FakeSite(signed_in=True), tty=False)
+        self.assertEqual(code, lf.EXIT_HAND_CHECK)
+        self.assertEqual(json.loads(self.latch.read_text())["reason"], hc.NEVER_SIGNED_IN)
+        self.assertFalse(self.profile.exists())
+        self.assertEqual(self.sessions, [])
+
+
+class SavedSessionTest(unittest.TestCase):
+    def test_a_refused_answer_is_judged_only_once_the_wait_ends(self) -> None:
+        site = FakeSite(signed_in=True)
+        site.url = HOME
+        site.on("response", lambda r: None)
+        # Refused first, then the page renews its session and is answered.
+        self.assertTrue(hc.prove_saved_session(site, lambda: site.waits >= 3, lambda: site.waits < 3))
+        with self.assertRaises(hc.HandCheckNeeded) as stopped:
+            hc.prove_saved_session(site, lambda: False, lambda: True)
+        self.assertEqual(stopped.exception.reason, hc.SESSION_ENDED)
+        self.assertFalse(hc.prove_saved_session(site, lambda: False, lambda: False))
+
+
+if __name__ == "__main__":
+    unittest.main()

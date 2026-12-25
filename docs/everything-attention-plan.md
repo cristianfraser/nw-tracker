@@ -202,9 +202,8 @@ These are all server-side, read from the job and run rows:
 - **`bank-login:<bank>`**, from the report state the server already reads
   (`santander_state.login_latched`, `lider_state.latched`):
   - A **rejected credential** or a **challenge latch** raises at once: only a person clears it.
-  - A Turnstile latch, which clears itself after 20 h, raises only when a second latch follows the
-    first without a clean read between them (built: this run's Lider outcome is `turnstile` and the
-    Lider read before it, `turnstile` or `ok`, was too). The state's optional `login_latch`
+  - Lider's `hand_check` latch (the session ended, or the site shows its bot check) raises at once
+    too: only a person signs in there. The state's optional `login_latch`
     (`credentials` or `challenge`) is an addition of the build, for the body.
   - **End rule:** a report whose state shows the latch cleared.
   - The hourly veto stays a skip on its unit, so the run is not failed.
@@ -535,12 +534,12 @@ each with a closed list of kinds; `failure: "latched"` is unchanged beside it.
 | Class | Kind | Raised by |
 |---|---|---|
 | `transient` | `timeout` | a Playwright `TimeoutError` (by its `name`, through the `cause` chain) |
-| `transient` | `challenge_token` | Lider BCI's exit 3 (the Turnstile box gave no token), an atom's `exitClasses` |
+| `transient` | `challenge_token` | nothing since Lider BCI's bot check waits for a person; on runs on file |
 | `transient` | `min_gap` | the run guard's 30-minute refusal (`runGuard.ts`) |
 | `transient` | `form_input` | a sign-in form that did not hold what was typed (Santander's RUT, clave and password checks, Racional's e-mail and password) |
 | `needs_owner` | `passkey` | Racional asking for this device's passkey |
 | `needs_owner` | `credentials_rejected` | Santander's toast refusing the credentials |
-| `needs_owner` | `login_challenge` | Santander's two-step confirmation |
+| `needs_owner` | `login_challenge` | Santander's two-step confirmation; Lider BCI's exit 3 (a person has to sign in), an atom's `exitClasses` |
 
 A command reports it through its step result (`ClassifiedStepError` and `noteStepFailure`,
 `ingest/src/stepFailure.ts`, at the command's catch sites); several failures of one step merge,
