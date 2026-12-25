@@ -919,12 +919,13 @@ export function generateDemoDb(opts: GenerateDemoDbOptions): DemoDbReport {
   const ids = createAccounts(person);
   // After the accounts: the payers are read off their roles and bank numbers.
   declareDemoInterestPayers();
-  writePlaces(person, ids);
   // The owner as the bank prints its own transfers (`owner_identity`, migration 277).
   db.prepare(`INSERT INTO owner_identity (kind, value) VALUES ('name_pattern', ?)`).run(DEMO_OWNER_NAME_PATTERN);
   // The tax residency he declares, before the April loop: the F22 of every year reads it.
   for (const d of person.taxResidency) declareTaxResidency({ jurisdiction: d.jurisdiction, fromDate: d.from, note: d.note });
   seedNavTree();
+  // After the tree: a place enters the menu when it is created.
+  writePlaces(person, ids);
   writeBrokerageThemeBuckets(person);
   // With US retirement accounts the Retirement tree reads Chile / US (the personal instance never splits).
   if (ids.has("k401")) ensureRetirementCountrySplit();
