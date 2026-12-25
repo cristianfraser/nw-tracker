@@ -123,7 +123,8 @@ export type SplitCredit = CheckingCreditMatch & { amount: number };
 export function findSplitBankCredits(accountId: number, amountClp: number, paidOn: string, fromAccountId?: number): SplitCredit[] | "ambiguous" | null {
   const legs =
     fromAccountId == null
-      ? `account_id = ? AND from_account_id IS NULL AND to_account_id IS NULL AND amount_minor > 0`
+      ? `account_id = ? AND from_account_id IS NULL AND to_account_id IS NULL AND amount_minor > 0
+         AND NOT EXISTS (SELECT 1 FROM flow_refunds r WHERE r.flow_id = movements.flow_id)`
       : `to_account_id = ? AND from_account_id = ?`;
   const rows = db
     .prepare(
@@ -139,7 +140,7 @@ export function findSplitBankCredits(accountId: number, amountClp: number, paidO
     groups.push(...groupsThatFit(credits, (group) => group.reduce((sum, c) => sum + Math.round(c.amount), 0) === wanted));
   }
   if (groups.length === 0) return null;
-  // A credit a person filed as income, a salary's or a linked deposit is explained: it is no retiro's part.
+  // A credit a person filed as income (or, above, as a refund), a salary's or a linked deposit is explained: it is no retiro's part.
   const free = fromAccountId == null ? new Set(mirrorEligibleInflowsOf(accountId).map((l) => l.id)) : null;
   const open = free == null ? groups : groups.filter((group) => group.every((c) => free.has(c.id)));
   if (open.length > 1) return "ambiguous";

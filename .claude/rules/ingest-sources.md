@@ -127,7 +127,7 @@ paths:
   - **What stays unbooked is a recorded state, never a failed step** (`brokerMailReview.ts`): a row for a person, a
     row that waits for the install (`BROKER_PLAN_WAITING_CODES`) and the unclassified mails are one notice per broker,
     `ingest-notice:broker-mail-review:<broker>`, raised only by an applying run. The step fails on a template that
-    misreads, a refused send, a `conflict` and an overdue retiro or dollar withdrawal. A new refusal a person cannot
+    misreads, a refused send, a `conflict` and an overdue dollar withdrawal. A new refusal a person cannot
     settle gets a code in the waiting list, or the notice asks for someone for ever.
   - A fund name that resolves to no symbol gets a Yahoo hint for a person, never a booking: shares on the wrong holding
     cannot be undone.

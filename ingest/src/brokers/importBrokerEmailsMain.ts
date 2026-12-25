@@ -151,6 +151,7 @@ async function main(): Promise<number> {
   }
   // Recorded states are the broker's one notice; a report-only run judged nothing.
   if (apply) reportKeyedNotices("broker-mail-review", brokerMailReviewNotices(broker, review), process.env, { subjectPrefixes: [brokerMailReviewSubject(broker)] });
+  for (const line of review.overdue) console.log(`⚠ ${line}`);
   if (review.failures.length > 0) {
     console.error(`\n⚠ ${review.failures.length} ${broker} failure(s):`);
     for (const p of review.failures) console.error(`  ${p}`);

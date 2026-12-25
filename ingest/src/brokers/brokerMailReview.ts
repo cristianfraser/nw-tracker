@@ -13,8 +13,10 @@
  *  - `unrecognised`: mails no template reads, counted by subject pattern, so a new template is
  *    noticed. A first import of years of mail holds hundreds; they are one line each pattern.
  *
- * `failures` fail the step: a row that disagrees with the ledger (`conflict`), a retiro written
- * from a mail whose bank credit never came. So does a recognised template whose body misreads (the
+ * `overdue`: retiros written from a mail whose bank credit never came. They are printed only: the server
+ * holds each as its own condition (`retiro-unlisted:<movement>`).
+ *
+ * `failures` fail the step: a row that disagrees with the ledger (`conflict`). So does a recognised template whose body misreads (the
  * classifier throws before anything is sent) and a send the server refuses.
  */
 import { BROKER_PLAN_WAITING_CODES, INGEST_RUN_STEP_LINE_MAX, ingestNoticeSubject, type BrokerNotificationPlanRow, type BrokerNotificationsApplyDetails, type UnrecognisedBrokerTemplate } from "nw-tracker-contracts";
@@ -30,6 +32,7 @@ export type BrokerMailReview = {
   person: BrokerMailReviewEntry[];
   waiting: BrokerMailReviewEntry[];
   unrecognised: UnrecognisedBrokerTemplate[];
+  overdue: string[];
   failures: string[];
 };
 
@@ -54,7 +57,7 @@ export function reviewBrokerImport(
   details: BrokerNotificationsApplyDetails,
   hints: ReadonlyMap<BrokerNotificationPlanRow, string> = new Map()
 ): BrokerMailReview {
-  const review: BrokerMailReview = { person: [], waiting: [], unrecognised: details.unrecognised_templates ?? [], failures: [] };
+  const review: BrokerMailReview = { person: [], waiting: [], unrecognised: details.unrecognised_templates ?? [], overdue: [], failures: [] };
   for (const r of details.planned) {
     if (r.state === "conflict") {
       review.failures.push(rowLine(r, undefined));
@@ -77,7 +80,7 @@ export function reviewBrokerImport(
     review.person.push({ label: "retiro cancellation: names no one request", line: `retiro cancellation «${u.subject}»: ${u.reason}` });
   }
   for (const o of details.overdue_synthetic_retiros) {
-    review.failures.push(
+    review.overdue.push(
       `synthesized retiro movement ${o.movement_id} (paid ${o.paid_on}, $${o.amount_clp}) has no bank listing by ${o.deadline ?? o.paid_on} — the wire its mail promised never ` +
         "appeared in any bank feed; verify the checking credit and delete the transfer if the money never arrived"
     );

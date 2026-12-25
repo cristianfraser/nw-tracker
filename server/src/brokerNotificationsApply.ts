@@ -8,7 +8,9 @@ import type {
 import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest, notificationChileYmd, notificationEventYmd, racionalFetchDecision } from "./brokerNotifications.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { applyFintualEmailMovementsWithIds, planFintualEmailMails } from "./fintualEmailImport.js";
+import { judgeOverdueRetiros } from "./fintualSplitRetiros.js";
 import { listOverdueUnconfirmedSyntheticRetiros } from "./fintualSyntheticRetiros.js";
+import { reportUnlistedRetiros } from "./retiroUnlistedCondition.js";
 import { applyRacionalEmailMovements, planRacionalEmailMovements } from "./racionalEmailImport.js";
 import { brokerAdapter, brokerPlanRow, type BrokerSlug } from "./brokerAdapter.js";
 import { brokerCleanThrough } from "./brokerReadCoverage.js";
@@ -105,6 +107,7 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
     (id, index): id is number => id != null && planned[index]!.source.kind === "withdrawal_paid"
   );
   const today = chileCalendarTodayYmd();
+  reportUnlistedRetiros(judgeOverdueRetiros(today).unlisted);
   const pendingArrivals = notifyLatePendingArrivals(
     today,
     syncWithdrawalRequestArrivals(today, applyFintualPendingArrivals(notifications, paidMovementIds, today))

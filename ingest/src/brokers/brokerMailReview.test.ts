@@ -70,14 +70,14 @@ describe("reviewBrokerImport", () => {
     expect(brokerImportExitCode(review, false)).toBe(0);
   });
 
-  it("fails the step on a row that disagrees with the ledger and on a retiro whose bank credit never came", () => {
+  it("fails the step on a row that disagrees with the ledger, not on a retiro whose bank credit never came: that is a condition", () => {
     const conflict = reviewBrokerImport(details({ planned: [row("conflict", { kind: "stock_split" }), row("manual")] }));
     expect(conflict.failures).toHaveLength(1);
     expect(conflict.person).toHaveLength(1);
     expect(brokerImportExitCode(conflict, false)).toBe(1);
     const overdue = reviewBrokerImport(details({ overdue_synthetic_retiros: [{ movement_id: 7, paid_on: "2037-03-01", amount_clp: 5000, deadline: "2037-03-03" }] } as Partial<BrokerNotificationsApplyDetails>));
-    expect(overdue.failures[0]).toContain("synthesized retiro movement 7");
-    expect(brokerImportExitCode(overdue, false)).toBe(1);
+    expect(overdue.overdue[0]).toContain("synthesized retiro movement 7");
+    expect(brokerImportExitCode(overdue, false)).toBe(0);
   });
 
   it("fails the step on a dollar withdrawal past its pay day, whatever the review holds", () => {
