@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
-import { resolveAppMessagesByHand } from "./appMessages.js";
+import { markAllNotificationsRead, resolveAppMessagesByHand } from "./appMessages.js";
 import { settleBankDifferences, type BankDifferenceReading } from "./bankDifferenceNotices.js";
 import { db } from "./db.js";
 import { runIngestTask } from "./ingestTasks.js";
@@ -69,17 +69,26 @@ describe("bank difference notifications", () => {
     expect(messages()).toEqual([]);
   });
 
-  it("notifies once a day, and the condition keeps stating the latest difference", () => {
+  it("writes the day's later changes into the unread notification, and repeats none of them the next day", () => {
     check("2024-03-01", { [HOME_CURRENCY]: 100 });
     check("2024-03-01", { [HOME_CURRENCY]: 200 });
     check("2024-03-01", { [HOME_CURRENCY]: 300 });
-    expect(notified()).toHaveLength(1);
+    check("2024-03-02", { [HOME_CURRENCY]: 300 });
     expect(messages()).toHaveLength(1);
+    expect(notified()[0]!.body).toContain("300");
+  });
+
+  it("holds a change made after the day's notification was read until the next day", () => {
+    check("2024-03-01", { [HOME_CURRENCY]: 100 });
+    markAllNotificationsRead();
+    check("2024-03-01", { [HOME_CURRENCY]: 200 });
+    check("2024-03-01", { [HOME_CURRENCY]: 300 });
+    expect(notified()).toEqual([]);
     expect(openBody()).toContain("300");
 
     check("2024-03-02", { [HOME_CURRENCY]: 300 });
-    expect(notified()).toHaveLength(2);
-    expect(notified()[1]!.body).toContain("300");
+    expect(notified()).toHaveLength(1);
+    expect(notified()[0]!.body).toContain("300");
   });
 
   it("does not repeat an unchanged difference on later days, and notifies the day it changes", () => {
@@ -126,10 +135,17 @@ describe("bank difference notifications", () => {
 
   it("opens a second condition of the day without a second notification, and notifies it the next day", () => {
     check("2024-03-01", { [HOME_CURRENCY]: 100, usd: null });
+    markAllNotificationsRead();
     check("2024-03-01", { [HOME_CURRENCY]: 100, usd: 2.5 });
-    expect(notified()).toHaveLength(1);
+    expect(notified()).toEqual([]);
     expect(messages().filter((m) => m.condition_key === keyOf("usd") && m.open === 1)).toHaveLength(1);
     check("2024-03-02", { [HOME_CURRENCY]: 100, usd: 2.5 });
+    expect(notified()).toHaveLength(1);
+  });
+
+  it("takes a difference in cents", () => {
+    check("2024-03-01", { usd: 1.15 });
+    check("2024-03-02", { usd: 0.07 });
     expect(notified()).toHaveLength(2);
   });
 
@@ -158,11 +174,12 @@ describe("bank difference notifications", () => {
     };
     try {
       stated("2024-03-01T12:00:00.000Z", 1_000);
+      markAllNotificationsRead();
       stated("2024-03-01T15:00:00.000Z", 2_000);
-      expect(notified()).toHaveLength(1);
+      expect(notified()).toEqual([]);
       stated("2024-03-02T12:00:00.000Z", 2_000);
       stated("2024-03-03T12:00:00.000Z", 2_000);
-      expect(notified()).toHaveLength(2);
+      expect(notified()).toHaveLength(1);
       stated("2024-03-04T12:00:00.000Z", 0);
       expect(notified().filter((m) => m.condition_key == null)).toHaveLength(1);
     } finally {

@@ -4,6 +4,7 @@ import { db } from "./db.js";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { removeAccountPlacement } from "./accountPlacement.js";
 import { applyBankProductSummary } from "./bankProductSummaryApply.js";
+import { markAllNotificationsRead } from "./appMessages.js";
 import { bankDifferenceConditionKey } from "./bankDifferenceNotices.js";
 import { runIngestTask } from "./ingestTasks.js";
 
@@ -85,7 +86,8 @@ describe("bank product summary (hourly balance poll)", () => {
     const check = () => runIngestTask("cc_bank_cupo_check", { dry_run: false, recheck: false, recheck_issuer: "santander" });
     check();
     expect(differsNotifications()).toBe(1);
-    // Another amount the same Chile day: the open condition states it, no new notification.
+    // Another amount the same Chile day, after it was read: the open condition states it, no new notification.
+    markAllNotificationsRead();
     applyBankProductSummary(summary(115, "2020-01-06T02:30:00.000Z"), REFS[2]!);
     check();
     expect(differsNotifications()).toBe(1);

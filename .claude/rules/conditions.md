@@ -15,6 +15,7 @@ paths:
   - "server/src/checkFailures*"
   - "server/src/jobQueueConditions*"
   - "server/src/differenceStreak*"
+  - "server/src/bankDifferenceNotices*"
   - "server/contracts/src/ingestNotices*"
   - "ingest/src/stepFailure*"
   - "ingest/src/stepResult*"

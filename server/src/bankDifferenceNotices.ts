@@ -3,8 +3,9 @@
  * `bank-cupo:` / `bank-balance:` per account and currency, always states where things stand; what is
  * held back is the unread notification:
  *
- * - at most one per account per Chile day and family, stating the account as it stands; the day is
- *   the bank's observation's, so a change held back is notified by the first check of a later day;
+ * - at most one per account per Chile day and family, stating the account as it stands. While that
+ *   day's notification is unread, a later change that day is written into it; once read, the change
+ *   is notified by the first check of a later day. The day is the bank's observation's;
  * - none while the difference is the one last notified;
  * - once when it ends, if it lasted past the day it was notified on. One that ends that same day is
  *   only resolved: the unread notification goes with it.
@@ -15,7 +16,7 @@
  */
 import { insertAppMessage, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { db } from "./db.js";
-import { toMinorIn } from "./displayUnits.js";
+import { roundToMinorIn } from "./displayUnits.js";
 
 export type BankDifferenceFamily = "cupo" | "balance";
 
@@ -85,6 +86,17 @@ function conditionState(key: string): "open" | "by_hand" | "none" {
   return latest.resolved_by === "hand" ? "by_hand" : "none";
 }
 
+/** Whether the condition's latest open notification is still unread. */
+function isUnreadOpen(key: string): boolean {
+  const row = db
+    .prepare(
+      `SELECT read_at FROM app_messages
+       WHERE kind = 'notification' AND condition_key = ? AND resolved_at IS NULL ORDER BY id DESC LIMIT 1`
+    )
+    .get(key) as { read_at: string | null } | undefined;
+  return row != null && row.read_at == null;
+}
+
 /** Whether the notified difference has ended and its end is news: it lasted past the day it was notified on. */
 function endToNotify(r: NoticeRow): boolean {
   return r.standing_diff_minor == null && r.told_diff_minor != null && r.opened_on != null && r.cleared_on != null && r.cleared_on > r.opened_on;
@@ -96,7 +108,7 @@ function settleAccount(
   readings: readonly BankDifferenceReading[],
   body: string
 ): void {
-  const day = readings.reduce((max, r) => (r.day > max ? r.day : max), readings[0]!.day);
+  const day = readings.reduce((max, r) => (r.day > max ? r.day : max), "");
   const rows = noticeRows(family, accountId);
   const keyOf = (currency: string) => bankDifferenceConditionKey(family, accountId, currency);
   const changedNow = new Set<string>();
@@ -124,7 +136,7 @@ function settleAccount(
       r = { currency: reading.currency, standing_diff_minor: null, told_diff_minor: null, opened_on: null, told_on: null, cleared_on: null };
       rows.set(reading.currency, r);
     }
-    const diff = toMinorIn(reading.diff, reading.currency);
+    const diff = roundToMinorIn(reading.diff, reading.currency);
     if (r.standing_diff_minor !== diff) changedNow.add(r.currency);
     r.standing_diff_minor = diff;
     r.cleared_on = null;
@@ -162,13 +174,26 @@ function settleAccount(
   }
 
   const restate = readings.some((r) => r.fresh);
+  let unreadStatesIt = false;
   for (const r of rows.values()) {
-    saveNoticeRow(family, accountId, r);
-    if (r.standing_diff_minor == null || r.currency === carrier || known.has(r.currency) || !judged.has(r.currency)) continue;
+    if (r.standing_diff_minor == null || known.has(r.currency) || !judged.has(r.currency)) continue;
+    const key = keyOf(r.currency);
     // An open condition's text follows the facts without a new notification.
-    if (restate || conditionState(keyOf(r.currency)) !== "open") {
-      raiseConditionOnce(keyOf(r.currency), DIFFERS_TITLE, body, { read: true });
+    if (r.currency !== carrier && (restate || conditionState(key) !== "open")) {
+      raiseConditionOnce(key, DIFFERS_TITLE, body, { read: true });
     }
+    if (restate && isUnreadOpen(key)) unreadStatesIt = true;
+  }
+
+  // Today's notification, still unread, now states every standing difference: they are notified.
+  const spokeToday = [...rows.values()].some((r) => r.told_on === day);
+  for (const r of rows.values()) {
+    if (unreadStatesIt && spokeToday && r.standing_diff_minor != null && judged.has(r.currency)) {
+      r.opened_on ??= day;
+      r.told_diff_minor = r.standing_diff_minor;
+      r.told_on = day;
+    }
+    saveNoticeRow(family, accountId, r);
   }
 }
 
