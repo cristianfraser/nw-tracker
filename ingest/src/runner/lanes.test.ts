@@ -295,9 +295,11 @@ describe("the closing steps", () => {
       const integrity = events.find((e) => e.key === "server-task ledger_integrity_check")!;
       const backup = events.find((e) => e.key === "backup:cfraser")!;
       const cupo = events.find((e) => e.key === "server-task cc_bank_cupo_check")!;
-      const after = [closing, cupo, integrity, backup];
+      const mirrors = events.find((e) => e.label === "Convert CC payment mirrors after statements")!;
+      const after = [closing, mirrors, cupo, integrity, backup];
       for (const e of events) if (!after.includes(e)) expect(e.end, e.label).toBeLessThan(closing.start);
-      expect(closing.end).toBeLessThan(cupo.start);
+      expect(closing.end).toBeLessThan(mirrors.start);
+      expect(mirrors.end).toBeLessThan(cupo.start);
       expect(cupo.end).toBeLessThan(integrity.start);
       expect(closing.end).toBeLessThan(backup.start);
       const end = (key: string) => events.find((e) => e.key === key)!.end;

@@ -48,7 +48,7 @@ import type { StepRunner } from "./steps.js";
  *       │                                 ▼
  *       └─ broker mail, Fintual catalog ─→ broker imports (after the transfers) → Racional → AFC → payslips
  *                                         ▼ barrier 3: every unit settled
- *                                 statement JSON → cupo check → ledger integrity;  cfraser backup
+ *                                 statement JSON → mirrors, cupo check → ledger integrity;  cfraser backup
  * ```
  *
  * Regular profile:
@@ -638,11 +638,17 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
       await runAtom(y, A.santanderStatements, dry ? "report" : "apply");
     });
 
-    // The banks' own cupos against the app's, once the facturaciones are in: a reading is judged once,
+    // The payments of the facturaciones just written, each paired with its checking debit; then the
+    // banks' own cupos against the app's, once the facturaciones are in: a reading is judged once,
     // and one judged before them reports as a difference what the statement was about to explain. A failed
     // statement import does not stop it: the reading would go unjudged for as long as that lasts.
     const statementChecks = plan.unit("statement-checks", [statementJson], async (y) => {
-      if (dry) return skipAtom(y, A.ccBankCupoCheck, "run", "dry run");
+      if (dry) {
+        skipAtom(y, A.ccPaymentMirrors, "afterStatements", "dry run");
+        skipAtom(y, A.ccBankCupoCheck, "run", "dry run");
+        return;
+      }
+      await runAtom(y, A.ccPaymentMirrors, "afterStatements");
       await runAtom(y, A.ccBankCupoCheck, "run");
     });
 

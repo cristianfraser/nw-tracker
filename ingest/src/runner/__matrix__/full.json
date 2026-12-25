@@ -43,6 +43,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_payment_mirrors",
       "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
@@ -98,6 +99,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: Convert CC payment mirrors after statements",
       "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
@@ -174,6 +176,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_payment_mirrors",
       "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
@@ -236,6 +239,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: Convert CC payment mirrors after statements",
       "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
@@ -309,6 +313,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_payment_mirrors",
       "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
@@ -371,6 +376,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: Convert CC payment mirrors after statements",
       "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
@@ -446,6 +452,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_payment_mirrors",
       "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
@@ -510,6 +517,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: Convert CC payment mirrors after statements",
       "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
@@ -582,6 +590,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_payment_mirrors",
       "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
@@ -644,6 +653,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: Convert CC payment mirrors after statements",
       "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
@@ -713,6 +723,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_payment_mirrors",
       "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
@@ -771,6 +782,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: Convert CC payment mirrors after statements",
       "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
@@ -846,6 +858,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_payment_mirrors",
       "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
@@ -908,6 +921,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: Convert CC payment mirrors after statements",
       "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
@@ -981,6 +995,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_payment_mirrors",
       "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
@@ -1043,6 +1058,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: Convert CC payment mirrors after statements",
       "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
@@ -1108,6 +1124,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_payment_mirrors",
       "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
@@ -1163,6 +1180,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: Convert CC payment mirrors after statements",
       "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
@@ -1239,6 +1257,7 @@
       "=== AFC (apply) (skipped — dry run (asked: contribution expected))",
       "=== AFC mailed cartolas (apply) (skipped — the AFC read sends the mailed cartolas with its certificate)",
       "=== import payslips (skipped — dry run (asked: the 3rd))",
+      "=== Convert CC payment mirrors after statements (skipped — dry run)",
       "=== CC bank cupo check (skipped — dry run)"
     ],
     "labels": [
@@ -1288,7 +1307,7 @@
       "afp-uno": "ran; skipped AFP UNO (apply)",
       "afc": "ran; skipped AFC (apply); skipped AFC mailed cartolas (apply)",
       "payslips": "ran; skipped import payslips",
-      "statement-checks": "ran; skipped CC bank cupo check"
+      "statement-checks": "ran; skipped Convert CC payment mirrors after statements; skipped CC bank cupo check"
     },
     "result": {
       "santander": null,
@@ -1349,6 +1368,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_payment_mirrors",
       "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
@@ -1413,6 +1433,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: Convert CC payment mirrors after statements",
       "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
@@ -1481,6 +1502,7 @@
       "import:utility-bills",
       "parse:payroll-liquidaciones",
       "server-task cc_bank_cupo_check",
+      "server-task cc_payment_mirrors",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
       "server-task incoming_wires_settle",
@@ -1551,6 +1573,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: Convert CC payment mirrors after statements",
       "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
@@ -2010,10 +2033,12 @@
   },
   "solo statement-checks": {
     "calls": [
+      "server-task cc_payment_mirrors",
       "server-task cc_bank_cupo_check"
     ],
     "notes": [],
     "labels": [
+      "statement-checks: Convert CC payment mirrors after statements",
       "statement-checks: CC bank cupo check"
     ],
     "units": {},

@@ -241,6 +241,8 @@ export const ATOMS = {
     {
       balancePoll: form(HOURLY, "Convert CC payment mirrors (balance poll)", "cc_payment_mirrors"),
       ...taskRunDry(DAILY, "cc_payment_mirrors", "Convert CC payment mirrors after card feed"),
+      // The payment line of a close only the statement JSON brings.
+      afterStatements: form(DAILY, "Convert CC payment mirrors after statements", "cc_payment_mirrors"),
     },
     ["checking-lines"]
   ),
