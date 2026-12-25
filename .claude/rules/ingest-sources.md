@@ -606,8 +606,8 @@ paths:
     code question is withdrawn when the page moves on. A browser driver's error repeats what it typed: keep its first
     line only.
   - Only a request answered as signed in (`me`) proves a session, never a cookie's presence.
-  - Nothing schedules the sign-in: an ended session fails the reads and raises `fintual-login` until
-    `fetch:fintual-session` is run.
+  - Nothing schedules the sign-in: an ended session fails ingest's reads, and the server's evening poll raises
+    `fintual-login`, until `fetch:fintual-session` is run.
   - The server finds the account's e-mail by the password item's service alone, so the wizard removes the old item when
     the e-mail changes.
 - **`npm start` is a personal installation's whole runtime** (`ingest/src/start/`): the ingest service and the server

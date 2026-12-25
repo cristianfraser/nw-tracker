@@ -549,7 +549,8 @@ describe("runGlobalSyncAll: the Fintual poll", () => {
       clGroupGoals: [],
       clUserLatestAccruedBalance: {
         userAccruedBalancesBreakdown: {
-          reserveAccruedBalances: [{ reserveId: reserva.goalId, accruedValuationAmount: 150_000 }],
+          // No entry for the goal: its own balance states its worth.
+          reserveAccruedBalances: [],
           goalAccruedBalances: [{ goalId: UNTRACKED_GOAL, accruedValuationAmount: 42_000 }],
           apvAGoalAccruedBalances: [],
           apvBGoalAccruedBalances: [],

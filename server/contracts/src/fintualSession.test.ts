@@ -91,6 +91,20 @@ describe("fintualSession", () => {
     expect(fake.state.sent).toEqual([session(RENEWED, "r2")]);
   });
 
+  it("reads what is kept on every send, so a session the other process renewed is never renewed from the old one", async () => {
+    const { state, send } = site(session(FRESH));
+    await send();
+    state.stored = session(RENEWED, "r2");
+    await send();
+    const refreshed: string[] = [];
+    const later = site(session(FRESH), { refresh: (cookie) => (refreshed.push(cookie), new Response("", { status: 503 })) });
+    await later.send();
+    later.state.stored = session(ENDED, "r3");
+    await expect(later.send()).rejects.toThrow(/HTTP 503/);
+    expect(state.sent).toEqual([session(FRESH), session(RENEWED, "r2")]);
+    expect(refreshed).toEqual([session(ENDED, "r3")]);
+  });
+
   it("names the sign-in command when nobody signed in, or Fintual refuses the renewal", async () => {
     await expect(site(null).send()).rejects.toThrow(/nobody has signed in\. Sign in with `npm run fetch:fintual-session -w nw-tracker-ingest`/);
     const ended = site(session(ENDED), { refresh: () => new Response("", { status: 401 }) });

@@ -361,8 +361,10 @@ export async function resolveFintualGoalNavs(
 
   const out: FintualGoalNavResolution[] = [];
   for (const row of rows) {
-    const goalsApiNavClp = row.navClp;
     const balance = balances.get(row.id);
+    // A web goal's NAV is its own balance, asked for by its id: the list's figure is matched to the
+    // goal by a second list, where a goal without an entry reads as zero.
+    const goalsApiNavClp = row.navFromWeb === true && balance ? balance.accruedValuationClp : row.navClp;
     let sharesValuationClp: number | null = null;
     let units: number | null = null;
     let fintualShares: number | null = null;
