@@ -23,11 +23,14 @@ function onePagePdf(text: string): string {
   return `${out}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
 }
 
-/** Write a one-page PDF locked with `password` to `file`. */
+/**
+ * Write a one-page PDF locked with `password` to `file`. AES-128, not 256: the 256-bit key derivation
+ * is slow on purpose, and a test that tries many passwords pays it on every try.
+ */
 export function writeLockedPdf(file: string, password: string, text = ""): string {
   const plain = path.join(path.dirname(file), `plain-${path.basename(file)}`);
   fs.writeFileSync(plain, onePagePdf(text));
-  execFileSync("qpdf", ["--encrypt", password, "vitest-owner", "256", "--", plain, file]);
+  execFileSync("qpdf", ["--encrypt", password, "vitest-owner", "128", "--use-aes=y", "--", plain, file]);
   fs.rmSync(plain);
   return file;
 }

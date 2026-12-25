@@ -14,6 +14,8 @@ import type { MailReader, WantedMail } from "./mailFetcher.js";
 /** The home server has qpdf (the statement pipeline needs it); a machine without it skips these. */
 const hasQpdf = spawnSync("qpdf", ["--version"]).status === 0;
 const RUT = "11.222.333-K";
+/** For a test that tries every form twice over: some twenty qpdf processes, seconds on a slow busy machine. */
+const EVERY_FORM_TWICE_TIMEOUT_MS = 20_000;
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "vitest-afc-cartolas-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -74,12 +76,11 @@ describe.skipIf(!hasQpdf)("the forms a RUT is tried in", () => {
     expect(() => afcCartolaPasswordForms("12-3")).toThrow(/no digits/);
   });
 
-  it("opens a cartola locked with any of them, leaving the plain PDF and no locked copy", async () => {
-    for (const { form, password } of afcCartolaPasswordForms(RUT)) {
-      const at = place();
-      expect(await write(at, reader(lockedBytes(password))), form).toEqual({ written: true });
-      expect(fs.readdirSync(at.path), form).toEqual(["2026-06-15 cartola 1.pdf"]);
-    }
+  // One case per form: a form costs one qpdf process per form tried before it, so all of them in one test outran its limit.
+  it.each(afcCartolaPasswordForms(RUT))("opens a cartola locked with the RUT's $form, leaving the plain PDF and no locked copy", async ({ password }) => {
+    const at = place();
+    expect(await write(at, reader(lockedBytes(password)))).toEqual({ written: true });
+    expect(fs.readdirSync(at.path)).toEqual(["2026-06-15 cartola 1.pdf"]);
   });
 });
 
@@ -100,7 +101,7 @@ describe.skipIf(!hasQpdf)("a cartola no form opens", () => {
     expect("error" in (await write(at, again))).toBe(true);
     expect(again.downloads).toBe(0);
     expect(fs.readdirSync(at.path)).toEqual(["2026-06-15 cartola 1.pdf.locked"]);
-  });
+  }, EVERY_FORM_TWICE_TIMEOUT_MS);
 
   it("says so when the mail names no password", async () => {
     const out = await write(place(), reader(lockedBytes("vitest-unknown"), "Adjuntamos su cartola."));
@@ -125,7 +126,7 @@ describe.skipIf(!hasQpdf)("a cartola no form opens", () => {
     expect(retryLockedAfcCartolas({ ...at, rut: () => RUT })).toEqual([{ file: "2026-06-15 cartola 1.pdf" }]);
     expect(fs.readdirSync(at.path)).toEqual(["2026-06-15 cartola 1.pdf"]);
     expect(retryLockedAfcCartolas({ ...at, rut: () => RUT })).toEqual([]);
-  });
+  }, EVERY_FORM_TWICE_TIMEOUT_MS);
 });
 
 describe.skipIf(!hasQpdf)("the mail's shape", () => {
