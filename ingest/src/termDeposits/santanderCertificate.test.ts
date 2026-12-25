@@ -35,7 +35,8 @@ describe("Santander's deposit certificates", () => {
     markDepositCertificateSent(file);
     expect(depositCertificatesToSend()).toEqual([]);
     expect(depositCertificatesToSend(true)).toEqual([file]);
-  });
+    // Python writes the PDF and then reads it: over 5 s on the home server's gate.
+  }, 30_000);
 
   it("a certificate not taken is one notice of its own, whatever the reason says", () => {
     const [a, again, b] = pendingCertificateNotices([
