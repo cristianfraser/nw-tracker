@@ -158,6 +158,51 @@ describe("one key per failed unit", () => {
     expect(isOpen(ingestUnitConditionKey("nightly", "afc"))).toBe(false);
   });
 
+  it("a step the polls share ends its unit's key when another poll, or another unit, passes it", () => {
+    const key = ingestUnitConditionKey("mail", "imports");
+    const mailUnits: IngestRunUnit[] = [{ id: "imports", label: "Imports", stage: "feeds", after: [], outcome: "ran" }];
+    const fail = () => {
+      completeIngestRun(requested("mail"), completion([failed("inbox pipeline", "imports"), failed("Apple receipts", "imports")], { units: mailUnits }));
+      expect(isOpen(key)).toBe(true);
+    };
+    fail();
+    // The hourly passes one of the two: the other still stands.
+    const hourlyUnits: IngestRunUnit[] = [{ id: "imports", label: "Imports", stage: "feeds", after: [], outcome: "ran" }];
+    completeIngestRun(requested("hourly"), completion([ok("inbox pipeline", "imports")], { units: hourlyUnits }));
+    expect(isOpen(key)).toBe(true);
+    // The nightly runs them in units of its own; the inbox pipeline's newest record is a failure again.
+    completeIngestRun(requested("nightly"), completion([failed("inbox pipeline", "mail"), ok("Apple receipts", "afc")], { units: nightlyUnits() }));
+    expect(isOpen(key)).toBe(true);
+    completeIngestRun(requested("nightly"), completion([ok("inbox pipeline", "mail")], { units: nightlyUnits() }));
+    expect(isOpen(key)).toBe(false);
+  });
+
+  it("a pass that judges less than the failed step did ends nothing (the bills followed without the overdue alarm)", () => {
+    const label = "Follow utility bills";
+    const nightlyKey = ingestUnitConditionKey("nightly", "afc");
+    completeIngestRun(requested("nightly"), completion([failed(label, "afc")], { units: nightlyUnits() }));
+    const units: IngestRunUnit[] = [{ id: "utility-bills", label: "Utility bills", stage: "settle", after: [], outcome: "ran" }];
+    completeIngestRun(requested("hourly"), completion([ok(label, "utility-bills")], { units }));
+    expect(isOpen(nightlyKey)).toBe(true);
+    completeIngestRun(requested("nightly"), completion([ok(label, "afc")], { units: nightlyUnits() }));
+    expect(isOpen(nightlyKey)).toBe(false);
+  });
+
+  it("a step tried twice in one run counts by its last try", () => {
+    const key = ingestUnitConditionKey("nightly", "afc");
+    completeIngestRun(requested("nightly"), completion([failed("Santander movements", "afc")], { units: nightlyUnits() }));
+    completeIngestRun(requested("nightly"), completion([ok("Santander movements", "afc"), failed("Santander movements", "afc")], { units: nightlyUnits() }));
+    expect(isOpen(key)).toBe(true);
+    completeIngestRun(requested("nightly"), completion([ok("Santander movements", "afc"), ok("Santander movements", "afc")], { units: nightlyUnits() }));
+    expect(isOpen(key)).toBe(false);
+  });
+
+  it("a key of a unit no poll has any more is left alone and breaks no run", () => {
+    insertAppMessage("notification", "vitest retired unit", "x", { conditionKey: "ingest-unit:hourly:vitest-retired" });
+    completeIngestRun(requested("nightly"), completion([ok("fetch mail", "mail")], { units: nightlyUnits() }));
+    expect(isOpen("ingest-unit:hourly:vitest-retired")).toBe(true);
+  });
+
   it("a failed unit run raises nothing and resolves nothing", () => {
     completeIngestRun(requested("unit", { poll: "nightly", unit: "afc" }), completion([failed("AFC (apply)", "afc")]));
     expect(written().filter((m) => m.condition_key != null)).toEqual([]);

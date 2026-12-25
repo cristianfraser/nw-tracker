@@ -140,6 +140,21 @@ export const POLL_UNITS: Readonly<Record<IngestPollKind, Readonly<Record<string,
   mail: MAIL_POLL_UNITS,
 };
 
+/**
+ * Step labels that judge less in some polls than in the others (the same work asked with fewer
+ * alarms), with those polls. Everywhere else one label is one check, whichever poll runs it.
+ */
+export const LABELS_JUDGING_LESS: Readonly<Record<string, readonly IngestPollKind[]>> = {
+  // `--no-alarms`: only the full run fails on an overdue bill.
+  "Follow utility bills": ["hourly", "mail"],
+};
+
+/** Whether a step's pass in one poll says that its failure in another is over. */
+export function stepPassCovers(label: string, passedIn: IngestPollKind, failedIn: IngestPollKind): boolean {
+  const less = Object.hasOwn(LABELS_JUDGING_LESS, label) ? LABELS_JUDGING_LESS[label] ?? [] : [];
+  return !less.includes(passedIn) || less.includes(failedIn);
+}
+
 /** The sources poll's profile of a run kind: the daily slot's `nightly` runs are `full`, the other slots' `hourly` runs `regular`. */
 export function sourcesPollProfile(kind: Exclude<IngestPollKind, "mail">): SourcesPollProfile {
   return kind === "nightly" ? "full" : "regular";

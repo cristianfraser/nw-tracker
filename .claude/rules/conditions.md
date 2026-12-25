@@ -90,7 +90,8 @@ paths:
 
 - **One failure is one notification.** A unit's loud failure is its `ingest-unit:` key. `ingest:<poll>` keeps only what
   is no unit's failure (a crash, a lost run, a unit that threw), and a run whose every failure is a unit's is keyless.
-- **A skipped step is no pass.** A unit's key resolves only once every step that failed has passed since.
+- **A skipped step is no pass.** A unit's key resolves only once every step that failed has passed since, in any poll:
+  one label is one check. A step that judges less in some poll is listed in `LABELS_JUDGING_LESS` (`runUnits.ts`).
 - **A unit run by hand never raises or resolves `ingest:<poll>`.**
 - **A keyed notice resolves by family, not step label.** A command reports the families it judged even with nothing to
   list (`reportKeyedNotices`), with `scopes` when it saw only some subjects. A command that did not judge says nothing.
