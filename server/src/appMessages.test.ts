@@ -15,6 +15,7 @@ import {
   listAppMessages,
   openAppMessageKeys,
   pruneAppMessages,
+  raiseConditionOnce,
   resolveAppMessages,
   unreadNotificationCount,
 } from "./appMessages.js";
@@ -135,6 +136,26 @@ describe("conditions", () => {
   const cleanConditions = () => db.prepare(`DELETE FROM app_messages WHERE condition_key LIKE 'vitest-condition:%'`).run();
   beforeEach(cleanConditions);
   afterEach(cleanConditions);
+
+  it("brings an open condition's text up to date in place: one notification, its date and read mark kept", () => {
+    const rows = () => db.prepare(`SELECT id, title, body, created_at, read_at, resolved_at FROM app_messages WHERE condition_key = ? ORDER BY id`).all(KEY) as { id: number; body: string }[];
+    expect(raiseConditionOnce(KEY, "vitest", "4 units short")).toBe(true);
+    db.prepare(`UPDATE app_messages SET created_at = '1990-01-01 00:00:00', read_at = '1990-01-02 00:00:00' WHERE condition_key = ?`).run(KEY);
+    const [first] = rows();
+    expect(raiseConditionOnce(KEY, "vitest", "2 units short", { dryRun: true })).toBe(false);
+    expect(rows()).toEqual([first]);
+    expect(raiseConditionOnce(KEY, "vitest now", "2 units short")).toBe(false);
+    expect(rows()).toEqual([{ ...first, title: "vitest now", body: "2 units short" }]);
+    // The same facts write nothing.
+    const changes = () => (db.prepare(`SELECT total_changes() AS n`).get() as { n: number }).n;
+    const before = changes();
+    raiseConditionOnce(KEY, "vitest now", "2 units short");
+    expect(changes()).toBe(before);
+    // Once resolved, the next raise is a new notification and the ended one keeps its text.
+    resolveAppMessages(KEY);
+    expect(raiseConditionOnce(KEY, "vitest", "again")).toBe(true);
+    expect(rows().map((r) => r.body)).toEqual(["2 units short", "again"]);
+  });
 
   it("keeps a keyed notification open until its key is resolved, and the unread count drops with it", () => {
     const before = unreadNotificationCount();

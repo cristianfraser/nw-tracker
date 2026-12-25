@@ -66,6 +66,8 @@ paths:
   source or scheduled job stays quiet until a new failure streak. A late document or a reminder is never raised again.
 - **A figure a source states against the app's notifies after two reads that differ alike** (`differenceStreak.ts`):
   one read may only be the source running ahead. A new check of that kind uses it.
+- **An open condition's text follows its facts** (`raiseConditionOnce` edits it in place, without a new notification), so
+  a raiser states what holds now, never «since the last time». `holidayCalendarsApply.ts` posts a new one on purpose.
 - **Opening the Activity page marks nothing read.** The unread badge counts notifications both unread and open.
 
 **Messages and jobs**

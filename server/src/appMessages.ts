@@ -145,8 +145,10 @@ export function hasOpenAppMessage(conditionKey: string): boolean {
 }
 
 /**
- * Raises a condition once: writes its notification only while none of its key is open. Returns
- * whether it wrote one (false for a dry run).
+ * Raises a condition once: writes its notification only while none of its key is open. While one is,
+ * its text is brought up to date where the raiser states other facts now. That is the same notification
+ * (its id, date, read mark and job stay, nothing is pushed): the triage knows an episode by its id.
+ * Returns whether it wrote a new one (false for a dry run).
  */
 export function raiseConditionOnce(
   conditionKey: string,
@@ -154,7 +156,14 @@ export function raiseConditionOnce(
   body: string,
   options: Omit<InsertAppMessageOptions, "conditionKey"> = {}
 ): boolean {
-  if (options.dryRun || hasOpenAppMessage(conditionKey)) return false;
+  if (options.dryRun) return false;
+  const open = db
+    .prepare(`SELECT id, title, body FROM app_messages WHERE kind = 'notification' AND condition_key = ? AND resolved_at IS NULL ORDER BY id DESC LIMIT 1`)
+    .get(conditionKey) as { id: number; title: string; body: string } | undefined;
+  if (open) {
+    if (open.title !== title || open.body !== body) db.prepare(`UPDATE app_messages SET title = ?, body = ? WHERE id = ?`).run(title, body, open.id);
+    return false;
+  }
   insertAppMessage("notification", title, body, { ...options, conditionKey });
   return true;
 }
