@@ -476,41 +476,43 @@ function applyCertificates(
     if (id === undefined) throw new Error(`pension: no account of ${fundName(manager, fund)}`);
     return id;
   };
-  claimArrivalOpenings(read.arrivals, accountOf);
-  const moves = planPensionMoves(manager, read, accountOf);
-
   const problems = [...read.problems];
   const plans: FundPlan[] = [];
-  for (const m of payload.movements) {
-    const accountId = accounts.get(m.fund);
-    if (accountId === undefined) continue;
-    const openingId = pensionOpeningId(accountId);
-    const ledger = loadPensionLedger(accountId);
-    const fundMoves = moves.get(m.fund) ?? [];
-    const pendingMoves = read.pendingMoves.filter((p) => p.fund === m.fund);
-    const plan = planPensionCertificates(
-      { balance: { cuotas: heldCuotas(m.fund) }, contributions: { rows: payload.contributions.rows.filter((r) => r.fund === m.fund) }, movements: { from_period: m.from_period, rows: read.own.get(m.fund)! } },
-      ledger,
-      seriesOf.get(m.fund)!,
-      {
-        openingId,
-        superseded: db.prepare(`${NO_PROBLEM_READ} AND julianday(read_at) > julianday(?) LIMIT 1`).get(accountId, payload.read_at) !== undefined,
-        openingSettled: ledger.length > 0 && db.prepare(`${NO_PROBLEM_READ} LIMIT 1`).get(accountId) !== undefined,
-        moves: fundMoves,
-        pendingMoves,
-      }
-    );
-    const label = payload.movements.length > 1 ? `fund ${m.fund}: ` : "";
-    problems.push(...plan.problems.map((p) => label + p));
-    plans.push({ fund: m.fund, accountId, openingId, plan, moves: fundMoves, earlier: read.earlier.get(m.fund) ?? 0 });
-  }
 
   // The app's value is read with the rows written, then they are taken back if anything disagrees (a dry
-  // run is the ingest receiver's rollback).
+  // run is the ingest receiver's rollback). The claim of an old opening goes with them: judged without what its
+  // certificate states, it could pair with a departure that contradicts it.
   const checks = new Map<string, PensionValueCheck>();
   let written: { inserted: number; perFund: Map<string, number> } | null = null;
   try {
     db.transaction(() => {
+      claimArrivalOpenings(read.arrivals, accountOf);
+      const moves = planPensionMoves(manager, read, accountOf);
+
+      for (const m of payload.movements) {
+        const accountId = accounts.get(m.fund);
+        if (accountId === undefined) continue;
+        const openingId = pensionOpeningId(accountId);
+        const ledger = loadPensionLedger(accountId);
+        const fundMoves = moves.get(m.fund) ?? [];
+        const pendingMoves = read.pendingMoves.filter((p) => p.fund === m.fund);
+        const plan = planPensionCertificates(
+          { balance: { cuotas: heldCuotas(m.fund) }, contributions: { rows: payload.contributions.rows.filter((r) => r.fund === m.fund) }, movements: { from_period: m.from_period, rows: read.own.get(m.fund)! } },
+          ledger,
+          seriesOf.get(m.fund)!,
+          {
+            openingId,
+            superseded: db.prepare(`${NO_PROBLEM_READ} AND julianday(read_at) > julianday(?) LIMIT 1`).get(accountId, payload.read_at) !== undefined,
+            openingSettled: ledger.length > 0 && db.prepare(`${NO_PROBLEM_READ} LIMIT 1`).get(accountId) !== undefined,
+            moves: fundMoves,
+            pendingMoves,
+          }
+        );
+        const label = payload.movements.length > 1 ? `fund ${m.fund}: ` : "";
+        problems.push(...plan.problems.map((p) => label + p));
+        plans.push({ fund: m.fund, accountId, openingId, plan, moves: fundMoves, earlier: read.earlier.get(m.fund) ?? 0 });
+      }
+
       const perFund = new Map<string, number>();
       for (const p of plans) {
         let n = writePensionOpening(p.accountId, p.openingId, p.plan.opening);

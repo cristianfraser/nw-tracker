@@ -424,19 +424,21 @@ describe("a change of manager", () => {
         const id = findAfpAccountId({ afp, fund: "A" });
         return VALUE_DAYS.map((day) => (id === null || cuotas(id) === 0 ? 0 : (accountMarkClpAtYmd(id, day)?.value_clp ?? 0)));
       });
+    /** Where each fund's price series ends: the day its last units were sold. */
+    const seriesEnds = () => db.prepare(`SELECT series_key AS key, MAX(day) AS day FROM fund_unit_daily WHERE series_key LIKE 'afp\\_%' ESCAPE '\\' GROUP BY series_key ORDER BY series_key`).all();
     /** The end of each order the documents may come in, the earlier manager's included, settled again and with every document sent twice. */
     const endsOf = (steps: (() => unknown)[], check?: () => void) =>
       orders(steps).map((list) => {
         let end: unknown;
         fresh(() => {
           for (const step of list) expect(step()).toMatchObject({ applied: true, problems: [] });
-          end = { ...state(), values: values() };
+          end = { ...state(), values: values(), seriesEnds: seriesEnds() };
           check?.();
           const ids = db.prepare(`SELECT MAX(id) FROM movements`).pluck();
           const before = ids.get();
           reportOpenPensionTransfers();
           for (const step of list) step();
-          expect([{ ...state(), values: values() }, ids.get()]).toEqual([end, before]);
+          expect([{ ...state(), values: values(), seriesEnds: seriesEnds() }, ids.get()]).toEqual([end, before]);
         });
         return end;
       });
@@ -580,6 +582,27 @@ describe("a change of manager", () => {
         expect(outcome()).toEqual({ transfers: 1, waiting: 0 });
         expect(after()).toEqual(before);
         expect(cuotas(account("zeta", "A"))).toBe(0);
+      });
+    });
+
+    it("a read that fails leaves an opening of before the arrivals' table as it was", () => {
+      fresh(() => {
+        kappaSamePesos();
+        const kappa = account("kappa", "A");
+        const id = db.prepare(`SELECT movement_id FROM pension_arrival_openings`).pluck().get();
+        db.prepare(`DELETE FROM pension_arrival_openings`).run();
+        db.prepare(`INSERT INTO pension_opening_movements (account_id, movement_id) VALUES (?, ?)`).run(kappa, id);
+        // The certificate says omega sent it, and states a balance its rows do not add up to.
+        const units = cuotas(kappa);
+        const stated = row("omega|A", "120700", "2022-05-10", -Math.round((left.pesos / priceOn("omega|A", "2022-05-10")) * 100) / 100, left.pesos);
+        const says = (holds: number) => send(read("kappa", { A: holds }, { A: [row("kappa|A", "110710", DAY, units, left.pesos), stated] }));
+        expect(says(units + 1)).toMatchObject({ applied: false, inserted: 0 });
+        expect(db.prepare(`SELECT movement_id FROM pension_opening_movements WHERE account_id = ?`).pluck().get(kappa)).toBe(id);
+        // Zeta's departure has the arrival's pesos: what the failed read stated is not on file to contradict it.
+        zetaSays();
+        expect(outcome()).toEqual({ transfers: 0, waiting: 1 });
+        expect(says(units)).toMatchObject({ applied: true, problems: [] });
+        expect(outcome()).toEqual({ transfers: 0, waiting: 2 });
       });
     });
 
