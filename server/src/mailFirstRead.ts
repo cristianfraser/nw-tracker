@@ -20,7 +20,7 @@ function newestReports(rows: readonly StepReports[]): Map<string, DailyRunStep["
   for (const row of rows) {
     // A step that ran twice in one run is listed twice, in order.
     // json-ok: a run's steps, stored from the parsed report or progress (ingestRuns.ts)
-    for (const step of (JSON.parse(row.steps) as DailyRunStep[]).toReversed()) {
+    for (const step of (JSON.parse(row.steps) as DailyRunStep[]).reverse()) {
       if (newest.has(step.label) || (!step.ok && !step.first_read)) continue;
       newest.set(step.label, step.first_read);
     }
