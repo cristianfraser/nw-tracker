@@ -31,7 +31,8 @@ export type PensionAccountBalancePayload = z.infer<typeof pensionAccountBalanceK
 
 /** `details` of an applied `pension_account.balance`. */
 export type PensionAccountBalanceApplyDetails = {
-  account_id: number;
+  /** Null while no certificate has created the account. */
+  account_id: number | null;
   stated_cuotas: number;
   ledger_cuotas: number;
   /** The stated cuotas differ from the ledger's: something moved — read the certificates. */

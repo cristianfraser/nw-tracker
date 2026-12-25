@@ -51,6 +51,7 @@ const ROW_ID_REFERENCES: Record<string, string> = {
   payslip_advances: "the deposit that paid an advance",
   pending_arrivals: "the transfer that landed money a broker mail promised",
   pension_contribution_periods: "the payroll month a contribution paid",
+  pension_opening_movements: "the cuotas a pension account held before its first certificate, derived again when an earlier one comes (structured state of that row, migration 513)",
   unemployment_fund_provisional_fees: "a commission row booked from the stated balance, until the cartola states it (structured state of that row, migration 469)",
   unemployment_fund_statement_movements: "a row written from the fund's mailed statements, derived again on every send (structured state of that row, migration 502)",
   term_deposit_movements: "the rows a term deposit's receipts and certificates derive (structured state of those rows, migration 472)",

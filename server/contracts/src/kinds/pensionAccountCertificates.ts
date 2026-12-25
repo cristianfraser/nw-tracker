@@ -120,6 +120,9 @@ export type PensionAccountCertificatesApplyDetails = {
   applied: boolean;
   account_id: number;
   rows: PensionExpectedRow[];
+  /** What the account held before its first certificate, as one row; null when nothing. */
+  opening: { occurred_on: string; pesos: number; cuotas: number } | null;
+  /** Rows written, the opening one included. */
   inserted: number;
   /** The fund manager's balance and the ledger's, after the rows this read would write. */
   balance: { stated_cuotas: number; ledger_cuotas_after: number };

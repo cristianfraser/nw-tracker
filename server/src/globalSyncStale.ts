@@ -11,7 +11,7 @@ import { listPricedSessionMarketIds } from "./marketSymbols.js";
 import { deploymentProfile } from "./config.js";
 import { afpUnoPublisher, isAfpUnoOfficialStale, latestOfficialUnoDay } from "./afpUnoOfficialSync.js";
 import { type ChileWallClock, chileCalendarAddDays, chileWallClockNow } from "./chileDate.js";
-import { afpUnoAccountIds, liveAfpUnoAccountId } from "./afpAccounts.js";
+import { findAfpUnoAccountId } from "./afpAccounts.js";
 import { isCmfRnPortfolioStale } from "./cmfRnPortfolioSync.js";
 import { isFintualOfficialSerieStale } from "./fintualPublicSeriePrice.js";
 import {
@@ -141,22 +141,16 @@ export function forceSyncSourceStale(source: GlobalSyncSource): GlobalSyncStateF
   return state;
 }
 
-/** The afp account on the live UNO series, or null when none declares it (the source is then disabled). */
-function afpUnoAccountId(): number | null {
-  const ids = afpUnoAccountIds();
-  return ids.length === 0 ? null : liveAfpUnoAccountId();
-}
-
 /**
  * Stale = the official value due by now (`expectedPublishedDay`: the business day before the
- * latest business day whose 18:00 has passed) is not stored. Never stale without the account.
+ * latest business day whose 18:00 has passed) is not stored. Never stale without the account (the source is then disabled).
  */
 export function isAfpUnoSpotStale(
   cl: ChileWallClock,
   _state: GlobalSyncStateFile,
   opts?: { force?: boolean }
 ): boolean {
-  if (afpUnoAccountId() == null) return false;
+  if (findAfpUnoAccountId() == null) return false;
   if (opts?.force) return true;
   return isAfpUnoOfficialStale(cl, latestOfficialUnoDay());
 }
@@ -502,7 +496,7 @@ function marketEodSourceDefinitions(): { readonly [S in MarketEodSource]: SyncSo
 export const SYNC_SOURCES: { readonly [S in GlobalSyncSource]: SyncSourceDefinition } = {
   afp_uno: {
     label: "AFP UNO",
-    configured: () => afpUnoAccountId() != null,
+    configured: () => findAfpUnoAccountId() != null,
     stale: (c) => isAfpUnoSpotStale(c.cl, c.state, { force: c.force }),
     publisherLag: {
       overdueHourChile: EVENING_PUBLISH_HOUR_CHILE,

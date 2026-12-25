@@ -11,7 +11,7 @@
  * days are «provisorios» and a restated value replaces the stored one (reported as a step note).
  */
 import { assertFundSeriesClp } from "./fundUnitDaily.js";
-import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
+import { AFP_UNO_CUOTA_SERIES_KEY, AFP_UNO_FUND } from "./afpUnoSeries.js";
 import { afpDisplayDayForOfficialDay, buildAfpDisplaySeries, type DisplayFundUnit, type OfficialFundUnit } from "./afpDisplayFrame.js";
 import { chileCalendarAddDays, type ChileWallClock } from "./chileDate.js";
 import { fetchUnoFundAHistory, UNO_API_FIRST_DAY } from "./afpUnoApi.js";
@@ -60,7 +60,7 @@ export function afpUnoPublisher(source: AfpUnoOfficialSource = afpUnoOfficialSou
 }
 
 const UNO = "uno";
-const FUND = "A" as const;
+const FUND = AFP_UNO_FUND;
 /** Display days re-derived on every run (covers the SP's provisional tail and any restatement). */
 const DISPLAY_REWRITE_DAYS = 60;
 
@@ -223,6 +223,37 @@ function applyFetchedOfficialRows(
     display_restated: written.restated,
     latest_display: display.at(-1) ?? null,
   };
+}
+
+/**
+ * Stores official values read for a certificate and writes UNO's display rows for every day before the
+ * series' first one: the nightly sync writes the last {@link DISPLAY_REWRITE_DAYS} days only, and a new
+ * account's certificates date rows a year back. A day the series already carries is never touched.
+ */
+export function backfillAfpUnoDisplay(fetched: readonly SpAfpFundUnitRow[], todayYmd: string): number {
+  upsertSpAfpFundUnits(fetched, { dryRun: false });
+  const official = officialPensionFundUnits(UNO, FUND);
+  if (official.length === 0) return 0;
+  const first = db.prepare(`SELECT MIN(day) AS day FROM fund_unit_daily WHERE series_key = ?`).get(AFP_UNO_CUOTA_SERIES_KEY) as { day: string | null };
+  const rows = buildAfpDisplaySeries(official, AFP_UNO_DISPLAY_LAG_BUSINESS_DAYS, afpDisplayThroughDay(official, todayYmd));
+  return upsertAfpDisplayRows(AFP_UNO_CUOTA_SERIES_KEY, UNO, rows.filter((r) => first.day == null || r.day < first.day), false).written;
+}
+
+/**
+ * The official values a certificate's window needs and the install lacks, one read per year with no stored
+ * value: the sync reads the fund only once an account holds it. Writes nothing.
+ */
+export async function fetchMissingAfpUnoYears(
+  fromYear: number,
+  today: string,
+  fetchYear: (year: number) => Promise<SpAfpFundUnitRow[]> = (year) => fetchSpAfpFundUnits(FUND, year, year, today)
+): Promise<SpAfpFundUnitRow[]> {
+  const stored = db.prepare(`SELECT 1 FROM pension_fund_unit_official WHERE afp = ? AND fund = ? AND day BETWEEN ? AND ? LIMIT 1`);
+  const rows: SpAfpFundUnitRow[] = [];
+  for (let year = fromYear; year <= Number(today.slice(0, 4)); year += 1) {
+    if (stored.get(UNO, FUND, `${year}-01-01`, `${year}-12-31`) === undefined) rows.push(...(await fetchYear(year)));
+  }
+  return rows;
 }
 
 /**

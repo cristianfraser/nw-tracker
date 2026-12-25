@@ -21,5 +21,8 @@ export function parseAfpDisplaySeriesKey(key: string): { afp: string; fund: stri
   return { afp: m[1]!, fund: m[2]!.toUpperCase() };
 }
 
+/** The one UNO fund the app prices: the official sync reads Fondo A only. */
+export const AFP_UNO_FUND = "A";
+
 /** AFP UNO's Fondo A, the series the nightly official sync writes. */
-export const AFP_UNO_CUOTA_SERIES_KEY = afpDisplaySeriesKey("uno", "A");
+export const AFP_UNO_CUOTA_SERIES_KEY = afpDisplaySeriesKey("uno", AFP_UNO_FUND);

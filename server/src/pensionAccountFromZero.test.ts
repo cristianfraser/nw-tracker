@@ -1,0 +1,193 @@
+import type { PensionAccountCertificatesPayload, PensionMovement } from "nw-tracker-contracts";
+import { describe, expect, it } from "vitest";
+import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
+import { findAfpUnoAccountId } from "./afpAccounts.js";
+import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
+import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
+import { getBucketDailySeries } from "./dailySeries.js";
+import { buildDashboardAccountRow } from "./dashboardAccounts.js";
+import { db } from "./db.js";
+import { IngestRefusal, rolledBack } from "./ingestReceiver.js";
+import { minorAmountSql } from "./moneySql.js";
+import { applyPensionAccountBalance, applyPensionAccountCertificates, fetchPensionPrices } from "./pensionAccountCertificatesApply.js";
+import type { SpAfpFundUnitRow } from "./spAfpFundUnits.js";
+
+/**
+ * The pension source on an install with no account: a synthetic member who contributes 10 cuotas each
+ * month of 2022, 100 held before. Each day's unit value is 1.000 plus one peso a day, so no two days share one.
+ */
+const RUT = "11.111.111-1";
+const PRICES: SpAfpFundUnitRow[] = Array.from({ length: 730 }, (_, i) => ({
+  afp: "uno",
+  fund: "A",
+  day: chileCalendarAddDays("2021-01-01", i),
+  unit_value: 1000 + i,
+  provisional: false,
+}));
+const priceOn = (day: string) => PRICES.find((p) => p.day === day)!.unit_value;
+const month = (m: number) => `2022-${String(m).padStart(2, "0")}`;
+
+/** The 11th, or the Friday before it in June: a weekend has no value of its own. */
+const contributionDay = (m: number) => `${month(m)}-${m === 6 ? "10" : "11"}`;
+
+/** The certificates read on the 22nd of `to`, one contribution a month. */
+function read(from: number, to: number, extra: PensionMovement[] = []): PensionAccountCertificatesPayload {
+  const months = Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  const cuotas = 100 + 10 * to;
+  const valor = priceOn(`${month(to)}-${to === 6 ? "17" : "19"}`);
+  const window = { from_period: month(from), to_period: month(to), issued_on: `${month(to)}-20` };
+  return {
+    provider: "afp_uno",
+    product: "mandatory",
+    fund: "A",
+    read_at: `${month(to)}-22T15:00:00Z`,
+    balance: { cuotas, valor_cuota: valor, pesos: Math.round(cuotas * valor) },
+    recent_movements: [],
+    contributions: {
+      ...window,
+      folio: "F1",
+      rows: months.map((m) => {
+        const valor_cuota = priceOn(contributionDay(m));
+        return { period: month(m), description: "COTIZACION NORMAL", paid_on: `${month(m)}-10`, pesos: 10 * valor_cuota, cuotas: 10, valor_cuota, payer_rut: RUT, fund: "A" };
+      }),
+    },
+    movements: {
+      ...window,
+      folio: "F2",
+      rows: [
+        ...months.map((m): PensionMovement => {
+          const valor_cuota = priceOn(contributionDay(m));
+          return { period: month(m), direction: "credit", code: "110101", description: "COTIZACION", pesos: 10 * valor_cuota, cuotas: 10, valor_cuota, employer_rut: RUT, fund: "A" };
+        }),
+        ...extra,
+      ],
+    },
+  };
+}
+
+function fromZero(fn: () => void): void {
+  rolledBack(() => {
+    db.prepare(`UPDATE accounts SET import_key = 'test:pension-from-zero|parked' WHERE import_key = 'import:afp|afp=uno|fund=A'`).run();
+    db.prepare(`DELETE FROM fund_unit_daily WHERE series_key = ?`).run(AFP_UNO_CUOTA_SERIES_KEY);
+    db.prepare(`DELETE FROM pension_fund_unit_official WHERE afp = 'uno'`).run();
+    fn();
+  });
+}
+
+const ledger = (id: number) =>
+  db
+    .prepare(`SELECT id, occurred_on AS day, ${minorAmountSql("amount_minor", "currency")} AS amount, units_delta AS cuotas FROM movements WHERE account_id = ? ORDER BY occurred_on, id`)
+    .all(id) as { id: number; day: string; amount: number; cuotas: number }[];
+const rows = (id: number) => ledger(id).map((r) => [r.day, r.amount, r.cuotas]);
+const send = (p: PensionAccountCertificatesPayload) => applyPensionAccountCertificates(p, "test:pension-from-zero", PRICES);
+
+describe("pension certificates on an install with no account", () => {
+  it("create the account, its prices, what it held before and the contributions; a second send changes nothing", () => {
+    fromZero(() => {
+      const first = send(read(3, 6));
+      expect(first).toMatchObject({ applied: true, inserted: 5, problems: [], value_check: { status: "match" } });
+      const id = findAfpUnoAccountId()!;
+      expect(first.account_id).toBe(id);
+      expect(db.prepare(`SELECT name, fund_series_key, color_rgb IS NOT NULL AS coloured FROM accounts WHERE id = ?`).get(id)).toEqual({
+        name: "UNO-A",
+        fund_series_key: AFP_UNO_CUOTA_SERIES_KEY,
+        coloured: 1,
+      });
+      // A value shows on the next business day; the opening row is the day before the first one.
+      expect(rows(id).map(([day, , cuotas]) => [day, cuotas])).toEqual([
+        ["2022-03-13", 120],
+        ["2022-03-14", 10],
+        ["2022-04-12", 10],
+        ["2022-05-12", 10],
+        ["2022-06-13", 10],
+      ]);
+      expect(accountMarkClpAtYmd(id, "2022-04-30")?.value_clp).toBe(140 * priceOn("2022-04-28"));
+      const before = ledger(id);
+      expect(send(read(3, 6))).toMatchObject({ applied: true, inserted: 0, problems: [] });
+      expect(ledger(id)).toEqual(before);
+    });
+  });
+
+  it("give the same ledger in whichever order they arrive", () => {
+    const results: unknown[] = [];
+    const reads = [read(1, 4), read(3, 6), read(6, 8)];
+    for (const order of [[0, 1, 2], [2, 1, 0], [1, 0, 2], [1, 2, 0]]) {
+      fromZero(() => {
+        for (const i of order) expect(send(reads[i]!).problems).toEqual([]);
+        results.push(rows(findAfpUnoAccountId()!));
+      });
+    }
+    expect(results[0]).toHaveLength(9);
+    for (const r of results) expect(r).toEqual(results[0]);
+  });
+
+  it("refuse a read that leaves a month between it and the ledger unlisted, until that month arrives", () => {
+    const [early, middle, late] = [read(1, 4), read(3, 6), read(6, 8)];
+    for (const [first, second, ledgerHolds, states] of [[early, late, 170, 180], [late, early, 150, 140]] as const) {
+      fromZero(() => {
+        send(first);
+        expect(send(second).problems.join()).toContain(`the ledger would hold ${ledgerHolds}.0000 cuotas; the fund manager states ${states}.0000`);
+        expect(send(middle).problems).toEqual([]);
+        expect(send(second).problems).toEqual([]);
+        expect(rows(findAfpUnoAccountId()!)).toHaveLength(9);
+      });
+    }
+  });
+
+  it("keep an account a refused read created, holding nothing, on every surface", () => {
+    fromZero(() => {
+      const withdrawal: PensionMovement = { period: "2022-06", direction: "debit", code: "122774", description: "RETIRO", pesos: 1_000, cuotas: 1, valor_cuota: priceOn("2022-06-15"), employer_rut: null, fund: "A" };
+      const refused = send(read(3, 6, [withdrawal]));
+      expect(refused).toMatchObject({ applied: false, inserted: 0 });
+      expect(refused.problems.join()).toMatch(/enter it by hand/);
+      const id = findAfpUnoAccountId()!;
+      expect(ledger(id)).toEqual([]);
+      buildDashboardAccountRow(id, "clp");
+      getBucketDailySeries([{ account_id: id, bucket_slug: "afp" }], { unit: "clp", days: 90, now: new Date("2022-07-15T15:00:00Z") });
+      expect(send(read(3, 6))).toMatchObject({ applied: true, inserted: 5, problems: [] });
+    });
+  });
+
+  it("add no opening row to a ledger that already holds one, however wrong its total", () => {
+    fromZero(() => {
+      send(read(3, 6));
+      const wrong = read(5, 7);
+      wrong.balance = { ...wrong.balance, cuotas: 175, pesos: Math.round(175 * wrong.balance.valor_cuota) };
+      expect(send(wrong).problems.join()).toMatch(/the ledger would hold 170\.0000 cuotas; the fund manager states 175\.0000/);
+      expect(ledger(findAfpUnoAccountId()!)).toHaveLength(5);
+    });
+  });
+});
+
+describe("the nightly balance and the prices", () => {
+  it("asks for the certificates while there is no account, and creates none", () => {
+    fromZero(() => {
+      const { provider, product, fund, balance, read_at } = read(3, 6);
+      const payload = { provider, product, fund, balance, read_at, recent_movements: [] };
+      expect(applyPensionAccountBalance(payload)).toMatchObject({ account_id: null, certificates_needed: true, problems: [] });
+      expect(applyPensionAccountBalance({ ...payload, balance: { ...balance, cuotas: 0, pesos: 0 } })).toMatchObject({ certificates_needed: false });
+      expect(findAfpUnoAccountId()).toBeNull();
+    });
+  });
+
+  it("reads only the years with no stored value", async () => {
+    const stored = db.prepare(`SELECT DISTINCT CAST(substr(day, 1, 4) AS INTEGER) FROM pension_fund_unit_official WHERE afp = 'uno' AND fund = 'A'`).pluck().all() as number[];
+    const payload = read(3, 6);
+    const asked: number[] = [];
+    // Six months before the window: from 2009 on.
+    const got = await fetchPensionPrices({ ...payload, movements: { ...payload.movements, from_period: "2010-03" } }, async (year) => {
+      asked.push(year);
+      return year === 2010 ? PRICES.slice(0, 1) : [];
+    });
+    const years = Array.from({ length: Number(chileCalendarTodayYmd().slice(0, 4)) - 2008 }, (_, i) => 2009 + i);
+    expect(asked).toEqual(years.filter((y) => !stored.includes(y)));
+    expect(asked).toContain(2010);
+    expect(got).toEqual(PRICES.slice(0, 1));
+  });
+
+  it("refuses a fund whose unit values the app does not have", async () => {
+    const other = { ...read(3, 6), fund: "C" };
+    expect(() => send(other)).toThrow(IngestRefusal);
+    await expect(fetchPensionPrices(other)).rejects.toThrow(IngestRefusal);
+  });
+});

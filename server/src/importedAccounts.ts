@@ -6,7 +6,13 @@ import { placeAccount } from "./accountPlacement.js";
 import { db } from "./db.js";
 import { assignDefaultAccountColor } from "./defaultColors.js";
 
-type ImportedAccountSpec = { assetGroupSlug: string; name: string; importKey: string };
+type ImportedAccountSpec = {
+  assetGroupSlug: string;
+  name: string;
+  importKey: string;
+  /** The unit-value series of an account that holds a fund's units (`accounts.fund_series_key`). */
+  fundSeriesKey?: string;
+};
 
 /**
  * Creates an account on a seeded asset group, with its colour and its place in the net-worth tree,
@@ -30,8 +36,8 @@ export function insertImportedAccount(spec: ImportedAccountSpec): number {
   return db.transaction(() => {
     const id = Number(
       db
-        .prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, ?, ?, ?)`)
-        .run(group.id, spec.name, spec.importKey, spec.importKey).lastInsertRowid
+        .prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key, fund_series_key) VALUES (?, ?, ?, ?, ?)`)
+        .run(group.id, spec.name, spec.importKey, spec.importKey, spec.fundSeriesKey ?? null).lastInsertRowid
     );
     assignDefaultAccountColor(db, id);
     return id;

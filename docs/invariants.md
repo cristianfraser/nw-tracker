@@ -68,7 +68,7 @@ lists the places with the same shape found on 2026-12-15.
 
 | Check | Trigger | Goal | Evidence | Exit | Repairs | Code |
 |---|---|---|---|---|---|---|
-| AFP certificates vs ledger | nightly when cuotas differ | each certificate row has its ledger row; total = stated balance | UNO certificates | fail step | writes missing rows when nothing disagrees | `pensionAccountCertificatesApply.ts` |
+| AFP certificates vs ledger | nightly when cuotas differ | each certificate row has its ledger row; total = stated balance | UNO certificates | fail step | writes missing rows when nothing disagrees; the first read creates the account and its opening row | `pensionAccountCertificatesApply.ts` |
 | AFP stated value | every AFP read | app value = UNO pesos to 1 peso | UNO home balance | fail step | no | `pensionAccountCertificatesApply.ts` |
 | AFC documents | `import:afc-cert`, mailed cartolas | cartola identity; certificate cotizaciones = cartola's; one balance per day | AFC PDFs | refuse beside a certificate; else notify `unemployment-fund-statements-waiting` | cotizaciones + true-ups, or the stated balances | `afcCertImport.ts`, `unemploymentFundStatements.ts` |
 | AFC withdrawals | every bank or AFC import | Σ AFC payments in the bank = the cartola's withdrawals, per stretch | AFC cartola | notify `unemployment-fund-withdrawals-differ` | the remainder, as a withdrawal with no destination | `unemploymentFundPayments.ts` |

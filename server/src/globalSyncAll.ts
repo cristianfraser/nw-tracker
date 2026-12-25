@@ -93,7 +93,7 @@ import {
 import { portfolioStartYmd } from "./portfolioStart.js";
 import { afpUnoOfficialSyncRunner } from "./afpUnoOfficialSync.js";
 import { latestFundUnitRowOnOrBefore, upsertAfpSpotValuationWithExplicitPx } from "./afpUnoValuation.js";
-import { liveAfpUnoAccountId } from "./afpAccounts.js";
+import { requireAfpUnoAccountId } from "./afpAccounts.js";
 import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
 import { fetchAfcCicFromSp } from "./afcCicSeries.js";
 import {
@@ -314,7 +314,7 @@ async function fetchAfpUno(
   changes: SyncFieldChange[],
   notes: SyncStepNote[]
 ): Promise<SyncStepWrite> {
-  const row = { id: liveAfpUnoAccountId() };
+  const row = { id: requireAfpUnoAccountId() };
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), 60_000);
   let write;

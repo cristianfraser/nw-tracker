@@ -44,7 +44,7 @@ export type ShapedLedgerRow = {
 
 export type PendingCertificateRow = { period: string; code: string; pesos: number; cuotas: number; valor_cuota: number };
 
-function signedCuotas(r: PensionMovement): number {
+export function signedCuotas(r: PensionMovement): number {
   return r.direction === "credit" ? r.cuotas : -r.cuotas;
 }
 
