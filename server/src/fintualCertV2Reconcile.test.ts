@@ -130,7 +130,7 @@ describe("fintualCertV2Reconcile", () => {
 
   it("reads the goals NAV and its poll day from the database, not the sync state", () => {
     const notes = "import:fintual|cert|key=apv_b";
-    const goalId = "78515";
+    const goalId = "9000004";
     const { accountId, cleanup } = ensureCertV2Account(notes);
     try {
       expect(fintualGoalsApiNavClpForImportNotes(notes)).toBeNull();
@@ -188,7 +188,7 @@ describe("fintualCertV2Reconcile", () => {
 
   it("keeps the source stale before 18:00 while yesterday's publish-day bar is missing", () => {
     const notes = "import:fintual|cert|key=apv_b";
-    const goalId = "78515";
+    const goalId = "9000004";
     const seriesKey = "fintual_cert_apv_b";
     const pollYmd = nextPublishDayOnOrAfter("2099-03-01");
     const { accountId, cleanup } = ensureCertV2Account(notes);
@@ -320,7 +320,7 @@ describe("fintualCertV2Reconcile", () => {
     });
     const removed = cleanupUnreconciledFintualCertFundUnits(
       day,
-      new Map([["2859", 10_000_000]]),
+      new Map([["9000002", 10_000_000]]),
       false
     );
     expect(removed).toBe(1);

@@ -65,7 +65,7 @@ describe("collectNavAccountLeaves", () => {
   it("collects all account nodes under the group root", () => {
     const root = groupRoot([
       navLeaf({ account_id: 80, slug: "acc-80", label: "Cuenta 80" }),
-      navLeaf({ account_id: 44, slug: "acc-44", label: "Reserva2" }),
+      navLeaf({ account_id: 44, slug: "acc-44", label: "Meta Reserva" }),
     ]);
     const leaves = collectNavAccountLeaves(root);
     expect(leaves.map((l) => l.node.account_id).sort()).toEqual([44, 80]);

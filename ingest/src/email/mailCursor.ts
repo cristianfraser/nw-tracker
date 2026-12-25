@@ -16,7 +16,7 @@
  *   each run and releases a mail only on a FINAL answer for it (applied, duplicate, a conflict
  *   reported as a step problem, or decoded to null — not a document of this kind). A `retry`, a
  *   decode failure or a server that never answered keep it for the next run. A mail pending more
- *   than `MAIL_PENDING_STALE_DAYS` is listed in `stale` — the command reports it as a step problem;
+ *   than `PENDING_LIMIT_DAYS` is listed in `stale` — the command reports it as a step problem;
  *   nothing is ever dropped silently.
  * - **No cursor yet:** the stream has never completed in that inbox, so the full history its source
  *   allows is read (`firstRun.ts`; `fullHistoryDays`), month by month and over several runs if it
@@ -37,6 +37,7 @@ import path from "node:path";
 import type { ImapFlow } from "imapflow";
 import { log, logStep } from "../log.js";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
+import { pendingPastLimit } from "../pendingLimit.js";
 import { mailReadWindowDays, mailSlug } from "./firstRun.js";
 import { forgetHistoryProgress, historyMonths, readHistory, retrySkippedMails } from "./historyRead.js";
 import type { InboxRef, MailSession } from "./imapSession.js";
@@ -57,9 +58,6 @@ import {
   type ArchivedMail,
   type MailQuery,
 } from "./mailFetcher.js";
-
-/** A pending mail older than this (since first staged) is a step problem until it gets a final answer. */
-export const MAIL_PENDING_STALE_DAYS = 45;
 
 export type MailStreamSpec = ArchiveSpec & {
   /** The stream's name: its cursor file and pending folder («payment-receipts/flow»). */
@@ -119,7 +117,7 @@ export type MailStreamRead = {
   /** Mails staged by this read (new since the cursor, or the bootstrap window's). */
   fresh: number;
   bootstrapped: boolean;
-  /** Pending mails staged more than `MAIL_PENDING_STALE_DAYS` ago. */
+  /** Pending mails staged more than `PENDING_LIMIT_DAYS` ago. */
   stale: PendingMail[];
   /** Takes the lines of the old mails ({@link PendingMail.old}) that got no final answer: the step's notice. */
   noteOld: (lines: string[]) => void;
@@ -385,8 +383,7 @@ export async function readMailStream(
   }
   const onDisk = listPendingMails(spec.stream);
   const pending = opts.dryRun ? mergePending(onDisk, fresh, now) : onDisk;
-  const staleBefore = now.getTime() - MAIL_PENDING_STALE_DAYS * 86_400_000;
-  const stale = pending.filter((p) => Date.parse(p.staged_at) < staleBefore);
+  const stale = pending.filter((p) => pendingPastLimit(p.staged_at, now));
   log(`e-mail: ${spec.label} — ${fresh.length} new mail(s), ${pending.length} pending${opts.dryRun ? " (dry run: nothing staged)" : ""}`);
   return { stream: spec.stream, pending, fresh: fresh.length, bootstrapped, stale, noteOld: (lines) => session.noteOldMail(spec.stream, spec.label, lines) };
 }

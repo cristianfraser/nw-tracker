@@ -32,6 +32,11 @@ export function employerMatchTokens(employerName: string): string[] {
   return [...new Set(words)];
 }
 
+/**
+ * Whether the bank's line reads as this employer's pay: the bank says it is a salary, or prints a word of
+ * the name on the payslip. An employer that pays under another name with neither is linked by the exact
+ * amount or by hand (`link_source` manual), never by a name written here.
+ */
 export function noteMatchesPayrollEmployer(
   cartolaNote: string,
   description: string,
@@ -41,9 +46,6 @@ export function noteMatchesPayrollEmployer(
   if (/REMUNERACION/i.test(haystack)) return true;
   for (const token of employerMatchTokens(employerName)) {
     if (haystack.includes(token)) return true;
-  }
-  if (/INTELLEGO/i.test(haystack) && /AXITY/i.test(employerName.toUpperCase())) {
-    return true;
   }
   return false;
 }

@@ -7,6 +7,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { resolveRepoRoot } from "../paths.js";
 import { readPendingCartolas, writePendingCartolas, type PendingCartola } from "../santander/cartolaPending.js";
+import { PENDING_LIMIT_DAYS } from "../pendingLimit.js";
 import { readStepResult, type StepResult } from "../stepResult.js";
 
 /** The pipeline as a process, over an empty `cfraser/` (but for what `fill` puts there) and a server that answers the tasks. */
@@ -60,11 +61,13 @@ describe("the inbox pipeline", () => {
 
   describe("with a foreign account's cartola", () => {
     const DOCUMENT = "vitest me.pdf";
-    const send = (status: "waiting" | "refused", parse_status = "ok") =>
+    const SINCE = "2036-02-01T00:00:00.000Z";
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const send = (status: "waiting" | "refused" | "imported", parse_status = "ok", since = SINCE) =>
       runPipeline(true, {
         args: ["--skip-checking-pdf-parse"],
         fill: (cfraser) => {
-          writePendingCartolas("foreign-checking", [{ document: DOCUMENT, since: "2036-02-01T00:00:00.000Z", status: "not_sent", problems: [] }], path.join(cfraser, ".cartola-pending.json"));
+          writePendingCartolas("foreign-checking", [{ document: DOCUMENT, since, status: "not_sent", problems: [] }], path.join(cfraser, ".cartola-pending.json"));
           const cartola = {
             source_file: DOCUMENT, account_number: "990000000033", cartola_no: "1", period_from: "2035-12-31", period_to: "2036-01-31",
             opening_balance: 0, closing_balance: 0, days: [], parse_status, parse_error: parse_status === "ok" ? null : "vitest unreadable",
@@ -79,7 +82,7 @@ describe("the inbox pipeline", () => {
           dry_run: false,
           details: {
             account_id: null,
-            files: [{ file: `pdf:${DOCUMENT}`, period_month: "2036-01", status, movements_parsed: 0, movements_imported: 0, movements_confirmed: 0, error: null, problems: ["vitest reason"] }],
+            files: [{ file: `pdf:${DOCUMENT}`, period_month: "2036-01", status, movements_parsed: 0, movements_imported: 0, movements_confirmed: 0, error: null, problems: status === "imported" ? [] : ["vitest reason"] }],
             report: [],
           },
         },
@@ -92,6 +95,24 @@ describe("the inbox pipeline", () => {
       expect(result.keyed_notices?.notices.map((n) => n.text)).toEqual([expect.stringContaining("(waiting): vitest reason")]);
       expect(pending).toMatchObject([{ document: DOCUMENT, status: "waiting", since: "2036-02-01T00:00:00.000Z" }]);
     }, 30_000);
+
+    it("fails once it has waited past the limit, saying what is missing, until the evidence arrives", async () => {
+      const inside = await send("waiting", "ok", daysAgo(PENDING_LIMIT_DAYS - 1));
+      expect(inside.code, inside.output).toBe(0);
+      expect(inside.result.problems).toBeUndefined();
+
+      const since = daysAgo(PENDING_LIMIT_DAYS + 1);
+      const past = await send("waiting", "ok", since);
+      expect(past.code, past.output).toBe(1);
+      expect(past.result.problems).toEqual([expect.stringMatching(new RegExp(`^${DOCUMENT}: waiting since ${since.slice(0, 10)}.*vitest reason`))]);
+      expect(past.pending).toMatchObject([{ document: DOCUMENT, status: "waiting", since }]);
+
+      const settled = await send("imported", "ok", since);
+      expect(settled.code, settled.output).toBe(0);
+      expect(settled.result.problems).toBeUndefined();
+      expect(settled.result.keyed_notices).toMatchObject({ families: expect.arrayContaining(["cartola-pending"]), notices: [] });
+      expect(settled.pending).toEqual([]);
+    }, 90_000);
 
     it("fails when the server refuses it, and when it cannot be read", async () => {
       const refused = await send("refused");

@@ -206,7 +206,7 @@ describe("flowsCheckingInflows", () => {
       corrienteId,
       "2099-02-28",
       1_222_214,
-      "NUEVO CHILE",
+      "EJEMPLOSOFT",
       { cartolaMonth: "2099-02", branch: "G.Finanzas 0795794751 REMUNERACION", idx: 9998801 }
     );
     const withdrawalId = insertCheckingCartolaWithdrawal(
@@ -232,7 +232,7 @@ describe("flowsCheckingInflows", () => {
       corrienteId,
       "2099-02-28",
       1_222_214,
-      "NUEVO CHILE",
+      "EJEMPLOSOFT",
       { cartolaMonth: "2099-02", branch: "G.Finanzas 0795794751 REMUNERACION", idx: 9998810 }
     );
     const traspasoOutId = insertCheckingCartolaWithdrawal(

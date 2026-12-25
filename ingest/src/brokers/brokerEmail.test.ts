@@ -414,7 +414,7 @@ describe("brokerEmail", () => {
   it("reads the goal a retiro was paid from, emoji and all", () => {
     const goal = (subject: string) => classifyBrokerEmail({ sender: FINTUAL, subject, date: "2026-08-07T19:56:08Z" }).goal_name;
     expect(goal("Pagamos tu retiro de 🏦 Reserva")).toBe("Reserva");
-    expect(goal("Pagamos tu retiro de 💰 Mega Caca")).toBe("Mega Caca");
+    expect(goal("Pagamos tu retiro de 💰 Meta Retiro")).toBe("Meta Retiro");
     expect(goal("Pagamos tu retiro")).toBeNull();
   });
 

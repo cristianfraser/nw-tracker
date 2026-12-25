@@ -698,7 +698,7 @@ describe("flowsCheckingGastos", () => {
   });
 
   it("pairs two same-amount reserva deposits 1:1 with two same-amount outflows (same-date first)", () => {
-    // Reserva2 (fondo_reserva, cash bucket): two 3M deposits on different days plus two 3M
+    // The reserve goal (fondo_reserva, cash bucket): two 3M deposits on different days plus two 3M
     // checking wires. Sharing one usedDepositKeys set across the loop must give a 1:1 pairing —
     // not both outflows claiming the earlier deposit (which orphaned mov 10721).
     const reservaId = 44;
@@ -1248,7 +1248,7 @@ describe("flowsCheckingGastos", () => {
     };
     try {
       // Fintual wires are capital flows, not consumption. They emit deposit-portion lines (so the funded
-      // Reserva2 deposit gets linked through the shared matcher) with the `deposits` category, which is
+      // reserve goal deposit gets linked through the shared matcher) with the `deposits` category, which is
       // excluded from gastos totals — never a gastos-portion (consumption) line.
       const fintual = buildCheckingGastosLines({
         accountId: corrienteId,

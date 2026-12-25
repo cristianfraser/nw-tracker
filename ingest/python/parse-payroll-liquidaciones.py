@@ -173,7 +173,7 @@ def buk_amount(text: str, label: str, required: bool = True) -> Optional[int]:
 
 
 def parse_buk(text: str, period_month: str) -> Dict[str, Any]:
-    """Buk's «Liquidación de Sueldo» (Webdox, 2026-09 →): two columns, HABERES on the left (imponibles,
+    """Buk's «Liquidación de Sueldo» (2026-09 →): two columns, HABERES on the left (imponibles,
     then no imponibles) and DESCUENTOS on the right, every amount as «$ 1.234.567». The section
     totals must equal their lines and haberes − descuentos the líquido, or the parse fails."""
     emp_m = re.search(r"Empleador:\s*(.+?)\s*\(([\d.]+-[\dkK])\)", text)

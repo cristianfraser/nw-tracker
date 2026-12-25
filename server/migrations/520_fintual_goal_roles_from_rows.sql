@@ -1,0 +1,3 @@
+-- The identity triggers of `accounts` no longer spell out goal ids: the role of a Fintual goal account whose
+-- import key predates `import:fintual|goal=<goal id>` comes from its `fintual_goals` row. The hook
+-- (`migrationHooks/fintualGoalRoles520.ts`) re-creates them; no row changes.

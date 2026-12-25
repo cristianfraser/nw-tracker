@@ -3,12 +3,12 @@ import type { FundTransaction } from "nw-tracker-contracts";
 import { aggregateFintualCertificado } from "./fintualCertificadoTransacciones.js";
 
 const matchReserva: (goalId: string) => string | null = (goalId) =>
-  goalId === "1223273" ? "import:excel|key=fondo_reserva" : null;
+  goalId === "9000101" ? "import:excel|key=fondo_reserva" : null;
 
 function deposit(over: Partial<FundTransaction> = {}): FundTransaction {
   return {
     date: "2025-01-09",
-    investment: { id: "1223273", name: " Reserva" },
+    investment: { id: "9000101", name: " Reserva" },
     medio: "Transferencia electronica",
     clp_in: 5_000_000,
     clp_out: 0,

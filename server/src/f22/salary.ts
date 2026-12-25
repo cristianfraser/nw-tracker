@@ -11,7 +11,7 @@
  * Only Chilean CLP salary liquidaciones count (a USD wire is fees, not art. 42 N°1; a US W-2 pay
  * stub is US-source pay, filed on the 1040). A month whose
  * taxable base is printed but whose AFP or health contribution was not parsed is listed in
- * `incompleteMonths` — its taxable pay is overstated (the 2019 Dealsyte months) — and so is one
+ * `incompleteMonths` — its taxable pay is overstated — and so is one
  * whose totals were not parsed at all (left out: the scanned 2018-08).
  */
 import { wholeYearWindow, windowWithinYear, type DateWindow } from "../dateWindow.js";
