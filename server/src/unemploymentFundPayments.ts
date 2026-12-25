@@ -7,8 +7,8 @@
  *
  * - **The printed RUT decides, never amount and day.** Two equal payments are two payments. A credit stays
  *   as it is, for a person, when the account already holds a withdrawal of its pesos about that day (the
- *   two may be one: a mirror pair, until a person refuses it), or when something is filed on the row that a transfer would contradict.
- *   One a person marked as income, or that a link explains, is that (`mirrorEligibleInflowsOf`).
+ *   two may be one: a mirror pair, until a person refuses it), or when something is filed on the row that a
+ *   transfer would contradict. One a person marked as income, or that a link explains, is that (`mirrorEligibleInflowsOf`).
  * - **No account is made from a bank row.** With none the credit waits, and the documents that create the
  *   account pick it up.
  * - **A payment the bank lists a few days after a statement closed is that statement's** when it is what the
