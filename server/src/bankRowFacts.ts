@@ -95,7 +95,7 @@ export function isBankListedRow(movementId: number): boolean {
   return kind === "cartola" || kind === "daily_listing";
 }
 
-/** Whether a person entered a movement and wrote no note: the note is optional there, so its type is its name. A document's row always has text. */
+/** Whether a movement no document or mail stands behind has no note: the note is optional there, so its type is its name. */
 export function isEnteredWithoutNote(movementId: number): boolean {
   const { kind, description } = movementRowFacts(movementId);
   return kind === "manual" && description === "";
