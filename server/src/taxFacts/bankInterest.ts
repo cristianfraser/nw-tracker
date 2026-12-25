@@ -7,7 +7,7 @@
 import { accountKindSlugForAccountId } from "../accountBucket.js";
 import type { DateWindow } from "../dateWindow.js";
 import { isHomeCurrency } from "../displayUnits.js";
-import { HOUSING_SAVINGS_KIND } from "../interestParts.js";
+import { HOUSING_SAVINGS_KIND } from "../savingsRows.js";
 import { termDepositPeriods, unknownTouches, type PaidDepositPeriod, type UnknownDepositInterest } from "../termDepositPeriods.js";
 import { interestFacts, type InterestFact } from "./interest.js";
 

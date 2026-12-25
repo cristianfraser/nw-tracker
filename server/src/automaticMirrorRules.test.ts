@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TransferNotice } from "nw-tracker-contracts";
+import { SAVINGS_ROW_KINDS, savingsRowKindFields, type SavingsRowKind } from "nw-tracker-contracts/dto/savingsRows";
 import { normalizeRut } from "nw-tracker-contracts/formats/identifiers";
 import { settleAutomaticMirrorPairs, undoAutomaticMirrorPair } from "./automaticMirrorSettle.js";
 import { recordBankListingRead } from "./bankDataCoverage.js";
@@ -17,7 +18,9 @@ import { FINTUAL_NAMED_GOAL_IMPORT_KEY_PREFIX } from "./fintualNamedGoals.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { convertMirrorPairs, undoMirrorConversion } from "./movementMirrorConvert.js";
 import { listMirrorPairCandidates } from "./movementMirrorPairs.js";
+import { createMovementForAccount } from "./movementCreate.js";
 import { ownerRuts } from "./ownerRut.js";
+import { insertSavingsRow } from "./savingsRows.js";
 import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 
 /** Synthetic accounts and people in 1809, each case in a rolled-back transaction. */
@@ -87,6 +90,10 @@ function row(accountId: number, day: string, amount: number, units: number | nul
     db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, units_delta, note) VALUES (?, ?, 'clp', ?, ?, ?)`).run(accountId, amount, day, units, note).lastInsertRowid
   );
 }
+/** A savings row with its kind, `amount` signed. */
+const savingsRow = (accountId: number, day: string, amount: number, kind: SavingsRowKind) =>
+  insertSavingsRow({ accountId, amount, currency: "clp", occurredOn: day, note: "vitest auto mirror" }, kind);
+const kindsOf = (accountId: number) => singles(accountId).map((id) => db.prepare(`SELECT flow_kind FROM movements WHERE id = ?`).pluck().get(id)).sort((a, b) => String(a ?? "").localeCompare(String(b ?? "")));
 /** The mail of money that left the cuenta corriente for `other`, or came into it from there. */
 function mail(day: string, other: { rut: string | null; number: string }, amount = AMOUNT, n = 1, kind: "outgoing" | "incoming" = "outgoing"): void {
   const party = (r: string | null, number: string) => ({ name: "Ana Rojas", rut: r, bank: null, account_type: null, account_number: number, email: null });
@@ -235,7 +242,7 @@ describe("a line that names the other account", () => {
     }
   });
 
-  it("a savings book's row waits whatever its note says, since it may be interest, and pairs once a person links it", () => {
+  it("a savings row that states no kind waits whatever its note says, and pairs once a person links it", () => {
     for (const note of ["Intereses", "Depósito"]) {
       world((w) => {
         cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
@@ -246,6 +253,75 @@ describe("a line that names the other account", () => {
         link(w, "manual");
         settle();
         expect(transfers(w).map((t) => t.rule), note).toEqual(["manual_link"]);
+      })();
+    }
+  });
+
+  it("a savings deposit pairs by its kind; the bank's credits, an opening balance and a fee never do", () => {
+    for (const kind of SAVINGS_ROW_KINDS) {
+      world((w) => {
+        const out = savingsRowKindFields(kind).side === "out";
+        cartola(w.corriente, [line("1809-02-10", out ? AMOUNT : -AMOUNT, out ? `${printedRut(OWNER)} Transf. ANA ROJAS` : TO_OTHER_BANK)]);
+        savingsRow(w.savings, "1809-02-28", out ? -AMOUNT : AMOUNT, kind);
+        mail("1809-02-10", TO_SAVINGS, AMOUNT, 1, out ? "incoming" : "outgoing");
+        settle();
+        const pairs = kind === "deposit" || kind === "withdrawal";
+        expect(transfers(w).map((t) => t.rule), kind).toEqual(pairs ? ["named_counterpart"] : []);
+        // Not even a candidate a person could confirm by mistake.
+        expect(offered(w), kind).toEqual([]);
+        expect(settle(), kind).toEqual({ converted: [], withdrawn: 0 });
+      })();
+    }
+  });
+
+  it("a savings deposit still needs its account named, a transfer's print and its own month", () => {
+    const made = (day: string, print: string, named: boolean) => {
+      let n = 0;
+      world((w) => {
+        cartola(w.corriente, [line(day, -AMOUNT, print)]);
+        savingsRow(w.savings, "1809-03-31", AMOUNT, "deposit");
+        if (named) mail(day, TO_SAVINGS);
+        settle();
+        n = transfers(w).length;
+      })();
+      return n;
+    };
+    expect(made("1809-02-27", TO_OTHER_BANK, true)).toBe(0);
+    expect(made("1809-02-10", "Giro en Cajero Automático", true)).toBe(0);
+    expect(made("1809-02-10", TO_OTHER_BANK, false)).toBe(0);
+  });
+
+  it("a second savings row that fits withdraws the pair, one with no kind included, and each row keeps the kind it had", world((w) => {
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
+    savingsRow(w.savings, "1809-02-28", AMOUNT, "deposit");
+    mail("1809-02-10", TO_SAVINGS);
+    expect(settle().converted).toHaveLength(1);
+    row(w.savings, "1809-02-28", AMOUNT);
+    expect(settle()).toEqual({ converted: [], withdrawn: 1 });
+    expect(kindsOf(w.savings)).toEqual([null, "deposit"]);
+    expect(kindsOf(w.corriente)).toEqual([null]);
+  }));
+
+  it("undoing a pair a person confirmed gives a row with no kind back with none", world((w) => {
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
+    row(w.savings, "1809-02-28", AMOUNT);
+    const [c] = offered(w);
+    const { converted } = convertMirrorPairs([{ out_movement_id: c!.out.movement_id, in_movement_id: c!.in.movement_id }]);
+    undoMirrorConversion(converted[0]!.transfer_movement_id);
+    expect(kindsOf(w.savings)).toEqual([null]);
+  }));
+
+  it("a broker's peso cash row pairs by the kind its form asks for, and interest there does not", () => {
+    for (const [kind, rules] of [["deposit", ["named_counterpart"]], ["savings_earnings", []]] as const) {
+      world((w) => {
+        const cash = account("cash_eqs__cash_savings__broker_clp__clp");
+        db.prepare(`INSERT INTO transfer_counterparty_accounts (account_id, account_number) VALUES (?, '880022')`).run(cash);
+        cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
+        const made = createMovementForAccount(cash, { occurred_on: "1809-02-11", amount: AMOUNT, currency: "clp", flow_kind: kind });
+        expect(made.ok).toBe(true);
+        mail("1809-02-10", { rut: OWNER, number: "880022" });
+        settle();
+        expect(transfers(w).map((t) => t.rule), kind).toEqual(rules);
       })();
     }
   });

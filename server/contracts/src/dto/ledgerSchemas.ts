@@ -1,7 +1,10 @@
+import type { SavingsRowKind } from "./savingsRows.js";
+
 /** Server `bookLedgerEditSchemaForAccount` on the account summary / detail bundle. */
 export type BookLedgerEditSchema = {
   valuations: true;
-  movements: { units_delta: "optional"; interest_parts: boolean };
+  /** `row_kinds`: what a row of the account itself can be, stated on every one (a savings account); null where rows state none. */
+  movements: { units_delta: "optional"; row_kinds: readonly SavingsRowKind[] | null };
 };
 
 /** Server `movementCreateSchemaForAccount` on the account summary / detail bundle. */

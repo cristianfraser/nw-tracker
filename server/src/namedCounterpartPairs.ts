@@ -4,8 +4,9 @@
  * account names the account of the other side, each side proves it is a transfer's, and nothing else in the
  * ledger could be either side. A bank line proves it by its print (`bankPrintsTransfer`: a mail may sit on a
  * cash withdrawal of its amount), a row no bank lists by the units it moves: into the account when the money
- * arrives, out of it when it leaves. A row with neither has the shape of interest or an adjustment entered
- * without its kind, so it waits for a person: every savings book's, whose deposits carry no kind. With a fund
+ * arrives, out of it when it leaves — or, on a savings account or a broker's peso cash, by the kind it states
+ * (`EligibleLegRow.stated_kind`). A row with none of these may be interest or an adjustment entered without its
+ * kind, so it waits for a person. With a fund
  * or a broker the window may cross a month end; between two of the owner's bank accounts such a pair is a person's
  * to make: the transfer takes the departure's day, which moves the arrival's month. A row that
  * names someone else is no competitor; **a row that says nothing is one**, because a mail is paired by
@@ -25,6 +26,7 @@ import { db } from "./db.js";
 import { inStatementOrder, namedByRefusal, nothingFiled, recordsLost, statedAlike } from "./interchangeableRows.js";
 import { mirrorLegFlowsConflict } from "./flows/mirrorLegFlows.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
+import { HOME_CURRENCY } from "./displayUnits.js";
 import { minorAmountSql } from "./moneySql.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 import {
@@ -50,13 +52,20 @@ export type NamedCounterpartVerdict = {
   withdrawn: { transfer: number; out_day: string; in_day: string }[];
 };
 
+/** A foreign row's kind is only its direction, so it proves nothing. */
+function statedKind(currency: string, flowKind: string | null): Leg["stated_kind"] {
+  if (currency !== HOME_CURRENCY || flowKind == null) return null;
+  if (flowKind !== "deposit" && flowKind !== "withdrawal") throw new Error(`a mirror leg kept as ${flowKind}`);
+  return flowKind;
+}
+
 /** The transfers the rule made, as the two rows they were. */
 function madeByThisRule(kindSlugFor: (accountId: number) => string | null): { transfer: number; out: Leg; in: Leg }[] {
   const rows = db
     .prepare(
       `SELECT g.transfer_movement_id AS id, m.occurred_on, m.from_account_id, f.name AS from_name, m.to_account_id, t.name AS to_name,
-              g.out_movement_id, ${minorAmountSql("g.out_amount_minor", "g.out_currency")} AS out_amount, g.out_currency, g.out_units_delta, g.out_note, g.out_occurred_on, g.out_listed_description, g.out_listed_document_no,
-              g.in_movement_id, ${minorAmountSql("g.in_amount_minor", "g.in_currency")} AS in_amount, g.in_currency, g.in_units_delta, g.in_note, g.in_occurred_on, g.in_listed_description, g.in_listed_document_no
+              g.out_movement_id, ${minorAmountSql("g.out_amount_minor", "g.out_currency")} AS out_amount, g.out_currency, g.out_units_delta, g.out_note, g.out_flow_kind, g.out_occurred_on, g.out_listed_description, g.out_listed_document_no,
+              g.in_movement_id, ${minorAmountSql("g.in_amount_minor", "g.in_currency")} AS in_amount, g.in_currency, g.in_units_delta, g.in_note, g.in_flow_kind, g.in_occurred_on, g.in_listed_description, g.in_listed_document_no
        FROM automatic_mirror_rules r JOIN movement_mirror_merges g USING (transfer_movement_id) JOIN movements m ON m.id = g.transfer_movement_id
        JOIN accounts f ON f.id = m.from_account_id JOIN accounts t ON t.id = m.to_account_id
        WHERE r.rule = 'named_counterpart' ORDER BY g.transfer_movement_id`
@@ -73,6 +82,7 @@ function madeByThisRule(kindSlugFor: (accountId: number) => string | null): { tr
     out_currency: string;
     out_units_delta: number | null;
     out_note: string | null;
+    out_flow_kind: string | null;
     out_occurred_on: string;
     out_listed_description: string | null;
     out_listed_document_no: string | null;
@@ -81,6 +91,7 @@ function madeByThisRule(kindSlugFor: (accountId: number) => string | null): { tr
     in_currency: string;
     in_units_delta: number | null;
     in_note: string | null;
+    in_flow_kind: string | null;
     in_occurred_on: string;
     in_listed_description: string | null;
     in_listed_document_no: string | null;
@@ -103,6 +114,7 @@ function madeByThisRule(kindSlugFor: (accountId: number) => string | null): { tr
         currency: r.out_currency,
         units_delta: r.out_units_delta,
         note: r.out_note,
+        stated_kind: statedKind(r.out_currency, r.out_flow_kind),
         transfer: { movement_id: r.id, printed: printed(r.out_listed_description, r.from_account_id), document_no: r.out_listed_document_no || null },
       },
       in: {
@@ -114,6 +126,7 @@ function madeByThisRule(kindSlugFor: (accountId: number) => string | null): { tr
         currency: r.in_currency,
         units_delta: r.in_units_delta,
         note: r.in_note,
+        stated_kind: statedKind(r.in_currency, r.in_flow_kind),
         transfer: { movement_id: r.id, printed: printed(r.in_listed_description, r.to_account_id), document_no: r.in_listed_document_no || null },
       },
     };
@@ -166,6 +179,7 @@ export function judgeNamedCounterpartPairs(): NamedCounterpartVerdict {
   const isTransfer = (l: Leg, side: "out" | "in") => {
     const text = printed(l);
     if (text != null) return bankPrintsTransfer(text);
+    if (l.stated_kind != null) return l.stated_kind === (side === "in" ? "deposit" : "withdrawal");
     return l.units_delta != null && (side === "in" ? l.units_delta > 0 : l.units_delta < 0);
   };
   const proved = (out: Leg, inn: Leg) =>

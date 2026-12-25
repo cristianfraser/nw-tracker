@@ -80,6 +80,8 @@ export const resources = {
   accountValuations: (accountId: number | string): Invalidation[] => [
     { queryKey: queryKeys.accountValuations(accountId) },
   ],
+  /** What each row of a savings account is. */
+  savingsRows: (accountId: number | string): Invalidation[] => [{ queryKey: queryKeys.savingsRows(accountId) }],
   realEstateExpenses: (): Invalidation[] => [{ queryKey: queryKeys.flowsRealEstateExpenses() }],
   realEstateCandidates: (): Invalidation[] => [
     { queryKey: queryKeys.realEstateUnlinkedPurchasesAll() },

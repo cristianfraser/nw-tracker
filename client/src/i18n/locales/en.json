@@ -1764,11 +1764,19 @@
       "counterUnitsLabel": "Units in the other account"
     },
     "bookLedger": {
-      "interestPart": {
+      "rowKind": {
         "label": "What it is",
-        "contribution": "Money put in",
+        "choose": "Choose…",
+        "missing": "Say what each flow is.",
+        "deposit": "Money put in",
+        "withdrawal": "Money taken out",
         "interest": "Interest",
-        "inflation_adjustment": "Inflation adjustment"
+        "inflation_adjustment": "Inflation adjustment",
+        "cash_fee": "Fee",
+        "opening_balance": "Opening balance",
+        "unclassifiedTitle": "Rows with no kind",
+        "unclassifiedHint": "{{count}} row(s) do not say what they are, so none is paired by itself with the bank line that paid it.",
+        "classifiedTitle": "Rows with their kind ({{count}})"
       },
       "sectionTitle": "Valuation and flows (manual)",
       "sectionHint": "Valuation = balance on a date. Flow = a CLP contribution or withdrawal. Positive amount = inflow; negative = withdrawal.",

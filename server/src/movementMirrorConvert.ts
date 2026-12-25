@@ -13,7 +13,7 @@
  * A pair in another currency than pesos (two `withdrawal` / `deposit` rows on cash ledgers held in
  * it) becomes a transfer in that currency. The merge row keeps each leg signed in its own currency
  * (`out_amount` + `out_currency`, `in_amount` + `in_currency`), and undo writes each back in it: a
- * peso leg signed, a leg in any other currency as the `withdrawal` / `deposit` row it was.
+ * peso leg signed, a leg in any other currency positive, each with the kind it had (`out_flow_kind`, `in_flow_kind`).
  *
  * Each deleted leg's date is kept as the transfer's bank posting on that leg's account
  * (`movement_bank_postings`): the cartola files the money under that day, so re-importing the
@@ -98,15 +98,17 @@ type LegRow = MovementAmountFields & {
 
 /**
  * A mirror leg's amount signed by its direction, in its own currency: a peso leg carries the sign
- * itself (no flow_kind), a foreign one states it positive under `withdrawal` / `deposit`.
+ * itself (with no flow_kind, or the one of its side on an account whose rows state it), a foreign one
+ * states it positive under `withdrawal` / `deposit`.
  */
 function signedMirrorLegAmount(leg: LegRow, side: "out" | "in"): number {
   if (leg.counter_currency != null) throw new Error(`mirror ${side} leg ${leg.id} is a conversion, not a single-leg row`);
+  const expected = side === "out" ? "withdrawal" : "deposit";
   if (leg.currency === HOME_CURRENCY) {
-    if (leg.flow_kind != null) throw new Error(`mirror ${side} leg ${leg.id} carries flow_kind ${leg.flow_kind}`);
+    if (leg.flow_kind != null && leg.flow_kind !== expected) throw new Error(`mirror ${side} leg ${leg.id} carries flow_kind ${leg.flow_kind}`);
+    if (side === "out" ? leg.amount >= 0 : leg.amount <= 0) throw new Error(`mirror ${side} leg ${leg.id} moves its account the other way`);
     return leg.amount;
   }
-  const expected = side === "out" ? "withdrawal" : "deposit";
   if (leg.flow_kind !== expected) throw new Error(`mirror ${side} leg ${leg.id} (${leg.currency}) is ${leg.flow_kind}, not ${expected}`);
   return side === "out" ? -Math.abs(leg.amount) : Math.abs(leg.amount);
 }
@@ -129,12 +131,12 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: A
   const insMirrorMerge = db.prepare(
     `INSERT INTO movement_mirror_merges (
        transfer_movement_id,
-       out_movement_id, out_occurred_on, out_amount_minor, out_currency, out_units_delta, out_note,
-       in_movement_id, in_occurred_on, in_amount_minor, in_currency, in_units_delta, in_note,
+       out_movement_id, out_occurred_on, out_amount_minor, out_currency, out_units_delta, out_note, out_flow_kind,
+       in_movement_id, in_occurred_on, in_amount_minor, in_currency, in_units_delta, in_note, in_flow_kind,
        ${mirrorLegListingColumns("out")},
        ${mirrorLegListingColumns("in")},
        automatic
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
   // Income include/exclude overrides describe the single-leg row as an income candidate; once
   // converted to a transfer the row is internal by construction and the override is moot.
@@ -206,12 +208,14 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: A
         out.currency,
         out.units_delta,
         out.note,
+        out.flow_kind,
         inn.id,
         inn.occurred_on,
         toMinorIn(innAmount, inn.currency),
         inn.currency,
         inn.units_delta,
         inn.note,
+        inn.flow_kind,
         // The listing each deleted leg's evidence stated, for an undo (`restoreMirrorLegListing`).
         ...Object.values(mirrorLegListingOf(listedFactsOfMovement(out.id, db))),
         ...Object.values(mirrorLegListingOf(listedFactsOfMovement(inn.id, db))),
@@ -277,16 +281,13 @@ function carryLegRecords(transferMovementId: number, restoredId: number, account
 }
 
 /**
- * How a kept leg goes back on its account (the reverse of {@link signedMirrorLegAmount}): a peso
- * leg signed with no kind, a leg in any other currency positive under `withdrawal` / `deposit`.
+ * How a kept leg goes back on its account (the reverse of {@link signedMirrorLegAmount}): with the kind it
+ * had, a peso leg signed, a leg in any other currency positive (its kind says the direction).
  */
-function restoredLegAmount(
-  signed: number,
-  currency: string,
-  side: "out" | "in"
-): { amount: number; currency: string; flowKind: "withdrawal" | "deposit" | null } {
-  if (currency === HOME_CURRENCY) return { amount: signed, currency, flowKind: null };
-  return { amount: Math.abs(signed), currency, flowKind: side === "out" ? "withdrawal" : "deposit" };
+function restoredLegAmount(signed: number, currency: string, flowKind: string | null): { amount: number; currency: string; flowKind: string | null } {
+  if (currency === HOME_CURRENCY) return { amount: signed, currency, flowKind };
+  if (flowKind == null) throw new Error(`a mirror leg in ${currency} was kept with no kind: its direction is lost`);
+  return { amount: Math.abs(signed), currency, flowKind };
 }
 
 /** The listing facts a merge row kept for one of its legs. */
@@ -340,12 +341,14 @@ export function undoMirrorConversion(transferMovementId: number): {
         out_currency: string;
         out_units_delta: number | null;
         out_note: string | null;
+        out_flow_kind: string | null;
         in_movement_id: number | null;
         in_occurred_on: string;
         in_amount: number;
         in_currency: string;
         in_units_delta: number | null;
         in_note: string | null;
+        in_flow_kind: string | null;
         out_listed_on: string | null;
         out_listed_description: string | null;
         out_listed_document_no: string | null;
@@ -369,7 +372,7 @@ export function undoMirrorConversion(transferMovementId: number): {
     const restored = db.transaction(() => {
       const outId = insertMovement({
         accountId: row.from_account_id!,
-        ...restoredLegAmount(merge.out_amount, merge.out_currency, "out"),
+        ...restoredLegAmount(merge.out_amount, merge.out_currency, merge.out_flow_kind),
         occurredOn: merge.out_occurred_on,
         unitsDelta: merge.out_units_delta,
         note: merge.out_note,
@@ -394,14 +397,14 @@ export function undoMirrorConversion(transferMovementId: number): {
   const run = db.transaction(() => {
     const outId = insertMovement({
       accountId: fromId,
-      ...restoredLegAmount(merge.out_amount, merge.out_currency, "out"),
+      ...restoredLegAmount(merge.out_amount, merge.out_currency, merge.out_flow_kind),
       occurredOn: merge.out_occurred_on,
       unitsDelta: merge.out_units_delta,
       note: merge.out_note,
     });
     const inId = insertMovement({
       accountId: toId,
-      ...restoredLegAmount(merge.in_amount, merge.in_currency, "in"),
+      ...restoredLegAmount(merge.in_amount, merge.in_currency, merge.in_flow_kind),
       occurredOn: merge.in_occurred_on,
       unitsDelta: merge.in_units_delta,
       note: merge.in_note,

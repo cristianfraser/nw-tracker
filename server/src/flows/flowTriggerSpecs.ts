@@ -29,7 +29,7 @@ function isoFromDdMmSql(col: string): string {
 }
 
 /** The kind a movement maps to (`LEGACY_FLOW_KIND_MAP.MovementFlowType`; a kind-less row by its sign). */
-function movementKindSql(a: string): string {
+export function movementKindSql(a: string): string {
   const cases = Object.entries(LEGACY_FLOW_KIND_MAP.MovementFlowType)
     .map(([from, to]) => `WHEN '${from}' THEN '${to}'`)
     .join(" ");

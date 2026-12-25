@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { BookLedgerEditSchema } from "../../accountBookLedgerEdit";
 import { AccountBookMovementsForm } from "./AccountBookMovementsForm";
 import { AccountBookValuationForm } from "./AccountBookValuationForm";
+import { SavingsRowKinds } from "./SavingsRowKinds";
 import styles from "../../pages/AccountDetailPage.module.css";
 import { cn } from "../../cn";
 import { PageGridTile } from "../layout/PageGridTile";
@@ -23,8 +24,9 @@ export function AccountBookLedgerSection({ accountId, schema }: Props) {
       />
       <AccountBookMovementsForm
         accountId={accountId}
-        interestParts={schema.movements.interest_parts}
+        rowKinds={schema.movements.row_kinds}
       />
+      {schema.movements.row_kinds != null ? <SavingsRowKinds accountId={accountId} /> : null}
     </PageGridTile>
   );
 }

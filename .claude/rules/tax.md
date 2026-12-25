@@ -53,7 +53,8 @@ paths:
 - **Bank interest (DJ 1890) has one computation, `f22/bankInterest.ts`,** for the draft's estimate, the check against the
   SII and the demo. A bank rounds a month's sum, never each period. A filed form or the DJ always wins over the estimate.
 - **A savings credit is income only when `movement_interest_parts` says `interest`;** the inflation adjustment is not.
-  A new writer of such credits goes through `insertSavingsCredit`.
+  **Every row of a savings account states its kind** (`savingsRows.ts`): a new writer goes through
+  `insertSavingsRow`, never defaults it, and leaves a row its source does not explain to a person.
 - **Refresh `legalParameters.ts` each January.** An unlisted year throws, and the demo needs next year's pension
   caps and minimum wage.
 - **An INE base change needs its link in `IPC_BASE_CHANGES`** (next due January 2029), or every reajuste across it throws.

@@ -22,6 +22,7 @@ import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
 import { requestExpenseLinkSync, withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
 import { adoptRetiredMovementFlow, type RetiredMovementAdoption } from "./flows/flowAdoption.js";
+import { movementKindSql } from "./flows/flowTriggerSpecs.js";
 import { recordMovementFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { recordBankListingFacts, type BankListingFacts } from "./movementListingFacts.js";
 import { signedClpDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
@@ -358,6 +359,15 @@ export function restateMovementUnits(
   dbHandle
     .prepare(`UPDATE movements SET amount_minor = ?, units_delta = ?, flow_kind = ?, note = ? WHERE id = ?`)
     .run(toMinorIn(row.amount, current.currency), row.unitsDelta, row.flowKind, row.note, movementId);
+}
+
+/** States what a row on file is; its amount keeps its sign. The flow's kind follows, as the insert trigger would have set it. */
+export function restateMovementKind(movementId: number, flowKind: string, dbHandle: Database = db): void {
+  const changes = dbHandle.prepare(`UPDATE movements SET flow_kind = ? WHERE id = ?`).run(flowKind, movementId).changes;
+  if (changes !== 1) throw new Error(`movement ${movementId}: no row to restate`);
+  dbHandle
+    .prepare(`UPDATE flows SET kind = (SELECT ${movementKindSql("m")} FROM movements m WHERE m.id = @id) WHERE id = (SELECT flow_id FROM movements WHERE id = @id)`)
+    .run({ id: movementId });
 }
 
 /**

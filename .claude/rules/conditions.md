@@ -48,7 +48,7 @@ paths:
 `mortgage-field-differs:<loan>:<field>`,
 `mortgage-fill-stopped:<loan>`,
 `fintual-login`, `fintual-goal-shares:<account>`, `fintual-goal-nav:<account>`, `fintual-goal-name:<name>`, `pension-transfer:<account>`, `retiro-unlisted:<movement>`, `deposit-unlisted:<movement>`, `unemployment-fund:<account>`,
-`unemployment-fund-month:<account>`, `unemployment-fund-statements-waiting`, `unemployment-fund-payments-waiting`, `unemployment-fund-withdrawals-differ`, `dj1929-broker:<broker>:<tax year>`, `bank-interest:<tax year>`,
+`unemployment-fund-month:<account>`, `unemployment-fund-statements-waiting`, `unemployment-fund-payments-waiting`, `unemployment-fund-withdrawals-differ`, `dj1929-broker:<broker>:<tax year>`, `bank-interest:<tax year>`, `savings-row-kinds:<account>`,
 `late-document:<account>:<kind>:<currency>:<month>`, `late-document-check`, `reminder:<id>`,
 `shipment-carrier:<id>`, `grocery-receipt:<root>/<dir>`,
 `negative-units:<account>`, `position-opening:<broker>`, `cash-opening:<broker>`, `checking-anchor:<account>`, `history-gaps:<account>`, `foreign-keys`, `flow-evidence`,

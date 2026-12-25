@@ -1,5 +1,6 @@
 /** Request bodies of the movement write routes (`server/src/routes/movements.ts`). */
 import { z } from "zod";
+import { SAVINGS_ROW_KINDS } from "../dto/savingsRows.js";
 
 /**
  * `POST /api/accounts/:id/movements`: a JSON object whose fields the account decides — a
@@ -8,6 +9,12 @@ import { z } from "zod";
  */
 export const movementCreateBodySchema = z.record(z.string(), z.unknown());
 export type MovementCreateBody = z.input<typeof movementCreateBodySchema>;
+
+/** `PUT /api/accounts/:id/savings-rows/:movementId`: what a savings account's own row is. */
+export const savingsRowKindSchema = z.object({
+  kind: z.enum(SAVINGS_ROW_KINDS, { error: `kind must be one of ${SAVINGS_ROW_KINDS.join(", ")}` }),
+});
+export type SavingsRowKindUpdate = z.input<typeof savingsRowKindSchema>;
 
 /** `POST /api/accounts/:id/valuations`: a peso mark on a day (dates compare lexically downstream). */
 export const valuationUpsertSchema = z.object({
