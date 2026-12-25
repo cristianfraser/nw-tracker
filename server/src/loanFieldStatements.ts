@@ -48,7 +48,7 @@ function writeStatement(loanAccountId: number, field: StatedLoanField, source: s
     `INSERT INTO loan_field_statements (loan_account_id, field, source, amount_minor, currency, day, number, choice, stated_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (loan_account_id, field, source) DO UPDATE SET amount_minor = excluded.amount_minor, currency = excluded.currency,
        day = excluded.day, number = excluded.number, choice = excluded.choice, stated_on = excluded.stated_on
-       WHERE excluded.stated_on >= stated_on`
+       WHERE excluded.source = '${PERSON}' OR excluded.stated_on >= stated_on`
   ).run(loanAccountId, field, source, amount, amount == null ? null : currency, day, amount == null && day == null && choice == null ? value : null, choice, statedOn);
 }
 
@@ -68,7 +68,7 @@ export function dropLenderFields(loanAccountId: number, lender: string): void {
   db.prepare(`DELETE FROM loan_field_statements WHERE loan_account_id = ? AND source = ?`).run(loanAccountId, lender);
 }
 
-/** Keeps what a person typed; null takes their word back. */
+/** Keeps what a person typed, whatever day their word before it carries: typing is always the newer one. Null takes their word back. */
 export function recordPersonField(loanAccountId: number, field: StatedLoanField, value: string | number | null, loanCurrency: string, today: string): void {
   if (value == null) db.prepare(`DELETE FROM loan_field_statements WHERE loan_account_id = ? AND field = ? AND source = ?`).run(loanAccountId, field, PERSON);
   else writeStatement(loanAccountId, field, PERSON, value, loanCurrency, today);

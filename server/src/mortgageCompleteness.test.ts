@@ -5,7 +5,7 @@ import { openAppMessageKeys } from "./appMessages.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
 import { loanFieldConditionKey, settleLoanFieldConditions } from "./loanFieldConditions.js";
-import { loanFieldValue, recordLenderFields } from "./loanFieldStatements.js";
+import { loanFieldValue, recordLenderFields, recordPersonField } from "./loanFieldStatements.js";
 import { buildMortgageCompleteness, setLoanFields } from "./mortgageCompleteness.js";
 import { commitMortgagePayment, previewMortgagePayment } from "./mortgagePaymentCreate.js";
 import { editMortgagePaymentMinimum } from "./mortgagePaymentMinimumEdit.js";
@@ -135,6 +135,12 @@ describe("which fields of a mortgage are on file", { timeout: 60_000 }, () => {
     expect(loanFieldValue(loan, "loan.term_cuotas")?.value).toBe(360);
     setLoanFields(loan, { term_cuotas: null });
     expect(open()).toEqual([]);
+  });
+
+  it("keeps the last figure a person typed, even over one of theirs dated later", () => {
+    recordPersonField(loan, "loan.cuota_day", 11, "uf", "1993-02-02");
+    recordPersonField(loan, "loan.cuota_day", 5, "uf", "1993-02-01");
+    expect(loanFieldValue(loan, "loan.cuota_day")).toMatchObject({ value: 5, stated_on: "1993-02-01" });
   });
 
   it("asks when the ledger was opened with another amount than the one lent", () => {
