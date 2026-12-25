@@ -42,13 +42,13 @@ import type { StepRunner } from "./steps.js";
  *       │                                 │   bank sessions)
  *       │                                 ▼ barrier 1: bank lines and mail staged
  *       │   inbox pipeline → Santander imports → Lider import
- *       │                                 → mirrors, contribuciones, cupo, mortgage match
+ *       │                                 → mirrors, contribuciones, mortgage match
  *       │                                 ▼ barrier 2
  *       │   transfers → utility bills;  payment receipts;  MetLife receipts → read → Apple
  *       │                                 ▼
  *       └─ broker mail, Fintual catalog ─→ broker imports (after the transfers) → Racional → AFC → payslips
  *                                         ▼ barrier 3: every unit settled
- *                                 statement JSON → ledger integrity;  cfraser backup
+ *                                 statement JSON → cupo check → ledger integrity;  cfraser backup
  * ```
  *
  * Regular profile:
@@ -373,8 +373,8 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
 
   // Full: the second payment-mirror pass (a same-day payment's card evidence only lands with the
   // feeds); a Tesorería payment the feed just listed in a due month is the property's contribuciones
-  // cuota; the banks' own cupos against the app's; the mortgage cuota in the ledger against the card
-  // line that paid it (either side waiting past its deadline fails).
+  // cuota; the mortgage cuota in the ledger against the card line that paid it (either side waiting past
+  // its deadline fails).
   const cardChecks = full
     ? unit("card-checks", [liderImport], async (y) => {
         if (dry) {
@@ -384,7 +384,6 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
         }
         await runAtom(y, A.ccPaymentMirrors, "run");
         await runAtom(y, A.contribucionesBills, "run");
-        await runAtom(y, A.ccBankCupoCheck, "run");
         await runAtom(y, A.mortgageCardMatch, "run");
       })
     : null;
@@ -639,9 +638,17 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
       await runAtom(y, A.santanderStatements, dry ? "report" : "apply");
     });
 
+    // The banks' own cupos against the app's, once the facturaciones are in: a reading is judged once,
+    // and one judged before them reports as a difference what the statement was about to explain. A failed
+    // statement import does not stop it: the reading would go unjudged for as long as that lasts.
+    const statementChecks = plan.unit("statement-checks", [statementJson], async (y) => {
+      if (dry) return skipAtom(y, A.ccBankCupoCheck, "run", "dry run");
+      await runAtom(y, A.ccBankCupoCheck, "run");
+    });
+
     // The ledger's invariants (units never below zero, the checking anchor the cartolas derive, links
     // that resolve) over everything the run wrote: findings are keyed notifications, the step passes.
-    plan.unit("ledger-integrity", [statementJson], async (y) => {
+    plan.unit("ledger-integrity", [statementChecks], async (y) => {
       await runAtom(y, A.ledgerIntegrity, dry ? "dry" : "run");
     });
 

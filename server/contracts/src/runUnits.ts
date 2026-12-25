@@ -85,8 +85,10 @@ export const SOURCES_POLL_UNITS = {
   // After both bank sessions: its own Chrome never launches beside theirs, whatever the browser locks.
   "santander-promos": { label: "Santander promotions", stage: "start", regular: ["santander", "lider-fetch"] },
   "statement-json": { label: "Statement JSON", stage: "close", full: FULL_BEFORE_CLOSE },
+  // What a facturación only the statement JSON brings changes: the banks' cupos are judged once it is in.
+  "statement-checks": { label: "Checks after the statements", stage: "close", full: ["statement-json"] },
   // The ledger's invariants over what the run wrote (units, checking anchors, links).
-  "ledger-integrity": { label: "Ledger integrity", stage: "close", full: ["statement-json"] },
+  "ledger-integrity": { label: "Ledger integrity", stage: "close", full: ["statement-checks"] },
   // Last: nothing else writes under cfraser/ once every other unit settled.
   "cfraser-backup": { label: "cfraser backup", stage: "close", full: ["statement-json"] },
 } as const satisfies Record<string, SourcesPollUnit>;

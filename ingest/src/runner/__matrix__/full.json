@@ -16,7 +16,6 @@
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
-      "server-task cc_bank_cupo_check",
       "server-task mortgage_card_match_check",
       "import:transfer-mails",
       "import:term-deposits",
@@ -44,6 +43,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
     ],
@@ -71,7 +71,6 @@
       "lider-import: Lider BCI movements",
       "card-checks: Convert CC payment mirrors after card feed",
       "card-checks: Contribuciones bills from Tesorería payments",
-      "card-checks: CC bank cupo check",
       "card-checks: Mortgage card match check",
       "transfers: Transfer mails",
       "transfers: Term deposit receipts",
@@ -99,6 +98,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
     ],
@@ -140,7 +140,6 @@
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
-      "server-task cc_bank_cupo_check",
       "server-task mortgage_card_match_check",
       "import:transfer-mails",
       "import:term-deposits",
@@ -175,6 +174,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
     ],
@@ -202,7 +202,6 @@
       "lider-import: Lider BCI movements",
       "card-checks: Convert CC payment mirrors after card feed",
       "card-checks: Contribuciones bills from Tesorería payments",
-      "card-checks: CC bank cupo check",
       "card-checks: Mortgage card match check",
       "transfers: Transfer mails",
       "transfers: Term deposit receipts",
@@ -237,6 +236,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
     ],
@@ -275,7 +275,6 @@
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
-      "server-task cc_bank_cupo_check",
       "server-task mortgage_card_match_check",
       "import:transfer-mails",
       "import:term-deposits",
@@ -310,6 +309,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
     ],
@@ -337,7 +337,6 @@
       "lider-import: Lider BCI movements",
       "card-checks: Convert CC payment mirrors after card feed",
       "card-checks: Contribuciones bills from Tesorería payments",
-      "card-checks: CC bank cupo check",
       "card-checks: Mortgage card match check",
       "transfers: Transfer mails",
       "transfers: Term deposit receipts",
@@ -372,6 +371,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
     ],
@@ -410,7 +410,6 @@
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
-      "server-task cc_bank_cupo_check",
       "server-task mortgage_card_match_check",
       "import:transfer-mails",
       "import:term-deposits",
@@ -447,6 +446,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
     ],
@@ -474,7 +474,6 @@
       "lider-import: Lider BCI movements",
       "card-checks: Convert CC payment mirrors after card feed",
       "card-checks: Contribuciones bills from Tesorería payments",
-      "card-checks: CC bank cupo check",
       "card-checks: Mortgage card match check",
       "transfers: Transfer mails",
       "transfers: Term deposit receipts",
@@ -511,6 +510,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
     ],
@@ -548,7 +548,6 @@
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
-      "server-task cc_bank_cupo_check",
       "server-task mortgage_card_match_check",
       "import:transfer-mails",
       "import:term-deposits",
@@ -583,6 +582,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
     ],
@@ -610,7 +610,6 @@
       "lider-import: Lider BCI movements",
       "card-checks: Convert CC payment mirrors after card feed",
       "card-checks: Contribuciones bills from Tesorería payments",
-      "card-checks: CC bank cupo check",
       "card-checks: Mortgage card match check",
       "transfers: Transfer mails",
       "transfers: Term deposit receipts",
@@ -645,6 +644,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
     ],
@@ -683,7 +683,6 @@
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
-      "server-task cc_bank_cupo_check",
       "server-task mortgage_card_match_check",
       "import:transfer-mails",
       "import:term-deposits",
@@ -714,6 +713,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
     ],
@@ -741,7 +741,6 @@
       "lider-import: Lider BCI movements",
       "card-checks: Convert CC payment mirrors after card feed",
       "card-checks: Contribuciones bills from Tesorería payments",
-      "card-checks: CC bank cupo check",
       "card-checks: Mortgage card match check",
       "transfers: Transfer mails",
       "transfers: Term deposit receipts",
@@ -772,6 +771,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
     ],
@@ -812,7 +812,6 @@
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
-      "server-task cc_bank_cupo_check",
       "server-task mortgage_card_match_check",
       "import:transfer-mails",
       "import:term-deposits",
@@ -847,6 +846,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
     ],
@@ -874,7 +874,6 @@
       "lider-import: Lider BCI movements",
       "card-checks: Convert CC payment mirrors after card feed",
       "card-checks: Contribuciones bills from Tesorería payments",
-      "card-checks: CC bank cupo check",
       "card-checks: Mortgage card match check",
       "transfers: Transfer mails",
       "transfers: Term deposit receipts",
@@ -909,6 +908,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
     ],
@@ -947,7 +947,6 @@
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
-      "server-task cc_bank_cupo_check",
       "server-task mortgage_card_match_check",
       "import:transfer-mails",
       "import:term-deposits",
@@ -982,6 +981,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
     ],
@@ -1009,7 +1009,6 @@
       "lider-import: Lider BCI movements",
       "card-checks: Convert CC payment mirrors after card feed",
       "card-checks: Contribuciones bills from Tesorería payments",
-      "card-checks: CC bank cupo check",
       "card-checks: Mortgage card match check",
       "transfers: Transfer mails",
       "transfers: Term deposit receipts",
@@ -1044,6 +1043,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
     ],
@@ -1082,7 +1082,6 @@
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
-      "server-task cc_bank_cupo_check",
       "server-task mortgage_card_match_check",
       "import:transfer-mails",
       "import:term-deposits",
@@ -1109,6 +1108,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
     ],
@@ -1137,7 +1137,6 @@
       "lider-import: Lider BCI movements",
       "card-checks: Convert CC payment mirrors after card feed",
       "card-checks: Contribuciones bills from Tesorería payments",
-      "card-checks: CC bank cupo check",
       "card-checks: Mortgage card match check",
       "transfers: Transfer mails",
       "transfers: Term deposit receipts",
@@ -1164,6 +1163,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
     ],
@@ -1238,7 +1238,8 @@
       "=== AFP UNO (apply) (skipped — dry run (asked: every night))",
       "=== AFC (apply) (skipped — dry run (asked: contribution expected))",
       "=== AFC mailed cartolas (apply) (skipped — the AFC read sends the mailed cartolas with its certificate)",
-      "=== import payslips (skipped — dry run (asked: the 3rd))"
+      "=== import payslips (skipped — dry run (asked: the 3rd))",
+      "=== CC bank cupo check (skipped — dry run)"
     ],
     "labels": [
       "mail: Santander e-mail documents (dry run)",
@@ -1286,7 +1287,8 @@
       "lider-fetch": "ran; skipped fetch Lider BCI",
       "afp-uno": "ran; skipped AFP UNO (apply)",
       "afc": "ran; skipped AFC (apply); skipped AFC mailed cartolas (apply)",
-      "payslips": "ran; skipped import payslips"
+      "payslips": "ran; skipped import payslips",
+      "statement-checks": "ran; skipped CC bank cupo check"
     },
     "result": {
       "santander": null,
@@ -1311,7 +1313,6 @@
       "import:lider-movements",
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
-      "server-task cc_bank_cupo_check",
       "server-task mortgage_card_match_check",
       "import:transfer-mails",
       "import:term-deposits",
@@ -1348,6 +1349,7 @@
       "fetch:sec-issuers",
       "backup:db-mail",
       "import:santander-statements --apply",
+      "server-task cc_bank_cupo_check",
       "server-task ledger_integrity_check",
       "backup:cfraser"
     ],
@@ -1375,7 +1377,6 @@
       "lider-import: Lider BCI movements",
       "card-checks: Convert CC payment mirrors after card feed",
       "card-checks: Contribuciones bills from Tesorería payments",
-      "card-checks: CC bank cupo check",
       "card-checks: Mortgage card match check",
       "transfers: Transfer mails",
       "transfers: Term deposit receipts",
@@ -1412,6 +1413,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
     ],
@@ -1513,7 +1515,6 @@
       "lider-import: Lider BCI movements",
       "card-checks: Convert CC payment mirrors after card feed",
       "card-checks: Contribuciones bills from Tesorería payments",
-      "card-checks: CC bank cupo check",
       "card-checks: Mortgage card match check",
       "transfers: Transfer mails",
       "transfers: Term deposit receipts",
@@ -1550,6 +1551,7 @@
       "sec-issuers: SEC issuers",
       "db-backup-mail: Database backup mail",
       "statement-json: Santander statements (apply)",
+      "statement-checks: CC bank cupo check",
       "ledger-integrity: Ledger integrity check",
       "cfraser-backup: cfraser backup"
     ],
@@ -1687,14 +1689,12 @@
     "calls": [
       "server-task cc_payment_mirrors",
       "server-task contribuciones_bills",
-      "server-task cc_bank_cupo_check",
       "server-task mortgage_card_match_check"
     ],
     "notes": [],
     "labels": [
       "card-checks: Convert CC payment mirrors after card feed",
       "card-checks: Contribuciones bills from Tesorería payments",
-      "card-checks: CC bank cupo check",
       "card-checks: Mortgage card match check"
     ],
     "units": {},
@@ -2008,6 +2008,21 @@
       "activity": false
     }
   },
+  "solo statement-checks": {
+    "calls": [
+      "server-task cc_bank_cupo_check"
+    ],
+    "notes": [],
+    "labels": [
+      "statement-checks: CC bank cupo check"
+    ],
+    "units": {},
+    "result": {
+      "santander": null,
+      "lider": null,
+      "activity": false
+    }
+  },
   "solo ledger-integrity": {
     "calls": [
       "server-task ledger_integrity_check"
@@ -2123,6 +2138,7 @@
   "solo sec-issuers, nothing asked": "same as «solo sec-issuers»",
   "solo db-backup-mail, nothing asked": "same as «solo db-backup-mail»",
   "solo statement-json, nothing asked": "same as «solo statement-json»",
+  "solo statement-checks, nothing asked": "same as «solo statement-checks»",
   "solo ledger-integrity, nothing asked": "same as «solo ledger-integrity»",
   "solo cfraser-backup, nothing asked": "same as «solo cfraser-backup»"
 }

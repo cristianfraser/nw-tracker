@@ -288,14 +288,17 @@ describe("gates read the same values with lanes on", () => {
 });
 
 describe("the closing steps", () => {
-  it("the daily poll's statement JSON starts after every other step ended but the ledger integrity check and the cfraser backup, which start after it; the settles after their pairers", async () => {
+  it("the daily poll's statement JSON starts after every other step ended but the checks of what it wrote and the cfraser backup, which start after it; the settles after their pairers", async () => {
     for (const seed of [31, 32, 33]) {
       const { events } = await daily(ON, random(seed));
       const closing = events.find((e) => e.key === "import:santander-statements")!;
       const integrity = events.find((e) => e.key === "server-task ledger_integrity_check")!;
       const backup = events.find((e) => e.key === "backup:cfraser")!;
-      for (const e of events) if (e !== closing && e !== integrity && e !== backup) expect(e.end, e.label).toBeLessThan(closing.start);
-      expect(closing.end).toBeLessThan(integrity.start);
+      const cupo = events.find((e) => e.key === "server-task cc_bank_cupo_check")!;
+      const after = [closing, cupo, integrity, backup];
+      for (const e of events) if (!after.includes(e)) expect(e.end, e.label).toBeLessThan(closing.start);
+      expect(closing.end).toBeLessThan(cupo.start);
+      expect(cupo.end).toBeLessThan(integrity.start);
       expect(closing.end).toBeLessThan(backup.start);
       const end = (key: string) => events.find((e) => e.key === key)!.end;
       const start = (key: string) => events.find((e) => e.key === key)!.start;
@@ -303,6 +306,14 @@ describe("the closing steps", () => {
       expect(end("import:utility-bills")).toBeLessThan(start("server-task utility_bills_settle"));
       expect(end("import:cfraser-inbox")).toBeLessThan(start("import:santander-movements"));
     }
+  });
+});
+
+describe("the bank cupo check of the daily poll", () => {
+  it("judges the reading although the statement import failed", async () => {
+    const { x, events } = timedRunner(DAILY_RESULTS, () => 0, ["import:santander-statements"]);
+    await runSourcesPoll(x, { ...DAILY, lanes: ON });
+    expect(events.map((e) => e.key)).toContain("server-task cc_bank_cupo_check");
   });
 });
 

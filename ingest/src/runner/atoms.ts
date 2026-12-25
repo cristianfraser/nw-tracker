@@ -384,7 +384,7 @@ export const ATOMS = {
   }),
 
   // Closing: the statement JSON cross-check, and the facturaciones no PDF owns (report only in a dry run)
-  santanderStatements: defineAtom({ id: "santander-statements", script: "import:santander-statements", source: "santander", resource: "server", needs: ["santander-session"] }, {
+  santanderStatements: defineAtom({ id: "santander-statements", script: "import:santander-statements", source: "santander", resource: "server", needs: ["santander-session"], provides: ["card-lines"] }, {
     apply: form(DAILY, "Santander statements (apply)", "--apply"),
     report: form(DAILY, "Santander statements (report only)"),
   }),
