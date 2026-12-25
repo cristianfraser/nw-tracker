@@ -19,6 +19,9 @@ paths:
   - "server/src/afc*"
   - "server/src/mortgageLender*"
   - "server/src/mortgagePayment*"
+  - "server/src/mortgagePrepayment*"
+  - "server/src/loanC*"
+  - "server/src/loanPrepayment*"
   - "server/src/utilityBills*"
   - "server/src/unemployment*"
   - "server/src/store*"
@@ -556,7 +559,19 @@ paths:
 - **A link says who was paid, never the cuota's split**: principal, interest and insurance are only what the lender
   states (`loan_payments`). A tied line with no cuota waits for its detail; nothing derives a ledger row from it.
   The nightly check fails only for a loan whose cuotas a lender import writes; one kept by hand gets a notice.
-- **A lender document on an install with no loan is a 422 (`undeclared_account`)**, and the receipts step is a skip
+- **`mortgage.prepayment_simulation`: what a lender says a prepayment would cost on a stated day**
+  (`mortgagePrepaymentSimulationApply.ts`). It is not a payment: it is stored, with or without a loan on file, and only
+  ever suggests a debit. Its split counts for the one debit paid on that day at its total plus the bank's fee. It is read
+  whatever pays the cuota (`lenderSkip`, not `lenderReceiptsSkip`), and each PDF has its own number style.
+- **The down payment and the prepayments are linked by `loanCapitalPayments.ts`, for any lender and bank.** The sync
+  links by itself only one combination that adds up to the coin, or to the coin plus a fee this account is known to
+  charge; anything else is a suggestion on the loan's page (`loan-capital-to-confirm:<loan>`).
+  - The bank's fee is a fixed amount of UF per document, not a share of the money. It is learned from the links a person
+    confirmed, never written in code, and stated as a `bank_fee` part: never widen a tolerance to absorb it.
+  - **A balance does not give a prepayment's capital**: the drop at the day's rate has missed it by thousands of pesos.
+    A prepayment known only by its balance keeps its parts empty until the lender's split is entered.
+  - No cuota is written after a confirmed prepayment with no balance: its own balance would be wrong.
+- **Any other lender document on an install with no loan is a 422 (`undeclared_account`)**, and the receipts step is a skip
   unless the mortgage answer says its cuota is charged to a card (`lenderReceiptsSkip`): an install with no property
   must run every poll clean.
 

@@ -87,6 +87,8 @@ type CommonOptions = {
   metlifeRead: IngestRunRequest["metlife_read"];
   /** Why the lender's receipts are not read this run (the install has no lender set up); unset: read them. */
   lenderReceiptsSkip?: string;
+  /** Why the prepayment simulations a lender mails are not read this run; unset: read them. */
+  lenderSimulationsSkip?: string;
   /** Why the copies that leave the machine are not made this run (`backupsSkip`); unset: make them. */
   backupsSkip?: string;
   /** Keep a Lider read the moment it was tried (`recordLiderFetch`). */
@@ -448,6 +450,8 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
   // then its portal when the server asks or the receipts step just stored a new receipt.
   const metlife = cardChecks
     ? unit("metlife", [cardChecks], async (y) => {
+        if (o.lenderSimulationsSkip) skipAtom(y, A.mortgageSimulations, dry ? "dry" : "run", o.lenderSimulationsSkip);
+        else await runAtom(y, A.mortgageSimulations, dry ? "dry" : "run");
         if (o.lenderReceiptsSkip) {
           skipAtom(y, A.metlifeReceipts, dry ? "dry" : "run", o.lenderReceiptsSkip);
           await runMetlifeRead(y, o.metlifeRead, 0, dry, manual);

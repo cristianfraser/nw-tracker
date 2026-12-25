@@ -292,6 +292,11 @@ export const ATOMS = {
     { id: "metlife-receipts", script: "import:metlife-receipts", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, needs: ["card-lines"], provides: ["metlife-receipts", "card-lines"] },
     runDry(MAILED, "MetLife receipts")
   ),
+  /** What a lender says a prepayment would cost: stored, and matched to a bank debit by the server. */
+  mortgageSimulations: defineAtom(
+    { id: "mortgage-simulations", script: "import:mortgage-simulations", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS },
+    runDry(MAILED, "Prepayment simulation mails")
+  ),
   termDepositMails: defineAtom({ id: "term-deposit-mails", script: "import:term-deposits", resource: "gmail", timeoutMs: MAIL_STEP_TIMEOUT_MS, needs: ["checking-lines"] }, runDry(MAILED, "Term deposit receipts")),
   /** Apple's mails, once the card lines they explain are in. Not a time-limited step: the default limit applies. */
   appleMailImport: defineAtom({ id: "apple-mail-import", script: "import:apple-mail", resource: "gmail", needs: ["apple-mail", "card-lines"] }, {

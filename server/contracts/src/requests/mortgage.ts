@@ -90,3 +90,27 @@ export const loanCuotaPickBodySchema = z.object({
   purchase_key: z.string().min(1),
 });
 export type LoanCuotaPickBody = z.input<typeof loanCuotaPickBodySchema>;
+
+/** `POST /api/accounts/:id/loan-capital-answers`: one option of a suggested payment confirmed, or (`refuse`) every option of its payment refused. */
+export const loanCapitalAnswerBodySchema = z.object({
+  id: z.string().min(1),
+  answer: z.enum(["confirm", "refuse"]),
+});
+export type LoanCapitalAnswerBody = z.input<typeof loanCapitalAnswerBodySchema>;
+
+/**
+ * `POST /api/accounts/:id/loan-prepayment-settlements`: what the lender states of a confirmed
+ * prepayment: the balance after it (in the loan's currency), and how it splits (in the payment's)
+ * when it says so. With neither, the prepayment's simulation settles it; a split alone is for one
+ * whose balance is on file.
+ */
+export const loanPrepaymentSettleBodySchema = z.object({
+  purchase_key: requiredText("purchase_key is required"),
+  balance_after_loan: z.number({ error: "balance_after_loan must be a number when provided" }).nonnegative().nullish(),
+  split: z.object({ capital_pay: z.number().positive(), interest_pay: z.number().nonnegative(), charge_pay: z.number().nonnegative() }).nullish(),
+});
+export type LoanPrepaymentSettleBody = z.input<typeof loanPrepaymentSettleBodySchema>;
+
+/** `POST /api/accounts/:id/loan-capital-unlinks`: a debit is no down payment or prepayment of the loan. */
+export const loanCapitalUnlinkBodySchema = z.object({ purchase_key: requiredText("purchase_key is required") });
+export type LoanCapitalUnlinkBody = z.input<typeof loanCapitalUnlinkBodySchema>;

@@ -44,6 +44,7 @@ import { applyFundAccountTransactions } from "./fintualCertImport.js";
 import { applyUnemploymentFundDocuments } from "./afcCertImport.js";
 import { applyMortgageLenderStatement } from "./mortgageLenderStatementApply.js";
 import { applyMortgagePaymentReceipt } from "./mortgagePaymentReceiptsApply.js";
+import { applyMortgagePrepaymentSimulation } from "./mortgagePrepaymentSimulationApply.js";
 import { applyTermDepositReceipt } from "./termDeposits.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { applyPurchaseShipments, applyShipmentTracking } from "./shipments.js";
@@ -239,6 +240,9 @@ const HANDLERS: IngestHandlerMap = {
   "mortgage.lender_statement": { apply: ({ payload }) => ({ details: applyMortgageLenderStatement(payload) }) },
   "mortgage.payment_receipt": {
     apply: ({ payload, envelope }) => ({ details: applyMortgagePaymentReceipt(payload, envelope.source.ref) }),
+  },
+  "mortgage.prepayment_simulation": {
+    apply: ({ payload, envelope }) => ({ details: applyMortgagePrepaymentSimulation(payload, envelope.source.ref) }),
   },
   "term_deposit.receipt": {
     apply: ({ payload, envelope }) => ({ details: applyTermDepositReceipt(payload, envelope.source.ref, chileCalendarTodayYmd()) }),

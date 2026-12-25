@@ -720,6 +720,12 @@ export const api = {
     j<{ ok: boolean }>(`/api/accounts/${id}/loan-cuota-links`, { method: "PUT", body: JSON.stringify(body) }),
   pickLoanCuotaLine: (id: string | number, body: MortgageReq.LoanCuotaPickBody) =>
     j<{ ok: boolean }>(`/api/accounts/${id}/loan-cuota-picks`, { method: "POST", body: JSON.stringify(body) }),
+  answerLoanCapital: (id: string | number, body: MortgageReq.LoanCapitalAnswerBody) =>
+    j<{ ok: boolean }>(`/api/accounts/${id}/loan-capital-answers`, { method: "POST", body: JSON.stringify(body) }),
+  settleLoanPrepayment: (id: string | number, body: MortgageReq.LoanPrepaymentSettleBody) =>
+    j<{ ok: boolean }>(`/api/accounts/${id}/loan-prepayment-settlements`, { method: "POST", body: JSON.stringify(body) }),
+  unlinkLoanCapital: (id: string | number, body: MortgageReq.LoanCapitalUnlinkBody) =>
+    j<{ ok: boolean }>(`/api/accounts/${id}/loan-capital-unlinks`, { method: "POST", body: JSON.stringify(body) }),
   /** The shares a stock position held before its first document, by hand (server `positionOpeningHoldings.ts`). */
   putOpeningHolding: (id: string | number, body: AccountsReq.PositionOpeningHoldingPut) =>
     j<{ opening_holding: PositionOpeningHoldingDto | null }>(`/api/accounts/${id}/opening-holding`, {

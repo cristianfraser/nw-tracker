@@ -8,7 +8,7 @@
  * too (`loan_cuota_links`, `loanCuotaLinks.ts`): this module reads both and never looks at a
  * merchant's text, so it serves any lender.
  *
- * Prepagos and the pie are not paired here and carry no cuota link.
+ * Prepagos and the pie are not paired here: `loanCapitalPayments.ts` links them.
  *
  * The nightly check (`mortgage_card_match_check`) fails when either side has waited longer than
  * `OVERDUE_BUSINESS_DAYS`: a payment with no bank line (nothing was charged what the

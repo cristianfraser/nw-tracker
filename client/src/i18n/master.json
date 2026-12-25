@@ -6327,6 +6327,42 @@
           "en": "Payment {{cuota}} of {{date}} ({{amount}}): several movements fit it. Choose the one that paid it.",
           "es": "Cuota {{cuota}} del {{date}} ({{amount}}): varios movimientos calzan. Elige el que la pagó."
         },
+        "capital": {
+          "toConfirmTitle": { "en": "Down payment and prepayments to confirm", "es": "Pie y prepagos por confirmar" },
+          "waitingTitle": { "en": "Prepayments waiting for their split", "es": "Prepagos que esperan su desglose" },
+          "linkedTitle": { "en": "Down payment and prepayments", "es": "Pie y prepagos" },
+          "downPayment": { "en": "Down payment", "es": "Pie" },
+          "prepayment": { "en": "Prepayment", "es": "Prepago" },
+          "prepaymentNumber": { "en": "Prepayment {{n}}", "es": "Prepago {{n}}" },
+          "of": { "en": "{{name}} of {{date}}: {{amount}}", "es": "{{name}} del {{date}}: {{amount}}" },
+          "simulation": {
+            "en": "Lender's simulation for {{date}}: capital {{capital}}, interest {{interest}}, charge {{commission}}, total {{total}}.",
+            "es": "Simulación del banco al {{date}}: capital {{capital}}, interés {{interest}}, comisión {{commission}}, total {{total}}."
+          },
+          "willWait": {
+            "en": "It was not paid as simulated, or earlier payments are missing: its split will wait for the lender's own figures.",
+            "es": "No se pagó como en la simulación, o faltan pagos anteriores: su desglose esperará las cifras del banco."
+          },
+          "fee": { "en": "includes a bank fee of {{amount}}", "es": "incluye una comisión bancaria de {{amount}}" },
+          "alreadyLinked": { "en": "already linked", "es": "ya asociado" },
+          "confirm": { "en": "Yes, this paid it", "es": "Sí, la pagó" },
+          "refuse": { "en": "Not this payment", "es": "No es este pago" },
+          "waitingNote": {
+            "en": "Enter the balance the lender states right after the prepayment, and how it split if the lender says so, or wait for its next statement.",
+            "es": "Ingresa el saldo que el banco indica justo después del prepago, y su desglose si lo informa, o espera su próximo estado."
+          },
+          "figure": {
+            "balance": { "en": "Balance after the prepayment", "es": "Saldo después del prepago" },
+            "capital": { "en": "Capital (if stated)", "es": "Capital (si lo indica)" },
+            "interest": { "en": "Interest (if stated)", "es": "Interés (si lo indica)" },
+            "charge": { "en": "Charge (if stated)", "es": "Comisión (si la indica)" }
+          },
+          "splitIncomplete": { "en": "Enter the capital, the interest and the charge, or none of them.", "es": "Ingresa el capital, el interés y la comisión, o ninguno." },
+          "refuseAll": { "en": "None of these", "es": "Ninguno de estos" },
+          "save": { "en": "Save", "es": "Guardar" },
+          "useSimulation": { "en": "Split it as simulated", "es": "Desglosar según la simulación" },
+          "unlink": { "en": "Not this payment", "es": "No es este pago" }
+        },
         "pickThis": { "en": "This one paid it", "es": "Este la pagó" },
         "loadFailed": { "en": "Could not load this loan's bank payments: {{error}}", "es": "No se pudieron cargar los pagos bancarios de este crédito: {{error}}" },
         "findTitle": { "en": "Find the payment among your movements", "es": "Busca el pago entre tus movimientos" },

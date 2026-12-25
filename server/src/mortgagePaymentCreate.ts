@@ -25,6 +25,7 @@ import {
   suggestNextMortgageCuota,
   type MortgagePaymentInput,
 } from "./mortgagePaymentCompute.js";
+import { prepaymentMissingBefore } from "./loanCapitalPayments.js";
 import { mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { mortgagePaymentBodySchema } from "nw-tracker-contracts/requests/mortgage";
@@ -147,6 +148,9 @@ export function commitMortgagePayment(
   if (ledger.some((r) => r.cuota === cuota && r.occurred_on === occurred_on)) {
     throw new InputError(`Movement ledger already has cuota ${cuota} on ${occurred_on}`);
   }
+
+  const missing = prepaymentMissingBefore(mortgageId, occurred_on);
+  if (missing) throw new InputError(missing);
 
   const paymentRow = sheetRowToPaymentRow(sheet);
   const paymentCols = loanPaymentColumnsFromPaymentRow(paymentRow, sheet.loan_currency, sheet.payment_currency);

@@ -133,11 +133,11 @@ export function sourceSwitchedOff(source: SourceId): string | null {
 }
 
 /**
- * Why the receipts a lender mails are not read here, or null when they are. Decided by the mortgage
- * answer, never by a file being there. Only an installation set up by hand, which has no
- * `setup.json` to ask, is judged as before the wizard existed: by its `<lender>-fetch.json`.
+ * Why nothing a lender mails is read here, or null when it is. Decided by the mortgage answer, never by
+ * a file being there. Only an installation set up by hand, which has no `setup.json` to ask, is judged
+ * as before the wizard existed: by its `<lender>-fetch.json`.
  */
-export function lenderReceiptsSkip(lender: AutomaticLenderId): string | null {
+export function lenderSkip(lender: AutomaticLenderId): string | null {
   const { name } = automaticLender(lender);
   const config = loadSetupConfig();
   if (config === null) return bankConfigExists(lender) ? null : `no ${name} credit is set up on this install (${lender}-fetch.json)`;
@@ -145,7 +145,17 @@ export function lenderReceiptsSkip(lender: AutomaticLenderId): string | null {
   if (mortgage === undefined) return "the mortgage question is not answered yet (npm run setup)";
   if (mortgage.lender === "none") return "no mortgage on this install (npm run setup)";
   if (mortgage.lender !== lender) return `the mortgage is not with ${name}: its payments are kept by hand in the app (npm run setup)`;
-  if (mortgage.paid_with === "account") return `the cuota is paid from an account, and ${name} mails a receipt only for one charged to a card (npm run setup)`;
+  return null;
+}
+
+/** Why the receipts a lender mails are not read here, or null when they are: it mails one only for a cuota charged to a card. */
+export function lenderReceiptsSkip(lender: AutomaticLenderId): string | null {
+  const skip = lenderSkip(lender);
+  if (skip !== null) return skip;
+  const mortgage = loadSetupConfig()?.mortgage;
+  if (mortgage?.lender === lender && mortgage.paid_with === "account") {
+    return `the cuota is paid from an account, and ${automaticLender(lender).name} mails a receipt only for one charged to a card (npm run setup)`;
+  }
   return null;
 }
 

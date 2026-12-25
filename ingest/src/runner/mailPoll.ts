@@ -18,7 +18,7 @@ import type { StepOutcome, StepRunner } from "./steps.js";
  *       │                                                  ▼
  *       │   imports: inbox pipeline (a document staged) → broker imports → Acciones → Apple
  *       │                                                  ▼
- *       │   transfers, term deposits → utility bills;  MetLife receipts → MetLife read (a receipt stored);
+ *       │   transfers, term deposits → utility bills;  prepayment simulations, MetLife receipts → MetLife read (a receipt stored);
  *       │   payment receipts;  Racional crawl (when the Racional mail import asked for one);
  *       │   Fintual wallet (when Fintual mail was imported)
  *       └─ shipments: the store and courier mails
@@ -33,6 +33,8 @@ export type MailPollOptions = {
   due: ReadonlyMap<MailPollAtomId, string>;
   /** Why the lender's receipts are not read this run (the install has no lender set up); unset: read them. */
   lenderReceiptsSkip?: string;
+  /** Why the prepayment simulations a lender mails are not read this run (no mortgage with one that is read); unset: read them. */
+  lenderSimulationsSkip?: string;
   /** The brokers whose staged mails wait for something the installation may have got since (`brokers/mailsWaiting.ts`). */
   brokersWithMailsWaiting: () => ReadonlySet<MailBroker>;
   /** Keep each command's outcome (a good run clears it from the probe's due list); not called on a dry run. */
@@ -171,14 +173,19 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
 
   // MetLife's receipt for a cuota paid online, so its charge is on the card the minutes it is paid,
   // then the portal's posted read of the cuota a new receipt names.
+  // The prepayment simulations it mails go with them, whatever pays the cuota.
   const metlife = plan.unit("metlife-receipts", [imports], async (y) => {
+    const form = o.dryRun ? "dry" : "run";
+    let simulations = 0;
+    if (o.lenderSimulationsSkip) skipAtom(y, A.mortgageSimulations, form, o.lenderSimulationsSkip);
+    else simulations = staged(await mailCommand(y, "mortgage-simulations", A.mortgageSimulations, form));
     if (o.lenderReceiptsSkip) {
-      skipAtom(y, A.metlifeReceipts, o.dryRun ? "dry" : "run", o.lenderReceiptsSkip);
-      return 0;
+      skipAtom(y, A.metlifeReceipts, form, o.lenderReceiptsSkip);
+      return { receipts: 0, simulations };
     }
-    return staged(await mailCommand(y, "metlife-receipts", A.metlifeReceipts, o.dryRun ? "dry" : "run"));
-  }, 0);
-  const metlifeRead = plan.unit("metlife-read", [metlife], async (y) => runMetlifeRead(y, null, await metlife.done, o.dryRun, o.manual === true), 0);
+    return { receipts: staged(await mailCommand(y, "metlife-receipts", A.metlifeReceipts, form)), simulations };
+  }, { receipts: 0, simulations: 0 });
+  const metlifeRead = plan.unit("metlife-read", [metlife], async (y) => runMetlifeRead(y, null, (await metlife.done).receipts, o.dryRun, o.manual === true), 0);
 
   // A processor's receipt for a card purchase (the merchant the card line does not name).
   const payments = plan.unit("payment-receipts", [metlife], async (y) => staged(await mailCommand(y, "payment-receipt-mails", A.paymentReceiptMails, o.dryRun ? "dry" : "run")), 0);
@@ -235,7 +242,8 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
     "movements from transfer mails": await transfers.done,
     "new bill mails": (await bills.done).mails,
     "bills filed": (await bills.done).filed,
-    "metlife receipts": await metlife.done,
+    "metlife receipts": (await metlife.done).receipts,
+    "prepayment simulations": (await metlife.done).simulations,
     "metlife portal writes": await metlifeRead.done,
     "payment receipts": await payments.done,
     "shipment mails": await shipments.done,

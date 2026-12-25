@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { backupsSkip as backupsSkipReason, lenderReceiptsSkip as lenderReceiptsSkipReason, reportedSourceSwitches } from "../setup/setupConfig.js";
+import { backupsSkip as backupsSkipReason, lenderReceiptsSkip as lenderReceiptsSkipReason, lenderSkip, reportedSourceSwitches } from "../setup/setupConfig.js";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -142,7 +142,8 @@ export async function runRequestedRun(
     if (manual) x.note("manual run: preventive guards skipped");
     // An install with no cuota that MetLife mails a receipt for has none to read: the step is left out, not failed.
     const lenderReceiptsSkip = lenderReceiptsSkipReason("metlife");
-    const shared = { dryRun, lanes, units, onShapeDeclared: deps.onShape, onProgress: deps.onProgress, solo, ...(lenderReceiptsSkip ? { lenderReceiptsSkip } : {}) };
+    const lenderSimulationsSkip = lenderSkip("metlife");
+    const shared = { dryRun, lanes, units, onShapeDeclared: deps.onShape, onProgress: deps.onProgress, solo, ...(lenderReceiptsSkip ? { lenderReceiptsSkip } : {}), ...(lenderSimulationsSkip ? { lenderSimulationsSkip } : {}) };
     // An install that never turned the off-machine copies on has no passphrase or Drive access for them.
     const backupsSkip = backupsSkipReason(deps.backupPassphraseStored);
     const common = { ...shared, ...(backupsSkip ? { backupsSkip } : {}), manual, metlifeRead: request.metlife_read, recordLiderFetch: (outcome: LiderFetchOutcome) => recordLiderFetch(outcome) };

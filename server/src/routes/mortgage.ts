@@ -8,13 +8,18 @@ import {
 import { mortgageLedgerRowDto } from "../mortgageLedgerDto.js";
 import { editMortgagePaymentMinimum } from "../mortgagePaymentMinimumEdit.js";
 import {
+  loanCapitalAnswerBodySchema,
+  loanCapitalUnlinkBodySchema,
+  loanPrepaymentSettleBodySchema,
   loanCuotaLinkBodySchema,
   loanCuotaPickBodySchema,
   loanCuotaMatcherBodySchema,
   mortgageMinimumEditBodySchema,
   propertyCreateBodySchema,
 } from "nw-tracker-contracts/requests/mortgage";
+import { answerLoanCapitalSuggestion, settleLoanPrepayment, unlinkLoanCapitalDebit } from "../loanCapitalPaymentsPayload.js";
 import {
+  bankLines,
   declareLoanCuotaMatcherFromLine,
   loanCuotaCandidates,
   loanCuotaLinksResponse,
@@ -162,6 +167,26 @@ app.put("/api/accounts/:id/loan-cuota-links", writeHandler((req, res) => {
 app.post("/api/accounts/:id/loan-cuota-picks", writeHandler((req, res) => {
   const body = parseBody(loanCuotaPickBodySchema, req);
   pickLoanCuotaLine(accountIdFromReq(req), body.cuota, body.purchase_key);
+  res.json({ ok: true });
+}));
+
+// The down payment and the prepayments at the bank (`loanCapitalPayments.ts`): a suggestion
+// answered, a confirmed prepayment settled, a debit's link taken back.
+app.post("/api/accounts/:id/loan-capital-answers", writeHandler((req, res) => {
+  const body = parseBody(loanCapitalAnswerBodySchema, req);
+  answerLoanCapitalSuggestion(accountIdFromReq(req), body.id, body.answer, bankLines());
+  res.json({ ok: true });
+}));
+
+app.post("/api/accounts/:id/loan-prepayment-settlements", writeHandler((req, res) => {
+  const body = parseBody(loanPrepaymentSettleBodySchema, req);
+  const split = body.split ? { capital: body.split.capital_pay, interest: body.split.interest_pay, charge: body.split.charge_pay } : null;
+  settleLoanPrepayment(accountIdFromReq(req), body.purchase_key, body.balance_after_loan ?? null, split);
+  res.json({ ok: true });
+}));
+
+app.post("/api/accounts/:id/loan-capital-unlinks", writeHandler((req, res) => {
+  unlinkLoanCapitalDebit(accountIdFromReq(req), parseBody(loanCapitalUnlinkBodySchema, req).purchase_key);
   res.json({ ok: true });
 }));
 

@@ -7,6 +7,7 @@ import { formatMoney } from "../../format";
 import { queryKeys } from "../../queries/keys";
 import { invalidateResources, resources } from "../../queries/resources";
 import type { LoanCuotaCandidateLine, LoanCuotaMatcherResult } from "../../types";
+import { LoanCapitalPayments } from "./LoanCapitalPayments";
 import styles from "./LoanBankPayments.module.css";
 
 /**
@@ -116,6 +117,8 @@ export function LoanBankPayments({ accountId }: { accountId: number }) {
           ))}
         </div>
       ) : null}
+
+      {data ? <LoanCapitalPayments accountId={accountId} capital={data.capital} onDone={done} /> : null}
 
       <div className={styles.block}>
         <h3>{t("accountDetail.depto.bank.rulesTitle")}</h3>

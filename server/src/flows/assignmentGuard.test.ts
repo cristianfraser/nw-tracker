@@ -28,6 +28,7 @@ const ROW_ID_REFERENCES: Record<string, string> = {
   grocery_branch_merchants: "the card line a branch name was learned from (provenance)",
   incoming_wire_bookings: "the transfer and fee a wire booking wrote",
   loan_payments: "the mortgage payment rows (the ledger's own movements)",
+  loan_prepayment_ties: "the ledger row a confirmed prepayment became (the assignment itself is on the debit's flow, migration 509)",
   movement_bank_postings: "the day a bank document filed a movement",
   movement_dividend_details: "a dividend's breakdown from its documents",
   condition_fix_movements: "the movements a condition-triage fix wrote, which its Undo may delete (goes with the movement)",

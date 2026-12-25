@@ -42,7 +42,7 @@ paths:
 `holiday-check:<year>`, `market-sessions:<market>`,
 `bank-cupo:<account>:<currency>`, `bank-balance:<account>:<currency>`, `broker-balance:<account>:<currency>`,
 `broker-holding:<broker>:<symbol>`, `broker-mail:<broker>:<hash>`, `mortgage-balance:<loan>`,
-`mortgage-cuota-ambiguous:<loan>:<cuota>`,
+`mortgage-cuota-ambiguous:<loan>:<cuota>`, `loan-capital-to-confirm:<loan>`,
 `fintual-login`, `fintual-goal-shares:<account>`, `fintual-goal-nav:<account>`, `fintual-goal-name:<name>`, `retiro-unlisted:<movement>`, `deposit-unlisted:<movement>`, `unemployment-fund:<account>`,
 `unemployment-fund-month:<account>`, `unemployment-fund-statements-waiting`, `dj1929-broker:<broker>:<tax year>`,
 `late-document:<account>:<kind>:<currency>:<month>`, `late-document-check`, `reminder:<id>`,

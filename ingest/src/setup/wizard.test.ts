@@ -98,7 +98,7 @@ async function run(
 }
 
 /** Why the runner leaves the lender's receipts out, in a sources poll of this installation; none when it reads them. */
-const lenderSkips = (): Promise<string[]> => runSkips(/mortgage|cuota|credit/);
+const lenderSkips = async (): Promise<string[]> => [...new Set(await runSkips(/mortgage|cuota|credit/))];
 
 /** The reasons matching `wanted` for which a sources poll of this installation leaves steps out. */
 async function runSkips(wanted: RegExp, passphraseStored = false): Promise<string[]> {

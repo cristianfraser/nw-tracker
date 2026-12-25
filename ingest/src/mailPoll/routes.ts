@@ -2,6 +2,7 @@ import { MAIL_DOCUMENT_SOURCES } from "../email/mailSources.js";
 import { BROKER_EMAIL_SENDERS } from "../email/fetch.js";
 import { archiveQuery, type MailQuery } from "../email/mailFetcher.js";
 import { METLIFE_RECEIPT_STREAM, METLIFE_RECEIPT_ARCHIVE } from "../metlife/paymentReceiptMail.js";
+import { PREPAYMENT_SIMULATION_SOURCES, prepaymentSimulationStreamSpec } from "../mortgage/prepaymentSimulationMails.js";
 import { PAYMENT_PROCESSORS, paymentReceiptStreamSpec } from "../payments/paymentReceiptMails.js";
 import { SHIPMENT_MAIL_SOURCES, shipmentStreamSpec } from "../shipments/shipmentMails.js";
 import { SANTANDER_TERM_DEPOSIT_ARCHIVE, SANTANDER_TERM_DEPOSIT_STREAM } from "../termDeposits/santanderReceiptMail.js";
@@ -23,6 +24,7 @@ export type MailPollAtomId =
   | "payment-receipt-mails"
   | "utility-bills"
   | "metlife-receipts"
+  | "mortgage-simulations"
   | "term-deposit-mails"
   | "shipment-mails";
 
@@ -59,6 +61,7 @@ export const MAIL_POLL_ROUTES: Readonly<Record<MailPollAtomId, () => MailRoute[]
   "payment-receipt-mails": () => PAYMENT_PROCESSORS.map((p) => streamRoute(paymentReceiptStreamSpec(p, ANY_WINDOW))),
   "utility-bills": () => utilityProviders().map((p) => streamRoute(utilityStreamSpec(p, ANY_WINDOW))),
   "metlife-receipts": () => [streamRoute({ ...METLIFE_RECEIPT_ARCHIVE, stream: METLIFE_RECEIPT_STREAM })],
+  "mortgage-simulations": () => PREPAYMENT_SIMULATION_SOURCES.map((s) => streamRoute(prepaymentSimulationStreamSpec(s, ANY_WINDOW))),
   "term-deposit-mails": () => [streamRoute({ ...SANTANDER_TERM_DEPOSIT_ARCHIVE, stream: SANTANDER_TERM_DEPOSIT_STREAM })],
   // Not the `shipment-mails/unread` reporter: its gmraw matches any shipping word from unknown senders.
   "shipment-mails": () => SHIPMENT_MAIL_SOURCES.map((s) => streamRoute(shipmentStreamSpec(s, ANY_WINDOW))),
