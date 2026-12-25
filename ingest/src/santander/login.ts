@@ -9,6 +9,7 @@ import { log, logStep } from "../log.js";
 import { gotoOnceMore } from "../navigation.js";
 import { ClassifiedStepError } from "../stepFailure.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
+import { bodyText } from "./stepSupport.js";
 import { clearLoginLatch, recordCredentialsRejected, recordLoginChallenge } from "./loginLatch.js";
 
 /** How long the first click on the login button may wait before overlays are swept again. */
@@ -333,17 +334,11 @@ async function saveLoginDiagnostics(
 ): Promise<{ base: string; frameText: string }> {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const base = path.join(ensureDir(path.join(resolveCfraserDir(), "scraper-diagnostics")), `santander-login-${stamp}`);
-  const frameText = await frame
-    .locator("body")
-    .innerText({ timeout: 2_000 })
-    .catch((err: unknown) => `(login frame unreadable: ${firstLine(err)})`);
+  const frameText = await bodyText(frame, "login frame");
   const title = await page.title().catch(() => "");
   // The rejection toast renders in the top-level page beside the iframe, so the page text is what
   // carries it — the frame alone read «RUT Clave Ingresar» on 2026-09-14 while the toast sat next to it.
-  const pageText = await page
-    .locator("body")
-    .innerText({ timeout: 2_000 })
-    .catch((err: unknown) => `(page unreadable: ${firstLine(err)})`);
+  const pageText = await bodyText(page, "page");
   fs.writeFileSync(
     `${base}.txt`,
     [

@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { decodesOrThrowsOwnError, mutated } from "../test/jsonMutation.js";
 import { assertApiOk, innerResultCode, isSaldoInicialRow, pick, pickString } from "./payload.js";
 
-// Allowed errors: a plain `Error` naming the endpoint (assertApiOk). The readers around it
+// Allowed errors: assertApiOk's own, naming the endpoint (a `ClassifiedStepError` for the gateway's
+// unreachable status). The readers around it
 // (pick, pickString, innerResultCode, isSaldoInicialRow) never throw at all.
 
 const GATEWAY_ENVELOPE = {
