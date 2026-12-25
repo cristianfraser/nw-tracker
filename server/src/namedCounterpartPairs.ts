@@ -1,7 +1,8 @@
 /**
  * The pairs a bank line proves by naming the other account (`mirrorCounterparts.ts`): an outflow and an
  * inflow of one amount, inside the pairing window (`MIRROR_PAIR_MAX_DAY_GAP`), where the line of a checking
- * account names the account of the other side and nothing else in the ledger could be either side. With a fund
+ * account names the account of the other side, every bank line of the two is printed as a transfer
+ * (`bankPrintsTransfer`: a mail may sit on a cash withdrawal of its amount), and nothing else in the ledger could be either side. With a fund
  * or a broker the window may cross a month end; between two of the owner's bank accounts such a pair is a person's
  * to make: the transfer takes the departure's day, which moves the arrival's month. A row that
  * names someone else is no competitor; **a row that says nothing is one**, because a mail is paired by
@@ -35,6 +36,7 @@ import {
 } from "./movementMirrorPairs.js";
 import type { MirrorPairRef } from "./movementMirrorConvert.js";
 import { CARTOLA_CHECKING_KIND_SLUGS } from "./accountRoles.js";
+import { bankPrintsTransfer } from "./checkingDescriptionPredicates.js";
 import { bankPrintedText } from "./mirrorCounterparts.js";
 
 type Leg = EligibleLegRow;
@@ -158,7 +160,14 @@ export function judgeNamedCounterpartPairs(): NamedCounterpartVerdict {
   const printed = (l: Leg) => (l.transfer != null ? l.transfer.printed : bankPrintedText(l.id));
   /** Whether a bank document lists the checking rows and no equal row of their day can still come. */
   const settled = (l: Leg) => !isChecking(l) || l.transfer != null || (printed(l) != null && bankDocumentsSettleDay(l.account_id, bankPostedOn(l.id, l.account_id)));
+  /** A row no bank document lists is on an account with no bank lines: a fund, a savings book. */
+  const isTransfer = (l: Leg) => {
+    const text = printed(l);
+    return text == null || bankPrintsTransfer(text);
+  };
   const proved = (out: Leg, inn: Leg) =>
+    isTransfer(out) &&
+    isTransfer(inn) &&
     (isChecking(out) || isChecking(inn)) &&
     !reader.sameBank(out.account_id, inn.account_id) &&
     (out.occurred_on.slice(0, 7) === inn.occurred_on.slice(0, 7) || reader.atInstitution(out.account_id) || reader.atInstitution(inn.account_id)) &&

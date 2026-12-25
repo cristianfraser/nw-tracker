@@ -127,6 +127,16 @@ export const MATCH_WINDOWS = {
     amount: "exact",
     note: "settlement/booking lag between the two legs of an internal net-worth transfer",
   },
+  pension_manager_transfer: {
+    anchor: "departure from a pension fund manager",
+    candidate: "arrival at another manager",
+    daysBefore: 0,
+    daysAfter: 30,
+    unit: "days",
+    amount: "tolerance",
+    toleranceFraction: 0.05,
+    note: "a change of manager settles in about a week; the tolerance is what the market may move meanwhile, for a departure the new manager's certificate states",
+  },
   mirror_pair: {
     anchor: "outflow",
     candidate: "inflow of another account",

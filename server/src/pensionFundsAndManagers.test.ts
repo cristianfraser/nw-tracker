@@ -10,6 +10,7 @@ import { IngestRefusal, rolledBack } from "./ingestReceiver.js";
 import { minorAmountSql } from "./moneySql.js";
 import { createMovementForAccount } from "./movementCreate.js";
 import { applyPensionAccountBalance, applyPensionAccountCertificates, fetchPensionPrices } from "./pensionAccountCertificatesApply.js";
+import { reportOpenPensionTransfers } from "./pensionManagerTransfers.js";
 import { syncWatchlistFromApp } from "./watchlist.js";
 import { UnpublishedFundError, type SpAfpFundUnitRow } from "./spAfpFundUnits.js";
 
@@ -19,7 +20,7 @@ import { UnpublishedFundError, type SpAfpFundUnitRow } from "./spAfpFundUnits.js
  * a price names its manager, its fund and its day.
  */
 const RUT = "11.111.111-1";
-const LEVEL: Record<string, number> = { "zeta|A": 10_000, "zeta|G1": 30_000, "kappa|A": 50_000, "kappa|G1": 70_000 };
+const LEVEL: Record<string, number> = { "zeta|A": 10_000, "zeta|G1": 30_000, "kappa|A": 50_000, "kappa|G1": 70_000, "omega|A": 90_000 };
 const FROM = "2021-01-01";
 const DAYS = 730;
 const priceOn = (key: string, day: string) => LEVEL[key]! + Math.round((Date.parse(day) - Date.parse(FROM)) / 86_400_000);
@@ -234,6 +235,99 @@ describe("a change of manager", () => {
         expect(conditions()).toEqual([]);
       });
     }
+  });
+
+  /** Zeta's ledger before it says anything left. */
+  const zetaHeld = () => send(read("zeta", { A: 30 }, { A: atZeta }, "2022-04-22"));
+  /** What the new manager's certificate says when it leaves out what other managers held. */
+  const arrival = (afp: string, day: string, pesos: number) => {
+    const key = `${afp}|A`;
+    const units = Math.round((pesos / priceOn(key, day)) * 100) / 100;
+    return () => send(read(afp, { A: units }, { A: [row(key, "110710", day, units, pesos)] }));
+  };
+  const outcome = () => ({ transfers: transfers().length, waiting: conditions().length });
+
+  describe("with no certificate that states both sides", () => {
+    const cases: [string, number, string, { transfers: number; waiting: number }][] = [
+      ["the same pesos a week later is the transfer", left.pesos + 1, "2022-05-18", { transfers: 1, waiting: 0 }],
+      ["pesos that differ by more than rounding wait on both sides", left.pesos + 2, "2022-05-18", { transfers: 0, waiting: 2 }],
+      ["four weeks later still matches", left.pesos, "2022-06-09", { transfers: 1, waiting: 0 }],
+      ["an arrival months later waits on both sides", left.pesos, "2022-09-14", { transfers: 0, waiting: 2 }],
+      ["an arrival before the departure waits on both sides", left.pesos, "2022-05-04", { transfers: 0, waiting: 2 }],
+    ];
+    for (const [name, pesos, day, expected] of cases) {
+      it(`${name}, whichever arrives first`, () => {
+        const written = [["out", "in"], ["in", "out"]].map((order) => {
+          let end: unknown;
+          fresh(() => {
+            zetaHeld();
+            for (const side of order) (side === "out" ? () => send(zetaLast()) : arrival("kappa", day, pesos))();
+            expect(outcome(), order.join()).toEqual(expected);
+            // A later read of either changes nothing.
+            send(zetaLast());
+            arrival("kappa", day, pesos)();
+            expect(outcome(), order.join()).toEqual(expected);
+            end = (transfers() as { day: string; amount: number; cuotas: number; counter: number }[]).map((t) => [t.day, t.amount, t.cuotas, t.counter]);
+          });
+          return end;
+        });
+        expect(written[0]).toEqual(written[1]);
+      });
+    }
+
+    it("two arrivals that fit wait, and so does the departure", () => {
+      fresh(() => {
+        zetaHeld();
+        for (const afp of ["kappa", "omega"]) arrival(afp, "2022-05-18", left.pesos)();
+        send(zetaLast());
+        expect(outcome()).toEqual({ transfers: 0, waiting: 3 });
+      });
+      // Listed after the one arrival on file fitted alone, the second waits by itself.
+      fresh(() => {
+        zetaHeld();
+        send(zetaLast());
+        for (const afp of ["kappa", "omega"]) arrival(afp, "2022-05-18", left.pesos)();
+        expect(outcome()).toEqual({ transfers: 1, waiting: 1 });
+      });
+    });
+  });
+
+  it("a certificate that states what left proves nothing of an arrival far in time or in pesos", () => {
+    for (const late of [row("kappa|A", "110710", "2022-09-14", arrivedCuotas), row("kappa|A", "110710", "2022-05-18", 2 * arrivedCuotas)]) {
+      fresh(() => {
+        zetaHeld();
+        send(zetaLast());
+        send(read("kappa", { A: late.cuotas }, { A: [late, left, ...atZeta] }));
+        expect(outcome()).toEqual({ transfers: 0, waiting: 2 });
+      });
+    }
+  });
+
+  it("two sides that waited are one transfer once a certificate states both", () => {
+    fresh(() => {
+      zetaHeld();
+      arrival("kappa", "2022-05-18", arrived.pesos)();
+      send(zetaLast());
+      expect(outcome()).toEqual({ transfers: 0, waiting: 2 });
+      expect(send(read("kappa", { A: arrivedCuotas + 2 }, { A: [atKappa, arrived, left, ...atZeta] }))).toMatchObject({ applied: true, problems: [] });
+      expect(outcome()).toEqual({ transfers: 1, waiting: 0 });
+    });
+  });
+
+  it("a transfer of the same units months away is not the side on file", () => {
+    fresh(() => {
+      zetaHeld();
+      send(zetaLast());
+      const zeta = account("zeta", "A");
+      arrival("kappa", "2022-05-18", arrived.pesos)();
+      const entered = createMovementForAccount(account("kappa", "A"), {
+        occurred_on: "2022-10-19", amount: Math.round(arrivedCuotas * priceOn("kappa|A", "2022-10-18")), currency: "clp",
+        units_delta: 30, counter_units_delta: arrivedCuotas, counterpart_account_id: zeta, counterpart_role: "from",
+      });
+      expect(entered).toMatchObject({ ok: true });
+      reportOpenPensionTransfers();
+      expect(conditions()).toHaveLength(2);
+    });
   });
 
   it("with no proof of which account it came from waits for a person, and the transfer they enter settles it", () => {

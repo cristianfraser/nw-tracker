@@ -8,9 +8,9 @@
  * is paired by amount and day, so it may sit on the wrong line and never overrides the bank's print.
  *
  * An account is named by its own number, or by the RUT of the institution that holds it, which all of that
- * institution's accounts share. A line that prints the owner's RUT and no number names the owner's account at another bank
- * only when money arrives and that account is the only one whose number is on file: a month-precision account is never named so, and
- * money sent to a number no account carries went to an account the app does not hold.
+ * institution's accounts share. The owner's RUT names no account, not even when only one could be meant: it rules out an
+ * institution's, whose lines print the institution's own RUT. Money sent to a number no account carries went to an
+ * account the app does not hold.
  *
  * A RUT that is neither side's is someone else's, with two exceptions that say nothing: every RUT while the owner's is
  * unknown (`ownerRut.ts`), and a company's against an account at an institution, since a broker may be paid
@@ -27,7 +27,6 @@ import type { BrokerSlug } from "./brokerSlug.js";
 import { isCheckingOwnTraspasoInflow, isCheckingOwnTraspasoOutflow } from "./checkingDescriptionPredicates.js";
 import { db } from "./db.js";
 import { MONTH_PRECISION_ACCOUNT_KIND_SLUGS } from "./monthPrecisionAccountKinds.js";
-import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { ownerRuts } from "./ownerRut.js";
 
 /** One side of a possible transfer. */
@@ -91,13 +90,13 @@ export function counterpartReader(kindSlugFor: (accountId: number) => string | n
     rut: string | null;
     account_number: string | null;
   }[]) {
-    if (r.rut != null) add(byRut, normalizeRut(r.rut), r.account_id);
-    else {
+    if (r.rut != null) {
+      if (!owner?.has(normalizeRut(r.rut))) add(byRut, normalizeRut(r.rut), r.account_id);
+    } else {
       numbered.add(r.account_id);
       add(byNumber, normalizeAccountNumber(r.account_number), r.account_id);
     }
   }
-  const cashAccounts = new Set(listMovementBalanceCashAccountIds());
   const atInstitution = new Set([...brokers.keys(), ...[...byRut.values()].flatMap((ids) => [...ids])]);
   const isCartolaChecking = (accountId: number) => CARTOLA_CHECKING_KIND_SLUGS.has(kindSlugFor(accountId) ?? "");
   const isMonthPrecision = (accountId: number) => MONTH_PRECISION_ACCOUNT_KIND_SLUGS.has(kindSlugFor(accountId) ?? "");
@@ -138,11 +137,7 @@ export function counterpartReader(kindSlugFor: (accountId: number) => string | n
     if (byRut.get(rut)?.has(other)) return "names";
     if (owner?.has(rut)) {
       if (atInstitution.has(other)) return "someone_else";
-      if (!numbered.has(other)) return "silent";
-      if (party.number != null) return "someone_else";
-      // A card has a number too, and sends no money.
-      const elsewhere = [...numbered].filter((id) => id !== leg.account_id && cashAccounts.has(id) && !atInstitution.has(id) && !isMonthPrecision(id) && !sameBank(leg.account_id, id));
-      return leg.side === "in" && elsewhere.length === 1 && elsewhere[0] === other ? "names" : "silent";
+      return party.number != null && numbered.has(other) ? "someone_else" : "silent";
     }
     if (fundRuts.has(rut) && kindSlugFor(other) === UNEMPLOYMENT_FUND_KIND) return "silent";
     if (owner == null) return "silent";
