@@ -3,6 +3,11 @@ import type { Server } from "node:http";
 import express from "express";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { SAVINGS_ROW_KINDS, savingsRowKindFields, type SavingsRowsResponse } from "nw-tracker-contracts/dto/savingsRows";
+import { accountTodayValue } from "./accountTodayValue.js";
+import { totalDisplayDepositsClpForAccount } from "./accountDeposits.js";
+import { buildAccountDetailBundle } from "./accountDetailBundle.js";
+import { placeAccount } from "./accountPlacement.js";
+import { buildAccountFlows } from "./flowsApi.js";
 import { openAppMessageKeys } from "./appMessages.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
@@ -58,6 +63,27 @@ describe("a movement entered by hand", () => {
       expect(made.write.flow_kind).toBe(flow_kind);
     }
     expect(savingsRowsResponse(account).classified.map((r) => r.kind)).toEqual([...SAVINGS_ROW_KINDS].reverse());
+  });
+});
+
+describe("the account's readers", () => {
+  it("read every kind: the value is the signed sum, and a fee or the bank's credit is no deposit of the person's", async () => {
+    const amounts = { deposit: 50_000, withdrawal: -7_000, interest: 300, inflation_adjustment: 20, cash_fee: -100, opening_balance: 10_000 };
+    for (const kind of SAVINGS_ROW_KINDS) {
+      const { flow_kind, interest_part } = savingsRowKindFields(kind);
+      const made = createMovementForAccount(account, { ...body(amounts[kind], { flow_kind, interest_part }), occurred_on: "2025-05-31" });
+      if (!made.ok) throw new Error(made.error);
+    }
+    clearAggregationCache();
+    placeAccount(account);
+    db.prepare(`INSERT INTO valuations (account_id, as_of_date, value, currency) VALUES (?, '2025-05-31', 53220, 'clp')`).run(account);
+    clearAggregationCache();
+    expect(Object.values(amounts).reduce((a, b) => a + b, 0)).toBe(53_220);
+    const flows = buildAccountFlows(account, {}, 1, 50);
+    expect(flows?.rows.map((r) => r.amount).sort((a, b) => Number(a) - Number(b))).toEqual(Object.values(amounts).sort((a, b) => a - b));
+    expect(accountTodayValue(account)).toMatchObject({ value_clp: 53_220 });
+    expect(totalDisplayDepositsClpForAccount(account)).toBe(53_000);
+    expect(await buildAccountDetailBundle(account, "clp", "monthly")).toBeTruthy();
   });
 });
 
