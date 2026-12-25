@@ -18,7 +18,8 @@ import type { ImportSyncDocumentAccount, ImportSyncDocumentKind } from "./import
  * import-sync matrix knows each column's months and their state; a `missing` month becomes LATE on
  * a fixed day of the following month, and once a Chile day the server raises one notification per
  * newly late (column, month), keyed by {@link lateDocumentConditionKey}; the same check resolves the
- * open ones whose cell is still in the matrix and no longer missing. Whatever made the document not arrive (a renamed mail,
+ * open ones whose cell is still in the matrix and no longer missing (the document arrived, or its card
+ * stopped billing and no document is expected). Whatever made the document not arrive (a renamed mail,
  * a fetch that found nothing, a parser that skipped it), the hole itself is what gets reported.
  */
 
@@ -166,7 +167,7 @@ export function runLateDocumentCheck(todayYmd = chileCalendarTodayYmd()): "ok" |
       resolved: resolveArrivedDocuments(documentCellStatesByConditionKey(payload)),
     }))();
     if (notified.length > 0) console.log(`late-documents: ${notified.length} document(s) newly late`);
-    if (resolved > 0) console.log(`late-documents: ${resolved} late document(s) arrived`);
+    if (resolved > 0) console.log(`late-documents: ${resolved} late document(s) arrived or no longer expected`);
     resolveAppMessages(LATE_DOCUMENT_CHECK_CONDITION_KEY);
     return "ok";
   } catch (e) {

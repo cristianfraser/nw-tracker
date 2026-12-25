@@ -9,7 +9,7 @@ import {
 import { importSyncCartolaSinMovimientosForMonth } from "./importSyncCartolaSinMovimientos.js";
 import { listImportSyncDocumentAccounts } from "./importSyncDocumentAccounts.js";
 import { importSyncDocumentPathsByMonth, importSyncDocumentRef } from "./importSyncDocumentFile.js";
-import { cardNavRetired } from "./cards/lifecycle.js";
+import { cardNavRetired, cardStoppedBilling } from "./cards/lifecycle.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
 
 import type { ImportSyncDocumentAccount } from "./importSyncDocumentTypes.js";
@@ -25,7 +25,7 @@ export type {
 /**
  * What a month's cell shows, decided here so the page only picks a mark: a month before the
  * column's first document is `before_first` (drawn empty, counted nowhere); on a column that ends
- * at its last document (a retired card's), a month after that document is `after_last`, the same;
+ * at its last document (a card retired or that stopped billing), a month after that document is `after_last`, the same;
  * and the month in progress with no document yet is `not_due` (its cartola or statement cannot
  * exist before the month ends or the card closes), counted nowhere either.
  */
@@ -176,12 +176,15 @@ export function buildImportSyncDocumentYears(
 }
 
 /**
- * Per column, whether it ends at its last document: a retired card's (config `nav_retired`, read by
- * `cardNavRetired`) gets no statement after it, so each of its columns (CLP and USD alike) stops at
- * its own last document; a cartola column and any other card's run to the month in progress.
+ * Per column, whether it ends at its last document: a card retired by its config (`cardNavRetired`)
+ * or that stopped billing (`cardStoppedBilling`) gets no statement after it, so each of its columns
+ * (CLP and USD alike) stops at its own last document; a cartola column and any other card's run to
+ * the month in progress.
  */
 export function importSyncColumnsEndingAtLastDocument(accounts: readonly ImportSyncDocumentAccount[]): boolean[] {
-  return accounts.map((acc) => acc.document_kind === "cc_statement" && cardNavRetired(acc.account_id));
+  return accounts.map(
+    (acc) => acc.document_kind === "cc_statement" && (cardNavRetired(acc.account_id) || cardStoppedBilling(acc.account_id))
+  );
 }
 
 function buildMonthRangeDesc(currentYm: string, earliestYm: string | null): string[] {

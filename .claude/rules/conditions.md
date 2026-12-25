@@ -150,6 +150,9 @@ paths:
 
 - One notification per column and month, remembered in `late_document_notifications`.
 - A column or month that left the coverage stays open until resolved by hand: nothing says the document arrived.
+- No month after a stopped card's last statement is expected (`cardStoppedBilling`). A card with no plans and no
+  listing reads as stopped before its first missed statement is late, so that hole is reported only once a later
+  statement arrives.
 
 **Reminders** (`reminders.ts`, `reminderChecks.ts`)
 
