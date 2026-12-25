@@ -19,13 +19,13 @@ function basePrior(overrides: Partial<DeptoMortgageSheetRow> = {}): DeptoMortgag
     payment_currency: "clp",
     occurred_on: "2026-05-11",
     pago_clp: 3406435,
-    pago_uf: 79.7641,
+    pago_uf: 81.9349,
     pct_dividendo: null,
     uf_clp_day: 40273.69,
     mm_pct: null,
     yy_pct: null,
     tasa_plus: null,
-    credito_restante_uf: 1835.4735,
+    credito_restante_uf: 1698.2689,
     pct_credito_uf: null,
     restante_clp: 73921291,
     pct_de_total: null,
@@ -96,13 +96,13 @@ describe("mortgagePaymentCompute", () => {
       interes_clp: 299_008,
       incendio_clp: 37_202,
       desgravamen_clp: 2912,
-      min_uf: 11.0333,
+      min_uf: 13.2041,
       cuota: "29",
     });
     expect(result.sheet.cuota).toBe("29");
-    expect(result.sheet.amortizacion_clp).toBe(111_531);
-    expect(result.sheet.amortizacion_ext_clp).toBe(299_547);
-    expect(result.sheet.min_uf).toBe(11.0333);
+    expect(result.sheet.amortizacion_clp).toBe(200_197);
+    expect(result.sheet.amortizacion_ext_clp).toBe(210_881);
+    expect(result.sheet.min_uf).toBe(13.2041);
     expect(result.sheet.credito_restante_uf).toBe(1789.9356);
     // Components still reconcile to pago exactly.
     expect(
@@ -163,21 +163,21 @@ describe("mortgagePaymentCompute", () => {
       interes_clp: 299_008,
       incendio_clp: 37_202,
       desgravamen_clp: 2912,
-      amortizacion_ext_clp: 299_547,
-      min_uf: 11.0333,
+      amortizacion_ext_clp: 210_881,
+      min_uf: 13.2041,
       cuota: "29",
     });
     // Explicit prepago drives the split; amortización is the remainder.
-    expect(result.sheet.amortizacion_ext_clp).toBe(299_547);
-    expect(result.sheet.amortizacion_clp).toBe(750_200 - 299_008 - 37_202 - 2912 - 299_547);
-    expect(result.sheet.min_uf).toBe(11.0333);
+    expect(result.sheet.amortizacion_ext_clp).toBe(210_881);
+    expect(result.sheet.amortizacion_clp).toBe(750_200 - 299_008 - 37_202 - 2912 - 210_881);
+    expect(result.sheet.min_uf).toBe(13.2041);
   });
 
   it("uses default desgravamen calibrated near historical cuota 27", () => {
-    const priorUf = 1906.3793;
+    const priorUf = 1769.1747;
     const ufDay = 40273.69;
     const expected = defaultDesgravamenClp(priorUf, ufDay);
-    expect(Math.abs(expected - 3041)).toBeLessThanOrEqual(3);
+    expect(Math.abs(expected - 2822)).toBeLessThanOrEqual(3);
   });
 
   it("throws when UF rate is missing", () => {
@@ -210,7 +210,7 @@ describe("mortgagePaymentCompute", () => {
       interes_clp: 254_509,
       incendio_clp: 37_204,
       desgravamen_clp: 2896,
-      min_uf: 10.9928,
+      min_uf: 13.1636,
       cuota: "30",
     };
     const derived = computeMortgagePaymentRow([prior], input);
@@ -247,7 +247,7 @@ describe("mortgagePaymentCompute", () => {
         interes_clp: 254_509,
         incendio_clp: 37_204,
         desgravamen_clp: 2896,
-        min_uf: 10.9928,
+        min_uf: 13.1636,
         cuota: "30",
         credito_restante_uf: 1781.01,
       })

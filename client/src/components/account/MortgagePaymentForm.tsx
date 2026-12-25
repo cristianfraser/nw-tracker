@@ -251,7 +251,7 @@ export function MortgagePaymentForm({
             onChange={(e) => setMinUf(e.target.value)}
             inputMode="decimal"
             disabled={useAmortExtOverride}
-            placeholder={formatNumberInput(11.0333)}
+            placeholder={formatNumberInput(13.2041)}
           />
           <span className="muted" style={{ fontSize: "var(--font-size-prose-sm)" }}>
             {t("accountDetail.mortgagePayment.minUfHint")}
@@ -262,7 +262,7 @@ export function MortgagePaymentForm({
             value={creditoRestanteUf}
             onChange={(e) => setCreditoRestanteUf(e.target.value)}
             inputMode="decimal"
-            placeholder={formatNumberInput(1780.0001)}
+            placeholder={formatNumberInput(1642.7955)}
           />
           <span className="muted" style={{ fontSize: "var(--font-size-prose-sm)" }}>
             {t("accountDetail.mortgagePayment.creditoRestanteUfHint")}

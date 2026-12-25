@@ -11,7 +11,7 @@ import type { BrokerDividend, BrokerMovement } from "nw-tracker-contracts";
  *   list row  : "Compra SLV" · "US$x.xxx,xx" · "01/07"
  *   detail    : "Recibiste 41,69303435 acciones de Silver Trust (SLV), a un valor de
  *                US$xx,xx por acción." + "Comisión US$x,xx" + "Orden #86365B402E0D"
- *   identity  : /movements/<uid>_2026-07-01T16:47:2x.xxxZ_1346.17?type=…&status=complete
+ *   identity  : /movements/<uid>_2026-07-01T16:47:2x.xxxZ_1234.56?type=…&status=complete
  *
  * The printed "01/07" carries no year: the row's own instant is the authoritative date.
  */
@@ -170,7 +170,7 @@ export function parseRacionalAmount(raw: string): { amount: number; currency: "c
 
 /**
  * The ISO timestamp inside a movement id. Two shapes exist, both verified live:
- *   trade    `<uid>_2026-07-01T16:47:2x.xxxZ_1346.17`            (route /movements/…)
+ *   trade    `<uid>_2026-07-01T16:47:2x.xxxZ_1234.56`            (route /movements/…)
  *   dividend `div_NF.<uuid>_VEA_2026-06-23T10:44:1x.xxxZ`        (route /movements/passive/…)
  * so the timestamp is followed by an underscore in one and ends the id in the other.
  */

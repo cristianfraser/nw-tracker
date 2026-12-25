@@ -128,9 +128,8 @@ export function informedDj1922Codes(fields: readonly InformedDjField[]): Record<
 }
 
 /**
- * Real interest on deposits (DJ 1890): the positive less the negative the banks report (AT2025:
- * 303.967 − 131.957); null without the DJ. A net negative (inflation above the nominal rate) is a
- * line-17 loss (169), never a negative 152.
+ * Real interest on deposits (DJ 1890): the positive less the negative the banks report; null without
+ * the DJ. A net negative (inflation above the nominal rate) is a line-17 loss (169), never a negative 152.
  */
 function informedRealInterest(dj: Map<number, InformedDjField[]>): number | null {
   const f1890 = dj.get(1890);

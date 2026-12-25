@@ -224,7 +224,7 @@ function escapeRegExp(text: string): string {
 
 /**
  * A Fintual dollar amount: comma decimal, the thousands grouped by a dot, a comma or nothing —
- * the same mail has printed «US $1188,93» and «US $1,138,53».
+ * the same mail has printed «US $1234,56» and «US $1,234,56».
  */
 export function parseFintualDollars(raw: string): number {
   const m = /^(\d{1,3}(?:[.,]\d{3})+|\d+),(\d{2})$/.exec(String(raw ?? "").trim());
