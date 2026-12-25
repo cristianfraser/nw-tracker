@@ -131,7 +131,7 @@ export function BrokerageMovementRowFields({
             type="text"
             inputMode="decimal"
             value={row.amountCash}
-            placeholder={row.flowKind === "fx_exchange" ? formatNumberInput(3353.07) : ""}
+            placeholder={row.flowKind === "fx_exchange" ? formatNumberInput(1234.56) : ""}
             onChange={(e) => onChange({ ...row, amountCash: e.target.value })}
           />
         </Field>

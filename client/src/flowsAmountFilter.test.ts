@@ -9,14 +9,14 @@ afterEach(() => setDecimalSeparatorForFormatting("comma"));
 
 describe("parseFlowsAmountFilter", () => {
   it("reads plain numbers like every number field, as the |amount| they match", () => {
-    expect(parseFlowsAmountFilter("1.325.724")).toEqual({ value: 1_325_724, error: null });
+    expect(parseFlowsAmountFilter("1.456.764")).toEqual({ value: 1_456_764, error: null });
     expect(parseFlowsAmountFilter("-500")).toEqual({ value: 500, error: null });
     expect(parseFlowsAmountFilter("  ")).toEqual({ value: undefined, error: null });
   });
 
   it("takes an amount copied from the flows table with its currency symbol", () => {
-    expect(parseFlowsAmountFilter("$1.325.724")).toEqual({ value: 1_325_724, error: null });
-    expect(parseFlowsAmountFilter("$ 1.325.724")).toEqual({ value: 1_325_724, error: null });
+    expect(parseFlowsAmountFilter("$1.456.764")).toEqual({ value: 1_456_764, error: null });
+    expect(parseFlowsAmountFilter("$ 1.456.764")).toEqual({ value: 1_456_764, error: null });
     expect(parseFlowsAmountFilter("US$ 12,50")).toEqual({ value: 12.5, error: null });
     expect(parseFlowsAmountFilter("US$12,50")).toEqual({ value: 12.5, error: null });
     expect(parseFlowsAmountFilter("-$500")).toEqual({ value: 500, error: null });
@@ -27,7 +27,7 @@ describe("parseFlowsAmountFilter", () => {
     expect(parseFlowsAmountFilter("($500)")).toEqual({ value: 500, error: null });
     expect(parseFlowsAmountFilter("(US$ 12,50)")).toEqual({ value: 12.5, error: null });
     expect(parseFlowsAmountFilter("(US$12,50)")).toEqual({ value: 12.5, error: null });
-    expect(parseFlowsAmountFilter("($ 1.325.724)")).toEqual({ value: 1_325_724, error: null });
+    expect(parseFlowsAmountFilter("($ 1.456.764)")).toEqual({ value: 1_456_764, error: null });
   });
 
   it("reads the number after the symbol with the separator setting", () => {
@@ -35,7 +35,7 @@ describe("parseFlowsAmountFilter", () => {
     setDecimalSeparatorForFormatting("period");
     expect(parseFlowsAmountFilter("$1.500").value).toBe(1.5);
     expect(parseFlowsAmountFilter("US$ 12.50").value).toBe(12.5);
-    expect(parseFlowsAmountFilter("$1,325,724").value).toBe(1_325_724);
+    expect(parseFlowsAmountFilter("$1,456,764").value).toBe(1_456_764);
     expect(parseFlowsAmountFilter("(US$ 12.50)").value).toBe(12.5);
   });
 

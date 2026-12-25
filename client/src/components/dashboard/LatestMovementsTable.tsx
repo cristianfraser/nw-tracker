@@ -198,7 +198,7 @@ export function LedgerMovementPanel({ movement }: { movement: LatestLedgerMoveme
 }
 
 /**
- * A card payment, once: «Pago Lider ·0101 · desde Santander ·0781» / «… · desde Cuenta corriente»,
+ * A card payment, once: «Pago Lider ·6666 · desde Santander ·1111» / «… · desde Cuenta corriente»,
  * its amount in its own currency, and in its ⋯ panel the evidence lines (the PAGO on the card paid,
  * the paying charge or plan) with their own category and note controls.
  */

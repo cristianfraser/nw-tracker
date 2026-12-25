@@ -5,8 +5,8 @@
 The AFP money is one account today (`accounts` 78, `import:excel|key=afp`, name «AFP») whose
 cuotas are all expressed in UNO Fondo A cuotas. The PlanVital A years (2017-06 → 2018-08-03)
 and the Modelo A years (2018-08-13 → 2020-01-06) are not accounts: the certificate rebuild
-converts their rows with the transfer ratios (40,80 PlanVital → 38,41 Modelo; 115,66 Modelo →
-111,37 UNO) and prices them through a synthetic series, `afp_prior_funds_a` (each earlier fund's
+converts their rows with the transfer ratios (40,80 PlanVital → 38,41 Modelo; 132,46 Modelo →
+112,37 UNO) and prices them through a synthetic series, `afp_prior_funds_a` (each earlier fund's
 official valor cuota ÷ its ratio, frozen while in transit), declared on `accounts.fund_series_key`
 and read through the day before UNO's transfer-in shows (`cuotaLedgerSeriesKeyForAccount`).
 The transfers themselves are deliberately not ledger rows (`pensionLedgerShape.ts` throws on
@@ -137,7 +137,7 @@ report-first, one IMMEDIATE transaction rolled back without `--apply`:
 5. On 78: delete the rows dated before UNO's credit day (the converted earlier-fund rows and the
    rounding-residue row), delete `valuations` before that day, set `import_key`,
    `fund_series_key = afp_uno_cuota_a`, name «UNO-A»; delete `afp_prior_funds_a`.
-   Check Σ cuotas on 78 after = 111,37 (the UNO ingreso, now carried by the switch's counter
+   Check Σ cuotas on 78 after = 112,37 (the UNO ingreso, now carried by the switch's counter
    units) + the untouched UNO rows = the certificate's UNO net, to 4 decimals.
 6. Report: per account the rows and cuotas; the Σ-of-the-three mark at every month-end before
    and after (expected equal to the peso except the transit days, which are now exact) and

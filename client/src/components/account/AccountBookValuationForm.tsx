@@ -93,7 +93,7 @@ export function AccountBookValuationForm({ accountId }: Props) {
             type="text"
             inputMode="decimal"
             value={valueClp}
-            placeholder="1325724"
+            placeholder="1234567"
             onChange={(e) => { setValueClp(e.target.value); setSaved(false); }}
           />
         </Field>

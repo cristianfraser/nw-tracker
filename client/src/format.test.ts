@@ -477,7 +477,7 @@ describe("amountFitsCoin", () => {
 
 describe("formatUnitsShort", () => {
   it("shows one decimal from one unit up, two significant digits below it", () => {
-    expect(formatUnitsShort(34.505972)).toBe("34,5");
+    expect(formatUnitsShort(36.736172)).toBe("36,7");
     expect(formatUnitsShort(-12)).toBe("-12");
     expect(formatUnitsShort(0.070878)).toBe("0,071");
     expect(formatUnitsShort(0.5)).toBe("0,5");

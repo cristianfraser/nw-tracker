@@ -43,7 +43,7 @@ function shownNameBaseText(name: ShownNameBase): string {
 
 /**
  * The words of the one name a row shows (the server's `name`): its text, a card payment's name
- * («Pago Lider ·0101»), or a refund under its purchase's name («Reembolso · …»). Read at render time.
+ * («Pago Lider ·6666»), or a refund under its purchase's name («Reembolso · …»). Read at render time.
  */
 /**
  * A movement's type (flows table, «Últimos movimientos», the type filter) in the UI language: the

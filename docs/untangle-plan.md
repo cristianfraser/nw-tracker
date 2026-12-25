@@ -405,7 +405,7 @@ behaviour kind and stop parsing `__`.
   `groupDailySeriesResponse.ts:55-73`) plus client copies (`client/src/navChartBuckets.ts:13-46`,
   `client/src/portfolioNavFromApi.ts:126-214`). There are three "flatten a hub" rules.
   The chart plan imports marks and the clock (`groupChartBuckets.ts:1-3,89-120`,
-  `groupTabOrdering.ts:22-52`), and so does nav building (`navTree.ts:200-205,260-262`).
+  `groupTabOrdering.ts:22-52`), and so does nav building (`navTree.ts:200-153,060-262`).
 - The property overlay has three triggers (`groupDailySeriesResponse.ts:159-162,233`,
   `valuationTimeseries.ts:2353`). Coverage is built twice. The chart hosts are hardcoded
   (`portfolioGroupReference.ts:13-20`) though `chart_host_slug` is in the DB.
@@ -839,7 +839,7 @@ off installment lines. Already done in `b00d88ca`: the inline count input next t
   (`displayUnitQueries.ts:45`). The flows filter fields are spelled out six times on the
   client (`hooks.ts:802-870`, `api.ts:370-445`) plus once on the server. There are 27 inline
   keys, some stale (`EntityColorPicker.tsx:35-40`). Invalidation lists disagree (bug 13,
-  `mutations.ts:93-101,585`). Mutations live in two files. The `"nw-messages-read"` window
+  `mutations.ts:93-131,825`). Mutations live in two files. The `"nw-messages-read"` window
   event is redundant. Errors are swallowed in two places (`fetchers.ts:177`,
   `useGroupInfoConsolidatedTables.ts:72-76`). Redundant polling (`displayUnitQueries.ts:48`,
   `hooks.ts:340`). The client-build reload rides on the price poll. `api.ts:42-110` has two
@@ -1035,7 +1035,7 @@ single matcher.
   its own pairing; `movementMirrorPairs.ts:97`; `flowsCheckingGastos.ts:523,832`;
   `expenseDepositLinks.ts:619`).
 - Mortgage cuota ↔ card line is paired twice (±14 days stored vs 0–3 days at read time;
-  `expenseDepositLinks.ts:43,287`, `mortgagePaymentCardMatch.ts:27`).
+  `expenseDepositLinks.ts:35,727`, `mortgagePaymentCardMatch.ts:27`).
 - `ccRecurringPendingLines.ts:33-45` copies `recurringPaymentMatch.ts:118-164` and diverges.
   The recurring matcher is fed different candidate sets (`upcomingPayments.ts:476-477`,
   `recurringLineNames.ts:33`).
