@@ -223,6 +223,24 @@ describe("a history of several answers", () => {
 });
 
 describe("loadMetlifeCaptureDir", () => {
+  it("reads back a live read's own files, one per range of days", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "metlife-read-"));
+    try {
+      const older = historyOf("2030-01-01", "2031-04-01", [{}, { mortgageNumber: 11 }]);
+      const calls = fixture();
+      for (const [name, call] of Object.entries({ credits: calls.credits, pending: calls.pending, history: calls.history, "history-2": older })) {
+        fs.writeFileSync(path.join(dir, `${name}.json`), JSON.stringify(call));
+      }
+      const loaded = loadMetlifeCaptureDir(dir);
+      expect(metlifeStatementPayload(loaded, metlifeReadAt(loaded))).toEqual(
+        metlifeStatementPayload({ ...calls, history: [calls.history, older] }, metlifeReadAt(loaded)),
+      );
+      expect(metlifeStatementPayload(loaded, metlifeReadAt(loaded)).history.map((h) => h.cuota)).toEqual([13, 12, 11]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("takes the last good answer of each in a capture directory", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-metlife-"));
     try {
