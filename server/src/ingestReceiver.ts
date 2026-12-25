@@ -64,7 +64,7 @@ export class IngestConflict extends Error {
  */
 export class IngestRefusal extends Error {
   constructor(
-    readonly code: Extract<IngestErrorCode, "unknown_currency" | "unsupported_currency" | "missing_fetched_at" | "statement_not_reconciled" | "undeclared_account">,
+    readonly code: Extract<IngestErrorCode, "invalid_payload" | "unknown_currency" | "unsupported_currency" | "missing_fetched_at" | "statement_not_reconciled" | "undeclared_account">,
     message: string
   ) {
     super(message);

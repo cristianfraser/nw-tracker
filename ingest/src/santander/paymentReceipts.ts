@@ -9,7 +9,8 @@ import { receiptsStagingDir } from "../email/santanderDocs.js";
  * (the peso debt: `Monto del pago`) and «Comprobante Pago (abono) de la deuda facturada en
  * dolares» (the dollar debt: `Equivalente en pesos`, the exact checking debit, plus the dollars).
  * Both print the account the money left (a card can be paid from any), the real payment day as «con fecha dd/mm/yyyy» (or dd-mm-yyyy) and the card as
- * «**** 1234».
+ * «**** 1234». The dollar amount is labelled «Monto pagado (abono) USD»; older mails (2024) print
+ * «Monto pagado USD».
  */
 
 export type StagedPaymentReceipt = {
@@ -58,9 +59,10 @@ export function santanderPaymentReceiptPayload(staged: StagedPaymentReceipt): Ca
     return { issuer: "santander", account_number, paid_on, debt_currency: "clp", amount_clp: parseReceiptPesos(clp[1]!), amount_usd: null, card_last4 };
   }
   const pesos = /Equivalente en pesos\s*\$\s*([\d.]+)/i.exec(text);
-  const usd = /Monto pagado \(abono\)\s*USD\s*([\d.,]+)/i.exec(text);
   if (pesos) {
-    const amount_usd = usd ? Number(usd[1]!.replace(/\./g, "").replace(",", ".")) : null;
+    const usd = /Monto pagado(?: \(abono\))?\s*USD\s*([\d.,]+)/i.exec(text);
+    if (!usd) throw new Error(`Dollar receipt without its dollar amount: "${staged.subject}" (${staged.message_id})`);
+    const amount_usd = Number(usd[1]!.replace(/\./g, "").replace(",", "."));
     return { issuer: "santander", account_number, paid_on, debt_currency: "usd", amount_clp: parseReceiptPesos(pesos[1]!), amount_usd, card_last4 };
   }
   throw new Error(`Receipt without a recognisable amount: "${staged.subject}" (${staged.message_id})`);

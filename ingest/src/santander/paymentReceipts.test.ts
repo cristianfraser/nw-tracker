@@ -49,6 +49,16 @@ describe("santanderPaymentReceiptPayload", () => {
     });
   });
 
+  it("reads the older dollar receipt's label", () => {
+    const older = USD_RECEIPT_TEXT.replace("Monto pagado (abono) USD", "Monto pagado USD");
+    expect(santanderPaymentReceiptPayload(staged(older))).toMatchObject({ debt_currency: "usd", amount_usd: 123.45 });
+  });
+
+  it("throws on a dollar receipt with neither label of its dollar amount", () => {
+    const unlabelled = USD_RECEIPT_TEXT.replace("Monto pagado (abono) USD", "Monto USD");
+    expect(() => santanderPaymentReceiptPayload(staged(unlabelled))).toThrow(/dollar amount/);
+  });
+
   it("throws on a receipt that does not say which account paid", () => {
     expect(() => santanderPaymentReceiptPayload(staged(CLP_RECEIPT_TEXT.replace("Nº de Cuenta: 0-000-00-12345-6", "")))).toThrow(/account it was paid from/);
   });

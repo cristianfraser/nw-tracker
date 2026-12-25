@@ -13,7 +13,7 @@ import { db } from "./db.js";
 import { openBankHistoryGaps } from "./bankHistoryGaps.js";
 import { createImportedAccount } from "./importedAccounts.js";
 import { receiveIngest } from "./ingestHandlers.js";
-import { rolledBack } from "./ingestReceiver.js";
+import { IngestRefusal, rolledBack } from "./ingestReceiver.js";
 import { chileHolidaysCoveredFromYear } from "./marketHolidays.js";
 import { minorAmountSql } from "./moneySql.js";
 import { bankPostedOn } from "./movementBankPostings.js";
@@ -224,6 +224,18 @@ describe("a receipt with no debit on file", () => {
     );
     return { ...(r.details as { status: string; movement_id: number | null }), envelope: r.status, retry: r.retry };
   };
+
+  it("refuses a dollar receipt it cannot write for lack of the dollar amount", inRollback(() => {
+    const a = account("checking");
+    const send = () =>
+      receiveIngest(
+        "card.payment_receipt",
+        { issuer: "santander", account_number: a.number, paid_on: PAID_ON, debt_currency: "usd", amount_clp: AMOUNT, amount_usd: null, card_last4: "4321" },
+        { source: { channel: "email", ref: `<vitest-no-usd-${a.id}@test>` } }
+      );
+    expect(send).toThrow(IngestRefusal);
+    expect(send).toThrow(/without a USD amount/);
+  }));
 
   /** A month's cartola as the bank prints it; returns its import status. */
   const statement = (a: Account, month: string, from: string, to: string, opening: number, movements: [day: string, amount: number, description?: string][]): string[] => {

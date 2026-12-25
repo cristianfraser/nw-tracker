@@ -153,7 +153,7 @@ function synthesizeTransferFromReceipt(
   messageId: string
 ): { movement_id: number; card_account_id: number; card_line_planted: boolean } {
   const last4 = receipt.card_last4;
-  if (!last4) throw new Error(`Receipt names no card — cannot synthesize its payment (${messageId})`);
+  if (!last4) throw new IngestRefusal("invalid_payload", `Receipt names no card — cannot synthesize its payment (${messageId})`);
   const cardAccountId = resolveMasterAccountIdForImportCardLast4(last4);
   if (cardAccountId == null) {
     throw new IngestRefusal("undeclared_account", `Receipt names card ·${last4} but no credit-card master resolves it (${messageId})`);
@@ -161,7 +161,7 @@ function synthesizeTransferFromReceipt(
   // A payment of foreign debt: the receipt's foreign amount is its dollar figure, the only one it prints.
   const isUsd = !isHomeCurrency(receipt.kind);
   if (isUsd && receipt.amount_usd == null) {
-    throw new Error(`USD receipt without a USD amount — cannot synthesize its payment (${messageId})`);
+    throw new IngestRefusal("invalid_payload", `USD receipt without a USD amount — cannot synthesize its payment (${messageId})`);
   }
   const note = isUsd
     ? `Pago tarjeta espejo (divisas: comprobante ${receipt.paid_on} → abono tarjeta ·${last4} US$${receipt.amount_usd!.toFixed(2)})`
