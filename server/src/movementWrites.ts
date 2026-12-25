@@ -346,8 +346,9 @@ export function restateBankRowDocument(movementId: number, row: { note: string; 
 
 /**
  * Turns an unpaired single-leg row into a transfer in place (a bank credit that a mail says came
- * from another of the person's accounts): the row keeps its id, amount and currency, takes the two
- * accounts, the note and the units, and the day when one is given. Returns whether a row changed
+ * from another of the person's accounts, a checking debit that is a deposit's): the row keeps its id,
+ * its size and currency, positive as every transfer's is, and takes the two accounts, the note and the
+ * units, and the day when one is given. Returns whether a row changed
  * (false: the row is gone or is already a transfer).
  */
 export function promoteSingleLegToTransfer(
@@ -364,7 +365,7 @@ export function promoteSingleLegToTransfer(
   const changes = dbHandle
     .prepare(
       `UPDATE movements
-       SET account_id = NULL, from_account_id = ?, to_account_id = ?, note = ?, units_delta = ?,
+       SET account_id = NULL, from_account_id = ?, to_account_id = ?, amount_minor = ABS(amount_minor), note = ?, units_delta = ?,
            occurred_on = COALESCE(?, occurred_on)
        WHERE id = ? AND from_account_id IS NULL AND to_account_id IS NULL`
     )

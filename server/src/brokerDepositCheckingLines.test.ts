@@ -62,6 +62,8 @@ describe("a deposit mail and the checking line that already books it", () => {
         account_id: null,
         from_account_id: checkingAccountId(),
         to_account_id: racionalCashAccountId("clp"),
+        // Checking lists the debit negative; a transfer's amount is positive.
+        amount_minor: AMOUNT,
         occurred_on: "2098-03-12",
         note: "vitest deposit line",
       });
