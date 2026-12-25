@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodedBodyLinks } from "./mime.js";
+import { decodedBodyLinks, withoutAttachmentParts } from "./mime.js";
 
 describe("decodedBodyLinks", () => {
   it("reads quoted and unquoted hrefs of the HTML part, quoted-printable and &amp; decoded, each once", () => {
@@ -14,5 +14,19 @@ describe("decodedBodyLinks", () => {
       "latin1"
     );
     expect(decodedBodyLinks(source)).toEqual(["https://example.invalid/a?x=1&y=2", "https://example.invalid/my_purchases/1234/status"]);
+  });
+});
+
+describe("a body stored whole", () => {
+  it("keeps the text parts and drops an attachment's base64", () => {
+    const raw = [
+      "--b1", "Content-Type: multipart/alternative; boundary=\"b2\"", "", "--b2", "Content-Type: text/plain; charset=UTF-8", "", "Depositaste $1.234", "--b2",
+      "Content-Type: text/html; charset=UTF-8", "", "<p>Depositaste $1.234</p>", "--b2--", "--b1", "Content-Type: application/pdf; name=\"a.pdf\"", "Content-Transfer-Encoding: base64", "",
+      "JVBERi0xLjQK", "--b1--", "",
+    ].join("\r\n");
+    const kept = withoutAttachmentParts(raw);
+    expect(kept).not.toContain("JVBERi0xLjQK");
+    expect(kept.match(/Depositaste/g)).toHaveLength(2);
+    expect(withoutAttachmentParts("Hola\n\n-- \nAna")).toBe("Hola\n\n-- \nAna");
   });
 });
