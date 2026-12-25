@@ -329,6 +329,12 @@ describe("npm run setup", () => {
       expect(readJson("lider-fetch.json")).toEqual({ rut: RUT, keychain_service: "nw-tracker-lider" });
     });
 
+    it("switching Lider on tells the one command of its first sign-in; leaving it off does not", async () => {
+      const command = /fetch:lider-bci -w nw-tracker-ingest -- --hand-check/;
+      expect((await run(["4", "n", ""], { keychain: stored() })).text()).not.toMatch(command);
+      expect((await run(["4", "y", "lider clave", ""], { keychain: stored() })).text()).toMatch(command);
+    });
+
     it("a mortgage with a lender that is read: its portal, and no question about how the cuota is paid", async () => {
       const r = await run(["3", "n", "1", "", "k", "", "10", "y", "1", "y", "metlife clave", ""], { keychain: stored() });
       expect(r.questions).toContain("Which lender is it with?\n  [1] MetLife  [o] another lender  (Enter = o) ");

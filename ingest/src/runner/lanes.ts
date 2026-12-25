@@ -93,8 +93,7 @@ class Mutex {
 /**
  * The lock a step's resource takes, or null for a shared resource. The bank sessions and the
  * portals each open a browser window; until a supervised trial allows overlapping ones
- * (`parallelBankSessions`), they share one lock — one window at a time, so a Turnstile check never
- * meets a second window (a failed one latches Lider for 20 h).
+ * (`parallelBankSessions`), they share one lock: one window at a time.
  */
 export function exclusiveLockKey(resource: AtomResource | undefined, parallelBankSessions: boolean): string | null {
   const browser = resource === "santander-session" || resource === "lider-session" || resource?.startsWith("portal:") === true;

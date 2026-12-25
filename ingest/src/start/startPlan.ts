@@ -9,7 +9,7 @@
  * plists; nothing here changes a default of `server/src/config.ts`: what this command needs on, it
  * sets in the environment of the processes it starts.
  */
-import { DEFAULT_INGEST_SERVICE_PORT, DEFAULT_SERVER_PORT, SOURCE_IDS, type SourceId } from "nw-tracker-contracts";
+import { DEFAULT_INGEST_SERVICE_PORT, DEFAULT_SERVER_PORT, LIDER_HAND_CHECK_COMMAND, SOURCE_IDS, type SourceId } from "nw-tracker-contracts";
 import path from "node:path";
 import { parsePort } from "../numberArgs.js";
 import type { SetupConfig } from "../setup/setupConfig.js";
@@ -43,6 +43,8 @@ export type StartFacts = {
     scraplingEnv: boolean;
     chrome: boolean;
   };
+  /** Lider BCI's site waits for a person: nobody signed in here yet, or the session ended. */
+  liderSignInNeeded: boolean;
   /** What `uv.lock` states and the Python environment lacks (`ingest/python/env_lock_check.py`); empty when they agree or none is built. */
   pythonEnvBehind: readonly string[];
   /** Whether nothing listens on each port yet. */
@@ -76,6 +78,8 @@ export type StartPlan =
       feedUrl: string;
       sources: { on: SourceId[]; off: SourceId[] };
       backups: boolean;
+      /** What waits for a person although everything can start. */
+      waitsForYou: string[];
     };
 
 const major = (version: string): string => version.replace(/^v/, "").split(".")[0] ?? "";
@@ -134,6 +138,12 @@ function sourcesBySwitch(setup: SetupConfig): { on: SourceId[]; off: SourceId[] 
   return { on: SOURCE_IDS.filter(on), off: SOURCE_IDS.filter((s) => !on(s)) };
 }
 
+/** The sign-ins only a person can make, each with its command. */
+function signInsByHand(facts: StartFacts, setup: SetupConfig): string[] {
+  if (setup.sources.lider?.enabled !== true || !facts.liderSignInNeeded) return [];
+  return [`Lider BCI's site needs you to sign in, at this computer and in another terminal: ${LIDER_HAND_CHECK_COMMAND}`];
+}
+
 export function planStart(facts: StartFacts): StartPlan {
   if (facts.platform !== "darwin") {
     return { ok: false, problems: ["npm start runs on a Mac only, as the setup does: the passwords are in the macOS Keychain."] };
@@ -190,6 +200,7 @@ export function planStart(facts: StartFacts): StartPlan {
     feedUrl: `${url}/api/activity/feed`,
     sources: sourcesBySwitch(setup),
     backups: facts.backups,
+    waitsForYou: signInsByHand(facts, setup),
   };
 }
 
@@ -214,5 +225,5 @@ export function startCheckLines(facts: StartFacts): string[] {
     );
   }
   if (!plan.ok) return [...lines, "It cannot start yet:", ...plan.problems.map((p) => `  - ${p}`)];
-  return [...lines, "Everything it needs is here. It would start, in this order:", ...plan.services.map((s) => `  - ${s.label}; log: ${s.logFile}`), `  and serve the app on ${plan.url}`];
+  return [...lines, "Everything it needs is here. It would start, in this order:", ...plan.services.map((s) => `  - ${s.label}; log: ${s.logFile}`), `  and serve the app on ${plan.url}`, ...plan.waitsForYou];
 }

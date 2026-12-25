@@ -194,16 +194,18 @@ export function decideSantanderBalancePoll(i: SantanderBalancePollInputs): PollD
 
 /**
  * Whether an hourly poll reads Lider BCI's card site (its open-cycle listing, then the cupo
- * check): every hour, except when a latch the fetcher wrote stands (a rejected clave — three
- * failures block it at the bank — or a failed Turnstile), when the site was tried moments ago,
+ * check): every hour, except when the clave was rejected (three
+ * failures block it at the bank) or the program just failed the site's check (`turnstile`), when the
+ * site was tried moments ago,
  * or when the daily slot is near (the nightly reads it anyway). The facts are the feeder's, from
  * its latest run report; none yet (a feeder before the read, or no report) asks. A manual run
- * skips the gap, the daily-slot clearance and the Turnstile latch (the fetch retries past it) and keeps
- * the rejected-clave latch.
+ * skips the gap, the daily-slot clearance and the Turnstile latch and keeps the rejected-clave latch. A site that waits for a
+ * person (`hand_check`) is asked for all the same: the feeder declines while its latch stands
+ * (`liderVeto`), and only it sees that someone signed in since its last report.
  */
 export function decideLiderPoll(i: { now: Date; state: LiderState | null; manual?: boolean }): PollDecision<{ reason: string }> {
   if (i.state?.latched === "login_rejected") return { skip: "the login is latched off after the clave was rejected" };
-  if (i.state?.latched && !i.manual) return { skip: "Cloudflare Turnstile failed; the site is latched off for now" };
+  if (i.state?.latched === "turnstile" && !i.manual) return { skip: "Cloudflare Turnstile failed; the site is latched off for now" };
   if (!i.manual) {
     const gap = recentAttemptSkip(i.now, i.state?.last_attempt_at ?? null, LIDER_MIN_GAP_AFTER_ATTEMPT_MINUTES, "the site");
     if (gap) return gap;

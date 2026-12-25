@@ -2,13 +2,16 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   LIDER_MIN_GAP_AFTER_ATTEMPT_MINUTES,
+  LIDER_HAND_CHECK_COMMAND,
   LIDER_TURNSTILE_LATCH_HOURS,
   type LiderFetchOutcome,
   type LiderLatch,
   type LiderState,
 } from "nw-tracker-contracts";
+import { z } from "zod";
+import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
-import { ATOMS, LIDER_LOGIN_STALL_EXIT_CODE, LIDER_TURNSTILE_EXIT_CODE, runAtom, skipAtom } from "./atoms.js";
+import { ATOMS, LIDER_HAND_CHECK_EXIT_CODE, LIDER_LOGIN_STALL_EXIT_CODE, LIDER_TURNSTILE_EXIT_CODE, runAtom, skipAtom } from "./atoms.js";
 import type { StepRunner } from "./steps.js";
 
 /**
@@ -18,14 +21,20 @@ import type { StepRunner } from "./steps.js";
  *
  * The fetcher writes its own latches: `.lider-login-rejected.json` (the clave was refused; the
  * bank blocks it after three failures, so it stands until the clave is replaced — only the
- * fetcher clears it) and `.lider-turnstile-failed.json` (Cloudflare's check did not pass; the
- * fetcher refuses for 20 h unless `--retry-turnstile` or `--force`). A latch file older than the last successful fetch
- * no longer stands. The runner keeps when it last tried and last succeeded in
- * `.lider-runner-state.json`.
+ * fetcher clears it; one older than the last successful fetch no longer stands) and
+ * `.lider-hand-check-needed.json` (the saved session ended or the site shows its bot check: a person
+ * signs in with `--hand-check`, which removes it). Where the installation lets the program pass the check
+ * ("solve_bot_check": true in `lider-fetch.json`), no run waits for a person and the second one is
+ * `.lider-turnstile-failed.json` instead: a failed check, for 20 h unless `--retry-turnstile`. The runner
+ * keeps when it last tried and last succeeded in `.lider-runner-state.json`.
  */
 
 const LOGIN_REJECTED_FILE = ".lider-login-rejected.json";
+const HAND_CHECK_FILE = ".lider-hand-check-needed.json";
 const TURNSTILE_FILE = ".lider-turnstile-failed.json";
+const FETCH_FILE = "lider-fetch.json";
+/** The fetcher's browser profile, which a `--hand-check` run makes. */
+const PROFILE_DIR = ".lider-browser-profile";
 const RUNNER_STATE_FILE = ".lider-runner-state.json";
 
 type RunnerState = { last_attempt_at: string | null; last_success_at: string | null };
@@ -47,16 +56,38 @@ function latchWrittenAt(cfraserDir: string, name: string): Date | null {
   return fs.existsSync(file) ? fs.statSync(file).mtime : null;
 }
 
+/**
+ * Whether this installation lets the program pass the site's bot check. Only `true` is on: the fetcher
+ * refuses any other value, and a file that does not read, naming it, and a run's report must not fail here.
+ */
+function programPassesCheck(cfraserDir: string): boolean {
+  const file = path.join(cfraserDir, FETCH_FILE);
+  if (!fs.existsSync(file)) return false;
+  try {
+    return parseJsonWith(z.object({ solve_bot_check: z.unknown() }), fs.readFileSync(file, "utf8"), file).solve_bot_check === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the site waits for a person: nobody signed in from this computer yet, or the fetcher asked for one. */
+export function liderSignInNeeded(cfraserDir: string = resolveCfraserDir()): boolean {
+  if (programPassesCheck(cfraserDir)) return false;
+  return !fs.existsSync(path.join(cfraserDir, PROFILE_DIR)) || fs.existsSync(path.join(cfraserDir, HAND_CHECK_FILE));
+}
+
 /** The Lider facts the run report carries. */
-export function readLiderState(now: Date = new Date(), cfraserDir: string = resolveCfraserDir()): LiderState {
+export function readLiderState(cfraserDir: string = resolveCfraserDir(), now: Date = new Date()): LiderState {
   const state = readRunnerState(cfraserDir);
   const lastSuccess = state.last_success_at ? Date.parse(state.last_success_at) : null;
-  const stands = (at: Date | null) => at != null && (lastSuccess == null || at.getTime() > lastSuccess);
   const rejected = latchWrittenAt(cfraserDir, LOGIN_REJECTED_FILE);
-  const turnstile = latchWrittenAt(cfraserDir, TURNSTILE_FILE);
   let latched: LiderLatch | null = null;
+  const stands = (at: Date | null): at is Date => at != null && (lastSuccess == null || at.getTime() > lastSuccess);
   if (stands(rejected)) latched = "login_rejected";
-  else if (stands(turnstile) && now.getTime() - turnstile!.getTime() < LIDER_TURNSTILE_LATCH_HOURS * 3_600_000) latched = "turnstile";
+  else if (programPassesCheck(cfraserDir)) {
+    const failed = latchWrittenAt(cfraserDir, TURNSTILE_FILE);
+    if (stands(failed) && now.getTime() - failed.getTime() < LIDER_TURNSTILE_LATCH_HOURS * 3_600_000) latched = "turnstile";
+  } else if (fs.existsSync(path.join(cfraserDir, HAND_CHECK_FILE))) latched = "hand_check";
   return { ...state, latched };
 }
 
@@ -74,12 +105,12 @@ export function recordLiderFetch(
 }
 
 /**
- * Why a requested hourly read must not run now, or null. A rejected clave always vetoes; the
- * Turnstile latch and the 35-minute gap are preventive and a manual run skips them (its fetch
- * passes `--retry-turnstile`).
+ * Why a requested hourly read must not run now, or null. A rejected clave and a wait for a person
+ * always veto. The Turnstile latch and the 35-minute gap are preventive and a manual run skips them.
  */
 export function liderVeto(state: LiderState, now: Date = new Date(), manual: boolean = false): string | null {
   if (state.latched === "login_rejected") return "login latched off after the clave was rejected";
+  if (state.latched === "hand_check") return `the site waits for a person to sign in: ${LIDER_HAND_CHECK_COMMAND}`;
   if (state.latched === "turnstile" && !manual) return `Turnstile failed less than ${LIDER_TURNSTILE_LATCH_HOURS} h ago`;
   if (!manual && state.last_attempt_at) {
     const minutes = (now.getTime() - Date.parse(state.last_attempt_at)) / 60_000;
@@ -91,9 +122,9 @@ export function liderVeto(state: LiderState, now: Date = new Date(), manual: boo
 }
 
 /**
- * Fetch Lider BCI's listing (staged for {@link runLiderImport}). The daily poll passes
- * `--retry-turnstile`, which retries past the Turnstile latch once a day (never past a rejected
- * clave: the fetcher refuses that one whatever the flag). Returns the fetch's outcome, recorded
+ * Fetch Lider BCI's listing (staged for {@link runLiderImport}) with the saved session: a run signs
+ * in only where the program passes the check. The daily poll and a manual run pass `--retry-turnstile`,
+ * which goes past that latch and never past a rejected clave. Returns the fetch's outcome, recorded
  * the moment the site was tried, so a run that dies later still keeps the gap; null in a dry run
  * or with the source switched off, which open no session.
  */
@@ -107,19 +138,18 @@ export async function runLiderFetch(
     return null;
   }
   const fetched =
-    mode === "nightly"
-      ? await runAtom(x, ATOMS.liderSession, "daily")
-      : // A manual hourly retries past the Turnstile latch (never past a rejected clave: the fetcher refuses that one).
-        await runAtom(x, ATOMS.liderSession, "hourly", ...(opts.manual ? ["--retry-turnstile"] : []));
+    mode === "nightly" ? await runAtom(x, ATOMS.liderSession, "daily") : await runAtom(x, ATOMS.liderSession, "hourly", ...(opts.manual ? ["--retry-turnstile"] : []));
   // Switched off: the site was not tried, so no attempt is recorded.
   if (fetched.skipped) return null;
   const outcome: LiderFetchOutcome = fetched.ok
     ? { mode, outcome: "ok", note: null }
-    : fetched.code === LIDER_TURNSTILE_EXIT_CODE
-      ? { mode, outcome: "turnstile", note: "Cloudflare Turnstile did not pass" }
-      : fetched.code === LIDER_LOGIN_STALL_EXIT_CODE
-        ? { mode, outcome: "failed", note: "login stalled on /login (no refusal)" }
-        : { mode, outcome: "failed", note: fetched.timedOut ? "timed out" : `exit ${fetched.code}` };
+    : fetched.code === LIDER_HAND_CHECK_EXIT_CODE
+      ? { mode, outcome: "failed", note: "a person has to sign in (--hand-check)" }
+      : fetched.code === LIDER_TURNSTILE_EXIT_CODE
+        ? { mode, outcome: "turnstile", note: "Cloudflare Turnstile did not pass" }
+        : fetched.code === LIDER_LOGIN_STALL_EXIT_CODE
+          ? { mode, outcome: "failed", note: "login stalled on /login (no refusal)" }
+          : { mode, outcome: "failed", note: fetched.timedOut ? "timed out" : `exit ${fetched.code}` };
   opts.record(outcome);
   return outcome;
 }

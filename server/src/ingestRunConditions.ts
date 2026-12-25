@@ -13,12 +13,11 @@
  *   contracts). Raised once while not open; resolved when a passing step that judged the family
  *   lists the key no more.
  * - **`bank-login:<bank>`**, from the report's bank state: a rejected clave or a confirmation step
- *   (Santander's `login_latched`, Lider's `login_rejected`) raises at once; a Lider Turnstile latch
- *   only when this run's fetch failed Turnstile and the Lider read before it did too, with no clean
- *   read between. Santander's is resolved by a report whose state shows the latch cleared; Lider's
- *   by a report whose state shows no latch and whose Lider read was clean (outcome `ok`), since a
- *   Turnstile latch lapses on its own after 20 h.
- * - A step that failed because the login is latched (`failure: "latched"`, the Santander session)
+ *   (Santander's `login_latched`, Lider's `login_rejected` and `hand_check`) raises at once, and a report
+ *   whose state shows the latch cleared resolves it. A Lider `turnstile` latch (an installation whose
+ *   program passes the check) lapses by itself after 20 h: it raises only when the Lider read before
+ *   this one failed the same way with no clean read between, and only a clean read resolves it.
+ * - A step that failed because the login is latched (`failure: "latched"`, a bank session)
  *   is no loud failure: the `bank-login:` key carries it, so its unit raises nothing; it is still
  *   no pass of its label, so it never covers a unit's open failure.
  *
@@ -29,6 +28,7 @@ import {
   POLL_UNITS,
   isIngestPollKind,
   INGEST_NOTICE_KEY_PREFIX,
+  LIDER_HAND_CHECK_COMMAND,
   ingestNoticeFamilyOfKey,
   ingestNoticeTitle,
   keyedNoticesJudge,
@@ -37,6 +37,7 @@ import {
   type IngestRunCompletion,
   type IngestRunUnit,
   type IngestRunKind,
+  type LiderLatch,
 } from "nw-tracker-contracts";
 import { hasOpenAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -256,6 +257,40 @@ const SANTANDER_LATCH_BODY = {
   unknown: "Logins are latched off after a rejected clave or a confirmation step (see the run log).",
 } as const;
 
+const LIDER_LATCH_BODY: Record<Exclude<LiderLatch, "turnstile">, string> = {
+  login_rejected: "Lider BCI rejected the stored clave, so logins are latched off until the Keychain item is updated.",
+  hand_check:
+    "Lider BCI's site needs a person: the saved session ended, or the site shows its «verify you are human» check, which the app leaves to you. " +
+    `At the screen of the computer that runs the fetches, run: ${LIDER_HAND_CHECK_COMMAND}. Pass the check in the window that opens; the app signs in and reads the card. The site is not read until then.`,
+};
+
+const LIDER_TURNSTILE_BODY =
+  "Cloudflare's Turnstile check failed on two Lider BCI reads in a row, with no clean read between. The latch clears itself after 20 h; a run by hand retries past it.";
+
+/** The outcome of the last Lider read that says anything of the check, before run `runId`. */
+function liderCheckBefore(runId: number, finishedAt: string): "turnstile" | "ok" | null {
+  const row = db
+    .prepare(
+      `SELECT lider_outcome FROM ingest_runs
+       WHERE id <> ? AND finished_at <= ? AND lider_outcome IN ('turnstile', 'ok') AND (dry_run IS NULL OR dry_run = 0)
+       ORDER BY finished_at DESC, id DESC LIMIT 1`
+    )
+    .get(runId, finishedAt) as { lider_outcome: "turnstile" | "ok" } | undefined;
+  return row?.lider_outcome ?? null;
+}
+
+/** The latch the newest latched Lider state before run `runId` reported: what an open condition is about. */
+function liderLatchBefore(runId: number, finishedAt: string): LiderLatch | null {
+  const row = db
+    .prepare(
+      `SELECT json_extract(lider_state_json, '$.latched') AS latched FROM ingest_runs
+       WHERE id <> ? AND finished_at <= ? AND (dry_run IS NULL OR dry_run = 0) AND json_extract(lider_state_json, '$.latched') IS NOT NULL
+       ORDER BY finished_at DESC, id DESC LIMIT 1`
+    )
+    .get(runId, finishedAt) as { latched: LiderLatch } | undefined;
+  return row?.latched ?? null;
+}
+
 /**
  * The bank-login conditions from a non-dry run's report (`completion`, recorded as run `runId`).
  * A report without a bank's state (an older feeder, no Lider state) leaves that bank alone.
@@ -271,29 +306,11 @@ export function settleBankLogins(runId: number, completion: Pick<IngestRunComple
 
   const lider = completion.lider_state;
   if (lider == null || sourceSwitchedOff("lider")) return;
-  if (lider.latched == null) {
-    // A Turnstile latch lapses after 20 h whatever the site does: only a clean read ends it.
-    if (completion.lider?.outcome === "ok") resolveAppMessages(bankLoginConditionKey("lider"));
-    return;
-  }
-  if (lider.latched === "login_rejected") {
-    raiseBankLogin("lider", "Lider BCI rejected the stored clave, so logins are latched off until the Keychain item is updated.", jobId);
-    return;
-  }
-  // A Turnstile latch clears itself after 20 h: only a second one with no clean read between is a condition.
-  if (completion.lider?.outcome !== "turnstile") return;
-  const before = db
-    .prepare(
-      `SELECT lider_outcome FROM ingest_runs
-       WHERE id <> ? AND finished_at <= ? AND lider_outcome IN ('turnstile', 'ok') AND (dry_run IS NULL OR dry_run = 0)
-       ORDER BY finished_at DESC, id DESC LIMIT 1`
-    )
-    .get(runId, completion.finished_at) as { lider_outcome: "turnstile" | "ok" } | undefined;
-  if (before?.lider_outcome === "turnstile") {
-    raiseBankLogin(
-      "lider",
-      "Cloudflare's Turnstile check failed on two Lider BCI reads in a row, with no clean read between. The latch clears itself after 20 h; a run by hand retries past it.",
-      jobId
-    );
+  if (lider.latched === "turnstile") {
+    if (completion.lider?.outcome === "turnstile" && liderCheckBefore(runId, completion.finished_at) === "turnstile") raiseBankLogin("lider", LIDER_TURNSTILE_BODY, jobId);
+  } else if (lider.latched) {
+    raiseBankLogin("lider", LIDER_LATCH_BODY[lider.latched], jobId);
+  } else if (completion.lider?.outcome === "ok" || liderLatchBefore(runId, completion.finished_at) !== "turnstile") {
+    resolveAppMessages(bankLoginConditionKey("lider"));
   }
 }

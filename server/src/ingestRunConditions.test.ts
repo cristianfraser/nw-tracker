@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { SOURCE_IDS, ingestNoticeConditionKey, type IngestRunCompletion, type IngestRunStep, type IngestRunUnit, type SourceId, type SourceSwitches } from "nw-tracker-contracts";
+import { LIDER_HAND_CHECK_COMMAND, SOURCE_IDS, ingestNoticeConditionKey, type IngestRunCompletion, type IngestRunStep, type IngestRunUnit, type SourceId, type SourceSwitches } from "nw-tracker-contracts";
 import { insertAppMessage } from "./appMessages.js";
 import { HOURLY_RUN_CONDITION_KEY, NIGHTLY_RUN_CONDITION_KEY } from "./dailyRunLog.js";
 import { db } from "./db.js";
@@ -300,7 +300,7 @@ describe("bank login latches", () => {
     login_latched: latched,
     ...(latched ? { login_latch: "credentials" as const } : {}),
   });
-  const lider = (latched: "turnstile" | "login_rejected" | null) => ({ last_attempt_at: null, last_success_at: null, latched });
+  const lider = (latched: "hand_check" | "turnstile" | "login_rejected" | null) => ({ last_attempt_at: null, last_success_at: null, latched });
 
   it("a rejected clave raises at once, and a report with the latch cleared resolves it", () => {
     completeIngestRun(requested("hourly"), completion([], { santander_state: santander(true) }));
@@ -320,6 +320,18 @@ describe("bank login latches", () => {
     // Switched back on (a report with no switches): the latch is a condition again.
     completeIngestRun(requested("hourly"), completion([], { santander_state: santander(true) }));
     expect(isOpen(bankLoginConditionKey("santander"))).toBe(true);
+  });
+
+  it("a Lider site that waits for a person raises at once, with the command, and ends once someone signed in", () => {
+    const key = bankLoginConditionKey("lider");
+    completeIngestRun(requested("hourly"), completion([], { lider: { mode: "poll", outcome: "failed", note: null }, lider_state: lider("hand_check") }));
+    completeIngestRun(requested("nightly"), completion([], { lider: { mode: "nightly", outcome: "failed", note: null }, lider_state: lider("hand_check") }));
+    const raised = written().filter((m) => m.condition_key === key);
+    expect(raised).toHaveLength(1);
+    expect(raised[0]!.body).toContain(LIDER_HAND_CHECK_COMMAND);
+    expect(isOpen(key)).toBe(true);
+    completeIngestRun(requested("hourly"), completion([], { lider_state: lider(null) }));
+    expect(isOpen(key)).toBe(false);
   });
 
   it("a Turnstile latch raises only when a second one follows the first with no clean read between", () => {

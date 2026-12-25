@@ -335,7 +335,7 @@ describe("scheduler + executor", () => {
     // Tried 20 min ago by the nightly: this poll does not ask.
     await step("2099-06-11T03:30:05Z", ok);
     expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", liderFetch: null });
-    completeIngestRun(lastRunId(ok), report({ santander: null, lider_state: { ...liderFacts, latched: "turnstile" } }));
+    completeIngestRun(lastRunId(ok), report({ santander: null, lider_state: { ...liderFacts, latched: "login_rejected" } }));
     await step("2099-06-11T04:30:05Z", ok);
     expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", liderFetch: null });
     completeIngestRun(lastRunId(ok), report({ santander: null, lider_state: liderFacts }));

@@ -14,6 +14,7 @@ const facts = (over: Partial<StartFacts> = {}, has: Partial<StartFacts["has"]> =
   backups: false,
   databaseExists: false,
   env: {},
+  liderSignInNeeded: true,
   pythonEnvBehind: [],
   portFree: { server: true, ingest: true },
   clientBuild: "current",
@@ -120,5 +121,19 @@ describe("npm start: what it would launch", () => {
     const sites = setup({ mail: { enabled: true }, santander: { enabled: true }, afc: { enabled: true }, lider: { enabled: true } });
     expect(problems(facts({ setup: sites }))).toEqual([expect.stringContaining("sign in through it: santander, afc"), expect.stringContaining(".scrapling-venv")]);
     expect(problems(facts({ setup: sites }, { chrome: true, scraplingEnv: true }))).toEqual([]);
+  });
+
+  it("starts, and names the sign-in a person makes, while Lider's site waits for one", () => {
+    const setupWith = (enabled: boolean) => setup({ mail: { enabled: true }, lider: { enabled } });
+    const waits = (f: StartFacts): string[] => {
+      const plan = planStart(f);
+      if (!plan.ok) throw new Error(plan.problems.join("; "));
+      return plan.waitsForYou;
+    };
+    const needed = facts({ setup: setupWith(true) }, { scraplingEnv: true });
+    expect(waits(needed)).toEqual([expect.stringContaining("fetch:lider-bci -w nw-tracker-ingest -- --hand-check")]);
+    expect(startCheckLines(needed).at(-1)).toBe(waits(needed)[0]);
+    expect(waits({ ...needed, liderSignInNeeded: false })).toEqual([]);
+    expect(waits(facts({ setup: setupWith(false) }))).toEqual([]);
   });
 });

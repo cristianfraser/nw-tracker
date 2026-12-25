@@ -52,7 +52,7 @@ export function resolveStatementJsonDir(bank: BankName): string {
  * Chrome profile the fetcher drives, one per bank. Deliberately NOT the user's own profile: that one
  * is locked while Chrome runs, and a dedicated directory keeps each bank session isolated and
  * disposable. Persistence is what carries cookies and device trust between nightly runs — and for
- * Lider it is also what lets Cloudflare Turnstile recognise a returning browser.
+ * Lider it is the session a person signed in to (`python/lider_hand_check.py`).
  */
 export function resolveBrowserProfileDir(bank: BankName): string {
   return path.join(resolveCfraserDir(), `.browser-profile-${bank}`);

@@ -10,8 +10,10 @@ import {
 import { sourceSwitchedOff, type SourceId } from "../setup/setupConfig.js";
 import type { AtomResource, IngestCommand, StepOutcome, StepRunner } from "./steps.js";
 
-/** `fetch:lider-bci`'s exit status when Cloudflare's Turnstile did not pass (or its latch refused the read). */
-export const LIDER_TURNSTILE_EXIT_CODE = 3;
+/** `fetch:lider-bci`'s exit status when a person has to sign in (`EXIT_HAND_CHECK`, lider_bci_fetch.py). */
+export const LIDER_HAND_CHECK_EXIT_CODE = 3;
+/** Its exit status when the program itself did not pass the check, or that latch refused the read (`EXIT_TURNSTILE`). */
+export const LIDER_TURNSTILE_EXIT_CODE = 5;
 /** The Lider login stalled on /login with nothing refusing the clave (`EXIT_LOGIN_STALL`, lider_bci_fetch.py). */
 export const LIDER_LOGIN_STALL_EXIT_CODE = 4;
 
@@ -76,6 +78,8 @@ export type Atom<F extends Record<string, AtomForm> = Record<string, AtomForm>> 
   failure?: "log";
   /** The failure class an exit status of its script states (`IngestCommand.exitClasses`). */
   exitClasses?: Readonly<Record<number, IngestStepFailureClass>>;
+  /** The exit status by which its script says the bank's login is latched off (`IngestCommand.latchedExitCode`). */
+  latchedExitCode?: number;
   /**
    * The source whose own sign-in or config the step needs: switched off in `cfraser/setup.json`, the
    * step is skipped (`runAtom`). A step that holds Gmail is the mail source's as well.
@@ -93,6 +97,7 @@ type Spec = {
   provides?: readonly AtomNeed[];
   failure?: "log";
   exitClasses?: Readonly<Record<number, IngestStepFailureClass>>;
+  latchedExitCode?: number;
   source?: SourceId;
 };
 
@@ -106,6 +111,7 @@ function defineAtom<F extends Record<string, AtomForm>>(spec: Spec, forms: F): A
     provides: spec.provides ?? [],
     ...(spec.failure ? { failure: spec.failure } : {}),
     ...(spec.exitClasses ? { exitClasses: spec.exitClasses } : {}),
+    ...(spec.latchedExitCode !== undefined ? { latchedExitCode: spec.latchedExitCode } : {}),
     ...(spec.source ? { source: spec.source } : {}),
     forms,
   };
@@ -191,8 +197,8 @@ export const ATOMS = {
     run: form(DAILY, "Santander USD movements"),
     dry: form(DAILY, dryLabel("Santander USD movements"), "--dry-run"),
   }),
-  // Turnstile issued no token (or its latch refused the read), or the login stalled on /login with
-  // nothing refusing the clave: the fetcher (Python) says so by its exit status.
+  // A person has to sign in (`bank-login:lider` says so), the program failed the check itself, or the login stalled on /login with nothing
+  // refusing the clave: the fetcher (Python) says so by its exit status.
   liderSession: defineAtom({
     id: "lider-session",
     script: "fetch:lider-bci",
@@ -201,12 +207,14 @@ export const ATOMS = {
     timeoutMs: BANK_SESSION_TIMEOUT_MS,
     provides: ["lider-listing"],
     exitClasses: {
+      [LIDER_HAND_CHECK_EXIT_CODE]: { class: "needs_owner", kind: "login_challenge" },
       [LIDER_TURNSTILE_EXIT_CODE]: { class: "transient", kind: "challenge_token" },
       [LIDER_LOGIN_STALL_EXIT_CODE]: { class: "transient", kind: "timeout" },
     },
+    latchedExitCode: LIDER_HAND_CHECK_EXIT_CODE,
   }, {
     hourly: form(HOURLY, "fetch Lider BCI (hourly)"),
-    // The daily poll retries past the Turnstile latch once a day (never past a rejected clave).
+    // Where the program passes the check, the daily poll retries past a failed one; elsewhere the flag does nothing.
     daily: form(DAILY, "fetch Lider BCI", "--retry-turnstile"),
   }),
   liderMovements: defineAtom({ id: "lider-movements", script: "import:lider-movements", source: "lider", resource: "server", needs: ["lider-listing"], provides: ["card-lines"] }, {
@@ -412,6 +420,7 @@ export function atomCommand<F extends Record<string, AtomForm>, K extends keyof 
     resource: atom.resource,
     ...(atom.failure ? { failure: atom.failure } : {}),
     ...(atom.exitClasses ? { exitClasses: atom.exitClasses } : {}),
+    ...(atom.latchedExitCode !== undefined ? { latchedExitCode: atom.latchedExitCode } : {}),
   };
 }
 

@@ -19,6 +19,7 @@ import type { ActivityFeedResponse } from "nw-tracker-contracts/dto/sync";
 import { parsePort } from "../numberArgs.js";
 import { ensureDir, resolveRepoRoot } from "../paths.js";
 import { foreignDescendantGroups, readProcessTable } from "../processTree.js";
+import { liderSignInNeeded } from "../runner/liderState.js";
 import { backupsSkip, loadSetupConfig } from "../setup/setupConfig.js";
 import { planStart, startCheckLines, type ServiceSpec, type StartFacts } from "./startPlan.js";
 import { statusLine } from "./status.js";
@@ -82,6 +83,7 @@ async function readFacts(repoRoot: string): Promise<StartFacts> {
       scraplingEnv: fs.existsSync(path.join(python, ".scrapling-venv", "bin", "python")),
       chrome: ["/Applications", path.join(os.homedir(), "Applications")].some((dir) => fs.existsSync(path.join(dir, "Google Chrome.app"))),
     },
+    liderSignInNeeded: liderSignInNeeded(),
     pythonEnvBehind: pythonEnvBehind(python),
     portFree: {
       server: await portFree(parsePort("PORT", process.env.PORT, DEFAULT_SERVER_PORT)),
@@ -155,6 +157,7 @@ async function main(): Promise<number> {
   for (const service of plan.services) say(`  - ${service.label}; log: ${service.logFile}`);
   say(`  Sources on:  ${plan.sources.on.join(", ") || "none"}`);
   say(`  Sources off: ${plan.sources.off.join(", ") || "none"} (change with npm run setup)`);
+  for (const line of plan.waitsForYou) say(`  ${line}`);
   say(`  Backups off this computer: ${plan.backups ? "on" : "off"} (README, "Backups")`);
 
   const supervisor = superviseServices(plan.services, {
@@ -211,7 +214,7 @@ async function main(): Promise<number> {
         say("First import: nothing has been read yet. The exchange rates load first, then your mail is read from");
         say("its beginning, its documents are imported, and the sites you switched on are signed in to. A large mailbox");
         say("takes several runs; the app fills in as it goes (its Activity page shows each step).");
-        say("A site that needs you (a code, a passkey) fails its step and shows under \"Needs attention\" in the app.");
+        say("A site that needs you (a code, a passkey, a check) fails its step and shows under \"Needs attention\" in the app.");
       }
       const line = statusLine(feed);
       if (line !== last) say(`[${stamp()}] ${line}`);

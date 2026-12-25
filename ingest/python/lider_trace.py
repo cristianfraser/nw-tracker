@@ -63,11 +63,17 @@ def mask_tokens(text: str) -> str:
 
 
 def sanitize_html(html: str) -> str:
-    """A page's HTML without script contents and password-field values, tokens masked (trace.ts `sanitizeHtml`)."""
+    """A page's HTML without script contents, password-field values and the bot check's answer, tokens masked (trace.ts `sanitizeHtml`)."""
     html = re.sub(r"<script\b[^>]*>[\s\S]*?</script>", "<script>«dropped»</script>", html, flags=re.I)
     html = re.sub(
         r"""(<input\b[^>]*\btype\s*=\s*["']?password["']?[^>]*?)\bvalue\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)""",
         lambda m: f'{m.group(1)}value="«redacted»"',
+        html,
+        flags=re.I,
+    )
+    html = re.sub(
+        r"""<input\b[^>]*\bcf-turnstile-response\b[^>]*>""",
+        '<input name="cf-turnstile-response" value="«redacted»">',
         html,
         flags=re.I,
     )

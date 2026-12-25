@@ -17,6 +17,7 @@ import { canonicalAccount, formatRut, normalizeRut, rutVerifierHolds } from "nw-
 import { loadMailInboxes, mailInboxesConfigPath, mailInboxOf, mailProviderOf, saveMailInboxes, type MailInbox, type MailProvider } from "../email/emailConfig.js";
 import { DB_BACKUP_KEYCHAIN_ACCOUNT, DB_BACKUP_KEYCHAIN_SERVICE } from "../backup/dbMailBackup.js";
 import { FINTUAL_KEYCHAIN_SERVICE } from "../fintual/session.js";
+import { LIDER_HAND_CHECK_COMMAND } from "nw-tracker-contracts";
 import { FINTUAL_SESSION_COMMAND } from "nw-tracker-contracts/fintualSession";
 import { keychainSecretProblem } from "nw-tracker-contracts/formats/keychainSecret";
 import type { KeychainStore } from "../keychain.js";
@@ -324,6 +325,8 @@ type LoginSource = {
   about: readonly string[];
   /** What the password is called at that site. */
   password: string;
+  /** What the person still does once, said when the site is switched on. */
+  firstSignIn?: readonly string[];
   emailQuestion?: string;
   /** The AFC: its site takes its own clave or ClaveÚnica, and the person says which (`askAfcLogin`). */
   asksClaveUnica?: boolean;
@@ -401,6 +404,7 @@ async function runLogin(ctx: Ctx, source: LoginSource): Promise<void> {
   setSwitch(ctx, source.id, true);
   t.say(`${source.name} is on. No test sign-in was made (these sites block a password after a few`);
   t.say("wrong tries): if it was mistyped, the first run says so and stops trying until you run setup again.");
+  for (const line of source.firstSignIn ?? []) t.say(line);
 }
 
 function loginStep(source: LoginSource): Step {
@@ -650,8 +654,14 @@ const STEPS: readonly Step[] = [
     id: "lider",
     name: "Lider BCI card",
     identifier: "rut",
-    about: ["Lider BCI card: its statement comes by mail. Signing in to the card's site adds the purchases", `not billed yet. ${RUT_ABOUT} That site blocks the password after three wrong tries.`],
+    about: ["Lider BCI card: its statement comes by mail. Signing in to the card's site adds the purchases", `not billed yet. ${RUT_ABOUT} That site blocks the password after three wrong tries.`, "It also asks to verify you are human, which the tracker leaves to you: someone must be there to sign in."],
     password: "Lider BCI card site password (clave)",
+    firstSignIn: [
+      "Once npm start is running, sign in to Lider BCI at this computer. Run this in another terminal:",
+      `  ${LIDER_HAND_CHECK_COMMAND}`,
+      "Pass the check in the window that opens; the tracker types your RUT and password. When the site ends the",
+      "session, \"Needs attention\" in the app asks you to run it again.",
+    ],
   }),
   fintualStep,
   loginStep({
