@@ -196,16 +196,18 @@ function TypedPrepayment({ accountId, prepayment: p, payCurrency, onDone }: { ac
           {p.balance_after ? <span className="muted"> · {t("accountDetail.depto.loanData.typedBalance", { amount: formatMoney(p.balance_after) })}</span> : null}
           {p.linked ? <span className="muted"> · {t("accountDetail.depto.loanData.bankLinked")}</span> : null}
         </span>
-        {p.fixed ? null : (
-          <Button onClick={() => setEditing(!editing)} aria-expanded={editing}>
-            {t(`accountDetail.depto.loanData.${editing ? "cancel" : "correct"}`)}
-          </Button>
-        )}
-        {p.linked ? null : (
-          <Button onClick={() => drop.mutate()} disabled={drop.isPending}>
-            {t("accountDetail.depto.loanData.remove")}
-          </Button>
-        )}
+        <span className={styles.row}>
+          {p.fixed ? null : (
+            <Button onClick={() => setEditing(!editing)} aria-expanded={editing}>
+              {t(`accountDetail.depto.loanData.${editing ? "cancel" : "correct"}`)}
+            </Button>
+          )}
+          {p.linked ? null : (
+            <Button onClick={() => drop.mutate()} disabled={drop.isPending}>
+              {t("accountDetail.depto.loanData.remove")}
+            </Button>
+          )}
+        </span>
       </div>
       {drop.error ? <p className="error">{drop.error.message}</p> : null}
       {editing ? <PrepaymentForm accountId={accountId} payCurrency={payCurrency} correcting={p} onDone={onDone} /> : null}
