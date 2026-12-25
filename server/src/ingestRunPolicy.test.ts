@@ -290,23 +290,48 @@ describe("decidePayslipsRun", () => {
 describe("the mortgage lender's quote slot and read", () => {
   // November 2026 is UTC−3 in Chile: 07:00 Chile on the 11th = 10:00Z.
   const SEVEN_ON_11TH = at("2026-11-11T10:00:00Z");
+  const DAY_11 = { cuota_day: 11 };
 
   it("the quote is missing from 07:00 on the 11th until a quote due next month is stored", () => {
-    expect(metlifeQuoteMissing(at("2026-11-11T09:59:00Z"), "2026-11-10")).toBe(false);
-    expect(metlifeQuoteMissing(SEVEN_ON_11TH, "2026-11-10")).toBe(true);
-    expect(metlifeQuoteMissing(at("2026-11-20T15:00:00Z"), null)).toBe(true);
-    expect(metlifeQuoteMissing(at("2026-11-20T15:00:00Z"), "2026-12-10")).toBe(false);
-    expect(metlifeQuoteMissing(at("2026-11-05T15:00:00Z"), "2026-11-10")).toBe(false);
+    expect(metlifeQuoteMissing(at("2026-11-11T09:59:00Z"), DAY_11, "2026-11-10")).toBe(false);
+    expect(metlifeQuoteMissing(SEVEN_ON_11TH, DAY_11, "2026-11-10")).toBe(true);
+    expect(metlifeQuoteMissing(at("2026-11-20T15:00:00Z"), DAY_11, null)).toBe(true);
+    expect(metlifeQuoteMissing(at("2026-11-20T15:00:00Z"), DAY_11, "2026-12-10")).toBe(false);
+    expect(metlifeQuoteMissing(at("2026-11-05T15:00:00Z"), DAY_11, "2026-11-10")).toBe(false);
     // December's cycle is due in January of the next year.
-    expect(metlifeQuoteMissing(at("2026-12-11T12:00:00Z"), "2026-12-10")).toBe(true);
-    expect(metlifeQuoteMissing(at("2026-12-11T12:00:00Z"), "2027-01-11")).toBe(false);
+    expect(metlifeQuoteMissing(at("2026-12-11T12:00:00Z"), DAY_11, "2026-12-10")).toBe(true);
+    expect(metlifeQuoteMissing(at("2026-12-11T12:00:00Z"), DAY_11, "2027-01-11")).toBe(false);
   });
 
   it("the extra slot is 07:00 on the 11th only, once due, and only while the quote is missing", () => {
-    expect(metlifeQuoteSlotAtOrBefore(at("2026-11-11T09:30:00Z"), null)).toBeNull();
-    expect(metlifeQuoteSlotAtOrBefore(at("2026-11-11T10:00:30Z"), null)).toEqual(SEVEN_ON_11TH);
-    expect(metlifeQuoteSlotAtOrBefore(at("2026-11-11T10:00:30Z"), "2026-12-10")).toBeNull();
-    expect(metlifeQuoteSlotAtOrBefore(at("2026-11-12T10:00:30Z"), null)).toBeNull();
+    expect(metlifeQuoteSlotAtOrBefore(at("2026-11-11T09:30:00Z"), DAY_11, null)).toBeNull();
+    expect(metlifeQuoteSlotAtOrBefore(at("2026-11-11T10:00:30Z"), DAY_11, null)).toEqual(SEVEN_ON_11TH);
+    expect(metlifeQuoteSlotAtOrBefore(at("2026-11-11T10:00:30Z"), DAY_11, "2026-12-10")).toBeNull();
+    expect(metlifeQuoteSlotAtOrBefore(at("2026-11-12T10:00:30Z"), DAY_11, null)).toBeNull();
+  });
+
+  it("follows the loan's own day: another one, the first of the month, and one a short month lacks", () => {
+    const day5 = { cuota_day: 5 };
+    expect(metlifeQuoteSlotAtOrBefore(at("2026-11-05T10:30:00Z"), day5, "2026-11-04")).toEqual(at("2026-11-05T10:00:00Z"));
+    expect(metlifeQuoteSlotAtOrBefore(SEVEN_ON_11TH, day5, "2026-11-04")).toBeNull();
+    expect(metlifeQuoteMissing(SEVEN_ON_11TH, day5, "2026-11-04")).toBe(true);
+    // The window crosses the month's end: the cuota can still be paid, so its quote is still asked for.
+    expect(metlifeQuoteMissing(at("2026-12-04T15:00:00Z"), day5, "2026-11-04")).toBe(true);
+    expect(metlifeQuoteMissing(at("2026-12-04T15:00:00Z"), day5, "2026-12-04")).toBe(false);
+    // Due from the 1st, a cuota can be paid until the end of the same month.
+    expect(metlifeQuoteMissing(at("2026-11-01T10:00:00Z"), { cuota_day: 1 }, "2026-10-31")).toBe(true);
+    expect(metlifeQuoteMissing(at("2026-11-01T10:00:00Z"), { cuota_day: 1 }, "2026-11-30")).toBe(false);
+    // November has no 31st: its last day.
+    expect(metlifeQuoteSlotAtOrBefore(at("2026-11-30T10:30:00Z"), { cuota_day: 31 }, "2026-11-29")).toEqual(at("2026-11-30T10:00:00Z"));
+    expect(metlifeQuoteSlotAtOrBefore(at("2026-11-29T10:30:00Z"), { cuota_day: 31 }, "2026-11-29")).toBeNull();
+  });
+
+  it("with no loan on file, reads until something is stated and again once its last due day has passed, with no extra slot", () => {
+    const now = at("2026-11-20T15:00:00Z");
+    expect(metlifeQuoteMissing(now, { stated_until: null }, null)).toBe(true);
+    expect(metlifeQuoteMissing(now, { stated_until: "2026-12-10" }, "2026-12-10")).toBe(false);
+    expect(metlifeQuoteMissing(now, { stated_until: "2026-11-19" }, null)).toBe(true);
+    expect(metlifeQuoteSlotAtOrBefore(SEVEN_ON_11TH, { stated_until: null }, null)).toBeNull();
   });
 
   it("decideIngestRun queues an hourly for the 07:00 slot, then the :30 grid takes over", () => {
@@ -316,7 +341,7 @@ describe("the mortgage lender's quote slot and read", () => {
       lastHourlySlot: at("2026-11-11T09:30:00Z"),
     };
     const now = at("2026-11-11T10:00:30Z");
-    expect(decideIngestRun({ ...base, now, extraHourlySlot: metlifeQuoteSlotAtOrBefore(now, null) })).toMatchObject({
+    expect(decideIngestRun({ ...base, now, extraHourlySlot: metlifeQuoteSlotAtOrBefore(now, DAY_11, null) })).toMatchObject({
       action: "request",
       kind: "hourly",
       slot: SEVEN_ON_11TH,
@@ -333,7 +358,7 @@ describe("the mortgage lender's quote slot and read", () => {
   const read = (over: Partial<Parameters<typeof decideMetlifeRead>[0]>) =>
     decideMetlifeRead({
       now: at("2026-11-11T10:00:30Z"),
-      wanted: true,
+      quoteDays: DAY_11,
       latestQuoteDueOn: "2026-11-10",
       ledgerLastDueMonth: "2026-11",
       receipts: [],
@@ -346,7 +371,7 @@ describe("the mortgage lender's quote slot and read", () => {
     expect(read({ latestQuoteDueOn: "2026-12-10" })).toBeNull();
     expect(read({ lastReadRequestedAt: at("2026-11-11T09:30:00Z") })).toBeNull();
     expect(read({ lastReadRequestedAt: at("2026-11-11T08:59:00Z") })).toMatchObject({ mode: "quote" });
-    expect(read({ wanted: false })).toBeNull();
+    expect(read({ quoteDays: null })).toBeNull();
   });
 
   it("reads the posted cuota while a recent receipt names a cuota the ledger lacks, any day", () => {

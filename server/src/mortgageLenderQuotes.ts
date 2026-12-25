@@ -3,15 +3,17 @@
  * `mortgageLenderStatementApply.ts`) and the lookups the readers and the run scheduler share: the
  * latest quote of a cuota, what the scheduler asks before a MetLife read.
  */
-import { addCalendarMonths } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
+import type { MetlifeQuoteDays } from "./ingestRunPolicy.js";
 import { loanAccountIdForLenderOptional } from "./loanLenderCredits.js";
+import { loanTerms } from "./loanTerms.js";
+import { mortgageCuotaWindow } from "./mortgageCuotaDay.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
-import { lastLedgerCuotaScheduleMonth, type MortgageCuotaQuote } from "./mortgageScenarioPayments.js";
+import { lastLedgerCuotaScheduleMonth, type MortgageCuotaQuote, type ScheduleTerms } from "./mortgageScenarioPayments.js";
 import { waitingLenderReadings } from "./mortgageWaitingReadings.js";
-import { sourceStatedOn } from "./sourceSwitches.js";
+import { sourceStatedOn, sourceSwitchedOff } from "./sourceSwitches.js";
 
 export type StoredLenderQuote = {
   id: number;
@@ -55,41 +57,56 @@ export function latestMortgageLenderQuoteDueOn(loanAccountId: number): string | 
 }
 
 /**
- * The month (YYYY-MM) the ledger's last regular cuota on its schedule was due in: cuota N is
- * scheduled in month S (`mortgageScenarioPayments.ts`, counted from the first cuota) and the lender
- * calls it due in S + 1, the last month it can be paid in. Null when the ledger has no regular cuota.
+ * The month (YYYY-MM) the ledger's last regular cuota on its schedule was due in: the lender calls a cuota
+ * due on the last day it can be paid, so in the month its window ends. Null when the ledger has no regular
+ * cuota, or nobody stated the cuota's day.
  */
-export function lastLedgerCuotaDueMonth(ledger: readonly DeptoMortgageSheetRow[]): string | null {
-  const scheduled = lastLedgerCuotaScheduleMonth(ledger);
-  return scheduled == null ? null : addCalendarMonths(scheduled, 1);
+export function lastLedgerCuotaDueMonth(ledger: readonly DeptoMortgageSheetRow[], terms: ScheduleTerms): string | null {
+  const scheduled = lastLedgerCuotaScheduleMonth(ledger, terms);
+  return scheduled == null || terms.cuota_day == null ? null : mortgageCuotaWindow(scheduled, terms.cuota_day).end.slice(0, 7);
 }
 
 /** The lender whose portal the `metlife_read` request reads. */
 export const METLIFE_LENDER = "metlife";
 
+/** The MetLife loan whose quote day nobody stated: its portal is not read until they do (`mortgage-cuota-day-missing:<loan>`). */
+export function metlifeLoanWithoutCuotaDay(): number | null {
+  const loanId = loanAccountIdForLenderOptional(METLIFE_LENDER);
+  return loanId != null && !sourceSwitchedOff(METLIFE_LENDER) && loanTerms(loanId).cuota_day == null ? loanId : null;
+}
+
 /**
- * What `decideMetlifeRead` needs from the database (all but the clock and the last request). With no
- * loan on file yet the portal is still read once the person turned it on: its readings wait for the
- * loan, and say themselves what the ledger would (the latest cuota quoted, and the latest paid).
+ * What `decideMetlifeRead` needs from the database (all but the clock and the last request); `quoteDays`
+ * null is a portal not to read. With no loan on file yet the portal is still read once the person turned it
+ * on: its readings wait for the loan, and say themselves what the ledger would (the latest cuota quoted, and
+ * the latest paid). A loan on file whose cuota day nobody stated is not read: no day is assumed for it.
  */
 export function metlifeReadInputs(): {
-  wanted: boolean;
+  quoteDays: MetlifeQuoteDays | null;
   latestQuoteDueOn: string | null;
   ledgerLastDueMonth: string | null;
   receipts: { due_on: string; paid_on: string }[];
 } {
   const loanId = loanAccountIdForLenderOptional(METLIFE_LENDER);
-  if (loanId == null && !sourceStatedOn(METLIFE_LENDER)) return { wanted: false, latestQuoteDueOn: null, ledgerLastDueMonth: null, receipts: [] };
+  const terms = loanTerms(loanId);
+  if (loanId == null ? !sourceStatedOn(METLIFE_LENDER) : terms.cuota_day == null) {
+    return { quoteDays: null, latestQuoteDueOn: null, ledgerLastDueMonth: null, receipts: [] };
+  }
   const receipts = db
     .prepare(`SELECT due_on, paid_on FROM mortgage_payment_receipts WHERE lender = ? ORDER BY due_on`)
     .all(METLIFE_LENDER) as { due_on: string; paid_on: string }[];
   // What the readings that wait state, for a loan not on file yet or one whose ledger cannot take them all.
   const waiting = waitingLenderReadings(METLIFE_LENDER).map((r) => r.payload);
   const quoted = waiting.flatMap((p) => p.pending.map((c) => c.due_on));
-  const paid = waiting.flatMap((p) => p.history.filter((h) => h.status === "paid").map((h) => h.due_on.slice(0, 7)));
-  const stored = loanId == null ? null : { quote: latestMortgageLenderQuoteDueOn(loanId), paid: lastLedgerCuotaDueMonth(deptoLedgerForLoan(loanId)) };
+  const paid = waiting.flatMap((p) => p.history.filter((h) => h.status === "paid").map((h) => h.due_on));
+  const stored = loanId == null ? null : { quote: latestMortgageLenderQuoteDueOn(loanId), paid: lastLedgerCuotaDueMonth(deptoLedgerForLoan(loanId), terms) };
   const latest = (days: (string | null | undefined)[]): string | null => days.filter((d) => d != null).sort().at(-1) ?? null;
-  return { wanted: true, latestQuoteDueOn: latest([...quoted, stored?.quote]), ledgerLastDueMonth: latest([...paid, stored?.paid]), receipts };
+  return {
+    quoteDays: terms.cuota_day != null ? { cuota_day: terms.cuota_day } : { stated_until: latest([...quoted, ...paid]) },
+    latestQuoteDueOn: latest([...quoted, stored?.quote]),
+    ledgerLastDueMonth: latest([...paid.map((d) => d.slice(0, 7)), stored?.paid]),
+    receipts,
+  };
 }
 
 /**

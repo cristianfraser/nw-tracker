@@ -270,7 +270,7 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
       expect(r.conflicts?.map((c) => c.fields[0])).toContain("receipt tx-fixture amount");
       expect(movementCount()).toBe(before);
       // The scheduler sees a receipt the ledger lacks.
-      expect(metlifeReadInputs()).toMatchObject({ wanted: true, ledgerLastDueMonth: "1990-03" });
+      expect(metlifeReadInputs()).toMatchObject({ quoteDays: { cuota_day: 11 }, ledgerLastDueMonth: "1990-03" });
     } finally {
       db.prepare(`DELETE FROM mortgage_payment_receipts WHERE transaction_id = 'tx-fixture'`).run();
     }
