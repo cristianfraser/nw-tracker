@@ -43,6 +43,8 @@ function rolledBack<T>(body: () => T): T {
     db.transaction(() => {
       db.prepare(`DELETE FROM bank_account_numbers WHERE account_id = ? AND currency = 'clp'`).run(checkingAccountId());
       db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', ?, 'clp')`).run(checkingAccountId(), NUMBER);
+      // The retiros' credits are in no bank document yet, so their mails write the transfers.
+      db.prepare(`DELETE FROM checking_cartola_imports WHERE account_id = ? AND period_to >= ?`).run(checkingAccountId(), ago(45));
       out = body();
       throw new Rollback();
     })();

@@ -90,6 +90,8 @@ async function main(): Promise<number> {
   const writable = details.planned.filter((r) => r.state !== "duplicate" && r.state !== "manual").length;
   console.log(apply ? `\nImported ${details.written} movement(s).` : `\nReport only — ${writable} would be written. Re-run with --apply.`);
 
+  if (details.covered?.length) console.log(`${details.covered.length} notification(s) another mail's movement stands for (announcements, repeats).`);
+
   for (const o of details.cash_openings ?? []) {
     console.log(
       `  cash account ${o.account_id}: ${o.currency.toUpperCase()} held before ${o.first_day} is not on file` +

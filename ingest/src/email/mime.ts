@@ -163,6 +163,21 @@ export function mimeBodyToText(raw: string, maxChars = 2400): string {
   return text.replace(/\s+/g, " ").trim().slice(0, maxChars);
 }
 
+/**
+ * A fetched body (IMAP's «text») without the parts that hold no text: an attached PDF's base64 is
+ * most of such a mail. What stands between the boundaries stays as it came, headers included.
+ */
+export function withoutAttachmentParts(raw: string): string {
+  return raw
+    .split(/^(?=--\S)/m)
+    .filter((part) => {
+      const cut = part.search(/\r?\n\r?\n/);
+      const type = /^Content-Type:\s*([^;\s]+)/im.exec(cut < 0 ? part : part.slice(0, cut))?.[1];
+      return type == null || /^(?:text|multipart)\//i.test(type);
+    })
+    .join("");
+}
+
 /** One MIME entity's text: its own body decoded, or its text parts' when it is multipart. */
 function entityText(raw: string): string {
   const cut = raw.search(/\r?\n\r?\n/);

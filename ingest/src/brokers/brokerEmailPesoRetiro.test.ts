@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   brokerNotificationsFromScan,
-  chileWallClockIso,
   classifyBrokerEmail,
   scanBrokerEmails,
   toBrokerNotification,
-  yearlessSpanishDate,
 } from "./brokerEmail.js";
+import { chileWallClockIso, yearlessSpanishDate } from "./mailFields.js";
 
 /** Synthetic mails in the layouts of Fintual's peso retiro request and its cancellation. */
 const mail = (subject: string, snippet: string, date: string, id = "<vitest-peso-retiro@test>") => ({

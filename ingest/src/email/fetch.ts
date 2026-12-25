@@ -5,9 +5,10 @@
  * bank session, no 2FA and no reputation, so it runs first and decides whether any browser
  * needs to open at all.
  *
- * It deliberately only fetches ENVELOPES plus the short text preview — never attachments, and
- * never the full HTML body (~30KB of table markup per message carrying nothing the subject
- * lacks). Classification happens on the nw-tracker side (`brokerEmailParse.ts`), so this file
+ * It stages the envelope and the whole text of the body, never an attachment: the text was once cut
+ * at 2 400 characters, and a mail whose style sheet or links came first lost its amount. A mail
+ * staged cut is read whole by `fetch:emails -- --since=<days>`; the importers keep the fuller copy.
+ * Classification happens on the nw-tracker side (`brokerEmailParse.ts`), so this file
  * has one job: get the metadata out of the inboxes and onto disk.
  *
  * Auth is an app password in the macOS Keychain, same as the bank logins. It is read at use and
@@ -24,7 +25,7 @@ import { BROKER_MAIL_STEP, MAIL_FULL_HISTORY_DAYS, mailReadWindowDays, mailStepC
 import { forgetHistoryProgress, historyMonths, readHistory, retrySkippedMails } from "./historyRead.js";
 import type { InboxRef, MailSession } from "./imapSession.js";
 import { fetchUids, mailboxSnapshot, searchMailSince, withAllMail } from "./mailFetcher.js";
-import { mimeBodyToText } from "./mime.js";
+import { mimeBodyToText, withoutAttachmentParts } from "./mime.js";
 
 /** Senders worth fetching. Newsletters are excluded here so they never reach the classifier. */
 export const BROKER_EMAIL_SENDERS = [
@@ -77,7 +78,7 @@ export type FetchedEmail = {
   message_id: string;
   sender: string;
   subject: string;
-  /** First ~400 chars of the text body — where Racional prints units and price. */
+  /** The whole text of the body, both its copies. Scans staged before 2026-12-24 hold its first 2 400 characters. */
   snippet: string;
   date: string;
 };
@@ -108,7 +109,7 @@ async function readBrokerUids(client: ImapFlow, uids: readonly number[], address
       message_id: String(envelope.messageId ?? `uid-${msg.uid}-${address}`),
       sender,
       subject: String(envelope.subject ?? ""),
-      snippet: mimeBodyToText(bodyPart ? bodyPart.toString("utf8") : ""),
+      snippet: mimeBodyToText(withoutAttachmentParts(bodyPart ? bodyPart.toString("utf8") : ""), Number.POSITIVE_INFINITY),
       date: (envelope.date ?? new Date()).toISOString(),
     });
   }

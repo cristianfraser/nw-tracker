@@ -377,7 +377,7 @@ export function planRacionalEmailMovements(
   const lines = matchDepositCheckingLines(
     settled.map((row) =>
       row.kind === "deposit" && row.duplicate_of == null && row.requires_manual == null && row.from_account_id != null && row.checking_line_window_end != null
-        ? { message_id: row.source.message_id, occurred_on: row.occurred_on, amount: row.amount, checking_account_id: row.from_account_id, window_end: row.checking_line_window_end }
+        ? { message_id: row.source.message_id, occurred_on: row.occurred_on, amount: row.amount, checking_account_ids: [row.from_account_id], window_end: row.checking_line_window_end }
         : null
     )
   );

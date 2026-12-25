@@ -1,0 +1,61 @@
+/** One ledger row a Fintual mail plans (`fintualEmailImport.ts`, `fintualGoalMails.ts`): what the apply writes, or why it does not. */
+import type { BrokerNotification } from "nw-tracker-contracts";
+import type { BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
+
+export type FintualPlannedMovement = {
+  /**
+   * Existing checking line to turn into this transfer, instead of inserting a new row: the credit
+   * of a withdrawal e-mail that found its bank leg, the debit of a deposit checking already lists.
+   */
+  promote_movement_id?: number;
+  /** A withdrawal the bank received as several credits of one day: each becomes a transfer with its share of the cuotas. */
+  promote_split?: { movement_id: number; units: string | null }[];
+  /**
+   * Transfer written from the mail alone — the checking credit is not in the ledger yet (the
+   * daily xlsx only arrives with the nightly bank session). Recorded in
+   * `fintual_synthetic_retiro_transfers`; the checking importers skip the bank's later listing
+   * as `superseded_by_transfer` and stamp it confirmed.
+   */
+  synthesized?: boolean;
+  source: BrokerNotification;
+  occurred_on: string;
+  from_account_id: number | null;
+  to_account_id: number | null;
+  account_id: number | null;
+  amount: number;
+  currency: "clp" | "usd"; // convention-ok: Fintual's mails state pesos or dollars only
+  /** The dollars of a peso → dollar conversion (`fx_exchange`); null otherwise. */
+  counter_amount: number | null;
+  counter_currency: "usd" | null;
+  /**
+   * A buy of a ticker no account holds yet: the apply creates the stock account first, in the
+   * bucket the other Fintual stocks sit in (one account per ticker, whatever the broker). A
+   * dividend or a sale of a ticker no account holds creates it too, as the leg the money comes
+   * from (`leg`): its cash is a fact the mail states, and the shares no document states are
+   * recorded as missing (`positionOpeningHoldings.ts`).
+   */
+  create_account: { ticker: string; bucket_slug: string; leg?: "from" } | null;
+  /**
+   * The goal a mail names when no account carries the name: created on apply (`fintualNamedGoals.ts`) as
+   * the leg the money leaves, the one it goes to, or the account of a single-leg row.
+   */
+  create_goal_account?: { name: string; leg: "from" | "to" | "single"; apv_regime: "a" | "b" | null };
+  units_delta: string | null;
+  flow_kind: string | null;
+  note: string;
+  duplicate_of: number | null;
+  requires_manual: string | null;
+  /** The typed refusal of a row left for later (`BrokerNotificationPlanRow.code`). */
+  code?: BrokerPlanRefusalCode;
+  /**
+   * A row whose pesos left checking: the lines that may be it (`brokerDepositCheckingLines.ts`), and what
+   * the row is when none is: the transfer as planned, the goal's inflow alone, or nothing.
+   */
+  checking_line?: { account_ids: readonly number[]; occurred_on: string; window_end: string; if_none: "as_planned" | "goal_alone" | "drop" };
+  /** A goal's part of a deposit split over several: from the peso balance when the deposit's own row is booked, else on the goal alone. */
+  split_deposit?: boolean;
+  /** The goal a `goal_name_ambiguous` row could not place, when the mail names several. */
+  ambiguous_goal?: string;
+  /** A buy or sale whose fund name `FUND_NAME_TICKERS` does not know: the feeder looks it up. */
+  unknown_fund?: { name: string; price: number | null } | null;
+};

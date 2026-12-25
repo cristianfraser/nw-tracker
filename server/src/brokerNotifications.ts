@@ -22,6 +22,9 @@ const REQUIRED_FIELDS: Record<BrokerNotification["kind"], (keyof BrokerNotificat
   withdrawal_requested: ["amount", "gross_amount", "currency", "destination_account", "due_on"],
   withdrawal_cancelled: ["goal_name", "amount", "currency", "requested_at"],
   stock_split: ["ticker", "units", "units_after"],
+  goal_investment: ["amount", "currency", "allocations", "funded_from"],
+  goal_transfer: ["amount", "currency", "goal_name", "to_goal_name", "units"],
+  deposit_announced: ["amount", "currency"],
 };
 
 /**
@@ -61,6 +64,11 @@ export function brokerNotificationIsBookable(n: BrokerNotification): boolean {
 /** The Chile calendar day a notification was sent — the day the broker booked the event. */
 export function notificationChileYmd(n: BrokerNotification): string {
   return chileWallClockAt(new Date(n.occurred_at)).ymd;
+}
+
+/** The Chile day the event happened: the one the notification prints, else the day it was sent. */
+export function notificationEventYmd(n: BrokerNotification): string {
+  return n.executed_on ?? notificationChileYmd(n);
 }
 
 export type RacionalFetchDecision = {
