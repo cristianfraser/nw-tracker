@@ -91,7 +91,7 @@ def is_printed_payment(merchant: object, amount: Optional[float]) -> bool:
     """A payment printed on a statement: an exact payment merchant, or a line opening like one
     («PAGO EN LINEA», «ABONO …») that prints negative. «PAGO FACIL», «PAGOS.FLOW.CL (WEB)»,
     «PAGOS.F*COMUNIDAD …», «PAGOS MASIVOS …» are bills paid WITH the card: they print positive,
-    and treating them as payments dropped 13 ·0161 charges (2020-12 → 2023-09) from the parse.
+    and treating them as payments dropped 13 ·2222 charges (2020-12 → 2023-09) from the parse.
     `isCcPrintedPayment` in `lineRules.ts`."""
     m = norm_merchant(merchant)
     if not RE_PRINTED_PAYMENT_PREFIX.match(m):

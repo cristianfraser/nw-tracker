@@ -121,7 +121,7 @@ export type BrokerEmailEvent = {
    * to 7 days before Fintual wires it back). Null when the mail says neither.
    */
   paid_to: "bank" | "fintual" | null;
-  /** The account number a requested withdrawal is to be wired to («Cuenta 5105313120 del Banco …»). */
+  /** The account number a requested withdrawal is to be wired to («Cuenta 1234509876 del Banco …»). */
   destination_account: string | null;
   /** The day the broker says it will pay a requested withdrawal (`YYYY-MM-DD`). */
   due_on: string | null;
@@ -224,7 +224,7 @@ function escapeRegExp(text: string): string {
 
 /**
  * A Fintual dollar amount: comma decimal, the thousands grouped by a dot, a comma or nothing —
- * the same mail has printed «US $1138,53» and «US $1,138,53».
+ * the same mail has printed «US $1188,93» and «US $1,138,53».
  */
 export function parseFintualDollars(raw: string): number {
   const m = /^(\d{1,3}(?:[.,]\d{3})+|\d+),(\d{2})$/.exec(String(raw ?? "").trim());
@@ -418,8 +418,8 @@ function fintualSharesSaleFromSnippet(m: RegExpExecArray, snippet: string): Part
 
 /**
  * Racional's snippet: "Acciones compradas 24.74186066 Precio promedio US$54.41 Monto comprado
- * US$1346.17". The Margin-era template renders BOTH table column headers before each value
- * ("Acciones compradas Acciones vendidas 8.45850913 … Monto comprado Monto vendido US$4345.96")
+ * US$1245.37". The Margin-era template renders BOTH table column headers before each value
+ * ("Acciones compradas Acciones vendidas 8.45850913 … Monto comprado Monto vendido US$5076.76")
  * — the subject («Invertiste en …» / «Vendiste …») is what says whether the single value is the
  * buy or the sale column. The sale mail uses the same template (first seen 2026-11-23).
  */
@@ -477,7 +477,7 @@ const FINTUAL_MATCHERS: Matcher[] = [
     read: (m, snippet) => fintualTradeFromSubject(m, snippet),
   },
   {
-    // "Vendiste US $1.963,51 dólares de 28,438160398 acciones de Cameco Corporation" — a sale:
+    // "Vendiste US $2.064,31 dólares de 20,462360398 acciones de Cameco Corporation" — a sale:
     // the proceeds go to the Fintual dollar wallet. Same shape as the «Invertiste …» buy.
     kind: "sell",
     is_transaction: true,
@@ -538,8 +538,8 @@ const FINTUAL_MATCHERS: Matcher[] = [
   },
   {
     // "Retiro en dólares confirmado" (2026-10-05): a dollar withdrawal Fintual will wire to a bank
-    // account, cancellable until the day before. «Recibirás US $1138,53 Retiraste desde Dólares
-    // US $1148,53 Comisión US $10,00 Cuenta 5105313120 del Banco Santander Chile Solicitado el
+    // account, cancellable until the day before. «Recibirás US $1188,93 Retiraste desde Dólares
+    // US $1274,53 Comisión US $10,00 Cuenta 1234509876 del Banco Santander Chile Solicitado el
     // lunes 05 de octubre a las 19:22 Se pagará el jueves 08 antes de las 18:00». No mail says
     // when it was paid: the server keeps it until the banks' mails about the wire arrive.
     kind: "withdrawal_requested",
@@ -637,8 +637,8 @@ const FINTUAL_MATCHERS: Matcher[] = [
   },
   {
     // "Compraste dólares": pesos of the Fintual balance converted to dollars — «Compraste US $
-    // 711,05 El miércoles 7 de octubre a las 11:24 con tus $700.000 pesos chilenos compraste US $
-    // 711,05 a un tipo de cambio de $984,46 CLP/USD». The same event as Racional's «Agregaste USD
+    // 685,85 El miércoles 7 de octubre a las 11:24 con tus $700.000 pesos chilenos compraste US $
+    // 685,85 a un tipo de cambio de $984,46 CLP/USD». The same event as Racional's «Agregaste USD
     // … a tu Billetera»: dollars bought (amount), the pesos paid (clp_amount), the rate (price).
     kind: "wallet_funded",
     is_transaction: true,
@@ -764,7 +764,7 @@ const RACIONAL_MATCHERS: Matcher[] = [
     read: (m) => ({ ticker: m[1]!.toUpperCase(), currency: "usd" }),
   },
   {
-    // "Agregaste USD $5.344,04 a tu Billetera" — the CLP→USD conversion, which the movements
+    // "Agregaste USD $5.848,04 a tu Billetera" — the CLP→USD conversion, which the movements
     // list in the app does not show at all. The body carries the CLP leg: «Estos dólares los
     // compraste con tu depósito de $4.xxx.xxx, a un precio promedio de $920,39 por dólar.»
     kind: "wallet_funded",

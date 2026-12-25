@@ -31,7 +31,7 @@ export function listStagedReceiptFiles(dir = receiptsStagingDir()): string[] {
     .map((n) => path.join(dir, n));
 }
 
-/** "923.815" → 923815 (Chilean integer pesos; receipts carry no decimals on CLP). */
+/** "966.655" → 966655 (Chilean integer pesos; receipts carry no decimals on CLP). */
 function parseReceiptPesos(raw: string): number {
   const n = Number(String(raw).replace(/\./g, ""));
   if (!Number.isFinite(n) || n <= 0) throw new Error(`Unparseable pesos amount "${raw}"`);

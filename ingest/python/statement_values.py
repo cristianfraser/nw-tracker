@@ -81,7 +81,7 @@ def parse_clp_amount(raw: object) -> Optional[int]:
     ties-to-even is what the stored rows of those attempts already carry, so a stricter rule
     (None) would rewrite them.
 
-    Documents that group thousands with commas (some payroll providers print `1,126,500`)
+    Documents that group thousands with commas (some payroll providers print `1,234,500`)
     convert to this form before calling (see `parse-payroll-liquidaciones.py`)."""
     t = re.sub(r"\s+", "", str(raw or "")).replace("$", "")
     m = RE_CLP_AMOUNT.fullmatch(t)
@@ -98,7 +98,7 @@ def parse_clp_amount(raw: object) -> Optional[int]:
 def parse_chilean_decimal(raw: object) -> Optional[float]:
     """A printed decimal amount → float; None when the text is not one.
 
-    Chilean printing: dots group thousands, the comma is the decimal (`20.604,00` → 20604.0,
+    Chilean printing: dots group thousands, the comma is the decimal (`23.456,00` → 23456.0,
     `3,99` → 3.99, `-12,00` → -12.0); whitespace is ignored. Unlike `parse_clp_amount` the
     decimals are kept: the international statement's origin-amount column prints pesos, dollars
     and euros alike, and which one it is is decided from the value (`ccOriginCurrency.ts`).

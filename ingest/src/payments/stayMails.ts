@@ -22,7 +22,7 @@
  *   its own payment (Booking hands the payment to it) mails through Stripe — e.g. a property manager
  *   charging a Booking stay at the full price plus cleaning, a different amount from Booking's.
  * - **Accor** (`accor`): ALL.com's «Confirmation of your reservation: <hotel> No.<ref>», with what
- *   was paid at booking («Amount already paid: EUR 525.79») and what is left for the hotel.
+ *   was paid at booking («Amount already paid: EUR 550.99») and what is left for the hotel.
  *
  * A mail that is not a booking's confirmation or a payment (messages, reminders, reviews, flights,
  * car rentals, marketing) decodes to null; a confirmation this decoder cannot read throws.
@@ -273,7 +273,7 @@ const LISTING_TYPE = String.raw`(?:Entire [a-z/ ]+|Private room(?: in [^,]+?)?|S
  * $15,400 Jan 28, 2020 · 11:50PM -03 Referral Credit Payment 2 of 2 $8,242 … MASTERCARD •••• 1234
  * Amount paid (CLP) $23,642 Reservation code HM…»; 2023 «You're all set for <city> … <listing>
  * <type> hosted by <host> Check-in Mon, 27 Nov 14:00 Checkout Fri, 1 Dec 10:00 … Payments
- * MASTERCARD •••••1234 Nov 26, 2023 · 04:22 PM CLST $362.87 Amount paid (USD) $362.87 …
+ * MASTERCARD •••••1234 Nov 26, 2023 · 04:22 PM CLST $337.67 Amount paid (USD) $337.67 …
  * Reservation code: HM…». The card's rows are the charge; credit and coupons are not.
  */
 function decodeAirbnb(mail: ArchivedMail): ProcessorReceipt | null {
@@ -398,7 +398,7 @@ const ACCOR_CONFIRMED_SUBJECT = /^Confirmation of your reservation: (.+?) No\. ?
 /**
  * «Confirmation of your reservation: <hotel> No.<ref>»: «Your stay <hotel> <street> - <postcode>
  * <CITY> - <country> … Date of stay: From 11 Jul 2025 to 15 Jul 2025 … Amount already paid: EUR
- * 525.79 Remaining amount to be paid at the hotel: EUR 15.02 … Total EUR 540.81». The card is
+ * 550.99 Remaining amount to be paid at the hotel: EUR 15.02 … Total EUR 566.01». The card is
  * charged what was paid at booking; the rest is the hotel's, at the stay.
  */
 function decodeAccor(mail: ArchivedMail): ProcessorReceipt | null {

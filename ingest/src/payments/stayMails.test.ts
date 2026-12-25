@@ -51,28 +51,28 @@ describe("Booking.com confirmations", () => {
   });
 
   it("reads a booking the property charges, in its currency, with the stay's dates", () => {
-    const text = `${head("Bahía")} Your payment will be handled by Hotel Prueba. Check-in Friday 1 December 2034 (15:00 - 00:00) Check-out Sunday 3 December 2034 (00:00 - 10:00) Your reservation 2 nights Location 10 Calle, Bahía, 1010, Ruritania Phone +1 Prepayment You will be charged a prepayment of the total price at any time. Price details Classic Room NZD 297.94 15 % VAT is included. NZD 44.69 Total price NZD 342.63 Classic Room`;
+    const text = `${head("Bahía")} Your payment will be handled by Hotel Prueba. Check-in Friday 1 December 2034 (15:00 - 00:00) Check-out Sunday 3 December 2034 (00:00 - 10:00) Your reservation 2 nights Location 10 Calle, Bahía, 1010, Ruritania Phone +1 Prepayment You will be charged a prepayment of the total price at any time. Price details Classic Room NZD 157.94 15 % VAT is included. NZD 44.69 Total price NZD 202.63 Classic Room`;
     const r = valid(booking.decode(mail("🛄 Thanks! Your booking is confirmed at Hotel Prueba", "2034-11-30 08:14", text))!);
-    expect(r).toMatchObject({ amount: 342.63, currency: "nzd", paid_at_chile: "2034-11-30 08:14", concept: "Bahía, 2034-12-01 → 2034-12-03 (2 noches)", payment_method: null, statement_descriptor: null });
+    expect(r).toMatchObject({ amount: 202.63, currency: "nzd", paid_at_chile: "2034-11-30 08:14", concept: "Bahía, 2034-12-01 → 2034-12-03 (2 noches)", payment_method: null, statement_descriptor: null });
     expect(r.stay).toEqual({ check_in: "2034-12-01", check_out: "2034-12-03", city: "Bahía" });
   });
 
   it("reads a stay paid at the property, priced in dollars", () => {
-    const text = `${head("Ciudad Capital")} Your payment will be handled by Hotel Prueba. You'll pay when you stay at Hotel Prueba Reservation details Check-in Friday, October 6, 2034 (from 14:00) Check-out Sunday, October 8, 2034 (until 12:00) Location Calle 1, Ciudad Capital, 7520000, Ruritania Phone +1 Price details Superior Queen Room US$177.18 Price US$177.18 Superior Queen Room Cancellation cost from October 6, 2034 10:34 PM: US$88.59`;
+    const text = `${head("Ciudad Capital")} Your payment will be handled by Hotel Prueba. You'll pay when you stay at Hotel Prueba Reservation details Check-in Friday, October 6, 2034 (from 14:00) Check-out Sunday, October 8, 2034 (until 12:00) Location Calle 1, Ciudad Capital, 7520000, Ruritania Phone +1 Price details Superior Queen Room US$126.78 Price US$126.78 Superior Queen Room Cancellation cost from October 6, 2034 10:34 PM: US$88.59`;
     const r = valid(booking.decode(mail("🛄 Thanks! Your booking is confirmed at Hotel Prueba", "2034-10-06 22:34", text))!);
-    expect(r).toMatchObject({ amount: 177.18, currency: "usd", concept: "Ciudad Capital, 2034-10-06 → 2034-10-08 (2 noches)", statement_descriptor: null });
+    expect(r).toMatchObject({ amount: 126.78, currency: "usd", concept: "Ciudad Capital, 2034-10-06 → 2034-10-08 (2 noches)", statement_descriptor: null });
     expect(r.stay).toEqual({ check_in: "2034-10-06", check_out: "2034-10-08", city: "Ciudad Capital" });
   });
 
   it("reads an update that took a second payment as two charges, its city from the address", () => {
-    const text = `Confirmation number: 1234567890 PIN code: 0000 Your booking has been successfully modified Hotel Prueba Calle Dos, 22, Centro, Puerto Sur, 08010, Ruritania - Show directions Your reservation 5 nights, 1 room Check-in Wednesday 6 October 2034 (15:00 - 00:00) Check-out Monday 11 October 2034 (08:00 - 12:00) Studio € 450.43 Price € 450.43 Booking.com pays − € 23.83 Payment amount € 426.60 Payment information You got a € 228.74 refund for this booking. You've paid € 438.63 overall. 4 Oct 2034 •••• 1111 Refunded € 45.29 •••• 1111 Refunded € 183.45 4 Oct 2034 •••• 1111 Paid € 452.81 •••• 1111 Paid € 214.56 Some charges will be collected by the property`;
+    const text = `Confirmation number: 1234567890 PIN code: 0000 Your booking has been successfully modified Hotel Prueba Calle Dos, 22, Centro, Puerto Sur, 08010, Ruritania - Show directions Your reservation 5 nights, 1 room Check-in Wednesday 6 October 2034 (15:00 - 00:00) Check-out Monday 11 October 2034 (08:00 - 12:00) Studio € 450.43 Price € 450.43 Booking.com pays − € 23.83 Payment amount € 426.60 Payment information You got a € 276.74 refund for this booking. You've paid € 530.63 overall. 4 Oct 2034 •••• 1111 Refunded € 45.29 •••• 1111 Refunded € 228.45 4 Oct 2034 •••• 1111 Paid € 482.81 •••• 1111 Paid € 324.56 Some charges will be collected by the property`;
     const r = valid(booking.decode(mail("Your updated booking at Hotel Prueba", "2034-10-04 12:35", text))!);
     expect(r).toMatchObject({
-      amount: 667.37,
+      amount: 807.37,
       currency: "eur",
       charges: [
-        { amount: 452.81, installments: null },
-        { amount: 214.56, installments: null },
+        { amount: 482.81, installments: null },
+        { amount: 324.56, installments: null },
       ],
       concept: "Puerto Sur, 2034-10-06 → 2034-10-11 (5 noches)",
       stay: { check_in: "2034-10-06", check_out: "2034-10-11", city: "Puerto Sur" },
@@ -109,19 +109,19 @@ describe("Airbnb confirmations", () => {
 
   it("reads the 2021 layout in pounds, its time on the zone it prints", () => {
     const text = mojibake(
-      `Your reservation is confirmed You’re going to Valle Alto! Cabaña Prueba Entire home/flat hosted by Ana Friday, ${zw("20 August 2034 Check-in is flexible")} Sunday, ${zw("22 August 2034 Checkout by 1:00 PM")} Payments Payment 1 of 1 £260.46 Aug 15, 2034 · 05:32PM -04 MASTERCARD •••• 1111 Amount paid (GBP) £260.46 Reservation code HMTEST0002 Change reservation`
+      `Your reservation is confirmed You’re going to Valle Alto! Cabaña Prueba Entire home/flat hosted by Ana Friday, ${zw("20 August 2034 Check-in is flexible")} Sunday, ${zw("22 August 2034 Checkout by 1:00 PM")} Payments Payment 1 of 1 £232.26 Aug 15, 2034 · 05:32PM -04 MASTERCARD •••• 1111 Amount paid (GBP) £232.26 Reservation code HMTEST0002 Change reservation`
     );
     const r = valid(airbnb.decode(mail("Reservation confirmed for Valle Alto", "2034-08-15 17:32", text))!);
-    expect(r).toMatchObject({ amount: 260.46, currency: "gbp", paid_at_chile: "2034-08-15 17:32", concept: "Valle Alto, 2034-08-20 → 2034-08-22 (2 noches)" });
+    expect(r).toMatchObject({ amount: 232.26, currency: "gbp", paid_at_chile: "2034-08-15 17:32", concept: "Valle Alto, 2034-08-20 → 2034-08-22 (2 noches)" });
     expect(r.stay).toEqual({ check_in: "2034-08-20", check_out: "2034-08-22", city: "Valle Alto" });
   });
 
   it("reads the 2023 layout, its year from the payment, across a new year", () => {
     const text = mojibake(
-      `You’re all set for Costa Prueba You’re all set for Costa Prueba Quiet Prueba Getaway Entire home/flat hosted by Ana Check-in Mon, 30 Dec 14:00 Checkout Fri, 3 Jan 10:00 Address 1 Calle Payments MASTERCARD •••••1111 Dec 26, 2034 · 04:22 PM CLST $362.87 Amount paid (USD) $362.87 Change reservation Reservation code: HMTEST0003 Visit help centre`
+      `You’re all set for Costa Prueba You’re all set for Costa Prueba Quiet Prueba Getaway Entire home/flat hosted by Ana Check-in Mon, 30 Dec 14:00 Checkout Fri, 3 Jan 10:00 Address 1 Calle Payments MASTERCARD •••••1111 Dec 26, 2034 · 04:22 PM CLST $337.67 Amount paid (USD) $337.67 Change reservation Reservation code: HMTEST0003 Visit help centre`
     );
     const r = valid(airbnb.decode(mail("Reservation confirmed for Costa Prueba", "2034-12-26 16:22", text))!);
-    expect(r).toMatchObject({ payee: { name: "Quiet Prueba Getaway" }, amount: 362.87, currency: "usd", paid_at_chile: "2034-12-26 16:22", concept: "Costa Prueba, 2034-12-30 → 2035-01-03 (4 noches)" });
+    expect(r).toMatchObject({ payee: { name: "Quiet Prueba Getaway" }, amount: 337.67, currency: "usd", paid_at_chile: "2034-12-26 16:22", concept: "Costa Prueba, 2034-12-30 → 2035-01-03 (4 noches)" });
     expect(r.stay).toEqual({ check_in: "2034-12-30", check_out: "2035-01-03", city: "Costa Prueba" });
   });
 
@@ -152,9 +152,9 @@ describe("Stripe receipts", () => {
 
 describe("Accor confirmations", () => {
   it("reads what was paid at booking, not what is left for the hotel", () => {
-    const text = `Booking number: ABCD1234 Your stay hotel Prueba Calle Larga 105 - 5026 RB VILLA PRUEBA - Ruritania reservations@example.test 31 13/0000000 Your reservation is confirmed. Date of stay: From 11 Jul 2034 to 15 Jul 2034 Your stay: 1 accommodation, 4 nights, 1 adult … Total price of stay Amount already paid: EUR 525.79 Remaining amount to be paid at the hotel: EUR 15.02 Fees and taxes: EUR 15.02 Total EUR 540.81 (fees and taxes included)`;
+    const text = `Booking number: ABCD1234 Your stay hotel Prueba Calle Larga 105 - 5026 RB VILLA PRUEBA - Ruritania reservations@example.test 31 13/0000000 Your reservation is confirmed. Date of stay: From 11 Jul 2034 to 15 Jul 2034 Your stay: 1 accommodation, 4 nights, 1 adult … Total price of stay Amount already paid: EUR 550.99 Remaining amount to be paid at the hotel: EUR 15.02 Fees and taxes: EUR 15.02 Total EUR 566.01 (fees and taxes included)`;
     const r = valid(accor.decode(mail("Confirmation of your reservation: hotel Prueba No.ABCD1234", "2034-12-07 22:59", text))!);
-    expect(r).toMatchObject({ processor: "accor", payee: { name: "hotel Prueba" }, amount: 525.79, currency: "eur", order_ref: "ABCD1234", concept: "Villa Prueba, 2034-07-11 → 2034-07-15 (4 noches)" });
+    expect(r).toMatchObject({ processor: "accor", payee: { name: "hotel Prueba" }, amount: 550.99, currency: "eur", order_ref: "ABCD1234", concept: "Villa Prueba, 2034-07-11 → 2034-07-15 (4 noches)" });
     expect(r.stay).toEqual({ check_in: "2034-07-11", check_out: "2034-07-15", city: "Villa Prueba" });
     expect(accor.decode(mail("Your online check-in is confirmed: hotel Prueba No. ABCD1234", "2034-07-10 06:07", text))).toBeNull();
     expect(() => accor.decode(mail("Confirmation of your reservation: hotel Prueba No.ABCD1234", "2034-12-07 22:59", text.replace(/Date of stay.+?adult/, "")))).toThrow(/no dates of stay/);

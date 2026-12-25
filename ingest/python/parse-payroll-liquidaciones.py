@@ -281,7 +281,7 @@ def _total_kind(label: str, table: Tuple[Tuple[str, str], ...]) -> Optional[str]
 
 
 def _line_amount(raw: str) -> int:
-    """A printed line amount; «(46,639)» (a deduction printed among the haberes) is negative."""
+    """A printed line amount; «(52,715)» (a deduction printed among the haberes) is negative."""
     tok = raw.replace("$", "").strip()
     sign = 1
     if tok.startswith("(") and tok.endswith(")"):

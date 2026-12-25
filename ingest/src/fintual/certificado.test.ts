@@ -33,7 +33,7 @@ describe("fintual certificado → fund_account.transactions", () => {
     expect(payload.transactions).toEqual([
       {
         date: "2026-05-14",
-        investment: { id: "1164983", name: "Reserva" },
+        investment: { id: "1223273", name: "Reserva" },
         medio: "Transferencia electronica",
         clp_in: 1_234_500,
         clp_out: 0,
@@ -43,7 +43,7 @@ describe("fintual certificado → fund_account.transactions", () => {
       },
       {
         date: "2026-05-15",
-        investment: { id: "2000001", name: "APV A" },
+        investment: { id: "2037490", name: "APV A" },
         medio: null,
         clp_in: 0,
         clp_out: 40_000,

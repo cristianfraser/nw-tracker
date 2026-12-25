@@ -81,8 +81,8 @@ describe("fintualCertificadoInbox", () => {
       path.join(cfraserDir, "fintual-certificado", "certificado_de_transacciones.csv")
     );
     expect(fs.existsSync(inboxCsv)).toBe(false);
-    expect(fs.readFileSync(r.csvPath!, "utf8")).toContain("1164983");
-    expect(fs.readFileSync(r.archivedTo!, "utf8")).toContain("1164983");
+    expect(fs.readFileSync(r.csvPath!, "utf8")).toContain("1223273");
+    expect(fs.readFileSync(r.archivedTo!, "utf8")).toContain("1223273");
   });
 
   it("no-ops when inbox is empty", () => {

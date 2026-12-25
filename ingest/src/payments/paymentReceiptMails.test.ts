@@ -16,15 +16,15 @@ describe("payment receipt mails", () => {
         "info@flow.cl",
         "Aviso de pago realizado - Flow",
         "2036-09-02 17:09",
-        "Comprobante de pago Estimado persona@example.com , hemos confirmado el pago realizado a COURIER UNO Ltda por medio de nuestra plataforma de pagos. Información del pago: Nº Orden: 63797993 Fecha y hora: 02-09-2036 17:09 Monto: 125.716 CLP Medio de pago: Webpay Información de la orden del comercio: Concepto: Pago de impuestos del envio 1Z99 Nº Orden del comercio: 1648319 El cargo en su cartola dirá PAGOS.FLOW.CL (WEB) Importante: Flow sólo es responsable … comuníquese directamente con COURIER UNO Ltda al email pagos@example.com Este comprobante de pago no es una boleta"
+        "Comprobante de pago Estimado persona@example.com , hemos confirmado el pago realizado a COURIER UNO Ltda por medio de nuestra plataforma de pagos. Información del pago: Nº Orden: 64709532 Fecha y hora: 02-09-2036 17:09 Monto: 120.676 CLP Medio de pago: Webpay Información de la orden del comercio: Concepto: Pago de impuestos del envio 1Z99 Nº Orden del comercio: 1648319 El cargo en su cartola dirá PAGOS.FLOW.CL (WEB) Importante: Flow sólo es responsable … comuníquese directamente con COURIER UNO Ltda al email pagos@example.com Este comprobante de pago no es una boleta"
       )
     )!;
     expect(r).toMatchObject({
       processor: "flow",
       payee: { name: "COURIER UNO Ltda", rut: null, email: "pagos@example.com" },
-      amount: 125716,
+      amount: 120676,
       paid_at_chile: "2036-09-02 17:09",
-      order_ref: "63797993",
+      order_ref: "64709532",
       concept: "Pago de impuestos del envio 1Z99",
       statement_descriptor: "PAGOS.FLOW.CL (WEB)",
       payment_method: "Webpay",
@@ -37,11 +37,11 @@ describe("payment receipt mails", () => {
         "info@flow.cl",
         "Aviso de pago realizado - Flow",
         "2036-05-27 14:32",
-        "¡Hola persona@example.com! Hemos confirmado el pago realizado a Tienda.cl por medio de nuestra plataforma de pagos. A continuación te dejamos los detalles de tu comprobante de pago: Detalle Información Nº Orden 170317567 Fecha y hora 27-05-2036 14:32 Monto 205.000 CLP Medio de pago Webpay RUT 76496002-5 Razón social Venta articulos Concepto Vaporizadores El cargo en tu cartola dirá FLOW*TIENDA.CL Importante: … con Tienda.cl al email tienda@example.com Saluda atentamente"
+        "¡Hola persona@example.com! Hemos confirmado el pago realizado a Tienda.cl por medio de nuestra plataforma de pagos. A continuación te dejamos los detalles de tu comprobante de pago: Detalle Información Nº Orden 172101560 Fecha y hora 27-05-2036 14:32 Monto 205.000 CLP Medio de pago Webpay RUT 76123456-0 Razón social Venta articulos Concepto Vaporizadores El cargo en tu cartola dirá FLOW*TIENDA.CL Importante: … con Tienda.cl al email tienda@example.com Saluda atentamente"
       )
     )!;
     expect(r).toMatchObject({
-      payee: { name: "Tienda.cl", rut: "76496002-5", email: "tienda@example.com" },
+      payee: { name: "Tienda.cl", rut: "76123456-0", email: "tienda@example.com" },
       amount: 205000,
       concept: "Vaporizadores",
       statement_descriptor: "FLOW*TIENDA.CL",
@@ -52,12 +52,12 @@ describe("payment receipt mails", () => {
     const r = pagoFacil.decode(
       mail(
         "no-reply@sys.pagofacil.cl",
-        "Tu comprobante de pedido #18399939887277",
+        "Tu comprobante de pedido #18940844586752",
         "2036-11-29 23:08",
-        "Tu comprobante de pago. Comprobante de pedido El pago por el pedido #18399939887277 en Bicicletas Uno ha sido procesado de manera correcta. Se adjuntan los datos de la transacción : Método de pago WebpayPST Orden en Tienda 18399939887277 Cuotas 0 Orden en Mall 7480784 Tipo de Pago VN Monto Total $208970.00 Pago Fácil es solo el facilitador"
+        "Tu comprobante de pago. Comprobante de pedido El pago por el pedido #18940844586752 en Bicicletas Uno ha sido procesado de manera correcta. Se adjuntan los datos de la transacción : Método de pago WebpayPST Orden en Tienda 18940844586752 Cuotas 0 Orden en Mall 7480784 Tipo de Pago VN Monto Total $226610.00 Pago Fácil es solo el facilitador"
       )
     )!;
-    expect(r).toMatchObject({ payee: { name: "Bicicletas Uno" }, amount: 208970, paid_at_chile: "2036-11-29 23:08", installments: null, order_ref: "18399939887277" });
+    expect(r).toMatchObject({ payee: { name: "Bicicletas Uno" }, amount: 226610, paid_at_chile: "2036-11-29 23:08", installments: null, order_ref: "18940844586752" });
   });
 
   it("skips a sender's non-receipts and throws on a receipt it cannot read", () => {
@@ -74,19 +74,19 @@ describe("payment receipt mails", () => {
         "contacto@tienda.example",
         "Confirmación de pedido K2430",
         "2036-07-02 17:51",
-        "Tienda Uno Pedido K2430 ¡Gracias por tu compra! Hola, estamos preparando tu pedido. Resumen del pedido SHORT DOS × 1 M $24.990 Descuento ABC -$2.499 Subtotal $22.491 Envíos $2.990 Impuestos $4.068 Total $25.481 CLP Información del cliente … Métodos de pago Pago fácil_webpayplus — $25.481"
+        "Tienda Uno Pedido K2430 ¡Gracias por tu compra! Hola, estamos preparando tu pedido. Resumen del pedido SHORT DOS × 1 M $24.990 Descuento ABC -$2.499 Subtotal $22.491 Envíos $2.990 Impuestos $4.068 Total $21.821 CLP Información del cliente … Métodos de pago Pago fácil_webpayplus — $21.821"
       ),
     })!;
-    expect(fromText).toMatchObject({ processor: "shopify", payee: { name: "Tienda Uno" }, amount: 25481, order_ref: "K2430", concept: "SHORT DOS × 1 M" });
+    expect(fromText).toMatchObject({ processor: "shopify", payee: { name: "Tienda Uno" }, amount: 21821, order_ref: "K2430", concept: "SHORT DOS × 1 M" });
     const bracket = shopify.decode(
       mail(
         "store+1@t.shopifyemail.com",
         "[CARNES DOS 🥩] Confirmación de pedido #81701",
         "2036-06-12 20:29",
-        "¡Gracias por tu compra! Pedido #81701 ¡Gracias por tu compra! Resumen del pedido Filete | 2,0 Kg x 1 Default Title $51.980 Descuento (450881) $-15.594 Subtotal $36.386 Envío $3.990 Total $40.376 CLP Información del cliente"
+        "¡Gracias por tu compra! Pedido #81701 ¡Gracias por tu compra! Resumen del pedido Filete | 2,0 Kg x 1 Default Title $51.980 Descuento (450881) $-15.594 Subtotal $36.386 Envío $3.990 Total $42.896 CLP Información del cliente"
       )
     )!;
-    expect(bracket).toMatchObject({ payee: { name: "CARNES DOS" }, amount: 40376, order_ref: "#81701", concept: "Filete | 2,0 Kg x 1" });
+    expect(bracket).toMatchObject({ payee: { name: "CARNES DOS" }, amount: 42896, order_ref: "#81701", concept: "Filete | 2,0 Kg x 1" });
     const sender = shopify.decode({
       ...mail(
         "store+2@t.shopifyemail.com",
@@ -381,11 +381,11 @@ describe("MercadoLibre order mails", () => {
   it("reads an order from two sellers as two charges that add up to the total", () => {
     const r = order(
       "Compraste 2 productos",
-      "Pagaste $ 15.725 1x $ 8.865 y 1x $ 6.860 con tarjeta de crédito Visa terminada en 1234 Información del vendedor TIENDA UNO RUT: 111111111 TIENDA DOS RUT: 222222222 Válido como boleta"
+      "Pagaste $ 14.725 1x $ 8.435 y 1x $ 6.290 con tarjeta de crédito Visa terminada en 1234 Información del vendedor TIENDA UNO RUT: 111111111 TIENDA DOS RUT: 222222222 Válido como boleta"
     )!;
     expect(r.charges).toEqual([
-      { amount: 8865, installments: null },
-      { amount: 6860, installments: null },
+      { amount: 8435, installments: null },
+      { amount: 6290, installments: null },
     ]);
     expect(r.payee).toMatchObject({ name: "TIENDA UNO, TIENDA DOS", rut: null });
   });
@@ -396,14 +396,14 @@ describe("MercadoLibre order mails", () => {
       installments: null,
       payee: { name: "TIENDA UNO" },
     });
-    expect(order("Compraste Bálsamo", "Pagaste $ 13.174 con tarjeta de crédito Visa terminada en 1234 Ver en mis compras")).toMatchObject({
-      amount: 13174,
+    expect(order("Compraste Bálsamo", "Pagaste $ 15.754 con tarjeta de crédito Visa terminada en 1234 Ver en mis compras")).toMatchObject({
+      amount: 15754,
       payee: { name: "Mercado Libre", rut: null },
     });
   });
 
   it("throws when the charges do not add up, or the mail states neither a payment nor a seller", () => {
-    expect(() => order("Compraste X", "Pagaste $ 15.000 1x $ 8.865 y 1x $ 6.860 con tarjeta Ver en mis compras")).toThrow(/add up/);
+    expect(() => order("Compraste X", "Pagaste $ 15.000 1x $ 8.435 y 1x $ 6.290 con tarjeta Ver en mis compras")).toThrow(/add up/);
     expect(() => order("Compraste X", "Gracias por tu compra")).toThrow(/neither/);
     expect(order("Tu envío está en camino", "…")).toBeNull();
   });

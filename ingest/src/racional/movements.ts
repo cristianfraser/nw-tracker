@@ -152,7 +152,7 @@ export function racionalMovementTicker(title: string): string | null {
 }
 
 /**
- * "US$x.xxx,xx" → { usd, 1346.17 }; "$3.xxx.xxx" → { clp, 3000000 }.
+ * "US$x.xxx,xx" → { usd, 1245.37 }; "$3.xxx.xxx" → { clp, 3000000 }.
  *
  * Chilean formatting: dots group thousands, the comma is the decimal separator. A bare `$` is
  * CLP and `US$` is dollars — mixing them up is a ~900× error, so the prefix is required rather

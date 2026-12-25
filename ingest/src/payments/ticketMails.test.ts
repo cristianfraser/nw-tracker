@@ -76,9 +76,9 @@ describe("Toliv", () => {
 
   it("reads the current layout; a blank address is no venue", () => {
     const text =
-      "ENTRADA CONFIRMADA - NOCHE UNO ¡Estás dentro, Ana! Tu entrada para NOCHE UNO está lista Fecha: 11 de Diciembre 2035 18:00hrs Dirección: # , Santiago Detalles del pago Medio de pago: Webpay Fecha de pago: 31 de Octubre 2035 02:54:24hrs Monto tickets: $15.000 CLP Monto comisión: $1.785 CLP Monto total: $16.785 CLP Ver mis tickets";
+      "ENTRADA CONFIRMADA - NOCHE UNO ¡Estás dentro, Ana! Tu entrada para NOCHE UNO está lista Fecha: 11 de Diciembre 2035 18:00hrs Dirección: # , Santiago Detalles del pago Medio de pago: Webpay Fecha de pago: 31 de Octubre 2035 02:54:24hrs Monto tickets: $15.000 CLP Monto comisión: $3.215 CLP Monto total: $18.215 CLP Ver mis tickets";
     const r = valid(toliv.decode(mail("Tus tickets para NOCHE UNO", "2035-10-31 02:54", text))!);
-    expect(r).toMatchObject({ amount: 16785, event: { name: "NOCHE UNO", starts_on: "2035-12-11", venue: null } });
+    expect(r).toMatchObject({ amount: 18215, event: { name: "NOCHE UNO", starts_on: "2035-12-11", venue: null } });
   });
 
   it("skips a ticket given for free", () => {
@@ -88,7 +88,7 @@ describe("Toliv", () => {
 
   it("throws when the fee does not add up", () => {
     const text =
-      "Fecha: 11 de Diciembre 2035 18:00hrs Detalles del pago Fecha de pago: 31 de Octubre 2035 02:54:24hrs Monto tickets: $15.000 CLP Monto comisión: $1.000 CLP Monto total: $16.785 CLP";
+      "Fecha: 11 de Diciembre 2035 18:00hrs Detalles del pago Fecha de pago: 31 de Octubre 2035 02:54:24hrs Monto tickets: $15.000 CLP Monto comisión: $1.000 CLP Monto total: $18.215 CLP";
     expect(() => toliv.decode(mail("Tus tickets para NOCHE UNO", "2035-10-31 02:54", text))).toThrow(/comisión/);
   });
 });

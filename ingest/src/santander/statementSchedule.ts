@@ -4,7 +4,7 @@
  * next close (`FechaProxFact`) — so the step is due, per card account, from that announced close
  * until a newer statement of the account is staged, which announces the following one.
  *
- * A card that stops billing announces a close no statement ever follows (the retired ·0161
+ * A card that stops billing announces a close no statement ever follows (the retired ·2222
  * master's last one, 2025-12-22): after `GIVE_UP_DAYS` past the announced close the account no
  * longer makes the step due. With no national statement staged at all the step is always due —
  * nothing announces a close yet. `--force`, `--capture` and `--only=card-statements` fetch anyway.

@@ -33,7 +33,7 @@ const SPANISH_MONTHS: Readonly<Record<string, number>> = {
 };
 
 const RUT = /\b\d{1,3}(?:\.\d{3})*-[\dkK]\b/g;
-/** A printed amount: «1.020.863», «18,10», «56.401,25». */
+/** A printed amount: «1.023.383», «18,10», «56.401,25». */
 const NUMBER_TOKEN = /^\d{1,3}(?:\.\d{3})*(?:,\d{2})?$/;
 
 export function pdfLayoutText(pdf: Buffer): string {

@@ -570,9 +570,9 @@ def _strip_trailing_terminal_codes(amounts: List[str]) -> None:
     Drop bare four-digit cells trailing a vertical chunk that already holds a decimal amount.
 
     Short merchant names print their acquirer terminal code in a column of its own («CHANA 7142»,
-    «EMOVA SUBTE 4042» — Argentine acquirers, first seen on the 2026-09-24 ·0781 USD statement).
+    «EMOVA SUBTE 4042» — Argentine acquirers, first seen on the 2026-09-24 ·1111 USD statement).
     pdftotext's default rendering emits that column as a block after the page's LAST row, so the
-    last row's chunk ends in the page's codes: «197.450,00 136,89 5067 4551 7142» read as orig
+    last row's chunk ends in the page's codes: «215.300,00 149,27 5067 4551 7142» read as orig
     4551 / US$7.142, and a later page's last row picked up «4042 4042» in place of its own US$
     cell (which the rendering had dumped elsewhere). Stripped, the first chunk keeps its real pair
     and the second has no US$ cell left, so the row comes from the layout rendering alone.
@@ -1520,7 +1520,7 @@ def _santander_clp_row_base_key(row: Dict[str, Any]) -> str:
 
 def _collapse_extraction_duplicated_body(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """pypdf sometimes extracts a legacy statement's movement section twice — EVERY
-    row duplicated (e.g. 2020-08 0161: 17/17 keys ×2). Halve wholesale duplication;
+    row duplicated (e.g. 2020-08 2222: 17/17 keys ×2). Halve wholesale duplication;
     an isolated genuine twin (a double PAT charge among unique rows) is untouched."""
     if len(rows) < 6:
         return rows
@@ -3395,7 +3395,7 @@ def main() -> int:
                 manifest_entries[-1]["statement"] = source_pdf
                 if source_pdf in pdf_context:
                     # Second physical copy of an already-parsed statement (e.g. the same
-                    # PDF filed under both 0161/clp/ and legacy/clp/): same rows, same
+                    # PDF filed under both 2222/clp/ and legacy/clp/): same rows, same
                     # statement — appending them would double every line.
                     print(f"# skip duplicate statement copy\t{p}\t(already parsed: {source_pdf})")
                     continue

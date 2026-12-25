@@ -76,7 +76,7 @@ class BciSubsectionTotalsTest(unittest.TestCase):
         # The parse flow hands extract_pdf_section_totals BOTH extractions concatenated
         # (pypdf + pdftotext-layout). Summing collectors must work on ONE rendering:
         # the concat doubled pdf_total_operaciones on the 2026 mail-template statements
-        # (2026-08 ·0101: 3.xxx.xxx = 2 x 1.xxx.xxx), which disarmed the import-level
+        # (2026-08 ·6666: 3.xxx.xxx = 2 x 1.xxx.xxx), which disarmed the import-level
         # monto_facturado check via its incomplete-parse hatch.
         concat = f"{BCI_RENDERING}\n{BCI_RENDERING}"
         totals = mod.extract_pdf_section_totals(

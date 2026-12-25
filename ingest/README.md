@@ -105,7 +105,7 @@ attachments, never the 30KB HTML bodies, which carry nothing the subject lacks.
 
 **Complete vs nudge.** Fintual describes its movements fully in the subject line — amount *and*
 share count (`Invertiste US $1,67 dólares en 0,002152366 acciones de …`), so nothing needs
-fetching. Racional's purchase mails are complete too, and its `Agregaste USD $5.344,04 a tu
+fetching. Racional's purchase mails are complete too, and its `Agregaste USD $5.848,04 a tu
 Billetera` is the CLP→USD conversion its own movements list never shows. But its dividend mail
 only says money arrived — instrument, no amount. That is a **nudge**: proof something happened,
 and the only reason to open the browser. `import:racional-emails` reports the server's crawl

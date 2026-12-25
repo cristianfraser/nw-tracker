@@ -7,9 +7,9 @@ const CURRENT = {
   sent_at_chile: "2030-10-07 11:02",
   subject: "Transferencias de Fondos de Juan Pablo Perez Soto",
   text:
-    "Estimado(a) Ana Maria Rojas Le informamos que Juan Pablo Perez Soto le ha transferido $29.597 , el día 07 de " +
+    "Estimado(a) Ana Maria Rojas Le informamos que Juan Pablo Perez Soto le ha transferido $31.417 , el día 07 de " +
     "octubre de 2030. El detalle puede revisarlo a continuación Datos de la Transferencia Rut 11.111.111-1 Cuenta " +
-    "12345678 Banco Banco Santander Fecha 07/10/2030 Monto $29.597 ID TEF_IPE0000000000 Mensaje seguro auto Sigue " +
+    "12345678 Banco Banco Santander Fecha 07/10/2030 Monto $31.417 ID TEF_IPE0000000000 Mensaje seguro auto Sigue " +
     "estos consejos para evitar fraudes: - Nunca te llamaremos…",
 };
 
@@ -33,7 +33,7 @@ describe("decodeBancoChileTransferMail", () => {
       subject: CURRENT.subject,
       kind: "incoming",
       date: "2030-10-07",
-      amount: 29597,
+      amount: 31417,
       from: { name: "Juan Pablo Perez Soto", rut: null, bank: "Banco de Chile", account_type: null, account_number: null, email: null },
       to: {
         name: "Ana Maria Rojas",
@@ -68,7 +68,7 @@ describe("decodeBancoChileTransferMail", () => {
   it("throws on a transfer mail it cannot read, or whose two amounts disagree", () => {
     expect(() => decodeBancoChileTransferMail({ ...CURRENT, text: "Estimado(a) …" })).toThrow(/no sender/);
     expect(() =>
-      decodeBancoChileTransferMail({ ...CURRENT, text: CURRENT.text.replace("Monto $29.597", "Monto $29.598") })
+      decodeBancoChileTransferMail({ ...CURRENT, text: CURRENT.text.replace("Monto $31.417", "Monto $31.418") })
     ).toThrow(/amounts disagree/);
   });
 });

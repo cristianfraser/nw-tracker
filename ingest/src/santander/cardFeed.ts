@@ -101,7 +101,7 @@ function santanderSlideCurrency(raw: unknown): "clp" | "usd" { // convention-ok:
 
 /**
  * Magnitude of an `Importe`. The two currencies differ: CLP amounts are dot-grouped integers
- * (`"29.408"` = 29408 pesos) while USD amounts use a decimal comma (`"18,52"` = 18.52). The sign
+ * (`"31.688"` = 31688 pesos) while USD amounts use a decimal comma (`"18,52"` = 18.52). The sign
  * is never in `Importe` — it is `IndicadorDebeHaber`. Null for a zero amount.
  */
 export function santanderImporteMagnitude(importe: string, currency: "clp" | "usd"): number | null { // convention-ok: Santander's card feed has a peso and a dollar slide only
