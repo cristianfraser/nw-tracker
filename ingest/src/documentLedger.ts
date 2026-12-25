@@ -51,9 +51,9 @@ export function hasDocument(bank: DocumentSource, kind: string, key: string): bo
 }
 
 /**
- * Read, add and write under the ledger's lock. Only the mail fetcher (`email/mailFetcher.ts`)
- * records documents, and a poll runs its sources one after another; the lock keeps a command run by
- * hand, or a future lane, from dropping another's record.
+ * Read, add and write under the ledger's lock. The mail fetcher (`email/mailFetcher.ts`) and the
+ * Santander session (`santander/siteCartolas.ts`) record documents, in lanes of one poll: the lock
+ * keeps one from dropping the other's record.
  */
 export function recordDocument(bank: DocumentSource, kind: string, key: string): void {
   const file = ledgerFile();

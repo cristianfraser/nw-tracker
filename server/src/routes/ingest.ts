@@ -13,6 +13,8 @@ import {
   ingestTaskRequestSchema,
   sourceSwitchesReportSchema,
   INGEST_TASK_NAMES,
+  BANK_STATEMENT_GAPS_TASK,
+  bankStatementGapsRequestSchema,
   CC_MANUAL_PAYMENT_TASK,
   SHIPMENTS_TO_TRACK_TASK,
   shipmentsToTrackRequestSchema,
@@ -31,6 +33,7 @@ import { runIngestTask } from "../ingestTasks.js";
 import { storeReportedSourceSwitches } from "../sourceSwitches.js";
 import { recordManualCardPayment } from "../ccManualPayments.js";
 import { shipmentsToTrack } from "../shipments.js";
+import { bankStatementGaps } from "../bankStatementGaps.js";
 import { withAppMessageJob } from "../appMessages.js";
 import { jobById } from "../jobQueue.js";
 import { recordIngestServiceError } from "../ingestServiceErrors.js";
@@ -228,6 +231,20 @@ export function registerIngestRoutes(app: express.Express, options: IngestRoutes
     }
     const result = shipmentsToTrack();
     console.log(`ingest-tasks: ${SHIPMENTS_TO_TRACK_TASK} — ${result.shipments.length} shipment(s)`);
+    res.json(result);
+  });
+
+  // The statement months a bank's accounts miss (bankStatementGaps.ts): a list, not a report.
+  router.post(`/tasks/${BANK_STATEMENT_GAPS_TASK}`, (req, res) => {
+    const jobId = requestJobId(req, res);
+    if (jobId === undefined) return;
+    const request = bankStatementGapsRequestSchema.safeParse(req.body ?? {});
+    if (!request.success) {
+      res.status(400).json({ error: "invalid_task_request", message: "Not a bank-statement-gaps request.", issues: request.error.issues } satisfies IngestErrorBody);
+      return;
+    }
+    const result = bankStatementGaps(request.data);
+    console.log(`ingest-tasks: ${BANK_STATEMENT_GAPS_TASK} — ${result.accounts.reduce((n, a) => n + a.months.length, 0)} month(s)`);
     res.json(result);
   });
 

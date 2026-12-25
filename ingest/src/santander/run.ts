@@ -20,6 +20,10 @@ import { LOGIN_HOSTS } from "./routes.js";
 import { fetchCardMovements, fetchCardStatements } from "./cards.js";
 import { fetchCheckingMovements } from "./checking.js";
 import { fetchCheckingUsdMovements } from "./checkingUsd.js";
+import { fetchGapCartolas, fetchUsdCartolas } from "./siteCartolas.js";
+import { fetchTermDeposits } from "./siteTermDeposits.js";
+import { chileWallClock } from "./fetchHistory.js";
+import { ingestClient } from "../serverApi.js";
 import { withErrorContext } from "../trace.js";
 import { BROWSER_GONE_PATTERN, errorMessage, saveStepDiagnostics } from "./stepSupport.js";
 import { keepSessionAlive, type SessionKeepAlive } from "./sessionKeepAlive.js";
@@ -448,6 +452,16 @@ async function runSantanderSession(opts: RunOptions): Promise<number> {
         if (saved.length === 0) return "no statement JSON in the billed view";
         return saved.map((d) => `${d.billingMonth ?? "?"} → ${path.basename(d.file)}`).join(", ");
       });
+    }
+
+    // Last, since they are the ones that can wait for the next night.
+    if (!movementsOnly) {
+      const siteOpts = { destDir, today: chileWallClock(new Date()).slice(0, 10), remember: !opts.capture };
+      await step("checking cartolas", "checking-cartolas", async (page) =>
+        fetchGapCartolas(page, recorder, await ingestClient().bankStatementGaps({ issuer: "santander" }), siteOpts)
+      );
+      await step("checking USD cartolas", "checking-usd-cartolas", (page) => fetchUsdCartolas(page, recorder, siteOpts));
+      await step("term deposits", "term-deposits", (page) => fetchTermDeposits(page, stamp));
     }
   } finally {
     totals = await loop.finish();

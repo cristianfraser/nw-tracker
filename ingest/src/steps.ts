@@ -8,9 +8,10 @@ import type { BankName } from "./config.js";
  */
 export const STEP_NAMES: Record<BankName, readonly string[]> = {
   // The monthly cartola PDF and the statement PDF both come from Gmail (`fetch:santander-docs`);
-  // the web session reads the daily movements and the facturación JSON (`card-statements`).
+  // the web session reads the daily movements and the facturación JSON (`card-statements`), and
+  // downloads only the cartolas mail did not bring (`checking-cartolas`, `checking-usd-cartolas`).
   // `checking-usd-movements` reads the dollar account's transactions call.
-  santander: ["card-movements", "checking-movements", "checking-usd-movements", "card-statements"],
+  santander: ["card-movements", "checking-movements", "checking-usd-movements", "card-statements", "checking-cartolas", "checking-usd-cartolas", "term-deposits"],
   racional: ["movements", "positions", "catalog"],
   // Supervised capture only, until the fetcher is built from what it records.
   "afp-uno": ["capture"],

@@ -232,8 +232,9 @@ def _table_header(words: List[PdfWord]) -> Optional[Tuple[PdfWord, PdfWord]]:
     return None
 
 
-# The header's two-line labels («CHEQUES Y OTROS / CARGOS») sit a little off the DESCRIPCION line.
-HEADER_LABEL_Y_TOLERANCE = 8.0
+# The header's two-line labels («CHEQUES Y OTROS / CARGOS») sit a little off the DESCRIPCION line: up to
+# 8.1 points in the PDFs the site reissues of old months, whose first row is 12 or more below it.
+HEADER_LABEL_Y_TOLERANCE = 10.0
 # The N° DCTO cells start this close left of the label (the number is right-aligned under it).
 DOCUMENT_X_TOLERANCE = 6.0
 RE_DOCUMENT_WORD = re.compile(r"\d{4,10}")

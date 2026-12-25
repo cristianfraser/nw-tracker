@@ -7,6 +7,7 @@ import { addCalendarMonths, monthEndUtcYmd } from "nw-tracker-contracts";
 import { hasOpenAppMessage } from "./appMessages.js";
 import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
 import { bankDocumentsCover, recordBankListingRead } from "./bankDataCoverage.js";
+import { bankStatementGaps } from "./bankStatementGaps.js";
 import { historyGapsConditionKey } from "./bankHistoryGapCondition.js";
 import { openBankHistoryGaps, resettleOpenBankHistoryGaps, settleBankHistoryGaps } from "./bankHistoryGaps.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -125,6 +126,21 @@ const gapsOf = (account: number) =>
     after: g.balance_after,
     unexplained: g.unexplained,
   }));
+
+describe("the months a feeder may download", () => {
+  it("lists each month of the open gaps by the account's number, and drops the ones that close", inRollback(() => {
+    const number = "009918071807";
+    const account = createAccount("to-download");
+    db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', ?, 'clp')`).run(account, number);
+    const missing = () => bankStatementGaps({ issuer: "santander" }).accounts.find((a) => a.number === number);
+    run(account, [JAN(), APR()]);
+    expect(missing()).toEqual({ number, currency: "clp", months: ["1807-02", "1807-03"] });
+    run(account, [FEB()]);
+    expect(missing()?.months).toEqual(["1807-03"]);
+    run(account, [MAR()]);
+    expect(missing()).toBeUndefined();
+  }));
+});
 
 describe("a continuous history", () => {
   it("imports with no gap row, no balancing entry and no condition", inRollback(() => {
