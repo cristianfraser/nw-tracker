@@ -494,7 +494,7 @@ const INSERT_ASSIGNED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
  * (migration 470).
  */
 const UNLOGGED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
-  shipments: ["tracked_at", "carrier_asked_at"],
+  shipments: ["tracked_at", "carrier_asked_at", "last_news_on", "tracking_window_passed_on"],
   cc_statements: ["import_fingerprint"],
 };
 

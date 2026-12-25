@@ -1,7 +1,7 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import express from "express";
-import { CARRIER_SLUGS, PURCHASE_STORES, readCaseFile, readDeliveryDate, type PurchaseShipmentsPayload, type ReadDeliveryDate, type StatedDeliveryDate } from "nw-tracker-contracts";
+import { CARRIER_SLUGS, PURCHASE_STORES, addDaysIso, readCaseFile, readDeliveryDate, type PurchaseShipmentsPayload, type ReadDeliveryDate, type StatedDeliveryDate } from "nw-tracker-contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { UpcomingPaymentsDto } from "nw-tracker-contracts/dto";
 import { buildCalendarPayloadFor } from "./calendar/calendarPayload.js";
@@ -11,12 +11,14 @@ import { db } from "./db.js";
 import { receiveIngest } from "./ingestHandlers.js";
 import { registerShipmentRoutes } from "./routes/shipments.js";
 import {
+  applyPurchaseShipments,
   listOpenShipments,
   shipmentLabelKey,
   setShipmentDateByHand,
   shipmentCarrierConditionKey,
   shipmentsToTrack,
   SHIPMENT_CARRIER_TITLE,
+  TRACKING_WINDOW_DAYS,
 } from "./shipments.js";
 
 /**
@@ -375,7 +377,8 @@ describe("shipment.tracking: 17TRACK reads a number with no carrier", () => {
     send(storeMail(key, { store: "apple_store", order_ref: key, shipments: [{ shipment_ref: "1", label: "Vitest record", date: null, carrier: null, carrier_printed: "VITEST LOGISTICS", tracking_ref: tracking }] }));
     return shipmentIdOf(key);
   }
-  const listed = (id: number) => shipmentsToTrack(new Date("2096-09-02T12:00:00Z"), "2096-09-02").shipments.find((s) => s.shipment_id === id);
+  // A day inside the tracking window of the fixtures' mails.
+  const listed = (id: number) => shipmentsToTrack(new Date("2096-04-02T12:00:00Z"), "2096-04-02").shipments.find((s) => s.shipment_id === id);
   const track17Read = (id: number, tracking: string, o: { failure?: boolean } = {}) =>
     receiveIngest(
       "shipment.tracking",
@@ -455,6 +458,71 @@ describe("shipment.tracking: 17TRACK reads a number with no carrier", () => {
     const { setShipmentTrackingByHand } = await import("./shipments.js");
     setShipmentTrackingByHand(id, { carrier: "dhl_supply_chain_cl", tracking_ref: "VTAGGR0005", tracking_enabled: true });
     expect(track17Read(id, "VTAGGR0005").status).toBe("conflict");
+  });
+});
+
+describe("tracking window: a shipment with no news for TRACKING_WINDOW_DAYS", () => {
+  const SENT = "2096-03-02";
+  const dayAfter = (n: number) => addDaysIso(SENT, n);
+  const mailed = (tracking: string, o: { carrier?: "dhl_supply_chain_cl"; printed?: string; sentOn?: string; today?: string } = {}) => {
+    const key = orderKey();
+    const payload = storeMail(key, {
+      sent_at_chile: `${o.sentOn ?? SENT} 10:00`,
+      shipments: [{ shipment_ref: "1", label: "Vitest old parcel", date: null, carrier: o.carrier ?? null, carrier_printed: o.printed ?? null, tracking_ref: tracking }],
+    });
+    applyPurchaseShipments(payload, mid("window"), o.today ?? SENT);
+    return { key, id: shipmentIdOf(key) };
+  };
+  const passedOn = (id: number) =>
+    (db.prepare(`SELECT tracking_window_passed_on AS d FROM shipments WHERE id = ?`).get(id) as { d: string | null }).d;
+  const listedOn = (id: number, today: string) =>
+    shipmentsToTrack(new Date(`${today}T12:00:00Z`), today).shipments.some((s) => s.shipment_id === id);
+
+  it("stops reading and asking once the window passes, and keeps the shipment open and listed", () => {
+    const known = mailed("VTWINDOW0001", { carrier: "dhl_supply_chain_cl" });
+    const unknown = mailed("VTWINDOW0002", { printed: "VITEST FREIGHT SA" });
+    expect(openCarrierQuestions(unknown.id)).toBe(1);
+    expect(listedOn(known.id, dayAfter(TRACKING_WINDOW_DAYS))).toBe(true);
+    expect(openCarrierQuestions(unknown.id)).toBe(1);
+    const past = dayAfter(TRACKING_WINDOW_DAYS + 1);
+    expect(listedOn(known.id, past)).toBe(false);
+    expect(passedOn(known.id)).toBe(past);
+    expect(openCarrierQuestions(unknown.id)).toBe(0);
+    expect(stateOf(known.id).state).toBe("expected");
+    expect(listOpenShipments(past).some((s) => s.id === known.id)).toBe(true);
+  });
+
+  it("asks nothing about a shipment first mailed past the window", () => {
+    const { id } = mailed("VTWINDOW0003", { printed: "VITEST FREIGHT SA", today: dayAfter(400) });
+    expect(passedOn(id)).toBe(dayAfter(400));
+    expect(openCarrierQuestions(id)).toBe(0);
+  });
+
+  it("comes back into the window on a newer mail, and is asked about again", () => {
+    const { key, id } = mailed("VTWINDOW0004", { printed: "VITEST FREIGHT SA" });
+    listedOn(id, dayAfter(120));
+    expect(openCarrierQuestions(id)).toBe(0);
+    applyPurchaseShipments(
+      storeMail(key, { sent_at_chile: `${dayAfter(121)} 10:00`, shipments: [{ shipment_ref: "1", label: "Vitest old parcel", date: null, carrier: null, carrier_printed: "VITEST FREIGHT SA", tracking_ref: "VTWINDOW0004" }] }),
+      mid("window"),
+      dayAfter(121)
+    );
+    expect(passedOn(id)).toBeNull();
+    expect(openCarrierQuestions(id)).toBe(1);
+  });
+
+  it("counts a carrier event as news, and a row with no dated news stays in the window", () => {
+    const moving = mailed("VTWINDOW0005", { carrier: "dhl_supply_chain_cl" });
+    db.prepare(`UPDATE shipments SET last_event_at = ? WHERE id = ?`).run(`${dayAfter(100)}T15:00:00.000Z`, moving.id);
+    expect(listedOn(moving.id, dayAfter(150))).toBe(true);
+    const undated = mailed("VTWINDOW0006", { carrier: "dhl_supply_chain_cl" });
+    db.prepare(`UPDATE shipments SET last_news_on = NULL WHERE id = ?`).run(undated.id);
+    expect(listedOn(undated.id, dayAfter(400))).toBe(true);
+  });
+
+  it("asks nothing about a printed name mapped to a 17TRACK carrier, with 17TRACK off", () => {
+    const { id } = mailed("VTWINDOW0007", { printed: "DHL EXPRESS" });
+    expect(openCarrierQuestions(id)).toBe(0);
   });
 });
 

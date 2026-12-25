@@ -12,7 +12,7 @@
  *   transit, «delivered» / «cancelled» close it (a closed shipment never reopens).
  * - **Carrier reads** (`shipment.tracking`, `applyShipmentTracking`): the shipments a reader should
  *   read come from `shipmentsToTrack` (hourly while in transit or due within two days, daily once
- *   two days past its latest date or when not due soon, for as long as it stays open); an estimated arrival that differs from the carrier's own
+ *   two days past its latest date or when not due soon, until it closes or its tracking window passes); an estimated arrival that differs from the carrier's own
  *   previous one is a reading (so a date set by hand stands until the carrier changes its date), a
  *   delivered status closes it, a status the reader does not map changes no state.
  * - **By hand** (`routes/shipments.ts`): a date (a `hand` reading), delivered, cancelled, carrier
@@ -25,6 +25,12 @@
  * - **Which carrier?** A shipment with a tracking number and no reader (no carrier, 17TRACK off, or
  *   17TRACK could not tell the carrier) raises one notification (key `shipment-carrier:<id>`),
  *   resolved once a carrier is set, tracking is turned off, the shipment closes or 17TRACK reads it.
+ *   A printed name with a 17TRACK code on file is a known carrier and is never asked about, with
+ *   17TRACK on or off.
+ * - **Tracking window** (`TRACKING_WINDOW_DAYS`): an open shipment with no news for longer than that
+ *   is marked (`tracking_window_passed_on`): not read and not asked about, but still open and listed.
+ *   News is a mail about it, a carrier event, or a carrier or number set by hand; newer news unmarks
+ *   it. A row with no dated news is in the window.
  *
  * The shown date is the latest reading by `read_at`, whatever its source; a hand reading wins
  * until a later reading arrives.
@@ -71,6 +77,8 @@ type ShipmentRow = {
   carrier_stage: ShipmentStage | null;
   last_event_at: string | null;
   last_event_place: string | null;
+  last_news_on: string | null;
+  tracking_window_passed_on: string | null;
 };
 
 type ReadingRow = { source: ReadingSource; read_at: string; date_from: string; date_to: string; precision: Precision };
@@ -81,11 +89,19 @@ const UNCONFIRMED_AFTER_DAYS = 2;
 const STALE_AFTER_DAYS = 4;
 /**
  * Read at most hourly (a little under, for the :30 slot's drift) while in transit or due soon, daily
- * once it is unconfirmed or not due soon; never stopped while it is open.
+ * once it is unconfirmed or not due soon; stopped only when it closes or its tracking window passes.
  */
 const HOURLY_MS = 55 * 60 * 1000;
 const DAILY_MS = 23 * 60 * 60 * 1000;
 const DUE_SOON_DAYS = 2;
+/**
+ * How long after its last news a number is still worth asking about: DHL's developer support says
+ * most tracking numbers are purged about 90 days after delivery or after a long gap since the last
+ * event, so an older number answers «not found» for good, and a question about its carrier has no
+ * useful answer.
+ * support-developer.dhl.com/support/solutions/articles/47001248667
+ */
+export const TRACKING_WINDOW_DAYS = 90;
 
 export function shipmentCarrierConditionKey(shipmentId: number): string {
   return `shipment-carrier:${shipmentId}`;
@@ -200,6 +216,38 @@ function trackingReaderOf(s: ShipmentRow): TrackingReader | null {
   return serverConfig().shipmentTracking17Track ? "track17" : null;
 }
 
+/** Whether a shipment can have an open «which carrier?» question at all. */
+function carrierQuestionApplies(s: ShipmentRow): boolean {
+  return (
+    isOpen(s) &&
+    s.tracking_ref != null &&
+    s.carrier == null &&
+    s.tracking_enabled === 1 &&
+    s.tracking_window_passed_on == null &&
+    track17CarrierOf(s) == null
+  );
+}
+
+/**
+ * Marks or unmarks an open shipment as past its tracking window on `today` (writes only on a
+ * change), and resolves a carrier question that no longer applies.
+ */
+function syncTrackingWindow(id: number, today: string): void {
+  const s = loadShipment(id);
+  if (!s) throw new Error(`no shipment ${id}`);
+  if (!isOpen(s)) return;
+  const eventDay = s.last_event_at == null ? null : chileWallClockAt(new Date(s.last_event_at)).ymd;
+  const news = [s.last_news_on, eventDay].filter((d): d is string => d != null).sort().at(-1);
+  const passed = news != null && addDaysIso(news, TRACKING_WINDOW_DAYS) < today;
+  if (passed !== (s.tracking_window_passed_on != null)) {
+    // `carrier_asked_at` is cleared so a shipment that comes back into the window is asked again.
+    db.prepare(`UPDATE shipments SET tracking_window_passed_on = ?, carrier_asked_at = NULL WHERE id = ?`).run(passed ? today : null, id);
+  }
+  if (!carrierQuestionApplies({ ...s, tracking_window_passed_on: passed ? today : null })) {
+    resolveAppMessages(shipmentCarrierConditionKey(id));
+  }
+}
+
 /**
  * Asks once which carrier a number belongs to (open, a number, no carrier, tracking on) when
  * nothing reads it — 17TRACK off, or 17TRACK could not tell the carrier (`unidentified`) — and
@@ -209,8 +257,7 @@ function trackingReaderOf(s: ShipmentRow): TrackingReader | null {
 function syncCarrierQuestion(id: number, opts: { unidentified?: boolean } = {}): void {
   const s = loadShipment(id);
   if (!s) return;
-  const asks = isOpen(s) && s.tracking_ref != null && s.carrier == null && s.tracking_enabled === 1;
-  if (!asks) {
+  if (!carrierQuestionApplies(s)) {
     resolveAppMessages(shipmentCarrierConditionKey(id));
     return;
   }
@@ -291,7 +338,8 @@ function shipmentNamedBy(
 /** One mail about an order's shipments (`purchase.shipments`). Runs inside the receiver's transaction. */
 export function applyPurchaseShipments(
   p: PurchaseShipmentsPayload,
-  messageId: string
+  messageId: string,
+  today: string = chileCalendarTodayYmd()
 ): { details: PurchaseShipmentsApplyDetails; retry: boolean } {
   const readAt = chileWallTimeToInstant(p.sent_at_chile).toISOString();
   const mailDay = p.sent_at_chile.slice(0, 10);
@@ -360,6 +408,8 @@ export function applyPurchaseShipments(
     if (p.status === "shipped") setInTransit(s.id);
     if (p.status === "delivered") close(s.id, "delivered", "mail", mailDay);
     if (p.status === "cancelled") close(s.id, "cancelled", "mail", null);
+    db.prepare(`UPDATE shipments SET last_news_on = MAX(COALESCE(last_news_on, ?), ?) WHERE id = ?`).run(mailDay, mailDay, s.id);
+    syncTrackingWindow(s.id, today);
     syncCarrierQuestion(s.id);
     out.push({ shipment_id: s.id, created, reading, state: loadShipment(s.id)!.state });
   }
@@ -375,12 +425,20 @@ export function applyPurchaseShipments(
 
 // ─── Carrier reads ───────────────────────────────────────────────────────────
 
-/** The shipments a carrier reader should read at `now` (see the module comment for the cadence). */
+/**
+ * The shipments a carrier reader should read at `now` (see the module comment for the cadence),
+ * after marking those whose tracking window has passed by `today`.
+ */
 export function shipmentsToTrack(now: Date = new Date(), today: string = chileCalendarTodayYmd()): ShipmentsToTrackResult {
+  db.transaction(() => {
+    const open = db.prepare(`SELECT id FROM shipments WHERE state IN ('expected', 'in_transit') ORDER BY id`).all() as { id: number }[];
+    for (const s of open) syncTrackingWindow(s.id, today);
+  })();
   const rows = db
     .prepare(
       `SELECT * FROM shipments
        WHERE state IN ('expected', 'in_transit') AND (carrier IS NOT NULL OR ?) AND tracking_ref IS NOT NULL AND tracking_enabled = 1
+         AND tracking_window_passed_on IS NULL
        ORDER BY id`
     )
     .all(serverConfig().shipmentTracking17Track ? 1 : 0) as ShipmentRow[];
@@ -519,12 +577,13 @@ export function setShipmentTrackingByHand(
 ): ShipmentHandResult & { carrier: CarrierSlug | null; tracking_ref: string | null; tracking_enabled: boolean } {
   return db.transaction(() => {
     const s = requireShipment(id, false);
-    // A new number with no carrier is asked about again; the same number keeps its question.
+    // A new number with no carrier is asked about again; the same number keeps its question. Setting
+    // either is news: a shipment past its tracking window is read again.
     db.prepare(
-      `UPDATE shipments SET carrier = ?, tracking_ref = ?, tracking_enabled = ?,
+      `UPDATE shipments SET carrier = ?, tracking_ref = ?, tracking_enabled = ?, last_news_on = ?, tracking_window_passed_on = NULL,
          carrier_asked_at = CASE WHEN tracking_ref IS ? THEN carrier_asked_at ELSE NULL END
        WHERE id = ?`
-    ).run(body.carrier, body.tracking_ref, body.tracking_enabled ? 1 : 0, body.tracking_ref, id);
+    ).run(body.carrier, body.tracking_ref, body.tracking_enabled ? 1 : 0, chileCalendarTodayYmd(), body.tracking_ref, id);
     syncCarrierQuestion(id);
     return { id, state: s.state, carrier: body.carrier, tracking_ref: body.tracking_ref, tracking_enabled: body.tracking_enabled };
   })();

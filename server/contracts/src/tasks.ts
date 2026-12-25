@@ -136,7 +136,7 @@ export type CcManualPaymentResult = z.infer<typeof ccManualPaymentResultSchema>;
  * The shipments a carrier reader should read now (`POST /api/ingest/tasks/shipments_to_track`,
  * server `shipments.ts`, docs/deliveries-plan.md §2.3): open shipments with a known carrier, a
  * number and tracking on, each at most once an hour while in transit or due within two days, else
- * once a day; none 30 days past its latest date.
+ * once a day; none past its tracking window (the call marks those, and resolves their carrier questions).
  */
 export const SHIPMENTS_TO_TRACK_TASK = "shipments_to_track";
 
