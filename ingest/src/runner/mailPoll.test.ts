@@ -12,6 +12,7 @@ function mailOptions(over: Partial<MailPollOptions> = {}) {
   const options: MailPollOptions = {
     dryRun: false,
     due: new Map(),
+    brokersWithMailsWaiting: () => new Set(),
     recordOutcomes: (outcomes) => void recorded.push(outcomes),
     lanes: { parallel: false, parallelBankSessions: false },
     ...over,
@@ -38,6 +39,16 @@ describe("runMailPoll", () => {
     expect(notes).toContain("=== Fintual e-mail movements (apply) (skipped — no new broker mail)");
     expect(notes).toContain("=== fetch Racional (skipped — no e-mail said anything moved)");
     expect(recorded).toEqual([[]]);
+  });
+
+  it("imports a broker's mails again while some wait, with no new mail, and reads nothing at the broker", async () => {
+    const { x, calls, notes } = fakeRunner({ "import:racional-emails": { read_brokers: ["racional"] } });
+    await runMailPoll(x, mailOptions({ brokersWithMailsWaiting: () => new Set(["fintual"]) }).options);
+    expect(calls).toEqual(["import:fintual-emails --apply"]);
+    expect(notes).toContain("=== Racional e-mail movements (apply) (skipped — no new broker mail)");
+    const racional = fakeRunner({ "import:racional-emails": { read_brokers: ["racional"] } });
+    await runMailPoll(racional.x, mailOptions({ brokersWithMailsWaiting: () => new Set(["racional"]) }).options);
+    expect(racional.calls).toEqual(["import:racional-emails --apply"]);
   });
 
   it("runs only the due commands, each with its reason, and settles what it stored", async () => {

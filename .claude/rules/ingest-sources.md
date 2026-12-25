@@ -129,6 +129,8 @@ paths:
     `ingest-notice:broker-mail-review:<broker>`, raised only by an applying run. The step fails on a template that
     misreads, a refused send, a `conflict` and an overdue dollar withdrawal. A new refusal a person cannot
     settle gets a code in the waiting list, or the notice asks for someone for ever.
+  - A mail waiting for what the install may get later, or for a fund's name, is imported again by every mail poll
+    (`brokers/mailsWaiting.ts`), which then asks the broker nothing. Never count a row only a person settles.
   - A fund name that resolves to no symbol gets a Yahoo hint for a person, never a booking: shares on the wrong holding
     cannot be undone.
   - **A deposit that checking already lists is that line, made the transfer in place** (`brokerDepositCheckingLines.ts`):

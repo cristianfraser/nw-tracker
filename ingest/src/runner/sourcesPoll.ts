@@ -46,7 +46,7 @@ import type { StepRunner } from "./steps.js";
  *       │                                 ▼ barrier 2
  *       │   transfers → utility bills;  payment receipts;  MetLife receipts → read → Apple
  *       │                                 ▼
- *       └─ broker mail ─→ broker imports (after the transfers) → Racional → AFC → payslips
+ *       └─ broker mail, Fintual catalog ─→ broker imports (after the transfers) → Racional → AFC → payslips
  *                                         ▼ barrier 3: every unit settled
  *                                 statement JSON → ledger integrity;  cfraser backup
  * ```
@@ -489,7 +489,13 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
     const brokerFetch = unit("broker-fetch", [], async (y) => {
       if (!dry) await runAtom(y, A.brokerFetch, "run");
     });
-    const brokerImports = unit("broker-imports", [brokerFetch, transfers], async (y) => {
+    // Fintual's asset catalog (read at most every 28 days; no browser, no dependency): the names
+    // the broker mail planner resolves a fund by when the positions read lacks it, so the imports
+    // wait for it (about 4 minutes when it reads). One that fails or is switched off holds nothing back.
+    const fintualCatalog = unit("fintual-catalog", [], async (y) => {
+      await runAtom(y, A.fintualCatalog, dry ? "dry" : "run");
+    });
+    const brokerImports = unit("broker-imports", [brokerFetch, fintualCatalog, transfers], async (y) => {
       if (dry) {
         await runAtom(y, A.brokerCheck, "dry");
         await runAtom(y, A.fintualPositions, "dry");
@@ -589,12 +595,6 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
     unit("holiday-calendars", [], async (y) => {
       await runAtom(y, A.holidayCalendars, dry ? "dry" : "run");
       await runAtom(y, A.marketSessions, dry ? "dry" : "run");
-    });
-
-    // Fintual's asset catalog (read at most every 28 days; no browser, no dependency): the names
-    // the broker mail planner resolves a fund by when the positions read lacks it.
-    unit("fintual-catalog", [], async (y) => {
-      await runAtom(y, A.fintualCatalog, dry ? "dry" : "run");
     });
 
     // Who issues each US-listed security, from the SEC (read at most every 28 days; no browser, no

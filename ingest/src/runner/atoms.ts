@@ -47,6 +47,7 @@ export type AtomNeed =
   | "mail-staged"
   | "checking-xlsx"
   | "broker-mail"
+  | "fintual-catalog"
   | "fintual-docs"
   | "apple-mail"
   | "cartola-mail"
@@ -308,7 +309,7 @@ export const ATOMS = {
   fintualPositions: defineAtom({ id: "fintual-positions", script: "import:fintual-positions", source: "fintual", resource: "http" }, applyDry(MAILED, "Fintual positions", DAILY)),
   // A deposit mail books checking → broker (a bank debit already on file is left for a person).
   fintualEmails: defineAtom(
-    { id: "fintual-emails", script: "import:fintual-emails", resource: "server", needs: ["broker-mail", "checking-lines"], provides: ["checking-lines", "broker-movements"] },
+    { id: "fintual-emails", script: "import:fintual-emails", resource: "server", needs: ["broker-mail", "fintual-catalog", "checking-lines"], provides: ["checking-lines", "broker-movements"] },
     applyDry(MAILED, "Fintual e-mail movements", DAILY)
   ),
   racionalEmails: defineAtom(
@@ -360,7 +361,7 @@ export const ATOMS = {
   /** The exchanges' sessions, read at most weekly, after the holidays the server holds the NYSE's closed days to (`holidays/sessionsMain.ts`). */
   marketSessions: defineAtom({ id: "market-sessions", script: "fetch:market-sessions", resource: "server" }, runDry(DAILY, "Market sessions")),
   /** Fintual's whole asset catalog, read at most every 28 days: the names a broker mail resolves by when no positions read has them (`fintual/catalogMain.ts`). */
-  fintualCatalog: defineAtom({ id: "fintual-catalog", script: "fetch:fintual-catalog", source: "fintual", resource: "http" }, runDry(DAILY, "Fintual catalog")),
+  fintualCatalog: defineAtom({ id: "fintual-catalog", script: "fetch:fintual-catalog", source: "fintual", resource: "http", provides: ["fintual-catalog"] }, runDry(DAILY, "Fintual catalog")),
   /** Who issues each US-listed security, from the SEC's EDGAR (at most 3 000 records a run, ~7 min). */
   secIssuers: defineAtom({ id: "sec-issuers", script: "fetch:sec-issuers", resource: "http" }, runDry(DAILY, "SEC issuers")),
   /**

@@ -47,6 +47,7 @@ import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import { brokerImportExitCode, brokerMailReviewNotices, brokerMailReviewSubject, reviewBrokerImport } from "./brokerMailReview.js";
 import { brokerNotificationsFromScan, unclassifiedFromScan } from "./brokerEmail.js";
+import { recordMailsWaiting, rowsWaiting } from "./mailsWaiting.js";
 import { readStagedBrokerEmails } from "./stagedScans.js";
 import { logWireBookings } from "../wires/incomingWiresStep.js";
 import { describeTickerHint, lookUpTickerHint } from "./tickerLookup.js";
@@ -76,6 +77,7 @@ async function main(): Promise<number> {
     return 1;
   }
 
+  if (apply) recordMailsWaiting(broker, rowsWaiting(details.planned));
   for (const a of details.accounts_created ?? []) {
     console.log(`  ${apply ? "created" : "would create"} the account «${a.name}» (${a.import_key}): a mail states it and none was on file`);
   }

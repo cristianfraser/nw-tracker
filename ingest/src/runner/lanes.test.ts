@@ -86,7 +86,7 @@ const MAIL_RESULTS: Record<string, StepResult> = {
   "import:metlife-receipts": { staged: 1 },
 };
 // Every command due.
-const MAIL: Omit<MailPollOptions, "lanes"> = { dryRun: false, manual: true, due: new Map(), recordOutcomes: () => {} };
+const MAIL: Omit<MailPollOptions, "lanes"> = { dryRun: false, manual: true, due: new Map(), brokersWithMailsWaiting: () => new Set(), recordOutcomes: () => {} };
 const DAILY_RESULTS: Record<string, StepResult> = {
   "import:racional-emails": { read_brokers: ["racional"] },
   "fetch:afc-cartolas": { staged: 1 },
@@ -303,6 +303,22 @@ describe("the closing steps", () => {
       expect(end("import:utility-bills")).toBeLessThan(start("server-task utility_bills_settle"));
       expect(end("import:cfraser-inbox")).toBeLessThan(start("import:santander-movements"));
     }
+  });
+});
+
+describe("the Fintual catalog and the broker mails", () => {
+  it("a catalog that takes minutes to read is on file before the Fintual mails are imported, in either lane mode", async () => {
+    for (const lanes of [ON, OFF]) {
+      const { events } = await daily(lanes, (key) => (key === "fetch:fintual-catalog" ? 60 : 0));
+      const at = (key: string) => events.find((e) => e.key === key)!;
+      expect(at("fetch:fintual-catalog").end).toBeLessThan(at("import:fintual-emails").start);
+    }
+  });
+
+  it("a catalog that fails holds no import back", async () => {
+    const { x, events } = timedRunner(DAILY_RESULTS, () => 0, ["fetch:fintual-catalog"]);
+    await runSourcesPoll(x, { ...DAILY, lanes: ON });
+    expect(events.map((e) => e.key)).toContain("import:fintual-emails");
   });
 });
 
