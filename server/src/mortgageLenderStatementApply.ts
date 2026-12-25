@@ -56,7 +56,7 @@ import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { prepaymentMissingBefore } from "./loanCapitalPayments.js";
 import { currencySmallestCoin, roundToCurrency } from "./displayUnits.js";
 import { BALANCE_TOLERANCE } from "./loanPrepaymentLedger.js";
-import { balanceIsDerived, stateDerivedBalance } from "./loanPaymentBalanceSource.js";
+import { balanceSourceOf, stateLenderBalance } from "./loanPaymentBalanceSource.js";
 import { storedPairRate } from "./rates.js";
 import { IngestConflict, IngestRefusal } from "./ingestReceiver.js";
 import { commitMortgagePayment } from "./mortgagePaymentCreate.js";
@@ -433,10 +433,12 @@ export function applyLenderStatementToLoan(payload: Payload, loanId: number, cur
     // last-paid fields while its balance already counts the payment (seen 2026-11-11); the latest
     // paid history row is then that cuota. The write's
     // balance-chain check (before − principal at the day's UF ≈ the stated balance) still decides.
-    // A balance the app worked out gives way to the lender's, within what working it out can miss.
+    // A balance the app worked out gives way to the lender's, within what working it out can miss; one a person typed, when it is the same.
     const newest = newestLedgerRowOn(ledger, readYmd);
-    if (newest && balanceIsDerived(loanId, newest) && near(newest.credito_restante_uf, payload.credit.balance_uf, balanceTolerance(BALANCE_CHAIN_TOLERANCE_UF, currencies.loan))) {
-      stateDerivedBalance(loanId, newest, payload.credit.balance_uf);
+    const source = newest ? balanceSourceOf(loanId, newest) : null;
+    const slack = source === "derived" ? BALANCE_CHAIN_TOLERANCE_UF : source === "person" ? UF_TOLERANCE : null;
+    if (newest && slack != null && near(newest.credito_restante_uf, payload.credit.balance_uf, balanceTolerance(slack, currencies.loan))) {
+      stateLenderBalance(loanId, newest, payload.credit.balance_uf);
       ledger = deptoLedgerForLoan(loanId);
     }
     const lastPaid = payload.credit.last_paid_cuota ?? paidRows.at(-1)?.cuota ?? null;

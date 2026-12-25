@@ -594,7 +594,9 @@ paths:
     `parts_difference_reason`, never the rest in the principal.
   - Only the balance after the last paid cuota is stated. Missing cuotas are written when the ledger's balance before
     them, less the lender's principal, arrives at it; otherwise nothing is. A balance the app worked out is marked
-    `loan_payments.balance_derived` (a writer of one calls `markBalanceDerived`), and the lender's replaces it.
+    `loan_payments.balance_derived` (a writer of one calls `markBalanceDerived`), one a person typed
+    `balance_stated_by = 'person'`, and the lender's replaces either. A NULL there with no `balance_derived` is a row older
+    than the mark: treat it as stated.
   - **A reading no loan takes is stored and waits** (`mortgageLenderReadings.ts`), under
     `mortgage-lender-waiting:<lender>:<credit>`: before the loan exists, or while its ledger does not reach the
     lender's first cuota. The first loan the figures fit gets the credit number (`loan_lender_credits`), which names the loan
@@ -618,6 +620,9 @@ paths:
     would be hidden in it, even between two stated balances a month apart. It is a proposal on the stop
     (`LoanFillStopDto.proposal`), and a person's yes is kept in `capital_source`. Only a balance the lender states for the end
     of the prepayment's own day needs no yes. Every reading of a loan with a waiting prepayment goes through the walk.
+  - **A reading the ledger was written from is kept** (`applied_at`), so its cuotas can be taken back and written again when
+    a prepayment before them is corrected, removed or added (`loanLedgerRework.ts`). Every reader of the waiting ones
+    filters on it. Never delete one, and never edit a balance after a prepayment by itself.
   - A cuota and a prepayment of one day come in either order, and only a stated balance tells which: never assume one.
 - **A cuota and the bank line that paid it are tied by one stored link** (`mortgagePaymentCardMatch.ts`, the
   `funded_deposit` flow link the Expenses page splits the dividendo by). Never pair them again at read time: a second

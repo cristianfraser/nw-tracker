@@ -197,8 +197,9 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "513_pension_opening_movements.sql": runPensionOpeningMovements513,
   "515_pension_any_fund.sql": runPensionAnyFund515,
   "520_fintual_goal_roles_from_rows.sql": runFintualGoalRoles520,
-  // `capital_source` joins the update trigger.
+  // `capital_source`, then `balance_stated_by`, join the update trigger.
   "560_loan_capital_proposals.sql": (dbi) => reinstallLoanPaymentUpdateTrigger(dbi, "migration 560"),
+  "561_loan_ledger_rework.sql": (dbi) => reinstallLoanPaymentUpdateTrigger(dbi, "migration 561"),
 };
 
 /**

@@ -7,7 +7,7 @@
  * kept (`mortgage_lender_readings`) until a loan proves to be its credit: nothing a person typed names
  * the lender, so the lender's own figures have to continue the loan's ledger, every paid cuota
  * written or already there and the stated balance equal to the ledger's. Then all the waiting
- * readings are applied, oldest first, or none is; the loan keeps the credit number from there on. The
+ * readings are applied, oldest first, or none is (an applied one is kept, marked); the loan keeps the credit number from there on. The
  * amount lent names it too, when one loan alone opened with it and one waiting credit alone states it.
  * They are tried again when a reading arrives, when a property is created, when a cuota is logged by
  * hand and when a prepayment is confirmed, typed or taken back, and until then a condition says what
@@ -24,14 +24,16 @@ import type { LoanFillStopDto } from "nw-tracker-contracts/dto";
 import { daysBetweenIso } from "nw-tracker-contracts/formats/dates";
 import { lenderMerchantPatternsOfLoan, propertyLoanPairsWithLoan } from "./accountRoles.js";
 import { db } from "./db.js";
+import { isDeptoPrepagoCuota } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { requestExpenseLinkSync, withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
 import { IngestConflict, IngestRefusal, rolledBack } from "./ingestReceiver.js";
 import { InputError } from "./inputError.js";
 import { recordLenderFields } from "./loanFieldStatements.js";
-import { LoanFillRefused, loanFillStopText, planLoanFill, writeLoanFill } from "./loanFillForward.js";
+import { LoanFillRefused, loanFillStopText, planLoanFill, takeLendersBalances, writeLoanFill } from "./loanFillForward.js";
 import { loanAccountIdForLenderOptional, loanHasLenderCredit, loanOfLenderCredit, recordLoanLenderCredit } from "./loanLenderCredits.js";
+import { balanceSourceOf } from "./loanPaymentBalanceSource.js";
 import { waitingPrepayments } from "./loanCapitalPayments.js";
 import { LONGEST_CUOTA_GAP } from "./loanPrepaymentLedger.js";
 import { statedPrepayments } from "./loanStatedPrepayments.js";
@@ -149,14 +151,14 @@ function loanOfAmountLent(lender: string, creditNumber: string, readings: readon
 const lentBy = (readings: readonly WaitingLenderReading[]): number | null => readings.flatMap((r) => r.payload.credit.original_debt_uf ?? []).at(-1) ?? null;
 
 type CreditKey = { lender: string; credit_number: string };
-const waitingCreditKeys = (): CreditKey[] => db.prepare(`SELECT DISTINCT lender, credit_number FROM mortgage_lender_readings ORDER BY lender, credit_number`).all() as CreditKey[];
+const waitingCreditKeys = (): CreditKey[] => db.prepare(`SELECT DISTINCT lender, credit_number FROM mortgage_lender_readings WHERE applied_at IS NULL ORDER BY lender, credit_number`).all() as CreditKey[];
 
 function takeReadings({ lender, credit_number }: CreditKey): void {
-  db.prepare(`DELETE FROM mortgage_lender_readings WHERE lender = ? AND credit_number = ?`).run(lender, credit_number);
+  db.prepare(`UPDATE mortgage_lender_readings SET applied_at = datetime('now') WHERE lender = ? AND credit_number = ? AND applied_at IS NULL`).run(lender, credit_number);
 }
 
 function sayWhy({ lender, credit_number }: CreditKey, reason: string): Attempt {
-  db.prepare(`UPDATE mortgage_lender_readings SET waiting_reason = ? WHERE lender = ? AND credit_number = ? AND waiting_reason <> ?`).run(reason, lender, credit_number, reason);
+  db.prepare(`UPDATE mortgage_lender_readings SET waiting_reason = ? WHERE lender = ? AND credit_number = ? AND applied_at IS NULL AND waiting_reason <> ?`).run(reason, lender, credit_number, reason);
   return { reason };
 }
 
@@ -173,6 +175,7 @@ function settleKnownLoan(loanId: number, credit: CreditKey): Attempt {
   const filled = inSavepoint(() => {
     const plan = planLoanFill(loanId, readings);
     writeLoanFill(loanId, plan);
+    if (!plan.stop) takeLendersBalances(loanId, readings);
     return plan;
   });
   if ("reason" in filled) return sayWhy(credit, filled.reason);
@@ -255,6 +258,12 @@ export function applyWaitingLenderReadings(): void {
   );
 }
 
+/** The credits of which a reading on file, waiting or applied, is this loan's. */
+export function creditKeysOfLoan(loanId: number): CreditKey[] {
+  const all = db.prepare(`SELECT DISTINCT lender, credit_number FROM mortgage_lender_readings ORDER BY lender, credit_number`).all() as CreditKey[];
+  return all.filter((c) => loanOfLenderCredit(c.lender, c.credit_number) === loanId);
+}
+
 /** Whether readings of this loan's lender wait for its ledger. */
 export function loanWaitsForItsReadings(loanId: number): boolean {
   return waitingCreditKeys().some((c) => loanOfLenderCredit(c.lender, c.credit_number) === loanId);
@@ -268,25 +277,53 @@ export function loanFillStop(loanId: number): LoanFillStopDto | null {
   return readings.length === 0 ? null : planLoanFill(loanId, readings).stop;
 }
 
+/** The ledger's balances and whose they are, to tell whether a reading changed any. */
+const ledgerFigures = (loanId: number): string =>
+  JSON.stringify(db.prepare(`SELECT movement_id, balance_after_minor, balance_derived, balance_stated_by FROM loan_payments WHERE loan_account_id = ? ORDER BY movement_id`).all(loanId));
+
+/** Whether a prepayment a person typed or confirmed came after the last balance the lender stated. */
+function typedSinceLendersBalance(loanId: number): boolean {
+  for (const row of [...deptoLedgerForLoan(loanId)].reverse()) {
+    const source = balanceSourceOf(loanId, row);
+    if (source !== "derived" && source !== "person") return false;
+    if (isDeptoPrepagoCuota(row.cuota)) return true;
+  }
+  return false;
+}
+
+/** Stores a reading as one that waits. */
+function keepReading(kind: ReadingKind, payload: MortgageLenderStatementPayload | MortgageLoanFactsPayload): void {
+  db.prepare(
+    `INSERT INTO mortgage_lender_readings (lender, credit_number, read_at, kind, payload_json, waiting_reason) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (lender, credit_number, read_at) DO UPDATE SET payload_json = excluded.payload_json, kind = excluded.kind, applied_at = NULL`
+  ).run(payload.lender, payload.credit_number, payload.read_at, kind, JSON.stringify(payload), NO_LOAN_ON_FILE);
+}
+
 function applyReading(kind: ReadingKind, payload: MortgageLenderStatementPayload | MortgageLoanFactsPayload, reading: LenderReading): MortgageLenderStatementApplyDetails {
-  const { lender, credit_number, read_at } = reading.payload;
+  const { lender, credit_number } = reading.payload;
   const credit = { lender, credit_number };
   return db.transaction((): MortgageLenderStatementApplyDetails => {
     const loanId = loanOfLenderCredit(lender, credit_number);
     let direct: MortgageLenderStatementApplyDetails | null = null;
     // A prepayment that waits is placed by the walk, which asks a person where no document proves its capital.
-    const pending = loanId != null && (waitingPrepayments(loanId).length > 0 || statedPrepayments(loanId).length > 0);
+    // One typed since the lender's last balance may be wrong: the walk keeps the reading that says so.
+    const pending = loanId != null && (waitingPrepayments(loanId).length > 0 || statedPrepayments(loanId).length > 0 || typedSinceLendersBalance(loanId));
     if (loanId != null && !pending && waitingLenderReadings(lender, credit_number).length === 0) {
       // What it states against the ledger is a conflict, as it always was: nothing waits to explain it.
+      const before = ledgerFigures(loanId);
       direct = applyLenderStatementToLoan(reading.payload, loanId, reading.currencies);
       recordFields(loanId, lender, [reading]);
       const listed = reading.facts.prepayments ?? [];
-      if (!direct.paid.some((p) => p.outcome === "waiting") && listed.length === 0) return direct;
+      if (!direct.paid.some((p) => p.outcome === "waiting") && listed.length === 0) {
+        // Kept when the ledger took something from it, so that can be taken back (`loanLedgerRework.ts`).
+        if (ledgerFigures(loanId) !== before) {
+          keepReading(kind, payload);
+          takeReadings(credit);
+        }
+        return direct;
+      }
     }
-    db.prepare(
-      `INSERT INTO mortgage_lender_readings (lender, credit_number, read_at, kind, payload_json, waiting_reason) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT (lender, credit_number, read_at) DO UPDATE SET payload_json = excluded.payload_json, kind = excluded.kind`
-    ).run(lender, credit_number, read_at, kind, JSON.stringify(payload), NO_LOAN_ON_FILE);
+    keepReading(kind, payload);
     const settled = settleCredit(credit);
     requestExpenseLinkSync();
     if ("details" in settled) return settled.details;

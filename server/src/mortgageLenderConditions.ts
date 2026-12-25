@@ -39,7 +39,7 @@ export const NO_LOAN_ON_FILE =
 type WaitingCredit = { lender: string; credit_number: string; reason: string };
 
 const readingReasons = (): WaitingCredit[] =>
-  db.prepare(`SELECT lender, credit_number, waiting_reason AS reason FROM mortgage_lender_readings ORDER BY julianday(read_at), id`).all() as WaitingCredit[];
+  db.prepare(`SELECT lender, credit_number, waiting_reason AS reason FROM mortgage_lender_readings WHERE applied_at IS NULL ORDER BY julianday(read_at), id`).all() as WaitingCredit[];
 
 /** The credits whose documents wait for a loan, by condition key, each with why. */
 function waitingCredits(todayYmd: string): Map<string, WaitingCredit> {

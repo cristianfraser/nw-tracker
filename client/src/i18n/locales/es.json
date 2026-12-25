@@ -2077,6 +2077,11 @@
         "typedTitle": "Prepagos que agregaste, a la espera de las cuotas anteriores",
         "typedRow": "{{date}}: {{amount}}",
         "typedBalance": "saldo posterior {{amount}}",
+        "recordedTitle": "Prepagos que agregaste",
+        "bankLinked": "vinculado a un movimiento bancario: quita ese vínculo abajo para corregirlo",
+        "correct": "Corregir",
+        "cancel": "Cancelar",
+        "correctNote": "Las cuotas posteriores siguen la corrección, o vuelven a quedar a la espera si los saldos de la institución no la explican.",
         "remove": "Quitar",
         "loadFailed": "No se pudieron cargar los datos del crédito: {{error}}"
       },

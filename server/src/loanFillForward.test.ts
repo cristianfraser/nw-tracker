@@ -16,11 +16,12 @@ import { db } from "./db.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
 import { receiveIngest } from "./ingestHandlers.js";
-import { addLoanPrepayment, answerCapitalProposal, answerLoanCapitalSuggestion, dropLoanPrepayment, loanCapitalPayments, settleLoanPrepayment } from "./loanCapitalPaymentsPayload.js";
+import { addLoanPrepayment, answerCapitalProposal, answerLoanCapitalSuggestion, changeRecordedPrepayment, changeWaitingPrepayment, loanCapitalPayments, settleLoanPrepayment, unlinkLoanCapitalDebit } from "./loanCapitalPaymentsPayload.js";
 import { bankLines } from "./loanCuotaLinksPayload.js";
 import { buildMortgageCompleteness, setLoanFields } from "./mortgageCompleteness.js";
 import { mortgageFillStoppedConditionKey } from "./mortgageLenderConditions.js";
 import { applyWaitingLenderReadings, mortgageHistoryOnFile } from "./mortgageLenderReadings.js";
+import { commitMortgagePayment } from "./mortgagePaymentCreate.js";
 import { createPropertyByHand } from "./realEstateSetup.js";
 import { forgetRolledBackSavepoint } from "./savepointRollback.js";
 
@@ -118,7 +119,7 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
     syncExpenseLinksNow();
     return openAppMessageKeys("mortgage-fill-stopped:").includes(mortgageFillStoppedConditionKey(loan));
   };
-  const waiting = () => (db.prepare(`SELECT COUNT(*) AS n FROM mortgage_lender_readings`).get() as { n: number }).n;
+  const waiting = () => (db.prepare(`SELECT COUNT(*) AS n FROM mortgage_lender_readings WHERE applied_at IS NULL`).get() as { n: number }).n;
 
   /** Six cuotas and a prepayment of 100 UF of capital between the third and the fourth. */
   const ONE = LENT - 60 - 100;
@@ -177,6 +178,191 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
     // Added before the yes: the figure proposed is then the right one.
     addLoanPrepayment(loan, { paid_on: "1995-05-15", amount_pay: 7 * UF, split: { capital_pay: 7 * UF, interest_pay: 0, charge_pay: 0 } });
     expect(proposal()?.capital.value).toBe(93);
+  });
+
+  /** A prepayment as typed: `capital` of the UF paid went to the debt. */
+  const typed = (day: string, paid: number, capital: number | null = null, balance: number | null = null) => ({
+    paid_on: day, amount_pay: paid * UF, balance_after_loan: balance,
+    split: capital == null ? null : { capital_pay: capital * UF, interest_pay: (paid - capital) * UF, charge_pay: 0 },
+  });
+  const recorded = () => buildMortgageCompleteness().entries[0]?.recorded_prepayments ?? [];
+  const recordedId = (day: string) => recorded().find((p) => p.paid_on === day)?.movement_id ?? 0;
+  const whose = (loan: number) =>
+    (db.prepare(`SELECT p.cuota, p.balance_derived AS d, p.balance_stated_by AS by FROM loan_payments p JOIN movements m ON m.id = p.movement_id WHERE p.loan_account_id = ? AND p.leg = 'loan' ORDER BY m.occurred_on, m.id`).all(loan) as
+      { cuota: string; d: number; by: string | null }[]).map((r) => [r.cuota, r.d === 1 ? "derived" : r.by]);
+
+  it("opens the figure again when the forgotten prepayment is added after the yes", () => {
+    const loan = property();
+    send(portal(6, ONE));
+    confirm(loan, "1995-03-15", 101 * UF);
+    figure(loan);
+    expect(ledger(loan)).toEqual(FILLED);
+    db.prepare(`UPDATE loan_payments SET min_payment_minor = 70000 WHERE loan_account_id = ? AND cuota = '2'`).run(loan);
+    addLoanPrepayment(loan, typed("1995-05-15", 7, 7));
+    clearAggregationCache();
+    // The confirmed 100 no longer fits: nothing after the cuotas before it stays, and the stop says so.
+    expect(ledger(loan)).toEqual(FILLED.slice(0, 4));
+    expect(stop()).toMatchObject({ kind: "capital", proposal: { capital: { value: 93 }, confirmed_before: { value: 100 } } });
+    expect(stopped(loan)).toBe(true);
+    figure(loan);
+    expect(ledger(loan).map((r) => r[1])).toEqual([2000, 1990, 1980, 1970, 1877, 1867, 1857, 1850, 1840]);
+    expect(waiting()).toBe(0);
+    expect(stopped(loan)).toBe(false);
+    // Taken back and filled again, it is the ledger of the right order.
+    changeRecordedPrepayment(loan, recordedId("1995-05-15"), null);
+    clearAggregationCache();
+    expect(proposal()).toMatchObject({ capital: { value: 100 }, confirmed_before: { value: 93 } });
+    figure(loan);
+    expect(ledger(loan)).toEqual(FILLED);
+  });
+
+  it("asks for a balance when the forgotten one is a second bank debit", () => {
+    const loan = property();
+    send(portal(6, ONE));
+    confirm(loan, "1995-03-15", 101 * UF);
+    figure(loan);
+    confirm(loan, "1995-05-15", 7 * UF);
+    expect(ledger(loan)).toEqual(FILLED.slice(0, 4));
+    expect(stop()).toMatchObject({ kind: "prepayment", payment_on: "1995-03-15" });
+  });
+
+  it("corrects a typed prepayment, whatever came first, and what it left behind follows", () => {
+    const orders = [
+      (loan: number) => { send({ ...portal(3, LENT - 30), read_at: "1995-03-12T10:00:00-03:00" }); addLoanPrepayment(loan, typed("1995-03-15", 101, 96)); send(portal(6, ONE)); },
+      (loan: number) => { send(portal(6, ONE)); addLoanPrepayment(loan, typed("1995-03-15", 101, 96)); },
+    ];
+    for (const run of orders) {
+      db.exec("SAVEPOINT vitest_order");
+      const loan = property();
+      run(loan);
+      expect(stop()).toMatchObject({ kind: "unexplained", amount: 4 });
+      const [w] = buildMortgageCompleteness().entries[0]?.typed_prepayments ?? [];
+      // One that waits, or one the ledger took: the same words from the person.
+      if (w) changeWaitingPrepayment(loan, w.id, typed("1995-03-15", 101, 100));
+      else changeRecordedPrepayment(loan, recordedId("1995-03-15"), typed("1995-03-15", 101, 100));
+      clearAggregationCache();
+      expect(ledger(loan)).toEqual(FILLED);
+      expect(stop()).toBeNull();
+
+      // Written: the split corrected moves no balance; a capital the lender's balance refuses is said, and corrected again.
+      changeRecordedPrepayment(loan, recordedId("1995-03-15"), typed("1995-03-15", 102, 100));
+      expect(ledger(loan)).toEqual(FILLED);
+      expect(waiting()).toBe(0);
+      changeRecordedPrepayment(loan, recordedId("1995-03-15"), typed("1995-03-15", 101, 95));
+      clearAggregationCache();
+      expect(ledger(loan)).toEqual(FILLED.slice(0, 4));
+      expect(stop()).toMatchObject({ kind: "unexplained", amount: 5 });
+      const [again] = buildMortgageCompleteness().entries[0]?.typed_prepayments ?? [];
+      changeWaitingPrepayment(loan, again?.id ?? 0, typed("1995-03-15", 101, 100));
+      expect(ledger(loan)).toEqual(FILLED);
+      // Another day: it moves between the cuotas.
+      changeRecordedPrepayment(loan, recordedId("1995-03-15"), typed("1995-04-15", 101, 100));
+      clearAggregationCache();
+      expect(ledger(loan)).toEqual([["pie", 2000], ["1", 1990], ["2", 1980], ["3", 1970], ["4", 1960], ["prepago 1", 1860], ["5", 1850], ["6", 1840]]);
+      db.exec("ROLLBACK TO vitest_order");
+      db.exec("RELEASE vitest_order");
+      forgetRolledBackSavepoint();
+      clearAggregationCache();
+    }
+  });
+
+  it("removes a typed prepayment: the cuotas after it wait again, and none is lost", () => {
+    const loan = property();
+    addLoanPrepayment(loan, typed("1995-01-15", 101, 100));
+    changeRecordedPrepayment(loan, recordedId("1995-01-15"), null);
+    expect(ledger(loan)).toEqual([["pie", 2000]]);
+    send(portal(6, ONE));
+    addLoanPrepayment(loan, typed("1995-03-15", 101, 100));
+    expect(ledger(loan)).toEqual(FILLED);
+    expect(() => addLoanPrepayment(loan, typed("1995-03-15", 101, 100))).toThrow("on file for 1995-03-15 already");
+    changeRecordedPrepayment(loan, recordedId("1995-03-15"), null);
+    clearAggregationCache();
+    expect(ledger(loan)).toEqual(FILLED.slice(0, 4));
+    expect(waiting()).toBe(1);
+    expect(stop()).toMatchObject({ kind: "unexplained", amount: 100 });
+    expect(stopped(loan)).toBe(true);
+  });
+
+  it("moves the balances worked out after it when the cuotas were logged by hand, and stops at a stated one", () => {
+    const loan = property();
+    const log = (n: number, balance: number | null = null) =>
+      commitMortgagePayment(loan, {
+        occurred_on: paidOn(n), pago_clp: 10 * UF + 344_000, interes_clp: 300_000, incendio_clp: 40_000, desgravamen_clp: 4_000, cuota: String(n),
+        min_uf: 18.6, max_uf: null, amortizacion_ext_clp: null, credito_restante_uf: balance,
+      });
+    log(1);
+    addLoanPrepayment(loan, typed("1995-01-15", 101, 100));
+    log(2);
+    log(3);
+    changeRecordedPrepayment(loan, recordedId("1995-01-15"), typed("1995-02-15", 101, 98));
+    expect(ledger(loan)).toEqual([["pie", 2000], ["1", 1990], ["2", 1980], ["prepago 1", 1882], ["3", 1872]]);
+    // One forgotten between them; then all of it is held by a balance the person states.
+    addLoanPrepayment(loan, typed("1995-01-15", 20, 20));
+    expect(ledger(loan).map((r) => r[1])).toEqual([2000, 1990, 1970, 1960, 1862, 1852]);
+    expect(() => addLoanPrepayment(loan, typed("1995-02-05", 20))).toThrow("nothing says what the prepayment of 1995-02-05 took off");
+    forgetRolledBackSavepoint();
+    log(4, 1842);
+    expect(whose(loan).at(-1)).toEqual(["4", "person"]);
+    expect(() => changeRecordedPrepayment(loan, recordedId("1995-01-15"), null)).toThrow("was stated, not worked out");
+    forgetRolledBackSavepoint();
+    clearAggregationCache();
+    expect(ledger(loan).at(-1)).toEqual(["4", 1842]);
+  });
+
+  it("keeps what a person put on a cuota written again, and refuses to lose it", () => {
+    const loan = property();
+    send(portal(6, ONE));
+    addLoanPrepayment(loan, typed("1995-03-15", 101, 100));
+    db.prepare(`UPDATE loan_payments SET min_payment_minor = 70000 WHERE loan_account_id = ? AND cuota = '5'`).run(loan);
+    const before = ledger(loan);
+    expect(() => {
+      db.transaction(() => changeRecordedPrepayment(loan, recordedId("1995-03-15"), null))();
+    }).toThrow("what you entered on cuota 5");
+    forgetRolledBackSavepoint();
+    clearAggregationCache();
+    expect(ledger(loan)).toEqual(before);
+    expect(waiting()).toBe(0);
+  });
+
+  it("refuses to change a prepayment a person linked to a bank movement, and says to unlink it", () => {
+    const loan = property();
+    send(portal(6, ONE));
+    addLoanPrepayment(loan, typed("1995-03-15", 101, 100));
+    const deposit = db.prepare(`SELECT flow_id FROM movements WHERE id = ?`).get(recordedId("1995-03-15")) as { flow_id: number };
+    const account = db.prepare(`SELECT id FROM accounts LIMIT 1`).get() as { id: number };
+    const flow = db.prepare(`SELECT flow_id FROM movements WHERE flow_id IS NOT NULL AND flow_id <> ? LIMIT 1`).get(deposit.flow_id) as { flow_id: number };
+    db.prepare(
+      `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, depto_cuota, depto_occurred_on, link_source)
+       VALUES (?, 'deposit', -1, 'funded_deposit', ?, ?, ?, ?, 'prepago 1', '1995-03-15', 'manual')`
+    ).run(flow.flow_id, deposit.flow_id, account.id, 101 * UF, 101 * UF);
+    expect(recorded()).toMatchObject([{ bank_linked: true }]);
+    expect(() => changeRecordedPrepayment(loan, recordedId("1995-03-15"), null)).toThrow("remove that link first");
+  });
+
+  it("takes a confirmed debit back from the middle of the ledger", () => {
+    const loan = property();
+    send(portal(6, ONE));
+    confirm(loan, "1995-03-15", 101 * UF);
+    figure(loan);
+    const [link] = loanCapitalPayments(loan, bankLines()).linked;
+    unlinkLoanCapitalDebit(loan, link?.debits[0]?.purchase_key ?? "");
+    clearAggregationCache();
+    expect(ledger(loan)).toEqual(FILLED.slice(0, 4));
+    expect(stop()).toMatchObject({ kind: "unexplained", amount: 100 });
+  });
+
+  it("marks a typed balance as a person's until the lender states the same, and says when it states another", () => {
+    const loan = property();
+    send(portal(3, LENT - 30));
+    addLoanPrepayment(loan, typed("1995-03-15", 101, null, 1870));
+    expect(whose(loan).slice(-2)).toEqual([["3", "lender"], ["prepago 1", "person"]]);
+    send({ ...portal(3, 1870), read_at: "1995-03-20T20:00:00-03:00" });
+    expect(whose(loan).at(-1)).toEqual(["prepago 1", "lender"]);
+    // Another figure is the person's again, and the lender's last reading is on file as differing from it.
+    changeRecordedPrepayment(loan, recordedId("1995-03-15"), typed("1995-03-15", 101, null, 1872));
+    clearAggregationCache();
+    expect([ledger(loan).at(-1), whose(loan).at(-1)]).toEqual([["prepago 1", 1872], ["prepago 1", "person"]]);
+    expect(db.prepare(`SELECT status, diff, streak FROM mortgage_lender_balance_reads WHERE loan_account_id = ? ORDER BY id DESC LIMIT 1`).get(loan)).toEqual({ status: "mismatch", diff: 2, streak: 1 });
   });
 
   it("writes a prepayment by itself when the lender states what was owed at the end of its day", () => {
@@ -311,7 +497,7 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
     expect(ledger(loan)).toHaveLength(1);
     const [typed] = buildMortgageCompleteness().entries[0]?.typed_prepayments ?? [];
     expect(typed?.amount).toEqual({ value: 60 * UF, currency: "clp" });
-    dropLoanPrepayment(loan, typed?.id ?? 0);
+    changeWaitingPrepayment(loan, typed?.id ?? 0, null);
     addLoanPrepayment(loan, { paid_on: "1995-03-15", amount_pay: 101 * UF, balance_after_loan: 1870 });
     expect(ledger(loan)).toEqual(FILLED);
     expect(buildMortgageCompleteness().entries[0]?.typed_prepayments).toEqual([]);

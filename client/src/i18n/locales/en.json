@@ -2077,6 +2077,11 @@
         "typedTitle": "Prepayments you added, waiting for the payments before them",
         "typedRow": "{{date}}: {{amount}}",
         "typedBalance": "balance after it {{amount}}",
+        "recordedTitle": "Prepayments you added",
+        "bankLinked": "linked to a bank movement: remove that link below to correct it",
+        "correct": "Correct",
+        "cancel": "Cancel",
+        "correctNote": "The payments after it follow the correction, or wait again if the lender's balances do not explain it.",
         "remove": "Remove",
         "loadFailed": "Could not load the loan's data: {{error}}"
       },

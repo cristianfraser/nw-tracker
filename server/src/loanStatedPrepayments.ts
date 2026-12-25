@@ -6,6 +6,7 @@
  */
 import { db } from "./db.js";
 import { fromMinorIn, toMinorIn } from "./displayUnits.js";
+import type { BalanceStater } from "./loanPaymentBalanceSource.js";
 
 /** Who said what a prepayment took off the debt: a yes to the app's own figure, or a figure of the person's. */
 export type CapitalSource = "confirmed" | "typed";
@@ -21,6 +22,8 @@ export type StatedPrepayment = {
   split: { capital: number; interest: number; charge: number } | null;
   loanCurrency: string;
   balanceAfter: number | null;
+  /** Whose that balance is: a prepayment taken back from the ledger keeps the lender's word on it. Null with no balance. */
+  balanceBy: BalanceStater | null;
   /** What it took off the debt, in the loan's currency, when a person said it. */
   capital: PersonsCapital | null;
 };
@@ -28,14 +31,14 @@ export type StatedPrepayment = {
 type Row = {
   id: number; flow_id: number | null; paid_on: string; payment_currency: string; amount_minor: number; capital_minor: number | null;
   interest_minor: number | null; charge_minor: number | null; loan_currency: string; balance_after_minor: number | null;
-  capital_loan_minor: number | null; capital_source: CapitalSource | null;
+  capital_loan_minor: number | null; capital_source: CapitalSource | null; balance_stated_by: BalanceStater | null;
 };
 
 export function statedPrepayments(loanAccountId: number): StatedPrepayment[] {
   const rows = db
     .prepare(
       `SELECT id, flow_id, paid_on, payment_currency, amount_minor, capital_minor, interest_minor, charge_minor, loan_currency, balance_after_minor,
-              capital_loan_minor, capital_source
+              capital_loan_minor, capital_source, balance_stated_by
        FROM loan_stated_prepayments WHERE loan_account_id = ? ORDER BY paid_on, id`
     )
     .all(loanAccountId) as Row[];
@@ -47,7 +50,7 @@ export function statedPrepayments(loanAccountId: number): StatedPrepayment[] {
         r.capital_minor == null || r.interest_minor == null || r.charge_minor == null
           ? null
           : { capital: pay(r.capital_minor), interest: pay(r.interest_minor), charge: pay(r.charge_minor) },
-      balanceAfter: r.balance_after_minor == null ? null : fromMinorIn(r.balance_after_minor, r.loan_currency),
+      balanceAfter: r.balance_after_minor == null ? null : fromMinorIn(r.balance_after_minor, r.loan_currency), balanceBy: r.balance_stated_by,
       capital: r.capital_loan_minor == null || r.capital_source == null ? null : { loan: fromMinorIn(r.capital_loan_minor, r.loan_currency), source: r.capital_source },
     };
   });
@@ -58,15 +61,15 @@ export function keepStatedPrepayment(loanAccountId: number, p: Omit<StatedPrepay
   const pay = (v: number | undefined) => (v == null ? null : toMinorIn(v, p.paymentCurrency));
   db.prepare(
     `INSERT INTO loan_stated_prepayments (loan_account_id, flow_id, paid_on, payment_currency, amount_minor, capital_minor, interest_minor, charge_minor, loan_currency, balance_after_minor,
-       capital_loan_minor, capital_source)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       capital_loan_minor, capital_source, balance_stated_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (flow_id) DO UPDATE SET amount_minor = excluded.amount_minor, capital_minor = excluded.capital_minor, interest_minor = excluded.interest_minor,
        charge_minor = excluded.charge_minor, balance_after_minor = excluded.balance_after_minor,
-       capital_loan_minor = excluded.capital_loan_minor, capital_source = excluded.capital_source`
+       capital_loan_minor = excluded.capital_loan_minor, capital_source = excluded.capital_source, balance_stated_by = excluded.balance_stated_by`
   ).run(
     loanAccountId, p.flowId, p.paidOn, p.paymentCurrency, toMinorIn(p.amount, p.paymentCurrency), pay(p.split?.capital), pay(p.split?.interest), pay(p.split?.charge),
     p.loanCurrency, p.balanceAfter == null ? null : toMinorIn(p.balanceAfter, p.loanCurrency),
-    p.capital == null ? null : toMinorIn(p.capital.loan, p.loanCurrency), p.capital?.source ?? null
+    p.capital == null ? null : toMinorIn(p.capital.loan, p.loanCurrency), p.capital?.source ?? null, p.balanceBy
   );
 }
 

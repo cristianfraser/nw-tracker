@@ -39,6 +39,7 @@ import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { exactSimulationFee, feeAbove, knownFeeOf, prepaymentSimulation, waitingPrepayments, type CapitalDebit } from "./loanCapitalPayments.js";
 import { loanFieldValue } from "./loanFieldStatements.js";
+import { balanceSourceOf, stateLenderBalance, type BalanceStater } from "./loanPaymentBalanceSource.js";
 import { BALANCE_TOLERANCE, LEAST_CAPITAL_SHARE, LONGEST_CUOTA_GAP, writePrepaymentRow, type StatedSplit } from "./loanPrepaymentLedger.js";
 import { dropStatedPrepayment, statedPrepayments, type CapitalSource, type StatedPrepayment } from "./loanStatedPrepayments.js";
 import {
@@ -75,6 +76,7 @@ type Prepayment = {
   /** The app's figure a person said yes to: it stands only while the balances still give it. */
   confirmed: number | null;
   balanceAfter: number | null;
+  balanceBy: BalanceStater | null;
   split: StatedSplit | null;
   debit: CapitalDebit | null;
   simulationId: number | null;
@@ -83,7 +85,8 @@ type Prepayment = {
 };
 type Cuota = { type: "cuota"; day: string; row: HistoryRow; reading: LenderReading; capital: number; balanceAfter: number | null };
 type FillEvent = Cuota | Prepayment;
-type Step = { event: FillEvent; before: number; after: number; derived: boolean };
+/** `by`: who stated the balance after; null, the app worked it out. */
+type Step = { event: FillEvent; before: number; after: number; by: BalanceStater | null };
 
 export type LoanFillPlan = {
   steps: Step[];
@@ -104,21 +107,21 @@ function rateOf(currencies: LenderCurrencies, day: string): number {
 /** The figures given for a prepayment, by a person or a lender's document. */
 type Figures = {
   day: string; amount: number; capital: number | null; capitalLoan: number | null; capitalSource: CapitalSource | null; confirmed: number | null;
-  balanceAfter: number | null; split: StatedSplit | null;
+  balanceAfter: number | null; balanceBy: BalanceStater | null; split: StatedSplit | null;
 };
 
 function figuresOfPerson(s: StatedPrepayment): Figures {
   const typed = s.split == null && s.capital?.source === "typed" ? s.capital.loan : null;
   return {
     day: s.paidOn, amount: s.amount, capital: s.split?.capital ?? null, capitalLoan: typed, capitalSource: typed == null ? null : "typed",
-    confirmed: s.capital?.source === "confirmed" ? s.capital.loan : null, balanceAfter: s.balanceAfter, split: s.split,
+    confirmed: s.capital?.source === "confirmed" ? s.capital.loan : null, balanceAfter: s.balanceAfter, balanceBy: s.balanceBy, split: s.split,
   };
 }
 function figuresOfLender(p: NonNullable<MortgageFacts["prepayments"]>[number]): Figures {
   if (p.paid_on === undefined || p.amount === undefined) throw new Error("a lender's prepayment without its day or amount");
   const { capital, interest, charge } = p;
   return {
-    day: p.paid_on, amount: p.amount, capital: capital ?? null, capitalLoan: p.capital_loan ?? null, capitalSource: null, confirmed: null, balanceAfter: p.balance_after ?? null,
+    day: p.paid_on, amount: p.amount, capital: capital ?? null, capitalLoan: p.capital_loan ?? null, capitalSource: null, confirmed: null, balanceAfter: p.balance_after ?? null, balanceBy: p.balance_after === undefined ? null : "lender",
     split: capital !== undefined && interest !== undefined ? { capital, interest, charge: charge ?? 0 } : null,
   };
 }
@@ -156,28 +159,28 @@ function pendingPrepayments(loanId: number, ledger: readonly DeptoMortgageSheetR
     if (own) {
       taken.add(own);
       const { figures: f } = own;
-      return { ...base, amount: f.amount, fee: debit.amount - f.amount, capital: capitalOf(f), balanceAfter: f.balanceAfter, split: f.split, statedId: own.statedId };
+      return { ...base, amount: f.amount, fee: debit.amount - f.amount, capital: capitalOf(f), balanceAfter: f.balanceAfter, balanceBy: f.balanceBy, split: f.split, statedId: own.statedId };
     }
     const simulation = simulationId == null ? null : prepaymentSimulation(simulationId);
     const fee = simulation ? exactSimulationFee(debit, simulation) : null;
     if (simulation && fee != null) {
       const split = { capital: simulation.capital, interest: simulation.interest, charge: simulation.commission };
-      return { ...base, amount: debit.amount - fee, fee, capital: simulation.capital_loan, balanceAfter: null, split, statedId: null };
+      return { ...base, amount: debit.amount - fee, fee, capital: simulation.capital_loan, balanceAfter: null, balanceBy: null, split, statedId: null };
     }
     const known = knownFeeOf(debit);
-    return { ...base, amount: debit.amount - known, fee: known, capital: null, balanceAfter: null, split: null, statedId: null };
+    return { ...base, amount: debit.amount - known, fee: known, capital: null, balanceAfter: null, balanceBy: null, split: null, statedId: null };
   });
   const loose = given
     .filter((g) => !taken.has(g) && g.flowId == null)
     .map(({ figures: f, statedId, origin }): Prepayment => ({
       type: "prepayment", id: statedId == null ? `listed:${f.day}:${f.amount}` : `stated:${statedId}`, day: f.day, amount: f.amount, fee: 0,
-      capital: capitalOf(f), capitalSource: f.capitalSource, confirmed: f.confirmed, balanceAfter: f.balanceAfter, split: f.split, debit: null, simulationId: null, statedId, origin,
+      capital: capitalOf(f), capitalSource: f.capitalSource, confirmed: f.confirmed, balanceAfter: f.balanceAfter, balanceBy: f.balanceBy, split: f.split, debit: null, simulationId: null, statedId, origin,
     }));
   return [...confirmed, ...loose];
 }
 
 /** Two statements of one prepayment. */
-const samePayment = (a: Pick<Figures, "day" | "amount">, b: Pick<Figures, "day" | "amount">): boolean =>
+export const samePayment = (a: Pick<Figures, "day" | "amount">, b: Pick<Figures, "day" | "amount">): boolean =>
   a.day === b.day && Math.abs(a.amount - b.amount) <= SAME_PAYMENT_SHARE * b.amount;
 
 /** A prepayment a person typed and its lender lists. */
@@ -186,7 +189,7 @@ function withLendersWord(person: Figures, lender: Figures): Figures {
   return {
     ...lender,
     ...(says ? {} : { capital: person.capital, capitalLoan: person.capitalLoan, capitalSource: person.capitalSource, confirmed: person.confirmed, split: person.split }),
-    balanceAfter: lender.balanceAfter ?? person.balanceAfter,
+    ...(lender.balanceAfter == null ? { balanceAfter: person.balanceAfter, balanceBy: person.balanceBy } : {}),
   };
 }
 
@@ -201,6 +204,7 @@ type Segment = {
   events: readonly FillEvent[];
   start: number;
   end: number;
+  endBy: BalanceStater;
   /** The day `end` was owed. */
   endOn: string;
   from: string;
@@ -252,7 +256,7 @@ function walk(s: Segment, currencies: LenderCurrencies): Verdict {
   const written = before.map((event): Step => {
     const from = balance;
     balance = round(from - (event.capital ?? 0));
-    return { event, before: from, after: balance, derived: true };
+    return { event, before: from, after: balance, by: null };
   });
   return { ...stop("prepayment", { payment_on: first.day, amount: null, from_on: before.at(-1)?.day ?? s.from }), steps: written };
 }
@@ -274,7 +278,7 @@ function steps(s: Segment, round: (v: number) => number): Step[] {
     back = round(back + (e.capital ?? 0));
   }
   after.push(...tail);
-  return s.events.map((event, i) => ({ event, before: i === 0 ? s.start : (after[i - 1] ?? s.start), after: after[i] ?? s.end, derived: i < s.events.length - 1 }));
+  return s.events.map((event, i) => ({ event, before: i === 0 ? s.start : (after[i - 1] ?? s.start), after: after[i] ?? s.end, by: i < s.events.length - 1 ? null : s.endBy }));
 }
 
 /** Paid cuotas of every reading, each as the newest one states it. */
@@ -304,6 +308,9 @@ export function planLoanFill(loanId: number, readings: readonly LenderReading[])
   });
   const [first] = contradiction;
   if (first) return differs(paying.find((p) => p.row.cuota === first.cuota)?.row.paid_on ?? newest.occurred_on, differenceText(contradiction));
+  const stated = lendersBalances(ledger, readings);
+  const apart = stated.find(({ row, balance }) => Math.abs(balance - row.credito_restante_uf) > BALANCE_TOLERANCE);
+  if (apart) return differs(apart.row.occurred_on, `after ${apart.row.cuota} of ${apart.row.occurred_on} the lender states a balance of ${apart.balance}, and ${apart.row.credito_restante_uf} is on file`);
   const open = paying.filter(({ row }) => (row.paid_on ?? "") > opening.occurred_on && !storedCuotaOf(ledger, row));
   const behind = open.find(({ row }) => (row.paid_on ?? "") < newest.occurred_on);
   if (behind) return differs(behind.row.paid_on ?? "", `cuota ${behind.row.cuota} was paid before the ledger's last payment (${newest.cuota}, ${newest.occurred_on}) and is not in it`);
@@ -399,7 +406,7 @@ function planOf({ events, readings, currencies, complete, graceUnknown, ...first
     const judged = (count: number): Verdict => {
       const segment = events.slice(at, count);
       const to = segment.at(-1)?.day ?? from;
-      return walk({ events: segment, start: balance, end: anchor.balance, endOn: anchor.on, from, to, graceUnknown: graceUnknown && at === 0, complete }, currencies);
+      return walk({ events: segment, start: balance, end: anchor.balance, endOn: anchor.on, endBy: anchor.by, from, to, graceUnknown: graceUnknown && at === 0, complete }, currencies);
     };
     let { count } = anchor;
     let verdict = judged(count);
@@ -436,7 +443,7 @@ function planOf({ events, readings, currencies, complete, graceUnknown, ...first
     if (!plausibleDrop(event, balance - after, currencies)) {
       return { ...plan, stop: { kind: "unexplained", from_on: from, to_on: event.day, amount: roundToCurrency(balance - after, currencies.loan), payment_on: event.day, detail: null } };
     }
-    plan.steps.push({ event, before: balance, after, derived: event.balanceAfter == null });
+    plan.steps.push({ event, before: balance, after, by: event.balanceAfter == null ? null : event.balanceBy });
     balance = after;
     from = event.day;
   }
@@ -449,7 +456,7 @@ function plausibleDrop(p: Prepayment, drop: number, currencies: LenderCurrencies
   return drop <= paid + BALANCE_TOLERANCE && drop >= paid * LEAST_CAPITAL_SHARE - BALANCE_TOLERANCE;
 }
 
-type Anchor = { count: number; balance: number; on: string; firm: boolean };
+type Anchor = { count: number; balance: number; on: string; by: BalanceStater; firm: boolean };
 
 /** The stated balances the walk has to pass through: how many events each one counts. A payment's own is `firm`; a reading's may lag. */
 function statedBalances(events: readonly FillEvent[], readings: readonly LenderReading[]): Anchor[] {
@@ -459,10 +466,14 @@ function statedBalances(events: readonly FillEvent[], readings: readonly LenderR
     const counted = events.filter((e) => e.day <= r.balanceOn);
     // A reading that says its balance counts fewer cuotas than were paid by its day is of no one place.
     if (counted.some((e) => e.type === "cuota" && e.row.cuota > last)) continue;
-    byCount.set(counted.length, { count: counted.length, balance: r.payload.credit.balance_uf, on: r.balanceOn, firm: false });
+    byCount.set(counted.length, { count: counted.length, balance: r.payload.credit.balance_uf, on: r.balanceOn, by: "lender", firm: false });
   }
   events.forEach((e, i) => {
-    if (e.balanceAfter != null) byCount.set(i + 1, { count: i + 1, balance: e.balanceAfter, on: e.day, firm: true });
+    if (e.balanceAfter == null) return;
+    // The lender's word on it, when a reading states the same.
+    const read = byCount.get(i + 1);
+    const typed = e.type === "prepayment" && e.balanceBy === "person" && !(read && Math.abs(read.balance - e.balanceAfter) <= BALANCE_TOLERANCE);
+    byCount.set(i + 1, { count: i + 1, balance: typed || !read ? e.balanceAfter : read.balance, on: e.day, by: typed ? "person" : "lender", firm: true });
   });
   return [...byCount.values()].filter((a) => a.count > 0).sort((a, b) => a.count - b.count);
 }
@@ -472,18 +483,44 @@ const differenceText = (d: readonly Difference[]): string => d.map((x) => `cuota
 /** A step the ledger refuses after the plan took it: the whole fill goes back, with why. */
 export class LoanFillRefused extends Error {}
 
+type StatedRow = { row: DeptoMortgageSheetRow & { credito_restante_uf: number }; balance: number };
+
+/** The balances the readings state after payments the ledger has: a cuota's own, and a listed prepayment's. */
+function lendersBalances(ledger: readonly DeptoMortgageSheetRow[], readings: readonly LenderReading[]): StatedRow[] {
+  const withBalance = ledger.filter((r): r is StatedRow["row"] => r.credito_restante_uf != null);
+  return readings.flatMap((reading) => [
+    ...reading.payload.history.flatMap((h) => {
+      const balance = reading.balanceAfter.get(h.cuota);
+      const row = balance === undefined ? undefined : storedCuotaOf(withBalance, h);
+      return balance !== undefined && row?.credito_restante_uf != null ? [{ row: { ...row, credito_restante_uf: row.credito_restante_uf }, balance }] : [];
+    }),
+    ...(reading.facts.prepayments ?? []).map(figuresOfLender).flatMap((f) => {
+      const row = f.balanceAfter == null ? undefined : withBalance.find((r) => isDeptoPrepagoCuota(r.cuota) && samePayment({ day: r.occurred_on, amount: r.pago_clp }, f));
+      return f.balanceAfter != null && row ? [{ row, balance: f.balanceAfter }] : [];
+    }),
+  ]);
+}
+
+/** Puts the lender's word on the balances of its readings in the place of a typed or worked-out one. The plan has checked they agree. */
+export function takeLendersBalances(loanId: number, readings: readonly LenderReading[]): void {
+  for (const { row, balance } of lendersBalances(deptoLedgerForLoan(loanId), readings)) {
+    const source = balanceSourceOf(loanId, row);
+    if (source === "derived" || source === "person") stateLenderBalance(loanId, row, balance);
+  }
+}
+
 /** Writes a plan's steps, in order. */
 export function writeLoanFill(loanId: number, plan: LoanFillPlan): void {
-  for (const { event, before, after, derived } of plan.steps) {
+  for (const { event, before, after, by } of plan.steps) {
     if (event.type === "cuota") {
       const { reading, row } = event;
-      const written = writeLenderCuota(reading.payload, loanId, row, { before, after, derived, chainTolerance: WALK_TOLERANCE + 1e-9 }, reading.currencies);
+      const written = writeLenderCuota(reading.payload, loanId, row, { before, after, derived: by == null, chainTolerance: WALK_TOLERANCE + 1e-9 }, reading.currencies);
       if ("differences" in written) throw new LoanFillRefused(differenceText(written.differences));
       continue;
     }
     const { debit } = event;
     writePrepaymentRow(loanId, debit ?? { occurredOn: event.day, amount: event.amount }, {
-      fee: debit ? event.fee : 0, split: event.split, balance: after, balanceDerived: derived, simulationId: event.simulationId, origin: event.origin, capitalSource: event.capitalSource,
+      fee: debit ? event.fee : 0, split: event.split, balance: after, balanceBy: by, simulationId: event.simulationId, origin: event.origin, capitalSource: event.capitalSource,
     });
     if (event.statedId != null) dropStatedPrepayment(loanId, event.statedId);
   }

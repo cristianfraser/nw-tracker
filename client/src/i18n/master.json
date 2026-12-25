@@ -6388,6 +6388,11 @@
         "typedTitle": { "en": "Prepayments you added, waiting for the payments before them", "es": "Prepagos que agregaste, a la espera de las cuotas anteriores" },
         "typedRow": { "en": "{{date}}: {{amount}}", "es": "{{date}}: {{amount}}" },
         "typedBalance": { "en": "balance after it {{amount}}", "es": "saldo posterior {{amount}}" },
+        "recordedTitle": { "en": "Prepayments you added", "es": "Prepagos que agregaste" },
+        "bankLinked": { "en": "linked to a bank movement: remove that link below to correct it", "es": "vinculado a un movimiento bancario: quita ese vínculo abajo para corregirlo" },
+        "correct": { "en": "Correct", "es": "Corregir" },
+        "cancel": { "en": "Cancel", "es": "Cancelar" },
+        "correctNote": { "en": "The payments after it follow the correction, or wait again if the lender's balances do not explain it.", "es": "Las cuotas posteriores siguen la corrección, o vuelven a quedar a la espera si los saldos de la institución no la explican." },
         "remove": { "en": "Remove", "es": "Quitar" },
         "loadFailed": { "en": "Could not load the loan's data: {{error}}", "es": "No se pudieron cargar los datos del crédito: {{error}}" }
       },

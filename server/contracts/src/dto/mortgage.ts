@@ -339,6 +339,21 @@ export interface LoanStatedPrepaymentDto {
   paid_on: string;
   amount: Money;
   balance_after: Money | null;
+  split: { capital: number; interest: number; charge: number } | null;
+  /** The figures given for a confirmed bank movement: its day and amount are the movement's. */
+  of_bank_movement: boolean;
+}
+
+/** A prepayment a person typed that is in the ledger, named by its movement. */
+export interface LoanRecordedPrepaymentDto {
+  movement_id: number;
+  paid_on: string;
+  amount: Money;
+  /** The balance after it, when somebody stated it: null, the app worked it out. */
+  balance_after: Money | null;
+  split: { capital: number; interest: number; charge: number } | null;
+  /** A person linked a bank movement to it: that link goes first. */
+  bank_linked: boolean;
 }
 
 export interface MortgageCompletenessEntryDto {
@@ -356,6 +371,8 @@ export interface MortgageCompletenessEntryDto {
   stop: LoanFillStopDto | null;
   /** What the person typed and the ledger has not reached. */
   typed_prepayments: LoanStatedPrepaymentDto[];
+  /** What the person typed and the ledger has. */
+  recorded_prepayments: LoanRecordedPrepaymentDto[];
 }
 
 /** `GET /api/real-estate/completeness`: every property and its loan, then every credit whose documents wait for one. */

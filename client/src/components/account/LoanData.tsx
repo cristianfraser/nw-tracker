@@ -3,12 +3,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@crfrsr/ui";
 import type { LoanFieldsBody } from "nw-tracker-contracts/requests/mortgage";
-import { api } from "../../api";
+import { api, type LoanPrepaymentRef } from "../../api";
 import { cn } from "../../cn";
 import { formatMoney, formatNumberInput, parseNumberInputOrThrow } from "../../format";
 import { queryKeys } from "../../queries/keys";
 import { invalidateResources, resources } from "../../queries/resources";
-import type { LoanCapitalProposalDto, LoanFillStopDto, MortgageCompletenessEntryDto } from "../../types";
+import type { LoanCapitalProposalDto, LoanFillStopDto, Money, MortgageCompletenessEntryDto } from "../../types";
 import { useFormCheck } from "../ui/formCheck";
 import panel from "../panel/PanelForm.module.css";
 import styles from "./LoanBankPayments.module.css";
@@ -52,7 +52,7 @@ export function LoanData({ accountId, payCurrency }: { accountId: number; payCur
       ) : entry.stop ? null : (
         <p>{t("accountDetail.depto.loanData.complete")}</p>
       )}
-      <TypedPrepayments accountId={accountId} entry={entry} onDone={done} />
+      <TypedPrepayments accountId={accountId} entry={entry} payCurrency={payCurrency} onDone={done} />
       <details open={entry.stop?.kind === "grace"}>
         <summary>{t("accountDetail.depto.loanData.editTitle")}</summary>
         {optional.length > 0 ? (
@@ -149,30 +149,66 @@ function CapitalProposal({ accountId, proposal, onDone }: { accountId: number; p
   );
 }
 
-function TypedPrepayments({ accountId, entry, onDone }: { accountId: number; entry: MortgageCompletenessEntryDto; onDone: () => void }) {
+/** The prepayments the person typed, the ones that wait and the ones in the ledger: each corrected in place or removed. */
+function TypedPrepayments({ accountId, entry, payCurrency, onDone }: { accountId: number; entry: MortgageCompletenessEntryDto; payCurrency: string; onDone: () => void }) {
   const { t } = useTranslation();
-  const drop = useMutation({ mutationFn: (id: number) => api.dropLoanPrepayment(accountId, id), onSuccess: onDone });
-  if (entry.typed_prepayments.length === 0) return null;
+  const waiting = entry.typed_prepayments.map((p) => ({ ...p, at: { waiting: p.id }, fixed: p.of_bank_movement, linked: false }));
+  const recorded = entry.recorded_prepayments.map((p) => ({ ...p, at: { recorded: p.movement_id }, fixed: p.bank_linked, linked: p.bank_linked }));
   return (
-    <div className={styles.block}>
-      <h3>{t("accountDetail.depto.loanData.typedTitle")}</h3>
-      <ul className={styles.rows}>
-        {entry.typed_prepayments.map((p) => (
-          <li key={p.id} className={styles.row}>
-            <span className={styles.text}>
-              {t("accountDetail.depto.loanData.typedRow", { date: p.paid_on, amount: formatMoney(p.amount) })}
-              {p.balance_after ? (
-                <span className="muted"> · {t("accountDetail.depto.loanData.typedBalance", { amount: formatMoney(p.balance_after) })}</span>
-              ) : null}
-            </span>
-            <Button onClick={() => drop.mutate(p.id)} disabled={drop.isPending}>
-              {t("accountDetail.depto.loanData.remove")}
-            </Button>
-          </li>
-        ))}
-      </ul>
+    <>
+      {[{ title: "typedTitle", rows: waiting } as const, { title: "recordedTitle", rows: recorded } as const].map(({ title, rows }) =>
+        rows.length === 0 ? null : (
+          <div key={title} className={styles.block}>
+            <h3>{t(`accountDetail.depto.loanData.${title}`)}</h3>
+            <ul className={styles.rows}>
+              {rows.map((p) => (
+                <TypedPrepayment key={JSON.stringify([p.at, p.paid_on, p.amount, p.balance_after, p.split])} accountId={accountId} prepayment={p} payCurrency={payCurrency} onDone={onDone} />
+              ))}
+            </ul>
+          </div>
+        )
+      )}
+    </>
+  );
+}
+
+type TypedPrepaymentRow = {
+  at: LoanPrepaymentRef;
+  paid_on: string;
+  amount: Money;
+  balance_after: Money | null;
+  split: Record<(typeof PREPAYMENT_SPLIT)[number], number> | null;
+  /** Its day and amount are a bank movement's. */
+  fixed: boolean;
+  linked: boolean;
+};
+
+function TypedPrepayment({ accountId, prepayment: p, payCurrency, onDone }: { accountId: number; prepayment: TypedPrepaymentRow; payCurrency: string; onDone: () => void }) {
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState(false);
+  const drop = useMutation({ mutationFn: () => api.dropLoanPrepayment(accountId, p.at), onSuccess: onDone });
+  return (
+    <li>
+      <div className={styles.row}>
+        <span className={styles.text}>
+          {t("accountDetail.depto.loanData.typedRow", { date: p.paid_on, amount: formatMoney(p.amount) })}
+          {p.balance_after ? <span className="muted"> · {t("accountDetail.depto.loanData.typedBalance", { amount: formatMoney(p.balance_after) })}</span> : null}
+          {p.linked ? <span className="muted"> · {t("accountDetail.depto.loanData.bankLinked")}</span> : null}
+        </span>
+        {p.fixed ? null : (
+          <Button onClick={() => setEditing(!editing)} aria-expanded={editing}>
+            {t(`accountDetail.depto.loanData.${editing ? "cancel" : "correct"}`)}
+          </Button>
+        )}
+        {p.linked ? null : (
+          <Button onClick={() => drop.mutate()} disabled={drop.isPending}>
+            {t("accountDetail.depto.loanData.remove")}
+          </Button>
+        )}
+      </div>
       {drop.error ? <p className="error">{drop.error.message}</p> : null}
-    </div>
+      {editing ? <PrepaymentForm accountId={accountId} payCurrency={payCurrency} correcting={p} onDone={onDone} /> : null}
+    </li>
   );
 }
 
@@ -241,20 +277,29 @@ function LoanFieldsForm({ accountId, entry, onDone }: { accountId: number; entry
   );
 }
 
-/** A prepayment no bank movement on file shows: its day, its amount, and what the lender says of it. */
-function PrepaymentForm({ accountId, payCurrency, onDone }: { accountId: number; payCurrency: string; onDone: () => void }) {
+/** The figures on file of a prepayment, as the form's texts. */
+function figureTexts(p: TypedPrepaymentRow | undefined): Partial<Record<PrepaymentFigure, string>> {
+  return {
+    ...(p?.balance_after ? { balance: formatNumberInput(p.balance_after.value) } : {}),
+    ...(p?.split ? Object.fromEntries(PREPAYMENT_SPLIT.map((f) => [f, formatNumberInput(p.split?.[f] ?? 0)])) : {}),
+  };
+}
+
+/** A prepayment no bank movement on file shows: its day, its amount, and what the lender says of it. `correcting`: the one it takes the place of. */
+function PrepaymentForm({ accountId, payCurrency, correcting, onDone }: { accountId: number; payCurrency: string; correcting?: TypedPrepaymentRow; onDone: () => void }) {
   const { t } = useTranslation();
   const formCheck = useFormCheck();
-  const [paidOn, setPaidOn] = useState("");
-  const [amount, setAmount] = useState("");
-  const [figures, setFigures] = useState<Partial<Record<PrepaymentFigure, string>>>({});
+  const [paidOn, setPaidOn] = useState(correcting?.paid_on ?? "");
+  const [amount, setAmount] = useState(correcting ? formatNumberInput(correcting.amount.value) : "");
+  const [figures, setFigures] = useState(() => figureTexts(correcting));
   const add = useMutation({
     mutationFn: async () => {
       const paid = parseNumberInputOrThrow(amount);
       if (paid == null || !(paid > 0)) throw new Error(t("accountDetail.depto.loanData.amountRequired"));
       const settlement = prepaymentSettlement(figures, false, true);
       if (!settlement.ok) throw new Error("message" in settlement ? settlement.message : t("accountDetail.depto.bank.capital.splitIncomplete"));
-      return api.addLoanPrepayment(accountId, { paid_on: paidOn, amount_pay: paid, ...settlement.body });
+      const body = { paid_on: paidOn, amount_pay: paid, ...settlement.body };
+      return correcting ? api.correctLoanPrepayment(accountId, correcting.at, body) : api.addLoanPrepayment(accountId, body);
     },
     onSuccess: () => {
       setPaidOn("");
@@ -272,7 +317,7 @@ function PrepaymentForm({ accountId, payCurrency, onDone }: { accountId: number;
         if (formCheck.check(e.currentTarget)) add.mutate();
       }}
     >
-      <p className={cn("muted", panel.line)}>{t("accountDetail.depto.loanData.prepaymentNote")}</p>
+      <p className={cn("muted", panel.line)}>{t(`accountDetail.depto.loanData.${correcting ? "correctNote" : "prepaymentNote"}`)}</p>
       <label className={panel.field}>
         <span className="muted">{t("accountDetail.depto.loanData.paidOn")}</span>
         <input type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} required />
@@ -289,7 +334,7 @@ function PrepaymentForm({ accountId, payCurrency, onDone }: { accountId: number;
       ))}
       <div className={panel.actions}>
         <Button type="submit" disabled={add.isPending}>
-          {t("accountDetail.depto.loanData.add")}
+          {t(`accountDetail.depto.loanData.${correcting ? "save" : "add"}`)}
         </Button>
       </div>
       {add.error ? <p className={cn("error", panel.line)}>{add.error.message}</p> : null}
