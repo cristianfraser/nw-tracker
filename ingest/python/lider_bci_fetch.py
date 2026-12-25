@@ -37,7 +37,8 @@ Safety, since the bank blocks the clave after 3 failed logins:
   * with the switch on instead, a check the solver did not pass writes cfraser/.lider-turnstile-failed.json
     and exits 5; later runs refuse for 20 hours, unless --retry-turnstile (the daily run: one retry a day)
     or --force. --retry-turnstile never overrides the rejected-login latch and does nothing with the switch off.
-Request bodies are never kept (the login request carries the clave); the password is never printed.
+Request bodies are never kept (the login request carries the clave); the password is never printed: the browser
+driver's own errors quote what was being typed, so an error is kept without it, and screenshots cover the field.
 Feed mode also writes the always-on trace cfraser/lider-traces/<stamp>/ (lider_trace.py; layout and
 retention as ingest/src/trace.ts): frame HTML per stage, the bank answers kept, network.jsonl.gz,
 console.jsonl.gz, summary.json and the FAILED mark. A trace write never fails the fetch.
@@ -64,7 +65,7 @@ from lider_hand_check import (
     wait_for_person, watch_session, write_latch,
 )
 from lider_login_failure import classify_login_failure, login_answer_verdict
-from lider_trace import LiderTrace, balances_requests, bank_endpoints_seen, mask_tokens, page_reads, sanitize_html
+from lider_trace import PASSWORD_FIELD, LiderTrace, balances_requests, bank_endpoints_seen, mask_tokens, page_reads, sanitize_html
 
 REPO = Path(__file__).resolve().parents[2]
 CFRASER = REPO / "cfraser"
@@ -207,6 +208,14 @@ def endpoint_name(url: str) -> str:
     return url.split("?")[0].rstrip("/").rsplit("/", 1)[-1]
 
 
+def without_credentials(text: str, secrets: tuple[str, ...]) -> str:
+    """An error's text without what was typed: the driver's call log quotes it."""
+    for secret in secrets:
+        if secret:
+            text = text.replace(secret, "«redacted»")
+    return text
+
+
 def normalize_rut(value: str) -> str:
     return re.sub(r"[.\-\s]", "", value).upper()
 
@@ -343,7 +352,7 @@ def main() -> None:
         if feed and not always:
             return
         out_dir.mkdir(parents=True, exist_ok=True)
-        page.screenshot(path=str(out_dir / f"{label}.png"), full_page=True)
+        page.screenshot(path=str(out_dir / f"{label}.png"), full_page=True, mask=[page.locator(PASSWORD_FIELD)])
 
     def answered(ep: str) -> Any:
         """The bank's latest answer from an endpoint; a refusal is none."""
@@ -369,7 +378,7 @@ def main() -> None:
         try:
             run(page)
         except Exception as e:  # Scrapling only logs page_action errors; keep ours
-            result["error"] = f"{type(e).__name__}: {e}"
+            result["error"] = without_credentials(f"{type(e).__name__}: {e}", (password, rut))
             if isinstance(e, HandCheckNeeded):
                 result["hand_check_needed"] = e.reason
             if isinstance(e, TurnstileFailed):

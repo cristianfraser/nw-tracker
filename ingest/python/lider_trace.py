@@ -34,6 +34,8 @@ TRACE_DIR_NAME = f"{SITE}-traces"
 TRACE_KEEP_DAYS = {"ok": 7, "failed": 60}
 FAILED_MARK = "FAILED"
 SCREENSHOT_TIMEOUT_MS = 15_000
+# Covered in every screenshot: a page that failed on the filled form still shows it.
+PASSWORD_FIELD = 'input[type="password"], input[formcontrolname="pass"]'
 LONG_SEGMENT = 64
 CONSOLE_TEXT_MAX = 2000
 CONSOLE_TYPES = ("error", "warning")
@@ -292,7 +294,7 @@ class LiderTrace:
         def shot() -> None:
             assert self.dir is not None
             page.screenshot(path=str(self.dir / self._next_name(f"{stage}-FAILED.png")), full_page=True,
-                            timeout=SCREENSHOT_TIMEOUT_MS)
+                            timeout=SCREENSHOT_TIMEOUT_MS, mask=[page.locator(PASSWORD_FIELD)])
 
         self._guard(f"stage {stage} screenshot", shot)
 

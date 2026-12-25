@@ -40,7 +40,11 @@ class FakePage:
     def inner_text(self, selector: str, timeout: float | None = None) -> str:
         return "page text"
 
-    def screenshot(self, path: str, full_page: bool, timeout: float) -> None:
+    def locator(self, selector: str) -> str:
+        return selector
+
+    def screenshot(self, path: str, full_page: bool, timeout: float, mask: list[str]) -> None:
+        assert mask == [lt.PASSWORD_FIELD]
         self.screenshot_timeouts.append(timeout)
         if self.screenshot_error:
             raise self.screenshot_error

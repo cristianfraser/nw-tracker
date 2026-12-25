@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import gzip
 import io
 import json
 import sys
@@ -62,6 +63,9 @@ class FakeLocator:
         return self.site.token if self.selector == lf.SEL_TOKEN else self.site.typed.get(self.selector, "")
 
     def press_sequentially(self, text: str, delay: int) -> None:
+        if self.site.typing_fails and self.selector == lf.SEL_PASS:
+            # As the driver words it: its call log quotes the text.
+            raise TimeoutError(f'Timeout 60000ms exceeded.\nCall log:\n  - elementHandle.type("{text}")')
         self.site.typed[self.selector] = self.site.typed.get(self.selector, "") + text
 
     def click(self, timeout: float | None = None) -> None:
@@ -78,6 +82,8 @@ class FakeSite:
                  drops_after_dashboard: bool = False, check_on_private_pages: bool = False,
                  solver_passes: bool = True, shows: dict[int, str] | None = None, ends_at: int | None = None) -> None:
         self.solver_passes = solver_passes
+        self.typing_fails = False
+        self.masked: list[list[str]] = []
         # What the movements page shows by itself, and when the site ends the session, in seconds on it.
         self.shows, self.ends_at, self.seconds = shows or {}, ends_at, 0.0
         self.body = "page text"
@@ -153,7 +159,8 @@ class FakeSite:
     def content(self) -> str:
         return f'<div role="dialog">{self.body}<script>x</script></div>'
 
-    def screenshot(self, path: str, full_page: bool, timeout: float | None = None) -> None:
+    def screenshot(self, path: str, full_page: bool, mask: list[FakeLocator], timeout: float | None = None) -> None:
+        self.masked.append([locator.selector for locator in mask])
         Path(path).write_bytes(b"png")
 
 
@@ -256,6 +263,21 @@ class FetchTest(unittest.TestCase):
         self.assertIn("pass the check in the window", out)
         for secret in (CLAVE, "synthetic-token", RUT):
             self.assertNotIn(secret, out)
+
+    def test_a_failure_while_typing_keeps_the_clave_out_of_the_output_and_the_files(self) -> None:
+        site = FakeSite(person_passes_after=1)
+        site.typing_fails = True
+        code, out = self.run_main(site, "--hand-check")
+        self.assertEqual(code, 1)
+        self.assertIn("elementHandle.type", out)
+        self.assertNotIn(CLAVE, out)
+        for path in (p for p in self.cfraser.rglob("*") if p.is_file()):
+            raw = path.read_bytes()
+            text = gzip.decompress(raw) if path.suffix == ".gz" else raw
+            self.assertNotIn(CLAVE.encode(), text, path)
+        self.assertTrue(site.masked)
+        for selectors in site.masked:
+            self.assertEqual(selectors, [lf.PASSWORD_FIELD])
 
     def test_hand_check_nobody_answers_types_nothing_and_keeps_the_latch(self) -> None:
         hc.write_latch(self.latch, hc.SESSION_ENDED)
