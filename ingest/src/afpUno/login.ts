@@ -1,4 +1,4 @@
-import type { Frame, Page } from "playwright-core";
+import type { Frame, Locator, Page } from "playwright-core";
 import { log } from "../log.js";
 
 /** Links that lead to the private site's sign-in form. */
@@ -11,6 +11,34 @@ async function findPasswordField(page: Page): Promise<Frame | null> {
       if (await frame.locator('input[type="password"]:visible').count()) return frame;
     } catch {
       // detached frame
+    }
+  }
+  return null;
+}
+
+/**
+ * Clicks on the button that opens the form, and how long each has to open it: long, because a click behind
+ * a form still being drawn is refused by the browser.
+ */
+const OPEN_CLICKS = 3;
+const FORM_OPEN_MS = 20_000;
+
+/**
+ * Click the button until the form is there, in this page or one it opened. The server draws the button
+ * before the page's script listens to it, and a click in between is lost without a trace (the first
+ * sign-in on a new browser profile, whose scripts are not cached, 2026-12-25): the form opening is the only
+ * sign that the page was ready. Only this button is ever clicked twice; the form is submitted once.
+ */
+async function openSignInForm(page: Page, link: Locator): Promise<{ page: Page; frame: Frame } | null> {
+  for (let click = 1; click <= OPEN_CLICKS && (await link.count()); click++) {
+    log(`opening the sign-in form via «${(await link.innerText()).trim().slice(0, 40)}»${click > 1 ? ` (click ${click}: the one before opened nothing)` : ""}`);
+    await link.click();
+    for (let waited = 0; waited < FORM_OPEN_MS; waited += 500) {
+      await page.waitForTimeout(500);
+      for (const p of page.context().pages()) {
+        const frame = await findPasswordField(p);
+        if (frame) return { page: p, frame };
+      }
     }
   }
   return null;
@@ -31,20 +59,8 @@ export async function tryLogin(page: Page, rut: string, clave: string, beforeSub
     frame = await findPasswordField(page);
   }
   if (!frame) {
-    if (await link.count()) {
-      log(`opening the sign-in form via «${(await link.innerText()).trim().slice(0, 40)}»`);
-      await link.click();
-      for (let i = 0; i < 20 && !frame; i++) {
-        await page.waitForTimeout(1_000);
-        for (const p of page.context().pages()) {
-          frame = await findPasswordField(p);
-          if (frame) {
-            page = p;
-            break;
-          }
-        }
-      }
-    }
+    const opened = await openSignInForm(page, link);
+    if (opened) ({ page, frame } = opened);
   }
   if (!frame) return false;
   const password = frame.locator('input[type="password"]:visible').first();
