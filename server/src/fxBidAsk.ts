@@ -143,7 +143,7 @@ export function inferBidAskFromMid(mid: number): { buy_clp_per_usd: number; sell
   return { buy_clp_per_usd, sell_clp_per_usd };
 }
 
-/** Upsert `mid_spread_inferred` row when no buy rate exists on or before `date`. */
+/** Stores the day's `mid_spread_inferred` row when the day has none; null when no mid is on or before it. */
 export function materializeInferredBidAskForDate(date: string): FxBidAskRow | null {
   const existing = fxBidAskRowOnDate(date);
   if (existing) return existing;

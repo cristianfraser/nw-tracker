@@ -256,6 +256,8 @@ paths:
 
 - **The fx day ends at 17:05 New York and weekends read Friday's close.** No weekend rows are stored.
 - **A day's fx close is write-once.** Yahoo's daily bar is a different print and only fills days never observed.
+- **The buy and sell inferred for a payment day are stored by the global sync** (`storeInferredBidAskOfPaymentDays`), after
+  the day's close: no request writes a rate.
 - **The dólar observado is stored apart**, in `fx_daily_bcentral`, from the market rate in `fx_daily`.
 - **Every core pair has a live rate**, on one session, the dollar's fx day, so figures in two currencies read the same
   day. Between the day end and the stored close, today reads the session's last live row, never yesterday's close.

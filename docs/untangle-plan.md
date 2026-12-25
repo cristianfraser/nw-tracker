@@ -2148,7 +2148,7 @@ Audit claims the streams corrected:
   `GET /api/expenses` (no client caller) and three fx bid/ask gaps — not shipped, a decision.
 - The 299 `expense_entries` without a flow are the place bills, flow-less by design.
 - The 1456 `mid_spread_inferred` rows cannot be deleted: 57 no longer equal today's mid ± spread,
-  101 sit on days with no `fx_daily` row. Kept, with the request-time writer.
+  101 sit on days with no `fx_daily` row. Kept; the global sync writes them, no request does.
 - The legacy Fintual goal map on the laptop names `import:excel` keys for all four goals; they are
   inert now (accounts resolve by the certificado key).
 - The message titles: the 106 rows are old log rows outside what the endpoint returns, so the
