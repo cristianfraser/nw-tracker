@@ -213,9 +213,8 @@ paths:
   competes, since a mail may sit on the wrong line. Across a month end only a fund's or a broker's pair does it, inside
   the matcher's five days; between bank accounts that waits for a person. **The account is named by its number or its
   institution, never by the owner's RUT**, and each side proves it is a transfer's: a bank line by its print
-  (`bankPrintsTransfer`: a mail may sit on a cash withdrawal), any other row by moving units the money's way. A savings
-  book's or a broker cash row has no units and no kind that tells a deposit from interest, so it always waits for a
-  person. Before widening a class,
+  (`bankPrintsTransfer`: a mail may sit on a cash withdrawal), any other row by moving units the money's way, or, on
+  a savings account and a broker's peso cash, by stating `deposit` / `withdrawal`. Before widening a class,
   `scripts/benchmark-mirror-pairs.ts` must end with zero wrong.
 - **A pair made because a line names the account is judged again on every settle** and withdrawn, unrefused, when a
   later row fits it too: otherwise the result depends on which document came first.

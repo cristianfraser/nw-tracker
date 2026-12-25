@@ -102,12 +102,14 @@ export function setSavingsRowKind(accountId: number, movementId: number, kind: S
     throw new InputError(`movement ${movementId} is linked by hand to the bank debit that paid it, so it is a deposit: remove that link first`, 409);
   }
   // The deposits the checking matcher links are read again: a row that is now interest was paid by no debit.
-  movementWrite(() => {
-    restateMovementKind(movementId, flow_kind);
-    db.prepare(`DELETE FROM movement_interest_parts WHERE movement_id = ?`).run(movementId);
-    if (interest_part != null) putPart(movementId, interest_part);
-  });
-  settleSavingsRowKindConditions();
+  db.transaction(() => {
+    movementWrite(() => {
+      restateMovementKind(movementId, flow_kind);
+      db.prepare(`DELETE FROM movement_interest_parts WHERE movement_id = ?`).run(movementId);
+      if (interest_part != null) putPart(movementId, interest_part);
+    });
+    settleSavingsRowKindConditions();
+  })();
   return savingsRowsResponse(accountId);
 }
 
