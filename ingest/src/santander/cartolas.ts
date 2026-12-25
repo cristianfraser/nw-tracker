@@ -1,3 +1,4 @@
+import { isPdfFileName } from "nw-tracker-contracts/formats/pdfFileName";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -92,7 +93,7 @@ export function cartolaPdfDir(account: "checking" | "cuenta-vista"): string {
 export function listCartolaPdfs(account: "checking" | "cuenta-vista"): string[] {
   const dir = cartolaPdfDir(account);
   if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).filter((f) => /\.pdf$/i.test(f) && fs.statSync(path.join(dir, f)).isFile()).sort();
+  return fs.readdirSync(dir).filter((f) => isPdfFileName(f) && fs.statSync(path.join(dir, f)).isFile()).sort();
 }
 
 /** A parser run: finished (its JSON holds every cartola's status), or the reason it did not. */

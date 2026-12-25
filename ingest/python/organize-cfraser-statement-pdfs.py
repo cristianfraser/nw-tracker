@@ -23,10 +23,10 @@ statement» (`npm run mark:not-a-statement -w nw-tracker-ingest`) stays where it
 
 A PDF no rule places (readable text that is neither a card statement nor a cartola, a scan, one no
 configured password opens, a statement or cartola failing its own checks, a statement of a
-card the other issuer has) stays in the inbox and fails the run,
-named (exit 1, listed in the manifest's `errors` and, with the sha256 of its bytes, in `unplaced`,
-which the inbox pipeline raises as one condition per file; it goes on with what was filed).
-Everything placeable is still filed. Confirmed duplicates (the
+card the other issuer has) stays in the inbox, named: listed in the manifest's `errors` and, with
+the sha256 of its bytes, in `unplaced`, which the inbox pipeline raises as one condition per file.
+It does not fail the run (exit 0): everything placeable is filed, and the file is judged again on
+every run. Only an error that names no file still in the inbox exits 1. Confirmed duplicates (the
 classified slot already on disk) move to `cfraser/inbox/duplicates/` without failing.
 
 Passwords come from the holder's RUT (`cc_pdf_qpdf.py`).
@@ -63,6 +63,7 @@ from cc_statement_header import (  # noqa: E402
     settle_statement_header,
 )
 import cc_cards  # noqa: E402
+from pdf_files import pdf_files  # noqa: E402
 
 from cartola_pdf_kind import (  # noqa: E402
     CARTOLA_PRODUCT_CHECKING,
@@ -161,14 +162,20 @@ def unplaced_files(errors: list[str]) -> list[dict[str, str]]:
     return list(out.values())
 
 
-def write_inbox_manifest(path: Path | None, errors: list[str]) -> None:
-    """The filed lists; `errors`: every inbox PDF left unplaced, which the pipeline reports as the
-    step's problems; `unplaced`: the same files one by one (`unplaced_files`); and `acknowledged`:
-    the files left in the inbox because a person marked them «not a statement»."""
+def errors_beyond_unplaced(errors: list[str], unplaced: list[dict[str, str]]) -> list[str]:
+    """The errors that are not about a file left in the inbox: those fail the run, for no condition
+    of a file stands for them."""
+    return [err for err in errors if not any(err.startswith(f"{u['file']}: ") for u in unplaced)]
+
+
+def write_inbox_manifest(path: Path | None, errors: list[str], unplaced: list[dict[str, str]]) -> None:
+    """The filed lists; `errors`: every error of the run, most of them an inbox PDF left unplaced;
+    `unplaced`: those files one by one (`unplaced_files`), each a condition the pipeline raises;
+    and `acknowledged`: the files left in the inbox because a person marked them «not a statement»."""
     if path is None:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    manifest = {**_INBOX_MANIFEST, "errors": errors, "unplaced": unplaced_files(errors), "acknowledged": sorted(_ACKNOWLEDGED)}
+    manifest = {**_INBOX_MANIFEST, "errors": errors, "unplaced": unplaced, "acknowledged": sorted(_ACKNOWLEDGED)}
     path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"inbox manifest: {path}")
 
@@ -259,7 +266,7 @@ def is_claimed(path: Path) -> bool:
 
 def inbox_pdfs() -> list[Path]:
     inbox = resolve_inbox_dir()
-    return sorted(inbox.glob("*.pdf")) if inbox.is_dir() else []
+    return pdf_files(inbox) if inbox.is_dir() else []
 
 
 def ensure_cc_pdf_readable(path: Path, *, dry_run: bool) -> str | None:
@@ -717,12 +724,12 @@ def main() -> int:
     )
     for line in _UNTRACKED_PARKED:
         print(f"untracked-account cartola parked (not imported): {line}")
-    write_inbox_manifest(manifest_path, errors)
-    if errors:
-        for err in errors:
-            print(f"ERROR: {err}", file=sys.stderr)
-        return 1
-    return 0
+    unplaced = unplaced_files(errors)
+    write_inbox_manifest(manifest_path, errors, unplaced)
+    failures = errors_beyond_unplaced(errors, unplaced)
+    for err in errors:
+        print(f"{'ERROR' if err in failures else 'UNPLACED'}: {err}", file=sys.stderr)
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

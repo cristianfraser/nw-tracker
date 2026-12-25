@@ -673,10 +673,13 @@ paths:
 
 - **Every PDF there comes from a fetcher that knows its source; nothing is dropped by hand.** A `lider-` name means a Lider
   statement; everything else is Santander mail, classified by its text because the names say nothing.
-- **A PDF no rule places stays and fails the step on every run, named**, while the rest is filed and imported. The Lider
-  mail's «Inserto Seguros.pdf» must therefore never be fetched.
-  - It is also one `inbox-pdf-unplaced` condition per file, keyed by the sha256 of its bytes, which ends when the file
-    is placed, recognised or marked.
+- **A PDF no rule places stays and fails nothing**: it is one `inbox-pdf-unplaced` condition per file, keyed by the
+  sha256 of its bytes, which ends when the file is placed, recognised, removed or marked. A step that failed for it
+  never passed, so nothing the step resolves ever resolved. The Lider mail's «Inserto Seguros.pdf» must still never be
+  fetched: it would stand as a condition every month.
+  - The organizer fails only on an error that names no file left in the inbox, or by dying.
+- **A PDF is a name ending in `.pdf` in any case** (`isPdfFileName`, `pdf_files.py`): never `glob("*.pdf")` or a
+  private regex, which skip a `.PDF` silently.
   - **A known document that is no statement is a named template** of `ingest/python/non_statement_templates.json`,
     recognised by its own title lines (each a whole line of the text) and filed under `cfraser/documents/<kind>/`.
     Never add a template that matches «anything else»: a file nobody recognises is marked by a person

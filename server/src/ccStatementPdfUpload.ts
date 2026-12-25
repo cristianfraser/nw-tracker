@@ -1,3 +1,4 @@
+import { isPdfFileName } from "nw-tracker-contracts/formats/pdfFileName";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -186,7 +187,7 @@ export async function importCcStatementPdfsForAccount(
 
   try {
     for (const f of files) {
-      const name = f.originalname.endsWith(".pdf") ? f.originalname : `${f.originalname}.pdf`;
+      const name = isPdfFileName(f.originalname) ? f.originalname : `${f.originalname}.pdf`;
       fs.writeFileSync(path.join(tmp, name), f.buffer);
       uploadedNames.push(name);
     }

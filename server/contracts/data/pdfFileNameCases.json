@@ -1,0 +1,13 @@
+{
+  "cases": [
+    { "name": "statement.pdf", "expect": true },
+    { "name": "STATEMENT.PDF", "expect": true },
+    { "name": "Statement 2036-01.Pdf", "expect": true, "note": "any case mix" },
+    { "name": "a.b.pDF", "expect": true },
+    { "name": "statement.pdf.txt", "expect": false },
+    { "name": "statement.pdf ", "expect": false, "note": "the name as it is: nothing is trimmed" },
+    { "name": "statementpdf", "expect": false },
+    { "name": "statement.xlsx", "expect": false },
+    { "name": "", "expect": false }
+  ]
+}

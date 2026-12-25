@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { loadCfraserOrganizeManifest, unplacedPdfNotices } from "./organizeManifest.js";
+import { errorsBeyondUnplaced, loadCfraserOrganizeManifest, unplacedPdfNotices } from "./organizeManifest.js";
 
 describe("the organize manifest", () => {
   const dirs: string[] = [];
@@ -17,7 +17,7 @@ describe("the organize manifest", () => {
     return file;
   };
 
-  it("carries the inbox PDFs the organizer left unplaced, for the step's problems", () => {
+  it("carries what the organizer filed and its errors", () => {
     const manifest = loadCfraserOrganizeManifest(
       manifestFile({
         cuenta_vista_pdfs: [],
@@ -38,6 +38,13 @@ describe("the organize manifest", () => {
     const notices = unplacedPdfNotices(manifest);
     expect(notices).toEqual([{ subject: "ab".repeat(20), text: expect.stringContaining('mark:not-a-statement -w nw-tracker-ingest -- "DOC-1_2.pdf"') }]);
     expect(notices[0]!.text).toMatch(/^DOC-1_2\.pdf: no rule places it\./);
+  });
+
+  it("only an error no unplaced file stands for is a problem of the step", () => {
+    const unplaced = [{ file: "DOC-1_2.PDF", sha256: "ab".repeat(32), reason: "no rule places it" }];
+    const gone = "GONE-3_4.pdf: moved, then its registry entry could not be written";
+    expect(errorsBeyondUnplaced({ errors: ["DOC-1_2.PDF: no rule places it"], unplaced })).toEqual([]);
+    expect(errorsBeyondUnplaced({ errors: ["DOC-1_2.PDF: no rule places it", gone], unplaced })).toEqual([gone]);
   });
 
   it("reads a manifest written before unplaced files were listed as having none", () => {

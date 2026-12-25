@@ -1,7 +1,8 @@
 /**
  * The inbox organizer's manifest (`organize:inbox --manifest=…`): which PDFs it filed this run, so
- * the pipeline imports just those, and the inbox PDFs it left unplaced (`errors`), which the
- * pipeline reports as the step's problems.
+ * the pipeline imports just those, the inbox PDFs it left unplaced (`unplaced`), each a condition
+ * the pipeline raises, and every error of the run (`errors`): the unplaced files' reasons, plus
+ * any that is no file left in the inbox, which fails the step.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -52,6 +53,14 @@ export function unplacedPdfNotices(manifest: Pick<CfraserOrganizeManifest, "unpl
       `${u.file}: ${u.reason}. If it is a statement, its rule is missing; if it is a known document, add its title to ` +
       `ingest/python/non_statement_templates.json; if it is neither: npm run mark:not-a-statement -w nw-tracker-ingest -- "${u.file}"`,
   }));
+}
+
+/**
+ * The organizer's errors that no unplaced file stands for (each error of a file starts with its
+ * name): the step's problems when the organizer fails. The same rule as its `errors_beyond_unplaced`.
+ */
+export function errorsBeyondUnplaced(manifest: Pick<CfraserOrganizeManifest, "errors" | "unplaced">): string[] {
+  return manifest.errors.filter((err) => !manifest.unplaced.some((u) => err.startsWith(`${u.file}: `)));
 }
 
 /** `cartolas-cuenta-vista/foo.pdf` → `foo.pdf` */

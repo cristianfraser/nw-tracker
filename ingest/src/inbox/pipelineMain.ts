@@ -7,10 +7,10 @@
  *    (`import:fintual-cert --from-inbox`).
  * 1. Organize inbox PDFs → credit-card / cartola folders (writes the inbox manifest). The
  *    organizer decrypts and repairs what it files, and files a known document that is no statement
- *    aside; a PDF no rule places stays in the inbox and is a problem of the step, named, and a
- *    condition of its own until it is placed or marked «not a statement»: the pipeline goes on with
- *    what was filed and exits non-zero at the end (an organizer that dies without its manifest
- *    stops it at once). The cartolas it filed are
+ *    aside; a PDF no rule places stays in the inbox, named, and is a condition of its own
+ *    (`inbox-pdf-unplaced`) until it is placed, removed or marked «not a statement»: it fails
+ *    nothing. An organizer that dies without its manifest stops the pipeline at once; one that
+ *    fails with it fails the step at the end. The cartolas it filed are
  *    recorded pending at once (`recordFiledCartolas`), so a run that stops or skips the cartola
  *    import before it answers never loses them: the next run sends them.
  * 2. Parse credit-card PDFs (per-PDF cache) → merged CSV. A statement whose parsed lines do not
@@ -44,6 +44,7 @@
  * no PDF in the inbox, no xlsx, no staged receipt, no grocery receipt pending — is not started: the
  * pipeline prints what the command would have said and reports what it would have reported.
  */
+import { isPdfFileName } from "nw-tracker-contracts/formats/pdfFileName";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -64,6 +65,7 @@ import { parseReconciliationPath, withheldStatementProblems } from "../cards/par
 import {
   basenamesFromCfraserOrganizePaths,
   emptyCfraserOrganizeManifest,
+  errorsBeyondUnplaced,
   loadCfraserOrganizeManifest,
   resolveCfraserOrganizeManifestPath,
   unplacedPdfNotices,
@@ -81,7 +83,7 @@ function hasFlag(name: string): boolean {
 
 /** Whether a folder holds a PDF at any depth (a missing folder holds none). */
 function holdsPdf(dir: string): boolean {
-  return fs.existsSync(dir) && fs.readdirSync(dir, { recursive: true }).some((name) => /\.pdf$/i.test(String(name)));
+  return fs.existsSync(dir) && fs.readdirSync(dir, { recursive: true }).some((name) => isPdfFileName(String(name)));
 }
 
 function argValue(name: string): string | undefined {
@@ -179,18 +181,20 @@ async function main(): Promise<void> {
       recordFiledCartolas("checking", basenamesFromCfraserOrganizePaths(organizeManifest.checking_pdfs), filedAt);
       recordFiledCartolas("cuenta-vista", basenamesFromCfraserOrganizePaths(organizeManifest.cuenta_vista_pdfs), filedAt);
     }
-    const outcome = organizeStepOutcome(code, manifestWritten, organizeManifest.errors);
+    const outcome = organizeStepOutcome(code, manifestWritten);
     if (outcome === "exit") process.exit(code);
     // Each PDF still unplaced is a condition of its own, keyed by its bytes; one that was placed,
-    // recognised or marked «not a statement» since is no longer listed, which ends its condition.
+    // recognised, removed or marked «not a statement» since is no longer listed, which ends its
+    // condition. It stays in the inbox and is judged again on every run, and fails nothing.
     // A dry run decrypts nothing, so it judges nothing.
+    for (const u of organizeManifest.unplaced) console.error(`# UNPLACED: ${u.file}: ${u.reason}`);
     if (!dryRun) reportKeyedNotices("inbox-pdf-unplaced", unplacedPdfNotices(organizeManifest));
-    // Every PDF the organizer left unplaced is a problem of this step, named in the run message; it
-    // stays in the inbox and fails the step on every run, but blocks no other document.
+    // An organizer error that is no file left in the inbox fails the step, at the end.
     if (outcome === "defer") {
-      for (const p of organizeManifest.errors) console.error(`# UNPLACED: ${p}`);
-      reportStepResult({ problems: organizeManifest.errors });
-      deferredFailureCode = deferStepFailure(deferredFailureCode, code !== 0 ? code : 1);
+      const problems = errorsBeyondUnplaced(organizeManifest);
+      for (const p of problems) console.error(`# ORGANIZE FAILED: ${p}`);
+      reportStepResult({ problems });
+      deferredFailureCode = deferStepFailure(deferredFailureCode, code);
     }
   } else {
     console.log("\n=== Organize PDFs (skipped) ===");

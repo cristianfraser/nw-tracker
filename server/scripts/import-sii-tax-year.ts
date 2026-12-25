@@ -28,7 +28,7 @@ const dir = arg("dir");
 if (!Number.isInteger(year) || !dir) throw new Error("--year=<año tributario> and --dir=<folder> are required");
 
 const files = fs.readdirSync(dir).sort();
-const compact = files.filter((f) => /^F22Compacto_.*\.pdf$/.test(f));
+const compact = files.filter((f) => /^F22Compacto_.*\.pdf$/i.test(f));
 if (compact.length > 1) throw new Error(`${dir}: ${compact.length} F22Compacto PDFs, expected at most 1`);
 const f22File = compact[0] ?? null;
 const f22 = f22File

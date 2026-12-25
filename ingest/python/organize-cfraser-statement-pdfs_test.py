@@ -472,7 +472,7 @@ class InboxRunTest(unittest.TestCase):
         self.stderr = stderr.getvalue()
         return root, inbox, code, manifest
 
-    def test_a_readable_pdf_no_rule_places_fails_naming_it_and_stays_as_mailed(self) -> None:
+    def test_a_readable_pdf_no_rule_places_is_named_and_stays_as_mailed_and_the_run_passes(self) -> None:
         mailed: dict[str, bytes] = {}
 
         def build(root, inbox):
@@ -480,7 +480,7 @@ class InboxRunTest(unittest.TestCase):
             mailed["bytes"] = (inbox / "DOC_NUEVO-1_2.pdf").read_bytes()
 
         _root, inbox, code, manifest = self._run(build)
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 0)
         self.assertEqual((inbox / "DOC_NUEVO-1_2.pdf").read_bytes(), mailed["bytes"], "no qpdf rewrite")
         self.assertIn("DOC_NUEVO-1_2.pdf: no rule places it", self.stderr)
         self.assertEqual(len(manifest["errors"]), 1)
@@ -492,7 +492,7 @@ class InboxRunTest(unittest.TestCase):
             _text_pdf(inbox / "DOC_NUEVO-1_2.pdf", NEWSLETTER)
 
         _root, inbox, code, manifest = self._run(build)
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 0)
         self.assertEqual(
             manifest["unplaced"],
             [
@@ -543,7 +543,7 @@ class InboxRunTest(unittest.TestCase):
             _text_pdf(inbox / "DOC_DOS-1_2.pdf", ["Segun el CONTRATO SINTETICO DE DEMOSTRACION firmado", *NEWSLETTER])
 
         root, inbox, code, manifest = self._run(build)
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 0)
         self.assertFalse((root / "documents").exists())
         self.assertEqual(sorted(u["file"] for u in manifest["unplaced"]), ["DOC_DOS-1_2.pdf", "DOC_UNO-1_2.pdf"])
 
@@ -552,7 +552,7 @@ class InboxRunTest(unittest.TestCase):
             _text_pdf(inbox / "DOC_AMBOS-1_2.pdf", ["CONTRATO SINTETICO DE DEMOSTRACION", "HOJA SINTETICA", "RESUMEN DE DEMOSTRACION", *NEWSLETTER])
 
         root, inbox, code, manifest = self._run(build)
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 0)
         self.assertIn("matches 'demo-contract' and 'demo-sheet'", manifest["errors"][0])
         self.assertTrue((inbox / "DOC_AMBOS-1_2.pdf").is_file())
 
@@ -576,14 +576,14 @@ class InboxRunTest(unittest.TestCase):
             (root / "inbox-not-statements.json").write_text(json.dumps(mark), encoding="utf-8")
 
         _root, _inbox, code, manifest = self._run(build)
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 0)
         self.assertEqual(len(manifest["unplaced"]), 1)
 
     def test_a_pdf_no_password_opens_fails_naming_where_the_rut_is(self) -> None:
         _root, inbox, code, _manifest = self._run(
             lambda root, inbox: _encrypted_pdf(inbox / "TC_NAC-9_9.pdf", CARD_STATEMENT, "synthetic-right")
         )
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 0)
         self.assertTrue((inbox / "TC_NAC-9_9.pdf").is_file())
         self.assertIn("santander-fetch.json", self.stderr)
 
@@ -641,7 +641,7 @@ class InboxRunTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             registry = Path(tmp) / "cc-cards.json"
             _root, inbox, code, manifest, listed = self._lider_run(build, registry)
-            self.assertEqual((code, manifest["credit_card_pdfs"], listed), (1, [], ["4343"]))
+            self.assertEqual((code, manifest["credit_card_pdfs"], listed), (0, [], ["4343"]))
             self.assertIn("·4344", manifest["errors"][0])
             self.assertTrue((inbox / "lider-2026-10-28 155000000.pdf").is_file())
             self.assertFalse(registry.exists())
@@ -649,13 +649,13 @@ class InboxRunTest(unittest.TestCase):
     def test_a_santander_statement_of_a_card_listed_as_lider_fails_naming_the_key(self) -> None:
         lines = [ln.replace("4141", "4343") for ln in CARD_STATEMENT]
         _root, inbox, code, manifest = self._run(lambda root, inbox: _text_pdf(inbox / "TC_NAC-1_2.pdf", lines))
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 0)
         self.assertEqual(manifest["credit_card_pdfs"], [])
         self.assertEqual(len(manifest["errors"]), 1)
         self.assertIn("lider_filename_last4s", manifest["errors"][0])
         self.assertTrue((inbox / "TC_NAC-1_2.pdf").is_file())
 
-    def test_everything_placeable_is_filed_beside_a_file_that_fails(self) -> None:
+    def test_everything_placeable_is_filed_beside_a_file_left_unplaced(self) -> None:
         def build(root, inbox):
             _text_pdf(inbox / "TC_NAC-1_2.pdf", CARD_STATEMENT)
             (inbox / "LCA_CTA_CTE_CRONO-11_444444.pdf").write_text(
@@ -664,10 +664,27 @@ class InboxRunTest(unittest.TestCase):
             _text_pdf(inbox / "DOC_NUEVO-1_2.pdf", NEWSLETTER)
 
         _root, inbox, code, manifest = self._run(build)
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 0)
         self.assertEqual(manifest["credit_card_pdfs"], ["credit-card-statements/4141/clp/2026-09-30 estado de cuenta tarjeta 4141.pdf"])
         self.assertEqual(manifest["checking_pdfs"], ["cartolas-cuenta-corriente/2026-09-30 cartola cuenta corriente 116.pdf"])
         self.assertEqual(sorted(p.name for p in inbox.iterdir()), ["DOC_NUEVO-1_2.pdf"])
+
+    def test_a_pdf_named_in_capitals_is_read_like_any_other(self) -> None:
+        def build(root, inbox):
+            _text_pdf(inbox / "TC_NAC-1_2.PDF", CARD_STATEMENT)
+            _text_pdf(inbox / "DOC_NUEVO-1_2.Pdf", NEWSLETTER)
+
+        _root, inbox, code, manifest = self._run(build)
+        self.assertEqual(code, 0)
+        self.assertEqual(manifest["credit_card_pdfs"], ["credit-card-statements/4141/clp/2026-09-30 estado de cuenta tarjeta 4141.pdf"])
+        self.assertEqual([u["file"] for u in manifest["unplaced"]], ["DOC_NUEVO-1_2.Pdf"])
+        self.assertEqual(sorted(p.name for p in inbox.iterdir()), ["DOC_NUEVO-1_2.Pdf"])
+
+    def test_an_error_that_names_no_file_left_in_the_inbox_fails_the_run(self) -> None:
+        unplaced = [{"file": "DOC.pdf", "sha256": "0" * 64, "reason": "no rule places it"}]
+        errors = ["DOC.pdf: no rule places it", "GONE.pdf: moved, then its registry entry could not be written"]
+        self.assertEqual(mod.errors_beyond_unplaced(errors, unplaced), [errors[1]])
+        self.assertEqual(mod.errors_beyond_unplaced(errors[:1], unplaced), [])
 
     def test_errors_stay_in_the_inbox(self) -> None:
         def build(root, inbox):
@@ -678,12 +695,13 @@ class InboxRunTest(unittest.TestCase):
             _text_pdf(inbox / "TC_NAC-3_4.pdf", ["ESTADO DE CUENTA NACIONAL DE TARJETA DE CREDITO", "sin fecha ni tarjeta impresa"])
 
         _root, inbox, code, _manifest = self._run(build)
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 0)
         self.assertEqual(
             sorted(p.name for p in inbox.glob("*.pdf")),
             ["LCA_CTA_CTE_CRONO-5_6.pdf", "SCAN-1_2.pdf", "TC_NAC-3_4.pdf"],
         )
-        self.assertEqual(self.stderr.count("ERROR:"), 3)
+        self.assertEqual(self.stderr.count("UNPLACED:"), 3)
+        self.assertNotIn("ERROR:", self.stderr)
 
 
 # A dollar statement whose close (23/06) and pay-by (10/07) differ, the close on a line of its own
@@ -821,7 +839,7 @@ class StatementFileNameTest(unittest.TestCase):
 
         with mock.patch.object(mod, "cc_statement_file_name", refusing_dollars):
             root, inbox, code, manifest = self._run(build)
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 0)
         self.assertIn("TC_INT-1_2.pdf: its header could not be read (ValueError: synthetic: no name)", self.stderr)
         self.assertEqual(sorted(p.name for p in inbox.glob("*.pdf")), ["TC_INT-1_2.pdf"])
         self.assertEqual(

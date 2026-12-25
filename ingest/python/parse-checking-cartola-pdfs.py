@@ -53,6 +53,7 @@ from cartola_layout import (
 )
 from cartola_pdf_kind import account_digits, peek_cartola_pdf_account
 from cartola_text import cartola_text
+from pdf_files import pdf_files
 from statement_values import parse_clp_amount, parse_dd_mm_yy_to_iso
 
 RE_PERIOD_PAIR = re.compile(
@@ -659,7 +660,7 @@ def main() -> int:
         print(f"No PDF directory: {pdfs_dir}", file=sys.stderr)
         return 1
 
-    all_pdfs = sorted(pdfs_dir.glob("*.pdf"))
+    all_pdfs = pdf_files(pdfs_dir)
     if only is not None:
         pdfs = [p for p in all_pdfs if p.name in only]
         missing = sorted(only - {p.name for p in pdfs})
