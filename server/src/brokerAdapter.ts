@@ -16,6 +16,7 @@ import { checkingAccountId } from "./checkingCartolaImport.js";
 import { AccountNotFoundError, accountWithRole } from "./accountRoles.js";
 import { db } from "./db.js";
 import type { LedgerCandidate } from "./matching/ledgerClaims.js";
+import { MATCH_WINDOWS } from "./matching/windows.js";
 import { nextChileBankDayYmd } from "./marketHolidays.js";
 
 /**
@@ -24,7 +25,7 @@ import { nextChileBankDayYmd } from "./marketHolidays.js";
  * day, a retiro's wire the bank's posting day — up to five days apart. The one window every
  * Fintual match uses (mail vs certificado, dividend details, retiro pairing, cert reconcile).
  */
-export const BROKER_SETTLEMENT_WINDOW_DAYS = 5;
+export const BROKER_SETTLEMENT_WINDOW_DAYS = MATCH_WINDOWS.broker_settlement.daysAfter;
 
 /** Money amounts compared to the cent (pesos and dollars alike). */
 const AMOUNT_TOLERANCE = 0.005;

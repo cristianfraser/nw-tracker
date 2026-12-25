@@ -1,11 +1,13 @@
 /**
- * «Needs attention» for a retiro written from its mail that no bank document lists although those
- * cover its posting days (`fintualSplitRetiros.ts`): `retiro-unlisted:<movement>`. Its pesos count in
+ * «Needs attention» for a transfer written from a broker's mail that no bank document lists although those
+ * cover its posting days: a retiro (`fintualSplitRetiros.ts`), `retiro-unlisted:<movement>`, and a deposit
+ * (`brokerMailTransfers.ts`), `deposit-unlisted:<movement>`. Its pesos count in
  * the account until a person settles it, so it is said once and stays open; the pipeline's step does
  * not fail on it every night. It ends on the first check that no longer finds it: the bank listed it,
  * its credits took its place, or the movement is gone.
  */
 import { openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
+import { listOverdueUnlistedDeposits } from "./brokerMailTransfers.js";
 import type { UnlistedRetiro } from "./fintualSplitRetiros.js";
 
 const KEY_PREFIX = "retiro-unlisted:";
@@ -24,4 +26,23 @@ export function reportUnlistedRetiros(unlisted: readonly UnlistedRetiro[]): void
   const found = new Set(unlisted.map((r) => `${KEY_PREFIX}${r.movement_id}`));
   for (const key of openAppMessageKeys(KEY_PREFIX)) if (!found.has(key)) resolveAppMessages(key);
   for (const r of unlisted) raiseConditionOnce(`${KEY_PREFIX}${r.movement_id}`, RETIRO_UNLISTED_TITLE, `${describeUnlistedRetiro(r)}.`);
+}
+
+const DEPOSIT_KEY_PREFIX = "deposit-unlisted:";
+const DEPOSIT_UNLISTED_TITLE = "A deposit a broker's mail announced is not in the bank's documents";
+
+/** The same for the deposits; returns what it says of each. `dryRun` raises and ends nothing. */
+export function reportUnlistedDeposits(today: string, dryRun = false): string[] {
+  const unlisted = listOverdueUnlistedDeposits(today).map((d) => ({
+    key: `${DEPOSIT_KEY_PREFIX}${d.movement_id}`,
+    text:
+      `${d.broker} deposit movement ${d.movement_id} (mail of ${d.mail_day}): the bank's documents cover through ${d.window_end} and no debit was matched to it. ` +
+      `Its pesos are off the account's shown balance: find the debit on the account's page (it may be filed as spending, or dated outside the window), enter the deposit by hand on the broker's peso account, pair the two in /panel/mirror-pairs and delete this movement`,
+  }));
+  if (!dryRun) {
+    const found = new Set(unlisted.map((d) => d.key));
+    for (const key of openAppMessageKeys(DEPOSIT_KEY_PREFIX)) if (!found.has(key)) resolveAppMessages(key);
+    for (const d of unlisted) raiseConditionOnce(d.key, DEPOSIT_UNLISTED_TITLE, `${d.text}.`);
+  }
+  return unlisted.map((d) => d.text);
 }

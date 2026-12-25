@@ -15,21 +15,21 @@
  * line the bank dated after the mail, up to the adapter's `debitWindowEnd` (a wire after the
  * cutoff posts on the next bank day).
  *
- * One to one across the batch (`claimLedgerRows`, nearest day first), in two rounds: the lines that
- * print the broker first, then, for the mails left, the ones that print no broker
- * (`brokerBankLines.ts`). In a round, a mail whose lines are not
- * all taken (two equal debits in the window and one mail), or whose line another mail took, is
- * ambiguous: amount and day cannot say which line it is, so it is left for a person, never chosen.
+ * One to one across the batch, the lines that print the broker first (`matching/brokerLineVerdicts.ts`): a
+ * mail whose lines are not all taken (two equal debits in the window and one mail) is ambiguous: amount and
+ * day cannot say which line it is, so it is left for a person, never chosen. One whose line a nearer mail
+ * took is written from the mail, like one no line fits. A deposit written before its line was listed meets the same verdict from the bank's side
+ * (`transferLegAssignment.ts`).
  * The match is remembered (`broker_deposit_mail_claims`), so the mail sent again is its movement's
  * duplicate wherever the transfer is dated.
  */
 import { daysBetweenIso } from "nw-tracker-contracts";
 import type { BrokerSlug } from "./brokerSlug.js";
 import { brokerPrintedOn, lineMayBeOf } from "./brokerBankLines.js";
-import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
+import { recordDepositMailClaim, transferDayOfLine } from "./brokerMailTransfers.js";
 import { db } from "./db.js";
 import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
-import { claimLedgerRows } from "./matching/ledgerClaims.js";
+import { brokerLineVerdicts } from "./matching/brokerLineVerdicts.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 import { mirrorEligibleOutflowsOf, mirrorPairDaysAllowed, type MirrorPairLeg } from "./movementMirrorPairs.js";
 import { promoteSingleLegToTransfer } from "./movementWrites.js";
@@ -57,7 +57,7 @@ export type DepositCheckingLineVerdict =
 
 /** What an ambiguous deposit's row says to the person who settles it. */
 export function depositLinesAmbiguousReason(movementIds: readonly number[]): string {
-  return `checking lists ${movementIds.length === 1 ? `line ${movementIds[0]}, which another deposit mail of the same pesos also fits` : `${movementIds.length} lines this deposit may be (movements ${movementIds.join(", ")})`} — enter the deposit by hand on the broker's peso account, then pair it with the right line in /panel/mirror-pairs`;
+  return `checking lists ${movementIds.length} lines this deposit may be (movements ${movementIds.join(", ")}) — enter the deposit by hand on the broker's peso account, then pair it with the right line in /panel/mirror-pairs`;
 }
 
 /** The movement a deposit mail was matched to, or null. */
@@ -69,15 +69,6 @@ export function claimedMovementId(messageId: string): number | null {
 function lineFits(line: MirrorPairLeg, q: DepositMailQuery, coins: number): boolean {
   if (line.currency !== HOME_CURRENCY || Math.round(line.amount * coins) !== -Math.round(q.amount * coins)) return false;
   return mirrorPairDaysAllowed(line.occurred_on, q.occurred_on) || (line.occurred_on > q.occurred_on && line.occurred_on <= q.window_end);
-}
-
-/**
- * The day the transfer takes: the mail's when the bank dated the line after it and that date is
- * the wire's posting (`bankDateMatchesTransferDate`; the pesos were at the broker on the mail's
- * day), else the line's own.
- */
-function transferDay(lineDay: string, mailDay: string): string {
-  return mailDay < lineDay && bankDateMatchesTransferDate(lineDay, mailDay) ? mailDay : lineDay;
 }
 
 /**
@@ -109,22 +100,17 @@ export function matchDepositCheckingLines(queries: readonly (DepositMailQuery | 
         .map(({ line, printed }) => ({ named: printed != null, id: line.id, distance: Math.abs(daysBetweenIso(q.occurred_on, line.occurred_on)), day: line.occurred_on, account_id }))
     );
   });
-  const taken = new Set<number>();
-  for (const named of [true, false]) {
-    const round = candidates.map((list, index) => (verdicts[index] != null ? null : (list?.filter((c) => !named || c.named) ?? null)));
-    const claimed = claimLedgerRows(round, taken);
-    for (const id of claimed) if (id != null) taken.add(id);
-    for (const [index, list] of round.entries()) {
-      const q = queries[index];
-      if (q == null || list == null || list.length === 0) continue;
-      const mine = list.find((c) => c.id === claimed[index]);
-      // Every line that prints the broker went to a nearer mail: the lines that print none are still to try.
-      if (mine == null && named) continue;
-      verdicts[index] =
-        mine == null || list.some((c) => !taken.has(c.id))
-          ? { ambiguous: list.map((c) => c.id).sort((a, b) => a - b) }
-          : { promote_movement_id: mine.id, occurred_on: transferDay(mine.day, q.occurred_on), checking_account_id: mine.account_id };
+  const lines = brokerLineVerdicts(candidates, (i) => queries[i]?.broker ?? "");
+  for (const [i, verdict] of lines.entries()) {
+    const q = queries[i];
+    if (q == null || verdict == null) continue;
+    if ("ambiguous" in verdict) {
+      verdicts[i] = verdict;
+      continue;
     }
+    const mine = candidates[i]?.find((c) => c.id === verdict.line);
+    if (mine == null) throw new Error(`deposit mail ${q.message_id}: matched to line ${verdict.line}, which was not offered`);
+    verdicts[i] = { promote_movement_id: mine.id, occurred_on: transferDayOfLine(mine.day, q.occurred_on), checking_account_id: mine.account_id };
   }
   return verdicts;
 }
@@ -157,5 +143,5 @@ export function promoteCheckingLineToDeposit(p: {
   });
   if (!promoted) throw new Error(`deposit mail ${p.message_id}: movement ${p.movement_id} was not an unpaired single-leg row — not promoted`);
   recordBankPosting(p.movement_id, p.checking_account_id, bankDay);
-  db.prepare(`INSERT INTO broker_deposit_mail_claims (message_id, broker, movement_id) VALUES (?, ?, ?)`).run(p.message_id, p.broker, p.movement_id);
+  recordDepositMailClaim({ broker: p.broker, message_id: p.message_id, movement_id: p.movement_id, unlisted: null });
 }

@@ -28,6 +28,7 @@ import { checkingCartolaPurchaseKeyOf, movementNote, type ParsedCheckingCartola 
 import { assertCartolaMonthWrote, recordCartolaMonthImport } from "./checkingCartolaMonthRecord.js";
 import { assertCheckingCartolaSaldoIdentity, validateCartolaSaldoChain } from "./checkingCartolaSaldoValidation.js";
 import { checkingMovementFlowKind } from "./checkingBankCharges.js";
+import { applyMailTransferVerdicts } from "./brokerMailTransfers.js";
 import { claimTransferLegForBankRow } from "./checkingTransferLegReconcile.js";
 import { confirmSyntheticRetiroForTransferLeg } from "./fintualSyntheticRetiros.js";
 import { confirmSyntheticCcPaymentForTransferLeg } from "./santanderSyntheticCcPayments.js";
@@ -94,6 +95,7 @@ export function applyCheckingCartolaPlan(
   const kindOf = dbHandle.prepare(`SELECT source_kind FROM flow_evidence WHERE source_table = 'movements' AND source_row_id = ?`);
   dbHandle.transaction(() => {
     let wrote = 0;
+    applyMailTransferVerdicts(accountId, plan.mail_transfers, dbHandle);
     // Folds first: a cartola row on file that folds into an earlier-seen daily row goes before that
     // row takes its note. What the rows hold apart is joined (notes) or named (the rest) first.
     const byInto = new Map<number, number[]>();

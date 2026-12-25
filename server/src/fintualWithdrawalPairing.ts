@@ -1,6 +1,6 @@
 import { minorAmountSql } from "./moneySql.js";
 import { BROKER_SETTLEMENT_WINDOW_DAYS } from "./brokerAdapter.js";
-import { brokerPrintedOn, linesLeftFor } from "./brokerBankLines.js";
+import { brokerPrintedOn, lineMayBeOf } from "./brokerBankLines.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 import { db } from "./db.js";
 import { movementNotHistoryGapSql } from "./bankHistoryGaps.js";
@@ -8,9 +8,9 @@ import { fintualGoalAccountsNamed } from "./fintualNamedGoals.js";
 import { groupsThatFit } from "./matching/groupsThatFit.js";
 import { mirrorEligibleInflowsOf } from "./movementMirrorPairs.js";
 import { promoteSingleLegToTransfer } from "./movementWrites.js";
-import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
+import { brokerLineVerdicts } from "./matching/brokerLineVerdicts.js";
 import { chileCalendarAddDays } from "./chileDate.js";
-import { normalizeAccountNumber } from "nw-tracker-contracts";
+import { daysBetweenIso, normalizeAccountNumber } from "nw-tracker-contracts";
 
 /**
  * Pair a Fintual «Pagamos tu retiro» e-mail with the bank credit it produced, in the account the
@@ -25,9 +25,9 @@ import { normalizeAccountNumber } from "nw-tracker-contracts";
  *     the transfer — `account_id` cleared, `from`/`to` set — keeping the movement id and making a
  *     second row structurally impossible.
  *   - Mail first (retiro paid in the morning; the daily xlsx only arrives with the daily run): the transfer
- *     is SYNTHESIZED from the mail, and the checking importers skip the bank's later listing of
- *     the credit as `superseded_by_transfer` (`findMatchingInternalTransferLegId`), stamping the
- *     confirmation in `fintual_synthetic_retiro_transfers` (see fintualSyntheticRetiros.ts). Credits
+ *     is SYNTHESIZED from the mail, and the bank document that lists the credit decides it by the same
+ *     verdict (`transferLegAssignment.ts`), stamping the confirmation in
+ *     `fintual_synthetic_retiro_transfers` (see fintualSyntheticRetiros.ts). Credits
  *     that only together are the retiro take its place (`fintualSplitRetiros.ts`).
  */
 
@@ -76,42 +76,44 @@ export function retiroDestinationAccount(destinationAccount: string | null | und
   return { account_id: hits[0]! };
 }
 
+/** A retiro looking for its credit: `from` says which goal's it is, so two of one goal are interchangeable. */
+export type RetiroCreditQuery = { account_id: number; amount: number; paid_on: string; from: string | number };
+
 /**
- * An unpaired credit on `accountId` for this amount dated on or after the payment date, within
- * {@link WITHDRAWAL_PAIR_WINDOW_DAYS}.
+ * For each retiro of a batch (null: not one looking), its credit among the unpaired ones of its pesos
+ * dated on or after the payment day, within {@link WITHDRAWAL_PAIR_WINDOW_DAYS}: one to one, by the verdict
+ * of `matching/brokerLineVerdicts.ts` (the credits that print Fintual first). "ambiguous": the
+ * batch cannot say which. Null: none fits.
  *
- * Restricted to single-leg rows (`from_account_id`/`to_account_id` null): a row that is already a
- * transfer has been attributed, and re-promoting it would rewrite a real relationship. Of several
- * credits of the same amount the one the bank prints Fintual on is it (`brokerBankLines.ts`); ambiguity
- * is refused rather than guessed: with none or two such credits the e-mail cannot say which one it paid. Credits dated BEFORE the payment day are never
- * candidates: they cannot be this retiro's money.
+ * Single-leg rows only: a row that is already a transfer has been attributed, and re-promoting it would
+ * rewrite a real relationship. A credit dated before the payment day cannot be this retiro's money.
  */
-export function findUnpairedBankCredit(
-  accountId: number,
-  amountClp: number,
-  paidOn: string,
-  windowDays = WITHDRAWAL_PAIR_WINDOW_DAYS
-): CheckingCreditMatch | "ambiguous" | null {
-  const rows = db
-    .prepare(
-      `SELECT id, occurred_on FROM movements
-       WHERE account_id = ?
-         AND from_account_id IS NULL AND to_account_id IS NULL
-         AND ${movementNotHistoryGapSql("movements")}
-         AND currency = 'clp'
-         AND ROUND(${minorAmountSql("amount_minor", "currency")}) = ROUND(?)
-         AND occurred_on BETWEEN ? AND ?
-       ORDER BY occurred_on`
-    )
-    .all(
-      accountId,
-      amountClp,
-      paidOn,
-      chileCalendarAddDays(paidOn, windowDays)
-    ) as CheckingCreditMatch[];
-  const left = linesLeftFor(rows, "fintual");
-  if (left.length > 1) return "ambiguous";
-  return left[0] ?? null;
+export function matchRetiroCredits(queries: readonly (RetiroCreditQuery | null)[]): (CheckingCreditMatch | "ambiguous" | null)[] {
+  const fitting = db.prepare(
+    `SELECT id, occurred_on FROM movements
+     WHERE account_id = ?
+       AND from_account_id IS NULL AND to_account_id IS NULL
+       AND ${movementNotHistoryGapSql("movements")}
+       AND currency = 'clp'
+       AND ROUND(${minorAmountSql("amount_minor", "currency")}) = ROUND(?)
+       AND occurred_on BETWEEN ? AND ?
+     ORDER BY occurred_on, id`
+  );
+  const candidates = queries.map((q) =>
+    q == null
+      ? null
+      : (fitting.all(q.account_id, q.amount, q.paid_on, chileCalendarAddDays(q.paid_on, WITHDRAWAL_PAIR_WINDOW_DAYS)) as CheckingCreditMatch[])
+          .map((row) => ({ row, printed: brokerPrintedOn(row.id) }))
+          .filter(({ printed }) => lineMayBeOf(printed, "fintual"))
+          .map(({ row, printed }) => ({ ...row, named: printed != null, distance: Math.abs(daysBetweenIso(q.paid_on, row.occurred_on)) }))
+  );
+  return brokerLineVerdicts(candidates, (i) => queries[i]?.from ?? "").map((verdict, i) => {
+    if (verdict == null) return null;
+    if ("ambiguous" in verdict) return "ambiguous";
+    const mine = candidates[i]?.find((c) => c.id === verdict.line);
+    if (mine == null) throw new Error(`retiro matched to credit ${verdict.line}, which was not offered`);
+    return { id: mine.id, occurred_on: mine.occurred_on };
+  });
 }
 
 export type SplitCredit = CheckingCreditMatch & { amount: number };
@@ -198,11 +200,6 @@ export function promoteBankCreditToTransfer(
   // The credit was the bank's listing: when the mail moves it to the payment day, its bank date
   // stays as the transfer's posting day on that account (the cartola files it there).
   recordBankPosting(movementId, toAccountId, bankDay!);
-}
-
-/** The day a promoted credit takes: the mail's payment day when the bank's date is its posting, else the credit's own. */
-export function transferDayOfCredit(creditDay: string, paidOn: string): string {
-  return paidOn < creditDay && bankDateMatchesTransferDate(creditDay, paidOn) ? paidOn : creditDay;
 }
 
 /**

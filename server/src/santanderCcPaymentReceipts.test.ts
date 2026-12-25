@@ -4,7 +4,7 @@ import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 import { db } from "./db.js";
 import { importCcListingLines } from "./accountImports.js";
 import { checkingAccountId } from "./checkingCartolaImport.js";
-import { findMatchingInternalTransferLegId } from "./checkingTransferLegReconcile.js";
+import { findMatchingTransferLegId } from "./checkingTransferLegReconcile.js";
 import { listingLineFromCardListingLine } from "./cardListingLines.js";
 import {
   applyCardPaymentReceipt,
@@ -256,7 +256,7 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
     expect(feed.skipped_duplicate).toBe(1);
 
     // The bank's checking debit dedupes into the transfer leg and stamps the confirmation.
-    expect(findMatchingInternalTransferLegId(checkingId, "2026-08-07", -111222, new Set())).toBe(id);
+    expect(findMatchingTransferLegId(checkingId, "clp", "2026-08-07", -111222, new Set())).toBe(id);
     confirmSyntheticCcPaymentForTransferLeg(id, "2026-08-07", "ultimos_xlsx");
     expect(db.prepare(`SELECT confirmed_on FROM santander_synthetic_cc_payment_transfers WHERE movement_id = ?`).get(id)).toEqual({ confirmed_on: "2026-08-07" });
 

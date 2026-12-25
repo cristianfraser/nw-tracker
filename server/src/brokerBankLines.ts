@@ -4,8 +4,7 @@
  *
  *  - a mail looking for its line among the rows on file (`brokerDepositCheckingLines.ts`,
  *    `fintualWithdrawalPairing.ts`) and a hand-made transfer looking for its row;
- *  - a cartola's or a listing's rows looking for the transfer a mail already wrote
- *    (`checkingCartolaPlan.ts`, `checkingPartialMovementsImport.ts`).
+ *  - a cartola's or a listing's rows looking for the transfer a mail already wrote (`transferLegAssignment.ts`).
  *
  * Amount and day say which lines fit. Among those, a line that prints the broker
  * (`broker_bank_identities`: its RUT, or its name when the bank printed no RUT) is the broker's before

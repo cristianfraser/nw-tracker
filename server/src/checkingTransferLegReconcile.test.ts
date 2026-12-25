@@ -3,7 +3,7 @@ import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 import { db } from "./db.js";
 import {
   bankDateInPostingWindowOf,
-  findMatchingInternalTransferLegId,
+  findMatchingTransferLegId,
   lastPostingDayOf,
   supersedeImportedCheckingRowsForTransfer,
 } from "./checkingTransferLegReconcile.js";
@@ -56,14 +56,14 @@ describe("checking import dedup against manual internal transfer legs", () => {
   it("matches an abono/cargo by signed amount to the right transfer leg", () => {
     if (!checkingId) return;
     const consumed = new Set<number>();
-    const abono = findMatchingInternalTransferLegId(checkingId, DATE, 6_000_000, consumed);
+    const abono = findMatchingTransferLegId(checkingId, "clp", DATE, 6_000_000, consumed);
     expect(abono).not.toBeNull();
     consumed.add(abono!);
-    const cargo = findMatchingInternalTransferLegId(checkingId, DATE, -5_000_000, consumed);
+    const cargo = findMatchingTransferLegId(checkingId, "clp", DATE, -5_000_000, consumed);
     expect(cargo).not.toBeNull();
     expect(cargo).not.toBe(abono);
     // No third leg of +6M → one-to-one, the already-consumed one isn't matched again.
-    expect(findMatchingInternalTransferLegId(checkingId, DATE, 6_000_000, consumed)).toBeNull();
+    expect(findMatchingTransferLegId(checkingId, "clp", DATE, 6_000_000, consumed)).toBeNull();
   });
 
   it("matches within the business-day window (transfer Fri, bank posts Mon)", () => {
@@ -77,11 +77,11 @@ describe("checking import dedup against manual internal transfer legs", () => {
 
     // Bank posts it on Monday; the Friday leg must still be found within the window.
     const consumed = new Set<number>();
-    expect(findMatchingInternalTransferLegId(checkingId, MONDAY, 3_333_333, consumed)).not.toBeNull();
+    expect(findMatchingTransferLegId(checkingId, "clp", MONDAY, 3_333_333, consumed)).not.toBeNull();
 
     // A same-amount bank row two business days later is outside the window → no match.
     expect(
-      findMatchingInternalTransferLegId(checkingId, "2026-07-07", 3_333_333, new Set())
+      findMatchingTransferLegId(checkingId, "clp", "2026-07-07", 3_333_333, new Set())
     ).toBeNull();
   });
 

@@ -6,14 +6,13 @@
  */
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
-import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
-import { movementNote, type ParsedCheckingCartola } from "./checkingCartolaParse.js";
-import { MOVEMENT_AMOUNT_COLUMNS_SQL, MOVEMENT_CLP_LEG_SQL } from "./movementAmounts.js";
+import { movementNote, type ParsedCheckingCartola, type ParsedCheckingMovement } from "./checkingCartolaParse.js";
+import { MOVEMENT_CLP_LEG_SQL } from "./movementAmounts.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPostings.js";
-import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
 import { listTransferNoticeCandidates } from "./transferNoticeMovements.js";
-import { brokerByAccount, brokerPrintedIn } from "./brokerBankLines.js";
-import { legBroker, postingWindowStartOf, STATED_DAY_SQL } from "./checkingTransferLegReconcile.js";
+import { brokerPrintedIn } from "./brokerBankLines.js";
+import { openMailTransfers } from "./brokerMailTransfers.js";
+import { loadTransferLegs, postingWindowStartOf } from "./checkingTransferLegReconcile.js";
 import { priorChileBankDayYmd } from "./marketHolidays.js";
 import { flowArrival } from "./flows/flowFirstSeen.js";
 import { flowHoldsAssignments } from "./flows/mirrorLegFlows.js";
@@ -38,7 +37,9 @@ type MovementRow = ListedFactsEvidence & {
 export function loadCheckingCartolaPlanInput(
   accountId: number,
   cartola: ParsedCheckingCartola,
-  dbHandle: Database = db
+  dbHandle: Database = db,
+  /** The movements of the other months the same import brings. */
+  linesElsewhere: readonly ParsedCheckingMovement[] = []
 ): CheckingCartolaPlanInput {
   const rows = dbHandle
     .prepare(
@@ -72,16 +73,8 @@ export function loadCheckingCartolaPlanInput(
     ...(r.flow_id != null && flowHoldsAssignments(r.flow_id, dbHandle) ? { filed: true } : {}),
   }));
 
-  const legs = dbHandle
-    .prepare(
-      `SELECT m.id, m.account_id, m.from_account_id, m.to_account_id, ${MOVEMENT_AMOUNT_COLUMNS_SQL},
-              m.occurred_on, m.note, m.units_delta, m.flow_kind, bp.posted_on, ${STATED_DAY_SQL} AS stated_day
-       FROM movements m ${BANK_POSTING_JOIN_SQL}
-       WHERE m.account_id IS NULL AND (m.from_account_id = ? OR m.to_account_id = ?)`
-    )
-    .all(accountId, accountId, accountId) as (MovementTransferRow & { id: number; posted_on: string | null; stated_day: number })[];
-
-  const brokers = brokerByAccount();
+  const open = openMailTransfers(accountId, dbHandle);
+  const isOpen = new Set(open.map((t) => t.id));
 
   const retired: Record<string, number[]> = {};
   for (const r of dbHandle
@@ -96,9 +89,11 @@ export function loadCheckingCartolaPlanInput(
 
   const windowStart: Record<string, string> = {};
   const statedDayWindowStart: Record<string, string> = {};
+  for (const { occurred_on } of [...cartola.movements, ...linesElsewhere]) {
+    windowStart[occurred_on] ??= priorChileBankDayYmd(occurred_on) ?? occurred_on;
+    statedDayWindowStart[occurred_on] ??= postingWindowStartOf(occurred_on);
+  }
   const movements = cartola.movements.map((mv, index) => {
-    windowStart[mv.occurred_on] ??= priorChileBankDayYmd(mv.occurred_on) ?? mv.occurred_on;
-    statedDayWindowStart[mv.occurred_on] ??= postingWindowStartOf(mv.occurred_on);
     const documentKey = movementNote(cartola.period_month, mv.branch, mv.description, mv.document_no, {
       occurredOn: mv.occurred_on,
       amountClp: mv.amount_clp,
@@ -119,14 +114,9 @@ export function loadCheckingCartolaPlanInput(
     period_month: cartola.period_month,
     movements,
     rows: fileRows,
-    transfer_legs: legs.map((l) => ({
-      id: l.id,
-      posted_on: l.posted_on,
-      occurred_on: l.occurred_on,
-      signed_coins: Math.round(signedNativeDeltaForAccountMovement(l, accountId, HOME_CURRENCY) * 10 ** currencyMinorDigits(HOME_CURRENCY)),
-      stated_day: l.stated_day === 1,
-      broker: legBroker(l, accountId, brokers),
-    })),
+    transfer_legs: loadTransferLegs(accountId, dbHandle).filter((l) => !isOpen.has(l.id)),
+    open_mail_transfers: open,
+    lines_elsewhere: linesElsewhere.map((mv) => ({ occurred_on: mv.occurred_on, amount_clp: mv.amount_clp, description: mv.description, printed_broker: brokerPrintedIn(mv.description) })),
     mail_notices: listTransferNoticeCandidates(accountId, dbHandle),
     window_start: windowStart,
     stated_day_window_start: statedDayWindowStart,

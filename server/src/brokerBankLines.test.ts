@@ -7,7 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrokerNotification } from "nw-tracker-contracts";
 import { printedCounterpart } from "./bankCounterpart.js";
 import { brokerCashAccountIdIn } from "./brokerAdapter.js";
+import { openAppMessageKeys } from "./appMessages.js";
+import { recordBankListingRead } from "./bankDataCoverage.js";
 import { brokerPrintedIn } from "./brokerBankLines.js";
+import { openMailTransfers } from "./brokerMailTransfers.js";
 import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
 import type { BrokerSlug } from "./brokerSlug.js";
 import { checkingAccountId, importCheckingCartola } from "./checkingCartolaImport.js";
@@ -18,6 +21,8 @@ import { declareFintualGoal } from "./fintualGoalDeclare.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL } from "./movementBankPostings.js";
 import { insertMovement } from "./movementWrites.js";
+import { convertMirrorPairs } from "./movementMirrorConvert.js";
+import { reportUnlistedDeposits } from "./retiroUnlistedCondition.js";
 import { runBankRowCounterparts500 } from "./migrationHooks/bankRowCounterparts500.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
 
@@ -33,6 +38,7 @@ const rutOf = (broker: BrokerSlug): string =>
 
 type Line = { day: string; description: string; amount: number };
 type Order = "mail first" | "bank first";
+const ORDERS: readonly Order[] = ["mail first", "bank first"];
 
 const byCartola = (lines: Line[]) => {
   const checking = checkingAccountId();
@@ -78,8 +84,8 @@ const fintualGoal = (): number => {
 };
 const retiro = (day: string) =>
   fintualRetiroPaid({ goal: GOAL, amount_clp: AMOUNT, units: "92.3457", at: `${day}T16:00:00.000Z`, destination_account: NUMBER, message_id: `<vitest-lines-retiro-${day}@test>` });
-const deposit = (day: string) =>
-  brokerNotification({ kind: "deposit", subject: "Tu depósito está listo para invertir", occurred_at: `${day}T16:00:00.000Z`, message_id: `<vitest-lines-deposit-${day}@test>`, amount: AMOUNT, currency: "clp" });
+const deposit = (day: string, n = 1) =>
+  brokerNotification({ kind: "deposit", subject: "Tu depósito está listo para invertir", occurred_at: `${day}T16:0${n}:00.000Z`, message_id: `<vitest-lines-deposit-${day}-${n}@test>`, amount: AMOUNT, currency: "clp" });
 
 /** The ledger one order leaves, and the state of the mails. */
 function run(order: Order, broker: BrokerSlug, mails: BrokerNotification[], bank: () => void) {
@@ -88,10 +94,12 @@ function run(order: Order, broker: BrokerSlug, mails: BrokerNotification[], bank
     const send = () => applyBrokerNotifications({ broker, notifications: mails });
     const first = order === "mail first" ? (send(), bank(), null) : (bank(), send());
     const rows = ledger();
-    // The mails sent again book nothing, whatever came first.
-    expect(send().written).toBe(0);
+    // The mails sent again book nothing, whatever came first, and neither do the lines listed again.
+    const again = send();
+    expect(again.written).toBe(0);
+    bank();
     expect(ledger()).toEqual(rows);
-    return { rows: rows.map((r) => ({ ...r, f: r.f === goal ? "goal" : r.f, t: r.t === goal ? "goal" : r.t })), planned: first?.planned ?? null };
+    return { rows: rows.map((r) => ({ ...r, f: r.f === goal ? "goal" : r.f, t: r.t === goal ? "goal" : r.t })), planned: (first ?? again).planned, waiting: openMailTransfers(checkingAccountId()).length };
   });
 }
 
@@ -102,13 +110,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe.each(Object.entries(BANK))("a broker's mail and two bank lines that fit it, listed by a %s", (_name, importLines) => {
+describe.each(Object.entries(BANK))("a broker's mail and two bank lines that fit it, listed by a %s", (name, importLines) => {
   it("books a retiro on the credit that prints Fintual's RUT, in both orders", () => {
     const lines = (): Line[] => [
       { day: "2097-03-13", description: `${SOMEONE} Transf. Otra Empresa`, amount: AMOUNT },
       { day: "2097-03-12", description: `${rutOf("fintual")} Transf.`, amount: AMOUNT },
     ];
-    const [mailFirst, bankFirst] = (["mail first", "bank first"] as const).map((o) => run(o, "fintual", [retiro("2097-03-12")], () => importLines(lines())));
+    const [mailFirst, bankFirst] = ORDERS.map((o) => run(o, "fintual", [retiro("2097-03-12")], () => importLines(lines())));
     expect(bankFirst!.rows).toEqual(mailFirst!.rows);
     expect(bankFirst!.rows.map((r) => [r.bank_day, r.f])).toEqual([["2097-03-12", "goal"], ["2097-03-13", 0]]);
   });
@@ -122,7 +130,7 @@ describe.each(Object.entries(BANK))("a broker's mail and two bank lines that fit
         ];
         return swap ? two.reverse() : two;
       };
-      const ends = (["mail first", "bank first"] as const).map((o) =>
+      const ends = ORDERS.map((o) =>
         rolledBack(() => {
           const send = () => applyBrokerNotifications({ broker: "racional", notifications: [deposit("2097-03-12")] });
           if (o === "mail first") send();
@@ -145,10 +153,78 @@ describe.each(Object.entries(BANK))("a broker's mail and two bank lines that fit
     const nobody = (day: string): Line => ({ day, description: `${SOMEONE} Transf. Otra Empresa`, amount: AMOUNT });
     const named = (day: string): Line => ({ day, description: `${rutOf("fintual")} Transf.`, amount: AMOUNT });
     for (const line of [nobody, named]) {
-      const { planned, rows } = run("bank first", "fintual", [retiro("2097-03-12")], () => importLines([line("2097-03-12"), line("2097-03-13")]));
-      expect(planned!.map((p) => p.state)).toEqual(["manual"]);
-      expect(rows.map((r) => r.f)).toEqual([0, 0]);
+      const [mailFirst, bankFirst] = ORDERS.map((o) => run(o, "fintual", [retiro("2097-03-12")], () => importLines([line("2097-03-12"), line("2097-03-13")])));
+      expect(mailFirst).toEqual(bankFirst);
+      expect(bankFirst!.planned.map((p) => p.state)).toEqual(["manual"]);
+      expect(bankFirst!.rows.map((r) => r.f)).toEqual([0, 0]);
+      expect(bankFirst!.waiting).toBe(0);
     }
+  });
+
+  it("leaves a deposit for a person when two debits fit it and neither names the broker, in both orders", () => {
+    const lines = ["2097-03-12", "2097-03-13"].map((day): Line => ({ day, description: "Transf. Internet a otro Bancos", amount: -AMOUNT }));
+    const [mailFirst, bankFirst] = ORDERS.map((o) => run(o, "racional", [deposit("2097-03-12")], () => importLines(lines)));
+    expect(mailFirst).toEqual(bankFirst);
+    expect(bankFirst!.planned.map((p) => [p.state, p.code])).toEqual([["manual", "checking_line_ambiguous"]]);
+    expect(bankFirst!.rows.map((r) => r.t)).toEqual([0, 0]);
+  });
+
+  it("books as many retiros as there are credits that fit them, and leaves one more than the credits waiting for its own", () => {
+    const credits = (...days: string[]) => days.map((day): Line => ({ day, description: "Transf. recibida", amount: AMOUNT }));
+    const mails = [retiro("2097-03-12"), retiro("2097-03-13")];
+    const both = ORDERS.map((o) => run(o, "fintual", mails, () => importLines(credits("2097-03-12", "2097-03-13"))));
+    expect(both[0]!.rows).toEqual(both[1]!.rows);
+    expect(both[1]!.rows.map((r) => r.f)).toEqual(["goal", "goal"]);
+    const short = ORDERS.map((o) => run(o, "fintual", mails, () => importLines(credits("2097-03-13"))));
+    if (name === "cartola") {
+      // It answers for every day the credit may have: a retiro already written stands until its overdue condition, one not written is a person's.
+      expect(short.map((e) => [e.waiting, e.rows.length])).toEqual([[1, 2], [0, 1]]);
+      return;
+    }
+    expect(short[0]!.rows).toEqual(short[1]!.rows);
+    // The nearer mail has the credit; the other's transfer stands from its mail alone, unlisted.
+    expect(short[1]!.rows.map((r) => [r.bank_day, r.f])).toEqual([["2097-03-12", "goal"], ["2097-03-13", "goal"]]);
+    expect(short.map((e) => e.waiting)).toEqual([1, 1]);
+  });
+
+  it("reaches the same days from the bank's side as from the mail's, and takes the same day", () => {
+    // Three days after the mail's (a retiro) and three before it (a deposit): beyond the posting window of one bank day.
+    const late = ORDERS.map((o) => run(o, "fintual", [retiro("2097-03-12")], () => importLines([{ day: "2097-03-15", description: "Transf. recibida", amount: AMOUNT }])));
+    expect(late[0]!.rows).toEqual(late[1]!.rows);
+    expect(late[1]!.rows.map((r) => [r.day, r.f])).toEqual([["2097-03-15", "goal"]]);
+    const early = ORDERS.map((o) => run(o, "racional", [deposit("2097-03-15")], () => importLines([{ day: "2097-03-12", description: "Transf. enviada", amount: -AMOUNT }])));
+    expect(early[0]!.rows).toEqual(early[1]!.rows);
+    expect(early[1]!.rows.map((r) => [r.day, r.t !== 0])).toEqual([["2097-03-12", true]]);
+  });
+
+  it("ends the pending mail once the person enters its deposit and pairs it with a line", () => {
+    for (const order of ORDERS) {
+      rolledBack(() => {
+        const send = () => applyBrokerNotifications({ broker: "racional", notifications: [deposit("2097-03-12")] });
+        const bank = () => importLines(["2097-03-12", "2097-03-13"].map((day) => ({ day, description: "Transf. Internet a otro Bancos", amount: -AMOUNT })));
+        if (order === "mail first") send();
+        bank();
+        expect(send().planned.map((p) => p.state)).toEqual(["manual"]);
+        const arrival = insertMovement({ accountId: brokerCashAccountIdIn("racional", "clp"), amount: AMOUNT, currency: "clp", occurredOn: "2097-03-12" });
+        const debit = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND occurred_on = '2097-03-12' AND amount_minor = ?`).get(checkingAccountId(), -AMOUNT) as { id: number };
+        expect(convertMirrorPairs([{ out_movement_id: debit.id, in_movement_id: arrival }]).refused).toEqual([]);
+        expect(send()).toMatchObject({ written: 0, planned: [{ state: "duplicate" }] });
+        expect(ledger().filter((r) => r.t !== 0)).toHaveLength(1);
+      });
+    }
+  });
+
+  it("keeps a mail-written transfer a person filed something on, for the overdue check to name", () => {
+    rolledBack(() => {
+      applyBrokerNotifications({ broker: "racional", notifications: [deposit("2097-03-12")] });
+      const [open] = openMailTransfers(checkingAccountId());
+      db.prepare(`INSERT INTO flow_notes (flow_id, account_id, notes) SELECT flow_id, from_account_id, 'vitest' FROM movements WHERE id = ?`).run(open!.id);
+      importLines(["2097-03-12", "2097-03-13"].map((day) => ({ day, description: "Transf. Internet a otro Bancos", amount: -AMOUNT })));
+      expect(openMailTransfers(checkingAccountId()).map((t) => t.id)).toEqual([open!.id]);
+      for (const day of ["2097-03-12", "2097-03-20"]) recordBankListingRead(checkingAccountId(), day, ["2097-03-01"]);
+      expect(reportUnlistedDeposits("2097-04-02")).toHaveLength(1);
+      expect(openAppMessageKeys("deposit-unlisted:")).toEqual([`deposit-unlisted:${open!.id}`]);
+    });
   });
 
   it("books two deposits on two debits of which one names the broker, in both orders", () => {
@@ -156,7 +232,7 @@ describe.each(Object.entries(BANK))("a broker's mail and two bank lines that fit
       { day: "2097-03-12", description: "Transf. Internet a otro Bancos", amount: -AMOUNT },
       { day: "2097-03-13", description: `${rutOf("racional")} Transf a Racional App`, amount: -AMOUNT },
     ];
-    const [mailFirst, bankFirst] = (["mail first", "bank first"] as const).map((o) =>
+    const [mailFirst, bankFirst] = ORDERS.map((o) =>
       run(o, "racional", [deposit("2097-03-12"), deposit("2097-03-13")], () => importLines(lines()))
     );
     expect(bankFirst!.rows).toEqual(mailFirst!.rows);
@@ -166,7 +242,7 @@ describe.each(Object.entries(BANK))("a broker's mail and two bank lines that fit
 
 it("never gives one broker the line that prints the other", () => {
   const lines = (): Line[] => [{ day: "2097-03-12", description: `${rutOf("fintual")} Transf a Fintual Adm`, amount: -AMOUNT }];
-  const [mailFirst, bankFirst] = (["mail first", "bank first"] as const).map((o) => run(o, "racional", [deposit("2097-03-12")], () => byListing(lines())));
+  const [mailFirst, bankFirst] = ORDERS.map((o) => run(o, "racional", [deposit("2097-03-12")], () => byListing(lines())));
   expect(bankFirst!.rows).toEqual(mailFirst!.rows);
   // The line stays Fintual's, plain, and the deposit is a transfer of its own.
   expect(bankFirst!.rows.filter((r) => r.t !== 0)).toHaveLength(1);

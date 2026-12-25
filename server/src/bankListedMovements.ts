@@ -2,7 +2,7 @@
  * Which movements a bank document may already hold.
  *
  * A movement written from a mail before the bank lists it (a card payment from its receipt, a
- * Fintual withdrawal from its «pagamos tu retiro», a transfer from its notice) is the app's
+ * Fintual withdrawal from its «pagamos tu retiro», a broker's deposit from its mail, a transfer from its notice) is the app's
  * knowledge and not yet the bank's: nobody knows which day the bank will file it on. It counts in
  * the account's shown balance from the day the mail states, and in no sum compared with a bank
  * document's printed balance until a bank document confirms it. Money mailed on a cartola's closing
@@ -23,9 +23,13 @@ const MAIL_WRITTEN_MOVEMENT_TABLES = [
  * SQL condition on movement `alias`: it was written from mail and no bank document has confirmed it yet.
  */
 export function mailUnconfirmedSql(alias: string): string {
-  return MAIL_WRITTEN_MOVEMENT_TABLES.map(
-    (table) => `EXISTS (SELECT 1 FROM ${table} unconfirmed WHERE unconfirmed.movement_id = ${alias}.id AND unconfirmed.confirmed_on IS NULL)`
-  ).join(" OR ");
+  return [
+    ...MAIL_WRITTEN_MOVEMENT_TABLES.map(
+      (table) => `EXISTS (SELECT 1 FROM ${table} unconfirmed WHERE unconfirmed.movement_id = ${alias}.id AND unconfirmed.confirmed_on IS NULL)`
+    ),
+    // A broker's deposit from its mail (`brokerMailTransfers.ts`).
+    `EXISTS (SELECT 1 FROM broker_deposit_mail_claims unconfirmed WHERE unconfirmed.movement_id = ${alias}.id AND unconfirmed.unlisted_mail_day IS NOT NULL)`,
+  ].join(" OR ");
 }
 
 /**

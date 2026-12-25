@@ -51,10 +51,6 @@ type TransferLegRow = MovementTransferRow & { id: number };
  * bankDate]`), across a month boundary too. Candidates closest to the bank date are preferred
  * (same-day before an earlier day).
  *
- * `printed`: the broker the row prints (`brokerBankLines.ts`). A caller with several rows asks first for
- * the ones that print a broker with `ofPrintedOnly` (that broker's legs alone), so a row that prints
- * nobody never takes the leg of one that names it.
- *
  * The caller that consumes the match records the bank date with {@link claimTransferLegForBankRow}.
  */
 export function findMatchingTransferLegId(
@@ -63,8 +59,7 @@ export function findMatchingTransferLegId(
   bankDateYmd: string,
   amountSigned: number,
   consumed: Set<number>,
-  dbHandle: Database = db,
-  { printed = null, ofPrintedOnly = false }: PrintedBroker = {}
+  dbHandle: Database = db
 ): number | null {
   if (!Number.isFinite(amountSigned) || amountSigned === 0) return null;
   const coins = 10 ** currencyMinorDigits(currency);
@@ -85,37 +80,26 @@ export function findMatchingTransferLegId(
        ORDER BY (bp.posted_on IS NOT NULL) DESC, m.occurred_on DESC, m.id DESC`
     )
     .all(accountId, accountId, accountId, bankDateYmd, statedDayWindowStart, bankDateYmd) as (TransferLegRow & { posted_on: string | null; stated_day: number })[];
-  const brokers = printed == null || rows.length === 0 ? null : brokerByAccount();
   const legs = rows.map((r) => ({
     id: r.id,
     posted_on: r.posted_on,
     occurred_on: r.occurred_on,
     signed_coins: Math.round(signedNativeDeltaForAccountMovement(r, accountId, currency) * coins),
     stated_day: r.stated_day === 1,
-    broker: legBroker(r, accountId, brokers),
+    // A listing in another currency prints no broker to hold the leg to.
+    broker: null,
   }));
-  return pickTransferLegForBankRow(
-    ofPrintedOnly ? legs.filter((l) => l.broker != null && l.broker === printed) : legs,
-    bankDateYmd,
-    windowStart,
-    statedDayWindowStart,
-    target,
-    consumed,
-    printed
-  );
+  return pickTransferLegForBankRow(legs, bankDateYmd, windowStart, statedDayWindowStart, target, consumed, null);
 }
-
-/** What a bank row prints of a broker, for {@link findMatchingTransferLegId}. */
-export type PrintedBroker = { printed?: BrokerSlug | null; ofPrintedOnly?: boolean };
 
 /** The broker at the other end of a leg touching `accountId`. */
 export function legBroker(
   leg: { from_account_id: number | null; to_account_id: number | null },
   accountId: number,
-  brokers: ReadonlyMap<number, BrokerSlug> | null
+  brokers: ReadonlyMap<number, BrokerSlug>
 ): BrokerSlug | null {
   const other = leg.from_account_id === accountId ? leg.to_account_id : leg.from_account_id;
-  return other == null ? null : (brokers?.get(other) ?? null);
+  return other == null ? null : (brokers.get(other) ?? null);
 }
 
 /** A transfer leg touching the account, as {@link pickTransferLegForBankRow} reads it. */
@@ -131,6 +115,28 @@ export type TransferLegCandidate = {
   /** The broker whose account is at its other end ({@link legBroker}), else null. */
   broker: BrokerSlug | null;
 };
+
+/** Every transfer leg touching `accountId`, a peso account, as {@link pickTransferLegForBankRow} reads it. */
+export function loadTransferLegs(accountId: number, dbHandle: Database = db): TransferLegCandidate[] {
+  const rows = dbHandle
+    .prepare(
+      `SELECT m.id, m.account_id, m.from_account_id, m.to_account_id, ${MOVEMENT_AMOUNT_COLUMNS_SQL},
+              m.occurred_on, m.note, m.units_delta, m.flow_kind, bp.posted_on, ${STATED_DAY_SQL} AS stated_day
+       FROM movements m ${BANK_POSTING_JOIN_SQL}
+       WHERE m.account_id IS NULL AND (m.from_account_id = ? OR m.to_account_id = ?)`
+    )
+    .all(accountId, accountId, accountId) as (TransferLegRow & { posted_on: string | null; stated_day: number })[];
+  const brokers = brokerByAccount();
+  const coins = 10 ** currencyMinorDigits(HOME_CURRENCY);
+  return rows.map((r) => ({
+    id: r.id,
+    posted_on: r.posted_on,
+    occurred_on: r.occurred_on,
+    signed_coins: Math.round(signedNativeDeltaForAccountMovement(r, accountId, HOME_CURRENCY) * coins),
+    stated_day: r.stated_day === 1,
+    broker: legBroker(r, accountId, brokers),
+  }));
+}
 
 /**
  * Transfer `m` was written from a mail and no bank document lists it yet (`bankListedSql`): its day
@@ -172,21 +178,6 @@ export function pickTransferLegForBankRow(
     if (r.signed_coins === targetCoins) return r.id;
   }
   return null;
-}
-
-/**
- * {@link findMatchingTransferLegId} for a row of a peso listing (the cuenta corriente xlsx and
- * cartola, the cuenta vista paste: documents the bank issues in pesos).
- */
-export function findMatchingInternalTransferLegId(
-  accountId: number,
-  bankDateYmd: string,
-  amountClpSigned: number,
-  consumed: Set<number>,
-  dbHandle: Database = db,
-  printed: PrintedBroker = {}
-): number | null {
-  return findMatchingTransferLegId(accountId, HOME_CURRENCY, bankDateYmd, amountClpSigned, consumed, dbHandle, printed);
 }
 
 /** Claim a matched transfer leg for the bank row that lists it: records the bank's posting day. */

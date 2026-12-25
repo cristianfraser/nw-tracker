@@ -8,10 +8,13 @@ import { recordBankPosting } from "./movementBankPostings.js";
 import { brokerPrintedIn } from "./brokerBankLines.js";
 import { dailyListingFacts, recordBankListingFacts } from "./movementListingFacts.js";
 import { normalizeForPartialMatch, partialDescriptionsMatch, partialMovementSupersededByCartola } from "./checkingCartolaPartialReconcile.js";
-import { claimTransferLegForBankRow, findMatchingInternalTransferLegId } from "./checkingTransferLegReconcile.js";
+import { claimTransferLegForBankRow, loadTransferLegs, postingWindowStartOf } from "./checkingTransferLegReconcile.js";
+import { priorChileBankDayYmd } from "./marketHolidays.js";
+import { applyMailTransferVerdicts, openMailTransfers } from "./brokerMailTransfers.js";
+import { assignTransferLegs } from "./transferLegAssignment.js";
 import { confirmSyntheticRetiroForTransferLeg } from "./fintualSyntheticRetiros.js";
 import { confirmSyntheticCcPaymentForTransferLeg } from "./santanderSyntheticCcPayments.js";
-import { checkingMovementFlowKind } from "./checkingBankCharges.js";
+import { checkingMovementFlowKind, isCheckingBankChargeDescription } from "./checkingBankCharges.js";
 import { maxFirstSeenSeq, orderListingStamps } from "./flows/flowFirstSeen.js";
 import { DEFAULT_LISTING_ORDER, type ListingOrder } from "nw-tracker-contracts";
 import {
@@ -140,7 +143,6 @@ function importPartialMovements(
   let skipped_superseded_by_mail = 0;
   const inserted_flows: ImportFlowItem[] = [];
   const skipped_flows: SkippedImportFlowItem[] = [];
-  const consumedTransferLegs = new Set<number>();
   const consumedMailMovements = new Set<number>();
   const flowOf = (mv: PartialBankMovement): ImportFlowItem => ({
     occurred_on: mv.occurred_on,
@@ -161,17 +163,39 @@ function importPartialMovements(
       claimedRows.add((sameNote.find((r) => !claimedRows.has(r.id)) ?? sameNote[0]!).id);
       return true;
     });
-    // Then the rows that print a broker claim that broker's transfers, before any other row looks for one
-    // (`brokerBankLines.ts`). A row the loop below settles by an earlier rule claims none here either.
-    const printed = movements.map((mv) => brokerPrintedIn(mv.description));
-    const namedLeg = new Map<number, number>();
-    for (const [i, mv] of movements.entries()) {
-      if (printed[i] == null || exactOnFile[i] || partialMovementSupersededByCartola(accountId, mv) || relistedDailyRow(accountId, mv, claimedRows) != null) continue;
-      const leg = findMatchingInternalTransferLegId(accountId, mv.occurred_on, mv.amount_clp, consumedTransferLegs, db, { printed: printed[i], ofPrintedOnly: true });
-      if (leg == null) continue;
-      consumedTransferLegs.add(leg);
-      namedLeg.set(i, leg);
-    }
+    const superseded = movements.map((mv, i) => !exactOnFile[i] && partialMovementSupersededByCartola(accountId, mv));
+    // A row on file the bank lists again under other text (a pending movement settled: the same
+    // bank day, pesos and document, a description one is a prefix of — `partialDescriptionsMatch`)
+    // is that row, never a second one.
+    const relistedAs = movements.map((mv, i) => {
+      const relisted = exactOnFile[i] || superseded[i] ? null : relistedDailyRow(accountId, mv, claimedRows);
+      if (relisted != null) claimedRows.add(relisted.id);
+      return relisted;
+    });
+    // Then the transfers on file the rows left list.
+    const open = openMailTransfers(accountId);
+    const isOpen = new Set(open.map((t) => t.id));
+    const assigned = assignTransferLegs(
+      movements.flatMap((mv, i) =>
+        exactOnFile[i] || superseded[i] || relistedAs[i] != null
+          ? []
+          : [
+              {
+                key: i,
+                bank_day: mv.occurred_on,
+                stored_day: partialRowOccurredOn(mv.occurred_on, fetchDay),
+                signed_coins: mv.amount_clp,
+                printed: brokerPrintedIn(mv.description),
+                window_start: priorChileBankDayYmd(mv.occurred_on) ?? mv.occurred_on,
+                stated_day_window_start: postingWindowStartOf(mv.occurred_on),
+                no_mail_transfer: isCheckingBankChargeDescription(mv.description),
+              },
+            ]
+      ),
+      loadTransferLegs(accountId).filter((l) => !isOpen.has(l.id)),
+      open
+    );
+    applyMailTransferVerdicts(accountId, assigned);
     for (const [i, mv] of movements.entries()) {
       const note = partialMovementNote(mv);
       if (exactOnFile[i]) {
@@ -179,24 +203,19 @@ function importPartialMovements(
         skipped_flows.push({ ...flowOf(mv), reason: "duplicate" });
         continue;
       }
-      if (partialMovementSupersededByCartola(accountId, mv)) {
+      if (superseded[i]) {
         skipped_superseded_by_cartola += 1;
         skipped_flows.push({ ...flowOf(mv), reason: "superseded_by_cartola" });
         continue;
       }
-      // A row on file the bank lists again under other text (a pending movement settled: the same
-      // bank day, pesos and document, a description one is a prefix of — `partialDescriptionsMatch`)
-      // is that row, never a second one: a longer rendering restates it in place.
-      // A shorter or equal rendering is the same movement too: it writes nothing (no flip-flop).
-      const relisted = relistedDailyRow(accountId, mv, claimedRows);
+      // A longer rendering restates its row in place; a shorter or equal one writes nothing (no flip-flop).
+      const relisted = relistedAs[i];
       if (relisted != null && !relisted.longer) {
-        claimedRows.add(relisted.id);
         skipped_duplicate += 1;
         skipped_flows.push({ ...flowOf(mv), reason: "duplicate" });
         continue;
       }
       if (relisted != null) {
-        claimedRows.add(relisted.id);
         restateBankRowDocument(relisted.id, { note, flowKind: checkingMovementFlowKind(mv.description, mv.amount_clp) });
         recordBankListingFacts(relisted.id, dailyListingFacts(mv), db);
         db.prepare(`UPDATE flows SET description = ? WHERE id = (SELECT flow_id FROM movements WHERE id = ?)`).run(note, relisted.id);
@@ -204,10 +223,8 @@ function importPartialMovements(
         skipped_flows.push({ ...flowOf(mv), reason: "restated" });
         continue;
       }
-      const transferLegId =
-        namedLeg.get(i) ?? findMatchingInternalTransferLegId(accountId, mv.occurred_on, mv.amount_clp, consumedTransferLegs, db, { printed: printed[i] });
+      const transferLegId = assigned.leg_of.get(i);
       if (transferLegId != null) {
-        consumedTransferLegs.add(transferLegId);
         claimTransferLegForBankRow(transferLegId, accountId, mv.occurred_on);
         // The bank listed the money a synthesized retiro / card-payment / transfer-mail transfer promised —
         // stamp it confirmed (no-op for ordinary manual transfer legs).

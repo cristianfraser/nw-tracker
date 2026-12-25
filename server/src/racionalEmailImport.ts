@@ -53,6 +53,8 @@ import type { BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
 import { newStockBucketSlug } from "./brokerInstruments.js";
 import { notificationChileYmd } from "./brokerNotifications.js";
 import { matchConversionsOnFile, matchDepositsOnFile, matchPartsOnFile, onFileAmbiguousReason, type OnFileVerdict } from "./brokerMoneyOnFile.js";
+import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
+import { recordDepositMailClaim } from "./brokerMailTransfers.js";
 import { depositLinesAmbiguousReason, matchDepositCheckingLines, promoteCheckingLineToDeposit, type DepositMailQuery } from "./brokerDepositCheckingLines.js";
 
 /** Same sanity band as the CC divisas mirror tier: an implied CLP/USD far outside is a parse bug. */
@@ -520,6 +522,15 @@ export function applyRacionalEmailMovements(
       unitsDelta: p.units_delta,
       flowKind: p.flow_kind,
     });
+    if (p.checking_line_window_end != null) {
+      recordDepositMailClaim({
+        broker: "racional",
+        message_id: p.source.message_id,
+        movement_id: movementId,
+        unlisted: { mail_day: p.occurred_on, window_end: p.checking_line_window_end },
+      });
+      resettleOpenBankHistoryGaps([fromAccountId], `deposit mail:${p.source.message_id}`);
+    }
     result.inserted += 1;
     result.movement_ids.push(movementId);
   }

@@ -28,7 +28,7 @@
  *    settlement or a payslip names (`named_by`): it stays, reported (a row folded or removed for a
  *    row that records its money hands its payslip and settlements to that row instead).
  *
- * The matchers: `pickTransferLegForBankRow`, `pickTransferNoticeMovementForBankRow`,
+ * The matchers: `assignTransferLegs`, `pickTransferNoticeMovementForBankRow`,
  * `checkingMovementContentMatches`. Daily rows pair one to one with movements (the Nth identical
  * daily row with the Nth identical movement). A row's listing facts (bank day, amount,
  * description, document, cartola month) come in structured (`CheckingListedFacts`); nothing here
@@ -38,7 +38,9 @@ import { cartolaText } from "nw-tracker-contracts";
 import type { ParsedCheckingMovement } from "./checkingCartolaParse.js";
 import { checkingMovementContentMatches, normalizeForPartialMatch } from "./checkingCartolaPartialReconcile.js";
 import type { BrokerSlug } from "./brokerSlug.js";
-import { pickTransferLegForBankRow, type TransferLegCandidate } from "./checkingTransferLegReconcile.js";
+import { isCheckingBankChargeDescription } from "./checkingBankCharges.js";
+import type { TransferLegCandidate } from "./checkingTransferLegReconcile.js";
+import { assignTransferLegs, type AssignableBankLine, type MailTransferVerdicts, type OpenMailTransfer } from "./transferLegAssignment.js";
 import { pickTransferNoticeMovementForBankRow, type TransferNoticeCandidate } from "./transferNoticeMovements.js";
 import type { FlowArrival } from "./flows/flowFirstSeen.js";
 import { compareArrival } from "./flows/flowFirstSeen.js";
@@ -90,6 +92,10 @@ export type CheckingCartolaPlanInput = {
   movements: CheckingCartolaMovement[];
   rows: CheckingFileRow[];
   transfer_legs: TransferLegCandidate[];
+  /** The transfers a broker's mail wrote that no bank document lists yet (not among `transfer_legs`). */
+  open_mail_transfers: OpenMailTransfer[];
+  /** The movements of the other months the same import brings: they may be those transfers' lines too. */
+  lines_elsewhere: Pick<CheckingCartolaMovement, "occurred_on" | "amount_clp" | "description" | "printed_broker">[];
   mail_notices: TransferNoticeCandidate[];
   /** `priorChileBankDayYmd(day) ?? day`, for each movement day. */
   window_start: Record<string, string>;
@@ -109,6 +115,8 @@ export type CheckingKeepReason = "document_key" | "already_present" | "same_day_
 export type CheckingCartolaPlan = {
   keep: { row_id: number; movement: number; why: CheckingKeepReason; redate: { occurred_on: string; bank_day: string } | null }[];
   confirm: { row_id: number; movement: number; why: "transfer_leg" | "mail_notice" }[];
+  /** What the month decides of the open mail-written transfers (`applyMailTransferVerdicts`). */
+  mail_transfers: MailTransferVerdicts;
   insert: { movement: number; retired_flow_id: number | null }[];
   fold: { row_id: number; into_row_id: number; movement: number; why: "daily_listing" | "replaced_cartola_row" }[];
   /** `movement` -1: a cartola row of a replaced month no movement of the new cartola keeps. */
@@ -130,14 +138,22 @@ export type CheckingCartolaPlan = {
 
 /** Plans one cartola month's import (see the module doc). */
 export function planCheckingCartola(input: CheckingCartolaPlanInput): CheckingCartolaPlan {
-  const plan: CheckingCartolaPlan = { keep: [], confirm: [], insert: [], fold: [], remove: [], ambiguous: [], left_alone: [], unfoldable: [] };
+  const plan: CheckingCartolaPlan = {
+    keep: [],
+    confirm: [],
+    mail_transfers: { listed_mail_transfers: new Map(), withdrawn: [] },
+    insert: [],
+    fold: [],
+    remove: [],
+    ambiguous: [],
+    left_alone: [],
+    unfoldable: [],
+  };
   // A row whose money another row records after the import (a fold, a daily row a leg or a mail
   // row lists): its payslip and its tax settlements move to that row (`repointMovementReferences`),
   // so they do not hold it. A replaced month's cartola row has no such row: they hold it.
   const holders = (rowId: number, referencesMove: boolean): string[] =>
     [...(input.rows.find((r) => r.id === rowId)?.named_by ?? [])].filter(() => !referencesMove);
-  const consumedLegs = new Set<number>();
-  const legs = input.transfer_legs.map((l) => ({ ...l }));
   const consumedMail = new Set<number>();
   /** The month's cartola rows on file. */
   const cartolaRows = input.rows
@@ -219,23 +235,30 @@ export function planCheckingCartola(input: CheckingCartolaPlanInput): CheckingCa
         })
     )
   );
-  const claimLeg = (mv: CheckingCartolaMovement, among: readonly TransferLegCandidate[]): number | null => {
-    const windowStart = input.window_start[mv.occurred_on] ?? mv.occurred_on;
-    const statedDayWindowStart = input.stated_day_window_start[mv.occurred_on] ?? mv.occurred_on;
-    const leg = pickTransferLegForBankRow(among, mv.occurred_on, windowStart, statedDayWindowStart, mv.amount_clp, consumedLegs, mv.printed_broker);
-    if (leg == null) return null;
-    consumedLegs.add(leg);
-    // The claim records the bank's day as the leg's posting (later rows match it only that day).
-    legs.find((x) => x.id === leg)!.posted_on = mv.occurred_on;
-    return leg;
-  };
-  // The movements that print a broker claim that broker's legs before any other movement looks for one.
-  const namedLeg = new Map<number, number>();
-  for (const mv of input.movements) {
-    if (mv.printed_broker == null || rowOf.has(mv.index)) continue;
-    const leg = claimLeg(mv, legs.filter((l) => l.broker === mv.printed_broker));
-    if (leg != null) namedLeg.set(mv.index, leg);
-  }
+  const bankLine = (mv: CheckingCartolaPlanInput["lines_elsewhere"][number], key: number): AssignableBankLine => ({
+    key,
+    bank_day: mv.occurred_on,
+    stored_day: mv.occurred_on,
+    signed_coins: mv.amount_clp,
+    printed: mv.printed_broker,
+    window_start: input.window_start[mv.occurred_on] ?? mv.occurred_on,
+    stated_day_window_start: input.stated_day_window_start[mv.occurred_on] ?? mv.occurred_on,
+    no_mail_transfer: isCheckingBankChargeDescription(mv.description),
+  });
+  const assigned = assignTransferLegs(
+    [
+      ...input.movements
+        .filter((mv) => !rowOf.has(mv.index))
+        .map((mv) => {
+          const line = bankLine(mv, mv.index);
+          return { ...line, no_mail_transfer: line.no_mail_transfer || listedDaily(mv) };
+        }),
+      ...input.lines_elsewhere.map((mv, i) => ({ ...bankLine(mv, input.movements.length + i), elsewhere: true })),
+    ],
+    input.transfer_legs,
+    input.open_mail_transfers
+  );
+  plan.mail_transfers = { listed_mail_transfers: assigned.listed_mail_transfers, withdrawn: assigned.withdrawn };
   for (const mv of input.movements) {
     const onFile = rowOf.get(mv.index);
     if (onFile) {
@@ -243,7 +266,7 @@ export function planCheckingCartola(input: CheckingCartolaPlanInput): CheckingCa
       continue;
     }
     const statedDayWindowStart = input.stated_day_window_start[mv.occurred_on] ?? mv.occurred_on;
-    const leg = namedLeg.get(mv.index) ?? claimLeg(mv, legs);
+    const leg = assigned.leg_of.get(mv.index);
     if (leg != null) {
       plan.confirm.push({ row_id: leg, movement: mv.index, why: "transfer_leg" });
       viaLegOrMail.set(mv.index, "transfer_leg");
