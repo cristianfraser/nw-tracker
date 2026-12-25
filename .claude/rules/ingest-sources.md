@@ -491,7 +491,7 @@ paths:
   receipt, so a row under `term_deposit_movements` is never edited by hand: `term_deposits_settle` restates it.
   - The bank mails nothing when a deposit renews or when a fixed one ends. **A renewable deposit with no payout mail
     stays open until the account statement that credits it is imported**, so import the statements before trusting the
-    account of a new database.
+    account of a new database. So every poll that imports statements runs `term_deposits_settle` after them.
   - Rows are single-leg: the checking side is the statement's own row. A transfer would count the money twice.
   - Rows the account already had win: a deposit from their days is reported as covered, never booked beside them.
   - The first run reads five years of mail, because a deposit open today may be old. Do not shorten it to the usual weeks.

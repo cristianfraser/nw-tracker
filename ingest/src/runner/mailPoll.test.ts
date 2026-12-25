@@ -111,7 +111,8 @@ describe("runMailPoll", () => {
       "import:fintual-positions --apply",
       "import:fintual-emails --apply",
       "import:racional-emails --apply",
-      // The inbox pipeline ran: charges may have landed, so the stored bills are followed.
+      // The inbox pipeline ran: bank lines may have landed, so the deposits and the stored bills are followed.
+      "server-task term_deposits_settle",
       "server-task utility_bills_settle --no-alarms",
       // Fintual mail was imported: Fintual's cash and shares are held to the ledger now.
       "import:fintual-wallet --apply",
@@ -168,6 +169,20 @@ describe("runMailPoll", () => {
     await runMailPoll(ran.x, mailOptions({ due: dueOf("transfer-mails") }).options);
     const labels = ran.x.steps.map((s) => s.label);
     expect(labels).toEqual(["Transfer mails", "Pair transfer notices", "Book incoming wires"]);
+  });
+
+  it("settles the term deposits after the inbox pipeline, whether or not any deposit or transfer mail is due", async () => {
+    const landed = fakeRunner({ "fetch:santander-docs": { staged: 1 } });
+    await runMailPoll(landed.x, mailOptions({ due: dueOf("santander-docs") }).options);
+    expect(landed.calls).toEqual(["fetch:santander-docs", "import:cfraser-inbox", "server-task term_deposits_settle", "server-task utility_bills_settle --no-alarms"]);
+    // A receipt settles as it is sent: with no document imported there is nothing else to follow.
+    const receipt = fakeRunner({ "import:term-deposits": { inserted: 1 } });
+    await runMailPoll(receipt.x, mailOptions({ due: dueOf("term-deposit-mails") }).options);
+    expect(receipt.calls).toEqual(["import:term-deposits"]);
+    expect(receipt.notes).toContain("=== Mark term deposits (skipped — no bank lines landed this run)");
+    const solo = fakeRunner();
+    await runMailPoll(solo.x, mailOptions({ solo: "transfers" }).options);
+    expect(solo.calls).toContain("server-task term_deposits_settle");
   });
 
   it("counts a movement written from a transfer mail, or by its settles, as activity", async () => {
@@ -282,6 +297,7 @@ describe("runMailPoll", () => {
       expect(recorded).toEqual([]);
       expect(calls).toEqual([
         "fetch:santander-docs --dry-run",
+        "server-task term_deposits_settle --dry-run",
         "import:transfer-mails --dry-run",
         "server-task transfer_notices_settle --dry-run",
         "server-task incoming_wires_settle --dry-run",
@@ -293,7 +309,7 @@ describe("runMailPoll", () => {
     it("runs the broker fetch without marking in a dry run", async () => {
       const { x, calls } = fakeRunner();
       await runMailPoll(x, mailOptions({ dryRun: true, due: dueOf("broker-fetch") }).options);
-      expect(calls).toHaveLength(2);
+      expect(calls).toHaveLength(3);
       expect(calls[0]).toMatch(/^fetch:emails .*--no-mark/);
     });
   });
