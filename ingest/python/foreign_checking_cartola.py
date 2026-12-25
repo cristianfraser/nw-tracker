@@ -2,9 +2,18 @@
 the PDF's word positions. `parse-checking-cartola-pdfs.py --foreign` runs it.
 
 It shares the peso cartola's page head and totals block, not its table: the rows are grouped under
-«Cheques o Cargos» and «Depositos o Abonos» with one MONTO column, so a row's direction is its
+«Cheques o Cargos» and «Depositos o Abonos» with one amount each, so a row's direction is its
 section's, and the closing balances of the days are a block of their own to the right (SALDOS
 DIARIOS), oldest first, whose lines have nothing to do with the rows printed beside them.
+
+The bank renders the table in two layouts, told apart by their headers:
+
+- the site's Cartolas download: «Nº DCTO, FECHA, MONTO, SUCURSAL, DESCRIPCION», and each daily
+  balance with its day;
+- the mailed attachment: «FECHA, SUCURSAL, DESCRIPCION, N° DCTO», then «CHEQUES Y OTROS CARGOS»
+  and «DEPOSITOS Y OTROS ABONOS» columns, and the daily balances WITHOUT their days. Its amounts are
+  printed in the ABONOS column in both sections (an amount in the CARGOS one has never been seen and
+  raises). A balance's day is read from the rows (`_dated_balances`).
 
 What the document does not say is left open, for the server to settle: its currency (it prints only
 «ME»), and the year of a DD/MM row when its period, which can span years, holds that day more than
@@ -18,7 +27,7 @@ from __future__ import annotations
 
 import re
 from decimal import Decimal
-from typing import Dict, List, NamedTuple, Optional, Tuple
+from typing import Callable, Dict, List, NamedTuple, Optional, Tuple
 
 from cartola_layout import (
     ROW_Y_TOLERANCE,
@@ -58,14 +67,30 @@ class DailyBalance(NamedTuple):
     balance: Decimal
 
 
-class _Columns(NamedTuple):
-    """Left edges of the table's columns; an amount ends before the SUCURSAL label."""
+# A row's words by column: document, date, amount, branch, description.
+Cells = Dict[str, List[str]]
 
-    date: float
-    amount: float
-    branch: float
-    daily_date: float
-    daily_balance: float
+
+class _Table(NamedTuple):
+    """One page's table as its header places it."""
+
+    # The header lines, from the one that names DESCRIPCION on.
+    header_lines: int
+    # Whether a word is SALDOS DIARIOS', not the row's beside it.
+    is_balance: Callable[[PdfWord], bool]
+    # A row's words by column; `float` is where its section's title, and so its description, starts.
+    cells: Callable[[List[PdfWord], float, str], Cells]
+    # Whether SALDOS DIARIOS prints each balance's day.
+    dated: bool
+
+
+SITE_HEADER = ["Nº", "DCTO", "FECHA", "MONTO", "SUCURSAL", "DESCRIPCION", "FECHA", "SALDO"]
+# The mailed layout's header is three printed lines: above, the one with DESCRIPCION, below.
+MAIL_HEADER = (
+    ["CHEQUES", "Y", "OTROS", "DEPOSITOS", "Y", "OTROS"],
+    ["FECHA", "SUCURSAL", "DESCRIPCION", "N°", "DCTO", "SALDO"],
+    ["CARGOS", "ABONOS"],
+)
 
 
 def printed_amount(text: str, where: str) -> Decimal:
@@ -86,47 +111,89 @@ def _lines(words: List[PdfWord]) -> List[List[PdfWord]]:
     return [sorted(line, key=lambda w: w[0]) for line in out]
 
 
-def _header(lines: List[List[PdfWord]], where: str) -> Optional[Tuple[int, _Columns]]:
-    """The table header's line and columns, or None when the page has no table."""
+def _site_table(header: List[PdfWord]) -> _Table:
+    """The site's download. Left edges cut the columns; an amount ends before the SUCURSAL label."""
+    _no, _dcto, date, amount, branch, _description, daily_date, _daily_balance = (w[0] for w in header)
+
+    def cells(words: List[PdfWord], description_x: float, where: str) -> Cells:
+        out: Cells = {"document": [], "date": [], "amount": [], "branch": [], "description": []}
+        for w in words:
+            if w[0] >= description_x - X_TOLERANCE:
+                out["description"].append(w[4])
+            elif w[2] <= date:
+                out["document"].append(w[4])
+            elif w[2] <= amount:
+                out["date"].append(w[4])
+            elif w[2] <= branch and not out["amount"]:
+                out["amount"].append(w[4])
+            else:
+                out["branch"].append(w[4])
+        return out
+
+    return _Table(1, lambda w: w[0] >= daily_date - X_TOLERANCE, cells, dated=True)
+
+
+def _mail_table(header: List[PdfWord], below: List[PdfWord]) -> _Table:
+    """The mailed layout. Its numbers are right-aligned, so they are placed by their right edge."""
+    _date, branch, _description, number, _dcto, balance = (w[0] for w in header)
+    cargos, abonos = (w[0] for w in below)
+
+    def cells(words: List[PdfWord], description_x: float, where: str) -> Cells:
+        out: Cells = {"document": [], "date": [], "amount": [], "branch": [], "description": []}
+        for w in words:
+            if w[2] > abonos:
+                out["amount"].append(w[4])
+            elif w[2] > cargos:
+                raise CartolaColumnError(f"{where}: «{w[4]}» in the CHEQUES Y OTROS CARGOS column, which has never held an amount")
+            elif w[2] > number:
+                out["document"].append(w[4])
+            elif w[0] >= description_x - X_TOLERANCE:
+                out["description"].append(w[4])
+            elif w[2] <= branch:
+                out["date"].append(w[4])
+            else:
+                out["branch"].append(w[4])
+        return out
+
+    return _Table(2, lambda w: w[2] > balance, cells, dated=False)
+
+
+def _header(lines: List[List[PdfWord]], where: str) -> Optional[Tuple[int, _Table]]:
+    """The table's first line after its header and its layout, or None when the page has no table."""
     for i, line in enumerate(lines):
         texts = [w[4] for w in line]
         if "DESCRIPCION" not in texts:
             continue
-        if texts != ["Nº", "DCTO", "FECHA", "MONTO", "SUCURSAL", "DESCRIPCION", "FECHA", "SALDO"]:
-            raise CartolaColumnError(f"{where}: the table header reads «{' '.join(texts)}»")
-        _no, _dcto, date, amount, branch, _description, daily_date, daily_balance = (w[0] for w in line)
-        return i, _Columns(date, amount, branch, daily_date, daily_balance)
+        above, below = (([w[4] for w in lines[j]] if 0 <= j < len(lines) else []) for j in (i - 1, i + 1))
+        if texts == SITE_HEADER:
+            table = _site_table(line)
+        elif (above, texts, below) == MAIL_HEADER:
+            table = _mail_table(line, lines[i + 1])
+        else:
+            raise CartolaColumnError(f"{where}: the table header reads «{' '.join(texts)}», a layout this parser does not know")
+        return i + table.header_lines, table
     if any(w[4] == "DETALLE" for line in lines for w in line):
         raise CartolaColumnError(f"{where}: prints DETALLE DE MOVIMIENTOS without its table header")
     return None
 
 
-def _daily_balance(words: List[PdfWord], where: str) -> DailyBalance:
+def _daily_balance(words: List[PdfWord], dated: bool, where: str) -> Tuple[Optional[str], Decimal]:
     texts = [w[4] for w in words]
-    if len(texts) != 2 or not RE_DD_MM.fullmatch(texts[0]):
-        raise CartolaColumnError(f"{where}: SALDOS DIARIOS prints «{' '.join(texts)}», not a day and its balance")
-    return DailyBalance(texts[0], printed_amount(texts[1], where))
+    if dated and len(texts) == 2 and RE_DD_MM.fullmatch(texts[0]):
+        return texts[0], printed_amount(texts[1], where)
+    if not dated and len(texts) == 1:
+        return None, printed_amount(texts[0], where)
+    expected = "a day and its balance" if dated else "one balance"
+    raise CartolaColumnError(f"{where}: SALDOS DIARIOS prints «{' '.join(texts)}», not {expected}")
 
 
-def _row(words: List[PdfWord], columns: _Columns, description_x: float, sign: int, where: str) -> ForeignRow:
-    cells: Dict[str, List[str]] = {"document": [], "date": [], "amount": [], "branch": [], "description": []}
-    for w in words:
-        if w[0] >= description_x - X_TOLERANCE:
-            cells["description"].append(w[4])
-        elif w[2] <= columns.date:
-            cells["document"].append(w[4])
-        elif w[2] <= columns.amount:
-            cells["date"].append(w[4])
-        elif w[2] <= columns.branch and not cells["amount"]:
-            cells["amount"].append(w[4])
-        else:
-            cells["branch"].append(w[4])
+def _row(cells: Cells, sign: int, where: str) -> ForeignRow:
     if len(cells["date"]) != 1 or not RE_DD_MM.fullmatch(cells["date"][0]):
         raise CartolaColumnError(f"{where}: «{' '.join(cells['date'])}» in the FECHA column")
     if len(cells["document"]) > 1 or not all(RE_DOCUMENT.fullmatch(d) for d in cells["document"]):
         raise CartolaColumnError(f"{where}: «{' '.join(cells['document'])}» in the Nº DCTO column")
-    if not cells["amount"] or not cells["branch"] or not cells["description"]:
-        raise CartolaColumnError(f"{where}: a row needs its MONTO, SUCURSAL and DESCRIPCION")
+    if len(cells["amount"]) != 1 or not cells["branch"] or not cells["description"]:
+        raise CartolaColumnError(f"{where}: a row needs its amount, SUCURSAL and DESCRIPCION")
     amount = printed_amount(cells["amount"][0], where)
     if amount == 0:
         raise CartolaColumnError(f"{where}: a row of zero")
@@ -139,11 +206,12 @@ def _row(words: List[PdfWord], columns: _Columns, description_x: float, sign: in
     )
 
 
-def foreign_table(pages: List[List[PdfWord]], source_file: str) -> Tuple[List[ForeignRow], List[DailyBalance]]:
-    """The rows and the daily balances of DETALLE DE MOVIMIENTOS, each in printed order. The table
-    ends at «Resumen de Comisiones»; one continued on the next page goes on under its repeated header."""
+def foreign_table(pages: List[List[PdfWord]], source_file: str) -> Tuple[List[ForeignRow], List[Tuple[Optional[str], Decimal]]]:
+    """The rows and the daily balances of DETALLE DE MOVIMIENTOS, each in printed order; a balance's
+    day is None where the layout prints none. The table ends at «Resumen de Comisiones»; one continued
+    on the next page goes on under its repeated header."""
     rows: List[ForeignRow] = []
-    daily: List[DailyBalance] = []
+    daily: List[Tuple[Optional[str], Decimal]] = []
     section: Optional[Tuple[int, float]] = None
     commissions = ended = False
     for page_no, words in enumerate(pages, start=1):
@@ -154,10 +222,10 @@ def foreign_table(pages: List[List[PdfWord]], source_file: str) -> Tuple[List[Fo
         header = _header(lines, page)
         if header is None:
             continue
-        start, columns = header
-        for line in lines[start + 1 :]:
-            left = [w for w in line if w[0] < columns.daily_date - X_TOLERANCE]
-            right = [w for w in line if w[0] >= columns.daily_date - X_TOLERANCE]
+        start, table = header
+        for line in lines[start:]:
+            left = [w for w in line if not table.is_balance(w)]
+            right = [w for w in line if table.is_balance(w)]
             text = " ".join(w[4] for w in left)
             where = f"{page}: line «{' '.join(w[4] for w in line)}»"
             if commissions and text and not RE_RULE.fullmatch(text):
@@ -166,7 +234,7 @@ def foreign_table(pages: List[List[PdfWord]], source_file: str) -> Tuple[List[Fo
                     raise CartolaColumnError(f"{where}: Resumen de Comisiones lists a commission, which is not read yet")
                 ended = True
             if right:
-                daily.append(_daily_balance(right, where))
+                daily.append(_daily_balance(right, table.dated, where))
             if ended:
                 break
             if not left or RE_RULE.fullmatch(text):
@@ -179,7 +247,7 @@ def foreign_table(pages: List[List[PdfWord]], source_file: str) -> Tuple[List[Fo
             elif section is None:
                 raise CartolaColumnError(f"{where}: before any section")
             else:
-                rows.append(_row(left, columns, section[1], section[0], where))
+                rows.append(_row(table.cells(left, section[1], where), section[0], where))
     if not ended:
         raise CartolaColumnError(f"{source_file}: the table does not end in «{NO_COMMISSIONS}»")
     return rows, daily
@@ -195,6 +263,40 @@ def _check_totals(rows: List[ForeignRow], totals: List[Decimal]) -> None:
             raise CartolaColumnError(f"{name}: the rows add up to {read}, the cartola prints {printed}")
     if opening + deposits + credits - cheques - charges - taxes != closing:
         raise CartolaColumnError(f"SALDO INICIAL {opening} and the totals do not give SALDO FINAL {closing}")
+
+
+def _dated_balances(
+    rows: List[ForeignRow], daily: List[Tuple[Optional[str], Decimal]], opening: Decimal, desde: str, hasta: str
+) -> List[DailyBalance]:
+    """Every balance with its day. Where none is printed, the days are the rows' and the balances are
+    oldest first: in date order when the period holds each day once, else each balance is of the one
+    day whose rows take the balance before it there. Anything less certain raises."""
+    if all(dd_mm is not None for dd_mm, _ in daily):
+        return [DailyBalance(dd_mm, balance) for dd_mm, balance in daily]
+    if any(dd_mm is not None for dd_mm, _ in daily):
+        raise CartolaColumnError("SALDOS DIARIOS prints the day of some balances only")
+    days = list(dict.fromkeys(r.dd_mm for r in rows))
+    if len(days) != len(daily):
+        raise CartolaColumnError(f"SALDOS DIARIOS prints {len(daily)} balances for rows of {len(days)} days")
+    dates = {d: cartola_row_date_candidates(int(d[:2]), int(d[3:]), desde, hasta) for d in days}
+    outside = [d for d in days if not dates[d]]
+    if outside:
+        raise CartolaRowDateError(f"{', '.join(outside)} is not a date of the period {desde}..{hasta}")
+    if all(len(dates[d]) == 1 for d in days):
+        ordered = sorted(days, key=lambda d: dates[d][0])
+        return [DailyBalance(d, balance) for d, (_, balance) in zip(ordered, daily)]
+    nets = {d: sum((r.amount for r in rows if r.dd_mm == d), Decimal(0)) for d in days}
+    out: List[DailyBalance] = []
+    before = opening
+    for _, balance in daily:
+        fits = [d for d in days if nets[d] == balance - before]
+        if len(fits) != 1 or any(b.dd_mm == fits[0] for b in out):
+            raise CartolaColumnError(
+                f"SALDOS DIARIOS prints no days and the period holds them in more than one year: {len(fits)} days take {before} to {balance}"
+            )
+        out.append(DailyBalance(fits[0], balance))
+        before = balance
+    return out
 
 
 def _days(rows: List[ForeignRow], daily: List[DailyBalance], opening: Decimal, closing: Decimal, desde: str, hasta: str) -> List[dict]:
@@ -258,7 +360,8 @@ def parse_foreign_cartola(text: str, pages: List[List[PdfWord]], source_file: st
         totals = [printed_amount(c, "INFORMACION DE CUENTA CORRIENTE") for c in cells]
         rows, daily = foreign_table(pages, source_file)
         _check_totals(rows, totals)
-        days = _days(rows, daily, totals[0], totals[-1], desde, hasta)
+        balances = _dated_balances(rows, daily, totals[0], desde, hasta)
+        days = _days(rows, balances, totals[0], totals[-1], desde, hasta)
     except (CartolaColumnError, CartolaRowDateError) as e:
         return {**entry, "parse_error": str(e)}
     return {

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { ingestKeyedNoticesSchema, ingestNoticeConditionKey } from "nw-tracker-contracts";
 import {
   pendingCartolaNotices,
   pendingCartolaSubjectPrefix,
@@ -137,5 +138,19 @@ describe("pendingCartolaNotices", () => {
     expect(vista.startsWith(pendingCartolaSubjectPrefix("cuenta-vista"))).toBe(true);
     expect(vista.startsWith(pendingCartolaSubjectPrefix("checking"))).toBe(false);
     expect(pendingCartolaNotices("checking", [])).toEqual([]);
+  });
+});
+
+describe("pending cartola notices", () => {
+  it("every account's notices and scope pass the notice contract", () => {
+    const pending: PendingCartola[] = [{ document: "2026-10-30 cartola.pdf", since: NOW, status: "parse_error", problems: ["p"] }];
+    const accounts = ["checking", "cuenta-vista", "foreign-checking"] as const;
+    for (const account of accounts) {
+      const notices = pendingCartolaNotices(account, pending).map((n) => ({ key: ingestNoticeConditionKey("cartola-pending", n.subject), text: n.text }));
+      const scope = { family: "cartola-pending" as const, subject_prefixes: [pendingCartolaSubjectPrefix(account)] };
+      expect(() => ingestKeyedNoticesSchema.parse({ families: ["cartola-pending"], scopes: [scope], notices })).not.toThrow();
+    }
+    const prefixes = accounts.map(pendingCartolaSubjectPrefix);
+    expect(prefixes.filter((a) => prefixes.some((b) => a !== b && a.startsWith(b)))).toEqual([]);
   });
 });

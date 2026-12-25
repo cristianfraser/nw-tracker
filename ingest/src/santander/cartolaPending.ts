@@ -174,9 +174,15 @@ export function recordFiledCartolas(account: CartolaAccountKey, documents: reado
   writePendingCartolas(account, pendingWithFiled(readPendingCartolas(account, file), documents, now), file);
 }
 
+/**
+ * Short, so the prefix and the hash fit a notice subject's 40 characters; none may start another,
+ * since a scope matches by prefix.
+ */
+const SUBJECT_PREFIXES: Record<CartolaAccountKey, string> = { checking: "checking-", "cuenta-vista": "vista-", "foreign-checking": "foreign-" };
+
 /** The subjects of one account's `cartola-pending` notices start with this: each account's import judges its own. */
 export function pendingCartolaSubjectPrefix(account: CartolaAccountKey): string {
-  return account === "cuenta-vista" ? "vista-" : `${account}-`;
+  return SUBJECT_PREFIXES[account];
 }
 
 /**

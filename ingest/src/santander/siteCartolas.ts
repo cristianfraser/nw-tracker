@@ -24,7 +24,8 @@ import { ANSWER_WAIT_MS, answered, writePdf } from "./siteView.js";
 
 /**
  * Past cartolas from the site's Cartolas view (`checking-cartolas`, `checking-usd-cartolas`): the
- * months the server states as gaps, and the dollar account's, which the bank mails to nobody.
+ * months the server states as gaps, and the dollar account's closed months. The bank also mails the
+ * dollar cartola, in another layout (`ingest/python/foreign_checking_cartola.py` reads both).
  *
  * Only downloads: the PDF goes to the inbox, where the organizer files it by its text like a mailed
  * one. A month the bank answered for (its PDF saved, or none to be had) is written in the document
