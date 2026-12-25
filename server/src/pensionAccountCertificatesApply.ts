@@ -4,13 +4,18 @@ import type {
   PensionAccountBalancePayload,
   PensionAccountCertificatesApplyDetails,
   PensionAccountCertificatesPayload,
+  PensionContribution,
   PensionExpectedRow,
+  PensionFundApplyDetails,
+  PensionFundBalance,
+  PensionMovement,
+  PensionValueCheck,
 } from "nw-tracker-contracts";
 import { assertFundSeriesClp } from "./fundUnitDaily.js";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
-import { ensureAfpUnoAccount, findAfpUnoAccountId } from "./afpAccounts.js";
-import { backfillAfpUnoDisplay, fetchMissingAfpUnoYears } from "./afpUnoOfficialSync.js";
-import { AFP_UNO_CUOTA_SERIES_KEY, AFP_UNO_FUND } from "./afpUnoSeries.js";
+import { ensureAfpAccount, findAfpAccountId, listAfpFundAccounts } from "./afpAccounts.js";
+import { backfillAfpDisplay, fetchMissingAfpYears } from "./afpUnoOfficialSync.js";
+import { afpDisplaySeriesKey } from "./afpUnoSeries.js";
 import { noteSavepointRolledBack } from "./cacheRegistry.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd, chileWallClockAt } from "./chileDate.js";
 
@@ -20,8 +25,10 @@ import { IngestRefusal } from "./ingestReceiver.js";
 import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
 import { recordContributionPeriods } from "./pensionContributionPeriods.js";
+import { readCertificates, type FundCertificate } from "./pensionCertificateRows.js";
 import {
   CONTRIBUTION_CODE,
+  CUOTA_TOLERANCE,
   certificateRowPriceWindow,
   firstVisibleDayOfValue,
   pensionLedgerNote,
@@ -29,33 +36,44 @@ import {
   signedCuotas,
   type ShapedLedgerRow,
 } from "./pensionLedgerShape.js";
-import type { SpAfpFundUnitRow } from "./spAfpFundUnits.js";
+import {
+  openTransferCuotas,
+  planPensionMoves,
+  reportOpenPensionTransfers,
+  writePensionMoves,
+  type PlannedMove,
+} from "./pensionManagerTransfers.js";
+import { UnpublishedFundError, upsertSpAfpFundUnits, type SpAfpFundUnitRow } from "./spAfpFundUnits.js";
 
 /**
- * A pension account's two certificates (`pension_account.certificates`) against its cuota ledger.
+ * A pension account's certificates (`pension_account.certificates`) against its cuota ledgers, one per fund
+ * it holds or held. The funds of a read are planned together and written together, or not at all.
  *
- * The ledger has the shape `pensionLedgerShape.ts` gives it: one row per day UNO's price became
- * visible in the account's series (`afp_uno_cuota_a`, the display frame), carrying every
+ * A ledger has the shape `pensionLedgerShape.ts` gives it: one row per day the manager's price became
+ * visible in the fund's series (`afp_<afp>_cuota_<fund>`, the display frame), carrying every
  * certificate row bought or sold at that price, netted; a withdrawal is its own row. A row whose
  * valor cuota is not in the series yet is pending. Each contribution (110101) must also be on the
- * contributions certificate with the same pesos and cuotas.
+ * contributions certificate with the same pesos and cuotas. An earlier manager's rows are left out
+ * (`pensionCertificateRows.ts`), and money that changed fund or manager is a transfer
+ * (`pensionManagerTransfers.ts`).
  *
  * A row is present when the ledger has one on that day with those cuotas (each ledger row answers
  * one row). Missing rows are written when the read applies, and only when nothing disagrees: a
  * ledger row inside the certificate's window that it does not list, a present row whose pesos
- * differ, a withdrawal missing from the ledger (entered by hand), or a ledger total that would
- * not be the fund manager's stated balance all fail the read and write nothing.
+ * differ, or a ledger total that would not be the fund manager's stated balance all fail the read and
+ * write nothing. A withdrawal is written on the account alone, as any row: the bank's credit is its other
+ * side, and /panel/mirror-pairs joins the two.
  *
- * The first certificates create the account (`afpAccounts.ts`). They cover twelve months, so what the
- * account held before them is one **opening** row (`pension_opening_movements`): the stated balance less
- * every row on file, on the day before the first one, at that day's price. It is derived once, while the
+ * The first certificates create the account (`afpAccounts.ts`) and are asked for in full. What the account
+ * held before them is one **opening** row (`pension_opening_movements`): what arrived from the earlier
+ * manager as the certificate prints it, or, with no arrival on it, the stated balance less
+ * every row on file, on the day before the first one, at that day's price. The latter is derived once, while the
  * ledger holds nothing older than the certificate and no read has agreed with it yet; after that a total
  * that differs is a problem, as for any ledger. It is an `opening_balance`, as a broker's cash held before
  * its first document is: capital of its day, no income and no listed movement. An earlier certificate that
  * arrives later takes its rows out of the opening, so the ledger is the same in whichever order they come.
  */
 
-const CUOTA_TOLERANCE = 0.005;
 /**
  * The ledger carries cuotas to 4 decimals and the fund manager states its balance to 2, so a
  * total that is right equals the stated one at 4 decimals. A residue of 0,0002 cuotas is ~20
@@ -93,8 +111,6 @@ function expectedRow(r: ShapedLedgerRow): Omit<PensionExpectedRow, "state" | "mo
  * A valor cuota the app's series does not carry yet (the SP publishes late) is `waiting`, not a
  * problem: the next read compares it.
  */
-export type PensionValueCheck = PensionAccountCertificatesApplyDetails["value_check"];
-
 export const PENSION_VALUE_TOLERANCE_CLP = 1;
 const VALUE_LOOKBACK_DAYS = 30;
 
@@ -121,16 +137,7 @@ export function checkPensionStatedValue(
   if (day == null) {
     const last = series.at(-1);
     return {
-      check: {
-        status: "waiting",
-        site_pesos: stated.pesos,
-        site_valor_cuota: stated.valor_cuota,
-        site_cuotas: stated.cuotas,
-        app_day: null,
-        app_pesos: null,
-        diff_clp: null,
-        detail: `valor cuota ${stated.valor_cuota} is not in the app's series yet (latest ${last?.unit_value ?? "none"} on ${last?.day ?? "—"})`,
-      },
+      check: waitingCheck(stated, `valor cuota ${stated.valor_cuota} is not in the app's series yet (latest ${last?.unit_value ?? "none"} on ${last?.day ?? "—"})`),
       problems,
     };
   }
@@ -157,9 +164,16 @@ export function checkPensionStatedValue(
   };
 }
 
+/** One fund of a read: what the site states of it and its own rows, moves between accounts left out. */
+export type PensionFundRead = {
+  balance: { cuotas: number };
+  contributions: { rows: readonly PensionContribution[] };
+  movements: { from_period: string; rows: readonly PensionMovement[] };
+};
+
 /** What the certificates call for, against the ledger. Pure: the caller reads the rows. */
 export function planPensionCertificates(
-  payload: PensionAccountCertificatesPayload,
+  payload: PensionFundRead,
   allRows: readonly PensionLedgerRow[],
   series: readonly PensionSeriesRow[],
   on: {
@@ -169,6 +183,10 @@ export function planPensionCertificates(
     superseded?: boolean;
     /** A read already agreed with a ledger that holds rows: what was held before them is settled, none included. */
     openingSettled?: boolean;
+    /** The switches, arrivals and departures of the fund (`planPensionMoves`). */
+    moves?: readonly PlannedMove[];
+    /** Moves whose price is not published yet, signed. */
+    pendingMoves?: readonly { period: string; pesos: number; cuotas: number; valor_cuota: number }[];
   } = {}
 ): PensionPlan {
   const problems: string[] = [];
@@ -194,21 +212,17 @@ export function planPensionCertificates(
 
   const lastDay = shaped.rows.at(-1)?.occurred_on;
   const ledger = allRows.filter((l) => l !== openingRow && !(on.superseded && lastDay != null && l.occurred_on > lastDay));
+  const moves = on.moves ?? [];
 
   // Pair each row with an unused ledger row on its day with its cuotas.
-  const used = new Set<number>();
+  const used = new Set<number>(moves.flatMap((m) => (m.state === "present" ? [m.movement_id] : [])));
   const out: PensionExpectedRow[] = [];
   for (const e of shaped.rows.map(expectedRow)) {
     const hit = ledger.find(
       (l) => !used.has(l.id) && l.occurred_on === e.occurred_on && Math.abs(l.units_delta - e.cuotas) < CUOTA_TOLERANCE
     );
     if (!hit) {
-      if (e.kind === "withdrawal") {
-        problems.push(`período ${e.period}: a withdrawal of ${-e.cuotas} cuotas on ${e.occurred_on} is not in the ledger — enter it by hand`);
-        out.push({ ...e, state: "conflict", movement_id: null, detail: "withdrawal not in the ledger" });
-      } else {
-        out.push({ ...e, state: "new", movement_id: null, detail: null });
-      }
+      out.push({ ...e, state: "new", movement_id: null, detail: null });
       continue;
     }
     used.add(hit.id);
@@ -233,6 +247,10 @@ export function planPensionCertificates(
     });
   }
 
+  for (const p of on.pendingMoves ?? []) {
+    out.push({ period: p.period, kind: "fund_switch", occurred_on: null, pesos: p.pesos, cuotas: p.cuotas, state: "pending", movement_id: null, detail: `valor cuota ${p.valor_cuota} not in the series yet` });
+  }
+
   // The certificate covers its window completely: a ledger row inside it that no row answers is
   // a disagreement (a hand-entered row on another day, or one the fund manager reversed).
   const windowStart = shaped.rows.map((e) => e.occurred_on).sort()[0];
@@ -248,7 +266,9 @@ export function planPensionCertificates(
   const sumCuotas = (rows: readonly { cuotas: number }[]) => rows.reduce((t, r) => t + r.cuotas, 0);
   const ledgerRowsCuotas = ledger.reduce((t, l) => t + l.units_delta, 0);
   const openingCuotas = openingRow?.units_delta ?? 0;
-  const pendingCount = shaped.pending.length;
+  const pendingCount = out.filter((r) => r.state === "pending").length;
+  const movedCuotas = (states: readonly PlannedMove["state"][]) => sumCuotas(moves.filter((m) => states.includes(m.state)));
+  const arrival = moves.find((m) => m.state === "opening");
 
   let opening: PensionOpening | null = openingRow && { occurred_on: openingRow.occurred_on, pesos: openingRow.amount, cuotas: openingRow.units_delta };
   const openAt = (day: string, cuotas: number): PensionOpening | null => {
@@ -265,7 +285,9 @@ export function planPensionCertificates(
     }
     return { occurred_on: day, pesos: roundToCurrency(held * price.unit_value, HOME_CURRENCY), cuotas: held };
   };
-  if (openingRow) {
+  if (arrival) {
+    opening = { occurred_on: arrival.side.occurred_on, pesos: arrival.pesos, cuotas: arrival.cuotas };
+  } else if (openingRow) {
     // The opening already counts a row an earlier certificate brings: the ones older than it, and, when a
     // later read is in, every one that read did not list.
     const within = fresh.filter((r) => on.superseded || r.occurred_on! <= openingRow.occurred_on);
@@ -274,27 +296,35 @@ export function planPensionCertificates(
       opening = openAt(dayBefore < openingRow.occurred_on ? dayBefore : openingRow.occurred_on, openingCuotas - sumCuotas(within));
     }
   } else if (!on.superseded && !on.openingSettled && (windowStart != null || pendingCount === 0)) {
-    const start = windowStart ?? `${payload.movements.from_period}-01`;
+    const start = [windowStart, ...moves.map((m) => m.side.occurred_on)].filter((d) => d != null).sort()[0] ?? `${payload.movements.from_period}-01`;
     if (!ledger.some((l) => l.occurred_on < start)) {
-      const listed = payload.movements.rows.reduce((t, r) => t + signedCuotas(r), 0);
-      const unlisted = ledgerRowsCuotas - out.filter((r) => r.movement_id != null).reduce((t, r) => t + r.cuotas, 0);
+      const listed = payload.movements.rows.reduce((t, r) => t + signedCuotas(r), 0) + movedCuotas(["present", "new", "open"]) + sumCuotas(on.pendingMoves ?? []);
+      const unlisted = ledgerRowsCuotas - out.filter((r) => r.movement_id != null).reduce((t, r) => t + r.cuotas, 0) - movedCuotas(["present"]);
       opening = openAt(chileCalendarAddDays(start, -1), payload.balance.cuotas - listed - unlisted);
     }
   }
 
   const ledgerCuotas = ledgerRowsCuotas + openingCuotas;
-  const ledgerAfter = ledgerRowsCuotas + (opening?.cuotas ?? 0) + sumCuotas(fresh);
-  if (pendingCount === 0 && Math.abs(ledgerAfter - payload.balance.cuotas) >= BALANCE_TOLERANCE) {
+  const ledgerAfter = ledgerRowsCuotas + (opening?.cuotas ?? 0) + sumCuotas(fresh) + movedCuotas(["new"]);
+  // A side of a change of manager with no match is no row of the ledger; the manager counts it.
+  if (pendingCount === 0 && Math.abs(ledgerAfter + movedCuotas(["open"]) - payload.balance.cuotas) >= BALANCE_TOLERANCE) {
     problems.push(`the ledger would hold ${ledgerAfter.toFixed(4)} cuotas; the fund manager states ${payload.balance.cuotas.toFixed(4)}`);
+  }
+  for (const m of moves) {
+    if (m.state === "opening") continue;
+    out.push({
+      period: m.side.period,
+      kind: m.kind,
+      occurred_on: m.side.occurred_on,
+      pesos: m.pesos,
+      cuotas: m.cuotas,
+      state: m.state,
+      movement_id: m.state === "present" ? m.movement_id : null,
+      detail: m.state === "open" ? "the other fund manager's side is not on file" : null,
+    });
   }
   out.sort((a, b) => (a.occurred_on ?? "9999").localeCompare(b.occurred_on ?? "9999"));
   return { rows: out, problems, ledger_cuotas: round4(ledgerCuotas), ledger_cuotas_after: round4(ledgerAfter), opening };
-}
-
-function requireReadableProduct(payload: { provider: string; product: string; fund: string }): void {
-  if (payload.fund !== AFP_UNO_FUND) {
-    throw new IngestRefusal("invalid_payload", `pension: the balance is in ${payload.provider}'s fund ${payload.fund}; the app has the unit values of fund ${AFP_UNO_FUND} only`);
-  }
 }
 
 /**
@@ -321,21 +351,41 @@ export function loadPensionLedger(accountId: number): PensionLedgerRow[] {
     .all(accountId, accountId, accountId, accountId, accountId) as PensionLedgerRow[];
 }
 
-function loadSeries(fromPeriod: string): PensionSeriesRow[] {
-  assertFundSeriesClp(AFP_UNO_CUOTA_SERIES_KEY, "pensionAccountCertificatesApply");
-  return db
-    .prepare(`SELECT day, unit_value FROM fund_unit_daily WHERE series_key = ? AND day >= ? ORDER BY day`)
-    .all(AFP_UNO_CUOTA_SERIES_KEY, certificateRowPriceWindow(fromPeriod).fromDay) as PensionSeriesRow[];
+function loadSeries(seriesKey: string): PensionSeriesRow[] {
+  assertFundSeriesClp(seriesKey, "pensionAccountCertificatesApply");
+  return db.prepare(`SELECT day, unit_value FROM fund_unit_daily WHERE series_key = ? ORDER BY day`).all(seriesKey) as PensionSeriesRow[];
+}
+
+const cents = (n: number) => Math.round(n * 100);
+
+/** The day the rows of a certificate can first be priced on: its own first period, or its window when it lists none. */
+function firstPriceDay(certificate: PensionAccountCertificatesPayload["movements"][number]): string {
+  const period = certificate.rows.map((r) => r.period).sort()[0] ?? certificate.to_period;
+  return certificateRowPriceWindow(period).fromDay;
+}
+
+const fundName = (manager: string, fund: string) => `AFP ${manager.toUpperCase()}'s fund ${fund}`;
+
+function unpricedFund(manager: string, fund: string, why: string): IngestRefusal {
+  return new IngestRefusal("invalid_payload", `pension: nothing prices ${fundName(manager, fund)}: ${why}. The account cannot be valued until its unit values have a source`);
 }
 
 /** The unit values the certificates' rows are dated by that the install lacks; before the transaction, writes nothing. */
 export async function fetchPensionPrices(
   payload: PensionAccountCertificatesPayload,
-  fetchYear?: (year: number) => Promise<SpAfpFundUnitRow[]>
+  fetchYears?: (fund: string, from: number, to: number) => Promise<SpAfpFundUnitRow[]>
 ): Promise<SpAfpFundUnitRow[]> {
-  requireReadableProduct(payload);
-  const { fromDay } = certificateRowPriceWindow(payload.movements.from_period);
-  return fetchMissingAfpUnoYears(Number(fromDay.slice(0, 4)), chileCalendarTodayYmd(), fetchYear);
+  const rows: SpAfpFundUnitRow[] = [];
+  for (const m of payload.movements) {
+    const f = { afp: payload.manager, fund: m.fund };
+    try {
+      rows.push(...(await fetchMissingAfpYears(f, Number(firstPriceDay(m).slice(0, 4)), chileCalendarTodayYmd(), fetchYears)));
+    } catch (err) {
+      if (err instanceof UnpublishedFundError) throw unpricedFund(payload.manager, m.fund, "the Superintendencia de Pensiones publishes no unit values of a fund with that code");
+      throw err;
+    }
+  }
+  return rows;
 }
 
 /** Thrown to take back the rows of a read that disagrees with them written. */
@@ -346,65 +396,193 @@ export function applyPensionAccountCertificates(
   sourceRef: string,
   prices: readonly SpAfpFundUnitRow[] = []
 ): PensionAccountCertificatesApplyDetails {
-  requireReadableProduct(payload);
   return db.transaction(() => applyCertificates(payload, sourceRef, prices))();
 }
+
+/** Whether another manager's official value of the fund was this price on a day of a window. */
+function otherManagersPrices(manager: string, fund: string, fromDay: string): FundCertificate["isAnotherManagersPrice"] {
+  const byPrice = new Map<number, string[]>();
+  const rows = db
+    .prepare(`SELECT day, unit_value FROM pension_fund_unit_official WHERE fund = ? AND afp <> ? AND day >= ?`)
+    .all(fund, manager, fromDay) as PensionSeriesRow[];
+  for (const r of rows) {
+    const days = byPrice.get(cents(r.unit_value));
+    if (days) days.push(r.day);
+    else byPrice.set(cents(r.unit_value), [r.day]);
+  }
+  return (valor, from, before) => (byPrice.get(cents(valor)) ?? []).some((d) => d >= from && d < before);
+}
+
+type FundPlan = { fund: string; accountId: number; openingId: number | null; plan: PensionPlan; moves: PlannedMove[]; earlier: number };
+
+const NO_PROBLEM_READ = `SELECT 1 FROM pension_account_reads WHERE account_id = ? AND problems_json = '[]'`;
 
 function applyCertificates(
   payload: PensionAccountCertificatesPayload,
   sourceRef: string,
   prices: readonly SpAfpFundUnitRow[]
 ): PensionAccountCertificatesApplyDetails {
-  backfillAfpUnoDisplay(prices, chileCalendarTodayYmd());
-  const accountId = ensureAfpUnoAccount();
-  const openingId = pensionOpeningMovementId(accountId);
-  const superseded =
-    db
-      .prepare(`SELECT 1 FROM pension_account_reads WHERE account_id = ? AND problems_json = '[]' AND julianday(read_at) > julianday(?) LIMIT 1`)
-      .get(accountId, payload.read_at) !== undefined;
-  const series = loadSeries(payload.movements.from_period);
-  const ledger = loadPensionLedger(accountId);
-  const openingSettled =
-    ledger.length > 0 && db.prepare(`SELECT 1 FROM pension_account_reads WHERE account_id = ? AND problems_json = '[]' LIMIT 1`).get(accountId) !== undefined;
-  const plan = planPensionCertificates(payload, ledger, series, { openingId, superseded, openingSettled });
-  const fresh = plan.rows.filter((r) => r.state === "new");
+  const { manager } = payload;
+  const stated = new Map(payload.holdings.map((h) => [h.fund, h]));
+  const heldCuotas = (fund: string) => stated.get(fund)?.cuotas ?? 0;
+  upsertSpAfpFundUnits(prices, { dryRun: false });
+  const seriesOf = new Map<string, PensionSeriesRow[]>();
+  for (const { fund } of payload.movements) {
+    backfillAfpDisplay({ afp: manager, fund }, heldCuotas(fund) > 0, chileCalendarTodayYmd());
+    const series = loadSeries(afpDisplaySeriesKey(manager, fund));
+    if (heldCuotas(fund) > 0 && series.length === 0) {
+      throw unpricedFund(manager, fund, "the Superintendencia de Pensiones' file of that fund has no value of this manager");
+    }
+    seriesOf.set(fund, series);
+  }
+
+  const firstRead = !listAfpFundAccounts().some((a) => a.afp === manager && loadPensionLedger(a.accountId).length > 0);
+  const read = readCertificates(
+    manager,
+    payload.movements.map((m) => ({
+      fund: m.fund,
+      rows: m.rows,
+      series: seriesOf.get(m.fund)!,
+      isAnotherManagersPrice: otherManagersPrices(manager, m.fund, firstPriceDay(m)),
+    })),
+    firstRead
+  );
+
+  // A fund only an earlier manager held is on the certificates and in no account of this one.
+  const accounts = new Map<string, number>();
+  const moved = new Set([...read.switches.flatMap((s) => [s.out, s.in]), ...read.arrivals, ...read.departures].map((m) => m.fund));
+  for (const { fund } of payload.movements) {
+    const concerns = heldCuotas(fund) > 0 || (read.own.get(fund) ?? []).some((r) => r.cuotas > 0) || moved.has(fund) || read.pendingMoves.some((m) => m.fund === fund);
+    const id = concerns ? ensureAfpAccount({ afp: manager, fund }) : findAfpAccountId({ afp: manager, fund });
+    if (id !== null) accounts.set(fund, id);
+  }
+  const accountOf = (fund: string): number => {
+    const id = accounts.get(fund);
+    if (id === undefined) throw new Error(`pension: no account of ${fundName(manager, fund)}`);
+    return id;
+  };
+  const moves = planPensionMoves(manager, read, accountOf, pensionOpening);
+
+  const problems = [...read.problems];
+  const plans: FundPlan[] = [];
+  for (const m of payload.movements) {
+    const accountId = accounts.get(m.fund);
+    if (accountId === undefined) continue;
+    const openingId = pensionOpening(accountId)?.id ?? null;
+    const ledger = loadPensionLedger(accountId);
+    const fundMoves = moves.get(m.fund) ?? [];
+    const pendingMoves = read.pendingMoves.filter((p) => p.fund === m.fund);
+    const plan = planPensionCertificates(
+      { balance: { cuotas: heldCuotas(m.fund) }, contributions: { rows: payload.contributions.rows.filter((r) => r.fund === m.fund) }, movements: { from_period: m.from_period, rows: read.own.get(m.fund)! } },
+      ledger,
+      seriesOf.get(m.fund)!,
+      {
+        openingId,
+        superseded: db.prepare(`${NO_PROBLEM_READ} AND julianday(read_at) > julianday(?) LIMIT 1`).get(accountId, payload.read_at) !== undefined,
+        openingSettled: ledger.length > 0 && db.prepare(`${NO_PROBLEM_READ} LIMIT 1`).get(accountId) !== undefined,
+        moves: fundMoves,
+        pendingMoves,
+      }
+    );
+    const label = payload.movements.length > 1 ? `fund ${m.fund}: ` : "";
+    problems.push(...plan.problems.map((p) => label + p));
+    plans.push({ fund: m.fund, accountId, openingId, plan, moves: fundMoves, earlier: read.earlier.get(m.fund) ?? 0 });
+  }
 
   // The app's value is read with the rows written, then they are taken back if anything disagrees (a dry
   // run is the ingest receiver's rollback).
-  let written: { inserted: number; ids: number[] } | null = null;
-  let check: PensionValueCheck | null = null;
+  const readDay = chileWallClockAt(new Date(payload.read_at)).ymd;
+  const checks = new Map<string, PensionValueCheck>();
+  let written: { inserted: number; perFund: Map<string, number> } | null = null;
   try {
     db.transaction(() => {
-      const ids = fresh.map((r) => insertPensionRow(accountId, r));
-      const inserted = ids.length + writePensionOpening(accountId, openingId, plan.opening);
-      const value = checkPensionStatedValue(payload.balance, series, chileWallClockAt(new Date(payload.read_at)).ymd, (day) => appValueAt(accountId, day));
-      check = value.check;
-      plan.problems.push(...value.problems);
-      if (plan.problems.length > 0) throw new PlanDisagrees();
-      written = { inserted, ids };
+      const perFund = new Map<string, number>();
+      for (const p of plans) {
+        let n = writePensionOpening(p.accountId, p.openingId, p.plan.opening);
+        for (const r of p.plan.rows.filter((x) => x.state === "new" && !isMoveRow(x))) {
+          r.movement_id = insertPensionRow(p.accountId, r);
+          n += 1;
+        }
+        perFund.set(p.fund, n);
+      }
+      const transfers = writePensionMoves(moves, accountOf);
+      for (const p of plans) {
+        for (const r of p.plan.rows.filter((x) => x.state === "new" && isMoveRow(x))) {
+          const move = p.moves.find((m) => m.state === "new" && m.side.occurred_on === r.occurred_on && m.cuotas === r.cuotas);
+          if (move?.state !== "new") throw new Error(`pension: the ${r.kind} of ${r.occurred_on} has no planned transfer`);
+          r.movement_id = transfers.get(move.transfer) ?? null;
+        }
+        const holding = stated.get(p.fund);
+        if (!holding || holding.cuotas === 0) continue;
+        if (Math.abs(openTransferCuotas(p.accountId)) >= CUOTA_TOLERANCE) {
+          checks.set(p.fund, waitingCheck(holding, "money that changed fund manager is not in the account yet"));
+          continue;
+        }
+        const value = checkPensionStatedValue(holding, seriesOf.get(p.fund)!, readDay, (day) => appValueAt(p.accountId, day));
+        checks.set(p.fund, value.check);
+        problems.push(...value.problems);
+      }
+      if (problems.length > 0) throw new PlanDisagrees();
+      const inserted = [...perFund.values()].reduce((t, n) => t + n, 0) + transfers.size;
+      written = { inserted, perFund };
     })();
   } catch (err) {
     if (!(err instanceof PlanDisagrees)) throw err;
     noteSavepointRolledBack();
+    for (const p of plans) for (const r of p.plan.rows) if (r.state === "new") r.movement_id = null;
   }
-  const { inserted, ids } = (written as { inserted: number; ids: number[] } | null) ?? { inserted: 0, ids: [] };
-  fresh.forEach((r, i) => (r.movement_id = ids[i] ?? null));
-  const pending = plan.rows.filter((r) => r.state === "pending").length;
-  db.prepare(
-    `INSERT INTO pension_account_reads
-       (provider, account_id, source_ref, read_at, received_at, applied, new_rows, inserted, pending, problems_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(payload.provider, accountId, sourceRef, payload.read_at, new Date().toISOString(), 1, fresh.length, inserted, pending, JSON.stringify(plan.problems));
+  const done = written as { inserted: number; perFund: Map<string, number> } | null;
+  for (const p of plans) {
+    db.prepare(
+      `INSERT INTO pension_account_reads
+         (provider, account_id, source_ref, read_at, received_at, applied, new_rows, inserted, pending, problems_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      `afp_${manager}`,
+      p.accountId,
+      sourceRef,
+      payload.read_at,
+      new Date().toISOString(),
+      1,
+      p.plan.rows.filter((r) => r.state === "new").length,
+      done?.perFund.get(p.fund) ?? 0,
+      pendingOf(p.plan),
+      JSON.stringify(problems)
+    );
+  }
+  if (done) reportOpenPensionTransfers();
   return {
-    applied: written !== null,
-    account_id: accountId,
-    rows: plan.rows,
-    opening: plan.opening,
-    inserted,
-    balance: { stated_cuotas: payload.balance.cuotas, ledger_cuotas_after: plan.ledger_cuotas_after },
-    value_check: check!,
-    pending,
-    problems: plan.problems,
+    applied: done !== null,
+    funds: plans.map(
+      (p): PensionFundApplyDetails => ({
+        fund: p.fund,
+        account_id: p.accountId,
+        rows: p.plan.rows,
+        opening: p.plan.opening,
+        earlier_manager_rows: p.earlier,
+        balance: { stated_cuotas: heldCuotas(p.fund), ledger_cuotas_after: p.plan.ledger_cuotas_after },
+        value_check: checks.get(p.fund) ?? null,
+      })
+    ),
+    inserted: done?.inserted ?? 0,
+    pending: plans.reduce((t, p) => t + pendingOf(p.plan), 0),
+    problems,
+  };
+}
+
+const pendingOf = (plan: PensionPlan) => plan.rows.filter((r) => r.state === "pending").length;
+const isMoveRow = (r: PensionExpectedRow) => r.kind === "fund_switch" || r.kind === "manager_transfer";
+
+function waitingCheck(stated: { cuotas: number; valor_cuota: number; pesos: number }, detail: string): PensionValueCheck {
+  return {
+    status: "waiting",
+    site_pesos: stated.pesos,
+    site_valor_cuota: stated.valor_cuota,
+    site_cuotas: stated.cuotas,
+    app_day: null,
+    app_pesos: null,
+    diff_clp: null,
+    detail,
   };
 }
 
@@ -416,9 +594,14 @@ function insertPensionRow(accountId: number, r: PensionExpectedRow): number {
   return id;
 }
 
-function pensionOpeningMovementId(accountId: number): number | null {
-  const row = db.prepare(`SELECT movement_id FROM pension_opening_movements WHERE account_id = ?`).get(accountId) as { movement_id: number } | undefined;
-  return row?.movement_id ?? null;
+/** The account's opening row (`pension_opening_movements`), or null when it has none. */
+function pensionOpening(accountId: number): { id: number; occurred_on: string; cuotas: number } | null {
+  const row = db
+    .prepare(
+      `SELECT m.id, m.occurred_on, m.units_delta AS cuotas FROM pension_opening_movements o JOIN movements m ON m.id = o.movement_id WHERE o.account_id = ?`
+    )
+    .get(accountId) as { id: number; occurred_on: string; cuotas: number } | undefined;
+  return row ?? null;
 }
 
 /** Makes the opening row the wanted one; one already right keeps its id. Returns how many rows it wrote. */
@@ -452,44 +635,45 @@ function appValueAt(accountId: number, day: string): number {
 }
 
 /**
- * The nightly balance read (`pension_account.balance`). The stated cuotas against the ledger's
+ * The nightly balance read (`pension_account.balance`). Each fund's stated cuotas against its ledger's
  * decide whether the certificates must be read: anything that moves cuotas — a contribution, a
- * commission, a withdrawal — changes them. With the cuotas equal, the stated pesos are checked
- * against the app's value (`checkPensionStatedValue`); a difference there is a price or framing
- * error the certificates cannot explain, so it fails the step.
+ * commission, a withdrawal, a change of fund — changes them. A fund the ledger holds and the site no longer
+ * states is stated at none. With the cuotas equal, the stated pesos are checked against the app's value
+ * (`checkPensionStatedValue`); a difference there is a price or framing error the certificates cannot
+ * explain, so it fails the step.
  */
 export function applyPensionAccountBalance(payload: PensionAccountBalancePayload): PensionAccountBalanceApplyDetails {
-  requireReadableProduct(payload);
-  const accountId = findAfpUnoAccountId();
-  if (accountId === null) {
-    // The certificates create it; a balance of nothing has nothing to create it for.
-    const needed = payload.balance.cuotas >= BALANCE_TOLERANCE;
-    return { account_id: null, stated_cuotas: payload.balance.cuotas, ledger_cuotas: 0, certificates_needed: needed, value_check: null, problems: [] };
-  }
-  const ledgerCuotas = round4(loadPensionLedger(accountId).reduce((s, l) => s + l.units_delta, 0));
-  const certificatesNeeded = Math.abs(ledgerCuotas - payload.balance.cuotas) >= BALANCE_TOLERANCE;
-  if (certificatesNeeded) {
-    return {
+  const { manager } = payload;
+  reportOpenPensionTransfers();
+  const stated = new Map(payload.holdings.map((h) => [h.fund, h]));
+  const problems: string[] = [];
+  const funds: PensionFundBalance[] = [];
+  const onFile = listAfpFundAccounts().filter((a) => a.afp === manager).map((a) => a.fund);
+  for (const fund of new Set([...stated.keys(), ...onFile])) {
+    const holding = stated.get(fund);
+    const accountId = findAfpAccountId({ afp: manager, fund });
+    if (accountId === null && !holding) continue;
+    const ledger = accountId === null ? [] : loadPensionLedger(accountId);
+    const ledgerCuotas = round4(ledger.reduce((s, l) => s + l.units_delta, 0));
+    const open = accountId === null ? 0 : openTransferCuotas(accountId);
+    const statedCuotas = holding?.cuotas ?? 0;
+    const certificatesNeeded = Math.abs(ledgerCuotas + open - statedCuotas) >= BALANCE_TOLERANCE;
+    if (!holding && !certificatesNeeded) continue;
+    let check: PensionValueCheck | null = null;
+    if (!certificatesNeeded && holding && accountId !== null && statedCuotas > 0 && Math.abs(open) < CUOTA_TOLERANCE) {
+      const value = checkPensionStatedValue(holding, loadSeries(afpDisplaySeriesKey(manager, fund)), chileCalendarTodayYmd(), (day) => appValueAt(accountId, day));
+      check = value.check;
+      problems.push(...value.problems);
+    }
+    funds.push({
+      fund,
       account_id: accountId,
-      stated_cuotas: payload.balance.cuotas,
+      stated_cuotas: statedCuotas,
       ledger_cuotas: ledgerCuotas,
-      certificates_needed: true,
-      value_check: null,
-      problems: [],
-    };
+      certificates_needed: certificatesNeeded,
+      history: ledger.length === 0 ? "full" : "recent",
+      value_check: check,
+    });
   }
-  const today = chileCalendarTodayYmd();
-  assertFundSeriesClp(AFP_UNO_CUOTA_SERIES_KEY, "pensionAccountCertificatesApply");
-  const series = db
-    .prepare(`SELECT day, unit_value FROM fund_unit_daily WHERE series_key = ? AND day >= ? ORDER BY day`)
-    .all(AFP_UNO_CUOTA_SERIES_KEY, chileCalendarAddDays(today, -60)) as PensionSeriesRow[];
-  const value = checkPensionStatedValue(payload.balance, series, today, (day) => appValueAt(accountId, day));
-  return {
-    account_id: accountId,
-    stated_cuotas: payload.balance.cuotas,
-    ledger_cuotas: ledgerCuotas,
-    certificates_needed: false,
-    value_check: value.check,
-    problems: value.problems,
-  };
+  return { funds, certificates_needed: funds.some((f) => f.certificates_needed), problems };
 }

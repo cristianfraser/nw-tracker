@@ -510,12 +510,20 @@ paths:
     mailed.
 - **ClaveÚnica** (`ingest/src/claveUnica/`; `"login"` in `afc-fetch.json`, or `--clave-unica`) is the AFC's second way in and serves any site that takes
   it. It re-uses a code that is still valid instead of mailing a new one.
-- **`pension_account.balance`, then `pension_account.certificates`: AFP UNO** (`pensionAccountCertificatesApply.ts`; the
-  ledger's shape is in market-data.md «The AFP account's ledger and price»). The certificates are read only when the
-  stated cuotas differ from the ledger's.
-  - **Missing rows are written only when nothing disagrees**; anything else writes nothing and fails the step. A
-    withdrawal is never written here: enter it by hand.
-  - **What the account held before its first certificate is one opening row** (`pension_opening_movements`), an
+- **`pension_account.balance`, then `pension_account.certificates`: an AFP's mandatory account**, one read for all its
+  funds (`pensionAccountCertificatesApply.ts`; the ledger's shape is in market-data.md «The AFP account's ledger and
+  price»). Only UNO has a fetcher; another manager needs a fetcher and parser that send these two kinds, nothing on the
+  server. The certificates are read only when the stated cuotas differ from the ledger's.
+  - **Missing rows are written only when nothing disagrees, in every fund**; anything else writes nothing and fails the
+    step. A withdrawal is written as the money leaving, and its bank credit is paired on the mirror-pairs page.
+  - **A fund with no ledger is read in full, one with a ledger never**: a full read against a hand-kept ledger is
+    checked, not rebuilt. The site returns the years at earlier managers too, with no manager printed: a row belongs to
+    the manager whose official price it carries (`pensionCertificateRows.ts`), and the earlier ones are counted, not
+    written.
+  - **UNO's movements certificate holds every fund's rows whatever fund it is asked for**: it is read once and split by
+    the fund each row prints (`movementsByFund`).
+  - **Money in another account than CCO (APV, cuenta 2) fails the run by name**: the app does not model it.
+  - **What the account held before its first row is one opening row** (`pension_opening_movements`), an
     `opening_balance` like a broker's, derived only while the ledger holds nothing older. Never derive it again to make a later total fit: only an earlier
     certificate changes it.
   - The certificates are the source, never the home page's list, which omits contributions the unemployment insurance
@@ -989,7 +997,7 @@ paths:
     been in the Fintual balance that source is wrong: enter it by hand.
 - **Every importer that plans writes from mail scans collapses them by Message-ID first**
   (`collapseBrokerEmailEventsByMessageId`): scan files overlap, and a repeated retiro rolls back the whole batch.
-- **AFP UNO cuotas are Σ `units_delta` plus transfer legs, never snapped** to the certificate's balance (see «The AFP
+- **AFP cuotas are Σ `units_delta` plus transfer legs, never snapped** to the certificate's balance (see «The AFP
   account's ledger and price»).
 
 **Formats**

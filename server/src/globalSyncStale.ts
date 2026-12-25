@@ -9,9 +9,9 @@
 import { sourceStatedOn } from "./sourceSwitches.js";
 import { listPricedSessionMarketIds } from "./marketSymbols.js";
 import { deploymentProfile } from "./config.js";
-import { afpUnoPublisher, isAfpUnoOfficialStale, latestOfficialUnoDay } from "./afpUnoOfficialSync.js";
+import { afpUnoPublisher, isAfpUnoOfficialStale, latestOfficialAfpDay } from "./afpUnoOfficialSync.js";
 import { type ChileWallClock, chileCalendarAddDays, chileWallClockNow } from "./chileDate.js";
-import { findAfpUnoAccountId } from "./afpAccounts.js";
+import { listFollowedAfpFundAccounts } from "./afpAccounts.js";
 import { isCmfRnPortfolioStale } from "./cmfRnPortfolioSync.js";
 import { isFintualOfficialSerieStale } from "./fintualPublicSeriePrice.js";
 import {
@@ -143,19 +143,19 @@ export function forceSyncSourceStale(source: GlobalSyncSource): GlobalSyncStateF
 
 /**
  * Stale = the official value due by now (`expectedPublishedDay`: the business day before the
- * latest business day whose 18:00 has passed) is not stored. Never stale without the account (the source is then disabled).
+ * latest business day whose 18:00 has passed) is not stored. Never stale while no account holds an AFP fund (the source is then disabled).
  */
 export function isAfpUnoSpotStale(
   cl: ChileWallClock,
   _state: GlobalSyncStateFile,
   opts?: { force?: boolean }
 ): boolean {
-  if (findAfpUnoAccountId() == null) return false;
+  if (listFollowedAfpFundAccounts().length === 0) return false;
   if (opts?.force) return true;
-  return isAfpUnoOfficialStale(cl, latestOfficialUnoDay());
+  return isAfpUnoOfficialStale(cl, latestOfficialAfpDay());
 }
 
-/** A stale AFP UNO source as the Superintendencia's lag, or null when we are behind (`publisherLagFromPoll`). */
+/** A stale AFP source as the Superintendencia's lag, or null when we are behind (`publisherLagFromPoll`). */
 export function afpUnoPublisherLag(
   cl: ChileWallClock,
   state: GlobalSyncStateFile,
@@ -495,16 +495,16 @@ function marketEodSourceDefinitions(): { readonly [S in MarketEodSource]: SyncSo
 
 export const SYNC_SOURCES: { readonly [S in GlobalSyncSource]: SyncSourceDefinition } = {
   afp_uno: {
-    label: "AFP UNO",
-    configured: () => findAfpUnoAccountId() != null,
+    label: "AFP",
+    configured: () => listFollowedAfpFundAccounts().length > 0,
     stale: (c) => isAfpUnoSpotStale(c.cl, c.state, { force: c.force }),
     publisherLag: {
       overdueHourChile: EVENING_PUBLISH_HOUR_CHILE,
-      classify: (c) => (c.force ? null : afpUnoPublisherLag(c.cl, c.state, { latestDbDay: latestOfficialUnoDay(), nowMs: c.nowMs })),
+      classify: (c) => (c.force ? null : afpUnoPublisherLag(c.cl, c.state, { latestDbDay: latestOfficialAfpDay(), nowMs: c.nowMs })),
     },
     keepsForcedWhileStale: false,
     dayKind: (cl) => chileDayKind(cl.ymd),
-    nextSync: (c) => publisherNextSync(c.cl, latestOfficialUnoDay(), afpUnoPublisher()),
+    nextSync: (c) => publisherNextSync(c.cl, latestOfficialAfpDay(), afpUnoPublisher()),
   },
   afc_cic: {
     label: "AFC CIC",

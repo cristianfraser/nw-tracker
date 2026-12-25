@@ -94,8 +94,9 @@ import {
 import { portfolioStartYmd } from "./portfolioStart.js";
 import { afpUnoOfficialSyncRunner } from "./afpUnoOfficialSync.js";
 import { latestFundUnitRowOnOrBefore, upsertAfpSpotValuationWithExplicitPx } from "./afpUnoValuation.js";
-import { requireAfpUnoAccountId } from "./afpAccounts.js";
-import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
+import { listFollowedAfpFundAccounts, type AfpFundAccount } from "./afpAccounts.js";
+import { afpDisplaySeriesKey } from "./afpUnoSeries.js";
+import { cuotaLedgerDisplayTicker } from "./cuotaLedgerAccounts.js";
 import { fetchAfcCicFromSp } from "./afcCicSeries.js";
 import {
   loadGoalIdOverrides,
@@ -305,10 +306,10 @@ function maxEurDateAfterUpsert(cl: ChileWallClock): string | null {
 }
 
 /**
- * AFP UNO Fondo A valor cuota from the Superintendencia de Pensiones — AFP UNO's own API on the
- * hosted demo, `afpUnoOfficialSource` (`afpUnoOfficialSync.ts`):
- * stores every AFP's official fund A values, re-derives UNO's display rows and stamps today's
- * AFP valuation at the value shown today. A restated value is replaced and noted.
+ * The valor cuota of every AFP fund held, from the Superintendencia de Pensiones — AFP UNO's own API on
+ * the hosted demo, `afpUnoOfficialSource` (`afpUnoOfficialSync.ts`):
+ * stores the official values, re-derives the held funds' display rows and stamps each account's
+ * valuation of today at the value shown today. A restated value is replaced and noted.
  */
 async function fetchAfpUno(
   cl: ReturnType<typeof chileWallClockNow>,
@@ -316,7 +317,7 @@ async function fetchAfpUno(
   changes: SyncFieldChange[],
   notes: SyncStepNote[]
 ): Promise<SyncStepWrite> {
-  const row = { id: requireAfpUnoAccountId() };
+  const accounts = listFollowedAfpFundAccounts();
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), 60_000);
   let write;
@@ -326,47 +327,50 @@ async function fetchAfpUno(
     clearTimeout(t);
   }
   return () => {
-    const before = latestFundUnitRowOnOrBefore(AFP_UNO_CUOTA_SERIES_KEY, cl.ymd);
     const r = write();
     if (!syncDryRun) {
       state.afpUnoLastCheckedAt = new Date().toISOString();
-      if (r.published_ymd) state.afpUnoLastPublishedYmd = r.published_ymd;
+      state.afpUnoLastPublishedYmd = r.published_ymd;
     }
-    for (const x of r.official_restated) {
-      notes.push({ step: "AFP UNO", message: `official ${x.day} restated: ${formatSyncClose(x.previous)} → ${formatSyncClose(x.next)}` });
+    for (const f of r.funds) {
+      const step = `AFP ${cuotaLedgerDisplayTicker("afp", afpDisplaySeriesKey(f.afp, f.fund))}`;
+      for (const x of f.official_restated) {
+        notes.push({ step, message: `official ${x.day} restated: ${formatSyncClose(x.previous)} → ${formatSyncClose(x.next)}` });
+      }
+      for (const x of f.display_restated) {
+        notes.push({ step, message: `shown ${x.day} restated: ${formatSyncClose(x.previous)} → ${formatSyncClose(x.next)}` });
+      }
     }
-    for (const x of r.display_restated) {
-      notes.push({ step: "AFP UNO", message: `shown ${x.day} restated: ${formatSyncClose(x.previous)} → ${formatSyncClose(x.next)}` });
-    }
-    const shown = r.latest_display ?? before;
-    if (!shown) throw new Error("sync: AFP UNO — no valor cuota shown on or before today");
-    const prevVal = db
-      .prepare(`SELECT value AS value_clp, currency FROM valuations WHERE account_id = ? AND as_of_date = ?`)
-      .get(row.id, cl.ymd) as { value_clp: number; currency: string } | undefined;
-    if (prevVal) assertValuationCurrency(prevVal.currency, "clp", "globalSyncAll afp valuation");
-    const marked = upsertAfpSpotValuationWithExplicitPx({
-      accountId: row.id,
-      asOfYmd: cl.ymd,
-      px: shown.unit_value,
-      dryRun: syncDryRun,
-    });
-    const prevRounded = prevVal?.value_clp != null ? Math.round(prevVal.value_clp) : null;
-    const nextRounded = marked?.value_clp != null ? Math.round(marked.value_clp) : null;
-    if (nextRounded != null && (prevRounded == null || Math.abs(prevRounded - nextRounded) > 1)) {
-      const prior = priorAccountValuation(row.id, cl.ymd);
-      changes.push({
-        group: "afp",
-        label: "AFP UNO",
-        oldValue: prior != null ? formatSyncClp(Math.round(prior.value_clp)) : "—",
-        newValue: formatSyncClp(nextRounded),
-        oldDate: prior?.as_of_date ?? null,
-        newDate: cl.ymd,
-      });
-    }
+    for (const account of accounts) stampAfpValuation(account, cl.ymd, changes);
     console.log(
-      `sync: AFP UNO — years=[${r.years.join(", ")}] published=${r.published_ymd ?? "—"} shown=${shown.unit_value} display_written=${r.display_written} (${syncDryRun ? "dry-run" : "ok"})`
+      `sync: AFP — years=[${r.years.join(", ")}] published=${r.published_ymd} ${r.funds.map((f) => `${f.afp}-${f.fund} display_written=${f.display_written}`).join(" ")} (${syncDryRun ? "dry-run" : "ok"})`
     );
   };
+}
+
+/** One account's valuation of the day at the valor cuota its series shows, and the change it makes. */
+function stampAfpValuation(account: AfpFundAccount, ymd: string, changes: SyncFieldChange[]): void {
+  const ticker = cuotaLedgerDisplayTicker("afp", account.seriesKey);
+  const shown = latestFundUnitRowOnOrBefore(account.seriesKey, ymd);
+  if (!shown) throw new Error(`sync: AFP ${ticker} — no valor cuota shown on or before today`);
+  const prevVal = db
+    .prepare(`SELECT value AS value_clp, currency FROM valuations WHERE account_id = ? AND as_of_date = ?`)
+    .get(account.accountId, ymd) as { value_clp: number; currency: string } | undefined;
+  if (prevVal) assertValuationCurrency(prevVal.currency, "clp", "globalSyncAll afp valuation");
+  const marked = upsertAfpSpotValuationWithExplicitPx({ accountId: account.accountId, asOfYmd: ymd, px: shown.unit_value, dryRun: syncDryRun });
+  const prevRounded = prevVal?.value_clp != null ? Math.round(prevVal.value_clp) : null;
+  const nextRounded = marked?.value_clp != null ? Math.round(marked.value_clp) : null;
+  if (nextRounded != null && (prevRounded == null || Math.abs(prevRounded - nextRounded) > 1)) {
+    const prior = priorAccountValuation(account.accountId, ymd);
+    changes.push({
+      group: "afp",
+      label: `AFP ${ticker}`,
+      oldValue: prior != null ? formatSyncClp(Math.round(prior.value_clp)) : "—",
+      newValue: formatSyncClp(nextRounded),
+      oldDate: prior?.as_of_date ?? null,
+      newDate: ymd,
+    });
+  }
 }
 
 /** Every series' stored value on a day, as one comparable string. */

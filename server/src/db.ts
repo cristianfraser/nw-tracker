@@ -14,6 +14,7 @@ import { runTermDepositReceipts472 } from "./migrationHooks/termDepositReceipts4
 import { runTermDepositCertificates510 } from "./migrationHooks/termDepositCertificates510.js";
 import { runBankInterestStatement511 } from "./migrationHooks/bankInterestStatement511.js";
 import { runMortgageReceiptCharges512 } from "./migrationHooks/mortgageReceiptCharges512.js";
+import { runPensionAnyFund515 } from "./migrationHooks/pensionAnyFund515.js";
 import { runPensionOpeningMovements513 } from "./migrationHooks/pensionOpeningMovements513.js";
 import { runLoanCuotaLinks475 } from "./migrationHooks/loanCuotaLinks475.js";
 import { runDefaultColors479 } from "./migrationHooks/defaultColors479.js";
@@ -193,6 +194,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "511_bank_interest_statement.sql": runBankInterestStatement511,
   "512_mortgage_receipt_charges.sql": runMortgageReceiptCharges512,
   "513_pension_opening_movements.sql": runPensionOpeningMovements513,
+  "515_pension_any_fund.sql": runPensionAnyFund515,
   "520_fintual_goal_roles_from_rows.sql": runFintualGoalRoles520,
 };
 

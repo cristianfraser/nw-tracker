@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import type { PensionContribution, PensionMovement } from "nw-tracker-contracts";
-import { parseChileanNumber } from "nw-tracker-contracts";
+import type { PensionAccountCertificatesPayload, PensionContribution, PensionMovement } from "nw-tracker-contracts";
+import { parseChileanNumber, parsePensionFundCode } from "nw-tracker-contracts";
 
 /**
  * AFP UNO's two certificates, read from `pdftotext -layout` text.
@@ -11,6 +11,8 @@ import { parseChileanNumber } from "nw-tracker-contracts";
  *   A row whose description is long wraps: its pesos print on the first line and the movement
  *   code, description and cuotas on the next, so a row is everything from its «MM-YYYY Abono|Cargo»
  *   line to the next one.
+ *
+ * The fund is the last column of both, whatever its code (`parsePensionFundCode`).
  *
  * Both fail on anything they cannot account for — a row with two RUTs, a line that looks like a
  * row and does not parse, a row count that does not match the lines that start one.
@@ -67,6 +69,12 @@ function clp(raw: string): number {
   return n;
 }
 
+function fundCode(raw: string, where: string): string {
+  const fund = parsePensionFundCode(raw);
+  if (fund === null) throw new Error(`${where}: «${raw}» is not a fund`);
+  return fund;
+}
+
 /** «30 de septiembre de 2026» anywhere in the header. */
 function issuedOn(text: string): string {
   const m = /(\d{1,2}) de ([A-Za-zñÑ]+) de (\d{4})/.exec(text);
@@ -87,7 +95,7 @@ export type ContributionsCertificate = CertificateHeader & { rows: PensionContri
 export type MovementsCertificate = CertificateHeader & { rows: PensionMovement[] };
 
 const CONTRIBUTION_ROW =
-  /^\s*(\d{2})-(\d{4})\s+(.+?)\s+(\d{2})\/(\d{2})\/(\d{4})\s+(\d{1,3}(?:\.\d{3})*)\s+(\d{1,3}(?:\.\d{3})*,\d{2})\s+(\d{1,3}(?:\.\d{3})*,\d{2})\s+(\d{1,3}(?:\.\d{3})*-[\dkK])\s+([A-E])\s*$/;
+  /^\s*(\d{2})-(\d{4})\s+(.+?)\s+(\d{2})\/(\d{2})\/(\d{4})\s+(\d{1,3}(?:\.\d{3})*)\s+(\d{1,3}(?:\.\d{3})*,\d{2})\s+(\d{1,3}(?:\.\d{3})*,\d{2})\s+(\d{1,3}(?:\.\d{3})*-[\dkK])\s+(\S+)\s*$/;
 
 export function parseContributionsCertificate(text: string): ContributionsCertificate {
   if (!/CERTIFICADO COTIZACIONES/.test(text)) throw new Error("Not an AFP contributions certificate (no «CERTIFICADO COTIZACIONES»)");
@@ -109,7 +117,7 @@ export function parseContributionsCertificate(text: string): ContributionsCertif
       cuotas: parseChileanNumber(m[8]!),
       valor_cuota: parseChileanNumber(m[9]!),
       payer_rut: normalizeRut(m[10]!),
-      fund: m[11]!,
+      fund: fundCode(m[11]!, `Contributions certificate: row «${line.trim()}»`),
     });
   }
   if (rows.length !== starts) throw new Error(`Contributions certificate: ${starts} row lines, ${rows.length} rows read`);
@@ -138,8 +146,10 @@ function movementFromBlob(per: string, direction: "Abono" | "Cargo", blob: strin
   const ruts = blob.match(RUT) ?? [];
   if (ruts.length > 1) throw new Error(`Movements certificate: ${ruts.length} RUTs in row «${blob}»`);
   let rest = blob.replace(RUT, " ");
-  const fundMatch = /\s([A-E])\s*$/.exec(rest);
-  if (!fundMatch) throw new Error(`Movements certificate: no fund letter in row «${blob}»`);
+  // The valor cuota is the last figure of a row, so what follows it is the fund.
+  const fundMatch = /(?<=,\d{2})\s+(\S+)\s*$/.exec(rest);
+  if (!fundMatch) throw new Error(`Movements certificate: no fund in row «${blob}»`);
+  const fund = fundCode(fundMatch[1]!, `Movements certificate: row «${blob}»`);
   rest = rest.slice(0, fundMatch.index);
   // Tokens: the code, its description words and the row's numbers (pesos, cuotas, valor cuota).
   // The layout wraps a long description around the pesos column («Reliquidacion … Rezago 302.749
@@ -178,7 +188,7 @@ function movementFromBlob(per: string, direction: "Abono" | "Cargo", blob: strin
     cuotas,
     valor_cuota: valor,
     employer_rut: ruts[0] ? normalizeRut(ruts[0]) : null,
-    fund: fundMatch[1]!,
+    fund,
   };
 }
 
@@ -212,4 +222,25 @@ export function parseMovementsCertificate(text: string): MovementsCertificate {
     to_period: period(to[1]!, to[2]!),
     rows,
   };
+}
+
+/**
+ * The certificate as one per fund: every fund the server named, with rows or not, and every other its rows
+ * name. A fund the server has a ledger for (`recent`) is cut to the períodos from `recentFrom`, as is a fund
+ * it did not name while it has any ledger; the rest is whole.
+ */
+export function movementsByFund(
+  certificate: MovementsCertificate,
+  named: readonly { fund: string; history: "full" | "recent" }[],
+  recentFrom: string
+): PensionAccountCertificatesPayload["movements"] {
+  const { rows, ...header } = certificate;
+  const others = named.every((f) => f.history === "full") ? "full" : "recent";
+  const history = new Map(rows.map((r) => [r.fund, others as "full" | "recent"]));
+  for (const f of named) history.set(f.fund, f.history);
+  return [...history].flatMap(([fund, h]) => {
+    const from_period = h === "recent" && header.from_period < recentFrom ? recentFrom : header.from_period;
+    const kept = rows.filter((r) => r.fund === fund && r.period >= from_period);
+    return kept.length === 0 && !named.some((f) => f.fund === fund) ? [] : [{ ...header, from_period, fund, rows: kept }];
+  });
 }

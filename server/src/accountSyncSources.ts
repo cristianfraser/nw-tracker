@@ -3,7 +3,8 @@ import { equityMarketKind } from "./equityQuote.js";
 import { isFintualCertV2AccountNotes } from "./fintualCertV2.js";
 import type { GlobalSyncSource } from "./globalSyncStale.js";
 import { AFC_CIC_SERIES_KEY } from "./afcCicSeries.js";
-import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
+import { listFollowedAfpFundAccounts } from "./afpAccounts.js";
+import { parseAfpDisplaySeriesKey } from "./afpUnoSeries.js";
 import { isAroundTheClockMarket, NYSE } from "./marketSession.js";
 import { marketEodSourceOf } from "./syncSourceIds.js";
 
@@ -25,7 +26,7 @@ export function inferSyncSourcesForAccount(row: AccountSyncSourceRow): GlobalSyn
   const out: GlobalSyncSource[] = [];
   if (isFintualFundAccount(row.import_key, row.fund_series_key)) out.push("fintual");
   const seriesKey = row.fund_series_key?.trim();
-  if (seriesKey === AFP_UNO_CUOTA_SERIES_KEY) out.push("afp_uno");
+  if (seriesKey && parseAfpDisplaySeriesKey(seriesKey) !== null && listFollowedAfpFundAccounts().some((a) => a.accountId === row.id)) out.push("afp_uno");
   if (seriesKey === AFC_CIC_SERIES_KEY) out.push("afc_cic");
   const ticker = row.equity_ticker?.trim();
   if (ticker) {

@@ -1,5 +1,5 @@
 /**
- * The Superintendencia de Pensiones' daily valor cuota of every AFP, one fund (A–E) per file:
+ * The Superintendencia de Pensiones' daily valor cuota of every AFP, one fund per file:
  *
  *   https://www.spensiones.cl/apps/valoresCuotaFondo/vcfAFPxls.php?aaaaini=YYYY&aaaafin=YYYY&tf=A&fecconf=YYYYMMDD
  *
@@ -17,6 +17,10 @@
  * the SP has not published yet. The date is the day the fund was valued — an AFP's website
  * shows it later (`afpDisplayFrame.ts`). Stored in `pension_fund_unit_official`; the SP's value
  * always wins and a changed stored value is reported.
+ *
+ * The fund is the `tf` parameter, whatever its code. One the SP does not publish answers no table,
+ * only HTML comments (`<!-- 33: [tf] --><!-- 00 -->`; a
+ * code of two letters is refused as too long, 2026-12): {@link UnpublishedFundError}.
  */
 import { db } from "./db.js";
 import { parseChileanNumber } from "./chileanNumber.js";
@@ -43,31 +47,37 @@ export async function fetchSpCsv(label: string, url: string, signal?: AbortSigna
   return res.text;
 }
 
-export type PensionFund = "A" | "B" | "C" | "D" | "E";
+/** The Superintendencia publishes no unit value of the fund asked for. */
+export class UnpublishedFundError extends Error {
+  constructor(readonly fund: string) {
+    super(`sp_afp: the Superintendencia de Pensiones publishes no unit values of a fund «${fund}»`);
+  }
+}
 
 export type SpAfpFundUnitRow = {
   afp: string;
-  fund: PensionFund;
+  fund: string;
   day: string;
   unit_value: number;
   provisional: boolean;
 };
 
 const SP_AFP_CSV_BASE = "https://www.spensiones.cl/apps/valoresCuotaFondo/vcfAFPxls.php";
-const SP_FIRST_YEAR = 2002;
+/** The multifondos' first year: no file reaches further back. */
+export const SP_FIRST_YEAR = 2002;
 const BLOCK_LABELS: Record<string, boolean> = {
   "Valores Confirmados": false,
   "Valores Provisorios - Sujetos a Confirmacion": true,
 };
 
-export function spAfpCsvUrl(fund: PensionFund, fromYear: number, toYear: number, confirmedThrough: string): string {
+export function spAfpCsvUrl(fund: string, fromYear: number, toYear: number, confirmedThrough: string): string {
   for (const y of [fromYear, toYear]) {
     if (!Number.isInteger(y) || y < SP_FIRST_YEAR || y > 2200) throw new Error(`sp_afp: invalid year ${y}`);
   }
   if (fromYear > toYear) throw new Error(`sp_afp: ${fromYear} after ${toYear}`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(confirmedThrough)) throw new Error(`sp_afp: invalid date ${confirmedThrough}`);
   const fecconf = confirmedThrough.replace(/-/g, "");
-  return `${SP_AFP_CSV_BASE}?aaaaini=${fromYear}&aaaafin=${toYear}&tf=${fund}&fecconf=${fecconf}`;
+  return `${SP_AFP_CSV_BASE}?aaaaini=${fromYear}&aaaafin=${toYear}&tf=${encodeURIComponent(fund)}&fecconf=${fecconf}`;
 }
 
 /** `PLANVITAL` → `planvital`, `SANTA MARIA` → `santa_maria`. */
@@ -83,9 +93,10 @@ export function spAfpSlug(columnName: string): string {
  * must carry an ISO date and one cell pair per AFP of its block; dates ascend within a block, and
  * a day a later block reprints must carry the same values.
  */
-export function parseSpAfpCsv(text: string, fund: PensionFund): SpAfpFundUnitRow[] {
+export function parseSpAfpCsv(text: string, fund: string): SpAfpFundUnitRow[] {
   const lines = text.replace(/^﻿/, "").split(/\r?\n/).map((l) => l.trimEnd());
   const rows: SpAfpFundUnitRow[] = [];
+  if (text.trim() !== "" && lines.every((l) => /^(?:\s*<!--.*?-->)*\s*$/.test(l))) throw new UnpublishedFundError(fund);
   let provisional: boolean | null = null;
   let afps: string[] | null = null;
   let expectSubheader = false;
@@ -154,7 +165,7 @@ export function parseSpAfpCsv(text: string, fund: PensionFund): SpAfpFundUnitRow
 }
 
 export async function fetchSpAfpFundUnits(
-  fund: PensionFund,
+  fund: string,
   fromYear: number,
   toYear: number,
   confirmedThrough: string,
@@ -167,7 +178,7 @@ export async function fetchSpAfpFundUnits(
   return rows;
 }
 
-export type SpAfpRestatement = { afp: string; fund: PensionFund; day: string; previous: number; next: number };
+export type SpAfpRestatement = { afp: string; fund: string; day: string; previous: number; next: number };
 
 export type SpAfpUpsertResult = {
   inserted: number;
@@ -215,7 +226,7 @@ export function upsertSpAfpFundUnits(rows: readonly SpAfpFundUnitRow[], opts: { 
 }
 
 /** One AFP's stored official series, ascending. */
-export function officialPensionFundUnits(afp: string, fund: PensionFund): { day: string; unit_value: number }[] {
+export function officialPensionFundUnits(afp: string, fund: string): { day: string; unit_value: number }[] {
   return db
     .prepare(
       `SELECT day, unit_value FROM pension_fund_unit_official WHERE afp = ? AND fund = ? ORDER BY day`

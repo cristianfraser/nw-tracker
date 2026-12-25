@@ -8,16 +8,19 @@ import {
   brokerageMovementFieldLabelStyle,
   brokerageMovementFieldRowStyle,
 } from "../panel/BrokerageMovementsSection";
-import { CounterpartAccountSelect } from "./CounterpartAccountSelect";
+import { useAccountsAll } from "../../queries/hooks";
+import { CounterpartAccountSelect, isPensionAccount } from "./CounterpartAccountSelect";
 import { FlowDirectionToggle, type FlowDirection } from "./FlowDirectionToggle";
 import { Button, Field, Input } from "@crfrsr/ui";
 
-type UnitsFlowDraft = {
+export type UnitsFlowDraft = {
   id: string;
   occurredOn: string;
   direction: FlowDirection;
   amountClp: string;
   unitsDelta: string;
+  /** The other account's own units, when both are pension accounts. */
+  counterUnits: string;
   note: string;
   counterpartAccountId: number | "";
 };
@@ -33,6 +36,7 @@ function emptyRow(): UnitsFlowDraft {
     direction: "in",
     amountClp: "",
     unitsDelta: "",
+    counterUnits: "",
     note: "",
     counterpartAccountId: "",
   };
@@ -47,10 +51,11 @@ function parseAbs(raw: string): number | null {
   return n != null && n !== 0 ? Math.abs(n) : null;
 }
 
-function buildPostBody(row: UnitsFlowDraft): Record<string, unknown> | null {
+export function buildUnitsFlowBody(row: UnitsFlowDraft, betweenPensionAccounts: boolean): Record<string, unknown> | null {
   const amount = parseAbs(row.amountClp);
-  const units_delta = parseAbs(row.unitsDelta);
-  if (amount == null || units_delta == null) return null;
+  const own = parseAbs(row.unitsDelta);
+  const other = betweenPensionAccounts ? parseAbs(row.counterUnits) : null;
+  if (amount == null || own == null || (betweenPensionAccounts && other == null)) return null;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(row.occurredOn.trim())) return null;
   if (row.counterpartAccountId === "") return null;
   const note = row.note.trim();
@@ -58,7 +63,12 @@ function buildPostBody(row: UnitsFlowDraft): Record<string, unknown> | null {
     occurred_on: row.occurredOn.trim(),
     amount,
     currency: "clp",
-    units_delta,
+    // The stored row states the units that left, then the ones that arrived.
+    ...(other == null
+      ? { units_delta: own }
+      : row.direction === "in"
+        ? { units_delta: other, counter_units_delta: own }
+        : { units_delta: own, counter_units_delta: other }),
     counterpart_account_id: row.counterpartAccountId,
     counterpart_role: row.direction === "in" ? "from" : "to",
     ...(note ? { note } : {}),
@@ -74,13 +84,17 @@ type Props = {
 export function AccountUnitsFlowForm({ accountId, unitLabel }: Props) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const { data: allAccounts } = useAccountsAll();
+  const pensionIds = new Set((allAccounts?.accounts ?? []).filter(isPensionAccount).map((a) => a.id));
+  const isPension = pensionIds.has(accountId);
+  const betweenPensionAccounts = (row: UnitsFlowDraft) => isPension && row.counterpartAccountId !== "" && pensionIds.has(row.counterpartAccountId);
   const [movements, setMovements] = useState<UnitsFlowDraft[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [lastSavedCount, setLastSavedCount] = useState<number | null>(null);
 
   const saveMutation = useMutation({
     mutationFn: async (rows: UnitsFlowDraft[]) => {
-      const bodies = rows.map(buildPostBody).filter((b): b is Record<string, unknown> => b != null);
+      const bodies = rows.map((r) => buildUnitsFlowBody(r, betweenPensionAccounts(r))).filter((b): b is Record<string, unknown> => b != null);
       if (bodies.length === 0 || bodies.length !== rows.length) {
         throw new Error(t("accountDetail.unitsFlow.invalid"));
       }
@@ -167,9 +181,15 @@ export function AccountUnitsFlowForm({ accountId, unitLabel }: Props) {
                 value={row.counterpartAccountId}
                 excludeAccountId={accountId}
                 cashAndCheckingOnly
+                pensionToo={isPension}
                 onChange={(counterpartAccountId) => patchRow(row.id, { counterpartAccountId })}
               />
             </div>
+            {betweenPensionAccounts(row) ? (
+              <Field label={t("accountDetail.unitsFlow.counterUnitsLabel")}>
+                <Input type="text" inputMode="decimal" value={row.counterUnits} onChange={(e) => patchRow(row.id, { counterUnits: e.target.value })} />
+              </Field>
+            ) : null}
             <div style={{ ...brokerageMovementFieldRowStyle(), gridColumn: "1 / -1" }}>
               <label htmlFor={`units-flow-note-${row.id}`} style={brokerageMovementFieldLabelStyle()}>{t("accountDetail.bookLedger.noteLabel")}</label>
               <Input

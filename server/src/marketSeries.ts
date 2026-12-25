@@ -1,5 +1,5 @@
 import { db } from "./db.js";
-import { AFP_UNO_CUOTA_SERIES_KEY } from "./afpUnoSeries.js";
+import { listAfpFundAccounts } from "./afpAccounts.js";
 import { fintualGoals } from "./fintualGoals.js";
 import { equityQuoteCurrency } from "./equityQuote.js";
 import { buildFxCoverageWithConversionWarnings, type FxCoverage } from "./fxCoverage.js";
@@ -21,7 +21,7 @@ const MAX_POINTS = 25_000;
 const EQUITY_TICKER_ORDER = ["SPY", "VEA", "BTC-USD", "ETH-USD"] as const;
 
 function fundSeriesOrder(): string[] {
-  return [...fintualGoals().map((g) => g.seriesKey), AFP_UNO_CUOTA_SERIES_KEY, "afc_cic"];
+  return [...fintualGoals().map((g) => g.seriesKey), ...listAfpFundAccounts().map((a) => a.seriesKey), "afc_cic"];
 }
 
 function sortEquityTickers(tickers: string[]): string[] {

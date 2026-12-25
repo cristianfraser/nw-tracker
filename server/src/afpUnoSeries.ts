@@ -2,27 +2,29 @@
  * `fund_unit_daily` display series of an AFP fund's valor cuota — the official value of each
  * business day on the day it is published (`afpUnoOfficialSync.ts`, `afpDisplayFrame.ts`). One
  * series per (AFP, fund), keyed `afp_<afp>_cuota_<fund>`; every AFP account declares the series
- * it prices with on `accounts.fund_series_key` (`cuotaLedgerAccounts.ts`).
+ * it prices with on `accounts.fund_series_key` (`cuotaLedgerAccounts.ts`). The AFP is the
+ * Superintendencia's name for it and the fund the code a document prints: neither comes from a list.
  */
+import { parsePensionFundCode, pensionManagerSchema } from "nw-tracker-contracts";
 
-/** `afp_<afp>_cuota_<fund>` — `afp` a lowercase slug (`uno`, `planvital`), `fund` one letter A–E. */
+/** One fund of one manager: `{ afp: "uno", fund: "A" }`. */
+export type AfpFund = { afp: string; fund: string };
+
+/** `afp_<afp>_cuota_<fund>` — `afp` a lowercase slug (`uno`, `santa_maria`), `fund` its code in lowercase. */
 export function afpDisplaySeriesKey(afp: string, fund: string): string {
   const a = afp.toLowerCase();
-  const f = fund.toLowerCase();
-  if (!/^[a-z]+$/.test(a)) throw new Error(`afp display series: invalid AFP slug «${afp}»`);
-  if (!/^[a-e]$/.test(f)) throw new Error(`afp display series: invalid fund «${fund}» (A–E)`);
-  return `afp_${a}_cuota_${f}`;
+  if (!pensionManagerSchema.safeParse(a).success) throw new Error(`afp display series: invalid AFP slug «${afp}»`);
+  const f = parsePensionFundCode(fund.toUpperCase());
+  if (f === null) throw new Error(`afp display series: invalid fund «${fund}»`);
+  return `afp_${a}_cuota_${f.toLowerCase()}`;
 }
 
 /** `afp_uno_cuota_a` → `{ afp: "uno", fund: "A" }`; null for any other key. */
-export function parseAfpDisplaySeriesKey(key: string): { afp: string; fund: string } | null {
-  const m = /^afp_([a-z]+)_cuota_([a-e])$/.exec(key);
+export function parseAfpDisplaySeriesKey(key: string): AfpFund | null {
+  const m = /^afp_([a-z_]+)_cuota_([a-z0-9]+)$/.exec(key);
   if (!m) return null;
   return { afp: m[1]!, fund: m[2]!.toUpperCase() };
 }
 
-/** The one UNO fund the app prices: the official sync reads Fondo A only. */
-export const AFP_UNO_FUND = "A";
-
-/** AFP UNO's Fondo A, the series the nightly official sync writes. */
-export const AFP_UNO_CUOTA_SERIES_KEY = afpDisplaySeriesKey("uno", AFP_UNO_FUND);
+/** AFP UNO's fund A: the demo's fund and the one with a chip of its own in the ticker strip. */
+export const AFP_UNO_CUOTA_SERIES_KEY = afpDisplaySeriesKey("uno", "A");

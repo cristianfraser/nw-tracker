@@ -1,8 +1,9 @@
 /**
- * The AFP account's UNO Fondo A valor cuota, read from the Superintendencia de Pensiones
- * (`spAfpFundUnits.ts`) and written to `afp_uno_cuota_a` in the display frame
- * (`afpDisplayFrame.ts`): the official value of business day D shows from the next Chile
- * business day, the day it is published.
+ * The valor cuota of every AFP fund an account holds, read from the Superintendencia de Pensiones
+ * (`spAfpFundUnits.ts`, one file per fund with every manager in it) and written to the fund's
+ * series (`afp_<afp>_cuota_<fund>`) in the display frame (`afpDisplayFrame.ts`): the official value
+ * of business day D shows from the next Chile business day, the day it is published. The sync
+ * source keeps the id it had when UNO's fund A was the only one, `afp_uno`.
  *
  * Measured 2026-10-03 → 06: the SP printed Friday 10-02's value on Monday 10-05 at ~18:48
  * (the row existed blank from ~16:07); uno.cl's homepage showed it at ~21:59. So the value of D
@@ -11,7 +12,8 @@
  * days are «provisorios» and a restated value replaces the stored one (reported as a step note).
  */
 import { assertFundSeriesClp } from "./fundUnitDaily.js";
-import { AFP_UNO_CUOTA_SERIES_KEY, AFP_UNO_FUND } from "./afpUnoSeries.js";
+import { listFollowedAfpFundAccounts } from "./afpAccounts.js";
+import { afpDisplaySeriesKey, type AfpFund } from "./afpUnoSeries.js";
 import { afpDisplayDayForOfficialDay, buildAfpDisplaySeries, type DisplayFundUnit, type OfficialFundUnit } from "./afpDisplayFrame.js";
 import { chileCalendarAddDays, type ChileWallClock } from "./chileDate.js";
 import { fetchUnoFundAHistory, UNO_API_FIRST_DAY } from "./afpUnoApi.js";
@@ -22,8 +24,8 @@ import { EVENING_PUBLISH_HOUR_CHILE, expectedPublishedDay, type PublisherSchedul
 import {
   fetchSpAfpFundUnits,
   officialPensionFundUnits,
+  SP_FIRST_YEAR,
   upsertSpAfpFundUnits,
-  type PensionFund,
   type SpAfpFundUnitRow,
   type SpAfpRestatement,
 } from "./spAfpFundUnits.js";
@@ -32,8 +34,8 @@ import {
 export const AFP_UNO_DISPLAY_LAG_BUSINESS_DAYS = 1;
 
 /**
- * Where UNO's official values come from: the Superintendencia (`sp`) on the personal instance,
- * AFP UNO's own API (`uno_api`, `afpUnoApi.ts`) on the hosted demo, whose host the SP refuses.
+ * Where the official values come from: the Superintendencia (`sp`) on the personal instance,
+ * AFP UNO's own API (`uno_api`, `afpUnoApi.ts`: UNO's fund A only) on the hosted demo, whose host the SP refuses.
  * The deployment profile makes the choice (`config.ts`); the sync runner and the stale rules both read it.
  */
 export type AfpUnoOfficialSource = "sp" | "uno_api";
@@ -59,16 +61,25 @@ export function afpUnoPublisher(source: AfpUnoOfficialSource = afpUnoOfficialSou
   };
 }
 
-const UNO = "uno";
-const FUND = AFP_UNO_FUND;
 /** Display days re-derived on every run (covers the SP's provisional tail and any restatement). */
 const DISPLAY_REWRITE_DAYS = 60;
+/** A fund the sync follows is never further behind than this: longest run of holidays plus the publisher's lag. */
+const CURRENT_WITHIN_DAYS = 10;
 
-export function latestOfficialUnoDay(): string | null {
-  const row = db
-    .prepare(`SELECT MAX(day) AS day FROM pension_fund_unit_official WHERE afp = ? AND fund = ?`)
-    .get(UNO, FUND) as { day: string | null };
-  return row.day;
+const fundName = (f: AfpFund) => `${f.afp} fund ${f.fund}`;
+
+/** Every followed fund, once (`listFollowedAfpFundAccounts`). */
+export function followedAfpFunds(): AfpFund[] {
+  const byKey = new Map(listFollowedAfpFundAccounts().map((a) => [a.seriesKey, { afp: a.afp, fund: a.fund }]));
+  return [...byKey.values()];
+}
+
+const stmtLatestOfficial = db.prepare(`SELECT MAX(day) AS day FROM pension_fund_unit_official WHERE afp = ? AND fund = ?`);
+
+/** The latest stored official day of the funds, the one furthest behind deciding; null when one has none. */
+export function latestOfficialAfpDay(funds: readonly AfpFund[] = followedAfpFunds()): string | null {
+  const days = funds.map((f) => (stmtLatestOfficial.get(f.afp, f.fund) as { day: string | null }).day);
+  return days.reduce<string | null>((m, d, i) => (i === 0 ? d : m == null || d == null ? null : minYmd(m, d)), null);
 }
 
 /** Stale = the expected official day is not in DB. */
@@ -83,14 +94,16 @@ export function isAfpUnoOfficialStale(
 
 export type AfpUnoOfficialSyncResult = {
   years: number[];
-  /** Latest day the SP printed a UNO value at this fetch (its publication frontier). */
-  published_ymd: string | null;
+  /** Latest day printed with a value of every followed fund at this fetch (the publication frontier). */
+  published_ymd: string;
+  funds: AfpFundSyncResult[];
+};
+
+export type AfpFundSyncResult = AfpFund & {
   official_restated: SpAfpRestatement[];
   /** Display days whose stored value changed (a new day, or one the SP restated). */
   display_written: number;
   display_restated: { day: string; previous: number; next: number }[];
-  /** The last display row written: the value shown today (readers carry it forward). */
-  latest_display: DisplayFundUnit | null;
 };
 
 const stmtDisplayRow = db.prepare(`SELECT unit_value FROM fund_unit_daily WHERE series_key = ? AND day = ?`);
@@ -136,7 +149,7 @@ export function upsertAfpDisplayRows(
  */
 export function buildAfpDisplayRowsForFund(
   afp: string,
-  fund: PensionFund,
+  fund: string,
   fromDay: string,
   throughDay: string
 ): DisplayFundUnit[] {
@@ -153,9 +166,9 @@ export function buildAfpDisplayRowsForFund(
 }
 
 /**
- * Fetch fund A for the current year (plus the previous one while its last day is not stored);
- * the returned function stores every AFP's official values, and re-derives UNO's display rows of the last
- * {@link DISPLAY_REWRITE_DAYS} days through today.
+ * Fetch each followed fund for the current year (plus the previous one while a manager's last day of it is
+ * not stored); the returned function stores every AFP's official values, and re-derives the followed
+ * funds' display rows of the last {@link DISPLAY_REWRITE_DAYS} days through today.
  */
 export async function fetchAfpUnoFromSp(opts: {
   cl: ChileWallClock;
@@ -163,10 +176,16 @@ export async function fetchAfpUnoFromSp(opts: {
   signal?: AbortSignal;
 }): Promise<() => AfpUnoOfficialSyncResult> {
   const year = opts.cl.year;
-  const latestBefore = latestOfficialUnoDay();
-  const fromYear = latestBefore != null && latestBefore >= `${year - 1}-12-31` ? year : year - 1;
-  const fetched = await fetchSpAfpFundUnits(FUND, fromYear, year, opts.cl.ymd, { signal: opts.signal });
-  return () => applyFetchedOfficialRows(fetched, fromYear === year ? [year] : [fromYear, year], opts);
+  const followed = followedAfpFunds();
+  const fetched: SpAfpFundUnitRow[] = [];
+  let firstYear = year;
+  for (const fund of new Set(followed.map((f) => f.fund))) {
+    const latestBefore = latestOfficialAfpDay(followed.filter((f) => f.fund === fund));
+    const fromYear = latestBefore != null && latestBefore >= `${year - 1}-12-31` ? year : year - 1;
+    firstYear = Math.min(firstYear, fromYear);
+    fetched.push(...(await fetchSpAfpFundUnits(fund, fromYear, year, opts.cl.ymd, { signal: opts.signal })));
+  }
+  return () => applyFetchedOfficialRows(followed, fetched, firstYear === year ? [year] : [firstYear, year], opts);
 }
 
 /**
@@ -178,11 +197,12 @@ export async function fetchAfpUnoFromUnoApi(opts: {
   dryRun: boolean;
   signal?: AbortSignal;
 }): Promise<() => AfpUnoOfficialSyncResult> {
-  const latestBefore = latestOfficialUnoDay();
+  const followed = followedAfpFunds();
+  const latestBefore = latestOfficialAfpDay(followed);
   const fromDay = latestBefore == null ? UNO_API_FIRST_DAY : chileCalendarAddDays(latestBefore, -DISPLAY_REWRITE_DAYS);
   const fetched = await fetchUnoFundAHistory(fromDay, opts.cl.ymd, { signal: opts.signal });
   const years = [...new Set(fetched.map((r) => Number(r.day.slice(0, 4))))];
-  return () => applyFetchedOfficialRows(fetched, years, opts);
+  return () => applyFetchedOfficialRows(followed, fetched, years, opts);
 }
 
 /** The `afp_uno` sync runner of {@link afpUnoOfficialSource}. */
@@ -193,65 +213,87 @@ export function afpUnoOfficialSyncRunner(
 }
 
 function applyFetchedOfficialRows(
+  followed: readonly AfpFund[],
   fetched: readonly SpAfpFundUnitRow[],
   years: number[],
   opts: { cl: ChileWallClock; dryRun: boolean }
 ): AfpUnoOfficialSyncResult {
-  const unoFetched = fetched.filter((r) => r.afp === UNO && r.fund === FUND);
-  if (unoFetched.length === 0) throw new Error(`afp_uno: the fetch for ${years.join("–")} carries no UNO fund A value`);
+  if (followed.length === 0) throw new Error("afp_uno: no account holds an AFP fund");
+  const own = followed.map((f) => {
+    const rows = fetched.filter((r) => r.afp === f.afp && r.fund === f.fund);
+    if (rows.length === 0) throw new Error(`afp_uno: the fetch for ${years.join("–")} carries no value of ${fundName(f)}`);
+    return { f, rows, published: rows.reduce((m, r) => (r.day > m ? r.day : m), rows[0]!.day) };
+  });
   const official = upsertSpAfpFundUnits(fetched, { dryRun: opts.dryRun });
-  const published_ymd = unoFetched.reduce((m, r) => (r.day > m ? r.day : m), unoFetched[0]!.day);
-
-  // In dry-run the stored series lacks this fetch's new days, so derive from the fetched rows.
-  const series = opts.dryRun
-    ? unoFetched.map((r) => ({ day: r.day, unit_value: r.unit_value }))
-    : officialPensionFundUnits(UNO, FUND);
-  // Rows go only through the day the latest published value shows: while the next one is
-  // pending, today has no row of its own (readers take the value on or before), so the
-  // value's arrival is a new row, never a «restatement» of a carried one.
-  const throughDay = afpDisplayThroughDay(series, opts.cl.ymd);
   const fromDay = chileCalendarAddDays(opts.cl.ymd, -DISPLAY_REWRITE_DAYS);
-  const display = buildAfpDisplaySeries(series, AFP_UNO_DISPLAY_LAG_BUSINESS_DAYS, throughDay).filter(
-    (r) => r.day >= fromDay
-  );
-  const written = upsertAfpDisplayRows(AFP_UNO_CUOTA_SERIES_KEY, UNO, display, opts.dryRun);
-  return {
-    years,
-    published_ymd,
-    official_restated: official.restated.filter((r) => r.afp === UNO),
-    display_written: written.written,
-    display_restated: written.restated,
-    latest_display: display.at(-1) ?? null,
-  };
+  const funds = own.map(({ f, rows }): AfpFundSyncResult => {
+    // In dry-run the stored series lacks this fetch's new days, so derive from the fetched rows.
+    const series = opts.dryRun ? rows.map((r) => ({ day: r.day, unit_value: r.unit_value })) : officialPensionFundUnits(f.afp, f.fund);
+    // Rows go only through the day the latest published value shows: while the next one is
+    // pending, today has no row of its own (readers take the value on or before), so the
+    // value's arrival is a new row, never a «restatement» of a carried one.
+    const display = buildAfpDisplaySeries(series, AFP_UNO_DISPLAY_LAG_BUSINESS_DAYS, afpDisplayThroughDay(series, opts.cl.ymd)).filter(
+      (r) => r.day >= fromDay
+    );
+    const written = upsertAfpDisplayRows(afpDisplaySeriesKey(f.afp, f.fund), f.afp, display, opts.dryRun);
+    return {
+      ...f,
+      official_restated: official.restated.filter((r) => r.afp === f.afp && r.fund === f.fund),
+      display_written: written.written,
+      display_restated: written.restated,
+    };
+  });
+  return { years, published_ymd: own.map((o) => o.published).reduce(minYmd), funds };
 }
 
 /**
- * Stores official values read for a certificate and writes UNO's display rows for every day before the
- * series' first one: the nightly sync writes the last {@link DISPLAY_REWRITE_DAYS} days only, and a new
- * account's certificates date rows a year back. A day the series already carries is never touched.
+ * Writes a fund's display rows a certificate dates its own by and the series lacks: the nightly sync writes
+ * the last {@link DISPLAY_REWRITE_DAYS} days only, and a new account's certificates go back years. A day the
+ * series already carries is never touched, and a fund the money has left (`held` false) gets none after its
+ * last one, where its series ends.
  */
-export function backfillAfpUnoDisplay(fetched: readonly SpAfpFundUnitRow[], todayYmd: string): number {
-  upsertSpAfpFundUnits(fetched, { dryRun: false });
-  const official = officialPensionFundUnits(UNO, FUND);
+export function backfillAfpDisplay(f: AfpFund, held: boolean, todayYmd: string): number {
+  const official = officialPensionFundUnits(f.afp, f.fund);
   if (official.length === 0) return 0;
-  const first = db.prepare(`SELECT MIN(day) AS day FROM fund_unit_daily WHERE series_key = ?`).get(AFP_UNO_CUOTA_SERIES_KEY) as { day: string | null };
+  const seriesKey = afpDisplaySeriesKey(f.afp, f.fund);
+  const have = new Set(db.prepare(`SELECT day FROM fund_unit_daily WHERE series_key = ? ORDER BY day`).pluck().all(seriesKey) as string[]);
+  const last = [...have].at(-1);
   const rows = buildAfpDisplaySeries(official, AFP_UNO_DISPLAY_LAG_BUSINESS_DAYS, afpDisplayThroughDay(official, todayYmd));
-  return upsertAfpDisplayRows(AFP_UNO_CUOTA_SERIES_KEY, UNO, rows.filter((r) => first.day == null || r.day < first.day), false).written;
+  const missing = rows.filter((r) => !have.has(r.day) && (held || last === undefined || r.day < last));
+  return upsertAfpDisplayRows(seriesKey, f.afp, missing, false).written;
+}
+
+/** Ends a fund's display series on the day its last units were sold: what is in transit keeps the pesos that left. */
+export function endAfpDisplay(f: AfpFund, soldOn: string): void {
+  db.prepare(`DELETE FROM fund_unit_daily WHERE series_key = ? AND day > ?`).run(afpDisplaySeriesKey(f.afp, f.fund), soldOn);
 }
 
 /**
- * The official values a certificate's window needs and the install lacks, one read per year with no stored
- * value: the sync reads the fund only once an account holds it. Writes nothing.
+ * A fund's official values, every manager's, for the years from `fromYear` not stored whole: the sync
+ * reads a fund only while an account holds it. One read per run of missing years; the current one is read
+ * unless `f` has a value of the last days. Writes nothing. Throws `UnpublishedFundError` for a fund the source does not know.
  */
-export async function fetchMissingAfpUnoYears(
+export async function fetchMissingAfpYears(
+  f: AfpFund,
   fromYear: number,
   today: string,
-  fetchYear: (year: number) => Promise<SpAfpFundUnitRow[]> = (year) => fetchSpAfpFundUnits(FUND, year, year, today)
+  fetchYears: (fund: string, from: number, to: number) => Promise<SpAfpFundUnitRow[]> = (fund, from, to) => fetchSpAfpFundUnits(fund, from, to, today)
 ): Promise<SpAfpFundUnitRow[]> {
-  const stored = db.prepare(`SELECT 1 FROM pension_fund_unit_official WHERE afp = ? AND fund = ? AND day BETWEEN ? AND ? LIMIT 1`);
+  const thisYear = Number(today.slice(0, 4));
+  // Every calendar day is printed, so a year read whole carries its last one.
+  const lastDayOf = db.prepare(`SELECT 1 FROM pension_fund_unit_official WHERE fund = ? AND day = ? LIMIT 1`);
+  const ownLatest = latestOfficialAfpDay([f]);
+  const isStored = (year: number) =>
+    year === thisYear ? ownLatest !== null && ownLatest >= chileCalendarAddDays(today, -CURRENT_WITHIN_DAYS) : lastDayOf.get(f.fund, `${year}-12-31`) !== undefined;
   const rows: SpAfpFundUnitRow[] = [];
-  for (let year = fromYear; year <= Number(today.slice(0, 4)); year += 1) {
-    if (stored.get(UNO, FUND, `${year}-01-01`, `${year}-12-31`) === undefined) rows.push(...(await fetchYear(year)));
+  let runStart: number | null = null;
+  for (let year = Math.max(fromYear, SP_FIRST_YEAR); year <= thisYear + 1; year += 1) {
+    const missing = year <= thisYear && !isStored(year);
+    if (missing) runStart ??= year;
+    else if (runStart !== null) {
+      rows.push(...(await fetchYears(f.fund, runStart, year - 1)));
+      runStart = null;
+    }
   }
   return rows;
 }

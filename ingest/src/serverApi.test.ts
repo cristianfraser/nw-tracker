@@ -14,13 +14,12 @@ function connectionFailure(code: string, message = `connect ${code}`): TypeError
   return new TypeError("fetch failed", { cause: Object.assign(new Error(message), { code }) });
 }
 
-const APPLIED = { status: "applied", kind: "pension_account.balance", schema_version: 1, retry: false, dry_run: false };
+const APPLIED = { status: "applied", kind: "pension_account.balance", schema_version: 2, retry: false, dry_run: false };
 const PAYLOAD: PensionAccountBalancePayload = {
-  provider: "afp_uno",
+  manager: "uno",
   product: "mandatory",
-  fund: "A",
   read_at: "2026-10-09T03:32:13.000Z",
-  balance: { cuotas: 1, valor_cuota: 1, pesos: 1 },
+  holdings: [{ fund: "A", cuotas: 1, valor_cuota: 1, pesos: 1 }],
   recent_movements: [],
 };
 const SOURCE = { channel: "email", ref: "test" } as const;

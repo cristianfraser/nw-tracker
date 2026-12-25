@@ -20,6 +20,7 @@ import { OPTION_TRANSFER_FLOW_KINDS, isOptionFlowKind, optionUnitsLeaveFromLeg }
 import { optionContractsThroughDate } from "./optionPosition.js";
 import { resolveTransferEndpoints, validateTransferCreate, type TransferCreateInput } from "./movementTransfer.js";
 import { accountRowForId } from "./accountRowForMovement.js";
+import { FLOW_KIND_AFP_FUND_SWITCH } from "./movementFlowType.js";
 import type { AccountRow } from "./movementAccountRow.js";
 import { accountBucketKindSlug } from "./accountBucket.js";
 import { equityQuoteCurrency } from "./equityQuote.js";
@@ -781,6 +782,10 @@ function validateTransferMovementCreate(
       });
     } catch (e) {
       return { ok: false, status: 400, error: e instanceof Error ? e.message : String(e) };
+    }
+    // Between two pension funds it is the switch their certificates would have written.
+    if (counterUnitsProvided && [endpoints.from_account_id, endpoints.to_account_id].every((id) => accountBucketKindSlug(accountRowForId(id)!.bucket_slug) === "afp")) {
+      flow_kind = FLOW_KIND_AFP_FUND_SWITCH;
     }
     // Fintual/crypto/AFP transfers carry cuotas but no equity flow_kind; the sign is derived from the leg.
   } else if (unitsProvided && flow_kind == null) {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { hasAtMostCents, yearMonthSchema } from "../formats/index.js";
+import { hasAtMostCents, pensionFundCodeSchema, pensionManagerSchema, yearMonthSchema } from "../formats/index.js";
 import { defineIngestKind } from "../defineKind.js";
 
 /** `YYYY-MM`: the month a contribution is FOR (período de cotización), not when it was paid. */
@@ -31,7 +31,7 @@ export const pensionContributionSchema = z
     cuotas: cuotasSchema,
     valor_cuota: z.number().positive(),
     payer_rut: rutSchema,
-    fund: z.string().regex(/^[A-E]$/),
+    fund: pensionFundCodeSchema,
   })
   .strict();
 
@@ -53,7 +53,7 @@ export const pensionMovementSchema = z
     valor_cuota: z.number().positive(),
     /** Null on a row with no employer (a withdrawal). */
     employer_rut: rutSchema.nullable(),
-    fund: z.string().regex(/^[A-E]$/),
+    fund: pensionFundCodeSchema,
   })
   .strict();
 
@@ -71,32 +71,62 @@ export const pensionRecentMovementSchema = z
   })
   .strict();
 
+/** What the fund manager's site states of one fund an account holds. */
+export const pensionHoldingSchema = z
+  .object({
+    fund: pensionFundCodeSchema,
+    cuotas: z.number().nonnegative(),
+    valor_cuota: z.number().positive(),
+    pesos: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export type PensionHolding = z.infer<typeof pensionHoldingSchema>;
+
+/** Which account of which manager: the fields both kinds state the same way. */
+export const pensionAccountFields = {
+  /** The fund manager, as the Superintendencia names it. */
+  manager: pensionManagerSchema,
+  /** The mandatory account (cuenta obligatoria). */
+  product: z.enum(["mandatory"]),
+  read_at: z.iso.datetime({ offset: true }),
+  /** One per fund the account holds; empty when the site states none. */
+  holdings: z.array(pensionHoldingSchema).refine((h) => new Set(h.map((x) => x.fund)).size === h.length, { message: "a fund is stated twice" }),
+  recent_movements: z.array(pensionRecentMovementSchema),
+};
+
 /**
- * One read of a pension account: the balance the fund manager states, its recent-movements list,
- * and the two certificates it issues on request — contributions (each with its payment day) and
- * movements (everything, in cuotas, by período). The server pairs them with the account's cuota
- * ledger and adds what the ledger lacks.
+ * One read of a pension account: the balance the fund manager states in each fund, its
+ * recent-movements list, the contributions certificate (each with its payment day, every fund) and one
+ * movements certificate per fund (everything, in cuotas, by período). They come together because a change of
+ * fund is a debit on one fund's certificate and a credit on the other's. The server pairs them with the
+ * accounts' cuota ledgers and adds what those lack.
  */
 export const pensionAccountCertificatesKind = defineIngestKind({
   kind: "pension_account.certificates",
-  schema_version: 2,
-  description: "A pension account's stated balance, recent movements and its two certificates.",
+  schema_version: 3,
+  description: "A pension account's stated balances, recent movements and its certificates.",
   ref: "document",
   payload: z
     .object({
-      provider: z.enum(["afp_uno"]),
-      /** The mandatory account (cuenta obligatoria). */
-      product: z.enum(["mandatory"]),
-      fund: z.string().regex(/^[A-E]$/),
-      read_at: z.iso.datetime({ offset: true }),
-      balance: z
-        .object({ cuotas: z.number().nonnegative(), valor_cuota: z.number().positive(), pesos: z.number().int().nonnegative() })
-        .strict(),
-      recent_movements: z.array(pensionRecentMovementSchema),
+      ...pensionAccountFields,
       contributions: certificateHeaderSchema.extend({ rows: z.array(pensionContributionSchema) }).strict(),
-      movements: certificateHeaderSchema.extend({ rows: z.array(pensionMovementSchema) }).strict(),
+      movements: z
+        .array(certificateHeaderSchema.extend({ fund: pensionFundCodeSchema, rows: z.array(pensionMovementSchema) }).strict())
+        .min(1),
     })
-    .strict(),
+    .strict()
+    .superRefine((p, ctx) => {
+      const funds = p.movements.map((m) => m.fund);
+      if (new Set(funds).size !== funds.length) ctx.addIssue({ code: "custom", message: "two movements certificates of one fund" });
+      for (const h of p.holdings) {
+        if (!funds.includes(h.fund)) ctx.addIssue({ code: "custom", message: `no movements certificate of fund ${h.fund}, which the account holds` });
+      }
+      for (const m of p.movements) {
+        const other = m.rows.find((r) => r.fund !== m.fund);
+        if (other) ctx.addIssue({ code: "custom", message: `fund ${m.fund}'s movements certificate has a row of fund ${other.fund}` });
+      }
+    }),
 });
 
 export type PensionAccountCertificatesPayload = z.infer<typeof pensionAccountCertificatesKind.payload>;
@@ -104,42 +134,56 @@ export type PensionAccountCertificatesPayload = z.infer<typeof pensionAccountCer
 /** One ledger row the certificates call for. */
 export type PensionExpectedRow = {
   period: string;
-  /** contribution | insurance_contribution | adjustment */
+  /** contribution | insurance_contribution | adjustment | withdrawal | fund_switch | manager_transfer */
   kind: string;
   occurred_on: string | null;
   pesos: number;
   cuotas: number;
-  /** present: the ledger has it · new: missing (written when applying) · pending: its day is not known yet · conflict */
-  state: "present" | "new" | "pending" | "conflict";
+  /**
+   * present: the ledger has it · new: missing (written when applying) · pending: its day is not known yet ·
+   * open: money that came from or went to another manager whose side is not found · conflict
+   */
+  state: "present" | "new" | "pending" | "open" | "conflict";
   movement_id: number | null;
   detail: string | null;
 };
 
-/** `details` of an applied `pension_account.certificates`. */
-export type PensionAccountCertificatesApplyDetails = {
-  applied: boolean;
+export type PensionValueCheck = {
+  status: "match" | "mismatch" | "waiting";
+  site_pesos: number;
+  site_valor_cuota: number;
+  site_cuotas: number;
+  app_day: string | null;
+  app_pesos: number | null;
+  diff_clp: number | null;
+  detail: string | null;
+};
+
+/** One fund of a read, and what its certificate did to the fund's account. */
+export type PensionFundApplyDetails = {
+  fund: string;
   account_id: number;
   rows: PensionExpectedRow[];
-  /** What the account held before its first certificate, as one row; null when nothing. */
+  /** What the account held before its first own row, as one row; null when nothing. */
   opening: { occurred_on: string; pesos: number; cuotas: number } | null;
-  /** Rows written, the opening one included. */
-  inserted: number;
+  /** Rows of an earlier fund manager the certificate repeats: what they left is the opening or the transfer. */
+  earlier_manager_rows: number;
   /** The fund manager's balance and the ledger's, after the rows this read would write. */
   balance: { stated_cuotas: number; ledger_cuotas_after: number };
   /**
    * The website's balance in pesos against the app's value on the day the site's valor cuota
    * shows in the app: match / mismatch (to 1 peso), or waiting while the app lacks that price.
+   * Null for a fund the site states nothing in.
    */
-  value_check: {
-    status: "match" | "mismatch" | "waiting";
-    site_pesos: number;
-    site_valor_cuota: number;
-    site_cuotas: number;
-    app_day: string | null;
-    app_pesos: number | null;
-    diff_clp: number | null;
-    detail: string | null;
-  };
+  value_check: PensionValueCheck | null;
+};
+
+/** `details` of an applied `pension_account.certificates`. */
+export type PensionAccountCertificatesApplyDetails = {
+  applied: boolean;
+  funds: PensionFundApplyDetails[];
+  /** Rows written, the opening ones included. */
+  inserted: number;
   /** Rows waiting on something (a valor cuota not published yet): the read is not complete. */
   pending: number;
   /** Data errors that fail the step and keep anything from being written. */

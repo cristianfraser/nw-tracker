@@ -186,7 +186,7 @@ describe("runGlobalSyncAll: one failing source", () => {
     // The failure is in the run's log, under its step.
     const [body, ...more] = syncLogBodiesSince(logBefore);
     expect(more).toEqual([]);
-    expect(body).toContain("AFP UNO");
+    expect(body).toContain("AFP");
     expect(body).toContain("sp_afp: HTTP 500");
     // The state was saved: the source that failed keeps its forced run, the one that synced does not.
     const state = readState();

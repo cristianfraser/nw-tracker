@@ -14,6 +14,11 @@ function kindFromBucketSlug(slug: string | undefined): string | null {
   return i >= 0 ? slug.slice(i + 2) : slug;
 }
 
+/** A pension fund account: money moves to another one in both accounts' own units. */
+export function isPensionAccount(a: { bucket_slug?: string }): boolean {
+  return kindFromBucketSlug(a.bucket_slug) === "afp";
+}
+
 type Props = {
   value: number | "";
   onChange: (accountId: number | "") => void;
@@ -21,6 +26,8 @@ type Props = {
   label: string;
   /** Limit options to cash / checking accounts (the usual aporte/retiro counterparts). */
   cashAndCheckingOnly?: boolean;
+  /** Beside `cashAndCheckingOnly`: the pension accounts too (a change of fund or of manager). */
+  pensionToo?: boolean;
   /** Limit options to equity stock accounts (e.g. the paying stock on a dividend payout). */
   equityBrokerageOnly?: boolean;
   /**
@@ -41,6 +48,7 @@ export function CounterpartAccountSelect({
   excludeAccountId,
   label,
   cashAndCheckingOnly,
+  pensionToo,
   equityBrokerageOnly,
   cashLedgerOnly,
   ledgerCurrency,
@@ -48,7 +56,7 @@ export function CounterpartAccountSelect({
   const { data } = useAccountsAll();
   const accounts = (data?.accounts ?? []).filter((a) => {
     if (a.id === excludeAccountId) return false;
-    if (cashAndCheckingOnly) {
+    if (cashAndCheckingOnly && !(pensionToo && isPensionAccount(a))) {
       const kind = kindFromBucketSlug(a.bucket_slug);
       if (!kind || !CASH_COUNTERPART_KINDS.has(kind)) return false;
     }

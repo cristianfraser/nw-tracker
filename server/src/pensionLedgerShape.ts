@@ -10,7 +10,8 @@
  *   of the cuota-bearing credits and debits (the money that entered or left the fund).
  * - A withdrawal (retiro) is its own row; its provisions (a debit and a credit of the same
  *   cuotas) cancel and are left out.
- * - A transfer between fund managers is not a ledger row (one account per fund manager).
+ * - Money that changed fund or fund manager is not a row of these: `pensionCertificateRows.ts` takes it
+ *   out first, and it is written as a transfer between the two accounts.
  */
 import { addCalendarMonths, type PensionMovement } from "nw-tracker-contracts";
 
@@ -25,9 +26,23 @@ export const WITHDRAWAL_PROVISION_CODES: ReadonlySet<string> = new Set([
   "112977",
   "122976",
 ]);
-const TRANSFER_CODES: ReadonlySet<string> = new Set(["110710", "120700"]);
+/** The whole balance reaching a fund manager from another, and leaving it for another. */
+export const ARRIVAL_CODE = "110710";
+export const DEPARTURE_CODE = "120700";
+const TRANSFER_CODES: ReadonlySet<string> = new Set([ARRIVAL_CODE, DEPARTURE_CODE]);
 
-const CUOTA_TOLERANCE = 0.005;
+/**
+ * Every code seen on a real certificate that is no move between funds (contributions, commissions and
+ * their reversals, insurance, returns, rezagos). The managers publish no table of codes: one outside it,
+ * found as a debit in a fund and a credit of the same pesos in another, is a change of fund.
+ */
+export const SINGLE_FUND_CODES: ReadonlySet<string> = new Set([
+  CONTRIBUTION_CODE, INSURANCE_CODE, ...WITHDRAWAL_CODES, ...WITHDRAWAL_PROVISION_CODES,
+  "110194", "110250", "110350", "110351", "110850", "110974", "111200", "111201", "111274", "111275", "111290", "111291", "111415",
+  "120506", "120524", "120806", "120976",
+]);
+
+export const CUOTA_TOLERANCE = 0.005;
 
 export type DatedCertificateRow = PensionMovement & {
   /** The day the row's valor cuota became visible, or null while it has not. */
@@ -63,7 +78,7 @@ export function shapePensionLedgerRows(rows: readonly DatedCertificateRow[]): {
   const transfers = rows.filter((r) => TRANSFER_CODES.has(r.code));
   if (transfers.length > 0) {
     throw new Error(
-      `pension: a transfer between fund managers (${transfers.map((t) => `${t.period} ${t.description}`).join(", ")}) — convert the earlier fund's rows and leave the transfer out`
+      `pension: a transfer between fund managers (${transfers.map((t) => `${t.period} ${t.description}`).join(", ")}) is not a row of one account's ledger`
     );
   }
   // A withdrawal's provisions are posted and reversed; they must cancel within their período.

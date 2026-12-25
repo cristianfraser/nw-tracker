@@ -1506,7 +1506,7 @@
         "holiday": "Feriado"
       },
       "sources": {
-        "afp_uno": "AFP UNO",
+        "afp_uno": "AFP — valores cuota",
         "afc_cic": "AFC — valor cuota Fondo de Cesantía (CIC)",
         "fintual": "Fintual",
         "fintual_official_serie": "Fintual — valor cuota oficial",
@@ -1752,7 +1752,8 @@
       "addRow": "Añadir flujo",
       "saveBtn": "Registrar flujos",
       "saved": "{{count}} flujo(s) registrado(s).",
-      "invalid": "Cada fila requiere fecha (AAAA-MM-DD), monto CLP, cuotas y cuenta contraparte."
+      "invalid": "Cada fila requiere fecha (AAAA-MM-DD), monto CLP, cuotas y cuenta contraparte.",
+      "counterUnitsLabel": "Cuotas en la otra cuenta"
     },
     "bookLedger": {
       "interestPart": {

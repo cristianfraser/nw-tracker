@@ -36,7 +36,7 @@ describe("runSyncStep", () => {
 
   it("records nothing for a successful step", async () => {
     const errors: SyncStepError[] = [];
-    await runSyncStep("AFP UNO", errors, async () => {});
+    await runSyncStep("AFP", errors, async () => {});
     expect(errors).toEqual([]);
   });
 });
@@ -68,7 +68,7 @@ describe("runSyncStepIfStale", () => {
     });
 
     expect(ran).toEqual(["afp_uno", "sbif_uf"]);
-    expect(errors).toEqual([{ step: "AFP UNO", message: "uno.cl timeout" }]);
+    expect(errors).toEqual([{ step: "AFP", message: "uno.cl timeout" }]);
   });
 
   it("keeps the user-forced-stale flag when the step fails", async () => {
