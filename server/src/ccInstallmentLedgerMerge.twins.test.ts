@@ -141,6 +141,23 @@ describe("same-statement twin installment purchases", () => {
     expect(totals.map((t) => t.amount_clp)).toEqual([60_000, 60_000, 60_000]);
   });
 
+  it("refuses twins whose document gives them one plan id", () => {
+    const accountId = fixtureMasterId();
+    const merchant = "VITEST TWIN ONE ID";
+    const rows = twinCuotaRows({
+      merchant,
+      statementDate: "23/01/2025",
+      payBy: "10/02/2025",
+      cuota: 1,
+      keyBase: "vitest-twin-one-id",
+      rowIds: ["vt-one-id-a", "vt-one-id-b"],
+    }).map((r) => ({ ...r, canonical_row_id: "vt-one-id-a" })) as ParsedRecord[];
+    expect(() => mergeInstallmentLedgerFromStatements(accountId, parsedStatements(rows), { keepManualPlanLines: false })).toThrow(
+      /share one plan row/
+    );
+    expect(plansFor(accountId, merchant)).toEqual([]);
+  });
+
   it("refuses a twin that first appears after its twin 0 in one import", () => {
     const accountId = fixtureMasterId();
     const merchant = "VITEST TWIN LATE";

@@ -33,12 +33,11 @@ import { minorAmountSql } from "./moneySql.js";
 import type { CardLineRemovedWithoutPair, CardStatementCurrency, CardStatementLine } from "nw-tracker-contracts";
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
 import { padCcStatementDate, santanderJsonSourcePdf } from "./ccStatementJsonSource.js";
-import { statementKeysOf } from "./ccInstallmentLedgerMerge.js";
+import { groupInstallmentLoanChains, statementKeysOf } from "./ccInstallmentLedgerMerge.js";
 import { importStatementDocuments } from "./cards/statementLinePlanApply.js";
-import { merchantStemForInstallmentDedupe } from "./ccInstallmentLineDedupe.js";
 import { db } from "./db.js";
 
-import { ccJsonStatementLineBaseKey, ccSha1Hex16, dedupeKeysByOccurrence } from "./ccDedupeKey.js";
+import { ccJsonStatementLineBaseKey, ccSha1Hex16, dedupeKeysByOccurrence, dedupeKeyWithOccurrence } from "./ccDedupeKey.js";
 import {
   cardLineKind,
   cardStatementLayout,
@@ -53,41 +52,26 @@ import { currencyMinorDigits } from "./displayUnits.js";
 import { legacyAmountColumn } from "./cards/statementStorage.js";
 import { copiesFoldedReport, foldConflictReport } from "./cards/foldedCardLines.js";
 
-const findContractCanonical = db.prepare(
-  `SELECT canonical_row_id, merchant FROM cc_installment_purchases
-   WHERE account_id = ? AND card_group = ? AND purchase_date = ?
-     AND cuotas_totales = ? AND ${minorAmountSql("total_amount_minor", "currency")} = ?`
-);
-
 /**
- * Contract identity for a JSON cuota row. A plan billed from PDFs before the JSON took over
- * must keep accruing payments on the SAME `cc_installment_purchases` row — the ledger merge
- * conflicts on (account_id, card_group, canonical_row_id), so reuse the stored canonical when
- * a contract with identical content exists; only new plans mint a fresh (content-derived,
- * stable across months) id.
+ * The statement with each cuota line's plan id. A plan is the loan chain the ledger merge groups the
+ * line into (`groupInstallmentLoanChains`, the rule every statement's twins are told apart by), so
+ * the id is a hash of the chain's loan key, the same on every later statement, and the Nth of
+ * identical purchases adds the `#dupN` suffix. Stored plans carry these ids: a change to the hashed
+ * text would give every plan of a statement JSON a second row. A plan already on file under another
+ * id (a PDF's) is found by the merge, by the same identity and twin number.
  */
-export function resolveJsonCuotaCanonicalRowId(
-  accountId: number,
-  cardGroup: string,
-  purchaseDateIso: string,
-  totalAmountClp: number,
-  cuotasTotal: number,
-  merchant: string
-): string {
-  const stem = merchantStemForInstallmentDedupe(merchant);
-  const hits = findContractCanonical.all(
-    accountId,
-    cardGroup,
-    purchaseDateIso,
-    cuotasTotal,
-    totalAmountClp
-  ) as { canonical_row_id: string; merchant: string | null }[];
-  for (const hit of hits) {
-    if (merchantStemForInstallmentDedupe(hit.merchant) === stem) return hit.canonical_row_id;
+function withPlanIds(statement: CardCanonicalStatement): CardCanonicalStatement {
+  const planIdOf = new Map<CardCanonicalLine, string>();
+  for (const chain of groupInstallmentLoanChains([statement]).values()) {
+    const base = `json-loan|${ccSha1Hex16(chain.loan_key.replaceAll("\t", "|"))}`;
+    for (const { line } of chain.rows) planIdOf.set(line, dedupeKeyWithOccurrence(base, chain.twin_index));
   }
-  return `json-loan|${ccSha1Hex16(
-    `${cardGroup}|${purchaseDateIso}|${totalAmountClp}|${cuotasTotal}|${stem.toUpperCase()}`
-  )}`;
+  return {
+    ...statement,
+    lines: statement.lines.map((line) =>
+      line.installment ? { ...line, installment: { ...line.installment, plan_id: planIdOf.get(line) ?? null } } : line
+    ),
+  };
 }
 
 export type SantanderStatementRecordsCtx = {
@@ -209,10 +193,7 @@ export function buildSantanderStatement(
             total_amount: null,
             interest_rate_text: null,
             cuota_type: null,
-            plan_id:
-              main
-                ? resolveJsonCuotaCanonicalRowId(ctx.accountId, ctx.cardGroup, line.transaction_date, inst.total_amount, inst.count, line.merchant)
-                : null,
+            plan_id: null,
           }
         : null,
       origin_card_last4: line.card_last4?.trim() || null,
@@ -227,7 +208,7 @@ export function buildSantanderStatement(
     };
   });
 
-  return {
+  return withPlanIds({
     document: santanderJsonSourcePdf(currency, ctx.statementDate),
     card_group: ctx.cardGroup,
     close: ctx.statementDate,
@@ -248,7 +229,7 @@ export function buildSantanderStatement(
       next_period_to: ctx.nextClose ?? null,
     },
     lines: canonicalLines,
-  };
+  });
 }
 
 const listStatementClosesForCurrency = db.prepare(

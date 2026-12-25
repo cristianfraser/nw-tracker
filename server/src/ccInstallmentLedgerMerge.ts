@@ -16,6 +16,7 @@ import {
   isInstallmentContractSummaryMerchant,
   merchantStemForInstallmentDedupe,
 } from "./ccInstallmentLineDedupe.js";
+import { dedupeKeyOccurrence } from "./ccDedupeKey.js";
 import { backfillMissingInstallmentPaymentsForPlans } from "./ccInstallmentPaymentBackfill.js";
 import { resolveInstallmentPayByIso } from "./ccInstallmentPayBy.js";
 import { ccDerivedPayByRuleForAccount } from "./ccIssuerForAccount.js";
@@ -70,6 +71,7 @@ function installmentContractAmount({ line }: CardStatementLineRef): number {
 
 /** The statement rows of one installment plan: cuota N on one statement, N+1 on the next. */
 export type CcInstallmentLoanChain = {
+  /** The loan identity its twins share ({@link makeLoanKey}); the statement JSON's plan ids hash it. */
   loan_key: string;
   card_group: string;
   canonical_row_id: string;
@@ -95,12 +97,6 @@ function makeLoanKey(ref: CardStatementLineRef): string | null {
 function pickCanonicalForLoan(rows: readonly CardStatementLineRef[]): string {
   const ids = [...new Set(rows.map((r) => r.line.installment?.plan_id ?? "").filter(Boolean))].sort();
   return ids[0] ?? "unknown";
-}
-
-/** `#dupN` suffix the parser (and the statement-JSON importer) gives the Nth same-statement twin. */
-function dedupeKeyOccurrence({ line }: CardStatementLineRef): number {
-  const m = /#dup(\d+)$/.exec(String(line.document.dedupe_key ?? "").trim());
-  return m ? Number(m[1]) : 0;
 }
 
 /**
@@ -132,7 +128,7 @@ export function groupInstallmentLoanChains(
   for (const { loanKey, rows } of byStatementCuota.values()) {
     const ordered = [...rows].sort(
       (a, b) =>
-        dedupeKeyOccurrence(a) - dedupeKeyOccurrence(b) ||
+        dedupeKeyOccurrence(a.line.document.dedupe_key) - dedupeKeyOccurrence(b.line.document.dedupe_key) ||
         String(a.line.document.line_id ?? "").localeCompare(String(b.line.document.line_id ?? ""))
     );
     ordered.forEach((ref, twinIndex) => {
@@ -227,6 +223,13 @@ function assertTwinPlansStartTogether(
     (firstStatementPayBy.get(purchaseId) as { first_pay_by: string | null }).first_pay_by;
   for (const [loanKey, planIdByTwin] of planIdsByLoan) {
     if (planIdByTwin.size <= 1) continue;
+    if (new Set(planIdByTwin.values()).size !== planIdByTwin.size) {
+      throw new Error(
+        `installment twin plans on account ${accountId} share one plan row ` +
+          `(${[...planIdByTwin].map(([twin, id]) => `twin ${twin} → plan ${id}`).join(", ")}): loan=${JSON.stringify(loanKey)}. ` +
+          `Their document gives identical purchases one plan id.`
+      );
+    }
     const twin0 = planIdByTwin.get(0);
     if (twin0 == null) {
       throw new Error(
@@ -332,9 +335,11 @@ function mergeInstallmentLedgerInSession(
   let earliestNewPurchaseDate: string | null = null;
   let paymentUpserts = 0;
   const touchedPlanIds = new Set<number>();
-  const selPlanCurrency = db.prepare(
-    `SELECT id, currency FROM cc_installment_purchases WHERE account_id = ? AND card_group = ? AND canonical_row_id = ?`
+  const selPlanOnFile = db.prepare(
+    `SELECT id, purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales, merchant, twin_index
+     FROM cc_installment_purchases WHERE account_id = ? AND card_group = ? AND canonical_row_id = ?`
   );
+  type PlanOnFile = Parameters<typeof installmentPurchaseLedgerDedupeKey>[0] & { id: number };
   const run = db.transaction(() => {
     const purchaseIdByFingerprint = new Map<string, number>();
     for (const row of db
@@ -342,15 +347,7 @@ function mergeInstallmentLedgerInSession(
         `SELECT id, purchase_date, ${minorAmountSql("total_amount_minor", "currency")} AS total_amount, currency, cuotas_totales, merchant, twin_index
          FROM cc_installment_purchases WHERE account_id = ?`
       )
-      .all(accountId) as {
-      id: number;
-      purchase_date: string;
-      total_amount: number;
-      currency: string;
-      cuotas_totales: number;
-      merchant: string | null;
-      twin_index: number;
-    }[]) {
+      .all(accountId) as PlanOnFile[]) {
       const fp = installmentPurchaseLedgerDedupeKey(row);
       const prev = purchaseIdByFingerprint.get(fp);
       if (prev == null || row.id < prev) purchaseIdByFingerprint.set(fp, row.id);
@@ -377,16 +374,21 @@ function mergeInstallmentLedgerInSession(
       });
       let pid = purchaseIdByFingerprint.get(fingerprint);
       if (pid == null) {
-        const onFile = selId.get(accountId, agg.card_group, agg.canonical_row_id) != null;
-        if (onFile) {
+        const onFileRow = selPlanOnFile.get(accountId, agg.card_group, agg.canonical_row_id) as PlanOnFile | undefined;
+        if (onFileRow) {
           // The row on file under the chain's canonical row is one plan in one currency: a chain in
           // another currency is not its purchase (an upsert would restate a peso plan's cuotas in dollars).
-          const onFileRow = selPlanCurrency.get(accountId, agg.card_group, agg.canonical_row_id) as { id: number; currency: string };
           if (onFileRow.currency !== currency) {
             throw new Error(
               `installment ledger merge: plan ${onFileRow.id} (${agg.canonical_row_id}) is in ${onFileRow.currency.toUpperCase()}, ` +
                 `its statement chain in ${currency.toUpperCase()} — one plan is one currency`
             );
+          }
+          // The upsert renumbers the row to this chain's twin: it no longer answers for the twin it
+          // was stored as, whose chain gets a plan of its own (a row two twins were collapsed into).
+          if (onFileRow.twin_index !== agg.twin_index) {
+            const storedAs = installmentPurchaseLedgerDedupeKey(onFileRow);
+            if (purchaseIdByFingerprint.get(storedAs) === onFileRow.id) purchaseIdByFingerprint.delete(storedAs);
           }
         }
         insP.run({
@@ -416,7 +418,7 @@ function mergeInstallmentLedgerInSession(
         pid = (selId.get(accountId, agg.card_group, agg.canonical_row_id) as { id: number }).id;
         purchaseIdByFingerprint.set(fingerprint, pid);
         // A plan written new is the purchase's arrival (its cuota lines are not: `FlowArrival`).
-        if (!onFile) recordPlanFlowFirstSeen(pid);
+        if (!onFileRow) recordPlanFlowFirstSeen(pid);
       } else {
         db.prepare(
           `UPDATE cc_installment_purchases SET
