@@ -9,6 +9,7 @@ import { insertLiveMarketQuote } from "./liveMarketQuotesDb.js";
 import { writeStreamOffHoursQuotes } from "./liveMarketQuotesSync.js";
 import { liveQuotesStamp } from "./liveQuotesStamp.js";
 import { forgetOffHoursPricesSettingForTest, offHoursLiveInputKey, offHoursVariantActive, runInOffHoursMode, setOffHoursPricesSetting } from "./offHoursPrices.js";
+import { NYSE, marketSessionTimes } from "./marketSession.js";
 import { nextNyseSessionEdgeMs, runOffHoursSessionEdge } from "./marketSessionEdges.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 
@@ -25,7 +26,10 @@ const restoreTables = snapshotTables(["live_market_quotes", "mark_input_changes"
  */
 const BUNDLE_BUILD_TIMEOUT_MS = 60_000;
 
-/** A NYSE stock account of the test person holding shares on the latest day with a stored bar. */
+/**
+ * A NYSE stock account of the test person holding shares on the latest stored bar's day that closes
+ * at 16:00: the instants below are around that close, and an early-close day (24 December) is over by then.
+ */
 let ticker = "";
 let accountId = 0;
 let day = "";
@@ -74,8 +78,9 @@ beforeAll(() => {
     )
     .all() as { id: number; ticker: string }[];
   for (const c of candidates) {
-    const last = db.prepare(`SELECT max(trade_date) AS d FROM equity_daily WHERE ticker = ?`).get(c.ticker) as { d: string | null };
-    if (last.d == null) continue;
+    const bars = db.prepare(`SELECT trade_date AS d FROM equity_daily WHERE ticker = ? ORDER BY trade_date DESC LIMIT 10`).all(c.ticker) as { d: string }[];
+    const last = bars.find((b) => marketSessionTimes(NYSE, b.d)?.close === 16 * 60);
+    if (last === undefined) continue;
     day = last.d;
     at(ny(18, 0));
     if ((accountHoldingQtyAt(c.id, day)?.qty ?? 0) > 0) {
