@@ -14,9 +14,10 @@ import { loadableClass } from "../../components/ui/Loadable";
 import { Pill } from "../../components/ui/Pill";
 import { Button } from "@crfrsr/ui";
 import type {
-  AutomaticMirrorPair,
   CcPaymentMirrorCandidateDto,
   CcPaymentMirrorRefDto,
+  ConfirmedMirrorPair,
+  MergedMirrorPair,
   MirrorLegDto,
   MirrorPairCandidate,
   MirrorPairRef,
@@ -223,6 +224,9 @@ export function MirrorPairsPanelPage() {
   const [confirmBatch, setConfirmBatch] = useState(false);
   const [confirmCcBatch, setConfirmCcBatch] = useState(false);
   const [confirmSingle, setConfirmSingle] = useState<MirrorPairLegs | null>(null);
+  const [showConfirmed, setShowConfirmed] = useState(false);
+  /** A confirmed pair to undo; `with` is the credit its withdrawal is paired with instead. */
+  const [confirmUndo, setConfirmUndo] = useState<{ pair: ConfirmedMirrorPair; with: MirrorLegDto | null } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Conversion rewrites movements — balances, flows, reconciliation, and dashboards all shift.
@@ -253,6 +257,14 @@ export function MirrorPairsPanelPage() {
     },
     onError: (e) => setActionError(e instanceof Error ? e.message : String(e)),
   });
+  const undoConfirmed = useMutation({
+    mutationFn: (u: { transfer: number; pairWith: number | null }) => api.undoConfirmedMovementMirror(u.transfer, u.pairWith),
+    onSuccess: () => {
+      setActionError(null);
+      invalidateAll();
+    },
+    onError: (e) => setActionError(e instanceof Error ? e.message : String(e)),
+  });
   const unreject = useMutation({
     mutationFn: (pairs: MirrorPairRef[]) => api.unrejectMovementMirrors(pairs),
     onSuccess: () => invalidateResources(queryClient, resources.movementMirrors()),
@@ -275,12 +287,13 @@ export function MirrorPairsPanelPage() {
   const ambiguous: MirrorPairSection<MirrorPairCandidate> = data?.ambiguous ?? EMPTY_SECTION;
   const blocked: MirrorPairSection<MirrorPairCandidate> = data?.blocked ?? EMPTY_SECTION;
   const cc: MirrorPairSection<CcPaymentMirrorCandidateDto> = data?.cc_payments ?? EMPTY_SECTION;
-  const automatic: MirrorPairSection<AutomaticMirrorPair> = data?.automatic ?? EMPTY_SECTION;
+  const automatic: MirrorPairSection<MergedMirrorPair> = data?.automatic ?? EMPTY_SECTION;
+  const confirmed: MirrorPairSection<ConfirmedMirrorPair> = data?.confirmed ?? EMPTY_SECTION;
   const rejected = data?.rejected ?? [];
 
   const selectedHigh = sectionPairs(high).filter((p) => !unchecked.has(pairKey(p)));
   const selectedCc = sectionPairs(cc).filter((p) => !ccUnchecked.has(ccPairKey(p)));
-  const busy = convert.isPending || reject.isPending || unreject.isPending || convertCc.isPending || undoAutomatic.isPending;
+  const busy = convert.isPending || reject.isPending || unreject.isPending || convertCc.isPending || undoAutomatic.isPending || undoConfirmed.isPending;
 
   const setKeys =
     (set: (f: (prev: Set<string>) => Set<string>) => void) => (keys: string[], on: boolean) =>
@@ -404,7 +417,7 @@ export function MirrorPairsPanelPage() {
     };
   };
 
-  const automaticRow = (p: AutomaticMirrorPair): PairRowItem => ({
+  const automaticRow = (p: MergedMirrorPair): PairRowItem => ({
     key: String(p.transfer_movement_id),
     check: null,
     from: p.out.occurred_on,
@@ -428,6 +441,51 @@ export function MirrorPairsPanelPage() {
     ),
     alternatives: null,
   });
+
+  const confirmedRow = (p: ConfirmedMirrorPair): PairRowItem => {
+    const name = pairName(p.out.occurred_on, legAmountText(p.out), p.out.account_name, p.in.account_name);
+    return {
+      key: String(p.transfer_movement_id),
+      check: null,
+      from: p.out.occurred_on,
+      to: p.in.occurred_on !== p.out.occurred_on ? p.in.occurred_on : null,
+      amount: legAmountText(p.out),
+      units: null,
+      flags: [],
+      note: legNote(p),
+      actions: (
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={busy}
+          aria-label={t("mirrorPairs.undoPair", { pair: name })}
+          onClick={() => setConfirmUndo({ pair: p, with: null })}
+        >
+          {t("mirrorPairs.undo")}
+        </Button>
+      ),
+      alternatives:
+        p.other_inflows.length === 0
+          ? null
+          : p.other_inflows.map((leg) => (
+              <div key={leg.movement_id} className={styles.alt}>
+                <span className={styles.altLabel}>{t("mirrorPairs.altCredit")}</span>
+                <span className="mono">{leg.occurred_on}</span>
+                <AccountLink id={leg.account_id} name={leg.account_name} />
+                <NoteText text={leg.note} />
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy}
+                  aria-label={t("mirrorPairs.repairWithFor", { leg: `${leg.occurred_on} ${leg.account_name}`, pair: name })}
+                  onClick={() => setConfirmUndo({ pair: p, with: leg })}
+                >
+                  {t("mirrorPairs.repairWith")}
+                </Button>
+              </div>
+            )),
+    };
+  };
 
   const ccRow = (p: CcPaymentMirrorCandidateDto): PairRowItem => ({
     key: ccPairKey(p),
@@ -568,6 +626,29 @@ export function MirrorPairsPanelPage() {
         </>
       ) : null}
 
+      {confirmed.count > 0 ? (
+        <>
+          <h3>{t("mirrorPairs.confirmedTitle", { n: confirmed.count })}</h3>
+          <p className="muted">{t("mirrorPairs.confirmedHint")}</p>
+          <p>
+            <Button size="sm" variant="secondary" aria-expanded={showConfirmed} onClick={() => setShowConfirmed((v) => !v)}>
+              {t(showConfirmed ? "mirrorPairs.hideConfirmed" : "mirrorPairs.showConfirmed")}
+            </Button>
+          </p>
+          {showConfirmed
+            ? confirmed.routes.map((route) => (
+                <RouteBlock
+                  key={`${route.from.account_id}|${route.to.account_id}`}
+                  route={route}
+                  check={null}
+                  actions
+                  rows={route.pairs.map(confirmedRow)}
+                />
+              ))
+            : null}
+        </>
+      ) : null}
+
       {rejected.length > 0 ? (
         <>
           <h3>{t("mirrorPairs.rejectedTitle", { n: rejected.length })}</h3>
@@ -634,6 +715,31 @@ export function MirrorPairsPanelPage() {
           setConfirmSingle(null);
         }}
         onCancel={() => setConfirmSingle(null)}
+      />
+      <ConfirmDialog
+        open={confirmUndo != null}
+        title={t(confirmUndo?.with != null ? "mirrorPairs.confirmRepairTitle" : "mirrorPairs.confirmUndoTitle")}
+        message={
+          confirmUndo
+            ? t(confirmUndo.with != null ? "mirrorPairs.confirmRepairMessage" : "mirrorPairs.confirmUndoMessage", {
+                from: confirmUndo.pair.out.account_name,
+                to: (confirmUndo.with ?? confirmUndo.pair.in).account_name,
+                amount: legAmountText(confirmUndo.pair.out),
+                date: confirmUndo.pair.in.occurred_on,
+                newDate: confirmUndo.with?.occurred_on ?? "",
+              })
+            : ""
+        }
+        confirmLabel={t(confirmUndo?.with != null ? "mirrorPairs.repairWith" : "mirrorPairs.undo")}
+        cancelLabel={t("mirrorPairs.confirmCancel")}
+        confirmDisabled={busy}
+        onConfirm={() => {
+          if (confirmUndo) {
+            undoConfirmed.mutate({ transfer: confirmUndo.pair.transfer_movement_id, pairWith: confirmUndo.with?.movement_id ?? null });
+          }
+          setConfirmUndo(null);
+        }}
+        onCancel={() => setConfirmUndo(null)}
       />
     </PageGridTile>
   );

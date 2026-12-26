@@ -212,7 +212,11 @@ paths:
 **Mirror pairs** (`movementMirrorPairs.ts`, `movementMirrorConvert.ts`, `flows/mirrorLegFlows.ts`)
 
 - **A pair is one transfer instead of two legs**: the originals are kept in `movement_mirror_merges`, and undo is
-  `undoMirrorConversion`. Only an automatic pair has a route for it.
+  `undoMirrorConversion`. Both undo routes refuse the pair; undoing one a person confirmed (`confirmedMirrorPairs.ts`)
+  also drops the deposit link between its rows, or the credit would stay explained and out of every other pair. The
+  restored credit has no income override, so it counts as income: the panel says so.
+- **A savings account's day is its month's end, not a day**: a credit inside the month ranks before a nearer one of the
+  next month (`closeness`), and a card payment's pair still has no undo route.
 - **A pair converts by itself (`automaticMirrorSettle.ts`) only when the bank prints both sides as the client's own
   traspaso, when a person linked the two, or when a line or its mail names the other account and nothing else fits**,
   never as a "high" one: amount and day alone also paired rows a person then refused. A line that says nothing still

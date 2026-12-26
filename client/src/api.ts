@@ -1300,6 +1300,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ transfer_movement_id: transferMovementId }),
     }),
+  undoConfirmedMovementMirror: (transferMovementId: number, pairWithMovementId: number | null) =>
+    j<import("./types").MirrorPairRef & { transfer_movement_id: number | null }>("/api/movement-mirrors/undo-confirmed", {
+      method: "POST",
+      body: JSON.stringify({ transfer_movement_id: transferMovementId, pair_with_movement_id: pairWithMovementId }),
+    }),
   unrejectMovementMirrors: (pairs: import("./types").MirrorPairRef[]) =>
     j<{ removed: number }>("/api/movement-mirrors/unreject", {
       method: "POST",

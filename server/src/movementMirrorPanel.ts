@@ -1,7 +1,8 @@
 /** The /panel/mirror-pairs payload: candidates split into sections, each grouped by route. */
 import type {
-  AutomaticMirrorPair,
   CcPaymentMirrorCandidateDto,
+  ConfirmedMirrorPair,
+  MergedMirrorPair,
   MirrorPairCandidate,
   MirrorPairSection,
   MirrorRouteAccount,
@@ -45,7 +46,8 @@ export function buildMirrorPairsPanel(
   pairs: MirrorPairCandidate[],
   ccPairs: CcPaymentMirrorCandidateDto[],
   rejected: RejectedMirrorPair[],
-  automatic: AutomaticMirrorPair[]
+  automatic: MergedMirrorPair[],
+  confirmed: ConfirmedMirrorPair[]
 ): MovementMirrorCandidatesResponse {
   return {
     high: mirrorPairSection(
@@ -69,6 +71,7 @@ export function buildMirrorPairsPanel(
       ccRoute
     ),
     automatic: mirrorPairSection(automatic, legRoute),
+    confirmed: mirrorPairSection(confirmed, legRoute),
     rejected,
   };
 }

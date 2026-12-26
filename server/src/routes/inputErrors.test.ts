@@ -287,6 +287,8 @@ describe("automatic mirror-pair undo route", () => {
   it("a movement the app did not pair is a 409, a body without its id a 400", async () => {
     expect((await call("POST", "/api/movement-mirrors/undo-automatic", { transfer_movement_id: UNKNOWN_ID })).status).toBe(409);
     expect((await call("POST", "/api/movement-mirrors/undo-automatic", {})).status).toBe(400);
+    expect((await call("POST", "/api/movement-mirrors/undo-confirmed", { transfer_movement_id: UNKNOWN_ID })).status).toBe(409);
+    expect((await call("POST", "/api/movement-mirrors/undo-confirmed", {})).status).toBe(400);
   });
 });
 

@@ -17,13 +17,10 @@
  * The conversion is marked (`movement_mirror_merges.automatic`, `automatic_mirror_rules`); undoing it in the
  * panel leaves the pair refused.
  */
-import type { AutomaticMirrorPair } from "nw-tracker-contracts/dto/mirrors";
-import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { bankDocumentsSettleDay } from "./bankDataCoverage.js";
 import { db } from "./db.js";
 import { InputError } from "./inputError.js";
 import { holdsAssignment, recordsLost } from "./interchangeableRows.js";
-import { minorAmountSql } from "./moneySql.js";
 import { bankPostedOn, redateMovementKeepingBankDay } from "./movementBankPostings.js";
 import {
   convertMirrorPairs,
@@ -105,68 +102,6 @@ export function settleAutomaticMirrorPairs(): AutomaticMirrorSettlement {
     converted.push(...convert(pairs, "named_counterpart"));
     return { converted, withdrawn };
   });
-}
-
-/** The transfers {@link settleAutomaticMirrorPairs} made, newest first, for the panel. */
-export function listAutomaticMirrorPairs(): AutomaticMirrorPair[] {
-  const rows = db
-    .prepare(
-      `SELECT g.transfer_movement_id, g.created_at, m.from_account_id, f.name AS from_name, m.to_account_id, t.name AS to_name,
-              g.out_movement_id, g.out_occurred_on, ${minorAmountSql("g.out_amount_minor", "g.out_currency")} AS out_amount, g.out_currency, g.out_units_delta, g.out_note,
-              g.in_movement_id, g.in_occurred_on, ${minorAmountSql("g.in_amount_minor", "g.in_currency")} AS in_amount, g.in_currency, g.in_units_delta, g.in_note
-       FROM movement_mirror_merges g
-       JOIN movements m ON m.id = g.transfer_movement_id
-       JOIN accounts f ON f.id = m.from_account_id
-       JOIN accounts t ON t.id = m.to_account_id
-       WHERE g.automatic = 1 AND g.in_movement_id IS NOT NULL
-       ORDER BY m.occurred_on DESC, g.transfer_movement_id DESC`
-    )
-    .all() as {
-    transfer_movement_id: number;
-    created_at: string;
-    from_account_id: number;
-    from_name: string;
-    to_account_id: number;
-    to_name: string;
-    out_movement_id: number;
-    out_occurred_on: string;
-    out_amount: number;
-    out_currency: string;
-    out_units_delta: number | null;
-    out_note: string | null;
-    in_movement_id: number;
-    in_occurred_on: string;
-    in_amount: number;
-    in_currency: string;
-    in_units_delta: number | null;
-    in_note: string | null;
-  }[];
-  return rows.map((r) => ({
-    transfer_movement_id: r.transfer_movement_id,
-    created_at: r.created_at,
-    out: {
-      movement_id: r.out_movement_id,
-      account_id: r.from_account_id,
-      account_name: r.from_name,
-      kind_slug: accountKindSlugForAccountId(r.from_account_id),
-      occurred_on: r.out_occurred_on,
-      amount: r.out_amount,
-      currency: r.out_currency,
-      units_delta: r.out_units_delta,
-      note: r.out_note,
-    },
-    in: {
-      movement_id: r.in_movement_id,
-      account_id: r.to_account_id,
-      account_name: r.to_name,
-      kind_slug: accountKindSlugForAccountId(r.to_account_id),
-      occurred_on: r.in_occurred_on,
-      amount: r.in_amount,
-      currency: r.in_currency,
-      units_delta: r.in_units_delta,
-      note: r.in_note,
-    },
-  }));
 }
 
 /** Gives an automatic transfer its two rows back and refuses the pair, so no import makes it again. */
