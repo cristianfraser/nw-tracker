@@ -10,7 +10,8 @@
  *
  * The Python script (`python/holiday_calendars.py`, run by the uv environment's interpreter, `ingestPython()`) lists every holiday of 2015 through four
  * years ahead; each library name becomes its key here and an unknown name fails the step. Once a
- * month the same read carries feriados.cl's national days for this year and the next two, which the
+ * month the same read carries feriados.cl's national days for this year (while the site still has its
+ * page) and the next two, which the
  * server compares with Chile's stored days (a notification, never a change). The last read and the
  * last check are in `cfraser/.holiday-calendars-state.json`.
  */
@@ -19,7 +20,7 @@ import { holidayCalendarsKind, holidayKeyOfLibraryName, type HolidayCalendarCode
 import { log } from "../log.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
-import { feriadosClPageUrl, parseFeriadosClPage } from "./feriadosCl.js";
+import { readFeriadosClYears } from "./feriadosCl.js";
 import { FROM_YEAR, READ_EVERY_DAYS, YEARS_AHEAD, readCalendarState, readWithinDays, runLibraryScript, writeCalendarState } from "./libraryRead.js";
 
 const args = process.argv.slice(2);
@@ -43,16 +44,11 @@ async function readLibrary(throughYear: number): Promise<ScriptOutput> {
 }
 
 async function readReferencePages(firstYear: number): Promise<NonNullable<HolidayCalendarsPayload["monthly_check"]>> {
-  const years: NonNullable<HolidayCalendarsPayload["monthly_check"]>["years"] = [];
-  for (let year = firstYear; year <= firstYear + 2; year += 1) {
-    try {
-      const res = await fetch(feriadosClPageUrl(FERIADOS_URL_BASE, year, firstYear), { headers: { "user-agent": "Mozilla/5.0 (holiday calendar check)" }, signal: AbortSignal.timeout(20_000) });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      years.push({ year, dates: parseFeriadosClPage(await res.text(), year), error: null });
-    } catch (err) {
-      years.push({ year, dates: null, error: (err instanceof Error ? err.message : String(err)).slice(0, 300) });
-    }
-  }
+  const years = await readFeriadosClYears(FERIADOS_URL_BASE, firstYear, async (url) => {
+    const res = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (holiday calendar check)" }, signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.text();
+  });
   return { source_url_base: FERIADOS_URL_BASE, years };
 }
 
