@@ -8530,12 +8530,20 @@
       "es": "Traspaso interno entre cuentas (sin pasar por checking)"
     },
     "sectionNoCheckingSource": {
-      "en": "No bank statement (month without data)",
-      "es": "Sin cartola (mes sin datos)"
+      "en": "A bank statement is missing for those days",
+      "es": "Falta una cartola de esos días"
+    },
+    "sectionForPerson": {
+      "en": "A movement fits: confirm the pair",
+      "es": "Hay un movimiento que calza: confirma el par"
+    },
+    "openMirrors": {
+      "en": "Pair them in Historical mirrors",
+      "es": "Parea los movimientos en Mirrors históricos"
     },
     "sectionNeedsAttention": {
-      "en": "Unlinked (bank statement available)",
-      "es": "Sin vincular (cartola disponible)"
+      "en": "Unlinked (statements on file, no line fits)",
+      "es": "Sin vincular (hay cartolas, ningún movimiento calza)"
     },
     "assertedTitle": {
       "en": "Manually marked as Deposits, no match",
@@ -8558,18 +8566,22 @@
       "es": "Vinculados a ingreso de cuenta"
     },
     "redemptionSectionNoCheckingSource": {
-      "en": "No bank statement (month without data)",
-      "es": "Sin cartola (mes sin datos)"
+      "en": "A bank statement is missing for those days",
+      "es": "Falta una cartola de esos días"
     },
     "redemptionSectionNeedsAttention": {
-      "en": "Unlinked (bank statement available)",
-      "es": "Sin vincular (cartola disponible)"
+      "en": "Unlinked (statements on file, no line fits)",
+      "es": "Sin vincular (hay cartolas, ningún movimiento calza)"
     },
     "depositsTitle": {
       "en": "Deposits",
       "es": "Depósitos"
     },
     "statusShort": {
+      "unlinked_for_person": {
+        "en": "To confirm",
+        "es": "Por confirmar"
+      },
       "unlinked_checking_present": {
         "en": "Unlinked",
         "es": "Sin vincular"

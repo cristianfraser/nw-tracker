@@ -1,7 +1,6 @@
 import { minorAmountSql } from "./moneySql.js";
 import { describe, expect, it, beforeAll, afterAll } from "vitest";
 import { db } from "./db.js";
-import { outflowFlowClaimKey } from "./flowsCheckingGastos.js";
 import {
   convertMirrorPairs,
   MirrorConvertStaleError,
@@ -12,7 +11,6 @@ import {
 } from "./movementMirrorConvert.js";
 import { listMirrorPairCandidates } from "./movementMirrorPairs.js";
 import { sumClpThroughDate, transferLegUnitsThroughDate } from "./movementTransfer.js";
-import { loadInternalNetWorthTransferOutflowKeys } from "./flowsDepositsReconciliation.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 import { insertDepositLink, selectDepositLinks } from "./test/flowFixtures.js";
 import { insertBankPesoMovement } from "./movementWrites.js";
@@ -402,30 +400,6 @@ describe("reject / unreject", () => {
     expect(() =>
       rejectMirrorPairs([{ out_movement_id: 999_999_998, in_movement_id: 999_999_999 }])
     ).toThrow(/existing single-leg/);
-  });
-});
-
-describe("reconciliation outflow keys for mirror-merge transfers", () => {
-  it("includes a mirror-merge transfer into checking; still excludes a plain transfer into checking", () => {
-    const outId = insLeg(genericId, -404_041, "2026-04-28");
-    const inId = insLeg(checkingId, 404_041, "2026-04-28");
-    const [converted] = convertMirrorPairs([{ out_movement_id: outId, in_movement_id: inId }]).converted;
-
-    const plain = db
-      .prepare(
-        `INSERT INTO movements (account_id, from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
-         VALUES (NULL, ?, ?, 303031, 'clp', '2026-04-28', ?)`
-      )
-      .run(generic2Id, checkingId, `${NOTE}|plain-transfer`).lastInsertRowid;
-    const flowOf = (id: number | bigint) =>
-      (db.prepare(`SELECT flow_id FROM movements WHERE id = ?`).get(id) as { flow_id: number }).flow_id;
-
-    const nw = new Set([genericId, generic2Id]);
-    const checking = new Set([checkingId]);
-    const keys = loadInternalNetWorthTransferOutflowKeys(nw, checking);
-    // The claim is the transfer's flow on its from-account (bug 8), whatever day each leg posts.
-    expect(keys.has(outflowFlowClaimKey(genericId, flowOf(converted!.transfer_movement_id)))).toBe(true);
-    expect(keys.has(outflowFlowClaimKey(generic2Id, flowOf(plain)))).toBe(false);
   });
 });
 

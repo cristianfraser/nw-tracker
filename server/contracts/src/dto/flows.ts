@@ -727,6 +727,8 @@ export type DepositReconciliationStatus =
   | "resolved_tax_refund"
   | "resolved_internal_transfer"
   | "unlinked_no_checking_source"
+  /** A bank line fits it and nothing proves the pair, or several fit: it waits in the mirrors panel. */
+  | "unlinked_for_person"
   | "unlinked_checking_present";
 
 export interface DepositReconciliationRow {
@@ -767,6 +769,8 @@ export type DepositRedemptionStatus =
   | "linked"
   | "resolved_internal_transfer"
   | "unlinked_no_checking_source"
+  /** A bank line fits it and nothing proves the pair, or several fit: it waits in the mirrors panel. */
+  | "unlinked_for_person"
   | "unlinked_checking_present";
 
 export interface DepositRedemptionRow {

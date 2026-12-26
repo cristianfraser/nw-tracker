@@ -1,6 +1,11 @@
 import { minorAmountSql } from "./moneySql.js";
 import { foreignCashToClpAt, isForeignCashAccount, isForeignCashAccountIn } from "./foreignCashAccounts.js";
-import { dayWithinWindow, daysBetweenIso } from "nw-tracker-contracts";
+import { addDaysIso, dayWithinWindow, daysBetweenIso, monthEndUtcYmd } from "nw-tracker-contracts";
+import { openBankHistoryGaps } from "./bankHistoryGaps.js";
+import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
+import { listMirrorPairCandidates, MIRROR_PAIR_MAX_DAY_GAP } from "./movementMirrorPairs.js";
+import { MONTH_PRECISION_ACCOUNT_KIND_SLUGS } from "./monthPrecisionAccountKinds.js";
+import { transferBankEvidence } from "./transferBankEvidence.js";
 import { pairOneToOne } from "./matching/pairing.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { PAYROLL_FUNDED_KINDS, TERM_DEPOSIT_KIND } from "./accountProfile.js";
@@ -51,6 +56,7 @@ export type DepositReconciliationStatus =
   | "resolved_tax_refund"
   | "resolved_internal_transfer"
   | "unlinked_no_checking_source"
+  | "unlinked_for_person"
   | "unlinked_checking_present";
 
 export type DepositReconciliationRow = {
@@ -75,16 +81,19 @@ const DEPOSIT_RECONCILIATION_STATUSES: readonly DepositReconciliationStatus[] = 
   "resolved_tax_refund",
   "resolved_internal_transfer",
   "unlinked_no_checking_source",
+  "unlinked_for_person",
   "unlinked_checking_present",
 ];
 
 // Negative deposits (redemptions): net-worth capital *leaving* a non-checking account and returning
-// to checking. No synthetic-mirror concept here — a redemption is either matched to a checking inflow
-// by the income filter (linked) or not (unlinked, split by whether the month has cuenta_corriente data).
+// to checking. It is linked when the income filter matched it to a checking inflow, or when it is a transfer
+// into checking the bank's documents hold (`transferBankEvidence.ts`): the bank's credit is that row.
+// The three unlinked statuses of both lists say why (`unlinkedReader`).
 export type DepositRedemptionStatus =
   | "linked"
   | "resolved_internal_transfer"
   | "unlinked_no_checking_source"
+  | "unlinked_for_person"
   | "unlinked_checking_present";
 
 export type DepositRedemptionRow = {
@@ -122,6 +131,7 @@ const DEPOSIT_REDEMPTION_STATUSES: readonly DepositRedemptionStatus[] = [
   "linked",
   "resolved_internal_transfer",
   "unlinked_no_checking_source",
+  "unlinked_for_person",
   "unlinked_checking_present",
 ];
 
@@ -134,7 +144,9 @@ export type DepositReconciliationLedger = {
   fx_conversion_warnings: FxConversionWarning[];
 };
 
-const NON_CAPITAL_FLOW_KINDS = new Set([
+const NON_CAPITAL_FLOW_KINDS = new Set<string>([
+  // What an account held before its first document — nobody deposited it.
+  FLOW_KIND_OPENING_BALANCE,
   "fx_purchase",
   "fx_exchange",
   "stock_buy",
@@ -202,6 +214,36 @@ function loadCuentaCorrienteMonthsWithData(): Set<string> {
   return months;
 }
 
+type UnlinkedStatus = "unlinked_no_checking_source" | "unlinked_for_person" | "unlinked_checking_present";
+const UNLINKED_STATUSES: ReadonlySet<string> = new Set<UnlinkedStatus>(["unlinked_no_checking_source", "unlinked_for_person", "unlinked_checking_present"]);
+
+/**
+ * Why a peso row has no bank line, in this order:
+ *  - `unlinked_for_person`: a line fits it and nothing proves the pair, or more than one fits: it waits in the
+ *    mirrors panel (`listMirrorPairCandidates`);
+ *  - `unlinked_no_checking_source`: the cuenta corriente has no cartola that month, or any peso checking account
+ *    has a history gap (`bankHistoryGaps.ts`) on the days its line could be: the line may be in the missing one;
+ *  - `unlinked_checking_present`: the statements are on file and none lists it.
+ */
+function unlinkedReader(): (r: { movement_id: number | null; account_id: number; occurred_on: string; side: "deposit" | "redemption" }) => UnlinkedStatus {
+  const waiting = new Set(
+    listMirrorPairCandidates().flatMap((c) => [c.out, c.in, ...[...c.out_alternatives, ...c.in_alternatives].map((a) => a.leg)].map((l) => l.movement_id))
+  );
+  const checkingMonths = loadCuentaCorrienteMonthsWithData();
+  const gaps = listMovementBalanceCashAccountIds().flatMap((id) => openBankHistoryGaps(id));
+  return ({ movement_id, account_id, occurred_on, side }) => {
+    if (movement_id != null && waiting.has(movement_id)) return "unlinked_for_person";
+    const month = monthKeyFromYmd(occurred_on);
+    if (month == null || !checkingMonths.has(month)) return "unlinked_no_checking_source";
+    const [from, to] = MONTH_PRECISION_ACCOUNT_KIND_SLUGS.has(accountKindSlugForAccountId(account_id) ?? "")
+      ? [`${month}-01`, monthEndUtcYmd(month)]
+      : side === "deposit"
+        ? [addDaysIso(occurred_on, -MIRROR_PAIR_MAX_DAY_GAP), occurred_on]
+        : [occurred_on, addDaysIso(occurred_on, MIRROR_PAIR_MAX_DAY_GAP)];
+    return gaps.some((g) => g.from_day <= to && g.to_day >= from) ? "unlinked_no_checking_source" : "unlinked_checking_present";
+  };
+}
+
 type RawMovementRow = MovementAmountFields & {
   id: number;
   account_id: number;
@@ -267,7 +309,7 @@ export function resolveInternalNetWorthTransfers(
   redemptions: DepositRedemptionRow[]
 ): void {
   const isUnlinked = (s: DepositReconciliationStatus | DepositRedemptionStatus): boolean =>
-    s === "unlinked_checking_present" || s === "unlinked_no_checking_source";
+    UNLINKED_STATUSES.has(s);
 
   const deposits = rows.filter((r) => isUnlinked(r.status));
   const redeemed = redemptions.filter((r) => isUnlinked(r.status));
@@ -290,47 +332,32 @@ export function resolveInternalNetWorthTransfers(
 }
 
 /**
- * From-leg keys (netWorthCapitalLedgerOutflowPairKey format) of manual transfer rows whose two
- * endpoints are both net-worth accounts outside the checking bucket. The form's "in/out" moves
- * store one row (`account_id IS NULL`, from → to); its derived from-leg needs no heuristic match —
- * the row itself is the link. Transfers touching checking are NOT internal (they cross the boundary)
- * — except `mirror-merge|` conversions: those consumed the matching cartola inflow at conversion
- * time (movementMirrorConvert.ts), so the "must reconcile against the cartola inflow" rule is
- * satisfied structurally and the from-leg is internal by construction.
+ * What a transfer row says of the outflow that is its from-leg, whatever its currency: the row names where the
+ * money went, so no amount or day is matched.
+ *  - to a net-worth account outside the checking bucket (another fund, a broker's cash, a stock bought with it):
+ *    `resolved_internal_transfer`, no bank line exists;
+ *  - into checking: `linked` when the bank's documents hold it (`transferBankEvidence.ts`). One known only from a
+ *    mail or a person has no bank line yet: null, and the row says why like any other.
+ * Null too when the outflow is no transfer.
  */
-export function loadInternalNetWorthTransferOutflowKeys(
+function transferOutflowReader(
   netWorthAccountIds: ReadonlySet<number>,
   checkingBucketIds: ReadonlySet<number>
-): Set<string> {
-  const rows = db
-    .prepare(
-      `SELECT m.id, m.flow_id, m.from_account_id, m.to_account_id, m.occurred_on, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, m.currency, ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} AS counter_amount, m.counter_currency,
-              EXISTS (SELECT 1 FROM movement_mirror_merges mm WHERE mm.transfer_movement_id = m.id) AS is_mirror_merge
-       FROM movements m
-       WHERE m.account_id IS NULL
-         AND m.from_account_id IS NOT NULL
-         AND m.to_account_id IS NOT NULL
-         AND ${MOVEMENT_CLP_LEG_SQL} != 0`
-    )
-    .all() as (MovementAmountFields & {
-    id: number;
-    flow_id: number;
-    from_account_id: number;
-    to_account_id: number;
-    occurred_on: string;
-    is_mirror_merge: number;
-  })[];
-  const out = new Set<string>();
-  for (const r of rows) {
-    if (!netWorthAccountIds.has(r.from_account_id)) continue;
-    const selfResolves = r.is_mirror_merge === 1;
-    if (!selfResolves) {
-      if (!netWorthAccountIds.has(r.to_account_id)) continue;
-      if (checkingBucketIds.has(r.from_account_id) || checkingBucketIds.has(r.to_account_id)) continue;
-    }
-    out.add(outflowFlowClaimKey(r.from_account_id, r.flow_id));
-  }
-  return out;
+): (movementId: number) => "resolved_internal_transfer" | "linked" | null {
+  const transfer = db.prepare(`SELECT from_account_id, to_account_id FROM movements WHERE id = ? AND account_id IS NULL AND from_account_id IS NOT NULL AND to_account_id IS NOT NULL`);
+  const bankHolds = transferBankEvidence();
+  return (movementId) => {
+    const t = transfer.get(movementId) as { from_account_id: number; to_account_id: number } | undefined;
+    if (t == null) return null;
+    if (checkingBucketIds.has(t.to_account_id)) return bankHolds(movementId, t.to_account_id) ? "linked" : null;
+    return netWorthAccountIds.has(t.to_account_id) && !checkingBucketIds.has(t.from_account_id) ? "resolved_internal_transfer" : null;
+  };
+}
+
+/** The movement an outflow is or is a leg of, from its event's key (`<account>|m:<id>`, `t:<id>…`, `u:<id>…`); null for an event of no movement. */
+function outflowMovementId(claimKey: string): number | null {
+  const m = /\|[mtu]:(\d+)(?::|$)/.exec(claimKey);
+  return m ? Number(m[1]) : null;
 }
 
 /** @heavy Classify all net-worth positive inflows against the deposit links (`funded_deposit` flow links). */
@@ -360,7 +387,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
 
   const linkSourceByMovementId = loadBestLinkSourceByMovementId();
   const taxRefundMovementIds = new Set(loadF22RefundMovements().map((r) => r.movement_id));
-  const checkingMonths = loadCuentaCorrienteMonthsWithData();
+  const whyUnlinked = unlinkedReader();
   const foreignCheckingMonths = new Map<string, Set<string>>();
   const foreignCheckingMonthsIn = (currency: string): Set<string> => {
     let months = foreignCheckingMonths.get(currency);
@@ -398,7 +425,6 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
       if (amount_clp !== 0) fxError = true;
     }
     const amount_usd = amount_usd_raw != null && Number.isFinite(amount_usd_raw) ? amount_usd_raw : null;
-    const fundingMonths = foreign != null ? foreignCheckingMonthsIn(foreign.currency) : checkingMonths;
 
     const linkSource = linkSourceByMovementId.get(m.id);
     let status: DepositReconciliationStatus;
@@ -408,14 +434,16 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
       // A tax refund paid by the Tesorería straight into this account (f22_settlements): income
       // from outside, never a checking outflow.
       status = "resolved_tax_refund";
+    } else if (foreign != null) {
+      const month = monthKeyFromYmd(m.occurred_on);
+      status =
+        month != null && foreignCheckingMonthsIn(foreign.currency).has(month)
+          ? "unlinked_checking_present"
+          : "unlinked_no_checking_source";
     } else {
       // A deposit no debit explains stays unlinked, whoever funded it (the fabricated mirrors and
       // the family / own funding splits were retired, migration 294: history is not recreated).
-      const month = monthKeyFromYmd(m.occurred_on);
-      status =
-        month != null && fundingMonths.has(month)
-          ? "unlinked_checking_present"
-          : "unlinked_no_checking_source";
+      status = whyUnlinked({ movement_id: m.id, account_id: m.account_id, occurred_on: m.occurred_on, side: "deposit" });
     }
 
     rows.push({
@@ -436,15 +464,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
   // what income excludes as a capital return. Keys are identical (same loadNetWorthCapitalReturnLedgerOutflows).
   // Built before the deposit totals so the internal-transfer pass can reclassify both sides first.
   const consumedOutflowKeys = loadConsumedNetWorthCapitalReturnOutflowKeys();
-  // From-leg keys of manual transfer rows (account_id IS NULL, from → to) whose destination is
-  // another net-worth account outside the checking bucket. Such an outflow is internal by
-  // construction — the row itself names where the money went, so no matching is needed. Transfers
-  // *into* checking are excluded here: those really cross the boundary and must reconcile against
-  // the cartola inflow like any other redemption.
-  const internalTransferOutflowKeys = loadInternalNetWorthTransferOutflowKeys(
-    new Set(accounts.map((a) => a.account_id)),
-    checkingBucketIds
-  );
+  const transferOutflow = transferOutflowReader(new Set(accounts.map((a) => a.account_id)), checkingBucketIds);
   // Buda buffer outflows are mostly internal (buys fund coins); only `retiro` (Buda → checking) is a
   // real crypto→checking redemption. Keep those, skip the rest of the buffer's outflows and all coin
   // outflows (coin → Buda sells are internal too).
@@ -479,21 +499,12 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
     if ((amount_usd_raw == null || !Number.isFinite(amount_usd_raw)) && amount_clp !== 0) fxError = true;
     const amount_usd = amount_usd_raw != null && Number.isFinite(amount_usd_raw) ? amount_usd_raw : null;
 
-    let status: DepositRedemptionStatus;
-    if (internalTransferOutflowKeys.has(netWorthCapitalLedgerOutflowPairKey(outflow))) {
-      // The outflow is the from-leg of a manual transfer row whose destination is another
-      // net-worth account (form "in/out" moves store one row with from/to) — internal by
-      // construction, stronger evidence than any amount/date heuristic.
-      status = "resolved_internal_transfer";
-    } else if (consumedOutflowKeys.has(netWorthCapitalLedgerOutflowPairKey(outflow))) {
-      status = "linked";
-    } else {
-      const month = monthKeyFromYmd(outflow.occurred_on);
-      status =
-        month != null && checkingMonths.has(month)
-          ? "unlinked_checking_present"
-          : "unlinked_no_checking_source";
-    }
+    const movementId = outflowMovementId(outflow.claim_key);
+    const status: DepositRedemptionStatus =
+      (movementId != null ? transferOutflow(movementId) : null) ??
+      (consumedOutflowKeys.has(netWorthCapitalLedgerOutflowPairKey(outflow))
+        ? "linked"
+        : whyUnlinked({ movement_id: movementId, account_id: outflow.account_id, occurred_on: outflow.occurred_on, side: "redemption" }));
 
     redemptions.push({
       occurred_on: outflow.occurred_on,
@@ -575,6 +586,7 @@ export type DepositReconciliationUnitByMonth = {
   resolved_tax_refund: number | null;
   resolved_internal_transfer: number | null;
   unlinked_no_checking_source: number | null;
+  unlinked_for_person: number | null;
   unlinked_checking_present: number | null;
   total: number | null;
 };
@@ -644,6 +656,7 @@ export function depositsReconciliationInUnit(p: DepositReconciliationLedger, uni
         resolved_tax_refund: 0,
         resolved_internal_transfer: 0,
         unlinked_no_checking_source: 0,
+        unlinked_for_person: 0,
         unlinked_checking_present: 0,
         total: 0,
       };
@@ -672,6 +685,7 @@ export function depositsReconciliationInUnit(p: DepositReconciliationLedger, uni
 
 /** The order the page lists the deposit groups in: what needs a look first. */
 const DEPOSIT_SECTION_ORDER: readonly DepositReconciliationStatus[] = [
+  "unlinked_for_person",
   "unlinked_checking_present",
   "unlinked_no_checking_source",
   "resolved_internal_transfer",
@@ -680,6 +694,7 @@ const DEPOSIT_SECTION_ORDER: readonly DepositReconciliationStatus[] = [
 ];
 
 const REDEMPTION_SECTION_ORDER: readonly DepositRedemptionStatus[] = [
+  "unlinked_for_person",
   "unlinked_checking_present",
   "unlinked_no_checking_source",
   "resolved_internal_transfer",
