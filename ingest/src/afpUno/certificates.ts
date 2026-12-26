@@ -36,7 +36,10 @@ const SPANISH_MONTHS: Readonly<Record<string, number>> = {
 
 const RUT = /\b\d{1,3}(?:\.\d{3})*-[\dkK]\b/g;
 /** A printed amount: «1.023.383», «18,10», «56.401,25». */
-const NUMBER_TOKEN = /^\d{1,3}(?:\.\d{3})*(?:,\d{2})?$/;
+const AMOUNT = String.raw`\d{1,3}(?:\.\d{3})*(?:,\d{2})?`;
+const NUMBER_TOKEN = new RegExp(`^${AMOUNT}$`);
+/** A word the layout glued to the next column's amount: «La0,17», «Comision7.053». */
+const GLUED_AMOUNT = new RegExp(String.raw`^([^\d]*[A-Za-zÁÉÍÓÚáéíóúñÑ.])(${AMOUNT})$`);
 
 export function pdfLayoutText(pdf: Buffer): string {
   const out = spawnSync("pdftotext", ["-layout", "-", "-"], { input: pdf, maxBuffer: 32 * 1024 * 1024 });
@@ -156,12 +159,12 @@ function movementFromBlob(per: string, direction: "Abono" | "Cargo", blob: strin
   // Descoordinado»), and may print the pesos on the line above the code, so the words after the
   // code are the description wherever they fall. A description may hold digits («3º Retiro
   // 10%»), never a token that is only a number; nothing but numbers may precede the code.
-  // A word the layout glued to the next column's amount («De La0,17») splits back in two.
+  // A glued word and amount split back in two. A split that was wrong fails the counts below.
   const tokens = rest
     .split(/\s+/)
     .filter(Boolean)
     .flatMap((t) => {
-      const glued = /^([^\d]*[A-Za-zÁÉÍÓÚáéíóúñÑ.])(\d{1,3}(?:\.\d{3})*,\d{2})$/.exec(t);
+      const glued = GLUED_AMOUNT.exec(t);
       return glued ? [glued[1]!, glued[2]!] : [t];
     });
   const codeAt = tokens.findIndex((t) => /^1[12]\d{4}$/.test(t));

@@ -105,6 +105,22 @@ describe("parseMovementsCertificate", () => {
     expect(() => parseMovementsCertificate(MOVEMENTS.replace("56.401,25                  A", "56.401,25"))).toThrow(/«56\.401,25» is not a fund/);
   });
 
+  it.each([["7.053", 7053], ["653", 653]])("splits a word glued to the whole peso amount %s", (printed, pesos) => {
+    const text = MOVEMENTS.replace(
+      / 04-2030       Cargo {53}6\.227\n.*\n/,
+      ` 04-2030       Cargo\n                        120506 Comision Porcentual Por Cotizacion Recaudada Comision${printed}                0,07   95.334,33   22.222.222-2     A\n`,
+    );
+    expect(parseMovementsCertificate(text).rows[2]).toMatchObject({
+      description: "Comision Porcentual Por Cotizacion Recaudada Comision",
+      pesos,
+      cuotas: 0.07,
+    });
+  });
+
+  it("fails on a glued amount in a row that already has its pesos", () => {
+    expect(() => parseMovementsCertificate(MOVEMENTS.replace("Valor Cuota         133 ", "Valor Cuota99       133 "))).toThrow(/one peso amount/);
+  });
+
   it("fails on a row with a second peso amount", () => {
     expect(() => parseMovementsCertificate(MOVEMENTS.replace("Valor Cuota         133 ", "Valor Cuota         133   99 "))).toThrow(/one peso amount/);
   });
