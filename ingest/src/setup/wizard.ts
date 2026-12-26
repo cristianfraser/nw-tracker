@@ -223,6 +223,7 @@ async function setInboxPassword(ctx: Ctx, inbox: MailInbox, useStored = false): 
     }
     if (next === "d") return false;
     if (next === "p") {
+      if (stored) for (const line of PROVIDER_HELP[inbox.provider]) t.say(line);
       typed = null;
       stored = false;
     }
@@ -538,7 +539,7 @@ const fintualStep: Step = {
     t.say("Fintual is on.");
     t.say("Its dollar wallet is read with a session, which a sign-in in a Chrome window gets: the tracker");
     t.say("types your e-mail and password there once, and reads the code Fintual mails you from your inbox.");
-    const inboxes = switchOf(ctx, "mail") === true ? inboxesOnFile() : [];
+    const inboxes = switchOf(ctx, "mail") === false ? [] : inboxesOnFile();
     if (inboxes.length === 0) {
       t.say("Mail is not set up here, so that code cannot be read and Fintual is not signed in to. Set up the");
       t.say(`mail (step 1), then run this step again or: ${FINTUAL_SESSION_COMMAND}`);
@@ -562,7 +563,7 @@ const fintualStep: Step = {
       } catch (err) {
         fallback = false;
         t.say(`The sign-in did not finish: ${err instanceof Error ? err.message : String(err)}`);
-        t.say("If the password was mistyped, run this step again and replace it before another try: a few");
+        t.say("If the password was mistyped, run this step again and answer n to keeping it: a few");
         t.say("refused sign-ins can lock the account.");
       }
     }
