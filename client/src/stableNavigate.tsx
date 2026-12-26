@@ -2,7 +2,7 @@ import { createContext, useContext, useLayoutEffect, useRef, useState, type Reac
 import { useNavigate, type NavigateFunction, type NavigateOptions, type To } from "react-router-dom";
 
 /**
- * React Router v6's `useNavigate()` reads the location, so every component that calls it renders
+ * React Router's `useNavigate()` reads the location, so every component that calls it renders
  * again on every route change, memoized or not. A component that only navigates from an event
  * handler (a click on a map tile, a tour step) takes `useStableNavigate()` instead: one function
  * for the app's life that calls the router's latest `navigate`, so a route change renders only

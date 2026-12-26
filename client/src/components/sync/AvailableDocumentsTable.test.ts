@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { StaticRouter } from "react-router-dom/server";
+import { StaticRouter } from "react-router-dom";
 import type { ImportSyncDocumentCell, ImportSyncDocumentCoverageResponse, ImportSyncDocumentRef } from "../../types";
 import { AvailableDocumentsTable } from "./AvailableDocumentsTable";
 

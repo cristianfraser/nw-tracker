@@ -7,7 +7,5 @@ import { ensureWorkerTestDb, TEST_RUN_ID_ENV } from "./test/workerTestDb.js";
 
 const runId = process.env[TEST_RUN_ID_ENV]?.trim();
 if (runId) {
-  const poolId = process.env.VITEST_POOL_ID;
-  if (!poolId) throw new Error(`${TEST_RUN_ID_ENV} is set but VITEST_POOL_ID is unset`);
-  process.env.NW_TRACKER_TEST_DB = ensureWorkerTestDb(runId, poolId);
+  process.env.NW_TRACKER_TEST_DB = ensureWorkerTestDb(runId, String(process.pid));
 }

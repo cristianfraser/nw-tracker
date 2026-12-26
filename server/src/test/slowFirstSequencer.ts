@@ -15,6 +15,10 @@ import { BaseSequencer, type TestSpecification } from "vitest/node";
  * trip over is only found by the files after them. A new slow file joins the front after its first
  * run, with no list to keep.
  *
+ * The `isolated` project's files come before all of that: Vitest ends a shared fork, with the modules
+ * it has loaded, whenever the next file in line is not one it can run, so an isolated file among the
+ * shared ones costs a reload.
+ *
  * The seed is printed, and `--sequence.seed=<n>` replays an order (as with Vitest's own random
  * sequencer, which this replaces).
  */
@@ -61,6 +65,8 @@ export default class SlowFirstSequencer extends BaseSequencer {
     const total = [...durations.values()].reduce<number>((sum, d) => sum + (d ?? 0), 0);
     const isSlow = (spec: TestSpecification) => total > 0 && (durations.get(spec) ?? 0) >= SLOW_SHARE * total;
     const slow = files.filter(isSlow).sort((a, b) => (durations.get(b) ?? 0) - (durations.get(a) ?? 0));
-    return [...slow, ...seededShuffle(files.filter((spec) => !isSlow(spec)), seed)];
+    const ordered = [...slow, ...seededShuffle(files.filter((spec) => !isSlow(spec)), seed)];
+    const isIsolated = (spec: TestSpecification) => spec.project.config.isolate;
+    return [...ordered.filter(isIsolated), ...ordered.filter((spec) => !isIsolated(spec))];
   }
 }

@@ -14,7 +14,7 @@ export default defineConfig({
     include: ["src/**/*.test.ts"],
     setupFiles: ["src/vitest.fastCheck.ts", "src/vitest.fileReset.ts"],
     pool: "forks",
-    poolOptions: { forks: { isolate: false } },
+    isolate: false,
     sequence: { shuffle: { files: true, tests: false } },
   },
 });

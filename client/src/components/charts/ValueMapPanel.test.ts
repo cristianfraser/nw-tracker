@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { StaticRouter } from "react-router-dom/server";
+import { StaticRouter } from "react-router-dom";
 import { DisplayPreferencesProvider } from "../../context/DisplayPreferencesContext";
 import i18n from "../../i18n";
 import { StableNavigateProvider } from "../../stableNavigate";
