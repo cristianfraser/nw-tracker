@@ -1,6 +1,6 @@
 import { FLOW_CATEGORY_ROWS_SQL, uniqueCategoryInsert } from "./test/flowFixtures.js";
 import { READ_AFTER_ROWS } from "./test/listingFetch.js";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { billLinkPurchaseKey, insertBillLink } from "./flows/flowLinks.js";
 import { db } from "./db.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
@@ -64,6 +64,13 @@ function removeMonth(accountId: number, periodMonth: string, notes: string[]): v
     ...notes
   );
 }
+
+/** The gaps on file before this file's cartolas: importing one onto the shared account opens a gap before it. */
+const gapsOnArrival = db.prepare(`SELECT id FROM bank_history_gaps`).pluck().all() as number[];
+
+afterAll(() => {
+  db.prepare(`DELETE FROM bank_history_gaps WHERE id NOT IN (SELECT value FROM json_each(?))`).run(JSON.stringify(gapsOnArrival));
+});
 
 describe("checkingCartolaPartialReconcile", () => {
   it("matches últimos-vs-cartola description variants (June 2026 regression pairs)", () => {
