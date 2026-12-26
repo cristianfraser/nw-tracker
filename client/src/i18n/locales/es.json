@@ -1090,6 +1090,7 @@
     "colMarquee": "Marquee",
     "colSymbol": "Símbolo",
     "colPrice": "Precio",
+    "colPriceIn": "Precio en {{unit}}",
     "colDay": "1d",
     "colWeek": "1s",
     "colMtd": "MTD",

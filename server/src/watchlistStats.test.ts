@@ -81,6 +81,7 @@ describe("watchlistStatsForRow in the display unit", () => {
     const stats = watchlistStatsForRow(row({ kind: "equity", series_key: USD_TICKER }), now, "clp");
     expect(stats.value_currency).toBe("clp");
     expect(stats.value).toBeCloseTo(510 * 950, 6);
+    expect(stats.quoted).toEqual({ value: 510, currency: "usd" });
     // Day change = (510 × 950) / (500 × 900) − 1: the price move AND the fx move, like the
     // account row's day P/L — not the 2% price-only chip.
     expect(stats.changes?.day_pct).toBeCloseTo(((510 * 950) / (500 * 900) - 1) * 100, 6);
@@ -91,6 +92,7 @@ describe("watchlistStatsForRow in the display unit", () => {
     const stats = watchlistStatsForRow(row({ kind: "equity", series_key: SN_TICKER }), now, "usd");
     expect(stats.value_currency).toBe("usd");
     expect(stats.value).toBeCloseTo(1300 / 950, 9);
+    expect(stats.quoted).toEqual({ value: 1300, currency: "clp" });
     expect(stats.changes?.day_pct).toBeCloseTo((1300 / 950 / (1250 / 900) - 1) * 100, 6);
   });
 
@@ -123,7 +125,7 @@ describe("watchlistStatsForRow in the display unit", () => {
       // The EUR rate rows are the rates themselves in every unit: dollars / pesos per euro.
       for (const unit of ["clp", "usd", "eur"]) {
         const eurUsd = watchlistStatsForRow(row({ kind: "fx_pair", series_key: "eur_usd" }), now, unit);
-        expect(eurUsd).toMatchObject({ value: 1.25, value_currency: "usd", as_of_date: "2099-01-06" });
+        expect(eurUsd).toMatchObject({ value: 1.25, value_currency: "usd", quoted: { value: 1.25, currency: "usd" }, as_of_date: "2099-01-06" });
         expect(eurUsd.changes?.day_pct).toBeCloseTo((1.25 / 1.2 - 1) * 100, 9);
         const eurClpRow = watchlistStatsForRow(row({ kind: "fx_pair", series_key: "eur_clp" }), now, unit);
         expect(eurClpRow).toMatchObject({ value: 1100, value_currency: "clp", as_of_date: "2099-01-06" });

@@ -19,6 +19,7 @@ import {
 } from "../queries/hooks";
 import type { WatchlistRow, WatchlistSymbolSearchResult } from "../types";
 import { Button, Combobox, CommandItem } from "@crfrsr/ui";
+import type { DisplayUnit } from "../queries/keys";
 import { DASHBOARD_PATH } from "../dashboardPath";
 import { Tooltip } from "../components/ui/Tooltip";
 import { LoadError } from "../components/ui/LoadError";
@@ -122,16 +123,19 @@ function AddSymbolCombobox() {
 
 function watchlistTr({
   row,
+  unit,
   symbol,
   symbolClassName,
   marquee,
   actions,
   showActionsColumn,
 }: {
-  row: Pick<WatchlistRow, "value" | "value_currency" | "changes" | "price_session" | "price_traded_at"> & {
+  row: Pick<WatchlistRow, "value" | "value_currency" | "quoted" | "changes" | "price_session" | "price_traded_at"> & {
     fetch_error?: WatchlistRow["fetch_error"];
     kind?: WatchlistRow["kind"];
   };
+  /** The unit the rows are in: the converted column's. */
+  unit: DisplayUnit;
   symbol: string;
   symbolClassName?: string;
   marquee?: React.ReactNode;
@@ -139,10 +143,18 @@ function watchlistTr({
   showActionsColumn?: boolean;
 }) {
   const changes = row.changes;
+  const quoted = {
+    kind: row.kind,
+    value: row.quoted?.value ?? null,
+    value_currency: row.quoted?.currency ?? "none",
+  };
+  // A rate or an index in another unit is not converted: it has no price in this one.
+  const converted = row.value_currency === unit ? row.value : null;
   return (
     <tr
       data-sort-symbol={symbol}
-      data-sort-price={row.value ?? ""}
+      data-sort-price={quoted.value ?? ""}
+      data-sort-converted={converted ?? ""}
       data-sort-day={changes?.day_pct ?? ""}
       data-sort-week={changes?.week_pct ?? ""}
       data-sort-mtd={changes?.mtd_pct ?? ""}
@@ -162,8 +174,11 @@ function watchlistTr({
       </td>
       <td className="watchlist-table__price mono">
         <OffHoursMarked price={offHoursPriceOf(row)} placement="gutter" size={11}>
-          <span>{formatMarketValue(row)}</span>
+          <span>{formatMarketValue(quoted)}</span>
         </OffHoursMarked>
+      </td>
+      <td className="watchlist-table__price watchlist-table__price--converted mono">
+        {formatMarketValue({ kind: row.kind, value: converted, value_currency: unit })}
       </td>
       <HeatCells changes={changes} />
       {showActionsColumn ? <td className="watchlist-table__actions">{actions ?? null}</td> : null}
@@ -173,11 +188,13 @@ function watchlistTr({
 
 function WatchlistTable({
   rows,
+  unit,
   showActions,
   expandCompositeHoldings,
   loading,
 }: {
   rows: WatchlistRow[];
+  unit: DisplayUnit;
   showActions?: boolean;
   expandCompositeHoldings?: boolean;
   loading?: boolean;
@@ -211,6 +228,13 @@ function WatchlistTable({
             <th className="watchlist-table__price" data-sort-key="price" data-sort-type="number">
               {t("watchlist.colPrice")}
             </th>
+            <th
+              className="watchlist-table__price watchlist-table__price--converted"
+              data-sort-key="converted"
+              data-sort-type="number"
+            >
+              {t("watchlist.colPriceIn", { unit: unit.toUpperCase() })}
+            </th>
             <HeatHeadCells sortable />
             {showActions ? (
               <th className="watchlist-table__actions">
@@ -225,6 +249,7 @@ function WatchlistTable({
         <Fragment key={row.id}>
           {watchlistTr({
             row,
+            unit,
             symbol: symbolLabel(row, t),
             showActionsColumn: showActions,
             actions: showActions ? (
@@ -265,6 +290,7 @@ function WatchlistTable({
                   <Fragment key={`${row.id}-${holding.ticker}`}>
                     {watchlistTr({
                       row: holding,
+                      unit,
                       symbol: `${holding.ticker} · ${weightPct}`,
                       symbolClassName: "watchlist-table__symbol watchlist-table__symbol--sub mono",
                       showActionsColumn: showActions,
@@ -285,6 +311,8 @@ export function WatchlistPage() {
   const { displayUnit } = useDisplayPreferences();
   // Held across a unit switch: the other unit's rows, dimmed, in their own unit, while this unit's load.
   const { data, loading, error } = useHeldWatchlist("watchlist", displayUnit);
+  // The rows' own unit, which during a switch is still the one before.
+  const rowsUnit = data?.unit ?? displayUnit;
   if (error) {
     return (
       <main>
@@ -316,13 +344,13 @@ export function WatchlistPage() {
 
       <PageGridTile id="app">
         <h2>{t("watchlist.appSectionTitle")}</h2>
-        <WatchlistTable rows={data?.app ?? []} expandCompositeHoldings loading={loading} />
+        <WatchlistTable rows={data?.app ?? []} unit={rowsUnit} expandCompositeHoldings loading={loading} />
       </PageGridTile>
 
       <PageGridTile id="manual">
         <h2>{t("watchlist.manualSectionTitle")}</h2>
         <AddSymbolCombobox />
-        <WatchlistTable rows={data?.manual ?? []} showActions loading={loading} />
+        <WatchlistTable rows={data?.manual ?? []} unit={rowsUnit} showActions loading={loading} />
       </PageGridTile>
     </main>
   );

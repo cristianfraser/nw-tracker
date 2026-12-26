@@ -68,6 +68,8 @@ export type WatchlistRowStats = {
    * (always CLP per USD) and an index (`none`: its level is points in both units).
    */
   value_currency: string;
+  /** The price as quoted, before any conversion (`none`: an index's points); null when there is none. */
+  quoted: { value: number; currency: string } | null;
   as_of_date: string | null;
   changes: WatchlistChanges | null;
   /** Set when `value` is an off-hours trade (the off-hours setting, a NYSE stock); absent otherwise. */
@@ -100,7 +102,7 @@ function percentChange(live: number, prior: number | null | undefined): number |
 }
 
 function nullStats(unit: WatchlistDisplayUnit): WatchlistRowStats {
-  return { value: null, value_currency: unit, as_of_date: null, changes: null };
+  return { value: null, value_currency: unit, quoted: null, as_of_date: null, changes: null };
 }
 
 function datedAnchors(
@@ -168,6 +170,7 @@ function toDisplayUnit(
   // reaches the client as `value_currency: "none"`.
   const quote = native.quote_currency;
   const valueCurrency = quote == null ? "none" : unit;
+  const quoted = { value: native.value, currency: quote ?? "none" };
   const convert = (dv: DatedValue): number | null => {
     if (dv.value == null || !Number.isFinite(dv.value)) return null;
     if (quote == null || unit === quote) return dv.value;
@@ -176,7 +179,7 @@ function toDisplayUnit(
   };
 
   const value = convert({ value: native.value, ymd: native.value_rate_ymd ?? native.as_of_date });
-  if (value == null || value <= 0) return nullStats(unit);
+  if (value == null || value <= 0) return { ...nullStats(unit), quoted };
 
   const dayPct = percentChange(value, convert(native.day_prior));
   const pctVs = (key: WatchlistAnchorKey): number | null => percentChange(value, convert(native.anchors[key]));
@@ -184,6 +187,7 @@ function toDisplayUnit(
   return {
     value,
     value_currency: valueCurrency,
+    quoted,
     as_of_date: native.as_of_date,
     ...(native.off_hours != null
       ? { price_session: native.off_hours.session, price_traded_at: native.off_hours.traded_at }
@@ -270,6 +274,7 @@ function statsForFx(today: string, now: Date): WatchlistRowStats {
   return {
     value: fxRow.mid,
     value_currency: "clp",
+    quoted: { value: fxRow.mid, currency: "clp" },
     as_of_date: asOf,
     changes: {
       day_pct: percentChange(fxRow.mid, fxAt(priorDay)),
@@ -308,6 +313,7 @@ function statsForFxPair(row: MarketDisplaySeriesRow, today: string, now: Date): 
   return {
     value: latest.mid,
     value_currency: quote,
+    quoted: { value: latest.mid, currency: quote },
     as_of_date: asOf,
     changes: {
       day_pct: percentChange(latest.mid, rateAt(priorDay)),

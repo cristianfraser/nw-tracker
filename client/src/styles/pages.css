@@ -89,8 +89,8 @@ h2.flow-section-title {
 /* The heat grid: symbol and price, then the nine return windows as tinted cells (green up, red
    down, stronger the bigger the move, log-scaled by HeatCell's --heat). The table is as narrow
    as its figures: the symbol wraps and, under 52rem of container (a desktop up to ~1060 px, a
-   tablet), the cells tighten, so it fits the content from 600 px of container up. Under 40rem
-   (a phone) it is the one table allowed to scroll inside its own box (client-ui «UI tables»):
+   tablet), the cells tighten. Under --watchlist-scroll-below (46rem; 40rem for the rates page's
+   grid, which has one price column) it is the one table allowed to scroll inside its own box (client-ui «UI tables»):
    the nine windows stay on one line and scroll under the pinned checkbox and symbol, and the
    page itself never scrolls sideways.
 
@@ -104,9 +104,15 @@ h2.flow-section-title {
   --watchlist-marquee-w: 1.5rem;
   --watchlist-symbol-w: 7rem;
   /* The two breakpoints are container queries, which cannot read `var()`: each container states
-     its own as its font-size and is queried as `1em`. Here the scrolling grid's: 40rem at the
-     default spacing, moved by the tight cells' paddings. */
-  font-size: calc((40rem - 20 * 0.25rem - 0.375rem - 1rem) + 20 * var(--space-2) + var(--space-3) + var(--space-7));
+     its own as its font-size and is queried as `1em`. Here the scrolling grid's: its narrowest
+     width with tight cells plus a margin, at the default spacing, moved by the tight cells' paddings. */
+  --watchlist-scroll-below: 46rem;
+  font-size: calc((var(--watchlist-scroll-below) - 20 * 0.25rem - 0.375rem - 1rem) + 20 * var(--space-2) + var(--space-3) + var(--space-7));
+}
+
+/* The rates page's grid: one price column, so it fits a narrower box. */
+.watchlist-table-wrap--no-marquee {
+  --watchlist-scroll-below: 40rem;
 }
 
 /* The tighter cells' breakpoint: 52rem at the default spacing, moved by the wide cells' paddings. */
@@ -173,6 +179,11 @@ h2.flow-section-title {
    so the column is the same width either way and the icon never runs under the pinned symbol. */
 .watchlist-table td.watchlist-table__price {
   padding-left: var(--space-7);
+}
+
+/* The converted price carries no session icon: the quoted one beside it does. */
+.watchlist-table td.watchlist-table__price--converted {
+  padding-left: var(--space-3);
 }
 
 .watchlist-table th.watchlist-heat__head {
