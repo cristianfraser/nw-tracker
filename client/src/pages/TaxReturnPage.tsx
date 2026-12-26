@@ -1,46 +1,60 @@
 import { useState, type ReactNode } from "react";
-import { Button } from "@crfrsr/ui";
 import { useTranslation } from "react-i18next";
 import { PageTitleRow } from "../components/layout/PageTitleRow";
 import { Loadable } from "../components/ui/Loadable";
-import { useTaxReturn, useUsTaxReturn } from "../queries/hooks";
+import { useTaxReturn, useTaxReturnYears, useUsTaxReturn } from "../queries/hooks";
 import { F22ReturnSections } from "../components/tax/F22ReturnSections";
 import { UsTaxReturnSections } from "../components/tax/UsTaxReturnSections";
 import { UsEstateExposureSection } from "../components/tax/UsEstateExposureSection";
-import { queryLoadError, queryShowsLoading } from "../queries/pageShapeReady";
+import { useChosenKeyView } from "../queries/chosenKeyView";
+import { queryLoadError } from "../queries/pageShapeReady";
 import formStyles from "../components/panel/PanelForm.module.css";
 import styles from "../components/tax/TaxRows.module.css";
 import { LoadError } from "../components/ui/LoadError";
+import { PageGridTile } from "../components/layout/PageGridTile";
+import { ApiStatusError } from "../api";
 
 type Jurisdiction = "cl" | "us";
 
 const JURISDICTIONS: readonly Jurisdiction[] = ["cl", "us"];
 
 /**
+ * Why a return could not be drafted. A refusal (409) says what to enter and where: its own words
+ * stay in the body, also where the theme's error box would replace them with a general sentence.
+ */
+function ReturnLoadError({ error }: { error: unknown }) {
+  if (error instanceof ApiStatusError && error.status === 409) return <p className="error">{error.message}</p>;
+  return <LoadError error={error} />;
+}
+
+/**
  * `/tax-return`: a tax year's return as figures first (filed, draft, difference, settlement), the
  * form's codes against their sources, and the detail behind them as folded sections. The year and,
  * for a year that also has a US return, the return (F22 / Form 1040) are picked in the header.
+ * The picker and the switch read their own request, so a year that fails leaves them in place.
  */
 export function TaxReturnPage() {
   const { t } = useTranslation();
   const [taxYear, setTaxYear] = useState<number | null>(null);
   const [chosenJurisdiction, setJurisdiction] = useState<Jurisdiction>("cl");
-  const q = useTaxReturn(taxYear);
-  const data = q.data;
-  // The US return only exists for a year with a 1040; another year shows the F22.
-  const usTaxYear = data?.us_tax_year ?? null;
-  const jurisdiction: Jurisdiction = usTaxYear != null ? chosenJurisdiction : "cl";
-  const usQ = useUsTaxReturn(jurisdiction === "us" ? usTaxYear : null);
+  const yearsQ = useTaxReturnYears();
+  const years = yearsQ.data;
+  const selectedTaxYear = taxYear ?? years?.default_tax_year;
   // First load, or the previous year's return held while the chosen year's loads.
-  const loading = queryShowsLoading(q);
-  const usLoading = queryShowsLoading(usQ);
+  const { data, loading, error: clError } = useChosenKeyView(useTaxReturn(taxYear), taxYear);
+  // The US return only exists for a year with a 1040; another year shows the F22.
+  const usTaxYear = years?.years.find((y) => y.tax_year === selectedTaxYear)?.us_tax_year ?? null;
+  const jurisdiction: Jurisdiction = usTaxYear != null ? chosenJurisdiction : "cl";
+  const shownUsTaxYear = jurisdiction === "us" ? usTaxYear : null;
+  const us = useChosenKeyView(useUsTaxReturn(shownUsTaxYear), shownUsTaxYear);
+  const failure = jurisdiction === "us" ? us.error : clError;
 
   const controls: ReactNode = (
     <div className={formStyles.form}>
       <label className={formStyles.field}>
         <span className="muted">{t("taxReturn.taxYearLabel")}</span>
-        <select value={taxYear ?? data?.tax_year ?? ""} disabled={loading} onChange={(e) => setTaxYear(Number(e.target.value))}>
-          {(data?.available_tax_years ?? []).map((y) => (
+        <select value={selectedTaxYear ?? ""} disabled={loading || years == null} onChange={(e) => setTaxYear(Number(e.target.value))}>
+          {(years?.years ?? []).map(({ tax_year: y }) => (
             <option key={y} value={y}>
               {t("taxReturn.taxYearOption", { year: y, income: y - 1 })}
             </option>
@@ -76,29 +90,22 @@ export function TaxReturnPage() {
     <main>
       {/* The tab's title follows the h1: each return names its own form. */}
       <PageTitleRow title={t(jurisdiction === "us" ? "taxReturn.us.pageTitle" : "taxReturn.title")} />
-      {queryLoadError(q) ? (
-        <>
-          <LoadError error={q.error} />
-          {/* The picker needs a loaded year: a chosen year that fails leaves a way back to the default one. */}
-          {taxYear != null ? (
-            <p>
-              <Button variant="secondary" onClick={() => setTaxYear(null)}>
-                {t("taxReturn.backToDefaultYear")}
-              </Button>
-            </p>
-          ) : null}
-        </>
-      ) : null}
-      {jurisdiction === "us" && queryLoadError(usQ) ? <LoadError error={usQ.error} /> : null}
-      {queryLoadError(q) ? null : (
-        <Loadable loading={loading} className="page-grid">
-          {jurisdiction === "us" ? (
-            <UsTaxReturnSections data={queryLoadError(usQ) ? undefined : usQ.data} loading={usLoading} failed={queryLoadError(usQ) != null} controls={controls} />
-          ) : (
-            <F22ReturnSections data={data} loading={loading} controls={controls} />
-          )}
-        </Loadable>
-      )}
+      {queryLoadError(yearsQ) ? <LoadError error={yearsQ.error} /> : null}
+      <Loadable loading={loading} className="page-grid">
+        {failure ? (
+          // No figures of a return that failed: the picker, the switch and what is missing.
+          <PageGridTile id="tax-result">
+            {controls}
+            <div className={styles.refusal}>
+              <ReturnLoadError error={failure} />
+            </div>
+          </PageGridTile>
+        ) : jurisdiction === "us" ? (
+          <UsTaxReturnSections data={us.data} loading={us.loading} controls={controls} />
+        ) : (
+          <F22ReturnSections data={data} loading={loading} controls={controls} />
+        )}
+      </Loadable>
       {/* Not a return's: mounted once, last, whatever the year or the return picked. */}
       <UsEstateExposureSection />
     </main>

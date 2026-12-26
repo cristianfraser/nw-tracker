@@ -623,7 +623,7 @@ const secStep: Step = {
     const before = ctx.config.sec?.contact_email ?? null;
     t.say("Optional. The SEC, the US markets regulator, publishes who issues each US-listed stock and fund, which the US");
     t.say("estate-tax page needs. It asks every program that reads its site to name a contact e-mail, sent with each request.");
-    if (await yesNo(t, "Read it, giving the SEC an e-mail of yours?", ctx.config.sec?.contact_email !== null)) {
+    if (await yesNo(t, "Read it, giving the SEC an e-mail of yours?", before !== null)) {
       ctx.config.sec = { contact_email: await askText(t, "The e-mail to give the SEC", before ?? inboxesOnFile()[0]?.address ?? null, emailProblem) };
       t.say("The SEC's records are read from the next nightly run. A .env that names SEC_USER_AGENT is read first.");
     } else {
@@ -642,19 +642,29 @@ const backupPassphraseStored = (ctx: Pick<Ctx, "keychain">): boolean => ctx.keyc
  */
 const backupsStep: Step = {
   title: "Backups off this computer",
-  status: (ctx) => (ctx.config.backups?.enabled === true ? "on" : "off"),
+  status: (ctx) => (ctx.config.backups?.enabled !== true ? "off" : backupPassphraseStored(ctx) ? "on" : "on, but PASSPHRASE MISSING"),
   async run(ctx) {
     const t = ctx.terminal;
     t.say("Optional. Every night a sealed copy of the database can go to a label of your first Gmail inbox, and a");
     t.say("sealed copy of the cfraser/ folder to Google Drive. Both are locked with a passphrase kept in the Keychain.");
     t.say("The daily snapshots kept on this computer (server/data/snapshots) are made either way.");
     if (!backupPassphraseStored(ctx)) {
+      // Turned on before: only an answer turns them off. Left on they fail every night, which is said in the app.
+      if (ctx.config.backups?.enabled === true) {
+        t.say('They are on, but their passphrase is not in the Keychain: until it is stored again (README, "Backups")');
+        t.say("no copy can be made, and each night's try fails.");
+        const keep = await yesNo(t, "Keep them on?", true);
+        ctx.config.backups = { enabled: keep };
+        save(ctx);
+        t.say(keep ? "Backups stay on, and wait for the passphrase." : "Backups are off.");
+        return;
+      }
       ctx.config.backups = { enabled: false };
       save(ctx);
       t.say('They are off: no passphrase is stored. README, "Backups", says how to turn them on.');
       return;
     }
-    const enabled = await yesNo(t, "A backup passphrase is stored. Make those copies every night?", ctx.config.backups?.enabled ?? true);
+    const enabled = await yesNo(t, "A backup passphrase is stored. Make those copies every night?", ctx.config.backups?.enabled ?? false);
     ctx.config.backups = { enabled };
     save(ctx);
     t.say(enabled ? "Backups are on, from the next nightly run." : "Backups are off.");

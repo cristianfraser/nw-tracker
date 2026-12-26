@@ -4,7 +4,9 @@
  * build without what is priced in UF and say so; a page that needs a series nobody loaded answers
  * 409 `series_not_synced`, never a 500. The rate tables are emptied for the file and restored after.
  */
-import type express from "express";
+import express from "express";
+import type { AddressInfo } from "node:net";
+import type { TaxReturnYearsResponse } from "nw-tracker-contracts/dto/taxReturn";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildCalendarPayloadFor } from "./calendar/calendarPayload.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -13,6 +15,7 @@ import { buildDashboardPageBundle } from "./dashboardPageBundle.js";
 import { db } from "./db.js";
 import { dollarObservadoOnOrBefore } from "./bcentralObservado.js";
 import { availableF22TaxYears, buildF22Payload } from "./f22/payload.js";
+import { registerTaxReturnRoutes } from "./routes/taxReturn.js";
 import { rateSeriesSynced, SeriesNotSyncedError } from "./seriesNotSynced.js";
 import { upsertUtmRows } from "./sbifSyncDb.js";
 import { terminalErrorHandler } from "./terminalErrorHandler.js";
@@ -62,6 +65,25 @@ describe("an install whose UF was never synced", () => {
 
 describe("the pages that need a series nobody loaded", () => {
   const taxYear = () => availableF22TaxYears(TODAY)[0]!;
+
+  it("the tax page's years and switch are served while the year's draft is refused", async () => {
+    const app = express();
+    registerTaxReturnRoutes(app);
+    app.use(terminalErrorHandler);
+    const server = app.listen(0);
+    try {
+      await new Promise((resolve) => server.once("listening", resolve));
+      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/tax-return`;
+      const listed = (await (await fetch(`${base}/years`)).json()) as TaxReturnYearsResponse;
+      expect(listed.years.map((y) => y.tax_year)).toEqual(availableF22TaxYears());
+      expect(listed.years.map((y) => y.tax_year)).toContain(listed.default_tax_year);
+      const draft = await fetch(base);
+      expect(draft.status).toBe(409);
+      expect(await draft.json()).toMatchObject({ code: "series_not_synced" });
+    } finally {
+      server.close();
+    }
+  });
 
   it("the tax return names the UTM, then, once the SII's UTM is in, Banco Central's observed dollar", () => {
     expect(() => buildF22Payload(taxYear())).toThrow(notSynced("utm"));

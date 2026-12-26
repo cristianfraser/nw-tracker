@@ -1372,6 +1372,11 @@ export function useTaxReturn(taxYear: number | null) {
   });
 }
 
+/** The tax page's year picker and return switch: apart from any year's return, so a failing one leaves them. */
+export function useTaxReturnYears() {
+  return useQuery({ queryKey: queryKeys.taxReturnYears(), queryFn: () => api.taxReturnYears() });
+}
+
 /** The declared tax residency periods (Settings panel). */
 export function useTaxResidency() {
   return useQuery({ queryKey: queryKeys.taxResidency(), queryFn: () => api.taxResidency() });

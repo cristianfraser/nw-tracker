@@ -286,6 +286,7 @@ export const queryKeys = {
   benchmarkComparisonAll: () => ["benchmarkComparison"] as const,
   taxReturn: (taxYear: number | null) => ["tax-return", taxYear] as const,
   taxReturnAll: () => ["tax-return"] as const,
+  taxReturnYears: () => ["tax-return", "years"] as const,
   wealthPercentileAll: () => ["wealth-percentile"] as const,
   taxResidency: () => ["tax-residency"] as const,
   usTaxReturn: (taxYear: number | null) => ["tax-return", "us", taxYear] as const,

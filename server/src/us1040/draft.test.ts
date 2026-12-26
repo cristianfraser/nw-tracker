@@ -15,6 +15,7 @@ import { f1040Settlement, filedF1040, linkF1040Settlement, recordFiledF1040 } fr
 import { assertF1040Identities, computeF1040Lines, f1040PrintedLine, f1040RoleOfPrintedLine, type F1040Inputs, type F1040Lines } from "./identities.js";
 import { buildF1040Payload } from "./payload.js";
 import { applyEmploymentPayslips } from "../payslipsApply.js";
+import type { TaxReturnYearsResponse } from "nw-tracker-contracts/dto/taxReturn";
 import { registerTaxReturnRoutes } from "../routes/taxReturn.js";
 import { usBracketTax, usForm1040Tax, usTaxYear } from "../usLegalParameters.js";
 import { declareTaxResidency } from "../taxResidency.js";
@@ -492,7 +493,9 @@ describe("GET /api/tax-return/us", () => {
     expect(body.w2s).toHaveLength(1);
     expect(body.rows.map((r) => r.line)).toEqual(expect.arrayContaining(["1a", "12", "15", "16", "24", "25a", "33"]));
     expect((await fetch(`${baseUrl}/api/tax-return/us?tax_year=2019`)).status).toBe(400);
-    const f22 = (await (await fetch(`${baseUrl}/api/tax-return?tax_year=2026`)).json()) as { us_tax_year: number | null };
-    expect(f22.us_tax_year).toBe(2025);
+    expect((await fetch(`${baseUrl}/api/tax-return?tax_year=2026`)).status).toBe(200);
+    // The tax page offers it beside the F22 of the same income.
+    const { years } = (await (await fetch(`${baseUrl}/api/tax-return/years`)).json()) as TaxReturnYearsResponse;
+    expect(years).toContainEqual({ tax_year: 2026, us_tax_year: 2025 });
   });
 });

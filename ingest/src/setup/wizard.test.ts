@@ -180,7 +180,7 @@ describe("npm run setup", () => {
       "", // Buk
       "", // a mortgage: no
       "", // Banco Central
-      "", // the SEC's records: yes
+      "y", // the SEC's records
       "", // with the inbox's address
     ]);
     expect(r.outcome).toBe("done");
@@ -590,7 +590,7 @@ describe("npm run setup", () => {
     });
 
     it("SEC contact: the e-mail typed is kept and offered again, and a no is kept as an answer", async () => {
-      await run(["13", "", "not-an-address", "sec@example.com", ""], { keychain: stored() });
+      await run(["13", "y", "not-an-address", "sec@example.com", ""], { keychain: stored() });
       expect(loadSetupConfig()?.sec).toEqual({ contact_email: "sec@example.com" });
       const kept = await run(["13", "", "", ""], { keychain: stored() });
       expect(kept.text()).toMatch(/SEC contact e-mail: on: sec@example\.com/);
@@ -601,6 +601,27 @@ describe("npm run setup", () => {
       const off = await run(["13", "", ""], { keychain: stored() });
       expect(off.text()).toMatch(/SEC contact e-mail: off/);
       expect(loadSetupConfig()?.sec).toEqual({ contact_email: null });
+    });
+
+    it("SEC contact and backups: with no saved answer Enter is a no, whatever the passphrase stored", async () => {
+      // A first run: a file from before the backups question, with a passphrase stored, counts as a saved yes.
+      for (const name of fs.readdirSync(dir)) fs.rmSync(path.join(dir, name), { recursive: true });
+      const keychain = fakeKeychain({ "nw-tracker-db-backup/passphrase": "sealed" });
+      const inbox = ["", "me@example.com", "", "abcd efgh ijkl mnop", ""];
+      // Seven site sign-ins, the mortgage, Banco Central, then the two questions.
+      const enters = Array<string>(11).fill("");
+      const r = await run([...inbox, RUT, ...enters], { keychain });
+      expect(r.questions.slice(-2).join(" ")).toMatch(/copies every night.*giving the SEC/s);
+      expect(loadSetupConfig()?.sec).toEqual({ contact_email: null });
+      expect(loadSetupConfig()?.backups).toEqual({ enabled: false });
+    });
+
+    it("SEC contact and backups: Enter keeps a saved yes, and the e-mail with it", async () => {
+      const keychain = () => fakeKeychain({ "nw-tracker-db-backup/passphrase": "sealed" });
+      await run(["13", "y", "sec@example.com", "12", "y", ""], { keychain: keychain() });
+      await run(["13", "", "", "12", "", ""], { keychain: keychain() });
+      expect(loadSetupConfig()?.sec).toEqual({ contact_email: "sec@example.com" });
+      expect(loadSetupConfig()?.backups).toEqual({ enabled: true });
     });
 
     it("Backups: off and unasked with no passphrase, a question once one is stored, and the nightly leaves both copies out while off", async () => {
@@ -618,6 +639,18 @@ describe("npm run setup", () => {
       expect(loadSetupConfig()?.backups).toEqual({ enabled: true });
       expect(await runSkips(/backups/)).toEqual([]);
       await run(["12", "n", ""], { keychain: withPassphrase() });
+      expect(loadSetupConfig()?.backups).toEqual({ enabled: false });
+    });
+
+    it("Backups: turned on and their passphrase gone, it says so and only an answer turns them off", async () => {
+      saveSetupConfig({ ...loadSetupConfig()!, backups: { enabled: true } });
+      const kept = await run(["12", "", ""], { keychain: stored() });
+      expect(kept.text()).toMatch(/Backups off this computer: on, but PASSPHRASE MISSING/);
+      expect(kept.text()).toMatch(/their passphrase is not in the Keychain/);
+      expect(kept.questions.filter((q) => /Keep them on\?/.test(q))).toHaveLength(1);
+      expect(loadSetupConfig()?.backups).toEqual({ enabled: true });
+      const off = await run(["12", "n", ""], { keychain: stored() });
+      expect(off.text()).toMatch(/Backups are off\./);
       expect(loadSetupConfig()?.backups).toEqual({ enabled: false });
     });
 

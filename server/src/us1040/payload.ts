@@ -15,7 +15,7 @@ import type {
   UsTaxReturnSchedule,
 } from "nw-tracker-contracts/dto/taxReturn";
 import { chileWallClockNow } from "../chileDate.js";
-import { availableUsTaxYears, buildF1040Draft, usReturnStatusForYear, type F1040Draft } from "./draft.js";
+import { buildF1040Draft, usReturnStatusForYear, type F1040Draft } from "./draft.js";
 import { loadUsPayStubsOfYear } from "../usPayStubsOnFile.js";
 import { f1040Settlement } from "./filed.js";
 import { F1040_LINES, f1040PrintedLine, f1040YearHasLine, type F1040Line } from "./identities.js";
@@ -107,7 +107,6 @@ function schedules(d: F1040Draft): UsTaxReturnSchedule[] {
 
 export function buildF1040Payload(taxYear: number, todayYmd: string = chileWallClockNow().ymd): UsTaxReturnResponse {
   const status = usReturnStatusForYear(taxYear);
-  const available = availableUsTaxYears(todayYmd);
   if (!status.drafted) {
     const { stubs, statuses } = loadUsPayStubsOfYear(taxYear);
     if (statuses.size !== 1) throw new Error(`1040 ${taxYear}: the stubs carry ${statuses.size} W-4 filing statuses`);
@@ -115,7 +114,6 @@ export function buildF1040Payload(taxYear: number, todayYmd: string = chileWallC
     return {
       jurisdiction: "us",
       tax_year: taxYear,
-      available_tax_years: available,
       drafted: false,
       not_drafted_reason: status.reason,
       residency: { kind: status.residency.kind, from: status.residency.from },
@@ -173,7 +171,6 @@ export function buildF1040Payload(taxYear: number, todayYmd: string = chileWallC
   return {
     jurisdiction: "us",
     tax_year: d.taxYear,
-    available_tax_years: available,
     drafted: true,
     not_drafted_reason: null,
     residency: { kind: d.residency.kind, from: d.residency.from },

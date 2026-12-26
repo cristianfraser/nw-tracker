@@ -1268,6 +1268,7 @@ export const api = {
     j<import("./types").TaxReturnResponse>(
       `/api/tax-return${taxYear != null ? `?tax_year=${taxYear}` : ""}`
     ),
+  taxReturnYears: () => j<import("./types").TaxReturnYearsResponse>("/api/tax-return/years"),
   usTaxReturn: (taxYear: number) =>
     j<import("./types").UsTaxReturnResponse>(`/api/tax-return/us?tax_year=${taxYear}`),
   usEstateExposure: () => j<import("./types").UsEstateExposureResponse>("/api/tax/us-estate-exposure"),

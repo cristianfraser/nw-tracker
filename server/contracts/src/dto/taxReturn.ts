@@ -326,12 +326,19 @@ export type TaxReturnNonresidentPart = {
   art107: { sales: number; result_clp: number; tax_clp: number }; // convention-ok: an F22 figure is stated in pesos by law
 };
 
+/**
+ * GET /api/tax-return/years — what the page's year picker and Chile / US switch offer. Its own
+ * request, drafting nothing, so it answers while a year's return fails.
+ */
+export type TaxReturnYearsResponse = {
+  default_tax_year: number;
+  /** Newest first. `us_tax_year` is the income year's US tax year when it has a 1040; null otherwise. */
+  years: { tax_year: number; us_tax_year: number | null }[];
+};
+
 export type TaxReturnResponse = {
   tax_year: number;
   income_year: number;
-  available_tax_years: number[];
-  /** The income year's US tax year when it has a 1040 (GET /api/tax-return/us); null otherwise. */
-  us_tax_year: number | null;
   provisional: boolean;
   base: "filed" | "informed" | "payroll" | "fees" | "none";
   regime: TaxReturnRegime;
@@ -658,7 +665,6 @@ export type UsTaxReturnResponse = {
   jurisdiction: "us";
   /** The calendar tax year. */
   tax_year: number;
-  available_tax_years: number[];
   /** False for a nonresident year with US pay stubs: a Form 1040-NR filer, not drafted (rows empty). */
   drafted: boolean;
   not_drafted_reason: "nonresident_alien" | null;

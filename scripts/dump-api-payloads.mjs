@@ -225,10 +225,12 @@ async function main() {
   ]) await get(p);
 
   // ---- tax returns ---------------------------------------------------------------------------
-  const f22 = await get("/api/tax-return");
-  for (const y of f22?.available_tax_years ?? []) await get(`/api/tax-return?tax_year=${y}`);
-  const f1040 = await get("/api/tax-return/us");
-  for (const y of f1040?.available_tax_years ?? []) await get(`/api/tax-return/us?tax_year=${y}`);
+  await get("/api/tax-return");
+  await get("/api/tax-return/us");
+  for (const y of (await get("/api/tax-return/years"))?.years ?? []) {
+    await get(`/api/tax-return?tax_year=${y.tax_year}`);
+    if (y.us_tax_year != null) await get(`/api/tax-return/us?tax_year=${y.us_tax_year}`);
+  }
 
   // ---- per display unit: dashboard, flows, market ------------------------------------------
   let expenseMonths = [];
