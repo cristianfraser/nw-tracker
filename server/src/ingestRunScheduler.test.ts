@@ -23,6 +23,7 @@ import {
   type FeederAnswer,
 } from "./ingestRunScheduler.js";
 import { requestSourceSwitches } from "./ingestFeeder.js";
+import { storeReportedSourceSwitches } from "./sourceSwitches.js";
 import { buildIngestRunPipeline } from "./ingestRunPipeline.js";
 import { completeIngestRun, ingestRunById, listRecentIngestRuns, markIngestRunRequested } from "./ingestRuns.js";
 import { claimJob, heartbeatJob, jobById, listJobsByStatus } from "./jobQueue.js";
@@ -54,10 +55,14 @@ type Call = {
 /** A stand-in ingest service; `answer` can be changed between steps. */
 function fakeFeeder(answer: FeederAnswer) {
   const calls: Call[] = [];
+  const requests: IngestRunRequest[] = [];
   const feeder = {
     answer,
     calls,
+    /** Each request whole, for what `calls` leaves out. */
+    requests,
     request: async (r: IngestRunRequest): Promise<FeederAnswer> => {
+      requests.push(r);
       calls.push({
         runId: r.run_id,
         jobId: r.job_id,
@@ -335,7 +340,10 @@ describe("scheduler + executor", () => {
         return { source_switches: switches };
       },
     });
-    await step("2099-06-11T03:20:10Z", ok);
+    // A full run too: it reads the AFP only when it is asked to.
+    storeReportedSourceSwitches(allBut("santander", "afp-uno"), new Date("2099-06-10T20:00:00Z"));
+    await step("2099-06-11T03:20:10Z", ok, file(allBut("santander")));
+    expect(ok.requests.at(-1)).toMatchObject({ kind: "nightly", afp_uno_fetch: { reason: expect.any(String) as string } });
     completeIngestRun(lastRunId(ok), report({ source_switches: allBut("santander") }));
     // Switched on in the wizard since that report.
     await step("2099-06-11T04:30:05Z", ok, file(allBut()));
