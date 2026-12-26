@@ -50,21 +50,21 @@ export function runTool(cmd: string, args: string[], opts: { stdin?: string; std
     child.stderr!.on("data", (d: Buffer) => (stderr += d.toString()));
     child.on("error", (err) => reject(new Error(`db backup: could not run ${cmd}: ${err.message}`)));
     const out = opts.stdout;
-    const outDone: Promise<void> =
-      out == null
-        ? Promise.resolve()
-        : new Promise((res, rej) => {
-            out.on("finish", () => res());
-            out.on("error", rej);
-          });
-    if (out) child.stdout!.pipe(out);
-    else child.stdout!.resume();
+    if (out) {
+      // A full disk: nobody reads the tool any more, so it would wait for ever on its own output.
+      out.on("error", (err) => {
+        child.kill();
+        reject(new Error(`db backup: could not write what ${cmd} prints: ${err.message}`));
+      });
+      child.stdout!.pipe(out);
+    } else child.stdout!.resume();
     child.on("close", (code) => {
       if (code !== 0) {
         reject(new Error(`db backup: ${cmd} exited ${code}: ${stderr.trim().slice(0, 500)}`));
         return;
       }
-      outDone.then(resolve, reject);
+      if (out && !out.writableFinished) out.on("finish", () => resolve());
+      else resolve();
     });
     if (child.stdin) {
       ignoreBrokenPipe(child.stdin, reject);
@@ -125,9 +125,11 @@ function restorePipe(archive: string, passphrase: string, iterations: number, on
       }
       resolve();
     });
-    // An xz that gave up reads no more, and openssl would wait for ever on the full pipe.
-    xz.on("close", (code) => {
-      if (code !== 0) openssl.kill();
+    // An xz that ended reads no more, whatever its exit code, and openssl would wait for ever on the full
+    // pipe: the rest is read and dropped. Not killed, since one that is just ending would then count as failed.
+    xz.on("close", () => {
+      openssl.stdout.unpipe(xz.stdin);
+      openssl.stdout.resume();
     });
     ignoreBrokenPipe(openssl.stdin, fail);
     openssl.stdin.end(`${passphrase}\n`);
