@@ -13,12 +13,12 @@ import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { agreedPaymentOf } from "./loanAgreedPayment.js";
 import { loanTerms, type LoanTerms } from "./loanTerms.js";
-import { annuityPayment, minimumCuotasLeft, nextAgreedCuota } from "./mortgageScenarioPayments.js";
+import { annuityPayment, ledgerBalanceOwed, minimumCuotasLeft, nextAgreedCuota } from "./mortgageScenarioPayments.js";
 
 /** The new cuota at the kept term; null while something it needs is not on file. */
 function proposedAgreedPayment(ledger: readonly DeptoMortgageSheetRow[], terms: LoanTerms): LoanOutdatedPaymentDto["proposal"] {
   const next = nextAgreedCuota(ledger, terms);
-  const balance = ledger.at(-1)?.credito_restante_uf;
+  const balance = ledgerBalanceOwed(ledger);
   const insurance = ledger.filter((r) => !isDeptoPieCuota(r.cuota) && !isDeptoPrepagoCuota(r.cuota)).at(-1)?.total_seguros_uf;
   if (next == null || balance == null || insurance == null || terms.annual_rate == null || terms.term_cuotas == null) return null;
   const cuotas = minimumCuotasLeft(terms.term_cuotas, next.cuota, 1);
@@ -38,7 +38,7 @@ export function outdatedAgreedPayment(loanAccountId: number): LoanOutdatedPaymen
   if (agreed?.outdated_by == null) return null;
   const ledger = deptoLedgerForLoan(loanAccountId);
   const last = ledger.at(-1);
-  if (!last || last.credito_restante_uf === 0) return null;
+  if (!last || ledgerBalanceOwed(ledger) === 0) return null;
   return {
     stated: { value: agreed.value, currency: last.loan_currency },
     stated_on: agreed.stated_on,

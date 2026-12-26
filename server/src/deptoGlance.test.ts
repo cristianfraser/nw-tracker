@@ -457,6 +457,37 @@ describe("the property and mortgage pages on one ledger", () => {
     expect(month.total_in_unit).toBe(month.items.reduce((a, i) => a + i.amount_in_unit, 0));
   });
 
+  it("a prepayment after the last cuota moves the next minimum, the terms, the projection and «Upcoming» together", async () => {
+    if (skip) return;
+    const page = async () => {
+      clearAggregationCache();
+      const g = (await buildAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
+      if (g.kind !== "mortgage") throw new Error("not the mortgage page");
+      return g.mortgage;
+    };
+    // The last cuota becomes a prepayment: cuota 4 is then the next one, and what is owed stays 2.760.
+    const relabel = db.prepare(`UPDATE loan_payments SET cuota = ? WHERE loan_account_id = ? AND cuota = ?`);
+    relabel.run("prepago 2", loan, "4");
+    try {
+      const { payments, projection } = await page();
+      const insurance = deptoLedgerForLoan(loan).find((r) => r.cuota === "3")!.total_seguros_uf!;
+      const formula = (term: number) => computeMortgageScenarioPaymentUf(2760, term, 4, insurance, 0.05, 3)!;
+      expect(payments.next).toMatchObject({ cuota: "4", min_loan: formula(360) });
+      const minimum = projection!.lines.find((l) => l.kind === "minimum")!;
+      expect(minimum.payment_loan).toBe(formula(360));
+      // The line's first cuota is that payment: what it pays down, the interest on what is owed, and the insurance.
+      expect(2760 - minimum.payoff.path[1]!.balance_loan + (2760 * 0.05) / 12 + insurance).toBeCloseTo(formula(360), 4);
+      expect(projection!.terms.find((t) => t.term === 30)!.payment_loan).toBe(formula(360));
+      expect(projection!.terms.find((t) => t.term === 10)!.payment_loan).toBe(formula(120));
+      const item = mortgageUpcomingMonthsByLoan(today, "clp").find((l) => l.loanAccountId === loan)!.months[0]!.items[0]!;
+      expect(item.cuota).toBe(4);
+      expect(item.bounds_clp!.min).toBe(Math.round(formula(360) * ufProjector().ufOn(item.due_iso)));
+    } finally {
+      relabel.run("4", loan, "prepago 2");
+      clearAggregationCache();
+    }
+  });
+
   it("a fixed payment shows the agreed amount alone: no minimum, a projection of one line, and no extra capital inside a cuota", async () => {
     if (skip) return;
     setLoanFields(loan, { payment_type: "fixed", agreed_payment_loan: 23.5 });

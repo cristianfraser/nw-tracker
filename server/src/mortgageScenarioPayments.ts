@@ -93,6 +93,14 @@ function balanceUfForNextPayment(row: DeptoMortgageSheetRow): number | null {
   return roundUf5(after);
 }
 
+/**
+ * What the loan owes today: the balance after the ledger's last row, a prepayment or a cuota alike (the
+ * loader puts same-day rows in the order they were paid). Null when that row states none.
+ */
+export function ledgerBalanceOwed(ledger: readonly DeptoMortgageSheetRow[]): number | null {
+  return ledger.at(-1)?.credito_restante_uf ?? null;
+}
+
 /** The level payment, interest included, that pays `balance` off in `cuotas` cuotas. */
 export function annuityPayment(balance: number, monthlyRate: number, cuotas: number): number {
   return monthlyRate === 0 ? balance / cuotas : (balance * monthlyRate) / (1 - (1 + monthlyRate) ** -cuotas);
@@ -204,7 +212,8 @@ export type MortgageCuotaQuote = { cuota: number; min_uf: number; max_uf: number
  * extra cuotas, it is null, and without the rate or the extra cuotas so are the term columns. Those use the same formula; `max` is the bank's posted cuota máxima (sheet `max_uf`).
  * CLP = UF × uf_daily on schedule date.
  * Appends a projected next-payment row at the end (shown first in the UI), on the schedule day of
- * the cuota after the ledger's last one. When the lender has
+ * the cuota after the ledger's last one: computed on what is owed today ({@link ledgerBalanceOwed}),
+ * with the last cuota's insurance and máxima. When the lender has
  * quoted that cuota (`quote`, its number the next row's), the row's minimum and maximum are the
  * quote's and it carries `quoted`; the term columns stay projections.
  */
@@ -248,7 +257,7 @@ export function buildDeptoPaymentScenarioRows(
   const nextRow = buildScenarioRow(
     nextScheduleYmd,
     String(nextCuotaNum),
-    { ...lastPaid, cuota: String(nextCuotaNum) },
+    { ...lastPaid, cuota: String(nextCuotaNum), credito_restante_uf: ledgerBalanceOwed(ledger) },
     monthsPaid + 1,
     { isNext: true, ...loan }
   );
@@ -285,7 +294,7 @@ export function nextAgreedCuota(
   if (terms.payment_type !== "fixed" || terms.cuota_day == null || terms.agreed_payment == null) return null;
   const next = nextCuotaOfLedger(ledger, terms);
   const last = ledger[ledger.length - 1];
-  if (!next || !last || last.credito_restante_uf === 0) return null;
+  if (!next || !last || ledgerBalanceOwed(ledger) === 0) return null;
   if (terms.term_cuotas != null && next.cuota > terms.term_cuotas) return null;
   return { ...next, ...scheduledPayment(terms.agreed_payment, next.due_on, last), payment_uf: terms.agreed_payment, loan_currency: last.loan_currency, outdated_by: terms.agreed_payment_outdated_by };
 }

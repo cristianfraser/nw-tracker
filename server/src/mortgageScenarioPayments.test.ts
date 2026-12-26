@@ -276,7 +276,7 @@ describe("buildDeptoPaymentScenarioRows", () => {
     }
   });
 
-  it("projects the next payment from balance-after-last-payment at the latest UF", () => {
+  it("projects the next payment from the balance after the ledger's last row at the latest UF", () => {
     const rows = buildDeptoPaymentScenarioRows(ledger, TERMS);
     const next = rows[2]!;
     // Next row uses credito_restante_uf as-is (no amortización add-back), payment number 3.
@@ -284,6 +284,33 @@ describe("buildDeptoPaymentScenarioRows", () => {
     expect(next.min_payment_uf).toBe(expectedUf);
     // Latest uf_daily row on-or-before the projected date is 2026-05-11.
     expect(next.min_payment_clp).toBe(Math.round(expectedUf! * UF_ON_MAY_11));
+  });
+
+  it("a prepayment after the last cuota: the next cuota is computed on what is owed after it, the rest as before", () => {
+    const prepago = sheetRow({ cuota: "prepago 1", occurred_on: "2026-05-25", credito_restante_uf: 798, amortizacion_ext_uf: 200 });
+    const rows = buildDeptoPaymentScenarioRows([...ledger, prepago], TERMS);
+    const before = buildDeptoPaymentScenarioRows(ledger, TERMS);
+    expect(rows.slice(0, 2)).toEqual(before.slice(0, 2));
+    const next = rows[2]!;
+    expect(next).toMatchObject({ cuota: "3", occurred_on: "2026-06-11", is_next_payment: true });
+    expect(next.min_payment_uf).toBe(computeMortgageScenarioPaymentUf(798, 360, 3, 0.5, 0.06, 3));
+    expect(next.min_payment_uf).toBeLessThan(before[2]!.min_payment_uf!);
+    for (const term of [25, 20, 15, 12, 10, 5] as const) {
+      expect(next.scenarios.find((s) => s.term === term)!.payment_uf).toBe(computeMortgageScenarioPaymentUf(798, term * 12, 3, 0.5, 0.06, 3));
+    }
+    expect(next.scenarios.at(-1)).toEqual(before[2]!.scenarios.at(-1));
+    // With no balance stated after it there is no figure, never the one from before it.
+    const unstated = buildDeptoPaymentScenarioRows([...ledger, { ...prepago, credito_restante_uf: null }], TERMS)[2]!;
+    expect(unstated.min_payment_uf).toBeNull();
+  });
+
+  it("a prepayment on the last cuota's own day: the next cuota starts from the later of the two", () => {
+    const paidFirst = sheetRow({ cuota: "prepago 1", occurred_on: "2026-05-19", credito_restante_uf: 800, amortizacion_ext_uf: 200 });
+    const paidLast = { ...paidFirst, credito_restante_uf: 798 };
+    const min = (rows: DeptoMortgageSheetRow[]) => buildDeptoPaymentScenarioRows(rows, TERMS)[2]!.min_payment_uf;
+    const expected = computeMortgageScenarioPaymentUf(798, 360, 3, 0.5, 0.06, 3);
+    expect(min([ledger[0]!, ledger[1]!, paidFirst, { ...ledger[2]!, credito_restante_uf: 798 }])).toBe(expected);
+    expect(min([...ledger, paidLast])).toBe(expected);
   });
 
   it("the lender's quote of the next cuota replaces its minimum and maximum, marked quoted", () => {
