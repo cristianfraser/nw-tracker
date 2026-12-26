@@ -168,9 +168,8 @@ describe("a position whose history starts before its first document", () => {
     onCleanInstall(() => {
       send(story());
       const id = position();
-      // Fewer shares than the documents prove, a cost without its day, a day after the first document: refused.
-      expect(() => supplyPositionOpeningByHand(id, { units: 4, acquired_on: null, cost: null, cost_currency: null })).toThrow(PositionOpeningInputError);
-      expect(() => supplyPositionOpeningByHand(id, { units: 5, acquired_on: null, cost: 100, cost_currency: "usd" })).toThrow(PositionOpeningInputError);
+      // Fewer shares than the documents prove, a day after the first document: refused.
+      expect(() => supplyPositionOpeningByHand(id, { units: 4, acquired_on: day(1), cost: null, cost_currency: null })).toThrow(PositionOpeningInputError);
       expect(() => supplyPositionOpeningByHand(id, { units: 5, acquired_on: day(4), cost: null, cost_currency: null })).toThrow(PositionOpeningInputError);
       expect(positionOpeningHolding(id)).toMatchObject({ basis: "implied", units: 5, manual_units: null });
 

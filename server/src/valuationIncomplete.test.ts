@@ -16,7 +16,7 @@ import type { GroupTabAccountRow } from "./groupPerfTypes.js";
 import { insertMovement } from "./movementWrites.js";
 import { priorMonthEndYmd } from "./periodAnchorDates.js";
 import { computeShortHorizonReturnCells } from "./periodReturnsShortHorizon.js";
-import { supplyPositionOpeningByHand } from "./positionOpeningHoldings.js";
+import { settlePositionOpening, supplyPositionOpeningByHand } from "./positionOpeningHoldings.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
 import { compositionFromParts } from "./positionGlance.js";
 import { returnExcludedValueShare, returnKeptFlowShare, valuationIncompleteBlock, valuationIncompleteOf } from "./valuationIncomplete.js";
@@ -192,7 +192,7 @@ describe("a position with shares of unknown cost", () => {
       // A sale with no purchase on file: 10 shares were held that no document states; 4 are left after it.
       send([sell("s1", 30, 6, 150)]);
       const stock = position();
-      supplyPositionOpeningByHand(stock, { units: 10, acquired_on: null, cost: null, cost_currency: null });
+      supplyPositionOpeningByHand(stock, { units: 10, acquired_on: ago(30), cost: null, cost_currency: null });
       expect(valuationIncompleteOf(stock)).toEqual({ account_id: stock, reason: "cost_unknown", from_day: ago(30), to_day: null, unknown_cost_units: 4 });
       expect(returnExcludedValueShare(stock, ago(5))).toBe(1);
       expect(valuationIncompleteBlock([normal, stock])?.accounts.map((a) => [a.account_id, a.reason, a.unknown_cost_units])).toEqual([[stock, "cost_unknown", 4]]);
@@ -264,7 +264,9 @@ describe("a position with shares of unknown cost", () => {
       // 4 shares at 0.1 a day.
       for (const p of days.slice(0, -1)) expect(p.pl).toBeCloseTo(0.4, 6);
 
-      supplyPositionOpeningByHand(stock, { units: 5, acquired_on: null, cost: null, cost_currency: null });
+      // An entry on file from before the purchase day was required: it sits on the first document's day, after that day's purchase.
+      db.prepare(`UPDATE position_opening_holdings SET manual_units = 5 WHERE account_id = ?`).run(stock);
+      settlePositionOpening(stock);
       expect(valuationIncompleteOf(stock)).toMatchObject({ reason: "cost_unknown", unknown_cost_units: 2, to_day: null });
       expect(returnExcludedValueShare(stock, ago(10))).toBeCloseTo(2 / 6, 12);
       const mixed = getBucketDailySeries([ref(stock)], { unit: "usd", days: 15 }).points;
@@ -294,7 +296,7 @@ describe("a position with shares of unknown cost", () => {
       // 10 shares held before, 6 of them sold, then 5 bought on file; two days ago 3 of the earlier ones were sold: 5 known and 1 unknown are left.
       send([sell("s1", 40, 6, 150), buy("b1", 30, 5, 135)]);
       const stock = position();
-      supplyPositionOpeningByHand(stock, { units: 10, acquired_on: null, cost: null, cost_currency: null });
+      supplyPositionOpeningByHand(stock, { units: 10, acquired_on: ago(40), cost: null, cost_currency: null });
       send([sell("s2", 2, 3, 90)]);
       expect(returnExcludedValueShare(stock, ago(1))).toBeGreaterThan(0);
       expect(returnExcludedValueShare(stock, ago(1))).toBeLessThan(1);

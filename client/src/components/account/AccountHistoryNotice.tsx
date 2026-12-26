@@ -121,8 +121,8 @@ function OpeningHoldingForm({ accountId, opening }: { accountId: number; opening
       const units = parseNumberInputOrThrow(unitsText);
       if (units == null || !(units > 0)) throw new Error(t("accountDetail.historyMissing.unitsRequired"));
       const cost = costText.trim() === "" ? null : parseNumberInputOrThrow(costText);
-      if (cost != null && acquiredOn === "") throw new Error(t("accountDetail.historyMissing.costNeedsDay"));
-      return api.putOpeningHolding(accountId, { units, acquired_on: acquiredOn === "" ? null : acquiredOn, cost });
+      if (acquiredOn === "") throw new Error(t("accountDetail.historyMissing.dayRequired"));
+      return api.putOpeningHolding(accountId, { units, acquired_on: acquiredOn, cost });
     },
     onSuccess: done,
     onError: (e: Error) => setError(e.message),

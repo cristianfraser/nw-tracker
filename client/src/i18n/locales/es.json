@@ -2288,12 +2288,12 @@
       "formTitle": "Acciones anteriores al {{day}}",
       "formTitleNoDay": "Acciones anteriores al primer documento",
       "units": "Acciones",
-      "acquiredOn": "Fecha de compra (opcional)",
-      "cost": "Costo total en {{currency}} (opcional, requiere la fecha)",
+      "acquiredOn": "Fecha de compra",
+      "cost": "Costo total en {{currency}} (opcional)",
       "save": "Guardar",
       "remove": "Quitar lo ingresado",
       "unitsRequired": "Ingresa las acciones, más que cero.",
-      "costNeedsDay": "Un costo requiere la fecha de compra."
+      "dayRequired": "Ingresa el día en que se compraron las acciones."
     },
     "cashOpening": {
       "unknownBefore": "Saldo anterior al {{day}} desconocido: al menos {{amount}}",

@@ -2288,12 +2288,12 @@
       "formTitle": "Shares held before {{day}}",
       "formTitleNoDay": "Shares held before the first document",
       "units": "Shares",
-      "acquiredOn": "Purchase day (optional)",
-      "cost": "Total cost in {{currency}} (optional, needs the day)",
+      "acquiredOn": "Purchase day",
+      "cost": "Total cost in {{currency}} (optional)",
       "save": "Save",
       "remove": "Remove my entry",
       "unitsRequired": "Enter the shares, more than zero.",
-      "costNeedsDay": "A cost needs the purchase day."
+      "dayRequired": "Enter the day the shares were bought."
     },
     "cashOpening": {
       "unknownBefore": "Balance before {{day}} unknown: at least {{amount}}",

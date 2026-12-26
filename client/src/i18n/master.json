@@ -6716,12 +6716,12 @@
       "formTitle": { "en": "Shares held before {{day}}", "es": "Acciones anteriores al {{day}}" },
       "formTitleNoDay": { "en": "Shares held before the first document", "es": "Acciones anteriores al primer documento" },
       "units": { "en": "Shares", "es": "Acciones" },
-      "acquiredOn": { "en": "Purchase day (optional)", "es": "Fecha de compra (opcional)" },
-      "cost": { "en": "Total cost in {{currency}} (optional, needs the day)", "es": "Costo total en {{currency}} (opcional, requiere la fecha)" },
+      "acquiredOn": { "en": "Purchase day", "es": "Fecha de compra" },
+      "cost": { "en": "Total cost in {{currency}} (optional)", "es": "Costo total en {{currency}} (opcional)" },
       "save": { "en": "Save", "es": "Guardar" },
       "remove": { "en": "Remove my entry", "es": "Quitar lo ingresado" },
       "unitsRequired": { "en": "Enter the shares, more than zero.", "es": "Ingresa las acciones, más que cero." },
-      "costNeedsDay": { "en": "A cost needs the purchase day.", "es": "Un costo requiere la fecha de compra." }
+      "dayRequired": { "en": "Enter the day the shares were bought.", "es": "Ingresa el día en que se compraron las acciones." }
     },
     "cashOpening": {
       "unknownBefore": { "en": "Balance before {{day}} unknown: at least {{amount}}", "es": "Saldo anterior al {{day}} desconocido: al menos {{amount}}" },

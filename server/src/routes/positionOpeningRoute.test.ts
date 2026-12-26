@@ -68,11 +68,17 @@ describe("the «shares held before» form's routes", () => {
     const malformed = await call("PUT", stock, { units: -1 });
     expect(malformed.status).toBe(400);
     expect(malformed.body.error).toMatch(/units/);
-    const tooFew = await call("PUT", stock, { units: 2 });
+    for (const undated of [{ units: 3 }, { units: 3, acquired_on: null }, { units: 3, acquired_on: "", cost: 90 }]) {
+      const refused = await call("PUT", stock, undated);
+      expect(refused.status).toBe(400);
+      expect(refused.body.error).toMatch(/acquired_on is required: the day the shares were bought/);
+    }
+    const tooFew = await call("PUT", stock, { units: 2, acquired_on: "2098-06-01" });
     expect(tooFew.status).toBe(400);
     expect(tooFew.body.error).toMatch(/at least 3 shares/);
-    const notStock = await call("PUT", cash, { units: 3 });
+    const notStock = await call("PUT", cash, { units: 3, acquired_on: "2098-06-01" });
     expect(notStock.status).toBe(400);
+    expect(notStock.body.error).toMatch(/not a stock position/);
     expect(positionOpeningHolding(stock)).toMatchObject({ basis: "implied", units: 3, manual_units: null });
   });
 
