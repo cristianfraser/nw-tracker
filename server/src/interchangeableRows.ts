@@ -4,8 +4,11 @@
  * that tells one from another, or that the choice would move (something filed on it, a link, a record
  * naming it, a refused pair), leaves them for a person.
  */
+import { accountKindSlugForAccountId } from "./accountBucket.js";
+import { CARTOLA_CHECKING_KIND_SLUGS } from "./accountRoles.js";
 import { db } from "./db.js";
 import { CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG } from "./ccExpenseCategories.js";
+import { isHomeCurrency } from "./displayUnits.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { FLOW_HOLDING_TABLES } from "./flows/flowTriggerSpecs.js";
 import { movementRecordsNaming } from "./movementWrites.js";
@@ -21,9 +24,38 @@ export function holdsAssignment(movementId: number): boolean {
   return filed || db.prepare(`SELECT 1 FROM flow_links WHERE counterpart_flow_id = ?`).get(flowId) != null;
 }
 
-/** Records a conversion or its undo would lose with the row. A mail's pairing and the record of a row written from one follow it. */
+/** Whether the account is one a Chilean bank's cartola lists, which no broker's mail is about. */
+const isCartolaChecking = (accountId: number): boolean => CARTOLA_CHECKING_KIND_SLUGS.has(accountKindSlugForAccountId(accountId) ?? "");
+
+/**
+ * The account whose row a broker's mail time (`movement_event_times`) is about, of the two sides of a peso transfer:
+ * the one that is no checking account. Null when that does not single one out.
+ */
+export function brokerMailSide(fromAccountId: number, toAccountId: number): number | null {
+  if (isCartolaChecking(fromAccountId) === isCartolaChecking(toAccountId)) return null;
+  return isCartolaChecking(fromAccountId) ? toAccountId : fromAccountId;
+}
+
+/** Whether the movement's broker mail time goes with it into a transfer with a checking account and back. */
+function mailTimeFollows(movementId: number): boolean {
+  const m = db.prepare(`SELECT account_id, from_account_id, to_account_id, currency FROM movements WHERE id = ?`).get(movementId) as {
+    account_id: number | null;
+    from_account_id: number | null;
+    to_account_id: number | null;
+    currency: string;
+  };
+  if (!isHomeCurrency(m.currency)) return false;
+  if (m.account_id != null) return !isCartolaChecking(m.account_id);
+  return m.from_account_id != null && m.to_account_id != null && brokerMailSide(m.from_account_id, m.to_account_id) != null;
+}
+
+/**
+ * Records a conversion or its undo would lose with the row. A mail's pairing, the record of a row written from one
+ * and the time of the broker's mail that booked it follow it (`movementMirrorConvert.ts`).
+ */
 export function recordsLost(movementId: number): string[] {
-  const records = movementRecordsNaming(movementId).filter((t) => t !== "movement_transfer_notices" && t !== "transfer_notice_movements");
+  const follows = new Set(["movement_transfer_notices", "transfer_notice_movements", ...(mailTimeFollows(movementId) ? ["movement_event_times"] : [])]);
+  const records = movementRecordsNaming(movementId).filter((t) => !follows.has(t));
   // The mail of a deposit booked on its goal alone: without it the mail would book the deposit again.
   if (db.prepare(`SELECT 1 FROM broker_deposit_mail_claims WHERE movement_id = ?`).get(movementId) != null) records.push("broker_deposit_mail_claims");
   return records;

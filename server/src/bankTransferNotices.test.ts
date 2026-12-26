@@ -58,6 +58,15 @@ describe("matchTransferNotices", () => {
     expect(r.ambiguous).toHaveLength(1);
   });
 
+  it("leaves a line printed as no transfer aside while another fits, and takes it when it is the only one", () => {
+    const [bill, transfer] = [leg(40, CORRIENTE, "2036-06-02", -80000), leg(41, CORRIENTE, "2036-06-04", -80000)];
+    const mail = notice("outgoing", "2036-06-02 10:00", 80000, "11111", "555");
+    const pairedWith = (legs: TransferCandidateLeg[]) =>
+      matchTransferNotices([mail], tracked, legs, undefined, undefined, (l) => l.movement_id === bill.movement_id).pairs.map((p) => p.movement_id);
+    expect(pairedWith([bill, transfer])).toEqual([41]);
+    expect(pairedWith([bill])).toEqual([40]);
+  });
+
   it("leaves a mail from before the account's first bank row unpaired as history, not as a missing row", () => {
     const r = matchTransferNotices([notice("incoming", "2030-01-01 10:00", 5000, null, "11111")], tracked, [leg(1, CORRIENTE, "2036-01-01", 1)]);
     expect(r.unpaired).toEqual({ "before the account's bank history": 1 });

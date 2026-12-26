@@ -42,6 +42,7 @@ import type { RefusedMirrorPair } from "nw-tracker-contracts/dto/mirrors";
 import { checkingMovementPurchaseKey } from "./expenseKeys.js";
 import { cartolaRowPurchaseKey } from "./bankRowFacts.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
+import { brokerMailSide } from "./interchangeableRows.js";
 import { foldMirrorLegFlowsIntoTransfer, mirrorLegFlowsConflict, restoreMirrorLegFlows } from "./flows/mirrorLegFlows.js";
 
 function mirrorMergeHumanNote(outYmd: string, inYmd: string): string {
@@ -240,6 +241,8 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: A
         db.prepare(`UPDATE movement_transfer_notices SET movement_id = ? WHERE movement_id = ?`).run(transferId, leg);
         db.prepare(`UPDATE transfer_notice_movements SET movement_id = ? WHERE movement_id = ?`).run(transferId, leg);
       }
+      const brokerLeg = [out, inn].find((leg) => leg.account_id === brokerMailSide(out.account_id, inn.account_id));
+      if (brokerLeg != null) carryBrokerMailTime(brokerLeg.id, transferId);
       deleteMovements([out.id, inn.id]);
       converted.push({
         transfer_movement_id: transferId,
@@ -257,6 +260,11 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: A
   });
 
   return run(pairs);
+}
+
+/** A broker's mail stays known for the money it booked, on whichever row holds it now (`movement_event_times`). */
+function carryBrokerMailTime(from: number, to: number): void {
+  db.prepare(`UPDATE movement_event_times SET movement_id = ? WHERE movement_id = ?`).run(to, from);
 }
 
 /**
@@ -413,6 +421,8 @@ export function undoMirrorConversion(transferMovementId: number): {
     // post-cutoff daily row is stored before the day the bank filed it).
     carryLegRecords(transferMovementId, outId, fromId);
     carryLegRecords(transferMovementId, inId, toId);
+    const brokerSide = brokerMailSide(fromId, toId);
+    if (brokerSide != null) carryBrokerMailTime(transferMovementId, brokerSide === fromId ? outId : inId);
     restoreMirrorLegListing(outId, keptListing(merge, "out"), db);
     restoreMirrorLegListing(inId, keptListing(merge, "in"), db);
     const flows = restoreMirrorLegFlows(

@@ -13,6 +13,7 @@ import { db } from "./db.js";
 import { importFintualCertificado } from "./fintualCertImport.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
 import { rolledBack } from "./ingestReceiver.js";
+import { convertMirrorPairs } from "./movementMirrorConvert.js";
 import { insertMovement } from "./movementWrites.js";
 import { markDuplicates, planRacionalMovement } from "./racionalMovementsImport.js";
 import { brokerMovement } from "./test/brokerMovementFixtures.js";
@@ -94,6 +95,19 @@ describe("a deposit on file by another route", () => {
         ["deposit", "duplicate", `movement ${wire}`],
         ["goal_investment", "duplicate", `movement ${wire}`],
       ]);
+    });
+  });
+
+  it("is the transfer its own row became with its checking line: the mail sent again books nothing", () => {
+    onLedger(() => {
+      const goal = goalOnFile();
+      const mail = investment("2098-03-12", "deposit");
+      expect(send("fintual", mail).written).toBe(1);
+      const booked = db.prepare(`SELECT id FROM movements WHERE account_id = ?`).pluck().get(goal) as number;
+      const line = single("2098-03-11", checking, -PESOS);
+      const { converted } = convertMirrorPairs([{ out_movement_id: line, in_movement_id: booked }]);
+      const d = sendsNothing("fintual", mail);
+      expect(rows(d)).toEqual([["goal_investment", "duplicate", `movement ${converted[0]!.transfer_movement_id}`]]);
     });
   });
 
