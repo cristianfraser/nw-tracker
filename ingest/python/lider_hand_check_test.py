@@ -17,6 +17,7 @@ from unittest import mock
 import lider_bci_fetch as lf
 import lider_hand_check as hc
 
+SWITCH_CASES = Path(__file__).resolve().parents[2] / "server" / "contracts" / "data" / "liderBotCheckSwitchCases.json"
 RUT, CLAVE = "11111111-1", "synthetic-clave"
 API = "https://api.retailcard.cl/ssff/api/"
 LOGIN, HOME = lf.LOGIN_URL, lf.DASHBOARD_URL
@@ -174,7 +175,7 @@ class FetchTest(unittest.TestCase):
         self.latch = self.cfraser / "hand-check.json"
         self.feed = self.cfraser / "feed"
         self.profile.mkdir(parents=True)
-        (self.cfraser / "config.json").write_text(json.dumps({"rut": RUT, "keychain_service": "synthetic"}))
+        self.set_switch(False)
         self.keychain = mock.Mock(return_value=CLAVE)
         self.sessions: list[dict[str, Any]] = []
         self.fetches: list[dict[str, Any]] = []
@@ -393,13 +394,30 @@ class FetchTest(unittest.TestCase):
         self.assert_form_untouched(site)
         self.assert_never_solves()
 
+    def test_the_switch_is_on_when_the_file_does_not_name_it(self) -> None:
+        (self.cfraser / "config.json").write_text(json.dumps({"rut": RUT, "keychain_service": "synthetic"}))
+        code, out = self.run_main(FakeSite(), tty=False)
+        self.assertEqual(code, 0, out)
+        self.assertIs(self.sessions[0]["solve_cloudflare"], True)
+
     def test_any_other_value_of_the_switch_refuses_to_run(self) -> None:
         for value in ("true", 1, None):
             self.set_switch(value)
-            with self.assertRaisesRegex(SystemExit, "solve_bot_check"):
-                hc.solves_bot_check(json.loads((self.cfraser / "config.json").read_text()))
             self.assertEqual(self.run_main(FakeSite(signed_in=True), tty=False)[0], 1)
+        (self.cfraser / "config.json").write_text("{")
+        self.assertEqual(self.run_main(FakeSite(signed_in=True), tty=False)[0], 1)
         self.assertEqual(self.sessions, [])
+
+    def test_the_switch_reads_as_the_runner_reads_it(self) -> None:
+        for case in json.loads(SWITCH_CASES.read_text()):
+            if case["file"] is None:
+                continue  # the fetcher needs the file: it holds the RUT
+            with self.subTest(case["file"]):
+                if case["expect"] == "throws":
+                    with self.assertRaisesRegex(SystemExit, "lider-fetch.json"):
+                        hc.solves_bot_check(hc.fetch_config(case["file"]))
+                else:
+                    self.assertIs(hc.solves_bot_check(hc.fetch_config(case["file"])), case["expect"])
 
     # a supervised capture
     def test_a_supervised_capture_keeps_what_the_open_session_shows_until_it_ends(self) -> None:

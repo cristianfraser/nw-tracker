@@ -1,0 +1,12 @@
+[
+  { "file": null, "expect": true, "note": "no file" },
+  { "file": "{\"rut\":\"11111111-1\"}", "expect": true, "note": "the file does not name it" },
+  { "file": "{\"solve_bot_check\":true}", "expect": true },
+  { "file": "{\"solve_bot_check\":false}", "expect": false },
+  { "file": "{\"solve_bot_check\":\"false\"}", "expect": "throws" },
+  { "file": "{\"solve_bot_check\":0}", "expect": "throws" },
+  { "file": "{\"solve_bot_check\":null}", "expect": "throws" },
+  { "file": "{\"solve_bot_check\":false,}", "expect": "throws", "note": "a typo is not read as on" },
+  { "file": "[]", "expect": "throws" },
+  { "file": "", "expect": "throws" }
+]

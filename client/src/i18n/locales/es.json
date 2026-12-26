@@ -2543,6 +2543,10 @@
       "observado_usd": "El dólar observado aún no se sincroniza. Se carga solo en la próxima sincronización de mercado.",
       "observado_eur": "Esta página necesita el euro observado del Banco Central, que no está sincronizado: requiere una cuenta gratuita del Banco Central (BCENTRAL_EMAIL y BCENTRAL_PASSWORD en el .env del servidor)."
     },
+    "noDataYet": {
+      "ledger": "Aún no hay datos. Ejecuta la importación y esta página se calculará con lo que traiga.",
+      "dollar_rate": "Aún no hay un valor del dólar registrado. La sincronización de mercado lo carga."
+    },
     "unitWithoutRates": "Aún no hay tasas de {{unit}} registradas, así que no se puede mostrar nada en esa moneda. Elige otra. La sincronización de mercado carga las tasas; las del euro requieren una cuenta gratuita del Banco Central.",
     "apiBadResponse": "El servidor envió una respuesta inesperada. Inténtalo de nuevo en un momento.",
     "clientOutdated": "La app se actualizó. Recarga la página para continuar.",

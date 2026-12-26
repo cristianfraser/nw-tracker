@@ -29,9 +29,10 @@ import { browserGoneError, errorMessage } from "./stepSupport.js";
  * An older one is a keyed notice instead, as is one the view does not offer: one condition per year,
  * open until the year is answered for.
  *
- * Any other failure of a year fails the step too, after the other years. One from a certificate's click
- * on, with no refusal from the bank, ends the asking. The next run starts with the years asked longest
- * ago, so neither that nor the step's budget leaves a year unasked for ever.
+ * Any other failure of a year fails the step too, whatever the year's age, after the other years: a view
+ * that never asks for it is one. One from a certificate's click on, with no refusal from the bank, ends
+ * the asking. The next run starts with the years asked longest ago, so neither that nor the step's
+ * budget leaves a year unasked for ever.
  */
 
 /** The document ledger's kinds, each keyed by income year: answered for, and asked for (the last asked at the end). */

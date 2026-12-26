@@ -13,10 +13,11 @@ const RUT = "11111111-1";
 const call = (endpoint: string, url: string, status: number, responseBody: unknown = null): ApiCall => ({
   endpoint, url: `https://bank.example/loan/document/v2/${url}`, status, requestBody: null, responseBody, receivedAt: "2027-03-05T12:00:00.000Z",
 });
-/** How the bank answers for a year: the certificates it lists, a redirect (`null`), its gateway reaching nothing, or no answer at all. */
-type Year = string[] | null | "gateway down" | "silent";
-const listCall = (year: number, certificates: Year, stated = year) =>
-  certificates === "gateway down" || certificates === "silent"
+/** How the bank answers for a year: the certificates it lists, a redirect (`null`), its gateway reaching nothing,
+ * a click that times out (`silent`), or a view that never asks for it (`no-call`). */
+type Year = string[] | null | "gateway down" | "silent" | "no-call";
+const listCall = (year: number, certificates: string[] | null | "gateway down", stated = year) =>
+  certificates === "gateway down"
     ? call(ENDPOINT.taxCertificates, `${RUT}/${year}/inversiones/certificates`, 200, { METADATA: { STATUS: "600" } })
     : call(ENDPOINT.taxCertificates, `${RUT}/${year}/inversiones/certificates`, certificates === null ? 302 : 200,
     certificates && { periodo: String(stated), certificados: certificates.map((numero) => ({ numero, periodo: String(stated) })) });
@@ -47,7 +48,7 @@ describe("the tax certificates view's answers", () => {
 });
 
 /** The view as the step drives it: `answers` gives each year's successive answers, the last one repeating. */
-function fakeSite(answers: Record<number, Year[]>, fileStatuses: (number | "dead")[] = [200], onFile = () => {}) {
+function fakeSite(answers: Record<number, Year[]>, fileStatuses: (number | "dead" | "no-call")[] = [200], onFile = () => {}) {
   const calls: ApiCall[] = [];
   const asked: number[] = [];
   const years = Object.keys(answers).map(Number).toSorted((a, b) => b - a);
@@ -58,7 +59,7 @@ function fakeSite(answers: Record<number, Year[]>, fileStatuses: (number | "dead
     const left = answers[year]!;
     const answer = left.length > 1 ? left.shift()! : left[0]!;
     if (answer === "silent") throw Object.assign(new Error("Timeout 20000ms exceeded."), { name: "TimeoutError" });
-    calls.push(listCall(year, answer));
+    if (answer !== "no-call") calls.push(listCall(year, answer));
   };
   const node = (over: Record<string, unknown> = {}): Record<string, unknown> => {
     const self: Record<string, unknown> = { first: () => self, filter: () => self, waitFor: async () => undefined, click: async () => undefined, ...over };
@@ -82,7 +83,7 @@ function fakeSite(answers: Record<number, Year[]>, fileStatuses: (number | "dead
         click: async () => {
           const status = fileStatuses.length > 1 ? fileStatuses.shift()! : fileStatuses[0]!;
           if (status === "dead") throw new Error("the button did not take the click");
-          calls.push(fileCall(year, status));
+          if (status !== "no-call") calls.push(fileCall(year, status));
           onFile();
         },
       });
@@ -154,6 +155,39 @@ describe("tax-certificates", () => {
     expect(certificateYearsWanted("2027-03-06")).toEqual([2026]);
   });
 
+  it.each([2026, 2025])("a year the view never asks for (%i) ends a wait, not the step: the others are saved, it is recorded as nothing and the step fails", async (silent) => {
+    vi.useFakeTimers();
+    try {
+      const site = fakeSite({ 2026: [["1890"]], 2025: [["1890"]], 2024: [["1890"]], [silent]: ["no-call"] });
+      const pending = fetchTaxCertificates(site.page, site.recorder, opts()).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(30_000);
+      const err = await pending;
+      expect(String(err)).toContain(`failed: no answer for the tax certificates of ${silent} within 20s: ${silent} — `);
+      expect(stepFailureClassOf(err)).toEqual({ class: "transient", kind: "timeout" });
+      expect(inbox()).toEqual([2024, 2025, 2026].filter((y) => y !== silent).map((y) => `santander-certificado-1890-${y}.pdf`));
+      expect(certificateYearsWanted("2027-07-02")).toEqual([silent]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a file the view never asks for is a timeout too, but ends the asking: it may still come", async () => {
+    vi.useFakeTimers();
+    try {
+      const site = fakeSite({ 2026: [["1890"]], 2025: [["1890"]], 2024: [[]] }, ["no-call", 200]);
+      const pending = fetchTaxCertificates(site.page, site.recorder, opts()).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(30_000);
+      const err = await pending;
+      expect(String(err)).toContain("no answer for the certificate of 2026 within 20s: 2026 — 2026: failed; 2025, 2024: left for the next run");
+      expect(stepFailureClassOf(err)).toEqual({ class: "transient", kind: "timeout" });
+      expect(site.asked).toEqual([2026]);
+      expect(inbox()).toEqual([]);
+      expect(certificateYearsWanted("2027-03-06")).toEqual([2025, 2024, 2026]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("takes the redirect of a file for no answer, too, and still saves the next year's", async () => {
     const site = fakeSite({ 2026: [["1890"]], 2025: [["1890"]], 2024: [[]] }, [302, 200]);
     await expect(fetchTaxCertificates(site.page, site.recorder, opts())).rejects.toThrow("2026: the bank did not answer (redirected); 2025: 1 saved");
@@ -209,6 +243,7 @@ describe("tax-certificates", () => {
       { outcome: "not in the view's list", year: null, january: [2026, 2023], fails: false },
       { outcome: "the gateway reaching nothing", year: ["gateway down"], january: [2026, 2023], fails: true },
       { outcome: "a timeout", year: ["silent"], january: [2026, 2023], fails: true },
+      { outcome: "the view never asking", year: ["no-call"], january: [2026, 2023], fails: true },
       { outcome: "a dead click", year: [["1890"]], file: "dead", january: [2026, 2023], fails: true },
       { outcome: "its file redirected", year: [["1890"]], file: 302, january: [2026, 2023], fails: false },
       { outcome: "its file refused", year: [["1890"]], file: 500, january: [2026, 2023], fails: true },
@@ -216,8 +251,14 @@ describe("tax-certificates", () => {
       const answers: Record<number, Year[]> = { 2025: [[]], 2024: [[]] };
       if (year) answers[2023] = year;
       const site = fakeSite(answers, [file ?? 200]);
-      const run = await fetchTaxCertificates(site.page, site.recorder, opts("2026-12-27")).then(() => null, (err: unknown) => err as Error);
-      expect(run !== null).toBe(fails);
+      vi.useFakeTimers();
+      try {
+        const pending = fetchTaxCertificates(site.page, site.recorder, opts("2026-12-27")).then(() => null, (err: unknown) => err as Error);
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect((await pending) !== null).toBe(fails);
+      } finally {
+        vi.useRealTimers();
+      }
       expect(certificateYearsWanted("2027-01-01")).toEqual(january);
     });
 

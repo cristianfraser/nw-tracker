@@ -8,13 +8,18 @@ import { mergeStepFailureClass, type StepFailureClassReport } from "../stepResul
 
 export const ANSWER_WAIT_MS = 20_000;
 
-/** The read's value once it is known; throws when the view never made the call. */
+/**
+ * The read's value once it is known; throws when the view never made the call. That is the transient
+ * `timeout`: the step names it and the next run asks again, and nothing is recorded as answered.
+ */
 export async function answered<T>(read: () => T | undefined, what: string): Promise<T> {
   const deadline = Date.now() + ANSWER_WAIT_MS;
   for (;;) {
     const value = read();
     if (value !== undefined) return value;
-    if (Date.now() > deadline) throw new Error(`no answer for ${what} within ${ANSWER_WAIT_MS / 1000}s`);
+    if (Date.now() > deadline) {
+      throw new ClassifiedStepError({ class: "transient", kind: "timeout" }, `no answer for ${what} within ${ANSWER_WAIT_MS / 1000}s`);
+    }
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
 }

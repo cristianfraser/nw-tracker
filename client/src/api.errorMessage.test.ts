@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apiErrorMessage } from "./api";
+import { apiErrorMessage, missingDataOfAnswer } from "./api";
 
 describe("apiErrorMessage", () => {
   it("unwraps the server's { error } body", () => {
@@ -25,5 +25,18 @@ describe("apiErrorMessage", () => {
     const message = apiErrorMessage(body);
     expect(message).toContain("2026-09");
     expect(message).not.toBe("server English");
+  });
+
+  it("words a coded error itself: a page with nothing to work from yet, which the page reads as its empty state", () => {
+    const body = JSON.stringify({ error: "server English", code: "no_data_yet", reason: "ledger" });
+    expect(apiErrorMessage(body)).not.toBe("server English");
+    expect(missingDataOfAnswer(409, body)).toEqual({ key: "common.noDataYet.ledger" });
+    // The same install before its first market sync, by the page's own series or its display unit.
+    expect(missingDataOfAnswer(409, JSON.stringify({ code: "series_not_synced", series: "observado_usd" }))).toEqual({ key: "common.seriesNotSynced.observado_usd" });
+    expect(missingDataOfAnswer(409, JSON.stringify({ code: "unit_without_rates", unit: "usd" }))).toEqual({ key: "common.unitWithoutRates", params: { unit: "USD" } });
+    expect(missingDataOfAnswer(500, body)).toBeNull();
+    for (const other of ["upstream timeout", "{ cut off", JSON.stringify({ code: "series_not_synced" }), JSON.stringify({ error: "client_outdated", api_version: 9 })]) {
+      expect(missingDataOfAnswer(409, other)).toBeNull();
+    }
   });
 });

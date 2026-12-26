@@ -200,8 +200,6 @@ describe("the property and mortgage pages on one ledger", () => {
   const cuotaDates = [`${month(-3)}-11`, `${month(-2)}-11`, `${month(-1)}-11`, `${month(0)}-01`];
   const prepagoDate = `${month(-2)}-20`;
   let rows: DeptoDividendosPaymentRow[] = [];
-  let SPY_DIVIDEND_DAY = "";
-  let insertedDividend = false;
 
   beforeAll(() => {
     skip = propertyLoanPairs().length > 0;
@@ -213,14 +211,6 @@ describe("the property and mortgage pages on one ledger", () => {
     // The property in its net-worth bucket (its dashboard row reads the bucket); a loan has none.
     placeAccount(prop);
     upsertPropertyAppraisalUf(prop, pieDate, 5000);
-    // The default benchmark reinvests SPY dividends: the lean test DB stores none.
-    if (!db.prepare(`SELECT 1 FROM equity_dividends WHERE ticker = 'SPY'`).get()) {
-      SPY_DIVIDEND_DAY = (
-        db.prepare(`SELECT MIN(trade_date) AS d FROM equity_daily WHERE ticker = 'SPY' AND trade_date >= ?`).get(`${month(-8)}-01`) as { d: string }
-      ).d;
-      db.prepare(`INSERT INTO equity_dividends (ticker, ex_date, amount, currency) VALUES ('SPY', ?, 1.5, 'usd')`).run(SPY_DIVIDEND_DAY);
-      insertedDividend = true;
-    }
 
     const pesos = (u: number, d: string) => Math.round(u * uf(d));
     const cuota = (n: number, d: string, balance: number): DeptoDividendosPaymentRow => {
@@ -263,7 +253,6 @@ describe("the property and mortgage pages on one ledger", () => {
   afterAll(() => {
     if (skip) return;
     db.prepare(`DELETE FROM expense_accounts WHERE slug = ?`).run(PLACE);
-    if (insertedDividend) db.prepare(`DELETE FROM equity_dividends WHERE ticker = 'SPY' AND ex_date = ?`).run(SPY_DIVIDEND_DAY);
     removeAccountPlacement(prop);
     for (const id of [prop, loan]) {
       db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(id);

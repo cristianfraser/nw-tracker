@@ -1,14 +1,14 @@
 """Lider BCI web session through Scrapling's browser.
 
-The sign-in page carries Cloudflare's bot check. A person answers it, in a run by hand
-(`--hand-check`, lider_hand_check.py), and that run then signs in with the stored clave. Every other
-run reads with the session the browser profile keeps and never touches the sign-in form.
+The sign-in page carries Cloudflare's bot check, which the program passes by itself: a run opens the
+sign-in page with Scrapling's solver on and signs in with the stored clave whenever the session has
+ended. A run by hand (`--hand-check`, lider_hand_check.py) leaves the check to the person at the screen.
 
-An installation may opt in to the program passing the check by itself: `"solve_bot_check": true` in
-cfraser/lider-fetch.json (off when absent). Its other runs then open the sign-in page with Scrapling's
-solver on and sign in whenever the session has ended.
+An installation may leave the check to a person always: `"solve_bot_check": false` in
+cfraser/lider-fetch.json (on when absent). Only `--hand-check` then signs in; every other run reads
+with the session the browser profile keeps and never touches the sign-in form.
 
-`--hand-check` goes with every mode and never solves; `--form-only` needs it or the switch:
+`--hand-check` goes with every mode and never solves; `--form-only` needs it or the switch on:
   * feed (default): open the session, then the movements page, keep the bank's answers for the national and
     international «Por facturar» lists (`movfacturarpesos`, `movfacturardolares`), the credit-line
     balances (`consultasaldos`) and the card header (`consultadatoscabecera`), and stage them as
@@ -34,7 +34,7 @@ Safety, since the bank blocks the clave after 3 failed logins:
     saved, no latch, non-zero exit, the page text logged so a human can add real wording;
   * a session that has ended, or a check the site shows, writes cfraser/.lider-hand-check-needed.json
     and exits 3; later runs refuse, without opening the site, until a --hand-check run has signed in;
-  * with the switch on instead, a check the solver did not pass writes cfraser/.lider-turnstile-failed.json
+  * with the switch on, a check the solver did not pass writes cfraser/.lider-turnstile-failed.json
     and exits 5; later runs refuse for 20 hours, unless --retry-turnstile (the daily run: one retry a day)
     or --force. --retry-turnstile never overrides the rejected-login latch and does nothing with the switch off.
 Request bodies are never kept (the login request carries the clave); the password is never printed: the browser
@@ -61,7 +61,7 @@ from typing import Any
 from keychain_secret import keychain_password
 from lider_browser_cache import clear_http_cache
 from lider_hand_check import (
-    NEVER_SIGNED_IN, HandCheckNeeded, clear_latch, on_login, person_needed, prove_saved_session, solves_bot_check,
+    NEVER_SIGNED_IN, HandCheckNeeded, clear_latch, fetch_config, on_login, person_needed, prove_saved_session, solves_bot_check,
     wait_for_person, watch_session, write_latch,
 )
 from lider_login_failure import classify_login_failure, login_answer_verdict
@@ -244,7 +244,7 @@ def main() -> None:
     feed = not args.capture and not args.form_only
     submit = not args.form_only
 
-    cfg = json.loads(CONFIG_PATH.read_text())
+    cfg = fetch_config(CONFIG_PATH.read_text())
     rut, service = cfg["rut"], cfg["keychain_service"]
     # A run by hand leaves the check to the person at the screen, whatever the switch says.
     solve = solves_bot_check(cfg) and not hand_check
