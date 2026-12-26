@@ -4,7 +4,7 @@
  * range that listing traded in on the trades' days. Facts only, sent with the mails
  * (`fund_name_lookups`): whether they settle the name is the server's to decide (`brokerFundNames.ts`).
  */
-import { FUND_NAME_LISTINGS_MAX, type BrokerFundNameLookup, type BrokerNotificationPlanRow } from "nw-tracker-contracts";
+import { brokerFundNameLookupSchema, FUND_NAME_LISTINGS_MAX, type BrokerFundNameLookup, type BrokerNotificationPlanRow } from "nw-tracker-contracts";
 import { listingsNamed } from "nw-tracker-contracts/formats/securityName";
 import { z } from "zod";
 
@@ -107,7 +107,8 @@ export async function lookUpFundName(name: string, days: readonly string[], read
         days
       );
     }
-    return { name, looked_up_at, result: { status: "answered", ...found, traded } };
+    // Held to the kind here: an answer it does not take is a failed lookup, not a refused send of every mail.
+    return brokerFundNameLookupSchema.parse({ name, looked_up_at, result: { status: "answered", ...found, traded } });
   } catch (err) {
     return { name, looked_up_at, result: { status: "failed", error: (err instanceof Error ? err.message : String(err)).slice(0, 500) || "unknown error" } };
   }

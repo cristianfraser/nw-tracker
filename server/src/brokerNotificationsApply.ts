@@ -74,8 +74,9 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   const applied = applyFintualEmailMovementsWithIds(planned);
   const written = applied.written;
   settleFundNameQuestions(broker, planned.flatMap((p) => (p.requires_manual != null && p.unknown_fund ? [p.unknown_fund.name] : [])));
-  for (const [index, movementId] of applied.movement_ids.entries()) {
-    const { kind, ticker, fund_name } = planned[index]!.source;
+  for (const [index, { source }] of planned.entries()) {
+    const movementId = applied.movement_ids[index];
+    const { kind, ticker, fund_name } = source;
     if (movementId != null && (kind === "buy" || kind === "sell") && ticker == null && fund_name != null) recordFundNameTrade(broker, fund_name, movementId);
   }
   // «Pediste un retiro total» prints no pesos: the paid retiro of that goal says them.

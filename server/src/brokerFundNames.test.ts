@@ -15,8 +15,9 @@ import {
 } from "./brokerFundNames.js";
 import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
 import { db } from "./db.js";
-import { receiveIngest } from "./ingestHandlers.js";
+import { receiveIngest, receiveIngestPrepared } from "./ingestHandlers.js";
 import { registerInstrument } from "./marketSymbols.js";
+import { requireAt } from "./requireAt.js";
 import { brokerNotification } from "./test/brokerNotificationFixtures.js";
 
 const NAME = "Vitest Harbor PBC";
@@ -114,11 +115,41 @@ describe("a trade mail that prints only the company's name", () => {
   });
 
   it("asks when the lookup fails, tries again, and ends the question once a later lookup settles it", () => {
-    const failed = send([{ ...lookup(), result: { status: "failed", error: "HTTP 500" } }]);
-    expect(failed.planned[0]?.unknown_fund?.lookup_due).toBe(true);
+    const failedAt = (at: Date) => send([{ ...lookup(), looked_up_at: at.toISOString(), result: { status: "failed", error: "HTTP 500" } }]).planned[0]?.unknown_fund?.lookup_due;
+    expect(failedAt(new Date())).toBe(false);
+    expect(failedAt(new Date(Date.now() - 2 * 3_600_000))).toBe(true);
     expect(asks()).toBe(true);
     expect(states(send([lookup()]))).toEqual(["creates_account", "creates_account"]);
     expect(asks()).toBe(false);
+  });
+
+  it("plans each trade on the day its price is held to: the one the feeder reads prices for", () => {
+    // Past midnight in UTC, still the evening of the 13th in Chile.
+    const late = { ...sale, occurred_at: "2097-03-14T01:00:00Z" };
+    const { planned } = send(undefined, [buy, late]);
+    expect(planned.map((r) => r.occurred_on)).toEqual([DAY, DAY]);
+    const days = [{ day: requireAt(planned, 1, "the late sale").occurred_on, low: 98, high: 101 }];
+    expect(states(send([lookup({ traded: { symbol: "VHBR", currency: "usd", days } })], [buy, late]))).toEqual(["creates_account", "creates_account"]);
+  });
+
+  it("asks again for a trade on file whose name is no longer known, and never books it twice", async () => {
+    send([lookup()]);
+    db.prepare(`DELETE FROM broker_fund_names WHERE broker = 'fintual' AND name = ?`).run(NAME);
+    const unknown = send([lookup({ traded: null })]);
+    expect(states(unknown)).toEqual(["fund_name_unanswered", "fund_name_unanswered"]);
+    await confirmBrokerFundName({ broker: "fintual", name: NAME, symbol: "VHBR" }, noDescribe);
+    expect(states(send())).toEqual(["duplicate", "duplicate"]);
+  });
+
+  it("a dry run of a settling lookup reports, though its ticker is registered only by an applying one", async () => {
+    db.prepare(`DELETE FROM market_symbols WHERE ticker = 'VHBR'`).run();
+    const { details } = (await receiveIngestPrepared(
+      "broker.notifications",
+      { broker: "fintual", notifications: [buy], fund_name_lookups: [lookup()] },
+      { source: { channel: "email", ref: "vitest-fund-name-dry" }, dryRun: true }
+    )) as unknown as { details: ReturnType<typeof send> };
+    expect(details.fund_names_resolved).toEqual([{ name: NAME, symbol: "VHBR" }]);
+    expect(listBrokerFundNames().names.some((n) => n.name === NAME)).toBe(false);
   });
 
   it("registers the ticker a lookup settles before the plan, and none it does not", async () => {

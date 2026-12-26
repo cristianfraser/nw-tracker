@@ -4756,7 +4756,7 @@
     "confirmPending": "Confirming…",
     "confirmHint": "Asked once: the mails that wait are booked on the next import.",
     "reason": {
-      "lookup_failed": "The public lookup failed. The next import tries it again.",
+      "lookup_failed": "The public lookup failed. A later import tries it again.",
       "no_listing": "No US listing has exactly that name.",
       "several_listings": "Several US listings have that name.",
       "incomplete_answer": "The public lookup may have found more listings than it returned.",

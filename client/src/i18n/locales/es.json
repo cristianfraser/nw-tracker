@@ -4756,7 +4756,7 @@
     "confirmPending": "Confirmando…",
     "confirmHint": "Se pregunta una sola vez: los correos en espera se registran en la próxima importación.",
     "reason": {
-      "lookup_failed": "La búsqueda pública falló. La próxima importación la intenta de nuevo.",
+      "lookup_failed": "La búsqueda pública falló. Una próxima importación la intenta de nuevo.",
       "no_listing": "Ningún instrumento listado en EE. UU. tiene exactamente ese nombre.",
       "several_listings": "Varios instrumentos listados en EE. UU. tienen ese nombre.",
       "incomplete_answer": "La búsqueda pública puede haber encontrado más instrumentos de los que entregó.",

@@ -34,6 +34,7 @@ import { db } from "./db.js";
 import { InputError } from "./inputError.js";
 import { marketSymbol, registerInstrument, type InstrumentFacts } from "./marketSymbols.js";
 import { describeSymbol } from "./priceProviders/index.js";
+import { requireAt } from "./requireAt.js";
 
 /** Mails print a price to the cent: half of one is the most its rounding moves it out of the day's range. */
 const PRICE_ROUNDING = 0.005 + 1e-9;
@@ -122,20 +123,18 @@ function judgeFundNameLookup(broker: Broker, lookup: BrokerFundNameLookup, trade
   if (printed.some((s) => symbolKey(s) !== symbolKey(listing.symbol))) return ask("broker_lists_other");
   if (listing.venue !== "us_exchange") return ask("over_the_counter");
   const priced = trades.flatMap((t) => (t.price == null ? [] : [{ day: t.day, price: t.price }]));
-  const newest = priced[0];
-  if (newest == null) return ask("no_fill_price");
+  if (priced.length === 0) return ask("no_fill_price");
   const { traded } = result;
   if (traded == null || traded.symbol !== listing.symbol) return ask("no_price_that_day");
   if (trades.some((t) => t.currency !== traded.currency)) return ask("other_currency");
   const range = new Map(traded.days.map((d) => [d.day, d]));
-  if (priced.some((t) => !range.has(t.day))) return ask("no_price_that_day");
-  const outside = priced.some((t) => {
-    const d = range.get(t.day)!;
-    return t.price < d.low - PRICE_ROUNDING || t.price > d.high + PRICE_ROUNDING;
+  const held = priced.flatMap((t) => {
+    const d = range.get(t.day);
+    return d == null ? [] : [{ day: t.day, price: t.price, low: d.low, high: d.high }];
   });
-  if (outside) return ask("price_out_of_range");
-  const { low, high } = range.get(newest.day)!;
-  return { settled: { symbol: listing.symbol, listing_name: listing.names[0]!, exchange: listing.exchange, day: newest.day, price: newest.price, low, high } };
+  if (held.length < priced.length) return ask("no_price_that_day");
+  if (held.some((t) => t.price < t.low - PRICE_ROUNDING || t.price > t.high + PRICE_ROUNDING)) return ask("price_out_of_range");
+  return { settled: { symbol: listing.symbol, listing_name: requireAt(listing.names, 0, "the listing's name"), exchange: listing.exchange, ...requireAt(held, 0, "the newest trade") } };
 }
 
 /** The names a payload's lookups settle, by name key: what `prepare` registers before the plan. */
@@ -210,15 +209,20 @@ function storedQuestion(broker: Broker, nameKey: string): (BrokerFundNameQuestio
   };
 }
 
+/** The mail poll sends waiting mails twice an hour: a lookup worth repeating is repeated at most this often. */
+const LOOKUP_AGAIN_AFTER_MS = 60 * 60_000;
+
 /**
- * Whether the feeder should look a name up (again): never looked up, a lookup that failed, or trades the last
- * one did not judge. One made on the day of the newest trade saw that day unfinished.
+ * Whether the feeder should look a name up (again): never looked up, or trades the last lookup did not
+ * judge; after an hour, one that failed, or that was made on the newest trade's day, which it saw unfinished.
  */
 export function fundNameLookupDue(broker: Broker, name: string, batch: readonly BrokerNotification[]): boolean {
   const question = storedQuestion(broker, brokerInstrumentNameKey(name));
-  if (question == null || question.reason === "lookup_failed") return true;
   const trades = tradesNaming(batch, name);
-  return trades.length !== question.trades.length || (trades[0] != null && trades[0].day >= chileDayOf(new Date(question.looked_up_at)));
+  if (question == null || trades.length !== question.trades.length) return true;
+  const lookedUp = new Date(question.looked_up_at);
+  const unfinished = question.reason === "lookup_failed" || trades.some((t) => t.day >= chileDayOf(lookedUp));
+  return unfinished && Date.now() - lookedUp.getTime() >= LOOKUP_AGAIN_AFTER_MS;
 }
 
 const QUESTION_PREFIX = "broker-fund-name:";
@@ -228,7 +232,7 @@ export const brokerFundNameContradictedConditionKey = (broker: Broker, name: str
 
 /** Why a lookup settled nothing, for the condition's text; the app words the same reasons by their code. */
 const REASON_TEXT: Record<Exclude<FundNameQuestionReason, "broker_contradicts">, string> = {
-  lookup_failed: "the public lookup failed; the next import tries it again",
+  lookup_failed: "the public lookup failed; a later import tries it again",
   no_listing: "no US listing has exactly that name",
   several_listings: "several US listings have that name",
   incomplete_answer: "the public lookup may have found more listings than it returned",
@@ -253,8 +257,8 @@ export function settleFundNameQuestions(broker: Broker, unanswered: readonly str
       db.prepare(`DELETE FROM broker_fund_name_questions WHERE broker = ? AND name_key = ?`).run(broker, name_key);
       continue;
     }
-    const q = storedQuestion(broker, name_key)!;
-    if (q.reason === "broker_contradicts") throw new Error(`broker_fund_name_questions: «${q.name}» is asked for a contradiction, which is read from the name on file`);
+    const q = storedQuestion(broker, name_key);
+    if (q == null || q.reason === "broker_contradicts") throw new Error(`broker_fund_name_questions: ${broker} «${name_key}» is no question a lookup leaves`);
     const key = brokerFundNameConditionKey(broker, q.name);
     standing.add(key);
     raiseConditionOnce(
@@ -341,10 +345,11 @@ export async function confirmBrokerFundName(
   if (asked == null) throw new InputError(`no trade of ${TITLES[broker]} waits for the ticker of «${answer.name}»`, 404);
   const { name, currency } = asked;
   const refuseUnderTrades = (row: FundNameRow | null) => {
-    const standing = row == null || row.symbol === symbol ? 0 : tradesStandingOn(row);
+    if (row == null || row.symbol === symbol) return;
+    const standing = tradesStandingOn(row);
     if (standing > 0) {
       throw new InputError(
-        `${standing} trade(s) of «${name}» are booked on ${row!.symbol}: delete them on its page first, then answer again; their mails book them on ${symbol} on the next import`,
+        `${standing} trade(s) of «${name}» are booked on ${row.symbol}: delete them on its page first, then answer again; their mails book them on ${symbol} on the next import`,
         409,
         { code: "fund_name_has_trades" }
       );
@@ -375,7 +380,9 @@ export async function confirmBrokerFundName(
     db.prepare(`DELETE FROM broker_fund_name_questions WHERE broker = ? AND name_key = ?`).run(broker, key);
     resolveAppMessages(brokerFundNameConditionKey(broker, name));
     settleFundNameContradictions(broker);
-    return fundNameDto(storedFundName(broker, name)!);
+    const stored = storedFundName(broker, name);
+    if (stored == null) throw new Error(`broker_fund_names: «${name}» is not on file after its answer`);
+    return fundNameDto(stored);
   })();
 }
 
@@ -383,7 +390,7 @@ export async function confirmBrokerFundName(
 function fundNameQuestionOf(conditionKey: string): BrokerFundNameQuestionDto | null {
   const at = (prefix: string): { broker: Broker; nameKey: string } | null => {
     const m = new RegExp(`^${prefix}(fintual|racional):(.+)$`, "s").exec(conditionKey);
-    return m == null ? null : { broker: m[1] as Broker, nameKey: m[2]! };
+    return m == null ? null : { broker: requireAt(m, 1, "the key's broker") as Broker, nameKey: requireAt(m, 2, "the key's name") };
   };
   const asked = at(QUESTION_PREFIX);
   if (asked != null) {

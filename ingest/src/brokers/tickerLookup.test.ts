@@ -71,6 +71,11 @@ describe("lookUpFundName", () => {
     expect([two.asked.length, none.asked.length]).toEqual([1, 1]);
   });
 
+  it("is a failed lookup when an answer is not one the kind takes", async () => {
+    const { read } = reading({ quotes: [quote("VHBR*", "NMS", NAME)] });
+    expect((await lookUpFundName("Vitest Other", ["2026-02-24"], read)).result.status).toBe("failed");
+  });
+
   it("reports a failed read instead of throwing", async () => {
     const lookup = await lookUpFundName(NAME, ["2026-02-24"], async () => Promise.reject(new Error("Yahoo answered HTTP 500")));
     expect(brokerFundNameLookupSchema.parse(lookup).result).toEqual({ status: "failed", error: "Yahoo answered HTTP 500" });

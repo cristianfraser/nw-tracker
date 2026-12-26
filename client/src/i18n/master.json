@@ -14130,8 +14130,8 @@
     },
     "reason": {
       "lookup_failed": {
-        "en": "The public lookup failed. The next import tries it again.",
-        "es": "La búsqueda pública falló. La próxima importación la intenta de nuevo."
+        "en": "The public lookup failed. A later import tries it again.",
+        "es": "La búsqueda pública falló. Una próxima importación la intenta de nuevo."
       },
       "no_listing": {
         "en": "No US listing has exactly that name.",
