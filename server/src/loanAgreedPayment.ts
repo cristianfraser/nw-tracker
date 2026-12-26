@@ -7,6 +7,7 @@
 import { db } from "./db.js";
 import { isDeptoPrepagoCuota } from "./deptoDividendosLedger.js";
 import { fieldStatementsOfLoan, isPersonsStatement } from "./loanFieldStatements.js";
+import { requireAt } from "./requireAt.js";
 
 /** The day of the loan's last prepayment in the ledger; null with none. */
 export function lastPrepaymentOn(loanAccountId: number): string | null {
@@ -19,7 +20,7 @@ export function lastPrepaymentOn(loanAccountId: number): string | null {
   return rows.find((r) => isDeptoPrepagoCuota(r.cuota))?.occurred_on ?? null;
 }
 
-export type AgreedPayment = {
+type AgreedPayment = {
   value: number;
   stated_on: string;
   /** The day of the prepayment it was stated before; null while it holds. */
@@ -36,7 +37,7 @@ export function agreedPaymentOf(loanAccountId: number): AgreedPayment | null {
   const prepaidOn = lastPrepaymentOn(loanAccountId);
   const holding = stated.filter((s) => prepaidOn == null || s.stated_on >= prepaidOn);
   const pool = holding.length > 0 ? holding : stated;
-  const read = pool.find((s) => !isPersonsStatement(s)) ?? pool[0]!;
+  const read = pool.find((s) => !isPersonsStatement(s)) ?? requireAt(pool, 0, "agreed payment statements");
   if (typeof read.value !== "number") throw new Error(`loan ${loanAccountId}: loan.agreed_payment is not a number`);
   return { value: read.value, stated_on: read.stated_on, outdated_by: holding.length > 0 ? null : prepaidOn };
 }

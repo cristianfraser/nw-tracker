@@ -622,7 +622,7 @@ paths:
   minimum, a projection and extra capital; a `fixed` one shows the agreed payment and one path to the term's last cuota, though `loan_payments` keeps
   whatever its lender states.
 - **An agreed payment stated before the loan's last prepayment is the old cuota** (`loanAgreedPayment.ts`): the bank lowers
-  the cuota and keeps the term. Never show it as the next one nor write the proposed one by itself: a person or the lender states it.
+  the cuota and keeps the term. Never show it as the next one («Upcoming» lists it, marked as an estimate) nor write the proposed one by itself: a person or the lender states it.
 - **A lender's cuotas are written from the balance the ledger opens with, as far as the stated balances are explained**
   (`loanFillForward.ts`; the rule is in its header). Only a prepayment a person confirmed or typed, or one the lender
   lists, explains a fall: **never write from a simulation there**. What stops it is `mortgage-fill-stopped:<loan>`, and
