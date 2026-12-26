@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apiErrorMessage } from "./api";
+import { apiErrorMessage, noDataReasonOf } from "./api";
 
 describe("apiErrorMessage", () => {
   it("unwraps the server's { error } body", () => {
@@ -25,5 +25,14 @@ describe("apiErrorMessage", () => {
     const message = apiErrorMessage(body);
     expect(message).toContain("2026-09");
     expect(message).not.toBe("server English");
+  });
+
+  it("words a coded error itself: a page with nothing to work from yet, whose reason the page reads", () => {
+    const body = JSON.stringify({ error: "server English", code: "no_data_yet", reason: "ledger" });
+    expect(apiErrorMessage(body)).not.toBe("server English");
+    expect(noDataReasonOf(409, body)).toBe("ledger");
+    expect(noDataReasonOf(500, body)).toBeNull();
+    expect(noDataReasonOf(409, "upstream timeout")).toBeNull();
+    expect(noDataReasonOf(409, JSON.stringify({ code: "series_not_synced" }))).toBeNull();
   });
 });
