@@ -3,8 +3,10 @@
  * (`PUT /api/accounts/:id/loan-fields`): nothing writes it by itself.
  *
  * - **Months of grace and numbering**, from the lender's own first number: a ledger opened when the loan was
- *   granted, whose first cuota is numbered N + 1 and was paid N months later or more, had N months of grace
- *   that the lender numbers. One numbered 1 within two months had none. Anything else does not tell.
+ *   granted, whose first cuota is numbered N + 1, had N months of grace that the lender numbers when about
+ *   that long passed before it: N - 1 months at least (the contract may be of the month before the ledger's
+ *   first day), and never fewer than two, which any loan may take. One numbered 1 within two months had
+ *   none. Anything else does not tell.
  * - **Debt outside the balance**, from what the lender charged: at the stated rate, a cuota's interest is worth
  *   some balance, and so is its minimum over the cuotas left; the balance the lender stated before the cuota is
  *   taken off. The first cuota is left out (a contract may take interest off it). There is a figure only when
@@ -51,7 +53,7 @@ function proposedGrace(ledger: readonly DeptoMortgageSheetRow[], grantedOn: stri
   if (grantedOn != null && monthsApart(grantedOn, opening.occurred_on) > 0) return null;
   const waited = monthsApart(opening.occurred_on, first.paidOn);
   if (first.number === 1) return waited <= 2 ? { cuotas: 0, first_cuota_number: 1 } : null;
-  return waited >= first.number - 1 ? { cuotas: first.number - 1, first_cuota_number: first.number } : null;
+  return waited >= Math.max(2, first.number - 2) ? { cuotas: first.number - 1, first_cuota_number: first.number } : null;
 }
 
 /** How far two of these figures can be apart by rounding alone, in the loan's currency. */

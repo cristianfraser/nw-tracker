@@ -145,7 +145,7 @@ function settleGraceConditions(): void {
       raiseConditionOnce(
         key,
         `Mortgage data missing: ${name}`,
-        `Nobody stated ${missing.map((f) => MORTGAGE_FIELDS[f].label).join(" nor ")}, so its minimum cuota and its projection are not computed. ` +
+        `Nobody stated ${missing.map((f) => MORTGAGE_FIELDS[f].label).join(" nor ")}, so its minimum cuota, its projection and its cuotas in «Upcoming» are not computed. ` +
           `On the loan's page, under its data, confirm what is proposed or type what the loan's contract says; 0 is an answer.`
       );
     }

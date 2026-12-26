@@ -76,6 +76,10 @@ describe("what a loan's page proposes of its grace", () => {
   it("proposes nothing it cannot tell: a ledger opened later than the loan, a wrong rate, too few cuotas", () => {
     const ledger = chargedLedger(7.25, 6, 180);
     expect(graceProposal(ledger, NONE, "2000-06-01")?.grace ?? null).toBeNull();
+    // The contract is of the month before the ledger's first day; a month later it is a ledger opened late.
+    const opened = (day: string) => graceProposal([{ ...ledger[0]!, occurred_on: day }, ...ledger.slice(1)], NONE, null)?.grace ?? null;
+    expect(opened("2001-03-02")).toEqual({ cuotas: 5, first_cuota_number: 6 });
+    expect(opened("2001-04-02")).toBeNull();
     expect(chargedOutsideBalance(ledger, { ...NONE, ...NUMBERED, annual_rate: 0.05 })).toBeNull();
     expect(chargedOutsideBalance(ledger, { ...NONE, ...NUMBERED, annual_rate: null })).toBeNull();
     expect(chargedOutsideBalance(chargedLedger(7.25, 6, 180, 3), { ...NONE, ...NUMBERED })).toBeNull();
