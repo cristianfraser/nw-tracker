@@ -63,7 +63,7 @@ describe("mortgage group glance with no loan", () => {
       // The lender states the debt and not the property, the down payment or the day it was granted.
       expect((await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))?.no_loan).toEqual({
         documents_waiting: true,
-        missing: ["property.name", "property.valued_on", "property.value", "property.value_currency", "loan.name", "loan.starts_on", "loan.payment_type", "down_payment.paid_on", "down_payment.amount"],
+        missing: ["property.name", "property.valued_on", "property.value", "property.value_currency", "loan.name", "loan.starts_on", "loan.payment_type", "loan.grace_cuotas", "loan.charged_outside_balance", "down_payment.paid_on", "down_payment.amount"],
       });
     } finally {
       db.exec("ROLLBACK");
@@ -132,7 +132,7 @@ describe("mortgage group glance", () => {
         }
       }
     });
-    const variable = { payment_type: "variable", cuota_day: 11, minimum_extra_cuotas: 3 } as const;
+    const variable = { payment_type: "variable", cuota_day: 11, grace_cuotas: 0, charged_outside_balance_loan: 0 } as const;
     setLoanFields(loans[0]!, { ...variable, annual_rate: 0.03, term_cuotas: 240 });
     setLoanFields(loans[1]!, { ...variable, annual_rate: 0.06, term_cuotas: 360 });
     clearAggregationCache();
@@ -187,16 +187,19 @@ describe("mortgage group glance", () => {
     }
   });
 
-  it("a variable loan nobody stated the minimum's extra cuotas of keeps its rate, with no payoff", async () => {
+  it("a variable loan nobody stated the grace data of has no payoff", async () => {
     if (skip) return;
     const group = async () => (await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))!;
     const before = (await group()).loans[1]!;
     expect(before.payoff).not.toBeNull();
-    setLoanFields(loans[1]!, { minimum_extra_cuotas: null });
     try {
+      setLoanFields(loans[1]!, { grace_cuotas: null });
       expect((await group()).loans[1]).toMatchObject({ payoff: null, annual_rate: before.annual_rate });
+      // The rate its cuotas were charged at is read over the amount beyond the balance too.
+      setLoanFields(loans[1]!, { grace_cuotas: 0, charged_outside_balance_loan: null });
+      expect((await group()).loans[1]).toMatchObject({ payoff: null, annual_rate: null });
     } finally {
-      setLoanFields(loans[1]!, { minimum_extra_cuotas: 3 });
+      setLoanFields(loans[1]!, { grace_cuotas: 0, charged_outside_balance_loan: 0 });
     }
   });
 

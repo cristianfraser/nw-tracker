@@ -78,7 +78,7 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
     const loan = createPropertyByHand({
       name: "Vitest Fill", opened_on: over.opened_on ?? "1995-01-05", appraisal_currency: over.currency ?? "uf", appraisal: 300_000,
       loan: {
-        name: "Vitest Fill Banco", currency: over.currency ?? "uf", payment_currency: over.currency ?? "clp", balance_loan: over.balance ?? LENT, equity_paid_pay: 40_000, payment_terms: { payment_type: "variable", cuota_day: 11, minimum_extra_cuotas: 3 },
+        name: "Vitest Fill Banco", currency: over.currency ?? "uf", payment_currency: over.currency ?? "clp", balance_loan: over.balance ?? LENT, equity_paid_pay: 40_000, payment_terms: { payment_type: "variable", cuota_day: 11 }, grace_cuotas: 0, charged_outside_balance_loan: 0,
         credit: over.credit ?? null,
       },
     }).loan_account_id ?? 0;
@@ -695,10 +695,10 @@ describe("filling a loan's ledger from what its lender lent", { timeout: 60_000 
         { source: { channel: "file", ref: "vitest-facts" } }
       );
 
-    it("asks a person only for the two names and how the cuota is set, and fills the loan with its own prepayment and balances", () => {
+    it("asks a person only for the two names, how the cuota is set and the grace data, and fills the loan with its own prepayment and balances", () => {
       expect(read().status).toBe("applied");
       const [entry] = buildMortgageCompleteness().entries;
-      expect(entry?.missing_required).toEqual(["property.name", "loan.name", "loan.payment_type"]);
+      expect(entry?.missing_required).toEqual(["property.name", "loan.name", "loan.payment_type", "loan.grace_cuotas", "loan.charged_outside_balance"]);
       expect(entry?.stated).toMatchObject({ property: { value: 300_000 }, down_payment: { amount: 40_000 }, loan: { original_principal: 100_000 } });
       const loan = property({ currency: "usd", balance: 100_000, credit: { lender: "vitest_bank", credit_number: "VB-1" } });
       expect(ledger(loan)).toEqual([["pie", 100_000], ["1", 99_499.5], ["2", 98_999], ["prepago 1", 88_999], ["3", 88_498.5]]);

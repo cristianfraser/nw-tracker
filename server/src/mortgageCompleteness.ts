@@ -11,8 +11,9 @@ import {
   MORTGAGE_FIELDS,
   MORTGAGE_FIELD_KEYS,
   figuresNeeding,
-  isFieldOfPaymentType,
+  isFieldOfLoan,
   isMortgageField,
+  isRequiredField,
   isMortgageListField,
   statesMortgageField,
   type MortgageFacts,
@@ -29,8 +30,9 @@ import { isDeptoPieCuota, isDeptoPrepagoCuota, propertyAppraisalsAsc } from "./d
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { InputError } from "./inputError.js";
 import { LOAN_BENCHMARK_INDEX } from "./loanBenchmarks.js";
-import { STATED_LOAN_FIELDS, fieldStatementsOfLoan, isPersonsStatement, recordPersonField } from "./loanFieldStatements.js";
-import { loanPaymentType } from "./loanTerms.js";
+import { STATED_LOAN_FIELDS, fieldStatementsOfLoan, isPersonsStatement, loanFieldValue, recordPersonField } from "./loanFieldStatements.js";
+import { graceProposal, requireGraceFits } from "./loanGraceProposal.js";
+import { loanTerms } from "./loanTerms.js";
 import { outdatedAgreedPayment } from "./loanOutdatedPayment.js";
 import { settleLoanFieldConditions } from "./loanFieldConditions.js";
 import { creditOfLoan, loanLenderNames, refusedCreditsOfLoan } from "./loanLenderCredits.js";
@@ -162,15 +164,18 @@ function entryOfProperty(propertyAccountId: number, loanAccountId: number | null
     return stated.length > 0 ? onFile(...stated, ...base.sources) : base;
   };
   const stop = loanAccountId == null ? null : loanFillStop(loanAccountId);
-  const paymentType = loanAccountId == null ? null : loanPaymentType(loanAccountId);
+  const terms = loanTerms(loanAccountId);
+  const paymentType = terms.payment_type;
   const paidOff = isLoanPaidOff(ledger);
+  const grantedOn = loanAccountId == null ? null : (loanFieldValue(loanAccountId, "loan.starts_on")?.value ?? null);
+  if (grantedOn != null && typeof grantedOn !== "string") throw new Error(`loan ${loanAccountId}: loan.starts_on is not a day`);
   const typedPrepayments = loanAccountId == null ? [] : statedPrepayments(loanAccountId);
-  const fields = MORTGAGE_FIELD_KEYS.filter((f) => (loanAccountId != null || f.startsWith("property.")) && isFieldOfPaymentType(f, paymentType)).map((field) => {
+  const fields = MORTGAGE_FIELD_KEYS.filter((f) => (loanAccountId != null || f.startsWith("property.")) && isFieldOfLoan(f, terms)).map((field) => {
     const own = status(field);
     return {
       field,
       // After months of grace nothing else says what was owed.
-      required: MORTGAGE_FIELDS[field].required || (field === "loan.balance_after_grace" && stop?.kind === "grace"),
+      required: isRequiredField(field) || (field === "loan.balance_after_grace" && stop?.kind === "grace"),
       ...own,
       needed_for: neededFor(field, own, opening?.loan_currency ?? null, paymentType, paidOff),
     };
@@ -185,6 +190,7 @@ function entryOfProperty(propertyAccountId: number, loanAccountId: number | null
     typed: statements.filter(isPersonsStatement).map((s) => ({ field: s.field, value: s.value })),
     stop,
     outdated_payment: loanAccountId == null ? null : outdatedAgreedPayment(loanAccountId),
+    grace_proposal: loanAccountId == null || paidOff ? null : graceProposal(ledger, terms, grantedOn),
     typed_prepayments: typedPrepayments.map((p) => ({
       id: p.id,
       paid_on: p.paidOn,
@@ -215,8 +221,8 @@ function entryOfCredit(lender: string, creditNumber: string): MortgageCompletene
     property_account_id: null,
     loan_account_id: null,
     loan_currency: single.loan?.currency ?? null,
-    fields: MORTGAGE_FIELD_KEYS.filter((f) => isFieldOfPaymentType(f, paymentType)).map((field) => {
-      const required = MORTGAGE_FIELDS[field].required;
+    fields: MORTGAGE_FIELD_KEYS.filter((f) => isFieldOfLoan(f, single.loan ?? {})).map((field) => {
+      const required = isRequiredField(field);
       if (statesMortgageField(facts, field)) return { field, required, ...onFile(lender), needed_for: [] };
       const rows = field.startsWith("cuota.") ? cuotas : prepayments;
       const own: Status = isMortgageListField(field) && (rows ?? []).length === 0 ? { status: "none_yet", sources: [], missing_rows: null } : MISSING;
@@ -227,6 +233,7 @@ function entryOfCredit(lender: string, creditNumber: string): MortgageCompletene
     typed: [],
     stop: null,
     outdated_payment: null,
+    grace_proposal: null,
     typed_prepayments: [],
     recorded_prepayments: [],
     credit: null,
@@ -255,8 +262,8 @@ export function setLoanFields(loanAccountId: number, body: LoanFieldsBody): void
   const propertyId = deptoPropertyIdOfAccount(loanAccountId);
   const [opening] = propertyId == null || propertyId === loanAccountId ? [] : deptoLedgerForLoan(loanAccountId);
   if (!opening) throw new InputError(`account ${loanAccountId} is not a loan with a ledger`);
-  const { balance_after_grace_loan = null, agreed_payment_loan = null } = body;
-  requireLoanCoins({ balance_after_grace_loan, agreed_payment_loan }, opening.loan_currency);
+  const { balance_after_grace_loan = null, agreed_payment_loan = null, charged_outside_balance_loan = null } = body;
+  requireLoanCoins({ balance_after_grace_loan, agreed_payment_loan, charged_outside_balance_loan }, opening.loan_currency);
   const today = chileCalendarTodayYmd();
   db.transaction(() => {
     for (const field of STATED_LOAN_FIELDS) {
@@ -266,6 +273,14 @@ export function setLoanFields(loanAccountId: number, body: LoanFieldsBody): void
       const value = (body as Record<string, string | number | null | undefined>)[key];
       if (value !== undefined) recordPersonField(loanAccountId, field, value, opening.loan_currency, today);
     }
+    // Without months of grace there is no other first number.
+    if (body.grace_cuotas === 0) recordPersonField(loanAccountId, "loan.first_cuota_number", null, opening.loan_currency, today);
+    // Nor, with nothing charged on beyond the balance, anything to be owed or not.
+    if (!((loanTerms(loanAccountId).charged_outside_balance ?? 0) > 0)) {
+      if (body.outside_balance_owed != null) throw new InputError("outside_balance_owed is asked only when the lender charges on more than its balance: state charged_outside_balance_loan first");
+      recordPersonField(loanAccountId, "loan.outside_balance_owed", null, opening.loan_currency, today);
+    }
+    requireGraceFits(loanTerms(loanAccountId), deptoLedgerForLoan(loanAccountId));
     settleLoanFieldConditions();
   })();
 }

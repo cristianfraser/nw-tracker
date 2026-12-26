@@ -48,6 +48,8 @@ export interface DeptoMortgageSheetRow {
   yy_pct: string | null;
   tasa_plus: number | null;
   credito_restante_loan: number | null;
+  /** What is owed after the payment: the lender's balance, and from the first cuota on what is stated to be owed beyond it. */
+  owed_loan: number | null;
   pct_credito_loan: string | null;
   restante_pay: number | null;
   pct_de_total: string | null;
@@ -373,6 +375,18 @@ export interface LoanOutdatedPaymentDto {
   proposal: { payment: Money; insurance: Money; balance: Money; cuotas: number } | null;
 }
 
+/**
+ * What the app proposes for the data of a loan's grace, from the figures its lender stated (server
+ * `loanGraceProposal.ts`); a person confirms it or types their own. Null where the ledger does not tell.
+ */
+export interface LoanGraceProposalDto {
+  grace: { cuotas: number; first_cuota_number: number } | null;
+  /** The amount beyond the stated balance that `cuotas` cuotas were charged on. */
+  outside_balance: { amount: Money; cuotas: number } | null;
+  /** The stated amount beyond the balance, while nobody said whether it is owed too. */
+  owed_question: Money | null;
+}
+
 export interface MortgageCompletenessEntryDto {
   /** Null while the property is not in the app: the documents of `stated` wait for it. */
   property_account_id: number | null;
@@ -388,6 +402,8 @@ export interface MortgageCompletenessEntryDto {
   stop: LoanFillStopDto | null;
   /** The agreed payment to state again, when a prepayment outdated it. */
   outdated_payment: LoanOutdatedPaymentDto | null;
+  /** Null once the loan's grace data is stated, and while there is nothing to propose. */
+  grace_proposal: LoanGraceProposalDto | null;
   /** What the person typed and the ledger has not reached. */
   typed_prepayments: LoanStatedPrepaymentDto[];
   /** What the person typed and the ledger has. */

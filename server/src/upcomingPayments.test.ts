@@ -70,6 +70,7 @@ describe("mortgageUpcomingItems", () => {
     agreed: null,
     minUf: 20,
     maxUf: 30,
+    lastCuota: 400,
     quote: null,
     bestPay: null,
     usualPaceUf: null,
@@ -96,14 +97,29 @@ describe("mortgageUpcomingItems", () => {
     ]);
   });
 
-  it("with no minimum (the loan's rate or term is not stated), shows the pace with no bounds, the quoted cuota with its own, and nothing past them", () => {
+  it("with no minimum (the loan's rate or term is not stated), shows the pace with no bounds, the quoted cuota with its own, and nothing past the payoff", () => {
     const paced = mortgageUpcomingItems({ ...base, minUf: null, usualPaceUf: [25, 35] }, TODAY, "2027-03", flatUf);
     expect(paced.map((i) => [i.cuota, i.amount, i.bounds_clp])).toEqual([
       [33, 1_000_000, null],
       [34, 1_200_000, null],
     ]);
     const quoted = mortgageUpcomingItems({ ...base, minUf: null, quote: { minUf: 10.5, maxUf: 75 } }, TODAY, "2027-03", flatUf);
-    expect(quoted.map((i) => [i.cuota, i.amount, i.bounds_clp])).toEqual([[33, 420_000, { min: 420_000, max: 3_000_000 }]]);
+    expect(quoted.map((i) => [i.cuota, i.amount, i.bounds_clp])).toEqual([
+      [33, 420_000, { min: 420_000, max: 3_000_000 }],
+      ...[34, 35, 36, 37].map((n) => [n, null, null]),
+    ]);
+  });
+
+  it("lists the cuotas whose amount the loan's data does not give, on their day and until the term ends, and no total that holds one", () => {
+    const items = mortgageUpcomingItems({ ...base, minUf: null, maxUf: null, lastCuota: 34 }, "2026-11-12", "2027-03", flatUf);
+    expect(items.map((i) => [i.cuota, i.due_iso, i.amount, i.bounds_clp, i.overdue])).toEqual([
+      [33, "2026-11-11", null, null, false],
+      [34, "2026-12-11", null, null, false],
+    ]);
+    const known = { ...items[0]!, key: "known", kind: "hoa" as const, amount: 5000 };
+    const months = upcomingMonthsInUnit(groupUpcomingByMonth([...items, known], "2026-11-12"), "clp", TODAY);
+    expect(months.map((m) => m.total_in_unit)).toEqual([null, null]);
+    expect(upcomingPaymentsDtoMonths(months)[0]).toMatchObject({ total: null, items: [{ amount: null, amount_in_unit: null }, { amount_in_unit: 5000 }] });
   });
 
   it("takes the UF module's best day for its month, and is overdue only past the 10th of the next month", () => {
@@ -144,7 +160,7 @@ describe("mortgageUpcomingItems", () => {
   });
 
   it("lists a fixed payment at the agreed amount on its day, with no bounds, until the term ends", () => {
-    const fixed = { ...base, agreed: { paymentUf: 12.5, lastCuota: 34, outdated: false }, minUf: null, maxUf: null };
+    const fixed = { ...base, agreed: { paymentUf: 12.5, outdated: false }, lastCuota: 34, minUf: null, maxUf: null };
     const items = mortgageUpcomingItems(fixed, "2026-11-12", "2027-03", flatUf);
     expect(items.map((i) => [i.cuota, i.due_iso, i.amount, i.bounds_clp, i.estimated, i.overdue])).toEqual([
       [33, "2026-11-11", 500_000, null, false, true],
@@ -472,8 +488,8 @@ describe("buildUpcomingPayments", () => {
     expect(months).toEqual([...months].sort());
     for (const m of block.months) {
       // The total adds the bills in the unit: a peso bill as it is, a card's foreign part at today's mid.
-      expect(m.total).toBe(m.items.reduce((a, i) => a + i.amount_in_unit, 0));
-      for (const i of m.items) if (i.card == null) expect(i.amount_in_unit).toBe(i.amount.value);
+      expect(m.total).toBe(m.items.reduce((a, i) => a + i.amount_in_unit!, 0));
+      for (const i of m.items) if (i.card == null) expect(i.amount_in_unit).toBe(i.amount!.value);
     }
   });
 
@@ -484,7 +500,7 @@ describe("buildUpcomingPayments", () => {
       const pesos = buildUpcomingPayments(TODAY);
       expect(block.months.map((m) => m.pay_month)).toEqual(pesos.months.map((m) => m.pay_month));
       for (const m of block.months) {
-        expect(m.total).toBe(roundToCurrency(m.items.reduce((a, i) => a + i.amount_in_unit, 0), unit));
+        expect(m.total).toBe(roundToCurrency(m.items.reduce((a, i) => a + i.amount_in_unit!, 0), unit));
         // The rows keep the currency each bill is stated in.
         const same = pesos.months.find((p) => p.pay_month === m.pay_month)!;
         expect(m.items.map((i) => i.amount)).toEqual(same.items.map((i) => i.amount));

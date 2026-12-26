@@ -8,6 +8,7 @@ import {
   upsertPropertyAppraisalUf,
   type DeptoDividendosPaymentRow,
 } from "./deptoDividendosLedger.js";
+import { recordPersonField } from "./loanFieldStatements.js";
 import {
   computeMortgageGroupPrepaymentComparison,
   computeMortgagePrepaymentComparison,
@@ -58,6 +59,7 @@ function seed(withChargedPrepago = false, withPrincipalColumnPrepago = false): n
     );
     insertLoanPaymentRow({ movement_id: mid, loan_account_id: accountId, leg: "property", origin: "import", ...loanPaymentColumnsFromPaymentRow(row) });
   };
+  recordPersonField(accountId, "loan.charged_outside_balance", 0, "uf", "2025-05-01");
   upsertPropertyAppraisalUf(propertyId, "2025-05-01", 1500);
   ledgerRow({ cuota: "pie", occurred_on: "2025-05-01", amount_clp: 20_000_000, credito_restante_uf: 1000 });
   ledgerRow({

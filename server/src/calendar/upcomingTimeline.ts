@@ -205,7 +205,7 @@ function buildWindow(
       kind,
       at: atOf(index(date)),
       ratio: kind === "payment" ? (busiest > 0 ? fraction(sum / busiest) : 0) : null,
-      amount_in_unit: kind === "payment" || kind === "incoming" ? sum : null,
+      amount_in_unit: (kind === "payment" || kind === "incoming") && group.every((s) => s.amount != null) ? sum : null,
       row_keys: group.map((s) => s.key),
       stack,
       soon: group.some((s) => s.soon === "today") ? "today" : group.some((s) => s.soon === "tomorrow") ? "tomorrow" : null,

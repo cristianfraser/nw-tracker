@@ -123,8 +123,11 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
     byDay.set(day, [...(byDay.get(day) ?? []), e]);
   }
   const outMonths: CalendarDto["months"] = [];
+  const plus = (a: number | null, b: number | null) => (a == null || b == null ? null : a + b);
+  const rounded = (v: number | null) => (v == null ? null : roundToCurrency(v, unit));
   const weekEnd = addDaysIso(today, 6);
-  let weekOut = 0;
+  /** Null once a payment of unknown amount is in it. */
+  let weekOut: number | null = 0;
   let weekIn = 0;
   for (let m = 0; m < months; m++) {
     const month = addCalendarMonths(fromMonth, m);
@@ -134,25 +137,26 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
     const ranges: CalendarRangeDto[] = ranged
       .filter((e) => e.date <= last && e.date_to >= first)
       .map((e) => ({ key: e.key, event: e, shown_from: e.date > first ? e.date : first, shown_to: e.date_to < last ? e.date_to : last }));
-    let monthOut = 0;
+    let monthOut: number | null = 0;
     let monthIn = 0;
     let monthPaid = 0;
     for (let day = `${month}-01`; day <= last; day = addDaysIso(day, 1)) {
       const dayEvents = (byDay.get(day) ?? []).sort(compareCalendarEvents);
-      let out = 0;
+      let out: number | null = 0;
       let inn = 0;
       for (const e of dayEvents) {
         if (e.status === "paid" && e.kind !== "automatic_charge") monthPaid += e.amount_in_unit ?? 0;
-        if (!e.counts_in_totals || e.amount_in_unit == null) continue;
-        if (e.direction === "out") out += e.amount_in_unit;
+        if (!e.counts_in_totals) continue;
+        if (e.direction === "out") out = plus(out, e.amount_in_unit);
+        else if (e.amount_in_unit == null) continue;
         else if (e.direction === "in") inn += e.amount_in_unit;
       }
-      out = roundToCurrency(out, unit);
+      out = rounded(out);
       inn = roundToCurrency(inn, unit);
-      monthOut += out;
+      monthOut = plus(monthOut, out);
       monthIn += inn;
       if (day >= today && day <= weekEnd) {
-        weekOut += out;
+        weekOut = plus(weekOut, out);
         weekIn += inn;
       }
       days.push({
@@ -168,7 +172,7 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
     }
     outMonths.push({
       month,
-      out_total: roundToCurrency(monthOut, unit),
+      out_total: rounded(monthOut),
       in_total: roundToCurrency(monthIn, unit),
       paid_total: roundToCurrency(monthPaid, unit),
       days,
@@ -181,7 +185,7 @@ export function buildCalendarPayloadFor(unit: CurrencyCode, fromMonth: string, m
     today,
     months: outMonths,
     holiday_calendars: personHolidayCalendars(),
-    next_seven_days: { out_total: roundToCurrency(weekOut, unit), in_total: roundToCurrency(weekIn, unit) },
+    next_seven_days: { out_total: rounded(weekOut), in_total: roundToCurrency(weekIn, unit) },
     overdue: overdue.sort(compareCalendarEvents),
     undated,
     income_projection_errors: built.income_projection_errors,

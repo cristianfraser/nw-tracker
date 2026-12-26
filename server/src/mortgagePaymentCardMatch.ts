@@ -34,7 +34,7 @@ import { MATCH_WINDOWS } from "./matching/windows.js";
 import { addBusinessDaysIso } from "nw-tracker-contracts";
 import { db } from "./db.js";
 import { cachedFlowsExpenseLines } from "./flowsMortgageCarrying.js";
-import { numericCuota } from "./mortgagePaymentCompute.js";
+import { numericCuota } from "./loanSchedule.js";
 
 export const OVERDUE_BUSINESS_DAYS = MATCH_WINDOWS.mortgage_cuota_overdue.daysAfter;
 export const CHECK_WINDOW_DAYS = MATCH_WINDOWS.mortgage_cuota_check_window.daysBefore;

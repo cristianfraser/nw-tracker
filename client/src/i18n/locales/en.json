@@ -705,6 +705,8 @@
     "breakdownOpen": "Show the lines under {{name}}",
     "breakdownClose": "Hide the lines under {{name}}",
     "ccUpcoming": {
+      "amountMissing": "amount not known",
+      "amountMissingHint": "The loan's page asks for the data this amount needs.",
       "undated": "No date yet",
       "timeline": {
         "ariaLabel": "The next two months on a ruler: payments, money coming in, closes, deliveries and ranges",
@@ -1130,6 +1132,9 @@
       "equityPaid": "Paid into the property so far",
       "paymentCurrency": "Payments charged in",
       "create": "Add property",
+      "outsideOwedRequired": "Say whether the amount beyond the balance is owed too.",
+      "graceNote": "Months of grace are the first ones, with no payment, while their interest is added to the debt; enter 0 if there were none. The amount beyond the balance is what the lender charges interest on besides the balance it states; enter 0 if it charges on that balance alone.",
+      "zeroOrMoreRequired": "Enter a number in «{{field}}»; 0 if there is none.",
       "numberRequired": "Enter a number above zero in «{{field}}».",
       "paymentTypeRequired": "Choose the payment type.",
       "created": "Property added.",
@@ -2054,6 +2059,7 @@
       "colAccumulated": "Accumulated"
     },
     "depto": {
+      "outsideBalance": "Includes {{amount}} owed beyond the balance the lender states.",
       "loanData": {
         "title": "The loan's data",
         "complete": "Every figure the loan needs is on file.",
@@ -2092,6 +2098,28 @@
           "confirm": "Yes, the payment is now {{amount}}",
           "figure": "New agreed payment, insurance included ({{currency}})",
           "figureRequired": "Enter the new agreed payment."
+        },
+        "graceProposal": {
+          "months": "The first payment on file is number {{number}}, so the loan seems to have had months of grace ({{months}}) that the lender numbers. The contract says how many.",
+          "none": "The first payment on file is number 1, soon after the loan began, so it seems to have had no months of grace.",
+          "confirmMonths": "Yes, months of grace: {{months}}",
+          "confirmNone": "Yes, no months of grace"
+        },
+        "outsideProposal": {
+          "ask": "In {{cuotas}} payments the lender charged interest on {{amount}} more than the balance it states. Either answer below uses that amount in the payments ahead.",
+          "owed": "If it is also owed, the debt goes up and your net worth goes down by {{amount}}, today and on every day since the first payment. If it is not, both stay as they are. The lender's payoff certificate shows which: if it is owed, the total to pay is higher than the stated balance by about that amount, besides the interest of the current month and any prepayment fee.",
+          "none": "In {{cuotas}} payments the lender charged interest on the balance it states, and on nothing beyond it.",
+          "confirmOwed": "It is owed: add {{amount}} to the debt",
+          "confirmNotOwed": "Not owed: use it only for the payments",
+          "confirmNone": "Yes, nothing beyond the balance",
+          "figure": "Amount charged on beyond the balance ({{currency}})",
+          "figureRequired": "Enter the amount charged on beyond the balance; 0 if there is none."
+        },
+        "outsideOwed": {
+          "ask": "The lender charges interest on {{amount}} more than the balance it states. Is it owed too?",
+          "none": "Not stated",
+          "owed": "Owed: it counts in the debt",
+          "not_owed": "Not owed: only the interest is worked out on it"
         },
         "paymentType": {
           "none": "Not stated",
@@ -4969,7 +4997,10 @@
       "balance_after_grace": "debt after the months of grace",
       "payment_type": "payment type",
       "cuota_day": "payment's day of the month",
-      "minimum_extra_cuotas": "extra payments in the minimum's term",
+      "grace_cuotas": "months of grace",
+      "first_cuota_number": "number of the first payment after the months of grace",
+      "charged_outside_balance": "amount the lender charges interest on beyond the balance it states",
+      "outside_balance_owed": "whether that amount is owed too",
       "agreed_payment": "agreed payment, insurance included",
       "term_cuotas": "number of payments",
       "annual_rate": "annual rate",

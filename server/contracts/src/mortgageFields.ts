@@ -12,9 +12,10 @@
  * in (a UF loan paid in pesos). The property's value names its own.
  */
 import { z } from "zod";
-import { LOAN_PAYMENT_TYPES, type LoanPaymentType } from "./dto/apiConstants.js";
+import { LOAN_PAYMENT_TYPES, OUTSIDE_BALANCE_ANSWERS, type LoanPaymentType, type OutsideBalanceAnswer } from "./dto/apiConstants.js";
 
-type FieldType = "text" | "day" | "month_day" | "count" | "currency" | "rate" | "amount" | "payment_type";
+/** `count` starts at 1; `whole` may be 0, which is an answer. */
+type FieldType = "text" | "day" | "month_day" | "count" | "whole" | "currency" | "rate" | "amount" | "payment_type" | "outside_answer";
 export { LOAN_PAYMENT_TYPES, type LoanPaymentType };
 /** The currency an amount is in: the loan's, the payments', or the one the property is valued in. */
 type FieldUnit = "loan" | "payment" | "value";
@@ -48,9 +49,12 @@ export const MORTGAGE_FIELDS = {
   "loan.balance_after_grace": { type: "amount", unit: "loan", required: false, label: "the debt when the first cuota was due", meaning: "What was owed after months of grace whose interest the lender added to the debt; needed only then." },
   "loan.payment_type": { type: "payment_type", required: true, label: "the payment type", meaning: "Whether the person pays an agreed cuota (fixed) or chooses what to pay above a minimum (variable). Nothing infers it: the lender states it or a person picks it.", needed_for: ["next_cuota", "minimum_cuota", "projection"] },
   "loan.cuota_day": { type: "month_day", required: false, label: "the cuota's day of the month", meaning: "The day of the month each cuota is due from; in a shorter month, its last day.", needed_for: ["next_cuota", "minimum_cuota", "projection"] },
-  "loan.minimum_extra_cuotas": { type: "count", required: false, only_for: "variable", label: "the minimum's extra cuotas", meaning: "The minimum is the annuity over the number of cuotas, less the cuota's own number, plus this many: 1 ends with the term, more makes the minimum lower.", needed_for: ["minimum_cuota", "projection"] },
   "loan.agreed_payment": { type: "amount", unit: "loan", required: false, only_for: "fixed", label: "the agreed payment", meaning: "The whole cuota as agreed with the lender, its insurance included.", needed_for: ["next_cuota", "projection"] },
-  "loan.term_cuotas": { type: "count", required: false, label: "the number of cuotas", meaning: "How many cuotas the loan was granted for.", needed_for: ["minimum_cuota", "projection"] },
+  "loan.term_cuotas": { type: "count", required: false, label: "the number of cuotas", meaning: "How many months the loan was granted for, a cuota each, the months of grace among them.", needed_for: ["minimum_cuota", "projection"] },
+  "loan.grace_cuotas": { type: "whole", required: true, label: "the months of grace", meaning: "How many of the term's first months pay nothing while their interest is added to the debt; 0 when the first month pays.", needed_for: ["minimum_cuota", "projection"] },
+  "loan.first_cuota_number": { type: "count", required: false, label: "the first paid cuota's number", meaning: "The number the lender gives the first cuota that pays something after the months of grace: 1, or one more than those months when it numbers them too. A loan with no months of grace starts at 1 and has no such question.", needed_for: ["minimum_cuota", "projection"] },
+  "loan.charged_outside_balance": { type: "amount", unit: "loan", required: true, label: "the amount charged on beyond the stated balance", meaning: "The lender charges its interest and works out its cuotas on the balance it states plus this amount, which no cuota or prepayment changes; 0 when it charges on the balance it states. It is not debt by itself: loan.outside_balance_owed says.", needed_for: ["minimum_cuota", "projection"] },
+  "loan.outside_balance_owed": { type: "outside_answer", required: false, label: "whether that amount is owed", meaning: "Whether the amount charged on beyond the stated balance is also debt (owed), so it counts in what is owed from the first cuota on, or only what the interest is worked out on (not_owed). Asked only when there is such an amount; nothing infers it.", needed_for: ["projection"] },
   "loan.annual_rate": { type: "rate", required: false, label: "the annual rate", meaning: "The loan's yearly interest rate, as a fraction (0.045 is 4.5%): the effective one, which a month's rate compounds to.", needed_for: ["minimum_cuota", "projection", "benchmark"] },
   "loan.life_insurance_factor": { type: "rate", required: false, label: "the life insurance factor", meaning: "A cuota's life insurance as a fraction of what is owed just before it: that balance, in the payments' currency at the cuota's day, times this factor is the cuota's life insurance (0.00005 is 0.005% each month).", needed_for: ["life_insurance"] },
   "loan.first_cuota_on": { type: "day", required: false, label: "the first cuota's day", meaning: "The day the first cuota that paid something was due; the schedule counts from its month." },
@@ -99,10 +103,26 @@ export function figuresNeeding(field: MortgageField, paymentType: LoanPaymentTyp
   return paymentType === "fixed" ? all.filter((f) => !VARIABLE_FIGURES.includes(f)) : all;
 }
 
-/** Whether a loan of this payment type has the field; with the type not stated, only the fields both types have. */
-export function isFieldOfPaymentType(field: MortgageField, paymentType: LoanPaymentType | null): boolean {
+/** What a loan states that decides which other fields it has. */
+export type LoanFieldBasis = { payment_type?: LoanPaymentType | null; grace_cuotas?: number | null; charged_outside_balance?: number | null };
+
+/** The fields only another answer above 0 opens, and that answer: required of the loans that have them. */
+const OPENED_BY: Partial<Record<MortgageField, "grace_cuotas" | "charged_outside_balance">> = {
+  "loan.first_cuota_number": "grace_cuotas",
+  "loan.outside_balance_owed": "charged_outside_balance",
+};
+
+/** Whether a loan has the field: one only a payment type has needs that type stated, and one another answer opens needs that answer. */
+export function isFieldOfLoan(field: MortgageField, loan: LoanFieldBasis): boolean {
+  const opener = OPENED_BY[field];
+  if (opener) return (loan[opener] ?? 0) > 0;
   const only = (MORTGAGE_FIELDS[field] as FieldSpec).only_for;
-  return only === undefined || only === paymentType;
+  return only === undefined || only === loan.payment_type;
+}
+
+/** Whether a loan that has the field needs it. */
+export function isRequiredField(field: MortgageField): boolean {
+  return MORTGAGE_FIELDS[field].required || field in OPENED_BY;
 }
 
 /** The groups a loan has one of, and the ones it has a list of. */
@@ -110,7 +130,7 @@ const ONE_GROUPS = ["property", "loan", "down_payment"] as const;
 const LIST_GROUPS = { cuota: "cuotas", prepayment: "prepayments" } as const;
 type ListGroup = keyof typeof LIST_GROUPS;
 
-type ValueOf<T extends FieldType> = T extends "month_day" | "count" | "rate" | "amount" ? number : T extends "payment_type" ? LoanPaymentType : string;
+type ValueOf<T extends FieldType> = T extends "month_day" | "count" | "whole" | "rate" | "amount" ? number : T extends "payment_type" ? LoanPaymentType : T extends "outside_answer" ? OutsideBalanceAnswer : string;
 type FieldsOf<G extends string> = {
   [F in MortgageField as F extends `${G}.${infer N}` ? N : never]?: ValueOf<(typeof MORTGAGE_FIELDS)[F]["type"]>;
 };
@@ -132,10 +152,12 @@ const VALUE_SCHEMAS: Record<FieldType, z.ZodType> = {
   day: z.iso.date(),
   month_day: z.number().int().min(1).max(31),
   count: z.number().int().positive(),
+  whole: z.number().int().nonnegative(),
   currency: z.string().regex(/^[a-z]{2,5}$/),
   rate: z.number().min(0).lt(1),
   amount: z.number().nonnegative(),
   payment_type: z.enum(LOAN_PAYMENT_TYPES),
+  outside_answer: z.enum(OUTSIDE_BALANCE_ANSWERS),
 };
 
 /** The schema of what a source with this supply sends: its fields and no other, the ones it always supplies present. */

@@ -6,7 +6,8 @@ import {
 } from "./mortgagePaymentCompute.js";
 import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 
-const TERMS = { annual_rate: 0.06, life_insurance_factor: 0.00005 };
+const PLAIN = { grace_cuotas: 0, first_cuota_number: null, charged_outside_balance: 0, outside_balance_owed: null };
+const TERMS = { annual_rate: 0.06, life_insurance_factor: 0.00005, ...PLAIN };
 
 // Controlled UF rate on a far-future date so the split math is deterministic regardless of
 // what uf_daily holds in the synthetic test DB. on-or-before this date returns exactly this
@@ -27,6 +28,7 @@ function basePrior(overrides: Partial<DeptoMortgageSheetRow> = {}): DeptoMortgag
     mm_pct: null,
     yy_pct: null,
     tasa_plus: null,
+    owed_uf: 2000,
     credito_restante_uf: 2000,
     pct_credito_uf: null,
     restante_clp: 80_000_000,
@@ -185,7 +187,7 @@ describe("mortgagePaymentCompute", () => {
   it("works the life insurance out only with the loan's factor; a typed one needs none", () => {
     const prior = basePrior({ cuota: "8", occurred_on: "2031-05-05", credito_restante_uf: 2000, uf_clp_day: TEST_UF_CLP });
     const input = { occurred_on: TEST_UF_YMD, pago_clp: 812_000, interes_clp: 312_000, incendio_clp: 40_000, min_uf: 14.5, cuota: "9" };
-    const none = { annual_rate: null, life_insurance_factor: null };
+    const none = { ...PLAIN, annual_rate: null, life_insurance_factor: null };
     expect(computeMortgagePaymentRow([prior], input, TERMS).sheet.desgravamen_clp).toBe(Math.round(2000 * TEST_UF_CLP * 0.00005));
     expect(() => computeMortgagePaymentRow([prior], input, none)).toThrow(/life insurance is needed/);
     expect(computeMortgagePaymentRow([prior], { ...input, desgravamen_clp: 4_000 }, none)).toMatchObject({ desgravamen_default_clp: null, sheet: { desgravamen_clp: 4_000 } });

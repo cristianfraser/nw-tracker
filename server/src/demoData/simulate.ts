@@ -1688,11 +1688,13 @@ export function simulate(person: Person, market: MarketReader, today: Ymd, optio
         mortgages.set(h.key, { house: h, cuotas: [], pieClp, principalUf: h.valueUf - h.pieUf, pieDate: h.pieDate });
       }
       const mortgage = mortgages.get(h.key);
-      if (mortgage && month > h.month) {
+      if (mortgage && month > addMonths(h.month, h.graceMonths)) {
         const day = mortgageCuotaDueOn(month, h.cuotaDay);
         if (day <= today) {
-          const n = mortgage.cuotas.filter((c) => c.n != null).length + 1;
-          const balanceUf = mortgageBalanceUf(mortgage);
+          const paid = mortgage.cuotas.filter((c) => c.n != null).length;
+          const n = h.graceMonths + paid + 1;
+          // The first cuota finds the interest of the months of grace added to the debt.
+          const balanceUf = mortgageBalanceUf(mortgage) * (paid === 0 ? Math.pow(1 + h.monthlyRate, h.graceMonths) : 1);
           const s = mortgageCuotaUf(h, balanceUf, h.termMonths - (n - 1));
           const extUf = Math.min(h.monthlyExtraUf, s.balanceAfterUf);
           const ufDay = market.uf(day);

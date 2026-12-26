@@ -46,7 +46,7 @@ paths:
 `mortgage-cuota-ambiguous:<loan>:<cuota>`, `loan-capital-to-confirm:<loan>`,
 `mortgage-receipt-waiting:<receipt>`, `mortgage-receipt-to-confirm:<receipt>`, `mortgage-lender-waiting:<lender>:<credit>`,
 `mortgage-field-differs:<loan>:<field>`, `mortgage-cuota-day-missing:<loan>`,
-`mortgage-agreed-payment-outdated:<loan>`,
+`mortgage-agreed-payment-outdated:<loan>`, `mortgage-grace-missing:<loan>`, `mortgage-charged-outside-differs:<loan>`,
 `mortgage-fill-stopped:<loan>`,
 `fintual-login`, `fintual-goal-shares:<account>`, `fintual-goal-nav:<account>`, `fintual-goal-name:<name>`, `pension-transfer:<account>`, `pension-pair-contradicted:<movement>`, `retiro-unlisted:<movement>`, `deposit-unlisted:<movement>`, `unemployment-fund:<account>`,
 `unemployment-fund-month:<account>`, `unemployment-fund-statements-waiting`, `unemployment-fund-payments-waiting`, `unemployment-fund-withdrawals-differ`, `dj1929-broker:<broker>:<tax year>`, `bank-interest:<tax year>`, `savings-row-kinds:<account>`,

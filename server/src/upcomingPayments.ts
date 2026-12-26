@@ -31,7 +31,7 @@ import {
 import { buildUpcomingTimeline } from "./calendar/upcomingTimeline.js";
 import { mortgageUfReminderOfLoan } from "./mortgageUfReminder.js";
 import { nextCuotaQuoteForLoan } from "./mortgageLenderQuotes.js";
-import { numericCuota } from "./mortgagePaymentCompute.js";
+import { lastCuotaNumber, numericCuota } from "./loanSchedule.js";
 import { mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
 import { mortgageUsualPaceForUpcoming, usualPacePaymentsLoan } from "./mortgageUsualPace.js";
 import { utilityBillMonth } from "./utilityBillsApply.js";
@@ -86,9 +86,10 @@ export type UpcomingPaymentItem = {
    * What the row shows (the mortgage: its cuota at the usual pace), in the currency it is stated
    * in: pesos for a bill, the mortgage and a declared payment; a card's in the card's billing frame
    * (`card.currency`). Amounts in different currencies add up only in a display unit
-   * (`upcomingMonthsInUnit`).
+   * (`upcomingMonthsInUnit`). Null for a cuota whose amount waits for data of its loan: it is listed on
+   * its day all the same, and no total that holds it is known.
    */
-  amount: number;
+  amount: number | null;
   /** The mortgage cuota's minimum and maximum (the lender accepts nothing outside them), for the hover only; null for everything else. */
   bounds_clp: { min: number; max: number } | null;
   /** No document states the amount yet (projected, last period's, or declared). */
@@ -135,11 +136,11 @@ export type UpcomingPaymentsMonth = {
 
 /** A month and its items with each `amount` also in the block's display unit, and the month's total there. */
 export type UpcomingPaymentsMonthInUnit = Omit<UpcomingPaymentsMonth, "items"> & {
-  /** The month's total in the block's `unit` (Σ of the items' `amount_in_unit`). */
-  total_in_unit: number;
+  /** The month's total in the block's `unit` (Σ of the items' `amount_in_unit`); null when one is not known. */
+  total_in_unit: number | null;
   items: (UpcomingPaymentsMonth["items"][number] & {
     /** `amount` in the block's `unit`, at today's mid rate (what paying it costs now). */
-    amount_in_unit: number;
+    amount_in_unit: number | null;
     /** `bounds_clp` in the block's `unit`; null with no bounds. */
     bounds_in_unit: { min: number; max: number } | null;
   })[];
@@ -228,21 +229,24 @@ export type MortgageUpcomingInput = {
   nextScheduleYmd: string;
   cuotaDay: number;
   /**
-   * A loan with a fixed payment: the agreed payment and the last cuota its term states (null when it
-   * states none). Every other figure here is then null, and the cuota is due on its day. `outdated`: it is
+   * A loan with a fixed payment: the agreed payment. Every other figure here but `lastCuota`
+   * is then null, and the cuota is due on its day. `outdated`: it is
    * the payment from before a prepayment, the last one known, so what it lists is an estimate.
    */
-  agreed: { paymentUf: number; lastCuota: number | null; outdated: boolean } | null;
+  agreed: { paymentUf: number; outdated: boolean } | null;
   /** The currency the loan is stated in: what every `…Uf` figure here is in (the UF, for the first loans). */
   loanCurrency: string;
   /**
    * Projected minimum (amortization at the remaining balance) and the bank's posted máxima, in the
    * loan's currency. The maximum is null for a loan whose cuotas state none (the form does not ask
    * for it): the figure shown is then bounded only from below. The minimum is null for a loan whose rate or term
-   * nobody stated: its cuotas are listed at the usual pace with no bounds, and not at all past it.
+   * nobody stated: its cuotas are listed at the usual pace with no bounds, and not at all past it; with no pace
+   * either, with no amount.
    */
   minUf: number | null;
   maxUf: number | null;
+  /** The number of the term's last cuota; null while the loan's data does not say. */
+  lastCuota: number | null;
   /** The lender's quote of `nextCuota` (`mortgage_lender_quotes`): its figures replace the projection for that cuota only. */
   quote: { minUf: number; maxUf: number } | null;
   /**
@@ -265,6 +269,7 @@ export type MortgageUpcomingInput = {
  * along as `bounds_clp` for the hover. Estimated («≈») unless a quote is stored and the figure is
  * its minimum to the peso (a fixed dividendo): a pace is a habit, not a bill. Overdue past its
  * window (the day before the next cuota's). Past the cuota the usual pace pays the loan off with, the minimum.
+ * While the loan's data gives neither, the cuotas are listed on their day with no amount.
  *
  * A fixed payment is the agreed one on its day, through the stated term: no bounds, estimated while its
  * pesos wait for that day's rate or its new figure after a prepayment waits for a person, overdue the day after.
@@ -303,8 +308,8 @@ export function mortgageUpcomingItems(
   };
   for (let k = 0; schedule.slice(0, 7) <= horizonEndMonth; k += 1) {
     if (input.agreed) {
-      const { paymentUf, lastCuota, outdated } = input.agreed;
-      if (lastCuota != null && cuota > lastCuota) break;
+      const { paymentUf, outdated } = input.agreed;
+      if (input.lastCuota != null && cuota > input.lastCuota) break;
       const amount = Math.round(paymentUf * loanRate(schedule, cuota));
       out.push(
         cuotaItem({ due_iso: schedule, amount, bounds_clp: null, estimated: outdated || (!isHomeCurrency(input.loanCurrency) && schedule > todayYmd), overdue: todayYmd > schedule })
@@ -316,7 +321,14 @@ export function mortgageUpcomingItems(
     const minUf = quoted?.minUf ?? input.minUf;
     const statedMaxUf = quoted?.maxUf ?? input.maxUf;
     const paceUf = input.usualPaceUf?.[k] ?? null;
-    if (minUf == null && paceUf == null) break;
+    if (minUf == null && paceUf == null) {
+      // The pace paid the loan off, or the term is over: no more cuotas.
+      if (input.usualPaceUf != null || (input.lastCuota != null && cuota > input.lastCuota)) break;
+      const windowEnd = mortgageCuotaWindow(schedule.slice(0, 7), input.cuotaDay).end;
+      out.push(cuotaItem({ due_iso: schedule, amount: null, bounds_clp: null, estimated: false, overdue: todayYmd > windowEnd }));
+      advance();
+      continue;
+    }
     const month = schedule.slice(0, 7);
     const due = input.bestPay && input.bestPay.month === month ? input.bestPay.date : schedule;
     const windowEnd = mortgageCuotaWindow(month, input.cuotaDay).end;
@@ -530,7 +542,8 @@ function mortgageInput(
       nextCuota: agreed.cuota,
       nextScheduleYmd: agreed.due_on,
       loanCurrency: agreed.loan_currency,
-      agreed: { paymentUf: agreed.payment_uf, lastCuota: terms.term_cuotas, outdated: agreed.outdated_by != null },
+      agreed: { paymentUf: agreed.payment_uf, outdated: agreed.outdated_by != null },
+      lastCuota: lastCuotaNumber(terms),
       minUf: null,
       maxUf: null,
       quote: null,
@@ -546,7 +559,7 @@ function mortgageInput(
   const minUf = next.min_payment_uf;
   const maxUf = next.scenarios.find((s) => s.term === "max")?.payment_uf ?? null;
   const quoteOfNext = nextCuotaQuoteForLoan(mortgageId, ledger);
-  const usualPace = mortgageUsualPaceForUpcoming(ledger.map(mortgageLedgerRowDto));
+  const usualPace = mortgageUsualPaceForUpcoming(ledger.map(mortgageLedgerRowDto), terms);
   let cuotasInHorizon = 0;
   for (let m = nextScheduleYmd.slice(0, 7); m <= horizonEndMonth; m = addCalendarMonths(m, 1)) cuotasInHorizon += 1;
   const reminder = mortgageUfReminderOfLoan(todayYmd, mortgageId);
@@ -562,6 +575,7 @@ function mortgageInput(
     loanCurrency: next.loan_currency,
     minUf,
     maxUf,
+    lastCuota: lastCuotaNumber(terms),
     quote: quoteOfNext ? { minUf: quoteOfNext.min_uf, maxUf: quoteOfNext.max_uf } : null,
     usualPaceUf: usualPace == null ? null : usualPacePaymentsLoan(usualPace, cuotasInHorizon),
     bestPay,
@@ -770,7 +784,8 @@ export function upcomingMonthsInUnit(
     return v;
   };
   const inUnit = (amount: number, from: CurrencyCode): number => roundToCurrency(convert(amount, from), unit);
-  const amountInUnit = (it: UpcomingPaymentsMonth["items"][number]): number => {
+  const amountInUnit = (it: UpcomingPaymentsMonth["items"][number]): number | null => {
+    if (it.amount == null) return null;
     if (it.card == null) return inUnit(it.amount, HOME_CURRENCY);
     let sum = 0;
     for (const [currency, owed] of Object.entries(it.card.owed)) {
@@ -787,13 +802,20 @@ export function upcomingMonthsInUnit(
     }));
     return {
       ...m,
-      total_in_unit: roundToCurrency(
-        items.reduce((a, it) => a + it.amount_in_unit, 0),
-        unit
-      ),
+      total_in_unit: sumOrUnknown(items.map((it) => it.amount_in_unit), unit),
       items,
     };
   });
+}
+
+/** A sum in `unit`; null when one of its amounts is not known, never the sum of the others. */
+export function sumOrUnknown(amounts: readonly (number | null)[], unit: string): number | null {
+  let sum = 0;
+  for (const amount of amounts) {
+    if (amount == null) return null;
+    sum += amount;
+  }
+  return roundToCurrency(sum, unit);
 }
 
 /** A bill's figure as a money value: the bills and the mortgage cuota are stated in the home currency. */
@@ -824,7 +846,7 @@ export function upcomingPaymentsDtoMonths(months: readonly UpcomingPaymentsMonth
       }
       return {
         ...rest,
-        amount: card != null ? { value: amount, currency: card.currency } : billMoney(amount),
+        amount: amount == null ? null : card != null ? { value: amount, currency: card.currency } : billMoney(amount),
         bounds:
           bounds_clp == null || bounds_in_unit == null
             ? null

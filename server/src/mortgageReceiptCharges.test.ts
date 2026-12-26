@@ -227,7 +227,7 @@ describe("the bank line a lender's receipt was paid with", { timeout: 60_000 }, 
     db.prepare(`INSERT INTO fx_rates (base, quote, date, mid, source) VALUES ('eur', 'usd', ?, 1.1, 'vitest')`).run(day);
     return createPropertyByHand({
       name: "Vitest Receipt", opened_on: day, appraisal_currency: "uf", appraisal: 3000,
-      loan: { name: "Vitest Receipt Banco", currency: "uf", payment_currency: "clp", balance_loan: 2000, equity_paid_pay: 20_000_000, payment_terms: { payment_type: "variable", cuota_day: 11, minimum_extra_cuotas: 3 } },
+      loan: { name: "Vitest Receipt Banco", currency: "uf", payment_currency: "clp", balance_loan: 2000, equity_paid_pay: 20_000_000, payment_terms: { payment_type: "variable", cuota_day: 11 }, grace_cuotas: 0, charged_outside_balance_loan: 0 },
     });
   }
 });

@@ -9,6 +9,7 @@ import {
   upsertPropertyAppraisalUf,
   type DeptoDividendosPaymentRow,
 } from "./deptoDividendosLedger.js";
+import { openAppMessageKeys } from "./appMessages.js";
 import { DEPTO_PROPERTY_ACCOUNT_IMPORT_KEY, deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { receiveIngest } from "./ingestHandlers.js";
 import { rolledBack } from "./ingestReceiver.js";
@@ -395,6 +396,21 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
     expect(openCount()).toBe(0);
   });
 
+  it("holds the ledger's stated balance to the lender's, whatever the loan owes beyond it", (ctx) => {
+    if (skip) ctx.skip();
+    rolledBack(() => {
+      setLoanFields(mortgageId!, { annual_rate: 0.04, term_cuotas: 360, grace_cuotas: 0, charged_outside_balance_loan: 7.25, outside_balance_owed: "owed" });
+      const newest = deptoLedgerForLoan(mortgageId!).at(-1)!;
+      expect(newest.owed_uf).toBeCloseTo(newest.credito_restante_uf! + 7.25, 4);
+      for (const read_at of ["1990-03-20T10:00:00-03:00", "1990-03-21T10:00:00-03:00"]) {
+        const read = send({ ...AFTER, read_at, credit: { ...AFTER.credit, balance_uf: newest.credito_restante_uf! } }, true);
+        expect(read.status).toBe("applied");
+        expect(read.details.balance).toMatchObject({ status: "ok", diff_uf: 0 });
+      }
+      expect([...openAppMessageKeys("mortgage-balance:"), ...openAppMessageKeys("mortgage-field-differs:")]).toEqual([]);
+    });
+  });
+
   it("a quote read before the last prepayment is not the next cuota's, until the portal is read again", (ctx) => {
     if (skip) ctx.skip();
     rolledBack(() => {
@@ -402,7 +418,7 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
         const ledger = deptoLedgerForLoan(mortgageId!);
         return buildDeptoPaymentScenarioRows(ledger, loanTerms(mortgageId!), nextCuotaQuoteForLoan(mortgageId!, ledger)).at(-1)!;
       };
-      setLoanFields(mortgageId!, { annual_rate: 0.04, term_cuotas: 360, minimum_extra_cuotas: 1 });
+      setLoanFields(mortgageId!, { annual_rate: 0.04, term_cuotas: 360, grace_cuotas: 0, charged_outside_balance_loan: 0 });
       const prepaidOn = (day: string) =>
         db.prepare(`UPDATE movements SET occurred_on = ? WHERE id IN (SELECT movement_id FROM loan_payments WHERE loan_account_id = ? AND cuota = 'prepago 1')`).run(day, mortgageId);
       // Read at 22:00 in Chile, already the next day in UTC: it is the Chile day that counts.
@@ -415,7 +431,7 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
       // It does not hold the portal's next read back either.
       expect(metlifeReadInputs().latestQuoteDueOn).toBeNull();
       const [balance, insurance] = [2900, deptoLedgerForLoan(mortgageId!).find((r) => r.cuota === "2")!.total_seguros_uf!];
-      expect(computed.min_payment_uf).toBe(computeMortgageScenarioPaymentUf(balance, 360, 3, insurance, 0.04, 1));
+      expect(computed.min_payment_uf).toBe(computeMortgageScenarioPaymentUf(balance, 358, insurance, 0.04));
       // The lender restates the same figures: they are its word on the debt after the prepayment.
       const quotes = quoteCount();
       const again = (at: string) => send({ ...AFTER, read_at: at, credit: { ...AFTER.credit, balance_uf: 2900 } }, true).details.quote;

@@ -52,7 +52,7 @@ import { usBiweeklyPayDates } from "../usBankCalendar.js";
 import { listCcPaymentEvidenceRows } from "../ccPaymentMirrorEvidence.js";
 import { loadAllDeptoLedgers } from "../deptoLedgerFromMovements.js";
 import { realEstateBillSlotsReadOnly } from "../flowsRealEstateExpenses.js";
-import { numericCuota } from "../mortgagePaymentCompute.js";
+import { numericCuota } from "../loanSchedule.js";
 import { CONTRIBUCIONES_DUE_MONTHS } from "../realEstateExpenseMerchants.js";
 import { ufProjectorIfSynced } from "../ufProjection.js";
 import {
@@ -109,7 +109,8 @@ function upcomingDateCertainty(it: UpcomingPaymentItem): CalendarCertainty {
   }
 }
 
-function upcomingAmountCertainty(it: UpcomingPaymentItem): CalendarCertainty {
+function upcomingAmountCertainty(it: UpcomingPaymentItem): CalendarCertainty | null {
+  if (it.amount == null) return null;
   if (it.estimated) return "estimated";
   // The open facturación still grows until its close.
   if (it.card?.is_open_month) return "estimated";
@@ -126,7 +127,7 @@ export function upcomingItemEvent(it: UpcomingPaymentItem, today: string): Calen
     date_kind: it.due_kind,
     date_certainty: upcomingDateCertainty(it),
     direction: "out",
-    amount: { value: it.amount, currency },
+    amount: it.amount == null ? null : { value: it.amount, currency },
     owed_by_currency: it.card ? { ...it.card.owed } : null,
     amount_certainty: upcomingAmountCertainty(it),
     counts_in_totals: true,

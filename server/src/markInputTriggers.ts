@@ -153,6 +153,13 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
     ],
   },
   {
+    // What a loan owes beyond its stated balance, and from which cuota, moves its debt and its property's
+    // net equity over their whole history (`loanSchedule.ts`).
+    table: "loan_field_statements",
+    targets: (r) => [{ account: `${r}.loan_account_id`, date: FULL_HISTORY }],
+    watch: ["loan_account_id", "field", "source", "amount_minor", "currency", "day", "number", "choice"],
+  },
+  {
     // A rate row moves no day before its own: a card's dollar sub-balance on a day is valued at
     // that day's rate.
     table: "fx_daily",

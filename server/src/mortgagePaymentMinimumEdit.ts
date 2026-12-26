@@ -29,7 +29,8 @@ import {
 } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { loanPaymentType, loanTerms } from "./loanTerms.js";
-import { computeMortgagePaymentRow, numericCuota, requireLoanCoins } from "./mortgagePaymentCompute.js";
+import { numericCuota } from "./loanSchedule.js";
+import { computeMortgagePaymentRow, requireLoanCoins } from "./mortgagePaymentCompute.js";
 import { requireDeptoMortgageAccount } from "./mortgagePaymentCreate.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 

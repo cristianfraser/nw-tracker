@@ -55,6 +55,9 @@ export function DeptoBalanceBand({
                 <span className={styles.amb}>{formatMoney({ value: balance.prepaid_loan, currency: loanCurrency })}</span> ·{" "}
                 <span>{formatMoney({ value: balance.cuotas_paid_loan, currency: loanCurrency })}</span>
               </div>
+              {balance.outside_balance_loan === 0 ? null : (
+                <p className="muted">{t("accountDetail.depto.outsideBalance", { amount: formatMoney({ value: balance.outside_balance_loan, currency: loanCurrency }) })}</p>
+              )}
             </div>
             <div className={styles.grp}>
               <div className={cn("mono", styles.kv)}>

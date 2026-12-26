@@ -54,7 +54,7 @@ describe("calendar payload", () => {
         expect(d.out_total).toBe(counted.reduce((a, e) => a + (e.amount_in_unit ?? 0), 0));
         for (const e of d.events) expect(e.kind).not.toBe("holiday");
         if (d.holidays.some((h) => h.calendar === "chile")) expect(d.bank_day).toBe(false);
-        out += d.out_total;
+        out += d.out_total!;
       }
       expect(m.out_total).toBe(out);
     }

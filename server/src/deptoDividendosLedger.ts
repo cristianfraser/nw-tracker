@@ -90,6 +90,8 @@ export type DeptoMortgageSheetRow = {
   yy_pct: string | null;
   tasa_plus: number | null;
   credito_restante_uf: number | null;
+  /** What is owed after the payment: that balance and what is stated to be owed beyond it (`owedAfterRows`). */
+  owed_uf: number | null;
   pct_credito_uf: string | null;
   restante_clp: number | null;
   pct_de_total: string | null;
@@ -216,14 +218,14 @@ export function assertDeptoPrepagoSequencing(
 }
 
 /**
- * Forward-filled **crédito restante (UF)** from the depto ledger at each snapshot date:
+ * Forward-filled **debt (UF)** from the depto ledger (`owed_uf`) at each snapshot date:
  * last row with `occurred_on <=` the exact date, in chronological order — a prepago's
  * balance drop lands on the prepago's own date (rows are sequential per
  * {@link assertDeptoPrepagoSequencing}; the old first-of-month → month-end cutoff
  * expansion and the prepago-row skip are gone — both invented month-grain values on a
  * daily grid).
  */
-export function deptoCreditoRestanteUfBySnapshotDates(
+export function deptoOwedUfBySnapshotDates(
   dateStrsAsc: readonly string[],
   ledger: readonly DeptoMortgageSheetRow[]
 ): Map<string, number> {
@@ -234,7 +236,7 @@ export function deptoCreditoRestanteUfBySnapshotDates(
   let last: number | null = null;
   for (const d of dateStrsAsc) {
     while (j < sorted.length && sorted[j]!.occurred_on <= d) {
-      const v = sorted[j]!.credito_restante_uf;
+      const v = sorted[j]!.owed_uf;
       if (v != null && Number.isFinite(v)) last = v;
       j++;
     }
@@ -244,7 +246,7 @@ export function deptoCreditoRestanteUfBySnapshotDates(
 }
 
 /**
- * Mortgage balance in CLP at each snapshot: **crédito restante (UF) × UF** (`uf_daily`), rounded to whole pesos.
+ * Mortgage debt in CLP at each snapshot: **what is owed (UF) × UF** (`uf_daily`), rounded to whole pesos.
  * `ufClpByDate` must come from `storedPairRatesOnOrBefore("uf", "clp", …)` in `rates.ts` (not the dividendos sheet).
  */
 export function deptoMortgageCloseClpBySnapshotDates(
@@ -266,15 +268,15 @@ export function deptoMortgageCloseClpBySnapshotDates(
   return out;
 }
 
-/** Forward-filled crédito restante (UF) from the full dividendos ledger (incl. pie). */
+/** Forward-filled debt (UF) from the full dividendos ledger (incl. pie). */
 export function deptoMortgageBalanceUfBySnapshotDates(
   dateStrsAsc: readonly string[],
   ledger: readonly DeptoMortgageSheetRow[]
 ): Map<string, number> {
-  return deptoCreditoRestanteUfBySnapshotDates(dateStrsAsc, ledger);
+  return deptoOwedUfBySnapshotDates(dateStrsAsc, ledger);
 }
 
-/** Mortgage balance in CLP: crédito restante (UF) × UF día (`uf_daily`). */
+/** Mortgage debt in CLP: what is owed (UF) × UF día (`uf_daily`). */
 export function deptoMortgageBalanceClpBySnapshotDates(
   dateStrsAsc: readonly string[],
   ledger: readonly DeptoMortgageSheetRow[],
@@ -297,7 +299,7 @@ export type DeptoAccountMarkAtYmd = { value_clp: number; as_of_date: string };
 /**
  * Net equity UF at each snapshot — DERIVED as gross − balance: forward-filled
  * **valor vivienda (UF)** (the observed tasación, a row column) minus forward-filled
- * **crédito restante (UF)**, both at the exact snapshot date in chronological order
+ * **debt (UF)**, both at the exact snapshot date in chronological order
  * (prepago rows included — their balance drop lands on their own date). Only on/after
  * pie / compra.
  */
@@ -322,8 +324,8 @@ export function deptoNetEquityUfBySnapshotDates(
         gross = row.valor_vivienda_uf;
         native = row.valor_vivienda_native ?? null;
       }
-      if (row.credito_restante_uf != null && Number.isFinite(row.credito_restante_uf)) {
-        balance = row.credito_restante_uf;
+      if (row.owed_uf != null && Number.isFinite(row.owed_uf)) {
+        balance = row.owed_uf;
       }
       j++;
     }

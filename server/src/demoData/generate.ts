@@ -589,6 +589,7 @@ function writeMortgage(m: Ledger["mortgages"][number], ids: Map<Acct, number>): 
     });
     insertLoanPaymentRow({ movement_id: pieMovementId, loan_account_id: loanId, leg: "property", origin: "import", ...loanPaymentColumnsFromPaymentRow(pie) });
     upsertPropertyAppraisalUf(propertyId, m.pieDate, r4(h.valueUf));
+    const firstCuota = m.cuotas.find((c) => c.n != null);
     for (const c of [...m.cuotas].sort((a, b) => a.date.localeCompare(b.date))) {
       // A prepago is all extra amortization, with no interest or insurance.
       const regular = c.n != null;
@@ -605,24 +606,26 @@ function writeMortgage(m: Ledger["mortgages"][number], ids: Map<Acct, number>): 
           min_uf: regular ? r4(c.pmtUf) : null,
           max_uf: regular ? r4(c.pmtUf * 1.2 + c.extUf) : null,
           credito_restante_uf: r4(c.balanceAfterUf),
+          ...(c === firstCuota && h.graceMonths > 0 ? { balance_before_uf: r4(c.balanceAfterUf + c.amortUf + c.extUf) } : {}),
         },
         { origin: "import" }
       );
       upsertPropertyAppraisalUf(propertyId, c.date, r4(valueUfAt(c.date)));
     }
     // What the loan is computed by, as he would type it from the contract.
-    const first = m.cuotas.find((c) => c.n === 1);
     const newest = m.cuotas.filter((c) => c.n != null).at(-1);
     setLoanFields(loanId, {
       payment_type: h.payment.type,
       cuota_day: h.cuotaDay,
-      ...(h.payment.type === "variable" ? { minimum_extra_cuotas: h.payment.minimumExtraCuotas } : {}),
+      grace_cuotas: h.graceMonths,
+      ...(h.graceMonths > 0 ? { first_cuota_number: h.graceMonths + 1 } : {}),
+      charged_outside_balance_loan: 0,
       ...(h.payment.type === "fixed" && newest
         ? { agreed_payment_loan: r4(newest.pmtUf + (h.lender.incendioClp + h.lender.desgravamenClp) / newest.ufDay) }
         : {}),
       annual_rate: Math.round(annualRateOfMonthly(h.monthlyRate) * 1e6) / 1e6,
       term_cuotas: h.termMonths,
-      ...(first ? { life_insurance_factor: Math.round((h.lender.desgravamenClp / (m.principalUf * first.ufDay)) * 1e8) / 1e8 } : {}),
+      ...(firstCuota ? { life_insurance_factor: Math.round((h.lender.desgravamenClp / (m.principalUf * firstCuota.ufDay)) * 1e8) / 1e8 } : {}),
     });
   }
 }

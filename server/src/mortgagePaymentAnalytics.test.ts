@@ -12,6 +12,7 @@ const meta = {
   hipoteca_tras_pie_uf: 3000,
   pie_restante_clp: 120_000_000,
   annual_rate: 0.06,
+  charged_outside_balance: 0,
 };
 
 function cuota27Row(): DeptoMortgageSheetRow {
@@ -24,6 +25,7 @@ function cuota27Row(): DeptoMortgageSheetRow {
     pago_uf: 72.061,
     uf_clp_day: 41_000,
     credito_restante_uf: 1437,
+    owed_uf: 1437,
     restante_clp: 58_917_000,
     amortizacion_clp: 123_000,
     amortizacion_uf: 3,
@@ -146,7 +148,7 @@ describe("mortgageAnalyticsMetaFromLedger", () => {
       credito_restante_uf: 3000,
       restante_clp: 120_000_000,
     };
-    const m = mortgageAnalyticsMetaFromLedger([pie], 0.06);
+    const m = mortgageAnalyticsMetaFromLedger([pie], { annual_rate: 0.06, charged_outside_balance: 0 });
     expect(m.hipoteca_tras_pie_uf).toBe(3000);
     expect(m.pie_restante_clp).toBe(120_000_000);
   });

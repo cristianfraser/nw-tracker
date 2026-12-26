@@ -10,6 +10,13 @@
  * `mortgage-agreed-payment-outdated:<loan>`: a fixed loan was prepaid after its agreed payment was stated, so
  * the bank charges another cuota (`loanAgreedPayment.ts`). It ends when a person or the lender states the
  * payment again, the same figure included, or nothing is owed.
+ *
+ * `mortgage-grace-missing:<loan>`: nobody stated the loan's months of grace, its first cuota's number after
+ * them or what its lender charges on beyond its balance, so its minimum and projection are not computed; or
+ * that amount is stated and not whether it is owed. It ends when all are stated, or nothing is owed.
+ *
+ * `mortgage-charged-outside-differs:<loan>`: the lender's cuotas were charged on another amount beyond its
+ * balance than the stated one (`chargedOutsideBalance`). It ends when the two agree, or the cuotas give none.
  */
 import { MORTGAGE_FIELDS } from "nw-tracker-contracts";
 import { accountProfile } from "./accountProfile.js";
@@ -20,13 +27,19 @@ import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { settleStoredStreak } from "./differenceStreak.js";
 import { currencySmallestCoin } from "./displayUnits.js";
 import { lastPrepaymentOn } from "./loanAgreedPayment.js";
+import { chargedOutsideBalance } from "./loanGraceProposal.js";
+import { firstPaidCuota, owedOutside } from "./loanSchedule.js";
+import { loanTerms } from "./loanTerms.js";
 import { fieldStatementsOfLoan, isPersonsStatement, type FieldStatement, type StatedLoanField } from "./loanFieldStatements.js";
 import { outdatedAgreedPayment } from "./loanOutdatedPayment.js";
 import { metlifeLoansWithoutCuotaDay } from "./mortgageLenderQuotes.js";
+import { isLoanPaidOff } from "./mortgageScenarioPayments.js";
 
 const KEY_PREFIX = "mortgage-field-differs:";
 const NO_CUOTA_DAY_PREFIX = "mortgage-cuota-day-missing:";
 const OUTDATED_PAYMENT_PREFIX = "mortgage-agreed-payment-outdated:";
+const NO_GRACE_PREFIX = "mortgage-grace-missing:";
+const OUTSIDE_DIFFERS_PREFIX = "mortgage-charged-outside-differs:";
 
 export function loanFieldConditionKey(loanAccountId: number, field: StatedLoanField): string {
   return `${KEY_PREFIX}${loanAccountId}:${field}`;
@@ -110,4 +123,53 @@ export function settleLoanFieldConditions(): void {
     );
   }
   for (const key of openAppMessageKeys(OUTDATED_PAYMENT_PREFIX)) if (!outdated.has(key)) resolveAppMessages(key);
+
+  settleGraceConditions();
+}
+
+function settleGraceConditions(): void {
+  const open = new Set<string>();
+  for (const { loanAccountId } of propertyLoanPairsWithLoan()) {
+    const ledger = deptoLedgerForLoan(loanAccountId);
+    const [opening] = ledger;
+    if (!opening || isLoanPaidOff(ledger)) continue;
+    const terms = loanTerms(loanAccountId);
+    const name = accountProfile(loanAccountId).name;
+    const missing: StatedLoanField[] = [
+      ...(terms.grace_cuotas == null ? ["loan.grace_cuotas" as const] : firstPaidCuota(terms) == null ? ["loan.first_cuota_number" as const] : []),
+      ...(terms.charged_outside_balance == null ? ["loan.charged_outside_balance" as const] : []),
+    ];
+    if (missing.length > 0) {
+      const key = `${NO_GRACE_PREFIX}${loanAccountId}`;
+      open.add(key);
+      raiseConditionOnce(
+        key,
+        `Mortgage data missing: ${name}`,
+        `Nobody stated ${missing.map((f) => MORTGAGE_FIELDS[f].label).join(" nor ")}, so its minimum cuota, its projection and the amounts of its cuotas in «Upcoming» are not computed. ` +
+          `On the loan's page, under its data, confirm what is proposed or type what the loan's contract says; 0 is an answer.`
+      );
+    }
+    else if (owedOutside(terms) == null) {
+      const key = `${NO_GRACE_PREFIX}${loanAccountId}`;
+      open.add(key);
+      raiseConditionOnce(
+        key,
+        `Mortgage data missing: ${name}`,
+        `The lender charges on ${terms.charged_outside_balance} ${opening.loan_currency} more than the balance it states, and nobody stated ${MORTGAGE_FIELDS["loan.outside_balance_owed"].label}: ` +
+          `it is not counted in the debt, and the projection is not computed. On the loan's page, under its data, say whether it is; the lender's payoff certificate shows it.`
+      );
+    }
+    const charged = chargedOutsideBalance(ledger, terms);
+    if (terms.charged_outside_balance != null && charged != null && Math.abs(charged.amount - terms.charged_outside_balance) > charged.tolerance) {
+      const key = `${OUTSIDE_DIFFERS_PREFIX}${loanAccountId}`;
+      open.add(key);
+      raiseConditionOnce(
+        key,
+        `Mortgage data to check: ${name}`,
+        `${terms.charged_outside_balance} ${opening.loan_currency} was stated for ${MORTGAGE_FIELDS["loan.charged_outside_balance"].label}, and the last cuotas say the lender charges on ${charged.amount} ${opening.loan_currency} more than its balance. ` +
+          `The stated one is used. On the loan's page, under its data, correct it, or its rate, term or months of grace if one of those is wrong.`
+      );
+    }
+  }
+  for (const prefix of [NO_GRACE_PREFIX, OUTSIDE_DIFFERS_PREFIX]) for (const key of openAppMessageKeys(prefix)) if (!open.has(key)) resolveAppMessages(key);
 }
