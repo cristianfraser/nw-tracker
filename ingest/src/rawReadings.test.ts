@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AnswerNotKeptError } from "./paths.js";
 import { pruneReadings, RawReading, readThroughFile, storedReadings, type Ask, type ReadingKind } from "./rawReadings.js";
 
 const KIND: ReadingKind = { source: "vitest-site", kind: "balance", keep: "all" };
@@ -67,6 +68,45 @@ describe("readThroughFile", () => {
     keep(KIND, "2031-05-01T10:00:00.000Z", "own");
     keep({ ...KIND, kind: "balance-pesos" }, "2031-05-02T10:00:00.000Z", "other");
     expect([...storedReadings(KIND)].flatMap((r) => r.all("ask"))).toEqual(["own"]);
+  });
+});
+
+describe("a reading's file", () => {
+  const file = () => path.join(root, "vitest-site-readings", names()[0]!);
+
+  it("is its owner's alone, and holds no token and no link of a body", () => {
+    const reading = RawReading.live(KIND, new Date("2031-05-01T10:00:00.000Z"));
+    const got = reading.store("ask", {}, { saldo: 5, accessToken: "secret-a", sessionId: 'secret-b"secret-e', ver: "https://site.test/doc?sig=secret-c", nota: "Bearer secret-d-0123456789" });
+    expect(got).toMatchObject({ saldo: 5, ver: "https://site.test/doc" });
+    expect(fs.readFileSync(file(), "utf8")).not.toContain("secret-");
+    expect([fs.statSync(file()).mode & 0o777, fs.statSync(path.dirname(file())).mode & 0o777]).toEqual([0o600, 0o700]);
+    expect(names()).toHaveLength(1);
+  });
+
+  it("is never written over by a run of the same instant", () => {
+    keep(KIND, "2031-05-01T10:00:00.000Z", "first");
+    expect(() => keep(KIND, "2031-05-01T10:00:00.000Z", "second")).toThrow(AnswerNotKeptError);
+    expect([...storedReadings(KIND)].map((r) => r.all("ask"))).toEqual([["first"]]);
+  });
+
+  it("fails the read when it cannot be written, and takes no answer after that", async () => {
+    let parsed = false;
+    fs.writeFileSync(path.join(root, "vitest-site-readings"), "a file where the folder goes");
+    const read = readThroughFile(KIND, false, async (ask) => {
+      await ask("one", {}, () => Promise.resolve(1));
+      parsed = true;
+    });
+    await expect(read).rejects.toThrow(AnswerNotKeptError);
+    expect(parsed).toBe(false);
+    fs.rmSync(path.join(root, "vitest-site-readings"));
+
+    const reading = RawReading.live(KIND, new Date("2031-05-01T10:00:00.000Z"));
+    reading.store("one", {}, 1);
+    fs.chmodSync(reading.file, 0o400);
+    expect(() => reading.store("two", {}, 2)).toThrow(AnswerNotKeptError);
+    fs.chmodSync(reading.file, 0o600);
+    expect(() => reading.store("three", {}, 3)).toThrow(AnswerNotKeptError);
+    expect(RawReading.fromFile(reading.file).all("three")).toEqual([]);
   });
 });
 

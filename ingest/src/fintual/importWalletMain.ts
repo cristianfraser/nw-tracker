@@ -47,6 +47,7 @@ import {
   balanceEnvelope,
   cashInterestsEnvelope,
   holdingsEnvelope,
+  pruneFintualReadings,
   readCashInterests,
   readPesoBalance,
   readPositions,
@@ -65,6 +66,13 @@ const sendHoldingsWithList = process.argv.includes("--holdings");
 const from = { stored: process.argv.includes("--stored") };
 
 const notKept = (what: string): void => console.log(`${what}: no reading is kept`);
+let anySent = false;
+
+/** The server took the newest reading of a kind (or judged it, on a report-only run, which drops no file). */
+function sent(kind: Parameters<typeof pruneFintualReadings>[0]): void {
+  anySent = true;
+  if (apply && !from.stored) pruneFintualReadings(kind);
+}
 
 /** Print and report a read of Fintual's that failed. */
 function notRead(what: string, err: unknown): void {
@@ -96,6 +104,7 @@ async function sendCashInterests(): Promise<string[] | null> {
     console.log(`FAILED — ${describeIngestFailure(err)}`);
     return null;
   }
+  sent("cash-interests");
   console.log(`Fintual wallet: ${read.value.length} cash interest credit(s)`);
   for (const m of details.movements) {
     console.log(`  ${m.occurred_on}  interest ${m.amount.toFixed(2).padStart(8)} usd  [${m.state}]${m.detail ? ` ${m.detail}` : ""}`);
@@ -126,6 +135,7 @@ async function main(): Promise<number> {
       if ((await sendHoldings()) == null) failed = true;
     }
   }
+  if (!anySent && !failed) reportStepResult({ nothing_to_do: "no reading is kept" });
   return problems.length > 0 || failed ? 1 : 0;
 }
 
@@ -172,6 +182,7 @@ async function reconcileWalletList(): Promise<number | null> {
     console.log(`Fintual wallet list NOT sent — ${describeIngestFailure(err)}`);
     return null;
   }
+  sent("wallet-list");
   console.log(`Fintual wallet list: ${movements.length} movement(s), adding up to the stated balance`);
   for (const m of details.movements) {
     if (m.state === "duplicate" && apply && !forceReconcile) continue;
@@ -196,7 +207,7 @@ async function sendWalletBalance(): Promise<{ verdicts: BrokerBalancesApplyDetai
     notRead("Fintual wallet balance", err);
     return null;
   }
-  const verdicts = await sendBalances(balance, "fintual-wallet-balance", "Fintual wallet balance");
+  const verdicts = await sendBalances(balance, "wallet-balance", "Fintual wallet balance");
   if (verdicts == null) return null;
   let pesos;
   try {
@@ -205,14 +216,14 @@ async function sendWalletBalance(): Promise<{ verdicts: BrokerBalancesApplyDetai
     notRead("Fintual peso balance", err);
     return { verdicts, pesoFailed: true };
   }
-  const pesoVerdicts = await sendBalances(pesos, "fintual-peso-balance", "Fintual peso balance");
+  const pesoVerdicts = await sendBalances(pesos, "peso-balance", "Fintual peso balance");
   return { verdicts, pesoFailed: pesoVerdicts == null };
 }
 
 /** Send one `broker.balances` envelope; its verdicts, printed (none for a reading never kept), or null when it could not be sent. */
 async function sendBalances(
   read: Awaited<ReturnType<typeof readWalletBalance>>,
-  refPrefix: string,
+  kind: "wallet-balance" | "peso-balance",
   what: string
 ): Promise<BrokerBalancesApplyDetails["verdicts"] | null> {
   if (read === null) {
@@ -221,13 +232,14 @@ async function sendBalances(
   }
   let details: BrokerBalancesApplyDetails;
   try {
-    const { payload, source } = balanceEnvelope(read, refPrefix);
+    const { payload, source } = balanceEnvelope(read, `fintual-${kind}`);
     const result = await ingestClient().send(brokerBalancesKind, payload, source, { dryRun: !apply });
     details = result.details as BrokerBalancesApplyDetails;
   } catch (err) {
     console.log(`${what} NOT sent — ${describeIngestFailure(err)}`);
     return null;
   }
+  sent(kind);
   for (const v of details.verdicts) console.log(`  ${v.line}`);
   return details.verdicts;
 }
@@ -254,6 +266,7 @@ async function sendHoldings(): Promise<BrokerHoldingsApplyDetails["verdicts"] | 
     console.log(`Fintual shares NOT sent — ${describeIngestFailure(err)}`);
     return null;
   }
+  sent("positions");
   for (const v of details.verdicts) console.log(`  ${v.line}`);
   return details.verdicts;
 }

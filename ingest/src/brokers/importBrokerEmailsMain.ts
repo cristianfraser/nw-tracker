@@ -43,7 +43,7 @@
  * which opens the Racional browser only when it names Racional.
  */
 import crypto from "node:crypto";
-import { brokerNotificationsKind, type BrokerFundNameLookup, type BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
+import { brokerNotificationsKind, type BrokerNotificationsApplyDetails, type BrokerNotificationsPayload } from "nw-tracker-contracts";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import { brokerImportExitCode, brokerMailReviewNotices, brokerMailReviewSubject, reviewBrokerImport } from "./brokerMailReview.js";
@@ -74,9 +74,8 @@ async function main(): Promise<number> {
   const payload = brokerNotificationsKind.payload.parse({ broker, notifications, unclassified });
 
   const ids = notifications.map((n) => n.message_id).sort().join("\n");
-  const send = async (lookups: BrokerFundNameLookup[], arrivedBy?: string): Promise<BrokerNotificationsApplyDetails> => {
-    const mails = arrivedBy === undefined ? payload : { ...payload, notifications: payload.notifications.filter((n) => Date.parse(n.occurred_at) <= Date.parse(arrivedBy)) };
-    const result = await ingestClient().send(brokerNotificationsKind, lookups.length > 0 ? { ...mails, fund_name_lookups: lookups } : mails, {
+  const send = async (mails: BrokerNotificationsPayload): Promise<BrokerNotificationsApplyDetails> => {
+    const result = await ingestClient().send(brokerNotificationsKind, mails, {
       channel: "email",
       ref: `${broker}-notifications|${crypto.createHash("sha256").update(ids).digest("hex")}`,
       label: `${notifications.length} ${broker} notification(s) from ${files.length} scan file(s)`,
@@ -86,7 +85,7 @@ async function main(): Promise<number> {
 
   let details: BrokerNotificationsApplyDetails;
   try {
-    const { first, second } = await sendWithLookups(send);
+    const { first, second } = await sendWithLookups(payload, send);
     details = second?.details ?? first;
     for (const l of second?.lookups ?? []) {
       const settled = details.fund_names_resolved?.find((r) => r.name === l.name);

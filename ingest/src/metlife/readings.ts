@@ -6,7 +6,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { ensureDir, resolveCaptureDir, resolveReadingsDir } from "../paths.js";
+import { createAnswerFile, resolveCaptureDir, resolveReadingsDir } from "../paths.js";
+import { withoutSecrets } from "../rawReadings.js";
 import type { MetlifeApiCall } from "./statement.js";
 
 const READING_RE = /^read-/;
@@ -20,7 +21,7 @@ function kept({ url, status, requestBody, responseBody, receivedAt }: MetlifeApi
     if (value !== null) about.searchParams.set(name, value);
   }
   const { products, dateRange } = (requestBody !== null && typeof requestBody === "object" ? requestBody : {}) as { products?: unknown; dateRange?: unknown };
-  return { url: about.href, status, requestBody: requestBody === null ? null : { products, dateRange }, responseBody, receivedAt };
+  return { url: about.href, status, requestBody: requestBody === null ? null : { products, dateRange }, responseBody: withoutSecrets(responseBody), receivedAt };
 }
 
 export function metlifeReadingDir(stamp: string): string {
@@ -28,8 +29,11 @@ export function metlifeReadingDir(stamp: string): string {
 }
 
 export function keepMetlifeAnswer(dir: string, name: string, call: MetlifeApiCall): void {
-  fs.writeFileSync(path.join(ensureDir(dir), `${name}.json`), JSON.stringify(kept(call), null, 2));
+  createAnswerFile(path.join(dir, `${name}.json`), JSON.stringify(kept(call), null, 2));
 }
+
+/** Whether a reading's folder has the three answers a statement takes; a read that stopped early leaves fewer. */
+export const isWholeMetlifeReading = (dir: string): boolean => ["credits", "pending", "history"].every((name) => fs.existsSync(path.join(dir, `${name}.json`)));
 
 /** The folder of every reading kept, oldest first. */
 export function keptMetlifeReadings(): string[] {

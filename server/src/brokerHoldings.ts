@@ -226,17 +226,18 @@ export function applyBrokerHoldings(payload: BrokerHoldingsPayload, sourceRef: s
 /**
  * The broker's movement list was compared with the ledger at `at`: the latest read of each of its
  * dollar-cash and holdings differences is stamped, and later reads of the same difference carry it.
+ * A read made after the list (an old list sent again) is not: that list says nothing about it.
  */
 export function stampBrokerListCompared(broker: CashCheckedBroker, at: string): void {
   const cash = brokerCashAccountIdIn(broker, "usd");
   db.prepare(
     `UPDATE broker_balance_reads SET list_compared_at = ?
      WHERE id = (SELECT MAX(id) FROM broker_balance_reads WHERE account_id = ? AND currency = 'usd')
-       AND status = 'mismatch' AND list_compared_at IS NULL`
-  ).run(at, cash);
+       AND status = 'mismatch' AND list_compared_at IS NULL AND julianday(read_at) <= julianday(?)`
+  ).run(at, cash, at);
   db.prepare(
     `UPDATE broker_holding_reads SET list_compared_at = ?
-     WHERE broker = ? AND status = 'mismatch' AND list_compared_at IS NULL
+     WHERE broker = ? AND status = 'mismatch' AND list_compared_at IS NULL AND julianday(read_at) <= julianday(?)
        AND id = (SELECT MAX(id) FROM broker_holding_reads b WHERE b.broker = broker_holding_reads.broker AND b.symbol = broker_holding_reads.symbol)`
-  ).run(at, broker);
+  ).run(at, broker, at);
 }

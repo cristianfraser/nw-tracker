@@ -19,7 +19,7 @@ import { resolveCfraserDir } from "../paths.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { noteStepFailure } from "../stepFailure.js";
 import { reportStepResult } from "../stepResult.js";
-import { catalogEnvelope, readCatalog } from "./readings.js";
+import { catalogEnvelope, pruneFintualReadings, readCatalog } from "./readings.js";
 
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
@@ -71,6 +71,7 @@ async function main(): Promise<number> {
       reportStepResult({ problems: [`CONFLICT: ${result.message ?? ""}`] });
       return 1;
     }
+    if (!dryRun && !stored) pruneFintualReadings("catalog");
     if (!dryRun && !stored) fs.writeFileSync(stateFile(), JSON.stringify({ last_read_at: read.read_at }, null, 2) + "\n");
     reportStepResult(d && d.new_symbols + d.renamed > 0 ? { inserted: d.new_symbols + d.renamed } : { nothing_to_do: "no symbol new or renamed" });
     return 0;

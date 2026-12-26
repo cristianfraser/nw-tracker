@@ -9,10 +9,11 @@
  * file, and one with none is a failed lookup, never a guess.
  */
 import crypto from "node:crypto";
-import { brokerFundNameLookupSchema, FUND_NAME_LISTINGS_MAX, type BrokerFundNameLookup, type BrokerNotificationPlanRow, type BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
+import { brokerFundNameLookupSchema, FUND_NAME_LISTINGS_MAX, type BrokerFundNameLookup, type BrokerNotificationPlanRow, type BrokerNotificationsApplyDetails, type BrokerNotificationsPayload } from "nw-tracker-contracts";
 import { listingsOfName } from "nw-tracker-contracts/formats/securityName";
 import { z } from "zod";
 import { safeFileLabel } from "../capture.js";
+import { AnswerNotKeptError } from "../paths.js";
 import { readThroughFile, type ReadingKind } from "../rawReadings.js";
 
 type Answer = Extract<BrokerFundNameLookup["result"], { status: "answered" }>;
@@ -119,7 +120,7 @@ const lookupKind = (name: string): ReadingKind => ({
 /** Where the answers come from: Yahoo, or only the files of earlier lookups. */
 export type LookupFrom = { stored: boolean; read?: ReadJson };
 
-/** Looks one name up. A lookup that fails says so: the server says when it is due again. */
+/** Looks one name up. A lookup that fails says so: the server says when it is due again. An answer that cannot be kept throws. */
 export async function lookUpFundName(name: string, days: readonly string[], { stored, read = readYahoo }: LookupFrom = { stored: false }): Promise<BrokerFundNameLookup> {
   const started = new Date().toISOString();
   try {
@@ -145,6 +146,7 @@ export async function lookUpFundName(name: string, days: readonly string[], { st
     // Held to the kind here: an answer it does not take is a failed lookup, not a refused send of every mail.
     return brokerFundNameLookupSchema.parse({ name, looked_up_at: answer.read_at, result: answer.value });
   } catch (err) {
+    if (err instanceof AnswerNotKeptError) throw err;
     return { name, looked_up_at: started, result: { status: "failed", error: (err instanceof Error ? err.message : String(err)).slice(0, 500) || "unknown error" } };
   }
 }
@@ -162,28 +164,29 @@ export function fundNamesToLookUp(planned: readonly BrokerNotificationPlanRow[])
   return days;
 }
 
-type SendMails = (lookups: BrokerFundNameLookup[], arrivedBy?: string) => Promise<BrokerNotificationsApplyDetails>;
-export type SendWithLookups = (send: SendMails) => Promise<{ first: BrokerNotificationsApplyDetails; second: { details: BrokerNotificationsApplyDetails; lookups: BrokerFundNameLookup[] } | null }>;
+type SendMails = (mails: BrokerNotificationsPayload) => Promise<BrokerNotificationsApplyDetails>;
+export type SendWithLookups = (mails: BrokerNotificationsPayload, send: SendMails) => Promise<{ first: BrokerNotificationsApplyDetails; second: { details: BrokerNotificationsApplyDetails; lookups: BrokerFundNameLookup[] } | null }>;
 
 /**
  * Sends the mails and, when the server's plan has names to look up, looks them up and sends the mails once
  * more with the answers. After a lookup that failed no other is made: the provider may be refusing them all.
  */
 export async function sendAskingYahoo(
+  mails: BrokerNotificationsPayload,
   send: SendMails,
   lookUp: (name: string, days: readonly string[]) => Promise<BrokerFundNameLookup> = lookUpFundName
 ): ReturnType<SendWithLookups> {
-  const first = await send([]);
+  const first = await send(mails);
   const lookups: BrokerFundNameLookup[] = [];
   for (const [name, days] of [...fundNamesToLookUp(first.planned)].slice(0, LOOKUPS_PER_IMPORT)) {
     const lookup = await lookUp(name, days);
     lookups.push(lookup);
     if (lookup.result.status === "failed") break;
   }
-  return { first, second: lookups.length === 0 ? null : { details: await send(lookups), lookups } };
+  return { first, second: lookups.length === 0 ? null : { details: await send({ ...mails, fund_name_lookups: lookups }), lookups } };
 }
 
-let sender: SendWithLookups = (send) => sendAskingYahoo(send);
+let sender: SendWithLookups = (mails, send) => sendAskingYahoo(mails, send);
 
 /** For a program with no network (`documentReplay/stepPreload.ts`): no setting reaches it, so a real run always asks. */
 export function replaceSendWithLookups(replacement: SendWithLookups): void {
@@ -191,4 +194,4 @@ export function replaceSendWithLookups(replacement: SendWithLookups): void {
 }
 
 /** Sends the mails with the sender in place: the one that asks Yahoo. */
-export const sendWithLookups: SendWithLookups = (send) => sender(send);
+export const sendWithLookups: SendWithLookups = (mails, send) => sender(mails, send);

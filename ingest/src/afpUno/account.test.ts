@@ -9,6 +9,7 @@ import {
   balanceEnvelope,
   certificatesEnvelope,
   homeOf,
+  isBalanceAnswer,
   keptCertificates,
   MOVEMENTS_ANSWER,
   storedSends,
@@ -101,6 +102,11 @@ describe("the account's envelopes", () => {
     reading.store(MOVEMENTS_ANSWER, {}, { codigo: "9", mensaje: "no" });
     expect(homeOf(reading)).toMatchObject({ movements: MOVEMENTS.movimientoPortalList, funds: [{ saldoCuota: 2 }], otherAccounts: ["CAV"] });
   });
+});
+
+it("keeps of the portal's «consulta» answers only the one that states the accounts", () => {
+  const api = "https://portal.test/api/productos-voluntarios/consulta";
+  expect([isBalanceAnswer(`${api}?x=1`, { otra: 1 }), isBalanceAnswer(`${api}-saldos`, balances(1)), isBalanceAnswer(`${api}-perfil`, { correo: "a" }), isBalanceAnswer(`${api}-perfil`, null)]).toEqual([true, true, false, false]);
 });
 
 describe("storedSends", () => {

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { loadMetlifeCaptureDir, metlifeReadingEnvelope } from "./read.js";
-import { keepMetlifeAnswer, keptMetlifeReadings, metlifeReadingDir } from "./readings.js";
+import { isWholeMetlifeReading, keepMetlifeAnswer, keptMetlifeReadings, metlifeReadingDir } from "./readings.js";
 import { metlifeStatementPayload, type MetlifeApiCall } from "./statement.js";
 
 const API = "https://latam.apis.metlife.com/external/pip/channel/v1/tenants/api";
@@ -27,6 +27,7 @@ const calls: { credits: MetlifeApiCall; pending: MetlifeApiCall; history: Metlif
     requestBody: { products: [CREDIT], dateRange: range, token: "not-to-be-kept" },
     receivedAt,
     responseBody: {
+      refreshToken: "not-to-be-kept",
       items: [
         {
           mortgageNumber: 12, dueDate: "10-03-2031", paymentDate: "11-03-2031", status: "PAGADO", amortizationPesos: 240000, extAmortizationPesos: 0, interestPesos: 145000,
@@ -50,7 +51,12 @@ afterEach(() => {
 
 it("states from the kept answers what the live ones state, and keeps of a request only what it was about", () => {
   const dir = metlifeReadingDir("2031-04-01T12-00-00");
-  for (const [name, call] of Object.entries(calls)) keepMetlifeAnswer(dir, name, call);
+  for (const [name, call] of Object.entries(calls)) {
+    expect(isWholeMetlifeReading(dir)).toBe(false);
+    keepMetlifeAnswer(dir, name, call);
+  }
+  expect(isWholeMetlifeReading(dir)).toBe(true);
+  expect(() => keepMetlifeAnswer(dir, "credits", calls.credits)).toThrow(/credits\.json could not be written/);
   const { payload, source } = metlifeReadingEnvelope(dir);
   expect(payload).toEqual(metlifeStatementPayload({ ...calls, history: [calls.history] }, receivedAt));
   expect(source.ref).toBe("metlife-read-2031-04-01T12-00-00");

@@ -33,7 +33,7 @@ import { codeFromTerminal } from "./capture.js";
 import { waitForMetlifeCode } from "./codeMail.js";
 import { takeHistorySince } from "./history.js";
 import { metlifeLoginLatch, signInWithMetlife } from "./login.js";
-import { keepMetlifeAnswer, keptMetlifeReadings, metlifeReadingDir, metlifeReadingRef } from "./readings.js";
+import { isWholeMetlifeReading, keepMetlifeAnswer, keptMetlifeReadings, metlifeReadingDir, metlifeReadingRef } from "./readings.js";
 import {
   METLIFE_API_HOST,
   metlifeApiName,
@@ -377,7 +377,11 @@ export async function runMetlifeRead(opts: MetlifeReadOptions): Promise<number> 
 }
 
 async function sendStored(opts: MetlifeReadOptions): Promise<number> {
-  const dirs = keptMetlifeReadings();
+  const dirs = keptMetlifeReadings().filter((dir) => {
+    const whole = isWholeMetlifeReading(dir);
+    if (!whole) log(`MetLife: ${path.basename(dir)} is left out: the read ended before it had every answer`);
+    return whole;
+  });
   if (dirs.length === 0) {
     log("MetLife: no reading is kept");
     reportStepResult({ nothing_to_do: "no reading is kept" });

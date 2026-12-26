@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AnswerNotKeptError } from "../paths.js";
 import type { FintualGql } from "./gqlRequest.js";
 import {
   balanceEnvelope,
@@ -97,6 +98,14 @@ it("sends the same catalog from the walk and from its file", async () => {
   const live = catalogEnvelope(some(await walking));
   expect(live.payload.assets).toHaveLength(1);
   expect(catalogEnvelope(some(await readCatalog({ stored: true, gql: noSite })))).toEqual(live);
+});
+
+it("fails a wallet list whose shares could not be kept, and sends without shares the site did not give", async () => {
+  const ignored = vi.fn();
+  const failing = (err: Error): FintualGql => (operation, query, variables, opts) => (operation === "NwTrackerStocksPositions" ? Promise.reject(err) : site(operation, query, variables, opts));
+  expect((await readWalletList({ stored: false, gql: failing(new Error("HTTP 500")) }, true, ignored))?.value).toMatchObject({ pending: null, holdings: null });
+  await expect(readWalletList({ stored: false, gql: failing(new AnswerNotKeptError("x", "disk full")) }, true, ignored)).rejects.toThrow("disk full");
+  expect(ignored).toHaveBeenCalledTimes(1);
 });
 
 it("keeps the names of the queries and their variables, not their text nor the page", async () => {

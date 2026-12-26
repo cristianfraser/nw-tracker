@@ -7,14 +7,18 @@
  * parser that throws leaves the answer on disk, and a reading taken from its file (`--stored`: after a
  * parser fix, or in a document replay) goes the same way as a live one.
  *
- * Only a name, its variables and a body go in: never an address, a header, a cookie or a token.
+ * Only a name, its variables and a body go in: never an address, a header, a cookie or a token. What names
+ * the requests is code (`fintual/readings.ts`, `account.ts`, `home.ts`), so no sign-in is ever one. A token or a
+ * link inside a body is masked all the same, before the parser gets it: these files leave the machine in a backup.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { planSnapshotRetention } from "nw-tracker-contracts/formats/snapshotRetention";
 import { z } from "zod";
-import { ensureDir, resolveReadingsDir } from "./paths.js";
+import { AnswerNotKeptError, createAnswerFile, resolveReadingsDir } from "./paths.js";
+import { redactUrlsIn } from "./redactUrl.js";
+import { maskTokens } from "./trace.js";
 
 export type ReadingKind = {
   source: string;
@@ -31,6 +35,12 @@ const DAILY_DAYS = 30;
 const headerSchema = z.object({ source: z.string(), kind: z.string(), fetched_at: z.iso.datetime() });
 const answerSchema = z.object({ request: z.string(), variables: z.record(z.string(), z.union([z.string(), z.number()])), body: z.unknown() });
 type Answer = z.infer<typeof answerSchema>;
+
+/** A response's body with the tokens and links in it masked. */
+export function withoutSecrets(body: unknown): unknown {
+  // json-ok: the value this function just stringified
+  return JSON.parse(redactUrlsIn(maskTokens(JSON.stringify(body ?? null)))) as unknown;
+}
 
 const keyOf = (request: string, variables: Variables) => JSON.stringify([request, variables]);
 
@@ -58,6 +68,8 @@ function filesOf({ source, kind }: ReadingKind): string[] {
 
 export class RawReading {
   private readonly answers = new Map<string, unknown[]>();
+  /** Why an answer could not be kept: none is added after it, behind a line it may have left half written. */
+  private notKept: AnswerNotKeptError | null = null;
 
   private constructor(
     readonly file: string,
@@ -91,12 +103,17 @@ export class RawReading {
   /** Keeps an answer that arrived and returns it as the file has it. */
   store(request: string, variables: Variables, body: unknown): unknown {
     if (!this.live) throw new Error(`${path.basename(this.file)} is a stored reading: nothing is added to it`);
-    const line = JSON.stringify({ request, variables, body });
-    if (this.header !== null) {
-      ensureDir(path.dirname(this.file));
-      fs.writeFileSync(this.file, `${this.header}\n${line}\n`, { flag: "wx" });
-      this.header = null;
-    } else fs.appendFileSync(this.file, `${line}\n`);
+    if (this.notKept) throw this.notKept;
+    const line = JSON.stringify({ request, variables, body: withoutSecrets(body) });
+    try {
+      if (this.header !== null) {
+        createAnswerFile(this.file, `${this.header}\n${line}\n`);
+        this.header = null;
+      } else fs.appendFileSync(this.file, `${line}\n`);
+    } catch (err) {
+      this.notKept = err instanceof AnswerNotKeptError ? err : new AnswerNotKeptError(this.file, err);
+      throw this.notKept;
+    }
     const answer = parseJsonWith(answerSchema, line, path.basename(this.file));
     this.remember(answer);
     return answer.body;
@@ -120,7 +137,7 @@ export function* storedReadings(kind: ReadingKind): Generator<RawReading> {
   for (const name of filesOf(kind).reverse()) yield RawReading.fromFile(path.join(resolveReadingsDir(kind.source), name));
 }
 
-/** Deletes what `keep` no longer holds. Called once a reading was read well, so the newest kept is one that can be. */
+/** Deletes what `keep` no longer holds. Called once the server took the newest, so what goes was not the last one it can be sent. */
 export function pruneReadings(kind: ReadingKind, now: Date): void {
   if (kind.keep === "all") return;
   const names = filesOf(kind);
@@ -143,9 +160,7 @@ export type Read<T> = { value: T; read_at: string };
 export async function readThroughFile<T>(kind: ReadingKind, stored: boolean, read: (ask: Ask) => Promise<T>): Promise<Read<T> | null> {
   if (!stored) {
     const reading = RawReading.live(kind, new Date());
-    const value = await read(reading.ask);
-    pruneReadings(kind, reading.at);
-    return { value, read_at: reading.at.toISOString() };
+    return { value: await read(reading.ask), read_at: reading.at.toISOString() };
   }
   for (const reading of storedReadings(kind)) {
     try {

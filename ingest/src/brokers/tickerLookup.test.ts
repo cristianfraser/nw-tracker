@@ -2,7 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { brokerFundNameLookupSchema, type BrokerFundNameLookup, type BrokerNotificationPlanRow, type BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
+import { brokerFundNameLookupSchema, type BrokerFundNameLookup, type BrokerNotificationPlanRow, type BrokerNotificationsApplyDetails, type BrokerNotificationsPayload } from "nw-tracker-contracts";
+import { AnswerNotKeptError } from "../paths.js";
 import { listingsFromSearch, LOOKUPS_PER_IMPORT, lookUpFundName, sendAskingYahoo, tradedOnDays } from "./tickerLookup.js";
 
 const NAME = "Vitest Harbor PBC";
@@ -105,6 +106,11 @@ describe("lookUpFundName", () => {
     expect(brokerFundNameLookupSchema.parse(lookup).result).toEqual({ status: "failed", error: "Yahoo answered HTTP 500" });
   });
 
+  it("throws when the answer cannot be kept: that is no lookup Yahoo failed", async () => {
+    fs.writeFileSync(path.join(root, "fund-name-readings"), "a file where the folder goes");
+    await expect(lookUpFundName(NAME, ["2026-02-24"], live(reading(SEARCH).read))).rejects.toThrow(AnswerNotKeptError);
+  });
+
   it("answers the same from the file the lookup left, at the time it was made", async () => {
     const lookup = await lookUpFundName(NAME, ["2026-02-20", "2026-02-24"], live(reading(SEARCH).read));
     expect(lookup.result.status).toBe("answered");
@@ -123,11 +129,13 @@ describe("sendAskingYahoo", () => {
   const row = (name: string, occurred_on: string, lookup_due: boolean) => ({ occurred_on, unknown_fund: { name, price: 1, lookup_due } }) as BrokerNotificationPlanRow;
   const answered = (name: string): BrokerFundNameLookup => ({ name, looked_up_at: "2026-02-25T12:00:00.000Z", result: { status: "answered", complete: true, listings: [], traded: null } });
   const run = async (planned: BrokerNotificationPlanRow[], lookUp = async (name: string) => answered(name)) => {
+    const mails: BrokerNotificationsPayload = { broker: "fintual", notifications: [], unclassified: [] };
     const sent: BrokerFundNameLookup[][] = [];
     const asked: [string, readonly string[]][] = [];
     const out = await sendAskingYahoo(
-      async (lookups) => {
-        sent.push(lookups);
+      mails,
+      async ({ fund_name_lookups }) => {
+        sent.push(fund_name_lookups ?? []);
         return { broker: "fintual", planned, written: sent.length } as unknown as BrokerNotificationsApplyDetails;
       },
       async (name, days) => (asked.push([name, days]), lookUp(name))

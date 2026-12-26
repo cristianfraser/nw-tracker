@@ -31,7 +31,7 @@ const spec = { dir: "m", label: "s", stream: "m/s", bootstrapDays: 30, query: { 
 const read = () => readMailStream(session, spec as never, { dryRun: false, now: new Date("2026-05-10T12:00:00Z"), todayYmd: "2026-05-10" });
 const reads = [await read(), await read()].map((r) => [r.fresh, r.pending.map((p) => [p.id, p.old ?? false])]);
 const planned = [{ occurred_on: "2026-05-02", unknown_fund: { name: "Invented fund", price: 1, lookup_due: true } }];
-const { second } = await sendWithLookups(async () => ({ planned, written: 0 }) as never);
+const { second } = await sendWithLookups({ broker: "fintual", notifications: [], unclassified: [] }, async () => ({ planned, written: 0 }) as never);
 console.log("RESULT " + JSON.stringify([reads, second!.lookups.map((l) => l.result)]));
 `
   );

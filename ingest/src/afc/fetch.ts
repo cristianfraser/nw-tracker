@@ -44,7 +44,7 @@ import { waitForClaveUnicaCode } from "../claveUnica/codeMail.js";
 import { loadBankConfig, type AfcLoginMethod } from "../config.js";
 import { readKeychainSecret } from "../keychain.js";
 import { log } from "../log.js";
-import { ensureDir, resolveCfraserDir } from "../paths.js";
+import { AnswerNotKeptError, ensureDir, resolveCfraserDir } from "../paths.js";
 import { RawReading, storedReadings } from "../rawReadings.js";
 import { assertRunAllowed } from "../runGuard.js";
 import { reportStepResult } from "../stepResult.js";
@@ -80,9 +80,10 @@ export function resolveAfcCertsDir(): string {
   return ensureDir(path.join(resolveCfraserDir(), "afc-certs"));
 }
 
-/** Waits for the home page's summary call and keeps its answer; null when the page made none. */
+/** Waits for the home page's summary call and keeps its answer; null when the page made none. One that cannot be kept fails the read. */
 async function readHome(page: Page, reading: RawReading): Promise<Portada | null> {
   let portada: Portada | null = null;
+  const notKept: AnswerNotKeptError[] = [];
   page.on("response", (response) => {
     void (async () => {
       const url = response.url();
@@ -92,12 +93,16 @@ async function readHome(page: Page, reading: RawReading): Promise<Portada | null
       if (portada) return;
       reading.store(HOME_ANSWER, {}, { status: response.status(), body } satisfies HomeAnswer);
       portada = homePortada(reading);
-    })().catch((err: unknown) => log(`AFC: home API response not read — ${err instanceof Error ? err.message : String(err)}`));
+    })().catch((err: unknown) => {
+      if (err instanceof AnswerNotKeptError) notKept.push(err);
+      log(`AFC: home API response not read — ${err instanceof Error ? err.message : String(err)}`);
+    });
   });
   const deadline = Date.now() + HOME_WAIT_MS;
   // The poll starts before the sign-in: a sign-in that fails closes the browser under it, and the
   // sign-in's own error is the one to report — never this poll's.
-  while (!portada && Date.now() < deadline && !page.isClosed()) await page.waitForTimeout(500).catch(() => undefined);
+  while (!portada && notKept.length === 0 && Date.now() < deadline && !page.isClosed()) await page.waitForTimeout(500).catch(() => undefined);
+  if (notKept[0]) throw notKept[0];
   return portada;
 }
 
@@ -194,6 +199,8 @@ async function readAndSend(run: SiteRun, opts: AfcFetchOptions, rut: string, cla
     run.attach(page);
     run.begin("login");
     const homeRead = readHome(page, RawReading.live(HOME_READING, now));
+    // Awaited after the sign-in: a failure meanwhile must not be an unhandled one.
+    homeRead.catch(() => undefined);
     await gotoOnceMore(page, "AFC", START_URL, { waitUntil: "domcontentloaded" });
     page =
       opts.login === "clave_unica"
@@ -275,10 +282,10 @@ async function sendDocuments(cert: AfcCotizacionesCertificate, at: Date, apply: 
 }
 
 /** The stated balance: compared, and the commission it shows booked as provisional. Returns why it was not sent, or null. */
-async function sendBalance(portada: Portada | null, at: Date): Promise<string | null> {
+async function sendBalance(portada: Portada | null, at: Date, dryRun = false): Promise<string | null> {
   try {
     const { payload, source } = balanceEnvelope(portada, at);
-    const result = await ingestClient().send(unemploymentFundBalanceKind, payload, source);
+    const result = await ingestClient().send(unemploymentFundBalanceKind, payload, source, { dryRun });
     const d = result.details as UnemploymentFundBalanceApplyDetails;
     if (d.stated_pesos == null) log(`AFC balance: not available (${portada?.error ?? "no summary"}); app ${d.app_value_clp} CLP`);
     else {
@@ -307,7 +314,7 @@ export async function sendStoredAfc(apply: boolean): Promise<number> {
   if (fs.existsSync(certificate)) {
     failed = (await sendDocuments(parseAfcCotizacionesCertificate(pdfTextLayout(certificate)), fs.statSync(certificate).mtime, apply)).failed;
   } else log("AFC: no certificate is kept");
-  if (home) failed = (await sendBalance(home.portada, home.at)) !== null || failed;
+  if (home) failed = (await sendBalance(home.portada, home.at, !apply)) !== null || failed;
   else log("AFC: no reading of the home page is kept");
   if (!home && !fs.existsSync(certificate)) reportStepResult({ nothing_to_do: "no AFC certificate or reading is kept" });
   return failed ? 1 : 0;

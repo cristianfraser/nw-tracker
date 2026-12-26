@@ -998,8 +998,10 @@ paths:
   only Lider's reader (`lider_bci_fetch.py`) does not.
 - **An answer read from a site's API is stored before it is parsed, and parsed from what was stored**
   (`ingest/src/rawReadings.ts`): the response's body only, never an address, a header, a cookie or a token. Its folder is
-  `<source>-readings`, because the nightly copy leaves `*-captures` and `*-traces` out. A run sends only the reading it
-  just took, never one an earlier failed send left; `--stored` sends the kept ones.
+  `<source>-readings`, because the nightly copy leaves `*-captures` and `*-traces` out. An answer that cannot be written
+  fails the read (`AnswerNotKeptError`): a `catch` around a site's request must let it through. A run sends only the
+  reading it just took, never one an earlier failed send left; `--stored` sends the kept ones. Older files are dropped
+  only once the server took the newest.
 - **Stored readings are the record; history is never parsed again.** An accepted card parse
   (`ingest/python/cc_parse_acceptance.py`), a payslip's stored reading and a cartola's `ok` entry
   (`cartola_layout.py`) stand whatever the parser is now, because the parsers no longer read the old layouts. So a parser

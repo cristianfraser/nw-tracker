@@ -56,10 +56,19 @@ export function balancesOf(body: unknown): { funds: ConsultaFund[] | null; other
   const accounts = json?.respuestaTraerDetalleSaldos?.cuentaDetalleSaldo ?? [];
   const otherAccounts = accounts.filter((a) => a.cuenta !== "CCO" && a.fondo.some((f) => f.saldoCuota > 0)).map((a) => a.cuenta);
   const [cco, another] = accounts.filter((a) => a.cuenta === "CCO");
-  // One answer states every account; the other «consulta-…» endpoints the reader hears state none.
+  // One answer states every account; another may state none.
   if (!cco) return { funds: null, otherAccounts };
   if (another) throw new Error("consulta: more than one CCO account, expected one");
   return { funds: cco.fondo, otherAccounts };
+}
+
+/**
+ * Whether an answer of the portal's «consulta…» calls is the stated balance's: the only one of them that is kept.
+ * One under the exact address is kept whatever its shape, so a changed one can be looked at.
+ */
+export function isBalanceAnswer(url: string, body: unknown): boolean {
+  if (new URL(url).pathname.endsWith("/productos-voluntarios/consulta")) return true;
+  return body !== null && typeof body === "object" && "respuestaTraerDetalleSaldos" in body;
 }
 
 /** What `read` gives for each answer it can read, in order. One it cannot was reported when it arrived. */

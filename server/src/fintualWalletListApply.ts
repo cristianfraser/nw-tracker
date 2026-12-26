@@ -422,8 +422,10 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
     return { ...base, legs, state: "new" };
   });
 
+  const readDay = chileWallClockAt(new Date(payload.read_at)).ymd;
+  // A row dated after the list was read cannot be in it.
   const ledgerOnly = ledger
-    .filter((r) => !taken.has(r.id))
+    .filter((r) => !taken.has(r.id) && r.occurred_on <= readDay)
     .map((r) => ({ movement_id: r.id, occurred_on: r.occurred_on, amount: walletDollars(r, wallet), flow_kind: r.flow_kind }))
     .filter((r) => cents(r.amount) !== 0);
   for (const r of ledgerOnly) {
@@ -466,7 +468,6 @@ export function applyFintualWalletList(payload: BrokerMovementsPayload): BrokerM
     })();
     inserted += cashGated.length;
   }
-  const readDay = chileWallClockAt(new Date(payload.read_at)).ymd;
   for (const [symbol, { relaxed, writes: group }] of relaxedBySymbol) {
     if (group.some((w) => unproven.has(w))) continue;
     const stock = relaxed.stock;

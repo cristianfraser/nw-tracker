@@ -4,7 +4,7 @@
  * line when the read or the send failed, null otherwise. `stored`: the newest reading kept, no site asked.
  */
 import { brokerPositionsKind, type BrokerPositionsApplyDetails, type BrokerPositionsPayload } from "nw-tracker-contracts";
-import { positionsEnvelope, readPositions } from "../fintual/readings.js";
+import { positionsEnvelope, pruneFintualReadings, readPositions } from "../fintual/readings.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import type { Read } from "../rawReadings.js";
 import { noteStepFailure } from "../stepFailure.js";
@@ -13,10 +13,10 @@ import { reportStepResult } from "../stepResult.js";
 type BrokerWithPositions = BrokerPositionsPayload["broker"];
 
 type Positions = Read<BrokerPositionsPayload["positions"]>;
-type Reader = { read: (from: { stored: boolean }) => Promise<Positions | null>; envelope: (read: Positions) => ReturnType<typeof positionsEnvelope> };
+type Reader = { read: (from: { stored: boolean }) => Promise<Positions | null>; envelope: (read: Positions) => ReturnType<typeof positionsEnvelope>; prune: () => void };
 
 const READERS: Partial<Record<BrokerWithPositions, Reader>> = {
-  fintual: { read: readPositions, envelope: positionsEnvelope },
+  fintual: { read: readPositions, envelope: positionsEnvelope, prune: () => pruneFintualReadings("positions") },
 };
 
 export async function sendBrokerPositions(broker: BrokerWithPositions, { apply, stored }: { apply: boolean; stored: boolean }): Promise<string | null> {
@@ -46,6 +46,7 @@ export async function sendBrokerPositions(broker: BrokerWithPositions, { apply, 
     console.error(line);
     return line;
   }
+  if (apply && !stored) reader.prune();
   console.log(`${broker} positions: ${read.value.map((p) => `${p.symbol} ${p.shares}`).join(", ") || "none"}`);
   if (details.new_symbols.length > 0) console.log(`  new lines: ${details.new_symbols.join(", ")}`);
   if (details.registered.length > 0) {

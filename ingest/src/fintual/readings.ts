@@ -13,7 +13,8 @@ import {
   type BrokerMovement,
   type BrokerPositionsPayload,
 } from "nw-tracker-contracts";
-import { readThroughFile, type Read, type ReadingKind } from "../rawReadings.js";
+import { AnswerNotKeptError } from "../paths.js";
+import { pruneReadings, readThroughFile, type Read, type ReadingKind } from "../rawReadings.js";
 import { crawlCatalog, fintualCatalogSearch, type CatalogCrawl } from "./catalog.js";
 import { fintualGql } from "./gql.js";
 import type { FintualGql } from "./gqlRequest.js";
@@ -24,11 +25,15 @@ import { decodeFintualWalletMovements, fetchFintualWalletLists, fintualWalletHas
 
 type Positions = BrokerPositionsPayload["positions"];
 
-const daily = (kind: string): ReadingKind => ({ source: "fintual", kind, keep: "daily" });
+type DailyKind = "positions" | "cash-interests" | "wallet-balance" | "peso-balance" | "wallet-list";
+const daily = (kind: DailyKind): ReadingKind => ({ source: "fintual", kind, keep: "daily" });
 /** The whole public catalog, some megabytes: the last one, and the one before it to compare. */
 const CATALOG: ReadingKind = { source: "fintual", kind: "catalog", keep: { newest: 2 } };
 const CATALOG_CONCURRENCY = 3;
 const CATALOG_PAUSE_MS = 150;
+
+/** Drops the older files of a kind, once the server took its newest. */
+export const pruneFintualReadings = (kind: DailyKind | "catalog"): void => pruneReadings(kind === "catalog" ? CATALOG : daily(kind), new Date());
 
 export type FintualReadFrom = { stored: boolean; gql?: FintualGql };
 
@@ -66,6 +71,7 @@ export function readWalletList(from: FintualReadFrom, withHoldings: boolean, hol
       try {
         holdings = await fetchFintualPositions(gql);
       } catch (err) {
+        if (err instanceof AnswerNotKeptError) throw err;
         holdingsNotRead(err);
       }
     }

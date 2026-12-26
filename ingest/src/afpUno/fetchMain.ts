@@ -47,6 +47,7 @@ import type { APIRequestContext, Page, Response } from "playwright-core";
 import {
   pensionAccountBalanceKind,
   pensionAccountCertificatesKind,
+  type IngestResult,
   type PensionAccountBalanceApplyDetails,
   type PensionAccountCertificatesApplyDetails,
   type PensionValueCheck,
@@ -57,7 +58,7 @@ import { SiteRun } from "../siteRun.js";
 import { loadBankConfig } from "../config.js";
 import { readKeychainSecret } from "../keychain.js";
 import { log } from "../log.js";
-import { ensureDir, resolveCfraserDir } from "../paths.js";
+import { AnswerNotKeptError, ensureDir, resolveCfraserDir } from "../paths.js";
 import { RawReading, storedReadings } from "../rawReadings.js";
 import { assertRunAllowed, minIntervalArg } from "../runGuard.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
@@ -70,6 +71,7 @@ import {
   certificatesEnvelope,
   homeOf,
   homeSoFar,
+  isBalanceAnswer,
   keptCertificates,
   MOVEMENTS_ANSWER,
   movementsOf,
@@ -154,6 +156,7 @@ async function signInAndReadHome(page: Page, rut: string, clave: string, run: Si
   // Every portal API answer (time, status, path), kept for the diagnostics of a home page that
   // never delivered what the read needs.
   const apiAnswers: string[] = [];
+  const notKept: AnswerNotKeptError[] = [];
   page.on("response", (response) => {
     void (async () => {
       const url = response.url();
@@ -172,9 +175,12 @@ async function signInAndReadHome(page: Page, rut: string, clave: string, run: Si
         headers = sent;
       } else if (url.includes("/productos-voluntarios/consulta")) {
         const answer: unknown = await response.json();
-        if (!done) balancesOf(reading.store(BALANCE_ANSWER, {}, answer));
+        if (!done && isBalanceAnswer(url, answer)) balancesOf(reading.store(BALANCE_ANSWER, {}, answer));
       }
-    })().catch((err: unknown) => log(`AFP UNO: home API response not read — ${err instanceof Error ? err.message : String(err)}`));
+    })().catch((err: unknown) => {
+      if (err instanceof AnswerNotKeptError) notKept.push(err);
+      log(`AFP UNO: home API response not read — ${err instanceof Error ? err.message : String(err)}`);
+    });
   });
 
   run.begin("login");
@@ -213,7 +219,8 @@ async function signInAndReadHome(page: Page, rut: string, clave: string, run: Si
 
   const waitForHome = async (): Promise<void> => {
     const deadline = Date.now() + HOME_WAIT_MS;
-    while ((!headers || !homeOf(reading)) && Date.now() < deadline) await page.waitForTimeout(500);
+    while ((!headers || !homeOf(reading)) && notKept.length === 0 && Date.now() < deadline) await page.waitForTimeout(500);
+    if (notKept[0]) throw notKept[0];
   };
   await waitForHome();
   const missing = () => (homeSoFar(reading).movements ? "balance" : "movements");
@@ -313,13 +320,19 @@ async function main(): Promise<number> {
   }
 }
 
+/** The server's report. A document it holds with other figures (a reading sent again after its parser changed) has none. */
+function reportOf<T>(result: IngestResult): T {
+  if (result.status === "conflict") throw new Error(`the server refused it: ${result.message ?? "conflict"}`);
+  return result.details as T;
+}
+
 async function sendBalance(home: Home, at: Date): Promise<PensionAccountBalanceApplyDetails> {
   const { payload, source } = balanceEnvelope(home, at);
-  return (await ingestClient().send(pensionAccountBalanceKind, payload, source)).details as PensionAccountBalanceApplyDetails;
+  return reportOf(await ingestClient().send(pensionAccountBalanceKind, payload, source));
 }
 
 async function sendCertificates({ payload, source }: ReturnType<typeof certificatesEnvelope>): Promise<PensionAccountCertificatesApplyDetails> {
-  return (await ingestClient().send(pensionAccountCertificatesKind, payload, source, { dryRun: !apply })).details as PensionAccountCertificatesApplyDetails;
+  return reportOf(await ingestClient().send(pensionAccountCertificatesKind, payload, source, { dryRun: !apply }));
 }
 
 /** Sends what earlier reads kept (`--stored`): nothing is fetched, moved or deleted. */

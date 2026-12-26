@@ -29,6 +29,7 @@ async function main(): Promise<number> {
   const read = argv.includes("--read");
   const capture = argv.includes("--capture");
   if (read === capture) throw new Error("fetch:metlife takes exactly one of --read and --capture");
+  if (capture && argv.includes("--stored")) throw new Error("--stored goes with --read: a capture signs in");
   if (read) {
     const fromCapture = argv.find((a) => a.startsWith("--from-capture="))?.slice("--from-capture=".length) ?? null;
     if (fromCapture === "") throw new Error("--from-capture= needs a directory");
