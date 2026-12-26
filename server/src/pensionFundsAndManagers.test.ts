@@ -623,7 +623,7 @@ describe("a change of manager", () => {
       });
     });
 
-    it("from a manager with no account here, is counted once after the two transfers its message asks for, however long the money was there", () => {
+    it("from a manager with no account here, is counted once after the entries its message asks for, however long the money was there", () => {
       const pesos = 400_000;
       const units = Math.round((pesos / priceOn("kappa|A", "2022-09-14")) * 100) / 100;
       const stated = row("omega|A", "120700", "2022-09-07", -Math.round((pesos / priceOn("omega|A", "2022-09-07")) * 100) / 100, pesos);
@@ -636,7 +636,13 @@ describe("a change of manager", () => {
           expect(createMovementForAccount(id, { occurred_on: day, amount, currency: "clp", units_delta: n, counterpart_account_id: omega, counterpart_role: role })).toMatchObject({ ok: true });
         enter(from, soldShows, soldFor, sold, "to");
         enter(to, "2022-09-15", pesos, units, "from");
+        const held = () => accountMarkClpAtYmd(omega, "2022-11-18")?.value_clp;
+        expect(held()).toBe(soldFor - pesos);
+        expect(createMovementForAccount(omega, { occurred_on: "2022-09-15", amount: pesos - soldFor, currency: "clp", flow_kind: "other" })).toMatchObject({ ok: true });
+        expect(held()).toBe(0);
+        const others = openAppMessageKeys("").filter((k) => !k.startsWith("pension-transfer:"));
         reportOpenPensionTransfers();
+        expect(openAppMessageKeys("")).toEqual(others);
       };
       fresh(() => {
         zetaSays();
@@ -648,6 +654,19 @@ describe("a change of manager", () => {
         for (const again of [zetaSays, kappaSays]) expect(again()).toMatchObject({ applied: true, inserted: 0, problems: [] });
         expect([conditions(), cuotas(zeta), cuotas(kappa), state().openings]).toEqual([[], 0, units, []]);
       });
+      // Gone a week: one transfer.
+      fresh(() => {
+        const got = Math.round((left.pesos / priceOn("kappa|A", "2022-05-18")) * 100) / 100;
+        const soon = row("omega|A", "120700", "2022-05-16", -Math.round((left.pesos / priceOn("omega|A", "2022-05-16")) * 100) / 100, left.pesos);
+        const kappaSays = () => send(read("kappa", { A: got }, { A: [row("kappa|A", "110710", "2022-05-18", got, left.pesos), soon] }));
+        zetaSays();
+        kappaSays();
+        const [zeta, kappa] = [account("zeta", "A"), account("kappa", "A")];
+        expect(said(zeta)).toMatch(/enter one transfer from this account to .*, on 2022-05-19, /);
+        expect(createMovementForAccount(zeta, { occurred_on: arrivalShows, amount: left.pesos, currency: "clp", units_delta: 30, counter_units_delta: got, counterpart_account_id: kappa, counterpart_role: "to" })).toMatchObject({ ok: true });
+        for (const again of [zetaSays, kappaSays]) expect(again()).toMatchObject({ applied: true, inserted: 0, problems: [] });
+        expect([conditions(), cuotas(zeta), cuotas(kappa), state().openings]).toEqual([[], 0, got, []]);
+      });
       // Kappa's own first stay, on file before: the account counts both until then.
       fresh(() => {
         const [held, gone] = [row("kappa|A", "110101", "2022-02-11", 5), row("kappa|A", "120700", "2022-05-11", -5)];
@@ -656,7 +675,7 @@ describe("a change of manager", () => {
         kappaSays();
         const kappa = account("kappa", "A");
         expect(cuotas(kappa)).toBe(5 + units);
-        expect(said(kappa)).toMatch(/still counts 5 cuotas .*counted twice/);
+        expect(said(kappa)).toMatch(/still counts 5 cuotas .*counted twice.* To count it once: add a peso account/);
         through(kappa, 5, gone.pesos, kappa);
         expect(kappaSays()).toMatchObject({ applied: true, inserted: 0, problems: [] });
         expect([conditions(), cuotas(kappa)]).toEqual([[], units]);

@@ -643,7 +643,12 @@ export function reportOpenPensionTransfers(): void {
     for (const { accountId, cuotas } of stillCounting(o)) {
       const from = source.toUpperCase();
       const reached = `account ${o.account_id} «${names.get(o.account_id) ?? "?"}»`;
-      const line = `Account ${accountId} «${names.get(accountId) ?? "?"}» still counts ${cuotas} cuotas from before ${o.occurred_on}, the day ${o.cuotas} cuotas ($${o.pesos}) reached ${reached} from AFP ${from}, which has no account here. That arrival is an opening balance, so if it is the same money it is counted twice. To count it once, add a peso account for the time at AFP ${from} and enter two transfers: from this account to it, on the day the money left, with the pesos and cuotas that left; and from it to ${reached}, on ${o.occurred_on}, with $${o.pesos} and ${o.cuotas} cuotas.`;
+      const direct =
+        accountId === o.account_id
+          ? ""
+          : `if it left at most ${MAX_TRANSIT_DAYS} days before, enter one transfer from this account to ${reached}, on ${o.occurred_on}, with the pesos and cuotas that left and the ${o.cuotas} cuotas that arrived. If it was at AFP ${from} longer, `;
+      const through = `add a peso account for AFP ${from} and enter two transfers: from this account to it, on the day the money left, with the pesos and cuotas that left; and from it to ${reached}, on ${o.occurred_on}, with $${o.pesos} and ${o.cuotas} cuotas. What the money earned or lost at AFP ${from} is left in the peso account: enter it there too, as «other», so that it ends at zero.`;
+      const line = `Account ${accountId} «${names.get(accountId) ?? "?"}» still counts ${cuotas} cuotas from before ${o.occurred_on}, the day ${o.cuotas} cuotas ($${o.pesos}) reached ${reached} from AFP ${from}, which has no account here. That arrival is an opening balance, so if it is the same money it is counted twice. To count it once: ${direct}${through}`;
       const key = `${KEY_PREFIX}${accountId}`;
       byAccount.set(key, [...(byAccount.get(key) ?? []), line]);
     }
