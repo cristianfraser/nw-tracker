@@ -56,8 +56,8 @@ export function FlowMonthList<M extends FlowMonth<unknown>>({
   emptyLabel?: string;
   /** The month headings' level: one below the heading the list sits under. */
   monthHeading?: "h4" | "h5";
-  /** The month's total, formatted. */
-  monthTotal: (month: M) => string;
+  /** The month's total, formatted; left out for a list whose rows do not add up to a figure. */
+  monthTotal?: (month: M) => string;
   rowKey: (row: M["rows"][number], index: number) => string | number;
   /** The row's cells: a day (or a cell spanning it), what the row is, its amount. */
   renderRow: (row: M["rows"][number]) => ReactNode;
@@ -79,7 +79,7 @@ export function FlowMonthList<M extends FlowMonth<unknown>>({
             <section key={m.month} className={styles.monthGroup} aria-labelledby={`${idBase}-${m.month}`}>
               <MonthHeading id={`${idBase}-${m.month}`} className={styles.month}>
                 <span>{formatYearMonthLabel(m.month)}</span>
-                <span className="mono">{monthTotal(m)}</span>
+                {monthTotal ? <span className="mono">{monthTotal(m)}</span> : null}
               </MonthHeading>
               <ul role="list" className={styles.monthRows}>
                 {m.rows.map((r, idx) => (

@@ -33,6 +33,8 @@
  * - **DJ 1890 against the app** (`bank-interest:<tax year>`, `f22/bankInterestCheck.ts`): the bank
  *   interest the SII states for a year is what the ledger and the banks' certificates give.
  * - **A savings account's rows say what they are** (`savings-row-kinds:<account>`, `savingsRows.ts`).
+ * - **A bank line that names a broker is on the broker's ledger** (`broker-lines:<broker>`, `brokerNamedLines.ts`):
+ *   only the lines inside the broker's history on file; the page lists the others with their reason.
  */
 import { hasOpenAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { reportCheckCompleted, reportCheckFailed } from "./checkFailures.js";
@@ -41,6 +43,7 @@ import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
 import { FLOW_KIND_OPENING_UNITS } from "./movementFlowType.js";
 import { openingEntryCashAccountId } from "./positionOpeningHoldings.js";
 import { getCartolaDerivedAnchor, ledgerAnchorHolds, storedCheckingLedgerAnchor } from "./checkingCartolaBalances.js";
+import { listBrokerNamedLines, type BrokerNamedLine } from "./brokerNamedLines.js";
 import { ccBilledCuotasIdentity, type CcBilledCuotasMonth } from "./ccBilledCuotasIdentity.js";
 import { missingContributionCredits } from "./contributionCredits.js";
 import { UNEXPLAINED_FLOWS_START_MONTH, UNEXPLAINED_FLOWS_TOLERANCE_CLP, unexplainedFlowsOff } from "./flowsUnexplained.js";
@@ -63,7 +66,7 @@ import { unitsText } from "./unitsText.js";
 export type IntegrityFinding = { key: string; title: string; body: string };
 
 export type IntegritySection = {
-  section: "units" | "anchor" | "links" | "card_cuotas" | "contributions" | "unexplained" | "dj1929" | "bank_interest" | "savings_kinds";
+  section: "units" | "anchor" | "links" | "card_cuotas" | "contributions" | "unexplained" | "dj1929" | "bank_interest" | "savings_kinds" | "broker_lines";
   checked: number;
   findings: IntegrityFinding[];
   /** Open keys of the section's prefixes it did not judge this run: neither raised nor resolved. */
@@ -373,6 +376,31 @@ export function checkBankInterest(todayYmd = chileCalendarTodayYmd()): Integrity
   };
 }
 
+const BROKER_LINES_KEY_PREFIX = "broker-lines:";
+
+/** Bank lines that name a broker inside its history on file and have no movement of it: one finding per broker, with counts. */
+export function checkBrokerLines(lines: readonly BrokerNamedLine[] = listBrokerNamedLines()): IntegritySection {
+  const byBroker = new Map<string, BrokerNamedLine[]>();
+  for (const l of lines) if (l.reason === "no_matching_row") byBroker.set(l.broker, [...(byBroker.get(l.broker) ?? []), l]);
+  return {
+    section: "broker_lines",
+    checked: lines.length,
+    findings: [...byBroker].map(([broker, own]) => {
+      const days = own.map((l) => l.occurred_on).sort();
+      const credits = own.filter((l) => l.amount_clp > 0).length;
+      return {
+        key: `${BROKER_LINES_KEY_PREFIX}${broker}`,
+        title: "Bank movements of a broker that its ledger does not have",
+        body:
+          `${own.length} bank movement${own.length === 1 ? "" : "s"} name ${broker} (${credits} in, ${own.length - credits} out, ` +
+          `${requireAt(days, 0, "broker line day")} to ${requireAt(days, days.length - 1, "broker line day")}) and no movement of ${broker} is their other side, though it has movements before and after them. ` +
+          `A withdrawal with no document leaves units the fund no longer has; a deposit with none leaves them out. ` +
+          `/flows/deposits/reconciliation lists them: bring the broker's document, or enter the movement by hand on its account.`,
+      };
+    }),
+  };
+}
+
 /** One section: what it checks, the key prefixes it settles, and the check. */
 export type LedgerIntegritySectionSpec = {
   section: IntegritySection["section"];
@@ -390,6 +418,7 @@ const SECTIONS: readonly LedgerIntegritySectionSpec[] = [
   { section: "dj1929", prefixes: ["dj1929-broker:"], run: () => checkDj1929Brokers() },
   { section: "bank_interest", prefixes: ["bank-interest:"], run: () => checkBankInterest() },
   { section: "savings_kinds", prefixes: [SAVINGS_ROW_KINDS_KEY_PREFIX], run: () => ({ section: "savings_kinds", ...savingsRowKindFindings() }) },
+  { section: "broker_lines", prefixes: [BROKER_LINES_KEY_PREFIX], run: () => checkBrokerLines() },
 ];
 
 /**

@@ -45,6 +45,12 @@
   font-weight: 400;
 }
 
+/* What a list is, under its heading. */
+.intro {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-prose);
+}
+
 /* The note under the manual marks. */
 .note {
   margin: 0;

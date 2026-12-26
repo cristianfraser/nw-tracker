@@ -8537,6 +8537,26 @@
       "en": "A movement fits: confirm the pair",
       "es": "Hay un movimiento que calza: confirma el par"
     },
+    "brokerLinesTitle": {
+      "en": "Bank movements that name a broker, with no broker movement",
+      "es": "Movimientos del banco que nombran a una corredora, sin movimiento en ella"
+    },
+    "brokerLinesExplain": {
+      "en": "On a new install with gaps in its history, a credit from a fund with no withdrawal document means the fund still shows units it no longer has.",
+      "es": "En una instalación nueva con vacíos en su historia, un abono de un fondo sin documento de rescate significa que el fondo todavía muestra cuotas que ya no tiene."
+    },
+    "brokerLineNoMatchingRow": {
+      "en": "No broker movement matches, though there are earlier and later ones",
+      "es": "Ningún movimiento de la corredora calza, aunque los hay antes y después"
+    },
+    "brokerLineAfterLast": {
+      "en": "No broker document that recent yet",
+      "es": "Todavía no hay un documento de la corredora tan reciente"
+    },
+    "brokerLineBeforeFirst": {
+      "en": "No broker document that old",
+      "es": "No hay un documento de la corredora tan antiguo"
+    },
     "openMirrors": {
       "en": "Pair them in Historical mirrors",
       "es": "Parea los movimientos en Mirrors históricos"

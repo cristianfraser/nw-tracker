@@ -291,9 +291,23 @@ describe("depositsReconciliationPage", () => {
       manual("k2", "2025-03-01", 30, "linked"),
       manual("k1", "2025-01-15", 20, "asserted_unmatched"),
     ],
+    broker_lines: [
+      { movement_id: 9, occurred_on: "2025-03-08", account_id: 2, account_name: "Checking", description: "TRANSF", amount: 80, reason: "no_matching_row" },
+      { movement_id: 8, occurred_on: "2025-02-08", account_id: 2, account_name: "Checking", description: "TRANSF", amount: -60, reason: "before_first_document" },
+    ],
     fx_conversion_error: false,
     fx_conversion_warnings: [],
   };
+
+  it("lists the bank lines that name a broker by month, with no totals", () => {
+    expect(depositsReconciliationPage(flat).broker_lines).toEqual({
+      count: 2,
+      months: [
+        { month: "2025-03", rows: [flat.broker_lines[0]] },
+        { month: "2025-02", rows: [flat.broker_lines[1]] },
+      ],
+    });
+  });
 
   it("lists every status in page order, each by month newest first with its count and total", () => {
     const page = depositsReconciliationPage(flat);

@@ -1,12 +1,15 @@
 /** Why the deposits reconciliation lists a row as it does. Synthetic accounts in 1811, each case in a rolled-back transaction. */
 import { describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
+import { loadNetWorthCapitalReturnLedgerOutflows } from "./checkingCartolaLoaders.js";
 import { finishCartolaImportRun, importCartolaList } from "./checkingCartolaImport.js";
 import type { ParsedCheckingMovement } from "./checkingCartolaParse.js";
 import { db } from "./db.js";
 import "./expenseAssignmentWrites.js";
+import { buildFlowsCheckingIncomePayload } from "./flowsCheckingInflows.js";
 import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
 import { rolledBack } from "./ingestReceiver.js";
+import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { convertMirrorPairs } from "./movementMirrorConvert.js";
 import { insertMovement } from "./movementWrites.js";
 import { promoteBankCreditToTransfer } from "./fintualWithdrawalPairing.js";
@@ -66,6 +69,50 @@ const transfer = (from: number, to: number, day: string, o: { currency?: string;
 const deposits = (accountId: number) => classifyDepositsReconciliation().rows.filter((r) => r.account_id === accountId).map((r) => r.status);
 const redemptions = (accountId: number) => classifyDepositsReconciliation().redemptions.filter((r) => r.account_id === accountId).map((r) => r.status);
 const lineOf = (accountId: number) => db.prepare(`SELECT id FROM movements WHERE account_id = ? AND ABS(amount_minor) = ?`).pluck().get(accountId, AMOUNT) as number;
+
+describe("a peso wallet filed under Checking accounts", () => {
+  /** A checking account by its place in the tree: its kind (`clp`) is a broker's peso cash too. */
+  const wallet = (): number => {
+    const leaf = "cash_eqs__checking_accounts__vitest_reconciliation__clp";
+    const parent = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__checking_accounts'`).pluck().get();
+    db.prepare(`INSERT INTO asset_groups (parent_id, slug, label, sort_order) VALUES (?, ?, 'Vitest wallet', 99)`).run(parent, leaf);
+    const id = account(leaf);
+    expect(listMovementBalanceCashAccountIds()).toContain(id);
+    return id;
+  };
+  const listed = (id: number, day: string, amount: number, description: string) =>
+    insertMovement({ accountId: id, amount, currency: "clp", occurredOn: day, note: `import:mach-mail|${day} 10:00|${description}` });
+
+  it("lists none of its spending as a redemption, while a fund's stays", world((w) => {
+    const id = wallet();
+    listed(id, "1811-02-12", -AMOUNT, "Compra en COMERCIO INVENTADO");
+    single(id, "1811-02-13", -AMOUNT);
+    transfer(id, w.vista, "1811-02-14");
+    single(w.fund, "1811-02-12", -AMOUNT, { units: -3.5 });
+    expect(redemptions(id)).toEqual([]);
+    expect(redemptions(w.fund)).toHaveLength(1);
+  }));
+
+  it("does not explain a fund's deposit as an internal transfer", world((w) => {
+    const id = wallet();
+    single(id, "1811-02-12", -AMOUNT);
+    single(w.fund, "1811-02-12", AMOUNT, { kind: "deposit", units: 3.5 });
+    expect(deposits(w.fund)).not.toContain("resolved_internal_transfer");
+  }));
+
+  it("stays in what the income filter reads, which the page's list does not touch", world((w) => {
+    const id = wallet();
+    cartolas(w.corriente, { "1811-02": [line("1811-02-13", AMOUNT, "0111111111 Transf.")] });
+    const credit = lineOf(w.corriente);
+    const reasonOf = () => buildFlowsCheckingIncomePayload().filtered_lines.find((l) => l.movement_id === credit)?.filter_reason ?? null;
+    expect(reasonOf()).toBeNull();
+    const spent = listed(id, "1811-02-12", -AMOUNT, "Compra en COMERCIO INVENTADO");
+    expect(loadNetWorthCapitalReturnLedgerOutflows().filter((o) => o.account_id === id).map((o) => o.movement_id)).toEqual([spent]);
+    // What the filter does with a wallet's spending is the filter's to change: this holds the page to changing nothing in it.
+    expect(reasonOf()).toBe("net_worth_capital_return");
+    expect(redemptions(id)).toEqual([]);
+  }));
+});
 
 describe("a transfer out of an investment", () => {
   it("is linked once it is the bank's own credit, however the credit became the transfer", () => {

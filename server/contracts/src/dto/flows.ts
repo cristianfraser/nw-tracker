@@ -799,6 +799,29 @@ export interface DepositManualAssertionRow {
   status: DepositManualAssertionStatus;
 }
 
+/** Why a bank line that names a broker has no movement of it (server `brokerNamedLines.ts`). */
+export type DepositBrokerLineReason =
+  /** The mirrors panel offers its other side, which no list of the page shows as waiting. */
+  | "waiting_for_person"
+  /** The broker has movements on file before and after it, and none is this money. */
+  | "no_matching_row"
+  /** Newer than the broker's last movement on file, or too close to it to judge. */
+  | "after_last_document"
+  /** Older than the broker's first movement on file. */
+  | "before_first_document";
+
+export interface DepositBrokerLineRow {
+  movement_id: number;
+  occurred_on: string;
+  account_id: number;
+  account_name: string;
+  /** What the bank printed. */
+  description: string;
+  /** Signed for the bank account, in the payload's unit: a credit positive, a debit negative. */
+  amount: number | null;
+  reason: DepositBrokerLineReason;
+}
+
 /**
  * `GET /api/flows/deposits/reconciliation?unit=` — the page's display shape, every amount in
  * `unit`: sections in the order drawn, each list by month (newest first) with counts and totals.
@@ -823,6 +846,8 @@ export interface DepositsReconciliationPayload {
     linked_count: number;
     months: DepositReconciliationMonth<DepositManualAssertionRow>[];
   };
+  /** Bank lines that name a broker and have no movement of it. Credits and debits: they have no total. */
+  broker_lines: { count: number; months: { month: string; rows: DepositBrokerLineRow[] }[] };
   fx_conversion_error: boolean;
   fx_conversion_warnings: unknown[];
 }

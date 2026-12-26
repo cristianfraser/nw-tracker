@@ -11,6 +11,7 @@ import { useTranslation, depositFlowCategoryLabel } from "../i18n";
 import { formatFlowMoney } from "../flowsDisplay";
 import { formatGroupedDecimal } from "../format";
 import type {
+  DepositBrokerLineReason,
   DepositManualAssertionRow,
   DepositReconciliationRow,
   DepositReconciliationSection,
@@ -39,6 +40,13 @@ const REDEMPTION_SECTION_TITLE: Record<DepositRedemptionStatus, string> = {
   linked: "depositsReconciliation.redemptionSectionLinked",
 };
 
+const BROKER_LINE_REASON: Record<DepositBrokerLineReason, string> = {
+  waiting_for_person: "depositsReconciliation.openMirrors",
+  no_matching_row: "depositsReconciliation.brokerLineNoMatchingRow",
+  after_last_document: "depositsReconciliation.brokerLineAfterLast",
+  before_first_document: "depositsReconciliation.brokerLineBeforeFirst",
+};
+
 const emptySection = <S extends string>(status: S) => ({ status, count: 0, total: 0, months: [] });
 
 /**
@@ -61,6 +69,7 @@ const PLACEHOLDER: DepositsReconciliationPayload = {
     sections: (Object.keys(REDEMPTION_SECTION_TITLE) as DepositRedemptionStatus[]).map(emptySection),
   },
   manual_assertions: { count: 0, total: 0, linked_count: 0, months: [] },
+  broker_lines: { count: 0, months: [] },
   fx_conversion_error: false,
   fx_conversion_warnings: [],
 };
@@ -225,6 +234,47 @@ function ManualAssertions({
   );
 }
 
+/** The bank lines that name a broker with no movement of it, each with the reason; credits and debits, so no totals. */
+function BrokerLines({
+  block,
+  unit,
+  loading,
+}: {
+  block: DepositsReconciliationPayload["broker_lines"];
+  unit: DisplayUnit;
+  loading: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <PageGridTile id="broker-lines">
+      <ListHeading as="h3" title={t("depositsReconciliation.brokerLinesTitle")} count={block.count} loading={loading} />
+      <p className={cn("muted", styles.intro)}>{t("depositsReconciliation.brokerLinesExplain")}</p>
+      <FlowMonthList
+        months={block.months}
+        loading={loading}
+        rowKey={(r) => r.movement_id}
+        renderRow={(r) => (
+          <>
+            <MonthRowDay ymd={r.occurred_on} />
+            <span className={listStyles.account}>
+              <Link to={`/account/${r.account_id}`}>{r.account_name}</Link>
+              <span className={listStyles.sub}>{r.description}</span>
+              <span className={listStyles.sub}>
+                {r.reason === "waiting_for_person" ? (
+                  <Link to="/panel/mirror-pairs">{t(BROKER_LINE_REASON[r.reason])}</Link>
+                ) : (
+                  t(BROKER_LINE_REASON[r.reason])
+                )}
+              </span>
+            </span>
+            <span className={cn("mono", listStyles.num)}>{money(r.amount, unit)}</span>
+          </>
+        )}
+      />
+    </PageGridTile>
+  );
+}
+
 /** «By month»: the same list, a month's rows being the statuses with deposits in it. */
 function ByMonth({
   months,
@@ -318,6 +368,8 @@ export function DepositsReconciliationPage() {
           loading={loading}
         />
       </div>
+
+      <BrokerLines block={page.broker_lines} unit={unit} loading={loading} />
     </>
   );
 }

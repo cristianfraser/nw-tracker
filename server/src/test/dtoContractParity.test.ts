@@ -59,6 +59,7 @@ import type { ExpenseDepositLinkDto as S_ExpenseDepositLinkDto } from "../expens
 import type { DepositReconciliationStatus as S_DepositReconciliationStatus, DepositReconciliationUnitPayload as S_DepositReconciliationUnitPayload, DepositReconciliationPagePayload as S_DepositReconciliationPagePayload, DepositRedemptionStatus as S_DepositRedemptionStatus, DepositManualAssertionStatus as S_DepositManualAssertionStatus } from "../flowsDepositsReconciliation.js";
 type S_DepositReconciliationRow = S_DepositReconciliationUnitPayload["rows"][number];
 type S_DepositRedemptionRow = S_DepositReconciliationUnitPayload["redemptions"][number];
+type S_DepositBrokerLineRow = S_DepositReconciliationUnitPayload["broker_lines"][number];
 type S_DepositManualAssertionRow = S_DepositReconciliationUnitPayload["manual_assertions"][number];
 import type { BigGroupUsage as S_BigGroupUsage } from "../flowsExpensesGastos.js";
 import type { AdditionalCardsPeriodRow as S_AdditionalCardsPeriodRow, AdditionalCardsSummary as S_AdditionalCardsSummary } from "../additionalCardReimbursements.js";
@@ -230,6 +231,7 @@ export type ServerDtosFitContracts = [
   Fits<S_DepositRedemptionRow, Dto.DepositRedemptionRow>,
   Fits<S_DepositManualAssertionStatus, Dto.DepositManualAssertionStatus>,
   Fits<S_DepositManualAssertionRow, Dto.DepositManualAssertionRow>,
+  Fits<S_DepositBrokerLineRow, Dto.DepositBrokerLineRow>,
   Fits<S_BigGroupUsage, Dto.BigGroupUsage>,
   Fits<S_AdditionalCardsPeriodRow, Dto.AdditionalCardsPeriodRow>,
   Fits<S_AdditionalCardsSummary, Dto.AdditionalCardsSummary>,
