@@ -4,6 +4,8 @@ import express from "express";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "../db.js";
 import { demoWriteAllowedByPolicy } from "../demoWritePolicy.js";
+import { hasOpenAppMessage } from "../appMessages.js";
+import { reportPositionOpenings } from "../positionOpeningCondition.js";
 import { positionOpeningHolding, settlePositionOpening } from "../positionOpeningHoldings.js";
 import { registerAccountsRoutes } from "./accounts.js";
 
@@ -68,11 +70,17 @@ describe("the «shares held before» form's routes", () => {
     const malformed = await call("PUT", stock, { units: -1 });
     expect(malformed.status).toBe(400);
     expect(malformed.body.error).toMatch(/units/);
-    const tooFew = await call("PUT", stock, { units: 2 });
+    for (const undated of [{ units: 3 }, { units: 3, acquired_on: null }, { units: 3, acquired_on: "", cost: 90 }]) {
+      const refused = await call("PUT", stock, undated);
+      expect(refused.status).toBe(400);
+      expect(refused.body.error).toMatch(/acquired_on is required: the day the shares were bought/);
+    }
+    const tooFew = await call("PUT", stock, { units: 2, acquired_on: "2098-06-01" });
     expect(tooFew.status).toBe(400);
     expect(tooFew.body.error).toMatch(/at least 3 shares/);
-    const notStock = await call("PUT", cash, { units: 3 });
+    const notStock = await call("PUT", cash, { units: 3, acquired_on: "2098-06-01" });
     expect(notStock.status).toBe(400);
+    expect(notStock.body.error).toMatch(/not a stock position/);
     expect(positionOpeningHolding(stock)).toMatchObject({ basis: "implied", units: 3, manual_units: null });
   });
 
@@ -90,6 +98,28 @@ describe("the «shares held before» form's routes", () => {
     const removed = await call("DELETE", stock);
     expect(removed.status).toBe(200);
     expect(removed.body.opening_holding).toMatchObject({ missing: true, basis: "implied", units: 3, cost_known: false, by_hand: null });
+  });
+
+  it("asks for the day of an entry on file without one, and ends the condition when it is entered", async () => {
+    const key = "position-opening:vitestopening";
+    db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', 'vitestopening|usd')`).run(cash);
+    try {
+      // As typed before the day was required.
+      db.prepare(`UPDATE position_opening_holdings SET manual_units = 4 WHERE account_id = ?`).run(stock);
+      expect(settlePositionOpening(stock)).toMatchObject({ basis: "manual", units: 4, closed_by: "manual" });
+      reportPositionOpenings(["vitestopening"]);
+      expect(hasOpenAppMessage(key)).toBe(true);
+      const dated = await call("PUT", stock, { units: 4, acquired_on: "2098-06-01" });
+      expect(dated.status).toBe(200);
+      expect(dated.body.opening_holding).toMatchObject({ missing: false, units: 4, by_hand: { acquired_on: "2098-06-01" } });
+      expect(hasOpenAppMessage(key)).toBe(false);
+      // Without the entry the sale still proves three shares: the condition is back.
+      await call("DELETE", stock);
+      expect(hasOpenAppMessage(key)).toBe(true);
+    } finally {
+      db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(key);
+      db.prepare(`DELETE FROM account_roles WHERE account_id = ? AND role = 'broker_cash' AND param = 'vitestopening|usd'`).run(cash);
+    }
   });
 
   it("is closed on the demo", () => {

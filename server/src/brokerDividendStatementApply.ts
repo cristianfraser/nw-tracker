@@ -13,7 +13,7 @@
  * Pairing: same instrument (the ticker's one account) → Fintual USD, the printed NET to the
  * cent, within ±5 days of the printed date — the same window the e-mail and certificado
  * imports use, because a reinvested dividend is dated on its DRIP day up to five days after
- * the payment (SPY 07/31 → 08-05). A printed dividend with no ledger row, or with several, is a
+ * the payment (paid 07-31, booked 08-05). A printed dividend with no ledger row, or with several, is a
  * CONFLICT that fails the step: a dividend the broker paid and the ledger lacks is exactly what
  * must not pass as an ok log line. Sweep interest is reported, not booked.
  */

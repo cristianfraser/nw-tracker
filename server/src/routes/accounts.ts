@@ -450,7 +450,7 @@ app.put("/api/accounts/:id/checking-ledger-anchor", writeHandler((req, res) => {
     const body = parseBody(positionOpeningHoldingPutSchema, req);
     supplyPositionOpeningByHand(accountId, {
       units: body.units,
-      acquired_on: body.acquired_on ?? null,
+      acquired_on: body.acquired_on,
       cost: body.cost ?? null,
       cost_currency: body.cost != null ? positionOpeningCurrency(accountId) : null,
     });

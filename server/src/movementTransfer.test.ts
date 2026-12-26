@@ -79,7 +79,7 @@ describe("movementTransfer", () => {
       account_id: null,
       from_account_id: fromId,
       to_account_id: toId,
-      amount: 329.75,
+      amount: 320.5,
       currency: "usd",
       counter_amount: null,
       counter_currency: null,
@@ -89,7 +89,7 @@ describe("movementTransfer", () => {
       flow_kind: "stock_buy",
       ticker: "SPY",
     };
-    expect(signedNativeDeltaForAccountMovement(row, fromId, "usd")).toBe(-329.75);
+    expect(signedNativeDeltaForAccountMovement(row, fromId, "usd")).toBe(-320.5);
     expect(signedNativeDeltaForAccountMovement(row, toId, "usd")).toBe(0);
     expect(unitsDeltaForAccountMovement(row, toId)).toBe(4);
     expect(unitsDeltaForAccountMovement(row, fromId)).toBe(0);
@@ -102,7 +102,7 @@ describe("movementTransfer", () => {
       to_account_id: null,
       // Post-169 a single-leg row carries one native leg (the CHECK forbids a counter pair);
       // the USD leg is the one this flow kind credits.
-      amount: 3504.27,
+      amount: 2500.5,
       currency: "usd",
       counter_amount: null,
       counter_currency: null,
@@ -112,7 +112,7 @@ describe("movementTransfer", () => {
       flow_kind: "fx_exchange",
       ticker: null,
     };
-    expect(signedNativeDeltaForAccountMovement(row, fromId, "usd")).toBe(3504.27);
+    expect(signedNativeDeltaForAccountMovement(row, fromId, "usd")).toBe(2500.5);
   });
 
   it("legacy fx_purchase rows carrying share units stay off the USD cash ledger", () => {
@@ -120,7 +120,7 @@ describe("movementTransfer", () => {
       account_id: fromId,
       from_account_id: null,
       to_account_id: null,
-      amount: 54.35,
+      amount: 60.5,
       currency: "usd",
       counter_amount: null,
       counter_currency: null,
@@ -138,20 +138,20 @@ describe("movementTransfer", () => {
       account_id: null,
       from_account_id: fromId,
       to_account_id: toId,
-      amount: 3122.88,
+      amount: 1500.25,
       currency: "usd",
       counter_amount: null,
       counter_currency: null,
       occurred_on: "2026-06-16",
       note: null,
-      units_delta: 20.942899243,
+      units_delta: 12.345678901,
       flow_kind: "stock_sell",
       ticker: "OILK",
     };
-    expect(unitsDeltaForAccountMovement(row, fromId)).toBeCloseTo(-20.942899243, 8);
+    expect(unitsDeltaForAccountMovement(row, fromId)).toBeCloseTo(-12.345678901, 8);
     expect(unitsDeltaForAccountMovement(row, toId)).toBe(0);
     expect(signedNativeDeltaForAccountMovement(row, fromId, "usd")).toBe(0);
-    expect(signedNativeDeltaForAccountMovement(row, toId, "usd")).toBe(3122.88);
+    expect(signedNativeDeltaForAccountMovement(row, toId, "usd")).toBe(1500.25);
   });
 
   it("sums CLP through date with transfer + legacy rows", () => {

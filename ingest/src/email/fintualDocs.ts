@@ -7,7 +7,7 @@
  *    month. Its Income section is the one automatic source of the gross dividend, the per-share
  *    rate, the record date and the US withholding («Div. Adj(NRA Withheld) … at 15% for tax
  *    country CHL»), which the dividend notification mails never carry (the «Recibiste un
- *    dividendo de LIN por US $10,75» figure is what was credited).
+ *    dividendo de VTBBB por US $6,80» figure is what was credited).
  *  - «Certificado de transacciones y eventos de capital en Acciones» — requested by hand in the
  *    app; prints every dividend as bruto / impuestos / neto since the account opened. The
  *    full-history backfill and the cross-check for the cartolas.

@@ -447,9 +447,9 @@ export function subjectNamesMoney(subject: string): boolean {
 
 const FINTUAL_MATCHERS: Matcher[] = [
   {
-    // "Recibiste un dividendo de SPY por 1,67 dólares" (template until 2026-08) — and, since
-    // the 2026-09-17 LIN mail, just "Recibiste un dividendo de LIN": the amount moved to the
-    // body («Recibiste un dividendo de LIN por US $10,75 y lo asignamos a tu cuenta»). Without
+    // "Recibiste un dividendo de SPY por 2,38 dólares" (template until 2026-08) — and, since
+    // 2026-09, just "Recibiste un dividendo de VTBBB": the amount moved to the
+    // body («Recibiste un dividendo de VTBBB por US $6,80 y lo asignamos a tu cuenta»). Without
     // an amount anywhere the event stays a transaction but incomplete (a nudge), never silent.
     kind: "dividend",
     is_transaction: true,
@@ -469,7 +469,7 @@ const FINTUAL_MATCHERS: Matcher[] = [
     },
   },
   {
-    // "Invertiste US $1,67 dólares en 0,009938466 acciones de State Street SPDR S&P 500 ETF Trust"
+    // "Invertiste US $2,38 dólares en 0,004531176 acciones de State Street SPDR S&P 500 ETF Trust"
     kind: "buy",
     is_transaction: true,
     re: /^Invertiste (?:US \$\s*)?([\d.,]+) d[óo]lares en ([\d.,]+) acciones de (.+)$/i,
@@ -477,7 +477,7 @@ const FINTUAL_MATCHERS: Matcher[] = [
     read: (m, snippet) => fintualTradeFromSubject(m, snippet),
   },
   {
-    // "Vendiste US $2.064,31 dólares de 20,462360398 acciones de Cameco Corporation" — a sale:
+    // "Vendiste US $1.234,57 dólares de 12,345678901 acciones de Vitest Mining Corporation" — a sale:
     // the proceeds go to the Fintual dollar wallet. Same shape as the «Invertiste …» buy.
     kind: "sell",
     is_transaction: true,
@@ -493,10 +493,10 @@ const FINTUAL_MATCHERS: Matcher[] = [
     read: (m, snippet) => fintualSharesSaleFromSnippet(m, snippet),
   },
   {
-    // "Reinvertimos tu dividendo de LIN" — the DRIP fill since 2026-09-18 (was an «Invertiste …
+    // "Reinvertimos tu dividendo de VTBBB" — the DRIP fill since 2026-09 (was an «Invertiste …
     // acciones de <fund name>» mail). Ticker in the subject; amount, price and share count in the
-    // body: «Monto invertido US $10,75 Precio de la acción US $458,38 Acciones compradas
-    // 0,061740469» — Chilean number format, the share count kept as a decimal string.
+    // body: «Monto invertido US $6,80 Precio de la acción US $195,25 Acciones compradas
+    // 0,034827145» — Chilean number format, the share count kept as a decimal string.
     kind: "buy",
     is_transaction: true,
     re: /^Reinvertimos tu dividendo de ([A-Z][A-Z0-9.]{0,9})\s*$/i,
@@ -514,7 +514,7 @@ const FINTUAL_MATCHERS: Matcher[] = [
     },
   },
   {
-    // "Invertiremos US $1,67 de tus dólares en …" — the order, not the fill. Not a movement:
+    // "Invertiremos US $2,38 de tus dólares en …" — the order, not the fill. Not a movement:
     // the matching "Invertiste" arrives when it executes, and counting both would double.
     kind: "order_placed",
     is_transaction: false,

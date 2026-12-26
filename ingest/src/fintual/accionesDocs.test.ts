@@ -22,15 +22,15 @@ Beginning Balance                            $0.02                      $ --
                                                                                              3
 Holdings
 Symbol   Description                              Quantity   Market Price   Market Value   Cost Price   Unrealized TD   Cost Basis
-*Cash    USD                                      $ --       $ --           $1.67          $ --         $ --            $ --
-VTAAA    VITEST A CORP COM                        20.462360398   $86.38     $2,506.89      $108.04      -$615.99        $3,122.88
-VTBBB    VITEST B PLC SHS                         7.137186581    $478.38    $3,214.87      $532.33      -$362.58        $3,577.45
+*Cash    USD                                      $ --       $ --           $2.38          $ --         $ --            $ --
+VTAAA    VITEST A CORP COM                        12.345678901   $50.00     $617.28        $60.00       -$123.46        $740.74
+VTBBB    VITEST B PLC SHS                         4.250125000    $200.00    $850.03        $220.00      -$85.00         $935.03
                                                                                              4
 Income
 Trade Date   Entry Type               Symbol   Description                                                         Net Amt
-  07/31/2026 Dividends                VTAAA    Cash DIV @ 1.371796, Pos QTY: 1.100440935, Rec Date: 2026-06-18           $1.96
-  07/31/2026 Div. Adj(NRA Withheld)   VTAAA    DIV tax withholding on $1.96 at 15% for tax country CHL; w8w9: w8        -$0.29
-  07/15/2026 Dividends                VTBBB    Cash DIV @ 1.600000, Pos QTY: 7.137186581, Rec Date: 2026-07-01          $10.75
+  07/31/2026 Dividends                VTAAA    Cash DIV @ 1.250000, Pos QTY: 2.240000000, Rec Date: 2026-06-18           $2.80
+  07/31/2026 Div. Adj(NRA Withheld)   VTAAA    DIV tax withholding on $2.80 at 15% for tax country CHL; w8w9: w8        -$0.42
+  07/15/2026 Dividends                VTBBB    Cash DIV @ 1.600000, Pos QTY: 4.250125000, Rec Date: 2026-07-01          $6.80
   06/30/2026 Cash Interest** - June 2026 Sweep                                                                            $0.02
 
                                                                                              5
@@ -53,10 +53,10 @@ Dividendos recibidos
   Fecha             Nombre Activo
                                                  Activo        Activo          bruto      impuestos       neto
  2025-01-       Vitest Fund A
-                                                       VTAAA           ETF    US $ 1,99      US $ 0,29 US $ 1,70
+                                                       VTAAA           ETF    US $ 2,40      US $ 0,36 US $ 2,04
        31                        ETF Trust
  2026-04-       Vitest Fund A
-                                                       VTAAA           ETF    US $ 1,84      US $ 0,27 US $ 1,57
+                                                       VTAAA           ETF    US $ 3,00      US $ 0,45 US $ 2,55
        30                        ETF Trust
 
 Este certificado se extiende para los fines que el interesado considere pertinentes.
@@ -70,35 +70,35 @@ describe("fintualAccionesDocs — Alpaca monthly statement", () => {
       {
         trade_date: "2026-07-31",
         symbol: "VTAAA",
-        gross: 1.96,
-        per_share: 1.371796,
-        position_qty: 1.100440935,
+        gross: 2.8,
+        per_share: 1.25,
+        position_qty: 2.24,
         record_date: "2026-06-18",
-        withholding: 0.29,
+        withholding: 0.42,
         withholding_rate_pct: 15,
         tax_country: "CHL",
         w8w9: "w8",
-        net: 1.67,
+        net: 2.38,
       },
       // No NRA line: credited in full (an Irish plc), withholding 0 and no rate invented.
       {
         trade_date: "2026-07-15",
         symbol: "VTBBB",
-        gross: 10.75,
+        gross: 6.8,
         per_share: 1.6,
-        position_qty: 7.137186581,
+        position_qty: 4.250125,
         record_date: "2026-07-01",
         withholding: 0,
         withholding_rate_pct: null,
         tax_country: null,
         w8w9: null,
-        net: 10.75,
+        net: 6.8,
       },
     ]);
     expect(s.interest).toEqual([{ trade_date: "2026-06-30", amount: 0.02, description: "June 2026 Sweep" }]);
     expect(s.holdings.map((h) => [h.symbol, h.quantity])).toEqual([
-      ["VTAAA", 20.462360398],
-      ["VTBBB", 7.137186581],
+      ["VTAAA", 12.345678901],
+      ["VTBBB", 4.250125],
     ]);
   });
 
@@ -109,7 +109,7 @@ describe("fintualAccionesDocs — Alpaca monthly statement", () => {
       )
     ).toThrow(/unrecognised Income line/);
     expect(() =>
-      parseAlpacaMonthlyStatementText(ALPACA_STATEMENT.replace("on $1.96 at 15%", "on $1.90 at 15%"))
+      parseAlpacaMonthlyStatementText(ALPACA_STATEMENT.replace("on $2.80 at 15%", "on $2.70 at 15%"))
     ).toThrow(/matches 0 dividend line/);
     expect(() => parseAlpacaMonthlyStatementText(ALPACA_STATEMENT.replace("Period: JULY - 2026", ""))).toThrow(/Period/);
     expect(() => parseAlpacaMonthlyStatementText(ALPACA_STATEMENT.replace("\nFees\n", "\nFeez\n"))).toThrow(/not closed/);
@@ -121,13 +121,13 @@ describe("fintualAccionesDocs — certificado de eventos de capital", () => {
     const c = parseFintualAccionesCertificadoText(CERTIFICADO);
     expect(c.issued_on).toBe("2026-05-28");
     expect(c.dividends).toEqual([
-      { date: "2025-01-31", symbol: "VTAAA", category: "ETF", gross: 1.99, tax: 0.29, net: 1.7 },
-      { date: "2026-04-30", symbol: "VTAAA", category: "ETF", gross: 1.84, tax: 0.27, net: 1.57 },
+      { date: "2025-01-31", symbol: "VTAAA", category: "ETF", gross: 2.4, tax: 0.36, net: 2.04 },
+      { date: "2026-04-30", symbol: "VTAAA", category: "ETF", gross: 3, tax: 0.45, net: 2.55 },
     ]);
   });
 
   it("throws when a row does not add up or is left open", () => {
-    expect(() => parseFintualAccionesCertificadoText(CERTIFICADO.replace("US $ 1,99", "US $ 2,99"))).toThrow(/does not add up/);
+    expect(() => parseFintualAccionesCertificadoText(CERTIFICADO.replace("US $ 2,40", "US $ 3,40"))).toThrow(/does not add up/);
     expect(() =>
       parseFintualAccionesCertificadoText(CERTIFICADO.replace("       30                        ETF Trust\n", ""))
     ).toThrow(/never closed/);
@@ -143,8 +143,8 @@ describe("broker.dividend_statement payloads", () => {
     const payload = brokerDividendStatementKind.payload.parse(dividendStatementPayload(ALPACA_STATEMENT, "julio.pdf", "cartola"));
     expect(payload.document).toEqual({ kind: "monthly_statement", name: "julio.pdf", label: "2026-07" });
     expect(payload.dividends.map((d) => [d.symbol, d.net, d.withholding_jurisdiction])).toEqual([
-      ["VTAAA", 1.67, "US"],
-      ["VTBBB", 10.75, null],
+      ["VTAAA", 2.38, "US"],
+      ["VTBBB", 6.8, null],
     ]);
     expect(payload.interest).toEqual([{ date: "2026-06-30", amount: 0.02, description: "June 2026 Sweep" }]);
   });

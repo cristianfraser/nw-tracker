@@ -17,8 +17,8 @@ import {
   setMovementUnits,
   settleStockSplitRows,
 } from "./movementWrites.js";
-import { positionOpeningHolding, recordBrokerStatedUnits, settlePositionOpening, supplyPositionOpeningByHand, uncountedEntrySplitDay } from "./positionOpeningHoldings.js";
-import { reportPositionOpeningsOfTicker } from "./positionOpeningCondition.js";
+import { positionOpeningHolding, recordBrokerStatedUnits, removePositionOpeningByHand, settlePositionOpening, supplyPositionOpeningByHand, uncountedEntrySplitDay } from "./positionOpeningHoldings.js";
+import { reportPositionOpeningsOfAccount, reportPositionOpeningsOfTicker } from "./positionOpeningCondition.js";
 import { reportSplitNoticeDifferences, splitNoticeConditionKey } from "./splitNoticeCondition.js";
 import { realizeTaxLots } from "./taxLots.js";
 
@@ -260,12 +260,11 @@ describe("shares held before the first document, beside a split", () => {
     expect(held()).toBe(51);
   });
 
-  it("take a person's count of the purchase day, multiplied by the split, and refuse one with no day", () => {
+  it("take a person's count of the purchase day, multiplied by the split", () => {
     buy("2026-02-04", 2);
     split(10);
     sell("2026-02-20", 50);
     expect(settled()).toMatchObject({ basis: "implied", units: 30 });
-    expect(() => supplyPositionOpeningByHand(stock, { units: 3, acquired_on: null, cost: null, cost_currency: null })).toThrow(/purchase day/);
     expect(() => supplyPositionOpeningByHand(stock, { units: 2, acquired_on: "2026-02-01", cost: null, cost_currency: null })).toThrow(/at least 3 shares/);
     expect(supplyPositionOpeningByHand(stock, { units: 3, acquired_on: "2026-02-01", cost: null, cost_currency: null })).toMatchObject({ basis: "manual", units: 3 });
     expect(splitRows()).toEqual([{ day: EX, units: 45 }]);
@@ -274,12 +273,16 @@ describe("shares held before the first document, beside a split", () => {
 });
 
 describe("a person's count with no purchase day, beside a split", () => {
-  const supply = (units: number, statedOn: string, acquired_on: string | null = null) =>
-    supplyPositionOpeningByHand(stock, { units, acquired_on, cost: null, cost_currency: null }, statedOn);
+  const supply = (units: number, acquired_on: string) => supplyPositionOpeningByHand(stock, { units, acquired_on, cost: null, cost_currency: null });
+  /** A row as one typed before the purchase day was required: no write path makes it any more. */
+  const onFileUndated = (units: number, statedOn: string) => {
+    db.prepare(`INSERT INTO position_opening_holdings (account_id, basis, units, manual_units, manual_stated_on) VALUES (?, 'none', 0, ?, ?)`).run(stock, units, statedOn);
+    settlePositionOpening(stock);
+  };
 
   it("is multiplied by a split that came after it was typed", () => {
     buy("2026-02-04", 2);
-    supply(3, "2026-02-08");
+    onFileUndated(3, "2026-02-08");
     split(10);
     expect(positionOpeningHolding(stock)).toMatchObject({ basis: "manual", units: 3 });
     expect(held()).toBe(50);
@@ -287,39 +290,48 @@ describe("a person's count with no purchase day, beside a split", () => {
 
   it("does not count while a split had happened by then: neither side of it is guessed, and the purchase day settles it", () => {
     buy("2026-02-04", 2);
-    supply(3, "2026-02-20");
+    onFileUndated(3, "2026-02-20");
     expect(held()).toBe(5);
     split(10);
     const row = positionOpeningHolding(stock)!;
     expect(row).toMatchObject({ basis: "none", units: 0, closed_at: null, manual_units: 3 });
     expect(uncountedEntrySplitDay(row)).toBe(EX);
     expect(held()).toBe(20);
-    expect(() => supply(3, "2026-02-21")).toThrow(/purchase day/);
-    supply(3, "2026-02-21", "2026-02-01");
+    supply(3, "2026-02-01");
     expect(held()).toBe(50);
   });
 
   it("stops counting when an older document moves its day before the split", () => {
     buy("2026-02-16", 2);
     split(10);
-    supply(3, "2026-02-20");
+    onFileUndated(3, "2026-02-20");
     expect(held()).toBe(5);
     buy("2026-02-04", 1);
     expect(settlePositionOpening(stock)).toMatchObject({ basis: "none", closed_at: null });
     expect(held()).toBe(12);
   });
 
-  it("is in the broker's condition while it does not count", () => {
+  it("is in the broker's condition from the start, and out of it once its day is entered or it is removed", () => {
     db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', 'vitestbroker|clp')`).run(cashA);
     const body = () => db.prepare(`SELECT body FROM app_messages WHERE condition_key = 'position-opening:vitestbroker' AND resolved_at IS NULL`).pluck().get() as string | undefined;
     try {
       buy("2026-02-04", 2);
       buy("2026-02-05", 1, cashB);
-      supply(3, "2026-02-20");
+      onFileUndated(3, "2026-02-20");
+      expect(positionOpeningHolding(stock)).toMatchObject({ basis: "manual", closed_by: "manual" });
+      reportPositionOpeningsOfAccount(stock);
+      expect(body()).toMatch(/3 shares entered by hand have no purchase day: they are counted from the first document's day/);
+      expect(body()).not.toMatch(/dividends or sold shares|earlier dividend/);
+      removePositionOpeningByHand(stock);
+      expect(positionOpeningHolding(stock)).toBeNull();
+      reportPositionOpeningsOfAccount(stock);
+      expect(body()).toBeUndefined();
+
+      onFileUndated(3, "2026-02-20");
       split(10);
       reportPositionOpeningsOfTicker(TICKER);
       expect(body()).toMatch(/3 shares entered by hand have no purchase day.*2026-02-12/);
-      supply(3, "2026-02-21", "2026-02-01");
+      supply(3, "2026-02-01");
       reportPositionOpeningsOfTicker(TICKER);
       expect(body()).toBeUndefined();
     } finally {
@@ -331,7 +343,7 @@ describe("a person's count with no purchase day, beside a split", () => {
   it("is refused before a split row with no recorded split, which would not multiply it", () => {
     buy("2026-02-04", 2);
     insertMovement({ accountId: stock, amount: 0, currency: "clp", occurredOn: "2026-02-06", unitsDelta: 2, flowKind: "stock_split" });
-    expect(() => supply(3, "2026-02-20", "2026-02-01")).toThrow(/no recorded split/);
+    expect(() => supply(3, "2026-02-01")).toThrow(/no recorded split/);
   });
 });
 

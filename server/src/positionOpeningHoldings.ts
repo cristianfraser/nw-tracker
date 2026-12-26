@@ -26,21 +26,22 @@
  * whatever order the documents arrived in and however often it runs. A purchase document that
  * arrives later lowers the shortfall or removes the evidence, and the row shrinks or is deleted
  * with its entry in the same transaction: the ledger is then the one of an install that always had
- * the document. A person's entry that
- * states a purchase day is replaced by a purchase document of the same shares on the same day;
- * one without a day is never matched by guess and stays until the person removes it.
+ * the document. A person's entry is replaced by a purchase document of the same shares on its
+ * purchase day.
  *
  * **Shares are counted in the terms of their day.** The entry carries the shares as they were on
  * its day, and the position's `stock_split` row multiplies them like any other
  * (`stockSplitRows.ts`). So a broker's read, or a sale after a split, is divided back by the
  * recorded ratios to size it. The replay here takes the ratios from `equity_splits`, never the
- * stored split row: that row's size includes the entry, and each would follow the other for ever. A
- * person's count with no purchase day, beside a split that had happened by the day they typed it, is
- * of either side: it is refused, and one already on file (the split was recorded later, or an older
- * document moved the entry's day before it) sizes nothing until they state the purchase day.
+ * stored split row: that row's size includes the entry, and each would follow the other for ever.
+ *
+ * **A person's entry states its purchase day.** Rows on file from before that was required may have
+ * none: they are never matched to a purchase document by guess, and one beside a split that had
+ * happened by the day it was typed (`manual_stated_on`) is of either side, so it sizes nothing
+ * until the person states the day. Any other counts from the first document's day, and the broker's
+ * condition asks for the day all the same: the next split would multiply it on that guess.
  */
 import { equityTickerForAccount } from "./accountEquityTicker.js";
-import { chileCalendarTodayYmd } from "./chileDate.js";
 import { equityQuoteCurrency } from "./equityQuote.js";
 import { db } from "./db.js";
 import { InputError } from "./inputError.js";
@@ -74,7 +75,7 @@ export type PositionOpeningHolding = {
   manual_acquired_on: string | null;
   manual_cost: number | null;
   manual_cost_currency: string | null;
-  /** The day the person typed it; null for an entry older than the column. */
+  /** The day an entry with no purchase day was typed; null for a dated entry and for one older than the column. */
   manual_stated_on: string | null;
   broker_units: number | null;
   broker_read_day: string | null;
@@ -95,10 +96,10 @@ export function positionOpeningHolding(accountId: number): PositionOpeningHoldin
   );
 }
 
-/** Every position whose opening holding is still unknown or only bounded, by account. */
-export function openPositionOpeningHoldings(): PositionOpeningHolding[] {
+/** Every position a person still has something to state of, by account: its opening holding is unknown or only bounded, or their count has no purchase day. */
+export function positionOpeningsToComplete(): PositionOpeningHolding[] {
   return db
-    .prepare(`SELECT ${HOLDING_COLUMNS_SQL} FROM position_opening_holdings h WHERE h.closed_at IS NULL ORDER BY h.account_id`)
+    .prepare(`SELECT ${HOLDING_COLUMNS_SQL} FROM position_opening_holdings h WHERE h.closed_at IS NULL OR (h.manual_units IS NOT NULL AND h.manual_acquired_on IS NULL) ORDER BY h.account_id`)
     .all() as PositionOpeningHolding[];
 }
 
@@ -246,6 +247,11 @@ function evidenceOf(accountId: number, opening: { units: number; day: string } |
   };
 }
 
+/** Whether a purchase document of exactly `units` shares on `day` is on file. */
+function purchaseOnFile(accountId: number, { rows }: Wanted, units: number, day: string): boolean {
+  return rows.some((r) => r.flow_kind === "stock_buy" && r.occurred_on === day && Math.abs(unitsDeltaForAccountMovement(r, accountId) - units) <= UNITS_EPS);
+}
+
 function sameEvidence(a: readonly PositionOpeningEvidence[], b: readonly PositionOpeningEvidence[]): boolean {
   if (a.length !== b.length) return false;
   const key = (e: PositionOpeningEvidence) => `${e.movement_id}|${e.kind}|${e.day}|${e.implied_units ?? ""}`;
@@ -330,13 +336,7 @@ export function settlePositionOpening(accountId: number, cashAccountId: number |
 
     // A purchase document of the same shares on the day the person stated is that purchase: the entry goes.
     if (existing?.manual_units != null && existing.manual_acquired_on != null) {
-      const stated = bare.rows.find(
-        (r) =>
-          r.flow_kind === "stock_buy" &&
-          r.occurred_on === existing!.manual_acquired_on &&
-          Math.abs(unitsDeltaForAccountMovement(r, accountId) - existing!.manual_units!) <= UNITS_EPS
-      );
-      if (stated != null) {
+      if (purchaseOnFile(accountId, bare, existing.manual_units, existing.manual_acquired_on)) {
         db.prepare(
           `UPDATE position_opening_holdings SET manual_units = NULL, manual_acquired_on = NULL, manual_cost_minor = NULL, manual_cost_currency = NULL, manual_stated_on = NULL WHERE id = ?`
         ).run(existing.id);
@@ -502,44 +502,37 @@ export class PositionOpeningInputError extends InputError {}
 
 export type PositionOpeningByHand = {
   units: number;
-  /** The purchase day, when known; the cost counts only with it (a tax lot needs both). */
-  acquired_on: string | null;
+  /** The purchase day; a tax lot needs it and the cost. */
+  acquired_on: string;
   cost: number | null;
   cost_currency: string | null;
 };
 
 /**
  * A person's entry of the shares held before the documents begin. Refused when the position is
- * not a stock, when a cost comes without its purchase day, when the day is not before the first
- * purchase on file, when it has no day and a split followed (its shares could be of either side), when
- * a split row on file has no recorded ratio to multiply it by, or when the documents prove more shares than stated. The shares are the ones bought that day.
+ * not a stock, when the day is after the first document on file, when a purchase on file is that
+ * one, when a split row on file has no recorded ratio to multiply it by, or when the documents prove
+ * more shares than stated. The shares are the ones bought that day.
  */
-export function supplyPositionOpeningByHand(
-  accountId: number,
-  input: PositionOpeningByHand,
-  statedOn: string = chileCalendarTodayYmd()
-): PositionOpeningHolding {
+export function supplyPositionOpeningByHand(accountId: number, input: PositionOpeningByHand): PositionOpeningHolding {
   return db.transaction((): PositionOpeningHolding => {
     if (equityTickerForAccount(accountId) == null) throw new PositionOpeningInputError(`account ${accountId} is not a stock position`);
     if (!(input.units > 0)) throw new PositionOpeningInputError("the shares must be more than zero");
     if ((input.cost == null) !== (input.cost_currency == null)) throw new PositionOpeningInputError("a cost needs its currency");
-    if (input.cost != null && input.acquired_on == null) throw new PositionOpeningInputError("a cost needs the purchase day");
     const bare = evidenceOf(accountId, null);
-    if (input.acquired_on != null && bare.firstDay != null && input.acquired_on > bare.firstDay) {
+    const day = input.acquired_on;
+    if (bare.firstDay != null && day > bare.firstDay) {
       throw new PositionOpeningInputError(`the purchase day must be on or before ${bare.firstDay}, the first document on file`);
     }
-    const day = input.acquired_on ?? bare.firstDay;
-    const split = input.acquired_on != null || day == null ? null : undatedCountSplit(bare.splits, day, statedOn);
-    if (split != null) {
-      throw new PositionOpeningInputError(
-        `the stock split on ${split.ex_date}: state the purchase day too, and the shares as they were bought that day`
-      );
+    // Settling would take that document for this entry and drop it without a word.
+    if (purchaseOnFile(accountId, bare, input.units, day)) {
+      throw new PositionOpeningInputError(`a purchase of those shares on ${day} is already on file: enter only the shares no document states`);
     }
-    const unrecorded = day == null ? undefined : bare.rows.find((r) => r.flow_kind === "stock_split" && r.occurred_on > day);
+    const unrecorded = bare.rows.find((r) => r.flow_kind === "stock_split" && r.occurred_on > day);
     if (unrecorded != null) {
       throw new PositionOpeningInputError(`the split row of ${unrecorded.occurred_on} on file has no recorded split: record it first (npm run equity:record-split)`);
     }
-    if (day != null && evidenceOf(accountId, { units: input.units, day }).implied > UNITS_EPS) {
+    if (evidenceOf(accountId, { units: input.units, day }).implied > UNITS_EPS) {
       throw new PositionOpeningInputError(`the documents on file prove at least ${unitsText(impliedOn(bare, day), 9)} shares were held: state at least that many`);
     }
     const cash = bare.cashAccountIds.length === 1 ? (bare.cashAccountIds[0] ?? null) : null;
@@ -548,13 +541,12 @@ export function supplyPositionOpeningByHand(
        ON CONFLICT (account_id) DO NOTHING`
     ).run(accountId, cash, bare.knownFromDay);
     db.prepare(
-      `UPDATE position_opening_holdings SET manual_units = ?, manual_acquired_on = ?, manual_cost_minor = ?, manual_cost_currency = ?, manual_stated_on = ? WHERE account_id = ?`
+      `UPDATE position_opening_holdings SET manual_units = ?, manual_acquired_on = ?, manual_cost_minor = ?, manual_cost_currency = ?, manual_stated_on = NULL WHERE account_id = ?`
     ).run(
       input.units,
-      input.acquired_on,
+      day,
       input.cost != null && input.cost_currency != null ? toMinorIn(input.cost, input.cost_currency) : null,
       input.cost_currency,
-      statedOn,
       accountId
     );
     const row = settlePositionOpening(accountId);

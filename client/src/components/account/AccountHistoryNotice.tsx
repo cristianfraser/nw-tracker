@@ -95,6 +95,8 @@ export function AccountHistoryNotice({
                 day: opening.by_hand.uncounted_split_day,
               })}
             </p>
+          ) : opening.by_hand != null && opening.by_hand.acquired_on == null ? (
+            <p>{t("accountDetail.historyMissing.byHandUndated")}</p>
           ) : null}
           {opening.basis !== "none" && !opening.cost_known ? <p className="muted">{t("accountDetail.historyMissing.costUnknown")}</p> : null}
           <OpeningHoldingForm accountId={accountId} opening={opening} />
@@ -121,8 +123,8 @@ function OpeningHoldingForm({ accountId, opening }: { accountId: number; opening
       const units = parseNumberInputOrThrow(unitsText);
       if (units == null || !(units > 0)) throw new Error(t("accountDetail.historyMissing.unitsRequired"));
       const cost = costText.trim() === "" ? null : parseNumberInputOrThrow(costText);
-      if (cost != null && acquiredOn === "") throw new Error(t("accountDetail.historyMissing.costNeedsDay"));
-      return api.putOpeningHolding(accountId, { units, acquired_on: acquiredOn === "" ? null : acquiredOn, cost });
+      if (acquiredOn === "") throw new Error(t("accountDetail.historyMissing.dayRequired"));
+      return api.putOpeningHolding(accountId, { units, acquired_on: acquiredOn, cost });
     },
     onSuccess: done,
     onError: (e: Error) => setError(e.message),

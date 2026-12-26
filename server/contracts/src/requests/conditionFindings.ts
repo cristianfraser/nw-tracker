@@ -88,7 +88,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "late-document:", tier: "rules" },
   { prefix: "late-document-check", tier: "rules" },
   { prefix: "negative-units:", tier: "rules" },
-  { prefix: "position-opening:", tier: "none", reason: "shares bought before the oldest document: only their document, a broker read or the person can state them, and the message says how" },
+  { prefix: "position-opening:", tier: "none", reason: "shares bought before the oldest document, or typed with no purchase day: only their document, a broker read or the person can state them, and the message says how" },
   { prefix: "split-notice:", tier: "none", reason: "a trade from before a split that the broker's own notice contradicts: only the person can see which trade is wrong, and the message names the position and both counts" },
   { prefix: "cash-opening:", tier: "none", reason: "money a broker held before the oldest document: only its funding document, a broker read or the person can state it, and the message says how" },
   { prefix: "checking-anchor:", tier: "rules" },

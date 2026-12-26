@@ -114,8 +114,8 @@ paths:
     derives the row, its one `opening_units` entry and its evidence from the ledger on every apply, so the order mails
     arrive in cannot matter: keep every new writer of a stock's movements calling it. Only what a document states sizes
     the entry (a sale's shortfall, the broker's stated shares, a person's entry), never market data;
-    a recorded split's ratio only restates that count in the shares of the entry's day. A person's count with no
-    purchase day beside a split past by the day it was typed (`manual_stated_on`) is of either side: it sizes nothing until the day is entered. A split of shares no account holds is still refused (`position_history_missing`): a ratio alone sizes nothing.
+    a recorded split's ratio only restates that count in the shares of the entry's day. A person's entry states its
+    purchase day; the condition asks for the day of an older undated one, which beside a split past by the day it was typed (`manual_stated_on`) is of either side and sizes nothing until then. A split of shares no account holds is still refused (`position_history_missing`): a ratio alone sizes nothing.
   - **A broker's cash that spends more than its documents brought in keeps a recorded opening balance**
     (`cashOpeningBalances.ts`), the same way: `settleCashOpening` derives the row and its one `opening_balance` entry
     from the ledger, so keep every new writer of a broker cash account's movements calling it. The entry is capital of

@@ -87,12 +87,11 @@ export type CheckingLedgerAnchorPut = z.input<typeof checkingLedgerAnchorPutSche
 
 /**
  * `PUT /api/accounts/:id/opening-holding`: the shares a position held before its first document, by
- * hand. The purchase day and the cost are optional; a cost needs its day, and is in the currency the
- * position trades in.
+ * hand, with the day they were bought. The cost is optional and in the currency the position trades in.
  */
 export const positionOpeningHoldingPutSchema = z.object({
   units: z.number({ error: "units is required" }).positive("units must be more than zero"),
-  acquired_on: z.iso.date({ error: "acquired_on must be a day (YYYY-MM-DD)" }).nullish(),
+  acquired_on: z.iso.date({ error: "acquired_on is required: the day the shares were bought (YYYY-MM-DD)" }),
   cost: z.number({ error: "cost must be a number when provided" }).positive("cost must be more than zero").nullish(),
 });
 export type PositionOpeningHoldingPut = z.input<typeof positionOpeningHoldingPutSchema>;
