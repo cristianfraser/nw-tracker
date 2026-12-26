@@ -101,7 +101,7 @@ describe("flowsCheckingInflows", () => {
   });
 
   it("excludes Buda.com crypto exchange transfer credits by description", () => {
-    expect(isExcludedCheckingInflow("0764155289 Transf. BUDA COM SPA")).toBe(true);
+    expect(isExcludedCheckingInflow("0123456785 Transf. BUDA COM SPA")).toBe(true);
     expect(isExcludedCheckingInflow("Transf. BUDA COM SPA")).toBe(true);
     expect(isExcludedCheckingInflow("TRANSFERENCIA REMUNERACIONES EMPRESA SA")).toBe(false);
   });

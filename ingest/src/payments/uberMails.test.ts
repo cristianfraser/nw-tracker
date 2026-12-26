@@ -24,7 +24,7 @@ const valid = <T>(r: T) => {
 describe("Uber trip mails", () => {
   it("reads the 2014 «Receipt #» layout (Chilean amounts) and drops a ride paid by credit", () => {
     const body = (charged: string) =>
-      `Receipt # ABCD-03-2034-0000001 Receipt issued on: March 3, 2034 at 03:16am Thanks for riding Uber! Billed To Ana Prueba Trip Request Date March 3, 2034 at 02:43am Pickup Location Calle Uno 100, Ñuñoa, Chile Dropoff Location Calle Dos 200, Peñalolén, Chile Payment Personal Visa - 1111 Amount Charged ${charged} Driver Juan Fare Breakdown Total Fare $4.179,00 Trip Statistics Distance 7.41 kilometers Duration 14 minutes xidabcdefgh`;
+      `Receipt # ABCD-03-2034-0000001 Receipt issued on: March 3, 2034 at 03:16am Thanks for riding Uber! Billed To Ana Prueba Trip Request Date March 3, 2034 at 02:43am Pickup Location Calle Uno 100, Ñirehue, Chile Dropoff Location Calle Dos 200, Montañolén, Chile Payment Personal Visa - 1111 Amount Charged ${charged} Driver Juan Fare Breakdown Total Fare $4.179,00 Trip Statistics Distance 7.41 kilometers Duration 14 minutes xidabcdefgh`;
     const r = valid(trips.decode(mail("Uber Ride Receipt", "2034-03-03 03:16", body("$4.179,00"), "apoyosantiago@uber.com"))!);
     expect(r).toMatchObject({
       processor: "uber",
@@ -33,7 +33,7 @@ describe("Uber trip mails", () => {
       paid_at_chile: "2034-03-03 02:43",
       order_ref: "xidabcdefgh",
       payment_method: "Visa ••••1111",
-      trip: { from: "Calle Uno 100, Ñuñoa, Chile", to: "Calle Dos 200, Peñalolén, Chile", started_at_chile: "2034-03-03 02:43", ended_at_chile: null, distance_km: 7.41 },
+      trip: { from: "Calle Uno 100, Ñirehue, Chile", to: "Calle Dos 200, Montañolén, Chile", started_at_chile: "2034-03-03 02:43", ended_at_chile: null, distance_km: 7.41 },
     });
     expect(trips.decode(mail("Uber Ride Receipt", "2034-03-03 03:16", body("$0,00")))).toBeNull();
   });
@@ -44,7 +44,7 @@ describe("Uber trip mails", () => {
         mail(
           "Your Saturday evening trip with Uber",
           "2036-05-21 20:13",
-          "May 21, 2036 CLP2,148.00 Thanks for choosing Uber, Ana 08:03pm Calle Tres 5, Viña del Mar, Chile 08:12pm Calle Cuatro 9, Viña del Mar, Chile CAR uberX kilometers 2.19 TRIP TIME 00:09:18 FARE BREAKDOWN Base Fare 600,00 Subtotal CLP2,148.00 CHARGED Personal 2222 CLP2,148.00 Visit the trip page xid11111111-2222-3333-4444-555555555555 abc"
+          "May 21, 2036 CLP2,148.00 Thanks for choosing Uber, Ana 08:03pm Calle Tres 5, Viña del Sol, Chile 08:12pm Calle Cuatro 9, Viña del Sol, Chile CAR uberX kilometers 2.19 TRIP TIME 00:09:18 FARE BREAKDOWN Base Fare 600,00 Subtotal CLP2,148.00 CHARGED Personal 2222 CLP2,148.00 Visit the trip page xid11111111-2222-3333-4444-555555555555 abc"
         )
       )!
     );
@@ -60,7 +60,7 @@ describe("Uber trip mails", () => {
       mail(
         "Your Wednesday evening trip with Uber",
         "2036-06-15 20:41",
-        "June 15, 2036 $2.690,00 Thanks for choosing Uber, Ana 08:17pm Calle Cinco 1, Ñuñoa, Chile 08:40pm Calle Seis 2, Peñalolén, Chile CAR uberX kilometers 7.87 TRIP TIME 00:23:31 Total $5.380,00 Paid By Otra 2.690,00 CHARGED Personal 2222 $2.690,00 xid11111111-2222-3333-4444-666666666666"
+        "June 15, 2036 $2.690,00 Thanks for choosing Uber, Ana 08:17pm Calle Cinco 1, Ñirehue, Chile 08:40pm Calle Seis 2, Montañolén, Chile CAR uberX kilometers 7.87 TRIP TIME 00:23:31 Total $5.380,00 Paid By Otra 2.690,00 CHARGED Personal 2222 $2.690,00 xid11111111-2222-3333-4444-666666666666"
       )
     )!;
     expect(split.amount).toBe(2690);
@@ -72,7 +72,7 @@ describe("Uber trip mails", () => {
         mail(
           "Your Sunday evening trip with Uber",
           "2037-12-31 21:27",
-          "$4,185 Thanks for choosing Uber, Ana December 31, 2037 | uberX | Surge x2.3 11:58pm | Calle Siete 10, Ñuñoa, Chile 12:07am | Calle Ocho 20, Santiago, Chile You rode with Pedro 3.70 kilometers 00:08:20 Trip time uberX Car Your Fare Subtotal $4,073 CHARGED $4,185 Personal 3333 xid22222222-2222-3333-4444-555555555555"
+          "$4,185 Thanks for choosing Uber, Ana December 31, 2037 | uberX | Surge x2.3 11:58pm | Calle Siete 10, Ñirehue, Chile 12:07am | Calle Ocho 20, Santiago, Chile You rode with Pedro 3.70 kilometers 00:08:20 Trip time uberX Car Your Fare Subtotal $4,073 CHARGED $4,185 Personal 3333 xid22222222-2222-3333-4444-555555555555"
         )
       )!
     );
@@ -80,7 +80,7 @@ describe("Uber trip mails", () => {
       amount: 4185,
       paid_at_chile: "2038-01-01 00:07",
       payment_method: "••••3333",
-      trip: { from: "Calle Siete 10, Ñuñoa, Chile", to: "Calle Ocho 20, Santiago, Chile", started_at_chile: "2037-12-31 23:58", ended_at_chile: "2038-01-01 00:07", distance_km: 3.7 },
+      trip: { from: "Calle Siete 10, Ñirehue, Chile", to: "Calle Ocho 20, Santiago, Chile", started_at_chile: "2037-12-31 23:58", ended_at_chile: "2038-01-01 00:07", distance_km: 3.7 },
     });
   });
 
@@ -90,7 +90,7 @@ describe("Uber trip mails", () => {
         mail(
           "[Personal] Your Tuesday afternoon trip with Uber",
           "2039-03-26 13:45",
-          "Total: $7,612 Tue, Mar 26, 2039 Thanks for riding, Ana We hope you enjoyed your ride this afternoon. Total $7,612 Trip Fare $5,521 Amount Charged Credits $2,200 4444 $5,412 Visit the trip page xid33333333-2222-3333-4444-555555555555 abc You rode with Pedro All your trips are insured. Learn more. UberX 11.85 km | 24 min 01:21pm Calle Nueve 1, San Miguel, Chile 01:45pm Calle Diez 2, Providencia, Chile Invite your friends"
+          "Total: $7,612 Tue, Mar 26, 2039 Thanks for riding, Ana We hope you enjoyed your ride this afternoon. Total $7,612 Trip Fare $5,521 Amount Charged Credits $2,200 4444 $5,412 Visit the trip page xid33333333-2222-3333-4444-555555555555 abc You rode with Pedro All your trips are insured. Learn more. UberX 11.85 km | 24 min 01:21pm Calle Nueve 1, San Miguel, Chile 01:45pm Calle Diez 2, Prudencia, Chile Invite your friends"
         )
       )!
     );
@@ -98,7 +98,7 @@ describe("Uber trip mails", () => {
   });
 
   it("pairs a 2020–2025 summary with its receipt by the trip's own start", () => {
-    const ride = "UberX 8.72 kilometers | 11 min 2:11 AM Calle Once 3, Valparaíso, Chile 2:22 AM Calle Doce 4, Viña del Mar, Chile Report lost item";
+    const ride = "UberX 8.72 kilometers | 11 min 2:11 AM Calle Once 3, Valdeparaíso, Chile 2:22 AM Calle Doce 4, Viña del Sol, Chile Report lost item";
     const summary = valid(
       tripSummaries.decode(
         mail(
@@ -123,7 +123,7 @@ describe("Uber trip mails", () => {
       amount: 4965,
       paid_at_chile: "2042-07-08 11:05",
       payment_method: "Mastercard ••••5555",
-      trip: { from: "Calle Once 3, Valparaíso, Chile", to: "Calle Doce 4, Viña del Mar, Chile", started_at_chile: "2042-07-08 02:11", ended_at_chile: "2042-07-08 02:22", distance_km: 8.72 },
+      trip: { from: "Calle Once 3, Valdeparaíso, Chile", to: "Calle Doce 4, Viña del Sol, Chile", started_at_chile: "2042-07-08 02:11", ended_at_chile: "2042-07-08 02:22", distance_km: 8.72 },
     });
     expect(receipt.order_ref).toBe("uber-trip:2042-07-08 02:11");
     expect(summary.order_ref).toBe(receipt.order_ref);
@@ -147,7 +147,7 @@ describe("Uber trip mails", () => {
         mail(
           "[Personal] Your Saturday evening trip with Uber",
           "2046-09-14 12:52",
-          `${head} Thanks for riding, Ana Total CLP 10,679 Payments Visa ••••6666 CLP 10,679 9/14/46 12:51 PM Want to switch? Trip details Priority 7.91 kilometers, 15 minutes 11:57 PM Calle Trece 12, Providencia 12:13 AM Calle Catorce 100, Santiago 11:57 PM Calle Trece 12, Providencia 12:13 AM Calle Catorce 100, Santiago You rode with Pedro`
+          `${head} Thanks for riding, Ana Total CLP 10,679 Payments Visa ••••6666 CLP 10,679 9/14/46 12:51 PM Want to switch? Trip details Priority 7.91 kilometers, 15 minutes 11:57 PM Calle Trece 12, Prudencia 12:13 AM Calle Catorce 100, Santiago 11:57 PM Calle Trece 12, Prudencia 12:13 AM Calle Catorce 100, Santiago You rode with Pedro`
         )
       )!
     );
@@ -158,7 +158,7 @@ describe("Uber trip mails", () => {
       payment_method: "Visa ••••6666",
       order_ref: "uber-trip:2046-09-13 23:50",
       concept: "Priority · 7,91 km",
-      trip: { from: "Calle Trece 12, Providencia", to: "Calle Catorce 100, Santiago", started_at_chile: "2046-09-13 23:57", ended_at_chile: "2046-09-14 00:13" },
+      trip: { from: "Calle Trece 12, Prudencia", to: "Calle Catorce 100, Santiago", started_at_chile: "2046-09-13 23:57", ended_at_chile: "2046-09-14 00:13" },
     });
   });
 
@@ -195,7 +195,7 @@ describe("Uber trip mails", () => {
   });
 
   it("reads euros (summary and its receipt, paired by the printed start) and New Zealand dollars", () => {
-    const ride = "UberXL 3.55 kilometers | 6 min 12:43 AM Strasse Eins 1, Berlin 12:50 AM Strasse Zwei 2, Berlin Report lost item";
+    const ride = "UberXL 3.55 kilometers | 6 min 12:43 AM Strasse Eins 1, Steinau 12:50 AM Strasse Zwei 2, Steinau Report lost item";
     const summary = valid(
       tripSummaries.decode(
         mail(
@@ -221,7 +221,7 @@ describe("Uber trip mails", () => {
         mail(
           "[Personal] Your Sunday afternoon trip with Uber",
           "2043-12-03 08:06",
-          "Dec 3, 2043 2:10 PM Dec 3, 2043 , 2:10 PM Thanks for riding, Ana Total NZ$53.40 Payments Visa ••••6666 NZ$53.40 12/3/43 2:59 PM Trip details UberX 20.10 kilometers, 25 minutes 2:15 PM Road One 1, Auckland 2:40 PM Road Two 2, Auckland 2:15 PM Road One 1, Auckland 2:40 PM Road Two 2, Auckland You rode with Pedro"
+          "Dec 3, 2043 2:10 PM Dec 3, 2043 , 2:10 PM Thanks for riding, Ana Total NZ$53.40 Payments Visa ••••6666 NZ$53.40 12/3/43 2:59 PM Trip details UberX 20.10 kilometers, 25 minutes 2:15 PM Road One 1, Wellmore 2:40 PM Road Two 2, Wellmore 2:15 PM Road One 1, Wellmore 2:40 PM Road Two 2, Wellmore You rode with Pedro"
         )
       )!
     );

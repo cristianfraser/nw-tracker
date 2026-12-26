@@ -164,7 +164,7 @@ class ChainRegistryTest(unittest.TestCase):
         # Second Walmart entity (hipermercado / delivery boletas).
         self.assertEqual(detect_chain("SUC: X\nRUT: 76.134.941-4\n").slug, "lider")
         # Delivery template: the RUT stands bare on its own header line.
-        self.assertEqual(detect_chain("AV.PDTE.EDO.FREI MONTALVA 8301,QUILICURA\n                76134941-4\n   SUC: X\n").slug, "lider")
+        self.assertEqual(detect_chain("AV.PDTE.JUAN DE PRUEBA 8000,QUILANTAR\n                76134941-4\n   SUC: X\n").slug, "lider")
 
     def test_bare_digits_inside_a_line_are_not_a_rut(self) -> None:
         # A bare RUT is only accepted alone on a line; codes or amounts inside text never match.

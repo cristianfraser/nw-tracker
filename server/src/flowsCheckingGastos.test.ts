@@ -168,22 +168,22 @@ describe("flowsCheckingGastos", () => {
       {
         occurred_on: "2024-03-11",
         amount_clp: 29_741_805,
-        ...rowTextOfFixtureNote("import:cartola|2024-03|PENALOLEN|DAP 026433877084 ABONADO|doc:3877084"),
+        ...rowTextOfFixtureNote("import:cartola|2024-03|MONTANOLA|DAP 026433877084 ABONADO|doc:3877084"),
       },
       {
         occurred_on: "2024-03-18",
         amount_clp: 55_244_553,
-        ...rowTextOfFixtureNote("import:cartola|2024-03|PENALOLEN|DAP 026434179611 ABONADO|doc:4179611"),
+        ...rowTextOfFixtureNote("import:cartola|2024-03|MONTANOLA|DAP 026434179611 ABONADO|doc:4179611"),
       },
       {
         occurred_on: "2024-03-25",
         amount_clp: 50_481_035,
-        ...rowTextOfFixtureNote("import:cartola|2024-03|PENALOLEN|DAP 026434395664 ABONADO|doc:4395664"),
+        ...rowTextOfFixtureNote("import:cartola|2024-03|MONTANOLA|DAP 026434395664 ABONADO|doc:4395664"),
       },
       {
         occurred_on: "2024-04-02",
         amount_clp: 54_661_596,
-        ...rowTextOfFixtureNote("import:cartola|2024-04|PENALOLEN|DAP 026434608504 ABONADO|doc:4608504"),
+        ...rowTextOfFixtureNote("import:cartola|2024-04|MONTANOLA|DAP 026434608504 ABONADO|doc:4608504"),
       },
     ];
     expect(
@@ -233,7 +233,7 @@ describe("flowsCheckingGastos", () => {
       {
         occurred_on: "2024-09-09",
         amount_clp: 902_815,
-        ...rowTextOfFixtureNote("import:cartola|2024-09|PENALOLEN|DAP 026438857704 ABONADO|doc:8857704"),
+        ...rowTextOfFixtureNote("import:cartola|2024-09|MONTANOLA|DAP 026438857704 ABONADO|doc:8857704"),
       },
     ];
     expect(
@@ -260,7 +260,7 @@ describe("flowsCheckingGastos", () => {
           {
             occurred_on: "2024-10-04",
             amount_clp: 4_097_533,
-            ...rowTextOfFixtureNote("import:cartola|2024-10|PENALOLEN|DAP 026439268115 ABONADO|doc:9268115"),
+            ...rowTextOfFixtureNote("import:cartola|2024-10|MONTANOLA|DAP 026439268115 ABONADO|doc:9268115"),
           },
         ]
       )
@@ -278,7 +278,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2024-08-20",
           amount_clp: 4_200_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-08|PENALOLEN|DAP 026439268115 ABONADO|doc:9268115"),
+          ...rowTextOfFixtureNote("import:cartola|2024-08|MONTANOLA|DAP 026439268115 ABONADO|doc:9268115"),
         },
       ])
     ).toBe(false);
@@ -287,7 +287,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2024-09-23",
           amount_clp: 4_300_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-09|PENALOLEN|DAP 026439268115 ABONADO|doc:9268115"),
+          ...rowTextOfFixtureNote("import:cartola|2024-09|MONTANOLA|DAP 026439268115 ABONADO|doc:9268115"),
         },
       ])
     ).toBe(false);
@@ -296,7 +296,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2025-08-23",
           amount_clp: 4_600_000,
-          ...rowTextOfFixtureNote("import:cartola|2025-08|PENALOLEN|DAP 026439268115 ABONADO|doc:9268115"),
+          ...rowTextOfFixtureNote("import:cartola|2025-08|MONTANOLA|DAP 026439268115 ABONADO|doc:9268115"),
         },
       ])
     ).toBe(false);
@@ -305,7 +305,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2024-09-23",
           amount_clp: 4_200_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-09|PENALOLEN|DAP 026439999999 ABONADO|doc:9999999"),
+          ...rowTextOfFixtureNote("import:cartola|2024-09|MONTANOLA|DAP 026439999999 ABONADO|doc:9999999"),
         },
       ])
     ).toBe(false);
@@ -322,7 +322,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2024-01-08",
           amount_clp: 1_010_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-01|PENALOLEN|DAP 02645000 ABONADO|doc:5000"),
+          ...rowTextOfFixtureNote("import:cartola|2024-01|MONTANOLA|DAP 02645000 ABONADO|doc:5000"),
         },
       ])
     ).toBe(true);
@@ -331,7 +331,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2024-12-30",
           amount_clp: 1_099_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-12|PENALOLEN|DAP 02645000 ABONADO|doc:5000"),
+          ...rowTextOfFixtureNote("import:cartola|2024-12|MONTANOLA|DAP 02645000 ABONADO|doc:5000"),
         },
       ])
     ).toBe(true);
@@ -340,7 +340,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2024-12-30",
           amount_clp: 1_120_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-12|PENALOLEN|DAP 02645000 ABONADO|doc:5000"),
+          ...rowTextOfFixtureNote("import:cartola|2024-12|MONTANOLA|DAP 02645000 ABONADO|doc:5000"),
         },
       ])
     ).toBe(false);
@@ -357,7 +357,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2024-01-17",
           amount_clp: 1_001_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-01|PENALOLEN|DAP 02641001001 ABONADO|doc:1001"),
+          ...rowTextOfFixtureNote("import:cartola|2024-01|MONTANOLA|DAP 02641001001 ABONADO|doc:1001"),
         },
       ])
     ).toBe(true);
@@ -366,7 +366,7 @@ describe("flowsCheckingGastos", () => {
         {
           occurred_on: "2024-01-17",
           amount_clp: 1_001_000,
-          ...rowTextOfFixtureNote("import:cartola|2024-01|PENALOLEN|DAP 02641001002 ABONADO|doc:1002"),
+          ...rowTextOfFixtureNote("import:cartola|2024-01|MONTANOLA|DAP 02641001002 ABONADO|doc:1002"),
         },
       ])
     ).toBe(true);
@@ -384,7 +384,7 @@ describe("flowsCheckingGastos", () => {
           {
             occurred_on: "2024-10-04",
             amount_clp: 4_097_533,
-            ...rowTextOfFixtureNote("import:cartola|2024-10|PENALOLEN|COBRO VVISTA 026439268115-0000|doc:9268115"),
+            ...rowTextOfFixtureNote("import:cartola|2024-10|MONTANOLA|COBRO VVISTA 026439268115-0000|doc:9268115"),
           },
         ]
       )
@@ -397,12 +397,12 @@ describe("flowsCheckingGastos", () => {
       {
         occurred_on: "2099-03-11",
         amount_clp: 29_741_805,
-        ...rowTextOfFixtureNote("import:cartola|2099-03|PENALOLEN|DAP 026433877084 ABONADO|doc:3877084"),
+        ...rowTextOfFixtureNote("import:cartola|2099-03|MONTANOLA|DAP 026433877084 ABONADO|doc:3877084"),
       },
       {
         occurred_on: "2099-09-09",
         amount_clp: 902_815,
-        ...rowTextOfFixtureNote("import:cartola|2099-09|PENALOLEN|DAP 026438857704 ABONADO|doc:8857704"),
+        ...rowTextOfFixtureNote("import:cartola|2099-09|MONTANOLA|DAP 026438857704 ABONADO|doc:8857704"),
       },
     ];
 
@@ -426,7 +426,7 @@ describe("flowsCheckingGastos", () => {
         "2099-11-18",
         -17_269_545,
         "Cargo Mercado Capitales",
-        { cartolaMonth: "2099-11", branch: "Providenci", doc: "6721639", idx: 8804 }
+        { cartolaMonth: "2099-11", branch: "Montenegri", doc: "6721639", idx: 8804 }
       ),
     ];
 

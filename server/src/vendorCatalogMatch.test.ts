@@ -23,11 +23,11 @@ describe("a branch a listing cut at 15 characters", () => {
     expect(catalog.match("SALCOBRAND LOS")).toEqual({ display: "Salcobrand (Los)", brand: "Salcobrand", branchChoices: null });
     const listed = catalog.match("SALCOBRAND LOS", "listing");
     expect(listed?.display).toBe("Salcobrand (Los)");
-    expect(listed?.branchChoices).toContain("Salcobrand (Los Leones)");
+    expect(listed?.branchChoices).toContain("Salcobrand (Los Presidentes)");
     expect(listed?.branchChoices).toContain("Salcobrand (Los Dominicos)");
     // A whole place stays itself.
-    expect(catalog.match("SALCOBRAND LOS LEONES", "listing")).toEqual({
-      display: "Salcobrand (Los Leones)",
+    expect(catalog.match("SALCOBRAND LOS PRESIDENTES", "listing")).toEqual({
+      display: "Salcobrand (Los Presidentes)",
       brand: "Salcobrand",
       branchChoices: null,
     });

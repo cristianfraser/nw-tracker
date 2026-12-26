@@ -38,8 +38,8 @@ describe("liderCardLines", () => {
 
   function line(partial: Partial<CcListingLine>): CcListingLine {
     return {
-      transaction_date: "2026-07-30",
-      merchant: "EXPRESS LYON, SANTIAGO",
+      transaction_date: "2026-07-29",
+      merchant: "EXPRESS OLMO, SANTIAGO",
       currency: "clp",
       amount: 21360,
       raw_line: "vitest",
@@ -51,34 +51,34 @@ describe("liderCardLines", () => {
     const id = masterId();
     if (id == null) return;
     // The manual paste recorded this purchase under a different merchant rendering.
-    seedLine(id, "30/7/2026", "SUPERMERCADO PLAZA LYON LTDA.", 21360);
+    seedLine(id, "29/7/2026", "SUPERMERCADO PLAZA OLMO LTDA.", 21360);
 
-    expect(findLedgerLineSameDayAndAmount(id, "2026-07-30", 21360, "clp")?.merchant).toBe(
-      "SUPERMERCADO PLAZA LYON LTDA."
+    expect(findLedgerLineSameDayAndAmount(id, "2026-07-29", 21360, "clp")?.merchant).toBe(
+      "SUPERMERCADO PLAZA OLMO LTDA."
     );
-    expect(findLedgerLineSameDayAndAmount(id, "2026-07-29", 21360, "clp")).toBeNull();
-    expect(findLedgerLineSameDayAndAmount(id, "2026-07-30", 20471, "clp")).toBeNull();
+    expect(findLedgerLineSameDayAndAmount(id, "2026-07-28", 21360, "clp")).toBeNull();
+    expect(findLedgerLineSameDayAndAmount(id, "2026-07-29", 20471, "clp")).toBeNull();
   });
 
   it("withholds a feed line the ledger already covers under another merchant", () => {
     const id = masterId();
     if (id == null) return;
-    seedLine(id, "30/7/2026", "SUPERMERCADO PLAZA LYON LTDA.", 21360);
+    seedLine(id, "29/7/2026", "SUPERMERCADO PLAZA OLMO LTDA.", 21360);
 
     const { importable, sameDayAmount } = classifyLiderLines(id, [
       line({}),
-      line({ transaction_date: "2026-08-03", merchant: "EXPRESS FICTICIA 2., SANTIAGO", amount: 8740 }),
+      line({ transaction_date: "2026-08-04", merchant: "EXPRESS FICTICIA 2., SANTIAGO", amount: 8740 }),
     ]);
     expect(importable.map((l) => l.merchant)).toEqual(["EXPRESS FICTICIA 2., SANTIAGO"]);
     expect(sameDayAmount).toHaveLength(1);
-    expect(sameDayAmount[0]!.same_day_amount_match?.merchant).toBe("SUPERMERCADO PLAZA LYON LTDA.");
+    expect(sameDayAmount[0]!.same_day_amount_match?.merchant).toBe("SUPERMERCADO PLAZA OLMO LTDA.");
   });
 
   it("leaves a fuzzy-matching merchant to the shared dedupe so the skip is logged", () => {
     const id = masterId();
     if (id == null) return;
     // The PDF convention adds " (T)"; the BCI normalizer already matches these two.
-    seedLine(id, "30/7/2026", "EXPRESS LYON, SANTIAGO (T)", 21360);
+    seedLine(id, "29/7/2026", "EXPRESS OLMO, SANTIAGO (T)", 21360);
 
     const { importable, sameDayAmount } = classifyLiderLines(id, [line({})]);
     expect(sameDayAmount).toHaveLength(0);

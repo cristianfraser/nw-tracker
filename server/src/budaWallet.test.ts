@@ -20,42 +20,42 @@ const budaRetiro = (occurred_on: string, amount_clp: number): DepositMatchCandid
 });
 
 function creditNote(occurred_on: string, amount: number, description: string): string {
-  return `import:cartola|${occurred_on.slice(0, 7)}|Agustinas|${description}|doc:6071814|on:${occurred_on}|amt:${amount}|idx:1`;
+  return `import:cartola|${occurred_on.slice(0, 7)}|Agustinas|${description}|doc:1000001|on:${occurred_on}|amt:${amount}|idx:1`;
 }
 
 describe("budaWallet retiro recognition", () => {
   it("recognises Buda's commercial names in checking inflows", () => {
-    expect(checkingCreditLooksLikeBudaRetiro("0764155289 Transf. BUDA COM SPA")).toBe(true);
-    expect(checkingCreditLooksLikeBudaRetiro("Agustinas 0764155289 Transf. SURBTC SPA")).toBe(true);
+    expect(checkingCreditLooksLikeBudaRetiro("0123456785 Transf. BUDA COM SPA")).toBe(true);
+    expect(checkingCreditLooksLikeBudaRetiro("Agustinas 0123456785 Transf. SURBTC SPA")).toBe(true);
     // Bare transfers without Buda's name are not a reliable signal.
-    expect(checkingCreditLooksLikeBudaRetiro("0764155289 Transf.")).toBe(false);
+    expect(checkingCreditLooksLikeBudaRetiro("0123456785 Transf.")).toBe(false);
     expect(checkingCreditLooksLikeBudaRetiro("0768106274 Transf. Fintual AGF")).toBe(false);
   });
 
   it("pairs a Buda withdrawal inflow with a same-amount Buda retiro and consumes the key", () => {
-    const outflows = [budaRetiro("2025-02-03", 2_800_000), budaRetiro("2025-03-10", 2_000_000)];
+    const outflows = [budaRetiro("2025-02-05", 2_800_000), budaRetiro("2025-03-12", 2_000_000)];
     const consumed = new Set<string>();
     const matched = checkingCreditMatchesBudaRetiro(
       {
-        occurred_on: "2025-02-04",
+        occurred_on: "2025-02-06",
         amount_clp: 2_800_000,
-        ...rowTextOfFixtureNote(creditNote("2025-02-04", 2_800_000, "0764155289 Transf. BUDA COM SPA")),
+        ...rowTextOfFixtureNote(creditNote("2025-02-06", 2_800_000, "0123456785 Transf. BUDA COM SPA")),
       },
       outflows,
       { budaAccountId: BUDA_ID, consumedLedgerOutflowKeys: consumed }
     );
     expect(matched).toBe(true);
-    expect([...consumed]).toEqual(["97|test:2025-02-03|2800000"]);
+    expect([...consumed]).toEqual(["97|test:2025-02-05|2800000"]);
   });
 
   it("pairs two twin retiros (same account, day and pesos) with two inflows: each flow is its own claim (bug 8)", () => {
-    const twin = (flowId: number): DepositMatchCandidate => ({ ...budaRetiro("2025-02-03", 2_800_000), flow_id: flowId });
+    const twin = (flowId: number): DepositMatchCandidate => ({ ...budaRetiro("2025-02-05", 2_800_000), flow_id: flowId });
     const outflows = [twin(901), twin(902)];
     const consumed = new Set<string>();
     const args = {
-      occurred_on: "2025-02-04",
+      occurred_on: "2025-02-06",
       amount_clp: 2_800_000,
-      ...rowTextOfFixtureNote(creditNote("2025-02-04", 2_800_000, "0764155289 Transf. BUDA COM SPA")),
+      ...rowTextOfFixtureNote(creditNote("2025-02-06", 2_800_000, "0123456785 Transf. BUDA COM SPA")),
     };
     const opts = { budaAccountId: BUDA_ID, consumedLedgerOutflowKeys: consumed };
     expect(checkingCreditMatchesBudaRetiro(args, outflows, opts)).toBe(true);
@@ -65,24 +65,24 @@ describe("budaWallet retiro recognition", () => {
   });
 
   it("does not double-consume the same retiro for two Buda inflows", () => {
-    const outflows = [budaRetiro("2025-02-03", 2_800_000)];
+    const outflows = [budaRetiro("2025-02-05", 2_800_000)];
     const consumed = new Set<string>();
     const args = {
-      occurred_on: "2025-02-04",
+      occurred_on: "2025-02-06",
       amount_clp: 2_800_000,
-      ...rowTextOfFixtureNote(creditNote("2025-02-04", 2_800_000, "0764155289 Transf. BUDA COM SPA")),
+      ...rowTextOfFixtureNote(creditNote("2025-02-06", 2_800_000, "0123456785 Transf. BUDA COM SPA")),
     };
     expect(checkingCreditMatchesBudaRetiro(args, outflows, { budaAccountId: BUDA_ID, consumedLedgerOutflowKeys: consumed })).toBe(true);
     expect(checkingCreditMatchesBudaRetiro(args, outflows, { budaAccountId: BUDA_ID, consumedLedgerOutflowKeys: consumed })).toBe(false);
   });
 
   it("only matches retiros on the Buda buffer account", () => {
-    const otherAccountRetiro: DepositMatchCandidate = { ...budaRetiro("2025-02-03", 2_800_000), account_id: 45 };
+    const otherAccountRetiro: DepositMatchCandidate = { ...budaRetiro("2025-02-05", 2_800_000), account_id: 45 };
     const matched = checkingCreditMatchesBudaRetiro(
       {
-        occurred_on: "2025-02-04",
+        occurred_on: "2025-02-06",
         amount_clp: 2_800_000,
-        ...rowTextOfFixtureNote(creditNote("2025-02-04", 2_800_000, "0764155289 Transf. BUDA COM SPA")),
+        ...rowTextOfFixtureNote(creditNote("2025-02-06", 2_800_000, "0123456785 Transf. BUDA COM SPA")),
       },
       [otherAccountRetiro],
       { budaAccountId: BUDA_ID, consumedLedgerOutflowKeys: new Set() }
@@ -91,14 +91,14 @@ describe("budaWallet retiro recognition", () => {
   });
 
   it("requires the inflow to fall on or after the retiro within the window", () => {
-    const outflows = [budaRetiro("2025-02-10", 2_800_000)];
+    const outflows = [budaRetiro("2025-02-12", 2_800_000)];
     // Credit before the retiro date is not a return of that retiro.
     expect(
       checkingCreditMatchesBudaRetiro(
         {
-          occurred_on: "2025-02-04",
+          occurred_on: "2025-02-06",
           amount_clp: 2_800_000,
-          ...rowTextOfFixtureNote(creditNote("2025-02-04", 2_800_000, "0764155289 Transf. BUDA COM SPA")),
+          ...rowTextOfFixtureNote(creditNote("2025-02-06", 2_800_000, "0123456785 Transf. BUDA COM SPA")),
         },
         outflows,
         { budaAccountId: BUDA_ID, consumedLedgerOutflowKeys: new Set() }

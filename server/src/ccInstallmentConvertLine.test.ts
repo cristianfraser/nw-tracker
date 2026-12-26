@@ -76,9 +76,9 @@ describe("convertStatementLineToInstallmentPurchase", () => {
     const suffix = `convert-line-${Date.now()}`;
     statementId = insertStatement(accountId, suffix);
     // Two distinct purchases: identical merchant + date, different amounts within 2% tolerance
-    // would previously collide via fuzzy dedupe. EXPRESS PLAZA L is special-cased too.
-    const lineA = insertOneShotLine(statementId, "EXPRESS PLAZA L", 1_365_314, `${suffix}-a`);
-    const lineB = insertOneShotLine(statementId, "EXPRESS PLAZA L", 1_200_000, `${suffix}-b`);
+    // would previously collide via fuzzy dedupe. EXPRESS PLAZA O is special-cased too.
+    const lineA = insertOneShotLine(statementId, "EXPRESS PLAZA O", 1_365_314, `${suffix}-a`);
+    const lineB = insertOneShotLine(statementId, "EXPRESS PLAZA O", 1_200_000, `${suffix}-b`);
 
     convertStatementLineToInstallmentPurchase(accountId, lineA, 12);
 
@@ -113,8 +113,8 @@ describe("convertStatementLineToInstallmentPurchase", () => {
 
     const suffix = `convert-line-dup-${Date.now()}`;
     statementId = insertStatement(accountId, suffix);
-    const lineA = insertOneShotLine(statementId, "EXPRESS PLAZA L", 1_200_000, `${suffix}-a`);
-    const lineB = insertOneShotLine(statementId, "EXPRESS PLAZA L", 1_200_000, `${suffix}-b`);
+    const lineA = insertOneShotLine(statementId, "EXPRESS PLAZA O", 1_200_000, `${suffix}-a`);
+    const lineB = insertOneShotLine(statementId, "EXPRESS PLAZA O", 1_200_000, `${suffix}-b`);
 
     convertStatementLineToInstallmentPurchase(accountId, lineA, 6);
 
@@ -137,7 +137,7 @@ describe("convertStatementLineToInstallmentPurchase", () => {
     accountId = getVitestSantanderCcMasterAccountId();
     if (accountId == null) return;
 
-    // Two EXPRESS PLAZA L charges on 30/06, both turned into 3-cuota installments but with
+    // Two EXPRESS PLAZA O charges on 30/06, both turned into 3-cuota installments but with
     // different amounts. They share account+date+cuotas+merchant; the display must not collapse
     // them into a single total.
     createManualCcInstallmentPurchase(accountId, {

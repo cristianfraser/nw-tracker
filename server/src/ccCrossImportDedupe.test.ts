@@ -66,7 +66,7 @@ describe("ccCrossImportDedupe", () => {
     expect(
       planMatchesOneShotLine(
         purchase,
-        "JUMBO COSTANERA",
+        "JUMBO LA CUMBRE",
         "2026-05-19",
         480_000, "clp"
       )

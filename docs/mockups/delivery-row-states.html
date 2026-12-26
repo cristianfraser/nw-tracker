@@ -110,7 +110,7 @@
   <div class="month">Sin fecha</div>
   <div class="row"><div class="name"><svg class="pkg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 5l6-3 6 3v6l-6 3-6-3z"/><path d="M2 5l6 3 6-3M8 8v6"/></svg><span class="n">EDEN</span></div><div class="date"></div><div class="dot"></div><div class="end"><span class="val"></span><button class="more" aria-label="Acciones">···</button></div></div>
   <div class="month">dic 2026</div>
-  <div class="row"><div class="name"><span class="n">GG. CC. · Suecia</span></div><div class="date"><span class="w">hasta el</span> <span class="d">20</span></div><div class="dot"></div><div class="val money">$74.350</div></div>
+  <div class="row"><div class="name"><span class="n">GG. CC. · Olmo</span></div><div class="date"><span class="w">hasta el</span> <span class="d">20</span></div><div class="dot"></div><div class="val money">$74.350</div></div>
 </div></div>
 
 <h2>States (what the shipment is) and the conditions laid over them</h2>
@@ -199,13 +199,13 @@ const cases = [
   ["I", "En camino, sin fecha, sin noticias", "No ETA and no event in 4+ days.", "Sin fecha", upd("hace 6 d", "stale"), "amber-ring", "Miami", "", "Sin noticias desde 2026-12-08 · Miami"],
   ["J", "En camino, fecha movida", "The carrier moved its ETA from the 16th to the 18th.", "dic 2026", day("el", "18"), "ring", "Santiago", "", "antes el 16 · act. hace 5 h · Santiago"],
   ["K", "Llega mañana", "ETA tomorrow, moving.", "dic 2026", day("", "mañana"), "tomorrow", "Santiago", "", "2026-12-15 · act. hace 1 h · Santiago"],
-  ["L", "En reparto", "Out for delivery today.", "dic 2026", day("", "hoy"), "today", "en reparto", "", "En reparto · 2026-12-14 08:12 · Vitacura"],
-  ["M", "Para retiro", "Waiting at a pickup point.", "dic 2026", day("desde el", "14"), "square", "para retiro", "", "Disponible para retiro · 2026-12-14 10:03 · Providencia"],
-  ["N", "Intento fallido", "A delivery attempt missed; the carrier tries again.", "dic 2026", upd("hoy 11:40"), "amber", "intento fallido", "", "Intento de entrega fallido · 2026-12-14 11:40 · Vitacura"],
+  ["L", "En reparto", "Out for delivery today.", "dic 2026", day("", "hoy"), "today", "en reparto", "", "En reparto · 2026-12-14 08:12 · Arboleda"],
+  ["M", "Para retiro", "Waiting at a pickup point.", "dic 2026", day("desde el", "14"), "square", "para retiro", "", "Disponible para retiro · 2026-12-14 10:03 · Prudencia"],
+  ["N", "Intento fallido", "A delivery attempt missed; the carrier tries again.", "dic 2026", upd("hoy 11:40"), "amber", "intento fallido", "", "Intento de entrega fallido · 2026-12-14 11:40 · Arboleda"],
   ["O", "Retenido (aduana / excepción)", "The carrier reports a problem.", "dic 2026", upd("hace 1 d", "late"), "red", "retenido", "", "Retenido en aduana · 2026-12-13 16:20 · Santiago"],
   ["P", "Atrasado", "Past its ETA, still moving. Listed in the current month.", "dic 2026", day("el", "10", "late"), "red", "Miami", "", "debía llegar el 10 · act. hace 2 h · Miami"],
   ["Q", "Sin confirmar", "Two days past its date, nobody says it arrived.", "dic 2026", day("el", "10", "dim"), "grey-ring", "¿llegó?", "", "sin señal de entrega · ⋯ «Llegó» / «No llegará»"],
-  ["R", "Entregado hoy", "Delivered: shown on its day, done.", "dic 2026", day("", "hoy"), "check", "entregado", "done", "Entregado · 2026-12-14 13:05 · Vitacura"],
+  ["R", "Entregado hoy", "Delivered: shown on its day, done.", "dic 2026", day("", "hoy"), "check", "entregado", "done", "Entregado · 2026-12-14 13:05 · Arboleda"],
 ];
 
 const html = cases.map(([id, title, when, section, date, dot, val, cls, hover, tag]) => `

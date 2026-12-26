@@ -50,7 +50,7 @@ describe("the open cycle by stream (dollars)", () => {
     // `amount_clp = 0` is what the importer actually stores for a non-frame line (the CSV cell is
     // empty and `Number("") === 0`); NULL only arises from the one-off web-paste USD backfill.
     // Both shapes mean "no CLP amount" and must count toward the US$ split.
-    addLine("ANTHROPIC USD", 0, 100); // non-frame USD charge, importer shape
+    addLine("NIMBUSLAB USD", 0, 100); // non-frame USD charge, importer shape
     addLine("APPLE USD", null, 50); // non-frame USD charge, backfill shape
     addLine("JUMBO CLP", 30_000, null); // domestic CLP charge → excluded
 
@@ -84,7 +84,7 @@ describe("the open cycle by stream (dollars)", () => {
         )
         .run(sid, merchant, toMinorIn((usd ?? clp)!, usd != null ? "usd" : "clp"), usd != null ? "usd" : "clp", usd != null ? "usd" : null, `vitest-openusd2-${merchant}`);
 
-    addLine("ANTHROPIC USD", 0, 100); // non-frame charge → in the split
+    addLine("NIMBUSLAB USD", 0, 100); // non-frame charge → in the split
     addLine("APPLE REFUND USD", 0, -10); // refund = negative consumption → nets in the split
     addLine("ABONO DE DIVISAS", 0, -722.83); // payment of the PRIOR USD facturación → excluded
     addLine("JUMBO CLP", 30_000, null); // domestic charge → CLP side only

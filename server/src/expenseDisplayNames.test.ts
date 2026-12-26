@@ -40,15 +40,15 @@ const catalog = vendorCatalogFromEntries([
   seed("prefix", "AMZN MKTP", "Amazon.com"),
   seed("prefix", "MERCADOLIBRE", "Mercadolibre (Chile)"),
   seed("prefix", "MICOCA", "miCoca-Cola"),
-  seed("prefix", "FIVE GUYS", "Five Guys"),
+  seed("prefix", "TRES TIOS", "Tres Tios"),
   seed("prefix", "FINTUAL", "Fintual"),
-  seed("prefix", "TINDER", "Tinder"),
+  seed("prefix", "LUMORA", "Lumora"),
   seed("prefix", "ENEL", "Enel"),
   seed("exact", "UBER", "Uber"),
   seed("branch", "JUMBO", "Jumbo"),
-  seed("branch", "AHUM", "Ahumada"),
+  seed("branch", "BOTI", "Boticaria"),
   seed("branch", "EXPRESS", "Lider Express"),
-  seed("branch", "STREAT BURGER", "Streat Burger"),
+  seed("branch", "FOGATA BURGER", "Fogata Burger"),
   seed("exact", "UBER EATS", "Uber Eats"),
   seed("prefix", "UBER EAT Z", "Zona Prueba"),
   seed("rut", "11111111K", "Arriendo Prueba"),
@@ -95,13 +95,13 @@ describe("in-event charges", () => {
 
 describe("vendor catalog", () => {
   it("matches exact, prefix and branch, user entries first", () => {
-    expect(catalog.lookup("AMZN Mktp US*403MJ2GN3")).toBe("Amazon.com");
+    expect(catalog.lookup("AMZN Mktp US*100AB2CD3")).toBe("Amazon.com");
     expect(catalog.lookup("uber")).toBe("Uber");
     expect(catalog.lookup("UBER TRIP")).toBeNull();
-    expect(catalog.lookup("JUMBO BILBAO")).toBe("Jumbo (Bilbao)");
+    expect(catalog.lookup("JUMBO RANCAGUA")).toBe("Jumbo (Rancagua)");
     expect(catalog.lookup("JUMBO")).toBe("Jumbo");
     expect(catalog.lookup("JUMBOX")).toBeNull();
-    expect(catalog.lookup("AHUM L272 LOS LEONES 1")).toBe("Ahumada (Los Leones 1)");
+    expect(catalog.lookup("BOTI L100 SAN MIGUEL 1")).toBe("Boticaria (San Miguel 1)");
     expect(catalog.lookup("ENEL")).toBe("Enel (user)");
     expect(catalog.lookupRut("11.111.111-k")).toBe("Arriendo Prueba");
   });
@@ -111,19 +111,19 @@ describe("vendor catalog", () => {
     expect(chain.lookup("FP 731")).toBe("Farmacia Prueba (731)");
     expect(chain.lookup("FARMACIA PRUEBA FP 1034")).toBe("Farmacia Prueba (1034)");
     expect(chain.lookup("FARMACIA PRUEBA LAS COND 1234")).toBe("Farmacia Prueba (Las Condes 1234)");
-    expect(chain.lookup("FARMACIA PRUEBA KENNEDY II")).toBe("Farmacia Prueba (Kennedy II)");
+    expect(chain.lookup("FARMACIA PRUEBA ORIENTE II")).toBe("Farmacia Prueba (Oriente II)");
     expect(chain.lookup("FARMACIA PRUEBA PUENTE NUEVO.")).toBe("Farmacia Prueba (Puente Nuevo)");
     expect(chain.lookup("FARMACIA PRUEBA CHILE SPA")).toBe("Farmacia Prueba");
     expect(chain.lookup("FARMACIA PRUEBA S.A.")).toBe("Farmacia Prueba");
   });
 
   it("spells a branch's places and completes the one a cut branch starts", () => {
-    expect(catalog.lookup("JUMBO PENALOLEN")).toBe("Jumbo (Peñalolén)");
-    expect(catalog.lookup("JUMBO J875 VINA DEL MA")).toBe("Jumbo (Viña del Mar)");
-    expect(catalog.lookup("EXPRESS AVDA VALPARAI")).toBe("Lider Express (Avda Valparaíso)");
-    expect(catalog.lookup("AHUM L272 LOS LEONES 1160")).toBe("Ahumada (Los Leones 1160)");
+    expect(catalog.lookup("JUMBO CONCEPCION")).toBe("Jumbo (Concepción)");
+    expect(catalog.lookup("JUMBO J100 ESTACION CE")).toBe("Jumbo (Estación Central)");
+    expect(catalog.lookup("EXPRESS AVDA CONCEPCI")).toBe("Lider Express (Avda Concepción)");
+    expect(catalog.lookup("BOTI L100 SAN MIGUEL 1000")).toBe("Boticaria (San Miguel 1000)");
     // Short enough not to be cut: a partial word stays as printed.
-    expect(catalog.lookup("JUMBO VALPA")).toBe("Jumbo (Valpa)");
+    expect(catalog.lookup("JUMBO CONCE")).toBe("Jumbo (Conce)");
     expect(placeBranch("Santi", true)).toEqual({ text: "Santiago", choices: null });
   });
 
@@ -153,10 +153,10 @@ describe("vendor catalog", () => {
   });
 
   it("does not wrap a branch the name already sets apart", () => {
-    expect(catalog.lookup("Streat Burger (Isidora)")).toBe("Streat Burger (Isidora)");
-    expect(catalog.lookup("Streat Burger - Isidora")).toBe("Streat Burger (Isidora)");
-    expect(catalog.lookup("Jumbo - Costanera Center")).toBe("Jumbo (Costanera Center)");
-    expect(catalog.lookup("Jumbo – Bilbao")).toBe("Jumbo (Bilbao)");
+    expect(catalog.lookup("Fogata Burger (Aurora)")).toBe("Fogata Burger (Aurora)");
+    expect(catalog.lookup("Fogata Burger - Aurora")).toBe("Fogata Burger (Aurora)");
+    expect(catalog.lookup("Jumbo - Estación Central")).toBe("Jumbo (Estación Central)");
+    expect(catalog.lookup("Jumbo – Rancagua")).toBe("Jumbo (Rancagua)");
     expect(catalog.lookup("Jumbo -")).toBe("Jumbo");
   });
 });
@@ -170,7 +170,7 @@ describe("text rules", () => {
 
   it("drops legal suffixes", () => {
     expect(stripLegalSuffix("SOCIEDAD COMERCIAL PRUEBA SPA")).toBe("SOCIEDAD COMERCIAL PRUEBA");
-    expect(stripLegalSuffix("Grindr LLC")).toBe("Grindr");
+    expect(stripLegalSuffix("Kavora LLC")).toBe("Kavora");
     expect(stripLegalSuffix("COLCHONES PRUEBA SAIC")).toBe("COLCHONES PRUEBA");
     expect(stripLegalSuffix("PARQUE PRUEBA SA")).toBe("PARQUE PRUEBA");
     expect(stripLegalSuffix("UPS de Chile Ltda")).toBe("UPS de Chile");
@@ -192,23 +192,23 @@ describe("text rules", () => {
 
 describe("merchant cleanup", () => {
   it("drops the bank's clutter and the processor prefix", () => {
-    expect(cleanBankMerchant("EXPRESS LYON, SANTIAGO (T)")).toBe("EXPRESS LYON");
+    expect(cleanBankMerchant("EXPRESS OLMO, SANTIAGO (T)")).toBe("EXPRESS OLMO");
     expect(cleanBankMerchant("ENEL                            COMPRAS P.A.T.")).toBe("ENEL");
     expect(cleanBankMerchant("0012345678 Transf. Ana P")).toBe("Transf. Ana P");
     expect(cleanBankMerchant("Agustinas Giro en Cajero Automático")).toBe("Giro en Cajero Automático");
     expect(splitProcessorPrefix("MERPAGO*MICOCACOLA")).toEqual({ name: "MICOCACOLA", processor: "Mercado Pago" });
     expect(splitProcessorPrefix("PAYU   *UBER EATS")).toEqual({ name: "UBER EATS", processor: "PayU" });
-    expect(splitProcessorPrefix("HAULMER*PAPAS RICAS Y")).toEqual({ name: "PAPAS RICAS Y", processor: "Haulmer" });
-    expect(splitProcessorPrefix("JUMBO BILBAO")).toEqual({ name: "JUMBO BILBAO", processor: null });
-    expect(splitProcessorPrefix("DL     *GOOGLE PLAY-YO")).toEqual({ name: "GOOGLE PLAY-YO", processor: "dLocal" });
-    expect(splitProcessorPrefix("PAYPAL *EPOCH ICFTECHN")).toEqual({ name: "EPOCH ICFTECHN", processor: "PayPal" });
-    expect(splitProcessorPrefix("IZ *Phone HUB")).toEqual({ name: "Phone HUB", processor: "Zettle" });
+    expect(splitProcessorPrefix("HAULMER*PIZZA FINAS Y")).toEqual({ name: "PIZZA FINAS Y", processor: "Haulmer" });
+    expect(splitProcessorPrefix("JUMBO RANCAGUA")).toEqual({ name: "JUMBO RANCAGUA", processor: null });
+    expect(splitProcessorPrefix("DL     *ACMECO PLAY-YO")).toEqual({ name: "ACMECO PLAY-YO", processor: "dLocal" });
+    expect(splitProcessorPrefix("PAYPAL *ZENIT ABCTECHN")).toEqual({ name: "ZENIT ABCTECHN", processor: "PayPal" });
+    expect(splitProcessorPrefix("IZ *Cable HUB")).toEqual({ name: "Cable HUB", processor: "Zettle" });
   });
 
   it("drops an old listing's «COMPRA» before the merchant, not the statement's own lines", () => {
-    expect(cleanBankMerchant("COMPRA JUMBO PENALOLEN")).toBe("JUMBO PENALOLEN");
-    expect(cleanBankMerchant("Compra Nacional Llaves Servicat")).toBe("Llaves Servicat");
-    expect(cleanBankMerchant("Compras Sodimac")).toBe("Sodimac");
+    expect(cleanBankMerchant("COMPRA JUMBO CONCEPCION")).toBe("JUMBO CONCEPCION");
+    expect(cleanBankMerchant("Compra Nacional Llaves Serviprue")).toBe("Llaves Serviprue");
+    expect(cleanBankMerchant("Compras Ferreprue")).toBe("Ferreprue");
     expect(cleanBankMerchant("COMPRAS DEL PERIODO (ESTIMADO)")).toBe("COMPRAS DEL PERIODO (ESTIMADO)");
     expect(cleanBankMerchant("COMPRAS INTERNACIONALES (ESTIMADO)")).toBe("COMPRAS INTERNACIONALES (ESTIMADO)");
     expect(cleanBankMerchant("Compras Internet")).toBe("Compras Internet");
@@ -223,26 +223,26 @@ describe("merchant cleanup", () => {
 });
 
 describe("link labels", () => {
-  const brands = brandsFromPayees(["Streat Burger - Isidora", "La Birra Bar (Lira)", "Five Guys - Burgers, Fries & Shakes"]);
+  const brands = brandsFromPayees(["Fogata Burger - Aurora", "El Fogon Bar (Olmo)", "Tres Tios - Burgers, Papas & Shakes"]);
 
   it("receipts: the payee, a branch in parentheses, never the processor", () => {
-    expect(receiptLabel(receipt("uber_eats", "Streat Burger - Isidora"), catalog, brands)?.text).toBe("Streat Burger (Isidora)");
-    expect(receiptLabel(receipt("uber_eats", "Streat Burger Isidora"), catalog, brands)?.text).toBe("Streat Burger (Isidora)");
-    expect(receiptLabel(receipt("uber_eats", "Streat Burger (Isidora)"), catalog, brands)?.text).toBe("Streat Burger (Isidora)");
-    expect(receiptLabel(receipt("uber_eats", "Jumbo - Costanera Center"), catalog, brands)?.text).toBe("Jumbo (Costanera Center)");
-    expect(receiptLabel(receipt("uber_eats", "Five Guys - Burgers, Fries & Shakes"), catalog, brands)?.text).toBe("Five Guys");
-    expect(receiptLabel(receipt("uber_eats", "⚡️SPID Express (Los Leones)"), catalog, brands)?.text).toBe("SPID Express (Los Leones)");
-    expect(receiptLabel(receipt("uber_eats", "The Frita's Empanadas Gourmet."), catalog, brands)?.text).toBe("The Frita's Empanadas Gourmet");
+    expect(receiptLabel(receipt("uber_eats", "Fogata Burger - Aurora"), catalog, brands)?.text).toBe("Fogata Burger (Aurora)");
+    expect(receiptLabel(receipt("uber_eats", "Fogata Burger Aurora"), catalog, brands)?.text).toBe("Fogata Burger (Aurora)");
+    expect(receiptLabel(receipt("uber_eats", "Fogata Burger (Aurora)"), catalog, brands)?.text).toBe("Fogata Burger (Aurora)");
+    expect(receiptLabel(receipt("uber_eats", "Jumbo - Estación Central"), catalog, brands)?.text).toBe("Jumbo (Estación Central)");
+    expect(receiptLabel(receipt("uber_eats", "Tres Tios - Burgers, Papas & Shakes"), catalog, brands)?.text).toBe("Tres Tios");
+    expect(receiptLabel(receipt("uber_eats", "⚡️VOLT Express (Los Alamos)"), catalog, brands)?.text).toBe("VOLT Express (Los Alamos)");
+    expect(receiptLabel(receipt("uber_eats", "The Prueba's Empanadas Gourmet."), catalog, brands)?.text).toBe("The Prueba's Empanadas Gourmet");
   });
 
   it("receipts: MercadoLibre sellers, URLs, e-mails, placeholders", () => {
     expect(receiptLabel(receipt("mercadolibre", "MERCADOLIBRE CHILE LIMITADA"), catalog, brands)?.text).toBe("Mercadolibre (Chile)");
     expect(receiptLabel(receipt("mercadolibre", "TIENDA UNO SPA, TIENDA DOS SPA"), catalog, brands)?.text).toBe("Tienda Uno +1");
-    expect(receiptLabel(receipt("mercadolibre", "REQUETEOFERTAS SPA"), catalog, brands)?.text).toBe("Requeteofertas");
+    expect(receiptLabel(receipt("mercadolibre", "SUPERDESCUENTOS SPA"), catalog, brands)?.text).toBe("Superdescuentos");
     expect(receiptLabel(receipt("pago_facil", "http://www.example.cl"), catalog, brands)?.text).toBe("example.cl");
     expect(receiptLabel(receipt("flow", "someone@example.com"), catalog, brands)).toBeNull();
     expect(receiptLabel(receipt("pago_facil", "Servicio Creado Automáticamente"), catalog, brands)).toBeNull();
-    expect(receiptLabel(receipt("shopify", "CORRALES DEL SUR"), catalog, brands)?.text).toBe("Corrales del Sur");
+    expect(receiptLabel(receipt("shopify", "HUERTOS DEL SOL"), catalog, brands)?.text).toBe("Huertos del Sol");
     expect(receiptLabel(receipt("adidas", "adidas"), catalog, brands)?.text).toBe("adidas");
   });
 
@@ -252,9 +252,9 @@ describe("link labels", () => {
   });
 
   it("App Store: the app's name before its tagline, several apps joined", () => {
-    expect(appStoreLabel("Grindr - Gay Dating & Chat", catalog)).toBe("Grindr");
-    expect(appStoreLabel("Tinder Dating App: Meet & Date + Grindr - Gay Dating & Chat", catalog)).toBe("Tinder + Grindr");
-    expect(appStoreLabel("Kingdom Rush: Tower Defense TD", catalog)).toBe("Kingdom Rush");
+    expect(appStoreLabel("Kavora - Music Rooms & Chat", catalog)).toBe("Kavora");
+    expect(appStoreLabel("Lumora Music App: Meet & Play + Kavora - Music Rooms & Chat", catalog)).toBe("Lumora + Kavora");
+    expect(appStoreLabel("Castle March: Tower Defense TD", catalog)).toBe("Castle March");
   });
 
   it("transfers: catalog by RUT, the name the RUT is known by, short people and companies", () => {
@@ -290,7 +290,7 @@ describe("expenseLineDisplayNames", () => {
       display_merchant: "miCoca-Cola",
       merchant_processor: "Mercado Pago",
     });
-    expect(expenseLineDisplayNames({ source: "cc", merchant: "JUMBO BILBAO", account_id: 1 }, ctx)).toEqual({ display_merchant: "Jumbo (Bilbao)" });
+    expect(expenseLineDisplayNames({ source: "cc", merchant: "JUMBO RANCAGUA", account_id: 1 }, ctx)).toEqual({ display_merchant: "Jumbo (Rancagua)" });
     expect(expenseLineDisplayNames({ source: "cc", merchant: "SOMEWHERE", account_id: 1 }, ctx)).toEqual({});
   });
 
@@ -319,18 +319,18 @@ describe("expenseLineDisplayNames", () => {
 
   it("a shop's own receipt names the merchant the bank's name hides", () => {
     const shop = expenseLineDisplayNames(
-      { source: "cc", merchant: "COMERCIALPRUEBA", account_id: 1, payment_receipt: receipt("shopify", "CORRALES DEL SUR") },
+      { source: "cc", merchant: "COMERCIALPRUEBA", account_id: 1, payment_receipt: receipt("shopify", "HUERTOS DEL SOL") },
       ctx
     );
-    expect(shop.display_merchant).toBe("Corrales del Sur");
+    expect(shop.display_merchant).toBe("Huertos del Sol");
     expect(shop.link_label?.inline).toBe(false);
     // A platform selling for others keeps the platform as the merchant.
     const platform = expenseLineDisplayNames(
-      { source: "cc", merchant: "PAYU *UBER EATS", account_id: 1, payment_receipt: receipt("uber_eats", "Streat Burger (Isidora)") },
+      { source: "cc", merchant: "PAYU *UBER EATS", account_id: 1, payment_receipt: receipt("uber_eats", "Fogata Burger (Aurora)") },
       ctx
     );
     expect(platform.display_merchant).toBe("Uber Eats");
-    expect(platform.link_label).toMatchObject({ text: "Streat Burger (Isidora)", inline: true });
+    expect(platform.link_label).toMatchObject({ text: "Fogata Burger (Aurora)", inline: true });
   });
 
   it("a receipt's label is not repeated on the row when the merchant says it", () => {
@@ -378,20 +378,20 @@ describe("expenseLineDisplayNames", () => {
 
   it("the link a specific category rule keys on, with its «Específico» default", () => {
     const delivery = expenseLineDisplayNames(
-      { source: "cc", merchant: "PAYU *UBER EATS", account_id: 1, payment_receipt: receipt("uber_eats", "Jumbo - Costanera Center") },
+      { source: "cc", merchant: "PAYU *UBER EATS", account_id: 1, payment_receipt: receipt("uber_eats", "Jumbo - Estación Central") },
       ctx
     );
-    expect(delivery.category_link).toEqual({ kind: "receipt", key: "JUMBO", label: "Jumbo (Costanera Center)", specific_default: false });
+    expect(delivery.category_link).toEqual({ kind: "receipt", key: "JUMBO", label: "Jumbo (Estación Central)", specific_default: false });
     const seller = expenseLineDisplayNames(
       { source: "cc", merchant: "MERCADO PAGO 4 TCOM", account_id: 1, payment_receipt: receipt("mercadolibre", "TIENDA UNO SPA, TIENDA DOS SPA") },
       ctx
     );
     expect(seller.category_link).toMatchObject({ kind: "receipt", key: "TIENDA UNO", specific_default: true });
     const app = expenseLineDisplayNames(
-      { source: "cc", merchant: "APPLE.COM/BILL", account_id: 1, payment_receipt: receipt("apple_app_store", "Grindr - Gay Dating & Chat") },
+      { source: "cc", merchant: "APPLE.COM/BILL", account_id: 1, payment_receipt: receipt("apple_app_store", "Kavora - Music Rooms & Chat") },
       ctx
     );
-    expect(app.category_link).toMatchObject({ kind: "app", key: "GRINDR", specific_default: true });
+    expect(app.category_link).toMatchObject({ kind: "app", key: "KAVORA", specific_default: true });
     const stay = expenseLineDisplayNames(
       {
         source: "cc",
@@ -558,7 +558,7 @@ describe("a cartola's own transfer lines", () => {
     expect(party("Traspaso a Cuenta de Otro Banco")).toEqual({ direction: "out", label: "Cuenta de Otro Banco" });
     expect(party("Giro Nacional VD")).toBeNull();
     // A merchant the catalog knows is no transfer party.
-    expect(party("JUMBO BILBAO")).toBeNull();
+    expect(party("JUMBO RANCAGUA")).toBeNull();
   });
 
   it("name a cartola refund («DEVOLUCION X») by who paid it back, through the RUT the cartola prints", () => {
@@ -598,21 +598,21 @@ describe("a listing line whose branch the 15-character cut left short", () => {
   const cut = { source: "cc" as const, merchant: "SALCOBRAND LOS", account_id: 1, web_paste: true };
 
   it("reads as the longer name of that brand the card prints", () => {
-    const names = expenseLineDisplayNames(cut, ctxWith(["SALCOBRAND LOS", "SALCOBRAND LOS LEONES"]));
-    expect(names.display_merchant).toBe("Salcobrand (Los Leones)");
+    const names = expenseLineDisplayNames(cut, ctxWith(["SALCOBRAND LOS", "SALCOBRAND LOS PRESIDENTES"]));
+    expect(names.display_merchant).toBe("Salcobrand (Los Presidentes)");
     expect(names.branch_choices).toBeUndefined();
   });
 
   it("asks which place when the card prints none, or two", () => {
-    for (const merchants of [["SALCOBRAND LOS"], ["SALCOBRAND LOS LEONES", "SALCOBRAND LOS DOMINICOS"]]) {
+    for (const merchants of [["SALCOBRAND LOS"], ["SALCOBRAND LOS PRESIDENTES", "SALCOBRAND LOS DOMINICOS"]]) {
       const names = expenseLineDisplayNames(cut, ctxWith(merchants));
       expect(names.display_merchant).toBe("Salcobrand (Los)");
-      expect(names.branch_choices?.options).toContain("Salcobrand (Los Leones)");
+      expect(names.branch_choices?.options).toContain("Salcobrand (Los Presidentes)");
     }
   });
 
   it("a statement line that short is read as printed", () => {
-    const names = expenseLineDisplayNames({ ...cut, web_paste: false }, ctxWith(["SALCOBRAND LOS", "SALCOBRAND LOS LEONES"]));
+    const names = expenseLineDisplayNames({ ...cut, web_paste: false }, ctxWith(["SALCOBRAND LOS", "SALCOBRAND LOS PRESIDENTES"]));
     expect(names.display_merchant).toBe("Salcobrand (Los)");
     expect(names.branch_choices).toBeUndefined();
   });

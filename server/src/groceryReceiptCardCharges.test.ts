@@ -12,8 +12,8 @@ import {
 import { ensureVitestCreditCardFixtures, getVitestSantanderCcMasterAccountId } from "./test/vitestDbSeed.js";
 import { foldVendorName, vendorCatalogFromEntries } from "./vendorCatalog.js";
 
-const ACQUIRER = "SUPERMERCADO PLAZA LYON LTDA.";
-const BRANCH_MERCHANT = "EXPRESS LYON, SANTIAGO";
+const ACQUIRER = "SUPERMERCADO PLAZA OLMO LTDA.";
+const BRANCH_MERCHANT = "EXPRESS OLMO, SANTIAGO";
 
 const receipt = (purchase_ymd: string, card_paid_clp: number, extra: Partial<CardPaidReceipt> = {}): CardPaidReceipt => ({
   account_id: 1,
@@ -99,7 +99,7 @@ describe("a grocery receipt names its card charge", () => {
     );
 
   it("an acquirer's legal name reads as the catalog's name for the receipt's branch", () => {
-    expect(names(ACQUIRER, 7, new Map([[7, BRANCH_MERCHANT]]))).toEqual({ display_merchant: "Lider Express (Lyon)" });
+    expect(names(ACQUIRER, 7, new Map([[7, BRANCH_MERCHANT]]))).toEqual({ display_merchant: "Lider Express (Olmo)" });
   });
 
   it("a line without a paired receipt, or whose branch the catalog does not list, stays as it was", () => {
@@ -109,7 +109,7 @@ describe("a grocery receipt names its card charge", () => {
   });
 
   it("a name the catalog already knows is untouched", () => {
-    expect(names("JUMBO BILBAO", 7, new Map([[7, BRANCH_MERCHANT]]))).toEqual({ display_merchant: "Jumbo (Bilbao)" });
+    expect(names("JUMBO RANCAGUA", 7, new Map([[7, BRANCH_MERCHANT]]))).toEqual({ display_merchant: "Jumbo (Rancagua)" });
   });
 });
 

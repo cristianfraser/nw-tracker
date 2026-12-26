@@ -9,9 +9,9 @@ type DedupeLine = CcExpenseLineForDedupe & { line_role?: string };
 function line(partial: Partial<DedupeLine>): DedupeLine {
   return {
     account_id: 32,
-    merchant_key: "LOS BRAVOS SPA",
+    merchant_key: "LOS ALAMOS SPA",
     amount_clp: 36_420,
-    purchase_on: "2025-03-29",
+    purchase_on: "2025-03-27",
     billing_month: "2025-04",
     installment_flag: 0,
     nro_cuota_current: null,
@@ -33,7 +33,7 @@ describe("ccExpenseLineDedupe", () => {
             card_group: "santander",
             source_pdf: "vitest.pdf",
             statement_date: "20/04/2025",
-            merchant: "LOS BRAVOS SPA",
+            merchant: "LOS ALAMOS SPA",
             amount_clp: "36420",
             transaction_date,
             dedupe_key,
@@ -42,8 +42,8 @@ describe("ccExpenseLineDedupe", () => {
           },
         ])[0]!.lines[0]!
       );
-    const keysA = keys("29/03/25", "legacykey00000001");
-    const keysB = keys("29/03/2025", "legacykey00000002");
+    const keysA = keys("27/03/25", "legacykey00000001");
+    const keysB = keys("27/03/2025", "legacykey00000002");
     expect(keysA.some((k) => keysB.includes(k))).toBe(true);
   });
 
@@ -62,7 +62,7 @@ describe("ccExpenseLineDedupe", () => {
       statement_line_id: 86435,
       merchant_key: "METLIFE CHILE SEGUROS DE",
       amount_clp: 3_406_435,
-      purchase_on: "2026-05-11",
+      purchase_on: "2026-05-13",
       billing_month: "2026-05",
       category_slug: "utilities",
     });
@@ -70,7 +70,7 @@ describe("ccExpenseLineDedupe", () => {
       statement_line_id: 140593,
       merchant_key: "METLIFE CHILE SEGUROS",
       amount_clp: 3_406_435,
-      purchase_on: "2026-05-11",
+      purchase_on: "2026-05-13",
       billing_month: "2026-05",
     });
     expect(purchaseExpenseLinesMatchForDisplayDedupe(web, pdf)).toBe(true);

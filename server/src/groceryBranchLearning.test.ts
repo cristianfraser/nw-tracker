@@ -119,7 +119,7 @@ describe("groceryBranchLearning", () => {
   it("the raw-line prefix and the merchant normalisation match the Lider conventions", () => {
     expect(receiptCardLineRawLinePrefix("lider")).toBe("lider-boleta");
     expect(bankMerchantForBranchMap("HIPER FICTICIO., SANTIAGO (T)")).toBe("HIPER FICTICIO., SANTIAGO");
-    expect(bankMerchantForBranchMap("EXPRESS LYON, SANTIAGO")).toBe("EXPRESS LYON, SANTIAGO");
+    expect(bankMerchantForBranchMap("EXPRESS OLMO, SANTIAGO")).toBe("EXPRESS OLMO, SANTIAGO");
   });
 
   it("no bank line for the day and amount leaves the receipt pending", () => {

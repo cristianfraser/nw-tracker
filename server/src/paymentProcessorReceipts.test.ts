@@ -120,7 +120,7 @@ describe("matchPaymentReceipts", () => {
         line("taken", "2036-01-20", 5000, "MP *MERCADO LIBRE"),
         line("near", "2036-01-21", 84467, "MP *MERCADO LIBRE"),
         line("far", "2036-01-24", 1000, "MERCADOPAGO*MERCADOLIBRE"),
-        line("in-person", "2036-01-20", 9000, "MERPAGO*STREAT BURGER"),
+        line("in-person", "2036-01-20", 9000, "MERPAGO*FOGATA BURGER"),
         line("seller", "2036-02-03", 21840, "MERCADOPAGO *TIENDAUNO"),
       ]
     );
@@ -330,7 +330,7 @@ describe("matchPaymentReceipts: tickets", () => {
     const amountless: StoredPaymentReceipt = { ...receipt("n", "2036-03-10 15:03", 0, "mercadolibre"), amount: null };
     const one = matchPaymentReceipts(
       [amountless],
-      [line("cut", "2036-03-10", 71300, "MP *MERCADO", { line_role: "installment_purchase_total" }), line("bare", "2036-03-10", 5000, "MERPAGO*STREAT BURGER"), line("far", "2036-03-20", 9000, "MP *MERCADOPAGO NT")]
+      [line("cut", "2036-03-10", 71300, "MP *MERCADO", { line_role: "installment_purchase_total" }), line("bare", "2036-03-10", 5000, "MERPAGO*FOGATA BURGER"), line("far", "2036-03-20", 9000, "MP *MERCADOPAGO NT")]
     );
     expect(one.byPurchaseKey.get("cut")?.message_id).toBe("n");
     expect(one.byPurchaseKey.size).toBe(1);
@@ -389,13 +389,13 @@ describe("storePaymentProcessorReceipts", () => {
           processor: "uber",
           charges: null,
           subscription: true,
-          trip: { from: "Calle Uno 100, Providencia", to: "Calle Dos 200, Maipú", started_at_chile: "2036-04-10 11:30", ended_at_chile: "2036-04-10 12:00", distance_km: 12.5 },
+          trip: { from: "Calle Uno 100, Prudencia", to: "Calle Dos 200, Quillagú", started_at_chile: "2036-04-10 11:30", ended_at_chile: "2036-04-10 12:00", distance_km: 12.5 },
         },
       ],
     });
     expect(loadPaymentProcessorReceipts().find((r) => r.message_id === ID)).toMatchObject({
       subscription: true,
-      trip: { from: "Calle Uno 100, Providencia", to: "Calle Dos 200, Maipú", started_at_chile: "2036-04-10 11:30", ended_at_chile: "2036-04-10 12:00", distance_km: 12.5 },
+      trip: { from: "Calle Uno 100, Prudencia", to: "Calle Dos 200, Quillagú", started_at_chile: "2036-04-10 11:30", ended_at_chile: "2036-04-10 12:00", distance_km: 12.5 },
     });
   });
 

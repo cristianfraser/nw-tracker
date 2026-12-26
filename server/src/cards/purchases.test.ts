@@ -32,8 +32,8 @@ describe("purchases: a line that has a plan", () => {
   });
 
   it("matches merchants across the statement and the web table (BCI suffixes)", () => {
-    expect(merchantsMatchForCrossDedupe("ENTEL HOGAR (T)", "ENTEL HOGAR,SANTIAGO")).toBe(true);
-    expect(merchantsMatchForCrossDedupe("ENTEL HOGAR", "OTRO")).toBe(false);
+    expect(merchantsMatchForCrossDedupe("FIBRA HOGAR (T)", "FIBRA HOGAR,SANTIAGO")).toBe(true);
+    expect(merchantsMatchForCrossDedupe("FIBRA HOGAR", "OTRO")).toBe(false);
   });
 
   it("keeps one plan per identity: a contract-summary row gives way", () => {

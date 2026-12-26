@@ -210,7 +210,7 @@ describe("statement import vs open web-paste bucket", () => {
     if (accountId == null) return;
     wipe(accountId);
 
-    insertLines(accountId, { lines: [paste("2025-06-06", "EXPRESS LYON, SANTIAGO", 18_640)], errors: [] });
+    insertLines(accountId, { lines: [paste("2025-06-06", "EXPRESS OLMO, SANTIAGO", 18_640)], errors: [] });
 
     const pdf = row({
       source_pdf: "2025-06-23 estado de cuenta tarjeta 4141.pdf",
@@ -218,7 +218,7 @@ describe("statement import vs open web-paste bucket", () => {
       period_from: "24/05/2025",
       period_to: "23/06/2025",
       pay_by: "10/07/2025",
-      merchant: "EXPRESS LYON, SANTIAGO",
+      merchant: "EXPRESS OLMO, SANTIAGO",
       amount_clp: "18640",
       transaction_date: "06/06/2025",
       row_id: "pdf-key-1",
@@ -240,14 +240,14 @@ describe("statement import vs open web-paste bucket", () => {
       period_from: "24/05/2025",
       period_to: "23/06/2025",
       pay_by: "10/07/2025",
-      merchant: "EXPRESS LYON, SANTIAGO",
+      merchant: "EXPRESS OLMO, SANTIAGO",
       amount_clp: "18640",
       transaction_date: "06/06/2025",
       row_id: "pdf-rev-1",
     });
     importStatements(accountId, parsedStatements([pdf]));
 
-    const rPaste = insertLines(accountId, { lines: [paste("2025-06-06", "EXPRESS LYON, SANTIAGO", 18_640)], errors: [] });
+    const rPaste = insertLines(accountId, { lines: [paste("2025-06-06", "EXPRESS OLMO, SANTIAGO", 18_640)], errors: [] });
     expect(rPaste.inserted).toBe(0);
     expect(rPaste.skipped_duplicate).toBe(1);
   });

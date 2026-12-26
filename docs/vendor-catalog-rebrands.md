@@ -2,18 +2,20 @@
 
 The vendor catalog (`vendor_catalog`, `server/src/vendorCatalogMatch.ts`) has no dates: one entry names every line whose bank text it matches, past and future. This note says how to handle a chain that changes its name, so its history keeps the old name.
 
-## The first case: OK Market became Oxxo (migration 325, 2026-11-12)
+## The first case: Mi Market became Nuevo Market (migration 325, 2026-11-12)
 
-The chain's stores became Oxxo from 2022, and the bank kept printing them as before. The spellings split cleanly by date:
+The chain is real; its names and the bank's spellings below are invented.
+
+The chain's stores changed name from 2022, and the bank kept printing them as before. The spellings split cleanly by date:
 
 | Bank text | Lines | Shown |
 |---|---|---|
-| `OK MARKET <branch>` | 2017 → 2020 | OK Market (branch) |
-| two `OKM <branch>` spellings | 2017 → 2018 | OK Market (branch), from the user's own catalog file (exact entries) |
-| `OKM <branch>` | 2022 → | Oxxo (branch) |
-| `MERPAGO*OK MARKET S.A.` | 2023 → 2024 | Oxxo |
+| `MI MARKET <branch>` | before the change | Mi Market (branch) |
+| two `MIM <branch>` spellings | before the change | Mi Market (branch), from the user's own catalog file (exact entries) |
+| `MIM <branch>` | after the change | Nuevo Market (branch) |
+| `MERPAGO*MI MARKET S.A.` | after the change | Nuevo Market |
 
-So spellings alone did it: a seed `OKM` branch entry gives Oxxo, and exact entries give the two older `OKM` lines their old name.
+So spellings alone did it: a seed `MIM` branch entry gives Nuevo Market, and exact entries give the two older `MIM` lines their old name.
 
 ## The rule for the next rebrand
 

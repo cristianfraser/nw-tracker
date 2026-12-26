@@ -38,7 +38,7 @@ describe("mortgageCuotaLineCandidates", () => {
         amount_usd: null,
         purchase_notes: "",
         merchant: "METLIFE CHILE SEGUROS",
-        purchase_on: "2025-09-24",
+        purchase_on: "2025-09-25",
         occurred_on: "2025-09-25",
       },
     ];
@@ -135,7 +135,7 @@ describe("expense deposit link aggregate split", () => {
       payment_clp: 3_406_435,
       amortization_clp: 3_049_678,
       depto_cuota: "27",
-      depto_occurred_on: "2026-05-11",
+      depto_occurred_on: "2026-05-13",
       link_source: "auto",
     };
     const line: FlowCcExpenseLineRow = {
@@ -146,7 +146,7 @@ describe("expense deposit link aggregate split", () => {
         billing_month: "2026-05",
         purchase_month: "2026-05",
         occurred_on: "2026-05-25",
-        purchase_on: "2026-05-11",
+        purchase_on: "2026-05-13",
         amount_clp: 3_406_435,
         merchant: "METLIFE CHILE SEGUROS",
         merchant_key: "METLIFE CHILE SEGUROS",
@@ -180,14 +180,14 @@ describe("cuota 4 Jun 2024 MUTUARIA on card 4141", () => {
       payment_clp: 1_200_000,
       amortization_clp: 913_661,
       depto_cuota: "4",
-      depto_occurred_on: "2024-06-14",
+      depto_occurred_on: "2024-06-17",
       link_source: "auto",
     };
     const line = baseLine({
       source: "cc",
       account_id: 35,
       expense_month: "2024-06",
-      purchase_on: "2024-06-14",
+      purchase_on: "2024-06-17",
       amount_clp: 1_200_000,
       merchant: "MUTUARIA",
       merchant_key: "MUTUARIA",

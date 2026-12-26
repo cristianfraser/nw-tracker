@@ -310,9 +310,9 @@ describe("cartola plan applied", () => {
   });
 
   it("identical twin daily rows each restate their own movement", () => {
-    const a = daily("1803-05-22", -3_500, "PEAJE AUTOPISTA CENTRAL");
-    const b = daily("1803-05-22", -3_500, "PEAJE AUTOPISTA CENTRAL");
-    const c = cartola([mv("1803-05-22", -3_500, "Peaje Autopista Central"), mv("1803-05-22", -3_500, "Peaje Autopista Central")]);
+    const a = daily("1803-05-22", -3_500, "PEAJE AUTOPISTA EJEMPLO");
+    const b = daily("1803-05-22", -3_500, "PEAJE AUTOPISTA EJEMPLO");
+    const c = cartola([mv("1803-05-22", -3_500, "Peaje Autopista Ejemplo"), mv("1803-05-22", -3_500, "Peaje Autopista Ejemplo")]);
     const r = applied(c);
     expect(r.result.restated).toEqual([a, b]);
     expect(r.movements.map((m) => [m.id, m.note])).toEqual([

@@ -230,7 +230,7 @@ describe("realizedCuotaGains", () => {
   });
 
   it("only the first of 3 cuotas billed: total so far marks the whole purchase", () => {
-    // BLUNDSTONE regression: bought 2026-06-03 for 1xx.xxx in 3 cuotas; only cuota 1
+    // BOTASNORTE regression: bought 2026-06-03 for 1xx.xxx in 3 cuotas; only cuota 1
     // (pay-by 2026-08-10) is on an imported statement, and its pay-by is still ahead of
     // today, so it prices at today. Depositing at the first pay-by used to make this
     // exactly +$0 — deposit and withdrawal shared a date, a zero-length float.

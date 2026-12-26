@@ -3,7 +3,7 @@ import { shownNameFields, wireLineBankText } from "./expenseShownName.js";
 
 describe("the one name a row shows", () => {
   it("is the bank's text with nothing behind it when no other name was derived", () => {
-    expect(shownNameFields({ merchant: "JUMBO LA REINA" }, "t")).toEqual({ name: { kind: "text", text: "JUMBO LA REINA" } });
+    expect(shownNameFields({ merchant: "JUMBO LA CUMBRE" }, "t")).toEqual({ name: { kind: "text", text: "JUMBO LA CUMBRE" } });
   });
 
   it("is the display name, the bank's text and processor kept for the ⓘ card", () => {

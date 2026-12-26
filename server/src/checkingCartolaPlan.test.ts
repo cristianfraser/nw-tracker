@@ -138,9 +138,9 @@ describe("cartola planner", () => {
   });
 
   it("identical twin daily rows pair one-to-one with identical twin movements", () => {
-    const a = daily("1803-04-22", -3_500, "PEAJE AUTOPISTA CENTRAL");
-    const b = daily("1803-04-22", -3_500, "PEAJE AUTOPISTA CENTRAL");
-    const { plan } = planFor(cartola([mv("1803-04-22", -3_500, "Peaje Autopista Central"), mv("1803-04-22", -3_500, "Peaje Autopista Central")]));
+    const a = daily("1803-04-22", -3_500, "PEAJE AUTOPISTA EJEMPLO");
+    const b = daily("1803-04-22", -3_500, "PEAJE AUTOPISTA EJEMPLO");
+    const { plan } = planFor(cartola([mv("1803-04-22", -3_500, "Peaje Autopista Ejemplo"), mv("1803-04-22", -3_500, "Peaje Autopista Ejemplo")]));
     expect(plan.keep).toEqual([
       { row_id: a, movement: 0, why: "daily_listing", redate: null },
       { row_id: b, movement: 1, why: "daily_listing", redate: null },

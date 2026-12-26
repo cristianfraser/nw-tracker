@@ -1216,7 +1216,7 @@ describe("credit-card close evidence", () => {
     const septUsd = insertStatement({ source: "import:web-paste|open|2026-09|usd", date: "20/09/2026", currency: "usd" });
     const apple = insertLine(septUsd, { date: "01/09/2026", merchant: "APPLE.COM/BILL", usd: 11.25, key: "vitest-apple" });
     const preAuth = insertLine(septUsd, { date: "30/08/2026", merchant: "KIOSCO VITEST", usd: 5, key: "vitest-kiosco" });
-    const closeDay = insertLine(septUsd, { date: "24/09/2026", merchant: "ANTHROPIC VITEST", usd: 20, key: "vitest-anthropic" });
+    const closeDay = insertLine(septUsd, { date: "24/09/2026", merchant: "NIMBUSLAB VITEST", usd: 20, key: "vitest-anthropic" });
 
     // The USD statement lands hours before its CLP twin.
     const usd = insertStatement({
@@ -1237,8 +1237,8 @@ describe("credit-card close evidence", () => {
     // Peso lines wait for their own statement.
     expect(merchantsIn(bucketId("2026-09"))).toEqual(["SUPERMERCADO VITEST"]);
     expect(merchantsIn(bucketId("2026-09", "usd"))).toEqual([]);
-    expect(merchantsIn(bucketId("2026-10", "usd"))).toContain("ANTHROPIC VITEST");
-    expect(merchantsIn(bucketId("2026-10"))).not.toContain("ANTHROPIC VITEST");
+    expect(merchantsIn(bucketId("2026-10", "usd"))).toContain("NIMBUSLAB VITEST");
+    expect(merchantsIn(bucketId("2026-10"))).not.toContain("NIMBUSLAB VITEST");
     // The month still waits for its CLP statement, and its dollars are billed once.
     recomputeCcBillingMonthBalances(accountId);
     const ledger = ccInstallmentsDbApiPayload(accountId);
