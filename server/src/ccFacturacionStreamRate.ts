@@ -17,7 +17,7 @@ import { debtFramePerUnit } from "./ccLineFrameAmount.js";
 import { cardBillingCurrency } from "./cards/cardCurrencies.js";
 
 import { foreignOutflowPesoCostByMovement } from "./foreignCashCostLots.js";
-import { parseDdMmYyToIso } from "nw-tracker-contracts";
+import { addCalendarMonths, parseDdMmYyToIso } from "nw-tracker-contracts";
 
 /**
  * Per non-frame currency a card bills in (docs/any-currency-plan.md C3), into the card's billing
@@ -232,6 +232,21 @@ export function streamDebtPaymentsForAccount(
 export type CcStreamPaymentLine = { statement_line_id: number; date_iso: string | null; amount: number };
 
 /**
+ * Whether a payment on `dateIso` may pay a facturación that is not on file: it is dated before the first
+ * close known, or after the close that followed `paid`, in a run of months with no facturación on file.
+ * `sorted` by close. A month after the last one on file is no gap: it has not closed, or its statement
+ * is on its way.
+ */
+function paysFacturacionNotOnFile<T extends FacturacionWindowRow>(sorted: readonly T[], paid: T | null, dateIso: string): boolean {
+  if (!paid) return true;
+  const next = sorted[sorted.indexOf(paid) + 1];
+  const missingMonth = addCalendarMonths(paid.billing_month, 1);
+  if (!next || next.billing_month <= missingMonth) return false;
+  // The missing facturación closed about a month after the one before it.
+  return dateIso.slice(0, 7) > missingMonth || (dateIso.startsWith(missingMonth) && dateIso.slice(8) > paid.close_date_iso.slice(8));
+}
+
+/**
  * What a non-frame payment line in `currency` (a settlement credit, `isSettlementCreditLine` in `ccStreamStatementBilled.ts`)
  * shows in the card's billing frame (`cardBillingCurrency`): what was actually paid for it. It is
  * printed on the statement after the facturación it pays, so the rate of the facturación whose
@@ -246,15 +261,17 @@ export type CcStreamPaymentLine = { statement_line_id: number; date_iso: string 
  *   the frame, as the owed walk values it;
  * - otherwise the rate of the facturación it paid ({@link facturacionPaidOn} — the window that
  *   facturación's paid rate sums over), `facturacionRate` being the rate its row shows (frame units
- *   per unit), rounded to the frame's coin.
- * A line that fits none — no date, or dated before the card's first close — throws.
+ *   per unit), rounded to the frame's coin;
+ * - when that facturación is not on file ({@link paysFacturacionNotOnFile}), what was paid for it is not
+ *   known: the line keeps its own day's rate and says so (`rate_source: "day"`), until the statement arrives.
+ * A line with no date throws.
  */
 export function streamPaymentLineFrameResolver(
   accountId: number,
   currency: string,
   facturaciones: readonly FacturacionWindowRow[],
   facturacionRate: (billingMonth: string) => number
-): (line: CcStreamPaymentLine) => number {
+): (line: CcStreamPaymentLine) => { value: number; rate_source: "paid" | "day" } {
   const frame = cardBillingCurrency(accountId);
   const divisasByLine = new Map<number, CcPaymentPairing>();
   // Pairings are peso transfers: their amount is a frame amount only on a peso frame.
@@ -276,19 +293,21 @@ export function streamPaymentLineFrameResolver(
   const sorted = sortedByDistinctClose(facturaciones);
   return (line) => {
     const divisas = divisasByLine.get(line.statement_line_id);
-    if (divisas) return -divisas.amount_clp;
+    if (divisas) return { value: -divisas.amount_clp, rate_source: "paid" };
     const traspasoFrame = traspasoFrameByLine.get(line.statement_line_id);
-    if (traspasoFrame != null) return -traspasoFrame;
+    if (traspasoFrame != null) return { value: -traspasoFrame, rate_source: "paid" };
     if (!line.date_iso) {
       throw new Error(`Account ${accountId}: ${currency.toUpperCase()} payment line ${line.statement_line_id} has no date`);
     }
     const paid = facturacionPaidOn(sorted, line.date_iso);
-    if (!paid) {
-      throw new Error(
-        `Account ${accountId}: ${currency.toUpperCase()} payment line ${line.statement_line_id} (${line.date_iso}) precedes every facturación close — no facturación it paid`
-      );
+    if (!paid || paysFacturacionNotOnFile(sorted, paid, line.date_iso)) {
+      const value = convertCurrency(line.amount, currency, frame, line.date_iso, { side: "mid" });
+      if (value == null) {
+        throw new Error(`Account ${accountId}: no ${currency.toUpperCase()}/${frame.toUpperCase()} rate on or before ${line.date_iso} for payment line ${line.statement_line_id}`);
+      }
+      return { value: roundToCurrency(value, frame), rate_source: "day" };
     }
-    return roundToCurrency(line.amount * facturacionRate(paid.billing_month), frame);
+    return { value: roundToCurrency(line.amount * facturacionRate(paid.billing_month), frame), rate_source: "paid" };
   };
 }
 

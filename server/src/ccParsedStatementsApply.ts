@@ -1,20 +1,26 @@
 import {
+  parseDdMmYyToIso,
   type CardCanonicalStatement,
   type CardLineRemovedWithoutPair,
+  type CardStatementHeld,
   type CardStatementUnverifiedLines,
   type CardStatementsApplyDetails,
 } from "nw-tracker-contracts";
 import type { CcIssuerSlug } from "./ccIssuers.js";
 import { groupInstallmentLoanChains, statementKeysOf } from "./ccInstallmentLedgerMerge.js";
-import { cardAccountsForStatements } from "./cards/documentAccount.js";
-import { placeNewPlastics } from "./cards/newPlastics.js";
+import { cardAccountsForStatements, cardLast4OfStatement } from "./cards/documentAccount.js";
+import { cardStoppedBilling } from "./cards/lifecycle.js";
+import { cardAccountsOfOneCard, placeNewPlastics, unplaceablePlastics } from "./cards/newPlastics.js";
 import { replaceStatementLines } from "./cards/lineWrites.js";
 import { removedCardLineReport } from "./cards/removedCardLines.js";
 import { copiesFoldedReport, foldConflictReport } from "./cards/foldedCardLines.js";
-import { withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
+import { runPendingExpenseLinkSync, withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
 import { filterUnchangedStatements } from "./ccStatementFingerprint.js";
 import { buildCcStatementImportAccountLog, logCcStatementImportRun, type CcStatementImportAccountLog } from "./ccStatementImportLog.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
+import { documentLateOn } from "./documentLateDays.js";
+import { forgetRolledBackSavepoint } from "./savepointRollback.js";
 import { reconcileImportStatements } from "./ccStatementImportReconcile.js";
 import { ccStatementSourceKindOf, isListingSourceKind } from "./ccStatementSourceKind.js";
 import { resolveCcStatementHeader } from "./ccStatementsImport.js";
@@ -33,8 +39,9 @@ import { requireCardCurrency } from "./cards/cardCurrencies.js";
  * A plastic no account carries is the next one of a card it continues, or a new card with an account
  * of its own (`cards/newPlastics.ts`).
  *
- * Lines no card account takes are a problem and nothing is written. A gate that refuses a
- * statement throws, as before (the caller's step fails).
+ * Two ways in. {@link applyCanonicalCardStatements} is all or nothing: lines no card account takes are a
+ * problem and nothing is written, and a gate that refuses a statement throws. {@link importCardStatements},
+ * what `card.statement` runs, leaves out only the statements that cannot be imported and says why.
  */
 
 export type ApplyParsedCcStatementsOptions = {
@@ -43,6 +50,8 @@ export type ApplyParsedCcStatementsOptions = {
   accountId?: number;
   /** Restrict to the cards of one issuer (maintenance runs). */
   issuer?: CcIssuerSlug;
+  /** The whole corpus, when `statements` are a part of it: the links between plastics are read from it. */
+  corpus?: readonly CardCanonicalStatement[];
 };
 
 /** A card master's report label: its plastic's last four (the config row every master has) and its name. */
@@ -73,6 +82,125 @@ export function applyCanonicalCardStatements(
   return withExpenseLinkSyncDeferred(() => applyStatements(statements, opts));
 }
 
+/**
+ * Imports the corpus leaving out only the statements that cannot be imported, each with its reason
+ * (`held`): none stops another, another card, or its card's account. A held statement is not on file, so
+ * the next import tries it again.
+ *
+ * The whole corpus is tried first, as one write. Only when it is refused is it tried in halves, older
+ * statements first and the statements of one close together, each half in a savepoint, down to the one
+ * that is refused. Each try builds the expense lines too: they read every card, and one they cannot read
+ * would otherwise throw at the end of the document and take everything back.
+ */
+export function importCardStatements(statements: readonly CardCanonicalStatement[]): CardStatementsApplyDetails {
+  const attempt = (part: readonly CardCanonicalStatement[]) =>
+    inSavepoint(() => {
+      const details = applyCanonicalCardStatements(part, { dryRun: false, corpus: statements });
+      if (details.problems.length === 0) runPendingExpenseLinkSync();
+      return details;
+    });
+  const first = attempt(statements);
+  const result = "value" in first && first.value.problems.length === 0 ? first.value : importInParts(statements, attempt);
+  // A card that may have been replaced matters while it still shows a debt the newer one may hold.
+  const split = cardAccountsOfOneCard(statements).filter((c) => c.proven || !cardStoppedBilling(c.older_account_id));
+  return split.length > 0 ? { ...result, split_cards: split } : result;
+}
+
+type Attempt = (part: readonly CardCanonicalStatement[]) => { value: CardStatementsApplyDetails } | { reason: string };
+
+function importInParts(statements: readonly CardCanonicalStatement[], attempt: Attempt): CardStatementsApplyDetails {
+  const done: CardStatementsApplyDetails[] = [];
+  const held: CardStatementHeld[] = [];
+  const closeOf = (s: CardCanonicalStatement): string => {
+    const iso = parseDdMmYyToIso(s.close);
+    if (!iso) throw new Error(`card statement ${s.document}: close «${s.close}» is not a date`);
+    return iso;
+  };
+  const hold = (s: CardCanonicalStatement, why: CardStatementHeld["why"], reason: string) =>
+    held.push({
+      document: s.document,
+      card_last4: cardLast4OfStatement(s),
+      currency: s.currency,
+      close: closeOf(s),
+      why,
+      notify: why === "refused" || documentLateOn("cc_statement", closeOf(s).slice(0, 7)) <= chileCalendarTodayYmd(),
+      reason,
+    });
+
+  const unplaced = new Map(unplaceablePlastics(statements).map((u) => [u.last4, u]));
+  const byClose = new Map<string, CardCanonicalStatement[]>();
+  for (const s of statements) {
+    const u = unplaced.get(cardLast4OfStatement(s));
+    if (u) {
+      hold(s, u.why, u.reason);
+      continue;
+    }
+    const key = `${closeOf(s)}|${cardLast4OfStatement(s)}`;
+    byClose.set(key, [...(byClose.get(key) ?? []), s]);
+  }
+  const importClosesOf = (closes: readonly (readonly CardCanonicalStatement[])[]): void => {
+    const part = closes.flat();
+    if (part.length === 0) return;
+    const tried = attempt(part);
+    if ("value" in tried && tried.value.problems.length === 0) {
+      done.push(tried.value);
+      return;
+    }
+    if (part.length === 1) {
+      hold(part[0]!, "refused", "value" in tried ? tried.value.problems.join("\n") : tried.reason);
+      return;
+    }
+    const units = closes.length > 1 ? closes : part.map((s) => [s]);
+    const half = Math.ceil(units.length / 2);
+    importClosesOf(units.slice(0, half));
+    importClosesOf(units.slice(half));
+  };
+  importClosesOf([...byClose].sort(([a], [b]) => a.localeCompare(b)).map(([, group]) => group));
+
+  const report = done.flatMap((d) => d.report);
+  for (const h of held) report.push(`# held (${h.why}) — ${h.document} (${h.currency.toUpperCase()} ${h.close.slice(0, 7)}): ${h.reason}`);
+  return { applied: done.some((d) => d.applied), accounts: mergedAccounts(done), report, problems: [], ...(held.length > 0 ? { held } : {}) };
+}
+
+/** One row per account from the parts that wrote it; what stands unverified is as the last part left it. */
+function mergedAccounts(parts: readonly CardStatementsApplyDetails[]): CardStatementsApplyDetails["accounts"] {
+  const byAccount = new Map<number, CardStatementsApplyDetails["accounts"][number]>();
+  for (const row of parts.flatMap((p) => p.accounts)) {
+    const had = byAccount.get(row.account_id);
+    if (!had) {
+      byAccount.set(row.account_id, row);
+      continue;
+    }
+    const { unverified_standing: _before, ...sums } = had;
+    byAccount.set(row.account_id, {
+      ...sums,
+      label: row.label,
+      statements_unchanged: had.statements_unchanged + row.statements_unchanged,
+      statements_imported: had.statements_imported + row.statements_imported,
+      lines_inserted: had.lines_inserted + row.lines_inserted,
+      lines_restated: had.lines_restated + row.lines_restated,
+      lines_skipped_duplicate: had.lines_skipped_duplicate + row.lines_skipped_duplicate,
+      lines_skipped_installment_overlap: had.lines_skipped_installment_overlap + row.lines_skipped_installment_overlap,
+      purchase_upserts: had.purchase_upserts + row.purchase_upserts,
+      payment_upserts: had.payment_upserts + row.payment_upserts,
+      removed_without_pair: [...had.removed_without_pair, ...row.removed_without_pair],
+      unverified_lines: [...had.unverified_lines, ...row.unverified_lines],
+      ...(row.unverified_standing ? { unverified_standing: row.unverified_standing } : {}),
+    });
+  }
+  return [...byAccount.values()];
+}
+
+/** Runs a write that can be refused: refused, all of it goes back and the reason is returned. */
+function inSavepoint<T>(write: () => T): { value: T } | { reason: string } {
+  try {
+    return { value: db.transaction(write)() };
+  } catch (e) {
+    forgetRolledBackSavepoint();
+    return { reason: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 function applyStatements(
   statements: readonly CardCanonicalStatement[],
   opts: ApplyParsedCcStatementsOptions
@@ -83,9 +211,9 @@ function applyStatements(
   let discovery = cardAccountsForStatements(statements, only);
   // A run restricted to some cards, or one that writes nothing, creates none.
   if (!opts.dryRun && opts.accountId == null && opts.issuer == null) {
-    const placed = placeNewPlastics(statements, discovery.unknownLast4);
+    const placed = placeNewPlastics(opts.corpus ?? statements, discovery.unknownLast4);
     report.push(...placed.report);
-    problems.push(...placed.problems);
+    problems.push(...placed.unplaced.map((u) => u.reason));
     if (placed.accounts.size > 0) discovery = cardAccountsForStatements(statements, { ...only, placed: placed.accounts });
   }
   const accountIds = discovery.accountIds;

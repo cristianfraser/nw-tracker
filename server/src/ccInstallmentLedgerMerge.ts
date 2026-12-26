@@ -65,7 +65,7 @@ export function statementLineRefs(statements: readonly CardCanonicalStatement[])
 }
 
 /** The plan's principal a cuota line states, in the line's own currency (the plan's). */
-function installmentContractAmount({ line }: CardStatementLineRef): number {
+export function installmentContractAmount({ line }: CardStatementLineRef): number {
   return Math.max(line.amount, line.installment?.total_amount ?? 0);
 }
 

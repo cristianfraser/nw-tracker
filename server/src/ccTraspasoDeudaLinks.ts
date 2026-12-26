@@ -12,7 +12,8 @@
  *
  * Links are derived state (movement_mirror_merges' cousin for statement lines): rebuilt per
  * account on every PDF statement import — line replacement cascades old rows away, so the
- * relink runs inside the same transaction. Web-paste bucket lines are excluded: a pasted
+ * relink runs inside the same transaction. A leg whose twin's statement is not on file has no link
+ * ({@link computeCcTraspasoDeudaPairsForAccount}). Web-paste bucket lines are excluded: a pasted
  * traspaso leg can legitimately arrive without its twin (per-currency pastes), stays
  * fx-converted like today, and is superseded by the PDF import that then links the real pair.
  */
@@ -20,6 +21,8 @@
 import { minorAmountSql } from "./moneySql.js";
 import { db } from "./db.js";
 import { cardPrimaryStatementCurrency } from "./cards/cardCurrencies.js";
+import { isStatementSourceKind } from "./ccStatementSourceKind.js";
+import { listCcStatementsForAccount } from "./ccStatementsDb.js";
 import { debtFrameAmount } from "./ccLineFrameAmount.js";
 import { toMinorIn } from "./displayUnits.js";
 import { convertCurrency } from "./rates.js";
@@ -82,9 +85,11 @@ const listLinksForAccount = db.prepare(
 /**
  * Pair every traspaso leg on the account's PDF statements: per statement close, one leg in the
  * currency of the card's main statement (the cargo) and one in another currency (the abono).
- * Throws on any unpairable state — a lone leg means the facturación's other statement currency is
- * missing from the ledger, and more than one per side needs amount-aware pairing that no real
- * statement has required yet.
+ * A close with legs on one side only, whose other side's statement is not on file, is a gap: its legs
+ * stay unlinked (each statement states its own debt, and the abono is valued as any foreign credit), and
+ * the import that brings the other statement links them; the documents page shows that month missing.
+ * Throws on any other unpairable state — both statements on file and a leg missing, or more than one
+ * per side, which needs amount-aware pairing that no real statement has required yet.
  */
 export function computeCcTraspasoDeudaPairsForAccount(accountId: number): CcTraspasoDeudaPair[] {
   // The line's stored kind (`cards/lineKinds.ts`): a traspaso de deuda leg.
@@ -98,11 +103,19 @@ export function computeCcTraspasoDeudaPairsForAccount(accountId: number): CcTras
     byStatementDate.set(leg.statement_date, group);
   }
 
+  const statements = listCcStatementsForAccount(accountId).filter((s) => isStatementSourceKind(s.source_kind));
+  /** Whether the facturación that closed on `statementDate` has a statement on file on that side. */
+  const sideOnFile = (statementDate: string, isPrimary: boolean): boolean => {
+    const month = statements.find((s) => s.statement_date === statementDate)?.billing_month;
+    return statements.some((s) => (s.currency === primary) === isPrimary && (s.statement_date === statementDate || (month != null && s.billing_month === month)));
+  };
+
   const pairs: CcTraspasoDeudaPair[] = [];
   for (const [statementDate, group] of byStatementDate) {
     const where = `traspaso deuda ${statementDate} (account ${accountId})`;
     const toLegs = group.filter((r) => r.currency === primary);
     const fromLegs = group.filter((r) => r.currency !== primary);
+    if ((toLegs.length === 0 || fromLegs.length === 0) && !sideOnFile(statementDate, toLegs.length === 0)) continue;
     if (toLegs.length !== 1 || fromLegs.length !== 1) {
       const counts = new Map<string, number>();
       for (const r of group) counts.set(r.currency, (counts.get(r.currency) ?? 0) + 1);

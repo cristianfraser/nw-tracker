@@ -397,8 +397,8 @@ function* ccExpenseLinesInPhases(
   };
   // A foreign payment pays the facturación before the statement that prints it, so it shows what
   // was actually paid for it in the card's frame instead (`streamPaymentLineFrameResolver`).
-  const streamPaymentFrameResolvers = new Map<string, (line: CcStreamPaymentLine) => number>();
-  const streamPaymentFrameFor = (accountId: number, currency: string, line: CcStreamPaymentLine): number => {
+  const streamPaymentFrameResolvers = new Map<string, ReturnType<typeof streamPaymentLineFrameResolver>>();
+  const streamPaymentFrameFor = (accountId: number, currency: string, line: CcStreamPaymentLine) => {
     const k = `${accountId}|${currency}`;
     let resolve = streamPaymentFrameResolvers.get(k);
     if (!resolve) {
@@ -450,12 +450,11 @@ function* ccExpenseLinesInPhases(
     const frame = cardBillingCurrency(row.account_id);
     const billed = cardLineBillingValue(row, frame, (foreign, currency) => {
       if (isSettlementCreditLine({ id: row.statement_line_id, kind: row.kind, amount: foreign })) {
-        const value = streamPaymentFrameFor(row.account_id, currency, {
+        return streamPaymentFrameFor(row.account_id, currency, {
           statement_line_id: row.statement_line_id,
           date_iso: purchaseOn,
           amount: foreign,
         });
-        return { value, rate_source: "paid" };
       }
       return otherStreamAtFacturacionRate(foreign, streamRateWithSourceFor(row.account_id, currency, billingMonth));
     });

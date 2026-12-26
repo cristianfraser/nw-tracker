@@ -204,6 +204,30 @@ export type CardStatementApplyDetails = {
   } | null;
 };
 
+/** A statement of the send that was left out while the others were imported; it is sent again by the next import. */
+export type CardStatementHeld = {
+  document: string;
+  card_last4: string;
+  currency: string;
+  /** ISO day. */
+  close: string;
+  /** `waits`: for another statement of its card. `refused`: its figures contradict the ledger, or a gate refused it. */
+  why: "waits" | "refused";
+  /** Whether someone should know: a wait is a notice only from the day the missing statement's month is late. */
+  notify: boolean;
+  reason: string;
+};
+
+/** Two card accounts that are, or may be, one card whose plastic was replaced. */
+export type CardAccountsOfOneCard = {
+  older_account_id: number;
+  newer_account_id: number;
+  older_last4: string;
+  newer_last4: string;
+  /** False: the statements between the two are not on file, so nothing says. */
+  proven: boolean;
+};
+
 /** `details` of an applied canonical `card.statement`. */
 export type CardStatementsApplyDetails = {
   applied: boolean;
@@ -230,4 +254,8 @@ export type CardStatementsApplyDetails = {
   report: string[];
   /** Data errors that fail the step (lines no card account takes). */
   problems: string[];
+  /** Statements left out, each by its own reason, so they stopped no other; left out when none. */
+  held?: CardStatementHeld[];
+  /** Left out when none. */
+  split_cards?: CardAccountsOfOneCard[];
 };
