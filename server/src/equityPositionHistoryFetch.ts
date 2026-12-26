@@ -40,7 +40,9 @@ export async function ensurePositionEquityHistory(
       recordMarketSymbolFetchError(r.ticker, "history", r.skipped);
       continue;
     }
-    clearMarketSymbolFetchError(r.ticker, "history");
+    // The closes are in, so no later read asks this far back again: a dividend refused here is said now.
+    if (r.dividendError) recordMarketSymbolFetchError(r.ticker, "history", `dividends (${r.dividendError})`);
+    else clearMarketSymbolFetchError(r.ticker, "history");
     read++;
   }
   if (read > 0) invalidateMarketDataAggregations();

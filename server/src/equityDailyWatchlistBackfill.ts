@@ -3,7 +3,8 @@ import { priorYearEndYmd } from "./periodAnchorDates.js";
 import { yoyAnchorYmd } from "./watchlistAnchors.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
-import { fetchYahooRecentDailyCloses } from "./equityYahooEod.js";
+import { recordYahooSplits } from "./equitySplitsSync.js";
+import { fetchYahooRecentDailyClosesWithMeta } from "./equityYahooEod.js";
 import { clearMarketSymbolFetchError, recordMarketSymbolFetchError } from "./marketSymbols.js";
 
 /** Calendar lookback for watchlist YTD/YoY anchors (≈14 months). */
@@ -52,16 +53,22 @@ export async function ensureEquityDailyHistoryForWatchlist(
   if (historyAttemptYmdByTicker.get(sym) === todayYmd) return false;
   historyAttemptYmdByTicker.set(sym, todayYmd);
 
-  let series;
+  let fetched;
   try {
-    series = await fetchYahooRecentDailyCloses(sym, WATCHLIST_EQUITY_HISTORY_DAYS);
+    fetched = await fetchYahooRecentDailyClosesWithMeta(sym, WATCHLIST_EQUITY_HISTORY_DAYS);
   } catch (e) {
     // Recorded for the watchlist row, not thrown: one symbol Yahoo cannot serve must not stop
     // the backfill of every ticker after it.
     recordMarketSymbolFetchError(sym, "history", e instanceof Error ? e.message : String(e));
     return false;
   }
-  upsertEquityDailySeries(sym, series);
+  const { series, splits } = fetched;
+  db.transaction(() => {
+    // These closes are split-adjusted: stored without their splits, a position bought before one would
+    // never learn of it, since no later read goes back that far.
+    recordYahooSplits(sym, splits);
+    upsertEquityDailySeries(sym, series);
+  })();
   clearMarketSymbolFetchError(sym, "history");
   return true;
 }

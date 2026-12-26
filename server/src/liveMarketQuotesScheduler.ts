@@ -28,6 +28,7 @@ import { equityMarketKind, isEquityRegularSessionOpen } from "./equityQuote.js";
 import { nextLiveQuotesTickAtMs, tickFailedWholesale } from "./liveMarketQuotesSchedulerPolicy.js";
 import { ScheduledJob, atStartThen, nextAlignedMs, type ScheduledJobSpec } from "./schedulerKernel.js";
 import { ensurePositionEquityHistory } from "./equityPositionHistoryFetch.js";
+import { writeMissingHolderSplitRows } from "./equitySplitsSync.js";
 import { ensureWatchlistEquityHistoryDepth, listWatchlistEquitySeriesKeys } from "./watchlist.js";
 import { liveStreamConnected, liveStreamCoverage, startYahooPriceStream } from "./yahooPriceStream.js";
 import { isAroundTheClockMarket } from "./marketSession.js";
@@ -85,11 +86,13 @@ const watchlistHistoryJob = new ScheduledJob({
   name: "live-quotes:watchlist-history",
   next: atStartThen((nowMs) => nextAlignedMs(nowMs, liveQuotesIntervalMs())),
   run: async () => {
-    // Positions first: their read records splits and dividends, which the watchlist's does not.
+    // Positions first: their read reaches further back and records dividends too.
     const positions = await ensurePositionEquityHistory();
     if (positions > 0) console.log(`live-quotes:scheduler — position history read for ${positions} ticker(s)`);
     const backfilled = await ensureWatchlistEquityHistoryDepth();
     if (backfilled > 0) console.log(`live-quotes:scheduler — watchlist history backfilled for ${backfilled} ticker(s)`);
+    const splitRows = writeMissingHolderSplitRows();
+    if (splitRows > 0) console.log(`live-quotes:scheduler — ${splitRows} holder split row(s) written for splits already on file`);
     return "ok";
   },
 });
