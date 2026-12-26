@@ -51,6 +51,8 @@ export const VITEST_INSTRUMENTS: Readonly<Record<string, Partial<InstrumentFacts
   VTOFFH: {},
   SPY_TEST_DELTA: {},
   VTSPLITX: {},
+  "VTSPLROW.SN": { ...SANTIAGO, display_symbol: "VTSPLROW" },
+  "VTSPLPRP.SN": { ...SANTIAGO, display_symbol: "VTSPLPRP" },
   VTSPLITM: {},
   VTPB1: {},
   VTPB3: {},

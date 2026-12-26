@@ -5,8 +5,7 @@ import { syncEquityEodFromYahoo } from "./equityEodSync.js";
 import { ensurePositionEquityHistory } from "./equityPositionHistoryFetch.js";
 import { equityShareUnitsThroughYmd } from "./brokerageEquityMtm.js";
 import { ensureEquityDailyHistoryForWatchlist } from "./equityDailyWatchlistBackfill.js";
-import { listEquitySplits } from "./equitySplits.js";
-import { writeMissingHolderSplitRows } from "./equitySplitsSync.js";
+import { listEquitySplits, settleAllStockSplitRows } from "./equitySplits.js";
 import { EQUITY_EOD_RECENT_DAYS, equityEodLookbackDays, equityPriceHistoryMissingFrom } from "./equityPriceHistory.js";
 
 /** A registered synthetic New York symbol with no stored close. */
@@ -159,7 +158,7 @@ describe("a position older than every stored price of its ticker", () => {
     expect(db.prepare(`SELECT close FROM equity_daily WHERE ticker = ? ORDER BY trade_date`).pluck().all(TICKER)).toEqual([20, 21, 22, 23, 24]);
     // The next end-of-day run lists it again: the same split, the same shares.
     await syncEquityEodFromYahoo([TICKER], { now: new Date("2026-12-09T22:00:00Z") });
-    expect(writeMissingHolderSplitRows()).toBe(0);
+    expect(settleAllStockSplitRows()).toEqual([]);
     expect(equityShareUnitsThroughYmd(stock, "2026-12-09")).toBe(20);
   });
 
@@ -174,9 +173,9 @@ describe("a position older than every stored price of its ticker", () => {
       expect(await ensurePositionEquityHistory(new Date("2026-12-10T15:00:00Z"), [TICKER])).toBe(0);
       expect(urls).toHaveLength(1);
       expect(equityShareUnitsThroughYmd(stock, "2026-12-01")).toBe(2);
-      expect(writeMissingHolderSplitRows()).toBe(1);
+      expect(settleAllStockSplitRows()).toMatchObject([{ account_id: stock, status: "written" }]);
       expect(equityShareUnitsThroughYmd(stock, "2026-12-01")).toBe(20);
-      expect(writeMissingHolderSplitRows()).toBe(0);
+      expect(settleAllStockSplitRows()).toEqual([]);
     } finally {
       db.prepare(`UPDATE accounts SET equity_ticker = ? WHERE id = ?`).run(TICKER, stock);
     }

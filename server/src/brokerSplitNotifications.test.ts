@@ -92,6 +92,9 @@ describe("Racional split notices", () => {
       db.prepare(`SELECT units_delta FROM movements WHERE account_id = ? AND flow_kind = 'stock_split'`).get(stock)
     ).toEqual({ units_delta: 4 });
     expect(db.prepare(`SELECT close FROM equity_daily WHERE ticker = ?`).get(TICKER)).toEqual({ close: 100 });
+    expect(db.prepare(`SELECT cash_account_id, ex_date, units_before, units_after FROM equity_split_notices WHERE account_id = ?`).get(stock)).toEqual({
+      cash_account_id: usd.id, ex_date: "2025-04-08", units_before: 2, units_after: 6,
+    });
     // The same split from another source a day later is the one already recorded.
     expect(apply(notice("2", "6", "2025-04-09T12:00:00.000Z"))).toMatchObject([{ state: "duplicate" }]);
   });

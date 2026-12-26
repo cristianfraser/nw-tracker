@@ -419,6 +419,8 @@ export const UNLOGGED_TABLES: readonly string[] = [
   "fintual_goal_names",
   // What proved a position's earlier shares changes only with its holding row or a movement, both logged.
   "position_opening_evidence",
+  // What a broker's split notice stated: read by the check that holds the ledger to it, by no payload.
+  "equity_split_notices",
   // Which card a bank's contract number is of: read only while a card document is imported.
   "card_contracts",
   // Read only by the loan's bank-payments block, built on each request; what a confirmation moves (ledger rows, links, parts) is logged.

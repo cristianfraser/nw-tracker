@@ -6,7 +6,9 @@
  * - the ratio is after ÷ before, a whole N:1 or 1:N;
  * - the ledger holds, at that broker, exactly the "before" count the day before.
  * The ex-date is the Chile day the notice was sent. A notice already recorded (from any source,
- * within a week) is a duplicate.
+ * within a week) is a duplicate. The counts of a notice that checked out are kept
+ * (`equity_split_notices`): the ledger that later stops agreeing with them is a condition
+ * (`splitNoticeCondition.ts`), whichever import or person moved it.
  */
 import { addDaysIso } from "nw-tracker-contracts";
 import type { BrokerNotification, BrokerNotificationPlanRow } from "nw-tracker-contracts";
@@ -15,6 +17,7 @@ import { invalidateMarketDataAggregations } from "./cacheRegistry.js";
 import { brokerNotificationIsBookable, notificationChileYmd } from "./brokerNotifications.js";
 import { equityBrokerHoldings } from "./equityBrokerHoldings.js";
 import { equityQuoteCurrency } from "./equityQuote.js";
+import { db } from "./db.js";
 import { listEquitySplits, recordEquitySplit, splitRatio } from "./equitySplits.js";
 import { accountOrNull, type BrokerAdapter } from "./brokerAdapter.js";
 import { positionHistoryMissing } from "./brokerAccountsFromMail.js";
@@ -24,7 +27,16 @@ import { MATCH_WINDOWS } from "./matching/windows.js";
 const SAME_SPLIT_WINDOW_DAYS = MATCH_WINDOWS.same_split.daysAfter;
 
 /** Share counts print 8 decimals: they agree to this. */
-const UNITS_EPS = 1e-6;
+export const SPLIT_NOTICE_UNITS_EPS = 1e-6;
+const UNITS_EPS = SPLIT_NOTICE_UNITS_EPS;
+
+/** Keeps what the notice stated of the position, once; a mail sent again says the same. */
+function recordSplitNotice(accountId: number, cashAccountId: number, exDate: string, before: number, after: number, messageId: string): void {
+  db.prepare(
+    `INSERT INTO equity_split_notices (account_id, cash_account_id, ex_date, units_before, units_after, message_id) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (account_id, cash_account_id, ex_date) DO NOTHING`
+  ).run(accountId, cashAccountId, exDate, before, after, messageId);
+}
 
 /** A whole N:1 (or 1:N) ratio that turns `before` shares into `after`, else null. */
 export function wholeSplitRatio(before: number, after: number): { numerator: number; denominator: number } | null {
@@ -121,7 +133,8 @@ export function applyBrokerSplitNotifications(
       continue;
     }
     const out = recordEquitySplit({ ticker, ex_date: exDate, ...ratio, source: "broker" });
-    const wrote = out.status === "recorded" || out.ledger.some((l) => l.status === "written");
+    recordSplitNotice(stock, cash, out.split.ex_date, before, after, n.message_id);
+    const wrote = out.status === "recorded" || out.ledger.some((l) => l.status !== "present");
     recorded ||= wrote;
     rows.push(
       row(

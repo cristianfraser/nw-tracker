@@ -11,7 +11,7 @@
  *   in (`healIncomingEquityClose`).
  * - **Shares are as held.** A holder's ledger keeps the counts its broker printed, and the split
  *   is a `stock_split` movement on the ex-date carrying the new shares (amount 0: no money moves,
- *   so it is neither a deposit nor P/L). Valuing the shares held on a day therefore reads the
+ *   so it is neither a deposit nor P/L), derived from the ledger (`stockSplitRows.ts`). Valuing the shares held on a day therefore reads the
  *   price as traded that day: the adjusted close × the ratios of the splits after it
  *   ({@link equityAsTradedClose}).
  *
@@ -20,15 +20,15 @@
  * 3-for-1 before the open — a price that moves like a split with none recorded is refused
  * ({@link splitLikeMoveError}), never valued against the old share count.
  */
-import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts";
-import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./brokerageFlowMovement.js";
+import { daysBetweenIso } from "nw-tracker-contracts";
 import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
-import { insertMovement } from "./movementWrites.js";
+import { settleStockSplitRows } from "./movementWrites.js";
 import { InputError } from "./inputError.js";
 import { dbStateMemo } from "./dbStateMemo.js";
-import { equityCloseEod, equityMarketKind, equityQuoteCurrency } from "./equityQuote.js";
-import { sumUnitsThroughDate } from "./movementTransfer.js";
+import { equityCloseEod, equityMarketKind } from "./equityQuote.js";
+import { positionOpeningHolding, settlePositionOpening } from "./positionOpeningHoldings.js";
+import type { StockSplitLedgerRow } from "./stockSplitRows.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { isAroundTheClockMarket } from "./marketSession.js";
 
@@ -48,8 +48,6 @@ export const SPLIT_LIKE_MOVE_FACTOR = 1.6;
 const SPLIT_GUARD_MAX_GAP_DAYS = 10;
 /** Two statements of one split agree when their ratios do to this precision. */
 const RATIO_EPS = 1e-9;
-/** Share counts carry 8–9 decimals; a stored split row may differ from a recomputation by noise. */
-const UNITS_EPS = 1e-7;
 
 export function splitRatio(s: Pick<EquitySplit, "numerator" | "denominator">): number {
   return s.numerator / s.denominator;
@@ -151,14 +149,6 @@ export function dividendDiffersOnlyBySplits(ticker: string, exDate: string, stor
   return f !== 1 && Math.abs(incoming / f - stored) <= 1e-6 * Math.max(1, stored);
 }
 
-export type StockSplitLedgerRow = {
-  account_id: number;
-  movement_id: number;
-  units_before: number;
-  units_added: number;
-  status: "written" | "present";
-};
-
 export type RecordEquitySplitResult = {
   status: "recorded" | "unchanged";
   split: EquitySplit;
@@ -181,78 +171,33 @@ const stmtNearSplits = db.prepare(
 const stmtInsertSplit = db.prepare(
   `INSERT INTO equity_splits (ticker, ex_date, numerator, denominator, source, recorded_at) VALUES (?, ?, ?, ?, ?, ?)`
 );
-const stmtHolders = db.prepare(`SELECT id FROM accounts WHERE UPPER(equity_ticker) = UPPER(?) ORDER BY id`);
-const stmtSplitRow = db.prepare(
-  `SELECT id, units_delta FROM movements WHERE account_id = ? AND occurred_on = ? AND flow_kind = 'stock_split'`
-);
-
-
-/** The recorded splits some holder of the ticker held shares through with no `stock_split` row for it, oldest first. */
-export function listSplitsWithHolderMissingRow(): EquitySplit[] {
-  const candidates = db
-    .prepare(
-      `SELECT s.ticker, s.ex_date, s.numerator, s.denominator, s.source, a.id AS account_id
-       FROM equity_splits s JOIN accounts a ON UPPER(a.equity_ticker) = UPPER(s.ticker)
-       WHERE NOT EXISTS (
-         SELECT 1 FROM movements m WHERE m.account_id = a.id AND m.flow_kind = 'stock_split'
-           AND ABS(julianday(m.occurred_on) - julianday(s.ex_date)) <= ${SAME_SPLIT_WINDOW_DAYS})
-       ORDER BY s.ex_date, s.ticker`
-    )
-    .all() as (EquitySplit & { account_id: number })[];
-  const missing = new Map<string, EquitySplit>();
-  for (const { account_id, ...split } of candidates) {
-    const held = sumUnitsThroughDate(account_id, addDaysIso(split.ex_date, -1), BROKERAGE_SHARE_UNITS_FLOW_KINDS);
-    if (held > UNITS_EPS) missing.set(`${split.ticker}|${split.ex_date}`, split);
-  }
-  return [...missing.values()];
-}
+const stmtHolders = db.prepare(`SELECT id FROM accounts WHERE UPPER(TRIM(equity_ticker)) = UPPER(?) ORDER BY id`);
 
 /**
- * Every holder of `split.ticker` with shares the day before the ex-date gets its `stock_split`
- * row (shares × (ratio − 1)); one already there must carry that count.
+ * Every holder's rows for a split just recorded. A position whose earlier shares are derived
+ * (`positionOpeningHoldings.ts`) is settled first: a sale after the split no longer proves more
+ * shares than the split gave.
  */
-function writeSplitLedgerRows(split: EquitySplit): StockSplitLedgerRow[] {
-  const ratio = splitRatio(split);
-  const dayBefore = addDaysIso(split.ex_date, -1);
-  const currency = equityQuoteCurrency(split.ticker);
-  const out: StockSplitLedgerRow[] = [];
-  for (const { id } of stmtHolders.all(split.ticker) as { id: number }[]) {
-    const held = sumUnitsThroughDate(id, dayBefore, BROKERAGE_SHARE_UNITS_FLOW_KINDS);
-    const existing = stmtSplitRow.get(id, split.ex_date) as { id: number; units_delta: number | null } | undefined;
-    if (!(held > UNITS_EPS)) {
-      if (existing) throw new Error(`Split ${split.ticker} ${split.ex_date}: account ${id} has a split row but held no shares`);
-      continue;
-    }
-    const added = held * (ratio - 1);
-    if (existing) {
-      if (existing.units_delta == null || Math.abs(existing.units_delta - added) > UNITS_EPS * Math.max(1, held)) {
-        throw new Error(
-          `Split ${split.ticker} ${split.ex_date}: account ${id}'s split row ${existing.id} adds ${existing.units_delta} shares, ` +
-            `the ${split.numerator}:${split.denominator} split of ${held} adds ${added}`
-        );
-      }
-      out.push({ account_id: id, movement_id: existing.id, units_before: held, units_added: added, status: "present" });
-      continue;
-    }
-    const note = `Split ${split.numerator}:${split.denominator} (${split.ticker}): ${held} → ${held * ratio} shares`;
-    const movementId = insertMovement({
-      accountId: id,
-      amount: 0,
-      currency,
-      occurredOn: split.ex_date,
-      note,
-      unitsDelta: added,
-      flowKind: "stock_split",
-    });
-    out.push({
-      account_id: id,
-      movement_id: movementId,
-      units_before: held,
-      units_added: added,
-      status: "written",
-    });
-  }
-  return out;
+function settleHolders(split: EquitySplit): StockSplitLedgerRow[] {
+  return (stmtHolders.all(split.ticker) as { id: number }[]).flatMap(({ id }) => {
+    if (positionOpeningHolding(id) != null) settlePositionOpening(id);
+    return settleStockSplitRows(id).filter((r) => r.ex_date === split.ex_date);
+  });
+}
+
+const stmtSplitHolders = db.prepare(
+  `SELECT DISTINCT a.id FROM accounts a JOIN equity_splits s ON UPPER(s.ticker) = UPPER(TRIM(a.equity_ticker)) ORDER BY a.id`
+);
+
+/**
+ * Settles the split rows of every position whose ticker has a recorded split; returns those that
+ * changed. The movement writers already do it for the position they write: what is left is an
+ * account that took its ticker after its movements.
+ */
+export function settleAllStockSplitRows(): StockSplitLedgerRow[] {
+  return db.transaction(() =>
+    (stmtSplitHolders.all() as { id: number }[]).flatMap(({ id }) => settleStockSplitRows(id).filter((r) => r.status !== "present"))
+  )();
 }
 
 /**
@@ -316,8 +261,7 @@ function rescalePricesBefore(split: EquitySplit): RecordEquitySplitResult["resca
 /**
  * Record a split and bring prices and holders into its frame, all in one transaction. Idempotent:
  * the same split again — the ticker's split within {@link SAME_SPLIT_WINDOW_DAYS} days, which
- * keeps its own ex-date — is `unchanged` (its ledger rows are checked, and written for a holder
- * that has none yet); a different ratio there throws. A split dated after Chile today
+ * keeps its own ex-date — is `unchanged` (its holders' rows are settled again); a different ratio there throws. A split dated after Chile today
  * is refused — the stored prices only turn post-split on the ex-date.
  */
 export function recordEquitySplit(
@@ -350,11 +294,11 @@ export function recordEquitySplit(
               `${input.source} says ${input.numerator}:${input.denominator}`
           );
         }
-        return { status: "unchanged", split: stored, rescaled: { closes: 0, dividends: 0, live_quotes: 0 }, ledger: writeSplitLedgerRows(stored) };
+        return { status: "unchanged", split: stored, rescaled: { closes: 0, dividends: 0, live_quotes: 0 }, ledger: settleHolders(stored) };
       }
       stmtInsertSplit.run(split.ticker, split.ex_date, split.numerator, split.denominator, split.source, new Date().toISOString());
       const rescaled = rescalePricesBefore(split);
-      return { status: "recorded", split, rescaled, ledger: writeSplitLedgerRows(split) };
+      return { status: "recorded", split, rescaled, ledger: settleHolders(split) };
     })
     .immediate();
 }

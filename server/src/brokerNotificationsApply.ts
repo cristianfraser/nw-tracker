@@ -32,6 +32,7 @@ import { reportPositionOpenings } from "./positionOpeningCondition.js";
 import { settlePositionOpeningsAtCash } from "./positionOpeningHoldings.js";
 import { reportCashOpenings } from "./cashOpeningCondition.js";
 import { settleCashOpeningsOfBroker } from "./cashOpeningBalances.js";
+import { reportSplitNoticeDifferences } from "./splitNoticeCondition.js";
 
 /**
  * `broker.notifications`: every money notification a broker sent, planned against the ledger
@@ -202,6 +203,7 @@ export function applyBrokerNotifications(payload: BrokerNotificationsPayload): B
   const handled = NOTIFICATION_HANDLERS[payload.broker](payload);
   const openings = settleBrokerPositionOpenings(payload.broker);
   const cashOpenings = settleBrokerCashOpenings(payload.broker);
+  reportSplitNoticeDifferences();
   const details = {
     ...handled,
     ...(openings != null && openings.length > 0 ? { position_openings: openings } : {}),

@@ -30,10 +30,13 @@
  * states a purchase day is replaced by a purchase document of the same shares on the same day;
  * one without a day is never matched by guess and stays until the person removes it.
  *
- * What is not derived: a split between the opening and the read. A broker's stated shares are in
- * today's shares, so with a split on file after the opening day the read sizes nothing and the row
- * stays as the documents leave it. A split on file added shares to the ones known then, so a
- * person's entry from before it is refused too: its own shares would stay unsplit.
+ * **Shares are counted in the terms of their day.** The entry carries the shares as they were on
+ * its day, and the position's `stock_split` row multiplies them like any other
+ * (`stockSplitRows.ts`). So a broker's read, or a sale after a split, is divided back by the
+ * recorded ratios to size it. The replay here takes the ratios from `equity_splits`, never the
+ * stored split row: that row's size includes the entry, and each would follow the other for ever. A
+ * person's count with no purchase day is refused beside a later split: nothing says which side of it
+ * they counted on.
  */
 import { equityTickerForAccount } from "./accountEquityTicker.js";
 import { equityQuoteCurrency } from "./equityQuote.js";
@@ -45,6 +48,7 @@ import { FLOW_KIND_OPENING_UNITS } from "./movementFlowType.js";
 import { isMovementTransferRow, unitsDeltaForAccountMovement, type MovementUnitsDeltaRow } from "./movementTransfer.js";
 import { deleteMovements, insertMovement } from "./movementWrites.js";
 import { BROKERAGE_SHARE_UNITS_FLOW_KINDS } from "./shareUnitsFlowKinds.js";
+import { recordedSplitsOfAccount, splitFactorBetween, type RecordedSplit } from "./stockSplitRows.js";
 
 /** Shares within this are none: the float noise of a broker's 9-decimal counts summed. */
 const UNITS_EPS = 1e-8;
@@ -151,7 +155,7 @@ function rank(r: LedgerRow): number {
 type Wanted = {
   knownFromDay: string | null;
   evidence: PositionOpeningEvidence[];
-  /** Σ the sales' shortfalls: the shares exactly implied, on the day of the first one. */
+  /** The shares exactly implied by the sales' shortfalls, as they were on the day of the first one. */
   implied: number;
   impliedDay: string | null;
   firstDay: string | null;
@@ -160,24 +164,39 @@ type Wanted = {
   evidenceCashAccountId: number | null;
   currency: string | null;
   rows: LedgerRow[];
+  splits: RecordedSplit[];
 };
 
 /** What the position's own movements prove, with `opening` shares (on `openingDay`) counted as held. */
 function evidenceOf(accountId: number, opening: { units: number; day: string } | null): Wanted {
-  const rows = (stmtRows.all(...BROKERAGE_SHARE_UNITS_FLOW_KINDS, { a: accountId }) as LedgerRow[]).sort(
-    (x, y) => x.occurred_on.localeCompare(y.occurred_on) || rank(x) - rank(y) || x.id - y.id
-  );
+  const splits = recordedSplitsOfAccount(accountId, db);
+  const recorded = new Set(splits.map((s) => s.ex_date));
+  // A recorded split is replayed by its ratio; its row's size already counts the opening entry.
+  const rows = (stmtRows.all(...BROKERAGE_SHARE_UNITS_FLOW_KINDS, { a: accountId }) as LedgerRow[])
+    .filter((r) => r.flow_kind !== "stock_split" || !recorded.has(r.occurred_on))
+    .sort((x, y) => x.occurred_on.localeCompare(y.occurred_on) || rank(x) - rank(y) || x.id - y.id);
   const firstIn = rows.find((r) => r.flow_kind !== "stock_split" && unitsDeltaForAccountMovement(r, accountId) > 0) ?? null;
   const knownFromDay = firstIn?.occurred_on ?? null;
   const evidence: PositionOpeningEvidence[] = [];
   const cash = new Set<number>();
   let running = 0;
+  // In the shares of the day being replayed; `implied` is the same count in the shares of `impliedDay`.
+  let impliedNow = 0;
   let implied = 0;
+  let nextSplit = 0;
   let impliedDay: string | null = null;
   let openingCounted = opening == null;
   const otherLeg = (r: LedgerRow): number | null =>
     isMovementTransferRow(r) ? (r.from_account_id === accountId ? r.to_account_id : r.from_account_id) : null;
   for (const r of rows) {
+    for (let s = splits[nextSplit]; s !== undefined && s.ex_date <= r.occurred_on; s = splits[++nextSplit]) {
+      if (!openingCounted && opening != null && opening.day < s.ex_date) {
+        running += opening.units;
+        openingCounted = true;
+      }
+      running *= s.numerator / s.denominator;
+      impliedNow *= s.numerator / s.denominator;
+    }
     if (!openingCounted && opening != null && opening.day <= r.occurred_on) {
       running += opening.units;
       openingCounted = true;
@@ -193,10 +212,11 @@ function evidenceOf(accountId: number, opening: { units: number; day: string } |
       continue;
     }
     running += unitsDeltaForAccountMovement(r, accountId);
-    if (r.flow_kind !== "stock_sell" || running + implied >= -UNITS_EPS) continue;
-    const shortfall = round9(-(running + implied));
-    implied = round9(implied + shortfall);
+    if (r.flow_kind !== "stock_sell" || running + impliedNow >= -UNITS_EPS) continue;
+    const shortfall = round9(-(running + impliedNow));
+    impliedNow += shortfall;
     impliedDay ??= r.occurred_on;
+    implied = round9(implied + shortfall / splitFactorBetween(splits, impliedDay, r.occurred_on));
     evidence.push({
       movement_id: r.id,
       kind: knownFromDay == null || r.occurred_on < knownFromDay ? "sale_before_first_purchase" : "sale_exceeds_units",
@@ -215,6 +235,7 @@ function evidenceOf(accountId: number, opening: { units: number; day: string } |
     evidenceCashAccountId: firstProof == null ? null : otherLeg(firstProof),
     currency: rows.find((r) => isMovementTransferRow(r))?.currency ?? null,
     rows,
+    splits,
   };
 }
 
@@ -323,11 +344,10 @@ export function settlePositionOpening(accountId: number, cashAccountId: number |
         ? { units: existing.manual_units, day: existing.manual_acquired_on ?? firstDay ?? existing.known_from_day }
         : null;
     const manualLeft = manual?.day != null ? evidenceOf(accountId, { units: manual.units, day: manual.day }) : null;
-    // The broker's stated shares size the opening only with no split after it: they are today's shares.
     const brokerDay = existing?.broker_read_day ?? null;
     const brokerOpening =
       existing?.broker_units != null && brokerDay != null && firstDay != null && firstDay <= brokerDay
-        ? brokerStatedOpening(accountId, bare.rows, existing.broker_units, brokerDay, firstDay)
+        ? brokerStatedOpening(accountId, bare, existing.broker_units, brokerDay, firstDay)
         : null;
 
     if (manual?.day != null && manualLeft != null && manualLeft.implied <= UNITS_EPS) {
@@ -341,7 +361,7 @@ export function settlePositionOpening(accountId: number, cashAccountId: number |
       };
       closedBy = "manual";
       evidence = bare.evidence;
-    } else if (brokerOpening != null && brokerOpening + UNITS_EPS >= bare.implied) {
+    } else if (brokerOpening != null && brokerOpening + UNITS_EPS >= impliedOn(bare, firstDay!)) {
       basis = "broker_read";
       entry = brokerOpening > UNITS_EPS ? { units: brokerOpening, day: firstDay!, amount: 0, currency } : null;
       closedBy = "broker_read";
@@ -396,20 +416,25 @@ export function settlePositionOpening(accountId: number, cashAccountId: number |
   })();
 }
 
+/** The shares the sales prove, as they were on `day` (on or before the first of those sales). */
+function impliedOn(wanted: Wanted, day: string): number {
+  return wanted.impliedDay == null ? 0 : wanted.implied / splitFactorBetween(wanted.splits, day, wanted.impliedDay);
+}
+
 /**
- * The opening shares the broker's read states: its shares on `readDay` less the shares the
- * documents account for through that day. Null when a split on file sits between the opening day
- * and the read (the read is in today's shares), or when the documents hold more than the broker
- * states (a difference the holdings check reports, no opening).
+ * The opening shares the broker's read states, as they were on `openingDay`: its shares on
+ * `readDay` less the shares the documents account for through that day, divided by the splits
+ * between. Null when the documents hold more than the broker states (a difference the holdings
+ * check reports, no opening).
  */
-function brokerStatedOpening(accountId: number, rows: readonly LedgerRow[], brokerUnits: number, readDay: string, openingDay: string): number | null {
+function brokerStatedOpening(accountId: number, { rows, splits }: Wanted, brokerUnits: number, readDay: string, openingDay: string): number | null {
   let known = 0;
   for (const r of rows) {
     if (r.occurred_on > readDay || r.flow_kind === "dividend_payout") continue;
-    if (r.flow_kind === "stock_split" && r.occurred_on >= openingDay) return null;
-    known += unitsDeltaForAccountMovement(r, accountId);
+    // A split takes effect before its day's trades: a trade of that day is already in its shares.
+    known += unitsDeltaForAccountMovement(r, accountId) * splitFactorBetween(splits, r.occurred_on, readDay);
   }
-  const opening = round9(brokerUnits - known);
+  const opening = round9((brokerUnits - known) / splitFactorBetween(splits, openingDay, readDay));
   return opening < -UNITS_EPS ? null : Math.max(0, opening);
 }
 
@@ -461,8 +486,8 @@ export type PositionOpeningByHand = {
 /**
  * A person's entry of the shares held before the documents begin. Refused when the position is
  * not a stock, when a cost comes without its purchase day, when the day is not before the first
- * purchase on file, when a split on file would have multiplied the shares, or when the documents
- * prove more shares than stated.
+ * purchase on file, when it has no day and a split followed (its shares could be of either side), or
+ * when the documents prove more shares than stated. The shares are the ones bought that day.
  */
 export function supplyPositionOpeningByHand(accountId: number, input: PositionOpeningByHand): PositionOpeningHolding {
   return db.transaction((): PositionOpeningHolding => {
@@ -475,14 +500,14 @@ export function supplyPositionOpeningByHand(accountId: number, input: PositionOp
       throw new PositionOpeningInputError(`the purchase day must be on or before ${bare.firstDay}, the first document on file`);
     }
     const day = input.acquired_on ?? bare.firstDay;
-    const split = day == null ? undefined : bare.rows.find((r) => r.flow_kind === "stock_split" && r.occurred_on >= day);
+    const split = input.acquired_on != null || day == null ? undefined : bare.splits.find((s) => s.ex_date > day);
     if (split != null) {
       throw new PositionOpeningInputError(
-        `the split of ${split.occurred_on} on file added shares only to the ones known then: shares held before it cannot be entered by hand`
+        `the stock split on ${split.ex_date}: state the purchase day too, and the shares as they were bought that day`
       );
     }
     if (day != null && evidenceOf(accountId, { units: input.units, day }).implied > UNITS_EPS) {
-      throw new PositionOpeningInputError(`the documents on file prove at least ${bare.implied} shares were held: state at least that many`);
+      throw new PositionOpeningInputError(`the documents on file prove at least ${round9(impliedOn(bare, day))} shares were held: state at least that many`);
     }
     const cash = bare.cashAccountIds.length === 1 ? (bare.cashAccountIds[0] ?? null) : null;
     db.prepare(
