@@ -642,13 +642,23 @@ const backupPassphraseStored = (ctx: Pick<Ctx, "keychain">): boolean => ctx.keyc
  */
 const backupsStep: Step = {
   title: "Backups off this computer",
-  status: (ctx) => (ctx.config.backups?.enabled === true ? "on" : "off"),
+  status: (ctx) => (ctx.config.backups?.enabled !== true ? "off" : backupPassphraseStored(ctx) ? "on" : "on, but PASSPHRASE MISSING"),
   async run(ctx) {
     const t = ctx.terminal;
     t.say("Optional. Every night a sealed copy of the database can go to a label of your first Gmail inbox, and a");
     t.say("sealed copy of the cfraser/ folder to Google Drive. Both are locked with a passphrase kept in the Keychain.");
     t.say("The daily snapshots kept on this computer (server/data/snapshots) are made either way.");
     if (!backupPassphraseStored(ctx)) {
+      // Turned on before: only an answer turns them off. Left on they fail every night, which is said in the app.
+      if (ctx.config.backups?.enabled === true) {
+        t.say('They are on, but their passphrase is not in the Keychain: until it is stored again (README, "Backups")');
+        t.say("no copy can be made, and each night's try fails.");
+        const keep = await yesNo(t, "Keep them on?", true);
+        ctx.config.backups = { enabled: keep };
+        save(ctx);
+        t.say(keep ? "Backups stay on, and wait for the passphrase." : "Backups are off.");
+        return;
+      }
       ctx.config.backups = { enabled: false };
       save(ctx);
       t.say('They are off: no passphrase is stored. README, "Backups", says how to turn them on.');

@@ -642,6 +642,18 @@ describe("npm run setup", () => {
       expect(loadSetupConfig()?.backups).toEqual({ enabled: false });
     });
 
+    it("Backups: turned on and their passphrase gone, it says so and only an answer turns them off", async () => {
+      saveSetupConfig({ ...loadSetupConfig()!, backups: { enabled: true } });
+      const kept = await run(["12", "", ""], { keychain: stored() });
+      expect(kept.text()).toMatch(/Backups off this computer: on, but PASSPHRASE MISSING/);
+      expect(kept.text()).toMatch(/their passphrase is not in the Keychain/);
+      expect(kept.questions.filter((q) => /Keep them on\?/.test(q))).toHaveLength(1);
+      expect(loadSetupConfig()?.backups).toEqual({ enabled: true });
+      const off = await run(["12", "n", ""], { keychain: stored() });
+      expect(off.text()).toMatch(/Backups are off\./);
+      expect(loadSetupConfig()?.backups).toEqual({ enabled: false });
+    });
+
     it("Backups: a file from before the question keeps the copies of an installation whose passphrase is stored, and no file makes them as always", async () => {
       const { backups: _unasked, ...before } = loadSetupConfig()!;
       saveSetupConfig(before);
