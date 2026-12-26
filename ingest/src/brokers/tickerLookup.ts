@@ -13,7 +13,6 @@ import { brokerFundNameLookupSchema, FUND_NAME_LISTINGS_MAX, type BrokerFundName
 import { listingsOfName } from "nw-tracker-contracts/formats/securityName";
 import { z } from "zod";
 import { safeFileLabel } from "../capture.js";
-import { documentReplayOn } from "../documentReplay/replayMode.js";
 import { readThroughFile, type ReadingKind } from "../rawReadings.js";
 
 type Answer = Extract<BrokerFundNameLookup["result"], { status: "answered" }>;
@@ -121,7 +120,7 @@ const lookupKind = (name: string): ReadingKind => ({
 export type LookupFrom = { stored: boolean; read?: ReadJson };
 
 /** Looks one name up. A lookup that fails says so: the server says when it is due again. */
-export async function lookUpFundName(name: string, days: readonly string[], { stored, read = readYahoo }: LookupFrom = { stored: documentReplayOn() }): Promise<BrokerFundNameLookup> {
+export async function lookUpFundName(name: string, days: readonly string[], { stored, read = readYahoo }: LookupFrom = { stored: false }): Promise<BrokerFundNameLookup> {
   const started = new Date().toISOString();
   try {
     const answer = await readThroughFile(lookupKind(name), stored, async (ask): Promise<Answer> => {
@@ -174,7 +173,7 @@ function fundNamesToLookUp(planned: readonly BrokerNotificationPlanRow[]): Map<s
 export async function sendWithLookups(
   send: (lookups: BrokerFundNameLookup[], arrivedBy?: string) => Promise<BrokerNotificationsApplyDetails>,
   lookUp: (name: string, days: readonly string[]) => Promise<BrokerFundNameLookup> = lookUpFundName,
-  stored: boolean = documentReplayOn()
+  stored = false
 ): Promise<{ first: BrokerNotificationsApplyDetails; second: { details: BrokerNotificationsApplyDetails; lookups: BrokerFundNameLookup[] } | null }> {
   const first = await send([]);
   const lookups: BrokerFundNameLookup[] = [];

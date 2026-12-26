@@ -2,7 +2,6 @@
  * Which documents a replay gets, and in how many arrivals: the holes a real history has, and an
  * order no fetcher would choose. Every choice follows a seed, so a run can be made again.
  */
-import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { seededRng } from "../replay/scrubEngine.js";
 import { isPublicDocument, type CapturedDocument } from "./capture.js";
 
@@ -21,7 +20,7 @@ export function selectDocuments(documents: readonly CapturedDocument[], s: Selec
   const monthOf = (d: CapturedDocument) => `${d.kind} ${d.day?.slice(0, 7)}`;
   if (s.gaps) {
     const rng = seededRng(s.gaps.seed);
-    const oldest = `${Number(today.slice(0, 4)) - s.gaps.olderThanYears}${addDaysIso(today, 0).slice(4)}`;
+    const oldest = `${Number(today.slice(0, 4)) - s.gaps.olderThanYears}${today.slice(4)}`;
     const old = documents.filter((d) => d.day !== null && d.day < oldest);
     for (const month of [...new Set(old.map(monthOf))].sort()) if (rng() * GAP_ONE_IN < 1) lost.add(month);
   }

@@ -994,7 +994,8 @@ paths:
 
 - **A raw document a new source keeps is added to `DOCUMENT_RULES`** (`ingest/src/documentReplay/capture.ts`), and what
   its fetch does in a replay to `REPLAY_STEPS`: without them a document replay (`docs/document-replay.md`) builds an
-  installation without it. A path under `cfraser/` honours `CFRASER_CSV_DIR`, in Python too (`cfraser_dir.py`).
+  installation without it. A path under `cfraser/` honours `CFRASER_CSV_DIR`, in Python too (`cfraser_dir.py`);
+  only Lider's reader (`lider_bci_fetch.py`) does not.
 - **An answer read from a site's API is stored before it is parsed, and parsed from what was stored**
   (`ingest/src/rawReadings.ts`): the response's body only, never an address, a header, a cookie or a token. Its folder is
   `<source>-readings`, because the nightly copy leaves `*-captures` and `*-traces` out. A run sends only the reading it

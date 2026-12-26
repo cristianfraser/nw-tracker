@@ -11,7 +11,7 @@ import { AFC_CERTIFICATE } from "./capture.js";
 type AtomKey = keyof typeof ATOMS;
 
 type ReplayStep =
-  /** The product's command as it is. A mail command reads the captured mails (`readMailStream`). */
+  /** The product's command as it is. A mail command reads the captured mails (`stepPreload.ts`). */
   | { how: "run"; args?: readonly string[] }
   /** It only fetches: its documents are staged already, and it answers how many. */
   | { how: "staged" }
@@ -106,6 +106,11 @@ function replayStepOf(script: string): { key: AtomKey | null; step: ReplayStep }
   const key = KEY_BY_SCRIPT.get(script);
   if (key === undefined) throw new Error(`document replay: the step script «${script}» is no atom's`);
   return { key, step: REPLAY_STEPS[key] };
+}
+
+/** The ingest's scripts as a replay runs them: every TypeScript command loads `stepPreload.ts` first. */
+export function replayScripts(scripts: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(Object.entries(scripts).map(([name, body]) => [name, body.replace(/^tsx /, "tsx --import ./src/documentReplay/stepPreload.ts ")]));
 }
 
 /**

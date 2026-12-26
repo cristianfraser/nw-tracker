@@ -7,7 +7,8 @@
 import crypto from "node:crypto";
 import type Database from "better-sqlite3";
 import { triageFamilyOf } from "nw-tracker-contracts/requests/conditionFindings";
-import { countAllTables } from "./demoData/demoMarketArtifact.js";
+import { SEEDED_ASSET_GROUP_SLUGS } from "./assetGroupSeed.js";
+import { countAllTables, DEMO_MARKET_TABLES } from "./demoData/demoMarketArtifact.js";
 
 /**
  * Tables that follow the runs, the clock or the public sources and not the documents: a second run
@@ -17,8 +18,7 @@ const NOT_FROM_DOCUMENTS: ReadonlySet<string> = new Set([
   "app_messages", "import_batches", "ingest_documents", "ingest_runs", "jobs", "schema_migrations", "mark_input_changes", "scheduled_job_last_runs", "source_switches",
   "usage_endpoint_hourly", "usage_visits", "dashboard_clocks", "identity_check_streaks", "runtime_error_signatures", "latest_movement_order_snapshots", "latest_movement_order_snapshot_rows",
   "live_market_quotes", "market_symbols", "market_yahoo_zones", "fx_daily_yahoo_rejected", "rate_row_sources", "watchlist_composite_positions", "watchlist_composite_position_holdings",
-  "equity_daily", "equity_dividends", "equity_splits", "fx_daily", "fx_daily_bcentral", "fx_daily_bid_ask", "eur_daily", "fx_rates", "uf_daily", "utm_daily",
-  "ipc_daily", "ipc_division_monthly", "ipc_official_monthly", "pension_fund_unit_official", "fund_unit_daily", "holidays", "holiday_calendars", "market_sessions",
+  ...DEMO_MARKET_TABLES, "equity_splits", "fx_daily_bid_ask", "holidays", "holiday_calendars", "market_sessions",
 ]);
 
 export type DocumentReplaySummary = {
@@ -37,14 +37,19 @@ export type DocumentReplaySummary = {
   tables: Record<string, number>;
 };
 
-/** What an account is, without the ticker or fund it holds: those say what the person owns. */
-const ACCOUNT_KIND_SQL = `
-  SELECT a.id AS id, g.slug AS slug, (a.equity_ticker IS NOT NULL OR a.fund_series_key IS NOT NULL) AS holds_security
-    FROM accounts a JOIN asset_groups g ON g.id = a.asset_group_id`;
-
-function accountKind(slug: string, holdsSecurity: boolean): string {
-  const parts = slug.split("__");
-  return (holdsSecurity && parts.length > 1 ? parts.slice(0, -1) : parts).join("__");
+/**
+ * What an account is: the nearest group every database has. A group below it is named after the
+ * account (its name, ticker or last digits), and a brokerage's leaf says what the person owns.
+ */
+function accountKinds(db: Database.Database): Map<number, string> {
+  const groups = new Map((db.prepare("SELECT id, slug, parent_id FROM asset_groups").all() as { id: number; slug: string; parent_id: number | null }[]).map((g) => [g.id, g]));
+  const kindOf = (groupId: number): string => {
+    for (let g = groups.get(groupId); g !== undefined; g = g.parent_id === null ? undefined : groups.get(g.parent_id)) {
+      if (SEEDED_ASSET_GROUP_SLUGS.has(g.slug) && !/^brokerage_.*__/.test(g.slug)) return g.slug;
+    }
+    return "(other)";
+  };
+  return new Map((db.prepare("SELECT id, asset_group_id FROM accounts").all() as { id: number; asset_group_id: number }[]).map((a) => [a.id, kindOf(a.asset_group_id)]));
 }
 
 /** A condition's family, and for the two families the ingest names its own checks in, the check: never the subject. */
@@ -70,7 +75,7 @@ function documentTables(db: Database.Database): string[] {
 }
 
 export function documentReplaySummary(db: Database.Database): DocumentReplaySummary {
-  const kinds = new Map((db.prepare(ACCOUNT_KIND_SQL).all() as { id: number; slug: string; holds_security: number }[]).map((a) => [a.id, accountKind(a.slug, a.holds_security === 1)]));
+  const kinds = accountKinds(db);
   const legs = db
     .prepare(
       `SELECT account_id AS id FROM movements WHERE account_id IS NOT NULL
