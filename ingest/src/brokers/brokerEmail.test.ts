@@ -12,8 +12,8 @@ import {
 } from "./brokerEmail.js";
 
 /**
- * Every subject here is a real message from the account (2026-03 … 2026-08), including the
- * 2026-08-05 SPY dividend and its reinvestment — the pair that prompted this whole connector.
+ * Every subject keeps the wording of the brokers' templates (2026-03 … 2026-08), including a dividend and
+ * its reinvestment, the pair that prompted this whole connector. The SPY and VT figures are invented.
  */
 const FINTUAL = "hola@fintual.com";
 const RACIONAL = "racional@racional.cl";
@@ -27,30 +27,30 @@ describe("brokerEmail", () => {
     expect(brokerFromSender("racionalteam@racional.cl")).toBeNull();
   });
 
-  it("parses the 2026-08-05 SPY dividend and its reinvestment", () => {
+  it("parses a SPY dividend and its reinvestment", () => {
     const dividend = classifyBrokerEmail({
       sender: FINTUAL,
-      subject: "Recibiste un dividendo de SPY por 1,67 dólares",
-      date: "2026-08-05T06:07:41Z",
+      subject: "Recibiste un dividendo de SPY por 2,38 dólares",
+      date: "2026-08-05T06:00:00Z",
     });
     expect(dividend).toMatchObject({
       broker: "fintual",
       kind: "dividend",
       is_transaction: true,
       ticker: "SPY",
-      amount: 1.67,
+      amount: 2.38,
       currency: "usd",
     });
 
     const buy = classifyBrokerEmail({
       sender: FINTUAL,
       subject:
-        "Invertiste US $1,67 dólares en 0,009938466 acciones de State Street SPDR S&P 500 ETF Trust",
-      date: "2026-08-05T13:33:15Z",
+        "Invertiste US $2,38 dólares en 0,004531176 acciones de State Street SPDR S&P 500 ETF Trust",
+      date: "2026-08-05T13:30:00Z",
     });
-    expect(buy).toMatchObject({ kind: "buy", is_transaction: true, amount: 1.67, currency: "usd" });
+    expect(buy).toMatchObject({ kind: "buy", is_transaction: true, amount: 2.38, currency: "usd" });
     // 9 decimals must survive as a string, never a float round-trip.
-    expect(buy.units).toBe("0.009938466");
+    expect(buy.units).toBe("0.004531176");
   });
 
   it("parses a Fintual sale («Vendiste US $X dólares de N acciones de <fund>»)", () => {
@@ -167,8 +167,8 @@ describe("brokerEmail", () => {
     // "Invertiremos" is the instruction; "Invertiste" is the fill. Counting both would double.
     const order = classifyBrokerEmail({
       sender: FINTUAL,
-      subject: "Invertiremos US $1,67 de tus dólares en State Street SPDR S&P 500 ETF Trust",
-      date: "2026-08-05T06:07:43Z",
+      subject: "Invertiremos US $2,38 de tus dólares en State Street SPDR S&P 500 ETF Trust",
+      date: "2026-08-05T06:00:02Z",
     });
     expect(order.kind).toBe("order_placed");
     expect(order.is_transaction).toBe(false);
@@ -421,8 +421,8 @@ describe("brokerEmail", () => {
   it("names the fund a buy bought, HTML entities decoded", () => {
     const buy = classifyBrokerEmail({
       sender: FINTUAL,
-      subject: "Invertiste US $1,67 dólares en 0,009938466 acciones de State Street SPDR S&amp;P 500 ETF Trust",
-      date: "2026-08-05T13:33:15Z",
+      subject: "Invertiste US $2,38 dólares en 0,004531176 acciones de State Street SPDR S&amp;P 500 ETF Trust",
+      date: "2026-08-05T13:30:00Z",
     });
     expect(buy.fund_name).toBe("State Street SPDR S&P 500 ETF Trust");
   });
@@ -433,7 +433,7 @@ describe("brokerEmail", () => {
       { message_id: "<a>", sender: RACIONAL, subject: "Tu depósito de CLP $1.000.000 está listo para invertir", date: "2026-09-01T12:00:00.000Z" },
       { message_id: "<n>", sender: RACIONAL, subject: "Así se movió tu plata en junio", date: "2026-07-01T12:00:00.000Z" },
       { message_id: "<u>", sender: RACIONAL, subject: "Una plantilla que nadie lee", date: "2026-07-02T12:00:00.000Z" },
-      { message_id: "<f>", sender: FINTUAL, subject: "Recibiste un dividendo de SPY por 1,67 dólares", date: "2026-08-05T06:07:41Z" },
+      { message_id: "<f>", sender: FINTUAL, subject: "Recibiste un dividendo de SPY por 2,38 dólares", date: "2026-08-05T06:00:00Z" },
     ]);
     expect(scan.unrecognised.map((e) => e.message_id)).toEqual(["<u>"]);
     const racional = brokerNotificationsFromScan(scan, "racional");
@@ -444,8 +444,8 @@ describe("brokerEmail", () => {
     expect(brokerNotificationsFromScan(scan, "fintual")[0]).toMatchObject({
       kind: "dividend",
       ticker: "SPY",
-      amount: 1.67,
-      occurred_at: "2026-08-05T06:07:41.000Z",
+      amount: 2.38,
+      occurred_at: "2026-08-05T06:00:00.000Z",
     });
   });
 

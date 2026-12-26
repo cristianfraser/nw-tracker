@@ -176,7 +176,7 @@ const fmtAmount = (minor: number, currency: string) =>
  */
 function orderDay(movements: Event[], requests: Event[], inflowOnly: (id: number) => boolean): Event[] {
   // Without times, a day's arrivals come first: the ledger records a purchase and the wire that
-  // funded it on the same day in either id order (the 2024-12-10 SPY buy precedes its wire), and a
+  // funded it on the same day in either id order (a purchase can be booked before its wire), and a
   // day can only spend what it holds. Which money an outflow spends is still FIFO.
   const idOf = (e: Event) => (e as { id: number }).id;
   const byId = [...movements].sort((a, b) => {

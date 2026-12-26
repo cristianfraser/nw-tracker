@@ -6,11 +6,11 @@
  *
  *  - **Alpaca monthly statement** («Cartola mensual de Acciones», ~the 10th of the next month).
  *    Its Income section prints each dividend as two lines —
- *      `07/31/2026 Dividends SPY Cash DIV @ 1.371796, Pos QTY: 1.100440935, Rec Date: 2026-06-18 $1.96`
- *      `07/31/2026 Div. Adj(NRA Withheld) SPY DIV tax withholding on $1.96 at 15% for tax country CHL; w8w9: w8 -$0.29`
+ *      `07/31/2026 Dividends VTAAA Cash DIV @ 1.250000, Pos QTY: 2.240000000, Rec Date: 2026-06-18 $2.80`
+ *      `07/31/2026 Div. Adj(NRA Withheld) VTAAA DIV tax withholding on $2.80 at 15% for tax country CHL; w8w9: w8 -$0.42`
  *    — the gross, the per-share rate, the position, the record date, the withholding, its rate
  *    and the payee's tax country. A dividend with no NRA line was credited in full (an Irish
- *    plc such as LIN). Sweep interest prints as `06/30/2026 Cash Interest** - June 2026 Sweep $0.02`.
+ *    plc). Sweep interest prints as `06/30/2026 Cash Interest** - June 2026 Sweep $0.02`.
  *  - **Certificado de transacciones y eventos de capital** (requested by hand in the app).
  *    Its «Dividendos recibidos» table prints bruto / impuestos / neto per dividend, with the
  *    date split across lines by the layout (`2025-01-` … `31`).

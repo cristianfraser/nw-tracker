@@ -16,22 +16,22 @@ import { cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 import { brokerPlanRow } from "./brokerAdapter.js";
 
-/** The real 2026-08-05 SPY pair — the movements this whole connector was built to capture. */
+/** A dividend and its reinvestment, the pair this whole connector was built to capture; the figures are invented. */
 const DIVIDEND = brokerNotification({
   kind: "dividend",
-  subject: "Recibiste un dividendo de SPY por 1,67 dólares",
-  occurred_at: "2026-08-05T06:07:41Z",
+  subject: "Recibiste un dividendo de SPY por 2,38 dólares",
+  occurred_at: "2026-08-05T06:00:00Z",
   ticker: "SPY",
-  amount: 1.67,
+  amount: 2.38,
   currency: "usd",
 });
 const REINVEST = brokerNotification({
   kind: "buy",
-  subject: "Invertiste US $1,67 dólares en 0,009938466 acciones de State Street SPDR S&P 500 ETF Trust",
-  occurred_at: "2026-08-05T13:33:15Z",
+  subject: "Invertiste US $2,38 dólares en 0,004531176 acciones de State Street SPDR S&P 500 ETF Trust",
+  occurred_at: "2026-08-05T13:30:00Z",
   fund_name: "State Street SPDR S&P 500 ETF Trust",
-  amount: 1.67,
-  units: "0.009938466",
+  amount: 2.38,
+  units: "0.004531176",
   currency: "usd",
 });
 
@@ -149,7 +149,7 @@ describe("fintualEmailImport", () => {
     expect(dividend.flow_kind).toBe("dividend_payout");
     expect(dividend.units_delta).toBeNull();
     expect(buy.flow_kind).toBe("stock_buy");
-    expect(buy.units_delta).toBe("0.009938466");
+    expect(buy.units_delta).toBe("0.004531176");
     expect(buy.occurred_on).toBe("2026-08-05");
   });
 
@@ -161,10 +161,10 @@ describe("fintualEmailImport", () => {
     const dividend = DIVIDEND;
     const otherBuy = brokerNotification({
       kind: "buy",
-      subject: "Invertiste US $1,67 dólares en 0,002 acciones de Invesco PHLX Semiconductor ETF",
+      subject: "Invertiste US $2,38 dólares en 0,002 acciones de Invesco PHLX Semiconductor ETF",
       occurred_at: "2026-08-05T14:00:00Z",
       fund_name: "Invesco PHLX Semiconductor ETF",
-      amount: 1.67,
+      amount: 2.38,
       units: "0.002",
       currency: "usd",
     });
@@ -350,7 +350,7 @@ describe("fintualEmailImport", () => {
     const [from, to] = [accounts[0]!.id, accounts[1]!.id];
     db.prepare(
       `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
-       VALUES (?, ?, 167, 'usd', '2026-07-31', 'vitest-cert-dated')`
+       VALUES (?, ?, 238, 'usd', '2026-07-31', 'vitest-cert-dated')`
     ).run(from, to);
     created.push((db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id);
 
@@ -360,7 +360,7 @@ describe("fintualEmailImport", () => {
       from_account_id: from,
       to_account_id: to,
       account_id: null,
-      amount: 1.67,
+      amount: 2.38,
       currency: "usd",
       counter_amount: null,
       counter_currency: null,

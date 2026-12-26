@@ -87,21 +87,21 @@ describe("movementDividendDetails", () => {
   });
 
   it("tolerates per-column cent rounding but not a different dividend", () => {
-    const id = seedDividend(1.7);
-    // Fintual's certificado prints 1,99 / 0,29 / 1,70 with each column rounded on its own.
+    const id = seedDividend(2.7);
+    // Fintual's certificado prints 2,99 / 0,29 / 2,70 with each column rounded on its own.
     expect(
-      upsertMovementDividendDetail({ movement_id: id, gross_amount: 1.99, withholding_amount: 0.3, currency: "usd", source: "fintual_certificado" })
+      upsertMovementDividendDetail({ movement_id: id, gross_amount: 2.99, withholding_amount: 0.3, currency: "usd", source: "fintual_certificado" })
         .outcome
     ).toBe("inserted");
     // Same net, different gross and tax: another document describing the same movement
     // differently is a disagreement, not an enrichment.
     expect(() =>
-      upsertMovementDividendDetail({ movement_id: id, gross_amount: 2.1, withholding_amount: 0.4, currency: "usd", source: "fintual_cartola" })
+      upsertMovementDividendDetail({ movement_id: id, gross_amount: 3.1, withholding_amount: 0.4, currency: "usd", source: "fintual_cartola" })
     ).toThrow(/two documents disagree/);
     // A different net is caught earlier, against the movement itself.
     expect(() =>
-      upsertMovementDividendDetail({ movement_id: id, gross_amount: 2.04, withholding_amount: 0.3, currency: "usd", source: "fintual_cartola" })
-    ).toThrow(/credited 1\.70 usd/);
+      upsertMovementDividendDetail({ movement_id: id, gross_amount: 3.04, withholding_amount: 0.3, currency: "usd", source: "fintual_cartola" })
+    ).toThrow(/credited 2\.70 usd/);
   });
 
   it("only accepts dividend_payout transfers in the document's currency", () => {
@@ -119,11 +119,11 @@ describe("movementDividendDetails", () => {
   });
 
   it("lets a richer document replace a poorer one, and a poorer one only fill what is missing", () => {
-    const id = seedDividend(1.67);
+    const id = seedDividend(2.38);
     const cert = upsertMovementDividendDetail({
       movement_id: id,
-      gross_amount: 1.96,
-      withholding_amount: 0.29,
+      gross_amount: 2.8,
+      withholding_amount: 0.42,
       currency: "usd",
       pay_date: "2026-07-31",
       source: "fintual_certificado",
@@ -135,14 +135,14 @@ describe("movementDividendDetails", () => {
     // record date, so it takes the row over.
     const cartola = upsertMovementDividendDetail({
       movement_id: id,
-      gross_amount: 1.96,
-      withholding_amount: 0.29,
+      gross_amount: 2.8,
+      withholding_amount: 0.42,
       currency: "usd",
       withholding_rate_pct: 15,
       withholding_jurisdiction: "US",
       tax_residency_country: "CHL",
-      per_share_amount: 1.371796,
-      position_qty: 1.100440935,
+      per_share_amount: 1.25,
+      position_qty: 2.24,
       record_date: "2026-06-18",
       pay_date: "2026-07-31",
       source: "fintual_cartola",
@@ -152,15 +152,15 @@ describe("movementDividendDetails", () => {
     expect(getMovementDividendDetail(id)).toMatchObject({
       source: "fintual_cartola",
       withholding_rate_pct: 15,
-      per_share_amount: 1.371796,
+      per_share_amount: 1.25,
       record_date: "2026-06-18",
     });
 
     // Re-importing the certificado afterwards changes nothing: the cartola's fields stand.
     const certAgain = upsertMovementDividendDetail({
       movement_id: id,
-      gross_amount: 1.96,
-      withholding_amount: 0.29,
+      gross_amount: 2.8,
+      withholding_amount: 0.42,
       currency: "usd",
       pay_date: "2026-07-31",
       source: "fintual_certificado",
@@ -173,14 +173,14 @@ describe("movementDividendDetails", () => {
     // certificado) is provenance only — no rewrite, so the nightly re-read cannot churn.
     const otherFile = upsertMovementDividendDetail({
       movement_id: id,
-      gross_amount: 1.96,
-      withholding_amount: 0.29,
+      gross_amount: 2.8,
+      withholding_amount: 0.42,
       currency: "usd",
       withholding_rate_pct: 15,
       withholding_jurisdiction: "US",
       tax_residency_country: "CHL",
-      per_share_amount: 1.371796,
-      position_qty: 1.100440935,
+      per_share_amount: 1.25,
+      position_qty: 2.24,
       record_date: "2026-06-18",
       pay_date: "2026-07-31",
       source: "fintual_cartola",
@@ -192,8 +192,8 @@ describe("movementDividendDetails", () => {
     // A poorer document that knows something the richer one left null may fill it.
     const manualFill = upsertMovementDividendDetail({
       movement_id: id,
-      gross_amount: 1.96,
-      withholding_amount: 0.29,
+      gross_amount: 2.8,
+      withholding_amount: 0.42,
       currency: "usd",
       broker_event_id: "vitest-event-xyz",
       source: "manual",
