@@ -583,11 +583,11 @@ export interface AppMessagesResponse {
 
 /** One condition still open, as «Needs attention» lists it: once, however often it was reported. */
 export interface AppMessageOpenCondition {
-  /** Its newest open notification. */
+  /** Its open notification. */
   message: AppMessageDto;
-  /** How many of its notifications are open (1 = only `message`). */
+  /** How often it was raised while open. */
   open_count: number;
-  /** When its oldest open notification was written (UTC, `YYYY-MM-DD HH:MM:SS`). */
+  /** When it was first raised (UTC, `YYYY-MM-DD HH:MM:SS`). */
   since: string;
   /** The newest triage finding of this episode, or null (docs/condition-triage-plan.md §3.4). */
   finding: ConditionFindingDto | null;
