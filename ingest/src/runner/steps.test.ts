@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ingestRunStepSchema } from "nw-tracker-contracts";
-import { processStepRunner, runStepRecord, shellQuote, stepCommandLine, STEP_TIMEOUT_EXIT_CODE } from "./steps.js";
+import { processStepRunner, readIngestScripts, runStepRecord, shellQuote, stepCommandLine, STEP_TIMEOUT_EXIT_CODE } from "./steps.js";
 import { ATOMS, atomCommand } from "./atoms.js";
 import { DEFAULT_STEP_TIMEOUT_MS, BANK_SESSION_TIMEOUT_MS, INBOX_PIPELINE_TIMEOUT_MS } from "./stepTimeouts.js";
 
@@ -210,8 +210,29 @@ describe("a step's keyed notices", () => {
 describe("a step's failure class from its exit status", () => {
   it("states Lider BCI's wait for a person as a latched login and its login stall as a timeout", () => {
     const command = atomCommand(ATOMS.liderSession, "hourly");
-    expect(command.exitClasses).toEqual({ 3: { class: "needs_owner", kind: "login_challenge" }, 4: { class: "transient", kind: "timeout" }, 5: { class: "transient", kind: "challenge_token" } });
+    expect(command.exitClasses).toEqual({ 3: { class: "needs_owner", kind: "login_challenge" }, 4: { class: "transient", kind: "timeout" }, 5: { class: "transient", kind: "challenge_token" }, 127: { class: "needs_owner", kind: "not_installed" } });
     expect(command.latchedExitCode).toBe(3);
+  });
+
+  it("says which command installs Lider BCI's reader when its Python environment was never built", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-steps-exit-"));
+    const logFd = fs.openSync(path.join(dir, "run.log"), "a");
+    try {
+      // The committed script, in a folder with no environment: the shell's own 127.
+      const command = atomCommand(ATOMS.liderSession, "hourly");
+      const script = readIngestScripts(path.join(import.meta.dirname, "..", ".."))[command.script]!;
+      const x = processStepRunner({ cwd: dir, logFd, scripts: { [command.script]: script } });
+      await x.step("fetch Lider BCI (hourly)", command);
+      expect(x.steps[0]).toMatchObject({
+        ok: false,
+        failure_class: { class: "needs_owner", kind: "not_installed" },
+        problems: [expect.stringContaining("npm run build:lider-reader -w nw-tracker-ingest")],
+      });
+      expect(ingestRunStepSchema.safeParse(x.steps[0]).success).toBe(true);
+    } finally {
+      fs.closeSync(logFd);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("records the exit status's class on the failed step", async () => {

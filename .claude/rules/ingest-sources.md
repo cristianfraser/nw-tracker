@@ -345,8 +345,9 @@ paths:
     signs in by itself, even when the page holds a token.
   - Its browser profile keeps the sign-in and never the HTTP cache: after the site publishes a new build, a cached page
     stays blank.
-  - Setup: Python 3.13 venv `ingest/python/.scrapling-venv`, `pip install "scrapling[fetchers]"`, then
-    `patchright install chromium`.
+  - Its Python environment (`ingest/src/lider/readerEnv.ts`) is built by the wizard when Lider is answered yes and by
+    `npm start` when it is missing, never by the fetch: a scheduled run must not download a browser. The home server
+    runs neither, so there it is built by hand.
 - **Server tests never import `ingest/`.** They use canonical payloads (`server/src/test/cardListingPayloads.ts`); a bank's
   decoding is tested in `ingest/`.
 

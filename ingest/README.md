@@ -257,7 +257,8 @@ builds `python/.venv/` (gitignored). Every caller runs `python/.venv/bin/python`
 `PYTHONPATH` and no vendored folder. uv is needed only to install: the server deploy runs
 `uv sync --frozen` when the pyproject or lockfile changes (a missing uv is logged, not a failed deploy).
 To change a dependency, edit the pin in `pyproject.toml`, run `uv lock`, commit both files. The Scrapling
-venv (`python/.scrapling-venv`) stays separate.
+venv of Lider BCI's reader (`python/.scrapling-venv`) stays separate: `npm run setup` and `npm start` build it
+where that source is on, and `npm run build:lider-reader -w nw-tracker-ingest` builds it alone.
 
 The card statement parser takes a statement's issuer from its card group (the filed path's card)
 or, for an upload, from `CC_PARSE_ISSUER` (the account's issuer), never from the PDF's text.

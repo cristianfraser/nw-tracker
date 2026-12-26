@@ -39,8 +39,9 @@ export type StartFacts = {
     pdftotext: boolean;
     /** `ingest/python/.venv/bin/python`. */
     pythonEnv: boolean;
-    /** `ingest/python/.scrapling-venv/bin/python`, the Lider BCI reader's. */
-    scraplingEnv: boolean;
+    /** The Lider BCI reader's own Python environment (`liderReaderReady`). */
+    liderReader: boolean;
+    uv: boolean;
     chrome: boolean;
   };
   /** Lider BCI's site waits for a person: nobody signed in here yet, or the session ended. */
@@ -71,6 +72,8 @@ export type StartPlan =
   | {
       ok: true;
       buildClient: boolean;
+      /** Lider BCI is on and its reader is not installed: this start installs it first. */
+      buildLiderReader: boolean;
       /** In start order: the service listens before the server's scheduler first asks it for a run. */
       services: ServiceSpec[];
       url: string;
@@ -83,6 +86,8 @@ export type StartPlan =
     };
 
 const major = (version: string): string => version.replace(/^v/, "").split(".")[0] ?? "";
+
+const liderReaderMissing = (facts: StartFacts, setup: SetupConfig): boolean => setup.sources.lider?.enabled === true && !facts.has.liderReader;
 
 /** Every reason this machine cannot start, each with the command that fixes it; empty when it can. */
 function problemsOf(facts: StartFacts, setup: SetupConfig): string[] {
@@ -116,11 +121,8 @@ function problemsOf(facts: StartFacts, setup: SetupConfig): string[] {
   if (chromeFor.length > 0 && !facts.has.chrome) {
     problems.push(`Google Chrome is not installed, and these sources sign in through it: ${chromeFor.join(", ")}. Fix: brew install --cask google-chrome (or switch them off: npm run setup)`);
   }
-  if (on("lider") && !facts.has.scraplingEnv) {
-    problems.push(
-      "The Lider BCI reader's Python environment is not built. Fix: (cd ingest/python && uv venv --python 3.13 .scrapling-venv && " +
-        'uv pip install --python .scrapling-venv/bin/python "scrapling[fetchers]" && .scrapling-venv/bin/patchright install chromium) (or switch Lider off: npm run setup)'
-    );
+  if (liderReaderMissing(facts, setup) && !facts.has.uv) {
+    problems.push("uv is not installed, and it installs the reader of Lider BCI's site. Fix: brew install uv (or switch Lider off: npm run setup)");
   }
   return problems;
 }
@@ -194,6 +196,7 @@ export function planStart(facts: StartFacts): StartPlan {
   return {
     ok: true,
     buildClient: facts.clientBuild !== "current",
+    buildLiderReader: liderReaderMissing(facts, setup),
     services,
     url,
     healthUrl: `${url}/api/health`,
@@ -221,6 +224,7 @@ export function startCheckLines(facts: StartFacts): string[] {
       `Database: server/data/nw-tracker.db (${facts.databaseExists ? "on file" : "none yet: it would be created and the first import made"})`,
       `Ports: server ${port(serverPort(facts.env), facts.portFree.server)}, ingest service ${port(ingestPort(facts.env), facts.portFree.ingest)}`,
       `App build: ${facts.clientBuild === "current" ? "up to date" : `${facts.clientBuild}, it would be built first`}`,
+      ...(liderReaderMissing(facts, facts.setup) ? ["Reader of Lider BCI's site: not installed, it would be installed first"] : []),
       ""
     );
   }

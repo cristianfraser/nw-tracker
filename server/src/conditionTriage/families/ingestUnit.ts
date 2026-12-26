@@ -113,6 +113,10 @@ export const NEEDS_OWNER_FIX: Readonly<Record<NeedsOwnerKind, { label: string; w
     label: "Answer the site's sign-in confirmation",
     why: "The site asks for a confirmation the scheduled run cannot give (a phone approval or a second factor). Sign in by hand once, then run the unit again from the Activity page.",
   },
+  not_installed: {
+    label: "Install what the step runs",
+    why: "A program the step runs was never installed on this computer. The step's line names the one command that installs it: run it there, in the nw-tracker folder, then run the unit again from the Activity page.",
+  },
 };
 
 const loud = (run: SliceRun): SliceStep[] => run.steps.filter(isLoudFailure);
@@ -162,7 +166,7 @@ export function explainIngestUnit(slice: IngestUnitSlice): RulesFinding | null {
     return ruleDecides({
       verdict: "data_fix",
       confidence: "high",
-      summary: `Step «${owner.label}» of ${unit} failed because the site needs its owner (${owner.failure_class.kind}): no later run passes it on its own.`,
+      summary: `Step «${owner.label}» of ${unit} failed because it needs its owner (${owner.failure_class.kind}): no later run passes it on its own.`,
       evidence: [runEvidence(latest, failed)],
       options: [{ id: "a", label: fix.label, why: fix.why, actions: [], code_pointers: [], pattern: null, proof: null }],
     });

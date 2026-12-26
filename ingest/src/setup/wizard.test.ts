@@ -85,16 +85,21 @@ function fakeFintual(opts: { failures?: string[] } = {}) {
 
 async function run(
   answers: readonly string[],
-  opts: { keychain?: Pick<ReturnType<typeof fakeKeychain>, "items">; checks?: ReturnType<typeof fakeChecks>; fintual?: ReturnType<typeof fakeFintual>; platform?: NodeJS.Platform } = {}
+  opts: { keychain?: Pick<ReturnType<typeof fakeKeychain>, "items">; checks?: ReturnType<typeof fakeChecks>; fintual?: ReturnType<typeof fakeFintual>; platform?: NodeJS.Platform; readerFails?: string } = {}
 ) {
   const t = scripted(answers);
   // A copy of the Keychain handed in (an earlier run's result holds one), so each run records its own writes.
   const k = fakeKeychain(opts.keychain ? Object.fromEntries(opts.keychain.items) : {});
   const c = opts.checks ?? fakeChecks();
   const f = opts.fintual ?? fakeFintual();
-  const outcome = await runSetupWizard({ terminal: t.terminal, keychain: k.keychain, checks: c.checks, fintualSignIn: f.signIn, platform: opts.platform ?? "darwin" });
+  let readerInstalls = 0;
+  const installLiderReader = (): void => {
+    readerInstalls++;
+    if (opts.readerFails !== undefined) throw new Error(opts.readerFails);
+  };
+  const outcome = await runSetupWizard({ terminal: t.terminal, keychain: k.keychain, checks: c.checks, fintualSignIn: f.signIn, installLiderReader, platform: opts.platform ?? "darwin" });
   expect(t.left(), "every scripted answer was asked for").toBe(0);
-  return { outcome, ...t, ...k, ...c, signIns: f.signIns };
+  return { outcome, ...t, ...k, ...c, signIns: f.signIns, readerInstalls };
 }
 
 /** Why the runner leaves the lender's receipts out, in a sources poll of this installation; none when it reads them. */
@@ -120,7 +125,7 @@ async function runSkips(wanted: RegExp, passphraseStored = false): Promise<strin
 /** The wizard over the real Keychain store on a `security` that matches accounts letter for letter. */
 async function runOnKeychain(answers: readonly string[], security: ReturnType<typeof fakeSecurity>) {
   const t = scripted(answers);
-  await runSetupWizard({ terminal: t.terminal, keychain: keychainStore(security.run), checks: fakeChecks().checks, fintualSignIn: fakeFintual().signIn, platform: "darwin" });
+  await runSetupWizard({ terminal: t.terminal, keychain: keychainStore(security.run), checks: fakeChecks().checks, fintualSignIn: fakeFintual().signIn, installLiderReader: () => undefined, platform: "darwin" });
   expect(t.left(), "every scripted answer was asked for").toBe(0);
   return { ...t, writes: security.calls.filter((call) => call.args[0] === "-i").length, items: [...security.items.keys()] };
 }
@@ -143,7 +148,7 @@ describe("npm run setup", () => {
       askSecret: async () => answers.shift() ?? "",
     };
     const k = fakeKeychain();
-    await expect(runSetupWizard({ terminal: closing, keychain: k.keychain, checks: fakeChecks().checks, fintualSignIn: fakeFintual().signIn, platform: "darwin" })).rejects.toThrow(TerminalClosedError);
+    await expect(runSetupWizard({ terminal: closing, keychain: k.keychain, checks: fakeChecks().checks, fintualSignIn: fakeFintual().signIn, installLiderReader: () => undefined, platform: "darwin" })).rejects.toThrow(TerminalClosedError);
     expect(loadSetupConfig()?.sources).toEqual({ mail: { enabled: true }, santander: { enabled: true } });
     expect(sourceSwitchedOff("santander")).toBeNull();
     expect(sourceSwitchedOff("lider")).toMatch(/not set up yet/);
@@ -340,6 +345,14 @@ describe("npm run setup", () => {
       const command = /fetch:lider-bci -w nw-tracker-ingest -- --hand-check/;
       expect((await run(["4", "n", ""], { keychain: stored() })).text()).not.toMatch(command);
       expect((await run(["4", "y", "lider clave", ""], { keychain: stored() })).text()).toMatch(command);
+    });
+
+    it("switching Lider on installs its reader; one that fails is said, and the source stays on", async () => {
+      expect((await run(["4", "n", ""], { keychain: stored() })).readerInstalls).toBe(0);
+      expect((await run(["4", "y", "lider clave", ""], { keychain: stored() })).readerInstalls).toBe(1);
+      const failed = await run(["4", "y", "lider clave", ""], { keychain: stored(), readerFails: "uv is not installed (brew install uv)" });
+      expect(failed.text()).toMatch(/brew install uv[\s\S]*npm run build:lider-reader -w nw-tracker-ingest/);
+      expect(loadSetupConfig()?.sources.lider).toEqual({ enabled: true });
     });
 
     it("a mortgage with a lender that is read: its portal, and no question about how the cuota is paid", async () => {

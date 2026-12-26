@@ -21,6 +21,7 @@ import { LIDER_HAND_CHECK_COMMAND } from "nw-tracker-contracts";
 import { FINTUAL_SESSION_COMMAND } from "nw-tracker-contracts/fintualSession";
 import { keychainSecretProblem } from "nw-tracker-contracts/formats/keychainSecret";
 import type { KeychainStore } from "../keychain.js";
+import { LIDER_READER_BUILD_COMMAND } from "../lider/readerEnv.js";
 import { CLAVE_UNICA_KEYCHAIN_SERVICE } from "../claveUnica/login.js";
 import { afcLoginMethod, type AfcLoginMethod } from "../config.js";
 import { AUTOMATIC_LENDERS, automaticLender, type AutomaticLenderId } from "../mortgageLenders.js";
@@ -43,7 +44,8 @@ export type SetupChecks = {
  */
 export type FintualSignIn = (email: string) => Promise<void>;
 
-export type SetupDeps = { terminal: Terminal; keychain: KeychainStore; checks: SetupChecks; fintualSignIn: FintualSignIn; platform: NodeJS.Platform };
+/** What the wizard touches outside `cfraser/`. `installLiderReader` installs what reads Lider BCI's site where it is missing, and throws when that fails. */
+export type SetupDeps = { terminal: Terminal; keychain: KeychainStore; checks: SetupChecks; fintualSignIn: FintualSignIn; installLiderReader: () => void; platform: NodeJS.Platform };
 
 /**
  * The files that carry the RUT from the start: the PDF passwords and the sign-ins are derived from
@@ -342,6 +344,8 @@ type LoginSource = {
   about: readonly string[];
   /** What the password is called at that site. */
   password: string;
+  /** What its reader needs on this computer besides Chrome, installed when the site is switched on. */
+  installReader?: (ctx: Ctx) => void;
   /** What the person still does once, said when the site is switched on. */
   firstSignIn?: readonly string[];
   emailQuestion?: string;
@@ -418,7 +422,18 @@ async function runLogin(ctx: Ctx, source: LoginSource): Promise<void> {
   setSwitch(ctx, source.id, true);
   t.say(`${source.name} is on. No test sign-in was made (these sites block a password after a few`);
   t.say("wrong tries): if it was mistyped, the first run says so and stops trying until you run setup again.");
+  source.installReader?.(ctx);
   for (const line of source.firstSignIn ?? []) t.say(line);
+}
+
+/** The answers are saved either way: a failed install is said, and `npm start` tries it again. */
+function installLiderReader(ctx: Ctx): void {
+  try {
+    ctx.installLiderReader();
+  } catch (err) {
+    ctx.terminal.say(`What reads its site was not installed: ${err instanceof Error ? err.message : String(err)}`);
+    ctx.terminal.say(`npm start tries again. If it is running already, run this once: ${LIDER_READER_BUILD_COMMAND}`);
+  }
 }
 
 function loginStep(source: LoginSource): Step {
@@ -689,6 +704,7 @@ const STEPS: readonly Step[] = [
     identifier: "rut",
     about: ["Lider BCI card: its statement comes by mail. Signing in to the card's site adds the purchases", `not billed yet. ${RUT_ABOUT} That site blocks the password after three wrong tries.`, "It also asks to verify you are human, which the tracker passes by itself."],
     password: "Lider BCI card site password (clave)",
+    installReader: installLiderReader,
     firstSignIn: [
       "The tracker signs in there by itself. To pass the site's check yourself instead, set \"solve_bot_check\": false",
       "in cfraser/lider-fetch.json, then sign in at this computer's screen, with npm start running:",

@@ -277,10 +277,11 @@ export type IngestRunStepFailure = (typeof INGEST_RUN_STEP_FAILURES)[number];
  *   field held something else after typing: an auto-formatter merged it).
  * - `needs_owner` — a person must act: `passkey` (the site asks for this device's passkey),
  *   `credentials_rejected` (the stored password was refused), `login_challenge` (the site asks to
- *   confirm the login: a push, a code or a bot check).
+ *   confirm the login: a push, a code or a bot check), `not_installed` (a program the step runs is
+ *   not on this computer; the step's own line names the command that installs it).
  */
 export const INGEST_STEP_TRANSIENT_KINDS = ["timeout", "challenge_token", "min_gap", "form_input"] as const;
-export const INGEST_STEP_NEEDS_OWNER_KINDS = ["passkey", "credentials_rejected", "login_challenge"] as const;
+export const INGEST_STEP_NEEDS_OWNER_KINDS = ["passkey", "credentials_rejected", "login_challenge", "not_installed"] as const;
 
 export const ingestStepFailureClassSchema = z.discriminatedUnion("class", [
   z.object({ class: z.literal("transient"), kind: z.enum(INGEST_STEP_TRANSIENT_KINDS) }).strict(),

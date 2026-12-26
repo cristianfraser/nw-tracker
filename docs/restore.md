@@ -24,13 +24,12 @@ copy so far used 600000, the code's `DB_BACKUP_PBKDF2_ITERATIONS`.
 - macOS, logged in to a GUI session (the bank fetchers need a window server), `pmset` set never
   to sleep if it is the always-on machine.
 - nvm with the Node of `.nvmrc`; never `npm i -g npm@latest`.
-- MacPorts: `poppler`, `qpdf`, `xz`, Python 3.13 (for the Scrapling venv); `uv` on PATH.
+- MacPorts: `poppler`, `qpdf`, `xz`; `uv` on PATH.
 - Clone `main`, then `npm ci` at the root. npm 11 may skip `better-sqlite3`'s install script:
   check `cd server && node -e 'require("better-sqlite3")(":memory:")'`, and if it fails run
   `npx --yes node-gyp rebuild --release` in `server/node_modules/better-sqlite3` (the deploy does the same).
-- `cd ingest/python && uv sync --frozen`; the Lider fetcher's venv per PARSERS.md («Lider BCI
-  web session»: `ingest/python/.scrapling-venv`, `pip install "scrapling[fetchers]"`,
-  `patchright install chromium`).
+- `cd ingest/python && uv sync --frozen`; then
+  `npm run build:lider-reader -w nw-tracker-ingest` for the Lider fetcher's own venv.
 
 ## 2. The secrets
 
