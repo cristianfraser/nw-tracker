@@ -88,6 +88,14 @@ export function AccountHistoryNotice({
           {opening.basis === "implied" ? <p>{t("accountDetail.historyMissing.impliedUnits", { units })}</p> : null}
           {opening.basis === "broker_read" ? <p>{t("accountDetail.historyMissing.brokerUnits", { units })}</p> : null}
           {opening.basis === "manual" ? <p>{t("accountDetail.historyMissing.byHand", { units })}</p> : null}
+          {opening.by_hand?.uncounted_split_day != null ? (
+            <p>
+              {t("accountDetail.historyMissing.byHandUncounted", {
+                units: formatInstrumentUnits(opening.by_hand.units, "shares"),
+                day: opening.by_hand.uncounted_split_day,
+              })}
+            </p>
+          ) : null}
           {opening.basis !== "none" && !opening.cost_known ? <p className="muted">{t("accountDetail.historyMissing.costUnknown")}</p> : null}
           <OpeningHoldingForm accountId={accountId} opening={opening} />
         </>

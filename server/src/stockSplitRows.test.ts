@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, afterEach, describe, expect, it } from "vitest";
-import { accountMarkClpSeriesOnGrid, accountMarkClpSeriesOnGridUncached } from "./accountMarkDailyCache.js";
+import { accountMarkClpSeriesOnGrid, accountMarkClpSeriesOnGridUncached, accountValueSeriesOnGrid } from "./accountMarkDailyCache.js";
 import { hasOpenAppMessage } from "./appMessages.js";
-import { equityShareUnitsThroughYmd } from "./brokerageEquityMtm.js";
+import { computeEquityMtmClp, equityShareUnitsThroughYmd } from "./brokerageEquityMtm.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
 import { equityBrokerHoldings } from "./equityBrokerHoldings.js";
@@ -17,7 +17,8 @@ import {
   setMovementUnits,
   settleStockSplitRows,
 } from "./movementWrites.js";
-import { positionOpeningHolding, recordBrokerStatedUnits, settlePositionOpening, supplyPositionOpeningByHand } from "./positionOpeningHoldings.js";
+import { positionOpeningHolding, recordBrokerStatedUnits, settlePositionOpening, supplyPositionOpeningByHand, uncountedEntrySplitDay } from "./positionOpeningHoldings.js";
+import { reportPositionOpeningsOfTicker } from "./positionOpeningCondition.js";
 import { reportSplitNoticeDifferences, splitNoticeConditionKey } from "./splitNoticeCondition.js";
 import { realizeTaxLots } from "./taxLots.js";
 
@@ -153,6 +154,55 @@ describe("a position's split rows", () => {
     expect(openLots.map((l) => [l.acquiredOn, l.units, l.cost])).toEqual([["2026-02-02", 20, 1000], ["2026-02-10", 20, 1000]]);
   });
 
+  it("are settled by a write on the split's own day or before it, and left alone by a later one", () => {
+    const late = buy("2026-02-20", 2);
+    split(10);
+    restateMovementDay(late, EX);
+    expect(splitRows()).toEqual([]);
+    restateMovementDay(late, "2026-02-11");
+    expect(splitRows()).toEqual([{ day: EX, units: 18 }]);
+    const row = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND flow_kind = 'stock_split'`).pluck().get(stock) as number;
+    deleteMovements([row]);
+    expect(splitRows()).toEqual([{ day: EX, units: 18 }]);
+    restateMovementDay(late, "2026-02-20");
+    expect(splitRows()).toEqual([]);
+    restateMovementDay(late, "2026-02-01");
+    expect(splitRows()).toEqual([{ day: EX, units: 18 }]);
+  });
+
+  it("go back with the caller's transaction", () => {
+    buy("2026-02-10", 2);
+    split(10);
+    expect(() =>
+      db.transaction(() => {
+        buy("2026-02-02", 2);
+        expect(splitRows()).toEqual([{ day: EX, units: 36 }]);
+        throw new Error("the import failed");
+      })()
+    ).toThrow("the import failed");
+    expect(splitRows()).toEqual([{ day: EX, units: 18 }]);
+  });
+
+  it("written by the sweep alone move the cached past days in every unit", () => {
+    const bars: [string, number][] = [["2026-02-10", 1000], ["2026-02-11", 1000], [EX, 1000], ["2026-02-13", 1100]];
+    for (const [d, c] of bars) db.prepare(`INSERT INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, ?, ?, 'clp')`).run(TICKER, d, c);
+    buy("2026-02-10", 2);
+    db.prepare(`INSERT INTO equity_splits (ticker, ex_date, numerator, denominator, source, recorded_at) VALUES (?, ?, 10, 1, 'yahoo', '2026-02-12T12:00:00Z')`).run(TICKER, EX);
+    const ref = { account_id: stock, bucket_slug: leafSlug };
+    const grid = ["2026-02-11", EX, "2026-02-13"];
+    const past = () => grid.map((d) => computeEquityMtmClp(stock, d));
+    const usd = () => accountValueSeriesOnGrid(ref, grid, "usd");
+    expect(accountMarkClpSeriesOnGrid(ref, grid)).toEqual([20_000, 2000, 2200]);
+    expect(past()).toEqual([20_000, 2000, 2200]);
+    const before = usd();
+    expect(settleAllStockSplitRows().filter((r) => r.account_id === stock)).toMatchObject([{ status: "written" }]);
+    expect(accountMarkClpSeriesOnGrid(ref, grid)).toEqual([20_000, 20_000, 22_000]);
+    expect(past()).toEqual([20_000, 20_000, 22_000]);
+    const after = usd();
+    expect(after[0]).toBe(before[0]);
+    for (const i of [1, 2]) expect(after[i]! / before[i]!).toBeCloseTo(10, 9);
+  });
+
   it("move the cached past days when a late purchase resizes them", () => {
     const bars: [string, number][] = [["2026-02-02", 1000], ["2026-02-10", 1000], ["2026-02-11", 1000], [EX, 100], ["2026-02-13", 110]];
     for (const [d, c] of bars) db.prepare(`INSERT INTO equity_daily (ticker, trade_date, close, currency) VALUES (?, ?, ?, 'clp')`).run(TICKER, d, c);
@@ -220,6 +270,79 @@ describe("shares held before the first document, beside a split", () => {
     expect(supplyPositionOpeningByHand(stock, { units: 3, acquired_on: "2026-02-01", cost: null, cost_currency: null })).toMatchObject({ basis: "manual", units: 3 });
     expect(splitRows()).toEqual([{ day: EX, units: 45 }]);
     expect(held()).toBe(0);
+  });
+});
+
+describe("a person's count with no purchase day, beside a split", () => {
+  const supply = (units: number, statedOn: string, acquired_on: string | null = null) =>
+    supplyPositionOpeningByHand(stock, { units, acquired_on, cost: null, cost_currency: null }, statedOn);
+
+  it("is multiplied by a split that came after it was typed", () => {
+    buy("2026-02-04", 2);
+    supply(3, "2026-02-08");
+    split(10);
+    expect(positionOpeningHolding(stock)).toMatchObject({ basis: "manual", units: 3 });
+    expect(held()).toBe(50);
+  });
+
+  it("does not count while a split had happened by then: neither side of it is guessed, and the purchase day settles it", () => {
+    buy("2026-02-04", 2);
+    supply(3, "2026-02-20");
+    expect(held()).toBe(5);
+    split(10);
+    const row = positionOpeningHolding(stock)!;
+    expect(row).toMatchObject({ basis: "none", units: 0, closed_at: null, manual_units: 3 });
+    expect(uncountedEntrySplitDay(row)).toBe(EX);
+    expect(held()).toBe(20);
+    expect(() => supply(3, "2026-02-21")).toThrow(/purchase day/);
+    supply(3, "2026-02-21", "2026-02-01");
+    expect(held()).toBe(50);
+  });
+
+  it("stops counting when an older document moves its day before the split", () => {
+    buy("2026-02-16", 2);
+    split(10);
+    supply(3, "2026-02-20");
+    expect(held()).toBe(5);
+    buy("2026-02-04", 1);
+    expect(settlePositionOpening(stock)).toMatchObject({ basis: "none", closed_at: null });
+    expect(held()).toBe(12);
+  });
+
+  it("is in the broker's condition while it does not count", () => {
+    db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', 'vitestbroker|clp')`).run(cashA);
+    const body = () => db.prepare(`SELECT body FROM app_messages WHERE condition_key = 'position-opening:vitestbroker' AND resolved_at IS NULL`).pluck().get() as string | undefined;
+    try {
+      buy("2026-02-04", 2);
+      buy("2026-02-05", 1, cashB);
+      supply(3, "2026-02-20");
+      split(10);
+      reportPositionOpeningsOfTicker(TICKER);
+      expect(body()).toMatch(/3 shares entered by hand have no purchase day.*2026-02-12/);
+      supply(3, "2026-02-21", "2026-02-01");
+      reportPositionOpeningsOfTicker(TICKER);
+      expect(body()).toBeUndefined();
+    } finally {
+      db.prepare(`DELETE FROM app_messages WHERE condition_key = 'position-opening:vitestbroker'`).run();
+      db.prepare(`DELETE FROM account_roles WHERE account_id = ?`).run(cashA);
+    }
+  });
+
+  it("is refused before a split row with no recorded split, which would not multiply it", () => {
+    buy("2026-02-04", 2);
+    insertMovement({ accountId: stock, amount: 0, currency: "clp", occurredOn: "2026-02-06", unitsDelta: 2, flowKind: "stock_split" });
+    expect(() => supply(3, "2026-02-20", "2026-02-01")).toThrow(/no recorded split/);
+  });
+});
+
+describe("shares implied across a large split", () => {
+  it("cover the sales that prove them within the lots' tolerance", () => {
+    sell("2026-02-02", 1);
+    split(50);
+    sell("2026-02-20", 7.000000024);
+    settlePositionOpening(stock, cashA);
+    expect(held()).toBeCloseTo(0, 9);
+    expect(realizeTaxLots(loadEquityTaxLotEvents(stock).events, "fifo").openLots).toEqual([]);
   });
 });
 

@@ -14,3 +14,8 @@ CREATE TABLE equity_split_notices (
   PRIMARY KEY (account_id, cash_account_id, ex_date)
 );
 CREATE INDEX equity_split_notices_cash ON equity_split_notices (cash_account_id);
+
+-- The day a person typed their count of a position's earlier shares (positionOpeningHoldings.ts). A
+-- count with no purchase day is in the shares of the day it was typed, so a split between the two
+-- leaves it ambiguous. NULL for an entry from before this column.
+ALTER TABLE position_opening_holdings ADD COLUMN manual_stated_on TEXT CHECK (manual_stated_on IS NULL OR manual_stated_on GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]');

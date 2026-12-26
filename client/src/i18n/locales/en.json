@@ -2283,6 +2283,7 @@
       "impliedUnits": "The sales on file prove at least {{units}} shares were held before. They are counted, with no cost.",
       "brokerUnits": "The broker's read states {{units}} shares held before the first document. Their purchase day and cost are not on file.",
       "byHand": "Entered by hand: {{units}} shares held before the first document.",
+      "byHandUncounted": "You entered {{units}} shares with no purchase day. The stock split of {{day}} leaves open whether that count is from before or after it, so it is not counted: enter the purchase day, and the shares as bought that day.",
       "costUnknown": "Their cost is unknown: the tax pages refuse a result on a sale of these shares until the purchase day and cost are entered.",
       "formTitle": "Shares held before {{day}}",
       "formTitleNoDay": "Shares held before the first document",

@@ -8,6 +8,7 @@ import { invalidateMarketDataAggregations } from "./cacheRegistry.js";
 import { chileWallClockAt } from "./chileDate.js";
 import type { YahooSplit } from "./equityYahooEod.js";
 import { recordEquitySplit } from "./equitySplits.js";
+import { reportPositionOpeningsOfTicker } from "./positionOpeningCondition.js";
 
 /** Records every split in `splits` due by now; true when anything was written. Throws on a ratio that disagrees with a recorded one. */
 export function recordYahooSplits(ticker: string, splits: readonly YahooSplit[], now: Date = new Date()): boolean {
@@ -24,6 +25,9 @@ export function recordYahooSplits(ticker: string, splits: readonly YahooSplit[],
       );
     }
   }
-  if (wrote) invalidateMarketDataAggregations("historical");
+  if (wrote) {
+    reportPositionOpeningsOfTicker(ticker);
+    invalidateMarketDataAggregations("historical");
+  }
   return wrote;
 }

@@ -6705,6 +6705,10 @@
         "en": "Entered by hand: {{units}} shares held before the first document.",
         "es": "Ingresado a mano: {{units}} acciones anteriores al primer documento."
       },
+      "byHandUncounted": {
+        "en": "You entered {{units}} shares with no purchase day. The stock split of {{day}} leaves open whether that count is from before or after it, so it is not counted: enter the purchase day, and the shares as bought that day.",
+        "es": "Ingresaste {{units}} acciones sin fecha de compra. Con la división de acciones del {{day}} no se sabe si esa cantidad es de antes o de después, así que no se cuenta: ingresa la fecha de compra y las acciones compradas ese día."
+      },
       "costUnknown": {
         "en": "Their cost is unknown: the tax pages refuse a result on a sale of these shares until the purchase day and cost are entered.",
         "es": "Su costo es desconocido: las páginas de impuestos rechazan el resultado de una venta de estas acciones hasta que ingreses la fecha de compra y el costo."

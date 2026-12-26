@@ -9,6 +9,7 @@
  * still shows the old frame.
  */
 import { db } from "../src/db.js";
+import { reportPositionOpeningsOfTicker } from "../src/positionOpeningCondition.js";
 import { recordEquitySplit, type RecordEquitySplitResult } from "../src/equitySplits.js";
 
 function arg(name: string): string | undefined {
@@ -36,6 +37,7 @@ function main(): void {
         denominator: Number(ratio[2]),
         source: "manual",
       });
+      reportPositionOpeningsOfTicker(ticker);
       if (!apply) throw new Rollback();
     })();
   } catch (e) {

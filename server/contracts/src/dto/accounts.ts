@@ -217,8 +217,11 @@ export interface PositionOpeningHoldingDto {
   currency: string;
   /** True when those shares carry a purchase day and cost (a hand entry with both): only then do the tax pages have a basis for them. */
   cost_known: boolean;
-  /** The person's entry, as typed; null when there is none. */
-  by_hand: { units: number; acquired_on: string | null; cost: Money | null } | null;
+  /**
+   * The person's entry, as typed; null when there is none. `uncounted_split_day`: the split that keeps an entry with
+   * no purchase day from counting (its shares could be of either side); null when it counts.
+   */
+  by_hand: { units: number; acquired_on: string | null; cost: Money | null; uncounted_split_day: string | null } | null;
 }
 
 /** The money a broker cash account held before its first document, as far as anything states it. */
