@@ -61,13 +61,13 @@ export const NATIONAL_COD_TXS = {
   INSURANCE: "002",
   STAMP_TAX: "203",
   /** SERVICIO USO INTERNACIONAL and its IVA — the bank's charge for using the card abroad, both
-   * positive: on the 24/09/2026 close TotalCargos 16.060 = 9.882 (071) + 1.878 (701) + two stamp
-   * taxes 79 + 4.221, and DeudaTotalFact = compras + cargos aut + cargos exact. */
+   * positive: on the 24/09/2026 close TotalCargos 15.617 = 9.450 (071) + 1.796 (701) + two stamp
+   * taxes 70 + 4.301, and DeudaTotalFact = compras + cargos aut + cargos exact. */
   INTERNATIONAL_USE_FEE: "071",
   INTERNATIONAL_USE_FEE_VAT: "701",
   /** NOTA DE CREDITO — a refund/reversal the bank nets NEGATIVE into DeudaTotalFact (its amount
    * rides in TotalCargos with a trailing '-'; verified on the 25/08/2026 close: compras + cargos aut
-   * − 2.140 nota = facturado exact). */
+   * − 1.980 nota = facturado exact). */
   CREDIT_NOTE: "510",
   /** PREPAGO EN CUOTAS — the bank pays a cuota plan's whole principal off at once (the feed's
    * `plan_prepayment`), POSITIVE: on the 24/11/2026 close it billed 8x.xxx beside a 510 nota of
@@ -109,7 +109,7 @@ const INTERNATIONAL_KIND_BY_CODE: Record<string, CardStatementLine["kind"]> = {
  * Read a zero-padded fixed-point amount.
  *
  * Two conventions coexist and confusing them is a silent factor-of-100 error: national amounts are
- * integer pesos (`"0000023270"` = 23.270) while international amounts carry two implied decimals and
+ * integer pesos (`"0000024580"` = 24.580) while international amounts carry two implied decimals and
  * an optional TRAILING sign (`"00000001414+"` = 14.14, `"00000026053-"` = −260.53).
  */
 export function parseSantanderFixed(raw: string, decimals: 0 | 2): number {

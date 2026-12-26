@@ -268,7 +268,7 @@ describe("applyFintualWalletList", () => {
 
     it("knows a rounded fill from another count of shares", () => {
       expect(roundedFillOf(0.1234, 0.123449876)).toBe(0.123449876);
-      expect(roundedFillOf(1.0124, 1.012350001)).toBe(1.012350001);
+      expect(roundedFillOf(1.0318, 1.031750001)).toBe(1.031750001);
       expect(roundedFillOf(0.1234, 0.12345)).toBeNull();
       expect(roundedFillOf(0.12341, 0.123412)).toBeNull();
       expect(roundedFillOf(0.1234, 0.1234)).toBeNull();

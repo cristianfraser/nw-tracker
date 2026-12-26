@@ -188,7 +188,7 @@ describe("listing line planner", () => {
     );
     expect(outcomes(cut)).toEqual(["restate:41:reworded"]);
 
-    const settled = planListingLines(input([row("2026-11-30", "CHANA 7142", 18_000)], [fileLine(42, "2026-11-30", "CHANA", 18_000)]));
+    const settled = planListingLines(input([row("2026-11-30", "CHANA 7318", 18_000)], [fileLine(42, "2026-11-30", "CHANA", 18_000)]));
     expect(outcomes(settled)).toEqual(["restate:42:reworded"]);
     // Another shop of the amount on the same day is another purchase (an unproved currency keeps the line).
     const otherShop = planListingLines(
@@ -274,7 +274,7 @@ describe("listing line planner", () => {
 
   it("skips a row a statement line or a plan on file already is, and a planted charge's later listing", () => {
     const r1 = row("2026-11-10", "FARMACIA VITEST", 9_990);
-    const r2 = row("2026-11-12", "MUNICIPALIDAD VITEST", 29_990);
+    const r2 = row("2026-11-12", "MUNICIPALIDAD VITEST", 26_500);
     const r3 = row("2026-11-12", "EXPRESS VITEST, SANTIAGO", 12_340);
     const plan = planListingLines(
       input(
@@ -283,7 +283,7 @@ describe("listing line planner", () => {
           fileLine(71, "2026-11-10", "FARMACIA VITEST", 9_990, { source: "statement", in_window: false, dedupe_key: r1.key }),
           fileLine(72, "2026-11-10", "EXPRESS VITEST, SANTIAGO", 12_340, { role: "planted_charge" }),
         ],
-        { plans: [linePlan(901, "MUNICIPALIDAD VITEST", 29_990, "2026-11-12")] }
+        { plans: [linePlan(901, "MUNICIPALIDAD VITEST", 26_500, "2026-11-12")] }
       )
     );
     expect(outcomes(plan)).toEqual(["skip:statement_line", "skip:plan_on_file", "skip:planted_charge"]);

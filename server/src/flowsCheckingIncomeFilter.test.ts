@@ -95,12 +95,12 @@ describe("checkingCreditMatchesMonthBucketLedgerCapitalReturn", () => {
 
     const credit = {
       occurred_on: "2024-03-13",
-      amount_clp: 10_100_000,
-      ...rowTextOfFixtureNote("import:cartola|2024-03|CENTRO EXP|Depósito con Vales Vista|on:2024-03-13|amt:10100000|idx:13"),
+      amount_clp: 9_700_000,
+      ...rowTextOfFixtureNote("import:cartola|2024-03|CENTRO EXP|Depósito con Vales Vista|on:2024-03-13|amt:9700000|idx:13"),
     };
     const ledgerRetiro = {
       occurred_on: "2024-03-31",
-      amount_clp: 10_100_000,
+      amount_clp: 9_700_000,
       account_id: 80,
       category_slug: "cuenta_ahorro_vivienda",
       group_slug: "cash_eqs",

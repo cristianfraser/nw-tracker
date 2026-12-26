@@ -15,7 +15,7 @@
  *    appends the acquirer's 4-digit terminal code, occasionally after extra words:
  *
  *        CHANA                      30/08  US$xxx,xx   (feed, pending)
- *        CHANA 7142                 30/08  US$xxx,xx   (feed, settled)
+ *        CHANA 7318                 30/08  US$xxx,xx   (feed, settled)
  *
  *    The pending name must be the settled name's core (everything before ` NNNN`) or a
  *    whole-word prefix of it; only the spaced ` NNNN` form is recognised. The feed keeps the date

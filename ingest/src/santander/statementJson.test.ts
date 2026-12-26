@@ -21,7 +21,7 @@ function nationalRow(overrides: Partial<SantanderNationalRow> = {}): SantanderNa
     Pan: "250905#420050000",
     NombreComercio: "VITEST SHOP",
     FechaTxs: "2026-07-01",
-    MontoTxs: "0000023270",
+    MontoTxs: "0000024580",
     NumeroCuotas: "00",
     TotalCuotas: "00",
     MontoCuota: "0000000000",
@@ -53,8 +53,8 @@ function internationalRow(overrides: Partial<SantanderInternationalRow> = {}): S
 
 describe("parseSantanderFixed", () => {
   it("reads national amounts as integer pesos", () => {
-    expect(parseSantanderFixed("0000023270", 0)).toBe(23270);
-    expect(parseSantanderFixed("000012720000", 0)).toBe(12720000);
+    expect(parseSantanderFixed("0000024580", 0)).toBe(24580);
+    expect(parseSantanderFixed("000011500000", 0)).toBe(11500000);
   });
 
   it("reads international amounts with two implied decimals", () => {
@@ -85,7 +85,7 @@ describe("dates and PAN", () => {
 describe("national rows", () => {
   it("uses MontoTxs as the amount for a plain purchase", () => {
     const line = nationalRowToLine(nationalRow());
-    expect(line).toMatchObject({ kind: "purchase", amount: 23270, installment: null, card_last4: "0000", transaction_date: "2026-07-01" });
+    expect(line).toMatchObject({ kind: "purchase", amount: 24580, installment: null, card_last4: "0000", transaction_date: "2026-07-01" });
   });
 
   /**
@@ -112,11 +112,11 @@ describe("national rows", () => {
   it("signs each code: the payment and a nota de crédito negative, the bank's charges positive", () => {
     const pay = nationalRowToLine(nationalRow({ CodTxs: "067", NombreComercio: "MONTO CANCELADO", MontoTxs: "0002163626" }));
     expect([pay.kind, pay.amount]).toEqual(["payment", -2163626]);
-    const nota = nationalRowToLine(nationalRow({ CodTxs: "510", NombreComercio: "NOTA DE CREDITO", MontoTxs: "0000002140" }));
-    expect([nota.kind, nota.amount]).toEqual(["credit_note", -2140]);
+    const nota = nationalRowToLine(nationalRow({ CodTxs: "510", NombreComercio: "NOTA DE CREDITO", MontoTxs: "0000001980" }));
+    expect([nota.kind, nota.amount]).toEqual(["credit_note", -1980]);
     for (const code of ["002", "203", "071", "701", "204"]) {
-      const charge = nationalRowToLine(nationalRow({ CodTxs: code, MontoTxs: "0000009882" }));
-      expect([charge.kind, charge.amount]).toEqual(["charge", 9882]);
+      const charge = nationalRowToLine(nationalRow({ CodTxs: code, MontoTxs: "0000009450" }));
+      expect([charge.kind, charge.amount]).toEqual(["charge", 9450]);
     }
   });
 
@@ -196,17 +196,17 @@ describe("nationalHeader", () => {
       FechaFactActual: "2026-07-23",
       FechaFactAnt: "0001-01-01",
       FechaVenc: "2026-08-10",
-      SaldoAnterior: "00000002368",
-      TotalPagos: "00000002368",
+      SaldoAnterior: "00000002541",
+      TotalPagos: "00000002541",
       DeudaTotalFact: "00000966655",
       PagoMinimo: "000000000000",
-      CupoPesos: "000012720000",
-      CupoDisponible: "00012720000",
+      CupoPesos: "000011500000",
+      CupoDisponible: "00011500000",
     });
     expect(header.close).toBe("2026-07-23");
     expect(header.pay_by).toBe("2026-08-10");
     expect(header.deuda_total).toBe(966655);
-    expect(header.total_pagos).toBe(2368);
+    expect(header.total_pagos).toBe(2541);
   });
 });
 

@@ -118,7 +118,7 @@ const findNearbyTransfers = db.prepare(
  * Resolve the instrument for a reinvestment by pairing it with its dividend.
  *
  * A DRIP is one dividend and one purchase of the SAME amount on the same day — that pairing is
- * what the existing ledger rows encode (`buy=10791` in their notes), and it identifies the
+ * what the existing ledger rows encode (`buy=<id>` in their notes), and it identifies the
  * holding without needing to recognise the fund's marketing name.
  */
 export function pairedDividendTicker(

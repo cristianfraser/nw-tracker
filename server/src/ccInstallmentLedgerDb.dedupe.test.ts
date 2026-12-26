@@ -42,7 +42,7 @@ describe("dedupeInstallmentPurchaseLedgerRows", () => {
       {
         id: 13,
         purchase_date: "2025-02-07",
-        total_amount: 54_990,
+        total_amount: 52_490,
         cuotas_totales: 6,
         merchant: "MP     *MERCADO LIBRE",
         twin_index: 0,
@@ -51,7 +51,7 @@ describe("dedupeInstallmentPurchaseLedgerRows", () => {
       {
         id: 59,
         purchase_date: "2025-02-07",
-        total_amount: 54_990,
+        total_amount: 52_490,
         cuotas_totales: 6,
         merchant: "MP    *MERCADO LIBRE",
         twin_index: 0,

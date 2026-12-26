@@ -168,7 +168,7 @@ export function racionalPrintedAmount(listed: string): string {
 
 /**
  * The amount a row shows on screen, in {@link racionalPrintedAmount}'s print. Since 2026-12-22 the
- * page puts the direction before the currency («+USD 65,63») while the answer stays unsigned, so
+ * page puts the direction before the currency («+USD 48,20») while the answer stays unsigned, so
  * the sign is dropped here only: the answer's amount is the list key, and one with a sign is refused.
  */
 export function racionalRenderedAmount(shown: string): string {
@@ -206,7 +206,7 @@ function listedNumber(text: string, currency: string, what: string): number {
   return parseChileanNumber(m[1]!);
 }
 
-/** «2,13968786» → "2.13968786" (no float round-trip for 8-decimal share counts). */
+/** «3,25074196» → "3.25074196" (no float round-trip for 8-decimal share counts). */
 function decimalString(text: string, what: string): string {
   const t = text.trim();
   if (!isChileanNumber(t)) throw new Error(`racional: ${what} "${text}" is not a number`);

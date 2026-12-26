@@ -384,7 +384,7 @@ function firstDate(body: string, pattern: string, mailedOn: string): string | nu
   return m ? parseMailDate(m[1]!, mailedOn) : null;
 }
 
-/** «Grindr LLC - XTRA (3 months) - $16.500/3 months starting 25 January 2021» (one line per plan). */
+/** «Example LLC - XTRA (3 months) - $15.900/3 months starting 25 January 2021» (one line per plan). */
 const RENEWALS_LINE = new RegExp(String.raw`^(.+?) - (.+?) - (\$[\d.,]+)\s*/\s*([\w ]+?) starting ` + DATE_TEXT + "$");
 
 export function decodeAppleSubscriptionNotice(html: string, subject: string, mailedOn: string): Notice[] {

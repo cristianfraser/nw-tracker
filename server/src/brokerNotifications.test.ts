@@ -22,7 +22,7 @@ describe("brokerNotificationIsBookable", () => {
         brokerNotification({ kind: "deposit", subject: "d", occurred_at: "2097-01-02T12:00:00Z", amount: 1000, currency: "clp" })
       )
     ).toBe(true);
-    expect(brokerNotificationIsBookable(racionalDividend("2097-01-02T12:00:00Z", 2.75))).toBe(false);
+    expect(brokerNotificationIsBookable(racionalDividend("2097-01-02T12:00:00Z", 2.94))).toBe(false);
     // A buy needs the share count as well as the money.
     expect(
       brokerNotificationIsBookable(

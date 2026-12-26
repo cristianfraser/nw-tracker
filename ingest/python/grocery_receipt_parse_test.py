@@ -71,24 +71,24 @@ Fecha: 28/08/2026  Hora: 12:41:47
 Junta, ahorra y canjea cuando
 quieras tus Pesos Mi Club
 7800000000005 MOZZARELLA 226G  $  3.990
-7800000000006 PASSATA  $  2.390
-SUBTOTAL  14.320
-TOTAL AFECTO $  12.034
+7800000000006 PASSATA  $  1.890
+SUBTOTAL  13.820
+TOTAL AFECTO $  11.613
 TOTAL EXENTO $  0
-TOTAL IVA(19.0%)$  2.286
-TOTAL $  14.320
-TARJETA LIDER BCI  14.320
+TOTAL IVA(19.0%)$  2.207
+TOTAL $  13.820
+TARJETA LIDER BCI  13.820
 VUELTO  0
 TOTAL NUMERO DE ARTIC VEND = 4
 COMPROBANTE VENTA LIDER BCI
 TARJETA LIDERBCI: *********0000
 COD.AUT.: 000000  NO. TRX: 000
-MONTO: $ 14.320
+MONTO: $ 13.820
 ** MI CLUB **
 Nombre Ficticio
 RUT CLIENTE MI CLUB: *****0000
-ACUMULACION MI CLUB T.LIDERBCI $ 858
-TOTAL ACUMULADO $ 31348 *
+ACUMULACION MI CLUB T.LIDERBCI $ 829
+TOTAL ACUMULADO $ 27415 *
 """
 
 
@@ -149,11 +149,11 @@ class LiderPaperOcrTest(unittest.TestCase):
         self.assertEqual(p.sucursal, "CALLE FICTICIA #123")
         self.assertEqual(p.purchased_at, "2026-08-28 12:41:47")
         self.assertEqual([(i.description, i.total_clp) for i in p.items],
-                         [("QUESO FICTICIO 100G", 3390), ("QUESO REGG 201", 4550), ("MOZZARELLA 226G", 3990), ("PASSATA", 2390)])
-        self.assertEqual(p.payments, [{"method": "tarjeta_lider_bci", "amount_clp": 14320}])
-        self.assertEqual(p.total_printed_clp, 14320)
+                         [("QUESO FICTICIO 100G", 3390), ("QUESO REGG 201", 4550), ("MOZZARELLA 226G", 3990), ("PASSATA", 1890)])
+        self.assertEqual(p.payments, [{"method": "tarjeta_lider_bci", "amount_clp": 13820}])
+        self.assertEqual(p.total_printed_clp, 13820)
         self.assertEqual(p.articles_declared, 4)
-        self.assertEqual(p.mi_club_points, 858)
+        self.assertEqual(p.mi_club_points, 829)
         self.assertEqual(p.ignored_lines, ["Junta, ahorra y canjea cuando", "quieras tus Pesos Mi Club"])
 
 
@@ -323,13 +323,13 @@ class AssembleLinesTest(unittest.TestCase):
         # Two item rows (Vision origin bottom-left: the higher y is the upper row), a price
         # column, and one tall low-confidence `cscs` block where the `$` sits, spanning both.
         ocr = {"width": 900, "height": 2600, "blocks": [
-            _block("7801970026099 SALCHICHA250", 0.03, 0.634, 0.55, 0.0132),
-            _block("7803403004094 PAN BCO SB", 0.03, 0.6184, 0.50, 0.0129),
+            _block("7800000000021 SALCHICHA200", 0.03, 0.634, 0.55, 0.0132),
+            _block("7800000000022 PAN FICT SB", 0.03, 0.6184, 0.50, 0.0129),
             _block("cscs", 0.704, 0.6184, 0.033, 0.0287, conf=0.3),
-            _block("3.850", 0.867, 0.6327, 0.108, 0.0158),
-            _block("3.490", 0.867, 0.6184, 0.108, 0.0172),
+            _block("3.790", 0.867, 0.6327, 0.108, 0.0158),
+            _block("3.560", 0.867, 0.6184, 0.108, 0.0172),
         ]}
-        self.assertEqual(assemble_lines(ocr), "7801970026099 SALCHICHA250  3.850\n7803403004094 PAN BCO SB  3.490\n")
+        self.assertEqual(assemble_lines(ocr), "7800000000021 SALCHICHA200  3.790\n7800000000022 PAN FICT SB  3.560\n")
 
     def test_low_confidence_block_with_digits_is_kept(self) -> None:
         ocr = {"width": 900, "height": 2600, "blocks": [

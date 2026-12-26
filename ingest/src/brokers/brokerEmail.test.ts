@@ -179,21 +179,20 @@ describe("brokerEmail", () => {
       sender: RACIONAL,
       subject: "Invertiste en Silver Trust ETF iShares (SLV)",
       snippet:
-        "Tu orden de compra de Silver Trust ETF iShares (SLV) Acciones compradas 41.69303435 " +
-        "Precio promedio US$54.41 Monto comprado US$1245.37 Comisión transacción US$0 Horario Mercado",
+        "Tu orden de compra de Silver Trust ETF iShares (SLV) Acciones compradas 25.86438214 " +
+        "Precio promedio US$48.15 Monto comprado US$1245.37 Comisión transacción US$0 Horario Mercado",
       date: "2026-07-01T16:47:32Z",
     });
-    // Matches ledger movement 11110 exactly.
     expect(buy).toMatchObject({
       broker: "racional",
       kind: "buy",
       is_transaction: true,
       ticker: "SLV",
       amount: 1245.37,
-      price: 54.41,
+      price: 48.15,
       currency: "usd",
     });
-    expect(buy.units).toBe("41.69303435");
+    expect(buy.units).toBe("25.86438214");
   });
 
   it("reads a sale from the shared trade template (the sold column's values)", () => {
@@ -244,14 +243,14 @@ describe("brokerEmail", () => {
   it("captures the wallet funding the app's movement list never shows", () => {
     const funded = classifyBrokerEmail({
       sender: RACIONAL,
-      subject: "Agregaste USD $5.848,04 a tu Billetera",
+      subject: "Agregaste USD $5.432,10 a tu Billetera",
       date: "2026-07-01T16:43:33Z",
     });
     // This is the CLP→USD conversion — ledger movement 11106's USD leg.
     expect(funded).toMatchObject({
       kind: "wallet_funded",
       is_transaction: true,
-      amount: 5848.04,
+      amount: 5432.10,
       currency: "usd",
     });
   });
@@ -285,16 +284,16 @@ describe("brokerEmail", () => {
     expect(
       classifyBrokerEmail({
         sender: RACIONAL,
-        subject: "Recibiste USD $2,75 en dividendos de SOXX",
+        subject: "Recibiste USD $2,94 en dividendos de SOXX",
         date: "2026-09-18T11:57:16Z",
       })
     ).toMatchObject({
       kind: "dividend",
       ticker: "SOXX",
-      // The subject figure is the GROSS dividend (Racional credited 2,34 after the 15% US
+      // The subject figure is the GROSS dividend (Racional credited 2,50 after the 15% US
       // withholding), so it is recorded but never bookable: the event stays a nudge.
       amount: null,
-      gross_amount: 2.75,
+      gross_amount: 2.94,
       currency: "usd",
       is_transaction: true,
       is_complete: false,

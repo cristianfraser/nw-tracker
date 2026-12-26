@@ -208,7 +208,7 @@ describe("fintualEmailImport", () => {
   /**
    * The retiro's cuota count rides the promotion: the goal's value is cuotas × px, so a
    * promoted transfer without `units_delta` would leave the goal's value unchanged forever.
-   * Snippet text is the real 2026-08-07 mail.
+   * The count and the amount are invented, in the shape the mail states them.
    */
   it("promotes the checking credit with the cuota count from the e-mail body", () => {
     let checkingId: number;
@@ -859,11 +859,11 @@ describe("fintualEmailImport", () => {
     if (db.prepare(`SELECT 1 FROM accounts WHERE equity_ticker = 'SOXQ'`).get()) return;
     const buy = brokerNotification({
       kind: "buy",
-      subject: "Invertiste US $814,71 dólares en 9,685542446 acciones de Invesco PHLX Semiconductor ETF",
+      subject: "Invertiste US $640,25 dólares en 7,904320988 acciones de Invesco PHLX Semiconductor ETF",
       occurred_at: "2097-10-07T14:27:31Z",
       fund_name: "Invesco PHLX Semiconductor ETF",
-      amount: 814.71,
-      units: "9.685542446",
+      amount: 640.25,
+      units: "7.904320988",
       currency: "usd",
     });
     // A broker's new stock is filed under Brokerage › Acciones, wherever its other stocks sit.
@@ -874,7 +874,7 @@ describe("fintualEmailImport", () => {
       from_account_id: accounts.usd,
       to_account_id: null,
       create_account: { ticker: "SOXQ", bucket_slug: "brokerage_acciones" },
-      units_delta: "9.685542446",
+      units_delta: "7.904320988",
       requires_manual: null,
     });
   });

@@ -406,19 +406,19 @@ describe("weighed items price through the product config", () => {
     const productId = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     db.prepare(
       `INSERT INTO grocery_receipts (receipt_key, source, source_key, receipt_number, store_chain, branch, purchased_at, total_clp, payments_json)
-       VALUES ('lider|8|2037-03-01', 'vitest', '<vitest-kg@x>', '8', 'lider', 'VITEST', '2037-03-01 12:00:00', 347, '[]')`
+       VALUES ('lider|8|2037-03-01', 'vitest', '<vitest-kg@x>', '8', 'lider', 'VITEST', '2037-03-01 12:00:00', 362, '[]')`
     ).run();
     const receiptId = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
-    // 0.116 kg at $2.991/kg → paid $347.
+    // 0.116 kg at $3.121/kg → paid $362.
     db.prepare(
       `INSERT INTO grocery_receipt_items (receipt_id, position, barcode, description, qty, qty_unit, unit_price_clp, total_clp, product_id, product_source)
-       VALUES (?, 0, '2038280000005', 'PAN HAM KG', '0.116', 'kg', 2991, 347, ?, 'manual')`
+       VALUES (?, 0, '2038280000005', 'PAN HAM KG', '0.116', 'kg', 3121, 362, ?, 'manual')`
     ).run(receiptId, productId);
     try {
       // Unconfigured ('un'): only the paid price exists — no per-kg rate anywhere.
       let rows = groceryProductHistory(productId).rows;
-      expect(rows[0]!.unit_price_clp).toBe(347);
-      expect(rows[0]!.effective_unit_price_clp).toBe(347);
+      expect(rows[0]!.unit_price_clp).toBe(362);
+      expect(rows[0]!.effective_unit_price_clp).toBe(362);
       expect(rows[0]!.normalized_unit_price_clp).toBeNull();
 
       // Configured as kg: the per-kg rate appears in the normalized layer, from the weight.
@@ -427,8 +427,8 @@ describe("weighed items price through the product config", () => {
       // Every weighed purchase is its own package size — per-package modes are meaningless.
       expect(history.heterogeneous_packages).toBe(true);
       rows = history.rows;
-      expect(rows[0]!.effective_unit_price_clp).toBe(347);
-      expect(rows[0]!.normalized_unit_price_clp).toBe(2991);
+      expect(rows[0]!.effective_unit_price_clp).toBe(362);
+      expect(rows[0]!.normalized_unit_price_clp).toBe(3121);
 
       updateGroceryProductBaseUnit(productId, "g");
       rows = groceryProductHistory(productId).rows;

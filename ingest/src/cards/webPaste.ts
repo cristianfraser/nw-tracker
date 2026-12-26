@@ -16,7 +16,7 @@ export type WebPasteAmount = { amount: number; currency: "clp" | "usd" }; // con
 
 /**
  * A pasted amount token → signed amount + currency. A `USD` / `US$` token marks a dollar charge
- * read with Chilean decimals (`99,28` → 99.28); otherwise pesos with `.` as thousands separator
+ * read with Chilean decimals (`95,40` → 95.40); otherwise pesos with `.` as thousands separator
  * (`1.990` → 1990). Null for an empty, zero or unreadable token.
  */
 export function parseWebPasteAmountToken(raw: string): WebPasteAmount | null {

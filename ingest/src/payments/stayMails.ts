@@ -270,8 +270,8 @@ const LISTING_TYPE = String.raw`(?:Entire [a-z/ ]+|Private room(?: in [^,]+?)?|S
 /**
  * «Reservation confirmed for <city>»: 2020–2021 «You're going to <city>! <listing> <type> hosted
  * by <host> Thursday, 6 February 2020 Check-in … Friday, 7 February 2020 Checkout … Payment 1 of 2
- * $15,400 Jan 28, 2020 · 11:50PM -03 Referral Credit Payment 2 of 2 $8,242 … MASTERCARD •••• 1234
- * Amount paid (CLP) $23,642 Reservation code HM…»; 2023 «You're all set for <city> … <listing>
+ * $15,400 Jan 28, 2020 · 11:50PM -03 Referral Credit Payment 2 of 2 $7,915 … MASTERCARD •••• 1234
+ * Amount paid (CLP) $23,315 Reservation code HM…»; 2023 «You're all set for <city> … <listing>
  * <type> hosted by <host> Check-in Mon, 27 Nov 14:00 Checkout Fri, 1 Dec 10:00 … Payments
  * MASTERCARD •••••1234 Nov 26, 2023 · 04:22 PM CLST $337.67 Amount paid (USD) $337.67 …
  * Reservation code: HM…». The card's rows are the charge; credit and coupons are not.

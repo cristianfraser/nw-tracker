@@ -569,11 +569,11 @@ def _strip_trailing_terminal_codes(amounts: List[str]) -> None:
     """
     Drop bare four-digit cells trailing a vertical chunk that already holds a decimal amount.
 
-    Short merchant names print their acquirer terminal code in a column of its own («CHANA 7142»,
-    «EMOVA SUBTE 4042» — Argentine acquirers, first seen on the 2026-09-24 ·1111 USD statement).
+    Short merchant names print their acquirer terminal code in a column of its own («CHANA 7318»,
+    «EMOVA SUBTE 4126» — Argentine acquirers, first seen on the 2026-09-24 ·1111 USD statement).
     pdftotext's default rendering emits that column as a block after the page's LAST row, so the
-    last row's chunk ends in the page's codes: «215.300,00 149,27 5067 4551 7142» read as orig
-    4551 / US$7.142, and a later page's last row picked up «4042 4042» in place of its own US$
+    last row's chunk ends in the page's codes: «215.300,00 149,27 5239 4617 7318» read as orig
+    4617 / US$7.318, and a later page's last row picked up «4126 4126» in place of its own US$
     cell (which the rendering had dumped elsewhere). Stripped, the first chunk keeps its real pair
     and the second has no US$ cell left, so the row comes from the layout rendering alone.
     """
@@ -1876,7 +1876,7 @@ RE_COMPACT_SIMPLE = re.compile(
 RE_WIDE_PLACE_DATE = re.compile(
     r"^([A-Za-zÁ-ÿ][A-Za-zÁ-ÿ0-9\s\.\-]*?)\s+(\d{2}/\d{2}/\d{4})\s*(.+?)\s+\$\s*([-]?[\d.]+)\s*$"
 )
-# pypdf often merges MCC token + date + merchant + amount on one line (e.g. `11001SANTIAG 22/10/2024 … $ 2.660`).
+# pypdf often merges MCC token + date + merchant + amount on one line (e.g. `11001SANTIAG 22/10/2024 … $ 2.480`).
 RE_WIDE_MCC_DATE = re.compile(
     r"^(\d{4,}[A-ZÁ-ÿ]*)\s+(\d{2}/\d{2}/\d{4})\s+(.+?)\s+\$\s*([-]?[\d.]+)\s*$",
     re.I,

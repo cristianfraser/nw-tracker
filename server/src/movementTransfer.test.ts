@@ -107,7 +107,7 @@ describe("movementTransfer", () => {
       counter_amount: null,
       counter_currency: null,
       occurred_on: "2026-05-28",
-      note: "migration:fx-merge|dep=1448|compra=1449",
+      note: "migration:fx-merge|dep=101|compra=102",
       units_delta: null,
       flow_kind: "fx_exchange",
       ticker: null,

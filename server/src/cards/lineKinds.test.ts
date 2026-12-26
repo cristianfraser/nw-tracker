@@ -30,10 +30,10 @@ describe("cardLineKind", () => {
     ["a merchant refund", clp("TIENDA", -9_990), "card_refund"],
     ["a nota de crédito", clp("NOTA DE CREDITO", -9_990), "card_refund"],
     ["interest", clp("INTERESES ROTATIVOS", 1_234), "financing_charge"],
-    ["a stamp tax", clp("IMPTO. DECRETO LEY 3475", 79), "financing_charge"],
+    ["a stamp tax", clp("IMPTO. DECRETO LEY 3475", 70), "financing_charge"],
     ["a dollar fee", usd("COMISION", 2.5), "financing_charge"],
-    ["a dollar purchase", usd("APPLE.COM/BILL", 13.22), "card_purchase"],
-    ["a dollar credit that is no payment", usd("APPLE.COM/BILL", -13.22), "card_refund"],
+    ["a dollar purchase", usd("APPLE.COM/BILL", 12.84), "card_purchase"],
+    ["a dollar credit that is no payment", usd("APPLE.COM/BILL", -12.84), "card_refund"],
     ["a zero line", clp("TIENDA", 0), "card_purchase"],
   ] as const)("%s", (_label, line, kind) => {
     expect(cardLineKind(line)).toBe(kind);

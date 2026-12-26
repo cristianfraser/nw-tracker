@@ -149,7 +149,7 @@ describe("facturación dollars at the rate actually paid", () => {
        VALUES (?, 21, 20, ?, 'santander')`
     ).run(accountId, LAST4);
     insertStatement("23/07/2026", "23/06/2026", "23/07/2026", "clp", 100_000, "10/08/2026");
-    insertStatement("23/07/2026", "23/06/2026", "23/07/2026", "usd", 705.5, "10/08/2026");
+    insertStatement("23/07/2026", "23/06/2026", "23/07/2026", "usd", 698.2, "10/08/2026");
     insertStatement("25/08/2026", "23/07/2026", "25/08/2026", "clp", 200_000, "09/09/2026");
     const augustUsd = insertStatement("25/08/2026", "23/07/2026", "25/08/2026", "usd", 412.35, "09/09/2026");
     insertStatement("24/09/2026", "25/08/2026", "24/09/2026", "clp", 300_000, "09/10/2026");
@@ -190,7 +190,7 @@ describe("facturación dollars at the rate actually paid", () => {
     const july = byMonth.get("2026-07")!;
     const julyRate = storedPairRate("usd", "clp", "2026-08-09")!.mid;
     expect(facturadoOtherStreamIn(july, "usd")!.rate_source).toBe("pay_by");
-    expect(facturadoOtherStreamIn(july, "usd")!.billing_amount).toBe(Math.round(705.5 * julyRate));
+    expect(facturadoOtherStreamIn(july, "usd")!.billing_amount).toBe(Math.round(698.2 * julyRate));
 
     const september = byMonth.get("2026-09")!;
     expect(facturadoOtherStreamIn(september, "usd")!.rate_source).toBe("live");

@@ -73,7 +73,7 @@ class CartolaLayoutTest(unittest.TestCase):
     def test_small_trailing_cargo_amount(self) -> None:
         bounds = mod.detect_vista_column_bounds("\n".join(VISTA_LAYOUT_LINES))
         line = (
-            " 14/11         0008248           401       COMPRA RESTAURANTE DON I"
+            " 14/11         0001234           401       COMPRA RESTAURANTE DON I"
             "                                                 900"
         )
         cargo, abono = mod.amounts_by_column(line, bounds)

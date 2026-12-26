@@ -117,7 +117,7 @@ export const processorReceiptSchema = z
     installments: z.number().int().min(2).nullable(),
     /**
      * The separate card charges the payment was taken as, when the document says it was more than
-     * one (a MercadoLibre order from two sellers: «1x $ 8.865 y 1x $ 6.860»); they add up to
+     * one (a MercadoLibre order from two sellers: «1x $ 8.435 y 1x $ 6.290»); they add up to
      * `amount`. Null = one charge of `amount`.
      */
     charges: z.array(receiptChargeSchema).min(2).nullable(),

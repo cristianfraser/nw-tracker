@@ -306,7 +306,7 @@ describe("ccExpenseCategories", () => {
       `INSERT INTO cc_installment_purchases (
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
          purchase_date, total_amount_minor, currency, cuotas_totales, merchant, description_merged, source
-       ) VALUES (?, 'A', 'cat-cancelled-1', NULL, NULL, NULL, '2025-02-07', 54990, 'clp', 6, 'MP MERCADO LIBRE', 'MP MERCADO LIBRE', 'pdf')`
+       ) VALUES (?, 'A', 'cat-cancelled-1', NULL, NULL, NULL, '2025-02-07', 52490, 'clp', 6, 'MP MERCADO LIBRE', 'MP MERCADO LIBRE', 'pdf')`
     ).run(master.id);
     const pid = (
       db.prepare(
@@ -323,7 +323,7 @@ describe("ccExpenseCategories", () => {
     try {
       db.prepare(
         `INSERT INTO cc_statement_lines (statement_id, merchant, description_merged, amount_minor, installment_flag, transaction_date)
-         VALUES (?, 'NOTA DE CREDITO', 'SANTIAGO | NOTA DE CREDITO', -54990, 0, '2025-03-10')`
+         VALUES (?, 'NOTA DE CREDITO', 'SANTIAGO | NOTA DE CREDITO', -52490, 0, '2025-03-10')`
       ).run(sid);
 
       const resolved = resolveCcExpenseCategorySlug({

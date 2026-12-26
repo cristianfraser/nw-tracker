@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { cardPastedListingSchema } from "nw-tracker-contracts";
 import { parseCardWebPaste, parseWebPasteText } from "./webPaste.js";
 
-const SANTANDER = `20/05/2026 		ARAMCO 	-$1.990 		
+const SANTANDER = `20/05/2026 		ARAMCO 	-$2.150 		
 19/05/2026 		JUMBO COSTANERA CENTER 	-$34.919 		
-		MP*MICOCACOLA 	-$46.360 		
+		MP*MICOCACOLA 	-$43.210 		
 07/05/2026 		PAGO 		+$6.593.647`;
 
 const BCI = `11/06/2026\tTOKU *METLIFE HIPOTE\t\t$1.258.815
@@ -15,9 +15,9 @@ describe("card web paste", () => {
     const { lines, errors } = parseWebPasteText(SANTANDER);
     expect(errors).toEqual([]);
     expect(lines.map((l) => [l.date, l.merchant, l.amount, l.currency])).toEqual([
-      ["2026-05-20", "ARAMCO", -1990, "clp"],
+      ["2026-05-20", "ARAMCO", -2150, "clp"],
       ["2026-05-19", "JUMBO COSTANERA CENTER", -34919, "clp"],
-      ["2026-05-19", "MP*MICOCACOLA", -46360, "clp"],
+      ["2026-05-19", "MP*MICOCACOLA", -43210, "clp"],
       ["2026-05-07", "PAGO", 6593647, "clp"],
     ]);
   });
@@ -32,10 +32,10 @@ describe("card web paste", () => {
   });
 
   it("reads dollar amounts with Chilean decimals and their sign", () => {
-    const { lines, errors } = parseWebPasteText("30/06/2026\tANTHROPIC* CLAU\t-USD99,28\n25/06/2026\tAPPLE.COM/BILL\t-US$1.234,50");
+    const { lines, errors } = parseWebPasteText("30/06/2026\tANTHROPIC* CLAU\t-USD95,40\n25/06/2026\tAPPLE.COM/BILL\t-US$1.234,50");
     expect(errors).toEqual([]);
     expect(lines.map((l) => [l.merchant, l.amount, l.currency])).toEqual([
-      ["ANTHROPIC* CLAU", -99.28, "usd"],
+      ["ANTHROPIC* CLAU", -95.40, "usd"],
       ["APPLE.COM/BILL", -1234.5, "usd"],
     ]);
   });

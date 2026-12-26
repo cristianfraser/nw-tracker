@@ -37,13 +37,13 @@ describe("payment receipt mails", () => {
         "info@flow.cl",
         "Aviso de pago realizado - Flow",
         "2036-05-27 14:32",
-        "¡Hola persona@example.com! Hemos confirmado el pago realizado a Tienda.cl por medio de nuestra plataforma de pagos. A continuación te dejamos los detalles de tu comprobante de pago: Detalle Información Nº Orden 172101560 Fecha y hora 27-05-2036 14:32 Monto 205.000 CLP Medio de pago Webpay RUT 76123456-0 Razón social Venta articulos Concepto Vaporizadores El cargo en tu cartola dirá FLOW*TIENDA.CL Importante: … con Tienda.cl al email tienda@example.com Saluda atentamente"
+        "¡Hola persona@example.com! Hemos confirmado el pago realizado a Tienda.cl por medio de nuestra plataforma de pagos. A continuación te dejamos los detalles de tu comprobante de pago: Detalle Información Nº Orden 172101560 Fecha y hora 27-05-2036 14:32 Monto 199.000 CLP Medio de pago Webpay RUT 76123456-0 Razón social Venta articulos Concepto Accesorios El cargo en tu cartola dirá FLOW*TIENDA.CL Importante: … con Tienda.cl al email tienda@example.com Saluda atentamente"
       )
     )!;
     expect(r).toMatchObject({
       payee: { name: "Tienda.cl", rut: "76123456-0", email: "tienda@example.com" },
-      amount: 205000,
-      concept: "Vaporizadores",
+      amount: 199000,
+      concept: "Accesorios",
       statement_descriptor: "FLOW*TIENDA.CL",
     });
   });
@@ -81,18 +81,18 @@ describe("payment receipt mails", () => {
     const bracket = shopify.decode(
       mail(
         "store+1@t.shopifyemail.com",
-        "[CARNES DOS 🥩] Confirmación de pedido #81701",
+        "[CARNES DOS 🥩] Confirmación de pedido #70512",
         "2036-06-12 20:29",
-        "¡Gracias por tu compra! Pedido #81701 ¡Gracias por tu compra! Resumen del pedido Filete | 2,0 Kg x 1 Default Title $51.980 Descuento (450881) $-15.594 Subtotal $36.386 Envío $3.990 Total $42.896 CLP Información del cliente"
+        "¡Gracias por tu compra! Pedido #70512 ¡Gracias por tu compra! Resumen del pedido Filete | 2,0 Kg x 1 Default Title $51.980 Descuento (450881) $-15.594 Subtotal $36.386 Envío $3.990 Total $42.896 CLP Información del cliente"
       )
     )!;
-    expect(bracket).toMatchObject({ payee: { name: "CARNES DOS" }, amount: 42896, order_ref: "#81701", concept: "Filete | 2,0 Kg x 1" });
+    expect(bracket).toMatchObject({ payee: { name: "CARNES DOS" }, amount: 42896, order_ref: "#70512", concept: "Filete | 2,0 Kg x 1" });
     const sender = shopify.decode({
       ...mail(
         "store+2@t.shopifyemail.com",
-        "Confirmación de pedido #6822",
+        "Confirmación de pedido #5931",
         "2036-05-14 16:14",
-        "¡Gracias por tu compra! Pedido #6822 ¡Gracias por tu compra! Resumen del pedido (PREVENTA) Juego NSW × 1 $54.990 Subtotal $54.990 Retiro $0 Impuestos $8.780 Total $54.990 CLP Pago Checkout mercado pago Si tienes alguna pregunta"
+        "¡Gracias por tu compra! Pedido #5931 ¡Gracias por tu compra! Resumen del pedido (PREVENTA) Juego NSW × 1 $52.490 Subtotal $52.490 Retiro $0 Impuestos $8.381 Total $52.490 CLP Pago Checkout mercado pago Si tienes alguna pregunta"
       ),
       from_name: "Tienda Tres",
     })!;
@@ -133,16 +133,16 @@ describe("shop order confirmations: Calvin Klein, adidas, Club Dominó", () => {
       )
     )!;
     expect(old).toMatchObject({ amount: 51000, order_ref: "ACL00000001", concept: "Polera Uno × 1 · Gorro Dos × 1", payment_method: "Master Card" });
-    const twice = "Fecha de creación de la orden jueves, junio 4 Número de pedido ACL00000002 En proceso En tránsito Entregado Zapatilla Tres $69.990 Talla: L / Cantidad: 1 Color: Black Consultar pedido";
+    const twice = "Fecha de creación de la orden jueves, junio 4 Número de pedido ACL00000002 En proceso En tránsito Entregado Zapatilla Tres $67.490 Talla: L / Cantidad: 1 Color: Black Consultar pedido";
     const neu = adidas.decode(
       mail(
         "adidas@cl-info.adidas.com",
         "Gracias por tu pedido, Persona",
         "2036-06-03 20:28",
-        `Gracias por tu pedido ${twice} ${twice} Forma de pago Forma de pago Tarjeta De Crédito/ Débito Total Total Artículos $ 69.990 Envío Free Total $ 69.990 (impuestos incluidos)`
+        `Gracias por tu pedido ${twice} ${twice} Forma de pago Forma de pago Tarjeta De Crédito/ Débito Total Total Artículos $ 67.490 Envío Free Total $ 67.490 (impuestos incluidos)`
       )
     )!;
-    expect(neu).toMatchObject({ amount: 69990, order_ref: "ACL00000002", concept: "Zapatilla Tres × 1 L", payment_method: "Tarjeta De Crédito/ Débito" });
+    expect(neu).toMatchObject({ amount: 67490, order_ref: "ACL00000002", concept: "Zapatilla Tres × 1 L", payment_method: "Tarjeta De Crédito/ Débito" });
     expect(adidas.decode(mail("adidas@cl-info.adidas.com", "Tu pedido está en camino", "2036-06-04 19:08", "Número de pedido ACL00000002"))).toBeNull();
   });
 
@@ -284,7 +284,7 @@ describe("miCoca-Cola order confirmations", () => {
       )
     ).toBeNull();
     expect(micoca.decode(mail("contacto@micoca-cola.cl", "Pedido preparado y facturado", "2036-06-05 09:42", "Pedido nº: 1 Total $ 100"))).toBeNull();
-    expect(micoca.decode(mail("contacto@micoca-cola.cl", "Tu pedido de Refill...  y 2 item(s)  fue CANCELADO.", "2036-06-24 13:33", "Total $ 29.260"))).toBeNull();
+    expect(micoca.decode(mail("contacto@micoca-cola.cl", "Tu pedido de Refill...  y 2 item(s)  fue CANCELADO.", "2036-06-24 13:33", "Total $ 28.740"))).toBeNull();
   });
 
   it("throws when the total does not add up or is missing", () => {
@@ -332,13 +332,13 @@ describe("Namecheap order mails (dollars)", () => {
   it("names what was paid for: the domain, free items left out", () => {
     const r = order(
       "Namecheap Order Summary (Order# 100000001);",
-      text("Domain Renewal example.io 1 1 year $75.98 $75.98 ICANN Fee $0.00 Domain Privacy 1 0 year $0.00 $0.00 ICANN Fee $0.00", "75.98")
+      text("Domain Renewal example.io 1 1 year $72.54 $72.54 ICANN Fee $0.00 Domain Privacy 1 0 year $0.00 $0.00 ICANN Fee $0.00", "72.54")
     )!;
     expect(r).toMatchObject({
       processor: "namecheap",
       payee: { name: "namecheap.com" },
       currency: "usd",
-      amount: 75.98,
+      amount: 72.54,
       order_ref: "100000001",
       concept: "example.io",
       payment_method: "card 0000",
@@ -364,12 +364,12 @@ describe("MercadoLibre order mails", () => {
   it("reads one charge in cuotas and names the seller", () => {
     const r = order(
       "Compraste Termoventilador Uno",
-      "Pagaste $ 55.470 6x $ 9.245 sin intereses con tarjeta de crédito Visa terminada en 1234 Información del vendedor TIENDA UNO SPA RUT: 765432109 Válido como boleta"
+      "Pagaste $ 53.490 6x $ 8.915 sin intereses con tarjeta de crédito Visa terminada en 1234 Información del vendedor TIENDA UNO SPA RUT: 765432109 Válido como boleta"
     )!;
     expect(r).toMatchObject({
       processor: "mercadolibre",
       payee: { name: "TIENDA UNO SPA", rut: "765432109" },
-      amount: 55470,
+      amount: 53490,
       installments: 6,
       charges: null,
       concept: "Termoventilador Uno",
@@ -419,9 +419,9 @@ describe("Amazon shipment and order mails", () => {
       ship.decode(m('Shipped: "Acme Kitchen Spatula..."', "Your package was shipped! Order # \u00e2\u00ab111-0000001-0000001 Track package Acme Kitchen Spatula Set Silico... Quantity: 1 $ 20 86 Bowl Two Quantity: 2 $ 3 00 Total $26.86 Keep shopping for $16.95")),
     ).toMatchObject({ processor: "amazon", amount: 26.86, currency: "usd", order_ref: "111-0000001-0000001", concept: "Acme Kitchen Spatula Set Silico... × 1 · Bowl Two × 2" });
     expect(
-      ship.decode(m('Your Amazon.com order of "Acme Hair Paste Matte..." and 1 more item has shipped!', "ON THE WAY Order #111-0000002-0000002 SHIP TO Camila SHIPMENT TOTAL $38.93 Return or replace")),
-    ).toMatchObject({ amount: 38.93, concept: "Acme Hair Paste Matte... and 1 more item" });
-    expect(ship.decode(m("Your Amazon.com order #111-0000003-0000003 has shipped", "Order #111-0000003-0000003 SHIPMENT TOTAL $30.34"))).toMatchObject({ amount: 30.34, concept: null });
+      ship.decode(m('Your Amazon.com order of "Acme Hair Paste Matte..." and 1 more item has shipped!', "ON THE WAY Order #111-0000002-0000002 SHIP TO Camila SHIPMENT TOTAL $36.42 Return or replace")),
+    ).toMatchObject({ amount: 36.42, concept: "Acme Hair Paste Matte... and 1 more item" });
+    expect(ship.decode(m("Your Amazon.com order #111-0000003-0000003 has shipped", "Order #111-0000003-0000003 SHIPMENT TOTAL $32.15"))).toMatchObject({ amount: 32.15, concept: null });
     expect(ship.decode(m('Shipped: "Cotton String..."', "Order # 111-0000004-0000004 Track package Cotton String Quantity: 1 $ 6 99 Total $0.00"))).toBeNull();
     expect(ship.decode(m("Now arriving today: Your Amazon package will be delivered today.", "…"))).toBeNull();
     expect(() => ship.decode(m("Your Amazon.com order #1 has shipped", "Order #111-0000003-0000003 nothing"))).toThrow(/shipment total/);
@@ -429,8 +429,8 @@ describe("Amazon shipment and order mails", () => {
 
   it("reads an order confirmation's total and items, and skips the currency-converter ones", () => {
     expect(
-      order.decode(m('Ordered: "Acme Portable Heater..."', "Order # \u00e2\u00ab111-0000005-0000005 View or edit order Acme Portable Heater, Compact... Quantity: 1 $ 79 99 Grand Total: $95.19")),
-    ).toMatchObject({ processor: "amazon_order", amount: 95.19, concept: "Acme Portable Heater, Compact... × 1" });
+      order.decode(m('Ordered: "Acme Portable Heater..."', "Order # \u00e2\u00ab111-0000005-0000005 View or edit order Acme Portable Heater, Compact... Quantity: 1 $ 79 99 Grand Total: $93.74")),
+    ).toMatchObject({ processor: "amazon_order", amount: 93.74, concept: "Acme Portable Heater, Compact... × 1" });
     expect(
       order.decode(m('Your Amazon.com order of "Acme Wall Shelf Glass..." and 1 more item.', "Ship to: Camila Santiago, Region Metropolitana Order # 111-0000001-0000001 View or manage order Acme Kitchen Spatula Set... Qty : 1 Arriving: March 24 Ship to: Camila Santiago, Region Metropolitana Order # 111-0000001-0000001 View or manage order Acme Wall Shelf Glass... Qty : 1 Order Total: $72.10")),
     ).toMatchObject({ amount: 72.1, concept: "Acme Kitchen Spatula Set... × 1 · Acme Wall Shelf Glass... × 1" });

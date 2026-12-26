@@ -97,17 +97,17 @@ describe("matchPaymentReceipts", () => {
   });
 
   it("pairs a split payment's charges all or none, each with its own line", () => {
-    const split = { ...receipt("ml", "2036-04-10 12:00", 15665, "mercadolibre"), charges: [{ amount: 8865, installments: null }, { amount: 6860, installments: null }] };
+    const split = { ...receipt("ml", "2036-04-10 12:00", 14725, "mercadolibre"), charges: [{ amount: 8435, installments: null }, { amount: 6290, installments: null }] };
     const { byPurchaseKey, chargeByPurchaseKey, receiptsPaired } = matchPaymentReceipts(
       [split],
-      [line("a", "2036-04-10", 8865, "MERCADOPAGO *SELLERA"), line("b", "2036-04-11", 6860, "MERCADOPAGO *SELLERB"), line("whole", "2036-04-10", 15665, "X")]
+      [line("a", "2036-04-10", 8435, "MERCADOPAGO *SELLERA"), line("b", "2036-04-11", 6290, "MERCADOPAGO *SELLERB"), line("whole", "2036-04-10", 14725, "X")]
     );
     expect(receiptsPaired).toBe(1);
     expect(byPurchaseKey.has("whole")).toBe(false);
     expect(chargeByPurchaseKey.get("a")).toEqual({ position: 1, of: 2 });
     expect(chargeByPurchaseKey.get("b")).toEqual({ position: 2, of: 2 });
 
-    const half = matchPaymentReceipts([split], [line("a", "2036-04-10", 8865, "MERCADOPAGO *SELLERA")]);
+    const half = matchPaymentReceipts([split], [line("a", "2036-04-10", 8435, "MERCADOPAGO *SELLERA")]);
     expect(half.byPurchaseKey.size).toBe(0);
     expect(half.unpaired).toEqual({ no_line: 1 });
   });
@@ -121,7 +121,7 @@ describe("matchPaymentReceipts", () => {
         line("near", "2036-01-21", 84467, "MP *MERCADO LIBRE"),
         line("far", "2036-01-24", 1000, "MERCADOPAGO*MERCADOLIBRE"),
         line("in-person", "2036-01-20", 9000, "MERPAGO*STREAT BURGER"),
-        line("seller", "2036-02-03", 22970, "MERCADOPAGO *TIENDAUNO"),
+        line("seller", "2036-02-03", 21840, "MERCADOPAGO *TIENDAUNO"),
       ]
     );
     expect(ambiguous).toEqual([]);
@@ -144,10 +144,10 @@ describe("matchPaymentReceipts: shipments and order confirmations", () => {
 
   it("pairs shipments of one order that no line carries alone with one line of their sum", () => {
     const { byPurchaseKey, receiptsPaired, unpaired } = matchPaymentReceipts(
-      [usd("s1", "2036-09-16 14:49", 26.08, "amazon", "114-1", "A"), usd("s2", "2036-09-17 05:23", 28.53, "amazon", "114-1", "B")],
-      [usdLine("both", "2036-09-17", 54.61)]
+      [usd("s1", "2036-09-16 14:49", 25.15, "amazon", "114-1", "A"), usd("s2", "2036-09-17 05:23", 27.25, "amazon", "114-1", "B")],
+      [usdLine("both", "2036-09-17", 52.4)]
     );
-    expect(byPurchaseKey.get("both")).toMatchObject({ amount: 54.61, concept: "A · B", order_ref: "114-1" });
+    expect(byPurchaseKey.get("both")).toMatchObject({ amount: 52.4, concept: "A · B", order_ref: "114-1" });
     expect(receiptsPaired).toBe(2);
     expect(unpaired).toEqual({});
   });
@@ -157,10 +157,10 @@ describe("matchPaymentReceipts: shipments and order confirmations", () => {
       [
         usd("o1", "2036-03-01 10:00", 50, "amazon_order", "114-1"),
         usd("s1", "2036-03-03 10:00", 50, "amazon", "114-1"),
-        usd("o2", "2036-04-01 10:00", 43.58, "amazon_order", "114-2"),
+        usd("o2", "2036-04-01 10:00", 41.25, "amazon_order", "114-2"),
         usd("s2", "2036-04-02 10:00", 150.18, "amazon", "114-2"),
       ],
-      [usdLine("ship", "2036-03-03", 50), usdLine("gift-card", "2036-04-20", 43.58)]
+      [usdLine("ship", "2036-03-03", 50), usdLine("gift-card", "2036-04-20", 41.25)]
     );
     expect(byPurchaseKey.get("ship")?.message_id).toBe("s1");
     expect(byPurchaseKey.get("gift-card")?.message_id).toBe("o2");
@@ -174,19 +174,19 @@ describe("matchPaymentReceipts: shipments and order confirmations", () => {
       order_ref: "uber-trip:2036-10-17 16:07",
     });
     const { byPurchaseKey } = matchPaymentReceipts(
-      [brl("b1", "2036-10-17 16:30", 26.08), brl("b2", "2036-10-17 16:40", 28.53)],
-      [line("trip", "2036-10-17", 9800, "UBER* TRIP", { amount_usd: 10.9, amount_orig: 54.61 })]
+      [brl("b1", "2036-10-17 16:30", 25.15), brl("b2", "2036-10-17 16:40", 27.25)],
+      [line("trip", "2036-10-17", 9800, "UBER* TRIP", { amount_usd: 10.9, amount_orig: 52.4 })]
     );
-    expect(byPurchaseKey.get("trip")).toMatchObject({ amount: 54.61, currency: "brl" });
+    expect(byPurchaseKey.get("trip")).toMatchObject({ amount: 52.4, currency: "brl" });
   });
 
   it("refuses to add a receipt amount that is not a whole coin of its currency", () => {
     expect(() =>
       matchPaymentReceipts(
-        [usd("s1", "2036-09-16 14:49", 26.085, "amazon", "114-1"), usd("s2", "2036-09-17 05:23", 28.53, "amazon", "114-1")],
-        [usdLine("both", "2036-09-17", 54.615)]
+        [usd("s1", "2036-09-16 14:49", 25.155, "amazon", "114-1"), usd("s2", "2036-09-17 05:23", 27.25, "amazon", "114-1")],
+        [usdLine("both", "2036-09-17", 52.405)]
       )
-    ).toThrow(/26.085 is not a whole coin/);
+    ).toThrow(/25.155 is not a whole coin/);
   });
 });
 
@@ -367,7 +367,7 @@ describe("storePaymentProcessorReceipts", () => {
         sent_at_chile: "2036-04-10 12:00",
         processor: "mercadolibre",
         payee: { name: "A, B", rut: null, email: null },
-        amount: 15665,
+        amount: 14725,
         currency: "clp",
         paid_at_chile: "2036-04-10 12:00",
         order_ref: null,
@@ -381,7 +381,7 @@ describe("storePaymentProcessorReceipts", () => {
   });
 
   it("stores a ride and the subscription flag, and reads them back", () => {
-    const base = payload([{ amount: 8865, installments: null }, { amount: 6860, installments: null }]).receipts[0]!;
+    const base = payload([{ amount: 8435, installments: null }, { amount: 6290, installments: null }]).receipts[0]!;
     storePaymentProcessorReceipts({
       receipts: [
         {
@@ -400,22 +400,22 @@ describe("storePaymentProcessorReceipts", () => {
   });
 
   it("stores a ticket's event and reads it back", () => {
-    const base = payload([{ amount: 8865, installments: null }, { amount: 6860, installments: null }]).receipts[0]!;
+    const base = payload([{ amount: 8435, installments: null }, { amount: 6290, installments: null }]).receipts[0]!;
     const event = { name: "Festival Uno", starts_on: "2036-07-11", starts_at: null, ends_on: "2036-07-13", venue: "Campo Prueba" };
-    storePaymentProcessorReceipts({ receipts: [{ ...base, processor: "paylogic", currency: "eur", amount: 24.95, charges: null, event }] });
+    storePaymentProcessorReceipts({ receipts: [{ ...base, processor: "paylogic", currency: "eur", amount: 26.3, charges: null, event }] });
     expect(loadPaymentProcessorReceipts().find((r) => r.message_id === ID)?.event).toEqual(event);
   });
 
   it("stores a split payment's charges and refuses a resend that states other charges", () => {
     const charges = [
-      { amount: 8865, installments: null },
-      { amount: 6860, installments: 3 },
+      { amount: 8435, installments: null },
+      { amount: 6290, installments: 3 },
     ];
     expect(storePaymentProcessorReceipts(payload(charges))).toEqual({ received: 1, new_receipts: 1 });
     expect(storePaymentProcessorReceipts(payload(charges)).new_receipts).toBe(0);
     expect(loadPaymentProcessorReceipts().find((r) => r.message_id === ID)?.charges).toEqual(charges);
     expect(() =>
-      storePaymentProcessorReceipts(payload([{ amount: 8865, installments: null }, { amount: 6860, installments: null }]))
+      storePaymentProcessorReceipts(payload([{ amount: 8435, installments: null }, { amount: 6290, installments: null }]))
     ).toThrow(/already stored with other charges/);
   });
 });

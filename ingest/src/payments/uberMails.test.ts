@@ -44,12 +44,12 @@ describe("Uber trip mails", () => {
         mail(
           "Your Saturday evening trip with Uber",
           "2036-05-21 20:13",
-          "May 21, 2036 CLP2,051.00 Thanks for choosing Uber, Ana 08:03pm Calle Tres 5, Viña del Mar, Chile 08:12pm Calle Cuatro 9, Viña del Mar, Chile CAR uberX kilometers 2.19 TRIP TIME 00:09:18 FARE BREAKDOWN Base Fare 600,00 Subtotal CLP2,051.00 CHARGED Personal 2222 CLP2,051.00 Visit the trip page xid11111111-2222-3333-4444-555555555555 abc"
+          "May 21, 2036 CLP2,148.00 Thanks for choosing Uber, Ana 08:03pm Calle Tres 5, Viña del Mar, Chile 08:12pm Calle Cuatro 9, Viña del Mar, Chile CAR uberX kilometers 2.19 TRIP TIME 00:09:18 FARE BREAKDOWN Base Fare 600,00 Subtotal CLP2,148.00 CHARGED Personal 2222 CLP2,148.00 Visit the trip page xid11111111-2222-3333-4444-555555555555 abc"
         )
       )!
     );
     expect(r).toMatchObject({
-      amount: 2051,
+      amount: 2148,
       paid_at_chile: "2036-05-21 20:12",
       order_ref: "xid11111111-2222-3333-4444-555555555555",
       concept: "UberX · 2,19 km",
@@ -60,10 +60,10 @@ describe("Uber trip mails", () => {
       mail(
         "Your Wednesday evening trip with Uber",
         "2036-06-15 20:41",
-        "June 15, 2036 $2.570,00 Thanks for choosing Uber, Ana 08:17pm Calle Cinco 1, Ñuñoa, Chile 08:40pm Calle Seis 2, Peñalolén, Chile CAR uberX kilometers 7.87 TRIP TIME 00:23:31 Total $5.140,00 Paid By Otra 2.570,00 CHARGED Personal 2222 $2.570,00 xid11111111-2222-3333-4444-666666666666"
+        "June 15, 2036 $2.690,00 Thanks for choosing Uber, Ana 08:17pm Calle Cinco 1, Ñuñoa, Chile 08:40pm Calle Seis 2, Peñalolén, Chile CAR uberX kilometers 7.87 TRIP TIME 00:23:31 Total $5.380,00 Paid By Otra 2.690,00 CHARGED Personal 2222 $2.690,00 xid11111111-2222-3333-4444-666666666666"
       )
     )!;
-    expect(split.amount).toBe(2570);
+    expect(split.amount).toBe(2690);
   });
 
   it("reads the 2016–2018 piped layout with US-grouped «$» and an end past midnight", () => {
@@ -72,12 +72,12 @@ describe("Uber trip mails", () => {
         mail(
           "Your Sunday evening trip with Uber",
           "2037-12-31 21:27",
-          "$4,074 Thanks for choosing Uber, Ana December 31, 2037 | uberX | Surge x2.3 11:58pm | Calle Siete 10, Ñuñoa, Chile 12:07am | Calle Ocho 20, Santiago, Chile You rode with Pedro 3.70 kilometers 00:08:20 Trip time uberX Car Your Fare Subtotal $3,962 CHARGED $4,074 Personal 3333 xid22222222-2222-3333-4444-555555555555"
+          "$4,185 Thanks for choosing Uber, Ana December 31, 2037 | uberX | Surge x2.3 11:58pm | Calle Siete 10, Ñuñoa, Chile 12:07am | Calle Ocho 20, Santiago, Chile You rode with Pedro 3.70 kilometers 00:08:20 Trip time uberX Car Your Fare Subtotal $4,073 CHARGED $4,185 Personal 3333 xid22222222-2222-3333-4444-555555555555"
         )
       )!
     );
     expect(r).toMatchObject({
-      amount: 4074,
+      amount: 4185,
       paid_at_chile: "2038-01-01 00:07",
       payment_method: "••••3333",
       trip: { from: "Calle Siete 10, Ñuñoa, Chile", to: "Calle Ocho 20, Santiago, Chile", started_at_chile: "2037-12-31 23:58", ended_at_chile: "2038-01-01 00:07", distance_km: 3.7 },
@@ -90,11 +90,11 @@ describe("Uber trip mails", () => {
         mail(
           "[Personal] Your Tuesday afternoon trip with Uber",
           "2039-03-26 13:45",
-          "Total: $7,488 Tue, Mar 26, 2039 Thanks for riding, Ana We hope you enjoyed your ride this afternoon. Total $7,488 Trip Fare $5,521 Amount Charged Credits $2,200 4444 $5,288 Visit the trip page xid33333333-2222-3333-4444-555555555555 abc You rode with Pedro All your trips are insured. Learn more. UberX 12.97 km | 24 min 01:21pm Calle Nueve 1, San Miguel, Chile 01:45pm Calle Diez 2, Providencia, Chile Invite your friends"
+          "Total: $7,612 Tue, Mar 26, 2039 Thanks for riding, Ana We hope you enjoyed your ride this afternoon. Total $7,612 Trip Fare $5,521 Amount Charged Credits $2,200 4444 $5,412 Visit the trip page xid33333333-2222-3333-4444-555555555555 abc You rode with Pedro All your trips are insured. Learn more. UberX 11.85 km | 24 min 01:21pm Calle Nueve 1, San Miguel, Chile 01:45pm Calle Diez 2, Providencia, Chile Invite your friends"
         )
       )!
     );
-    expect(r).toMatchObject({ amount: 5288, payment_method: "••••4444", paid_at_chile: "2039-03-26 13:45", concept: "UberX · 12,97 km" });
+    expect(r).toMatchObject({ amount: 5412, payment_method: "••••4444", paid_at_chile: "2039-03-26 13:45", concept: "UberX · 11,85 km" });
   });
 
   it("pairs a 2020–2025 summary with its receipt by the trip's own start", () => {
@@ -104,7 +104,7 @@ describe("Uber trip mails", () => {
         mail(
           "[Personal] Your Friday morning trip with Uber",
           "2042-07-08 02:22",
-          `Total CLP 4,877 July 8, 2042 Thanks for riding, Ana Total CLP 4,877 Trip fare CLP 4,295 Booking Fee CLP 582 Download PDF This is not a payment receipt. It is a trip summary to acknowledge the completion of the trip. You rode with Pedro ${ride}`
+          `Total CLP 4,965 July 8, 2042 Thanks for riding, Ana Total CLP 4,965 Trip fare CLP 4,295 Booking Fee CLP 582 Download PDF This is not a payment receipt. It is a trip summary to acknowledge the completion of the trip. You rode with Pedro ${ride}`
         )
       )!
     );
@@ -113,14 +113,14 @@ describe("Uber trip mails", () => {
         mail(
           "[Personal] Your Friday morning trip with Uber",
           "2042-07-08 11:06",
-          `Total CLP 4,877 July 8, 2042 Thanks for riding, Ana Total CLP 4,877 Trip fare CLP 4,295 Payments Mastercard ••••5555 7/8/42 11:05 AM CLP 4,877 Visit the trip page Download PDF You rode with Pedro ${ride}`
+          `Total CLP 4,965 July 8, 2042 Thanks for riding, Ana Total CLP 4,965 Trip fare CLP 4,295 Payments Mastercard ••••5555 7/8/42 11:05 AM CLP 4,965 Visit the trip page Download PDF You rode with Pedro ${ride}`
         )
       )!
     );
-    expect(summary).toMatchObject({ processor: "uber_trip_summary", amount: 4877, paid_at_chile: "2042-07-08 02:22" });
+    expect(summary).toMatchObject({ processor: "uber_trip_summary", amount: 4965, paid_at_chile: "2042-07-08 02:22" });
     expect(receipt).toMatchObject({
       processor: "uber",
-      amount: 4877,
+      amount: 4965,
       paid_at_chile: "2042-07-08 11:05",
       payment_method: "Mastercard ••••5555",
       trip: { from: "Calle Once 3, Valparaíso, Chile", to: "Calle Doce 4, Viña del Mar, Chile", started_at_chile: "2042-07-08 02:11", ended_at_chile: "2042-07-08 02:22", distance_km: 8.72 },
@@ -335,7 +335,7 @@ describe("Uber Eats mails", () => {
         mail(
           "[Personal] Your Monday afternoon order with Uber Eats",
           "2043-02-06 14:10",
-          "Total CLP 1,650 February 6, 2043 Thanks for ordering, Ana We updated your receipt for Pollos Prueba. Total CLP 1,650 Your refund has been applied. Payments Mastercard ••••7777 2/6/43 2:08 PM CLP 7,640 Uber Cash 2/6/43 2:09 PM -CLP 5,990 Refund Adjustment: CLP 0 You ordered from Pollos Prueba"
+          "Total CLP 1,650 February 6, 2043 Thanks for ordering, Ana We updated your receipt for Pollos Prueba. Total CLP 1,650 Your refund has been applied. Payments Mastercard ••••7777 2/6/43 2:08 PM CLP 7,480 Uber Cash 2/6/43 2:09 PM -CLP 5,830 Refund Adjustment: CLP 0 You ordered from Pollos Prueba"
         )
       )
     ).toBeNull();
@@ -366,16 +366,16 @@ describe("Uber Eats mails", () => {
         mail(
           "[Personal] Your Sunday evening order with Uber Eats",
           "2041-06-06 18:05",
-          "Total CLP 8,688 June 6, 2041 Thanks for ordering, Ana Here's your receipt for Hamburguesas Prueba. Total CLP 8,688 To view your full receipt go to Uber Eats Amount Charged 7777 | Switch CLP 8,688 Visit the trip page xid99999999-2222-3333-4444-555555555555 Download PDF > This is not a payment receipt. It is an order summary. You ordered from Hamburguesas Prueba"
+          "Total CLP 8,455 June 6, 2041 Thanks for ordering, Ana Here's your receipt for Hamburguesas Prueba. Total CLP 8,455 To view your full receipt go to Uber Eats Amount Charged 7777 | Switch CLP 8,455 Visit the trip page xid99999999-2222-3333-4444-555555555555 Download PDF > This is not a payment receipt. It is an order summary. You ordered from Hamburguesas Prueba"
         )
       )!
     );
-    expect(s).toMatchObject({ processor: "uber_eats_summary", amount: 8688, order_ref: "xid99999999-2222-3333-4444-555555555555" });
+    expect(s).toMatchObject({ processor: "uber_eats_summary", amount: 8455, order_ref: "xid99999999-2222-3333-4444-555555555555" });
   });
 
   it("throws on an order mail that names no shop", () => {
     expect(() =>
-      eats.decode(mail("[Personal] Your Sunday evening order with Uber Eats", "2041-06-06 18:05", "Total CLP 8,688 June 6, 2041 Thanks Payments Visa ••••8888 6/6/41 6:05 PM CLP 8,688"))
+      eats.decode(mail("[Personal] Your Sunday evening order with Uber Eats", "2041-06-06 18:05", "Total CLP 8,455 June 6, 2041 Thanks Payments Visa ••••8888 6/6/41 6:05 PM CLP 8,455"))
     ).toThrow(/no shop named/);
   });
 });
@@ -387,12 +387,12 @@ describe("Uber One mails", () => {
         mail(
           "Uber One payment confirmation",
           "2043-02-07 13:59",
-          "Your Uber One payment was successful Total charged (includes VAT tax) CLPÂ 3,990 Payment method Mastercard â\u0080¢â\u0080¢â\u0080¢â\u0080¢2468 Valid until Mar 8, 2043 at 1:54 PM *Benefits …",
+          "Your Uber One payment was successful Total charged (includes VAT tax) CLPÂ 4,090 Payment method Mastercard â\u0080¢â\u0080¢â\u0080¢â\u0080¢2468 Valid until Mar 8, 2043 at 1:54 PM *Benefits …",
           "uberone@uber.com"
         )
       )!
     );
-    expect(r).toMatchObject({ processor: "uber_one", payee: { name: "Uber" }, amount: 3990, concept: "Uber One", payment_method: "Mastercard ••••2468", subscription: true, paid_at_chile: "2043-02-07 13:59" });
+    expect(r).toMatchObject({ processor: "uber_one", payee: { name: "Uber" }, amount: 4090, concept: "Uber One", payment_method: "Mastercard ••••2468", subscription: true, paid_at_chile: "2043-02-07 13:59" });
   });
 
   it("throws when the charge is not where it should be", () => {

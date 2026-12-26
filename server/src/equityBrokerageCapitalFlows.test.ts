@@ -166,15 +166,15 @@ describe("equityBrokerageCapitalFlows fixture", () => {
   it("stock_buy with exact same-day wire counts the wire CLP at face (clp_wire)", () => {
     if (!usdId || !stockId) return;
     const ids = [
-      insertWire(50_000, 54.68, `${FIXTURE_NOTE}|wire-exact`),
-      insertBuy(54.68, 0.975949, `${FIXTURE_NOTE}|wire-exact`),
+      insertWire(50_000, 56.42, `${FIXTURE_NOTE}|wire-exact`),
+      insertBuy(56.42, 0.941207, `${FIXTURE_NOTE}|wire-exact`),
     ];
 
     const events = marchEvents();
     expect(events).toHaveLength(1);
     expect(events[0]!.capital_kind).toBe("clp_wire");
     expect(events[0]!.amt).toBe(50_000);
-    expect(events[0]!.amt_usd).toBeCloseTo(54.68, 6);
+    expect(events[0]!.amt_usd).toBeCloseTo(56.42, 6);
 
     for (const id of ids) db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
   });
@@ -182,8 +182,8 @@ describe("equityBrokerageCapitalFlows fixture", () => {
   it("wire smaller than the buy splits capital: wire CLP at face + residual at reference", () => {
     if (!usdId || !stockId) return;
     const ids = [
-      insertWire(50_000, 54.68, `${FIXTURE_NOTE}|wire-partial`),
-      insertBuy(55.22, 0.873613, `${FIXTURE_NOTE}|wire-partial`),
+      insertWire(50_000, 56.42, `${FIXTURE_NOTE}|wire-partial`),
+      insertBuy(56.96, 0.862405, `${FIXTURE_NOTE}|wire-partial`),
     ];
 
     const events = marchEvents();
@@ -192,7 +192,7 @@ describe("equityBrokerageCapitalFlows fixture", () => {
     const resid = events.find((e) => e.capital_kind === "usd_reference");
     expect(wire).toBeDefined();
     expect(wire!.amt).toBe(50_000);
-    expect(wire!.amt_usd).toBeCloseTo(54.68, 6);
+    expect(wire!.amt_usd).toBeCloseTo(56.42, 6);
     expect(resid).toBeDefined();
     expect(resid!.amt).toBe(486);
     expect(resid!.amt_usd).toBeCloseTo(0.54, 6);
@@ -216,8 +216,8 @@ describe("equityBrokerageCapitalFlows fixture", () => {
   it("compra TRANSFER leg into the cash account counts as an exact wire (clp_wire)", () => {
     if (!usdId || !clpId || !stockId) return;
     const ids = [
-      insertWireTransfer(50_000, 54.68, `${FIXTURE_NOTE}|twire-exact`),
-      insertBuy(54.68, 0.975949, `${FIXTURE_NOTE}|twire-exact`),
+      insertWireTransfer(50_000, 56.42, `${FIXTURE_NOTE}|twire-exact`),
+      insertBuy(56.42, 0.941207, `${FIXTURE_NOTE}|twire-exact`),
     ];
 
     const events = marchEvents();
@@ -231,8 +231,8 @@ describe("equityBrokerageCapitalFlows fixture", () => {
   it("compra TRANSFER wire smaller than the buy drives the composite split", () => {
     if (!usdId || !clpId || !stockId) return;
     const ids = [
-      insertWireTransfer(50_000, 54.68, `${FIXTURE_NOTE}|twire-partial`),
-      insertBuy(55.22, 0.873613, `${FIXTURE_NOTE}|twire-partial`),
+      insertWireTransfer(50_000, 56.42, `${FIXTURE_NOTE}|twire-partial`),
+      insertBuy(56.96, 0.862405, `${FIXTURE_NOTE}|twire-partial`),
     ];
 
     const events = marchEvents();
@@ -248,15 +248,15 @@ describe("equityBrokerageCapitalFlows fixture", () => {
   it("single-leg + transfer wires on one day = ambiguous → full reference for a partial buy", () => {
     if (!usdId || !clpId || !stockId) return;
     const ids = [
-      insertWire(50_000, 54.68, `${FIXTURE_NOTE}|mixed-wires`),
+      insertWire(50_000, 56.42, `${FIXTURE_NOTE}|mixed-wires`),
       insertWireTransfer(20_000, 21.87, `${FIXTURE_NOTE}|mixed-wires`),
-      insertBuy(55.22, 0.873613, `${FIXTURE_NOTE}|mixed-wires`),
+      insertBuy(56.96, 0.862405, `${FIXTURE_NOTE}|mixed-wires`),
     ];
 
     const events = marchEvents();
     expect(events).toHaveLength(1);
     expect(events[0]!.capital_kind).toBe("usd_reference");
-    expect(events[0]!.amt).toBe(49_698);
+    expect(events[0]!.amt).toBe(51_264);
 
     for (const id of ids) db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
   });
@@ -288,11 +288,11 @@ describe("equityBrokerageCapitalFlows fixture", () => {
         )
         .run(stockId, usdId, note).lastInsertRowid
     );
-    // Buys add up to the wire's dollars plus the prior dividend (40 + 16.81 = 54.68 + 2.13).
-    const wireId = insertWire(50_000, 54.68, note);
+    // Buys add up to the wire's dollars plus the prior dividend (40 + 18.55 = 56.42 + 2.13).
+    const wireId = insertWire(50_000, 56.42, note);
     const buyA = insertBuy(40, 0.6, note);
-    const buyB = insertBuy(16.81, 0.3, note);
-    const total = 56.81;
+    const buyB = insertBuy(18.55, 0.3, note);
+    const total = 58.55;
 
     const flows = marchSortFlows();
     const byTie = new Map(flows.map((f) => [f.tie, f]));
@@ -305,8 +305,8 @@ describe("equityBrokerageCapitalFlows fixture", () => {
     expect(aWire.amt).toBe(Math.round((50_000 * 40) / total));
     // The last buy takes the rest of the wire, so the pesos add up to it exactly.
     expect(aWire.amt + bWire.amt).toBe(50_000);
-    expect(aWire.amt_usd! + bWire.amt_usd!).toBeCloseTo(54.68, 9);
-    const aResidUsd = 40 - (54.68 * 40) / total;
+    expect(aWire.amt_usd! + bWire.amt_usd!).toBeCloseTo(56.42, 9);
+    const aResidUsd = 40 - (56.42 * 40) / total;
     expect(aResid.capital_kind).toBe("usd_reference");
     expect(aResid.amt_usd).toBeCloseTo(aResidUsd, 9);
     expect(aResid.amt).toBeCloseTo(aResidUsd * 900, 4);
@@ -329,9 +329,9 @@ describe("equityBrokerageCapitalFlows fixture", () => {
   it("one wire exactly covering two same-day buys carries no residual", () => {
     if (!usdId || !stockId) return;
     const note = `${FIXTURE_NOTE}|wire-shared-exact`;
-    const wireId = insertWire(50_000, 54.68, note);
+    const wireId = insertWire(50_000, 56.42, note);
     const buyA = insertBuy(30, 0.5, note);
-    const buyB = insertBuy(24.68, 0.4, note);
+    const buyB = insertBuy(26.42, 0.4, note);
 
     const flows = marchSortFlows();
     expect(flows).toHaveLength(2);
@@ -346,7 +346,7 @@ describe("equityBrokerageCapitalFlows fixture", () => {
     if (!usdId || !stockId) return;
     const note = `${FIXTURE_NOTE}|wire-shared-under`;
     const ids = [
-      insertWire(50_000, 54.68, note),
+      insertWire(50_000, 56.42, note),
       insertBuy(20, 0.3, note),
       insertBuy(10, 0.2, note),
     ];
@@ -364,8 +364,8 @@ describe("equityBrokerageCapitalFlows fixture", () => {
     if (!usdId || !stockId) return;
     const note = `${FIXTURE_NOTE}|wire-shared-owner`;
     const ids = [
-      insertWire(50_000, 54.68, note),
-      insertBuy(54.68, 0.8, note),
+      insertWire(50_000, 56.42, note),
+      insertBuy(56.42, 0.8, note),
       insertBuy(10, 0.2, note),
     ];
 

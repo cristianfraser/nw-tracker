@@ -5,12 +5,12 @@ describe("pairStatementLines", () => {
   it("pairs exact merchant+amount first, then a leftover by amount and merchant prefix", () => {
     const pairing = pairStatementLines(
       [
-        { merchant: "MERPAGO*CABIFY", amount: 9851, kind: "purchase" },
+        { merchant: "MERPAGO*CABIFY", amount: 9420, kind: "purchase" },
         // The bank's short name; the PDF layout stored it with the glued charge-type column.
         { merchant: "SEG AUTO SANTANDER", amount: 31688, kind: "charge" },
       ],
       [
-        { merchant: "MERPAGO*CABIFY", amount: 9851 },
+        { merchant: "MERPAGO*CABIFY", amount: 9420 },
         { merchant: "SEG AUTO SANTANDER COMPRAS P.A.T.", amount: 31688 },
       ]
     );

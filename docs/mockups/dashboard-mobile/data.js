@@ -30,7 +30,7 @@ window.MOCK = {
     ["Mortgage · Centro", "on the 11th", "$378.210", "out"],
   ],
   moves: [
-    ["Lider Express Lyon", "Today · Visa 4417", "−$23.480", "neg"],
+    ["Lider Express Lyon", "Today · Visa 4417", "−$22.870", "neg"],
     ["Northwind Labs · salary", "Yesterday · Checking", "+$4.180.000", "pos"],
     ["Buy SPY · 3 shares", "Yesterday · Broker USD", "US$1.812,30", ""],
     ["Uber Trip", "Dec 17 · Mastercard 8823", "−$6.910", "neg"],

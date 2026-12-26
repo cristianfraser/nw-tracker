@@ -49,9 +49,9 @@ describe("the broker mail rules", () => {
     expect(fintual.amounts).toContainEqual({ value: 1000, currency: "usd" });
     expect(fintual.amounts.every((a) => a.currency === "usd" && a.value > 0)).toBe(true);
     expect(fintual.shares).toContain(12.5);
-    const racional = mailFigures("Vendiste Vitest ETF (VTX) Acciones compradas Acciones vendidas 1.70471373 Monto vendido US$5076.76 · CLP 1.234");
-    expect(racional.shares).toContain(1.70471373);
-    expect(racional.amounts).toContainEqual({ value: 5076.76, currency: "usd" });
+    const racional = mailFigures("Vendiste Vitest ETF (VTX) Acciones compradas Acciones vendidas 12.40518672 Monto vendido US$6202.59 · CLP 1.234");
+    expect(racional.shares).toContain(12.40518672);
+    expect(racional.amounts).toContainEqual({ value: 6202.59, currency: "usd" });
     expect(racional.amounts).toContainEqual({ value: 1234, currency: "clp" });
     expect(mailFigures("Nueva función en tu app")).toEqual({ amounts: [], shares: [] });
   });

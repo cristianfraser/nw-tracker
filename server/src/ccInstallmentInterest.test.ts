@@ -57,8 +57,8 @@ describe("installment interest", () => {
     cleanup();
     // 3,09 %: principal 2xx.xxx, cuotas 1xx.xxx + 1xx.xxx + 1xx.xxx = 3xx.xxx → interest 2x.xxx.
     const rated = insertPlan("rated", "2036-11-08", 414_418, 3);
-    insertCuotaLine(rated, "rated", "22/12/2036", 1, 385_861, 107_900, "3,09 %");
-    insertCuotaLine(rated, "rated", "24/01/2037", 2, 385_861, 107_900, "3,09 %");
+    insertCuotaLine(rated, "rated", "22/12/2036", 1, 385_861, 104_300, "3,09 %");
+    insertCuotaLine(rated, "rated", "24/01/2037", 2, 385_861, 104_300, "3,09 %");
     // 0 %: the cuotas round 7 pesos above the principal — not interest.
     const free = insertPlan("free", "2036-11-09", 108_954, 3);
     insertCuotaLine(free, "free", "22/12/2036", 1, 124_067, 36_318, "0,00% (T)");

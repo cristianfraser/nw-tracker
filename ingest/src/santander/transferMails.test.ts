@@ -80,10 +80,10 @@ describe("decodeTransferMail", () => {
       mail(
         "Aviso de transferencia entre productos",
         "2036-03-01 15:35",
-        "Aviso Transferencia entre productos Tu transferencia se ha realizado con éxito. Estimado (a) PERSONA UNO: Te enviamos el detalle de la transferencia que acabas de realizar. Monto de Transferencia: 1.150.000.- ORIGEN Tipo de cuenta: Cuenta Vista Cuenta N : 0-070-11-11111-1 DESTINO Tipo de cuenta: Cuenta Corriente Cuenta N : 0-000-11-11111-1 "
+        "Aviso Transferencia entre productos Tu transferencia se ha realizado con éxito. Estimado (a) PERSONA UNO: Te enviamos el detalle de la transferencia que acabas de realizar. Monto de Transferencia: 1.180.000.- ORIGEN Tipo de cuenta: Cuenta Vista Cuenta N : 0-070-11-11111-1 DESTINO Tipo de cuenta: Cuenta Corriente Cuenta N : 0-000-11-11111-1 "
       )
     )!;
-    expect(own).toMatchObject({ kind: "between_own_products", amount: 1150000, from: { account_number: "0-070-11-11111-1" }, to: { account_number: "0-000-11-11111-1" } });
+    expect(own).toMatchObject({ kind: "between_own_products", amount: 1180000, from: { account_number: "0-070-11-11111-1" }, to: { account_number: "0-000-11-11111-1" } });
     const scheduled = decodeTransferMail(
       mail(
         "Aviso de Transferencias a Fecha",

@@ -208,11 +208,11 @@ describe("planRacionalEmailMovements", () => {
       // 15% US withholding), so even with a held ticker and a subject amount nothing is planned.
       const grossOnly = brokerNotification({
         kind: "dividend",
-        subject: "Recibiste USD $2,75 en dividendos de VTDIV",
+        subject: "Recibiste USD $2,94 en dividendos de VTDIV",
         occurred_at: iso,
         message_id: "<vitest-div@test>",
         ticker: "VTDIV",
-        gross_amount: 2.75,
+        gross_amount: 2.94,
         currency: "usd",
       });
       expect(planRacionalEmailMovements([grossOnly])).toEqual([]);

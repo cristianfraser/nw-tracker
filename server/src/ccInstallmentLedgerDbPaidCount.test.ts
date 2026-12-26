@@ -125,7 +125,7 @@ describe("ccInstallmentsDbApiPayload", () => {
          account_id, card_group, canonical_row_id, dedupe_key, parser_row_id_sample, source_pdf_sample,
          purchase_date, total_amount_minor, currency, cuotas_totales, merchant, description_merged, source
        ) VALUES (?, 'A', ?, NULL, NULL, NULL, ?, ?, 'clp', ?, ?, ?, 'pdf')`
-    ).run(master.id, "cancelled-1", "2025-02-07", 54_990, 6, "MP MERCADO LIBRE", "MP MERCADO LIBRE");
+    ).run(master.id, "cancelled-1", "2025-02-07", 52_490, 6, "MP MERCADO LIBRE", "MP MERCADO LIBRE");
     const pid = (
       db.prepare(
         `SELECT id FROM cc_installment_purchases WHERE account_id = ? AND canonical_row_id = 'cancelled-1'`
@@ -142,7 +142,7 @@ describe("ccInstallmentsDbApiPayload", () => {
     db.prepare(
       `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, description_merged, amount_minor, installment_flag)
        VALUES (?, '2025-03-10', 'NOTA DE CREDITO', 'SANTIAGO | NOTA DE CREDITO', ?, 0)`
-    ).run(sid, -54_990);
+    ).run(sid, -52_490);
 
     const payload = ccInstallmentsDbApiPayload(master.id);
     const inTables = [...payload.purchases, ...payload.purchases_completed].find(

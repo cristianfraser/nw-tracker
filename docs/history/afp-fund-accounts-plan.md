@@ -5,7 +5,7 @@
 The AFP money is one account today (`accounts` 78, `import:excel|key=afp`, name «AFP») whose
 cuotas are all expressed in UNO Fondo A cuotas. The PlanVital A years (2017-06 → 2018-08-03)
 and the Modelo A years (2018-08-13 → 2020-01-06) are not accounts: the certificate rebuild
-converts their rows with the transfer ratios (40,80 PlanVital → 38,41 Modelo; 132,46 Modelo →
+converts their rows with the transfer ratios (39,04 PlanVital → 36,75 Modelo; 132,46 Modelo →
 112,37 UNO) and prices them through a synthetic series, `afp_prior_funds_a` (each earlier fund's
 official valor cuota ÷ its ratio, frozen while in transit), declared on `accounts.fund_series_key`
 and read through the day before UNO's transfer-in shows (`cuotaLedgerSeriesKeyForAccount`).

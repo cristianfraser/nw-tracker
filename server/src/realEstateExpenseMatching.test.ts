@@ -230,7 +230,7 @@ describe("displayAmountClp", () => {
 });
 
 describe("findInvalidRealEstateExpenseLinks", () => {
-  const exp = expectation({ id: 10, amount_clp: 61_320, spent_on: "2024-05-31" });
+  const exp = expectation({ id: 10, amount_clp: 58_740, spent_on: "2024-05-31" });
 
   it("reports a link whose purchase is no longer an eligible line", () => {
     const links = new Map([[10, { expense_entry_id: 10, purchase_key: "line-pr:gone", link_source: "manual" as const }]]);
@@ -240,7 +240,7 @@ describe("findInvalidRealEstateExpenseLinks", () => {
   });
 
   it("reports a link whose purchase left the bill's month window", () => {
-    const line = ccLine({ purchase_key: "line-pr:late", amount_clp: 61_320, purchase_on: "2024-09-02" });
+    const line = ccLine({ purchase_key: "line-pr:late", amount_clp: 58_740, purchase_on: "2024-09-02" });
     const links = new Map([[10, { expense_entry_id: 10, purchase_key: "line-pr:late", link_source: "auto" as const }]]);
     expect(findInvalidRealEstateExpenseLinks([exp], [line], links)).toEqual([
       { expense_entry_id: 10, purchase_key: "line-pr:late", problem: "outside_window" },
@@ -248,7 +248,7 @@ describe("findInvalidRealEstateExpenseLinks", () => {
   });
 
   it("says nothing about a link that holds", () => {
-    const line = ccLine({ purchase_key: "line-pr:ok", amount_clp: 61_320, purchase_on: "2024-06-21" });
+    const line = ccLine({ purchase_key: "line-pr:ok", amount_clp: 58_740, purchase_on: "2024-06-21" });
     const links = new Map([[10, { expense_entry_id: 10, purchase_key: "line-pr:ok", link_source: "auto" as const }]]);
     expect(findInvalidRealEstateExpenseLinks([exp], [line], links)).toEqual([]);
   });

@@ -88,7 +88,7 @@ describe("buildCcHistorialChartSeries", () => {
       [
         makeFacturacion("2025-07", {
           facturado: 2_808_715,
-          facturado_other_streams: usdOtherStream(84.77, 80_000),
+          facturado_other_streams: usdOtherStream(84.15, 80_000),
           facturado_total: 2_888_715,
           cuota_a_pagar: 50_000,
         }),
@@ -99,7 +99,7 @@ describe("buildCcHistorialChartSeries", () => {
       cuotas: 50_000,
       rest: 2_758_715,
       usd_clp: 80_000,
-      usd: 84.77,
+      usd: 84.15,
       total: 2_888_715,
     });
   });

@@ -46,7 +46,7 @@ const COMERCIO_3: CardListingLine["cuota_purchase"] = {
   first_cuota_bills: "next_cycle",
   cuota_count: 3,
   count_source: "stamp_tax",
-  stamp_tax_clp: 79,
+  stamp_tax_clp: 70,
 };
 const COMERCIO_UNKNOWN: CardListingLine["cuota_purchase"] = {
   first_cuota_bills: "next_cycle",
@@ -64,8 +64,8 @@ const CONTADO_UNKNOWN: CardListingLine["cuota_purchase"] = {
 /** The Municipalidad (known count), its stamp tax, Fullneumático (unknown) and a plain purchase. */
 function septemberLines(): CardListingLine[] {
   return [
-    listingLine("2026-08-27", "MUNICIPALIDAD DE MAIPU", 29_990, { cuota: COMERCIO_3 }),
-    listingLine("2026-08-27", "MUNICIPALIDAD DE MAIPU", 79),
+    listingLine("2026-08-27", "MUNICIPALIDAD DE MAIPU", 26_500, { cuota: COMERCIO_3 }),
+    listingLine("2026-08-27", "MUNICIPALIDAD DE MAIPU", 70),
     listingLine("2026-09-05", "FULLNEUMATICO QUILIN", 167_310, { cuota: CONTADO_UNKNOWN }),
     listingLine("2026-09-03", "SUPERMERCADO VITEST", 10_000),
   ];
@@ -254,7 +254,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
 
     feed([
       { ...listingLine("2026-09-10", "VITEST ADICIONAL", 20_400), holder: "additional" },
-      { ...listingLine("2026-09-10", "VITEST TITULAR", 11_960), holder: "titular" },
+      { ...listingLine("2026-09-10", "VITEST TITULAR", 12_340), holder: "titular" },
       listingLine("2026-09-10", "VITEST PENDIENTE", 7_000),
     ]);
 
@@ -272,7 +272,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
   it("turns known-count cuota purchases into plans, tags the rest, and bills neither in full", () => {
     const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     // Already on file as one-shots (a paste cut the names at 15 characters).
-    const municipalidad = insertBucketLine(sept, "2026-08-27", "MUNICIPALIDAD D", 29_990);
+    const municipalidad = insertBucketLine(sept, "2026-08-27", "MUNICIPALIDAD D", 26_500);
     const neumaticos = insertBucketLine(sept, "2026-09-05", "FULLNEUMATICO Q", 167_310);
     const super1 = insertBucketLine(sept, "2026-09-03", "SUPERMERCADO VITEST", 10_000);
 
@@ -281,7 +281,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     expect(imported.plans_created).toEqual([
       expect.objectContaining({
         merchant: "MUNICIPALIDAD DE MAIPU",
-        principal_clp: 29_990,
+        principal_clp: 26_500,
         cuotas: 3,
         kind: "cuota_comercio",
         first_due_month: "2026-10",
@@ -294,7 +294,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
          WHERE p.account_id = ?`
       )
       .get(accountId);
-    expect(plan).toEqual({ source: "manual", first_due_month: "2026-10", kind: "cuota_comercio", cuotas_source: "stamp_tax", stamp_tax: 79, stamp_tax_currency: "clp" });
+    expect(plan).toEqual({ source: "manual", first_due_month: "2026-10", kind: "cuota_comercio", cuotas_source: "stamp_tax", stamp_tax: 70, stamp_tax_currency: "clp" });
     // The plan is made over the purchase's own line, which stays under it (the movement).
     expect(lineExists(municipalidad)).toBe(true);
     expect(
@@ -314,11 +314,11 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     const september = buildFacturaciones(accountId, ledger.months).find((f) => f.billing_month === "2026-09")!;
     // Only the plain purchase and the stamp tax (a charge of the cycle) bill in September: the cuota
     // comercio bills from October, the precio contado's first cuota is unknown until the statement.
-    expect(september).toMatchObject({ is_open_month: true, facturado_total: 10_000 + 79 });
+    expect(september).toMatchObject({ is_open_month: true, facturado_total: 10_000 + 70 });
     const october = ledger.months.find((m) => m.month === "2026-10");
     expect(october?.breakdown.map((b) => b.label)).toEqual(["MUNICIPALIDAD DE MAIPU"]);
     const detail = buildBillingDetailByMonth(accountId, ledger.months).find((d) => d.billing_month === "2026-09")!;
-    expect(detail.cupo_statement).toBe(29_990 + 167_310);
+    expect(detail.cupo_statement).toBe(26_500 + 167_310);
   });
 
   it("a feed-created plan keeps its line as the purchase's row; the bank's cuotas are not the user's to undo", () => {
@@ -351,7 +351,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
 
   it("a feed plan over a split line reports the dropped pieces; only a hand-made plan may be deleted", () => {
     const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
-    const split = insertBucketLine(sept, "2026-08-27", "MUNICIPALIDAD DE MAIPU", 29_990);
+    const split = insertBucketLine(sept, "2026-08-27", "MUNICIPALIDAD DE MAIPU", 26_500);
     const plain = insertBucketLine(sept, "2026-09-03", "SUPERMERCADO VITEST", 10_000);
     replaceExpenseLinePieces("cc", split, [{ amount: 10_000, category_slug: "supermarket" }]);
 
@@ -387,7 +387,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     // Municipalidad plan (2x.xxx from 27/08), and keeps it after that plan has been paid off.
     const walk = ccInstallmentDebtDailyFrame(accountId, ["2026-08-26", "2026-09-04", "2026-09-05", "2027-06-30"])!;
     expect(walk[0]).toBeNull();
-    expect(walk[1]).toBe(29_990);
+    expect(walk[1]).toBe(26_500);
     expect(walk[2]! - walk[1]!).toBe(167_310);
     expect(walk[3]).toBe(167_310);
 
@@ -480,9 +480,9 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     const imported = feed(
       [
         listingLine("2026-08-28", "RECAUDACION EX PLAZA LYON", 1_629_164, {
-          cuota: { first_cuota_bills: "next_cycle", cuota_count: 3, count_source: "stamp_tax", stamp_tax_clp: 4_221 },
+          cuota: { first_cuota_bills: "next_cycle", cuota_count: 3, count_source: "stamp_tax", stamp_tax_clp: 4_301 },
         }),
-        listingLine("2026-08-28", "RECAUDACION EX PLAZA LYON", 4_221),
+        listingLine("2026-08-28", "RECAUDACION EX PLAZA LYON", 4_301),
       ],
       { usd: false }
     ).accounts[0]!;
@@ -599,17 +599,17 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     const closeOnRecord = { saldo_inicial: { clp: 3_204_518, usd: 412.35 } };
     const lines = [
       { currency: "usd" as const, amount: 13.24 },
-      { currency: "usd" as const, amount: 13.22 },
+      { currency: "usd" as const, amount: 12.84 },
       { currency: "usd" as const, amount: -412.35 },
       { currency: "clp" as const, amount: 10_000 },
     ];
     expect(
-      feedMirrorCurrencies({ stated: new Set(["clp"]), closeOnRecord, lines, bankUsed: { clp: 9_000_000, usd: 26.46 } })
+      feedMirrorCurrencies({ stated: new Set(["clp"]), closeOnRecord, lines, bankUsed: { clp: 9_000_000, usd: 26.08 } })
     ).toEqual({ clp: "saldo_inicial", usd: "cupo_identity" });
     // A cent off, no summary, or no close on record: the row-only rule stays.
-    expect(feedMirrorCurrencies({ stated: new Set(["clp"]), closeOnRecord, lines, bankUsed: { usd: 26.47 } })).toEqual({ clp: "saldo_inicial" });
+    expect(feedMirrorCurrencies({ stated: new Set(["clp"]), closeOnRecord, lines, bankUsed: { usd: 26.09 } })).toEqual({ clp: "saldo_inicial" });
     expect(feedMirrorCurrencies({ stated: new Set(), closeOnRecord, lines, bankUsed: {} })).toEqual({});
-    expect(feedMirrorCurrencies({ stated: new Set(), closeOnRecord: null, lines, bankUsed: { usd: 26.46 } })).toEqual({});
+    expect(feedMirrorCurrencies({ stated: new Set(), closeOnRecord: null, lines, bankUsed: { usd: 26.08 } })).toEqual({});
     // Pesos: the identity holds only without cuota plans outstanding.
     expect(feedMirrorCurrencies({ stated: new Set(), closeOnRecord, lines, bankUsed: { clp: 3_214_518 } })).toEqual({ clp: "cupo_identity" });
     // Any currency the close and the bank's summary name is judged the same way: euros here.
@@ -626,14 +626,14 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     // utilizado the listed rows add up to. An earlier night recorded the close with both totals.
     feed([], { sourceRef: "card-movements-vitest-identity-0.json" });
     const sept = insertStatement({ source: "import:web-paste|open|2026-09|usd", date: "20/09/2026", currency: "usd" });
-    const stale = insertUsdBucketLine(sept, "2026-09-16", "APPLE.COM/BILL", 13.22);
-    const kept = insertUsdBucketLine(sept, "2026-09-12", "APPLE.COM/BILL", 13.28);
+    const stale = insertUsdBucketLine(sept, "2026-09-16", "APPLE.COM/BILL", 12.84);
+    const kept = insertUsdBucketLine(sept, "2026-09-12", "APPLE.COM/BILL", 12.96);
     const usdLines = [
-      listingLine("2026-09-17", "APPLE.COM/BILL", 13.22, { currency: "usd" }),
-      listingLine("2026-09-12", "APPLE.COM/BILL", 13.28, { currency: "usd" }),
-      listingLine("2026-09-18", "RENDER.COM", 20.55, { currency: "usd" }),
+      listingLine("2026-09-17", "APPLE.COM/BILL", 12.84, { currency: "usd" }),
+      listingLine("2026-09-12", "APPLE.COM/BILL", 12.96, { currency: "usd" }),
+      listingLine("2026-09-18", "RENDER.COM", 21.30, { currency: "usd" }),
     ];
-    const usdUsed = 412.35 + 13.22 + 13.28 + 20.55;
+    const usdUsed = 412.35 + 12.84 + 12.96 + 21.30;
 
     // Off by a cent: the dollar side is not proved complete; the pending row the bank re-dated is
     // still the same purchase reworded (same shop and amount), restated in place.
@@ -654,7 +654,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     const restated = db
       .prepare(
         `SELECT l.id, l.transaction_date FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
-         WHERE s.account_id = ? AND l.merchant = 'APPLE.COM/BILL' AND l.currency = 'usd' AND ${minorAmountSql("l.amount_minor", "l.currency")} = 13.22`
+         WHERE s.account_id = ? AND l.merchant = 'APPLE.COM/BILL' AND l.currency = 'usd' AND ${minorAmountSql("l.amount_minor", "l.currency")} = 12.84`
       )
       .all(accountId);
     expect(restated).toEqual([{ id: stale, transaction_date: "17/09/2026" }]);

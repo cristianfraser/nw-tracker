@@ -237,16 +237,16 @@ describe("a planted grocery-receipt line the bank lists on a later day", () => {
   });
 
   it("skips the Monday listing of a Saturday boleta, every night", () => {
-    expect(plantBoleta("EXPRESS VITEST, SANTIAGO", 11_670).inserted).toBe(1);
+    expect(plantBoleta("EXPRESS VITEST, SANTIAGO", 12_310).inserted).toBe(1);
     expect(db.prepare(`SELECT source FROM cc_planted_charge_lines WHERE account_id = ?`).all(plantedCard)).toEqual([
       { source: "cc_lider_boleta" },
     ]);
     for (const night of ["a", "b"]) {
-      const card = feed(`one-${night}`, [listingLine(mon, "EXPRESS VITEST, SANTIAGO", 11_670)]);
+      const card = feed(`one-${night}`, [listingLine(mon, "EXPRESS VITEST, SANTIAGO", 12_310)]);
       expect(card.inserted).toBe(0);
-      expect(card.skipped_planted_same_purchase).toMatchObject([{ listing_date: mon, planted_date: sat, amount: 11_670 }]);
+      expect(card.skipped_planted_same_purchase).toMatchObject([{ listing_date: mon, planted_date: sat, amount: 12_310 }]);
     }
-    expect(linesOf(11_670)).toEqual([sat]);
+    expect(linesOf(12_310)).toEqual([sat]);
   });
 
   it("imports the second of two such listing lines: one planted line absorbs one", () => {

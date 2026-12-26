@@ -67,7 +67,7 @@ provenance only.
 - **`flow_evidence`** carries what the writer knows, stated explicitly at insert:
   - `source_kind`: what document or process wrote the row;
   - `document_key`: the importer's identity for the row (today in the note): e.g.
-    `fintual-wallet:297264`, `afc-cotizacion:2019-05:2019-06-13`, `fintual-cert:<goal>:<day>`,
+    `fintual-wallet:123456`, `afc-cotizacion:2019-05:2019-06-13`, `fintual-cert:<goal>:<day>`,
     `afp-ledger:<afp>:<day>`, `mail:<issuer>:<sent at>`, `cartola-anchor:<account>`;
   - `stated_description`: the text the document printed, when it printed one.
 - **`flow_kind` on every row.** A row whose kind is only in its note gets a real kind (e.g. a
@@ -159,8 +159,8 @@ The same principle applies to card lines: the line's kind should come from the t
 document states, not from merchant text.
 
 **Symptom (user-confirmed).** «Últimos movimientos» shows «Lider Express (Plaza Lyon) ·
-Supermercado · $3.262 · 2026-12-03». The row is really Santander ·4444's «IMPTO. DECRETO LEY
-3475» (stamp tax) on a same-day «cuota comercio» purchase of 1.205.269.
+Supermercado · $3.127 · 2026-12-03». The row is really Santander ·4444's «IMPTO. DECRETO LEY
+3475» (stamp tax) on a same-day «cuota comercio» purchase of 1.184.650.
 
 **Cause.**
 - The Santander feed gives the tax row the purchase's merchant. The type survives only in
@@ -198,8 +198,8 @@ them again on the live DB.
    with the cuota count still derived; a rule case for «IMPUESTO DL 3475 C. CONTADO».
 
 **The purchase is a card payment, and it is already detected (answered 2026-12-05).** The
-1.205.269 «CUOTA COMERCIO EXPRESS PLAZA LYON» is Santander ·4444 paying the Lider ·5555
-facturado of 2026-11 (1.205.269) at a Lider Express till, in 3 cuotas. Live DB: plan 180
+1.184.650 «CUOTA COMERCIO EXPRESS PLAZA LYON» is Santander ·4444 paying the Lider ·5555
+facturado of 2026-11 (1.184.650) at a Lider Express till, in 3 cuotas. Live DB: plan 180
 (`source = manual`, created 2026-12-04) → financing link 15 (account 42, billing month 2026-11,
 created by the matcher 2026-12-04 02:33) → card-to-card transfer 13171 (32 → 42, `pago_tarjeta`).
 «Últimos movimientos» shows it as a `card_payment` row. Only the stamp-tax line is wrong.

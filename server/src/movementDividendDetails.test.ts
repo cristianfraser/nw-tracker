@@ -38,11 +38,11 @@ describe("movementDividendDetails", () => {
   }
 
   it("records gross and withholding against the movement's net and reports the outcome", () => {
-    const id = seedDividend(2.34);
+    const id = seedDividend(2.50);
     const first = upsertMovementDividendDetail({
       movement_id: id,
-      gross_amount: 2.75,
-      withholding_amount: 0.41,
+      gross_amount: 2.94,
+      withholding_amount: 0.44,
       currency: "usd",
       withholding_jurisdiction: "US",
       broker_event_id: "vitest-div-1",
@@ -51,8 +51,8 @@ describe("movementDividendDetails", () => {
     });
     expect(first.outcome).toBe("inserted");
     expect(getMovementDividendDetail(id)).toMatchObject({
-      gross_amount: 2.75,
-      withholding_amount: 0.41,
+      gross_amount: 2.94,
+      withholding_amount: 0.44,
       withholding_jurisdiction: "US",
       withholding_rate_pct: null,
       source: "racional_api",
@@ -60,8 +60,8 @@ describe("movementDividendDetails", () => {
 
     const again = upsertMovementDividendDetail({
       movement_id: id,
-      gross_amount: 2.75,
-      withholding_amount: 0.41,
+      gross_amount: 2.94,
+      withholding_amount: 0.44,
       currency: "usd",
       withholding_jurisdiction: "US",
       broker_event_id: "vitest-div-1",
@@ -74,16 +74,16 @@ describe("movementDividendDetails", () => {
   it("refuses a breakdown whose gross − withholding is not what the movement credited", () => {
     // The 2026-09-22 bug in reverse: a movement booked GROSS must not get a net breakdown
     // stapled on as if it were right.
-    const id = seedDividend(2.75);
+    const id = seedDividend(2.94);
     expect(() =>
       upsertMovementDividendDetail({
         movement_id: id,
-        gross_amount: 2.75,
-        withholding_amount: 0.41,
+        gross_amount: 2.94,
+        withholding_amount: 0.44,
         currency: "usd",
         source: "racional_api",
       })
-    ).toThrow(/credited 2\.75 usd but the document's gross 2\.75 − withholding 0\.41 = 2\.34/);
+    ).toThrow(/credited 2\.94 usd but the document's gross 2\.94 − withholding 0\.44 = 2\.50/);
   });
 
   it("tolerates per-column cent rounding but not a different dividend", () => {
@@ -105,13 +105,13 @@ describe("movementDividendDetails", () => {
   });
 
   it("only accepts dividend_payout transfers in the document's currency", () => {
-    const notDividend = seedDividend(2.34, "stock_buy");
+    const notDividend = seedDividend(2.50, "stock_buy");
     expect(() =>
-      upsertMovementDividendDetail({ movement_id: notDividend, gross_amount: 2.75, withholding_amount: 0.41, currency: "usd", source: "manual" })
+      upsertMovementDividendDetail({ movement_id: notDividend, gross_amount: 2.94, withholding_amount: 0.44, currency: "usd", source: "manual" })
     ).toThrow(/not a dividend_payout transfer/);
-    const dividend = seedDividend(2.34);
+    const dividend = seedDividend(2.50);
     expect(() =>
-      upsertMovementDividendDetail({ movement_id: dividend, gross_amount: 2.75, withholding_amount: 0.41, currency: "clp", source: "manual" })
+      upsertMovementDividendDetail({ movement_id: dividend, gross_amount: 2.94, withholding_amount: 0.44, currency: "clp", source: "manual" })
     ).toThrow(/is in usd, the document says clp/);
     expect(() =>
       upsertMovementDividendDetail({ movement_id: 0, gross_amount: 1, withholding_amount: 0, currency: "usd", source: "manual" })
@@ -203,8 +203,8 @@ describe("movementDividendDetails", () => {
   });
 
   it("cascades away with its movement", () => {
-    const id = seedDividend(2.34);
-    upsertMovementDividendDetail({ movement_id: id, gross_amount: 2.75, withholding_amount: 0.41, currency: "usd", source: "manual" });
+    const id = seedDividend(2.50);
+    upsertMovementDividendDetail({ movement_id: id, gross_amount: 2.94, withholding_amount: 0.44, currency: "usd", source: "manual" });
     db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
     created.splice(created.indexOf(id), 1);
     expect(getMovementDividendDetail(id)).toBeNull();

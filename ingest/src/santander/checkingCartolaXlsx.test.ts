@@ -190,9 +190,9 @@ describe("checkingCartolaXlsx", () => {
 
   it("stops at the footer instead of re-parsing repeated Santander tables", () => {
     const movementRows = [
-      ["03/02", "INTERNET", "PAGO SERVICIO BASICO", "888001", "$555.000", "", "$1.445.000"],
-      ["10/02", "INTERNET", "ABONO TRANSFERENCIA", "888002", "", "$300.000", "$1.745.000"],
-      ["20/02", "OF.CENTRAL", "COMISION MANTENCION", "", "$45.000", "", "$1.700.000"],
+      ["03/02", "INTERNET", "PAGO SERVICIO BASICO", "888001", "$541.000", "", "$1.459.000"],
+      ["10/02", "INTERNET", "ABONO TRANSFERENCIA", "888002", "", "$300.000", "$1.759.000"],
+      ["20/02", "OF.CENTRAL", "COMISION MANTENCION", "", "$45.000", "", "$1.714.000"],
     ];
     // Some Santander exports repeat the whole movement table 2–3× after the footer.
     const cartola = parseCheckingCartolaWorkbook(
@@ -200,7 +200,7 @@ describe("checkingCartolaXlsx", () => {
         ["", "", "", "", "Desde", "31/01/2023"],
         ["", "", "", "", "Hasta", "28/02/2023"],
         ["Saldo inicial:", "$2.000.000"],
-        ["Saldo final:", "$1.700.000"],
+        ["Saldo final:", "$1.714.000"],
         HEADER,
         ...movementRows,
         ["", "", "Resumen de Comisiones", "", "", "", ""],
@@ -214,7 +214,7 @@ describe("checkingCartolaXlsx", () => {
     expect(cartola.period_month).toBe("2023-02");
     expect(cartola.movements).toHaveLength(3);
     expect(
-      cartola.movements.some((m) => m.occurred_on === "2023-02-03" && m.amount_clp === -555_000)
+      cartola.movements.some((m) => m.occurred_on === "2023-02-03" && m.amount_clp === -541_000)
     ).toBe(true);
   });
 

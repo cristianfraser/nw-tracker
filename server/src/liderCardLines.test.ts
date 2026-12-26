@@ -41,7 +41,7 @@ describe("liderCardLines", () => {
       transaction_date: "2026-07-30",
       merchant: "EXPRESS LYON, SANTIAGO",
       currency: "clp",
-      amount: 20470,
+      amount: 21360,
       raw_line: "vitest",
       ...partial,
     };
@@ -51,23 +51,23 @@ describe("liderCardLines", () => {
     const id = masterId();
     if (id == null) return;
     // The manual paste recorded this purchase under a different merchant rendering.
-    seedLine(id, "30/7/2026", "SUPERMERCADO PLAZA LYON LTDA.", 20470);
+    seedLine(id, "30/7/2026", "SUPERMERCADO PLAZA LYON LTDA.", 21360);
 
-    expect(findLedgerLineSameDayAndAmount(id, "2026-07-30", 20470, "clp")?.merchant).toBe(
+    expect(findLedgerLineSameDayAndAmount(id, "2026-07-30", 21360, "clp")?.merchant).toBe(
       "SUPERMERCADO PLAZA LYON LTDA."
     );
-    expect(findLedgerLineSameDayAndAmount(id, "2026-07-29", 20470, "clp")).toBeNull();
+    expect(findLedgerLineSameDayAndAmount(id, "2026-07-29", 21360, "clp")).toBeNull();
     expect(findLedgerLineSameDayAndAmount(id, "2026-07-30", 20471, "clp")).toBeNull();
   });
 
   it("withholds a feed line the ledger already covers under another merchant", () => {
     const id = masterId();
     if (id == null) return;
-    seedLine(id, "30/7/2026", "SUPERMERCADO PLAZA LYON LTDA.", 20470);
+    seedLine(id, "30/7/2026", "SUPERMERCADO PLAZA LYON LTDA.", 21360);
 
     const { importable, sameDayAmount } = classifyLiderLines(id, [
       line({}),
-      line({ transaction_date: "2026-08-03", merchant: "EXPRESS FICTICIA 2., SANTIAGO", amount: 9080 }),
+      line({ transaction_date: "2026-08-03", merchant: "EXPRESS FICTICIA 2., SANTIAGO", amount: 8740 }),
     ]);
     expect(importable.map((l) => l.merchant)).toEqual(["EXPRESS FICTICIA 2., SANTIAGO"]);
     expect(sameDayAmount).toHaveLength(1);
@@ -78,7 +78,7 @@ describe("liderCardLines", () => {
     const id = masterId();
     if (id == null) return;
     // The PDF convention adds " (T)"; the BCI normalizer already matches these two.
-    seedLine(id, "30/7/2026", "EXPRESS LYON, SANTIAGO (T)", 20470);
+    seedLine(id, "30/7/2026", "EXPRESS LYON, SANTIAGO (T)", 21360);
 
     const { importable, sameDayAmount } = classifyLiderLines(id, [line({})]);
     expect(sameDayAmount).toHaveLength(0);

@@ -155,7 +155,7 @@ describe("racional portafolio comisión (cash_fee)", () => {
   }
 
   const feeMovement = () =>
-    brokerMovement({ kind: "fee", title: "Comisión", occurred_on: "2026-08-18", amount: 2335, currency: "clp" });
+    brokerMovement({ kind: "fee", title: "Comisión", occurred_on: "2026-08-18", amount: 2480, currency: "clp" });
 
   it("routes a CLP comisión to the portafolio caja as a cash_fee cost", () => {
     const clp = ensureCashAccount("import:panel|kind=clp|key=clp", "vitest Racional CLP");
@@ -164,7 +164,7 @@ describe("racional portafolio comisión (cash_fee)", () => {
       const planned = planRacionalMovement(feeMovement());
       expect(planned).toMatchObject({
         account_id: caja.accountId,
-        amount: -2335,
+        amount: -2480,
         currency: "clp",
         flow_kind: "cash_fee",
         requires_manual: null,
@@ -194,7 +194,7 @@ describe("racional portafolio comisión (cash_fee)", () => {
         db
           .prepare(
             `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind)
-             VALUES (?, -2335, 'clp', '2026-08-18', 'vitest-racional', 'cash_fee')`
+             VALUES (?, -2480, 'clp', '2026-08-18', 'vitest-racional', 'cash_fee')`
           )
           .run(caja.accountId).lastInsertRowid
       );
@@ -219,7 +219,7 @@ describe("racional portafolio comisión (cash_fee)", () => {
 
       db.prepare(
         `INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind)
-         VALUES (?, -2335, 'clp', '2099-05-18', 'vitest-racional', 'cash_fee')`
+         VALUES (?, -2480, 'clp', '2099-05-18', 'vitest-racional', 'cash_fee')`
       ).run(caja.accountId);
       expect(racionalComisionCrawlDue("2099-05-25").due).toBe(false);
     } finally {

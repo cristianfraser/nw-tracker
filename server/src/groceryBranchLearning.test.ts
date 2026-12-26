@@ -133,8 +133,8 @@ describe("groceryBranchLearning", () => {
   });
 
   it("the statement's line pairs the receipt and learns the branch (« (T)» stripped)", () => {
-    const receipt = insertPendingReceipt("VITEST SUC #2", "2037-01-06", 66830);
-    const lineId = insertLine("VITEST HIPER NUEVO., SANTIAGO (T)", "06/01/2037", 66830);
+    const receipt = insertPendingReceipt("VITEST SUC #2", "2037-01-06", 64170);
+    const lineId = insertLine("VITEST HIPER NUEVO., SANTIAGO (T)", "06/01/2037", 64170);
     expect(learnBranchForPendingReceipt(receipt)).toEqual({
       status: "learned",
       merchant: "VITEST HIPER NUEVO., SANTIAGO",
@@ -155,7 +155,7 @@ describe("groceryBranchLearning", () => {
       /maps to «SOMETHING ELSE»/
     );
     // A line one receipt learned from is not offered to another.
-    const twin = insertPendingReceipt("VITEST SUC #2-B", "2037-01-06", 66830);
+    const twin = insertPendingReceipt("VITEST SUC #2-B", "2037-01-06", 64170);
     expect(learnBranchForPendingReceipt(twin)).toEqual({ status: "no_candidate" });
   });
 

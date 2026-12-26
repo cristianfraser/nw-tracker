@@ -488,9 +488,9 @@ const NAMECHEAP_ORDER_SUBJECT = /^Namecheap Order Summary\b/i;
 
 /**
  * Namecheap's «Namecheap Order Summary», in dollars: the order number, the items table (its HTML
- * part; the plain text leaves it out) — «Domain Renewal crfrsr.io 1 1 year $75.98 $75.98 ICANN Fee
- * $0.00 Domain Privacy 1 0 year $0.00 …» — and «TOTAL $75.98». The concept is what was paid for: a
- * domain item's domain («crfrsr.io»), any other item its title; free items (the domain privacy) are
+ * part; the plain text leaves it out) — «Domain Renewal example.io 1 1 year $72.54 $72.54 ICANN Fee
+ * $0.00 Domain Privacy 1 0 year $0.00 …» — and «TOTAL $72.54». The concept is what was paid for: a
+ * domain item's domain («example.io»), any other item its title; free items (the domain privacy) are
  * left out. Items that do not add up to the total throw; an order of $0 charged nothing.
  */
 function decodeNamecheap(mail: ArchivedMail): ProcessorReceipt | null {
@@ -543,7 +543,7 @@ function decodeEntities(s: string): string {
 /**
  * MercadoLibre's «Compraste <product>» mail: what was bought (the subject: the product, or the first
  * one «… y N productos más»), from whom (every seller with its RUT) and, until 2025, what was paid
- * and how it was charged: «Pagaste $ 15.665 1x $ 8.865 y 1x $ 6.860 con tarjeta de crédito Visa
+ * and how it was charged: «Pagaste $ 14.725 1x $ 8.435 y 1x $ 6.290 con tarjeta de crédito Visa
  * terminada en 3333» — one card charge per «Nx» term (an order from several sellers is charged once
  * per seller), a term with N > 1 a charge in N cuotas («6x $ 4.641 17 sin intereses», the cents
  * after the space); no term («Con tarjeta de crédito …») is one charge of the whole. Since 2026 the
@@ -661,7 +661,7 @@ function decodeAmazonShipment(mail: ArchivedMail): ProcessorReceipt | null {
 const AMAZON_ORDER_SUBJECT = /^(?:Your )?Amazon\.com order(?: of | #|$)(?!.*\bhas (?:shipped|been cancell?ed)\b)|^Ordered: /;
 
 /**
- * Amazon's order confirmation: «Order Total: $38.93» (to 2025-03), «Total $43.58» («Ordered: "…"»,
+ * Amazon's order confirmation: «Order Total: $36.42» (to 2025-03), «Total $41.25» («Ordered: "…"»,
  * 2025 on). What the card is charged is the shipments' totals (`decodeAmazonShipment`); the server
  * reads an order's confirmation only when none of its shipments pairs — a gift-card balance pays
  * part of a shipment, an order shipped with no mail.

@@ -51,20 +51,20 @@
     { "name": "feed dollars keep their cents", "line": { "date": "2026-11-06", "merchant": "SHOP VITEST", "currency": "usd", "amount": 13.77, "raw_text": "x" }, "stored_amount": 13.77 }
   ],
   "paste": [
-    { "name": "Santander shows a charge negative", "card_group": "santander", "merchant": "ARAMCO", "currency": "clp", "pasted": -1990, "stored_amount": 1990 },
+    { "name": "Santander shows a charge negative", "card_group": "santander", "merchant": "ARAMCO", "currency": "clp", "pasted": -2150, "stored_amount": 2150 },
     { "name": "Santander shows a credit positive", "card_group": "santander", "merchant": "DEVOLUCION X", "currency": "clp", "pasted": 500, "stored_amount": -500 },
     { "name": "a payment is a credit whatever the issuer shows (Santander)", "card_group": "santander", "merchant": "PAGO", "currency": "clp", "pasted": 6593647, "stored_amount": -6593647 },
     { "name": "a payment is a credit whatever the issuer shows (BCI)", "card_group": "BCI", "merchant": "PAGO", "currency": "clp", "pasted": -427738, "stored_amount": -427738 },
     { "name": "BCI shows a charge positive", "card_group": "BCI", "merchant": "TOKU *METLIFE HIPOTE", "currency": "clp", "pasted": 1258815, "stored_amount": 1258815 },
     { "name": "BCI keeps a refund negative", "card_group": "BCI", "merchant": "GLASS LIDER.CL", "currency": "clp", "pasted": -33269, "stored_amount": -33269 },
-    { "name": "CMR shows charges positive", "card_group": "CMR", "merchant": "TIENDA", "currency": "clp", "pasted": 12990, "stored_amount": 12990 },
+    { "name": "CMR shows charges positive", "card_group": "CMR", "merchant": "TIENDA", "currency": "clp", "pasted": 13490, "stored_amount": 13490 },
     { "name": "CMR refund", "card_group": "CMR", "merchant": "DEVOLUCION TIENDA", "currency": "clp", "pasted": -2990, "stored_amount": -2990 },
     { "name": "CMR payment", "card_group": "CMR", "merchant": "PAGO", "currency": "clp", "pasted": 10000, "stored_amount": -10000 },
     { "name": "Santander dollars keep their cents", "card_group": "santander", "merchant": "APPLE.COM/BILL", "currency": "usd", "pasted": -9.5, "stored_amount": 9.5 }
   ],
   "statement_json": [
     { "name": "a peso purchase", "currency": "clp", "line": { "kind": "purchase", "transaction_date": "2026-09-05", "posting_date": "2026-09-06", "merchant": "SUPERMERCADO VITEST", "amount": 12000, "origin_amount": null, "country": null, "place": "SANTIAGO", "card_last4": "0430", "authorization_code": null, "installment": null, "raw_text": "r" }, "canonical": { "kind": "card_purchase", "transaction_date": "2026-09-05", "posting_date": "2026-09-06", "printed_transaction_date": null, "currency": "clp", "amount": 12000, "place": "SANTIAGO", "origin_card_last4": "0430" } },
-    { "name": "a nota de crédito", "currency": "clp", "line": { "kind": "credit_note", "transaction_date": "2026-09-05", "posting_date": null, "merchant": "NOTA DE CREDITO", "amount": -2140, "origin_amount": null, "country": null, "place": null, "card_last4": null, "authorization_code": null, "installment": null, "raw_text": "r" }, "canonical": { "kind": "card_refund", "currency": "clp", "amount": -2140, "posting_date": null } },
+    { "name": "a nota de crédito", "currency": "clp", "line": { "kind": "credit_note", "transaction_date": "2026-09-05", "posting_date": null, "merchant": "NOTA DE CREDITO", "amount": -1980, "origin_amount": null, "country": null, "place": null, "card_last4": null, "authorization_code": null, "installment": null, "raw_text": "r" }, "canonical": { "kind": "card_refund", "currency": "clp", "amount": -1980, "posting_date": null } },
     { "name": "dollars rounded to the cent, origin too", "currency": "usd", "line": { "kind": "purchase", "transaction_date": "2026-09-05", "posting_date": null, "merchant": "TIENDA VITEST", "amount": 12.5, "origin_amount": 12295, "country": "US", "place": null, "card_last4": null, "authorization_code": null, "installment": null, "raw_text": "r" }, "canonical": { "kind": "card_purchase", "currency": "usd", "amount": 12.5, "origin_amount": 12295, "country": "US" } }
   ]
 }

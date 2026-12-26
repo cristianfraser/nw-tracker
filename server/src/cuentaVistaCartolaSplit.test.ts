@@ -187,12 +187,12 @@ describe("splitCuentaVistaCartolaByCalendarMonth", () => {
       period_month: "2017-10",
       period_from: "2016-10-28",
       period_to: "2017-10-31",
-      saldo_inicial_clp: 1074,
-      saldo_final_clp: 962,
+      saldo_inicial_clp: 1320,
+      saldo_final_clp: 980,
       month_saldo_final_clp: {
-        "2016-10": 1074,
-        "2016-11": 1074,
-        "2017-10": 962,
+        "2016-10": 1320,
+        "2016-11": 1320,
+        "2017-10": 980,
       },
       movements: [
         {
@@ -215,7 +215,7 @@ describe("splitCuentaVistaCartolaByCalendarMonth", () => {
     const slices = splitCuentaVistaCartolaByCalendarMonth(cartola);
     expect(slices.map((s) => s.period_month)).not.toContain("2016-10");
     expect(slices[0]!.period_month).toBe("2016-11");
-    expect(slices[0]!.saldo_inicial_clp).toBe(1074);
+    expect(slices[0]!.saldo_inicial_clp).toBe(1320);
     expect(
       isCartolaDesdeBoundaryPhantomMonth({
         period_month: "2016-10",

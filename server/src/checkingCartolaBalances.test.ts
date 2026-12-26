@@ -226,7 +226,7 @@ describe("cartola-derived anchor with transfer legs", () => {
   // `WHERE account_id = ?`, so it missed every transfer leg — a transfer row carries the account
   // in from_/to_account_id with account_id NULL, and `NULL = ?` never matches. On the real cuenta
   // vista that hid 260 legs worth −1x.xxx.xxx: the anchor derived to −1x.xxx.xxx instead of
-  // +1.074 and the account's balance read −1x.xxx.xxx instead of 0. It only surfaced when a newly
+  // +1.320 and the account's balance read −1x.xxx.xxx instead of 0. It only surfaced when a newly
   // imported cartola advanced the latest period month and triggered a re-derivation.
   it("derives an anchor that makes the balance equal the cartola saldo final", () => {
     const accountId = createSyntheticAnchorAccount();
