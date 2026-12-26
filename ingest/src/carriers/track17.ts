@@ -19,6 +19,7 @@
  * addresses, recipients and event texts are dropped here. Any answer of a shape this module does not
  * know throws, so a change on 17TRACK's side fails the step instead of guessing.
  */
+import { withSeconds } from "../isoInstant.js";
 import { readKeychainSecret } from "../keychain.js";
 import { CarrierUnidentifiedError, type CarrierRead } from "./carrierRead.js";
 
@@ -133,9 +134,7 @@ function lastEventOf(trackingRef: string, info: Record<string, unknown>): Carrie
   const city = isObject(e.address) && typeof e.address.city === "string" ? e.address.city.trim() : "";
   const located = typeof e.location === "string" ? (e.location.split(",")[0] ?? "").trim() : "";
   const place = (city || located).slice(0, 80);
-  // A seconds-less time («…T02:30-03:00») is valid ISO; the contract wants seconds.
-  const normalized = /T\d{2}:\d{2}(Z|[+-])/.test(at) ? at.replace(/(T\d{2}:\d{2})/, "$1:00") : at;
-  return { at: normalized, place: place.length > 0 ? place : null };
+  return { at: withSeconds(at), place: place.length > 0 ? place : null };
 }
 
 /** One `gettrackinfo` entry → the read. Throws on any shape it does not know. */

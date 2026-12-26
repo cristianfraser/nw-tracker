@@ -9,6 +9,7 @@
  * it ~10 days later. A changed shape throws: a silently empty list would read as «no interest».
  */
 import type { BrokerMovement } from "nw-tracker-contracts";
+import { withSeconds } from "../isoInstant.js";
 import { fintualGql } from "./gql.js";
 
 const OPERATION = "NwTrackerWalletCashInterests";
@@ -19,7 +20,7 @@ const PAGE = 50;
 /** Far beyond any account's history (one credit a month); reaching it means paging is broken. */
 const MAX_PAGES = 20;
 
-/** A full ISO instant with its offset: the shape the `broker.movements` contract takes for `occurred_at`. */
+/** An ISO instant with its offset, its seconds optional. */
 const RE_ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)$/;
 
 /** Decode one page of `stocksWalletCashInterests` into canonical interest movements. */
@@ -45,7 +46,7 @@ export function decodeFintualCashInterests(data: unknown): BrokerMovement[] {
       kind: "interest",
       ticker: null,
       occurred_on: date,
-      occurred_at: createdAt,
+      occurred_at: withSeconds(createdAt),
       amount: cents,
       currency: "usd",
       units: null,

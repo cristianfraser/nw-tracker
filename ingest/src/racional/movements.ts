@@ -1,5 +1,6 @@
 import { isChileanNumber, parseChileanNumber } from "nw-tracker-contracts";
 import type { BrokerDividend, BrokerMovement } from "nw-tracker-contracts";
+import { withSeconds } from "../isoInstant.js";
 
 /**
  * Racional movement rows (as the crawl stages them) → canonical `broker.movements` movements. This
@@ -498,13 +499,16 @@ function decodeRacionalRow(row: RacionalScrapedRow): RacionalMovement {
         `credited ${dividend.net} usd — the record is not this row's`
     );
   }
+  if (dividend && typeof dividend.execution_date !== "string") {
+    throw new Error(`Racional dividend row "${row.title}": its dividend record ${dividend.id} has no credit instant`);
+  }
   // The app's own instant when the crawl read it (every row since the rebuild); before, the list
   // date covered every row and the id's timestamp added the time for rows that had one.
   const createdAt = String(row.created_at ?? "").trim();
   if (createdAt && !listDate) {
     throw new Error(`Racional row "${row.title}" carries an instant but no list day — the crawl output is inconsistent`);
   }
-  const occurredAt = createdAt || (movementId ? racionalMovementTimestamp(movementId) : `${listDate}T00:00:00.000Z`);
+  const occurredAt = withSeconds(createdAt || (movementId ? racionalMovementTimestamp(movementId) : `${listDate}T00:00:00.000Z`));
   // The day is the one the app prints (Chile), not the instant's UTC date.
   const occurredOn = createdAt ? listDate : occurredAt.slice(0, 10);
   const detail = row.fill != null ? requireFill(row.fill, row.title) : parseRacionalDetail(row.detail);
@@ -534,7 +538,7 @@ function decodeRacionalRow(row: RacionalScrapedRow): RacionalMovement {
     commission: detail.commission,
     order_id: detail.order_id,
     title: String(row.title ?? "").trim(),
-    dividend,
+    dividend: dividend && { ...dividend, execution_date: withSeconds(dividend.execution_date) },
     incomplete: incompleteReason(kind, row, detail, ticker),
   };
 }

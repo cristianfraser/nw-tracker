@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { brokerMovementsKind } from "nw-tracker-contracts";
 import {
   normalizeRacionalListRowKey,
   type RacionalScrapedRow,
@@ -232,6 +233,20 @@ describe("racionalMovements — dividend records", () => {
       currency: "usd",
       dividend: record,
     });
+  });
+
+  it("sends instants the contract takes when Racional prints them without seconds", () => {
+    const m = oneMovement({
+      title: "Dividendo",
+      amount: "US$2,50",
+      occurred_on: "2026-09-18",
+      created_at: "2026-09-18T11:56Z",
+      kind_class: "dividends",
+      dividend: { ...record, execution_date: "2026-09-18T07:56-04:00" },
+    });
+    expect(m.occurred_at).toBe("2026-09-18T11:56:00Z");
+    expect(m.dividend?.execution_date).toBe("2026-09-18T07:56:00-04:00");
+    expect(brokerMovementsKind.payload.safeParse({ broker: "racional", read_at: "2026-12-01T00:00:00.000Z", movements: [m] }).success).toBe(true);
   });
 
   it("refuses a record whose net is not the row's printed amount, or attached to a non-dividend", () => {

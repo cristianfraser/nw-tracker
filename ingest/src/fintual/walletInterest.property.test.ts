@@ -24,6 +24,13 @@ describe("decodeFintualCashInterests", () => {
     expect(() => decodeFintualCashInterests({ stocksWalletCashInterests: [{ ...row, createdAt: "12" }] })).toThrow(/ISO instant/);
   });
 
+  it("sends an instant the contract takes when Fintual prints it without seconds", () => {
+    const row = { id: "i1", date: "2026-09-30", createdAt: "2026-09-30T12:00-03:00", amount: 0.1 };
+    const movements = decodeFintualCashInterests({ stocksWalletCashInterests: [row] });
+    expect(movements[0]?.occurred_at).toBe("2026-09-30T12:00:00-03:00");
+    expect(brokerMovementsKind.payload.safeParse({ broker: "fintual", read_at: "2026-12-01T00:00:00.000Z", movements }).success).toBe(true);
+  });
+
   it("decodes or throws its own error for any JSON, and for a valid answer with corruptions", () => {
     fc.assert(
       fc.property(fc.oneof(fc.jsonValue(), mutated(VALID)), (data) =>
