@@ -16,7 +16,10 @@ end unless `--keep` is given.
 ## What a replay is not
 
 - **The database is empty of the person, not of prices.** The reference database gives the public
-  prices and rates, which the server's syncs fetch in a real installation.
+  prices, rates and symbol facts, which the server fetches in a real installation. Which symbols it
+  holds is personal, and it must be the capture's own installation: a symbol it lacks makes the server
+  reach for its provider, and the replay fails.
+- **A fund name without a ticker is not looked up**, so its trades wait as a question in the app.
 - **The server runs with its background jobs off.** The queue's own code queues, dispatches and
   completes each run (`server/scripts/document-replay.ts`), but no scheduler tick or sync runs between them.
 - **macOS only**: `sandbox-exec` is the wall for Python and every other tool; the Node guard beside it

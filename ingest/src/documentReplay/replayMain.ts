@@ -14,8 +14,8 @@
  *   … -- --compare=<a.json>,<b.json>            what differs between two summaries
  *   … -- --summarize-db=<db> --out=<folder>     the summary of any database
  *
- * The capture and the reference database are only read. The reference gives the public prices and
- * rates the server's syncs would have fetched, nothing of the person's. Exit status: non-zero when
+ * The capture and the reference database are only read. The reference, the same installation's, gives
+ * the public prices, rates and symbol facts the server would have fetched. Exit status: non-zero when
  * a site was reached for, a job is left, or `--twice` changed something; a step that fails is in the
  * summary, as it would be in the app.
  */
