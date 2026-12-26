@@ -33,13 +33,10 @@ import type { FlowCcExpenseLineRowDraft } from "./expenseLineTypes.js";
 import { expenseGastosAmountUsdAtDate } from "./flowMoneyAtDate.js";
 import type { ExpenseCategoryRules } from "./expenseCategoryRules.js";
 import {
-  CHECKING_CORRIENTE_INTERNET_TRANSFER_RE,
   CHECKING_GASTOS_CASH_GROUP,
   DAP_ABONO_MAX_DAY_GAP,
   cartolaDocsMatchForDapAbono,
   checkingCreditLooksLikeFintualIncomingWire,
-  checkingCreditLooksLikeMonthBucketCashReturn,
-  checkingCreditMayAutoMatchNetWorthCapitalReturn,
   checkingOutflowIsAtmWithdrawal,
   checkingWithdrawalFundsInvestmentCapital,
   checkingWithdrawalMayAutoMatchDeposit,
@@ -52,8 +49,6 @@ import {
   isInvestmentDepositTarget,
   LONG_NUMERIC_CARGO_REF_RE,
   isMercadoCapitalesCargoDescription,
-  isPayrollRemuneracionCartolaCredit,
-  stripCheckingBranchPrefix,
   withdrawalMayUseSplittableReservaPool,
 } from "./checkingDescriptionPredicates.js";
 import {
@@ -68,7 +63,6 @@ import {
   type CheckingCredit,
   type CheckingMovementRow,
   type CheckingWithdrawal,
-  type CheckingWithdrawalWithAccount,
   type DepositMatchCandidate,
 } from "./checkingCartolaLoaders.js";
 
@@ -259,22 +253,6 @@ export function depositMatchesInternalTransferTiming(
   return Math.abs(daysBetweenIso(deposit.occurred_on, withdrawal.occurred_on)) <= maxDayGap;
 }
 
-/** Day-gap for exact-date ledger retiros; month-bucket accounts use calendar month only. */
-export function ledgerCapitalReturnMatchesTiming(
-  creditOccurredOn: string,
-  outflowOccurredOn: string,
-  outflowCategorySlug: string,
-  maxDayGap: number
-): boolean {
-  if (MONTH_BUCKET_INTERNAL_TRANSFER_CATEGORIES.has(outflowCategorySlug)) {
-    const creditMonth = monthKeyFromYmd(creditOccurredOn);
-    const outflowMonth = monthKeyFromYmd(outflowOccurredOn);
-    return creditMonth != null && creditMonth === outflowMonth;
-  }
-  const dayGap = daysBetweenIso(outflowOccurredOn, creditOccurredOn);
-  return dayGap >= 0 && dayGap <= maxDayGap;
-}
-
 /**
  * Calendar months where non-annulled Mercado Capitales cargos from checking sum to
  * cash/efectivo inflows (e.g. lump deposit into cuenta de ahorro para la vivienda).
@@ -371,68 +349,6 @@ export function creditIsReversingMercadoCapitalesCargo(
   return false;
 }
 
-/** Abono that pairs with a sibling checking withdrawal classified as internal transfer. */
-export function checkingCreditMatchesInternalWithdrawal(
-  credit: { occurred_on: string; amount_clp: number } & BankRowText,
-  creditAccountId: number,
-  checkingWithdrawals: readonly CheckingWithdrawalWithAccount[],
-  deposits: readonly DepositMatchCandidate[],
-  splittablePool: Map<string, number>,
-  maxDayGap: number = MATCH_WINDOWS.deposit_outflow.daysAfter
-): boolean {
-  const want = Math.round(credit.amount_clp);
-  if (want <= 0) return false;
-  if (isPayrollRemuneracionCartolaCredit(credit)) return false;
-  for (const row of checkingWithdrawals) {
-    if (Math.round(Math.abs(row.amount_clp)) !== want) continue;
-    if (Math.abs(daysBetweenIso(credit.occurred_on, row.occurred_on)) > maxDayGap) continue;
-    const wDesc = row.description;
-    const withdrawal = {
-      occurred_on: row.occurred_on,
-      amount_clp: row.amount_clp,
-      description: wDesc,
-    };
-    if (
-      withdrawalMatchesInternalCashTransfer(
-        withdrawal,
-        deposits,
-        maxDayGap,
-        splittablePool,
-        row.account_id
-      )
-    ) {
-      // Corriente→vista traspaso: outflow on A pairs with inflow on B. A same-day
-      // external abono on A (e.g. REMUNERACION) must not be excluded — only B's inflow.
-      if (row.account_id === creditAccountId) continue;
-      return true;
-    }
-    if (
-      row.account_id !== creditAccountId &&
-      isCheckingCorrienteVistaTraspasoOutflow(wDesc) &&
-      CHECKING_CORRIENTE_INTERNET_TRANSFER_RE.test(
-        stripCheckingBranchPrefix(credit.description).trim()
-      )
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/** Negative capital events on net-worth accounts (withdrawals / returns toward checking). */
-export const NET_WORTH_CAPITAL_RETURN_MAX_DAY_GAP = MATCH_WINDOWS.net_worth_capital_return.daysAfter;
-
-/** AFP retiro ledger rows often post days after the checking abono (bidirectional match window). */
-export const AFP_RETIRO_RETURN_MAX_DAY_GAP = MATCH_WINDOWS.afp_retiro_return.daysAfter;
-
-function checkingWithdrawalPairKey(row: {
-  account_id: number;
-  occurred_on: string;
-  amount_clp: number;
-}): string {
-  return `${row.account_id}|${row.occurred_on}|${Math.round(Math.abs(row.amount_clp))}`;
-}
-
 /**
  * The claim a capital-return pairing consumes: the outflow's flow on its account (bug 8 — two twin
  * outflows, same account, day and pesos, are two claims). An outflow with no flow (a synthetic
@@ -447,59 +363,7 @@ export function outflowFlowClaimKey(accountId: number, flowId: number): string {
   return `${accountId}|flow:${flowId}`;
 }
 
-function checkingCreditMatchesCheckingOutflowCapitalReturn(
-  credit: { occurred_on: string; amount_clp: number } & BankRowText,
-  checkingWithdrawals: readonly CheckingWithdrawalWithAccount[],
-  opts: {
-    maxDayGap: number;
-    consumedWithdrawalKeys?: Set<string>;
-  }
-): boolean {
-  const want = Math.round(credit.amount_clp);
-  const description =
-    credit.description;
-  if (!checkingCreditMayAutoMatchNetWorthCapitalReturn(description)) return false;
-
-  for (const withdrawal of checkingWithdrawals) {
-    if (Math.round(Math.abs(withdrawal.amount_clp)) !== want) continue;
-    if (!checkingWithdrawalFundsInvestmentCapital(withdrawal.description)) continue;
-    const dayGap = daysBetweenIso(withdrawal.occurred_on, credit.occurred_on);
-    if (dayGap < 0 || dayGap > opts.maxDayGap) continue;
-    const key = checkingWithdrawalPairKey(withdrawal);
-    if (opts.consumedWithdrawalKeys?.has(key)) continue;
-    opts.consumedWithdrawalKeys?.add(key);
-    return true;
-  }
-  return false;
-}
-
-/** Fintual incoming wire paired with a brokerage/retirement ledger retiro (not AFP). */
-export function checkingCreditMatchesLedgerNetWorthCapitalReturn(
-  credit: { occurred_on: string; amount_clp: number } & BankRowText,
-  ledgerOutflows: readonly DepositMatchCandidate[],
-  opts?: {
-    maxDayGap?: number;
-    consumedLedgerOutflowKeys?: Set<string>;
-  }
-): boolean {
-  const maxDayGap = opts?.maxDayGap ?? NET_WORTH_CAPITAL_RETURN_MAX_DAY_GAP;
-  const want = Math.round(credit.amount_clp);
-  if (want <= 0) return false;
-  const description =
-    credit.description;
-  if (!checkingCreditLooksLikeFintualIncomingWire(description)) return false;
-
-  return ledgerNetWorthCapitalReturnMatchesAmount(
-    credit.occurred_on,
-    want,
-    ledgerOutflows,
-    maxDayGap,
-    opts?.consumedLedgerOutflowKeys
-  );
-}
-
-export type FintualIncomingWireBatch = {
-  key: string;
+type FintualIncomingWireBatch = {
   account_id: number;
   occurred_on: string;
   movement_ids: number[];
@@ -522,10 +386,7 @@ export function buildFintualIncomingWireBatches(
     occurred_on: string;
     amount_clp: number;
   } & BankRowText)[]
-): {
-  batches: FintualIncomingWireBatch[];
-  batchByMovementId: Map<number, FintualIncomingWireBatch>;
-} {
+): FintualIncomingWireBatch[] {
   const byKey = new Map<string, FintualIncomingWireBatch>();
   for (const credit of credits) {
     const key = fintualIncomingWireBatchGroupKey(credit);
@@ -533,7 +394,6 @@ export function buildFintualIncomingWireBatches(
     let batch = byKey.get(key);
     if (batch == null) {
       batch = {
-        key,
         account_id: credit.account_id,
         occurred_on: credit.occurred_on,
         movement_ids: [],
@@ -544,157 +404,7 @@ export function buildFintualIncomingWireBatches(
     batch.movement_ids.push(credit.movement_id);
     batch.total_clp += Math.round(credit.amount_clp);
   }
-  const batches = [...byKey.values()].filter((b) => b.movement_ids.length >= 2);
-  const batchByMovementId = new Map<number, FintualIncomingWireBatch>();
-  for (const batch of batches) {
-    for (const movementId of batch.movement_ids) {
-      batchByMovementId.set(movementId, batch);
-    }
-  }
-  return { batches, batchByMovementId };
-}
-
-function ledgerNetWorthCapitalReturnMatchesAmount(
-  creditOccurredOn: string,
-  wantClp: number,
-  ledgerOutflows: readonly DepositMatchCandidate[],
-  maxDayGap: number,
-  consumedLedgerOutflowKeys?: Set<string>
-): boolean {
-  if (wantClp <= 0) return false;
-  for (const outflow of ledgerOutflows) {
-    if (outflow.category_slug === "afp") continue;
-    if (MONTH_BUCKET_INTERNAL_TRANSFER_CATEGORIES.has(outflow.category_slug)) continue;
-    if (Math.round(outflow.amount_clp) !== wantClp) continue;
-    if (
-      !ledgerCapitalReturnMatchesTiming(
-        creditOccurredOn,
-        outflow.occurred_on,
-        outflow.category_slug,
-        maxDayGap
-      )
-    ) {
-      continue;
-    }
-    const key = netWorthCapitalLedgerOutflowPairKey(outflow);
-    if (consumedLedgerOutflowKeys?.has(key)) continue;
-    consumedLedgerOutflowKeys?.add(key);
-    return true;
-  }
-  return false;
-}
-
-/** Depósito en Efectivo paired with a month-end cuenta ahorro ledger retiro (same month). */
-export function checkingCreditMatchesMonthBucketLedgerCapitalReturn(
-  credit: { occurred_on: string; amount_clp: number } & BankRowText,
-  ledgerOutflows: readonly DepositMatchCandidate[],
-  opts?: {
-    maxDayGap?: number;
-    consumedLedgerOutflowKeys?: Set<string>;
-  }
-): boolean {
-  const maxDayGap = opts?.maxDayGap ?? NET_WORTH_CAPITAL_RETURN_MAX_DAY_GAP;
-  const want = Math.round(credit.amount_clp);
-  if (want <= 0) return false;
-  const description =
-    credit.description;
-  if (!checkingCreditLooksLikeMonthBucketCashReturn(description)) return false;
-
-  for (const outflow of ledgerOutflows) {
-    if (!MONTH_BUCKET_INTERNAL_TRANSFER_CATEGORIES.has(outflow.category_slug)) continue;
-    if (Math.round(outflow.amount_clp) !== want) continue;
-    if (
-      !ledgerCapitalReturnMatchesTiming(
-        credit.occurred_on,
-        outflow.occurred_on,
-        outflow.category_slug,
-        maxDayGap
-      )
-    ) {
-      continue;
-    }
-    const key = netWorthCapitalLedgerOutflowPairKey(outflow);
-    if (opts?.consumedLedgerOutflowKeys?.has(key)) continue;
-    opts?.consumedLedgerOutflowKeys?.add(key);
-    return true;
-  }
-  return false;
-}
-
-export function checkingFintualIncomingWireBatchMatchesLedgerNetWorthCapitalReturn(
-  batch: FintualIncomingWireBatch,
-  ledgerOutflows: readonly DepositMatchCandidate[],
-  opts?: {
-    maxDayGap?: number;
-    consumedLedgerOutflowKeys?: Set<string>;
-  }
-): boolean {
-  const maxDayGap = opts?.maxDayGap ?? NET_WORTH_CAPITAL_RETURN_MAX_DAY_GAP;
-  return ledgerNetWorthCapitalReturnMatchesAmount(
-    batch.occurred_on,
-    batch.total_clp,
-    ledgerOutflows,
-    maxDayGap,
-    opts?.consumedLedgerOutflowKeys
-  );
-}
-
-/**
- * Checking abono that returns capital from investments.
- * Path A: generic abono + same-amount Fintual/reserva checking outflow within the window.
- * Path B: Fintual incoming wire description + same-amount brokerage/retirement ledger retiro.
- * Path C: Depósito en Efectivo + same-month cuenta ahorro month-end ledger retiro.
- */
-export function checkingCreditMatchesNetWorthCapitalReturn(
-  credit: { occurred_on: string; amount_clp: number } & BankRowText,
-  checkingWithdrawals: readonly CheckingWithdrawalWithAccount[],
-  opts?: {
-    maxDayGap?: number;
-    consumedWithdrawalKeys?: Set<string>;
-    ledgerOutflows?: readonly DepositMatchCandidate[];
-    consumedLedgerOutflowKeys?: Set<string>;
-  }
-): boolean {
-  const maxDayGap = opts?.maxDayGap ?? NET_WORTH_CAPITAL_RETURN_MAX_DAY_GAP;
-  const want = Math.round(credit.amount_clp);
-  if (want <= 0) return false;
-
-  if (
-    checkingCreditMatchesCheckingOutflowCapitalReturn(credit, checkingWithdrawals, {
-      maxDayGap,
-      consumedWithdrawalKeys: opts?.consumedWithdrawalKeys,
-    })
-  ) {
-    return true;
-  }
-  if (opts?.ledgerOutflows == null) return false;
-  if (
-    checkingCreditMatchesMonthBucketLedgerCapitalReturn(credit, opts.ledgerOutflows, {
-      maxDayGap,
-      consumedLedgerOutflowKeys: opts.consumedLedgerOutflowKeys,
-    })
-  ) {
-    return true;
-  }
-  return checkingCreditMatchesLedgerNetWorthCapitalReturn(credit, opts.ledgerOutflows, {
-    maxDayGap,
-    consumedLedgerOutflowKeys: opts.consumedLedgerOutflowKeys,
-  });
-}
-
-export function checkingCreditMatchesAfpRetiroReturn(
-  credit: { occurred_on: string; amount_clp: number },
-  afpOutflows: readonly DepositMatchCandidate[],
-  maxDayGap = AFP_RETIRO_RETURN_MAX_DAY_GAP
-): boolean {
-  const want = Math.round(credit.amount_clp);
-  if (want <= 0) return false;
-  for (const o of afpOutflows) {
-    if (Math.round(o.amount_clp) !== want) continue;
-    if (Math.abs(daysBetweenIso(o.occurred_on, credit.occurred_on)) > maxDayGap) continue;
-    return true;
-  }
-  return false;
+  return [...byKey.values()].filter((b) => b.movement_ids.length >= 2);
 }
 
 /**

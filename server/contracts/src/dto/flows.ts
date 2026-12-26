@@ -769,11 +769,12 @@ export type DepositRedemptionStatus =
   | "linked"
   | "resolved_internal_transfer"
   | "unlinked_no_checking_source"
-  /** A bank line fits it and nothing proves the pair, or several fit: it waits in the mirrors panel. */
+  /** A bank line fits it and nothing proves the pair, several fit, or its credit fits another institution's too. */
   | "unlinked_for_person"
   | "unlinked_checking_present";
 
 export interface DepositRedemptionRow {
+  movement_id: number;
   occurred_on: string;
   account_id: number;
   account_name: string;

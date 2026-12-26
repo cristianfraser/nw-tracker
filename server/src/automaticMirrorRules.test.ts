@@ -174,6 +174,19 @@ describe("a pair that names someone else", () => {
     expect(offered(w)).toEqual([]);
   }));
 
+  it("is not offered for a known contact's credit while the owner's RUT is unknown", world((w0) => {
+    const w = twoAccounts(w0);
+    db.prepare(`DELETE FROM owner_identity WHERE kind = 'rut'`).run();
+    db.prepare(`DELETE FROM bank_transfer_notices`).run();
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
+    cartola(w.vista, [line("1809-02-10", AMOUNT, `${printedRut(STRANGER)} Transf. ANA ROJAS`)]);
+    clearAggregationCache();
+    expect(offered(w)).toHaveLength(1);
+    db.prepare(`INSERT INTO vendor_catalog (match_kind, pattern, display, source) VALUES ('rut', ?, 'Ana Rojas', 'user')`).run(STRANGER);
+    clearAggregationCache();
+    expect(offered(w)).toEqual([]);
+  }));
+
   it("is not offered when the outgoing line's mail names a stranger, and is without the mail", world((w) => {
     cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
     row(w.savings, "1809-02-28", AMOUNT);

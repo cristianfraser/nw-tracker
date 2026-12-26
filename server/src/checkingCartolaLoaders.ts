@@ -17,7 +17,7 @@ import {
 } from "./accountDeposits.js";
 import { dashboardBucketForAssetGroupSlug } from "./assetGroupTree.js";
 
-import { loadCryptoCoinAccountIdsFundedByBuda } from "./budaAccounts.js";
+import { loadBudaBufferAccountId, loadCryptoCoinAccountIdsFundedByBuda } from "./budaAccounts.js";
 import { partialMovementSupersededByCartola } from "./checkingCartolaPartialReconcile.js";
 import { CHECKING_GASTOS_CASH_GROUP, isCheckingOwnTraspasoInflow } from "./checkingDescriptionPredicates.js";
 import { bankRowText, movementDescription, type BankRowText } from "./bankRowFacts.js";
@@ -77,6 +77,11 @@ export type DepositMatchCandidate = {
    * no debit of the client's, so no checking debit may claim it as its internal transfer.
    */
   checking_own_traspaso?: boolean;
+  /**
+   * Set on an outflow whose record already says where the money went ({@link outflowFacts}): no bank credit is searched
+   * for it. The reconciliation page lists these too, with the status their record gives.
+   */
+  explained?: "transfer" | "link";
 };
 
 /** {@link DepositMatchCandidate.checking_own_traspaso} for a credit on `accountId`. */
@@ -329,13 +334,45 @@ function listDepositFlowAccounts(): { account_id: number; category_slug: string;
     .filter((r): r is { account_id: number; category_slug: string; group_slug: string } => r != null);
 }
 
-/** Brokerage/retirement ledger retiros that may pair with Fintual incoming wires (excludes AFP). */
+/** The movement a deposit event is or is a leg of, from its claim key (`<account>|m:<id>`, `t:<id>…`, `u:<id>…`). */
+export function depositEventMovementId(claimKey: string): number {
+  const m = /\|[mtu]:(\d+)(?::|$)/.exec(claimKey);
+  if (!m) throw new Error(`deposit event ${claimKey} names no movement`);
+  return Number(m[1]);
+}
+
+/**
+ * What the record says of money that left an account:
+ *  - `inside`: it never left. The Buda wallet's pesos leave the exchange only as a `retiro` (the rest bought coins), and
+ *    a row of one account with a kind other than a withdrawal's is a trade, a fee or a fund switch;
+ *  - `explained`: its other side is on file, so nothing may be paired with it by amount and day. A transfer row names
+ *    both accounts (a move to checking, a conversion, a fund switch, a converted mirror pair); a deposit link joins it
+ *    to another movement.
+ */
+function outflowFacts(movementId: number, onBudaWallet: boolean): { inside: boolean; explained?: "transfer" | "link" } {
+  const m = db
+    .prepare(
+      `SELECT m.account_id IS NULL AS transfer, m.flow_kind,
+              (SELECT b.kind FROM buda_wallet_movement_kinds b WHERE b.movement_id = m.id) AS wallet_kind,
+              EXISTS (SELECT 1 FROM flow_links l WHERE l.kind = 'funded_deposit' AND m.flow_id IN (l.flow_id, l.counterpart_flow_id)) AS linked
+       FROM movements m WHERE m.id = ?`
+    )
+    .get(movementId) as { transfer: number; flow_kind: string | null; wallet_kind: string | null; linked: number };
+  if (onBudaWallet && m.wallet_kind !== "retiro") return { inside: true };
+  if (m.transfer === 1) return { inside: false, explained: "transfer" };
+  if (m.flow_kind != null && m.flow_kind !== "withdrawal") return { inside: true };
+  return m.linked === 1 ? { inside: false, explained: "link" } : { inside: false };
+}
+
+/** The outflows the deposits reconciliation lists as redemptions: every one but the AFP's. */
 export function loadNetWorthCapitalReturnLedgerOutflows(): DepositMatchCandidate[] {
   return loadNetWorthCapitalOutflowCandidates().filter((o) => o.category_slug !== "afp");
 }
 
+/** Money that left an investment account, explained or not ({@link DepositMatchCandidate.explained}). */
 export function loadNetWorthCapitalOutflowCandidates(): DepositMatchCandidate[] {
   const budaFunded = loadCryptoCoinAccountIdsFundedByBuda();
+  const budaWallet = loadBudaBufferAccountId();
   // Checking is the funding source, never a capital return: money leaving it is spending or a transfer,
   // and a bank credit of the same pesos would otherwise be dropped from income as that «return».
   const checking = listCheckingRoleAccountIds();
@@ -356,21 +393,21 @@ export function loadNetWorthCapitalOutflowCandidates(): DepositMatchCandidate[] 
     if (!meta) continue;
     for (const e of events) {
       if (e.amt >= 0 || !Number.isFinite(e.amt)) continue;
+      const identity = depositEventClaimIdentity(accountId, e);
+      const { inside, explained } = outflowFacts(depositEventMovementId(identity.claim_key), accountId === budaWallet);
+      if (inside) continue;
       out.push({
         occurred_on: e.occurred_on,
         amount_clp: Math.round(Math.abs(e.amt)),
         account_id: accountId,
         category_slug: meta.category_slug,
         group_slug: meta.group_slug,
-        ...depositEventClaimIdentity(accountId, e),
+        ...identity,
+        explained,
       });
     }
   }
   return out;
-}
-
-export function loadAfpRetiroOutflowCandidates(): DepositMatchCandidate[] {
-  return loadNetWorthCapitalOutflowCandidates().filter((c) => c.category_slug === "afp");
 }
 
 /**

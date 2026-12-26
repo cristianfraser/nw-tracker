@@ -12,8 +12,8 @@
  * institution's, whose lines print the institution's own RUT. Money sent to a number no account carries went to an
  * account the app does not hold.
  *
- * A RUT that is neither side's is someone else's, with two exceptions that say nothing: every RUT while the owner's is
- * unknown (`ownerRut.ts`), and a company's against an account at an institution, since a broker may be paid
+ * A RUT that is neither side's is someone else's, with two exceptions that say nothing: while the owner's is unknown
+ * (`ownerRut.ts`), any but a person's the vendor catalog names, and a company's against an account at an institution, since a broker may be paid
  * through a processor and pay from another company (`brokerBankLines.ts`).
  */
 import { normalizeAccountNumber, normalizeRut, rutDigitsWithoutVerifier } from "nw-tracker-contracts/formats/identifiers";
@@ -28,6 +28,7 @@ import { isCheckingOwnTraspasoInflow, isCheckingOwnTraspasoOutflow } from "./che
 import { db } from "./db.js";
 import { MONTH_PRECISION_ACCOUNT_KIND_SLUGS } from "./monthPrecisionAccountKinds.js";
 import { ownerRuts } from "./ownerRut.js";
+import { loadVendorCatalog } from "./vendorCatalog.js";
 
 /** One side of a possible transfer. */
 export type CounterpartLeg = {
@@ -70,6 +71,7 @@ export type CounterpartReader = {
 export function counterpartReader(kindSlugFor: (accountId: number) => string | null): CounterpartReader {
   const mails = noticeCounterpartsByMovementSide();
   const owner = ownerRuts();
+  const otherPerson = otherPersonTest(owner);
   const brokers = brokerByAccount();
   const brokerOfRut = new Map(
     (db.prepare(`SELECT broker, value FROM broker_bank_identities WHERE kind = 'rut'`).all() as { broker: BrokerSlug; value: string }[]).map((r) => [r.value, r.broker])
@@ -140,11 +142,11 @@ export function counterpartReader(kindSlugFor: (accountId: number) => string | n
       return party.number != null && numbered.has(other) ? "someone_else" : "silent";
     }
     if (fundRuts.has(rut) && kindSlugFor(other) === UNEMPLOYMENT_FUND_KIND) return "silent";
-    if (owner == null) return "silent";
+    if (owner == null) return otherPerson(rut) ? "someone_else" : "silent";
     const known = byRut.has(rut) || party.broker != null;
     if (known && atInstitution.has(other)) return "someone_else";
     if (numbered.has(other) || isCartolaChecking(other) || isMonthPrecision(other)) return "someone_else";
-    return Number(rutDigitsWithoutVerifier(rut)) < COMPANY_RUT_FROM ? "someone_else" : "silent";
+    return otherPerson(rut) ? "someone_else" : "silent";
   };
 
   return {
@@ -156,4 +158,29 @@ export function counterpartReader(kindSlugFor: (accountId: number) => string | n
       return both.includes("someone_else") ? "someone_else" : both.includes("names") ? "names" : "silent";
     },
   };
+}
+
+/**
+ * Whether a printed RUT is a person's who is not the owner. A company's says nothing (a broker may pay through
+ * another), and neither does one an account of the app goes by. While the owner's is unknown, only a person the vendor
+ * catalog names is known to be somebody else.
+ */
+function otherPersonTest(owner: ReadonlySet<string> | null): (rut: string) => boolean {
+  const contacts = loadVendorCatalog();
+  const own = new Set((db.prepare(`SELECT rut FROM transfer_counterparty_accounts WHERE rut IS NOT NULL`).pluck().all() as string[]).map(normalizeRut));
+  return (printed) => {
+    const rut = normalizeRut(printed);
+    if (own.has(rut) || Number(rutDigitsWithoutVerifier(rut)) >= COMPANY_RUT_FROM) return false;
+    return owner != null ? !owner.has(rut) : contacts.lookupRut(rut) != null;
+  };
+}
+
+/**
+ * The bank credits another person sent: a gift, a debt paid, a rent. No search by amount and day may take one for the
+ * owner's own money.
+ */
+export function creditsOfOtherPeople(): ReadonlySet<number> {
+  const otherPerson = otherPersonTest(ownerRuts());
+  const rows = db.prepare(`SELECT movement_id, rut FROM bank_row_counterparts WHERE rut IS NOT NULL`).all() as { movement_id: number; rut: string }[];
+  return new Set(rows.filter((r) => otherPerson(r.rut)).map((r) => r.movement_id));
 }

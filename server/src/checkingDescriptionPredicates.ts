@@ -58,15 +58,6 @@ export function isPayrollRemuneracionCheckingInflow(description: string): boolea
   return PAYROLL_REMUNERACION_INFLOW_RE.test(d);
 }
 
-/** A payroll deposit: REMUNERACION in the description, or in the branch a cartola printed it under. */
-export function isPayrollRemuneracionCartolaCredit(credit: { description: string; branch: string | null }): boolean {
-  if (PAYROLL_REMUNERACION_INFLOW_RE.test(credit.description) || PAYROLL_REMUNERACION_INFLOW_RE.test(credit.branch ?? "")) return true;
-  return isPayrollRemuneracionCheckingInflow(credit.description);
-}
-
-/** Vista ↔ corriente internet traspaso (both directions on cartola). */
-export const CHECKING_CORRIENTE_INTERNET_TRANSFER_RE = bankDescriptionPattern("corriente_internet_transfer");
-
 /** Vista (or checking) outflow wiring money to cuenta corriente — always an internal move. */
 export const CHECKING_CORRIENTE_VISTA_TRASPASO_OUTFLOW_RE = bankDescriptionPattern("corriente_vista_outflow");
 

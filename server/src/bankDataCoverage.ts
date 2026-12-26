@@ -84,3 +84,8 @@ export function bankDocumentsCover(accountId: number, from: string, to: string, 
   }
   return unknownFrom > to;
 }
+
+/** Whether any bank document of the account answers for a day from `from` through `to`. */
+export function bankDocumentsTouch(accountId: number, from: string, to: string, dbHandle: Database = db): boolean {
+  return documentSpans(accountId, dbHandle).some((s) => s.first <= to && s.last >= from);
+}

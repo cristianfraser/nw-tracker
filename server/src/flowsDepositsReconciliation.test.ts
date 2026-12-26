@@ -192,6 +192,7 @@ describe("buildDepositsReconciliationPayload", () => {
       amount_clp: number,
       status: DepositRedemptionRow["status"] = "unlinked_checking_present"
     ): DepositRedemptionRow => ({
+      movement_id: 1,
       occurred_on,
       account_id,
       account_name: `acct${account_id}`,
@@ -283,7 +284,7 @@ describe("depositsReconciliationPage", () => {
     by_status: {} as DepositReconciliationUnitPayload["by_status"],
     by_month: [],
     redemptions: [
-      { occurred_on: "2025-03-02", account_id: 45, account_name: "B", category: "cash", amount: 50, status: "linked" },
+      { movement_id: 41, occurred_on: "2025-03-02", account_id: 45, account_name: "B", category: "cash", amount: 50, status: "linked" },
     ],
     redemptions_by_status: {} as DepositReconciliationUnitPayload["redemptions_by_status"],
     manual_assertions: [
