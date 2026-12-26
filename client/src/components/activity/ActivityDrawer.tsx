@@ -137,6 +137,7 @@ export function ActivityDrawer({
         <h2 className={styles.title}>
           {title}
           {job?.subject ? <span className={styles.subject}>{job.subject}</span> : null}
+          {job?.unit_unknown ? <span className={styles.subject}>{t("activity.unknownUnit")}</span> : null}
         </h2>
         {asWindow ? null : status}
         <CloseButton onClick={onClose} ariaLabel={t("common.close")} />

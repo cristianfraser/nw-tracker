@@ -41,6 +41,7 @@ function TimelineLine({
         <span className={styles.title}>
           <span className={styles.kind}>{jobKindLabel(t, job.kind_slug)}</span>
           {job.subject ? <span className={styles.subject}>{job.subject}</span> : null}
+          {job.unit_unknown ? <span className={styles.subject}>{t("activity.unknownUnit")}</span> : null}
           <span className={styles.id}>#{job.id}</span>
           {job.progress ? <span className={styles.progress}>· {job.progress}</span> : null}
           {job.status === "running" && job.step_count ? (

@@ -1,4 +1,4 @@
-import { ingestJobSlot, ingestSchedulerEnabled, ingestUnitOfJob, MANUAL_ENQUEUED_BY, enqueueIngestRun, enqueueIngestUnitRun } from "./ingestRunScheduler.js";
+import { ingestJobSlot, ingestSchedulerEnabled, ingestUnitOfJob, unknownUnitOfJob, MANUAL_ENQUEUED_BY, enqueueIngestRun, enqueueIngestUnitRun } from "./ingestRunScheduler.js";
 import { markIngestRunSkipped, type IngestRunRow } from "./ingestRuns.js";
 import { currentJobQueueDecision } from "./jobQueueExecutor.js";
 import { cancelJob, ingestRunKindOfJob, jobById, jobPayload, listJobsByStatus, listRecentFinishedJobs, storedJobSteps, type JobRow } from "./jobQueue.js";
@@ -54,6 +54,8 @@ export type JobView = {
   waiting: JobWaitView | null;
   /** The commit (7 characters) of a test gate or deploy, the label of a unit run's unit; null for other kinds. */
   subject: string | null;
+  /** Present on a unit run whose unit this version does not know: `subject` is then its stored id. */
+  unit_unknown?: true;
   steps: JobStepView[] | null;
   step_count: { done: number; total: number } | null;
   /** The ingest run this job is (its outcome), when it has one. */
@@ -171,9 +173,11 @@ function ingestRunView(run: JobIngestRun | undefined): JobView["ingest_run"] {
 }
 
 /** A test gate's or deploy's commit, a unit run's unit label; null for other kinds. */
-export function jobSubject(j: JobRow): string | null {
+function jobSubject(j: JobRow): string | null {
   if (j.kind === "deploy" || j.kind === "deploy.gate") return jobPayload<ClaimedJobPayload>(j).sha.slice(0, 7);
   if (j.kind === "ingest.unit") {
+    const unknown = unknownUnitOfJob(j);
+    if (unknown != null) return unknown;
     const { poll, unit } = ingestUnitOfJob(j);
     // An hourly unit job from before the mail poll took its unit reads that unit's label there.
     const moved = poll === "hourly" && (HOURLY_UNITS_MOVED_TO_MAIL as readonly string[]).includes(unit);
@@ -183,6 +187,11 @@ export function jobSubject(j: JobRow): string | null {
     return described.label;
   }
   return null;
+}
+
+/** A job line's subject, with its mark when the subject is the id of a unit this version does not know. */
+export function jobSubjectView(j: JobRow): Pick<JobView, "subject" | "unit_unknown"> {
+  return { subject: jobSubject(j), ...(unknownUnitOfJob(j) != null ? { unit_unknown: true as const } : {}) };
 }
 
 /**
@@ -252,7 +261,7 @@ function gateIsNewestAgentJob(id: number): boolean {
 function canRetry(j: JobRow, schedulerOn: boolean): boolean {
   if (j.status !== "failed" && j.status !== "lost") return false;
   if (j.kind === "deploy.gate") return gateIsNewestAgentJob(j.id);
-  return schedulerOn && ingestRunKindOfJob(j.kind) != null;
+  return schedulerOn && ingestRunKindOfJob(j.kind) != null && unknownUnitOfJob(j) == null;
 }
 
 /**
@@ -319,7 +328,7 @@ export function buildJobQueuePayload(now: Date, recentLimit = 20): JobQueuePaylo
       progress: j.status === "running" ? j.progress : null,
       error: j.error,
       waiting: j.status === "queued" && waiting.has(j.id) ? jobWaitView(waiting.get(j.id)!) : null,
-      subject: jobSubject(j),
+      ...jobSubjectView(j),
       ...withRunUnitCount(jobStepsView(j, now), runs.get(j.id)),
       ingest_run: ingestRunView(runs.get(j.id)),
       messages: own,
@@ -404,6 +413,10 @@ export function retryJob(id: number, now: Date): JobActionOutcome {
     return { ok: false, status: 409, message: `Job ${id} (${job.kind}, ${job.status}) cannot be retried; only a failed or lost ingest run can` };
   }
   if (!ingestSchedulerEnabled()) return { ok: false, status: 409, message: "The ingest scheduler is off on this server instance." };
+  const unknownUnit = unknownUnitOfJob(job);
+  if (unknownUnit != null) {
+    return { ok: false, status: 409, message: `Job ${id} names unit ${unknownUnit}, which this version does not know; it cannot be retried` };
+  }
   const { job: queued } =
     ingestKind === "unit"
       ? enqueueIngestUnitRun(ingestUnitOfJob(job).poll, ingestUnitOfJob(job).unit, now)

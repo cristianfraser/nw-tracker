@@ -1218,6 +1218,7 @@
     }
   },
   "activity": {
+    "unknownUnit": "desconocida para esta versión",
     "timeline": {
       "title": "Trabajos",
       "now": "Ahora",

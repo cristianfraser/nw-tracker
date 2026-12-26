@@ -21,7 +21,8 @@ type JobLine = Extract<ActivityFeedLine, { kind: "job" }>;
 
 /** A job line's name: its kind, or a unit run's unit. */
 function jobLineLabel(t: TFunction, line: JobLine): string {
-  return line.kind_slug === "ingest_unit" && line.subject ? line.subject : jobKindLabel(t, line.kind_slug);
+  if (line.kind_slug !== "ingest_unit" || !line.subject) return jobKindLabel(t, line.kind_slug);
+  return line.unit_unknown ? `${line.subject} (${t("activity.unknownUnit")})` : line.subject;
 }
 
 /** A job line's right text and its tone: the step and the count while it runs, the short wait; none once it ended (its time leads the line). */

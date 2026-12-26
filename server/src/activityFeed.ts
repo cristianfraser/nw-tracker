@@ -6,7 +6,7 @@ import { ingestSchedulerEnabled } from "./ingestRunScheduler.js";
 import { currentJobQueueDecision } from "./jobQueueExecutor.js";
 import { listJobsByStatus, listRecentFinishedJobs, type JobRow } from "./jobQueue.js";
 import { mailFirstReadMonths } from "./mailFirstRead.js";
-import { ingestRunsByJob, jobLinks, jobStepCount, jobSubject, jobWaitView } from "./jobQueueView.js";
+import { ingestRunsByJob, jobLinks, jobStepCount, jobSubjectView, jobWaitView } from "./jobQueueView.js";
 
 /** The most lines the dashboard feed is sent; it shows as many whole lines as its room holds (the «Flujos» periods beside it). */
 export const ACTIVITY_FEED_LINES = 10;
@@ -52,7 +52,7 @@ export function buildActivityFeed(now: Date, cap = ACTIVITY_FEED_LINES): Activit
       job_id: j.id,
       kind_slug: j.kind.replace(/\./g, "_"),
       status: j.status,
-      subject: jobSubject(j),
+      ...jobSubjectView(j),
       progress: j.status === "running" ? j.progress : null,
       waiting: w ? jobWaitView(w) : null,
       at: lineAt(j),

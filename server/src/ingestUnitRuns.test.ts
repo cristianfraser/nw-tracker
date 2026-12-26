@@ -1,5 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import express from "express";
+import type { AppMessagesAttentionResponse } from "nw-tracker-contracts/dto";
+import type { ActivityFeedResponse, JobQueueResponse } from "nw-tracker-contracts/dto/sync";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { IngestRunCompletion, IngestRunRequest } from "nw-tracker-contracts";
+import { insertAppMessage } from "./appMessages.js";
 import { HOURLY_RUN_CONDITION_KEY, NIGHTLY_RUN_CONDITION_KEY } from "./dailyRunLog.js";
 import { db } from "./db.js";
 import { enqueueIngestUnitRun, startManualIngestUnitRun, type FeederAnswer } from "./ingestRunScheduler.js";
@@ -10,6 +16,8 @@ import { claimJob, completeJob, enqueueJob } from "./jobQueue.js";
 import { completeIngestRun, ingestRunById } from "./ingestRuns.js";
 import { jobById, listJobsByStatus } from "./jobQueue.js";
 import { jobQueueTick } from "./jobQueueExecutor.js";
+import { loadPickInputs } from "./conditionTriage/picker.js";
+import { registerSyncRoutes } from "./routes/sync.js";
 import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js";
 
 // This file empties the queue and the run table around every test.
@@ -199,5 +207,105 @@ describe("runs and jobs stored before the mail poll took the hourly's mail units
     completeJob(job.id, { ok: true, result: null, error: null }, new Date(at));
     const view = buildJobQueuePayload(new Date(at));
     expect(view.recent.some((j) => j.id === job.id)).toBe(true);
+  });
+});
+
+describe("jobs stored by a newer version, naming a unit this version does not know (read after a rollback)", () => {
+  const UNIT = "vitest-newer-unit";
+  const previousFlag = process.env.INGEST_SCHEDULER_ENABLED;
+  let server: Server;
+  let base: string;
+  beforeAll(async () => {
+    const app = express();
+    app.use(express.json());
+    registerSyncRoutes(app);
+    server = await new Promise<Server>((resolve) => {
+      const started: Server = app.listen(0, "127.0.0.1", () => resolve(started));
+    });
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    process.env.INGEST_SCHEDULER_ENABLED = "1";
+  });
+  afterAll(async () => {
+    if (previousFlag === undefined) delete process.env.INGEST_SCHEDULER_ENABLED;
+    else process.env.INGEST_SCHEDULER_ENABLED = previousFlag;
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  async function send(method: string, path: string, body?: unknown): Promise<{ status: number; json: unknown }> {
+    const res = await fetch(`${base}${path}`, {
+      method,
+      ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    });
+    return { status: res.status, json: await res.json() };
+  }
+
+  function storedJob(ok: boolean, poll = "nightly"): number {
+    const { job } = enqueueJob(
+      { kind: "ingest.unit", dedupe_key: `ingest.unit:${poll}:${UNIT}:${ok}`, payload: { slot: AT.toISOString(), manual: true, poll, unit: UNIT }, enqueued_by: "manual", reason: "r", not_before: AT, stale_after: null },
+      AT
+    );
+    expect(claimJob(job.id, "vitest-newer", AT)).toBe(true);
+    completeJob(job.id, { ok, result: null, error: ok ? null : "boom" }, AT);
+    return job.id;
+  }
+
+  it("lists a finished and a failed one by their stored id, marked, and neither queues nor retries the unit", async () => {
+    const done = storedJob(true);
+    const failed = storedJob(false);
+    const listed = { subject: UNIT, unit_unknown: true };
+
+    const jobs = await send("GET", "/api/import-sync/jobs");
+    expect(jobs.status).toBe(200);
+    const recent = (jobs.json as JobQueueResponse).recent;
+    expect(recent.find((j) => j.id === done)).toMatchObject({ ...listed, status: "done", can_retry: false });
+    expect(recent.find((j) => j.id === failed)).toMatchObject({ ...listed, status: "failed", can_retry: false });
+
+    const feed = await send("GET", "/api/activity/feed");
+    expect(feed.status).toBe(200);
+    const lines = (feed.json as ActivityFeedResponse).lines;
+    for (const id of [done, failed]) expect(lines.find((l) => l.kind === "job" && l.job_id === id)).toMatchObject(listed);
+
+    expect(() => enqueueIngestUnitRun("nightly", UNIT, AT)).toThrow(`No unit ${UNIT} in the nightly poll`);
+    expect((await send("POST", "/api/import-sync/ingest-units", { poll: "nightly", unit: UNIT })).status).toBe(400);
+    expect((await send("POST", `/api/import-sync/jobs/${failed}/retry`)).status).toBe(409);
+    expect(listJobsByStatus("queued")).toEqual([]);
+  });
+
+  it("lists one of a poll this version does not know the same way, and refuses its retry", async () => {
+    const failed = storedJob(false, "vitest-newer-poll");
+    const jobs = await send("GET", "/api/import-sync/jobs");
+    expect(jobs.status).toBe(200);
+    expect((jobs.json as JobQueueResponse).recent.find((j) => j.id === failed)).toMatchObject({ subject: UNIT, unit_unknown: true, can_retry: false });
+    const feed = await send("GET", "/api/activity/feed");
+    expect(feed.status).toBe(200);
+    expect((feed.json as ActivityFeedResponse).lines.find((l) => l.kind === "job" && l.job_id === failed)).toMatchObject({ subject: UNIT, unit_unknown: true });
+    expect((await send("POST", `/api/import-sync/jobs/${failed}/retry`)).status).toBe(409);
+    expect(listJobsByStatus("queued")).toEqual([]);
+  });
+
+  // Its rules throw on the key; the worker counts that as a failed attempt of the one condition, at most three (`picker.ts`).
+  it("lists an open condition of such a unit in «Needs attention», and the triage pick reads past it", async () => {
+    const key = `ingest-unit:nightly:${UNIT}`;
+    insertAppMessage("notification", "vitest newer unit", "x", { conditionKey: key });
+    const attention = await send("GET", "/api/messages/attention");
+    expect(attention.status).toBe(200);
+    expect((attention.json as AppMessagesAttentionResponse).open.some((c) => c.message.condition_key === key)).toBe(true);
+    expect(loadPickInputs(AT).open.find((c) => c.key === key)?.tier).toBe("rules");
+  });
+
+  it("opens the pipeline of such a unit's run from its own stored shape, and the catalog leaves it out", async () => {
+    const units = [{ id: UNIT, label: "Newer unit", stage: "start", after: [], outcome: "ran" }];
+    const steps = [{ label: "Newer step", ok: true, seconds: 1, unit: UNIT }];
+    const { id } = db
+      .prepare(
+        `INSERT INTO ingest_runs (kind, poll, unit, slot_at, status, reason, finished_at, recorded_at, steps_json, units_json, exit_code, failed_steps)
+         VALUES ('unit', 'nightly', ?, ?, 'done', 'vitest', ?, ?, ?, ?, 0, 0) RETURNING id`
+      )
+      .get(UNIT, AT.toISOString(), AT.toISOString(), AT.toISOString(), JSON.stringify(steps), JSON.stringify(units)) as { id: number };
+    expect((await send("GET", `/api/import-sync/ingest-runs/${id}/pipeline`)).status).toBe(200);
+    expect((await send("GET", "/api/import-sync/ingest-runs")).status).toBe(200);
+    const catalog = await send("GET", "/api/import-sync/ingest-catalog");
+    expect(catalog.status).toBe(200);
+    expect(JSON.stringify(catalog.json)).not.toContain(UNIT);
   });
 });
