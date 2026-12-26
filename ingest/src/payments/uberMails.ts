@@ -61,9 +61,9 @@ function flatten(text: string): string {
 type Money = { currency: string; amount: number; printed: string };
 
 /**
- * How Uber prints each currency outside Chile, by its token: a receipt abroad prints comma groups of three and a dot before two
- * decimals — «€11.02», «R$156.17», «HRK 37.63», «NZ$53.40», «£22.48», «ARS 8,227.00» — the same
- * style as dollars. A token missing here is not read.
+ * How Uber prints each currency outside Chile, by its token: a receipt abroad prints comma groups of
+ * three and a dot before two decimals — «€11.02», «R$156.17», «HRK 37.63», «NZ$53.40», «£22.48»,
+ * «ARS 8,227.00» — the same style as dollars. A token missing here is not read.
  */
 const FOREIGN_TOKENS: Record<string, string> = {
   "US$": "usd",
