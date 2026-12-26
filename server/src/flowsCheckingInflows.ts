@@ -38,7 +38,7 @@ import { clpToUsdAtDate } from "./flowMoneyAtDate.js";
 import { convertFlow } from "./rates.js";
 import { flowLegsInUnit, type FlowLegs } from "./flowLegs.js";
 import { listCashWithdrawals } from "./cashWithdrawals.js";
-import { linkedPesosByCredit } from "./handReturnLinks.js";
+import { restOfLinkedCredits } from "./handReturnLinks.js";
 import { addCalendarMonths, addDaysIso } from "nw-tracker-contracts";
 import { monthEndUtcYmd } from "./calendarMonth.js";
 import {
@@ -401,20 +401,6 @@ function matchCapitalReturns(credits: readonly CheckingCreditWithId[], setAside:
   };
 }
 
-/**
- * The cash deposits only part of which is a withdrawal's money, with the pesos that are (`cashWithdrawals.ts`). The rest
- * is a deposit of its own: whatever a person says of the credit is said of the rest, and nothing searches for it.
- */
-function partlyLinkedCredits(credits: readonly CheckingCreditWithId[]): Map<number, number> {
-  const linked = linkedPesosByCredit();
-  return new Map(
-    credits.flatMap((c): [number, number][] => {
-      const pesos = linked.get(c.movement_id);
-      return pesos != null && pesos < Math.round(c.amount_clp) ? [[c.movement_id, pesos]] : [];
-    })
-  );
-}
-
 function toFilteredIncomeLine(credit: CheckingCreditWithId, accountLabels: Map<number, string>): Omit<FlowFilteredCheckingIncomeLine, "filter_reason"> {
   const { source: _source, ...line } = toCheckingIncomeLine(credit, accountLabels);
   return line;
@@ -499,14 +485,14 @@ function computeCheckingIncome(): CheckingIncomeComputation {
   }
   // A credit that is already explained is never searched for: the user's classification (a refund, an income kind, a
   // forced line), a payslip's pay, or the term deposit it returns.
-  const partly = partlyLinkedCredits(credits);
+  const rests = restOfLinkedCredits();
   const mayBeReturn = credits.filter(
     (c) =>
       !refundCategoryByMovementId.has(c.movement_id) &&
       !forceIncludedMovementIds.has(c.movement_id) &&
       incomeKinds[c.movement_id] == null &&
       textReasons.get(c.movement_id) !== "mercado_capitales_reversal" &&
-      !partly.has(c.movement_id)
+      !((rests.get(c.movement_id) ?? 0) > 0)
   );
   const { reasonByCredit, claims: capitalReturnClaims, offers } = matchCapitalReturns(
     mayBeReturn.filter((c) => !excludedMovementIds.has(c.movement_id)),
@@ -520,10 +506,12 @@ function computeCheckingIncome(): CheckingIncomeComputation {
 
   for (const whole of credits) {
     if (excludedMovementIds.has(whole.movement_id)) continue;
-    const linked = partly.get(whole.movement_id);
-    const credit = linked == null ? whole : { ...whole, amount_clp: whole.amount_clp - linked };
-    if (linked != null) {
-      filtered_lines.push({ ...toFilteredIncomeLine({ ...whole, amount_clp: linked }, accountLabels), filter_reason: "net_worth_capital_return" });
+    const rest = rests.get(whole.movement_id);
+    const credit = rest == null ? whole : { ...whole, amount_clp: rest };
+    if (rest != null) {
+      const linked = { ...whole, amount_clp: Math.round(whole.amount_clp) - rest };
+      filtered_lines.push({ ...toFilteredIncomeLine(linked, accountLabels), filter_reason: "net_worth_capital_return" });
+      if (rest === 0) continue;
     }
     // The user's classification wins over the auto filters: a refund is neither income nor a
     // capital return, and must not consume a redemption another credit should claim.

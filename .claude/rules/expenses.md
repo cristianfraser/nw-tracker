@@ -217,8 +217,9 @@ paths:
   first. Ends in two months leave each month off by what they share: `unexplainedKnownCostsByMonth` counts it.
 - **A savings withdrawal taken in cash may be linked to cash deposits of other amounts** (`cashWithdrawals.ts`), only
   when a person opens that choice: no figure ties them, so none is ever offered, near or searched further. A link's
-  `payment_clp` is what the two share, restated on every link when a deposit is added or removed; the rest of the withdrawal is an expense line of the savings account, and the rest of the deposit is income.
-  Read a linked credit's pesos through `linkedPesosByCredit`, or the shared part counts twice.
+  `payment_clp` is what the two share, restated on every link when a deposit is added or removed; the rest of the withdrawal is an expense line of the savings account, and the rest of the deposit is income, also of a deposit a
+  person kept out of income: the exclusion waits on file until the link is undone, or the month would not add up.
+  Read a linked credit's pesos through `restOfLinkedCredits`, or the shared part counts twice.
 
 ## Historical mirror pairs + movement search
 

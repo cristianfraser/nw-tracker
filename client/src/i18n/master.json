@@ -8630,8 +8630,8 @@
       "es": "{{credits}} también es parte de {{out}}. Queda como gasto lo que ningún depósito cubre; si los depósitos suman más que el retiro, solo lo que sobra cuenta como ingreso."
     },
     "cashRemoveMessage": {
-      "en": "{{credits}} is not part of {{out}}. The deposit counts as income again, and what the other deposits do not cover is an expense of that day.",
-      "es": "{{credits}} no es parte de {{out}}. El depósito vuelve a contar como ingreso, y lo que los otros depósitos no cubren es un gasto de ese día."
+      "en": "{{credits}} is not part of {{out}}. The deposit counts again as it did before you linked it, and what the other deposits do not cover is an expense of that day.",
+      "es": "{{credits}} no es parte de {{out}}. El depósito vuelve a contar como antes de vincularlo, y lo que los otros depósitos no cubren es un gasto de ese día."
     },
     "cashDeposited": {
       "en": "Part of it",
@@ -8658,8 +8658,8 @@
       "es": "{{out}} se retiró en efectivo y nunca se depositó: todo pasa a ser un gasto de ese día, para que lo clasifiques. Puedes deshacerlo aquí."
     },
     "undoCashMessage": {
-      "en": "{{out}} goes back to unpaired: its expense and the category you gave it are removed, and a deposit linked to it counts as income again.",
-      "es": "{{out}} vuelve a quedar sin vincular: se quitan su gasto y la categoría que le diste, y un depósito vinculado vuelve a contar como ingreso."
+      "en": "{{out}} goes back to unpaired: its expense and the category you gave it are removed, and a deposit linked to it counts again as it did before.",
+      "es": "{{out}} vuelve a quedar sin vincular: se quitan su gasto y la categoría que le diste, y un depósito vinculado vuelve a contar como antes."
     },
     "cancel": {
       "en": "Cancel",
