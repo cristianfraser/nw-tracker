@@ -19,6 +19,18 @@ export function pickString(obj: unknown, ...keys: string[]): string | null {
   return typeof value === "string" || typeof value === "number" ? String(value) : null;
 }
 
+/**
+ * The bank gave no answer to what was asked: its gateway said so, or the view's call never came. Told
+ * apart from the other timeouts by its type, not its class: a selector that is not there is a
+ * `timeout` too, and says the page changed.
+ */
+export class NoBankAnswerError extends ClassifiedStepError {
+  constructor(message: string) {
+    super({ class: "transient", kind: "timeout" }, message);
+    this.name = "NoBankAnswerError";
+  }
+}
+
 /** The gateway's STATUS when it could not reach the bank's own service (its page says «No es posible abrir la Url»). */
 const GATEWAY_UNREACHABLE_STATUS = "600";
 
@@ -28,8 +40,7 @@ const GATEWAY_UNREACHABLE_STATUS = "600";
  */
 export function assertGatewayReached(responseBody: unknown, endpoint: string): void {
   if (pickString(pick(responseBody, "METADATA"), "STATUS") !== GATEWAY_UNREACHABLE_STATUS) return;
-  throw new ClassifiedStepError(
-    { class: "transient", kind: "timeout" },
+  throw new NoBankAnswerError(
     `${endpoint}: temporary failure at the bank, its gateway could not reach its own service (STATUS ${GATEWAY_UNREACHABLE_STATUS})`,
   );
 }

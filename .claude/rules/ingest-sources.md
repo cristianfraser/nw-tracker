@@ -943,9 +943,10 @@ paths:
   history gaps (`bank_statement_gaps`), and the dollar account's closed months (mailed too, in another layout than
   the download; the parser reads both). An answered month is in
   the document ledger and never asked again; «none» is final 15 days after the month ends.
-  - Only the last closed month fails the step, after the others were asked for. An older one the bank does not serve is
-    a `cartola-month-unserved` notice (one per account and step), asked again at each full run after every month that
-    never failed. A download that may still arrive ends the asking.
+  - An older month than the last closed one that the bank gives no answer for (`NoBankAnswerError`, never the timeout
+    class: a selector that is gone is one too) is a `cartola-month-unserved` notice, one per account and step, asked
+    again at each full run after every month never left unserved. Any other failure fails the step, after the others
+    were asked for. A download that may still arrive ends the asking.
   - The view states cartolas older than the PDFs the bank keeps, and its button then stays disabled: only `DocRecientes`
     says whether there is a document. That list also names accounts the view does not show, which the step states as
     «not offered».

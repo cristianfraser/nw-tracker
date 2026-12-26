@@ -3,6 +3,7 @@ import path from "node:path";
 import { ensureDir } from "../paths.js";
 import { ClassifiedStepError, stepFailureClassOf } from "../stepFailure.js";
 import { mergeStepFailureClass, type StepFailureClassReport } from "../stepResult.js";
+import { NoBankAnswerError } from "./payload.js";
 
 /** What the site's document views share (`siteCartolas.ts`, `siteTaxCertificates.ts`): waiting for the view's own call, and filing the PDF. */
 
@@ -18,7 +19,7 @@ export async function answered<T>(read: () => T | undefined, what: string): Prom
     const value = read();
     if (value !== undefined) return value;
     if (Date.now() > deadline) {
-      throw new ClassifiedStepError({ class: "transient", kind: "timeout" }, `no answer for ${what} within ${ANSWER_WAIT_MS / 1000}s`);
+      throw new NoBankAnswerError(`no answer for ${what} within ${ANSWER_WAIT_MS / 1000}s`);
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
   }

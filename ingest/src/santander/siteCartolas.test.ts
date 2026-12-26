@@ -5,6 +5,7 @@ import type { Page } from "playwright-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { spanishMonthName } from "nw-tracker-contracts";
 import type { ApiCall, Recorder } from "../capture.js";
+import { setForceRefetch } from "../documentLedger.js";
 import { stepFailureClassOf } from "../stepFailure.js";
 import { readStepResult, STEP_RESULT_ENV } from "../stepResult.js";
 import { APP_BASE, ENDPOINT, SELECTOR } from "./routes.js";
@@ -74,9 +75,9 @@ type Bank = {
   products: Product[];
   cartolas: Record<string, Record<string, { number: string; held: boolean }>>;
   /** `<contract> <month>`: how that month fails — the gateway reaches nothing, an answer of another shape, a PDF refused, never arriving or
-   * behind another file (`pdf-late`), or a month cell that takes no click and leaves the calendar on its months; or the view never makes
+   * behind another file (`pdf-late`), a click nothing follows (`pdf-silent`), or a month cell that takes no click and leaves the calendar on its months; or the view never makes
    * the call: the history's (`no-history`), the documents' (`no-documents`), the PDF's after the file came (`no-pdf-call`). */
-  fails?: Record<string, "unreachable" | "malformed" | "pdf-refused" | "pdf-lost" | "pdf-late" | "month-stuck" | "no-history" | "no-documents" | "no-pdf-call">;
+  fails?: Record<string, "unreachable" | "malformed" | "pdf-refused" | "pdf-lost" | "pdf-late" | "pdf-silent" | "month-stuck" | "no-history" | "no-documents" | "no-pdf-call">;
   /** An account whose slide the carousel cannot be turned to. */
   stuck?: string;
 };
@@ -113,6 +114,11 @@ function fakeSite(bank: Bank) {
   };
   /** The calendar is open on a year's months, and no key closes it. */
   let onMonths = false;
+  /** A download wait's own end; only a click nothing follows is let run to it. */
+  const waitRunsOut = (ms: number) =>
+    new Promise((_, reject) => {
+      if (Object.values(bank.fails ?? {}).includes("pdf-silent")) setTimeout(() => reject(new Error("Timeout exceeded")), ms);
+    });
   let resolveDownload: ((d: NonNullable<typeof download>) => void) | null = null;
   const page = {
     url: () => `${APP_BASE}#${route}`,
@@ -124,8 +130,8 @@ function fakeSite(bank: Bank) {
       show();
     },
     keyboard: { press: async () => undefined },
-    waitForFunction: () => new Promise(() => undefined),
-    waitForEvent: () => new Promise((resolve) => (resolveDownload = resolve)),
+    waitForFunction: (_fn: unknown, _arg: unknown, { timeout }: { timeout: number }) => waitRunsOut(timeout),
+    waitForEvent: (_event: string, { timeout }: { timeout: number }) => Promise.race([new Promise((resolve) => (resolveDownload = resolve)), waitRunsOut(timeout)]),
     locator: (selector: string) => {
       if (selector === SELECTOR.swiperSlide) return node({ allInnerTexts: async () => bank.products.map((p) => p.slide) });
       if (selector === SELECTOR.swiperActiveSlide) return node({ innerText: async () => product().slide });
@@ -157,6 +163,7 @@ function fakeSite(bank: Bank) {
       const at = month;
       const fails = bank.fails?.[`${contract} ${at}`];
       if (fails === "pdf-lost") throw new Error("click: the button is gone");
+      if (fails === "pdf-silent") return;
       if (fails !== "no-pdf-call") calls.push(
         call(ENDPOINT.documentFile, { INPUT: { formato: "PDF", contrato: product().printed, fechaInicio: `${at.replace("-", "")}28` } }, fails === "pdf-refused" ? unreachable : ok)
       );
@@ -279,7 +286,7 @@ describe("a month or account that fails", () => {
     expect(failed.detail).toContain("·0011: 1 saved (2019-12), 0 the bank does not have, 2 failed; ·0022: 1 saved (2020-01)");
     expect(fs.readdirSync(path.join(dir, "inbox"))).toHaveLength(2);
     // The older one is named beside it, not in it.
-    expect(reported()).toEqual(judged([{ subject: "gap-900011", text: expect.stringMatching(/did not serve: 2019-11 \(/) }]));
+    expect(reported()).toEqual(judged([{ subject: "gap-0011", text: expect.stringMatching(/did not serve: 2019-11 \(/) }]));
 
     const again = fakeSite(bank({}));
     expect((await run(again)).detail).toBe("·0011: 2 saved (2020-01, 2019-11), 0 the bank does not have");
@@ -289,7 +296,7 @@ describe("a month or account that fails", () => {
   it("does not fail for older months the bank will not serve: a notice names them until they are answered for or no longer missing", async () => {
     const unserved = bank({ [`${PESOS.contract} 2019-12`]: "unreachable", [`${PESOS.contract} 2019-11`]: "unreachable" });
     expect(await run(fakeSite(unserved))).toEqual({ detail: "·0011: 1 saved (2020-01), 0 the bank does not have, 2 failed; ·0022: 1 saved (2020-01), 0 the bank does not have", failureClass: null });
-    expect(reported()).toEqual(judged([{ subject: "gap-900011", text: expect.stringContaining("·0011 the bank's site did not serve: 2019-11, 2019-12 (") }]));
+    expect(reported()).toEqual(judged([{ subject: "gap-0011", text: expect.stringContaining("·0011 the bank's site did not serve: 2019-11, 2019-12 (") }]));
     // One came by mail, so it is no gap any more; the other still is.
     const onlyOne = { accounts: [{ number: PESOS.contract, currency: "clp" as const, months: ["2019-11"] }] };
     await run(fakeSite(unserved), onlyOne);
@@ -321,7 +328,7 @@ describe("a month or account that fails", () => {
     const usdRow = { NUMEROCONTRATO: USD.contract, AGRUPACIONCOMERCIAL: "CCC", CODIGOMONEDA: "USD", MONTODISPONIBLE: "000000000000000000" };
     site.recorder.calls.push(call(ENDPOINT.productSummary, {}, summaryWith(usdRow)));
     expect(await fetchUsdCartolas(site.page, site.recorder, opts())).toBe("USD: 2 saved (2020-01, 2019-11), 0 the bank does not have, 1 failed");
-    expect(reported()).toEqual(judged([{ subject: "usd-900022", text: expect.stringContaining("USD the bank's site did not serve: 2019-12 (") }], "usd-"));
+    expect(reported()).toEqual(judged([{ subject: "usd-0022", text: expect.stringContaining("USD the bank's site did not serve: 2019-12 (") }], "usd-"));
     site.asked.length = 0;
     await fetchUsdCartolas(site.page, site.recorder, opts());
     expect(site.asked).toEqual([`${USD.contract} 2019-12`]);
@@ -332,10 +339,53 @@ describe("a month or account that fails", () => {
     const failed = await run(stuck());
     expect(failed.detail).toContain("failed: click: the bullet is covered: ·0011 — ");
     expect(failed.detail).toContain("·0022: 1 saved (2020-01)");
-    // With no current month of it missing, the account's months are the notice's.
-    const old = await run(stuck(), { accounts: [{ ...gaps().accounts[0]!, months: ["2019-11"] }] });
-    expect(old).toEqual({ detail: "·0011: 0 saved, 0 the bank does not have, 1 failed", failureClass: null });
+  });
+
+  it.each([
+    ["an answer that does not read", { fails: { [`${PESOS.contract} 2019-11`]: "malformed" } }],
+    ["a month that takes no click", { fails: { [`${PESOS.contract} 2019-11`]: "month-stuck" } }],
+    ["a download button that is gone", { fails: { [`${PESOS.contract} 2019-11`]: "pdf-lost" } }],
+    ["a carousel that does not turn", { stuck: PESOS.contract }],
+  ] as [string, Partial<Bank>][])("fails for an older month too when the page or its answer changed: %s", async (_what, broken) => {
+    const old = { accounts: [{ ...gaps().accounts[0]!, months: ["2019-11"] }] };
+    const failed = await run(fakeSite({ products: [USD, PESOS], cartolas: cartolas(), ...broken }), old);
+    expect(failed.detail).toMatch(/^failed: .*·0011/);
+    // It is no month the bank left unserved.
+    expect(reported()).toEqual(judged([]));
+  });
+
+  it("an older month whose download the bank never answers is unserved", async () => {
+    vi.useFakeTimers();
+    try {
+      const old = { accounts: [{ ...gaps().accounts[0]!, months: ["2019-11"] }] };
+      const pending = run(fakeSite(bank({ [`${PESOS.contract} 2019-11`]: "pdf-silent" })), old);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await pending).toEqual({ detail: "·0011: 0 saved, 0 the bank does not have, 1 failed", failureClass: null });
+      expect(reported()).toEqual(judged([{ subject: "gap-0011", text: expect.stringContaining("no answer for the PDF of 2019-11") }]));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks first for the current month left unserved longest ago, so one account's silence never keeps another's", async () => {
+    const both = { accounts: gaps().accounts.map((a) => ({ ...a, months: ["2020-01"] })) };
+    await run(fakeSite(bank({ [`${PESOS.contract} 2020-01`]: "unreachable" })), both);
+    const site = fakeSite(bank({ [`${USD.contract} 2020-01`]: "unreachable" }));
+    await run(site, { accounts: [both.accounts[0]!, { ...both.accounts[1]!, months: ["2019-12", "2020-01"] }] });
+    expect(site.asked.indexOf(`${USD.contract} 2019-12`)).toBeGreaterThan(site.asked.lastIndexOf(`${PESOS.contract} 2020-01`));
+  });
+
+  it("under --force, a month served now is no longer named as unserved", async () => {
+    const old = { accounts: [{ ...gaps().accounts[0]!, months: ["2019-11"] }] };
+    await run(fakeSite(bank({ [`${PESOS.contract} 2019-11`]: "unreachable" })), old);
     expect(reported()?.notices).toHaveLength(1);
+    setForceRefetch(true);
+    try {
+      await run(fakeSite(bank({})), old);
+    } finally {
+      setForceRefetch(false);
+    }
+    expect(reported()).toEqual(judged([]));
   });
 
   it("is unclassified when any failure is", async () => {
