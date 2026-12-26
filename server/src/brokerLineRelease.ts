@@ -17,6 +17,15 @@ import { brokerLineVerdicts } from "./matching/brokerLineVerdicts.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { deleteMovements } from "./movementWrites.js";
 
+/** Plans a send again until no match has to be taken back. Each round undoes at least one, and planning writes none. */
+export function planUntilNothingReleased<T>(plan: () => T, release: (planned: T) => number): T {
+  for (let round = 0; round < 1000; round += 1) {
+    const planned = plan();
+    if (release(planned) === 0) return planned;
+  }
+  throw new Error("a broker's mails: the matches to take back never end");
+}
+
 /** A mail's money looking for the bank line it is. */
 export type LineSeeker = {
   message_id: string;

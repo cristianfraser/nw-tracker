@@ -51,6 +51,7 @@ import type { BrokerNotification } from "nw-tracker-contracts";
 import { brokerNotificationIsBookable, notificationChileYmd } from "./brokerNotifications.js";
 import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
 import { matchConversionsOnFile, matchDepositsOnFile, matchPartsOnFile, onFileAmbiguousReason, type OnFileVerdict } from "./brokerMoneyOnFile.js";
+import { planUntilNothingReleased } from "./brokerLineRelease.js";
 import { requireAt } from "./requireAt.js";
 import { recordDepositMailClaim, recordPromotedLine, retiroLineDays, transferDayOfLine } from "./brokerMailTransfers.js";
 import { claimedMovementId, depositLinesAmbiguousReason, goalRowWaitsForLine, matchDepositCheckingLines, promoteCheckingLineToDeposit, releaseContestedDeposits, type DepositMailQuery } from "./brokerDepositCheckingLines.js";
@@ -793,10 +794,10 @@ export function planFintualEmailMails(events: readonly BrokerNotification[]): Fi
 /** {@link planFintualEmailMails} for a send about to be written: the matches its mails would not make together are taken back first. */
 export function settleAndPlanFintualMails(events: readonly BrokerNotification[]): FintualEmailBatchPlan {
   const messageIds = new Set(events.map((e) => e.message_id));
-  for (;;) {
-    const plan = planFintualEmailMails(events);
-    if (releaseContestedDeposits("fintual", plan.open_deposits, messageIds) + releaseContestedRetiros(plan.open_retiros, messageIds) === 0) return plan;
-  }
+  return planUntilNothingReleased(
+    () => planFintualEmailMails(events),
+    (plan) => releaseContestedDeposits("fintual", plan.open_deposits, messageIds) + releaseContestedRetiros(plan.open_retiros, messageIds)
+  );
 }
 
 export function planFintualEmailBatch(events: readonly BrokerNotification[]): FintualPlannedMovement[] {

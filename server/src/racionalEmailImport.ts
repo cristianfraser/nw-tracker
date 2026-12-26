@@ -54,6 +54,7 @@ import { newStockBucketSlug } from "./brokerInstruments.js";
 import { notificationChileYmd } from "./brokerNotifications.js";
 import { matchConversionsOnFile, matchDepositsOnFile, matchPartsOnFile, onFileAmbiguousReason, type OnFileVerdict } from "./brokerMoneyOnFile.js";
 import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
+import { planUntilNothingReleased } from "./brokerLineRelease.js";
 import { recordDepositMailClaim } from "./brokerMailTransfers.js";
 import { claimedMovementId, depositLinesAmbiguousReason, matchDepositCheckingLines, promoteCheckingLineToDeposit, releaseContestedDeposits, type DepositMailQuery } from "./brokerDepositCheckingLines.js";
 
@@ -412,10 +413,10 @@ export function planRacionalEmailMovements(
 /** {@link planRacionalEmailMovements} for a send about to be written: the matches its mails would not make together are taken back first. */
 export function settleAndPlanRacionalMails(events: readonly BrokerNotification[]): RacionalEmailPlannedMovement[] {
   const messageIds = new Set(events.map((e) => e.message_id));
-  for (;;) {
-    const { planned, open_deposits } = planRacionalMails(events);
-    if (releaseContestedDeposits("racional", open_deposits, messageIds) === 0) return planned;
-  }
+  return planUntilNothingReleased(
+    () => planRacionalMails(events),
+    (plan) => releaseContestedDeposits("racional", plan.open_deposits, messageIds)
+  ).planned;
 }
 
 function planRacionalMails(events: readonly BrokerNotification[]): { planned: RacionalEmailPlannedMovement[]; open_deposits: DepositMailQuery[] } {

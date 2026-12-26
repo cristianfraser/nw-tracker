@@ -429,6 +429,11 @@ export function restateMovementKind(movementId: number, flowKind: string, dbHand
     () => dbHandle.prepare(`UPDATE movements SET flow_kind = ? WHERE id = ?`).run(flowKind, movementId).changes
   );
   if (changes !== 1) throw new Error(`movement ${movementId}: no row to restate`);
+  settleFlowKind(movementId, dbHandle);
+}
+
+/** The row's flow takes the kind the insert trigger would give the row as it is now. */
+function settleFlowKind(movementId: number, dbHandle: Database): void {
   dbHandle
     .prepare(`UPDATE flows SET kind = (SELECT ${movementKindSql("m")} FROM movements m WHERE m.id = @id) WHERE id = (SELECT flow_id FROM movements WHERE id = @id)`)
     .run({ id: movementId });
@@ -483,6 +488,7 @@ export function promoteSingleLegToTransfer(
        WHERE id = ? AND from_account_id IS NULL AND to_account_id IS NULL`
     )
     .run(row.fromAccountId, row.toAccountId, row.amount === undefined ? null : toMinorIn(row.amount, currency), row.note, row.unitsDelta, row.counterUnitsDelta ?? null, row.occurredOn, row.flowKind !== undefined ? 1 : 0, row.flowKind ?? null, movementId).changes);
+  if (changes === 1) settleFlowKind(movementId, dbHandle);
   return changes === 1;
 }
 
@@ -508,6 +514,7 @@ export function demoteTransferToSingleLeg(
       .run({ id: movementId, account: row.accountId, units: row.unitsDelta, day: row.occurredOn, home: HOME_CURRENCY }).changes
   );
   if (changes !== 1) throw new Error(`movement ${movementId} is no peso transfer of account ${row.accountId} — not turned back into its row`);
+  settleFlowKind(movementId, dbHandle);
 }
 
 /** Moves a movement to another day. A bank row keeps the bank's day: `redateMovementKeepingBankDay`. */

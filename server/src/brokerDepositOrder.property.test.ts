@@ -5,14 +5,17 @@
  */
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BrokerNotification } from "nw-tracker-contracts";
+import type { BrokerNotification, TransferNotice } from "nw-tracker-contracts";
 import { settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
+import { applyBankTransferNotices, settleBankTransferNotices } from "./bankTransferNotices.js";
 import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
+import { clearAggregationCache } from "./cacheRegistry.js";
 import { checkingAccountId, importCheckingCartola } from "./checkingCartolaImport.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
 import { db } from "./db.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
 import { rolledBack } from "./ingestReceiver.js";
+import { promoteSingleLegToTransfer } from "./movementWrites.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
 
 const GOALS = ["Vitest Orden Uno", "Vitest Orden Dos"] as const;
@@ -28,7 +31,9 @@ type Line = { what: "line"; day: number; double: boolean; named: boolean; credit
 type Retiro = { what: "retiro"; goal: 0 | 1; day: number; double: boolean };
 /** The month's cartola: every line of the example at once, listed one by one before it or not. */
 type Cartola = { what: "cartola" };
-type Doc = Deposit | Retiro | Line | Cartola;
+/** The bank's mails of two of the lines' transfers: one names the broker, the other somebody else. */
+type Notices = { what: "notices"; broker_day: number; other_day: number };
+type Doc = Deposit | Retiro | Line | Cartola | Notices;
 
 const ymd = (day: number) => `2097-03-${String(10 + day).padStart(2, "0")}`;
 const pesos = (d: { double: boolean }) => (d.double ? 2 : 1) * AMOUNT;
@@ -66,11 +71,22 @@ function sendCartola(lines: readonly Line[]): void {
   });
 }
 
+function sendNotices(d: Notices): void {
+  const broker = db.prepare(`SELECT value FROM broker_bank_identities WHERE broker = 'fintual' AND kind = 'rut'`).pluck().get() as string;
+  const party = (rut: string | null, number: string) => ({ name: "Ana Rojas", rut, bank: null, account_type: null, account_number: number, email: null });
+  const notice = (day: number, rut: string, number: string): TransferNotice => ({
+    message_id: `<vitest-order-notice-${number}@test>`, sent_at_chile: `${ymd(day)} 11:02`, subject: "Transferencia", kind: "outgoing", date: ymd(day),
+    amount: AMOUNT, from: party(null, NUMBER), to: party(rut, number), comment: null, scheduled: false,
+  });
+  applyBankTransferNotices({ issuer: "santander", notices: [notice(d.broker_day, broker, "555001"), notice(d.other_day, "222222230", "555002")] });
+}
+
 /** Every movement of the month on checking and on the broker's accounts, without its id. */
 const ledger = () =>
   db
     .prepare(
-      `SELECT occurred_on AS day, amount_minor AS pesos, account_id AS alone, from_account_id AS f, to_account_id AS t, units_delta AS units, flow_kind AS kind
+      `SELECT occurred_on AS day, amount_minor AS pesos, account_id AS alone, from_account_id AS f, to_account_id AS t, units_delta AS units, flow_kind AS kind,
+              (SELECT f.kind FROM flows f WHERE f.id = movements.flow_id) AS flow
        FROM movements WHERE occurred_on LIKE '2097-03-%' AND COALESCE(note, '') NOT LIKE 'import:cartola|anchor|%' AND COALESCE(flow_kind, '') NOT IN ('opening_balance', 'history_gap')
        ORDER BY 1, 2, 3, 4, 5, 6, 7`
     )
@@ -85,18 +101,26 @@ const waiting = () =>
     )
     .all();
 
-/** The ledger and what waits for a person after the documents arrive one by one, each followed by the poll that sends every mail read so far. */
-function after(docs: readonly { doc: Doc; n: number }[]) {
+/**
+ * The ledger and what waits for a person after the documents arrive one by one, each followed by the poll that
+ * sends every mail read so far. `then`: what a person does after, followed by one more poll.
+ */
+function after(docs: readonly { doc: Doc; n: number }[], then?: () => void) {
   return rolledBack(() => {
     GOALS.forEach((name, i) =>
       declareFintualGoal({ goalId: `99008810${i}`, name, fundName: "Vitest Fund", publicSerie: 990188 + i, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false })
     );
     db.prepare(`DELETE FROM bank_account_numbers WHERE account_id = ? AND currency = 'clp'`).run(checkingAccountId());
     db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', ?, 'clp')`).run(checkingAccountId(), NUMBER);
+    // Whose the accounts are: without it no mail says that a transfer went to somebody else.
+    db.prepare(`DELETE FROM owner_identity WHERE kind = 'rut'`).run();
+    db.prepare(`INSERT INTO owner_identity (kind, value) VALUES ('rut', '11111112k')`).run();
+    clearAggregationCache();
     const mails: Record<"fintual" | "racional", BrokerNotification[]> = { fintual: [], racional: [] };
     const lines: Line[] = [];
     const poll = () => {
       if (lines.length > 0) sendLines(lines);
+      settleBankTransferNotices();
       settleAutomaticMirrorPairs();
       for (const broker of ["fintual", "racional"] as const) if (mails[broker].length > 0) applyBrokerNotifications({ broker, notifications: mails[broker] });
       settleAutomaticMirrorPairs();
@@ -104,10 +128,15 @@ function after(docs: readonly { doc: Doc; n: number }[]) {
     for (const { doc, n } of docs) {
       if (doc.what === "deposit" || doc.what === "retiro") mails[doc.what === "deposit" && doc.shape === "racional" ? "racional" : "fintual"].push(mailOf(doc, n));
       else if (doc.what === "line") lines.push(doc);
+      else if (doc.what === "notices") sendNotices(doc);
       else sendCartola(docs.flatMap(({ doc: d }) => (d.what === "line" ? [d] : [])));
       poll();
     }
     poll();
+    if (then != null) {
+      then();
+      poll();
+    }
     const left = { ledger: ledger(), waiting: waiting() };
     poll();
     expect({ ledger: ledger(), waiting: waiting() }, "a poll with nothing new").toEqual(left);
@@ -119,11 +148,11 @@ function orders<T>(items: readonly T[]): T[][] {
   return items.length === 0 ? [[]] : items.flatMap((x, i) => orders([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => [x, ...rest]));
 }
 
-function expectOneLedger(docs: readonly Doc[]) {
+function expectOneLedger(docs: readonly Doc[], happens: (order: readonly number[]) => boolean = () => true) {
   const numbered = docs.map((doc, n) => ({ doc, n }));
   const [first, ...others] = orders(numbered);
   const wanted = after(first!);
-  for (const o of others) expect(after(o), o.map(({ n }) => n).join(" ")).toEqual(wanted);
+  for (const o of others) if (happens(o.map(({ n }) => n))) expect(after(o), o.map(({ n }) => n).join(" ")).toEqual(wanted);
   return wanted;
 }
 
@@ -132,6 +161,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  clearAggregationCache();
 });
 
 const deposit = fc.record({ what: fc.constant("deposit" as const), shape: fc.constantFrom<DepositShape>("balance", "goal", "split"), day: fc.integer({ min: 0, max: 4 }), double: fc.boolean() });
@@ -151,6 +181,38 @@ describe("deposits to a broker and the bank's lines", () => {
     const tie = expect.objectContaining({ family: "deposit-line-tie:" });
     expect(expectOneLedger(tied).waiting).toContainEqual(tie);
     expect(expectOneLedger([...tied, { what: "line", day: 1, double: false, named: true }]).waiting).not.toContainEqual(tie);
+  });
+
+  it("a tie ends when the bank's mail names the broker on one of its lines, whichever came first", () => {
+    const left = expectOneLedger([
+      { what: "deposit", shape: "goal", day: 4, double: false }, { what: "line", day: 1, double: false, named: false }, { what: "line", day: 2, double: false, named: false },
+      { what: "cartola" }, { what: "notices", broker_day: 2, other_day: 1 },
+      // The bank lists the earlier line first: a mail read with only the later one on file would date that one.
+    ], (order) => order.indexOf(1) < order.indexOf(2));
+    expect(left.ledger).toHaveLength(2);
+    expect(left.waiting).not.toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
+  });
+
+  it("a tie ends when one of its lines turns out to be something else", () => {
+    const docs: Doc[] = [{ what: "deposit", shape: "goal", day: 1, double: false }, { what: "line", day: 1, double: false, named: false }, { what: "line", day: 1, double: false, named: false }];
+    const left = after(docs.map((doc, n) => ({ doc, n })), () => {
+      const checking = checkingAccountId();
+      const [line] = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND amount_minor = ? AND occurred_on = ? ORDER BY id`).pluck().all(checking, -AMOUNT, ymd(1)) as number[];
+      const savings = db.prepare(`SELECT id FROM accounts WHERE id <> ? ORDER BY id LIMIT 1`).pluck().get(checking) as number;
+      expect(promoteSingleLegToTransfer(line!, { fromAccountId: checking, toAccountId: savings, note: "vitest order", unitsDelta: null, occurredOn: null })).toBe(true);
+    });
+    expect(left.ledger).toHaveLength(2);
+    expect(left.waiting).not.toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
+  });
+
+  it.each<DepositShape>(["goal", "split"])("a %s deposit written before its claim was kept finds its line on the next send", (shape) => {
+    const deposit = { doc: { what: "deposit" as const, shape, day: 1, double: false }, n: 0 };
+    const line: Line = { what: "line", day: 1, double: false, named: false };
+    const found = after([deposit], () => {
+      db.prepare(`DELETE FROM broker_deposit_mail_claims WHERE message_id = '<vitest-order-0@test>'`).run();
+      sendLines([line]);
+    });
+    expect(found).toEqual(after([deposit, { doc: line, n: 1 }]));
   });
 
   it("leave one ledger in every order", () => {

@@ -117,12 +117,13 @@ const lineOf = (l: TransferLine, t: { to_account_id: number; amount_minor: numbe
 });
 
 /** Gives the line of a transfer that is no longer its own row back. */
-function restoreLine(l: TransferLine, line: PartialBankMovement, dbHandle: Database): void {
+function restoreLine(l: TransferLine, line: PartialBankMovement, dbHandle: Database): number {
   const id = insertBankPesoMovement(
     { accountId: l.account_id, amount: line.amount_clp, occurredOn: l.stored_day, note: partialMovementNote(line), flowKind: checkingMovementFlowKind(line.description, line.amount_clp), listed: dailyListingFacts(line) },
     dbHandle
   );
   if (l.stored_day !== l.bank_day) recordBankPosting(id, l.account_id, l.bank_day, dbHandle, "fetch");
+  return id;
 }
 
 /** The parts a deposit's mail put on its goals from the peso balance the deposit went to. */
@@ -159,6 +160,13 @@ export function releaseTransferLine(movementId: number, restore: boolean, dbHand
   dbHandle.prepare(`DELETE FROM broker_transfer_lines WHERE movement_id = ?`).run(movementId);
   dbHandle.prepare(`DELETE FROM broker_deposit_mail_claims WHERE movement_id = ?`).run(movementId);
 
+  if (!isTheLine) {
+    // The bank's mail of the transfer is the line's: on the goal's row it would keep it from looking for its line.
+    const line = restore ? restoreLine(kept, lineOf(kept, t), dbHandle) : null;
+    if (line != null) dbHandle.prepare(`UPDATE movement_transfer_notices SET movement_id = ? WHERE movement_id = ? AND account_id = ?`).run(line, movementId, kept.account_id);
+    // With no line yet, the settle after the document pairs it again.
+    dbHandle.prepare(`DELETE FROM movement_transfer_notices WHERE movement_id = ? AND account_id = ?`).run(movementId, kept.account_id);
+  }
   let goalRow: number | null = null;
   if (toGoal && !isTheLine) {
     dbHandle.prepare(`DELETE FROM movement_bank_postings WHERE movement_id = ?`).run(movementId);
@@ -181,7 +189,6 @@ export function releaseTransferLine(movementId: number, restore: boolean, dbHand
       recordBankListingFacts(movementId, { ...dailyListingFacts(lineOf(kept, t)), period_month: period }, dbHandle, { restoring: true });
     } else deleteMovements([movementId], dbHandle);
   }
-  if (restore && !isTheLine) restoreLine(kept, lineOf(kept, t), dbHandle);
   for (const p of parts) demoteTransferToSingleLeg(p.id, { accountId: p.to_account_id, unitsDelta: p.units_delta, occurredOn: p.occurred_on }, dbHandle);
   if (goalRow != null && claim != null) {
     recordDepositMailClaim({ broker: kept.broker, message_id: claim.message_id, movement_id: goalRow, unlisted: { mail_day: kept.mail_day, window_end: kept.last_day } });
