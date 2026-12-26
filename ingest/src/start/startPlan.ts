@@ -224,7 +224,7 @@ export function startCheckLines(facts: StartFacts): string[] {
       `Database: server/data/nw-tracker.db (${facts.databaseExists ? "on file" : "none yet: it would be created and the first import made"})`,
       `Ports: server ${port(serverPort(facts.env), facts.portFree.server)}, ingest service ${port(ingestPort(facts.env), facts.portFree.ingest)}`,
       `App build: ${facts.clientBuild === "current" ? "up to date" : `${facts.clientBuild}, it would be built first`}`,
-      ...(liderReaderMissing(facts, facts.setup) ? ["Reader of Lider BCI's site: not installed, it would be installed first"] : []),
+      ...(liderReaderMissing(facts, facts.setup) ? ["Reader of Lider BCI's site: not installed, it would be installed first (Python packages and a browser are downloaded)"] : []),
       ""
     );
   }

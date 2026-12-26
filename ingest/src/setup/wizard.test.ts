@@ -348,7 +348,9 @@ describe("npm run setup", () => {
     });
 
     it("switching Lider on installs its reader; one that fails is said, and the source stays on", async () => {
-      expect((await run(["4", "n", ""], { keychain: stored() })).readerInstalls).toBe(0);
+      const off = await run(["4", "n", ""], { keychain: stored() });
+      expect(off.readerInstalls).toBe(0);
+      expect(off.text()).toMatch(/downloads Python packages and a browser/);
       expect((await run(["4", "y", "lider clave", ""], { keychain: stored() })).readerInstalls).toBe(1);
       const failed = await run(["4", "y", "lider clave", ""], { keychain: stored(), readerFails: "uv is not installed (brew install uv)" });
       expect(failed.text()).toMatch(/brew install uv[\s\S]*npm run build:lider-reader -w nw-tracker-ingest/);

@@ -156,6 +156,7 @@ async function main(): Promise<number> {
   }
   if (plan.buildClient) buildClient(repoRoot);
   if (plan.buildLiderReader) {
+    say("Lider BCI is on and what reads its site is missing: the app starts once it is installed.");
     try {
       buildLiderReader({ say, repoRoot });
     } catch (err) {

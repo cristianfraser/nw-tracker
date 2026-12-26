@@ -127,7 +127,7 @@ describe("npm start: what it would launch", () => {
     const lider = (enabled: boolean) => setup({ mail: { enabled: true }, lider: { enabled } });
     const missing = facts({ setup: lider(true) });
     expect(planStart(missing)).toMatchObject({ ok: true, buildLiderReader: true });
-    expect(startCheckLines(missing)).toContain("Reader of Lider BCI's site: not installed, it would be installed first");
+    expect(startCheckLines(missing)).toContain("Reader of Lider BCI's site: not installed, it would be installed first (Python packages and a browser are downloaded)");
     expect(problems(facts({ setup: lider(true) }, { uv: false }))).toEqual([expect.stringContaining("Fix: brew install uv")]);
     for (const fine of [facts({ setup: lider(true) }, { liderReader: true, uv: false }), facts({ setup: lider(false) }, { uv: false })]) {
       expect(planStart(fine)).toMatchObject({ ok: true, buildLiderReader: false });

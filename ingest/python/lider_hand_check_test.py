@@ -184,7 +184,7 @@ class FetchTest(unittest.TestCase):
             "LATCH_PATH": self.cfraser / "rejected.json", "HAND_CHECK_LATCH_PATH": self.latch,
             "TURNSTILE_LATCH_PATH": self.cfraser / "turnstile.json",
             "FEED_DIR": self.feed, "DIAGNOSTICS": self.cfraser / "diagnostics", "PROFILE_DIR": self.profile,
-            "CAPTURES": self.cfraser / "captures", "keychain_password": self.keychain, "TRACE": lf.TRACE,
+            "CAPTURES": self.cfraser / "captures", "BUILD_MARKER": self.root / "building", "keychain_password": self.keychain, "TRACE": lf.TRACE,
         }.items():
             patch = mock.patch.object(lf, name, value)
             patch.start()
@@ -301,6 +301,15 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(site.typed[lf.SEL_PASS], CLAVE)
         self.assertNotIn(lf.SEL_SUBMIT, site.clicks)
+
+    def test_a_half_installed_environment_ends_as_a_missing_one_before_anything_is_read(self) -> None:
+        (self.root / "building").write_text("1")
+        self.set_switch(True)
+        code, out = self.run_main(FakeSite(), tty=False)
+        self.assertEqual(code, 127)
+        self.assertIn("build:lider-reader", out)
+        self.assertEqual(self.sessions, [])
+        self.keychain.assert_not_called()
 
     # a scheduled run
     def test_a_scheduled_run_reads_with_the_saved_session(self) -> None:

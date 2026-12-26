@@ -17,7 +17,7 @@ export const LIDER_HAND_CHECK_EXIT_CODE = 3;
 export const LIDER_TURNSTILE_EXIT_CODE = 5;
 /** The Lider login stalled on /login with nothing refusing the clave (`EXIT_LOGIN_STALL`, lider_bci_fetch.py). */
 export const LIDER_LOGIN_STALL_EXIT_CODE = 4;
-/** The shell found no program to run: its Python environment was never built (`lider/readerEnv.ts`). */
+/** The shell found no program to run, its Python environment was never built; or the reader found it half built (`EXIT_NOT_INSTALLED`, lider_bci_fetch.py). */
 const PROGRAM_MISSING_EXIT_CODE = 127;
 
 /**

@@ -702,7 +702,7 @@ const STEPS: readonly Step[] = [
     id: "lider",
     name: "Lider BCI card",
     identifier: "rut",
-    about: ["Lider BCI card: its statement comes by mail. Signing in to the card's site adds the purchases", `not billed yet. ${RUT_ABOUT} That site blocks the password after three wrong tries.`, "It also asks to verify you are human, which the tracker passes by itself."],
+    about: ["Lider BCI card: its statement comes by mail. Signing in to the card's site adds the purchases", `not billed yet. ${RUT_ABOUT} That site blocks the password after three wrong tries.`, "It also asks to verify you are human, which the tracker passes by itself. If you say yes, what reads", "the site is installed right after: it downloads Python packages and a browser, a few minutes, once."],
     password: "Lider BCI card site password (clave)",
     installReader: installLiderReader,
     firstSignIn: [
