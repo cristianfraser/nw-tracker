@@ -88,7 +88,7 @@ async function codeFromTerminal(): Promise<string> {
 
 export async function runAfcCapture(opts: RunOptions, extras: AfcCaptureExtras = { claveUnica: false, codeFromStdin: false }): Promise<number> {
   assertValidSteps(BANK, opts.only);
-  if (!opts.capture) throw new Error("AFC has no fetcher yet — run the supervised capture: npm run fetch:afc -- --capture");
+  if (!opts.capture) throw new Error("AFC has no fetcher yet — run the supervised capture: npm run fetch:afc -w nw-tracker-ingest -- --capture");
   if (opts.background) throw new Error("the AFC capture is supervised — run it without --background");
   const config = loadBankConfig(BANK);
   const clave = readKeychainSecret(extras.claveUnica ? CLAVE_UNICA_KEYCHAIN_SERVICE : config.keychain_service, config.loginAccount);

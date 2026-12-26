@@ -11,9 +11,10 @@ import {
   type IngestRunKind,
   type IngestRunRequest,
   type SourceId,
+  type SourceSwitchesReport,
 } from "nw-tracker-contracts";
 import { insertAppMessage, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
-import { sourceOffSkip, sourceSwitchedOff } from "./sourceSwitches.js";
+import { sourceOffSkip, sourceSwitchedOff, storeReportedSourceSwitches } from "./sourceSwitches.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { firstImportWaitsForRates } from "./firstImport.js";
 import { serverConfig } from "./config.js";
@@ -423,6 +424,8 @@ function coveredByDailyRun(job: JobRow, kind: IngestPollKind, slot: Date, now: D
 
 export type IngestDispatchContext = {
   request: (request: IngestRunRequest) => Promise<FeederAnswer>;
+  /** Ask the service for the switches the run would start with; absent, or when it throws, the stored ones decide. */
+  switches?: () => Promise<SourceSwitchesReport>;
   /** Slots that already raised the unreachable notification or were logged, so a service that stays down badges once per slot. */
   notified: Set<string>;
   /** Dispatches in a row, of any ingest kind, the service did not answer (absent = none); any answer resets it. */
@@ -433,6 +436,23 @@ export type IngestDispatchContext = {
 export const INGEST_UNREACHABLE_DISPATCHES = 3;
 
 export type IngestDispatchOutcome = "started" | "superseded" | "released" | "not_claimed";
+
+/**
+ * Store the switches as the setup file has them now, so that what a run is asked for follows the
+ * file it starts with and not the last run's report. A service that does not answer leaves the
+ * stored ones: the run request that follows meets the same service and says so.
+ */
+async function refreshSourceSwitches(ctx: IngestDispatchContext, now: Date): Promise<void> {
+  if (!ctx.switches) return;
+  let report: SourceSwitchesReport;
+  try {
+    report = await ctx.switches();
+  } catch (e) {
+    console.log(`ingest-runs: source switches not read, the stored ones stand — ${e instanceof Error ? e.message : String(e)}`);
+    return;
+  }
+  storeReportedSourceSwitches(report.source_switches, now);
+}
 
 /**
  * Start queue job `job` (an ingest run `pickNextJobs` let start): claim it, write its run (the
@@ -474,6 +494,7 @@ export async function dispatchIngestJob(job: JobRow, now: Date, ctx: IngestDispa
   let written: number | null = null;
   let sent: { runId: number; extras: RunRequestExtras; answer: FeederAnswer };
   try {
+    await refreshSourceSwitches(ctx, now);
     const extras = unit ? unitRunExtras(unit.poll, unit.unit, now) : runRequestExtras(kind as IngestPollKind, now, { manual });
     const runId = markIngestRunRequested(kind, slot, job.reason, now, extras.santanderFetch, job.id, extras.metlifeRead, extras.liderFetch, unit);
     written = runId;

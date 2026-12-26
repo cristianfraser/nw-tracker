@@ -63,7 +63,7 @@ async function main(): Promise<number> {
   const holdingsReads = listStagedRacionalHoldings();
   const catalogs = listStagedRacionalCatalogs();
   if (reads.length === 0 && holdingsReads.length === 0 && catalogs.length === 0) {
-    console.log("No staged Racional reads. Run: npm run fetch:racional");
+    console.log("No staged Racional reads. Run: npm run fetch:racional -w nw-tracker-ingest");
     reportStepResult({ nothing_to_do: "no staged reads" });
     return 0;
   }

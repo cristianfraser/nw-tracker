@@ -1,6 +1,7 @@
 import { insertAppMessage } from "./appMessages.js";
 import { CONDITION_TRIAGE_KIND, recordLostTriageJob } from "./conditionTriage/triageQueue.js";
 import { serverConfig } from "./config.js";
+import { requestSourceSwitches } from "./ingestFeeder.js";
 import { dispatchIngestJob, ingestJobSlot, requestFeederRun, type IngestDispatchContext } from "./ingestRunScheduler.js";
 import { markIngestRunLostForJob, markIngestRunSkipped } from "./ingestRuns.js";
 import {
@@ -182,7 +183,7 @@ export async function jobQueueTick(now: Date, ctx: JobQueueTickContext): Promise
   return decision;
 }
 
-const ctx: JobQueueTickContext = { request: (r) => requestFeederRun(r), notified: new Set() };
+const ctx: JobQueueTickContext = { request: (r) => requestFeederRun(r), switches: () => requestSourceSwitches(), notified: new Set() };
 let lastLine = "";
 
 const executorJob = new ScheduledJob({

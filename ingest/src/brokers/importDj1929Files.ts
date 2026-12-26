@@ -35,7 +35,7 @@ export async function importDj1929Files(o: ImportDj1929Options): Promise<{ exitC
   }
   const staged = newestDj1929Files(root);
   if (staged.length === 0) {
-    out("No DJ 1929 broker files staged. Run: npm run fetch:fintual-dj1929");
+    out("No DJ 1929 broker files staged. Run: npm run fetch:fintual-dj1929 -w nw-tracker-ingest");
     if (apply) writeDj1929Waiting([], root);
     return { exitCode: 0, result: { nothing_to_do: "no DJ 1929 broker files staged" } };
   }

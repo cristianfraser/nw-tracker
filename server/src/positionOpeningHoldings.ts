@@ -530,7 +530,7 @@ export function supplyPositionOpeningByHand(accountId: number, input: PositionOp
     }
     const unrecorded = bare.rows.find((r) => r.flow_kind === "stock_split" && r.occurred_on > day);
     if (unrecorded != null) {
-      throw new PositionOpeningInputError(`the split row of ${unrecorded.occurred_on} on file has no recorded split: record it first (npm run equity:record-split)`);
+      throw new PositionOpeningInputError(`the split row of ${unrecorded.occurred_on} on file has no recorded split: record it first (npm run equity:record-split -w nw-tracker-server)`);
     }
     if (evidenceOf(accountId, { units: input.units, day }).implied > UNITS_EPS) {
       throw new PositionOpeningInputError(`the documents on file prove at least ${unitsText(impliedOn(bare, day), 9)} shares were held: state at least that many`);

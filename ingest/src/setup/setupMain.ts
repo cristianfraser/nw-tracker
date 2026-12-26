@@ -5,6 +5,7 @@
  */
 import { fintualSignInAndStore } from "../fintual/sessionBrowser.js";
 import { keychainStore } from "../keychain.js";
+import { buildLiderReader } from "../lider/readerEnv.js";
 import { checkMailInbox } from "./mailCheck.js";
 import { processTerminal, TerminalClosedError } from "./terminal.js";
 import { runSetupWizard } from "./wizard.js";
@@ -17,6 +18,7 @@ try {
     keychain,
     checks: { mail: checkMailInbox },
     fintualSignIn: async (email) => void (await fintualSignInAndStore({ email, attended: true, keychain })),
+    installLiderReader: () => buildLiderReader({ say: (line) => terminal.say(line) }),
     platform: process.platform,
   });
   if (outcome === "unsupported") process.exitCode = 1;

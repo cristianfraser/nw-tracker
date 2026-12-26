@@ -3343,7 +3343,7 @@
       "planFirstCuota": "primera cuota {{month}}",
       "originImportDocument": "Importado (documento)",
       "originManual": "Manual",
-      "installmentsEmpty": "No hay cupos en cuotas ni estados importados. Importa PDF con npm run import:cfraser-inbox.",
+      "installmentsEmpty": "No hay cupos en cuotas ni estados importados. Importa PDF con npm run import:cfraser-inbox -w nw-tracker-ingest.",
       "installmentsTitle": "Cupos en cuotas (tarjeta)",
       "installmentsCounts": "<1>{{purchases}}</1> compras en cuotas, <2>{{payments}}</2> pagos de cuota registrados.",
       "totalRemainingLabel": "Total cupos restantes (aprox.)",
@@ -3892,8 +3892,8 @@
       "foreignIssuers": "Dónde está el emisor sale del país del ISIN. Una empresa extranjera listada en EE. UU. con un ISIN de EE. UU. (un ADR) se aparta solo si la app la lista; cualquier otra se cuenta como de EE. UU.",
       "notModelled": "No se modela: deudas y gastos que reducen la herencia, donaciones, deducciones, ni inmuebles u otros bienes en EE. UU. Los valores son los de hoy, en dólares.",
       "notAdvice": "Una estimación para vigilar la exposición, no asesoría tributaria.",
-      "isinMissing": "No hay ISIN registrado para {{tickers}}: el medidor no puede saber dónde está el emisor. Regístralo con npm run instrument:set-isin.",
-      "secFactsMissing": "No hay datos de la SEC sobre el emisor de {{tickers}}: el medidor no puede saber si es una empresa de EE. UU. Léelos con npm run fetch:sec-issuers -- --force, o regístralo con npm run instrument:set-situs."
+      "isinMissing": "No hay ISIN registrado para {{tickers}}: el medidor no puede saber dónde está el emisor. Regístralo con npm run instrument:set-isin -w nw-tracker-server.",
+      "secFactsMissing": "No hay datos de la SEC sobre el emisor de {{tickers}}: el medidor no puede saber si es una empresa de EE. UU. Léelos con npm run fetch:sec-issuers -w nw-tracker-ingest -- --force, o regístralo con npm run instrument:set-situs -w nw-tracker-server."
     },
     "list": {
       "f22Title": "Formulario 22 · AT{{year}}",

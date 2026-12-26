@@ -17,11 +17,14 @@ const sourceIdSchema = z.enum(SOURCE_IDS);
 export const sourceSwitchesSchema = z.record(sourceIdSchema, z.boolean());
 export type SourceSwitches = z.infer<typeof sourceSwitchesSchema>;
 
-/** What the ingest service sends when it starts: the switches, before any run states them. */
+/** What the ingest service sends when it starts, before any run states the switches, and answers when the server asks. */
 export const sourceSwitchesReportSchema = z.object({ source_switches: sourceSwitchesSchema.optional() }).strict();
 export type SourceSwitchesReport = z.infer<typeof sourceSwitchesReportSchema>;
 
 /** Where the service reports them (`POST`). */
 export const INGEST_SOURCE_SWITCHES_API_PATH = `${INGEST_API_PATH}/source-switches`;
+
+/** Where the service answers them, read from the file at that moment (`GET`): the server asks before it decides what a run reads. */
+export const FEEDER_SOURCE_SWITCHES_PATH = "/source-switches";
 
 export { sourceIdSchema };

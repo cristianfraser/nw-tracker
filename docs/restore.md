@@ -24,13 +24,12 @@ copy so far used 600000, the code's `DB_BACKUP_PBKDF2_ITERATIONS`.
 - macOS, logged in to a GUI session (the bank fetchers need a window server), `pmset` set never
   to sleep if it is the always-on machine.
 - nvm with the Node of `.nvmrc`; never `npm i -g npm@latest`.
-- MacPorts: `poppler`, `qpdf`, `xz`, Python 3.13 (for the Scrapling venv); `uv` on PATH.
+- MacPorts: `poppler`, `qpdf`, `xz`; `uv` on PATH.
 - Clone `main`, then `npm ci` at the root. npm 11 may skip `better-sqlite3`'s install script:
   check `cd server && node -e 'require("better-sqlite3")(":memory:")'`, and if it fails run
   `npx --yes node-gyp rebuild --release` in `server/node_modules/better-sqlite3` (the deploy does the same).
-- `cd ingest/python && uv sync --frozen`; the Lider fetcher's venv per PARSERS.md («Lider BCI
-  web session»: `ingest/python/.scrapling-venv`, `pip install "scrapling[fetchers]"`,
-  `patchright install chromium`).
+- `cd ingest/python && uv sync --frozen`; then
+  `npm run build:lider-reader -w nw-tracker-ingest` for the Lider fetcher's own venv.
 
 ## 2. The secrets
 
@@ -134,8 +133,8 @@ supervised trial; `ingest/src/runner/runGates.ts`).
 ## 6. The sessions that need a person
 
 - Drive: `npm run backup:drive-auth -w nw-tracker-ingest` with the OAuth client's id and secret.
-- Racional asks for this device's passkey: a supervised `npm run fetch:racional -- --capture
-  --force` (PARSERS.md «Racional»).
+- Racional asks for this device's passkey: run `npm run fetch:racional -w nw-tracker-ingest` in a
+  terminal at the screen and confirm it (PARSERS.md «Racional»).
 - Lider BCI signs in by itself on the first run. Only with `"solve_bot_check": false` in `cfraser/lider-fetch.json`:
   `npm run fetch:lider-bci -w nw-tracker-ingest -- --hand-check` at the screen, pass the site's bot check in the
   window, and the app signs in and keeps the session.

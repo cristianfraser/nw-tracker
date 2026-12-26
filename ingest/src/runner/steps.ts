@@ -57,6 +57,8 @@ export type IngestCommand = {
    * sign in). A class the command reported itself wins.
    */
   exitClasses?: Readonly<Record<number, IngestStepFailureClass>>;
+  /** What an exit status of the command says went wrong, with its fix, for one that cannot report it: listed as the failed step's first problem. */
+  exitProblems?: Readonly<Record<number, string>>;
   /** The exit status that says the bank's login is latched off: what `login_latched` says in a step result. */
   latchedExitCode?: number;
 };
@@ -361,7 +363,13 @@ export function processStepRunner(opts: {
         write(outcomeLine);
       }
       const reported = readStepResult(resultFile);
-      const result: StepResult = !timedOut && code === command.latchedExitCode ? { ...reported, login_latched: true } : reported;
+      const exitProblem = timedOut ? undefined : command.exitProblems?.[code];
+      const result: StepResult = {
+        ...reported,
+        ...(!timedOut && code === command.latchedExitCode ? { login_latched: true } : {}),
+        ...(exitProblem !== undefined ? { problems: [exitProblem, ...(reported.problems ?? [])] } : {}),
+      };
+      if (exitProblem !== undefined) stepNote(exitProblem);
       const record = runStepRecord(label, ok, seconds, result, timedOut ? command.timeoutMs : null, command.failure === "log", command.exitClasses?.[code] ?? null);
       steps.push(record);
       fs.rmSync(resultFile, { force: true });

@@ -9684,8 +9684,8 @@
         "es": "Manual"
       },
       "installmentsEmpty": {
-        "en": "No installment plans or imported statements. Import PDFs with npm run import:cfraser-inbox.",
-        "es": "No hay cupos en cuotas ni estados importados. Importa PDF con npm run import:cfraser-inbox."
+        "en": "No installment plans or imported statements. Import PDFs with npm run import:cfraser-inbox -w nw-tracker-ingest.",
+        "es": "No hay cupos en cuotas ni estados importados. Importa PDF con npm run import:cfraser-inbox -w nw-tracker-ingest."
       },
       "installmentsTitle": {
         "en": "Installment plans (card)",
@@ -11472,12 +11472,12 @@
         "es": "Una estimación para vigilar la exposición, no asesoría tributaria."
       },
       "isinMissing": {
-        "en": "No ISIN on file for {{tickers}}: the meter cannot tell where the issuer is. Set each one with npm run instrument:set-isin.",
-        "es": "No hay ISIN registrado para {{tickers}}: el medidor no puede saber dónde está el emisor. Regístralo con npm run instrument:set-isin."
+        "en": "No ISIN on file for {{tickers}}: the meter cannot tell where the issuer is. Set each one with npm run instrument:set-isin -w nw-tracker-server.",
+        "es": "No hay ISIN registrado para {{tickers}}: el medidor no puede saber dónde está el emisor. Regístralo con npm run instrument:set-isin -w nw-tracker-server."
       },
       "secFactsMissing": {
-        "en": "No SEC facts on file for the issuer of {{tickers}}: the meter cannot tell whether it is a US company. Read them with npm run fetch:sec-issuers -- --force, or set it with npm run instrument:set-situs.",
-        "es": "No hay datos de la SEC sobre el emisor de {{tickers}}: el medidor no puede saber si es una empresa de EE. UU. Léelos con npm run fetch:sec-issuers -- --force, o regístralo con npm run instrument:set-situs."
+        "en": "No SEC facts on file for the issuer of {{tickers}}: the meter cannot tell whether it is a US company. Read them with npm run fetch:sec-issuers -w nw-tracker-ingest -- --force, or set it with npm run instrument:set-situs -w nw-tracker-server.",
+        "es": "No hay datos de la SEC sobre el emisor de {{tickers}}: el medidor no puede saber si es una empresa de EE. UU. Léelos con npm run fetch:sec-issuers -w nw-tracker-ingest -- --force, o regístralo con npm run instrument:set-situs -w nw-tracker-server."
       }
     },
     "list": {

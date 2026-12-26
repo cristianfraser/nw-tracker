@@ -39,7 +39,7 @@ async function main(): Promise<number> {
   if (!csvPath) {
     console.error(
       "Fintual certificado CSV not found. Drop certificado_de_transacciones.csv in cfraser/inbox/ and run " +
-        "`npm run import:cfraser-inbox` (or this command with --from-inbox)."
+        "`npm run import:cfraser-inbox -w nw-tracker-ingest` (or this command with --from-inbox)."
     );
     return 1;
   }

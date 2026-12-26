@@ -24,7 +24,7 @@ import { noteStepFailure } from "../stepFailure.js";
  *
  * A new session needs a person: since the 2026-11 rebuild Racional follows the password with a
  * passkey («Confirma que eres tú»), so the first run on a machine (or after the session expires)
- * is a supervised `--capture` run that someone confirms at the screen; «Mantener sesión» keeps
+ * is one at a terminal that someone confirms at the screen; «Mantener sesión» keeps
  * the session for the scheduled runs after it.
  */
 export async function runRacional(opts: RunOptions): Promise<number> {

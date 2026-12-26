@@ -62,6 +62,7 @@
     "accept:cc-parses": "python/.venv/bin/python python/cc_parse_acceptance.py",
     "test:python": "cd python && for t in *_test.py; do .venv/bin/python \"$t\" || exit 1; done",
     "service": "tsx src/service/main.ts",
+    "build:lider-reader": "tsx src/lider/buildReaderMain.ts",
     "setup": "tsx src/setup/setupMain.ts",
     "start": "tsx src/start/startMain.ts",
     "import:checking-movements": "tsx src/santander/importCheckingMovementsMain.ts",

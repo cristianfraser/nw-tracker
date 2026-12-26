@@ -22,6 +22,8 @@ import {
   startManualIngestRun,
   type FeederAnswer,
 } from "./ingestRunScheduler.js";
+import { requestSourceSwitches } from "./ingestFeeder.js";
+import { storeReportedSourceSwitches } from "./sourceSwitches.js";
 import { buildIngestRunPipeline } from "./ingestRunPipeline.js";
 import { completeIngestRun, ingestRunById, listRecentIngestRuns, markIngestRunRequested } from "./ingestRuns.js";
 import { claimJob, heartbeatJob, jobById, listJobsByStatus } from "./jobQueue.js";
@@ -53,10 +55,14 @@ type Call = {
 /** A stand-in ingest service; `answer` can be changed between steps. */
 function fakeFeeder(answer: FeederAnswer) {
   const calls: Call[] = [];
+  const requests: IngestRunRequest[] = [];
   const feeder = {
     answer,
     calls,
+    /** Each request whole, for what `calls` leaves out. */
+    requests,
     request: async (r: IngestRunRequest): Promise<FeederAnswer> => {
+      requests.push(r);
       calls.push({
         runId: r.run_id,
         jobId: r.job_id,
@@ -322,6 +328,33 @@ describe("scheduler + executor", () => {
     completeIngestRun(lastRunId(ok), report());
     await step("2099-06-11T06:30:05Z", ok);
     expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", santanderFetch: { mode: "balance-poll" } });
+  });
+
+  it("asks by the switches the setup file has as the run starts, not by the last report's; an unanswered question leaves those", async () => {
+    const ok = fakeFeeder({ status: "accepted" });
+    const allBut = (...off: string[]) => Object.fromEntries(SOURCE_IDS.map((s) => [s, !off.includes(s)])) as SourceSwitches;
+    const file = (switches: SourceSwitches | null): DispatchState => ({
+      notified: new Set(),
+      switches: async () => {
+        if (switches === null) throw new Error("fetch failed");
+        return { source_switches: switches };
+      },
+    });
+    // A full run too: it reads the AFP only when it is asked to.
+    storeReportedSourceSwitches(allBut("santander", "afp-uno"), new Date("2099-06-10T20:00:00Z"));
+    await step("2099-06-11T03:20:10Z", ok, file(allBut("santander")));
+    expect(ok.requests.at(-1)).toMatchObject({ kind: "nightly", afp_uno_fetch: { reason: expect.any(String) as string } });
+    completeIngestRun(lastRunId(ok), report({ source_switches: allBut("santander") }));
+    // Switched on in the wizard since that report.
+    await step("2099-06-11T04:30:05Z", ok, file(allBut()));
+    expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", santanderFetch: { mode: "balance-poll" } });
+    // Switched off since the next one.
+    completeIngestRun(lastRunId(ok), report({ source_switches: allBut() }));
+    await step("2099-06-11T05:30:05Z", ok, file(allBut("santander")));
+    expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", santanderFetch: null, santanderSkip: "santander is switched off in the setup" });
+    completeIngestRun(lastRunId(ok), report({ source_switches: allBut("santander") }));
+    await step("2099-06-11T06:30:05Z", ok, file(null));
+    expect(ok.calls.at(-1)).toMatchObject({ kind: "hourly", santanderFetch: null });
   });
 
   it("asks each hourly poll for a Lider BCI read from the feeder's facts, never while a latch stands", async () => {
@@ -611,10 +644,12 @@ describe("run reports", () => {
   });
 });
 
-describe("requestFeederRun", () => {
+describe("the questions to the ingest service", () => {
+  /** A service that answers both the run request and the switches question the same. */
   async function stubService(status: number, body: unknown): Promise<{ env: NodeJS.ProcessEnv; close: () => Promise<void> }> {
     const app = express();
     app.post("/runs", (_req, res) => void res.status(status).json(body));
+    app.get("/source-switches", (_req, res) => void res.status(status).json(body));
     const s = await new Promise<Server>((resolve) => {
       const started: Server = app.listen(0, "127.0.0.1", () => resolve(started));
     });
@@ -635,6 +670,25 @@ describe("requestFeederRun", () => {
       try {
         const request = { run_id: 50, job_id: 7, kind: "nightly" as const, reason: "x", santander_fetch: null, afp_uno_fetch: null, afc_fetch: null, payslips: null, metlife_read: null, lider_fetch: null, santander_promos_fetch: null };
         expect((await requestFeederRun(request, svc.env)).status).toBe(expected);
+      } finally {
+        await svc.close();
+      }
+    }
+  });
+
+  it("reads the source switches, and throws for a service that has no such answer", async () => {
+    const cases: [number, unknown, unknown][] = [
+      [200, { source_switches: Object.fromEntries(SOURCE_IDS.map((id) => [id, id === "mail"])) }, "answer"],
+      [200, {}, "answer"],
+      [404, { error: "not found" }, "throws"],
+      [200, { source_switches: { mail: "yes" } }, "throws"],
+    ];
+    for (const [status, body, expected] of cases) {
+      const svc = await stubService(status, body);
+      try {
+        const read = requestSourceSwitches(svc.env);
+        if (expected === "throws") await expect(read).rejects.toThrow();
+        else expect(await read).toEqual(body);
       } finally {
         await svc.close();
       }

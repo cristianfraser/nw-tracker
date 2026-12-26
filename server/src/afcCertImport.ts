@@ -529,7 +529,7 @@ export function settleUnemploymentFundStatementsWaiting(waiting: Waiting): void 
     [
       `${waiting.length} AFC statement(s) are not in the account:`,
       ...[...waiting].sort((a, b) => a.period_to.localeCompare(b.period_to)).map((w) => `- the one to ${w.period_to}: ${w.reason}`),
-      "The AFC's certificate of contributions settles it: sign in to the AFC (npm run setup, then the nightly run reads the certificate), or download a new one from the AFC's site and import it (npm run import:afc-cert -- --cert=<pdf> --apply).",
+      "The AFC's certificate of contributions settles it: sign in to the AFC (npm run setup, then the nightly run reads the certificate), or download a new one from the AFC's site and import it (npm run import:afc-cert -w nw-tracker-ingest -- --cert=<pdf> --apply).",
       "The statements stay staged and are sent again on every run; this ends by itself once they import.",
     ].join("\n"),
     { jobId: null }

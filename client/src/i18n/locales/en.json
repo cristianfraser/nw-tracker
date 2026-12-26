@@ -3343,7 +3343,7 @@
       "planFirstCuota": "first installment {{month}}",
       "originImportDocument": "Imported (document)",
       "originManual": "Manual",
-      "installmentsEmpty": "No installment plans or imported statements. Import PDFs with npm run import:cfraser-inbox.",
+      "installmentsEmpty": "No installment plans or imported statements. Import PDFs with npm run import:cfraser-inbox -w nw-tracker-ingest.",
       "installmentsTitle": "Installment plans (card)",
       "installmentsCounts": "<1>{{purchases}}</1> installment purchases, <2>{{payments}}</2> installment payments recorded.",
       "totalRemainingLabel": "Total remaining plans (approx.)",
@@ -3892,8 +3892,8 @@
       "foreignIssuers": "Where the issuer is comes from the ISIN's country. A foreign company listed in the US under a US ISIN (an ADR) is set apart only when the app lists it; any other is counted as US.",
       "notModelled": "Not modelled: debts and expenses that reduce the estate, gifts, deductions, and US real estate or other property. Values are today's, in dollars.",
       "notAdvice": "An estimate to watch the exposure, not tax advice.",
-      "isinMissing": "No ISIN on file for {{tickers}}: the meter cannot tell where the issuer is. Set each one with npm run instrument:set-isin.",
-      "secFactsMissing": "No SEC facts on file for the issuer of {{tickers}}: the meter cannot tell whether it is a US company. Read them with npm run fetch:sec-issuers -- --force, or set it with npm run instrument:set-situs."
+      "isinMissing": "No ISIN on file for {{tickers}}: the meter cannot tell where the issuer is. Set each one with npm run instrument:set-isin -w nw-tracker-server.",
+      "secFactsMissing": "No SEC facts on file for the issuer of {{tickers}}: the meter cannot tell whether it is a US company. Read them with npm run fetch:sec-issuers -w nw-tracker-ingest -- --force, or set it with npm run instrument:set-situs -w nw-tracker-server."
     },
     "list": {
       "f22Title": "Formulario 22 · AT{{year}}",

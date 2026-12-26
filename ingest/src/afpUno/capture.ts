@@ -39,7 +39,7 @@ const POLL_MS = 3_000;
 export async function runAfpUnoCapture(opts: RunOptions): Promise<number> {
   assertValidSteps(BANK, opts.only);
   if (!opts.capture) {
-    throw new Error("AFP UNO has no fetcher yet — run the supervised capture: npm run fetch -- afp-uno --capture");
+    throw new Error("AFP UNO has no fetcher yet — run the supervised capture: npm run fetch -w nw-tracker-ingest -- afp-uno --capture");
   }
   if (opts.background) throw new Error("the AFP UNO capture is supervised — run it without --background");
   // Config and Keychain first: a setup error is not a run and must not start the guard's clock.

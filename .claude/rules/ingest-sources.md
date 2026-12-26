@@ -180,7 +180,7 @@ paths:
 - **`broker.movements`: the Racional crawl** (`ingest/src/racional/`). It reads the answers of the app's own server functions,
   recognised by shape because their addresses change with every build.
   - Move only inside the app. A page opened by its address comes already rendered and gives no answer to read.
-  - A new session asks for this device's passkey, which needs a person at the screen (`-- --capture`).
+  - A new session asks for this device's passkey, which needs a person at the screen: any fetch run in a terminal waits for it.
   - A staged row keeps the key the old app printed (`racionalListRowKey`), or the stored cursor stops matching and the
     whole window is read again.
   - A row that cannot be decoded is never sent and fails the step.
@@ -348,8 +348,9 @@ paths:
     signs in by itself, even when the page holds a token.
   - Its browser profile keeps the sign-in and never the HTTP cache: after the site publishes a new build, a cached page
     stays blank.
-  - Setup: Python 3.13 venv `ingest/python/.scrapling-venv`, `pip install "scrapling[fetchers]"`, then
-    `patchright install chromium`.
+  - Its Python environment (`ingest/src/lider/readerEnv.ts`) is built by the wizard when Lider is answered yes and by
+    `npm start` when it is missing, never by the fetch: a scheduled run must not download a browser. The home server
+    runs neither, so there it is built by hand.
 - **Server tests never import `ingest/`.** They use canonical payloads (`server/src/test/cardListingPayloads.ts`); a bank's
   decoding is tested in `ingest/`.
 
@@ -697,13 +698,13 @@ paths:
 - **A switched-off step is a skip whose outcome says `skipped`**, with `ok` true and an empty result so the gates find
   nothing. Code that records a bank read from `ok` must look at `skipped` first: no session was opened.
 - **The server knows the switches only from what ingest states** (`source_switches`, stored whole in the table of that
-  name, `server/src/sourceSwitches.ts`): when the service starts and in every run report. It never reads the file. A
-  statement without the field is an installation with no `setup.json`, stored as every source on, so a feeder that
+  name, `server/src/sourceSwitches.ts`): when the service starts, when the server asks before it requests a run, and in
+  every run report. It never reads the file. A statement without the field is an installation with no `setup.json`, stored as every source on, so a feeder that
   stops sending it switches everything back on.
   - **No rows means nothing was stated yet, never «every source on»**: the first market sync of a new installation can
     run before the statement arrives.
-  - A change in the wizard reaches the server with the next statement. Until then it may still ask for the read, which
-    ingest leaves out either way.
+  - What a run is asked for is decided after that question, never from the last report: a source just switched on would
+    be left out of the first run after it.
   - The polls themselves are always scheduled: they carry the work no switch covers, and the report.
   - A step left out by a switch is a skip that names its `source`. Only such a skip settles a failed step without a
     pass (`resolveSwitchedOffIngestUnits`): any other skip still resolves nothing.
@@ -945,7 +946,10 @@ paths:
   history gaps (`bank_statement_gaps`), and the dollar account's closed months (mailed too, in another layout than
   the download; the parser reads both). An answered month is in
   the document ledger and never asked again; «none» is final 15 days after the month ends.
-  - A failed month or account fails the step only after the others; a download that may still arrive ends the asking.
+  - An older month than the last closed one that the bank gives no answer for (`NoBankAnswerError`, never the timeout
+    class: a selector that is gone is one too) is a `cartola-month-unserved` notice, one per account and step, asked
+    again at each full run after every month never left unserved. Any other failure fails the step, after the others
+    were asked for. A download that may still arrive ends the asking.
   - The view states cartolas older than the PDFs the bank keeps, and its button then stays disabled: only `DocRecientes`
     says whether there is a document. That list also names accounts the view does not show, which the step states as
     «not offered».

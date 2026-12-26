@@ -20,7 +20,7 @@ const facts = (over: Partial<StartFacts> = {}, has: Partial<StartFacts["has"]> =
   clientBuild: "current",
   clientDistIsLink: false,
   ...over,
-  has: { dependencies: true, sqlite: true, qpdf: true, pdftotext: true, pythonEnv: true, scraplingEnv: false, chrome: false, ...has },
+  has: { dependencies: true, sqlite: true, qpdf: true, pdftotext: true, pythonEnv: true, liderReader: false, uv: true, chrome: false, ...has },
 });
 
 const problems = (f: StartFacts): string[] => {
@@ -116,11 +116,22 @@ describe("npm start: what it would launch", () => {
     expect(startCheckLines(facts({ setup: null })).at(-1)).toMatch(/npm run setup first/);
   });
 
-  it("asks for Chrome and the Lider reader only where a switched-on source needs them", () => {
+  it("asks for Chrome only where a switched-on source needs it", () => {
     expect(problems(facts())).toEqual([]);
     const sites = setup({ mail: { enabled: true }, santander: { enabled: true }, afc: { enabled: true }, lider: { enabled: true } });
-    expect(problems(facts({ setup: sites }))).toEqual([expect.stringContaining("sign in through it: santander, afc"), expect.stringContaining(".scrapling-venv")]);
-    expect(problems(facts({ setup: sites }, { chrome: true, scraplingEnv: true }))).toEqual([]);
+    expect(problems(facts({ setup: sites }))).toEqual([expect.stringContaining("sign in through it: santander, afc")]);
+    expect(problems(facts({ setup: sites }, { chrome: true }))).toEqual([]);
+  });
+
+  it("installs the Lider reader itself where Lider is on and it is missing, and asks only for uv", () => {
+    const lider = (enabled: boolean) => setup({ mail: { enabled: true }, lider: { enabled } });
+    const missing = facts({ setup: lider(true) });
+    expect(planStart(missing)).toMatchObject({ ok: true, buildLiderReader: true });
+    expect(startCheckLines(missing)).toContain("Reader of Lider BCI's site: not installed, it would be installed first (Python packages and a browser are downloaded)");
+    expect(problems(facts({ setup: lider(true) }, { uv: false }))).toEqual([expect.stringContaining("Fix: brew install uv")]);
+    for (const fine of [facts({ setup: lider(true) }, { liderReader: true, uv: false }), facts({ setup: lider(false) }, { uv: false })]) {
+      expect(planStart(fine)).toMatchObject({ ok: true, buildLiderReader: false });
+    }
   });
 
   it("starts, and names the sign-in a person makes, while Lider's site waits for one", () => {
@@ -130,7 +141,7 @@ describe("npm start: what it would launch", () => {
       if (!plan.ok) throw new Error(plan.problems.join("; "));
       return plan.waitsForYou;
     };
-    const needed = facts({ setup: setupWith(true) }, { scraplingEnv: true });
+    const needed = facts({ setup: setupWith(true) }, { liderReader: true });
     expect(waits(needed)).toEqual([expect.stringContaining("fetch:lider-bci -w nw-tracker-ingest -- --hand-check")]);
     expect(startCheckLines(needed).at(-1)).toBe(waits(needed)[0]);
     expect(waits({ ...needed, liderSignInNeeded: false })).toEqual([]);

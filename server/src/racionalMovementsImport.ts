@@ -264,7 +264,7 @@ export function planRacionalMovement(movement: RacionalMovement): RacionalPlanne
         blocked:
           splits.length === 0
             ? "a corporate event with no split recorded near its day — record the split " +
-              "(npm run equity:record-split) or check what Racional did"
+              "(npm run equity:record-split -w nw-tracker-server) or check what Racional did"
             : `${splits.length} split rows near its day (movements ${splits.map((s) => s.id).join(", ")}) — which one is it?`,
       };
     }

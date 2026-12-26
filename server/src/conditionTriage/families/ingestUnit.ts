@@ -103,7 +103,7 @@ type NeedsOwnerKind = Extract<IngestStepFailureClass, { class: "needs_owner" }>[
 export const NEEDS_OWNER_FIX: Readonly<Record<NeedsOwnerKind, { label: string; why: string }>> = {
   passkey: {
     label: "Confirm this device at the site",
-    why: "The site asks for this device's passkey, which only a person can confirm. Run the step's fetch on the server in a supervised session (--capture --force), confirm at the screen and keep the session; then run the unit again from the Activity page.",
+    why: "The site asks for this device's passkey, which only a person can confirm. Run the command the step's line names in a terminal on the server, confirm at the screen and keep the session; then run the unit again from the Activity page.",
   },
   credentials_rejected: {
     label: "Check the password and store it again",
@@ -112,6 +112,10 @@ export const NEEDS_OWNER_FIX: Readonly<Record<NeedsOwnerKind, { label: string; w
   login_challenge: {
     label: "Answer the site's sign-in confirmation",
     why: "The site asks for a confirmation the scheduled run cannot give (a phone approval or a second factor). Sign in by hand once, then run the unit again from the Activity page.",
+  },
+  not_installed: {
+    label: "Install what the step runs",
+    why: "A program the step runs was never installed on this computer. The step's line names the one command that installs it: run it there, in the nw-tracker folder, then run the unit again from the Activity page.",
   },
 };
 
@@ -162,7 +166,7 @@ export function explainIngestUnit(slice: IngestUnitSlice): RulesFinding | null {
     return ruleDecides({
       verdict: "data_fix",
       confidence: "high",
-      summary: `Step «${owner.label}» of ${unit} failed because the site needs its owner (${owner.failure_class.kind}): no later run passes it on its own.`,
+      summary: `Step «${owner.label}» of ${unit} failed because it needs its owner (${owner.failure_class.kind}): no later run passes it on its own.`,
       evidence: [runEvidence(latest, failed)],
       options: [{ id: "a", label: fix.label, why: fix.why, actions: [], code_pointers: [], pattern: null, proof: null }],
     });

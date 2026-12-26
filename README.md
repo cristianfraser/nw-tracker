@@ -85,8 +85,9 @@ missing, and starts nothing:
 - **The Python environment:** `(cd ingest/python && uv sync --frozen)`, again after an update that changes
   `ingest/python/uv.lock`.
 - **Google Chrome**, only if a source signs in to a site: `brew install --cask google-chrome`.
-- **Lider BCI** alone needs a second Python environment (`npm start` prints its commands). Its site asks to verify
-  you are human, which the app passes by itself unless you switch that off (`ingest/README.md`, "Lider BCI").
+- **Lider BCI** alone needs a second Python environment, which `npm run setup` or `npm start` installs by itself
+  (a few minutes, once). Its site asks to verify you are human, which the app passes by itself unless you
+  switch that off (`ingest/README.md`, "Lider BCI").
 
 npm 11 can leave the database's native module unbuilt after `npm ci`. `npm start` says so; the fix is
 `(cd server/node_modules/better-sqlite3 && npx --yes node-gyp rebuild --release)`.

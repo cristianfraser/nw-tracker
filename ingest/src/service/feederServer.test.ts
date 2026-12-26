@@ -69,6 +69,19 @@ describe("feeder server", () => {
     expect((await s.post({ run_id: 8, kind: "hourly", reason: ":30 slot", santander_fetch: null })).status).toBe(202);
   });
 
+  it("answers the source switches as they are at that moment, also while a run is on", async () => {
+    let lider = false;
+    const switches = () => Object.fromEntries(SOURCE_IDS.map((s) => [s, s === "lider" ? lider : true])) as SourceSwitches;
+    const s = await start({ sourceSwitches: () => ({ source_switches: switches() }) });
+    const ask = async () => ((await (await fetch(`${s.base}/source-switches`)).json()) as { source_switches: SourceSwitches }).source_switches.lider;
+    expect(await ask()).toBe(false);
+    await s.post({ run_id: 7, kind: "hourly", reason: "vitest", santander_fetch: null });
+    lider = true;
+    expect(await ask()).toBe(true);
+    s.finish(DONE);
+    await s.feeder.idle();
+  });
+
   it("stays free for the next run when a crashed run's bank facts cannot be read", async () => {
     const s = await start({
       run: () => Promise.reject(new Error("runner crashed")),

@@ -84,6 +84,11 @@ EXIT_HAND_CHECK = 3
 EXIT_LOGIN_STALL = 4
 # The solver did not pass the check, or its latch refused the run (`LIDER_TURNSTILE_EXIT_CODE` there).
 EXIT_TURNSTILE = 5
+# This environment is being installed, or its install was killed: the shell's own status for a missing
+# program, which is what a run meets where it was never installed (`PROGRAM_MISSING_EXIT_CODE` there).
+EXIT_NOT_INSTALLED = 127
+# Stands while the environment is being built (ingest/src/lider/readerEnv.ts).
+BUILD_MARKER = Path(__file__).resolve().parent / ".scrapling-venv.building"
 PROFILE_DIR = CFRASER / ".lider-browser-profile"
 CAPTURES = CFRASER / "lider-captures"
 
@@ -237,6 +242,9 @@ def main() -> None:
     ap.add_argument("--retry-turnstile", action="store_true",
                     help="with solve_bot_check on: try again although the check failed in the last 20 hours")
     args = ap.parse_args()
+    if BUILD_MARKER.exists():
+        log("the reader's environment is not fully installed: npm run build:lider-reader -w nw-tracker-ingest")
+        sys.exit(EXIT_NOT_INSTALLED)
     hand_check: bool = args.hand_check
     if hand_check and args.headless:
         ap.error("--hand-check needs a window a person can see: leave --headless out")

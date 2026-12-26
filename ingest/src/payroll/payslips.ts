@@ -19,7 +19,7 @@ export function payrollParseIndexPath(): string {
 
 /** Reads the parser's index; throws when it is missing, recorded failures, or holds no payslip. */
 export function readPayrollParseIndex(file = payrollParseIndexPath()): { parser_version: string; rows: ParsedPayrollRow[] } {
-  if (!fs.existsSync(file)) throw new Error(`missing ${file} — run npm run parse:payroll-liquidaciones first`);
+  if (!fs.existsSync(file)) throw new Error(`missing ${file} — run npm run parse:payroll-liquidaciones -w nw-tracker-ingest first`);
   const raw: PayrollParseIndex = parseJsonWith(parsedPayrollIndexSchema, fs.readFileSync(file, "utf8"), `payroll parse index ${file}`);
   const failures = Array.isArray(raw.failures) ? raw.failures.length : (raw.failures ?? 0);
   if (failures > 0) throw new Error(`${file} records ${failures} failure(s) — fix them and re-run parse:payroll-liquidaciones`);

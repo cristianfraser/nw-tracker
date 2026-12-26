@@ -7,6 +7,7 @@ import {
   PORTAL_STEP_TIMEOUT_MS,
   SERVER_TASK_TIMEOUT_MS,
 } from "./stepTimeouts.js";
+import { LIDER_READER_BUILD_COMMAND } from "../lider/readerEnv.js";
 import { sourceSwitchedOff, type SourceId } from "../setup/setupConfig.js";
 import type { AtomResource, IngestCommand, StepOutcome, StepRunner } from "./steps.js";
 
@@ -16,6 +17,8 @@ export const LIDER_HAND_CHECK_EXIT_CODE = 3;
 export const LIDER_TURNSTILE_EXIT_CODE = 5;
 /** The Lider login stalled on /login with nothing refusing the clave (`EXIT_LOGIN_STALL`, lider_bci_fetch.py). */
 export const LIDER_LOGIN_STALL_EXIT_CODE = 4;
+/** The shell found no program to run, its Python environment was never built; or the reader found it half built (`EXIT_NOT_INSTALLED`, lider_bci_fetch.py). */
+const PROGRAM_MISSING_EXIT_CODE = 127;
 
 /**
  * The atoms: every step the polls run, declared once (docs/ingest-polls-plan.md, «Atom
@@ -78,6 +81,8 @@ export type Atom<F extends Record<string, AtomForm> = Record<string, AtomForm>> 
   failure?: "log";
   /** The failure class an exit status of its script states (`IngestCommand.exitClasses`). */
   exitClasses?: Readonly<Record<number, IngestStepFailureClass>>;
+  /** What an exit status of its script says went wrong (`IngestCommand.exitProblems`). */
+  exitProblems?: Readonly<Record<number, string>>;
   /** The exit status by which its script says the bank's login is latched off (`IngestCommand.latchedExitCode`). */
   latchedExitCode?: number;
   /**
@@ -97,6 +102,7 @@ type Spec = {
   provides?: readonly AtomNeed[];
   failure?: "log";
   exitClasses?: Readonly<Record<number, IngestStepFailureClass>>;
+  exitProblems?: Readonly<Record<number, string>>;
   latchedExitCode?: number;
   source?: SourceId;
 };
@@ -111,6 +117,7 @@ function defineAtom<F extends Record<string, AtomForm>>(spec: Spec, forms: F): A
     provides: spec.provides ?? [],
     ...(spec.failure ? { failure: spec.failure } : {}),
     ...(spec.exitClasses ? { exitClasses: spec.exitClasses } : {}),
+    ...(spec.exitProblems ? { exitProblems: spec.exitProblems } : {}),
     ...(spec.latchedExitCode !== undefined ? { latchedExitCode: spec.latchedExitCode } : {}),
     ...(spec.source ? { source: spec.source } : {}),
     forms,
@@ -210,6 +217,10 @@ export const ATOMS = {
       [LIDER_HAND_CHECK_EXIT_CODE]: { class: "needs_owner", kind: "login_challenge" },
       [LIDER_TURNSTILE_EXIT_CODE]: { class: "transient", kind: "challenge_token" },
       [LIDER_LOGIN_STALL_EXIT_CODE]: { class: "transient", kind: "timeout" },
+      [PROGRAM_MISSING_EXIT_CODE]: { class: "needs_owner", kind: "not_installed" },
+    },
+    exitProblems: {
+      [PROGRAM_MISSING_EXIT_CODE]: `The reader of Lider BCI's site is not installed. Run this once, in the nw-tracker folder: ${LIDER_READER_BUILD_COMMAND}`,
     },
     latchedExitCode: LIDER_HAND_CHECK_EXIT_CODE,
   }, {
@@ -421,6 +432,7 @@ export function atomCommand<F extends Record<string, AtomForm>, K extends keyof 
     resource: atom.resource,
     ...(atom.failure ? { failure: atom.failure } : {}),
     ...(atom.exitClasses ? { exitClasses: atom.exitClasses } : {}),
+    ...(atom.exitProblems ? { exitProblems: atom.exitProblems } : {}),
     ...(atom.latchedExitCode !== undefined ? { latchedExitCode: atom.latchedExitCode } : {}),
   };
 }

@@ -36,6 +36,8 @@ export const INGEST_NOTICE_FAMILIES = [
   "card-statement-unverified",
   // A cartola filed and not imported yet: refused, unreadable or not sent (the cartola imports), by account and document.
   "cartola-pending",
+  // Past months' cartolas the bank's site did not serve when asked (the Santander session), by step and account.
+  "cartola-month-unserved",
   // A bank's yearly deposit certificate the server refused or that does not read (the certificates import), by file.
   "deposit-certificate-pending",
   // A past income year whose deposit certificate the bank neither gave nor denied (the Santander session), by year.
@@ -109,6 +111,7 @@ const INGEST_NOTICE_FAMILY_TITLES: Record<IngestNoticeFamily, string> = {
   "inbox-pdf-unplaced": "inbox PDF no rule places",
   "card-statement-unverified": "card statement not verified",
   "cartola-pending": "cartola not imported",
+  "cartola-month-unserved": "past cartolas not obtained",
   "deposit-certificate-pending": "deposit certificate not imported",
   "deposit-certificate-missing": "deposit certificate not obtained",
   "metlife-receipt-undecoded": "MetLife receipt not read",
