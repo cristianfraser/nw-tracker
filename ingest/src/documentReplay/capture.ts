@@ -14,8 +14,10 @@ import path from "node:path";
 import { ccCardRegistrySchema } from "nw-tracker-contracts";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { chileDayOf } from "nw-tracker-contracts/formats/dates";
+import { AFC_CERTIFICATE } from "../afc/home.js";
 import { ATOMS, type Atom } from "../runner/atoms.js";
 import { ensureDir } from "../paths.js";
+import { readingInstant } from "../rawReadings.js";
 
 type AtomKey = keyof typeof ATOMS;
 
@@ -30,6 +32,8 @@ export type CapturedDocument = {
   to: string;
   /** One mail of a broker scan, which holds many: only the chosen ones are written. */
   scanMail?: string;
+  /** Documents of one name are in the same arrival: their import takes them only together. */
+  together?: string;
 };
 
 type Found = Omit<CapturedDocument, "kind" | "fetchedBy">;
@@ -72,6 +76,15 @@ const files =
         .filter((name) => only.test(name))
         .map((name) => ({ day: dayOfName(name), from: path.join(dir, name), to: path.join(to, name) }))
     );
+
+/** A site's stored answers (`rawReadings.ts`), by the Chile day they were read, like the documents of that read. */
+const readings =
+  (dir: string, only: RegExp = /./) =>
+  ({ root }: RuleContext): Found[] =>
+    filesIn(root, dir).flatMap((name) => {
+      const at = readingInstant(name);
+      return at !== null && only.test(name) ? [{ day: chileDayOf(at), from: path.join(dir, name), to: path.join(dir, name) }] : [];
+    });
 
 const inPlace =
   (dir: string) =>
@@ -187,16 +200,42 @@ export const DOCUMENT_RULES: readonly DocumentRule[] = [
         })
       ),
   },
-  { kind: "afc-document", fetchedBy: "afcCartolas", find: ({ root }) => [...files(["afc-certs/cartolas"], "afc-certs/cartolas", PDF)({ root, liderCards: new Set() }), ...filesIn(root, "afc-certs").filter((n) => n === AFC_CERTIFICATE).map((n) => ({ day: null, from: path.join("afc-certs", n), to: path.join("afc-certs", n) }))] },
+  { kind: "afc-document", fetchedBy: "afcCartolas", find: files(["afc-certs/cartolas"], "afc-certs/cartolas", PDF) },
+  // The site's one certificate, always of the whole history: it has no day of its own.
+  { kind: "afc-document", fetchedBy: "afc", find: ({ root }) => filesIn(root, "afc-certs").filter((n) => n === AFC_CERTIFICATE).map((n) => ({ day: null, from: path.join("afc-certs", n), to: path.join("afc-certs", n) })) },
+
+  // The sites' stored answers, sent again with `--stored`.
+  { kind: "afc-reading", fetchedBy: "afc", find: readings("afc-readings") },
+  // One kind and one arrival for a day's account and its certificates, which are sent together.
+  { kind: "afp-uno-reading", fetchedBy: "afpUno", find: (ctx) => readings("afp-uno-readings")(ctx).map((d) => ({ ...d, together: `afp-uno ${d.day}` })) },
+  {
+    kind: "afp-uno-reading",
+    // Nothing without an account: they do not say that the source was read.
+    fetchedBy: null,
+    find: (ctx) => files(["afp-uno-certs"], "afp-uno-certs", /^\d{4}-\d{2}-\d{2}-(?:cotizaciones|movimientos)\.pdf$/)(ctx).map((d) => ({ ...d, together: `afp-uno ${d.day}` })),
+  },
+  {
+    kind: "metlife-reading",
+    fetchedBy: "metlifeRead",
+    // The older ones are among the captures a person made, which are left.
+    find: ({ root }) => ["metlife-captures", "metlife-readings"].flatMap((dir) => foldersIn(root, dir).filter((d) => d.startsWith("read-")).map((d) => ({ day: dayOfName(d), from: path.join(dir, d), to: path.join("metlife-readings", d) }))),
+  },
+  { kind: "fintual-reading", fetchedBy: "fintualPositions", find: readings("fintual-readings", /^positions-/) },
+  { kind: "fintual-reading", fetchedBy: "fintualWallet", find: readings("fintual-readings", /^(?!positions-|catalog-)/) },
+  { kind: "fintual-catalog", fetchedBy: "fintualCatalog", find: readings("fintual-readings", /^catalog-/) },
+  { kind: "fund-name-lookup", fetchedBy: null, find: readings("fund-name-readings") },
   { kind: "payslip", fetchedBy: "bukPayslipMails", find: inPlace("liquidaciones") },
   { kind: "payroll-parameters", fetchedBy: null, find: files(["previred-indicadores"], "previred-indicadores", PDF) },
 ];
 
-/** The site's one certificate, always of the whole history: it has no day of its own. */
-export const AFC_CERTIFICATE = "cotizaciones-latest.pdf";
+/** Whether a replay's `cfraser/` holds anything that this atom's fetch brought. */
+export function holdsDocumentOf(atom: AtomKey, cfraser: string): boolean {
+  const ctx: RuleContext = { root: cfraser, liderCards: new Set() };
+  return DOCUMENT_RULES.some((rule) => rule.fetchedBy === atom && rule.find(ctx).length > 0);
+}
 
-/** Never dropped by a selection: public facts of a month, not a person's document. */
-const PUBLIC_KINDS: ReadonlySet<string> = new Set(["payroll-parameters"]);
+/** Never dropped by a selection: public facts, not a person's document. */
+const PUBLIC_KINDS: ReadonlySet<string> = new Set(["payroll-parameters", "fintual-catalog", "fund-name-lookup"]);
 
 /** What the setup wizard or a person wrote: carried whole. None holds a secret (those are in the Keychain). */
 const SETTINGS = /^(setup|[a-z-]+-fetch|organize-identifiers|inbox-not-statements)\.json$/;
@@ -229,7 +268,7 @@ export function readCapture(root: string): Capture {
   const used = new Set(documents.map((d) => d.from.split(path.sep)[0]!));
   const top = fs.readdirSync(root).sort();
   const settings = top.filter((n) => SETTINGS.test(n));
-  // A known folder with nothing to replay (AFP UNO's unread certificates) is left out by name too.
+  // A known folder with nothing to replay (MetLife's supervised captures alone) is left out by name too.
   const leftOut = top.filter((n) => !used.has(n) && !settings.includes(n) && !NOT_DOCUMENTS.some((re) => re.test(n)));
   return { root, settings, documents, leftOut };
 }

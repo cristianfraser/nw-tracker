@@ -3,10 +3,18 @@
  * the US listings its symbol search finds for the name and, where one alone has that name, the
  * range that listing traded in on the trades' days. Facts only, sent with the mails
  * (`fund_name_lookups`): whether they settle the name is the server's to decide (`brokerFundNames.ts`).
+ *
+ * Yahoo's answers are kept as received (`cfraser/fund-name-readings/`, one file per lookup), as the
+ * evidence of a ticker nobody was asked about. Read again from there (`stored`), a name takes its newest
+ * file, and one with none is a failed lookup, never a guess.
  */
-import { brokerFundNameLookupSchema, FUND_NAME_LISTINGS_MAX, type BrokerFundNameLookup, type BrokerNotificationPlanRow, type BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
+import crypto from "node:crypto";
+import { brokerFundNameLookupSchema, FUND_NAME_LISTINGS_MAX, type BrokerFundNameLookup, type BrokerNotificationPlanRow, type BrokerNotificationsApplyDetails, type BrokerNotificationsPayload } from "nw-tracker-contracts";
 import { listingsOfName } from "nw-tracker-contracts/formats/securityName";
 import { z } from "zod";
+import { safeFileLabel } from "../capture.js";
+import { AnswerNotKeptError } from "../paths.js";
+import { readThroughFile, type ReadingKind } from "../rawReadings.js";
 
 type Answer = Extract<BrokerFundNameLookup["result"], { status: "answered" }>;
 type Listing = Answer["listings"][number];
@@ -102,30 +110,44 @@ const readYahoo: ReadJson = async (url) => {
   return res.json();
 };
 
-/** Looks one name up. A lookup that fails says so: the server says when it is due again. */
-export async function lookUpFundName(name: string, days: readonly string[], read: ReadJson = readYahoo): Promise<BrokerFundNameLookup> {
-  const looked_up_at = new Date().toISOString();
+/** Two names can be one label: the digest is the name's own. All are kept: a few kilobytes, and one or two for a new name. */
+const lookupKind = (name: string): ReadingKind => ({
+  source: "fund-name",
+  kind: `${safeFileLabel(name)}-${crypto.createHash("sha1").update(name).digest("hex").slice(0, 8)}`,
+  keep: "all",
+});
+
+/** Where the answers come from: Yahoo, or only the files of earlier lookups. */
+export type LookupFrom = { stored: boolean; read?: ReadJson };
+
+/** Looks one name up. A lookup that fails says so: the server says when it is due again. An answer that cannot be kept throws. */
+export async function lookUpFundName(name: string, days: readonly string[], { stored, read = readYahoo }: LookupFrom = { stored: false }): Promise<BrokerFundNameLookup> {
+  const started = new Date().toISOString();
   try {
-    const found = listingsFromSearch(
-      await read(`https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(name)}&quotesCount=${QUOTES_ASKED}&newsCount=0&listsCount=0`)
-    );
-    const { exact, alike } = listingsOfName(name, found.listings);
-    const only = found.complete && alike.length === 1 ? exact[0] : undefined;
-    const first = [...days].sort()[0];
-    let traded: Answer["traded"] = null;
-    if (only != null && first != null) {
-      const from = Date.parse(`${first}T00:00:00Z`) / 1000;
-      const to = Math.ceil(Date.now() / 1000);
-      traded = tradedOnDays(
-        only.symbol,
-        await read(`https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(only.symbol)}?period1=${from}&period2=${to}&interval=1d&events=split`),
-        days
+    const answer = await readThroughFile(lookupKind(name), stored, async (ask): Promise<Answer> => {
+      const found = listingsFromSearch(
+        await ask("search", { name }, () => read(`https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(name)}&quotesCount=${QUOTES_ASKED}&newsCount=0&listsCount=0`))
       );
-    }
+      const { exact, alike } = listingsOfName(name, found.listings);
+      const only = found.complete && alike.length === 1 ? exact[0] : undefined;
+      const first = [...days].sort()[0];
+      let traded: Answer["traded"] = null;
+      if (only != null && first != null) {
+        const chart = await ask("chart", { symbol: only.symbol }, () => {
+          const from = Date.parse(`${first}T00:00:00Z`) / 1000;
+          const to = Math.ceil(Date.now() / 1000);
+          return read(`https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(only.symbol)}?period1=${from}&period2=${to}&interval=1d&events=split`);
+        });
+        traded = tradedOnDays(only.symbol, chart, days);
+      }
+      return { status: "answered", ...found, traded };
+    });
+    if (answer === null) throw new Error("no earlier lookup of the name is kept");
     // Held to the kind here: an answer it does not take is a failed lookup, not a refused send of every mail.
-    return brokerFundNameLookupSchema.parse({ name, looked_up_at, result: { status: "answered", ...found, traded } });
+    return brokerFundNameLookupSchema.parse({ name, looked_up_at: answer.read_at, result: answer.value });
   } catch (err) {
-    return { name, looked_up_at, result: { status: "failed", error: (err instanceof Error ? err.message : String(err)).slice(0, 500) || "unknown error" } };
+    if (err instanceof AnswerNotKeptError) throw err;
+    return { name, looked_up_at: started, result: { status: "failed", error: (err instanceof Error ? err.message : String(err)).slice(0, 500) || "unknown error" } };
   }
 }
 
@@ -133,7 +155,7 @@ export async function lookUpFundName(name: string, days: readonly string[], read
 export const LOOKUPS_PER_IMPORT = 8;
 
 /** The names a plan asks to have looked up, each with the days of its trades. */
-function fundNamesToLookUp(planned: readonly BrokerNotificationPlanRow[]): Map<string, string[]> {
+export function fundNamesToLookUp(planned: readonly BrokerNotificationPlanRow[]): Map<string, string[]> {
   const days = new Map<string, string[]>();
   for (const r of planned) {
     if (!r.unknown_fund?.lookup_due) continue;
@@ -142,20 +164,34 @@ function fundNamesToLookUp(planned: readonly BrokerNotificationPlanRow[]): Map<s
   return days;
 }
 
+type SendMails = (mails: BrokerNotificationsPayload) => Promise<BrokerNotificationsApplyDetails>;
+export type SendWithLookups = (mails: BrokerNotificationsPayload, send: SendMails) => Promise<{ first: BrokerNotificationsApplyDetails; second: { details: BrokerNotificationsApplyDetails; lookups: BrokerFundNameLookup[] } | null }>;
+
 /**
  * Sends the mails and, when the server's plan has names to look up, looks them up and sends the mails once
  * more with the answers. After a lookup that failed no other is made: the provider may be refusing them all.
  */
-export async function sendWithLookups(
-  send: (lookups: BrokerFundNameLookup[]) => Promise<BrokerNotificationsApplyDetails>,
+export async function sendAskingYahoo(
+  mails: BrokerNotificationsPayload,
+  send: SendMails,
   lookUp: (name: string, days: readonly string[]) => Promise<BrokerFundNameLookup> = lookUpFundName
-): Promise<{ first: BrokerNotificationsApplyDetails; second: { details: BrokerNotificationsApplyDetails; lookups: BrokerFundNameLookup[] } | null }> {
-  const first = await send([]);
+): ReturnType<SendWithLookups> {
+  const first = await send(mails);
   const lookups: BrokerFundNameLookup[] = [];
   for (const [name, days] of [...fundNamesToLookUp(first.planned)].slice(0, LOOKUPS_PER_IMPORT)) {
     const lookup = await lookUp(name, days);
     lookups.push(lookup);
     if (lookup.result.status === "failed") break;
   }
-  return { first, second: lookups.length === 0 ? null : { details: await send(lookups), lookups } };
+  return { first, second: lookups.length === 0 ? null : { details: await send({ ...mails, fund_name_lookups: lookups }), lookups } };
 }
+
+let sender: SendWithLookups = (mails, send) => sendAskingYahoo(mails, send);
+
+/** For a program with no network (`documentReplay/stepPreload.ts`): no setting reaches it, so a real run always asks. */
+export function replaceSendWithLookups(replacement: SendWithLookups): void {
+  sender = replacement;
+}
+
+/** Sends the mails with the sender in place: the one that asks Yahoo. */
+export const sendWithLookups: SendWithLookups = (mails, send) => sender(mails, send);

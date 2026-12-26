@@ -11,7 +11,8 @@ npm run replay:documents -w nw-tracker-ingest -- --compare=<a.json>,<b.json>
 ```
 
 The capture is a copy: an installation's own `cfraser/` is refused. The product has no replay setting: only the
-replay's command lines load `stepPreload.ts`, which puts the captured mails in the mailbox's place.
+replay's command lines load `stepPreload.ts`, which puts the captured mails in the mailbox's place and the
+kept fund-name lookups in Yahoo's. A site whose answers were kept (`rawReadings.ts`) is read with its command's own `--stored`.
 
 The summary holds counts and kinds only; a name (a file no rule takes, a host reached for) goes to the screen. The work folder holds personal documents and is deleted at the
 end unless `--keep` is given.
@@ -22,16 +23,21 @@ end unless `--keep` is given.
   prices, rates and symbol facts, which the server fetches in a real installation. Which symbols it
   holds is personal, and it must be the capture's own installation: a symbol it lacks makes the server
   reach for its provider, and the replay fails.
-- **A fund name without a ticker is not looked up**, so its trades wait as a question in the app.
+- **A fund name nobody looked up while its answers were kept is not looked up**: its trades wait as a question in the app.
+- **A site's readings are sent as they stand at the end**: the newest account, positions and balances, not
+  each one of its day (AFP UNO's certificates and MetLife's readings go one by one). A run's comparisons of
+  those figures with the ledger are therefore not counted in the summary.
+- **Fetching is not exercised** for those sources either: signing in, walking the pages, renewing a session, and
+  deciding whether AFP UNO's certificates, or Fintual's list of movements, have to be read.
 - **The server runs with its background jobs off.** The queue's own code queues, dispatches and
   completes each run (`server/scripts/document-replay.ts`), but no scheduler tick, price sync, reminder,
   late-document check, condition triage, cache warm or canary runs between them, and no ingest service (heartbeat, lost runs).
 - **Only the full poll runs, asked for by hand.** A real first run also has the mail poll and the regular
   poll in between, whose units import in another order.
 - **Everything is read today, in one go.** A first mail read takes months over several runs; here every
-  cached mail is there at once, already decoded. Deadlines and what the server asks a run for follow today's date.
+  cached mail is there at once, already decoded. Deadlines and what the server asks a run for follow today's date:
+  the AFC's readings are sent only from the day of the month its contribution is looked for, MetLife's only when a quote or a receipt's cuota is missing.
 - **The settings are today's**: the wizard is not run, and a file marked «not a statement» later is marked from the start.
-- **A step left out counts as passed** in the run's report, where a real skip is reported as one.
 - **macOS only**: `sandbox-exec` is the wall for Python and every other tool; the Node guard beside it
   records an attempt that the code would have caught and hidden.
 - Sign-ins, page readers and PDF passwords are not exercised: a filed PDF is already decrypted.
@@ -40,11 +46,12 @@ end unless `--keep` is given.
 
 | Source | Kept | Lost |
 |---|---|---|
-| Fintual | the certificates and cartolas, its mails | positions, wallet, catalog |
-| AFP UNO | nothing usable: its certificates are sent with the account the site states, which is only in memory | contributions, balance |
-| AFC | certificate and cartolas | the balance the site states |
-| MetLife | receipt mails, while cached | the portal's payments |
-| Santander promotions, carriers' readings, SEC issuers | nothing | all |
+| Fintual | the certificates and cartolas, its mails, and since readings are kept (built 2026-12-26) the positions, the wallet (one reading a day for a month, then one a month) and the last two catalogs | what the site stated before that; the goals, which the server reads itself |
+| AFP UNO | since then the account of each read, which its certificates are sent with | certificates of a day with no account kept (every earlier one), and so the history before the last twelve months: a read of a fund that has a ledger asks for no more, `--certificates` neither |
+| AFC | certificate, cartolas, and since then the balance the site states | the commission the app reckons between two cartolas |
+| MetLife | the portal's answers of every read, receipt mails while cached | nothing it has read, but a loan is entered by hand: until it is, its readings only wait for it |
+| Fund names without a ticker | since then the answers of each lookup | earlier lookups |
+| Santander promotions, carriers' readings, SEC issuers | nothing: none states a figure of the person's | all |
 
 A cached mail unseen for 120 days is pruned (`mailCache.ts`), so an older installation gives back
 fewer mails than it imported.

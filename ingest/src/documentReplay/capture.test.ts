@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { dayOfName, readCapture, stageDocuments, stageSettings } from "./capture.js";
+import { dayOfName, isPublicDocument, readCapture, stageDocuments, stageSettings } from "./capture.js";
 
 let root: string;
 let captured: string;
@@ -102,6 +102,32 @@ describe("a capture put back as its fetchers left it", () => {
     const capture = readCapture(captured);
     stageSettings(capture, work, new Date("2026-01-15T12:00:00Z"));
     expect(read("setup.json")).toMatchObject({ sources: { santander: { enabled: true }, buk: { enabled: false } } });
+  });
+
+  it("puts the sites' stored answers back in their folders, by the Chile day they were read", () => {
+    put("setup.json", { version: 1, sources: { "afp-uno": { enabled: false }, metlife: { enabled: false } } });
+    const kept = [
+      "afp-uno-certs/2025-05-12-cotizaciones.pdf",
+      "afp-uno-certs/2025-05-12-movimientos.pdf",
+      "afp-uno-readings/account-2025-05-13T02-30-00-000Z.jsonl",
+      "fintual-readings/catalog-2025-05-13T02-30-00-000Z.jsonl",
+      "fintual-readings/positions-2025-05-13T02-30-00-000Z.jsonl",
+      "fund-name-readings/Vitest_Harbor-0a1b2c3d-2025-05-13T02-30-00-000Z.jsonl",
+    ];
+    for (const rel of kept) put(rel);
+    put("afp-uno-certs/incoming/2025-05-13T02-30-00-000Z-movimientos.pdf");
+    put("metlife-captures/read-2025-05-13T02-30-00/credits.json", {});
+    put("metlife-captures/2025-01-01T00-00-00/001-x.json", {});
+    const capture = readCapture(captured);
+    stageSettings(capture, work, new Date("2026-01-15T12:00:00Z"));
+    stageDocuments(capture, capture.documents, work);
+    const metlife = "metlife-readings/read-2025-05-13T02-30-00";
+    expect(capture.documents.map((d) => d.to).sort()).toEqual([...kept, metlife].sort());
+    expect(new Set(capture.documents.filter((d) => d.to !== metlife).map((d) => d.day))).toEqual(new Set(["2025-05-12"]));
+    expect(capture.documents.filter((d) => d.together === "afp-uno 2025-05-12")).toHaveLength(3);
+    expect(staged(`${metlife}/credits.json`)).toBe(true);
+    expect(capture.documents.filter(isPublicDocument).map((d) => d.kind).sort()).toEqual(["fintual-catalog", "fund-name-lookup"]);
+    expect(read("setup.json")).toMatchObject({ sources: { "afp-uno": { enabled: true }, metlife: { enabled: true }, fintual: { enabled: true } } });
   });
 
   it("refuses two documents that would land on one name", () => {

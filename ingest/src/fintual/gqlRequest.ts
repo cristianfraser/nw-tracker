@@ -3,8 +3,12 @@
  * sends (its bundle carries their text). An HTTP error, a GraphQL error or a non-JSON answer throws.
  */
 import { FINTUAL_GQL_URL, type FintualSession } from "nw-tracker-contracts/fintualSession";
+import type { Variables } from "../rawReadings.js";
 
 export type GqlOptions = { referer: string; timeoutMs?: number };
+
+/** One query answered: from the site (`gql.ts`), or from a reading's file (`readings.ts`). */
+export type FintualGql = (operation: string, query: string, variables: Variables, opts: GqlOptions) => Promise<unknown>;
 
 export async function fintualGqlWith(session: FintualSession, operation: string, query: string, variables: Record<string, unknown>, opts: GqlOptions): Promise<unknown> {
   const res = await session.send((cookie) =>

@@ -16,6 +16,7 @@ beforeEach(() => {
     CREATE TABLE cc_statements (currency TEXT);
     CREATE TABLE app_messages (condition_key TEXT, resolved_at TEXT);
     CREATE TABLE jobs (status TEXT);
+    CREATE TABLE pension_account_reads (id INTEGER);
     INSERT INTO asset_groups VALUES (1, 'cash_eqs__cuenta_corriente', NULL), (3, 'brokerage_acciones', NULL), (2, 'brokerage_acciones__zzfake', 3),
       (4, 'cash_eqs', NULL), (5, 'cash_eqs__invented_name__clp', 4), (6, 'brokerage_crypto', NULL), (7, 'brokerage_crypto__bitcoin', 6);
     INSERT INTO accounts VALUES (10, 1, 'Invented bank', NULL, NULL, '2026-01-01'), (11, 2, 'Invented share', 'ZZFAKE', NULL, '2026-01-01'),
@@ -38,6 +39,7 @@ it("counts by kind and names no security, account or subject", () => {
   expect(s.open_jobs).toBe(1);
   expect(s.tables).toMatchObject({ accounts: 4, movements: 2 });
   expect(s.tables).not.toHaveProperty("jobs");
+  expect(s.tables).not.toHaveProperty("pension_account_reads");
   expect(JSON.stringify(s)).not.toMatch(/zzfake|invented|bitcoin/i);
 });
 

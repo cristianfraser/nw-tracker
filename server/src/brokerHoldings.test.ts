@@ -181,6 +181,16 @@ describe("applyBrokerHoldings", () => {
     expect(compared()).toBe(false);
   });
 
+  it("does not take a list read before the difference as its compare", () => {
+    buy("1.5");
+    read([{ symbol: TICKER, shares: "1.6" }]);
+    const stamps = () => db.prepare(`SELECT COUNT(list_compared_at) AS n FROM broker_holding_reads WHERE source_ref = 'vitest-broker-holdings'`).pluck().get();
+    stampBrokerListCompared("fintual", "2097-10-31T14:59:00Z");
+    expect(stamps()).toBe(0);
+    stampBrokerListCompared("fintual", "2097-10-31T15:00:00Z");
+    expect(stamps()).toBe(1);
+  });
+
   it("leaves nothing behind on a dry run: no read, no notification, no stamp", () => {
     buy("1.5");
     read([{ symbol: TICKER, shares: "1.6" }]);

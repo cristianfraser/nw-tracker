@@ -207,6 +207,12 @@ describe("applyFintualWalletList", () => {
     expect(d.problems).toEqual([expect.stringMatching(/in the app but not in Fintual's list/)]);
   });
 
+  it("does not miss in an old list what the wallet did after it was read", () => {
+    seedLedger();
+    insertMovement({ fromAccountId: stock, toAccountId: wallet, amount: 7, currency: "usd", occurredOn: "2097-12-01", flowKind: "dividend_payout" });
+    expect(applyFintualWalletList(list(SEEDED, SEEDED_BALANCE)).ledger_only).toEqual([]);
+  });
+
   it("reports a paired buy booked with other shares than Fintual's fill", () => {
     seedLedger();
     const d = applyFintualWalletList(list([...SEEDED.slice(0, 1), mv("buy", "2097-10-02", 60, { units: "1.6" }), ...SEEDED.slice(2)], SEEDED_BALANCE));

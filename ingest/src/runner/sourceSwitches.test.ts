@@ -70,7 +70,7 @@ describe("a source switched off in cfraser/setup.json", () => {
     switchOff("racional");
     const { x, calls, notes } = fakeRunner({ "fetch:racional": { inserted: 3 } });
     const outcome = await runAtom(x, ATOMS.racionalFetch, "run");
-    expect(outcome).toMatchObject({ ok: true, skipped: true, result: {} });
+    expect(outcome).toMatchObject({ ok: true, skipped: "racional is switched off (npm run setup)", result: {} });
     expect(calls).toEqual([]);
     expect(x.steps).toEqual([]);
     expect(notes).toEqual(["=== fetch Racional (skipped — racional is switched off (npm run setup))"]);

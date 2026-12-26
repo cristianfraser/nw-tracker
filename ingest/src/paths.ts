@@ -48,6 +48,11 @@ export function resolveStatementJsonDir(bank: BankName): string {
   return path.join(resolveCfraserDir(), `${bank}-statement-json`);
 }
 
+/** What a source answered, as received (`rawReadings.ts`); its name keeps it in the nightly copy, which leaves `*-captures` out. */
+export function resolveReadingsDir(source: string): string {
+  return path.join(resolveCfraserDir(), `${source}-readings`);
+}
+
 /**
  * Chrome profile the fetcher drives, one per bank. Deliberately NOT the user's own profile: that one
  * is locked while Chrome runs, and a dedicated directory keeps each bank session isolated and
@@ -73,12 +78,38 @@ export function ensureDir(dir: string): string {
   return dir;
 }
 
+const tempBeside = (file: string): string => path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
+
 /**
  * Writes `file` through a hidden temp file beside it and a rename, so a crash mid-write leaves the
  * previous content (or nothing), never a truncated file a later read chokes on.
  */
 export function writeFileAtomic(file: string, data: string | Buffer): void {
-  const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
+  const tmp = tempBeside(file);
   fs.writeFileSync(tmp, data);
   fs.renameSync(tmp, file);
+}
+
+/** An answer of a site that could not be kept: the read fails, whatever its caller does with a site's own errors. */
+export class AnswerNotKeptError extends Error {
+  constructor(file: string, cause: unknown) {
+    super(`${path.basename(file)} could not be written: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+  }
+}
+
+/** Creates a file of a site's answers, whole or not at all, in a folder and with a mode that are the owner's alone. One that is there already throws. */
+export function createAnswerFile(file: string, data: string): void {
+  const tmp = tempBeside(file);
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    try {
+      fs.writeFileSync(tmp, data, { mode: 0o600 });
+      // A rename would replace another run's file.
+      fs.linkSync(tmp, file);
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+  } catch (err) {
+    throw new AnswerNotKeptError(file, err);
+  }
 }
