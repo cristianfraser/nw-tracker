@@ -28,6 +28,7 @@ import {
 import { brokerByAccount, brokersPrintedOnFile } from "./brokerBankLines.js";
 import { checkingCreditLooksLikeBudaRetiro, loadBudaBufferAccountId } from "./budaWallet.js";
 import { assignCapitalReturns, type CapitalCredit, type CapitalOutflow, type CapitalOutflowDating } from "./matching/capitalReturns.js";
+import { creditsOfOtherPeople } from "./mirrorCounterparts.js";
 import { MONTH_PRECISION_ACCOUNT_KIND_SLUGS } from "./monthPrecisionAccountKinds.js";
 import { clpToUsdAtDate } from "./flowMoneyAtDate.js";
 import { convertFlow } from "./rates.js";
@@ -184,22 +185,18 @@ export function incomeLineUsdLeg(line: { amount_clp: number; amount_usd: number 
 }
 
 /** Peso withdrawals from an investment account whose other side nothing on file gives, as the search takes them. */
-function unexplainedOutflows(brokersPrinted: ReadonlySet<string>): CapitalOutflow[] {
+function unexplainedOutflows(): CapitalOutflow[] {
   const brokers = brokerByAccount();
   const budaWallet = loadBudaBufferAccountId();
   return loadNetWorthCapitalOutflowCandidates()
     .filter((o) => o.explained == null)
-    .map((o) => {
-      const known = o.account_id === budaWallet ? BUDA : brokers.get(o.account_id);
-      return {
-        key: netWorthCapitalLedgerOutflowPairKey(o),
-        institution: known ?? `account:${o.account_id}`,
-        may_be: known == null ? brokersPrinted : new Set<string>(),
-        occurred_on: o.occurred_on,
-        amount_clp: o.amount_clp,
-        dating: o.category_slug === "afp" ? "afp" : MONTH_PRECISION_ACCOUNT_KIND_SLUGS.has(o.category_slug) ? "month" : "dated",
-      };
-    });
+    .map((o) => ({
+      key: netWorthCapitalLedgerOutflowPairKey(o),
+      institution: o.account_id === budaWallet ? BUDA : (brokers.get(o.account_id) ?? `account:${o.account_id}`),
+      occurred_on: o.occurred_on,
+      amount_clp: o.amount_clp,
+      dating: o.category_slug === "afp" ? "afp" : MONTH_PRECISION_ACCOUNT_KIND_SLUGS.has(o.category_slug) ? "month" : "dated",
+    }));
 }
 
 /** {@link CapitalOutflow.institution} of the Buda wallet. */
@@ -278,27 +275,38 @@ function matchCapitalReturns(credits: readonly CheckingCreditWithId[], setAside:
       rank,
     };
   };
-  const searched = credits.filter((c) => !recorded.has(c.movement_id));
-  const outflows = unexplainedOutflows(new Set(printed.values()));
+  // The bank says who sent the money: a person who is not the owner returns no investment, whatever the pesos.
+  const thirdParties = creditsOfOtherPeople();
+  const mayBeSearched = (c: CheckingCreditWithId) => !recorded.has(c.movement_id) && !thirdParties.has(c.movement_id);
+  const searched = credits.filter(mayBeSearched);
+  const outflows = unexplainedOutflows();
   const alone = new Map(searched.map((c) => [c.movement_id, asCredit(c, 1)]));
-  // Wires of one day and text may be one withdrawal the bank printed in parts, unless each is a withdrawal by itself.
+  /** Wires a person has to read: one withdrawal in parts, or some of them withdrawals by themselves. */
+  const undecided = new Map<number, CapitalOutflow[]>();
+  // Wires of one account, day, text and document may be one withdrawal the bank printed in parts, unless each is a
+  // withdrawal by itself.
   const wiresInParts = buildFintualIncomingWireBatches(searched).flatMap((b): CapitalCredit[] => {
     const parts = b.movement_ids.flatMap((id) => alone.get(id) ?? []);
-    if (assignCapitalReturns(parts, outflows).byCredit.size === parts.length) return [];
-    return [
-      {
-        movement_ids: b.movement_ids,
-        occurred_on: b.occurred_on,
-        amount_clp: b.total_clp,
-        // They print one text, so they name one institution.
-        named: parts.find((p) => p.named != null)?.named ?? null,
-        accepts: new Set<CapitalOutflowDating>(["dated"]),
-        rank: 0,
-      },
-    ];
+    const byParts = assignCapitalReturns(parts, outflows).byCredit;
+    if (byParts.size === parts.length) return [];
+    const whole: CapitalCredit = {
+      movement_ids: b.movement_ids,
+      occurred_on: b.occurred_on,
+      amount_clp: b.total_clp,
+      // They print one text, so they name one institution.
+      named: parts.find((p) => p.named != null)?.named ?? null,
+      accepts: new Set<CapitalOutflowDating>(["dated"]),
+      rank: 0,
+    };
+    if (byParts.size === 0) return [whole];
+    const asWhole = assignCapitalReturns([whole], outflows);
+    const wholeFits = [...asWhole.byCredit.values(), ...[...asWhole.waiting.values()].flat()];
+    if (wholeFits.length > 0) for (const id of b.movement_ids) undecided.set(id, [...wholeFits, ...byParts.values()]);
+    return [];
   });
+  const byThemselves = [...alone].flatMap(([id, c]) => (undecided.has(id) ? [] : [c]));
   const found = assignCapitalReturns(
-    [...wiresInParts, ...alone.values(), ...setAside.filter((c) => !recorded.has(c.movement_id)).map((c) => asCredit(c, 2))],
+    [...wiresInParts, ...byThemselves, ...setAside.filter(mayBeSearched).map((c) => asCredit(c, 2))],
     outflows
   );
   for (const [id, o] of found.byCredit) {
@@ -306,33 +314,38 @@ function matchCapitalReturns(credits: readonly CheckingCreditWithId[], setAside:
     reasonByCredit.set(id, o.dating === "afp" ? "afp_retiro_return" : "net_worth_capital_return");
   }
 
+  const taken = new Set([...found.byCredit.values()].map((o) => o.key));
+  const waiting = new Map([...found.waiting, ...[...undecided].map(([id, os]) => [id, os.filter((o) => !taken.has(o.key))] as const)]);
+
   const linkedWires = new Set(db.prepare(`SELECT m.id FROM movements m JOIN flow_links l ON l.flow_id = m.flow_id AND l.kind = 'funded_deposit'`).pluck().all() as number[]);
-  const wiresOut = accountIds
-    .flatMap((id) => listCheckingMovements(id, "out"))
-    .filter((w) => checkingWithdrawalFundsInvestmentCapital(w.description) && !linkedWires.has(w.id))
-    .map((w): CapitalOutflow => ({
-      key: `wire:${w.id}`,
-      institution: printed.get(w.id) ?? "checking",
-      may_be: printed.has(w.id) ? new Set() : new Set(printed.values()),
-      occurred_on: w.occurred_on,
-      amount_clp: Math.round(Math.abs(w.amount_clp)),
-      dating: "dated",
-    }));
-  const sentBack = assignCapitalReturns(
-    searched
-      .filter((c) => !reasonByCredit.has(c.movement_id) && !found.waiting.has(c.movement_id))
-      .filter((c) => !isExcludedCheckingInflow(c.description) && checkingCreditMayAutoMatchNetWorthCapitalReturn(c.description))
-      .map((c) => ({ ...asCredit(c, 1), accepts: new Set<CapitalOutflowDating>(["dated"]) })),
-    wiresOut
-  );
-  for (const id of sentBack.byCredit.keys()) reasonByCredit.set(id, "net_worth_capital_return");
+  const wiresOut = (accountId: number) =>
+    listCheckingMovements(accountId, "out")
+      .filter((w) => checkingWithdrawalFundsInvestmentCapital(w.description) && !linkedWires.has(w.id))
+      .map((w): CapitalOutflow => ({
+        key: `wire:${w.id}`,
+        institution: printed.get(w.id) ?? "checking",
+        occurred_on: w.occurred_on,
+        amount_clp: Math.round(Math.abs(w.amount_clp)),
+        dating: "dated",
+      }));
+  // The bank gives a wire back to the account it left.
+  for (const accountId of accountIds) {
+    const sentBack = assignCapitalReturns(
+      searched
+        .filter((c) => c.account_id === accountId && !reasonByCredit.has(c.movement_id) && !waiting.has(c.movement_id))
+        .filter((c) => !isExcludedCheckingInflow(c.description) && checkingCreditMayAutoMatchNetWorthCapitalReturn(c.description))
+        .map((c) => ({ ...asCredit(c, 1), accepts: new Set<CapitalOutflowDating>(["dated"]) })),
+      wiresOut(accountId)
+    );
+    for (const id of sentBack.byCredit.keys()) reasonByCredit.set(id, "net_worth_capital_return");
+  }
 
   return {
     reasonByCredit,
     claims: {
       outflowKeys: new Set([...recordedRows.map((r) => r.key), ...byCredit.values()]),
       byCredit,
-      waitingOutflowKeys: new Set([...found.waiting.values()].flat().map((o) => o.key)),
+      waitingOutflowKeys: new Set([...waiting.values()].flat().map((o) => o.key)),
     },
   };
 }

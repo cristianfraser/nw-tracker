@@ -5,7 +5,6 @@ import { assignCapitalReturns, type CapitalCredit, type CapitalOutflow, type Cap
 const out = (key: string, day: string, over: Partial<CapitalOutflow> = {}): CapitalOutflow => ({
   key,
   institution: "north",
-  may_be: new Set(),
   occurred_on: day,
   amount_clp: 500,
   dating: "dated",
@@ -49,13 +48,13 @@ describe("assignCapitalReturns", () => {
     expect(run([credit(1, "1812-03-12", { named: "east" })], outflows)).toEqual({ taken: {}, waiting: {} });
   });
 
-  it("takes a withdrawal from an unplaced account for a named credit only when the named institution has none", () => {
-    const unplaced = (key: string, account: string) => out(key, "1812-03-11", { institution: account, may_be: new Set(["north"]) });
-    const c = credit(1, "1812-03-12", { named: "north" });
-    expect(run([c], [unplaced("x", "account:1"), out("a", "1812-03-02")]).taken).toEqual({ 1: "a" });
-    expect(run([c], [unplaced("x", "account:1")]).taken).toEqual({ 1: "x" });
-    expect(run([c], [unplaced("x", "account:1"), unplaced("y", "account:2")])).toEqual({ taken: {}, waiting: { 1: ["x", "y"] } });
-    expect(run([credit(1, "1812-03-12", { named: "south" })], [unplaced("x", "account:1")]).taken).toEqual({});
+  it("takes nothing for a named credit from an account at no known institution", () => {
+    expect(run([credit(1, "1812-03-12", { named: "north" })], [out("x", "1812-03-11", { institution: "account:1" })])).toEqual({ taken: {}, waiting: {} });
+  });
+
+  it("shares one institution's withdrawals out so that no return is left as income by the order", () => {
+    // Credit 1 is nearest to «b», the only one credit 2 fits.
+    expect(run([credit(1, "1812-03-12"), credit(2, "1812-03-25")], [out("a", "1812-03-10"), out("b", "1812-03-12")]).taken).toEqual({ 1: "a", 2: "b" });
   });
 
   it("settles a tie once another credit has taken one side", () => {
@@ -87,33 +86,69 @@ describe("assignCapitalReturns", () => {
     expect(run([c], [out("a", left, { dating })]).taken).toEqual(matched ? { 1: "a" } : {});
   });
 
-  it("never gives one withdrawal to two credits, and leaves no single-institution match undone", () => {
+  describe("on any credits and withdrawals", () => {
     const day = fc.integer({ min: 1, max: 28 }).map((d) => `1812-03-${String(d).padStart(2, "0")}`);
-    const pesos = fc.integer({ min: 1, max: 3 });
+    const pesos = fc.integer({ min: 1, max: 2 });
     const place = fc.constantFrom("north", "south");
-    const outflows = fc
-      .array(fc.record({ occurred_on: day, amount_clp: pesos, institution: place }), { maxLength: 8 })
-      .map((rows) => rows.map((r, i) => out(`o${i}`, r.occurred_on, r)));
-    const credits = fc
-      .array(fc.record({ occurred_on: day, amount_clp: pesos, named: fc.option(place, { nil: null }), rank: fc.constantFrom(1, 2) }), { maxLength: 8 })
-      .map((rows) => rows.map((r, i) => credit(i + 1, r.occurred_on, r)));
-    fc.assert(
-      fc.property(credits, outflows, (cs, os) => {
-        const { byCredit, waiting } = assignCapitalReturns(cs, os);
-        const used = [...byCredit.values()].map((o) => o.key);
-        expect(new Set(used).size).toBe(used.length);
-        for (const [id, left] of waiting) {
-          expect(byCredit.has(id)).toBe(false);
-          expect(new Set(left.map((o) => o.institution)).size).toBeGreaterThan(1);
-          for (const o of left) expect(used).not.toContain(o.key);
-        }
-        for (const c of cs) {
-          const id = c.movement_ids[0]!;
-          if (byCredit.has(id) || waiting.has(id)) continue;
-          // Nothing free fits it: alone with what is left, it takes nothing.
-          expect(assignCapitalReturns([c], os.filter((o) => !used.includes(o.key))).byCredit.size).toBe(0);
-        }
-      })
-    );
+    const withdrawals = (places: fc.Arbitrary<string>) =>
+      fc
+        .array(fc.record({ occurred_on: day, amount_clp: pesos, institution: places }), { maxLength: 7 })
+        .map((rows) => rows.map((r, i) => out(`o${i}`, r.occurred_on, r)));
+    /** Some are one wire in two parts. */
+    const arrivals = (names: fc.Arbitrary<string | null>) =>
+      fc
+        .array(fc.record({ occurred_on: day, amount_clp: pesos, named: names, rank: fc.constantFrom(1, 2), parts: fc.constantFrom(1, 1, 2) }), { maxLength: 7 })
+        .map((rows) => rows.map(({ parts, ...r }, i) => credit(10 * i, r.occurred_on, { ...r, movement_ids: parts === 1 ? [10 * i] : [10 * i, 10 * i + 1] })));
+    const reaches = (c: CapitalCredit, o: CapitalOutflow) => assignCapitalReturns([c], [o]).byCredit.size > 0;
+
+    it("never gives one withdrawal to two credits, and only what several institutions fit waits", () => {
+      fc.assert(
+        fc.property(arrivals(fc.option(place, { nil: null })), withdrawals(place), (cs, os) => {
+          const { byCredit, waiting } = assignCapitalReturns(cs, os);
+          const used = cs.flatMap((c) => {
+            const keys = new Set(c.movement_ids.map((id) => byCredit.get(id)?.key));
+            expect(keys.size).toBe(1);
+            return [...keys].filter((k) => k != null);
+          });
+          expect(new Set(used).size).toBe(used.length);
+          for (const c of cs) {
+            const [id] = c.movement_ids;
+            const left = os.filter((o) => !used.includes(o.key) && reaches(c, o));
+            if (id == null || byCredit.has(id)) continue;
+            expect(waiting.get(id)?.map((o) => o.key).sort() ?? []).toEqual(left.map((o) => o.key).sort());
+            if (left.length > 0) expect(new Set(left.map((o) => o.institution)).size).toBeGreaterThan(1);
+          }
+        })
+      );
+    });
+
+    it("answers the same in any order", () => {
+      const both = fc.tuple(arrivals(fc.option(place, { nil: null })), withdrawals(place));
+      fc.assert(
+        fc.property(
+          both.chain(([cs, os]) =>
+            fc.tuple(fc.constant([cs, os] as const), fc.shuffledSubarray(cs, { minLength: cs.length }), fc.shuffledSubarray(os, { minLength: os.length }))
+          ),
+          ([[cs, os], cs2, os2]) => {
+            expect(run(cs2, os2)).toEqual(run(cs, os));
+          }
+        )
+      );
+    });
+
+    it("explains as many credits as one institution's withdrawals can", () => {
+      const most = (cs: readonly CapitalCredit[], os: readonly CapitalOutflow[]): number => {
+        const [c, ...rest] = cs;
+        if (c == null) return 0;
+        return Math.max(most(rest, os), ...os.filter((o) => reaches(c, o)).map((o) => 1 + most(rest, os.filter((x) => x !== o))));
+      };
+      fc.assert(
+        fc.property(arrivals(fc.constant(null)), withdrawals(fc.constant("north")), (cs, os) => {
+          const small = cs.slice(0, 5);
+          const { byCredit } = assignCapitalReturns(small, os);
+          expect(small.filter((c) => c.movement_ids.some((id) => byCredit.has(id)))).toHaveLength(most(small, os));
+        })
+      );
+    });
   });
 });

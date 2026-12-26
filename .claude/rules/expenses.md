@@ -203,6 +203,9 @@ paths:
 - **Money whose other side is on file is never paired by amount and day** (`matching/capitalReturns.ts`): a transfer
   row, a deposit link or a kind other than a withdrawal's explains it, and only what is left is searched, each
   withdrawal for one credit. A credit that fits several institutions and names none stays income and waits for a person.
+  A credit whose printed RUT is another person's is never searched for (`creditsOfOtherPeople`): it is income, whatever
+  own money of its pesos moved that week. An own transfer only one line shows stays income until it is paired in the
+  mirrors panel.
 
 ## Historical mirror pairs + movement search
 

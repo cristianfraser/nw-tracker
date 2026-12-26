@@ -157,8 +157,8 @@ paths:
   `held`, neither raised nor resolved.
 - **`broker-lines:` counts only recent lines** (`LATE_DOCUMENT_RECENT_DAYS`): older ones may have no document left to
   bring, and one closed by hand would open again every night. The deposits reconciliation page lists them all. A side
-  that may still arrive waits for the income filter's own window first, and a withdrawal also for the bank's documents
-  to cover it. A credit that names nobody and fits no withdrawal raises nothing: it cannot be told from income.
+  that may still arrive waits for the income filter's own window first, and a withdrawal also for the documents of every
+  checking account to cover it: its recent days count from the day the last of them would be late. A credit that names nobody and fits no withdrawal raises nothing: it cannot be told from income.
 - **Not checked on purpose:** option units (signed), a contribution credit's amount (netted with commissions), and the
   owed walk against the printed saldo (no stored figure is proven to equal it).
 

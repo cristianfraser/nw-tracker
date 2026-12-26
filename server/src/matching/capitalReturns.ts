@@ -4,12 +4,12 @@
  *
  * One to one: a withdrawal explains one credit, and a credit (or one wire the bank printed in parts) has one
  * withdrawal. Pesos are exact and the day is inside the kind's window. A credit that names an institution takes only
- * that institution's withdrawals, and with none of them left, one from an account nobody has placed at an institution
- * that may be there. Named credits choose first, then the nearest day.
+ * that institution's withdrawals. Named credits choose first, then the nearest day.
  *
  *  - The withdrawals left that fit a credit are all of one institution: the nearest is taken. Which of two equal ones
  *    it is changes no figure: the credit is no income either way, and one withdrawal of those pesos from that
- *    institution is left without its credit either way.
+ *    institution is left without its credit either way. When the nearest was taken by a credit that another of the
+ *    institution's also fits, the two are shared out again, so that no return is left as income by the order alone.
  *  - They are of several institutions and the credit names none: the credit waits for a person and takes nothing. It is
  *    asked again whenever another credit takes one of them.
  */
@@ -23,8 +23,6 @@ export type CapitalOutflow = {
   key: string;
   /** Where the account is; one at no known institution is an institution of its own. */
   institution: string;
-  /** The institutions an account at no known one may be at; empty for a known one. */
-  may_be: ReadonlySet<string>;
   occurred_on: string;
   amount_clp: number;
   dating: CapitalOutflowDating;
@@ -55,7 +53,7 @@ function fits(credit: CapitalCredit, outflow: CapitalOutflow): boolean {
     credit.amount_clp > 0 &&
     credit.amount_clp === outflow.amount_clp &&
     credit.accepts.has(outflow.dating) &&
-    (credit.named == null || credit.named === outflow.institution || outflow.may_be.has(credit.named)) &&
+    (credit.named == null || credit.named === outflow.institution) &&
     daysAllow(outflow, credit.occurred_on)
   );
 }
@@ -81,25 +79,52 @@ export function assignCapitalReturns<C extends CapitalCredit, O extends CapitalO
   /** The withdrawals a credit fits that are of several institutions, by credit: for a person. */
   waiting: Map<number, O[]>;
 } {
-  let open: Pair<C, O>[] = credits
+  const pairs: Pair<C, O>[] = credits
     .flatMap((credit) =>
       outflows.filter((o) => fits(credit, o)).map((outflow) => ({ credit, outflow, days: Math.abs(daysBetweenIso(outflow.occurred_on, credit.occurred_on)) }))
     )
     .sort(byChoice);
+  const fitting = new Map<C, O[]>();
+  for (const p of pairs) fitting.set(p.credit, [...(fitting.get(p.credit) ?? []), p.outflow]);
   const byCredit = new Map<number, O>();
-  for (;;) {
-    const institutions = new Map<C, Set<string>>();
-    for (const p of open) institutions.set(p.credit, (institutions.get(p.credit) ?? new Set()).add(p.outflow.institution));
-    const next = open.find((p) => {
-      const at = institutions.get(p.credit);
-      if (at?.size === 1) return true;
-      return p.credit.named != null && at?.has(p.credit.named) === true && p.outflow.institution === p.credit.named;
-    });
-    if (next == null) break;
-    for (const id of next.credit.movement_ids) byCredit.set(id, next.outflow);
-    open = open.filter((p) => p.outflow.key !== next.outflow.key && !p.credit.movement_ids.some((id) => byCredit.has(id)));
-  }
+  const takenBy = new Map<string, C>();
+  const place = (credit: C, outflow: O) => {
+    takenBy.set(outflow.key, credit);
+    for (const id of credit.movement_ids) byCredit.set(id, outflow);
+  };
+  const placed = (credit: C) => credit.movement_ids.some((id) => byCredit.has(id));
+  const oneInstitution = (os: readonly O[]) => new Set(os.map((o) => o.institution)).size === 1;
+  /** Gives `credit` a withdrawal of `institution`, moving the credits that hold one to another that fits them. */
+  const shareOut = (credit: C, institution: string, seen: Set<string>): boolean => {
+    for (const o of fitting.get(credit) ?? []) {
+      if (o.institution !== institution || seen.has(o.key)) continue;
+      seen.add(o.key);
+      const holder = takenBy.get(o.key);
+      if (holder != null && !shareOut(holder, institution, seen)) continue;
+      place(credit, o);
+      return true;
+    }
+    return false;
+  };
+  const free = (credit: C) => (fitting.get(credit) ?? []).filter((o) => !takenBy.has(o.key));
+  const step = (): boolean => {
+    const next = pairs.find((p) => !placed(p.credit) && !takenBy.has(p.outflow.key) && oneInstitution(free(p.credit)));
+    if (next != null) {
+      place(next.credit, next.outflow);
+      return true;
+    }
+    for (const [credit, os] of fitting) {
+      const [first] = os;
+      if (first != null && !placed(credit) && oneInstitution(os) && shareOut(credit, first.institution, new Set())) return true;
+    }
+    return false;
+  };
+  while (step());
   const waiting = new Map<number, O[]>();
-  for (const p of open) for (const id of p.credit.movement_ids) waiting.set(id, [...(waiting.get(id) ?? []), p.outflow]);
+  for (const [credit] of fitting) {
+    if (placed(credit)) continue;
+    const left = free(credit);
+    if (left.length > 0) for (const id of credit.movement_ids) waiting.set(id, [...(waiting.get(id) ?? []), ...left]);
+  }
   return { byCredit, waiting };
 }

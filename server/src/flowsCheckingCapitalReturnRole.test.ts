@@ -9,6 +9,7 @@ import { buildFlowsCheckingIncomePayload, loadCapitalReturnClaims } from "./flow
 import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { upsertCheckingIncomeMovementOverride } from "./flowsCheckingIncomeOverrides.js";
+import { convertMirrorPairs } from "./movementMirrorConvert.js";
 import { insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
 
@@ -44,12 +45,22 @@ const world = (fn: (w: { bank: number; wallet: number; fund: number }) => void) 
   }
 };
 
-/** A cartola's credit that prints no sender: the text the filter reads as a possible fund wire. */
-function credit(accountId: number, day: string, text = "0111111111 Transf."): number {
-  const note = `import:cartola|${day.slice(0, 7)}|Agustinas|${text}|on:${day}|amt:${AMOUNT}|idx:${++seq}`;
-  const id = insertMovement({ accountId, amount: AMOUNT, currency: "clp", occurredOn: day, note });
+/** A cartola's line of `sign` × {@link AMOUNT}. */
+function bankLine(accountId: number, day: string, text: string, sign: 1 | -1): number {
+  const amount = sign * AMOUNT;
+  const note = `import:cartola|${day.slice(0, 7)}|Agustinas|${text}|on:${day}|amt:${amount}|idx:${++seq}`;
+  const id = insertMovement({ accountId, amount, currency: "clp", occurredOn: day, note });
   stateListingFactsOfFixtures();
   return id;
+}
+/** A credit from a company no broker's identity names: the text the filter reads as a possible fund wire. */
+const credit = (accountId: number, day: string, text = "0777777777 Transf."): number => bankLine(accountId, day, text, 1);
+const OWNER_RUT = "111111111";
+const CONTACT_RUT = "222222222";
+function knowOwner(): void {
+  db.prepare(`DELETE FROM owner_identity`).run();
+  db.prepare(`INSERT INTO owner_identity (kind, value) VALUES ('rut', ?)`).run(OWNER_RUT);
+  clearAggregationCache();
 }
 const purchase = (accountId: number, day: string): number =>
   insertMovement({ accountId, amount: -AMOUNT, currency: "clp", occurredOn: day, note: `import:mach-mail|${day} 10:00|Compra en COMERCIO INVENTADO` });
@@ -115,12 +126,12 @@ describe("money whose other side is on file", () => {
     const id = withdrawal(fund, "1812-03-03");
     promoteSingleLegToTransfer(id, { fromAccountId: fund, toAccountId: bank, note: "vitest capital return", unitsDelta: -3.5, occurredOn: null });
     expect(verdict(credit(bank, "1812-03-09"))).toBe("income");
-    expect(loadCapitalReturnClaims().outflowKeys.size).toBe(0);
+    expect([...loadCapitalReturnClaims().outflowKeys].filter((k) => k.startsWith(`${fund}|`))).toEqual([]);
   }));
 
   it("is the credit a deposit link names, though another credit is nearer and neither text says a fund", world(({ bank, fund }) => {
     const id = withdrawal(fund, "1812-03-03");
-    const own = credit(bank, "1812-04-28", "0222222222 Transf. PERSONA INVENTADA");
+    const own = credit(bank, "1812-04-28", `0${CONTACT_RUT} Transf. PERSONA INVENTADA`);
     const near = credit(bank, "1812-03-04");
     db.prepare(
       `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source)
@@ -163,6 +174,60 @@ describe("money whose other side is on file", () => {
   }));
 });
 
+describe("a credit whose sender the bank prints", () => {
+  it("is income when a known contact sent it, whatever own money of its pesos moved on those days", world(({ bank, fund }) => {
+    knowOwner();
+    const text = `0${CONTACT_RUT} Transf. CONTACTO INVENT`;
+    db.prepare(`INSERT INTO vendor_catalog (match_kind, pattern, display, source) VALUES ('rut', ?, 'Contacto Inventado', 'user')`).run(CONTACT_RUT);
+    const alone = credit(bank, "1812-01-10", text);
+    const other = account("cash_eqs__cuenta_corriente");
+    const afp = account("retirement_afp_afc__afp");
+    db.prepare(`UPDATE accounts SET fund_series_key = 'afp_uno_cuota_a' WHERE id = ?`).run(afp);
+    bankLine(other, "1812-03-09", "Transf. Internet a otro Bancos", -1);
+    insertMovement({ accountId: account("cash_eqs__cuenta_ahorro_vivienda"), amount: -AMOUNT, currency: "clp", occurredOn: "1812-03-31", note: "vitest capital return" });
+    withdrawal(fund, "1812-03-10");
+    withdrawal(afp, "1812-03-10");
+    const beside = credit(bank, "1812-03-10", text);
+    const income = buildFlowsCheckingIncomePayload();
+    const line = (id: number) => income.lines.find((l) => l.movement_id === id);
+    expect(line(beside)).toEqual({ ...line(alone), movement_id: beside, received_on: "1812-03-10" });
+    expect([alone, beside].map((id) => income.income_kind_by_movement_id[id])).toEqual([undefined, undefined]);
+    expect([...redemptions(fund), ...redemptions(afp)]).not.toContain("linked");
+  }));
+
+  it("is income from any person who is not the owner, and is searched for when the owner sent it", world(({ bank, fund }) => {
+    withdrawal(fund, "1812-03-10");
+    const [theirs, own] = [CONTACT_RUT, OWNER_RUT].map((rut) => credit(bank, "1812-03-11", `0${rut} Transf.`));
+    knowOwner();
+    expect([theirs, own].map((id) => verdict(id!))).toEqual(["income", "net_worth_capital_return"]);
+  }));
+
+  it("is known to be a contact's while nothing says who the owner is", world(({ bank, fund }) => {
+    db.prepare(`DELETE FROM owner_identity`).run();
+    db.prepare(`DELETE FROM bank_transfer_notices`).run();
+    withdrawal(fund, "1812-03-10");
+    const id = credit(bank, "1812-03-11", `0${CONTACT_RUT} Transf.`);
+    clearAggregationCache();
+    expect(verdict(id)).toBe("net_worth_capital_return");
+    db.prepare(`INSERT INTO vendor_catalog (match_kind, pattern, display, source) VALUES ('rut', ?, 'Contacto Inventado', 'user')`).run(CONTACT_RUT);
+    clearAggregationCache();
+    expect(verdict(id)).toBe("income");
+  }));
+});
+
+describe("an own transfer between two checking accounts", () => {
+  it("is income while only one line says so, and in no list once it is recorded as one", world(({ bank }) => {
+    knowOwner();
+    const other = account("cash_eqs__cuenta_corriente");
+    const out = bankLine(other, "1812-03-10", "Transf. Internet a otro Bancos", -1);
+    const inn = credit(bank, "1812-03-10", `0${OWNER_RUT} Transf.`);
+    expect(verdict(inn)).toBe("income");
+    const { converted } = convertMirrorPairs([{ out_movement_id: out, in_movement_id: inn }]);
+    expect(converted).toHaveLength(1);
+    expect([out, inn].map(verdict)).toEqual([null, null]);
+  }));
+});
+
 describe("one bank credit and the withdrawals of two institutions", () => {
   it("is income, and both withdrawals wait for a person", world(({ bank, fund }) => {
     const wallet = budaWallet();
@@ -191,8 +256,11 @@ describe("one bank credit and the withdrawals of two institutions", () => {
     const taken = () => parts.map((id) => loadCapitalReturnClaims().byCredit.get(id));
     const whole = `${fund}|flow:${movementFlowId(double)}`;
     expect(taken()).toEqual([whole, whole]);
+    // One part is now a withdrawal by itself, and the two are still one in parts: a person says which.
     withdrawal(fund, "1812-03-10");
-    expect(taken()).toEqual([whole, whole]);
+    expect(taken()).toEqual([undefined, undefined]);
+    expect(parts.map(verdict)).toEqual(["income", "income"]);
+    expect(redemptions(fund)).toEqual(["unlinked_for_person", "unlinked_for_person"]);
     withdrawal(fund, "1812-03-10");
     expect(taken()).not.toContain(whole);
     expect(new Set(taken()).size).toBe(2);
@@ -233,6 +301,8 @@ describe("a wire to a fund the bank sent back", () => {
     const wire = insertMovement({ accountId: bank, amount: -AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: `import:cartola|1812-03|Agustinas|${text}|on:1812-03-10|amt:${-AMOUNT}|idx:${++seq}` });
     const credits = ["1812-03-11", "1812-03-12"].map((day) => credit(bank, day, "ABONO TRANSFERENCIA ELECTRONICA"));
     expect(credits.map(verdict)).toEqual(["net_worth_capital_return", "income"]);
+    // The bank gives it back to the account it left.
+    expect(verdict(credit(account("cash_eqs__cuenta_corriente"), "1812-03-10", "ABONO TRANSFERENCIA ELECTRONICA"))).toBe("income");
     const deposit = insertMovement({ accountId: fund, amount: AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: "vitest capital return", unitsDelta: 3.5 });
     db.prepare(
       `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source)

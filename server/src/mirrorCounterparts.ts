@@ -28,6 +28,7 @@ import { isCheckingOwnTraspasoInflow, isCheckingOwnTraspasoOutflow } from "./che
 import { db } from "./db.js";
 import { MONTH_PRECISION_ACCOUNT_KIND_SLUGS } from "./monthPrecisionAccountKinds.js";
 import { ownerRuts } from "./ownerRut.js";
+import { loadVendorCatalog } from "./vendorCatalog.js";
 
 /** One side of a possible transfer. */
 export type CounterpartLeg = {
@@ -156,4 +157,26 @@ export function counterpartReader(kindSlugFor: (accountId: number) => string | n
       return both.includes("someone_else") ? "someone_else" : both.includes("names") ? "names" : "silent";
     },
   };
+}
+
+/**
+ * The bank credits whose printed RUT is a person's who is not the owner: a gift, a debt paid, a rent. No search by
+ * amount and day may take one for the owner's own money. A company's RUT says nothing (a broker may pay through
+ * another), and neither does one an account of the app goes by. While the owner's RUT is unknown only a person the
+ * vendor catalog names is known to be somebody else.
+ */
+export function creditsOfOtherPeople(): ReadonlySet<number> {
+  const owner = ownerRuts();
+  const contacts = loadVendorCatalog();
+  const own = new Set((db.prepare(`SELECT rut FROM transfer_counterparty_accounts WHERE rut IS NOT NULL`).pluck().all() as string[]).map(normalizeRut));
+  const rows = db.prepare(`SELECT movement_id, rut FROM bank_row_counterparts WHERE rut IS NOT NULL`).all() as { movement_id: number; rut: string }[];
+  return new Set(
+    rows
+      .filter(({ rut }) => {
+        const r = normalizeRut(rut);
+        if (own.has(r) || Number(rutDigitsWithoutVerifier(r)) >= COMPANY_RUT_FROM) return false;
+        return owner != null ? !owner.has(r) : contacts.lookupRut(r) != null;
+      })
+      .map((r) => r.movement_id)
+  );
 }

@@ -51,14 +51,15 @@ import { ccBilledCuotasIdentity, type CcBilledCuotasMonth } from "./ccBilledCuot
 import { missingContributionCredits } from "./contributionCredits.js";
 import { UNEXPLAINED_FLOWS_START_MONTH, UNEXPLAINED_FLOWS_TOLERANCE_CLP, unexplainedFlowsOff } from "./flowsUnexplained.js";
 import { classifyDepositsReconciliation, type DepositRedemptionRow } from "./flowsDepositsReconciliation.js";
-import { bankDocumentsCover } from "./bankDataCoverage.js";
+import { bankDocumentsCover, bankDocumentsTouch } from "./bankDataCoverage.js";
 import { MIRROR_PAIR_MAX_DAY_GAP } from "./movementMirrorPairs.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { MONTH_PRECISION_ACCOUNT_KIND_SLUGS } from "./monthPrecisionAccountKinds.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
-import { LATE_DOCUMENT_RECENT_DAYS } from "./documentLateDays.js";
+import { CARTOLA_CHECKING_KIND_SLUGS } from "./accountRoles.js";
+import { documentLateIsRecent, LATE_DOCUMENT_RECENT_DAYS } from "./documentLateDays.js";
 import { isGoalKnownByNameOnly } from "./fintualGoalUnits.js";
 import { requireAt } from "./requireAt.js";
 import { liveEvidenceSql } from "./flows/flowEvidence.js";
@@ -398,8 +399,9 @@ const arrivalOver = (day: string): string => addDaysIso(day, MATCH_WINDOWS.net_w
  *    on its way;
  *  - withdrawals with no bank credit, or whose credit fits another institution's too: one finding.
  *
- * Only the last {@link LATE_DOCUMENT_RECENT_DAYS} days, like a late document: an old hole may have no document left to
- * bring, and a finding closed by hand would open again every night.
+ * Only recent ones, by {@link LATE_DOCUMENT_RECENT_DAYS}: an old hole may have no document left to bring, and a
+ * finding closed by hand would open again every night. A line counts from its day; a withdrawal from the day the
+ * cartola that ends its window is late, or one whose cartola came last would be old before it could be judged.
  */
 export function checkBrokerLines(
   lines: readonly BrokerNamedLine[] = listBrokerNamedLines(),
@@ -414,7 +416,7 @@ export function checkBrokerLines(
       byBroker.set(l.broker, [...(byBroker.get(l.broker) ?? []), l]);
     }
   }
-  const withdrawals = redemptions.filter((r) => r.occurred_on >= since && withdrawalIsOverdue(r, todayYmd));
+  const withdrawals = redemptions.filter((r) => withdrawalIsOverdue(r, todayYmd));
   const waiting = withdrawals.filter((r) => r.status === "unlinked_for_person").length;
   return {
     section: "broker_lines",
@@ -439,9 +441,9 @@ export function checkBrokerLines(
               key: `${BROKER_LINES_KEY_PREFIX}withdrawals`,
               title: "Withdrawals from an investment with no bank credit",
               body:
-                `${withdrawals.length} withdrawal${withdrawals.length === 1 ? "" : "s"} of the last ${LATE_DOCUMENT_RECENT_DAYS} days (${daySpan(withdrawals)}) ` +
+                `${withdrawals.length} withdrawal${withdrawals.length === 1 ? "" : "s"} (${daySpan(withdrawals)}) ` +
                 `had time to reach the bank: ${withdrawals.length - waiting} with no credit in its documents, ${waiting} whose credit nothing proves. ` +
-                `/flows/deposits/reconciliation lists them. If the money went elsewhere, correct the withdrawal; if a credit is its arrival, pair the two in /panel/mirror-pairs, which offers the pairs at most ${MIRROR_PAIR_MAX_DAY_GAP} days apart. This ends by itself ${LATE_DOCUMENT_RECENT_DAYS} days after the withdrawal.`,
+                `/flows/deposits/reconciliation lists them. If the money went elsewhere, correct the withdrawal; if a credit is its arrival, pair the two in /panel/mirror-pairs, which offers the pairs at most ${MIRROR_PAIR_MAX_DAY_GAP} days apart. One nobody settles ends ${LATE_DOCUMENT_RECENT_DAYS} days after its last cartola would have been late.`,
             },
           ]),
     ],
@@ -462,13 +464,15 @@ function withdrawalIsOverdue(r: DepositRedemptionRow, todayYmd: string): boolean
   const month = r.occurred_on.slice(0, 7);
   const byMonth = MONTH_PRECISION_ACCOUNT_KIND_SLUGS.has(accountKindSlugForAccountId(r.account_id) ?? "");
   const [from, to] = byMonth ? [`${month}-01`, monthEndUtcYmd(month)] : [r.occurred_on, arrivalOver(r.occurred_on)];
-  if (to >= todayYmd) return false;
+  if (to >= todayYmd || !documentLateIsRecent("checking_cartola", to.slice(0, 7), todayYmd)) return false;
   if (db.prepare(`SELECT 1 FROM fintual_synthetic_retiro_transfers WHERE movement_id = ? AND confirmed_on IS NULL`).get(r.movement_id) != null) return false;
-  // The page reads coverage from the cuenta corriente, by month; the days after a month end need their own document.
-  return (
-    r.status === "unlinked_for_person" ||
-    listMovementBalanceCashAccountIds().some((id) => accountKindSlugForAccountId(id) === "cuenta_corriente" && bankDocumentsCover(id, from, to))
+  if (r.status === "unlinked_for_person") return true;
+  // The page reads coverage from the cuenta corriente, by month. The credit may be on any cartola account that still
+  // got documents then, and the days after a month end need their own.
+  const reaching = listMovementBalanceCashAccountIds().filter(
+    (id) => CARTOLA_CHECKING_KIND_SLUGS.has(accountKindSlugForAccountId(id) ?? "") && bankDocumentsTouch(id, addDaysIso(from, -LATE_DOCUMENT_RECENT_DAYS), to)
   );
+  return reaching.length > 0 && reaching.every((id) => bankDocumentsCover(id, from, to));
 }
 
 /** One section: what it checks, the key prefixes it settles, and the check. */

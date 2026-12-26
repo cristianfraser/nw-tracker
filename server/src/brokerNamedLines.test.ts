@@ -74,7 +74,7 @@ describe("bank lines that name a broker", () => {
   }));
 
   it("are only those whose text names a broker the install has", world((w) => {
-    bankLine(w, "1812-06-05", AMOUNT, "0111111111 Transf.");
+    bankLine(w, "1812-06-05", AMOUNT, "0777777777 Transf.");
     expect(found(w)).toEqual([]);
     const named = bankLine(w, "1812-06-06", AMOUNT);
     expect(found(w)).toEqual([[named, "no_matching_row"]]);
@@ -173,9 +173,9 @@ describe("withdrawals with no bank credit", () => {
     expect(findings(w, "1812-07-09")).toEqual([]);
     expect(findings(w, "1812-07-10").map((f) => f.key)).toEqual(["broker-lines:withdrawals"]);
     expect(findings(w, "1812-07-10")[0]?.body).toContain("1 with no credit in its documents, 0 whose credit nothing proves");
-    expect(findings(w, "1812-08-24")).toHaveLength(1);
+    expect(findings(w, "1812-10-24")).toHaveLength(1);
     // Old history stays on the page only.
-    expect(findings(w, "1812-08-25")).toEqual([]);
+    expect(findings(w, "1812-10-25")).toEqual([]);
   }));
 
   it("raise nothing where a statement is missing, and end when the credit arrives", world((w) => {
@@ -187,12 +187,31 @@ describe("withdrawals with no bank credit", () => {
     expect(findings(w, "1812-07-10")).toEqual([]);
   }));
 
+  it("raise it though the last statement came only on its latest day", world((w) => {
+    broker(w, "1812-06-17", -AMOUNT);
+    cartola(w, "1812-06");
+    cartola(w, "1812-07");
+    // The window ends on 1 July and July's cartola is late from 25 August: over 60 days after the withdrawal.
+    expect(findings(w, "1812-08-25")).toHaveLength(1);
+  }));
+
+  it("wait for every checking account that still gets statements", world((w) => {
+    const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__cuenta_vista'`).pluck().get();
+    const vista = Number(db.prepare(`INSERT INTO accounts (asset_group_id, name) VALUES (?, ?)`).run(group, `vitest-named-lines-vista-${++seq}`).lastInsertRowid);
+    broker(w, "1812-06-05", -AMOUNT);
+    cartola(w, "1812-06");
+    cartola({ ...w, bank: vista }, "1812-05");
+    expect(findings(w, "1812-07-10")).toEqual([]);
+    cartola({ ...w, bank: vista }, "1812-06");
+    expect(findings(w, "1812-07-10")).toHaveLength(1);
+  }));
+
   it("raise it for a credit that fits two institutions", world((w) => {
     const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__fondo_reserva'`).pluck().get();
     const other = Number(db.prepare(`INSERT INTO accounts (asset_group_id, name) VALUES (?, ?)`).run(group, `vitest-named-lines-other-${++seq}`).lastInsertRowid);
     insertMovement({ accountId: other, amount: -AMOUNT, currency: "clp", occurredOn: "1812-06-05", note: "vitest named lines", unitsDelta: -1.5 });
     broker(w, "1812-06-05", -AMOUNT);
-    bankLine(w, "1812-06-06", AMOUNT, "0111111111 Transf.");
+    bankLine(w, "1812-06-06", AMOUNT, "0777777777 Transf.");
     expect(findings(w, "1812-06-19")).toEqual([]);
     expect(findings(w, "1812-06-20")[0]?.body).toContain("0 with no credit in its documents, 1 whose credit nothing proves");
   }));
