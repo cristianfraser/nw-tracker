@@ -731,8 +731,8 @@ paths:
     before it is used, and a refused renewal first looks whether the other process renewed it.
   - The password is sent once per run, never again: a form still shown is a failure, and latches as a refused password.
   - **The one-time code is read from the inboxes, never asked for** (`fintual/codeMail.ts`), and only from a mail newer
-    than the sign-in. Where no mail can be read, no password is sent. The code stands in that mail's subject too: no log
-    or error repeats a word of it.
+    than the sign-in, whose From address is on Fintual's own domain (IMAP's FROM matches a display name too). Where no
+    inbox opens, no password is sent and no try is counted. No log or error repeats a word of a code mail.
   - The sign-in follows what the page shows, not a list of steps: a person at the window may do any of them, so the
     wait for the mail ends when the page moves on. A browser driver's error repeats what it typed: keep its first
     line only.

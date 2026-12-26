@@ -21,14 +21,18 @@ import { ClassifiedStepError } from "../stepFailure.js";
 /** The Keychain item of the Fintual password: the account is the sign-in e-mail. */
 export const FINTUAL_KEYCHAIN_SERVICE = "nw-tracker-fintual";
 
+/** Stopped before the password was sent: no try of Fintual's. */
+type FintualNothingSent = "mail_not_set_up" | "inbox_not_open";
+
 /**
  * What stopped a sign-in: the code cannot be read on this installation (nothing was sent), the form
  * or the code was still asked for after it was sent, or no code was read.
  */
-export type FintualSignInFailure = "mail_not_set_up" | "password_refused" | "code_not_read" | "code_refused";
+export type FintualSignInFailure = FintualNothingSent | "password_refused" | "code_not_read" | "code_refused";
 
 const FAILURE_CLASS: Record<FintualSignInFailure, IngestStepFailureClass> = {
   mail_not_set_up: { class: "needs_owner", kind: "login_challenge" },
+  inbox_not_open: { class: "needs_owner", kind: "login_challenge" },
   password_refused: { class: "needs_owner", kind: "credentials_rejected" },
   code_not_read: { class: "needs_owner", kind: "login_challenge" },
   code_refused: { class: "needs_owner", kind: "login_challenge" },
@@ -42,6 +46,10 @@ export class FintualSignInError extends ClassifiedStepError {
   ) {
     super(options.passing ? { class: "transient", kind: "timeout" } : FAILURE_CLASS[reason], message, { cause: options.cause });
     this.name = "FintualSignInError";
+  }
+
+  get nothingSent(): boolean {
+    return this.reason === "mail_not_set_up" || this.reason === "inbox_not_open";
   }
 }
 
@@ -71,8 +79,8 @@ export type FintualSignInDeps = {
   page: FintualSignInPage;
   /** Whether a request made with this session is answered as signed in. */
   probe(session: string): Promise<boolean>;
-  /** Throws where the one-time code could not be read here: asked before the password is sent. */
-  assertCodeReadable(): void;
+  /** Rejects where the one-time code could not be read here: asked before the password is sent. */
+  assertCodeReadable(): Promise<void>;
   /** The one-time code mailed for a request made at `requestedAt`. `signal` aborts when it is not needed any more. */
   code(requestedAt: Date, signal: AbortSignal): Promise<string>;
   /** Somebody is at the window: a code that could not be read may still be typed there, so the wait goes on to its end. */
@@ -216,12 +224,13 @@ export async function signInToFintual(creds: { email: string; password: string }
     }
     appSince = state === "app" ? (appSince ?? deps.now().getTime()) : null;
     if (state === "form" && !passwordSent) {
-      deps.assertCodeReadable();
+      await deps.assertCodeReadable();
       deps.log("Fintual: sending the sign-in form");
       // Set first: a send that fails half-way is never tried again.
       passwordSent = true;
-      await send("sending the sign-in form", "form", () => page.submitCredentials(creds.email, creds.password));
+      // Before the send, which may outlast the mail: a code mailed meanwhile is this sign-in's.
       requestedAt = deps.now();
+      await send("sending the sign-in form", "form", () => page.submitCredentials(creds.email, creds.password));
       deadline = deadlineFromNow();
     } else if (state === "code" && !codeSent) {
       codeSent = await enterCode(requestedAt);

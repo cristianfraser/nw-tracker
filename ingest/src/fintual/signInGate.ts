@@ -8,9 +8,11 @@
  * - none after {@link MAX_FAILURES} failures in a row, until one by hand signs in or the stored password changes;
  * - none after a refused password (`fintualLoginLatch`), until the stored password changes or one by hand signs in.
  *
+ * A sign-in stopped before the password was sent is none, and leaves the state as it was.
  * A person at a terminal (`attended`) is stopped by none of these but the first.
  * The state is `cfraser/.fintual-sign-in.json`; it holds failure messages, never a code or a password.
  */
+import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { ingestStepFailureClassSchema } from "nw-tracker-contracts";
@@ -29,8 +31,8 @@ export const MIN_GAP_MS = 12 * HOUR;
 export const MAX_FAILURES = 3;
 /** A sign-in kept this recently is the one a step that found the old session ended should use. */
 const JUST_SIGNED_IN_MS = 5 * 60_000;
-/** Longer than any sign-in takes: a try older than this whose process id lives is another program's. */
-const RUNNING_MS = 12 * 60_000;
+/** The step's own time limit, longer than any sign-in takes: a try older than this whose process id lives is another program's. */
+const RUNNING_MS = 15 * 60_000;
 const WAIT_FOR_OTHER_MS = 2_000;
 
 export const fintualLoginLatch = loginLatch({
@@ -80,10 +82,9 @@ const realDeps: SignInGateDeps = {
 };
 
 /** Throw where a sign-in nobody asked for may not be made now. */
-function assertMayTry(state: State, email: string, deps: SignInGateDeps): void {
+function assertMayTry(state: State, modified: Date | null, deps: SignInGateDeps): void {
   const tried = Date.parse(state.last_try_at);
   // A password stored since is a new start.
-  const modified = deps.passwordModifiedAt(FINTUAL_KEYCHAIN_SERVICE, email);
   if (modified !== null && modified.getTime() > tried) return;
   const why = state.last_failure === null ? "" : ` («${state.last_failure.message}»)`;
   const failureClass = state.last_failure?.failure_class ?? null;
@@ -102,16 +103,20 @@ function assertMayTry(state: State, email: string, deps: SignInGateDeps): void {
   }
 }
 
-/** Record that this process signs in now; `busy` while another one does, `signed_in` when one just has. */
-function claim(opts: { email: string; attended: boolean }, deps: SignInGateDeps): "go" | "busy" | "signed_in" {
+/**
+ * Record that this process signs in now, before it does (`before` is the state until then); `busy` while
+ * another one does, `signed_in` when one just has. `passwordModified` is asked before the lock, which is
+ * held for milliseconds only: a slow Keychain would let another process take it over.
+ */
+function claim(attended: boolean, passwordModified: Date | null, deps: SignInGateDeps): { go: true; before: State | null } | "busy" | "signed_in" {
   const state = readState();
   const now = deps.now();
   if (state !== null) {
     const age = now.getTime() - Date.parse(state.last_try_at);
     if (state.running_pid !== null && age < RUNNING_MS && deps.processAlive(state.running_pid)) return "busy";
-    if (!opts.attended) {
+    if (!attended) {
       if (state.signed_in_at !== null && now.getTime() - Date.parse(state.signed_in_at) < JUST_SIGNED_IN_MS) return "signed_in";
-      assertMayTry(state, opts.email, deps);
+      assertMayTry(state, passwordModified, deps);
     }
   }
   writeState({
@@ -121,7 +126,7 @@ function claim(opts: { email: string; attended: boolean }, deps: SignInGateDeps)
     last_failure: state?.last_failure ?? null,
     running_pid: process.pid,
   });
-  return "go";
+  return { go: true, before: state };
 }
 
 /** Run `signIn` when the rules above let it; `passwordSent` is false too when another process has just signed in. */
@@ -135,10 +140,15 @@ export async function gatedFintualSignIn(
   } catch (err) {
     throw new ClassifiedStepError({ class: "needs_owner", kind: "credentials_rejected" }, err instanceof Error ? err.message : String(err), { cause: err });
   }
+  let before: State | null;
   for (let waited = false; ; waited = true) {
-    const claimed = withFileLockSync(stateFile(), () => claim(opts, deps));
+    const passwordModified = deps.passwordModifiedAt(FINTUAL_KEYCHAIN_SERVICE, opts.email);
+    const claimed = withFileLockSync(stateFile(), () => claim(opts.attended, passwordModified, deps));
     if (claimed === "signed_in") return { passwordSent: false };
-    if (claimed === "go") break;
+    if (claimed !== "busy") {
+      before = claimed.before;
+      break;
+    }
     if (!waited) log("Fintual: another command is signing in: waiting for it");
     await deps.sleep(WAIT_FOR_OTHER_MS);
   }
@@ -155,10 +165,13 @@ export async function gatedFintualSignIn(
     return result;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    // Without a mailbox to read nothing was sent: no try of Fintual's.
-    const tried = !(err instanceof FintualSignInError && err.reason === "mail_not_set_up");
-    finish((state) => ({ ...state, failures: tried ? state.failures : state.failures - 1, last_failure: { message: message.slice(0, 400), failure_class: stepFailureClassOf(err) } }));
+    if (err instanceof FintualSignInError && err.nothingSent) {
+      withFileLockSync(stateFile(), () => (before === null ? fs.rmSync(stateFile(), { force: true }) : writeState({ ...before, running_pid: null })));
+      throw err;
+    }
+    // First: whatever happens next, a refused password is not sent again.
     if (err instanceof FintualSignInError && err.reason === "password_refused") fintualLoginLatch.recordCredentialsRejected(message);
+    finish((state) => ({ ...state, last_failure: { message: message.slice(0, 400), failure_class: stepFailureClassOf(err) } }));
     throw err;
   }
 }

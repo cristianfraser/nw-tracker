@@ -98,9 +98,22 @@ describe("a Fintual sign-in nobody asked for", () => {
     expect(fintualLoginLatch.isLatched()).toBe(false);
   });
 
-  it("counts no failure where there was no mail to read, since nothing was sent", async () => {
+  it("a sign-in stopped before the password was sent is no try, and leaves the state as it was", async () => {
     await expect(signIn("mail_not_set_up", true)).rejects.toThrow();
-    expect(readState()).toMatchObject({ failures: 0, running_pid: null });
+    expect(fs.existsSync(stateFile())).toBe(false);
+    await expect(signIn("code_refused")).rejects.toThrow();
+    const before = readState();
+    clock += 13 * HOUR;
+    await expect(signIn("inbox_not_open")).rejects.toThrow("failed: inbox_not_open");
+    expect(readState()).toEqual(before);
+    await signIn();
+    expect(readState()).toMatchObject({ failures: 0 });
+  });
+
+  it("is on file as a failure before it starts, so one killed half-way counts", async () => {
+    let during: unknown;
+    await gatedFintualSignIn({ email: "me@example.com", attended: false }, async () => ((during = readState()), { passwordSent: true }), deps);
+    expect(during).toMatchObject({ last_try_at: new Date(clock).toISOString(), failures: 1, running_pid: process.pid });
   });
 
   it("waits for another process's sign-in and uses its session", async () => {

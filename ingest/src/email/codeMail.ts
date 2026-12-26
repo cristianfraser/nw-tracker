@@ -8,11 +8,13 @@
  *
  * Every configured inbox is watched at once (`emailConfig.ts`), since the service may mail any of them;
  * the mailbox is opened read-only: nothing is written, marked or moved. Neither the code nor a mail's
- * subject or text (a code may stand in either) is ever logged or put in an error.
+ * subject or text (a code may stand in either) is ever logged or put in an error. It is INBOX, not the
+ * All Mail the fetchers search: a code mail is read in the seconds after it lands.
  */
 import { setTimeout as delay } from "node:timers/promises";
 import type { ImapFlow } from "imapflow";
 import { loadMailInboxes } from "./emailConfig.js";
+import { isImapConnectionError, MailboxUnreadableError } from "./imapErrors.js";
 import { inboxConnector, withMailSession, type SessionInbox } from "./imapSession.js";
 import { failedSearchError, searchSinceCandidates } from "./mailFetcher.js";
 import { mimeBodyToText } from "./mime.js";
@@ -23,6 +25,8 @@ export const CODE_MAIL_SLACK_MS = 90_000;
 export const REUSED_CODE_ACCEPT_AFTER_MS = 30_000;
 /** How long the other inboxes get for one last look once one holds the code: the newest is the one typed. */
 const LAST_LOOK_MS = 5_000;
+/** The newest mails of a search that are looked at: enough that others a loose `sender` matches do not hide the code mail. */
+const LAST_MAILS = 20;
 
 type MimeNode = { part?: string; type?: string; encoding?: string; childNodes?: MimeNode[] };
 
@@ -46,10 +50,15 @@ export type CodeMail = { subject: string; text: string; receivedAt: Date };
 export type CodeMailSpec = {
   /** The sender, as IMAP FROM matches it. */
   sender: string;
+  /**
+   * The domains (their subdomains too) a mail's From address must be on. IMAP's FROM also matches a display
+   * name and a look-alike domain, so a `sender` that is not a whole address needs them.
+   */
+  senderDomains?: readonly string[];
   /** The code mail's subject (other mails from the sender are ignored). */
   subject: RegExp;
-  /** The code in a mail's text (as `mimeBodyToText` renders it) or subject, or null when the mail is not one. */
-  extractCode: (text: string, subject: string) => string | null;
+  /** The code in a mail's text (as `mimeBodyToText` renders it), or null when the text is not one. */
+  extractCode: (text: string) => string | null;
 };
 
 /**
@@ -81,7 +90,7 @@ export function pickMailedCode(
     .filter((m) => spec.subject.test(m.subject) && m.receivedAt.getTime() >= floor)
     .sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
   for (const m of candidates) {
-    const code = spec.extractCode(m.text, m.subject);
+    const code = spec.extractCode(m.text);
     if (code) return { code, receivedAt: m.receivedAt };
   }
   return null;
@@ -101,8 +110,14 @@ function withoutCode(opts: CodeMailSpec & { label: string }, fresh: readonly Cod
   return new NoMailedCodeError("no_code_mail", `${opts.label}: no code mail from ${opts.sender} arrived within ${waited} of the request${others}`);
 }
 
-/** The sender's last few mails around `requestedAt`; the text only of those titled as a code mail. */
-async function recentMails(client: ImapFlow, opts: CodeMailSpec & { requestedAt: Date }): Promise<CodeMail[]> {
+const onDomain = (address: string, domains: readonly string[]): boolean => {
+  const domain = address.slice(address.lastIndexOf("@") + 1).toLowerCase();
+  return domains.some((d) => domain === d || domain.endsWith(`.${d}`));
+};
+
+/** The sender's last mails around `requestedAt`; the text only of those titled as a code mail and recent enough to be this one. */
+async function recentMails(client: ImapFlow, opts: MailedCodeWait, slackMs: number): Promise<CodeMail[]> {
+  const oldest = opts.requestedAt.getTime() - Math.max(slackMs, opts.reusedForMs ?? 0);
   let found: number[] = [];
   for (const since of searchSinceCandidates(opts.requestedAt)) {
     const answer = await client.search({ from: opts.sender, since });
@@ -114,7 +129,11 @@ async function recentMails(client: ImapFlow, opts: CodeMailSpec & { requestedAt:
   // The body part is located through the structure (a multipart container around one
   // base64 HTML part, for ClaveÚnica) and decoded by its own transfer encoding.
   const heads: { seq: number; subject: string; receivedAt: Date; part: string; encoding: string }[] = [];
-  for await (const msg of client.fetch(found.slice(-5), { envelope: true, internalDate: true, bodyStructure: true })) {
+  for await (const msg of client.fetch(found.slice(-LAST_MAILS), { envelope: true, internalDate: true, bodyStructure: true })) {
+    if (opts.senderDomains) {
+      const from = msg.envelope?.from ?? [];
+      if (from.length !== 1 || !onDomain(from[0]?.address ?? "", opts.senderDomains)) continue;
+    }
     const located = msg.bodyStructure ? textPartOf(msg.bodyStructure as MimeNode) : null;
     heads.push({
       seq: msg.seq,
@@ -127,7 +146,7 @@ async function recentMails(client: ImapFlow, opts: CodeMailSpec & { requestedAt:
   const mails: CodeMail[] = [];
   for (const h of heads) {
     let text = "";
-    if (opts.subject.test(h.subject)) {
+    if (opts.subject.test(h.subject) && h.receivedAt.getTime() >= oldest) {
       const msg = await client.fetchOne(String(h.seq), { bodyParts: [h.part] });
       const body = (msg ? msg.bodyParts?.get(h.part) : undefined) ?? Buffer.alloc(0);
       text = mimeBodyToText(decodeTransfer(body, h.encoding), 20_000);
@@ -164,6 +183,29 @@ const realDeps = (): MailedCodeDeps => ({
   sleep: (ms, signal) => delay(ms, undefined, { signal }).catch(() => undefined),
 });
 
+/** An error of several inboxes' as one: a lost connection is the cause when any is, since that one may pass. */
+const causeOf = (errors: readonly unknown[]): unknown => errors.find(isImapConnectionError) ?? errors[0];
+const messagesOf = (errors: readonly unknown[]): string => errors.map((e) => (e instanceof Error ? e.message : String(e))).join("; ");
+
+/**
+ * Open the mailbox of every inbox as {@link waitForMailedCode} will, and reject with a
+ * {@link NoMailedCodeError} when none opens: asked before a service is made to mail a code. One that
+ * opens is enough, and nothing is tried twice, since nothing was asked for yet.
+ */
+export async function assertSomeInboxOpens(label: string, { inboxes }: Pick<MailedCodeDeps, "inboxes"> = realDeps()): Promise<void> {
+  const open = (inbox: SessionInbox): Promise<void> =>
+    withMailSession(
+      (session) => session.run(`${label} inbox check`, async (client) => (await client.getMailboxLock("INBOX", { readOnly: true })).release()),
+      { inboxes: [inbox], delaysMs: [] }
+    );
+  try {
+    await Promise.any(inboxes.map(open));
+  } catch (err) {
+    const errors = err instanceof AggregateError ? (err.errors as unknown[]) : [err];
+    throw new NoMailedCodeError("inboxes_unreadable", messagesOf(errors), { cause: causeOf(errors) });
+  }
+}
+
 /**
  * Poll the inboxes until the code for a request made at `requestedAt` arrives. Rejects with a
  * {@link NoMailedCodeError} after `timeoutMs` (default 180 s).
@@ -191,7 +233,16 @@ export async function waitForMailedCode(opts: MailedCodeWait, { inboxes, now, sl
               if (opts.signal?.aborted) throw new Error(`${opts.label}: the code is not needed any more`);
               const lastLook = found.signal.aborted;
               await client.noop().catch(() => undefined);
-              const mails = await recentMails(client, opts);
+              let mails: CodeMail[] = [];
+              // The code was already asked for, so one refused search is not the end of the watch: the next
+              // look may work. Where the last one failed too, that is the failure, never «no code mail».
+              let unread: MailboxUnreadableError | null = null;
+              try {
+                mails = await recentMails(client, opts, slackMs);
+              } catch (err) {
+                if (!(err instanceof MailboxUnreadableError)) throw err;
+                unread = err;
+              }
               const mayBeReused = opts.reusedForMs !== undefined && now() - started >= REUSED_CODE_ACCEPT_AFTER_MS;
               const picked =
                 pickMailedCode(opts, mails, opts.requestedAt, slackMs) ?? (mayBeReused ? pickMailedCode(opts, mails, opts.requestedAt, opts.reusedForMs) : null);
@@ -204,6 +255,7 @@ export async function waitForMailedCode(opts: MailedCodeWait, { inboxes, now, sl
               }
               if (lastLook) return;
               if (now() - started >= timeoutMs) {
+                if (unread) throw unread;
                 throw withoutCode(opts, mails.filter((m) => m.receivedAt.getTime() >= opts.requestedAt.getTime() - slackMs), waited);
               }
               await sleep(pollMs, wake);
@@ -229,5 +281,5 @@ export async function waitForMailedCode(opts: MailedCodeWait, { inboxes, now, sl
   const noCode = errors.filter((e) => e instanceof NoMailedCodeError);
   const reason: NoMailedCodeReason =
     noCode.length === 0 ? "inboxes_unreadable" : noCode.some((e) => e.reason === "unreadable_code_mail") ? "unreadable_code_mail" : "no_code_mail";
-  throw new NoMailedCodeError(reason, errors.map((e) => (e instanceof Error ? e.message : String(e))).join("; "), { cause: errors[0] });
+  throw new NoMailedCodeError(reason, messagesOf(errors), { cause: causeOf(errors) });
 }

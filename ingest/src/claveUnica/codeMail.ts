@@ -5,7 +5,7 @@
  * run asked for its code is this run's, and the newest such mail wins (a retry mails a new code).
  * The mailbox polling is the generic `../email/codeMail.ts`.
  */
-import { waitForMailedCode } from "../email/codeMail.js";
+import { waitForMailedCode, type MailedCodeDeps } from "../email/codeMail.js";
 
 export const CLAVE_UNICA_CODE_SENDER = "no-reply@digital.gob.cl";
 export const CLAVE_UNICA_CODE_SUBJECT = /c[oó]digo de validaci[oó]n/i;
@@ -29,6 +29,6 @@ const SPEC = { sender: CLAVE_UNICA_CODE_SENDER, subject: CLAVE_UNICA_CODE_SUBJEC
  * Poll the mailbox until the code for a request made at `requestedAt` arrives. Throws after
  * `timeoutMs` (the code itself expires in 5 minutes, so waiting longer is pointless).
  */
-export async function waitForClaveUnicaCode(opts: { requestedAt: Date; timeoutMs?: number; pollMs?: number }): Promise<string> {
-  return waitForMailedCode({ ...SPEC, label: "ClaveÚnica", reusedForMs: CODE_VALIDITY_MS, ...opts });
+export async function waitForClaveUnicaCode(opts: { requestedAt: Date; timeoutMs?: number; pollMs?: number }, deps?: MailedCodeDeps): Promise<string> {
+  return waitForMailedCode({ ...SPEC, label: "ClaveÚnica", reusedForMs: CODE_VALIDITY_MS, ...opts }, deps);
 }

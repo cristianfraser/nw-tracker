@@ -1,74 +1,38 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { ImapFlow } from "imapflow";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { MailedCodeDeps } from "../email/codeMail.js";
+import { fakeCodeMail, type FakeMail } from "../email/fakeCodeMail.testHelper.js";
 import { saveSetupConfig } from "../setup/setupConfig.js";
 import { assertFintualCodeReadable, extractFintualCode, waitForFintualCode } from "./codeMail.js";
 
 const REQUESTED = new Date("2030-01-10T12:00:00Z");
 const SENDER = "hola@fintual.com";
-type Mail = { from?: string; subject: string; text: string; /** Seconds from the request. */ at: number };
+type Mail = Omit<FakeMail, "from"> & { from?: string };
 const codeMail = (code: string, at: number): Mail => ({
-  subject: `${code} Es tu código de seguridad para iniciar sesión`,
-  text: `${code} es tu código de verificación. Ingresa este código en la App.`,
+  subject: "Código para entrar",
+  text: `Este es tu código para entrar a tu cuenta en Fintual Código para entrar Este es tu código para entrar a tu cuenta ${code} No compartas este código.`,
   at,
 });
+const fakeMail = (inboxes: (Mail[] | Error)[]) =>
+  fakeCodeMail(REQUESTED, inboxes.map((mails) => (mails instanceof Error ? mails : mails.map((m) => ({ from: SENDER, ...m })))));
 
-/** Inboxes of synthetic mails over a clock only `sleep` moves: a mail is there once its time has come. */
-function fakeMail(inboxes: (Mail[] | Error)[]) {
-  let clock = REQUESTED.getTime();
-  const locks: unknown[] = [];
-  const used: string[] = [];
-  let bodies = 0;
-  const deps: MailedCodeDeps = {
-    now: () => clock,
-    sleep: async (ms, wake) => {
-      if (!wake.aborted) clock += ms;
-    },
-    inboxes: inboxes.map((mails, i) => ({
-      address: `inbox${i}@example.com`,
-      connect: async () => {
-        if (mails instanceof Error) throw mails;
-        const there = () => mails.filter((m) => REQUESTED.getTime() + m.at * 1000 <= clock);
-        const client = {
-          getMailboxLock: async (_box: string, opts: unknown) => (locks.push(opts), { release: () => undefined }),
-          noop: async () => undefined,
-          search: async (q: { from: string }) => there().flatMap((m, n) => ((m.from ?? SENDER).includes(q.from) ? [n + 1] : [])),
-          fetch: async function* (seqs: number[]) {
-            for (const seq of seqs) {
-              const m = there()[seq - 1]!;
-              yield { seq, envelope: { subject: m.subject }, internalDate: new Date(REQUESTED.getTime() + m.at * 1000), bodyStructure: { type: "text/plain" } };
-            }
-          },
-          fetchOne: async (seq: string) => {
-            bodies += 1;
-            return { bodyParts: new Map([["text", Buffer.from(there()[Number(seq) - 1]!.text)]]) };
-          },
-          logout: async () => undefined,
-        };
-        // Any other command (a flag, a move, a delete) is not there to call: it would throw.
-        return new Proxy(client, { get: (t, k) => (used.push(String(k)), Reflect.get(t, k)) }) as unknown as ImapFlow;
-      },
-    })),
-  };
-  return { deps, locks, used, waited: () => (clock - REQUESTED.getTime()) / 1000, bodies: () => bodies };
-}
-
-const wait = (mail: ReturnType<typeof fakeMail>, signal = new AbortController().signal) => waitForFintualCode(REQUESTED, signal, mail.deps);
+const wait = (mail: ReturnType<typeof fakeCodeMail>, signal = new AbortController().signal) => waitForFintualCode(REQUESTED, signal, mail.deps);
 
 describe("the Fintual code mail", () => {
-  it("reads the digits before «es tu código», in the title or the text, and nothing else", () => {
-    expect(extractFintualCode("", "123456 Es tu código de seguridad para iniciar sesión")).toBe("123456");
-    expect(extractFintualCode("Hola\n 654321\n es tu código de verificación.", "Tu código")).toBe("654321");
-    expect(extractFintualCode("Tu orden 111222 está lista. Ingresa este código 7654321", "Código")).toBeNull();
+  it("reads the digits right after Fintual's own phrase, and nothing else", () => {
+    expect(extractFintualCode(codeMail("123456", 0).text)).toBe("123456");
+    expect(extractFintualCode("Este es tu código\n para entrar a tu cuenta\n\n 654321\n")).toBe("654321");
+    expect(extractFintualCode("Este es tu código para entrar a tu cuenta 7654321")).toBeNull();
+    // Racional's code mail.
+    expect(extractFintualCode("123456 es tu código de verificación. Ingresa este código en la App.")).toBeNull();
+    expect(extractFintualCode("Tu orden 111222 está lista")).toBeNull();
   });
 
   it("takes a fresh code at once, opening the mailbox read-only and changing nothing in it", async () => {
     const mail = fakeMail([[codeMail("123456", 1)]]);
     expect(await wait(mail)).toBe("123456");
-    expect(mail.locks).toEqual([{ readOnly: true }]);
+    expect(mail.locks).toEqual([["INBOX", { readOnly: true }]]);
     expect(mail.used.filter((k) => /flag|delete|move|copy|append/i.test(k))).toEqual([]);
   });
 
@@ -101,10 +65,20 @@ describe("the Fintual code mail", () => {
     expect(String(err)).not.toMatch(/987654|Usa/);
   });
 
-  it("counts Fintual's other mails without reading them, and ignores other senders", async () => {
-    const mail = fakeMail([[{ subject: "Recibimos tu depósito", text: "x", at: 5 }, { ...codeMail("444444", 6), from: "someone@example.com" }]]);
+  it("counts Fintual's other mails without reading them", async () => {
+    const mail = fakeMail([[{ subject: "Recibimos tu depósito", text: "x", at: 5 }]]);
     await expect(wait(mail)).rejects.toThrow(/1 other mail\(s\) from it did, none titled as a code mail/);
     expect(mail.bodies()).toBe(0);
+  });
+
+  it("takes no code from an address that is not on Fintual's domain, whatever its name says, nor lets such mails hide the real one", async () => {
+    const foreign = (from: string, at: number): Mail => ({ ...codeMail("444444", at), from, header: `"Fintual hola@fintual.com" <${from}>` });
+    const mail = fakeMail([["x@example.com", "hola@fintual.com.example.com", "hola@notfintual.com", "fintual.com@example.com"].map((from) => foreign(from, 5))]);
+    await expect(wait(mail)).rejects.toThrow(/no code mail from fintual arrived within 120 s of the request\./);
+    expect(mail.bodies()).toBe(0);
+    const hidden = fakeMail([[codeMail("222222", 1), ...Array.from({ length: 6 }, () => foreign("x@example.com", 1))]]);
+    expect(await wait(hidden)).toBe("222222");
+    expect(await wait(fakeMail([[{ ...codeMail("333333", 1), from: "avisos@Acciones.Fintual.com" }]]))).toBe("333333");
   });
 
   it("says when no inbox could be read, a lost connection as a passing cause", async () => {
@@ -129,11 +103,18 @@ describe("assertFintualCodeReadable", () => {
     vi.stubEnv("CFRASER_CSV_DIR", dir);
   });
 
-  it("names the mail switched off, or no inbox set up, and passes with both there", () => {
-    expect(assertFintualCodeReadable).toThrow(/because no mail inbox is set up\. Set up the mail first.*No password was sent/);
+  it("names the mail switched off, no inbox set up, or none that opens, and passes with one that does", async () => {
+    const opens = fakeMail([[]]).deps;
+    await expect(assertFintualCodeReadable(opens)).rejects.toThrow(/because no mail inbox is set up\. Set up the mail first.*No password was sent/);
     fs.writeFileSync(path.join(dir, "email-fetch.json"), JSON.stringify({ inboxes: [{ address: "me@example.com" }] }));
-    expect(assertFintualCodeReadable).not.toThrow();
+    await assertFintualCodeReadable(opens);
+    await expect(assertFintualCodeReadable(fakeMail([new Error("Invalid credentials")]).deps)).rejects.toMatchObject({
+      reason: "inbox_not_open",
+      failureClass: { class: "needs_owner" },
+      message: expect.stringMatching(/no inbox opens to read it: Invalid credentials.*No password was sent/) as string,
+    });
+    await expect(assertFintualCodeReadable(fakeMail([Object.assign(new Error("reset"), { code: "ECONNRESET" })]).deps)).rejects.toMatchObject({ failureClass: { class: "transient" } });
     saveSetupConfig({ version: 1, sources: { mail: { enabled: false }, fintual: { enabled: true } } });
-    expect(assertFintualCodeReadable).toThrow(/because mail is switched off/);
+    await expect(assertFintualCodeReadable(opens)).rejects.toThrow(/because mail is switched off/);
   });
 });

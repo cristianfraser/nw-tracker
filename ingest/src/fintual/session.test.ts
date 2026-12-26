@@ -29,7 +29,7 @@ function fakeSite(states: FintualPageState[], signedInFrom: number) {
       return reads >= signedInFrom;
     },
     attended: false,
-    assertCodeReadable: () => undefined,
+    assertCodeReadable: async () => undefined,
     code: async () => "123456",
     sleep: async (ms) => void (clock += ms),
     now: () => new Date(clock),
@@ -78,7 +78,7 @@ describe("signInToFintual", () => {
 
   it("sends no password where the code could not be read", async () => {
     const { deps, events } = fakeSite(["form"], 99);
-    deps.assertCodeReadable = () => {
+    deps.assertCodeReadable = async () => {
       throw new Error("no mail here");
     };
     await expect(signInToFintual(CREDS, deps)).rejects.toThrow("no mail here");
@@ -115,7 +115,7 @@ function livePage(view: FintualPageState, signedIn = false) {
     },
     probe: async (cookie) => cookie === "session-cookie",
     attended: false,
-    assertCodeReadable: () => undefined,
+    assertCodeReadable: async () => undefined,
     code: (_requestedAt, signal) =>
       new Promise((_resolve, reject) => {
         events.push("asked");
@@ -176,6 +176,22 @@ describe("signInToFintual with a person at the window", () => {
     deps.code = async () => "654321";
     await signInToFintual(CREDS, deps);
     expect(events).toEqual(["form", "code 654321"]);
+  });
+
+  it("asks for a code mailed since before the form was sent, however long the send took", async () => {
+    const { deps } = livePage("form");
+    const submit = deps.page.submitCredentials;
+    deps.page.submitCredentials = async (email, password) => {
+      await deps.sleep(5_000);
+      await submit(email, password);
+    };
+    let asked: Date | null = null;
+    deps.code = async (requestedAt) => {
+      asked = requestedAt;
+      return "654321";
+    };
+    await signInToFintual(CREDS, deps);
+    expect(asked).toEqual(new Date(0));
   });
 
   it("names the code when none is read, and ends the wait", async () => {

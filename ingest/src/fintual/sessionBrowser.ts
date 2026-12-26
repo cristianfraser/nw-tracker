@@ -113,9 +113,9 @@ async function probeFintualSession(session: string): Promise<boolean> {
  * of `signInGate.ts` hold.
  */
 export async function fintualSignInAndStore(opts: { email: string; attended: boolean; keychain?: KeychainStore }): Promise<Pick<FintualSignInResult, "passwordSent">> {
-  // Before a try is counted and a browser opened.
-  if (!opts.attended) assertFintualCodeReadable();
   return gatedFintualSignIn(opts, async () => {
+    // Unattended, before a browser opens. With a person there only before the password: a browser still signed in needs no mail.
+    if (!opts.attended) await assertFintualCodeReadable();
     const password = readKeychainSecret(FINTUAL_KEYCHAIN_SERVICE, opts.email);
     const context = await launchBrowser({ profileDir: resolveFintualProfileDir(), headless: false, background: !opts.attended });
     try {
@@ -124,7 +124,7 @@ export async function fintualSignInAndStore(opts: { email: string; attended: boo
         {
           page: browserPage(await firstPage(context)),
           probe: probeFintualSession,
-          assertCodeReadable: assertFintualCodeReadable,
+          assertCodeReadable: opts.attended ? assertFintualCodeReadable : async () => undefined,
           code: waitForFintualCode,
           attended: opts.attended,
           sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
