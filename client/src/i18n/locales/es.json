@@ -2034,6 +2034,8 @@
       "associatedCardsTitle": "Tarjetas asociadas",
       "closeDateEstimatedHint": "Estimada desde el último cierre conocido de la tarjeta: el banco aún no publica este cierre.",
       "closeDateAnnouncedHint": "Anunciada como próximo período de facturación en el estado de cuenta anterior.",
+      "facturadoIncomplete": "incompleto",
+      "facturadoIncompleteHint": "Falta un estado de cuenta que cerró en este período: lo que cobró no se sabe y no está en esta cifra.",
       "provisionalCloseHint": "Cerrada en el banco, estado de cuenta aún sin importar. El facturado es el total que cobró el banco (SALDO INICIAL del feed de la tarjeta) si el feed vio el cierre; si no, la estimación de la app.",
       "provisionalEstimateHint": "La app había estimado {{amount}} para esta facturación.",
       "glance": {

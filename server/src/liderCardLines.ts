@@ -9,13 +9,16 @@ import { listCreditCardMasterAccountIdsForIssuer } from "./creditCardTree.js";
 import { listingLineStoredAmount, type CcListingLine } from "./ccWebPasteParse.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 
-/** The BCI Lider master account. There must be exactly one, otherwise a receipt cannot know which card its line belongs to. */
-export function liderMasterAccountId(): number {
+/**
+ * The BCI Lider master account; null while no statement has created it. Two or more throw: a receipt
+ * could not know which card its line belongs to.
+ */
+export function liderMasterAccountId(): number | null {
   const masters = listCreditCardMasterAccountIdsForIssuer("bci");
-  if (masters.length !== 1) {
-    throw new Error(`Cannot resolve the Lider master account: ${masters.length} card accounts are Lider's (${masters.join(", ") || "none"})`);
+  if (masters.length > 1) {
+    throw new Error(`Cannot resolve the Lider master account: ${masters.length} card accounts are Lider's (${masters.join(", ")})`);
   }
-  return masters[0]!;
+  return masters[0] ?? null;
 }
 
 /**

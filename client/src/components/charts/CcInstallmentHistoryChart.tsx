@@ -189,7 +189,7 @@ export function CcInstallmentHistoryChart({
   }
 
   const tooltipBars = (label: string, row: CcHistorialChartRow): CcHistorialChartRow[] => {
-    if (!dailyBarLookup) return row.facturado_total != null ? [row] : [];
+    if (!dailyBarLookup) return row.facturado_total != null || row.facturado_incomplete ? [row] : [];
     const at = dailyBarLookup.indexByDay.get(label);
     if (at == null) return [];
     return dailyBarLookup.barIndices
@@ -203,6 +203,7 @@ export function CcInstallmentHistoryChart({
       <div>
         {t("accountDetail.creditCard.colTotalFacturado")}:{" "}
         <span className="mono">{bar.facturado_total != null ? formatCardBilling(bar.facturado_total, billingCurrency) : "—"}</span>
+        {bar.facturado_incomplete ? <span className="muted"> {t("accountDetail.creditCard.facturadoIncomplete")}</span> : null}
       </div>
       <div style={{ paddingLeft: "var(--space-6)" }}>
         {bar.other_streams_total != null ? (

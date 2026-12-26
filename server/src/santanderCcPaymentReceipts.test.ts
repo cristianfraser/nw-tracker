@@ -19,10 +19,13 @@ import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 import { IngestRefusal } from "./ingestReceiver.js";
+import { withCardLineSession } from "./cards/lineWriteSession.js";
+import { settleBucketsOfStatementsNotComing } from "./cards/bucketsNotComing.js";
+import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { snapshotTables } from "./test/snapshotTables.js";
 
-// The synthesis tests plant card lines (and the revaluation they trigger) on the synthetic
-// preset's Santander master ·4321 — restore its tables so nothing leaks into later files.
+// The synthesis tests plant card lines (and the revaluation they trigger): restore the tables so
+// nothing leaks into later files.
 const restoreCcTables = snapshotTables([
   "cc_statements",
   "cc_statement_lines",
@@ -174,11 +177,14 @@ const synthesizedFrom = (messageId: string) =>
   (db.prepare(`SELECT movement_id FROM santander_synthetic_cc_payment_transfers WHERE message_id = ?`).get(messageId) as { movement_id: number } | undefined)?.movement_id;
 
 describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
-  // The synthetic preset's Santander master is card ·4321 (a `credit_card_master|santander|4321`
-  // account with its config row); ·9999 resolves to nothing. The payer's cartolas end on 2026-06-30: each
+  // A card of its own, with no statement (the preset's follow today, so they close after these
+  // payments); ·9999 resolves to nothing. The payer's cartolas end on 2026-06-30: each
   // payment is after the last day its bank documents cover.
+  const TEMP_CARD = "7093";
   let payer = 0;
+  let card = 0;
   beforeAll(() => {
+    card = createTempCardMaster({ issuer: "santander", last4: TEMP_CARD, key: "vitest-receipt-card" });
     const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__cuenta_corriente'`).get() as { id: number };
     payer = Number(
       db.prepare(`INSERT INTO accounts (asset_group_id, name, import_key) VALUES (?, 'Vitest receipt payer', 'vitest:receipt-payer')`).run(group.id).lastInsertRowid
@@ -189,8 +195,8 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
   });
 
   const masterId = (): number => {
-    const id = resolveMasterAccountIdForImportCardLast4("4321");
-    if (id == null) throw new Error("synthetic preset master ·4321 missing from the test DB");
+    const id = resolveMasterAccountIdForImportCardLast4(TEMP_CARD);
+    if (id == null) throw new Error("the test's card is missing");
     return id;
   };
   const created: number[] = [];
@@ -201,6 +207,7 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
     restoreCcTables();
     db.prepare(`DELETE FROM checking_cartola_imports WHERE account_id = ?`).run(payer);
     db.prepare(`DELETE FROM accounts WHERE id = ?`).run(payer);
+    deleteTempCardMaster(card);
   });
 
   /** The master's lines for one merchant at one amount — the preset ships its own PAGO rows. */
@@ -222,7 +229,7 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
   it("writes the transfer, its provenance row and the card's PAGO line when no debit exists; the bank's later listings dedupe", () => {
     const master = masterId();
     const checkingId = payer;
-    const receipt = CLP({ card_last4: "4321", paid_from_account_id: payer });
+    const receipt = CLP({ card_last4: TEMP_CARD, paid_from_account_id: payer });
     const result = applyPaymentReceipt(receipt, "<vitest-synth-clp@test>");
     expect(result.status).toBe("synthesized");
     const id = result.movement_id!;
@@ -268,7 +275,7 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
 
   it("writes the dollar abono as the cross-currency transfer plus the ABONO DE DIVISAS line", () => {
     const master = masterId();
-    const result = applyPaymentReceipt(USD({ card_last4: "4321", paid_from_account_id: payer }), "<vitest-synth-usd@test>");
+    const result = applyPaymentReceipt(USD({ card_last4: TEMP_CARD, paid_from_account_id: payer }), "<vitest-synth-usd@test>");
     expect(result.status).toBe("synthesized");
     created.push(result.movement_id!);
     const mv = db
@@ -283,7 +290,7 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
   it("synthesizes on the last business day too; the next month's bank row confirms it with its posting day", () => {
     // Friday 2026-07-31: the bank may post the debit on Monday 08-03 — the payment still
     // happened on the 31st, and the cartola checks read the posting day the bank row brings.
-    const receipt = CLP({ card_last4: "4321", paid_on: "2026-07-31", paid_from_account_id: payer });
+    const receipt = CLP({ card_last4: TEMP_CARD, paid_on: "2026-07-31", paid_from_account_id: payer });
     const result = applyPaymentReceipt(receipt, "<vitest-synth-straddle@test>");
     expect(result.status).toBe("synthesized");
     created.push(result.movement_id!);
@@ -298,6 +305,35 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
       (db.prepare(`SELECT occurred_on FROM movements WHERE id = ?`).get(result.movement_id!) as { occurred_on: string })
         .occurred_on
     ).toBe("2026-07-31");
+  });
+
+  it("leaves the card's open cycle alone when the payment's statement is missing and a later one is on file, whichever came first", () => {
+    const master = masterId();
+    const receipt = CLP({ card_last4: TEMP_CARD, paid_on: "2026-08-07", amount_clp: 111333, paid_from_account_id: payer });
+    // The receipt first: planted, until a statement that closed later arrives without the one that lists it.
+    const before = applyPaymentReceipt(receipt, "<vitest-synth-gap-a@test>");
+    created.push(before.movement_id!);
+    expect(cardLines(master, "PAGO", 111333, "clp")).toHaveLength(1);
+    const fields = { account_id: master, card_group: "vitest", source_pdf: "vitest-gap-close.pdf", statement_date: "20/10/2026", period_from: "21/09/2026", period_to: "20/10/2026", layout: "compact", currency: "clp" };
+    const statement = db
+      .prepare(`INSERT INTO cc_statements (${Object.keys(fields).join(", ")}) VALUES (${Object.keys(fields).map((k) => `@${k}`).join(", ")})`)
+      .run(fields).lastInsertRowid;
+    try {
+      withCardLineSession(master, "vitest", () => settleBucketsOfStatementsNotComing(master));
+      expect(cardLines(master, "PAGO", 111333, "clp")).toHaveLength(0);
+      // The statement first: the transfer is written, the card line is not.
+      const after = applyPaymentReceipt({ ...receipt, amount_clp: 111444 }, "<vitest-synth-gap-b@test>");
+      created.push(after.movement_id!);
+      expect(after.status).toBe("synthesized");
+      expect(cardLines(master, "PAGO", 111444, "clp")).toHaveLength(0);
+      // A statement that does not say where it starts proves nothing missing: planted.
+      db.prepare(`UPDATE cc_statements SET period_from = NULL WHERE id = ?`).run(statement);
+      const unknown = applyPaymentReceipt({ ...receipt, amount_clp: 111555 }, "<vitest-synth-gap-c@test>");
+      created.push(unknown.movement_id!);
+      expect(cardLines(master, "PAGO", 111555, "clp")).toHaveLength(1);
+    } finally {
+      db.prepare(`DELETE FROM cc_statements WHERE id = ?`).run(statement);
+    }
   });
 
   it("refuses a card no master resolves instead of guessing", () => {

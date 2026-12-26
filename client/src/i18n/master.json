@@ -6318,6 +6318,14 @@
         "en": "Announced as the next billing period by the previous statement.",
         "es": "Anunciada como próximo período de facturación en el estado de cuenta anterior."
       },
+      "facturadoIncomplete": {
+        "en": "incomplete",
+        "es": "incompleto"
+      },
+      "facturadoIncompleteHint": {
+        "en": "A statement that closed in this period is not on file: what it billed is not known and is not in this figure.",
+        "es": "Falta un estado de cuenta que cerró en este período: lo que cobró no se sabe y no está en esta cifra."
+      },
       "provisionalCloseHint": {
         "en": "Closed at the bank, statement not imported yet. The facturado is the bank's billed total (the card feed's SALDO INICIAL) when the feed saw the close, otherwise the app's estimate.",
         "es": "Cerrada en el banco, estado de cuenta aún sin importar. El facturado es el total que cobró el banco (SALDO INICIAL del feed de la tarjeta) si el feed vio el cierre; si no, la estimación de la app."

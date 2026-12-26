@@ -12,6 +12,7 @@ import type {
   CcGlanceSegmentDto,
   CcGlanceSideDto,
 } from "../../types";
+import { FacturadoIncompleteMark } from "./FacturadoIncompleteMark";
 import { Tooltip } from "../ui/Tooltip";
 import { queryKeys } from "../../queries/keys";
 import styles from "./CreditCardGlance.module.css";
@@ -425,7 +426,11 @@ export function CreditCardGlance({ accountId, glance }: { accountId: number; gla
           </div>
         </div>
         <div className={styles.foot}>
-          {prev == null ? null : prev.paid ? (
+          {prev == null ? null : prev.incomplete && prev.owed.length === 0 ? (
+            <>
+              {formatMonthShortLabel(prev.billing_month)} <FacturadoIncompleteMark />
+            </>
+          ) : prev.paid ? (
             <>
               {formatMonthShortLabel(prev.billing_month)}{" "}
               <span className="mono">{formatMoney({ value: prev.total, currency: billing })}</span>{" "}
@@ -443,6 +448,7 @@ export function CreditCardGlance({ accountId, glance }: { accountId: number; gla
                 <span className="mono">
                   <AmountsJoined amounts={prev.owed} billing={billing} />
                 </span>
+                {prev.incomplete ? <> <FacturadoIncompleteMark /></> : null}
                 {prev.is_provisional_close ? (
                   <Tooltip content={t("accountDetail.creditCard.provisionalCloseHint")}>
                   <span>*</span>

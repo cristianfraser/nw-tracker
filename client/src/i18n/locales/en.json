@@ -2034,6 +2034,8 @@
       "associatedCardsTitle": "Associated cards",
       "closeDateEstimatedHint": "Estimated from the card's latest known close: the bank has not published this close yet.",
       "closeDateAnnouncedHint": "Announced as the next billing period by the previous statement.",
+      "facturadoIncomplete": "incomplete",
+      "facturadoIncompleteHint": "A statement that closed in this period is not on file: what it billed is not known and is not in this figure.",
       "provisionalCloseHint": "Closed at the bank, statement not imported yet. The facturado is the bank's billed total (the card feed's SALDO INICIAL) when the feed saw the close, otherwise the app's estimate.",
       "provisionalEstimateHint": "The app had estimated {{amount}} for this facturación.",
       "glance": {

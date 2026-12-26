@@ -184,7 +184,8 @@ type ChainCardRule = {
   /** The parsed payment method that is the chain's co-branded card — the only leg that becomes a card line. */
   payment_method: string;
   batch_kind: ImportBatchKind;
-  master_account_id: () => number;
+  /** Null while the chain's card has no account (no statement of it imported yet). */
+  master_account_id: () => number | null;
   classify: (accountId: number, lines: readonly CcListingLine[]) => { importable: CcListingLine[] };
   raw_line_prefix: string;
 };
@@ -233,14 +234,17 @@ const CHAIN_MATCH_RULES: Readonly<Record<string, ChainMatchRule>> = {
 /**
  * Where a chain's purchase becomes a card line, as this module decides it: on one card (a card
  * rule's master) or on whichever card bills the chain's merchant name (a match rule); null for a
- * chain whose receipts store items only. The condition triage reads it
+ * chain whose receipts store items only, and while the rule's card has no account. The condition triage reads it
  * (`conditionTriage/families/groceryReceipt.ts`).
  */
 export type ReceiptCardScope = { kind: "card"; account_id: number } | { kind: "merchant"; merchant: RegExp };
 
 export function receiptCardScope(chain: string): ReceiptCardScope | null {
   const card = CHAIN_CARD_RULES[chain];
-  if (card) return { kind: "card", account_id: card.master_account_id() };
+  if (card) {
+    const accountId = card.master_account_id();
+    return accountId == null ? null : { kind: "card", account_id: accountId };
+  }
   const match = CHAIN_MATCH_RULES[chain];
   return match ? { kind: "merchant", merchant: match.merchant } : null;
 }
@@ -509,6 +513,19 @@ export function lastClosedPeriodEndIso(accountId: number): string | null {
 // Apply
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * The outcome of a card purchase no card line names: a dated one of the last `CARD_LINE_WAIT_DAYS`
+ * keeps checking (the feed or the statement may still bring it); an old one (or an undated photo,
+ * whose date is now the photo's) stops.
+ */
+function withoutCardLineYet(
+  dateSource: StoreReceiptApplyDetails["purchase_date_source"],
+  purchaseIso: string
+): { status: "awaiting_card_line" | "no_card_line" } {
+  const waitFrom = addDaysIso(chileCalendarTodayYmd(), -CARD_LINE_WAIT_DAYS);
+  return { status: dateSource !== "photo" && purchaseIso >= waitFrom ? "awaiting_card_line" : "no_card_line" };
+}
+
 export function applyStoreReceipt(payload: StoreReceiptPayload): StoreReceiptApplyDetails {
   const facts = resolveReceiptFacts(incomingReceiptFromPayload(payload));
   const receipt = facts.staged;
@@ -522,6 +539,7 @@ export function applyStoreReceipt(payload: StoreReceiptPayload): StoreReceiptApp
     ({ receiptId, classified } = writeReceipt(receipt, receiptKey, resolution, rule));
   }
 
+  const cardAccountId = rule && resolution.action !== "skip" && paid > 0 ? rule.master_account_id() : null;
   let movement: StoreReceiptApplyDetails["movement"];
   if (resolution.action === "skip") {
     movement = { status: "not_attempted" };
@@ -533,11 +551,7 @@ export function applyStoreReceipt(payload: StoreReceiptPayload): StoreReceiptApp
       movement = { status: "matched", branch: receipt.parsed.sucursal, merchant: line.merchant };
       markReceiptCardLine(receiptId, "matched", line.account_id);
     } else if (line.status === "no_card_line") {
-      // A dated purchase the feed or statement has not listed yet keeps checking; an old one
-      // (or an undated photo, whose date is now the photo's) stops.
-      const waitFrom = addDaysIso(chileCalendarTodayYmd(), -CARD_LINE_WAIT_DAYS);
-      movement =
-        facts.date_source !== "photo" && purchaseIso >= waitFrom ? { status: "awaiting_card_line" } : { status: "no_card_line" };
+      movement = withoutCardLineYet(facts.date_source, purchaseIso);
     } else if (line.status === "ambiguous_card_line") {
       movement = { status: "ambiguous_card_line", candidates: line.candidates };
     } else {
@@ -545,8 +559,11 @@ export function applyStoreReceipt(payload: StoreReceiptPayload): StoreReceiptApp
     }
   } else if (paid <= 0) {
     movement = { status: "not_card_paid" };
+  } else if (cardAccountId == null) {
+    // The card's first statement creates its account; the receipt and its items are kept meanwhile.
+    movement = withoutCardLineYet(facts.date_source, purchaseIso);
   } else {
-    const accountId = rule.master_account_id();
+    const accountId = cardAccountId;
     const closedThrough = lastClosedPeriodEndIso(accountId);
     const branch = receipt.parsed.sucursal;
     const stored = receiptId < 0 ? null : receiptCardLineStatus(receiptId);

@@ -343,11 +343,15 @@ paths:
 
 - **The links between plastics are read only from the statements sent**, so a canonical `card.statement` send carries
   the whole corpus: from a part of it, a replacement plastic becomes a second card.
-- **No account is made for a plastic with no statement in its issuer's primary currency.**
+- **With the linking statement missing, only a purchase in cuotas that goes on from one plastic to the next proves they
+  are one card.** Without one they stay two accounts, never joined by a guess. Until the older one is known to owe
+  nothing (`cardIdleSettled`: a card that only stopped billing is not), or once a late statement proves them one, the
+  pair is a `card-account-split` notice; nothing merges the accounts.
+- **No account is made for a plastic with no statement in its issuer's primary currency**, one that was refused included.
 - **A later plastic is not the account's `card_last4`** (that stays the first one's): resolve a statement's last4 with
   `resolveMasterAccountIdForImportCardLast4`.
-- **Grocery receipts need exactly one BCI card account** (`liderMasterAccountId`), so a Lider plastic that did not link
-  to its line breaks them.
+- **Grocery receipts allow one BCI card account at most** (`liderMasterAccountId`), so a Lider plastic that did not link
+  to its line breaks them. With none yet, the receipt is stored: a recent one waits for its card line, an old one stops.
 
 ## Open-month CC bucket — cut and pending renderings
 

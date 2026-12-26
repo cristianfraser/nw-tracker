@@ -1,5 +1,6 @@
 import { memo, useEffect, useId, useRef, useState, type HTMLAttributes, type RefObject } from "react";
 import { RowCopyLine } from "../ui/RowCopyLine";
+import { FacturadoIncompleteMark } from "../credit-card/FacturadoIncompleteMark";
 import { Tooltip } from "../ui/Tooltip";
 import type { TFunction } from "i18next";
 import { Link } from "react-router-dom";
@@ -135,6 +136,13 @@ function AmountCell({ item, unit }: { item: UpcomingPaymentItemDto; unit: string
     );
   }
   const shown = formatCurrency(item.amount_in_unit, unit);
+  if (card?.incomplete) {
+    return (
+      <>
+        <span className="mono">{shown}</span> <FacturadoIncompleteMark />
+      </>
+    );
+  }
   if (card && card.amount.value !== card.billed.value) {
     const billed = formatMoney(card.billed);
     return (

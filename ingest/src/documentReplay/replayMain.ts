@@ -6,6 +6,7 @@
  *     --drop-before=<YYYY-MM>       leave out the documents before a month
  *     --gaps=<seed>                 lose random months, per kind of document, …
  *     --gaps-older-than=<years>     … among those older than this (default 3)
+ *     --late                        with --gaps: what was lost arrives afterwards, so the end must be the full import's
  *     --shuffle=<seed>              the documents in random arrivals, a full poll after each …
  *     --batches=<n>                 … this many (default 3)
  *     --twice                       then everything again on the same database, which must not change
@@ -206,7 +207,11 @@ async function replay(work: string): Promise<number> {
   const dropBefore = arg("drop-before");
   if (dropBefore !== undefined && !/^\d{4}-\d{2}$/.test(dropBefore)) throw new Error("--drop-before is a month, YYYY-MM");
   const documents = selectDocuments(capture.documents, { dropBefore, ...(n.gaps === undefined ? {} : { gaps: { seed: n.gaps, olderThanYears: n.gapsOlderThan } }) }, today);
-  const batches = n.shuffle === undefined ? [documents] : shuffledBatches(documents, n.shuffle, n.batches);
+  if (flag("late") && (n.gaps === undefined || n.shuffle !== undefined)) throw new Error("--late goes with --gaps, and without --shuffle");
+  const onTime = new Set(documents);
+  const late = flag("late") ? selectDocuments(capture.documents, { dropBefore }, today).filter((d) => !onTime.has(d)) : [];
+  const batches = late.length > 0 ? [[...documents], late] : n.shuffle === undefined ? [documents] : shuffledBatches(documents, n.shuffle, n.batches);
+  documents.push(...late);
   console.log(`${documents.length} of ${capture.documents.length} document(s), in ${batches.length} arrival(s)`);
   for (const name of capture.leftOut) console.log(`left out of the capture, no rule names it: ${name}`);
 
