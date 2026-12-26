@@ -340,7 +340,7 @@ describe("bank login latches", () => {
     /** A run of the queue that reports `latched`, its notification (if it wrote one) dated `writtenAt`. */
     const report = (latched: Parameters<typeof lider>[0], writtenAt?: string) => {
       const run = requested("hourly");
-      const { job } = enqueueJob({ kind: "ingest.hourly", reason: "test", enqueued_by: "vitest", dedupe_key: `vitest-latch-${run}` }, new Date());
+      const { job } = enqueueJob({ kind: "ingest.hourly", payload: {}, reason: "test", enqueued_by: "vitest", dedupe_key: `vitest-latch-${run}` }, new Date());
       db.prepare(`UPDATE ingest_runs SET job_id = ? WHERE id = ?`).run(job.id, run);
       completeIngestRun(run, completion([], { lider_state: lider(latched) }));
       if (writtenAt) db.prepare(`UPDATE app_messages SET created_at = ? WHERE job_id = ? AND condition_key = ?`).run(writtenAt, job.id, key);
