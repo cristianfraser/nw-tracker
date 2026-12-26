@@ -11,6 +11,7 @@ import { ClassifiedStepError } from "../stepFailure.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { bodyText } from "./stepSupport.js";
 import { clearLoginLatch, recordCredentialsRejected, recordLoginChallenge } from "./loginLatch.js";
+import { redactUrl, redactUrlsIn, urlForLog } from "../redactUrl.js";
 
 /** How long the first click on the login button may wait before overlays are swept again. */
 const OPEN_PANEL_FIRST_TRY_MS = 10_000;
@@ -237,12 +238,12 @@ async function waitForLandingPage(
     // calls the app made meanwhile (endpoint and status only) say which one turned the session away.
     const calls = recorder.calls
       .slice(callsBefore)
-      .map((call) => `${call.receivedAt} ${call.status} ${call.endpoint}`);
+      .map((call) => `${call.receivedAt} ${call.status} ${urlForLog(call.url)}`);
     const { base } = await saveLoginDiagnostics(page, frame, "the private app sent the session back to its login page", [
       "--- API calls since the redirect ---",
       ...(calls.length > 0 ? calls : ["(none)"]),
     ]);
-    throw new LoginBouncedError(route, `Landed on ${page.url()} after submitting — expected a /private/ route. Evidence in ${base}.{png,txt}`);
+    throw new LoginBouncedError(route, `Landed on ${redactUrl(page.url())} after submitting — expected a /private/ route. Evidence in ${base}.{png,txt}`);
   }
   log(`(landing page made no ${ENDPOINT.productSummary} call within ${LANDING_WAIT_MS / 1000}s — continuing, the session is on a private route)`);
 }
@@ -342,8 +343,8 @@ async function saveLoginDiagnostics(
   fs.writeFileSync(
     `${base}.txt`,
     [
-      `reason: ${reason}`,
-      `url: ${page.url()}`,
+      `reason: ${redactUrlsIn(reason)}`,
+      `url: ${redactUrl(page.url())}`,
       `title: ${title}`,
       ...(extra.length > 0 ? ["", ...extra] : []),
       "",
@@ -406,7 +407,7 @@ async function confirmedByPerson(page: Page, frame: FrameLocator, scope: Page | 
   recordLoginChallenge(words, { announce: !confirmation.attended });
   const fail = async (reason: string, message: string): Promise<never> => {
     const { base } = await saveLoginDiagnostics(page, frame, `${reason}: ${words}`, ["--- visible controls ---", ...(await pageControls(page))]);
-    throw new LoginChallengeError(`${message} (on ${page.url()}) — evidence in ${base}.{png,txt}`);
+    throw new LoginChallengeError(`${message} (on ${redactUrl(page.url())}) — evidence in ${base}.{png,txt}`);
   };
   if (!confirmation.attended) {
     await fail(
@@ -488,7 +489,7 @@ async function loginOnIdentityPage(
       "--- visible controls ---",
       ...(await pageControls(page)),
     ]);
-    const full = `${message} (on ${page.url()}). It shows: «${excerpt(frameText)}» — evidence in ${base}.{png,txt}`;
+    const full = `${message} (on ${redactUrl(page.url())}). It shows: «${excerpt(frameText)}» — evidence in ${base}.{png,txt}`;
     throw failureClass ? new ClassifiedStepError(failureClass, full) : new Error(full);
   };
 
@@ -564,7 +565,7 @@ async function loginOnIdentityPage(
         ]);
         throw new LoginBouncedError(
           "two_step",
-          `Landed on ${page.url()} ${IDENTITY_BOUNCE_SETTLE_MS / 1000}s after «Ingresar» on the two-step login page — expected a /private/ route. Evidence in ${base}.{png,txt}`,
+          `Landed on ${redactUrl(page.url())} ${IDENTITY_BOUNCE_SETTLE_MS / 1000}s after «Ingresar» on the two-step login page — expected a /private/ route. Evidence in ${base}.{png,txt}`,
         );
       }
     } else {
@@ -598,7 +599,7 @@ async function waitForLoginRedirect(page: Page, frame: FrameLocator, confirmatio
       const { base, frameText } = await saveLoginDiagnostics(page, frame, "no redirect after the login form was submitted");
       throw new Error(
         `No redirect to the private app ${LOGIN_REDIRECT_TIMEOUT_MS / 1000}s after submitting the login form ` +
-          `(still on ${page.url()}). The login frame shows: «${excerpt(frameText)}» — evidence in ${base}.{png,txt}`,
+          `(still on ${redactUrl(page.url())}). The login frame shows: «${excerpt(frameText)}» — evidence in ${base}.{png,txt}`,
       );
     }
     await page.waitForTimeout(LOGIN_REDIRECT_POLL_MS);
@@ -724,7 +725,7 @@ async function loginDirect(
     }
     await page.waitForTimeout(LOGIN_FORM_POLL_MS);
   }
-  log(`two-step login page showed no login fields within ${DIRECT_LOGIN_TIMEOUT_MS / 1000}s (on ${page.url()})`);
+  log(`two-step login page showed no login fields within ${DIRECT_LOGIN_TIMEOUT_MS / 1000}s (on ${redactUrl(page.url())})`);
   return false;
 }
 
@@ -764,7 +765,7 @@ async function loginViaHomepage(
       `login form never appeared after opening the panel twice — ${frameState}`,
     );
     throw new Error(
-      `Login form never appeared after opening the panel, on two homepage loads (${frameState}; still on ${page.url()}). ` +
+      `Login form never appeared after opening the panel, on two homepage loads (${frameState}; still on ${redactUrl(page.url())}). ` +
         `The login frame shows: «${excerpt(frameText)}» — evidence in ${base}.{png,txt}`,
     );
   }
@@ -806,7 +807,7 @@ async function openLoginPanel(page: Page, frame: FrameLocator): Promise<void> {
     const { base } = await saveLoginDiagnostics(page, frame, `login button never became visible: ${firstLine(err)}`);
     throw new HomepageLoginUnavailableError(
       `The homepage's login button was not visible ${OPEN_PANEL_VISIBLE_TIMEOUT_MS / 1000}s after it loaded ` +
-        `(still on ${page.url()}) — evidence in ${base}.{png,txt}`,
+        `(still on ${redactUrl(page.url())}) — evidence in ${base}.{png,txt}`,
     );
   }
   await dismissOverlays(page);

@@ -6,6 +6,7 @@ import zlib from "node:zlib";
 import type { Recorder } from "../capture.js";
 import { maskTokens } from "../trace.js";
 import { log } from "../log.js";
+import { redactUrl, redactUrlsIn } from "../redactUrl.js";
 
 /** Playwright's wording when the page, context or browser process is gone (crash included). */
 export const BROWSER_GONE_PATTERN = /Target page, context or browser has been closed|Target crashed|Browser closed|browser has been closed/i;
@@ -52,7 +53,7 @@ export async function saveStepDiagnostics(page: Page, stepName: string, reason: 
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const base = path.join(ensureDir(path.join(resolveCfraserDir(), "scraper-diagnostics")), `santander-${stepName}-${stamp}`);
     const pageText = await bodyText(page, "page");
-    fs.writeFileSync(`${base}.txt`, [`reason: ${reason}`, `url: ${page.url()}`, "", "--- page text ---", pageText, ""].join("\n"));
+    fs.writeFileSync(`${base}.txt`, [`reason: ${redactUrlsIn(reason)}`, `url: ${redactUrl(page.url())}`, "", "--- page text ---", pageText, ""].join("\n"));
     await page.screenshot({ path: `${base}.png`, fullPage: true, timeout: 10_000 });
     // Every call of the run so far (request and response, redacted as recorded): names the failing
     // call, which may be one the page made itself.

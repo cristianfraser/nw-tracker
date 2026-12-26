@@ -5,6 +5,7 @@ import type { Page, Response } from "playwright-core";
 import { ensureDir, resolveCaptureDir } from "./paths.js";
 import type { BankName } from "./config.js";
 import { log } from "./log.js";
+import { urlForLog, urlLabel } from "./redactUrl.js";
 import { attachPageLog, isThirdPartyNoise } from "./pageLog.js";
 import type { PageRead } from "./pageReads.js";
 import { openRunTrace, StepContext, type TraceWriter } from "./trace.js";
@@ -147,6 +148,7 @@ export class Recorder {
       if (kind !== "xhr" && kind !== "fetch") return;
       if (isThirdPartyNoise(url)) return;
     }
+    // Matched on by the readers, so kept as the address prints it; names and log lines use `urlLabel`.
     const endpoint = url.split("?")[0]?.split("/").pop() ?? "unknown";
     const receivedAt = new Date().toISOString();
     let responseBody: unknown = null;
@@ -170,11 +172,12 @@ export class Recorder {
       ...(this.context.describe() ? { context: this.context.describe() } : {}),
     });
     this.calls.push(call);
-    this.trace?.writeCall(call, safeFileLabel(endpoint), call.step ?? null, call.context ?? "");
-    log(`api ${response.status()} ${safeFileLabel(endpoint)}`);
+    const label = safeFileLabel(urlLabel(url));
+    this.trace?.writeCall(call, label, call.step ?? null, call.context ?? "");
+    log(`api ${response.status()} ${urlForLog(url)}`);
     if (!this.dir) return;
     this.seq += 1;
-    const file = path.join(this.dir, `${String(this.seq).padStart(3, "0")}-${safeFileLabel(endpoint)}.json`);
+    const file = path.join(this.dir, `${String(this.seq).padStart(3, "0")}-${label}.json`);
     fs.writeFileSync(file, JSON.stringify(call, null, 2));
   }
 
@@ -198,12 +201,8 @@ export class Recorder {
 }
 
 /**
- * Turn a URL path segment into something safe to use as a filename.
- *
- * With no host filter the recorder sees every XHR, and some carry a long encoded blob as their last
- * path segment — long enough to blow past the filesystem's 255-byte name limit (`ENAMETOOLONG`,
- * hit on the first Lider run). Truncating alone would collide, so the tail is a hash of the
- * original. `call.endpoint` keeps the raw value; only the filename is rewritten.
+ * A request's label made safe as a file name: cut to a length the filesystem takes, the tail a hash
+ * of the whole so that two long ones do not collide. Give it `urlLabel`'s answer, never a raw segment.
  */
 export function safeFileLabel(endpoint: string): string {
   const cleaned = endpoint.replace(/[^A-Za-z0-9._-]/g, "_") || "unknown";

@@ -65,6 +65,18 @@ describe("runStepRecord", () => {
   });
 });
 
+describe("what a step says on its way to the server", () => {
+  it("holds no address with the person's data, in any of its texts", () => {
+    const text = "Timeout at https://bank.example.test/v2/11111111-1/files?rut=11111111-1#t";
+    const said = { problems: [text], notices: [text], keyed_notices: { families: ["lider-card-listing" as const], notices: [{ key: "k", text }] } };
+    const failed = runStepRecord("fetch", false, 1, said);
+    const passed = runStepRecord("fetch", true, 1, { ...said, nothing_to_do: text });
+    const redacted = "Timeout at https://bank.example.test/v2/«id»/files";
+    expect(failed).toMatchObject({ problems: [redacted], notices: [redacted], keyed_notices: { notices: [{ key: "k", text: redacted }] } });
+    expect(passed).toMatchObject({ nothing: redacted, notices: [redacted] });
+  });
+});
+
 describe("processStepRunner", () => {
   let dir: string;
   let logFd: number;
@@ -83,6 +95,17 @@ describe("processStepRunner", () => {
     expect(r).toMatchObject({ ok: true, code: 0, timedOut: false });
     expect(fs.readFileSync(path.join(dir, "out.txt"), "utf8")).toBe("a,b c,");
     expect(x.steps[0]).toEqual({ label: "echo", ok: true, seconds: expect.any(Number) });
+  });
+
+  it.each([false, true])("redacts the addresses a step prints by itself, also one cut between two writes (concurrent: %s)", async (concurrent) => {
+    const file = path.join(dir, "print.sh");
+    fs.writeFileSync(file, "printf 'á at https://bank.example.test/v2/1111'; sleep 0.2; printf '1111-1/files\\nno newline'\nprintf 'Error: https://bank.example.test/11111111-1' >&2\n");
+    const x = processStepRunner({ cwd: dir, logFd, concurrent, scripts: { print: `sh ${file}` } });
+    await x.step("print", { script: "print", args: [], timeoutMs: 10_000 });
+    const text = fs.readFileSync(path.join(dir, "run.log"), "utf8");
+    expect(text).toContain("á at https://bank.example.test/v2/«id»/files\n");
+    expect(text).toContain("no newline");
+    expect(text).not.toContain("1111");
   });
 
   it("kills the whole process group at the time limit, grandchildren included", async () => {

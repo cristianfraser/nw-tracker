@@ -62,6 +62,7 @@ import { parseContributionsCertificate, movementsByFund, parseMovementsCertifica
 import { tryLogin } from "./login.js";
 import { gotoOnceMore } from "../navigation.js";
 import { noteStepFailure } from "../stepFailure.js";
+import { redactPath, redactUrl } from "../redactUrl.js";
 
 const BANK = "afp-uno" as const;
 
@@ -143,7 +144,7 @@ async function saveDiagnostics(page: Page, label: string, extra: readonly string
   try {
     await page.screenshot({ path: `${base}.png`, fullPage: true });
     const tail = extra.length > 0 ? `\n\n${extra.join("\n")}` : "";
-    fs.writeFileSync(`${base}.txt`, `${page.url()}\n\n${await page.evaluate(() => document.body?.innerText ?? "")}${tail}`);
+    fs.writeFileSync(`${base}.txt`, `${redactUrl(page.url())}\n\n${await page.evaluate(() => document.body?.innerText ?? "")}${tail}`);
     return `see ${path.relative(resolveCfraserDir(), base)}.png`;
   } catch (err) {
     return `no screenshot: ${err instanceof Error ? err.message : String(err)}`;
@@ -165,7 +166,7 @@ async function signInAndReadHome(page: Page, rut: string, clave: string, run: Si
     void (async () => {
       const url = response.url();
       if (url.startsWith(PORTAL_API)) {
-        apiAnswers.push(`${new Date().toISOString()} ${response.status()} ${url.slice(PORTAL_API.length).split("?")[0]}`);
+        apiAnswers.push(`${new Date().toISOString()} ${response.status()} ${redactPath(url.slice(PORTAL_API.length).split("?")[0]!)}`);
       }
       if (!url.startsWith(PORTAL_API) || response.status() !== 200) return;
       if (url.includes("/afiliado-movimientos/movimientos-portal")) {

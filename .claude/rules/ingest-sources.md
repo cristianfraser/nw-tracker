@@ -46,6 +46,9 @@ paths:
   a failure's message names its folder: read it before opening the site again. A trace only observes: nothing in it may
   throw into a fetch or wait without a bound. Its network log never holds a header, a body or a query string, but its
   recorded calls do hold bodies and real bank data, so mute the recorder where a call carries a token.
+- **An address can carry the person's RUT or account**: it reaches a log line, a file name or an error message only
+  through `redactUrl.ts` (Lider's Python: `mask_path`), one rule with one case file.
+  The run log and the run report redact once more (`steps.ts`); text put in a payload does not pass there.
 - **A page read stands beside an API answer, never in its place** (`pageReads.ts`): nothing is sent from it and it satisfies
   no check. A difference is a notice. A reader is written from a saved page.
 - **A page load that times out is loaded once more** (`loadOnceMore`, `navigation.ts`), only when the load submits nothing.

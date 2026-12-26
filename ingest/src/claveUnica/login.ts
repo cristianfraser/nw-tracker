@@ -13,6 +13,7 @@ import path from "node:path";
 import type { Frame, Locator, Page } from "playwright-core";
 import { log } from "../log.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
+import { redactUrl } from "../redactUrl.js";
 
 export type ClaveUnicaCodeProvider = (requestedAt: Date) => Promise<string>;
 
@@ -77,7 +78,7 @@ export async function saveClaveUnicaDiagnostics(page: Page, label: string): Prom
   const base = path.join(ensureDir(path.join(resolveCfraserDir(), "scraper-diagnostics")), `${label}-${new Date().toISOString().replace(/[:.]/g, "-")}`);
   try {
     await page.screenshot({ path: `${base}.png`, fullPage: true });
-    fs.writeFileSync(`${base}.txt`, `${page.url()}\n\n${await pageText(page)}`);
+    fs.writeFileSync(`${base}.txt`, `${redactUrl(page.url())}\n\n${await pageText(page)}`);
     return `see ${path.relative(resolveCfraserDir(), base)}.png`;
   } catch (err) {
     return `no screenshot: ${err instanceof Error ? err.message : String(err)}`;

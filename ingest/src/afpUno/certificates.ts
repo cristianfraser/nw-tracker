@@ -34,9 +34,32 @@ const SPANISH_MONTHS: Readonly<Record<string, number>> = {
   diciembre: 12,
 };
 
-const RUT = /\b\d{1,3}(?:\.\d{3})*-[\dkK]\b/g;
+/** Never the tail of a longer token: «Comision11.111.111-1» would give a RUT nobody printed. */
+const RUT = /(?<![\w.,])\d{1,3}(?:\.\d{3})*-[\dkK]\b/g;
 /** A printed amount: «1.023.383», «18,10», «56.401,25». */
-const NUMBER_TOKEN = /^\d{1,3}(?:\.\d{3})*(?:,\d{2})?$/;
+const AMOUNT = String.raw`\d{1,3}(?:\.\d{3})*(?:,\d{2})?`;
+const NUMBER_TOKEN = new RegExp(`^${AMOUNT}$`);
+/** A word the layout glued to the next column's amount: «La0,17», «Comision7.053». */
+const GLUED_AMOUNT = new RegExp(String.raw`^([^\d]*[A-Za-zÁÉÍÓÚáéíóúñÑ.])(${AMOUNT})$`);
+
+/**
+ * Whether a row's pesos are its cuotas at its valor cuota, within the rounding of the cuotas (two
+ * decimals) and a quarter: a digit too many or too few at the front of a figure is at least a factor
+ * of two away.
+ */
+function pesosFitCuotas(pesos: number, cuotas: number, valor: number): boolean {
+  return Math.abs(pesos - cuotas * valor) <= 0.005 * valor + 0.25 * cuotas * valor;
+}
+
+/** The figure without its first digits, where what is left is a figure too: «157.053» → «57.053», «7.053». */
+function shorterAmounts(raw: string): string[] {
+  const out: string[] = [];
+  for (let i = 1; i < raw.length; i++) {
+    const rest = raw.slice(i);
+    if (NUMBER_TOKEN.test(rest) && !/^0\d/.test(rest) && !/^0\./.test(rest)) out.push(rest);
+  }
+  return out;
+}
 
 export function pdfLayoutText(pdf: Buffer): string {
   const out = spawnSync("pdftotext", ["-layout", "-", "-"], { input: pdf, maxBuffer: 32 * 1024 * 1024 });
@@ -156,13 +179,16 @@ function movementFromBlob(per: string, direction: "Abono" | "Cargo", blob: strin
   // Descoordinado»), and may print the pesos on the line above the code, so the words after the
   // code are the description wherever they fall. A description may hold digits («3º Retiro
   // 10%»), never a token that is only a number; nothing but numbers may precede the code.
-  // A word the layout glued to the next column's amount («De La0,17») splits back in two.
+  // A glued word and amount split back in two, the amount then held to the row's other figures below.
+  const glued: string[] = [];
   const tokens = rest
     .split(/\s+/)
     .filter(Boolean)
     .flatMap((t) => {
-      const glued = /^([^\d]*[A-Za-zÁÉÍÓÚáéíóúñÑ.])(\d{1,3}(?:\.\d{3})*,\d{2})$/.exec(t);
-      return glued ? [glued[1]!, glued[2]!] : [t];
+      const m = GLUED_AMOUNT.exec(t);
+      if (!m) return [t];
+      glued.push(m[2]!);
+      return [m[1]!, m[2]!];
     });
   const codeAt = tokens.findIndex((t) => /^1[12]\d{4}$/.test(t));
   if (codeAt < 0) throw new Error(`Movements certificate: no movement code in row «${blob}»`);
@@ -178,6 +204,20 @@ function movementFromBlob(per: string, direction: "Abono" | "Cargo", blob: strin
   if (integers.length !== 1) throw new Error(`Movements certificate: expected one peso amount in row «${blob}»`);
   const [cuotas, valor] = decimals.map(parseChileanNumber) as [number, number];
   const pesos = clp(integers[0]!);
+  // A description can end in digits of its own («Art.15», alone or with the amount behind it), so a
+  // figure cut off a word counts only when it, and no shorter cut of it, agrees with the others.
+  const fits = (figures: readonly string[]) => {
+    const [p, c, v] = figures.map(parseChileanNumber) as [number, number, number];
+    return pesosFitCuotas(p, c, v);
+  };
+  const figures = [integers[0]!, ...decimals];
+  for (const raw of glued) {
+    const at = figures.indexOf(raw);
+    const cuts = shorterAmounts(raw).map((cut) => figures.map((f, i) => (i === at ? cut : f)));
+    if (!fits(figures) || cuts.some(fits)) {
+      throw new Error(`Movements certificate: «${raw}», printed against a word, cannot be told from the description in row «${blob}»`);
+    }
+  }
   const code = tokens[codeAt]!;
   return {
     period: per,
@@ -209,6 +249,8 @@ export function parseMovementsCertificate(text: string): MovementsCertificate {
       current = { per: period(m[1]!, m[2]!), direction: m[3] as "Abono" | "Cargo", text: m[4]! };
       continue;
     }
+    // A start line it does not read would be lost, or its figures added to the row before.
+    if (/^\s*\d{2}-\d{4}\s*(?:Abono|Cargo)/.test(line)) throw new Error(`Movements certificate: unreadable row «${line.trim()}»`);
     if (!tableStarted || !line.trim() || isPageFurniture(line)) continue;
     if (!current) continue;
     current.text += ` ${line.trim()}`;

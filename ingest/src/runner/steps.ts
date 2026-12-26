@@ -15,6 +15,8 @@ import type { SourceId } from "nw-tracker-contracts";
 import { readStepResult, STEP_RESULT_ENV, type StepResult } from "../stepResult.js";
 import { KILL_GRACE_MS } from "./stepTimeouts.js";
 import { foreignDescendantGroups, readProcessTable } from "../processTree.js";
+import { logStamp } from "../log.js";
+import { redactUrlsIn } from "../redactUrl.js";
 
 /**
  * What a step holds while it runs (its atom's, `atoms.ts`). The lanes (`lanes.ts`) run at most one
@@ -103,6 +105,8 @@ export interface StepRunner {
  * its notices whatever its outcome, each list bounded as the schema bounds it — the notices past the
  * bound folded into one closing line, so a burst stays one message and says how many it left out.
  * An empty list is left out: a run without notices is a report an older server still accepts.
+ * Every text is redacted here (`redactUrl.ts`), the one place a step's words pass on their way to the
+ * server, whose history, conditions and notifications store them.
  */
 export function runStepRecord(
   label: string,
@@ -119,7 +123,7 @@ export function runStepRecord(
   // the runner killed (what the command said before is not why it ended), and left out unclassified.
   const reported = result.failure_class ?? exitClass ?? undefined;
   const failureClass = !ok && timedOutAfterMs == null && reported !== undefined && reported !== "unclassified" ? reported : null;
-  const line = (text: string) => text.slice(0, INGEST_RUN_STEP_LINE_MAX);
+  const line = (text: string) => redactUrlsIn(text).slice(0, INGEST_RUN_STEP_LINE_MAX);
   // The line that says why a killed step ended comes before what the step itself reported.
   const timeoutLine = timedOutAfterMs != null ? [`timed out after ${formatTimeout(timedOutAfterMs)}`] : [];
   const problems = !ok ? [...timeoutLine, ...(result.problems ?? [])].slice(0, INGEST_RUN_STEP_PROBLEMS_MAX).map(line) : [];
@@ -190,12 +194,6 @@ export function stepCommandLine(scripts: Record<string, string>, command: Pick<I
   return [body, ...command.args.map(shellQuote)].join(" ");
 }
 
-/** `[YYYY-MM-DD HH:MM:SS] message` in local time, the run logs' format. */
-export function logStamp(now: Date = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `[${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} ${p(now.getHours())}:${p(now.getMinutes())}:${p(now.getSeconds())}]`;
-}
-
 /**
  * Commands run in the ingest package (`cwd`) with their output appended to `logFd`. Each runs as
  * `/bin/sh -c` of its script's command string, in its own process group, with the package's and
@@ -213,7 +211,8 @@ export function processStepRunner(opts: {
   /**
    * Steps may run at the same time (parallel lanes): each step's output is kept and written to the
    * log as one block when it ends, after the `=== <label>` line written when it starts (so a hung
-   * step shows in the log). Off: output goes to the log as it comes.
+   * step shows in the log). Off: output goes to the log line by line. Either way its addresses are
+   * redacted: an uncaught error's trace and a Python library's own lines pass no `log()`.
    */
   concurrent?: boolean;
 }): StepRunner {
@@ -316,9 +315,23 @@ export function processStepRunner(opts: {
           killForeignGroups("SIGTERM");
           scheduleHardKill("step's leftover processes still alive after SIGTERM");
         });
-        const onData = (buf: Buffer) => (opts.concurrent ? output.push(buf) : fs.writeSync(opts.logFd, buf));
-        child.stdout.on("data", onData);
-        child.stderr.on("data", onData);
+        // One unfinished line per stream: an address cut at a chunk boundary would escape redaction.
+        const logLines = (stream: NodeJS.ReadableStream) => {
+          let pending: Buffer = Buffer.alloc(0);
+          stream.on("data", (buf: Buffer) => {
+            const all = Buffer.concat([pending, buf]);
+            const end = all.lastIndexOf(0x0a) + 1;
+            pending = all.subarray(end);
+            if (end > 0) write(redactUrlsIn(all.subarray(0, end).toString("utf8")));
+          });
+          stream.on("end", () => {
+            if (pending.length > 0) write(`${redactUrlsIn(pending.toString("utf8"))}\n`);
+          });
+        };
+        for (const stream of [child.stdout, child.stderr]) {
+          if (opts.concurrent) stream.on("data", (buf: Buffer) => output.push(buf));
+          else logLines(stream);
+        }
         child.on("error", (err) => {
           clearTimeout(limit);
           clearTimeout(hardKill);
@@ -342,7 +355,7 @@ export function processStepRunner(opts: {
       const outcomeLine = `${logStamp()} ${timedOut ? `*** TIMED OUT: ${label}` : ok ? `--- ok: ${label}` : `*** FAILED (${code}): ${label}`}\n`;
       if (opts.concurrent) {
         // One write: the block of a step never interleaves with another's.
-        const body = Buffer.concat(output).toString("utf8");
+        const body = redactUrlsIn(Buffer.concat(output).toString("utf8"));
         write(`${logStamp()} === ${label} (output)\n${body}${body === "" || body.endsWith("\n") ? "" : "\n"}${outcomeLine}`);
       } else {
         write(outcomeLine);
