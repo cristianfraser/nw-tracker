@@ -213,7 +213,9 @@ describe("tax-certificates", () => {
       { outcome: "its file redirected", year: [["1890"]], file: 302, january: [2026, 2023], fails: false },
       { outcome: "its file refused", year: [["1890"]], file: 500, january: [2026, 2023], fails: true },
     ])("after a first session in December: $outcome", async ({ year, file, january, fails }) => {
-      const site = fakeSite({ 2025: [[]], 2024: [[]], ...(year ? { 2023: year } : {}) }, [file ?? 200]);
+      const answers: Record<number, Year[]> = { 2025: [[]], 2024: [[]] };
+      if (year) answers[2023] = year;
+      const site = fakeSite(answers, [file ?? 200]);
       const run = await fetchTaxCertificates(site.page, site.recorder, opts("2026-12-27")).then(() => null, (err: unknown) => err as Error);
       expect(run !== null).toBe(fails);
       expect(certificateYearsWanted("2027-01-01")).toEqual(january);
