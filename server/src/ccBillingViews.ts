@@ -119,6 +119,7 @@ export type CcFacturacionRow = {
    * with its value in the billing currency and the rate it shows at (docs/any-currency-plan.md C3).
    */
   facturado_other_streams: CcFacturadoOtherStream[];
+  /** Null too while the frame's own statement is known to be missing (its plans bill cuotas that month). */
   facturado_total: number | null;
   cuota_a_pagar: number | null;
   /**
@@ -1592,6 +1593,12 @@ function applyFacturacionStreamRates(accountId: number, rows: CcFacturacionRow[]
       if (currency !== frame) total = roundToCurrency(total + facturacionRowStreamCuotaInFrame(accountId, row, currency, c, frame), frame);
     }
     row.cuota_a_pagar = total > 0 ? total : null;
+  }
+  // Cuotas due in the frame and no statement in it: that statement is not on file, so what the month
+  // billed is unknown, not the other streams' part of it.
+  for (const row of rows) {
+    if (row.facturado != null || row.facturado_total == null || row.cuota_a_pagar == null) continue;
+    if ((facturacionRowPlanCuotasByStream(accountId, row).get(frame) ?? 0) > 0) row.facturado_total = null;
   }
 }
 

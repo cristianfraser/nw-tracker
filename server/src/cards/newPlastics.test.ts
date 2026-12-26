@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { CardCanonicalStatement } from "nw-tracker-contracts";
+import { ccBilledCuotasIdentity } from "../ccBilledCuotasIdentity.js";
+import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
 import { applyCanonicalCardStatements, importCardStatements } from "../ccParsedStatementsApply.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "../ccConsolidatedCards.js";
 import { clearAggregationCache } from "../cacheRegistry.js";
@@ -179,5 +181,22 @@ describe("importCardStatements", () => {
     const details = importAll([...OLD, NEXT, later]);
     expect(details.held).toBeUndefined();
     expect(details.split_cards).toMatchObject([{ older_last4: "7701", newer_last4: "7702", proven: true }]);
+  });
+
+  it("serves a card whose peso statement of a month is not on file: that month's bill is unknown, its cuota keeps its month", () => {
+    const plan = { count: 3, total: 15000 };
+    const pesos = (from: string, close: string, number: number) => statement({ last4: "7701", from, close, before: 0, billed: 5000, cuota: { number, ...plan } });
+    const dollars = statement({ last4: "7701", from: "22/02/2025", close: "22/03/2025", before: 0, billed: 10, usd: true });
+    expect(importAll([pesos("23/01/2025", "22/02/2025", 1), dollars, pesos("22/03/2025", "22/04/2025", 3)]).held).toBeUndefined();
+    const id = resolveMasterAccountIdForImportCardLast4("7701")!;
+    expect(db.prepare(`SELECT statement_period_month AS month FROM cc_installment_payments y JOIN cc_installment_purchases p ON p.id = y.purchase_id WHERE p.account_id = ? ORDER BY cuota_current`).all(id)).toEqual([
+      { month: "2025-02" }, { month: "2025-03" }, { month: "2025-04" },
+    ]);
+    const card = creditCardInstallmentsResponse(id);
+    const march = card.facturaciones!.find((f) => f.billing_month === "2025-03")!;
+    expect(march).toMatchObject({ facturado_total: null, cuota_a_pagar: 5000 });
+    expect(march.streams.map((st) => [st.currency, st.facturado])).toEqual([["clp", null], ["usd", 10]]);
+    expect(card.facturaciones!.find((f) => f.billing_month === "2025-04")!.facturado_total).toBe(5000);
+    expect(ccBilledCuotasIdentity(id).filter((m) => m.unexplained !== 0)).toEqual([]);
   });
 });

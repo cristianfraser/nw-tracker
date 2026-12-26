@@ -168,8 +168,11 @@ function barForMonth(
   hist: HistMonthPoint | undefined
 ): CcFacturadoBarSegments {
   if (fact) {
+    // The frame's statement is not on file though its plans billed cuotas: the month's bill is
+    // unknown, and a bar of the other streams alone would read as all of it.
     if (fact.frame_cuotas != null && fact.frame_facturado == null) {
-      throw new Error(`Historial ${month}: ${fact.frame_cuotas} of cuotas billed with no facturado in the card's billing frame to hold them`);
+      if (fact.facturado_total != null) throw new Error(`Historial ${month}: a total of ${fact.facturado_total} without the frame's statement, which bills ${fact.frame_cuotas} of cuotas`);
+      return NO_BAR;
     }
     return withTotal({
       facturado_cuotas: fact.cuotas,
