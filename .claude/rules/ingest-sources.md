@@ -754,7 +754,8 @@ paths:
 - **The first import is the scheduler's own first full poll**, never a run `npm start` asks for: a database with no
   run finds the last daily slot unanswered. It only waits for the dollar history (`server/src/firstImport.ts`).
 - **Copies that leave the machine follow `setup.json`'s `backups`** (`backupsSkip`): off unless answered yes, and the
-  wizard asks only once a passphrase is stored. A file without the key is judged by whether a passphrase is stored,
+  wizard asks only once a passphrase is stored. Enter is a no there and at «SEC contact e-mail», whatever was
+  answered before (the owner's decision). A file without the key is judged by whether a passphrase is stored,
   or the copies of an older installation would end without a word; no file makes them as always.
 - **Ingest tests get an empty `cfraser/` unless they name one** (`vitest.fileReset.ts`), or the installation's own switches
   would decide which steps a runner test sees.

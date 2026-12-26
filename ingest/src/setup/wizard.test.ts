@@ -180,7 +180,7 @@ describe("npm run setup", () => {
       "", // Buk
       "", // a mortgage: no
       "", // Banco Central
-      "", // the SEC's records: yes
+      "y", // the SEC's records
       "", // with the inbox's address
     ]);
     expect(r.outcome).toBe("done");
@@ -590,17 +590,31 @@ describe("npm run setup", () => {
     });
 
     it("SEC contact: the e-mail typed is kept and offered again, and a no is kept as an answer", async () => {
-      await run(["13", "", "not-an-address", "sec@example.com", ""], { keychain: stored() });
+      await run(["13", "y", "not-an-address", "sec@example.com", ""], { keychain: stored() });
       expect(loadSetupConfig()?.sec).toEqual({ contact_email: "sec@example.com" });
-      const kept = await run(["13", "", "", ""], { keychain: stored() });
+      const kept = await run(["13", "y", "", ""], { keychain: stored() });
       expect(kept.text()).toMatch(/SEC contact e-mail: on: sec@example\.com/);
       expect(loadSetupConfig()?.sec).toEqual({ contact_email: "sec@example.com" });
       await run(["13", "n", ""], { keychain: stored() });
       expect(loadSetupConfig()?.sec).toEqual({ contact_email: null });
-      // Enter keeps the no.
+      // Enter is a no.
       const off = await run(["13", "", ""], { keychain: stored() });
       expect(off.text()).toMatch(/SEC contact e-mail: off/);
       expect(loadSetupConfig()?.sec).toEqual({ contact_email: null });
+    });
+
+    it("SEC contact and backups: Enter is a no, never asked, kept from before or with the passphrase stored", async () => {
+      const keychain = () => fakeKeychain({ "nw-tracker-db-backup/passphrase": "sealed" });
+      // Never answered.
+      await run(["13", "", ""], { keychain: keychain() });
+      expect(loadSetupConfig()?.sec).toEqual({ contact_email: null });
+      await run(["12", "", ""], { keychain: keychain() });
+      expect(loadSetupConfig()?.backups).toEqual({ enabled: false });
+      // Answered yes on an earlier run.
+      await run(["13", "y", "sec@example.com", "12", "y", ""], { keychain: keychain() });
+      await run(["13", "", "12", "", ""], { keychain: keychain() });
+      expect(loadSetupConfig()?.sec).toEqual({ contact_email: null });
+      expect(loadSetupConfig()?.backups).toEqual({ enabled: false });
     });
 
     it("Backups: off and unasked with no passphrase, a question once one is stored, and the nightly leaves both copies out while off", async () => {

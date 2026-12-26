@@ -131,7 +131,7 @@ Drive) are **off for a new installation**. To turn them on:
 1. Choose a passphrase and keep it in a password manager too: a copy cannot be opened without it.
    `security add-generic-password -s nw-tracker-db-backup -a passphrase -w` (it asks for it twice).
 2. For the Drive copy, once: `npm run backup:drive-auth -w nw-tracker-ingest`.
-3. `npm run setup`, "Backups off this computer", answer yes.
+3. `npm run setup`, "Backups off this computer", answer yes (Enter is a no, on every run of that question).
 
 `docs/restore.md` says how a copy is restored.
 
@@ -164,7 +164,8 @@ the official CPI come from the SII. `BCENTRAL_EMAIL` and `BCENTRAL_PASSWORD` in 
 
 **SEC contact e-mail (optional):** the US estate-tax page needs to know who issues each US-listed security,
 which the SEC publishes. The SEC asks every program that reads its site to name a contact e-mail, so setup asks
-for one and sends it with each of those requests. Without one, those records are not read.
+for one and sends it with each of those requests. Without one, those records are not read. Enter is a no, on
+every run of that question, so going through it again with Enter turns the read off.
 `SEC_USER_AGENT` in `.env` (`<app name> <e-mail>`) is read first.
 
 **Fintual:** setup keeps its e-mail and password in the Keychain and signs in once, in a Chrome window, to
