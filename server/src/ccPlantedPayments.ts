@@ -131,8 +131,9 @@ export function paymentOnMissingStatement(accountId: number, currency: string, p
   if (!statements.some((st) => st.statement_date_iso >= lastDay)) return false;
   const billed = (day: string): boolean =>
     statements.some((st) => {
+      // A statement that states no first day may be the one: then nothing is known to be missing.
       const from = parseDdMmYyToIso(st.period_from ?? "");
-      return st.currency === currency && from != null && from <= day && day <= st.statement_date_iso;
+      return st.currency === currency && (from == null || from <= day) && day <= st.statement_date_iso;
     });
   return !billed(paidOn) || !billed(lastDay);
 }

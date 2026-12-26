@@ -326,6 +326,11 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
       created.push(after.movement_id!);
       expect(after.status).toBe("synthesized");
       expect(cardLines(master, "PAGO", 111444, "clp")).toHaveLength(0);
+      // A statement that does not say where it starts proves nothing missing: planted.
+      db.prepare(`UPDATE cc_statements SET period_from = NULL WHERE id = ?`).run(statement);
+      const unknown = applyPaymentReceipt({ ...receipt, amount_clp: 111555 }, "<vitest-synth-gap-c@test>");
+      created.push(unknown.movement_id!);
+      expect(cardLines(master, "PAGO", 111555, "clp")).toHaveLength(1);
     } finally {
       db.prepare(`DELETE FROM cc_statements WHERE id = ?`).run(statement);
     }
