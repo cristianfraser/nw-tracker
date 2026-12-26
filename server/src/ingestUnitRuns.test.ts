@@ -1,9 +1,11 @@
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
+import type { AppMessagesAttentionResponse } from "nw-tracker-contracts/dto";
 import type { ActivityFeedResponse, JobQueueResponse } from "nw-tracker-contracts/dto/sync";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { IngestRunCompletion, IngestRunRequest } from "nw-tracker-contracts";
+import { insertAppMessage } from "./appMessages.js";
 import { HOURLY_RUN_CONDITION_KEY, NIGHTLY_RUN_CONDITION_KEY } from "./dailyRunLog.js";
 import { db } from "./db.js";
 import { enqueueIngestUnitRun, startManualIngestUnitRun, type FeederAnswer } from "./ingestRunScheduler.js";
@@ -14,6 +16,7 @@ import { claimJob, completeJob, enqueueJob } from "./jobQueue.js";
 import { completeIngestRun, ingestRunById } from "./ingestRuns.js";
 import { jobById, listJobsByStatus } from "./jobQueue.js";
 import { jobQueueTick } from "./jobQueueExecutor.js";
+import { loadPickInputs } from "./conditionTriage/picker.js";
 import { registerSyncRoutes } from "./routes/sync.js";
 import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js";
 
@@ -236,9 +239,9 @@ describe("jobs stored by a newer version, naming a unit this version does not kn
     return { status: res.status, json: await res.json() };
   }
 
-  function storedJob(ok: boolean): number {
+  function storedJob(ok: boolean, poll = "nightly"): number {
     const { job } = enqueueJob(
-      { kind: "ingest.unit", dedupe_key: `ingest.unit:nightly:${UNIT}:${ok}`, payload: { slot: AT.toISOString(), manual: true, poll: "nightly", unit: UNIT }, enqueued_by: "manual", reason: "r", not_before: AT, stale_after: null },
+      { kind: "ingest.unit", dedupe_key: `ingest.unit:${poll}:${UNIT}:${ok}`, payload: { slot: AT.toISOString(), manual: true, poll, unit: UNIT }, enqueued_by: "manual", reason: "r", not_before: AT, stale_after: null },
       AT
     );
     expect(claimJob(job.id, "vitest-newer", AT)).toBe(true);
@@ -268,7 +271,28 @@ describe("jobs stored by a newer version, naming a unit this version does not kn
     expect(listJobsByStatus("queued")).toEqual([]);
   });
 
-  it("opens the pipeline of such a unit's run from its own stored shape", async () => {
+  it("lists one of a poll this version does not know the same way, and refuses its retry", async () => {
+    const failed = storedJob(false, "vitest-newer-poll");
+    const jobs = await send("GET", "/api/import-sync/jobs");
+    expect(jobs.status).toBe(200);
+    expect((jobs.json as JobQueueResponse).recent.find((j) => j.id === failed)).toMatchObject({ subject: UNIT, unit_unknown: true, can_retry: false });
+    const feed = await send("GET", "/api/activity/feed");
+    expect(feed.status).toBe(200);
+    expect((feed.json as ActivityFeedResponse).lines.find((l) => l.kind === "job" && l.job_id === failed)).toMatchObject({ subject: UNIT, unit_unknown: true });
+    expect((await send("POST", `/api/import-sync/jobs/${failed}/retry`)).status).toBe(409);
+    expect(listJobsByStatus("queued")).toEqual([]);
+  });
+
+  it("an open condition of such a unit is listed and picked for triage without a throw", async () => {
+    const key = `ingest-unit:nightly:${UNIT}`;
+    insertAppMessage("notification", "vitest newer unit", "x", { conditionKey: key });
+    const attention = await send("GET", "/api/messages/attention");
+    expect(attention.status).toBe(200);
+    expect((attention.json as AppMessagesAttentionResponse).open.some((c) => c.message.condition_key === key)).toBe(true);
+    expect(loadPickInputs(AT).open.find((c) => c.key === key)?.tier).toBe("rules");
+  });
+
+  it("opens the pipeline of such a unit's run from its own stored shape, and the catalog leaves it out", async () => {
     const units = [{ id: UNIT, label: "Newer unit", stage: "start", after: [], outcome: "ran" }];
     const steps = [{ label: "Newer step", ok: true, seconds: 1, unit: UNIT }];
     const { id } = db
@@ -278,5 +302,8 @@ describe("jobs stored by a newer version, naming a unit this version does not kn
       )
       .get(UNIT, AT.toISOString(), AT.toISOString(), AT.toISOString(), JSON.stringify(steps), JSON.stringify(units)) as { id: number };
     expect((await send("GET", `/api/import-sync/ingest-runs/${id}/pipeline`)).status).toBe(200);
+    const catalog = await send("GET", "/api/import-sync/ingest-catalog");
+    expect(catalog.status).toBe(200);
+    expect(JSON.stringify(catalog.json)).not.toContain(UNIT);
   });
 });
