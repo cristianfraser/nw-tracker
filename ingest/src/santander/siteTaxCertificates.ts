@@ -6,7 +6,7 @@ import { ClassifiedStepError } from "../stepFailure.js";
 import { openRoute } from "./navigate.js";
 import { pick, pickString } from "./payload.js";
 import { ENDPOINT, ROUTE, SELECTOR, TEXT } from "./routes.js";
-import { ANSWER_WAIT_MS, answered, writePdf } from "./siteView.js";
+import { ANSWER_WAIT_MS, answered, NoAnswerError, writePdf } from "./siteView.js";
 
 /**
  * The yearly certificate of what the bank's term deposits paid (DJ 1890), from the site's tax
@@ -21,6 +21,8 @@ import { ANSWER_WAIT_MS, answered, writePdf } from "./siteView.js";
  * The bank may redirect a call instead of answering it, for a while or (one year, 2026-12-25) at every
  * try; why is not known. That is no answer: the year is asked again at the next run. The step fails for
  * it, once the other years are done, only while the year is due: an older one would fail every night.
+ * A year whose call the view never made is asked again too, and fails the step whatever its age: that may
+ * be a view that changed.
  */
 
 /** The document ledger's kind; its key is the income year. */
@@ -81,7 +83,7 @@ async function chooseYear(page: Page, year: number): Promise<boolean> {
   return true;
 }
 
-type YearOutcome = { kind: "saved"; count: number } | { kind: "none"; why: string } | { kind: "offline" };
+type YearOutcome = { kind: "saved"; count: number } | { kind: "none"; why: string } | { kind: "offline" } | { kind: "unanswered"; why: string };
 
 async function fetchYear(page: Page, recorder: Recorder, year: number, destDir: string): Promise<YearOutcome> {
   const from = recorder.calls.length;
@@ -115,16 +117,21 @@ export async function fetchTaxCertificates(page: Page, recorder: Recorder, opts:
   await openRoute(page, ROUTE.taxCertificates);
   await page.locator(SELECTOR.taxYearSelect).first().waitFor({ state: "visible", timeout: ANSWER_WAIT_MS });
   const lines: string[] = [];
-  let dueUnanswered = false;
+  let failed = false;
   for (const year of years) {
-    const outcome = await fetchYear(page, recorder, year, opts.destDir);
+    const outcome = await fetchYear(page, recorder, year, opts.destDir).catch((err: unknown): YearOutcome => {
+      // A closed page answers nothing either, and is the run's to see.
+      if (!(err instanceof NoAnswerError) || page.isClosed()) throw err;
+      return { kind: "unanswered", why: err.message };
+    });
     const settled = yearIsSettled(year, opts.today);
-    if (outcome.kind === "offline") dueUnanswered ||= !settled;
+    if (outcome.kind === "unanswered") failed = true;
+    else if (outcome.kind === "offline") failed ||= !settled;
     else if (opts.remember && (outcome.kind === "saved" || settled)) recordDocument("santander", LEDGER_KIND, String(year));
-    const line = `${year}: ${outcome.kind === "saved" ? `${outcome.count} saved` : outcome.kind === "none" ? outcome.why : "the bank did not answer (redirected)"}`;
+    const line = `${year}: ${outcome.kind === "saved" ? `${outcome.count} saved` : outcome.kind === "none" || outcome.kind === "unanswered" ? outcome.why : "the bank did not answer (redirected)"}`;
     log(`  ${line}`);
     lines.push(line);
   }
-  if (dueUnanswered) throw new ClassifiedStepError({ class: "transient", kind: "timeout" }, lines.join("; "));
+  if (failed) throw new ClassifiedStepError({ class: "transient", kind: "timeout" }, lines.join("; "));
   return lines.join("; ");
 }

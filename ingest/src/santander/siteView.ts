@@ -7,6 +7,13 @@ import { ClassifiedStepError } from "../stepFailure.js";
 
 export const ANSWER_WAIT_MS = 20_000;
 
+/** The view never made the call it was waited for. */
+export class NoAnswerError extends ClassifiedStepError {
+  constructor(message: string) {
+    super({ class: "transient", kind: "timeout" }, message);
+  }
+}
+
 /**
  * The read's value once it is known; throws when the view never made the call. That is the transient
  * `timeout`: the step names it and the next run asks again, and nothing is recorded as answered.
@@ -16,9 +23,7 @@ export async function answered<T>(read: () => T | undefined, what: string): Prom
   for (;;) {
     const value = read();
     if (value !== undefined) return value;
-    if (Date.now() > deadline) {
-      throw new ClassifiedStepError({ class: "transient", kind: "timeout" }, `no answer for ${what} within ${ANSWER_WAIT_MS / 1000}s`);
-    }
+    if (Date.now() > deadline) throw new NoAnswerError(`no answer for ${what} within ${ANSWER_WAIT_MS / 1000}s`);
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
 }
