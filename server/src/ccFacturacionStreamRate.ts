@@ -98,7 +98,8 @@ export function facturacionStreamRates(
     // day's rate values it (docs/history/card-billing-frame-plan.md decision 6).
     if (p.paid.currency !== opts.frame) continue;
     const f = facturacionPaidOn(sorted, p.date_iso);
-    if (!f) continue;
+    // A payment of a facturación that is not on file says nothing about the rate of the one before it.
+    if (!f || paysFacturacionNotOnFile(sorted, f, p.date_iso)) continue;
     const paid = paidByMonth.get(f.billing_month) ?? { frame: 0, amount: 0 };
     paid.frame += p.paid.amount;
     paid.amount += p.amount;

@@ -488,5 +488,11 @@ describe("dollar payment lines show the pesos actually paid for them", () => {
     expect(resolve({ statement_line_id: -1, date_iso: "2026-06-05", amount: -10 })).toEqual({ value: -10_000, rate_source: "paid" });
     expect(resolve({ statement_line_id: -1, date_iso: "2026-07-05", amount: -10 }).rate_source).toBe("day");
     expect(resolve({ statement_line_id: -1, date_iso: "2026-08-05", amount: -10 })).toEqual({ value: -10_000, rate_source: "paid" });
+    // Nor does it give that one its paid rate.
+    const paidOn = (date_iso: string) => ({ date_iso, amount: 10, paid: { amount: 9_000, currency: "clp" } });
+    const rateOfMay = (date: string) =>
+      facturacionStreamRates(facturaciones, [paidOn(date)], { frame: "clp", todayYmd: "2026-12-01", payByRate: () => 1_000, liveRate: () => 1_100 }).get("2026-05");
+    expect(rateOfMay("2026-07-05")).toMatchObject({ source: "pay_by" });
+    expect(rateOfMay("2026-06-05")).toMatchObject({ source: "paid", frame_per_unit: 900 });
   });
 });
