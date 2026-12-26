@@ -599,19 +599,29 @@ function olderUnits(arrival: OpenRow): { accountId: number; cuotas: number }[] {
   const dayBefore = chileCalendarAddDays(arrival.occurred_on, -1);
   const accounts = listAfpFundAccounts();
   const older = new Map(accounts.filter((a) => a.afp !== afp).map((a) => [a.accountId, afpCuotasCumulativeThroughDate(a.accountId, dayBefore)]));
-  const soldLater = db
+  const newer = new Map([...older.keys()].map((id) => [id, 0]));
+  const later = db
     .prepare(
-      `SELECT COALESCE(from_account_id, account_id) AS source, to_account_id AS target, ABS(units_delta) AS sold, ABS(COALESCE(counter_units_delta, units_delta)) AS bought
-         FROM movements WHERE occurred_on > ? AND units_delta <> 0 AND (from_account_id IS NOT NULL OR units_delta < 0) ORDER BY occurred_on, id`
+      `SELECT CASE WHEN account_id IS NULL THEN from_account_id WHEN units_delta < 0 THEN account_id END AS source,
+              CASE WHEN account_id IS NULL THEN to_account_id WHEN units_delta > 0 THEN account_id END AS target,
+              ABS(units_delta) AS sold, ABS(COALESCE(counter_units_delta, units_delta)) AS bought
+         FROM movements WHERE occurred_on > ? AND units_delta <> 0 AND id NOT IN (SELECT movement_id FROM pension_arrival_openings) ORDER BY occurred_on, id`
     )
-    .all(dayBefore) as { source: number; target: number | null; sold: number; bought: number }[];
-  for (const m of soldLater) {
-    const held = older.get(m.source);
-    if (held === undefined || held < CUOTA_TOLERANCE) continue;
-    const moved = Math.min(held, m.sold);
-    older.set(m.source, held - moved);
-    const reached = m.target === null ? undefined : older.get(m.target);
-    if (m.target !== null && reached !== undefined) older.set(m.target, reached + (moved / m.sold) * m.bought);
+    .all(dayBefore) as { source: number | null; target: number | null; sold: number; bought: number }[];
+  for (const m of later) {
+    // What is sold is the newer units first: the older ones are gone when the account is emptied, not before.
+    let olderPart = 0;
+    if (m.source !== null && older.has(m.source)) {
+      const [held, since] = [older.get(m.source)!, newer.get(m.source)!];
+      const moved = Math.min(held, Math.max(0, m.sold - since));
+      older.set(m.source, held - moved);
+      newer.set(m.source, Math.max(0, since - m.sold));
+      olderPart = moved / m.sold;
+    }
+    if (m.target !== null && older.has(m.target)) {
+      older.set(m.target, older.get(m.target)! + olderPart * m.bought);
+      newer.set(m.target, newer.get(m.target)! + (1 - olderPart) * m.bought);
+    }
   }
   const left = openTransfers().filter((o) => o.direction === "out" && o.occurred_on <= arrival.occurred_on);
   for (const { accountId } of accounts.filter((a) => a.afp === afp)) {

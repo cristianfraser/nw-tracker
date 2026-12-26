@@ -665,6 +665,15 @@ describe("a change of manager", () => {
       expect(ends.length).toBeGreaterThan(12);
       expect(ends[0]).toEqual({ transfers: [], openings: [{ account: "import:afp|afp=kappa|fund=A", day: arrivalShows, cuotas: units }], open: [], waiting: 0, cuotas: [0, units] });
       for (const end of ends) expect(end).toEqual(ends[0]);
+      // Zeta bought more after the arrival and sold as much as it had: it is not emptied.
+      fresh(() => {
+        zetaHeld();
+        kappaSaysOmega();
+        expect(send(read("zeta", { A: 40 }, { A: [...atZeta, row("zeta|A", "110101", "2022-05-24", 10)] }))).toMatchObject({ applied: true, problems: [] });
+        emptyInto(inPesos(), "2022-06-01");
+        reportOpenPensionTransfers();
+        expect([cuotas(account("zeta", "A")), state().openings, state().waiting]).toEqual([10, [], 1]);
+      });
       // Zeta's units changed fund after the arrival: they are still counted, there.
       fresh(() => {
         const day = "2022-07-13";
