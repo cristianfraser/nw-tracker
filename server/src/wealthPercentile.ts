@@ -30,6 +30,7 @@ import { isHomeCurrency } from "./displayUnits.js";
 import { buildDashboardBucketValueTotals } from "./portfolioGroupValueAtDate.js";
 import { portfolioStartYmd } from "./portfolioStart.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
+import { requireLedgerData } from "./noDataYet.js";
 import { convertCurrency, type DisplayUnitCode } from "./rates.js";
 import {
   lognormalParamsFor,
@@ -210,6 +211,7 @@ export function wealthBenchmarkOrderOf(latest: WealthPercentileYearRow): WealthB
 }
 
 export function buildWealthPercentilePayload(unit: DisplayUnitCode = "clp"): WealthPercentilePayload {
+  requireLedgerData();
   const todayYmd = chileCalendarTodayYmd();
   const startYear = Number(portfolioStartYmd().slice(0, 4));
   const currentYear = Number(todayYmd.slice(0, 4));

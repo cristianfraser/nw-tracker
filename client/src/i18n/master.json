@@ -7362,6 +7362,16 @@
         "es": "Esta página necesita el euro observado del Banco Central, que no está sincronizado: requiere una cuenta gratuita del Banco Central (BCENTRAL_EMAIL y BCENTRAL_PASSWORD en el .env del servidor)."
       }
     },
+    "noDataYet": {
+      "ledger": {
+        "en": "No data yet. Run the import, and this page is worked out from what it brings.",
+        "es": "Aún no hay datos. Ejecuta la importación y esta página se calculará con lo que traiga."
+      },
+      "dollar_rate": {
+        "en": "No dollar rate on file yet. The market sync loads it.",
+        "es": "Aún no hay un valor del dólar registrado. La sincronización de mercado lo carga."
+      }
+    },
     "unitWithoutRates": {
       "en": "There are no {{unit}} rates on file yet, so nothing can be shown in it. Choose another display currency. The market sync loads the rates; the euro's need a free Banco Central account.",
       "es": "Aún no hay tasas de {{unit}} registradas, así que no se puede mostrar nada en esa moneda. Elige otra. La sincronización de mercado carga las tasas; las del euro requieren una cuenta gratuita del Banco Central."

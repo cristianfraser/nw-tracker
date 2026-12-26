@@ -26,6 +26,8 @@ import type { WealthBenchmarkCountry } from "../types";
 import bandStyles from "./accountDetail/PositionAccountDetailPage.module.css";
 import { Tooltip } from "../components/ui/Tooltip";
 import { LoadError } from "../components/ui/LoadError";
+import { NoDataYet } from "../components/ui/NoDataYet";
+import { ApiStatusError } from "../api";
 
 /** Benchmarks shown out of the box; the rail's buttons toggle the full list. */
 const DEFAULT_ENABLED_BENCHMARKS: readonly WealthBenchmarkCountry[] = ["US", "AU", "DE", "MX"];
@@ -148,6 +150,8 @@ export function WealthPercentilePage() {
     [logChartPoints, chartSeriesKeys]
   );
 
+  const missing = error instanceof ApiStatusError ? error.noData : null;
+  if (missing) return <NoDataYet title={t("wealthPercentile.title")} reason={missing} />;
   if (error) {
     return (
       <main>

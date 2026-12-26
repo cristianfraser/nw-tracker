@@ -98,6 +98,10 @@ function codedErrorMessage(body: Record<string, unknown>): string | null {
   if (body.code === "series_not_synced" && typeof body.series === "string" && isUnsyncedSeries(body.series)) {
     return i18n.t(`common.seriesNotSynced.${body.series}`);
   }
+  // A page with nothing to work from yet (server: `noDataYet.ts`).
+  if (body.code === "no_data_yet" && (body.reason === "ledger" || body.reason === "dollar_rate")) {
+    return i18n.t(`common.noDataYet.${body.reason}`);
+  }
   // A display currency the install holds no rates of (server: `displayUnits.ts`).
   if (body.code === "unit_without_rates" && typeof body.unit === "string") {
     return i18n.t("common.unitWithoutRates", { unit: body.unit.toUpperCase() });
@@ -153,10 +157,24 @@ function clientOutdatedServedVersion(status: number, body: string): number | nul
 /** A request the server refused: its message, and the HTTP status for a caller that acts on one. */
 export class ApiStatusError extends Error {
   readonly status: number;
-  constructor(message: string, status: number) {
+  /** Why the page asked for has nothing to show yet; null for any other failure. */
+  readonly noData: NoDataReason | null;
+  constructor(message: string, status: number, noData: NoDataReason | null = null) {
     super(message);
     this.status = status;
+    this.noData = noData;
   }
+}
+
+/** Server: `noDataYet.ts`. */
+export type NoDataReason = "ledger" | "dollar_rate";
+
+/** The `reason` of a `no_data_yet` answer, else null. */
+export function noDataReasonOf(status: number, body: string): NoDataReason | null {
+  if (status !== 409 || !body.startsWith("{")) return null;
+  // json-ok: our own server's error body; both fields are compared, never trusted
+  const parsed = JSON.parse(body) as { code?: unknown; reason?: unknown };
+  return parsed.code === "no_data_yet" && (parsed.reason === "ledger" || parsed.reason === "dollar_rate") ? parsed.reason : null;
 }
 
 /**
@@ -209,7 +227,7 @@ async function request(path: string, { computeOnly, ...init }: ApiRequestInit): 
     const readOnly = demoReadOnlyMessage(res.status, trimmed);
     if (readOnly) throw new Error(readOnly);
     if (isProbablyHtml(text)) throw new Error(apiTroubleMessage("common.apiBadResponse", `HTTP ${res.status}`));
-    throw new ApiStatusError(trimmed ? apiErrorMessage(trimmed) : res.statusText, res.status);
+    throw new ApiStatusError(trimmed ? apiErrorMessage(trimmed) : res.statusText, res.status, noDataReasonOf(res.status, trimmed));
   }
   if (writing !== null) uiSoundWritten(writing, init.method?.toUpperCase() === "DELETE" ? "delete" : "success");
   return { res, text };

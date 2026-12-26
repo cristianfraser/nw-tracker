@@ -1,6 +1,7 @@
 import type express from "express";
 import { DisplayUnitRequestError, DisplayUnitWithoutRatesError } from "./displayUnits.js";
 import { InputError } from "./inputError.js";
+import { NoDataYetError } from "./noDataYet.js";
 import { reportRuntimeError } from "./runtimeErrors.js";
 import { SeriesNotSyncedError } from "./seriesNotSynced.js";
 import { ForeignCashCostUnknownError, TaxLotCostUnknownError } from "./taxLots.js";
@@ -31,7 +32,8 @@ export function isClientError(err: unknown): boolean {
  * page, and the process stays up. A request the user can fix, thrown outside `writeHandler` (a
  * display unit, a route's `parseBody`, a documents request), answers its own status; a rate series
  * the install never synced answers 409 `series_not_synced` (`seriesNotSynced.ts`), a display unit it
- * holds no rates of 409 `unit_without_rates` (`displayUnits.ts`), a result asked
+ * holds no rates of 409 `unit_without_rates` (`displayUnits.ts`), a page with nothing to work from yet 409
+ * `no_data_yet` (`noDataYet.ts`), a result asked
  * of shares whose purchase is not on file, or of foreign currency held before the first document, 409
  * `cost_basis_unknown` (`taxLots.ts`; the latter with its `currency`); anything else
  * 500, recorded as a server error (`error:<signature>`, runtimeErrors.ts).
@@ -47,6 +49,11 @@ export function terminalErrorHandler(
   if (err instanceof SeriesNotSyncedError) {
     console.error(`[api] ${routeErrorSite(req)}: ${msg}`);
     if (!res.headersSent) res.status(409).json({ error: msg, code: "series_not_synced", series: err.series });
+    return;
+  }
+  if (err instanceof NoDataYetError) {
+    console.error(`[api] ${routeErrorSite(req)}: ${msg}`);
+    if (!res.headersSent) res.status(409).json({ error: msg, code: "no_data_yet", reason: err.reason });
     return;
   }
   // A sale of shares whose purchase is not on file, or foreign currency used whose cost nobody stated: the figure waits for that purchase, said, never recorded.

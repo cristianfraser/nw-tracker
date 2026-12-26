@@ -27,6 +27,8 @@ import { useCurrencies, useHeldProjections } from "../queries/hooks";
 import band from "./accountDetail/PositionAccountDetailPage.module.css";
 import styles from "./ProjectionsPage.module.css";
 import { LoadError } from "../components/ui/LoadError";
+import { NoDataYet } from "../components/ui/NoDataYet";
+import { ApiStatusError } from "../api";
 
 /**
  * /projections on the position page's layout: the title line (net worth at retirement, today's
@@ -98,6 +100,8 @@ export function ProjectionsPage() {
     });
   };
 
+  const missing = error instanceof ApiStatusError ? error.noData : null;
+  if (missing) return <NoDataYet title={t("projections.title")} reason={missing} />;
   if (error) {
     return (
       <main>
