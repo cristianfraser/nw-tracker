@@ -1,6 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
+import { parseEnvFlag } from "nw-tracker-contracts/formats/flags";
 import { resolveRepoRoot } from "./paths.js";
+
+/** The repo-root `.env`, or null when there is none or `NW_TRACKER_ROOT_DOTENV=0` leaves it unread (the server's rule). */
+export function rootDotenvFile(): string | null {
+  if (parseEnvFlag("NW_TRACKER_ROOT_DOTENV", process.env.NW_TRACKER_ROOT_DOTENV) === false) return null;
+  const file = path.join(resolveRepoRoot(), ".env");
+  return fs.existsSync(file) ? file : null;
+}
 
 /**
  * Load the repo-root `.env` into `process.env` for keys not already set (a copy of the server's
@@ -8,8 +16,8 @@ import { resolveRepoRoot } from "./paths.js";
  * settings — the statement PDF passwords the qpdf step decrypts with among them.
  */
 export function loadRootDotenv(): void {
-  const p = path.join(resolveRepoRoot(), ".env");
-  if (!fs.existsSync(p)) return;
+  const p = rootDotenvFile();
+  if (p === null) return;
   for (const line of fs.readFileSync(p, "utf8").split("\n")) {
     const t = line.trim();
     if (!t || t.startsWith("#")) continue;

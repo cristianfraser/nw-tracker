@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import path from "node:path";
 import {
   DEFAULT_SERVER_URL,
   connectionFailureCode,
@@ -9,7 +8,7 @@ import {
   type IngestClient,
 } from "nw-tracker-contracts";
 import { log } from "./log.js";
-import { resolveRepoRoot } from "./paths.js";
+import { rootDotenvFile } from "./rootDotenv.js";
 
 /** How this package names itself to the server (`feeder_id` on every payload). */
 export const INGEST_FEEDER_ID = "nw-tracker-ingest";
@@ -21,8 +20,8 @@ export const INGEST_FEEDER_ID = "nw-tracker-ingest";
 export function envValue(key: string): string | undefined {
   const fromEnv = process.env[key]?.trim();
   if (fromEnv) return fromEnv;
-  const file = path.join(resolveRepoRoot(), ".env");
-  if (!fs.existsSync(file)) return undefined;
+  const file = rootDotenvFile();
+  if (file === null) return undefined;
   for (const line of fs.readFileSync(file, "utf8").split("\n")) {
     const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
     if (m?.[1] !== key) continue;

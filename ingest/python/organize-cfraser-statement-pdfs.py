@@ -49,8 +49,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from cfraser_dir import cfraser_dir
+
 SCRIPT_DIR = Path(__file__).resolve().parent
-REPO_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from cc_statement_pdf_paths import cc_slot_dir  # noqa: E402
@@ -100,7 +101,7 @@ from cc_pdf_qpdf import (  # noqa: E402
     try_qpdf_decrypt_with_password,
 )
 
-CFRASER = REPO_ROOT / "cfraser"
+CFRASER = cfraser_dir()
 INBOX_DIR = CFRASER / "inbox"
 # Known documents that are no statements, a folder per kind (`non_statement_documents.py`).
 DOCUMENTS_DIR = CFRASER / "documents"

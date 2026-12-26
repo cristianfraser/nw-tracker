@@ -37,9 +37,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import List, NamedTuple, Optional, Tuple
 
+from cfraser_dir import cfraser_dir
+
 SCRIPT_DIR = Path(__file__).resolve().parent
-REPO_ROOT = SCRIPT_DIR.parent.parent
-CFRASER_DIR = REPO_ROOT / "cfraser"
+CFRASER_DIR = cfraser_dir()
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from cartola_layout import (

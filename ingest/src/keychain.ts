@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { documentReplayOn } from "./documentReplay/replayMode.js";
 import { accountSpellings, canonicalAccount } from "nw-tracker-contracts/formats/identifiers";
 import { keychainItemModifiedAt, keychainSecretFromSecurityOutput, keychainStoreCommand, plainKeychainName, securityFailureNote } from "nw-tracker-contracts/formats/keychainSecret";
 
@@ -6,6 +7,7 @@ import { keychainItemModifiedAt, keychainSecretFromSecurityOutput, keychainStore
 export type SecurityRun = (args: readonly string[], input?: string) => { status: number | null; stdout: string; stderr: string };
 
 const runSecurity: SecurityRun = (args, input) => {
+  if (documentReplayOn()) throw new Error("a document replay reads no Keychain item: this step needs a sign-in");
   const r = spawnSync("security", [...args], { input, encoding: "utf8" });
   if (r.error) throw new Error(`the security command could not run: ${r.error.message}`);
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };

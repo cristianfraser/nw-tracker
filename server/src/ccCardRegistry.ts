@@ -23,7 +23,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 function registryFilePath(): string {
   const override = liveEnvText("NW_TRACKER_CC_CARDS");
   if (override) return path.resolve(override);
-  return path.join(__dirname, "..", "..", "cfraser", "cc-cards.json");
+  // The importers' rule (`resolveCfraserDir`, ingest): both sides must read one registry.
+  const dataDir = liveEnvText("CFRASER_CSV_DIR");
+  return path.join(dataDir ? path.resolve(dataDir) : path.join(__dirname, "..", "..", "cfraser"), "cc-cards.json");
 }
 
 let cached: CcCardRegistry | null = null;

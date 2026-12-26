@@ -15,12 +15,12 @@ import json
 import os
 from pathlib import Path
 
+from cfraser_dir import cfraser_dir
 import shared_schema
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 CC_CARDS_PATH = Path(
-    os.environ.get("NW_TRACKER_CC_CARDS", str(_REPO_ROOT / "cfraser" / "cc-cards.json"))
+    os.environ.get("NW_TRACKER_CC_CARDS", str(cfraser_dir() / "cc-cards.json"))
 )
 
 _SCHEMA = shared_schema.load_schema("cc-cards")

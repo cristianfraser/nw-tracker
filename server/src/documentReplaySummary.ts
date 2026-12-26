@@ -1,0 +1,113 @@
+/**
+ * What a database holds, as counts by kind: how two document replays, or a replay and the
+ * installation its documents came from, are compared (`scripts/document-replay-summary.ts`,
+ * ingest's `documentReplay/`). It carries no name, amount, date, ticker or subject, so it can be
+ * kept and sent.
+ */
+import crypto from "node:crypto";
+import type Database from "better-sqlite3";
+import { triageFamilyOf } from "nw-tracker-contracts/requests/conditionFindings";
+import { countAllTables } from "./demoData/demoMarketArtifact.js";
+
+/**
+ * Tables that follow the runs, the clock or the public sources and not the documents: a second run
+ * over the same documents adds to them, and two installations differ in them.
+ */
+const NOT_FROM_DOCUMENTS: ReadonlySet<string> = new Set([
+  "app_messages", "ingest_documents", "ingest_runs", "jobs", "schema_migrations", "mark_input_changes", "scheduled_job_last_runs", "source_switches",
+  "usage_endpoint_hourly", "usage_visits", "dashboard_clocks", "identity_check_streaks", "latest_movement_order_snapshots", "latest_movement_order_snapshot_rows",
+  "live_market_quotes", "market_yahoo_zones", "fx_daily_yahoo_rejected", "rate_row_sources", "watchlist_composite_positions", "watchlist_composite_position_holdings",
+  "equity_daily", "equity_dividends", "equity_splits", "fx_daily", "fx_daily_bcentral", "fx_daily_bid_ask", "eur_daily", "fx_rates", "uf_daily", "utm_daily",
+  "ipc_daily", "ipc_division_monthly", "ipc_official_monthly", "pension_fund_unit_official", "fund_unit_daily", "holidays", "holiday_calendars", "market_sessions",
+]);
+
+export type DocumentReplaySummary = {
+  accounts: Record<string, number>;
+  /** A transfer counts once for each of its two accounts. */
+  movements_by_account_kind: Record<string, number>;
+  movements_by_flow_kind: Record<string, number>;
+  flows_by_kind: Record<string, number>;
+  flow_evidence_by_source: Record<string, number>;
+  flow_links_by_kind: Record<string, number>;
+  statements: Record<string, number>;
+  /** Open «Needs attention» conditions by family. */
+  open_conditions: Record<string, number>;
+  /** Jobs not finished: queued or running. */
+  open_jobs: number;
+  tables: Record<string, number>;
+};
+
+/** What an account is, without the ticker or fund it holds: those say what the person owns. */
+const ACCOUNT_KIND_SQL = `
+  SELECT a.id AS id, g.slug AS slug, (a.equity_ticker IS NOT NULL OR a.fund_series_key IS NOT NULL) AS holds_security
+    FROM accounts a JOIN asset_groups g ON g.id = a.asset_group_id`;
+
+function accountKind(slug: string, holdsSecurity: boolean): string {
+  const parts = slug.split("__");
+  return (holdsSecurity && parts.length > 1 ? parts.slice(0, -1) : parts).join("__");
+}
+
+/** A condition's family, and for the two families the ingest names its own checks in, the check: never the subject. */
+export function conditionFamilyLabel(key: string): string {
+  if (key.startsWith("ingest-unit:")) return key;
+  if (key.startsWith("ingest-notice:")) return key.split(":").slice(0, 2).join(":");
+  return triageFamilyOf(key) ?? key.split(":")[0]!;
+}
+
+function tally(labels: Iterable<string>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const l of labels) out[l] = (out[l] ?? 0) + 1;
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+function grouped(db: Database.Database, sql: string): Record<string, number> {
+  const rows = db.prepare(sql).all() as { label: string | null; n: number }[];
+  return Object.fromEntries(rows.map((r) => [r.label ?? "(none)", r.n]));
+}
+
+function documentTables(db: Database.Database): string[] {
+  return [...countAllTables(db).keys()].filter((t) => !NOT_FROM_DOCUMENTS.has(t));
+}
+
+export function documentReplaySummary(db: Database.Database): DocumentReplaySummary {
+  const kinds = new Map((db.prepare(ACCOUNT_KIND_SQL).all() as { id: number; slug: string; holds_security: number }[]).map((a) => [a.id, accountKind(a.slug, a.holds_security === 1)]));
+  const legs = db
+    .prepare(
+      `SELECT account_id AS id FROM movements WHERE account_id IS NOT NULL
+       UNION ALL SELECT from_account_id FROM movements WHERE from_account_id IS NOT NULL
+       UNION ALL SELECT to_account_id FROM movements WHERE to_account_id IS NOT NULL`
+    )
+    .all() as { id: number }[];
+  const open = db.prepare("SELECT condition_key AS key FROM app_messages WHERE condition_key IS NOT NULL AND resolved_at IS NULL").all() as { key: string }[];
+  const counts = countAllTables(db);
+  return {
+    accounts: tally(kinds.values()),
+    movements_by_account_kind: tally(legs.map((l) => kinds.get(l.id) ?? "(no account)")),
+    movements_by_flow_kind: grouped(db, "SELECT flow_kind AS label, COUNT(*) AS n FROM movements GROUP BY 1 ORDER BY 1"),
+    flows_by_kind: grouped(db, "SELECT kind AS label, COUNT(*) AS n FROM flows WHERE retired_on IS NULL GROUP BY 1 ORDER BY 1"),
+    flow_evidence_by_source: grouped(db, "SELECT source_kind AS label, COUNT(*) AS n FROM flow_evidence GROUP BY 1 ORDER BY 1"),
+    flow_links_by_kind: grouped(db, "SELECT kind AS label, COUNT(*) AS n FROM flow_links GROUP BY 1 ORDER BY 1"),
+    statements: grouped(db, "SELECT 'card ' || currency AS label, COUNT(*) AS n FROM cc_statements GROUP BY 1 ORDER BY 1"),
+    open_conditions: tally(open.map((o) => conditionFamilyLabel(o.key))),
+    open_jobs: (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('queued', 'running')").get() as { n: number }).n,
+    tables: Object.fromEntries(documentTables(db).flatMap((t) => (counts.get(t)! > 0 ? [[t, counts.get(t)!]] : []))),
+  };
+}
+
+/**
+ * A digest per document table, whatever the order of its rows; the instants a row was written or
+ * checked at are left out. Compared inside one replay only (`--twice`, «did this pass change
+ * anything»), never kept: a digest of a small table could be guessed back.
+ */
+export function documentTableDigests(db: Database.Database): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const table of documentTables(db)) {
+    const columns = (db.prepare(`SELECT name FROM pragma_table_info(?)`).all(table) as { name: string }[]).map((c) => c.name).filter((c) => !c.endsWith("_at"));
+    if (columns.length === 0) continue;
+    const rows = db.prepare(`SELECT ${columns.map((c) => `"${c}"`).join(", ")} FROM "${table}"`).raw().all() as unknown[][];
+    const hash = crypto.createHash("sha256");
+    for (const r of rows.map((row) => JSON.stringify(row)).sort()) hash.update(r).update("\n");
+    out[table] = `${rows.length}:${hash.digest("hex")}`;
+  }
+  return out;
+}

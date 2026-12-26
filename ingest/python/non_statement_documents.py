@@ -24,6 +24,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from cfraser_dir import cfraser_dir
+
 TEMPLATES_PATH = Path(__file__).resolve().parent / "non_statement_templates.json"
 
 _RE_SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -115,7 +117,7 @@ def main() -> int:
     ap.add_argument("--undo", action="store_true", help="remove the mark instead")
     ap.add_argument("--list", action="store_true", help="list the marked files")
     args = ap.parse_args()
-    cfraser = Path(__file__).resolve().parent.parent.parent / "cfraser"
+    cfraser = cfraser_dir()
     state_path = cfraser / "inbox-not-statements.json"
     if args.list:
         for digest, mark in sorted(load_not_statements(state_path).items(), key=lambda kv: str(kv[1].get("file"))):

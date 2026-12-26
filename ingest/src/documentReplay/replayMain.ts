@@ -1,0 +1,330 @@
+/**
+ * A new installation from documents an earlier one kept: the real polls, parsers and importers over
+ * an empty database, with no sign-in and no network (docs/document-replay.md).
+ *
+ *   npm run replay:documents -w nw-tracker-ingest -- --capture=<a cfraser/ folder> --reference-db=<an nw-tracker.db> --out=<folder>
+ *     --drop-before=<YYYY-MM>       leave out the documents before a month
+ *     --gaps=<seed>                 lose random months, per kind of document, …
+ *     --gaps-older-than=<years>     … among those older than this (default 3)
+ *     --shuffle=<seed>              the documents in random arrivals, a full poll after each …
+ *     --batches=<n>                 … this many (default 3)
+ *     --twice                       then everything again on the same database, which must not change
+ *     --keep                        keep the work folder (it holds the documents and the database)
+ *     --name=<text>                 the summary's file name (default «replay»)
+ *   … -- --compare=<a.json>,<b.json>            what differs between two summaries
+ *   … -- --summarize-db=<db> --out=<folder>     the summary of any database
+ *
+ * The capture and the reference database are only read. The reference gives the public prices and
+ * rates the server's syncs would have fetched, nothing of the person's. Exit status: non-zero when
+ * a site was reached for, a job is left, or `--twice` changed something; a step that fails is in the
+ * summary, as it would be in the app.
+ */
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { chileDayOf } from "nw-tracker-contracts/formats/dates";
+import { DOCUMENT_REPLAY_RESULT_PREFIX, type IngestRunCompletion, type IngestRunRequest } from "nw-tracker-contracts";
+import { numberArgs } from "./replayArgs.js";
+import { ensureDir, resolveRepoRoot } from "../paths.js";
+import { processStepRunner } from "../runner/steps.js";
+import { runRequestedRun, runStepEnv } from "../runner/runRequest.js";
+import { ingestClient } from "../serverApi.js";
+import { sourceSwitches } from "../setup/setupConfig.js";
+import { readCapture, stageDocuments, stageSettings, type CapturedDocument } from "./capture.js";
+import { DOCUMENT_REPLAY_ENV } from "./replayMode.js";
+import { replayStepRunner } from "./replaySteps.js";
+import { sandboxProfile } from "./sandbox.js";
+import { selectDocuments, shuffledBatches } from "./selection.js";
+import { summaryDiff, summaryText, type ReplaySummary } from "./summaryDiff.js";
+
+const argv = process.argv.slice(2);
+const flag = (name: string) => argv.includes(`--${name}`);
+const arg = (name: string) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+/** npm runs this in ingest/: a relative path is relative to where the command was typed. */
+const pathArg = (name: string): string => {
+  const v = arg(name);
+  if (!v) throw new Error(`--${name}= is required`);
+  return path.resolve(process.env.INIT_CWD ?? process.cwd(), v);
+};
+
+const repoRoot = resolveRepoRoot();
+const serverDir = path.join(repoRoot, "server");
+const INSIDE_ENV = "NW_REPLAY_INSIDE";
+/** Polls without new documents before «still changing» is a finding. The first run of an installation needs a few: what waits is sent again. */
+const MAX_POLLS_PER_BATCH = 5;
+
+function readJson(file: string): ReplaySummary {
+  // json-ok: a summary this command wrote; only its numbers are read
+  return JSON.parse(fs.readFileSync(file, "utf8")) as ReplaySummary;
+}
+
+/** Run one of the server's replay scripts and return the JSON of its result line (null when it prints none). */
+function serverScript(script: string, args: readonly string[]): unknown {
+  const r = spawnSync(process.execPath, ["--import", "tsx", `scripts/${script}`, ...args], { cwd: serverDir, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0) throw new Error(`${script} failed (${r.status ?? r.signal}): ${r.stderr.slice(-2000)}`);
+  const [, result] = r.stdout.split(DOCUMENT_REPLAY_RESULT_PREFIX);
+  // json-ok: the output of this repo's own script
+  return result === undefined ? null : (JSON.parse(result) as unknown);
+}
+
+function writeSummary(summary: ReplaySummary): void {
+  const out = ensureDir(pathArg("out"));
+  const name = arg("name") ?? "replay";
+  fs.writeFileSync(path.join(out, `${name}.json`), `${JSON.stringify(summary, null, 2)}\n`);
+  fs.writeFileSync(path.join(out, `${name}.txt`), summaryText(summary));
+  console.log(`summary: ${path.join(out, `${name}.json`)}`);
+}
+
+// -- Outside the wall: the work folder, the wall itself -------------------------------------------
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer().once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address() as net.AddressInfo;
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+/** The main checkout too: a worktree's live data is there. */
+function checkouts(): string[] {
+  const git = spawnSync("git", ["-C", repoRoot, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" });
+  return git.status === 0 ? [...new Set([repoRoot, path.dirname(git.stdout.trim())])] : [repoRoot];
+}
+
+async function launch(): Promise<number> {
+  const capture = pathArg("capture");
+  const reference = pathArg("reference-db");
+  const out = ensureDir(pathArg("out"));
+  if (!fs.existsSync("/usr/bin/sandbox-exec")) throw new Error("a replay needs macOS's sandbox-exec: without it nothing holds Python and the other tools off the network");
+  // Short, and resolved: tsx's sockets live under it and a socket's path has ~100 characters.
+  const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nw-replay-")));
+  try {
+    for (const dir of ["home", "tmp", "sync"]) ensureDir(path.join(work, dir));
+    for (const suffix of ["", "-wal"]) if (fs.existsSync(reference + suffix)) fs.copyFileSync(reference + suffix, path.join(work, `reference.db${suffix}`));
+    const port = await freePort();
+    const roots = checkouts();
+    const profile = path.join(work, "wall.sb");
+    fs.writeFileSync(
+      profile,
+      sandboxProfile({
+        serverPort: port,
+        workDir: work,
+        readOnly: [...roots, capture],
+        unreadable: [...roots.flatMap((r) => [".env", "cfraser", "server/data"].map((p) => path.join(r, p))), path.join(os.homedir(), "Library", "Keychains")].filter((p) => fs.existsSync(p)),
+      })
+    );
+    // Built from nothing: no setting or secret of the shell reaches a step.
+    const env: NodeJS.ProcessEnv = {
+      PATH: process.env.PATH,
+      LANG: process.env.LANG ?? "en_US.UTF-8",
+      ...(process.env.INIT_CWD ? { INIT_CWD: process.env.INIT_CWD } : {}),
+      ...(process.env.NW_TRACKER_PARALLEL_LANES ? { NW_TRACKER_PARALLEL_LANES: process.env.NW_TRACKER_PARALLEL_LANES } : {}),
+      HOME: path.join(work, "home"),
+      TMPDIR: path.join(work, "tmp"),
+      [INSIDE_ENV]: work,
+      [DOCUMENT_REPLAY_ENV]: "1",
+      NW_REPLAY_SERVER_PORT: String(port),
+      NW_REPLAY_BLOCKED_LOG: path.join(work, "blocked.log"),
+      NODE_OPTIONS: `--import=${path.join(import.meta.dirname, "networkGuard.mjs")}`,
+      SERVER_URL: `http://127.0.0.1:${port}`,
+      PORT: String(port),
+      HOST: "127.0.0.1",
+      NW_TRACKER_TEST_DB: path.join(work, "replay.db"),
+      BACKGROUND_JOBS_ENABLED: "0",
+      NW_TRACKER_ROOT_DOTENV: "0",
+      NW_TRACKER_SYNC_FILES_DIR: path.join(work, "sync"),
+      CFRASER_CSV_DIR: path.join(work, "cfraser"),
+      CFRASER_INBOX_DIR: path.join(work, "cfraser", "inbox"),
+    };
+    const inner = spawn("/usr/bin/sandbox-exec", ["-f", profile, process.execPath, "--import", "tsx", import.meta.filename, ...argv], { cwd: path.join(repoRoot, "ingest"), env, stdio: ["ignore", "inherit", "inherit"] });
+    const code = await new Promise<number>((resolve, reject) => {
+      inner.once("error", reject);
+      inner.once("exit", (status) => resolve(status ?? 1));
+    });
+    // The wall lets nothing be written outside the work folder: the summary is carried out here.
+    const summary = path.join(work, "summary.json");
+    if (fs.existsSync(summary)) writeSummary(readJson(summary));
+    if (code !== 0) console.error(`the replay failed (${code}); its logs are deleted with the work folder unless --keep is given. Summaries: ${out}`);
+    return code;
+  } finally {
+    if (flag("keep")) console.log(`kept ${work}: it holds personal documents`);
+    else fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+// -- Inside the wall ------------------------------------------------------------------------------
+
+/** Both walls refuse a public address before any document is read; the attempt stays out of the run's log. */
+function assertWallsHold(work: string): void {
+  const probe = (env: NodeJS.ProcessEnv) =>
+    spawnSync(process.execPath, ["-e", 'require("node:net").connect(443, "1.1.1.1").once("connect", () => process.exit(0)).once("error", (e) => { console.log(e.code); process.exit(3); })'], { env, encoding: "utf8", timeout: 10_000 });
+  const { NODE_OPTIONS: _guard, ...bare } = process.env;
+  const kernel = probe(bare);
+  if (kernel.status !== 3 || kernel.stdout.trim() !== "EPERM") throw new Error(`the kernel's wall does not hold: a connection to a public address ended with ${kernel.status} ${kernel.stdout.trim()}`);
+  const log = path.join(work, "probe.log");
+  if (probe({ ...process.env, NW_REPLAY_BLOCKED_LOG: log }).status === 0 || !fs.existsSync(log)) throw new Error("the network guard does not record a refused connection");
+}
+
+async function startServer(work: string): Promise<ChildProcess> {
+  const logFd = fs.openSync(path.join(work, "server.log"), "a");
+  const child = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], { cwd: serverDir, stdio: ["ignore", logFd, logFd] });
+  for (let i = 0; i < 240; i++) {
+    if (child.exitCode !== null) throw new Error(`the server ended at start: ${fs.readFileSync(path.join(work, "server.log"), "utf8").slice(-2000)}`);
+    const up = await fetch(`${process.env.SERVER_URL}/api/health`).then((r) => r.ok, () => false);
+    if (up) return child;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  child.kill();
+  throw new Error(`the server did not answer within two minutes: ${fs.readFileSync(path.join(work, "server.log"), "utf8").slice(-2000)}`);
+}
+
+type Failures = Map<string, { polls: number; class: string }>;
+
+async function replay(work: string): Promise<number> {
+  const db = path.join(work, "replay.db");
+  const cfraser = path.join(work, "cfraser");
+  const blockedLog = path.join(work, "blocked.log");
+  assertWallsHold(work);
+  const now = new Date();
+  const today = chileDayOf(now);
+  const capture = readCapture(pathArg("capture"));
+  const n = numberArgs(arg);
+  const dropBefore = arg("drop-before");
+  if (dropBefore !== undefined && !/^\d{4}-\d{2}$/.test(dropBefore)) throw new Error("--drop-before is a month, YYYY-MM");
+  const documents = selectDocuments(capture.documents, { dropBefore, ...(n.gaps === undefined ? {} : { gaps: { seed: n.gaps, olderThanYears: n.gapsOlderThan } }) }, today);
+  const batches = n.shuffle === undefined ? [documents] : shuffledBatches(documents, n.shuffle, n.batches);
+  console.log(`${documents.length} of ${capture.documents.length} document(s), in ${batches.length} arrival(s)`);
+  for (const name of capture.leftOut) console.log(`left out of the capture, no rule names it: ${name}`);
+
+  serverScript("document-replay.ts", ["init", `--reference=${path.join(work, "reference.db")}`]);
+  const server = await startServer(work);
+  const digests = () => serverScript("document-replay-summary.ts", [`--db=${db}`, "--digests"]) as Record<string, string>;
+  const changedTables = (a: Record<string, string>, b: Record<string, string>) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((t) => a[t] !== b[t]).sort();
+
+  /** One full poll, asked for by the server's own dispatch and reported to it. */
+  const poll = async (staged: ReturnType<typeof stageDocuments>): Promise<IngestRunCompletion> => {
+    const request = serverScript("document-replay.ts", ["dispatch", `--switches=${JSON.stringify({ source_switches: sourceSwitches() })}`]) as IngestRunRequest;
+    const completion = await runRequestedRun(request, {
+      makeRunner: (logFd) => replayStepRunner(processStepRunner({ cwd: path.join(repoRoot, "ingest"), logFd, env: runStepEnv(request), concurrent: true }), staged, cfraser),
+      backupPassphraseStored: () => false,
+    });
+    await ingestClient().completeRun(request.run_id, completion);
+    return completion;
+  };
+
+  /** Every arrival with its polls, until one changes nothing. */
+  const importAll = async (arrivals: readonly (readonly CapturedDocument[])[]): Promise<{ polls: number; settled: boolean; last: Failures }> => {
+    fs.rmSync(cfraser, { recursive: true, force: true });
+    stageSettings(capture, cfraser, now);
+    let polls = 0;
+    let settled = true;
+    let last: Failures = new Map();
+    for (const [i, batch] of arrivals.entries()) {
+      const staged = stageDocuments(capture, batch, cfraser);
+      let before = digests();
+      settled = false;
+      for (let k = 0; k < MAX_POLLS_PER_BATCH && !settled; k++) {
+        const started = Date.now();
+        const completion = await poll(staged);
+        polls++;
+        const after = digests();
+        const changed = changedTables(before, after);
+        const failed = (completion.steps ?? []).filter((s) => !s.ok);
+        console.log(`arrival ${i + 1}, poll ${k + 1}: ${Math.round((Date.now() - started) / 1000)} s, ${failed.length} failed step(s), ${changed.length} table(s) changed`);
+        // Only the last poll's failures stand: an import that waited for another is no finding.
+        last = new Map(failed.map((s) => [s.label, { polls: (last.get(s.label)?.polls ?? 0) + 1, class: s.failure_class?.class ?? "unclassified" }]));
+        settled = changed.length === 0;
+        before = after;
+      }
+    }
+    return { polls, settled, last };
+  };
+
+  const failure: string[] = [];
+  try {
+    const first = await importAll(batches);
+    if (!first.settled) failure.push(`the database still changed after ${MAX_POLLS_PER_BATCH} polls without new documents`);
+    const counts = serverScript("document-replay-summary.ts", [`--db=${db}`]) as ReplaySummary;
+    const payloads = path.join(work, "payloads");
+    const dump = spawnSync(process.execPath, [path.join(repoRoot, "scripts", "dump-api-payloads.mjs"), `--base=${process.env.SERVER_URL}`, `--out=${payloads}`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    if (dump.status !== 0) failure.push(`the app's routes could not be read: ${dump.stderr.slice(-500)}`);
+    const routes = dump.status === 0 ? routeStatuses(path.join(payloads, "index.json")) : { asked: 0, not_200: {} };
+
+    let twice: ReplaySummary = {};
+    if (flag("twice")) {
+      const before = digests();
+      const again = await importAll([documents]);
+      const changed = changedTables(before, digests());
+      const rows = (d: Record<string, string>, t: string) => d[t]?.split(":")[0] ?? "0";
+      const after = digests();
+      twice = { second_import: { polls: again.polls, changed_tables: changed.map((t) => `${t} ${rows(before, t)} → ${rows(after, t)} row(s)`) } };
+      if (changed.length > 0) failure.push(`importing everything again changed ${changed.length} table(s): ${changed.join(", ")}`);
+    }
+
+    const blocked = fs.existsSync(blockedLog) ? fs.readFileSync(blockedLog, "utf8").trim().split("\n") : [];
+    if (blocked.length > 0) failure.push(`${blocked.length} attempt(s) to reach a site: ${[...new Set(blocked)].slice(0, 10).join("; ")}`);
+    if (counts.open_jobs !== 0) failure.push(`${String(counts.open_jobs)} job(s) left in the queue`);
+    const kinds: Record<string, number> = {};
+    for (const d of documents) kinds[d.kind] = (kinds[d.kind] ?? 0) + 1;
+    const summary: ReplaySummary = {
+      run: {
+        documents_left_out: capture.documents.length - documents.length,
+        arrivals: batches.length,
+        polls: first.polls,
+        settled: first.settled ? "yes" : "no",
+        minutes: Math.round((Date.now() - now.getTime()) / 60_000),
+        capture_folders_without_a_rule: capture.leftOut,
+      },
+      documents: kinds,
+      ...counts,
+      failed_steps: Object.fromEntries([...first.last].map(([label, f]) => [`${label} [${f.class}]`, f.polls])),
+      routes,
+      ...twice,
+      problems: failure,
+    };
+    fs.writeFileSync(path.join(work, "summary.json"), JSON.stringify(summary));
+  } finally {
+    server.kill();
+  }
+  for (const f of failure) console.error(`PROBLEM: ${f}`);
+  return failure.length > 0 ? 1 : 0;
+}
+
+/** The app's pages that did not answer 200, by route: ids and dates in a path are masked. */
+function routeStatuses(indexFile: string): ReplaySummary {
+  // json-ok: written by scripts/dump-api-payloads.mjs, this repo's own
+  const index = JSON.parse(fs.readFileSync(indexFile, "utf8")) as { path: string; status: number }[];
+  const not200: Record<string, number> = {};
+  for (const r of index) {
+    if (r.status === 200) continue;
+    const route = r.path.split("?")[0]!.replace(/\/[^/]*\d[^/]*/g, "/:id");
+    not200[`${r.status} ${route}`] = (not200[`${r.status} ${route}`] ?? 0) + 1;
+  }
+  return { asked: index.length, not_200: not200 };
+}
+
+async function main(): Promise<number> {
+  const compare = arg("compare")?.split(",");
+  if (compare) {
+    if (compare.length !== 2) throw new Error("--compare=<a.json>,<b.json>");
+    const [a, b] = compare.map((f) => readJson(path.resolve(process.env.INIT_CWD ?? process.cwd(), f)));
+    const lines = summaryDiff(a!, b!);
+    console.log(lines.length === 0 ? "the same counts" : lines.join("\n"));
+    return 0;
+  }
+  if (arg("summarize-db")) {
+    writeSummary(serverScript("document-replay-summary.ts", [`--db=${pathArg("summarize-db")}`]) as ReplaySummary);
+    return 0;
+  }
+  const work = process.env[INSIDE_ENV];
+  return work ? replay(work) : launch();
+}
+
+process.exitCode = await main().catch((err: unknown) => {
+  console.error(`FAILED: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
+  return 1;
+});

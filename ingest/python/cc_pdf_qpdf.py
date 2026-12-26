@@ -21,14 +21,15 @@ import unicodedata
 from pathlib import Path
 from typing import List, Optional, Tuple
 
+from cfraser_dir import cfraser_dir
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 
 import cc_cards
 from statement_values import parse_dd_mm_yy_to_iso
 
-REPO_ROOT = SCRIPT_DIR.parent.parent
 
-CFRASER = REPO_ROOT / "cfraser"
+CFRASER = cfraser_dir()
 # The fetchers' own configs: the holder's RUT at each bank, which its mailed PDFs are locked with.
 SANTANDER_CONFIG = CFRASER / "santander-fetch.json"
 LIDER_CONFIG = CFRASER / "lider-fetch.json"

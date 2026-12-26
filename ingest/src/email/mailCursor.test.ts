@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { ImapFlow } from "imapflow";
 import type { IngestResult } from "nw-tracker-contracts";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MailSession } from "./imapSession.js";
 import {
   assertDistinctStreams,
@@ -88,6 +88,24 @@ describe("mail streams (cursor + pending)", () => {
   });
   beforeEach(() => {
     for (const d of ["mail-cache", "mail-cursor", "mail-pending"]) fs.rmSync(path.join(root, d), { recursive: true, force: true });
+  });
+
+  it("a document replay takes the captured mails instead of the mailbox, once, and marks the old ones", async () => {
+    await read([A, B, OLD]);
+    for (const d of ["mail-cursor", "mail-pending"]) fs.rmSync(path.join(root, d), { recursive: true });
+    const session = new MailSession({ connect: async () => Promise.reject(new Error("a replay opens no mailbox")) });
+    vi.stubEnv("NW_TRACKER_DOCUMENT_REPLAY", "1");
+    try {
+      const spec = { ...SPEC, wantSubject: (subject: string) => subject !== "Bill 2" };
+      const first = await readMailStream(session, spec, { dryRun: false, now: NOW, todayYmd: TODAY });
+      expect(first.fresh).toBe(2);
+      expect(first.pending.map((p) => [p.id, p.old])).toEqual([["<m3@x>", true], ["<m1@x>", undefined]]);
+      const second = await readMailStream(session, spec, { dryRun: false, now: NOW, todayYmd: TODAY });
+      expect([second.fresh, second.pending.length]).toEqual([0, 2]);
+      expect(readMailCursor(SPEC.stream, INBOX)).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("reads every inbox from its own cursor and stages a mail that is in two of them once", async () => {
