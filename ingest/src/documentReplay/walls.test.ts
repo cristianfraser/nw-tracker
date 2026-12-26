@@ -42,7 +42,7 @@ describe.runIf(fs.existsSync("/usr/bin/sandbox-exec"))("the kernel's wall", () =
     fs.mkdirSync(kept);
     fs.writeFileSync(path.join(kept, "secret"), "s");
     const profile = path.join(dir, "wall.sb");
-    fs.writeFileSync(profile, sandboxProfile({ serverPort: PORT, workDir: work, readOnly: [dir], unreadable: [path.join(kept, "secret")] }));
+    fs.writeFileSync(profile, sandboxProfile({ serverPort: PORT, workDir: work, unreadable: [path.join(kept, "secret")] }));
     const inside = (...command: string[]) =>
       spawnSync("/usr/bin/sandbox-exec", ["-f", profile, ...command], { env: { PATH: process.env.PATH, NW_REPLAY_SERVER_PORT: String(PORT), OTHER_PORT: String(PORT + 1) }, encoding: "utf8" });
     expect(inside(process.execPath, "-e", TRY).stdout.trim()).toBe('["own","EPERM","EPERM"]');

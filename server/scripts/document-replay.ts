@@ -2,16 +2,21 @@
  * The database side of a document replay (`ingest/src/documentReplay/replayMain.ts` runs it; not
  * meant to be run by hand). The database is `NW_TRACKER_TEST_DB`, an absolute path.
  *
- *   init --reference=<db>        build the empty database and copy the public market data into it
+ *   snapshot --reference=<db>    copy the reference database, only read, beside the replay's
+ *   init                         build the empty database and copy the snapshot's public market data into it
  *   dispatch --switches=<json>   queue a full sources poll and start its job as the scheduler would:
  *                                the run request the ingest service would get, after `DOCUMENT_REPLAY_RESULT_PREFIX`
  */
+import path from "node:path";
 import Database from "better-sqlite3";
-import { DOCUMENT_REPLAY_RESULT_PREFIX } from "nw-tracker-contracts";
+import { DOCUMENT_REPLAY_RESULT_PREFIX, DOCUMENT_REPLAY_WORK_ENV } from "nw-tracker-contracts";
 import { DEMO_MARKET_TABLES } from "../src/demoData/demoMarketArtifact.js";
 
 const dbFile = process.env.NW_TRACKER_TEST_DB ?? "";
-if (!dbFile.startsWith("/")) throw new Error("NW_TRACKER_TEST_DB must be the absolute path of the replay's database");
+const work = process.env[DOCUMENT_REPLAY_WORK_ENV];
+// Before `db.js` is imported, which migrates whatever database it opens.
+if (!work || dbFile !== path.join(work, "replay.db")) throw new Error("NW_TRACKER_TEST_DB must be the replay's own database, in its work folder");
+const referenceCopy = path.join(work, "reference.db");
 const arg = (name: string): string => {
   const hit = process.argv.find((a) => a.startsWith(`--${name}=`));
   if (!hit) throw new Error(`--${name}= is required`);
@@ -25,9 +30,15 @@ const arg = (name: string): string => {
  */
 const REFERENCE_TABLES = [...DEMO_MARKET_TABLES, "fx_daily_bid_ask", "equity_splits", "rate_row_sources", "live_market_quotes", "market_symbols"] as const;
 
+async function snapshot(): Promise<void> {
+  const reference = new Database(arg("reference"), { readonly: true, fileMustExist: true });
+  await reference.backup(referenceCopy);
+  reference.close();
+}
+
 async function init(): Promise<void> {
   const { db } = await import("../src/db.js");
-  const source = new Database(arg("reference"), { readonly: true, fileMustExist: true });
+  const source = new Database(referenceCopy, { readonly: true, fileMustExist: true });
   const accounts = db.prepare("SELECT COUNT(*) AS n FROM accounts").get() as { n: number };
   if (accounts.n > 0) throw new Error(`${dbFile} already holds ${accounts.n} account(s): a replay starts from an empty database`);
   const columnsOf = (d: Database.Database, t: string) => (d.prepare("SELECT name FROM pragma_table_info(?)").all(t) as { name: string }[]).map((c) => c.name);
@@ -64,6 +75,7 @@ async function dispatch(): Promise<void> {
 }
 
 const command = process.argv[2];
-if (command === "init") await init();
+if (command === "snapshot") await snapshot();
+else if (command === "init") await init();
 else if (command === "dispatch") await dispatch();
-else throw new Error("document-replay.ts init | dispatch");
+else throw new Error("document-replay.ts snapshot | init | dispatch");

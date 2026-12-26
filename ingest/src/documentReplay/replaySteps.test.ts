@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { ATOMS, atomCommand } from "../runner/atoms.js";
 import type { IngestCommand, StepRunner } from "../runner/steps.js";
 import { AFC_CERTIFICATE } from "./capture.js";
-import { replayStepRunner } from "./replaySteps.js";
+import { replayScripts, replayStepRunner } from "./replaySteps.js";
 
 let cfraser: string;
 beforeEach(() => (cfraser = fs.mkdtempSync(path.join(os.tmpdir(), "nw-replay-steps-"))));
@@ -63,4 +63,11 @@ it("never starts a step only a site can answer, and counts it as its unit's", as
   expect((await x.step("positions", atomCommand(ATOMS.fintualPositions, "apply"))).skipped).toBe(true);
   expect(ran).toEqual([]);
   expect(real.steps.map((s) => [s.label, s.ok])).toEqual([["positions", true]]);
+});
+
+it("loads the replay's preload before a TypeScript command only", () => {
+  expect(replayScripts({ a: "tsx --import ./x.ts src/a.ts", b: "python/.venv/bin/python python/b.py" })).toEqual({
+    a: "tsx --import ./src/documentReplay/stepPreload.ts --import ./x.ts src/a.ts",
+    b: "python/.venv/bin/python python/b.py",
+  });
 });

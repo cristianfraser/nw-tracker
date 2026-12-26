@@ -52,7 +52,8 @@ function entries(root: string, dir: string): fs.Dirent[] {
   return fs
     .readdirSync(abs, { withFileTypes: true })
     .filter((e) => !e.name.startsWith("."))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    // By code unit: a seed's draw follows the order, which must not depend on the machine's language.
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
 const filesIn = (root: string, dir: string) => entries(root, dir).filter((e) => e.isFile()).map((e) => e.name);

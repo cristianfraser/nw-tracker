@@ -53,6 +53,7 @@ const config: KnipConfig = {
       "entry": [
         "src/**/main.ts",
         "src/**/*Main.ts",
+        "src/documentReplay/stepPreload.ts",
         "src/**/*.test.ts"
       ],
       "project": [

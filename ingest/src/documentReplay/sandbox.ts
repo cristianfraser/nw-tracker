@@ -9,8 +9,6 @@ export type SandboxRules = {
   /** The one port of this machine that may be reached: the replay's server. */
   serverPort: number;
   workDir: string;
-  /** Never written: this checkout, the main one, the capture. */
-  readOnly: readonly string[];
   /** Never read: `.env`, the live `cfraser/` and database, the Keychain. */
   unreadable: readonly string[];
 };
@@ -33,7 +31,8 @@ export function sandboxProfile(r: SandboxRules): string {
     '(deny process-exec (literal "/usr/bin/security") (literal "/usr/bin/osascript") (regex #"^/Applications/(Google Chrome|Chromium|Firefox|Safari)"))',
     // Setuid, so refused inside: a step's leftover processes are found with it.
     '(allow process-exec* (with no-sandbox) (literal "/bin/ps"))',
-    ...r.readOnly.map((p) => `(deny file-write* (subpath ${quoted(real(p))}))`),
+    "(deny file-write*)",
+    '(allow file-write* (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))',
     ...r.unreadable.map((p) => `(deny file-read* file-write* (subpath ${quoted(real(p))}))`),
     `(allow file-read* file-write* (subpath ${work}))`,
     "",
