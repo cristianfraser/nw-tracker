@@ -8,6 +8,7 @@ import {
   brokerCashAccountIds,
   cashOpeningBalance,
   CashOpeningInputError,
+  recordBrokerStatedCash,
   removeCashOpeningByHand,
   settleCashOpening,
   supplyCashOpeningByHand,
@@ -75,6 +76,9 @@ const fund = (d: number, usd: number) => {
 /** The balance by the movements' own days (the display reader counts a row dated after today from today). */
 const balance = (d: number) => Math.round(sumNativeThroughDate(wallet(), day(d), "usd") * 100) / 100;
 const entries = () => db.prepare(`SELECT occurred_on, amount_minor FROM movements WHERE flow_kind = 'opening_balance' AND account_id = ?`).all(wallet());
+
+const conditionBody = () =>
+  (db.prepare(`SELECT body FROM app_messages WHERE condition_key = 'cash-opening:fintual' ORDER BY id DESC LIMIT 1`).get() as { body: string }).body;
 
 /** The wallet's ledger, its row and its condition: the same for any order of arrival. */
 function ledger(): unknown {
@@ -179,14 +183,62 @@ describe("a broker cash account that spends money it never received on file", ()
       // The documents moved −130 through the read; the broker holds 45: 175 were there before.
       expect(cashOpeningBalance(wallet())).toMatchObject({ basis: "broker_read", amount: 175, closed_by: "broker_read", first_day: day(5) });
       expect(read.verdicts.find((v) => v.currency === "usd")).toMatchObject({ status: "ok", ledger_cash: 45, diff: 0 });
-      expect(hasOpenAppMessage("cash-opening:fintual")).toBe(false);
-      expect(cashOpeningBalanceDto(wallet())).toMatchObject({ missing: false, basis: "broker_read", cost_known: false });
+      // The read states no cost: the condition stays, and says what to enter.
+      expect(hasOpenAppMessage("cash-opening:fintual")).toBe(true);
+      expect(conditionBody()).toMatch(/the 175 USD the broker's read puts before 2098-06-05 has no purchase day and no pesos paid/);
+      expect(conditionBody()).toMatch(/Enter the day it was bought and the pesos paid/);
+      expect(conditionBody()).not.toMatch(/at least/);
+      expect(cashOpeningBalanceDto(wallet())).toMatchObject({ missing: false, basis: "broker_read", cost_applies: true, cost_known: false });
       // A read that states less than the documents prove sizes nothing: the difference is the balance check's.
       applyBrokerBalances(
         brokerBalancesKind.payload.parse({ ...payload, read_at: `${day(21)}T12:00:00-04:00`, balances: [{ currency: "usd", cash: 0, stated: {}, stated_at: `${day(21)}T12:00:00-04:00` }] }),
         "vitest-cash-opening-read-2"
       );
       expect(cashOpeningBalance(wallet())).toMatchObject({ basis: "broker_read", amount: 130 });
+    });
+  });
+
+  it("takes the purchase day and pesos of a balance the broker's read stated, and a later read keeps them", () => {
+    onCleanInstall(() => {
+      send(story());
+      const read = (d: number) =>
+        applyBrokerBalances(
+          brokerBalancesKind.payload.parse({
+            broker: "fintual",
+            read_at: `${day(d)}T12:00:00-04:00`,
+            balances: [{ currency: "usd", cash: 45, stated: {}, stated_at: `${day(d)}T12:00:00-04:00` }],
+          }),
+          `vitest-cash-opening-cost-${d}`
+        );
+      read(20);
+      expect(() => foreignFxTaxGainsForYear(2098, options, loadWallet)).toThrow(ForeignCashCostUnknownError);
+
+      supplyCashOpeningByHand(wallet(), { amount: 175, acquired_on: day(2), cost: 157_500 });
+      reportCashOpenings(["fintual"]);
+      expect(hasOpenAppMessage("cash-opening:fintual")).toBe(false);
+      const verdict = read(21).verdicts.find((v) => v.currency === "usd");
+      expect(verdict).toMatchObject({ status: "ok", diff: 0 });
+      expect(cashOpeningBalance(wallet())).toMatchObject({ basis: "manual", amount: 175, manual_acquired_on: day(2), manual_cost: 157_500 });
+      expect(hasOpenAppMessage("cash-opening:fintual")).toBe(false);
+      expect(foreignFxTaxGainsForYear(2098, options, loadWallet).disposals[0]).toMatchObject({ amount: 50, costClp: 45_000 });
+    });
+  });
+
+  it("ends with the broker's read when the money is pesos, which have no cost to enter", () => {
+    onCleanInstall(() => {
+      const pesos = demoBrokerCash().clp;
+      const last = db.prepare(`SELECT MAX(occurred_on) AS d FROM movements WHERE ? IN (account_id, from_account_id, to_account_id)`).get(pesos) as { d: string };
+      const held = supplyCashOpeningByHand(pesos, { amount: 1000, acquired_on: null, cost: null });
+      expect(held.basis).toBe("manual");
+      // Spend past what is on file, so that without the entry the documents prove a shortfall.
+      insertMovement({ accountId: pesos, amount: -900_000_000, currency: "clp", occurredOn: last.d, note: "vitest cash opening pesos", flowKind: "withdrawal" });
+      removeCashOpeningByHand(pesos);
+      reportCashOpenings(["racional"]);
+      expect(hasOpenAppMessage("cash-opening:racional")).toBe(true);
+      recordBrokerStatedCash(pesos, 5000, last.d);
+      reportCashOpenings(["racional"]);
+      expect(cashOpeningBalance(pesos)).toMatchObject({ basis: "broker_read", closed_by: "broker_read" });
+      expect(hasOpenAppMessage("cash-opening:racional")).toBe(false);
     });
   });
 
@@ -234,7 +286,6 @@ describe("a broker cash account that spends money it never received on file", ()
     onCleanInstall(() => {
       send(story());
       const id = wallet();
-      const body = () => (db.prepare(`SELECT body FROM app_messages WHERE condition_key = 'cash-opening:fintual' ORDER BY id DESC LIMIT 1`).get() as { body: string }).body;
       const typed = (acquiredOn: string | null) => {
         db.prepare(`UPDATE cash_opening_balances SET manual_amount_minor = 15000, manual_acquired_on = ?, manual_cost_minor = NULL, manual_cost_currency = NULL WHERE account_id = ?`).run(acquiredOn, id);
         resolveAppMessages("cash-opening:fintual");
@@ -244,10 +295,10 @@ describe("a broker cash account that spends money it never received on file", ()
       typed(null);
       expect(cashOpeningBalance(id)).toMatchObject({ basis: "manual", amount: 150, closed_by: "manual", manual_acquired_on: null, manual_cost: null });
       expect(hasOpenAppMessage("cash-opening:fintual")).toBe(true);
-      expect(body()).toMatch(/150 USD entered by hand has no purchase day and no pesos paid/);
+      expect(conditionBody()).toMatch(/150 USD entered by hand has no purchase day and no pesos paid/);
       typed(day(2));
       expect(hasOpenAppMessage("cash-opening:fintual")).toBe(true);
-      expect(body()).toMatch(/150 USD entered by hand has no pesos paid/);
+      expect(conditionBody()).toMatch(/150 USD entered by hand has no pesos paid/);
 
       supplyCashOpeningByHand(id, { amount: 150, acquired_on: day(2), cost: 135_000 });
       reportCashOpenings(["fintual"]);

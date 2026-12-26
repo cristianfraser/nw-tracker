@@ -71,17 +71,12 @@ export function cashOpeningBalance(accountId: number): CashOpeningBalance | null
 
 /**
  * Every account a person still has something to state for, by account: its earlier balance is only
- * bounded, or it is their own entry of foreign money with no purchase day or no pesos paid (typed
- * before both were required).
+ * bounded, or it is foreign money with no purchase day or no pesos paid (the broker's read states an
+ * amount, never a cost; an entry by hand may predate the rule that requires both).
  */
 export function cashOpeningsToComplete(): CashOpeningBalance[] {
   const rows = db.prepare(`SELECT ${COLUMNS_SQL} FROM cash_opening_balances c ORDER BY c.account_id`).all() as CashOpeningBalance[];
-  return rows.filter((c) => c.closed_at == null || handEntryLacksCost(c));
-}
-
-/** Whether the row counts a person's entry of foreign money that lacks its purchase day or the pesos paid. */
-export function handEntryLacksCost(row: CashOpeningBalance): boolean {
-  return row.basis === "manual" && !cashOpeningCostKnown(row);
+  return rows.filter((c) => c.closed_at == null || !cashOpeningCostKnown(c));
 }
 
 /** Whether a row carries the day its money was bought and what was paid for it: both, from a person. */

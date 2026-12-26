@@ -228,7 +228,7 @@ export interface PositionOpeningHoldingDto {
 export interface CashOpeningBalanceDto {
   /** The day the balance is counted from: the account's first movement on file, or the day the person stated. */
   first_day: string;
-  /** True while nothing states the earlier balance in full: the mark shows, and the broker's condition lists the account (as it does a foreign entry with no day or pesos). */
+  /** True while nothing states the earlier balance in full: the mark shows, and the broker's condition lists the account (as it does foreign money whose `cost_known` is false). */
   missing: boolean;
   /**
    * Where `amount` comes from: `implied` (the least the documents prove: what the account spent
