@@ -18,6 +18,8 @@ per-source switches in `cfraser/setup.json`); what follows is what it writes, fo
 Banks: **santander**, **racional**. Each has its own config file, Keychain item, and
 Chrome profile. Santander signs in with a **RUT**; Racional signs in with an **e-mail**
 (`"email"` instead of `"rut"` in its config, and that same value is the Keychain account).
+**buk** (payslips) also signs in with an e-mail, and its config names the employer's own address:
+`"site": "https://example.buk.cl"`.
 
 1. **Config** — personal identifiers stay in gitignored `cfraser/`, never in the repo.
    Create `cfraser/<bank>-fetch.json`:

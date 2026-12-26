@@ -117,6 +117,10 @@ export const NEEDS_OWNER_FIX: Readonly<Record<NeedsOwnerKind, { label: string; w
     label: "Install what the step runs",
     why: "A program the step runs was never installed on this computer. The step's line names the one command that installs it: run it there, in the nw-tracker folder, then run the unit again from the Activity page.",
   },
+  not_set_up: {
+    label: "Answer the source's setup step",
+    why: "A setting the step needs, which only you know, is missing or wrong in the source's file. The step's line names the setting and the file: answer that source's step in npm run setup, in the nw-tracker folder, or write the setting there, then run the unit again from the Activity page.",
+  },
 };
 
 const loud = (run: SliceRun): SliceStep[] => run.steps.filter(isLoudFailure);

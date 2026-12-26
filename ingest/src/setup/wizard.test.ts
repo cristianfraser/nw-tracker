@@ -357,6 +357,25 @@ describe("npm run setup", () => {
       expect(loadSetupConfig()?.sources.lider).toEqual({ enabled: true });
     });
 
+    it("Buk asks the employer's address, stores its origin, and Enter keeps it the next time", async () => {
+      fs.writeFileSync(path.join(dir, "buk-fetch.json"), JSON.stringify({ rut: RUT, kept_by_hand: "0001" }));
+      const first = await run(["9", "y", "http://example.buk.cl", "https://example.test", "https://example.buk.cl/users/sign_in", "me@work.example", "buk pass", ""], { keychain: stored() });
+      expect(first.text().match(/That is not an employer's Buk address/g)).toHaveLength(2);
+      const file = { rut: RUT, kept_by_hand: "0001", site: "https://example.buk.cl", email: "me@work.example", keychain_service: "nw-tracker-buk" };
+      expect(readJson("buk-fetch.json")).toEqual(file);
+      expect(loadSetupConfig()?.sources.buk).toEqual({ enabled: true });
+      expect(first.text()).toMatch(/9\. Buk \(payslips\): on: me@work\.example, password stored$/m);
+      const kept = await run(["9", "", "", "", "", ""], { keychain: first });
+      expect(kept.questions).toContain("Your employer's Buk address, copied from the browser [https://example.buk.cl]: ");
+      expect(readJson("buk-fetch.json")).toEqual(file);
+    });
+
+    it("Buk switched on before its address was asked shows it missing", async () => {
+      saveSetupConfig({ version: 1, rut: RUT, sources: { buk: { enabled: true } } });
+      fs.writeFileSync(path.join(dir, "buk-fetch.json"), JSON.stringify({ rut: RUT, email: "me@work.example" }));
+      expect((await run([""], { keychain: stored() })).text()).toMatch(/9\. Buk \(payslips\): on, but its ADDRESS IS MISSING/);
+    });
+
     it("a mortgage with a lender that is read: its portal, and no question about how the cuota is paid", async () => {
       const r = await run(["3", "n", "1", "", "k", "", "10", "y", "1", "y", "metlife clave", ""], { keychain: stored() });
       expect(r.questions).toContain("Which lender is it with?\n  [1] MetLife  [o] another lender  (Enter = o) ");

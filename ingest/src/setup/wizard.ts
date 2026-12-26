@@ -23,6 +23,7 @@ import { keychainSecretProblem } from "nw-tracker-contracts/formats/keychainSecr
 import type { KeychainStore } from "../keychain.js";
 import { LIDER_READER_BUILD_COMMAND } from "../lider/readerEnv.js";
 import { CLAVE_UNICA_KEYCHAIN_SERVICE } from "../claveUnica/login.js";
+import { BUK_SITE_EXAMPLE, bukSiteOrigin } from "../buk/site.js";
 import { afcLoginMethod, type AfcLoginMethod } from "../config.js";
 import { AUTOMATIC_LENDERS, automaticLender, type AutomaticLenderId } from "../mortgageLenders.js";
 import { fetchFileText, fetchKeychainService, readFetchFile, removeFetchFileWithoutOwnKeys, writeFetchFile, type FetchFileName } from "./fetchFiles.js";
@@ -351,6 +352,8 @@ type LoginSource = {
   emailQuestion?: string;
   /** The AFC: its site takes its own clave or ClaveÚnica, and the person says which (`askAfcLogin`). */
   asksClaveUnica?: boolean;
+  /** Buk: each employer has its own address, and the person says which (`askBukSite`). */
+  asksSite?: boolean;
 };
 
 /** What switching a site off leaves on: a switch covers the site's sign-in, the mail switch everything mailed. */
@@ -373,6 +376,19 @@ async function askAfcLogin(ctx: Ctx): Promise<AfcLoginMethod> {
   return login;
 }
 
+/** The Buk address on file as the fetcher reads it; null when there is none it would take. */
+const bukSiteOnFile = (): string | null => bukSiteOrigin(fetchFileText("buk", "site") ?? "");
+
+/** The address of the employer's Buk site; written to `buk-fetch.json`, where the fetcher reads it. */
+async function askBukSite(t: Terminal): Promise<void> {
+  const typed = await askText(t, "Your employer's Buk address, copied from the browser", bukSiteOnFile(), (value) =>
+    bukSiteOrigin(value) === null ? `That is not an employer's Buk address. It looks like ${BUK_SITE_EXAMPLE}, https:// included.` : null
+  );
+  const site = bukSiteOrigin(typed);
+  if (site === null) throw new Error("setup: the Buk address was accepted and is none");
+  writeFetchFile("buk", { site });
+}
+
 /** The file's sign-in name: also the Keychain account of the password. */
 const loginAccount = (source: LoginSource): string | null => fetchFileText(source.id, source.identifier);
 
@@ -384,6 +400,7 @@ function loginStatus(ctx: Ctx, source: LoginSource): string {
   if (enabled === false) return "sign-in off";
   const account = loginAccount(source);
   if (enabled === undefined) return account ? `not set up yet (found ${shownAccount(source, account)})` : "not set up yet";
+  if (account && source.asksSite && bukSiteOnFile() === null) return "on, but its ADDRESS IS MISSING: run this step again";
   const how = source.asksClaveUnica && afcLoginMethod() === "clave_unica" ? " with ClaveÚnica" : "";
   return account ? `on: ${shownAccount(source, account)}${how}, ${passwordState(ctx, loginService(source), account)}` : "on, but its file is missing: run this step again";
 }
@@ -401,6 +418,7 @@ async function runLogin(ctx: Ctx, source: LoginSource): Promise<void> {
   }
   // Every RUT file is written when the RUT is asked (Buk's too: it opens the payslip PDFs); here it is asked only if it never was.
   const rut = source.identifier === "rut" || source.id === "buk" ? (ctx.config.rut ?? (await askRut(ctx))) : null;
+  if (source.asksSite) await askBukSite(t);
   if (source.identifier === "email") {
     const email = await askText(t, source.emailQuestion ?? `The e-mail you sign in to ${source.name} with`, before, emailProblem);
     writeFetchFile(source.id, { email });
@@ -740,12 +758,12 @@ const STEPS: readonly Step[] = [
     identifier: "email",
     about: [
       "Buk is a payroll website that some employers use: where yours does, it is the site you open with your",
-      "work e-mail to see your payslips, and signing in there downloads them. For now the tracker knows the",
-      "address of one employer's Buk site only, fixed in the code (ingest/src/buk/fetchMain.ts). Say yes only if",
-      "you see your payslips at that address. With any other employer, or if you have never heard of Buk, say no.",
+      "work e-mail to see your payslips, and signing in there downloads them. Each employer has its own address",
+      `there, like ${BUK_SITE_EXAMPLE}, which is asked next. If you have never heard of Buk, say no.`,
     ],
     password: "Buk password",
     emailQuestion: "Your WORK e-mail, the one you sign in to Buk with",
+    asksSite: true,
   }),
   mortgageStep,
   bcentralStep,
