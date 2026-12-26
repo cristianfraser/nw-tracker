@@ -6,7 +6,8 @@ import { useTaxReturn, useTaxReturnYears, useUsTaxReturn } from "../queries/hook
 import { F22ReturnSections } from "../components/tax/F22ReturnSections";
 import { UsTaxReturnSections } from "../components/tax/UsTaxReturnSections";
 import { UsEstateExposureSection } from "../components/tax/UsEstateExposureSection";
-import { queryLoadError, queryShowsLoading } from "../queries/pageShapeReady";
+import { useChosenKeyView } from "../queries/chosenKeyView";
+import { queryLoadError } from "../queries/pageShapeReady";
 import formStyles from "../components/panel/PanelForm.module.css";
 import styles from "../components/tax/TaxRows.module.css";
 import { LoadError } from "../components/ui/LoadError";
@@ -39,16 +40,14 @@ export function TaxReturnPage() {
   const yearsQ = useTaxReturnYears();
   const years = yearsQ.data;
   const selectedTaxYear = taxYear ?? years?.default_tax_year;
-  const q = useTaxReturn(taxYear);
-  const data = q.data;
+  // First load, or the previous year's return held while the chosen year's loads.
+  const { data, loading, error: clError } = useChosenKeyView(useTaxReturn(taxYear), taxYear);
   // The US return only exists for a year with a 1040; another year shows the F22.
   const usTaxYear = years?.years.find((y) => y.tax_year === selectedTaxYear)?.us_tax_year ?? null;
   const jurisdiction: Jurisdiction = usTaxYear != null ? chosenJurisdiction : "cl";
-  const usQ = useUsTaxReturn(jurisdiction === "us" ? usTaxYear : null);
-  // First load, or the previous year's return held while the chosen year's loads.
-  const loading = queryShowsLoading(q);
-  const usLoading = queryShowsLoading(usQ);
-  const failure = jurisdiction === "us" ? queryLoadError(usQ) : queryLoadError(q);
+  const shownUsTaxYear = jurisdiction === "us" ? usTaxYear : null;
+  const us = useChosenKeyView(useUsTaxReturn(shownUsTaxYear), shownUsTaxYear);
+  const failure = jurisdiction === "us" ? us.error : clError;
 
   const controls: ReactNode = (
     <div className={formStyles.form}>
@@ -100,7 +99,7 @@ export function TaxReturnPage() {
             <ReturnLoadError error={failure} />
           </PageGridTile>
         ) : jurisdiction === "us" ? (
-          <UsTaxReturnSections data={usQ.data} loading={usLoading} controls={controls} />
+          <UsTaxReturnSections data={us.data} loading={us.loading} controls={controls} />
         ) : (
           <F22ReturnSections data={data} loading={loading} controls={controls} />
         )}
