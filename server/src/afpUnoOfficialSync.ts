@@ -117,7 +117,11 @@ export function afpDisplayNote(afp: string, r: DisplayFundUnit): string {
   return `sp:official|afp=${afp}|official=${r.official_day}|lag=${AFP_UNO_DISPLAY_LAG_BUSINESS_DAYS}`;
 }
 
-/** Write display rows of one fund's series; returns the rows that changed a stored value. */
+/**
+ * Write display rows of one fund's series; returns the rows that changed a stored value. The currency is checked
+ * once per batch, in its transaction: every row written here is in pesos (the column's default), so a series in
+ * pesos or empty before the first row is one after the last. Checked per row, each write made the check read the series again.
+ */
 export function upsertAfpDisplayRows(
   seriesKey: string,
   afp: string,
@@ -127,8 +131,8 @@ export function upsertAfpDisplayRows(
   let written = 0;
   const restated: { day: string; previous: number; next: number }[] = [];
   const run = () => {
+    if (rows.length > 0) assertFundSeriesClp(seriesKey, "afpUnoOfficialSync");
     for (const r of rows) {
-      assertFundSeriesClp(seriesKey, "afpUnoOfficialSync");
       const prev = stmtDisplayRow.get(seriesKey, r.day) as { unit_value: number } | undefined;
       if (prev && Math.abs(prev.unit_value - r.unit_value) <= 0.005) continue;
       if (prev) restated.push({ day: r.day, previous: prev.unit_value, next: r.unit_value });

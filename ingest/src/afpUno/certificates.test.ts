@@ -96,7 +96,12 @@ describe("parseMovementsCertificate", () => {
   });
 
   it("reads a fund of any code, and fails on a row without one", () => {
-    expect(parseMovementsCertificate(MOVEMENTS.replace(/     A$/gm, "     G1")).rows.map((r) => r.fund)).toEqual(Array(6).fill("G1"));
+    for (const fund of ["G1", "FG2060", "2060"]) {
+      const { rows } = parseMovementsCertificate(MOVEMENTS.replace(/     A$/gm, `     ${fund}`));
+      expect(rows).toEqual(parseMovementsCertificate(MOVEMENTS).rows.map((r) => ({ ...r, fund })));
+    }
+    // Two words are no code: refused, never read as the last one.
+    expect(() => parseMovementsCertificate(MOVEMENTS.replace(/     A$/gm, "     G 1"))).toThrow(/no fund in row/);
     expect(() => parseMovementsCertificate(MOVEMENTS.replace("56.401,25                  A", "56.401,25"))).toThrow(/«56\.401,25» is not a fund/);
   });
 
