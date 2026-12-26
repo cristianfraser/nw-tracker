@@ -103,7 +103,7 @@ type NeedsOwnerKind = Extract<IngestStepFailureClass, { class: "needs_owner" }>[
 export const NEEDS_OWNER_FIX: Readonly<Record<NeedsOwnerKind, { label: string; why: string }>> = {
   passkey: {
     label: "Confirm this device at the site",
-    why: "The site asks for this device's passkey, which only a person can confirm. Run the step's fetch on the server in a supervised session (--capture --force), confirm at the screen and keep the session; then run the unit again from the Activity page.",
+    why: "The site asks for this device's passkey, which only a person can confirm. Run the command the step's line names in a terminal on the server, confirm at the screen and keep the session; then run the unit again from the Activity page.",
   },
   credentials_rejected: {
     label: "Check the password and store it again",

@@ -117,14 +117,13 @@ decision as its step result, and the nightly run fetches Racional only when that
 # cfraser/racional-fetch.json → { "email": "you@example.com", "keychain_service": "nw-tracker-racional" }
 security add-generic-password -s nw-tracker-racional -a "you@example.com" -w
 
-npm run fetch:racional -- --capture            # first, supervised run
-npm run fetch:racional                         # normal run → cfraser/racional-movements/
+npm run fetch:racional                         # → cfraser/racional-movements/; the first one in a terminal, to confirm the passkey
 npm run import:racional-movements              # report only
 npm run import:racional-movements -- --apply   # write
 ```
 
 Signs in with an **e-mail, not a RUT**, and a new session needs this device's passkey (the nightly
-fails naming it; run a supervised `--capture --force`). The crawl reads the app's own data (its
+fails naming the command to run in a terminal). The crawl reads the app's own data (its
 server functions, recognised by shape) rather than the rendered page, opening «Movimientos» from the
 menu and each new row's detail; each read is staged as one file and sent as a `broker.movements`
 by `import:racional-movements`. The crawl is incremental: a cursor file

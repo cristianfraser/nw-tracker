@@ -133,8 +133,8 @@ supervised trial; `ingest/src/runner/runGates.ts`).
 ## 6. The sessions that need a person
 
 - Drive: `npm run backup:drive-auth -w nw-tracker-ingest` with the OAuth client's id and secret.
-- Racional asks for this device's passkey: a supervised `npm run fetch:racional -- --capture
-  --force` (PARSERS.md «Racional»).
+- Racional asks for this device's passkey: run `npm run fetch:racional -w nw-tracker-ingest` in a
+  terminal at the screen and confirm it (PARSERS.md «Racional»).
 - Lider BCI signs in by itself on the first run. Only with `"solve_bot_check": false` in `cfraser/lider-fetch.json`:
   `npm run fetch:lider-bci -w nw-tracker-ingest -- --hand-check` at the screen, pass the site's bot check in the
   window, and the app signs in and keeps the session.

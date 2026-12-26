@@ -177,7 +177,7 @@ paths:
 - **`broker.movements`: the Racional crawl** (`ingest/src/racional/`). It reads the answers of the app's own server functions,
   recognised by shape because their addresses change with every build.
   - Move only inside the app. A page opened by its address comes already rendered and gives no answer to read.
-  - A new session asks for this device's passkey, which needs a person at the screen (`-- --capture`).
+  - A new session asks for this device's passkey, which needs a person at the screen: any fetch run in a terminal waits for it.
   - A staged row keeps the key the old app printed (`racionalListRowKey`), or the stored cursor stops matching and the
     whole window is read again.
   - A row that cannot be decoded is never sent and fails the step.

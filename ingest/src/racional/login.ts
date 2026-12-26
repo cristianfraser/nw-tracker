@@ -74,12 +74,15 @@ export async function login(page: Page, email: string, password: string): Promis
   logStep("logged in");
 }
 
+/** What a person runs at a terminal. An ordinary fetch, so what it reads is staged; the failed scheduled run started the 30-minute gap, which it skips. */
+const BY_HAND_COMMAND = "npm run fetch:racional -w nw-tracker-ingest -- --min-interval=0";
+
 /**
  * Since the 2026-11 rebuild Racional follows the password with «Confirma que eres tú — Usa la
  * llave de acceso de este equipo» at /passkey: a WebAuthn passkey prompt (fingerprint or the
  * device's password) whose only other button is «Cerrar sesión». A scheduled run cannot answer
  * it, and nothing here tries to: an unattended run fails with what a person has to do; a run at a
- * terminal (the supervised `--capture --force`) waits up to 5 minutes for the person to confirm it.
+ * terminal waits up to 5 minutes for the person to confirm it, then reads as any other run.
  */
 async function passPasskeyChallenge(page: Page): Promise<void> {
   if (!onPasskeyPage(page)) return;
@@ -87,7 +90,7 @@ async function passPasskeyChallenge(page: Page): Promise<void> {
     throw new ClassifiedStepError(
       { class: "needs_owner", kind: "passkey" },
       "Racional asks for this device's passkey after the password («Confirma que eres tú»). " +
-        "A scheduled run cannot answer it: run `npm run fetch:racional -w nw-tracker-ingest -- --capture --force` at this machine's screen and confirm it, or change the account's sign-in settings.",
+        `A scheduled run cannot answer it: run \`${BY_HAND_COMMAND}\` in a terminal at this machine's screen and confirm it, or change the account's sign-in settings.`,
     );
   }
   log("⏳ Racional asks for this device's passkey — confirm it in the window (waiting up to 5 min)");
@@ -154,7 +157,7 @@ async function waitForLoginToLand(page: Page): Promise<void> {
   if (!process.stdout.isTTY) {
     throw new Error(
       "Racional asked for the e-mailed verification code, and this run is unattended. " +
-        "Run `npm run fetch:racional -w nw-tracker-ingest -- --capture --force` yourself once, enter the code, and " +
+        `Run \`${BY_HAND_COMMAND}\` yourself once in a terminal, enter the code, and ` +
         "make sure «Mantener sesión» stays ticked so scheduled runs reuse the session.",
     );
   }
