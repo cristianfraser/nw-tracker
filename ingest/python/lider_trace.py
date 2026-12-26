@@ -17,8 +17,8 @@ browser and no real data.
 
 from __future__ import annotations
 
+import base64
 import gzip
-import hashlib
 import json
 import re
 import shutil
@@ -82,20 +82,51 @@ def sanitize_html(html: str) -> str:
     return mask_tokens(html)
 
 
+REDACTED_SEGMENT = "«id»"
+MAX_SEGMENT = 64
+MAX_WORD = 32
+MAX_DIGITS = 4
+
+
+def _hides_digits(word: str) -> bool:
+    """A word that is base64 of a printed number, which can consist of letters alone."""
+    if len(word) < 12:
+        return False
+    decoded = base64.b64decode(word[:len(word) - len(word) % 4]).decode("latin-1")
+    return re.fullmatch(r"[\x20-\x7e]+", decoded) is not None and re.search(r"\d{4}", decoded) is not None
+
+
+def _is_name(segment: str) -> bool:
+    if segment == "":
+        return True
+    if len(segment) > MAX_SEGMENT or len(re.findall(r"[0-9]", segment)) > MAX_DIGITS:
+        return False
+    words = [w for w in re.split(r"[_.-]+", segment) if w]
+    return bool(words) and all(
+        len(w) <= MAX_WORD and re.fullmatch(r"[A-Za-z]+[0-9]{0,2}|[0-9]{1,4}", w) is not None and not _hides_digits(w)
+        for w in words)
+
+
 def mask_path(path: str) -> str:
-    """A URL path for the network log: tokens masked, a segment over 64 chars cut to a short digest."""
-    segments = []
-    for seg in mask_tokens(path).split("/"):
-        if len(seg) > LONG_SEGMENT:
-            seg = f"{seg[:24]}…{hashlib.sha1(seg.encode()).hexdigest()[:8]}"
-        segments.append(seg)
-    return "/".join(segments)
+    """A URL path as a log keeps it: a segment that is no name is replaced whole (ingest/src/redactUrl.ts)."""
+    return "/".join(seg if seg == REDACTED_SEGMENT or _is_name(seg) else REDACTED_SEGMENT for seg in path.split("/"))
 
 
 def url_without_query(url: str) -> str:
-    """`url` with its query string and fragment dropped."""
+    """`url` with its query string and fragment dropped and its path redacted."""
     parts = urlsplit(url)
-    return f"{parts.scheme}://{parts.netloc}{parts.path}" if parts.scheme else parts.path
+    path = mask_path(parts.path)
+    return f"{parts.scheme}://{parts.netloc}{path}" if parts.scheme else path
+
+
+def redact_urls_in(text: str) -> str:
+    """Every http(s) address inside a text, as a log may print it (a route fragment is kept)."""
+    def one(match: re.Match[str]) -> str:
+        url, tail = re.fullmatch(r"(.*?)([.,;:]*)", match.group(0), re.S).groups()
+        route = urlsplit(url).fragment.split("?")[0]
+        return url_without_query(url) + (f"#{mask_path(route)}" if route.startswith("/") else "") + tail
+
+    return re.sub(r"""https?://[^\s"'<>«»`)\]\\]+""", one, text)
 
 
 # ── lines ─────────────────────────────────────────────────────────────────────────────────────────
@@ -129,7 +160,7 @@ def navigated_line(at: str, step: str | None, url: str, is_main: bool) -> dict[s
 
 
 def console_line(at: str, kind: str, text: str, url: str | None = None) -> dict[str, Any]:
-    line: dict[str, Any] = {"at": at, "type": kind, "text": mask_tokens(text)[:CONSOLE_TEXT_MAX]}
+    line: dict[str, Any] = {"at": at, "type": kind, "text": redact_urls_in(mask_tokens(text))[:CONSOLE_TEXT_MAX]}
     if url:
         line["url"] = url_without_query(url)
     return line

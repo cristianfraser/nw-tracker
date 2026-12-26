@@ -65,7 +65,7 @@ from lider_hand_check import (
     wait_for_person, watch_session, write_latch,
 )
 from lider_login_failure import classify_login_failure, login_answer_verdict
-from lider_trace import PASSWORD_FIELD, LiderTrace, balances_requests, bank_endpoints_seen, mask_tokens, page_reads, sanitize_html
+from lider_trace import PASSWORD_FIELD, LiderTrace, balances_requests, bank_endpoints_seen, mask_tokens, page_reads, redact_urls_in, sanitize_html
 
 REPO = Path(__file__).resolve().parents[2]
 CFRASER = REPO / "cfraser"
@@ -116,7 +116,7 @@ NOISE_HOSTS = re.compile(r"medallia|google|doubleclick|facebook|cloudflare|hotja
 
 
 def log(msg: str) -> None:
-    print(f"[lider] {msg}", flush=True)
+    print(f"[lider] {redact_urls_in(msg)}", flush=True)
 
 
 def keychain_modified_at(service: str, account: str) -> datetime:
@@ -596,7 +596,7 @@ def main() -> None:
             stop_if_person_needed(page)
             raise RuntimeError(
                 f"the national «Por facturar» list ({EP_NATIONAL}) never arrived, also after reopening "
-                f"the movements page; page at {page.url}; bank answers seen: {', '.join(seen_order) or 'none'}"
+                f"the movements page; page at {redact_urls_in(page.url)}; bank answers seen: {', '.join(seen_order) or 'none'}"
             )
         staged["national"] = national
         mark = len(seen_order)

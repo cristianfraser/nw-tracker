@@ -83,18 +83,25 @@ class RedactionTest(unittest.TestCase):
 
 
 class PathAndLineTest(unittest.TestCase):
-    def test_path_drops_query_cuts_long_segments_and_masks_tokens(self) -> None:
-        long_seg = "a" * 100
+    def test_path_drops_query_and_replaces_what_is_no_name(self) -> None:
         line = lt.network_line("t", "login", "request", "GET",
-                               f"https://api.example.test/v1/11111111-1/{long_seg}/{JWT}?token=zzz&x=1",
+                               f"https://api.example.test/v1/11111111-1/{'a' * 100}/{JWT}?token=zzz&x=1",
                                "xhr")
         self.assertEqual(line["host"], "api.example.test")
+        self.assertEqual(line["path"], "/v1/«id»/«id»/«id»")
         self.assertNotIn("zzz", json.dumps(line))
-        self.assertNotIn("?", line["path"])
-        self.assertNotIn(JWT, line["path"])
-        self.assertIn("11111111-1", line["path"])
-        cut = line["path"].split("/")[3]
-        self.assertTrue(re.fullmatch(r"a{24}…[0-9a-f]{8}", cut), cut)
+
+    def test_the_shared_redaction_cases(self) -> None:
+        cases_path = Path(__file__).resolve().parents[2] / "server" / "contracts" / "data" / "urlRedactionCases.json"
+        cases = json.loads(cases_path.read_text(encoding="utf-8"))
+        self.assertTrue(cases)
+        for c in cases:
+            self.assertEqual(lt.mask_path(c["path"]), c["redacted"], c["what"])
+
+    def test_addresses_inside_a_message(self) -> None:
+        self.assertEqual(
+            lt.redact_urls_in("page at https://h.test/a/11111111-1?k=1#/my-card. Again"),
+            "page at https://h.test/a/«id»#/my-card. Again")
 
     def test_keys_that_do_not_apply_are_left_out(self) -> None:
         line = lt.network_line("t", None, "failed", "GET", "https://h.test/p", "fetch", failure="net::ERR")

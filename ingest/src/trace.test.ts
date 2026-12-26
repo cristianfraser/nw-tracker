@@ -7,7 +7,6 @@ import {
   assertInsideCfraser,
   contextOfError,
   maskTokens,
-  maskUrlPath,
   networkLine,
   pruneTraces,
   sanitizeHtml,
@@ -129,12 +128,9 @@ describe("network and console logs", () => {
     expect(networkLine("navigated", "about:blank")).toBeNull();
   });
 
-  it("cuts a long path segment to a prefix and a hash, and masks a token in the path", () => {
-    const blob = "a".repeat(200);
-    const cut = maskUrlPath(`/challenge/${blob}/done`);
-    expect(cut).toMatch(/^\/challenge\/a{24}…[0-9a-f]{8}\/done$/);
-    expect(maskUrlPath(`/challenge/${"b".repeat(200)}/done`)).not.toBe(cut);
-    expect(maskUrlPath("/v1/eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signaturepart")).toBe("/v1/«token»");
+  it("replaces a segment that is no name, in the path and in the route", () => {
+    expect(networkLine("request", "https://api.example.test/v2/11111111-1/certificates")?.path).toBe("/v2/«id»/certificates");
+    expect(networkLine("navigated", "https://bank.example.test/frame/#/private/11111111-1")?.path).toBe("/frame/#/private/«id»");
   });
 
   it("appends each line as it happens, so a killed run keeps them, and gzips at the end", () => {

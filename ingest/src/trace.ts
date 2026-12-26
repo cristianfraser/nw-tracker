@@ -10,12 +10,12 @@
  *   path is refused; `cfraser/` is gitignored whole. Traces hold real bank data: never committed,
  *   never a fixture as they are, never in the second backup copy.
  */
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { resolveCfraserDir } from "./paths.js";
 import { log } from "./log.js";
+import { redactPath, redactUrl, redactUrlsIn } from "./redactUrl.js";
 
 // ── step context ──────────────────────────────────────────────────────────────────────────────────
 
@@ -78,25 +78,12 @@ export function sanitizeHtml(html: string): string {
 
 // ── the network and console logs (docs/ingest-diagnostics-plan.md §5.2) ──────────────────────────
 
-/** A path segment longer than this is cut: some carry an encoded blob or a token. */
-const LONG_PATH_SEGMENT = 64;
-
-/** A URL path as the logs keep it: long segments cut to a prefix and a hash of the whole, tokens masked. */
-export function maskUrlPath(pathname: string): string {
-  const segments = pathname.split("/").map((segment) =>
-    segment.length > LONG_PATH_SEGMENT
-      ? `${segment.slice(0, 24)}…${crypto.createHash("sha1").update(segment).digest("hex").slice(0, 8)}`
-      : segment
-  );
-  return maskTokens(segments.join("/"));
-}
-
 export type NetworkEvent = "request" | "response" | "failed" | "navigated";
 
 export type NetworkLine = {
   event: NetworkEvent;
   host: string;
-  /** No query string, ever. A navigation keeps its `#route` (a single-page app's page), cut at its own `?`. */
+  /** Redacted (`redactUrl.ts`), no query string ever. A navigation keeps its `#route` (a single-page app's page). */
   path: string;
   method?: string;
   resource_type?: string;
@@ -120,8 +107,8 @@ export function networkLine(event: NetworkEvent, url: string, fields: Omit<Netwo
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
   // Only a route fragment («#/public/login») is kept: any other fragment may carry a token.
   const hash = event === "navigated" ? (parsed.hash.split("?")[0] ?? "") : "";
-  const route = hash.startsWith("#/") ? hash : "";
-  return { event, host: parsed.host, path: maskUrlPath(parsed.pathname) + maskUrlPath(route), ...fields };
+  const route = hash.startsWith("#/") ? `#${redactPath(hash.slice(1))}` : "";
+  return { event, host: parsed.host, path: redactPath(parsed.pathname) + route, ...fields };
 }
 
 /** What happened to the requests of one endpoint (host + last path segment) during a run. */
@@ -229,8 +216,8 @@ export class TraceWriter {
       at: new Date().toISOString(),
       step,
       type: entry.type,
-      text: maskTokens(entry.text).slice(0, CONSOLE_TEXT_MAX),
-      ...(entry.url ? { url: entry.url.split("?")[0] } : {}),
+      text: redactUrlsIn(maskTokens(entry.text)).slice(0, CONSOLE_TEXT_MAX),
+      ...(entry.url ? { url: redactUrl(entry.url) } : {}),
     });
   }
 

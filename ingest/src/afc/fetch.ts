@@ -50,6 +50,7 @@ import { signInWithAfcClave } from "./login.js";
 import { parseAfcCotizacionesCertificate, pdfTextLayout, unemploymentFundDocumentsPayload } from "./documents.js";
 import { readStagedAfcCartolas } from "./stagedCartolas.js";
 import { gotoOnceMore } from "../navigation.js";
+import { redactUrl } from "../redactUrl.js";
 
 const BANK = "afc" as const;
 const START_URL = "https://personas.afc.cl/auth/login";
@@ -117,7 +118,7 @@ const DOWNLOAD_WAIT_MS = 60_000;
 /** The first visible element with exactly this text, clicked; throws when there is none. */
 async function clickVisibleText(page: Page, text: string): Promise<void> {
   const target = page.locator("body").getByText(text, { exact: true }).locator("visible=true").first();
-  if (!(await target.count().catch(() => 0))) throw new Error(`AFC: «${text}» is not on the page (${page.url()})`);
+  if (!(await target.count().catch(() => 0))) throw new Error(`AFC: «${text}» is not on the page (${redactUrl(page.url())})`);
   await target.click({ timeout: CLICK_TIMEOUT_MS });
 }
 

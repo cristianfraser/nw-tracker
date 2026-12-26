@@ -35,6 +35,7 @@ import { hasPayslipCopy, keepPayslipCopy, payslipCopyFile, payslipFile } from ".
 import { periodFromBukMonth, type PayslipRow } from "./payslipTable.js";
 import { gotoOnceMore } from "../navigation.js";
 import { noteStepFailure } from "../stepFailure.js";
+import { redactUrl } from "../redactUrl.js";
 
 const BANK = "buk" as const;
 
@@ -56,7 +57,7 @@ async function saveDiagnostics(page: Page, label: string): Promise<string> {
   const base = path.join(ensureDir(path.join(resolveCfraserDir(), "scraper-diagnostics")), `${label}-${new Date().toISOString().replace(/[:.]/g, "-")}`);
   try {
     await page.screenshot({ path: `${base}.png`, fullPage: true });
-    fs.writeFileSync(`${base}.txt`, `${page.url()}\n\n${await page.evaluate(() => document.body?.innerText ?? "")}`);
+    fs.writeFileSync(`${base}.txt`, `${redactUrl(page.url())}\n\n${await page.evaluate(() => document.body?.innerText ?? "")}`);
     return `see ${path.relative(resolveCfraserDir(), base)}.png`;
   } catch (err) {
     return `no screenshot: ${err instanceof Error ? err.message : String(err)}`;
@@ -118,7 +119,7 @@ async function readPayslipTable(page: Page, recorder: Recorder): Promise<Payslip
     if (r.pdf.length !== 1) throw new Error(`Buk: row ${r.month} has ${r.pdf.length} PDF links`);
     // The browser session's cookies ride on every request: only ever send them to Buk itself.
     const pdfUrl = r.pdf[0]!;
-    if (new URL(pdfUrl).origin !== BASE_URL) throw new Error(`Buk: row ${r.month} PDF link is not on ${BASE_URL}: ${pdfUrl}`);
+    if (new URL(pdfUrl).origin !== BASE_URL) throw new Error(`Buk: row ${r.month} PDF link is not on ${BASE_URL}: ${redactUrl(pdfUrl)}`);
     return { period: periodFromBukMonth(r.month), pdfUrl };
   });
 }
