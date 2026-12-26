@@ -1,17 +1,19 @@
 /**
- * Fintual's one-time sign-in code: six digits mailed by `hola@fintual.com`, which also sends every
- * other notice of the account. Its title and its text both open with «<digits> es tu código …» (a
- * mail of 2026-08), so the code is read only where that phrase follows it. Anything else titled as a
- * code mail is a failure that says so, never a guess. The waiting is the generic `../email/codeMail.ts`.
+ * Fintual's one-time sign-in code: six digits in a mail whose title and text both open with
+ * «<digits> es tu código …» (a mail of 2026-08), so the code is read only where that phrase follows
+ * it. Any address of Fintual's counts, since one that was not looked at would read as «no mail»; its
+ * other notices are told by their title. Anything else titled as a code mail is a failure that says so,
+ * never a guess. The waiting is the generic `../email/codeMail.ts`.
  */
 import fs from "node:fs";
 import { NoMailedCodeError, waitForMailedCode, type MailedCodeDeps } from "../email/codeMail.js";
 import { mailInboxesConfigPath } from "../email/emailConfig.js";
-import { FINTUAL_MAIL_SENDER } from "../email/fintualDocs.js";
 import { isImapConnectionError } from "../email/imapErrors.js";
 import { sourceSwitchedOff } from "../setup/setupConfig.js";
 import { FintualSignInError } from "./session.js";
 
+/** As IMAP FROM matches it: a part of the sender. */
+const CODE_MAIL_SENDER = "fintual";
 const CODE_MAIL_SUBJECT = /c[oó]digo/i;
 const CODE = /(?<!\d)(\d{6})\s+es tu c[oó]digo/i;
 /** A code from an earlier try is refused: only the two clocks' difference is allowed for. */
@@ -40,7 +42,7 @@ export async function waitForFintualCode(requestedAt: Date, signal: AbortSignal,
     return await waitForMailedCode(
       {
         label: "Fintual",
-        sender: FINTUAL_MAIL_SENDER,
+        sender: CODE_MAIL_SENDER,
         subject: CODE_MAIL_SUBJECT,
         extractCode: extractFintualCode,
         requestedAt,

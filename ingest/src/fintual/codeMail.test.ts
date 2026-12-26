@@ -35,7 +35,7 @@ function fakeMail(inboxes: (Mail[] | Error)[]) {
         const client = {
           getMailboxLock: async (_box: string, opts: unknown) => (locks.push(opts), { release: () => undefined }),
           noop: async () => undefined,
-          search: async (q: { from: string }) => there().flatMap((m, n) => ((m.from ?? SENDER) === q.from ? [n + 1] : [])),
+          search: async (q: { from: string }) => there().flatMap((m, n) => ((m.from ?? SENDER).includes(q.from) ? [n + 1] : [])),
           fetch: async function* (seqs: number[]) {
             for (const seq of seqs) {
               const m = there()[seq - 1]!;
@@ -83,7 +83,7 @@ describe("the Fintual code mail", () => {
     await expect(wait(mail)).rejects.toMatchObject({
       reason: "code_not_read",
       failureClass: { class: "needs_owner", kind: "login_challenge" },
-      message: expect.stringMatching(/no code mail from hola@fintual\.com arrived within 120 s.*one sent to a phone or an app cannot be read here/) as string,
+      message: expect.stringMatching(/no code mail from fintual arrived within 120 s.*one sent to a phone or an app cannot be read here/) as string,
     });
     expect(mail.waited()).toBe(120);
   });
@@ -95,7 +95,7 @@ describe("the Fintual code mail", () => {
   });
 
   it("is loud about a fresh code mail it cannot read, and never repeats a mail's words", async () => {
-    const mail = fakeMail([[{ subject: "Tu código: 987654", text: "Usa 987654 para entrar", at: 5 }]]);
+    const mail = fakeMail([[{ subject: "Tu código: 987654", text: "Usa 987654 para entrar", at: 5, from: "acceso@mail.fintual.com" }]]);
     const err = await wait(mail).catch((e: unknown) => e as Error);
     expect(String(err)).toMatch(/titled as its code mail arrived at 2030-01-10T12:00:05\.000Z, and no code could be read from it.*ingest\/src\/fintual\/codeMail\.ts/);
     expect(String(err)).not.toMatch(/987654|Usa/);

@@ -28,6 +28,7 @@ function fakeSite(states: FintualPageState[], signedInFrom: number) {
       events.push(`probe ${cookie}`);
       return reads >= signedInFrom;
     },
+    attended: false,
     assertCodeReadable: () => undefined,
     code: async () => "123456",
     sleep: async (ms) => void (clock += ms),
@@ -113,6 +114,7 @@ function livePage(view: FintualPageState, signedIn = false) {
       cookieNames: async () => ["_ga", "uid"],
     },
     probe: async (cookie) => cookie === "session-cookie",
+    attended: false,
     assertCodeReadable: () => undefined,
     code: (_requestedAt, signal) =>
       new Promise((_resolve, reject) => {
@@ -144,6 +146,23 @@ describe("signInToFintual with a person at the window", () => {
     });
     expect(await signInToFintual(CREDS, deps)).toEqual({ session: "session-cookie", passwordSent: true });
     expect(events).toEqual(["form", "asked", "withdrawn"]);
+  });
+
+  it("when the mail cannot be read, leaves an attended window open for the code, and says why only at the end", async () => {
+    const typed = livePage("form");
+    Object.assign(typed.deps, { attended: true, code: async () => Promise.reject(new Error("no inbox could be read")) });
+    let sleeps = 0;
+    typed.whenIdle(() => void (++sleeps === 4 && Object.assign(typed.site, { view: "app", signedIn: true })));
+    expect((await signInToFintual(CREDS, typed.deps)).passwordSent).toBe(true);
+    expect(typed.logs.filter((l) => l.includes("no inbox could be read"))).toHaveLength(1);
+
+    for (const [attended, waited] of [[true, 10_000], [false, 0]] as const) {
+      const { deps } = livePage("form");
+      Object.assign(deps, { attended, code: async () => Promise.reject(new Error("no inbox could be read")) });
+      await expect(signInToFintual(CREDS, deps)).rejects.toThrow("no inbox could be read");
+      expect(deps.now().getTime()).toBeGreaterThanOrEqual(waited);
+      if (!attended) expect(deps.now().getTime()).toBeLessThan(5_000);
+    }
   });
 
   it("sends nothing to a browser already signed in, even where a password field is visible", async () => {

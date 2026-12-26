@@ -75,6 +75,8 @@ export type FintualSignInDeps = {
   assertCodeReadable(): void;
   /** The one-time code mailed for a request made at `requestedAt`. `signal` aborts when it is not needed any more. */
   code(requestedAt: Date, signal: AbortSignal): Promise<string>;
+  /** Somebody is at the window: a code that could not be read may still be typed there, so the wait goes on to its end. */
+  attended: boolean;
   sleep(ms: number): Promise<void>;
   now(): Date;
   log(line: string): void;
@@ -167,9 +169,14 @@ export async function signInToFintual(creds: { email: string; password: string }
       (code) => void (got.answer = { code }),
       (error: unknown) => void (got.answer = { error })
     );
-    while (got.answer === undefined) {
-      await Promise.race([settled, deps.sleep(pollMs)]);
-      if (got.answer !== undefined) break;
+    let unread: { error: unknown } | null = null;
+    for (;;) {
+      await (unread === null ? Promise.race([settled, deps.sleep(pollMs)]) : deps.sleep(pollMs));
+      if (got.answer !== undefined && unread === null) {
+        if (!("error" in got.answer) || !deps.attended) break;
+        unread = got.answer;
+        deps.log(`${unread.error instanceof Error ? unread.error.message : String(unread.error)} The window stays open for now.`);
+      }
       const state = await page.state();
       const session = await provenSession(state);
       if (session !== null) found = session;
@@ -180,6 +187,7 @@ export async function signInToFintual(creds: { email: string; password: string }
       }
       if (deps.now().getTime() >= deadline) {
         withdraw.abort();
+        if (unread !== null) throw unread.error;
         throw timedOut("the one-time code from the mail", "code_not_read");
       }
     }

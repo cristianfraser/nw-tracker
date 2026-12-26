@@ -126,6 +126,7 @@ export async function fintualSignInAndStore(opts: { email: string; attended: boo
           probe: probeFintualSession,
           assertCodeReadable: assertFintualCodeReadable,
           code: waitForFintualCode,
+          attended: opts.attended,
           sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
           now: () => new Date(),
           log,
