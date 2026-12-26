@@ -22,8 +22,8 @@ export function afpDisplaySeriesKey(afp: string, fund: string): string {
 /** `afp_uno_cuota_a` → `{ afp: "uno", fund: "A" }`; null for any other key. */
 export function parseAfpDisplaySeriesKey(key: string): AfpFund | null {
   const m = /^afp_([a-z_]+)_cuota_([a-z0-9]+)$/.exec(key);
-  if (!m) return null;
-  return { afp: m[1]!, fund: m[2]!.toUpperCase() };
+  const fund = m && parsePensionFundCode(m[2]!.toUpperCase());
+  return fund ? { afp: m[1]!, fund } : null;
 }
 
 /** AFP UNO's fund A: the demo's fund and the one with a chip of its own in the ticker strip. */
