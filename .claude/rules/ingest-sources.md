@@ -870,6 +870,7 @@ paths:
     that is late. `cc_statement_reconcile.py` makes the same comparisons as the gate: change both together.
   - **What a missing statement leaves unknown is not an error.** A traspaso leg without its other currency's statement
     stays unlinked, and a foreign payment of a facturación not on file is shown at its day's rate (`rate_source: "day"`).
+    A month whose cuotas were billed by a missing peso statement has no total and no bar, not the dollars' part of them.
     With both statements on file, a leg missing still refuses.
   - **A statement with no printed total is held to its successor**: its printed opening balance plus its lines must be
     the opening balance the next statement prints, to the coin (`cards/statementChain.ts`, `cc_statement_chain.py`,
