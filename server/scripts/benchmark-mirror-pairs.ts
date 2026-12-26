@@ -152,10 +152,10 @@ registerExpenseLinkSync(() => {});
 
 const label = accountLabels(db);
 type Leg = { movement_id: number; account_id: number; amount: number; currency: string; kind_slug: string | null };
-const sideOf = (l: Leg) => {
+const sideOf = (l: Leg, day?: string) => {
   if (!cross) return `#${l.movement_id}`;
   const a = label.get(l.account_id);
-  return a == null ? null : `${a}|${l.currency}|${toMinorIn(l.amount, l.currency)}|${bankPostedOn(l.movement_id, l.account_id)}`;
+  return a == null ? null : `${a}|${l.currency}|${toMinorIn(l.amount, l.currency)}|${day ?? bankPostedOn(l.movement_id, l.account_id)}`;
 };
 
 /** The legs each confirmed pair went back to. */
@@ -309,7 +309,7 @@ let wrong = 0;
 let unlabelled = 0;
 for (const c of converted) {
   const [o, i] = [c.out_movement_id, c.in_movement_id];
-  const [out, inn] = [o, i].map((id) => sideOf({ ...legRow(id), movement_id: id, kind_slug: null }));
+  const [out, inn] = [o, i].map((id) => sideOf({ ...legRow(id), movement_id: id, kind_slug: null }, legRow(id).day));
   if (out == null || inn == null) {
     unlabelled++;
     continue;

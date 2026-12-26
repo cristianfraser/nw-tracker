@@ -36,12 +36,11 @@ describe("buildDepositsReconciliationPayload", () => {
         expect(row.status).toBe("linked");
       } else {
         const month = monthKeyFromYmd(row.occurred_on);
-        const expected =
-          month != null && checkingMonths.has(month)
-            ? "unlinked_checking_present"
-            : "unlinked_no_checking_source";
         // An otherwise-unlinked row may instead be netted out as an internal net-worth transfer.
-        expect([expected, "resolved_internal_transfer"]).toContain(row.status);
+        const expected = ["resolved_internal_transfer", "unlinked_for_person", "unlinked_no_checking_source"];
+        // With the month's cartola on file a statement is missing only inside a history gap.
+        if (month != null && checkingMonths.has(month)) expected.push("unlinked_checking_present");
+        expect(expected).toContain(row.status);
       }
       expect(row.amount!).toBeGreaterThan(0);
     }
@@ -54,6 +53,7 @@ describe("buildDepositsReconciliationPayload", () => {
       resolved_tax_refund: 0,
       resolved_internal_transfer: 0,
       unlinked_no_checking_source: 0,
+      unlinked_for_person: 0,
       unlinked_checking_present: 0,
     };
     const counts = {
@@ -61,6 +61,7 @@ describe("buildDepositsReconciliationPayload", () => {
       resolved_tax_refund: 0,
       resolved_internal_transfer: 0,
       unlinked_no_checking_source: 0,
+      unlinked_for_person: 0,
       unlinked_checking_present: 0,
     };
     for (const row of payload.rows) {
@@ -81,6 +82,7 @@ describe("buildDepositsReconciliationPayload", () => {
       (s, m) => s + m.unlinked_no_checking_source!,
       0
     );
+    const monthForPerson = payload.by_month.reduce((s, m) => s + m.unlinked_for_person!, 0);
     const monthChecking = payload.by_month.reduce(
       (s, m) => s + m.unlinked_checking_present!,
       0
@@ -88,12 +90,14 @@ describe("buildDepositsReconciliationPayload", () => {
     expect(monthLinked).toBe(payload.by_status.linked.total);
     expect(monthInternal).toBe(payload.by_status.resolved_internal_transfer.total);
     expect(monthNoChecking).toBe(payload.by_status.unlinked_no_checking_source.total);
+    expect(monthForPerson).toBe(payload.by_status.unlinked_for_person.total);
     expect(monthChecking).toBe(payload.by_status.unlinked_checking_present.total);
     for (const m of payload.by_month) {
       expect(m.total).toBe(
         m.linked! +
           m.resolved_internal_transfer! +
           m.unlinked_no_checking_source! +
+          m.unlinked_for_person! +
           m.unlinked_checking_present!
       );
     }
@@ -144,8 +148,8 @@ describe("buildDepositsReconciliationPayload", () => {
   describe("negative deposits (redemptions)", () => {
     it("every redemption classifies into exactly one status with a positive amount", () => {
       const payload = buildDepositsReconciliationPayload("clp");
-      const sums = { linked: 0, resolved_internal_transfer: 0, unlinked_no_checking_source: 0, unlinked_checking_present: 0 };
-      const counts = { linked: 0, resolved_internal_transfer: 0, unlinked_no_checking_source: 0, unlinked_checking_present: 0 };
+      const sums = { linked: 0, resolved_internal_transfer: 0, unlinked_no_checking_source: 0, unlinked_for_person: 0, unlinked_checking_present: 0 };
+      const counts = { linked: 0, resolved_internal_transfer: 0, unlinked_no_checking_source: 0, unlinked_for_person: 0, unlinked_checking_present: 0 };
       for (const r of payload.redemptions) {
         expect(r.amount!).toBeGreaterThan(0);
         sums[r.status] += r.amount!;
@@ -294,6 +298,7 @@ describe("depositsReconciliationPage", () => {
   it("lists every status in page order, each by month newest first with its count and total", () => {
     const page = depositsReconciliationPage(flat);
     expect(page.deposits.sections.map((s) => s.status)).toEqual([
+      "unlinked_for_person",
       "unlinked_checking_present",
       "unlinked_no_checking_source",
       "resolved_internal_transfer",
@@ -309,13 +314,13 @@ describe("depositsReconciliationPage", () => {
     ]);
     const empty = page.deposits.sections.find((s) => s.status === "resolved_tax_refund")!;
     expect(empty).toEqual({ status: "resolved_tax_refund", count: 0, total: 0, months: [] });
-    expect(page.redemptions.sections.map((s) => s.count)).toEqual([0, 0, 0, 1]);
+    expect(page.redemptions.sections.map((s) => s.count)).toEqual([0, 0, 0, 0, 1]);
     expect(page.redemptions.total).toBe(50);
   });
 
   it("a row with no value in the unit makes its month, its section and the side total null, and no other", () => {
     const page = depositsReconciliationPage(flat);
-    const unlinked = page.deposits.sections[0]!;
+    const unlinked = page.deposits.sections.find((s) => s.status === "unlinked_checking_present")!;
     expect(unlinked.total).toBeNull();
     expect(unlinked.months.map((m) => m.total)).toEqual([300, null]);
     expect(page.deposits.total).toBeNull();

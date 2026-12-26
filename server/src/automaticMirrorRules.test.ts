@@ -18,6 +18,7 @@ import { FINTUAL_NAMED_GOAL_IMPORT_KEY_PREFIX } from "./fintualNamedGoals.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { convertMirrorPairs, undoMirrorConversion } from "./movementMirrorConvert.js";
 import { listMirrorPairCandidates } from "./movementMirrorPairs.js";
+import { recordMovementEventTime } from "./movementEventTimes.js";
 import { createMovementForAccount } from "./movementCreate.js";
 import { ownerRuts } from "./ownerRut.js";
 import { insertSavingsRow } from "./savingsRows.js";
@@ -215,6 +216,61 @@ describe("a line that names the other account", () => {
     // 24 February to 1 March is five days, 23 February six.
     expect(transfers(w)).toEqual(["1809-02-10", "1809-02-24"].map((day) => ({ rule: "named_counterpart", f: w.corriente, t: w.fund, day })));
     expect(offered(w).map((c) => [c.out.amount, c.month_straddle])).toEqual([[-AMOUNT - 3, true]]);
+  }));
+
+  it("pairs a deposit its broker's mail booked, whose mail time goes with the transfer and back to the deposit", world((w) => {
+    const stamp = () => db.prepare(`SELECT * FROM movement_event_times WHERE message_id = '<vitest-auto-mirror-time>'`).all() as { movement_id: number }[];
+    cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
+    recordMovementEventTime(row(w.fund, "1809-02-11", AMOUNT, 3.5), "1809-02-11T15:00:00Z", "broker_mail", "<vitest-auto-mirror-time>");
+    mail("1809-02-10", toFund());
+    const rowOf = (id: number) => db.prepare(`SELECT account_id, amount_minor, currency, occurred_on, units_delta, note, flow_kind FROM movements WHERE id = ?`).get(id);
+    const before = { line: rowOf(only(w.corriente)), deposit: rowOf(only(w.fund)), stamp: stamp() };
+    const [made] = settle().converted;
+    expect(transfers(w).map((t) => t.rule)).toEqual(["named_counterpart"]);
+    expect(stamp()).toEqual([{ ...before.stamp[0], movement_id: made!.transfer_movement_id }]);
+    const legs = undoAutomaticMirrorPair(made!.transfer_movement_id);
+    expect(stamp()).toEqual([{ ...before.stamp[0], movement_id: legs.in_movement_id }]);
+    expect({ line: rowOf(only(w.corriente)), deposit: rowOf(only(w.fund)) }).toEqual({ line: before.line, deposit: before.deposit });
+  }));
+
+  it("a broker's withdrawal keeps its mail time too, also into a peso checking account that has no cartola", world((w) => {
+    const leaf = "cash_eqs__checking_accounts__vitest_wallet__clp";
+    db.prepare(
+      `INSERT INTO asset_groups (slug, label, parent_id, sort_order) SELECT ?, 'vitest wallet', id, 999 FROM asset_groups WHERE slug = 'cash_eqs__checking_accounts'`
+    ).run(leaf);
+    const cash = account(leaf);
+    const holder = (message: string) => db.prepare(`SELECT movement_id FROM movement_event_times WHERE message_id = ?`).pluck().get(message);
+    for (const [n, checking] of [w.corriente, cash].entries()) {
+      const out = row(w.fund, "1809-02-10", -AMOUNT - n, -3.5);
+      const message = `<vitest-auto-mirror-out-${n}>`;
+      recordMovementEventTime(out, "1809-02-10T15:00:00Z", "broker_mail", message);
+      const { converted } = convertMirrorPairs([{ out_movement_id: out, in_movement_id: row(checking, "1809-02-11", AMOUNT + n) }]);
+      expect(holder(message)).toBe(converted[0]!.transfer_movement_id);
+      const legs = undoMirrorConversion(converted[0]!.transfer_movement_id);
+      expect(holder(message)).toBe(legs.restored_out_id);
+    }
+  }));
+
+  it("two lines printed as transfers leave the pair to a person, whichever of them the mail sits on", () => {
+    for (const second of ["1809-02-10", "1809-02-11"]) {
+      world((w) => {
+        cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK), line(second, -AMOUNT, TO_OTHER_BANK)]);
+        row(w.fund, "1809-02-12", AMOUNT, 3.5);
+        mail("1809-02-10", toFund());
+        expect([settle().converted, offered(w).length], second).toEqual([[], 1]);
+      })();
+    }
+  });
+
+  it("the mail goes to the line printed as a transfer, not to an earlier bill of its amount, which still leaves the pair to a person", world((w) => {
+    cartola(w.corriente, [line("1809-02-08", -AMOUNT, "PAGO EN LINEA PREVIRED"), line("1809-02-09", -AMOUNT, TO_OTHER_BANK)]);
+    row(w.fund, "1809-02-11", AMOUNT, 3.5);
+    mail("1809-02-08", toFund());
+    const printed = db.prepare(
+      `SELECT e.stated_description FROM movement_transfer_notices t JOIN flow_evidence e ON e.source_table = 'movements' AND e.source_row_id = t.movement_id WHERE t.account_id = ?`
+    );
+    expect(printed.pluck().all(w.corriente)).toEqual([TO_OTHER_BANK]);
+    expect([settle().converted, offered(w).length]).toEqual([[], 1]);
   }));
 
   it("pairs a fund withdrawal by the RUT the arriving line prints", world((w) => {

@@ -23,6 +23,7 @@ import type { DisplayUnit } from "../queries/keys";
 import styles from "./DepositsReconciliationPage.module.css";
 
 const DEPOSIT_SECTION_TITLE: Record<DepositReconciliationStatus, string> = {
+  unlinked_for_person: "depositsReconciliation.sectionForPerson",
   unlinked_checking_present: "depositsReconciliation.sectionNeedsAttention",
   unlinked_no_checking_source: "depositsReconciliation.sectionNoCheckingSource",
   resolved_internal_transfer: "depositsReconciliation.sectionResolvedInternalTransfer",
@@ -31,6 +32,7 @@ const DEPOSIT_SECTION_TITLE: Record<DepositReconciliationStatus, string> = {
 };
 
 const REDEMPTION_SECTION_TITLE: Record<DepositRedemptionStatus, string> = {
+  unlinked_for_person: "depositsReconciliation.sectionForPerson",
   unlinked_checking_present: "depositsReconciliation.redemptionSectionNeedsAttention",
   unlinked_no_checking_source: "depositsReconciliation.redemptionSectionNoCheckingSource",
   resolved_internal_transfer: "depositsReconciliation.sectionResolvedInternalTransfer",
@@ -154,6 +156,11 @@ function StatusSections<S extends DepositReconciliationStatus, R extends Deposit
             rowKey={rowKey}
             renderRow={(r) => movementRow(r, unit)}
           />
+          {s.status === "unlinked_for_person" && s.count > 0 ? (
+            <p className={cn("muted", styles.note)}>
+              <Link to="/panel/mirror-pairs">{t("depositsReconciliation.openMirrors")}</Link>
+            </p>
+          ) : null}
         </PageGridTile>
       ))}
     </>

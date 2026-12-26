@@ -13,6 +13,7 @@ import { db } from "./db.js";
 import { importFintualCertificado } from "./fintualCertImport.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
 import { rolledBack } from "./ingestReceiver.js";
+import { convertMirrorPairs, undoMirrorConversion } from "./movementMirrorConvert.js";
 import { insertMovement } from "./movementWrites.js";
 import { markDuplicates, planRacionalMovement } from "./racionalMovementsImport.js";
 import { brokerMovement } from "./test/brokerMovementFixtures.js";
@@ -95,6 +96,23 @@ describe("a deposit on file by another route", () => {
         ["goal_investment", "duplicate", `movement ${wire}`],
       ]);
     });
+  });
+
+  it("is the transfer its own row became with its checking line, and its own row again after an undo: the mail sent again books nothing", () => {
+    // The checking line up to the pairing window's five days before the mail.
+    for (const lineDay of ["2098-03-11", "2098-03-07"]) {
+      onLedger(() => {
+        const goal = goalOnFile();
+        const mail = investment("2098-03-12", "deposit");
+        expect(send("fintual", mail).written).toBe(1);
+        const booked = db.prepare(`SELECT id FROM movements WHERE account_id = ?`).pluck().get(goal) as number;
+        const { converted } = convertMirrorPairs([{ out_movement_id: single(lineDay, checking, -PESOS), in_movement_id: booked }]);
+        const transferId = converted[0]!.transfer_movement_id;
+        expect(rows(sendsNothing("fintual", mail)), lineDay).toEqual([["goal_investment", "duplicate", `movement ${transferId}`]]);
+        const { restored_in_id } = undoMirrorConversion(transferId);
+        expect(rows(sendsNothing("fintual", mail)), lineDay).toEqual([["goal_investment", "duplicate", `movement ${restored_in_id}`]]);
+      });
+    }
   });
 
   it("stands for one deposit only: a second of the same pesos is booked", () => {
