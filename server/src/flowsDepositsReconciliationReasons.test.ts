@@ -90,6 +90,26 @@ describe("a transfer out of an investment", () => {
     expect(redemptions(w.fund)).toEqual(["unlinked_no_checking_source"]);
   }));
 
+  it("is not linked when the credit it took the place of was typed by hand", world((w) => {
+    cartolas(w.corriente, { "1811-02": [line("1811-02-03", -500)] });
+    const credit = single(w.corriente, "1811-02-12", AMOUNT);
+    convertMirrorPairs([{ out_movement_id: single(w.fund, "1811-02-11", -AMOUNT, { units: -3.5 }), in_movement_id: credit }]);
+    expect(redemptions(w.fund)).toEqual(["unlinked_checking_present"]);
+  }));
+
+  it("is not linked by a cartola that adds up only because another typed row cancels it", world((w) => {
+    cartolas(w.corriente, { "1811-02": [line("1811-02-03", -500)] });
+    transfer(w.fund, w.corriente, "1811-02-12");
+    transfer(w.corriente, w.otherFund, "1811-02-20");
+    expect(redemptions(w.fund)).toEqual(["unlinked_checking_present"]);
+  }));
+
+  it("stays linked beside a payment of the same pesos that the cartola lists", world((w) => {
+    cartolas(w.corriente, { "1811-02": [line("1811-02-12", AMOUNT, "Transf. FONDO"), line("1811-02-20", -AMOUNT)] });
+    promoteBankCreditToTransfer(lineOf(w.corriente), w.fund, w.corriente, "vitest reconciliation", "3.5", "1811-02-10");
+    expect(redemptions(w.fund)).toEqual(["linked"]);
+  }));
+
   it("to another investment is internal, and so are a broker's dollars spent on a stock and paid back by it", world((w) => {
     cartolas(w.corriente, { "1811-02": [line("1811-02-03", -500)] });
     transfer(w.fund, w.otherFund, "1811-02-12");

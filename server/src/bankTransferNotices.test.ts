@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TransferNotice } from "nw-tracker-contracts";
-import { matchTransferNotices, type TransferCandidateLeg } from "./bankTransferNotices.js";
+import { matchTransferNotices, type StatedAsTransfer, type TransferCandidateLeg } from "./bankTransferNotices.js";
 
 const CORRIENTE = 1;
 const VISTA = 2;
@@ -58,13 +58,16 @@ describe("matchTransferNotices", () => {
     expect(r.ambiguous).toHaveLength(1);
   });
 
-  it("leaves a line printed as no transfer aside while another fits, and takes it when it is the only one", () => {
-    const [bill, transfer] = [leg(40, CORRIENTE, "2036-06-02", -80000), leg(41, CORRIENTE, "2036-06-04", -80000)];
+  it("leaves a line not printed as a transfer aside only while a row known to be one fits", () => {
+    const [first, second] = [leg(40, CORRIENTE, "2036-06-02", -80000), leg(41, CORRIENTE, "2036-06-04", -80000)];
     const mail = notice("outgoing", "2036-06-02 10:00", 80000, "11111", "555");
-    const pairedWith = (legs: TransferCandidateLeg[]) =>
-      matchTransferNotices([mail], tracked, legs, undefined, undefined, (l) => l.movement_id === bill.movement_id).pairs.map((p) => p.movement_id);
-    expect(pairedWith([bill, transfer])).toEqual([41]);
-    expect(pairedWith([bill])).toEqual([40]);
+    const pairedWith = (...stated: StatedAsTransfer[]) =>
+      matchTransferNotices([mail], tracked, [first, second].slice(0, stated.length), undefined, undefined, (l) => stated[l.movement_id - 40]!).pairs.map((p) => p.movement_id);
+    expect(pairedWith("other", "transfer")).toEqual([41]);
+    expect(pairedWith("other")).toEqual([40]);
+    // A row nothing is known of is no better than a line whose print no rule knows.
+    expect(pairedWith("other", null)).toEqual([40]);
+    expect(pairedWith("transfer", "transfer")).toEqual([40]);
   });
 
   it("leaves a mail from before the account's first bank row unpaired as history, not as a missing row", () => {

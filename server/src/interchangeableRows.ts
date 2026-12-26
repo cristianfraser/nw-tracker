@@ -4,13 +4,12 @@
  * that tells one from another, or that the choice would move (something filed on it, a link, a record
  * naming it, a refused pair), leaves them for a person.
  */
-import { accountKindSlugForAccountId } from "./accountBucket.js";
-import { CARTOLA_CHECKING_KIND_SLUGS } from "./accountRoles.js";
 import { db } from "./db.js";
 import { CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG } from "./ccExpenseCategories.js";
 import { isHomeCurrency } from "./displayUnits.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { FLOW_HOLDING_TABLES } from "./flows/flowTriggerSpecs.js";
+import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { movementRecordsNaming } from "./movementWrites.js";
 
 /** Whether anything but the category «internal transfer», which the category rules write and a conversion agrees with, is filed on the movement. */
@@ -24,16 +23,16 @@ export function holdsAssignment(movementId: number): boolean {
   return filed || db.prepare(`SELECT 1 FROM flow_links WHERE counterpart_flow_id = ?`).get(flowId) != null;
 }
 
-/** Whether the account is one a Chilean bank's cartola lists, which no broker's mail is about. */
-const isCartolaChecking = (accountId: number): boolean => CARTOLA_CHECKING_KIND_SLUGS.has(accountKindSlugForAccountId(accountId) ?? "");
+/** Whether the account is a peso checking account, one with no cartola included: no broker's mail is about it. */
+const isPesoChecking = (accountId: number): boolean => listMovementBalanceCashAccountIds().includes(accountId);
 
 /**
  * The account whose row a broker's mail time (`movement_event_times`) is about, of the two sides of a peso transfer:
  * the one that is no checking account. Null when that does not single one out.
  */
 export function brokerMailSide(fromAccountId: number, toAccountId: number): number | null {
-  if (isCartolaChecking(fromAccountId) === isCartolaChecking(toAccountId)) return null;
-  return isCartolaChecking(fromAccountId) ? toAccountId : fromAccountId;
+  if (isPesoChecking(fromAccountId) === isPesoChecking(toAccountId)) return null;
+  return isPesoChecking(fromAccountId) ? toAccountId : fromAccountId;
 }
 
 /** Whether the movement's broker mail time goes with it into a transfer with a checking account and back. */
@@ -45,7 +44,7 @@ function mailTimeFollows(movementId: number): boolean {
     currency: string;
   };
   if (!isHomeCurrency(m.currency)) return false;
-  if (m.account_id != null) return !isCartolaChecking(m.account_id);
+  if (m.account_id != null) return !isPesoChecking(m.account_id);
   return m.from_account_id != null && m.to_account_id != null && brokerMailSide(m.from_account_id, m.to_account_id) != null;
 }
 

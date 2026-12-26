@@ -16,8 +16,9 @@
  * a transfer to some other account. A notice that names two tracked accounts takes the row that is that
  * move over any other of its amount in the window (an ATM withdrawal the same day): the transfer
  * between the two, or the row the bank prints as the client's own traspaso, so it pairs the same
- * before and after `automaticMirrorSettle.ts` made the two rows one transfer. A line the bank prints as no
- * transfer (a bill of the same amount) is taken only when no other row fits. Rows left tied that
+ * before and after `automaticMirrorSettle.ts` made the two rows one transfer. While a row of the window is
+ * known to be a transfer, a line the bank does not print as one (a bill of the same amount) is left aside; with
+ * none known, every row stays, since the print may be one no rule knows. Rows left tied that
  * differ only by id are twins and pair in order; any other tie is left unpaired and reported.
  *
  * A paired row the bank filed after the mail's day, inside its posting window, is dated the mail's
@@ -87,11 +88,17 @@ export function counterpartyAccountsOf(counterparties: CounterpartyAccounts, p: 
   return out;
 }
 
-/** Whether a bank document lists the single-leg row and prints it as something that is no transfer. */
-function bankPrintsNoTransfer(l: TransferCandidateLeg): boolean {
-  if (l.other_account_id != null || !isBankListedRow(l.movement_id)) return false;
+/** What a single-leg row says of being a transfer: `other` for a bank's line that does not print it as one, null when nothing says. */
+export type StatedAsTransfer = "transfer" | "other" | null;
+
+/** {@link StatedAsTransfer} by the bank's print, or by the transfer mail the row was written from. */
+function statedAsTransfer(l: TransferCandidateLeg): StatedAsTransfer {
+  if (l.other_account_id != null) return null;
+  if (!isBankListedRow(l.movement_id)) {
+    return db.prepare(`SELECT 1 FROM transfer_notice_movements WHERE movement_id = ?`).get(l.movement_id) != null ? "transfer" : null;
+  }
   const text = bankRowText(l.movement_id).description;
-  return !bankPrintsTransfer(text) && !bankPrintsTransfer(stripCheckingBranchPrefix(text));
+  return bankPrintsTransfer(text) || bankPrintsTransfer(stripCheckingBranchPrefix(text)) ? "transfer" : "other";
 }
 
 export function matchTransferNotices(
@@ -102,8 +109,7 @@ export function matchTransferNotices(
   counterparties: CounterpartyAccounts = { byRut: new Map(), byNumber: new Map() },
   /** Whether the bank prints a single-leg row as the client's own traspaso (`bankPrintsOwnTraspaso`). */
   printsOwnTraspaso: (l: TransferCandidateLeg) => boolean = () => false,
-  /** Whether the bank prints a single-leg row as something that is no transfer (a bill, a cash withdrawal). */
-  printsNoTransfer: (l: TransferCandidateLeg) => boolean = () => false
+  statedAs: (l: TransferCandidateLeg) => StatedAsTransfer = () => null
 ): TransferNoticeMatch {
   const tracked = new Set(trackedAccounts.values());
   const claimed = new Set<string>();
@@ -141,11 +147,10 @@ export function matchTransferNotices(
       .sort((a, b) => a.day.localeCompare(b.day) || a.movement_id - b.movement_id);
     if (inWindow.length === 0) return "none";
     const ownMoves = otherSide != null && inWindow.length > 1 ? inWindow.filter((l) => l.other_account_id === otherSide || printsOwnTraspaso(l)) : [];
-    // A mail about a transfer leaves a line printed as something else to its own document, while another line fits.
-    const mayBeTransfer = inWindow.filter((l) => !printsNoTransfer(l));
-    const candidates = ownMoves.length > 0 ? ownMoves : mayBeTransfer.length > 0 ? mayBeTransfer : inWindow;
     const rank = (l: TransferCandidateLeg) =>
       l.other_account_id != null && (l.other_account_id === otherSide || counterparty.has(l.other_account_id)) ? 2 : l.other_account_id == null ? 1 : 0;
+    const knownTransfer = inWindow.some((l) => rank(l) === 2 || statedAs(l) === "transfer");
+    const candidates = ownMoves.length > 0 ? ownMoves : knownTransfer ? inWindow.filter((l) => statedAs(l) !== "other") : inWindow;
     const sameDay = candidates.filter((l) => l.day === candidates[0]!.day);
     const best = Math.max(...sameDay.map(rank));
     const tied = sameDay.filter((l) => rank(l) === best);
@@ -722,7 +727,7 @@ export function settleBankTransferNotices(todayYmd: string = chileCalendarTodayY
     let legs: TransferCandidateLeg[] = [];
     const matchAll = () => {
       legs = loadTransferCandidateLegs([...new Set(tracked.values())]);
-      return matchTransferNotices(notices, tracked, legs, matchedBy, (l) => bankPrintsOwnTraspaso(l.movement_id, l.amount), bankPrintsNoTransfer);
+      return matchTransferNotices(notices, tracked, legs, matchedBy, (l) => bankPrintsOwnTraspaso(l.movement_id, l.amount), statedAsTransfer);
     };
     let match = matchAll();
     const synthesized = writeMovementsFromMails(stored, match, tracked, counterparties, todayYmd);
