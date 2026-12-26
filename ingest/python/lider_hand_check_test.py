@@ -260,6 +260,8 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(len(self.staged()), 1)
         self.assertIs(self.sessions[0]["headless"], False)
         self.assertEqual(self.sessions[0]["user_data_dir"], str(self.profile))
+        self.assertIs(self.sessions[0]["load_dom"], True)
+        self.assertIs(self.sessions[0]["google_search"], True)
         self.assert_never_solves()
         self.assertIn("pass the check in the window", out)
         for secret in (CLAVE, "synthetic-token", RUT):

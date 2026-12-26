@@ -1,7 +1,7 @@
-/** `npm run build:lider-reader -w nw-tracker-ingest`: build Lider BCI's reader (`readerEnv.ts`) where it is missing. */
-import { buildLiderReader, liderReaderReady } from "./readerEnv.js";
+/** `npm run build:lider-reader -w nw-tracker-ingest`: build Lider BCI's reader (`readerEnv.ts`) where it is not current. */
+import { buildLiderReader, liderReaderState } from "./readerEnv.js";
 
-if (liderReaderReady()) {
+if (liderReaderState() === "current") {
   console.log("The reader of Lider BCI's site is installed already.");
 } else {
   buildLiderReader({ say: console.log });

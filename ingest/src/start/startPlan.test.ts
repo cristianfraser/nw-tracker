@@ -20,7 +20,7 @@ const facts = (over: Partial<StartFacts> = {}, has: Partial<StartFacts["has"]> =
   clientBuild: "current",
   clientDistIsLink: false,
   ...over,
-  has: { dependencies: true, sqlite: true, qpdf: true, pdftotext: true, pythonEnv: true, liderReader: false, uv: true, chrome: false, ...has },
+  has: { dependencies: true, sqlite: true, qpdf: true, pdftotext: true, pythonEnv: true, liderReader: "missing", uv: true, chrome: false, ...has },
 });
 
 const problems = (f: StartFacts): string[] => {
@@ -129,9 +129,17 @@ describe("npm start: what it would launch", () => {
     expect(planStart(missing)).toMatchObject({ ok: true, buildLiderReader: true });
     expect(startCheckLines(missing)).toContain("Reader of Lider BCI's site: not installed, it would be installed first (Python packages and a browser are downloaded)");
     expect(problems(facts({ setup: lider(true) }, { uv: false }))).toEqual([expect.stringContaining("Fix: brew install uv")]);
-    for (const fine of [facts({ setup: lider(true) }, { liderReader: true, uv: false }), facts({ setup: lider(false) }, { uv: false })]) {
+    for (const fine of [facts({ setup: lider(true) }, { liderReader: "current", uv: false }), facts({ setup: lider(false) }, { uv: false })]) {
       expect(planStart(fine)).toMatchObject({ ok: true, buildLiderReader: false });
     }
+  });
+
+  it("rebuilds an outdated Lider reader where uv is there, and starts with it as it is where not", () => {
+    const lider = setup({ mail: { enabled: true }, lider: { enabled: true } });
+    const outdated = facts({ setup: lider }, { liderReader: "outdated" });
+    expect(planStart(outdated)).toMatchObject({ ok: true, buildLiderReader: true });
+    expect(startCheckLines(outdated)).toContain("Reader of Lider BCI's site: installed from other versions, it would be installed first (Python packages and a browser are downloaded)");
+    expect(planStart(facts({ setup: lider }, { liderReader: "outdated", uv: false }))).toMatchObject({ ok: true, buildLiderReader: false });
   });
 
   it("starts, and names the sign-in a person makes, while Lider's site waits for one", () => {
@@ -141,7 +149,7 @@ describe("npm start: what it would launch", () => {
       if (!plan.ok) throw new Error(plan.problems.join("; "));
       return plan.waitsForYou;
     };
-    const needed = facts({ setup: setupWith(true) }, { liderReader: true });
+    const needed = facts({ setup: setupWith(true) }, { liderReader: "current" });
     expect(waits(needed)).toEqual([expect.stringContaining("fetch:lider-bci -w nw-tracker-ingest -- --hand-check")]);
     expect(startCheckLines(needed).at(-1)).toBe(waits(needed)[0]);
     expect(waits({ ...needed, liderSignInNeeded: false })).toEqual([]);

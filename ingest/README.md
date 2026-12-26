@@ -143,8 +143,8 @@ whenever the session has ended, and keeps it in the browser profile (`cfraser/.l
 `"solve_bot_check": false` in `cfraser/lider-fetch.json` leaves the check to you: `--hand-check` opens the page
 in a window and waits up to 5 minutes while you pass it, then types the stored RUT and clave and reads the card.
 Every other run then only reads: when the session has ended, or the check shows, it stops, and «Needs attention»
-asks for that command. The reader has a Python environment of its own; `npm start -- --check` prints the command that
-builds it when it is missing.
+asks for that command. The reader has a Python environment of its own, built by
+`npm run build:lider-reader -w nw-tracker-ingest`.
 
 ## Constraints worth knowing
 
@@ -256,8 +256,10 @@ builds `python/.venv/` (gitignored). Every caller runs `python/.venv/bin/python`
 `PYTHONPATH` and no vendored folder. uv is needed only to install: the server deploy runs
 `uv sync --frozen` when the pyproject or lockfile changes (a missing uv is logged, not a failed deploy).
 To change a dependency, edit the pin in `pyproject.toml`, run `uv lock`, commit both files. The Scrapling
-venv of Lider BCI's reader (`python/.scrapling-venv`) stays separate: `npm run setup` and `npm start` build it
-where that source is on, and `npm run build:lider-reader -w nw-tracker-ingest` builds it alone.
+venv of Lider BCI's reader (`python/.scrapling-venv`) stays separate, with the exact versions and hashes of
+`python/lider-reader.lock` (to upgrade them: the command in `python/lider-reader.in`): `npm run setup` and
+`npm start` build it where that source is on, and `npm run build:lider-reader -w nw-tracker-ingest` builds it
+alone. All three build it again when the lock changed; the reader itself reads with whatever is installed.
 
 The card statement parser takes a statement's issuer from its card group (the filed path's card)
 or, for an upload, from `CC_PARSE_ISSUER` (the account's issuer), never from the PDF's text.
