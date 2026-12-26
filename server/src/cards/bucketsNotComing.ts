@@ -24,7 +24,7 @@ import { closedPeriodIsoRange, planBucketSettlement, type SettledLine } from "..
 import { listPlantedPaymentLines } from "../ccPlantedPayments.js";
 import { planPrepaymentRows } from "../ccPlanPrepaymentsRead.js";
 import { findPlanForOneShotLine, plansCoveringOneShotLine } from "./purchases.js";
-import { requireStoredCardLineKind } from "./lineKinds.js";
+import { requireStoredCardLineKind, unannullableReason } from "./lineKinds.js";
 import { annulOpenBucketLines } from "../ccAnnulledPurchases.js";
 import { applyCardLinePlan } from "../ccCrossImportDedupe.js";
 import { moveOpenBucketLinesToBillingMonth } from "../ccOpenWebPasteRepair.js";
@@ -142,7 +142,7 @@ function settleOne(
     }
     // Described while it is still on file.
     out.removed_without_pair.push(
-      describeRemovedCardLine(id, plans.length > 1 ? "covered_by_plan" : "not_annullable", plans.length > 1 || several.has(id) ? "several_candidates" : null)
+      describeRemovedCardLine(id, plans.length > 1 ? "covered_by_plan" : unannullableReason(requireStoredCardLineKind(byId.get(id)?.kind, id)), plans.length > 1 || several.has(id) ? "several_candidates" : null)
     );
     removed.push(id);
   }

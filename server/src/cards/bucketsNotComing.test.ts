@@ -90,6 +90,11 @@ describe("a bucket whose statement is not coming", () => {
         .run(accountId, openWebPasteSourcePdf("2026-06", "usd"), LAST4).lastInsertRowid
     );
     const inCycle = line(juneUsd, "10/06/2026", "CLOUD NC", 12.5);
+    const payment = line(juneUsd, "12/06/2026", "PAGO NC", -8);
+    const credit = line(juneUsd, "13/06/2026", "DEVOL NC", -2);
+    const setKind = db.prepare(`UPDATE cc_statement_lines SET kind = ? WHERE id = ?`);
+    setKind.run("card_payment", payment);
+    setKind.run("card_refund", credit);
     const beforeCycle = line(juneUsd, "15/05/2026", "EARLY NC", 3.25);
     // June waits for its dollar statement: nothing settles its bucket yet.
     expect(pdfClosedBillingMonthsForAccount(accountId).has("2026-06")).toBe(false);
@@ -102,7 +107,10 @@ describe("a bucket whose statement is not coming", () => {
       settled: [{ billing_month: "2026-06", currency: "usd", close: "2026-06-20" }],
       annulled: [inCycle],
       moved: [beforeCycle],
-      removed_without_pair: [],
+      removed_without_pair: [
+        { line_id: payment, reason: "payment_not_on_statement" },
+        { line_id: credit, reason: "not_annullable" },
+      ],
     });
     expect(
       db.prepare(`SELECT currency, ${minorAmountSql("amount_minor", "currency")} AS amount, merchant, purchase_date, annulled_on, basis FROM cc_annulled_purchases WHERE account_id = ?`).all(accountId)

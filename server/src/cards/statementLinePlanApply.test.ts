@@ -597,6 +597,17 @@ describe("statement-line plan applied", () => {
       expect(notifications()).toHaveLength(1);
     });
 
+    it("a listed payment the statement does not carry goes with a reason of its own, said in words", () => {
+      const payment = bucketLine("2026-06-08", "PAGO EN LINEA", -30_000);
+      db.prepare(`UPDATE cc_statement_lines SET kind = 'card_payment' WHERE id = ?`).run(payment);
+      noteOn(payment, "from the savings");
+      const r = reimport([statement([line("2026-06-03", "TIENDA ROPA", 40_000)])]);
+      expect(r.keep_rows.removed_without_pair).toEqual([
+        { line_id: payment, merchant: "PAGO EN LINEA", date: "2026-06-08", amount: -30_000, currency: "clp", reason: "payment_not_on_statement", ambiguity: null, filed: ["note"] },
+      ]);
+      expect(notifications()[0]!.body).toContain("note — a payment to the card that the statement does not carry");
+    });
+
     it("a cuota-tagged bucket line the statement bills as a plain purchase loses its tag", () => {
       const listed = bucketLine("2026-06-03", "MUEBLES SUR", 90_000);
       db.prepare(`UPDATE cc_statement_lines SET cuota_purchase_kind = 'precio_contado' WHERE id = ?`).run(listed);
