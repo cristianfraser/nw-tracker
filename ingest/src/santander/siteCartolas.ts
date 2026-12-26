@@ -2,12 +2,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Page } from "playwright-core";
-import { normalizeAccountNumber, spanishMonthName, type BankStatementGapsResult } from "nw-tracker-contracts";
+import { INGEST_RUN_STEP_LINE_MAX, normalizeAccountNumber, spanishMonthName, type BankStatementGapsResult } from "nw-tracker-contracts";
 import type { ApiCall, Recorder } from "../capture.js";
-import { hasDocument, recordDocument } from "../documentLedger.js";
+import { hasDocument, recordDocument, recordedKeys } from "../documentLedger.js";
 import { log, logStep } from "../log.js";
 import { ClassifiedStepError } from "../stepFailure.js";
-import type { StepFailureClassReport } from "../stepResult.js";
+import { reportKeyedNotices, type StepFailureClassReport } from "../stepResult.js";
 import { downloadTo } from "../wait.js";
 import { collectDepositBalances } from "./cards.js";
 import { usdCheckingNumber } from "./checkingUsd.js";
@@ -35,17 +35,28 @@ import { browserGoneError, errorMessage } from "./stepSupport.js";
  * one. A month the bank answered for (its PDF saved, or none to be had) is written in the document
  * ledger and never asked again. An account the view does not show is «not offered», not a failure.
  *
- * A month or an account that fails does not end the step: the others are still asked for, and the step
- * fails at its end naming what failed. A failed month is no answer, so it is asked again. A download
- * that may still arrive ends the asking: the next `downloadTo` would take that file for its own month.
+ * A month or an account that fails does not end the step: the others are still asked for. The step fails,
+ * at its end, only for the current month (the last closed one). An older month the bank does not serve
+ * would fail every night while all that is new arrived: it is a `cartola-month-unserved` notice instead,
+ * one per account and step, open until each of its months is answered for or no longer missing. A failed
+ * month is no answer, so it is asked again, after those that never failed. A download that may still
+ * arrive ends the asking: the next `downloadTo` would take that file for its own month.
  */
 
 /** The document ledger's kind; its key is `<account digits>|<month>`. */
 const LEDGER_KIND = "site-cartola";
+/** The months that failed when asked for, by the same key, the last asked at the end. One answered for since stays on file. */
+const UNSERVED_KIND = "site-cartola-unserved";
 /** A step stops asking after this long and leaves the rest to the next night: the session has ten minutes in all. */
 const STEP_BUDGET_MS = 120_000;
 /** How far back a dollar account is asked for. Its cartola Nº 1 ends the search sooner. */
 const USD_MONTHS_BACK = 24;
+
+/** What begins the notice subjects of each step: one step's judgment never ends the other's. */
+type SubjectPrefix = "gap-" | "usd-";
+
+/** A failure with the account and the months it left without an answer. */
+type MonthsFailure = Failure & { account: string; months: readonly string[] };
 
 type Wanted = { account: string; label: string; months: readonly string[]; stopAtFirstCartola?: boolean };
 
@@ -142,75 +153,137 @@ async function failureOf(page: Page, err: unknown, label: string, month: string 
   return { label, month, reason, failureClass: failureClassOf(err) };
 }
 
-/** Fetch what is wanted, account by account, and say per account what came and what did not. */
-async function fetchSiteCartolas(page: Page, recorder: Recorder, wanted: readonly Wanted[], opts: { destDir: string; today: string; remember: boolean }): Promise<string> {
+/** What came of one account's months. */
+type Tally = { saved: string[]; none: string[]; failed: number; offered: boolean; closed: boolean };
+
+/**
+ * The months in the order they are asked for: every account's current month, then the months that never
+ * failed, then the failed ones, the one asked longest ago first. So months the bank never serves take
+ * what is left of the step's budget, and neither another account nor a current month waits behind them.
+ */
+function rounds(wanted: readonly Wanted[], current: string): { of: Wanted; months: string[] }[] {
+  const unserved = recordedKeys("santander", UNSERVED_KIND);
+  const place = (w: Wanted, m: string) => unserved.indexOf(ledgerKey(w.account, m));
+  const inRound: ((w: Wanted) => string[])[] = [
+    (w) => w.months.filter((m) => m === current),
+    (w) => w.months.filter((m) => m !== current && place(w, m) === -1),
+    (w) => w.months.filter((m) => m !== current && place(w, m) !== -1).toSorted((a, b) => place(w, a) - place(w, b)),
+  ];
+  return inRound.flatMap((monthsOf) => wanted.map((w) => ({ of: w, months: monthsOf(w) }))).filter((r) => r.months.length > 0);
+}
+
+/** The accounts with older months that failed when last asked for and are still wanted: one notice each, for this step's subjects. */
+function reportUnserved(subject: SubjectPrefix, wanted: readonly Wanted[], current: string, failures: readonly MonthsFailure[]): void {
+  const unserved = recordedKeys("santander", UNSERVED_KIND);
+  const notices = wanted.flatMap((w) => {
+    const months = w.months.filter((m) => m !== current && unserved.includes(ledgerKey(w.account, m)) && !hasDocument("santander", LEDGER_KIND, ledgerKey(w.account, m)));
+    if (months.length === 0) return [];
+    const reason = failures.find((f) => f.account === w.account && !f.months.includes(current))?.reason;
+    const text = `cartolas of ${w.label} the bank's site did not serve: ${months.toSorted().join(", ")}${reason ? ` (${reason})` : ""}. Each full run asks for them again.`;
+    return [{ subject: `${subject}${normalizeAccountNumber(w.account).slice(-6)}`, text: text.slice(0, INGEST_RUN_STEP_LINE_MAX) }];
+  });
+  reportKeyedNotices("cartola-month-unserved", notices, process.env, { subjectPrefixes: [subject] });
+}
+
+/** Fetch what is wanted, and say per account what came and what did not. */
+async function fetchSiteCartolas(page: Page, recorder: Recorder, wanted: readonly Wanted[], opts: SiteCartolaOptions & { subject: SubjectPrefix }): Promise<string> {
+  const current = closedMonths(opts.today, 1)[0]!;
+  const currentWanted = wanted.some((w) => w.months.includes(current));
+  const failures: MonthsFailure[] = [];
+  const failed = (failure: Failure, account: string, months: readonly string[]): void => {
+    failures.push({ ...failure, account, months });
+    if (opts.remember) for (const m of months) recordDocument("santander", UNSERVED_KIND, ledgerKey(account, m), { last: true });
+  };
+  const settle = (): void => {
+    if (opts.remember) reportUnserved(opts.subject, wanted, current, failures);
+  };
   const earlier = pendingDownloads.get(page);
   if (earlier !== undefined) {
     const message = "not asked: a cartola's download of the step before may still arrive";
+    settle();
+    if (!currentWanted) return `${message}; left for the next run`;
     throw earlier === "unclassified" ? new Error(message) : new ClassifiedStepError(earlier, message);
   }
   const deadline = Date.now() + STEP_BUDGET_MS;
-  const remember = (account: string, month: string): void => {
+  /** Months answered for in this run: a capture run writes no ledger, and must still not ask before the cartola Nº 1. */
+  const done = new Set<string>();
+  const answeredFor = (account: string, month: string): void => {
+    done.add(ledgerKey(account, month));
     if (opts.remember) recordDocument("santander", LEDGER_KIND, ledgerKey(account, month));
   };
-  // Already on the view (the step before this one), the route changes nothing and the view asks nothing.
-  if (!page.url().includes(ROUTE.cartolas)) {
-    const from = recorder.calls.length;
-    await openRoute(page, ROUTE.cartolas);
-    await answered(() => recorder.calls.slice(from).some((c) => cartolaHistoryRequest(c) !== null) || undefined, "the month it opens on");
-  }
-  await page.locator(SELECTOR.cartolaDateSearch).waitFor({ state: "visible", timeout: ANSWER_WAIT_MS });
-  const lines: string[] = [];
-  const failures: Failure[] = [];
-  for (const { account, label, months, stopAtFirstCartola } of wanted) {
-    if (pendingDownloads.has(page) || Date.now() > deadline) {
-      lines.push(`${label}: ${months.length} left for the next run`);
-      continue;
+  try {
+    // Already on the view (the step before this one), the route changes nothing and the view asks nothing.
+    if (!page.url().includes(ROUTE.cartolas)) {
+      const from = recorder.calls.length;
+      await openRoute(page, ROUTE.cartolas);
+      await answered(() => recorder.calls.slice(from).some((c) => cartolaHistoryRequest(c) !== null) || undefined, "the month it opens on");
     }
+    await page.locator(SELECTOR.cartolaDateSearch).waitFor({ state: "visible", timeout: ANSWER_WAIT_MS });
+  } catch (err) {
+    if (currentWanted) throw err;
+    const failure = await failureOf(page, err, "the view", null);
+    for (const w of wanted) failed(failure, w.account, w.months);
+    settle();
+    return `the view did not open (${failure.reason}); only older months were wanted`;
+  }
+  const tallies = new Map(wanted.map((w): [Wanted, Tally] => [w, { saved: [], none: [], failed: 0, offered: true, closed: false }]));
+  for (const { of, months } of rounds(wanted, current)) {
+    const { account, label, stopAtFirstCartola } = of;
+    const tally = tallies.get(of)!;
+    const open = () => !pendingDownloads.has(page) && Date.now() <= deadline;
+    if (tally.closed || !open() || months.every((m) => done.has(ledgerKey(account, m)))) continue;
     try {
       if (!(await showAccount(page, recorder, account))) {
-        lines.push(`${label}: not offered by the site (${months.length} month(s) missing)`);
+        tally.offered = false;
+        tally.closed = true;
         continue;
       }
     } catch (err) {
-      failures.push(await failureOf(page, err, label, null));
+      const rest = of.months.filter((m) => !done.has(ledgerKey(account, m)) && !tally.none.includes(m));
+      failed(await failureOf(page, err, label, null), account, rest);
+      tally.failed += rest.length;
+      tally.closed = true;
       continue;
     }
-    const saved: string[] = [];
-    const none: string[] = [];
-    let failed = 0;
-    let left = 0;
-    for (const [i, month] of months.entries()) {
-      if (pendingDownloads.has(page) || Date.now() > deadline) {
-        left = months.length - i;
-        break;
-      }
+    for (const month of months) {
+      if (!open()) break;
+      if (done.has(ledgerKey(account, month))) continue;
       let outcome: MonthOutcome;
       try {
         outcome = await fetchMonth(page, recorder, account, month, opts.destDir);
       } catch (err) {
         const failure = await failureOf(page, err, label, month);
-        failures.push(failure);
-        failed++;
+        failed(failure, account, [month]);
+        tally.failed++;
         if (err instanceof PendingDownloadError) pendingDownloads.set(page, failure.failureClass);
         continue;
       }
       log(`  ${label} ${month}: ${outcome.kind === "saved" ? `cartola Nº ${outcome.number} saved` : outcome.why}`);
-      (outcome.kind === "saved" ? saved : none).push(month);
-      if (outcome.kind === "saved" || monthIsSettled(month, opts.today)) remember(account, month);
+      (outcome.kind === "saved" ? tally.saved : tally.none).push(month);
+      if (outcome.kind === "saved" || monthIsSettled(month, opts.today)) answeredFor(account, month);
       if (stopAtFirstCartola && outcome.kind === "saved" && outcome.number === "1") {
-        for (const older of months.slice(i + 1)) remember(account, older);
-        break;
+        for (const older of of.months.filter((m) => m < month)) answeredFor(account, older);
       }
     }
-    lines.push(
-      `${label}: ${saved.length} saved${saved.length > 0 ? ` (${saved.join(", ")})` : ""}, ${none.length} the bank does not have` +
-        (failed > 0 ? `, ${failed} failed` : "") +
-        (left > 0 ? `, ${left} left for the next run` : "")
-    );
   }
-  if (failures.length > 0) throw stepError(failures, lines.join("; "));
-  return lines.join("; ");
+  const summary = wanted.map((w) => accountLine(w, tallies.get(w)!, done)).join("; ");
+  settle();
+  const currentFailures = failures.filter((f) => f.months.includes(current));
+  if (currentFailures.length > 0) throw stepError(currentFailures, summary);
+  return summary;
+}
+
+/** What the step says of one account. */
+function accountLine(w: Wanted, t: Tally, done: ReadonlySet<string>): string {
+  if (!t.offered) return `${w.label}: not offered by the site (${w.months.length} month(s) missing)`;
+  const asked = t.saved.length + t.none.length + t.failed;
+  const left = w.months.filter((m) => !done.has(ledgerKey(w.account, m))).length - t.failed - t.none.filter((m) => !done.has(ledgerKey(w.account, m))).length;
+  if (asked === 0) return `${w.label}: ${left} left for the next run`;
+  return (
+    `${w.label}: ${t.saved.length} saved${t.saved.length > 0 ? ` (${t.saved.join(", ")})` : ""}, ${t.none.length} the bank does not have` +
+    (t.failed > 0 ? `, ${t.failed} failed` : "") +
+    (left > 0 ? `, ${left} left for the next run` : "")
+  );
 }
 
 export type SiteCartolaOptions = { destDir: string; today: string; remember: boolean };
@@ -221,8 +294,11 @@ export async function fetchGapCartolas(page: Page, recorder: Recorder, gaps: Ban
   const wanted = gaps.accounts
     .map((a): Wanted => ({ account: a.number, label: `·${a.number.slice(-4)}`, months: unanswered(a.number, a.months) }))
     .filter((w) => w.months.length > 0);
-  if (wanted.length === 0) return gaps.accounts.length === 0 ? "no month missing" : "the bank has none of the months still missing";
-  return fetchSiteCartolas(page, recorder, wanted, opts);
+  if (wanted.length === 0) {
+    if (opts.remember) reportUnserved("gap-", [], "", []);
+    return gaps.accounts.length === 0 ? "no month missing" : "the bank has none of the months still missing";
+  }
+  return fetchSiteCartolas(page, recorder, wanted, { ...opts, subject: "gap-" });
 }
 
 /** `checking-usd-cartolas`: the dollar account's closed months. */
@@ -231,6 +307,9 @@ export async function fetchUsdCartolas(page: Page, recorder: Recorder, opts: Sit
   const account = usdCheckingNumber(collectDepositBalances(recorder));
   if (account === null) return "no dollar account at the bank";
   const months = unanswered(account, closedMonths(opts.today, USD_MONTHS_BACK));
-  if (months.length === 0) return "no new closed month";
-  return fetchSiteCartolas(page, recorder, [{ account, label: "USD", months, stopAtFirstCartola: true }], opts);
+  if (months.length === 0) {
+    if (opts.remember) reportUnserved("usd-", [], "", []);
+    return "no new closed month";
+  }
+  return fetchSiteCartolas(page, recorder, [{ account, label: "USD", months, stopAtFirstCartola: true }], { ...opts, subject: "usd-" });
 }
