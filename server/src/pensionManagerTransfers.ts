@@ -11,11 +11,11 @@
  *    document rounds to. A certificate that states another departure than the one on file contradicts it, and
  *    both wait.
  * They are one transfer only when each fits nothing else, whichever way the other would fit: two candidates
- * are a person's to tell apart, and being the only two open proves nothing. An arrival that fits nothing waits
- * when another manager's account held units before it. When none did, or when its certificate says it left a
- * manager with no account here, no account on file could have sent it: it is an opening balance
- * (`pension_arrival_openings`). Another account that still counts units from before such an opening is told so:
- * the same money may have gone through the manager that is not here.
+ * are a person's to tell apart, and being the only two open proves nothing. An arrival that fits nothing is
+ * an opening balance (`pension_arrival_openings`) when no account on file could have sent it: no other manager's
+ * held units before it, or its certificate says it left a manager with no account here. It waits all the same
+ * while an account still counts units from before it ({@link olderUnits}): the same money may have gone through
+ * the manager that is not here, and would be counted twice. The read after that account is emptied opens it.
  *
  * Every read writes its sides to `pension_open_transfers`, and {@link settlePensionManagerTransfers} judges all
  * of them at once, the transfers it made before (`pension_manager_transfer_matches`) as the two sides they
@@ -424,7 +424,6 @@ export function settlePensionManagerTransfers(): SettledTransfers {
         .filter((o) => !heldBack.some((h) => h.movement_id === o.movement_id))
         .map(({ movement_id, ...o }): Side => ({ ...o, ...none, opening: movement_id })),
     ];
-    const mayHaveComeFromOne = new Set(ins.filter((inn) => sourceNotHere(inn) === null && heldByAnotherManager(inn)));
 
     const insOf = new Map<Side, Set<Side>>();
     const outsOf = new Map<Side, Set<Side>>();
@@ -521,20 +520,21 @@ export function settlePensionManagerTransfers(): SettledTransfers {
       endIfEmptied(from.accountId, out.occurred_on);
       settled.transfers.push({ movement_id: id, out, in: inn });
     }
-    for (const inn of ins) {
-      if (arrived.has(inn) || inStanding(inn)) continue;
-      if (!mayHaveComeFromOne.has(inn)) {
-        if (inn.opening === null) settled.openings.push({ movement_id: openWith(inn), in: inn });
-      } else if (inn.opening !== null) {
-        if (!withdrawOpening(inn.opening)) heldBack.push({ ...inn, movement_id: inn.opening });
-        else openSide(inn);
-      }
-    }
     // One that fits several arrivals waits like any other departure.
     for (const side of recordable) {
       if (paired.has(side)) continue;
       openSide(side);
       endIfEmptied(side.account_id, side.occurred_on);
+    }
+    // Last, over the transfers and open sides as they now stand, and by day: an opening counts for the arrivals after it.
+    for (const inn of [...ins].sort((x, y) => x.occurred_on.localeCompare(y.occurred_on))) {
+      if (arrived.has(inn) || inStanding(inn)) continue;
+      if ((sourceNotHere(inn) !== null || !heldByAnotherManager(inn)) && olderUnits(inn).length === 0) {
+        if (inn.opening === null) settled.openings.push({ movement_id: openWith(inn), in: inn });
+      } else if (inn.opening !== null) {
+        if (!withdrawOpening(inn.opening)) heldBack.push({ ...inn, movement_id: inn.opening });
+        else openSide(inn);
+      }
     }
     return settled;
   })();
@@ -590,28 +590,55 @@ function closeSettledTransfers(): SettledTransfers["heldBack"] {
 }
 
 /**
- * The accounts that count units from before an arrival: other managers' that held some, and its own manager's
- * that some left with no other side on file.
+ * The accounts that still count units from before an arrival: other managers' that held some, followed through the
+ * transfers between them, and its own manager's that some left with no other side on file. What came in later is
+ * not older, so the answer does not move with the openings of later arrivals.
  */
-function stillCounting(arrival: OpenRow): { accountId: number; cuotas: number }[] {
+function olderUnits(arrival: OpenRow): { accountId: number; cuotas: number }[] {
   const { afp } = accountById(arrival.account_id);
   const dayBefore = chileCalendarAddDays(arrival.occurred_on, -1);
+  const accounts = listAfpFundAccounts();
+  const older = new Map(accounts.filter((a) => a.afp !== afp).map((a) => [a.accountId, afpCuotasCumulativeThroughDate(a.accountId, dayBefore)]));
+  const soldLater = db
+    .prepare(
+      `SELECT COALESCE(from_account_id, account_id) AS source, to_account_id AS target, ABS(units_delta) AS sold, ABS(COALESCE(counter_units_delta, units_delta)) AS bought
+         FROM movements WHERE occurred_on > ? AND units_delta <> 0 AND (from_account_id IS NOT NULL OR units_delta < 0) ORDER BY occurred_on, id`
+    )
+    .all(dayBefore) as { source: number; target: number | null; sold: number; bought: number }[];
+  for (const m of soldLater) {
+    const held = older.get(m.source);
+    if (held === undefined || held < CUOTA_TOLERANCE) continue;
+    const moved = Math.min(held, m.sold);
+    older.set(m.source, held - moved);
+    const reached = m.target === null ? undefined : older.get(m.target);
+    if (m.target !== null && reached !== undefined) older.set(m.target, reached + (moved / m.sold) * m.bought);
+  }
   const left = openTransfers().filter((o) => o.direction === "out" && o.occurred_on <= arrival.occurred_on);
-  return listAfpFundAccounts()
-    .map((a) => ({
-      accountId: a.accountId,
-      cuotas:
-        a.afp === afp
-          ? left.filter((o) => o.account_id === a.accountId).reduce((t, o) => t + o.cuotas, 0)
-          : Math.min(afpCuotasCumulativeThroughDate(a.accountId, dayBefore), afpCuotasCumulativeThroughDate(a.accountId, "9999-12-31")),
-    }))
-    .filter((a) => a.cuotas >= CUOTA_TOLERANCE);
+  for (const { accountId } of accounts.filter((a) => a.afp === afp)) {
+    older.set(accountId, left.filter((o) => o.account_id === accountId).reduce((t, o) => t + o.cuotas, 0));
+  }
+  return [...older].filter(([, cuotas]) => cuotas >= CUOTA_TOLERANCE).map(([accountId, cuotas]) => ({ accountId, cuotas: Math.round(cuotas * 10000) / 10000 }));
 }
 
 /** What the certificate says an arrival came from, for the person to compare. */
 function statedOf(o: OpenRow): string {
   const said = o.direction === "in" ? statementsBeside(o).map((d) => `${d.cuotas} cuotas of a fund ${d.fund} at ${d.valor_cuota} ($${d.pesos})`) : [];
   return said.length === 0 ? "" : `; its certificate says they left an earlier manager as ${said.join(", or ")}`;
+}
+
+/** Why an arrival no account on file sent is not counted yet, and the entries that settle it; null when it waits for another reason. */
+function waitsForOlder(o: OpenRow, names: ReadonlyMap<number, string>): string | null {
+  const source = sourceNotHere(o);
+  if (source === null && heldByAnotherManager(o)) return null;
+  const older = olderUnits(o);
+  if (older.length === 0) return null;
+  const from = source === null ? "the manager in between" : `AFP ${source.toUpperCase()}`;
+  const came = source === null ? "No account on file could have sent them" : `They came from ${from}, which has no account here`;
+  const counts = older.map((a) => `account ${a.accountId} «${names.get(a.accountId) ?? "?"}» still counts ${a.cuotas} cuotas from before that day`).join(" and ");
+  const direct = older.some((a) => a.accountId !== o.account_id)
+    ? `if the money left the older account at most ${MAX_TRANSIT_DAYS} days before, enter one transfer from it to this account, on ${o.occurred_on}, with the pesos and cuotas that left and the ${o.cuotas} cuotas that arrived. If it was at ${from} longer, `
+    : "";
+  return `${came}, and ${counts}. It may be the same money, so this arrival is not counted, and is once the older cuotas are gone${statedOf(o)}. To settle it: ${direct}add a peso account for ${from} and enter two transfers, in this order: from it to this account, on ${o.occurred_on}, with $${o.pesos} and ${o.cuotas} cuotas; and from the older account to it, on the day the money left, with the pesos and cuotas that left. What the money earned or lost at ${from} is left in the peso account: enter it there too, as «other», so that it ends at zero`;
 }
 
 const TITLE = "Pension money changed fund manager and only one side is on file";
@@ -634,24 +661,9 @@ export function reportOpenPensionTransfers(): void {
     const how =
       o.direction === "out"
         ? `No document says for certain where they went, so the account keeps them at the price they were sold at. The new manager's certificates write the transfer when they arrive; if the app does not read that manager, enter it on this account's page as an outflow to the new account, dated the day they arrived there (at most ${MAX_TRANSIT_DAYS} days after they left), with those pesos and cuotas and the cuotas that arrived there`
-        : `The app cannot tell which pension account they came from, so they are not counted in this one${statedOf(o)}. Enter it on this account's page as an inflow from the account they left, with that day, those pesos and cuotas and the cuotas that left there`;
+        : waitsForOlder(o, names) ??
+          `The app cannot tell which pension account they came from, so they are not counted in this one${statedOf(o)}. Enter it on this account's page as an inflow from the account they left, with that day, those pesos and cuotas and the cuotas that left there`;
     say(o, how);
-  }
-  for (const o of arrivalOpenings()) {
-    const source = sourceNotHere(o);
-    if (source === null) continue;
-    for (const { accountId, cuotas } of stillCounting(o)) {
-      const from = source.toUpperCase();
-      const reached = `account ${o.account_id} «${names.get(o.account_id) ?? "?"}»`;
-      const direct =
-        accountId === o.account_id
-          ? ""
-          : `if it left at most ${MAX_TRANSIT_DAYS} days before, enter one transfer from this account to ${reached}, on ${o.occurred_on}, with the pesos and cuotas that left and the ${o.cuotas} cuotas that arrived. If it was at AFP ${from} longer, `;
-      const through = `add a peso account for AFP ${from} and enter two transfers: from this account to it, on the day the money left, with the pesos and cuotas that left; and from it to ${reached}, on ${o.occurred_on}, with $${o.pesos} and ${o.cuotas} cuotas. What the money earned or lost at AFP ${from} is left in the peso account: enter it there too, as «other», so that it ends at zero.`;
-      const line = `Account ${accountId} «${names.get(accountId) ?? "?"}» still counts ${cuotas} cuotas from before ${o.occurred_on}, the day ${o.cuotas} cuotas ($${o.pesos}) reached ${reached} from AFP ${from}, which has no account here. That arrival is an opening balance, so if it is the same money it is counted twice. To count it once: ${direct}${through}`;
-      const key = `${KEY_PREFIX}${accountId}`;
-      byAccount.set(key, [...(byAccount.get(key) ?? []), line]);
-    }
   }
   for (const key of openAppMessageKeys(KEY_PREFIX)) if (!byAccount.has(key)) resolveAppMessages(key);
   for (const [key, lines] of byAccount) raiseConditionOnce(key, TITLE, lines.join(" "));

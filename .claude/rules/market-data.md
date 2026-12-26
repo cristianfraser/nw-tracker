@@ -121,9 +121,9 @@ paths:
   funds may reach one; none seen yet); two alike fail the read.
 - **An arrival is an opening balance only when no other manager's account held units before its day, or its certificate
   states it left a manager with no account here in any fund** (told by the official price, never guessed between two
-  nor with a manager's value of those days missing).
-  An account that still counts units from before it is told, or the money counts twice unseen
-  (`pension_arrival_openings`). It stays a candidate: decided in the settle from what is on file, never in the read,
+  nor with a manager's value of those days missing). **Even so it waits while an account still counts units from before
+  it**, its own manager's included (the owner's call: it may be the same money, which is counted once). An opening
+  (`pension_arrival_openings`) stays a candidate: decided in the settle from what is on file, never in the read,
   or the order of the documents would show.
 - **A transfer the matcher made is judged again on every read** (`pension_manager_transfer_matches`) and goes back to two
   waiting sides when another side fits it by either proof, so the order of the documents does not matter. One a person
