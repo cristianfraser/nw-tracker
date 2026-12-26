@@ -5,7 +5,7 @@
  * A grocery receipt paid with the Lider card writes its line the day of the purchase
  * (`storeReceiptApply.ts`, batch kind `cc_lider_boleta`), under the merchant the bank prints, so when
  * the bank lists the purchase the same day its line dedupes on the one-shot key. But the bank sometimes lists a purchase on
- * a later posting day: a boleta of Saturday 07/11 (printed 17:06) came back as «EXPRESS LYON,
+ * a later posting day: a boleta of Saturday 07/11 (printed 17:06) came back as «EXPRESS OLMO,
  * SANTIAGO» 1x.xxx dated Monday 09/11, and imported as a second charge (the bank's cupo was off by
  * exactly that). Other boletas, a Sunday 20:30 one included, were listed on their own day.
  *

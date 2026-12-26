@@ -4,7 +4,7 @@
  */
 import { foldAccents, foldUpper } from "nw-tracker-contracts";
 
-/** «Jumbo  Peñalolén» → «JUMBO PENALOLEN»: upper case, accents dropped, single spaces. */
+/** «Jumbo  Concepción» → «JUMBO CONCEPCION»: upper case, accents dropped, single spaces. */
 export function foldVendorName(text: string): string {
   return foldUpper(text);
 }
@@ -14,8 +14,8 @@ const ROMAN_NUMERALS = new Set(["ii", "iii", "iv"]);
 const LOWERCASE_PARTICLES =new Set(["de", "del", "la", "las", "los", "y", "e", "da", "do", "das", "dos", "van", "von", "di"]);
 
 /**
- * «MARTIN ALONSO BERRIOS QUINTANA» / «camilo arriagada» → «Martin Alonso Berrios Quintana» / «Camilo
- * Arriagada»: every word capitalized, particles («de», «del», «y»…) lower case after the first word.
+ * «MARTIN ALONSO BERRIOS QUINTANA» / «ana perez» → «Martin Alonso Berrios Quintana» / «Ana
+ * Perez»: every word capitalized, particles («de», «del», «y»…) lower case after the first word.
  * Text that already mixes cases is someone's own spelling and stays as it is.
  */
 export function titleCaseName(text: string): string {
@@ -29,7 +29,7 @@ export function titleCaseName(text: string): string {
     .map((word, i) => {
       if (/^\s+$/.test(word) || !word) return word;
       if (i > 0 && LOWERCASE_PARTICLES.has(word)) return word;
-      // A store's number in Roman numerals («KENNEDY II»).
+      // A store's number in Roman numerals («ORIENTE II»).
       if (i > 0 && ROMAN_NUMERALS.has(word)) return word.toUpperCase();
       // Capitalize after a hyphen or apostrophe too («o'higgins» → «O'Higgins»).
       return word.replace(/(^|[-'’])(\p{L})/gu, (_, sep: string, c: string) => sep + c.toUpperCase());
@@ -40,7 +40,7 @@ export function titleCaseName(text: string): string {
 const LEGAL_SUFFIX =
   /[\s,]+(?:S\.?\s?P\.?\s?A\.?|S\.?\s?A\.?\s?I\.?\s?C\.?|S\.?\s?A\.?|LTDA\.?|LIMITADA|E\.?\s?I\.?\s?R\.?\s?L\.?|INC\.?|LLC|GMBH|CORP\.?)$/i;
 
-/** «SOCIEDAD COMERCIAL GESMOB SPA» → «SOCIEDAD COMERCIAL GESMOB»; «Grindr LLC» → «Grindr». */
+/** «SOCIEDAD COMERCIAL PRUEBA SPA» → «SOCIEDAD COMERCIAL PRUEBA»; «Kavora LLC» → «Kavora». */
 export function stripLegalSuffix(text: string): string {
   let out = text.trim();
   for (let i = 0; i < 3; i++) {
@@ -51,7 +51,7 @@ export function stripLegalSuffix(text: string): string {
   return out;
 }
 
-/** Emoji, symbols and stray punctuation at either end («⚡️SPID Express», «Empanadas Gourmet.»). */
+/** Emoji, symbols and stray punctuation at either end («⚡️VOLT Express», «Comida Ejemplo.»). */
 export function trimNameEdges(text: string): string {
   return text
     .replace(/^[^\p{L}\p{N}(]+/u, "")
@@ -90,7 +90,7 @@ export function shortPersonName(text: string): string {
   return `${units[0]} ${surname}`;
 }
 
-/** A URL → its host without «www.»: «http://www.muka.cl» → «muka.cl». Null when not a URL. */
+/** A URL → its host without «www.»: «http://www.tienda.example» → «tienda.example». Null when not a URL. */
 export function hostOfUrl(text: string): string | null {
   const m = /^\s*(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\/?\s*$/i.exec(text);
   return m && /^\s*(https?:\/\/|www\.)/i.test(text) ? m[1]!.toLowerCase() : null;

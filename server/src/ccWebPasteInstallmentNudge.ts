@@ -50,7 +50,7 @@ const updFirstDueMonth = db.prepare<[string, number]>(
  * Santander feed (principal-sized, typed «CUOTA COMERCIO» / «PRECIO CONTADO»), its type fixes the
  * month outright — cuota comercio bills at the close after the purchase cycle, precio contado at
  * its own (`ccCuotaPurchaseKinds.ts`) — so it pins that month and corrects an earlier pin: the
- * open-month rule had put the 2026-08-28 «EXPRESS PLAZA L» cuota comercio plan in September. The
+ * open-month rule had put the 2026-08-28 «EXPRESS PLAZA O» cuota comercio plan in September. The
  * result depends only on the purchase date, so a repeat cannot drag it; a statement cuota line
  * still wins at read time, and a plan with statement payments is never touched.
  */

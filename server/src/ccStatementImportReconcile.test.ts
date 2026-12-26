@@ -160,14 +160,14 @@ describe("ccStatementImportReconcile", () => {
   });
 
   it("reconciles legacy Santander rolling billing (4113-style anterior headers)", () => {
-    const rows = [line({ amount: 231_099, merchant: "ALMACENES CEDROS" })];
+    const rows = [line({ amount: 214_600, merchant: "ALMACENES CEDROS" })];
     const result = reconcileRows("2017-09", rows, {
-      monto_facturado: 126_428,
+      monto_facturado: 118_000,
       compras_cargos: null,
       source_pdf: "2017-09-22 estado de cuenta tarjeta 4113.pdf",
-      monto_facturado_anterior: 263_533,
-      monto_pagado_anterior: -368_204,
-      pdf_total_operaciones: 231_099,
+      monto_facturado_anterior: 251_300,
+      monto_pagado_anterior: -347_900,
+      pdf_total_operaciones: 214_600,
     });
     expect(result.ok).toBe(true);
   });

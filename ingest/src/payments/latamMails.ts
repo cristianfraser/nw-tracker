@@ -112,8 +112,8 @@ function receipt(
 // ─── 2018–2021: «Confirmacion de compra» / «E-Ticket Confirmation» ───────────
 
 /**
- * «Lunes 28 mayo 2018 21:35 Santiago de Chile (SCL) 08:10 (Martes) Nueva York (JFK) LA532»; a
- * connection repeats the leg without its date («07:45 Lima (LIM) 13:25 Santiago de Chile (SCL) LA635»).
+ * «Sábado 21 septiembre 2036 18:50 Santiago de Chile (SCL) 12:35 (Domingo) Praga (PRG) LA910»; a
+ * connection repeats the leg without its date («07:45 Puerto Norte (PNT) 13:25 Santiago de Chile (SCL) LA912»).
  */
 const BO_LEG =
   /(?:\p{L}+ (\d{1,2}) (\p{L}+) (\d{4}) )?\d{2}:\d{2} [^()]+? \(([A-Z]{3})\) \d{2}:\d{2}(?: \(\p{L}+\))? [^()]+? \(([A-Z]{3})\) [A-Z0-9]{2}\d+/gu;
@@ -175,7 +175,7 @@ function decodeOrderPurchase(mail: ArchivedMail, t: string): ProcessorReceipt {
 
 const STAMP = /(\d{1,2}) (\p{L}+)\.? (\d{4}) \d{2}:\d{2} /gu;
 
-/** «Vuelo de ida 29 jun 2025 19:00 Santiago de Chile LA706 … Cambio de avión en: Madrid … 30 jun 2025 17:15 Londres». */
+/** «Vuelo de ida 29 jun 2036 19:00 Santiago de Chile LA914 … Cambio de avión en: Praga … 30 jun 2036 17:15 Varsovia». */
 function tripJourney(part: string, mail: ArchivedMail): Journey {
   const stamps = [...part.matchAll(STAMP)];
   if (stamps.length < 2) fail(mail, `a flight without departure and arrival: «${part.slice(0, 80)}»`);
@@ -237,7 +237,7 @@ function decodeLatamPurchase(mail: ArchivedMail): ProcessorReceipt | null {
 
 // ─── Ticket changes ──────────────────────────────────────────────────────────
 
-/** «Ida A. Merino Benítez Intl. a Barajas Intl. 29/8 30/8 22:30:00 …» (2021). */
+/** «Ida A. Merino Benítez Intl. a Ruzyne Intl. 29/8 30/8 22:30:00 …» (2021). */
 function changeItinerary(t: string): string[] {
   return [...t.matchAll(/(?:Ida|Vuelta) (.+?) a (.+?) (\d{1,2}\/\d{1,2}) \d{1,2}\/\d{1,2} \d{2}:\d{2}/g)].map(
     (m) => `${m[1]!.trim()} → ${m[2]!.trim()} ${m[3]}`

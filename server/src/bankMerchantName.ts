@@ -55,7 +55,7 @@ export function splitProcessorPrefix(name: string): { name: string; processor: s
 
 /**
  * The vendor a category rule is keyed on: the catalog's brand for the name (a branch entry's brand
- * without its branch: «JUMBO BILBAO» and «JUMBO PENALOLEN» are one «JUMBO»), else the cleaned name
+ * without its branch: «JUMBO RANCAGUA» and «JUMBO CONCEPCION» are one «JUMBO»), else the cleaned name
  * without its processor prefix, folded.
  */
 export function vendorRuleKey(raw: string, catalog: VendorCatalog): string {
@@ -68,7 +68,7 @@ export function vendorRuleKey(raw: string, catalog: VendorCatalog): string {
 /**
  * Rule keys that describe this merchant, most specific first: its vendor key, and the key of its cut
  * at the web table's width. A rule learned on a pasted or pending line carries the cut name
- * («FULLNEUMATICO Q»), and the statement that replaces the line prints the full one.
+ * («MEGANEUMATICO S»), and the statement that replaces the line prints the full one.
  */
 export function vendorRuleKeyCandidates(raw: string, catalog: VendorCatalog): string[] {
   const full = vendorRuleKey(raw, catalog);

@@ -145,7 +145,7 @@ export function webPasteLineDedupeKey(cardGroup: string, line: CcListingLine): s
  * The one-shot keys of a whole listing, occurrence-indexed: the Nth identical row (same merchant,
  * amount and date) gets `#dupN`, the parser's convention for same-statement twins. A pasted table
  * or the nightly feed is the complete «movimientos no facturados» list, so a row it shows twice is
- * two charges (two Grindr subscriptions billed the same day), never one listed twice — the overlap
+ * two charges (two Kavora subscriptions billed the same day), never one listed twice — the overlap
  * with what is already on file is the merge's dedupe against the DB, by these same keys.
  */
 export function webPasteListingDedupeKeys(cardGroup: string, lines: readonly CcListingLine[]): string[] {

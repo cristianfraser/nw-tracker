@@ -1,6 +1,6 @@
 /** Plain-text rules shared by every reader of printed names and descriptions. */
 
-/** «Peñalolén» → «Penalolen»: combining marks dropped after NFD decomposition. */
+/** «Montañolén» → «Montanolen»: combining marks dropped after NFD decomposition. */
 export function foldAccents(text: string): string {
   return text.normalize("NFD").replace(/\p{M}/gu, "");
 }
@@ -10,7 +10,7 @@ export function collapseSpaces(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-/** «Jumbo  Peñalolén» → «JUMBO PENALOLEN»: accents dropped, upper case, single spaces. */
+/** «Jumbo  Montañolén» → «JUMBO MONTANOLEN»: accents dropped, upper case, single spaces. */
 export function foldUpper(text: string): string {
   return collapseSpaces(foldAccents(text).toUpperCase());
 }

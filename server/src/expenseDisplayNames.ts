@@ -14,16 +14,16 @@
  *     longer merchant it starts on the same account, when they all read the same
  *   - a name the catalog does not know, with a shop's or processor's own receipt: the receipt's payee
  *   - a card name the catalog does not know, on the charge of a grocery receipt: the catalog's name
- *     for the receipt's branch («SUPERMERCADO PLAZA LYON LTDA.» → «Lider Express (Lyon)»)
+ *     for the receipt's branch («SUPERMERCADO PLAZA OLMO LTDA.» → «Lider Express (Olmo)»)
  *   - a payslip line: its label spelled, its employer without the legal suffix
  *
  * Link label (`link_label`):
- *   - a receipt: the payee, never the processor («Streat Burger (Isidora)», not «… (Uber Eats)»);
+ *   - a receipt: the payee, never the processor («Fogata Burger (Aurora)», not «… (Uber Eats)»);
  *     the catalog first; « - X» and a known brand followed by a branch read «Brand (X)»; legal
  *     suffixes off; MercadoLibre sellers title-cased, the first one + «+N»; a URL its host; an
  *     e-mail or a processor placeholder nothing; a stay its city (+ nights); a ticket its event
  *     (+ its day), or what was bought when it names no event (a parking add-on)
- *   - an App Store app: the name before its tagline («Grindr - Gay Dating & Chat» → «Grindr»)
+ *   - an App Store app: the name before its tagline («Kavora - Music Rooms & Chat» → «Kavora»)
  *   - a transfer: the catalog by RUT, else the name the RUT is known by (one written in lower or
  *     mixed case — a contact the user named — over the bank's capitals, then the most frequent),
  *     the catalog by name, then a company without its legal suffix or a person's first name +
@@ -73,7 +73,7 @@ const FOOD_DELIVERY_RECEIPTS = new Set(["uber_eats", "uber_eats_summary", "rappi
 
 /**
  * Receipts of the shop itself or of a payment processor: their payee is the merchant the bank's
- * name hides («COMERCIALLASI» → «Corrales del Sur»). Platforms selling for others (Uber Eats,
+ * name hides («COMERCIALPRUEBA» → «Huertos del Sol»). Platforms selling for others (Uber Eats,
  * MercadoLibre, the App Store, stays) keep the platform as the merchant and the payee as the link.
  */
 const RECEIPT_NAMES_MERCHANT = new Set([
@@ -87,7 +87,7 @@ const RECEIPT_NAMES_MERCHANT = new Set([
   "micoca_cola",
 ]);
 
-/** «Grindr - Gay Dating & Chat», «Tinder Dating App: Meet & Date + Grindr - …» → «Grindr», «Tinder + Grindr». */
+/** «Kavora - Music Rooms & Chat», «Lumora Music App: Meet & Play + Kavora - …» → «Kavora», «Lumora + Kavora». */
 export function appStoreLabel(name: string, catalog: VendorCatalog): string {
   const apps = name
     .split(/\s\+\s/)
@@ -99,7 +99,7 @@ export function appStoreLabel(name: string, catalog: VendorCatalog): string {
   return [...new Set(apps)].join(" + ");
 }
 
-/** Brands receipts print with a branch («Streat Burger - Isidora», «La Birra Bar (Lira)»). */
+/** Brands receipts print with a branch («Fogata Burger - Aurora», «El Fogon Bar (Olmo)»). */
 export function brandsFromPayees(payees: Iterable<string>): string[] {
   const brands = new Set<string>();
   for (const p of payees) {
@@ -304,7 +304,7 @@ export function checkingTransferParty(
 
 /**
  * Who paid back a cartola's «DEVOLUCION X» credit (a refund, not a transfer): X as printed, often cut
- * («CLINICA ALE»), with the RUT the cartola prints before it. Null for any other line.
+ * («CLINICA EJE»), with the RUT the cartola prints before it. Null for any other line.
  */
 export function cartolaRefundParty(raw: string): { name: string; rut: string | null } | null {
   const m = /^(?:Agustinas\s+)?(?:\S*\d\S*\s+)?devoluci[oó]n\s+(.+)$/i.exec(raw.trim());
@@ -547,7 +547,7 @@ export function expenseLineDisplayNames(
     const { name, processor, brand } = own;
     let { listed, choices } = own;
     // A listing's branch («Salcobrand (Los)») reads as the longer name of that brand the card
-    // prints («SALCOBRAND LOS LEONES»), when every such name reads the same.
+    // prints («SALCOBRAND LOS PRESIDENTES»), when every such name reads the same.
     if (listing && listed != null && brand != null && listed !== brand) {
       const longer = cutMerchantListed(raw, line.account_id, ctx);
       if (longer != null && longer.brand === brand) {

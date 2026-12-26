@@ -281,8 +281,8 @@ Measured from the parse cache on the laptop, which is stale (last written
   `wide_master_tcom_cuotas_tasa` pair, the flat-OCR parsers in `cc_pdf_ocr.py`.
   No 2026 statement needed OCR. The compact, wide and international parsers are all
   live.
-- Payslips: formats not used since 2020 (`dealsy`, `nuevo_chile`, `axity`,
-  `unholster_scan`, `finiquito_scan`; 417 lines + 36 in `detect_format`).
+- Payslips: formats not used since 2020 (four past employers' own
+  layouts and `finiquito_scan`; 417 lines + 36 in `detect_format`).
   `talana_buk` was last used 2026-04.
 - Checking cartola: the stacked layout (2018–2021, ~98 lines) and the OCR path
   (~146 lines).

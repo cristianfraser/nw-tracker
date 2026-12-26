@@ -151,8 +151,8 @@ export function useExpenseVendorInfo(source: ExpenseVendorLinks): ReactNode[] {
 }
 
 /**
- * The short label of what the source is linked to, as parts the row separates — «Streat Burger
- * (Isidora)», «Lisboa» + «3 nights», «DAME» + «2026-09-12», «← Ana Perez» — or the deposit it pairs with; null when it has none.
+ * The short label of what the source is linked to, as parts the row separates — «Fogata Burger
+ * (Aurora)», «Lisboa» + «3 nights», «Festival Uno» + «2026-09-12», «← Ana Perez» — or the deposit it pairs with; null when it has none.
  */
 export function useExpenseVendorLinkLabel(source: ExpenseVendorLinks): ExpenseVendorLinkLabel | null {
   const { t } = useTranslation();

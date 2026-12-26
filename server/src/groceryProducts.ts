@@ -468,7 +468,7 @@ export function isGroceryBaseUnit(u: unknown): u is GroceryBaseUnit {
 
 /**
  * Content entered as value+unit → canonical amount, validated against the product's dimension.
- * 'un' is the COUNT dimension: a multipack («CRACKELET x3») has content 3 with no physical
+ * 'un' is the COUNT dimension: a multipack («GALLETINA x3») has content 3 with no physical
  * unit attached; unconfigured aliases default to 1 (a product is one of itself).
  */
 export function canonicalContent(

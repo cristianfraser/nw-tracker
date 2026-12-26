@@ -324,8 +324,8 @@ export function lineArrivedAfter(lines: readonly CcOpenBucketLine[]): (line: CcO
  * A line the listing restates under exactly one other row — a second copy of the purchase that row's
  * line already stands for — folds into that row's line (`plan.fold` → `foldCardLineFlowInto`: the
  * earlier arrival's assignments win, its arrival stays), each row's line taking one folded line at
- * most: a boleta's line («EXPRESS LYON») the bank listed under its acquirer's name («SUPERMERCADO
- * PLAZA LYON LTDA.») keeps the arrival the app first saw. The planner pairs such a row with the line
+ * most: a boleta's line («EXPRESS OLMO») the bank listed under its acquirer's name («SUPERMERCADO
+ * PLAZA OLMO LTDA.») keeps the arrival the app first saw. The planner pairs such a row with the line
  * itself in a proved currency (pass 5), so a fold here is what it could not pair one to one. A
  * re-settled line (the same shop at another amount), a credit, or a restatement two rows could stand
  * for is deleted with nothing carried (`plan.deleteLineIds`).

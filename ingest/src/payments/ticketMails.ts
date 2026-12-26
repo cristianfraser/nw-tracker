@@ -246,7 +246,7 @@ function decodeTicketmasterCl(mail: ArchivedMail): ProcessorReceipt | null {
   if (tickets.length === 0 || sum !== total) fail(mail, `tickets and costs ${sum} ≠ total ${total}`);
   const counted = new Map<string, number>();
   for (const x of tickets) counted.set(x.what, (counted.get(x.what) ?? 0) + 1);
-  // «Nico Moreno - Basel Venue Esta es la confirmación…»: the venue follows the event's name.
+  // «Banda Ejemplo - Sala Prueba Esta es la confirmación…»: the venue follows the event's name.
   const venue = t.match(new RegExp(`${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} - (.+?) Esta es la confirmaci`))?.[1]?.trim() ?? null;
   return receipt(mail, "ticketmaster_cl", "Ticketmaster", {
     amount: total,
@@ -267,7 +267,7 @@ function decodeTicketmasterNz(mail: ArchivedMail): ProcessorReceipt | null {
   const t = flat(mail);
   const total = cents(need(t, /\bTotal NZ ?\$ ?([\d,]+\.\d{2})/, "total in NZ$", mail)[1]!, mail);
   const name = subject[1]!.trim();
-  // «Order #34-00000/NZL Banda Dos The Hall, Auckland Sat 24 Nov 2035 @ 8:00 pm Your Order»
+  // «Order #34-00000/NZL Banda Dos The Hall, Wellmore Sat 24 Nov 2035 @ 8:00 pm Your Order»
   const head = need(
     t,
     /Order #(\S+) (.+?) (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\w* (\d{1,2}) (\p{L}{3})\p{L}* (\d{4}) @ (\d{1,2}):(\d{2}) ?([ap]m)/iu,
@@ -383,7 +383,7 @@ function decodeTicketplus(mail: ArchivedMail): ProcessorReceipt | null {
   // Courtesy tickets an organizer sends: nothing was paid.
   if (/Cortes[ií]as|Invitad[oae]s|Invitaci[oó]n/i.test(`${mail.subject} ${t.slice(0, 200)}`)) return null;
   const name = subject[1]!.replace(/^[^\p{L}\p{N}"]+|[^\p{L}\p{N}"]+$/gu, "").trim();
-  // «Lunes 01 Enero Ex Fábrica, Asunción 426 Puedes acceder…»
+  // «Lunes 01 Enero Sala Prueba, Calle Ficticia 123 Puedes acceder…»
   const when = need(
     t,
     /tus (?:tickets|entradas) para:? .+? (Lunes|Martes|Mi[eé]rcoles|Jueves|Viernes|S[aá]bado|Domingo) (\d{1,2})(?: de)? (\p{L}+) (.+?) Puedes acceder/iu,

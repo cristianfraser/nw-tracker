@@ -303,7 +303,7 @@ const PROCESSOR_MERCHANT_HINT: Record<string, RegExp> = {
 
 /**
  * How a shop's own charges read on a statement, for a document that states no amount: the line
- * must carry this name. Stricter than the hint above — «MERPAGO*STREAT BURGER» is MercadoPago at a
+ * must carry this name. Stricter than the hint above — «MERPAGO*FOGATA BURGER» is MercadoPago at a
  * restaurant, not a MercadoLibre order; an order reads «MP *MERCADO LIBRE», «MERPAGO*MERCADOLIBRE»
  * or «MERCADOPAGO*2PRODUCTOS» (an order from several sellers).
  */
@@ -314,7 +314,7 @@ const STATEMENT_NAME_FOR_AMOUNTLESS: Record<string, RegExp> = {
 } satisfies Partial<Record<PaymentProcessorSlug, RegExp>>;
 
 /**
- * A MercadoPago charge named after the seller («MERCADOPAGO *JIOR», «MERPAGO*NUEVOGENESISSPA»,
+ * A MercadoPago charge named after the seller («MERCADOPAGO *VEND», «MERPAGO*VENDEDORUNOSPA»,
  * since 2024): its name after the «*» is the start of a seller the document names (letters and
  * digits only, at least four).
  */

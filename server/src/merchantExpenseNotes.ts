@@ -31,8 +31,8 @@
  *
  * Labels: an app keeps the note its receipt-paired charges already carry («iCloud+» → «icloud»,
  * the majority among plain notes); else its printed name cut at the first « - », «: », «, » or
- * « (» and lowercased («Grindr - Gay Dating & Chat» → «grindr»), shortened to an App Store note
- * that name starts with («Tinder Dating App» → «tinder»).
+ * « (» and lowercased («Kavora - Music Rooms & Chat» → «kavora»), shortened to an App Store note
+ * that name starts with («Lumora Music App» → «lumora»).
  */
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { FLOW_NOTES_SQL } from "./flows/flowNotes.js";
@@ -102,9 +102,9 @@ export type MerchantChargeLink = {
   account_id: number;
   key: string;
   date: string;
-  /** Short, lowercase, as an expense note would name it («grindr»). */
+  /** Short, lowercase, as an expense note would name it («kavora»). */
   label: string;
-  /** The app's printed name(s) («Grindr - Gay Dating & Chat»). */
+  /** The app's printed name(s) («Kavora - Music Rooms & Chat»). */
   name: string;
   /** What the receipt's items bought («Boost»), when it says. */
   concept: string | null;
@@ -152,7 +152,7 @@ export function onBillingCycle(date: string, anchor: string, period: Period): bo
   return [k0 - 1, k0, k0 + 1].some((k) => Math.abs(daysBetweenIso(addMonths(anchor, k * step), date)) <= CADENCE_DAYS);
 }
 
-/** «Grindr - Gay Dating & Chat» → «grindr»: the name before its tagline, lowercased. */
+/** «Kavora - Music Rooms & Chat» → «kavora»: the name before its tagline, lowercased. */
 export function shortAppLabel(app: string): string {
   return app.split(/ - | – |: |, | \(/)[0]!.trim().toLowerCase();
 }
@@ -355,7 +355,7 @@ export function deriveMerchantChargeLinks(opts?: {
     votes.set(k, v);
   }
   // An app new to the receipts may still have a name its earlier charges were noted under:
-  // «tinder dating app» → «tinder», «halide mark ii» → «halide» (the longest plain App Store
+  // «lumora music app» → «lumora», «lentes mark ii» → «lentes» (the longest plain App Store
   // note its short name starts with, followed by a word break).
   const plainNotes = [...new Set(charges.map((c) => c.note).filter((n): n is string => !!n && !n.startsWith(GUESS_PREFIX) && !n.includes(" + ")))];
   const label = (app: string): string => {

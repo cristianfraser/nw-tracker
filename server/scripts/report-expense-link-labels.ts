@@ -15,13 +15,13 @@
  *
  * Proposed label rules:
  *   - receipt: the payee alone (never «(<processor>)»)
- *   - App Store: the app's printed name before its tagline, case kept («Grindr - Gay Dating & Chat» → «Grindr»)
+ *   - App Store: the app's printed name before its tagline, case kept («Kavora - Music Rooms & Chat» → «Kavora»)
  *   - transfer: the counterparty's name («Ana Ejemplo», no bank)
  *
  *   npx tsx scripts/report-expense-link-labels.ts                  (all sections)
  *   npx tsx scripts/report-expense-link-labels.ts --flagged        (section 1: flagged labels only)
  *   npx tsx scripts/report-expense-link-labels.ts --merchants=300  (section 3: top N, default 150)
- *   npx tsx scripts/report-expense-link-labels.ts --detail=gesmob  (every movement of the transfers whose
+ *   npx tsx scripts/report-expense-link-labels.ts --detail=prueba  (every movement of the transfers whose
  *                                                                   counterparty name or RUT contains the text)
  */
 import { wireLineBankText } from "../src/expenseShownName.js";
@@ -103,7 +103,7 @@ if (detail) {
 // ---------------------------------------------------------------------------------------------
 type Row = { kind: string; source: string; full: string; label: string; count: number; flags: string[] };
 
-/** «Grindr - Gay Dating & Chat» → «Grindr»: the name before its tagline, case kept. */
+/** «Kavora - Music Rooms & Chat» → «Kavora»: the name before its tagline, case kept. */
 function appShortName(name: string): string {
   return name.split(/ - | – |: |, | \(/)[0]!.trim();
 }

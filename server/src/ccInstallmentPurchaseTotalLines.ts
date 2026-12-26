@@ -72,7 +72,7 @@ function frameKeyAmount(ln: FlowCcExpenseLineBeforeNotes): number {
 
 /**
  * Dedupe key for installment purchase totals that includes the amount, so two genuinely
- * distinct purchases sharing account+date+cuotas+merchant (e.g. two EXPRESS PLAZA L charges on
+ * distinct purchases sharing account+date+cuotas+merchant (e.g. two EXPRESS PLAZA O charges on
  * the same day, one converted to a 1.xxx.xxx installment and another to 1.xxx.xxx) are kept as
  * separate totals instead of collapsing into one. The amount-free identityKeyFromLine is still
  * used for matching cuota/purchase lines to totals, where the amount legitimately differs.
@@ -221,7 +221,7 @@ function findMatchingCuotaLine(
  * A cuota group is keyed by account+purchase_on+cuotas_total+merchant (amount-free). When no
  * `cc_installment_purchases` row backs the group, we reconstruct the purchase total by summing
  * its cuotas — which is only valid if the group is a single purchase. Two distinct installments
- * that share that key but have different cuota amounts (e.g. two EXPRESS PLAZA L charges on the
+ * that share that key but have different cuota amounts (e.g. two EXPRESS PLAZA O charges on the
  * same day billed as 3 cuotas of 4xx.xxx and 3 of 4xx.xxx) would be silently summed into one
  * wrong total. Detect that (same cuota index appearing with conflicting amounts) and fail fast.
  *

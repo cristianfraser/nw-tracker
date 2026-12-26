@@ -5,7 +5,7 @@
  *   - `exact`  — the folded name equals the pattern («COM.MANTENCION PLAN» → «Comisión mantención plan»)
  *   - `prefix` — the folded name starts with it («AMZN MKTP US*…» → «Amazon.com»)
  *   - `branch` — the folded name is the pattern, or the pattern + a space + a branch: the brand with
- *                the branch in parentheses («JUMBO BILBAO» → «Jumbo (Bilbao)»)
+ *                the branch in parentheses («JUMBO RANCAGUA» → «Jumbo (Rancagua)»)
  *   - `rut`    — a transfer counterparty's RUT (digits + verifier, no dots or dash) → its name
  *
  * Patterns are stored folded (`foldVendorName`): upper case, no accents, single spaces. A new
@@ -48,7 +48,7 @@ const CUT_SLACK = 4;
 /**
  * How a name was printed, for where it may have been cut: `statement` (the default: the statement's
  * 22-character column) or `listing` (the web table and the feed's pending rows, cut at 15:
- * «SALCOBRAND LOS» is «SALCOBRAND LOS LEONES»).
+ * «SALCOBRAND LOS» is «SALCOBRAND LOS PRESIDENTES»).
  */
 export type VendorNamePrint = "statement" | "listing";
 
@@ -61,11 +61,11 @@ function mayBeCut(folded: string, printed: VendorNamePrint): boolean {
 export { normalizeRut };
 
 /**
- * A branch as the bank prints it, readable: store codes before a place dropped («L272 LOS LEONES» →
- * «Los Leones»), a store number kept («SB 731» → «731», «CV 1034» → «1034», «LAS COND 1234» →
+ * A branch as the bank prints it, readable: store codes before a place dropped («L100 SAN MIGUEL» →
+ * «San Miguel»), a store number kept («SB 731» → «731», «CV 1034» → «1034», «LAS COND 1234» →
  * «Las Condes 1234»),
  * a trailing dot dropped, places spelled out (`chilePlaces.ts`). A branch a receipt already sets
- * apart — «- Isidora», «(Isidora)» — is unwrapped first, so it is not wrapped twice. `cut`: the
+ * apart — «- Aurora», «(Aurora)» — is unwrapped first, so it is not wrapped twice. `cut`: the
  * printed name may have been cut, so a branch ending mid-word may complete to its place.
  */
 function branchName(rest: string, cut: boolean): { text: string; choices: string[] | null } {
@@ -80,7 +80,7 @@ function branchName(rest: string, cut: boolean): { text: string; choices: string
     // A chain's own code letters before a bare store number («CV 1034») name nothing.
     .replace(/^[A-Z]{1,3}\s+(?=\d+$)/, "")
     .trim();
-  // A «branch» that is only the brand's legal form («OK MARKET S.A.»), or its country with one
+  // A «branch» that is only the brand's legal form («MI MARKET S.A.»), or its country with one
   // («DECATHLON CHILE SPA»), is no branch.
   const unsuffixed = stripLegalSuffix(`_ ${cleaned}`);
   if (!cleaned || unsuffixed === "_" || (unsuffixed !== `_ ${cleaned}` && /^_ chile$/i.test(unsuffixed))) {
@@ -91,7 +91,7 @@ function branchName(rest: string, cut: boolean): { text: string; choices: string
 
 export type VendorCatalogMatch = {
   display: string;
-  /** The vendor the display names, without a branch entry's branch («Jumbo» for «Jumbo (Bilbao)»). */
+  /** The vendor the display names, without a branch entry's branch («Jumbo» for «Jumbo (Rancagua)»). */
   brand: string;
   /** A branch the cut name leaves open: each full display name it could be, for the user to pick. */
   branchChoices: string[] | null;
@@ -110,7 +110,7 @@ const SOURCE_ORDER: Record<VendorCatalogSource, number> = { user: 0, choice: 1, 
 
 /**
  * `exactBrand`: what an exact entry's brand is. `base` (the rule): a display «Brand (branch)» whose
- * Brand is another entry's name has that Brand («ESQUINA 1» → «Oxxo (Esquina 1)» shares Oxxo's category
+ * Brand is another entry's name has that Brand («ESQUINA 1» → «Novo Market (Esquina 1)» shares Novo Market's category
  * rule); any other display is its own brand. `display`: the display itself, as before migration 325
  * (only the migration reads the old catalog that way).
  */

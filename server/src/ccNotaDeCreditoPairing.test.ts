@@ -49,19 +49,19 @@ describe("pairNotaDeCreditoAnnulments", () => {
   it("pairs a large NOTA DE CREDITO with the most recent prior purchase of the same amount", () => {
     const purchase = ccLine({
       statement_line_id: 100,
-      amount_clp: 191_990,
+      amount_clp: 187_350,
       purchase_on: "2024-11-13",
       expense_month: "2024-11",
     });
     const olderSameAmount = ccLine({
       statement_line_id: 99,
-      amount_clp: 191_990,
+      amount_clp: 187_350,
       purchase_on: "2024-10-05",
       expense_month: "2024-10",
     });
     const nota = ccLine({
       statement_line_id: 200,
-      amount_clp: -191_990,
+      amount_clp: -187_350,
       merchant: "NOTA DE CREDITO",
       purchase_on: "2024-12-15",
       expense_month: "2024-12",
@@ -76,19 +76,19 @@ describe("pairNotaDeCreditoAnnulments", () => {
   it("same-day charge + nota pair with each other, not an older innocent purchase", () => {
     const olderRealPayment = ccLine({
       statement_line_id: 99,
-      amount_clp: 13_490,
+      amount_clp: 14_250,
       purchase_on: "2024-09-03",
       expense_month: "2024-09",
     });
     const reversedCharge = ccLine({
       statement_line_id: 100,
-      amount_clp: 13_490,
+      amount_clp: 14_250,
       purchase_on: "2024-10-15",
       expense_month: "2024-10",
     });
     const nota = ccLine({
       statement_line_id: 200,
-      amount_clp: -13_490,
+      amount_clp: -14_250,
       merchant: "NOTA DE CREDITO",
       purchase_on: "2024-10-15",
       expense_month: "2024-10",

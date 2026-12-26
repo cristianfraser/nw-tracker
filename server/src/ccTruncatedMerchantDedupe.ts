@@ -7,15 +7,15 @@
  *    2026-08-28, the nightly feed's PENDING-AUTHORIZATION rows — carry the merchant name cut at
  *    exactly **15 characters**; the settled row (feed, a day or two later) carries the full name.
  *
- *        MERPAGO*PLANOUT            30/07  US$xxx,xx   (paste, truncated)
- *        MERPAGO*PLANOUTCANALDEVEN  31/07  US$xxx,xx   (feed, settled)
+ *        MERPAGO*PRUEBAS            30/07  US$xxx,xx   (paste, truncated)
+ *        MERPAGO*PRUEBASCANALDEVEN  31/07  US$xxx,xx   (feed, settled)
  *
  * 2. **Pending authorization → settled with terminal code (2026-09-05).** When the merchant
  *    name is SHORTER than the cut (rule 1 is `merchantsSame`'s 15-character cut, `cards/purchases.ts`), the pending row is the whole short name and the settled row
  *    appends the acquirer's 4-digit terminal code, occasionally after extra words:
  *
- *        CHANA                      30/08  US$xxx,xx   (feed, pending)
- *        CHANA 7318                 30/08  US$xxx,xx   (feed, settled)
+ *        ZORBA                      30/08  US$xxx,xx   (feed, pending)
+ *        ZORBA 7204                 30/08  US$xxx,xx   (feed, settled)
  *
  *    The pending name must be the settled name's core (everything before ` NNNN`) or a
  *    whole-word prefix of it; only the spaced ` NNNN` form is recognised. The feed keeps the date

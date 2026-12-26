@@ -76,7 +76,7 @@ describe("convertStatementLineToInstallmentPurchase", () => {
     const suffix = `convert-line-${Date.now()}`;
     statementId = insertStatement(accountId, suffix);
     // Two distinct purchases: identical merchant + date, different amounts within 2% tolerance
-    // would previously collide via fuzzy dedupe. EXPRESS PLAZA O is special-cased too.
+    // would previously collide via fuzzy dedupe.
     const lineA = insertOneShotLine(statementId, "EXPRESS PLAZA O", 1_365_314, `${suffix}-a`);
     const lineB = insertOneShotLine(statementId, "EXPRESS PLAZA O", 1_200_000, `${suffix}-b`);
 

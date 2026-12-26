@@ -312,7 +312,7 @@ export function withTakenRenderings<P extends CardPlanForMatching>(accountId: nu
 
 /**
  * Strip BCI Lider merchant suffixes before cross-source comparison: the statement appends « (T)»
- * («ENTEL HOGAR (T)»), the web table «,CITY» («ENTEL HOGAR,SANTIAGO»). Applied to every card's
+ * («FIBRA HOGAR (T)»), the web table «,CITY» («FIBRA HOGAR,SANTIAGO»). Applied to every card's
  * merchants, as it always was (a Santander paste merchant ends «, SANTIAGO» too).
  */
 function normalizeBciMerchantForDedupe(merchant: string | null | undefined): string {

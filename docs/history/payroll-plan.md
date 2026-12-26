@@ -123,8 +123,8 @@ Shown on the payslip and summed per year on /tax-return.
 
 ## Phases
 
-1. **Parser: every line.** All layouts (Nuevo Chile, Unholster scans, Dealsyte,
-   Overactive/Perficient, Axity, Buk, finiquitos — Dirección del Trabajo electronic form
+1. **Parser: every line.** All layouts (each past employer's own, scans
+   included, Buk, finiquitos — Dirección del Trabajo electronic form
    and the scanned one) emit `lines`; `employment.payslips` v2 carries them. Verify: all
    payslips re-parse with the fixed fields unchanged, and every gap between Σ named
    discounts and the total becomes named lines.

@@ -3,7 +3,7 @@
  *
  * A category rule is keyed on the vendor (`vendorRuleKey`: the catalog's brand for a merchant, else
  * its cleaned name), so a new name changes the key a merchant's lines look up: «SB 731» becomes
- * «SALCOBRAND», «OKM <branch>» becomes «OXXO», and the rule they had stops reaching them. Every catalog
+ * «SALCOBRAND», «MIM <branch>» becomes «NOVO MARKET», and the rule they had stops reaching them. Every catalog
  * change goes through `applyVendorCatalogChange`, which carries the rules across:
  *
  *   - for every merchant the ledger holds (each card line's merchant, and every rule's own vendor,

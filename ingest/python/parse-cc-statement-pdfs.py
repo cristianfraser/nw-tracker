@@ -569,11 +569,11 @@ def _strip_trailing_terminal_codes(amounts: List[str]) -> None:
     """
     Drop bare four-digit cells trailing a vertical chunk that already holds a decimal amount.
 
-    Short merchant names print their acquirer terminal code in a column of its own («CHANA 7318»,
-    «EMOVA SUBTE 4126» — Argentine acquirers, first seen on the 2026-09-24 ·1111 USD statement).
+    Short merchant names print their acquirer terminal code in a column of its own («ZORBA 7204»,
+    «NORVA METRO 4018» — Argentine acquirers).
     pdftotext's default rendering emits that column as a block after the page's LAST row, so the
-    last row's chunk ends in the page's codes: «215.300,00 149,27 5239 4617 7318» read as orig
-    4617 / US$7.318, and a later page's last row picked up «4126 4126» in place of its own US$
+    last row's chunk ends in the page's codes: «215.300,00 149,27 5120 4505 7204» read as orig
+    4505 / US$7.204, and a later page's last row picked up «4018 4018» in place of its own US$
     cell (which the rendering had dumped elsewhere). Stripped, the first chunk keeps its real pair
     and the second has no US$ cell left, so the row comes from the layout rendering alone.
     """
@@ -1448,7 +1448,7 @@ def _bci_row_from_charge_line(line: str, section: str) -> Optional[Dict[str, Any
     if re.match(r"^PAGO\b", merchant, re.I):
         # Section-3 PAGO rows are the previous facturación's payment WITH its date — the
         # only dated payment evidence BCI prints (the header abono is undated, and a month
-        # can carry several payment legs, e.g. two Plaza Lyon batches). The daily owed walk
+        # can carry several payment legs, e.g. two batches paid at one store). The daily owed walk
         # needs them as real negative lines; without them it climbs uncorrected until the
         # next month-end anchor. A payment enters no printed identity, so a PAGO row the parser
         # cannot place is a named failure, never dropped: a credit outside section 3 (its header

@@ -111,8 +111,7 @@ type CcIssuerDef = {
    * opens (folded, upper case): the facturado-financing matcher (`ccFacturadoFinancingAuto.ts`)
    * takes a one-shot charge on another card as this card's payment only when it opens like one of
    * these and equals a closed facturado to the peso. BCI Lider is paid at a Lider store's counter:
-   * «RECAUDACION EX PLAZA LYON» on the statement, «EXPRESS PLAZA L…» in the feed (2026-07-30,
-   * 2026-11-09); the Lider store names are the vendor catalog's Lider brands. None for the others.
+   * «RECAUDACION EX PLAZA OLMO» on the statement, «EXPRESS PLAZA O…» in the feed; the Lider store names are the vendor catalog's Lider brands. None for the others.
    */
   facturado_paid_at_merchant_prefixes: readonly string[];
 };

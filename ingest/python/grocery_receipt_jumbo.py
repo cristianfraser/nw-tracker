@@ -7,8 +7,8 @@ One template across the corpus (2018 → 2026), reached as photos of the paper b
     SII SANTIAGO ORIENTE
     CENCOSUD RETAIL S.A.
     AV. KENNEDY 9001, LAS CONDES-SANTIAGO      ← the issuer's head office (newer boletas)
-    AV. A. BELLO 2447 LOCAL 1000               ← the store
-    PROVIDENCIA - SANTIAGO                     ← comuna - city
+    AV. DE PRUEBA 1000 LOCAL 10                ← the store
+    SAN MIGUEL - SANTIAGO                      ← comuna - city
     2 X $3.450                                 ← quantity line: belongs to the next item (some print «2 x»)
     7800000000016 PAK  6.900
     JUMBO OFERTAS  -300                        ← a discount: belongs to the item above
