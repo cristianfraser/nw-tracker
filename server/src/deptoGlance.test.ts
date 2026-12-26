@@ -61,7 +61,7 @@ describe("niceCeil", () => {
 
 describe("projectPayoff", () => {
   it("amortizes the usual pace each cuota, interest on the balance before it", () => {
-    const p = projectPayoff({ balance: 120, monthlyRate: 0.01, firstDate: "2030-01-11", cuotaDay: 11, asOf: "2029-12-20", mode: { pace: 10 } });
+    const p = projectPayoff({ balance: 120, interestOnly: 0, monthlyRate: 0.01, firstDate: "2030-01-11", cuotaDay: 11, asOf: "2029-12-20", mode: { pace: 10 } });
     expect(p.cuotas).toBe(12);
     expect(p.years).toBe(1);
     expect(p.end_date).toBe("2030-12-11");
@@ -76,7 +76,7 @@ describe("projectPayoff", () => {
   it("pays the annuity that ends at the term: a level payment, exactly that many cuotas", () => {
     const r = 0.004;
     const k = 24;
-    const p = projectPayoff({ balance: 1000, monthlyRate: r, firstDate: "2030-01-11", cuotaDay: 11, asOf: "2030-01-01", mode: { annuityCuotas: k } });
+    const p = projectPayoff({ balance: 1000, interestOnly: 0, monthlyRate: r, firstDate: "2030-01-11", cuotaDay: 11, asOf: "2030-01-01", mode: { annuityCuotas: k } });
     expect(p.cuotas).toBe(k);
     expect(p.end_date).toBe("2031-12-11");
     const pmt = (1000 * r) / (1 - (1 + r) ** -k);
@@ -85,13 +85,13 @@ describe("projectPayoff", () => {
   });
 
   it("keeps the loan's day where the month has it, and takes the last one where it does not", () => {
-    const p = projectPayoff({ balance: 40, monthlyRate: 0, firstDate: "2030-01-31", cuotaDay: 31, asOf: "2030-01-01", mode: { pace: 10 } });
+    const p = projectPayoff({ balance: 40, interestOnly: 0, monthlyRate: 0, firstDate: "2030-01-31", cuotaDay: 31, asOf: "2030-01-01", mode: { pace: 10 } });
     expect(p.path.slice(1).map((x) => x.date)).toEqual(["2030-01-31", "2030-02-28", "2030-03-31", "2030-04-30"]);
   });
 
   it("refuses a pace that pays nothing down", () => {
     expect(() =>
-      projectPayoff({ balance: 10, monthlyRate: 0.01, firstDate: "2030-01-11", cuotaDay: 11, asOf: "2030-01-01", mode: { pace: 0 } })
+      projectPayoff({ balance: 10, interestOnly: 0, monthlyRate: 0.01, firstDate: "2030-01-11", cuotaDay: 11, asOf: "2030-01-01", mode: { pace: 0 } })
     ).toThrow(/pays nothing/);
   });
 });
@@ -332,13 +332,15 @@ describe("the property and mortgage pages on one ledger", () => {
     expect(untyped.mortgage.payments.rows).toHaveLength(5);
     expect(untyped.mortgage).toMatchObject({ payments: { next: null }, projection: null });
     expect(mortgageUpcomingMonthsByLoan(today, "clp").some((l) => l.loanAccountId === loan)).toBe(false);
-    // Nor the debt its balance leaves out: the interest of a cuota ahead is not known.
+    // Nor what its lender charges on: the cuotas ahead are listed on their day, their amounts not known.
     setLoanFields(loan, { payment_type: "variable", cuota_day: 11, annual_rate: 0.05, term_cuotas: 360 });
     const unstatedDebt = await page();
     expect(unstatedDebt.header.hero_loan).toBe(2760);
     expect(unstatedDebt.mortgage).toMatchObject({ payments: { next: { cuota: "5", min_loan: null } }, projection: null });
-    expect(upcomingItems()).toEqual([]);
-    setLoanFields(loan, { annual_rate: null, term_cuotas: null, grace_cuotas: 0, debt_outside_balance_loan: 0 });
+    const waiting = upcomingItems();
+    expect(waiting.length).toBeGreaterThan(2);
+    expect(waiting.map((i) => [i.cuota, i.amount, i.amount_in_unit])).toEqual(waiting.map((_, k) => [5 + k, null, null]));
+    setLoanFields(loan, { annual_rate: null, term_cuotas: null, grace_cuotas: 0, charged_outside_balance_loan: 0 });
 
     const bare = await page();
     expect(bare.header.hero_loan).toBe(2760);
@@ -499,10 +501,10 @@ describe("the property and mortgage pages on one ledger", () => {
     expect(items[0]!.amount).toBe(Math.min(Math.max(atPace, min), max));
     // The month total counts the one figure shown.
     const month = mortgageUpcomingMonthsByLoan(today, "clp").find((l) => l.loanAccountId === loan)!.months[0]!;
-    expect(month.total_in_unit).toBe(month.items.reduce((a, i) => a + i.amount_in_unit, 0));
+    expect(month.total_in_unit).toBe(month.items.reduce((a, i) => a + i.amount_in_unit!, 0));
   });
 
-  it("counts the debt outside the stated balance in what is owed, in the net equity and in every cuota ahead, not in the payments list", async () => {
+  it("counts what is charged on beyond the stated balance in every cuota ahead, and in what is owed and the net equity only once it is stated to be owed", async () => {
     if (skip) return;
     const page = async () => {
       const g = (await cachedAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
@@ -519,8 +521,22 @@ describe("the property and mortgage pages on one ledger", () => {
     const past = () => refs.map((ref) => accountMarkClpSeriesOnGrid(ref, days));
     const pastBefore = past();
     const before = await page();
-    setLoanFields(loan, { debt_outside_balance_loan: 7.25 });
+    const insurance = deptoLedgerForLoan(loan).at(-1)!.total_seguros_uf!;
+    const minimumWith = computeMortgageScenarioPaymentUf(2767.25, 356, insurance, 0.05);
     try {
+      for (const answer of [null, "not_owed"] as const) {
+        setLoanFields(loan, { charged_outside_balance_loan: 7.25, outside_balance_owed: answer });
+        const g = await page();
+        expect(g.header.hero_loan).toBe(2760);
+        expect(g.mortgage.balance).toMatchObject({ left_loan: 2760, outside_balance_loan: 0 });
+        expect(g.mortgage.payments.next!.min_loan).toBe(minimumWith);
+        expect(values()).toEqual([owedBefore, equityBefore]);
+        expect(past()).toEqual(pastBefore);
+        // The path to nothing owed depends on the answer.
+        if (answer == null) expect(g.mortgage.projection).toBeNull();
+        else for (const { payoff } of g.mortgage.projection!.lines) expect([payoff.path[0]!.balance_loan, payoff.path.at(-1)!.balance_loan]).toEqual([2760, 0]);
+      }
+      setLoanFields(loan, { outside_balance_owed: "owed" });
       const after = await page();
       expect(after.header.hero_loan).toBe(2767.25);
       expect(after.mortgage.balance).toMatchObject({ left_loan: 2767.25, outside_balance_loan: 7.25 });
@@ -534,13 +550,12 @@ describe("the property and mortgage pages on one ledger", () => {
       expect(pastAfter.map((values) => values[0])).toEqual(pastBefore.map((values) => values[0]));
       expect(pastAfter[0]!.at(-1)).toBeGreaterThan(pastBefore[0]!.at(-1)!);
       expect(pastAfter[1]!.at(-1)).toBeLessThan(pastBefore[1]!.at(-1)!);
-      const insurance = deptoLedgerForLoan(loan).at(-1)!.total_seguros_uf!;
-      expect(after.mortgage.payments.next!.min_loan).toBe(computeMortgageScenarioPaymentUf(2767.25, 356, insurance, 0.05));
+      expect(after.mortgage.payments.next!.min_loan).toBe(minimumWith);
       const minimum = after.mortgage.projection!.lines.find((l) => l.kind === "minimum")!;
       expect(minimum.payoff.path[0]!.balance_loan).toBe(2767.25);
       expect(minimum.payoff.path.at(-1)!.balance_loan).toBeCloseTo(0, 6);
     } finally {
-      setLoanFields(loan, { debt_outside_balance_loan: 0 });
+      setLoanFields(loan, { charged_outside_balance_loan: 0 });
     }
     expect(values()).toEqual([owedBefore, equityBefore]);
     expect(past()).toEqual(pastBefore);

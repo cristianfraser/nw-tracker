@@ -7,17 +7,20 @@
  * - **Numbering.** The ledger keeps the lender's own cuota numbers. A lender may number the months of grace
  *   (the first cuota that pays is grace + 1) or start at 1 after them; the loan states which
  *   (`loan.first_cuota_number`) and the month of the term a cuota falls in follows from it.
- * - **Base.** A lender may charge on more than the balance it states (`loan.debt_outside_balance`): interest
+ * - **Base.** A lender may charge on more than the balance it states (`loan.charged_outside_balance`): interest
  *   accrued before the schedule began that the contract takes off the first cuota, for one. Cuotas and
  *   prepayments lower the stated balance alone, so the amount beyond it stays the same.
- * - **Owed.** That amount is debt from the loan's first cuota on. Before it the stated balance is the whole
- *   debt: the first cuota is charged less than its interest, credited as a full one, and the rest stays owed.
- *   Once the lender states nothing owed, nothing is.
+ * - **Owed.** Being charged on is not being owed: whether that amount is debt is its own answer
+ *   (`loan.outside_balance_owed`), and until a person gives it the debt is the lender's balance. When it is, it
+ *   is from the loan's first cuota on. Before it the stated balance is the whole debt: the first cuota is charged
+ *   less than its interest, credited as a full one, and the rest stays owed. Once the lender states nothing
+ *   owed, nothing is.
  */
 import { currencySmallestCoin, roundToCurrency } from "./displayUnits.js";
 import type { LoanTerms } from "./loanTerms.js";
 
 type Numbering = Pick<LoanTerms, "grace_cuotas" | "first_cuota_number">;
+type OutsideTerms = Pick<LoanTerms, "charged_outside_balance" | "outside_balance_owed">;
 
 /** The number of the first cuota that pays: 1 with no months of grace, else what the loan states. */
 export function firstPaidCuota(terms: Numbering): number | null {
@@ -39,8 +42,20 @@ export function cuotasLeft(terms: Numbering & Pick<LoanTerms, "term_cuotas">, nu
 }
 
 /** What interest and cuotas are worked out on when the lender states `balance`. */
-export function chargedBase(balance: number, terms: Pick<LoanTerms, "debt_outside_balance">): number | null {
-  return terms.debt_outside_balance == null ? null : balance + terms.debt_outside_balance;
+export function chargedBase(balance: number, terms: Pick<LoanTerms, "charged_outside_balance">): number | null {
+  return terms.charged_outside_balance == null ? null : balance + terms.charged_outside_balance;
+}
+
+/** How much of what is charged on beyond the stated balance is debt; null while nobody said how much there is, or whether it is owed. */
+export function owedOutside(terms: OutsideTerms): number | null {
+  if (terms.charged_outside_balance == null || terms.charged_outside_balance === 0) return terms.charged_outside_balance;
+  if (terms.outside_balance_owed == null) return null;
+  return terms.outside_balance_owed === "owed" ? terms.charged_outside_balance : 0;
+}
+
+/** What is charged on beyond the stated balance and no payment has to pay off, once somebody said it is not owed. */
+export function interestOnlyOutside(terms: OutsideTerms): number {
+  return terms.outside_balance_owed === "not_owed" ? (terms.charged_outside_balance ?? 0) : 0;
 }
 
 /** Whether a balance is none: the loan currency's smallest coin or less is the rounding of the last payment's parts. */
@@ -58,11 +73,11 @@ type BalanceRow = { cuota: string; credito_restante_uf: number | null; loan_curr
 
 /**
  * What is owed after each row of a ledger in payment order. A ledger opened after the loan's first cuota
- * owes the amount outside the balance from its first row. Until that amount is stated the lender's balance
- * is all there is to show.
+ * owes the amount outside the balance from its first row. Until a person says
+ * it is owed the lender's balance is all there is to show.
  */
-export function owedAfterRows(rows: readonly BalanceRow[], terms: Numbering & Pick<LoanTerms, "debt_outside_balance">): (number | null)[] {
-  const outside = terms.debt_outside_balance ?? 0;
+export function owedAfterRows(rows: readonly BalanceRow[], terms: Numbering & OutsideTerms): (number | null)[] {
+  const outside = owedOutside(terms) ?? 0;
   const first = firstPaidCuota(terms);
   const lowest = Math.min(...rows.flatMap((r) => numericCuota(r.cuota) ?? []));
   let started = first != null && Number.isFinite(lowest) && lowest > first;

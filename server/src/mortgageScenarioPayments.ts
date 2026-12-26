@@ -133,7 +133,7 @@ function scheduledPayment(
 }
 
 /** What the scenario rows of a loan are computed by. */
-type ScenarioLoan = Pick<LoanTerms, "annual_rate" | "term_cuotas" | "grace_cuotas" | "first_cuota_number" | "debt_outside_balance">;
+type ScenarioLoan = Pick<LoanTerms, "annual_rate" | "term_cuotas" | "grace_cuotas" | "first_cuota_number" | "charged_outside_balance">;
 
 function scenarioCell(
   term: number | null,

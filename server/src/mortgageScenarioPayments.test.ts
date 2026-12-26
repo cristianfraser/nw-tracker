@@ -84,7 +84,7 @@ function sheetRow(overrides: Partial<DeptoMortgageSheetRow>): DeptoMortgageSheet
 }
 
 /** No months of grace, and a lender that charges on the balance it states. */
-const PLAIN = { grace_cuotas: 0, first_cuota_number: null as number | null, debt_outside_balance: 0 };
+const PLAIN = { grace_cuotas: 0, first_cuota_number: null as number | null, charged_outside_balance: 0 };
 
 describe("mortgage schedule", () => {
   it("schedules cuota N by month offset from the first numeric cuota", () => {
@@ -371,8 +371,8 @@ describe("buildDeptoPaymentScenarioRows", () => {
     expect(seventh.scenarios.find((s) => s.term === 5)!.payment_uf).toBe(computeMortgageScenarioPaymentUf(998, 54, 0.5, 0.06));
   });
 
-  it("works every minimum out on the balance and the debt outside it", () => {
-    const rows = buildDeptoPaymentScenarioRows(ledger, { ...TERMS, debt_outside_balance: 7.25 });
+  it("works every minimum out on the balance and what is charged on beyond it", () => {
+    const rows = buildDeptoPaymentScenarioRows(ledger, { ...TERMS, charged_outside_balance: 7.25 });
     expect(rows.map((r) => r.min_payment_uf)).toEqual([
       computeMortgageScenarioPaymentUf(1009.25, 360, 0.5, 0.06),
       computeMortgageScenarioPaymentUf(1007.25, 359, 0.5, 0.06),
@@ -383,7 +383,7 @@ describe("buildDeptoPaymentScenarioRows", () => {
   it("computes nothing without what it needs: no row without the type or the day, no figure without the grace data", () => {
     expect(buildDeptoPaymentScenarioRows(ledger, { ...TERMS, payment_type: null })).toEqual([]);
     expect(buildDeptoPaymentScenarioRows(ledger, { ...TERMS, cuota_day: null })).toEqual([]);
-    for (const missing of [{ grace_cuotas: null }, { debt_outside_balance: null }, { grace_cuotas: 4, first_cuota_number: null }]) {
+    for (const missing of [{ grace_cuotas: null }, { charged_outside_balance: null }, { grace_cuotas: 4, first_cuota_number: null }]) {
       const next = buildDeptoPaymentScenarioRows(ledger, { ...TERMS, ...missing })[2]!;
       expect(next.min_payment_uf).toBeNull();
       expect(next.scenarios.filter((c) => c.payment_uf != null).map((c) => c.term)).toEqual(["max"]);

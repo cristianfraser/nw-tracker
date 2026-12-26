@@ -8,13 +8,13 @@
  * - **Rate:** the loan's own monthly rate (`loanMonthlyRate`). **Insurance:** the last regular
  *   cuota's.
  * - **Cuota k along the pace path:** amortization a = min(pace, balance before it); payment =
- *   a + balance before it × rate + insurance; the balance then drops by a. The balance is the one the
- *   lender charges on (`chargedBase`), so with nobody's word on the debt outside it there is no pace.
+ *   a + balance before it × rate + insurance; the balance then drops by a. The interest's balance is the one the
+ *   lender charges on (`chargedBase`), so with nobody's word on what it charges on beyond the stated one there is no pace.
  */
 import type { DeptoMortgageSheetRow as MortgageLedgerRowDto } from "nw-tracker-contracts/dto";
 import { isDeptoPieCuota, isDeptoPrepagoCuota } from "./deptoDividendosLedger.js";
 import { median } from "./median.js";
-import { chargedBase } from "./loanSchedule.js";
+import { chargedBase, interestOnlyOutside } from "./loanSchedule.js";
 import type { LoanTerms } from "./loanTerms.js";
 import { loanMonthlyRate } from "./mortgageLoanRate.js";
 
@@ -27,8 +27,10 @@ export type MortgageUsualPace = {
   monthly_rate: number;
   /** The last regular cuota's insurance, loan currency. */
   insurance_loan: number;
-  /** What the next cuota is charged on (the ledger's last balance and the debt outside it), loan currency. */
+  /** What the next cuota is charged on (the ledger's last balance and the amount beyond it), loan currency. */
   balance_loan: number;
+  /** The part of it no payment pays off (`interestOnlyOutside`). */
+  interest_only_loan: number;
   /** The last regular cuota. */
   last_cuota: MortgageLedgerRowDto;
 };
@@ -38,8 +40,8 @@ function requireNumber(v: number | null | undefined, what: string): number {
   return v;
 }
 
-/** The loan's usual pace from its ledger (pie first); null while it has no regular cuota or its debt outside the balance is not stated. */
-export function mortgageUsualPace(ledger: readonly MortgageLedgerRowDto[], terms: Pick<LoanTerms, "debt_outside_balance">): MortgageUsualPace | null {
+/** The loan's usual pace from its ledger (pie first); null while it has no regular cuota or what its lender charges on is not stated. */
+export function mortgageUsualPace(ledger: readonly MortgageLedgerRowDto[], terms: Pick<LoanTerms, "charged_outside_balance" | "outside_balance_owed">): MortgageUsualPace | null {
   if (!ledger[0] || !isDeptoPieCuota(ledger[0].cuota)) throw new Error("mortgage usual pace: the ledger does not open with the pie");
   const loanRows = ledger.slice(1);
   const regular = loanRows.filter((r) => !isDeptoPrepagoCuota(r.cuota));
@@ -55,6 +57,7 @@ export function mortgageUsualPace(ledger: readonly MortgageLedgerRowDto[], terms
     monthly_rate: rate,
     insurance_loan: requireNumber(lastCuota.total_seguros_loan, `cuota ${lastCuota.cuota}'s insurance`),
     balance_loan: balance,
+    interest_only_loan: interestOnlyOutside(terms),
     last_cuota: lastCuota,
   };
 }
@@ -65,7 +68,7 @@ export function mortgageUsualPace(ledger: readonly MortgageLedgerRowDto[], terms
  * ledger that does not open with the pie, no regular cuota, a recent cuota without its
  * amortization or insurance, or a pace that pays nothing down (a grace period).
  */
-export function mortgageUsualPaceForUpcoming(ledger: readonly MortgageLedgerRowDto[], terms: Pick<LoanTerms, "debt_outside_balance">): MortgageUsualPace | null {
+export function mortgageUsualPaceForUpcoming(ledger: readonly MortgageLedgerRowDto[], terms: Pick<LoanTerms, "charged_outside_balance" | "outside_balance_owed">): MortgageUsualPace | null {
   if (!ledger[0] || !isDeptoPieCuota(ledger[0].cuota)) return null;
   const loanRows = ledger.slice(1);
   const regular = loanRows.filter((r) => !isDeptoPrepagoCuota(r.cuota));
@@ -85,10 +88,10 @@ export function mortgageUsualPaceForUpcoming(ledger: readonly MortgageLedgerRowD
 export function usualPacePaymentsLoan(p: MortgageUsualPace, count: number): number[] {
   if (!(p.pace_loan > 0)) throw new Error(`mortgage usual pace: pace ${p.pace_loan} pays nothing down`);
   const out: number[] = [];
-  let balance = p.balance_loan;
+  let balance = p.balance_loan - p.interest_only_loan;
   while (out.length < count && balance > 1e-9) {
     const amortization = Math.min(p.pace_loan, balance);
-    out.push(amortization + balance * p.monthly_rate + p.insurance_loan);
+    out.push(amortization + (balance + p.interest_only_loan) * p.monthly_rate + p.insurance_loan);
     balance -= amortization;
   }
   return out;

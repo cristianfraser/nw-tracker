@@ -1,11 +1,12 @@
 /**
  * What each loan is computed by, read from its own data (`loan_field_statements`): its payment
  * type and its cuota's day, what the minimum cuota and the payoff projection are worked out by (rate,
- * term, months of grace, numbering, debt outside the balance: `loanSchedule.ts`), the agreed payment of a fixed one, the benchmark at its rate, and the life insurance a new
+ * term, months of grace, numbering, what is charged on beyond the balance: `loanSchedule.ts`), the agreed payment of a fixed one, the benchmark at its rate, and the life insurance a new
  * cuota is suggested. One nobody stated is null, and what needs it is not computed: the mortgage
  * completeness names the field and those figures (`needed_for`). A leaf over the statements.
  */
 import { LOAN_PAYMENT_TYPES, type LoanPaymentType } from "nw-tracker-contracts";
+import { OUTSIDE_BALANCE_ANSWERS, type OutsideBalanceAnswer } from "nw-tracker-contracts/dto/apiConstants";
 import { agreedPaymentOf } from "./loanAgreedPayment.js";
 import { loanFieldValue, type StatedLoanField } from "./loanFieldStatements.js";
 
@@ -18,8 +19,10 @@ export type LoanTerms = {
   grace_cuotas: number | null;
   /** The lender's number for the first cuota after them; read through `firstPaidCuota`, since a loan with none has no such statement. */
   first_cuota_number: number | null;
-  /** What is owed beyond the balance the lender states, in the loan's currency; 0 is an answer. */
-  debt_outside_balance: number | null;
+  /** What the lender charges on beyond the balance it states, in the loan's currency; 0 is an answer. */
+  charged_outside_balance: number | null;
+  /** Whether that amount is debt too; asked only when it is above 0 (`owedOutside`, `loanSchedule.ts`). */
+  outside_balance_owed: OutsideBalanceAnswer | null;
   /** The whole cuota of a fixed payment, in the loan's currency. */
   agreed_payment: number | null;
   /** The day of the prepayment that payment was stated before (`loanAgreedPayment.ts`): it is the old cuota. Null while it holds. */
@@ -40,7 +43,8 @@ export const NO_LOAN_TERMS: LoanTerms = {
   cuota_day: null,
   grace_cuotas: null,
   first_cuota_number: null,
-  debt_outside_balance: null,
+  charged_outside_balance: null,
+  outside_balance_owed: null,
   agreed_payment: null,
   agreed_payment_outdated_by: null,
   annual_rate: null,
@@ -61,13 +65,17 @@ function dayOf(loanAccountId: number, field: StatedLoanField): string | null {
   return value;
 }
 
+function choiceOf<T extends string>(loanAccountId: number, field: StatedLoanField, choices: readonly T[]): T | null {
+  const value = loanFieldValue(loanAccountId, field)?.value ?? null;
+  if (value == null) return null;
+  const choice = choices.find((c) => c === value);
+  if (choice == null) throw new Error(`loan ${loanAccountId}: «${value}» is no answer to ${field}`);
+  return choice;
+}
+
 /** The loan's stated payment type, or null while nobody stated it. */
 export function loanPaymentType(loanAccountId: number): LoanPaymentType | null {
-  const value = loanFieldValue(loanAccountId, "loan.payment_type")?.value ?? null;
-  if (value == null) return null;
-  const type = LOAN_PAYMENT_TYPES.find((t) => t === value);
-  if (!type) throw new Error(`loan ${loanAccountId}: «${value}» is no payment type`);
-  return type;
+  return choiceOf(loanAccountId, "loan.payment_type", LOAN_PAYMENT_TYPES);
 }
 
 export function loanTerms(loanAccountId: number | null): LoanTerms {
@@ -78,7 +86,8 @@ export function loanTerms(loanAccountId: number | null): LoanTerms {
     cuota_day: numberOf(loanAccountId, "loan.cuota_day"),
     grace_cuotas: numberOf(loanAccountId, "loan.grace_cuotas"),
     first_cuota_number: numberOf(loanAccountId, "loan.first_cuota_number"),
-    debt_outside_balance: numberOf(loanAccountId, "loan.debt_outside_balance"),
+    charged_outside_balance: numberOf(loanAccountId, "loan.charged_outside_balance"),
+    outside_balance_owed: choiceOf(loanAccountId, "loan.outside_balance_owed", OUTSIDE_BALANCE_ANSWERS),
     agreed_payment: agreed?.value ?? null,
     agreed_payment_outdated_by: agreed?.outdated_by ?? null,
     annual_rate: numberOf(loanAccountId, "loan.annual_rate"),

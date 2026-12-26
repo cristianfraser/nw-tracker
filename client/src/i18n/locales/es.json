@@ -705,6 +705,8 @@
     "breakdownOpen": "Mostrar las líneas bajo {{name}}",
     "breakdownClose": "Ocultar las líneas bajo {{name}}",
     "ccUpcoming": {
+      "amountMissing": "monto sin calcular",
+      "amountMissingHint": "La página del crédito pide los datos que faltan para calcularlo.",
       "undated": "Sin fecha",
       "timeline": {
         "ariaLabel": "Los próximos dos meses en una regla: pagos, ingresos, cierres, envíos y rangos",
@@ -1129,7 +1131,8 @@
       "equityPaid": "Pagado por la propiedad hasta ese día",
       "paymentCurrency": "Pagos cobrados en",
       "create": "Agregar propiedad",
-      "graceNote": "Los meses de gracia son los primeros, sin cuota, cuyos intereses se suman a la deuda; ingresa 0 si no hubo. La deuda que queda fuera es lo que la institución usa para cobrar intereses por sobre el saldo que informa; ingresa 0 si cobra sobre ese saldo.",
+      "outsideOwedRequired": "Indica si el monto aparte del saldo también se debe.",
+      "graceNote": "Los meses de gracia son los primeros, sin cuota, cuyos intereses se suman a la deuda; ingresa 0 si no hubo. El monto aparte del saldo es lo que la institución suma al saldo que informa para cobrar intereses; ingresa 0 si cobra solo sobre ese saldo.",
       "zeroOrMoreRequired": "Ingresa un número en «{{field}}»; 0 si no hay.",
       "numberRequired": "Ingresa un número mayor que cero en «{{field}}».",
       "paymentTypeRequired": "Elige el tipo de dividendo.",
@@ -2102,12 +2105,20 @@
           "confirmNone": "Sí, sin meses de gracia"
         },
         "outsideProposal": {
-          "ask": "En {{cuotas}} cuotas la institución cobró intereses sobre {{amount}} más que el saldo que informa. Eso también se debe: si lo confirmas, se suma a la deuda y se usa en las cuotas que vienen.",
-          "none": "En {{cuotas}} cuotas la institución cobró intereses sobre el saldo que informa, así que no se debe nada aparte.",
-          "confirm": "Sí, se deben {{amount}} más",
+          "ask": "En {{cuotas}} cuotas la institución cobró intereses sobre {{amount}} más que el saldo que informa. Con cualquiera de las dos respuestas, ese monto se usa en las cuotas que vienen.",
+          "owed": "Si también se debe, la deuda sube y tu patrimonio baja en {{amount}}, hoy y en cada día desde la primera cuota. Si no, ambos quedan como están. El certificado de liquidación de la institución lo aclara: si se debe, el total a pagar supera el saldo informado en cerca de ese monto, aparte de los intereses del mes en curso y la comisión de prepago.",
+          "none": "En {{cuotas}} cuotas la institución cobró intereses sobre el saldo que informa, y sobre nada aparte.",
+          "confirmOwed": "Se debe: sumar {{amount}} a la deuda",
+          "confirmNotOwed": "No se debe: usarlo solo para las cuotas",
           "confirmNone": "Sí, nada aparte del saldo",
-          "figure": "Deuda que el saldo de la institución deja fuera ({{currency}})",
-          "figureRequired": "Ingresa la deuda que el saldo deja fuera; 0 si no hay."
+          "figure": "Monto aparte del saldo sobre el que se cobran intereses ({{currency}})",
+          "figureRequired": "Ingresa el monto aparte del saldo; 0 si no hay."
+        },
+        "outsideOwed": {
+          "ask": "La institución cobra intereses sobre {{amount}} más que el saldo que informa. ¿También se debe?",
+          "none": "Sin indicar",
+          "owed": "Se debe: cuenta en la deuda",
+          "not_owed": "No se debe: solo se usa para calcular los intereses"
         },
         "paymentType": {
           "none": "Sin indicar",
@@ -4983,7 +4994,8 @@
       "cuota_day": "día del mes de la cuota",
       "grace_cuotas": "meses de gracia",
       "first_cuota_number": "número de la primera cuota después de los meses de gracia",
-      "debt_outside_balance": "deuda que el saldo de la institución deja fuera",
+      "charged_outside_balance": "monto sobre el que la institución cobra intereses aparte del saldo que informa",
+      "outside_balance_owed": "si ese monto también se debe",
       "agreed_payment": "dividendo pactado, con seguros",
       "term_cuotas": "número de cuotas",
       "annual_rate": "tasa anual",

@@ -26,7 +26,8 @@ export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGl
   }
   const unit = data.unit;
   const money = (v: number) => formatMoney({ value: v, currency: unit });
-  const scale = Math.max(1, ...months.map((m) => m.total));
+  const known = (v: number | null) => (v == null ? t("dashboard.ccUpcoming.amountMissing") : money(v));
+  const scale = Math.max(1, ...months.map((m) => m.total ?? m.parts.reduce((sum, p) => sum + (p.amount ?? 0), 0)));
   const boundsHint = (p: (typeof months)[number]["parts"][number]) =>
     p.bounds == null ? null : t("liabilities.page.boundsHint", { min: money(p.bounds.min), max: money(p.bounds.max) });
   return (
@@ -39,14 +40,14 @@ export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGl
               {m.parts.map((p, i) => (
                 <Tooltip
                   key={`${p.kind}-${p.account_id}-${i}`}
-                  content={`${p.name}: ${money(p.amount)}${p.bounds != null ? ` (${boundsHint(p)})` : ""}`}
+                  content={`${p.name}: ${known(p.amount)}${p.bounds != null ? ` (${boundsHint(p)})` : ""}`}
                   focusable={false}
                 >
-                  <i style={{ width: `${(p.amount / scale) * 100}%`, background: dataFill(entityCss(p.color_rgb)) }} />
+                  <i style={{ width: `${((p.amount ?? 0) / scale) * 100}%`, background: dataFill(entityCss(p.color_rgb)) }} />
                 </Tooltip>
               ))}
             </span>
-            <b className={`${styles.total} mono`}>{money(m.total)}</b>
+            <b className={`${styles.total} mono`}>{known(m.total)}</b>
             <span className={styles.parts}>
               {m.loans_folded ? (
                 <span className={styles.part}>
@@ -72,7 +73,7 @@ export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGl
                     {t("liabilities.page.loansFolded", { count: m.loans_folded.count })}{" "}
                     <span className="mono">
                       {m.loans_folded.estimate ? "≈ " : ""}
-                      {money(m.loans_folded.amount)}
+                      {known(m.loans_folded.amount)}
                     </span>
                     <span className={styles.foldChevron} data-disclosure="" aria-hidden>
                       ›
@@ -88,10 +89,10 @@ export function LiabilitiesUpcomingList({ data, loading }: { data: LiabilitiesGl
                 <span key={`${p.kind}-${p.account_id}-${i}`} className={styles.part}>
                   <i className={styles.swatch} style={{ background: dataFill(entityCss(p.color_rgb)) }} aria-hidden />
                   {p.name}{" "}
-                  <Tooltip content={[p.estimate ? t("liabilities.page.estimateHint") : null, boundsHint(p)].filter((x) => x != null).join(" · ") || null}>
+                  <Tooltip content={[p.amount == null ? t("dashboard.ccUpcoming.amountMissingHint") : null, p.estimate ? t("liabilities.page.estimateHint") : null, boundsHint(p)].filter((x) => x != null).join(" · ") || null}>
                     <span className="mono">
                       {p.estimate ? "≈ " : ""}
-                      {money(p.amount)}
+                      {known(p.amount)}
                     </span>
                   </Tooltip>
                 </span>

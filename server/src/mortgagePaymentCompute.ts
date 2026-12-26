@@ -159,7 +159,7 @@ function sortSheetRows(a: DeptoMortgageSheetRow, b: DeptoMortgageSheetRow): numb
 export function computeMortgagePaymentRow(
   ledger: readonly DeptoMortgageSheetRow[],
   rawInput: MortgagePaymentInput,
-  terms: Pick<LoanTerms, "annual_rate" | "life_insurance_factor" | "grace_cuotas" | "first_cuota_number" | "debt_outside_balance">
+  terms: Pick<LoanTerms, "annual_rate" | "life_insurance_factor" | "grace_cuotas" | "first_cuota_number" | "charged_outside_balance" | "outside_balance_owed">
 ): MortgagePaymentComputeResult {
   requireYmd(rawInput.occurred_on);
   const occurred_on = rawInput.occurred_on.trim();

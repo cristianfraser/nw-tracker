@@ -399,7 +399,7 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
   it("holds the ledger's stated balance to the lender's, whatever the loan owes beyond it", (ctx) => {
     if (skip) ctx.skip();
     rolledBack(() => {
-      setLoanFields(mortgageId!, { annual_rate: 0.04, term_cuotas: 360, grace_cuotas: 0, debt_outside_balance_loan: 7.25 });
+      setLoanFields(mortgageId!, { annual_rate: 0.04, term_cuotas: 360, grace_cuotas: 0, charged_outside_balance_loan: 7.25, outside_balance_owed: "owed" });
       const newest = deptoLedgerForLoan(mortgageId!).at(-1)!;
       expect(newest.owed_uf).toBeCloseTo(newest.credito_restante_uf! + 7.25, 4);
       for (const read_at of ["1990-03-20T10:00:00-03:00", "1990-03-21T10:00:00-03:00"]) {
@@ -418,7 +418,7 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
         const ledger = deptoLedgerForLoan(mortgageId!);
         return buildDeptoPaymentScenarioRows(ledger, loanTerms(mortgageId!), nextCuotaQuoteForLoan(mortgageId!, ledger)).at(-1)!;
       };
-      setLoanFields(mortgageId!, { annual_rate: 0.04, term_cuotas: 360, grace_cuotas: 0, debt_outside_balance_loan: 0 });
+      setLoanFields(mortgageId!, { annual_rate: 0.04, term_cuotas: 360, grace_cuotas: 0, charged_outside_balance_loan: 0 });
       const prepaidOn = (day: string) =>
         db.prepare(`UPDATE movements SET occurred_on = ? WHERE id IN (SELECT movement_id FROM loan_payments WHERE loan_account_id = ? AND cuota = 'prepago 1')`).run(day, mortgageId);
       // Read at 22:00 in Chile, already the next day in UTC: it is the Chile day that counts.

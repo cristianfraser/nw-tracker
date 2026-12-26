@@ -173,8 +173,8 @@ export interface CalendarDayDto {
   bank_day: boolean;
   /** The holidays of the day, one per calendar the person shows (Chile, NYSE, US banks, in that order), each with its name key (`calendar.holidays.<key>`); empty on any other day. */
   holidays: { calendar: HolidayDisplayCalendar; key: string }[];
-  /** Σ `amount_in_unit` of the day's events that count, money out and money in, in the unit. */
-  out_total: number;
+  /** Σ `amount_in_unit` of the day's events that count, money out and money in, in the unit; money out is null when a payment's amount is not known. */
+  out_total: number | null;
   in_total: number;
   /** The keys of the month's `ranges` covering this day. */
   range_keys: string[];
@@ -185,7 +185,7 @@ export interface CalendarDayDto {
 export interface CalendarMonthDto {
   /** YYYY-MM. */
   month: string;
-  out_total: number;
+  out_total: number | null;
   in_total: number;
   /** Σ `amount_in_unit` of the month's payments made (status `paid`); 0 for every month but the one in progress. */
   paid_total: number;
@@ -210,7 +210,7 @@ export interface CalendarDto {
   /** The holiday calendars the person shows, in the display order (the legend lists them; every day's `holidays` is among them). */
   holiday_calendars: HolidayDisplayCalendar[];
   /** Today and the six days after it (within the window): Σ of those days' totals, in the unit. */
-  next_seven_days: { out_total: number; in_total: number };
+  next_seven_days: { out_total: number | null; in_total: number };
   /** Unpaid past their date (also on today's day). */
   overdue: CalendarEventDto[];
   /** Open deliveries nobody dated yet: on no day, listed apart above the months (never money). */

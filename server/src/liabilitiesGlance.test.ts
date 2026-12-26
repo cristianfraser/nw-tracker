@@ -24,6 +24,8 @@ describe("liabilities glance", () => {
     });
     // A loan with two cuotas in the month counts once.
     expect(foldUpcomingLoans([loan(1, 10.25), loan(1, 10.25), loan(2, 5.5)], "usd")).toEqual({ count: 2, amount: 26, estimate: false });
+    // A cuota of unknown amount leaves the line without one: never the sum of the others.
+    expect(foldUpcomingLoans([{ ...loan(1, 0), amount: null }, loan(2, 200), loan(3, 300)], "clp")).toMatchObject({ count: 3, amount: null });
   });
 
   it("answers only for the Pasivos root", async () => {
@@ -56,10 +58,10 @@ describe("liabilities glance", () => {
         expect(m.loans_folded).toBeNull();
         // One part per card and month: its bill and its cuotas together.
         expect(new Set(m.parts.map((p) => p.account_id)).size).toBe(m.parts.length);
-        expect(m.total).toBeCloseTo(m.parts.reduce((a, p) => a + p.amount, 0), 2);
+        expect(m.total).toBeCloseTo(m.parts.reduce((a, p) => a + p.amount!, 0), 2);
       }
       const lanesTotal = roundToCurrency(lanesInHorizon.reduce((a, m) => a + m.total, 0), unit);
-      expect(roundToCurrency(g.upcoming_months.reduce((a, m) => a + m.total, 0), unit)).toBe(lanesTotal);
+      expect(roundToCurrency(g.upcoming_months.reduce((a, m) => a + m.total!, 0), unit)).toBe(lanesTotal);
       // Each card's part is the lanes' own month sum for that card in the unit (`by_card`).
       for (const lm of lanesInHorizon.filter((m) => m.month >= first)) {
         const gm = g.upcoming_months.find((m) => m.month === lm.month)!;

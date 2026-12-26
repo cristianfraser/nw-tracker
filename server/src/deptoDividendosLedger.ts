@@ -90,7 +90,7 @@ export type DeptoMortgageSheetRow = {
   yy_pct: string | null;
   tasa_plus: number | null;
   credito_restante_uf: number | null;
-  /** What is owed after the payment: that balance and the loan's debt outside it (`owedAfterRows`). */
+  /** What is owed after the payment: that balance and what is stated to be owed beyond it (`owedAfterRows`). */
   owed_uf: number | null;
   pct_credito_uf: string | null;
   restante_clp: number | null;

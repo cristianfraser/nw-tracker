@@ -139,8 +139,8 @@ describe("several properties, each with its own loan", () => {
       { origin: "import" }
     );
     // Two rates, two terms; only A's insurance factor is known.
-    setLoanFields(loans[0]!, { payment_type: "variable", cuota_day: 11, grace_cuotas: 0, debt_outside_balance_loan: 0, annual_rate: 0.03, term_cuotas: 240, life_insurance_factor: 0.00005 });
-    setLoanFields(loans[1]!, { payment_type: "variable", cuota_day: 5, grace_cuotas: 0, debt_outside_balance_loan: 0, annual_rate: 0.07, term_cuotas: 360 });
+    setLoanFields(loans[0]!, { payment_type: "variable", cuota_day: 11, grace_cuotas: 0, charged_outside_balance_loan: 0, annual_rate: 0.03, term_cuotas: 240, life_insurance_factor: 0.00005 });
+    setLoanFields(loans[1]!, { payment_type: "variable", cuota_day: 5, grace_cuotas: 0, charged_outside_balance_loan: 0, annual_rate: 0.07, term_cuotas: 360 });
     createRealEstatePlace({ slug: placeSlugs[0]!, label: "Two place A", propertyAccountId: props[0]! });
     createRealEstatePlace({ slug: placeSlugs[1]!, label: "Two place B", propertyAccountId: props[1]! });
     clearAggregationCache();

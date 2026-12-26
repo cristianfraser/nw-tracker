@@ -232,7 +232,7 @@ function NextPayments({ glance, loading }: { glance: LiabilitiesGlanceDto | unde
       {first && unit ? (
         <>
           <span>{formatYearMonthLabel(first.month)}</span>
-          <span>{formatMoney({ value: first.total, currency: unit })}</span>
+          <span>{first.total == null ? t("dashboard.ccUpcoming.amountMissing") : formatMoney({ value: first.total, currency: unit })}</span>
           <span className={styles.muted}>
             {t(first.parts.length === 1 ? "liabilities.page.paymentCountOne" : "liabilities.page.paymentCount", { count: first.parts.length })}
           </span>

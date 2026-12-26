@@ -63,7 +63,7 @@ describe("a lender's readings and a loan created by hand", { timeout: 60_000 }, 
   const property = (openedOn: string, balance: number, name = "Vitest Reading") => {
     const loan = createPropertyByHand({
       name, opened_on: openedOn, appraisal_currency: "uf", appraisal: 3000,
-      loan: { name: `${name} Banco`, currency: "uf", payment_currency: "clp", balance_loan: balance, equity_paid_pay: 40_000_000, payment_terms: { payment_type: "variable", cuota_day: 11 }, grace_cuotas: 0, debt_outside_balance_loan: 0 },
+      loan: { name: `${name} Banco`, currency: "uf", payment_currency: "clp", balance_loan: balance, equity_paid_pay: 40_000_000, payment_terms: { payment_type: "variable", cuota_day: 11 }, grace_cuotas: 0, charged_outside_balance_loan: 0 },
     }).loan_account_id ?? 0;
     return loan;
   };

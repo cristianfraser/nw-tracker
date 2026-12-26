@@ -28,10 +28,12 @@ describe("the mortgage field set", () => {
     expect(schema.safeParse({ loan: { payment_type: "fixed", cuota_day: 32 } }).success).toBe(false);
     expect(figuresNeeding("loan.cuota_day", "variable")).toContain("minimum_cuota");
     expect(figuresNeeding("loan.cuota_day", "fixed")).toEqual(["next_cuota", "projection"]);
-    expect([null, ...LOAN_PAYMENT_TYPES].map((t) => isFieldOfLoan("loan.agreed_payment", t, null))).toEqual([false, false, true]);
-    expect(isFieldOfLoan("loan.cuota_day", null, null)).toBe(true);
+    expect([null, ...LOAN_PAYMENT_TYPES].map((t) => isFieldOfLoan("loan.agreed_payment", { payment_type: t }))).toEqual([false, false, true]);
+    expect(isFieldOfLoan("loan.cuota_day", {})).toBe(true);
     // Only months of grace leave open how the first cuota is numbered.
-    expect([null, 0, 4].map((grace) => isFieldOfLoan("loan.first_cuota_number", "variable", grace))).toEqual([false, false, true]);
+    expect([null, 0, 4].map((grace) => isFieldOfLoan("loan.first_cuota_number", { grace_cuotas: grace }))).toEqual([false, false, true]);
+    // And only an amount charged on beyond the balance whether it is owed.
+    expect([null, 0, 7.25].map((amount) => isFieldOfLoan("loan.outside_balance_owed", { charged_outside_balance: amount }))).toEqual([false, false, true]);
   });
 
   it("says of a list whether every entry states a field", () => {

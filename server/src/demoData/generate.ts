@@ -619,7 +619,7 @@ function writeMortgage(m: Ledger["mortgages"][number], ids: Map<Acct, number>): 
       cuota_day: h.cuotaDay,
       grace_cuotas: h.graceMonths,
       ...(h.graceMonths > 0 ? { first_cuota_number: h.graceMonths + 1 } : {}),
-      debt_outside_balance_loan: 0,
+      charged_outside_balance_loan: 0,
       ...(h.payment.type === "fixed" && newest
         ? { agreed_payment_loan: r4(newest.pmtUf + (h.lender.incendioClp + h.lender.desgravamenClp) / newest.ufDay) }
         : {}),

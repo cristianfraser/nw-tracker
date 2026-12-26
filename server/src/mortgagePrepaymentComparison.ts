@@ -160,12 +160,12 @@ export function listMortgageExtraPayments(accountId: number): ExtraPayment[] {
 /**
  * What a unit of the loan's debt grows into: its currency's index compounded at the loan's own
  * yearly rate, as a level series (the shape of an `index_plus_rate` benchmark). Null while nobody stated
- * the loan's debt outside its balance, without which that rate is not known.
+ * what the lender charges on beyond its balance, without which that rate is not known.
  */
 function loanOwnRateLevel(accountId: number): BenchmarkRow | null {
   const ledger = deptoLedgerForLoan(accountId).map(mortgageLedgerRowDto);
   const terms = loanTerms(accountId);
-  if (terms.debt_outside_balance == null) return null;
+  if (terms.charged_outside_balance == null) return null;
   const monthly = loanMonthlyRate(ledger, terms);
   if (monthly == null) throw new Error(`prepayment comparison: loan ${accountId} has no regular cuota to read its rate from`);
   const loanCurrency = ledger[0]!.loan_currency;

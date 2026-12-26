@@ -1,4 +1,4 @@
-import type { LoanPaymentType } from "nw-tracker-contracts/dto/apiConstants";
+import type { LoanPaymentType, OutsideBalanceAnswer } from "nw-tracker-contracts/dto/apiConstants";
 import type { MortgageCompletenessEntryDto, MortgageStatedLoanDto } from "../../types";
 
 /** What the form creates a property and its loan from; a field left out is one the person gives. */
@@ -16,7 +16,8 @@ export interface StatedLoanValues {
   cuotaDay?: number;
   graceCuotas?: number;
   firstCuotaNumber?: number;
-  debtOutsideBalance?: number;
+  chargedOutsideBalance?: number;
+  outsideBalanceOwed?: OutsideBalanceAnswer;
   agreedPayment?: number;
 }
 
@@ -47,7 +48,8 @@ export function statedLoanValues(stated: MortgageStatedLoanDto, laterDay: boolea
     cuotaDay: loan?.cuota_day,
     graceCuotas: loan?.grace_cuotas,
     firstCuotaNumber: loan?.first_cuota_number,
-    debtOutsideBalance: loan?.debt_outside_balance,
+    chargedOutsideBalance: loan?.charged_outside_balance,
+    outsideBalanceOwed: loan?.outside_balance_owed,
     agreedPayment: loan?.agreed_payment,
   };
   const day = loan?.starts_on;

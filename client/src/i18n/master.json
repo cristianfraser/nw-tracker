@@ -1950,6 +1950,8 @@
       "es": "Ocultar las líneas bajo {{name}}"
     },
     "ccUpcoming": {
+      "amountMissing": { "en": "amount not known", "es": "monto sin calcular" },
+      "amountMissingHint": { "en": "The loan's page asks for the data this amount needs.", "es": "La página del crédito pide los datos que faltan para calcularlo." },
       "undated": {
         "en": "No date yet",
         "es": "Sin fecha"
@@ -3148,9 +3150,10 @@
       "equityPaid": { "en": "Paid into the property so far", "es": "Pagado por la propiedad hasta ese día" },
       "paymentCurrency": { "en": "Payments charged in", "es": "Pagos cobrados en" },
       "create": { "en": "Add property", "es": "Agregar propiedad" },
+      "outsideOwedRequired": { "en": "Say whether the amount beyond the balance is owed too.", "es": "Indica si el monto aparte del saldo también se debe." },
       "graceNote": {
-        "en": "Months of grace are the first ones, with no payment, while their interest is added to the debt; enter 0 if there were none. The debt left out is what the lender charges interest on beyond the balance it states; enter 0 if it charges on that balance.",
-        "es": "Los meses de gracia son los primeros, sin cuota, cuyos intereses se suman a la deuda; ingresa 0 si no hubo. La deuda que queda fuera es lo que la institución usa para cobrar intereses por sobre el saldo que informa; ingresa 0 si cobra sobre ese saldo."
+        "en": "Months of grace are the first ones, with no payment, while their interest is added to the debt; enter 0 if there were none. The amount beyond the balance is what the lender charges interest on besides the balance it states; enter 0 if it charges on that balance alone.",
+        "es": "Los meses de gracia son los primeros, sin cuota, cuyos intereses se suman a la deuda; ingresa 0 si no hubo. El monto aparte del saldo es lo que la institución suma al saldo que informa para cobrar intereses; ingresa 0 si cobra solo sobre ese saldo."
       },
       "zeroOrMoreRequired": { "en": "Enter a number in «{{field}}»; 0 if there is none.", "es": "Ingresa un número en «{{field}}»; 0 si no hay." },
       "numberRequired": { "en": "Enter a number above zero in «{{field}}».", "es": "Ingresa un número mayor que cero en «{{field}}»." },
@@ -6464,12 +6467,20 @@
           "confirmNone": { "en": "Yes, no months of grace", "es": "Sí, sin meses de gracia" }
         },
         "outsideProposal": {
-          "ask": { "en": "In {{cuotas}} payments the lender charged interest on {{amount}} more than the balance it states. That is also owed: with your yes it counts in the debt and in every payment ahead.", "es": "En {{cuotas}} cuotas la institución cobró intereses sobre {{amount}} más que el saldo que informa. Eso también se debe: si lo confirmas, se suma a la deuda y se usa en las cuotas que vienen." },
-          "none": { "en": "In {{cuotas}} payments the lender charged interest on the balance it states, so nothing is owed beyond it.", "es": "En {{cuotas}} cuotas la institución cobró intereses sobre el saldo que informa, así que no se debe nada aparte." },
-          "confirm": { "en": "Yes, {{amount}} more is owed", "es": "Sí, se deben {{amount}} más" },
+          "ask": { "en": "In {{cuotas}} payments the lender charged interest on {{amount}} more than the balance it states. Either answer below uses that amount in the payments ahead.", "es": "En {{cuotas}} cuotas la institución cobró intereses sobre {{amount}} más que el saldo que informa. Con cualquiera de las dos respuestas, ese monto se usa en las cuotas que vienen." },
+          "owed": { "en": "If it is also owed, the debt goes up and your net worth goes down by {{amount}}, today and on every day since the first payment. If it is not, both stay as they are. The lender's payoff certificate shows which: if it is owed, the total to pay is higher than the stated balance by about that amount, besides the interest of the current month and any prepayment fee.", "es": "Si también se debe, la deuda sube y tu patrimonio baja en {{amount}}, hoy y en cada día desde la primera cuota. Si no, ambos quedan como están. El certificado de liquidación de la institución lo aclara: si se debe, el total a pagar supera el saldo informado en cerca de ese monto, aparte de los intereses del mes en curso y la comisión de prepago." },
+          "none": { "en": "In {{cuotas}} payments the lender charged interest on the balance it states, and on nothing beyond it.", "es": "En {{cuotas}} cuotas la institución cobró intereses sobre el saldo que informa, y sobre nada aparte." },
+          "confirmOwed": { "en": "It is owed: add {{amount}} to the debt", "es": "Se debe: sumar {{amount}} a la deuda" },
+          "confirmNotOwed": { "en": "Not owed: use it only for the payments", "es": "No se debe: usarlo solo para las cuotas" },
           "confirmNone": { "en": "Yes, nothing beyond the balance", "es": "Sí, nada aparte del saldo" },
-          "figure": { "en": "Debt the lender's balance leaves out ({{currency}})", "es": "Deuda que el saldo de la institución deja fuera ({{currency}})" },
-          "figureRequired": { "en": "Enter the debt the balance leaves out; 0 if there is none.", "es": "Ingresa la deuda que el saldo deja fuera; 0 si no hay." }
+          "figure": { "en": "Amount charged on beyond the balance ({{currency}})", "es": "Monto aparte del saldo sobre el que se cobran intereses ({{currency}})" },
+          "figureRequired": { "en": "Enter the amount charged on beyond the balance; 0 if there is none.", "es": "Ingresa el monto aparte del saldo; 0 si no hay." }
+        },
+        "outsideOwed": {
+          "ask": { "en": "The lender charges interest on {{amount}} more than the balance it states. Is it owed too?", "es": "La institución cobra intereses sobre {{amount}} más que el saldo que informa. ¿También se debe?" },
+          "none": { "en": "Not stated", "es": "Sin indicar" },
+          "owed": { "en": "Owed: it counts in the debt", "es": "Se debe: cuenta en la deuda" },
+          "not_owed": { "en": "Not owed: only the interest is worked out on it", "es": "No se debe: solo se usa para calcular los intereses" }
         },
         "paymentType": {
           "none": { "en": "Not stated", "es": "Sin indicar" },
@@ -14812,7 +14823,8 @@
       "cuota_day": { "en": "payment's day of the month", "es": "día del mes de la cuota" },
       "grace_cuotas": { "en": "months of grace", "es": "meses de gracia" },
       "first_cuota_number": { "en": "number of the first payment after the months of grace", "es": "número de la primera cuota después de los meses de gracia" },
-      "debt_outside_balance": { "en": "debt the lender's balance leaves out", "es": "deuda que el saldo de la institución deja fuera" },
+      "charged_outside_balance": { "en": "amount the lender charges interest on beyond the balance it states", "es": "monto sobre el que la institución cobra intereses aparte del saldo que informa" },
+      "outside_balance_owed": { "en": "whether that amount is owed too", "es": "si ese monto también se debe" },
       "agreed_payment": { "en": "agreed payment, insurance included", "es": "dividendo pactado, con seguros" },
       "term_cuotas": { "en": "number of payments", "es": "número de cuotas" },
       "annual_rate": { "en": "annual rate", "es": "tasa anual" },

@@ -63,7 +63,7 @@ describe("mortgage group glance with no loan", () => {
       // The lender states the debt and not the property, the down payment or the day it was granted.
       expect((await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))?.no_loan).toEqual({
         documents_waiting: true,
-        missing: ["property.name", "property.valued_on", "property.value", "property.value_currency", "loan.name", "loan.starts_on", "loan.payment_type", "loan.grace_cuotas", "loan.debt_outside_balance", "down_payment.paid_on", "down_payment.amount"],
+        missing: ["property.name", "property.valued_on", "property.value", "property.value_currency", "loan.name", "loan.starts_on", "loan.payment_type", "loan.grace_cuotas", "loan.charged_outside_balance", "down_payment.paid_on", "down_payment.amount"],
       });
     } finally {
       db.exec("ROLLBACK");
@@ -132,7 +132,7 @@ describe("mortgage group glance", () => {
         }
       }
     });
-    const variable = { payment_type: "variable", cuota_day: 11, grace_cuotas: 0, debt_outside_balance_loan: 0 } as const;
+    const variable = { payment_type: "variable", cuota_day: 11, grace_cuotas: 0, charged_outside_balance_loan: 0 } as const;
     setLoanFields(loans[0]!, { ...variable, annual_rate: 0.03, term_cuotas: 240 });
     setLoanFields(loans[1]!, { ...variable, annual_rate: 0.06, term_cuotas: 360 });
     clearAggregationCache();
@@ -195,11 +195,11 @@ describe("mortgage group glance", () => {
     try {
       setLoanFields(loans[1]!, { grace_cuotas: null });
       expect((await group()).loans[1]).toMatchObject({ payoff: null, annual_rate: before.annual_rate });
-      // The rate its cuotas were charged at is read over the debt outside the balance too.
-      setLoanFields(loans[1]!, { grace_cuotas: 0, debt_outside_balance_loan: null });
+      // The rate its cuotas were charged at is read over the amount beyond the balance too.
+      setLoanFields(loans[1]!, { grace_cuotas: 0, charged_outside_balance_loan: null });
       expect((await group()).loans[1]).toMatchObject({ payoff: null, annual_rate: null });
     } finally {
-      setLoanFields(loans[1]!, { grace_cuotas: 0, debt_outside_balance_loan: 0 });
+      setLoanFields(loans[1]!, { grace_cuotas: 0, charged_outside_balance_loan: 0 });
     }
   });
 

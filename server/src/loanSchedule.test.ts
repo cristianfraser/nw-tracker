@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import { chargedOutsideBalance, graceProposal, requireGraceFits } from "./loanGraceProposal.js";
 import { monthlyRateOfAnnual } from "./loanRate.js";
-import { chargedBase, cuotasLeft, firstPaidCuota, lastCuotaNumber, owedAfterRows } from "./loanSchedule.js";
+import { chargedBase, cuotasLeft, firstPaidCuota, interestOnlyOutside, lastCuotaNumber, owedAfterRows, owedOutside } from "./loanSchedule.js";
 import { annuityPayment } from "./mortgageScenarioPayments.js";
 
 const NUMBERED = { term_cuotas: 180, grace_cuotas: 5, first_cuota_number: 6 };
@@ -23,18 +23,27 @@ describe("a loan's schedule", () => {
     expect(firstPaidCuota({ grace_cuotas: null, first_cuota_number: 1 })).toBeNull();
     expect(firstPaidCuota({ grace_cuotas: 5, first_cuota_number: null })).toBeNull();
     expect(cuotasLeft({ ...PLAIN, term_cuotas: null }, 1)).toBeNull();
-    expect(chargedBase(900, { debt_outside_balance: null })).toBeNull();
-    expect(chargedBase(900, { debt_outside_balance: 0 })).toBe(900);
+    expect(chargedBase(900, { charged_outside_balance: null })).toBeNull();
+    expect(chargedBase(900, { charged_outside_balance: 0 })).toBe(900);
   });
 
   it("owes the amount outside the balance from the first cuota until nothing is owed", () => {
     const row = (cuota: string, credito_restante_uf: number | null) => ({ cuota, credito_restante_uf, loan_currency: "uf" });
-    const terms = { ...NUMBERED, debt_outside_balance: 7.25 };
+    const terms = { ...NUMBERED, charged_outside_balance: 7.25, outside_balance_owed: "owed" as const };
     const rows = [row("pie", 1000), row("6", 1010), row("prepago 1", 810), row("7", null), row("8", 0)];
     expect(owedAfterRows(rows, terms)).toEqual([1000, 1017.25, 817.25, null, 0]);
     // Opened after its first cuota, it owes it from the opening.
     expect(owedAfterRows([row("pie", 1000), row("9", 990)], terms)).toEqual([1007.25, 997.25]);
-    expect(owedAfterRows(rows, { ...terms, debt_outside_balance: null })).toEqual([1000, 1010, 810, null, 0]);
+    // Charged on is not owed: until somebody says it is, the debt is the lender's balance.
+    for (const other of [{ charged_outside_balance: null }, { outside_balance_owed: null }, { outside_balance_owed: "not_owed" as const }]) {
+      expect(owedAfterRows(rows, { ...terms, ...other })).toEqual([1000, 1010, 810, null, 0]);
+    }
+  });
+
+  it("asks whether the amount is owed only when there is one", () => {
+    const of = (charged_outside_balance: number | null, outside_balance_owed: "owed" | "not_owed" | null) => ({ charged_outside_balance, outside_balance_owed });
+    expect([of(null, null), of(0, null), of(7.25, null), of(7.25, "owed"), of(7.25, "not_owed")].map(owedOutside)).toEqual([null, 0, null, 7.25, 0]);
+    expect([of(7.25, null), of(7.25, "owed"), of(7.25, "not_owed")].map(interestOnlyOutside)).toEqual([0, 0, 7.25]);
   });
 });
 
@@ -58,9 +67,9 @@ function chargedLedger(outside: number, first: number, last: number, cuotas = 6,
 }
 
 describe("what a loan's page proposes of its grace", () => {
-  const NONE = { annual_rate: 0.036, term_cuotas: 180, grace_cuotas: null, first_cuota_number: null, debt_outside_balance: null };
+  const NONE = { annual_rate: 0.036, term_cuotas: 180, grace_cuotas: null, first_cuota_number: null, charged_outside_balance: null, outside_balance_owed: null };
 
-  it("reads the months of grace off the first number, and the debt outside the balance off what was charged", () => {
+  it("reads the months of grace off the first number, and the amount beyond the balance off what was charged", () => {
     const proposal = graceProposal(chargedLedger(7.25, 6, 180), NONE, "2001-01-20")!;
     expect(proposal.grace).toEqual({ cuotas: 5, first_cuota_number: 6 });
     expect(proposal.outside_balance).toMatchObject({ amount: { currency: "uf" }, cuotas: 5 });
@@ -70,7 +79,11 @@ describe("what a loan's page proposes of its grace", () => {
   it("proposes none of either for a plain loan, and only what is not stated", () => {
     const plain = chargedLedger(0, 1, 180);
     expect(graceProposal(plain, NONE, null)).toMatchObject({ grace: { cuotas: 0, first_cuota_number: 1 }, outside_balance: { amount: { value: 0 } } });
-    expect(graceProposal(plain, { ...NONE, grace_cuotas: 0, debt_outside_balance: 0 }, null)).toBeNull();
+    expect(graceProposal(plain, { ...NONE, grace_cuotas: 0, charged_outside_balance: 0 }, null)).toBeNull();
+    // A stated amount leaves its question until it is answered.
+    const stated = { ...NONE, grace_cuotas: 0, charged_outside_balance: 7.25 };
+    expect(graceProposal(plain, stated, null)).toEqual({ grace: null, outside_balance: null, owed_question: { value: 7.25, currency: "uf" } });
+    expect(graceProposal(plain, { ...stated, outside_balance_owed: "not_owed" }, null)).toBeNull();
   });
 
   it("proposes nothing it cannot tell: a ledger opened later than the loan, a wrong rate, too few cuotas", () => {

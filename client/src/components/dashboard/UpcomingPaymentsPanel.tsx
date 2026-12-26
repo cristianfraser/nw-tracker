@@ -116,10 +116,24 @@ function withStatedAmount(hint: string | undefined, amount: Money, unit: string)
   return hint ? `${hint} · ${native}` : native;
 }
 
-/** What is owed: a card's after its payments (the facturación on hover once part is paid), the mortgage's cuota (its bounds on hover). */
+/** What is owed: a card's after its payments (the facturación on hover once part is paid), the mortgage's cuota (its bounds on hover), or that the loan's page still asks for data the cuota needs. */
 function AmountCell({ item, unit }: { item: UpcomingPaymentItemDto; unit: string }) {
   const { t } = useTranslation();
   const card: CcUpcomingPaymentRowDto | null = item.card;
+  if (item.amount == null || item.amount_in_unit == null) {
+    const missing = t("dashboard.ccUpcoming.amountMissing");
+    return (
+      <Tooltip content={t("dashboard.ccUpcoming.amountMissingHint")}>
+        {item.route_path ? (
+          <Link to={item.route_path} className="text-link">
+            {missing}
+          </Link>
+        ) : (
+          <span className="muted">{missing}</span>
+        )}
+      </Tooltip>
+    );
+  }
   const shown = formatCurrency(item.amount_in_unit, unit);
   if (card && card.amount.value !== card.billed.value) {
     const billed = formatMoney(card.billed);

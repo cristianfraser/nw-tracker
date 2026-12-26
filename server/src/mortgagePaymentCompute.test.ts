@@ -6,7 +6,7 @@ import {
 } from "./mortgagePaymentCompute.js";
 import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 
-const PLAIN = { grace_cuotas: 0, first_cuota_number: null, debt_outside_balance: 0 };
+const PLAIN = { grace_cuotas: 0, first_cuota_number: null, charged_outside_balance: 0, outside_balance_owed: null };
 const TERMS = { annual_rate: 0.06, life_insurance_factor: 0.00005, ...PLAIN };
 
 // Controlled UF rate on a far-future date so the split math is deterministic regardless of

@@ -29,10 +29,10 @@ describe("which fields of a mortgage are on file", { timeout: 60_000 }, () => {
     loan =
       createPropertyByHand({
         name: "Vitest Fields", opened_on: "1993-01-05", appraisal_currency: "uf", appraisal: 3000,
-        loan: { name: "Vitest Fields Banco", currency: "uf", payment_currency: "clp", balance_loan: 2000, equity_paid_pay: 40_000_000, payment_terms: { payment_type: "variable", cuota_day: 11 }, grace_cuotas: 0, debt_outside_balance_loan: 0 },
+        loan: { name: "Vitest Fields Banco", currency: "uf", payment_currency: "clp", balance_loan: 2000, equity_paid_pay: 40_000_000, payment_terms: { payment_type: "variable", cuota_day: 11 }, grace_cuotas: 0, charged_outside_balance_loan: 0 },
       }).loan_account_id ?? 0;
     // As a loan on file before anybody stated how its cuota is set.
-    setLoanFields(loan, { payment_type: null, cuota_day: null, grace_cuotas: null, debt_outside_balance_loan: null });
+    setLoanFields(loan, { payment_type: null, cuota_day: null, grace_cuotas: null, charged_outside_balance_loan: null });
   });
   afterEach(() => {
     if (db.inTransaction) db.exec("ROLLBACK");
@@ -47,7 +47,7 @@ describe("which fields of a mortgage are on file", { timeout: 60_000 }, () => {
   const field = (name: string) => entry().fields.find((f) => f.field === name);
 
   it("has every required field of a loan made by hand, and only what a person states missing before its first payment", () => {
-    expect(entry()).toMatchObject({ loan_account_id: loan, loan_currency: "uf", missing_required: ["loan.payment_type", "loan.grace_cuotas", "loan.debt_outside_balance"], stated: null, typed: [] });
+    expect(entry()).toMatchObject({ loan_account_id: loan, loan_currency: "uf", missing_required: ["loan.payment_type", "loan.grace_cuotas", "loan.charged_outside_balance"], stated: null, typed: [] });
     expect(field("loan.original_principal")).toMatchObject({ status: "on_file", sources: ["manual"] });
     expect(field("cuota.interest")).toMatchObject({ status: "none_yet" });
     expect(field("loan.annual_rate")).toMatchObject({ required: false, status: "missing" });
@@ -60,15 +60,15 @@ describe("which fields of a mortgage are on file", { timeout: 60_000 }, () => {
       ["loan.cuota_day", ["next_cuota", "minimum_cuota", "projection"]],
       ["loan.term_cuotas", ["minimum_cuota", "projection"]],
       ["loan.grace_cuotas", ["minimum_cuota", "projection"]],
-      ["loan.debt_outside_balance", ["minimum_cuota", "projection"]],
+      ["loan.charged_outside_balance", ["minimum_cuota", "projection"]],
       ["loan.annual_rate", ["minimum_cuota", "projection", "benchmark"]],
       ["loan.life_insurance_factor", ["life_insurance"]],
     ]);
     setLoanFields(loan, loanFieldsBodySchema.parse({ term_cuotas: 240, annual_rate: 0.04, life_insurance_factor: 0.00005, cuota_day: 11 }));
-    expect(needed().map(([f]) => f)).toEqual(["loan.payment_type", "loan.grace_cuotas", "loan.debt_outside_balance"]);
+    expect(needed().map(([f]) => f)).toEqual(["loan.payment_type", "loan.grace_cuotas", "loan.charged_outside_balance"]);
     setLoanFields(loan, loanFieldsBodySchema.parse({ payment_type: "variable" }));
     // None is an answer to both.
-    setLoanFields(loan, loanFieldsBodySchema.parse({ grace_cuotas: 0, debt_outside_balance_loan: 0 }));
+    setLoanFields(loan, loanFieldsBodySchema.parse({ grace_cuotas: 0, charged_outside_balance_loan: 0 }));
     expect(entry().missing_required).toEqual([]);
     expect(needed()).toEqual([]);
     expect(field("loan.first_cuota_number")).toBeUndefined();
@@ -82,8 +82,18 @@ describe("which fields of a mortgage are on file", { timeout: 60_000 }, () => {
     // Back to none: the number stated for the months of grace goes with them.
     setLoanFields(loan, { grace_cuotas: 0 });
     expect(entry().typed.map((t) => t.field)).not.toContain("loan.first_cuota_number");
+    // An amount beyond the balance asks whether it is owed, and takes the answer with it.
+    expect(() => setLoanFields(loan, { outside_balance_owed: "owed" })).toThrow(/charges on more than its balance/);
+    setLoanFields(loan, loanFieldsBodySchema.parse({ charged_outside_balance_loan: 7.25 }));
+    expect(needed()).toEqual([["loan.outside_balance_owed", ["projection"]]]);
+    expect(entry()).toMatchObject({ missing_required: ["loan.outside_balance_owed"], grace_proposal: { owed_question: { value: 7.25, currency: "uf" } } });
+    setLoanFields(loan, loanFieldsBodySchema.parse({ outside_balance_owed: "owed" }));
+    expect(entry()).toMatchObject({ missing_required: [], grace_proposal: null });
+    setLoanFields(loan, { charged_outside_balance_loan: 0 });
+    expect(entry().typed.map((t) => t.field)).not.toContain("loan.outside_balance_owed");
+    expect(loanFieldsBodySchema.safeParse({ outside_balance_owed: "maybe" }).success).toBe(false);
     expect(loanFieldsBodySchema.safeParse({ grace_cuotas: -1 }).success).toBe(false);
-    expect(loanFieldsBodySchema.safeParse({ debt_outside_balance_loan: -1 }).success).toBe(false);
+    expect(loanFieldsBodySchema.safeParse({ charged_outside_balance_loan: -1 }).success).toBe(false);
     expect(field("loan.life_insurance_factor")).toMatchObject({ status: "on_file", sources: ["manual"] });
   });
 
@@ -93,7 +103,7 @@ describe("which fields of a mortgage are on file", { timeout: 60_000 }, () => {
     expect(needed).toEqual({
       "loan.cuota_day": ["next_cuota", "projection"],
       "loan.agreed_payment": ["next_cuota", "projection"],
-      "loan.debt_outside_balance": ["projection"],
+      "loan.charged_outside_balance": ["projection"],
       "loan.term_cuotas": ["projection"],
       "loan.annual_rate": ["projection", "benchmark"],
       "loan.life_insurance_factor": ["life_insurance"],
@@ -130,7 +140,7 @@ describe("which fields of a mortgage are on file", { timeout: 60_000 }, () => {
     db.prepare(`UPDATE loan_payments SET interest_minor = NULL, parts_difference_reason = 'vitest' WHERE movement_id IN (?, ?)`).run(paid.mortgage_movement_id, paid.property_movement_id);
     clearAggregationCache();
     expect(field("cuota.interest")).toMatchObject({ status: "missing", missing_rows: 1 });
-    expect(entry().missing_required).toEqual(["loan.grace_cuotas", "loan.debt_outside_balance", "cuota.interest"]);
+    expect(entry().missing_required).toEqual(["loan.grace_cuotas", "loan.charged_outside_balance", "cuota.interest"]);
   });
 
   it("keeps a typed value beside the lender's, reads the lender's, and asks after two readings that differ", () => {
@@ -167,7 +177,9 @@ describe("which fields of a mortgage are on file", { timeout: 60_000 }, () => {
     expect(open()).toEqual([`mortgage-grace-missing:${loan}`]);
     setLoanFields(loan, { grace_cuotas: 0 });
     expect(open()).toHaveLength(1);
-    setLoanFields(loan, { debt_outside_balance_loan: 0 });
+    setLoanFields(loan, { charged_outside_balance_loan: 7.25 });
+    expect(open()).toHaveLength(1);
+    setLoanFields(loan, { outside_balance_owed: "not_owed" });
     expect(open()).toEqual([]);
     setLoanFields(loan, { grace_cuotas: 2 });
     expect(open()).toHaveLength(1);

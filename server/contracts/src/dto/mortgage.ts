@@ -48,7 +48,7 @@ export interface DeptoMortgageSheetRow {
   yy_pct: string | null;
   tasa_plus: number | null;
   credito_restante_loan: number | null;
-  /** What is owed after the payment: the lender's balance, and the loan's debt outside it from its first cuota on. */
+  /** What is owed after the payment: the lender's balance, and from the first cuota on what is stated to be owed beyond it. */
   owed_loan: number | null;
   pct_credito_loan: string | null;
   restante_pay: number | null;
@@ -383,6 +383,8 @@ export interface LoanGraceProposalDto {
   grace: { cuotas: number; first_cuota_number: number } | null;
   /** The amount beyond the stated balance that `cuotas` cuotas were charged on. */
   outside_balance: { amount: Money; cuotas: number } | null;
+  /** The stated amount beyond the balance, while nobody said whether it is owed too. */
+  owed_question: Money | null;
 }
 
 export interface MortgageCompletenessEntryDto {

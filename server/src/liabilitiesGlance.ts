@@ -31,7 +31,7 @@ import { listLiabilitiesTabAccountRows } from "./liabilityTabAccounts.js";
 import { buildMortgageGroupGlance, MORTGAGE_GROUP_SLUG } from "./mortgageGroupGlance.js";
 import { liabilityGroups } from "./navTreeModel.js";
 import type { TsUnit } from "./rates.js";
-import { mortgageUpcomingMonthsByLoan, UPCOMING_PAYMENTS_HORIZON_MONTHS } from "./upcomingPayments.js";
+import { mortgageUpcomingMonthsByLoan, sumOrUnknown, UPCOMING_PAYMENTS_HORIZON_MONTHS } from "./upcomingPayments.js";
 
 /** A month listing this many loan cuotas or more shows them as one line that opens (`loans_folded`). */
 const UPCOMING_LOANS_FOLD_MIN = 3;
@@ -44,7 +44,7 @@ export function foldUpcomingLoans(
   if (loans.length < UPCOMING_LOANS_FOLD_MIN) return null;
   return {
     count: new Set(loans.map((l) => l.account_id)).size,
-    amount: roundToCurrency(loans.reduce((a, l) => a + l.amount, 0), unit),
+    amount: sumOrUnknown(loans.map((l) => l.amount), unit),
     estimate: loans.some((l) => l.estimate),
   };
 }
@@ -127,7 +127,7 @@ export async function buildLiabilitiesGlance(slug: string, unit: TsUnit): Promis
         const prev = m.cards.find((x) => x.account_id === b.account_id);
         if (prev) {
           // An overdue month folded into the current one.
-          prev.amount = roundToCurrency(prev.amount + amount, unit);
+          prev.amount = sumOrUnknown([prev.amount, amount], unit);
           prev.estimate ||= b.estimate;
         } else {
           m.cards.push({
@@ -179,7 +179,7 @@ export async function buildLiabilitiesGlance(slug: string, unit: TsUnit): Promis
     .map(([month, m]) => {
       const parts = [...m.loans, ...m.cards];
       const loans_folded = foldUpcomingLoans(m.loans, unit);
-      return { month, total: roundToCurrency(parts.reduce((a, p) => a + p.amount, 0), unit), parts, loans_folded };
+      return { month, total: sumOrUnknown(parts.map((p) => p.amount), unit), parts, loans_folded };
     });
 
   const total = roundToCurrency((cards?.owed ?? 0) + (mortgage?.balance ?? 0), unit);

@@ -418,7 +418,7 @@ for (const c of FRAME_CARDS) {
         expect(item.amount).toEqual({ value: F2, currency: c.currency });
         const mid = unit === c.currency ? F2 : roundToCurrency(convertCurrency(F2, c.currency, unit, TODAY, { side: "mid" })!, unit);
         expect(item.amount_in_unit).toBe(mid);
-        expect(month!.total).toBe(roundToCurrency(month!.items.reduce((a, i) => a + i.amount_in_unit, 0), unit));
+        expect(month!.total).toBe(roundToCurrency(month!.items.reduce((a, i) => a + i.amount_in_unit!, 0), unit));
       }
     });
 

@@ -1,6 +1,6 @@
 /** Request bodies of the mortgage payment routes (`server/src/routes/mortgage.ts`). */
 import { z } from "zod";
-import { LOAN_PAYMENT_TYPES } from "../dto/apiConstants.js";
+import { LOAN_PAYMENT_TYPES, OUTSIDE_BALANCE_ANSWERS } from "../dto/apiConstants.js";
 import { requiredText } from "./fields.js";
 
 const required = (key: string) => z.number({ error: `${key} is required` });
@@ -42,7 +42,8 @@ const cuotaDay = z.number({ error: "cuota_day is required" }).int("cuota_day mus
 /** 0 is an answer, so each of these is asked and none has a default. */
 const graceCuotas = z.number({ error: "grace_cuotas is required (0 when there were none)" }).int("grace_cuotas must be a whole number").nonnegative("grace_cuotas cannot be negative");
 const firstCuotaNumber = z.number({ error: "first_cuota_number must be a number" }).int("first_cuota_number must be a whole number").positive("first_cuota_number must be a positive number");
-const debtOutsideBalance = z.number({ error: "debt_outside_balance_loan is required (0 when there is none)" }).nonnegative("debt_outside_balance_loan cannot be negative");
+const chargedOutsideBalance = z.number({ error: "charged_outside_balance_loan is required (0 when there is none)" }).nonnegative("charged_outside_balance_loan cannot be negative");
+const outsideBalanceOwed = z.enum(OUTSIDE_BALANCE_ANSWERS, { error: "outside_balance_owed must be owed or not_owed" });
 const agreedPayment = z.number({ error: "agreed_payment_loan is required" }).positive("agreed_payment_loan must be a positive number");
 
 /** How a loan's cuota is set, whole: the type and what that type needs before a cuota can be logged. A field of the other type is refused. */
@@ -84,7 +85,9 @@ export const propertyCreateBodySchema = z.object({
       grace_cuotas: graceCuotas,
       /** Needed with months of grace, refused without them. */
       first_cuota_number: firstCuotaNumber.nullish(),
-      debt_outside_balance_loan: debtOutsideBalance,
+      charged_outside_balance_loan: chargedOutsideBalance,
+      /** Needed when that amount is above 0, refused when it is 0. */
+      outside_balance_owed: outsideBalanceOwed.nullish(),
       /** The credit whose documents wait for this loan, when the person started it from them. */
       credit: z.object({ lender: requiredText("loan.credit.lender is required"), credit_number: requiredText("loan.credit.credit_number is required") }).nullish(),
     })
@@ -178,8 +181,10 @@ export const loanFieldsBodySchema = z.object({
   cuota_day: cuotaDay.nullish(),
   grace_cuotas: graceCuotas.nullish(),
   first_cuota_number: firstCuotaNumber.nullish(),
-  /** What is owed beyond the balance the lender states, in the loan's currency. */
-  debt_outside_balance_loan: debtOutsideBalance.nullish(),
+  /** What the lender charges on beyond the balance it states, in the loan's currency. */
+  charged_outside_balance_loan: chargedOutsideBalance.nullish(),
+  /** Whether that amount is debt too; refused with no such amount, and gone with it. */
+  outside_balance_owed: outsideBalanceOwed.nullish(),
   /** The whole cuota of a loan with a fixed payment, in the loan's currency. */
   agreed_payment_loan: agreedPayment.nullish(),
   term_cuotas: z.number().int("term_cuotas must be a whole number").positive().nullish(),

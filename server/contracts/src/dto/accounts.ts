@@ -1013,7 +1013,7 @@ export interface DeptoBalanceBandDto {
   points: DeptoBalancePointDto[];
   original_loan: number;
   left_loan: number;
-  /** The part of `left_loan` the lender's own balance leaves out (`loan.debt_outside_balance`); 0 when it is the whole debt. */
+  /** The part of `left_loan` the lender's own balance leaves out (`loan.charged_outside_balance`, once stated to be owed); 0 when it is the whole debt. */
   outside_balance_loan: number;
   paid_loan: number;
   paid_share: number;
@@ -1068,11 +1068,11 @@ export interface DeptoProjectionDto {
 export interface DeptoMortgageGlanceDto {
   payments: DeptoPaymentsListDto;
   balance: DeptoBalanceBandDto;
-  /** Null when the loan has no next cuota (paid off, or its schedule not known), or nobody stated what it needs (its type, day, rate, term, months of grace, debt outside the balance, or a fixed one's payment). */
+  /** Null when the loan has no next cuota (paid off, or its schedule not known), or nobody stated what it needs (its type, day, rate, term, months of grace, what the lender charges on beyond its balance and whether that is owed, or a fixed one's payment). */
   projection: DeptoProjectionDto | null;
   /** The day of the payment that left nothing owed: no next cuota and no projection. Null while something is owed. */
   paid_off_on: string | null;
-  /** The rate the last cuota was charged, projection or not: its interest ÷ what it was charged on; null before the first, and while the debt outside the balance is not stated. */
+  /** The rate the last cuota was charged, projection or not: its interest ÷ what it was charged on; null before the first, and while what the lender charges on beyond its balance is not stated. */
   monthly_rate: number | null;
 }
 
@@ -1114,7 +1114,7 @@ export interface MortgageGroupLoanDto {
     /** Present on a loan with a fixed payment: the agreed payment in the loan's currency, and in the unit; null while the one on file is from before a prepayment. */
     agreed?: { loan: number; value: number } | null;
   } | null;
-  /** The monthly rate of the last regular cuota, compounded to a year; null before the first cuota, and while the debt outside the balance is not stated. */
+  /** The monthly rate of the last regular cuota, compounded to a year; null before the first cuota, and while what the lender charges on beyond its balance is not stated. */
   annual_rate: number | null;
   /** The end of the first line of the loan page's projection; null without one. */
   payoff: { date: string; cuotas: number } | null;
@@ -1255,8 +1255,8 @@ export interface LiabilitiesUpcomingPartDto {
   account_id: number;
   name: string;
   color_rgb: string;
-  /** A card: its payments of the month (bill and cuotas); a loan: its cuota as «Upcoming» shows it (the usual pace). */
-  amount: number;
+  /** A card: its payments of the month (bill and cuotas); a loan: its cuota as «Upcoming» shows it (the usual pace), null while its data does not give the amount. */
+  amount: number | null;
   /** A loan cuota's minimum and maximum, for the hover only (never drawn nor summed); null for a card. */
   bounds: { min: number; max: number } | null;
   /** A card's open bill so far (not yet billed); a loan's cuota at its usual pace or projected. */
@@ -1266,15 +1266,15 @@ export interface LiabilitiesUpcomingPartDto {
 /** A pay month of the Liabilities page: every card and loan payment due in it. */
 export interface LiabilitiesUpcomingMonthDto {
   month: string;
-  /** Σ amounts. */
-  total: number;
+  /** Σ amounts; null when one is not known. */
+  total: number | null;
   /** Loans first, then cards, each in its section's order. */
   parts: LiabilitiesUpcomingPartDto[];
   /**
    * The month's loan cuotas as one line («Mortgages (n)») when it lists at least
    * `UPCOMING_LOANS_FOLD_MIN` of them; the list opens it into the loans' own parts. Null otherwise.
    */
-  loans_folded: { count: number; amount: number; estimate: boolean } | null;
+  loans_folded: { count: number; amount: number | null; estimate: boolean } | null;
 }
 
 /**

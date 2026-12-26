@@ -12,7 +12,7 @@
  * - the payment and its parts in UF: pesos ÷ UF día (payment to 5 decimals, parts to 4; an
  *   extra amortization of 0 has no UF figure),
  * - gross `valor_vivienda_uf`: the latest appraisal on or before the row,
- * - `owed_uf` = crédito restante, and the loan's debt outside it from its first cuota on (`loanSchedule.ts`),
+ * - `owed_uf` = crédito restante, and what is stated to be owed beyond it from the first cuota on (`loanSchedule.ts`),
  * - `valor_neto_uf` = gross − what is owed (4 decimals), `valor_neto_clp` = × UF día,
  * - `pagado_neto_uf` = the balance after the pie − crédito restante,
  * - `pago_acumulado_clp` = Σ pesos paid in ledger order, `restante_clp` = cruf × UF día,

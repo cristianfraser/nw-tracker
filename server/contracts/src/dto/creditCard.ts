@@ -65,10 +65,10 @@ export type UpcomingPaymentItemDto = {
   name: string;
   due_iso: string;
   due_kind: "by" | "on";
-  /** What the row shows and the month's total counts (the mortgage: its cuota at the usual pace, else its minimum). */
-  amount: Money;
+  /** What the row shows and the month's total counts (the mortgage: its cuota at the usual pace, else its minimum); null while the loan's page still asks for data the amount needs. */
+  amount: Money | null;
   /** `amount` in the block's `unit`, at today's mid rate, to the unit's smallest coin. */
-  amount_in_unit: number;
+  amount_in_unit: number | null;
   /**
    * The mortgage cuota's minimum and maximum (each also in the block's `unit`), for the hover only:
    * never drawn as a range nor summed. Null for everything else.
@@ -153,7 +153,7 @@ export interface UpcomingTimelineTickDto {
   at: number;
   /** A payment tick's height: the day's payments in the unit over the busiest day's (max = 1); null for any other kind. */
   ratio: number | null;
-  /** Σ of the day's payments in the unit (payment ticks), the day's money coming in (incoming ticks); null for a close and a delivery. */
+  /** Σ of the day's payments in the unit (payment ticks; null when one is not known), the day's money coming in (incoming ticks); null for a close and a delivery. */
   amount_in_unit: number | null;
   /** The keys of the month lists' rows this tick stands for (`items`, `incoming` and `notes` keys). */
   row_keys: string[];
@@ -249,13 +249,13 @@ export type UpcomingPaymentsDto = {
   uf_status: "ok" | "not_synced";
   /**
    * Pay months with something due within the server's horizon, oldest first; empty = nothing to
-   * show. `total`: Σ of the items' `amount_in_unit`, in `unit` (what is due; `incoming` is never in it).
+   * show. `total`: Σ of the items' `amount_in_unit`, in `unit` (what is due; `incoming` is never in it); null when one of them is not known.
    * `incoming`: money expected in that month (arrivals still pending, the month in progress'
    * expected salary), as the calendar builds them; a late one sits in the current month.
    */
   months: {
     pay_month: string;
-    total: number;
+    total: number | null;
     items: UpcomingPaymentItemDto[];
     incoming: UpcomingIncomingDto[];
     /** The month's card closes and deliveries (a late delivery sits in the current month, first). */

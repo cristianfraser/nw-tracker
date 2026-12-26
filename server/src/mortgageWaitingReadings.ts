@@ -7,7 +7,9 @@
 import {
   MORTGAGE_FIELDS,
   MORTGAGE_FIELD_KEYS,
+  isFieldOfLoan,
   isMortgageListField,
+  isRequiredField,
   mortgageFactsOf,
   mortgageFactsOfLoanFacts,
   mortgageLenderStatementKind,
@@ -144,7 +146,7 @@ export function factsOfCredit(lender: string, creditNumber: string): MortgageFac
 /** The required fields `facts` leave for a person: a payment's only while some payment lacks them. */
 export function missingRequiredFields(facts: MortgageFacts): MortgageField[] {
   return MORTGAGE_FIELD_KEYS.filter((f) => {
-    if (!MORTGAGE_FIELDS[f].required || statesMortgageField(facts, f)) return false;
+    if (!isRequiredField(f) || !isFieldOfLoan(f, facts.loan ?? {}) || statesMortgageField(facts, f)) return false;
     return !isMortgageListField(f) || ((f.startsWith("cuota.") ? facts.cuotas : facts.prepayments) ?? []).length > 0;
   });
 }

@@ -30,8 +30,13 @@ it("migration 575 drops the minimum's extra cuotas, keeps the rest, states nothi
   expect(fields()).toEqual(["loan.cuota_day", "loan.payment_type", "loan.term_cuotas"]);
 
   dbi.exec(`DELETE FROM mark_input_changes`);
-  insert.run("loan.debt_outside_balance", 0, "uf", null);
+  insert.run("loan.charged_outside_balance", 0, "uf", null);
   // A change of what is owed: the loan's days, not only the pages.
   expect(dbi.prepare(`SELECT source, account_id, kind FROM mark_input_changes`).raw().all()).toEqual([["loan_field_statements", 1, null]]);
+  const choose = (field: string, choice: string | null) => () => dbi.prepare(`INSERT INTO loan_field_statements VALUES (1, ?, 'vitest', NULL, NULL, NULL, ?, ?, '1990-01-01')`).run(field, choice == null ? 1 : null, choice);
+  expect(choose("loan.outside_balance_owed", "not_owed")).not.toThrow();
+  for (const [field, choice] of [["loan.outside_balance_owed", "fixed"], ["loan.payment_type", "owed"], ["loan.cuota_day", "owed"], ["loan.payment_type", null]] as const) {
+    expect(choose(field, choice)).toThrow(/CHECK/);
+  }
   expect(() => insert.run("loan.minimum_extra_cuotas", null, null, 3)).toThrow(/CHECK/);
 });

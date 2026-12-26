@@ -74,7 +74,7 @@ function recordLoanTerms(loanId: number, loan: NonNullable<PropertyCreateBody["l
   const stated = credit ? factsOfCredit(credit.lender, credit.credit_number).loan : undefined;
   const today = chileCalendarTodayYmd();
   const terms = loan.payment_terms;
-  const keep = (field: "payment_type" | "cuota_day" | "grace_cuotas" | "first_cuota_number" | "debt_outside_balance" | "agreed_payment", value: string | number) => {
+  const keep = (field: "payment_type" | "cuota_day" | "grace_cuotas" | "first_cuota_number" | "charged_outside_balance" | "outside_balance_owed" | "agreed_payment", value: string | number) => {
     if (stated?.[field] !== value) recordPersonField(loanId, `loan.${field}`, value, currency, today);
   };
   keep("payment_type", terms.payment_type);
@@ -82,7 +82,8 @@ function recordLoanTerms(loanId: number, loan: NonNullable<PropertyCreateBody["l
   if (terms.payment_type === "fixed") keep("agreed_payment", terms.agreed_payment_loan);
   keep("grace_cuotas", loan.grace_cuotas);
   if (loan.first_cuota_number != null) keep("first_cuota_number", loan.first_cuota_number);
-  keep("debt_outside_balance", loan.debt_outside_balance_loan);
+  keep("charged_outside_balance", loan.charged_outside_balance_loan);
+  if (loan.outside_balance_owed != null) keep("outside_balance_owed", loan.outside_balance_owed);
 }
 
 export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateResponse {
@@ -104,9 +105,12 @@ export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateRe
   requireLoanCoins({ appraisal: body.appraisal }, appraisalCurrency);
   if (loan != null && loanCurrency != null) {
     const agreed = loan.payment_terms.payment_type === "fixed" ? loan.payment_terms.agreed_payment_loan : null;
-    requireLoanCoins({ balance_loan: loan.balance_loan, agreed_payment_loan: agreed, debt_outside_balance_loan: loan.debt_outside_balance_loan }, loanCurrency);
+    requireLoanCoins({ balance_loan: loan.balance_loan, agreed_payment_loan: agreed, charged_outside_balance_loan: loan.charged_outside_balance_loan }, loanCurrency);
     if ((loan.grace_cuotas > 0) !== (loan.first_cuota_number != null)) {
       throw new InputError("the first cuota's number is asked of a loan with months of grace, and only of one");
+    }
+    if ((loan.charged_outside_balance_loan > 0) !== (loan.outside_balance_owed != null)) {
+      throw new InputError("whether the amount charged on beyond the balance is owed is asked when there is one, and only then");
     }
     requireGraceFits({ grace_cuotas: loan.grace_cuotas, first_cuota_number: loan.first_cuota_number ?? null, term_cuotas: null }, []);
   }

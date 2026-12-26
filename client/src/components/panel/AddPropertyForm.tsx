@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "@crfrsr/ui";
-import { LOAN_PAYMENT_TYPES, type LoanPaymentType } from "nw-tracker-contracts/dto/apiConstants";
+import { LOAN_PAYMENT_TYPES, OUTSIDE_BALANCE_ANSWERS, type LoanPaymentType, type OutsideBalanceAnswer } from "nw-tracker-contracts/dto/apiConstants";
 import type { LoanPaymentTerms } from "nw-tracker-contracts/requests/mortgage";
 import { api } from "../../api";
 import { formatMoney, formatNumberInput, parseNumberInputOrThrow } from "../../format";
@@ -63,7 +63,8 @@ export function AddPropertyForm() {
   const [cuotaDay, setCuotaDay] = useState("");
   const [graceCuotas, setGraceCuotas] = useState("");
   const [firstCuotaNumber, setFirstCuotaNumber] = useState("");
-  const [debtOutside, setDebtOutside] = useState("");
+  const [chargedOutside, setChargedOutside] = useState("");
+  const [outsideOwed, setOutsideOwed] = useState<OutsideBalanceAnswer | "">("");
   const [agreedPayment, setAgreedPayment] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<PropertyCreateResponse | null>(null);
@@ -85,7 +86,7 @@ export function AddPropertyForm() {
   const cuotaDayLabel = t("mortgageFields.loan.cuota_day");
   const graceCuotasLabel = t("mortgageFields.loan.grace_cuotas");
   const firstCuotaNumberLabel = t("mortgageFields.loan.first_cuota_number");
-  const debtOutsideLabel = `${t("mortgageFields.loan.debt_outside_balance")} (${shownLoanCurrency.toUpperCase()})`;
+  const chargedOutsideLabel = `${t("mortgageFields.loan.charged_outside_balance")} (${shownLoanCurrency.toUpperCase()})`;
   const agreedPaymentLabel = `${t("mortgageFields.loan.agreed_payment")} (${shownLoanCurrency.toUpperCase()})`;
   const paymentTerms = (): LoanPaymentTerms => {
     if (shownPaymentType === "") throw new Error(t("panelAccounts.addProperty.paymentTypeRequired"));
@@ -96,12 +97,18 @@ export function AddPropertyForm() {
   };
   // Only months of grace leave open how the first payment after them is numbered.
   const asksFirstNumber = given.graceCuotas != null ? given.graceCuotas > 0 : /[1-9]/.test(graceCuotas);
+  // Nor is anything owed or not beyond the balance until an amount is.
+  const asksOutsideOwed = given.chargedOutsideBalance != null ? given.chargedOutsideBalance > 0 : /[1-9]/.test(chargedOutside);
   const graceData = () => {
+    const charged_outside_balance_loan = given.chargedOutsideBalance ?? zeroOrMore(chargedOutside, chargedOutsideLabel);
+    const outside_balance_owed = given.outsideBalanceOwed ?? outsideOwed;
+    if (charged_outside_balance_loan > 0 && outside_balance_owed === "") throw new Error(t("panelAccounts.addProperty.outsideOwedRequired"));
     const grace_cuotas = given.graceCuotas ?? zeroOrMore(graceCuotas, graceCuotasLabel);
     return {
       grace_cuotas,
       ...(grace_cuotas > 0 ? { first_cuota_number: given.firstCuotaNumber ?? positive(firstCuotaNumber, firstCuotaNumberLabel) } : {}),
-      debt_outside_balance_loan: given.debtOutsideBalance ?? zeroOrMore(debtOutside, debtOutsideLabel),
+      charged_outside_balance_loan,
+      ...(charged_outside_balance_loan > 0 && outside_balance_owed !== "" ? { outside_balance_owed } : {}),
     };
   };
   const optionsOf = (list: typeof stated) =>
@@ -323,11 +330,26 @@ export function AddPropertyForm() {
               )
             : null}
           {field(
-            debtOutsideLabel,
-            money(given.debtOutsideBalance, shownLoanCurrency),
-            <input type="text" inputMode="decimal" value={debtOutside} onChange={(e) => setDebtOutside(e.target.value)} required />,
+            chargedOutsideLabel,
+            money(given.chargedOutsideBalance, shownLoanCurrency),
+            <input type="text" inputMode="decimal" value={chargedOutside} onChange={(e) => setChargedOutside(e.target.value)} required />,
             true
           )}
+          {asksOutsideOwed
+            ? field(
+                t("mortgageFields.loan.outside_balance_owed"),
+                given.outsideBalanceOwed && t(`accountDetail.depto.loanData.outsideOwed.${given.outsideBalanceOwed}`),
+                <select value={outsideOwed} onChange={(e) => setOutsideOwed(OUTSIDE_BALANCE_ANSWERS.find((a) => a === e.target.value) ?? "")} required>
+                  <option value="">{t("accountDetail.depto.loanData.outsideOwed.none")}</option>
+                  {OUTSIDE_BALANCE_ANSWERS.map((a) => (
+                    <option key={a} value={a}>
+                      {t(`accountDetail.depto.loanData.outsideOwed.${a}`)}
+                    </option>
+                  ))}
+                </select>,
+                true
+              )
+            : null}
           <p className={cn("muted", styles.line)}>{t("panelAccounts.addProperty.graceNote")}</p>
         </>
       ) : null}

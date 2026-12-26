@@ -9,7 +9,7 @@ import { db } from "./db.js";
 import { fromMinorIn, toMinorIn } from "./displayUnits.js";
 
 export const STATED_LOAN_FIELDS = [
-  "loan.payment_type", "loan.cuota_day", "loan.grace_cuotas", "loan.first_cuota_number", "loan.debt_outside_balance", "loan.agreed_payment",
+  "loan.payment_type", "loan.cuota_day", "loan.grace_cuotas", "loan.first_cuota_number", "loan.charged_outside_balance", "loan.outside_balance_owed", "loan.agreed_payment",
   "loan.starts_on", "loan.original_principal", "loan.balance_after_grace", "loan.term_cuotas", "loan.annual_rate", "loan.life_insurance_factor", "loan.first_cuota_on",
 ] as const;
 export type StatedLoanField = (typeof STATED_LOAN_FIELDS)[number];
@@ -43,7 +43,7 @@ function writeStatement(loanAccountId: number, field: StatedLoanField, source: s
   const type = MORTGAGE_FIELDS[field].type;
   const amount = type === "amount" ? toMinorIn(Number(value), currency) : null;
   const day = type === "day" ? value : null;
-  const choice = type === "payment_type" ? value : null;
+  const choice = type === "payment_type" || type === "outside_answer" ? value : null;
   // The write log leaves `stated_on` out, and an agreed payment holds by its day (`loanAgreedPayment.ts`): the
   // same figure stated again later is written as a new row, or the cached pages would go on asking for it.
   if (field === "loan.agreed_payment") {

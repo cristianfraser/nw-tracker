@@ -102,3 +102,7 @@ export const STRIP_BREAKDOWN_MAX_LINES = 6;
  */
 export const LOAN_PAYMENT_TYPES = ["variable", "fixed"] as const;
 export type LoanPaymentType = (typeof LOAN_PAYMENT_TYPES)[number];
+
+/** Whether the amount a lender charges on beyond its stated balance is debt too, or only what its interest is worked out on. */
+export const OUTSIDE_BALANCE_ANSWERS = ["owed", "not_owed"] as const;
+export type OutsideBalanceAnswer = (typeof OUTSIDE_BALANCE_ANSWERS)[number];

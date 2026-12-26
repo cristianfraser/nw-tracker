@@ -87,7 +87,14 @@ function EventMark({ event, inCell = false }: { event: CalendarEventDto; inCell?
  */
 function EventAmount({ event, unit }: { event: CalendarEventDto; unit: string }) {
   const { t } = useTranslation();
-  if (event.amount == null) return null;
+  // A cuota whose loan lacks data: its name links to the page that asks for it.
+  if (event.amount == null) {
+    return event.kind === "mortgage" ? (
+      <Tooltip content={t("dashboard.ccUpcoming.amountMissingHint")}>
+        <span className="muted">{t("dashboard.ccUpcoming.amountMissing")}</span>
+      </Tooltip>
+    ) : null;
+  }
   const hints: string[] = [];
   // A close still ahead shows the bill so far; one that happened, what it billed.
   if (event.kind === "card_close" && event.status !== "done" && event.detail?.kind !== "cuotas_only") hints.push(t("calendar.closeBillSoFar"));
@@ -423,13 +430,13 @@ function DayCell({
   );
 }
 
-/** A month's «to pay», «paid» (the month in progress) and «arriving» totals, in the payload's unit. */
-function Totals({ out, inn, paid = 0, unit }: { out: number; inn: number; paid?: number; unit: string }) {
+/** A month's «to pay» (not known while a payment's amount is not), «paid» (the month in progress) and «arriving» totals, in the payload's unit. */
+function Totals({ out, inn, paid = 0, unit }: { out: number | null; inn: number; paid?: number; unit: string }) {
   const { t } = useTranslation();
   return (
     <span className={styles.totals}>
       <span>
-        <span className="muted">{t("calendar.toPay")}</span> <span className="mono">{formatCurrency(out, unit)}</span>
+        <span className="muted">{t("calendar.toPay")}</span> {out == null ? t("dashboard.ccUpcoming.amountMissing") : <span className="mono">{formatCurrency(out, unit)}</span>}
       </span>
       {paid !== 0 ? (
         <span>
@@ -610,9 +617,10 @@ export function CalendarPage() {
   const unit = data?.unit ?? displayUnit;
   const laterData = laterFrom != null && later.data != null && later.data.months[0]?.month === laterFrom ? later.data : null;
   const pendingMonths = laterFrom == null || laterData != null ? [] : Array.from({ length: LATER_MONTHS }, (_, i) => addCalendarMonths(laterFrom, i));
+  const outTotal = (total: number | null, of: string) => (total == null ? t("dashboard.ccUpcoming.amountMissing") : formatCurrency(total, of));
   const strip = [
-    ...(data?.months ?? []).map((m) => ({ month: m.month, total: formatCurrency(m.out_total, unit) })),
-    ...(laterData?.months ?? []).map((m) => ({ month: m.month, total: formatCurrency(m.out_total, laterData!.unit) })),
+    ...(data?.months ?? []).map((m) => ({ month: m.month, total: outTotal(m.out_total, unit) })),
+    ...(laterData?.months ?? []).map((m) => ({ month: m.month, total: outTotal(m.out_total, laterData!.unit) })),
     ...pendingMonths.map((month) => ({ month, total: null })),
   ];
   const jump = (month: string) => {

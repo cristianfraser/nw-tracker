@@ -12,7 +12,7 @@ export type MortgageAnalyticsMeta = {
   hipoteca_tras_pie_uf: number | null;
   pie_restante_clp: number | null;
   /** The loan's own rate and what its interest is charged on beyond the balance (`loanTerms.ts`); without one of them what reads it is not computed. */
-} & Pick<LoanTerms, "annual_rate" | "debt_outside_balance">;
+} & Pick<LoanTerms, "annual_rate" | "charged_outside_balance">;
 
 function ufClpDayForRow(row: DeptoMortgageSheetRow): number | null {
   if (row.uf_clp_day != null && Number.isFinite(row.uf_clp_day)) return row.uf_clp_day;
@@ -190,13 +190,13 @@ export function computeMortgagePaymentAnalytics(
 
 export function mortgageAnalyticsMetaFromLedger(
   ledger: readonly DeptoMortgageSheetRow[],
-  terms: Pick<LoanTerms, "annual_rate" | "debt_outside_balance">
+  terms: Pick<LoanTerms, "annual_rate" | "charged_outside_balance">
 ): MortgageAnalyticsMeta {
   const pie = ledger.find((r) => r.cuota.toLowerCase() === "pie");
   return {
     hipoteca_tras_pie_uf: pie?.credito_restante_uf ?? null,
     pie_restante_clp: pie?.restante_clp ?? null,
     annual_rate: terms.annual_rate,
-    debt_outside_balance: terms.debt_outside_balance,
+    charged_outside_balance: terms.charged_outside_balance,
   };
 }

@@ -7,10 +7,13 @@
  *   that long passed before it: N - 1 months at least (the contract may be of the month before the ledger's
  *   first day), and never fewer than two, which any loan may take. One numbered 1 within two months had
  *   none. Anything else does not tell.
- * - **Debt outside the balance**, from what the lender charged: at the stated rate, a cuota's interest is worth
+ * - **The amount charged on beyond the balance**, from what the lender charged: at the stated rate, a cuota's interest is worth
  *   some balance, and so is its minimum over the cuotas left; the balance the lender stated before the cuota is
  *   taken off. The first cuota is left out (a contract may take interest off it). There is a figure only when
  *   most cuotas give the same one: a lender that charges a month otherwise, or a wrong rate, gives none.
+ *
+ * The figures say what is charged on, never by themselves that it is owed: the page asks that with it
+ * (`loan.outside_balance_owed`).
  *
  * {@link chargedOutsideBalance} is also what the stated amount is checked against (`loanFieldConditions.ts`).
  */
@@ -19,12 +22,13 @@ import { isDeptoPieCuota, type DeptoMortgageSheetRow } from "./deptoDividendosLe
 import { currencySmallestCoin, roundToCurrency } from "./displayUnits.js";
 import { InputError } from "./inputError.js";
 import { monthlyRateOfAnnual } from "./loanRate.js";
-import { cuotasLeft, firstPaidCuota, numericCuota } from "./loanSchedule.js";
+import { cuotasLeft, firstPaidCuota, numericCuota, owedOutside } from "./loanSchedule.js";
 import type { LoanTerms } from "./loanTerms.js";
 import { median } from "./median.js";
 import { annuityPayment, balanceUfBeforePayment } from "./mortgageScenarioPayments.js";
+import { requireAt } from "./requireAt.js";
 
-type GraceTerms = Pick<LoanTerms, "annual_rate" | "term_cuotas" | "grace_cuotas" | "first_cuota_number" | "debt_outside_balance">;
+type GraceTerms = Pick<LoanTerms, "annual_rate" | "term_cuotas" | "grace_cuotas" | "first_cuota_number" | "charged_outside_balance">;
 
 /** Fewer cuotas than this say nothing of a rule. */
 const LEAST_CUOTAS = 3;
@@ -94,14 +98,19 @@ export function chargedOutsideBalance(ledger: readonly DeptoMortgageSheetRow[], 
   return { amount: amount <= tolerance ? 0 : roundToCurrency(amount, currency), cuotas: agreeing.length, tolerance };
 }
 
-/** The proposal for what nobody stated yet; null when all is stated and when nothing can be proposed. */
-export function graceProposal(ledger: readonly DeptoMortgageSheetRow[], terms: GraceTerms, grantedOn: string | null): LoanGraceProposalDto | null {
+/** The proposal for what nobody stated yet, and the question of whether a stated amount is owed; null when all is stated and when nothing can be proposed. */
+export function graceProposal(ledger: readonly DeptoMortgageSheetRow[], terms: GraceTerms & Pick<LoanTerms, "outside_balance_owed">, grantedOn: string | null): LoanGraceProposalDto | null {
   const grace = firstPaidCuota(terms) == null ? proposedGrace(ledger, grantedOn) : null;
   const numbered = grace == null ? terms : { ...terms, grace_cuotas: grace.cuotas, first_cuota_number: grace.first_cuota_number };
-  const outside = terms.debt_outside_balance == null ? chargedOutsideBalance(ledger, numbered) : null;
-  if (grace == null && outside == null) return null;
-  const currency = ledger[0]!.loan_currency;
-  return { grace, outside_balance: outside && { amount: { value: outside.amount, currency }, cuotas: outside.cuotas } };
+  const outside = terms.charged_outside_balance == null ? chargedOutsideBalance(ledger, numbered) : null;
+  const asked = owedOutside(terms) == null ? terms.charged_outside_balance : null;
+  if (grace == null && outside == null && asked == null) return null;
+  const currency = requireAt(ledger, 0, "the ledger's opening").loan_currency;
+  return {
+    grace,
+    outside_balance: outside && { amount: { value: outside.amount, currency }, cuotas: outside.cuotas },
+    owed_question: asked == null ? null : { value: asked, currency },
+  };
 }
 
 /** Refuses months of grace and a first number that cannot be true together, of the loan's term, or of the cuotas on file. */
