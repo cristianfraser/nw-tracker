@@ -713,7 +713,8 @@ paths:
 - **A Keychain account is matched by `canonicalAccount`** (contracts `formats/identifiers.ts`), since `security -a` is
   letter for letter and would add a second item. The wizard writes the stored item's spelling into the file, which the
   Python Lider reader depends on. An e-mail stored with capitals is found only as typed, or as its service's first item.
-- **The mail password is stored only after the mailbox opened with it**, or when the person keeps it unchecked.
+- **The mail password is stored only after the mailbox opened with it**, or when the person keeps it unchecked. One already
+  in the Keychain is offered before a new one is asked for, everywhere through `keepStoredPassword`.
 - **The wizard never makes a test sign-in at a bank, broker or fund**: a few wrong claves block the account. Only the
   mailbox is checked, read-only.
 - **A secret reaches the Keychain on `security -i`'s stdin, in hexadecimal** (`keychainStore`): never an argument, never a
@@ -728,13 +729,17 @@ paths:
   `.env`'s `FINTUAL_COOKIE` wins while set and is never renewed.
   - The access token lives 5 minutes and each renewal replaces the refresh token (7 days), so a renewed session is stored
     before it is used, and a refused renewal first looks whether the other process renewed it.
-  - The password is sent once per run, never again: a form still shown is a failure.
+  - The password is sent once per run, never again: a form still shown is a failure, and latches as a refused password.
+  - **The one-time code is read from the inboxes, never asked for** (`fintual/codeMail.ts`), and only from a mail newer
+    than the sign-in, whose From address is on Fintual's own domain (IMAP's FROM matches a display name too). Where no
+    inbox opens, no password is sent and no try is counted. No log or error repeats a word of a code mail.
   - The sign-in follows what the page shows, not a list of steps: a person at the window may do any of them, so the
-    code question is withdrawn when the page moves on. A browser driver's error repeats what it typed: keep its first
+    wait for the mail ends when the page moves on. A browser driver's error repeats what it typed: keep its first
     line only.
   - Only a request answered as signed in (`me`) proves a session, never a cookie's presence.
-  - Nothing schedules the sign-in: an ended session fails ingest's reads, and the server's evening poll raises
-    `fintual-login`, until `fetch:fintual-session` is run.
+  - An ended session is signed in to again by the ingest read that finds it ended (`gql.ts`), never where nobody signed in
+    before. Every sign-in goes through `signInGate.ts`, which bounds the unasked ones: each sends the password and a mail.
+    The server's evening poll may raise `fintual-login` before that; its next one that reads the goals resolves it.
   - The server finds the account's e-mail by the password item's service alone, so the wizard removes the old item when
     the e-mail changes.
 - **`npm start` is a personal installation's whole runtime** (`ingest/src/start/`): the ingest service and the server

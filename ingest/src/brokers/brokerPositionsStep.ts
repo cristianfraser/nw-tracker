@@ -5,6 +5,7 @@
  */
 import { brokerPositionsKind, type BrokerPositionsApplyDetails, type BrokerPositionsPayload } from "nw-tracker-contracts";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
+import { noteStepFailure } from "../stepFailure.js";
 import { fetchFintualPositions } from "../fintual/positions.js";
 
 type BrokerWithPositions = BrokerPositionsPayload["broker"];
@@ -23,6 +24,7 @@ export async function sendBrokerPositions(broker: BrokerWithPositions, apply: bo
   } catch (err) {
     const line = `${broker} positions NOT read — ${err instanceof Error ? err.message : String(err)}`;
     console.error(line);
+    noteStepFailure(err);
     return line;
   }
   let details: BrokerPositionsApplyDetails;

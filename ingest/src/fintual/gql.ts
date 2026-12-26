@@ -1,16 +1,21 @@
 /**
- * One query to Fintual's own `/gql/`, signed in. The queries are the ones Fintual's web app sends
- * (its bundle carries their text). An HTTP error, a GraphQL error or a non-JSON answer throws.
+ * One query to Fintual's own `/gql/` (`gqlRequest.ts`), signed in.
  *
- * The session is the Keychain's, where `fetch:fintual-session` (`session.ts`) leaves it after signing
- * in, and is renewed there when it runs out (contracts `fintualSession.ts`, the server's way too).
+ * The session is the Keychain's, where a sign-in (`sessionBrowser.ts`) leaves it, and is renewed
+ * there when it runs out (contracts `fintualSession.ts`, the server's way too). One that ended is
+ * replaced by signing in again, within the bounds of `signInGate.ts`; where nobody ever signed in,
+ * nothing here does.
  * `FINTUAL_COOKIE` in the root `.env`, the value once copied from a browser by hand, is read first
  * while it is set, so an installation from before the sign-in keeps working as it is.
  */
-import { FINTUAL_GQL_URL, FINTUAL_SESSION_COMMAND, FINTUAL_SESSION_KEYCHAIN, fintualSession, type FintualSession, type FintualSessionStore } from "nw-tracker-contracts/fintualSession";
+import { FINTUAL_SESSION_COMMAND, FINTUAL_SESSION_KEYCHAIN, FintualSignInNeededError, fintualSession, type FintualSession, type FintualSessionStore } from "nw-tracker-contracts/fintualSession";
 import { keychainStore, readKeychainSecretIfPresent } from "../keychain.js";
+import { log } from "../log.js";
 import { loadRootDotenv } from "../rootDotenv.js";
 import { sourceSwitchedOff } from "../setup/setupConfig.js";
+import { fintualGqlWith, type GqlOptions } from "./gqlRequest.js";
+import { fintualSignInAndStore } from "./sessionBrowser.js";
+import { fintualSignInEmail } from "./signInEmail.js";
 
 const { service, account } = FINTUAL_SESSION_KEYCHAIN;
 const keychainSession = (): string | null => readKeychainSecretIfPresent(service, account);
@@ -42,34 +47,32 @@ export function fintualSessionStore(
   };
 }
 
-const signedIn = fintualSession({ store: fintualSessionStore(), fetch: (url, init) => fetch(url, init) });
+/**
+ * `session`, signed in again with `signIn` when it has ended, and the request sent once more. A
+ * session nobody ever kept, or one from `.env`, is not ours to replace. The requests of this process
+ * share one sign-in.
+ */
+export function signedInAgainWhenEnded(session: FintualSession, store: FintualSessionStore, signIn: () => Promise<unknown>): FintualSession {
+  let signingIn: Promise<unknown> | null = null;
+  return {
+    async send(request) {
+      try {
+        return await session.send(request);
+      } catch (err) {
+        if (!(err instanceof FintualSignInNeededError) || store.write === null || store.read() === null) throw err;
+        log(`${err.reason}: signing in again`);
+      }
+      await (signingIn ??= signIn().finally(() => (signingIn = null)));
+      return session.send(request);
+    },
+  };
+}
 
-type GqlOptions = { referer: string; timeoutMs?: number; session?: FintualSession };
+const store = fintualSessionStore();
+const signedIn = signedInAgainWhenEnded(fintualSession({ store, fetch: (url, init) => fetch(url, init) }), store, () =>
+  fintualSignInAndStore({ email: fintualSignInEmail(), attended: false })
+);
 
-export async function fintualGql(operation: string, query: string, variables: Record<string, unknown>, opts: GqlOptions): Promise<unknown> {
-  const res = await (opts.session ?? signedIn).send((cookie) =>
-    fetch(FINTUAL_GQL_URL, {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        Origin: "https://fintual.cl",
-        Referer: opts.referer,
-        Cookie: cookie,
-      },
-      body: JSON.stringify({ operationName: operation, query, variables }),
-      ...(opts.timeoutMs === undefined ? {} : { signal: AbortSignal.timeout(opts.timeoutMs) }),
-    })
-  );
-  const text = await res.text();
-  let body: { data?: unknown; errors?: unknown };
-  try {
-    body = JSON.parse(text) as typeof body;
-  } catch {
-    throw new Error(`Fintual /gql ${operation}: non-JSON HTTP ${res.status}: ${text.slice(0, 200)}`);
-  }
-  if (!res.ok || (Array.isArray(body.errors) && body.errors.length > 0)) {
-    throw new Error(`Fintual /gql ${operation}: HTTP ${res.status} ${JSON.stringify(body.errors ?? body).slice(0, 300)}`);
-  }
-  return body.data;
+export function fintualGql(operation: string, query: string, variables: Record<string, unknown>, opts: GqlOptions): Promise<unknown> {
+  return fintualGqlWith(signedIn, operation, query, variables, opts);
 }

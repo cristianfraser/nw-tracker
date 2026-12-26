@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { fakeSecurity } from "./fakeSecurity.testHelper.js";
 import { keychainSecretProblem } from "nw-tracker-contracts/formats/keychainSecret";
-import { keychainStore, readKeychainItemModifiedAt, readKeychainSecret, readKeychainSecretIfPresent, type SecurityRun } from "./keychain.js";
+import { keychainAccountOf, keychainStore, readKeychainItemModifiedAt, readKeychainSecret, readKeychainSecretIfPresent, type SecurityRun } from "./keychain.js";
 
 /** A `security` with no item, whose writes fail with `stderr`. */
 const refusingWrites = (stderr: string): SecurityRun => (args) => ({ status: args[0] === "-i" ? 1 : 44, stdout: "", stderr });
+
+describe("keychainAccountOf", () => {
+  it("is the account of the service's item, null without one, and a locked Keychain throws", () => {
+    expect(keychainAccountOf("nw-tracker-fintual", fakeSecurity({ items: { "nw-tracker-fintual/me@example.com": "s" } }).run)).toBe("me@example.com");
+    expect(keychainAccountOf("nw-tracker-fintual", fakeSecurity().run)).toBeNull();
+    expect(() => keychainAccountOf("nw-tracker-fintual", fakeSecurity({ findStatus: 36 }).run)).toThrow(/could not be looked up/);
+  });
+});
 
 describe("keychainStore", () => {
   it("writes a secret on security -i's stdin in hexadecimal, never as an argument, and reads it back", () => {

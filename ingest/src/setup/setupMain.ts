@@ -16,7 +16,7 @@ try {
     terminal,
     keychain,
     checks: { mail: checkMailInbox },
-    fintualSignIn: async (email, askCode) => void (await fintualSignInAndStore({ email, askCode, keychain })),
+    fintualSignIn: async (email) => void (await fintualSignInAndStore({ email, attended: true, keychain })),
     platform: process.platform,
   });
   if (outcome === "unsupported") process.exitCode = 1;

@@ -5,7 +5,7 @@
  * («caducará en 15 minutos»). The mail carries other digits (image sizes, the 600 phone number), so
  * the code is read only where that sentence ends.
  */
-import { waitForMailedCode } from "../email/codeMail.js";
+import { waitForMailedCode, type MailedCodeDeps } from "../email/codeMail.js";
 
 export const METLIFE_CODE_SENDER = "accessmanagement@metlife.com";
 export const METLIFE_CODE_SUBJECT = /c[oó]digo de acceso temporal/i;
@@ -21,13 +21,16 @@ export function extractMetlifeCode(text: string): string | null {
 }
 
 /** Poll the mailbox until the Clave Dinámica for a request made at `requestedAt` arrives. */
-export async function waitForMetlifeCode(opts: { requestedAt: Date; timeoutMs?: number; pollMs?: number }): Promise<string> {
-  return waitForMailedCode({
-    sender: METLIFE_CODE_SENDER,
-    subject: METLIFE_CODE_SUBJECT,
-    extractCode: extractMetlifeCode,
-    label: "MetLife",
-    validityMs: METLIFE_CODE_VALIDITY_MS,
-    ...opts,
-  });
+export async function waitForMetlifeCode(opts: { requestedAt: Date; timeoutMs?: number; pollMs?: number }, deps?: MailedCodeDeps): Promise<string> {
+  return waitForMailedCode(
+    {
+      sender: METLIFE_CODE_SENDER,
+      subject: METLIFE_CODE_SUBJECT,
+      extractCode: extractMetlifeCode,
+      label: "MetLife",
+      reusedForMs: METLIFE_CODE_VALIDITY_MS,
+      ...opts,
+    },
+    deps
+  );
 }

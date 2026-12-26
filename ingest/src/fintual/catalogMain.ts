@@ -16,6 +16,7 @@ import { brokerCatalogKind, type BrokerCatalogApplyDetails } from "nw-tracker-co
 import { log } from "../log.js";
 import { resolveCfraserDir } from "../paths.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
+import { noteStepFailure } from "../stepFailure.js";
 import { reportStepResult } from "../stepResult.js";
 import { crawlCatalog, fintualCatalogSearch } from "./catalog.js";
 
@@ -84,6 +85,7 @@ main()
   })
   .catch((err: unknown) => {
     const message = err instanceof Error ? err.message : String(err);
+    noteStepFailure(err);
     reportStepResult({ problems: [message.slice(0, 500)] });
     log(`FAILED: ${message}`);
     process.exitCode = 1;

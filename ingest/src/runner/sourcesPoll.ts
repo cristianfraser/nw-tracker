@@ -490,7 +490,7 @@ export async function runSourcesPoll(x: StepRunner, o: SourcesPollOptions): Prom
     const brokerFetch = unit("broker-fetch", [], async (y) => {
       if (!dry) await runAtom(y, A.brokerFetch, "run");
     });
-    // Fintual's asset catalog (read at most every 28 days; no browser, no dependency): the names
+    // Fintual's asset catalog (read at most every 28 days; no dependency; a browser only to sign in again): the names
     // the broker mail planner resolves a fund by when the positions read lacks it, so the imports
     // wait for it (about 4 minutes when it reads). One that fails or is switched off holds nothing back.
     const fintualCatalog = unit("fintual-catalog", [], async (y) => {
