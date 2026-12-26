@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { brokerFundNameLookupSchema, type BrokerFundNameLookup, type BrokerNotificationPlanRow, type BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
 import { listingsFromSearch, LOOKUPS_PER_IMPORT, lookUpFundName, sendWithLookups, tradedOnDays } from "./tickerLookup.js";
 
@@ -55,6 +58,19 @@ describe("tradedOnDays", () => {
 });
 
 describe("lookUpFundName", () => {
+  let root: string;
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "nw-fund-names-"));
+    vi.stubEnv("CFRASER_CSV_DIR", root);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const live = (read: (url: string) => Promise<unknown>) => ({ stored: false, read });
+  const stored = live(() => Promise.reject(new Error("Yahoo was asked")));
+  stored.stored = true;
+
   const reading = (search: unknown) => {
     const asked: string[] = [];
     return { asked, read: async (url: string) => (asked.push(url), url.includes("/search?") ? search : CHART) };
@@ -62,16 +78,16 @@ describe("lookUpFundName", () => {
 
   it("reads the prices of the one listing of that name", async () => {
     const { asked, read } = reading(SEARCH);
-    const lookup = brokerFundNameLookupSchema.parse(await lookUpFundName(NAME, ["2026-02-24"], read));
+    const lookup = brokerFundNameLookupSchema.parse(await lookUpFundName(NAME, ["2026-02-24"], live(read)));
     expect(lookup.result).toMatchObject({ status: "answered", traded: { symbol: "VHBR", days: [{ day: "2026-02-24" }] } });
     expect(asked[1]).toContain(`/chart/VHBR?period1=${at("2026-02-24T00:00:00Z")}&`);
   });
 
   it("asks for no prices when no listing, or more than one, has the name", async () => {
     const two = reading({ quotes: [...SEARCH.quotes, quote("VHBB", "NYQ", "Vitest Harbor PBC Class B")] });
-    expect((await lookUpFundName(NAME, ["2026-02-24"], two.read)).result).toMatchObject({ traded: null });
+    expect((await lookUpFundName(NAME, ["2026-02-24"], live(two.read))).result).toMatchObject({ traded: null });
     const none = reading(SEARCH);
-    expect((await lookUpFundName("Vitest Harbor Group", ["2026-02-24"], none.read)).result).toMatchObject({ traded: null });
+    expect((await lookUpFundName("Vitest Harbor Group", ["2026-02-24"], live(none.read))).result).toMatchObject({ traded: null });
     expect([two.asked.length, none.asked.length]).toEqual([1, 1]);
   });
 
@@ -81,12 +97,25 @@ describe("lookUpFundName", () => {
     ["has no quotes", { finance: { error: "x" } }],
     ["is of another symbol's chart", { quotes: [quote("VHBQ", "NMS", NAME)] }],
   ])("is a failed lookup when an answer %s", async (_why, search) => {
-    expect((await lookUpFundName(NAME, ["2026-02-24"], reading(search).read)).result.status).toBe("failed");
+    expect((await lookUpFundName(NAME, ["2026-02-24"], live(reading(search).read))).result.status).toBe("failed");
   });
 
   it("reports a failed read instead of throwing", async () => {
-    const lookup = await lookUpFundName(NAME, ["2026-02-24"], async () => Promise.reject(new Error("Yahoo answered HTTP 500")));
+    const lookup = await lookUpFundName(NAME, ["2026-02-24"], live(async () => Promise.reject(new Error("Yahoo answered HTTP 500"))));
     expect(brokerFundNameLookupSchema.parse(lookup).result).toEqual({ status: "failed", error: "Yahoo answered HTTP 500" });
+  });
+
+  it("answers the same from the file the lookup left, at the time it was made", async () => {
+    const lookup = await lookUpFundName(NAME, ["2026-02-20", "2026-02-24"], live(reading(SEARCH).read));
+    expect(lookup.result.status).toBe("answered");
+    expect(await lookUpFundName(NAME, ["2026-02-20", "2026-02-24"], stored)).toEqual(lookup);
+    // A day the kept prices do not reach is missing, not made up.
+    expect((await lookUpFundName(NAME, ["2026-03-10"], stored)).result).toMatchObject({ traded: { days: [] } });
+  });
+
+  it("fails for a name nobody looked up, or whose prices were never read", async () => {
+    await lookUpFundName(NAME, ["2026-02-24"], live((url) => (url.includes("/search?") ? Promise.resolve(SEARCH) : Promise.reject(new Error("Yahoo answered HTTP 500")))));
+    for (const name of [NAME, "Vitest Harbor-PBC"]) expect((await lookUpFundName(name, ["2026-02-24"], stored)).result).toMatchObject({ status: "failed", error: expect.stringContaining("no earlier lookup") });
   });
 });
 
@@ -124,5 +153,21 @@ describe("sendWithLookups", () => {
     const refused = await run(many, async (name) => ({ ...answered(name), result: { status: "failed", error: "Yahoo answered HTTP 429" } }));
     expect(refused.asked).toHaveLength(1);
     expect(refused.sent[1]).toHaveLength(1);
+  });
+
+  it("with stored answers, gives each the mails there were when it was made, then sends every mail", async () => {
+    const sent: [string[], string | undefined][] = [];
+    const out = await sendWithLookups(
+      async (lookups, arrivedBy) => {
+        sent.push([lookups.map((l) => l.name), arrivedBy]);
+        const planned = sent.length === 1 ? [row("A", "2026-02-24", true), row("B", "2026-02-24", true)] : [];
+        return { broker: "fintual", planned, written: 1, fund_names_resolved: lookups.map((l) => ({ name: l.name })) } as unknown as BrokerNotificationsApplyDetails;
+      },
+      async (name) => (name === "A" ? { ...answered(name), result: { status: "failed", error: "x" } } : answered(name)),
+      true
+    );
+    const at = "2026-02-25T12:00:00.000Z";
+    expect(sent).toEqual([[[], undefined], [["A"], at], [["B"], at], [[], undefined]]);
+    expect(out.second?.details).toMatchObject({ written: 3, fund_names_resolved: [{ name: "A" }, { name: "B" }] });
   });
 });

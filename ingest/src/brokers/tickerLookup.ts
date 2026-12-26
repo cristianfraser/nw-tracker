@@ -3,11 +3,18 @@
  * the US listings its symbol search finds for the name and, where one alone has that name, the
  * range that listing traded in on the trades' days. Facts only, sent with the mails
  * (`fund_name_lookups`): whether they settle the name is the server's to decide (`brokerFundNames.ts`).
+ *
+ * Yahoo's answers are kept as received (`cfraser/fund-name-readings/`, one file per lookup), as the
+ * evidence of a ticker nobody was asked about, and for a document replay, which asks nobody: it reads a
+ * name's newest file, and a name with none is a failed lookup, never a guess.
  */
+import crypto from "node:crypto";
 import { brokerFundNameLookupSchema, FUND_NAME_LISTINGS_MAX, type BrokerFundNameLookup, type BrokerNotificationPlanRow, type BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
 import { listingsOfName } from "nw-tracker-contracts/formats/securityName";
 import { z } from "zod";
+import { safeFileLabel } from "../capture.js";
 import { documentReplayOn } from "../documentReplay/replayMode.js";
+import { readThroughFile, type ReadingKind } from "../rawReadings.js";
 
 type Answer = Extract<BrokerFundNameLookup["result"], { status: "answered" }>;
 type Listing = Answer["listings"][number];
@@ -95,7 +102,6 @@ export function tradedOnDays(symbol: string, body: unknown, days: readonly strin
 type ReadJson = (url: string) => Promise<unknown>;
 
 const readYahoo: ReadJson = async (url) => {
-  if (documentReplayOn()) throw new Error("not asked in a document replay");
   const res = await fetch(url, {
     headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" },
     signal: AbortSignal.timeout(15_000),
@@ -104,30 +110,43 @@ const readYahoo: ReadJson = async (url) => {
   return res.json();
 };
 
+/** Two names can be one label: the digest is the name's own. All are kept: a few kilobytes, and one or two for a new name. */
+const lookupKind = (name: string): ReadingKind => ({
+  source: "fund-name",
+  kind: `${safeFileLabel(name)}-${crypto.createHash("sha1").update(name).digest("hex").slice(0, 8)}`,
+  keep: "all",
+});
+
+/** Where the answers come from: Yahoo, or only the files of earlier lookups. */
+export type LookupFrom = { stored: boolean; read?: ReadJson };
+
 /** Looks one name up. A lookup that fails says so: the server says when it is due again. */
-export async function lookUpFundName(name: string, days: readonly string[], read: ReadJson = readYahoo): Promise<BrokerFundNameLookup> {
-  const looked_up_at = new Date().toISOString();
+export async function lookUpFundName(name: string, days: readonly string[], { stored, read = readYahoo }: LookupFrom = { stored: documentReplayOn() }): Promise<BrokerFundNameLookup> {
+  const started = new Date().toISOString();
   try {
-    const found = listingsFromSearch(
-      await read(`https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(name)}&quotesCount=${QUOTES_ASKED}&newsCount=0&listsCount=0`)
-    );
-    const { exact, alike } = listingsOfName(name, found.listings);
-    const only = found.complete && alike.length === 1 ? exact[0] : undefined;
-    const first = [...days].sort()[0];
-    let traded: Answer["traded"] = null;
-    if (only != null && first != null) {
-      const from = Date.parse(`${first}T00:00:00Z`) / 1000;
-      const to = Math.ceil(Date.now() / 1000);
-      traded = tradedOnDays(
-        only.symbol,
-        await read(`https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(only.symbol)}?period1=${from}&period2=${to}&interval=1d&events=split`),
-        days
+    const answer = await readThroughFile(lookupKind(name), stored, async (ask): Promise<Answer> => {
+      const found = listingsFromSearch(
+        await ask("search", { name }, () => read(`https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(name)}&quotesCount=${QUOTES_ASKED}&newsCount=0&listsCount=0`))
       );
-    }
+      const { exact, alike } = listingsOfName(name, found.listings);
+      const only = found.complete && alike.length === 1 ? exact[0] : undefined;
+      const first = [...days].sort()[0];
+      let traded: Answer["traded"] = null;
+      if (only != null && first != null) {
+        const chart = await ask("chart", { symbol: only.symbol }, () => {
+          const from = Date.parse(`${first}T00:00:00Z`) / 1000;
+          const to = Math.ceil(Date.now() / 1000);
+          return read(`https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(only.symbol)}?period1=${from}&period2=${to}&interval=1d&events=split`);
+        });
+        traded = tradedOnDays(only.symbol, chart, days);
+      }
+      return { status: "answered", ...found, traded };
+    });
+    if (answer === null) throw new Error("no earlier lookup of the name is kept, and nobody is asked in a document replay");
     // Held to the kind here: an answer it does not take is a failed lookup, not a refused send of every mail.
-    return brokerFundNameLookupSchema.parse({ name, looked_up_at, result: { status: "answered", ...found, traded } });
+    return brokerFundNameLookupSchema.parse({ name, looked_up_at: answer.read_at, result: answer.value });
   } catch (err) {
-    return { name, looked_up_at, result: { status: "failed", error: (err instanceof Error ? err.message : String(err)).slice(0, 500) || "unknown error" } };
+    return { name, looked_up_at: started, result: { status: "failed", error: (err instanceof Error ? err.message : String(err)).slice(0, 500) || "unknown error" } };
   }
 }
 
@@ -147,17 +166,35 @@ function fundNamesToLookUp(planned: readonly BrokerNotificationPlanRow[]): Map<s
 /**
  * Sends the mails and, when the server's plan has names to look up, looks them up and sends the mails once
  * more with the answers. After a lookup that failed no other is made: the provider may be refusing them all.
+ *
+ * With `stored` answers (a document replay) every name is looked up, and each answer goes first with only the
+ * mails that had arrived when it was given. A replay has every mail at once, and a trade made after the
+ * lookup is on a day its prices do not reach: with it the server would ask about a name it had settled.
  */
 export async function sendWithLookups(
-  send: (lookups: BrokerFundNameLookup[]) => Promise<BrokerNotificationsApplyDetails>,
-  lookUp: (name: string, days: readonly string[]) => Promise<BrokerFundNameLookup> = lookUpFundName
+  send: (lookups: BrokerFundNameLookup[], arrivedBy?: string) => Promise<BrokerNotificationsApplyDetails>,
+  lookUp: (name: string, days: readonly string[]) => Promise<BrokerFundNameLookup> = lookUpFundName,
+  stored: boolean = documentReplayOn()
 ): Promise<{ first: BrokerNotificationsApplyDetails; second: { details: BrokerNotificationsApplyDetails; lookups: BrokerFundNameLookup[] } | null }> {
   const first = await send([]);
   const lookups: BrokerFundNameLookup[] = [];
-  for (const [name, days] of [...fundNamesToLookUp(first.planned)].slice(0, LOOKUPS_PER_IMPORT)) {
+  for (const [name, days] of [...fundNamesToLookUp(first.planned)].slice(0, stored ? undefined : LOOKUPS_PER_IMPORT)) {
     const lookup = await lookUp(name, days);
     lookups.push(lookup);
-    if (lookup.result.status === "failed") break;
+    if (!stored && lookup.result.status === "failed") break;
   }
-  return { first, second: lookups.length === 0 ? null : { details: await send(lookups), lookups } };
+  if (lookups.length === 0) return { first, second: null };
+  if (!stored) return { first, second: { details: await send(lookups), lookups } };
+  const parts: BrokerNotificationsApplyDetails[] = [];
+  for (const lookup of lookups) parts.push(await send([lookup], lookup.looked_up_at));
+  const last = await send([]);
+  const resolved = parts.flatMap((p) => p.fund_names_resolved ?? []);
+  const created = [...parts, last].flatMap((p) => p.accounts_created ?? []);
+  const details = {
+    ...last,
+    written: [...parts, last].reduce((n, p) => n + p.written, 0),
+    ...(resolved.length > 0 ? { fund_names_resolved: resolved } : {}),
+    ...(created.length > 0 ? { accounts_created: created } : {}),
+  };
+  return { first, second: { details, lookups } };
 }
