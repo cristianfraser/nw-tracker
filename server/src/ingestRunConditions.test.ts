@@ -3,7 +3,7 @@ import { LIDER_HAND_CHECK_COMMAND, SOURCE_IDS, ingestNoticeConditionKey, type In
 import { insertAppMessage } from "./appMessages.js";
 import { HOURLY_RUN_CONDITION_KEY, NIGHTLY_RUN_CONDITION_KEY } from "./dailyRunLog.js";
 import { db } from "./db.js";
-import { bankLoginConditionKey, ingestUnitConditionKey } from "./ingestRunConditions.js";
+import { bankLoginConditionKey, bankLoginPushes, ingestUnitConditionKey } from "./ingestRunConditions.js";
 import { completeIngestRun } from "./ingestRuns.js";
 import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js";
 
@@ -332,6 +332,21 @@ describe("bank login latches", () => {
     expect(isOpen(key)).toBe(true);
     completeIngestRun(requested("hourly"), completion([], { lider_state: lider(null) }));
     expect(isOpen(key)).toBe(false);
+  });
+
+  it("the wait for a person pushes once a Chile day however often the session ends; other latches push each time", () => {
+    const key = bankLoginConditionKey("lider");
+    completeIngestRun(requested("hourly"), completion([], { lider_state: lider("hand_check") }));
+    completeIngestRun(requested("hourly"), completion([], { lider_state: lider(null) }));
+    // Chile is UTC−4 on these days: written at 22:30 of May 9, whose midnight is 04:00Z.
+    db.prepare(`UPDATE app_messages SET created_at = '2030-05-10 02:30:00' WHERE condition_key = ? AND id > ?`).run(key, messageIdFloor);
+    expect(bankLoginPushes("lider", "hand_check", new Date("2030-05-10T03:59:00Z"))).toBe(false);
+    expect(bankLoginPushes("lider", "hand_check", new Date("2030-05-10T04:00:00Z"))).toBe(true);
+    expect(bankLoginPushes("lider", "login_rejected", new Date("2030-05-10T03:59:00Z"))).toBe(true);
+    expect(bankLoginPushes("santander", null, new Date("2030-05-10T03:59:00Z"))).toBe(true);
+    // The condition itself is raised again, unread.
+    completeIngestRun(requested("hourly"), completion([], { lider_state: lider("hand_check") }));
+    expect(isOpen(key)).toBe(true);
   });
 
   it("a Turnstile latch raises only when a second one follows the first with no clean read between", () => {
