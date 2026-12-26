@@ -35,7 +35,8 @@ end unless `--keep` is given.
 - **Only the full poll runs, asked for by hand.** A real first run also has the mail poll and the regular
   poll in between, whose units import in another order.
 - **Everything is read today, in one go.** A first mail read takes months over several runs; here every
-  cached mail is there at once, already decoded. Deadlines and what the server asks a run for follow today's date.
+  cached mail is there at once, already decoded. Deadlines and what the server asks a run for follow today's date:
+  the AFC's readings are sent only from the day of the month its contribution is looked for, MetLife's only when a quote or a receipt's cuota is missing.
 - **The settings are today's**: the wizard is not run, and a file marked «not a statement» later is marked from the start.
 - **macOS only**: `sandbox-exec` is the wall for Python and every other tool; the Node guard beside it
   records an attempt that the code would have caught and hidden.
@@ -45,11 +46,11 @@ end unless `--keep` is given.
 
 | Source | Kept | Lost |
 |---|---|---|
-| Fintual | the certificates and cartolas, its mails, and since 2026-12-26 the positions, the wallet (one reading a day for a month, then one a month) and the last two catalogs | what the site stated before that; the goals, which the server reads itself |
-| AFP UNO | since 2026-12-26 the account of each read, which its certificates are sent with | certificates of a day with no account kept (every earlier one), and so the history before the last twelve months: a read of a fund that has a ledger asks for no more, `--certificates` neither |
-| AFC | certificate, cartolas, and since 2026-12-26 the balance the site states | the commission the app reckons between two cartolas |
-| MetLife | the portal's answers of every read, receipt mails while cached | nothing it has read |
-| Fund names without a ticker | since 2026-12-26 the answers of each lookup | earlier lookups |
+| Fintual | the certificates and cartolas, its mails, and since readings are kept (built 2026-12-26) the positions, the wallet (one reading a day for a month, then one a month) and the last two catalogs | what the site stated before that; the goals, which the server reads itself |
+| AFP UNO | since then the account of each read, which its certificates are sent with | certificates of a day with no account kept (every earlier one), and so the history before the last twelve months: a read of a fund that has a ledger asks for no more, `--certificates` neither |
+| AFC | certificate, cartolas, and since then the balance the site states | the commission the app reckons between two cartolas |
+| MetLife | the portal's answers of every read, receipt mails while cached | nothing it has read, but a loan is entered by hand: until it is, its readings only wait for it |
+| Fund names without a ticker | since then the answers of each lookup | earlier lookups |
 | Santander promotions, carriers' readings, SEC issuers | nothing: none states a figure of the person's | all |
 
 A cached mail unseen for 120 days is pruned (`mailCache.ts`), so an older installation gives back
