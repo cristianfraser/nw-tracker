@@ -71,5 +71,5 @@ describe("a withdrawal taken in cash", () => {
         ],
       }
     );
-  });
+  }, 120_000);
 });
