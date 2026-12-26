@@ -12,6 +12,7 @@ import { isDeptoPieCuota, isDeptoPrepagoCuota, type DeptoMortgageSheetRow } from
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { agreedPaymentOf } from "./loanAgreedPayment.js";
+import { monthlyRateOfAnnual } from "./loanRate.js";
 import { loanTerms, type LoanTerms } from "./loanTerms.js";
 import { annuityPayment, ledgerBalanceOwed, minimumCuotasLeft, nextAgreedCuota } from "./mortgageScenarioPayments.js";
 
@@ -24,7 +25,7 @@ function proposedAgreedPayment(ledger: readonly DeptoMortgageSheetRow[], terms: 
   const cuotas = minimumCuotasLeft(terms.term_cuotas, next.cuota, 1);
   const money = (value: number) => ({ value: roundToCurrency(value, next.loan_currency), currency: next.loan_currency });
   return {
-    payment: money(annuityPayment(balance, terms.annual_rate / 12, cuotas) + insurance),
+    payment: money(annuityPayment(balance, monthlyRateOfAnnual(terms.annual_rate), cuotas) + insurance),
     insurance: money(insurance),
     balance: money(balance),
     cuotas,

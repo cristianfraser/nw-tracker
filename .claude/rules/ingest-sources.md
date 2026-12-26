@@ -617,7 +617,7 @@ paths:
   the lender's silently a typed one: `mortgage-field-differs:<loan>:<field>`.
 - **A loan is computed by its own data** (`loanTerms.ts`: payment type, cuota day, rate, term, the minimum's extra cuotas,
   life insurance factor), never by a default: without one, what needs it is null and the completeness names the field
-  (`needed_for`).
+  (`needed_for`). Its yearly rate becomes a month's only in `loanRate.ts`, compounded: a twelfth is above what lenders charge.
 - **A loan's payment type is stated, never inferred** from its cuotas or its rate's kind. A `variable` one has a computed
   minimum, a projection and extra capital; a `fixed` one shows the agreed payment and one path to the term's last cuota, though `loan_payments` keeps
   whatever its lender states.

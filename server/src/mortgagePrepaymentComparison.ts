@@ -6,6 +6,7 @@ import { chileCalendarAddDays, chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
+import { annualRateOfMonthly } from "./loanRate.js";
 import { loanPaymentType } from "./loanTerms.js";
 import { loanMonthlyRate } from "./mortgageLoanRate.js";
 import { flowEventInUnit } from "./rates.js";
@@ -176,7 +177,7 @@ function loanOwnRateLevel(accountId: number): BenchmarkRow {
     withholding_pct: null,
     series_key: null,
     index_key: "uf",
-    rate_pct: ((1 + monthly) ** 12 - 1) * 100,
+    rate_pct: annualRateOfMonthly(monthly) * 100,
     portfolio_group_slug: null,
     sort_order: 0,
   };

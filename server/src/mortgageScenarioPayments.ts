@@ -6,6 +6,7 @@ import {
   isDeptoMortgagePaymentCuota,
 } from "./deptoDividendosLedger.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
+import { monthlyRateOfAnnual } from "./loanRate.js";
 import type { LoanTerms } from "./loanTerms.js";
 import { mortgageCuotaCycleOf, mortgageCuotaDueOn, mortgageCuotaWindow } from "./mortgageCuotaDay.js";
 import { loanToPaymentRate, roundToPaymentCoin } from "./deptoDividendosLedger.js";
@@ -115,7 +116,7 @@ export function minimumCuotasLeft(termCuotas: number, cuota: number, extraCuotas
   return termCuotas - cuota + extraCuotas;
 }
 
-/** The minimum of a cuota: the annuity over {@link minimumCuotasLeft} at the yearly rate ÷ 12, plus insurance (loan currency). */
+/** The minimum of a cuota: the annuity over {@link minimumCuotasLeft} at the yearly rate's month (`loanRate.ts`), plus insurance (loan currency). */
 export function computeMortgageScenarioPaymentUf(
   balanceUfBefore: number,
   plazoMesesTotal: number,
@@ -126,7 +127,7 @@ export function computeMortgageScenarioPaymentUf(
 ): number | null {
   if (!Number.isFinite(balanceUfBefore) || balanceUfBefore <= 0) return null;
   const left = minimumCuotasLeft(plazoMesesTotal, paymentNum, extraCuotas);
-  return left <= 0 ? null : roundUf5(annuityPayment(balanceUfBefore, annualRate / 12, left) + insuranceUf);
+  return left <= 0 ? null : roundUf5(annuityPayment(balanceUfBefore, monthlyRateOfAnnual(annualRate), left) + insuranceUf);
 }
 
 function scheduledPayment(

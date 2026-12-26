@@ -29,6 +29,7 @@ import {
 } from "./deptoGlance.js";
 import { listBenchmarks } from "./benchmarkLevels.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
+import { monthlyRateOfAnnual } from "./loanRate.js";
 import { loanTerms } from "./loanTerms.js";
 import { mortgageLedgerDto, mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
 import { buildMortgageCompleteness, setLoanFields } from "./mortgageCompleteness.js";
@@ -42,6 +43,9 @@ import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { storedPairRate } from "./rates.js";
 import { ufProjector } from "./ufProjection.js";
 import { mortgageUpcomingMonthsByLoan } from "./upcomingPayments.js";
+
+/** The month of the loan's 5 % a year. */
+const MONTH_AT_5 = 1.05 ** (1 / 12) - 1;
 
 describe("niceCeil", () => {
   it("rounds up to the next nice number", () => {
@@ -386,13 +390,13 @@ describe("the property and mortgage pages on one ledger", () => {
       const at = (await cachedAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
       if (at.kind !== "mortgage") throw new Error("not the mortgage page");
       const paidDown = 2760 - at.mortgage.projection!.lines[1]!.payoff.path[1]!.balance_loan;
-      return { monthly_rate: at.mortgage.monthly_rate, firstCuota: paidDown + (2760 * rate) / 12, formula: computeMortgageScenarioPaymentUf(2760, 360, 5, 0, rate, 3)! };
+      return { monthly_rate: at.mortgage.monthly_rate, firstCuota: paidDown + 2760 * monthlyRateOfAnnual(rate), formula: computeMortgageScenarioPaymentUf(2760, 360, 5, 0, rate, 3)! };
     };
     try {
       const at = await firstMinimum(0.08);
       expect(at.firstCuota).toBeCloseTo(at.formula, 4);
       expect(at.monthly_rate).toBe(g.mortgage.monthly_rate);
-      expect(at.monthly_rate).not.toBeCloseTo(0.08 / 12, 4);
+      expect(at.monthly_rate).not.toBeCloseTo(monthlyRateOfAnnual(0.08), 4);
     } finally {
       setLoanFields(loan, { annual_rate: 0.05 });
     }
@@ -476,7 +480,7 @@ describe("the property and mortgage pages on one ledger", () => {
       const minimum = projection!.lines.find((l) => l.kind === "minimum")!;
       expect(minimum.payment_loan).toBe(formula(360));
       // The line's first cuota is that payment: what it pays down, the interest on what is owed, and the insurance.
-      expect(2760 - minimum.payoff.path[1]!.balance_loan + (2760 * 0.05) / 12 + insurance).toBeCloseTo(formula(360), 4);
+      expect(2760 - minimum.payoff.path[1]!.balance_loan + 2760 * MONTH_AT_5 + insurance).toBeCloseTo(formula(360), 4);
       expect(projection!.terms.find((t) => t.term === 30)!.payment_loan).toBe(formula(360));
       expect(projection!.terms.find((t) => t.term === 10)!.payment_loan).toBe(formula(120));
       const item = mortgageUpcomingMonthsByLoan(today, "clp").find((l) => l.loanAccountId === loan)!.months[0]!.items[0]!;
@@ -503,7 +507,7 @@ describe("the property and mortgage pages on one ledger", () => {
       expect(own.payoff.path[1]!.date).toBe(p.next!.date);
       expect(own.payoff.end_date).toBe(`${addCalendarMonths(p.next!.date.slice(0, 7), 355)}-11`);
       expect(own.payoff.path.at(-1)!.balance_loan).toBe(0);
-      expect(own.payoff.interest_loan).toBeCloseTo(356 * ((2760 * (0.05 / 12)) / (1 - (1 + 0.05 / 12) ** -356)) - 2760, 5);
+      expect(own.payoff.interest_loan).toBeCloseTo(356 * ((2760 * MONTH_AT_5) / (1 - (1 + MONTH_AT_5) ** -356)) - 2760, 5);
       setLoanFields(loan, { annual_rate: null });
       const noRate = (await cachedAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
       if (noRate.kind !== "mortgage") throw new Error("not the mortgage page");
@@ -561,7 +565,7 @@ describe("the property and mortgage pages on one ledger", () => {
       // The balance over the term's cuotas left at the stated rate, and the last cuota's insurance.
       const ask = asked()!;
       const insurance = deptoLedgerForLoan(loan).at(-1)!.total_seguros_uf!;
-      const annuity = (2760 * (0.05 / 12)) / (1 - (1 + 0.05 / 12) ** -356);
+      const annuity = (2760 * MONTH_AT_5) / (1 - (1 + MONTH_AT_5) ** -356);
       expect(ask).toMatchObject({ stated: { value: 23.5, currency: "uf" }, stated_on: before, prepaid_on: prepagoDate, proposal: { cuotas: 356, balance: { value: 2760 } } });
       expect(ask.proposal!.payment.value).toBeCloseTo(annuity + insurance, 3);
       setLoanFields(loan, { annual_rate: null });

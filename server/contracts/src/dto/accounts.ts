@@ -1054,7 +1054,7 @@ export interface DeptoProjectionLineDto {
   payoff: DeptoPayoffPathDto;
 }
 
-/** Where a loan's balance goes from today, at its stated rate ÷ 12. */
+/** Where a loan's balance goes from today, at its stated rate, compounded monthly. */
 export interface DeptoProjectionDto {
   /** First how the loan is expected to be paid. Two lines that are the same path are one: with one there is nothing to compare. */
   lines: DeptoProjectionLineDto[];

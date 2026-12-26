@@ -4,9 +4,9 @@ import {
   computeMortgagePaymentAnalytics,
   formatSheetPercent,
   mortgageAnalyticsMetaFromLedger,
-  mortgageMonthlyRateCompound,
 } from "./mortgagePaymentAnalytics.js";
 import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
+import { monthlyRateOfAnnual } from "./loanRate.js";
 
 const meta = {
   hipoteca_tras_pie_uf: 3950,
@@ -95,10 +95,10 @@ function cuota15Row(): DeptoMortgageSheetRow {
   };
 }
 
-describe("mortgageMonthlyRateCompound", () => {
+describe("monthlyRateOfAnnual", () => {
   it("matches cuota 27 reference interest", () => {
     const bal = 1769.1747;
-    const calc = Math.round(bal * mortgageMonthlyRateCompound(0.06) * 1e4) / 1e4;
+    const calc = Math.round(bal * monthlyRateOfAnnual(0.06) * 1e4) / 1e4;
     expect(calc).toBeCloseTo(8.6115, 4);
   });
 });

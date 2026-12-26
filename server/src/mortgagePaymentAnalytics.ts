@@ -1,9 +1,6 @@
 import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import { loanToPaymentRate } from "./deptoDividendosLedger.js";
-
-export function mortgageMonthlyRateCompound(annualRate: number): number {
-  return Math.pow(1 + annualRate, 1 / 12) - 1;
-}
+import { monthlyRateOfAnnual } from "./loanRate.js";
 
 export function roundUf4(v: number): number {
   return Math.round(v * 1e4) / 1e4;
@@ -143,7 +140,7 @@ export function computeMortgagePaymentAnalytics(
       : balanceBefore;
   if (meta.annual_rate != null && balanceForReferenceInterest != null && balanceForReferenceInterest > 0) {
     interes_calculado_uf = roundUf4(
-      balanceForReferenceInterest * mortgageMonthlyRateCompound(meta.annual_rate)
+      balanceForReferenceInterest * monthlyRateOfAnnual(meta.annual_rate)
     );
   }
 

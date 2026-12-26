@@ -32,6 +32,7 @@ import { cachedAccountDetailBundle } from "./accountDetailBundle.js";
 import { getAccountColorRgb } from "./chartColorRgb.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listLiabilitiesTabAccountRows } from "./liabilityTabAccounts.js";
+import { annualRateOfMonthly } from "./loanRate.js";
 import type { TsUnit } from "./rates.js";
 import { convertValue } from "./valueConvert.js";
 import { getBenchmark } from "./benchmarkLevels.js";
@@ -134,7 +135,7 @@ function loanDto(accountId: number, name: string, glance: MortgageGlance, unit: 
               ? {}
               : { agreed: next.agreed && { loan: next.agreed.loan, value: inUnit(next.agreed.pay, glance.payment_currency, unit, asOf, `account ${accountId} next cuota`) } }),
           },
-    annual_rate: monthlyRate == null ? null : (1 + monthlyRate) ** 12 - 1,
+    annual_rate: monthlyRate == null ? null : annualRateOfMonthly(monthlyRate),
     payoff: payoff == null ? null : { date: payoff.end_date, cuotas: payoff.cuotas },
   };
 }
