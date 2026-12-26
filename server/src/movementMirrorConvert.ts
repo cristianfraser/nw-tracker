@@ -242,7 +242,7 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: A
         db.prepare(`UPDATE transfer_notice_movements SET movement_id = ? WHERE movement_id = ?`).run(transferId, leg);
       }
       const brokerLeg = [out, inn].find((leg) => leg.account_id === brokerMailSide(out.account_id, inn.account_id));
-      if (brokerLeg != null) carryBrokerMailTime(brokerLeg.id, transferId);
+      if (brokerLeg != null) carryBrokerMail(brokerLeg.id, transferId);
       deleteMovements([out.id, inn.id]);
       converted.push({
         transfer_movement_id: transferId,
@@ -262,9 +262,14 @@ export function convertMirrorPairs(pairs: MirrorPairRef[], opts: { automatic?: A
   return run(pairs);
 }
 
-/** A broker's mail stays known for the money it booked, on whichever row holds it now (`movement_event_times`). */
-function carryBrokerMailTime(from: number, to: number): void {
+/**
+ * A broker's mail stays known for the money it booked, on whichever row holds it now: its time
+ * (`movement_event_times`) and a deposit's claim, which waits for no bank line any more. Given back by an
+ * undo it needs no waiting days either: the next send of the mail judges a goal's own row again.
+ */
+function carryBrokerMail(from: number, to: number): void {
   db.prepare(`UPDATE movement_event_times SET movement_id = ? WHERE movement_id = ?`).run(to, from);
+  db.prepare(`UPDATE broker_deposit_mail_claims SET movement_id = ?, unlisted_mail_day = NULL, unlisted_window_end = NULL WHERE movement_id = ?`).run(to, from);
 }
 
 /**
@@ -422,7 +427,7 @@ export function undoMirrorConversion(transferMovementId: number): {
     carryLegRecords(transferMovementId, outId, fromId);
     carryLegRecords(transferMovementId, inId, toId);
     const brokerSide = brokerMailSide(fromId, toId);
-    if (brokerSide != null) carryBrokerMailTime(transferMovementId, brokerSide === fromId ? outId : inId);
+    if (brokerSide != null) carryBrokerMail(transferMovementId, brokerSide === fromId ? outId : inId);
     restoreMirrorLegListing(outId, keptListing(merge, "out"), db);
     restoreMirrorLegListing(inId, keptListing(merge, "in"), db);
     const flows = restoreMirrorLegFlows(

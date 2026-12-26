@@ -53,10 +53,11 @@ function mailTimeFollows(movementId: number): boolean {
  * and the time of the broker's mail that booked it follow it (`movementMirrorConvert.ts`).
  */
 export function recordsLost(movementId: number): string[] {
-  const follows = new Set(["movement_transfer_notices", "transfer_notice_movements", ...(mailTimeFollows(movementId) ? ["movement_event_times"] : [])]);
+  const mailFollows = mailTimeFollows(movementId);
+  const follows = new Set(["movement_transfer_notices", "transfer_notice_movements", ...(mailFollows ? ["movement_event_times"] : [])]);
   const records = movementRecordsNaming(movementId).filter((t) => !follows.has(t));
-  // The mail of a deposit booked on its goal alone: without it the mail would book the deposit again.
-  if (db.prepare(`SELECT 1 FROM broker_deposit_mail_claims WHERE movement_id = ?`).get(movementId) != null) records.push("broker_deposit_mail_claims");
+  // The claim of a broker's deposit mail goes with its time: without it the mail would book the deposit again.
+  if (!mailFollows && db.prepare(`SELECT 1 FROM broker_deposit_mail_claims WHERE movement_id = ?`).get(movementId) != null) records.push("broker_deposit_mail_claims");
   return records;
 }
 

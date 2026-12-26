@@ -6,6 +6,7 @@
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrokerNotification } from "nw-tracker-contracts";
+import { settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
 import { applyBrokerNotifications } from "./brokerNotificationsApply.js";
 import { checkingAccountId, importCheckingCartola } from "./checkingCartolaImport.js";
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
@@ -96,7 +97,9 @@ function after(docs: readonly { doc: Doc; n: number }[]) {
     const lines: Line[] = [];
     const poll = () => {
       if (lines.length > 0) sendLines(lines);
+      settleAutomaticMirrorPairs();
       for (const broker of ["fintual", "racional"] as const) if (mails[broker].length > 0) applyBrokerNotifications({ broker, notifications: mails[broker] });
+      settleAutomaticMirrorPairs();
     };
     for (const { doc, n } of docs) {
       if (doc.what === "deposit" || doc.what === "retiro") mails[doc.what === "deposit" && doc.shape === "racional" ? "racional" : "fintual"].push(mailOf(doc, n));

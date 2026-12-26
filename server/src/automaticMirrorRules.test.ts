@@ -467,16 +467,16 @@ describe("a line that names the other account", () => {
     expect(settle()).toEqual({ converted: [], withdrawn: 0 });
   }));
 
-  it("a row that a broker's deposit mail claimed waits: the claim goes with the row", world((w) => {
+  it("a deposit mail's claim on the goal's row goes with it into the transfer and back", world((w) => {
     cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK)]);
     const inn = row(w.fund, "1809-02-11", AMOUNT, 3.5);
     mail("1809-02-10", toFund());
-    const columns = db.prepare(`SELECT name, type FROM pragma_table_info('broker_deposit_mail_claims') WHERE "notnull" = 1 OR name = 'movement_id'`).all() as { name: string; type: string }[];
-    db.prepare(`INSERT INTO broker_deposit_mail_claims (${columns.map((c) => c.name).join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`).run(
-      ...columns.map((c) => (c.name === "movement_id" ? inn : c.name.endsWith("_id") && c.type === "INTEGER" ? w.fund : c.type === "INTEGER" ? 1 : c.name === "broker" ? "fintual" : "1809-02-11"))
-    );
-    settle();
-    expect(transfers(w)).toEqual([]);
+    db.prepare(`INSERT INTO broker_deposit_mail_claims (message_id, broker, movement_id, unlisted_mail_day, unlisted_window_end) VALUES ('<vitest-claim@test>', 'fintual', ?, '1809-02-10', '1809-02-11')`).run(inn);
+    const claim = () => db.prepare(`SELECT movement_id, unlisted_mail_day AS waits_from FROM broker_deposit_mail_claims WHERE message_id = '<vitest-claim@test>'`).get();
+    const [made] = settle().converted;
+    expect(claim()).toEqual({ movement_id: made!.transfer_movement_id, waits_from: null });
+    const legs = undoAutomaticMirrorPair(made!.transfer_movement_id);
+    expect(claim()).toEqual({ movement_id: legs.in_movement_id, waits_from: null });
   }));
 });
 
