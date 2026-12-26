@@ -4580,7 +4580,6 @@
     },
     "provisionalYear": "Las cifras de cierre de {{year}} aún no están todas publicadas: la UTA, el dólar y el IPC de diciembre son los últimos publicados, así que el borrador es una estimación.",
     "salaryIncomplete": "Liquidaciones sin cotizaciones o totales leídos ({{months}}): el sueldo de esos meses queda sobrestimado o falta.",
-    "backToDefaultYear": "Volver al último año",
     "taxYearLabel": "Año tributario",
     "taxYearOption": "AT{{year}} (ingresos {{income}})",
     "estimatedTitle": "Estimado desde la app hasta que el tercero lo informe",

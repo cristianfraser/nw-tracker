@@ -524,21 +524,18 @@ function UsFicaSection({ data }: { data: UsTaxReturnResponse }) {
 /**
  * The US return of a tax year: the result as figures, the 1040's lines drafted against the filed
  * return, and its schedules, forms, W-2s, FICA and settlement as folded sections. `controls` is the
- * page's year and return switch, drawn at the top of the first tile; `failed` leaves only them.
+ * page's year and return switch, drawn at the top of the first tile.
  */
 export function UsTaxReturnSections({
   data,
   loading,
-  failed,
   controls,
 }: {
   data: UsTaxReturnResponse | undefined;
   loading: boolean;
-  failed?: boolean;
   controls: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
-  if (failed) return <PageGridTile id="tax-result">{controls}</PageGridTile>;
   const lineLabel = (line: string) => (i18n.exists(`taxReturn.us.lines.${line}`) ? t(`taxReturn.us.lines.${line}`) : t("taxReturn.us.lineFallback", { line }));
   const rows: TaxCodeRow[] = (data?.rows ?? []).map((r) => ({
     key: r.line,

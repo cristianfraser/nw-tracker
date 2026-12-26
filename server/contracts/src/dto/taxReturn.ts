@@ -326,6 +326,16 @@ export type TaxReturnNonresidentPart = {
   art107: { sales: number; result_clp: number; tax_clp: number }; // convention-ok: an F22 figure is stated in pesos by law
 };
 
+/**
+ * GET /api/tax-return/years — what the page's year picker and Chile / US switch offer. Its own
+ * request, drafting nothing, so it answers while a year's return fails.
+ */
+export type TaxReturnYearsResponse = {
+  default_tax_year: number;
+  /** Newest first. `us_tax_year` is the income year's US tax year when it has a 1040; null otherwise. */
+  years: { tax_year: number; us_tax_year: number | null }[];
+};
+
 export type TaxReturnResponse = {
   tax_year: number;
   income_year: number;

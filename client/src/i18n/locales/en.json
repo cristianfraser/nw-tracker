@@ -4580,7 +4580,6 @@
     },
     "provisionalYear": "{{year}}'s closing figures are not all published: December's UTA, dollar and IPC are the latest ones, so the draft is an estimate.",
     "salaryIncomplete": "Payslips with contributions or totals not read ({{months}}): the salary of those months is overstated or missing.",
-    "backToDefaultYear": "Back to the latest year",
     "taxYearLabel": "Tax year",
     "taxYearOption": "AT{{year}} (income {{income}})",
     "estimatedTitle": "Estimated from the ledger until the third party reports it",

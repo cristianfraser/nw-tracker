@@ -1,32 +1,32 @@
 /** Local Formulario 22 and Form 1040 (/tax-return page). */
 import express from "express";
-import { availableF22TaxYears, buildF22Payload, filedTaxYears } from "../f22/payload.js";
+import { availableF22TaxYears, buildF22Payload } from "../f22/payload.js";
+import { buildTaxReturnYears, defaultF22TaxYear, usTaxYearOfIncomeYear } from "../taxReturnYears.js";
 import { availableUsTaxYears } from "../us1040/draft.js";
 import { filedF1040TaxYears } from "../us1040/filed.js";
 import { buildF1040Payload } from "../us1040/payload.js";
 import { buildUsEstateExposure, UsEstateIsinMissingError, UsEstateSecFactsMissingError } from "../usEstateExposure.js";
 import { chileWallClockNow } from "../chileDate.js";
-import { F1040_DEADLINE_MM_DD, F22_DEADLINE_MM_DD, openIncomeYear } from "../taxDefaultYear.js";
+import { F1040_DEADLINE_MM_DD, openIncomeYear } from "../taxDefaultYear.js";
 import { formatDj1929Csv } from "nw-tracker-contracts/formats/dj1929Csv";
 import { buildF22Draft } from "../f22/draft.js";
 import { buildDj1929, dj1929CsvRows } from "../dj1929/build.js";
 
 export function registerTaxReturnRoutes(app: express.Express): void {
+  app.get("/api/tax-return/years", (_req, res) => {
+    res.json(buildTaxReturnYears());
+  });
+
   app.get("/api/tax-return", (req, res) => {
     const years = availableF22TaxYears();
     const raw = req.query.tax_year;
-    // Default: the return being prepared (the año tributario declares the previous calendar year).
-    const filed = filedTaxYears();
-    const open = openIncomeYear(chileWallClockNow().ymd, F22_DEADLINE_MM_DD, (income) => filed.includes(income + 1)) + 1;
-    const taxYear = raw == null || raw === "" ? open : Number(raw);
+    const taxYear = raw == null || raw === "" ? defaultF22TaxYear() : Number(raw);
     if (!years.includes(taxYear)) {
       res.status(400).json({ error: `tax_year must be one of ${years.join(", ")}` });
       return;
     }
     const payload = buildF22Payload(taxYear);
-    // The año tributario declares the previous calendar year: the US tab is that year's 1040.
-    const usTaxYear = availableUsTaxYears().includes(payload.income_year) ? payload.income_year : null;
-    res.json({ ...payload, us_tax_year: usTaxYear });
+    res.json({ ...payload, us_tax_year: usTaxYearOfIncomeYear(payload.income_year) });
   });
 
   app.get("/api/tax-return/us", (req, res) => {

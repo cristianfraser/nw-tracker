@@ -32,6 +32,9 @@ paths:
 
 ## Tax return (/tax-return)
 
+**The page's year picker and Chile / US switch** come from `/api/tax-return/years` (`taxReturnYears.ts`), which
+drafts nothing: a year whose return fails shows its error and no figures, and the other years stay reachable.
+
 **The year-end dólar observado** (`observadoRule.ts`)
 
 - **A year closes at the first observado of the next January,** which is what the SII prints as «31.12». Only

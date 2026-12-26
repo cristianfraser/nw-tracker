@@ -225,6 +225,7 @@ async function main() {
   ]) await get(p);
 
   // ---- tax returns ---------------------------------------------------------------------------
+  await get("/api/tax-return/years");
   const f22 = await get("/api/tax-return");
   for (const y of f22?.available_tax_years ?? []) await get(`/api/tax-return?tax_year=${y}`);
   const f1040 = await get("/api/tax-return/us");
