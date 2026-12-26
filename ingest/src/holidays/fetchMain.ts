@@ -10,8 +10,7 @@
  *
  * The Python script (`python/holiday_calendars.py`, run by the uv environment's interpreter, `ingestPython()`) lists every holiday of 2015 through four
  * years ahead; each library name becomes its key here and an unknown name fails the step. Once a
- * month the same read carries feriados.cl's national days for this year (while the site still has its
- * page) and the next two, which the
+ * month the same read carries feriados.cl's national days for this year and the next two, which the
  * server compares with Chile's stored days (a notification, never a change). The last read and the
  * last check are in `cfraser/.holiday-calendars-state.json`.
  */

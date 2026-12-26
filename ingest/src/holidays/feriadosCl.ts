@@ -25,8 +25,9 @@ function pageYear(html: string): number | null {
 /**
  * The reference pages of `currentYear` and the next two. The front page is the year its title names,
  * which in late December is already next year: the site then has no page for the current year at all
- * (`<year>.php` answers 404), so that year is not read — and, being left out, raises nothing. Any
- * other year that cannot be read is an entry with its error.
+ * (`<year>.php` answers 404), and that year's entry says so. A year that cannot be read is always an
+ * entry with its error, never left out: the server takes a year it is not sent as past and closes its
+ * open notice.
  */
 export async function readFeriadosClYears(
   base: string,
@@ -44,8 +45,9 @@ export async function readFeriadosClYears(
   // Only a front page that names next year says the current one is gone.
   const frontYear = "year" in front && front.year === currentYear + 1 ? front.year : currentYear;
   const years: { year: number; dates: string[] | null; error: string | null }[] = [];
-  for (let year = frontYear; year <= currentYear + 2; year += 1) {
+  for (let year = currentYear; year <= currentYear + 2; year += 1) {
     try {
+      if (year < frontYear) throw new Error(`the site already shows ${frontYear} and has no page for ${year} any more, so ${year} is not checked`);
       let html: string;
       if (year !== frontYear) html = await fetchPage(feriadosClPageUrl(base, year, frontYear));
       else if ("html" in front) html = front.html;

@@ -49,9 +49,10 @@ describe("the years of the monthly check", () => {
     expect(years.map((y) => [y.year, y.error])).toEqual([[2026, null], [2027, null], [2028, null]]);
   });
 
-  it("leaves this year out once the front page shows the next one", async () => {
+  it("says this year has no page once the front page shows the next one, and still reads the next two", async () => {
     const years = await readFeriadosClYears("https://x.cl", 2026, site(2027));
-    expect(years.map((y) => [y.year, y.error])).toEqual([[2027, null], [2028, null]]);
+    expect(years.map((y) => [y.year, y.error])).toEqual([[2026, expect.stringMatching(/already shows 2027/)], [2027, null], [2028, null]]);
+    expect(years[0]?.dates).toBeNull();
   });
 
   it("states the error of a front page that could not be read, or is of another year", async () => {
