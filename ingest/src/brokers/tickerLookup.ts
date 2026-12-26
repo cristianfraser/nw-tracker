@@ -7,6 +7,7 @@
 import { brokerFundNameLookupSchema, FUND_NAME_LISTINGS_MAX, type BrokerFundNameLookup, type BrokerNotificationPlanRow, type BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
 import { listingsOfName } from "nw-tracker-contracts/formats/securityName";
 import { z } from "zod";
+import { documentReplayOn } from "../documentReplay/replayMode.js";
 
 type Answer = Extract<BrokerFundNameLookup["result"], { status: "answered" }>;
 type Listing = Answer["listings"][number];
@@ -94,6 +95,7 @@ export function tradedOnDays(symbol: string, body: unknown, days: readonly strin
 type ReadJson = (url: string) => Promise<unknown>;
 
 const readYahoo: ReadJson = async (url) => {
+  if (documentReplayOn()) throw new Error("not asked in a document replay");
   const res = await fetch(url, {
     headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" },
     signal: AbortSignal.timeout(15_000),

@@ -103,7 +103,9 @@ async function launch(): Promise<number> {
   // Short, and resolved: tsx's sockets live under it and a socket's path has ~100 characters.
   const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nw-replay-")));
   try {
-    for (const dir of ["home", "tmp", "sync"]) ensureDir(path.join(work, dir));
+    for (const dir of ["home", "tmp", "sync", "bin"]) ensureDir(path.join(work, dir));
+    // An empty Keychain: `security`'s status for an item that does not exist. The wall refuses the real one.
+    fs.writeFileSync(path.join(work, "bin", "security"), "#!/bin/sh\nexit 44\n", { mode: 0o755 });
     for (const suffix of ["", "-wal"]) if (fs.existsSync(reference + suffix)) fs.copyFileSync(reference + suffix, path.join(work, `reference.db${suffix}`));
     const port = await freePort();
     const roots = checkouts();
@@ -119,7 +121,7 @@ async function launch(): Promise<number> {
     );
     // Built from nothing: no setting or secret of the shell reaches a step.
     const env: NodeJS.ProcessEnv = {
-      PATH: process.env.PATH,
+      PATH: `${path.join(work, "bin")}:${process.env.PATH ?? ""}`,
       LANG: process.env.LANG ?? "en_US.UTF-8",
       ...(process.env.INIT_CWD ? { INIT_CWD: process.env.INIT_CWD } : {}),
       ...(process.env.NW_TRACKER_PARALLEL_LANES ? { NW_TRACKER_PARALLEL_LANES: process.env.NW_TRACKER_PARALLEL_LANES } : {}),
@@ -234,7 +236,7 @@ async function replay(work: string): Promise<number> {
         const after = digests();
         const changed = changedTables(before, after);
         const failed = (completion.steps ?? []).filter((s) => !s.ok);
-        console.log(`arrival ${i + 1}, poll ${k + 1}: ${Math.round((Date.now() - started) / 1000)} s, ${failed.length} failed step(s), ${changed.length} table(s) changed`);
+        console.log(`arrival ${i + 1}, poll ${k + 1}: ${Math.round((Date.now() - started) / 1000)} s, ${failed.length} failed step(s), ${changed.length} table(s) changed${k > 0 && changed.length > 0 ? ` (${changed.join(", ")})` : ""}`);
         // Only the last poll's failures stand: an import that waited for another is no finding.
         last = new Map(failed.map((s) => [s.label, { polls: (last.get(s.label)?.polls ?? 0) + 1, class: s.failure_class?.class ?? "unclassified" }]));
         settled = changed.length === 0;
@@ -252,7 +254,7 @@ async function replay(work: string): Promise<number> {
     const payloads = path.join(work, "payloads");
     const dump = spawnSync(process.execPath, [path.join(repoRoot, "scripts", "dump-api-payloads.mjs"), `--base=${process.env.SERVER_URL}`, `--out=${payloads}`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     if (dump.status !== 0) failure.push(`the app's routes could not be read: ${dump.stderr.slice(-500)}`);
-    const routes = dump.status === 0 ? routeStatuses(path.join(payloads, "index.json")) : { asked: 0, not_200: {} };
+    const routes = dump.status === 0 ? routeStatuses(payloads) : { asked: 0, not_200: {} };
 
     let twice: ReplaySummary = {};
     if (flag("twice")) {
@@ -294,15 +296,17 @@ async function replay(work: string): Promise<number> {
   return failure.length > 0 ? 1 : 0;
 }
 
-/** The app's pages that did not answer 200, by route: ids and dates in a path are masked. */
-function routeStatuses(indexFile: string): ReplaySummary {
+/** The app's routes that did not answer 200, by route or by the code of what they refuse: ids and dates in a path are masked. */
+function routeStatuses(dir: string): ReplaySummary {
   // json-ok: written by scripts/dump-api-payloads.mjs, this repo's own
-  const index = JSON.parse(fs.readFileSync(indexFile, "utf8")) as { path: string; status: number }[];
+  const index = JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf8")) as { path: string; file: string; status: number }[];
   const not200: Record<string, number> = {};
   for (const r of index) {
     if (r.status === 200) continue;
-    const route = r.path.split("?")[0]!.replace(/\/[^/]*\d[^/]*/g, "/:id");
-    not200[`${r.status} ${route}`] = (not200[`${r.status} ${route}`] ?? 0) + 1;
+    // json-ok: written by the same script
+    const { body } = JSON.parse(fs.readFileSync(path.join(dir, r.file), "utf8")) as { body?: { code?: string } | null };
+    const what = body?.code ?? r.path.split("?")[0]!.replace(/\/[^/]*\d[^/]*/g, "/:id");
+    not200[`${r.status} ${what}`] = (not200[`${r.status} ${what}`] ?? 0) + 1;
   }
   return { asked: index.length, not_200: not200 };
 }

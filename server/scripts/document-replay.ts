@@ -20,9 +20,10 @@ const arg = (name: string): string => {
 
 /**
  * What the server's own syncs fetch from public sources before a first import. With no network it
- * must come from somewhere: imports price units, convert and wait by these rows.
+ * must come from somewhere: imports price units, convert and wait by these rows. `market_symbols`
+ * is what the provider states of a symbol, asked at its first trade.
  */
-const REFERENCE_TABLES = [...DEMO_MARKET_TABLES, "fx_daily_bid_ask", "equity_splits", "rate_row_sources", "live_market_quotes"] as const;
+const REFERENCE_TABLES = [...DEMO_MARKET_TABLES, "fx_daily_bid_ask", "equity_splits", "rate_row_sources", "live_market_quotes", "market_symbols"] as const;
 
 async function init(): Promise<void> {
   const { db } = await import("../src/db.js");

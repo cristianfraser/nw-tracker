@@ -27,13 +27,9 @@ export function summaryDiff(a: ReplaySummary, b: ReplaySummary): string[] {
     });
 }
 
-export function summaryText(s: ReplaySummary): string {
-  const lines: string[] = [];
-  for (const [section, value] of Object.entries(s)) {
-    lines.push(`${section}:`);
-    if (Array.isArray(value)) lines.push(...(value.length === 0 ? ["  (none)"] : value.map((v) => `  ${String(v)}`)));
-    else if (value !== null && typeof value === "object") for (const [k, v] of Object.entries(value)) lines.push(`  ${k}: ${Array.isArray(v) ? v.join("; ") || "(none)" : String(v)}`);
-    else lines.push(`  ${String(value)}`);
-  }
-  return `${lines.join("\n")}\n`;
+export function summaryText(value: unknown, indent = ""): string {
+  if (Array.isArray(value)) return value.map((v) => `${indent}- ${String(v)}\n`).join("");
+  return Object.entries(value as ReplaySummary)
+    .map(([k, v]) => (v !== null && typeof v === "object" ? `${indent}${k}:\n${summaryText(v, `${indent}  `)}` : `${indent}${k}: ${String(v)}\n`))
+    .join("");
 }

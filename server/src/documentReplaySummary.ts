@@ -16,7 +16,7 @@ import { countAllTables } from "./demoData/demoMarketArtifact.js";
 const NOT_FROM_DOCUMENTS: ReadonlySet<string> = new Set([
   "app_messages", "ingest_documents", "ingest_runs", "jobs", "schema_migrations", "mark_input_changes", "scheduled_job_last_runs", "source_switches",
   "usage_endpoint_hourly", "usage_visits", "dashboard_clocks", "identity_check_streaks", "latest_movement_order_snapshots", "latest_movement_order_snapshot_rows",
-  "live_market_quotes", "market_yahoo_zones", "fx_daily_yahoo_rejected", "rate_row_sources", "watchlist_composite_positions", "watchlist_composite_position_holdings",
+  "live_market_quotes", "market_symbols", "market_yahoo_zones", "fx_daily_yahoo_rejected", "rate_row_sources", "watchlist_composite_positions", "watchlist_composite_position_holdings",
   "equity_daily", "equity_dividends", "equity_splits", "fx_daily", "fx_daily_bcentral", "fx_daily_bid_ask", "eur_daily", "fx_rates", "uf_daily", "utm_daily",
   "ipc_daily", "ipc_division_monthly", "ipc_official_monthly", "pension_fund_unit_official", "fund_unit_daily", "holidays", "holiday_calendars", "market_sessions",
 ]);

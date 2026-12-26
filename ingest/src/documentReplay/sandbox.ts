@@ -31,6 +31,8 @@ export function sandboxProfile(r: SandboxRules): string {
     '(deny network-outbound (literal "/private/var/run/mDNSResponder"))',
     // The browsers only: git itself runs from Xcode's folder there.
     '(deny process-exec (literal "/usr/bin/security") (literal "/usr/bin/osascript") (regex #"^/Applications/(Google Chrome|Chromium|Firefox|Safari)"))',
+    // Setuid, so refused inside: a step's leftover processes are found with it.
+    '(allow process-exec* (with no-sandbox) (literal "/bin/ps"))',
     ...r.readOnly.map((p) => `(deny file-write* (subpath ${quoted(real(p))}))`),
     ...r.unreadable.map((p) => `(deny file-read* file-write* (subpath ${quoted(real(p))}))`),
     `(allow file-read* file-write* (subpath ${work}))`,

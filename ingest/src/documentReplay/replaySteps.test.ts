@@ -13,17 +13,16 @@ afterEach(() => fs.rmSync(cfraser, { recursive: true, force: true }));
 
 function recorder() {
   const ran: IngestCommand[] = [];
-  const skipped: string[] = [];
   const real: StepRunner = {
     steps: [],
     note: () => undefined,
-    skip: (label) => skipped.push(label),
+    skip: () => undefined,
     step: async (label, command) => {
       ran.push(command);
       return { ok: true, code: 0, timedOut: false, result: {}, record: { label, ok: true, seconds: 0 } };
     },
   };
-  return { ran, skipped, real };
+  return { ran, real };
 }
 
 it("answers a fetch with what was staged for it, once, and starts nothing", async () => {
@@ -46,11 +45,10 @@ it("runs the product's own command for a parser, an importer and a server task",
 });
 
 it("imports the AFC's kept certificate with its cartolas, and leaves the step out without one", async () => {
-  const { ran, skipped, real } = recorder();
+  const { ran, real } = recorder();
   const x = replayStepRunner(real, new Map(), cfraser);
   const command = atomCommand(ATOMS.afc, "apply", "--expect=2025-01");
   expect((await x.step("AFC", command)).skipped).toBe(true);
-  expect(skipped).toEqual(["AFC"]);
   const cartola = path.join(cfraser, "afc-certs", "cartolas", "2025-01-01 1.pdf");
   fs.mkdirSync(path.dirname(cartola), { recursive: true });
   fs.writeFileSync(cartola, "x");
@@ -59,9 +57,10 @@ it("imports the AFC's kept certificate with its cartolas, and leaves the step ou
   expect([ran[0]!.script, ...ran[0]!.args]).toEqual(["import:afc-cert", `--cert=${path.join(cfraser, "afc-certs", AFC_CERTIFICATE)}`, `--cartola=${cartola}`, "--apply"]);
 });
 
-it("never starts a step only a site can answer", async () => {
+it("never starts a step only a site can answer, and counts it as its unit's", async () => {
   const { ran, real } = recorder();
   const x = replayStepRunner(real, new Map(), cfraser);
   expect((await x.step("positions", atomCommand(ATOMS.fintualPositions, "apply"))).skipped).toBe(true);
   expect(ran).toEqual([]);
+  expect(real.steps.map((s) => [s.label, s.ok])).toEqual([["positions", true]]);
 });

@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ATOMS } from "../runner/atoms.js";
-import { runStepRecord, type IngestCommand, type StepOutcome, type StepRunner } from "../runner/steps.js";
+import { runStepRecord, skipLine, type IngestCommand, type StepOutcome, type StepRunner } from "../runner/steps.js";
 import { AFC_CERTIFICATE } from "./capture.js";
 
 type AtomKey = keyof typeof ATOMS;
@@ -114,8 +114,11 @@ function replayStepOf(script: string): { key: AtomKey | null; step: ReplayStep }
  */
 export function replayStepRunner(real: StepRunner, staged: Map<AtomKey, number>, cfraser: string): StepRunner {
   const left = (label: string, why: string): StepOutcome => {
-    real.skip(label, `document replay: ${why}`);
-    return { ok: true, code: 0, timedOut: false, result: {}, record: { label, ok: true, seconds: 0 }, skipped: true };
+    // A step for the run's report all the same: its unit counts one for every command it asked for.
+    const record = runStepRecord(label, true, 0, {});
+    real.note(skipLine(label, `document replay: ${why}`));
+    real.steps.push(record);
+    return { ok: true, code: 0, timedOut: false, result: {}, record, skipped: true };
   };
   return {
     steps: real.steps,
