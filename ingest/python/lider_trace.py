@@ -17,12 +17,13 @@ browser and no real data.
 
 from __future__ import annotations
 
-import base64
 import gzip
 import json
 import re
 import shutil
+import sys
 import time
+import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -36,7 +37,6 @@ FAILED_MARK = "FAILED"
 SCREENSHOT_TIMEOUT_MS = 15_000
 # Covered in every screenshot: a page that failed on the filled form still shows it.
 PASSWORD_FIELD = 'input[type="password"], input[formcontrolname="pass"]'
-LONG_SEGMENT = 64
 CONSOLE_TEXT_MAX = 2000
 CONSOLE_TYPES = ("error", "warning")
 MAX_KEPT_LINES = 20_000
@@ -85,15 +85,34 @@ def sanitize_html(html: str) -> str:
 REDACTED_SEGMENT = "«id»"
 MAX_SEGMENT = 64
 MAX_WORD = 32
+MAX_PIECE = 24
 MAX_DIGITS = 4
+# Three printed digits in base64, and the short pieces of a camelCase word (redactUrl.ts says why).
+BASE64_DIGITS = re.compile(r"[MNO][DTjz][AEIMQUYcgk][w-z0-5]")
+SHORT_PIECES = frozenset(("a", "by", "cc", "de", "el", "en", "fn", "id", "in", "is", "la", "of", "on", "to", "un", "y"))
 
 
-def _hides_digits(word: str) -> bool:
-    """A word that is base64 of a printed number, which can consist of letters alone."""
-    if len(word) < 12:
+def _is_word(word: str) -> bool:
+    """Whether a word reads as one: each piece between capitals has a vowel and no long run of consonants."""
+    if re.fullmatch(r"[0-9]{1,4}", word):
+        return True
+    if len(word) > MAX_WORD or not re.fullmatch(r"[A-Za-z]+[0-9]{0,2}", word) or BASE64_DIGITS.search(word):
         return False
-    decoded = base64.b64decode(word[:len(word) - len(word) % 4]).decode("latin-1")
-    return re.fullmatch(r"[\x20-\x7e]+", decoded) is not None and re.search(r"\d{4}", decoded) is not None
+    letters = word.rstrip("0123456789")
+    if len(letters) <= 4 and re.fullmatch(r"[A-Z]?[a-z]+", letters):
+        return True
+    if re.fullmatch(r"[A-Z]{1,12}", letters):
+        return True
+
+    def reads(piece: str) -> bool:
+        if piece.lower() in SHORT_PIECES:
+            return True
+        if re.fullmatch(r"[A-Z]+", piece):
+            return 1 < len(piece) <= 4
+        return (3 <= len(piece) <= MAX_PIECE and re.search(r"[aeiou]", piece, re.I) is not None
+                and re.search(r"[b-df-hj-np-tv-z]{5}", piece, re.I) is None)
+
+    return all(reads(p) for p in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+", letters))
 
 
 def _is_name(segment: str) -> bool:
@@ -102,9 +121,7 @@ def _is_name(segment: str) -> bool:
     if len(segment) > MAX_SEGMENT or len(re.findall(r"[0-9]", segment)) > MAX_DIGITS:
         return False
     words = [w for w in re.split(r"[_.-]+", segment) if w]
-    return bool(words) and all(
-        len(w) <= MAX_WORD and re.fullmatch(r"[A-Za-z]+[0-9]{0,2}|[0-9]{1,4}", w) is not None and not _hides_digits(w)
-        for w in words)
+    return bool(words) and all(_is_word(w) for w in words)
 
 
 def mask_path(path: str) -> str:
@@ -113,20 +130,45 @@ def mask_path(path: str) -> str:
 
 
 def url_without_query(url: str) -> str:
-    """`url` with its query string and fragment dropped and its path redacted."""
-    parts = urlsplit(url)
-    path = mask_path(parts.path)
-    return f"{parts.scheme}://{parts.netloc}{path}" if parts.scheme else path
+    """`url` with its query string, fragment and credentials dropped and its path redacted. Anything that
+    is no http(s) address keeps its scheme alone. Never raises: a log line goes through it."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return f"{url.split(':', 1)[0]}:{REDACTED_SEGMENT}"
+    if not parts.scheme:
+        return mask_path(parts.path)
+    if parts.scheme not in ("http", "https"):
+        return f"{parts.scheme}:{REDACTED_SEGMENT}"
+    return f"{parts.scheme}://{parts.netloc.rpartition('@')[2]}{mask_path(parts.path)}"
+
+
+# As `URL_IN_TEXT` in redactUrl.ts, which says what ends an address.
+URL_IN_TEXT = re.compile(
+    r"""(?:(?:https?|wss?)://|https?%3A%2F%2F|\bdata:[\w.+-]+/[\w.+-]+[;,])(?:«id»|[^\s"<>\\«»])*""", re.I)
 
 
 def redact_urls_in(text: str) -> str:
-    """Every http(s) address inside a text, as a log may print it (a route fragment is kept)."""
+    """Every address inside a text, as a log may print it (a route fragment is kept)."""
     def one(match: re.Match[str]) -> str:
-        url, tail = re.fullmatch(r"(.*?)([.,;:]*)", match.group(0), re.S).groups()
-        route = urlsplit(url).fragment.split("?")[0]
-        return url_without_query(url) + (f"#{mask_path(route)}" if route.startswith("/") else "") + tail
+        whole = match.group(0)
+        url = re.sub(r"[.,;:!?'`)\]}*|]+$", "", whole)
+        tail = whole[len(url):]
+        encoded = re.match(r"https?(?=%3A)", url, re.I)
+        if encoded:
+            return encoded.group(0) + REDACTED_SEGMENT + tail
+        redacted = url_without_query(url)
+        route = url.partition("#")[2].split("?")[0]
+        if route.startswith("/") and redacted.startswith("http") and not redacted.endswith(f":{REDACTED_SEGMENT}"):
+            redacted += f"#{mask_path(route)}"
+        return redacted + tail
 
-    return re.sub(r"""https?://[^\s"'<>«»`)\]\\]+""", one, text)
+    return URL_IN_TEXT.sub(one, text)
+
+
+def print_redacted_traceback(kind: type[BaseException], err: BaseException, tb: Any) -> None:
+    """`sys.excepthook` of the fetcher: a browser error quotes the address it was on."""
+    print(redact_urls_in(mask_tokens("".join(traceback.format_exception(kind, err, tb)))), end="", file=sys.stderr, flush=True)
 
 
 # ── lines ─────────────────────────────────────────────────────────────────────────────────────────
@@ -393,7 +435,7 @@ class LiderTrace:
                 (self.dir / FAILED_MARK).write_text("")
             files = len(list(self.dir.iterdir()))
             (self.dir / "summary.json").write_text(
-                json.dumps({**summary, "files": files}, ensure_ascii=False, indent=2))
+                redact_urls_in(json.dumps({**summary, "files": files}, ensure_ascii=False, indent=2)))
 
         self._guard("summary", mark_and_summary)
 

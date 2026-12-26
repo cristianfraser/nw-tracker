@@ -65,7 +65,7 @@ from lider_hand_check import (
     wait_for_person, watch_session, write_latch,
 )
 from lider_login_failure import classify_login_failure, login_answer_verdict
-from lider_trace import PASSWORD_FIELD, LiderTrace, balances_requests, bank_endpoints_seen, mask_tokens, page_reads, redact_urls_in, sanitize_html
+from lider_trace import PASSWORD_FIELD, LiderTrace, balances_requests, bank_endpoints_seen, mask_path, mask_tokens, page_reads, print_redacted_traceback, redact_urls_in, sanitize_html
 
 REPO = Path(__file__).resolve().parents[2]
 CFRASER = REPO / "cfraser"
@@ -205,7 +205,8 @@ EP_LOGIN = "loginCaptcha"
 
 
 def endpoint_name(url: str) -> str:
-    return url.split("?")[0].rstrip("/").rsplit("/", 1)[-1]
+    """The last name of an address, redacted: it goes into log lines, file names and the staged file."""
+    return mask_path(url.split("?")[0].split("#")[0].rstrip("/").rsplit("/", 1)[-1])
 
 
 def without_credentials(text: str, secrets: tuple[str, ...]) -> str:
@@ -340,7 +341,7 @@ def main() -> None:
                 seen_order.append(ep)
                 TRACE.write_call(ep, url, response.status, body)
             return
-        name = f"{len(saved) + 1:03d}-" + re.sub(r"[^A-Za-z0-9_-]+", "_", url.split("?")[0].rsplit("/", 1)[-1])[:60]
+        name = f"{len(saved) + 1:03d}-" + re.sub(r"[^A-Za-z0-9_-]+", "_", endpoint_name(url))[:60]
         (out_dir / f"{name}.json").write_text(
             mask_tokens(json.dumps({"url": url, "status": response.status, "method": response.request.method,
                                     "body": body}, ensure_ascii=False, indent=2))
@@ -618,7 +619,7 @@ def main() -> None:
             else:
                 staged["international_error"] = "no movfacturar* answer after clicking «Internacionales»"
         except Exception as e:
-            staged["international_error"] = f"{type(e).__name__}: {e}"
+            staged["international_error"] = redact_urls_in(f"{type(e).__name__}: {e}")
         stage_end(page, "international", "international_error" not in staged)
         if "international_error" in staged:
             shot(page, "international-missing", always=True)
@@ -732,10 +733,11 @@ def summary(result: dict[str, Any], ok: bool, reason: str | None = None) -> None
     keep["ok"] = ok
     if reason:
         keep["reason"] = reason
-    print(f"[lider] summary {json.dumps(keep, ensure_ascii=False)}", flush=True)
+    print(f"[lider] summary {redact_urls_in(json.dumps(keep, ensure_ascii=False))}", flush=True)
     # The trace's mark: a failed run, or a run whose balances were missing.
     TRACE.finish(keep, failed=not ok or keep.get("balances") is False or "balances_requests" in keep)
 
 
 if __name__ == "__main__":
+    sys.excepthook = print_redacted_traceback
     main()

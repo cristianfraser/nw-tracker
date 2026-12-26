@@ -2,7 +2,9 @@
 """Tests for the Lider trace writer (lider_trace.py). Synthetic values only; no browser."""
 from __future__ import annotations
 
+import contextlib
 import gzip
+import io
 import json
 import os
 import re
@@ -95,8 +97,20 @@ class PathAndLineTest(unittest.TestCase):
         cases_path = Path(__file__).resolve().parents[2] / "server" / "contracts" / "data" / "urlRedactionCases.json"
         cases = json.loads(cases_path.read_text(encoding="utf-8"))
         self.assertTrue(cases)
-        for c in cases:
+        for c in cases["paths"]:
             self.assertEqual(lt.mask_path(c["path"]), c["redacted"], c["what"])
+        for c in cases["texts"]:
+            self.assertEqual(lt.redact_urls_in(c["text"]), c["redacted"], c["what"])
+
+    def test_a_traceback_holds_no_address(self) -> None:
+        out = io.StringIO()
+        try:
+            raise RuntimeError("Page.goto: Timeout at https://h.test/a/11111111-1?rut=11111111-1")
+        except RuntimeError as e:
+            with contextlib.redirect_stderr(out):
+                lt.print_redacted_traceback(type(e), e, e.__traceback__)
+        self.assertIn("Timeout at https://h.test/a/«id»", out.getvalue())
+        self.assertNotIn("11111111-1", out.getvalue())
 
     def test_addresses_inside_a_message(self) -> None:
         self.assertEqual(
