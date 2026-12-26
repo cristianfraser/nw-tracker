@@ -8,7 +8,7 @@
  * The ex-date is the Chile day the notice was sent. A notice already recorded (from any source,
  * within a week) is a duplicate. The counts of a notice that checked out are kept
  * (`equity_split_notices`): the ledger that later stops agreeing with them is a condition
- * (`splitNoticeCondition.ts`), whichever import or person moved it.
+ * (`splitNoticeCondition.ts`), whichever import or person moved it, and the notice sent again is a duplicate, not a conflict.
  */
 import { addDaysIso } from "nw-tracker-contracts";
 import type { BrokerNotification, BrokerNotificationPlanRow } from "nw-tracker-contracts";
@@ -38,6 +38,14 @@ function recordSplitNotice(accountId: number, cashAccountId: number, exDate: str
   ).run(accountId, cashAccountId, exDate, before, after, messageId);
 }
 
+/** Whether this very count was kept when it agreed: the ledger moved since, which is the condition's to say. */
+function noticeOnFile(accountId: number, cashAccountId: number, exDate: string, before: number, after: number): boolean {
+  const n = db
+    .prepare(`SELECT units_before, units_after FROM equity_split_notices WHERE account_id = ? AND cash_account_id = ? AND ex_date = ?`)
+    .get(accountId, cashAccountId, exDate) as { units_before: number; units_after: number } | undefined;
+  return n != null && Math.abs(n.units_before - before) <= UNITS_EPS && Math.abs(n.units_after - after) <= UNITS_EPS;
+}
+
 /** A whole N:1 (or 1:N) ratio that turns `before` shares into `after`, else null. */
 export function wholeSplitRatio(before: number, after: number): { numerator: number; denominator: number } | null {
   if (!(before > 0) || !(after > 0)) return null;
@@ -65,7 +73,7 @@ function row(n: BrokerNotification, state: string, detail: string, legs: string 
 /**
  * Plan (and with `apply`, record) every split notice of the adapter's broker. States: `new` (would record),
  * `split_recorded`, `duplicate`, `conflict` (the counts disagree with the ledger — nothing
- * recorded), `manual` (a notice the server cannot read as a whole split).
+ * recorded; every send says so again until they agree), `manual` (a notice the server cannot read as a whole split).
  */
 export function applyBrokerSplitNotifications(
   adapter: BrokerAdapter,
@@ -111,6 +119,10 @@ export function applyBrokerSplitNotifications(
     const held = equityBrokerHoldings(stock, dayBefore, null).find((h) => h.cash_account_id === cash)?.units ?? 0;
     if (Math.abs(held - before) > UNITS_EPS) {
       const msg = `${ticker} split on ${exDate}: the ledger holds ${held} shares at ${adapter.label} on ${dayBefore}, the notice says ${n.units}`;
+      if (near != null && noticeOnFile(stock, cash, near.ex_date, before, after)) {
+        rows.push(row(n, "duplicate", `${msg} — the split is recorded and the two agreed then: the difference is the condition split-notice:`, legs));
+        continue;
+      }
       conflicts.push(msg);
       rows.push(row(n, "conflict", msg, legs));
       continue;
