@@ -79,5 +79,11 @@
     "check:pre-push": "node scripts/pre-push-check.mjs < /dev/null",
     "prepare": "node scripts/install-git-hooks.mjs",
     "postinstall": "patch-package"
+  },
+  "allowScripts": {
+    "better-sqlite3@11.10.0": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.1": true,
+    "fsevents@2.3.3": true
   }
 }
