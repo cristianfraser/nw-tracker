@@ -14,6 +14,9 @@ try {
   if (top.error || top.status !== 0) process.exit(0);
   if (realpathSync(top.stdout.trim()) !== realpathSync(root)) process.exit(0);
   if (!existsSync(path.join(root, ".githooks"))) process.exit(0);
+  // Linked worktrees share this config with the main checkout, so the value is relative (git resolves it from
+  // each worktree's own root) and is written only when it differs.
+  if (run(["config", "--local", "--get", "core.hooksPath"]).stdout.trim() === ".githooks") process.exit(0);
   run(["config", "core.hooksPath", ".githooks"]);
 } catch {
   // never fail an install over a hook
