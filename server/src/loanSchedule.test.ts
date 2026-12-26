@@ -76,6 +76,18 @@ describe("what a loan's page proposes of its grace", () => {
     expect(proposal.outside_balance!.amount.value).toBeCloseTo(7.25, 1);
   });
 
+  it("reads the same amount past a first cuota with interest taken off it and one charged as if a later prepayment were in", () => {
+    const terms = { ...NONE, ...NUMBERED };
+    const even = chargedLedger(7.25, 6, 180, 7);
+    const odd = even.map((r) => {
+      if (r.cuota === "6") return { ...r, interes_uf: r.interes_uf! * 0.4 };
+      return r.cuota === "9" ? { ...r, interes_uf: r.interes_uf! * 0.8, min_uf: r.min_uf! * 0.8 } : r;
+    });
+    const read = chargedOutsideBalance(odd, terms)!;
+    expect(read.cuotas).toBe(chargedOutsideBalance(even, terms)!.cuotas - 1);
+    expect(Math.abs(read.amount - 7.25)).toBeLessThanOrEqual(read.tolerance);
+  });
+
   it("proposes none of either for a plain loan, and only what is not stated", () => {
     const plain = chargedLedger(0, 1, 180);
     expect(graceProposal(plain, NONE, null)).toMatchObject({ grace: { cuotas: 0, first_cuota_number: 1 }, outside_balance: { amount: { value: 0 } } });
