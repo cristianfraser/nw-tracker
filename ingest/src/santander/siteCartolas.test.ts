@@ -73,8 +73,9 @@ type Bank = {
   products: Product[];
   cartolas: Record<string, Record<string, { number: string; held: boolean }>>;
   /** `<contract> <month>`: how that month fails — the gateway reaches nothing, an answer of another shape, a PDF refused, never arriving or
-   * behind another file (`pdf-late`), or a month cell that takes no click and leaves the calendar on its months. */
-  fails?: Record<string, "unreachable" | "malformed" | "pdf-refused" | "pdf-lost" | "pdf-late" | "month-stuck">;
+   * behind another file (`pdf-late`), or a month cell that takes no click and leaves the calendar on its months; or the view never makes
+   * the call: the history's (`no-history`), the documents' (`no-documents`), the PDF's after the file came (`no-pdf-call`). */
+  fails?: Record<string, "unreachable" | "malformed" | "pdf-refused" | "pdf-lost" | "pdf-late" | "month-stuck" | "no-history" | "no-documents" | "no-pdf-call">;
   /** An account whose slide the carousel cannot be turned to. */
   stuck?: string;
 };
@@ -99,8 +100,9 @@ function fakeSite(bank: Bank) {
       calls.push({ ...history, responseBody: unreachable });
       return;
     }
+    if (fails === "no-history") return;
     calls.push(fails === "malformed" ? { ...history, responseBody: ok } : history);
-    if (cartola) {
+    if (cartola && fails !== "no-documents") {
       calls.push(documentsCall(month, bank.products.filter((q) => bank.cartolas[q.contract]?.[month]?.held).map((q) => q.printed)));
     }
   };
@@ -154,7 +156,7 @@ function fakeSite(bank: Bank) {
       const at = month;
       const fails = bank.fails?.[`${contract} ${at}`];
       if (fails === "pdf-lost") throw new Error("click: the button is gone");
-      calls.push(
+      if (fails !== "no-pdf-call") calls.push(
         call(ENDPOINT.documentFile, { INPUT: { formato: "PDF", contrato: product().printed, fechaInicio: `${at.replace("-", "")}28` } }, fails === "pdf-refused" ? unreachable : ok)
       );
       // The page builds no file from a refusal; the click is failed here so the wait for one ends.
@@ -297,6 +299,37 @@ describe("a month or account that fails", () => {
     const failed = await run(fakeSite(bank({ [`${PESOS.contract} 2020-01`]: "month-stuck" })), gaps(false));
     expect(failed.detail).toContain("·0011: 0 saved, 0 the bank does not have, 3 failed");
     expect((await run(fakeSite(bank({})), gaps(false))).detail).toContain("3 saved");
+  });
+
+  it.each(["no-history", "no-documents", "no-pdf-call"] as const)("a wait that ends unanswered (%s) is a timeout, and never «the bank has none»", async (fails) => {
+    vi.useFakeTimers();
+    try {
+      const one = { accounts: [{ number: PESOS.contract, currency: "clp" as const, months: ["2019-12"] }] };
+      // The view opens on another month, so only the month asked for goes unanswered.
+      const pending = run(fakeSite(bank({ [`${PESOS.contract} 2019-12`]: fails })), one);
+      await vi.advanceTimersByTimeAsync(60_000);
+      const failed = await pending;
+      expect(failed.failureClass).toEqual({ class: "transient", kind: "timeout" });
+      expect(failed.detail).toContain("within 20s: ·0011 2019-12");
+      expect(failed.detail).toContain("0 the bank does not have, 1 failed");
+    } finally {
+      vi.useRealTimers();
+    }
+    // Long past the 15 days after which «none» is final, and still asked again.
+    expect((await run(fakeSite(bank({})), { accounts: [{ number: PESOS.contract, currency: "clp", months: ["2019-12"] }] })).detail).toContain("1 saved");
+  });
+
+  it("a view that never asks for the month it opens on is a timeout too", async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = run(fakeSite(bank({ [`${PESOS.contract} 2026-10`]: "no-history" })));
+      await vi.advanceTimersByTimeAsync(60_000);
+      const failed = await pending;
+      expect(failed.failureClass).toEqual({ class: "transient", kind: "timeout" });
+      expect(failed.detail).toBe("no answer for the month it opens on within 20s");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("settles a month of a year before the calendar's first", async () => {
