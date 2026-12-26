@@ -5,6 +5,7 @@ import type { Page } from "playwright-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiCall, Recorder } from "../capture.js";
 import { stepFailureClassOf } from "../stepFailure.js";
+import { STEP_RESULT_ENV } from "../stepResult.js";
 import { APP_BASE, ENDPOINT, ROUTE, SELECTOR } from "./routes.js";
 import { certificateFileCall, certificatesListed, certificateYearsWanted, fetchTaxCertificates } from "./siteTaxCertificates.js";
 
@@ -93,11 +94,13 @@ describe("tax-certificates", () => {
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-site-certificates-test-"));
     vi.stubEnv("CFRASER_CSV_DIR", dir);
+    vi.stubEnv(STEP_RESULT_ENV, path.join(dir, "result.json"));
   });
   afterEach(() => {
     vi.unstubAllEnvs();
     fs.rmSync(dir, { recursive: true, force: true });
   });
+  const notices = (): string[] => (JSON.parse(fs.readFileSync(path.join(dir, "result.json"), "utf8")) as { notices: string[] }).notices;
   const inbox = () => (fs.existsSync(path.join(dir, "inbox")) ? fs.readdirSync(path.join(dir, "inbox")).toSorted() : []);
 
   it("saves each year once, and keeps asking only for last year's until July", async () => {
@@ -157,6 +160,7 @@ describe("tax-certificates", () => {
         "2026: no deposit certificate; 2023: the bank did not answer (redirected)"
       );
       expect(certificateYearsWanted("2028-01-01")).toEqual([2027, 2026, 2023]);
+      expect(notices()).toContain("deposit certificate of 2023 still not obtained: the bank did not answer (redirected)");
     });
 
     it("is not dropped because the view no longer offers it", async () => {
@@ -164,6 +168,7 @@ describe("tax-certificates", () => {
       const site = fakeSite({ 2026: [["1890"]] });
       expect(await fetchTaxCertificates(site.page, site.recorder, opts("2027-01-01"))).toBe("2026: 1 saved; 2023: not offered");
       expect(certificateYearsWanted("2027-08-01")).toEqual([2023]);
+      expect(notices()).toContain("deposit certificate of 2023 still not obtained: not offered");
     });
 
     it("is dropped once the bank lists no certificate for it", async () => {
@@ -211,8 +216,7 @@ describe("tax-certificates", () => {
     const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
     // Each file takes 70 s to come.
     const site = fakeSite({ 2026: [["1890"]], 2025: [["1890"]], 2024: [[]] }, [200], () => { now += 70_000; });
-    const line = await fetchTaxCertificates(site.page, site.recorder, opts());
-    clock.mockRestore();
+    const line = await fetchTaxCertificates(site.page, site.recorder, opts()).finally(() => clock.mockRestore());
     expect(line).toBe("2026: 1 saved; 2025: 1 saved; 2024: left for the next run");
     expect(certificateYearsWanted("2027-03-06")).toEqual([2024]);
   });

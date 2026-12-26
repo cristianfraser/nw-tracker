@@ -2,6 +2,7 @@ import type { Page } from "playwright-core";
 import type { ApiCall, Recorder } from "../capture.js";
 import { hasDocument, recordDocument, recordedKeys } from "../documentLedger.js";
 import { log, logStep } from "../log.js";
+import { reportStepResult } from "../stepResult.js";
 import { openRoute } from "./navigate.js";
 import { pick, pickString } from "./payload.js";
 import { ENDPOINT, ROUTE, SELECTOR, TEXT } from "./routes.js";
@@ -25,6 +26,7 @@ import { browserGoneError, errorMessage } from "./stepSupport.js";
  * The bank may redirect a call instead of answering it, for a while or (one year, 2026-12-25) at every
  * try; why is not known. That is no answer: the year is asked again at the next run. The step fails for
  * it, once the other years are done, only while the year is due: an older one would fail every night.
+ * It is a notice of the run instead, as is a year past the window that the view does not offer.
  *
  * Any other failure of a year fails the step too, after the other years. One from a certificate's click
  * on, with no refusal from the bank, ends the asking, and that year is asked for after the others from
@@ -150,6 +152,8 @@ function outcomeLine(outcome: YearOutcome): string {
   }
 }
 
+const stillMissing = (year: number, outcome: YearOutcome): string => `deposit certificate of ${year} still not obtained: ${outcomeLine(outcome)}`;
+
 export async function fetchTaxCertificates(page: Page, recorder: Recorder, opts: { destDir: string; today: string; remember: boolean }): Promise<string> {
   logStep("certificados tributarios — depósitos a plazo");
   const years = certificateYearsWanted(opts.today);
@@ -164,6 +168,7 @@ export async function fetchTaxCertificates(page: Page, recorder: Recorder, opts:
   await page.locator(SELECTOR.taxYearSelect).first().waitFor({ state: "visible", timeout: ANSWER_WAIT_MS });
   const lines: string[] = [];
   const failures: Failure[] = [];
+  const notices: string[] = [];
   const failed = (year: number, reason: string, failureClass: Failure["failureClass"]): void => {
     failures.push({ label: String(year), month: null, reason, failureClass });
   };
@@ -195,12 +200,16 @@ export async function fetchTaxCertificates(page: Page, recorder: Recorder, opts:
     lines.push(line);
     if (outcome.kind === "offline") {
       if (!settled) failed(year, outcomeLine(outcome), { class: "transient", kind: "timeout" });
+      else notices.push(stillMissing(year, outcome));
       continue;
     }
     // A year past the window that the view does not offer was never answered for.
     const final = outcome.kind === "saved" || (settled && (outcome.kind === "none" || year >= windowStart(opts.today)));
     if (final) remember(LEDGER_KIND, year);
+    else if (outcome.kind === "not-offered" && year < windowStart(opts.today)) notices.push(stillMissing(year, outcome));
   }
+  // The step passes over these, and a passed step's line is only in the log.
+  if (notices.length > 0) reportStepResult({ notices });
   if (failures.length > 0) throw stepError(failures, lines.join("; "));
   return lines.join("; ");
 }

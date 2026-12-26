@@ -932,8 +932,8 @@ paths:
   dropped only when the bank lists no certificate for it (a year the view no longer offers stays); last year's «none»
   is final from July.
   - A redirect (302) there is no answer, cause unknown: some calls answered at the next try, one year's list never has.
-    The year is asked again at the next run, and fails the step only while it is due (until July): an older one
-    shows in the step's line and the log, nowhere else.
+    The year is asked again at the next run, and fails the step only while it is due (until July): after that it
+    is a notice of every run that asks for it, as is a year past the three that the view no longer offers.
   - The file is read from its call's answer, not as a download: a download that never came keeps `downloadTo` listening,
     and it took the next year's file.
 - **Context frames are passed explicitly, never through AsyncLocalStorage** (`trace.ts`), which the keep-alive timer would
