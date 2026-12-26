@@ -13,6 +13,7 @@ import {
   settlePositionOpening,
   settlePositionOpeningsAtCash,
   supplyPositionOpeningByHand,
+  PositionOpeningInputError,
 } from "./positionOpeningHoldings.js";
 import { reportPositionOpenings } from "./positionOpeningCondition.js";
 import { positionOpeningHoldingDto, historyMissingBeforeDay } from "./positionOpeningView.js";
