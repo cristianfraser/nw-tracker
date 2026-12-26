@@ -53,16 +53,16 @@ export function recordedSplitsOfAccount(accountId: number, dbHandle: Database): 
     .all(accountId) as RecordedSplit[];
 }
 
-/** Which of these accounts hold a ticker with a recorded split. */
-export function accountsWithRecordedSplits(accountIds: readonly (number | null | undefined)[], dbHandle: Database): number[] {
+/** Which of these accounts hold a ticker with a split recorded on `fromYmd` or later: a row of that day changes no earlier one. */
+export function accountsWithRecordedSplits(accountIds: readonly (number | null)[], fromYmd: string, dbHandle: Database): number[] {
   const ids = [...new Set(accountIds.filter((id): id is number => id != null))];
   if (ids.length === 0) return [];
   const rows = dbHandle
     .prepare(
       `SELECT a.id FROM accounts a WHERE a.id IN (${ids.map(() => "?").join(", ")}) AND a.equity_ticker IS NOT NULL
-         AND EXISTS (SELECT 1 FROM equity_splits s WHERE UPPER(s.ticker) = UPPER(TRIM(a.equity_ticker)))`
+         AND EXISTS (SELECT 1 FROM equity_splits s WHERE UPPER(s.ticker) = UPPER(TRIM(a.equity_ticker)) AND s.ex_date >= ?)`
     )
-    .all(...ids) as { id: number }[];
+    .all(...ids, fromYmd) as { id: number }[];
   return rows.map((r) => r.id);
 }
 

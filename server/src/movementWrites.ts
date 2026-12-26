@@ -57,9 +57,16 @@ export function settleStockSplitRows(accountId: number, dbHandle: Database = db)
   });
 }
 
-/** Runs a write and settles the split rows of the positions it touches, in one transaction; most writes touch none. */
-function withSplitRowsSettled<T>(accountIds: readonly (number | null | undefined)[], dbHandle: Database, write: () => T): T {
-  const positions = accountsWithRecordedSplits(accountIds, dbHandle);
+/** The accounts a write touches, and the days its rows are on, before and after it. */
+type TouchedRows = { accounts: readonly (number | null)[]; days: readonly string[] };
+
+/**
+ * Runs a write and settles the split rows of the positions it touches, in one transaction; most writes touch none.
+ * A write after a position's last split changes none of its rows, so it settles nothing.
+ */
+function withSplitRowsSettled<T>(touched: TouchedRows, dbHandle: Database, write: () => T): T {
+  const earliest = touched.days.reduce<string | null>((a, b) => (a == null || b < a ? b : a), null);
+  const positions = earliest == null ? [] : accountsWithRecordedSplits(touched.accounts, earliest, dbHandle);
   if (positions.length === 0) return write();
   return dbHandle.transaction(() => {
     const result = write();
@@ -68,13 +75,16 @@ function withSplitRowsSettled<T>(accountIds: readonly (number | null | undefined
   })();
 }
 
-/** The accounts the stored rows touch. */
-function accountsOfMovements(ids: readonly number[], dbHandle: Database): (number | null)[] {
-  const stmt = dbHandle.prepare(`SELECT account_id, from_account_id, to_account_id FROM movements WHERE id = ?`);
-  return ids.flatMap((id) => {
-    const r = stmt.get(id) as { account_id: number | null; from_account_id: number | null; to_account_id: number | null } | undefined;
-    return r == null ? [] : [r.account_id, r.from_account_id, r.to_account_id];
-  });
+/** What stored rows touch, with the day they move to when a write gives them one. */
+function touchedBy(ids: readonly number[], dbHandle: Database, movesTo: string | null = null): { accounts: (number | null)[]; days: string[] } {
+  const stmt = dbHandle.prepare(`SELECT account_id, from_account_id, to_account_id, occurred_on FROM movements WHERE id = ?`);
+  const rows = ids.flatMap(
+    (id) => (stmt.get(id) as { account_id: number | null; from_account_id: number | null; to_account_id: number | null; occurred_on: string } | undefined) ?? []
+  );
+  return {
+    accounts: rows.flatMap((r) => [r.account_id, r.from_account_id, r.to_account_id]),
+    days: [...rows.map((r) => r.occurred_on), ...(movesTo == null ? [] : [movesTo])],
+  };
 }
 
 type MovementCommon = {
@@ -150,7 +160,7 @@ function insertStatement(dbHandle: Database): Statement {
  */
 export function insertMovement(row: MovementInsert, dbHandle: Database = db): number {
   const accounts = isTransfer(row) ? [row.fromAccountId, row.toAccountId] : [row.accountId];
-  return withSplitRowsSettled(accounts, dbHandle, () => insertMovementRow(row, dbHandle));
+  return withSplitRowsSettled({ accounts, days: [row.occurredOn] }, dbHandle, () => insertMovementRow(row, dbHandle));
 }
 
 function insertMovementRow(row: MovementInsert, dbHandle: Database): number {
@@ -351,7 +361,7 @@ export function movementRecordsNaming(movementId: number, dbHandle: Database = d
 
 /** Deletes movements another row supersedes; returns how many went. */
 export function deleteMovements(ids: readonly number[], dbHandle: Database = db): number {
-  return withSplitRowsSettled(accountsOfMovements(ids, dbHandle), dbHandle, () => {
+  return withSplitRowsSettled(touchedBy(ids, dbHandle), dbHandle, () => {
     const del = dbHandle.prepare(`DELETE FROM movements WHERE id = ?`);
     let n = 0;
     for (const id of ids) n += del.run(id).changes;
@@ -372,14 +382,13 @@ export function deleteFixMovements(findingId: number, dbHandle: Database = db): 
 
 /** Deletes the account's single-leg rows whose note matches a LIKE pattern; returns how many went. */
 export function deleteAccountMovementsByNote(accountId: number, noteLike: string, dbHandle: Database = db): number {
-  return withSplitRowsSettled([accountId], dbHandle, () =>
-    dbHandle.prepare(`DELETE FROM movements WHERE account_id = ? AND note LIKE ?`).run(accountId, noteLike).changes
-  );
+  const ids = dbHandle.prepare(`SELECT id FROM movements WHERE account_id = ? AND note LIKE ?`).pluck().all(accountId, noteLike) as number[];
+  return deleteMovements(ids, dbHandle);
 }
 
 /** Sets the units a row moves (a ledger row re-priced from its document). */
 export function setMovementUnits(movementId: number, unitsDelta: number | null, dbHandle: Database = db): void {
-  withSplitRowsSettled(accountsOfMovements([movementId], dbHandle), dbHandle, () => {
+  withSplitRowsSettled(touchedBy([movementId], dbHandle), dbHandle, () => {
     dbHandle.prepare(`UPDATE movements SET units_delta = ? WHERE id = ?`).run(unitsDelta, movementId);
   });
 }
@@ -390,7 +399,7 @@ export function restateMovementAmount(
   row: { amount: number; currency: string; occurredOn: string; note: string | null },
   dbHandle: Database = db
 ): void {
-  withSplitRowsSettled(accountsOfMovements([movementId], dbHandle), dbHandle, () => {
+  withSplitRowsSettled(touchedBy([movementId], dbHandle, row.occurredOn), dbHandle, () => {
     dbHandle
       .prepare(`UPDATE movements SET amount_minor = ?, currency = ?, occurred_on = ?, note = ? WHERE id = ?`)
       .run(toMinorIn(row.amount, row.currency), row.currency, row.occurredOn, row.note, movementId);
@@ -405,7 +414,7 @@ export function restateMovementUnits(
 ): void {
   const current = dbHandle.prepare(`SELECT currency FROM movements WHERE id = ?`).get(movementId) as { currency: string } | undefined;
   if (!current) throw new Error(`movement ${movementId}: no row to restate`);
-  withSplitRowsSettled(accountsOfMovements([movementId], dbHandle), dbHandle, () => {
+  withSplitRowsSettled(touchedBy([movementId], dbHandle), dbHandle, () => {
     dbHandle
       .prepare(`UPDATE movements SET amount_minor = ?, units_delta = ?, flow_kind = ?, note = ? WHERE id = ?`)
       .run(toMinorIn(row.amount, current.currency), row.unitsDelta, row.flowKind, row.note, movementId);
@@ -415,7 +424,7 @@ export function restateMovementUnits(
 /** States what a row on file is; its amount keeps its sign. The flow's kind follows, as the insert trigger would have set it. */
 export function restateMovementKind(movementId: number, flowKind: string, dbHandle: Database = db): void {
   const changes = withSplitRowsSettled(
-    accountsOfMovements([movementId], dbHandle),
+    touchedBy([movementId], dbHandle),
     dbHandle,
     () => dbHandle.prepare(`UPDATE movements SET flow_kind = ? WHERE id = ?`).run(flowKind, movementId).changes
   );
@@ -432,7 +441,7 @@ export function restateMovementKind(movementId: number, flowKind: string, dbHand
  */
 export function restateBankRowDocument(movementId: number, row: { note: string; flowKind: string | null }, dbHandle: Database = db): void {
   const changes = withSplitRowsSettled(
-    accountsOfMovements([movementId], dbHandle),
+    touchedBy([movementId], dbHandle),
     dbHandle,
     () => dbHandle.prepare(`UPDATE movements SET note = ?, flow_kind = ? WHERE id = ?`).run(row.note, row.flowKind, movementId).changes
   );
@@ -465,8 +474,8 @@ export function promoteSingleLegToTransfer(
 ): boolean {
   const { currency } = (dbHandle.prepare(`SELECT currency FROM movements WHERE id = ?`).get(movementId) as { currency: string } | undefined) ?? {};
   if (currency === undefined) return false;
-  const touched = [...accountsOfMovements([movementId], dbHandle), row.fromAccountId, row.toAccountId];
-  const changes = withSplitRowsSettled(touched, dbHandle, () => dbHandle
+  const before = touchedBy([movementId], dbHandle, row.occurredOn);
+  const changes = withSplitRowsSettled({ accounts: [...before.accounts, row.fromAccountId, row.toAccountId], days: before.days }, dbHandle, () => dbHandle
     .prepare(
       `UPDATE movements
        SET account_id = NULL, from_account_id = ?, to_account_id = ?, amount_minor = COALESCE(?, ABS(amount_minor)), note = ?, units_delta = ?,
@@ -479,7 +488,7 @@ export function promoteSingleLegToTransfer(
 
 /** Moves a movement to another day. A bank row keeps the bank's day: `redateMovementKeepingBankDay`. */
 export function restateMovementDay(movementId: number, occurredOn: string, dbHandle: Database = db): void {
-  withSplitRowsSettled(accountsOfMovements([movementId], dbHandle), dbHandle, () => {
+  withSplitRowsSettled(touchedBy([movementId], dbHandle, occurredOn), dbHandle, () => {
     dbHandle.prepare(`UPDATE movements SET occurred_on = ? WHERE id = ?`).run(occurredOn, movementId);
   });
 }
