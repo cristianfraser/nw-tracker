@@ -37,9 +37,9 @@ import { loadBudaBufferAccountId, loadCryptoCoinAccountIdsFundedByBuda } from ".
 import { movementIsStateContribution } from "./depositFlowKind.js";
 import {
   netWorthCapitalLedgerOutflowPairKey,
-  outflowFlowClaimKey,
 } from "./flowsCheckingGastos.js";
 import {
+  depositEventMovementId,
   listCheckingRoleAccountIds,
   listForeignCheckingAccountIds,
   listForeignCheckingMovements,
@@ -231,7 +231,8 @@ const UNLINKED_STATUSES: ReadonlySet<string> = new Set<UnlinkedStatus>(["unlinke
 /**
  * Why a peso row has no bank line, in this order:
  *  - `unlinked_for_person`: a line fits it and nothing proves the pair, or more than one fits: it waits in the
- *    mirrors panel (`listMirrorPairCandidates`);
+ *    mirrors panel (`listMirrorPairCandidates`). So does a redemption whose credit fits another institution's too
+ *    (`CapitalReturnClaims.waitingOutflowKeys`), offered in that panel only when it is that near;
  *  - `unlinked_no_checking_source`: the cuenta corriente has no cartola that month, or any peso checking account
  *    has a history gap (`bankHistoryGaps.ts`) on the days its line could be: the line may be in the missing one;
  *  - `unlinked_checking_present`: the statements are on file and none lists it.
@@ -365,12 +366,6 @@ function transferOutflowReader(
   };
 }
 
-/** The movement an outflow is or is a leg of, from its event's key (`<account>|m:<id>`, `t:<id>…`, `u:<id>…`); null for an event of no movement. */
-function outflowMovementId(claimKey: string): number | null {
-  const m = /\|[mtu]:(\d+)(?::|$)/.exec(claimKey);
-  return m ? Number(m[1]) : null;
-}
-
 /** @heavy Classify all net-worth positive inflows against the deposit links (`funded_deposit` flow links). */
 export function classifyDepositsReconciliation(): DepositReconciliationLedger {
   clearFxConversionWarnings();
@@ -472,37 +467,15 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
   }
 
   // Negative deposits (redemptions): net-worth capital leaving a non-checking account back into
-  // checking. Reuse the income filter's own consumed-outflow set so this view can never disagree with
-  // what income excludes as a capital return. Keys are identical (same loadNetWorthCapitalReturnLedgerOutflows).
+  // checking. The income filter's own verdicts, so this view can never disagree with what income
+  // excludes as a capital return: one outflow is one credit, or waits for a person.
   // Built before the deposit totals so the internal-transfer pass can reclassify both sides first.
   const capitalReturnClaims = loadCapitalReturnClaims();
-  const consumedOutflowKeys = capitalReturnClaims.outflowKeys;
   const transferOutflow = transferOutflowReader(new Set(accounts.map((a) => a.account_id)), checkingBucketIds);
-  // Buda buffer outflows are mostly internal (buys fund coins); only `retiro` (Buda → checking) is a
-  // real crypto→checking redemption. Keep those, skip the rest of the buffer's outflows and all coin
-  // outflows (coin → Buda sells are internal too).
-  const budaRetiroKeys = new Set<string>();
-  if (budaBufferId != null) {
-    const retiros = db
-      .prepare(
-        `SELECT m.flow_id FROM movements m JOIN buda_wallet_movement_kinds b ON b.movement_id = m.id
-         WHERE m.account_id = ? AND b.kind = 'retiro' AND ${MOVEMENT_CLP_LEG_SQL} < 0`
-      )
-      .all(budaBufferId) as { flow_id: number }[];
-    for (const r of retiros) budaRetiroKeys.add(outflowFlowClaimKey(budaBufferId, r.flow_id));
-  }
   const redemptions: DepositRedemptionRow[] = [];
   const redemptionMovementIds = new Map<DepositRedemptionRow, number>();
   for (const outflow of loadNetWorthCapitalReturnLedgerOutflows()) {
-    // DAP outflows never appear here: kind `dap` is excluded from the matcher candidate pools at
-    // the source (MATCHER_EXCLUDED_ACCOUNT_KIND_SLUGS in flowsCheckingGastos).
-    if (cryptoCoinIds.has(outflow.account_id)) continue;
-    if (
-      outflow.account_id === budaBufferId &&
-      !budaRetiroKeys.has(netWorthCapitalLedgerOutflowPairKey(outflow))
-    ) {
-      continue;
-    }
+    // Term deposits, coins and what the Buda wallet spent on them never appear here: the loader leaves them out.
     const acc = accountMap.get(outflow.account_id);
     if (!acc) continue;
     const category = depositFlowCategoryFromGroupSlug(acc.group_slug);
@@ -513,12 +486,15 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
     if ((amount_usd_raw == null || !Number.isFinite(amount_usd_raw)) && amount_clp !== 0) fxError = true;
     const amount_usd = amount_usd_raw != null && Number.isFinite(amount_usd_raw) ? amount_usd_raw : null;
 
-    const movementId = outflowMovementId(outflow.claim_key);
+    const movementId = depositEventMovementId(outflow.claim_key);
+    const claimKey = netWorthCapitalLedgerOutflowPairKey(outflow);
     const status: DepositRedemptionStatus =
-      (movementId != null ? transferOutflow(movementId) : null) ??
-      (consumedOutflowKeys.has(netWorthCapitalLedgerOutflowPairKey(outflow))
+      transferOutflow(movementId) ??
+      (capitalReturnClaims.outflowKeys.has(claimKey)
         ? "linked"
-        : whyUnlinked({ movement_id: movementId, account_id: outflow.account_id, occurred_on: outflow.occurred_on, side: "redemption" }));
+        : capitalReturnClaims.waitingOutflowKeys.has(claimKey)
+          ? "unlinked_for_person"
+          : whyUnlinked({ movement_id: movementId, account_id: outflow.account_id, occurred_on: outflow.occurred_on, side: "redemption" }));
 
     const row: DepositRedemptionRow = {
       occurred_on: outflow.occurred_on,
@@ -530,7 +506,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
       status,
     };
     redemptions.push(row);
-    if (movementId != null) redemptionMovementIds.set(row, movementId);
+    redemptionMovementIds.set(row, movementId);
   }
 
   // Internal net-worth ↔ net-worth transfers (e.g. one Fintual goal → another) never

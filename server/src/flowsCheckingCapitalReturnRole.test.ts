@@ -1,12 +1,15 @@
 /** Which money leaving an account can explain a bank credit as a capital return. Synthetic accounts in 1812, each case rolled back. */
 import { describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
+import { accountWithRoleOptional } from "./accountRoles.js";
 import { listCheckingRoleAccountIds } from "./checkingCartolaLoaders.js";
 import { db } from "./db.js";
+import { movementFlowId } from "./flows/flowIdentity.js";
 import { buildFlowsCheckingIncomePayload, loadCapitalReturnClaims } from "./flowsCheckingInflows.js";
 import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
 import { rolledBack } from "./ingestReceiver.js";
-import { insertMovement } from "./movementWrites.js";
+import { upsertCheckingIncomeMovementOverride } from "./flowsCheckingIncomeOverrides.js";
+import { insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
 
 const AMOUNT = 76_543;
@@ -42,16 +45,29 @@ const world = (fn: (w: { bank: number; wallet: number; fund: number }) => void) 
 };
 
 /** A cartola's credit that prints no sender: the text the filter reads as a possible fund wire. */
-function credit(accountId: number, day: string): number {
-  const note = `import:cartola|${day.slice(0, 7)}|Agustinas|0111111111 Transf.|on:${day}|amt:${AMOUNT}|idx:${++seq}`;
+function credit(accountId: number, day: string, text = "0111111111 Transf."): number {
+  const note = `import:cartola|${day.slice(0, 7)}|Agustinas|${text}|on:${day}|amt:${AMOUNT}|idx:${++seq}`;
   const id = insertMovement({ accountId, amount: AMOUNT, currency: "clp", occurredOn: day, note });
   stateListingFactsOfFixtures();
   return id;
 }
 const purchase = (accountId: number, day: string): number =>
   insertMovement({ accountId, amount: -AMOUNT, currency: "clp", occurredOn: day, note: `import:mach-mail|${day} 10:00|Compra en COMERCIO INVENTADO` });
-const withdrawal = (accountId: number, day: string): number =>
-  insertMovement({ accountId, amount: -AMOUNT, currency: "clp", occurredOn: day, note: "vitest capital return", unitsDelta: -3.5 });
+const withdrawal = (accountId: number, day: string, flowKind: string | null = null): number =>
+  insertMovement({ accountId, amount: -AMOUNT, currency: "clp", occurredOn: day, note: "vitest capital return", unitsDelta: -3.5, flowKind });
+/** The install's Buda wallet, or a new one. */
+function budaWallet(): number {
+  const existing = accountWithRoleOptional("buda_wallet");
+  if (existing != null) return existing;
+  const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'brokerage_crypto__buda_clp'`).pluck().get();
+  const key = "import:buda|key=buda_clp";
+  return Number(db.prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, 'Vitest Buda', ?, ?)`).run(group, key, key).lastInsertRowid);
+}
+function walletRow(accountId: number, day: string, kind: "retiro" | "buy"): number {
+  const id = insertMovement({ accountId, amount: -AMOUNT, currency: "clp", occurredOn: day, note: "vitest capital return" });
+  db.prepare(`INSERT INTO buda_wallet_movement_kinds (movement_id, kind) VALUES (?, ?)`).run(id, kind);
+  return id;
+}
 
 /** «income», or the reason the filter leaves the credit out. */
 function verdict(movementId: number): string | null {
@@ -60,7 +76,7 @@ function verdict(movementId: number): string | null {
   return income.filtered_lines.find((l) => l.movement_id === movementId)?.filter_reason ?? null;
 }
 const redemptions = (accountId: number) =>
-  classifyDepositsReconciliation().redemptions.filter((r) => r.account_id === accountId).map((r) => r.status);
+  classifyDepositsReconciliation().redemptions.filter((r) => r.account_id === accountId && r.occurred_on.startsWith("1812")).map((r) => r.status);
 
 describe("a bank credit of the same pesos as money that left another account", () => {
   it("stays income when the money left a checking wallet", world(({ bank, wallet }) => {
@@ -91,5 +107,91 @@ describe("a bank credit of the same pesos as money that left another account", (
     withdrawal(fund, "1812-03-10");
     const verdicts = [credit(bank, "1812-03-11"), credit(bank, "1812-03-12")].map(verdict);
     expect(verdicts.sort()).toEqual(["income", "net_worth_capital_return"]);
+  }));
+});
+
+describe("money whose other side is on file", () => {
+  it("is not searched for: a withdrawal stored as a transfer into checking explains no other credit", world(({ bank, fund }) => {
+    const id = withdrawal(fund, "1812-03-03");
+    promoteSingleLegToTransfer(id, { fromAccountId: fund, toAccountId: bank, note: "vitest capital return", unitsDelta: -3.5, occurredOn: null });
+    expect(verdict(credit(bank, "1812-03-09"))).toBe("income");
+    expect(loadCapitalReturnClaims().outflowKeys.size).toBe(0);
+  }));
+
+  it("is the credit a deposit link names, though another credit is nearer and neither text says a fund", world(({ bank, fund }) => {
+    const id = withdrawal(fund, "1812-03-03");
+    const own = credit(bank, "1812-04-28", "0222222222 Transf. PERSONA INVENTADA");
+    const near = credit(bank, "1812-03-04");
+    db.prepare(
+      `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source)
+       VALUES (?, 'gastos', 0, 'funded_deposit', ?, ?, ?, 0, 'manual')`
+    ).run(movementFlowId(id), movementFlowId(own), bank, AMOUNT);
+    expect([own, near].map(verdict)).toEqual(["net_worth_capital_return", "income"]);
+    expect(redemptions(fund)).toEqual(["linked"]);
+  }));
+
+  it("is not a move inside the account: only a withdrawal leaves it", world(({ bank, fund }) => {
+    withdrawal(fund, "1812-03-10", "afp_fund_switch");
+    const id = credit(bank, "1812-03-11");
+    expect(verdict(id)).toBe("income");
+    withdrawal(fund, "1812-03-10", "withdrawal");
+    expect(verdict(id)).toBe("net_worth_capital_return");
+  }));
+
+  it("is not a coin bought with the Buda wallet's pesos", world(({ bank }) => {
+    const wallet = budaWallet();
+    walletRow(wallet, "1812-03-10", "buy");
+    const id = credit(bank, "1812-03-11");
+    expect(verdict(id)).toBe("income");
+    expect(redemptions(wallet)).toEqual([]);
+    walletRow(wallet, "1812-03-10", "retiro");
+    expect(verdict(id)).toBe("net_worth_capital_return");
+    expect(redemptions(wallet)).toEqual(["linked"]);
+  }));
+});
+
+describe("one bank credit and the withdrawals of two institutions", () => {
+  it("is income, and both withdrawals wait for a person", world(({ bank, fund }) => {
+    const wallet = budaWallet();
+    withdrawal(fund, "1812-03-10");
+    walletRow(wallet, "1812-03-11", "retiro");
+    const id = credit(bank, "1812-03-11");
+    expect(verdict(id)).toBe("income");
+    expect([...redemptions(fund), ...redemptions(wallet)]).toEqual(["unlinked_for_person", "unlinked_for_person"]);
+    // A person says the credit is income: nothing waits on it any more.
+    upsertCheckingIncomeMovementOverride(id, { force_include: true });
+    expect([...redemptions(fund), ...redemptions(wallet)]).not.toContain("unlinked_for_person");
+  }));
+
+  it("is the withdrawal of the one its text names", world(({ bank, fund }) => {
+    const wallet = budaWallet();
+    withdrawal(fund, "1812-03-11");
+    walletRow(wallet, "1812-03-05", "retiro");
+    expect(verdict(credit(bank, "1812-03-11", "0123456785 Transf. BUDA COM SPA"))).toBe("net_worth_capital_return");
+    expect(redemptions(wallet)).toEqual(["linked"]);
+    expect(redemptions(fund)).not.toContain("linked");
+  }));
+
+  it("takes no withdrawal when a person already said what the credit is", world(({ bank, fund }) => {
+    withdrawal(fund, "1812-03-10");
+    const id = credit(bank, "1812-03-11");
+    upsertCheckingIncomeMovementOverride(id, { force_include: true });
+    expect(verdict(id)).toBe("income");
+    expect(redemptions(fund)).not.toContain("linked");
+  }));
+});
+
+describe("a wire to a fund the bank sent back", () => {
+  it("explains one credit of its pesos, and none once it funded a deposit", world(({ bank, fund }) => {
+    const text = "0111111111 Transf a FINTUAL ADMINISTRADORA G";
+    const wire = insertMovement({ accountId: bank, amount: -AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: `import:cartola|1812-03|Agustinas|${text}|on:1812-03-10|amt:${-AMOUNT}|idx:${++seq}` });
+    const credits = ["1812-03-11", "1812-03-12"].map((day) => credit(bank, day, "ABONO TRANSFERENCIA ELECTRONICA"));
+    expect(credits.map(verdict)).toEqual(["net_worth_capital_return", "income"]);
+    const deposit = insertMovement({ accountId: fund, amount: AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: "vitest capital return", unitsDelta: 3.5 });
+    db.prepare(
+      `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source)
+       VALUES (?, 'gastos', 0, 'funded_deposit', ?, ?, ?, 0, 'manual')`
+    ).run(movementFlowId(wire), movementFlowId(deposit), fund, AMOUNT);
+    expect(credits.map(verdict)).toEqual(["income", "income"]);
   }));
 });

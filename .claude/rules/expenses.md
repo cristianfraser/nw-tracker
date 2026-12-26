@@ -200,6 +200,9 @@ paths:
   take several wires against one lump sum).
 - **A checking credit counts as an internal arrival only when both sides print the client's own traspaso**: any other
   credit was funded by nobody here.
+- **Money whose other side is on file is never paired by amount and day** (`matching/capitalReturns.ts`): a transfer
+  row, a deposit link or a kind other than a withdrawal's explains it, and only what is left is searched, each
+  withdrawal for one credit. A credit that fits several institutions and names none stays income and waits for a person.
 
 ## Historical mirror pairs + movement search
 

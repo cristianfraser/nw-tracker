@@ -12,7 +12,6 @@ import {
   computeMercadoCapitalesInternalTransferMonths,
   createSplittableInternalTransferPool,
   depositMatchesInternalTransferTiming,
-  ledgerCapitalReturnMatchesTiming,
   splitCheckingWithdrawalAgainstDeposits,
   matchWithdrawalToDeposit,
   matchWithdrawalToInvestmentDeposit,
@@ -1593,17 +1592,6 @@ describe("internal-transfer timing helpers", () => {
     expect(
       depositMatchesInternalTransferTiming({ occurred_on: "2026-06-01" }, dep("2026-05-31"))
     ).toBe(false);
-  });
-
-  it("ledger capital returns require the credit on/after the outflow (day precision)", () => {
-    expect(ledgerCapitalReturnMatchesTiming("2026-05-12", "2026-05-10", "fondo_reserva", 3)).toBe(true);
-    // credit BEFORE the outflow never matches, even inside the gap
-    expect(ledgerCapitalReturnMatchesTiming("2026-05-09", "2026-05-10", "fondo_reserva", 3)).toBe(false);
-    expect(ledgerCapitalReturnMatchesTiming("2026-05-20", "2026-05-10", "fondo_reserva", 3)).toBe(false);
-    // month-bucket outflow: same calendar month, direction-free
-    expect(
-      ledgerCapitalReturnMatchesTiming("2026-05-03", "2026-05-31", "cuenta_ahorro_vivienda", 3)
-    ).toBe(true);
   });
 });
 

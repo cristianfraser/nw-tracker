@@ -4,30 +4,31 @@ import { loadCheckingExpenseRefunds } from "./checkingExpenseRefunds.js";
 import { db } from "./db.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import {
-  checkingCreditMatchesAfpRetiroReturn,
-  checkingCreditMatchesInternalWithdrawal,
-  checkingCreditMatchesLedgerNetWorthCapitalReturn,
-  checkingCreditMatchesNetWorthCapitalReturn,
-  checkingFintualIncomingWireBatchMatchesLedgerNetWorthCapitalReturn,
-  createSplittableInternalTransferPool,
   buildFintualIncomingWireBatches,
   creditIsReversingMercadoCapitalesCargo,
-  type FintualIncomingWireBatch,
+  netWorthCapitalLedgerOutflowPairKey,
+  outflowFlowClaimKey,
 } from "./flowsCheckingGastos.js";
 import {
-  loadAfpRetiroOutflowCandidates,
+  checkingGastosAccountCategorySlug,
   listCheckingMovements,
-  loadAllCheckingWithdrawals,
   loadCheckingWithdrawals,
+  listCheckingRoleAccountIds,
   listForeignCheckingAccountIds,
   listForeignCheckingMovements,
-  loadDepositMatchCandidates,
-  loadNetWorthCapitalReturnLedgerOutflows,
+  loadNetWorthCapitalOutflowCandidates,
 } from "./checkingCartolaLoaders.js";
 import {
+  checkingCreditLooksLikeFintualIncomingWire,
+  checkingCreditLooksLikeMonthBucketCashReturn,
+  checkingCreditMayAutoMatchNetWorthCapitalReturn,
+  checkingWithdrawalFundsInvestmentCapital,
   isExcludedCheckingInflow,
 } from "./checkingDescriptionPredicates.js";
-import { checkingCreditMatchesBudaRetiro, loadBudaBufferAccountId } from "./budaWallet.js";
+import { brokerByAccount, brokersPrintedOnFile } from "./brokerBankLines.js";
+import { checkingCreditLooksLikeBudaRetiro, loadBudaBufferAccountId } from "./budaWallet.js";
+import { assignCapitalReturns, type CapitalCredit, type CapitalOutflow, type CapitalOutflowDating } from "./matching/capitalReturns.js";
+import { MONTH_PRECISION_ACCOUNT_KIND_SLUGS } from "./monthPrecisionAccountKinds.js";
 import { clpToUsdAtDate } from "./flowMoneyAtDate.js";
 import { convertFlow } from "./rates.js";
 import { flowLegsInUnit, type FlowLegs } from "./flowLegs.js";
@@ -182,103 +183,143 @@ export function incomeLineUsdLeg(line: { amount_clp: number; amount_usd: number 
   return line.amount_usd ?? (() => clpToUsdAtDate(Math.round(line.amount_clp), line.received_on));
 }
 
-type IncomeFilterContext = {
-  accountWithdrawalsByAccountId: Map<number, ReturnType<typeof loadCheckingWithdrawals>>;
-  allWithdrawals: ReturnType<typeof loadAllCheckingWithdrawals>;
-  deposits: ReturnType<typeof loadDepositMatchCandidates>;
-  splittablePool: Map<string, number>;
-  afpOutflows: ReturnType<typeof loadAfpRetiroOutflowCandidates>;
-  ledgerCapitalOutflows: ReturnType<typeof loadNetWorthCapitalReturnLedgerOutflows>;
-  budaBufferAccountId: number | null;
-  fintualWireBatchByMovementId: Map<number, FintualIncomingWireBatch>;
-  matchedFintualWireBatchKeys: Set<string>;
-  consumedCapitalReturnWithdrawalKeys: Set<string>;
-  consumedCapitalReturnLedgerOutflowKeys: Set<string>;
+/** Peso withdrawals from an investment account whose other side nothing on file gives, as the search takes them. */
+function unexplainedOutflows(): CapitalOutflow[] {
+  const brokers = brokerByAccount();
+  const budaWallet = loadBudaBufferAccountId();
+  return loadNetWorthCapitalOutflowCandidates()
+    .filter((o) => o.explained !== true)
+    .map((o) => ({
+      key: netWorthCapitalLedgerOutflowPairKey(o),
+      // An account at no known institution is one of its own.
+      institution: o.account_id === budaWallet ? BUDA : (brokers.get(o.account_id) ?? `account:${o.account_id}`),
+      occurred_on: o.occurred_on,
+      amount_clp: o.amount_clp,
+      dating: o.category_slug === "afp" ? "afp" : MONTH_PRECISION_ACCOUNT_KIND_SLUGS.has(o.category_slug) ? "month" : "dated",
+    }));
+}
+
+/** {@link CapitalOutflow.institution} of the Buda wallet. */
+const BUDA = "buda";
+
+/** The withdrawals a credit's text may be the arrival of. An AFP pays under any text the filter does not leave out by itself. */
+function acceptedOutflows(description: string, named: string | null): Set<CapitalOutflowDating> {
+  const accepts = new Set<CapitalOutflowDating>();
+  if (named != null || checkingCreditLooksLikeFintualIncomingWire(description)) accepts.add("dated");
+  if (checkingCreditLooksLikeMonthBucketCashReturn(description)) accepts.add("month");
+  if (!isExcludedCheckingInflow(description)) accepts.add("afp");
+  return accepts;
+}
+
+type RecordedReturn = { credit_id: number; account_id: number; key: string };
+
+/** The money a deposit link says left one account (`account_id`, `key`: its claim) and is the movement `credit_id` of another. */
+function recordedReturns(): RecordedReturn[] {
+  const rows = db
+    .prepare(
+      `SELECT c.id AS credit_id, o.account_id, o.flow_id FROM flow_links l
+       JOIN movements o ON o.flow_id = l.flow_id AND o.account_id IS NOT NULL
+       JOIN movements c ON c.flow_id = l.counterpart_flow_id
+       WHERE l.kind = 'funded_deposit'`
+    )
+    .all() as { credit_id: number; account_id: number; flow_id: number }[];
+  return rows.map((r) => ({ credit_id: r.credit_id, account_id: r.account_id, key: outflowFlowClaimKey(r.account_id, r.flow_id) }));
+}
+
+type CapitalReturns = {
+  /** Why each credit that came back from an own account is no income. */
+  reasonByCredit: Map<number, IncomeAutoFilterReason>;
+  claims: CapitalReturnClaims;
 };
 
-function classifyCheckingCreditForIncome(
-  credit: CheckingCreditWithId,
-  ctx: IncomeFilterContext
-): IncomeAutoFilterReason | null {
-  const description = credit.description;
-
-  // Buda buffer retiros arrive under Buda's commercial name ("BUDA COM SPA" / "SURBTC SPA"), which
-  // isExcludedCheckingInflow drops as a generic transfer. Match them first so the retiro outflow key
-  // is consumed (excluding it from income *and* marking the redemption linked) — otherwise the
-  // exclusion below swallows the credit and the retiro stays unlinked.
-  if (
-    ctx.budaBufferAccountId != null &&
-    checkingCreditMatchesBudaRetiro(credit, ctx.ledgerCapitalOutflows, {
-      budaAccountId: ctx.budaBufferAccountId,
-      consumedLedgerOutflowKeys: ctx.consumedCapitalReturnLedgerOutflowKeys,
-    })
-  ) {
-    return "net_worth_capital_return";
+/**
+ * The credits that are money of the client's own coming back, and the withdrawal each one is. What is on file goes
+ * first: a withdrawal whose other side is recorded is that credit's or nobody's, and only the rest is searched by
+ * amount and day (`matching/capitalReturns.ts`). `setAside` are the credits the user keeps out of income: they take
+ * their withdrawal too, so that it is linked, after every credit that would be income without one.
+ *
+ * Wires the bank sent back come last: a credit no withdrawal explains, of the pesos of a wire to a fund that funded no
+ * deposit on file. The page lists no withdrawal for them, so they are in no claim.
+ */
+function matchCapitalReturns(credits: readonly CheckingCreditWithId[], setAside: readonly CheckingCreditWithId[], accountIds: readonly number[]): CapitalReturns {
+  const recordedRows = recordedReturns();
+  const recorded = new Map(recordedRows.map((r) => [r.credit_id, r]));
+  const reasonByCredit = new Map<number, IncomeAutoFilterReason>();
+  const byCredit = new Map<number, string>();
+  const checking = listCheckingRoleAccountIds();
+  for (const { movement_id } of [...credits, ...setAside]) {
+    const from = recorded.get(movement_id);
+    if (from == null) continue;
+    byCredit.set(movement_id, from.key);
+    reasonByCredit.set(
+      movement_id,
+      checking.has(from.account_id)
+        ? "internal_withdrawal"
+        : checkingGastosAccountCategorySlug(from.account_id) === "afp"
+          ? "afp_retiro_return"
+          : "net_worth_capital_return"
+    );
   }
 
-  if (isExcludedCheckingInflow(description)) {
-    // A Fintual-named incoming wire ("… Transf. Fintual AGF") is dropped here as a generic transfer,
-    // yet it returns capital when it matches a same-amount reserva/brokerage retiro. Recognize and
-    // consume that retiro before dropping the credit so the redemption links. Only excluded credits
-    // take this path, so the bare-"Transf." wire-batch flow below is untouched. Income is unaffected
-    // either way (capital returns are filtered from income like the exclusion is).
-    if (
-      checkingCreditMatchesLedgerNetWorthCapitalReturn(credit, ctx.ledgerCapitalOutflows, {
-        consumedLedgerOutflowKeys: ctx.consumedCapitalReturnLedgerOutflowKeys,
-      })
-    ) {
-      return "net_worth_capital_return";
-    }
-    return "excluded_description";
+  const printed = brokersPrintedOnFile();
+  const asCredit = (c: CheckingCreditWithId, rank: number): CapitalCredit => {
+    const named = checkingCreditLooksLikeBudaRetiro(c.description) ? BUDA : (printed.get(c.movement_id) ?? null);
+    return {
+      movement_ids: [c.movement_id],
+      occurred_on: c.occurred_on,
+      amount_clp: Math.round(c.amount_clp),
+      named,
+      accepts: acceptedOutflows(c.description, named),
+      rank,
+    };
+  };
+  const searched = credits.filter((c) => !recorded.has(c.movement_id));
+  // The parts of one wire print one text, so they name one institution.
+  const wiresInParts = buildFintualIncomingWireBatches(searched).map((b): CapitalCredit => ({
+    movement_ids: b.movement_ids,
+    occurred_on: b.occurred_on,
+    amount_clp: b.total_clp,
+    named: b.movement_ids.map((id) => printed.get(id)).find((broker) => broker != null) ?? null,
+    accepts: new Set<CapitalOutflowDating>(["dated"]),
+    rank: 0,
+  }));
+  const found = assignCapitalReturns(
+    [...wiresInParts, ...searched.map((c) => asCredit(c, 1)), ...setAside.filter((c) => !recorded.has(c.movement_id)).map((c) => asCredit(c, 2))],
+    unexplainedOutflows()
+  );
+  for (const [id, o] of found.byCredit) {
+    byCredit.set(id, o.key);
+    reasonByCredit.set(id, o.dating === "afp" ? "afp_retiro_return" : "net_worth_capital_return");
   }
 
-  const accountWithdrawals =
-    ctx.accountWithdrawalsByAccountId.get(credit.account_id) ??
-    loadCheckingWithdrawals(credit.account_id);
+  const linkedWires = new Set(db.prepare(`SELECT m.id FROM movements m JOIN flow_links l ON l.flow_id = m.flow_id AND l.kind = 'funded_deposit'`).pluck().all() as number[]);
+  const wiresOut = accountIds
+    .flatMap((id) => listCheckingMovements(id, "out"))
+    .filter((w) => checkingWithdrawalFundsInvestmentCapital(w.description) && !linkedWires.has(w.id))
+    .map((w): CapitalOutflow => ({
+      key: `wire:${w.id}`,
+      institution: printed.get(w.id) ?? "checking",
+      occurred_on: w.occurred_on,
+      amount_clp: Math.round(Math.abs(w.amount_clp)),
+      dating: "dated",
+    }));
+  const sentBack = assignCapitalReturns(
+    searched
+      .filter((c) => !reasonByCredit.has(c.movement_id) && !found.waiting.has(c.movement_id))
+      .filter((c) => !isExcludedCheckingInflow(c.description) && checkingCreditMayAutoMatchNetWorthCapitalReturn(c.description))
+      .map((c) => ({ ...asCredit(c, 1), accepts: new Set<CapitalOutflowDating>(["dated"]) })),
+    wiresOut
+  );
+  for (const id of sentBack.byCredit.keys()) reasonByCredit.set(id, "net_worth_capital_return");
 
-  if (creditIsReversingMercadoCapitalesCargo(credit, accountWithdrawals)) {
-    return "mercado_capitales_reversal";
-  }
-  if (
-    checkingCreditMatchesInternalWithdrawal(
-      credit,
-      credit.account_id,
-      ctx.allWithdrawals,
-      ctx.deposits,
-      ctx.splittablePool
-    )
-  ) {
-    return "internal_withdrawal";
-  }
-  if (checkingCreditMatchesAfpRetiroReturn(credit, ctx.afpOutflows)) {
-    return "afp_retiro_return";
-  }
-  const batch = ctx.fintualWireBatchByMovementId.get(credit.movement_id);
-  if (batch != null) {
-    if (ctx.matchedFintualWireBatchKeys.has(batch.key)) {
-      return "net_worth_capital_return";
-    }
-    if (
-      checkingFintualIncomingWireBatchMatchesLedgerNetWorthCapitalReturn(
-        batch,
-        ctx.ledgerCapitalOutflows,
-        { consumedLedgerOutflowKeys: ctx.consumedCapitalReturnLedgerOutflowKeys }
-      )
-    ) {
-      ctx.matchedFintualWireBatchKeys.add(batch.key);
-      return "net_worth_capital_return";
-    }
-  }
-  if (
-    checkingCreditMatchesNetWorthCapitalReturn(credit, ctx.allWithdrawals, {
-      consumedWithdrawalKeys: ctx.consumedCapitalReturnWithdrawalKeys,
-      ledgerOutflows: ctx.ledgerCapitalOutflows,
-      consumedLedgerOutflowKeys: ctx.consumedCapitalReturnLedgerOutflowKeys,
-    })
-  ) {
-    return "net_worth_capital_return";
-  }
-  return null;
+  return {
+    reasonByCredit,
+    claims: {
+      outflowKeys: new Set([...recordedRows.map((r) => r.key), ...byCredit.values()]),
+      byCredit,
+      waitingOutflowKeys: new Set([...found.waiting.values()].flat().map((o) => o.key)),
+    },
+  };
 }
 
 function toCheckingIncomeLine(
@@ -300,10 +341,10 @@ function toCheckingIncomeLine(
 
 /**
  * What this income build matched as capital returns, for the deposits reconciliation: the net-worth ledger outflows
- * it consumed (netWorthCapitalLedgerOutflowPairKey), and for each checking credit the outflow it took (several
- * credits of a wire batch take one).
+ * it took (netWorthCapitalLedgerOutflowPairKey), for each checking credit the outflow it took (several credits of one
+ * wire take one), and the outflows that wait for a person because a credit fits withdrawals of several institutions.
  */
-type CapitalReturnClaims = { outflowKeys: ReadonlySet<string>; byCredit: ReadonlyMap<number, string> };
+type CapitalReturnClaims = { outflowKeys: ReadonlySet<string>; byCredit: ReadonlyMap<number, string>; waitingOutflowKeys: ReadonlySet<string> };
 
 type CheckingIncomeComputation = {
   payload: FlowsCheckingIncomePayload;
@@ -321,97 +362,68 @@ export function loadCapitalReturnClaims(): CapitalReturnClaims {
 function computeCheckingIncome(): CheckingIncomeComputation {
   const accountIds = listMovementBalanceCashAccountIds();
   const accountLabels = loadAccountLabels(accountIds);
-  const deposits = loadDepositMatchCandidates();
-  const splittablePool = createSplittableInternalTransferPool(deposits);
-  const allWithdrawals = loadAllCheckingWithdrawals();
-  const afpOutflows = loadAfpRetiroOutflowCandidates();
-  const ledgerCapitalOutflows = loadNetWorthCapitalReturnLedgerOutflows();
-  const budaBufferAccountId = loadBudaBufferAccountId();
-
   const excludedMovementIds = loadExcludedCheckingIncomeMovementIds();
   const refundCategoryByMovementId = new Map(loadCheckingExpenseRefunds().map((r) => [r.movement_id, r.category_slug]));
   const forceIncludedMovementIds = loadForceIncludedCheckingIncomeMovementIds();
+  const incomeKinds = mergedIncomeKindByMovementIdRecord();
 
-  const accountWithdrawalsByAccountId = new Map(
-    accountIds.map((accountId) => [accountId, loadCheckingWithdrawals(accountId)])
-  );
-
-  const creditsForBatching: CheckingCreditWithId[] = [];
-  for (const accountId of accountIds) {
-    for (const credit of loadCheckingCreditsWithId(accountId)) {
-      if (excludedMovementIds.has(credit.movement_id)) continue;
-      if (refundCategoryByMovementId.has(credit.movement_id)) continue;
-      creditsForBatching.push(credit);
-    }
+  const credits = accountIds.flatMap(loadCheckingCreditsWithId);
+  /** What the bank's own text says of a credit, whatever else fits it. */
+  const textReasons = new Map<number, IncomeAutoFilterReason>();
+  const withdrawals = new Map(accountIds.map((accountId) => [accountId, loadCheckingWithdrawals(accountId)]));
+  for (const c of credits) {
+    if (isExcludedCheckingInflow(c.description)) textReasons.set(c.movement_id, "excluded_description");
+    else if (creditIsReversingMercadoCapitalesCargo(c, withdrawals.get(c.account_id) ?? [])) textReasons.set(c.movement_id, "mercado_capitales_reversal");
   }
-  const { batchByMovementId: fintualWireBatchByMovementId } =
-    buildFintualIncomingWireBatches(creditsForBatching);
-
-  const filterCtx: IncomeFilterContext = {
-    accountWithdrawalsByAccountId,
-    allWithdrawals,
-    deposits,
-    splittablePool,
-    afpOutflows,
-    ledgerCapitalOutflows,
-    budaBufferAccountId,
-    fintualWireBatchByMovementId,
-    matchedFintualWireBatchKeys: new Set(),
-    consumedCapitalReturnWithdrawalKeys: new Set(),
-    consumedCapitalReturnLedgerOutflowKeys: new Set(),
-  };
-
-  const ledgerOutflowKeyByCreditId = new Map<number, string>();
-  /** The filter's verdict, noting which credits took the outflow it consumed, if it consumed one. */
-  const classify = (credit: CheckingCreditWithId): IncomeAutoFilterReason | null => {
-    const outflows = filterCtx.consumedCapitalReturnLedgerOutflowKeys;
-    const [outflowsBefore, batchesBefore] = [outflows.size, filterCtx.matchedFintualWireBatchKeys.size];
-    const reason = classifyCheckingCreditForIncome(credit, filterCtx);
-    const taken = outflows.size > outflowsBefore ? [...outflows].at(-1) : undefined;
-    if (taken != null) {
-      const batch = filterCtx.matchedFintualWireBatchKeys.size > batchesBefore ? fintualWireBatchByMovementId.get(credit.movement_id) : undefined;
-      for (const id of batch?.movement_ids ?? [credit.movement_id]) ledgerOutflowKeyByCreditId.set(id, taken);
-    }
-    return reason;
-  };
+  // A credit that is already explained is never searched for: the user's classification (a refund, an income kind, a
+  // forced line), a payslip's pay, or the term deposit it returns.
+  const mayBeReturn = credits.filter(
+    (c) =>
+      !refundCategoryByMovementId.has(c.movement_id) &&
+      !forceIncludedMovementIds.has(c.movement_id) &&
+      incomeKinds[c.movement_id] == null &&
+      textReasons.get(c.movement_id) !== "mercado_capitales_reversal"
+  );
+  const { reasonByCredit, claims: capitalReturnClaims } = matchCapitalReturns(
+    mayBeReturn.filter((c) => !excludedMovementIds.has(c.movement_id)),
+    mayBeReturn.filter((c) => excludedMovementIds.has(c.movement_id)),
+    accountIds
+  );
 
   const lines: FlowCheckingIncomeLine[] = [];
   const filtered_lines: FlowFilteredCheckingIncomeLine[] = [];
   const refund_lines: (FlowCheckingIncomeLine & { category_slug: string })[] = [];
 
-  for (const accountId of accountIds) {
-    for (const credit of loadCheckingCreditsWithId(accountId)) {
-      if (excludedMovementIds.has(credit.movement_id)) continue;
-      // The user's classification wins over the auto filters: a refund is neither income nor a
-      // capital return, and must not consume a redemption another credit should claim.
-      const refundCategory = refundCategoryByMovementId.get(credit.movement_id);
-      if (refundCategory != null) {
-        refund_lines.push({ ...toCheckingIncomeLine(credit, accountLabels), category_slug: refundCategory });
-        continue;
-      }
-
-      const forceInclude = forceIncludedMovementIds.has(credit.movement_id);
-      const filterReason = forceInclude
-        ? null
-        : classify(credit);
-
-      if (filterReason != null) {
-        const amount_clp = Math.round(credit.amount_clp);
-        filtered_lines.push({
-          movement_id: credit.movement_id,
-          account_id: credit.account_id,
-          account_label: accountLabels.get(credit.account_id) ?? String(credit.account_id),
-          received_on: credit.occurred_on,
-          amount_clp,
-          amount_usd: null,
-          description: credit.description,
-          filter_reason: filterReason,
-        });
-        continue;
-      }
-
-      lines.push(toCheckingIncomeLine(credit, accountLabels));
+  for (const credit of credits) {
+    if (excludedMovementIds.has(credit.movement_id)) continue;
+    // The user's classification wins over the auto filters: a refund is neither income nor a
+    // capital return, and must not consume a redemption another credit should claim.
+    const refundCategory = refundCategoryByMovementId.get(credit.movement_id);
+    if (refundCategory != null) {
+      refund_lines.push({ ...toCheckingIncomeLine(credit, accountLabels), category_slug: refundCategory });
+      continue;
     }
+
+    const filterReason = forceIncludedMovementIds.has(credit.movement_id)
+      ? null
+      : (reasonByCredit.get(credit.movement_id) ?? textReasons.get(credit.movement_id) ?? null);
+
+    if (filterReason != null) {
+      const amount_clp = Math.round(credit.amount_clp);
+      filtered_lines.push({
+        movement_id: credit.movement_id,
+        account_id: credit.account_id,
+        account_label: accountLabels.get(credit.account_id) ?? String(credit.account_id),
+        received_on: credit.occurred_on,
+        amount_clp,
+        amount_usd: null,
+        description: credit.description,
+        filter_reason: filterReason,
+      });
+      continue;
+    }
+
+    lines.push(toCheckingIncomeLine(credit, accountLabels));
   }
 
   // A foreign checking account's bank-listed credits (a US salary) are income in its currency,
@@ -465,19 +477,6 @@ function computeCheckingIncome(): CheckingIncomeComputation {
     });
   }
 
-  // Income-excluded credits are still real money returning to checking — e.g. a cuenta_ahorro
-  // withdrawal booked as "Depósito en Efectivo" / "con Vales Vista", which the user excludes from
-  // income. They must not count as income, but they DO consume the matching net-worth redemption so
-  // those outflows link (per the rule: cuenta de ahorro outflows pair with checking inflows). Run them
-  // through the same matcher purely for its key-consumption side effect, after the income pass so an
-  // excluded credit never pre-empts a redemption that a real income inflow should claim.
-  for (const accountId of accountIds) {
-    for (const credit of loadCheckingCreditsWithId(accountId)) {
-      if (!excludedMovementIds.has(credit.movement_id)) continue;
-      classify(credit);
-    }
-  }
-
   lines.sort((a, b) => {
     const byDate = b.received_on.localeCompare(a.received_on);
     if (byDate !== 0) return byDate;
@@ -501,13 +500,13 @@ function computeCheckingIncome(): CheckingIncomeComputation {
       lines,
       manual: loadManualIncomeEntries(),
       work_earnings: loadPayrollWorkEarnings(),
-      income_kind_by_movement_id: mergedIncomeKindByMovementIdRecord(),
+      income_kind_by_movement_id: incomeKinds,
       payroll_period_by_movement_id: payrollPeriodByMovementIdRecord(),
       excluded_lines: loadExcludedCheckingIncomeLines(),
       filtered_lines,
       refund_lines,
     },
-    capitalReturnClaims: { outflowKeys: filterCtx.consumedCapitalReturnLedgerOutflowKeys, byCredit: ledgerOutflowKeyByCreditId },
+    capitalReturnClaims,
   };
 }
 
