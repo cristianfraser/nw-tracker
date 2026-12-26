@@ -21,7 +21,7 @@ const forks = perWorkerDb ? testForkCount() : 1;
  * Two projects: most files share one module graph per fork (`isolate: false`), so the ~1,7 s of
  * process start and module load each file used to pay is paid once per fork. A file that calls
  * `vi.mock` / `vi.doMock` replaces modules in that graph — a later file in the same fork would get
- * the mock — so those files run in the `isolated` project, a fresh module graph each. Found by
+ * the mock — so those files run in the `isolated` project, a fresh process each. Found by
  * scanning the source, so a new mocking file lands there without a list to keep. What a shared
  * file must leave behind (env, timers, spies, registries) is reset by `vitest.setup.ts`.
  */
@@ -51,12 +51,11 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: "shared", include: ["src/**/*.test.ts"], exclude: isolatedFiles, poolOptions: { forks: { isolate: false } } },
+        test: { name: "shared", include: ["src/**/*.test.ts"], exclude: isolatedFiles, isolate: false },
       },
-      // Vitest 3: the root `poolOptions.forks.isolate` (below) decides whether a fork process is
-      // reused; a project's own setting decides whether the reused process drops its module graph
-      // and mocks before each file. So these files get a fresh graph without a fresh process.
-      { extends: true, test: { name: "isolated", include: isolatedFiles, poolOptions: { forks: { isolate: true } } } },
+      // A fresh process each. The sequencer starts them before the shared files: Vitest ends a shared
+      // fork whenever the next file in line is another project's.
+      { extends: true, test: { name: "isolated", include: isolatedFiles, isolate: true } },
     ],
     /**
      * Forks (process isolation): better-sqlite3 in vitest worker threads segfaults
@@ -72,13 +71,7 @@ export default defineConfig({
      * printed at the top of the run; reproduce an order with `--sequence.seed=<seed>`.
      */
     sequence: { sequencer: SlowFirstSequencer, shuffle: false },
-    poolOptions: {
-      forks: {
-        isolate: false,
-        maxForks: forks,
-        minForks: forks,
-      },
-    },
+    maxWorkers: forks,
     /**
      * Must be set before `db.ts` loads so Vitest never opens `nw-tracker.db`.
      * `test.env` overrides the process env inside workers, so honor an explicit

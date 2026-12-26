@@ -3,10 +3,10 @@
  *
  * The base `nw-tracker.test.db` is generated (or migrated) once per run by `vitest.globalSetup.ts`
  * and is never opened by a test file. Each fork works on its own clone,
- * `nw-tracker.test.r<run>.w<N>.db`: <run> is the Vitest host process (so two runs in one checkout
- * never share a clone) and N the fork's `VITEST_POOL_ID` (Vitest reuses an id only after its
- * process exited). Imported by `vitest.config.ts`, the global setup and the worker setup file —
- * keep it free of server imports.
+ * `nw-tracker.test.r<run>.w<fork>.db`: <run> is the Vitest host process (so two runs in one checkout
+ * never share a clone) and <fork> the fork's own pid. Not its `VITEST_POOL_ID`: Vitest 4 hands an id
+ * to the next fork while the last one is still ending. Imported by `vitest.config.ts`, the global
+ * setup and the worker setup file — keep it free of server imports.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -28,8 +28,8 @@ function requireDigits(label: string, value: string): string {
   return value;
 }
 
-export function workerTestDbName(runId: string, poolId: string): string {
-  return `nw-tracker.test.r${requireDigits(TEST_RUN_ID_ENV, runId)}.w${requireDigits("VITEST_POOL_ID", poolId)}.db`;
+export function workerTestDbName(runId: string, forkPid: string): string {
+  return `nw-tracker.test.r${requireDigits(TEST_RUN_ID_ENV, runId)}.w${requireDigits("the fork's pid", forkPid)}.db`;
 }
 
 /**
@@ -85,8 +85,8 @@ export function removeWorkerTestDbs(runId?: string): void {
  * Clone the base for this fork when the run has not yet (APFS clones are instant and
  * copy-on-write; elsewhere `COPYFILE_FICLONE` falls back to a plain copy). Returns the clone's name.
  */
-export function ensureWorkerTestDb(runId: string, poolId: string): string {
-  const name = workerTestDbName(runId, poolId);
+export function ensureWorkerTestDb(runId: string, forkPid: string): string {
+  const name = workerTestDbName(runId, forkPid);
   const target = path.join(testDataDir, name);
   if (!fs.existsSync(target)) {
     const base = path.join(testDataDir, BASE_TEST_DB);

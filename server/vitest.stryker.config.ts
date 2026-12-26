@@ -35,12 +35,12 @@ export default defineConfig({
   test: {
     environment: "node",
     projects: [
-      { extends: true, test: { name: "shared", include: sharedFiles, poolOptions: { forks: { isolate: false } } } },
-      { extends: true, test: { name: "isolated", include: isolatedFiles, poolOptions: { forks: { isolate: true } } } },
+      { extends: true, test: { name: "shared", include: sharedFiles, isolate: false } },
+      { extends: true, test: { name: "isolated", include: isolatedFiles, isolate: true } },
     ],
     pool: "forks",
     fileParallelism: forks > 1,
-    poolOptions: { forks: { isolate: false, maxForks: forks, minForks: forks } },
+    maxWorkers: forks,
     env: {
       NW_TRACKER_TEST_DB: BASE_TEST_DB,
       [TEST_RUN_ID_ENV]: String(process.pid),

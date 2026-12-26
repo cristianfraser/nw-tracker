@@ -16,6 +16,8 @@ const CHANNEL = { server: "http://127.0.0.1:9", topic: "push_test_topic" };
 
 afterEach(() => {
   resetPushStormWindow();
+  // A spy left on `console.error` would be handed to the next test with its calls.
+  vi.restoreAllMocks();
 });
 
 function stubFetch(impl: (url: string, init: RequestInit) => Promise<Response>) {

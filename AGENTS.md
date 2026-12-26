@@ -224,7 +224,7 @@ older ones.
 - The ingest and client suites share processes too and have no module mocks: a first `vi.mock` there needs the server's
   two-project split.
 - To find a leak, run every file through one process on a few seeds: `NW_TRACKER_TEST_FORKS=1` in `server/`, or
-  `npx vitest run --maxWorkers=1 --minWorkers=1 --sequence.seed=<n>` in `ingest/` or `client/`. Keep `pool: "forks"`:
+  `npx vitest run --maxWorkers=1 --sequence.seed=<n>` in `ingest/` or `client/`. Keep `pool: "forks"`:
   better-sqlite3 crashes in worker threads.
 - **`npm run test` is the full check** (typecheck and Vitest). `npm run test:related -- <files>` is for quick feedback
   only: it misses what a migration, the demo generator, the baseline or a JSON fixture reaches.
