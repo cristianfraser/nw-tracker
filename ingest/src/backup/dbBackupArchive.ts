@@ -32,12 +32,22 @@ async function sha256OfFile(file: string): Promise<string> {
   return hash.digest("hex");
 }
 
-/** Run a tool: resolves on exit 0, else throws with its stderr. `stdin` is written then closed; stdout goes to `stdout` or is dropped. */
+/**
+ * A tool may exit before what is piped to it is written, and an unheard `EPIPE` on that stream would take
+ * the process down. The tool's exit code says how it went, so only that error is let go.
+ */
+function ignoreBrokenPipe(stream: NodeJS.WritableStream, reject: (err: Error) => void): void {
+  stream.on("error", (err: NodeJS.ErrnoException) => {
+    if (err.code !== "EPIPE") reject(err);
+  });
+}
+
+/** Run a tool: resolves on exit 0, else throws with its stderr. `stdin` is written then closed (without it the tool gets none); stdout goes to `stdout` or is dropped. */
 export function runTool(cmd: string, args: string[], opts: { stdin?: string; stdout?: fs.WriteStream } = {}): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(cmd, args, { stdio: [opts.stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
     let stderr = "";
-    child.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
+    child.stderr!.on("data", (d: Buffer) => (stderr += d.toString()));
     child.on("error", (err) => reject(new Error(`db backup: could not run ${cmd}: ${err.message}`)));
     const out = opts.stdout;
     const outDone: Promise<void> =
@@ -47,8 +57,8 @@ export function runTool(cmd: string, args: string[], opts: { stdin?: string; std
             out.on("finish", () => res());
             out.on("error", rej);
           });
-    if (out) child.stdout.pipe(out);
-    else child.stdout.resume();
+    if (out) child.stdout!.pipe(out);
+    else child.stdout!.resume();
     child.on("close", (code) => {
       if (code !== 0) {
         reject(new Error(`db backup: ${cmd} exited ${code}: ${stderr.trim().slice(0, 500)}`));
@@ -56,7 +66,10 @@ export function runTool(cmd: string, args: string[], opts: { stdin?: string; std
       }
       outDone.then(resolve, reject);
     });
-    child.stdin.end(opts.stdin ?? "");
+    if (child.stdin) {
+      ignoreBrokenPipe(child.stdin, reject);
+      child.stdin.end(opts.stdin);
+    }
   });
 }
 
@@ -99,18 +112,24 @@ function restorePipe(archive: string, passphrase: string, iterations: number, on
     xz.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
     openssl.on("error", (err) => fail(new Error(`db backup: could not run openssl: ${err.message}`)));
     xz.on("error", (err) => fail(new Error(`db backup: could not run xz: ${err.message}`)));
+    ignoreBrokenPipe(xz.stdin, fail);
     openssl.stdout.pipe(xz.stdin);
     xz.stdout.on("data", onData);
-    let opensslCode: number | null = null;
-    openssl.on("close", (code) => (opensslCode = code));
-    xz.on("close", (code) => {
+    const closed = (child: typeof openssl) => new Promise<number | null>((done) => child.on("close", done));
+    // Either may close first: the verdict waits for both.
+    void Promise.all([closed(openssl), closed(xz)]).then(([opensslCode, xzCode]) => {
       if (failed) return;
-      if (opensslCode !== 0 || code !== 0) {
-        fail(new Error(`db backup: the archive does not restore (openssl ${opensslCode}, xz ${code}): ${stderr.trim().slice(0, 500)}`));
+      if (opensslCode !== 0 || xzCode !== 0) {
+        fail(new Error(`db backup: the archive does not restore (openssl ${opensslCode}, xz ${xzCode}): ${stderr.trim().slice(0, 500)}`));
         return;
       }
       resolve();
     });
+    // An xz that gave up reads no more, and openssl would wait for ever on the full pipe.
+    xz.on("close", (code) => {
+      if (code !== 0) openssl.kill();
+    });
+    ignoreBrokenPipe(openssl.stdin, fail);
     openssl.stdin.end(`${passphrase}\n`);
   });
 }

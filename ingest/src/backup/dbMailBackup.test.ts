@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { configBundleFiles, sealConfigBundle, sealFile } from "./dbBackupArchive.js";
+import { configBundleFiles, openSealed, runTool, sealConfigBundle, sealFile } from "./dbBackupArchive.js";
 import {
   DB_BACKUP_MAX_SNAPSHOT_AGE_MS,
   DB_BACKUP_SNAPSHOT_HEADER,
@@ -185,5 +185,19 @@ describe("sealing (real xz, openssl and tar)", () => {
     fs.writeFileSync(path.join(bare, "PARSERS.md"), "x");
     expect(() => configBundleFiles(bare)).toThrow(/\.env is missing/);
     await expect(sealFile(path.join(dir, "missing.db"), "a\nb")).rejects.toThrow(/line break/);
+  });
+});
+
+describe("a tool that exits before reading what it is sent", () => {
+  // Past any pipe's buffer, so the write always finds the reader gone.
+  const unread = "x".repeat(8 * 1024 * 1024);
+
+  it("settles by its exit code instead of dying on the broken pipe", async () => {
+    await expect(runTool("true", [], { stdin: unread })).resolves.toBeUndefined();
+    await expect(runTool("false", [], { stdin: unread })).rejects.toThrow(/false exited 1/);
+  });
+
+  it("fails a sealed file that is none", async () => {
+    await expect(openSealed(Buffer.alloc(1024, 1), "synthetic", 1000)).rejects.toThrow(/does not restore/);
   });
 });
