@@ -48,7 +48,7 @@ paths:
   recorded calls do hold bodies and real bank data, so mute the recorder where a call carries a token.
 - **An address can carry the person's RUT or account**: it reaches a log line, a file name or an error message only
   through `redactUrl.ts` (Lider's Python: `mask_path`), one rule with one case file.
-  The run log and the run report redact once more (`steps.ts`): a step's raw words reach the server nowhere else.
+  The run log and the run report redact once more (`steps.ts`); text put in a payload does not pass there.
 - **A page read stands beside an API answer, never in its place** (`pageReads.ts`): nothing is sent from it and it satisfies
   no check. A difference is a notice. A reader is written from a saved page.
 - **A page load that times out is loaded once more** (`loadOnceMore`, `navigation.ts`), only when the load submits nothing.
