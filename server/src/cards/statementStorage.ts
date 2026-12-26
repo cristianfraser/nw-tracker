@@ -6,7 +6,7 @@
  * **The fingerprint** (`import_fingerprint`) lets the incremental import skip a statement whose
  * content is what was imported last time: a hash of the statement's stored columns and of each of
  * its lines' stored columns — what the ledger keeps of the document, not the bytes a source
- * printed, so two renderings of the same statement (a number written «13,77» or «13.77», a
+ * printed, so two renderings of the same statement (a number written «16,42» or «16.42», a
  * re-downloaded PDF under another file name) hash alike. The statement's identity columns (its
  * document name and close: the row the import resolves it to) and the columns the import derives
  * (the line kind, the origin-currency label, the dedupe keys, ids) stay out, and so do the lines

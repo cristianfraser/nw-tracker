@@ -409,11 +409,11 @@ describe("ccFacturadoFinancingProjection on a dollar card", () => {
 
   it("projects the link in dollars: slices to the cent, the interest gap, each slice's pesos at its day's mid", () => {
     const lines: FlowCcExpenseLineRow[] = [
-      usdLine(USD_FINANCED, 120, { statement_line_id: 21, category_slug: "supermarket", purchase_key: "line-pr:21" }),
-      usdLine(USD_FINANCED, 126.7, { statement_line_id: 22, category_slug: "restaurants", purchase_key: "line-pr:22" }),
+      usdLine(USD_FINANCED, 135, { statement_line_id: 21, category_slug: "supermarket", purchase_key: "line-pr:21" }),
+      usdLine(USD_FINANCED, 110.3, { statement_line_id: 22, category_slug: "restaurants", purchase_key: "line-pr:22" }),
     ];
     MONTHS.forEach((m, i) => {
-      for (const [key, value] of [["usdA", 42], ["usdB", 43]] as const) {
+      for (const [key, value] of [["usdA", 41.3], ["usdB", 42.5]] as const) {
         lines.push(
           usdLine(USD_FINANCING, value, {
             line_role: "installment_cuota",
@@ -439,35 +439,35 @@ describe("ccFacturadoFinancingProjection on a dollar card", () => {
         ],
       },
     ];
-    // The financed statement billed exactly the two lines: 246,70; the cuotas paid 255,00.
-    const out = applyCcFacturadoFinancingProjection(lines, links, () => 246.7, (_c, k) => ({ usdA: 6, usdB: 2.3 })[k]!);
+    // The financed statement billed exactly the two lines: 245,30; the cuotas paid 251,40.
+    const out = applyCcFacturadoFinancingProjection(lines, links, () => 245.3, (_c, k) => ({ usdA: 4, usdB: 2.1 })[k]!);
     const projected = out.filter((l) => l.gastos_scope === "split_only");
     expect(projected.length).toBe(9);
     const usd = (l: FlowCcExpenseLineRow) => l.billing_value!.value;
     const byCat = (slug: string) => projected.filter((l) => l.category_slug === slug).map(usd);
-    // 126,70 in three: 42,23 + 42,24 + 42,23 (to the cent, summing back).
-    expect(byCat("restaurants")).toEqual([42.23, 42.24, 42.23]);
-    expect(byCat("supermarket")).toEqual([40, 40, 40]);
-    // The interest gap 8,30 as bills.
-    expect(byCat("bills")).toEqual([2.77, 2.76, 2.77]);
+    // 110,30 in three: 36,77 + 36,76 + 36,77 (to the cent, summing back).
+    expect(byCat("restaurants")).toEqual([36.77, 36.76, 36.77]);
+    expect(byCat("supermarket")).toEqual([45, 45, 45]);
+    // The interest gap 6,10 as bills.
+    expect(byCat("bills")).toEqual([2.03, 2.04, 2.03]);
     for (const l of projected) {
       expect(l.billing_value!.currency).toBe("usd");
       expect(l.amount_usd).toBe(usd(l));
       const day = l.purchase_on!;
       expect(l.amount_clp).toBe(Math.round(convertCurrency(usd(l), "usd", "clp", day, { side: "mid" })!));
     }
-    expect(projected.filter((l) => l.category_slug === "restaurants").every((l) => l.installment_total_clp === 126.7)).toBe(true);
+    expect(projected.filter((l) => l.category_slug === "restaurants").every((l) => l.installment_total_clp === 110.3)).toBe(true);
   });
 
   it("refuses a link whose financing cuotas are in another frame", () => {
     const lines: FlowCcExpenseLineRow[] = [
-      usdLine(USD_FINANCED, 120, { statement_line_id: 21, category_slug: "supermarket", purchase_key: "line-pr:21" }),
+      usdLine(USD_FINANCED, 135, { statement_line_id: 21, category_slug: "supermarket", purchase_key: "line-pr:21" }),
       cuota("pesoA", "2026-07", 1, 42_000),
     ];
     const links: CcFacturadoFinancingLink[] = [
       { id: 3, financed_account_id: USD_FINANCED, financed_billing_month: "2026-06", financing: [{ account_id: FINANCING, purchase_key: "pesoA" }] },
     ];
-    expect(() => applyCcFacturadoFinancingProjection(lines, links, () => 120, () => 0)).toThrow(/pays a USD facturado/);
+    expect(() => applyCcFacturadoFinancingProjection(lines, links, () => 135, () => 0)).toThrow(/pays a USD facturado/);
   });
 });
 

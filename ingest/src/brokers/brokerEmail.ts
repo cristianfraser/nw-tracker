@@ -447,7 +447,7 @@ export function subjectNamesMoney(subject: string): boolean {
 
 const FINTUAL_MATCHERS: Matcher[] = [
   {
-    // "Recibiste un dividendo de SPY por 2,38 dólares" (template until 2026-08) — and, since
+    // "Recibiste un dividendo de SPY por 2,72 dólares" (template until 2026-08) — and, since
     // 2026-09, just "Recibiste un dividendo de VTBBB": the amount moved to the
     // body («Recibiste un dividendo de VTBBB por US $6,80 y lo asignamos a tu cuenta»). Without
     // an amount anywhere the event stays a transaction but incomplete (a nudge), never silent.
@@ -469,7 +469,7 @@ const FINTUAL_MATCHERS: Matcher[] = [
     },
   },
   {
-    // "Invertiste US $2,38 dólares en 0,004531176 acciones de State Street SPDR S&P 500 ETF Trust"
+    // "Invertiste US $2,72 dólares en 0,004945455 acciones de State Street SPDR S&P 500 ETF Trust"
     kind: "buy",
     is_transaction: true,
     re: /^Invertiste (?:US \$\s*)?([\d.,]+) d[óo]lares en ([\d.,]+) acciones de (.+)$/i,
@@ -514,7 +514,7 @@ const FINTUAL_MATCHERS: Matcher[] = [
     },
   },
   {
-    // "Invertiremos US $2,38 de tus dólares en …" — the order, not the fill. Not a movement:
+    // "Invertiremos US $2,72 de tus dólares en …" — the order, not the fill. Not a movement:
     // the matching "Invertiste" arrives when it executes, and counting both would double.
     kind: "order_placed",
     is_transaction: false,
@@ -766,7 +766,7 @@ const RACIONAL_MATCHERS: Matcher[] = [
   {
     // "Agregaste USD $5.432,10 a tu Billetera" — the CLP→USD conversion, which the movements
     // list in the app does not show at all. The body carries the CLP leg: «Estos dólares los
-    // compraste con tu depósito de $4.xxx.xxx, a un precio promedio de $920,39 por dólar.»
+    // compraste con tu depósito de $4.xxx.xxx, a un precio promedio de $915,20 por dólar.»
     kind: "wallet_funded",
     is_transaction: true,
     re: /^Agregaste USD \$\s*([\d.,]+) a tu Billetera/i,

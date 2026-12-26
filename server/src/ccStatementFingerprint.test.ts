@@ -74,10 +74,10 @@ describe("ccStatementFingerprint", () => {
   });
 
   it("hashes what is stored, not how a source printed it", () => {
-    // The same dollars written «13,77» by the parser and carried as 13.77 by another source.
-    const usd = rec({ currency: "usd", parser_layout: "international_usd", amount_clp: "", amount_usd: "13,77" });
+    // The same dollars written «16,42» by the parser and carried as 16.42 by another source.
+    const usd = rec({ currency: "usd", parser_layout: "international_usd", amount_clp: "", amount_usd: "16,42" });
     const st = parsedStatements([usd])[0]!;
-    expect(st.lines[0]!.amount).toBe(13.77);
+    expect(st.lines[0]!.amount).toBe(16.42);
     // The document key and the identity columns the row is resolved by stay out.
     expect(fingerprint([usd])).toBe(fingerprint([{ ...usd, dedupe_key: "another-key" }]));
     expect(fingerprint([usd])).toBe(fingerprint([{ ...usd, source_pdf: "vitest-fp-redownload.pdf" }]));

@@ -22,14 +22,14 @@ Beginning Balance                            $0.02                      $ --
                                                                                              3
 Holdings
 Symbol   Description                              Quantity   Market Price   Market Value   Cost Price   Unrealized TD   Cost Basis
-*Cash    USD                                      $ --       $ --           $2.38          $ --         $ --            $ --
+*Cash    USD                                      $ --       $ --           $2.72          $ --         $ --            $ --
 VTAAA    VITEST A CORP COM                        12.345678901   $50.00     $617.28        $60.00       -$123.46        $740.74
 VTBBB    VITEST B PLC SHS                         4.250125000    $200.00    $850.03        $220.00      -$85.00         $935.03
                                                                                              4
 Income
 Trade Date   Entry Type               Symbol   Description                                                         Net Amt
-  07/31/2026 Dividends                VTAAA    Cash DIV @ 1.250000, Pos QTY: 2.240000000, Rec Date: 2026-06-18           $2.80
-  07/31/2026 Div. Adj(NRA Withheld)   VTAAA    DIV tax withholding on $2.80 at 15% for tax country CHL; w8w9: w8        -$0.42
+  07/31/2026 Dividends                VTAAA    Cash DIV @ 1.250000, Pos QTY: 2.560000000, Rec Date: 2026-06-18           $3.20
+  07/31/2026 Div. Adj(NRA Withheld)   VTAAA    DIV tax withholding on $3.20 at 15% for tax country CHL; w8w9: w8        -$0.48
   07/15/2026 Dividends                VTBBB    Cash DIV @ 1.600000, Pos QTY: 4.250125000, Rec Date: 2026-07-01          $6.80
   06/30/2026 Cash Interest** - June 2026 Sweep                                                                            $0.02
 
@@ -70,15 +70,15 @@ describe("fintualAccionesDocs — Alpaca monthly statement", () => {
       {
         trade_date: "2026-07-31",
         symbol: "VTAAA",
-        gross: 2.8,
+        gross: 3.2,
         per_share: 1.25,
-        position_qty: 2.24,
+        position_qty: 2.56,
         record_date: "2026-06-18",
-        withholding: 0.42,
+        withholding: 0.48,
         withholding_rate_pct: 15,
         tax_country: "CHL",
         w8w9: "w8",
-        net: 2.38,
+        net: 2.72,
       },
       // No NRA line: credited in full (an Irish plc), withholding 0 and no rate invented.
       {
@@ -109,7 +109,7 @@ describe("fintualAccionesDocs — Alpaca monthly statement", () => {
       )
     ).toThrow(/unrecognised Income line/);
     expect(() =>
-      parseAlpacaMonthlyStatementText(ALPACA_STATEMENT.replace("on $2.80 at 15%", "on $2.70 at 15%"))
+      parseAlpacaMonthlyStatementText(ALPACA_STATEMENT.replace("on $3.20 at 15%", "on $3.10 at 15%"))
     ).toThrow(/matches 0 dividend line/);
     expect(() => parseAlpacaMonthlyStatementText(ALPACA_STATEMENT.replace("Period: JULY - 2026", ""))).toThrow(/Period/);
     expect(() => parseAlpacaMonthlyStatementText(ALPACA_STATEMENT.replace("\nFees\n", "\nFeez\n"))).toThrow(/not closed/);
@@ -143,7 +143,7 @@ describe("broker.dividend_statement payloads", () => {
     const payload = brokerDividendStatementKind.payload.parse(dividendStatementPayload(ALPACA_STATEMENT, "julio.pdf", "cartola"));
     expect(payload.document).toEqual({ kind: "monthly_statement", name: "julio.pdf", label: "2026-07" });
     expect(payload.dividends.map((d) => [d.symbol, d.net, d.withholding_jurisdiction])).toEqual([
-      ["VTAAA", 2.38, "US"],
+      ["VTAAA", 2.72, "US"],
       ["VTBBB", 6.8, null],
     ]);
     expect(payload.interest).toEqual([{ date: "2026-06-30", amount: 0.02, description: "June 2026 Sweep" }]);

@@ -43,7 +43,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from grocery_receipt_model import Item, Parsed, ReceiptParseError, clp, real_purchased_at
 
-# An amount at the end of a line: `990`, `6.900`, `1,890`, `46.486`, OCR `4  .499`.
+# An amount at the end of a line: `990`, `6.900`, `1,890`, `45.250`, OCR `4  .499`.
 AMT = r"\d{1,3}(?:\s*[.,]\s*\d{3})+|\d{1,3}"
 RE_BOLETA = re.compile(r"ELECTRONICA\s*N\S*\s*(\d{8,})")
 RE_ISSUER = re.compile(r"^\s*CENCOSUD\s+RETAIL\s+S\.?\s*A\.?", re.I)
@@ -65,7 +65,7 @@ RE_IGNORED_TOTAL_LINE = re.compile(r"^\s*(NETO|TOTAL\s+IVA)\b")
 # The PUNTOS CENCOSUD banner (always opened by asterisks, however the OCR reads its words) or the
 # lines that follow it.
 RE_TOTALS_END = re.compile(r"^\s*\*|PUNTOS\s*CENCOSUD|USTED PODRIA|^\s*NOMBRE\s*:|SALDO DE PUNTOS", re.I)
-# The card slip / TRX block: `03/02/30 12:00` or `17/09/26 13:46:42`.
+# The card slip / TRX block: `03/02/30 12:00` or `04/02/30 12:00:30`.
 RE_DATETIME = re.compile(r"\b(\d{2})/(\d{2})/(\d{2})\s+(\d{2}):(\d{2})(?::(\d{2}))?\b")
 RE_HAS_DIGIT = re.compile(r"\d")
 

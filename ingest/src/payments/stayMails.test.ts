@@ -91,7 +91,7 @@ describe("Airbnb confirmations", () => {
   const zw = (s: string) => [...s].join("‌");
 
   it("reads the 2020 layout: the card's row, not the credit", () => {
-    const text = `Your reservation is confirmed You’re going to Pueblo Sur! Casa del Lago Prueba Private room hosted by Ana Thursday, ${zw("6 February 2034 Check-in is flexible")} Friday, ${zw("7 February 2034 Checkout by 12:00 PM")} View full itinerary Payments Payment 1 of 2 $15,400 Jan 28, 2034 · 11:50PM -03 Referral Credit Payment 2 of 2 $7,915 Jan 28, 2034 · 11:50PM -03 MASTERCARD •••• 1111 Amount paid (CLP) $23,315 Reservation code HMTEST0001 Cancellation policy`;
+    const text = `Your reservation is confirmed You’re going to Pueblo Sur! Casa del Lago Prueba Private room hosted by Ana Thursday, ${zw("6 February 2034 Check-in is flexible")} Friday, ${zw("7 February 2034 Checkout by 12:00 PM")} View full itinerary Payments Payment 1 of 2 $14,900 Jan 28, 2034 · 11:50PM -03 Referral Credit Payment 2 of 2 $7,915 Jan 28, 2034 · 11:50PM -03 MASTERCARD •••• 1111 Amount paid (CLP) $22,815 Reservation code HMTEST0001 Cancellation policy`;
     const r = valid(airbnb.decode(mail("Reservation confirmed for Pueblo Sur", "2034-01-28 23:50", text, "automated@airbnb.com"))!);
     expect(r).toMatchObject({
       processor: "airbnb",
@@ -118,17 +118,17 @@ describe("Airbnb confirmations", () => {
 
   it("reads the 2023 layout, its year from the payment, across a new year", () => {
     const text = mojibake(
-      `You’re all set for Costa Prueba You’re all set for Costa Prueba Quiet Prueba Getaway Entire home/flat hosted by Ana Check-in Mon, 30 Dec 14:00 Checkout Fri, 3 Jan 10:00 Address 1 Calle Payments MASTERCARD •••••1111 Dec 26, 2034 · 04:22 PM CLST $337.67 Amount paid (USD) $337.67 Change reservation Reservation code: HMTEST0003 Visit help centre`
+      `You’re all set for Costa Prueba You’re all set for Costa Prueba Quiet Prueba Getaway Entire home/flat hosted by Ana Check-in Mon, 30 Dec 14:00 Checkout Fri, 3 Jan 10:00 Address 1 Calle Payments MASTERCARD •••••1111 Dec 26, 2034 · 04:22 PM CLST $325.40 Amount paid (USD) $325.40 Change reservation Reservation code: HMTEST0003 Visit help centre`
     );
     const r = valid(airbnb.decode(mail("Reservation confirmed for Costa Prueba", "2034-12-26 16:22", text))!);
-    expect(r).toMatchObject({ payee: { name: "Quiet Prueba Getaway" }, amount: 337.67, currency: "usd", paid_at_chile: "2034-12-26 16:22", concept: "Costa Prueba, 2034-12-30 → 2035-01-03 (4 noches)" });
+    expect(r).toMatchObject({ payee: { name: "Quiet Prueba Getaway" }, amount: 325.40, currency: "usd", paid_at_chile: "2034-12-26 16:22", concept: "Costa Prueba, 2034-12-30 → 2035-01-03 (4 noches)" });
     expect(r.stay).toEqual({ check_in: "2034-12-30", check_out: "2035-01-03", city: "Costa Prueba" });
   });
 
   it("decodes a stay paid with credit alone, and receipts and cancellations, to null; throws without a reservation code", () => {
-    const creditOnly = `You’re going to Pueblo Sur! Casa Prueba Shared room hosted by Ana Thursday, 6 February 2034 Check-in Friday, 7 February 2034 Checkout Payments Payment 1 of 1 $15,400 Jan 28, 2034 · 11:50PM -03 Referral Credit Amount paid (CLP) $15,400 Reservation code HMTEST0004`;
+    const creditOnly = `You’re going to Pueblo Sur! Casa Prueba Shared room hosted by Ana Thursday, 6 February 2034 Check-in Friday, 7 February 2034 Checkout Payments Payment 1 of 1 $14,900 Jan 28, 2034 · 11:50PM -03 Referral Credit Amount paid (CLP) $14,900 Reservation code HMTEST0004`;
     expect(airbnb.decode(mail("Reservation confirmed for Pueblo Sur", "2034-01-28 23:50", creditOnly))).toBeNull();
-    expect(airbnb.decode(mail("Your receipt from Airbnb", "2034-01-28 23:58", "Total (CLP) $23,315"))).toBeNull();
+    expect(airbnb.decode(mail("Your receipt from Airbnb", "2034-01-28 23:58", "Total (CLP) $22,815"))).toBeNull();
     expect(airbnb.decode(mail("Airbnb Reservation Cancelled", "2034-02-01 23:32", "Total refund $39515 CLP"))).toBeNull();
     expect(() => airbnb.decode(mail("Reservation confirmed for Pueblo Sur", "2034-01-28 23:50", creditOnly.replace(/Reservation code \S+/, ""))))
       .toThrow(/no reservation code/);

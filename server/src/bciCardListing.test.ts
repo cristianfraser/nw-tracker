@@ -55,7 +55,7 @@ function receipt(): MortgagePaymentReceiptPayload {
 /** The night's listing: a purchase, a cuota of a plan re-listed at its purchase date, the lender's cuota under its cut name. */
 function lines() {
   return [
-    listingLine(D_SHOP, "VITEST HOGAR", 21_990),
+    listingLine(D_SHOP, "VITEST HOGAR", 18_450),
     listingLine(D_PLAN, "VITEST TIENDA CUOTAS", 100_000),
     listingLine(D_LENDER, "TOKU *METLIFE HIPOTE", 882_144),
   ];
@@ -115,7 +115,7 @@ describe("the Lider BCI card's unbilled listing", () => {
 
     expect(cardLines().map((l) => [l.merchant, l.amount]).sort()).toEqual([
       ["TOKU *METLIFE HIPOTE", 882_144],
-      ["VITEST HOGAR", 21_990],
+      ["VITEST HOGAR", 18_450],
     ]);
     // Under Vitest a write does not re-sync the links by itself.
     syncExpenseLinksNow();

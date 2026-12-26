@@ -141,10 +141,10 @@ describe("merchantExpenseNotes", () => {
   });
 
   it("names the receipt's app on its charge — pesos to the peso, or dollars within 4% — and leaves other charges alone", () => {
-    const pesos = line("2037-02-11", { pesos: 12990 });
+    const pesos = line("2037-02-11", { pesos: 11850 });
     const dollars = line("2037-02-13", { usd: 5.1 }); // 5.100 pesos vs a 5.190 receipt: 1,8%
     const unrelated = line("2037-02-12", { pesos: 3300 });
-    send(receipt("2037-02-10", [{ app: "Example Chat - Meet People", product: "Boost", amount: 12990 }]));
+    send(receipt("2037-02-10", [{ app: "Example Chat - Meet People", product: "Boost", amount: 11850 }]));
     send(receipt("2037-02-12", [{ app: "Example Game: Towers", product: "Gems", amount: 5190 }]));
     expect(named(pesos)).toBe("example chat");
     expect(named(dollars)).toBe("example game");
