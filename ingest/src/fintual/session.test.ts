@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fintualSessionStore } from "./gql.js";
+import { FintualSignInNeededError, type FintualSession } from "nw-tracker-contracts/fintualSession";
+import { fintualSessionStore, signedInAgainWhenEnded } from "./gql.js";
 import { signInToFintual, type FintualPageState, type FintualSignInDeps } from "./session.js";
 
 const CREDS = { email: "me@example.com", password: "typed-pass" };
@@ -27,6 +28,7 @@ function fakeSite(states: FintualPageState[], signedInFrom: number) {
       events.push(`probe ${cookie}`);
       return reads >= signedInFrom;
     },
+    assertCodeReadable: () => undefined,
     code: async () => "123456",
     sleep: async (ms) => void (clock += ms),
     now: () => new Date(clock),
@@ -67,18 +69,31 @@ describe("signInToFintual", () => {
     const { deps, events } = fakeSite(["form"], 99);
     await expect(signInToFintual(CREDS, deps)).rejects.toThrow(/waited 10 s for the sign-in form to go away: it is still shown after the password was sent once/);
     expect(events.filter((e) => e.startsWith("form"))).toHaveLength(1);
+    await expect(signInToFintual(CREDS, fakeSite(["form"], 99).deps)).rejects.toMatchObject({
+      reason: "password_refused",
+      failureClass: { class: "needs_owner", kind: "credentials_rejected" },
+    });
+  });
+
+  it("sends no password where the code could not be read", async () => {
+    const { deps, events } = fakeSite(["form"], 99);
+    deps.assertCodeReadable = () => {
+      throw new Error("no mail here");
+    };
+    await expect(signInToFintual(CREDS, deps)).rejects.toThrow("no mail here");
+    expect(events.filter((e) => e.startsWith("form"))).toEqual([]);
   });
 
   it("gives up on a refused code and on a page it does not recognise, with the reason", async () => {
-    await expect(signInToFintual(CREDS, fakeSite(["form", "code"], 99).deps)).rejects.toThrow(/the code field to go away/);
+    await expect(signInToFintual(CREDS, fakeSite(["form", "code"], 99).deps)).rejects.toMatchObject({ reason: "code_refused", message: expect.stringMatching(/still asks after the code from the mail was typed once/) as string });
     await expect(signInToFintual(CREDS, fakeSite(["unknown"], 99).deps)).rejects.toThrow(/the page shows neither/);
     await expect(signInToFintual(CREDS, fakeSite(["app"], 99).deps)).rejects.toThrow(/not answered as signed in/);
   });
 });
 
 /**
- * A page a person can act on: `view` and `signedIn` are what the browser shows now. A code prompt
- * that stays open until it is answered or withdrawn.
+ * A page a person can act on: `view` and `signedIn` are what the browser shows now. The wait for
+ * the code stays open until it is withdrawn.
  */
 function livePage(view: FintualPageState, signedIn = false) {
   const site = { view, signedIn };
@@ -98,6 +113,7 @@ function livePage(view: FintualPageState, signedIn = false) {
       cookieNames: async () => ["_ga", "uid"],
     },
     probe: async (cookie) => cookie === "session-cookie",
+    assertCodeReadable: () => undefined,
     code: (_requestedAt, signal) =>
       new Promise((_resolve, reject) => {
         events.push("asked");
@@ -120,7 +136,7 @@ function livePage(view: FintualPageState, signedIn = false) {
 }
 
 describe("signInToFintual with a person at the window", () => {
-  it("withdraws its question when the code is typed in the window, and reads the session", async () => {
+  it("ends its wait for the mail when the code is typed in the window, and reads the session", async () => {
     const { deps, events, site, whenIdle } = livePage("form");
     let sleeps = 0;
     whenIdle(() => {
@@ -136,14 +152,14 @@ describe("signInToFintual with a person at the window", () => {
     expect(events).toEqual([]);
   });
 
-  it("types the code the terminal gives", async () => {
+  it("types the code read from the mail", async () => {
     const { deps, events } = livePage("form");
     deps.code = async () => "654321";
     await signInToFintual(CREDS, deps);
     expect(events).toEqual(["form", "code 654321"]);
   });
 
-  it("names the code when nobody gives one, and withdraws the question", async () => {
+  it("names the code when none is read, and ends the wait", async () => {
     const { deps, events } = livePage("form");
     await expect(signInToFintual(CREDS, deps)).rejects.toThrow(/waited 10 s for the one-time code/);
     expect(events).toEqual(["form", "asked", "withdrawn"]);
@@ -206,6 +222,47 @@ describe("a page of the app without a session", () => {
     deps.code = async () => "654321";
     expect(await signInToFintual(CREDS, deps)).toEqual({ session: "session-cookie", passwordSent: true });
     expect(events).toEqual(["open sign-in", "form", "code 654321"]);
+  });
+});
+
+describe("signedInAgainWhenEnded", () => {
+  /** A session that has ended until `signIn` runs. */
+  function ended(stored: string | null, opts: { env?: boolean; stays?: boolean } = {}) {
+    let signedIn = false;
+    let signIns = 0;
+    const session: FintualSession = {
+      send: async (request) => {
+        if (!signedIn) throw new FintualSignInNeededError("The Fintual session has ended");
+        return request("cookie");
+      },
+    };
+    const store = { read: () => stored, write: opts.env ? null : () => undefined };
+    const again = signedInAgainWhenEnded(session, store, async () => {
+      signIns += 1;
+      await Promise.resolve();
+      signedIn = !opts.stays;
+    });
+    return { send: () => again.send(async () => new Response("ok")), signIns: () => signIns };
+  }
+
+  it("signs in once for all the requests that found it ended, and sends each again", async () => {
+    const site = ended("a=1");
+    const answers = await Promise.all([site.send(), site.send(), site.send()]);
+    expect(answers.map((a) => a.status)).toEqual([200, 200, 200]);
+    expect(site.signIns()).toBe(1);
+  });
+
+  it("gives up after one when the new session is refused too", async () => {
+    const site = ended("a=1", { stays: true });
+    await expect(site.send()).rejects.toThrow(FintualSignInNeededError);
+    expect(site.signIns()).toBe(1);
+  });
+
+  it("does not sign in where nobody ever did, nor over .env's session", async () => {
+    for (const site of [ended(null), ended("a=1", { env: true })]) {
+      await expect(site.send()).rejects.toThrow(FintualSignInNeededError);
+      expect(site.signIns()).toBe(0);
+    }
   });
 });
 

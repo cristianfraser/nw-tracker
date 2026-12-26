@@ -48,12 +48,12 @@ function fakeKeychain(initial: Record<string, string> = {}) {
 /** A mail check that answers from a list, then passes; it records the inboxes it was asked to open. */
 function fakeChecks(results: MailCheckResult[] = []) {
   const checked: MailInbox[] = [];
-  const passwords: string[] = [];
+  const passwords: (string | null)[] = [];
   return {
     checked,
     passwords,
     checks: {
-      mail: async (inbox: MailInbox, password: string): Promise<MailCheckResult> => {
+      mail: async (inbox: MailInbox, password: string | null): Promise<MailCheckResult> => {
         checked.push(inbox);
         passwords.push(password);
         return results.shift() ?? { ok: true };
@@ -71,14 +71,14 @@ function freshFolder(): void {
 const readJson = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
 const exists = (name: string): boolean => fs.existsSync(path.join(dir, name));
 
-/** A Fintual sign-in that fails with each listed message in turn, then succeeds; `code` makes it ask for one. */
-function fakeFintual(opts: { failures?: string[]; code?: boolean } = {}) {
+/** A Fintual sign-in that fails with each listed message in turn, then succeeds. */
+function fakeFintual(opts: { failures?: string[] } = {}) {
   const failures = [...(opts.failures ?? [])];
-  const signIns: { email: string; code: string | null }[] = [];
-  const signIn: FintualSignIn = async (email, askCode) => {
+  const signIns: string[] = [];
+  const signIn: FintualSignIn = async (email) => {
     const failure = failures.shift();
     if (failure !== undefined) throw new Error(failure);
-    signIns.push({ email, code: opts.code ? await askCode(new AbortController().signal) : null });
+    signIns.push(email);
   };
   return { signIn, signIns };
 }
@@ -280,6 +280,13 @@ describe("npm run setup", () => {
     }
   });
 
+  it("asks for the mail before Fintual, whose code is read from it", async () => {
+    const r = await run(["n", RUT, ...NO_TO_ALL_SITES]);
+    const at = (question: RegExp) => r.questions.findIndex((q) => question.test(q));
+    expect(at(/read your mail/)).toBeGreaterThanOrEqual(0);
+    expect(at(/read your mail/)).toBeLessThan(at(/use Fintual/));
+  });
+
   it("mail can be skipped whole", async () => {
     const r = await run(["n", RUT, ...NO_TO_ALL_SITES]);
     expect(loadSetupConfig()?.sources.mail).toEqual({ enabled: false });
@@ -318,10 +325,10 @@ describe("npm run setup", () => {
       expect(r.stored).toEqual(["nw-tracker-racional/me@example.com"]);
     });
 
-    it("keeps a stored password unless asked to replace it, and a file's own keys and RUT spelling", async () => {
-      const r = await run(["3", "", "", "2", "", "3", "y", "y", "new clave", ""], { keychain: stored() });
-      // The question says whose password a yes would replace.
-      expect(r.questions).toContain("A password for Banco Santander (12345678-5) is already stored in the Keychain. Replace it? [y/N] ");
+    it("keeps a stored password unless the person says no to keeping it, and a file's own keys and RUT spelling", async () => {
+      const r = await run(["3", "", "", "2", "", "3", "y", "n", "new clave", ""], { keychain: stored() });
+      // The question says whose password it is; Enter keeps it.
+      expect(r.questions).toContain("A password for Banco Santander (12345678-5) is already stored in the Keychain. Keep it? [Y/n] ");
       // Santander kept (Enter, Enter), the same RUT typed again, then Santander's password replaced.
       expect(r.stored).toEqual(["nw-tracker-santander/12.345.678-5"]);
       expect(r.items.get("nw-tracker-santander/12.345.678-5")).toBe("new clave");
@@ -442,7 +449,7 @@ describe("npm run setup", () => {
 
     it("a mistyped mail password leaves the stored one as it was", async () => {
       const refused: MailCheckResult = { ok: false, kind: "auth", message: "Invalid credentials" };
-      const r = await run(["1", "", "p", "typo-one", "d", "me@example.com", "", "typo-two", "d", "n", ""], { keychain: stored(), checks: fakeChecks([refused, refused]) });
+      const r = await run(["1", "", "p", "typo-one", "d", "me@example.com", "", "n", "typo-two", "d", "n", ""], { keychain: stored(), checks: fakeChecks([refused, refused]) });
       expect(r.passwords).toEqual(["typo-one", "typo-two"]);
       expect(r.stored).toEqual([]);
       expect(r.items.get("nw-tracker-gmail/me@example.com")).toBe("stored-mail-secret");
@@ -482,7 +489,7 @@ describe("npm run setup", () => {
       expect(kept.writes).toBe(0);
       // The file takes the item's spelling: the Python fetcher asks letter for letter.
       expect(readJson("santander-fetch.json")).toMatchObject({ rut: "12.345.670-k" });
-      expect((await runOnKeychain(["3", "", "y", "new clave", ""], bank)).items).toEqual(["nw-tracker-santander/12.345.670-k"]);
+      expect((await runOnKeychain(["3", "", "n", "new clave", ""], bank)).items).toEqual(["nw-tracker-santander/12.345.670-k"]);
 
       const racional = fakeSecurity({ items: { "nw-tracker-racional/Me@Example.com": "app" } });
       const app = await runOnKeychain(["6", "y", "me@example.com", "", ""], racional);
@@ -491,9 +498,35 @@ describe("npm run setup", () => {
 
       const mail = fakeSecurity({ items: { "nw-tracker-gmail/Other@Example.com": "mail" } });
       fs.rmSync(path.join(dir, "email-fetch.json"));
-      const inbox = await runOnKeychain(["1", "", "other@example.com", "", "fresh", "", ""], mail);
+      const inbox = await runOnKeychain(["1", "", "other@example.com", "", "n", "fresh", "", ""], mail);
       expect(inbox.items).toEqual(["nw-tracker-gmail/Other@Example.com"]);
       expect(readJson("email-fetch.json")).toEqual({ inboxes: [{ address: "Other@Example.com", provider: "gmail" }] });
+    });
+
+    describe("a new installation whose Keychain already holds the inbox's password", () => {
+      beforeEach(freshFolder);
+      const refused: MailCheckResult = { ok: false, kind: "auth", message: "Invalid credentials" };
+
+      it("Enter keeps it: the mailbox is opened with the stored one, nothing is typed or written", async () => {
+        const r = await run(["", "me@example.com", "g", "", "", RUT, ...NO_TO_ALL_SITES], { keychain: stored() });
+        expect(r.questions).toContain("A password for Gmail (me@example.com) is already stored in the Keychain. Keep it? [Y/n] ");
+        expect(r.questions.filter((q) => /app password/.test(q))).toEqual([]);
+        expect(r.text()).not.toMatch(/2-Step Verification/);
+        expect(r.passwords).toEqual([null]);
+        expect(r.stored).toEqual([]);
+        expect(readJson("email-fetch.json")).toEqual({ inboxes: [{ address: "me@example.com", provider: "gmail" }] });
+      });
+
+      it("one that no longer opens the mailbox can be typed again, or kept unchecked", async () => {
+        const typed = await run(["", "me@example.com", "g", "", "p", "new-secret", "", RUT, ...NO_TO_ALL_SITES], { keychain: stored(), checks: fakeChecks([refused]) });
+        expect(typed.passwords).toEqual([null, "new-secret"]);
+        expect(typed.items.get("nw-tracker-gmail/me@example.com")).toBe("new-secret");
+        freshFolder();
+        const kept = await run(["", "me@example.com", "g", "", "o", "", RUT, ...NO_TO_ALL_SITES], { keychain: stored(), checks: fakeChecks([refused]) });
+        expect(kept.questions.filter((q) => /store it anyway/.test(q))).toEqual([]);
+        expect(kept.stored).toEqual([]);
+        expect(loadSetupConfig()?.sources.mail).toEqual({ enabled: true });
+      });
     });
 
     it("writes a new e-mail account in lower case", async () => {
@@ -599,13 +632,31 @@ describe("npm run setup", () => {
       expect(await runSkips(/backups/)).toEqual([]);
     });
 
-    it("Fintual: keeps the e-mail and the password, signs in and gives the code typed here", async () => {
-      const r = await run(["5", "y", "me@example.com", "fintual pass", "", "123456", ""], { keychain: stored(), fintual: fakeFintual({ code: true }) });
+    it("Fintual: keeps the e-mail and the password, signs in and never asks for a code", async () => {
+      const r = await run(["5", "y", "me@example.com", "fintual pass", "", ""], { keychain: stored() });
       expect(loadSetupConfig()).toMatchObject({ fintual: { email: "me@example.com" }, sources: { fintual: { enabled: true } } });
       expect(r.items.get("nw-tracker-fintual/me@example.com")).toBe("fintual pass");
-      expect(r.signIns).toEqual([{ email: "me@example.com", code: "123456" }]);
+      expect(r.signIns).toEqual(["me@example.com"]);
+      expect(r.questions.filter((q) => /code/i.test(q))).toEqual([]);
+      expect(r.text()).toMatch(/reads the code Fintual mails you from your inbox/);
+      expect(r.text()).not.toMatch(/is not one of the inboxes/);
       expect(r.text()).toMatch(/Signed in: the session is kept in the Keychain/);
       expect(r.text()).not.toMatch(/fintual pass/);
+    });
+
+    it("Fintual: with mail off it says the code cannot be read, and offers no sign-in", async () => {
+      await run(["1", "n", ""], { keychain: stored() });
+      const r = await run(["5", "y", "me@example.com", "fintual pass", ""], { keychain: stored() });
+      expect(r.text()).toMatch(/Mail is not set up here, so that code cannot be read and Fintual is not signed in to/);
+      expect(r.questions.filter((q) => /Sign in to Fintual now/.test(q))).toEqual([]);
+      expect(r.signIns).toEqual([]);
+      expect(loadSetupConfig()?.sources).toMatchObject({ fintual: { enabled: true } });
+    });
+
+    it("Fintual: says so when its e-mail is not an inbox the tracker reads", async () => {
+      const r = await run(["5", "y", "other@example.com", "fintual pass", "", ""], { keychain: stored() });
+      expect(r.text()).toMatch(/other@example\.com is not one of the inboxes the tracker reads/);
+      expect(r.signIns).toEqual(["other@example.com"]);
     });
 
     it("Fintual: a sign-in that does not finish is explained, and tried again only when asked", async () => {
@@ -616,7 +667,7 @@ describe("npm run setup", () => {
       expect(r.signIns).toEqual([]);
       expect(loadSetupConfig()?.sources).toMatchObject({ fintual: { enabled: true } });
       const retried = await run(["5", "y", "", "", "y", "y", ""], { keychain: r, fintual: fakeFintual({ failures: ["once"] }) });
-      expect(retried.signIns).toEqual([{ email: "me@example.com", code: null }]);
+      expect(retried.signIns).toEqual(["me@example.com"]);
     });
 
     it("Fintual: Enter after a failed sign-in does not send the password again", async () => {

@@ -169,8 +169,9 @@ for one and sends it with each of those requests. Without one, those records are
 
 **Fintual:** setup keeps its e-mail and password in the Keychain and signs in once, in a Chrome window, to
 get the session that the goals', the dollar wallet's and the asset list's reads need; the session is kept in
-the Keychain too, and the reads renew it. When it ends, «Needs attention» says so: sign in again with
-`npm run fetch:fintual-session -w nw-tracker-ingest`. The goals the
+the Keychain too, and the reads renew it. Fintual mails a code at each sign-in, which the tracker reads from
+your inbox, so set up the mail first. When the session ends the tracker signs in again by itself, at most once
+in 12 hours; when «Needs attention» asks for it, sign in with `npm run fetch:fintual-session -w nw-tracker-ingest`. The goals the
 app tracks are a table in code (`server/src/fintualGoals.ts`).
 
 ## Running locally

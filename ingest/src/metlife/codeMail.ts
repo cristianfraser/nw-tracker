@@ -27,7 +27,7 @@ export async function waitForMetlifeCode(opts: { requestedAt: Date; timeoutMs?: 
     subject: METLIFE_CODE_SUBJECT,
     extractCode: extractMetlifeCode,
     label: "MetLife",
-    validityMs: METLIFE_CODE_VALIDITY_MS,
+    reusedForMs: METLIFE_CODE_VALIDITY_MS,
     ...opts,
   });
 }

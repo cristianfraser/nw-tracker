@@ -53,6 +53,14 @@ export function readKeychainItemModifiedAt(service: string, account: string, run
   return keychainItemModifiedAt(r.stdout);
 }
 
+/** The account of a service's first item, for a service that keeps one; null when there is none. */
+export function keychainAccountOf(service: string, run: SecurityRun = runSecurity): string | null {
+  const r = run(["find-generic-password", "-s", service]);
+  if (r.status === SECURITY_ITEM_NOT_FOUND) return null;
+  if (r.status !== 0) throw new Error(`Keychain item "${service}" could not be looked up: ${securityFailureNote(r.stderr)}`);
+  return ACCOUNT_ATTRIBUTE.exec(r.stdout)?.[1] ?? null;
+}
+
 /**
  * A Keychain item's secret, or null when there is no such item; any other failure throws.
  *

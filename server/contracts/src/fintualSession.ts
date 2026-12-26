@@ -11,7 +11,8 @@
  *   more, so a session in use does not end by age. The old one may stop working, so the cookies an
  *   answer sets are kept before anything else is sent.
  *
- * No password is ever sent from here: an ended session is {@link FintualSignInNeededError}, for a person.
+ * No password is ever sent from here: an ended session is {@link FintualSignInNeededError}, and
+ * ingest's own sign-in (`ingest/src/fintual/signInGate.ts`) or a person's replaces it.
  */
 
 export const FINTUAL_GQL_URL = "https://fintual.cl/gql/";
@@ -34,7 +35,7 @@ const LEGACY_COOKIE = "_fintual_session_cookie";
 
 export type FintualCookie = { name: string; value: string };
 
-/** Nobody is signed in to Fintual any more (or ever was): only a person's sign-in helps. */
+/** Nobody is signed in to Fintual any more (or ever was): only a new sign-in helps. */
 export class FintualSignInNeededError extends Error {
   override name = "FintualSignInNeededError";
   constructor(readonly reason: string) {

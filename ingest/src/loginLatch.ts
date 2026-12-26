@@ -29,6 +29,8 @@ export type LoginLatchSpec = {
   site: string;
   /** What was rejected («RUT/Clave Digital»). */
   credentials: string;
+  /** How a person tries once regardless; `--force` when left out. */
+  byHand?: string;
 };
 
 export type LoginLatch = {
@@ -115,7 +117,7 @@ export function loginLatch(spec: LoginLatchSpec): LoginLatch {
           `Keychain item has not changed since. Presenting a wrong clave every night risks ${spec.site} blocking it. ` +
           `Log in by hand to confirm the current clave, store it with ` +
           `\`security add-generic-password -U -s ${keychainService} -a "${account}" -w\` and the latch clears itself ` +
-          `on the next run; \`--force\` tries once regardless.`,
+          `on the next run; \`${spec.byHand ?? "--force"}\` tries once regardless.`,
       );
     },
   };

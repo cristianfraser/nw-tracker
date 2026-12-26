@@ -30,5 +30,5 @@ const SPEC = { sender: CLAVE_UNICA_CODE_SENDER, subject: CLAVE_UNICA_CODE_SUBJEC
  * `timeoutMs` (the code itself expires in 5 minutes, so waiting longer is pointless).
  */
 export async function waitForClaveUnicaCode(opts: { requestedAt: Date; timeoutMs?: number; pollMs?: number }): Promise<string> {
-  return waitForMailedCode({ ...SPEC, label: "ClaveÚnica", validityMs: CODE_VALIDITY_MS, ...opts });
+  return waitForMailedCode({ ...SPEC, label: "ClaveÚnica", reusedForMs: CODE_VALIDITY_MS, ...opts });
 }

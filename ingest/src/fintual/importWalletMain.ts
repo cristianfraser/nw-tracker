@@ -39,6 +39,7 @@ import {
   type BrokerHoldingsApplyDetails,
   type BrokerMovementsApplyDetails,
 } from "nw-tracker-contracts";
+import { noteStepFailure } from "../stepFailure.js";
 import { reportStepResult } from "../stepResult.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { fetchFintualPesoBalance, fetchFintualWalletBalance } from "./walletBalance.js";
@@ -54,13 +55,21 @@ const forceReconcile = process.argv.includes("--reconcile");
 /** Send the shares Fintual states with the wallet list (the server's shares gate); off unless asked. */
 const sendHoldingsWithList = process.argv.includes("--holdings");
 
+/** Print and report a read of Fintual's that failed. */
+function notRead(what: string, err: unknown): void {
+  const line = `${what} NOT read — ${err instanceof Error ? err.message : String(err)}`;
+  console.log(line);
+  reportStepResult({ problems: [line] });
+  noteStepFailure(err);
+}
+
 async function main(): Promise<number> {
   const readAt = new Date().toISOString();
   let movements;
   try {
     movements = await fetchFintualCashInterests();
   } catch (err) {
-    console.log(`Fintual wallet NOT read — ${err instanceof Error ? err.message : String(err)}`);
+    notRead("Fintual wallet", err);
     return 1;
   }
   let details: BrokerMovementsApplyDetails;
@@ -125,7 +134,7 @@ async function reconcileWalletList(): Promise<number | null> {
       return 0;
     }
   } catch (err) {
-    console.log(`Fintual wallet list NOT read — ${err instanceof Error ? err.message : String(err)}`);
+    notRead("Fintual wallet list", err);
     return null;
   }
   const listCents = fintualWalletListCents(movements);
@@ -187,7 +196,7 @@ async function sendWalletBalance(): Promise<{ verdicts: BrokerBalancesApplyDetai
   try {
     balance = await fetchFintualWalletBalance();
   } catch (err) {
-    console.log(`Fintual wallet balance NOT read — ${err instanceof Error ? err.message : String(err)}`);
+    notRead("Fintual wallet balance", err);
     return null;
   }
   const verdicts = await sendBalances([balance], "fintual-wallet-balance", "Fintual wallet balance");
@@ -196,7 +205,7 @@ async function sendWalletBalance(): Promise<{ verdicts: BrokerBalancesApplyDetai
   try {
     pesos = await fetchFintualPesoBalance();
   } catch (err) {
-    console.log(`Fintual peso balance NOT read — ${err instanceof Error ? err.message : String(err)}`);
+    notRead("Fintual peso balance", err);
     return { verdicts, pesoFailed: true };
   }
   const pesoVerdicts = await sendBalances([pesos], "fintual-peso-balance", "Fintual peso balance");
@@ -235,7 +244,7 @@ async function sendHoldings(): Promise<BrokerHoldingsApplyDetails["verdicts"] | 
   try {
     positions = await fetchFintualPositions();
   } catch (err) {
-    console.log(`Fintual shares NOT read — ${err instanceof Error ? err.message : String(err)}`);
+    notRead("Fintual shares", err);
     return null;
   }
   let details: BrokerHoldingsApplyDetails;

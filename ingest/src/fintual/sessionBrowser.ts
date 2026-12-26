@@ -1,19 +1,19 @@
 /**
  * The real halves of the Fintual sign-in (`session.ts`): the page in the installed Chrome, the probe
- * against `/gql/`, the code mail, and the Keychain on both ends (password in, session out).
+ * against `/gql/`, and the Keychain on both ends (password in, session out).
  *
  * `SITE` is what the unattended run of 2026-12-24 found true: the form was filled and sent once, the
- * code read from its mail and typed, and the browser reached the signed-in home. Where the site
- * changes, the person can finish the step by hand in the window and the session is still collected.
+ * code read from its mail (`codeMail.ts`) and typed, and the browser reached the signed-in home. Where
+ * the site changes, a person can finish the step by hand in the window and the session is still collected.
  */
 import type { Page } from "playwright-core";
 import { FINTUAL_REFRESH_COOKIE, FINTUAL_SESSION_KEYCHAIN, fintualSessionFromCookies } from "nw-tracker-contracts/fintualSession";
 import { firstPage, launchBrowser } from "../browser.js";
-import { waitForMailedCode } from "../email/codeMail.js";
 import { keychainStore, readKeychainSecret, type KeychainStore } from "../keychain.js";
 import { log } from "../log.js";
 import { resolveFintualProfileDir } from "../paths.js";
-import { fintualGql } from "./gql.js";
+import { assertFintualCodeReadable, waitForFintualCode } from "./codeMail.js";
+import { fintualGqlWith } from "./gqlRequest.js";
 import {
   FINTUAL_KEYCHAIN_SERVICE,
   signInToFintual,
@@ -21,6 +21,7 @@ import {
   type FintualSignInPage,
   type FintualSignInResult,
 } from "./session.js";
+import { gatedFintualSignIn } from "./signInGate.js";
 
 const SITE = {
   homeUrl: "https://fintual.cl/f/home/",
@@ -31,11 +32,6 @@ const SITE = {
   password: 'input[type="password"]',
   submit: 'button[type="submit"]',
   code: 'input[autocomplete="one-time-code"], input[name*="code" i], input[name*="otp" i]',
-  /** The code mail, read only by a run with nobody at the terminal. */
-  codeMailSender: "fintual",
-  codeMailSubject: /c[oó]digo/i,
-  codeInMail: /(?<!\d)(\d{6})(?!\d)/,
-  codeValidityMs: 10 * 60_000,
 } as const;
 
 const visible = (page: Page, selector: string): Promise<boolean> => page.locator(selector).first().isVisible();
@@ -98,8 +94,7 @@ const PROBE_TIMEOUT_MS = 30_000;
 async function probeFintualSession(session: string): Promise<boolean> {
   const operation = "NwTrackerSessionProbe";
   try {
-    const data = (await fintualGql(operation, `query ${operation} { me { id } }`, {}, {
-      session: { send: (request) => request(session) },
+    const data = (await fintualGqlWith({ send: (request) => request(session) }, operation, `query ${operation} { me { id } }`, {}, {
       referer: SITE.homeUrl,
       timeoutMs: PROBE_TIMEOUT_MS,
     })) as { me?: unknown } | null;
@@ -111,48 +106,35 @@ async function probeFintualSession(session: string): Promise<boolean> {
   return false;
 }
 
-/** The one-time code from the mail, for a run with nobody there to type it. */
-function mailedFintualCode(requestedAt: Date): Promise<string> {
-  return waitForMailedCode({
-    label: "Fintual",
-    sender: SITE.codeMailSender,
-    subject: SITE.codeMailSubject,
-    extractCode: (text) => SITE.codeInMail.exec(text)?.[1] ?? null,
-    validityMs: SITE.codeValidityMs,
-    requestedAt,
-  });
-}
-
 /**
- * Sign in as `email` with the password the Keychain holds and keep the session there.
- * `askCode` is how a person at the terminal gives a one-time code (its signal withdraws the
- * question); without it the code mail is read.
- * The window is visible when someone is there, parked off-screen otherwise.
+ * Sign in as `email` with the password the Keychain holds and keep the session there. A one-time
+ * code is read from the mail. `attended`: a person at the terminal asked for it, so the window is
+ * visible and an earlier failure does not stop it; otherwise it is parked off-screen and the bounds
+ * of `signInGate.ts` hold.
  */
-export async function fintualSignInAndStore(opts: {
-  email: string;
-  askCode?: (signal: AbortSignal) => Promise<string>;
-  keychain?: KeychainStore;
-}): Promise<Pick<FintualSignInResult, "passwordSent">> {
-  const password = readKeychainSecret(FINTUAL_KEYCHAIN_SERVICE, opts.email);
-  const askCode = opts.askCode;
-  const context = await launchBrowser({ profileDir: resolveFintualProfileDir(), headless: false, background: askCode === undefined });
-  try {
-    const result = await signInToFintual(
-      { email: opts.email, password },
-      {
-        page: browserPage(await firstPage(context)),
-        probe: probeFintualSession,
-        // A mail wait that is no longer needed runs out on its own; the sign-in does not wait for it.
-        code: askCode ? (_requestedAt, signal) => askCode(signal) : mailedFintualCode,
-        sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-        now: () => new Date(),
-        log,
-      }
-    );
-    (opts.keychain ?? keychainStore()).store(FINTUAL_SESSION_KEYCHAIN.service, FINTUAL_SESSION_KEYCHAIN.account, result.session);
-    return { passwordSent: result.passwordSent };
-  } finally {
-    await context.close();
-  }
+export async function fintualSignInAndStore(opts: { email: string; attended: boolean; keychain?: KeychainStore }): Promise<Pick<FintualSignInResult, "passwordSent">> {
+  // Before a try is counted and a browser opened.
+  if (!opts.attended) assertFintualCodeReadable();
+  return gatedFintualSignIn(opts, async () => {
+    const password = readKeychainSecret(FINTUAL_KEYCHAIN_SERVICE, opts.email);
+    const context = await launchBrowser({ profileDir: resolveFintualProfileDir(), headless: false, background: !opts.attended });
+    try {
+      const result = await signInToFintual(
+        { email: opts.email, password },
+        {
+          page: browserPage(await firstPage(context)),
+          probe: probeFintualSession,
+          assertCodeReadable: assertFintualCodeReadable,
+          code: waitForFintualCode,
+          sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+          now: () => new Date(),
+          log,
+        }
+      );
+      (opts.keychain ?? keychainStore()).store(FINTUAL_SESSION_KEYCHAIN.service, FINTUAL_SESSION_KEYCHAIN.account, result.session);
+      return { passwordSent: result.passwordSent };
+    } finally {
+      await context.close();
+    }
+  });
 }

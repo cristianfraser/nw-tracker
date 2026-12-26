@@ -26,23 +26,22 @@ import { afcLoginMethod, type AfcLoginMethod } from "../config.js";
 import { AUTOMATIC_LENDERS, automaticLender, type AutomaticLenderId } from "../mortgageLenders.js";
 import { fetchFileText, fetchKeychainService, readFetchFile, removeFetchFileWithoutOwnKeys, writeFetchFile, type FetchFileName } from "./fetchFiles.js";
 import { loadSetupConfig, mortgageByCardOnFile, saveSetupConfig, type SetupConfig, type SourceId } from "./setupConfig.js";
-import { TerminalClosedError, type Terminal } from "./terminal.js";
+import type { Terminal } from "./terminal.js";
 
 /** Why a mailbox could not be opened: the password was refused, the server was not reached, or anything else. */
 export type MailCheckResult = { ok: true } | { ok: false; kind: "auth" | "connection" | "other"; message: string };
 
 /** The checks that change nothing where they look. Tests hand in fakes. */
 export type SetupChecks = {
-  /** Connect to the inbox with `password` (not stored yet) and open the mailbox read-only. */
-  mail(inbox: MailInbox, password: string): Promise<MailCheckResult>;
+  /** Connect to the inbox with `password` (not stored yet; null: the one in the Keychain) and open the mailbox read-only. */
+  mail(inbox: MailInbox, password: string | null): Promise<MailCheckResult>;
 };
 
 /**
- * Sign in to Fintual as `email` with the stored password and keep the session (`fetch:fintual-session`).
- * `askCode` asks the person for a one-time code, and `signal` withdraws the question when the
- * sign-in no longer needs it. It rejects when the sign-in does not finish.
+ * Sign in to Fintual as `email` with the stored password and keep the session (`fetch:fintual-session`);
+ * the one-time code is read from the inboxes. It rejects when the sign-in does not finish.
  */
-export type FintualSignIn = (email: string, askCode: (signal: AbortSignal) => Promise<string>) => Promise<void>;
+export type FintualSignIn = (email: string) => Promise<void>;
 
 export type SetupDeps = { terminal: Terminal; keychain: KeychainStore; checks: SetupChecks; fintualSignIn: FintualSignIn; platform: NodeJS.Platform };
 
@@ -108,6 +107,10 @@ async function askSecret(t: Terminal, question: string, clean: (typed: string) =
     t.say(`This password cannot be stored: ${problem}. Type it again.`);
   }
 }
+
+/** Whether the password already in the Keychain stays, asked wherever there is one. The account says whose it is. */
+const keepStoredPassword = (t: Terminal, name: string, account: string): Promise<boolean> =>
+  yesNo(t, `A password for ${name} (${account}) is already stored in the Keychain. Keep it?`, true);
 
 const emailProblem = (value: string): string | null => (z.email().safeParse(value).success ? null : "That does not look like an e-mail address.");
 
@@ -176,8 +179,9 @@ function mailFailureHelp(inbox: MailInbox, result: Exclude<MailCheckResult, { ok
  * Open an inbox's mailbox with the typed password, and only then store it (or when the person says
  * to keep it unchecked): a typo must not replace a password that works. False when the person gives
  * the inbox up, which leaves the Keychain as it was; so does keeping a password stored before.
+ * `useStored`: the mailbox is opened with the stored password first, and one is typed only if the person then says so.
  */
-async function setInboxPassword(ctx: Ctx, inbox: MailInbox): Promise<boolean> {
+async function setInboxPassword(ctx: Ctx, inbox: MailInbox, useStored = false): Promise<boolean> {
   const t = ctx.terminal;
   const store = (password: string): void => {
     ctx.keychain.store(inbox.keychain_service, inbox.address, password);
@@ -185,34 +189,43 @@ async function setInboxPassword(ctx: Ctx, inbox: MailInbox): Promise<boolean> {
   };
   const hadPassword = ctx.keychain.storedAccount(inbox.keychain_service, inbox.address) !== null;
   let typed: string | null = null;
+  let stored = useStored;
   for (;;) {
     // Google shows an app password in four groups; the spaces (no-break ones when copied) are not part of it.
     const clean = inbox.provider === "gmail" ? (value: string) => value.replace(/\s+/g, "") : undefined;
-    typed ??= await askSecret(t, PASSWORD_QUESTION[inbox.provider], clean);
+    if (!stored) typed ??= await askSecret(t, PASSWORD_QUESTION[inbox.provider], clean);
     t.say(`Checking ${inbox.address} (opening the mailbox, reading nothing)...`);
     const result = await ctx.checks.mail(inbox, typed);
     if (result.ok) {
       t.say("It works.");
-      store(typed);
+      if (typed !== null) store(typed);
       return true;
     }
     for (const line of mailFailureHelp(inbox, result)) t.say(line);
     t.say(`(what the server said: ${result.message})`);
     t.say(hadPassword ? "Nothing was changed: the password stored before is still the one in the Keychain." : "Nothing was stored.");
     const always = { p: "type the password again", t: "try again as it is", k: "store it anyway and keep the inbox unchecked", d: "drop this inbox" };
-    // Only where there is one: the password typed now is the one that failed, the stored one may well work.
-    const options: Record<string, string> = hadPassword ? { p: always.p, t: always.t, o: "keep the old password, the one stored before", k: always.k, d: always.d } : always;
+    // Only where there is one: a password typed now is the one that failed, the stored one may well work.
+    const old = { o: stored ? "keep the stored password and leave the inbox unchecked" : "keep the old password, the one stored before" };
+    const options: Record<string, string> = stored
+      ? { p: "type another password", t: always.t, ...old, d: always.d }
+      : hadPassword
+        ? { p: always.p, t: always.t, ...old, k: always.k, d: always.d }
+        : always;
     const next = await choose(t, "What now?", options, "p");
     if (next === "o") {
       t.say(`Kept: ${inbox.address} goes on with the password stored before.`);
       return true;
     }
-    if (next === "k") {
+    if (next === "k" && typed !== null) {
       store(typed);
       return true;
     }
     if (next === "d") return false;
-    if (next === "p") typed = null;
+    if (next === "p") {
+      typed = null;
+      stored = false;
+    }
   }
 }
 
@@ -223,13 +236,16 @@ async function addInbox(ctx: Ctx, inboxes: MailInbox[]): Promise<void> {
   );
   const provider: MailProvider =
     mailProviderOf(address) ?? ((await choose(t, "Which service is it? (only these two can be read for now)", { g: "Gmail", p: "Proton" }, "g")) === "g" ? "gmail" : "proton");
-  t.say();
-  for (const line of PROVIDER_HELP[provider]) t.say(line);
-  t.say();
   // The address is the Keychain account: an item already there gives its spelling.
   const stored = ctx.keychain.storedAccount(mailInboxOf(address, provider).keychain_service, address);
   const inbox = mailInboxOf(stored ?? canonicalAccount(address), provider);
-  if (!(await setInboxPassword(ctx, inbox))) return;
+  const keep = stored !== null && (await keepStoredPassword(t, PROVIDER_NAMES[provider], inbox.address));
+  if (!keep) {
+    t.say();
+    for (const line of PROVIDER_HELP[provider]) t.say(line);
+    t.say();
+  }
+  if (!(await setInboxPassword(ctx, inbox, keep))) return;
   // The database backup mail goes to the first inbox, which must be Gmail: a first Gmail inbox goes in front.
   if (provider === "gmail" && !inboxes.some((i) => i.provider === "gmail")) inboxes.unshift(inbox);
   else inboxes.push(inbox);
@@ -367,9 +383,6 @@ function loginStatus(ctx: Ctx, source: LoginSource): string {
   return account ? `on: ${shownAccount(source, account)}${how}, ${passwordState(ctx, loginService(source), account)}` : "on, but its file is missing: run this step again";
 }
 
-/** Whose password it is, so that a yes replaces the one the person means. */
-const storedPasswordQuestion = (name: string, account: string): string => `A password for ${name} (${account}) is already stored in the Keychain. Replace it?`;
-
 /** Whether to sign in to a site, and with what: its file, its password in the Keychain and its switch. */
 async function runLogin(ctx: Ctx, source: LoginSource): Promise<void> {
   const t = ctx.terminal;
@@ -397,7 +410,7 @@ async function runLogin(ctx: Ctx, source: LoginSource): Promise<void> {
   // The file states the item's own spelling: not every reader of it looks for another one.
   const account = stored ?? (source.identifier === "email" ? canonicalAccount(written) : written);
   if (account !== written) writeFetchFile(source.id, { [source.identifier]: account });
-  if (stored === null || (await yesNo(t, storedPasswordQuestion(claveUnica ? "ClaveÚnica" : source.name, shownAccount(source, account)), false))) {
+  if (stored === null || !(await keepStoredPassword(t, claveUnica ? "ClaveÚnica" : source.name, shownAccount(source, account)))) {
     ctx.keychain.store(service, account, await askSecret(t, claveUnica ? "Your ClaveÚnica" : `Your ${source.password}`));
     t.say("Stored in the Keychain.");
   }
@@ -524,7 +537,17 @@ const fintualStep: Step = {
     setSwitch(ctx, "fintual", true);
     t.say("Fintual is on.");
     t.say("Its dollar wallet is read with a session, which a sign-in in a Chrome window gets: the tracker");
-    t.say("types your e-mail and password there once, and asks you here for a code if Fintual sends one.");
+    t.say("types your e-mail and password there once, and reads the code Fintual mails you from your inbox.");
+    const inboxes = switchOf(ctx, "mail") === true ? inboxesOnFile() : [];
+    if (inboxes.length === 0) {
+      t.say("Mail is not set up here, so that code cannot be read and Fintual is not signed in to. Set up the");
+      t.say(`mail (step 1), then run this step again or: ${FINTUAL_SESSION_COMMAND}`);
+      return;
+    }
+    if (!inboxes.some((i) => canonicalAccount(i.address) === canonicalAccount(email))) {
+      t.say(`Note: ${email} is not one of the inboxes the tracker reads. The sign-in finishes only if`);
+      t.say(`Fintual's code also reaches ${inboxes.map((i) => i.address).join(" or ")}.`);
+    }
     // After a sign-in that did not finish, Enter must not send the same password again.
     let fallback = true;
     for (;;) {
@@ -533,11 +556,10 @@ const fintualStep: Step = {
         return;
       }
       try {
-        await ctx.fintualSignIn(email, (signal) => t.ask("The code Fintual sent you (type it here or in the Chrome window): ", signal));
+        await ctx.fintualSignIn(email);
         t.say("Signed in: the session is kept in the Keychain.");
         return;
       } catch (err) {
-        if (err instanceof TerminalClosedError) throw err;
         fallback = false;
         t.say(`The sign-in did not finish: ${err instanceof Error ? err.message : String(err)}`);
         t.say("If the password was mistyped, run this step again and replace it before another try: a few");
@@ -557,7 +579,7 @@ async function keepServiceItem(ctx: Ctx, service: string, name: string, typed: s
   const t = ctx.terminal;
   const stored = ctx.keychain.storedAccount(service, typed);
   const email = stored ?? canonicalAccount(typed);
-  if (stored === null || (await yesNo(t, storedPasswordQuestion(name, email), false))) {
+  if (stored === null || !(await keepStoredPassword(t, name, email))) {
     ctx.keychain.store(service, email, await askSecret(t, question));
     t.say("Stored in the Keychain.");
   }
