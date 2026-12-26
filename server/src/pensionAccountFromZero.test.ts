@@ -1,4 +1,4 @@
-import type { PensionAccountCertificatesPayload, PensionMovement } from "nw-tracker-contracts";
+import { addCalendarMonths, type PensionAccountCertificatesPayload, type PensionMovement } from "nw-tracker-contracts";
 import { describe, expect, it } from "vitest";
 import { getMergedDepositInflowEventsForAccount } from "./accountDeposits.js";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
@@ -221,6 +221,9 @@ describe("the nightly balance and the prices", () => {
       const left = from("2010-03");
       await fetchPensionPrices({ ...left, holdings: [] }, fetchYears);
       expect(asked.splice(4)).toEqual([["A", 2009, 2011]]);
+      // A nightly's oldest row, twelve períodos back, reaches this year: held or left, it asks for the same.
+      await fetchPensionPrices({ ...from(addCalendarMonths(chileCalendarTodayYmd().slice(0, 7), -12)), holdings: [] }, fetchYears);
+      expect(asked.splice(4)).toEqual([["A", expect.any(Number), thisYear]]);
       store(chileCalendarTodayYmd());
       await fetchPensionPrices(from(`${thisYear}-10`), fetchYears);
       expect(asked).toEqual([["A", 2009, 2011], ["A", 2013, thisYear], ["A", 2002, 2011], ["A", 2013, thisYear]]);

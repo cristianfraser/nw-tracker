@@ -196,9 +196,11 @@ const HANDLERS: IngestHandlerMap = {
   "pension_account.certificates": {
     // The unit value's history, for a new account.
     prepare: (payload) => fetchPensionPrices(payload),
-    apply: ({ payload, envelope, prepared }) => ({
-      details: applyPensionAccountCertificates(payload, envelope.source.ref, prepared as SpAfpFundUnitRow[]),
-    }),
+    apply({ payload, envelope, prepared }) {
+      const details = applyPensionAccountCertificates(payload, envelope.source.ref, prepared as SpAfpFundUnitRow[]);
+      // A refused read wrote no row: kept files are judged again once what they disagreed with is settled.
+      return { details, retry: !details.applied };
+    },
   },
   "broker.movements": {
     apply({ payload, envelope }) {

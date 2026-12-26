@@ -372,7 +372,8 @@ function firstPriceDay(certificate: PensionAccountCertificatesPayload["movements
 
 /**
  * The last year whose prices the certificates' rows of a fund need: all there are while the account holds it, else that
- * of its last row's window. A fund the money left years ago is priced from what is stored, with no fetch.
+ * of its last row's window, which holds the arrival at another manager too. Rows of the last twelve períodos reach this
+ * year, so only a read in full asks for less.
  */
 function lastPriceYear(payload: PensionAccountCertificatesPayload, m: PensionAccountCertificatesPayload["movements"][number]): number {
   const last = m.rows.map((r) => r.period).sort().at(-1);
@@ -452,8 +453,10 @@ function applyCertificates(
   const heldCuotas = (fund: string) => stated.get(fund)?.cuotas ?? 0;
   upsertSpAfpFundUnits(prices, { dryRun: false });
   const seriesOf = new Map<string, PensionSeriesRow[]>();
+  const priceDaysAdded: PensionAccountCertificatesApplyDetails["price_days_added"] = [];
   for (const { fund } of payload.movements) {
-    backfillAfpDisplay({ afp: manager, fund }, heldCuotas(fund) > 0 && !leftSince({ afp: manager, fund }, readDay), chileCalendarTodayYmd());
+    const added = backfillAfpDisplay({ afp: manager, fund }, heldCuotas(fund) > 0 && !leftSince({ afp: manager, fund }, readDay), chileCalendarTodayYmd());
+    if (added) priceDaysAdded.push({ fund, ...added });
     const series = loadSeries(afpDisplaySeriesKey(manager, fund));
     if (heldCuotas(fund) > 0 && series.length === 0) {
       throw unpricedFund(manager, fund, "the Superintendencia de Pensiones' file of that fund has no value of this manager");
@@ -475,10 +478,13 @@ function applyCertificates(
 
   // A fund only an earlier manager held is on the certificates and in no account of this one.
   const accounts = new Map<string, number>();
+  const accountsCreated: string[] = [];
   const moved = new Set([...read.switches.flatMap((s) => [s.out, s.in]), ...read.arrivals, ...read.departures].map((m) => m.fund));
   for (const { fund } of payload.movements) {
     const concerns = heldCuotas(fund) > 0 || (read.own.get(fund) ?? []).some((r) => r.cuotas > 0) || moved.has(fund) || read.pendingMoves.some((m) => m.fund === fund);
-    const id = concerns ? ensureAfpAccount({ afp: manager, fund }) : findAfpAccountId({ afp: manager, fund });
+    const found = findAfpAccountId({ afp: manager, fund });
+    if (concerns && found === null) accountsCreated.push(fund);
+    const id = concerns ? ensureAfpAccount({ afp: manager, fund }) : found;
     if (id !== null) accounts.set(fund, id);
   }
   const accountOf = (fund: string): number => {
@@ -607,6 +613,8 @@ function applyCertificates(
     ),
     inserted: done?.inserted ?? 0,
     pending: plans.reduce((t, p) => t + pendingOf(p.plan), 0),
+    price_days_added: priceDaysAdded,
+    accounts_created: accountsCreated,
     problems,
   };
 }

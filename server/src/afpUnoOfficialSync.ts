@@ -254,17 +254,20 @@ function applyFetchedOfficialRows(
  * Writes a fund's display rows a certificate dates its own by and the series lacks: the nightly sync writes
  * the last {@link DISPLAY_REWRITE_DAYS} days only, and a new account's certificates go back years. A day the
  * series already carries is never touched, and a fund the money has left (`held` false) gets none after its
- * last one, where its series ends.
+ * last one, where its series ends. Returns the days it added, null for none.
  */
-export function backfillAfpDisplay(f: AfpFund, held: boolean, todayYmd: string): number {
+export function backfillAfpDisplay(f: AfpFund, held: boolean, todayYmd: string): { days: number; from: string; to: string } | null {
   const official = officialPensionFundUnits(f.afp, f.fund);
-  if (official.length === 0) return 0;
+  if (official.length === 0) return null;
   const seriesKey = afpDisplaySeriesKey(f.afp, f.fund);
   const have = new Set(db.prepare(`SELECT day FROM fund_unit_daily WHERE series_key = ? ORDER BY day`).pluck().all(seriesKey) as string[]);
   const last = [...have].at(-1);
   const rows = buildAfpDisplaySeries(official, AFP_UNO_DISPLAY_LAG_BUSINESS_DAYS, afpDisplayThroughDay(official, todayYmd));
   const missing = rows.filter((r) => !have.has(r.day) && (held || last === undefined || r.day < last));
-  return upsertAfpDisplayRows(seriesKey, f.afp, missing, false).written;
+  const [first, end] = [missing[0], missing.at(-1)];
+  if (!first || !end) return null;
+  upsertAfpDisplayRows(seriesKey, f.afp, missing, false);
+  return { days: missing.length, from: first.day, to: end.day };
 }
 
 /** Ends a fund's display series on the day its last units were sold: what is in transit keeps the pesos that left. */
@@ -275,7 +278,8 @@ export function endAfpDisplay(f: AfpFund, soldOn: string): void {
 /**
  * A fund's official values, every manager's, for the years from `fromYear` not stored whole: the sync
  * reads a fund only while an account holds it. One read per run of missing years; the current one is read
- * unless `f` has a value of the last days. `throughYear` ends it sooner. Writes nothing. Throws `UnpublishedFundError` for a fund the source does not know.
+ * unless `f` has a value of the last days. `throughYear` ends it sooner. Writes nothing. Throws
+ * `UnpublishedFundError` for a fund the source does not know.
  */
 export async function fetchMissingAfpYears(
   f: AfpFund,

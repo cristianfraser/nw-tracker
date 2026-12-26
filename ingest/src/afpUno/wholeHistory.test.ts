@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -5,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { IngestClient } from "nw-tracker-contracts";
 import { RawReading, storedReadings } from "../rawReadings.js";
 import { ALL_ATOMS } from "../runner/atoms.js";
+import { runStepEnv } from "../runner/runRequest.js";
 import { ACCOUNT_READING, BALANCE_ANSWER, homeOf, keptCertificates, keptWholeHistories, MOVEMENTS_ANSWER, storedSends, type Home } from "./account.js";
 import { keptWholeHistory, sendWholeHistory, storeWholeHistory, unservedPeriods, wholeHistoryRefusal, type AskCertificate } from "./wholeHistory.js";
 
@@ -100,7 +102,8 @@ it("sends every período uncut whatever the ledger holds, as a dry run unless ap
   expect(await sendWholeHistory(kept, { apply: true, client: applied.client, textOf })).toBe(0);
   expect(await sendWholeHistory(kept, { apply: true, client: disagrees.client, textOf })).toBe(1);
   expect(dry.sent.map((s) => [s.kind, s.dryRun])).toEqual([["pension_account.balance", true], ["pension_account.certificates", true]]);
-  expect(applied.sent.map((s) => s.dryRun)).toEqual([false, false]);
+  // The balance is never recorded: the server would answer the next send with its first figures.
+  expect(applied.sent.map((s) => s.dryRun)).toEqual([true, false]);
   const movements = dry.sent[1]!.payload.movements as { fund: string; from_period: string; rows: { period: string }[] }[];
   expect(movements.map((m) => [m.fund, m.from_period, m.rows.map((r) => r.period)])).toEqual([["A", "1981-05", ["2011-03", "2011-04"]], ["G1", "1981-05", ["2030-04"]]]);
   // One ref, one payload: a second send of it is a duplicate at the server.
@@ -160,3 +163,12 @@ it("is refused to a scheduled run, which never asks for it, and beside the optio
   expect(wholeHistoryRefusal(["--whole-history", "--stored"], undefined)).toMatch(/--stored/);
   expect(ALL_ATOMS.flatMap((a) => Object.values(a.forms).flatMap((f) => f.args))).not.toContain("--whole-history");
 });
+
+it("the command itself refuses it in the environment of a runner's step, before any setting or file", () => {
+  const cfraser = path.join(root, "step");
+  const env = runStepEnv({ job_id: 7 }, { PATH: process.env.PATH, HOME: root, TMPDIR: root, CFRASER_CSV_DIR: cfraser, NW_TRACKER_ROOT_DOTENV: "0" });
+  const r = spawnSync(process.execPath, ["--import", "tsx", "src/afpUno/fetchMain.ts", "--whole-history", "--apply"], { cwd: path.join(import.meta.dirname, "..", ".."), env, encoding: "utf8" });
+  expect(r.status).toBe(1);
+  expect(`${r.stdout}${r.stderr}`).toMatch(/run by hand, never by a scheduled run/);
+  expect(fs.existsSync(cfraser)).toBe(false);
+}, 30_000);

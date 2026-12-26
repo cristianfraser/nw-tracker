@@ -109,9 +109,11 @@ export async function sendWholeHistory(kept: StoredSend, opts: Pick<Parameters<t
     const periods = [...new Set(c.rows.map((r) => r.period))].sort();
     console.log(`  the ${name} certificate says it covers ${c.from_period} to ${c.to_period}: ${c.rows.length} row(s) of ${periods.length} período(s)${periods.length > 0 ? `, ${periods[0]} to ${periods.at(-1)}` : ""}`);
   }
-  const problems = await sendStoredRead(kept, { ...opts, dryBalance: !opts.apply });
+  const problems = await sendStoredRead(kept, opts);
   for (const p of unserved) console.log(`  PROBLEM: período ${p}`);
-  if (unserved.length > 0) console.log("  The files are kept as they came; --again asks the site for both once more and keeps those too.");
+  if (unserved.length > 0) {
+    console.log("  A período can rightly be on one list alone (one credited too lately for the certificate, or paid at an earlier manager): look at each. The files are kept as they came, and --apply sends them all the same; --again asks the site for both once more and keeps those too.");
+  }
   if (!opts.apply) console.log("\nReport only — nothing written on the server. The files are kept: the same command with --apply sends them without signing in.");
   return problems.length > 0 || unserved.length > 0 ? 1 : 0;
 }

@@ -28,6 +28,9 @@ export function printDetails(d: PensionAccountCertificatesApplyDetails, apply: b
     console.log(`  balance: stated ${f.balance.stated_cuotas.toFixed(4)} cuotas, ledger after this read ${f.balance.ledger_cuotas_after.toFixed(4)}`);
     if (f.value_check) printValueCheck(f.value_check);
   }
+  // Said of a dry run and of a refused read too: these two are written whatever the rows say.
+  for (const fund of d.accounts_created ?? []) console.log(`  fund ${fund}: a new account${apply ? "" : " would be created"}`);
+  for (const p of d.price_days_added ?? []) console.log(`  fund ${p.fund}: ${p.days} day(s) of prices the app lacked, ${p.from} to ${p.to}${apply ? ", stored" : ""}`);
   if (d.applied && apply) console.log(`  → ${d.inserted} row(s) written`);
   for (const p of d.problems) console.log(`  PROBLEM: ${p}`);
 }
@@ -76,14 +79,17 @@ export async function sendCertificates(
   return reportOf(await client.send(pensionAccountCertificatesKind, payload, source, { dryRun }));
 }
 
-/** One stored read: the balance, then its certificates. Returns the problems the server named. */
+/**
+ * One stored read: the balance, then its certificates. Returns the problems the server named. A whole history's balance
+ * is only asked, never recorded: a recorded one is answered as it was first, and the files must be judged anew each time.
+ */
 export async function sendStoredRead(
   { at, home, certificates }: StoredSend,
-  opts: { apply: boolean; dryBalance?: boolean; client?: Sender; textOf?: (pdf: Buffer) => string }
+  opts: { apply: boolean; client?: Sender; textOf?: (pdf: Buffer) => string }
 ): Promise<string[]> {
-  const { apply, dryBalance = false, client = ingestClient(), textOf = pdfLayoutText } = opts;
+  const { apply, client = ingestClient(), textOf = pdfLayoutText } = opts;
   log(`AFP UNO: the account as read ${at.toISOString()}${certificates ? `, with ${certificates.whole ? "the certificates of its whole history" : "that day's certificates"}` : ""}`);
-  const balance = await sendBalance(home, at, dryBalance, client);
+  const balance = await sendBalance(home, at, certificates?.whole ?? false, client);
   printBalance(balance);
   if (!certificates || balance.funds.length === 0) {
     for (const p of balance.problems) console.log(`  PROBLEM: ${p}`);
