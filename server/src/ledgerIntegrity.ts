@@ -52,6 +52,7 @@ import { missingContributionCredits } from "./contributionCredits.js";
 import { UNEXPLAINED_FLOWS_START_MONTH, UNEXPLAINED_FLOWS_TOLERANCE_CLP, unexplainedFlowsOff } from "./flowsUnexplained.js";
 import { classifyDepositsReconciliation, type DepositRedemptionRow } from "./flowsDepositsReconciliation.js";
 import { bankDocumentsCover } from "./bankDataCoverage.js";
+import { MIRROR_PAIR_MAX_DAY_GAP } from "./movementMirrorPairs.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { MONTH_PRECISION_ACCOUNT_KIND_SLUGS } from "./monthPrecisionAccountKinds.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
@@ -440,7 +441,7 @@ export function checkBrokerLines(
               body:
                 `${withdrawals.length} withdrawal${withdrawals.length === 1 ? "" : "s"} of the last ${LATE_DOCUMENT_RECENT_DAYS} days (${daySpan(withdrawals)}) ` +
                 `had time to reach the bank: ${withdrawals.length - waiting} with no credit in its documents, ${waiting} whose credit nothing proves. ` +
-                `/flows/deposits/reconciliation lists them. If the money went elsewhere, correct the withdrawal; if a credit is its arrival, pair the two in /panel/mirror-pairs; if a credit is not, mark it as income.`,
+                `/flows/deposits/reconciliation lists them. If the money went elsewhere, correct the withdrawal; if a credit is its arrival, pair the two in /panel/mirror-pairs, which offers the pairs at most ${MIRROR_PAIR_MAX_DAY_GAP} days apart. This ends by itself ${LATE_DOCUMENT_RECENT_DAYS} days after the withdrawal.`,
             },
           ]),
     ],

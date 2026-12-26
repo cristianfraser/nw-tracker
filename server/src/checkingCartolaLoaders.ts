@@ -78,10 +78,10 @@ export type DepositMatchCandidate = {
    */
   checking_own_traspaso?: boolean;
   /**
-   * Set on an outflow: what is on file already says where the money went ({@link outflowFacts}), so no bank credit is
-   * searched for it. The reconciliation page lists these too, with the status their record gives.
+   * Set on an outflow whose record already says where the money went ({@link outflowFacts}): no bank credit is searched
+   * for it. The reconciliation page lists these too, with the status their record gives.
    */
-  explained?: boolean;
+  explained?: "transfer" | "link";
 };
 
 /** {@link DepositMatchCandidate.checking_own_traspaso} for a credit on `accountId`. */
@@ -343,12 +343,13 @@ export function depositEventMovementId(claimKey: string): number {
 
 /**
  * What the record says of money that left an account:
- *  - `inside`: it bought coins with the Buda wallet's pesos, which never left the exchange (only a `retiro` does);
- *  - `explained`: its other side is on file, so nothing may be paired with it by amount and day: it is a transfer
- *    row (which names both accounts: a move to checking, a conversion, a trade, a fund switch, a converted mirror
- *    pair), a deposit link joins it to another movement, or its kind is not a withdrawal's.
+ *  - `inside`: it never left. The Buda wallet's pesos leave the exchange only as a `retiro` (the rest bought coins), and
+ *    a row of one account with a kind other than a withdrawal's is a trade, a fee or a fund switch;
+ *  - `explained`: its other side is on file, so nothing may be paired with it by amount and day. A transfer row names
+ *    both accounts (a move to checking, a conversion, a fund switch, a converted mirror pair); a deposit link joins it
+ *    to another movement.
  */
-function outflowFacts(movementId: number, onBudaWallet: boolean): { inside: boolean; explained: boolean } {
+function outflowFacts(movementId: number, onBudaWallet: boolean): { inside: boolean; explained?: "transfer" | "link" } {
   const m = db
     .prepare(
       `SELECT m.account_id IS NULL AS transfer, m.flow_kind,
@@ -357,10 +358,10 @@ function outflowFacts(movementId: number, onBudaWallet: boolean): { inside: bool
        FROM movements m WHERE m.id = ?`
     )
     .get(movementId) as { transfer: number; flow_kind: string | null; wallet_kind: string | null; linked: number };
-  return {
-    inside: onBudaWallet && m.wallet_kind !== "retiro",
-    explained: m.transfer === 1 || m.linked === 1 || (m.flow_kind != null && m.flow_kind !== "withdrawal"),
-  };
+  if (onBudaWallet && m.wallet_kind !== "retiro") return { inside: true };
+  if (m.transfer === 1) return { inside: false, explained: "transfer" };
+  if (m.flow_kind != null && m.flow_kind !== "withdrawal") return { inside: true };
+  return m.linked === 1 ? { inside: false, explained: "link" } : { inside: false };
 }
 
 /** The outflows the deposits reconciliation lists as redemptions: every one but the AFP's. */

@@ -4,7 +4,8 @@
  *
  * One to one: a withdrawal explains one credit, and a credit (or one wire the bank printed in parts) has one
  * withdrawal. Pesos are exact and the day is inside the kind's window. A credit that names an institution takes only
- * that institution's withdrawals. Named credits choose first, then the nearest day.
+ * that institution's withdrawals, and with none of them left, one from an account nobody has placed at an institution
+ * that may be there. Named credits choose first, then the nearest day.
  *
  *  - The withdrawals left that fit a credit are all of one institution: the nearest is taken. Which of two equal ones
  *    it is changes no figure: the credit is no income either way, and one withdrawal of those pesos from that
@@ -20,7 +21,10 @@ export type CapitalOutflowDating = "dated" | "month" | "afp";
 
 export type CapitalOutflow = {
   key: string;
+  /** Where the account is; one at no known institution is an institution of its own. */
   institution: string;
+  /** The institutions an account at no known one may be at; empty for a known one. */
+  may_be: ReadonlySet<string>;
   occurred_on: string;
   amount_clp: number;
   dating: CapitalOutflowDating;
@@ -51,7 +55,7 @@ function fits(credit: CapitalCredit, outflow: CapitalOutflow): boolean {
     credit.amount_clp > 0 &&
     credit.amount_clp === outflow.amount_clp &&
     credit.accepts.has(outflow.dating) &&
-    (credit.named == null || credit.named === outflow.institution) &&
+    (credit.named == null || credit.named === outflow.institution || outflow.may_be.has(credit.named)) &&
     daysAllow(outflow, credit.occurred_on)
   );
 }
@@ -86,7 +90,11 @@ export function assignCapitalReturns<C extends CapitalCredit, O extends CapitalO
   for (;;) {
     const institutions = new Map<C, Set<string>>();
     for (const p of open) institutions.set(p.credit, (institutions.get(p.credit) ?? new Set()).add(p.outflow.institution));
-    const next = open.find((p) => institutions.get(p.credit)?.size === 1);
+    const next = open.find((p) => {
+      const at = institutions.get(p.credit);
+      if (at?.size === 1) return true;
+      return p.credit.named != null && at?.has(p.credit.named) === true && p.outflow.institution === p.credit.named;
+    });
     if (next == null) break;
     for (const id of next.credit.movement_ids) byCredit.set(id, next.outflow);
     open = open.filter((p) => p.outflow.key !== next.outflow.key && !p.credit.movement_ids.some((id) => byCredit.has(id)));

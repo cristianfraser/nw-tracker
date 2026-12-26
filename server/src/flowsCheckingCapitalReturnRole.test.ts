@@ -130,10 +130,23 @@ describe("money whose other side is on file", () => {
     expect(redemptions(fund)).toEqual(["linked"]);
   }));
 
+  it("is another investment's deposit when the link says so: no bank credit is missing", world(({ bank, fund }) => {
+    const id = withdrawal(fund, "1812-03-10");
+    const other = account("cash_eqs__fondo_reserva");
+    const deposit = insertMovement({ accountId: other, amount: AMOUNT, currency: "clp", occurredOn: "1812-04-20", note: "vitest capital return", unitsDelta: 3.5 });
+    db.prepare(
+      `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source)
+       VALUES (?, 'gastos', 0, 'funded_deposit', ?, ?, ?, 0, 'manual')`
+    ).run(movementFlowId(id), movementFlowId(deposit), other, AMOUNT);
+    expect(verdict(credit(bank, "1812-03-11"))).toBe("income");
+    expect(redemptions(fund)).toEqual(["resolved_internal_transfer"]);
+  }));
+
   it("is not a move inside the account: only a withdrawal leaves it", world(({ bank, fund }) => {
     withdrawal(fund, "1812-03-10", "afp_fund_switch");
     const id = credit(bank, "1812-03-11");
     expect(verdict(id)).toBe("income");
+    expect(redemptions(fund)).toEqual([]);
     withdrawal(fund, "1812-03-10", "withdrawal");
     expect(verdict(id)).toBe("net_worth_capital_return");
   }));
@@ -172,12 +185,45 @@ describe("one bank credit and the withdrawals of two institutions", () => {
     expect(redemptions(fund)).not.toContain("linked");
   }));
 
+  it("is one withdrawal in parts, unless each part is a withdrawal by itself", world(({ bank, fund }) => {
+    const double = insertMovement({ accountId: fund, amount: -2 * AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: "vitest capital return", unitsDelta: -7 });
+    const parts = [credit(bank, "1812-03-11"), credit(bank, "1812-03-11")];
+    const taken = () => parts.map((id) => loadCapitalReturnClaims().byCredit.get(id));
+    const whole = `${fund}|flow:${movementFlowId(double)}`;
+    expect(taken()).toEqual([whole, whole]);
+    withdrawal(fund, "1812-03-10");
+    expect(taken()).toEqual([whole, whole]);
+    withdrawal(fund, "1812-03-10");
+    expect(taken()).not.toContain(whole);
+    expect(new Set(taken()).size).toBe(2);
+  }));
+
   it("takes no withdrawal when a person already said what the credit is", world(({ bank, fund }) => {
     withdrawal(fund, "1812-03-10");
     const id = credit(bank, "1812-03-11");
     upsertCheckingIncomeMovementOverride(id, { force_include: true });
     expect(verdict(id)).toBe("income");
     expect(redemptions(fund)).not.toContain("linked");
+  }));
+});
+
+describe("a savings account dated by month, and credits kept out of income", () => {
+  it("pairs a cash deposit of the same calendar month, before or after the row's day", world(({ bank }) => {
+    const savings = account("cash_eqs__cuenta_ahorro_vivienda");
+    insertMovement({ accountId: savings, amount: -AMOUNT, currency: "clp", occurredOn: "1812-03-31", note: "vitest capital return" });
+    expect(verdict(credit(bank, "1812-04-01", "Depósito en Efectivo"))).toBe("income");
+    expect(verdict(credit(bank, "1812-03-04", "Depósito en Efectivo"))).toBe("net_worth_capital_return");
+    expect(redemptions(savings)).toEqual(["linked"]);
+  }));
+
+  it("links the withdrawal of a credit the user keeps out of income, after the credits that would be income", world(({ bank, fund }) => {
+    withdrawal(fund, "1812-03-10");
+    const aside = credit(bank, "1812-03-10");
+    upsertCheckingIncomeMovementOverride(aside, { excluded: true });
+    expect(loadCapitalReturnClaims().byCredit.has(aside)).toBe(true);
+    expect(redemptions(fund)).toEqual(["linked"]);
+    expect(verdict(credit(bank, "1812-03-12"))).toBe("net_worth_capital_return");
+    expect(loadCapitalReturnClaims().byCredit.has(aside)).toBe(false);
   }));
 });
 

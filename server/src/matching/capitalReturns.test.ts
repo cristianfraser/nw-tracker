@@ -5,6 +5,7 @@ import { assignCapitalReturns, type CapitalCredit, type CapitalOutflow, type Cap
 const out = (key: string, day: string, over: Partial<CapitalOutflow> = {}): CapitalOutflow => ({
   key,
   institution: "north",
+  may_be: new Set(),
   occurred_on: day,
   amount_clp: 500,
   dating: "dated",
@@ -46,6 +47,15 @@ describe("assignCapitalReturns", () => {
     const outflows = [out("a", "1812-03-02"), out("b", "1812-03-12", { institution: "south" })];
     expect(run([credit(1, "1812-03-12", { named: "north" })], outflows).taken).toEqual({ 1: "a" });
     expect(run([credit(1, "1812-03-12", { named: "east" })], outflows)).toEqual({ taken: {}, waiting: {} });
+  });
+
+  it("takes a withdrawal from an unplaced account for a named credit only when the named institution has none", () => {
+    const unplaced = (key: string, account: string) => out(key, "1812-03-11", { institution: account, may_be: new Set(["north"]) });
+    const c = credit(1, "1812-03-12", { named: "north" });
+    expect(run([c], [unplaced("x", "account:1"), out("a", "1812-03-02")]).taken).toEqual({ 1: "a" });
+    expect(run([c], [unplaced("x", "account:1")]).taken).toEqual({ 1: "x" });
+    expect(run([c], [unplaced("x", "account:1"), unplaced("y", "account:2")])).toEqual({ taken: {}, waiting: { 1: ["x", "y"] } });
+    expect(run([credit(1, "1812-03-12", { named: "south" })], [unplaced("x", "account:1")]).taken).toEqual({});
   });
 
   it("settles a tie once another credit has taken one side", () => {

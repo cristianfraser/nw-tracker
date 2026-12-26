@@ -475,7 +475,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
   const transferOutflow = transferOutflowReader(new Set(accounts.map((a) => a.account_id)), checkingBucketIds);
   const redemptions: DepositRedemptionRow[] = [];
   for (const outflow of loadNetWorthCapitalReturnLedgerOutflows()) {
-    // Term deposits, coins and what the Buda wallet spent on them never appear here: the loader leaves them out.
+    // Term deposits, coins and moves inside an account never appear here: the loader leaves them out.
     const acc = accountMap.get(outflow.account_id);
     if (!acc) continue;
     const category = depositFlowCategoryFromGroupSlug(acc.group_slug);
@@ -492,9 +492,12 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
       transferOutflow(movementId) ??
       (capitalReturnClaims.outflowKeys.has(claimKey)
         ? "linked"
-        : capitalReturnClaims.waitingOutflowKeys.has(claimKey)
-          ? "unlinked_for_person"
-          : whyUnlinked({ movement_id: movementId, account_id: outflow.account_id, occurred_on: outflow.occurred_on, side: "redemption" }));
+        : // Linked to a movement of an investment: no bank credit is missing.
+          outflow.explained === "link"
+          ? "resolved_internal_transfer"
+          : capitalReturnClaims.waitingOutflowKeys.has(claimKey)
+            ? "unlinked_for_person"
+            : whyUnlinked({ movement_id: movementId, account_id: outflow.account_id, occurred_on: outflow.occurred_on, side: "redemption" }));
 
     redemptions.push({
       movement_id: movementId,

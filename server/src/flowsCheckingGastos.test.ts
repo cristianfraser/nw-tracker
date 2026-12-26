@@ -33,6 +33,7 @@ import {
   isMercadoCapitalesCargoDescription,
   stripCheckingBranchPrefix,
   isCheckingOwnTraspasoInflow,
+  isExcludedCheckingInflow,
   isCheckingOwnTraspasoOutflow,
 } from "./checkingDescriptionPredicates.js";
 import { buildFlowsExpensesPayload } from "./flowsExpenses.js";
@@ -1641,6 +1642,9 @@ describe("internal transfers between the two checking accounts", () => {
   it("reads the bank's own traspaso wording on both sides", () => {
     expect(isCheckingOwnTraspasoInflow("Traspaso Internet desde Cta.Ct")).toBe(true);
     expect(isCheckingOwnTraspasoInflow("Agustinas Traspaso Internet de Cuenta Vista")).toBe(true);
+    // Income leaves both out by their text alone: no withdrawal is searched for them.
+    expect(isExcludedCheckingInflow("Traspaso Internet desde Cta.Ct")).toBe(true);
+    expect(isExcludedCheckingInflow("Agustinas Traspaso Internet de Cuenta Vista")).toBe(true);
     expect(isCheckingOwnTraspasoInflow("0012345678 Transf. Ana P")).toBe(false);
     expect(isCheckingOwnTraspasoInflow("Traspaso con la Cuenta N° 001000000000")).toBe(false);
     expect(isCheckingOwnTraspasoOutflow("Traspaso Internet a Cta. Cte.")).toBe(true);
