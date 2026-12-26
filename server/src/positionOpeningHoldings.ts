@@ -38,7 +38,8 @@
  * **A person's entry states its purchase day.** Rows on file from before that was required may have
  * none: they are never matched to a purchase document by guess, and one beside a split that had
  * happened by the day it was typed (`manual_stated_on`) is of either side, so it sizes nothing
- * until the person states the day.
+ * until the person states the day. Any other counts from the first document's day, and the broker's
+ * condition asks for the day all the same: the next split would multiply it on that guess.
  */
 import { equityTickerForAccount } from "./accountEquityTicker.js";
 import { equityQuoteCurrency } from "./equityQuote.js";
@@ -95,10 +96,10 @@ export function positionOpeningHolding(accountId: number): PositionOpeningHoldin
   );
 }
 
-/** Every position whose opening holding is still unknown or only bounded, by account. */
-export function openPositionOpeningHoldings(): PositionOpeningHolding[] {
+/** Every position a person still has something to state of, by account: its opening holding is unknown or only bounded, or their count has no purchase day. */
+export function positionOpeningsToComplete(): PositionOpeningHolding[] {
   return db
-    .prepare(`SELECT ${HOLDING_COLUMNS_SQL} FROM position_opening_holdings h WHERE h.closed_at IS NULL ORDER BY h.account_id`)
+    .prepare(`SELECT ${HOLDING_COLUMNS_SQL} FROM position_opening_holdings h WHERE h.closed_at IS NULL OR (h.manual_units IS NOT NULL AND h.manual_acquired_on IS NULL) ORDER BY h.account_id`)
     .all() as PositionOpeningHolding[];
 }
 
@@ -246,6 +247,11 @@ function evidenceOf(accountId: number, opening: { units: number; day: string } |
   };
 }
 
+/** Whether a purchase document of exactly `units` shares on `day` is on file. */
+function purchaseOnFile(accountId: number, { rows }: Wanted, units: number, day: string): boolean {
+  return rows.some((r) => r.flow_kind === "stock_buy" && r.occurred_on === day && Math.abs(unitsDeltaForAccountMovement(r, accountId) - units) <= UNITS_EPS);
+}
+
 function sameEvidence(a: readonly PositionOpeningEvidence[], b: readonly PositionOpeningEvidence[]): boolean {
   if (a.length !== b.length) return false;
   const key = (e: PositionOpeningEvidence) => `${e.movement_id}|${e.kind}|${e.day}|${e.implied_units ?? ""}`;
@@ -330,13 +336,7 @@ export function settlePositionOpening(accountId: number, cashAccountId: number |
 
     // A purchase document of the same shares on the day the person stated is that purchase: the entry goes.
     if (existing?.manual_units != null && existing.manual_acquired_on != null) {
-      const stated = bare.rows.find(
-        (r) =>
-          r.flow_kind === "stock_buy" &&
-          r.occurred_on === existing!.manual_acquired_on &&
-          Math.abs(unitsDeltaForAccountMovement(r, accountId) - existing!.manual_units!) <= UNITS_EPS
-      );
-      if (stated != null) {
+      if (purchaseOnFile(accountId, bare, existing.manual_units, existing.manual_acquired_on)) {
         db.prepare(
           `UPDATE position_opening_holdings SET manual_units = NULL, manual_acquired_on = NULL, manual_cost_minor = NULL, manual_cost_currency = NULL, manual_stated_on = NULL WHERE id = ?`
         ).run(existing.id);
@@ -510,9 +510,9 @@ export type PositionOpeningByHand = {
 
 /**
  * A person's entry of the shares held before the documents begin. Refused when the position is
- * not a stock, when the day is not before the first purchase on file, when a split row on file has
- * no recorded ratio to multiply it by, or when the documents prove more shares than stated. The
- * shares are the ones bought that day.
+ * not a stock, when the day is after the first document on file, when a purchase on file is that
+ * one, when a split row on file has no recorded ratio to multiply it by, or when the documents prove
+ * more shares than stated. The shares are the ones bought that day.
  */
 export function supplyPositionOpeningByHand(accountId: number, input: PositionOpeningByHand): PositionOpeningHolding {
   return db.transaction((): PositionOpeningHolding => {
@@ -523,6 +523,10 @@ export function supplyPositionOpeningByHand(accountId: number, input: PositionOp
     const day = input.acquired_on;
     if (bare.firstDay != null && day > bare.firstDay) {
       throw new PositionOpeningInputError(`the purchase day must be on or before ${bare.firstDay}, the first document on file`);
+    }
+    // Settling would take that document for this entry and drop it without a word.
+    if (purchaseOnFile(accountId, bare, input.units, day)) {
+      throw new PositionOpeningInputError(`a purchase of those shares on ${day} is already on file: enter only the shares no document states`);
     }
     const unrecorded = bare.rows.find((r) => r.flow_kind === "stock_split" && r.occurred_on > day);
     if (unrecorded != null) {

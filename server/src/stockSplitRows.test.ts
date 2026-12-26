@@ -17,8 +17,8 @@ import {
   setMovementUnits,
   settleStockSplitRows,
 } from "./movementWrites.js";
-import { positionOpeningHolding, recordBrokerStatedUnits, settlePositionOpening, supplyPositionOpeningByHand, uncountedEntrySplitDay } from "./positionOpeningHoldings.js";
-import { reportPositionOpeningsOfTicker } from "./positionOpeningCondition.js";
+import { positionOpeningHolding, recordBrokerStatedUnits, removePositionOpeningByHand, settlePositionOpening, supplyPositionOpeningByHand, uncountedEntrySplitDay } from "./positionOpeningHoldings.js";
+import { reportPositionOpeningsOfAccount, reportPositionOpeningsOfTicker } from "./positionOpeningCondition.js";
 import { reportSplitNoticeDifferences, splitNoticeConditionKey } from "./splitNoticeCondition.js";
 import { realizeTaxLots } from "./taxLots.js";
 
@@ -311,12 +311,22 @@ describe("a person's count with no purchase day, beside a split", () => {
     expect(held()).toBe(12);
   });
 
-  it("is in the broker's condition while it does not count", () => {
+  it("is in the broker's condition from the start, and out of it once its day is entered or it is removed", () => {
     db.prepare(`INSERT INTO account_roles (account_id, role, param) VALUES (?, 'broker_cash', 'vitestbroker|clp')`).run(cashA);
     const body = () => db.prepare(`SELECT body FROM app_messages WHERE condition_key = 'position-opening:vitestbroker' AND resolved_at IS NULL`).pluck().get() as string | undefined;
     try {
       buy("2026-02-04", 2);
       buy("2026-02-05", 1, cashB);
+      onFileUndated(3, "2026-02-20");
+      expect(positionOpeningHolding(stock)).toMatchObject({ basis: "manual", closed_by: "manual" });
+      reportPositionOpeningsOfAccount(stock);
+      expect(body()).toMatch(/3 shares entered by hand have no purchase day: they are counted from the first document's day/);
+      expect(body()).not.toMatch(/dividends or sold shares|earlier dividend/);
+      removePositionOpeningByHand(stock);
+      expect(positionOpeningHolding(stock)).toBeNull();
+      reportPositionOpeningsOfAccount(stock);
+      expect(body()).toBeUndefined();
+
       onFileUndated(3, "2026-02-20");
       split(10);
       reportPositionOpeningsOfTicker(TICKER);

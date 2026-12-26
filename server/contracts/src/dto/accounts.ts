@@ -203,7 +203,7 @@ export interface PositionOpeningHoldingDto {
   first_document_day: string | null;
   /** The first purchase on file; null when none is. */
   known_from_day: string | null;
-  /** True while nothing states the earlier shares in full: the mark shows, and the broker's condition lists the position. */
+  /** True while nothing states the earlier shares in full: the mark shows, and the broker's condition lists the position (as it does an entry with no purchase day). */
   missing: boolean;
   /**
    * Where `units` comes from: `none` (nothing sizes them), `implied` (the least the documents prove:

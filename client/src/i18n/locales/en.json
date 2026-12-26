@@ -2284,6 +2284,7 @@
       "brokerUnits": "The broker's read states {{units}} shares held before the first document. Their purchase day and cost are not on file.",
       "byHand": "Entered by hand: {{units}} shares held before the first document.",
       "byHandUncounted": "You entered {{units}} shares with no purchase day. The stock split of {{day}} leaves open whether that count is from before or after it, so it is not counted: enter the purchase day, and the shares as bought that day.",
+      "byHandUndated": "Your entry has no purchase day: enter it, with the shares as bought that day. Until then a stock split could multiply them wrongly.",
       "costUnknown": "Their cost is unknown: the tax pages refuse a result on a sale of these shares until the purchase day and cost are entered.",
       "formTitle": "Shares held before {{day}}",
       "formTitleNoDay": "Shares held before the first document",

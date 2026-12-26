@@ -171,6 +171,13 @@ describe("a position whose history starts before its first document", () => {
       // Fewer shares than the documents prove, a day after the first document: refused.
       expect(() => supplyPositionOpeningByHand(id, { units: 4, acquired_on: day(1), cost: null, cost_currency: null })).toThrow(PositionOpeningInputError);
       expect(() => supplyPositionOpeningByHand(id, { units: 5, acquired_on: day(4), cost: null, cost_currency: null })).toThrow(PositionOpeningInputError);
+      // The purchase already on file, typed again: refused, never taken for that document and dropped.
+      send([buy("b0", 1, 6, 60)]);
+      expect(() => supplyPositionOpeningByHand(id, { units: 6, acquired_on: day(1), cost: null, cost_currency: null })).toThrow(/already on file/);
+    });
+    onCleanInstall(() => {
+      send(story());
+      const id = position();
       expect(positionOpeningHolding(id)).toMatchObject({ basis: "implied", units: 5, manual_units: null });
 
       supplyPositionOpeningByHand(id, { units: 5, acquired_on: day(1), cost: 100, cost_currency: "usd" });
