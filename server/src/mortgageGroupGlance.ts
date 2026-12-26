@@ -110,6 +110,7 @@ function loanDto(accountId: number, name: string, glance: MortgageGlance, unit: 
   const { balance, projection } = glance.mortgage;
   const monthlyRate = glance.mortgage.monthly_rate;
   const next = glance.mortgage.payments.next;
+  const payoff = projection?.lines[0]?.payoff;
   return {
     account_id: accountId,
     name,
@@ -134,7 +135,7 @@ function loanDto(accountId: number, name: string, glance: MortgageGlance, unit: 
               : {}),
           },
     annual_rate: monthlyRate == null ? null : (1 + monthlyRate) ** 12 - 1,
-    payoff: projection == null ? null : { date: projection.usual.end_date, cuotas: projection.usual.cuotas },
+    payoff: payoff == null ? null : { date: payoff.end_date, cuotas: payoff.cuotas },
   };
 }
 

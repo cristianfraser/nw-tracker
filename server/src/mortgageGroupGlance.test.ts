@@ -189,7 +189,13 @@ describe("mortgage group glance", () => {
     try {
       const g = await group();
       expect(g.loans[0]).toEqual(before.loans[0]);
-      expect(g.loans[1]).toMatchObject({ payoff: null, next: { min_loan: null, min: null, agreed: { loan: 25.5 } } });
+      // Its page's end: cuotas 4 to 360 of its term.
+      const page = (await cachedAccountDetailBundle(loans[1]!, "clp", "monthly"))?.depto_glance;
+      if (page?.kind !== "mortgage") throw new Error("not the mortgage page");
+      expect(g.loans[1]).toMatchObject({
+        payoff: { date: page.mortgage.projection!.lines[0]!.payoff.end_date, cuotas: 357 },
+        next: { min_loan: null, min: null, agreed: { loan: 25.5 } },
+      });
       expect(g.next!.min).toBeCloseTo(g.loans[0]!.next!.min! + g.loans[1]!.next!.agreed!.value, 6);
       // The rate its last cuota paid, as a variable loan's.
       expect(g.loans[1]!.annual_rate).toBeCloseTo(before.loans[1]!.annual_rate!, 12);
@@ -249,7 +255,7 @@ describe("mortgage group glance", () => {
       expect(loan.balance).toBe(page.header.hero ?? page.header.hero_loan);
       expect(loan.paid_share).toBe(page.mortgage.balance.paid_share);
       expect(loan.next?.date ?? null).toBe(page.mortgage.payments.next?.date ?? null);
-      expect(loan.payoff?.date ?? null).toBe(page.mortgage.projection?.usual.end_date ?? null);
+      expect(loan.payoff?.date ?? null).toBe(page.mortgage.projection?.lines[0]?.payoff.end_date ?? null);
       balance += loan.balance;
       total += page.header.strip.total;
       costTotal += page.mortgage.balance.financing_cost.total;

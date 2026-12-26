@@ -1039,35 +1039,34 @@ export interface DeptoPayoffPathDto {
 /** A term in years (the loan's own first), the lender's maximum, or the usual pace. */
 export type DeptoTermKey = number | "max" | "usual";
 
-export interface DeptoProjectionDto {
-  /** The rate the last cuota was charged: its interest ÷ the balance before it. The paths use the stated one ÷ 12. */
-  monthly_rate: number;
-  /** The usual pace: median amortization (scheduled + extra) of the last five regular cuotas. */
-  usual: DeptoPayoffPathDto;
-  /** The usual pace's next cuota in full (loan currency): its amortization, interest on today's balance, insurance. */
-  usual_payment_loan: number;
-  /** The minimum: an annuity over the cuotas the minimum cuota is spread over, the loan's extra ones included. */
-  minimum: DeptoPayoffPathDto;
-  saving: { interest_loan: number; interest: number; years_earlier: number };
-  /** The term strip, longest first, with the usual pace inserted at its place (`highlighted`). */
-  terms: { term: DeptoTermKey; years: number | null; payment_loan: number | null; payment_pay: number | null; highlighted: boolean }[];
-}
-
-/** The payoff of a loan with a fixed payment: one path, to the last cuota of its term. */
-export interface DeptoAgreedProjectionDto {
-  /** The agreed payment, the same each cuota: in the loan's currency, and in the payment's at the next cuota's day. */
-  payment_loan: number;
+/**
+ * One line of the projection. `usual`: the usual pace, the median amortization (scheduled + extra) of the last
+ * five regular cuotas. `minimum`: an annuity over the cuotas the minimum cuota is spread over, the loan's extra
+ * ones included. `agreed`: a fixed payment's one path, to the last cuota of its term.
+ */
+export interface DeptoProjectionLineDto {
+  kind: "usual" | "minimum" | "agreed";
+  /** The next cuota along the line in full: in the loan's currency, and in the payment's at its day. Null when no figure is on file. */
+  payment_loan: number | null;
   payment_pay: number | null;
   payoff: DeptoPayoffPathDto;
+}
+
+/** Where a loan's balance goes from today, at its stated rate ÷ 12. */
+export interface DeptoProjectionDto {
+  /** First how the loan is expected to be paid. Two lines that are the same path are one: with one there is nothing to compare. */
+  lines: DeptoProjectionLineDto[];
+  /** What the first line saves over the minimum; null with one line. */
+  saving: { interest_loan: number; interest: number; years_earlier: number } | null;
+  /** The term strip of a variable payment, longest first, with the usual pace at its place, or marked on the term it equals (`highlighted`); empty for a fixed one. */
+  terms: { term: DeptoTermKey; years: number | null; payment_loan: number | null; payment_pay: number | null; highlighted: boolean }[];
 }
 
 export interface DeptoMortgageGlanceDto {
   payments: DeptoPaymentsListDto;
   balance: DeptoBalanceBandDto;
-  /** Null when the loan has no regular cuota yet, its payment is fixed, or nobody stated what it needs (its type, day, rate, term or extra cuotas). */
+  /** Null when the loan has no next cuota, or nobody stated what it needs (its type, day, rate, term, a variable one's extra cuotas or a fixed one's payment). */
   projection: DeptoProjectionDto | null;
-  /** Present on a loan with a fixed payment; null when it has no next cuota, or nobody stated its rate or term. */
-  agreed_projection?: DeptoAgreedProjectionDto | null;
   /** The rate the last cuota was charged, projection or not: its interest ÷ the balance before it; null before the first. */
   monthly_rate: number | null;
 }
@@ -1112,7 +1111,7 @@ export interface MortgageGroupLoanDto {
   } | null;
   /** The monthly rate of the last regular cuota, compounded to a year; null before the first cuota. */
   annual_rate: number | null;
-  /** The payoff at the usual pace (the loan page's projection); null before the first cuota. */
+  /** The end of the first line of the loan page's projection; null without one. */
   payoff: { date: string; cuotas: number } | null;
 }
 

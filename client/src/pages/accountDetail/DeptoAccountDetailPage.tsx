@@ -11,7 +11,7 @@ import { LoanData } from "../../components/account/LoanData";
 import { MortgageMinimumForm } from "../../components/account/MortgageMinimumForm";
 import { DeptoHeader } from "../../components/depto/DeptoHeader";
 import { DeptoPropertyBands } from "../../components/depto/DeptoPropertyGlance";
-import { DeptoAgreedProjection, DeptoBalanceBand, DeptoProjection } from "../../components/depto/DeptoMortgageGlance";
+import { DeptoBalanceBand, DeptoProjection } from "../../components/depto/DeptoMortgageGlance";
 import { DeptoPaymentsList } from "../../components/depto/DeptoPaymentsList";
 import { ModalDrawer } from "../../components/ui/ModalDrawer";
 import { loadableClass } from "../../components/ui/Loadable";
@@ -79,14 +79,6 @@ export function DeptoAccountDetailPage({ data }: { data: AccountDetailPageData }
               balance={mortgage.balance}
               projection={mortgage.projection}
               unit={unit}
-              loanCurrency={loanCurrency}
-              payCurrency={payCurrency}
-            />
-          ) : null}
-          {mortgage?.agreed_projection && loanCurrency && payCurrency ? (
-            <DeptoAgreedProjection
-              balance={mortgage.balance}
-              projection={mortgage.agreed_projection}
               loanCurrency={loanCurrency}
               payCurrency={payCurrency}
             />

@@ -7,6 +7,7 @@ import type {
   DeptoBalanceBandDto,
   DeptoCostBandDto,
   DeptoPayoffPathDto,
+  DeptoProjectionLineDto,
   DeptoPropertyValueBandDto,
   RealEstateChartSeriesDto,
 } from "../../types";
@@ -606,26 +607,24 @@ export function BalanceChart({
 
 /* ---------------- mortgage: projection ---------------- */
 
-/** The balance so far, then a payoff path to zero in the accent and, on a loan with a minimum, the minimum's muted. */
+/** The balance so far, then each line's payoff path to zero: the first in the accent, the others muted. */
 export function ProjectionChart({
   balance,
-  payoff,
-  minimum = null,
+  lines,
   loanCurrency,
   w,
   h,
 }: {
   balance: DeptoBalanceBandDto;
-  payoff: DeptoPayoffPathDto;
-  minimum?: DeptoPayoffPathDto | null;
+  lines: DeptoProjectionLineDto[];
   loanCurrency: string;
   w: number;
   h: number;
 }) {
   const pts = balance.points;
-  const today = payoff.path[0];
-  if (pts.length === 0 || !today || minimum?.path.length === 0) return null;
-  const lastDay = minimum && minimum.end_date > payoff.end_date ? minimum.end_date : payoff.end_date;
+  const today = lines[0]?.payoff.path[0];
+  if (pts.length === 0 || !today) return null;
+  const lastDay = lines.map((l) => l.payoff.end_date).reduce((a, b) => (b > a ? b : a));
   const top = Math.max(...pts.map((p) => p.balance_loan));
   const ml = textW(loanWholeBare(top)) + 8;
   const mr = textW(lastDay.slice(0, 7)) / 2 + 6;
@@ -640,10 +639,6 @@ export function ProjectionChart({
   const spanYears = (d1 - d0) / 365.25;
   const every = (w - ml - mr) / spanYears * 5 >= 48 ? 5 : 10;
   const years = yearLines(d0, d1, every);
-  const ends = [
-    { key: "payoff", date: payoff.end_date, fill: TONE_FILL.acc },
-    ...(minimum ? [{ key: "minimum", date: minimum.end_date, fill: TONE_FILL.muted }] : []),
-  ];
   return (
     <g>
       <PlotFrame x={ml} y={mt} width={w - ml - mr} height={h - mt - mb} />
@@ -663,18 +658,24 @@ export function ProjectionChart({
         {loanWholeBare(0)}
       </text>
       <polyline points={pointsAttr(history)} fill="none" style={{ stroke: TONE_FILL.hi }} strokeWidth="var(--chart-line-width, 1.5)" />
-      {minimum ? (
-        <polyline points={pointsAttr(path(minimum.path))} fill="none" style={{ stroke: MARK_FILL.muted }} strokeWidth="var(--chart-line-width, 1.3)" strokeDasharray="4 3" />
-      ) : null}
-      <polyline points={pointsAttr(path(payoff.path))} fill="none" style={{ stroke: TONE_FILL.acc }} strokeWidth="var(--chart-line-width, 1.6)" strokeDasharray="4 3" />
-      {ends.map((e) => (
-        <g key={e.key}>
-          <circle cx={x(dayNumber(e.date))} cy={h - mb} r={3} style={{ fill: e.fill }} />
-          <text x={x(dayNumber(e.date))} y={h - mb - 8} textAnchor="middle" style={{ fill: e.fill }}>
-            {e.date.slice(0, 7)}
-          </text>
-        </g>
-      ))}
+      {/* The first line is drawn last, over the others. */}
+      {lines
+        .map(({ kind, payoff }, i) => (
+          <g key={kind}>
+            <polyline
+              points={pointsAttr(path(payoff.path))}
+              fill="none"
+              style={{ stroke: i === 0 ? TONE_FILL.acc : MARK_FILL.muted }}
+              strokeWidth={i === 0 ? "var(--chart-line-width, 1.6)" : "var(--chart-line-width, 1.3)"}
+              strokeDasharray="4 3"
+            />
+            <circle cx={x(dayNumber(payoff.end_date))} cy={h - mb} r={3} style={{ fill: i === 0 ? TONE_FILL.acc : TONE_FILL.muted }} />
+            <text x={x(dayNumber(payoff.end_date))} y={h - mb - 8} textAnchor="middle" style={{ fill: i === 0 ? TONE_FILL.acc : TONE_FILL.muted }}>
+              {payoff.end_date.slice(0, 7)}
+            </text>
+          </g>
+        ))
+        .reverse()}
       <text x={x(dayNumber(today.date)) + 6} y={y(today.balance_loan) - 6} style={{ fill: TONE_FILL.hi }}>
         {formatCurrency(today.balance_loan, loanCurrency)}
       </text>
