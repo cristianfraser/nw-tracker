@@ -30,7 +30,8 @@
  *   on file): written from the receipt like the first case, as a movement of the gap. The balances
  *   printed on both sides of the gap already hold the debit, so it comes off the gap's balancing
  *   entry and the balance after the gap does not change. The missing cartola, when it arrives,
- *   confirms it like any other.
+ *   confirms it like any other. The card's own line is planted only while no statement of the card
+ *   closed after the payment (`paymentBeforeAStatementClose`).
  * - **They settle every day it can have posted on, and none lists the debit**
  *   (`bankDocumentsSettledThrough`: another amount, another account, a day outside every gap): nothing is written and the receipt is sent again until the document with the debit is
  *   on file. The bank's documents decide the account's balance: the balances of later documents on
@@ -69,7 +70,7 @@ import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, redateMovementKeepingBankDay
 import { FLOW_KIND_PAGO_TARJETA } from "./movementFlowType.js";
 import { listingLineFromCardListingLine } from "./cardListingLines.js";
 import { creditCardMasterMetaForAccount, webPasteLineDedupeKey } from "./ccWebPasteParse.js";
-import { recordPlantedPaymentLine } from "./ccPlantedPayments.js";
+import { paymentBeforeAStatementClose, recordPlantedPaymentLine } from "./ccPlantedPayments.js";
 import { recordSyntheticCcPaymentTransfer } from "./santanderSyntheticCcPayments.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { ddMmYyyyFromIso } from "nw-tracker-contracts";
@@ -151,7 +152,7 @@ export function santanderReceiptCardLine(receipt: {
 function synthesizeTransferFromReceipt(
   receipt: ParsedPaymentReceipt,
   messageId: string
-): { movement_id: number; card_account_id: number; card_line_planted: boolean } {
+): { movement_id: number; card_account_id: number; card_line: "planted" | "already present" | "statement_closed" } {
   const last4 = receipt.card_last4;
   if (!last4) throw new IngestRefusal("invalid_payload", `Receipt names no card — cannot synthesize its payment (${messageId})`);
   const cardAccountId = resolveMasterAccountIdForImportCardLast4(last4);
@@ -181,6 +182,7 @@ function synthesizeTransferFromReceipt(
     });
     recordSyntheticCcPaymentTransfer(movementId, messageId, receipt.amount_clp, receipt.paid_on);
     claimMovement(messageId, movementId);
+    if (paymentBeforeAStatementClose(cardAccountId, receipt.paid_on)) return { movement_id: movementId, card_account_id: cardAccountId, card_line: "statement_closed" as const };
 
     const cardGroup = creditCardMasterMetaForAccount(cardAccountId).cardGroup;
     const line = listingLineFromCardListingLine(santanderReceiptCardLine({
@@ -202,7 +204,7 @@ function synthesizeTransferFromReceipt(
       webPasteLineDedupeKey(cardGroup, line),
       planted.inserted > 0
     );
-    return { movement_id: movementId, card_account_id: cardAccountId, card_line_planted: planted.inserted > 0 };
+    return { movement_id: movementId, card_account_id: cardAccountId, card_line: planted.inserted > 0 ? ("planted" as const) : ("already present" as const) };
   });
   const out = write();
 
@@ -350,7 +352,7 @@ export function applyPaymentReceipt(receipt: ParsedPaymentReceipt, messageId: st
       movement_id: s.movement_id,
       detail:
         `movement ${s.movement_id}: transfer synthesized from the receipt (${receipt.amount_clp} clp → account ${s.card_account_id}); ` +
-        `card line ${s.card_line_planted ? "planted" : "already present"}` +
+        (s.card_line === "statement_closed" ? "no card line: a statement on file closed after it" : `card line ${s.card_line}`) +
         (gap == null ? "" : `; inside the history gap ${gap.from_day} to ${gap.to_day}, counted in its net`),
     };
   }

@@ -29,6 +29,9 @@ import { isCcPaymentOrUsdDebtAbonoMerchant } from "./ccPaymentLines.js";
 import { dayWithinWindow, parseDdMmYyToIso } from "nw-tracker-contracts";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { sameCoin } from "./matching/money.js";
+import { listCcStatementsForAccount } from "./ccStatementsDb.js";
+import { isStatementSourceKind } from "./ccStatementSourceKind.js";
+import { lastPostingDayOf } from "./checkingTransferLegReconcile.js";
 
 /** Import batch kinds that plant a payment line (never matched against themselves). */
 export const PLANTING_BATCH_KINDS = ["cc_santander_receipt", "cc_manual_payment", "cc_financing_payment"] as const;
@@ -114,6 +117,16 @@ export function listPlantedPaymentLines(accountId: number): PlantedPaymentRow[] 
        FROM cc_planted_payment_lines WHERE account_id = ? ORDER BY paid_on, line_id`
     )
     .all(accountId) as PlantedPaymentRow[];
+}
+
+/**
+ * Whether a statement on file closed after every day a payment made on `paidOn` can have posted on.
+ * What the card owes is reckoned from its last close, which already counts that payment, whether or not
+ * the statement that lists it is on file: planted in the open bucket it would be taken off a second time.
+ */
+export function paymentBeforeAStatementClose(accountId: number, paidOn: string): boolean {
+  const lastDay = lastPostingDayOf(paidOn);
+  return listCcStatementsForAccount(accountId).some((st) => isStatementSourceKind(st.source_kind) && st.statement_date_iso >= lastDay);
 }
 
 /** The account's web-paste bucket lines carrying this dedupe key. */
