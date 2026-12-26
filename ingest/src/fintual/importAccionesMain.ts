@@ -31,7 +31,7 @@ async function main(): Promise<number> {
   const files = listFintualAccionesFiles();
   if (files.cartolas.length === 0 && files.certificados.length === 0) {
     console.log(`No Fintual Acciones documents under ${resolveFintualAccionesDir()}.`);
-    console.log("Run: npm run fetch:fintual-docs");
+    console.log("Run: npm run fetch:fintual-docs -w nw-tracker-ingest");
     return 0;
   }
   let written = 0;

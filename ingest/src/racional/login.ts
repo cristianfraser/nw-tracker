@@ -87,7 +87,7 @@ async function passPasskeyChallenge(page: Page): Promise<void> {
     throw new ClassifiedStepError(
       { class: "needs_owner", kind: "passkey" },
       "Racional asks for this device's passkey after the password («Confirma que eres tú»). " +
-        "A scheduled run cannot answer it: run `npm run fetch:racional -- --capture --force` at this machine's screen and confirm it, or change the account's sign-in settings.",
+        "A scheduled run cannot answer it: run `npm run fetch:racional -w nw-tracker-ingest -- --capture --force` at this machine's screen and confirm it, or change the account's sign-in settings.",
     );
   }
   log("⏳ Racional asks for this device's passkey — confirm it in the window (waiting up to 5 min)");
@@ -154,7 +154,7 @@ async function waitForLoginToLand(page: Page): Promise<void> {
   if (!process.stdout.isTTY) {
     throw new Error(
       "Racional asked for the e-mailed verification code, and this run is unattended. " +
-        "Run `npm run fetch:racional -- --capture --force` yourself once, enter the code, and " +
+        "Run `npm run fetch:racional -w nw-tracker-ingest -- --capture --force` yourself once, enter the code, and " +
         "make sure «Mantener sesión» stays ticked so scheduled runs reuse the session.",
     );
   }

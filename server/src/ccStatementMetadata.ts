@@ -37,6 +37,6 @@ export function assertCcStatementsHavePeriodTo(): void {
   const more = rows.length > 8 ? ` (+${rows.length - 8} more)` : "";
   throw new Error(
     `CC statements missing period_to (${rows.length} PDFs). ` +
-      `Re-run npm run parse:cc-pdfs and re-import affected accounts. ${sample}${more}`
+      `Re-run npm run parse:cc-pdfs -w nw-tracker-ingest and re-import affected accounts. ${sample}${more}`
   );
 }

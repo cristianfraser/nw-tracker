@@ -50,7 +50,7 @@ async function main(): Promise<number> {
   if (files.length === 0) {
     console.log(`No statement JSON in ${dir}.`);
     reportStepResult({ nothing_to_do: "no statement JSON staged" });
-    console.log("Run `npm run fetch:santander` (statements are saved on every run), or pass --dir=<capture dir>.");
+    console.log("Run `npm run fetch:santander -w nw-tracker-ingest` (statements are saved on every run), or pass --dir=<capture dir>.");
     return 0;
   }
 

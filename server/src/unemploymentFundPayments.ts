@@ -162,7 +162,7 @@ export function settleUnemploymentFundPaymentConditions(accountId: number | null
       [
         `${waiting.length} payment(s) of the AFC in the bank are not a withdrawal from its account yet, and count as plain credits:`,
         ...waiting.map((c) => `- ${c.occurred_on}, $${c.amount} (movement ${c.id}): ${c.reason}`),
-        ...(accountId === null ? ["The account is made from the AFC's documents: its mailed statements (npm run import:afc-cartolas) or the certificate of contributions (npm run import:afc-cert). The payments are picked up with it."] : []),
+        ...(accountId === null ? ["The account is made from the AFC's documents: its mailed statements (npm run import:afc-cartolas -w nw-tracker-ingest) or the certificate of contributions (npm run import:afc-cert -w nw-tracker-ingest). The payments are picked up with it."] : []),
         "This ends by itself once none waits.",
       ].join("\n"),
       { jobId: null }

@@ -491,7 +491,7 @@ async function runSantanderSession(opts: RunOptions): Promise<number> {
   );
   if (!opts.capture && failed === 0) {
     log("");
-    log("Next: npm run import:cfraser-inbox");
+    log("Next: npm run import:cfraser-inbox -w nw-tracker-ingest");
   }
   return failed === 0 ? 0 : 1;
 }

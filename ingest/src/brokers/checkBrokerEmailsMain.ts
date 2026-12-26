@@ -10,7 +10,7 @@ import { readStagedBrokerEmails } from "./stagedScans.js";
 
 const { files, scan } = readStagedBrokerEmails();
 if (files.length === 0) {
-  console.log("No staged broker e-mail scans. Run: npm run fetch:emails");
+  console.log("No staged broker e-mail scans. Run: npm run fetch:emails -w nw-tracker-ingest");
   process.exit(0);
 }
 console.log(`${scan.events.length} broker e-mail(s) across ${files.length} scan file(s)\n`);
