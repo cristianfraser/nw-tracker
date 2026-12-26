@@ -140,12 +140,19 @@ export interface WatchlistChanges {
   y10_pct: number | null;
 }
 
+/** A row's price as quoted, whatever the display unit; `none` for an index (points). */
+export interface WatchlistQuotedPrice {
+  value: number;
+  currency: string;
+}
+
 export interface WatchlistCompositeHoldingRow extends OffHoursPriceFlags {
   ticker: string;
   weight: number;
   value: number | null;
   /** Currency `value` is expressed in — the requested display unit (the fx rate row is always CLP per USD). */
   value_currency: DisplayUnitCode | "none";
+  quoted: WatchlistQuotedPrice | null;
   as_of_date: string | null;
   changes: WatchlistChanges | null;
 }
@@ -157,6 +164,7 @@ export interface WatchlistRow extends MarketDisplaySeriesRow, OffHoursPriceFlags
    * (always CLP per USD) and an index (`none`: points in every unit).
    */
   value_currency: DisplayUnitCode | "none";
+  quoted: WatchlistQuotedPrice | null;
   as_of_date: string | null;
   changes: WatchlistChanges | null;
   composite_holdings?: WatchlistCompositeHoldingRow[];

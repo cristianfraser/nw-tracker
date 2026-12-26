@@ -3062,6 +3062,10 @@
       "en": "Price",
       "es": "Precio"
     },
+    "colPriceIn": {
+      "en": "Price in {{unit}}",
+      "es": "Precio en {{unit}}"
+    },
     "colDay": {
       "en": "1d",
       "es": "1d"

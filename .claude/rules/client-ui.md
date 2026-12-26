@@ -342,8 +342,8 @@ paths:
   10 %, rounded up to a whole rem. **Measure it again when a table gains a column**; never at runtime, which made
   Firefox flash the scrollbar. The accounts table's 48rem was never measured.
 - **Never fix overflow with a scroll box.** The exceptions are an opened row's copy line (`RowCopyLine`: one line,
-  whole) and the watchlist's heat grid (the rates page draws the same one), which on a phone scrolls inside its own box
-  under a pinned symbol. Card blocks at the content's edge clip
+  whole) and the watchlist's heat grid (the rates page draws the same one), which on a phone, and the watchlist's
+  also on the narrowest desktops, scrolls inside its own box under a pinned symbol. Card blocks at the content's edge clip
   instead (`.cards-strip`), because a rolling number's mask spills a few pixels.
 - **After a layout change, check that the document's scrollWidth equals its clientWidth** at 375, 599, 600, 879, 880,
   1024, 1279, 1280, 1439, 1440, 1600 and 1920, and on iOS Safari in the Simulator: Chrome's phone emulation does not
