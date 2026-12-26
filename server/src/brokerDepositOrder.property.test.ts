@@ -16,6 +16,8 @@ import { db } from "./db.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
+import { checkingGastosMovementPurchaseKey } from "./flowsCheckingGastos.js";
+import { putFlowCategory } from "./flows/flowCategories.js";
 import { promoteSingleLegToTransfer } from "./movementWrites.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
 
@@ -130,8 +132,15 @@ function after(docs: readonly { doc: Doc; n: number }[], then?: () => void) {
     clearAggregationCache();
     const mails: Record<"fintual" | "racional", BrokerNotification[]> = { fintual: [], racional: [] };
     const lines: Line[] = [];
+    // Reading the expenses files a mark on every plain transfer line that names nobody.
+    const readExpenses = () => {
+      const checking = checkingAccountId();
+      const plain = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND amount_minor < 0 AND occurred_on LIKE '2097-03-%'`).pluck().all(checking) as number[];
+      for (const id of plain) putFlowCategory(checking, checkingGastosMovementPurchaseKey(id, "gastos"), null, "keep");
+    };
     const poll = () => {
       if (lines.length > 0) sendLines(lines);
+      readExpenses();
       settleBankTransferNotices();
       settleAutomaticMirrorPairs();
       for (const broker of ["fintual", "racional"] as const) if (mails[broker].length > 0) applyBrokerNotifications({ broker, notifications: mails[broker] });

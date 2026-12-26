@@ -134,10 +134,10 @@ export function cardPaymentDebitConflict(debitFlowId: number, dbHandle: Database
   return null;
 }
 
-/** Whether anything hangs off a flow (the assignments the flow-retirement triggers keep a flow for). */
-export function flowHoldsAssignments(flowId: number, dbHandle: Database): boolean {
+/** Whether anything hangs off a flow (the assignments the flow-retirement triggers keep a flow for), categories of `ignoredCategoriesSql` aside. */
+export function flowHoldsAssignments(flowId: number, dbHandle: Database, ignoredCategoriesSql = "0"): boolean {
   const tables = [...FLOW_HOLDING_TABLES, "flow_links"];
-  if (tables.some((t) => dbHandle.prepare(`SELECT 1 FROM ${t} WHERE flow_id = ?`).get(flowId) != null)) return true;
+  if (tables.some((t) => dbHandle.prepare(`SELECT 1 FROM ${t} WHERE flow_id = ?${t === "flow_categories" ? ` AND NOT ${ignoredCategoriesSql}` : ""}`).get(flowId) != null)) return true;
   return dbHandle.prepare(`SELECT 1 FROM card_refund_links WHERE flow_id = ? OR purchase_flow_id = ?`).get(flowId, flowId) != null;
 }
 
