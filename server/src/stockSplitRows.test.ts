@@ -17,7 +17,7 @@ import {
   setMovementUnits,
   settleStockSplitRows,
 } from "./movementWrites.js";
-import { positionOpeningHolding, settlePositionOpening, supplyPositionOpeningByHand } from "./positionOpeningHoldings.js";
+import { positionOpeningHolding, recordBrokerStatedUnits, settlePositionOpening, supplyPositionOpeningByHand } from "./positionOpeningHoldings.js";
 import { reportSplitNoticeDifferences, splitNoticeConditionKey } from "./splitNoticeCondition.js";
 import { realizeTaxLots } from "./taxLots.js";
 
@@ -195,6 +195,19 @@ describe("shares held before the first document, beside a split", () => {
     expect(positionOpeningHolding(stock)).toBeNull();
     expect(splitRows()).toEqual([{ day: EX, units: 18 }]);
     expect(held()).toBe(5);
+  });
+
+  it("are sized by the broker's read after the split, in the shares of the first document's day", () => {
+    insertMovement({ fromAccountId: stock, toAccountId: cashA, amount: 1000, currency: "clp", occurredOn: "2026-02-02", flowKind: "dividend_payout" });
+    buy("2026-02-04", 2);
+    split(10);
+    buy("2026-02-20", 1);
+    expect(settled()).toMatchObject({ basis: "none", units: 0 });
+    // (3 + 2) × 10 + 1.
+    expect(recordBrokerStatedUnits(stock, 51, "2026-02-25", cashA)).toMatchObject({ basis: "broker_read", units: 3 });
+    expect(settled()).toMatchObject({ basis: "broker_read", units: 3 });
+    expect(splitRows()).toEqual([{ day: EX, units: 45 }]);
+    expect(held()).toBe(51);
   });
 
   it("take a person's count of the purchase day, multiplied by the split, and refuse one with no day", () => {
