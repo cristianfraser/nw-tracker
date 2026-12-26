@@ -9,6 +9,7 @@ import {
   upsertPropertyAppraisalUf,
   type DeptoDividendosPaymentRow,
 } from "./deptoDividendosLedger.js";
+import { openAppMessageKeys } from "./appMessages.js";
 import { DEPTO_PROPERTY_ACCOUNT_IMPORT_KEY, deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { receiveIngest } from "./ingestHandlers.js";
 import { rolledBack } from "./ingestReceiver.js";
@@ -393,6 +394,21 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
     const caught = reading("1990-03-16T10:00:00-03:00", 2900);
     expect(caught.details.balance).toMatchObject({ status: "ok", streak: 0, resolved: 1 });
     expect(openCount()).toBe(0);
+  });
+
+  it("holds the ledger's stated balance to the lender's, whatever the loan owes beyond it", (ctx) => {
+    if (skip) ctx.skip();
+    rolledBack(() => {
+      setLoanFields(mortgageId!, { annual_rate: 0.04, term_cuotas: 360, grace_cuotas: 0, debt_outside_balance_loan: 7.25 });
+      const newest = deptoLedgerForLoan(mortgageId!).at(-1)!;
+      expect(newest.owed_uf).toBeCloseTo(newest.credito_restante_uf! + 7.25, 4);
+      for (const read_at of ["1990-03-20T10:00:00-03:00", "1990-03-21T10:00:00-03:00"]) {
+        const read = send({ ...AFTER, read_at, credit: { ...AFTER.credit, balance_uf: newest.credito_restante_uf! } }, true);
+        expect(read.status).toBe("applied");
+        expect(read.details.balance).toMatchObject({ status: "ok", diff_uf: 0 });
+      }
+      expect([...openAppMessageKeys("mortgage-balance:"), ...openAppMessageKeys("mortgage-field-differs:")]).toEqual([]);
+    });
   });
 
   it("a quote read before the last prepayment is not the next cuota's, until the portal is read again", (ctx) => {

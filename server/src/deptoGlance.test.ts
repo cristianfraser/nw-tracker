@@ -6,6 +6,7 @@ import { db } from "./db.js";
 import { loanAccountImportKey, propertyAccountImportKey } from "./accountIdentityKeys.js";
 import { placeAccount, removeAccountPlacement } from "./accountPlacement.js";
 import { propertyLoanPairs } from "./accountRoles.js";
+import { accountMarkClpSeriesOnGrid, accountMarkClpSeriesOnGridUncached, type MarkSeriesAccountRef } from "./accountMarkDailyCache.js";
 import { accountTodayValue } from "./accountTodayValue.js";
 import { buildAccountDetailBundle } from "./accountDetailBundle.js";
 import { cachedAccountDetailBundle } from "./accountDetailBundle.js";
@@ -510,6 +511,13 @@ describe("the property and mortgage pages on one ledger", () => {
     };
     const values = () => [loan, prop].map((id) => accountTodayValue(id)!.value_clp);
     const [owedBefore, equityBefore] = values() as [number, number];
+    // The cached past days, from before the first cuota to yesterday: the write reaches both accounts.
+    const opened = deptoLedgerForLoan(loan)[0]!.occurred_on;
+    const days: string[] = [];
+    for (let d = opened; d < today; d = addDaysIso(d, 1)) days.push(d);
+    const refs = [loan, prop].map((id) => db.prepare(`SELECT a.id AS account_id, g.slug AS bucket_slug FROM accounts a JOIN asset_groups g ON g.id = a.asset_group_id WHERE a.id = ?`).get(id) as MarkSeriesAccountRef);
+    const past = () => refs.map((ref) => accountMarkClpSeriesOnGrid(ref, days));
+    const pastBefore = past();
     const before = await page();
     setLoanFields(loan, { debt_outside_balance_loan: 7.25 });
     try {
@@ -521,6 +529,11 @@ describe("the property and mortgage pages on one ledger", () => {
       const [owed, equity] = values() as [number, number];
       expect(owed / owedBefore).toBeCloseTo(2767.25 / 2760, 6);
       expect(equityBefore - equity).toBeCloseTo(owed - owedBefore, -1);
+      const pastAfter = past();
+      expect(pastAfter).toEqual(refs.map((ref) => accountMarkClpSeriesOnGridUncached(ref, days)));
+      expect(pastAfter.map((values) => values[0])).toEqual(pastBefore.map((values) => values[0]));
+      expect(pastAfter[0]!.at(-1)).toBeGreaterThan(pastBefore[0]!.at(-1)!);
+      expect(pastAfter[1]!.at(-1)).toBeLessThan(pastBefore[1]!.at(-1)!);
       const insurance = deptoLedgerForLoan(loan).at(-1)!.total_seguros_uf!;
       expect(after.mortgage.payments.next!.min_loan).toBe(computeMortgageScenarioPaymentUf(2767.25, 356, insurance, 0.05));
       const minimum = after.mortgage.projection!.lines.find((l) => l.kind === "minimum")!;
@@ -530,6 +543,7 @@ describe("the property and mortgage pages on one ledger", () => {
       setLoanFields(loan, { debt_outside_balance_loan: 0 });
     }
     expect(values()).toEqual([owedBefore, equityBefore]);
+    expect(past()).toEqual(pastBefore);
   });
 
   it("a prepayment after the last cuota moves the next minimum, the terms, the projection and «Upcoming» together", async () => {
