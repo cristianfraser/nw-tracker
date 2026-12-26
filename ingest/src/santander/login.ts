@@ -11,7 +11,7 @@ import { ClassifiedStepError } from "../stepFailure.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { bodyText } from "./stepSupport.js";
 import { clearLoginLatch, recordCredentialsRejected, recordLoginChallenge } from "./loginLatch.js";
-import { redactUrl, urlForLog } from "../redactUrl.js";
+import { redactUrl, redactUrlsIn, urlForLog } from "../redactUrl.js";
 
 /** How long the first click on the login button may wait before overlays are swept again. */
 const OPEN_PANEL_FIRST_TRY_MS = 10_000;
@@ -343,7 +343,7 @@ async function saveLoginDiagnostics(
   fs.writeFileSync(
     `${base}.txt`,
     [
-      `reason: ${reason}`,
+      `reason: ${redactUrlsIn(reason)}`,
       `url: ${redactUrl(page.url())}`,
       `title: ${title}`,
       ...(extra.length > 0 ? ["", ...extra] : []),

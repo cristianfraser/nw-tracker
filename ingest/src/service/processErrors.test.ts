@@ -16,6 +16,12 @@ describe("the service's process errors", () => {
     }
   });
 
+  it("sends no address with the person's data, in the message or the stack", () => {
+    const report = serviceErrorReport("process:uncaughtException", new Error("Timeout at https://bank.example.test/v2/11111111-1?rut=11111111-1"));
+    expect(report.message).toBe("Timeout at https://bank.example.test/v2/«id»");
+    expect(report.stack).not.toContain("11111111-1");
+  });
+
   it("logs, sends and exits 1 on an uncaught exception; a second error while sending is only logged", async () => {
     const proc = new EventEmitter();
     const sent: IngestServiceError[] = [];

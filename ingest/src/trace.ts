@@ -259,7 +259,8 @@ export class TraceWriter {
       if (!summary.ok) fs.writeFileSync(path.join(this.dir, FAILED_MARK), "");
       fs.writeFileSync(
         path.join(this.dir, "summary.json"),
-        JSON.stringify({ ...summary, endpoints: this.endpointTallies(), files: fs.readdirSync(this.dir).length }, null, 2)
+        // A stage's or the run's error can quote an address.
+        redactUrlsIn(JSON.stringify({ ...summary, endpoints: this.endpointTallies(), files: fs.readdirSync(this.dir).length }, null, 2))
       );
     } catch (err) {
       log(`trace summary skipped (${err instanceof Error ? err.message.split("\n")[0] : String(err)})`);

@@ -1,4 +1,5 @@
 import type { IngestServiceError, IngestServiceErrorSite } from "nw-tracker-contracts/requests/ingestErrors";
+import { redactUrlsIn } from "../redactUrl.js";
 
 /**
  * The ingest service's own process errors (docs/everything-attention-plan.md §2.5): an unhandled
@@ -32,8 +33,8 @@ export function serviceErrorReport(site: IngestServiceErrorSite, err: unknown): 
   return {
     site,
     error_class: serviceErrorClassOf(err),
-    message: message.slice(0, MESSAGE_MAX),
-    ...(stack ? { stack: stack.slice(0, STACK_MAX) } : {}),
+    message: redactUrlsIn(message).slice(0, MESSAGE_MAX),
+    ...(stack ? { stack: redactUrlsIn(stack).slice(0, STACK_MAX) } : {}),
   };
 }
 

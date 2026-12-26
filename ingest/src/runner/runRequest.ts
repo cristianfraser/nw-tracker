@@ -28,6 +28,7 @@ import { liderVeto, recordLiderFetch, reportedLiderState } from "./liderState.js
 import { runSourcesPoll } from "./sourcesPoll.js";
 import { readRunGates, type RunGates } from "./runGates.js";
 import { logStamp } from "../log.js";
+import { redactUrlsIn } from "../redactUrl.js";
 import { processStepRunner, type StepRunner } from "./steps.js";
 
 /**
@@ -194,7 +195,7 @@ export async function runRequestedRun(
       ...reportedSourceSwitches(),
     };
   } catch (err) {
-    fs.writeSync(logFd, `${logStamp()} *** run crashed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
+    fs.writeSync(logFd, `${logStamp()} *** run crashed: ${redactUrlsIn(err instanceof Error ? (err.stack ?? err.message) : String(err))}\n`);
     return {
       started_at: startedAt,
       finished_at: new Date().toISOString(),
