@@ -22,12 +22,6 @@ describe("a withdrawal taken in cash", () => {
       const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = ?`).pluck().get(slug);
       return Number(db.prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, ?, ?, ?)`).run(group, `vitest-cash-property ${slug}`, key, key).lastInsertRowid);
     };
-    const residuals = () => {
-      clearAggregationCache();
-      const by = new Map(unexplainedFlowsByMonth().map((m) => [m.month, Math.round(m.residual)]));
-      return ["2024-05", "2024-06"].map((m) => by.get(m) ?? 0);
-    };
-    const before = residuals();
     fc.assert(
       fc.property(pesos, fc.option(pesos), fc.constantFrom("2024-05-15", "2024-06-20"), (taken, deposited, day) => {
         // A deposit of its very pesos is paired without a person.
@@ -40,15 +34,27 @@ describe("a withdrawal taken in cash", () => {
             const income = buildFlowsCheckingIncomePayload().lines.filter((l) => l.account_id === bank);
             return { expense: lines.reduce((s, l) => s + l.amount.value, 0), income: income.reduce((s, l) => s + l.amount_clp, 0) };
           };
+          const residuals = () => {
+            clearAggregationCache();
+            const by = new Map(unexplainedFlowsByMonth().map((m) => [m.month, Math.round(m.residual)]));
+            return ["2024-05", "2024-06"].flatMap((m) => by.get(m) ?? []);
+          };
+          // The overview states no figure for the first month of a ledger that goes on.
+          const listed = (amount: number, occurred_on: string) => {
+            const row = { occurred_on, amount_clp: amount, description: "Deposito En Efectivo", document_no: "" };
+            return insertBankPesoMovement({ accountId: bank, amount, occurredOn: occurred_on, note: partialMovementNote(row), flowKind: null, listed: dailyListingFacts(row) });
+          };
+          for (const earlierDay of ["2024-03-10", "2024-06-10"]) listed(1_000, earlierDay);
+          const [before, earlier] = [residuals(), figures().income];
           const out = insertSavingsRow({ accountId: savings, amount: -taken, currency: "clp", occurredOn: "2024-05-31", note: "vitest cash property" }, "withdrawal");
-          const listed = { occurred_on: day, amount_clp: deposited ?? 0, description: "Deposito En Efectivo", document_no: "" };
-          const inn = deposited == null ? null : insertBankPesoMovement({ accountId: bank, amount: deposited, occurredOn: day, note: partialMovementNote(listed), flowKind: null, listed: dailyListingFacts(listed) });
+          const inn = deposited == null ? null : listed(deposited, day);
           clearAggregationCache();
           const tables = () => ["movements", "flow_links", "flow_cash_withdrawals", "flow_categories"].map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all());
           const rows = tables();
           const shared = Math.min(taken, deposited ?? 0);
           expect(confirmCashWithdrawal(out, inn)).toEqual({ shared_clp: shared });
-          expect(figures()).toEqual({ expense: taken - shared, income: (deposited ?? 0) - shared });
+          expect(figures()).toEqual({ expense: taken - shared, income: earlier + (deposited ?? 0) - shared });
+          expect(before).toHaveLength(2);
           expect(residuals()).toEqual(before);
           undoCapitalReturn(out);
           expect(tables()).toEqual(rows);
@@ -56,7 +62,14 @@ describe("a withdrawal taken in cash", () => {
         clearAggregationCache();
       }),
       // Each run builds the payloads of the whole test person three times.
-      { numRuns: 4 }
+      {
+        numRuns: 4,
+        examples: [
+          [90_000, null, "2024-05-15"],
+          [90_000, 60_000, "2024-06-20"],
+          [90_000, 100_000, "2024-06-20"],
+        ],
+      }
     );
   });
 });

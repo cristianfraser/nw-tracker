@@ -4,7 +4,8 @@ import { writeLogTriggerSql } from "../markInputTriggers.js";
 /**
  * Migration 582: the write-log triggers of the new `flow_cash_withdrawals`, and the one that takes the answer back when its
  * link goes (the deposit's bank row was replaced or deleted): kept alone it would say that all of the cash was spent, while
- * the deposit is income again. What was filed on the spent part goes with it.
+ * the deposit is income again. What was filed on the spent part goes with it. It is the newest trigger of `flow_links`, so
+ * it fires before that table's write log, which it neither reads nor changes: the others keep their order.
  */
 export function runCashWithdrawals582(dbi: DatabaseType): void {
   for (const sql of writeLogTriggerSql("flow_cash_withdrawals", ["flow_id"], null)) dbi.exec(sql);

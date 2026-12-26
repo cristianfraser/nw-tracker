@@ -171,4 +171,20 @@ describe("a wire to a fund the bank may have sent back", () => {
     confirmCapitalReturn(wire, [back]);
     expect(mayUnexplained()).toBe(before);
   }));
+
+  it("explains both months when it came back in the next one", world((w) => {
+    const residuals = () => {
+      clearAggregationCache();
+      const by = new Map(unexplainedFlowsByMonth().map((m) => [m.month, Math.round(m.residual)]));
+      return ["2024-05", "2024-06"].flatMap((m) => by.get(m) ?? []);
+    };
+    // The overview states no figure for the first month of a ledger that goes on.
+    for (const day of ["2024-03-10", "2024-06-10"]) deposit(w, 1_000, day);
+    const [may, june] = residuals() as [number, number];
+    const wire = deposit(w, -OUT, "2024-05-30", "0111111111 Transf a FINTUAL ADMINISTRADORA G");
+    const back = deposit(w, OUT, "2024-06-03", "ABONO TRANSFERENCIA ELECTRONICA");
+    expect(residuals()).toEqual([may - OUT, june]);
+    confirmCapitalReturn(wire, [back]);
+    expect(residuals()).toEqual([may, june]);
+  }));
 });
