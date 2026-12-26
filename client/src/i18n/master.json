@@ -8598,8 +8598,40 @@
       "es": "¿Qué depósito en efectivo es parte del retiro? Los montos pueden ser distintos."
     },
     "cashNoDeposits": {
-      "en": "There is no other cash deposit within a month of it.",
-      "es": "No hay otro depósito en efectivo dentro de un mes."
+      "en": "There is no other cash deposit from its month to a month after it.",
+      "es": "No hay otro depósito en efectivo desde su mes hasta un mes después."
+    },
+    "cashSearch": {
+      "en": "Search more months",
+      "es": "Buscar en más meses"
+    },
+    "cashSearchFound": {
+      "en": "Other cash deposits from {{from}} to {{to}}:",
+      "es": "Otros depósitos en efectivo del {{from}} al {{to}}:"
+    },
+    "cashSearchNone": {
+      "en": "There is no other cash deposit from {{from}} to {{to}}.",
+      "es": "No hay otro depósito en efectivo del {{from}} al {{to}}."
+    },
+    "cashAddDeposit": {
+      "en": "Add another deposit…",
+      "es": "Agregar otro depósito…"
+    },
+    "cashRemoveDeposit": {
+      "en": "Not part of it",
+      "es": "No es parte"
+    },
+    "undoAll": {
+      "en": "Undo all",
+      "es": "Deshacer todo"
+    },
+    "cashAddMessage": {
+      "en": "{{credits}} is also part of {{out}}. The expense left is what no deposit covers; if the deposits add up to more than the withdrawal, only the extra counts as income.",
+      "es": "{{credits}} también es parte de {{out}}. Queda como gasto lo que ningún depósito cubre; si los depósitos suman más que el retiro, solo lo que sobra cuenta como ingreso."
+    },
+    "cashRemoveMessage": {
+      "en": "{{credits}} is not part of {{out}}. The deposit counts as income again, and what the other deposits do not cover is an expense of that day.",
+      "es": "{{credits}} no es parte de {{out}}. El depósito vuelve a contar como ingreso, y lo que los otros depósitos no cubren es un gasto de ese día."
     },
     "cashDeposited": {
       "en": "Part of it",

@@ -12,6 +12,7 @@ import { listCheckingRoleAccountIds } from "./checkingCartolaLoaders.js";
 import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
+import { moveLostWithdrawalAnswer, moveWithdrawalAnswer } from "./withdrawalAnswers.js";
 
 export type HandReturnLink = {
   withdrawal_movement_id: number;
@@ -28,6 +29,18 @@ export type HandReturnLink = {
 export function linkedPesosByCredit(): Map<number, number> {
   const out = new Map<number, number>();
   for (const l of handReturnLinks()) out.set(l.credit_movement_id, (out.get(l.credit_movement_id) ?? 0) + l.shared_clp);
+  return out;
+}
+
+/** By movement of a link, withdrawal or credit, the other side's account, to name it beside the row; a wire sent back has none. */
+export function linkedAccountsByMovement(): Map<number, Set<number>> {
+  const out = new Map<number, Set<number>>();
+  const add = (id: number, account: number) => out.set(id, (out.get(id) ?? new Set()).add(account));
+  for (const l of handReturnLinks()) {
+    if (l.sent_back) continue;
+    add(l.withdrawal_movement_id, l.credit_account_id);
+    add(l.credit_movement_id, l.withdrawal_account_id);
+  }
   return out;
 }
 
@@ -58,14 +71,18 @@ export function moveHandReturnAnswer(movementId: number, keptMovementId: number,
   const links = handReturnLinks(dbHandle);
   const names = (l: HandReturnLink, id: number) => l.withdrawal_movement_id === id || l.credit_movement_id === id;
   const moving = links.filter((l) => names(l, movementId));
-  if (moving.length === 0) return;
   const flowOf = (id: number) => dbHandle.prepare(`SELECT flow_id FROM movements WHERE id = ?`).pluck().get(id) as number;
   const keptIsTransfer = dbHandle.prepare(`SELECT account_id FROM movements WHERE id = ?`).pluck().get(keptMovementId) == null;
+  if (moving.length === 0) {
+    if (!keptIsTransfer) moveLostWithdrawalAnswer(movementId, flowOf(movementId), flowOf(keptMovementId), dbHandle);
+    return;
+  }
   if (keptIsTransfer || links.some((l) => names(l, keptMovementId))) {
     const takeBack = dbHandle.prepare(`DELETE FROM flow_links WHERE kind = 'funded_deposit' AND link_source = 'manual' AND flow_id = ?`);
     for (const id of new Set(moving.map((l) => l.withdrawal_movement_id))) takeBack.run(flowOf(id));
     return;
   }
+  moveWithdrawalAnswer(flowOf(movementId), flowOf(keptMovementId), dbHandle);
   for (const end of ["flow_id", "counterpart_flow_id"]) {
     dbHandle
       .prepare(`UPDATE flow_links SET ${end} = ? WHERE kind = 'funded_deposit' AND link_source = 'manual' AND ${end} = ?`)

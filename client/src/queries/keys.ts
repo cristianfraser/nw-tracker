@@ -153,6 +153,7 @@ export const queryKeys = {
   /** One entity: held across a unit or Diario window change. */
   flowsPl: (unit: DisplayUnit, days?: number) => withEntity(["flowsPl", unit, days ?? null] as const, 1),
   flowsDepositsReconciliation: (unit: DisplayUnit) => withEntity(["flowsDepositsReconciliation", unit] as const, 1),
+  cashDepositSearch: (withdrawalId: number, unit: DisplayUnit) => ["cashDepositSearch", withdrawalId, unit] as const,
   flowsRealEstateExpenses: () => ["flowsRealEstateExpenses"] as const,
   /** Prefix of every link-candidates list. */
   realEstateLinkCandidatesAll: () => ["realEstateLinkCandidates"] as const,

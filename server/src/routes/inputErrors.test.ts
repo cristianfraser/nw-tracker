@@ -302,6 +302,10 @@ describe("withdrawal answer routes", () => {
     const cash = "/api/flows/deposits/reconciliation/cash";
     expect((await call("POST", cash, { withdrawal_movement_id: UNKNOWN_ID, credit_movement_id: null })).status).toBe(409);
     expect((await call("POST", cash, { withdrawal_movement_id: UNKNOWN_ID })).status).toBe(400);
+    expect((await call("POST", `${cash}/remove`, { withdrawal_movement_id: UNKNOWN_ID, credit_movement_id: UNKNOWN_ID })).status).toBe(409);
+    expect((await call("POST", `${cash}/remove`, { withdrawal_movement_id: UNKNOWN_ID })).status).toBe(400);
+    expect((await call("GET", `${cash}/search?unit=clp&withdrawal=${UNKNOWN_ID}`)).status).toBe(409);
+    expect((await call("GET", `${cash}/search?unit=clp`)).status).toBe(400);
   });
 });
 

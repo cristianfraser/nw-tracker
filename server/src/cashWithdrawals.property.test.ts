@@ -2,7 +2,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
-import { confirmCashWithdrawal, undoCapitalReturn } from "./capitalReturnAnswers.js";
+import { confirmCashWithdrawal, removeCashDeposit, undoCapitalReturn } from "./capitalReturnAnswers.js";
 import { db } from "./db.js";
 import { buildFlowsCheckingIncomePayload } from "./flowsCheckingInflows.js";
 import { buildFlowsExpensesPayload } from "./flowsExpenses.js";
@@ -23,9 +23,10 @@ describe("a withdrawal taken in cash", () => {
       return Number(db.prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, ?, ?, ?)`).run(group, `vitest-cash-property ${slug}`, key, key).lastInsertRowid);
     };
     fc.assert(
-      fc.property(pesos, fc.option(pesos), fc.constantFrom("2024-05-15", "2024-06-20"), (taken, deposited, day) => {
-        // A deposit of its very pesos is paired without a person.
-        fc.pre(taken !== deposited);
+      fc.property(pesos, fc.array(fc.record({ amount: pesos, day: fc.constantFrom("2024-04-20", "2024-05-15", "2024-06-20") }), { maxLength: 4 }), fc.nat(), (taken, deposited, pick) => {
+        // A deposit of its very pesos is paired without a person, and so may a set of them be.
+        const sums = deposited.reduce<number[]>((s, d) => [...s, ...s.map((x) => x + d.amount)], [0]);
+        fc.pre(!sums.includes(taken));
         rolledBack(() => {
           const [bank, savings] = [account("cash_eqs__cuenta_corriente"), account("cash_eqs__cuenta_ahorro_vivienda")];
           const figures = () => {
@@ -37,7 +38,7 @@ describe("a withdrawal taken in cash", () => {
           const residuals = () => {
             clearAggregationCache();
             const by = new Map(unexplainedFlowsByMonth().map((m) => [m.month, Math.round(m.residual)]));
-            return ["2024-05", "2024-06"].flatMap((m) => by.get(m) ?? []);
+            return ["2024-04", "2024-05", "2024-06"].flatMap((m) => by.get(m) ?? []);
           };
           // The overview states no figure for the first month of a ledger that goes on.
           const listed = (amount: number, occurred_on: string) => {
@@ -47,29 +48,48 @@ describe("a withdrawal taken in cash", () => {
           for (const earlierDay of ["2024-03-10", "2024-06-10"]) listed(1_000, earlierDay);
           const [before, earlier] = [residuals(), figures().income];
           const out = insertSavingsRow({ accountId: savings, amount: -taken, currency: "clp", occurredOn: "2024-05-31", note: "vitest cash property" }, "withdrawal");
-          const inn = deposited == null ? null : listed(deposited, day);
+          const deposits = deposited.map((d) => ({ id: listed(d.amount, d.day), amount: d.amount }));
           clearAggregationCache();
-          const tables = () => ["movements", "flow_links", "flow_cash_withdrawals", "flow_categories"].map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all());
+          const tables = () => ["movements", "flow_links", "flow_cash_withdrawals", "flow_withdrawal_answers", "flow_categories", "flow_parts"].map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all());
           const rows = tables();
-          const shared = Math.min(taken, deposited ?? 0);
-          expect(confirmCashWithdrawal(out, inn)).toEqual({ shared_clp: shared });
-          expect(figures()).toEqual({ expense: taken - shared, income: earlier + (deposited ?? 0) - shared });
-          expect(before).toHaveLength(2);
-          expect(residuals()).toEqual(before);
+          const all = deposits.reduce((s, d) => s + d.amount, 0);
+          /** The deposits said so far; one is added only while they leave something of the withdrawal. */
+          const said: typeof deposits = [];
+          const sum = () => said.reduce((s, d) => s + d.amount, 0);
+          const holds = () => {
+            const shared = Math.min(taken, sum());
+            expect(figures()).toEqual({ expense: taken - shared, income: earlier + all - shared });
+            expect(residuals()).toEqual(before);
+          };
+          expect(before).toHaveLength(3);
+          if (deposits.length === 0) expect(confirmCashWithdrawal(out, null)).toEqual({ shared_clp: 0 });
+          for (const d of deposits) {
+            if (sum() >= taken) break;
+            said.push(d);
+            clearAggregationCache();
+            expect(confirmCashWithdrawal(out, d.id)).toEqual({ shared_clp: Math.min(taken, sum()) });
+          }
+          holds();
+          if (said.length > 1) {
+            const [gone] = said.splice(pick % said.length, 1);
+            expect(removeCashDeposit(out, gone!.id)).toEqual({ shared_clp: Math.min(taken, sum()) });
+            holds();
+          }
           undoCapitalReturn(out);
           expect(tables()).toEqual(rows);
         });
         clearAggregationCache();
       }),
-      // Each run builds the payloads of the whole test person three times.
+      // Each run builds the payloads of the whole test person several times.
       {
         numRuns: 4,
         examples: [
-          [90_000, null, "2024-05-15"],
-          [90_000, 60_000, "2024-06-20"],
-          [90_000, 100_000, "2024-06-20"],
+          [90_000, [], 0],
+          [90_000, [{ amount: 60_000, day: "2024-06-20" }], 0],
+          [90_000, [{ amount: 100_000, day: "2024-06-20" }], 0],
+          [90_000, [{ amount: 30_000, day: "2024-04-20" }, { amount: 20_000, day: "2024-05-15" }, { amount: 70_000, day: "2024-06-20" }], 1],
         ],
       }
     );
-  }, 120_000);
+  }, 240_000);
 });

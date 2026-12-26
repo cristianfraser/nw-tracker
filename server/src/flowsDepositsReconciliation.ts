@@ -49,7 +49,8 @@ import { listCashWithdrawals } from "./cashWithdrawals.js";
 import { handReturnLinks } from "./handReturnLinks.js";
 import { oneSidedOwnTransfers } from "./oneSidedOwnTransfers.js";
 import { movementDescription } from "./bankRowFacts.js";
-import { loadCapitalReturnClaimsAndOffers } from "./flowsCheckingInflows.js";
+import { loadCapitalReturnClaimsAndOffers, type CashDepositChoices } from "./flowsCheckingInflows.js";
+import type { CashDepositSearchPayload } from "nw-tracker-contracts/dto/flows";
 import { OPTION_UNITS_FLOW_KINDS } from "./optionFlowKinds.js";
 import {
   clearFxConversionWarnings,
@@ -128,8 +129,10 @@ type CashSpent = { occurred_on: string; amount_clp: number; amount_usd: number |
 
 /** What a person may say, and said, of a withdrawal taken in cash (`cashWithdrawals.ts`). */
 type CashAnswer<C, S> = {
-  /** The cash deposits of other amounts near it; null when it cannot be said of this withdrawal. */
+  /** The cash deposits near it that may be part of it, or another part; null when none can be said of this withdrawal. */
   cash_credits: C[] | null;
+  /** A person said it was taken in cash. */
+  taken_in_cash: boolean;
   /** Null when nobody said it was taken in cash, or all of it was deposited. */
   cash_spent: S | null;
 };
@@ -146,6 +149,8 @@ export type DepositRedemptionRow = {
   amount_clp: number;
   amount_usd: number | null;
   status: DepositRedemptionStatus;
+  /** Every deposit the server accepts as part of it, listed when the person searches further; null with `cash_credits`. */
+  cash_search: CashDepositChoices["search"] | null;
 } & ReturnAnswer<ReturnCredit> &
   CashAnswer<ReturnCredit, CashSpent>;
 
@@ -390,6 +395,7 @@ export function resolveInternalNetWorthTransfers(
     p.right.status = "resolved_internal_transfer";
     p.right.offers = [];
     p.right.cash_credits = null;
+    p.right.cash_search = null;
   }
 }
 
@@ -534,7 +540,9 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
   const confirmed = new Map<number, ReturnCredit[]>();
   for (const l of handReturnLinks()) confirmed.set(l.withdrawal_movement_id, [...(confirmed.get(l.withdrawal_movement_id) ?? []), bankRow(l.credit_movement_id)]);
   const spentInCash = new Map<number, CashSpent>();
-  for (const w of listCashWithdrawals()) {
+  const cashWithdrawals = listCashWithdrawals();
+  const takenInCash = new Set(cashWithdrawals.map((w) => w.movement_id));
+  for (const w of cashWithdrawals) {
     if (w.spent_clp === 0) continue;
     const amount_usd = clpToUsdAtDate(w.spent_clp, w.occurred_on);
     if (amount_usd == null) fxError = true;
@@ -581,7 +589,9 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
       status,
       offers: status === "unlinked_for_person" ? offered(offers.withdrawals.get(movementId)) : [],
       confirmed: confirmed.get(movementId) ?? [],
-      cash_credits: offers.cash.get(movementId)?.map(bankRow) ?? null,
+      cash_credits: offers.cash.get(movementId)?.near.map(bankRow) ?? null,
+      cash_search: offers.cash.get(movementId)?.search ?? null,
+      taken_in_cash: takenInCash.has(movementId),
       cash_spent: spentInCash.get(movementId) ?? null,
     });
   }
@@ -729,14 +739,26 @@ function inUnitWithAnswer<R extends ReturnAnswer<ReturnCredit> & Parameters<type
   return { ...inUnit(r, unit), offers: r.offers.map((set) => set.map((c) => inUnit(c, unit))), confirmed: r.confirmed.map((c) => inUnit(c, unit)) };
 }
 
-type RedemptionInUnit = Omit<InUnitWithAnswer<DepositRedemptionRow>, "cash_credits" | "cash_spent"> & CashAnswer<Unitless<ReturnCredit>, Unitless<CashSpent>>;
+type RedemptionInUnit = Omit<InUnitWithAnswer<DepositRedemptionRow>, "cash_credits" | "cash_spent" | "cash_search"> & CashAnswer<Unitless<ReturnCredit>, Unitless<CashSpent>>;
 
-function redemptionInUnit(r: DepositRedemptionRow, unit: string): RedemptionInUnit {
+function redemptionInUnit({ cash_search: _search, ...r }: DepositRedemptionRow, unit: string): RedemptionInUnit {
   return {
     ...inUnitWithAnswer(r, unit),
     cash_credits: r.cash_credits?.map((c) => inUnit(c, unit)) ?? null,
     cash_spent: r.cash_spent == null ? null : inUnit(r.cash_spent, unit),
   };
+}
+
+/**
+ * `GET /api/flows/deposits/reconciliation/cash/search`: every cash deposit a person may say is part of the withdrawal, the
+ * list {@link DepositRedemptionRow.cash_search} the write checks against. Null when none can be said of it.
+ */
+export function cashDepositSearch(withdrawalId: number, unit: string): CashDepositSearchPayload | null {
+  const found = classifyDepositsReconciliation().redemptions.find((r) => r.movement_id === withdrawalId)?.cash_search;
+  if (found == null) return null;
+  const nameOf = db.prepare(`SELECT name FROM accounts WHERE id = ?`).pluck();
+  const bankRow = bankRowReader((id) => nameOf.get(id) as string, () => {});
+  return { unit, from: found.from, to: found.to, credits: found.credits.map((id) => inUnit(bankRow(id), unit)) };
 }
 
 function statusTotals<S extends string>(

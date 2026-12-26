@@ -21,6 +21,7 @@ import {
   bigGroupLabelSchema,
   capitalReturnConfirmSchema,
   capitalReturnUndoSchema,
+  cashDepositRemoveSchema,
   cashWithdrawalConfirmSchema,
   expenseLineCategoryPatchSchema,
   expenseLinePiecesPutSchema,
@@ -41,8 +42,8 @@ import {
   workEarningPatchSchema,
 } from "nw-tracker-contracts/requests/flows";
 import { parseBody } from "./shared.js";
-import { confirmCapitalReturn, confirmCashWithdrawal, undoCapitalReturn } from "../capitalReturnAnswers.js";
-import { buildDepositsReconciliationPagePayload } from "../flowsDepositsReconciliation.js";
+import { confirmCapitalReturn, confirmCashWithdrawal, removeCashDeposit, undoCapitalReturn } from "../capitalReturnAnswers.js";
+import { buildDepositsReconciliationPagePayload, cashDepositSearch } from "../flowsDepositsReconciliation.js";
 import { buildFlowsDepositsResponse } from "../flowsDeposits.js";
 import { cachedMortgageCarryingEvents } from "../flowsMortgageCarrying.js";
 import {
@@ -172,6 +173,20 @@ app.post("/api/flows/deposits/reconciliation/cash", writeHandler((req, res) => {
   const { withdrawal_movement_id, credit_movement_id } = parseBody(cashWithdrawalConfirmSchema, req);
   res.json(confirmCashWithdrawal(withdrawal_movement_id, credit_movement_id));
 }));
+
+app.post("/api/flows/deposits/reconciliation/cash/remove", writeHandler((req, res) => {
+  const { withdrawal_movement_id, credit_movement_id } = parseBody(cashDepositRemoveSchema, req);
+  res.json(removeCashDeposit(withdrawal_movement_id, credit_movement_id));
+}));
+
+app.get("/api/flows/deposits/reconciliation/cash/search", (req, res) => {
+  const unit = requestDisplayUnit(req.query, { surface: "/api/flows/deposits/reconciliation/cash/search" });
+  const withdrawal = Number(req.query.withdrawal);
+  if (!Number.isInteger(withdrawal) || withdrawal <= 0) throw new InputError("withdrawal must be a movement's id");
+  const found = cashDepositSearch(withdrawal, unit);
+  if (found == null) throw new InputError(`movement ${withdrawal} cannot be answered as taken in cash`, 409);
+  res.json(found);
+});
 
 app.get("/api/income", (req, res) => {
   const unit = requestDisplayUnit(req.query, { surface: "/api/income" });

@@ -2,14 +2,15 @@
 import { describe, expect, it } from "vitest";
 import { settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
-import { confirmCapitalReturn, confirmCashWithdrawal, undoCapitalReturn } from "./capitalReturnAnswers.js";
+import { confirmCapitalReturn, confirmCashWithdrawal, removeCashDeposit, undoCapitalReturn } from "./capitalReturnAnswers.js";
 import { db } from "./db.js";
 import { assignFlowExpenseLineCategory } from "./expenseAssignmentWrites.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { buildFlowsCheckingIncomePayload } from "./flowsCheckingInflows.js";
 import { upsertCheckingIncomeMovementOverride } from "./flowsCheckingIncomeOverrides.js";
+import { accountFlowRows } from "./flowsApi.js";
 import { buildFlowsExpensesPayload, expenseLineDraftForPieces } from "./flowsExpenses.js";
-import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
+import { cashDepositSearch, classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
 import { unexplainedFlowsByMonth } from "./flowsUnexplained.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { insertMovement } from "./movementWrites.js";
@@ -41,6 +42,8 @@ function deposit(w: World, amount: number, day = "2024-05-15", text = "Depósito
   return id;
 }
 const row = (id: number) => classifyDepositsReconciliation().redemptions.find((r) => r.movement_id === id)!;
+/** What searching further lists of the account of the case: the test person has deposits too. */
+const searched = (w: World, id: number) => cashDepositSearch(id, "clp")!.credits.filter((c) => c.account_id === w.bank).map((c) => c.movement_id);
 const income = (id: number) => buildFlowsCheckingIncomePayload().lines.filter((l) => l.movement_id === id).map((l) => l.amount_clp);
 const filtered = (id: number) => buildFlowsCheckingIncomePayload().filtered_lines.filter((l) => l.movement_id === id).map((l) => l.amount_clp);
 const expense = (id: number) => buildFlowsExpensesPayload("clp").lines.filter((l) => l.source === "checking" && l.statement_line_id === id);
@@ -61,7 +64,8 @@ describe("a savings withdrawal taken in cash", () => {
     expect(row(out)).toMatchObject({ offers: [], cash_spent: null, confirmed: [] });
     expect(row(out).cash_credits?.map((c) => c.movement_id)).toEqual([smaller]);
     expect(spent(out)).toEqual([]);
-    for (const id of [wire, late]) refusal(() => confirmCashWithdrawal(out, id));
+    expect(searched(w, out)).toEqual([smaller, late]);
+    refusal(() => confirmCashWithdrawal(out, wire));
     refusal(() => confirmCapitalReturn(out, [smaller]));
   }));
 
@@ -75,7 +79,7 @@ describe("a savings withdrawal taken in cash", () => {
     expect(confirmCashWithdrawal(out, inn)).toEqual({ shared_clp: 60_000 });
     expect([income(inn), filtered(inn)]).toEqual([[], [60_000]]);
     expect(spent(out)).toEqual([["2024-05-31", 30_000, "unclassified"]]);
-    expect(row(out)).toMatchObject({ status: "taken_in_cash", cash_credits: null, cash_spent: { amount_clp: 30_000 } });
+    expect(row(out)).toMatchObject({ status: "taken_in_cash", cash_credits: [], cash_spent: { amount_clp: 30_000 } });
     expect(row(out).confirmed.map((c) => c.movement_id)).toEqual([inn]);
     expect(mayUnexplained()).toBe(before);
 
@@ -147,6 +151,75 @@ describe("a savings withdrawal taken in cash", () => {
     confirmCashWithdrawal(out, smaller);
     clearAggregationCache();
     expect([income(smaller), filtered(smaller), spent(out)]).toEqual([[], [], [["2024-05-31", 30_000, "unclassified"]]]);
+  }));
+
+  it("may be a deposit found by searching further: the month before to twelve after, none explained already", world((w) => {
+    const out = withdrawal(w);
+    const [tooEarly, first, last, tooLate] = ["2024-03-31", "2024-04-01", "2025-05-31", "2025-06-01"].map((d) => deposit(w, 40_000, d)) as [number, number, number, number];
+    const [refund, wages, own] = [deposit(w, 41_000), deposit(w, 42_000), deposit(w, 43_000)];
+    db.prepare(`INSERT INTO flow_refunds (flow_id, category_id) SELECT ?, id FROM cc_expense_categories WHERE slug = 'unclassified'`).run(movementFlowId(refund));
+    upsertCheckingIncomeMovementOverride(wages, { income_kind: "other" });
+    const elsewhere = withdrawal(w);
+    clearAggregationCache();
+    confirmCashWithdrawal(elsewhere, own);
+    clearAggregationCache();
+    expect(row(out).cash_credits).toEqual([]);
+    expect(cashDepositSearch(out, "clp")).toMatchObject({ unit: "clp", from: "2024-04-01", to: "2025-05-31" });
+    expect(searched(w, out)).toEqual([first, last]);
+    for (const id of [tooEarly, tooLate, refund, wages, own]) refusal(() => confirmCashWithdrawal(out, id));
+    expect(confirmCashWithdrawal(out, last)).toEqual({ shared_clp: 40_000 });
+    expect(cashDepositSearch(first, "clp")).toBeNull();
+  }));
+
+  it("adds a deposit to an answer, and takes one of several off: the category stays, and what is left is spent", world((w) => {
+    const before = mayUnexplained();
+    const out = withdrawal(w);
+    const [a, b, c] = [deposit(w, 20_000), deposit(w, 50_000), deposit(w, 60_000)];
+    clearAggregationCache();
+    confirmCashWithdrawal(out, a);
+    const slug = String(db.prepare(`SELECT slug FROM cc_expense_categories WHERE slug NOT IN ('unclassified', 'deposits', 'checking_internal_transfer') ORDER BY id LIMIT 1`).pluck().get());
+    assignFlowExpenseLineCategory({ source: "checking", lineId: out, categorySlug: slug, unique: false });
+    clearAggregationCache();
+    expect(row(out)).toMatchObject({ taken_in_cash: true, cash_credits: [{ movement_id: b }, { movement_id: c }] });
+    refusal(() => removeCashDeposit(out, a));
+    refusal(() => confirmCashWithdrawal(out, null));
+    expect(confirmCashWithdrawal(out, b)).toEqual({ shared_clp: 70_000 });
+    clearAggregationCache();
+    expect(spent(out)).toEqual([["2024-05-31", 20_000, slug]]);
+    expect(confirmCashWithdrawal(out, c)).toEqual({ shared_clp: OUT });
+    clearAggregationCache();
+    // 40.000 more than the withdrawal: the largest deposit has it.
+    expect([a, b, c].map((id) => [income(id), filtered(id)])).toEqual([[[], [20_000]], [[], [50_000]], [[40_000], [20_000]]]);
+    expect([spent(out), row(out).cash_credits]).toEqual([[], null]);
+    expect(mayUnexplained()).toBe(before);
+    refusal(() => confirmCashWithdrawal(out, deposit(w, 1_000)));
+    expect(removeCashDeposit(out, c)).toEqual({ shared_clp: 70_000 });
+    expect(removeCashDeposit(out, b)).toEqual({ shared_clp: 20_000 });
+    clearAggregationCache();
+    expect(spent(out)).toEqual([["2024-05-31", 70_000, slug]]);
+    expect([income(b), income(c)]).toEqual([[50_000], [60_000]]);
+  }));
+
+  it("takes no deposit that leaves less than the parts its expense is divided in", world((w) => {
+    const out = withdrawal(w);
+    const [a, b] = [deposit(w, 20_000), deposit(w, 50_000)];
+    confirmCashWithdrawal(out, a);
+    db.prepare(`INSERT INTO flow_parts (flow_id, seq, category_id, amount_minor) SELECT ?, 1, MIN(id), 30000 FROM cc_expense_categories`).run(movementFlowId(out));
+    clearAggregationCache();
+    refusal(() => confirmCashWithdrawal(out, b));
+    clearAggregationCache();
+    expect(row(out).confirmed.map((c) => c.movement_id)).toEqual([a]);
+    expect(expense(out).map((l) => l.amount.value).sort()).toEqual([30_000, 40_000]);
+  }));
+
+  it("names the other account beside both rows", world((w) => {
+    const out = withdrawal(w);
+    const inn = deposit(w, 60_000);
+    const other = (account: number, id: number) => accountFlowRows(account)!.find((r) => r.id === id)!.linked_account_name;
+    expect([other(w.savings, out), other(w.bank, inn)]).toEqual([null, null]);
+    confirmCashWithdrawal(out, inn);
+    const nameOf = db.prepare(`SELECT name FROM accounts WHERE id = ?`).pluck();
+    expect([other(w.savings, out), other(w.bank, inn)]).toEqual([nameOf.get(w.bank), nameOf.get(w.savings)]);
   }));
 
   it("divided in parts, is undone only once the parts are removed", world((w) => {

@@ -45,6 +45,7 @@ function flowRow(over: Partial<FlowsApiRow>): FlowsApiRow {
     money_direction: "in",
     forward_posted: false,
     internal: false,
+    linked_account_name: null,
     counterpart_bucket_slug: null,
     ...over,
   };

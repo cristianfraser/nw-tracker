@@ -37,8 +37,9 @@ import { MONTH_PRECISION_ACCOUNT_KIND_SLUGS } from "./monthPrecisionAccountKinds
 import { clpToUsdAtDate } from "./flowMoneyAtDate.js";
 import { convertFlow } from "./rates.js";
 import { flowLegsInUnit, type FlowLegs } from "./flowLegs.js";
+import { listCashWithdrawals } from "./cashWithdrawals.js";
 import { linkedPesosByCredit } from "./handReturnLinks.js";
-import { addDaysIso } from "nw-tracker-contracts";
+import { addCalendarMonths, addDaysIso } from "nw-tracker-contracts";
 import { monthEndUtcYmd } from "./calendarMonth.js";
 import {
   mergedIncomeKindByMovementIdRecord,
@@ -368,18 +369,23 @@ function matchCapitalReturns(credits: readonly CheckingCreditWithId[], setAside:
           account_id: accountId,
         }))
     );
-    const deposits = free.filter((c) => c.accepts.has("month"));
-    const cash = new Map(
-      withdrawals
-        .filter((w) => w.dating === "month")
-        .map((w) => [
-          w.movement_id,
-          deposits
-            .filter((c) => c.occurred_on >= w.from && c.occurred_on <= w.to && c.amount_clp !== w.amount_clp && !refused(w.movement_id, c.movement_id))
-            .sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.movement_id - b.movement_id)
-            .map((c) => c.movement_id),
-        ])
-    );
+    const deposits = free.filter((c) => c.accepts.has("month")).sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.movement_id - b.movement_id);
+    const choices = (movementId: number, month: string, notOf: number | null): CashDepositChoices => {
+      const search = MATCH_WINDOWS.person_cash_deposit_search;
+      const [from, to] = [`${addCalendarMonths(month, -search.daysBefore)}-01`, monthEndUtcYmd(addCalendarMonths(month, search.daysAfter))];
+      const nearTo = addDaysIso(monthEndUtcYmd(month), MATCH_WINDOWS.person_capital_return.daysAfter);
+      const found = deposits.filter((c) => c.occurred_on >= from && c.occurred_on <= to && !refused(movementId, c.movement_id));
+      return {
+        near: found.filter((c) => c.occurred_on >= `${month}-01` && c.occurred_on <= nearTo && c.amount_clp !== notOf).map((c) => c.movement_id),
+        search: { from, to, credits: found.map((c) => c.movement_id) },
+      };
+    };
+    const cash = new Map([
+      // Of its very pesos is an offer already.
+      ...withdrawals.filter((w) => w.dating === "month").map((w) => [w.movement_id, choices(w.movement_id, w.occurred_on.slice(0, 7), w.amount_clp)] as const),
+      // One answered takes another deposit while part of it is not deposited.
+      ...listCashWithdrawals().filter((w) => w.spent_clp > 0).map((w) => [w.movement_id, choices(w.movement_id, w.occurred_on.slice(0, 7), null)] as const),
+    ]);
     return { cash, withdrawals: capitalReturnOffers(withdrawals, free, refused), wires: capitalReturnOffers(wires, free.filter((c) => c.wireBack), refused) };
   };
 
@@ -443,11 +449,16 @@ export type CapitalReturnOffers = {
   withdrawals: ReadonlyMap<number, number[][]>;
   /** The wires to a fund that funded no deposit on file, which the bank may have sent back. */
   wires: ReadonlyMap<number, number[][]>;
-  /**
-   * The withdrawals a person may say were taken in cash (a savings account's), each with the cash deposits of other
-   * amounts inside its days. Never an offer: no figure ties the two.
-   */
-  cash: ReadonlyMap<number, number[]>;
+  /** The withdrawals a person may say were taken in cash (a savings account's), or said so and part of it is not deposited. */
+  cash: ReadonlyMap<number, CashDepositChoices>;
+};
+
+/** The cash deposits a person may say are part of a withdrawal taken in cash. Never an offer: no figure ties the two. */
+export type CashDepositChoices = {
+  /** Those inside the withdrawal's days, of other amounts than an offer's: what the page lists. */
+  near: number[];
+  /** What the person may search further (`person_cash_deposit_search`): every one from `from` to `to`, the near ones too. */
+  search: { from: string; to: string; credits: number[] };
 };
 
 type CheckingIncomeComputation = {

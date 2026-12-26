@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
-import { confirmCapitalReturn, confirmCashWithdrawal } from "./capitalReturnAnswers.js";
+import { openAppMessageKeys, resolveAppMessagesByHand } from "./appMessages.js";
+import { confirmCapitalReturn, confirmCashWithdrawal, undoCapitalReturn } from "./capitalReturnAnswers.js";
 import { deleteCheckingCartolaMonthImport, importCheckingCartola } from "./checkingCartolaImport.js";
 import type { ParsedCheckingCartola } from "./checkingCartolaParse.js";
 import { foldListedRowIntoConfirmed } from "./checkingCartolaRestate.js";
@@ -12,6 +13,7 @@ import "./checkingRestatementCarry.js";
 import { checkingMovementKey, checkingSpendingMovementKeys } from "./checkingSpendingMovements.js";
 import { supersedeImportedCheckingRowsForTransfer } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
+import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
 import { matchRetiroCredits } from "./fintualWithdrawalPairing.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { buildFlowsCheckingIncomePayload } from "./flowsCheckingInflows.js";
@@ -19,8 +21,9 @@ import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js
 import { buildFlowsExpensesPayload } from "./flowsExpenses.js";
 import { handReturnLinks } from "./handReturnLinks.js";
 import { rolledBack } from "./ingestReceiver.js";
+import { runIngestTask } from "./ingestTasks.js";
 import { dailyListingFacts } from "./movementListingFacts.js";
-import { deleteMovements, insertBankPesoMovement, insertMovement } from "./movementWrites.js";
+import { deleteMovements, insertBankPesoMovement, insertMovement, movementWrite } from "./movementWrites.js";
 import { partialMovementNote } from "./partialBankMovement.js";
 import { insertSavingsRow } from "./savingsRows.js";
 
@@ -135,6 +138,88 @@ describe("a cash deposit a person linked, and the documents that list it later",
     expect(supersedeImportedCheckingRowsForTransfer(transfer, w.savings, w.bank, DEPOSIT, DAY).removed_ids).toEqual([inn]);
     expect([linked(out), cashAnswers(out)]).toEqual([[], 0]);
     expect(figures(w, out)).toEqual(asked(0));
+  }));
+});
+
+describe("an answer the app takes back", () => {
+  const open = (out: number) => openAppMessageKeys("withdrawal-answer:").includes(`withdrawal-answer:${out}`);
+  /** A write and the sync it ends with, which the test setup leaves out. */
+  const written = (write: () => unknown) => {
+    movementWrite(write);
+    syncExpenseLinksNow();
+  };
+  const gone = (ids: number[]) => written(() => deleteMovements(ids));
+  const nightly = (dry_run: boolean) => runIngestTask("ledger_integrity_check", { dry_run, recheck: false });
+  const answered = (w: World) => {
+    const out = withdrawal(w);
+    const [a, b] = [daily(w, DEPOSIT), daily(w, 10_000)];
+    confirmCashWithdrawal(out, a);
+    clearAggregationCache();
+    confirmCashWithdrawal(out, b);
+    return { out, a, b };
+  };
+
+  it("goes with all its deposits, and says so once until the person answers again", world((w) => {
+    const { out, a, b } = answered(w);
+    expect(open(out)).toBe(false);
+    gone([b]);
+    expect([linked(out), cashAnswers(out), open(out)]).toEqual([[], 0, true]);
+    clearAggregationCache();
+    confirmCashWithdrawal(out, a);
+    expect(open(out)).toBe(false);
+    undoCapitalReturn(out);
+    expect(open(out)).toBe(false);
+  }));
+
+  it("stays closed once the person closes it, until another answer is lost", world((w) => {
+    const { out, a, b } = answered(w);
+    gone([b]);
+    resolveAppMessagesByHand(`withdrawal-answer:${out}`);
+    gone([daily(w, 5_000)]);
+    nightly(false);
+    expect(open(out)).toBe(false);
+    clearAggregationCache();
+    confirmCashWithdrawal(out, a);
+    gone([a]);
+    expect(open(out)).toBe(true);
+    gone([out]);
+    expect(open(out)).toBe(false);
+  }));
+
+  it("is told too of a credit that is no cash", world((w) => {
+    const out = withdrawal(w);
+    const inn = daily(w, OUT, DAY, "0777777777 Transf.");
+    confirmCapitalReturn(out, [inn]);
+    gone([inn]);
+    expect([linked(out), open(out)]).toEqual([[], true]);
+  }));
+
+  it("is told by the nightly check when the write did not say it", world((w) => {
+    const { out, b } = answered(w);
+    // Something filed on the deposit keeps its flow, not its link.
+    db.prepare(`INSERT INTO flow_refunds (flow_id, category_id) SELECT ?, MIN(id) FROM cc_expense_categories`).run(movementFlowId(b));
+    deleteMovements([b]);
+    expect([linked(out), cashAnswers(out), open(out)]).toEqual([[], 0, false]);
+    nightly(true);
+    expect(open(out)).toBe(false);
+    nightly(false);
+    expect(open(out)).toBe(true);
+  }));
+
+  it("waits on the row kept for the withdrawal's money", world((w) => {
+    const TRANSFER = "0111111111 Transf a FINTUAL ADMINISTRADORA G";
+    const wire = daily(w, -OUT, DAY, TRANSFER);
+    const back = daily(w, OUT, "2024-05-17", "ABONO TRANSFERENCIA ELECTRONICA");
+    clearAggregationCache();
+    confirmCapitalReturn(wire, [back]);
+    gone([back]);
+    expect(open(wire)).toBe(true);
+    const kept = insertMovement({ accountId: w.bank, amount: -OUT, currency: "clp", occurredOn: DAY, note: "vitest mail row" });
+    written(() => {
+      foldListedRowIntoConfirmed(wire, kept, w.bank);
+      deleteMovements([wire]);
+    });
+    expect([open(wire), open(kept)]).toEqual([false, true]);
   }));
 });
 
