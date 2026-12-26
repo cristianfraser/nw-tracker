@@ -3,6 +3,7 @@ import { dayWithinWindow } from "nw-tracker-contracts";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { lenderMerchantPatterns, lenderMerchantPatternsOfLoan } from "./accountRoles.js";
 import { accountBucketKindSlug } from "./accountBucket.js";
+import { depositsSeveralLinesFit } from "./brokerMailTransfers.js";
 import { clearAutoCapitalFees, prepaymentTiedFlowIds, syncLoanCapitalLinks, type CapitalPlan } from "./loanCapitalPayments.js";
 import { settleLoanCapitalConditions } from "./loanCapitalConditions.js";
 import { settleLoanFieldConditions } from "./loanFieldConditions.js";
@@ -673,13 +674,17 @@ export function ambiguousMortgageCuotasOfLoan(
   return planMortgageCuotaPairs(lines, storedAutoCuotaPairs(), manualDepositLinkKeys()).ambiguous.filter((a) => a.loan_account_id === loanAccountId);
 }
 
-export function tryAutoLinkExpenseDepositLine(line: {
-  account_id: number;
-  purchase_key: string;
-  category_slug: string;
-  amount_clp: number;
-  deposit_match?: readonly ParsedDepositMatchSegment[];
-}): ExpenseDepositLinkRow[] {
+/** `tied`: the broker deposits several lines fit ({@link depositsSeveralLinesFit}). The match rests on a category filed while one line was on file. */
+export function tryAutoLinkExpenseDepositLine(
+  line: {
+    account_id: number;
+    purchase_key: string;
+    category_slug: string;
+    amount_clp: number;
+    deposit_match?: readonly ParsedDepositMatchSegment[];
+  },
+  tied: ReadonlySet<number> = new Set()
+): ExpenseDepositLinkRow[] {
   if (line.category_slug !== DEPOSITS_CC_EXPENSE_SLUG) return [];
   if (line.amount_clp <= 0) return [];
 
@@ -737,7 +742,7 @@ export function tryAutoLinkExpenseDepositLine(line: {
       if (e instanceof AmbiguousDepositMovementError) continue;
       throw e;
     }
-    if (movement == null) continue;
+    if (movement == null || tied.has(movement.id)) continue;
     const segAmt = Math.round(seg.amount_clp);
     const link: ExpenseDepositLinkRow = {
       account_id: line.account_id,
@@ -847,7 +852,8 @@ export function computeManualDepositAssertions(
     )
     .all() as { purchase_key: string; deposit_movement_id: number; account_id: number }[];
   const movementsByPurchaseKey = new Map<string, number[]>();
-  const claimedMovementIds = new Set<number>();
+  // Nor is a broker's deposit that several lines fit: a category the matcher filed while one was on file is no assertion.
+  const claimedMovementIds = depositsSeveralLinesFit();
   for (const row of linkRows) {
     const arr = movementsByPurchaseKey.get(row.purchase_key);
     if (arr) arr.push(row.deposit_movement_id);
@@ -969,8 +975,9 @@ function syncExpenseDepositLinksFromGastosLinesChurning(lines: readonly GastosLi
   const receipts = planMortgageReceiptCharges(lines);
   storeMortgageReceiptCharges(receipts);
   const { ambiguous } = syncMortgageExpenseDepositLinksFromSheet(lines, storedPairs);
+  const tied = depositsSeveralLinesFit();
   for (const line of lines) {
-    tryAutoLinkExpenseDepositLine(line);
+    tryAutoLinkExpenseDepositLine(line, tied);
   }
   // After the note-driven pass so an asserted line can never steal a deposit the matcher already
   // paired with its real outflow.

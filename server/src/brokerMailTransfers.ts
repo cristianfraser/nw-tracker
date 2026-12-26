@@ -54,11 +54,12 @@ export function recordDepositMailClaim(p: {
   ).run(p.message_id, p.broker, p.movement_id, p.unlisted?.mail_day ?? null, p.unlisted?.window_end ?? null);
 }
 
-/** A deposit still waiting for its line looks from the day the mails on file give it now. */
+/** A deposit with no line looks from the day the mails on file give it now: one on its goal alone always waits, also after a pair of it was undone. */
 export function restateUnlistedDeposit(d: { message_id: string; occurred_on: string; window_end: string }): void {
   db.prepare(
     `UPDATE broker_deposit_mail_claims SET unlisted_mail_day = ?, unlisted_window_end = ?
-     WHERE message_id = ? AND unlisted_mail_day IS NOT NULL AND (unlisted_mail_day <> ? OR unlisted_window_end <> ?)`
+     WHERE message_id = ? AND (unlisted_mail_day IS NOT ? OR unlisted_window_end IS NOT ?)
+       AND (unlisted_mail_day IS NOT NULL OR EXISTS (SELECT 1 FROM movements m WHERE m.id = movement_id AND m.account_id IS NOT NULL))`
   ).run(d.occurred_on, d.window_end, d.message_id, d.occurred_on, d.window_end);
 }
 
@@ -209,15 +210,10 @@ export function releaseTransferLine(movementId: number, restore: boolean, dbHand
   }
 }
 
-/**
- * The deposits on a goal alone whose line no document listed yet: their mail names no account, so the line
- * may be on any checking account. One already linked to a line keeps that link. One a plain line on file
- * already fits is not open to a document's lines, which are not all that may be it: the next send of its
- * mail judges them together (`brokerDepositCheckingLines.ts`).
- */
-function openGoalRows(accountId: number, dbHandle: Database): OpenMailTransfer[] {
-  const checking = listMovementBalanceCashAccountIds();
-  if (!checking.includes(accountId)) return [];
+type GoalClaimRow = Pick<OpenMailTransfer, "id" | "broker" | "message_id" | "mail_day" | "last_day" | "other_account_id"> & { amount_minor: number };
+
+/** The deposits on a goal alone that wait for their line, and the plain lines of any checking account that fit each. */
+function goalRowsWithTheirLines(dbHandle: Database): { t: OpenMailTransfer; lines: number }[] {
   const rows = dbHandle
     .prepare(
       `SELECT m.id, c.broker, c.message_id, c.unlisted_mail_day AS mail_day, c.unlisted_window_end AS last_day, m.amount_minor, m.account_id AS other_account_id
@@ -226,18 +222,33 @@ function openGoalRows(accountId: number, dbHandle: Database): OpenMailTransfer[]
          AND NOT EXISTS (SELECT 1 FROM flow_links k WHERE k.kind = 'funded_deposit' AND k.counterpart_flow_id = m.flow_id)
        ORDER BY c.unlisted_mail_day, m.id`
     )
-    .all() as (Pick<OpenMailTransfer, "id" | "broker" | "message_id" | "mail_day" | "last_day" | "other_account_id"> & { amount_minor: number })[];
+    .all() as GoalClaimRow[];
   if (rows.length === 0) return [];
-  const plain = checking.flatMap((id) => mirrorEligibleOutflowsOf(id));
+  const plain = listMovementBalanceCashAccountIds().flatMap((id) => mirrorEligibleOutflowsOf(id));
   const coins = 10 ** currencyMinorDigits(HOME_CURRENCY);
-  return rows
-    .map(({ amount_minor, ...r }): OpenMailTransfer => ({ ...r, ...depositLineDays(r.mail_day, r.last_day), signed_coins: -amount_minor, goal_alone: true }))
-    .filter(
-      (t) =>
-        !plain.some(
-          (l) => l.currency === HOME_CURRENCY && Math.round(l.amount * coins) === t.signed_coins && l.occurred_on >= t.first_day && l.occurred_on <= t.last_day && lineMayBeOf(brokerPrintedOn(l.id), t.broker)
-        )
+  return rows.map(({ amount_minor, ...r }) => {
+    const t: OpenMailTransfer = { ...r, ...depositLineDays(r.mail_day, r.last_day), signed_coins: -amount_minor, goal_alone: true };
+    const fits = plain.filter(
+      (l) => l.currency === HOME_CURRENCY && Math.round(l.amount * coins) === t.signed_coins && l.occurred_on >= t.first_day && l.occurred_on <= t.last_day && lineMayBeOf(brokerPrintedOn(l.id), t.broker)
     );
+    return { t, lines: fits.length };
+  });
+}
+
+/** The broker deposits several plain lines fit: which one paid each is its mail's or a person's to say, never a guess of the expenses. */
+export function depositsSeveralLinesFit(): Set<number> {
+  return new Set(goalRowsWithTheirLines(db).flatMap(({ t, lines }) => (lines > 1 ? [t.id] : [])));
+}
+
+/**
+ * The deposits on a goal alone whose line no document listed yet: their mail names no account, so the line
+ * may be on any checking account. One already linked to a line keeps that link. One a plain line on file
+ * already fits is not open to a document's lines, which are not all that may be it: the next send of its
+ * mail judges them together (`brokerDepositCheckingLines.ts`).
+ */
+function openGoalRows(accountId: number, dbHandle: Database): OpenMailTransfer[] {
+  if (!listMovementBalanceCashAccountIds().includes(accountId)) return [];
+  return goalRowsWithTheirLines(dbHandle).flatMap(({ t, lines }) => (lines === 0 ? [t] : []));
 }
 
 /** The goal's row becomes the transfer from `accountId`, in place: its cuotas and its note stay. */

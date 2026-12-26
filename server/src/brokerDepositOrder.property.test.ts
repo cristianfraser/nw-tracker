@@ -18,6 +18,8 @@ import { rolledBack } from "./ingestReceiver.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { checkingGastosMovementPurchaseKey } from "./flowsCheckingGastos.js";
 import { putFlowCategory } from "./flows/flowCategories.js";
+import type { ParsedDepositMatchSegment } from "./ccExpenseDepositMatchNotes.js";
+import { syncExpenseDepositLinksFromGastosLines } from "./expenseDepositLinks.js";
 import { promoteSingleLegToTransfer } from "./movementWrites.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
 
@@ -215,6 +217,28 @@ describe("deposits to a broker and the bank's lines", () => {
     ], (order) => order.indexOf(1) < order.indexOf(2));
     expect(left.ledger).toHaveLength(2);
     expect(left.waiting).not.toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
+  });
+
+  it("the expenses guess no line of a tied deposit, whatever category one of them has", () => {
+    const deposit = { doc: { what: "deposit" as const, shape: "goal" as const, day: 1, double: false }, n: 0 };
+    const line = (n: number) => ({ doc: { what: "line" as const, day: 1, double: false, named: false }, n });
+    // The matcher files «deposits» on a line while it is the only one: later that reads as a person's word.
+    const linked = (docs: Parameters<typeof after>[0]) => {
+      let links: number | null = null;
+      after(docs, () => {
+        const checking = checkingAccountId();
+        const id = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND amount_minor = ? AND occurred_on = ? ORDER BY id LIMIT 1`).pluck().get(checking, -AMOUNT, ymd(1)) as number;
+        const row = { source: "checking" as const, account_id: checking, purchase_key: checkingGastosMovementPurchaseKey(id, "gastos"), category_slug: "deposits", amount_clp: AMOUNT, amount_usd: null, purchase_notes: "", merchant: "Transf. Internet a otro Bancos", purchase_on: ymd(1), occurred_on: ymd(1) };
+        const goal = db.prepare(`SELECT account_id FROM movements WHERE amount_minor = ? AND occurred_on = ?`).pluck().get(AMOUNT, ymd(1)) as number;
+        const count = (match: ParsedDepositMatchSegment[]) => {
+          syncExpenseDepositLinksFromGastosLines([{ ...row, deposit_match: match }]);
+          return db.prepare(`SELECT COUNT(*) FROM flow_links k JOIN movements m ON m.flow_id = k.flow_id WHERE k.kind = 'funded_deposit' AND m.id = ?`).pluck().get(id) as number;
+        };
+        links = count([]) + count([{ account_id: goal, occurred_on: ymd(1), amount_clp: AMOUNT, movement_id: null }]);
+      });
+      return links;
+    };
+    expect(linked([deposit, line(1), line(2)])).toBe(0);
   });
 
   it("a tie ends when one of its lines turns out to be something else", () => {
