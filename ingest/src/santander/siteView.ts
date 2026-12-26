@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ensureDir } from "../paths.js";
+import { ClassifiedStepError, stepFailureClassOf } from "../stepFailure.js";
+import { mergeStepFailureClass, type StepFailureClassReport } from "../stepResult.js";
 
 /** What the site's document views share (`siteCartolas.ts`, `siteTaxCertificates.ts`): waiting for the view's own call, and filing the PDF. */
 
@@ -23,4 +25,22 @@ export function writePdf(bytes: Buffer, what: string, dir: string, name: string)
   const file = path.join(ensureDir(dir), name);
   fs.writeFileSync(file, bytes);
   return file;
+}
+
+export type Failure = { label: string; month: string | null; reason: string; failureClass: StepFailureClassReport };
+
+export const failureClassOf = (err: unknown): StepFailureClassReport => stepFailureClassOf(err) ?? "unclassified";
+
+/**
+ * A step's failure after it asked for everything: one line, by reason, the reason before what it names
+ * (the run report cuts the line's end). Its class is transient only when every failure's was
+ * (`mergeStepFailureClass`).
+ */
+export function stepError(failures: readonly Failure[], summary: string): Error {
+  const byReason = new Map<string, Failure[]>();
+  for (const f of failures) byReason.set(f.reason, [...(byReason.get(f.reason) ?? []), f]);
+  const failed = [...byReason].map(([reason, group]) => `${reason}: ${group.map((f) => (f.month ? `${f.label} ${f.month}` : f.label)).join(", ")}`);
+  const message = `failed: ${failed.join("; ")} — ${summary}`;
+  const failureClass = failures.map((f) => f.failureClass).reduce<StepFailureClassReport | undefined>(mergeStepFailureClass, undefined);
+  return failureClass === undefined || failureClass === "unclassified" ? new Error(message) : new ClassifiedStepError(failureClass, message);
 }

@@ -50,6 +50,11 @@ export function hasDocument(bank: DocumentSource, kind: string, key: string): bo
   return (readLedger()[bank]?.[kind] ?? []).includes(key);
 }
 
+/** Every key on file under a kind. A list of what is wanted, so `--force` does not empty it. */
+export function recordedKeys(bank: DocumentSource, kind: string): string[] {
+  return readLedger()[bank]?.[kind] ?? [];
+}
+
 /**
  * Read, add and write under the ledger's lock. The mail fetcher (`email/mailFetcher.ts`) and the
  * Santander session (`santander/siteCartolas.ts`) record documents, in lanes of one poll: the lock

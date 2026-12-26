@@ -44,7 +44,7 @@ describe("the tax certificates view's answers", () => {
 });
 
 /** The view as the step drives it: `answers` gives each year's successive answers, the last one repeating. */
-function fakeSite(answers: Record<number, Year[]>, fileStatuses = [200]) {
+function fakeSite(answers: Record<number, Year[]>, fileStatuses: (number | "dead")[] = [200], onFile = () => {}) {
   const calls: ApiCall[] = [];
   const asked: number[] = [];
   const years = Object.keys(answers).map(Number).toSorted((a, b) => b - a);
@@ -61,6 +61,7 @@ function fakeSite(answers: Record<number, Year[]>, fileStatuses = [200]) {
   };
   const page = {
     url: () => `${APP_BASE}#${route}`,
+    isClosed: () => false,
     evaluate: async (_fn: unknown, to: string) => { route = to; },
     keyboard: { press: async () => undefined },
     getByText: () => node({ click: async () => show() }),
@@ -72,7 +73,14 @@ function fakeSite(answers: Record<number, Year[]>, fileStatuses = [200]) {
         });
       }
       if (selector !== SELECTOR.certificateCard) return node();
-      const download = node({ click: async () => { calls.push(fileCall(year, fileStatuses.length > 1 ? fileStatuses.shift()! : fileStatuses[0]!)); } });
+      const download = node({
+        click: async () => {
+          const status = fileStatuses.length > 1 ? fileStatuses.shift()! : fileStatuses[0]!;
+          if (status === "dead") throw new Error("the button did not take the click");
+          calls.push(fileCall(year, status));
+          onFile();
+        },
+      });
       return node({ nth: () => node({ locator: () => download }) });
     },
   };
@@ -130,5 +138,82 @@ describe("tax-certificates", () => {
     const site = fakeSite({ 2026: [["1890"]], 2025: [["1890"]], 2024: [[]] }, [302, 200]);
     await expect(fetchTaxCertificates(site.page, site.recorder, opts())).rejects.toThrow("2026: the bank did not answer (redirected); 2025: 1 saved");
     expect(inbox()).toEqual(["santander-certificado-1890-2025.pdf"]);
+  });
+
+  describe("a year never obtained, once it leaves the three-year window", () => {
+    /** The last days of 2026: 2025 and 2024 answer, 2023 is redirected. */
+    const lastDaysOf2026 = async () => {
+      const site = fakeSite({ 2025: [["1890"]], 2024: [[]], 2023: [null] });
+      await fetchTaxCertificates(site.page, site.recorder, opts("2026-12-31"));
+    };
+
+    it("stays wanted from 1 January, and the obtained years do not come back", async () => {
+      await lastDaysOf2026();
+      expect(certificateYearsWanted("2026-12-31")).toEqual([2023]);
+      expect(certificateYearsWanted("2027-01-01")).toEqual([2026, 2023]);
+
+      const site = fakeSite({ 2026: [[]], 2023: [null] });
+      expect(await fetchTaxCertificates(site.page, site.recorder, opts("2027-01-01"))).toBe(
+        "2026: no deposit certificate; 2023: the bank did not answer (redirected)"
+      );
+      expect(certificateYearsWanted("2028-01-01")).toEqual([2027, 2026, 2023]);
+    });
+
+    it("is not dropped because the view no longer offers it", async () => {
+      await lastDaysOf2026();
+      const site = fakeSite({ 2026: [["1890"]] });
+      expect(await fetchTaxCertificates(site.page, site.recorder, opts("2027-01-01"))).toBe("2026: 1 saved; 2023: not offered");
+      expect(certificateYearsWanted("2027-08-01")).toEqual([2023]);
+    });
+
+    it("is dropped once the bank lists no certificate for it", async () => {
+      await lastDaysOf2026();
+      const site = fakeSite({ 2026: [["1890"]], 2023: [[]] });
+      await fetchTaxCertificates(site.page, site.recorder, opts("2027-01-01"));
+      expect(certificateYearsWanted("2027-01-02")).toEqual([]);
+    });
+
+    it("is kept when the step failed before the view opened", async () => {
+      const site = fakeSite({});
+      site.page.evaluate = async () => { throw new Error("the page is stuck"); };
+      await expect(fetchTaxCertificates(site.page, site.recorder, opts("2026-12-31"))).rejects.toThrow("stuck");
+      expect(certificateYearsWanted("2027-01-01")).toEqual([2026, 2025, 2024, 2023]);
+    });
+
+    it("is not remembered by a capture run", async () => {
+      const site = fakeSite({ 2025: [["1890"]], 2024: [[]], 2023: [null] });
+      await fetchTaxCertificates(site.page, site.recorder, { ...opts("2026-12-31"), remember: false });
+      expect(certificateYearsWanted("2027-01-01")).toEqual([2026, 2025, 2024]);
+    });
+  });
+
+  it("asks for the other years after one the bank refuses, and names it", async () => {
+    const site = fakeSite({ 2026: [["1890"]], 2025: [["1890"]], 2024: [[]] }, [500, 200]);
+    await expect(fetchTaxCertificates(site.page, site.recorder, opts())).rejects.toThrow(
+      "failed: certificate of 2026: HTTP 500: 2026 — 2026: failed; 2025: 1 saved; 2024: no deposit certificate"
+    );
+    expect(certificateYearsWanted("2027-03-06")).toEqual([2026]);
+  });
+
+  it("stops at a click that fails, and asks for that year after the others from then on", async () => {
+    const site = fakeSite({ 2026: [["1890"]], 2025: [["1890"]], 2024: [[]] }, ["dead"]);
+    await expect(fetchTaxCertificates(site.page, site.recorder, opts())).rejects.toThrow("2026: failed; 2025, 2024: left for the next run");
+    expect(site.asked).toEqual([2026]);
+    expect(inbox()).toEqual([]);
+    expect(certificateYearsWanted("2027-03-06")).toEqual([2025, 2024, 2026]);
+
+    const next = fakeSite({ 2026: [["1890"]], 2025: [["1890"]], 2024: [[]] }, [200, "dead"]);
+    await expect(fetchTaxCertificates(next.page, next.recorder, opts())).rejects.toThrow("2025: 1 saved; 2024: no deposit certificate; 2026: failed");
+  });
+
+  it("leaves what is past its two minutes for the next run", async () => {
+    let now = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    // Each file takes 70 s to come.
+    const site = fakeSite({ 2026: [["1890"]], 2025: [["1890"]], 2024: [[]] }, [200], () => { now += 70_000; });
+    const line = await fetchTaxCertificates(site.page, site.recorder, opts());
+    clock.mockRestore();
+    expect(line).toBe("2026: 1 saved; 2025: 1 saved; 2024: left for the next run");
+    expect(certificateYearsWanted("2027-03-06")).toEqual([2024]);
   });
 });
