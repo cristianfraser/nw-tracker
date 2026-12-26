@@ -38,7 +38,7 @@ describe("mortgageCuotaLineCandidates", () => {
         amount_usd: null,
         purchase_notes: "",
         merchant: "METLIFE CHILE SEGUROS",
-        purchase_on: "2025-09-25",
+        purchase_on: "2025-09-23",
         occurred_on: "2025-09-25",
       },
     ];

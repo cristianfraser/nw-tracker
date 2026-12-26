@@ -1216,7 +1216,7 @@ describe("credit-card close evidence", () => {
     const septUsd = insertStatement({ source: "import:web-paste|open|2026-09|usd", date: "20/09/2026", currency: "usd" });
     const apple = insertLine(septUsd, { date: "01/09/2026", merchant: "APPLE.COM/BILL", usd: 11.25, key: "vitest-apple" });
     const preAuth = insertLine(septUsd, { date: "30/08/2026", merchant: "KIOSCO VITEST", usd: 5, key: "vitest-kiosco" });
-    const closeDay = insertLine(septUsd, { date: "24/09/2026", merchant: "NIMBUSLAB VITEST", usd: 20, key: "vitest-anthropic" });
+    const closeDay = insertLine(septUsd, { date: "24/09/2026", merchant: "NIMBUSLAB VITEST", usd: 20, key: "vitest-nimbuslab" });
 
     // The USD statement lands hours before its CLP twin.
     const usd = insertStatement({

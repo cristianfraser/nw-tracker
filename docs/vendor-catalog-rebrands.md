@@ -2,7 +2,7 @@
 
 The vendor catalog (`vendor_catalog`, `server/src/vendorCatalogMatch.ts`) has no dates: one entry names every line whose bank text it matches, past and future. This note says how to handle a chain that changes its name, so its history keeps the old name.
 
-## The first case: Mi Market became Nuevo Market (migration 325, 2026-11-12)
+## The first case: Mi Market became Novo Market (migration 325, 2026-11-12)
 
 The chain is real; its names and the bank's spellings below are invented.
 
@@ -12,10 +12,10 @@ The chain's stores changed name from 2022, and the bank kept printing them as be
 |---|---|---|
 | `MI MARKET <branch>` | before the change | Mi Market (branch) |
 | two `MIM <branch>` spellings | before the change | Mi Market (branch), from the user's own catalog file (exact entries) |
-| `MIM <branch>` | after the change | Nuevo Market (branch) |
-| `MERPAGO*MI MARKET S.A.` | after the change | Nuevo Market |
+| `MIM <branch>` | after the change | Novo Market (branch) |
+| `MERPAGO*MI MARKET S.A.` | after the change | Novo Market |
 
-So spellings alone did it: a seed `MIM` branch entry gives Nuevo Market, and exact entries give the two older `MIM` lines their old name.
+So spellings alone did it: a seed `MIM` branch entry gives Novo Market, and exact entries give the two older `MIM` lines their old name.
 
 ## The rule for the next rebrand
 

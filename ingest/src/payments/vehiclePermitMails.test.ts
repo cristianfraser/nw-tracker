@@ -25,7 +25,7 @@ type Permit = {
 const FIRST: Permit = {
   folio: "11223344",
   year: 2026,
-  paid: "25/03/2026",
+  paid: "20/03/2026",
   plate: "AB1234-5",
   parts: ["10.400", "17.600"],
   tax: "4.100.000",
@@ -65,7 +65,7 @@ function layout(p: Permit): string {
 function permitMail(text: string, over: Partial<ArchivedMail> = {}): ArchivedMail {
   return {
     message_id: "<permit-test@test>",
-    sent_at_chile: "2026-03-25 10:00",
+    sent_at_chile: "2026-03-20 10:00",
     from: "Municipalidad <permisocirculacion@maipu.cl>",
     subject: "Permiso de Circulación",
     text: "",
@@ -83,7 +83,7 @@ describe("decodeMaipuVehiclePermit", () => {
       municipality: "Maipú",
       folio: "11223344",
       permit_year: 2026,
-      paid_on: "2026-03-25",
+      paid_on: "2026-03-20",
       plate: "AB1234-5",
       amount: 28000,
       parts: [
@@ -127,7 +127,7 @@ describe("decodeMaipuVehiclePermit", () => {
     const r = decodeMaipuVehiclePermit(
       withPermit({ parts: ["20.800", "35.200"], copies: ["56.000", "56.000", "56.000"], expiry: "31/03/2027" }),
     );
-    expect(r).toMatchObject({ paid_on: "2026-03-25", amount: 56000, expires_on: "2027-03-31", cuota: 1, cuotas: 1 });
+    expect(r).toMatchObject({ paid_on: "2026-03-20", amount: 56000, expires_on: "2027-03-31", cuota: 1, cuotas: 1 });
   });
 
   it("reads a four-letter plate", () => {
@@ -139,7 +139,7 @@ describe("decodeMaipuVehiclePermit", () => {
       withPermit({
         folio: "30000001",
         year: 2025,
-        paid: "25-03-2025",
+        paid: "20-03-2025",
         plate: "CD5678-9",
         parts: ["13.200", "22.300"],
         tax: "4.600.000",
@@ -153,7 +153,7 @@ describe("decodeMaipuVehiclePermit", () => {
     );
     expect(r).toMatchObject({
       permit_year: 2025,
-      paid_on: "2025-03-25",
+      paid_on: "2025-03-20",
       plate: "CD5678-9",
       amount: 35500,
       tax_value: 4600000,
@@ -196,7 +196,7 @@ describe("decodeMaipuVehiclePermit", () => {
   });
 
   it("throws on a payment date in an unknown format", () => {
-    expect(() => decodeMaipuVehiclePermit(withPermit({ paid: "2026.03.25" }))).toThrow(/no permit line/);
+    expect(() => decodeMaipuVehiclePermit(withPermit({ paid: "2026.03.20" }))).toThrow(/no permit line/);
   });
 
   it("throws on a payment date that does not exist", () => {

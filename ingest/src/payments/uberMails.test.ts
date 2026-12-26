@@ -256,7 +256,7 @@ describe("Uber Eats mails", () => {
   it("only reads order subjects", () => {
     expect(eats.wantSubject("[Personal] Your Thursday afternoon order with Uber Eats")).toBe(true);
     expect(eats.wantSubject("Your Saturday afternoon grocery order with Uber")).toBe(true);
-    expect(eats.wantSubject("Uber Careers: Thank you for your application for Software Engineer - Uber Eats")).toBe(false);
+    expect(eats.wantSubject("Uber News: Thank you for your interest in the New Restaurants list - Uber Eats")).toBe(false);
   });
 
   it("takes the card's part of an order split with Uber Cash", () => {

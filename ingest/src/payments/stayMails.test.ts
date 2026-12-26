@@ -146,7 +146,7 @@ describe("Stripe receipts", () => {
 
   it("throws when the amount paid and the amount charged disagree", () => {
     expect(() => stripe.decode(mail("Your Gestora Prueba receipt [#1234-5678]", "2034-11-02 23:15", text("NZ$652.00", "NZ$600.00")))).toThrow(/≠ amount charged/);
-    expect(stripe.decode(mail("Thanks for applying to Stripe!", "2034-11-02 23:15", "…"))).toBeNull();
+    expect(stripe.decode(mail("Thanks for reading Stripe!", "2034-11-02 23:15", "…"))).toBeNull();
   });
 });
 

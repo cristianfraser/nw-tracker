@@ -12,7 +12,7 @@ describe("LATAM purchase mails", () => {
         "compras@bo.lan.com",
         "Confirmacion de compra",
         "2036-09-02 18:10",
-        "Tu código de reserva es: QXZTRA Recuerda hacer tu Check-in … Resumen de tu compra: Pasajeros: ANA PEREZ Precio $ 424.839 (CLP) Itinerario Sábado 21 septiembre 2036 18:50 Santiago de Chile (SCL) 12:35 Praga (PRG) LA704 Operado por LATAM Airlines Group Economy-G Sólo incluye equipaje de mano Martes 22 octubre 2036 00:55 Praga (PRG) 05:45 Lima (LIM) LA2485 Operado por LATAM Airlines Peru Economy-O Sólo incluye equipaje de mano 07:45 Lima (LIM) 13:25 Santiago de Chile (SCL) LA635 Operado por LATAM Airlines Group Economy-O Sólo incluye equipaje de mano Si tu equipaje de mano excede … Prepárate para tu viaje"
+        "Tu código de reserva es: QXZTRA Recuerda hacer tu Check-in … Resumen de tu compra: Pasajeros: ANA PEREZ Precio $ 424.839 (CLP) Itinerario Sábado 21 septiembre 2036 18:50 Santiago de Chile (SCL) 12:35 Praga (PRG) LA910 Operado por LATAM Airlines Group Economy-G Sólo incluye equipaje de mano Martes 22 octubre 2036 00:55 Praga (PRG) 05:45 Lima (LIM) LA2310 Operado por LATAM Airlines Peru Economy-O Sólo incluye equipaje de mano 07:45 Lima (LIM) 13:25 Santiago de Chile (SCL) LA912 Operado por LATAM Airlines Group Economy-O Sólo incluye equipaje de mano Si tu equipaje de mano excede … Prepárate para tu viaje"
       )
     )!;
     expect(r).toMatchObject({
@@ -78,7 +78,7 @@ describe("LATAM purchase mails", () => {
         "info@info.latam.com",
         "Ya compraste tu viaje a Varsovia",
         "2036-01-20 19:31",
-        "Conoce los detalles de tu compra ¡Tu viaje a Varsovia está listo! Nº de orden: LA0454444MNOP Código de reserva: ABCDEF Gestionar mi viaje Hola Ana, … Itinerario de viaje Vuelo de ida 29 jun 2036 19:00 Santiago de Chile LA706 Vuelo operado por: LATAM Airlines Group Cambio de avión en: Praga LA1701 Vuelo operado por: Aerolinea Dos Tiempo de espera: 1 hr 50 min 30 jun 2036 17:15 Varsovia Vuelo de vuelta 14 jul 2036 21:20 Varsovia LA8085 Vuelo operado por: LATAM Airlines Brasil Cambio de avión en: Sao Mateo LA715 Vuelo operado por: LATAM Airlines Group Tiempo de espera: 2 hr 10 min 15 jul 2036 10:30 Santiago de Chile Te recomendamos revisar los requisitos de viaje . Lista de pasajeros Ana Perez Soto Administrador del viaje Ana Perez Soto A****@E****.COM Información de pago Total: CLP 2.082.830 Encontrarás adjunto el comprobante de compra."
+        "Conoce los detalles de tu compra ¡Tu viaje a Varsovia está listo! Nº de orden: LA0454444MNOP Código de reserva: ABCDEF Gestionar mi viaje Hola Ana, … Itinerario de viaje Vuelo de ida 29 jun 2036 19:00 Santiago de Chile LA914 Vuelo operado por: LATAM Airlines Group Cambio de avión en: Praga LA1912 Vuelo operado por: Aerolinea Dos Tiempo de espera: 1 hr 50 min 30 jun 2036 17:15 Varsovia Vuelo de vuelta 14 jul 2036 21:20 Varsovia LA8017 Vuelo operado por: LATAM Airlines Brasil Cambio de avión en: Sao Mateo LA916 Vuelo operado por: LATAM Airlines Group Tiempo de espera: 2 hr 10 min 15 jul 2036 10:30 Santiago de Chile Te recomendamos revisar los requisitos de viaje . Lista de pasajeros Ana Perez Soto Administrador del viaje Ana Perez Soto A****@E****.COM Información de pago Total: CLP 2.082.830 Encontrarás adjunto el comprobante de compra."
       )
     )!;
     expect(r).toMatchObject({
@@ -93,7 +93,7 @@ describe("LATAM purchase mails", () => {
         "info@info.latam.com",
         "Ya compraste tu viaje a Puerto Norte",
         "2036-07-30 22:04",
-        "¡Tu viaje a Puerto Norte está listo! Nº de orden: LA0455555QRST Código de reserva: GHIJKL Gestionar mi viaje … Itinerario de viaje Vuelo de ida 29 ago 2036 11:47 Santiago de Chile (SCL) LA455 29 ago 2036 14:50 Puerto Norte (PNT) Vuelo de vuelta 04 sept 2036 22:30 Puerto Norte (PNT) LA426 04 sept 2036 23:53 Santiago de Chile (SCL) Te recomendamos revisar los requisitos de viaje . Lista de pasajeros Ana Perez Soto Administrador del viaje Ana Perez Soto Información de pago Total: Millas 9.240 + CLP 78.412 Encontrarás adjunto"
+        "¡Tu viaje a Puerto Norte está listo! Nº de orden: LA0455555QRST Código de reserva: GHIJKL Gestionar mi viaje … Itinerario de viaje Vuelo de ida 29 ago 2036 11:47 Santiago de Chile (SCL) LA918 29 ago 2036 14:50 Puerto Norte (PNT) Vuelo de vuelta 04 sept 2036 22:30 Puerto Norte (PNT) LA920 04 sept 2036 23:53 Santiago de Chile (SCL) Te recomendamos revisar los requisitos de viaje . Lista de pasajeros Ana Perez Soto Administrador del viaje Ana Perez Soto Información de pago Total: Millas 9.240 + CLP 78.412 Encontrarás adjunto"
       )
     )!;
     expect(miles).toMatchObject({ amount: 78412, order_ref: "GHIJKL", concept: "SCL → PNT 2036-08-29 · PNT → SCL 2036-09-04 · Ana Perez Soto · + 9.240 millas · orden LA0455555QRST" });
@@ -118,7 +118,7 @@ describe("LATAM purchase mails", () => {
 
   it("throws on a purchase mail it cannot read", () => {
     expect(() =>
-      latam.decode(mail("info@info.latam.com", "Ya compraste tu viaje a Lima", "2036-03-01 10:00", "¡Tu viaje a Lima está listo! Nº de orden: LA0456666UVWX Itinerario de viaje Vuelo de ida 01 mar 2036 08:00 Santiago de Chile LA600 Te recomendamos"))
+      latam.decode(mail("info@info.latam.com", "Ya compraste tu viaje a Lima", "2036-03-01 10:00", "¡Tu viaje a Lima está listo! Nº de orden: LA0456666UVWX Itinerario de viaje Vuelo de ida 01 mar 2036 08:00 Santiago de Chile LA922 Te recomendamos"))
     ).toThrow(/2036-03-01 10:00 «Ya compraste tu viaje a Lima»: no total/);
     expect(() => latam.decode(mail("info@mail.latam.com", "Confirmación compra", "2036-03-01 10:00", "Hola, gracias por tu compra"))).toThrow(/no known purchase layout/);
   });
