@@ -283,7 +283,8 @@ describe("jobs stored by a newer version, naming a unit this version does not kn
     expect(listJobsByStatus("queued")).toEqual([]);
   });
 
-  it("an open condition of such a unit is listed and picked for triage without a throw", async () => {
+  // Its rules throw on the key; the worker counts that as a failed attempt of the one condition, at most three (`picker.ts`).
+  it("lists an open condition of such a unit in «Needs attention», and the triage pick reads past it", async () => {
     const key = `ingest-unit:nightly:${UNIT}`;
     insertAppMessage("notification", "vitest newer unit", "x", { conditionKey: key });
     const attention = await send("GET", "/api/messages/attention");
@@ -302,6 +303,7 @@ describe("jobs stored by a newer version, naming a unit this version does not kn
       )
       .get(UNIT, AT.toISOString(), AT.toISOString(), AT.toISOString(), JSON.stringify(steps), JSON.stringify(units)) as { id: number };
     expect((await send("GET", `/api/import-sync/ingest-runs/${id}/pipeline`)).status).toBe(200);
+    expect((await send("GET", "/api/import-sync/ingest-runs")).status).toBe(200);
     const catalog = await send("GET", "/api/import-sync/ingest-catalog");
     expect(catalog.status).toBe(200);
     expect(JSON.stringify(catalog.json)).not.toContain(UNIT);
