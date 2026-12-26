@@ -3,9 +3,8 @@
  * condition, the user's answers, and the attempts that ended without a finding. Machine bookkeeping:
  * every table here is unlogged.
  *
- * An **episode** is the oldest open notification of a key (`MIN(id)` among the unresolved ones); it
- * stays while the condition is open. A finding names its episode and the newest notification it
- * investigated (`basis_message_id`); it is **stale** once a newer notification of the key exists.
+ * An **episode** is the open notification of a key; it stays while the condition is open. A finding names its
+ * episode; it is **stale** once the condition is raised again after the snapshot it investigated.
  */
 import { shadowRecordsOfJob } from "./shadowBundles.js";
 import { z } from "zod";
@@ -26,30 +25,29 @@ import { db } from "../db.js";
 import { InputError } from "../inputError.js";
 import { factWritesIntact, factWritesOf } from "./factActions.js";
 
-/** The open episode of a key: its oldest and newest open notification, or null when the condition is not open. */
+/**
+ * The open episode of a key, or null when the condition is not open: its one open notification.
+ * `newest_message_id` is that same row since migration 581 (a worker's contract names both).
+ */
 export type ConditionEpisode = { key: string; episode_message_id: number; newest_message_id: number; newest_created_at: string; title: string };
 
 export function openEpisode(key: string): ConditionEpisode | null {
   const row = db
-    .prepare(
-      `SELECT MIN(id) AS episode, MAX(id) AS newest FROM app_messages
-       WHERE kind = 'notification' AND condition_key = ? AND resolved_at IS NULL`
-    )
-    .get(key) as { episode: number | null; newest: number | null };
-  if (row.episode == null || row.newest == null) return null;
-  const newest = db.prepare(`SELECT created_at, title FROM app_messages WHERE id = ?`).get(row.newest) as { created_at: string; title: string };
-  return { key, episode_message_id: row.episode, newest_message_id: row.newest, newest_created_at: newest.created_at, title: newest.title };
+    .prepare(`SELECT id, created_at, title FROM app_messages WHERE kind = 'notification' AND condition_key = ? AND resolved_at IS NULL`)
+    .get(key) as { id: number; created_at: string; title: string } | undefined;
+  if (row == null) return null;
+  return { key, episode_message_id: row.id, newest_message_id: row.id, newest_created_at: row.created_at, title: row.title };
 }
 
-/** Every open condition's episode, newest notification first. */
+/** Every open condition's episode, the last raised first. */
 export function openEpisodes(): ConditionEpisode[] {
   const keys = db
     .prepare(
-      `SELECT condition_key AS key, MAX(id) AS newest FROM app_messages
+      `SELECT condition_key AS key FROM app_messages
        WHERE kind = 'notification' AND condition_key IS NOT NULL AND resolved_at IS NULL
-       GROUP BY condition_key ORDER BY newest DESC`
+       ORDER BY created_at DESC, id DESC`
     )
-    .all() as { key: string; newest: number }[];
+    .all() as { key: string }[];
   return keys.map((k) => {
     const e = openEpisode(k.key);
     if (!e) throw new Error(`condition ${k.key}: listed open, no open episode`);
@@ -178,9 +176,13 @@ export function latestFindingOfEpisode(episodeMessageId: number): ConditionFindi
 
 function toDto(r: FindingRow): ConditionFindingDto {
   const what = `condition_findings ${r.id}`;
-  const newest = db
-    .prepare(`SELECT MAX(id) AS id FROM app_messages WHERE kind = 'notification' AND condition_key = ?`)
-    .get(r.condition_key) as { id: number | null };
+  // Raised again after the snapshot it investigated, or open anew since.
+  const newer = db
+    .prepare(
+      `SELECT 1 FROM app_messages WHERE kind = 'notification' AND condition_key = @key
+         AND (id > @episode OR (id = @episode AND raised_count > 1 AND datetime(created_at) > datetime(@snapshot))) LIMIT 1`
+    )
+    .get({ key: r.condition_key, episode: r.episode_message_id, snapshot: r.snapshot_at ?? r.created_at });
   const answered = db
     .prepare(`SELECT DISTINCT question_id FROM condition_answers WHERE finding_id = ? AND question_id IS NOT NULL`)
     .all(r.id) as { question_id: string }[];
@@ -218,7 +220,7 @@ function toDto(r: FindingRow): ConditionFindingDto {
     undone_at: r.undone_at,
     dismissed_at: r.dismissed_at,
     disclosure_choice: r.disclosure_choice,
-    stale: newest.id != null && newest.id > r.basis_message_id,
+    stale: newer !== undefined,
     can_undo: r.applied_at != null && r.undone_at == null && fixWritesIntact(r),
     reviews,
     accounts: accountsOfOptions(options),
