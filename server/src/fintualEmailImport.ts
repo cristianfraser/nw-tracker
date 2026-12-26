@@ -98,7 +98,7 @@ function unansweredFundName(event: BrokerNotification) {
 
 /**
  * The Chile calendar day a mail landed on — the day Fintual booked the event. Mail timestamps
- * are UTC, and a 23:06 Chile mail (the 2026-09-17 LIN dividend) is already the next day in UTC.
+ * are UTC, and a mail that lands late in the Chile evening is already the next day in UTC.
  * Same rule as the Racional importer.
  */
 const eventChileYmd = notificationChileYmd;

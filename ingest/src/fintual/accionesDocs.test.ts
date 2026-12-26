@@ -23,14 +23,14 @@ Beginning Balance                            $0.02                      $ --
 Holdings
 Symbol   Description                              Quantity   Market Price   Market Value   Cost Price   Unrealized TD   Cost Basis
 *Cash    USD                                      $ --       $ --           $1.67          $ --         $ --            $ --
-VTAAA    VITEST A CORP COM                        20.462360398   $86.38     $2,506.89      $108.04      -$615.99        $3,122.88
-VTBBB    VITEST B PLC SHS                         7.137186581    $478.38    $3,214.87      $532.33      -$362.58        $3,577.45
+VTAAA    VITEST A CORP COM                        12.345678901   $50.00     $617.28        $60.00       -$123.46        $740.74
+VTBBB    VITEST B PLC SHS                         4.250125000    $200.00    $850.03        $220.00      -$85.00         $935.03
                                                                                              4
 Income
 Trade Date   Entry Type               Symbol   Description                                                         Net Amt
   07/31/2026 Dividends                VTAAA    Cash DIV @ 1.371796, Pos QTY: 1.100440935, Rec Date: 2026-06-18           $1.96
   07/31/2026 Div. Adj(NRA Withheld)   VTAAA    DIV tax withholding on $1.96 at 15% for tax country CHL; w8w9: w8        -$0.29
-  07/15/2026 Dividends                VTBBB    Cash DIV @ 1.600000, Pos QTY: 7.137186581, Rec Date: 2026-07-01          $10.75
+  07/15/2026 Dividends                VTBBB    Cash DIV @ 1.600000, Pos QTY: 4.250125000, Rec Date: 2026-07-01          $6.80
   06/30/2026 Cash Interest** - June 2026 Sweep                                                                            $0.02
 
                                                                                              5
@@ -84,21 +84,21 @@ describe("fintualAccionesDocs — Alpaca monthly statement", () => {
       {
         trade_date: "2026-07-15",
         symbol: "VTBBB",
-        gross: 10.75,
+        gross: 6.8,
         per_share: 1.6,
-        position_qty: 7.137186581,
+        position_qty: 4.250125,
         record_date: "2026-07-01",
         withholding: 0,
         withholding_rate_pct: null,
         tax_country: null,
         w8w9: null,
-        net: 10.75,
+        net: 6.8,
       },
     ]);
     expect(s.interest).toEqual([{ trade_date: "2026-06-30", amount: 0.02, description: "June 2026 Sweep" }]);
     expect(s.holdings.map((h) => [h.symbol, h.quantity])).toEqual([
-      ["VTAAA", 20.462360398],
-      ["VTBBB", 7.137186581],
+      ["VTAAA", 12.345678901],
+      ["VTBBB", 4.250125],
     ]);
   });
 
@@ -144,7 +144,7 @@ describe("broker.dividend_statement payloads", () => {
     expect(payload.document).toEqual({ kind: "monthly_statement", name: "julio.pdf", label: "2026-07" });
     expect(payload.dividends.map((d) => [d.symbol, d.net, d.withholding_jurisdiction])).toEqual([
       ["VTAAA", 1.67, "US"],
-      ["VTBBB", 10.75, null],
+      ["VTBBB", 6.8, null],
     ]);
     expect(payload.interest).toEqual([{ date: "2026-06-30", amount: 0.02, description: "June 2026 Sweep" }]);
   });
