@@ -123,6 +123,8 @@ export type MailStreamRead = {
   noteOld: (lines: string[]) => void;
 };
 
+type MailStreamReader = (session: MailSession, spec: MailStreamSpec, opts: { dryRun: boolean; now?: Date; todayYmd?: string }) => Promise<MailStreamRead>;
+
 /**
  * A command's streams must be distinct as files: two sources whose names slug alike (two senders
  * configured for one provider) would share one cursor and one pending folder, and the second would
@@ -213,7 +215,7 @@ export function listPendingMails(stream: string): PendingMail[] {
 }
 
 /** Stage `mails` (a mail already pending keeps its first `staged_at`); one sent before `oldBefore` is marked old. */
-function stagePending(stream: string, mails: readonly ArchivedMail[], now: Date, oldBefore?: string): void {
+export function stagePending(stream: string, mails: readonly ArchivedMail[], now: Date, oldBefore?: string): void {
   if (mails.length === 0) return;
   ensureDir(pendingDir(stream));
   for (const mail of mails) {
@@ -355,11 +357,7 @@ async function readInboxStream(client: ImapFlow, inbox: InboxRef, spec: MailStre
  * pending, the cursors advanced, and every pending mail returned. A dry run writes neither cursor nor
  * pending.
  */
-export async function readMailStream(
-  session: MailSession,
-  spec: MailStreamSpec,
-  opts: { dryRun: boolean; now?: Date; todayYmd?: string }
-): Promise<MailStreamRead> {
+const readInboxes: MailStreamReader = async (session, spec, opts) => {
   const now = opts.now ?? new Date();
   const today = opts.todayYmd ?? chileDayOf(now);
   const cache = new MailCache(spec.dir, spec.label);
@@ -386,9 +384,21 @@ export async function readMailStream(
   const stale = pending.filter((p) => pendingPastLimit(p.staged_at, now));
   log(`e-mail: ${spec.label} — ${fresh.length} new mail(s), ${pending.length} pending${opts.dryRun ? " (dry run: nothing staged)" : ""}`);
   return { stream: spec.stream, pending, fresh: fresh.length, bootstrapped, stale, noteOld: (lines) => session.noteOldMail(spec.stream, spec.label, lines) };
+};
+
+let streamReader = readInboxes;
+
+/** For a program with no mailbox (`documentReplay/stepPreload.ts`): no setting reaches it, so a real run always reads its inboxes. */
+export function replaceMailStreamReader(reader: MailStreamReader): void {
+  streamReader = reader;
 }
 
-function mergePending(onDisk: readonly PendingMail[], fresh: readonly ArchivedMail[], now: Date): PendingMail[] {
+/** Read the stream with the reader in place: the inboxes. */
+export function readMailStream(...args: Parameters<MailStreamReader>): Promise<MailStreamRead> {
+  return streamReader(...args);
+}
+
+export function mergePending(onDisk: readonly PendingMail[], fresh: readonly ArchivedMail[], now: Date): PendingMail[] {
   const byId = new Map(onDisk.map((p) => [p.id, p]));
   for (const mail of fresh) if (!byId.has(mail.message_id)) byId.set(mail.message_id, { id: mail.message_id, staged_at: now.toISOString(), mail });
   return [...byId.values()].sort((a, b) => a.mail.sent_at_chile.localeCompare(b.mail.sent_at_chile) || a.id.localeCompare(b.id));

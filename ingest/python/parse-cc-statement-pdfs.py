@@ -47,9 +47,10 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from cfraser_dir import cfraser_dir
+
 SCRIPT_DIR = Path(__file__).resolve().parent
-REPO_ROOT = SCRIPT_DIR.parent.parent
-CFRASER_DIR = REPO_ROOT / "cfraser"
+CFRASER_DIR = cfraser_dir()
 PARSE_CACHE_DIR = Path(
     os.environ.get("CC_PARSE_CACHE_DIR", str(CFRASER_DIR / "cc-statements-parsing-output"))
 )

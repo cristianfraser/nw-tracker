@@ -36,6 +36,8 @@ import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from cfraser_dir import cfraser_dir
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
@@ -43,9 +45,8 @@ from grocery_receipt_model import FAILURE_CODES, ReceiptParseError, ReceiptToolE
 from grocery_receipt_parse import parse_receipt_text  # noqa: E402
 from grocery_receipt_text import sha256_text, text_for_document  # noqa: E402
 
-REPO_ROOT = SCRIPT_DIR.parents[1]
-LIDER_ROOT = REPO_ROOT / "cfraser" / "lider-boletas" / "staged"
-GENERIC_ROOT = REPO_ROOT / "cfraser" / "grocery-receipts" / "staged"
+LIDER_ROOT = cfraser_dir() / "lider-boletas" / "staged"
+GENERIC_ROOT = cfraser_dir() / "grocery-receipts" / "staged"
 
 # 3 (2026-09): chain registry + `chain`/`text_source`/`ignored_lines` in parsed.json, OCR
 # tolerances in the Lider parser, article-count hard check.

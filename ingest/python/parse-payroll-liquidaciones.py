@@ -32,9 +32,10 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from cfraser_dir import cfraser_dir
+
 SCRIPT_DIR = Path(__file__).resolve().parent
-REPO_ROOT = SCRIPT_DIR.parent.parent
-CFRASER_DIR = REPO_ROOT / "cfraser"
+CFRASER_DIR = cfraser_dir()
 LIQUIDACIONES_DIR = Path(
     os.environ.get("CFRASER_LIQUIDACIONES_DIR", str(CFRASER_DIR / "liquidaciones"))
 )

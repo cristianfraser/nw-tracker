@@ -28,8 +28,9 @@ from datetime import date
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from cfraser_dir import cfraser_dir
+
 SCRIPT_DIR = Path(__file__).resolve().parent
-REPO_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from cartola_text import cartola_text
@@ -62,7 +63,7 @@ from cartola_layout import (
 )
 from statement_values import parse_clp_amount, parse_dd_mm_yy_to_iso
 
-CFRASER_DIR = REPO_ROOT / "cfraser"
+CFRASER_DIR = cfraser_dir()
 
 RE_AMOUNT = re.compile(r"\d{1,3}(?:\.\d{3})+")
 RE_PERIOD = re.compile(

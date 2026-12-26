@@ -70,3 +70,4 @@ export * from "./flowKinds.js";
 export * from "./cards/lineRules.js";
 export * from "./cards/canonicalLine.js";
 export * from "./cards/parsedStatementRows.js";
+export * from "./documentReplay.js";

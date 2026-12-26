@@ -83,6 +83,23 @@ export class MailCache {
     writeFileAtomic(this.fileFor(id), `${JSON.stringify({ id, format: MAIL_CACHE_FORMAT, mail })}\n`);
   }
 
+  /** Every mail of the cache with its entry's file: what a document replay reads instead of the mailbox. */
+  stored<T extends CachedMail>(): { file: string; mail: T }[] {
+    if (!fs.existsSync(this.dir)) return [];
+    return fs
+      .readdirSync(this.dir)
+      .filter((name) => name.endsWith(".json"))
+      .map((name) => {
+        const file = path.join(this.dir, name);
+        // json-ok: this cache wrote the entry (write above); the format is checked below
+        const entry = JSON.parse(fs.readFileSync(file, "utf8")) as { format?: number; mail: T };
+        if (entry.format !== MAIL_CACHE_FORMAT) throw new Error(`${file}: a cached mail of format ${String(entry.format)}, this version reads ${MAIL_CACHE_FORMAT}`);
+        const lost = entry.mail.attachments?.find((a) => !fs.existsSync(a.file));
+        if (lost) throw new Error(`${file}: its attachment ${lost.file} is missing`);
+        return { file, mail: entry.mail };
+      });
+  }
+
   /** Delete the entries no search returned for `MAIL_CACHE_KEEP_DAYS`; the number deleted. */
   prune(now = Date.now()): number {
     if (!fs.existsSync(this.dir)) return 0;
