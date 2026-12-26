@@ -592,29 +592,36 @@ describe("npm run setup", () => {
     it("SEC contact: the e-mail typed is kept and offered again, and a no is kept as an answer", async () => {
       await run(["13", "y", "not-an-address", "sec@example.com", ""], { keychain: stored() });
       expect(loadSetupConfig()?.sec).toEqual({ contact_email: "sec@example.com" });
-      const kept = await run(["13", "y", "", ""], { keychain: stored() });
+      const kept = await run(["13", "", "", ""], { keychain: stored() });
       expect(kept.text()).toMatch(/SEC contact e-mail: on: sec@example\.com/);
       expect(loadSetupConfig()?.sec).toEqual({ contact_email: "sec@example.com" });
       await run(["13", "n", ""], { keychain: stored() });
       expect(loadSetupConfig()?.sec).toEqual({ contact_email: null });
-      // Enter is a no.
+      // Enter keeps the no.
       const off = await run(["13", "", ""], { keychain: stored() });
       expect(off.text()).toMatch(/SEC contact e-mail: off/);
       expect(loadSetupConfig()?.sec).toEqual({ contact_email: null });
     });
 
-    it("SEC contact and backups: Enter is a no, never asked, kept from before or with the passphrase stored", async () => {
+    it("SEC contact and backups: with no saved answer Enter is a no, whatever the passphrase stored", async () => {
+      // A first run: a file from before the backups question, with a passphrase stored, counts as a saved yes.
+      for (const name of fs.readdirSync(dir)) fs.rmSync(path.join(dir, name), { recursive: true });
+      const keychain = fakeKeychain({ "nw-tracker-db-backup/passphrase": "sealed" });
+      const inbox = ["", "me@example.com", "", "abcd efgh ijkl mnop", ""];
+      // Seven site sign-ins, the mortgage, Banco Central, then the two questions.
+      const enters = Array<string>(11).fill("");
+      const r = await run([...inbox, RUT, ...enters], { keychain });
+      expect(r.questions.slice(-2).join(" ")).toMatch(/copies every night.*giving the SEC/s);
+      expect(loadSetupConfig()?.sec).toEqual({ contact_email: null });
+      expect(loadSetupConfig()?.backups).toEqual({ enabled: false });
+    });
+
+    it("SEC contact and backups: Enter keeps a saved yes, and the e-mail with it", async () => {
       const keychain = () => fakeKeychain({ "nw-tracker-db-backup/passphrase": "sealed" });
-      // Never answered.
-      await run(["13", "", ""], { keychain: keychain() });
-      expect(loadSetupConfig()?.sec).toEqual({ contact_email: null });
-      await run(["12", "", ""], { keychain: keychain() });
-      expect(loadSetupConfig()?.backups).toEqual({ enabled: false });
-      // Answered yes on an earlier run.
       await run(["13", "y", "sec@example.com", "12", "y", ""], { keychain: keychain() });
-      await run(["13", "", "12", "", ""], { keychain: keychain() });
-      expect(loadSetupConfig()?.sec).toEqual({ contact_email: null });
-      expect(loadSetupConfig()?.backups).toEqual({ enabled: false });
+      await run(["13", "", "", "12", "", ""], { keychain: keychain() });
+      expect(loadSetupConfig()?.sec).toEqual({ contact_email: "sec@example.com" });
+      expect(loadSetupConfig()?.backups).toEqual({ enabled: true });
     });
 
     it("Backups: off and unasked with no passphrase, a question once one is stored, and the nightly leaves both copies out while off", async () => {

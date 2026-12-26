@@ -623,7 +623,7 @@ const secStep: Step = {
     const before = ctx.config.sec?.contact_email ?? null;
     t.say("Optional. The SEC, the US markets regulator, publishes who issues each US-listed stock and fund, which the US");
     t.say("estate-tax page needs. It asks every program that reads its site to name a contact e-mail, sent with each request.");
-    if (await yesNo(t, "Read it, giving the SEC an e-mail of yours?", false)) {
+    if (await yesNo(t, "Read it, giving the SEC an e-mail of yours?", before !== null)) {
       ctx.config.sec = { contact_email: await askText(t, "The e-mail to give the SEC", before ?? inboxesOnFile()[0]?.address ?? null, emailProblem) };
       t.say("The SEC's records are read from the next nightly run. A .env that names SEC_USER_AGENT is read first.");
     } else {
@@ -654,7 +654,7 @@ const backupsStep: Step = {
       t.say('They are off: no passphrase is stored. README, "Backups", says how to turn them on.');
       return;
     }
-    const enabled = await yesNo(t, "A backup passphrase is stored. Make those copies every night?", false);
+    const enabled = await yesNo(t, "A backup passphrase is stored. Make those copies every night?", ctx.config.backups?.enabled ?? false);
     ctx.config.backups = { enabled };
     save(ctx);
     t.say(enabled ? "Backups are on, from the next nightly run." : "Backups are off.");
