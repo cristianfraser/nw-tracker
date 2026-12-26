@@ -31,7 +31,7 @@ import { log } from "../log.js";
 import { ensureDir, resolveCfraserDir } from "../paths.js";
 import { assertRunAllowed, minIntervalArg } from "../runGuard.js";
 import { networkLine } from "../trace.js";
-import { loadBukSite } from "./site.js";
+import { bukSiteOrigin, loadBukSite } from "./site.js";
 import { hasPayslipCopy, keepPayslipCopy, payslipCopyFile, payslipFile } from "./payslipCopies.js";
 import { periodFromBukMonth, type PayslipRow } from "./payslipTable.js";
 import { gotoOnceMore } from "../navigation.js";
@@ -65,18 +65,25 @@ async function saveDiagnostics(page: Page, label: string): Promise<string> {
   }
 }
 
+/** The e-mail and the password are typed on Buk's own pages only: the configured address may have led elsewhere. */
+function assertOnBuk(page: Page): void {
+  if (bukSiteOrigin(page.url()) === null) throw new Error(`Buk: the sign-in led off Buk, nothing more was typed: ${redactUrl(page.url())}`);
+}
+
 /** Two-step sign-in; ends on the portal. Throws with Buk's own words when it refuses. */
 async function signIn(page: Page, recorder: Recorder, site: string, email: string, password: string): Promise<void> {
   recorder.currentStep = "login-email";
   await gotoOnceMore(page, "Buk sign-in", `${site}/`, { waitUntil: "domcontentloaded" });
   if (!page.url().includes("/users/sign_in")) return; // still signed in
   // Enter submits each step: the e-mail step's button is a <button>, the password step's an <input>.
+  assertOnBuk(page);
   const emailField = page.locator('input[type="email"]');
   await emailField.fill(email);
   await emailField.press("Enter");
   recorder.currentStep = "login-password";
   const passwordField = page.locator('input[type="password"]:visible');
   await passwordField.waitFor({ timeout: 30_000 });
+  assertOnBuk(page);
   await passwordField.fill(password);
   await Promise.all([
     page.waitForURL((url) => !url.pathname.startsWith("/users/"), { timeout: 45_000 }).catch(() => undefined),

@@ -19,7 +19,7 @@ describe("the employer's Buk address", () => {
   });
 
   it("is the origin of any page of the employer's site", () => {
-    for (const typed of ["https://example.buk.cl", "https://example.buk.cl/", " https://Example.BUK.cl/users/sign_in?x=1 "]) {
+    for (const typed of ["https://example.buk.cl", "https://example.buk.cl/", " https://Example.BUK.cl/users/sign_in?x=1 ", "https://example.buk.cl:443"]) {
       expect(bukSiteOrigin(typed), typed).toBe("https://example.buk.cl");
     }
   });
@@ -38,6 +38,10 @@ describe("the employer's Buk address", () => {
       "https://example.buk.cl@example.test",
       "https://me@example.buk.cl",
       "https://example.buk.cl:8443",
+      "https://example.buk.cl.",
+      "https://example.test\\.buk.cl",
+      "https://example.test#.buk.cl",
+      "https://example.b\u03c5k.cl", // a Greek letter that looks like the «u»
     ]) {
       expect(bukSiteOrigin(typed), typed).toBeNull();
     }
