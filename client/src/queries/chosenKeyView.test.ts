@@ -1,4 +1,4 @@
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { QueryClient, QueryObserver, type QueryObserverOptions } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import { chosenKeyView, type ChosenFailure } from "./chosenKeyView";
 
@@ -6,13 +6,13 @@ import { chosenKeyView, type ChosenFailure } from "./chosenKeyView";
 function page() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const refused = new Set<number>();
-  const options = (year: number) => ({
+  const options = (year: number): QueryObserverOptions<{ year: number }> => ({
     queryKey: ["synthetic-return", year],
     queryFn: async () => {
       if (refused.has(year)) throw new Error(`refused ${year}`);
       return { year };
     },
-    placeholderData: (prev: { year: number } | undefined) => prev,
+    placeholderData: (prev) => prev,
   });
   let year = 2098;
   let failure: ChosenFailure | null = null;
