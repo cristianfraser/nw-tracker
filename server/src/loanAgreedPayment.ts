@@ -9,15 +9,15 @@ import { isDeptoPrepagoCuota } from "./deptoDividendosLedger.js";
 import { fieldStatementsOfLoan, isPersonsStatement } from "./loanFieldStatements.js";
 import { requireAt } from "./requireAt.js";
 
-/** The day of the loan's last prepayment in the ledger; null with none. */
-export function lastPrepaymentOn(loanAccountId: number): string | null {
+/** The day of the loan's last prepayment in the ledger, or of the last on or before `until`; null with none. */
+export function lastPrepaymentOn(loanAccountId: number, until?: string): string | null {
   const rows = db
     .prepare(
       `SELECT p.cuota, m.occurred_on FROM loan_payments p JOIN movements m ON m.id = p.movement_id
        WHERE p.loan_account_id = ? AND p.leg = 'property' ORDER BY m.occurred_on DESC`
     )
     .all(loanAccountId) as { cuota: string; occurred_on: string }[];
-  return rows.find((r) => isDeptoPrepagoCuota(r.cuota))?.occurred_on ?? null;
+  return rows.find((r) => isDeptoPrepagoCuota(r.cuota) && (until == null || r.occurred_on <= until))?.occurred_on ?? null;
 }
 
 type AgreedPayment = {

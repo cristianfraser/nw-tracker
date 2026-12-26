@@ -6,6 +6,7 @@ import {
   isDeptoMortgagePaymentCuota,
 } from "./deptoDividendosLedger.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
+import { currencySmallestCoin } from "./displayUnits.js";
 import { monthlyRateOfAnnual } from "./loanRate.js";
 import type { LoanTerms } from "./loanTerms.js";
 import { mortgageCuotaCycleOf, mortgageCuotaDueOn, mortgageCuotaWindow } from "./mortgageCuotaDay.js";
@@ -100,6 +101,17 @@ function balanceUfForNextPayment(row: DeptoMortgageSheetRow): number | null {
  */
 export function ledgerBalanceOwed(ledger: readonly DeptoMortgageSheetRow[]): number | null {
   return ledger.at(-1)?.credito_restante_uf ?? null;
+}
+
+/** Whether a balance is none: the loan currency's smallest coin or less is the rounding of the last payment's parts. */
+export function isPaidOffBalance(balance: number, loanCurrency: string): boolean {
+  return balance <= currencySmallestCoin(loanCurrency);
+}
+
+/** Whether the ledger's last row left nothing owed. */
+export function isLoanPaidOff(ledger: readonly DeptoMortgageSheetRow[]): boolean {
+  const last = ledger.at(-1);
+  return last?.credito_restante_uf != null && isPaidOffBalance(last.credito_restante_uf, last.loan_currency);
 }
 
 /** The level payment, interest included, that pays `balance` off in `cuotas` cuotas. */
@@ -248,7 +260,7 @@ export function buildDeptoPaymentScenarioRows(
     historical.push(buildScenarioRow(mortgageCuotaDueOn(month, cuotaDay), sheetRow.cuota, sheetRow, monthsPaid, { isNext: false, ...loan }));
   }
 
-  if (ledgerBalanceOwed(ledger) === 0) return historical;
+  if (isLoanPaidOff(ledger)) return historical;
   const lastPaid = numericRows[numericRows.length - 1]!;
   const lastCuotaNum = numericCuota(lastPaid.cuota)!;
   const nextCuotaNum = lastCuotaNum + 1;
@@ -296,7 +308,7 @@ export function nextAgreedCuota(
   if (terms.payment_type !== "fixed" || terms.cuota_day == null || terms.agreed_payment == null) return null;
   const next = nextCuotaOfLedger(ledger, terms);
   const last = ledger[ledger.length - 1];
-  if (!next || !last || ledgerBalanceOwed(ledger) === 0) return null;
+  if (!next || !last || isLoanPaidOff(ledger)) return null;
   if (terms.term_cuotas != null && next.cuota > terms.term_cuotas) return null;
   return { ...next, ...scheduledPayment(terms.agreed_payment, next.due_on, last), payment_uf: terms.agreed_payment, loan_currency: last.loan_currency, outdated_by: terms.agreed_payment_outdated_by };
 }

@@ -405,7 +405,11 @@ describe("the property and mortgage pages on one ledger", () => {
     expect(proj.terms.find((t) => t.highlighted)!.years).toBe(23);
   });
 
-  it.each(["cuota", "prepayment"])("a loan its last %s paid off shows no next cuota and no projection: the page says it is paid", async (by) => {
+  it.each([
+    ["cuota", 0],
+    ["prepayment", 0],
+    ["cuota", 1],
+  ])("a loan its last %s paid off, with %i coins of rounding left, shows no next cuota and no projection: the page says it is paid", async (by, coins) => {
     if (skip) return;
     const page = async () => {
       clearAggregationCache();
@@ -416,17 +420,19 @@ describe("the property and mortgage pages on one ledger", () => {
     const set = db.prepare(`UPDATE loan_payments SET cuota = ?, balance_after_minor = ? WHERE loan_account_id = ? AND cuota = ?`);
     const label = by === "cuota" ? "4" : "prepago 2";
     expect(await page()).toMatchObject({ paid_off_on: null, projection: expect.anything() });
-    set.run(label, 0, loan, "4");
+    set.run(label, coins, loan, "4");
     try {
       for (const type of ["variable", "fixed"] as const) {
-        setLoanFields(loan, { payment_type: type, agreed_payment_loan: type === "fixed" ? 23.5 : null });
+        setLoanFields(loan, { payment_type: type, agreed_payment_loan: type === "fixed" ? 23.5 : null, term_cuotas: null });
         const paid = await page();
-        expect(paid).toMatchObject({ paid_off_on: cuotaDates[3], payments: { next: null }, projection: null, balance: { left_loan: 0, paid_share: 1 } });
+        expect(paid).toMatchObject({ paid_off_on: cuotaDates[3], payments: { next: null }, projection: null, balance: { left_loan: coins / 1e4 } });
         expect(paid.payments.rows).toHaveLength(5);
+        // Nor is it asked for what only a cuota to come needs.
+        expect(buildMortgageCompleteness().entries.find((e) => e.loan_account_id === loan)!.fields.flatMap((f) => f.needed_for).filter((f) => f !== "benchmark")).toEqual([]);
         expect(mortgageUpcomingMonthsByLoan(today, "clp").some((l) => l.loanAccountId === loan)).toBe(false);
       }
     } finally {
-      setLoanFields(loan, { payment_type: "variable", agreed_payment_loan: null });
+      setLoanFields(loan, { payment_type: "variable", agreed_payment_loan: null, term_cuotas: 360 });
       set.run("4", toMinorIn(2760, "uf"), loan, label);
       clearAggregationCache();
     }

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { MortgageLenderStatementApplyDetails, MortgageLenderStatementPayload } from "nw-tracker-contracts";
+import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
 import {
   deptoPaymentHumanNote,
@@ -15,7 +16,7 @@ import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { loanTerms } from "./loanTerms.js";
 import { setLoanFields } from "./mortgageCompleteness.js";
 import { buildDeptoPaymentScenarioRows, computeMortgageScenarioPaymentUf } from "./mortgageScenarioPayments.js";
-import { latestMortgageLenderQuoteDueOn, metlifeReadInputs, nextCuotaQuoteForLoan } from "./mortgageLenderQuotes.js";
+import { latestMortgageLenderQuoteDueOn, metlifeLoansWithoutCuotaDay, metlifeReadInputs, mortgageLenderQuoteOfPaidCuota, nextCuotaQuoteForLoan } from "./mortgageLenderQuotes.js";
 import { mortgageBalanceConditionKey } from "./mortgageLenderStatementApply.js";
 
 /**
@@ -306,6 +307,56 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
     expect(again.details.quote).toMatchObject({ stored: false });
   });
 
+  it.each([
+    ["1990-03-10", 11],
+    ["1990-03-11", null],
+    ["1990-03-12", 11],
+  ])("a cuota paid on the 11th keeps the quote read on the 10th unless a prepayment came between: one on %s", (prepaidOn, min) => {
+    if (skip) return;
+    rolledBack(() => {
+      db.prepare(`DELETE FROM movements WHERE id IN (SELECT movement_id FROM loan_payments WHERE loan_account_id = ? AND cuota = '2')`).run(mortgageId);
+      db.prepare(`UPDATE mortgage_lender_quotes SET read_at = '1990-03-10T10:00:00-03:00' WHERE loan_account_id = ? AND cuota = 2`).run(mortgageId);
+      const prepaid = db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on) VALUES (?, 1000000, 'clp', ?)`).run(propertyId, prepaidOn);
+      insertLoanPaymentRow({
+        movement_id: Number(prepaid.lastInsertRowid), loan_account_id: mortgageId!, leg: "property", origin: "manual",
+        ...loanPaymentColumnsFromPaymentRow(paymentRow({ cuota: "prepago 1", occurred_on: prepaidOn, amount_clp: 1_000_000, credito_restante_uf: 3000 })),
+      });
+      expect(mortgageLenderQuoteOfPaidCuota(mortgageId!, 2, "1990-03-11")?.min_uf ?? null).toBe(min);
+    });
+  });
+
+  it("a cuota paid after a prepayment is not given the minimum quoted before it", (ctx) => {
+    if (skip) ctx.skip();
+    rolledBack(() => {
+      db.prepare(`DELETE FROM movements WHERE id IN (SELECT movement_id FROM loan_payments WHERE loan_account_id = ? AND cuota = '2')`).run(mortgageId);
+      db.prepare(`UPDATE mortgage_lender_quotes SET read_at = '1990-02-09T10:00:00-03:00' WHERE loan_account_id = ? AND cuota = 2`).run(mortgageId);
+      // The ledger's cuota 1 stands as a prepayment made after that reading.
+      db.prepare(`UPDATE loan_payments SET cuota = 'prepago 1' WHERE loan_account_id = ? AND cuota = '1'`).run(mortgageId);
+      const written = send({ ...AFTER, history: [pendingHistory(3, "1990-05-10"), PAID_2] }, true);
+      expect(written.details.paid.find((p) => p.cuota === 2)).toMatchObject({ outcome: "written" });
+      expect(deptoLedgerForLoan(mortgageId!).find((x) => x.cuota === "2")).toMatchObject({ amortizacion_clp: 96_000, amortizacion_ext_clp: 360_000, min_uf: null, max_uf: null });
+    });
+  });
+
+  it("a loan paid off, to its currency's coin, has its lender's portal read no more", (ctx) => {
+    if (skip) ctx.skip();
+    rolledBack(() => {
+      const owes = (minor: number) => {
+        db.prepare(`UPDATE loan_payments SET balance_after_minor = ? WHERE loan_account_id = ? AND cuota = '2'`).run(minor, mortgageId);
+        clearAggregationCache();
+      };
+      owes(2);
+      expect(metlifeReadInputs().quoteDays).toEqual({ cuota_day: 11 });
+      setLoanFields(mortgageId!, { cuota_day: null });
+      expect(metlifeLoansWithoutCuotaDay()).toContain(mortgageId);
+      owes(1);
+      expect(metlifeLoansWithoutCuotaDay()).not.toContain(mortgageId);
+      setLoanFields(mortgageId!, { cuota_day: 11 });
+      expect(metlifeReadInputs().quoteDays).toBeNull();
+    });
+    clearAggregationCache();
+  });
+
   it("a paid cuota that differs from the ledger is a conflict listing every field", (ctx) => {
     if (skip) ctx.skip();
     const quotes = quoteCount();
@@ -361,6 +412,8 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
       prepaidOn("1990-03-13");
       const computed = next();
       expect(computed.quoted).toBeUndefined();
+      // It does not hold the portal's next read back either.
+      expect(metlifeReadInputs().latestQuoteDueOn).toBeNull();
       const [balance, insurance] = [2900, deptoLedgerForLoan(mortgageId!).find((r) => r.cuota === "2")!.total_seguros_uf!];
       expect(computed.min_payment_uf).toBe(computeMortgageScenarioPaymentUf(balance, 360, 3, insurance, 0.04, 1));
       // The lender restates the same figures: they are its word on the debt after the prepayment.
@@ -368,6 +421,7 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
       const again = (at: string) => send({ ...AFTER, read_at: at, credit: { ...AFTER.credit, balance_uf: 2900 } }, true).details.quote;
       expect(again("1990-03-17T10:00:00-03:00")).toMatchObject({ stored: true, first_seen_at: AFTER.read_at });
       expect(next()).toMatchObject({ quoted: true, min_payment_uf: 10.9 });
+      expect(metlifeReadInputs().latestQuoteDueOn).toBe("1990-05-10");
       expect(again("1990-03-18T10:00:00-03:00")).toMatchObject({ stored: false });
       expect(quoteCount()).toBe(quotes + 1);
     });

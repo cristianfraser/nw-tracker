@@ -14,7 +14,7 @@ import { roundToCurrency } from "./displayUnits.js";
 import { agreedPaymentOf } from "./loanAgreedPayment.js";
 import { monthlyRateOfAnnual } from "./loanRate.js";
 import { loanTerms, type LoanTerms } from "./loanTerms.js";
-import { annuityPayment, ledgerBalanceOwed, minimumCuotasLeft, nextAgreedCuota } from "./mortgageScenarioPayments.js";
+import { annuityPayment, isLoanPaidOff, ledgerBalanceOwed, minimumCuotasLeft, nextAgreedCuota } from "./mortgageScenarioPayments.js";
 
 /** The new cuota at the kept term; null while something it needs is not on file. */
 function proposedAgreedPayment(ledger: readonly DeptoMortgageSheetRow[], terms: LoanTerms): LoanOutdatedPaymentDto["proposal"] {
@@ -39,7 +39,7 @@ export function outdatedAgreedPayment(loanAccountId: number): LoanOutdatedPaymen
   if (agreed?.outdated_by == null) return null;
   const ledger = deptoLedgerForLoan(loanAccountId);
   const last = ledger.at(-1);
-  if (!last || ledgerBalanceOwed(ledger) === 0) return null;
+  if (!last || isLoanPaidOff(ledger)) return null;
   return {
     stated: { value: agreed.value, currency: last.loan_currency },
     stated_on: agreed.stated_on,

@@ -67,7 +67,7 @@ import { loanPaymentType, loanTerms } from "./loanTerms.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { computeMortgagePaymentRow, numericCuota } from "./mortgagePaymentCompute.js";
 import type { MortgagePaymentInput } from "./mortgagePaymentTypes.js";
-import { isQuoteFromBeforePrepayment, mortgageLenderQuoteForCuota, type StoredLenderQuote } from "./mortgageLenderQuotes.js";
+import { isQuoteFromBeforePrepayment, mortgageLenderQuoteOfPaidCuota, type StoredLenderQuote } from "./mortgageLenderQuotes.js";
 
 /** 4-decimal UF figures on both sides; 0,0002 is the CLP→UF rounding noise, never a real gap. */
 export const UF_TOLERANCE = 0.0002;
@@ -346,7 +346,7 @@ export function writeLenderCuota(
   balances: { before: number | null; after: number; derived: boolean; chainTolerance?: number },
   currencies: LenderCurrencies = UF_IN_PESOS
 ): { differences: Difference[] } | { movementId: number; quoted: boolean } {
-  const quote = mortgageLenderQuoteForCuota(loanId, h.cuota);
+  const quote = mortgageLenderQuoteOfPaidCuota(loanId, h.cuota, h.paid_on!);
   const input = { ...inputFromHistory(h, balances.after, quote), ...(balances.before != null ? { balance_before_uf: balances.before } : {}) };
   const differences: Difference[] = [];
   checkReceipts(payload, h, differences);

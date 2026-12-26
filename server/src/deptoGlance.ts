@@ -91,7 +91,7 @@ import { numericCuota } from "./mortgagePaymentCompute.js";
 import { monthlyRateOfAnnual } from "./loanRate.js";
 import { loanTerms, type LoanTerms } from "./loanTerms.js";
 import { loanMonthlyRate } from "./mortgageLoanRate.js";
-import { annuityPayment, minimumCuotasLeft } from "./mortgageScenarioPayments.js";
+import { annuityPayment, isPaidOffBalance, minimumCuotasLeft } from "./mortgageScenarioPayments.js";
 import { mortgageCuotaDueOn } from "./mortgageCuotaDay.js";
 import { mortgageUsualPace, usualPacePaymentsLoan } from "./mortgageUsualPace.js";
 import { requireAt } from "./requireAt.js";
@@ -543,6 +543,7 @@ function buildMortgage(
   const pieRows = ledger.filter((r) => isDeptoPieCuota(r.cuota));
   if (pieRows.length !== 1) throw new Error(`depto glance: the ledger has ${pieRows.length} pie rows`);
   const pie = pieRows[0]!;
+  const last = requireAt(ledger, ledger.length - 1, "the ledger's rows");
   const nextScenario = (mortgageLedger.payment_scenarios ?? []).find((s) => s.is_next_payment) ?? null;
   const terms = loanTerms(accountId);
   const fixed = terms.payment_type === "fixed";
@@ -572,7 +573,7 @@ function buildMortgage(
       : nextScenario == null
         ? null
         : deptoProjection({ ledger, next: nextScenario, terms, unit, asOf }),
-    paid_off_on: balance.left_loan === 0 ? requireAt(ledger, ledger.length - 1, "the ledger's rows").occurred_on : null,
+    paid_off_on: isPaidOffBalance(balance.left_loan, last.loan_currency) ? last.occurred_on : null,
     monthly_rate: loanMonthlyRate(ledger),
   };
 }

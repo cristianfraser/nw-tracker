@@ -28,7 +28,7 @@ import { propertyLoanPairs } from "./accountRoles.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { loanTerms } from "./loanTerms.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
-import { ledgerBalanceOwed } from "./mortgageScenarioPayments.js";
+import { isLoanPaidOff } from "./mortgageScenarioPayments.js";
 import { supersededTargetLast4 } from "./cards/lifecycle.js";
 import { resolveMasterAccountIdForCardLast4 } from "./cards/config.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
@@ -277,7 +277,7 @@ export function mortgageUfReminderOfLoan(todayYmd: string, loanAccountId: number
     .all(loanAccountId) as { loan_currency: string }[];
   if (stated.some((r) => r.loan_currency !== "uf")) return hidden("not_qualified", emptyWindow); // convention-ok: this reminder is about the UF itself
 
-  if (ledgerBalanceOwed(deptoLedgerForLoan(loanAccountId)) === 0) return hidden("already_paid", emptyWindow);
+  if (isLoanPaidOff(deptoLedgerForLoan(loanAccountId))) return hidden("already_paid", emptyWindow);
 
   const card_last4 = cardLast4ForAccount(masterId);
 
