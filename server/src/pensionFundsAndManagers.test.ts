@@ -20,7 +20,7 @@ import { UnpublishedFundError, upsertSpAfpFundUnits, type SpAfpFundUnitRow } fro
  * a price names its manager, its fund and its day.
  */
 const RUT = "11.111.111-1";
-const LEVEL: Record<string, number> = { "zeta|A": 10_000, "zeta|G1": 30_000, "kappa|A": 50_000, "kappa|G1": 70_000, "omega|A": 90_000 };
+const LEVEL: Record<string, number> = { "zeta|A": 10_000, "zeta|G1": 30_000, "kappa|A": 50_000, "kappa|G1": 70_000, "omega|A": 90_000, "omega|G1": 110_000 };
 const FROM = "2021-01-01";
 const DAYS = 730;
 const priceOn = (key: string, day: string) => LEVEL[key]! + Math.round((Date.parse(day) - Date.parse(FROM)) / 86_400_000);
@@ -492,10 +492,18 @@ describe("a change of manager", () => {
       const same = row("kappa|A", "110710", DAY, units, left.pesos);
       const stated = row("omega|A", "120700", "2022-05-10", -Math.round((left.pesos / priceOn("omega|A", "2022-05-10")) * 100) / 100, left.pesos);
       const kappaSaysOmega = () => send(read("kappa", { A: units }, { A: [same, stated] }));
-      const alone = endsOf([zetaHeld, zetaSays, kappaSaysOmega], () =>
-        expect(db.prepare(`SELECT body FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).pluck().get(`pension-transfer:${account("kappa", "A")}`)).toMatch(`says they left an earlier manager as ${stated.cuotas} cuotas`)
-      );
-      expect(alone[0]).toMatchObject({ transfers: [], openings: [], open: [{ direction: "in" }, { direction: "out" }], waiting: 2 });
+      const said = (afp: string) => db.prepare(`SELECT body FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).pluck().get(`pension-transfer:${account(afp, "A")}`);
+      // Omega's account holds other units than the ones stated: nothing proves which left it.
+      const omegaHolds = () => send(read("omega", { A: stated.cuotas + 1 }, { A: [row("omega|A", "110101", "2022-04-11", stated.cuotas + 1)] }, "2022-04-22"));
+      const waits = endsOf([zetaSays, omegaHolds, kappaSaysOmega], () => expect(said("kappa")).toMatch(`says they left an earlier manager as ${stated.cuotas} cuotas`));
+      expect(waits[0]).toMatchObject({ transfers: [], openings: [], open: [{ direction: "in" }, { direction: "out" }], waiting: 2 });
+      for (const end of waits) expect(end).toEqual(waits[0]);
+      // With no account of omega its departure can never come: an opening balance, and zeta, which still counts its units, is told.
+      const alone = endsOf([zetaHeld, zetaSays, kappaSaysOmega], () => {
+        expect(cuotas(account("kappa", "A"))).toBe(units);
+        expect(said("zeta")).toMatch(/from AFP OMEGA, which has no account here.*counted twice/);
+      });
+      expect(alone[0]).toMatchObject({ transfers: [], openings: [{ day: arrivalShows, cuotas: units }], open: [{ direction: "out" }], waiting: 1 });
       for (const end of alone) expect(end).toEqual(alone[0]);
       // First without what it came from, by its pesos the transfer; the certificate read later takes it back.
       fresh(() => {
@@ -503,13 +511,30 @@ describe("a change of manager", () => {
         kappaSamePesos();
         expect(outcome()).toEqual({ transfers: 1, waiting: 0 });
         kappaSaysOmega();
-        expect(outcome()).toEqual({ transfers: 0, waiting: 2 });
+        expect(outcome()).toEqual({ transfers: 0, waiting: 1 });
+        expect(state().openings).toEqual([{ account: "import:afp|afp=kappa|fund=A", day: arrivalShows, cuotas: units }]);
       });
       // With omega's own document the stated one is the transfer, and zeta's waits.
       const omegaSays = () => send(read("omega", {}, { A: [row("omega|A", "110101", "2022-04-11", stated.cuotas), stated] }));
       const both = endsOf([zetaSays, omegaSays, kappaSaysOmega]);
       expect(both[0]).toMatchObject({ transfers: [{ src: "import:afp|afp=omega|fund=A", cuotas: stated.cuotas }], openings: [], open: [{ direction: "out", cuotas: 30 }], waiting: 1 });
       for (const end of both) expect(end).toEqual(both[0]);
+    });
+
+    it("waits when the price its certificate states was two managers' on those days, or the source has an account of another fund", () => {
+      const units = Math.round((left.pesos / priceOn("kappa|A", DAY)) * 100) / 100;
+      const stated = row("omega|A", "120700", "2022-05-10", -Math.round((left.pesos / priceOn("omega|A", "2022-05-10")) * 100) / 100, left.pesos);
+      const kappaSaysOmega = () => send(read("kappa", { A: units }, { A: [row("kappa|A", "110710", DAY, units, left.pesos), stated] }));
+      const nobody = { afp: "sigma", fund: "A", day: "2022-05-10", unit_value: priceOn("omega|A", "2022-05-10"), provisional: false };
+      const omegaOther = [row("omega|G1", "110101", "2022-04-11", 1)];
+      for (const also of [() => upsertSpAfpFundUnits([nobody], { dryRun: false }), () => send(read("omega", { G1: 1 }, { G1: omegaOther }, "2022-04-22"))]) {
+        fresh(() => {
+          zetaSays();
+          also();
+          kappaSaysOmega();
+          expect(state()).toMatchObject({ transfers: [], openings: [], open: [{ direction: "in" }, { direction: "out" }], waiting: 2 });
+        });
+      }
     });
 
     it("does not pair by equal pesos when its certificate states two arrivals and what left other funds", () => {
@@ -602,8 +627,10 @@ describe("a change of manager", () => {
         // Zeta's departure has the arrival's pesos: what the failed read stated is not on file to contradict it.
         zetaSays();
         expect(outcome()).toEqual({ transfers: 0, waiting: 1 });
-        expect(says(units)).toMatchObject({ applied: true, problems: [] });
-        expect(outcome()).toEqual({ transfers: 0, waiting: 2 });
+        // On file it does: the arrival is not zeta's, and stays the opening balance.
+        expect(says(units)).toMatchObject({ applied: true, inserted: 0, problems: [] });
+        expect(outcome()).toEqual({ transfers: 0, waiting: 1 });
+        expect(db.prepare(`SELECT movement_id FROM pension_arrival_openings`).pluck().all()).toEqual([id]);
       });
     });
 

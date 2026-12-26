@@ -12,8 +12,10 @@
  *    both wait.
  * They are one transfer only when each fits nothing else, whichever way the other would fit: two candidates
  * are a person's to tell apart, and being the only two open proves nothing. An arrival that fits nothing waits
- * when another manager's account held units before it. When none did, no account on file could have sent it: it is
- * an opening balance (`pension_arrival_openings`).
+ * when another manager's account held units before it. When none did, or when its certificate says it left a
+ * manager with no account here, no account on file could have sent it: it is an opening balance
+ * (`pension_arrival_openings`). Another account that still counts units from before such an opening is told so:
+ * the same money may have gone through the manager that is not here.
  *
  * Every read writes its sides to `pension_open_transfers`, and {@link settlePensionManagerTransfers} judges all
  * of them at once, the transfers it made before (`pension_manager_transfer_matches`) as the two sides they
@@ -29,13 +31,15 @@
  */
 import { daysBetweenIso } from "nw-tracker-contracts";
 import { listAfpFundAccounts, type AfpFundAccount } from "./afpAccounts.js";
-import { endAfpDisplay } from "./afpUnoOfficialSync.js";
+import { afpDisplayDayForOfficialDay } from "./afpDisplayFrame.js";
+import { AFP_UNO_DISPLAY_LAG_BUSINESS_DAYS, endAfpDisplay } from "./afpUnoOfficialSync.js";
 import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
 import { chileCalendarAddDays } from "./chileDate.js";
 import { openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { db } from "./db.js";
 import { HOME_CURRENCY, toMinorIn } from "./displayUnits.js";
 import { minorAmountSql } from "./moneySql.js";
+import { isChileBusinessDay } from "./marketHolidays.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { FLOW_KIND_AFP_FUND_SWITCH, FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
 import { nothingFiled } from "./interchangeableRows.js";
@@ -216,6 +220,33 @@ export function planPensionMoves(
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 /**
+ * The manager an arrival's certificate says it left, or null when it does not tell. The certificate prints no
+ * name, so the price does: the departures it states carry the official value of one manager, and of no other, on
+ * the days the arrival can have come from.
+ */
+function statedSource(arrival: OpenRow): string | null {
+  const { afp } = accountById(arrival.account_id);
+  const pricesOf = db.prepare(
+    `SELECT afp, day FROM pension_fund_unit_official WHERE fund = ? AND afp <> ? AND day >= ? AND day < ? AND ROUND(unit_value * 100) = ROUND(? * 100)`
+  );
+  const managers = new Set<string>();
+  for (const d of statementsBeside(arrival)) {
+    const w = certificateRowPriceWindow(d.period);
+    for (const p of pricesOf.all(d.fund, afp, w.fromDay, w.beforeDay, d.valor_cuota) as { afp: string; day: string }[]) {
+      if (isChileBusinessDay(p.day) && inTransit(afpDisplayDayForOfficialDay(p.day, AFP_UNO_DISPLAY_LAG_BUSINESS_DAYS), arrival.occurred_on)) managers.add(p.afp);
+    }
+  }
+  const [source] = managers;
+  return source !== undefined && managers.size === 1 ? source : null;
+}
+
+/** The manager an arrival left when the app has no account of it, in any fund; else null. */
+function sourceNotHere(arrival: OpenRow): string | null {
+  const source = statedSource(arrival);
+  return source === null || listAfpFundAccounts().some((a) => a.afp === source) ? null : source;
+}
+
+/**
  * Whether another manager's account held units before an arrival: where it may come from. Every arrival counts as
  * units held and no departure the matcher judges as units gone, so the answer does not move with what it decides.
  */
@@ -360,7 +391,7 @@ export function settlePensionManagerTransfers(): SettledTransfers {
         .filter((o) => !heldBack.some((h) => h.movement_id === o.movement_id))
         .map(({ movement_id, ...o }): Side => ({ ...o, ...none, opening: movement_id })),
     ];
-    const mayHaveComeFromOne = new Set(ins.filter(heldByAnotherManager));
+    const mayHaveComeFromOne = new Set(ins.filter((inn) => sourceNotHere(inn) === null && heldByAnotherManager(inn)));
 
     const insOf = new Map<Side, Set<Side>>();
     const outsOf = new Map<Side, Set<Side>>();
@@ -521,6 +552,16 @@ function closeSettledTransfers(): SettledTransfers["heldBack"] {
   return arrivalOpenings().filter((o) => answered(o) && !withdrawOpening(o.movement_id));
 }
 
+/** The other managers' accounts that held units before an arrival and still count some. */
+function stillCounting(arrival: OpenRow): { accountId: number; cuotas: number }[] {
+  const { afp } = accountById(arrival.account_id);
+  const dayBefore = chileCalendarAddDays(arrival.occurred_on, -1);
+  return listAfpFundAccounts()
+    .filter((a) => a.afp !== afp && afpCuotasCumulativeThroughDate(a.accountId, dayBefore) >= CUOTA_TOLERANCE)
+    .map(({ accountId }) => ({ accountId, cuotas: afpCuotasCumulativeThroughDate(accountId, "9999-12-31") }))
+    .filter((a) => a.cuotas >= CUOTA_TOLERANCE);
+}
+
 /** What the certificate says an arrival came from, for the person to compare. */
 function statedOf(o: OpenRow): string {
   const said = o.direction === "in" ? statementsBeside(o).map((d) => `${d.cuotas} cuotas of a fund ${d.fund} at ${d.valor_cuota} ($${d.pesos})`) : [];
@@ -548,6 +589,15 @@ export function reportOpenPensionTransfers(): void {
         ? `No document says for certain where they went, so the account keeps them at the price they were sold at. The new manager's certificates write the transfer when they arrive; if the app does not read that manager, enter it on this account's page as an outflow to the new account, dated the day they arrived there (at most ${MAX_TRANSIT_DAYS} days after they left), with those pesos and cuotas and the cuotas that arrived there`
         : `The app cannot tell which pension account they came from, so they are not counted in this one${statedOf(o)}. Enter it on this account's page as an inflow from the account they left, with that day, those pesos and cuotas and the cuotas that left there`;
     say(o, how);
+  }
+  for (const o of arrivalOpenings()) {
+    const source = sourceNotHere(o);
+    if (source === null) continue;
+    for (const { accountId, cuotas } of stillCounting(o)) {
+      const line = `Account ${accountId} «${names.get(accountId) ?? "?"}» still counts ${cuotas} cuotas from before ${o.occurred_on}, the day ${o.cuotas} cuotas ($${o.pesos}) reached account ${o.account_id} «${names.get(o.account_id) ?? "?"}» from AFP ${source.toUpperCase()}, which has no account here. That arrival is an opening balance, so if it is the same money it is counted twice: enter on this account's page the movement that took its cuotas out.`;
+      const key = `${KEY_PREFIX}${accountId}`;
+      byAccount.set(key, [...(byAccount.get(key) ?? []), line]);
+    }
   }
   for (const key of openAppMessageKeys(KEY_PREFIX)) if (!byAccount.has(key)) resolveAppMessages(key);
   for (const [key, lines] of byAccount) raiseConditionOnce(key, TITLE, lines.join(" "));
