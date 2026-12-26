@@ -98,7 +98,7 @@ export function homeOf(reading: RawReading): Home | null {
   return movements && funds ? { movements, funds, otherAccounts } : null;
 }
 
-function yyyymmToPeriod(raw: string): string {
+export function yyyymmToPeriod(raw: string): string {
   if (!/^\d{6}$/.test(raw)) throw new Error(`AFP UNO: período "${raw}" is not YYYYMM`);
   return `${raw.slice(0, 4)}-${raw.slice(4)}`;
 }
@@ -149,10 +149,14 @@ export const balanceEnvelope = (home: Home, at: Date) => ({
 
 export type CertificateTexts = { contributions: string; movements: string };
 
-/** `funds`: what the server answered of each fund to the balance of the same read. */
-export function certificatesEnvelope(home: Home, at: Date, texts: CertificateTexts, funds: PensionAccountBalanceApplyDetails["funds"]) {
+/**
+ * `funds`: what the server answered of each fund to the balance of the same read. A whole history (`whole`) goes
+ * uncut, also for a fund that has a ledger: what was asked for says so, not what the ledger holds that day.
+ */
+export function certificatesEnvelope(home: Home, at: Date, texts: CertificateTexts, funds: PensionAccountBalanceApplyDetails["funds"], whole = false) {
   const contributions = parseContributionsCertificate(texts.contributions);
-  const movements = movementsByFund(parseMovementsCertificate(texts.movements), funds, yyyymmToPeriod(recentPeriods(at).from));
+  const named = whole ? funds.map((f) => ({ fund: f.fund, history: "full" as const })) : funds;
+  const movements = movementsByFund(parseMovementsCertificate(texts.movements), named, yyyymmToPeriod(recentPeriods(at).from));
   return {
     payload: pensionAccountCertificatesKind.payload.parse({ ...statedAccount(home, at), contributions, movements }),
     source: source(`afp-uno-${stampOf(at)}`, at),
@@ -174,26 +178,74 @@ export function keptCertificates(dir: string): KeptCertificates[] {
   });
 }
 
+export type KeptWholeHistory = { at: Date; contributions: string; movements: string };
+
+const WHOLE_NAME = /^whole-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z-(cotizaciones|movimientos)\.pdf$/;
+
 /**
- * What the files left to send, oldest first: each day's certificates with the account read that day, and
- * last the newest account. Certificates of a day with no reading are `unread`: what the account held then is
- * not known, and it is part of what they are sent with.
+ * A certificate of a whole history (`--whole-history`) is named by the instant of the read, as its account's file is:
+ * two reads of one day never share a name or an account.
  */
-export function storedSends(readings: readonly RawReading[], certificates: readonly KeptCertificates[]) {
-  const whole = readings
+export const wholeHistoryFile = (at: Date, name: "cotizaciones" | "movimientos"): string => `whole-${stampOf(at)}-${name}.pdf`;
+
+/** When a whole history's certificate was read, as its name says; null for any other file. */
+export function wholeHistoryInstant(name: string): Date | null {
+  const m = WHOLE_NAME.exec(name);
+  return m && new Date(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`);
+}
+
+/** The whole histories kept in `dir`, oldest first; `halves`: the files whose other certificate the site did not serve. */
+export function keptWholeHistories(dir: string): { whole: KeptWholeHistory[]; halves: string[] } {
+  const names = (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((n) => wholeHistoryInstant(n) !== null).sort();
+  const has = new Set(names);
+  const whole: KeptWholeHistory[] = [];
+  const halves: string[] = [];
+  for (const name of names) {
+    const at = wholeHistoryInstant(name)!;
+    const [contributions, movements] = [wholeHistoryFile(at, "cotizaciones"), wholeHistoryFile(at, "movimientos")];
+    if (!has.has(contributions) || !has.has(movements)) halves.push(name);
+    else if (name === contributions) whole.push({ at, contributions: path.join(dir, contributions), movements: path.join(dir, movements) });
+  }
+  return { whole, halves };
+}
+
+/** One thing to send: an account and, when its read had them, its certificates. */
+export type StoredSend = { at: Date; home: Home; certificates: { contributions: string; movements: string; whole: boolean } | null };
+
+/**
+ * What the files left to send, oldest first: the newest whole history with the account of its own read, each
+ * later day's certificates with the account read that day, and last the newest account. What was read before
+ * the whole history is on it, and is not sent: a ledger opened by a year's certificates refuses the arrival from
+ * an earlier manager that the whole history lists. Certificates with no reading are `unread`: what the account held
+ * then is not known, and it is part of what they are sent with.
+ */
+export function storedSends(readings: readonly RawReading[], certificates: readonly KeptCertificates[], histories: readonly KeptWholeHistory[] = []) {
+  const accounts = readings
     .flatMap((r) => {
       const home = homeOf(r);
       return home ? [{ at: r.at, home }] : [];
     })
     .sort((a, b) => a.at.getTime() - b.at.getTime());
-  const sends: { at: Date; home: Home; certificates: KeptCertificates | null }[] = [];
+  const sends: StoredSend[] = [];
   const unread: string[] = [];
+  let since: Date | null = null;
+  for (const h of [...histories].reverse()) {
+    const account = accounts.find((r) => r.at.getTime() === h.at.getTime());
+    if (since !== null) break;
+    if (!account) {
+      unread.push(h.at.toISOString());
+      continue;
+    }
+    sends.push({ ...account, certificates: { contributions: h.contributions, movements: h.movements, whole: true } });
+    since = h.at;
+  }
   for (const c of certificates) {
-    const account = whole.filter((r) => chileDayOf(r.at) === c.issuedOn).at(-1);
-    if (account) sends.push({ ...account, certificates: c });
+    const account = accounts.filter((r) => chileDayOf(r.at) === c.issuedOn).at(-1);
+    if (since !== null && (account ? account.at <= since : c.issuedOn <= chileDayOf(since))) continue;
+    if (account) sends.push({ ...account, certificates: { contributions: c.contributions, movements: c.movements, whole: false } });
     else unread.push(c.issuedOn);
   }
-  const newest = whole.at(-1);
+  const newest = accounts.at(-1);
   if (newest && sends.at(-1)?.at !== newest.at) sends.push({ ...newest, certificates: null });
   return { sends, unread };
 }

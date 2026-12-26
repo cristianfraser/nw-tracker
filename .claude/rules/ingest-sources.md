@@ -535,10 +535,13 @@ paths:
   server. The certificates are read only when the stated cuotas differ from the ledger's.
   - **Missing rows are written only when nothing disagrees, in every fund**; anything else writes nothing and fails the
     step. A withdrawal is written as the money leaving, and its bank credit is paired on the mirror-pairs page.
-  - **A fund with no ledger is read in full, one with a ledger never**: a full read against a hand-kept ledger is
-    checked, not rebuilt. The site returns the years at earlier managers too, with no manager printed: a row belongs to
-    the manager whose official price it carries (`pensionCertificateRows.ts`), and the earlier ones are counted, not
-    written.
+  - **A fund with no ledger is read in full, one with a ledger only by hand** (`--whole-history`, refused to a scheduled
+    run): the server checks a full read against the ledger and writes nothing when they disagree. Its two PDFs are kept
+    whatever the server answers, for a document replay, which **must send them before any year's certificates**: a
+    ledger those opened refuses the arrival from an earlier manager. The site states no list of períodos: what it did not
+    serve is told by holding each certificate to the other and to the home page's movements.
+  - The site returns the years at earlier managers too, with no manager printed: a row belongs to the manager whose
+    official price it carries (`pensionCertificateRows.ts`), and the earlier ones are counted, not written.
   - **UNO's movements certificate holds every fund's rows whatever fund it is asked for**: it is read once and split by
     the fund each row prints (`movementsByFund`).
   - **Money in another account than CCO (APV, cuenta 2) fails the run by name**: the app does not model it.

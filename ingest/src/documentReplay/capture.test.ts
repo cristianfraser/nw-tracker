@@ -130,6 +130,16 @@ describe("a capture put back as its fetchers left it", () => {
     expect(read("setup.json")).toMatchObject({ sources: { "afp-uno": { enabled: true }, metlife: { enabled: true }, fintual: { enabled: true } } });
   });
 
+  it("takes AFP UNO's whole history by its Chile day, in one arrival with all of the AFP's documents", () => {
+    put("setup.json", { version: 1, sources: {} });
+    put("afp-uno-certs/whole-2025-05-13T02-30-00-000Z-cotizaciones.pdf");
+    put("afp-uno-certs/whole-2025-05-13T02-30-00-000Z-movimientos.pdf");
+    put("afp-uno-certs/2025-08-10-movimientos.pdf");
+    put("afp-uno-readings/account-2025-05-13T02-30-00-000Z.jsonl");
+    const { documents } = readCapture(captured);
+    expect(documents.map((d) => [d.day, d.from === d.to, d.together])).toEqual([["2025-05-12", true, "afp-uno"], ["2025-08-10", true, "afp-uno"], ["2025-05-12", true, "afp-uno"], ["2025-05-12", true, "afp-uno"]]);
+  });
+
   it("refuses two documents that would land on one name", () => {
     put("cartolas-cuenta-vista/2025-01-31 x.pdf");
     put("cartolas-linea-credito/2025-01-31 x.pdf");

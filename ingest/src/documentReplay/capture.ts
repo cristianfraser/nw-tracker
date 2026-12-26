@@ -15,6 +15,7 @@ import { ccCardRegistrySchema } from "nw-tracker-contracts";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { AFC_CERTIFICATE } from "../afc/home.js";
+import { wholeHistoryInstant } from "../afpUno/account.js";
 import { ATOMS, type Atom } from "../runner/atoms.js";
 import { ensureDir } from "../paths.js";
 import { readingInstant } from "../rawReadings.js";
@@ -103,6 +104,11 @@ function textField(value: unknown, key: string, file: string): string {
 }
 
 const PDF = /\.pdf$/i;
+
+/** With a whole history kept, all of the AFP's documents: the server does not take one that states where the money came from after a year's certificates opened the ledger. */
+function afpArrival({ root }: RuleContext, day: string | null): string {
+  return filesIn(root, "afp-uno-certs").some((n) => wholeHistoryInstant(n) !== null) ? "afp-uno" : `afp-uno ${day}`;
+}
 const JSON_FILE = /\.json$/;
 
 export const DOCUMENT_RULES: readonly DocumentRule[] = [
@@ -207,12 +213,19 @@ export const DOCUMENT_RULES: readonly DocumentRule[] = [
   // The sites' stored answers, sent again with `--stored`.
   { kind: "afc-reading", fetchedBy: "afc", find: readings("afc-readings") },
   // One kind and one arrival for a day's account and its certificates, which are sent together.
-  { kind: "afp-uno-reading", fetchedBy: "afpUno", find: (ctx) => readings("afp-uno-readings")(ctx).map((d) => ({ ...d, together: `afp-uno ${d.day}` })) },
+  { kind: "afp-uno-reading", fetchedBy: "afpUno", find: (ctx) => readings("afp-uno-readings")(ctx).map((d) => ({ ...d, together: afpArrival(ctx, d.day) })) },
   {
     kind: "afp-uno-reading",
     // Nothing without an account: they do not say that the source was read.
     fetchedBy: null,
-    find: (ctx) => files(["afp-uno-certs"], "afp-uno-certs", /^\d{4}-\d{2}-\d{2}-(?:cotizaciones|movimientos)\.pdf$/)(ctx).map((d) => ({ ...d, together: `afp-uno ${d.day}` })),
+    find: (ctx) =>
+      files(["afp-uno-certs"], "afp-uno-certs", PDF)(ctx).flatMap((d) => {
+        const name = path.basename(d.from);
+        const whole = wholeHistoryInstant(name);
+        if (whole === null && !/^\d{4}-\d{2}-\d{2}-(?:cotizaciones|movimientos)\.pdf$/.test(name)) return [];
+        const day = whole === null ? d.day : chileDayOf(whole);
+        return [{ ...d, day, together: afpArrival(ctx, day) }];
+      }),
   },
   {
     kind: "metlife-reading",

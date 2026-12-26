@@ -370,6 +370,16 @@ function firstPriceDay(certificate: PensionAccountCertificatesPayload["movements
   return certificateRowPriceWindow(period).fromDay;
 }
 
+/**
+ * The last year whose prices the certificates' rows of a fund need: all there are while the account holds it, else that
+ * of its last row's window. A fund the money left years ago is priced from what is stored, with no fetch.
+ */
+function lastPriceYear(payload: PensionAccountCertificatesPayload, m: PensionAccountCertificatesPayload["movements"][number]): number {
+  const last = m.rows.map((r) => r.period).sort().at(-1);
+  if (last === undefined || payload.holdings.some((h) => h.fund === m.fund && h.cuotas > 0)) return Infinity;
+  return Number(certificateRowPriceWindow(last).beforeDay.slice(0, 4));
+}
+
 const fundName = (manager: string, fund: string) => `AFP ${manager.toUpperCase()}'s fund ${fund}`;
 
 function unpricedFund(manager: string, fund: string, why: string): IngestRefusal {
@@ -385,7 +395,7 @@ export async function fetchPensionPrices(
   for (const m of payload.movements) {
     const f = { afp: payload.manager, fund: m.fund };
     try {
-      rows.push(...(await fetchMissingAfpYears(f, Number(firstPriceDay(m).slice(0, 4)), chileCalendarTodayYmd(), fetchYears)));
+      rows.push(...(await fetchMissingAfpYears(f, Number(firstPriceDay(m).slice(0, 4)), chileCalendarTodayYmd(), fetchYears, lastPriceYear(payload, m))));
     } catch (err) {
       if (err instanceof UnpublishedFundError) throw unpricedFund(payload.manager, m.fund, "the Superintendencia de Pensiones publishes no unit values of a fund with that code");
       throw err;

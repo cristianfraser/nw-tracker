@@ -275,15 +275,17 @@ export function endAfpDisplay(f: AfpFund, soldOn: string): void {
 /**
  * A fund's official values, every manager's, for the years from `fromYear` not stored whole: the sync
  * reads a fund only while an account holds it. One read per run of missing years; the current one is read
- * unless `f` has a value of the last days. Writes nothing. Throws `UnpublishedFundError` for a fund the source does not know.
+ * unless `f` has a value of the last days. `throughYear` ends it sooner. Writes nothing. Throws `UnpublishedFundError` for a fund the source does not know.
  */
 export async function fetchMissingAfpYears(
   f: AfpFund,
   fromYear: number,
   today: string,
-  fetchYears: (fund: string, from: number, to: number) => Promise<SpAfpFundUnitRow[]> = (fund, from, to) => fetchSpAfpFundUnits(fund, from, to, today)
+  fetchYears: (fund: string, from: number, to: number) => Promise<SpAfpFundUnitRow[]> = (fund, from, to) => fetchSpAfpFundUnits(fund, from, to, today),
+  throughYear = Infinity
 ): Promise<SpAfpFundUnitRow[]> {
   const thisYear = Number(today.slice(0, 4));
+  const lastYear = Math.min(thisYear, throughYear);
   // Every calendar day is printed, so a year read whole carries its last one.
   const lastDayOf = db.prepare(`SELECT 1 FROM pension_fund_unit_official WHERE fund = ? AND day = ? LIMIT 1`);
   const ownLatest = latestOfficialAfpDay([f]);
@@ -291,8 +293,8 @@ export async function fetchMissingAfpYears(
     year === thisYear ? ownLatest !== null && ownLatest >= chileCalendarAddDays(today, -CURRENT_WITHIN_DAYS) : lastDayOf.get(f.fund, `${year}-12-31`) !== undefined;
   const rows: SpAfpFundUnitRow[] = [];
   let runStart: number | null = null;
-  for (let year = Math.max(fromYear, SP_FIRST_YEAR); year <= thisYear + 1; year += 1) {
-    const missing = year <= thisYear && !isStored(year);
+  for (let year = Math.max(fromYear, SP_FIRST_YEAR); year <= lastYear + 1; year += 1) {
+    const missing = year <= lastYear && !isStored(year);
     if (missing) runStart ??= year;
     else if (runStart !== null) {
       rows.push(...(await fetchYears(f.fund, runStart, year - 1)));
