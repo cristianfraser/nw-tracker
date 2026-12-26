@@ -300,19 +300,19 @@ function toCheckingIncomeLine(
 
 type CheckingIncomeComputation = {
   payload: FlowsCheckingIncomePayload;
-  /** Net-worth ledger-outflow keys (netWorthCapitalLedgerOutflowPairKey) consumed as capital returns
-   *  — i.e. net-worth redemptions that this income build matched to (and excluded from) a checking
-   *  inflow. Reused by the deposits reconciliation to mark those redemptions as linked. */
-  consumedLedgerOutflowKeys: Set<string>;
+  /** Checking credit → the net-worth ledger outflow (netWorthCapitalLedgerOutflowPairKey) this income build
+   *  matched it to as a capital return (several credits of a wire batch → one). Reused by the deposits
+   *  reconciliation: those redemptions are linked, those credits have their other side. */
+  ledgerOutflowKeyByCreditId: Map<number, string>;
 };
 
 export function buildFlowsCheckingIncomePayload(): FlowsCheckingIncomePayload {
   return computeCheckingIncome().payload;
 }
 
-/** Net-worth capital-return outflow keys the income filter matched to checking inflows. */
-export function loadConsumedNetWorthCapitalReturnOutflowKeys(): Set<string> {
-  return computeCheckingIncome().consumedLedgerOutflowKeys;
+/** The checking credits the income filter matched to a net-worth outflow, each with that outflow's key. */
+export function loadCapitalReturnClaims(): Map<number, string> {
+  return computeCheckingIncome().ledgerOutflowKeyByCreditId;
 }
 
 function computeCheckingIncome(): CheckingIncomeComputation {
@@ -358,6 +358,20 @@ function computeCheckingIncome(): CheckingIncomeComputation {
     consumedCapitalReturnLedgerOutflowKeys: new Set(),
   };
 
+  const ledgerOutflowKeyByCreditId = new Map<number, string>();
+  /** The filter's verdict, noting which credits took the outflow it consumed, if it consumed one. */
+  const classify = (credit: CheckingCreditWithId): IncomeAutoFilterReason | null => {
+    const outflows = filterCtx.consumedCapitalReturnLedgerOutflowKeys;
+    const [outflowsBefore, batchesBefore] = [outflows.size, filterCtx.matchedFintualWireBatchKeys.size];
+    const reason = classifyCheckingCreditForIncome(credit, filterCtx);
+    const taken = outflows.size > outflowsBefore ? [...outflows].at(-1) : undefined;
+    if (taken != null) {
+      const batch = filterCtx.matchedFintualWireBatchKeys.size > batchesBefore ? fintualWireBatchByMovementId.get(credit.movement_id) : undefined;
+      for (const id of batch?.movement_ids ?? [credit.movement_id]) ledgerOutflowKeyByCreditId.set(id, taken);
+    }
+    return reason;
+  };
+
   const lines: FlowCheckingIncomeLine[] = [];
   const filtered_lines: FlowFilteredCheckingIncomeLine[] = [];
   const refund_lines: (FlowCheckingIncomeLine & { category_slug: string })[] = [];
@@ -376,7 +390,7 @@ function computeCheckingIncome(): CheckingIncomeComputation {
       const forceInclude = forceIncludedMovementIds.has(credit.movement_id);
       const filterReason = forceInclude
         ? null
-        : classifyCheckingCreditForIncome(credit, filterCtx);
+        : classify(credit);
 
       if (filterReason != null) {
         const amount_clp = Math.round(credit.amount_clp);
@@ -457,7 +471,7 @@ function computeCheckingIncome(): CheckingIncomeComputation {
   for (const accountId of accountIds) {
     for (const credit of loadCheckingCreditsWithId(accountId)) {
       if (!excludedMovementIds.has(credit.movement_id)) continue;
-      classifyCheckingCreditForIncome(credit, filterCtx);
+      classify(credit);
     }
   }
 
@@ -490,7 +504,7 @@ function computeCheckingIncome(): CheckingIncomeComputation {
       filtered_lines,
       refund_lines,
     },
-    consumedLedgerOutflowKeys: filterCtx.consumedCapitalReturnLedgerOutflowKeys,
+    ledgerOutflowKeyByCreditId,
   };
 }
 

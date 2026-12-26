@@ -160,7 +160,7 @@ describe("ledger integrity: a section that cannot run", () => {
     try {
       const r = runLedgerIntegrityCheck({ dryRun: true });
       expect(r.failed).toEqual([expect.stringMatching(/^links: .*vitest_unknown_table/)]);
-      expect(r.sections.map((s) => s.section)).toEqual(["units", "anchor", "card_cuotas", "contributions", "unexplained", "dj1929", "bank_interest", "savings_kinds"]);
+      expect(r.sections.map((s) => s.section)).toEqual(["units", "anchor", "card_cuotas", "contributions", "unexplained", "dj1929", "bank_interest", "savings_kinds", "broker_lines"]);
       expect(r.raised).toContain(`negative-units:${stock}`);
     } finally {
       db.prepare(`DELETE FROM flow_evidence WHERE id = ?`).run(planted);

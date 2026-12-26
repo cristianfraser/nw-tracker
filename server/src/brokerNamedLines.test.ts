@@ -1,0 +1,139 @@
+/** The bank lines that name a broker with no movement of it. Synthetic accounts in 1812, each case in a rolled-back transaction. */
+import { describe, expect, it } from "vitest";
+import { listBrokerNamedLines } from "./brokerNamedLines.js";
+import type { BrokerSlug } from "./brokerSlug.js";
+import { clearAggregationCache } from "./cacheRegistry.js";
+import { db } from "./db.js";
+import "./expenseAssignmentWrites.js";
+import { declareFintualGoal } from "./fintualGoalDeclare.js";
+import { buildDepositsReconciliationPagePayload, classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
+import { rolledBack } from "./ingestReceiver.js";
+import { checkBrokerLines, runLedgerIntegrityCheck } from "./ledgerIntegrity.js";
+import { openAppMessageKeys } from "./appMessages.js";
+import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
+import { insertMovement } from "./movementWrites.js";
+import { withFixtureFacts } from "./test/dailyListingFacts.js";
+
+const AMOUNT = 76_543;
+let seq = 0;
+
+type World = { bank: number; goal: number };
+/** A cuenta corriente and a Fintual goal with one deposit in January and one in December of 1812. */
+const world = (fn: (w: World) => void) => () => {
+  try {
+    rolledBack(() => {
+      clearAggregationCache();
+      const n = ++seq;
+      const key = `import:panel|vitest-named-lines-${n}`;
+      const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__cuenta_corriente'`).pluck().get();
+      const bank = Number(db.prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, ?, ?, ?)`).run(group, `vitest-named-lines-${n}`, key, key).lastInsertRowid);
+      const goal = declareFintualGoal({ goalId: `99007${n}`, name: `Vitest Named ${n}`, fundName: "Vitest Fund", publicSerie: 990077, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false }).accountId;
+      const w = { bank, goal };
+      broker(w, "1812-01-10", 500);
+      broker(w, "1812-12-10", 500);
+      fn(w);
+    });
+  } finally {
+    clearAggregationCache();
+  }
+};
+const rut = (slug: BrokerSlug): string => String(db.prepare(`SELECT value FROM broker_bank_identities WHERE broker = ? AND kind = 'rut'`).pluck().get(slug)).padStart(10, "0");
+const broker = (w: World, day: string, amount: number, flowKind: string | null = null) =>
+  insertMovement({ accountId: w.goal, amount, currency: "clp", occurredOn: day, note: "vitest named lines", unitsDelta: flowKind === FLOW_KIND_OPENING_BALANCE ? null : amount > 0 ? 1.5 : -1.5, flowKind });
+const bankLine = (w: World, day: string, amount: number, description = `${rut("fintual")} Transf.`) =>
+  withFixtureFacts(
+    insertMovement({ accountId: w.bank, amount, currency: "clp", occurredOn: day, note: `import:cartola|${day.slice(0, 7)}|Agustinas|${description}|on:${day}|amt:${amount}|idx:${++seq}` })
+  );
+const found = (w: World) => listBrokerNamedLines().filter((l) => l.account_id === w.bank).map((l) => [l.movement_id, l.reason]);
+const onPage = (w: World) => classifyDepositsReconciliation().broker_lines.filter((l) => l.account_id === w.bank).map((l) => l.movement_id);
+
+describe("bank lines that name a broker", () => {
+  it("say whether the broker's history covers their day", world((w) => {
+    const old = bankLine(w, "1811-06-05", AMOUNT);
+    const inside = bankLine(w, "1812-06-05", AMOUNT);
+    const late = bankLine(w, "1812-12-20", AMOUNT);
+    // A debit's deposit may still arrive after the last day on file.
+    const open = bankLine(w, "1812-12-08", -AMOUNT);
+    expect(found(w)).toEqual([[late, "after_last_document"], [open, "after_last_document"], [inside, "no_matching_row"], [old, "before_first_document"]]);
+  }));
+
+  it("do not take a balance held before the first document for a document", world((w) => {
+    broker(w, "1811-01-01", 900, FLOW_KIND_OPENING_BALANCE);
+    const old = bankLine(w, "1811-06-05", AMOUNT);
+    expect(found(w)).toEqual([[old, "before_first_document"]]);
+  }));
+
+  it("are only those whose text names a broker the install has", world((w) => {
+    bankLine(w, "1812-06-05", AMOUNT, "0111111111 Transf.");
+    expect(found(w)).toEqual([]);
+    const named = bankLine(w, "1812-06-06", AMOUNT);
+    expect(found(w)).toEqual([[named, "no_matching_row"]]);
+  }));
+
+  it("leave the list with the broker's movement: paired by the income filter, or a deposit still free", world((w) => {
+    // Ten days later: past the mirror window, inside the income filter's.
+    bankLine(w, "1812-06-15", AMOUNT);
+    broker(w, "1812-06-05", -AMOUNT);
+    bankLine(w, "1812-08-05", -AMOUNT);
+    broker(w, "1812-08-06", AMOUNT);
+    expect(found(w).filter(([, reason]) => reason !== "waiting_for_person")).toEqual([]);
+    expect(onPage(w)).toEqual([]);
+  }));
+
+  it("keep a line whose pesos the broker moved the same way, or outside the window", world((w) => {
+    const credit = bankLine(w, "1812-06-05", AMOUNT);
+    broker(w, "1812-06-04", AMOUNT);
+    broker(w, "1812-05-01", -AMOUNT);
+    expect(found(w)).toEqual([[credit, "no_matching_row"]]);
+  }));
+
+  it("keep the second of two credits when one withdrawal explains the first", world((w) => {
+    broker(w, "1812-06-05", -AMOUNT);
+    bankLine(w, "1812-06-14", AMOUNT);
+    const second = bankLine(w, "1812-06-15", AMOUNT);
+    expect(found(w)).toEqual([[second, "no_matching_row"]]);
+  }));
+
+  it("leave to the mirrors panel a line it offers, listed here only while the page does not list its broker's row", world((w) => {
+    const line = bankLine(w, "1812-06-05", -AMOUNT);
+    broker(w, "1812-06-06", AMOUNT);
+    expect(found(w)).toEqual([[line, "waiting_for_person"]]);
+    expect(onPage(w)).toEqual([]);
+  }));
+
+  it("come back once a person says the pair is not one", world((w) => {
+    const line = bankLine(w, "1812-06-05", -AMOUNT);
+    const deposit = broker(w, "1812-06-06", AMOUNT);
+    db.prepare(`INSERT INTO movement_mirror_pair_rejections (out_movement_id, in_movement_id) VALUES (?, ?)`).run(line, deposit);
+    expect(found(w)).toEqual([[line, "no_matching_row"]]);
+    expect(onPage(w)).toEqual([line]);
+  }));
+
+  it("reach the page by month, with the bank's text and sign, and write nothing", world((w) => {
+    const debit = bankLine(w, "1812-06-05", -AMOUNT);
+    const changes = db.prepare(`SELECT total_changes()`).pluck();
+    const before = changes.get();
+    const page = buildDepositsReconciliationPagePayload("clp").broker_lines;
+    expect(changes.get()).toBe(before);
+    const month = page.months.find((m) => m.month === "1812-06");
+    expect(month?.rows).toEqual([
+      { movement_id: debit, occurred_on: "1812-06-05", account_id: w.bank, account_name: expect.stringContaining("vitest-named-lines"), description: expect.stringContaining(rut("fintual")), amount: -AMOUNT, reason: "no_matching_row" },
+    ]);
+  }));
+
+  it("raise one condition per broker for the lines inside its history, which ends with the movement", world((w) => {
+    bankLine(w, "1811-06-05", AMOUNT);
+    bankLine(w, "1812-06-05", AMOUNT);
+    bankLine(w, "1812-07-05", -AMOUNT);
+    const own = () => checkBrokerLines(listBrokerNamedLines().filter((l) => l.account_id === w.bank));
+    const sections = [{ section: "broker_lines" as const, prefixes: ["broker-lines:"], run: own }];
+    expect(own().findings.map((f) => f.key)).toEqual(["broker-lines:fintual"]);
+    expect(own().findings[0]?.body).toContain("2 bank movements name fintual (1 in, 1 out, 1812-06-05 to 1812-07-05)");
+    runLedgerIntegrityCheck({ dryRun: false }, sections);
+    expect(openAppMessageKeys("broker-lines:")).toEqual(["broker-lines:fintual"]);
+    broker(w, "1812-06-04", -AMOUNT);
+    broker(w, "1812-07-06", AMOUNT);
+    runLedgerIntegrityCheck({ dryRun: false }, sections);
+    expect(openAppMessageKeys("broker-lines:")).toEqual([]);
+  }));
+});

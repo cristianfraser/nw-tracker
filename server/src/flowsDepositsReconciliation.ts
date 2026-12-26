@@ -1,9 +1,10 @@
+import { listBrokerNamedLines, type BrokerNamedLine } from "./brokerNamedLines.js";
 import { minorAmountSql } from "./moneySql.js";
 import { foreignCashToClpAt, isForeignCashAccount, isForeignCashAccountIn } from "./foreignCashAccounts.js";
 import { addDaysIso, dayWithinWindow, daysBetweenIso, monthEndUtcYmd } from "nw-tracker-contracts";
 import { openBankHistoryGaps } from "./bankHistoryGaps.js";
 import { FLOW_KIND_OPENING_BALANCE } from "./movementFlowType.js";
-import { listMirrorPairCandidates, MIRROR_PAIR_MAX_DAY_GAP } from "./movementMirrorPairs.js";
+import { listMirrorPairCandidates, MIRROR_PAIR_MAX_DAY_GAP, type MirrorPairCandidate } from "./movementMirrorPairs.js";
 import { MONTH_PRECISION_ACCOUNT_KIND_SLUGS } from "./monthPrecisionAccountKinds.js";
 import { transferBankEvidence } from "./transferBankEvidence.js";
 import { pairOneToOne } from "./matching/pairing.js";
@@ -43,7 +44,7 @@ import {
   listForeignCheckingMovements,
   loadNetWorthCapitalReturnLedgerOutflows,
 } from "./checkingCartolaLoaders.js";
-import { loadConsumedNetWorthCapitalReturnOutflowKeys } from "./flowsCheckingInflows.js";
+import { loadCapitalReturnClaims } from "./flowsCheckingInflows.js";
 import { OPTION_UNITS_FLOW_KINDS } from "./optionFlowKinds.js";
 import {
   clearFxConversionWarnings,
@@ -135,11 +136,21 @@ const DEPOSIT_REDEMPTION_STATUSES: readonly DepositRedemptionStatus[] = [
   "unlinked_checking_present",
 ];
 
+/**
+ * A bank line that names a broker and has no movement of it (`brokerNamedLines.ts`): the page's side of the money
+ * the lists above cannot show, since they start from the broker's rows. The amount is signed for the bank account.
+ */
+export type DepositBrokerLineRow = Omit<BrokerNamedLine, "waits_on" | "broker"> & {
+  account_name: string;
+  amount_usd: number | null;
+};
+
 /** The classified rows, each with its legs; {@link buildDepositsReconciliationPayload} puts them in a unit. */
 export type DepositReconciliationLedger = {
   rows: DepositReconciliationRow[];
   redemptions: DepositRedemptionRow[];
   manual_assertions: DepositManualAssertionRow[];
+  broker_lines: DepositBrokerLineRow[];
   fx_conversion_error: boolean;
   fx_conversion_warnings: FxConversionWarning[];
 };
@@ -225,9 +236,9 @@ const UNLINKED_STATUSES: ReadonlySet<string> = new Set<UnlinkedStatus>(["unlinke
  *    has a history gap (`bankHistoryGaps.ts`) on the days its line could be: the line may be in the missing one;
  *  - `unlinked_checking_present`: the statements are on file and none lists it.
  */
-function unlinkedReader(): (r: { movement_id: number | null; account_id: number; occurred_on: string; side: "deposit" | "redemption" }) => UnlinkedStatus {
+function unlinkedReader(candidates: readonly MirrorPairCandidate[]): (r: { movement_id: number | null; account_id: number; occurred_on: string; side: "deposit" | "redemption" }) => UnlinkedStatus {
   const waiting = new Set(
-    listMirrorPairCandidates().flatMap((c) => [c.out, c.in, ...[...c.out_alternatives, ...c.in_alternatives].map((a) => a.leg)].map((l) => l.movement_id))
+    candidates.flatMap((c) => [c.out, c.in, ...[...c.out_alternatives, ...c.in_alternatives].map((a) => a.leg)].map((l) => l.movement_id))
   );
   const checkingMonths = loadCuentaCorrienteMonthsWithData();
   const gaps = listMovementBalanceCashAccountIds().flatMap((id) => openBankHistoryGaps(id));
@@ -387,7 +398,8 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
 
   const linkSourceByMovementId = loadBestLinkSourceByMovementId();
   const taxRefundMovementIds = new Set(loadF22RefundMovements().map((r) => r.movement_id));
-  const whyUnlinked = unlinkedReader();
+  const mirrorCandidates = listMirrorPairCandidates();
+  const whyUnlinked = unlinkedReader(mirrorCandidates);
   const foreignCheckingMonths = new Map<string, Set<string>>();
   const foreignCheckingMonthsIn = (currency: string): Set<string> => {
     let months = foreignCheckingMonths.get(currency);
@@ -463,7 +475,8 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
   // checking. Reuse the income filter's own consumed-outflow set so this view can never disagree with
   // what income excludes as a capital return. Keys are identical (same loadNetWorthCapitalReturnLedgerOutflows).
   // Built before the deposit totals so the internal-transfer pass can reclassify both sides first.
-  const consumedOutflowKeys = loadConsumedNetWorthCapitalReturnOutflowKeys();
+  const capitalReturnClaims = loadCapitalReturnClaims();
+  const consumedOutflowKeys = new Set(capitalReturnClaims.values());
   const transferOutflow = transferOutflowReader(new Set(accounts.map((a) => a.account_id)), checkingBucketIds);
   // Buda buffer outflows are mostly internal (buys fund coins); only `retiro` (Buda → checking) is a
   // real crypto→checking redemption. Keep those, skip the rest of the buffer's outflows and all coin
@@ -479,6 +492,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
     for (const r of retiros) budaRetiroKeys.add(outflowFlowClaimKey(budaBufferId, r.flow_id));
   }
   const redemptions: DepositRedemptionRow[] = [];
+  const redemptionMovementIds = new Map<DepositRedemptionRow, number>();
   for (const outflow of loadNetWorthCapitalReturnLedgerOutflows()) {
     // The loader knows checking by its cartola kinds, so it still carries a peso wallet filed under Checking
     // accounts, whose outflows are spending. Left out here by role, like the deposits side; not in the
@@ -510,7 +524,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
         ? "linked"
         : whyUnlinked({ movement_id: movementId, account_id: outflow.account_id, occurred_on: outflow.occurred_on, side: "redemption" }));
 
-    redemptions.push({
+    const row: DepositRedemptionRow = {
       occurred_on: outflow.occurred_on,
       account_id: outflow.account_id,
       account_name: acc.name,
@@ -518,7 +532,9 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
       amount_clp,
       amount_usd,
       status,
-    });
+    };
+    redemptions.push(row);
+    if (movementId != null) redemptionMovementIds.set(row, movementId);
   }
 
   // Internal net-worth ↔ net-worth transfers (e.g. one Fintual goal → another) never
@@ -564,6 +580,19 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
     (a, b) => b.occurred_on.localeCompare(a.occurred_on) || a.purchase_key.localeCompare(b.purchase_key)
   );
 
+  // A line waiting for a person is listed only when its broker's row is not listed above as waiting.
+  const listedAsWaiting = new Set([
+    ...rows.filter((r) => r.status === "unlinked_for_person").map((r) => r.movement_id),
+    ...redemptions.flatMap((r) => (r.status === "unlinked_for_person" ? (redemptionMovementIds.get(r) ?? []) : [])),
+  ]);
+  const broker_lines: DepositBrokerLineRow[] = listBrokerNamedLines(() => mirrorCandidates, () => capitalReturnClaims)
+    .filter((l) => !l.waits_on.some((id) => listedAsWaiting.has(id)))
+    .map(({ waits_on: _waits, broker: _broker, ...l }) => {
+      const amount_usd = clpToUsdAtDate(l.amount_clp, l.occurred_on);
+      if (amount_usd == null) fxError = true;
+      return { ...l, account_name: accountNameFor(l.account_id) ?? String(l.account_id), amount_usd };
+    });
+
   rows.sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || a.account_name.localeCompare(b.account_name));
   redemptions.sort(
     (a, b) => b.occurred_on.localeCompare(a.occurred_on) || a.account_name.localeCompare(b.account_name)
@@ -573,6 +602,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
     rows,
     redemptions,
     manual_assertions,
+    broker_lines,
     fx_conversion_error: fxError,
     fx_conversion_warnings: takeFxConversionWarnings(),
   };
@@ -604,6 +634,7 @@ export type DepositReconciliationUnitPayload = {
   redemptions: Unitless<DepositRedemptionRow>[];
   redemptions_by_status: Record<DepositRedemptionStatus, DepositReconciliationUnitTotals>;
   manual_assertions: Unitless<DepositManualAssertionRow>[];
+  broker_lines: Unitless<DepositBrokerLineRow>[];
   fx_conversion_error: boolean;
   fx_conversion_warnings: FxConversionWarning[];
 };
@@ -677,6 +708,7 @@ export function depositsReconciliationInUnit(p: DepositReconciliationLedger, uni
     redemptions,
     redemptions_by_status: statusTotals(DEPOSIT_REDEMPTION_STATUSES, redemptions),
     manual_assertions: p.manual_assertions.map((r) => inUnit(r, unit)),
+    broker_lines: p.broker_lines.map((r) => inUnit(r, unit)),
     fx_conversion_error: p.fx_conversion_error,
     fx_conversion_warnings: p.fx_conversion_warnings,
   };
@@ -743,6 +775,8 @@ export type DepositReconciliationPagePayload = {
     linked_count: number;
     months: DepositReconciliationMonth<Unitless<DepositManualAssertionRow>>[];
   };
+  /** The bank lines that name a broker and have no movement of it. Credits and debits: they have no total. */
+  broker_lines: { count: number; months: Omit<DepositReconciliationMonth<Unitless<DepositBrokerLineRow>>, "total">[] };
   fx_conversion_error: boolean;
   fx_conversion_warnings: FxConversionWarning[];
 };
@@ -809,6 +843,10 @@ export function depositsReconciliationPage(p: DepositReconciliationUnitPayload):
       total: sumOrNull(unmatched),
       linked_count: p.manual_assertions.length - unmatched.length,
       months: reconciliationMonths(unmatched),
+    },
+    broker_lines: {
+      count: p.broker_lines.length,
+      months: reconciliationMonths(p.broker_lines).map(({ month, rows }) => ({ month, rows })),
     },
     fx_conversion_error: p.fx_conversion_error,
     fx_conversion_warnings: p.fx_conversion_warnings,
