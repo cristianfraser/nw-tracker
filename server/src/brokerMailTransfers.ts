@@ -53,6 +53,14 @@ export function recordDepositMailClaim(p: {
   ).run(p.message_id, p.broker, p.movement_id, p.unlisted?.mail_day ?? null, p.unlisted?.window_end ?? null);
 }
 
+/** A deposit still waiting for its line looks from the day the mails on file give it now. */
+export function restateUnlistedDeposit(d: { message_id: string; occurred_on: string; window_end: string }): void {
+  db.prepare(
+    `UPDATE broker_deposit_mail_claims SET unlisted_mail_day = ?, unlisted_window_end = ?
+     WHERE message_id = ? AND unlisted_mail_day IS NOT NULL AND (unlisted_mail_day <> ? OR unlisted_window_end <> ?)`
+  ).run(d.occurred_on, d.window_end, d.message_id, d.occurred_on, d.window_end);
+}
+
 /**
  * The day a transfer takes when its line and its mail state two: the mail's when the bank dated the line
  * after it and that date is the wire's posting (`bankDateMatchesTransferDate`), else the line's own.

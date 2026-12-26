@@ -15,6 +15,7 @@ import { importCheckingPartialMovements } from "./checkingPartialMovementsImport
 import { db } from "./db.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
 import { rolledBack } from "./ingestReceiver.js";
+import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { promoteSingleLegToTransfer } from "./movementWrites.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
 
@@ -26,23 +27,26 @@ const NOW = "2097-04-02T15:00:00.000Z";
 /** `racional`: into that broker's peso cash; the others are Fintual's. */
 type DepositShape = "balance" | "goal" | "split" | "racional";
 type Deposit = { what: "deposit"; shape: DepositShape; day: number; double: boolean };
-type Line = { what: "line"; day: number; double: boolean; named: boolean; credit?: boolean };
+type Line = { what: "line"; day: number; double: boolean; named: boolean; credit?: boolean; /** Of a second checking account. */ other?: boolean };
+/** The mail that announces a goal's deposit, before the investment's own. */
+type Announcement = { what: "announcement"; day: number; double: boolean };
 /** A retiro paid from one of the goals, and a bank credit (`Line` with `credit`). */
 type Retiro = { what: "retiro"; goal: 0 | 1; day: number; double: boolean };
 /** The month's cartola: every line of the example at once, listed one by one before it or not. */
 type Cartola = { what: "cartola" };
 /** The bank's mails of two of the lines' transfers: one names the broker, the other somebody else. */
 type Notices = { what: "notices"; broker_day: number; other_day: number };
-type Doc = Deposit | Retiro | Line | Cartola | Notices;
+type Doc = Announcement | Deposit | Retiro | Line | Cartola | Notices;
 
 const ymd = (day: number) => `2097-03-${String(10 + day).padStart(2, "0")}`;
 const pesos = (d: { double: boolean }) => (d.double ? 2 : 1) * AMOUNT;
 
-function mailOf(d: Deposit | Retiro, n: number): BrokerNotification {
+function mailOf(d: Deposit | Retiro | Announcement, n: number): BrokerNotification {
   if (d.what === "retiro") {
     return fintualRetiroPaid({ goal: GOALS[d.goal]!, amount_clp: pesos(d), units: `${20 * (n + 1)}.3457`, at: `${ymd(d.day)}T16:0${n}:00.000Z`, destination_account: NUMBER, message_id: `<vitest-order-${n}@test>` });
   }
   const base = { occurred_at: `${ymd(d.day)}T16:0${n}:00.000Z`, message_id: `<vitest-order-${n}@test>`, amount: pesos(d), currency: "clp" as const };
+  if (d.what === "announcement") return brokerNotification({ kind: "deposit_announced", subject: "Tu depósito se asignó", ...base, goal_name: null });
   if (d.shape === "balance" || d.shape === "racional") return brokerNotification({ kind: "deposit", subject: "Tu depósito está listo para invertir", ...base });
   const parts = d.shape === "goal" ? [pesos(d)] : [pesos(d) / 5, (pesos(d) * 4) / 5];
   return brokerNotification({
@@ -53,8 +57,16 @@ function mailOf(d: Deposit | Retiro, n: number): BrokerNotification {
 
 const printed = (l: Line) => ({ occurred_on: ymd(l.day), amount_clp: l.credit ? pesos(l) : -pesos(l), description: l.named ? "Transf a Fintual Adm" : "Transf. Internet a otro Bancos", document_no: "" });
 
+function otherCheckingId(): number {
+  const id = listMovementBalanceCashAccountIds().find((a) => a !== checkingAccountId());
+  if (id == null) throw new Error("the test database has one checking account");
+  return id;
+}
+
 function sendLines(lines: readonly Line[]): void {
-  importCheckingPartialMovements(checkingAccountId(), lines.map(printed), { fetchedAt: new Date(NOW) });
+  for (const [id, own] of [[checkingAccountId(), lines.filter((l) => !l.other)], [otherCheckingId(), lines.filter((l) => l.other)]] as const) {
+    if (own.length > 0) importCheckingPartialMovements(id, own.map(printed), { fetchedAt: new Date(NOW) });
+  }
 }
 
 function sendCartola(lines: readonly Line[]): void {
@@ -126,10 +138,10 @@ function after(docs: readonly { doc: Doc; n: number }[], then?: () => void) {
       settleAutomaticMirrorPairs();
     };
     for (const { doc, n } of docs) {
-      if (doc.what === "deposit" || doc.what === "retiro") mails[doc.what === "deposit" && doc.shape === "racional" ? "racional" : "fintual"].push(mailOf(doc, n));
+      if (doc.what === "deposit" || doc.what === "retiro" || doc.what === "announcement") mails[doc.what === "deposit" && doc.shape === "racional" ? "racional" : "fintual"].push(mailOf(doc, n));
       else if (doc.what === "line") lines.push(doc);
       else if (doc.what === "notices") sendNotices(doc);
-      else sendCartola(docs.flatMap(({ doc: d }) => (d.what === "line" ? [d] : [])));
+      else sendCartola(docs.flatMap(({ doc: d }) => (d.what === "line" && !d.other ? [d] : [])));
       poll();
     }
     poll();
@@ -165,13 +177,16 @@ afterEach(() => {
 });
 
 const deposit = fc.record({ what: fc.constant("deposit" as const), shape: fc.constantFrom<DepositShape>("balance", "goal", "split"), day: fc.integer({ min: 0, max: 4 }), double: fc.boolean() });
-const line = fc.record({ what: fc.constant("line" as const), day: fc.integer({ min: 0, max: 5 }), double: fc.boolean(), named: fc.boolean() });
+const line = fc.record({ what: fc.constant("line" as const), day: fc.integer({ min: 0, max: 5 }), double: fc.boolean(), named: fc.boolean(), other: fc.boolean() });
+const announcement = fc.record({ what: fc.constant("announcement" as const), day: fc.integer({ min: 0, max: 2 }), double: fc.boolean() });
 
 describe("deposits to a broker and the bank's lines", () => {
   it.each<{ name: string; docs: Doc[] }>([
     { name: "one deposit, one line", docs: [{ what: "deposit", shape: "goal", day: 1, double: false }, { what: "line", day: 1, double: false, named: false }] },
     { name: "one deposit over two goals, one line", docs: [{ what: "deposit", shape: "split", day: 1, double: false }, { what: "line", day: 1, double: false, named: false }] },
     { name: "two deposits, two lines", docs: [{ what: "deposit", shape: "goal", day: 1, double: false }, { what: "deposit", shape: "goal", day: 3, double: false }, { what: "line", day: 1, double: false, named: false }, { what: "line", day: 3, double: false, named: false }] },
+    { name: "one deposit, a line of the same day on two accounts", docs: [{ what: "deposit", shape: "goal", day: 1, double: false }, { what: "line", day: 1, double: false, named: false }, { what: "line", day: 1, double: false, named: false, other: true }, { what: "cartola" }] },
+    { name: "a deposit announced the day before, its line dated after", docs: [{ what: "announcement", day: 0, double: false }, { what: "deposit", shape: "goal", day: 1, double: false }, { what: "line", day: 1, double: false, named: false }, { what: "cartola" }] },
   ])("leave one ledger in every order: $name", ({ docs }) => {
     expectOneLedger(docs);
   });
@@ -217,8 +232,8 @@ describe("deposits to a broker and the bank's lines", () => {
 
   it("leave one ledger in every order", () => {
     fc.assert(
-      fc.property(fc.array(deposit, { minLength: 1, maxLength: 2 }), fc.array(line, { minLength: 1, maxLength: 2 }), fc.boolean(), (deposits, lines, cartola) => {
-        expectOneLedger([...deposits, ...lines, ...(cartola ? [{ what: "cartola" as const }] : [])]);
+      fc.property(fc.array(deposit, { minLength: 1, maxLength: 2 }), fc.array(line, { minLength: 1, maxLength: 2 }), fc.constantFrom("none", "cartola", "announcement"), announcement, (deposits, lines, extra, announced) => {
+        expectOneLedger([...deposits, ...lines, ...(extra === "cartola" ? [{ what: "cartola" as const }] : extra === "announcement" ? [announced] : [])]);
       }),
       { numRuns: 15 }
     );

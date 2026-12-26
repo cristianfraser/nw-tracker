@@ -225,6 +225,8 @@ export type FintualGoalMailsPlan = {
   rows: FintualPlannedMovement[];
   /** Mails another one's rows stand for, whatever the checking lines say. */
   covered: BrokerNotification[];
+  /** Every deposit straight to goals, on file or not: the days and accounts of its line, as the whole batch tells them. */
+  deposits: FintualPlannedMovement[];
 };
 
 /**
@@ -387,5 +389,6 @@ export function planFintualGoalMails(events: readonly BrokerNotification[], take
         : { ...row, requires_manual: "the mail announces a deposit, and no mail on file states the goal and the cuotas it bought — enter it by hand on its goal" };
     }),
   ];
-  return { rows, covered };
+  const deposits = [...legs.map((l) => l.row), ...funding].filter((r) => r.checking_line != null && r.source.kind === "goal_investment");
+  return { rows, covered, deposits };
 }

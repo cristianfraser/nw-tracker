@@ -100,14 +100,16 @@ describe("bank product summary (hourly balance poll)", () => {
     check();
     expect(unread().n).toBe(1);
     expect(differsNotifications()).toBe(1);
-    // Another amount the next day is another notification.
+    // Another amount the next day turns the same row unread again.
+    db.prepare(`UPDATE app_messages SET read_at = datetime('now') WHERE id > ? AND title = ?`).run(messageFloor, DIFFERS);
     applyBankProductSummary(summary(115, "2020-01-07T12:00:00.000Z"), REFS[3]!);
     check();
-    expect(differsNotifications()).toBe(2);
-    // The account agrees again: both rows are resolved, none is added.
+    expect(unread().n).toBe(1);
+    expect(differsNotifications()).toBe(1);
+    // The account agrees again: the row is resolved, none is added.
     applyBankProductSummary(summary(100, "2020-01-07T13:00:00.000Z"), REFS[4]!);
     check();
     expect(open().n).toBe(0);
-    expect(differsNotifications()).toBe(2);
+    expect(differsNotifications()).toBe(1);
   });
 });

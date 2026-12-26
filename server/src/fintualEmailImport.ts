@@ -54,7 +54,7 @@ import { matchConversionsOnFile, matchDepositsOnFile, matchPartsOnFile, onFileAm
 import { planUntilNothingReleased } from "./brokerLineRelease.js";
 import { requireAt } from "./requireAt.js";
 import { recordDepositMailClaim, recordPromotedLine, retiroLineDays, transferDayOfLine } from "./brokerMailTransfers.js";
-import { claimedMovementId, depositLinesAmbiguousReason, goalRowWaitsForLine, matchDepositCheckingLines, promoteCheckingLineToDeposit, releaseContestedDeposits, type DepositMailQuery } from "./brokerDepositCheckingLines.js";
+import { claimedMovementId, depositLinesAmbiguousReason, goalRowWaitsForLine, matchDepositCheckingLines, promoteCheckingLineToDeposit, releaseContestedDeposits, type DepositMailQuery, type StatedDeposit } from "./brokerDepositCheckingLines.js";
 import { syntheticRetiroMovementIdForMessageId } from "./fintualSyntheticRetiros.js";
 import { bookedTradesOfMails, isNamedTrade, tradesOfSameFigures } from "./brokerBookedTrades.js";
 import { fundNameIsContradicted, fundNameLookupDue, storedSymbolForFundName } from "./brokerFundNames.js";
@@ -729,6 +729,8 @@ export type FintualEmailBatchPlan = {
   covered: BrokerNotification[];
   /** The deposits that look for their bank line. */
   open_deposits: DepositMailQuery[];
+  /** The deposits to goals, with a line or without. */
+  stated_deposits: StatedDeposit[];
   /** The retiros that look for their credit. */
   open_retiros: RetiroCreditQuery[];
 };
@@ -788,7 +790,7 @@ export function planFintualEmailMails(events: readonly BrokerNotification[]): Fi
   );
   // A deposit mail with no amount that found its line is told by it.
   const told = planned.filter((p) => p.requires_manual == null && !brokerNotificationIsBookable(p.source)).map((p) => p.source);
-  return { planned, covered: [...goals.covered, ...told], open_deposits: deposits.flatMap((p) => openLineQuery(p) ?? []), open_retiros: retiros.flatMap((p) => awaiting(p) ?? []) };
+  return { planned, covered: [...goals.covered, ...told], open_deposits: deposits.flatMap((p) => openLineQuery(p) ?? []), stated_deposits: goals.deposits.flatMap((p) => (p.checking_line == null ? [] : [lineQuery(p, p.checking_line)])), open_retiros: retiros.flatMap((p) => awaiting(p) ?? []) };
 }
 
 /** {@link planFintualEmailMails} for a send about to be written: the matches its mails would not make together are taken back first. */
@@ -796,7 +798,7 @@ export function settleAndPlanFintualMails(events: readonly BrokerNotification[])
   const messageIds = new Set(events.map((e) => e.message_id));
   return planUntilNothingReleased(
     () => planFintualEmailMails(events),
-    (plan) => releaseContestedDeposits("fintual", plan.open_deposits, messageIds) + releaseContestedRetiros(plan.open_retiros, messageIds)
+    (plan) => releaseContestedDeposits("fintual", plan.open_deposits, messageIds, plan.stated_deposits) + releaseContestedRetiros(plan.open_retiros, messageIds)
   );
 }
 

@@ -33,7 +33,7 @@ import { daysBetweenIso } from "nw-tracker-contracts";
 import type { BrokerSlug } from "./brokerSlug.js";
 import { brokerPrintedOn, lineMayBeOf } from "./brokerBankLines.js";
 import { releaseContestedLines } from "./brokerLineRelease.js";
-import { depositLineDays, heldByAPerson, recordDepositMailClaim, recordPromotedLine, transferDayOfLine } from "./brokerMailTransfers.js";
+import { depositLineDays, heldByAPerson, recordDepositMailClaim, recordPromotedLine, restateUnlistedDeposit, transferDayOfLine } from "./brokerMailTransfers.js";
 import { db } from "./db.js";
 import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
 import { brokerLineVerdicts } from "./matching/brokerLineVerdicts.js";
@@ -57,6 +57,8 @@ export type DepositMailQuery = {
   /** The row its mail put on a goal alone, or that was there: it waits for its line. */
   on_goal_row?: number;
 };
+
+export type StatedDeposit = Pick<DepositMailQuery, "message_id" | "occurred_on" | "checking_account_ids" | "window_end">;
 
 export type DepositCheckingLineVerdict =
   /** The mail already stands for this movement (`broker_deposit_mail_claims`). */
@@ -144,9 +146,10 @@ export function matchDepositCheckingLines(queries: readonly (DepositMailQuery | 
 
 /**
  * Takes back the matches the deposit mails of a send would not make together (`brokerLineRelease.ts`).
- * `queries`: its deposits with no line. Returns how many; when any, the send is planned again.
+ * `queries`: its deposits with no line; `stated`: every deposit whose days or accounts the send can change. Returns how many; when any, the send is planned again.
  */
-export function releaseContestedDeposits(broker: BrokerSlug, queries: readonly DepositMailQuery[], messageIds: ReadonlySet<string>): number {
+export function releaseContestedDeposits(broker: BrokerSlug, queries: readonly DepositMailQuery[], messageIds: ReadonlySet<string>, stated: readonly StatedDeposit[] = []): number {
+  for (const s of stated) restateUnlistedDeposit(s);
   const coins = 10 ** currencyMinorDigits(HOME_CURRENCY);
   const looking = queries
     // A mail with its transfer is among the matches.
@@ -163,7 +166,7 @@ export function releaseContestedDeposits(broker: BrokerSlug, queries: readonly D
     mirrorEligibleOutflowsOf(accountId)
       .filter((l) => l.currency === HOME_CURRENCY)
       .map((l) => ({ id: l.id, day: l.occurred_on, signed_coins: Math.round(l.amount * coins) }));
-  return releaseContestedLines({ broker, side: "out", looking, messageIds, plain });
+  return releaseContestedLines({ broker, side: "out", looking, messageIds, stated: new Map(stated.map((s) => [s.message_id, { mail_day: s.occurred_on, ...depositLineDays(s.occurred_on, s.window_end), account_ids: s.checking_account_ids }])), plain });
 }
 
 /**

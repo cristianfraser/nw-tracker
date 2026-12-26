@@ -3,7 +3,9 @@
  * later may be nearer to a line than the one that has it, or as near; and a transfer written with no line on
  * file may fit one by now. Each is taken back here (`releaseTransferLine`), and the caller plans the send
  * again on the rows that leaves. Only matches the joint verdict contradicts are undone, so a send with
- * nothing new undoes none.
+ * nothing new undoes none. A match is judged by what the send says of its mail now, not by what was known when
+ * it was made: an announcement read later dates the deposit earlier, and a goal's deposit may have left any
+ * checking account, so a line of another one contests it too.
  *
  * Kept as they are: a transfer a person filed something on, and one whose mail is not in the send, since
  * nothing would book it again. Two brokers' mails are never judged together: each broker sends its own.
@@ -39,6 +41,9 @@ export type LineSeeker = {
   kind: string | number;
 };
 
+/** What a send says of a mail that has its transfer already. */
+export type StatedSearch = Pick<LineSeeker, "mail_day" | "first_day" | "last_day" | "account_ids">;
+
 type Line = { id: number; day: string; signed_coins: number; account_id: number; printed: BrokerSlug | null };
 
 export function releaseContestedLines(p: {
@@ -49,6 +54,8 @@ export function releaseContestedLines(p: {
   looking: readonly LineSeeker[];
   /** Every mail of the send. */
   messageIds: ReadonlySet<string>;
+  /** By Message-ID, where a later mail or another account can change it. */
+  stated?: ReadonlyMap<string, StatedSearch>;
   /** The plain lines of an account that may be a mail's. */
   plain: (accountId: number) => { id: number; day: string; signed_coins: number }[];
 }): number {
@@ -57,31 +64,50 @@ export function releaseContestedLines(p: {
   const ofSend = <T extends Transfer>(rows: T[]): T[] =>
     rows.filter((r) => r.broker === broker && r.signed_coins < 0 === (p.side === "out") && p.messageIds.has(r.message_id) && !heldByAPerson(r.id, db));
   const accounts = listMovementBalanceCashAccountIds();
-  const seekers: (LineSeeker & { transfer?: number })[] = [...p.looking];
-  const asSeeker = (t: Transfer, account_id: number) => ({ ...t, account_ids: [account_id], kind: t.other_account_id, transfer: t.id });
-  for (const id of accounts) seekers.push(...ofSend(openMailTransfers(id).filter((t) => !t.goal_alone)).map((t) => asSeeker(t, id)));
-  if (seekers.length === 0) return 0;
+  const matches = accounts.flatMap((account_id) => ofSend(recordedTransferLines(account_id)).map((t) => ({ t, account_id })));
+  const outdated = matches.filter(({ t }) => {
+    const now = p.stated?.get(t.message_id);
+    return now != null && (now.mail_day !== t.mail_day || now.last_day !== t.last_day);
+  });
+  for (const { t } of outdated) {
+    releaseTransferLine(t.id, true);
+    console.log(`${broker} transfer ${t.id}: taken back, the mails now date its deposit ${p.stated?.get(t.message_id)?.mail_day}, not ${t.mail_day}`);
+  }
+  if (outdated.length > 0) return outdated.length;
 
+  const plainOf = new Map<number, Omit<Line, "account_id">[]>();
+  const plain = (accountId: number) => {
+    let lines = plainOf.get(accountId);
+    if (lines == null) plainOf.set(accountId, (lines = p.plain(accountId).map((l) => ({ ...l, printed: brokerPrintedOn(l.id) }))));
+    return lines;
+  };
+  const seekers: (LineSeeker & { transfer?: number })[] = [...p.looking];
+  const asSeeker = (t: Transfer, account_id: number) => ({ ...t, account_ids: p.stated?.get(t.message_id)?.account_ids ?? [account_id], kind: t.other_account_id, transfer: t.id });
+  for (const id of accounts) seekers.push(...ofSend(openMailTransfers(id).filter((t) => !t.goal_alone)).map((t) => asSeeker(t, id)));
   const fits = (l: Line, s: LineSeeker): boolean =>
     s.account_ids.includes(l.account_id) && l.signed_coins === s.signed_coins && l.day >= s.first_day && l.day <= s.last_day && lineMayBeOf(l.printed, broker);
   // The matches one of them reaches, and the ones those reach: any other is as it was.
   const lines: Line[] = [];
-  let left = accounts.flatMap((account_id) => ofSend(recordedTransferLines(account_id)).map((t) => ({ t, account_id })));
+  let left = matches;
   for (let reached = true; reached; ) {
     reached = false;
     for (const m of left) {
       const own: Line = { id: m.t.id, day: m.t.line.stored_day, signed_coins: m.t.signed_coins, account_id: m.account_id, printed: m.t.line.printed };
-      if (!seekers.some((s) => fits(own, s))) continue;
+      const asked = asSeeker(m.t, m.account_id);
+      // The document that lists a line judges it for its own account's matches only.
+      const elsewhere = () => asked.account_ids.some((id) => id !== m.account_id && plain(id).some((l) => fits({ ...l, account_id: id }, asked)));
+      if (!seekers.some((s) => fits(own, s)) && !elsewhere()) continue;
       reached = true;
       lines.push(own);
-      seekers.push(asSeeker(m.t, m.account_id));
+      seekers.push(asked);
       left = left.filter((x) => x !== m);
     }
   }
+  if (seekers.length === 0) return 0;
   const matched = new Set(lines.map((l) => l.id));
   for (const account_id of new Set(seekers.flatMap((s) => s.account_ids))) {
-    for (const l of p.plain(account_id)) {
-      if (seekers.some((s) => l.signed_coins === s.signed_coins && l.day >= s.first_day && l.day <= s.last_day)) lines.push({ ...l, account_id, printed: brokerPrintedOn(l.id) });
+    for (const l of plain(account_id)) {
+      if (seekers.some((s) => l.signed_coins === s.signed_coins && l.day >= s.first_day && l.day <= s.last_day)) lines.push({ ...l, account_id });
     }
   }
   const verdicts = brokerLineVerdicts(
