@@ -1,7 +1,7 @@
 """What `uv.lock` states that the environment running this script does not hold, one line each.
 
-`npm start` runs it with `.venv/bin/python` (ingest/src/start/startMain.ts): an environment built
-before a package was added still starts, and only the step that needs the package fails, at night. The
+`npm start` and `npm run setup` run it with `.venv/bin/python` (ingest/src/start/machineFacts.ts): an
+environment built before a package was added still starts, and only the step that needs the package fails, at night. The
 installed packages are compared, not file times: a checkout rewrites the lock's, and `uv sync` leaves
 the environment's alone when nothing changes.
 
