@@ -250,14 +250,19 @@ export function bankLoginTitle(bank: BankLoginBank): string {
 
 /**
  * Whether raising the bank's login condition at `now` pushes to the phone. A site that waits for a
- * person asks again at every ended session, so that latch pushes once a Chile day: only while no
- * notification of the key was written that day.
+ * person asks again at every ended session, so that latch pushes once a Chile day: only while none of
+ * the day's notifications of the key was written by a run that reported the same latch. One about
+ * another latch (a rejected clave) silences nothing.
  */
 export function bankLoginPushes(bank: BankLoginBank, latch: LiderLatch | null, now: Date = new Date()): boolean {
   if (latch !== "hand_check") return true;
   const newest = db
-    .prepare(`SELECT created_at FROM app_messages WHERE kind = 'notification' AND condition_key = ? ORDER BY created_at DESC, id DESC LIMIT 1`)
-    .get(bankLoginConditionKey(bank)) as { created_at: string } | undefined;
+    .prepare(
+      `SELECT m.created_at FROM app_messages m JOIN ingest_runs r ON r.job_id = m.job_id
+       WHERE m.kind = 'notification' AND m.condition_key = ? AND json_extract(r.lider_state_json, '$.latched') = ?
+       ORDER BY m.created_at DESC, m.id DESC LIMIT 1`
+    )
+    .get(bankLoginConditionKey(bank), latch) as { created_at: string } | undefined;
   return newest === undefined || chileDayOfSqliteUtc(newest.created_at) !== chileDayOf(now);
 }
 

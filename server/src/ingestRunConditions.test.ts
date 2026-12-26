@@ -5,6 +5,7 @@ import { HOURLY_RUN_CONDITION_KEY, NIGHTLY_RUN_CONDITION_KEY } from "./dailyRunL
 import { db } from "./db.js";
 import { bankLoginConditionKey, bankLoginPushes, ingestUnitConditionKey } from "./ingestRunConditions.js";
 import { completeIngestRun } from "./ingestRuns.js";
+import { enqueueJob } from "./jobQueue.js";
 import { clearJobs, setPersonJobHistoryAside } from "./test/jobQueueTestUtils.js";
 
 // This file empties the queue and the run table around every test.
@@ -334,19 +335,48 @@ describe("bank login latches", () => {
     expect(isOpen(key)).toBe(false);
   });
 
-  it("the wait for a person pushes once a Chile day however often the session ends; other latches push each time", () => {
+  describe("the wait for a person pushes once a Chile day", () => {
     const key = bankLoginConditionKey("lider");
-    completeIngestRun(requested("hourly"), completion([], { lider_state: lider("hand_check") }));
-    completeIngestRun(requested("hourly"), completion([], { lider_state: lider(null) }));
-    // Chile is UTC−4 on these days: written at 22:30 of May 9, whose midnight is 04:00Z.
-    db.prepare(`UPDATE app_messages SET created_at = '2030-05-10 02:30:00' WHERE condition_key = ? AND id > ?`).run(key, messageIdFloor);
-    expect(bankLoginPushes("lider", "hand_check", new Date("2030-05-10T03:59:00Z"))).toBe(false);
-    expect(bankLoginPushes("lider", "hand_check", new Date("2030-05-10T04:00:00Z"))).toBe(true);
-    expect(bankLoginPushes("lider", "login_rejected", new Date("2030-05-10T03:59:00Z"))).toBe(true);
-    expect(bankLoginPushes("santander", null, new Date("2030-05-10T03:59:00Z"))).toBe(true);
-    // The condition itself is raised again, unread.
-    completeIngestRun(requested("hourly"), completion([], { lider_state: lider("hand_check") }));
-    expect(isOpen(key)).toBe(true);
+    /** A run of the queue that reports `latched`, its notification (if it wrote one) dated `writtenAt`. */
+    const report = (latched: Parameters<typeof lider>[0], writtenAt?: string) => {
+      const run = requested("hourly");
+      const { job } = enqueueJob({ kind: "ingest.hourly", reason: "test", enqueued_by: "vitest", dedupe_key: `vitest-latch-${run}` }, new Date());
+      db.prepare(`UPDATE ingest_runs SET job_id = ? WHERE id = ?`).run(job.id, run);
+      completeIngestRun(run, completion([], { lider_state: lider(latched) }));
+      if (writtenAt) db.prepare(`UPDATE app_messages SET created_at = ? WHERE job_id = ? AND condition_key = ?`).run(writtenAt, job.id, key);
+    };
+    // Chile is UTC−4 on these days: May 9 there ends at 04:00Z of May 10.
+    const sameDay = new Date("2030-05-10T03:59:00Z");
+    const nextDay = new Date("2030-05-10T04:00:00Z");
+
+    it("however often the session ends, and the condition is raised unread each time", () => {
+      report("hand_check", "2030-05-10 02:30:00");
+      report(null);
+      expect(bankLoginPushes("lider", "hand_check", sameDay)).toBe(false);
+      expect(bankLoginPushes("lider", "hand_check", nextDay)).toBe(true);
+      expect(bankLoginPushes("lider", "login_rejected", sameDay)).toBe(true);
+      report("hand_check");
+      expect(isOpen(key)).toBe(true);
+      expect(db.prepare(`SELECT read_at FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).get(key)).toEqual({ read_at: null });
+    });
+
+    it("an earlier rejected clave that day does not silence it, before or after its own push", () => {
+      report("login_rejected", "2030-05-10 01:00:00");
+      report(null);
+      expect(bankLoginPushes("lider", "hand_check", sameDay)).toBe(true);
+      report("hand_check", "2030-05-10 02:00:00");
+      report(null);
+      report("login_rejected", "2030-05-10 03:00:00");
+      report(null);
+      expect(bankLoginPushes("lider", "hand_check", sameDay)).toBe(false);
+    });
+
+    it("a latch that stood since the day before is no push of the day", () => {
+      report("hand_check", "2030-05-09 02:00:00");
+      report("hand_check");
+      report(null);
+      expect(bankLoginPushes("lider", "hand_check", sameDay)).toBe(true);
+    });
   });
 
   it("a Turnstile latch raises only when a second one follows the first with no clean read between", () => {
