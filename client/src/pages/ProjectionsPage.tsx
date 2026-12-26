@@ -100,8 +100,8 @@ export function ProjectionsPage() {
     });
   };
 
-  const missing = error instanceof ApiStatusError ? error.noData : null;
-  if (missing) return <NoDataYet title={t("projections.title")} reason={missing} />;
+  const missing = error instanceof ApiStatusError ? error.missing : null;
+  if (missing) return <NoDataYet title={t("projections.title")} missing={missing} />;
   if (error) {
     return (
       <main>

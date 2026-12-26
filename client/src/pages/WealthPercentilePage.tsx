@@ -150,8 +150,8 @@ export function WealthPercentilePage() {
     [logChartPoints, chartSeriesKeys]
   );
 
-  const missing = error instanceof ApiStatusError ? error.noData : null;
-  if (missing) return <NoDataYet title={t("wealthPercentile.title")} reason={missing} />;
+  const missing = error instanceof ApiStatusError ? error.missing : null;
+  if (missing) return <NoDataYet title={t("wealthPercentile.title")} missing={missing} />;
   if (error) {
     return (
       <main>

@@ -94,17 +94,28 @@ function codedErrorMessage(body: Record<string, unknown>): string | null {
   if (body.code === "cost_basis_unknown" && typeof body.account === "string" && typeof body.date === "string" && typeof body.units === "number") {
     return i18n.t("common.costBasisUnknown", { account: body.account, date: body.date, units: formatInstrumentUnits(body.units, "shares") });
   }
+  const missing = missingDataOf(body);
+  return missing && i18n.t(missing.key, missing.params);
+}
+
+/** What the install does not have yet, as the copy that says so: a page shows it as its empty state (`NoDataYet`). */
+export type MissingData = {
+  key: `common.noDataYet.${"ledger" | "dollar_rate"}` | `common.seriesNotSynced.${(typeof UNSYNCED_SERIES)[number]}` | "common.unitWithoutRates";
+  params?: { unit: string };
+};
+
+function missingDataOf(body: Record<string, unknown>): MissingData | null {
   // A rate series the install has not synced yet (server: `seriesNotSynced.ts`).
   if (body.code === "series_not_synced" && typeof body.series === "string" && isUnsyncedSeries(body.series)) {
-    return i18n.t(`common.seriesNotSynced.${body.series}`);
+    return { key: `common.seriesNotSynced.${body.series}` };
   }
   // A page with nothing to work from yet (server: `noDataYet.ts`).
   if (body.code === "no_data_yet" && (body.reason === "ledger" || body.reason === "dollar_rate")) {
-    return i18n.t(`common.noDataYet.${body.reason}`);
+    return { key: `common.noDataYet.${body.reason}` };
   }
   // A display currency the install holds no rates of (server: `displayUnits.ts`).
   if (body.code === "unit_without_rates" && typeof body.unit === "string") {
-    return i18n.t("common.unitWithoutRates", { unit: body.unit.toUpperCase() });
+    return { key: "common.unitWithoutRates", params: { unit: body.unit.toUpperCase() } };
   }
   return null;
 }
@@ -157,24 +168,25 @@ function clientOutdatedServedVersion(status: number, body: string): number | nul
 /** A request the server refused: its message, and the HTTP status for a caller that acts on one. */
 export class ApiStatusError extends Error {
   readonly status: number;
-  /** Why the page asked for has nothing to show yet; null for any other failure. */
-  readonly noData: NoDataReason | null;
-  constructor(message: string, status: number, noData: NoDataReason | null = null) {
+  /** What the install does not have yet, when that is the failure; null for any other. */
+  readonly missing: MissingData | null;
+  constructor(message: string, status: number, missing: MissingData | null = null) {
     super(message);
     this.status = status;
-    this.noData = noData;
+    this.missing = missing;
   }
 }
 
-/** Server: `noDataYet.ts`. */
-export type NoDataReason = "ledger" | "dollar_rate";
-
-/** The `reason` of a `no_data_yet` answer, else null. */
-export function noDataReasonOf(status: number, body: string): NoDataReason | null {
-  if (status !== 409 || !body.startsWith("{")) return null;
-  // json-ok: our own server's error body; both fields are compared, never trusted
-  const parsed = JSON.parse(body) as { code?: unknown; reason?: unknown };
-  return parsed.code === "no_data_yet" && (parsed.reason === "ledger" || parsed.reason === "dollar_rate") ? parsed.reason : null;
+/** What a refusal says the install does not have yet: a 409 with one of those codes, else null. */
+export function missingDataOfAnswer(status: number, body: string): MissingData | null {
+  if (status !== 409) return null;
+  try {
+    // json-ok: every field read is checked in `missingDataOf`; not JSON is the answer (none of those codes)
+    const parsed: unknown = JSON.parse(body);
+    return parsed != null && typeof parsed === "object" ? missingDataOf(parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -227,7 +239,7 @@ async function request(path: string, { computeOnly, ...init }: ApiRequestInit): 
     const readOnly = demoReadOnlyMessage(res.status, trimmed);
     if (readOnly) throw new Error(readOnly);
     if (isProbablyHtml(text)) throw new Error(apiTroubleMessage("common.apiBadResponse", `HTTP ${res.status}`));
-    throw new ApiStatusError(trimmed ? apiErrorMessage(trimmed) : res.statusText, res.status, noDataReasonOf(res.status, trimmed));
+    throw new ApiStatusError(trimmed ? apiErrorMessage(trimmed) : res.statusText, res.status, missingDataOfAnswer(res.status, trimmed));
   }
   if (writing !== null) uiSoundWritten(writing, init.method?.toUpperCase() === "DELETE" ? "delete" : "success");
   return { res, text };
