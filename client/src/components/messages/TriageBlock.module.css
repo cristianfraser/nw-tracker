@@ -98,3 +98,8 @@
   font-size: var(--font-size-card-meta);
   color: var(--status-active, var(--accent));
 }
+
+/** A field for one short code: as wide as its text needs, not the row. */
+.shortField {
+  max-width: 14rem;
+}

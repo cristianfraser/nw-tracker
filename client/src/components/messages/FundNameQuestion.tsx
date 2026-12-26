@@ -95,9 +95,11 @@ export function FundNameAnswerForm({
           ))}
         </div>
       ) : null}
-      <Field label={t("fundNames.ticker")}>
-        <Input value={symbol} maxLength={15} autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => setSymbol(e.target.value)} />
-      </Field>
+      <div className={styles.shortField}>
+        <Field label={t("fundNames.ticker")}>
+          <Input value={symbol} maxLength={15} autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => setSymbol(e.target.value)} />
+        </Field>
+      </div>
       <div className={styles.buttons}>
         <Button type="submit" size="sm" disabled={typed === "" || answer.isPending}>
           {answer.isPending ? t("fundNames.confirmPending") : t("fundNames.confirm")}

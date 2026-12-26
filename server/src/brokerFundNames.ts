@@ -261,7 +261,7 @@ export function settleFundNameQuestions(broker: Broker, unanswered: readonly str
       key,
       `Which ticker is ${TITLES[broker]}'s «${q.name}»?`,
       `${TITLES[broker]}'s mails name «${q.name}» in ${q.trades.length} trade(s) and print no ticker, and ${REASON_TEXT[q.reason]}. ` +
-        `Nothing is booked by a guess: answer here once, and the mails that wait book on the next import.` +
+        `Nothing is booked by a guess: answer once under «Needs attention» (Control panel → Activity), and the mails that wait book on the next import.` +
         (q.candidates.length > 0 ? ` Found: ${q.candidates.map((c) => (c.name == null ? c.symbol : `${c.symbol} («${c.name}»)`)).join(", ")}.` : "")
     );
   }
@@ -281,7 +281,7 @@ export function settleFundNameContradictions(broker: Broker): void {
       key,
       `${TITLES[broker]} prints another ticker for «${row.name}»`,
       `«${row.name}» is ${row.symbol} on file (${row.origin === "person" ? "you said so" : "settled from a public lookup"}), and ${TITLES[broker]} prints it beside ${printed.join(", ")}. ` +
-        `Nothing on file was changed, and new trades of that name wait. Answer here which one it is.`
+        `Nothing on file was changed, and new trades of that name wait. Answer which one it is under «Needs attention» (Control panel → Activity).`
     );
   }
 }
