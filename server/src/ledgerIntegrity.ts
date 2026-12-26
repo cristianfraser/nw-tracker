@@ -34,8 +34,9 @@
  *   interest the SII states for a year is what the ledger and the banks' certificates give.
  * - **A savings account's rows say what they are** (`savings-row-kinds:<account>`, `savingsRows.ts`).
  * - **A bank line that names a broker is on the broker's ledger** (`broker-lines:<broker>`, `brokerNamedLines.ts`):
- *   only the lines inside the broker's history on file; the page lists the others with their reason.
+ *   only the recent lines inside the broker's history on file; the page lists the others with their reason.
  */
+import { addDaysIso } from "nw-tracker-contracts";
 import { hasOpenAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { reportCheckCompleted, reportCheckFailed } from "./checkFailures.js";
 import { accountProfileOptional } from "./accountProfile.js";
@@ -49,6 +50,7 @@ import { missingContributionCredits } from "./contributionCredits.js";
 import { UNEXPLAINED_FLOWS_START_MONTH, UNEXPLAINED_FLOWS_TOLERANCE_CLP, unexplainedFlowsOff } from "./flowsUnexplained.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
+import { LATE_DOCUMENT_RECENT_DAYS } from "./documentLateDays.js";
 import { isGoalKnownByNameOnly } from "./fintualGoalUnits.js";
 import { requireAt } from "./requireAt.js";
 import { liveEvidenceSql } from "./flows/flowEvidence.js";
@@ -378,10 +380,15 @@ export function checkBankInterest(todayYmd = chileCalendarTodayYmd()): Integrity
 
 const BROKER_LINES_KEY_PREFIX = "broker-lines:";
 
-/** Bank lines that name a broker inside its history on file and have no movement of it: one finding per broker, with counts. */
-export function checkBrokerLines(lines: readonly BrokerNamedLine[] = listBrokerNamedLines()): IntegritySection {
+/**
+ * Bank lines that name a broker inside its history on file and have no movement of it: one finding per broker, with
+ * counts. Only the last {@link LATE_DOCUMENT_RECENT_DAYS} days, like a late document: an old hole may have no document
+ * left to bring, and a finding closed by hand would open again every night.
+ */
+export function checkBrokerLines(lines: readonly BrokerNamedLine[] = listBrokerNamedLines(), todayYmd = chileCalendarTodayYmd()): IntegritySection {
+  const since = addDaysIso(todayYmd, -LATE_DOCUMENT_RECENT_DAYS);
   const byBroker = new Map<string, BrokerNamedLine[]>();
-  for (const l of lines) if (l.reason === "no_matching_row") byBroker.set(l.broker, [...(byBroker.get(l.broker) ?? []), l]);
+  for (const l of lines) if (l.reason === "no_matching_row" && l.occurred_on >= since) byBroker.set(l.broker, [...(byBroker.get(l.broker) ?? []), l]);
   return {
     section: "broker_lines",
     checked: lines.length,
@@ -392,10 +399,10 @@ export function checkBrokerLines(lines: readonly BrokerNamedLine[] = listBrokerN
         key: `${BROKER_LINES_KEY_PREFIX}${broker}`,
         title: "Bank movements of a broker that its ledger does not have",
         body:
-          `${own.length} bank movement${own.length === 1 ? "" : "s"} name ${broker} (${credits} in, ${own.length - credits} out, ` +
-          `${requireAt(days, 0, "broker line day")} to ${requireAt(days, days.length - 1, "broker line day")}) and no movement of ${broker} is their other side, though it has movements before and after them. ` +
+          `${own.length} bank movement${own.length === 1 ? " names" : "s name"} ${broker} (${credits} in, ${own.length - credits} out, ` +
+          `${requireAt(days, 0, "broker line day")} to ${requireAt(days, days.length - 1, "broker line day")}) in the last ${LATE_DOCUMENT_RECENT_DAYS} days with no movement of ${broker} as the other side, though it has movements before and after. ` +
           `A withdrawal with no document leaves units the fund no longer has; a deposit with none leaves them out. ` +
-          `/flows/deposits/reconciliation lists them: bring the broker's document, or enter the movement by hand on its account.`,
+          `/flows/deposits/reconciliation lists them, and any older ones: bring the broker's document, or enter the movement by hand on its account.`,
       };
     }),
   };

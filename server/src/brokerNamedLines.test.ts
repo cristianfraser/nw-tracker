@@ -53,9 +53,10 @@ describe("bank lines that name a broker", () => {
     const old = bankLine(w, "1811-06-05", AMOUNT);
     const inside = bankLine(w, "1812-06-05", AMOUNT);
     const late = bankLine(w, "1812-12-20", AMOUNT);
-    // A debit's deposit may still arrive after the last day on file.
-    const open = bankLine(w, "1812-12-08", -AMOUNT);
-    expect(found(w)).toEqual([[late, "after_last_document"], [open, "after_last_document"], [inside, "no_matching_row"], [old, "before_first_document"]]);
+    // Five days before the last day on file: the deposit, or the withdrawal's mail, may still arrive.
+    const debit = bankLine(w, "1812-12-08", -AMOUNT);
+    const credit = bankLine(w, "1812-12-06", AMOUNT);
+    expect(found(w)).toEqual([[late, "after_last_document"], [debit, "after_last_document"], [credit, "after_last_document"], [inside, "no_matching_row"], [old, "before_first_document"]]);
   }));
 
   it("do not take a balance held before the first document for a document", world((w) => {
@@ -130,11 +131,13 @@ describe("bank lines that name a broker", () => {
     ]);
   }));
 
-  it("raise one condition per broker for the lines inside its history, which ends with the movement", world((w) => {
+  it("raise one condition per broker for the recent lines inside its history, which ends with the movement", world((w) => {
     bankLine(w, "1811-06-05", AMOUNT);
+    // An old hole inside the history: on the page only.
+    bankLine(w, "1812-03-05", AMOUNT);
     bankLine(w, "1812-06-05", AMOUNT);
     bankLine(w, "1812-07-05", -AMOUNT);
-    const own = () => checkBrokerLines(listBrokerNamedLines().filter((l) => l.account_id === w.bank));
+    const own = () => checkBrokerLines(listBrokerNamedLines().filter((l) => l.account_id === w.bank), "1812-07-20");
     const sections = [{ section: "broker_lines" as const, prefixes: ["broker-lines:"], run: own }];
     expect(own().findings.map((f) => f.key)).toEqual(["broker-lines:fintual"]);
     expect(own().findings[0]?.body).toContain("2 bank movements name fintual (1 in, 1 out, 1812-06-05 to 1812-07-05)");

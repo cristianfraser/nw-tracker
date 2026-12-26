@@ -3,7 +3,7 @@
  * side. Read only: for the deposits reconciliation page and the nightly `broker-lines:<broker>` condition. A credit
  * nobody booked at the broker is money the fund still shows as units.
  *
- * What a line prints is `brokerPrintedOn` (`brokerBankLines.ts`), and only peso checking accounts are read. A line has
+ * What a line prints is `brokersPrintedOnFile` (`brokerBankLines.ts`), and only peso checking accounts are read. A line has
  * its other side, and is left out, when
  *  - a deposit link says what it funded, or the income filter paired it with a withdrawal on the ledger;
  *  - a movement of the broker for the same pesos, the other way, is inside the pairing window and no other line has
@@ -13,10 +13,11 @@
  * The broker's history on file runs from the first to the last movement of its accounts, balances held before the
  * first document and rows known only from the bank aside (`cashOpeningBalances.ts` reads a first day the same way).
  * It may have holes: «no matching row» says there are movements before and after the line and none is its money. A
- * line whose window is still open at the end of that history is not judged yet.
+ * line is judged only once that history goes past the pairing window after it: until then a deposit may still arrive, and
+ * a withdrawal's mail may still be on its way behind another movement of the same days.
  */
 import { addDaysIso, daysBetweenIso } from "nw-tracker-contracts";
-import { brokerByAccount, brokerPrintedOn, lineMayBeOf } from "./brokerBankLines.js";
+import { brokerByAccount, brokersPrintedOnFile, lineMayBeOf } from "./brokerBankLines.js";
 import { brokerAccountIds } from "./brokerMoneyOnFile.js";
 import type { BrokerSlug } from "./brokerSlug.js";
 import { listCheckingMovements } from "./checkingCartolaLoaders.js";
@@ -50,23 +51,18 @@ export type BrokerNamedLine = {
 
 /** The first and last day of each broker's history on file; a broker with none has no entry. */
 function brokerHistories(brokers: ReadonlySet<BrokerSlug>): Map<BrokerSlug, { first: string; last: string }> {
-  const span = db.prepare(
-    `SELECT MIN(m.occurred_on) AS first, MAX(m.occurred_on) AS last FROM movements m
-     WHERE ? IN (m.account_id, m.from_account_id, m.to_account_id)
-       AND COALESCE(m.flow_kind, '') NOT IN ('${FLOW_KIND_OPENING_BALANCE}', '${FLOW_KIND_OPENING_UNITS}')
-       AND NOT COALESCE(${movementSourceKindInSql("m", CHECKING_LISTED_SOURCE_KINDS)}, 0)`
-  );
   const out = new Map<BrokerSlug, { first: string; last: string }>();
   for (const broker of brokers) {
-    for (const accountId of brokerAccountIds(broker)) {
-      const own = span.get(accountId) as { first: string | null; last: string | null };
-      if (own.first == null || own.last == null) continue;
-      const so = out.get(broker);
-      out.set(broker, {
-        first: so == null || own.first < so.first ? own.first : so.first,
-        last: so == null || own.last > so.last ? own.last : so.last,
-      });
-    }
+    const accounts = brokerAccountIds(broker).join(",");
+    const span = db
+      .prepare(
+        `SELECT MIN(m.occurred_on) AS first, MAX(m.occurred_on) AS last FROM movements m
+         WHERE (m.account_id IN (${accounts}) OR m.from_account_id IN (${accounts}) OR m.to_account_id IN (${accounts}))
+           AND COALESCE(m.flow_kind, '') NOT IN ('${FLOW_KIND_OPENING_BALANCE}', '${FLOW_KIND_OPENING_UNITS}')
+           AND NOT COALESCE(${movementSourceKindInSql("m", CHECKING_LISTED_SOURCE_KINDS)}, 0)`
+      )
+      .get() as { first: string | null; last: string | null };
+    if (span.first != null && span.last != null) out.set(broker, { first: span.first, last: span.last });
   }
   return out;
 }
@@ -107,26 +103,42 @@ type BrokerRow = { id: number; day: string; account_id: number | null; from_acco
 /** Whether a movement of the broker nobody has taken may be the other side of a line. */
 function freeRowReader(checking: ReadonlySet<number>, linkedDeposits: ReadonlySet<number>, claimedOutflows: ReadonlySet<string>): (line: BrokerNamedLine) => boolean {
   const checkingList = [...checking].join(",");
-  const accountsOf = new Map<BrokerSlug, string>();
   const bankHolds = transferBankEvidence();
   const refused = db.prepare(`SELECT 1 FROM movement_mirror_pair_rejections WHERE out_movement_id = ? AND in_movement_id = ?`);
   const pesos = minorAmountSql("m.amount_minor", "m.currency");
   const counter = minorAmountSql("m.counter_amount_minor", "m.counter_currency");
+  /** The broker's rows that may be the other side of a line of one direction, by their pesos: read once, not per line. */
+  const read = new Map<string, Map<number, BrokerRow[]>>();
+  const rowsByPesos = (broker: BrokerSlug, arrives: boolean): Map<number, BrokerRow[]> => {
+    const key = `${broker}|${arrives}`;
+    let byPesos = read.get(key);
+    if (byPesos == null) {
+      read.set(key, (byPesos = new Map()));
+      const accounts = brokerAccountIds(broker).filter((id) => !checking.has(id)).join(",");
+      const [far, near] = arrives ? ["m.to_account_id", "m.from_account_id"] : ["m.from_account_id", "m.to_account_id"];
+      const rows = db
+        .prepare(
+          `SELECT m.id, m.occurred_on AS day, m.account_id, m.from_account_id, m.to_account_id,
+                  CASE WHEN m.account_id IS NULL AND m.counter_currency = '${HOME_CURRENCY}' THEN ${counter} ELSE ${pesos} END AS pesos
+           FROM movements m
+           WHERE '${HOME_CURRENCY}' IN (m.currency, m.counter_currency)
+             AND ((m.account_id IN (${accounts}) AND (m.flow_kind IS NULL OR m.flow_kind IN ('deposit', 'withdrawal')))
+                  OR (${far} IN (${accounts}) AND ${near} IN (${checkingList})))`
+        )
+        .all() as BrokerRow[];
+      for (const r of rows) {
+        const same = byPesos.get(r.pesos);
+        if (same == null) byPesos.set(r.pesos, [r]);
+        else same.push(r);
+      }
+    }
+    return byPesos;
+  };
   return (line) => {
-    let accounts = accountsOf.get(line.broker);
-    if (accounts == null) accountsOf.set(line.broker, (accounts = brokerAccountIds(line.broker).filter((id) => !checking.has(id)).join(",")));
     const arrives = line.amount_clp < 0;
-    const [far, near] = arrives ? ["m.to_account_id", "m.from_account_id"] : ["m.from_account_id", "m.to_account_id"];
-    const rows = db
-      .prepare(
-        `SELECT m.id, m.occurred_on AS day, m.account_id, m.from_account_id, m.to_account_id,
-                CASE WHEN m.account_id IS NULL AND m.counter_currency = '${HOME_CURRENCY}' THEN ${counter} ELSE ${pesos} END AS pesos
-         FROM movements m
-         WHERE m.occurred_on BETWEEN ? AND ? AND '${HOME_CURRENCY}' IN (m.currency, m.counter_currency)
-           AND ((m.account_id IN (${accounts}) AND (m.flow_kind IS NULL OR m.flow_kind IN ('deposit', 'withdrawal')))
-                OR (${far} IN (${accounts}) AND ${near} IN (${checkingList})))`
-      )
-      .all(addDaysIso(line.occurred_on, -MIRROR_PAIR_MAX_DAY_GAP), addDaysIso(line.occurred_on, MIRROR_PAIR_MAX_DAY_GAP)) as BrokerRow[];
+    const byPesos = rowsByPesos(line.broker, arrives);
+    // A transfer's pesos are positive; a single row's are signed for the broker's account.
+    const rows = [...(byPesos.get(-line.amount_clp) ?? []), ...(arrives ? [] : (byPesos.get(line.amount_clp) ?? []))];
     return rows.some((r) => {
       if (r.account_id == null) {
         const at = arrives ? r.from_account_id : r.to_account_id;
@@ -155,10 +167,12 @@ export function listBrokerNamedLines(
   const installed = new Set(accountBroker.values());
   if (installed.size === 0) return [];
   const checking = new Set(listMovementBalanceCashAccountIds());
+  const printed = brokersPrintedOnFile();
+  if (printed.size === 0) return [];
   const named = [...checking].flatMap((account_id) =>
     (["in", "out"] as const).flatMap((direction) =>
       listCheckingMovements(account_id, direction).flatMap((m) => {
-        const broker = brokerPrintedOn(m.id);
+        const broker = printed.get(m.id);
         return broker != null && installed.has(broker) ? [{ movement_id: m.id, occurred_on: m.occurred_on, account_id, broker, description: m.description, amount_clp: m.amount_clp }] : [];
       })
     )
@@ -180,13 +194,12 @@ export function listBrokerNamedLines(
     if (claim != null && mayBe(Number(claim.split("|")[0]), l.broker)) continue;
     const waits_on = (offered.get(l.movement_id) ?? []).filter((o) => mayBe(o.account_id, l.broker)).map((o) => o.movement_id);
     const history = histories.get(l.broker);
-    const lastDay = l.amount_clp < 0 ? addDaysIso(l.occurred_on, MIRROR_PAIR_MAX_DAY_GAP) : l.occurred_on;
     const reason: BrokerNamedLineReason =
       waits_on.length > 0
         ? "waiting_for_person"
         : history == null || l.occurred_on < history.first
           ? "before_first_document"
-          : lastDay > history.last
+          : addDaysIso(l.occurred_on, MIRROR_PAIR_MAX_DAY_GAP) > history.last
             ? "after_last_document"
             : "no_matching_row";
     const line = { ...l, reason, waits_on };

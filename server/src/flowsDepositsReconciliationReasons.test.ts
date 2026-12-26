@@ -1,7 +1,6 @@
 /** Why the deposits reconciliation lists a row as it does. Synthetic accounts in 1811, each case in a rolled-back transaction. */
 import { describe, expect, it } from "vitest";
 import { clearAggregationCache } from "./cacheRegistry.js";
-import { loadNetWorthCapitalReturnLedgerOutflows } from "./checkingCartolaLoaders.js";
 import { finishCartolaImportRun, importCartolaList } from "./checkingCartolaImport.js";
 import type { ParsedCheckingMovement } from "./checkingCartolaParse.js";
 import { db } from "./db.js";
@@ -100,16 +99,14 @@ describe("a peso wallet filed under Checking accounts", () => {
     expect(deposits(w.fund)).not.toContain("resolved_internal_transfer");
   }));
 
-  it("stays in what the income filter reads, which the page's list does not touch", world((w) => {
+  it("leaves the income filter's verdict on a fund's withdrawal, and its link, as they are", world((w) => {
     const id = wallet();
+    listed(id, "1811-02-12", -(AMOUNT + 1), "Compra en COMERCIO INVENTADO");
+    single(w.fund, "1811-02-12", -AMOUNT, { units: -3.5 });
     cartolas(w.corriente, { "1811-02": [line("1811-02-13", AMOUNT, "0111111111 Transf.")] });
     const credit = lineOf(w.corriente);
-    const reasonOf = () => buildFlowsCheckingIncomePayload().filtered_lines.find((l) => l.movement_id === credit)?.filter_reason ?? null;
-    expect(reasonOf()).toBeNull();
-    const spent = listed(id, "1811-02-12", -AMOUNT, "Compra en COMERCIO INVENTADO");
-    expect(loadNetWorthCapitalReturnLedgerOutflows().filter((o) => o.account_id === id).map((o) => o.movement_id)).toEqual([spent]);
-    // What the filter does with a wallet's spending is the filter's to change: this holds the page to changing nothing in it.
-    expect(reasonOf()).toBe("net_worth_capital_return");
+    expect(buildFlowsCheckingIncomePayload().filtered_lines.find((l) => l.movement_id === credit)?.filter_reason).toBe("net_worth_capital_return");
+    expect(redemptions(w.fund)).toEqual(["linked"]);
     expect(redemptions(id)).toEqual([]);
   }));
 });

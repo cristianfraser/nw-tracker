@@ -2998,7 +2998,7 @@
     "brokerLinesTitle": "Bank movements that name a broker, with no broker movement",
     "brokerLinesExplain": "On a new install with gaps in its history, a credit from a fund with no withdrawal document means the fund still shows units it no longer has.",
     "brokerLineNoMatchingRow": "No broker movement matches, though there are earlier and later ones",
-    "brokerLineAfterLast": "No broker document that recent yet",
+    "brokerLineAfterLast": "The broker's documents on file end before or around that day",
     "brokerLineBeforeFirst": "No broker document that old",
     "openMirrors": "Pair them in Historical mirrors",
     "sectionNeedsAttention": "Unlinked (statements on file, no line fits)",

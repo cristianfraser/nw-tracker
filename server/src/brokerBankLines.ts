@@ -42,6 +42,19 @@ export function brokerPrintedOn(movementId: number): BrokerSlug | null {
   return brokerOfCounterpart(c ?? null);
 }
 
+/** {@link brokerPrintedOn} for every bank row on file that prints a broker: each counterpart is judged once, however many rows print it. */
+export function brokersPrintedOnFile(): Map<number, BrokerSlug> {
+  const judged = new Map<string, BrokerSlug | null>();
+  const out = new Map<number, BrokerSlug>();
+  for (const { movement_id, ...c } of db.prepare(`SELECT movement_id, rut, name FROM bank_row_counterparts`).all() as (BankCounterpart & { movement_id: number })[]) {
+    const key = c.rut ?? `name:${c.name}`;
+    let broker = judged.get(key);
+    if (broker === undefined) judged.set(key, (broker = brokerOfCounterpart(c)));
+    if (broker != null) out.set(movement_id, broker);
+  }
+  return out;
+}
+
 /** Whether a line printing `printed` may be money of `broker` (null: the other side is no broker's account). */
 export function lineMayBeOf(printed: BrokerSlug | null, broker: BrokerSlug | null): boolean {
   return printed == null || broker == null || printed === broker;

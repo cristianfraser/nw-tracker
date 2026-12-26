@@ -8550,8 +8550,8 @@
       "es": "Ningún movimiento de la corredora calza, aunque los hay antes y después"
     },
     "brokerLineAfterLast": {
-      "en": "No broker document that recent yet",
-      "es": "Todavía no hay un documento de la corredora tan reciente"
+      "en": "The broker's documents on file end before or around that day",
+      "es": "Los documentos de la corredora terminan antes de ese día o cerca de él"
     },
     "brokerLineBeforeFirst": {
       "en": "No broker document that old",

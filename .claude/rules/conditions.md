@@ -155,6 +155,8 @@ paths:
   raises `check-failed:ledger-integrity:<section>`, and the others still settle.
 - **A new section lists its key prefixes in `SECTIONS`**, or nothing resolves them. A case it cannot judge goes in
   `held`, neither raised nor resolved.
+- **`broker-lines:` counts only recent lines** (`LATE_DOCUMENT_RECENT_DAYS`): older ones may have no document left to
+  bring, and one closed by hand would open again every night. The deposits reconciliation page lists them all.
 - **Not checked on purpose:** option units (signed), a contribution credit's amount (netted with commissions), and the
   owed walk against the printed saldo (no stored figure is proven to equal it).
 

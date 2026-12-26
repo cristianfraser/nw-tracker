@@ -805,7 +805,7 @@ export type DepositBrokerLineReason =
   | "waiting_for_person"
   /** The broker has movements on file before and after it, and none is this money. */
   | "no_matching_row"
-  /** Newer than the broker's last movement on file, or too close to it to judge. */
+  /** Newer than the broker's last movement on file, or within the pairing window before it: not judged yet. */
   | "after_last_document"
   /** Older than the broker's first movement on file. */
   | "before_first_document";
