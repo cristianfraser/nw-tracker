@@ -40,6 +40,7 @@ import {
   outflowFlowClaimKey,
 } from "./flowsCheckingGastos.js";
 import {
+  listCheckingRoleAccountIds,
   listForeignCheckingAccountIds,
   listForeignCheckingMovements,
   loadNetWorthCapitalReturnLedgerOutflows,
@@ -378,7 +379,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
   const accounts = listDepositFlowAccounts(false);
   const accountMap = new Map(accounts.map((a) => [a.account_id, a]));
   const foreignCashIds = new Set(accounts.map((a) => a.account_id).filter((id) => isForeignCashAccount(id)));
-  const checkingBucketIds = new Set([...listMovementBalanceCashAccountIds(), ...listForeignCheckingAccountIds()]);
+  const checkingBucketIds = listCheckingRoleAccountIds();
   // Crypto coins are funded internally by the Buda buffer, not directly by checking — exclude them;
   // the buffer's abono deposits are the reconcilable targets (see loadPositiveInflowMovements).
   const cryptoCoinIds = loadCryptoCoinAccountIdsFundedByBuda();
@@ -494,10 +495,6 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
   const redemptions: DepositRedemptionRow[] = [];
   const redemptionMovementIds = new Map<DepositRedemptionRow, number>();
   for (const outflow of loadNetWorthCapitalReturnLedgerOutflows()) {
-    // The loader knows checking by its cartola kinds, so it still carries a peso wallet filed under Checking
-    // accounts, whose outflows are spending. Left out here by role, like the deposits side; not in the
-    // loader, which the income filter reads too.
-    if (checkingBucketIds.has(outflow.account_id)) continue;
     // DAP outflows never appear here: kind `dap` is excluded from the matcher candidate pools at
     // the source (MATCHER_EXCLUDED_ACCOUNT_KIND_SLUGS in flowsCheckingGastos).
     if (cryptoCoinIds.has(outflow.account_id)) continue;

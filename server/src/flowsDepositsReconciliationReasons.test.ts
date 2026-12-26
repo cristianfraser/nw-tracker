@@ -100,16 +100,15 @@ describe("a peso wallet filed under Checking accounts", () => {
     expect(deposits(w.fund)).not.toContain("resolved_internal_transfer");
   }));
 
-  it("stays in what the income filter reads, which the page's list does not touch", world((w) => {
+  it("leaves a bank credit of the same pesos as its spending in income", world((w) => {
     const id = wallet();
     cartolas(w.corriente, { "1811-02": [line("1811-02-13", AMOUNT, "0111111111 Transf.")] });
     const credit = lineOf(w.corriente);
     const reasonOf = () => buildFlowsCheckingIncomePayload().filtered_lines.find((l) => l.movement_id === credit)?.filter_reason ?? null;
     expect(reasonOf()).toBeNull();
-    const spent = listed(id, "1811-02-12", -AMOUNT, "Compra en COMERCIO INVENTADO");
-    expect(loadNetWorthCapitalReturnLedgerOutflows().filter((o) => o.account_id === id).map((o) => o.movement_id)).toEqual([spent]);
-    // What the filter does with a wallet's spending is the filter's to change: this holds the page to changing nothing in it.
-    expect(reasonOf()).toBe("net_worth_capital_return");
+    listed(id, "1811-02-12", -AMOUNT, "Compra en COMERCIO INVENTADO");
+    expect(loadNetWorthCapitalReturnLedgerOutflows().filter((o) => o.account_id === id)).toEqual([]);
+    expect(reasonOf()).toBeNull();
     expect(redemptions(id)).toEqual([]);
   }));
 });

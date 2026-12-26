@@ -27,7 +27,6 @@ import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from ".
 import {
   accountIdsUnderCheckingAccounts,
   cartolaCashAccountIdOptional,
-  isMovementBalanceCashCategory,
   listMovementBalanceCashAccountIds,
 } from "./movementBalanceCashAccounts.js";
 
@@ -183,6 +182,15 @@ export function listForeignCheckingAccountIds(): number[] {
   return accountIdsUnderCheckingAccounts().filter((id) => foreignCashCurrencyOf(id) != null);
 }
 
+/**
+ * Every account in the checking role, in any currency: the checking members (the cartola kinds and the peso
+ * wallets filed under Checking accounts) and the foreign checking accounts. Never tell them by kind: a wallet's
+ * (`clp`) is a broker's peso cash too, and a dollar one's (`usd`) a broker's dollars.
+ */
+export function listCheckingRoleAccountIds(): ReadonlySet<number> {
+  return new Set([...listMovementBalanceCashAccountIds(), ...listForeignCheckingAccountIds()]);
+}
+
 /** A foreign checking account's bank-listed movement: its own amount, its pesos and dollars at the day's rate. */
 export type ForeignCheckingMovementRow = CheckingMovementRow & {
   /** The account's currency (`accounts.cash_currency`). */
@@ -328,14 +336,12 @@ export function loadNetWorthCapitalReturnLedgerOutflows(): DepositMatchCandidate
 
 export function loadNetWorthCapitalOutflowCandidates(): DepositMatchCandidate[] {
   const budaFunded = loadCryptoCoinAccountIdsFundedByBuda();
-  // Checking is the funding source, never a capital return: the cartola kinds by kind, the dollar
-  // checking accounts (a `usd` kind under Checking accounts) by id — a US checking debit is spending
-  // or a transfer, not money leaving an investment.
-  const dollarChecking = new Set(listForeignCheckingAccountIds());
+  // Checking is the funding source, never a capital return: money leaving it is spending or a transfer,
+  // and a bank credit of the same pesos would otherwise be dropped from income as that «return».
+  const checking = listCheckingRoleAccountIds();
   const accounts = listDepositFlowAccounts().filter(
     (a) =>
-      !isMovementBalanceCashCategory(a.category_slug) &&
-      !dollarChecking.has(a.account_id) &&
+      !checking.has(a.account_id) &&
       !MATCHER_EXCLUDED_ACCOUNT_KIND_SLUGS.has(a.category_slug) &&
       !budaFunded.has(a.account_id)
   );
