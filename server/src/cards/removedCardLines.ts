@@ -87,10 +87,10 @@ export function describeRemovedCardLine(
 /** What each reason says to a person, in the notification. */
 const REASON_TEXT: Record<CardLineRemovedWithoutPair["reason"], string> = {
   replaced_statement_line_gone: "the statement imported again no longer prints it",
-  settled_by_statement: "the statement of its month closed without it",
+  settled_by_statement: "the statement of its month bills it as another line",
   not_annullable: "the statement does not carry it, and it cannot be kept as an annulled purchase",
   payment_not_on_statement: "a payment to the card that the statement does not carry",
-  covered_by_plan: "a purchase in cuotas already covers it",
+  covered_by_plan: "it belongs to a purchase in cuotas",
   another_shape: "the statement prints it in another form",
 };
 
