@@ -22,6 +22,12 @@ describe("a withdrawal taken in cash", () => {
       const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = ?`).pluck().get(slug);
       return Number(db.prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, ?, ?, ?)`).run(group, `vitest-cash-property ${slug}`, key, key).lastInsertRowid);
     };
+    const residuals = () => {
+      clearAggregationCache();
+      const by = new Map(unexplainedFlowsByMonth().map((m) => [m.month, Math.round(m.residual)]));
+      return ["2024-05", "2024-06"].map((m) => by.get(m) ?? 0);
+    };
+    const before = residuals();
     fc.assert(
       fc.property(pesos, fc.option(pesos), fc.constantFrom("2024-05-15", "2024-06-20"), (taken, deposited, day) => {
         // A deposit of its very pesos is paired without a person.
@@ -34,12 +40,6 @@ describe("a withdrawal taken in cash", () => {
             const income = buildFlowsCheckingIncomePayload().lines.filter((l) => l.account_id === bank);
             return { expense: lines.reduce((s, l) => s + l.amount.value, 0), income: income.reduce((s, l) => s + l.amount_clp, 0) };
           };
-          const residuals = () => {
-            clearAggregationCache();
-            const by = new Map(unexplainedFlowsByMonth().map((m) => [m.month, Math.round(m.residual)]));
-            return ["2024-05", "2024-06"].map((m) => by.get(m) ?? 0);
-          };
-          const before = residuals();
           const out = insertSavingsRow({ accountId: savings, amount: -taken, currency: "clp", occurredOn: "2024-05-31", note: "vitest cash property" }, "withdrawal");
           const listed = { occurred_on: day, amount_clp: deposited ?? 0, description: "Deposito En Efectivo", document_no: "" };
           const inn = deposited == null ? null : insertBankPesoMovement({ accountId: bank, amount: deposited, occurredOn: day, note: partialMovementNote(listed), flowKind: null, listed: dailyListingFacts(listed) });
@@ -55,7 +55,8 @@ describe("a withdrawal taken in cash", () => {
         });
         clearAggregationCache();
       }),
-      { numRuns: 15 }
+      // Each run builds the payloads of the whole test person three times.
+      { numRuns: 4 }
     );
   });
 });
