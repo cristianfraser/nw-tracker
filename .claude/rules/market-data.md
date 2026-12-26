@@ -126,7 +126,7 @@ paths:
   or the order of the documents would show.
 - **A transfer the matcher made is judged again on every read** (`pension_manager_transfer_matches`) and goes back to two
   waiting sides when another side fits it by either proof, so the order of the documents does not matter. One a person
-  entered, or filed something on, stays.
+  entered, or filed something on, stays; a filed one that would not be made now raises `pension-pair-contradicted:`.
 - **A generational fund (2027) needs no code here, but the SP's page must publish it**: on 2026-12-25 it took one-letter
   fund codes only, and answers any other with a comment (`UnpublishedFundError`).
 

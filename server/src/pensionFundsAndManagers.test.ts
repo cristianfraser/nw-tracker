@@ -9,6 +9,7 @@ import { db } from "./db.js";
 import { IngestRefusal, rolledBack } from "./ingestReceiver.js";
 import { minorAmountSql } from "./moneySql.js";
 import { createMovementForAccount } from "./movementCreate.js";
+import { deleteMovements } from "./movementWrites.js";
 import { applyPensionAccountBalance, applyPensionAccountCertificates, fetchPensionPrices } from "./pensionAccountCertificatesApply.js";
 import { reportOpenPensionTransfers, settlePensionManagerTransfers } from "./pensionManagerTransfers.js";
 import { syncWatchlistFromApp } from "./watchlist.js";
@@ -92,6 +93,8 @@ const transfers = () =>
     )
     .all();
 const conditions = () => openAppMessageKeys("pension-transfer:");
+const contradictions = () =>
+  db.prepare(`SELECT condition_key AS key, body FROM app_messages WHERE condition_key LIKE 'pension-pair-contradicted:%' AND resolved_at IS NULL ORDER BY id`).all();
 const cuotas = (id: number) => afpCuotasCumulativeThroughDate(id, "2099-12-31");
 
 /** No pension account holds anything, as on an install whose member never had another. */
@@ -312,7 +315,7 @@ describe("a change of manager", () => {
         end = state();
         const ids = db.prepare(`SELECT MAX(id) FROM movements`).pluck();
         const before = ids.get();
-        expect(settlePensionManagerTransfers()).toEqual({ transfers: [], openings: [], heldBack: [] });
+        expect(settlePensionManagerTransfers()).toEqual({ transfers: [], openings: [], heldBack: [], contradicted: [] });
         reportOpenPensionTransfers();
         // The documents once more, the last one first.
         steps.at(-1)!();
@@ -398,16 +401,62 @@ describe("a change of manager", () => {
       }
     });
 
-    it("leaves a transfer a person wrote a note on, which would go with it", () => {
+    /** Files a note on the transfer that reached an account. */
+    const noteTransferInto = (accountId: number) => {
+      const made = db.prepare(`SELECT id, flow_id FROM movements WHERE to_account_id = ?`).get(accountId) as { id: number; flow_id: number };
+      db.prepare(`INSERT INTO flow_notes (flow_id, account_id, notes) VALUES (?, ?, 'vitest note')`).run(made.flow_id, accountId);
+      return made;
+    };
+
+    it("leaves a transfer a person wrote a note on, and says while another side fits it", () => {
       fresh(() => {
         zetaHeld();
         send(zetaLast());
         kappaSamePesos();
         const kappa = account("kappa", "A");
-        const made = db.prepare(`SELECT flow_id FROM movements WHERE to_account_id = ?`).pluck().get(kappa);
-        db.prepare(`INSERT INTO flow_notes (flow_id, account_id, notes) VALUES (?, ?, 'vitest note')`).run(made, kappa);
+        const made = noteTransferInto(kappa);
+        reportOpenPensionTransfers();
+        expect(contradictions()).toEqual([]);
         omegaSamePesos();
-        expect(outcome()).toEqual({ transfers: 1, waiting: 1 });
+        for (let n = 0; n < 2; n++) {
+          expect(outcome()).toEqual({ transfers: 1, waiting: 1 });
+          expect(contradictions()).toEqual([
+            { key: `pension-pair-contradicted:${made.id}`, body: expect.stringMatching(`the departure fits .* reached account ${account("omega", "A")} `) as unknown },
+          ]);
+          reportOpenPensionTransfers();
+        }
+        // The note gone, both sides are judged again.
+        db.prepare(`DELETE FROM flow_notes WHERE flow_id = ?`).run(made.flow_id);
+        reportOpenPensionTransfers();
+        expect([outcome(), contradictions()]).toEqual([{ transfers: 0, waiting: 3 }, []]);
+      });
+    });
+
+    it("says a certificate states another departure than the one of a transfer a person filed, until they enter it themselves", () => {
+      const units = Math.round((left.pesos / priceOn("kappa|A", DAY)) * 100) / 100;
+      const stated = row("omega|A", "120700", "2022-05-10", -Math.round((left.pesos / priceOn("omega|A", "2022-05-10")) * 100) / 100, left.pesos);
+      const kappaSaysOmega = () => send(read("kappa", { A: units }, { A: [row("kappa|A", "110710", DAY, units, left.pesos), stated] }));
+      fresh(() => {
+        zetaHeld();
+        send(zetaLast());
+        kappaSamePesos();
+        const [zeta, kappa] = [account("zeta", "A"), account("kappa", "A")];
+        const made = noteTransferInto(kappa);
+        const filed = () => db.prepare(`SELECT * FROM movements WHERE id = ?`).get(made.id);
+        const before = filed();
+        expect(kappaSaysOmega()).toMatchObject({ applied: true, inserted: 0, problems: [] });
+        expect(contradictions()).toEqual([
+          { key: `pension-pair-contradicted:${made.id}`, body: expect.stringContaining(`states another departure; its certificate says they left an earlier manager as ${stated.cuotas} cuotas`) as unknown },
+        ]);
+        expect([filed(), outcome()]).toEqual([before, { transfers: 1, waiting: 0 }]);
+        deleteMovements([made.id]);
+        expect(
+          createMovementForAccount(kappa, {
+            occurred_on: arrivalShows, amount: left.pesos, currency: "clp", units_delta: 30, counter_units_delta: units, counterpart_account_id: zeta, counterpart_role: "from",
+          })
+        ).toMatchObject({ ok: true });
+        kappaSaysOmega();
+        expect([conditions(), contradictions(), cuotas(zeta), cuotas(kappa)]).toEqual([[], [], 0, units]);
       });
     });
   });

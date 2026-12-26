@@ -23,7 +23,8 @@
  * and an earlier manager's documents, read later, turn the opening into the transfer's arrival or into one that
  * waits. What the certificates stated is kept (`pension_arrival_statements`), so the result is the same whichever
  * document came first. A transfer a person entered is no side any more: it is never withdrawn and competes with
- * nothing.
+ * nothing. One the matcher made and a person filed something on stays too, but is judged: while what is on file
+ * would not make it, `pension-pair-contradicted:<movement>` says so.
  *
  * A side with no match writes no movement: the balance checks count it, the old account keeps its units at the
  * day's price they were sold at, and `pension-transfer:<account>` tells the person, who enters the transfer by
@@ -48,6 +49,8 @@ import type { MoveSide, ReadCertificates } from "./pensionCertificateRows.js";
 import { CUOTA_TOLERANCE, certificateRowPriceWindow, firstVisibleDayOfValue } from "./pensionLedgerShape.js";
 
 const KEY_PREFIX = "pension-transfer:";
+/** Keyed by the transfer's movement. */
+const CONTRADICTED_KEY_PREFIX = "pension-pair-contradicted:";
 
 const { daysAfter: MAX_TRANSIT_DAYS, toleranceFraction: MAX_MARKET_MOVE } = MATCH_WINDOWS.pension_manager_transfer;
 /** A certificate prints whole pesos. */
@@ -370,6 +373,8 @@ export type SettledTransfers = {
   openings: { movement_id: number; in: OpenRow }[];
   /** Openings that count money another account may count too, and stay because a person filed something on them. */
   heldBack: (OpenRow & { movement_id: number })[];
+  /** Transfers the matcher made and would not make now, which stay because a person filed something on them, with the other sides that fit theirs. */
+  contradicted: { movement_id: number; out: OpenRow; in: OpenRow; otherOuts: OpenRow[]; otherIns: OpenRow[] }[];
 };
 
 /**
@@ -436,10 +441,14 @@ export function settlePensionManagerTransfers(): SettledTransfers {
       if (inn && fitting.size === 1 && outsOf.get(inn)?.size === 1) pairs.push([out, inn]);
     }
     const standing = new Set(pairs.flatMap(([out, inn]) => (out.transfer !== null && out.transfer === inn.transfer ? [out.transfer] : [])));
+    const contradicted: SettledTransfers["contradicted"] = [];
     for (const m of made) {
       if (standing.has(m.transfer)) continue;
       if (!nothingFiled(m.transfer)) {
         standing.add(m.transfer);
+        const others = (sides: readonly Side[], fitting: ReadonlyMap<Side, ReadonlySet<Side>>) =>
+          sides.filter((s) => s.transfer === m.transfer).flatMap((s) => [...(fitting.get(s) ?? [])]).filter((s) => s.transfer !== m.transfer);
+        contradicted.push({ movement_id: m.transfer, out: m.out, in: m.in, otherOuts: others(ins, outsOf), otherIns: others(outs, insOf) });
         continue;
       }
       deleteMovements([m.transfer]);
@@ -448,7 +457,7 @@ export function settlePensionManagerTransfers(): SettledTransfers {
       console.log(`pension transfer ${m.transfer}, matched by itself, withdrawn: another side that fits it is on file`);
     }
 
-    const settled: SettledTransfers = { transfers: [], openings: [], heldBack };
+    const settled: SettledTransfers = { transfers: [], openings: [], heldBack, contradicted };
     const inStanding = (s: Side) => s.transfer !== null && standing.has(s.transfer);
     const paired = new Set<Side>();
     const arrived = new Set<Side>();
@@ -569,10 +578,11 @@ function statedOf(o: OpenRow): string {
 }
 
 const TITLE = "Pension money changed fund manager and only one side is on file";
+const CONTRADICTED_TITLE = "A pension transfer you filed no longer matches the documents";
 
 /** Judges the sides again, a transfer entered by hand having settled its own, then raises or ends each account's condition. */
 export function reportOpenPensionTransfers(): void {
-  const { heldBack } = settlePensionManagerTransfers();
+  const { heldBack, contradicted } = settlePensionManagerTransfers();
   const names = new Map((db.prepare(`SELECT id, name FROM accounts`).all() as { id: number; name: string }[]).map((a) => [a.id, a.name]));
   const byAccount = new Map<string, string[]>();
   const say = (o: OpenRow, how: string) => {
@@ -601,4 +611,23 @@ export function reportOpenPensionTransfers(): void {
   }
   for (const key of openAppMessageKeys(KEY_PREFIX)) if (!byAccount.has(key)) resolveAppMessages(key);
   for (const [key, lines] of byAccount) raiseConditionOnce(key, TITLE, lines.join(" "));
+  reportContradicted(contradicted, names);
+}
+
+/** The person's filing is never changed: raised while it is contradicted, ended when it is not or the transfer is gone. */
+function reportContradicted(contradicted: SettledTransfers["contradicted"], names: ReadonlyMap<number, string>): void {
+  const keyOf = (c: { movement_id: number }) => `${CONTRADICTED_KEY_PREFIX}${c.movement_id}`;
+  const standing = new Set(contradicted.map(keyOf));
+  for (const key of openAppMessageKeys(CONTRADICTED_KEY_PREFIX)) if (!standing.has(key)) resolveAppMessages(key);
+  const side = (o: OpenRow) =>
+    `${o.cuotas} cuotas ($${o.pesos}) that ${o.direction === "out" ? "left" : "reached"} account ${o.account_id} «${names.get(o.account_id) ?? "?"}» on ${o.occurred_on}`;
+  for (const c of contradicted) {
+    const fits = [...c.otherOuts.map((o) => `the arrival fits ${side(o)}`), ...c.otherIns.map((o) => `the departure fits ${side(o)}`)];
+    const why = fits.length > 0 ? fits.join("; ") : `the arrival's certificate states another departure${statedOf(c.in)}`;
+    raiseConditionOnce(
+      keyOf(c),
+      CONTRADICTED_TITLE,
+      `Movement ${c.movement_id} joins ${side(c.out)} with ${side(c.in)}. The app matched them and would not now: ${why}. A note, category or link is filed on that movement, so it was left as it is. If it is wrong, remove what is filed on it and the next read judges both sides again. If it is right, delete it and enter the same transfer by hand: one entered by hand is never judged again.`
+    );
+  }
 }
