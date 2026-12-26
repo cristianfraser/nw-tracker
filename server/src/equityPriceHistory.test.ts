@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { buildDashboardAccountRow } from "./dashboardAccounts.js";
 import { db } from "./db.js";
 import { syncEquityEodFromYahoo } from "./equityEodSync.js";
+import { ensurePositionEquityHistory } from "./equityPositionHistoryFetch.js";
 import { EQUITY_EOD_RECENT_DAYS, equityEodLookbackDays, equityPriceHistoryMissingFrom } from "./equityPriceHistory.js";
 
 /** A registered synthetic New York symbol with no stored close. */
@@ -54,6 +55,7 @@ beforeAll(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   db.prepare(`DELETE FROM equity_daily WHERE ticker = ?`).run(TICKER);
+  db.prepare(`DELETE FROM market_symbol_fetch_errors WHERE ticker = ?`).run(TICKER);
 });
 
 afterAll(() => {
@@ -117,5 +119,26 @@ describe("a position older than every stored price of its ticker", () => {
     expect(result).toMatchObject({ ticker: TICKER, rows: 0 });
     expect(db.prepare(`SELECT COUNT(*) AS n FROM equity_daily WHERE ticker = ?`).get(TICKER)).toEqual({ n: 0 });
     expect(equityPriceHistoryMissingFrom(stock)).toBe(FIRST_DAY);
+  });
+
+  it("is read back without waiting for an end-of-day run, though its latest close is on file", async () => {
+    db.prepare(`INSERT INTO equity_daily (ticker, trade_date, close) VALUES (?, '2026-11-30', 30)`).run(TICKER);
+    const urls = stubYahoo(() => new Response(chart(["2026-02-25", FIRST_DAY, "2026-11-30", "2026-12-01"]), { status: 200 }));
+    // A Saturday: no session, so nothing else would ask.
+    expect(await ensurePositionEquityHistory(new Date("2026-12-05T15:00:00Z"), [TICKER])).toBe(1);
+    expect(urls).toHaveLength(1);
+    expect(equityPriceHistoryMissingFrom(stock)).toBeNull();
+    expect(await ensurePositionEquityHistory(new Date("2026-12-05T15:05:00Z"), [TICKER])).toBe(0);
+    expect(urls).toHaveLength(1);
+  });
+
+  it("asks a provider with nothing that old once a day, not at every tick", async () => {
+    const urls = stubYahoo(() => new Response(chart(["2026-11-30", "2026-12-01"]), { status: 200 }));
+    await ensurePositionEquityHistory(new Date("2026-12-06T15:00:00Z"), [TICKER]);
+    await ensurePositionEquityHistory(new Date("2026-12-06T15:05:00Z"), [TICKER]);
+    expect(urls).toHaveLength(1);
+    expect(equityPriceHistoryMissingFrom(stock)).toBe(FIRST_DAY);
+    await ensurePositionEquityHistory(new Date("2026-12-07T15:00:00Z"), [TICKER]);
+    expect(urls).toHaveLength(2);
   });
 });
