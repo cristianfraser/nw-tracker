@@ -105,16 +105,49 @@ describe("parseMovementsCertificate", () => {
     expect(() => parseMovementsCertificate(MOVEMENTS.replace("56.401,25                  A", "56.401,25"))).toThrow(/«56\.401,25» is not a fund/);
   });
 
-  it.each([["7.053", 7053], ["653", 653]])("splits a word glued to the whole peso amount %s", (printed, pesos) => {
-    const text = MOVEMENTS.replace(
-      / 04-2030       Cargo {53}6\.227\n.*\n/,
-      ` 04-2030       Cargo\n                        120506 Comision Porcentual Por Cotizacion Recaudada Comision${printed}                0,07   95.334,33   22.222.222-2     A\n`,
-    );
-    expect(parseMovementsCertificate(text).rows[2]).toMatchObject({
-      description: "Comision Porcentual Por Cotizacion Recaudada Comision",
-      pesos,
-      cuotas: 0.07,
-    });
+  /** The certificate with its third row's line as given: the description's end and the figures. */
+  const withRow = (tail: string) =>
+    MOVEMENTS.replace(/ 04-2030       Cargo {53}6\.227\n.*\n/, () => ` 04-2030       Cargo\n                        120506 Comision Porcentual ${tail}   22.222.222-2     A\n`);
+
+  it.each([
+    ["Comision7.053                0,07   95.334,33", "Comision", 7053, 0.07],
+    ["Comision953                0,01   95.334,33", "Comision", 953, 0.01],
+    ["Art.7.053                0,07   95.334,33", "Art.", 7053, 0.07],
+    ["Comision1.016.653                10,66   95.334,33", "Comision", 1016653, 10.66],
+    ["7.053                Comision0,07   95.334,33", "Comision", 7053, 0.07],
+    ["Art.15   7.053                0,07   95.334,33", null, 0, 0],
+    ["Ley 10% 1981   7.053                0,07   95.334,33", "Ley 10% 1981", 7053, 0.07],
+  ] as const)("reads or refuses, never misreads: %s", (tail, word, pesos, cuotas) => {
+    if (word === null) expect(() => parseMovementsCertificate(withRow(tail))).toThrow(/one peso amount/);
+    else expect(parseMovementsCertificate(withRow(tail)).rows[2]).toMatchObject({ description: `Comision Porcentual ${word}`, pesos, cuotas });
+  });
+
+  it.each([
+    ["a law article and no pesos", "Art.15                0,07   95.334,33"],
+    ["an article with the pesos behind it", "Art.157.053                0,07   95.334,33"],
+    ["a fund number with the pesos behind it", "Fondo27.053                0,07   95.334,33"],
+    ["a number with the cuotas behind it", "7.053   Art.150,07   95.334,33"],
+    ["cuotas too small to tell", "Cuota133                0,00   95.334,33"],
+    ["a year", "Año2030                0,07   95.334,33"],
+    ["a percentage", "Retiro10%                0,07   95.334,33"],
+    ["a percentage with the pesos behind it", "Retiro10%7.053                0,07   95.334,33"],
+    ["a date", "Pago05/04/2030                0,07   95.334,33"],
+    ["no thousands dots", "Comision7053                0,07   95.334,33"],
+    ["a minus sign", "Comision-7.053                0,07   95.334,33"],
+    ["a minus sign of its own", "Comision   -7.053                0,07   95.334,33"],
+    ["a second decimal", "Tasa1,50   7.053                0,07   95.334,33"],
+    ["a glued RUT and no pesos", "Rut11.111.111-1                0,07   95.334,33"],
+  ])("fails on %s", (_what, tail) => {
+    expect(() => parseMovementsCertificate(withRow(tail))).toThrow(/Movements certificate: /);
+  });
+
+  it("fails on a row whose start is glued to its pesos, the first one too", () => {
+    expect(() => parseMovementsCertificate(MOVEMENTS.replace(/Abono {51}156\.578/, "Abono156.578"))).toThrow(/unreadable row/);
+  });
+
+  it("takes no RUT from the tail of a word", () => {
+    const text = MOVEMENTS.replace("3º Retiro 10% ", "3º Retiro Rut11.111.111-1 ");
+    expect(parseMovementsCertificate(text).rows.at(-1)).toMatchObject({ employer_rut: null, pesos: 1023383 });
   });
 
   it("fails on a glued amount in a row that already has its pesos", () => {
