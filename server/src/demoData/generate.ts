@@ -62,6 +62,7 @@ import {
   upsertPropertyAppraisalUf,
   type DeptoDividendosPaymentRow,
 } from "../deptoDividendosLedger.js";
+import { annualRateOfMonthly } from "../loanRate.js";
 import { setLoanFields } from "../mortgageCompleteness.js";
 import { commitMortgagePayment } from "../mortgagePaymentCreate.js";
 import {
@@ -619,7 +620,7 @@ function writeMortgage(m: Ledger["mortgages"][number], ids: Map<Acct, number>): 
       ...(h.payment.type === "fixed" && newest
         ? { agreed_payment_loan: r4(newest.pmtUf + (h.lender.incendioClp + h.lender.desgravamenClp) / newest.ufDay) }
         : {}),
-      annual_rate: Math.round(h.monthlyRate * 12 * 1e6) / 1e6,
+      annual_rate: Math.round(annualRateOfMonthly(h.monthlyRate) * 1e6) / 1e6,
       term_cuotas: h.termMonths,
       ...(first ? { life_insurance_factor: Math.round((h.lender.desgravamenClp / (m.principalUf * first.ufDay)) * 1e8) / 1e8 } : {}),
     });

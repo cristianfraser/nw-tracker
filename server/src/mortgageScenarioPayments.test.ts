@@ -176,17 +176,17 @@ describe("mortgage schedule", () => {
 });
 
 describe("computeMortgageScenarioPaymentUf (French amortization + seguros)", () => {
-  // Constants hand-derived from bal·r/(1−(1+r)^−(plazo−num+3)) + seguros at 6% annual.
+  // Constants hand-derived from bal·r/(1−(1+r)^−(plazo−num+3)) + seguros, r = 1.06^(1/12) − 1.
   it("matches the sheet formula for known inputs", () => {
-    expect(computeMortgageScenarioPaymentUf(1000, 360, 1, 0.5, 0.06, 3)).toBe(6.48368);
-    expect(computeMortgageScenarioPaymentUf(500, 60, 12, 0, 0.06, 3)).toBe(11.13135);
+    expect(computeMortgageScenarioPaymentUf(1000, 360, 1, 0.5, 0.06, 3)).toBe(6.38172);
+    expect(computeMortgageScenarioPaymentUf(500, 60, 12, 0, 0.06, 3)).toBe(11.09482);
   });
 
   it("shorter plazo means a higher payment for the same balance", () => {
     const p30 = computeMortgageScenarioPaymentUf(2000, 360, 24, 1.2, 0.06, 3)!;
     const p5 = computeMortgageScenarioPaymentUf(2000, 60, 24, 1.2, 0.06, 3)!;
-    expect(p30).toBe(13.46056);
-    expect(p5).toBe(57.77214);
+    expect(p30).toBe(13.26035);
+    expect(p5).toBe(57.62785);
     expect(p5).toBeGreaterThan(p30);
   });
 

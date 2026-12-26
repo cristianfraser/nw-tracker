@@ -6,6 +6,8 @@ import {
   isDeptoMortgagePaymentCuota,
 } from "./deptoDividendosLedger.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
+import { currencySmallestCoin } from "./displayUnits.js";
+import { monthlyRateOfAnnual } from "./loanRate.js";
 import type { LoanTerms } from "./loanTerms.js";
 import { mortgageCuotaCycleOf, mortgageCuotaDueOn, mortgageCuotaWindow } from "./mortgageCuotaDay.js";
 import { loanToPaymentRate, roundToPaymentCoin } from "./deptoDividendosLedger.js";
@@ -101,6 +103,17 @@ export function ledgerBalanceOwed(ledger: readonly DeptoMortgageSheetRow[]): num
   return ledger.at(-1)?.credito_restante_uf ?? null;
 }
 
+/** Whether a balance is none: the loan currency's smallest coin or less is the rounding of the last payment's parts. */
+export function isPaidOffBalance(balance: number, loanCurrency: string): boolean {
+  return balance <= currencySmallestCoin(loanCurrency);
+}
+
+/** Whether the ledger's last row left nothing owed. */
+export function isLoanPaidOff(ledger: readonly DeptoMortgageSheetRow[]): boolean {
+  const last = ledger.at(-1);
+  return last?.credito_restante_uf != null && isPaidOffBalance(last.credito_restante_uf, last.loan_currency);
+}
+
 /** The level payment, interest included, that pays `balance` off in `cuotas` cuotas. */
 export function annuityPayment(balance: number, monthlyRate: number, cuotas: number): number {
   return monthlyRate === 0 ? balance / cuotas : (balance * monthlyRate) / (1 - (1 + monthlyRate) ** -cuotas);
@@ -115,7 +128,7 @@ export function minimumCuotasLeft(termCuotas: number, cuota: number, extraCuotas
   return termCuotas - cuota + extraCuotas;
 }
 
-/** The minimum of a cuota: the annuity over {@link minimumCuotasLeft} at the yearly rate ÷ 12, plus insurance (loan currency). */
+/** The minimum of a cuota: the annuity over {@link minimumCuotasLeft} at the yearly rate's month (`loanRate.ts`), plus insurance (loan currency). */
 export function computeMortgageScenarioPaymentUf(
   balanceUfBefore: number,
   plazoMesesTotal: number,
@@ -126,7 +139,7 @@ export function computeMortgageScenarioPaymentUf(
 ): number | null {
   if (!Number.isFinite(balanceUfBefore) || balanceUfBefore <= 0) return null;
   const left = minimumCuotasLeft(plazoMesesTotal, paymentNum, extraCuotas);
-  return left <= 0 ? null : roundUf5(annuityPayment(balanceUfBefore, annualRate / 12, left) + insuranceUf);
+  return left <= 0 ? null : roundUf5(annuityPayment(balanceUfBefore, monthlyRateOfAnnual(annualRate), left) + insuranceUf);
 }
 
 function scheduledPayment(
@@ -215,7 +228,7 @@ export type MortgageCuotaQuote = { cuota: number; min_uf: number; max_uf: number
  * the cuota after the ledger's last one: computed on what is owed today ({@link ledgerBalanceOwed}),
  * with the last cuota's insurance and máxima. When the lender has
  * quoted that cuota (`quote`, its number the next row's), the row's minimum and maximum are the
- * quote's and it carries `quoted`; the term columns stay projections.
+ * quote's and it carries `quoted`; the term columns stay projections. A loan paid off has no next row.
  */
 export function buildDeptoPaymentScenarioRows(
   ledger: readonly DeptoMortgageSheetRow[],
@@ -247,6 +260,7 @@ export function buildDeptoPaymentScenarioRows(
     historical.push(buildScenarioRow(mortgageCuotaDueOn(month, cuotaDay), sheetRow.cuota, sheetRow, monthsPaid, { isNext: false, ...loan }));
   }
 
+  if (isLoanPaidOff(ledger)) return historical;
   const lastPaid = numericRows[numericRows.length - 1]!;
   const lastCuotaNum = numericCuota(lastPaid.cuota)!;
   const nextCuotaNum = lastCuotaNum + 1;
@@ -294,7 +308,7 @@ export function nextAgreedCuota(
   if (terms.payment_type !== "fixed" || terms.cuota_day == null || terms.agreed_payment == null) return null;
   const next = nextCuotaOfLedger(ledger, terms);
   const last = ledger[ledger.length - 1];
-  if (!next || !last || ledgerBalanceOwed(ledger) === 0) return null;
+  if (!next || !last || isLoanPaidOff(ledger)) return null;
   if (terms.term_cuotas != null && next.cuota > terms.term_cuotas) return null;
   return { ...next, ...scheduledPayment(terms.agreed_payment, next.due_on, last), payment_uf: terms.agreed_payment, loan_currency: last.loan_currency, outdated_by: terms.agreed_payment_outdated_by };
 }

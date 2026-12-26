@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { MortgageLenderStatementApplyDetails, MortgageLenderStatementPayload } from "nw-tracker-contracts";
+import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
 import {
   deptoPaymentHumanNote,
@@ -14,8 +15,8 @@ import { rolledBack } from "./ingestReceiver.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { loanTerms } from "./loanTerms.js";
 import { setLoanFields } from "./mortgageCompleteness.js";
-import { buildDeptoPaymentScenarioRows } from "./mortgageScenarioPayments.js";
-import { latestMortgageLenderQuoteDueOn, metlifeReadInputs, nextCuotaQuoteForLoan } from "./mortgageLenderQuotes.js";
+import { buildDeptoPaymentScenarioRows, computeMortgageScenarioPaymentUf } from "./mortgageScenarioPayments.js";
+import { latestMortgageLenderQuoteDueOn, metlifeLoansWithoutCuotaDay, metlifeReadInputs, mortgageLenderQuoteOfPaidCuota, nextCuotaQuoteForLoan } from "./mortgageLenderQuotes.js";
 import { mortgageBalanceConditionKey } from "./mortgageLenderStatementApply.js";
 
 /**
@@ -55,10 +56,10 @@ const PAID_1: History = {
   paid_on: "1990-02-11",
   amortization_pesos: 558_400,
   extra_amortization_pesos: 0,
-  interest_pesos: 601_500,
+  interest_pesos: 616_500,
   default_interest_pesos: 0,
   collection_fee_pesos: 0,
-  total_pesos: 1_200_000,
+  total_pesos: 1_215_000,
   insurance: { fire_uf: 0.5013, life_uf: 0.5013, other_uf: null, fire_pesos: 20_050, life_pesos: 20_050, other_pesos: 0 },
 };
 const PAID_2: History = {
@@ -68,10 +69,10 @@ const PAID_2: History = {
   paid_on: "1990-03-11",
   amortization_pesos: 96_000,
   extra_amortization_pesos: 360_000,
-  interest_pesos: 300_000,
+  interest_pesos: 312_000,
   default_interest_pesos: 0,
   collection_fee_pesos: 0,
-  total_pesos: 800_000,
+  total_pesos: 812_000,
   insurance: { fire_uf: 1, life_uf: 0.1, other_uf: null, fire_pesos: 40_000, life_pesos: 4_000, other_pesos: 0 },
 };
 const pendingHistory = (cuota: number, due_on: string): History => ({
@@ -87,19 +88,19 @@ const pendingHistory = (cuota: number, due_on: string): History => ({
   total_pesos: null,
   insurance: { fire_uf: 1, life_uf: 0.1, other_uf: null, fire_pesos: null, life_pesos: null, other_pesos: null },
 });
-/** A quote: fee 20 UF at 40.000 = amortization + interest + 1,1 UF of insurance. */
+/** A quote: fee 20,3 UF at 40.000 = amortization + interest + 1,1 UF of insurance. */
 const pending = (cuota: number, due_on: string, min_uf: number, max_uf: number): MortgageLenderStatementPayload["pending"][number] => ({
   cuota,
   period: due_on.slice(0, 4) + due_on.slice(5, 7),
   due_on,
-  fee_uf: 20,
-  fee_pesos: 800_000,
+  fee_uf: 20.3,
+  fee_pesos: 812_000,
   min_uf,
   min_pesos: Math.round(min_uf * UF),
   max_uf,
   max_pesos: Math.round(max_uf * UF),
   amortization_pesos: 456_000,
-  interest_pesos: 300_000,
+  interest_pesos: 312_000,
   default_interest_pesos: 0,
   collection_fee_pesos: 0,
 });
@@ -109,7 +110,7 @@ const BEFORE: MortgageLenderStatementPayload = {
   lender: "metlife",
   credit_number: CREDIT,
   read_at: "1990-03-11T10:00:00-03:00",
-  credit: { balance_uf: 3000, original_debt_uf: null, total_cuotas: 360, last_paid_cuota: 1, last_paid_on: "1990-02-11", last_paid_pesos: 1_200_000 },
+  credit: { balance_uf: 3000, original_debt_uf: null, total_cuotas: 360, last_paid_cuota: 1, last_paid_on: "1990-02-11", last_paid_pesos: 1_215_000 },
   pending: [pending(2, "1990-04-10", 11, 80)],
   history: [pendingHistory(2, "1990-04-10"), PAID_1],
 };
@@ -118,7 +119,7 @@ const AFTER: MortgageLenderStatementPayload = {
   lender: "metlife",
   credit_number: CREDIT,
   read_at: "1990-03-12T10:00:00-03:00",
-  credit: { balance_uf: 2988.6, original_debt_uf: null, total_cuotas: 360, last_paid_cuota: 2, last_paid_on: "1990-03-11", last_paid_pesos: 800_000 },
+  credit: { balance_uf: 2988.6, original_debt_uf: null, total_cuotas: 360, last_paid_cuota: 2, last_paid_on: "1990-03-11", last_paid_pesos: 812_000 },
   pending: [pending(3, "1990-05-10", 10.9, 79.8)],
   history: [pendingHistory(3, "1990-05-10"), PAID_2, PAID_1],
 };
@@ -153,22 +154,22 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
     propertyId = Number(ins.run(group("real_estate__property"), "Depto fixture", DEPTO_PROPERTY_ACCOUNT_IMPORT_KEY, DEPTO_PROPERTY_ACCOUNT_IMPORT_KEY).lastInsertRowid);
     mortgageId = Number(ins.run(group("liabilities__mortgage"), "Hipoteca fixture", MORTGAGE_IMPORT_KEY, MORTGAGE_IMPORT_KEY).lastInsertRowid);
     const rows: DeptoDividendosPaymentRow[] = [
-      paymentRow({ cuota: "pie", occurred_on: "1990-01-10", amount_clp: 58_000_000, credito_restante_uf: 3950 }),
+      paymentRow({ cuota: "pie", occurred_on: "1990-01-10", amount_clp: 72_000_000, credito_restante_uf: 4200 }),
       paymentRow({
         cuota: "1",
         occurred_on: "1990-02-11",
-        amount_clp: 1_200_000,
+        amount_clp: 1_215_000,
         credito_restante_uf: 3000,
         amortizacion_clp: 558_400,
         amortizacion_ext_clp: 0,
-        interes_clp: 601_500,
+        interes_clp: 616_500,
         incendio_clp: 20_050,
         desgravamen_clp: 20_050,
         min_uf: 30,
       }),
     ];
     const insMov = db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`);
-    upsertPropertyAppraisalUf(propertyId, "1990-01-10", 5400);
+    upsertPropertyAppraisalUf(propertyId, "1990-01-10", 6000);
     for (const r of rows) {
       const prop = insMov.run(propertyId, r.amount_clp, r.occurred_on, deptoPaymentHumanNote("property", r.cuota, false), null);
       insertLoanPaymentRow({ movement_id: Number(prop.lastInsertRowid), loan_account_id: mortgageId, leg: "property", origin: "import", ...loanPaymentColumnsFromPaymentRow(r) });
@@ -290,10 +291,10 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
     const row = deptoLedgerForLoan(mortgageId!).find((x) => x.cuota === "2")!;
     expect(row).toMatchObject({
       occurred_on: "1990-03-11",
-      pago_clp: 800_000,
+      pago_clp: 812_000,
       amortizacion_clp: 96_000,
       amortizacion_ext_clp: 360_000,
-      interes_clp: 300_000,
+      interes_clp: 312_000,
       incendio_clp: 40_000,
       desgravamen_clp: 4_000,
       credito_restante_uf: 2988.6,
@@ -306,10 +307,60 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
     expect(again.details.quote).toMatchObject({ stored: false });
   });
 
+  it.each([
+    ["1990-03-10", 11],
+    ["1990-03-11", null],
+    ["1990-03-12", 11],
+  ])("a cuota paid on the 11th keeps the quote read on the 10th unless a prepayment came between: one on %s", (prepaidOn, min) => {
+    if (skip) return;
+    rolledBack(() => {
+      db.prepare(`DELETE FROM movements WHERE id IN (SELECT movement_id FROM loan_payments WHERE loan_account_id = ? AND cuota = '2')`).run(mortgageId);
+      db.prepare(`UPDATE mortgage_lender_quotes SET read_at = '1990-03-10T10:00:00-03:00' WHERE loan_account_id = ? AND cuota = 2`).run(mortgageId);
+      const prepaid = db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on) VALUES (?, 1000000, 'clp', ?)`).run(propertyId, prepaidOn);
+      insertLoanPaymentRow({
+        movement_id: Number(prepaid.lastInsertRowid), loan_account_id: mortgageId!, leg: "property", origin: "manual",
+        ...loanPaymentColumnsFromPaymentRow(paymentRow({ cuota: "prepago 1", occurred_on: prepaidOn, amount_clp: 1_000_000, credito_restante_uf: 3000 })),
+      });
+      expect(mortgageLenderQuoteOfPaidCuota(mortgageId!, 2, "1990-03-11")?.min_uf ?? null).toBe(min);
+    });
+  });
+
+  it("a cuota paid after a prepayment is not given the minimum quoted before it", (ctx) => {
+    if (skip) ctx.skip();
+    rolledBack(() => {
+      db.prepare(`DELETE FROM movements WHERE id IN (SELECT movement_id FROM loan_payments WHERE loan_account_id = ? AND cuota = '2')`).run(mortgageId);
+      db.prepare(`UPDATE mortgage_lender_quotes SET read_at = '1990-02-09T10:00:00-03:00' WHERE loan_account_id = ? AND cuota = 2`).run(mortgageId);
+      // The ledger's cuota 1 stands as a prepayment made after that reading.
+      db.prepare(`UPDATE loan_payments SET cuota = 'prepago 1' WHERE loan_account_id = ? AND cuota = '1'`).run(mortgageId);
+      const written = send({ ...AFTER, history: [pendingHistory(3, "1990-05-10"), PAID_2] }, true);
+      expect(written.details.paid.find((p) => p.cuota === 2)).toMatchObject({ outcome: "written" });
+      expect(deptoLedgerForLoan(mortgageId!).find((x) => x.cuota === "2")).toMatchObject({ amortizacion_clp: 96_000, amortizacion_ext_clp: 360_000, min_uf: null, max_uf: null });
+    });
+  });
+
+  it("a loan paid off, to its currency's coin, has its lender's portal read no more", (ctx) => {
+    if (skip) ctx.skip();
+    rolledBack(() => {
+      const owes = (minor: number) => {
+        db.prepare(`UPDATE loan_payments SET balance_after_minor = ? WHERE loan_account_id = ? AND cuota = '2'`).run(minor, mortgageId);
+        clearAggregationCache();
+      };
+      owes(2);
+      expect(metlifeReadInputs().quoteDays).toEqual({ cuota_day: 11 });
+      setLoanFields(mortgageId!, { cuota_day: null });
+      expect(metlifeLoansWithoutCuotaDay()).toContain(mortgageId);
+      owes(1);
+      expect(metlifeLoansWithoutCuotaDay()).not.toContain(mortgageId);
+      setLoanFields(mortgageId!, { cuota_day: 11 });
+      expect(metlifeReadInputs().quoteDays).toBeNull();
+    });
+    clearAggregationCache();
+  });
+
   it("a paid cuota that differs from the ledger is a conflict listing every field", (ctx) => {
     if (skip) ctx.skip();
     const quotes = quoteCount();
-    const wrong: History = { ...PAID_2, interest_pesos: 300_100, amortization_pesos: 95_900, paid_on: "1990-03-12" };
+    const wrong: History = { ...PAID_2, interest_pesos: 312_100, amortization_pesos: 95_900, paid_on: "1990-03-12" };
     const r = send({ ...AFTER, read_at: "1990-03-13T10:00:00-03:00", pending: [pending(3, "1990-05-10", 10.95, 79.8)], history: [pendingHistory(3, "1990-05-10"), wrong, PAID_1] }, true);
     expect(r.status).toBe("conflict");
     expect(r.conflicts?.map((c) => c.fields[0]).sort()).toEqual(["interest", "paid_on", "principal"]);
@@ -342,5 +393,37 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
     const caught = reading("1990-03-16T10:00:00-03:00", 2900);
     expect(caught.details.balance).toMatchObject({ status: "ok", streak: 0, resolved: 1 });
     expect(openCount()).toBe(0);
+  });
+
+  it("a quote read before the last prepayment is not the next cuota's, until the portal is read again", (ctx) => {
+    if (skip) ctx.skip();
+    rolledBack(() => {
+      const next = () => {
+        const ledger = deptoLedgerForLoan(mortgageId!);
+        return buildDeptoPaymentScenarioRows(ledger, loanTerms(mortgageId!), nextCuotaQuoteForLoan(mortgageId!, ledger)).at(-1)!;
+      };
+      setLoanFields(mortgageId!, { annual_rate: 0.04, term_cuotas: 360, minimum_extra_cuotas: 1 });
+      const prepaidOn = (day: string) =>
+        db.prepare(`UPDATE movements SET occurred_on = ? WHERE id IN (SELECT movement_id FROM loan_payments WHERE loan_account_id = ? AND cuota = 'prepago 1')`).run(day, mortgageId);
+      // Read at 22:00 in Chile, already the next day in UTC: it is the Chile day that counts.
+      db.prepare(`UPDATE mortgage_lender_quotes SET read_at = '1990-03-13T01:00:00Z' WHERE loan_account_id = ? AND cuota = 3`).run(mortgageId);
+      prepaidOn("1990-03-12");
+      expect(next()).toMatchObject({ cuota: "3", quoted: true, min_payment_uf: 10.9 });
+      prepaidOn("1990-03-13");
+      const computed = next();
+      expect(computed.quoted).toBeUndefined();
+      // It does not hold the portal's next read back either.
+      expect(metlifeReadInputs().latestQuoteDueOn).toBeNull();
+      const [balance, insurance] = [2900, deptoLedgerForLoan(mortgageId!).find((r) => r.cuota === "2")!.total_seguros_uf!];
+      expect(computed.min_payment_uf).toBe(computeMortgageScenarioPaymentUf(balance, 360, 3, insurance, 0.04, 1));
+      // The lender restates the same figures: they are its word on the debt after the prepayment.
+      const quotes = quoteCount();
+      const again = (at: string) => send({ ...AFTER, read_at: at, credit: { ...AFTER.credit, balance_uf: 2900 } }, true).details.quote;
+      expect(again("1990-03-17T10:00:00-03:00")).toMatchObject({ stored: true, first_seen_at: AFTER.read_at });
+      expect(next()).toMatchObject({ quoted: true, min_payment_uf: 10.9 });
+      expect(metlifeReadInputs().latestQuoteDueOn).toBe("1990-05-10");
+      expect(again("1990-03-18T10:00:00-03:00")).toMatchObject({ stored: false });
+      expect(quoteCount()).toBe(quotes + 1);
+    });
   });
 });

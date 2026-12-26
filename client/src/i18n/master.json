@@ -1530,9 +1530,10 @@
         "es": "tasa"
       },
       "colPayoff": {
-        "en": "payoff · usual pace",
-        "es": "término · ritmo habitual"
+        "en": "payoff",
+        "es": "término"
       },
+      "paidOff": { "en": "paid off", "es": "pagado" },
       "paidOf": {
         "en": "{{share}} of {{original}}",
         "es": "{{share}} de {{original}}"
@@ -6608,6 +6609,7 @@
       "yearsEarlier": { "en": "{{years}} years sooner", "es": "{{years}} años antes" },
       "termYears": { "en": "{{years}} years", "es": "{{years}} años" },
       "termMax": { "en": "maximum", "es": "máximo" },
+      "paidOffOn": { "en": "Paid off on {{date}}: nothing is owed.", "es": "Pagado por completo el {{date}}: no se debe nada." },
       "noLedger": { "en": "This loan has no payments on file yet.", "es": "Este crédito aún no tiene pagos registrados." },
       "editMinimum": { "en": "Correct the minimum payment", "es": "Corregir la cuota mínima" },
       "editMinimumTitle": { "en": "Minimum payment of cuota {{cuota}}", "es": "Cuota mínima de la cuota {{cuota}}" },

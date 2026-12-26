@@ -106,23 +106,23 @@ describe("mortgage group glance", () => {
         paymentRow({
           cuota: String(n),
           occurred_on: month(back),
-          amount_clp: 1_200_000,
+          amount_clp: 1_215_000,
           credito_restante_uf: balance,
           amortizacion_clp: 558_400,
           amortizacion_ext_clp: 0,
-          interes_clp: 601_500,
+          interes_clp: 616_500,
           incendio_clp: 20_050,
           desgravamen_clp: 20_050,
           min_uf: 30,
           max_uf: 80,
         });
       const rows = [
-        paymentRow({ cuota: "pie", occurred_on: month(5), amount_clp: 58_000_000 * scale, credito_restante_uf: 3000 * scale }),
+        paymentRow({ cuota: "pie", occurred_on: month(5), amount_clp: 72_000_000 * scale, credito_restante_uf: 3000 * scale }),
         cuota(1, 4, 3000 * scale - 14),
         cuota(2, 3, 3000 * scale - 28),
         cuota(3, 2, 3000 * scale - 42),
       ];
-      upsertPropertyAppraisalUf(props[i]!, month(5), 5400 * scale);
+      upsertPropertyAppraisalUf(props[i]!, month(5), 6000 * scale);
       for (const r of rows) {
         const prop = insMov.run(props[i], r.amount_clp, r.occurred_on, deptoPaymentHumanNote("property", r.cuota, false), null);
         insertLoanPaymentRow({ movement_id: Number(prop.lastInsertRowid), loan_account_id: loans[i]!, leg: "property", origin: "import", ...loanPaymentColumnsFromPaymentRow(r) });
@@ -165,6 +165,25 @@ describe("mortgage group glance", () => {
       expect(g.payments!.next.map((n) => n.min_share == null).sort()).toEqual([false, true]);
     } finally {
       setLoanFields(loans[1]!, { annual_rate: 0.06 });
+    }
+  });
+
+  it("a loan paid off stays listed with the day it was, and the next payments are the other's", async () => {
+    if (skip) return;
+    db.exec("SAVEPOINT paid_off");
+    try {
+      const before = (await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))!;
+      expect(before.loans.map((l) => l.paid_off_on)).toEqual([null, null]);
+      db.prepare(`UPDATE loan_payments SET balance_after_minor = 0 WHERE loan_account_id = ? AND cuota = '3'`).run(loans[1]!);
+      clearAggregationCache();
+      const g = (await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))!;
+      expect(g.loans[1]).toMatchObject({ paid_off_on: `${addCalendarMonths(chileCalendarTodayYmd().slice(0, 7), -2)}-11`, next: null, payoff: null, paid_share: 1 });
+      expect(g.next).toMatchObject({ count: 1, min: g.loans[0]!.next!.min });
+      expect(g.payments!.next).toHaveLength(1);
+    } finally {
+      db.exec("ROLLBACK TO paid_off");
+      db.exec("RELEASE paid_off");
+      clearAggregationCache();
     }
   });
 

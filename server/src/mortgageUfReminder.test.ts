@@ -6,7 +6,7 @@ import {
   type MortgageUfReminderDecisionInput,
 } from "./mortgageUfReminder.js";
 import { getVitestSantanderCcMasterAccountId, wipeVitestCcFixtureData } from "./test/vitestDbSeed.js";
-import { insertLoanPaymentRow } from "./deptoDividendosLedger.js";
+import { insertLoanPaymentRow, upsertPropertyAppraisalUf } from "./deptoDividendosLedger.js";
 import { loanAccountImportKey, propertyAccountImportKey } from "./accountIdentityKeys.js";
 import { recordPersonField } from "./loanFieldStatements.js";
 
@@ -159,7 +159,7 @@ describe("buildMortgageUfReminder (assembler, synthetic fixture)", () => {
       .run(masterId);
     db.prepare(
       `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor)
-       VALUES (?, '2099-06-11', 'TOKU *METLIFE HIPOTE', 1200000)`
+       VALUES (?, '2099-06-11', 'TOKU *METLIFE HIPOTE', 1215000)`
     ).run(Number(stmt.lastInsertRowid));
 
     // UF series: flat 06-11 & 06-20 (the next cycle's first day: Santander's close day) → qualifies;
@@ -248,6 +248,22 @@ describe("buildMortgageUfReminder (assembler, synthetic fixture)", () => {
     expect(buildMortgageUfReminder("2099-06-11").show).toBe(true);
   });
 
+  it("reminds of nothing once the loan is paid off", () => {
+    if (masterId == null) return;
+    const mov = db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 1000000, 'clp', '2099-05-11', NULL)`).run(property);
+    upsertPropertyAppraisalUf(property, "2099-05-11", 100);
+    const empty = { min_payment: null, max_payment: null, principal: null, extra_principal: null, interest: null, insurance_fire: null, insurance_life: null, prepayment_charge: null };
+    insertLoanPaymentRow({ movement_id: Number(mov.lastInsertRowid), loan_account_id: loan, leg: "property", origin: "manual", cuota: "1", loan_currency: "uf", payment_currency: "clp", balance_after: 10, ...empty });
+    try {
+      expect(buildMortgageUfReminder("2099-06-11").show).toBe(true);
+      db.prepare(`UPDATE loan_payments SET balance_after_minor = 0 WHERE movement_id = ?`).run(mov.lastInsertRowid);
+      expect(buildMortgageUfReminder("2099-06-11")).toMatchObject({ show: false, reason: "already_paid" });
+    } finally {
+      db.prepare(`DELETE FROM movements WHERE id = ?`).run(mov.lastInsertRowid);
+      db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(property);
+    }
+  });
+
   it("hides with already_paid once a numeric-cuota mortgage payment is logged in the window", () => {
     if (masterId == null) return;
     // A prepago in the window must NOT count as paid.
@@ -277,7 +293,7 @@ describe("buildMortgageUfReminder (assembler, synthetic fixture)", () => {
     // A regular numeric cuota → already_paid.
     const paidMov = db
       .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', '2099-06-11', NULL)`)
-      .run(loan, 1_200_000);
+      .run(loan, 1_215_000);
     paidMovementId = Number(paidMov.lastInsertRowid);
     insertLoanPaymentRow({
       movement_id: paidMovementId,

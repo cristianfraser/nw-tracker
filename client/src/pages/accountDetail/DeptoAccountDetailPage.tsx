@@ -83,6 +83,11 @@ export function DeptoAccountDetailPage({ data }: { data: AccountDetailPageData }
               payCurrency={payCurrency}
             />
           ) : null}
+          {mortgage?.paid_off_on ? (
+            <PageGridTile id="depto-paid-off">
+              <p className="muted">{t("accountDetail.depto.paidOffOn", { date: mortgage.paid_off_on })}</p>
+            </PageGridTile>
+          ) : null}
           <PageGridTile id="depto-payments">
             <h2>{t("accountDetail.depto.paymentsTitle")}</h2>
             <div className={loadableClass(loading)} aria-busy={loading || undefined}>

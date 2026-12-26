@@ -32,6 +32,7 @@ import { cachedAccountDetailBundle } from "./accountDetailBundle.js";
 import { getAccountColorRgb } from "./chartColorRgb.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listLiabilitiesTabAccountRows } from "./liabilityTabAccounts.js";
+import { annualRateOfMonthly } from "./loanRate.js";
 import type { TsUnit } from "./rates.js";
 import { convertValue } from "./valueConvert.js";
 import { getBenchmark } from "./benchmarkLevels.js";
@@ -134,8 +135,9 @@ function loanDto(accountId: number, name: string, glance: MortgageGlance, unit: 
               ? {}
               : { agreed: next.agreed && { loan: next.agreed.loan, value: inUnit(next.agreed.pay, glance.payment_currency, unit, asOf, `account ${accountId} next cuota`) } }),
           },
-    annual_rate: monthlyRate == null ? null : (1 + monthlyRate) ** 12 - 1,
+    annual_rate: monthlyRate == null ? null : annualRateOfMonthly(monthlyRate),
     payoff: payoff == null ? null : { date: payoff.end_date, cuotas: payoff.cuotas },
+    paid_off_on: glance.mortgage.paid_off_on,
   };
 }
 
@@ -303,7 +305,7 @@ export async function buildMortgageGroupGlance(slug: string, unit: TsUnit): Prom
     const cuotas = nextOnes.map((x) => ({ glance: x.glance, own: x.glance.mortgage.payments.next! }));
     const dates = cuotas.map((c) => c.own.date).sort();
     // What is due at least and at most; a loan still owed with none (its type or day not stated) leaves the sum unknown, never partial.
-    const unknown = withLedger.some((x) => x.glance.mortgage.payments.next == null && x.glance.mortgage.balance.left_loan > 0);
+    const unknown = withLedger.some((x) => x.glance.mortgage.payments.next == null && x.glance.mortgage.paid_off_on == null);
     const total = (what: string, pick: (n: DeptoNextCuotaDto) => number | null): number | null => {
       if (unknown) return null;
       let out = 0;

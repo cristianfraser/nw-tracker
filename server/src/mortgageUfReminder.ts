@@ -25,8 +25,10 @@ import { mortgageCuotaCycleOf, mortgageCuotaWindow } from "./mortgageCuotaDay.js
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { storedPairRatesInRange } from "./rates.js";
 import { propertyLoanPairs } from "./accountRoles.js";
+import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { loanTerms } from "./loanTerms.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
+import { isLoanPaidOff } from "./mortgageScenarioPayments.js";
 import { supersededTargetLast4 } from "./cards/lifecycle.js";
 import { resolveMasterAccountIdForCardLast4 } from "./cards/config.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
@@ -251,7 +253,7 @@ export function buildMortgageUfReminder(todayYmd: string = chileCalendarTodayYmd
   return each.find((r) => r.show) ?? each[0] ?? { ...mortgageUfReminderOff(), reason: "no_cc_mortgage_line" };
 }
 
-/** One loan's reminder, from its own cuota day, its lender's card lines and its payments; none for a fixed payment, or while its type or day is not stated. */
+/** One loan's reminder, from its own cuota day, its lender's card lines and its payments; none for a fixed payment, a loan paid off, or while its type or day is not stated. */
 export function mortgageUfReminderOfLoan(todayYmd: string, loanAccountId: number): MortgageUfReminderPayload {
   const masterId = resolveMortgageCcMasterId(loanAccountId);
   const emptyWindow = {
@@ -274,6 +276,8 @@ export function mortgageUfReminderOfLoan(todayYmd: string, loanAccountId: number
     .prepare(`SELECT DISTINCT loan_currency FROM loan_payments WHERE loan_account_id = ?`)
     .all(loanAccountId) as { loan_currency: string }[];
   if (stated.some((r) => r.loan_currency !== "uf")) return hidden("not_qualified", emptyWindow); // convention-ok: this reminder is about the UF itself
+
+  if (isLoanPaidOff(deptoLedgerForLoan(loanAccountId))) return hidden("already_paid", emptyWindow);
 
   const card_last4 = cardLast4ForAccount(masterId);
 

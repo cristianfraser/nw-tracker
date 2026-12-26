@@ -7,8 +7,8 @@
  *   and one of a loan with a prepayment that waits: that one is walked (`loanFillForward.ts`).
  * - The quote: every pending cuota's figures go to `mortgage_lender_quotes` (migration 308), its
  *   insurance in UF from the cuota's own history row; a reading whose figures equal the latest row
- *   stored for that cuota stores nothing. «Upcoming» and the mortgage scenarios read it
- *   (`mortgageLenderQuoteForCuota`).
+ *   stored for that cuota stores nothing, unless a prepayment came between the two: that row is no
+ *   longer read (`nextCuotaQuoteForLoan`), and the same figures after it are the lender's new word.
  * - A paid cuota the ledger has (the same pesos on the same day, whatever number a person gave it, else
  *   the same cuota number) is never written over. It is cross-checked
  *   field by field — principal, extra principal, interest, the two insurances and the total to the
@@ -67,7 +67,7 @@ import { loanPaymentType, loanTerms } from "./loanTerms.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { computeMortgagePaymentRow, numericCuota } from "./mortgagePaymentCompute.js";
 import type { MortgagePaymentInput } from "./mortgagePaymentTypes.js";
-import { mortgageLenderQuoteForCuota, type StoredLenderQuote } from "./mortgageLenderQuotes.js";
+import { isQuoteFromBeforePrepayment, mortgageLenderQuoteOfPaidCuota, type StoredLenderQuote } from "./mortgageLenderQuotes.js";
 
 /** 4-decimal UF figures on both sides; 0,0002 is the CLP→UF rounding noise, never a real gap. */
 export const UF_TOLERANCE = 0.0002;
@@ -141,7 +141,7 @@ function storeQuote(
     .prepare(`SELECT MIN(first_seen_at) AS f FROM mortgage_lender_quotes WHERE lender = ? AND credit_number = ? AND cuota = ?`)
     .get(payload.lender, payload.credit_number, due.cuota) as { f: string | null };
   const firstSeen = first.f ?? payload.read_at;
-  if (latest && QUOTE_FIGURES.every((f) => latest[f] === figures[f])) return { stored: false, first_seen_at: firstSeen };
+  if (latest && !isQuoteFromBeforePrepayment(latest) && QUOTE_FIGURES.every((f) => latest[f] === figures[f])) return { stored: false, first_seen_at: firstSeen };
   db.prepare(
     `INSERT INTO mortgage_lender_quotes (
        lender, credit_number, loan_account_id, cuota, due_on, fee_uf, fee_pesos, min_uf, min_pesos, max_uf, max_pesos,
@@ -346,7 +346,7 @@ export function writeLenderCuota(
   balances: { before: number | null; after: number; derived: boolean; chainTolerance?: number },
   currencies: LenderCurrencies = UF_IN_PESOS
 ): { differences: Difference[] } | { movementId: number; quoted: boolean } {
-  const quote = mortgageLenderQuoteForCuota(loanId, h.cuota);
+  const quote = mortgageLenderQuoteOfPaidCuota(loanId, h.cuota, h.paid_on!);
   const input = { ...inputFromHistory(h, balances.after, quote), ...(balances.before != null ? { balance_before_uf: balances.before } : {}) };
   const differences: Difference[] = [];
   checkReceipts(payload, h, differences);

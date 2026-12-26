@@ -69,6 +69,7 @@ import { compareArrival, type FlowArrival } from "../flows/flowFirstSeen.js";
 import type { PlantedPaymentRow } from "../ccPlantedPayments.js";
 import { isCardDebtTransferLine, isCardPaymentLine } from "../ccPaymentLines.js";
 import type { CardLineKind } from "nw-tracker-contracts";
+import { unannullableReason } from "./lineKinds.js";
 
 // ── input ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -231,6 +232,7 @@ export type RemoveReason =
   | "superseded_by_plan"
   | "settled_by_statement"
   | "not_annullable"
+  | "payment_not_on_statement"
   | "covered_by_plan"
   | "another_shape";
 
@@ -978,7 +980,7 @@ export function planCardStatementLines(input: CardStatementLinePlanInput): CardS
         ? "another_shape"
         : tagged || findPlanAmong(input.plans_after, line.merchant, linePurchaseIso(line) ?? "", Math.abs(line.amount ?? 0), line.currency)
           ? "covered_by_plan"
-          : "not_annullable";
+          : unannullableReason(line.kind);
     }
     const ambiguity = countsDiffer.has(id) ? "counts_differ" : reimportAmbiguous.has(id) || severalCandidates.has(id) ? "several_candidates" : null;
     plan.remove.push({
