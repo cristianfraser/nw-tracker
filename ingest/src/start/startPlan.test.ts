@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SetupConfig } from "../setup/setupConfig.js";
-import { planStart, startCheckLines, type StartFacts } from "./startPlan.js";
+import { planStart, prerequisiteProblems, startCheckLines, type StartFacts } from "./startPlan.js";
 
 const setup = (sources: SetupConfig["sources"], extra: Partial<SetupConfig> = {}): SetupConfig => ({ version: 1, sources, ...extra });
 
@@ -114,6 +114,12 @@ describe("npm start: what it would launch", () => {
     expect(ready).toMatch(/the first import made[\s\S]*stale, it would be built first[\s\S]*Everything it needs is here[\s\S]*ingest-service\.log[\s\S]*server\.log/);
     // Not set up: nothing to list, only what to do.
     expect(startCheckLines(facts({ setup: null })).at(-1)).toMatch(/npm run setup first/);
+  });
+
+  it("with no source counted on it asks for the tools every installation needs, and for nothing of the start", () => {
+    const busy = facts({ env: { NW_TRACKER_TEST_DB: "x.db" }, portFree: { server: false, ingest: false }, clientDistIsLink: true }, { uv: false });
+    expect(prerequisiteProblems(busy, null)).toEqual([]);
+    expect(prerequisiteProblems(facts({}, { qpdf: false }), null)).toEqual([expect.stringContaining("brew install qpdf")]);
   });
 
   it("asks for Chrome only where a switched-on source needs it", () => {

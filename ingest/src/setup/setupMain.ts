@@ -1,11 +1,14 @@
 /**
  * `npm run setup` (repo root): the first-time setup wizard in this terminal (`wizard.ts`).
- * Exits 1 where it cannot run (not a Mac), 130 when the person closes it half-way: what was
+ * Exits 1 where it cannot run (not a Mac, or a tool is missing), 130 when the person closes it half-way: what was
  * answered until then is saved, and running it again goes on from there.
  */
 import { fintualSignInAndStore } from "../fintual/sessionBrowser.js";
 import { keychainStore } from "../keychain.js";
 import { buildLiderReader } from "../lider/readerEnv.js";
+import { resolveRepoRoot } from "../paths.js";
+import { readMachineFacts } from "../start/machineFacts.js";
+import { prerequisiteProblems } from "../start/startPlan.js";
 import { checkMailInbox } from "./mailCheck.js";
 import { processTerminal, TerminalClosedError } from "./terminal.js";
 import { runSetupWizard } from "./wizard.js";
@@ -19,9 +22,10 @@ try {
     checks: { mail: checkMailInbox },
     fintualSignIn: async (email) => void (await fintualSignInAndStore({ email, attended: true, keychain })),
     installLiderReader: () => buildLiderReader({ say: (line) => terminal.say(line) }),
+    prerequisites: (setup) => prerequisiteProblems(readMachineFacts(resolveRepoRoot()), setup),
     platform: process.platform,
   });
-  if (outcome === "unsupported") process.exitCode = 1;
+  if (outcome !== "done") process.exitCode = 1;
 } catch (err) {
   if (!(err instanceof TerminalClosedError)) throw err;
   terminal.say();

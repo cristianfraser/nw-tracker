@@ -18,23 +18,16 @@ import type { SetupConfig } from "../setup/setupConfig.js";
 /** The sources whose step opens a Chrome window (every site sign-in but Lider's, which has its own reader). */
 const CHROME_SOURCES: readonly SourceId[] = ["santander", "fintual", "racional", "afp-uno", "afc", "buk", "metlife"];
 
-export type StartFacts = {
+/** The machine's part of the facts (`machineFacts.ts`): what the setup wizard checks too. */
+export type MachineFacts = {
   platform: NodeJS.Platform;
-  repoRoot: string;
   /** `process.versions.node` and the version `.nvmrc` names. */
   nodeVersion: string;
   wantedNodeVersion: string;
-  /** `cfraser/setup.json`, or null when the wizard never ran. */
-  setup: SetupConfig | null;
-  /** Whether the copies that leave the machine are made (`backupsSkip`). */
-  backups: boolean;
-  /** `server/data/nw-tracker.db`: without it this start would be the first one. */
-  databaseExists: boolean;
-  env: NodeJS.ProcessEnv;
   has: {
     /** `node_modules/.bin/tsx`: `npm ci` ran. */
     dependencies: boolean;
-    /** `better-sqlite3` loads in `server/`: npm 11 may leave its install script unrun. */
+    /** `better-sqlite3` loads in `server/`: npm may leave its install script unrun. */
     sqlite: boolean;
     qpdf: boolean;
     pdftotext: boolean;
@@ -45,10 +38,21 @@ export type StartFacts = {
     uv: boolean;
     chrome: boolean;
   };
-  /** Lider BCI's site waits for a person: nobody signed in here yet, or the session ended. */
-  liderSignInNeeded: boolean;
   /** What `uv.lock` states and the Python environment lacks (`ingest/python/env_lock_check.py`); empty when they agree or none is built. */
   pythonEnvBehind: readonly string[];
+};
+
+export type StartFacts = MachineFacts & {
+  repoRoot: string;
+  /** `cfraser/setup.json`, or null when the wizard never ran. */
+  setup: SetupConfig | null;
+  /** Whether the copies that leave the machine are made (`backupsSkip`). */
+  backups: boolean;
+  /** `server/data/nw-tracker.db`: without it this start would be the first one. */
+  databaseExists: boolean;
+  env: NodeJS.ProcessEnv;
+  /** Lider BCI's site waits for a person: nobody signed in here yet, or the session ended. */
+  liderSignInNeeded: boolean;
   /** Whether nothing listens on each port yet. */
   portFree: { server: boolean; ingest: boolean };
   /** `client/dist` against the commit checked out: built for it, built for another, or not built. */
@@ -93,10 +97,8 @@ const liderOn = (setup: SetupConfig): boolean => setup.sources.lider?.enabled ==
 const buildsLiderReader = (facts: StartFacts, setup: SetupConfig): boolean =>
   liderOn(setup) && (facts.has.liderReader === "missing" || (facts.has.liderReader === "outdated" && facts.has.uv));
 
-/** Every reason this machine cannot start, each with the command that fixes it; empty when it can. */
-function problemsOf(facts: StartFacts, setup: SetupConfig): string[] {
+function runtimeProblems(facts: MachineFacts): string[] {
   const problems: string[] = [];
-  const on = (source: SourceId): boolean => setup.sources[source]?.enabled === true;
   if (major(facts.nodeVersion) !== major(facts.wantedNodeVersion)) {
     problems.push(`Node ${facts.nodeVersion} is running, and this needs Node ${facts.wantedNodeVersion} (.nvmrc). Fix: nvm install && nvm use`);
   }
@@ -104,14 +106,12 @@ function problemsOf(facts: StartFacts, setup: SetupConfig): string[] {
   else if (!facts.has.sqlite) {
     problems.push("The database module did not build (npm may skip its install script). Fix: (cd server/node_modules/better-sqlite3 && npx --yes node-gyp rebuild --release)");
   }
-  if (facts.env.NW_TRACKER_TEST_DB?.trim()) {
-    problems.push("NW_TRACKER_TEST_DB is set: npm start runs the real database, so unset it (a development server is npm run dev:server).");
-  }
-  if (facts.clientDistIsLink) {
-    problems.push("client/dist is a link, as on a server deployed by scripts/server-deploy.sh: that installation is run by its LaunchAgents, not by npm start.");
-  }
-  if (!facts.portFree.server) problems.push(`Something already listens on port ${serverPort(facts.env)} (another npm start, a development server, or the LaunchAgent's server). Stop it first.`);
-  if (!facts.portFree.ingest) problems.push(`Something already listens on port ${ingestPort(facts.env)} (another ingest service). Stop it first.`);
+  return problems;
+}
+
+/** The tools to install; Chrome and uv only for the sources `setup` switches on. */
+function toolProblems(facts: MachineFacts, setup: SetupConfig | null): string[] {
+  const problems: string[] = [];
   const missingPdfTools = [facts.has.pdftotext ? null : "poppler", facts.has.qpdf ? null : "qpdf"].filter((t) => t !== null);
   if (missingPdfTools.length > 0) {
     problems.push(`The PDF tools are missing (${missingPdfTools.join(", ")}): every statement is a PDF. Fix: brew install ${missingPdfTools.join(" ")}`);
@@ -121,7 +121,8 @@ function problemsOf(facts: StartFacts, setup: SetupConfig): string[] {
   } else if (facts.pythonEnvBehind.length > 0) {
     problems.push(`The Python environment is not the one ingest/python/uv.lock states (${facts.pythonEnvBehind.join("; ")}). Fix: (cd ingest/python && uv sync --frozen), with uv from brew install uv`);
   }
-  const chromeFor = CHROME_SOURCES.filter(on);
+  if (setup === null) return problems;
+  const chromeFor = CHROME_SOURCES.filter((source) => setup.sources[source]?.enabled === true);
   if (chromeFor.length > 0 && !facts.has.chrome) {
     problems.push(`Google Chrome is not installed, and these sources sign in through it: ${chromeFor.join(", ")}. Fix: brew install --cask google-chrome (or switch them off: npm run setup)`);
   }
@@ -129,6 +130,25 @@ function problemsOf(facts: StartFacts, setup: SetupConfig): string[] {
     problems.push("uv is not installed, and it installs the reader of Lider BCI's site. Fix: brew install uv (or switch Lider off: npm run setup)");
   }
   return problems;
+}
+
+/** What this machine lacks for the app with `setup`'s sources on (null: no source), each with the command that fixes it. */
+export function prerequisiteProblems(facts: MachineFacts, setup: SetupConfig | null): string[] {
+  return [...runtimeProblems(facts), ...toolProblems(facts, setup)];
+}
+
+/** Every reason this machine cannot start, each with the command that fixes it; empty when it can. */
+function problemsOf(facts: StartFacts, setup: SetupConfig): string[] {
+  const problems = runtimeProblems(facts);
+  if (facts.env.NW_TRACKER_TEST_DB?.trim()) {
+    problems.push("NW_TRACKER_TEST_DB is set: npm start runs the real database, so unset it (a development server is npm run dev:server).");
+  }
+  if (facts.clientDistIsLink) {
+    problems.push("client/dist is a link, as on a server deployed by scripts/server-deploy.sh: that installation is run by its LaunchAgents, not by npm start.");
+  }
+  if (!facts.portFree.server) problems.push(`Something already listens on port ${serverPort(facts.env)} (another npm start, a development server, or the LaunchAgent's server). Stop it first.`);
+  if (!facts.portFree.ingest) problems.push(`Something already listens on port ${ingestPort(facts.env)} (another ingest service). Stop it first.`);
+  return [...problems, ...toolProblems(facts, setup)];
 }
 
 function serverPort(env: NodeJS.ProcessEnv): number {
