@@ -3,6 +3,7 @@ import type { BankAccountStatementsPayload } from "nw-tracker-contracts";
 import { applyBankTransferNotices } from "./bankTransferNotices.js";
 import { applyFetchedBankAccountMovements } from "./bankAccountMovementsApply.js";
 import { applyBankAccountStatements } from "./bankAccountStatementsApply.js";
+import { listAutomaticMirrorPairs } from "./confirmedMirrorPairs.js";
 import { db } from "./db.js";
 import { recordBankListingRead } from "./bankDataCoverage.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -15,7 +16,7 @@ import { convertMirrorPairs, rejectMirrorPairs, unrejectMirrorPairs } from "./mo
 import { listMirrorPairCandidates } from "./movementMirrorPairs.js";
 import { sumClpThroughDate } from "./movementTransfer.js";
 import { repointMovementReferences } from "./movementWrites.js";
-import { listAutomaticMirrorPairs, settleAutomaticMirrorPairs, undoAutomaticMirrorPair } from "./automaticMirrorSettle.js";
+import { settleAutomaticMirrorPairs, undoAutomaticMirrorPair } from "./automaticMirrorSettle.js";
 import { READ_AFTER_ROWS } from "./test/listingFetch.js";
 
 /** Two synthetic accounts of one bank in 1807, each case in a rolled-back transaction. */

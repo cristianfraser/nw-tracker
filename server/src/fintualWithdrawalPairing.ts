@@ -86,7 +86,7 @@ export type RetiroCreditQuery = { account_id: number; amount: number; paid_on: s
  * batch cannot say which. Null: none fits.
  *
  * Single-leg rows only: a row that is already a transfer has been attributed, and re-promoting it would
- * rewrite a real relationship. A credit dated before the payment day cannot be this retiro's money.
+ * rewrite a real relationship, and so has one a person linked to another withdrawal. A credit dated before the payment day cannot be this retiro's money.
  */
 export function matchRetiroCredits(queries: readonly (RetiroCreditQuery | null)[]): (CheckingCreditMatch | "ambiguous" | null)[] {
   const fitting = db.prepare(
@@ -95,6 +95,7 @@ export function matchRetiroCredits(queries: readonly (RetiroCreditQuery | null)[
        AND from_account_id IS NULL AND to_account_id IS NULL
        AND ${movementNotHistoryGapSql("movements")}
        AND currency = 'clp'
+       AND NOT EXISTS (SELECT 1 FROM flow_links l WHERE l.kind = 'funded_deposit' AND l.link_source = 'manual' AND l.counterpart_flow_id = movements.flow_id)
        AND ROUND(${minorAmountSql("amount_minor", "currency")}) = ROUND(?)
        AND occurred_on BETWEEN ? AND ?
      ORDER BY occurred_on, id`

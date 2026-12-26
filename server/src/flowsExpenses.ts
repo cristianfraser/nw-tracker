@@ -111,6 +111,7 @@ import {
 } from "./ccExpensePeriodMonth.js";
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 
+import { cashWithdrawalExpenseLines } from "./cashWithdrawals.js";
 import { buildCheckingGastosLinesForAccounts, foreignCheckingLineMoney } from "./flowsCheckingGastos.js";
 import { listCheckingRoleAccountIds, loadDepositMatchCandidates, loadMovementBalanceCashCredits } from "./checkingCartolaLoaders.js";
 
@@ -872,7 +873,8 @@ function loadCheckingGastosLinesForExpenses(): FlowCcExpenseLineRowDraft[] {
 function* checkingGastosLinesForExpenses(): Generator<void, FlowCcExpenseLineRowDraft[], void> {
   // The peso checking members and the dollar checking accounts (a US bank account's debits).
   const accountIds = [...listCheckingRoleAccountIds()];
-  if (accountIds.length === 0) return [];
+  const cash = cashWithdrawalExpenseLines();
+  if (accountIds.length === 0) return cash;
 
   const depositCandidates = loadDepositMatchCandidates();
   yield;
@@ -888,7 +890,7 @@ function* checkingGastosLinesForExpenses(): Generator<void, FlowCcExpenseLineRow
     checkingCredits,
   });
   yield;
-  return [...lines, ...checkingExpenseRefundLineDrafts()];
+  return [...lines, ...cash, ...checkingExpenseRefundLineDrafts()];
 }
 
 /**

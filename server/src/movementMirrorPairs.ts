@@ -8,7 +8,7 @@
  * (movementMirrorConvert.ts) or rejected (movement_mirror_pair_rejections, permanent).
  *
  * Pairing mirrors resolveInternalNetWorthTransfers (flowsDepositsReconciliation.ts): greedy
- * 1:1, closest gap first. Confidence "high" (batch-approvable) requires a unique match in both
+ * 1:1, closest first (`closeness`). Confidence "high" (batch-approvable) requires a unique match in both
  * directions, the legs inside the cartola business-day window (bankDateMatchesTransferDate —
  * so converting cannot duplicate on a cartola re-import), and no month straddle (converting moves
  * the later leg's money into the earlier month in every display, which deserves a look). A
@@ -55,6 +55,7 @@ import { bankPrintedText, counterpartReader, type CounterpartReader } from "./mi
 import { ownTraspasoEvidence } from "./ownTraspasoEvidence.js";
 import { EXPENSE_DEPOSIT_LINKS_SQL } from "./flows/flowLinks.js";
 import { isForeignCashAccountIn } from "./cashCurrency.js";
+import { handReturnLinks } from "./handReturnLinks.js";
 import { HOME_CURRENCY } from "./displayUnits.js";
 import { HOUSING_SAVINGS_KIND } from "./savingsRows.js";
 import { unemploymentFundBankRowIds } from "./unemploymentFundBankRows.js";
@@ -234,8 +235,11 @@ function loadEligibleLegs(): EligibleLegRow[] {
   )
     .filter((r) => isForeignCashAccountIn(r.account_id, r.currency))
     .map(({ flow_kind, ...r }) => ({ ...r, amount: flow_kind === "withdrawal" ? -Math.abs(r.amount) : Math.abs(r.amount) }));
-  if (foreign.length === 0) return pesos;
-  return [...pesos, ...foreign].sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.id - b.id);
+  // The credit's own link leaves it out above; the withdrawal's leaves it out here.
+  const answered = new Set([...handReturnLinks().map((l) => l.withdrawal_movement_id), ...(db.prepare(`SELECT m.id FROM flow_cash_withdrawals c JOIN movements m ON m.flow_id = c.flow_id`).pluck().all() as number[])]);
+  return [...pesos, ...foreign]
+    .filter((r) => !answered.has(r.id))
+    .sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.id - b.id);
 }
 
 /**
@@ -344,7 +348,7 @@ function legHasUnits(leg: { units_delta: number | null }): boolean {
   return leg.units_delta != null && Number.isFinite(leg.units_delta) && leg.units_delta !== 0;
 }
 
-function toLegDto(row: EligibleLegRow, kindSlug: string | null): MirrorLegDto {
+export function toLegDto(row: EligibleLegRow, kindSlug: string | null): MirrorLegDto {
   return {
     movement_id: row.id,
     account_id: row.account_id,
@@ -424,6 +428,8 @@ export function collectLinkedLegPairs(): LinkedLegPair[] {
     const inn = depositStmt.get(r.deposit_movement_id) as EligibleLegRow | undefined;
     if (!out || !inn || !kindIsLegOnItsAccount(out) || !kindIsLegOnItsAccount(inn)) continue;
     if (Math.round(Math.abs(out.amount)) !== Math.round(inn.amount)) continue;
+    // A wire sent back to the account it left (`handReturnLinks.ts`): no transfer is from an account to itself.
+    if (out.account_id === inn.account_id) continue;
     pairs.push({ out, in: inn, link_source: r.link_source });
   }
   return pairs;
@@ -535,6 +541,18 @@ export function pairingWindow(
   return { gap: Math.abs(daysBetweenIso(out.occurred_on, inn.occurred_on)), monthPrecision };
 }
 
+/** Days no gap inside one month reaches. */
+const OUTSIDE_STAMPED_MONTH = 31;
+
+/**
+ * How near two legs are, for ranking. A month-precision leg is stamped with a month's end that is not its day, so a
+ * leg anywhere inside that month goes before one across its boundary, which is nearer to the stamp and to nothing else.
+ */
+export function closeness(out: { occurred_on: string }, inn: { occurred_on: string }, monthPrecision: boolean): number {
+  const gap = Math.abs(daysBetweenIso(out.occurred_on, inn.occurred_on));
+  return monthPrecision && monthKey(out.occurred_on) !== monthKey(inn.occurred_on) ? gap + OUTSIDE_STAMPED_MONTH : gap;
+}
+
 /** Window flags of a pair: the cartola re-import window, and whether it crosses a month. */
 function pairFlags(out: EligibleLegRow, inn: EligibleLegRow): { withinWindow: boolean; monthStraddle: boolean } {
   return {
@@ -565,7 +583,7 @@ function pairBlockedReason(outId: number, inId: number): MirrorPairBlockedReason
 }
 
 /**
- * All current mirror-pair candidates, greedily consumed 1:1 (gap asc, amount desc, ids asc).
+ * All current mirror-pair candidates, greedily consumed 1:1 ({@link closeness}, amount desc, ids asc).
  * Rejected combinations are skipped during enumeration, so a rejected pair's legs stay free to
  * match other partners. Candidate counts and alternatives are computed on the full non-rejected
  * match sets before greedy consumption. Link-established pairs come first and consume their legs, then
@@ -590,7 +608,7 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
 
   pairs.sort(
     (a, b) =>
-      a.gap - b.gap ||
+      closeness(a.out, a.in, a.monthPrecision) - closeness(b.out, b.in, b.monthPrecision) ||
       Math.abs(b.out.amount) - Math.abs(a.out.amount) ||
       a.out.id - b.out.id ||
       a.in.id - b.in.id
@@ -656,6 +674,7 @@ export function listMirrorPairCandidates(): MirrorPairCandidate[] {
     const printsApart = bank.contradicts(p.out, p.in);
     const inAlternatives = (ownTraspaso ? [] : (insByOut.get(p.out.id) ?? []))
       .filter((i) => i.id !== p.in.id)
+      .sort((a, b) => closeness(p.out, a, p.monthPrecision) - closeness(p.out, b, p.monthPrecision))
       .map((i) => alternative(ctx, p.out, i, "in"));
     const outAlternatives = (ownTraspaso ? [] : (outsByIn.get(p.in.id) ?? []))
       .filter((o) => o.id !== p.out.id)

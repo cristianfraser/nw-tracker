@@ -1,3 +1,5 @@
+import { cashWithdrawalExpenseLines } from "./cashWithdrawals.js";
+import { handReturnLinks } from "./handReturnLinks.js";
 import { minorAmountSql } from "./moneySql.js";
 import { InputError } from "./inputError.js";
 import { isForeignCashKindSlug } from "./cashCurrency.js";
@@ -82,9 +84,13 @@ export function checkingGastosMovementBelongs(movementId: number): {
   ok: boolean;
   account_id?: number;
   merchant_key?: string;
+  /** Its category is its own, never its text's rule (`cashWithdrawals.ts`). */
+  ownCategoryOnly?: boolean;
 } {
   const foreign = foreignCheckingGastosMovementBelongs(movementId);
   if (foreign != null) return foreign;
+  const cash = cashWithdrawalExpenseLines().find((l) => l.statement_line_id === movementId);
+  if (cash != null) return { ok: true, account_id: cash.account_id, merchant_key: cash.merchant_key, ownCategoryOnly: true };
   const checkingIds = new Set(listMovementBalanceCashAccountIds());
   if (checkingIds.size === 0) return { ok: false };
 
@@ -189,6 +195,7 @@ export function checkingGastosMovementCategoryTarget(movementId: number): Expens
     lineCategoryRowIds: [],
     marksDeclinedAuto: false,
     clearsDeclinedAuto: false,
+    ownCategoryOnly: belong.ownCategoryOnly,
   };
 }
 
@@ -1138,7 +1145,10 @@ function createCheckingGastosLineBuilder(opts?: CheckingGastosLineBuilderOptions
     });
   };
 
+  // The bank gave these back, a person said: no spending, and no deposit is theirs to fund.
+  const sentBack = new Set(handReturnLinks().filter((l) => l.sent_back).map((l) => l.withdrawal_movement_id));
   const processRow = (row: (typeof rows)[number]): void => {
+    if (sentBack.has(row.id)) return;
     const description = row.description;
     if (isExcludedCheckingWithdrawal(description)) {
       // Fintual / reserva investment-funding transfers are excluded from the gastos list, but must

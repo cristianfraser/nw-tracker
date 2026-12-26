@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { listBrokerNamedLines } from "./brokerNamedLines.js";
 import type { BrokerSlug } from "./brokerSlug.js";
+import { confirmCapitalReturn } from "./capitalReturnAnswers.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
 import "./expenseAssignmentWrites.js";
@@ -137,7 +138,7 @@ describe("bank lines that name a broker", () => {
     bankLine(w, "1812-03-05", AMOUNT);
     bankLine(w, "1812-06-05", AMOUNT);
     bankLine(w, "1812-07-05", -AMOUNT);
-    const own = () => checkBrokerLines(listBrokerNamedLines().filter((l) => l.account_id === w.bank), "1812-07-20", []);
+    const own = () => checkBrokerLines(listBrokerNamedLines().filter((l) => l.account_id === w.bank), "1812-07-20", { redemptions: [], sent_back_wires: [] });
     const sections = [{ section: "broker_lines" as const, prefixes: ["broker-lines:"], run: own }];
     expect(own().findings.map((f) => f.key)).toEqual(["broker-lines:fintual"]);
     expect(own().findings[0]?.body).toContain("2 bank movements name fintual (1 in, 1 out, 1812-06-05 to 1812-07-05)");
@@ -151,7 +152,7 @@ describe("bank lines that name a broker", () => {
 
   it("raise it for a line after the broker's last movement only once the movement had time to arrive", world((w) => {
     bankLine(w, "1812-12-20", AMOUNT);
-    const keys = (today: string) => checkBrokerLines(listBrokerNamedLines().filter((l) => l.account_id === w.bank), today, []).findings.map((f) => f.key);
+    const keys = (today: string) => checkBrokerLines(listBrokerNamedLines().filter((l) => l.account_id === w.bank), today, { redemptions: [], sent_back_wires: [] }).findings.map((f) => f.key);
     expect(keys("1813-01-03")).toEqual([]);
     expect(keys("1813-01-04")).toEqual(["broker-lines:fintual"]);
   }));
@@ -160,7 +161,7 @@ describe("bank lines that name a broker", () => {
 describe("withdrawals with no bank credit", () => {
   /** What the nightly check says of the goal's withdrawals on `today`. */
   const findings = (w: World, today: string) =>
-    checkBrokerLines([], today, classifyDepositsReconciliation().redemptions.filter((r) => r.account_id === w.goal)).findings;
+    checkBrokerLines([], today, { redemptions: classifyDepositsReconciliation().redemptions.filter((r) => r.account_id === w.goal), sent_back_wires: [] }).findings;
   const cartola = (w: World, month: string) =>
     db.prepare(`INSERT INTO checking_cartola_imports (account_id, period_month, source_file) VALUES (?, ?, ?)`).run(w.bank, month, `vitest-named-lines-${++seq}.xlsx`);
 
@@ -216,5 +217,27 @@ describe("withdrawals with no bank credit", () => {
     bankLine(w, "1812-06-06", AMOUNT, "0777777777 Transf.");
     expect(findings(w, "1812-06-19")).toEqual([]);
     expect(findings(w, "1812-06-20")[0]?.body).toContain("0 with no credit in its documents, 1 whose credit nothing proves");
+  }));
+});
+
+describe("wires to a fund the bank may have sent back", () => {
+  it("raise one condition while recent, in place of the broker's, which ends with the answer", world((w) => {
+    const wire = bankLine(w, "1812-06-05", -AMOUNT, `${rut("fintual")} Transf a FINTUAL ADMINISTRADORA G`);
+    const back = bankLine(w, "1812-06-09", AMOUNT, "ABONO TRANSFERENCIA ELECTRONICA");
+    const keys = (today: string) => {
+      const page = classifyDepositsReconciliation();
+      const lines = listBrokerNamedLines().filter((l) => l.account_id === w.bank);
+      return checkBrokerLines(lines, today, { redemptions: [], sent_back_wires: page.sent_back_wires.filter((r) => r.account_id === w.bank) }).findings.map((f) => f.key);
+    };
+    expect(listBrokerNamedLines().find((l) => l.movement_id === wire)).toMatchObject({ reason: "waiting_for_person", waits_on: [back] });
+    expect(onPage(w)).toEqual([]);
+    expect(keys("1812-06-19")).toEqual([]);
+    expect(keys("1812-06-20")).toEqual(["broker-lines:sent-back-wires"]);
+    // Old ones are on the page only.
+    expect(keys("1812-11-20")).toEqual([]);
+    expect(classifyDepositsReconciliation().sent_back_wires.find((r) => r.movement_id === wire)?.offers).toHaveLength(1);
+    confirmCapitalReturn(wire, [back]);
+    expect(keys("1812-06-20")).toEqual([]);
+    expect(found(w)).toEqual([]);
   }));
 });

@@ -406,7 +406,7 @@ export function loadExpenseDepositLinksMap(): Map<string, ExpenseDepositLinkRow[
     .prepare(
       `SELECT account_id, purchase_key, deposit_movement_id, payment_clp, amortization_clp,
               depto_cuota, depto_occurred_on, link_source, parts_amortization_clp, parts_carrying_clp
-       FROM ${EXPENSE_DEPOSIT_LINKS_SQL} ORDER BY link_order`
+       FROM ${EXPENSE_DEPOSIT_LINKS_SQL} WHERE purchase_key IS NOT NULL ORDER BY link_order`
     )
     .all() as ExpenseDepositLinkRow[];
   const out = new Map<string, ExpenseDepositLinkRow[]>();
@@ -624,7 +624,7 @@ function manualDepositLinkKeys(): Set<string> {
   return new Set(
     (
       db
-        .prepare(`SELECT purchase_key FROM ${EXPENSE_DEPOSIT_LINKS_SQL} WHERE link_source = 'manual' ORDER BY link_order`)
+        .prepare(`SELECT purchase_key FROM ${EXPENSE_DEPOSIT_LINKS_SQL} WHERE link_source = 'manual' AND purchase_key IS NOT NULL ORDER BY link_order`)
         .all() as { purchase_key: string }[]
     ).map((r) => r.purchase_key)
   );
@@ -845,10 +845,15 @@ export function computeManualDepositAssertions(
       `SELECT purchase_key, deposit_movement_id, account_id FROM ${EXPENSE_DEPOSIT_LINKS_SQL}
        WHERE link_source IN ('auto', 'manual') ORDER BY link_order`
     )
-    .all() as { purchase_key: string; deposit_movement_id: number; account_id: number }[];
+    .all() as { purchase_key: string | null; deposit_movement_id: number; account_id: number }[];
   const movementsByPurchaseKey = new Map<string, number[]>();
   const claimedMovementIds = new Set<number>();
   for (const row of linkRows) {
+    // A withdrawal's link to its bank credit is no purchase's, and its credit is claimed all the same.
+    if (row.purchase_key == null) {
+      claimedMovementIds.add(row.deposit_movement_id);
+      continue;
+    }
     const arr = movementsByPurchaseKey.get(row.purchase_key);
     if (arr) arr.push(row.deposit_movement_id);
     else movementsByPurchaseKey.set(row.purchase_key, [row.deposit_movement_id]);

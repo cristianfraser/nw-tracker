@@ -101,6 +101,10 @@ export function setSavingsRowKind(accountId: number, movementId: number, kind: S
   if (flow_kind !== "deposit" && funded.get(movementId) != null) {
     throw new InputError(`movement ${movementId} is linked by hand to the bank debit that paid it, so it is a deposit: remove that link first`, 409);
   }
+  const answered = db.prepare(`SELECT EXISTS (SELECT 1 FROM flow_cash_withdrawals c WHERE c.flow_id = m.flow_id) OR EXISTS (SELECT 1 FROM flow_links l WHERE l.kind = 'funded_deposit' AND l.link_source = 'manual' AND l.flow_id = m.flow_id) FROM movements m WHERE m.id = ?`);
+  if (flow_kind !== "withdrawal" && answered.pluck().get(movementId) === 1) {
+    throw new InputError(`a person said where withdrawal ${movementId} went: undo that on /flows/deposits/reconciliation first`, 409);
+  }
   // The deposits the checking matcher links are read again: a row that is now interest was paid by no debit.
   db.transaction(() => {
     movementWrite(() => {

@@ -869,6 +869,12 @@ export const api = {
     j<import("./types").DepositsReconciliationPayload>(
       `/api/flows/deposits/reconciliation?unit=${encodeURIComponent(unit)}`
     ),
+  confirmCapitalReturn: (body: FlowsReq.CapitalReturnConfirm) =>
+    j<{ linked: number }>("/api/flows/deposits/reconciliation/returns", { method: "POST", body: JSON.stringify(body) }),
+  confirmCashWithdrawal: (body: FlowsReq.CashWithdrawalConfirm) =>
+    j<{ shared_clp: number }>("/api/flows/deposits/reconciliation/cash", { method: "POST", body: JSON.stringify(body) }),
+  undoCapitalReturn: (body: FlowsReq.CapitalReturnUndo) =>
+    j<{ removed: number }>("/api/flows/deposits/reconciliation/returns/undo", { method: "POST", body: JSON.stringify(body) }),
   flowsRealEstateExpenses: () =>
     j<import("./types").RealEstateExpensesResponse>("/api/flows/expenses/real-estate"),
   realEstateExpenseLinkCandidates: (expenseEntryId: number) =>
@@ -1299,6 +1305,11 @@ export const api = {
     j<import("./types").MirrorPairRef>("/api/movement-mirrors/undo-automatic", {
       method: "POST",
       body: JSON.stringify({ transfer_movement_id: transferMovementId }),
+    }),
+  undoConfirmedMovementMirror: (transferMovementId: number, pairWithMovementId: number | null) =>
+    j<import("./types").MirrorPairRef & { transfer_movement_id: number | null }>("/api/movement-mirrors/undo-confirmed", {
+      method: "POST",
+      body: JSON.stringify({ transfer_movement_id: transferMovementId, pair_with_movement_id: pairWithMovementId }),
     }),
   unrejectMovementMirrors: (pairs: import("./types").MirrorPairRef[]) =>
     j<{ removed: number }>("/api/movement-mirrors/unreject", {

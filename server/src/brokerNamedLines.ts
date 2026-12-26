@@ -8,7 +8,9 @@
  *  - a deposit link says what it funded, or the income filter paired it with a withdrawal on the ledger;
  *  - a movement of the broker for the same pesos, the other way, is inside the pairing window and no other line has
  *    taken it, unless a person refused that pair. If the mirrors panel offers the two to a person the line is
- *    returned as `waiting_for_person`, with the movements it waits on, and the page leaves out what it lists already.
+ *    returned as `waiting_for_person`, with the movements it waits on, and the page leaves out what it lists already;
+ *  - a person said the bank sent the wire back (`handReturnLinks.ts`): the line and its credit are each other's side.
+ *    While a credit may be a wire's return and nobody answered, the wire is `waiting_for_person` on that credit.
  *
  * The broker's history on file runs from the first to the last movement of its accounts, balances held before the
  * first document and rows known only from the bank aside (`cashOpeningBalances.ts` reads a first day the same way).
@@ -26,7 +28,8 @@ import { HOME_CURRENCY } from "./displayUnits.js";
 import { CHECKING_LISTED_SOURCE_KINDS, movementSourceKindInSql } from "./flows/flowEvidence.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { outflowFlowClaimKey } from "./flowsCheckingGastos.js";
-import { loadCapitalReturnClaims } from "./flowsCheckingInflows.js";
+import { handReturnLinks } from "./handReturnLinks.js";
+import { loadCapitalReturnClaimsAndOffers, type CapitalReturnOffers } from "./flowsCheckingInflows.js";
 import { minorAmountSql } from "./moneySql.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { FLOW_KIND_OPENING_BALANCE, FLOW_KIND_OPENING_UNITS } from "./movementFlowType.js";
@@ -45,7 +48,7 @@ export type BrokerNamedLine = {
   /** Signed for the bank account: a credit positive, a debit negative. */
   amount_clp: number;
   reason: BrokerNamedLineReason;
-  /** The movements the mirrors panel offers for it. */
+  /** The movements the mirrors panel offers for it, and the credits that may be its return. */
   waits_on: number[];
 };
 
@@ -161,7 +164,10 @@ function freeRowReader(checking: ReadonlySet<number>, linkedDeposits: ReadonlySe
  */
 export function listBrokerNamedLines(
   candidates: () => readonly MirrorPairCandidate[] = listMirrorPairCandidates,
-  claims: () => ReadonlyMap<number, string> = () => loadCapitalReturnClaims().byCredit
+  returns: () => { claimed: ReadonlyMap<number, string>; wires: CapitalReturnOffers["wires"] } = () => {
+    const { claims, offers } = loadCapitalReturnClaimsAndOffers();
+    return { claimed: claims.byCredit, wires: offers.wires };
+  }
 ): BrokerNamedLine[] {
   const accountBroker = brokerByAccount();
   const installed = new Set(accountBroker.values());
@@ -182,17 +188,20 @@ export function listBrokerNamedLines(
   /** Whether an account may be the broker's: another broker's and the checking accounts are not. */
   const mayBe = (accountId: number, broker: BrokerSlug) => !checking.has(accountId) && lineMayBeOf(broker, accountBroker.get(accountId) ?? null);
   const links = depositLinks();
-  const claimed = claims();
+  const { claimed, wires } = returns();
+  const sentBack = new Set(handReturnLinks().filter((l) => l.sent_back).flatMap((l) => [l.withdrawal_movement_id, l.credit_movement_id]));
   const offered = offeredCounterparts(candidates());
   const histories = brokerHistories(installed);
   const hasFreeRow = freeRowReader(checking, links.deposits, new Set(claimed.values()));
 
   const out: BrokerNamedLine[] = [];
   for (const l of named) {
+    if (sentBack.has(l.movement_id)) continue;
     if ((links.accountsByLine.get(l.movement_id) ?? []).some((id) => mayBe(id, l.broker))) continue;
     const claim = claimed.get(l.movement_id);
     if (claim != null && mayBe(Number(claim.split("|")[0]), l.broker)) continue;
-    const waits_on = (offered.get(l.movement_id) ?? []).filter((o) => mayBe(o.account_id, l.broker)).map((o) => o.movement_id);
+    const inMirrors = (offered.get(l.movement_id) ?? []).filter((o) => mayBe(o.account_id, l.broker)).map((o) => o.movement_id);
+    const waits_on = [...inMirrors, ...(wires.get(l.movement_id) ?? []).flat()];
     const history = histories.get(l.broker);
     const reason: BrokerNamedLineReason =
       waits_on.length > 0

@@ -1,4 +1,4 @@
-/** Mirror-pair admin: candidates, batch conversion, rejection, undo of the automatic pairs (/panel/mirror-pairs). */
+/** Mirror-pair admin: candidates, batch conversion, rejection, undo of the pairs already made (/panel/mirror-pairs). */
 import express from "express";
 import { writeHandler } from "../inputError.js";
 import {
@@ -8,15 +8,33 @@ import {
   rejectMirrorPairs,
   unrejectMirrorPairs,
 } from "../movementMirrorConvert.js";
-import { ccPaymentMirrorsRequestSchema, mirrorPairsRequestSchema, undoAutomaticMirrorRequestSchema } from "nw-tracker-contracts/requests/mirrors";
+import { ccPaymentMirrorsRequestSchema, mirrorPairsRequestSchema, undoAutomaticMirrorRequestSchema, undoConfirmedMirrorRequestSchema } from "nw-tracker-contracts/requests/mirrors";
 import { parseBody } from "./shared.js";
 import { listMirrorPairCandidates, listRejectedMirrorPairs } from "../movementMirrorPairs.js";
 import { buildMirrorPairsPanel } from "../movementMirrorPanel.js";
-import { listAutomaticMirrorPairs, undoAutomaticMirrorPair } from "../automaticMirrorSettle.js";
+import { undoAutomaticMirrorPair } from "../automaticMirrorSettle.js";
+import { listAutomaticMirrorPairs, listConfirmedMirrorPairs, undoConfirmedMirrorPair } from "../confirmedMirrorPairs.js";
 import {
   convertCcPaymentMirrors,
   listCcPaymentMirrorCandidates,
 } from "../ccPaymentMirrors.js";
+
+/** Answers with what `convert` made; a pair that is stale or whose legs conflict is a 409 that says which. */
+function sendConversion(res: express.Response, convert: () => unknown): void {
+  try {
+    res.json(convert());
+  } catch (e) {
+    if (e instanceof MirrorConvertStaleError) {
+      res.status(409).json({ error: e.message, pair: e.pair });
+      return;
+    }
+    if (e instanceof MirrorPairConflictError) {
+      res.status(409).json({ error: e.message, refused: e.refused });
+      return;
+    }
+    throw e;
+  }
+}
 
 export function registerMovementMirrorsRoutes(app: express.Express): void {
   app.get("/api/movement-mirrors/candidates", (_req, res) => {
@@ -25,26 +43,15 @@ export function registerMovementMirrorsRoutes(app: express.Express): void {
         listMirrorPairCandidates(),
         listCcPaymentMirrorCandidates(),
         listRejectedMirrorPairs(),
-        listAutomaticMirrorPairs()
+        listAutomaticMirrorPairs(),
+        listConfirmedMirrorPairs()
       )
     );
   });
 
   app.post("/api/movement-mirrors/convert", writeHandler((req, res) => {
     const { pairs } = parseBody(mirrorPairsRequestSchema, req);
-    try {
-      res.json(convertMirrorPairs(pairs));
-    } catch (e) {
-      if (e instanceof MirrorConvertStaleError) {
-        res.status(409).json({ error: e.message, pair: e.pair });
-        return;
-      }
-      if (e instanceof MirrorPairConflictError) {
-        res.status(409).json({ error: e.message, refused: e.refused });
-        return;
-      }
-      throw e;
-    }
+    sendConversion(res, () => convertMirrorPairs(pairs));
   }));
 
   app.post("/api/movement-mirrors/convert-cc-payments", writeHandler((req, res) => {
@@ -64,6 +71,11 @@ export function registerMovementMirrorsRoutes(app: express.Express): void {
 
   app.post("/api/movement-mirrors/undo-automatic", writeHandler((req, res) => {
     res.json(undoAutomaticMirrorPair(parseBody(undoAutomaticMirrorRequestSchema, req).transfer_movement_id));
+  }));
+
+  app.post("/api/movement-mirrors/undo-confirmed", writeHandler((req, res) => {
+    const { transfer_movement_id, pair_with_movement_id } = parseBody(undoConfirmedMirrorRequestSchema, req);
+    sendConversion(res, () => undoConfirmedMirrorPair(transfer_movement_id, pair_with_movement_id ?? null));
   }));
 
   app.post("/api/movement-mirrors/unreject", writeHandler((req, res) => {

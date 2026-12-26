@@ -27,6 +27,7 @@ import type { BrokerSlug } from "./brokerSlug.js";
 import { isCheckingOwnTraspasoInflow, isCheckingOwnTraspasoOutflow } from "./checkingDescriptionPredicates.js";
 import { db } from "./db.js";
 import { MONTH_PRECISION_ACCOUNT_KIND_SLUGS } from "./monthPrecisionAccountKinds.js";
+import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { ownerRuts } from "./ownerRut.js";
 import { loadVendorCatalog } from "./vendorCatalog.js";
 
@@ -64,6 +65,11 @@ export type CounterpartReader = {
   statedBy: (leg: CounterpartLeg) => string;
   /** Whether a broker or another institution known by its RUT holds the account, rather than a bank by its number. */
   atInstitution: (accountId: number) => boolean;
+  /**
+   * What a line says of its other end being the owner's: the accounts it may be, or null when it does not say so. An
+   * empty list is an own account the app does not hold. A line that names a broker is `brokerNamedLines.ts`'s.
+   */
+  ownAccountNamed: (leg: CounterpartLeg) => number[] | null;
   /** Whether one bank holds both accounts. */
   sameBank: (a: number, b: number) => boolean;
 };
@@ -101,6 +107,7 @@ export function counterpartReader(kindSlugFor: (accountId: number) => string | n
   }
   const atInstitution = new Set([...brokers.keys(), ...[...byRut.values()].flatMap((ids) => [...ids])]);
   const isCartolaChecking = (accountId: number) => CARTOLA_CHECKING_KIND_SLUGS.has(kindSlugFor(accountId) ?? "");
+  const checkingAccounts = listMovementBalanceCashAccountIds();
   const isMonthPrecision = (accountId: number) => MONTH_PRECISION_ACCOUNT_KIND_SLUGS.has(kindSlugFor(accountId) ?? "");
   const sameBank = (a: number, b: number) => issuers.has(a) && issuers.get(a) === issuers.get(b);
 
@@ -149,7 +156,24 @@ export function counterpartReader(kindSlugFor: (accountId: number) => string | n
     return otherPerson(rut) ? "someone_else" : "silent";
   };
 
+  const otherChecking = (leg: CounterpartLeg, of: (accountId: number) => boolean) =>
+    checkingAccounts.filter((id) => id !== leg.account_id && isCartolaChecking(id) && of(id));
+  const ownAccountNamed = (leg: CounterpartLeg): number[] | null => {
+    const party = partyOf(leg);
+    if (party.own_traspaso) {
+      // With no other account at the bank, what the line says is a move the app was never told the other side of.
+      const others = otherChecking(leg, (id) => sameBank(leg.account_id, id));
+      return others.length > 0 ? others : null;
+    }
+    if (party.broker != null) return null;
+    const holders = party.number == null ? undefined : byNumber.get(party.number);
+    if (holders != null) return [...holders].filter((id) => id !== leg.account_id);
+    if (party.rut == null || owner?.has(party.rut) !== true) return null;
+    return party.number != null ? [] : otherChecking(leg, () => true);
+  };
+
   return {
+    ownAccountNamed,
     atInstitution: (accountId) => atInstitution.has(accountId),
     sameBank,
     statedBy: (leg) => JSON.stringify(partyOf(leg)),

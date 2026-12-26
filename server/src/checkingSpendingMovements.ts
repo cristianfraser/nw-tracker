@@ -12,6 +12,7 @@
  */
 import { CC_INSTALLMENT_GASTOS_MODES, countsTowardGastosMes } from "./flowsExpensesGastos.js";
 import { loadFinalizedCheckingGastosLinesReadOnly } from "./flowsExpenses.js";
+import { handReturnLinks } from "./handReturnLinks.js";
 
 export function checkingMovementKey(movementId: number, accountId: number): string {
   return `${movementId}|${accountId}`;
@@ -29,5 +30,7 @@ export function checkingSpendingMovementKeys(): Set<string> {
   }
   const out = new Set<string>();
   for (const [key, counts] of countsByMovement) if (counts) out.add(key);
+  // A cash withdrawal partly deposited moved that part between two accounts; its line is only what was spent.
+  for (const l of handReturnLinks()) out.delete(checkingMovementKey(l.withdrawal_movement_id, l.withdrawal_account_id));
   return out;
 }

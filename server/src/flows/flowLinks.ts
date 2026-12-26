@@ -18,6 +18,9 @@ import { loanCarryingPartsSql, loanPrincipalPartsSql } from "./loanPaymentParts.
  * `parts_amortization_clp` (principal + extra principal) and `parts_carrying_clp` (interest +
  * insurances) — the ledger's statement of the dividendo, which the readers split the card line by;
  * NULL on a deposit with no parts.
+ *
+ * `purchase_key` is NULL when the money left an account whose rows are no expense: a withdrawal a person linked to its
+ * bank credit (`handReturnLinks.ts`). A reader keyed by purchase leaves those out.
  */
 export const EXPENSE_DEPOSIT_LINKS_SQL = `(
   SELECT l.rowid AS link_order, l.account_id,

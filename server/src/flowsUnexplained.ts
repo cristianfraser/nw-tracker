@@ -9,6 +9,8 @@
  *   checking account's single-leg rows, its card autopays — the income lines, the gastos lines and
  *   `loadCardPaymentsFromChecking` price them so) while the dollars are held at the sell rate:
  *   signed dollars × (sell − mid).
+ * One more is no cost but a matter of months: a withdrawal a person linked to a credit of another month (`handReturnLinks.ts`)
+ * leaves its month short by the pesos they share and the credit's month over by the same.
  * What those leave is the month's residual: rounding when the pipeline is right. The demo holds
  * every month to it (`demoData/invariants.ts`); the nightly integrity check holds the real months
  * from {@link UNEXPLAINED_FLOWS_START_MONTH} on, once each cartola of the month is on file.
@@ -20,6 +22,7 @@ import { listCreditCardMasterAccountIds } from "./creditCardTree.js";
 import { db } from "./db.js";
 import { minorAmountSql } from "./moneySql.js";
 import { buildFlowsOverviewPayload } from "./flowsOverview.js";
+import { handReturnLinks } from "./handReturnLinks.js";
 import { matrixMonthForCartolaPeriodMonth } from "./importSyncDocumentMonth.js";
 import { accountIdsUnderCheckingAccounts, cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
 import { signedNativeDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
@@ -90,6 +93,12 @@ export function unexplainedKnownCostsByMonth(): Map<string, number> {
       if (r.from_account_id != null && (r.to_account_id == null || !cards.has(r.to_account_id))) continue;
       add(r.occurred_on.slice(0, 7), signedNativeDeltaForAccountMovement(r, id, "usd") * (sell(r.occurred_on) - mid(r.occurred_on)));
     }
+  }
+  const dayOf = db.prepare(`SELECT occurred_on FROM movements WHERE id = ?`).pluck();
+  for (const l of handReturnLinks()) {
+    // Both ends in one month cancel.
+    add((dayOf.get(l.withdrawal_movement_id) as string).slice(0, 7), -l.shared_clp);
+    add((dayOf.get(l.credit_movement_id) as string).slice(0, 7), l.shared_clp);
   }
   return known;
 }

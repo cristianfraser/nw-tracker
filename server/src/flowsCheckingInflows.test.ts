@@ -6,6 +6,7 @@ import { cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
 import { partialMovementNote } from "./checkingPartialMovementsImport.js";
 import {
   buildFlowsCheckingIncomePayload,
+  loadCapitalReturnClaimsAndOffers,
 } from "./flowsCheckingInflows.js";
 import {
   isExcludedCheckingInflow,
@@ -265,7 +266,7 @@ describe("flowsCheckingInflows", () => {
     expect(isExcludedCheckingInflow("TRASPASO A FONDO RESERVA")).toBe(true);
   });
 
-  it("excludes checking credits paired with prior Fintual/reserva wires on checking", () => {
+  it("keeps as income a credit that may be a Fintual wire sent back, until a person says so", () => {
     const corrienteId = checkingAccountId();
     const amountClp = 4_401_337;
 
@@ -285,10 +286,8 @@ describe("flowsCheckingInflows", () => {
     );
 
     const payload = buildFlowsCheckingIncomePayload();
-    expect(payload.lines.some((l) => l.movement_id === creditId)).toBe(false);
-    expect(payload.filtered_lines.find((l) => l.movement_id === creditId)?.filter_reason).toBe(
-      "net_worth_capital_return"
-    );
+    expect(payload.lines.some((l) => l.movement_id === creditId)).toBe(true);
+    expect(loadCapitalReturnClaimsAndOffers().offers.wires.get(withdrawalId)).toEqual([[creditId]]);
 
     deleteCheckingMovements([withdrawalId, creditId]);
   });

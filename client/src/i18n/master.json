@@ -8561,6 +8561,114 @@
       "en": "Pair them in Historical mirrors",
       "es": "Parea los movimientos en Mirrors históricos"
     },
+    "offersIntro": {
+      "en": "It may be the money of:",
+      "es": "Puede ser la plata de:"
+    },
+    "offersIntroWire": {
+      "en": "It may have come back as:",
+      "es": "Puede haber vuelto como:"
+    },
+    "confirmedIntro": {
+      "en": "You said it is:",
+      "es": "Dijiste que es:"
+    },
+    "confirmReturn": {
+      "en": "This is it",
+      "es": "Es este"
+    },
+    "refuseReturn": {
+      "en": "Not this one",
+      "es": "No es este"
+    },
+    "undoReturn": {
+      "en": "Undo",
+      "es": "Deshacer"
+    },
+    "redemptionSectionTakenInCash": {
+      "en": "Taken in cash and spent, at least in part",
+      "es": "Retirados en efectivo y gastados, al menos en parte"
+    },
+    "cashAnswer": {
+      "en": "Taken in cash…",
+      "es": "Retirado en efectivo…"
+    },
+    "cashExplain": {
+      "en": "Which cash deposit is part of it? The amounts may differ.",
+      "es": "¿Qué depósito en efectivo es parte del retiro? Los montos pueden ser distintos."
+    },
+    "cashNoDeposits": {
+      "en": "There is no other cash deposit within a month of it.",
+      "es": "No hay otro depósito en efectivo dentro de un mes."
+    },
+    "cashDeposited": {
+      "en": "Part of it",
+      "es": "Es parte"
+    },
+    "cashNotDeposited": {
+      "en": "Not deposited: it was spent",
+      "es": "No se depositó: se gastó"
+    },
+    "cashSpent": {
+      "en": "Spent in cash: {{amount}}, an expense to classify in Expenses",
+      "es": "Gastado en efectivo: {{amount}}, un gasto por clasificar en Gastos"
+    },
+    "cashTitle": {
+      "en": "Withdrawal taken in cash",
+      "es": "Retiro en efectivo"
+    },
+    "cashDepositedMessage": {
+      "en": "{{out}} was taken in cash and {{credits}} is part of it. What both have in common is a move between your accounts. If the deposit is smaller, the rest is an expense of that day; if it is larger, only the extra counts as income. You can undo it here.",
+      "es": "{{out}} se retiró en efectivo y {{credits}} es parte de ese retiro. Lo que tienen en común es un traspaso entre tus cuentas. Si el depósito es menor, el resto es un gasto de ese día; si es mayor, solo lo que sobra cuenta como ingreso. Puedes deshacerlo aquí."
+    },
+    "cashSpentMessage": {
+      "en": "{{out}} was taken in cash and never deposited: all of it becomes an expense of that day, for you to classify. You can undo it here.",
+      "es": "{{out}} se retiró en efectivo y nunca se depositó: todo pasa a ser un gasto de ese día, para que lo clasifiques. Puedes deshacerlo aquí."
+    },
+    "undoCashMessage": {
+      "en": "{{out}} goes back to unpaired: its expense and the category you gave it are removed, and a deposit linked to it counts as income again.",
+      "es": "{{out}} vuelve a quedar sin vincular: se quitan su gasto y la categoría que le diste, y un depósito vinculado vuelve a contar como ingreso."
+    },
+    "cancel": {
+      "en": "Cancel",
+      "es": "Cancelar"
+    },
+    "confirmReturnTitle": {
+      "en": "Link the withdrawal to its credit",
+      "es": "Vincular el rescate con su abono"
+    },
+    "confirmReturnMessage": {
+      "en": "{{out}} is {{credits}}. The credit stops counting as income. You can undo it here.",
+      "es": "{{out}} es {{credits}}. El abono deja de contar como ingreso. Puedes deshacerlo aquí."
+    },
+    "undoReturnTitle": {
+      "en": "Undo the link",
+      "es": "Deshacer el vínculo"
+    },
+    "undoReturnMessage": {
+      "en": "{{out}} and {{credits}} stop being linked. The credit counts as income again unless another movement explains it.",
+      "es": "{{out}} y {{credits}} dejan de estar vinculados. El abono vuelve a contar como ingreso, salvo que otro movimiento lo explique."
+    },
+    "sentBackTitle": {
+      "en": "Wires to a fund that may have come back",
+      "es": "Transferencias a un fondo que pueden haber vuelto"
+    },
+    "sentBackExplain": {
+      "en": "No deposit in the fund is theirs, and the same account got a credit of the same amount within two weeks. That credit counts as income until you confirm it.",
+      "es": "Ningún depósito del fondo les corresponde, y la misma cuenta recibió un abono del mismo monto dentro de dos semanas. Ese abono cuenta como ingreso hasta que lo confirmes."
+    },
+    "sentBackConfirmedTitle": {
+      "en": "Wires you said came back",
+      "es": "Transferencias que dijiste que volvieron"
+    },
+    "ownTransfersTitle": {
+      "en": "Transfers between your own accounts with one side only",
+      "es": "Traspasos entre tus cuentas con un solo lado"
+    },
+    "ownTransfersExplain": {
+      "en": "The bank names one of your accounts, and no movement on file is the other side. Until you pair or classify it, a credit may count as income and a debit as spending.",
+      "es": "El banco nombra una de tus cuentas y ningún movimiento registrado es el otro lado. Mientras no lo parees o clasifiques, un abono puede contar como ingreso y un cargo como gasto."
+    },
     "sectionNeedsAttention": {
       "en": "Unlinked (statements on file, no line fits)",
       "es": "Sin vincular (hay cartolas, ningún movimiento calza)"
@@ -9905,6 +10013,50 @@
     "automaticHint": {
       "en": "The bank prints both sides as a transfer between your own accounts, the bank's line or email names the other account and no other movement fits, or you had already linked the two. Undoing one gives back its two movements and rejects the pair.",
       "es": "El banco imprime ambos lados como un traspaso entre tus cuentas, la línea o el correo del banco nombra la otra cuenta y ningún otro movimiento calza, o ya habías vinculado los dos. Deshacer uno devuelve sus dos movimientos y rechaza el par."
+    },
+    "confirmedTitle": {
+      "en": "Paired by you ({{n}})",
+      "es": "Pareados por ti ({{n}})"
+    },
+    "confirmedHint": {
+      "en": "Transfers you confirmed here. Undo one that joined the wrong movements, or pair its withdrawal with another of the credits listed under it.",
+      "es": "Transferencias que confirmaste aquí. Deshaz la que unió los movimientos equivocados, o parea su retiro con otro de los abonos que aparecen debajo."
+    },
+    "showConfirmed": {
+      "en": "Show them",
+      "es": "Mostrarlos"
+    },
+    "hideConfirmed": {
+      "en": "Hide them",
+      "es": "Ocultarlos"
+    },
+    "altCredit": {
+      "en": "Other credit",
+      "es": "Otro abono"
+    },
+    "repairWith": {
+      "en": "Pair with this one instead",
+      "es": "Parear con este en su lugar"
+    },
+    "repairWithFor": {
+      "en": "Pair with {{leg}} instead: {{pair}}",
+      "es": "Parear con {{leg}} en su lugar: {{pair}}"
+    },
+    "confirmUndoTitle": {
+      "en": "Undo pair",
+      "es": "Deshacer par"
+    },
+    "confirmUndoMessage": {
+      "en": "Undo {{from}} → {{to}} for {{amount}}? Its two movements come back and the pair is rejected. The credit of {{date}} counts as income until you pair or classify it, even if you had classified it before.",
+      "es": "¿Deshacer {{from}} → {{to}} por {{amount}}? Vuelven sus dos movimientos y el par queda rechazado. El abono del {{date}} cuenta como ingreso hasta que lo parees o clasifiques, aunque antes lo hubieras clasificado."
+    },
+    "confirmRepairTitle": {
+      "en": "Pair with another credit",
+      "es": "Parear con otro abono"
+    },
+    "confirmRepairMessage": {
+      "en": "Pair the withdrawal of {{amount}} from {{from}} with the credit of {{newDate}} in {{to}}? The credit of {{date}} it has now counts as income until you pair or classify it.",
+      "es": "¿Parear el retiro de {{amount}} de {{from}} con el abono del {{newDate}} en {{to}}? El abono del {{date}} que tiene ahora cuenta como ingreso hasta que lo parees o clasifiques."
     },
     "undo": {
       "en": "Undo",

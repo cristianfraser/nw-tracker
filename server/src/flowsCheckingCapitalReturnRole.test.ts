@@ -1,15 +1,25 @@
 /** Which money leaving an account can explain a bank credit as a capital return. Synthetic accounts in 1812, each case rolled back. */
 import { describe, expect, it } from "vitest";
+import { settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
+import { cartolaRowPurchaseKey } from "./bankRowFacts.js";
+import { foldMovementInto } from "./checkingCartolaRestate.js";
+import { loadCheckingExpenseRefunds, markCheckingExpenseRefund } from "./checkingExpenseRefunds.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
+import { confirmCapitalReturn, undoCapitalReturn } from "./capitalReturnAnswers.js";
 import { accountWithRoleOptional } from "./accountRoles.js";
 import { listCheckingRoleAccountIds } from "./checkingCartolaLoaders.js";
 import { db } from "./db.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { buildFlowsCheckingIncomePayload, loadCapitalReturnClaims } from "./flowsCheckingInflows.js";
 import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
+import { buildCheckingGastosLinesForAccounts } from "./flowsCheckingGastos.js";
+import { handReturnLinks } from "./handReturnLinks.js";
+import { loadExpenseDepositLinksMap } from "./expenseDepositLinks.js";
+import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
+import { listMirrorPairCandidates, listRejectedMirrorPairs } from "./movementMirrorPairs.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { upsertCheckingIncomeMovementOverride } from "./flowsCheckingIncomeOverrides.js";
-import { convertMirrorPairs } from "./movementMirrorConvert.js";
+import { convertMirrorPairs, rejectMirrorPairs, unrejectMirrorPairs } from "./movementMirrorConvert.js";
 import { insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
 
@@ -309,19 +319,146 @@ describe("a savings account dated by month, and credits kept out of income", () 
   }));
 });
 
-describe("a wire to a fund the bank sent back", () => {
-  it("explains one credit of its pesos, and none once it funded a deposit", world(({ bank, fund }) => {
-    const text = "0111111111 Transf a FINTUAL ADMINISTRADORA G";
-    const wire = insertMovement({ accountId: bank, amount: -AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: `import:cartola|1812-03|Agustinas|${text}|on:1812-03-10|amt:${-AMOUNT}|idx:${++seq}` });
-    const credits = ["1812-03-11", "1812-03-12"].map((day) => credit(bank, day, "ABONO TRANSFERENCIA ELECTRONICA"));
-    expect(credits.map(verdict)).toEqual(["net_worth_capital_return", "income"]);
-    // The bank gives it back to the account it left.
-    expect(verdict(credit(account("cash_eqs__cuenta_corriente"), "1812-03-10", "ABONO TRANSFERENCIA ELECTRONICA"))).toBe("income");
+/** What the page offers for the outgoing movement, as movement ids. */
+function offersOf(movementId: number): number[][] {
+  const page = classifyDepositsReconciliation();
+  return [...page.redemptions, ...page.sent_back_wires].filter((r) => r.movement_id === movementId).flatMap((r) => r.offers.map((set) => set.map((c) => c.movement_id)));
+}
+const refusal = (fn: () => unknown) => expect(fn).toThrow(expect.objectContaining({ status: 409 }));
+const wireToFund = (accountId: number, day: string) => bankLine(accountId, day, "0111111111 Transf a FINTUAL ADMINISTRADORA G", -1);
+const spendingOf = (movementId: number) => buildCheckingGastosLinesForAccounts(listMovementBalanceCashAccountIds(), {}).filter((l) => l.statement_line_id === movementId).length;
+
+describe("a wire to a fund the bank may have sent back", () => {
+  it("leaves its credits income and offers each, until a person says which", world(({ bank, fund }) => {
+    const wire = wireToFund(bank, "1812-03-10");
+    const [first, second] = ["1812-03-11", "1812-03-12"].map((day) => credit(bank, day, "ABONO TRANSFERENCIA ELECTRONICA")) as [number, number];
+    // The bank gives it back to the account it left, within two weeks.
+    credit(account("cash_eqs__cuenta_corriente"), "1812-03-10", "ABONO TRANSFERENCIA ELECTRONICA");
+    credit(bank, "1812-03-25", "ABONO TRANSFERENCIA ELECTRONICA");
+    expect([first, second].map(verdict)).toEqual(["income", "income"]);
+    expect(offersOf(wire)).toEqual([[first], [second]]);
+    refusal(() => confirmCapitalReturn(wire, [first, second]));
+
+    expect(confirmCapitalReturn(wire, [second])).toEqual({ linked: 1 });
+    expect([first, second].map(verdict)).toEqual(["income", "net_worth_capital_return"]);
+    expect(offersOf(wire)).toEqual([]);
+    const page = classifyDepositsReconciliation();
+    expect(page.sent_back_wires.find((r) => r.movement_id === wire)?.confirmed.map((c) => c.movement_id)).toEqual([second]);
+    expect(page.broker_lines.map((l) => l.movement_id)).not.toContain(wire);
+    refusal(() => confirmCapitalReturn(wire, [first]));
+    // A deposit of its pesos is another wire's: this one came back.
+    const deposit = insertMovement({ accountId: fund, amount: AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: "vitest capital return", unitsDelta: 3.5 });
+    clearAggregationCache();
+    expect(spendingOf(wire)).toBe(0);
+
+    expect(undoCapitalReturn(wire)).toEqual({ removed: 1 });
+    clearAggregationCache();
+    expect(spendingOf(wire)).toBe(1);
+    db.prepare(`DELETE FROM movements WHERE id = ?`).run(deposit);
+    clearAggregationCache();
+    expect(verdict(second)).toBe("income");
+    expect(offersOf(wire)).toEqual([[first], [second]]);
+    refusal(() => undoCapitalReturn(wire));
+  }));
+
+  it("offers nothing once the wire funded a deposit, or a person said it is not that credit", world(({ bank, fund }) => {
+    const wire = wireToFund(bank, "1812-03-10");
+    const back = credit(bank, "1812-03-11", "ABONO TRANSFERENCIA ELECTRONICA");
+    rejectMirrorPairs([{ out_movement_id: wire, in_movement_id: back }]);
+    expect(offersOf(wire)).toEqual([]);
+    expect(listRejectedMirrorPairs().some((p) => p.out.movement_id === wire && p.in.movement_id === back)).toBe(true);
+    unrejectMirrorPairs([{ out_movement_id: wire, in_movement_id: back }]);
+    expect(offersOf(wire)).toEqual([[back]]);
     const deposit = insertMovement({ accountId: fund, amount: AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: "vitest capital return", unitsDelta: 3.5 });
     db.prepare(
       `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source)
        VALUES (?, 'gastos', 0, 'funded_deposit', ?, ?, ?, 0, 'manual')`
     ).run(movementFlowId(wire), movementFlowId(deposit), fund, AMOUNT);
-    expect(credits.map(verdict)).toEqual(["income", "income"]);
+    expect(offersOf(wire)).toEqual([]);
+    refusal(() => undoCapitalReturn(wire));
+  }));
+});
+
+describe("a credit a person says is a withdrawal's money", () => {
+  it("may come weeks later, and stays a link the nightly pairing leaves alone", world(({ bank, fund }) => {
+    const out = withdrawal(fund, "1812-03-10");
+    const late = credit(bank, "1812-04-08");
+    credit(bank, "1812-04-11");
+    expect(verdict(late)).toBe("income");
+    expect(offersOf(out)).toEqual([[late]]);
+    expect(redemptions(fund)).toEqual(["unlinked_for_person"]);
+    confirmCapitalReturn(out, [late]);
+    expect(verdict(late)).toBe("net_worth_capital_return");
+    expect(redemptions(fund)).toEqual(["linked"]);
+
+    const rows = db.prepare(`SELECT * FROM movements WHERE id IN (?, ?) ORDER BY id`);
+    const before = rows.all(out, late);
+    settleAutomaticMirrorPairs();
+    expect(rows.all(out, late)).toEqual(before);
+    expect(handReturnLinks().filter((l) => l.withdrawal_movement_id === out)).toHaveLength(1);
+    // The readers keyed by purchase leave the link out: a withdrawal is no purchase.
+    expect([...loadExpenseDepositLinksMap().keys()]).not.toContain(null);
+    undoCapitalReturn(out);
+    expect([verdict(late), redemptions(fund)]).toEqual(["income", ["unlinked_for_person"]]);
+  }));
+
+  it("stays a link when both sides are a day apart, where the pairing by itself would make one transfer", world(({ bank, fund }) => {
+    const out = withdrawal(fund, "1812-03-10");
+    const near = credit(bank, "1812-03-11");
+    db.prepare(
+      `INSERT INTO flow_links (flow_id, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source) VALUES (?, 'funded_deposit', ?, ?, ?, 0, 'manual')`
+    ).run(movementFlowId(out), movementFlowId(near), bank, AMOUNT);
+    settleAutomaticMirrorPairs();
+    expect(db.prepare(`SELECT account_id FROM movements WHERE id IN (?, ?)`).pluck().all(out, near).sort()).toEqual([fund, bank].sort());
+    expect(listMirrorPairCandidates().flatMap((p) => [p.out.movement_id, p.in.movement_id])).not.toContain(out);
+  }));
+
+  it("is offered no more once a person says it is not, weeks apart as it is", world(({ bank, fund }) => {
+    const out = withdrawal(fund, "1812-03-10");
+    const late = credit(bank, "1812-04-08");
+    rejectMirrorPairs([{ out_movement_id: out, in_movement_id: late }]);
+    expect(offersOf(out)).toEqual([]);
+    expect(redemptions(fund)).not.toContain("unlinked_for_person");
+  }));
+
+  it("stays the withdrawal's when the bank's row folds into another of the same money", world(({ bank, fund }) => {
+    const out = withdrawal(fund, "1812-03-10");
+    const late = credit(bank, "1812-04-08");
+    confirmCapitalReturn(out, [late]);
+    const again = credit(bank, "1812-04-08");
+    foldMovementInto(late, again, bank, db, cartolaRowPurchaseKey(again, bank)!);
+    clearAggregationCache();
+    expect(handReturnLinks().filter((l) => l.withdrawal_movement_id === out).map((l) => l.credit_movement_id)).toEqual([again]);
+    expect(verdict(again)).toBe("net_worth_capital_return");
+  }));
+
+  it("may be marked a refund afterwards, and the expenses still load", world(({ bank, fund }) => {
+    const out = withdrawal(fund, "1812-03-10");
+    const late = credit(bank, "1812-04-08");
+    confirmCapitalReturn(out, [late]);
+    markCheckingExpenseRefund(late);
+    expect(loadCheckingExpenseRefunds().find((r) => r.movement_id === late)?.amount_clp).toBe(AMOUNT);
+  }));
+
+  it("may be several, one wire in parts of one day", world(({ bank, fund }) => {
+    const double = insertMovement({ accountId: fund, amount: -2 * AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: "vitest capital return", unitsDelta: -7 });
+    const parts = [credit(bank, "1812-04-02"), credit(bank, "1812-04-02")];
+    credit(bank, "1812-04-03");
+    expect(offersOf(double)).toEqual([parts]);
+    refusal(() => confirmCapitalReturn(double, parts.slice(0, 1)));
+    expect(confirmCapitalReturn(double, [...parts].reverse())).toEqual({ linked: 2 });
+    expect(parts.map(verdict)).toEqual(["net_worth_capital_return", "net_worth_capital_return"]);
+    expect(undoCapitalReturn(double)).toEqual({ removed: 2 });
+    expect(parts.map(verdict)).toEqual(["income", "income"]);
+  }));
+
+  it("is never one that has another explanation", world(({ bank, fund }) => {
+    knowOwner();
+    const out = withdrawal(fund, "1812-03-10");
+    const filed = credit(bank, "1812-04-02");
+    upsertCheckingIncomeMovementOverride(filed, { force_include: true });
+    credit(bank, "1812-04-03", `0${CONTACT_RUT} Transf. PERSONA INVENTADA`);
+    expect(offersOf(out)).toEqual([]);
+    refusal(() => confirmCapitalReturn(out, [filed]));
   }));
 });

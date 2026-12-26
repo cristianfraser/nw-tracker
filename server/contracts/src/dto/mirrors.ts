@@ -67,12 +67,17 @@ export interface RejectedMirrorPair {
   created_at: string;
 }
 
-/** A transfer the app made by itself from two bank rows; `out` and `in` are the rows as they were. */
-export interface AutomaticMirrorPair {
+/** A transfer made from two rows; `out` and `in` are the rows as they were. */
+export interface MergedMirrorPair {
   transfer_movement_id: number;
   out: MirrorLegDto;
   in: MirrorLegDto;
   created_at: string;
+}
+
+/** A transfer a person confirmed, with the other credits its withdrawal could be paired with instead, nearest first. */
+export interface ConfirmedMirrorPair extends MergedMirrorPair {
+  other_inflows: MirrorLegDto[];
 }
 
 /** Checking↔credit-card payment mirror: the "in" side is statement evidence, not a movement. */
@@ -136,7 +141,9 @@ export interface MovementMirrorCandidatesResponse {
   blocked: MirrorPairSection<MirrorPairCandidate>;
   cc_payments: MirrorPairSection<CcPaymentMirrorCandidateDto>;
   /** Transfers the app made by itself, newest first inside a route: each can be undone. */
-  automatic: MirrorPairSection<AutomaticMirrorPair>;
+  automatic: MirrorPairSection<MergedMirrorPair>;
+  /** Transfers a person made from two rows, newest first inside a route: each can be undone. */
+  confirmed: MirrorPairSection<ConfirmedMirrorPair>;
   rejected: RejectedMirrorPair[];
 }
 

@@ -205,16 +205,32 @@ paths:
   withdrawal for one credit. A credit that fits several institutions and names none stays income and waits for a person.
   A credit whose printed RUT is another person's is never searched for (`creditsOfOtherPeople`): it is income, whatever
   own money of its pesos moved that week. An own transfer only one line shows stays income until it is paired in the
-  mirrors panel.
+  mirrors panel, and `oneSidedOwnTransfers.ts` lists it.
+- **A credit that may be a wire to a fund, sent back, is income until a person says so**: nothing on file proves it. The
+  reconciliation page offers it, as it offers every credit that fits a withdrawal (`CapitalReturnOffers`), and accepts
+  only what it offers. A refusal is a refused mirror pair.
+- **The answer stays a `funded_deposit` link, never one transfer** (`handReturnLinks.ts`): a transfer has one day and one
+  arrival, and a wire may come weeks later or in parts. The link has no `purchase_key`, so a reader keyed by purchase
+  must leave it out; both its ends leave the mirror pool and every other search. A bank row that goes hands the answer to
+  the row kept for its money (`moveHandReturnAnswer`); where it cannot, the whole answer is taken back and asked again, never
+  half of it. Ends in two months leave each month off by what they share: `unexplainedKnownCostsByMonth` counts it.
+- **A savings withdrawal taken in cash may be linked to a cash deposit of another amount** (`cashWithdrawals.ts`), only
+  when a person opens that choice: no figure ties the two, so it is never offered. The link's `payment_clp` is what they
+  share; the rest of the withdrawal is an expense line of the savings account, and the rest of the deposit is income.
+  Read a linked credit's pesos through `linkedPesosByCredit`, or the shared part counts twice.
 
 ## Historical mirror pairs + movement search
 
 **Mirror pairs** (`movementMirrorPairs.ts`, `movementMirrorConvert.ts`, `flows/mirrorLegFlows.ts`)
 
 - **A pair is one transfer instead of two legs**: the originals are kept in `movement_mirror_merges`, and undo is
-  `undoMirrorConversion`. Only an automatic pair has a route for it.
+  `undoMirrorConversion`. Both undo routes refuse the pair; undoing one a person confirmed (`confirmedMirrorPairs.ts`)
+  also drops the deposit link between its rows, or the credit would stay explained and out of every other pair. The
+  restored credit has no income override, so it counts as income: the panel says so.
+- **A savings account's day is its month's end, not a day**: a credit inside the month ranks before a nearer one of the
+  next month (`closeness`), and a card payment's pair still has no undo route.
 - **A pair converts by itself (`automaticMirrorSettle.ts`) only when the bank prints both sides as the client's own
-  traspaso, when a person linked the two, or when a line or its mail names the other account and nothing else fits**,
+  traspaso, when a person linked the two (a withdrawal linked to its bank credit stays a link, «Deposit matching»), or when a line or its mail names the other account and nothing else fits**,
   never as a "high" one: amount and day alone also paired rows a person then refused. A line that says nothing still
   competes, since a mail may sit on the wrong line. Across a month end only a fund's or a broker's pair does it, inside
   the matcher's five days; between bank accounts that waits for a person. **The account is named by its number or its

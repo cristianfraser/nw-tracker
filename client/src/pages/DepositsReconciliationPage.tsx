@@ -1,5 +1,10 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Button } from "@crfrsr/ui";
+import { api } from "../api";
+import { ConfirmDialog } from "../components/ui/ConfirmDialog";
+import { invalidateResources, resources } from "../queries/resources";
 import { useHeldFlowsDepositsReconciliation } from "../queries/hooks";
 import { PageGridTile } from "../components/layout/PageGridTile";
 import { FlowMonthList, MonthRowDay } from "../components/flows/FlowMonthList";
@@ -18,6 +23,9 @@ import type {
   DepositReconciliationStatus,
   DepositRedemptionRow,
   DepositRedemptionStatus,
+  DepositReturnCreditRow,
+  DepositSentBackWireRow,
+  DepositUntotalledList,
   DepositsReconciliationPayload,
 } from "../types";
 import type { DisplayUnit } from "../queries/keys";
@@ -37,6 +45,7 @@ const REDEMPTION_SECTION_TITLE: Record<DepositRedemptionStatus, string> = {
   unlinked_checking_present: "depositsReconciliation.redemptionSectionNeedsAttention",
   unlinked_no_checking_source: "depositsReconciliation.redemptionSectionNoCheckingSource",
   resolved_internal_transfer: "depositsReconciliation.sectionResolvedInternalTransfer",
+  taken_in_cash: "depositsReconciliation.redemptionSectionTakenInCash",
   linked: "depositsReconciliation.redemptionSectionLinked",
 };
 
@@ -70,6 +79,8 @@ const PLACEHOLDER: DepositsReconciliationPayload = {
   },
   manual_assertions: { count: 0, total: 0, linked_count: 0, months: [] },
   broker_lines: { count: 0, months: [] },
+  sent_back_wires: { waiting: { count: 0, months: [] }, confirmed: { count: 0, months: [] } },
+  own_transfers: { count: 0, months: [] },
   fx_conversion_error: false,
   fx_conversion_warnings: [],
 };
@@ -77,6 +88,21 @@ const PLACEHOLDER: DepositsReconciliationPayload = {
 /** An amount in the payload's unit; one with no rate on file reads «—». */
 function money(v: number | null, unit: DisplayUnit): string {
   return v == null ? "—" : formatFlowMoney(v, unit);
+}
+
+type AskedKind = "confirm" | "cash" | "undo";
+
+const ASKED_TITLE: Record<AskedKind, string> = {
+  confirm: "depositsReconciliation.confirmReturnTitle",
+  cash: "depositsReconciliation.cashTitle",
+  undo: "depositsReconciliation.undoReturnTitle",
+};
+
+/** The question before an answer is written: what changes in income and expenses. */
+function askedMessage(kind: AskedKind, row: ReturnRow, credits: number): string {
+  if (kind === "cash") return credits > 0 ? "depositsReconciliation.cashDepositedMessage" : "depositsReconciliation.cashSpentMessage";
+  if (kind === "confirm") return "depositsReconciliation.confirmReturnMessage";
+  return "cash_spent" in row && row.cash_spent != null ? "depositsReconciliation.undoCashMessage" : "depositsReconciliation.undoReturnMessage";
 }
 
 /** A list's heading: its title, how many rows it holds and their total. */
@@ -112,14 +138,133 @@ function ListHeading({
   );
 }
 
-/** A deposit or a redemption: day, account with its category as a tag, amount. */
-function movementRow(r: DepositReconciliationRow | DepositRedemptionRow, unit: DisplayUnit): ReactNode {
+type ReturnRow = DepositRedemptionRow | DepositSentBackWireRow;
+
+/** What a person says of an outgoing movement's bank credits: the page asks before it writes. */
+type ReturnActions = {
+  busy: boolean;
+  /** Taken in cash: `credit` is the cash deposit that is part of it, null when none is. */
+  cash: (row: ReturnRow, credit: DepositReturnCreditRow | null) => void;
+  confirm: (row: ReturnRow, credits: DepositReturnCreditRow[]) => void;
+  undo: (row: ReturnRow) => void;
+  refuse: (row: ReturnRow, credits: DepositReturnCreditRow[]) => void;
+};
+
+function lineText(r: { occurred_on: string; account_name: string; amount: number | null }, unit: DisplayUnit): string {
+  return `${r.occurred_on} · ${r.account_name} · ${money(r.amount, unit)}`;
+}
+
+/** The credits an outgoing movement may be, each set with its buttons, and the ones a person confirmed. */
+function ReturnAnswers({ row, intro, unit, actions }: { row: ReturnRow; intro: string; unit: DisplayUnit; actions: ReturnActions }) {
+  const { t } = useTranslation();
+  const credits = (set: DepositReturnCreditRow[]) =>
+    set.map((c) => (
+      <span key={c.movement_id} className={styles.credit}>
+        {lineText(c, unit)}
+        <span className={listStyles.sub}>{c.description}</span>
+      </span>
+    ));
+  return (
+    <>
+      {row.offers.length > 0 ? <span className={listStyles.sub}>{intro}</span> : null}
+      {row.offers.map((set) => (
+        <span key={set.map((c) => c.movement_id).join("-")} className={styles.answer}>
+          {credits(set)}
+          <span className={styles.actions}>
+            <Button variant="ghost" disabled={actions.busy} onClick={() => actions.confirm(row, set)}>
+              {t("depositsReconciliation.confirmReturn")}
+            </Button>
+            <Button variant="ghost" disabled={actions.busy} onClick={() => actions.refuse(row, set)}>
+              {t("depositsReconciliation.refuseReturn")}
+            </Button>
+          </span>
+        </span>
+      ))}
+      {row.confirmed.length > 0 ? (
+        <>
+          <span className={listStyles.sub}>{t("depositsReconciliation.confirmedIntro")}</span>
+          <span className={styles.answer}>
+            {credits(row.confirmed)}
+            <span className={styles.actions}>
+              <Button variant="ghost" disabled={actions.busy} onClick={() => actions.undo(row)}>
+                {t("depositsReconciliation.undoReturn")}
+              </Button>
+            </span>
+          </span>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/** «Taken in cash…»: the cash deposits of other amounts near a withdrawal, and «it was spent». Opened by the person, never proposed. */
+function CashChoices({ row, credits, unit, actions }: { row: DepositRedemptionRow; credits: DepositReturnCreditRow[]; unit: DisplayUnit; actions: ReturnActions }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  return (
+    <span className={styles.answer}>
+      <Button variant="ghost" aria-expanded={open} disabled={actions.busy} onClick={() => setOpen((o) => !o)}>
+        {t("depositsReconciliation.cashAnswer")}
+      </Button>
+      {open ? (
+        <>
+          <span className={listStyles.sub}>{t(credits.length > 0 ? "depositsReconciliation.cashExplain" : "depositsReconciliation.cashNoDeposits")}</span>
+          {credits.map((c) => (
+            <span key={c.movement_id} className={styles.answer}>
+              <span className={styles.credit}>
+                {lineText(c, unit)}
+                <span className={listStyles.sub}>{c.description}</span>
+              </span>
+              <span className={styles.actions}>
+                <Button variant="ghost" disabled={actions.busy} onClick={() => actions.cash(row, c)}>
+                  {t("depositsReconciliation.cashDeposited")}
+                </Button>
+              </span>
+            </span>
+          ))}
+          <span className={styles.actions}>
+            <Button variant="ghost" disabled={actions.busy} onClick={() => actions.cash(row, null)}>
+              {t("depositsReconciliation.cashNotDeposited")}
+            </Button>
+          </span>
+        </>
+      ) : null}
+    </span>
+  );
+}
+
+/** A redemption's answers, and what a person may say, or said, of cash. */
+function RedemptionAnswers({ row, unit, actions }: { row: DepositRedemptionRow; unit: DisplayUnit; actions: ReturnActions }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {row.cash_spent != null ? (
+        <span className={listStyles.sub}>
+          <Link to="/flows/expenses">{t("depositsReconciliation.cashSpent", { amount: money(row.cash_spent.amount, unit) })}</Link>
+        </span>
+      ) : null}
+      <ReturnAnswers row={row} intro={t("depositsReconciliation.offersIntro")} unit={unit} actions={actions} />
+      {row.cash_spent != null && row.confirmed.length === 0 ? (
+        <span className={styles.actions}>
+          <Button variant="ghost" disabled={actions.busy} onClick={() => actions.undo(row)}>
+            {t("depositsReconciliation.undoReturn")}
+          </Button>
+        </span>
+      ) : null}
+      {row.cash_credits != null ? <CashChoices row={row} credits={row.cash_credits} unit={unit} actions={actions} /> : null}
+    </>
+  );
+}
+
+/** A deposit or a redemption: day, account with its category as a tag, the credits of a redemption, amount. */
+function movementRow(r: DepositReconciliationRow | DepositRedemptionRow, unit: DisplayUnit, answers: ReactNode): ReactNode {
   return (
     <>
       <MonthRowDay ymd={r.occurred_on} />
       <span className={listStyles.account}>
         <Link to={`/account/${r.account_id}`}>{r.account_name}</Link>
         <span className={listStyles.chip}>{depositFlowCategoryLabel(r.category)}</span>
+        {answers}
       </span>
       <span className={cn("mono", listStyles.num)}>{money(r.amount, unit)}</span>
     </>
@@ -130,11 +275,12 @@ function movementRow(r: DepositReconciliationRow | DepositRedemptionRow, unit: D
  * One side's status sections, in the server's order: every status is a tile (title, count, total,
  * its months), an empty one reading zero, so the page keeps one layout from the placeholder on.
  */
-function StatusSections<S extends DepositReconciliationStatus, R extends DepositReconciliationRow | DepositRedemptionRow>({
+function StatusSections<S extends DepositReconciliationStatus | DepositRedemptionStatus, R extends DepositReconciliationRow | DepositRedemptionRow>({
   idPrefix,
   sections,
   titleKeys,
   rowKey,
+  answers,
   unit,
   loading,
 }: {
@@ -142,6 +288,8 @@ function StatusSections<S extends DepositReconciliationStatus, R extends Deposit
   sections: DepositReconciliationSection<S, R>[];
   titleKeys: Record<S, string>;
   rowKey: (row: R, index: number) => string | number;
+  /** What a row lists under its account. */
+  answers?: (row: R) => ReactNode;
   unit: DisplayUnit;
   loading: boolean;
 }) {
@@ -163,7 +311,7 @@ function StatusSections<S extends DepositReconciliationStatus, R extends Deposit
             monthHeading="h5"
             monthTotal={(m) => money(m.total, unit)}
             rowKey={rowKey}
-            renderRow={(r) => movementRow(r, unit)}
+            renderRow={(r) => movementRow(r, unit, answers?.(r))}
           />
           {s.status === "unlinked_for_person" && s.count > 0 ? (
             <p className={cn("muted", styles.note)}>
@@ -275,6 +423,51 @@ function BrokerLines({
   );
 }
 
+/** Lines of a bank account, by month, with no totals: what the bank printed, and what a row lists under it. */
+function BankLines<R extends DepositReturnCreditRow>({
+  id,
+  title,
+  explain,
+  block,
+  answers,
+  unit,
+  loading,
+  children,
+}: {
+  id: string;
+  title: string;
+  explain?: string;
+  block: DepositUntotalledList<R>;
+  answers?: (row: R) => ReactNode;
+  unit: DisplayUnit;
+  loading: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <PageGridTile id={id}>
+      <ListHeading as="h3" title={title} count={block.count} loading={loading} />
+      {explain ? <p className={cn("muted", styles.intro)}>{explain}</p> : null}
+      <FlowMonthList
+        months={block.months}
+        loading={loading}
+        rowKey={(r) => r.movement_id}
+        renderRow={(r) => (
+          <>
+            <MonthRowDay ymd={r.occurred_on} />
+            <span className={listStyles.account}>
+              <Link to={`/account/${r.account_id}`}>{r.account_name}</Link>
+              <span className={listStyles.sub}>{r.description}</span>
+              {answers?.(r)}
+            </span>
+            <span className={cn("mono", listStyles.num)}>{money(r.amount, unit)}</span>
+          </>
+        )}
+      />
+      {children}
+    </PageGridTile>
+  );
+}
+
 /** «By month»: the same list, a month's rows being the statuses with deposits in it. */
 function ByMonth({
   months,
@@ -312,6 +505,21 @@ export function DepositsReconciliationPage() {
   // Held across a unit switch: its own tiles and figures, dimmed, in its own `unit`.
   const query = useHeldFlowsDepositsReconciliation("flows.depositsReconciliation", displayUnit);
   const { data, error } = query;
+  const queryClient = useQueryClient();
+  const [asked, setAsked] = useState<{ kind: AskedKind; row: ReturnRow; credits: DepositReturnCreditRow[] } | null>(null);
+  const answer = useMutation({
+    mutationFn: ({ kind, row, credits }: { kind: AskedKind | "refuse"; row: ReturnRow; credits: DepositReturnCreditRow[] }): Promise<unknown> => {
+      if (kind === "undo") return api.undoCapitalReturn({ withdrawal_movement_id: row.movement_id });
+      if (kind === "cash") return api.confirmCashWithdrawal({ withdrawal_movement_id: row.movement_id, credit_movement_id: credits[0]?.movement_id ?? null });
+      if (kind === "refuse") return api.rejectMovementMirrors(credits.map((c) => ({ out_movement_id: row.movement_id, in_movement_id: c.movement_id })));
+      return api.confirmCapitalReturn({ withdrawal_movement_id: row.movement_id, credit_movement_ids: credits.map((c) => c.movement_id) });
+    },
+    // A refused answer means the page is out of date: read it again either way.
+    onSettled: () => {
+      setAsked(null);
+      void invalidateResources(queryClient, resources.everything());
+    },
+  });
   const err = error instanceof Error ? error.message : error ? t("common.loadFailed") : null;
 
   if (err) {
@@ -322,11 +530,24 @@ export function DepositsReconciliationPage() {
   const loading = !data || query.loading;
   const page = data ?? PLACEHOLDER;
   const unit = data?.unit ?? displayUnit;
-  const { manual_assertions: manual } = page;
+  const { manual_assertions: manual, sent_back_wires: sentBack } = page;
+  const actions: ReturnActions = {
+    busy: answer.isPending,
+    confirm: (row, credits) => setAsked({ kind: "confirm", row, credits }),
+    cash: (row, credit) => setAsked({ kind: "cash", row, credits: credit == null ? [] : [credit] }),
+    undo: (row) => setAsked({ kind: "undo", row, credits: row.confirmed }),
+    refuse: (row, credits) => answer.mutate({ kind: "refuse", row, credits }),
+  };
+  const answersOf = (intro: string) => (r: ReturnRow) => <ReturnAnswers row={r} intro={intro} unit={unit} actions={actions} />;
 
   return (
     <>
       <h2 className="flow-section-title">{t("depositsReconciliation.title")}</h2>
+      {answer.error ? (
+        <p className="error" role="alert">
+          {answer.error instanceof Error ? answer.error.message : String(answer.error)}
+        </p>
+      ) : null}
 
       <div className={styles.side}>
         <PageGridTile id="deposits-head">
@@ -364,12 +585,64 @@ export function DepositsReconciliationPage() {
           sections={page.redemptions.sections}
           titleKeys={REDEMPTION_SECTION_TITLE}
           rowKey={(r, idx) => `${r.account_id}-${r.occurred_on}-${idx}`}
+          answers={(r) => <RedemptionAnswers row={r} unit={unit} actions={actions} />}
           unit={unit}
           loading={loading}
         />
       </div>
 
+      <BankLines
+        id="sent-back-wires"
+        title={t("depositsReconciliation.sentBackTitle")}
+        explain={t("depositsReconciliation.sentBackExplain")}
+        block={sentBack.waiting}
+        answers={answersOf(t("depositsReconciliation.offersIntroWire"))}
+        unit={unit}
+        loading={loading}
+      />
+      <BankLines
+        id="sent-back-wires-confirmed"
+        title={t("depositsReconciliation.sentBackConfirmedTitle")}
+        block={sentBack.confirmed}
+        answers={answersOf(t("depositsReconciliation.offersIntroWire"))}
+        unit={unit}
+        loading={loading}
+      />
+      <BankLines
+        id="own-transfers"
+        title={t("depositsReconciliation.ownTransfersTitle")}
+        explain={t("depositsReconciliation.ownTransfersExplain")}
+        block={page.own_transfers}
+        unit={unit}
+        loading={loading}
+      >
+        {page.own_transfers.count > 0 ? (
+          <p className={cn("muted", styles.note)}>
+            <Link to="/panel/mirror-pairs">{t("depositsReconciliation.openMirrors")}</Link>
+          </p>
+        ) : null}
+      </BankLines>
       <BrokerLines block={page.broker_lines} unit={unit} loading={loading} />
+
+      <ConfirmDialog
+        open={asked != null}
+        title={t(ASKED_TITLE[asked?.kind ?? "confirm"])}
+        message={
+          asked == null
+            ? ""
+            : t(askedMessage(asked.kind, asked.row, asked.credits.length), {
+                out: lineText(asked.row, unit),
+                credits: asked.credits.map((c) => lineText(c, unit)).join(" + "),
+              })
+        }
+        confirmLabel={asked?.kind === "undo" ? t("depositsReconciliation.undoReturn") : t("depositsReconciliation.confirmReturn")}
+        cancelLabel={t("depositsReconciliation.cancel")}
+        confirmDisabled={answer.isPending}
+        onConfirm={() => {
+          if (asked != null) answer.mutate(asked);
+        }}
+        onCancel={() => setAsked(null)}
+      />
     </>
   );
 }

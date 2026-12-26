@@ -287,6 +287,21 @@ describe("automatic mirror-pair undo route", () => {
   it("a movement the app did not pair is a 409, a body without its id a 400", async () => {
     expect((await call("POST", "/api/movement-mirrors/undo-automatic", { transfer_movement_id: UNKNOWN_ID })).status).toBe(409);
     expect((await call("POST", "/api/movement-mirrors/undo-automatic", {})).status).toBe(400);
+    expect((await call("POST", "/api/movement-mirrors/undo-confirmed", { transfer_movement_id: UNKNOWN_ID })).status).toBe(409);
+    expect((await call("POST", "/api/movement-mirrors/undo-confirmed", {})).status).toBe(400);
+  });
+});
+
+describe("withdrawal answer routes", () => {
+  it("a pairing the page does not offer is a 409, a body without its ids a 400", async () => {
+    const path = "/api/flows/deposits/reconciliation/returns";
+    expect((await call("POST", path, { withdrawal_movement_id: UNKNOWN_ID, credit_movement_ids: [UNKNOWN_ID] })).status).toBe(409);
+    expect((await call("POST", path, { withdrawal_movement_id: UNKNOWN_ID, credit_movement_ids: [] })).status).toBe(400);
+    expect((await call("POST", `${path}/undo`, { withdrawal_movement_id: UNKNOWN_ID })).status).toBe(409);
+    expect((await call("POST", `${path}/undo`, {})).status).toBe(400);
+    const cash = "/api/flows/deposits/reconciliation/cash";
+    expect((await call("POST", cash, { withdrawal_movement_id: UNKNOWN_ID, credit_movement_id: null })).status).toBe(409);
+    expect((await call("POST", cash, { withdrawal_movement_id: UNKNOWN_ID })).status).toBe(400);
   });
 });
 

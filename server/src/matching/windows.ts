@@ -166,6 +166,15 @@ export const MATCH_WINDOWS = {
     unit: "days",
     amount: "exact",
   },
+  person_capital_return: {
+    anchor: "withdrawal",
+    candidate: "bank credit a person may say is its money",
+    daysBefore: 0,
+    daysAfter: 31,
+    unit: "days",
+    amount: "exact",
+    note: "only offered: a person's answer allows the slow wire the automatic window leaves out",
+  },
   afp_retiro_return: {
     anchor: "AFP retiro ledger row",
     candidate: "checking credit",

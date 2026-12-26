@@ -16,6 +16,10 @@ export type MirrorPairsRequest = z.input<typeof mirrorPairsRequestSchema>;
 export const undoAutomaticMirrorRequestSchema = z.object({ transfer_movement_id: rowIdSchema });
 export type UndoAutomaticMirrorRequest = z.input<typeof undoAutomaticMirrorRequestSchema>;
 
+/** `POST /api/movement-mirrors/undo-confirmed`: a transfer a person made from two rows, and the credit to pair its withdrawal with instead. */
+export const undoConfirmedMirrorRequestSchema = z.object({ transfer_movement_id: rowIdSchema, pair_with_movement_id: rowIdSchema.nullish() });
+export type UndoConfirmedMirrorRequest = z.input<typeof undoConfirmedMirrorRequestSchema>;
+
 /** `POST /api/movement-mirrors/convert-cc-payments`: each checking debit and the card evidence it pays. */
 export const ccPaymentMirrorsRequestSchema = z.object({
   pairs: z

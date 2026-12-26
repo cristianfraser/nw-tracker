@@ -17,22 +17,28 @@ import {
   listForeignCheckingAccountIds,
   listForeignCheckingMovements,
   loadNetWorthCapitalOutflowCandidates,
+  depositEventMovementId,
 } from "./checkingCartolaLoaders.js";
 import {
   checkingCreditLooksLikeFintualIncomingWire,
   checkingCreditLooksLikeMonthBucketCashReturn,
   checkingCreditMayAutoMatchNetWorthCapitalReturn,
   checkingWithdrawalFundsInvestmentCapital,
+  isCheckingOwnTraspasoInflow,
   isExcludedCheckingInflow,
 } from "./checkingDescriptionPredicates.js";
 import { brokerByAccount, brokersPrintedOnFile } from "./brokerBankLines.js";
 import { checkingCreditLooksLikeBudaRetiro, loadBudaBufferAccountId } from "./budaWallet.js";
 import { assignCapitalReturns, type CapitalCredit, type CapitalOutflow, type CapitalOutflowDating } from "./matching/capitalReturns.js";
+import { capitalReturnOffers, type OfferedWithdrawal } from "./matching/capitalReturnOffers.js";
+import { MATCH_WINDOWS } from "./matching/windows.js";
 import { creditsOfOtherPeople } from "./mirrorCounterparts.js";
 import { MONTH_PRECISION_ACCOUNT_KIND_SLUGS } from "./monthPrecisionAccountKinds.js";
 import { clpToUsdAtDate } from "./flowMoneyAtDate.js";
 import { convertFlow } from "./rates.js";
 import { flowLegsInUnit, type FlowLegs } from "./flowLegs.js";
+import { linkedPesosByCredit } from "./handReturnLinks.js";
+import { addDaysIso } from "nw-tracker-contracts";
 import { monthEndUtcYmd } from "./calendarMonth.js";
 import {
   mergedIncomeKindByMovementIdRecord,
@@ -184,17 +190,21 @@ export function incomeLineUsdLeg(line: { amount_clp: number; amount_usd: number 
   return line.amount_usd ?? (() => clpToUsdAtDate(Math.round(line.amount_clp), line.received_on));
 }
 
+type UnexplainedOutflow = CapitalOutflow & { movement_id: number };
+
 /** Peso withdrawals from an investment account whose other side nothing on file gives, as the search takes them. */
-function unexplainedOutflows(): CapitalOutflow[] {
+function unexplainedOutflows(): UnexplainedOutflow[] {
   const brokers = brokerByAccount();
   const budaWallet = loadBudaBufferAccountId();
   return loadNetWorthCapitalOutflowCandidates()
     .filter((o) => o.explained == null)
     .map((o) => {
+      const movement_id = depositEventMovementId(o.claim_key);
       const known = o.account_id === budaWallet ? BUDA : brokers.get(o.account_id);
       const dating = o.category_slug === "afp" ? "afp" : MONTH_PRECISION_ACCOUNT_KIND_SLUGS.has(o.category_slug) ? "month" : "dated";
       return {
         key: netWorthCapitalLedgerOutflowPairKey(o),
+        movement_id,
         institution: known ?? `account:${o.account_id}`,
         // A pension fund and a bank's savings account are at no broker.
         unplaced: known == null && dating === "dated",
@@ -237,6 +247,7 @@ function recordedReturns(checkingIds: readonly number[]): RecordedReturn[] {
 type CapitalReturns = {
   /** Why each credit that came back from an own account is no income. */
   reasonByCredit: Map<number, IncomeAutoFilterReason>;
+  offers: () => CapitalReturnOffers;
   claims: CapitalReturnClaims;
 };
 
@@ -246,8 +257,9 @@ type CapitalReturns = {
  * amount and day (`matching/capitalReturns.ts`). `setAside` are the credits the user keeps out of income: they take
  * their withdrawal too, so that it is linked, after every credit that would be income without one.
  *
- * Wires the bank sent back come last: a credit no withdrawal explains, of the pesos of a wire to a fund that funded no
- * deposit on file. The page lists no withdrawal for them, so they are in no claim.
+ * A credit of the pesos of a wire to a fund that funded no deposit may be that wire, sent back. Nothing recorded proves
+ * it, so the credit stays income and the two are offered to a person ({@link CapitalReturnOffers}), as is every other
+ * credit a withdrawal still without one could be.
  */
 function matchCapitalReturns(credits: readonly CheckingCreditWithId[], setAside: readonly CheckingCreditWithId[], accountIds: readonly number[]): CapitalReturns {
   const recordedRows = recordedReturns(accountIds);
@@ -255,13 +267,14 @@ function matchCapitalReturns(credits: readonly CheckingCreditWithId[], setAside:
   const reasonByCredit = new Map<number, IncomeAutoFilterReason>();
   const byCredit = new Map<number, string>();
   const checking = listCheckingRoleAccountIds();
+  const accountOf = new Map([...credits, ...setAside].map((c) => [c.movement_id, c.account_id]));
   for (const { movement_id } of [...credits, ...setAside]) {
     const from = recorded.get(movement_id);
     if (from == null) continue;
     byCredit.set(movement_id, from.key);
     reasonByCredit.set(
       movement_id,
-      checking.has(from.account_id)
+      checking.has(from.account_id) && from.account_id !== accountOf.get(movement_id)
         ? "internal_withdrawal"
         : checkingGastosAccountCategorySlug(from.account_id) === "afp"
           ? "afp_retiro_return"
@@ -323,38 +336,81 @@ function matchCapitalReturns(credits: readonly CheckingCreditWithId[], setAside:
   const taken = new Set([...found.byCredit.values()].map((o) => o.key));
   const waiting = new Map([...found.waiting, ...[...undecided].map(([id, os]) => [id, os.filter((o) => !taken.has(o.key))] as const)]);
 
-  const linkedWires = new Set(db.prepare(`SELECT m.id FROM movements m JOIN flow_links l ON l.flow_id = m.flow_id AND l.kind = 'funded_deposit'`).pluck().all() as number[]);
-  const wiresOut = (accountId: number) =>
-    listCheckingMovements(accountId, "out")
-      .filter((w) => checkingWithdrawalFundsInvestmentCapital(w.description) && !linkedWires.has(w.id))
-      .map((w): CapitalOutflow => ({
-        key: `wire:${w.id}`,
-        institution: printed.get(w.id) ?? "checking",
-        unplaced: false,
-        occurred_on: w.occurred_on,
-        amount_clp: Math.round(Math.abs(w.amount_clp)),
-        dating: "dated",
-      }));
-  // The bank gives a wire back to the account it left.
-  for (const accountId of accountIds) {
-    const sentBack = assignCapitalReturns(
-      searched
-        .filter((c) => c.account_id === accountId && !reasonByCredit.has(c.movement_id) && !waiting.has(c.movement_id))
-        .filter((c) => !isExcludedCheckingInflow(c.description) && checkingCreditMayAutoMatchNetWorthCapitalReturn(c.description))
-        .map((c) => ({ ...asCredit(c, 1), accepts: new Set<CapitalOutflowDating>(["dated"]) })),
-      wiresOut(accountId)
+  const offers = (): CapitalReturnOffers => {
+    // One the user keeps out of income is answered for a wire; for a withdrawal it still says which credit it was.
+    const kept = new Set(setAside.map((c) => c.movement_id));
+    const free = [...credits, ...setAside]
+      .filter((c) => mayBeSearched(c) && !byCredit.has(c.movement_id) && !isCheckingOwnTraspasoInflow(c.description))
+      .map((c) => ({ ...asCredit(c, 1), movement_id: c.movement_id, account_id: c.account_id, wireBack: !kept.has(c.movement_id) && !isExcludedCheckingInflow(c.description) && checkingCreditMayAutoMatchNetWorthCapitalReturn(c.description) }));
+    const refusals = new Set(
+      (db.prepare(`SELECT out_movement_id, in_movement_id FROM movement_mirror_pair_rejections`).all() as { out_movement_id: number; in_movement_id: number }[]).map((r) => `${r.out_movement_id}|${r.in_movement_id}`)
     );
-    for (const id of sentBack.byCredit.keys()) reasonByCredit.set(id, "net_worth_capital_return");
-  }
+    const refused = (out: number, inn: number) => refusals.has(`${out}|${inn}`);
+    const withdrawals = outflows
+      .filter((o) => o.dating !== "afp" && !taken.has(o.key))
+      .map((o) => {
+        const month = o.occurred_on.slice(0, 7);
+        const [from, to] = o.dating === "month" ? [`${month}-01`, monthEndUtcYmd(month)] : [o.occurred_on, o.occurred_on];
+        return { ...o, from, to: addDaysIso(to, MATCH_WINDOWS.person_capital_return.daysAfter), account_id: null };
+      });
+    const linkedWires = new Set(db.prepare(`SELECT m.id FROM movements m JOIN flow_links l ON l.flow_id = m.flow_id AND l.kind = 'funded_deposit'`).pluck().all() as number[]);
+    // The bank gives a wire back to the account it left.
+    const wires = accountIds.flatMap((accountId) =>
+      listCheckingMovements(accountId, "out")
+        .filter((w) => checkingWithdrawalFundsInvestmentCapital(w.description) && !linkedWires.has(w.id))
+        .map((w): OfferedWithdrawal => ({
+          movement_id: w.id,
+          amount_clp: Math.round(Math.abs(w.amount_clp)),
+          from: w.occurred_on,
+          to: addDaysIso(w.occurred_on, MATCH_WINDOWS.net_worth_capital_return.daysAfter),
+          institution: printed.get(w.id) ?? "checking",
+          unplaced: false,
+          account_id: accountId,
+        }))
+    );
+    const deposits = free.filter((c) => c.accepts.has("month"));
+    const cash = new Map(
+      withdrawals
+        .filter((w) => w.dating === "month")
+        .map((w) => [
+          w.movement_id,
+          deposits
+            .filter((c) => c.occurred_on >= w.from && c.occurred_on <= w.to && c.amount_clp !== w.amount_clp && !refused(w.movement_id, c.movement_id))
+            .sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.movement_id - b.movement_id)
+            .map((c) => c.movement_id),
+        ])
+    );
+    return { cash, withdrawals: capitalReturnOffers(withdrawals, free, refused), wires: capitalReturnOffers(wires, free.filter((c) => c.wireBack), refused) };
+  };
 
   return {
     reasonByCredit,
+    offers,
     claims: {
       outflowKeys: new Set([...recordedRows.map((r) => r.key), ...byCredit.values()]),
       byCredit,
       waitingOutflowKeys: new Set([...waiting.values()].flat().map((o) => o.key)),
     },
   };
+}
+
+/**
+ * The cash deposits only part of which is a withdrawal's money, with the pesos that are (`cashWithdrawals.ts`). The rest
+ * is a deposit of its own: whatever a person says of the credit is said of the rest, and nothing searches for it.
+ */
+function partlyLinkedCredits(credits: readonly CheckingCreditWithId[]): Map<number, number> {
+  const linked = linkedPesosByCredit();
+  return new Map(
+    credits.flatMap((c): [number, number][] => {
+      const pesos = linked.get(c.movement_id);
+      return pesos != null && pesos < Math.round(c.amount_clp) ? [[c.movement_id, pesos]] : [];
+    })
+  );
+}
+
+function toFilteredIncomeLine(credit: CheckingCreditWithId, accountLabels: Map<number, string>): Omit<FlowFilteredCheckingIncomeLine, "filter_reason"> {
+  const { source: _source, ...line } = toCheckingIncomeLine(credit, accountLabels);
+  return line;
 }
 
 function toCheckingIncomeLine(
@@ -381,8 +437,22 @@ function toCheckingIncomeLine(
  */
 type CapitalReturnClaims = { outflowKeys: ReadonlySet<string>; byCredit: ReadonlyMap<number, string>; waitingOutflowKeys: ReadonlySet<string> };
 
+/** What a person may answer: by outgoing movement, each set of credits that may be its money. */
+export type CapitalReturnOffers = {
+  /** The withdrawals from an investment with no credit yet. A pension fund's are not here: the page does not list them. */
+  withdrawals: ReadonlyMap<number, number[][]>;
+  /** The wires to a fund that funded no deposit on file, which the bank may have sent back. */
+  wires: ReadonlyMap<number, number[][]>;
+  /**
+   * The withdrawals a person may say were taken in cash (a savings account's), each with the cash deposits of other
+   * amounts inside its days. Never an offer: no figure ties the two.
+   */
+  cash: ReadonlyMap<number, number[]>;
+};
+
 type CheckingIncomeComputation = {
   payload: FlowsCheckingIncomePayload;
+  offers: () => CapitalReturnOffers;
   capitalReturnClaims: CapitalReturnClaims;
 };
 
@@ -392,6 +462,11 @@ export function buildFlowsCheckingIncomePayload(): FlowsCheckingIncomePayload {
 
 export function loadCapitalReturnClaims(): CapitalReturnClaims {
   return computeCheckingIncome().capitalReturnClaims;
+}
+
+export function loadCapitalReturnClaimsAndOffers(): { claims: CapitalReturnClaims; offers: CapitalReturnOffers } {
+  const { capitalReturnClaims, offers } = computeCheckingIncome();
+  return { claims: capitalReturnClaims, offers: offers() };
 }
 
 function computeCheckingIncome(): CheckingIncomeComputation {
@@ -412,14 +487,16 @@ function computeCheckingIncome(): CheckingIncomeComputation {
   }
   // A credit that is already explained is never searched for: the user's classification (a refund, an income kind, a
   // forced line), a payslip's pay, or the term deposit it returns.
+  const partly = partlyLinkedCredits(credits);
   const mayBeReturn = credits.filter(
     (c) =>
       !refundCategoryByMovementId.has(c.movement_id) &&
       !forceIncludedMovementIds.has(c.movement_id) &&
       incomeKinds[c.movement_id] == null &&
-      textReasons.get(c.movement_id) !== "mercado_capitales_reversal"
+      textReasons.get(c.movement_id) !== "mercado_capitales_reversal" &&
+      !partly.has(c.movement_id)
   );
-  const { reasonByCredit, claims: capitalReturnClaims } = matchCapitalReturns(
+  const { reasonByCredit, claims: capitalReturnClaims, offers } = matchCapitalReturns(
     mayBeReturn.filter((c) => !excludedMovementIds.has(c.movement_id)),
     mayBeReturn.filter((c) => excludedMovementIds.has(c.movement_id)),
     accountIds
@@ -429,8 +506,13 @@ function computeCheckingIncome(): CheckingIncomeComputation {
   const filtered_lines: FlowFilteredCheckingIncomeLine[] = [];
   const refund_lines: (FlowCheckingIncomeLine & { category_slug: string })[] = [];
 
-  for (const credit of credits) {
-    if (excludedMovementIds.has(credit.movement_id)) continue;
+  for (const whole of credits) {
+    if (excludedMovementIds.has(whole.movement_id)) continue;
+    const linked = partly.get(whole.movement_id);
+    const credit = linked == null ? whole : { ...whole, amount_clp: whole.amount_clp - linked };
+    if (linked != null) {
+      filtered_lines.push({ ...toFilteredIncomeLine({ ...whole, amount_clp: linked }, accountLabels), filter_reason: "net_worth_capital_return" });
+    }
     // The user's classification wins over the auto filters: a refund is neither income nor a
     // capital return, and must not consume a redemption another credit should claim.
     const refundCategory = refundCategoryByMovementId.get(credit.movement_id);
@@ -444,17 +526,7 @@ function computeCheckingIncome(): CheckingIncomeComputation {
       : (reasonByCredit.get(credit.movement_id) ?? textReasons.get(credit.movement_id) ?? null);
 
     if (filterReason != null) {
-      const amount_clp = Math.round(credit.amount_clp);
-      filtered_lines.push({
-        movement_id: credit.movement_id,
-        account_id: credit.account_id,
-        account_label: accountLabels.get(credit.account_id) ?? String(credit.account_id),
-        received_on: credit.occurred_on,
-        amount_clp,
-        amount_usd: null,
-        description: credit.description,
-        filter_reason: filterReason,
-      });
+      filtered_lines.push({ ...toFilteredIncomeLine(credit, accountLabels), filter_reason: filterReason });
       continue;
     }
 
@@ -542,6 +614,7 @@ function computeCheckingIncome(): CheckingIncomeComputation {
       refund_lines,
     },
     capitalReturnClaims,
+    offers,
   };
 }
 
