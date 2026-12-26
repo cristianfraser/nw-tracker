@@ -81,7 +81,7 @@ import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { isDeptoPieCuota, isDeptoPrepagoCuota, loanToPaymentRate } from "./deptoDividendosLedger.js";
 import { deptoLedgerForAccount } from "./deptoLedgerFromMovements.js";
-import { currencyMinorDigits, currencySmallestCoin } from "./displayUnits.js";
+import { currencyMinorDigits, currencySmallestCoin, roundToCurrency } from "./displayUnits.js";
 import {
   chartedBillParts,
   REAL_ESTATE_CHART_KINDS,
@@ -564,7 +564,7 @@ function buildMortgage(
     .map((r) => ({ year: r.as_of_date.slice(0, 4), cost: requireNumber(r.nominal_pl, `financing cost of ${r.as_of_date.slice(0, 4)}`) }));
   const balance = deptoBalanceBand(ledger, {
     original_loan: requireNumber(pie.owed_loan, "what was owed after the pie"),
-    outside_balance_loan: requireNumber(last.owed_loan, "what the loan owes") - requireNumber(last.credito_restante_loan, "loan balance"),
+    outside_balance_loan: roundToCurrency(requireNumber(last.owed_loan, "what the loan owes") - requireNumber(last.credito_restante_loan, "loan balance"), last.loan_currency),
     financing_cost: { total: requireNumber(row!.delta_total, "total financing cost"), years },
   });
 
