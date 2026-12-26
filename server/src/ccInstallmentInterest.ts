@@ -146,7 +146,7 @@ export function ccInstallmentInterestWithCurrency(accountId: number): (CcInstall
  * When a plan's interest becomes debt, cuota by cuota: each cuota bills its share of the interest
  * (the total split evenly, the remainder on the last cuota) at the close of the statement that
  * bills it — the printed close for a billed cuota, the projected close of its month for one not
- * billed yet. The bank's owed counts a plan's principal from the purchase and each cuota's interest
+ * billed yet or billed by a statement that is not on file (its row is the gap fill's, with no close). The bank's owed counts a plan's principal from the purchase and each cuota's interest
  * once billed, so the «deuda en cuotas» walk adds the principal on the purchase date
  * (`listSchedulePurchaseEvents`) and these events after; the retirement still removes whole cuotas,
  * so principal + interest − cuotas nets to zero. Amounts in the plans' `currency` (a plan's is its
@@ -165,7 +165,8 @@ export function ccInstallmentInterestBillingEvents(
   const rowsStmt = db.prepare(
     `SELECT cuota_current, cuota_total, statement_date, statement_period_month
      FROM cc_installment_payments
-     WHERE purchase_id = ? AND cuota_current IS NOT NULL AND cuota_current >= 1`
+     WHERE purchase_id = ? AND cuota_current IS NOT NULL AND cuota_current >= 1
+       AND (parser_row_id IS NULL OR parser_row_id NOT LIKE 'synthetic:%')`
   );
   const out: { iso: string; amount: number }[] = [];
   for (const plan of plans) {
