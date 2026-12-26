@@ -230,6 +230,31 @@ describe("the broker.listed_missing rule", () => {
   });
 });
 
+describe("a trade from before a split", () => {
+  const TICKER = "ZZISP";
+  const EX = "2097-03-20";
+  afterAll(() => db.prepare(`DELETE FROM equity_splits WHERE ticker = ?`).run(TICKER));
+
+  it("is sized by the read in the shares it became: the listed purchase closes the difference, and its reproduction does too", () => {
+    const stock = account("brokerage_acciones__spy", TICKER, TICKER);
+    db.prepare(`INSERT INTO equity_splits (ticker, ex_date, numerator, denominator, source, recorded_at) VALUES (?, ?, 3, 1, 'manual', '2097-03-20T12:00:00Z')`).run(TICKER, EX);
+    insertMovement({ fromAccountId: wallet, toAccountId: stock, amount: 80, currency: "usd", occurredOn: "2097-03-10", unitsDelta: 2.5, flowKind: "stock_buy" });
+    read(TICKER, "7.5");
+    read(TICKER, "11.25");
+    read(TICKER, "11.25");
+    recordBrokerListCompare({ broker: "fintual", readAt: `${READ_DAY}T15:59:00-03:00`, list: null, problems: [listedMissing(TICKER, "buy", 1.25, "2097-03-12")], written: 0 });
+    const key = brokerHoldingConditionKey("fintual", TICKER);
+    const slice = cutSlice(key, 30);
+    expect(slice.diff).toBeCloseTo(-3.75, 9);
+    const explanation = explainSlice(slice);
+    expect(explanation.class).toBe("listed_missing");
+    const option = rulesFinding(slice, explanation, { fintual: { broker: "fintual", wallet, pesoBalance: null } })?.draft.options[0];
+    if (option == null) throw new Error("no option");
+    expect(proveOption(key, option)).toMatchObject({ refusal: null, proof: { within_tolerance: true } });
+    expect(verifyReproduction(slice, synthesizeSlice(slice, 1), cutSlice)).toMatchObject({ reproduced: true, differs_in: [] });
+  });
+});
+
 describe("the synthetic reproduction", () => {
   it("plants a doubled buy with invented values, reproduces the signature and leaks nothing", () => {
     const ticker = "ZZIR";

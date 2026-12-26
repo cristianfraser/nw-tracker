@@ -54,6 +54,7 @@ export const VITEST_INSTRUMENTS: Readonly<Record<string, Partial<InstrumentFacts
   "VTSPLROW.SN": { ...SANTIAGO, display_symbol: "VTSPLROW" },
   "VTSPLPRP.SN": { ...SANTIAGO, display_symbol: "VTSPLPRP" },
   VTSPLITM: {},
+  ZZISP: {},
   VTPB1: {},
   VTPB3: {},
   VTST: {},
