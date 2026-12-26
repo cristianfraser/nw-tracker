@@ -30,10 +30,17 @@ export function selectDocuments(documents: readonly CapturedDocument[], s: Selec
   });
 }
 
-/** Each document in one of `count` arrivals, drawn by the seed; the public facts in the first. */
+/** Each document in one of `count` arrivals, drawn by the seed, those that go together in one; the public facts in the first. */
 export function shuffledBatches(documents: readonly CapturedDocument[], seed: number, count: number): CapturedDocument[][] {
   const rng = seededRng(seed);
   const batches: CapturedDocument[][] = Array.from({ length: count }, () => []);
-  for (const d of documents) batches[isPublicDocument(d) ? 0 : Math.floor(rng() * count)]!.push(d);
+  const drawn = new Map<string, number>();
+  const arrivalOf = (d: CapturedDocument): number => {
+    if (isPublicDocument(d)) return 0;
+    const arrival = (d.together === undefined ? undefined : drawn.get(d.together)) ?? Math.floor(rng() * count);
+    if (d.together !== undefined) drawn.set(d.together, arrival);
+    return arrival;
+  };
+  for (const d of documents) batches[arrivalOf(d)]!.push(d);
   return batches.filter((b) => b.length > 0);
 }

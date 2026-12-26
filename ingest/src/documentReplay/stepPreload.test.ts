@@ -12,7 +12,7 @@ afterEach(() => fs.rmSync(work, { recursive: true, force: true }));
 
 const ingestDir = path.join(resolveRepoRoot(), "ingest");
 
-/** A command that reads one stream twice and looks a fund up, started as a step is. */
+/** A command that reads one stream twice and has a fund to look up, started as a step is. */
 function runCommand(scripts: (s: Record<string, string>) => Record<string, string>, env: NodeJS.ProcessEnv) {
   const cache = path.join(work, "cfraser", "mail-cache", "m__s");
   fs.mkdirSync(cache, { recursive: true });
@@ -25,12 +25,14 @@ function runCommand(scripts: (s: Record<string, string>) => Record<string, strin
     file,
     `import { MailSession } from ${from("email/imapSession.ts")};
 import { readMailStream } from ${from("email/mailCursor.ts")};
-import { lookUpFundName } from ${from("brokers/tickerLookup.ts")};
+import { sendWithLookups } from ${from("brokers/tickerLookup.ts")};
 const session = new MailSession({ connect: async () => Promise.reject(new Error("the mailbox was opened")) });
 const spec = { dir: "m", label: "s", stream: "m/s", bootstrapDays: 30, query: { from: "a@example.com" }, wantSubject: (s: string) => s.startsWith("Bill") };
 const read = () => readMailStream(session, spec as never, { dryRun: false, now: new Date("2026-05-10T12:00:00Z"), todayYmd: "2026-05-10" });
 const reads = [await read(), await read()].map((r) => [r.fresh, r.pending.map((p) => [p.id, p.old ?? false])]);
-console.log("RESULT " + JSON.stringify([reads, (await lookUpFundName("Invented fund", [])).result]));
+const planned = [{ occurred_on: "2026-05-02", unknown_fund: { name: "Invented fund", price: 1, lookup_due: true } }];
+const { second } = await sendWithLookups(async () => ({ planned, written: 0 }) as never);
+console.log("RESULT " + JSON.stringify([reads, second!.lookups.map((l) => l.result)]));
 `
   );
   const { PATH } = process.env;
@@ -42,13 +44,13 @@ console.log("RESULT " + JSON.stringify([reads, (await lookUpFundName("Invented f
   });
 }
 
-it("a replay's command reads the captured mails once, marks the old ones and looks no fund up", () => {
+it("a replay's command reads the captured mails once, marks the old ones and takes a fund's name from the kept lookups alone", () => {
   const r = runCommand(replayScripts, { NW_REPLAY_INSIDE: work });
   const result = r.stdout.split("RESULT ")[1];
   expect(result, r.stderr).toBeDefined();
   const pending = [["<3@x>", true], ["<1@x>", false]];
   // json-ok: what the command above printed
-  expect(JSON.parse(result!)).toEqual([[[2, pending], [0, pending]], { status: "failed", error: "not asked in a document replay" }]);
+  expect(JSON.parse(result!)).toEqual([[[2, pending], [0, pending]], [{ status: "failed", error: "no earlier lookup of the name is kept" }]]);
 }, 60_000);
 
 it("no setting makes the product's own command line read anything but the mailbox", () => {

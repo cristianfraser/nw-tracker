@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { brokerFundNameLookupSchema, type BrokerFundNameLookup, type BrokerNotificationPlanRow, type BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
-import { listingsFromSearch, LOOKUPS_PER_IMPORT, lookUpFundName, sendWithLookups, tradedOnDays } from "./tickerLookup.js";
+import { listingsFromSearch, LOOKUPS_PER_IMPORT, lookUpFundName, sendAskingYahoo, tradedOnDays } from "./tickerLookup.js";
 
 const NAME = "Vitest Harbor PBC";
 const quote = (symbol: string, exchange: string, longname?: string, quoteType = "EQUITY") => ({ symbol, exchange, quoteType, longname, shortname: longname });
@@ -119,13 +119,13 @@ describe("lookUpFundName", () => {
   });
 });
 
-describe("sendWithLookups", () => {
+describe("sendAskingYahoo", () => {
   const row = (name: string, occurred_on: string, lookup_due: boolean) => ({ occurred_on, unknown_fund: { name, price: 1, lookup_due } }) as BrokerNotificationPlanRow;
   const answered = (name: string): BrokerFundNameLookup => ({ name, looked_up_at: "2026-02-25T12:00:00.000Z", result: { status: "answered", complete: true, listings: [], traded: null } });
   const run = async (planned: BrokerNotificationPlanRow[], lookUp = async (name: string) => answered(name)) => {
     const sent: BrokerFundNameLookup[][] = [];
     const asked: [string, readonly string[]][] = [];
-    const out = await sendWithLookups(
+    const out = await sendAskingYahoo(
       async (lookups) => {
         sent.push(lookups);
         return { broker: "fintual", planned, written: sent.length } as unknown as BrokerNotificationsApplyDetails;
@@ -153,21 +153,5 @@ describe("sendWithLookups", () => {
     const refused = await run(many, async (name) => ({ ...answered(name), result: { status: "failed", error: "Yahoo answered HTTP 429" } }));
     expect(refused.asked).toHaveLength(1);
     expect(refused.sent[1]).toHaveLength(1);
-  });
-
-  it("with stored answers, gives each the mails there were when it was made, then sends every mail", async () => {
-    const sent: [string[], string | undefined][] = [];
-    const out = await sendWithLookups(
-      async (lookups, arrivedBy) => {
-        sent.push([lookups.map((l) => l.name), arrivedBy]);
-        const planned = sent.length === 1 ? [row("A", "2026-02-24", true), row("B", "2026-02-24", true)] : [];
-        return { broker: "fintual", planned, written: 1, fund_names_resolved: lookups.map((l) => ({ name: l.name })) } as unknown as BrokerNotificationsApplyDetails;
-      },
-      async (name) => (name === "A" ? { ...answered(name), result: { status: "failed", error: "x" } } : answered(name)),
-      true
-    );
-    const at = "2026-02-25T12:00:00.000Z";
-    expect(sent).toEqual([[[], undefined], [["A"], at], [["B"], at], [[], undefined]]);
-    expect(out.second?.details).toMatchObject({ written: 3, fund_names_resolved: [{ name: "A" }, { name: "B" }] });
   });
 });

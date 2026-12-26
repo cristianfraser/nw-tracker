@@ -43,6 +43,12 @@ export type Ask = (request: string, variables: Variables, fetchBody: () => Promi
 const instantInName = (at: Date) => at.toISOString().replace(/[:.]/g, "-");
 const NAME_RE = /^(.+)-(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.jsonl$/;
 
+/** When a reading was fetched, as its file's name says; null for a name that is no reading's. */
+export function readingInstant(name: string): Date | null {
+  const m = NAME_RE.exec(name);
+  return m && new Date(`${m[2]}-${m[3]}-${m[4]}T${m[5]}:${m[6]}:${m[7]}.${m[8]}Z`);
+}
+
 /** The files of one kind, oldest first. */
 function filesOf({ source, kind }: ReadingKind): string[] {
   const dir = resolveReadingsDir(source);

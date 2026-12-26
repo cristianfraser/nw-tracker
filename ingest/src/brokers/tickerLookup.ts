@@ -5,8 +5,8 @@
  * (`fund_name_lookups`): whether they settle the name is the server's to decide (`brokerFundNames.ts`).
  *
  * Yahoo's answers are kept as received (`cfraser/fund-name-readings/`, one file per lookup), as the
- * evidence of a ticker nobody was asked about, and for a document replay, which asks nobody: it reads a
- * name's newest file, and a name with none is a failed lookup, never a guess.
+ * evidence of a ticker nobody was asked about. Read again from there (`stored`), a name takes its newest
+ * file, and one with none is a failed lookup, never a guess.
  */
 import crypto from "node:crypto";
 import { brokerFundNameLookupSchema, FUND_NAME_LISTINGS_MAX, type BrokerFundNameLookup, type BrokerNotificationPlanRow, type BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
@@ -141,7 +141,7 @@ export async function lookUpFundName(name: string, days: readonly string[], { st
       }
       return { status: "answered", ...found, traded };
     });
-    if (answer === null) throw new Error("no earlier lookup of the name is kept, and nobody is asked in a document replay");
+    if (answer === null) throw new Error("no earlier lookup of the name is kept");
     // Held to the kind here: an answer it does not take is a failed lookup, not a refused send of every mail.
     return brokerFundNameLookupSchema.parse({ name, looked_up_at: answer.read_at, result: answer.value });
   } catch (err) {
@@ -153,7 +153,7 @@ export async function lookUpFundName(name: string, days: readonly string[], { st
 export const LOOKUPS_PER_IMPORT = 8;
 
 /** The names a plan asks to have looked up, each with the days of its trades. */
-function fundNamesToLookUp(planned: readonly BrokerNotificationPlanRow[]): Map<string, string[]> {
+export function fundNamesToLookUp(planned: readonly BrokerNotificationPlanRow[]): Map<string, string[]> {
   const days = new Map<string, string[]>();
   for (const r of planned) {
     if (!r.unknown_fund?.lookup_due) continue;
@@ -162,38 +162,33 @@ function fundNamesToLookUp(planned: readonly BrokerNotificationPlanRow[]): Map<s
   return days;
 }
 
+type SendMails = (lookups: BrokerFundNameLookup[], arrivedBy?: string) => Promise<BrokerNotificationsApplyDetails>;
+export type SendWithLookups = (send: SendMails) => Promise<{ first: BrokerNotificationsApplyDetails; second: { details: BrokerNotificationsApplyDetails; lookups: BrokerFundNameLookup[] } | null }>;
+
 /**
  * Sends the mails and, when the server's plan has names to look up, looks them up and sends the mails once
  * more with the answers. After a lookup that failed no other is made: the provider may be refusing them all.
- *
- * With `stored` answers (a document replay) every name is looked up, and each answer goes first with only the
- * mails that had arrived when it was given. A replay has every mail at once, and a trade made after the
- * lookup is on a day its prices do not reach: with it the server would ask about a name it had settled.
  */
-export async function sendWithLookups(
-  send: (lookups: BrokerFundNameLookup[], arrivedBy?: string) => Promise<BrokerNotificationsApplyDetails>,
-  lookUp: (name: string, days: readonly string[]) => Promise<BrokerFundNameLookup> = lookUpFundName,
-  stored = false
-): Promise<{ first: BrokerNotificationsApplyDetails; second: { details: BrokerNotificationsApplyDetails; lookups: BrokerFundNameLookup[] } | null }> {
+export async function sendAskingYahoo(
+  send: SendMails,
+  lookUp: (name: string, days: readonly string[]) => Promise<BrokerFundNameLookup> = lookUpFundName
+): ReturnType<SendWithLookups> {
   const first = await send([]);
   const lookups: BrokerFundNameLookup[] = [];
-  for (const [name, days] of [...fundNamesToLookUp(first.planned)].slice(0, stored ? undefined : LOOKUPS_PER_IMPORT)) {
+  for (const [name, days] of [...fundNamesToLookUp(first.planned)].slice(0, LOOKUPS_PER_IMPORT)) {
     const lookup = await lookUp(name, days);
     lookups.push(lookup);
-    if (!stored && lookup.result.status === "failed") break;
+    if (lookup.result.status === "failed") break;
   }
-  if (lookups.length === 0) return { first, second: null };
-  if (!stored) return { first, second: { details: await send(lookups), lookups } };
-  const parts: BrokerNotificationsApplyDetails[] = [];
-  for (const lookup of lookups) parts.push(await send([lookup], lookup.looked_up_at));
-  const last = await send([]);
-  const resolved = parts.flatMap((p) => p.fund_names_resolved ?? []);
-  const created = [...parts, last].flatMap((p) => p.accounts_created ?? []);
-  const details = {
-    ...last,
-    written: [...parts, last].reduce((n, p) => n + p.written, 0),
-    ...(resolved.length > 0 ? { fund_names_resolved: resolved } : {}),
-    ...(created.length > 0 ? { accounts_created: created } : {}),
-  };
-  return { first, second: { details, lookups } };
+  return { first, second: lookups.length === 0 ? null : { details: await send(lookups), lookups } };
 }
+
+let sender: SendWithLookups = (send) => sendAskingYahoo(send);
+
+/** For a program with no network (`documentReplay/stepPreload.ts`): no setting reaches it, so a real run always asks. */
+export function replaceSendWithLookups(replacement: SendWithLookups): void {
+  sender = replacement;
+}
+
+/** Sends the mails with the sender in place: the one that asks Yahoo. */
+export const sendWithLookups: SendWithLookups = (send) => sender(send);

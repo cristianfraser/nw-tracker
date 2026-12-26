@@ -475,8 +475,10 @@ export async function runAtom<F extends Record<string, AtomForm>, K extends keyo
   ...extra: string[]
 ): Promise<StepOutcome> {
   const label = atom.forms[formName]!.label;
-  if (skipAtomIfSwitchedOff(x, atom, formName)) {
-    return { ok: true, code: 0, timedOut: false, result: {}, record: { label, ok: true, seconds: 0 }, skipped: true };
+  const off = atomSwitchedOff(atom);
+  if (off !== null) {
+    skipAtomIfSwitchedOff(x, atom, formName);
+    return { ok: true, code: 0, timedOut: false, result: {}, record: { label, ok: true, seconds: 0 }, skipped: off };
   }
   return x.step(label, atomCommand(atom, formName, ...extra));
 }

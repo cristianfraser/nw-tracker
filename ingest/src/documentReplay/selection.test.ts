@@ -38,4 +38,11 @@ describe("shuffledBatches", () => {
     expect(shuffledBatches(docs, 3, 3)).toEqual(batches);
     expect(shuffledBatches(docs, 4, 3)).not.toEqual(batches);
   });
+
+  it("keeps in one arrival the documents that go together", () => {
+    const docs = months("reading", 2020, 2025).flatMap((d) => [d, { ...d, to: `${d.to}-certificate` }]).map((d) => ({ ...d, together: `site ${d.day}` }));
+    const batches = shuffledBatches(docs, 3, 3);
+    expect(batches).toHaveLength(3);
+    for (const b of batches) for (const d of b) expect(b.filter((o) => o.together === d.together)).toHaveLength(2);
+  });
 });

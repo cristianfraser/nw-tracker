@@ -18,6 +18,8 @@ const NOT_FROM_DOCUMENTS: ReadonlySet<string> = new Set([
   "app_messages", "import_batches", "ingest_documents", "ingest_runs", "jobs", "schema_migrations", "mark_input_changes", "scheduled_job_last_runs", "source_switches",
   "usage_endpoint_hourly", "usage_visits", "dashboard_clocks", "identity_check_streaks", "runtime_error_signatures", "latest_movement_order_snapshots", "latest_movement_order_snapshot_rows",
   "live_market_quotes", "market_symbols", "market_yahoo_zones", "fx_daily_yahoo_rejected", "rate_row_sources", "watchlist_composite_positions", "watchlist_composite_position_holdings",
+  // One row each time a site's figure is compared with the ledger, and every poll of a replay sends the kept ones again.
+  "broker_balance_reads", "broker_holding_reads", "broker_list_compares", "pension_account_reads", "unemployment_fund_reads", "unemployment_fund_verdicts", "mortgage_lender_balance_reads",
   ...DEMO_MARKET_TABLES, "equity_splits", "fx_daily_bid_ask", "holidays", "holiday_calendars", "market_sessions",
 ]);
 

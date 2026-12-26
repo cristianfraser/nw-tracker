@@ -225,6 +225,11 @@ export class LanePlan {
         }
         try {
           const outcome = await x.step(label, command);
+          if (outcome.skipped !== undefined) {
+            // `finally` reports it, with the step no longer running.
+            if (entry) (entry.skipped ??= []).push({ label, reason: outcome.skipped });
+            return outcome;
+          }
           if (unitId !== null) outcome.record.unit = unitId;
           records.push(outcome.record);
           if (now) this.ended.push(outcome.record);

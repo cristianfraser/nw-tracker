@@ -76,8 +76,8 @@ export type StepOutcome = {
   timedOut: boolean;
   result: StepResult;
   record: IngestRunStep;
-  /** The step did not run: its source is switched off (`runAtom`). Recorded as a skip, never as a step; `record` is in no report. */
-  skipped?: true;
+  /** The step did not run, and why: its source is switched off (`runAtom`), or the runner left it out. Recorded as a skip, never as a step; `record` is in no report. */
+  skipped?: string;
 };
 
 /** The run log's line for a step a gate left out. */
