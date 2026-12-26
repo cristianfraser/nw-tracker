@@ -97,22 +97,22 @@ describe("several properties, each with its own loan", () => {
     [0, 1].forEach((i) => {
       const scale = i === 0 ? 1 : 2;
       const rows: DeptoDividendosPaymentRow[] = [
-        paymentRow({ cuota: "pie", occurred_on: "1991-01-10", amount_clp: 58_000_000 * scale, credito_restante_uf: 3950 * scale }),
+        paymentRow({ cuota: "pie", occurred_on: "1991-01-10", amount_clp: 72_000_000 * scale, credito_restante_uf: 4200 * scale }),
         paymentRow({
           cuota: "1",
           occurred_on: "1991-02-11",
-          amount_clp: 1_200_000,
+          amount_clp: 1_215_000,
           credito_restante_uf: 3000 * scale,
           amortizacion_clp: 558_400,
           amortizacion_ext_clp: 0,
-          interes_clp: 601_500,
+          interes_clp: 616_500,
           incendio_clp: 20_050,
           desgravamen_clp: 20_050,
           min_uf: 30,
           max_uf: 80,
         }),
       ];
-      upsertPropertyAppraisalUf(props[i]!, "1991-01-10", 5400 * scale);
+      upsertPropertyAppraisalUf(props[i]!, "1991-01-10", 6000 * scale);
       for (const r of rows) {
         const prop = insMov.run(props[i], r.amount_clp, r.occurred_on, deptoPaymentHumanNote("property", r.cuota, false), null);
         insertLoanPaymentRow({ movement_id: Number(prop.lastInsertRowid), loan_account_id: loans[i]!, leg: "property", origin: "import", ...loanPaymentColumnsFromPaymentRow(r) });
@@ -127,8 +127,8 @@ describe("several properties, each with its own loan", () => {
       loans[0]!,
       {
         occurred_on: "1991-03-11",
-        pago_clp: 800_000,
-        interes_clp: 300_000,
+        pago_clp: 812_000,
+        interes_clp: 312_000,
         incendio_clp: 40_000,
         desgravamen_clp: 4_000,
         cuota: "2",
@@ -173,7 +173,7 @@ describe("several properties, each with its own loan", () => {
     const b = loadDeptoLedgerForProperty(props[1]!);
     expect(a.map((r) => r.cuota)).toEqual(["pie", "1", "2"]);
     expect(b.map((r) => r.cuota)).toEqual(["pie", "1"]);
-    expect(b.map((r) => r.credito_restante_uf)).toEqual([7900, 6000]);
+    expect(b.map((r) => r.credito_restante_uf)).toEqual([8400, 6000]);
     expect(deptoLedgerForAccount(loans[1]!)).toBe(b);
     expect(loadAllDeptoLedgers().map((l) => [l.propertyAccountId, l.loanAccountId, l.rows.length])).toEqual([
       [props[0], loans[0], 3],
@@ -182,7 +182,7 @@ describe("several properties, each with its own loan", () => {
     // Each loan marks its own balance: A after cuota 2, B after cuota 1.
     expect(deptoAccountMarkClpAtYmd(loans[0]!, "1991-03-11")?.value_clp).toBe(Math.round(2988.6 * UF));
     expect(deptoAccountMarkClpAtYmd(loans[1]!, "1991-03-11")?.value_clp).toBe(Math.round(6000 * UF));
-    expect(deptoAccountMarkClpAtYmd(props[1]!, "1991-03-11")?.value_clp).toBe(Math.round((10800 - 6000) * UF));
+    expect(deptoAccountMarkClpAtYmd(props[1]!, "1991-03-11")?.value_clp).toBe(Math.round((12000 - 6000) * UF));
   });
 
   it("lists a mortgage cuota per loan in «Upcoming»", () => {
@@ -208,8 +208,8 @@ describe("several properties, each with its own loan", () => {
     expect(b.next.min_payment_loan).toBe(computeMortgageScenarioPaymentUf(6000, 360, 2, b.insurance, 0.07, 1));
     expect(a.next.scenarios.map((s) => s.term)).toEqual([15, 12, 10, 5, "max"]);
     // The interest its rate would charge on the balance before cuota 1 (the opening one).
-    expect(a.rows[1]!.interes_calculado_uf).toBeCloseTo(3950 * (1.03 ** (1 / 12) - 1), 4);
-    expect(b.rows[1]!.interes_calculado_uf).toBeCloseTo(7900 * (1.07 ** (1 / 12) - 1), 4);
+    expect(a.rows[1]!.interes_calculado_uf).toBeCloseTo(4200 * (1.03 ** (1 / 12) - 1), 4);
+    expect(b.rows[1]!.interes_calculado_uf).toBeCloseTo(8400 * (1.07 ** (1 / 12) - 1), 4);
 
     const own = listBenchmarks().filter((x) => x.loan != null);
     expect(own.map((x) => [x.slug, x.rate_pct, x.label_i18n_key, x.loan!.name])).toEqual([
@@ -223,7 +223,7 @@ describe("several properties, each with its own loan", () => {
     expect(growth(`mortgage:${loans[0]}`)).toBeCloseTo(1.03 ** (32 / 365), 10);
     expect(growth(`mortgage:${loans[1]}`)).toBeCloseTo(1.07 ** (32 / 365), 10);
 
-    const cuota = { occurred_on: "1991-04-11", pago_clp: 1_500_000, interes_clp: 300_000, incendio_clp: 40_000, min_uf: 11 };
+    const cuota = { occurred_on: "1991-04-11", pago_clp: 1_500_000, interes_clp: 312_000, incendio_clp: 40_000, min_uf: 11 };
     expect(previewMortgagePayment(loans[0]!, cuota).desgravamen_default_pay).toBe(Math.round(2988.6 * UF * 0.00005));
     expect(mortgagePaymentCreateSchemaForAccount(loans[1]!)).toMatchObject({ desgravamen_required: true });
     expect(() => previewMortgagePayment(loans[1]!, cuota)).toThrow(/life insurance is needed/);
@@ -241,7 +241,7 @@ describe("several properties, each with its own loan", () => {
     ]);
     expect(lines[0]!.values[0]).toBe(Math.round(2988.6 * UF));
     expect(lines[2]!.values[0]).toBe(Math.round(6000 * UF));
-    expect(lines[3]!.values[0]).toBe(Math.round(10800 * UF));
+    expect(lines[3]!.values[0]).toBe(Math.round(12000 * UF));
   });
 
   it("puts each loan's cuotas on its own place on the real-estate page", () => {
@@ -257,18 +257,18 @@ describe("several properties, each with its own loan", () => {
     const rows = deptoLedgerForAccount(loans[0]!);
     const ledger = mortgageLedgerDto({ accountId: loans[0]!, ledger: rows, rows, loanAccountId: loans[0]! });
     expect(ledger.rows.map((r) => [r.cuota, r.loan_currency, r.payment_currency, r.pago_pay, r.credito_restante_loan])).toEqual([
-      ["pie", "uf", "clp", 58_000_000, 3950],
-      ["1", "uf", "clp", 1_200_000, 3000],
-      ["2", "uf", "clp", 800_000, 2988.6],
+      ["pie", "uf", "clp", 72_000_000, 4200],
+      ["1", "uf", "clp", 1_215_000, 3000],
+      ["2", "uf", "clp", 812_000, 2988.6],
     ]);
     expect(ledger.rows[1]!.loan_rate_day).toBe(UF);
     expect(ledger.rows[1]!.restante_pay).toBe(3000 * UF);
     expect(ledger.meta).toMatchObject({
       loan_currency: "uf",
       payment_currency: "clp",
-      pie_pay: 58_000_000,
-      hipoteca_tras_pie_loan: 3950,
-      valor_vivienda_loan: 5400,
+      pie_pay: 72_000_000,
+      hipoteca_tras_pie_loan: 4200,
+      valor_vivienda_loan: 6000,
     });
     expect(ledger.payment_scenarios!.every((r) => r.loan_currency === "uf" && r.payment_currency === "clp")).toBe(true);
 
@@ -280,8 +280,8 @@ describe("several properties, each with its own loan", () => {
     });
     const preview = previewMortgagePayment(loans[0]!, {
       occurred_on: "1991-04-11",
-      pago_clp: 800_000,
-      interes_clp: 300_000,
+      pago_clp: 812_000,
+      interes_clp: 312_000,
       incendio_clp: 40_000,
       desgravamen_clp: 4_000,
       cuota: "3",
@@ -289,16 +289,16 @@ describe("several properties, each with its own loan", () => {
     });
     expect(preview.input).toMatchObject({
       occurred_on: "1991-04-11",
-      pago_pay: 800_000,
-      interes_pay: 300_000,
+      pago_pay: 812_000,
+      interes_pay: 312_000,
       incendio_pay: 40_000,
       desgravamen_pay: 4_000,
       cuota: "3",
       min_loan: 11,
     });
     expect([preview.loan_currency, preview.payment_currency]).toEqual(["uf", "clp"]);
-    expect(preview.sheet.pago_pay).toBe(800_000);
-    expect(preview.sheet.pago_loan).toBe(20);
+    expect(preview.sheet.pago_pay).toBe(812_000);
+    expect(preview.sheet.pago_loan).toBe(20.3);
     expect(preview.mortgage_balance_pay).toBe(preview.sheet.restante_pay);
     expect(preview.property_net_pay).toBe(preview.sheet.valor_neto_pay);
     expect(preview.credito_restante_derived_loan).toBe(preview.sheet.credito_restante_loan);

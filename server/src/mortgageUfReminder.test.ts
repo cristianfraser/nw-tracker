@@ -159,7 +159,7 @@ describe("buildMortgageUfReminder (assembler, synthetic fixture)", () => {
       .run(masterId);
     db.prepare(
       `INSERT INTO cc_statement_lines (statement_id, transaction_date, merchant, amount_minor)
-       VALUES (?, '2099-06-11', 'TOKU *METLIFE HIPOTE', 1200000)`
+       VALUES (?, '2099-06-11', 'TOKU *METLIFE HIPOTE', 1215000)`
     ).run(Number(stmt.lastInsertRowid));
 
     // UF series: flat 06-11 & 06-20 (the next cycle's first day: Santander's close day) → qualifies;
@@ -293,7 +293,7 @@ describe("buildMortgageUfReminder (assembler, synthetic fixture)", () => {
     // A regular numeric cuota → already_paid.
     const paidMov = db
       .prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', '2099-06-11', NULL)`)
-      .run(loan, 1_200_000);
+      .run(loan, 1_215_000);
     paidMovementId = Number(paidMov.lastInsertRowid);
     insertLoanPaymentRow({
       movement_id: paidMovementId,

@@ -94,22 +94,22 @@ describe("mortgagePaymentCompute", () => {
     });
     const result = computeMortgagePaymentRow([prior], {
       occurred_on: TEST_UF_YMD,
-      pago_clp: 800_000,
-      interes_clp: 300_000,
+      pago_clp: 812_000,
+      interes_clp: 312_000,
       incendio_clp: 40_000,
       desgravamen_clp: 4_000,
       min_uf: 14.5,
       cuota: "9",
     }, TERMS);
     expect(result.sheet.cuota).toBe("9");
-    expect(result.sheet.amortizacion_clp).toBe(237_820);
-    expect(result.sheet.amortizacion_ext_clp).toBe(218_180);
+    expect(result.sheet.amortizacion_clp).toBe(225_818);
+    expect(result.sheet.amortizacion_ext_clp).toBe(230_182);
     expect(result.sheet.min_uf).toBe(14.5);
-    expect(result.sheet.credito_restante_uf).toBe(1988.6357);
+    expect(result.sheet.credito_restante_uf).toBe(1988.6356);
     // Components still reconcile to pago exactly.
     expect(
-      300_000 + 40_000 + 4_000 + (result.sheet.amortizacion_clp ?? 0) + (result.sheet.amortizacion_ext_clp ?? 0)
-    ).toBe(800_000);
+      312_000 + 40_000 + 4_000 + (result.sheet.amortizacion_clp ?? 0) + (result.sheet.amortizacion_ext_clp ?? 0)
+    ).toBe(812_000);
   });
 
   it("throws when neither min_uf nor amortización extra is supplied", () => {
@@ -122,8 +122,8 @@ describe("mortgagePaymentCompute", () => {
     expect(() =>
       computeMortgagePaymentRow([prior], {
         occurred_on: TEST_UF_YMD,
-        pago_clp: 800_000,
-        interes_clp: 300_000,
+        pago_clp: 812_000,
+        interes_clp: 312_000,
         incendio_clp: 40_000,
         desgravamen_clp: 4_000,
         cuota: "9",
@@ -141,8 +141,8 @@ describe("mortgagePaymentCompute", () => {
     expect(() =>
       computeMortgagePaymentRow([prior], {
         occurred_on: TEST_UF_YMD,
-        pago_clp: 800_000,
-        interes_clp: 300_000,
+        pago_clp: 812_000,
+        interes_clp: 312_000,
         incendio_clp: 40_000,
         desgravamen_clp: 4_000,
         cuota: "9",
@@ -161,17 +161,17 @@ describe("mortgagePaymentCompute", () => {
     });
     const result = computeMortgagePaymentRow([prior], {
       occurred_on: TEST_UF_YMD,
-      pago_clp: 800_000,
-      interes_clp: 300_000,
+      pago_clp: 812_000,
+      interes_clp: 312_000,
       incendio_clp: 40_000,
       desgravamen_clp: 4_000,
-      amortizacion_ext_clp: 218_180,
+      amortizacion_ext_clp: 230_180,
       min_uf: 14.5,
       cuota: "9",
     }, TERMS);
     // Explicit prepago drives the split; amortización is the remainder.
-    expect(result.sheet.amortizacion_ext_clp).toBe(218_180);
-    expect(result.sheet.amortizacion_clp).toBe(800_000 - 300_000 - 40_000 - 4_000 - 218_180);
+    expect(result.sheet.amortizacion_ext_clp).toBe(230_180);
+    expect(result.sheet.amortizacion_clp).toBe(812_000 - 312_000 - 40_000 - 4_000 - 230_180);
     expect(result.sheet.min_uf).toBe(14.5);
   });
 
@@ -184,7 +184,7 @@ describe("mortgagePaymentCompute", () => {
 
   it("works the life insurance out only with the loan's factor; a typed one needs none", () => {
     const prior = basePrior({ cuota: "8", occurred_on: "2031-05-05", credito_restante_uf: 2000, uf_clp_day: TEST_UF_CLP });
-    const input = { occurred_on: TEST_UF_YMD, pago_clp: 800_000, interes_clp: 300_000, incendio_clp: 40_000, min_uf: 14.5, cuota: "9" };
+    const input = { occurred_on: TEST_UF_YMD, pago_clp: 812_000, interes_clp: 312_000, incendio_clp: 40_000, min_uf: 14.5, cuota: "9" };
     const none = { annual_rate: null, life_insurance_factor: null };
     expect(computeMortgagePaymentRow([prior], input, TERMS).sheet.desgravamen_clp).toBe(Math.round(2000 * TEST_UF_CLP * 0.00005));
     expect(() => computeMortgagePaymentRow([prior], input, none)).toThrow(/life insurance is needed/);

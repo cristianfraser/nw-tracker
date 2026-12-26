@@ -68,9 +68,9 @@ function fixtureMortgage(): () => void {
       }),
     });
   };
-  upsertPropertyAppraisalUf(propertyId, "2026-08-03", 5400);
-  payment("pie", "2026-08-03", 58_000_000, 3950, {});
-  payment("1", "2026-09-03", MORTGAGE_PAYMENT_CLP, 3936, {
+  upsertPropertyAppraisalUf(propertyId, "2026-08-03", 6000);
+  payment("pie", "2026-08-03", 72_000_000, 4200, {});
+  payment("1", "2026-09-03", MORTGAGE_PAYMENT_CLP, 4186, {
     amortizacion_clp: 561_400,
     interes_clp: 601_500,
     incendio_clp: 20_050,

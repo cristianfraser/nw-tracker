@@ -49,8 +49,8 @@ const MONTH_AT_5 = 1.05 ** (1 / 12) - 1;
 
 describe("niceCeil", () => {
   it("rounds up to the next nice number", () => {
-    expect(niceCeil(79.77)).toBe(80);
-    expect(niceCeil(80.07)).toBe(100);
+    expect(niceCeil(79.3)).toBe(80);
+    expect(niceCeil(80.4)).toBe(100);
     expect(niceCeil(950_000)).toBe(1_000_000);
     expect(niceCeil(1)).toBe(1);
     expect(() => niceCeil(0)).toThrow();

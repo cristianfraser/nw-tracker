@@ -106,23 +106,23 @@ describe("mortgage group glance", () => {
         paymentRow({
           cuota: String(n),
           occurred_on: month(back),
-          amount_clp: 1_200_000,
+          amount_clp: 1_215_000,
           credito_restante_uf: balance,
           amortizacion_clp: 558_400,
           amortizacion_ext_clp: 0,
-          interes_clp: 601_500,
+          interes_clp: 616_500,
           incendio_clp: 20_050,
           desgravamen_clp: 20_050,
           min_uf: 30,
           max_uf: 80,
         });
       const rows = [
-        paymentRow({ cuota: "pie", occurred_on: month(5), amount_clp: 58_000_000 * scale, credito_restante_uf: 3000 * scale }),
+        paymentRow({ cuota: "pie", occurred_on: month(5), amount_clp: 72_000_000 * scale, credito_restante_uf: 3000 * scale }),
         cuota(1, 4, 3000 * scale - 14),
         cuota(2, 3, 3000 * scale - 28),
         cuota(3, 2, 3000 * scale - 42),
       ];
-      upsertPropertyAppraisalUf(props[i]!, month(5), 5400 * scale);
+      upsertPropertyAppraisalUf(props[i]!, month(5), 6000 * scale);
       for (const r of rows) {
         const prop = insMov.run(props[i], r.amount_clp, r.occurred_on, deptoPaymentHumanNote("property", r.cuota, false), null);
         insertLoanPaymentRow({ movement_id: Number(prop.lastInsertRowid), loan_account_id: loans[i]!, leg: "property", origin: "import", ...loanPaymentColumnsFromPaymentRow(r) });

@@ -56,10 +56,10 @@ const PAID_1: History = {
   paid_on: "1990-02-11",
   amortization_pesos: 558_400,
   extra_amortization_pesos: 0,
-  interest_pesos: 601_500,
+  interest_pesos: 616_500,
   default_interest_pesos: 0,
   collection_fee_pesos: 0,
-  total_pesos: 1_200_000,
+  total_pesos: 1_215_000,
   insurance: { fire_uf: 0.5013, life_uf: 0.5013, other_uf: null, fire_pesos: 20_050, life_pesos: 20_050, other_pesos: 0 },
 };
 const PAID_2: History = {
@@ -69,10 +69,10 @@ const PAID_2: History = {
   paid_on: "1990-03-11",
   amortization_pesos: 96_000,
   extra_amortization_pesos: 360_000,
-  interest_pesos: 300_000,
+  interest_pesos: 312_000,
   default_interest_pesos: 0,
   collection_fee_pesos: 0,
-  total_pesos: 800_000,
+  total_pesos: 812_000,
   insurance: { fire_uf: 1, life_uf: 0.1, other_uf: null, fire_pesos: 40_000, life_pesos: 4_000, other_pesos: 0 },
 };
 const pendingHistory = (cuota: number, due_on: string): History => ({
@@ -88,19 +88,19 @@ const pendingHistory = (cuota: number, due_on: string): History => ({
   total_pesos: null,
   insurance: { fire_uf: 1, life_uf: 0.1, other_uf: null, fire_pesos: null, life_pesos: null, other_pesos: null },
 });
-/** A quote: fee 20 UF at 40.000 = amortization + interest + 1,1 UF of insurance. */
+/** A quote: fee 20,3 UF at 40.000 = amortization + interest + 1,1 UF of insurance. */
 const pending = (cuota: number, due_on: string, min_uf: number, max_uf: number): MortgageLenderStatementPayload["pending"][number] => ({
   cuota,
   period: due_on.slice(0, 4) + due_on.slice(5, 7),
   due_on,
-  fee_uf: 20,
-  fee_pesos: 800_000,
+  fee_uf: 20.3,
+  fee_pesos: 812_000,
   min_uf,
   min_pesos: Math.round(min_uf * UF),
   max_uf,
   max_pesos: Math.round(max_uf * UF),
   amortization_pesos: 456_000,
-  interest_pesos: 300_000,
+  interest_pesos: 312_000,
   default_interest_pesos: 0,
   collection_fee_pesos: 0,
 });
@@ -110,7 +110,7 @@ const BEFORE: MortgageLenderStatementPayload = {
   lender: "metlife",
   credit_number: CREDIT,
   read_at: "1990-03-11T10:00:00-03:00",
-  credit: { balance_uf: 3000, original_debt_uf: null, total_cuotas: 360, last_paid_cuota: 1, last_paid_on: "1990-02-11", last_paid_pesos: 1_200_000 },
+  credit: { balance_uf: 3000, original_debt_uf: null, total_cuotas: 360, last_paid_cuota: 1, last_paid_on: "1990-02-11", last_paid_pesos: 1_215_000 },
   pending: [pending(2, "1990-04-10", 11, 80)],
   history: [pendingHistory(2, "1990-04-10"), PAID_1],
 };
@@ -119,7 +119,7 @@ const AFTER: MortgageLenderStatementPayload = {
   lender: "metlife",
   credit_number: CREDIT,
   read_at: "1990-03-12T10:00:00-03:00",
-  credit: { balance_uf: 2988.6, original_debt_uf: null, total_cuotas: 360, last_paid_cuota: 2, last_paid_on: "1990-03-11", last_paid_pesos: 800_000 },
+  credit: { balance_uf: 2988.6, original_debt_uf: null, total_cuotas: 360, last_paid_cuota: 2, last_paid_on: "1990-03-11", last_paid_pesos: 812_000 },
   pending: [pending(3, "1990-05-10", 10.9, 79.8)],
   history: [pendingHistory(3, "1990-05-10"), PAID_2, PAID_1],
 };
@@ -154,22 +154,22 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
     propertyId = Number(ins.run(group("real_estate__property"), "Depto fixture", DEPTO_PROPERTY_ACCOUNT_IMPORT_KEY, DEPTO_PROPERTY_ACCOUNT_IMPORT_KEY).lastInsertRowid);
     mortgageId = Number(ins.run(group("liabilities__mortgage"), "Hipoteca fixture", MORTGAGE_IMPORT_KEY, MORTGAGE_IMPORT_KEY).lastInsertRowid);
     const rows: DeptoDividendosPaymentRow[] = [
-      paymentRow({ cuota: "pie", occurred_on: "1990-01-10", amount_clp: 58_000_000, credito_restante_uf: 3950 }),
+      paymentRow({ cuota: "pie", occurred_on: "1990-01-10", amount_clp: 72_000_000, credito_restante_uf: 4200 }),
       paymentRow({
         cuota: "1",
         occurred_on: "1990-02-11",
-        amount_clp: 1_200_000,
+        amount_clp: 1_215_000,
         credito_restante_uf: 3000,
         amortizacion_clp: 558_400,
         amortizacion_ext_clp: 0,
-        interes_clp: 601_500,
+        interes_clp: 616_500,
         incendio_clp: 20_050,
         desgravamen_clp: 20_050,
         min_uf: 30,
       }),
     ];
     const insMov = db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`);
-    upsertPropertyAppraisalUf(propertyId, "1990-01-10", 5400);
+    upsertPropertyAppraisalUf(propertyId, "1990-01-10", 6000);
     for (const r of rows) {
       const prop = insMov.run(propertyId, r.amount_clp, r.occurred_on, deptoPaymentHumanNote("property", r.cuota, false), null);
       insertLoanPaymentRow({ movement_id: Number(prop.lastInsertRowid), loan_account_id: mortgageId, leg: "property", origin: "import", ...loanPaymentColumnsFromPaymentRow(r) });
@@ -291,10 +291,10 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
     const row = deptoLedgerForLoan(mortgageId!).find((x) => x.cuota === "2")!;
     expect(row).toMatchObject({
       occurred_on: "1990-03-11",
-      pago_clp: 800_000,
+      pago_clp: 812_000,
       amortizacion_clp: 96_000,
       amortizacion_ext_clp: 360_000,
-      interes_clp: 300_000,
+      interes_clp: 312_000,
       incendio_clp: 40_000,
       desgravamen_clp: 4_000,
       credito_restante_uf: 2988.6,
@@ -360,7 +360,7 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
   it("a paid cuota that differs from the ledger is a conflict listing every field", (ctx) => {
     if (skip) ctx.skip();
     const quotes = quoteCount();
-    const wrong: History = { ...PAID_2, interest_pesos: 300_100, amortization_pesos: 95_900, paid_on: "1990-03-12" };
+    const wrong: History = { ...PAID_2, interest_pesos: 312_100, amortization_pesos: 95_900, paid_on: "1990-03-12" };
     const r = send({ ...AFTER, read_at: "1990-03-13T10:00:00-03:00", pending: [pending(3, "1990-05-10", 10.95, 79.8)], history: [pendingHistory(3, "1990-05-10"), wrong, PAID_1] }, true);
     expect(r.status).toBe("conflict");
     expect(r.conflicts?.map((c) => c.fields[0]).sort()).toEqual(["interest", "paid_on", "principal"]);

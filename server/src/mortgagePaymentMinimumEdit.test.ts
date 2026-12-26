@@ -69,18 +69,18 @@ describe("editMortgagePaymentMinimum", () => {
     const ins = db.prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, ?, 'vitest', ?)`);
     prop = Number(ins.run(group("real_estate__property"), "Min edit", propertyAccountImportKey(KEY)).lastInsertRowid);
     loan = Number(ins.run(group("liabilities__mortgage"), "Min edit loan", loanAccountImportKey(KEY)).lastInsertRowid);
-    upsertPropertyAppraisalUf(prop, "1991-01-10", 5400);
+    upsertPropertyAppraisalUf(prop, "1991-01-10", 6000);
     const insMov = db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`);
     const imported: DeptoDividendosPaymentRow[] = [
-      row({ cuota: "pie", occurred_on: "1991-01-10", amount_clp: 58_000_000, credito_restante_uf: 3950 }),
+      row({ cuota: "pie", occurred_on: "1991-01-10", amount_clp: 72_000_000, credito_restante_uf: 4200 }),
       row({
         cuota: "1",
         occurred_on: "1991-02-11",
-        amount_clp: 1_200_000,
+        amount_clp: 1_215_000,
         credito_restante_uf: 3000,
         amortizacion_clp: 558_400,
         amortizacion_ext_clp: 0,
-        interes_clp: 601_500,
+        interes_clp: 616_500,
         incendio_clp: 20_050,
         desgravamen_clp: 20_050,
         min_uf: 30,
@@ -99,8 +99,8 @@ describe("editMortgagePaymentMinimum", () => {
     // Cuota 2 through the payment form: split off its minimum of 11 UF.
     commitMortgagePayment(loan, {
       occurred_on: "1991-03-11",
-      pago_clp: 800_000,
-      interes_clp: 300_000,
+      pago_clp: 812_000,
+      interes_clp: 312_000,
       incendio_clp: 40_000,
       desgravamen_clp: 4_000,
       cuota: "2",
@@ -111,8 +111,8 @@ describe("editMortgagePaymentMinimum", () => {
     // Cuota 3 through the form with an explicit extra principal: its split is not its minimum's.
     commitMortgagePayment(loan, {
       occurred_on: "1991-04-10",
-      pago_clp: 800_000,
-      interes_clp: 300_000,
+      pago_clp: 812_000,
+      interes_clp: 312_000,
       incendio_clp: 40_000,
       desgravamen_clp: 4_000,
       cuota: "3",

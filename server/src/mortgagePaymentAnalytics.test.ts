@@ -9,8 +9,8 @@ import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import { monthlyRateOfAnnual } from "./loanRate.js";
 
 const meta = {
-  hipoteca_tras_pie_uf: 3950,
-  pie_restante_clp: 146_632_532,
+  hipoteca_tras_pie_uf: 3000,
+  pie_restante_clp: 120_000_000,
   annual_rate: 0.06,
 };
 
@@ -19,37 +19,37 @@ function cuota27Row(): DeptoMortgageSheetRow {
     cuota: "27",
     loan_currency: "uf",
     payment_currency: "clp",
-    occurred_on: "2026-05-11",
-    pago_clp: 3_406_435,
-    pago_uf: 81.9349,
-    uf_clp_day: 40_273.69,
-    credito_restante_uf: 1698.2689,
-    restante_clp: 73_921_291,
-    amortizacion_clp: 110_000,
-    amortizacion_uf: 2.73,
-    amortizacion_ext_clp: 3_040_478,
-    amortizacion_ext_uf: 68.17,
-    interes_clp: 218_825,
-    interes_uf: 7.7486,
-    valor_neto_clp: 143_556_635,
-    delta_credito_clp: -2_082_544,
+    occurred_on: "2036-05-11",
+    pago_clp: 2_954_500,
+    pago_uf: 72.061,
+    uf_clp_day: 41_000,
+    credito_restante_uf: 1437,
+    restante_clp: 58_917_000,
+    amortizacion_clp: 123_000,
+    amortizacion_uf: 3,
+    amortizacion_ext_clp: 2_460_000,
+    amortizacion_ext_uf: 60,
+    interes_clp: 328_000,
+    interes_uf: 8,
+    valor_neto_clp: 187_083_000,
+    delta_credito_clp: -1_083_000,
     delta_valor_neto_clp: null,
-    incendio_clp: 34_091,
-    desgravamen_clp: 3041,
-    total_seguros_clp: 37_132,
+    incendio_clp: 40_000,
+    desgravamen_clp: 3_500,
+    total_seguros_clp: 43_500,
     seguros_interes_uf: null,
     seguros_interes_clp: null,
     amortizacion_total_uf: null,
     amortizacion_total_clp: null,
-    min_uf: 13.7604,
+    min_uf: 12.061,
     max_uf: null,
-    pagado_neto_uf: 2114.53,
-    valor_neto_uf: 3564.53,
-    valor_vivienda_uf: 5400,
-    valor_vivienda_clp: 217_477_926,
-    pago_acumulado_clp: 148_338_452,
-    amort_acum_clp: 82_440_931,
-    interes_acum_clp: 10_105_744,
+    pagado_neto_uf: 1563,
+    valor_neto_uf: 4563,
+    valor_vivienda_uf: 6000,
+    valor_vivienda_clp: 246_000_000,
+    pago_acumulado_clp: 150_000_000,
+    amort_acum_clp: 64_000_000,
+    interes_acum_clp: 11_000_000,
     prepayment_charge_clp: null,
     prepayment_charge_uf: null,
     pct_dividendo: null,
@@ -74,15 +74,15 @@ function cuota26Row(): DeptoMortgageSheetRow {
   return {
     ...cuota27Row(),
     cuota: "26",
-    occurred_on: "2026-04-11",
-    uf_clp_day: 39_868.16,
-    credito_restante_uf: 1769.1747,
-    restante_clp: 76_003_835,
-    pago_uf: 81.9377,
-    amortizacion_ext_uf: 67.8,
-    amortizacion_ext_clp: 2_703_241,
-    interes_clp: 277_449,
-    delta_credito_clp: -2_763_245,
+    occurred_on: "2036-04-11",
+    uf_clp_day: 40_000,
+    credito_restante_uf: 1500,
+    restante_clp: 60_000_000,
+    pago_uf: 72.5,
+    amortizacion_ext_uf: 60.5,
+    amortizacion_ext_clp: 2_420_000,
+    interes_clp: 330_000,
+    delta_credito_clp: -1_500_000,
   };
 }
 
@@ -90,16 +90,16 @@ function cuota15Row(): DeptoMortgageSheetRow {
   return {
     ...cuota27Row(),
     cuota: "15",
-    occurred_on: "2025-05-11",
-    uf_clp_day: 39_138.96,
+    occurred_on: "2035-05-11",
+    uf_clp_day: 39_000,
   };
 }
 
 describe("monthlyRateOfAnnual", () => {
   it("matches cuota 27 reference interest", () => {
-    const bal = 1769.1747;
+    const bal = 1500;
     const calc = Math.round(bal * monthlyRateOfAnnual(0.06) * 1e4) / 1e4;
-    expect(calc).toBeCloseTo(8.6115, 4);
+    expect(calc).toBeCloseTo(7.3013, 4);
   });
 });
 
@@ -110,19 +110,19 @@ describe("computeMortgagePaymentAnalytics", () => {
     const ledger = [cuota15Row(), prior, row];
     const a = computeMortgagePaymentAnalytics(row, prior, ledger, meta);
 
-    expect(a.pct_dividendo).toBe(formatSheetPercent(4.6));
-    expect(a.mm_pct).toBe(formatSheetPercent(1.0));
-    expect(a.yy_pct).toBe(formatSheetPercent(2.9));
-    expect(a.tasa_plus).toBeCloseTo(8.9, 1);
-    expect(a.pct_credito_uf).toBe(formatSheetPercent(43.0));
-    expect(a.pct_de_total).toBe(formatSheetPercent(50.4));
-    expect(a.interes_calculado_uf).toBeCloseTo(8.6115, 4);
-    expect(a.delta_credito_amort_clp).toBe(2_082_544);
-    expect(a.interes_oculto_clp).toBe(1_067_934);
-    expect(a.interes_real_clp).toBe(1_286_759);
-    expect(a.interes_oculto_b_clp).toBe(-1_067_934);
+    expect(a.pct_dividendo).toBe(formatSheetPercent(4.8));
+    expect(a.mm_pct).toBe(formatSheetPercent(2.5));
+    expect(a.yy_pct).toBe(formatSheetPercent(5.1));
+    expect(a.tasa_plus).toBeCloseTo(11.13, 2);
+    expect(a.pct_credito_uf).toBe(formatSheetPercent(47.9));
+    expect(a.pct_de_total).toBe(formatSheetPercent(49.1));
+    expect(a.interes_calculado_uf).toBeCloseTo(7.3013, 4);
+    expect(a.delta_credito_amort_clp).toBe(1_083_000);
+    expect(a.interes_oculto_clp).toBe(1_500_000);
+    expect(a.interes_real_clp).toBe(1_828_000);
+    expect(a.interes_oculto_b_clp).toBe(-1_500_000);
     const amortInt = Number(a.amort_interes_text?.replace(",", ".") ?? "0");
-    expect(amortInt).toBeCloseTo(9.1508, 2);
+    expect(amortInt).toBeCloseTo(7.875, 4);
   });
 
   it("leaves the two rate figures out of a loan with no rate on file, and nothing else", () => {
@@ -134,7 +134,7 @@ describe("computeMortgagePaymentAnalytics", () => {
 
   it("balance before payment matches ledger roll-forward", () => {
     const row = cuota27Row();
-    expect(balanceUfBeforePayment(row)).toBeCloseTo(1769.1689, 3);
+    expect(balanceUfBeforePayment(row)).toBeCloseTo(1500, 4);
   });
 });
 
@@ -143,11 +143,11 @@ describe("mortgageAnalyticsMetaFromLedger", () => {
     const pie: DeptoMortgageSheetRow = {
       ...cuota27Row(),
       cuota: "pie",
-      credito_restante_uf: 3950,
-      restante_clp: 146_632_532,
+      credito_restante_uf: 3000,
+      restante_clp: 120_000_000,
     };
     const m = mortgageAnalyticsMetaFromLedger([pie], 0.06);
-    expect(m.hipoteca_tras_pie_uf).toBe(3950);
-    expect(m.pie_restante_clp).toBe(146_632_532);
+    expect(m.hipoteca_tras_pie_uf).toBe(3000);
+    expect(m.pie_restante_clp).toBe(120_000_000);
   });
 });
