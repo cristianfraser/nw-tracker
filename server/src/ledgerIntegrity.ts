@@ -84,8 +84,10 @@ function accountName(id: number): string {
   return r.name;
 }
 
+/** By day, a split before its day's trades (`stockSplitRows.ts`). */
 function sortedRows(rows: UnitsRow[]): UnitsRow[] {
-  return rows.sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.id - b.id);
+  const splitFirst = (r: UnitsRow) => (r.flow_kind === "stock_split" ? 0 : 1);
+  return rows.sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || splitFirst(a) - splitFirst(b) || a.id - b.id);
 }
 
 /** Replays `rows` a day at a time; the first day ending with a group below `-eps`, or null. */

@@ -30,12 +30,21 @@ export type Explanation = {
 /** Two figures equal within the check's tolerance. */
 const near = (a: number, b: number, tolerance: number): boolean => Math.abs(a - b) <= tolerance;
 
-/** A listed movement's effect on the judged figure (shares of the symbol, or the cash account's cash). */
+/** What a share traded on `day` is by the read: a split's row follows the trades from before it (`stockSplitRows.ts`). 1 for cash. */
+export function sharesByTheRead(slice: ConditionSlice, day: string): number {
+  if (slice.family !== "broker-holding:") return 1;
+  return slice.movements.reduce(
+    (f, m) => (m.flow_kind === "stock_split" && m.occurred_on > day && m.held_before ? f * ((m.held_before + m.effect) / m.held_before) : f),
+    1
+  );
+}
+
+/** A listed movement's effect on the judged figure (shares of the symbol by the read, or the cash account's cash). */
 function listedEffect(slice: ConditionSlice, l: BrokerListedMovement): number | null {
   if (slice.family === "broker-holding:") {
     if (l.ticker !== slice.symbol || l.units == null) return null;
-    if (l.kind === "buy") return Math.abs(l.units);
-    if (l.kind === "sell") return -Math.abs(l.units);
+    if (l.kind === "buy") return Math.abs(l.units) * sharesByTheRead(slice, l.occurred_on);
+    if (l.kind === "sell") return -Math.abs(l.units) * sharesByTheRead(slice, l.occurred_on);
     return null;
   }
   if (l.currency !== slice.currency) return null;
@@ -65,7 +74,7 @@ export function explainSlice(slice: ConditionSlice): Explanation {
     // Booking it moves the app's figure by `effect`; it closes the gap when app + effect = broker.
     return effect != null && near(slice.diff + effect, 0, slice.tolerance);
   });
-  const matching = slice.movements.filter((m) => m.flow_kind !== "stock_split" && near(m.effect, slice.diff, slice.tolerance));
+  const matching = slice.movements.filter((m) => m.flow_kind !== "stock_split" && near(m.effect * sharesByTheRead(slice, m.occurred_on), slice.diff, slice.tolerance));
   const cls: ExplanationClass =
     missing.length > 0
       ? "listed_missing"

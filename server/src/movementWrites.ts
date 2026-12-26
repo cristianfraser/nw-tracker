@@ -4,7 +4,9 @@
  * its retired flow taken back, {@link insertBankPesoMovement}), deleted, re-dated, or restated in
  * place by the few shapes the writers need.
  *
- * Beyond what its name says, a function writes its row and nothing else. The mark-input and write-log triggers see each
+ * Beyond what its name says, a function writes its row and nothing else, but for one thing: a write that touches a
+ * position whose ticker split settles that position's `stock_split` rows with it, in one transaction
+ * (`stockSplitRows.ts`), whoever the writer is. The mark-input and write-log triggers see each
  * write (docs/cache-registry.md) and the `flow_movements_ai` trigger gives a new row its flow; a
  * posting, an evidence record or a side table is the caller's. What a write still owes is the
  * expense deposit-link re-sync (`expenseAssignmentWrites.ts`), which an import asks for once, at its
@@ -26,6 +28,7 @@ import { movementKindSql } from "./flows/flowTriggerSpecs.js";
 import { recordMovementFlowFirstSeen } from "./flows/flowFirstSeen.js";
 import { recordBankListingFacts, type BankListingFacts } from "./movementListingFacts.js";
 import { signedClpDeltaForAccountMovement, type MovementTransferRow } from "./movementTransfer.js";
+import { accountsWithRecordedSplits, settleSplitRows, type StockSplitLedgerRow } from "./stockSplitRows.js";
 
 /**
  * Runs an import's movement writes; the expense deposit links re-sync once when it ends — unless it
@@ -39,6 +42,49 @@ export function movementWrite<T>(body: () => T): T {
     if (changes() !== before) requestExpenseLinkSync();
     return result;
   });
+}
+
+/** Brings a position's split rows to what its ledger implies ({@link settleSplitRows}); for a split just recorded. */
+export function settleStockSplitRows(accountId: number, dbHandle: Database = db): StockSplitLedgerRow[] {
+  return settleSplitRows(accountId, dbHandle, {
+    insert: (row) => insertMovementRow({ ...row, amount: 0, flowKind: "stock_split" }, dbHandle),
+    resize: (id, unitsDelta, note) => {
+      dbHandle.prepare(`UPDATE movements SET units_delta = ?, note = ? WHERE id = ?`).run(unitsDelta, note, id);
+    },
+    remove: (id) => {
+      dbHandle.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
+    },
+  });
+}
+
+/** The accounts a write touches, and the days its rows are on, before and after it. */
+type TouchedRows = { accounts: readonly (number | null)[]; days: readonly string[] };
+
+/**
+ * Runs a write and settles the split rows of the positions it touches, in one transaction; most writes touch none.
+ * A write after a position's last split changes none of its rows, so it settles nothing.
+ */
+function withSplitRowsSettled<T>(touched: TouchedRows, dbHandle: Database, write: () => T): T {
+  const earliest = touched.days.reduce<string | null>((a, b) => (a == null || b < a ? b : a), null);
+  const positions = earliest == null ? [] : accountsWithRecordedSplits(touched.accounts, earliest, dbHandle);
+  if (positions.length === 0) return write();
+  return dbHandle.transaction(() => {
+    const result = write();
+    for (const id of positions) settleStockSplitRows(id, dbHandle);
+    return result;
+  })();
+}
+
+/** What stored rows touch, with the day they move to when a write gives them one. */
+function touchedBy(ids: readonly number[], dbHandle: Database, movesTo: string | null = null): { accounts: (number | null)[]; days: string[] } {
+  const stmt = dbHandle.prepare(`SELECT account_id, from_account_id, to_account_id, occurred_on FROM movements WHERE id = ?`);
+  const rows = ids.flatMap(
+    (id) => (stmt.get(id) as { account_id: number | null; from_account_id: number | null; to_account_id: number | null; occurred_on: string } | undefined) ?? []
+  );
+  return {
+    accounts: rows.flatMap((r) => [r.account_id, r.from_account_id, r.to_account_id]),
+    days: [...rows.map((r) => r.occurred_on), ...(movesTo == null ? [] : [movesTo])],
+  };
 }
 
 type MovementCommon = {
@@ -109,10 +155,15 @@ function insertStatement(dbHandle: Database): Statement {
  * Inserts one movement and returns its id: the one INSERT on `movements`
  * (`movementWritesGuard.test.ts`). The shape the table's CHECKs require is checked here, so a bad
  * row fails naming what is wrong. It writes the row and its flow's first-seen stamp
- * (`flows/flowFirstSeen.ts`) and nothing else: the flow row is the `flow_movements_ai` trigger's,
- * and a posting, an evidence record or a link sync is the caller's.
+ * (`flows/flowFirstSeen.ts`), and settles a split position's rows: the flow row is the
+ * `flow_movements_ai` trigger's, and a posting, an evidence record or a link sync is the caller's.
  */
 export function insertMovement(row: MovementInsert, dbHandle: Database = db): number {
+  const accounts = isTransfer(row) ? [row.fromAccountId, row.toAccountId] : [row.accountId];
+  return withSplitRowsSettled({ accounts, days: [row.occurredOn] }, dbHandle, () => insertMovementRow(row, dbHandle));
+}
+
+function insertMovementRow(row: MovementInsert, dbHandle: Database): number {
   if (!Number.isFinite(row.amount)) throw new Error(`movement: amount ${row.amount} is not a number`);
   if (!row.currency) throw new Error("movement: no currency");
   if (!row.occurredOn) throw new Error("movement: no day");
@@ -310,10 +361,12 @@ export function movementRecordsNaming(movementId: number, dbHandle: Database = d
 
 /** Deletes movements another row supersedes; returns how many went. */
 export function deleteMovements(ids: readonly number[], dbHandle: Database = db): number {
-  const del = dbHandle.prepare(`DELETE FROM movements WHERE id = ?`);
-  let n = 0;
-  for (const id of ids) n += del.run(id).changes;
-  return n;
+  return withSplitRowsSettled(touchedBy(ids, dbHandle), dbHandle, () => {
+    const del = dbHandle.prepare(`DELETE FROM movements WHERE id = ?`);
+    let n = 0;
+    for (const id of ids) n += del.run(id).changes;
+    return n;
+  });
 }
 
 /**
@@ -329,12 +382,15 @@ export function deleteFixMovements(findingId: number, dbHandle: Database = db): 
 
 /** Deletes the account's single-leg rows whose note matches a LIKE pattern; returns how many went. */
 export function deleteAccountMovementsByNote(accountId: number, noteLike: string, dbHandle: Database = db): number {
-  return dbHandle.prepare(`DELETE FROM movements WHERE account_id = ? AND note LIKE ?`).run(accountId, noteLike).changes;
+  const ids = dbHandle.prepare(`SELECT id FROM movements WHERE account_id = ? AND note LIKE ?`).pluck().all(accountId, noteLike) as number[];
+  return deleteMovements(ids, dbHandle);
 }
 
 /** Sets the units a row moves (a ledger row re-priced from its document). */
 export function setMovementUnits(movementId: number, unitsDelta: number | null, dbHandle: Database = db): void {
-  dbHandle.prepare(`UPDATE movements SET units_delta = ? WHERE id = ?`).run(unitsDelta, movementId);
+  withSplitRowsSettled(touchedBy([movementId], dbHandle), dbHandle, () => {
+    dbHandle.prepare(`UPDATE movements SET units_delta = ? WHERE id = ?`).run(unitsDelta, movementId);
+  });
 }
 
 /** Restates a derived row's amount, currency, day and note in place (the checking ledger anchor). */
@@ -343,9 +399,11 @@ export function restateMovementAmount(
   row: { amount: number; currency: string; occurredOn: string; note: string | null },
   dbHandle: Database = db
 ): void {
-  dbHandle
-    .prepare(`UPDATE movements SET amount_minor = ?, currency = ?, occurred_on = ?, note = ? WHERE id = ?`)
-    .run(toMinorIn(row.amount, row.currency), row.currency, row.occurredOn, row.note, movementId);
+  withSplitRowsSettled(touchedBy([movementId], dbHandle, row.occurredOn), dbHandle, () => {
+    dbHandle
+      .prepare(`UPDATE movements SET amount_minor = ?, currency = ?, occurred_on = ?, note = ? WHERE id = ?`)
+      .run(toMinorIn(row.amount, row.currency), row.currency, row.occurredOn, row.note, movementId);
+  });
 }
 
 /** Restates a derived units row's amount, units, kind and note in place (a statement true-up re-measured). */
@@ -356,14 +414,20 @@ export function restateMovementUnits(
 ): void {
   const current = dbHandle.prepare(`SELECT currency FROM movements WHERE id = ?`).get(movementId) as { currency: string } | undefined;
   if (!current) throw new Error(`movement ${movementId}: no row to restate`);
-  dbHandle
-    .prepare(`UPDATE movements SET amount_minor = ?, units_delta = ?, flow_kind = ?, note = ? WHERE id = ?`)
-    .run(toMinorIn(row.amount, current.currency), row.unitsDelta, row.flowKind, row.note, movementId);
+  withSplitRowsSettled(touchedBy([movementId], dbHandle), dbHandle, () => {
+    dbHandle
+      .prepare(`UPDATE movements SET amount_minor = ?, units_delta = ?, flow_kind = ?, note = ? WHERE id = ?`)
+      .run(toMinorIn(row.amount, current.currency), row.unitsDelta, row.flowKind, row.note, movementId);
+  });
 }
 
 /** States what a row on file is; its amount keeps its sign. The flow's kind follows, as the insert trigger would have set it. */
 export function restateMovementKind(movementId: number, flowKind: string, dbHandle: Database = db): void {
-  const changes = dbHandle.prepare(`UPDATE movements SET flow_kind = ? WHERE id = ?`).run(flowKind, movementId).changes;
+  const changes = withSplitRowsSettled(
+    touchedBy([movementId], dbHandle),
+    dbHandle,
+    () => dbHandle.prepare(`UPDATE movements SET flow_kind = ? WHERE id = ?`).run(flowKind, movementId).changes
+  );
   if (changes !== 1) throw new Error(`movement ${movementId}: no row to restate`);
   dbHandle
     .prepare(`UPDATE flows SET kind = (SELECT ${movementKindSql("m")} FROM movements m WHERE m.id = @id) WHERE id = (SELECT flow_id FROM movements WHERE id = @id)`)
@@ -376,7 +440,11 @@ export function restateMovementKind(movementId: number, flowKind: string, dbHand
  * kind; its id, amount and day stay. Throws when the row is gone.
  */
 export function restateBankRowDocument(movementId: number, row: { note: string; flowKind: string | null }, dbHandle: Database = db): void {
-  const changes = dbHandle.prepare(`UPDATE movements SET note = ?, flow_kind = ? WHERE id = ?`).run(row.note, row.flowKind, movementId).changes;
+  const changes = withSplitRowsSettled(
+    touchedBy([movementId], dbHandle),
+    dbHandle,
+    () => dbHandle.prepare(`UPDATE movements SET note = ?, flow_kind = ? WHERE id = ?`).run(row.note, row.flowKind, movementId).changes
+  );
   if (changes !== 1) throw new Error(`movement ${movementId}: no row to restate`);
 }
 
@@ -406,20 +474,23 @@ export function promoteSingleLegToTransfer(
 ): boolean {
   const { currency } = (dbHandle.prepare(`SELECT currency FROM movements WHERE id = ?`).get(movementId) as { currency: string } | undefined) ?? {};
   if (currency === undefined) return false;
-  const changes = dbHandle
+  const before = touchedBy([movementId], dbHandle, row.occurredOn);
+  const changes = withSplitRowsSettled({ accounts: [...before.accounts, row.fromAccountId, row.toAccountId], days: before.days }, dbHandle, () => dbHandle
     .prepare(
       `UPDATE movements
        SET account_id = NULL, from_account_id = ?, to_account_id = ?, amount_minor = COALESCE(?, ABS(amount_minor)), note = ?, units_delta = ?,
            counter_units_delta = COALESCE(?, counter_units_delta), occurred_on = COALESCE(?, occurred_on), flow_kind = CASE WHEN ? THEN ? ELSE flow_kind END
        WHERE id = ? AND from_account_id IS NULL AND to_account_id IS NULL`
     )
-    .run(row.fromAccountId, row.toAccountId, row.amount === undefined ? null : toMinorIn(row.amount, currency), row.note, row.unitsDelta, row.counterUnitsDelta ?? null, row.occurredOn, row.flowKind !== undefined ? 1 : 0, row.flowKind ?? null, movementId).changes;
+    .run(row.fromAccountId, row.toAccountId, row.amount === undefined ? null : toMinorIn(row.amount, currency), row.note, row.unitsDelta, row.counterUnitsDelta ?? null, row.occurredOn, row.flowKind !== undefined ? 1 : 0, row.flowKind ?? null, movementId).changes);
   return changes === 1;
 }
 
 /** Moves a movement to another day. A bank row keeps the bank's day: `redateMovementKeepingBankDay`. */
 export function restateMovementDay(movementId: number, occurredOn: string, dbHandle: Database = db): void {
-  dbHandle.prepare(`UPDATE movements SET occurred_on = ? WHERE id = ?`).run(occurredOn, movementId);
+  withSplitRowsSettled(touchedBy([movementId], dbHandle, occurredOn), dbHandle, () => {
+    dbHandle.prepare(`UPDATE movements SET occurred_on = ? WHERE id = ?`).run(occurredOn, movementId);
+  });
 }
 
 /** The note prefix of a cash cartola account's ledger anchor (`checkingCartolaBalances.ts`). */

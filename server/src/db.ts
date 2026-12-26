@@ -30,6 +30,7 @@ import { runLoanTerms547 } from "./migrationHooks/loanTerms547.js";
 import { runFintualGoalRoles520 } from "./migrationHooks/fintualGoalRoles520.js";
 import { runSavingsRowKinds555 } from "./migrationHooks/savingsRowKinds555.js";
 import { runFintualGoals484 } from "./migrationHooks/fintualGoals484.js";
+import { runEquitySplitNotices580 } from "./migrationHooks/equitySplitNotices580.js";
 import { runPositionOpeningHoldings486 } from "./migrationHooks/positionOpeningHoldings486.js";
 import { runAutomaticMirrorPairs501 } from "./migrationHooks/automaticMirrorPairs501.js";
 import { runCashOpeningBalances490 } from "./migrationHooks/cashOpeningBalances490.js";
@@ -210,6 +211,7 @@ const POST_MIGRATION_HOOKS: Record<string, (dbi: DatabaseType) => void> = {
   "566_pension_sides_by_cuotas.sql": runPensionSidesByCuotas566,
   "570_loan_payment_type.sql": runLoanPaymentType570,
   "575_loan_grace.sql": runLoanGrace575,
+  "580_equity_split_notices.sql": runEquitySplitNotices580,
 };
 
 /**

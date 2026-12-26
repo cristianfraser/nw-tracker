@@ -19,7 +19,7 @@ import { stream, type Rng } from "../../demoData/rng.js";
 import { equityBrokerHoldings } from "../../equityBrokerHoldings.js";
 import { insertMovement } from "../../movementWrites.js";
 import { recordBrokerListCompare, type BrokerListProblem } from "../brokerListCompares.js";
-import { explainSlice, type Explanation } from "./explain.js";
+import { explainSlice, sharesByTheRead, type Explanation } from "./explain.js";
 import { signatureDifferences, verdictSignature, type VerdictSignature } from "./signature.js";
 import { sliceOpening } from "./sliceShape.js";
 import type { ConditionSlice, HoldingSlice, SliceAccountRole } from "./slice.js";
@@ -245,12 +245,14 @@ function plantHolding(slice: HoldingSlice, explanation: Explanation, seed: numbe
         case "listed_missing": {
           const listed = explanation.missing[0]?.problem.listed;
           const sign = listed?.kind === "sell" ? 1 : -1;
-          diff = sign * Math.abs(missingUnits ?? drawLike(rng, r.diff, avoid));
+          diff = missingUnits == null || listed == null ? sign * Math.abs(drawLike(rng, r.diff, avoid)) : sign * Math.abs(missingUnits) * sharesByTheRead(slice, listed.occurred_on);
           break;
         }
-        case "ledger_movement":
-          diff = matchingEffect ?? drawLike(rng, r.diff, avoid);
+        case "ledger_movement": {
+          const day = explanation.matching_movements[0]?.occurred_on;
+          diff = matchingEffect == null || day == null ? drawLike(rng, r.diff, avoid) : matchingEffect * sharesByTheRead(slice, day);
           break;
+        }
         case "split":
           diff = slice.split_ratio == null ? drawLike(rng, r.diff, avoid) : Math.round(app * (1 - slice.split_ratio) * 1e6) / 1e6;
           break;

@@ -214,18 +214,7 @@ describe("a position whose history starts before its first document", () => {
   });
 });
 
-describe("a position with a split, or traded at two brokers", () => {
-  it("refuses a person's shares from before a split on file, which never multiplied them", () => {
-    onCleanInstall(() => {
-      send([buy("b1", 5, 2, 50)]);
-      insertMovement({ accountId: position(), amount: 0, currency: "usd", occurredOn: day(6), note: "vitest split", unitsDelta: 2, flowKind: "stock_split" });
-      send([sell("s2", 8, 6, 130)]);
-      expect(positionOpeningHolding(position())).toMatchObject({ basis: "implied", units: 2 });
-      expect(() => supplyPositionOpeningByHand(position(), { units: 2, acquired_on: day(1), cost: 40, cost_currency: "usd" })).toThrow(PositionOpeningInputError);
-      expect(positionOpeningHolding(position())).toMatchObject({ basis: "implied", units: 2 });
-    });
-  });
-
+describe("a position traded at two brokers", () => {
   it("stays with the broker whose movement proves the shares, and appears once, whichever import settles it", () => {
     onCleanInstall(() => {
       send([sell("s1", 3, 3, 90)]);

@@ -7,7 +7,7 @@
 import type { PositionOpeningHoldingDto } from "nw-tracker-contracts/dto/accounts";
 import { cashBalanceMissingBeforeDay } from "./cashOpeningView.js";
 import { fintualNamedGoalHistoryMissingBefore } from "./fintualNamedGoals.js";
-import { openingEntryCostKnown, positionOpeningCurrency, positionOpeningEvidence, positionOpeningHolding, type PositionOpeningHolding } from "./positionOpeningHoldings.js";
+import { openingEntryCostKnown, positionOpeningCurrency, positionOpeningEvidence, positionOpeningHolding, uncountedEntrySplitDay, type PositionOpeningHolding } from "./positionOpeningHoldings.js";
 
 /** The first day a document speaks of the position: its first purchase on file, or an earlier dividend or sale. */
 function firstDocumentDay(row: PositionOpeningHolding): string | null {
@@ -33,6 +33,7 @@ export function positionOpeningHoldingDto(accountId: number): PositionOpeningHol
         : {
             units: row.manual_units,
             acquired_on: row.manual_acquired_on,
+            uncounted_split_day: uncountedEntrySplitDay(row),
             cost: row.manual_cost != null && row.manual_cost_currency != null ? { value: row.manual_cost, currency: row.manual_cost_currency } : null,
           },
   };

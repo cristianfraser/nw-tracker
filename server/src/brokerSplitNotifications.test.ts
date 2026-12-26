@@ -3,8 +3,10 @@ import { rolledBack } from "./ingestReceiver.js";
 import type { BrokerNotification } from "nw-tracker-contracts";
 import { applyBrokerNotifications, settleBrokerCashOpenings } from "./brokerNotificationsApply.js";
 import { wholeSplitRatio } from "./brokerSplitNotifications.js";
+import { hasOpenAppMessage } from "./appMessages.js";
 import { db } from "./db.js";
 import { listEquitySplits } from "./equitySplits.js";
+import { splitNoticeConditionKey } from "./splitNoticeCondition.js";
 
 const TICKER = "VTSPLITM";
 
@@ -92,8 +94,28 @@ describe("Racional split notices", () => {
       db.prepare(`SELECT units_delta FROM movements WHERE account_id = ? AND flow_kind = 'stock_split'`).get(stock)
     ).toEqual({ units_delta: 4 });
     expect(db.prepare(`SELECT close FROM equity_daily WHERE ticker = ?`).get(TICKER)).toEqual({ close: 100 });
+    expect(db.prepare(`SELECT cash_account_id, ex_date, units_before, units_after FROM equity_split_notices WHERE account_id = ?`).get(stock)).toEqual({
+      cash_account_id: usd.id, ex_date: "2025-04-08", units_before: 2, units_after: 6,
+    });
     // The same split from another source a day later is the one already recorded.
     expect(apply(notice("2", "6", "2025-04-09T12:00:00.000Z"))).toMatchObject([{ state: "duplicate" }]);
+  });
+
+  it("sent again after the ledger moved is the condition, not a failed step", () => {
+    apply(notice("2", "6"));
+    db.prepare(
+      `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, flow_kind, units_delta)
+       VALUES (?, ?, 60000, 'usd', '2025-04-02', 'stock_buy', 1)`
+    ).run(usd.id, stock);
+    const key = splitNoticeConditionKey(stock, "2025-04-08");
+    try {
+      expect(apply(notice("2", "6"))).toMatchObject([{ state: "duplicate", detail: expect.stringContaining("the ledger holds 3 shares") }]);
+      expect(hasOpenAppMessage(key)).toBe(true);
+      // Another count than the one on file is no repeat of it.
+      expect(apply(notice("4", "12"))).toMatchObject([{ state: "conflict" }]);
+    } finally {
+      db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(key);
+    }
   });
 
   it("records nothing when the notice's count is not what the ledger holds at the broker", () => {

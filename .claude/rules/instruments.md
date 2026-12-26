@@ -1,6 +1,8 @@
 ---
 paths:
   - "server/src/equity*"
+  - "server/src/stockSplitRows*"
+  - "server/src/splitNotice*"
   - "server/src/crypto*"
   - "server/src/option*"
   - "server/src/market*"
@@ -46,13 +48,17 @@ paths:
 - **An index has no quote currency** (NULL in the registry, the bars and the live quote): it is shown unconverted, and
   `equityQuoteCurrency` throws on it.
 
-**Stock splits** (`equitySplits.ts`, `brokerSplitNotifications.ts`)
+**Stock splits** (`equitySplits.ts`, `stockSplitRows.ts`, `brokerSplitNotifications.ts`, `splitNoticeCondition.ts`)
 
 - **Stored prices are split-adjusted; share counts are as held**, with a `stock_split` movement per holder. Value the
   shares of a day with `equityAsTradedClose`, never the stored close.
 - **What stores a stretch of closes records the splits of the same read** (`recordYahooSplits`): the closes come already
-  adjusted, so nothing shows a missing one, and the shares of a position bought before it stay too few. A position
-  created after its ticker's split was recorded gets its row from `writeMissingHolderSplitRows`.
+  adjusted, so nothing shows a missing one, and the shares of a position bought before it stay too few.
+- **A `stock_split` row is derived from the ledger, never stated:** `movementWrites.ts` settles it on every write to the
+  position, so purchases go in as the shares bought that day, in any order. What a broker's notice states is kept apart
+  (`equity_split_notices`), and a ledger that stops agreeing is the condition `split-notice:`, not a rewritten count nor
+  a failed mail step (a notice that never agreed is still a conflict: nothing else holds it). A
+  reader that sizes `opening_units` takes the ratio from `equity_splits`, never the row, whose size includes them.
 - **A split-like price move with no split recorded is refused**, not valued against the old share count: a broker can
   announce a split before Yahoo lists it. By hand (report first): `npm run equity:record-split -w nw-tracker-server`.
 

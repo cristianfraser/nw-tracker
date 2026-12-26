@@ -2283,6 +2283,7 @@
       "impliedUnits": "Las ventas registradas prueban que antes había al menos {{units}} acciones. Se cuentan, sin costo.",
       "brokerUnits": "La lectura de la corredora indica {{units}} acciones anteriores al primer documento. No hay registro de su fecha de compra ni de su costo.",
       "byHand": "Ingresado a mano: {{units}} acciones anteriores al primer documento.",
+      "byHandUncounted": "Ingresaste {{units}} acciones sin fecha de compra. Con la división de acciones del {{day}} no se sabe si esa cantidad es de antes o de después, así que no se cuenta: ingresa la fecha de compra y las acciones compradas ese día.",
       "costUnknown": "Su costo es desconocido: las páginas de impuestos rechazan el resultado de una venta de estas acciones hasta que ingreses la fecha de compra y el costo.",
       "formTitle": "Acciones anteriores al {{day}}",
       "formTitleNoDay": "Acciones anteriores al primer documento",

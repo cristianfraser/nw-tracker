@@ -74,8 +74,9 @@ export function equityBrokerHoldings(
     asOfYmd,
     ...BROKERAGE_SHARE_UNITS_FLOW_KINDS
   ) as (MovementUnitsDeltaRow & { id: number; occurred_on: string })[];
-  // A split scales what each broker held before it, so the rows are replayed in date order.
-  rows.sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.id - b.id);
+  // A split scales what each broker held before it, so the rows are replayed in date order, the split before its day's trades.
+  const splitFirst = (r: { flow_kind?: string | null }) => (r.flow_kind === "stock_split" ? 0 : 1);
+  rows.sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || splitFirst(a) - splitFirst(b) || a.id - b.id);
 
   const unitsByCash = new Map<number | null, number>();
   for (const r of rows) {
