@@ -64,9 +64,12 @@ The first signs in, keeps both certificates of every período in `cfraser/afp-un
 `afp-uno-readings/account-<instant>.jsonl`, and reports what the server would write. The second sends the kept files, with
 no sign-in; `--again` asks the site for a new read, kept beside the first. A replay sends the newest whole history first, then the days read after it.
 `--apply` also stores the official prices of those years, which the replay takes from the reference database.
-The files are all a replay needs of the site. `--apply` with a problem writes no row and burns nothing: once the problem is settled
-the same command judges the files again. Its prices, and the account of a fund that had none, stay; both runs name them. Files whose rows were
-accepted are answered `duplicate` from then on.
+The files are all a replay needs of the site.
+
+A problem the server names keeps every row from being written and burns nothing: once it is settled the same command
+judges the files again. Only the prices, and the account of a fund that had none, stay after a refusal; both runs name
+them. A período the command itself finds on one list alone stops nothing: `--apply` still writes. Files whose rows were
+all accepted are answered `duplicate` from then on.
 
 A cached mail unseen for 120 days is pruned (`mailCache.ts`), so an older installation gives back
 fewer mails than it imported.

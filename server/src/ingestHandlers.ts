@@ -198,8 +198,8 @@ const HANDLERS: IngestHandlerMap = {
     prepare: (payload) => fetchPensionPrices(payload),
     apply({ payload, envelope, prepared }) {
       const details = applyPensionAccountCertificates(payload, envelope.source.ref, prepared as SpAfpFundUnitRow[]);
-      // A refused read wrote no row: kept files are judged again once what they disagreed with is settled.
-      return { details, retry: !details.applied };
+      // Kept files are judged again once what they disagreed with is settled, or the price a row waits for is published.
+      return { details, retry: !details.applied || details.pending > 0 };
     },
   },
   "broker.movements": {

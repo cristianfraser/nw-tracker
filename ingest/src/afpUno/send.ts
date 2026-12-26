@@ -23,6 +23,7 @@ export function printDetails(d: PensionAccountCertificatesApplyDetails, apply: b
         `  ${r.occurred_on ?? "(pending)"}  ${r.period}  ${r.kind.padEnd(22)} ${String(r.pesos).padStart(9)} clp ${r.cuotas.toFixed(2).padStart(7)} cuotas  [${r.state}${id}]${r.detail ? ` ${r.detail}` : ""}`
       );
     }
+    if (f.opening_replaced) console.log(`  ${f.opening_replaced.occurred_on}  held before, as the app has it: ${f.opening_replaced.cuotas.toFixed(2)} cuotas, ${f.opening_replaced.pesos} clp — ${apply && d.applied ? "replaced" : "would be replaced"}, with any note on it`);
     if (f.opening) console.log(`  ${f.opening.occurred_on}  held before: ${f.opening.cuotas.toFixed(2)} cuotas, ${f.opening.pesos} clp`);
     if (f.earlier_manager_rows > 0) console.log(`  ${f.earlier_manager_rows} row(s) of before that, left out`);
     console.log(`  balance: stated ${f.balance.stated_cuotas.toFixed(4)} cuotas, ledger after this read ${f.balance.ledger_cuotas_after.toFixed(4)}`);

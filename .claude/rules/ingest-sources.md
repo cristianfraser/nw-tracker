@@ -538,8 +538,8 @@ paths:
   - **A fund with no ledger is read in full, one with a ledger only by hand** (`--whole-history`, refused to a scheduled
     run): the server checks a full read against the ledger and writes nothing when they disagree. Its two PDFs are kept
     whatever the server answers, for a document replay, which **must send them before any year's certificates**: a
-    ledger those opened refuses the arrival from an earlier manager. A refused read is not recorded as received
-    (`retry`), so kept files can be sent again. No answer read so far lists the períodos there are: what the site did
+    ledger those opened refuses the arrival from an earlier manager. A refused read, or one with a row still pending, is not
+    recorded as received (`retry`), so kept files can be sent again. No answer read so far lists the períodos there are: what the site did
     not serve is told by holding each certificate to the other and to the home page's movements.
   - The site returns the years at earlier managers too, with no manager printed: a row belongs to the manager whose
     official price it carries (`pensionCertificateRows.ts`), and the earlier ones are counted, not written.

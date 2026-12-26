@@ -99,9 +99,14 @@ export type PensionPlan = {
   ledger_cuotas_after: number;
   /** The opening row the ledger should have, or null for none. */
   opening: PensionOpening | null;
+  /** The one it has, when that is another. */
+  openingReplaced: PensionOpening | null;
 };
 
 export type PensionOpening = { occurred_on: string; pesos: number; cuotas: number };
+
+const sameOpening = (a: PensionOpening | null, b: PensionOpening | null) =>
+  a === b || (a !== null && b !== null && a.occurred_on === b.occurred_on && a.pesos === b.pesos && a.cuotas === b.cuotas);
 
 function round4(n: number): number {
   return Math.round(n * 10000) / 10000;
@@ -278,7 +283,8 @@ export function planPensionCertificates(
   const movedCuotas = (states: readonly PlannedMove["state"][]) => sumCuotas(moves.filter((m) => states.includes(m.state)));
   const arrives = moves.some((m) => m.state === "open" && m.direction === "in");
 
-  let opening: PensionOpening | null = openingRow && { occurred_on: openingRow.occurred_on, pesos: openingRow.amount, cuotas: openingRow.units_delta };
+  const openingOnFile: PensionOpening | null = openingRow && { occurred_on: openingRow.occurred_on, pesos: openingRow.amount, cuotas: openingRow.units_delta };
+  let opening = openingOnFile;
   const openAt = (day: string, cuotas: number): PensionOpening | null => {
     const held = round4(cuotas);
     if (Math.abs(held) < CUOTA_TOLERANCE) return null;
@@ -330,7 +336,7 @@ export function planPensionCertificates(
     });
   }
   out.sort((a, b) => (a.occurred_on ?? "9999").localeCompare(b.occurred_on ?? "9999"));
-  return { rows: out, problems, ledger_cuotas: round4(ledgerCuotas), ledger_cuotas_after: round4(ledgerAfter), opening };
+  return { rows: out, problems, ledger_cuotas: round4(ledgerCuotas), ledger_cuotas_after: round4(ledgerAfter), opening, openingReplaced: sameOpening(openingOnFile, opening) ? null : openingOnFile };
 }
 
 /**
@@ -606,6 +612,7 @@ function applyCertificates(
         account_id: p.accountId,
         rows: p.plan.rows,
         opening: p.plan.opening,
+        ...(p.plan.openingReplaced ? { opening_replaced: p.plan.openingReplaced } : {}),
         earlier_manager_rows: p.earlier,
         balance: { stated_cuotas: heldCuotas(p.fund), ledger_cuotas_after: p.plan.ledger_cuotas_after },
         value_check: checks.get(p.fund) ?? null,

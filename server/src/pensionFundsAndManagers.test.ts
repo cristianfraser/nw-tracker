@@ -1095,6 +1095,35 @@ describe("a whole history against a ledger with its own rows", () => {
     });
   });
 
+  it("that lists older rows takes them out of the opening, and says which opening it replaces", () => {
+    fresh(() => {
+      const [old, recent] = [row("kappa|A", "110101", "2022-03-11", 4), row("kappa|A", "110101", "2022-07-11", 3)];
+      send(read("kappa", { A: 10 }, { A: [recent] }));
+      const kappa = account("kappa", "A");
+      expect(send(read("kappa", { A: 10 }, { A: [recent] }, "2022-12-20"))).toMatchObject({ inserted: 0, problems: [] });
+      const full = read("kappa", { A: 10 }, { A: [recent, old] });
+      const dry = receive(full, true).details;
+      expect(dry).toMatchObject({ applied: true, inserted: 2, problems: [], funds: [{ opening: { occurred_on: "2022-03-13", cuotas: 3 }, opening_replaced: { occurred_on: "2022-07-11", cuotas: 7 } }] });
+      const real = receive(full, false).details;
+      expect([real.inserted, real.funds[0]!.opening, real.funds[0]!.opening_replaced]).toEqual([dry.inserted, dry.funds[0]!.opening, dry.funds[0]!.opening_replaced]);
+      expect((rowsOf(kappa) as { day: string; cuotas: number }[]).map((r) => [r.day, r.cuotas])).toEqual([["2022-03-13", 3], ["2022-03-14", 4], ["2022-07-12", 3]]);
+    });
+  });
+
+  it("with a row whose price is not published yet is judged again once it is", () => {
+    fresh(() => {
+      const late = row("kappa|A", "110101", "2022-11-18", 2);
+      const p = read("kappa", { A: 5 }, { A: [row("kappa|A", "110101", "2022-07-11", 3), late] });
+      const prices = db.prepare(`SELECT afp, fund, day, unit_value FROM pension_fund_unit_official WHERE afp = 'kappa' AND fund = 'A' AND day >= '2022-11-18'`).all() as SpAfpFundUnitRow[];
+      db.prepare(`DELETE FROM pension_fund_unit_official WHERE afp = 'kappa' AND fund = 'A' AND day >= '2022-11-18'`).run();
+      expect(receive(p, false)).toMatchObject({ status: "applied", details: { applied: true, pending: 1 } });
+      upsertSpAfpFundUnits(prices.map((r) => ({ ...r, provisional: false })), { dryRun: false });
+      expect(receive(p, false)).toMatchObject({ status: "applied", details: { applied: true, pending: 0, problems: [] } });
+      expect(cuotas(account("kappa", "A"))).toBe(5);
+      expect(receive(p, false).status).toBe("duplicate");
+    });
+  });
+
   it("opened by a year's certificates is refused, changes no row, and is judged again once that is settled", () => {
     fresh(() => {
       send(read("kappa", { A: 11.05 }, { A: atKappa }));

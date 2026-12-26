@@ -166,6 +166,8 @@ export type PensionFundApplyDetails = {
   rows: PensionExpectedRow[];
   /** What the account held before its first own row, printed by no certificate, as one row; null when nothing. */
   opening: { occurred_on: string; pesos: number; cuotas: number } | null;
+  /** The opening row on file this read replaces, with what is filed on it; absent when it stays as it is. */
+  opening_replaced?: { occurred_on: string; pesos: number; cuotas: number };
   /** Rows of an earlier fund manager the certificate repeats: what they left is the opening or the transfer. */
   earlier_manager_rows: number;
   /** The fund manager's balance and the ledger's, after the rows this read would write. */

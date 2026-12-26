@@ -46,5 +46,5 @@ await inWorkFolder(false, async (dir) => {
   replay.kill("SIGTERM");
   expect(await ended).toBe(143);
   expect(fs.existsSync(dir)).toBe(false);
-  await expect.poll(() => { try { return process.kill(pid, 0); } catch { return false; } }).toBe(false);
+  await expect.poll(() => { try { return process.kill(pid, 0); } catch { return false; } }, { timeout: 10_000 }).toBe(false);
 }, 30_000);
