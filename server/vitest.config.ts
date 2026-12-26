@@ -43,6 +43,11 @@ const isolatedFiles = testFilesThatMock(TEST_ROOT);
 export default defineConfig({
   test: {
     environment: "node",
+    /**
+     * Vitest's 5 s is too close: the home server's gate runs several forks beside the live server and its ingest
+     * runs, where a test of 1 s here takes 5. A limit is for a test that hangs, so a slow machine must not reach it.
+     */
+    testTimeout: 30_000,
     projects: [
       {
         extends: true,
