@@ -12,7 +12,6 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { DEFAULT_INGEST_SERVICE_PORT, DEFAULT_SERVER_PORT } from "nw-tracker-contracts";
 import type { ActivityFeedResponse } from "nw-tracker-contracts/dto/sync";
@@ -22,6 +21,7 @@ import { ensureDir, resolveRepoRoot } from "../paths.js";
 import { foreignDescendantGroups, readProcessTable } from "../processTree.js";
 import { liderSignInNeeded } from "../runner/liderState.js";
 import { backupsSkip, loadSetupConfig } from "../setup/setupConfig.js";
+import { readMachineFacts } from "./machineFacts.js";
 import { planStart, startCheckLines, type ServiceSpec, type StartFacts } from "./startPlan.js";
 import { statusLine } from "./status.js";
 import { superviseServices, type ServiceChild } from "./supervisor.js";
@@ -33,10 +33,6 @@ const STOP_GRACE_MS = 20_000;
 const say = (line = ""): void => void process.stdout.write(`${line}\n`);
 const stamp = (): string => new Date().toTimeString().slice(0, 5);
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-function onPath(tool: string): boolean {
-  return (process.env.PATH ?? "").split(path.delimiter).some((dir) => dir !== "" && fs.existsSync(path.join(dir, tool)));
-}
 
 function portFree(port: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -51,43 +47,20 @@ const buildStampFile = (repoRoot: string): string => path.join(repoRoot, "client
 
 const headCommit = (repoRoot: string): string => execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" }).trim();
 
-/** What the environment lacks of its lock, asked of its own interpreter; one that cannot answer is as unusable as a stale one. */
-function pythonEnvBehind(python: string): string[] {
-  const interpreter = path.join(python, ".venv", "bin", "python");
-  if (!fs.existsSync(interpreter)) return [];
-  const check = spawnSync(interpreter, ["-B", path.join(python, "env_lock_check.py")], { encoding: "utf8" });
-  if (check.status !== 0) return [`it could not be checked: ${check.error?.message ?? check.stderr.trim().split("\n").at(-1) ?? ""}`];
-  return check.stdout.split("\n").filter((line) => line !== "");
-}
-
 async function readFacts(repoRoot: string): Promise<StartFacts> {
   const dist = path.join(repoRoot, "client", "dist");
   const built = fs.existsSync(path.join(dist, "index.html"));
   const stampFile = buildStampFile(repoRoot);
   const builtFor = built && fs.existsSync(stampFile) ? fs.readFileSync(stampFile, "utf8").trim() : null;
-  const python = path.join(repoRoot, "ingest", "python");
   const setup = loadSetupConfig();
   return {
-    platform: process.platform,
+    ...readMachineFacts(repoRoot),
     repoRoot,
-    nodeVersion: process.versions.node,
-    wantedNodeVersion: fs.readFileSync(path.join(repoRoot, ".nvmrc"), "utf8").trim(),
     setup,
     backups: backupsSkip() === null,
     databaseExists: fs.existsSync(path.join(repoRoot, "server", "data", "nw-tracker.db")),
     env: process.env,
-    has: {
-      dependencies: fs.existsSync(path.join(repoRoot, "node_modules", ".bin", "tsx")),
-      sqlite: spawnSync(process.execPath, ["-e", 'require("better-sqlite3")(":memory:")'], { cwd: path.join(repoRoot, "server"), stdio: "ignore" }).status === 0,
-      qpdf: onPath("qpdf"),
-      pdftotext: onPath("pdftotext"),
-      pythonEnv: fs.existsSync(path.join(python, ".venv", "bin", "python")),
-      liderReader: liderReaderState(repoRoot),
-      uv: onPath("uv"),
-      chrome: ["/Applications", path.join(os.homedir(), "Applications")].some((dir) => fs.existsSync(path.join(dir, "Google Chrome.app"))),
-    },
     liderSignInNeeded: setup?.sources.lider?.enabled === true && liderSignInNeeded(),
-    pythonEnvBehind: pythonEnvBehind(python),
     portFree: {
       server: await portFree(parsePort("PORT", process.env.PORT, DEFAULT_SERVER_PORT)),
       ingest: await portFree(parsePort("INGEST_SERVICE_PORT", process.env.INGEST_SERVICE_PORT, DEFAULT_INGEST_SERVICE_PORT)),

@@ -45,8 +45,8 @@ export type SetupChecks = {
  */
 export type FintualSignIn = (email: string) => Promise<void>;
 
-/** What the wizard touches outside `cfraser/`. `installLiderReader` installs what reads Lider BCI's site where it is missing, and throws when that fails. */
-export type SetupDeps = { terminal: Terminal; keychain: KeychainStore; checks: SetupChecks; fintualSignIn: FintualSignIn; installLiderReader: () => void; platform: NodeJS.Platform };
+/** What the wizard touches outside `cfraser/`. `installLiderReader` installs what reads Lider BCI's site where it is missing, and throws when that fails. `prerequisites` is what this machine lacks for the sources its argument switches on (`prerequisiteProblems`). */
+export type SetupDeps = { terminal: Terminal; keychain: KeychainStore; checks: SetupChecks; fintualSignIn: FintualSignIn; installLiderReader: () => void; prerequisites: (setup: SetupConfig | null) => string[]; platform: NodeJS.Platform };
 
 /**
  * The files that carry the RUT from the start: the PDF passwords and the sign-ins are derived from
@@ -582,6 +582,12 @@ const fintualStep: Step = {
       t.say(`Note: ${email} is not one of the inboxes the tracker reads. The sign-in finishes only if`);
       t.say(`Fintual's code also reaches ${inboxes.map((i) => i.address).join(" or ")}.`);
     }
+    const lacking = ctx.prerequisites({ version: 1, sources: { fintual: { enabled: true } } });
+    if (lacking.length > 0) {
+      for (const problem of lacking) t.say(problem);
+      t.say(`Not signed in. Do it later with: ${FINTUAL_SESSION_COMMAND}`);
+      return;
+    }
     // After a sign-in that did not finish, Enter must not send the same password again.
     let fallback = true;
     for (;;) {
@@ -783,12 +789,19 @@ async function runStep(ctx: Ctx, step: Step): Promise<void> {
   await step.run(ctx);
 }
 
-export async function runSetupWizard(deps: SetupDeps): Promise<"done" | "unsupported"> {
+export async function runSetupWizard(deps: SetupDeps): Promise<"done" | "unsupported" | "missing"> {
   const t = deps.terminal;
   if (deps.platform !== "darwin") {
     t.say("Setup stores passwords in the macOS Keychain, and for now that is the only place it can");
     t.say("store them: it runs on a Mac only. Nothing was asked and nothing was changed.");
     return "unsupported";
+  }
+  // No source counted on: one that needs Chrome can only be switched off here, so its tool is asked for when it is used.
+  const missing = deps.prerequisites(null);
+  if (missing.length > 0) {
+    t.say("Setup cannot start yet:");
+    for (const problem of missing) t.say(`  - ${problem}`);
+    return "missing";
   }
   const stored = loadSetupConfig();
   const ctx: Ctx = { ...deps, config: stored ?? { version: 1, sources: {} } };
@@ -824,7 +837,12 @@ export async function runSetupWizard(deps: SetupDeps): Promise<"done" | "unsuppo
   t.say("Setup is saved:");
   showStatus(ctx);
   t.say();
-  t.say("Setup only saved your answers: nothing has been fetched yet, and the app is still empty.");
+  t.say("Nothing has been imported yet: the app is still empty.");
+  const beforeStart = ctx.prerequisites(ctx.config);
+  if (beforeStart.length > 0) {
+    t.say("Before it can start:");
+    for (const problem of beforeStart) t.say(`  - ${problem}`);
+  }
   t.say("Next, start it: npm start");
   t.say("That one command runs the app, the fetchers and their schedule, and makes the first import by itself.");
   t.say("It prints the address to open. Keep its terminal open: Ctrl+C there stops everything.");

@@ -56,14 +56,22 @@ Sources  →  Ingest service  →  Server  →  Client
 
 ## Setting up your own tracker
 
-Four commands, on a Mac (passwords are kept in its Keychain):
+On a Mac (passwords are kept in its Keychain). Once, before the first command:
+
+- **Xcode Command Line Tools:** `xcode-select --install`. They bring `git` and the compiler `npm ci` builds
+  the database module with.
+- **[Homebrew](https://brew.sh)**, then `brew install poppler qpdf uv` (`pdftotext` and `qpdf` read the PDFs,
+  `uv` installs the Python that parses them).
+- **[nvm](https://github.com/nvm-sh/nvm)**, for the Node version in `.nvmrc` (24.18.0). `npm ci` refuses any other.
+- **Google Chrome**, only if a source signs in to a site: `brew install --cask google-chrome`.
+
+Then:
 
 ```bash
 git clone https://github.com/cristianfraser/nw-tracker.git && cd nw-tracker
-```
-
-```bash
+nvm install && nvm use
 npm ci
+(cd ingest/python && uv sync --frozen)
 ```
 
 ```bash
@@ -74,25 +82,17 @@ npm run setup
 npm start
 ```
 
-**Before them, once.** `npm start` checks each of these and, when one is missing, stops and prints the
-command that installs it. `npm start -- --check` only checks: it prints what a start would do and what is
-missing, and starts nothing:
+`npm run setup` and `npm start` first check Node, the PDF tools and the Python environment, and stop with the
+command that fixes what is missing; Chrome is asked for where a source that signs in with it is on.
+`npm start -- --check` prints what a start would do and what is missing, and starts nothing. After an update that changes `ingest/python/uv.lock`, run `uv sync --frozen` again.
 
-- **Node 24.18.0**, the version in `.nvmrc`: with [nvm](https://github.com/nvm-sh/nvm), `nvm install && nvm use`
-  in the repository.
-- **[Homebrew](https://brew.sh)**, then `brew install poppler qpdf uv` (`pdftotext` and `qpdf` read the PDFs,
-  `uv` installs the Python that parses them).
-- **The Python environment:** `(cd ingest/python && uv sync --frozen)`, again after an update that changes
-  `ingest/python/uv.lock`.
-- **Google Chrome**, only if a source signs in to a site: `brew install --cask google-chrome`.
-- **Lider BCI** alone needs a second Python environment, which `npm run setup` or `npm start` installs by itself
-  (a few minutes, once). Its site asks to verify you are human, which the app passes by itself unless you
-  switch that off (`ingest/README.md`, "Lider BCI").
+**Lider BCI** alone needs a second Python environment, which `npm run setup` or `npm start` installs by itself
+(a few minutes, once). Its site asks to verify you are human, which the app passes by itself unless you
+switch that off (`ingest/README.md`, "Lider BCI").
 
-npm 11 can leave the database's native module unbuilt after `npm ci`. `npm start` says so; the fix is
-`(cd server/node_modules/better-sqlite3 && npx --yes node-gyp rebuild --release)`.
-
-**`npm run setup`** saves your answers and fetches nothing. **`npm start`** is the whole app in one terminal:
+**`npm run setup`** asks and saves your answers; it imports nothing. On the way it opens your mailbox to check
+the password, signs in to Fintual and downloads what reads Lider BCI's site, each only if you say yes to it.
+**`npm start`** is the whole app in one terminal:
 it builds the pages when they are missing or out of date, then runs the server (the API and the pages, on
 <http://127.0.0.1:3001>, this computer only), the ingest service that fetches and imports, and the
 schedule that asks it to. It prints the address to open, the sources that are on, and one line whenever
@@ -120,7 +120,8 @@ fills in as accounts are created from the documents. A step that needs you
 place) does not block the others: it fails by itself and shows under "Needs attention" with what to do.
 
 **Where your data lives.** `cfraser/` holds the documents fetched, the settings and the logs;
-`server/data/nw-tracker.db` is the database. Neither is in git. Passwords are only in the Keychain.
+`server/data/nw-tracker.db` is the database. Neither is in git. Passwords are only in the Keychain, under
+`nw-tracker-*` names that every install on the Mac shares: a second one (a trial copy) reads and can overwrite them.
 
 **Changing sources later:** run `npm run setup` again. It shows what is set and changes only what you
 pick; the running app takes it up at its next run, with no restart.
@@ -138,8 +139,10 @@ Drive) are **off for a new installation**. To turn them on:
 
 `npm run setup` asks, in the terminal, which sources you use (mail inboxes first, then your RUT, the
 bank, cards, brokers and funds), stores each password in the Keychain, and keeps one on/off switch per
-source in `cfraser/setup.json`. Every source can be skipped. Run it again to change one: it shows what
-is set and never a password. The accounts are then created from the documents each source brings.
+source in `cfraser/setup.json`. A Gmail inbox takes an app password, not your own: turn on 2-Step Verification,
+then create one at <https://myaccount.google.com/apppasswords>. Every source can be skipped. Run it again to
+change one: it shows what is set and never a password. The accounts are then created from the documents each
+source brings.
 
 A switch covers a site's sign-in only: with mail on, whatever a bank, broker or lender mails you is read,
 whether or not the tracker signs in to its site. A source is on only once you answered yes for it: if you

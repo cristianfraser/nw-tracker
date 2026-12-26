@@ -11,7 +11,7 @@ import { runRequestedRun } from "../runner/runRequest.js";
 import type { StepRunner } from "../runner/steps.js";
 import { loadSetupConfig, saveSetupConfig, sourceSwitchedOff } from "./setupConfig.js";
 import { TerminalClosedError, type Terminal } from "./terminal.js";
-import { runSetupWizard, type FintualSignIn, type MailCheckResult } from "./wizard.js";
+import { runSetupWizard, type FintualSignIn, type MailCheckResult, type SetupDeps } from "./wizard.js";
 
 const RUT = "12345678-5";
 
@@ -85,7 +85,7 @@ function fakeFintual(opts: { failures?: string[] } = {}) {
 
 async function run(
   answers: readonly string[],
-  opts: { keychain?: Pick<ReturnType<typeof fakeKeychain>, "items">; checks?: ReturnType<typeof fakeChecks>; fintual?: ReturnType<typeof fakeFintual>; platform?: NodeJS.Platform; readerFails?: string } = {}
+  opts: { keychain?: Pick<ReturnType<typeof fakeKeychain>, "items">; checks?: ReturnType<typeof fakeChecks>; fintual?: ReturnType<typeof fakeFintual>; platform?: NodeJS.Platform; readerFails?: string; prerequisites?: SetupDeps["prerequisites"] } = {}
 ) {
   const t = scripted(answers);
   // A copy of the Keychain handed in (an earlier run's result holds one), so each run records its own writes.
@@ -97,7 +97,7 @@ async function run(
     readerInstalls++;
     if (opts.readerFails !== undefined) throw new Error(opts.readerFails);
   };
-  const outcome = await runSetupWizard({ terminal: t.terminal, keychain: k.keychain, checks: c.checks, fintualSignIn: f.signIn, installLiderReader, platform: opts.platform ?? "darwin" });
+  const outcome = await runSetupWizard({ terminal: t.terminal, keychain: k.keychain, checks: c.checks, fintualSignIn: f.signIn, installLiderReader, prerequisites: opts.prerequisites ?? (() => []), platform: opts.platform ?? "darwin" });
   expect(t.left(), "every scripted answer was asked for").toBe(0);
   return { outcome, ...t, ...k, ...c, signIns: f.signIns, readerInstalls };
 }
@@ -125,7 +125,7 @@ async function runSkips(wanted: RegExp, passphraseStored = false): Promise<strin
 /** The wizard over the real Keychain store on a `security` that matches accounts letter for letter. */
 async function runOnKeychain(answers: readonly string[], security: ReturnType<typeof fakeSecurity>) {
   const t = scripted(answers);
-  await runSetupWizard({ terminal: t.terminal, keychain: keychainStore(security.run), checks: fakeChecks().checks, fintualSignIn: fakeFintual().signIn, installLiderReader: () => undefined, platform: "darwin" });
+  await runSetupWizard({ terminal: t.terminal, keychain: keychainStore(security.run), checks: fakeChecks().checks, fintualSignIn: fakeFintual().signIn, installLiderReader: () => undefined, prerequisites: () => [], platform: "darwin" });
   expect(t.left(), "every scripted answer was asked for").toBe(0);
   return { ...t, writes: security.calls.filter((call) => call.args[0] === "-i").length, items: [...security.items.keys()] };
 }
@@ -148,7 +148,7 @@ describe("npm run setup", () => {
       askSecret: async () => answers.shift() ?? "",
     };
     const k = fakeKeychain();
-    await expect(runSetupWizard({ terminal: closing, keychain: k.keychain, checks: fakeChecks().checks, fintualSignIn: fakeFintual().signIn, installLiderReader: () => undefined, platform: "darwin" })).rejects.toThrow(TerminalClosedError);
+    await expect(runSetupWizard({ terminal: closing, keychain: k.keychain, checks: fakeChecks().checks, fintualSignIn: fakeFintual().signIn, installLiderReader: () => undefined, prerequisites: () => [], platform: "darwin" })).rejects.toThrow(TerminalClosedError);
     expect(loadSetupConfig()?.sources).toEqual({ mail: { enabled: true }, santander: { enabled: true } });
     expect(sourceSwitchedOff("santander")).toBeNull();
     expect(sourceSwitchedOff("lider")).toMatch(/not set up yet/);
@@ -163,6 +163,14 @@ describe("npm run setup", () => {
     expect(r.outcome).toBe("unsupported");
     expect(r.questions).toEqual([]);
     expect(r.text()).toMatch(/Mac only/);
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  it("stops before asking anything where a tool is missing", async () => {
+    const r = await run([], { prerequisites: () => ["a tool is missing. Fix: install it"] });
+    expect(r.outcome).toBe("missing");
+    expect(r.questions).toEqual([]);
+    expect(r.text()).toContain("  - a tool is missing. Fix: install it");
     expect(fs.readdirSync(dir)).toEqual([]);
   });
 
@@ -222,7 +230,7 @@ describe("npm run setup", () => {
     expect(r.text()).toMatch(/10\. Mortgage: none$/m);
     expect(r.text()).not.toMatch(/MetLife \(mortgage\)|«|»/);
     // The person is told that nothing ran, and what to type next.
-    expect(r.text()).toMatch(/nothing has been fetched yet/);
+    expect(r.text()).toMatch(/Nothing has been imported yet/);
     expect(r.text()).toMatch(/Next, start it: npm start$/m);
     expect(r.text()).not.toMatch(/dev:server|dev:client/);
     expect(r.text()).toMatch(/not a valid RUT/);
@@ -710,6 +718,18 @@ describe("npm run setup", () => {
       expect(r.text()).not.toMatch(/is not one of the inboxes/);
       expect(r.text()).toMatch(/Signed in: the session is kept in the Keychain/);
       expect(r.text()).not.toMatch(/fintual pass/);
+    });
+
+    it("Fintual: without what the sign-in needs it says so, offers none and keeps the answers", async () => {
+      freshFolder();
+      fs.writeFileSync(path.join(dir, "email-fetch.json"), JSON.stringify({ inboxes: [{ address: "me@example.com" }] }));
+      saveSetupConfig({ version: 1, sources: {} });
+      const prerequisites: SetupDeps["prerequisites"] = (setup) => (setup?.sources.fintual?.enabled === true ? ["no browser. Fix: install one"] : []);
+      const r = await run(["5", "y", "me@example.com", "fintual pass", ""], { keychain: stored(), prerequisites });
+      expect(r.signIns).toEqual([]);
+      expect(r.text()).toContain("no browser. Fix: install one");
+      expect(r.text()).toMatch(/Before it can start:\n  - no browser/);
+      expect(loadSetupConfig()?.sources).toMatchObject({ fintual: { enabled: true } });
     });
 
     it("Fintual: with mail off it says the code cannot be read, and offers no sign-in", async () => {
