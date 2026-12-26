@@ -2,9 +2,9 @@ import type { Page } from "playwright-core";
 import type { ApiCall, Recorder } from "../capture.js";
 import { hasDocument, recordDocument, recordedKeys } from "../documentLedger.js";
 import { log, logStep } from "../log.js";
-import { reportStepResult } from "../stepResult.js";
+import { reportKeyedNotices } from "../stepResult.js";
 import { openRoute } from "./navigate.js";
-import { pick, pickString } from "./payload.js";
+import { assertGatewayReached, pick, pickString } from "./payload.js";
 import { ENDPOINT, ROUTE, SELECTOR, TEXT } from "./routes.js";
 import { ANSWER_WAIT_MS, answered, failureClassOf, stepError, writePdf, type Failure } from "./siteView.js";
 import { browserGoneError, errorMessage } from "./stepSupport.js";
@@ -21,22 +21,22 @@ import { browserGoneError, errorMessage } from "./stepSupport.js";
  *
  * A year never obtained is not forgotten when it leaves the three-year window: every year asked for is
  * written in the ledger too, and stays wanted until it is obtained or the bank lists no certificate
- * for it. A view that no longer offers such a year has not said that.
+ * for it. A view that does not offer the year has not said that.
  *
  * The bank may redirect a call instead of answering it, for a while or (one year, 2026-12-25) at every
  * try; why is not known. That is no answer: the year is asked again at the next run. The step fails for
  * it, once the other years are done, only while the year is due: an older one would fail every night.
- * It is a notice of the run instead, as is a year past the window that the view does not offer.
+ * An older one is a keyed notice instead, as is one the view does not offer: one condition per year,
+ * open until the year is answered for.
  *
  * Any other failure of a year fails the step too, after the other years. One from a certificate's click
- * on, with no refusal from the bank, ends the asking, and that year is asked for after the others from
- * then on, so it never stands in their way.
+ * on, with no refusal from the bank, ends the asking. The year asked last goes last at the next run, so
+ * neither that nor the step's budget keeps the same year from being asked every time.
  */
 
-/** The document ledger's kinds, each keyed by income year: answered for, asked for, failed at its click. */
+/** The document ledger's kinds, each keyed by income year: answered for, and asked for (the last asked at the end). */
 const LEDGER_KIND = "site-deposit-certificate";
 const ASKED_KIND = "site-deposit-certificate-asked";
-const CLICK_FAILED_KIND = "site-deposit-certificate-click-failed";
 /** As the cartolas' step: what is left waits for the next run. */
 const STEP_BUDGET_MS = 120_000;
 /** The site offered three years on 2026-12-25. */
@@ -48,20 +48,15 @@ const CERTIFICATE = "1890";
 /** No answer: a redirect to the bank's «fuera de línea» page. */
 const isOffline = (c: ApiCall): boolean => c.status >= 300 && c.status < 400;
 
-/** The oldest income year the bank's last three reach. */
-const windowStart = (today: string): number => Number(today.slice(0, 4)) - YEARS_BACK;
-
 /**
  * The income years whose certificate the bank has not answered for yet: the last three and every one
- * asked for before. Latest first, those that once failed at their click after the others.
+ * asked for before. Those never asked first, latest first; then the one asked longest ago.
  */
 export function certificateYearsWanted(today: string): number[] {
-  const years = new Set(recordedKeys("santander", ASKED_KIND).map(Number));
-  for (let i = 0; i < YEARS_BACK; i++) years.add(windowStart(today) + i);
-  const failed = new Set(recordedKeys("santander", CLICK_FAILED_KIND).map(Number));
-  return [...years]
-    .filter((y) => !hasDocument("santander", LEDGER_KIND, String(y)))
-    .toSorted((a, b) => Number(failed.has(a)) - Number(failed.has(b)) || b - a);
+  const asked = recordedKeys("santander", ASKED_KIND).map(Number);
+  const last = Number(today.slice(0, 4)) - 1;
+  const neverAsked = Array.from({ length: YEARS_BACK }, (_, i) => last - i).filter((y) => !asked.includes(y));
+  return [...neverAsked, ...asked].filter((y) => !hasDocument("santander", LEDGER_KIND, String(y)));
 }
 
 /** Whether «none» is the bank's last word on a year. */
@@ -77,6 +72,7 @@ export function certificatesListed(calls: readonly ApiCall[], year: number): num
   const call = calls.findLast((c) => c.endpoint === ENDPOINT.taxCertificates && c.url.includes(`/${year}/inversiones/`));
   if (!call) return undefined;
   if (isOffline(call)) return "offline";
+  assertGatewayReached(call.responseBody, call.endpoint);
   const list = pick(call.responseBody, "certificados");
   if (call.status !== 200 || !Array.isArray(list)) throw new Error(`tax certificates of ${year}: HTTP ${call.status} with no list`);
   if (pickString(call.responseBody, "periodo") !== String(year)) throw new Error(`tax certificates of ${year}: the bank answered for another year`);
@@ -152,15 +148,26 @@ function outcomeLine(outcome: YearOutcome): string {
   }
 }
 
-const stillMissing = (year: number, outcome: YearOutcome): string => `deposit certificate of ${year} still not obtained: ${outcomeLine(outcome)}`;
+/**
+ * The past years still missing, as this run found them. A year the budget left unasked keeps the notice
+ * it has: the judgment is of the others.
+ */
+function reportMissing(missing: ReadonlyMap<number, YearOutcome>, left: readonly number[]): void {
+  const notices = [...missing].map(([year, outcome]) => ({ subject: String(year), text: `deposit certificate of ${year} still not obtained: ${outcomeLine(outcome)}` }));
+  const judged = recordedKeys("santander", ASKED_KIND).filter((y) => !left.includes(Number(y)));
+  reportKeyedNotices("deposit-certificate-missing", notices, process.env, left.length > 0 ? { subjectPrefixes: judged } : {});
+}
 
 export async function fetchTaxCertificates(page: Page, recorder: Recorder, opts: { destDir: string; today: string; remember: boolean }): Promise<string> {
   logStep("certificados tributarios — depósitos a plazo");
   const years = certificateYearsWanted(opts.today);
-  if (years.length === 0) return "no certificate missing";
+  if (years.length === 0) {
+    if (opts.remember) reportMissing(new Map(), []);
+    return "no certificate missing";
+  }
   const deadline = Date.now() + STEP_BUDGET_MS;
-  const remember = (kind: string, year: number): void => {
-    if (opts.remember) recordDocument("santander", kind, String(year));
+  const remember = (kind: string, year: number, order: { last?: boolean } = {}): void => {
+    if (opts.remember) recordDocument("santander", kind, String(year), order);
   };
   // Before the view is opened: a step that fails on its way there must not lose the oldest year on 1 January.
   for (const year of years) remember(ASKED_KIND, year);
@@ -168,15 +175,17 @@ export async function fetchTaxCertificates(page: Page, recorder: Recorder, opts:
   await page.locator(SELECTOR.taxYearSelect).first().waitFor({ state: "visible", timeout: ANSWER_WAIT_MS });
   const lines: string[] = [];
   const failures: Failure[] = [];
-  const notices: string[] = [];
+  const missing = new Map<number, YearOutcome>();
+  let left: number[] = [];
   const failed = (year: number, reason: string, failureClass: Failure["failureClass"]): void => {
     failures.push({ label: String(year), month: null, reason, failureClass });
   };
   for (const [i, year] of years.entries()) {
     if (Date.now() > deadline) {
-      lines.push(`${years.slice(i).join(", ")}: left for the next run`);
+      left = years.slice(i);
       break;
     }
+    remember(ASKED_KIND, year, { last: true });
     let outcome: YearOutcome;
     try {
       outcome = await fetchYear(page, recorder, year, opts.destDir);
@@ -189,27 +198,19 @@ export async function fetchTaxCertificates(page: Page, recorder: Recorder, opts:
       failed(year, reason, failureClassOf(err));
       lines.push(`${year}: failed`);
       if (!(err instanceof UnansweredDownloadError)) continue;
-      remember(CLICK_FAILED_KIND, year);
-      const left = years.slice(i + 1);
-      if (left.length > 0) lines.push(`${left.join(", ")}: left for the next run`);
+      left = years.slice(i + 1);
       break;
     }
     const settled = yearIsSettled(year, opts.today);
     const line = `${year}: ${outcomeLine(outcome)}`;
     log(`  ${line}`);
     lines.push(line);
-    if (outcome.kind === "offline") {
-      if (!settled) failed(year, outcomeLine(outcome), { class: "transient", kind: "timeout" });
-      else notices.push(stillMissing(year, outcome));
-      continue;
-    }
-    // A year past the window that the view does not offer was never answered for.
-    const final = outcome.kind === "saved" || (settled && (outcome.kind === "none" || year >= windowStart(opts.today)));
-    if (final) remember(LEDGER_KIND, year);
-    else if (outcome.kind === "not-offered" && year < windowStart(opts.today)) notices.push(stillMissing(year, outcome));
+    if (outcome.kind === "saved" || (outcome.kind === "none" && settled)) remember(LEDGER_KIND, year);
+    else if (settled) missing.set(year, outcome);
+    else if (outcome.kind === "offline") failed(year, outcomeLine(outcome), { class: "transient", kind: "timeout" });
   }
-  // The step passes over these, and a passed step's line is only in the log.
-  if (notices.length > 0) reportStepResult({ notices });
+  if (left.length > 0) lines.push(`${left.join(", ")}: left for the next run`);
+  if (opts.remember) reportMissing(missing, left);
   if (failures.length > 0) throw stepError(failures, lines.join("; "));
   return lines.join("; ");
 }

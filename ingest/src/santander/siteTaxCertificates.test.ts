@@ -5,7 +5,7 @@ import type { Page } from "playwright-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiCall, Recorder } from "../capture.js";
 import { stepFailureClassOf } from "../stepFailure.js";
-import { STEP_RESULT_ENV } from "../stepResult.js";
+import { readStepResult, STEP_RESULT_ENV } from "../stepResult.js";
 import { APP_BASE, ENDPOINT, ROUTE, SELECTOR } from "./routes.js";
 import { certificateFileCall, certificatesListed, certificateYearsWanted, fetchTaxCertificates } from "./siteTaxCertificates.js";
 
@@ -13,10 +13,12 @@ const RUT = "11111111-1";
 const call = (endpoint: string, url: string, status: number, responseBody: unknown = null): ApiCall => ({
   endpoint, url: `https://bank.example/loan/document/v2/${url}`, status, requestBody: null, responseBody, receivedAt: "2027-03-05T12:00:00.000Z",
 });
-/** How the bank answers for a year: the certificates it lists, or its service down (`null`). */
-type Year = string[] | null;
+/** How the bank answers for a year: the certificates it lists, a redirect (`null`), its gateway reaching nothing, or no answer at all. */
+type Year = string[] | null | "gateway down" | "silent";
 const listCall = (year: number, certificates: Year, stated = year) =>
-  call(ENDPOINT.taxCertificates, `${RUT}/${year}/inversiones/certificates`, certificates === null ? 302 : 200,
+  certificates === "gateway down" || certificates === "silent"
+    ? call(ENDPOINT.taxCertificates, `${RUT}/${year}/inversiones/certificates`, 200, { METADATA: { STATUS: "600" } })
+    : call(ENDPOINT.taxCertificates, `${RUT}/${year}/inversiones/certificates`, certificates === null ? 302 : 200,
     certificates && { periodo: String(stated), certificados: certificates.map((numero) => ({ numero, periodo: String(stated) })) });
 const fileCall = (year: number, status = 200) => {
   const id = Buffer.from(`${RUT}|${year}|inversiones|1890|0000001`).toString("base64");
@@ -54,7 +56,9 @@ function fakeSite(answers: Record<number, Year[]>, fileStatuses: (number | "dead
   const show = () => {
     asked.push(year);
     const left = answers[year]!;
-    calls.push(listCall(year, left.length > 1 ? left.shift()! : left[0]!));
+    const answer = left.length > 1 ? left.shift()! : left[0]!;
+    if (answer === "silent") throw Object.assign(new Error("Timeout 20000ms exceeded."), { name: "TimeoutError" });
+    calls.push(listCall(year, answer));
   };
   const node = (over: Record<string, unknown> = {}): Record<string, unknown> => {
     const self: Record<string, unknown> = { first: () => self, filter: () => self, waitFor: async () => undefined, click: async () => undefined, ...over };
@@ -100,7 +104,18 @@ describe("tax-certificates", () => {
     vi.unstubAllEnvs();
     fs.rmSync(dir, { recursive: true, force: true });
   });
-  const notices = (): string[] => (JSON.parse(fs.readFileSync(path.join(dir, "result.json"), "utf8")) as { notices: string[] }).notices;
+  /** What the step told the run since the last call: the family's judgment, never a keyless notice. */
+  const reported = () => {
+    const file = path.join(dir, "result.json");
+    const { keyed_notices: keyed, ...rest } = readStepResult(file);
+    fs.rmSync(file, { force: true });
+    expect(rest).toEqual({});
+    return keyed;
+  };
+  const missingNotice = (year: number, why: string) => ({
+    key: `ingest-notice:deposit-certificate-missing:${year}`,
+    text: `deposit certificate of ${year} still not obtained: ${why}`,
+  });
   const inbox = () => (fs.existsSync(path.join(dir, "inbox")) ? fs.readdirSync(path.join(dir, "inbox")).toSorted() : []);
 
   it("saves each year once, and keeps asking only for last year's until July", async () => {
@@ -114,7 +129,9 @@ describe("tax-certificates", () => {
     const later = fakeSite({ 2025: [["1890"]] });
     expect(await fetchTaxCertificates(later.page, later.recorder, opts("2027-07-01"))).toBe("2026: not offered");
     expect(later.asked).toEqual([]);
-    expect(await fetchTaxCertificates(later.page, later.recorder, opts("2027-07-02"))).toBe("no certificate missing");
+    // «Not offered» is no answer: the year stays wanted, and is a notice once it is no longer due.
+    expect(certificateYearsWanted("2027-07-02")).toEqual([2026]);
+    expect(reported()?.notices).toEqual([missingNotice(2026, "not offered")]);
   });
 
   it("does not fail for an older year that never answers, and keeps asking", async () => {
@@ -154,21 +171,23 @@ describe("tax-certificates", () => {
       await lastDaysOf2026();
       expect(certificateYearsWanted("2026-12-31")).toEqual([2023]);
       expect(certificateYearsWanted("2027-01-01")).toEqual([2026, 2023]);
+      reported();
 
       const site = fakeSite({ 2026: [[]], 2023: [null] });
       expect(await fetchTaxCertificates(site.page, site.recorder, opts("2027-01-01"))).toBe(
         "2026: no deposit certificate; 2023: the bank did not answer (redirected)"
       );
       expect(certificateYearsWanted("2028-01-01")).toEqual([2027, 2026, 2023]);
-      expect(notices()).toContain("deposit certificate of 2023 still not obtained: the bank did not answer (redirected)");
+      expect(reported()).toEqual({ families: ["deposit-certificate-missing"], notices: [missingNotice(2023, "the bank did not answer (redirected)")] });
     });
 
     it("is not dropped because the view no longer offers it", async () => {
       await lastDaysOf2026();
+      reported();
       const site = fakeSite({ 2026: [["1890"]] });
       expect(await fetchTaxCertificates(site.page, site.recorder, opts("2027-01-01"))).toBe("2026: 1 saved; 2023: not offered");
       expect(certificateYearsWanted("2027-08-01")).toEqual([2023]);
-      expect(notices()).toContain("deposit certificate of 2023 still not obtained: not offered");
+      expect(reported()?.notices).toEqual([missingNotice(2023, "not offered")]);
     });
 
     it("is dropped once the bank lists no certificate for it", async () => {
@@ -176,6 +195,28 @@ describe("tax-certificates", () => {
       const site = fakeSite({ 2026: [["1890"]], 2023: [[]] });
       await fetchTaxCertificates(site.page, site.recorder, opts("2027-01-01"));
       expect(certificateYearsWanted("2027-01-02")).toEqual([]);
+      // Its notice ends: the family is judged with nothing standing, then and at every later run.
+      reported();
+      expect(await fetchTaxCertificates(site.page, site.recorder, opts("2027-01-02"))).toBe("no certificate missing");
+      expect(reported()).toEqual({ families: ["deposit-certificate-missing"], notices: [] });
+    });
+
+    // The first session with this memory runs in December 2026, over an empty one.
+    it.each<{ outcome: string; year: Year[] | null; file?: number | "dead"; january: number[]; fails: boolean }>([
+      { outcome: "saved", year: [["1890"]], january: [2026], fails: false },
+      { outcome: "none listed", year: [[]], january: [2026], fails: false },
+      { outcome: "redirected", year: [null], january: [2026, 2023], fails: false },
+      { outcome: "not in the view's list", year: null, january: [2026, 2023], fails: false },
+      { outcome: "the gateway reaching nothing", year: ["gateway down"], january: [2026, 2023], fails: true },
+      { outcome: "a timeout", year: ["silent"], january: [2026, 2023], fails: true },
+      { outcome: "a dead click", year: [["1890"]], file: "dead", january: [2026, 2023], fails: true },
+      { outcome: "its file redirected", year: [["1890"]], file: 302, january: [2026, 2023], fails: false },
+      { outcome: "its file refused", year: [["1890"]], file: 500, january: [2026, 2023], fails: true },
+    ])("after a first session in December: $outcome", async ({ year, file, january, fails }) => {
+      const site = fakeSite({ 2025: [[]], 2024: [[]], ...(year ? { 2023: year } : {}) }, [file ?? 200]);
+      const run = await fetchTaxCertificates(site.page, site.recorder, opts("2026-12-27")).then(() => null, (err: unknown) => err as Error);
+      expect(run !== null).toBe(fails);
+      expect(certificateYearsWanted("2027-01-01")).toEqual(january);
     });
 
     it("is kept when the step failed before the view opened", async () => {
@@ -211,6 +252,23 @@ describe("tax-certificates", () => {
     await expect(fetchTaxCertificates(next.page, next.recorder, opts())).rejects.toThrow("2025: 1 saved; 2024: no deposit certificate; 2026: failed");
   });
 
+  it("asks every year in turn when each ends the asking at its click", async () => {
+    const asked: number[] = [];
+    for (let night = 0; night < 3; night++) {
+      const site = fakeSite({ 2026: [["1890"]], 2025: [["1890"]], 2024: [["1890"]] }, ["dead"]);
+      await expect(fetchTaxCertificates(site.page, site.recorder, opts())).rejects.toThrow("left for the next run");
+      asked.push(...site.asked);
+    }
+    expect(asked).toEqual([2026, 2025, 2024]);
+  });
+
+  it("classes the bank's gateway reaching nothing as transient", async () => {
+    const site = fakeSite({ 2026: [["1890"]], 2025: ["gateway down"], 2024: [[]] });
+    const err = await fetchTaxCertificates(site.page, site.recorder, opts()).catch((e: unknown) => e);
+    expect(String(err)).toContain("2026: 1 saved; 2025: failed; 2024: no deposit certificate");
+    expect(stepFailureClassOf(err)).toEqual({ class: "transient", kind: "timeout" });
+  });
+
   it("leaves what is past its two minutes for the next run", async () => {
     let now = 0;
     const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
@@ -219,5 +277,11 @@ describe("tax-certificates", () => {
     const line = await fetchTaxCertificates(site.page, site.recorder, opts()).finally(() => clock.mockRestore());
     expect(line).toBe("2026: 1 saved; 2025: 1 saved; 2024: left for the next run");
     expect(certificateYearsWanted("2027-03-06")).toEqual([2024]);
+    // The year not asked keeps the notice it may have.
+    expect(reported()).toEqual({
+      families: ["deposit-certificate-missing"],
+      scopes: [{ family: "deposit-certificate-missing", subject_prefixes: ["2026", "2025"] }],
+      notices: [],
+    });
   });
 });
