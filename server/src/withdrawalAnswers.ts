@@ -69,7 +69,7 @@ export function settleWithdrawalAnswerConditions(): string[] {
       key,
       "What you said of a withdrawal was undone",
       `${w.name}, ${w.occurred_on}, $${Math.round(w.amount_clp)}: you had said which bank credits are its money, and the bank line of one of them was deleted, replaced or turned into a transfer. ` +
-        `The whole answer was removed, with any category or parts filed on what was spent in cash. ` +
+        `The whole answer was removed: the link to every credit, also to those whose lines did not change, and any category or parts filed on what was spent in cash. ` +
         `Say it again on /flows/deposits/reconciliation, or close this if there is nothing to say.`
     );
     db.prepare(`UPDATE flow_withdrawal_answers SET state = 'announced' WHERE flow_id = ?`).run(w.flow_id);
