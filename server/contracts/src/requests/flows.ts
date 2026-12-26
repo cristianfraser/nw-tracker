@@ -188,3 +188,10 @@ export type CapitalReturnConfirm = z.input<typeof capitalReturnConfirmSchema>;
 /** `POST /api/flows/deposits/reconciliation/returns/undo`: takes that answer back. */
 export const capitalReturnUndoSchema = z.object({ withdrawal_movement_id: rowIdSchema });
 export type CapitalReturnUndo = z.input<typeof capitalReturnUndoSchema>;
+
+/**
+ * `POST /api/flows/deposits/reconciliation/cash`: the withdrawal was taken in cash. `credit_movement_id`: the cash deposit
+ * that is part of it, of any amount; null when none of it was deposited.
+ */
+export const cashWithdrawalConfirmSchema = z.object({ withdrawal_movement_id: rowIdSchema, credit_movement_id: rowIdSchema.nullable() });
+export type CashWithdrawalConfirm = z.input<typeof cashWithdrawalConfirmSchema>;

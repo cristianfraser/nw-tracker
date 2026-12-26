@@ -236,7 +236,7 @@ function loadEligibleLegs(): EligibleLegRow[] {
     .filter((r) => isForeignCashAccountIn(r.account_id, r.currency))
     .map(({ flow_kind, ...r }) => ({ ...r, amount: flow_kind === "withdrawal" ? -Math.abs(r.amount) : Math.abs(r.amount) }));
   // The credit's own link leaves it out above; the withdrawal's leaves it out here.
-  const answered = new Set(handReturnLinks().map((l) => l.withdrawal_movement_id));
+  const answered = new Set([...handReturnLinks().map((l) => l.withdrawal_movement_id), ...(db.prepare(`SELECT m.id FROM flow_cash_withdrawals c JOIN movements m ON m.flow_id = c.flow_id`).pluck().all() as number[])]);
   return [...pesos, ...foreign]
     .filter((r) => !answered.has(r.id))
     .sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.id - b.id);

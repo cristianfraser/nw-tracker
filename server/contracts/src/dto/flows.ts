@@ -767,6 +767,8 @@ export interface DepositReconciliationMonthStatuses {
 
 export type DepositRedemptionStatus =
   | "linked"
+  /** A person said it was taken in cash, and part or all of it was spent: an expense line. */
+  | "taken_in_cash"
   | "resolved_internal_transfer"
   | "unlinked_no_checking_source"
   /** A bank line fits it and nothing proves the pair, several fit, or its credit fits another institution's too. */
@@ -785,6 +787,10 @@ export interface DepositRedemptionRow {
   offers: DepositReturnCreditRow[][];
   /** The bank credits a person said are its money. */
   confirmed: DepositReturnCreditRow[];
+  /** The cash deposits of other amounts near it, when a person may say it was taken in cash; null when not. */
+  cash_credits: DepositReturnCreditRow[] | null;
+  /** The part of it that was spent in cash, in the payload's unit: an expense line of its day. */
+  cash_spent: { occurred_on: string; amount: number | null } | null;
 }
 
 /** A line of a bank account: a credit offered or confirmed as an outgoing movement's money, or a line listed by itself. */

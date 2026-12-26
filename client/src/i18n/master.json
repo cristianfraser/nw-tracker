@@ -8585,6 +8585,50 @@
       "en": "Undo",
       "es": "Deshacer"
     },
+    "redemptionSectionTakenInCash": {
+      "en": "Taken in cash and spent, at least in part",
+      "es": "Retirados en efectivo y gastados, al menos en parte"
+    },
+    "cashAnswer": {
+      "en": "Taken in cash…",
+      "es": "Retirado en efectivo…"
+    },
+    "cashExplain": {
+      "en": "Which cash deposit is part of it? The amounts may differ.",
+      "es": "¿Qué depósito en efectivo es parte del retiro? Los montos pueden ser distintos."
+    },
+    "cashNoDeposits": {
+      "en": "There is no other cash deposit within a month of it.",
+      "es": "No hay otro depósito en efectivo dentro de un mes."
+    },
+    "cashDeposited": {
+      "en": "Part of it",
+      "es": "Es parte"
+    },
+    "cashNotDeposited": {
+      "en": "Not deposited: it was spent",
+      "es": "No se depositó: se gastó"
+    },
+    "cashSpent": {
+      "en": "Spent in cash: {{amount}}, an expense to classify in Expenses",
+      "es": "Gastado en efectivo: {{amount}}, un gasto por clasificar en Gastos"
+    },
+    "cashTitle": {
+      "en": "Withdrawal taken in cash",
+      "es": "Retiro en efectivo"
+    },
+    "cashDepositedMessage": {
+      "en": "{{out}} was taken in cash and {{credits}} is part of it. What both have in common is a move between your accounts. If the deposit is smaller, the rest is an expense of that day; if it is larger, only the extra counts as income. You can undo it here.",
+      "es": "{{out}} se retiró en efectivo y {{credits}} es parte de ese retiro. Lo que tienen en común es un traspaso entre tus cuentas. Si el depósito es menor, el resto es un gasto de ese día; si es mayor, solo lo que sobra cuenta como ingreso. Puedes deshacerlo aquí."
+    },
+    "cashSpentMessage": {
+      "en": "{{out}} was taken in cash and never deposited: all of it becomes an expense of that day, for you to classify. You can undo it here.",
+      "es": "{{out}} se retiró en efectivo y nunca se depositó: todo pasa a ser un gasto de ese día, para que lo clasifiques. Puedes deshacerlo aquí."
+    },
+    "undoCashMessage": {
+      "en": "{{out}} goes back to unpaired: its expense and the category you gave it are removed, and a deposit linked to it counts as income again.",
+      "es": "{{out}} vuelve a quedar sin vincular: se quitan su gasto y la categoría que le diste, y un depósito vinculado vuelve a contar como ingreso."
+    },
     "cancel": {
       "en": "Cancel",
       "es": "Cancelar"

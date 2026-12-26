@@ -81,7 +81,7 @@ export type DepositMatchCandidate = {
    * Set on an outflow whose record already says where the money went ({@link outflowFacts}): no bank credit is searched
    * for it. The reconciliation page lists these too, with the status their record gives.
    */
-  explained?: "transfer" | "link";
+  explained?: "transfer" | "link" | "cash";
 };
 
 /** {@link DepositMatchCandidate.checking_own_traspaso} for a credit on `accountId`. */
@@ -347,20 +347,22 @@ export function depositEventMovementId(claimKey: string): number {
  *    a row of one account with a kind other than a withdrawal's is a trade, a fee or a fund switch;
  *  - `explained`: its other side is on file, so nothing may be paired with it by amount and day. A transfer row names
  *    both accounts (a move to checking, a conversion, a fund switch, a converted mirror pair); a deposit link joins it
- *    to another movement.
+ *    to another movement, and a person may have said the money was taken in cash (`cashWithdrawals.ts`).
  */
-function outflowFacts(movementId: number, onBudaWallet: boolean): { inside: boolean; explained?: "transfer" | "link" } {
+function outflowFacts(movementId: number, onBudaWallet: boolean): { inside: boolean; explained?: "transfer" | "link" | "cash" } {
   const m = db
     .prepare(
       `SELECT m.account_id IS NULL AS transfer, m.flow_kind,
               (SELECT b.kind FROM buda_wallet_movement_kinds b WHERE b.movement_id = m.id) AS wallet_kind,
-              EXISTS (SELECT 1 FROM flow_links l WHERE l.kind = 'funded_deposit' AND m.flow_id IN (l.flow_id, l.counterpart_flow_id)) AS linked
+              EXISTS (SELECT 1 FROM flow_links l WHERE l.kind = 'funded_deposit' AND m.flow_id IN (l.flow_id, l.counterpart_flow_id)) AS linked,
+              EXISTS (SELECT 1 FROM flow_cash_withdrawals c WHERE c.flow_id = m.flow_id) AS cash
        FROM movements m WHERE m.id = ?`
     )
-    .get(movementId) as { transfer: number; flow_kind: string | null; wallet_kind: string | null; linked: number };
+    .get(movementId) as { transfer: number; flow_kind: string | null; wallet_kind: string | null; linked: number; cash: number };
   if (onBudaWallet && m.wallet_kind !== "retiro") return { inside: true };
   if (m.transfer === 1) return { inside: false, explained: "transfer" };
   if (m.flow_kind != null && m.flow_kind !== "withdrawal") return { inside: true };
+  if (m.cash === 1) return { inside: false, explained: "cash" };
   return m.linked === 1 ? { inside: false, explained: "link" } : { inside: false };
 }
 

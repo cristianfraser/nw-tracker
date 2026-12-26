@@ -17,16 +17,25 @@ export type HandReturnLink = {
   withdrawal_account_id: number;
   credit_movement_id: number;
   credit_account_id: number;
+  /** The pesos both movements share: all of the credit, unless a cash deposit is not the withdrawal's amount. */
+  shared_clp: number;
   /** The bank gave a wire back to the account it left. */
   sent_back: boolean;
 };
+
+/** By credit, the pesos of it that are a withdrawal's; what is left is a deposit of its own (`cashWithdrawals.ts`). */
+export function linkedPesosByCredit(): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const l of handReturnLinks()) out.set(l.credit_movement_id, (out.get(l.credit_movement_id) ?? 0) + l.shared_clp);
+  return out;
+}
 
 export function handReturnLinks(): HandReturnLink[] {
   const banks = new Set(listMovementBalanceCashAccountIds());
   const checking = listCheckingRoleAccountIds();
   const rows = db
     .prepare(
-      `SELECT o.id AS withdrawal_movement_id, o.account_id AS withdrawal_account_id, c.id AS credit_movement_id, c.account_id AS credit_account_id
+      `SELECT o.id AS withdrawal_movement_id, o.account_id AS withdrawal_account_id, c.id AS credit_movement_id, c.account_id AS credit_account_id, l.payment_clp AS shared_clp
        FROM flow_links l
        JOIN movements o ON o.flow_id = l.flow_id AND o.account_id IS NOT NULL AND o.amount_minor < 0
        JOIN movements c ON c.flow_id = l.counterpart_flow_id AND c.account_id IS NOT NULL AND c.amount_minor > 0

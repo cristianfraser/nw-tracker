@@ -148,8 +148,8 @@ describe("buildDepositsReconciliationPayload", () => {
   describe("negative deposits (redemptions)", () => {
     it("every redemption classifies into exactly one status with a positive amount", () => {
       const payload = buildDepositsReconciliationPayload("clp");
-      const sums = { linked: 0, resolved_internal_transfer: 0, unlinked_no_checking_source: 0, unlinked_for_person: 0, unlinked_checking_present: 0 };
-      const counts = { linked: 0, resolved_internal_transfer: 0, unlinked_no_checking_source: 0, unlinked_for_person: 0, unlinked_checking_present: 0 };
+      const sums = { linked: 0, taken_in_cash: 0, resolved_internal_transfer: 0, unlinked_no_checking_source: 0, unlinked_for_person: 0, unlinked_checking_present: 0 };
+      const counts = { linked: 0, taken_in_cash: 0, resolved_internal_transfer: 0, unlinked_no_checking_source: 0, unlinked_for_person: 0, unlinked_checking_present: 0 };
       for (const r of payload.redemptions) {
         expect(r.amount!).toBeGreaterThan(0);
         sums[r.status] += r.amount!;
@@ -202,6 +202,8 @@ describe("buildDepositsReconciliationPayload", () => {
       status,
       offers: [],
       confirmed: [],
+      cash_credits: null,
+      cash_spent: null,
     });
 
     it("pairs an unlinked deposit with a same-amount unlinked redemption in another account", () => {
@@ -286,7 +288,7 @@ describe("depositsReconciliationPage", () => {
     by_status: {} as DepositReconciliationUnitPayload["by_status"],
     by_month: [],
     redemptions: [
-      { movement_id: 41, occurred_on: "2025-03-02", account_id: 45, account_name: "B", category: "cash", amount: 50, status: "linked", offers: [], confirmed: [] },
+      { movement_id: 41, occurred_on: "2025-03-02", account_id: 45, account_name: "B", category: "cash", amount: 50, status: "linked", offers: [], confirmed: [], cash_credits: null, cash_spent: null },
     ],
     redemptions_by_status: {} as DepositReconciliationUnitPayload["redemptions_by_status"],
     manual_assertions: [
@@ -333,7 +335,7 @@ describe("depositsReconciliationPage", () => {
     ]);
     const empty = page.deposits.sections.find((s) => s.status === "resolved_tax_refund")!;
     expect(empty).toEqual({ status: "resolved_tax_refund", count: 0, total: 0, months: [] });
-    expect(page.redemptions.sections.map((s) => s.count)).toEqual([0, 0, 0, 0, 1]);
+    expect(page.redemptions.sections.map((s) => s.count)).toEqual([0, 0, 0, 0, 0, 1]);
     expect(page.redemptions.total).toBe(50);
   });
 

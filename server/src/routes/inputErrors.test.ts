@@ -299,6 +299,9 @@ describe("withdrawal answer routes", () => {
     expect((await call("POST", path, { withdrawal_movement_id: UNKNOWN_ID, credit_movement_ids: [] })).status).toBe(400);
     expect((await call("POST", `${path}/undo`, { withdrawal_movement_id: UNKNOWN_ID })).status).toBe(409);
     expect((await call("POST", `${path}/undo`, {})).status).toBe(400);
+    const cash = "/api/flows/deposits/reconciliation/cash";
+    expect((await call("POST", cash, { withdrawal_movement_id: UNKNOWN_ID, credit_movement_id: null })).status).toBe(409);
+    expect((await call("POST", cash, { withdrawal_movement_id: UNKNOWN_ID })).status).toBe(400);
   });
 });
 

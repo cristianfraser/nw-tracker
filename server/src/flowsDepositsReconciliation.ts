@@ -45,6 +45,7 @@ import {
   listForeignCheckingMovements,
   loadNetWorthCapitalReturnLedgerOutflows,
 } from "./checkingCartolaLoaders.js";
+import { listCashWithdrawals } from "./cashWithdrawals.js";
 import { handReturnLinks } from "./handReturnLinks.js";
 import { oneSidedOwnTransfers } from "./oneSidedOwnTransfers.js";
 import { movementDescription } from "./bankRowFacts.js";
@@ -96,6 +97,7 @@ const DEPOSIT_RECONCILIATION_STATUSES: readonly DepositReconciliationStatus[] = 
 // The three unlinked statuses of both lists say why (`unlinkedReader`).
 export type DepositRedemptionStatus =
   | "linked"
+  | "taken_in_cash"
   | "resolved_internal_transfer"
   | "unlinked_no_checking_source"
   | "unlinked_for_person"
@@ -121,6 +123,17 @@ export type ReturnAnswer<C> = {
   confirmed: C[];
 };
 
+/** The part of a withdrawal that was spent in cash, an expense line of its day. */
+type CashSpent = { occurred_on: string; amount_clp: number; amount_usd: number | null };
+
+/** What a person may say, and said, of a withdrawal taken in cash (`cashWithdrawals.ts`). */
+type CashAnswer<C, S> = {
+  /** The cash deposits of other amounts near it; null when it cannot be said of this withdrawal. */
+  cash_credits: C[] | null;
+  /** Null when nobody said it was taken in cash, or all of it was deposited. */
+  cash_spent: S | null;
+};
+
 /** A wire to a fund that funded no deposit on file, with the credits the bank may have sent it back as. */
 export type SentBackWireRow = ReturnCredit & ReturnAnswer<ReturnCredit>;
 
@@ -133,7 +146,8 @@ export type DepositRedemptionRow = {
   amount_clp: number;
   amount_usd: number | null;
   status: DepositRedemptionStatus;
-} & ReturnAnswer<ReturnCredit>;
+} & ReturnAnswer<ReturnCredit> &
+  CashAnswer<ReturnCredit, CashSpent>;
 
 // Checking outflows the user manually categorized as `deposits` — an assertion that a matching
 // deposit exists even though the auto-matcher couldn't pair it. `linked` = the relaxed assertion
@@ -158,6 +172,7 @@ export type DepositManualAssertionRow = {
 
 const DEPOSIT_REDEMPTION_STATUSES: readonly DepositRedemptionStatus[] = [
   "linked",
+  "taken_in_cash",
   "resolved_internal_transfer",
   "unlinked_no_checking_source",
   "unlinked_for_person",
@@ -374,6 +389,7 @@ export function resolveInternalNetWorthTransfers(
     p.left.status = "resolved_internal_transfer";
     p.right.status = "resolved_internal_transfer";
     p.right.offers = [];
+    p.right.cash_credits = null;
   }
 }
 
@@ -517,6 +533,13 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
   const bankRow = bankRowReader(accountNameFor, () => (fxError = true));
   const confirmed = new Map<number, ReturnCredit[]>();
   for (const l of handReturnLinks()) confirmed.set(l.withdrawal_movement_id, [...(confirmed.get(l.withdrawal_movement_id) ?? []), bankRow(l.credit_movement_id)]);
+  const spentInCash = new Map<number, CashSpent>();
+  for (const w of listCashWithdrawals()) {
+    if (w.spent_clp === 0) continue;
+    const amount_usd = clpToUsdAtDate(w.spent_clp, w.occurred_on);
+    if (amount_usd == null) fxError = true;
+    spentInCash.set(w.movement_id, { occurred_on: w.occurred_on, amount_clp: w.spent_clp, amount_usd });
+  }
   const offered = (sets: number[][] | undefined) => (sets ?? []).map((ids) => ids.map(bankRow));
   const transferOutflow = transferOutflowReader(new Set(accounts.map((a) => a.account_id)), checkingBucketIds);
   const redemptions: DepositRedemptionRow[] = [];
@@ -536,7 +559,9 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
     const claimKey = netWorthCapitalLedgerOutflowPairKey(outflow);
     const status: DepositRedemptionStatus =
       transferOutflow(movementId) ??
-      (capitalReturnClaims.outflowKeys.has(claimKey)
+      (spentInCash.has(movementId)
+        ? "taken_in_cash"
+        : capitalReturnClaims.outflowKeys.has(claimKey) || outflow.explained === "cash"
         ? "linked"
         : // Linked to a movement of an investment: no bank credit is missing.
           outflow.explained === "link"
@@ -556,6 +581,8 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
       status,
       offers: status === "unlinked_for_person" ? offered(offers.withdrawals.get(movementId)) : [],
       confirmed: confirmed.get(movementId) ?? [],
+      cash_credits: offers.cash.get(movementId)?.map(bankRow) ?? null,
+      cash_spent: spentInCash.get(movementId) ?? null,
     });
   }
 
@@ -666,7 +693,7 @@ export type DepositReconciliationUnitPayload = {
   rows: Unitless<DepositReconciliationRow>[];
   by_status: Record<DepositReconciliationStatus, DepositReconciliationUnitTotals>;
   by_month: DepositReconciliationUnitByMonth[];
-  redemptions: InUnitWithAnswer<DepositRedemptionRow>[];
+  redemptions: RedemptionInUnit[];
   redemptions_by_status: Record<DepositRedemptionStatus, DepositReconciliationUnitTotals>;
   manual_assertions: Unitless<DepositManualAssertionRow>[];
   broker_lines: Unitless<DepositBrokerLineRow>[];
@@ -702,6 +729,16 @@ function inUnitWithAnswer<R extends ReturnAnswer<ReturnCredit> & Parameters<type
   return { ...inUnit(r, unit), offers: r.offers.map((set) => set.map((c) => inUnit(c, unit))), confirmed: r.confirmed.map((c) => inUnit(c, unit)) };
 }
 
+type RedemptionInUnit = Omit<InUnitWithAnswer<DepositRedemptionRow>, "cash_credits" | "cash_spent"> & CashAnswer<Unitless<ReturnCredit>, Unitless<CashSpent>>;
+
+function redemptionInUnit(r: DepositRedemptionRow, unit: string): RedemptionInUnit {
+  return {
+    ...inUnitWithAnswer(r, unit),
+    cash_credits: r.cash_credits?.map((c) => inUnit(c, unit)) ?? null,
+    cash_spent: r.cash_spent == null ? null : inUnit(r.cash_spent, unit),
+  };
+}
+
 function statusTotals<S extends string>(
   statuses: readonly S[],
   rows: readonly { status: S; amount: number | null }[]
@@ -723,7 +760,7 @@ export function buildDepositsReconciliationPayload(unit: string): DepositReconci
 
 export function depositsReconciliationInUnit(p: DepositReconciliationLedger, unit: string): DepositReconciliationUnitPayload {
   const rows = p.rows.map((r) => inUnit(r, unit));
-  const redemptions = p.redemptions.map((r) => inUnitWithAnswer(r, unit));
+  const redemptions = p.redemptions.map((r) => redemptionInUnit(r, unit));
   const byMonth = new Map<string, DepositReconciliationUnitByMonth>();
   for (const r of rows) {
     const month = monthKeyFromYmd(r.occurred_on) ?? r.occurred_on.slice(0, 7);
@@ -780,6 +817,7 @@ const REDEMPTION_SECTION_ORDER: readonly DepositRedemptionStatus[] = [
   "unlinked_checking_present",
   "unlinked_no_checking_source",
   "resolved_internal_transfer",
+  "taken_in_cash",
   "linked",
 ];
 
@@ -815,7 +853,7 @@ export type DepositReconciliationPagePayload = {
   redemptions: {
     count: number;
     total: number | null;
-    sections: DepositReconciliationSection<DepositRedemptionStatus, InUnitWithAnswer<DepositRedemptionRow>>[];
+    sections: DepositReconciliationSection<DepositRedemptionStatus, RedemptionInUnit>[];
   };
   /** The checking outflows marked as deposits that found no deposit, and how many found theirs. */
   manual_assertions: {

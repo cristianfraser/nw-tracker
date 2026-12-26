@@ -212,6 +212,10 @@ paths:
 - **The answer stays a `funded_deposit` link, never one transfer** (`handReturnLinks.ts`): a transfer has one day and one
   arrival, and a wire may come weeks later or in parts. The link has no `purchase_key`, so a reader keyed by purchase
   must leave it out; both its ends leave the mirror pool and every other search.
+- **A savings withdrawal taken in cash may be linked to a cash deposit of another amount** (`cashWithdrawals.ts`), only
+  when a person opens that choice: no figure ties the two, so it is never offered. The link's `payment_clp` is what they
+  share; the rest of the withdrawal is an expense line of the savings account, and the rest of the deposit is income.
+  Read a linked credit's pesos through `linkedPesosByCredit`, or the shared part counts twice.
 
 ## Historical mirror pairs + movement search
 

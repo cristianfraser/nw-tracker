@@ -450,7 +450,7 @@ export function checkBrokerLines(
               body:
                 `${withdrawals.length} withdrawal${withdrawals.length === 1 ? "" : "s"} (${daySpan(withdrawals)}) ` +
                 `had time to reach the bank: ${withdrawals.length - waiting} with no credit in its documents, ${waiting} whose credit nothing proves. ` +
-                `/flows/deposits/reconciliation lists them. If the money went elsewhere, correct the withdrawal; if a credit is its arrival, say so there, where each withdrawal lists the credits that fit it, or pair the two in /panel/mirror-pairs. One nobody settles ends ${LATE_DOCUMENT_RECENT_DAYS} days after its last cartola would have been late.`,
+                `/flows/deposits/reconciliation lists them. If the money went elsewhere, correct the withdrawal; if a credit is its arrival, say so there, where each withdrawal lists the credits that fit it, or pair the two in /panel/mirror-pairs. A savings withdrawal taken in cash is said there too. One nobody settles ends ${LATE_DOCUMENT_RECENT_DAYS} days after its last cartola would have been late.`,
             },
           ]),
       ...(maybeBack.length === 0
