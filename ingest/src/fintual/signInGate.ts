@@ -54,8 +54,12 @@ const stateSchema = z
     last_failure: z.object({ message: z.string(), failure_class: ingestStepFailureClassSchema.nullable() }).strict().nullable(),
     /** The process signing in now. */
     running_pid: z.number().int().positive().nullable(),
-    /** When it began; a file from before 2026-12-26 has only `last_try_at` for it. */
-    running_since: z.iso.datetime().nullable().default(null),
+    /**
+     * When it began, on file only while it runs, so that code from before 2026-12-26, which refuses a key
+     * it does not know, still reads the file at rest; it also refuses a null `last_try_at`, and then the
+     * file has to be deleted. A running try of that code has only `last_try_at`.
+     */
+    running_since: z.iso.datetime().optional(),
   })
   .strict();
 type State = z.infer<typeof stateSchema>;
@@ -68,6 +72,12 @@ function readState(): State | null {
   const parsed = stateSchema.safeParse(raw);
   if (!parsed.success) throw new Error(`${stateFile()} is not the state of the Fintual sign-in: fix or delete it (${parsed.error.message.slice(0, 200)})`);
   return parsed.data;
+}
+
+/** The state with no sign-in running. */
+function atRest(state: State): State {
+  const { running_since: _began, ...rest } = state;
+  return { ...rest, running_pid: null };
 }
 
 const writeState = (state: State): void => writeFileAtomic(stateFile(), `${JSON.stringify(state, null, 2)}\n`);
@@ -166,7 +176,7 @@ export async function gatedFintualSignIn(
     withFileLockSync(stateFile(), () => {
       const state = readState();
       if (state === null) throw new Error(`${stateFile()} is gone in the middle of a sign-in`);
-      writeState({ ...change(state), running_pid: null, running_since: null });
+      writeState(atRest(change(state)));
     });
   try {
     const result = await signIn();
@@ -176,7 +186,7 @@ export async function gatedFintualSignIn(
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (err instanceof FintualSignInError && err.nothingSent) {
-      withFileLockSync(stateFile(), () => (before === null ? fs.rmSync(stateFile(), { force: true }) : writeState({ ...before, running_pid: null, running_since: null })));
+      withFileLockSync(stateFile(), () => (before === null ? fs.rmSync(stateFile(), { force: true }) : writeState(atRest(before))));
       throw err;
     }
     // First: whatever happens next, a refused password is not sent again.

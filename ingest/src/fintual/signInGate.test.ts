@@ -90,6 +90,8 @@ describe("a Fintual sign-in nobody asked for", () => {
     await signIn(undefined, true);
     clock += 9 * HOUR;
     expect(await signIn()).toEqual({ passwordSent: true });
+    // At rest the file has no key that code from before `running_since` would refuse.
+    expect(readState()).not.toHaveProperty("running_since");
     clock += 11 * HOUR;
     await expect(signIn()).rejects.toMatchObject({ failureClass: { class: "transient", kind: "min_gap" } });
     expect(tries).toBe(2);
@@ -127,7 +129,7 @@ describe("a Fintual sign-in nobody asked for", () => {
     expect(during).toMatchObject({ last_try_at: null, failures: 0, running_pid: process.pid });
     alive = true;
     fs.writeFileSync(stateFile(), JSON.stringify(during));
-    whileWaiting = () => fs.writeFileSync(stateFile(), JSON.stringify({ ...during, signed_in_at: new Date(clock).toISOString(), running_pid: null, running_since: null }));
+    whileWaiting = () => fs.writeFileSync(stateFile(), JSON.stringify({ ...during, signed_in_at: new Date(clock).toISOString(), running_pid: null }));
     expect(await signIn()).toEqual({ passwordSent: false });
     expect(tries).toBe(0);
   });
