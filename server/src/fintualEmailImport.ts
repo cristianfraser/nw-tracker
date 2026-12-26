@@ -53,39 +53,46 @@ import { requireAt } from "./requireAt.js";
 import { recordDepositMailClaim, recordPromotedLine, retiroLineDays, transferDayOfLine } from "./brokerMailTransfers.js";
 import { depositLinesAmbiguousReason, matchDepositCheckingLines, promoteCheckingLineToDeposit, type DepositMailQuery } from "./brokerDepositCheckingLines.js";
 import { syntheticRetiroMovementIdForMessageId } from "./fintualSyntheticRetiros.js";
+import { fundNameIsContradicted, fundNameLookupDue, storedSymbolForFundName } from "./brokerFundNames.js";
 import { brokerSymbolForFundName, NEW_STOCK_BUCKET_SLUG, newStockBucketSlug } from "./brokerInstruments.js";
 
 /** The window `fintualCertImport` uses too, for the same reason (`BROKER_SETTLEMENT_WINDOW_DAYS`). */
 const EMAIL_MATCH_WINDOW_DAYS = BROKER_SETTLEMENT_WINDOW_DAYS;
 
 /**
- * Fund name → ticker, for the buy e-mails.
- *
- * A purchase subject names the fund ("… acciones de State Street SPDR S&P 500 ETF Trust") while
- * a dividend subject names the ticker (the feeder sends the name as `fund_name`). Reinvestments
- * are resolved by pairing with their
- * dividend (below), which needs no table at all; this map covers the names known before
- * Fintual's positions were read. Any other name resolves to the symbol Fintual prints beside it in
- * its positions read (`broker_instruments`, `brokerInstruments.ts`; the read runs before the mail
- * import), else in its catalog (`broker_catalog_assets`, read monthly) when exactly one asset carries
- * it; a name none of them knows is reported rather than guessed: booking shares against the wrong
- * holding is not a recoverable mistake.
+ * The funds whose mails printed more than one name for the same fund. Companies are never listed here:
+ * a company's name is data (`broker_fund_names`).
  */
 const FUND_NAME_TICKERS: [RegExp, string][] = [
   // «State Street SPDR S&P 500 ETF Trust»; its mails up to 2026 leave the manager out.
   [/SPDR S&P 500 ETF Trust/i, "SPY"],
-  [/Linde/i, "LIN"],
-  [/Cameco/i, "CCJ"],
   [/ProShares.*Crude|OILK/i, "OILK"],
   [/Invesco PHLX Semiconductor ETF/i, "SOXQ"],
 ];
 
+/**
+ * The ticker of the name a trade's mail prints: the one on file for it (`brokerFundNames.ts`), a fund
+ * above, else the symbol Fintual itself prints beside that name (its positions read, then its catalog).
+ * Null for a name none of them knows: it is looked up and, unless that is certain, asked.
+ */
 export function tickerFromFundName(fundName: string): string | null {
+  const onFile = storedSymbolForFundName("fintual", fundName);
+  if (onFile != null) return onFile;
   for (const [re, ticker] of FUND_NAME_TICKERS) {
     if (re.test(fundName)) return ticker;
   }
-  // The symbol Fintual itself prints beside that name: its positions read, else its catalog.
   return brokerSymbolForFundName("fintual", fundName);
+}
+
+/** A trade whose company name has no ticker yet: its refusal, for the feeder's lookup and the app's question. */
+function unansweredFundName(event: BrokerNotification, batch: readonly BrokerNotification[]) {
+  const name = event.fund_name;
+  if (name == null) return { requires_manual: `cannot tell which holding "${event.subject}" is: it names no company or fund` };
+  return {
+    code: "fund_name_unanswered" as const,
+    requires_manual: `no ticker is on file for "${name}": it is looked up, and asked under «Needs attention» unless one listing is certain`,
+    unknown_fund: { name, price: event.price ?? null, lookup_due: fundNameLookupDue("fintual", name, batch) },
+  };
 }
 
 /**
@@ -219,13 +226,7 @@ export function planFintualEmailMovement(
         };
       }
       const ticker = event.ticker ?? named ?? paired;
-      if (!ticker) {
-        return {
-          ...base,
-          requires_manual: `cannot tell which holding "${event.subject}" is — neither Fintual's positions read nor its catalog names "${event.fund_name ?? "none stated"}" as one symbol (else add it to FUND_NAME_TICKERS)`,
-          unknown_fund: event.fund_name ? { name: event.fund_name, price: event.price ?? null } : null,
-        };
-      }
+      if (!ticker) return { ...base, ...unansweredFundName(event, batch) };
       const buyBase = { ...base, from_account_id: fintualUsdAccountId(), units_delta: event.units, flow_kind: "stock_buy" };
       const holders = accountsWithEquityTicker(ticker);
       if (holders.length > 1) {
@@ -249,13 +250,7 @@ export function planFintualEmailMovement(
       // «Vendiste US $X dólares de N acciones de <fund>»: the shares leave the holding and the
       // proceeds land in the Fintual dollar wallet (the mirror of the buy).
       const ticker = event.ticker ?? (event.fund_name ? tickerFromFundName(event.fund_name) : null);
-      if (!ticker) {
-        return {
-          ...base,
-          requires_manual: `cannot tell which holding "${event.subject}" sold — neither Fintual's positions read nor its catalog names "${event.fund_name ?? "none stated"}" as one symbol (else add it to FUND_NAME_TICKERS)`,
-          unknown_fund: event.fund_name ? { name: event.fund_name, price: event.price ?? null } : null,
-        };
-      }
+      if (!ticker) return { ...base, ...unansweredFundName(event, batch) };
       const sellBase = { ...base, to_account_id: fintualUsdAccountId(), units_delta: event.units, flow_kind: "stock_sell" };
       const holders = accountsWithEquityTicker(ticker);
       // Shares sold that no account holds: the proceeds are booked, the shares recorded as held before the documents.
@@ -681,11 +676,20 @@ export type FintualEmailBatchPlan = {
   covered: BrokerNotification[];
 };
 
+/** A new trade of a name whose ticker the broker's own reads contradict waits for the person; one on file stays. */
+function holdContradictedNames(planned: readonly FintualPlannedMovement[]): FintualPlannedMovement[] {
+  return planned.map((p) => {
+    const { kind, ticker, fund_name } = p.source;
+    if (!isOpen(p) || (kind !== "buy" && kind !== "sell") || ticker != null || fund_name == null || !fundNameIsContradicted("fintual", fund_name)) return p;
+    return { ...p, code: "fund_name_contradicted" as const, requires_manual: `Fintual prints another ticker for "${fund_name}" than the one on file: answer which it is under «Needs attention»` };
+  });
+}
+
 /** Plans every bookable notification, oldest first so the ledger reads chronologically; the rest are nudges the caller reports. */
 export function planFintualEmailMails(events: readonly BrokerNotification[]): FintualEmailBatchPlan {
   const fintual = events.filter((e) => brokerNotificationIsBookable(e) && !isFintualGoalMail(e));
   const ordered = [...fintual].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
-  const moves = markFintualTradesOnFile(markFintualDuplicates(bookRetiros(planOneRowPerRetiro(ordered))));
+  const moves = holdContradictedNames(markFintualTradesOnFile(markFintualDuplicates(bookRetiros(planOneRowPerRetiro(ordered)))));
   // The deposits come after: a wire checking → goal on file is the arrival's row and its investment's too.
   const goals = planFintualGoalMails(events, stoodFor(moves));
   const planned = refusePartCollisions(joinGoalRowsToTheirBalance(matchFintualDepositLines(markFintualDepositsOnFile([...moves, ...goals.rows])))).sort((a, b) =>

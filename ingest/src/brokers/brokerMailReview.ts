@@ -6,7 +6,7 @@
  * the broker's ONE notice (`ingest-notice:broker-mail-review:<broker>`), with a count and a list,
  * until a run finds none:
  *  - `person`: a mail the server could not book without someone deciding (a `manual` row: an
- *    unknown fund, two checking lines a deposit may be, …), a mail whose template is known and
+ *    company name the app asks the ticker of, two checking lines a deposit may be, …), a mail whose template is known and
  *    whose body states no amount, a retiro request or cancellation that names nothing on file;
  *  - `waiting`: a mail that books on the first import after the installation has what it lacks
  *    (`BROKER_PLAN_WAITING_CODES`: no checking account on file, a position's earlier history);
@@ -42,32 +42,27 @@ const CODE_LABELS: Record<NonNullable<BrokerNotificationPlanRow["code"]>, string
   goal_name_ambiguous: "two goals share the name",
   goal_name_unconfirmed: "the goal's name may be another name of a tracked goal",
   checking_line_ambiguous: "several checking lines may be it",
+  fund_name_unanswered: "no ticker on file for its company name — answer which it is in the app, under «Needs attention»",
+  fund_name_contradicted: "the broker prints another ticker for its company name — answer which it is in the app, under «Needs attention»",
 };
 
-function rowLine(r: BrokerNotificationPlanRow, hint: string | undefined): string {
-  const line = `${r.occurred_on} ${r.kind} ${r.amount} ${r.currency.toUpperCase()}: ${r.code ? `[${r.code}] ` : ""}${r.detail ?? r.state}`;
-  return hint ? `${line} · ${hint}` : line;
+function rowLine(r: BrokerNotificationPlanRow): string {
+  return `${r.occurred_on} ${r.kind} ${r.amount} ${r.currency.toUpperCase()}: ${r.code ? `[${r.code}] ` : ""}${r.detail ?? r.state}`;
 }
 
-/**
- * Sorts an applied send's details. `hints`: for a row of an unknown fund, the ticker the feeder
- * looked up (by the row itself).
- */
-export function reviewBrokerImport(
-  details: BrokerNotificationsApplyDetails,
-  hints: ReadonlyMap<BrokerNotificationPlanRow, string> = new Map()
-): BrokerMailReview {
+/** Sorts an applied send's details. */
+export function reviewBrokerImport(details: BrokerNotificationsApplyDetails): BrokerMailReview {
   const review: BrokerMailReview = { person: [], waiting: [], unrecognised: details.unrecognised_templates ?? [], overdue: [], failures: [] };
   for (const r of details.planned) {
     if (r.state === "conflict") {
-      review.failures.push(rowLine(r, undefined));
+      review.failures.push(rowLine(r));
       continue;
     }
     if (r.state !== "manual") continue;
     const waits = r.code != null && BROKER_PLAN_WAITING_CODES.includes(r.code);
     (waits ? review.waiting : review.person).push({
       label: `${r.kind}: ${r.code ? CODE_LABELS[r.code] : "could not be booked as it stands"}`,
-      line: rowLine(r, hints.get(r)),
+      line: rowLine(r),
     });
   }
   for (const n of details.incomplete) {

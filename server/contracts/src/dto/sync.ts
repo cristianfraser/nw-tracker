@@ -1,4 +1,5 @@
 import type { IngestRunStage } from "../runs.js";
+import type { BrokerFundNameQuestionDto } from "./brokerFundNames.js";
 import type { ConditionFindingDto, ConditionTriageState } from "./conditionFindings.js";
 import type { CONDITION_TRIAGE_OUTCOMES, TriageVerdict } from "../requests/conditionFindings.js";
 
@@ -594,6 +595,8 @@ export interface AppMessageOpenCondition {
   triageable: boolean;
   /** Whether a triage job for this condition waits or runs. */
   triage: ConditionTriageState;
+  /** What the condition asks, when it asks which ticker a broker's company name is (absent otherwise). */
+  fund_name_question?: BrokerFundNameQuestionDto;
 }
 
 /**

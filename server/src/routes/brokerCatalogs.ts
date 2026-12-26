@@ -1,7 +1,10 @@
 import type express from "express";
 import type { CatalogBuyableFilter, CatalogMarketFilter } from "nw-tracker-contracts/dto";
 import { buildBrokerCatalogIssuers } from "../brokerCatalogIssuers.js";
-import { InputError } from "../inputError.js";
+import { brokerFundNameAnswerSchema } from "nw-tracker-contracts/requests/brokerFundNames";
+import { confirmBrokerFundName, listBrokerFundNames } from "../brokerFundNames.js";
+import { InputError, writeHandler } from "../inputError.js";
+import { parseBody } from "./shared.js";
 
 const MARKETS: readonly CatalogMarketFilter[] = ["all", "US", "CL"];
 const BUYABLE: readonly CatalogBuyableFilter[] = ["all", "buyable"];
@@ -20,4 +23,14 @@ export function registerBrokerCatalogRoutes(app: express.Express): void {
     const buyable = pick(req.query.buyable, BUYABLE, "buyable");
     res.json(buildBrokerCatalogIssuers({ market, buyable }));
   });
+  // Which ticker each company name of a broker's mails is, and the person's answer to one (`brokerFundNames.ts`).
+  app.get("/api/broker-fund-names", (_req, res) => {
+    res.json(listBrokerFundNames());
+  });
+  app.put(
+    "/api/broker-fund-names",
+    writeHandler(async (req, res) => {
+      res.json(await confirmBrokerFundName(parseBody(brokerFundNameAnswerSchema, req)));
+    })
+  );
 }

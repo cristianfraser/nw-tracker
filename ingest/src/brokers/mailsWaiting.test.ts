@@ -11,17 +11,18 @@ const row = (over: Partial<BrokerNotificationPlanRow>): BrokerNotificationPlanRo
 afterEach(() => vi.unstubAllEnvs());
 
 describe("broker mails that wait", () => {
-  it("counts an unknown fund and what the installation lacks, never a row only a person settles", () => {
+  it("counts what the installation lacks and a name the person answers in the app, never another row only a person settles", () => {
     expect(
       rowsWaiting([
-        row({ unknown_fund: { name: "VITEST FUND", price: null } }),
+        row({ code: "fund_name_unanswered" }),
+        row({ code: "fund_name_contradicted" }),
         row({ code: "undeclared_account" }),
         row({ code: "position_history_missing" }),
         row({ code: "checking_line_ambiguous" }),
         row({ detail: "names no destination account" }),
         row({ state: "duplicate" }),
       ])
-    ).toBe(3);
+    ).toBe(4);
   });
 
   it("remembers them per broker until an import leaves none", () => {

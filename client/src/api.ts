@@ -14,6 +14,7 @@ import type { SavingsRowsResponse } from "nw-tracker-contracts/dto/savingsRows";
 import type * as MortgageReq from "nw-tracker-contracts/requests/mortgage";
 import type * as SyncReq from "nw-tracker-contracts/requests/sync";
 import type * as ConditionReq from "nw-tracker-contracts/requests/conditionFindings";
+import type { BrokerFundNameAnswerInput } from "nw-tracker-contracts/requests/brokerFundNames";
 import type { OffHoursPricesSetting } from "nw-tracker-contracts/requests/settings";
 import type { DashboardClocksPut } from "nw-tracker-contracts/requests/dashboardClocks";
 import type { ChartReferenceLinesResponse } from "nw-tracker-contracts/dto/referenceLines";
@@ -1118,6 +1119,10 @@ export const api = {
   /** What each broker sells, by issuer country and estate-tax situs (server `brokerCatalogIssuers.ts`). */
   brokerCatalogIssuers: (market: import("./types").CatalogMarketFilter, buyable: import("./types").CatalogBuyableFilter) =>
     j<import("./types").BrokerCatalogIssuersResponse>(`/api/broker-catalogs/issuers?market=${market}&buyable=${buyable}`),
+  /** Which ticker each company name of the brokers' mails is (server `brokerFundNames.ts`), and the person's answer to one. */
+  brokerFundNames: () => j<import("./types").BrokerFundNamesResponse>("/api/broker-fund-names"),
+  answerBrokerFundName: (body: BrokerFundNameAnswerInput) =>
+    j<import("./types").BrokerFundNameDto>("/api/broker-fund-names", { method: "PUT", body: JSON.stringify(body) }),
   usageReport: (days: import("./types").UsageReportWindow) =>
     j<import("./types").UsageReport>(`/api/usage/report?days=${days}`),
   usageEndpointTrend: (

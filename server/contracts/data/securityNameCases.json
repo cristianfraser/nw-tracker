@@ -1,0 +1,19 @@
+{
+  "same": [
+    ["Vitest Harbor, Inc.", "VITEST HARBOR INC"],
+    ["Vitest Harbor Corporation", "Vitest  Harbor Corp."],
+    ["Vitest Harbor & Co., Inc.", "Vitest Harbor"],
+    ["Vitest Hárbor S.A.", "Vitest Harbor SA"],
+    ["Vitest's Harbor plc", "Vitests Harbor"],
+    ["Company", "company"]
+  ],
+  "different": [
+    ["Vitest Harbor", "Vitest Harbor Holdings"],
+    ["Vitest Harbor Inc.", "Vitest Harbour Inc."],
+    ["Vitest Harbor Inc. Class A", "Vitest Harbor Inc. Class B"],
+    ["Vitest Harbor Inc. Class A", "Vitest Harbor Inc."],
+    ["Vitest Co Harbor", "Vitest Harbor"],
+    ["Vitest Harbor ETF", "Vitest Harbor"],
+    ["Company Inc", "Corporation"]
+  ]
+}

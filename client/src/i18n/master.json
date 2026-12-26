@@ -14059,6 +14059,122 @@
       "es": "Mapa de valor. El tamaño es el valor actual y el color el retorno."
     }
   },
+  "fundNames": {
+    "title": {
+      "en": "Company names in the brokers' mails",
+      "es": "Nombres de empresas en los correos de las corredoras"
+    },
+    "intro": {
+      "en": "A trade mail that prints no ticker is booked by the company's name. This is the ticker each name is on file as; open one to confirm or correct it.",
+      "es": "Un correo de compra o venta que no trae el ticker se registra por el nombre de la empresa. Este es el ticker guardado para cada nombre; abre uno para confirmarlo o corregirlo."
+    },
+    "none": {
+      "en": "No name on file.",
+      "es": "No hay nombres guardados."
+    },
+    "originPerson": {
+      "en": "Confirmed by you",
+      "es": "Confirmado por ti"
+    },
+    "originLookup": {
+      "en": "Settled from a public listing",
+      "es": "Resuelto con un listado público"
+    },
+    "evidence": {
+      "en": "Listed as «{{listing}}» on {{exchange}}. The mail of {{day}} states {{price}}, and it traded between {{low}} and {{high}} that day.",
+      "es": "Listado como «{{listing}}» en {{exchange}}. El correo del {{day}} indica {{price}}, y ese día se transó entre {{low}} y {{high}}."
+    },
+    "questionTitle": {
+      "en": "Which ticker is «{{name}}»?",
+      "es": "¿Qué ticker es «{{name}}»?"
+    },
+    "tradesTitle": {
+      "en": "Trades waiting",
+      "es": "Operaciones en espera"
+    },
+    "buy": {
+      "en": "buy",
+      "es": "compra"
+    },
+    "sell": {
+      "en": "sale",
+      "es": "venta"
+    },
+    "atPrice": {
+      "en": "at {{price}}",
+      "es": "a {{price}}"
+    },
+    "moreTrades": {
+      "en": "and {{count}} more",
+      "es": "y {{count}} más"
+    },
+    "found": {
+      "en": "Found: {{symbols}}",
+      "es": "Encontrados: {{symbols}}"
+    },
+    "ticker": {
+      "en": "Ticker",
+      "es": "Ticker"
+    },
+    "confirm": {
+      "en": "Confirm",
+      "es": "Confirmar"
+    },
+    "confirmPending": {
+      "en": "Confirming…",
+      "es": "Confirmando…"
+    },
+    "confirmHint": {
+      "en": "Asked once: the mails that wait are booked on the next import.",
+      "es": "Se pregunta una sola vez: los correos en espera se registran en la próxima importación."
+    },
+    "reason": {
+      "lookup_failed": {
+        "en": "The public lookup failed. The next import tries it again.",
+        "es": "La búsqueda pública falló. La próxima importación la intenta de nuevo."
+      },
+      "no_listing": {
+        "en": "No US listing has exactly that name.",
+        "es": "Ningún instrumento listado en EE. UU. tiene exactamente ese nombre."
+      },
+      "several_listings": {
+        "en": "Several US listings have that name.",
+        "es": "Varios instrumentos listados en EE. UU. tienen ese nombre."
+      },
+      "incomplete_answer": {
+        "en": "The public lookup may have found more listings than it returned.",
+        "es": "La búsqueda pública puede haber encontrado más instrumentos de los que entregó."
+      },
+      "over_the_counter": {
+        "en": "The only listing of that name is quoted over the counter, on no exchange.",
+        "es": "El único instrumento con ese nombre se transa fuera de bolsa (OTC)."
+      },
+      "no_fill_price": {
+        "en": "No mail states a price to compare with the market's.",
+        "es": "Ningún correo indica un precio para comparar con el del mercado."
+      },
+      "no_price_that_day": {
+        "en": "The listing of that name has no price on the day of a trade.",
+        "es": "El instrumento con ese nombre no tiene precio el día de una operación."
+      },
+      "price_out_of_range": {
+        "en": "A mail's price is outside what the listing of that name traded at that day.",
+        "es": "El precio de un correo está fuera del rango en que se transó ese día el instrumento con ese nombre."
+      },
+      "other_currency": {
+        "en": "The listing of that name is quoted in another currency.",
+        "es": "El instrumento con ese nombre se cotiza en otra moneda."
+      },
+      "broker_lists_other": {
+        "en": "The broker itself prints that name beside another ticker.",
+        "es": "La propia corredora muestra ese nombre junto a otro ticker."
+      },
+      "broker_contradicts": {
+        "en": "The broker now prints that name beside another ticker than the one on file. New trades wait until you say which it is.",
+        "es": "La corredora ahora muestra ese nombre junto a un ticker distinto del guardado. Las operaciones nuevas esperan hasta que digas cuál es."
+      }
+    }
+  },
   "catalogs": {
     "intro": {
       "en": "What each broker sells, by where its issuer is incorporated, as the SEC states it. Stock of a US corporation counts toward the US estate tax of a non-resident; a foreign one's does not.",

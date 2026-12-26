@@ -74,6 +74,8 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "fintual-goal-shares:", tier: "rules" },
   { prefix: "fintual-goal-nav:", tier: "rules" },
   { prefix: "fintual-goal-name:", tier: "none", reason: "a name two goals carry, or that may be another name of a tracked one: only the person can say which goal it is, and the message says how" },
+  { prefix: "broker-fund-name:", tier: "none", reason: "a company name no ticker is certain for: only the person can say which it is, and the condition itself takes the answer" },
+  { prefix: "broker-fund-name-contradicted:", tier: "none", reason: "the broker prints a name beside another ticker than the one on file: only the person can say which is right, and the condition itself takes the answer" },
   { prefix: "pension-transfer:", tier: "none", reason: "one side of a change of AFP whose other side is on no certificate: only the person knows which account it was, and the message says how to enter it" },
   { prefix: "pension-pair-contradicted:", tier: "none", reason: "a transfer between two AFP that the person filed something on and newer documents contradict: only the person can say which is right, and the message says how to settle it" },
   { prefix: "retiro-unlisted:", tier: "none", reason: "only the person can see at the bank whether the money came and which credits are it; the message says how" },

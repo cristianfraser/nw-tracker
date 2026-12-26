@@ -417,6 +417,8 @@ export const UNLOGGED_TABLES: readonly string[] = [
   "fintual_named_goals",
   // Which goal a printed name means: it moves no money, and the movements a mail then books are logged.
   "fintual_goal_names",
+  // Which ticker a mail's company name is, and what waits for the answer: the same, and their page is built on each request.
+  "broker_fund_names", "broker_fund_name_questions", "broker_fund_name_trades",
   // What proved a position's earlier shares changes only with its holding row or a movement, both logged.
   "position_opening_evidence",
   // Which card a bank's contract number is of: read only while a card document is imported.

@@ -7,7 +7,8 @@ import type {
 
 import { brokerNotificationIsBookable, isHomeCurrencyWithdrawalRequest, notificationChileYmd, notificationEventYmd, racionalFetchDecision } from "./brokerNotifications.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { applyFintualEmailMovementsWithIds, planFintualEmailMails } from "./fintualEmailImport.js";
+import { applyFundNameLookups, recordFundNameTrade, settleFundNameQuestions } from "./brokerFundNames.js";
+import { applyFintualEmailMovementsWithIds, planFintualEmailMails, tickerFromFundName } from "./fintualEmailImport.js";
 import { judgeOverdueRetiros } from "./fintualSplitRetiros.js";
 import { listOverdueUnconfirmedSyntheticRetiros } from "./fintualSyntheticRetiros.js";
 import { reportUnlistedRetiros } from "./retiroUnlistedCondition.js";
@@ -58,6 +59,8 @@ const NOT_MOVEMENTS = new Set<BrokerNotificationsPayload["notifications"][number
 function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerNotificationsApplyDetails {
   const { broker, notifications } = payload;
   const accountsCreated = ensureBrokerCashAccountsStated(broker, notifications);
+  // Before the plan: a name a lookup settles books in this same send.
+  const fundNamesResolved = applyFundNameLookups(payload, (name) => tickerFromFundName(name) != null);
   // A requested withdrawal is not a movement: a dollar one is kept until the wire's own mail
   // arrives, a peso one is a pending arrival until its paid retiro lands it.
   const { planned, covered } = planFintualEmailMails(notifications.filter((n) => !NOT_MOVEMENTS.has(n.kind)));
@@ -70,6 +73,11 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   }
   const applied = applyFintualEmailMovementsWithIds(planned);
   const written = applied.written;
+  settleFundNameQuestions(broker, planned.flatMap((p) => (p.requires_manual != null && p.unknown_fund ? [p.unknown_fund.name] : [])));
+  for (const [index, movementId] of applied.movement_ids.entries()) {
+    const { kind, ticker, fund_name } = planned[index]!.source;
+    if (movementId != null && (kind === "buy" || kind === "sell") && ticker == null && fund_name != null) recordFundNameTrade(broker, fund_name, movementId);
+  }
   // «Pediste un retiro total» prints no pesos: the paid retiro of that goal says them.
   for (const n of notifications) {
     if (n.kind !== "withdrawal_requested" || n.amount != null || n.goal_name == null) continue;
@@ -130,6 +138,7 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
     })),
     usd_withdrawals: usdWithdrawals,
     ...(accountsCreated.length ? { accounts_created: accountsCreated } : {}),
+    ...(fundNamesResolved.length ? { fund_names_resolved: fundNamesResolved } : {}),
     event_times_stamped: eventTimesStamped,
     pending_arrivals: pendingArrivals,
   };

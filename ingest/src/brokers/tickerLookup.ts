@@ -1,91 +1,124 @@
 /**
- * Which ticker a broker mail's company name is, asked of Yahoo's public symbol search — a HINT for
- * the person who maps the name (`FUND_NAME_TICKERS` on the server), never booked from: the planner
- * refuses an unknown name, and booking shares against the wrong holding is not recoverable.
- *
- * A hint is given only when exactly one US-listed share or fund carries the mail's name (compared
- * without case, punctuation or a trailing «Inc», «Corp», «PBC», …); the mail's fill price is quoted
- * beside it so the person can check the quote. Fintual's dollar account only holds US lines.
+ * What Yahoo's public pages state about the company or fund name of a trade mail that prints no ticker:
+ * the US listings its symbol search finds for the name and, where exactly one prints that same name, the
+ * range that listing traded in on the trades' days. Facts only, sent with the mails
+ * (`fund_name_lookups`): whether they settle the name is the server's to decide (`brokerFundNames.ts`).
  */
+import { FUND_NAME_LISTINGS_MAX, type BrokerFundNameLookup, type BrokerNotificationPlanRow } from "nw-tracker-contracts";
+import { listingsNamed } from "nw-tracker-contracts/formats/securityName";
+import { z } from "zod";
 
-const SEARCH_URL = "https://query2.finance.yahoo.com/v1/finance/search";
-/** Yahoo's exchange codes for the US venues (Nasdaq tiers, NYSE, Arca, American, Cboe). */
-const US_EXCHANGES = new Set(["NMS", "NGM", "NCM", "NYQ", "PCX", "ASE", "BTS"]);
+type Answer = Extract<BrokerFundNameLookup["result"], { status: "answered" }>;
+type Listing = Answer["listings"][number];
+
+/** Yahoo's codes of the US venues: the exchanges (Nasdaq's tiers, NYSE, Arca, American, Cboe), then the over-the-counter tiers. */
+const US_VENUES: Readonly<Record<string, Listing["venue"]>> = {
+  NMS: "us_exchange", NGM: "us_exchange", NCM: "us_exchange", NYQ: "us_exchange", PCX: "us_exchange", ASE: "us_exchange", BTS: "us_exchange",
+  PNK: "us_otc", OQB: "us_otc", OQX: "us_otc", OEM: "us_otc", OID: "us_otc",
+};
 const SECURITY_TYPES = new Set(["EQUITY", "ETF"]);
-const LEGAL_SUFFIXES = /\b(inc|incorporated|corp|corporation|co|company|plc|pbc|ltd|limited|sa|ag|nv|lp|llc|class [a-z]|common stock)\b/g;
+/** Every quote asked for: a search that returns them all may have more. */
+const QUOTES_ASKED = FUND_NAME_LISTINGS_MAX;
 
-export type YahooSearchQuote = {
-  symbol?: string;
-  quoteType?: string;
-  exchange?: string;
-  longname?: string;
-  shortname?: string;
+const searchSchema = z.object({
+  quotes: z.array(
+    z.object({ symbol: z.string().optional(), quoteType: z.string().optional(), exchange: z.string().optional(), longname: z.string().optional(), shortname: z.string().optional() })
+  ),
+});
+
+const pricesSchema = z.array(z.number().nullable());
+const chartSchema = z.object({
+  chart: z.object({
+    result: z
+      .array(
+        z.object({
+          meta: z.object({ currency: z.string().nullish(), exchangeTimezoneName: z.string() }),
+          timestamp: z.array(z.number()).optional(),
+          indicators: z.object({ quote: z.array(z.object({ low: pricesSchema.optional(), high: pricesSchema.optional() })) }),
+          events: z.object({ splits: z.record(z.string(), z.object({ date: z.number(), numerator: z.number().positive(), denominator: z.number().positive() })).optional() }).optional(),
+        })
+      )
+      .min(1),
+  }),
+});
+
+/** The US shares and funds of a search answer, and whether it can have left any out. */
+export function listingsFromSearch(body: unknown): Pick<Answer, "complete" | "listings"> {
+  const { quotes } = searchSchema.parse(body);
+  const listings = quotes.flatMap((q): Listing[] => {
+    const venue = q.exchange == null ? undefined : US_VENUES[q.exchange];
+    if (q.symbol == null || q.exchange == null || venue == null || !SECURITY_TYPES.has(q.quoteType ?? "")) return [];
+    const names = [...new Set([q.longname, q.shortname].flatMap((n) => (n?.trim() ? [n.trim()] : [])))];
+    return [{ symbol: q.symbol.toUpperCase(), names, exchange: q.exchange, venue }];
+  });
+  return { complete: quotes.length < QUOTES_ASKED, listings };
+}
+
+/**
+ * What a listing traded between on each of `days`, from a chart read from the first of them to now. Yahoo
+ * states past prices divided by every split since, so each day's is multiplied back by the later ones:
+ * the mail states the price of the day itself. A day with no bar is left out.
+ */
+export function tradedOnDays(symbol: string, body: unknown, days: readonly string[]): NonNullable<Answer["traded"]> {
+  const [chart] = chartSchema.parse(body).chart.result;
+  if (chart == null) throw new Error(`Yahoo's chart of ${symbol} is empty`);
+  const dayOf = new Intl.DateTimeFormat("en-CA", { timeZone: chart.meta.exchangeTimezoneName, year: "numeric", month: "2-digit", day: "2-digit" });
+  const ymd = (sec: number) => dayOf.format(new Date(sec * 1000));
+  const splits = Object.values(chart.events?.splits ?? {}).map((s) => ({ day: ymd(s.date), ratio: s.numerator / s.denominator }));
+  const quote = chart.indicators.quote[0];
+  const traded = (chart.timestamp ?? []).flatMap((sec, i) => {
+    const day = ymd(sec);
+    const low = quote?.low?.[i];
+    const high = quote?.high?.[i];
+    if (!days.includes(day) || low == null || high == null) return [];
+    const later = splits.filter((s) => s.day > day).reduce((product, s) => product * s.ratio, 1);
+    return [{ day, low: low * later, high: high * later }];
+  });
+  return { symbol, currency: chart.meta.currency?.toLowerCase() ?? null, days: traded };
+}
+
+type ReadJson = (url: string) => Promise<unknown>;
+
+const readYahoo: ReadJson = async (url) => {
+  const res = await fetch(url, {
+    headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw new Error(`Yahoo answered HTTP ${res.status}`);
+  return res.json();
 };
 
-export type TickerHint =
-  | { kind: "match"; symbol: string; name: string; exchange: string }
-  | { kind: "none"; candidates: string[] };
-
-/** The name as a comparison key: lower case, accents and punctuation gone, legal suffixes dropped. */
-export function companyNameKey(name: string): string {
-  return name
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9 ]+/g, " ")
-    .replace(LEGAL_SUFFIXES, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-/** The one US listing whose name is the mail's, from a search answer; else the candidates seen. */
-export function tickerHintFromSearch(fundName: string, quotes: readonly YahooSearchQuote[]): TickerHint {
-  const key = companyNameKey(fundName);
-  const us = quotes.filter(
-    (q) => typeof q.symbol === "string" && SECURITY_TYPES.has(q.quoteType ?? "") && US_EXCHANGES.has(q.exchange ?? "")
-  );
-  const named = us.filter((q) => {
-    const name = q.longname ?? q.shortname;
-    return name != null && companyNameKey(name) === key;
-  });
-  if (named.length === 1) {
-    const q = named[0]!;
-    return { kind: "match", symbol: q.symbol!, name: (q.longname ?? q.shortname)!, exchange: q.exchange! };
-  }
-  return {
-    kind: "none",
-    candidates: us.slice(0, 5).map((q) => `${q.symbol} (${q.longname ?? q.shortname ?? "no name"}, ${q.exchange})`),
-  };
-}
-
-/** Ask Yahoo; a failed lookup is reported as such (it is only a hint). */
-export async function lookUpTickerHint(fundName: string): Promise<TickerHint | { kind: "failed"; error: string }> {
-  const url = `${SEARCH_URL}?q=${encodeURIComponent(fundName)}&quotesCount=10&newsCount=0&listsCount=0`;
+/** Looks one name up. A lookup that fails says so: the server asks the person, and the next import tries again. */
+export async function lookUpFundName(name: string, days: readonly string[], read: ReadJson = readYahoo): Promise<BrokerFundNameLookup> {
+  const looked_up_at = new Date().toISOString();
   try {
-    const res = await fetch(url, {
-      headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" },
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!res.ok) return { kind: "failed", error: `Yahoo search HTTP ${res.status}` };
-    const body = (await res.json()) as { quotes?: YahooSearchQuote[] };
-    return tickerHintFromSearch(fundName, body.quotes ?? []);
+    const found = listingsFromSearch(
+      await read(`https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(name)}&quotesCount=${QUOTES_ASKED}&newsCount=0&listsCount=0`)
+    );
+    const [only, ...others] = listingsNamed(name, found.listings);
+    const first = [...days].sort()[0];
+    let traded: Answer["traded"] = null;
+    if (only != null && others.length === 0 && first != null) {
+      const from = Date.parse(`${first}T00:00:00Z`) / 1000;
+      const to = Math.ceil(Date.now() / 1000);
+      traded = tradedOnDays(
+        only.symbol,
+        await read(`https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(only.symbol)}?period1=${from}&period2=${to}&interval=1d&events=split`),
+        days
+      );
+    }
+    return { name, looked_up_at, result: { status: "answered", ...found, traded } };
   } catch (err) {
-    return { kind: "failed", error: err instanceof Error ? err.message : String(err) };
+    return { name, looked_up_at, result: { status: "failed", error: (err instanceof Error ? err.message : String(err)).slice(0, 500) || "unknown error" } };
   }
 }
 
-/** One line for the log and the run message. */
-export function describeTickerHint(
-  fundName: string,
-  fillPrice: number | null,
-  hint: TickerHint | { kind: "failed"; error: string }
-): string {
-  if (hint.kind === "failed") return `Yahoo lookup of "${fundName}" failed: ${hint.error}`;
-  if (hint.kind === "none") {
-    return hint.candidates.length > 0
-      ? `Yahoo lists no US line named "${fundName}"; it found ${hint.candidates.join(", ")}`
-      : `Yahoo lists no US line named "${fundName}"`;
+/** The names a plan asks to have looked up, each with the days of its trades. */
+export function fundNamesToLookUp(planned: readonly BrokerNotificationPlanRow[]): Map<string, string[]> {
+  const days = new Map<string, string[]>();
+  for (const r of planned) {
+    if (!r.unknown_fund?.lookup_due) continue;
+    days.set(r.unknown_fund.name, [...new Set([...(days.get(r.unknown_fund.name) ?? []), r.occurred_on])]);
   }
-  const fill = fillPrice != null ? ` (the mail's price US$${fillPrice})` : "";
-  return `Yahoo lists "${hint.name}" as ${hint.symbol} on ${hint.exchange}${fill} — if that is it, map /${fundName}/ → ${hint.symbol} in FUND_NAME_TICKERS`;
+  return days;
 }

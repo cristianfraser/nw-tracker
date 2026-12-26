@@ -314,7 +314,7 @@ export type BrokerPlannedMovementView = {
   promote_movement_id?: number;
   promote_goal_row?: boolean;
   promote_split?: { id: number }[];
-  unknown_fund?: { name: string; price: number | null } | null;
+  unknown_fund?: BrokerNotificationPlanRow["unknown_fund"];
 };
 
 function legs(from: number | null, to: number | null): string | null {

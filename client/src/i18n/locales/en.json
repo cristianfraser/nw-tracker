@@ -4737,6 +4737,38 @@
     "linkedCards": "Credit cards",
     "ariaLabel": "Value map. Size is current value, colour is return."
   },
+  "fundNames": {
+    "title": "Company names in the brokers' mails",
+    "intro": "A trade mail that prints no ticker is booked by the company's name. This is the ticker each name is on file as; open one to confirm or correct it.",
+    "none": "No name on file.",
+    "originPerson": "Confirmed by you",
+    "originLookup": "Settled from a public listing",
+    "evidence": "Listed as «{{listing}}» on {{exchange}}. The mail of {{day}} states {{price}}, and it traded between {{low}} and {{high}} that day.",
+    "questionTitle": "Which ticker is «{{name}}»?",
+    "tradesTitle": "Trades waiting",
+    "buy": "buy",
+    "sell": "sale",
+    "atPrice": "at {{price}}",
+    "moreTrades": "and {{count}} more",
+    "found": "Found: {{symbols}}",
+    "ticker": "Ticker",
+    "confirm": "Confirm",
+    "confirmPending": "Confirming…",
+    "confirmHint": "Asked once: the mails that wait are booked on the next import.",
+    "reason": {
+      "lookup_failed": "The public lookup failed. The next import tries it again.",
+      "no_listing": "No US listing has exactly that name.",
+      "several_listings": "Several US listings have that name.",
+      "incomplete_answer": "The public lookup may have found more listings than it returned.",
+      "over_the_counter": "The only listing of that name is quoted over the counter, on no exchange.",
+      "no_fill_price": "No mail states a price to compare with the market's.",
+      "no_price_that_day": "The listing of that name has no price on the day of a trade.",
+      "price_out_of_range": "A mail's price is outside what the listing of that name traded at that day.",
+      "other_currency": "The listing of that name is quoted in another currency.",
+      "broker_lists_other": "The broker itself prints that name beside another ticker.",
+      "broker_contradicts": "The broker now prints that name beside another ticker than the one on file. New trades wait until you say which it is."
+    }
+  },
   "catalogs": {
     "intro": "What each broker sells, by where its issuer is incorporated, as the SEC states it. Stock of a US corporation counts toward the US estate tax of a non-resident; a foreign one's does not.",
     "reads": "Catalogs read: {{reads}}. SEC facts read {{sec}}.",
