@@ -48,12 +48,7 @@ void Promise.all([
       <AppErrorBoundary>
         <ThemeProvider theme={nwTrackerTheme} skipBodyFontFamily skipBodyColors>
           <QueryClientProvider client={queryClient}>
-            <BrowserRouter
-              future={{
-                v7_startTransition: true,
-                v7_relativeSplatPath: true,
-              }}
-            >
+            <BrowserRouter>
               <App />
             </BrowserRouter>
           </QueryClientProvider>

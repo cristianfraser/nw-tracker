@@ -209,7 +209,7 @@ function PageRoutes() {
   return (
     <RouteErrorBoundary>
     {/* Blank, and reached only by a direct load of a lazy page's URL before its chunk arrives:
-        an in-app navigation is a transition (v7_startTransition) that keeps the previous
+        an in-app navigation is a transition (React Router's) that keeps the previous
         page meanwhile, and once the idle prefetch has run nothing suspends at all. */}
     <Suspense fallback={null}>
     <Routes>

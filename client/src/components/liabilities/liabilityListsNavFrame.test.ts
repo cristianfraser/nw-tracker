@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { StaticRouter } from "react-router-dom/server";
+import { StaticRouter } from "react-router-dom";
 import type { CcGroupLaneCardDto, CcGroupLanesResponse, MortgageGroupGlanceDto, MortgageGroupLoanDto, NavTreeNodeDto } from "../../types";
 import { emptyCcGroupLanes } from "../../placeholders/ccGroupLanesPlaceholder";
 import { mortgageLoansFromNav } from "../../placeholders/mortgageLoansPlaceholder";
