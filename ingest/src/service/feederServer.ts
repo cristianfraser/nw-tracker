@@ -51,7 +51,7 @@ export type FeederDeps = {
   /** The bank facts every report carries, also when the run could not start. */
   santanderState: () => SantanderState;
   /** The Lider BCI facts for a report written here (a run that could not start). */
-  liderState: () => LiderState;
+  liderState: () => LiderState | null;
   /** The installation's source switches, for the same report: left out of it, every source would read as on. */
   sourceSwitches: () => SourceSwitchesReport;
   log: (message: string) => void;

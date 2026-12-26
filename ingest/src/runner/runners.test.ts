@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { IngestRunUnit } from "nw-tracker-contracts";
+import { readCaseFile, type IngestRunUnit } from "nw-tracker-contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runSourcesPoll, type SourcesPollOptions } from "./sourcesPoll.js";
-import { liderSignInNeeded, liderVeto, readLiderState, recordLiderFetch } from "./liderState.js";
+import { liderSignInNeeded, liderVeto, programPassesCheck, readLiderState, recordLiderFetch, reportedLiderState } from "./liderState.js";
 import { INGEST_JOB_ENV, stepJobId } from "../serverApi.js";
 import { runStepEnv, santanderVeto } from "./runRequest.js";
 import { runStepRecord } from "./steps.js";
@@ -506,13 +506,36 @@ describe("Lider state", () => {
     config('{"solve_bot_check":false}');
     expect(readLiderState(dir, now).latched).toBe("hand_check");
     expect(liderSignInNeeded(dir)).toBe(true);
-    // On unless the file says `false`; the fetcher refuses another value, so it decides nothing here.
-    for (const text of ['{"rut":"11111111-1"}', '{"solve_bot_check":true}', '{"solve_bot_check":"yes"}', "{"]) {
+    for (const text of ['{"rut":"11111111-1"}', '{"solve_bot_check":true}']) {
       config(text);
       expect(readLiderState(dir, now).latched).toBe("turnstile");
       expect(liderSignInNeeded(dir)).toBe(false);
     }
     expect(readLiderState(dir, new Date("2026-09-30T22:01:00Z")).latched).toBeNull();
+  });
+
+  it("reads the switch as the fetcher does: on when absent, and anything but a boolean throws naming the file", () => {
+    const file = path.join(dir, "lider-fetch.json");
+    for (const c of readCaseFile<{ file: string | null; expect: boolean | "throws" }[]>("liderBotCheckSwitchCases.json")) {
+      if (c.file === null) fs.rmSync(file, { force: true });
+      else fs.writeFileSync(file, c.file);
+      if (c.expect === "throws") {
+        expect(() => programPassesCheck(dir), c.file ?? "").toThrow(/lider-fetch\.json/);
+        expect(() => readLiderState(dir, now)).toThrow(/lider-fetch\.json/);
+      } else expect(programPassesCheck(dir), c.file ?? "no file").toBe(c.expect);
+    }
+  });
+
+  it("a broken file leaves Lider out of the report, said in the log, and vetoes nothing: the fetcher refuses it", () => {
+    fs.writeFileSync(path.join(dir, "lider-fetch.json"), "{");
+    const lines: string[] = [];
+    const state = reportedLiderState((line) => lines.push(line), dir);
+    expect(state).toBeNull();
+    expect(lines).toEqual([expect.stringContaining("lider-fetch.json")]);
+    expect(liderVeto(state, now)).toBeNull();
+    // A rejected clave still stops the read, whatever the file holds.
+    latch(".lider-login-rejected.json", now);
+    expect(liderVeto(reportedLiderState(() => {}, dir), now)).toContain("rejected");
   });
 
   it("needs a sign-in by hand before the first one, and whenever the fetcher asked for one", () => {

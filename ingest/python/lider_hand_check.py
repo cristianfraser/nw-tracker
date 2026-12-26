@@ -40,8 +40,21 @@ REASON_TEXT = {
 }
 
 
+def fetch_config(text: str) -> dict[str, Any]:
+    """`cfraser/lider-fetch.json`'s keys; a file that is no JSON object refuses to run, naming it."""
+    try:
+        config = json.loads(text)
+    except ValueError as e:
+        raise SystemExit(f"cfraser/lider-fetch.json: not valid JSON ({e})") from e
+    if not isinstance(config, dict):
+        raise SystemExit("cfraser/lider-fetch.json: not a JSON object")
+    return config
+
+
 def solves_bot_check(config: dict[str, Any]) -> bool:
-    """The installation's switch. Anything but true or false refuses to run."""
+    """The installation's switch: on when absent; anything but true or false refuses to run. The runner reads
+    it the same way (`programPassesCheck`, ingest/src/runner/liderState.ts):
+    `server/contracts/data/liderBotCheckSwitchCases.json` is asserted by both."""
     value = config.get("solve_bot_check", True)
     if not isinstance(value, bool):
         raise SystemExit(f'cfraser/lider-fetch.json: "solve_bot_check" is {value!r}; it takes true or false')

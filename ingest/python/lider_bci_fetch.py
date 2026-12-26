@@ -61,7 +61,7 @@ from typing import Any
 from keychain_secret import keychain_password
 from lider_browser_cache import clear_http_cache
 from lider_hand_check import (
-    NEVER_SIGNED_IN, HandCheckNeeded, clear_latch, on_login, person_needed, prove_saved_session, solves_bot_check,
+    NEVER_SIGNED_IN, HandCheckNeeded, clear_latch, fetch_config, on_login, person_needed, prove_saved_session, solves_bot_check,
     wait_for_person, watch_session, write_latch,
 )
 from lider_login_failure import classify_login_failure, login_answer_verdict
@@ -244,7 +244,7 @@ def main() -> None:
     feed = not args.capture and not args.form_only
     submit = not args.form_only
 
-    cfg = json.loads(CONFIG_PATH.read_text())
+    cfg = fetch_config(CONFIG_PATH.read_text())
     rut, service = cfg["rut"], cfg["keychain_service"]
     # A run by hand leaves the check to the person at the screen, whatever the switch says.
     solve = solves_bot_check(cfg) and not hand_check
