@@ -166,10 +166,13 @@ async function launch(): Promise<number> {
 
 // -- Inside the wall ------------------------------------------------------------------------------
 
-/** Both walls refuse a public address before any document is read; the attempt stays out of the run's log. */
+/**
+ * Both walls refuse an address outside before any document is read; the attempt stays out of the run's
+ * log. 192.0.2.1 is reserved for documentation: with no wall the attempt ends in no answer, at nobody's site.
+ */
 function assertWallsHold(work: string): void {
   const probe = (env: NodeJS.ProcessEnv) =>
-    spawnSync(process.execPath, ["-e", 'require("node:net").connect(443, "1.1.1.1").once("connect", () => process.exit(0)).once("error", (e) => { console.log(e.code); process.exit(3); })'], { env, encoding: "utf8", timeout: 10_000 });
+    spawnSync(process.execPath, ["-e", 'require("node:net").connect(443, "192.0.2.1").once("connect", () => process.exit(0)).once("error", (e) => { console.log(e.code); process.exit(3); })'], { env, encoding: "utf8", timeout: 10_000 });
   const { NODE_OPTIONS: _guard, ...bare } = process.env;
   const kernel = probe(bare);
   if (kernel.status !== 3 || kernel.stdout.trim() !== "EPERM") throw new Error(`the kernel's wall does not hold: a connection to a public address ended with ${kernel.status} ${kernel.stdout.trim()}`);
