@@ -91,8 +91,8 @@ export type SantanderFetchMode = (typeof SANTANDER_FETCH_MODES)[number];
  * opens no sooner than this after the last attempt, and never while a latch stands: a rejected
  * clave (the bank blocks it after three failures) until the clave is replaced; `hand_check` (the
  * saved session ended, or the site shows its bot check, which only a person answers) until someone
- * signs in with {@link LIDER_HAND_CHECK_COMMAND}. An installation that lets the program pass the check
- * (`solve_bot_check`) has `turnstile` instead: a check it failed, for `LIDER_TURNSTILE_LATCH_HOURS`
+ * signs in with {@link LIDER_HAND_CHECK_COMMAND}. That is only an installation that switched
+ * `solve_bot_check` off; where the program passes the check (the default) there is `turnstile` instead: a check it failed, for `LIDER_TURNSTILE_LATCH_HOURS`
  * (the nightly retries past that one).
  */
 export const LIDER_MIN_GAP_AFTER_ATTEMPT_MINUTES = 35;

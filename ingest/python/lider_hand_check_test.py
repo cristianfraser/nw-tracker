@@ -174,7 +174,7 @@ class FetchTest(unittest.TestCase):
         self.latch = self.cfraser / "hand-check.json"
         self.feed = self.cfraser / "feed"
         self.profile.mkdir(parents=True)
-        (self.cfraser / "config.json").write_text(json.dumps({"rut": RUT, "keychain_service": "synthetic"}))
+        self.set_switch(False)
         self.keychain = mock.Mock(return_value=CLAVE)
         self.sessions: list[dict[str, Any]] = []
         self.fetches: list[dict[str, Any]] = []
@@ -392,6 +392,12 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(code, lf.EXIT_HAND_CHECK)
         self.assert_form_untouched(site)
         self.assert_never_solves()
+
+    def test_the_switch_is_on_when_the_file_does_not_name_it(self) -> None:
+        (self.cfraser / "config.json").write_text(json.dumps({"rut": RUT, "keychain_service": "synthetic"}))
+        code, out = self.run_main(FakeSite(), tty=False)
+        self.assertEqual(code, 0, out)
+        self.assertIs(self.sessions[0]["solve_cloudflare"], True)
 
     def test_any_other_value_of_the_switch_refuses_to_run(self) -> None:
         for value in ("true", 1, None):

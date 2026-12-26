@@ -1,8 +1,8 @@
-"""Who answers the Lider BCI site's bot check: a person, unless this installation opted out.
+"""Who answers the Lider BCI site's bot check: the program, unless this installation says otherwise.
 
-`"solve_bot_check": true` in `cfraser/lider-fetch.json` lets the program pass the check by itself: a
-scheduled run then signs in whenever the session has ended (lider_bci_fetch.py). Off when absent, and
-what follows is that case.
+By default the program passes the check by itself: a scheduled run then signs in whenever the session
+has ended (lider_bci_fetch.py). `"solve_bot_check": false` in `cfraser/lider-fetch.json` leaves the
+check to a person, and what follows is that case.
 
 The sign-in page carries Cloudflare's «verify you are human» check. Only a run by hand
 (`--hand-check`) signs in: a person passes the check in the visible window, and the browser profile
@@ -42,7 +42,7 @@ REASON_TEXT = {
 
 def solves_bot_check(config: dict[str, Any]) -> bool:
     """The installation's switch. Anything but true or false refuses to run."""
-    value = config.get("solve_bot_check", False)
+    value = config.get("solve_bot_check", True)
     if not isinstance(value, bool):
         raise SystemExit(f'cfraser/lider-fetch.json: "solve_bot_check" is {value!r}; it takes true or false')
     return value

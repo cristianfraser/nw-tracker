@@ -23,9 +23,9 @@ import type { StepRunner } from "./steps.js";
  * bank blocks it after three failures, so it stands until the clave is replaced — only the
  * fetcher clears it; one older than the last successful fetch no longer stands) and
  * `.lider-hand-check-needed.json` (the saved session ended or the site shows its bot check: a person
- * signs in with `--hand-check`, which removes it). Where the installation lets the program pass the check
- * ("solve_bot_check": true in `lider-fetch.json`), no run waits for a person and the second one is
- * `.lider-turnstile-failed.json` instead: a failed check, for 20 h unless `--retry-turnstile`. The runner
+ * signs in with `--hand-check`, which removes it). That second latch is only an installation's that says
+ * "solve_bot_check": false in `lider-fetch.json`. Every other one lets the program pass the check: no run
+ * waits for a person, and a failed check is `.lider-turnstile-failed.json` instead, for 20 h unless `--retry-turnstile`. The runner
  * keeps when it last tried and last succeeded in `.lider-runner-state.json`.
  */
 
@@ -57,16 +57,16 @@ function latchWrittenAt(cfraserDir: string, name: string): Date | null {
 }
 
 /**
- * Whether this installation lets the program pass the site's bot check. Only `true` is on: the fetcher
- * refuses any other value, and a file that does not read, naming it, and a run's report must not fail here.
+ * Whether the program passes the site's bot check: on unless the file says `false`. The fetcher refuses any
+ * other value than a boolean, and a file that does not read, naming it, and a run's report must not fail here.
  */
 function programPassesCheck(cfraserDir: string): boolean {
   const file = path.join(cfraserDir, FETCH_FILE);
-  if (!fs.existsSync(file)) return false;
+  if (!fs.existsSync(file)) return true;
   try {
-    return parseJsonWith(z.object({ solve_bot_check: z.unknown() }), fs.readFileSync(file, "utf8"), file).solve_bot_check === true;
+    return parseJsonWith(z.object({ solve_bot_check: z.unknown() }), fs.readFileSync(file, "utf8"), file).solve_bot_check !== false;
   } catch {
-    return false;
+    return true;
   }
 }
 

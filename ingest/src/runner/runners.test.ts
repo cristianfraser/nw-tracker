@@ -470,6 +470,8 @@ describe("Lider state", () => {
     fs.utimesSync(file, at, at);
   };
 
+  const handCheckOnly = () => fs.writeFileSync(path.join(dir, "lider-fetch.json"), '{"solve_bot_check":false}');
+
   it("records attempts and successes, never a vetoed read", () => {
     expect(readLiderState(dir)).toEqual({ last_attempt_at: null, last_success_at: null, latched: null });
     recordLiderFetch({ mode: "poll", outcome: "vetoed", note: "x" }, now, dir);
@@ -485,6 +487,7 @@ describe("Lider state", () => {
   });
 
   it("reads the fetcher's latches: a rejected clave until a later success, a wait for a person until the fetcher ends it", () => {
+    handCheckOnly();
     latch(".lider-hand-check-needed.json", new Date("2026-08-30T02:00:00Z"));
     expect(readLiderState(dir).latched).toBe("hand_check");
     expect(liderVeto(readLiderState(dir), now)).toContain("--hand-check");
@@ -495,25 +498,25 @@ describe("Lider state", () => {
     expect(readLiderState(dir).latched).toBeNull();
   });
 
-  it("solve_bot_check decides which latch counts: the failed check for 20 h when on, the wait for a person otherwise", () => {
+  it("solve_bot_check decides which latch counts: the failed check for 20 h when on, the wait for a person when off", () => {
     const failedAt = new Date("2026-09-30T02:00:00Z");
     latch(".lider-turnstile-failed.json", failedAt);
-    const config = (text: string) => fs.writeFileSync(path.join(dir, "lider-fetch.json"), text);
-    // A failed check from before the switch went off is nobody's; so is any value the fetcher refuses.
-    for (const text of ['{"rut":"11111111-1"}', '{"solve_bot_check":false}', '{"solve_bot_check":"yes"}', "{"]) {
-      config(text);
-      expect(readLiderState(dir, now).latched).toBeNull();
-      expect(liderSignInNeeded(dir)).toBe(true);
-    }
     latch(".lider-hand-check-needed.json", failedAt);
+    const config = (text: string) => fs.writeFileSync(path.join(dir, "lider-fetch.json"), text);
+    config('{"solve_bot_check":false}');
     expect(readLiderState(dir, now).latched).toBe("hand_check");
-    config('{"solve_bot_check":true}');
-    expect(readLiderState(dir, now).latched).toBe("turnstile");
+    expect(liderSignInNeeded(dir)).toBe(true);
+    // On unless the file says `false`; the fetcher refuses another value, so it decides nothing here.
+    for (const text of ['{"rut":"11111111-1"}', '{"solve_bot_check":true}', '{"solve_bot_check":"yes"}', "{"]) {
+      config(text);
+      expect(readLiderState(dir, now).latched).toBe("turnstile");
+      expect(liderSignInNeeded(dir)).toBe(false);
+    }
     expect(readLiderState(dir, new Date("2026-09-30T22:01:00Z")).latched).toBeNull();
-    expect(liderSignInNeeded(dir)).toBe(false);
   });
 
   it("needs a sign-in by hand before the first one, and whenever the fetcher asked for one", () => {
+    handCheckOnly();
     expect(liderSignInNeeded(dir)).toBe(true);
     fs.mkdirSync(path.join(dir, ".lider-browser-profile"));
     expect(liderSignInNeeded(dir)).toBe(false);
