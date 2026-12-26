@@ -5,6 +5,7 @@ import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
 import { openAppMessageKeys } from "./appMessages.js";
 import { chileCalendarAddDays } from "./chileDate.js";
+import { createPanelAccount } from "./createPanelAccount.js";
 import { db } from "./db.js";
 import { IngestRefusal, rolledBack } from "./ingestReceiver.js";
 import { minorAmountSql } from "./moneySql.js";
@@ -432,6 +433,18 @@ describe("a change of manager", () => {
       });
     });
 
+    it("says a transfer a person filed and then changed no longer joins two sides that fit", () => {
+      fresh(() => {
+        zetaHeld();
+        send(zetaLast());
+        kappaSamePesos();
+        const made = noteTransferInto(account("kappa", "A"));
+        db.prepare(`UPDATE movements SET amount_minor = amount_minor + 1000 WHERE id = ?`).run(made.id);
+        reportOpenPensionTransfers();
+        expect(contradictions()).toEqual([{ key: `pension-pair-contradicted:${made.id}`, body: expect.stringMatching(/their pesos or days no longer fit each other/) as unknown }]);
+      });
+    });
+
     it("says a certificate states another departure than the one of a transfer a person filed, until they enter it themselves", () => {
       const units = Math.round((left.pesos / priceOn("kappa|A", DAY)) * 100) / 100;
       const stated = row("omega|A", "120700", "2022-05-10", -Math.round((left.pesos / priceOn("omega|A", "2022-05-10")) * 100) / 100, left.pesos);
@@ -570,20 +583,84 @@ describe("a change of manager", () => {
       for (const end of both) expect(end).toEqual(both[0]);
     });
 
-    it("waits when the price its certificate states was two managers' on those days, or the source has an account of another fund", () => {
+    it("waits while the price its certificate states may be more than one manager's, or the source has an account of another fund", () => {
       const units = Math.round((left.pesos / priceOn("kappa|A", DAY)) * 100) / 100;
       const stated = row("omega|A", "120700", "2022-05-10", -Math.round((left.pesos / priceOn("omega|A", "2022-05-10")) * 100) / 100, left.pesos);
       const kappaSaysOmega = () => send(read("kappa", { A: units }, { A: [row("kappa|A", "110710", DAY, units, left.pesos), stated] }));
-      const nobody = { afp: "sigma", fund: "A", day: "2022-05-10", unit_value: priceOn("omega|A", "2022-05-10"), provisional: false };
-      const omegaOther = [row("omega|G1", "110101", "2022-04-11", 1)];
-      for (const also of [() => upsertSpAfpFundUnits([nobody], { dryRun: false }), () => send(read("omega", { G1: 1 }, { G1: omegaOther }, "2022-04-22"))]) {
-        fresh(() => {
-          zetaSays();
-          also();
-          kappaSaysOmega();
-          expect(state()).toMatchObject({ transfers: [], openings: [], open: [{ direction: "in" }, { direction: "out" }], waiting: 2 });
-        });
-      }
+      const put = (rows: SpAfpFundUnitRow[]) => upsertSpAfpFundUnits(rows, { dryRun: false });
+      // A third manager of the fund, with prices of its own on every day but the ones given.
+      const sigma = (without: string[]) => put(pricesOf("omega|A").filter((r) => !without.includes(r.day)).map((r) => ({ ...r, afp: "sigma", unit_value: r.unit_value + 200_000 })));
+      const sigmaThatDay = (unit_value: number) => put([{ afp: "sigma", fund: "A", day: "2022-05-10", unit_value, provisional: false }]);
+      const opens = () => expect(state()).toMatchObject({ transfers: [], openings: [{ cuotas: units }], open: [{ direction: "out" }], waiting: 1 });
+      const waits = () => expect(state()).toMatchObject({ transfers: [], openings: [], open: [{ direction: "in" }, { direction: "out" }], waiting: 2 });
+      fresh(() => {
+        zetaSays();
+        sigma(["2022-05-10"]);
+        kappaSaysOmega();
+        // What is not on file could be the same price: no proof until it is.
+        waits();
+        sigmaThatDay(1);
+        reportOpenPensionTransfers();
+        opens();
+        sigmaThatDay(stated.valor_cuota);
+        reportOpenPensionTransfers();
+        waits();
+      });
+      // Kappa itself had that price: the departure may be from an earlier stay there.
+      fresh(() => {
+        zetaSays();
+        kappaSaysOmega();
+        opens();
+        put([{ afp: "kappa", fund: "A", day: "2022-05-10", unit_value: stated.valor_cuota, provisional: false }]);
+        reportOpenPensionTransfers();
+        waits();
+      });
+      fresh(() => {
+        zetaSays();
+        send(read("omega", { G1: 1 }, { G1: [row("omega|G1", "110101", "2022-04-11", 1)] }, "2022-04-22"));
+        kappaSaysOmega();
+        waits();
+      });
+    });
+
+    it("from a manager with no account here, is counted once after the two transfers its message asks for, however long the money was there", () => {
+      const pesos = 400_000;
+      const units = Math.round((pesos / priceOn("kappa|A", "2022-09-14")) * 100) / 100;
+      const stated = row("omega|A", "120700", "2022-09-07", -Math.round((pesos / priceOn("omega|A", "2022-09-07")) * 100) / 100, pesos);
+      const cameBack = row("kappa|A", "110710", "2022-09-14", units, pesos);
+      const said = (id: number) => db.prepare(`SELECT body FROM app_messages WHERE condition_key = ? AND resolved_at IS NULL`).pluck().get(`pension-transfer:${id}`);
+      const inPesos = () => createPanelAccount({ account: { account_type: "clp_cash", name: "vitest AFP omega", bucket_slug: "cash_savings", exclude_from_group_totals: false } }).account_id;
+      const through = (from: number, sold: number, soldFor: number, to: number) => {
+        const omega = inPesos();
+        const enter = (id: number, day: string, amount: number, n: number, role: "from" | "to") =>
+          expect(createMovementForAccount(id, { occurred_on: day, amount, currency: "clp", units_delta: n, counterpart_account_id: omega, counterpart_role: role })).toMatchObject({ ok: true });
+        enter(from, soldShows, soldFor, sold, "to");
+        enter(to, "2022-09-15", pesos, units, "from");
+        reportOpenPensionTransfers();
+      };
+      fresh(() => {
+        zetaSays();
+        const kappaSays = () => send(read("kappa", { A: units }, { A: [cameBack, stated] }));
+        kappaSays();
+        const [zeta, kappa] = [account("zeta", "A"), account("kappa", "A")];
+        expect(said(zeta)).toMatch(/still counts 30 cuotas .* from AFP OMEGA, which has no account here.*counted twice/);
+        through(zeta, 30, left.pesos, kappa);
+        for (const again of [zetaSays, kappaSays]) expect(again()).toMatchObject({ applied: true, inserted: 0, problems: [] });
+        expect([conditions(), cuotas(zeta), cuotas(kappa), state().openings]).toEqual([[], 0, units, []]);
+      });
+      // Kappa's own first stay, on file before: the account counts both until then.
+      fresh(() => {
+        const [held, gone] = [row("kappa|A", "110101", "2022-02-11", 5), row("kappa|A", "120700", "2022-05-11", -5)];
+        send(read("kappa", { A: 5 }, { A: [held] }, "2022-03-22"));
+        const kappaSays = () => send(read("kappa", { A: units }, { A: [held, gone, cameBack, stated] }));
+        kappaSays();
+        const kappa = account("kappa", "A");
+        expect(cuotas(kappa)).toBe(5 + units);
+        expect(said(kappa)).toMatch(/still counts 5 cuotas .*counted twice/);
+        through(kappa, 5, gone.pesos, kappa);
+        expect(kappaSays()).toMatchObject({ applied: true, inserted: 0, problems: [] });
+        expect([conditions(), cuotas(kappa)]).toEqual([[], units]);
+      });
     });
 
     it("does not pair by equal pesos when its certificate states two arrivals and what left other funds", () => {

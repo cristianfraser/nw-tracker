@@ -222,21 +222,49 @@ export function planPensionMoves(
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
+/** The business days whose official value shows on a day an arrival's money can have left on. */
+function departureDays(arrival: OpenRow): string[] {
+  const days: string[] = [];
+  // The value of a day shows days after it, further back over a run of holidays.
+  for (let day = chileCalendarAddDays(arrival.occurred_on, -MAX_TRANSIT_DAYS - 15); day <= arrival.occurred_on; day = chileCalendarAddDays(day, 1)) {
+    if (isChileBusinessDay(day) && inTransit(afpDisplayDayForOfficialDay(day, AFP_UNO_DISPLAY_LAG_BUSINESS_DAYS), arrival.occurred_on)) days.push(day);
+  }
+  return days;
+}
+
+/** Whether every manager of a fund has its official value of each of those days on file, from its first one on. */
+function everyPriceOnFile(fund: string, days: readonly string[]): boolean {
+  const [from, to] = [days[0]!, days.at(-1)!];
+  const managers = db
+    .prepare(`SELECT afp, MIN(day) AS first FROM pension_fund_unit_official WHERE fund = ? GROUP BY afp HAVING MAX(day) >= ? AND MIN(day) <= ?`)
+    .all(fund, from, to) as { afp: string; first: string }[];
+  const daysOf = db.prepare(`SELECT day FROM pension_fund_unit_official WHERE afp = ? AND fund = ? AND day BETWEEN ? AND ?`).pluck();
+  return (
+    managers.some((m) => m.first <= from) &&
+    managers.every((m) => {
+      const stored = new Set(daysOf.all(m.afp, fund, from, to) as string[]);
+      return days.every((day) => day < m.first || stored.has(day));
+    })
+  );
+}
+
 /**
  * The manager an arrival's certificate says it left, or null when it does not tell. The certificate prints no
- * name, so the price does: the departures it states carry the official value of one manager, and of no other, on
- * the days the arrival can have come from.
+ * name, so the price does: the departures it states carry, to the cent, the official value of one manager and of
+ * no other, the arrival's own included, on the days the arrival can have come from. A value missing on one of
+ * those days could be the same one, so nothing is told until all are on file.
  */
 function statedSource(arrival: OpenRow): string | null {
-  const { afp } = accountById(arrival.account_id);
+  const days = departureDays(arrival);
   const pricesOf = db.prepare(
-    `SELECT afp, day FROM pension_fund_unit_official WHERE fund = ? AND afp <> ? AND day >= ? AND day < ? AND ROUND(unit_value * 100) = ROUND(? * 100)`
+    `SELECT afp, day FROM pension_fund_unit_official WHERE fund = ? AND day >= ? AND day < ? AND ROUND(unit_value * 100) = ROUND(? * 100)`
   );
   const managers = new Set<string>();
   for (const d of statementsBeside(arrival)) {
+    if (!everyPriceOnFile(d.fund, days)) return null;
     const w = certificateRowPriceWindow(d.period);
-    for (const p of pricesOf.all(d.fund, afp, w.fromDay, w.beforeDay, d.valor_cuota) as { afp: string; day: string }[]) {
-      if (isChileBusinessDay(p.day) && inTransit(afpDisplayDayForOfficialDay(p.day, AFP_UNO_DISPLAY_LAG_BUSINESS_DAYS), arrival.occurred_on)) managers.add(p.afp);
+    for (const p of pricesOf.all(d.fund, w.fromDay, w.beforeDay, d.valor_cuota) as { afp: string; day: string }[]) {
+      if (days.includes(p.day)) managers.add(p.afp);
     }
   }
   const [source] = managers;
@@ -561,13 +589,22 @@ function closeSettledTransfers(): SettledTransfers["heldBack"] {
   return arrivalOpenings().filter((o) => answered(o) && !withdrawOpening(o.movement_id));
 }
 
-/** The other managers' accounts that held units before an arrival and still count some. */
+/**
+ * The accounts that count units from before an arrival: other managers' that held some, and its own manager's
+ * that some left with no other side on file.
+ */
 function stillCounting(arrival: OpenRow): { accountId: number; cuotas: number }[] {
   const { afp } = accountById(arrival.account_id);
   const dayBefore = chileCalendarAddDays(arrival.occurred_on, -1);
+  const left = openTransfers().filter((o) => o.direction === "out" && o.occurred_on <= arrival.occurred_on);
   return listAfpFundAccounts()
-    .filter((a) => a.afp !== afp && afpCuotasCumulativeThroughDate(a.accountId, dayBefore) >= CUOTA_TOLERANCE)
-    .map(({ accountId }) => ({ accountId, cuotas: afpCuotasCumulativeThroughDate(accountId, "9999-12-31") }))
+    .map((a) => ({
+      accountId: a.accountId,
+      cuotas:
+        a.afp === afp
+          ? left.filter((o) => o.account_id === a.accountId).reduce((t, o) => t + o.cuotas, 0)
+          : Math.min(afpCuotasCumulativeThroughDate(a.accountId, dayBefore), afpCuotasCumulativeThroughDate(a.accountId, "9999-12-31")),
+    }))
     .filter((a) => a.cuotas >= CUOTA_TOLERANCE);
 }
 
@@ -604,7 +641,9 @@ export function reportOpenPensionTransfers(): void {
     const source = sourceNotHere(o);
     if (source === null) continue;
     for (const { accountId, cuotas } of stillCounting(o)) {
-      const line = `Account ${accountId} «${names.get(accountId) ?? "?"}» still counts ${cuotas} cuotas from before ${o.occurred_on}, the day ${o.cuotas} cuotas ($${o.pesos}) reached account ${o.account_id} «${names.get(o.account_id) ?? "?"}» from AFP ${source.toUpperCase()}, which has no account here. That arrival is an opening balance, so if it is the same money it is counted twice: enter on this account's page the movement that took its cuotas out.`;
+      const from = source.toUpperCase();
+      const reached = `account ${o.account_id} «${names.get(o.account_id) ?? "?"}»`;
+      const line = `Account ${accountId} «${names.get(accountId) ?? "?"}» still counts ${cuotas} cuotas from before ${o.occurred_on}, the day ${o.cuotas} cuotas ($${o.pesos}) reached ${reached} from AFP ${from}, which has no account here. That arrival is an opening balance, so if it is the same money it is counted twice. To count it once, add a peso account for the time at AFP ${from} and enter two transfers: from this account to it, on the day the money left, with the pesos and cuotas that left; and from it to ${reached}, on ${o.occurred_on}, with $${o.pesos} and ${o.cuotas} cuotas.`;
       const key = `${KEY_PREFIX}${accountId}`;
       byAccount.set(key, [...(byAccount.get(key) ?? []), line]);
     }
@@ -623,7 +662,8 @@ function reportContradicted(contradicted: SettledTransfers["contradicted"], name
     `${o.cuotas} cuotas ($${o.pesos}) that ${o.direction === "out" ? "left" : "reached"} account ${o.account_id} «${names.get(o.account_id) ?? "?"}» on ${o.occurred_on}`;
   for (const c of contradicted) {
     const fits = [...c.otherOuts.map((o) => `the arrival fits ${side(o)}`), ...c.otherIns.map((o) => `the departure fits ${side(o)}`)];
-    const why = fits.length > 0 ? fits.join("; ") : `the arrival's certificate states another departure${statedOf(c.in)}`;
+    const stated = statedOf(c.in);
+    const why = fits.length > 0 ? fits.join("; ") : stated ? `the arrival's certificate states another departure${stated}` : "their pesos or days no longer fit each other";
     raiseConditionOnce(
       keyOf(c),
       CONTRADICTED_TITLE,
