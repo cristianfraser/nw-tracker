@@ -63,10 +63,11 @@ export function settleLoanFieldConditions(): void {
       const mine = personsValue(loanAccountId, lender.field, statements);
       const key = loanFieldConditionKey(loanAccountId, lender.field);
       if (mine == null) continue;
-      // Two agreed payments with a prepayment between them are two cuotas, not two words on one.
-      if (lender.field === "loan.agreed_payment" && prepaidOn != null && statements.some((s) => s.field === lender.field && s.stated_on < prepaidOn)) continue;
       judged.add(key);
-      const differs = !sameValue(mine, lender.value, lender.currency);
+      // Two agreed payments with a prepayment between them are two cuotas, not two words on one. That ends the
+      // streak too: a difference that stands again once the prepayment is taken back is told again.
+      const twoCuotas = lender.field === "loan.agreed_payment" && prepaidOn != null && statements.some((s) => s.field === lender.field && s.stated_on < prepaidOn);
+      const differs = !twoCuotas && !sameValue(mine, lender.value, lender.currency);
       settleStoredStreak(
         key,
         differs ? `${mine}|${lender.value}` : "",

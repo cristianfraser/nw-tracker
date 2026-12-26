@@ -30,13 +30,15 @@ type AgreedPayment = {
 /**
  * The agreed payment on file: the lender's word before the person's, as any field, but one that holds
  * before one that is outdated, so a person's answer after a prepayment is read until the lender's next word.
+ * When a later prepayment outdated them all, the newest is the last cuota known, whoever stated it.
  */
 export function agreedPaymentOf(loanAccountId: number): AgreedPayment | null {
   const stated = fieldStatementsOfLoan(loanAccountId).filter((s) => s.field === "loan.agreed_payment");
   if (stated.length === 0) return null;
   const prepaidOn = lastPrepaymentOn(loanAccountId);
   const holding = stated.filter((s) => prepaidOn == null || s.stated_on >= prepaidOn);
-  const pool = holding.length > 0 ? holding : stated;
+  const newest = stated.map((s) => s.stated_on).reduce((a, b) => (b > a ? b : a));
+  const pool = holding.length > 0 ? holding : stated.filter((s) => s.stated_on === newest);
   const read = pool.find((s) => !isPersonsStatement(s)) ?? requireAt(pool, 0, "agreed payment statements");
   if (typeof read.value !== "number") throw new Error(`loan ${loanAccountId}: loan.agreed_payment is not a number`);
   return { value: read.value, stated_on: read.stated_on, outdated_by: holding.length > 0 ? null : prepaidOn };

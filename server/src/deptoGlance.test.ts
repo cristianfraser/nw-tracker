@@ -32,7 +32,7 @@ import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { loanTerms } from "./loanTerms.js";
 import { mortgageLedgerDto, mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
 import { buildMortgageCompleteness, setLoanFields } from "./mortgageCompleteness.js";
-import { settleLoanFieldConditions } from "./loanFieldConditions.js";
+import { loanFieldConditionKey, settleLoanFieldConditions } from "./loanFieldConditions.js";
 import { dropLenderFields } from "./loanFieldStatements.js";
 import { openAppMessageKeys } from "./appMessages.js";
 import { toMinorIn } from "./displayUnits.js";
@@ -498,6 +498,7 @@ describe("the property and mortgage pages on one ledger", () => {
   it("a prepayment after the agreed payment was stated asks for the new one, and shows no figure until it is given", async () => {
     if (skip) return;
     const key = `mortgage-agreed-payment-outdated:${loan}`;
+    const differsKey = loanFieldConditionKey(loan, "loan.agreed_payment");
     const open = () => openAppMessageKeys("mortgage-agreed-payment-outdated:");
     const page = async () => {
       const g = (await cachedAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
@@ -562,10 +563,50 @@ describe("the property and mortgage pages on one ledger", () => {
       settleLoanFieldConditions();
       expect(open()).toEqual([]);
       expect(loanTerms(loan)).toMatchObject({ agreed_payment: 21, agreed_payment_outdated_by: null });
+
+      // With every word from before the prepayment, the newest is the last cuota known.
+      state("vitest_lender", 25, addDaysIso(before, -5));
+      expect(asked()).toMatchObject({ stated: { value: 23.5 }, stated_on: before });
+
+      // Two words on one cuota are a difference, told again when the prepayment that parted them is taken back.
+      const differs = () => openAppMessageKeys("mortgage-field-differs:");
+      const lenderSays = (days: number) => {
+        state("vitest_lender", 21, addDaysIso(prepagoDate, days));
+        settleLoanFieldConditions();
+      };
+      state("person", 23.5, prepagoDate);
+      lenderSays(1);
+      lenderSays(2);
+      expect(loanTerms(loan).agreed_payment).toBe(21);
+      expect(differs()).toEqual([differsKey]);
+      state("person", 23.5, before);
+      settleLoanFieldConditions();
+      expect(differs()).toEqual([]);
+      const relabel = db.prepare(`UPDATE loan_payments SET cuota = ? WHERE loan_account_id = ? AND cuota = ?`);
+      relabel.run("99", loan, "prepago 1");
+      try {
+        lenderSays(3);
+        lenderSays(4);
+        expect(differs()).toEqual([differsKey]);
+        // A person's word alone, with no prepayment after it, holds again.
+        dropLenderFields(loan, "vitest_lender");
+        settleLoanFieldConditions();
+        expect(open()).toEqual([]);
+        expect(asked()).toBeNull();
+      } finally {
+        relabel.run("prepago 1", loan, "99");
+      }
+      settleLoanFieldConditions();
+      expect(open()).toEqual([key]);
+      // A variable payment has no agreed one to ask for.
+      setLoanFields(loan, { payment_type: "variable" });
+      expect(open()).toEqual([]);
+      expect(asked()).toBeNull();
     } finally {
       dropLenderFields(loan, "vitest_lender");
       setLoanFields(loan, { payment_type: "variable", agreed_payment_loan: null, annual_rate: 0.05 });
-      db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(key);
+      db.prepare(`DELETE FROM app_messages WHERE condition_key IN (?, ?)`).run(key, differsKey);
+      db.prepare(`DELETE FROM identity_check_streaks WHERE condition_key = ?`).run(differsKey);
     }
   });
 
