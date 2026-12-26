@@ -16,6 +16,8 @@ import { isChileBankDay, isWeekendYmd } from "../marketHolidays.js";
 import { banksAlwaysClosed } from "../observadoRule.js";
 import { equityMarketKind, equityQuoteCurrency } from "../equityQuote.js";
 import { setInstrumentIssuer } from "../instrumentIssuers.js";
+import { listBenchmarkEquityTickers } from "../benchmarkLevels.js";
+import { insertEquityDividendsIfMissing } from "../equityDividends.js";
 import { registerInstrument, type InstrumentFacts, type MarketQuoteCurrency, type MarketSymbolKind } from "../marketSymbols.js";
 import { upsertSpAfpFundUnits, type SpAfpFundUnitRow } from "../spAfpFundUnits.js";
 import { stream } from "./rng.js";
@@ -250,7 +252,7 @@ export function anchorValue(anchors: readonly Anchor[], d: Ymd): number {
  * Writes the synthetic market from `fromMonth` through `lastDay`: fx (CLP=X and the observado; EUR/USD
  * around 1,10 in `fx_rates` and EUR/CLP = USD/CLP × EUR/USD in `eur_daily`, so the two pairs agree),
  * UF daily, UTM and IPC monthly, weekday equity closes (BTC every day) with a little seeded noise,
- * and the AFP fund A values (Modelo from the committed snapshot, UNO synthetic from 2019-10).
+ * the quarterly dividends of the benchmarks' tickers, and the AFP fund A values (Modelo from the committed snapshot, UNO synthetic from 2019-10).
  */
 export function writeSyntheticMarket(person: Person, fromMonth: Month, lastDay: Ymd, modeloRows: SpAfpFundUnitRow[]): void {
   const seed = person.seed;
@@ -317,8 +319,29 @@ export function writeSyntheticMarket(person: Person, fromMonth: Month, lastDay: 
       }
     }
   })();
+  writeSyntheticBenchmarkDividends(person, tickers, start, lastDay);
   upsertSpAfpFundUnits(modeloRows, { dryRun: false });
   upsertSpAfpFundUnits(syntheticUnoRows(lastDay), { dryRun: false });
+}
+
+/**
+ * A total-return benchmark reads no level without its ticker's dividends: one a quarter, on the
+ * first trading day of March, June, September and December (before the 8th, when the simulation
+ * pays the person's), at the per-share amount the simulation pays.
+ */
+function writeSyntheticBenchmarkDividends(person: Person, tickers: ReadonlySet<string>, from: Ymd, lastDay: Ymd): void {
+  const exDates = db.prepare(
+    `SELECT MIN(trade_date) AS ex_date FROM equity_daily
+     WHERE ticker = ? AND trade_date BETWEEN ? AND ? AND CAST(substr(trade_date, 6, 2) AS INTEGER) % 3 = 0
+     GROUP BY substr(trade_date, 1, 7) ORDER BY ex_date`
+  );
+  for (const ticker of listBenchmarkEquityTickers()) {
+    if (!tickers.has(ticker)) continue;
+    const amount = person.dividendPerShareUsd[ticker];
+    if (amount == null) throw new Error(`demo: no dividend per share for benchmark ticker ${ticker} (dividendPerShareUsd in demoData/person.ts)`);
+    const rows = exDates.all(ticker, from, lastDay) as { ex_date: string }[];
+    insertEquityDividendsIfMissing(ticker, rows.map((r) => ({ ex_date: r.ex_date, amount })));
+  }
 }
 
 /** UNO fund A from its opening (2019-10-01), drifting ~6 %/yr with SPY-shaped wobbles. */
