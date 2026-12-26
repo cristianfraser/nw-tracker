@@ -141,6 +141,20 @@ describe("money whose other side is on file", () => {
     expect(redemptions(fund)).toEqual(["linked"]);
   }));
 
+  it("is every credit the links name: one withdrawal the bank paid in parts", world(({ bank, fund }) => {
+    const double = insertMovement({ accountId: fund, amount: -2 * AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: "vitest capital return", unitsDelta: -7 });
+    const parts = [credit(bank, "1812-03-11"), credit(bank, "1812-03-11")];
+    withdrawal(fund, "1812-03-10");
+    for (const id of parts) {
+      db.prepare(
+        `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source)
+         VALUES (?, 'gastos', 0, 'funded_deposit', ?, ?, ?, 0, 'manual')`
+      ).run(movementFlowId(double), movementFlowId(id), bank, AMOUNT);
+    }
+    expect(parts.map(verdict)).toEqual(["net_worth_capital_return", "net_worth_capital_return"]);
+    expect(redemptions(fund).sort()).toEqual(["linked", "unlinked_no_checking_source"]);
+  }));
+
   it("is another investment's deposit when the link says so: no bank credit is missing", world(({ bank, fund }) => {
     const id = withdrawal(fund, "1812-03-10");
     const other = account("cash_eqs__fondo_reserva");

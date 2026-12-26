@@ -190,13 +190,19 @@ function unexplainedOutflows(): CapitalOutflow[] {
   const budaWallet = loadBudaBufferAccountId();
   return loadNetWorthCapitalOutflowCandidates()
     .filter((o) => o.explained == null)
-    .map((o) => ({
-      key: netWorthCapitalLedgerOutflowPairKey(o),
-      institution: o.account_id === budaWallet ? BUDA : (brokers.get(o.account_id) ?? `account:${o.account_id}`),
-      occurred_on: o.occurred_on,
-      amount_clp: o.amount_clp,
-      dating: o.category_slug === "afp" ? "afp" : MONTH_PRECISION_ACCOUNT_KIND_SLUGS.has(o.category_slug) ? "month" : "dated",
-    }));
+    .map((o) => {
+      const known = o.account_id === budaWallet ? BUDA : brokers.get(o.account_id);
+      const dating = o.category_slug === "afp" ? "afp" : MONTH_PRECISION_ACCOUNT_KIND_SLUGS.has(o.category_slug) ? "month" : "dated";
+      return {
+        key: netWorthCapitalLedgerOutflowPairKey(o),
+        institution: known ?? `account:${o.account_id}`,
+        // A pension fund and a bank's savings account are at no broker.
+        unplaced: known == null && dating === "dated",
+        occurred_on: o.occurred_on,
+        amount_clp: o.amount_clp,
+        dating,
+      };
+    });
 }
 
 /** {@link CapitalOutflow.institution} of the Buda wallet. */
@@ -324,6 +330,7 @@ function matchCapitalReturns(credits: readonly CheckingCreditWithId[], setAside:
       .map((w): CapitalOutflow => ({
         key: `wire:${w.id}`,
         institution: printed.get(w.id) ?? "checking",
+        unplaced: false,
         occurred_on: w.occurred_on,
         amount_clp: Math.round(Math.abs(w.amount_clp)),
         dating: "dated",

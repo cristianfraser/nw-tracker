@@ -4,7 +4,9 @@
  *
  * One to one: a withdrawal explains one credit, and a credit (or one wire the bank printed in parts) has one
  * withdrawal. Pesos are exact and the day is inside the kind's window. A credit that names an institution takes only
- * that institution's withdrawals. Named credits choose first, then the nearest day.
+ * that institution's withdrawals and, with none of them left, one from an account nobody has placed at an institution
+ * (a cash account made by hand): the bank already says the money came from an institution, so it is no income either
+ * way. Named credits choose first, then the nearest day.
  *
  *  - The withdrawals left that fit a credit are all of one institution: the nearest is taken. Which of two equal ones
  *    it is changes no figure: the credit is no income either way, and one withdrawal of those pesos from that
@@ -23,6 +25,8 @@ export type CapitalOutflow = {
   key: string;
   /** Where the account is; one at no known institution is an institution of its own. */
   institution: string;
+  /** The app cannot say where the account is: a credit that names an institution may be its. */
+  unplaced: boolean;
   occurred_on: string;
   amount_clp: number;
   dating: CapitalOutflowDating;
@@ -53,7 +57,7 @@ function fits(credit: CapitalCredit, outflow: CapitalOutflow): boolean {
     credit.amount_clp > 0 &&
     credit.amount_clp === outflow.amount_clp &&
     credit.accepts.has(outflow.dating) &&
-    (credit.named == null || credit.named === outflow.institution) &&
+    (credit.named == null || credit.named === outflow.institution || outflow.unplaced) &&
     daysAllow(outflow, credit.occurred_on)
   );
 }
@@ -106,9 +110,18 @@ export function assignCapitalReturns<C extends CapitalCredit, O extends CapitalO
     }
     return false;
   };
-  const free = (credit: C) => (fitting.get(credit) ?? []).filter((o) => !takenBy.has(o.key));
+  /** The withdrawals left for a credit; those of the institution it names go before an unplaced account's. */
+  const free = (credit: C): O[] => {
+    const left = (fitting.get(credit) ?? []).filter((o) => !takenBy.has(o.key));
+    const own = left.filter((o) => o.institution === credit.named);
+    return own.length > 0 ? own : left;
+  };
   const step = (): boolean => {
-    const next = pairs.find((p) => !placed(p.credit) && !takenBy.has(p.outflow.key) && oneInstitution(free(p.credit)));
+    const next = pairs.find((p) => {
+      if (placed(p.credit)) return false;
+      const left = free(p.credit);
+      return left.includes(p.outflow) && oneInstitution(left);
+    });
     if (next != null) {
       place(next.credit, next.outflow);
       return true;

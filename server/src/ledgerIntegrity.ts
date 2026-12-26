@@ -59,7 +59,7 @@ import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { CARTOLA_CHECKING_KIND_SLUGS } from "./accountRoles.js";
-import { documentLateIsRecent, LATE_DOCUMENT_RECENT_DAYS } from "./documentLateDays.js";
+import { documentLateIsRecent, documentLateOn, LATE_DOCUMENT_RECENT_DAYS } from "./documentLateDays.js";
 import { isGoalKnownByNameOnly } from "./fintualGoalUnits.js";
 import { requireAt } from "./requireAt.js";
 import { liveEvidenceSql } from "./flows/flowEvidence.js";
@@ -468,11 +468,13 @@ function withdrawalIsOverdue(r: DepositRedemptionRow, todayYmd: string): boolean
   if (db.prepare(`SELECT 1 FROM fintual_synthetic_retiro_transfers WHERE movement_id = ? AND confirmed_on IS NULL`).get(r.movement_id) != null) return false;
   if (r.status === "unlinked_for_person") return true;
   // The page reads coverage from the cuenta corriente, by month. The credit may be on any cartola account that still
-  // got documents then, and the days after a month end need their own.
+  // got documents then, and the days after a month end need their own; one whose
+  // document is late already waits no longer, or an account that closed would hold this for ever.
   const reaching = listMovementBalanceCashAccountIds().filter(
     (id) => CARTOLA_CHECKING_KIND_SLUGS.has(accountKindSlugForAccountId(id) ?? "") && bankDocumentsTouch(id, addDaysIso(from, -LATE_DOCUMENT_RECENT_DAYS), to)
   );
-  return reaching.length > 0 && reaching.every((id) => bankDocumentsCover(id, from, to));
+  const covered = reaching.filter((id) => bankDocumentsCover(id, from, to));
+  return covered.length > 0 && (covered.length === reaching.length || todayYmd >= documentLateOn("checking_cartola", to.slice(0, 7)));
 }
 
 /** One section: what it checks, the key prefixes it settles, and the check. */

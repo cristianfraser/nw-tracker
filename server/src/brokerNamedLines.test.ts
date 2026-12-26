@@ -202,6 +202,8 @@ describe("withdrawals with no bank credit", () => {
     cartola(w, "1812-06");
     cartola({ ...w, bank: vista }, "1812-05");
     expect(findings(w, "1812-07-10")).toEqual([]);
+    // Until its own would be late: the account may have closed.
+    expect(findings(w, "1812-07-25")).toHaveLength(1);
     cartola({ ...w, bank: vista }, "1812-06");
     expect(findings(w, "1812-07-10")).toHaveLength(1);
   }));
