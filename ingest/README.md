@@ -135,16 +135,16 @@ headers in `src/racional/`; what a change must keep: the `broker.movements` entr
 ## Lider BCI
 
 ```bash
-npm run fetch:lider-bci -w nw-tracker-ingest -- --hand-check   # sign in, at this machine's screen
-npm run fetch:lider-bci -w nw-tracker-ingest                   # read with the saved session
+npm run fetch:lider-bci -w nw-tracker-ingest                   # sign in when the session has ended, and read
+npm run fetch:lider-bci -w nw-tracker-ingest -- --hand-check   # sign in by hand, at this machine's screen
 ```
 
-The sign-in page asks to verify you are human, and the app leaves that to you. `--hand-check` opens the page
-in a window and waits up to 5 minutes while you pass the check; then it types the stored RUT and clave, keeps
-the session in the browser profile (`cfraser/.lider-browser-profile/`) and reads the card. Every other run
-only reads: when the session has ended, or the check shows, it stops, and «Needs attention» asks for the first
-command. `"solve_bot_check": true` in `cfraser/lider-fetch.json` (off by default) lets the program pass the check by itself and
-sign in on any run. The reader has a Python environment of its own; `npm start -- --check` prints the command that
+The sign-in page asks to verify you are human, and the program passes that check by itself: a run signs in
+whenever the session has ended, and keeps it in the browser profile (`cfraser/.lider-browser-profile/`).
+`"solve_bot_check": false` in `cfraser/lider-fetch.json` leaves the check to you: `--hand-check` opens the page
+in a window and waits up to 5 minutes while you pass it, then types the stored RUT and clave and reads the card.
+Every other run then only reads: when the session has ended, or the check shows, it stops, and «Needs attention»
+asks for that command. The reader has a Python environment of its own; `npm start -- --check` prints the command that
 builds it when it is missing.
 
 ## Constraints worth knowing

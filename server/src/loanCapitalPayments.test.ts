@@ -66,7 +66,7 @@ describe("a loan's down payment and prepayments at the bank", { timeout: 60_000 
       opened_on: "1994-01-10",
       appraisal_currency: "uf",
       appraisal: 3000,
-      loan: { name: "Vitest Capital Banco", currency: "uf", payment_currency: "clp", balance_loan: 2000, equity_paid_pay: paid },
+      loan: { name: "Vitest Capital Banco", currency: "uf", payment_currency: "clp", balance_loan: 2000, equity_paid_pay: paid, payment_terms: { payment_type: "variable", cuota_day: 11, minimum_extra_cuotas: 3 } },
     });
     loan = made.loan_account_id ?? 0;
   };

@@ -3,8 +3,10 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "@crfrsr/ui";
+import { LOAN_PAYMENT_TYPES, type LoanPaymentType } from "nw-tracker-contracts/dto/apiConstants";
+import type { LoanPaymentTerms } from "nw-tracker-contracts/requests/mortgage";
 import { api } from "../../api";
-import { formatMoney, parseNumberInputOrThrow } from "../../format";
+import { formatMoney, formatNumberInput, parseNumberInputOrThrow } from "../../format";
 import { queryKeys } from "../../queries/keys";
 import { useCurrencies } from "../../queries/hooks";
 import { invalidateResources, resources } from "../../queries/resources";
@@ -12,7 +14,7 @@ import { cn } from "../../cn";
 import type { PropertyCreateResponse } from "../../types";
 import { useFormCheck } from "../ui/formCheck";
 import { mortgageFieldNames } from "../account/mortgageFieldNames";
-import { statedLoanValues, type StatedLoanValues } from "./statedLoan";
+import { missingPaymentTerms, statedLoanValues, type StatedLoanValues } from "./statedLoan";
 import styles from "./PanelForm.module.css";
 
 /** The tier a payment can be charged in: a currency money moves in, so not an index like the UF. */
@@ -39,8 +41,7 @@ export function AddPropertyForm() {
   const stated = (currencies?.currencies ?? []).filter((c) => STATED_TIERS.includes(c.tier));
   // Until one is picked, each starts in the first currency the server lists.
   const completeness = useQuery({ queryKey: queryKeys.mortgageCompleteness(), queryFn: api.mortgageCompleteness });
-  // The payment type is picked on the loan's own page: this form does not ask for it.
-  const waiting = (completeness.data?.entries ?? []).flatMap((e) => (e.stated ? [{ ...e.stated, key: `${e.stated.lender}:${e.stated.credit_number}`, missing: e.missing_required.filter((f) => f !== "loan.payment_type") }] : []));
+  const waiting = (completeness.data?.entries ?? []).flatMap((e) => (e.stated ? [{ ...e.stated, key: `${e.stated.lender}:${e.stated.credit_number}`, missing: [...e.missing_required.filter((f) => f !== "loan.payment_type"), ...missingPaymentTerms(e.stated)] }] : []));
   // Null until the person chooses: with one credit waiting the form starts from it.
   const [documentsKey, setDocumentsKey] = useState<string | null>(null);
   const [laterDay, setLaterDay] = useState(false);
@@ -57,6 +58,11 @@ export function AddPropertyForm() {
   const [loanName, setLoanName] = useState("");
   const [balance, setBalance] = useState("");
   const [equityPaid, setEquityPaid] = useState("");
+  const [paymentType, setPaymentType] = useState<LoanPaymentType | "">("");
+  const shownPaymentType = given.paymentType ?? paymentType;
+  const [cuotaDay, setCuotaDay] = useState("");
+  const [extraCuotas, setExtraCuotas] = useState("");
+  const [agreedPayment, setAgreedPayment] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<PropertyCreateResponse | null>(null);
 
@@ -68,6 +74,16 @@ export function AddPropertyForm() {
   const appraisalLabel = t("panelAccounts.addProperty.appraisal");
   const balanceLabel = t("panelAccounts.addProperty.balance");
   const equityLabel = t("panelAccounts.addProperty.equityPaid");
+  const cuotaDayLabel = t("mortgageFields.loan.cuota_day");
+  const extraCuotasLabel = t("mortgageFields.loan.minimum_extra_cuotas");
+  const agreedPaymentLabel = `${t("mortgageFields.loan.agreed_payment")} (${shownLoanCurrency.toUpperCase()})`;
+  const paymentTerms = (): LoanPaymentTerms => {
+    if (shownPaymentType === "") throw new Error(t("panelAccounts.addProperty.paymentTypeRequired"));
+    const cuota_day = given.cuotaDay ?? positive(cuotaDay, cuotaDayLabel);
+    return shownPaymentType === "fixed"
+      ? { payment_type: "fixed", cuota_day, agreed_payment_loan: given.agreedPayment ?? positive(agreedPayment, agreedPaymentLabel) }
+      : { payment_type: "variable", cuota_day, minimum_extra_cuotas: given.minimumExtraCuotas ?? positive(extraCuotas, extraCuotasLabel) };
+  };
   const optionsOf = (list: typeof stated) =>
     list.map((c) => (
       <option key={c.code} value={c.code}>
@@ -90,6 +106,7 @@ export function AddPropertyForm() {
               payment_currency: shownPaymentCurrency,
               balance_loan: given.balance ?? positive(balance, balanceLabel),
               equity_paid_pay: given.equityPaid ?? positive(equityPaid, equityLabel),
+              payment_terms: paymentTerms(),
               credit: documents ? { lender: documents.lender, credit_number: documents.credit_number } : null,
             }
           : null,
@@ -244,6 +261,42 @@ export function AddPropertyForm() {
               {optionsOf(paid)}
             </select>
           )}
+          {field(
+            t("mortgageFields.loan.payment_type"),
+            given.paymentType && t(`accountDetail.depto.loanData.paymentType.${given.paymentType}`),
+            <select value={paymentType} onChange={(e) => setPaymentType(LOAN_PAYMENT_TYPES.find((type) => type === e.target.value) ?? "")} required>
+              <option value="">{t("accountDetail.depto.loanData.paymentType.none")}</option>
+              {LOAN_PAYMENT_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {t(`accountDetail.depto.loanData.paymentType.${type}`)}
+                </option>
+              ))}
+            </select>,
+            true
+          )}
+          {shownPaymentType === ""
+            ? null
+            : field(
+                cuotaDayLabel,
+                given.cuotaDay == null ? undefined : formatNumberInput(given.cuotaDay),
+                <input type="text" inputMode="numeric" value={cuotaDay} onChange={(e) => setCuotaDay(e.target.value)} required />
+              )}
+          {shownPaymentType === "variable"
+            ? field(
+                extraCuotasLabel,
+                given.minimumExtraCuotas == null ? undefined : formatNumberInput(given.minimumExtraCuotas),
+                <input type="text" inputMode="numeric" value={extraCuotas} onChange={(e) => setExtraCuotas(e.target.value)} required />,
+                true
+              )
+            : null}
+          {shownPaymentType === "fixed"
+            ? field(
+                agreedPaymentLabel,
+                money(given.agreedPayment, shownLoanCurrency),
+                <input type="text" inputMode="decimal" value={agreedPayment} onChange={(e) => setAgreedPayment(e.target.value)} required />,
+                true
+              )
+            : null}
         </>
       ) : null}
       <div className={styles.actions}>

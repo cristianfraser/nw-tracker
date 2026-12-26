@@ -50,19 +50,25 @@ export function hasDocument(bank: DocumentSource, kind: string, key: string): bo
   return (readLedger()[bank]?.[kind] ?? []).includes(key);
 }
 
+/** Every key on file under a kind, in the order recorded. A list of what is wanted, so `--force` does not empty it. */
+export function recordedKeys(bank: DocumentSource, kind: string): string[] {
+  return readLedger()[bank]?.[kind] ?? [];
+}
+
 /**
  * Read, add and write under the ledger's lock. The mail fetcher (`email/mailFetcher.ts`) and the
  * Santander session (`santander/siteCartolas.ts`) record documents, in lanes of one poll: the lock
  * keeps one from dropping the other's record.
+ * `last` moves a key already on file to the end, for a kind whose order says what was asked last.
  */
-export function recordDocument(bank: DocumentSource, kind: string, key: string): void {
+export function recordDocument(bank: DocumentSource, kind: string, key: string, opts: { last?: boolean } = {}): void {
   const file = ledgerFile();
   withFileLockSync(file, () => {
     const ledger = readLedger();
     const forBank = (ledger[bank] ??= {});
-    const keys = (forBank[kind] ??= []);
-    if (keys.includes(key)) return;
-    keys.push(key);
+    const keys = forBank[kind] ?? [];
+    if (keys.includes(key) && !opts.last) return;
+    forBank[kind] = [...keys.filter((k) => k !== key), key];
     writeFileAtomic(file, JSON.stringify(ledger, null, 2));
   });
 }

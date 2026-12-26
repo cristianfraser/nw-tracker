@@ -38,6 +38,8 @@ export const INGEST_NOTICE_FAMILIES = [
   "cartola-pending",
   // A bank's yearly deposit certificate the server refused or that does not read (the certificates import), by file.
   "deposit-certificate-pending",
+  // A past income year whose deposit certificate the bank neither gave nor denied (the Santander session), by year.
+  "deposit-certificate-missing",
   // A MetLife receipt mail that does not decode (the MetLife receipts step), by mail.
   "metlife-receipt-undecoded",
   // A broker's mails that were not booked: those a person must settle, those that wait, those no template reads
@@ -108,6 +110,7 @@ const INGEST_NOTICE_FAMILY_TITLES: Record<IngestNoticeFamily, string> = {
   "card-statement-unverified": "card statement not verified",
   "cartola-pending": "cartola not imported",
   "deposit-certificate-pending": "deposit certificate not imported",
+  "deposit-certificate-missing": "deposit certificate not obtained",
   "metlife-receipt-undecoded": "MetLife receipt not read",
   "broker-mail-review": "broker mail not booked",
   "mail-first-read-skipped": "old mail not read",

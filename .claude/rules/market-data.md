@@ -119,12 +119,15 @@ paths:
   `pension_open_transfers`, which every balance check must count.
 - **Two arrivals or departures of one account and day are two sides, told apart by their cuotas** (a balance in two
   funds may reach one; none seen yet); two alike fail the read.
-- **An arrival is an opening balance only when no other manager's account held units before its day**
-  (`pension_arrival_openings`), and it stays a candidate: decided in the settle from what is on file, never in the read,
+- **An arrival is an opening balance only when no other manager's account held units before its day, or its certificate
+  states it left a manager with no account here in any fund** (told by the official price, never guessed between two
+  nor with a manager's value of those days missing). **Even so it waits while an account still counts units from before
+  it**, its own manager's included (the owner's call: it may be the same money, which is counted once). An opening
+  (`pension_arrival_openings`) stays a candidate: decided in the settle from what is on file, never in the read,
   or the order of the documents would show.
 - **A transfer the matcher made is judged again on every read** (`pension_manager_transfer_matches`) and goes back to two
   waiting sides when another side fits it by either proof, so the order of the documents does not matter. One a person
-  entered, or filed something on, stays.
+  entered, or filed something on, stays; a filed one that would not be made now raises `pension-pair-contradicted:`.
 - **A generational fund (2027) needs no code here, but the SP's page must publish it**: on 2026-12-25 it took one-letter
   fund codes only, and answers any other with a comment (`UnpublishedFundError`).
 

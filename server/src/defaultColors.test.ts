@@ -73,7 +73,8 @@ describe("a new install's colours", () => {
     expect(of("liabilities__mortgage")).toEqual([palette("liabilities_mortgage")]);
   });
 
-  it("is the same on a second build", () => {
+  // Boots a server of its own: past 5 s on a loaded machine.
+  it("is the same on a second build", { timeout: 60_000 }, () => {
     expect(freshInstall("second")).toEqual(first);
   });
 });

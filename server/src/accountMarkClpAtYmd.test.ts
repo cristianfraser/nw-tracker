@@ -127,8 +127,8 @@ beforeAll(() => {
         ...paymentRow(),
         cuota: "pie",
         occurred_on: ymdDaysAgo(75),
-        amount_clp: 58_000_000,
-        credito_restante_uf: 3950,
+        amount_clp: 72_000_000,
+        credito_restante_uf: 4200,
       },
       onMortgage: false,
     },
@@ -137,10 +137,10 @@ beforeAll(() => {
         ...paymentRow(),
         cuota: "1",
         occurred_on: ymdDaysAgo(45),
-        amount_clp: 1_200_000,
-        credito_restante_uf: 3936,
+        amount_clp: 1_215_000,
+        credito_restante_uf: 4186,
         amortizacion_clp: 560_000,
-        interes_clp: 600_000,
+        interes_clp: 615_000,
         incendio_clp: 20_000,
         desgravamen_clp: 20_000,
         min_uf: 30,
@@ -153,7 +153,7 @@ beforeAll(() => {
         cuota: "2",
         occurred_on: ymdDaysAgo(15),
         amount_clp: 1_205_000,
-        credito_restante_uf: 3921.8,
+        credito_restante_uf: 4171.8,
         amortizacion_clp: 565_000,
         interes_clp: 596_000,
         incendio_clp: 22_000,
@@ -174,7 +174,7 @@ beforeAll(() => {
       r.occurred_on,
       deptoPaymentHumanNote("property", r.cuota, false)
     );
-    if (r.cuota === "pie") upsertPropertyAppraisalUf(fixturePropertyId!, r.occurred_on, 5400);
+    if (r.cuota === "pie") upsertPropertyAppraisalUf(fixturePropertyId!, r.occurred_on, 6000);
     insertLoanPaymentRow({
       movement_id: Number(prop.lastInsertRowid),
       loan_account_id: mortgageId,
@@ -392,10 +392,10 @@ describe("depto mortgage live perf row", () => {
 
     expect(cur!.as_of_date).toBe(today);
     expect(cur!.uf_clp_day).toBe(ufNow);
-    // The fixture's last cuota leaves 3921,8 UF owed; today's balance is that or less.
+    // The fixture's last cuota leaves 4171,8 UF owed; today's balance is that or less.
     expect(cur!.closing_balance_uf).not.toBeNull();
     expect(cur!.closing_balance_uf!).toBeGreaterThan(0);
-    expect(cur!.closing_balance_uf!).toBeLessThanOrEqual(3936);
+    expect(cur!.closing_balance_uf!).toBeLessThanOrEqual(4186);
   });
 });
 
@@ -434,7 +434,7 @@ describe("mortgage dashboard card metrics", () => {
     const events = mortgageSheetPaymentEventsThroughDate(ledger, today);
     const expectedDeposits = events.reduce((s, e) => s + e.pago_clp, 0);
     // The fixture's two cuotas (1.200.000 + 1.205.000) are the loan's payments.
-    expect(expectedDeposits).toBe(2_405_000);
+    expect(expectedDeposits).toBe(2_420_000);
     const priorMonthEnd = priorMonthEndYmd(today);
     const expectedMonthDeposits = events
       .filter((e) => e.occurred_on > priorMonthEnd)

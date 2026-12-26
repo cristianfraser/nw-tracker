@@ -148,7 +148,7 @@ export type CardLineFiledAssignment = "category" | "note" | "big_group" | "piece
 /**
  * A card line a statement import removed without handing its identity (arrival, category, note,
  * big group, pieces, links) to another row: a re-imported line with no pair, a bucket line the
- * statement does not carry and that cannot be annulled, a line two plans could take.
+ * statement does not carry and that cannot be annulled (a payment has its own reason), a line two plans could take.
  */
 export type CardLineRemovedWithoutPair = {
   line_id: number;
@@ -157,7 +157,7 @@ export type CardLineRemovedWithoutPair = {
   date: string | null;
   amount: number;
   currency: string;
-  reason: "replaced_statement_line_gone" | "settled_by_statement" | "not_annullable" | "covered_by_plan" | "another_shape";
+  reason: "replaced_statement_line_gone" | "settled_by_statement" | "not_annullable" | "payment_not_on_statement" | "covered_by_plan" | "another_shape";
   /** Why no pairing took it: its identity group's counts differ, or several candidates fit. */
   ambiguity: "counts_differ" | "several_candidates" | null;
   /** What the user had filed on it, lost with it; empty when nothing. */

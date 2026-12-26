@@ -38,6 +38,21 @@ export type MortgageMinimumEditBody = z.input<typeof mortgageMinimumEditBodySche
 const ymd = (key: string) => z.iso.date({ error: `${key} must be a day (YYYY-MM-DD)` });
 const positive = (key: string) => z.number({ error: `${key} is required` }).positive(`${key} must be a positive number`);
 
+const cuotaDay = z.number({ error: "cuota_day is required" }).int("cuota_day must be a whole number").min(1, "cuota_day is a day of the month").max(31, "cuota_day is a day of the month");
+const extraCuotas = z.number({ error: "minimum_extra_cuotas is required" }).int("minimum_extra_cuotas must be a whole number").positive("minimum_extra_cuotas must be a positive number");
+const agreedPayment = z.number({ error: "agreed_payment_loan is required" }).positive("agreed_payment_loan must be a positive number");
+
+/** How a loan's cuota is set, whole: the type and what that type needs before a cuota can be logged. A field of the other type is refused. */
+const loanPaymentTermsSchema = z.discriminatedUnion(
+  "payment_type",
+  [
+    z.strictObject({ payment_type: z.literal("variable"), cuota_day: cuotaDay, minimum_extra_cuotas: extraCuotas }),
+    z.strictObject({ payment_type: z.literal("fixed"), cuota_day: cuotaDay, agreed_payment_loan: agreedPayment }),
+  ],
+  { error: "loan.payment_terms needs a payment_type, variable or fixed, and that type's fields" }
+);
+export type LoanPaymentTerms = z.input<typeof loanPaymentTermsSchema>;
+
 /**
  * `POST /api/real-estate/properties`: a property entered by hand, and its mortgage when it has one
  * (any lender). `opened_on` is the day the figures are true: the purchase day, or any later day the
@@ -62,6 +77,7 @@ export const propertyCreateBodySchema = z.object({
       balance_loan: positive("loan.balance_loan"),
       payment_currency: requiredText("loan.payment_currency is required"),
       equity_paid_pay: positive("loan.equity_paid_pay"),
+      payment_terms: loanPaymentTermsSchema,
       /** The credit whose documents wait for this loan, when the person started it from them. */
       credit: z.object({ lender: requiredText("loan.credit.lender is required"), credit_number: requiredText("loan.credit.credit_number is required") }).nullish(),
     })
@@ -152,10 +168,10 @@ export const loanFieldsBodySchema = z.object({
   balance_after_grace_loan: z.number().positive("balance_after_grace_loan must be a positive number").nullish(),
   payment_type: z.enum(LOAN_PAYMENT_TYPES, { error: "payment_type must be variable or fixed" }).nullish(),
   /** The day of the month each cuota is due from. */
-  cuota_day: z.number().int("cuota_day must be a whole number").min(1, "cuota_day is a day of the month").max(31, "cuota_day is a day of the month").nullish(),
-  minimum_extra_cuotas: z.number().int("minimum_extra_cuotas must be a whole number").positive("minimum_extra_cuotas must be a positive number").nullish(),
+  cuota_day: cuotaDay.nullish(),
+  minimum_extra_cuotas: extraCuotas.nullish(),
   /** The whole cuota of a loan with a fixed payment, in the loan's currency. */
-  agreed_payment_loan: z.number().positive("agreed_payment_loan must be a positive number").nullish(),
+  agreed_payment_loan: agreedPayment.nullish(),
   term_cuotas: z.number().int("term_cuotas must be a whole number").positive().nullish(),
   /** A fraction: 0.045 is 4.5%. */
   annual_rate: z.number().min(0).lt(1, "annual_rate is a fraction: 0.045 is 4.5%").nullish(),

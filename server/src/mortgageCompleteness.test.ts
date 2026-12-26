@@ -29,8 +29,10 @@ describe("which fields of a mortgage are on file", { timeout: 60_000 }, () => {
     loan =
       createPropertyByHand({
         name: "Vitest Fields", opened_on: "1993-01-05", appraisal_currency: "uf", appraisal: 3000,
-        loan: { name: "Vitest Fields Banco", currency: "uf", payment_currency: "clp", balance_loan: 2000, equity_paid_pay: 40_000_000 },
+        loan: { name: "Vitest Fields Banco", currency: "uf", payment_currency: "clp", balance_loan: 2000, equity_paid_pay: 40_000_000, payment_terms: { payment_type: "variable", cuota_day: 11, minimum_extra_cuotas: 3 } },
       }).loan_account_id ?? 0;
+    // As a loan on file before anybody stated how its cuota is set.
+    setLoanFields(loan, { payment_type: null, cuota_day: null, minimum_extra_cuotas: null });
   });
   afterEach(() => {
     if (db.inTransaction) db.exec("ROLLBACK");
@@ -64,7 +66,7 @@ describe("which fields of a mortgage are on file", { timeout: 60_000 }, () => {
     expect(needed().map(([f]) => f)).toEqual(["loan.payment_type"]);
     setLoanFields(loan, loanFieldsBodySchema.parse({ payment_type: "variable" }));
     expect(entry().missing_required).toEqual([]);
-    expect(needed()).toEqual([["loan.minimum_extra_cuotas", ["minimum_cuota"]]]);
+    expect(needed()).toEqual([["loan.minimum_extra_cuotas", ["minimum_cuota", "projection"]]]);
     setLoanFields(loan, loanFieldsBodySchema.parse({ minimum_extra_cuotas: 1 }));
     expect(needed()).toEqual([]);
     expect(field("loan.life_insurance_factor")).toMatchObject({ status: "on_file", sources: ["manual"] });
@@ -74,9 +76,10 @@ describe("which fields of a mortgage are on file", { timeout: 60_000 }, () => {
     setLoanFields(loan, loanFieldsBodySchema.parse({ payment_type: "fixed", minimum_extra_cuotas: 3 }));
     const needed = Object.fromEntries(entry().fields.filter((f) => f.needed_for.length > 0).map((f) => [f.field, f.needed_for]));
     expect(needed).toEqual({
-      "loan.cuota_day": ["next_cuota"],
-      "loan.agreed_payment": ["next_cuota"],
-      "loan.annual_rate": ["benchmark"],
+      "loan.cuota_day": ["next_cuota", "projection"],
+      "loan.agreed_payment": ["next_cuota", "projection"],
+      "loan.term_cuotas": ["projection"],
+      "loan.annual_rate": ["projection", "benchmark"],
       "loan.life_insurance_factor": ["life_insurance"],
     });
     expect(field("loan.minimum_extra_cuotas")).toBeUndefined();

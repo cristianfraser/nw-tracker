@@ -30,7 +30,9 @@ import { isHomeCurrency } from "./displayUnits.js";
 import { buildDashboardBucketValueTotals } from "./portfolioGroupValueAtDate.js";
 import { portfolioStartYmd } from "./portfolioStart.js";
 import { chileCalendarAddDays, chileCalendarTodayYmd } from "./chileDate.js";
+import { requireLedgerData } from "./noDataYet.js";
 import { convertCurrency, type DisplayUnitCode } from "./rates.js";
+import { requireRateSeriesSynced } from "./seriesNotSynced.js";
 import {
   lognormalParamsFor,
   lognormalPercentile,
@@ -210,6 +212,9 @@ export function wealthBenchmarkOrderOf(latest: WealthPercentileYearRow): WealthB
 }
 
 export function buildWealthPercentilePayload(unit: DisplayUnitCode = "clp"): WealthPercentilePayload {
+  requireLedgerData();
+  // Before any balance: a dollar one has no value either on an install that never synced.
+  requireRateSeriesSynced("observado_usd");
   const todayYmd = chileCalendarTodayYmd();
   const startYear = Number(portfolioStartYmd().slice(0, 4));
   const currentYear = Number(todayYmd.slice(0, 4));

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addCalendarMonths } from "nw-tracker-contracts";
-import type { DeptoMortgageSheetRow, DeptoValuePointDto } from "nw-tracker-contracts/dto";
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
+import type { DeptoMortgageSheetRow, DeptoProjectionLineDto, DeptoValuePointDto } from "nw-tracker-contracts/dto";
 import { db } from "./db.js";
 import { loanAccountImportKey, propertyAccountImportKey } from "./accountIdentityKeys.js";
 import { placeAccount, removeAccountPlacement } from "./accountPlacement.js";
@@ -22,21 +23,34 @@ import {
   deptoCostBand,
   deptoMonthSplit,
   deptoPrepayBlockForBenchmark,
+  deptoProjection,
   niceCeil,
   projectPayoff,
 } from "./deptoGlance.js";
 import { listBenchmarks } from "./benchmarkLevels.js";
-import { setLoanFields } from "./mortgageCompleteness.js";
+import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
+import { monthlyRateOfAnnual } from "./loanRate.js";
+import { loanTerms } from "./loanTerms.js";
+import { mortgageLedgerDto, mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
+import { buildMortgageCompleteness, setLoanFields } from "./mortgageCompleteness.js";
+import { loanFieldConditionKey, settleLoanFieldConditions } from "./loanFieldConditions.js";
+import { dropLenderFields } from "./loanFieldStatements.js";
+import { openAppMessageKeys } from "./appMessages.js";
+import { toMinorIn } from "./displayUnits.js";
+import { computeMortgageScenarioPaymentUf } from "./mortgageScenarioPayments.js";
 import { createRealEstatePlace } from "./flowsRealEstateExpenses.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { storedPairRate } from "./rates.js";
 import { ufProjector } from "./ufProjection.js";
 import { mortgageUpcomingMonthsByLoan } from "./upcomingPayments.js";
 
+/** The month of the loan's 5 % a year. */
+const MONTH_AT_5 = 1.05 ** (1 / 12) - 1;
+
 describe("niceCeil", () => {
   it("rounds up to the next nice number", () => {
-    expect(niceCeil(79.77)).toBe(80);
-    expect(niceCeil(80.07)).toBe(100);
+    expect(niceCeil(79.3)).toBe(80);
+    expect(niceCeil(80.4)).toBe(100);
     expect(niceCeil(950_000)).toBe(1_000_000);
     expect(niceCeil(1)).toBe(1);
     expect(() => niceCeil(0)).toThrow();
@@ -186,8 +200,6 @@ describe("the property and mortgage pages on one ledger", () => {
   const cuotaDates = [`${month(-3)}-11`, `${month(-2)}-11`, `${month(-1)}-11`, `${month(0)}-01`];
   const prepagoDate = `${month(-2)}-20`;
   let rows: DeptoDividendosPaymentRow[] = [];
-  let SPY_DIVIDEND_DAY = "";
-  let insertedDividend = false;
 
   beforeAll(() => {
     skip = propertyLoanPairs().length > 0;
@@ -199,14 +211,6 @@ describe("the property and mortgage pages on one ledger", () => {
     // The property in its net-worth bucket (its dashboard row reads the bucket); a loan has none.
     placeAccount(prop);
     upsertPropertyAppraisalUf(prop, pieDate, 5000);
-    // The default benchmark reinvests SPY dividends: the lean test DB stores none.
-    if (!db.prepare(`SELECT 1 FROM equity_dividends WHERE ticker = 'SPY'`).get()) {
-      SPY_DIVIDEND_DAY = (
-        db.prepare(`SELECT MIN(trade_date) AS d FROM equity_daily WHERE ticker = 'SPY' AND trade_date >= ?`).get(`${month(-8)}-01`) as { d: string }
-      ).d;
-      db.prepare(`INSERT INTO equity_dividends (ticker, ex_date, amount, currency) VALUES ('SPY', ?, 1.5, 'usd')`).run(SPY_DIVIDEND_DAY);
-      insertedDividend = true;
-    }
 
     const pesos = (u: number, d: string) => Math.round(u * uf(d));
     const cuota = (n: number, d: string, balance: number): DeptoDividendosPaymentRow => {
@@ -249,7 +253,6 @@ describe("the property and mortgage pages on one ledger", () => {
   afterAll(() => {
     if (skip) return;
     db.prepare(`DELETE FROM expense_accounts WHERE slug = ?`).run(PLACE);
-    if (insertedDividend) db.prepare(`DELETE FROM equity_dividends WHERE ticker = 'SPY' AND ex_date = ?`).run(SPY_DIVIDEND_DAY);
     removeAccountPlacement(prop);
     for (const id of [prop, loan]) {
       db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(id);
@@ -363,20 +366,110 @@ describe("the property and mortgage pages on one ledger", () => {
     expect(b.financing_cost.total).toBe(bundle.dashboard_account_row!.delta_total);
 
     const proj = g.mortgage.projection!;
-    expect(proj.usual.amortization_loan).toBeCloseTo(10, 3);
-    expect(proj.usual_payment_loan).toBe(proj.terms.find((t) => t.highlighted)!.payment_loan);
-    expect(proj.usual.cuotas).toBe(276);
-    expect(proj.minimum.cuotas).toBe(360 - 4);
-    expect(proj.saving.interest_loan).toBeCloseTo(proj.minimum.interest_loan - proj.usual.interest_loan, 9);
+    expect(proj.lines.map((l) => l.kind)).toEqual(["usual", "minimum"]);
+    const [usual, minimum] = proj.lines as [DeptoProjectionLineDto, DeptoProjectionLineDto];
+    expect(usual.payoff.amortization_loan).toBeCloseTo(10, 3);
+    expect(usual.payment_loan).toBe(proj.terms.find((t) => t.highlighted)!.payment_loan);
+    expect(usual.payoff.cuotas).toBe(276);
+    // The minimum of cuota 5 is spread over the term's cuotas left and the loan's 3 extra ones.
+    expect(minimum.payoff.cuotas).toBe(360 - 5 + 3);
+    // Its first cuota is the next cuota's minimum by the formula, insurance aside, whatever rate the last cuota was charged.
+    const firstMinimum = async (rate: number) => {
+      setLoanFields(loan, { annual_rate: rate });
+      const at = (await cachedAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
+      if (at.kind !== "mortgage") throw new Error("not the mortgage page");
+      const paidDown = 2760 - at.mortgage.projection!.lines[1]!.payoff.path[1]!.balance_loan;
+      return { monthly_rate: at.mortgage.monthly_rate, firstCuota: paidDown + 2760 * monthlyRateOfAnnual(rate), formula: computeMortgageScenarioPaymentUf(2760, 360, 5, 0, rate, 3)! };
+    };
+    try {
+      const at = await firstMinimum(0.08);
+      expect(at.firstCuota).toBeCloseTo(at.formula, 4);
+      expect(at.monthly_rate).toBe(g.mortgage.monthly_rate);
+      expect(at.monthly_rate).not.toBeCloseTo(monthlyRateOfAnnual(0.08), 4);
+    } finally {
+      setLoanFields(loan, { annual_rate: 0.05 });
+    }
+    expect(proj.saving!.interest_loan).toBeCloseTo(minimum.payoff.interest_loan - usual.payoff.interest_loan, 9);
     expect(proj.terms.map((t) => t.term)).toEqual([30, 25, "usual", 20, 15, 12, 10, 5, "max"]);
     expect(proj.terms.find((t) => t.highlighted)!.years).toBe(23);
+  });
+
+  it.each([
+    ["cuota", 0],
+    ["prepayment", 0],
+    ["cuota", 1],
+  ])("a loan its last %s paid off, with %i coins of rounding left, shows no next cuota and no projection: the page says it is paid", async (by, coins) => {
+    if (skip) return;
+    const page = async () => {
+      clearAggregationCache();
+      const g = (await buildAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
+      if (g.kind !== "mortgage") throw new Error("not the mortgage page");
+      return g.mortgage;
+    };
+    const set = db.prepare(`UPDATE loan_payments SET cuota = ?, balance_after_minor = ? WHERE loan_account_id = ? AND cuota = ?`);
+    const label = by === "cuota" ? "4" : "prepago 2";
+    expect(await page()).toMatchObject({ paid_off_on: null, projection: expect.anything() });
+    set.run(label, coins, loan, "4");
+    try {
+      for (const type of ["variable", "fixed"] as const) {
+        setLoanFields(loan, { payment_type: type, agreed_payment_loan: type === "fixed" ? 23.5 : null, term_cuotas: null });
+        const paid = await page();
+        expect(paid).toMatchObject({ paid_off_on: cuotaDates[3], payments: { next: null }, projection: null, balance: { left_loan: coins / 1e4 } });
+        expect(paid.payments.rows).toHaveLength(5);
+        // Nor is it asked for what only a cuota to come needs.
+        expect(buildMortgageCompleteness().entries.find((e) => e.loan_account_id === loan)!.fields.flatMap((f) => f.needed_for).filter((f) => f !== "benchmark")).toEqual([]);
+        expect(mortgageUpcomingMonthsByLoan(today, "clp").some((l) => l.loanAccountId === loan)).toBe(false);
+      }
+    } finally {
+      setLoanFields(loan, { payment_type: "variable", agreed_payment_loan: null, term_cuotas: 360 });
+      set.run("4", toMinorIn(2760, "uf"), loan, label);
+      clearAggregationCache();
+    }
+  });
+
+  it("sends one line, and marks its term, where the usual pace is the minimum's own path", async () => {
+    if (skip) return;
+    // At no interest the annuity is a level amortization: 2760 over 276 cuotas is the 10 a month he pays.
+    setLoanFields(loan, { annual_rate: 0, term_cuotas: 278 });
+    try {
+      const g = (await cachedAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
+      if (g.kind !== "mortgage") throw new Error("not the mortgage page");
+      const { lines, saving, terms } = g.mortgage.projection!;
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatchObject({ kind: "usual", payoff: { cuotas: 276 } });
+      expect(saving).toBeNull();
+      expect(terms.some((t) => t.term === "usual")).toBe(false);
+      expect(terms.filter((t) => t.highlighted).map((t) => t.years)).toEqual([278 / 12]);
+      setLoanFields(loan, { term_cuotas: 279 });
+      const other = (await cachedAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
+      if (other.kind !== "mortgage") throw new Error("not the mortgage page");
+      expect(other.mortgage.projection!.lines).toHaveLength(2);
+    } finally {
+      setLoanFields(loan, { annual_rate: 0.05, term_cuotas: 360 });
+    }
+  });
+
+  it("marks the maximum, with no term beside it, where the usual payment is the maximum", () => {
+    if (skip) return;
+    const sheet = deptoLedgerForLoan(loan);
+    const ledger = sheet.map(mortgageLedgerRowDto);
+    const next = mortgageLedgerDto({ accountId: loan, ledger: sheet, rows: sheet, loanAccountId: loan }).payment_scenarios!.find((s) => s.is_next_payment)!;
+    const strip = (max: number) =>
+      deptoProjection({
+        ledger, terms: loanTerms(loan), unit: "clp", asOf: today,
+        next: { ...next, scenarios: next.scenarios.map((c) => (c.term === "max" ? { ...c, payment_loan: max } : c)) },
+      })!;
+    const usual = strip(80).lines[0]!.payment_loan!;
+    const { lines, terms } = strip(usual);
+    expect(terms.filter((t) => t.highlighted || t.term === "usual").map((t) => t.term)).toEqual(["max"]);
+    expect(lines).toHaveLength(2);
   });
 
   it("lists the mortgage in «Upcoming» at the page's usual payment, the minimum and maximum as bounds", async () => {
     if (skip) return;
     const proj = (await buildAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
     if (proj.kind !== "mortgage") throw new Error("not the mortgage page");
-    const usual = proj.mortgage.projection!.usual_payment_loan;
+    const usual = proj.mortgage.projection!.lines[0]!.payment_loan!;
     const items = mortgageUpcomingMonthsByLoan(today, "clp")
       .filter((l) => l.loanAccountId === loan)
       .flatMap((l) => l.months.flatMap((m) => m.items));
@@ -390,7 +483,38 @@ describe("the property and mortgage pages on one ledger", () => {
     expect(month.total_in_unit).toBe(month.items.reduce((a, i) => a + i.amount_in_unit, 0));
   });
 
-  it("a fixed payment shows the agreed amount alone: no minimum, no projection, and no extra capital inside a cuota", async () => {
+  it("a prepayment after the last cuota moves the next minimum, the terms, the projection and «Upcoming» together", async () => {
+    if (skip) return;
+    const page = async () => {
+      clearAggregationCache();
+      const g = (await buildAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
+      if (g.kind !== "mortgage") throw new Error("not the mortgage page");
+      return g.mortgage;
+    };
+    // The last cuota becomes a prepayment: cuota 4 is then the next one, and what is owed stays 2.760.
+    const relabel = db.prepare(`UPDATE loan_payments SET cuota = ? WHERE loan_account_id = ? AND cuota = ?`);
+    relabel.run("prepago 2", loan, "4");
+    try {
+      const { payments, projection } = await page();
+      const insurance = deptoLedgerForLoan(loan).find((r) => r.cuota === "3")!.total_seguros_uf!;
+      const formula = (term: number) => computeMortgageScenarioPaymentUf(2760, term, 4, insurance, 0.05, 3)!;
+      expect(payments.next).toMatchObject({ cuota: "4", min_loan: formula(360) });
+      const minimum = projection!.lines.find((l) => l.kind === "minimum")!;
+      expect(minimum.payment_loan).toBe(formula(360));
+      // The line's first cuota is that payment: what it pays down, the interest on what is owed, and the insurance.
+      expect(2760 - minimum.payoff.path[1]!.balance_loan + 2760 * MONTH_AT_5 + insurance).toBeCloseTo(formula(360), 4);
+      expect(projection!.terms.find((t) => t.term === 30)!.payment_loan).toBe(formula(360));
+      expect(projection!.terms.find((t) => t.term === 10)!.payment_loan).toBe(formula(120));
+      const item = mortgageUpcomingMonthsByLoan(today, "clp").find((l) => l.loanAccountId === loan)!.months[0]!.items[0]!;
+      expect(item.cuota).toBe(4);
+      expect(item.bounds_clp!.min).toBe(Math.round(formula(360) * ufProjector().ufOn(item.due_iso)));
+    } finally {
+      relabel.run("4", loan, "prepago 2");
+      clearAggregationCache();
+    }
+  });
+
+  it("a fixed payment shows the agreed amount alone: no minimum, a projection of one line, and no extra capital inside a cuota", async () => {
     if (skip) return;
     setLoanFields(loan, { payment_type: "fixed", agreed_payment_loan: 23.5 });
     try {
@@ -398,7 +522,18 @@ describe("the property and mortgage pages on one ledger", () => {
       const g = bundle.depto_glance!;
       if (g.kind !== "mortgage") throw new Error("not the mortgage page");
       const p = g.mortgage.payments;
-      expect(g.mortgage.projection).toBeNull();
+      // Cuotas 5 to 360, on the loan's day, down to nothing at the stated rate.
+      expect(g.mortgage.projection).toMatchObject({ lines: [{ kind: "agreed" }], saving: null, terms: [] });
+      const own = g.mortgage.projection!.lines[0]!;
+      expect(own).toMatchObject({ payment_loan: 23.5, payment_pay: p.next!.agreed!.pay, payoff: { cuotas: 356 } });
+      expect(own.payoff.path[1]!.date).toBe(p.next!.date);
+      expect(own.payoff.end_date).toBe(`${addCalendarMonths(p.next!.date.slice(0, 7), 355)}-11`);
+      expect(own.payoff.path.at(-1)!.balance_loan).toBe(0);
+      expect(own.payoff.interest_loan).toBeCloseTo(356 * ((2760 * MONTH_AT_5) / (1 - (1 + MONTH_AT_5) ** -356)) - 2760, 5);
+      setLoanFields(loan, { annual_rate: null });
+      const noRate = (await cachedAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
+      if (noRate.kind !== "mortgage") throw new Error("not the mortgage page");
+      expect(noRate.mortgage.projection).toBeNull();
       expect(p.fixed_payment).toBe(true);
       expect(p.next).toMatchObject({ cuota: "5", min_loan: null, max_loan: null, min_share: null, agreed: { loan: 23.5, pay: expect.any(Number) } });
       const cuotas = p.rows.filter((r) => r.kind === "cuota");
@@ -413,7 +548,122 @@ describe("the property and mortgage pages on one ledger", () => {
       const items = mortgageUpcomingMonthsByLoan(today, "clp").filter((l) => l.loanAccountId === loan).flatMap((l) => l.months.flatMap((m) => m.items));
       expect(items[0]).toMatchObject({ cuota: 5, bounds_clp: null, amount: Math.round(23.5 * ufProjector().ufOn(items[0]!.due_iso)) });
     } finally {
-      setLoanFields(loan, { payment_type: "variable", agreed_payment_loan: null });
+      setLoanFields(loan, { payment_type: "variable", agreed_payment_loan: null, annual_rate: 0.05 });
+    }
+  });
+
+  it("a prepayment after the agreed payment was stated asks for the new one, and shows no figure until it is given", async () => {
+    if (skip) return;
+    const key = `mortgage-agreed-payment-outdated:${loan}`;
+    const differsKey = loanFieldConditionKey(loan, "loan.agreed_payment");
+    const open = () => openAppMessageKeys("mortgage-agreed-payment-outdated:");
+    const page = async () => {
+      const g = (await cachedAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
+      if (g.kind !== "mortgage") throw new Error("not the mortgage page");
+      return g.mortgage;
+    };
+    const asked = () => buildMortgageCompleteness().entries.find((e) => e.loan_account_id === loan)!.outdated_payment;
+    const upcoming = () => mortgageUpcomingMonthsByLoan(today, "clp").filter((l) => l.loanAccountId === loan).flatMap((l) => l.months.flatMap((m) => m.items))[0]!;
+    const state = (source: string, value: number, on: string) => {
+      db.prepare(`DELETE FROM loan_field_statements WHERE loan_account_id = ? AND field = 'loan.agreed_payment' AND source = ?`).run(loan, source);
+      db.prepare(
+        `INSERT INTO loan_field_statements (loan_account_id, field, source, amount_minor, currency, stated_on) VALUES (?, 'loan.agreed_payment', ?, ?, 'uf', ?)`
+      ).run(loan, source, toMinorIn(value, "uf"), on);
+    };
+    const before = addDaysIso(prepagoDate, -1);
+    setLoanFields(loan, { payment_type: "fixed", agreed_payment_loan: 23.5 });
+    try {
+      const holds = await page();
+      expect(asked()).toBeNull();
+      expect(open()).toEqual([]);
+
+      state("person", 23.5, before);
+      settleLoanFieldConditions();
+      expect(open()).toEqual([key]);
+      const waits = await page();
+      expect(waits.payments.next).toMatchObject({ cuota: "5", agreed: null });
+      expect(waits.projection!.lines).toEqual([{ ...holds.projection!.lines[0]!, payment_loan: null, payment_pay: null, awaiting_since: prepagoDate }]);
+      expect(upcoming()).toMatchObject({ cuota: 5, estimated: true });
+      // The balance over the term's cuotas left at the stated rate, and the last cuota's insurance.
+      const ask = asked()!;
+      const insurance = deptoLedgerForLoan(loan).at(-1)!.total_seguros_uf!;
+      const annuity = (2760 * MONTH_AT_5) / (1 - (1 + MONTH_AT_5) ** -356);
+      expect(ask).toMatchObject({ stated: { value: 23.5, currency: "uf" }, stated_on: before, prepaid_on: prepagoDate, proposal: { cuotas: 356, balance: { value: 2760 } } });
+      expect(ask.proposal!.payment.value).toBeCloseTo(annuity + insurance, 3);
+      setLoanFields(loan, { annual_rate: null });
+      expect(asked()).toMatchObject({ prepaid_on: prepagoDate, proposal: null });
+      setLoanFields(loan, { annual_rate: 0.05 });
+
+      // Other data typed answers nothing; the figure itself does.
+      expect(open()).toEqual([key]);
+      setLoanFields(loan, { agreed_payment_loan: ask.proposal!.payment.value });
+      expect(open()).toEqual([]);
+      expect(asked()).toBeNull();
+      expect((await page()).projection!.lines[0]).toMatchObject({ payment_loan: ask.proposal!.payment.value, awaiting_since: null });
+
+      // The same figure as before is an answer too, and the cached page follows it.
+      state("person", 23.5, before);
+      expect((await page()).projection!.lines[0]!.awaiting_since).toBe(prepagoDate);
+      setLoanFields(loan, { agreed_payment_loan: 23.5 });
+      expect((await page()).projection!.lines[0]).toMatchObject({ payment_loan: 23.5, awaiting_since: null });
+
+      // The lender's word is read first, but not one from before the prepayment; and the two are not a difference.
+      state("vitest_lender", 24, before);
+      settleLoanFieldConditions();
+      expect(loanTerms(loan)).toMatchObject({ agreed_payment: 23.5, agreed_payment_outdated_by: null });
+      expect(openAppMessageKeys("mortgage-field-differs:")).toEqual([]);
+      state("person", 23.5, before);
+      settleLoanFieldConditions();
+      expect(open()).toEqual([key]);
+      // Stated on the prepayment's own day, it is the new one.
+      state("vitest_lender", 21, prepagoDate);
+      settleLoanFieldConditions();
+      expect(open()).toEqual([]);
+      expect(loanTerms(loan)).toMatchObject({ agreed_payment: 21, agreed_payment_outdated_by: null });
+
+      // With every word from before the prepayment, the newest is the last cuota known.
+      state("vitest_lender", 25, addDaysIso(before, -5));
+      expect(asked()).toMatchObject({ stated: { value: 23.5 }, stated_on: before });
+
+      // Two words on one cuota are a difference, told again when the prepayment that parted them is taken back.
+      const differs = () => openAppMessageKeys("mortgage-field-differs:");
+      const lenderSays = (days: number) => {
+        state("vitest_lender", 21, addDaysIso(prepagoDate, days));
+        settleLoanFieldConditions();
+      };
+      state("person", 23.5, prepagoDate);
+      lenderSays(1);
+      lenderSays(2);
+      expect(loanTerms(loan).agreed_payment).toBe(21);
+      expect(differs()).toEqual([differsKey]);
+      state("person", 23.5, before);
+      settleLoanFieldConditions();
+      expect(differs()).toEqual([]);
+      const relabel = db.prepare(`UPDATE loan_payments SET cuota = ? WHERE loan_account_id = ? AND cuota = ?`);
+      relabel.run("99", loan, "prepago 1");
+      try {
+        lenderSays(3);
+        lenderSays(4);
+        expect(differs()).toEqual([differsKey]);
+        // A person's word alone, with no prepayment after it, holds again.
+        dropLenderFields(loan, "vitest_lender");
+        settleLoanFieldConditions();
+        expect(open()).toEqual([]);
+        expect(asked()).toBeNull();
+      } finally {
+        relabel.run("prepago 1", loan, "99");
+      }
+      settleLoanFieldConditions();
+      expect(open()).toEqual([key]);
+      // A variable payment has no agreed one to ask for.
+      setLoanFields(loan, { payment_type: "variable" });
+      expect(open()).toEqual([]);
+      expect(asked()).toBeNull();
+    } finally {
+      dropLenderFields(loan, "vitest_lender");
+      setLoanFields(loan, { payment_type: "variable", agreed_payment_loan: null, annual_rate: 0.05 });
+      db.prepare(`DELETE FROM app_messages WHERE condition_key IN (?, ?)`).run(key, differsKey);
+      db.prepare(`DELETE FROM identity_check_streaks WHERE condition_key = ?`).run(differsKey);
     }
   });
 

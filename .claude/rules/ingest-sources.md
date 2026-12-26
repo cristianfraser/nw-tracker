@@ -330,13 +330,13 @@ paths:
     with a second login.
   - Only a page that states a wrong credential latches logins off, until the Keychain item changes. That wording is still a
     guess: add the real one to `lider_login_failure.py` when it is seen.
-  - **A person answers the site's bot check, not the app** (owner's decision). Only `--hand-check`, by hand at the
-    screen, opens the sign-in form; it waits for the person, then types the stored clave and reads the card.
-  - Any other run reads with the saved session. One that ended, or a check on the page, stops the run and latches
-    `hand_check` (`bank-login:lider`) until someone signs in: no run signs in by itself, even when the page holds a token.
-  - **`"solve_bot_check": true` in `cfraser/lider-fetch.json`, off by default, lets the program pass the check by itself**
-    and sign in on any run; the setup wizard does not offer it. A failed check then latches for 20 hours
-    (`--retry-turnstile`, the nightly's one retry, never overrides a rejected clave).
+  - **The program passes the site's bot check by itself** (owner's decision), and signs in on any run whose session
+    ended. A failed check latches for 20 hours (`--retry-turnstile`, the nightly's one retry, never overrides a
+    rejected clave).
+  - **`"solve_bot_check": false` in `cfraser/lider-fetch.json` leaves the check to a person**: only `--hand-check`,
+    by hand at the screen, opens the sign-in form. Any other run reads with the saved session; one that ended, or a
+    check on the page, stops the run and latches `hand_check` (`bank-login:lider`) until someone signs in: no run
+    signs in by itself, even when the page holds a token.
   - Its browser profile keeps the sign-in and never the HTTP cache: after the site publishes a new build, a cached page
     stays blank.
   - Setup: Python 3.13 venv `ingest/python/.scrapling-venv`, `pip install "scrapling[fetchers]"`, then
@@ -585,7 +585,8 @@ paths:
   that does not name the lender, ask a person. A receipt with no line yet waits. Never ask which card pays: it changes.
 - **`mortgage.lender_statement`: MetLife's portal** (`mortgageLenderStatementApply.ts`).
   - **A cuota on file is only cross-checked**, one logged by hand too: any difference is a conflict and nothing is
-    written, the quote included. The same day and pesos make it the same cuota, whatever number the person gave it.
+    written, the quote included. The one exception: of a `fixed` loan's cuota typed by hand, principal and extra are
+    compared as one sum, and the lender's split is taken. The same day and pesos make it the same cuota, whatever number the person gave it.
   - The portal lists six months of cuotas until its «Fecha inicio» is set. A first read takes them all, a later one what
     the server lacks (`mortgage_history_on_file`). **Set that field in one step, never empty it first**: the page then
     asks for no day and replaces the table with an error.
@@ -607,7 +608,8 @@ paths:
   - The balance check is a verdict that must stand two reads: the portal may lag behind.
   - The sign-in code may be requested three times at most, so a run asks once and never resends. A refused clave latches
     logins off until the Keychain item changes.
-  - The bank posts the new cuota overnight before the 11th, hence that day's extra run at 07:00. A run that stores a new
+  - The bank posts the new cuota overnight before the loan's cuota day (`loan.cuota_day`), hence that day's extra run at
+    07:00. With no day stated the portal is not read on a schedule (`mortgage-cuota-day-missing:<loan>`): never assume one. A run that stores a new
     receipt reads the portal in the same run.
 - **What describes a mortgage is one field set** (`server/contracts/src/mortgageFields.ts`), for any lender. A source
   declares there what it always states and what it may (`mortgageSources.ts`); a new lender sends
@@ -615,10 +617,12 @@ paths:
   the lender's silently a typed one: `mortgage-field-differs:<loan>:<field>`.
 - **A loan is computed by its own data** (`loanTerms.ts`: payment type, cuota day, rate, term, the minimum's extra cuotas,
   life insurance factor), never by a default: without one, what needs it is null and the completeness names the field
-  (`needed_for`).
+  (`needed_for`). Its yearly rate becomes a month's only in `loanRate.ts`, compounded: a twelfth is above what lenders charge.
 - **A loan's payment type is stated, never inferred** from its cuotas or its rate's kind. A `variable` one has a computed
-  minimum, a projection and extra capital; a `fixed` one shows the agreed payment alone, though `loan_payments` keeps
+  minimum, a projection and extra capital; a `fixed` one shows the agreed payment and one path to the term's last cuota, though `loan_payments` keeps
   whatever its lender states.
+- **An agreed payment stated before the loan's last prepayment is the old cuota** (`loanAgreedPayment.ts`): the bank lowers
+  the cuota and keeps the term. Never show it as the next one («Upcoming» lists it, marked as an estimate) nor write the proposed one by itself: a person or the lender states it.
 - **A lender's cuotas are written from the balance the ledger opens with, as far as the stated balances are explained**
   (`loanFillForward.ts`; the rule is in its header). Only a prepayment a person confirmed or typed, or one the lender
   lists, explains a fall: **never write from a simulation there**. What stops it is `mortgage-fill-stopped:<loan>`, and
@@ -924,9 +928,12 @@ paths:
   - Setting the route the page is already on loads nothing, so a step must not wait for a call after it.
 - **The site's term-deposit view lists only open and uncollected ones.** `siteTermDeposits.ts` keeps an answer that lists
   one and imports nothing, since none has been seen yet. Past ones are in the tax certificates view
-  (`siteTaxCertificates.ts`): three income years, asked for until answered, last year's until July.
+  (`siteTaxCertificates.ts`): the last three income years and every older one asked for and never obtained,
+  dropped only when the bank lists no certificate for it (a year the view does not offer stays); last year's «none»
+  is final from July.
   - A redirect (302) there is no answer, cause unknown: some calls answered at the next try, one year's list never has.
-    The year is asked again at the next run, and fails the step only while it is due (until July).
+    The year is asked again at the next run, and fails the step only while it is due (until July): after that it
+    is one `deposit-certificate-missing` notice per year, as is one the view does not offer.
   - The file is read from its call's answer, not as a download: a download that never came keeps `downloadTo` listening,
     and it took the next year's file.
 - **Context frames are passed explicitly, never through AsyncLocalStorage** (`trace.ts`), which the keep-alive timer would

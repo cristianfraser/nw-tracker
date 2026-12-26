@@ -569,7 +569,8 @@
       "colPaid": "paid",
       "colNext": "next payment",
       "colRate": "rate",
-      "colPayoff": "payoff · usual pace",
+      "colPayoff": "payoff",
+      "paidOff": "paid off",
       "paidOf": "{{share}} of {{original}}",
       "paidShare": "{{share}} paid",
       "cuotasLeft": "{{count}} payments left",
@@ -1130,6 +1131,7 @@
       "paymentCurrency": "Payments charged in",
       "create": "Add property",
       "numberRequired": "Enter a number above zero in «{{field}}».",
+      "paymentTypeRequired": "Choose the payment type.",
       "created": "Property added.",
       "openProperty": "Open the property",
       "openLoan": "Open the loan"
@@ -2083,6 +2085,14 @@
           "figure": "What it took off the debt ({{currency}})",
           "figureRequired": "Enter what the prepayment took off the debt."
         },
+        "outdatedPayment": {
+          "ask": "The agreed payment on file, {{amount}}, was stated on {{stated}}, before the prepayment of {{prepaid}}. The bank lowers the payment and keeps the term, so state the new one.",
+          "basis": "Proposed from the {{balance}} owed, the {{cuotas}} payments left of the term and the loan's rate, with the last payment's insurance ({{insurance}}).",
+          "noProposal": "The app cannot propose a figure: it needs the annual rate, the number of payments, the payment's day and the insurance of the last payment.",
+          "confirm": "Yes, the payment is now {{amount}}",
+          "figure": "New agreed payment, insurance included ({{currency}})",
+          "figureRequired": "Enter the new agreed payment."
+        },
         "paymentType": {
           "none": "Not stated",
           "variable": "Variable: you choose what to pay above a minimum",
@@ -2207,12 +2217,14 @@
       "prepaid": "prepaid",
       "invested": "invested",
       "usualPace": "{{amount}}/month",
+      "awaitingPayment": "new payment to confirm: the one on file is from before the prepayment of {{date}}",
       "minimum": "minimum",
       "saving": "saving",
       "cuotasYears": "{{cuotas}} payments · {{years}} years",
       "yearsEarlier": "{{years}} years sooner",
       "termYears": "{{years}} years",
       "termMax": "maximum",
+      "paidOffOn": "Paid off on {{date}}: nothing is owed.",
       "noLedger": "This loan has no payments on file yet.",
       "editMinimum": "Correct the minimum payment",
       "editMinimumTitle": "Minimum payment of cuota {{cuota}}",
@@ -2531,6 +2543,10 @@
       "ipc_official": "The official IPC has not been synced yet. It loads by itself at the next market sync.",
       "observado_usd": "The dólar observado has not been synced yet. It loads by itself at the next market sync.",
       "observado_eur": "This page needs the Banco Central's observed euro, which is not synced: it needs a free Banco Central account (BCENTRAL_EMAIL and BCENTRAL_PASSWORD in the server's .env)."
+    },
+    "noDataYet": {
+      "ledger": "No data yet. Run the import, and this page is worked out from what it brings.",
+      "dollar_rate": "No dollar rate on file yet. The market sync loads it."
     },
     "unitWithoutRates": "There are no {{unit}} rates on file yet, so nothing can be shown in it. Choose another display currency. The market sync loads the rates; the euro's need a free Banco Central account.",
     "apiBadResponse": "The server sent an unexpected response. Try again in a moment.",

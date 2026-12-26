@@ -330,17 +330,17 @@ describe("real-estate group glance", () => {
     fileUnderGroup(props[i]!, 90 + i);
     const insMov = db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, ?, ?)`);
     const scale = i + 1;
-    const rows = [paymentRow({ cuota: "pie", occurred_on: month(pieBack), amount_clp: 58_000_000 * scale, credito_restante_uf: 3000 * scale })];
+    const rows = [paymentRow({ cuota: "pie", occurred_on: month(pieBack), amount_clp: 72_000_000 * scale, credito_restante_uf: 3000 * scale })];
     for (let n = 1; pieBack - n >= 2; n++) {
       rows.push(
         paymentRow({
           cuota: String(n),
           occurred_on: month(pieBack - n),
-          amount_clp: 1_200_000,
+          amount_clp: 1_215_000,
           credito_restante_uf: 3000 * scale - 14 * n,
           amortizacion_clp: 558_400,
           amortizacion_ext_clp: 0,
-          interes_clp: 601_500,
+          interes_clp: 616_500,
           incendio_clp: 20_050,
           desgravamen_clp: 20_050,
           min_uf: 30,
@@ -348,7 +348,7 @@ describe("real-estate group glance", () => {
         })
       );
     }
-    upsertPropertyAppraisalUf(props[i]!, month(pieBack), 5400 * scale);
+    upsertPropertyAppraisalUf(props[i]!, month(pieBack), 6000 * scale);
     for (const r of rows) {
       const prop = insMov.run(props[i], r.amount_clp, r.occurred_on, deptoPaymentHumanNote("property", r.cuota, false), null);
       insertLoanPaymentRow({ movement_id: Number(prop.lastInsertRowid), loan_account_id: loans[i]!, leg: "property", origin: "import", ...loanPaymentColumnsFromPaymentRow(r) });

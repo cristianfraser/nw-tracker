@@ -8,6 +8,7 @@ import {
 } from "nw-tracker-contracts";
 import { chileCalendarAddDays, chileWallClockAt, dateAtTimeZoneWallClock } from "./chileDate.js";
 import { DAILY_RUN_REPEAT_WINDOW_MINUTES } from "./dailyRunLog.js";
+import { mortgageCuotaCycleOf, mortgageCuotaWindow } from "./mortgageCuotaDay.js";
 
 /**
  * When the ingest service runs (docs/ingest-split-plan.md, Phase 2) — one pure decision:
@@ -19,7 +20,7 @@ import { DAILY_RUN_REPEAT_WINDOW_MINUTES } from "./dailyRunLog.js";
  *   (a manual run, or a LaunchAgent run before this scheduler took over), and is skipped when a
  *   run finished less than an hour ago (a manual run just before the slot).
  * - The hourly poll answers the :30 slot of every hour, plus one extra slot at 07:00 Chile
- *   on the 11th while the mortgage lender's quote of the cycle's cuota is not stored
+ *   on the loan's cuota day while the mortgage lender's quote of the cycle's cuota is not stored
  *   (`metlifeQuoteSlotAtOrBefore`): the bank posts the new cuota overnight, and the 07:00 run
  *   reads it before the user pays.
  * - A slot answered here is queued (docs/job-queue-plan.md): a run in flight makes it wait in the
@@ -363,8 +364,6 @@ export function decidePayslipsRun(i: {
 // ---------------------------------------------------------------------------------------------
 // The mortgage lender's portal (MetLife Hipotecario)
 
-/** The bank posts the next cuota's quote overnight before this day of the month (the cuota's window opens on it). */
-export const METLIFE_QUOTE_DAY_OF_MONTH = 11;
 /** The extra hourly run on the quote day, in Chile hours. */
 export const METLIFE_QUOTE_HOUR_CHILE = 7;
 /** The portal is never read twice within this long (every sign-in mails a code). */
@@ -372,45 +371,51 @@ export const METLIFE_READ_MIN_GAP_MINUTES = 60;
 /** A payment receipt asks for a `posted` read for this many days; then the nightly quote reads (or the user) take over. */
 export const METLIFE_POSTED_READ_WINDOW_DAYS = 10;
 
-function nextCalendarMonth(ym: string): string {
-  const [y, m] = [Number(ym.slice(0, 4)), Number(ym.slice(5, 7))];
-  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+/**
+ * What says when the portal quotes the next cuota: the loan's own day (`loan.cuota_day`: the bank posts the
+ * cuota overnight before it, and its window opens on it); or, while no loan is on file to state one, the last
+ * due day the readings that wait name (null: no reading yet).
+ */
+export type MetlifeQuoteDays = { cuota_day: number } | { stated_until: string | null };
+
+/** The cuota that can be paid at `now`, and the month its lender calls it due in: the one its window ends in. */
+function metlifeCycleAt(ymd: string, cuotaDay: number): { start: string; dueMonth: string } {
+  const { start, end } = mortgageCuotaWindow(mortgageCuotaCycleOf(ymd, cuotaDay), cuotaDay);
+  return { start, dueMonth: end.slice(0, 7) };
 }
 
 /**
- * Whether the cycle's quote is missing: from 07:00 Chile on the 11th of month M through M's end,
- * the cuota quoted is the one due the 10th of M + 1, and no stored quote names a due day in M + 1
- * (or later). Before the 11th nothing is asked (that cycle's cuota was quoted the month before).
+ * Whether the cycle's quote is missing: from 07:00 Chile on the cuota's day to the end of its window, no
+ * stored quote names a due day in the month the window ends in (or later). With no loan on file, once
+ * the last due day stated has passed: only then does the portal have another cuota to quote.
  */
-export function metlifeQuoteMissing(now: Date, latestQuoteDueOn: string | null): boolean {
+export function metlifeQuoteMissing(now: Date, days: MetlifeQuoteDays, latestQuoteDueOn: string | null): boolean {
   const wall = chileWallClockAt(now);
-  const day = Number(wall.ymd.slice(8, 10));
-  if (day < METLIFE_QUOTE_DAY_OF_MONTH) return false;
-  if (day === METLIFE_QUOTE_DAY_OF_MONTH && wall.hour < METLIFE_QUOTE_HOUR_CHILE) return false;
-  const cycleDueMonth = nextCalendarMonth(wall.ymd.slice(0, 7));
-  return latestQuoteDueOn == null || latestQuoteDueOn.slice(0, 7) < cycleDueMonth;
+  if ("stated_until" in days) return days.stated_until == null || days.stated_until < wall.ymd;
+  const { start, dueMonth } = metlifeCycleAt(wall.ymd, days.cuota_day);
+  if (wall.ymd === start && wall.hour < METLIFE_QUOTE_HOUR_CHILE) return false;
+  return latestQuoteDueOn == null || latestQuoteDueOn.slice(0, 7) < dueMonth;
 }
 
-/** 07:00 Chile on the 11th, when `now` is on or after it that same day and the quote is missing; else null. */
-export function metlifeQuoteSlotAtOrBefore(now: Date, latestQuoteDueOn: string | null): Date | null {
+/** 07:00 Chile on the cuota's day, when `now` is on or after it that same day and the quote is missing; else null. */
+export function metlifeQuoteSlotAtOrBefore(now: Date, days: MetlifeQuoteDays | null, latestQuoteDueOn: string | null): Date | null {
+  if (days == null || "stated_until" in days) return null;
   const wall = chileWallClockAt(now);
-  if (Number(wall.ymd.slice(8, 10)) !== METLIFE_QUOTE_DAY_OF_MONTH) return null;
-  if (!metlifeQuoteMissing(now, latestQuoteDueOn)) return null;
-  const slot = dateAtTimeZoneWallClock(wall.ymd, METLIFE_QUOTE_HOUR_CHILE, 0, "America/Santiago");
-  return slot.getTime() <= now.getTime() ? slot : null;
+  if (metlifeCycleAt(wall.ymd, days.cuota_day).start !== wall.ymd || !metlifeQuoteMissing(now, days, latestQuoteDueOn)) return null;
+  return dateAtTimeZoneWallClock(wall.ymd, METLIFE_QUOTE_HOUR_CHILE, 0, "America/Santiago");
 }
 
 /**
  * Whether this run reads the mortgage lender's portal, and why: `posted` while a payment receipt
  * of the last `METLIFE_POSTED_READ_WINDOW_DAYS` names a cuota due after the ledger's last one (the
  * portal states the posted cuota's parts and the balance after it); else `quote` while the cycle's
- * quote is missing (`metlifeQuoteMissing`); else null. Never within
- * `METLIFE_READ_MIN_GAP_MINUTES` of the last run that asked for a read, and never while the portal is not `wanted`.
+ * quote is missing (`metlifeQuoteMissing`) and its cuota is not in the ledger; else null. Never within
+ * `METLIFE_READ_MIN_GAP_MINUTES` of the last run that asked for a read, and never without `quoteDays`.
  */
 export function decideMetlifeRead(i: {
   now: Date;
-  /** Whether the portal is one to read: a loan of the lender is on file, or the person turned it on and its loan is still to be created. */
-  wanted: boolean;
+  /** Null when the portal is not one to read (`metlifeReadInputs`). */
+  quoteDays: MetlifeQuoteDays | null;
   /** Latest due day a stored quote of the loan names, or null. */
   latestQuoteDueOn: string | null;
   /** The month (YYYY-MM) the last regular cuota known (the ledger's, or a waiting reading's) was due in, or null. */
@@ -420,7 +425,7 @@ export function decideMetlifeRead(i: {
   /** When the last run that asked for a read was requested, or null. */
   lastReadRequestedAt: Date | null;
 }): { mode: "quote" | "posted"; reason: string } | null {
-  if (!i.wanted) return null;
+  if (i.quoteDays == null) return null;
   if (i.lastReadRequestedAt != null) {
     const since = i.now.getTime() - i.lastReadRequestedAt.getTime();
     if (since >= 0 && since < METLIFE_READ_MIN_GAP_MINUTES * 60_000) return null;
@@ -433,10 +438,12 @@ export function decideMetlifeRead(i: {
   if (awaiting) {
     return { mode: "posted", reason: `a payment receipt (paid ${awaiting.paid_on}) names the cuota due ${awaiting.due_on}, which the ledger lacks` };
   }
-  if (metlifeQuoteMissing(i.now, i.latestQuoteDueOn)) {
+  // A cuota paid before its quote was read has none any more: the portal lists only what is unpaid.
+  const paid = "cuota_day" in i.quoteDays && i.ledgerLastDueMonth != null && i.ledgerLastDueMonth >= metlifeCycleAt(today, i.quoteDays.cuota_day).dueMonth;
+  if (!paid && metlifeQuoteMissing(i.now, i.quoteDays, i.latestQuoteDueOn)) {
     return {
       mode: "quote",
-      reason: `no quote for the cuota due in ${nextCalendarMonth(today.slice(0, 7))} yet (latest quote due ${i.latestQuoteDueOn ?? "none"})`,
+      reason: `no quote for ${"cuota_day" in i.quoteDays ? `the cuota due in ${metlifeCycleAt(today, i.quoteDays.cuota_day).dueMonth}` : "the next cuota"} yet (latest quote due ${i.latestQuoteDueOn ?? "none"})`,
     };
   }
   return null;

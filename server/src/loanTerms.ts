@@ -6,6 +6,7 @@
  * completeness names the field and those figures (`needed_for`). A leaf over the statements.
  */
 import { LOAN_PAYMENT_TYPES, type LoanPaymentType } from "nw-tracker-contracts";
+import { agreedPaymentOf } from "./loanAgreedPayment.js";
 import { loanFieldValue, type StatedLoanField } from "./loanFieldStatements.js";
 
 export type LoanTerms = {
@@ -17,10 +18,14 @@ export type LoanTerms = {
   minimum_extra_cuotas: number | null;
   /** The whole cuota of a fixed payment, in the loan's currency. */
   agreed_payment: number | null;
+  /** The day of the prepayment that payment was stated before (`loanAgreedPayment.ts`): it is the old cuota. Null while it holds. */
+  agreed_payment_outdated_by: string | null;
   /** A fraction: 0.04 is 4%. */
   annual_rate: number | null;
   /** The number of cuotas the loan was granted for. */
   term_cuotas: number | null;
+  /** The day the first cuota that paid something was due: where the schedule counts from (`mortgageScenarioPayments.ts`). */
+  first_cuota_on: string | null;
   /** A cuota's life insurance ÷ the balance before it, both in the payments' currency. */
   life_insurance_factor: number | null;
 };
@@ -31,14 +36,22 @@ export const NO_LOAN_TERMS: LoanTerms = {
   cuota_day: null,
   minimum_extra_cuotas: null,
   agreed_payment: null,
+  agreed_payment_outdated_by: null,
   annual_rate: null,
   term_cuotas: null,
+  first_cuota_on: null,
   life_insurance_factor: null,
 };
 
 function numberOf(loanAccountId: number, field: StatedLoanField): number | null {
   const value = loanFieldValue(loanAccountId, field)?.value ?? null;
   if (value != null && typeof value !== "number") throw new Error(`loan ${loanAccountId}: ${field} is not a number`);
+  return value;
+}
+
+function dayOf(loanAccountId: number, field: StatedLoanField): string | null {
+  const value = loanFieldValue(loanAccountId, field)?.value ?? null;
+  if (value != null && typeof value !== "string") throw new Error(`loan ${loanAccountId}: ${field} is not a day`);
   return value;
 }
 
@@ -53,13 +66,16 @@ export function loanPaymentType(loanAccountId: number): LoanPaymentType | null {
 
 export function loanTerms(loanAccountId: number | null): LoanTerms {
   if (loanAccountId == null) return NO_LOAN_TERMS;
+  const agreed = agreedPaymentOf(loanAccountId);
   return {
     payment_type: loanPaymentType(loanAccountId),
     cuota_day: numberOf(loanAccountId, "loan.cuota_day"),
     minimum_extra_cuotas: numberOf(loanAccountId, "loan.minimum_extra_cuotas"),
-    agreed_payment: numberOf(loanAccountId, "loan.agreed_payment"),
+    agreed_payment: agreed?.value ?? null,
+    agreed_payment_outdated_by: agreed?.outdated_by ?? null,
     annual_rate: numberOf(loanAccountId, "loan.annual_rate"),
     term_cuotas: numberOf(loanAccountId, "loan.term_cuotas"),
+    first_cuota_on: dayOf(loanAccountId, "loan.first_cuota_on"),
     life_insurance_factor: numberOf(loanAccountId, "loan.life_insurance_factor"),
   };
 }

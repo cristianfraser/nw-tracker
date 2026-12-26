@@ -169,6 +169,7 @@ describe("the mortgage loan list framed from the nav tree", () => {
       next: { date: "2031-03-05", min_loan: 20, max_loan: null, min: 750_000 },
       annual_rate: 0.04,
       payoff: { date: "2045-01-05", cuotas: 167 },
+      paid_off_on: null,
     });
     const glance = {
       unit: "clp",

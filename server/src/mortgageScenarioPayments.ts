@@ -1,23 +1,49 @@
 import {
   DEPTO_PAYMENT_SCENARIO_TERMS,
-  firstDeptoMortgagePaymentYmd,
   type DeptoMortgageSheetRow,
   type DeptoPaymentScenarioCell,
   type DeptoPaymentScenarioRow,
   isDeptoMortgagePaymentCuota,
 } from "./deptoDividendosLedger.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
+import { currencySmallestCoin } from "./displayUnits.js";
+import { monthlyRateOfAnnual } from "./loanRate.js";
 import type { LoanTerms } from "./loanTerms.js";
-import { mortgageCuotaDueOn } from "./mortgageCuotaDay.js";
+import { mortgageCuotaCycleOf, mortgageCuotaDueOn, mortgageCuotaWindow } from "./mortgageCuotaDay.js";
 import { loanToPaymentRate, roundToPaymentCoin } from "./deptoDividendosLedger.js";
 
 function roundUf5(v: number): number {
   return Math.round(v * 1e5) / 1e5;
 }
 
-/** Month (YYYY-MM) of the first mortgage payment: where the schedule counts from; null before any. */
-function firstMortgageScheduleMonth(ledger: readonly { cuota: string; occurred_on: string }[]): string | null {
-  return firstDeptoMortgagePaymentYmd(ledger)?.slice(0, 7) ?? null;
+type LedgerPaymentRow = { cuota: string; occurred_on: string };
+
+/** What a loan's schedule is laid out by: its cuota's day, and the day its first cuota was due when somebody stated it. */
+export type ScheduleTerms = Pick<LoanTerms, "cuota_day" | "first_cuota_on">;
+
+/**
+ * Where a loan's schedule counts from: the ledger's first cuota and the month it is scheduled in. That is
+ * the cuota the stated first day is of, by its whole window: a lender may state the first day or the last.
+ * With none stated, the month that cuota was paid in. A ledger opened once the stated cuota could be paid
+ * and whose first cuota was paid after its window does not have it: it was paid before, nobody stated the
+ * number of the one the ledger has, and it counts from that one's own payment too. A ledger opened earlier
+ * cannot have missed it, so a late payment is still of it. Null before any cuota, and while nobody stated
+ * the cuota's day.
+ */
+function scheduleStart(ledger: readonly LedgerPaymentRow[], terms: ScheduleTerms): { month: string; cuota: number } | null {
+  const [first] = ledger
+    .flatMap((r) => {
+      const cuota = numericCuota(r.cuota);
+      return cuota == null ? [] : [{ cuota, paidOn: r.occurred_on }];
+    })
+    .sort((a, b) => a.cuota - b.cuota);
+  if (terms.cuota_day == null || first == null) return null;
+  const own = { month: first.paidOn.slice(0, 7), cuota: first.cuota };
+  if (terms.first_cuota_on == null) return own;
+  const statedMonth = mortgageCuotaCycleOf(terms.first_cuota_on, terms.cuota_day);
+  const window = mortgageCuotaWindow(statedMonth, terms.cuota_day);
+  const openedBefore = ledger.some((r) => r.occurred_on < window.start);
+  return openedBefore || first.paidOn <= window.end ? { month: statedMonth, cuota: first.cuota } : own;
 }
 
 /** The month cuota `cuotaNum` is scheduled in, counting from the ledger's first numeric cuota; null for one before it. */
@@ -26,20 +52,18 @@ export function mortgageScheduleMonthForCuota(firstScheduleMonth: string, firstC
   return offset < 0 ? null : addCalendarMonths(firstScheduleMonth, offset);
 }
 
-/** The month the ledger's last numeric cuota was scheduled in; null when it has none. */
-export function lastLedgerCuotaScheduleMonth(ledger: readonly { cuota: string; occurred_on: string }[]): string | null {
-  const first = firstMortgageScheduleMonth(ledger);
-  const numeric = ledger.map((r) => numericCuota(r.cuota)).filter((n): n is number => n != null);
-  if (first == null || numeric.length === 0) return null;
-  return mortgageScheduleMonthForCuota(first, Math.min(...numeric), Math.max(...numeric));
+/** The month the ledger's last numeric cuota was scheduled in; null when it has none or its day is not stated. */
+export function lastLedgerCuotaScheduleMonth(ledger: readonly LedgerPaymentRow[], terms: ScheduleTerms): string | null {
+  const start = scheduleStart(ledger, terms);
+  return start && mortgageScheduleMonthForCuota(start.month, start.cuota, Math.max(...ledger.map((r) => numericCuota(r.cuota) ?? 0)));
 }
 
 /** The cuota after the ledger's last one and the day it is due from, whatever today is; null before the first cuota. */
-export function nextCuotaOfLedger(ledger: readonly { cuota: string; occurred_on: string }[], cuotaDay: number): { cuota: number; due_on: string } | null {
-  const month = lastLedgerCuotaScheduleMonth(ledger);
-  if (month == null) return null;
+export function nextCuotaOfLedger(ledger: readonly LedgerPaymentRow[], terms: ScheduleTerms): { cuota: number; due_on: string } | null {
+  const month = lastLedgerCuotaScheduleMonth(ledger, terms);
+  if (month == null || terms.cuota_day == null) return null;
   const last = Math.max(...ledger.map((r) => numericCuota(r.cuota) ?? 0));
-  return { cuota: last + 1, due_on: mortgageCuotaDueOn(addCalendarMonths(month, 1), cuotaDay) };
+  return { cuota: last + 1, due_on: mortgageCuotaDueOn(addCalendarMonths(month, 1), terms.cuota_day) };
 }
 
 function numericCuota(cuota: string): number | null {
@@ -72,9 +96,39 @@ function balanceUfForNextPayment(row: DeptoMortgageSheetRow): number | null {
 }
 
 /**
- * French amortization P+I+seguros (UF) at the yearly rate ÷ 12 — matches Numbers `K36*r/(1-(1+r)^-n)+AY`,
- * over the term less the cuota's number plus the loan's own `extraCuotas` (`loan.minimum_extra_cuotas`).
+ * What the loan owes today: the balance after the ledger's last row, a prepayment or a cuota alike (the
+ * loader puts same-day rows in the order they were paid). Null when that row states none.
  */
+export function ledgerBalanceOwed(ledger: readonly DeptoMortgageSheetRow[]): number | null {
+  return ledger.at(-1)?.credito_restante_uf ?? null;
+}
+
+/** Whether a balance is none: the loan currency's smallest coin or less is the rounding of the last payment's parts. */
+export function isPaidOffBalance(balance: number, loanCurrency: string): boolean {
+  return balance <= currencySmallestCoin(loanCurrency);
+}
+
+/** Whether the ledger's last row left nothing owed. */
+export function isLoanPaidOff(ledger: readonly DeptoMortgageSheetRow[]): boolean {
+  const last = ledger.at(-1);
+  return last?.credito_restante_uf != null && isPaidOffBalance(last.credito_restante_uf, last.loan_currency);
+}
+
+/** The level payment, interest included, that pays `balance` off in `cuotas` cuotas. */
+export function annuityPayment(balance: number, monthlyRate: number, cuotas: number): number {
+  return monthlyRate === 0 ? balance / cuotas : (balance * monthlyRate) / (1 - (1 + monthlyRate) ** -cuotas);
+}
+
+/**
+ * How many cuotas the minimum of cuota `cuota` is spread over, itself included: the term less its number, plus the
+ * loan's own `extraCuotas` (`loan.minimum_extra_cuotas`). With 1 the last one is the term's; with more, whoever pays
+ * only the minimum still owes when the term ends, and goes on that many cuotas less one.
+ */
+export function minimumCuotasLeft(termCuotas: number, cuota: number, extraCuotas: number): number {
+  return termCuotas - cuota + extraCuotas;
+}
+
+/** The minimum of a cuota: the annuity over {@link minimumCuotasLeft} at the yearly rate's month (`loanRate.ts`), plus insurance (loan currency). */
 export function computeMortgageScenarioPaymentUf(
   balanceUfBefore: number,
   plazoMesesTotal: number,
@@ -84,14 +138,8 @@ export function computeMortgageScenarioPaymentUf(
   extraCuotas: number
 ): number | null {
   if (!Number.isFinite(balanceUfBefore) || balanceUfBefore <= 0) return null;
-  if (plazoMesesTotal < paymentNum) return null;
-  const remaining = plazoMesesTotal - paymentNum + extraCuotas;
-  if (remaining <= 0) return null;
-  const r = annualRate / 12;
-  if (r === 0) return roundUf5(balanceUfBefore / remaining + insuranceUf);
-  const denom = 1 - Math.pow(1 + r, -remaining);
-  if (denom <= 1e-12) return null;
-  return roundUf5((balanceUfBefore * r) / denom + insuranceUf);
+  const left = minimumCuotasLeft(plazoMesesTotal, paymentNum, extraCuotas);
+  return left <= 0 ? null : roundUf5(annuityPayment(balanceUfBefore, monthlyRateOfAnnual(annualRate), left) + insuranceUf);
 }
 
 function scheduledPayment(
@@ -119,7 +167,7 @@ function scenarioCell(
 ): Pick<DeptoPaymentScenarioCell, "payment_uf" | "payment_clp"> {
   const paymentNum = paymentNumber(sheetRow.cuota, monthsPaid);
   let paymentUf: number | null = null;
-  if (plazo != null && opts.annualRate != null && opts.extraCuotas != null && plazo >= paymentNum) {
+  if (plazo != null && opts.annualRate != null && opts.extraCuotas != null) {
     const bal = opts.isNext ? balanceUfForNextPayment(sheetRow) : balanceUfBeforePayment(sheetRow);
     if (bal != null) {
       paymentUf = computeMortgageScenarioPaymentUf(bal, plazo, paymentNum, insuranceUfFromRow(sheetRow), opts.annualRate, opts.extraCuotas);
@@ -147,7 +195,9 @@ function buildScenarioRow(
   for (const term of DEPTO_PAYMENT_SCENARIO_TERMS) {
     const plazo = term * 12;
     if (opts.termCuotas != null && plazo >= opts.termCuotas) continue;
-    scenarios.push({ term, ...scenarioCell(plazo, sheetRow, monthsPaid, scheduleYmd, opts) });
+    // A shorter term the loan is already past is no choice any more.
+    const past = plazo < paymentNumber(sheetRow.cuota, monthsPaid);
+    scenarios.push({ term, ...scenarioCell(past ? null : plazo, sheetRow, monthsPaid, scheduleYmd, opts) });
   }
   scenarios.push(maxScenarioCell(sheetRow, scheduleYmd));
   const minCell = scenarioCell(opts.termCuotas, sheetRow, monthsPaid, scheduleYmd, opts);
@@ -163,7 +213,7 @@ function buildScenarioRow(
   };
 }
 
-type ScenarioTerms = Pick<LoanTerms, "payment_type" | "cuota_day" | "annual_rate" | "term_cuotas" | "minimum_extra_cuotas">;
+type ScenarioTerms = Pick<LoanTerms, "payment_type" | "cuota_day" | "first_cuota_on" | "annual_rate" | "term_cuotas" | "minimum_extra_cuotas">;
 
 /** The lender's quote of one cuota: its minimum and maximum payment in UF (`mortgage_lender_quotes`). */
 export type MortgageCuotaQuote = { cuota: number; min_uf: number; max_uf: number };
@@ -175,9 +225,10 @@ export type MortgageCuotaQuote = { cuota: number; min_uf: number; max_uf: number
  * extra cuotas, it is null, and without the rate or the extra cuotas so are the term columns. Those use the same formula; `max` is the bank's posted cuota máxima (sheet `max_uf`).
  * CLP = UF × uf_daily on schedule date.
  * Appends a projected next-payment row at the end (shown first in the UI), on the schedule day of
- * the cuota after the ledger's last one. When the lender has
+ * the cuota after the ledger's last one: computed on what is owed today ({@link ledgerBalanceOwed}),
+ * with the last cuota's insurance and máxima. When the lender has
  * quoted that cuota (`quote`, its number the next row's), the row's minimum and maximum are the
- * quote's and it carries `quoted`; the term columns stay projections.
+ * quote's and it carries `quoted`; the term columns stay projections. A loan paid off has no next row.
  */
 export function buildDeptoPaymentScenarioRows(
   ledger: readonly DeptoMortgageSheetRow[],
@@ -187,8 +238,8 @@ export function buildDeptoPaymentScenarioRows(
   const cuotaDay = terms.cuota_day;
   if (terms.payment_type !== "variable" || cuotaDay == null) return [];
   const loan: ScenarioLoan = { annualRate: terms.annual_rate, termCuotas: terms.term_cuotas, extraCuotas: terms.minimum_extra_cuotas };
-  const firstMonth = firstMortgageScheduleMonth(ledger);
-  if (!firstMonth) return [];
+  const start = scheduleStart(ledger, terms);
+  if (!start) return [];
 
   const paymentRows = [...ledger]
     .filter((r) => isDeptoMortgagePaymentCuota(r.cuota))
@@ -198,31 +249,29 @@ export function buildDeptoPaymentScenarioRows(
     });
 
   const numericRows = paymentRows.filter((r) => numericCuota(r.cuota) != null);
-  if (numericRows.length === 0) return [];
-
-  const firstCuotaNum = numericCuota(numericRows[0]!.cuota)!;
 
   const historical: DeptoPaymentScenarioRow[] = [];
   let monthsPaid = 0;
   for (const sheetRow of numericRows) {
     const cuotaNum = numericCuota(sheetRow.cuota)!;
-    const month = mortgageScheduleMonthForCuota(firstMonth, firstCuotaNum, cuotaNum);
+    const month = mortgageScheduleMonthForCuota(start.month, start.cuota, cuotaNum);
     if (!month) continue;
     monthsPaid += 1;
     historical.push(buildScenarioRow(mortgageCuotaDueOn(month, cuotaDay), sheetRow.cuota, sheetRow, monthsPaid, { isNext: false, ...loan }));
   }
 
+  if (isLoanPaidOff(ledger)) return historical;
   const lastPaid = numericRows[numericRows.length - 1]!;
   const lastCuotaNum = numericCuota(lastPaid.cuota)!;
   const nextCuotaNum = lastCuotaNum + 1;
   // The next cuota keeps its own schedule day until it is logged, whatever today is (as «Upcoming»).
-  const nextMonth = mortgageScheduleMonthForCuota(firstMonth, firstCuotaNum, nextCuotaNum);
+  const nextMonth = mortgageScheduleMonthForCuota(start.month, start.cuota, nextCuotaNum);
   if (!nextMonth) return [];
   const nextScheduleYmd = mortgageCuotaDueOn(nextMonth, cuotaDay);
   const nextRow = buildScenarioRow(
     nextScheduleYmd,
     String(nextCuotaNum),
-    { ...lastPaid, cuota: String(nextCuotaNum) },
+    { ...lastPaid, cuota: String(nextCuotaNum), credito_restante_uf: ledgerBalanceOwed(ledger) },
     monthsPaid + 1,
     { isNext: true, ...loan }
   );
@@ -244,8 +293,8 @@ export function buildDeptoPaymentScenarioRows(
   return [...historical, nextRow];
 }
 
-/** The next cuota of a loan with a fixed payment. */
-export type AgreedCuota = { cuota: number; due_on: string; payment_uf: number; payment_clp: number | null; loan_currency: string };
+/** The next cuota of a loan with a fixed payment. `outdated_by`: the day of the prepayment its payment was stated before, so the cuota is another one nobody stated yet. */
+export type AgreedCuota = { cuota: number; due_on: string; payment_uf: number; payment_clp: number | null; loan_currency: string; outdated_by: string | null };
 
 /**
  * The cuota after the ledger's last one of a loan with a fixed payment: the agreed payment, on its day.
@@ -254,12 +303,12 @@ export type AgreedCuota = { cuota: number; due_on: string; payment_uf: number; p
  */
 export function nextAgreedCuota(
   ledger: readonly DeptoMortgageSheetRow[],
-  terms: Pick<LoanTerms, "payment_type" | "cuota_day" | "agreed_payment" | "term_cuotas">
+  terms: Pick<LoanTerms, "payment_type" | "cuota_day" | "first_cuota_on" | "agreed_payment" | "agreed_payment_outdated_by" | "term_cuotas">
 ): AgreedCuota | null {
   if (terms.payment_type !== "fixed" || terms.cuota_day == null || terms.agreed_payment == null) return null;
-  const next = nextCuotaOfLedger(ledger, terms.cuota_day);
+  const next = nextCuotaOfLedger(ledger, terms);
   const last = ledger[ledger.length - 1];
-  if (!next || !last || last.credito_restante_uf === 0) return null;
+  if (!next || !last || isLoanPaidOff(ledger)) return null;
   if (terms.term_cuotas != null && next.cuota > terms.term_cuotas) return null;
-  return { ...next, ...scheduledPayment(terms.agreed_payment, next.due_on, last), payment_uf: terms.agreed_payment, loan_currency: last.loan_currency };
+  return { ...next, ...scheduledPayment(terms.agreed_payment, next.due_on, last), payment_uf: terms.agreed_payment, loan_currency: last.loan_currency, outdated_by: terms.agreed_payment_outdated_by };
 }

@@ -60,6 +60,20 @@ describe("runRequestedRun", () => {
     expect(parsed.steps?.every((s) => s.unit !== undefined)).toBe(true);
   });
 
+  it("still sends its report when Lider's file is broken, without that bank's state", async () => {
+    const file = path.join(dir, "lider-fetch.json");
+    fs.writeFileSync(file, "{");
+    try {
+      for (const throwOn of [null, "import:cfraser-inbox"]) {
+        const completion = ingestRunCompletionSchema.parse(await runRequestedRun(request, { makeRunner: () => fakeRunner(throwOn), gates }));
+        expect(completion.lider_state).toBeNull();
+        expect(completion.steps!.length).toBeGreaterThan(0);
+      }
+    } finally {
+      fs.rmSync(file);
+    }
+  });
+
   it("states the installation's switches, and names the source of each step a switch left out", async () => {
     const none = await runRequestedRun(request, { makeRunner: () => fakeRunner(), gates: { ...gates, dryRun: false } });
     expect(none.source_switches).toBeUndefined();

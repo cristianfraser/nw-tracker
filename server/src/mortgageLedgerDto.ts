@@ -185,8 +185,9 @@ export function mortgageLedgerDto(args: {
           agreed_next: agreed && {
             cuota: String(agreed.cuota),
             occurred_on: agreed.due_on,
-            payment_loan: agreed.payment_uf,
-            payment_pay: agreed.payment_clp,
+            payment_loan: agreed.outdated_by == null ? agreed.payment_uf : null,
+            payment_pay: agreed.outdated_by == null ? agreed.payment_clp : null,
+            awaiting_since: agreed.outdated_by,
           },
         }
       : {}),

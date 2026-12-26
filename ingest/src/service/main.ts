@@ -17,7 +17,7 @@ import { createRunStateReporter } from "./runStateReporter.js";
 import { installProcessErrorHandlers, sendServiceError, serviceErrorReport } from "./processErrors.js";
 import type { IngestServiceError } from "nw-tracker-contracts/requests/ingestErrors";
 import { readSantanderState, runRequestedRun } from "../runner/runRequest.js";
-import { readLiderState } from "../runner/liderState.js";
+import { reportedLiderState } from "../runner/liderState.js";
 import { PARSE_FORMATS } from "../parse/formats.js";
 import {
   groceryReceiptThumbnail,
@@ -65,7 +65,7 @@ const { server } = createFeederServer({
     ),
   heartbeat: (jobId) => client.heartbeatJob(jobId),
   santanderState: readSantanderState,
-  liderState: () => readLiderState(),
+  liderState: () => reportedLiderState(log),
   sourceSwitches: reportedSourceSwitches,
   log,
   token: envValue("INGEST_TOKEN") ?? null,

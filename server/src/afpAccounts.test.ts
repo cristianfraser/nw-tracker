@@ -48,6 +48,9 @@ describe("afpDisplaySeriesKey", () => {
   it("parses a key back and refuses other series", () => {
     expect(parseAfpDisplaySeriesKey("afp_modelo_cuota_a")).toEqual({ afp: "modelo", fund: "A" });
     expect(parseAfpDisplaySeriesKey("afp_santa_maria_cuota_g1")).toEqual({ afp: "santa_maria", fund: "G1" });
+    expect(parseAfpDisplaySeriesKey("afp_uno_cuota_2060")).toEqual({ afp: "uno", fund: "2060" });
+    // Longer than any fund's code: no fund's series.
+    expect(parseAfpDisplaySeriesKey("afp_uno_cuota_abcdefghijklm")).toBeNull();
     expect(parseAfpDisplaySeriesKey("afp_prior_funds_a")).toBeNull();
     expect(parseAfpDisplaySeriesKey("afc_cic")).toBeNull();
   });
@@ -64,6 +67,7 @@ describe("cuotaLedgerSeriesKeyForAccount (afp)", () => {
   it("names the position ticker after the series", () => {
     expect(cuotaLedgerDisplayTicker("afp", "afp_planvital_cuota_a")).toBe("PLANVITAL-A");
     expect(cuotaLedgerDisplayTicker("afp", "afp_modelo_cuota_a")).toBe("MODELO-A");
+    expect(cuotaLedgerDisplayTicker("afp", "afp_modelo_cuota_fg2060")).toBe("MODELO-FG2060");
     expect(cuotaLedgerDisplayTicker("afp", AFP_UNO_CUOTA_SERIES_KEY)).toBe("UNO-A");
     expect(cuotaLedgerDisplayTicker("afp", null)).toBe("UNO-A");
     expect(cuotaLedgerDisplayTicker("afc", "afc_cic")).toBe("AFC CIC");

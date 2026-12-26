@@ -6,8 +6,8 @@ import { normalizeAccountNumber, spanishMonthName, type BankStatementGapsResult 
 import type { ApiCall, Recorder } from "../capture.js";
 import { hasDocument, recordDocument } from "../documentLedger.js";
 import { log, logStep } from "../log.js";
-import { ClassifiedStepError, stepFailureClassOf } from "../stepFailure.js";
-import { mergeStepFailureClass, type StepFailureClassReport } from "../stepResult.js";
+import { ClassifiedStepError } from "../stepFailure.js";
+import type { StepFailureClassReport } from "../stepResult.js";
 import { downloadTo } from "../wait.js";
 import { collectDepositBalances } from "./cards.js";
 import { usdCheckingNumber } from "./checkingUsd.js";
@@ -23,7 +23,7 @@ import {
   monthIsSettled,
   slideOfAccount,
 } from "./siteCartolaAnswers.js";
-import { ANSWER_WAIT_MS, answered, writePdf } from "./siteView.js";
+import { ANSWER_WAIT_MS, answered, failureClassOf, stepError, writePdf, type Failure } from "./siteView.js";
 import { browserGoneError, errorMessage } from "./stepSupport.js";
 
 /**
@@ -94,8 +94,6 @@ class PendingDownloadError extends Error {}
 /** Pages with such a download: no step asks them for another file. A relaunch brings a new page. */
 const pendingDownloads = new WeakMap<Page, StepFailureClassReport>();
 
-const failureClassOf = (err: unknown): StepFailureClassReport => stepFailureClassOf(err) ?? "unclassified";
-
 /** Throw what the bank answered to the PDF's own call, when it refused it: then no file follows. A redirect is no refusal. */
 function assertPdfNotRefused(calls: readonly ApiCall[], account: string, month: string): void {
   const call = calls.findLast((c) => isCartolaPdfCall(c, account, month));
@@ -134,8 +132,6 @@ async function fetchMonth(page: Page, recorder: Recorder, account: string, month
   }
 }
 
-type Failure = { label: string; month: string | null; reason: string; failureClass: StepFailureClassReport };
-
 /** The failure of a month or an account, kept for the step's end; a dead browser goes up at once, for the relaunch. */
 async function failureOf(page: Page, err: unknown, label: string, month: string | null): Promise<Failure> {
   if (browserGoneError(page, err)) throw err;
@@ -144,19 +140,6 @@ async function failureOf(page: Page, err: unknown, label: string, month: string 
   // The calendar may still be open over the next one.
   await page.keyboard.press("Escape").catch(() => undefined);
   return { label, month, reason, failureClass: failureClassOf(err) };
-}
-
-/**
- * The step's failure: one line, by reason, the reason before its months (the run report cuts the line's
- * end). Its class is transient only when every failure's was (`mergeStepFailureClass`).
- */
-function stepError(failures: readonly Failure[], summary: string): Error {
-  const byReason = new Map<string, Failure[]>();
-  for (const f of failures) byReason.set(f.reason, [...(byReason.get(f.reason) ?? []), f]);
-  const failed = [...byReason].map(([reason, group]) => `${reason}: ${group.map((f) => (f.month ? `${f.label} ${f.month}` : f.label)).join(", ")}`);
-  const message = `failed: ${failed.join("; ")} — ${summary}`;
-  const failureClass = failures.map((f) => f.failureClass).reduce<StepFailureClassReport | undefined>(mergeStepFailureClass, undefined);
-  return failureClass === undefined || failureClass === "unclassified" ? new Error(message) : new ClassifiedStepError(failureClass, message);
 }
 
 /** Fetch what is wanted, account by account, and say per account what came and what did not. */

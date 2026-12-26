@@ -203,7 +203,7 @@ These are all server-side, read from the job and run rows:
   (`santander_state.login_latched`, `lider_state.latched`):
   - A **rejected credential** or a **challenge latch** raises at once: only a person clears it.
   - Lider's `hand_check` latch (the session ended, or the site shows its bot check) raises at once
-    too: only a person signs in there. With `solve_bot_check` on it is a Turnstile latch instead, which
+    too: only a person signs in there. With `solve_bot_check` on (the default) it is a Turnstile latch instead, which
     clears itself after 20 h and raises only when a second one follows with no clean read between. The state's optional `login_latch`
     (`credentials` or `challenge`) is an addition of the build, for the body.
   - **End rule:** a report whose state shows the latch cleared.

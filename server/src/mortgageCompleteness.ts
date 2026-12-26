@@ -31,6 +31,7 @@ import { InputError } from "./inputError.js";
 import { LOAN_BENCHMARK_INDEX } from "./loanBenchmarks.js";
 import { STATED_LOAN_FIELDS, fieldStatementsOfLoan, isPersonsStatement, recordPersonField } from "./loanFieldStatements.js";
 import { loanPaymentType } from "./loanTerms.js";
+import { outdatedAgreedPayment } from "./loanOutdatedPayment.js";
 import { settleLoanFieldConditions } from "./loanFieldConditions.js";
 import { creditOfLoan, loanLenderNames, refusedCreditsOfLoan } from "./loanLenderCredits.js";
 import { recordedPrepayments } from "./loanCapitalPaymentsPayload.js";
@@ -40,6 +41,7 @@ import { statedPrepayments } from "./loanStatedPrepayments.js";
 import { loanFillStop } from "./mortgageLenderReadings.js";
 import { creditsWaitingForLoan } from "./mortgageLenderConditions.js";
 import { requireLoanCoins } from "./mortgagePaymentCompute.js";
+import { isLoanPaidOff } from "./mortgageScenarioPayments.js";
 import { factsOfCredit, missingRequiredFields } from "./mortgageWaitingReadings.js";
 
 type PaymentRow = {
@@ -78,10 +80,10 @@ type Status = Omit<MortgageFieldStatusDto, "field" | "required" | "needed_for">;
 const onFile = (...sources: string[]): Status => ({ status: "on_file", sources: [...new Set(sources)].sort(), missing_rows: null });
 const MISSING: Status = { status: "missing", sources: [], missing_rows: null };
 
-/** What the app leaves out while a field of a loan is missing; only a currency with an index has a benchmark at the loan's rate. */
-function neededFor(field: MortgageField, status: Status, loanCurrency: string | null, paymentType: LoanPaymentType | null): MortgageFigure[] {
+/** What the app leaves out while a field of a loan is missing; only a currency with an index has a benchmark at the loan's rate, and a loan paid off has no figure of a cuota to come. */
+function neededFor(field: MortgageField, status: Status, loanCurrency: string | null, paymentType: LoanPaymentType | null, paidOff = false): MortgageFigure[] {
   if (status.status !== "missing") return [];
-  return figuresNeeding(field, paymentType).filter((f) => f !== "benchmark" || loanCurrency === LOAN_BENCHMARK_INDEX);
+  return figuresNeeding(field, paymentType).filter((f) => (f === "benchmark" ? loanCurrency === LOAN_BENCHMARK_INDEX : !paidOff));
 }
 
 function paymentRows(loanAccountId: number): PaymentRow[] {
@@ -161,6 +163,7 @@ function entryOfProperty(propertyAccountId: number, loanAccountId: number | null
   };
   const stop = loanAccountId == null ? null : loanFillStop(loanAccountId);
   const paymentType = loanAccountId == null ? null : loanPaymentType(loanAccountId);
+  const paidOff = isLoanPaidOff(ledger);
   const typedPrepayments = loanAccountId == null ? [] : statedPrepayments(loanAccountId);
   const fields = MORTGAGE_FIELD_KEYS.filter((f) => (loanAccountId != null || f.startsWith("property.")) && isFieldOfPaymentType(f, paymentType)).map((field) => {
     const own = status(field);
@@ -169,7 +172,7 @@ function entryOfProperty(propertyAccountId: number, loanAccountId: number | null
       // After months of grace nothing else says what was owed.
       required: MORTGAGE_FIELDS[field].required || (field === "loan.balance_after_grace" && stop?.kind === "grace"),
       ...own,
-      needed_for: neededFor(field, own, opening?.loan_currency ?? null, paymentType),
+      needed_for: neededFor(field, own, opening?.loan_currency ?? null, paymentType, paidOff),
     };
   });
   return {
@@ -181,6 +184,7 @@ function entryOfProperty(propertyAccountId: number, loanAccountId: number | null
     stated: null,
     typed: statements.filter(isPersonsStatement).map((s) => ({ field: s.field, value: s.value })),
     stop,
+    outdated_payment: loanAccountId == null ? null : outdatedAgreedPayment(loanAccountId),
     typed_prepayments: typedPrepayments.map((p) => ({
       id: p.id,
       paid_on: p.paidOn,
@@ -222,6 +226,7 @@ function entryOfCredit(lender: string, creditNumber: string): MortgageCompletene
     stated: { ...single, lender, credit_number: creditNumber },
     typed: [],
     stop: null,
+    outdated_payment: null,
     typed_prepayments: [],
     recorded_prepayments: [],
     credit: null,

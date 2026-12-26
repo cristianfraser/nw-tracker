@@ -229,9 +229,10 @@ export type MortgageUpcomingInput = {
   cuotaDay: number;
   /**
    * A loan with a fixed payment: the agreed payment and the last cuota its term states (null when it
-   * states none). Every other figure here is then null, and the cuota is due on its day.
+   * states none). Every other figure here is then null, and the cuota is due on its day. `outdated`: it is
+   * the payment from before a prepayment, the last one known, so what it lists is an estimate.
    */
-  agreed: { paymentUf: number; lastCuota: number | null } | null;
+  agreed: { paymentUf: number; lastCuota: number | null; outdated: boolean } | null;
   /** The currency the loan is stated in: what every `…Uf` figure here is in (the UF, for the first loans). */
   loanCurrency: string;
   /**
@@ -266,7 +267,7 @@ export type MortgageUpcomingInput = {
  * window (the day before the next cuota's). Past the cuota the usual pace pays the loan off with, the minimum.
  *
  * A fixed payment is the agreed one on its day, through the stated term: no bounds, estimated while its
- * pesos wait for that day's rate, overdue the day after.
+ * pesos wait for that day's rate or its new figure after a prepayment waits for a person, overdue the day after.
  */
 export function mortgageUpcomingItems(
   input: MortgageUpcomingInput,
@@ -302,11 +303,11 @@ export function mortgageUpcomingItems(
   };
   for (let k = 0; schedule.slice(0, 7) <= horizonEndMonth; k += 1) {
     if (input.agreed) {
-      const { paymentUf, lastCuota } = input.agreed;
+      const { paymentUf, lastCuota, outdated } = input.agreed;
       if (lastCuota != null && cuota > lastCuota) break;
       const amount = Math.round(paymentUf * loanRate(schedule, cuota));
       out.push(
-        cuotaItem({ due_iso: schedule, amount, bounds_clp: null, estimated: !isHomeCurrency(input.loanCurrency) && schedule > todayYmd, overdue: todayYmd > schedule })
+        cuotaItem({ due_iso: schedule, amount, bounds_clp: null, estimated: outdated || (!isHomeCurrency(input.loanCurrency) && schedule > todayYmd), overdue: todayYmd > schedule })
       );
       advance();
       continue;
@@ -529,7 +530,7 @@ function mortgageInput(
       nextCuota: agreed.cuota,
       nextScheduleYmd: agreed.due_on,
       loanCurrency: agreed.loan_currency,
-      agreed: { paymentUf: agreed.payment_uf, lastCuota: terms.term_cuotas },
+      agreed: { paymentUf: agreed.payment_uf, lastCuota: terms.term_cuotas, outdated: agreed.outdated_by != null },
       minUf: null,
       maxUf: null,
       quote: null,

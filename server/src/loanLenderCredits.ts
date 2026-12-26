@@ -26,12 +26,17 @@ function onlyLoan(lender: string, ids: readonly number[]): number | null {
   return ids[0] ?? null;
 }
 
-/** The one loan of lender `lender`, or null when none; several throw. */
-export function loanAccountIdForLenderOptional(lender: string): number | null {
+/** Every loan of lender `lender`. */
+export function loansOfLender(lender: string): number[] {
   const byCredit = db.prepare(`SELECT loan_account_id FROM loan_lender_credits WHERE lender = ? ORDER BY loan_account_id`).all(lender) as {
     loan_account_id: number;
   }[];
-  return onlyLoan(lender, [...new Set([...loansNamingLender(lender), ...byCredit.map((r) => r.loan_account_id)])]);
+  return [...new Set([...loansNamingLender(lender), ...byCredit.map((r) => r.loan_account_id)])];
+}
+
+/** The one loan of lender `lender`, or null when none; several throw. */
+export function loanAccountIdForLenderOptional(lender: string): number | null {
+  return onlyLoan(lender, loansOfLender(lender));
 }
 
 /** The loan of one credit of a lender, or null while none on file is known to be it. */

@@ -85,19 +85,19 @@ describe("loadDeptoLedgerForProperty (synthetic fixture)", () => {
         .run(group.id, DEPTO_PROPERTY_ACCOUNT_IMPORT_KEY, DEPTO_PROPERTY_ACCOUNT_IMPORT_KEY).lastInsertRowid
     );
 
-    // pie: 1450 UF down on a 5400 UF property (3950 UF mortgage after).
+    // pie: what was put down on a 6000 UF property (4200 UF mortgage after).
     const rows: DeptoDividendosPaymentRow[] = [
       paymentRow({
         cuota: "pie",
         occurred_on: "2099-01-10",
-        amount_clp: 58_000_000,
-        credito_restante_uf: 3950,
+        amount_clp: 72_000_000,
+        credito_restante_uf: 4200,
       }),
       paymentRow({
         cuota: "1",
         occurred_on: "2099-02-10",
         amount_clp: 1_203_000,
-        credito_restante_uf: 3936,
+        credito_restante_uf: 4186,
         amortizacion_clp: 561_400,
         interes_clp: 601_500,
         incendio_clp: 20_050,
@@ -108,7 +108,7 @@ describe("loadDeptoLedgerForProperty (synthetic fixture)", () => {
         cuota: "2",
         occurred_on: "2099-03-10",
         amount_clp: 1_206_000,
-        credito_restante_uf: 3921.8,
+        credito_restante_uf: 4171.8,
         amortizacion_clp: 570_840,
         interes_clp: 594_960,
         incendio_clp: 20_100,
@@ -120,7 +120,7 @@ describe("loadDeptoLedgerForProperty (synthetic fixture)", () => {
         cuota: "prepago 3",
         occurred_on: "2099-03-20",
         amount_clp: 4_025_000,
-        credito_restante_uf: 3821.8,
+        credito_restante_uf: 4071.8,
         amortizacion_ext_clp: 4_025_000,
       }),
     ];
@@ -133,7 +133,7 @@ describe("loadDeptoLedgerForProperty (synthetic fixture)", () => {
         .run(leaf("liabilities__mortgage"), MORTGAGE_ACCOUNT_IMPORT_KEY).lastInsertRowid
     );
     // The appraisal is stated once (at the pie); the ledger carries it to later rows.
-    upsertPropertyAppraisalUf(accountId, "2099-01-10", 5400);
+    upsertPropertyAppraisalUf(accountId, "2099-01-10", 6000);
     for (const r of rows) {
       const mov = ins.run(
         accountId,
@@ -170,27 +170,27 @@ describe("loadDeptoLedgerForProperty (synthetic fixture)", () => {
     const c1 = ledger[1]!;
     expect(c1.pago_clp).toBe(1_203_000);
     expect(c1.pago_uf).toBe(30);
-    expect(c1.credito_restante_uf).toBe(3936);
-    expect(c1.valor_neto_uf).toBe(1464);
-    expect(c1.valor_neto_clp).toBe(58_706_400);
+    expect(c1.credito_restante_uf).toBe(4186);
+    expect(c1.valor_neto_uf).toBe(1814);
+    expect(c1.valor_neto_clp).toBe(72_741_400);
     // uf_daily-derived fields (2099-02-10 → 40,100 CLP/UF)
     expect(c1.uf_clp_day).toBe(40_100);
-    expect(c1.restante_clp).toBe(Math.round(3936 * 40_100));
-    expect(c1.valor_vivienda_uf).toBe(5400);
-    expect(c1.valor_vivienda_clp).toBe(Math.round(5400 * 40_100));
+    expect(c1.restante_clp).toBe(Math.round(4186 * 40_100));
+    expect(c1.valor_vivienda_uf).toBe(6000);
+    expect(c1.valor_vivienda_clp).toBe(Math.round(6000 * 40_100));
     expect(c1.incendio_uf).toBeCloseTo(20_050 / 40_100, 5);
     expect(c1.total_seguros_clp).toBe(40_100);
     // Derived from what the bank stated: parts in UF at the payment day's UF, cumulative figures.
     expect(c1.amortizacion_uf).toBe(14);
     expect(c1.interes_uf).toBe(15);
     expect(c1.amortizacion_ext_uf).toBeNull();
-    expect(c1.pago_acumulado_clp).toBe(59_203_000);
+    expect(c1.pago_acumulado_clp).toBe(73_203_000);
     expect(c1.pagado_neto_uf).toBe(14);
 
     const c2 = ledger[2]!;
     // consecutive deltas + cumsums
     expect(c2.delta_credito_clp).toBe(c1.restante_clp! - c2.restante_clp!);
-    expect(c2.delta_valor_neto_clp).toBe(59_423_640 - 58_706_400);
+    expect(c2.delta_valor_neto_clp).toBe(73_493_640 - 72_741_400);
     expect(c2.amort_acum_clp).toBe(561_400 + 570_840);
     expect(c2.interes_acum_clp).toBe(601_500 + 594_960);
     // recomputed analysis columns present
@@ -206,16 +206,16 @@ describe("loadDeptoLedgerForProperty (synthetic fixture)", () => {
 
   it("marks property and mortgage from the movement ledger (UF × uf_daily)", () => {
     if (preexistingProperty) return;
-    // 2099-03-15: last row is cuota 2 (3921.8 UF / 1478.2 UF); UF on-or-before = 40,200.
+    // 2099-03-15: last row is cuota 2 (4171.8 UF / 1828.2 UF); UF on-or-before = 40,200.
     const property = deptoAccountMarkClpAtYmd(deptoPropertyId(), "2099-03-15");
     const mortgage = deptoAccountMarkClpAtYmd(loanAccountId!, "2099-03-15");
-    expect(property?.value_clp).toBe(Math.round(1478.2 * 40_200));
-    expect(mortgage?.value_clp).toBe(Math.round(3921.8 * 40_200));
-    // After the prepago (2099-03-20) its balance drop applies on its own date: 3821.8 UF.
+    expect(property?.value_clp).toBe(Math.round(1828.2 * 40_200));
+    expect(mortgage?.value_clp).toBe(Math.round(4171.8 * 40_200));
+    // After the prepago (2099-03-20) its balance drop applies on its own date: 4071.8 UF.
     const after = deptoAccountMarkClpAtYmd(loanAccountId!, "2099-03-25");
-    expect(after?.value_clp).toBe(Math.round(3821.8 * 40_250));
+    expect(after?.value_clp).toBe(Math.round(4071.8 * 40_250));
     const propertyAfter = deptoAccountMarkClpAtYmd(deptoPropertyId(), "2099-03-25");
-    expect(propertyAfter?.value_clp).toBe(Math.round((5400 - 3821.8) * 40_250));
+    expect(propertyAfter?.value_clp).toBe(Math.round((6000 - 4071.8) * 40_250));
   });
 
   it("returns [] with no depto data and throws on stray depto payments", () => {

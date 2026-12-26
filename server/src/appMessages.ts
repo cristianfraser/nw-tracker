@@ -60,6 +60,8 @@ export type InsertAppMessageOptions = {
   jobId?: number | null;
   /** Written already read: listed, with no unread badge and no push. */
   read?: boolean;
+  /** False keeps a key on the push allowlist off the phone this once; it is unread all the same. */
+  push?: boolean;
 };
 
 /** Writes one message and returns its id (null for a dry run). */
@@ -81,7 +83,7 @@ export function insertAppMessage(
     )
     .run(kind, title, body, options.conditionKey ?? null, jobId, options.read ? 1 : 0);
   const id = Number(r.lastInsertRowid);
-  if (kind === "notification" && options.conditionKey != null && !options.read) pushAfterCommit(id, title, options.conditionKey);
+  if (kind === "notification" && options.conditionKey != null && !options.read && options.push !== false) pushAfterCommit(id, title, options.conditionKey);
   return id;
 }
 

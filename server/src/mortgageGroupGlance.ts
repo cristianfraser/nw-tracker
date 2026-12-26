@@ -32,6 +32,7 @@ import { cachedAccountDetailBundle } from "./accountDetailBundle.js";
 import { getAccountColorRgb } from "./chartColorRgb.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { listLiabilitiesTabAccountRows } from "./liabilityTabAccounts.js";
+import { annualRateOfMonthly } from "./loanRate.js";
 import type { TsUnit } from "./rates.js";
 import { convertValue } from "./valueConvert.js";
 import { getBenchmark } from "./benchmarkLevels.js";
@@ -108,7 +109,9 @@ function buildChart(glances: readonly { accountId: number; glance: MortgageGlanc
 
 function loanDto(accountId: number, name: string, glance: MortgageGlance, unit: TsUnit, asOf: string): MortgageGroupLoanDto {
   const { balance, projection } = glance.mortgage;
+  const monthlyRate = glance.mortgage.monthly_rate;
   const next = glance.mortgage.payments.next;
+  const payoff = projection?.lines[0]?.payoff;
   return {
     account_id: accountId,
     name,
@@ -128,12 +131,13 @@ function loanDto(accountId: number, name: string, glance: MortgageGlance, unit: 
             min_loan: next.min_loan,
             max_loan: next.max_loan,
             min: next.min_pay == null ? null : inUnit(next.min_pay, glance.payment_currency, unit, asOf, `account ${accountId} next cuota`),
-            ...(next.agreed
-              ? { agreed: { loan: next.agreed.loan, value: inUnit(next.agreed.pay, glance.payment_currency, unit, asOf, `account ${accountId} next cuota`) } }
-              : {}),
+            ...(next.agreed === undefined
+              ? {}
+              : { agreed: next.agreed && { loan: next.agreed.loan, value: inUnit(next.agreed.pay, glance.payment_currency, unit, asOf, `account ${accountId} next cuota`) } }),
           },
-    annual_rate: projection == null ? null : (1 + projection.monthly_rate) ** 12 - 1,
-    payoff: projection == null ? null : { date: projection.usual.end_date, cuotas: projection.usual.cuotas },
+    annual_rate: monthlyRate == null ? null : annualRateOfMonthly(monthlyRate),
+    payoff: payoff == null ? null : { date: payoff.end_date, cuotas: payoff.cuotas },
+    paid_off_on: glance.mortgage.paid_off_on,
   };
 }
 
@@ -301,7 +305,7 @@ export async function buildMortgageGroupGlance(slug: string, unit: TsUnit): Prom
     const cuotas = nextOnes.map((x) => ({ glance: x.glance, own: x.glance.mortgage.payments.next! }));
     const dates = cuotas.map((c) => c.own.date).sort();
     // What is due at least and at most; a loan still owed with none (its type or day not stated) leaves the sum unknown, never partial.
-    const unknown = withLedger.some((x) => x.glance.mortgage.payments.next == null && x.glance.mortgage.balance.left_loan > 0);
+    const unknown = withLedger.some((x) => x.glance.mortgage.payments.next == null && x.glance.mortgage.paid_off_on == null);
     const total = (what: string, pick: (n: DeptoNextCuotaDto) => number | null): number | null => {
       if (unknown) return null;
       let out = 0;
@@ -317,7 +321,7 @@ export async function buildMortgageGroupGlance(slug: string, unit: TsUnit): Prom
       last_date: dates[dates.length - 1]!,
       count: nextOnes.length,
       min: total("next cuota minimum", (n) => n.min_pay),
-      max: cuotas.every((c) => c.own.agreed) ? null : total("next cuota maximum", (n) => n.max_pay),
+      max: cuotas.every((c) => c.own.agreed !== undefined) ? null : total("next cuota maximum", (n) => n.max_pay),
     };
   }
 

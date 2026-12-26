@@ -48,12 +48,12 @@ export const MORTGAGE_FIELDS = {
   "loan.balance_after_grace": { type: "amount", unit: "loan", required: false, label: "the debt when the first cuota was due", meaning: "What was owed after months of grace whose interest the lender added to the debt; needed only then." },
   "loan.payment_type": { type: "payment_type", required: true, label: "the payment type", meaning: "Whether the person pays an agreed cuota (fixed) or chooses what to pay above a minimum (variable). Nothing infers it: the lender states it or a person picks it.", needed_for: ["next_cuota", "minimum_cuota", "projection"] },
   "loan.cuota_day": { type: "month_day", required: false, label: "the cuota's day of the month", meaning: "The day of the month each cuota is due from; in a shorter month, its last day.", needed_for: ["next_cuota", "minimum_cuota", "projection"] },
-  "loan.minimum_extra_cuotas": { type: "count", required: false, only_for: "variable", label: "the minimum's extra cuotas", meaning: "The minimum is the annuity over the number of cuotas, less the cuota's own number, plus this many: 1 ends with the term, more makes the minimum lower.", needed_for: ["minimum_cuota"] },
-  "loan.agreed_payment": { type: "amount", unit: "loan", required: false, only_for: "fixed", label: "the agreed payment", meaning: "The whole cuota as agreed with the lender, its insurance included.", needed_for: ["next_cuota"] },
+  "loan.minimum_extra_cuotas": { type: "count", required: false, only_for: "variable", label: "the minimum's extra cuotas", meaning: "The minimum is the annuity over the number of cuotas, less the cuota's own number, plus this many: 1 ends with the term, more makes the minimum lower.", needed_for: ["minimum_cuota", "projection"] },
+  "loan.agreed_payment": { type: "amount", unit: "loan", required: false, only_for: "fixed", label: "the agreed payment", meaning: "The whole cuota as agreed with the lender, its insurance included.", needed_for: ["next_cuota", "projection"] },
   "loan.term_cuotas": { type: "count", required: false, label: "the number of cuotas", meaning: "How many cuotas the loan was granted for.", needed_for: ["minimum_cuota", "projection"] },
-  "loan.annual_rate": { type: "rate", required: false, label: "the annual rate", meaning: "The loan's yearly interest rate, as a fraction (0.045 is 4.5%).", needed_for: ["minimum_cuota", "projection", "benchmark"] },
+  "loan.annual_rate": { type: "rate", required: false, label: "the annual rate", meaning: "The loan's yearly interest rate, as a fraction (0.045 is 4.5%): the effective one, which a month's rate compounds to.", needed_for: ["minimum_cuota", "projection", "benchmark"] },
   "loan.life_insurance_factor": { type: "rate", required: false, label: "the life insurance factor", meaning: "A cuota's life insurance as a fraction of what is owed just before it: that balance, in the payments' currency at the cuota's day, times this factor is the cuota's life insurance (0.00005 is 0.005% each month).", needed_for: ["life_insurance"] },
-  "loan.first_cuota_on": { type: "day", required: false, label: "the first cuota's day", meaning: "The day the first cuota that paid something was due." },
+  "loan.first_cuota_on": { type: "day", required: false, label: "the first cuota's day", meaning: "The day the first cuota that paid something was due; the schedule counts from its month." },
   "loan.current_balance": { type: "amount", unit: "loan", required: true, label: "the balance owed now", meaning: "What is owed after the last payment stated: where the payments have to arrive." },
   "loan.balance_on": { type: "day", required: false, label: "the day of the balance", meaning: "The day the balance owed was stated." },
   "loan.balance_after_cuota": { type: "count", required: false, label: "the cuota the balance follows", meaning: "The last cuota the balance counts, when it is not the last one paid by that day." },
@@ -91,7 +91,7 @@ export function isMortgageField(key: string): key is MortgageField {
 }
 
 /** The figures only a loan with a variable payment has. */
-const VARIABLE_FIGURES: readonly MortgageFigure[] = ["minimum_cuota", "projection"];
+const VARIABLE_FIGURES: readonly MortgageFigure[] = ["minimum_cuota"];
 
 /** The figures a field is needed for in a loan of this payment type; with the type not stated, any it could need. */
 export function figuresNeeding(field: MortgageField, paymentType: LoanPaymentType | null): readonly MortgageFigure[] {

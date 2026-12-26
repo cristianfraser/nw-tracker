@@ -65,12 +65,13 @@ async function readFacts(repoRoot: string): Promise<StartFacts> {
   const stampFile = buildStampFile(repoRoot);
   const builtFor = built && fs.existsSync(stampFile) ? fs.readFileSync(stampFile, "utf8").trim() : null;
   const python = path.join(repoRoot, "ingest", "python");
+  const setup = loadSetupConfig();
   return {
     platform: process.platform,
     repoRoot,
     nodeVersion: process.versions.node,
     wantedNodeVersion: fs.readFileSync(path.join(repoRoot, ".nvmrc"), "utf8").trim(),
-    setup: loadSetupConfig(),
+    setup,
     backups: backupsSkip() === null,
     databaseExists: fs.existsSync(path.join(repoRoot, "server", "data", "nw-tracker.db")),
     env: process.env,
@@ -83,7 +84,7 @@ async function readFacts(repoRoot: string): Promise<StartFacts> {
       scraplingEnv: fs.existsSync(path.join(python, ".scrapling-venv", "bin", "python")),
       chrome: ["/Applications", path.join(os.homedir(), "Applications")].some((dir) => fs.existsSync(path.join(dir, "Google Chrome.app"))),
     },
-    liderSignInNeeded: liderSignInNeeded(),
+    liderSignInNeeded: setup?.sources.lider?.enabled === true && liderSignInNeeded(),
     pythonEnvBehind: pythonEnvBehind(python),
     portFree: {
       server: await portFree(parsePort("PORT", process.env.PORT, DEFAULT_SERVER_PORT)),

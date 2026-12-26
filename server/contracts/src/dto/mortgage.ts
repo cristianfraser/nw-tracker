@@ -156,8 +156,12 @@ export interface AccountMortgageLedgerResponse {
   meta: AccountMortgageLedgerMeta | null;
   rows: DeptoMortgageSheetRow[];
   payment_scenarios?: DeptoPaymentScenarioRow[];
-  /** Present on a loan with a fixed payment, which has no scenarios: its next cuota at the agreed payment, null when there is none. */
-  agreed_next?: { cuota: string; occurred_on: string; payment_loan: number; payment_pay: number | null } | null;
+  /**
+   * Present on a loan with a fixed payment, which has no scenarios: its next cuota at the agreed payment, null when
+   * there is none. `awaiting_since`: the day of a prepayment the payment on file was stated before; the figures are
+   * then null until somebody states the new one.
+   */
+  agreed_next?: { cuota: string; occurred_on: string; payment_loan: number | null; payment_pay: number | null; awaiting_since: string | null } | null;
   /** One entry per regular (numeric-label) cuota in `rows`, keyed by `cuota`. */
   card_matches: MortgagePaymentCardMatch[];
   /** Bank lines tied to the loan that no ledger cuota claimed. */
@@ -360,6 +364,15 @@ export interface LoanRecordedPrepaymentDto {
   bank_linked: boolean;
 }
 
+/** A fixed loan's agreed payment stated before its last prepayment, and what the app proposes for the new one (server `loanOutdatedPayment.ts`). */
+export interface LoanOutdatedPaymentDto {
+  stated: Money;
+  stated_on: string;
+  prepaid_on: string;
+  /** The level payment of `balance` over the `cuotas` left of the term at the stated rate, plus `insurance`, the last cuota's; null when one of them is not on file. */
+  proposal: { payment: Money; insurance: Money; balance: Money; cuotas: number } | null;
+}
+
 export interface MortgageCompletenessEntryDto {
   /** Null while the property is not in the app: the documents of `stated` wait for it. */
   property_account_id: number | null;
@@ -373,6 +386,8 @@ export interface MortgageCompletenessEntryDto {
   typed: { field: MortgageField; value: number | string }[];
   /** Where the lender's cuotas stop, when some wait. */
   stop: LoanFillStopDto | null;
+  /** The agreed payment to state again, when a prepayment outdated it. */
+  outdated_payment: LoanOutdatedPaymentDto | null;
   /** What the person typed and the ledger has not reached. */
   typed_prepayments: LoanStatedPrepaymentDto[];
   /** What the person typed and the ledger has. */

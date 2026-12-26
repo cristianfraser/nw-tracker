@@ -37,7 +37,7 @@ import { markBalanceDerived } from "./loanPaymentBalanceSource.js";
 import { BALANCE_TOLERANCE, LEAST_CAPITAL_SHARE, LONGEST_CUOTA_GAP, paymentMovementIds, writePrepaymentRow } from "./loanPrepaymentLedger.js";
 import { forgetLendersFigures, keepStatedPrepayment, statedPrepayments, type StatedPrepayment } from "./loanStatedPrepayments.js";
 import { applyWaitingLenderReadings, creditKeysOfLoan, loanWaitsForItsReadings } from "./mortgageLenderReadings.js";
-import { mortgageLenderQuoteForCuota } from "./mortgageLenderQuotes.js";
+import { mortgageLenderQuoteOfPaidCuota } from "./mortgageLenderQuotes.js";
 import { mortgageBalanceConditionKey, storedCuotaOf } from "./mortgageLenderStatementApply.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
 import { appliedLenderReadings, waitingLenderReadings, type WaitingLenderReading } from "./mortgageWaitingReadings.js";
@@ -150,7 +150,7 @@ const listsPrepayment = (r: WaitingLenderReading, sheet: DeptoMortgageSheetRow):
 /** What a person put on a cuota, which a reading does not bring back. */
 function personsOwn(loanId: number, { leg, sheet }: LedgerPayment, links: readonly BankLink[]): boolean {
   if (leg.origin === "manual" || links.length > 0) return true;
-  const quote = mortgageLenderQuoteForCuota(loanId, numericCuota(sheet.cuota) ?? 0);
+  const quote = mortgageLenderQuoteOfPaidCuota(loanId, numericCuota(sheet.cuota) ?? 0, sheet.occurred_on);
   return leg.min_payment !== (quote?.min_uf ?? null) || leg.max_payment !== (quote?.max_uf ?? null);
 }
 

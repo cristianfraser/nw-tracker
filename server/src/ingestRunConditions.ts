@@ -14,7 +14,8 @@
  *   lists the key no more.
  * - **`bank-login:<bank>`**, from the report's bank state: a rejected clave or a confirmation step
  *   (Santander's `login_latched`, Lider's `login_rejected` and `hand_check`) raises at once, and a report
- *   whose state shows the latch cleared resolves it. A Lider `turnstile` latch (an installation whose
+ *   whose state shows the latch cleared resolves it. `hand_check` returns with every ended session, so
+ *   its phone push goes at most once a Chile day ({@link bankLoginPushes}). A Lider `turnstile` latch (an installation whose
  *   program passes the check) lapses by itself after 20 h: it raises only when the Lider read before
  *   this one failed the same way with no clean read between, and only a clean read resolves it.
  * - A step that failed because the login is latched (`failure: "latched"`, a bank session)
@@ -39,10 +40,12 @@ import {
   type IngestRunKind,
   type LiderLatch,
 } from "nw-tracker-contracts";
+import { chileDayOf } from "nw-tracker-contracts/formats/dates";
 import { hasOpenAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { formatRunStepLines, hourlyFailureBadges, isLoudFailure, type DailyRunStep, type PreviousRun, type RunFailureShape } from "./dailyRunLog.js";
 import { db } from "./db.js";
+import { chileDayOfSqliteUtc } from "./sqliteUtc.js";
 import { sourceSwitchedOff } from "./sourceSwitches.js";
 
 /** A poll's unit table, by poll. */
@@ -245,8 +248,26 @@ export function bankLoginTitle(bank: BankLoginBank): string {
   return `Bank login latched: ${BANK_NAMES[bank]}`;
 }
 
-function raiseBankLogin(bank: BankLoginBank, body: string, jobId: number | null): boolean {
-  return raiseConditionOnce(bankLoginConditionKey(bank), bankLoginTitle(bank), body, { jobId });
+/**
+ * Whether raising the bank's login condition at `now` pushes to the phone. A site that waits for a
+ * person asks again at every ended session, so that latch pushes once a Chile day: only while none of
+ * the day's notifications of the key was written by a run that reported the same latch. One about
+ * another latch (a rejected clave) silences nothing.
+ */
+export function bankLoginPushes(bank: BankLoginBank, latch: LiderLatch | null, now: Date = new Date()): boolean {
+  if (latch !== "hand_check") return true;
+  const newest = db
+    .prepare(
+      `SELECT m.created_at FROM app_messages m JOIN ingest_runs r ON r.job_id = m.job_id
+       WHERE m.kind = 'notification' AND m.condition_key = ? AND json_extract(r.lider_state_json, '$.latched') = ?
+       ORDER BY m.created_at DESC, m.id DESC LIMIT 1`
+    )
+    .get(bankLoginConditionKey(bank), latch) as { created_at: string } | undefined;
+  return newest === undefined || chileDayOfSqliteUtc(newest.created_at) !== chileDayOf(now);
+}
+
+function raiseBankLogin(bank: BankLoginBank, body: string, jobId: number | null, latch: LiderLatch | null = null): boolean {
+  return raiseConditionOnce(bankLoginConditionKey(bank), bankLoginTitle(bank), body, { jobId, push: bankLoginPushes(bank, latch) });
 }
 
 const SANTANDER_LATCH_BODY = {
@@ -309,7 +330,7 @@ export function settleBankLogins(runId: number, completion: Pick<IngestRunComple
   if (lider.latched === "turnstile") {
     if (completion.lider?.outcome === "turnstile" && liderCheckBefore(runId, completion.finished_at) === "turnstile") raiseBankLogin("lider", LIDER_TURNSTILE_BODY, jobId);
   } else if (lider.latched) {
-    raiseBankLogin("lider", LIDER_LATCH_BODY[lider.latched], jobId);
+    raiseBankLogin("lider", LIDER_LATCH_BODY[lider.latched], jobId, lider.latched);
   } else if (completion.lider?.outcome === "ok" || liderLatchBefore(runId, completion.finished_at) !== "turnstile") {
     resolveAppMessages(bankLoginConditionKey("lider"));
   }

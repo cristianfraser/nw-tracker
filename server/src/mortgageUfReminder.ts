@@ -21,13 +21,14 @@ import { isLoanLenderMerchant, mortgageLenderMerchantSqlPrefilter } from "./expe
 import { findLines } from "./cards/purchases.js";
 import { nextPeriodStartIsoForBillingMonth } from "./cards/facturacion.js";
 import { billingMonthContainingPurchase, closeDateForBillingMonth } from "./cards/facturacion.js";
-import { mortgageCuotaDueOn, mortgageCuotaWindow } from "./mortgageCuotaDay.js";
+import { mortgageCuotaCycleOf, mortgageCuotaWindow } from "./mortgageCuotaDay.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
-import { monthKeyFromYmd } from "./calendarMonth.js";
 import { storedPairRatesInRange } from "./rates.js";
 import { propertyLoanPairs } from "./accountRoles.js";
+import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { loanTerms } from "./loanTerms.js";
 import { numericCuota } from "./mortgagePaymentCompute.js";
+import { isLoanPaidOff } from "./mortgageScenarioPayments.js";
 import { supersededTargetLast4 } from "./cards/lifecycle.js";
 import { resolveMasterAccountIdForCardLast4 } from "./cards/config.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
@@ -252,7 +253,7 @@ export function buildMortgageUfReminder(todayYmd: string = chileCalendarTodayYmd
   return each.find((r) => r.show) ?? each[0] ?? { ...mortgageUfReminderOff(), reason: "no_cc_mortgage_line" };
 }
 
-/** One loan's reminder, from its own cuota day, its lender's card lines and its payments; none for a fixed payment, or while its type or day is not stated. */
+/** One loan's reminder, from its own cuota day, its lender's card lines and its payments; none for a fixed payment, a loan paid off, or while its type or day is not stated. */
 export function mortgageUfReminderOfLoan(todayYmd: string, loanAccountId: number): MortgageUfReminderPayload {
   const masterId = resolveMortgageCcMasterId(loanAccountId);
   const emptyWindow = {
@@ -276,6 +277,8 @@ export function mortgageUfReminderOfLoan(todayYmd: string, loanAccountId: number
     .all(loanAccountId) as { loan_currency: string }[];
   if (stated.some((r) => r.loan_currency !== "uf")) return hidden("not_qualified", emptyWindow); // convention-ok: this reminder is about the UF itself
 
+  if (isLoanPaidOff(deptoLedgerForLoan(loanAccountId))) return hidden("already_paid", emptyWindow);
+
   const card_last4 = cardLast4ForAccount(masterId);
 
   const windowFor = (cycleMonth: string) => {
@@ -285,8 +288,7 @@ export function mortgageUfReminderOfLoan(todayYmd: string, loanAccountId: number
 
   // Active cycle = this month if today is on/after the cuota's day, else last month. If it's already
   // paid, look ahead one cycle so the day-9/10 heads-up for next month's cuota can show.
-  const thisMonth = monthKeyFromYmd(todayYmd);
-  const baseCycle = todayYmd >= mortgageCuotaDueOn(thisMonth, cuotaDay) ? thisMonth : addCalendarMonths(thisMonth, -1);
+  const baseCycle = mortgageCuotaCycleOf(todayYmd, cuotaDay);
   const baseWindow = windowFor(baseCycle);
   const basePaid = mortgagePaidInWindow(baseWindow.window_start, baseWindow.window_end, loanAccountId);
 

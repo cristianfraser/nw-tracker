@@ -7,8 +7,8 @@
  *   and one of a loan with a prepayment that waits: that one is walked (`loanFillForward.ts`).
  * - The quote: every pending cuota's figures go to `mortgage_lender_quotes` (migration 308), its
  *   insurance in UF from the cuota's own history row; a reading whose figures equal the latest row
- *   stored for that cuota stores nothing. «Upcoming» and the mortgage scenarios read it
- *   (`mortgageLenderQuoteForCuota`).
+ *   stored for that cuota stores nothing, unless a prepayment came between the two: that row is no
+ *   longer read (`nextCuotaQuoteForLoan`), and the same figures after it are the lender's new word.
  * - A paid cuota the ledger has (the same pesos on the same day, whatever number a person gave it, else
  *   the same cuota number) is never written over. It is cross-checked
  *   field by field — principal, extra principal, interest, the two insurances and the total to the
@@ -18,6 +18,9 @@
  *   A lender's row can fall short of its own total (`unexplained_pesos`): the ledger may then have
  *   exactly those pesos in one part, which the row does not contradict (`compareStored`). A cuota
  *   written from such a row keeps the lender's parts and declares the difference.
+ * - A cuota of a loan with a fixed payment that a person typed has all its capital as principal, since the
+ *   form asks for no split. The lender's principal and extra are compared with it as one sum, and when it is
+ *   the same the lender's split takes its place (`takeLendersSplit`): the debt and its balances do not move.
  * - A month of grace is a paid row of 0 pesos: nothing was paid, so nothing is compared or written.
  * - A paid cuota the ledger lacks is written through `commitMortgagePayment` (origin `import`: a
  *   lender's portal is an import like the sheet was) when its balance after is known: the credit's
@@ -51,7 +54,7 @@ import type {
 import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
 import { nextMismatchStreak, settleDifference } from "./differenceStreak.js";
-import { DEPTO_LOAN_CURRENCY, DEPTO_PAYMENT_CURRENCY, loanToPaymentRate, type DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
+import { DEPTO_LOAN_CURRENCY, DEPTO_PAYMENT_CURRENCY, loanPaymentMinor, loanToPaymentRate, type DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { prepaymentMissingBefore } from "./loanCapitalPayments.js";
 import { currencySmallestCoin, roundToCurrency } from "./displayUnits.js";
@@ -60,10 +63,11 @@ import { balanceSourceOf, stateLenderBalance } from "./loanPaymentBalanceSource.
 import { storedPairRate } from "./rates.js";
 import { IngestConflict, IngestRefusal } from "./ingestReceiver.js";
 import { commitMortgagePayment } from "./mortgagePaymentCreate.js";
-import { loanTerms } from "./loanTerms.js";
+import { loanPaymentType, loanTerms } from "./loanTerms.js";
+import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { computeMortgagePaymentRow, numericCuota } from "./mortgagePaymentCompute.js";
 import type { MortgagePaymentInput } from "./mortgagePaymentTypes.js";
-import { mortgageLenderQuoteForCuota, type StoredLenderQuote } from "./mortgageLenderQuotes.js";
+import { isQuoteFromBeforePrepayment, mortgageLenderQuoteOfPaidCuota, type StoredLenderQuote } from "./mortgageLenderQuotes.js";
 
 /** 4-decimal UF figures on both sides; 0,0002 is the CLP→UF rounding noise, never a real gap. */
 export const UF_TOLERANCE = 0.0002;
@@ -137,7 +141,7 @@ function storeQuote(
     .prepare(`SELECT MIN(first_seen_at) AS f FROM mortgage_lender_quotes WHERE lender = ? AND credit_number = ? AND cuota = ?`)
     .get(payload.lender, payload.credit_number, due.cuota) as { f: string | null };
   const firstSeen = first.f ?? payload.read_at;
-  if (latest && QUOTE_FIGURES.every((f) => latest[f] === figures[f])) return { stored: false, first_seen_at: firstSeen };
+  if (latest && !isQuoteFromBeforePrepayment(latest) && QUOTE_FIGURES.every((f) => latest[f] === figures[f])) return { stored: false, first_seen_at: firstSeen };
   db.prepare(
     `INSERT INTO mortgage_lender_quotes (
        lender, credit_number, loan_account_id, cuota, due_on, fee_uf, fee_pesos, min_uf, min_pesos, max_uf, max_pesos,
@@ -171,8 +175,37 @@ function near(a: number | null | undefined, b: number | null | undefined, tol: n
 /** One coin apart is a rounding; the slack is the float's. */
 const COIN_SLACK = 1.000001;
 
-/** The lender's paid cuota against the ledger's row of the same cuota. */
-export function compareStored(h: HistoryRow, stored: DeptoMortgageSheetRow, balanceAfterUf: number | null): Difference[] {
+/** Whether the split of a cuota's capital is only the lender's to say: the loan's payment is fixed, and a person typed the cuota whole. */
+function isTypedWhole(loanId: number, stored: DeptoMortgageSheetRow): boolean {
+  if (loanPaymentType(loanId) !== "fixed") return false;
+  return (
+    db
+      .prepare(
+        `SELECT 1 FROM loan_payments p JOIN movements m ON m.id = p.movement_id
+         WHERE p.loan_account_id = ? AND p.cuota = ? AND m.occurred_on = ? AND p.leg = 'loan' AND p.origin = 'manual'`
+      )
+      .get(loanId, stored.cuota, stored.occurred_on) !== undefined
+  );
+}
+
+const lendersCapital = (h: HistoryRow): number => (h.amortization_pesos ?? 0) + (h.extra_amortization_pesos ?? 0);
+const storedCapital = (r: DeptoMortgageSheetRow): number => (r.amortizacion_clp ?? 0) + (r.amortizacion_ext_clp ?? 0);
+
+/** Puts the lender's split of a cuota's capital in the place of one a person typed whole, on both legs; the sum stays as it was. */
+export function takeLendersSplit(loanId: number, h: HistoryRow, stored: DeptoMortgageSheetRow): void {
+  const coin = currencySmallestCoin(stored.payment_currency) * COIN_SLACK;
+  const extra = h.extra_amortization_pesos ?? 0;
+  if (extra === (stored.amortizacion_ext_clp ?? 0) || !isTypedWhole(loanId, stored) || !near(lendersCapital(h), storedCapital(stored), coin)) return;
+  const minor = (v: number | null) => loanPaymentMinor(v, stored.payment_currency);
+  db.prepare(
+    `UPDATE loan_payments SET principal_minor = ?, extra_principal_minor = ?
+     WHERE loan_account_id = ? AND cuota = ? AND movement_id IN (SELECT id FROM movements WHERE occurred_on = ?)`
+  ).run(minor(roundToCurrency(storedCapital(stored) - extra, stored.payment_currency)), minor(extra === 0 ? null : extra), loanId, stored.cuota, stored.occurred_on);
+  syncLoanPaymentFlowParts([]);
+}
+
+/** The lender's paid cuota against loan `loanId`'s row of the same cuota. */
+export function compareStored(loanId: number, h: HistoryRow, stored: DeptoMortgageSheetRow, balanceAfterUf: number | null): Difference[] {
   const out: Difference[] = [];
   const coin = currencySmallestCoin(stored.payment_currency) * COIN_SLACK;
   const add = (field: string, lender: number | string | null, ledger: number | string | null) =>
@@ -180,8 +213,12 @@ export function compareStored(h: HistoryRow, stored: DeptoMortgageSheetRow, bala
   if (h.paid_on !== stored.occurred_on) add("paid_on", h.paid_on, stored.occurred_on);
   const pairs: [string, number | null, number | null][] = [
     ["total", h.total_pesos, stored.pago_clp],
-    ["principal", h.amortization_pesos, stored.amortizacion_clp],
-    ["extra_principal", h.extra_amortization_pesos ?? 0, stored.amortizacion_ext_clp ?? 0],
+    ...(isTypedWhole(loanId, stored)
+      ? ([["principal with extra", lendersCapital(h), storedCapital(stored)]] satisfies [string, number, number][])
+      : ([
+          ["principal", h.amortization_pesos, stored.amortizacion_clp],
+          ["extra_principal", h.extra_amortization_pesos ?? 0, stored.amortizacion_ext_clp ?? 0],
+        ] satisfies [string, number | null, number | null][])),
     ["interest", h.interest_pesos, stored.interes_clp],
     ["insurance_fire", h.insurance.fire_pesos, stored.incendio_clp],
     ["insurance_life", h.insurance.life_pesos, stored.desgravamen_clp],
@@ -309,7 +346,7 @@ export function writeLenderCuota(
   balances: { before: number | null; after: number; derived: boolean; chainTolerance?: number },
   currencies: LenderCurrencies = UF_IN_PESOS
 ): { differences: Difference[] } | { movementId: number; quoted: boolean } {
-  const quote = mortgageLenderQuoteForCuota(loanId, h.cuota);
+  const quote = mortgageLenderQuoteOfPaidCuota(loanId, h.cuota, h.paid_on!);
   const input = { ...inputFromHistory(h, balances.after, quote), ...(balances.before != null ? { balance_before_uf: balances.before } : {}) };
   const differences: Difference[] = [];
   checkReceipts(payload, h, differences);
@@ -465,8 +502,12 @@ export function applyLenderStatementToLoan(payload: Payload, loanId: number, cur
         checkReceipts(payload, h, differences);
         // A ledger row after this cuota (a prepago entered by hand) moves the balance on: the stated
         // balance is then today's, held to that row by the balance check below, not to this cuota's.
-        const d = compareStored(h, stored, stored === newestLedgerRowOn(ledger, readYmd) ? balanceAfter : null);
+        const d = compareStored(loanId, h, stored, stored === newestLedgerRowOn(ledger, readYmd) ? balanceAfter : null);
         differences.push(...d);
+        if (d.length === 0) {
+          takeLendersSplit(loanId, h, stored);
+          ledger = deptoLedgerForLoan(loanId);
+        }
         details.paid.push({ cuota: h.cuota, outcome: "matches", detail: d.length > 0 ? `${d.length} difference(s)` : `equal to the ledger${h.unexplained_pesos ? ` (the lender's row is short of its total by ${h.unexplained_pesos})` : ""}` });
         continue;
       }

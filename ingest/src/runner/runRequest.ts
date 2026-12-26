@@ -24,7 +24,7 @@ import { lastSuccessfulSantanderFetchAt } from "../santander/fetchHistory.js";
 import { santanderLoginLatch } from "../santander/loginLatch.js";
 import { runStartDueAtoms, recordMailRunOutcomes } from "../mailPoll/dueState.js";
 import { runMailPoll } from "./mailPoll.js";
-import { liderVeto, readLiderState, recordLiderFetch } from "./liderState.js";
+import { liderVeto, recordLiderFetch, reportedLiderState } from "./liderState.js";
 import { runSourcesPoll } from "./sourcesPoll.js";
 import { readRunGates, type RunGates } from "./runGates.js";
 import { logStamp, processStepRunner, type StepRunner } from "./steps.js";
@@ -173,7 +173,7 @@ export async function runRequestedRun(
               liderSkip: request.lider_skip,
               santanderPromosFetch: request.santander_promos_fetch,
               santanderPromosSkip: request.santander_promos_skip,
-              liderVeto: () => liderVeto(readLiderState(), new Date(), manual),
+              liderVeto: () => liderVeto(reportedLiderState((line) => x.note(line)), new Date(), manual),
             });
     const failed = x.steps.filter((s) => !s.ok).length;
     x.note(`${runName} run ${request.run_id} finished with ${failed} failed step(s)`);
@@ -188,7 +188,7 @@ export async function runRequestedRun(
       santander: result.santander,
       santander_state: readSantanderState(),
       lider: result.lider,
-      lider_state: readLiderState(),
+      lider_state: reportedLiderState((line) => x.note(line)),
       ...shape(),
       ...reportedSourceSwitches(),
     };
@@ -204,7 +204,7 @@ export async function runRequestedRun(
       santander: null,
       santander_state: readSantanderState(),
       lider: null,
-      lider_state: readLiderState(),
+      lider_state: reportedLiderState((line) => x.note(line)),
       ...shape(),
       ...reportedSourceSwitches(),
     };

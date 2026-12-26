@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MortgageStatedLoanDto } from "../../types";
-import { statedLoanValues } from "./statedLoan";
+import { missingPaymentTerms, statedLoanValues } from "./statedLoan";
 
 const stated: MortgageStatedLoanDto = {
   lender: "vitest_bank",
@@ -19,6 +19,13 @@ describe("statedLoanValues", () => {
   });
   it("leaves every figure of a day to the person who starts from a later one", () => {
     expect(statedLoanValues(stated, true)).toEqual({ name: undefined, loanName: undefined, loanCurrency: "uf", paymentCurrency: "clp" });
+  });
+  it("takes how the cuota is set, true on any day, and names what the documents leave out of it", () => {
+    const fixed = { ...stated, loan: { ...stated.loan, payment_type: "fixed" as const, cuota_day: 5 } };
+    expect(statedLoanValues(fixed, true)).toMatchObject({ paymentType: "fixed", cuotaDay: 5 });
+    expect(missingPaymentTerms(fixed)).toEqual(["loan.agreed_payment"]);
+    expect(missingPaymentTerms(stated)).toEqual(["loan.payment_type", "loan.cuota_day"]);
+    expect(missingPaymentTerms({ ...stated, loan: { ...stated.loan, payment_type: "variable" as const, cuota_day: 5, minimum_extra_cuotas: 1 } })).toEqual([]);
   });
   it("asks for the value when the documents' one is of another day", () => {
     const values = statedLoanValues({ ...stated, property: { ...stated.property, valued_on: "1995-03-01" } }, false);

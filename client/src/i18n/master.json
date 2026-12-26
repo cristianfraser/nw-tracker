@@ -1530,9 +1530,10 @@
         "es": "tasa"
       },
       "colPayoff": {
-        "en": "payoff · usual pace",
-        "es": "término · ritmo habitual"
+        "en": "payoff",
+        "es": "término"
       },
+      "paidOff": { "en": "paid off", "es": "pagado" },
       "paidOf": {
         "en": "{{share}} of {{original}}",
         "es": "{{share}} de {{original}}"
@@ -3152,6 +3153,7 @@
       "paymentCurrency": { "en": "Payments charged in", "es": "Pagos cobrados en" },
       "create": { "en": "Add property", "es": "Agregar propiedad" },
       "numberRequired": { "en": "Enter a number above zero in «{{field}}».", "es": "Ingresa un número mayor que cero en «{{field}}»." },
+      "paymentTypeRequired": { "en": "Choose the payment type.", "es": "Elige el tipo de dividendo." },
       "created": { "en": "Property added.", "es": "Propiedad agregada." },
       "openProperty": { "en": "Open the property", "es": "Abrir la propiedad" },
       "openLoan": { "en": "Open the loan", "es": "Abrir el crédito" }
@@ -6436,6 +6438,23 @@
           "figure": { "en": "What it took off the debt ({{currency}})", "es": "Cuánto abonó a la deuda ({{currency}})" },
           "figureRequired": { "en": "Enter what the prepayment took off the debt.", "es": "Ingresa cuánto abonó el prepago a la deuda." }
         },
+        "outdatedPayment": {
+          "ask": {
+            "en": "The agreed payment on file, {{amount}}, was stated on {{stated}}, before the prepayment of {{prepaid}}. The bank lowers the payment and keeps the term, so state the new one.",
+            "es": "El dividendo pactado que está registrado, {{amount}}, se indicó el {{stated}}, antes del prepago del {{prepaid}}. El banco baja el dividendo y mantiene el plazo, así que indica el nuevo."
+          },
+          "basis": {
+            "en": "Proposed from the {{balance}} owed, the {{cuotas}} payments left of the term and the loan's rate, with the last payment's insurance ({{insurance}}).",
+            "es": "Propuesta calculada con los {{balance}} que se deben, las {{cuotas}} cuotas que quedan del plazo y la tasa del crédito, más los seguros de la última cuota ({{insurance}})."
+          },
+          "noProposal": {
+            "en": "The app cannot propose a figure: it needs the annual rate, the number of payments, the payment's day and the insurance of the last payment.",
+            "es": "No se puede proponer una cifra: faltan la tasa anual, el número de cuotas, el día de la cuota o los seguros de la última cuota."
+          },
+          "confirm": { "en": "Yes, the payment is now {{amount}}", "es": "Sí, el dividendo ahora es {{amount}}" },
+          "figure": { "en": "New agreed payment, insurance included ({{currency}})", "es": "Nuevo dividendo pactado, con seguros ({{currency}})" },
+          "figureRequired": { "en": "Enter the new agreed payment.", "es": "Ingresa el nuevo dividendo pactado." }
+        },
         "paymentType": {
           "none": { "en": "Not stated", "es": "Sin indicar" },
           "variable": { "en": "Variable: you choose what to pay above a minimum", "es": "Dividendo variable: eliges cuánto pagar sobre un mínimo" },
@@ -6584,12 +6603,17 @@
       "prepaid": { "en": "prepaid", "es": "prepagado" },
       "invested": { "en": "invested", "es": "invertido" },
       "usualPace": { "en": "{{amount}}/month", "es": "{{amount}}/mes" },
+      "awaitingPayment": {
+        "en": "new payment to confirm: the one on file is from before the prepayment of {{date}}",
+        "es": "dividendo nuevo por confirmar: el registrado es anterior al prepago del {{date}}"
+      },
       "minimum": { "en": "minimum", "es": "mínimo" },
       "saving": { "en": "saving", "es": "ahorro" },
       "cuotasYears": { "en": "{{cuotas}} payments · {{years}} years", "es": "{{cuotas}} cuotas · {{years}} años" },
       "yearsEarlier": { "en": "{{years}} years sooner", "es": "{{years}} años antes" },
       "termYears": { "en": "{{years}} years", "es": "{{years}} años" },
       "termMax": { "en": "maximum", "es": "máximo" },
+      "paidOffOn": { "en": "Paid off on {{date}}: nothing is owed.", "es": "Pagado por completo el {{date}}: no se debe nada." },
       "noLedger": { "en": "This loan has no payments on file yet.", "es": "Este crédito aún no tiene pagos registrados." },
       "editMinimum": { "en": "Correct the minimum payment", "es": "Corregir la cuota mínima" },
       "editMinimumTitle": { "en": "Minimum payment of cuota {{cuota}}", "es": "Cuota mínima de la cuota {{cuota}}" },
@@ -7342,6 +7366,16 @@
       "observado_eur": {
         "en": "This page needs the Banco Central's observed euro, which is not synced: it needs a free Banco Central account (BCENTRAL_EMAIL and BCENTRAL_PASSWORD in the server's .env).",
         "es": "Esta página necesita el euro observado del Banco Central, que no está sincronizado: requiere una cuenta gratuita del Banco Central (BCENTRAL_EMAIL y BCENTRAL_PASSWORD en el .env del servidor)."
+      }
+    },
+    "noDataYet": {
+      "ledger": {
+        "en": "No data yet. Run the import, and this page is worked out from what it brings.",
+        "es": "Aún no hay datos. Ejecuta la importación y esta página se calculará con lo que traiga."
+      },
+      "dollar_rate": {
+        "en": "No dollar rate on file yet. The market sync loads it.",
+        "es": "Aún no hay un valor del dólar registrado. La sincronización de mercado lo carga."
       }
     },
     "unitWithoutRates": {

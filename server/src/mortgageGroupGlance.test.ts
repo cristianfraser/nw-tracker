@@ -106,23 +106,23 @@ describe("mortgage group glance", () => {
         paymentRow({
           cuota: String(n),
           occurred_on: month(back),
-          amount_clp: 1_200_000,
+          amount_clp: 1_215_000,
           credito_restante_uf: balance,
           amortizacion_clp: 558_400,
           amortizacion_ext_clp: 0,
-          interes_clp: 601_500,
+          interes_clp: 616_500,
           incendio_clp: 20_050,
           desgravamen_clp: 20_050,
           min_uf: 30,
           max_uf: 80,
         });
       const rows = [
-        paymentRow({ cuota: "pie", occurred_on: month(5), amount_clp: 58_000_000 * scale, credito_restante_uf: 3000 * scale }),
+        paymentRow({ cuota: "pie", occurred_on: month(5), amount_clp: 72_000_000 * scale, credito_restante_uf: 3000 * scale }),
         cuota(1, 4, 3000 * scale - 14),
         cuota(2, 3, 3000 * scale - 28),
         cuota(3, 2, 3000 * scale - 42),
       ];
-      upsertPropertyAppraisalUf(props[i]!, month(5), 5400 * scale);
+      upsertPropertyAppraisalUf(props[i]!, month(5), 6000 * scale);
       for (const r of rows) {
         const prop = insMov.run(props[i], r.amount_clp, r.occurred_on, deptoPaymentHumanNote("property", r.cuota, false), null);
         insertLoanPaymentRow({ movement_id: Number(prop.lastInsertRowid), loan_account_id: loans[i]!, leg: "property", origin: "import", ...loanPaymentColumnsFromPaymentRow(r) });
@@ -168,6 +168,38 @@ describe("mortgage group glance", () => {
     }
   });
 
+  it("a loan paid off stays listed with the day it was, and the next payments are the other's", async () => {
+    if (skip) return;
+    db.exec("SAVEPOINT paid_off");
+    try {
+      const before = (await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))!;
+      expect(before.loans.map((l) => l.paid_off_on)).toEqual([null, null]);
+      db.prepare(`UPDATE loan_payments SET balance_after_minor = 0 WHERE loan_account_id = ? AND cuota = '3'`).run(loans[1]!);
+      clearAggregationCache();
+      const g = (await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))!;
+      expect(g.loans[1]).toMatchObject({ paid_off_on: `${addCalendarMonths(chileCalendarTodayYmd().slice(0, 7), -2)}-11`, next: null, payoff: null, paid_share: 1 });
+      expect(g.next).toMatchObject({ count: 1, min: g.loans[0]!.next!.min });
+      expect(g.payments!.next).toHaveLength(1);
+    } finally {
+      db.exec("ROLLBACK TO paid_off");
+      db.exec("RELEASE paid_off");
+      clearAggregationCache();
+    }
+  });
+
+  it("a variable loan nobody stated the minimum's extra cuotas of keeps its rate, with no payoff", async () => {
+    if (skip) return;
+    const group = async () => (await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))!;
+    const before = (await group()).loans[1]!;
+    expect(before.payoff).not.toBeNull();
+    setLoanFields(loans[1]!, { minimum_extra_cuotas: null });
+    try {
+      expect((await group()).loans[1]).toMatchObject({ payoff: null, annual_rate: before.annual_rate });
+    } finally {
+      setLoanFields(loans[1]!, { minimum_extra_cuotas: 3 });
+    }
+  });
+
   it("a fixed loan beside a variable one: the agreed payment for the one, the minimum for the other, and their sum", async () => {
     if (skip) return;
     const group = async () => (await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))!;
@@ -176,14 +208,37 @@ describe("mortgage group glance", () => {
     try {
       const g = await group();
       expect(g.loans[0]).toEqual(before.loans[0]);
-      expect(g.loans[1]).toMatchObject({ payoff: null, next: { min_loan: null, min: null, agreed: { loan: 25.5 } } });
+      // Its page's end: cuotas 4 to 360 of its term.
+      const page = (await cachedAccountDetailBundle(loans[1]!, "clp", "monthly"))?.depto_glance;
+      if (page?.kind !== "mortgage") throw new Error("not the mortgage page");
+      expect(g.loans[1]).toMatchObject({
+        payoff: { date: page.mortgage.projection!.lines[0]!.payoff.end_date, cuotas: 357 },
+        next: { min_loan: null, min: null, agreed: { loan: 25.5 } },
+      });
       expect(g.next!.min).toBeCloseTo(g.loans[0]!.next!.min! + g.loans[1]!.next!.agreed!.value, 6);
+      // The rate its last cuota paid, as a variable loan's.
+      expect(g.loans[1]!.annual_rate).toBeCloseTo(before.loans[1]!.annual_rate!, 12);
       const own = g.payments!.next.find((n) => n.loan?.account_id === loans[1])!;
       expect(own.agreed!.share).toBeCloseTo(25.5 / g.payments!.bar_scale_loan, 9);
       expect(g.payments!.fixed_payment).toBeUndefined();
       const minimums = (id: number) => g.payments!.rows.filter((r) => r.loan?.account_id === id).map((r) => r.min_loan);
       expect(minimums(loans[0]!)).toEqual([30, 30, 30]);
       expect(minimums(loans[1]!)).toEqual([null, null, null]);
+
+      // Stated before a prepayment, it is not what is due, and the sum is not partial.
+      db.exec("SAVEPOINT outdated");
+      try {
+        db.prepare(`UPDATE loan_payments SET cuota = 'prepago 1' WHERE loan_account_id = ? AND cuota = '3'`).run(loans[1]!);
+        db.prepare(`UPDATE loan_field_statements SET stated_on = ? WHERE loan_account_id = ? AND field = 'loan.agreed_payment'`).run(`${addCalendarMonths(chileCalendarTodayYmd().slice(0, 7), -3)}-01`, loans[1]!);
+        clearAggregationCache();
+        const waits = await group();
+        expect(waits.loans[1]!.next).toMatchObject({ agreed: null });
+        expect(waits.loans[1]!.payoff).not.toBeNull();
+        expect(waits.next!.min).toBeNull();
+      } finally {
+        db.exec("ROLLBACK TO outdated; RELEASE outdated");
+        clearAggregationCache();
+      }
 
       setLoanFields(loans[0]!, { payment_type: "fixed", agreed_payment_loan: 31 });
       const both = await group();
@@ -234,7 +289,7 @@ describe("mortgage group glance", () => {
       expect(loan.balance).toBe(page.header.hero ?? page.header.hero_loan);
       expect(loan.paid_share).toBe(page.mortgage.balance.paid_share);
       expect(loan.next?.date ?? null).toBe(page.mortgage.payments.next?.date ?? null);
-      expect(loan.payoff?.date ?? null).toBe(page.mortgage.projection?.usual.end_date ?? null);
+      expect(loan.payoff?.date ?? null).toBe(page.mortgage.projection?.lines[0]?.payoff.end_date ?? null);
       balance += loan.balance;
       total += page.header.strip.total;
       costTotal += page.mortgage.balance.financing_cost.total;

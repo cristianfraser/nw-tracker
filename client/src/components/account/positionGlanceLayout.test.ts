@@ -63,10 +63,12 @@ describe("glance layout from the server's shares", () => {
 describe("a fund series on the sub-line", () => {
   const t = (key: string, o?: Record<string, string>) => (o ? `${key}|${JSON.stringify(o)}` : key);
 
-  it("words an AFP fund by its manager's name and letter", () => {
-    expect(fundSeriesLabel({ kind: "afp", series_key: "afp_uno_cuota_a", manager: "uno", fund: "A" }, t)).toBe(
-      'accountDetail.positionGlance.fundSeries.afp|{"fund":"A","manager":"accountDetail.positionGlance.fundSeries.afpManager.uno"}'
-    );
+  it("words an AFP fund by its manager's name and code", () => {
+    for (const fund of ["A", "FG2060"]) {
+      expect(fundSeriesLabel({ kind: "afp", series_key: `afp_uno_cuota_${fund.toLowerCase()}`, manager: "uno", fund }, t)).toBe(
+        `accountDetail.positionGlance.fundSeries.afp|{"fund":"${fund}","manager":"accountDetail.positionGlance.fundSeries.afpManager.uno"}`
+      );
+    }
   });
 
   it("has a name for every manager in the Superintendencia's file", () => {
