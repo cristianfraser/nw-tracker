@@ -20,7 +20,8 @@ import { ensureDir, resolveRepoRoot } from "../paths.js";
  * both the marker and an interpreter without its packages, which must not count as ready: the reader
  * itself refuses to start beside a marker (`EXIT_NOT_INSTALLED`, lider_bci_fetch.py). An environment
  * built by hand never had a marker. A working environment is set aside while its successor is built, and
- * comes back when that build fails.
+ * comes back when that build fails. Its browser may not: the browser lives outside the environment, and
+ * installing another revision may remove the one the old packages launch.
  */
 
 /** What a person runs when a step finds no reader. */
