@@ -27,7 +27,7 @@ const FORCED_EXIT_GRACE_MS = 10_000;
 // until the SIGKILL, which skips the exit handler that kills Chrome's own process group.
 process.on("SIGTERM", () => process.exit(143));
 
-const USAGE = `Usage: npm run fetch -- <santander|racional|afp-uno|afc> [options]
+const USAGE = `Usage: npm run fetch -w nw-tracker-ingest -- <santander|racional|afp-uno|afc> [options]
 
 Options:
   --capture          Save every API request/response + screenshots; keep downloads out of the inbox.
@@ -43,7 +43,7 @@ Options:
                                 term-deposits, tax-certificates
                      racional:  movements, positions
                      afp-uno:   capture (supervised: --capture, no --background);
-                                the nightly read is npm run fetch:afp-uno
+                                the nightly read is npm run fetch:afp-uno -w nw-tracker-ingest
                      afc:       capture (supervised, signs in through ClaveÚnica + its e-mail code)
   --min-interval=N   Minimum minutes since the last run of this bank (default 30).
   --force            Run despite the interval, and re-fetch documents already recorded.
