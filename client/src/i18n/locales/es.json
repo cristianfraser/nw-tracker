@@ -569,7 +569,7 @@
       "colPaid": "pagado",
       "colNext": "próximo dividendo",
       "colRate": "tasa",
-      "colPayoff": "término · ritmo habitual",
+      "colPayoff": "término",
       "paidOf": "{{share}} de {{original}}",
       "paidShare": "{{share}} pagado",
       "cuotasLeft": "quedan {{count}} cuotas",

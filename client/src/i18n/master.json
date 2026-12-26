@@ -1530,8 +1530,8 @@
         "es": "tasa"
       },
       "colPayoff": {
-        "en": "payoff · usual pace",
-        "es": "término · ritmo habitual"
+        "en": "payoff",
+        "es": "término"
       },
       "paidOf": {
         "en": "{{share}} of {{original}}",

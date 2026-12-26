@@ -569,7 +569,7 @@
       "colPaid": "paid",
       "colNext": "next payment",
       "colRate": "rate",
-      "colPayoff": "payoff · usual pace",
+      "colPayoff": "payoff",
       "paidOf": "{{share}} of {{original}}",
       "paidShare": "{{share}} paid",
       "cuotasLeft": "{{count}} payments left",
