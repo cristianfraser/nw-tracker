@@ -449,6 +449,8 @@ export interface JobView {
   waiting: JobWaitView | null;
   /** What the job is about, when its kind has a subject: the commit (7 characters) of a test gate or deploy, the label of a unit run's unit. */
   subject: string | null;
+  /** Present on a unit run whose unit this version does not know (a newer version queued it): `subject` is then its stored id. */
+  unit_unknown?: true;
   /**
    * The job's steps as its worker last reported them (the test gate's checks), in order; null for a
    * job that reports none. A step still running when the job ended is `stopped`.
@@ -513,6 +515,8 @@ export type ActivityFeedLine =
       kind_slug: string;
       status: JobStatus;
       subject: string | null;
+      /** As `JobView.unit_unknown`. */
+      unit_unknown?: true;
       /** The gate's step, while it runs. */
       progress: string | null;
       waiting: JobWaitView | null;

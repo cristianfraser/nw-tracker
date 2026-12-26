@@ -83,7 +83,8 @@ paths:
 - **A step label is stored state.** A poll's failed labels are compared with the previous poll's, so a rename in code
   never changes a label.
 - **A unit id is stored too** (run rows, job payloads, condition keys). A queued unit job whose unit is gone is dropped,
-  and `parseIngestUnitConditionKey` throws on its key.
+  and `parseIngestUnitConditionKey` throws on its key. A stored job naming a unit this version does not know is still
+  listed, by its id (`unknownUnitOfJob`): after a rollback a throw there took the whole jobs page down.
 - **A step left out is a skip with its reason (`StepRunner.skip`), never a passed step:** a skip must not resolve an
   open failure. An import that ran and found nothing staged is a pass.
 - **Gates read a step's structured result, never its output.** In lanes, a gate takes the value returned by a unit it

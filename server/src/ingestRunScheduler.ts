@@ -246,12 +246,29 @@ export function ingestJobSlot(job: JobRow): Date {
   return d;
 }
 
+/**
+ * The stored unit id of a `unit` job naming a unit this version does not know, null for every other
+ * job. Such a row was written by a newer version (read after a rollback): history, listed by its id
+ * and never run or queued again. A payload naming no poll and unit at all is corrupt and not excused
+ * here: `ingestUnitOfJob` throws on it.
+ */
+export function unknownUnitOfJob(job: JobRow): string | null {
+  if (job.kind !== jobKindForIngestRun("unit")) return null;
+  const { poll, unit } = jobPayload<IngestJobPayload>(job);
+  if (typeof poll !== "string" || typeof unit !== "string" || knownUnit(poll, unit)) return null;
+  return unit;
+}
+
+function knownUnit(poll: string, unit: string): boolean {
+  if (!isIngestPollKind(poll)) return false;
+  // A finished hourly unit job may name a unit the mail poll has since taken (`HOURLY_UNITS_MOVED_TO_MAIL`); none is queued (migration 462).
+  return unitInPollTable(poll, unit) || (poll === "hourly" && (HOURLY_UNITS_MOVED_TO_MAIL as readonly string[]).includes(unit));
+}
+
 /** The poll and unit a `unit` job runs; throws on a job whose payload does not name them. */
 export function ingestUnitOfJob(job: JobRow): { poll: IngestPollKind; unit: string } {
   const { poll, unit } = jobPayload<IngestJobPayload>(job);
-  // A finished hourly unit job may name a unit the mail poll has since taken (`HOURLY_UNITS_MOVED_TO_MAIL`); none is queued (migration 462).
-  const moved = poll === "hourly" && typeof unit === "string" && (HOURLY_UNITS_MOVED_TO_MAIL as readonly string[]).includes(unit);
-  if (!isIngestPollKind(poll) || typeof unit !== "string" || (!moved && !unitInPollTable(poll, unit))) {
+  if (!isIngestPollKind(poll) || typeof unit !== "string" || !knownUnit(poll, unit)) {
     throw new Error(`Unit job ${job.id} names no unit of a poll: ${job.payload_json}`);
   }
   return { poll, unit };
