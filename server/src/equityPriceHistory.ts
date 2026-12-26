@@ -1,10 +1,12 @@
 /**
  * Whether a stock position's price history reaches back to its first movement. A position the
  * broker's mail just created (or one whose earlier shares a person stated with their purchase day)
- * can start before every stored close of its ticker: for a New York stock the end-of-day sync then
- * asks its provider for the whole stretch in its next run ({@link equityEodLookbackDays}); another
- * market's is not read back by any sync (Santiago: `npm run backfill:bolsa-santiago-eod`). Until then the position holds money on days with no price. That is a state, not bad data: the daily series
- * leaves those days unvalued and the position's row says so ({@link equityPriceHistoryMissingFrom}).
+ * can start before every stored close of its ticker: for a New York stock the whole stretch is then
+ * read at the next live-quotes tick (`equityPositionHistoryFetch.ts`), and by any end-of-day run
+ * ({@link equityEodLookbackDays}); another market's is not read back by any sync (Santiago:
+ * `npm run backfill:bolsa-santiago-eod`). Until then the position holds money on days with no price.
+ * That is a state, not bad data: the daily series leaves those days unvalued and the position's row
+ * says so ({@link equityPriceHistoryMissingFrom}).
  */
 import { equityTickerForAccount } from "./accountEquityTicker.js";
 import { db } from "./db.js";
@@ -14,7 +16,7 @@ export const EQUITY_EOD_RECENT_DAYS = 21;
 /** Days asked for before the first movement, so its own day has a close even on a holiday. */
 const EQUITY_EOD_HISTORY_MARGIN_DAYS = 7;
 
-function firstMovementDayOfTicker(ticker: string): string | null {
+export function firstMovementDayOfTicker(ticker: string): string | null {
   const row = db
     .prepare(
       `SELECT MIN(substr(m.occurred_on, 1, 10)) AS day

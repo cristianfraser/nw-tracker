@@ -50,6 +50,9 @@ paths:
 
 - **Stored prices are split-adjusted; share counts are as held**, with a `stock_split` movement per holder. Value the
   shares of a day with `equityAsTradedClose`, never the stored close.
+- **What stores a stretch of closes records the splits of the same read** (`recordYahooSplits`): the closes come already
+  adjusted, so nothing shows a missing one, and the shares of a position bought before it stay too few. A position
+  created after its ticker's split was recorded gets its row from `writeMissingHolderSplitRows`.
 - **A split-like price move with no split recorded is refused**, not valued against the old share count: a broker can
   announce a split before Yahoo lists it. By hand (report first): `npm run equity:record-split -w nw-tracker-server`.
 

@@ -187,6 +187,26 @@ const stmtSplitRow = db.prepare(
 );
 
 
+/** The recorded splits some holder of the ticker held shares through with no `stock_split` row for it, oldest first. */
+export function listSplitsWithHolderMissingRow(): EquitySplit[] {
+  const candidates = db
+    .prepare(
+      `SELECT s.ticker, s.ex_date, s.numerator, s.denominator, s.source, a.id AS account_id
+       FROM equity_splits s JOIN accounts a ON UPPER(a.equity_ticker) = UPPER(s.ticker)
+       WHERE NOT EXISTS (
+         SELECT 1 FROM movements m WHERE m.account_id = a.id AND m.flow_kind = 'stock_split'
+           AND ABS(julianday(m.occurred_on) - julianday(s.ex_date)) <= ${SAME_SPLIT_WINDOW_DAYS})
+       ORDER BY s.ex_date, s.ticker`
+    )
+    .all() as (EquitySplit & { account_id: number })[];
+  const missing = new Map<string, EquitySplit>();
+  for (const { account_id, ...split } of candidates) {
+    const held = sumUnitsThroughDate(account_id, addDaysIso(split.ex_date, -1), BROKERAGE_SHARE_UNITS_FLOW_KINDS);
+    if (held > UNITS_EPS) missing.set(`${split.ticker}|${split.ex_date}`, split);
+  }
+  return [...missing.values()];
+}
+
 /**
  * Every holder of `split.ticker` with shares the day before the ex-date gets its `stock_split`
  * row (shares × (ratio − 1)); one already there must carry that count.

@@ -2,6 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { runMailPoll } from "../runner/mailPoll.js";
+import { fakeRunner } from "../runner/testRunner.js";
+import { lenderSkip, saveSetupConfig, setupConfigPath } from "../setup/setupConfig.js";
 import {
   MAIL_ATOM_FLOOR_AHEAD_MINUTES,
   MAIL_ATOM_FLOOR_MINUTES,
@@ -141,5 +144,37 @@ describe("state file", () => {
     expect(due).not.toContain("lider-boletas");
     expect(due).not.toContain("santander-docs");
     expect(currentDueAtoms(new Date(NOW.getTime() + MAIL_ATOM_RETRY_MINUTES * 60_000)).map((d) => d.atom)).toContain("lider-boletas");
+  });
+});
+
+describe("what an install leaves out", () => {
+  /** Run everything offered, as the mail poll does: its outcomes are what the next probe reads. */
+  async function pollOnce(): Promise<string[]> {
+    const offered = currentDueAtoms(NOW);
+    const lenderMailsSkip = lenderSkip("metlife");
+    await runMailPoll(fakeRunner().x, {
+      dryRun: false,
+      due: new Map(offered.map((d) => [d.atom, d.reason])),
+      ...(lenderMailsSkip ? { lenderMailsSkip } : {}),
+      brokersWithMailsWaiting: () => new Set(),
+      recordOutcomes: (outcomes) => recordMailRunOutcomes(outcomes, NOW),
+      lanes: { parallel: false, parallelBankSessions: false },
+    });
+    return offered.map((d) => d.atom);
+  }
+
+  it.each([
+    ["no mortgage", { mortgage: { lender: "none" as const } }, false],
+    ["the mortgage question unanswered", {}, true],
+  ])("%s: every command offered runs, so none stays due", async (_case, answer, readsLender) => {
+    fs.mkdirSync(path.dirname(setupConfigPath()), { recursive: true });
+    saveSetupConfig({ version: 1, sources: {}, ...answer });
+    // New lender mail does not make a command that is left out due either.
+    writeMailDueState(noteMatches(emptyMailDueState(), new Map([["metlife-receipts", ["a@x 1"]]]), NOW));
+    const offered = await pollOnce();
+    expect(offered.includes("metlife-receipts")).toBe(readsLender);
+    expect(offered.includes("mortgage-simulations")).toBe(readsLender);
+    expect(currentDueAtoms(NOW)).toEqual([]);
+    expect(runStartDueAtoms(NOW)).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { feriadosClPageUrl, parseFeriadosClPage } from "./feriadosCl.js";
+import { feriadosClPageUrl, parseFeriadosClPage, readFeriadosClYears } from "./feriadosCl.js";
 
 const PAGE = `<head><title>Feriados de Chile - Año 2027</title></head><body><table><tr><td>Todos los Días Domingos</td></tr>
 <tr><td>Viernes, 01 de Enero</td><td>Año Nuevo</td></tr>
@@ -28,8 +28,40 @@ describe("feriados.cl page", () => {
   it("throws on a page that names another year", () => {
     expect(() => parseFeriadosClPage(PAGE, 2026)).toThrow(/not that year/);
   });
-  it("reads the current year from the front page", () => {
+  it("reads the front page's year there and another on its own page", () => {
     expect(feriadosClPageUrl("https://x.cl", 2026, 2026)).toBe("https://x.cl/");
     expect(feriadosClPageUrl("https://x.cl", 2027, 2026)).toBe("https://x.cl/2027.php");
+  });
+});
+
+describe("the years of the monthly check", () => {
+  const pageOf = (year: number) => `<title>Feriados de Chile - Año ${year}</title><table><tr><td>Viernes, 01 de Enero</td></tr></table>`;
+  /** A site whose front page is `front`'s and that has pages only for the years after it. */
+  const site = (front: number) => async (url: string) => {
+    if (url === "https://x.cl/") return pageOf(front);
+    const year = Number(/(\d{4})\.php$/.exec(url)?.[1]);
+    if (year <= front) throw new Error("HTTP 404");
+    return pageOf(year);
+  };
+
+  it("reads this year and the next two", async () => {
+    const years = await readFeriadosClYears("https://x.cl", 2026, site(2026));
+    expect(years.map((y) => [y.year, y.error])).toEqual([[2026, null], [2027, null], [2028, null]]);
+  });
+
+  it("says this year has no page once the front page shows the next one, and still reads the next two", async () => {
+    const years = await readFeriadosClYears("https://x.cl", 2026, site(2027));
+    expect(years.map((y) => [y.year, y.error])).toEqual([[2026, expect.stringMatching(/already shows 2027/)], [2027, null], [2028, null]]);
+    expect(years[0]?.dates).toBeNull();
+  });
+
+  it("states the error of a front page that could not be read, or is of another year", async () => {
+    const down = await readFeriadosClYears("https://x.cl", 2026, async (url) => {
+      if (url === "https://x.cl/") throw new Error("HTTP 503");
+      return site(2026)(url);
+    });
+    expect(down.map((y) => [y.year, y.error])).toEqual([[2026, "HTTP 503"], [2027, null], [2028, null]]);
+    const stale = await readFeriadosClYears("https://x.cl", 2026, site(2025));
+    expect(stale[0]).toMatchObject({ year: 2026, dates: null });
   });
 });

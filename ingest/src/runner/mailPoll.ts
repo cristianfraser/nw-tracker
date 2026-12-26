@@ -1,5 +1,6 @@
 import { MAIL_POLL_UNITS, type IngestRunPlannedUnit, type IngestRunUnit } from "nw-tracker-contracts";
 import type { MailBroker } from "../brokers/mailsWaiting.js";
+import { mailAtomLeftOut } from "../mailPoll/dueState.js";
 import type { MailPollAtomId } from "../mailPoll/routes.js";
 import { ATOMS as A, runAtom, skipAtom, type Atom, type AtomForm } from "./atoms.js";
 import { LanePlan, type LaneOptions, type RunShape } from "./lanes.js";
@@ -63,6 +64,11 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
     form: K,
     ...extra: string[]
   ): Promise<StepOutcome | null> {
+    const leftOut = mailAtomLeftOut(id, o.lenderMailsSkip ?? null);
+    if (leftOut !== null) {
+      skipAtom(y, atom, form, leftOut);
+      return null;
+    }
     if (!isDue(id)) {
       skipAtom(y, atom, form, NOT_DUE);
       return null;
@@ -173,11 +179,6 @@ export async function runMailPoll(x: StepRunner, o: MailPollOptions): Promise<Ma
   // posted read of the cuota a new receipt names.
   const metlife = plan.unit("metlife-receipts", [imports], async (y) => {
     const form = o.dryRun ? "dry" : "run";
-    if (o.lenderMailsSkip) {
-      skipAtom(y, A.mortgageSimulations, form, o.lenderMailsSkip);
-      skipAtom(y, A.metlifeReceipts, form, o.lenderMailsSkip);
-      return { receipts: 0, simulations: 0 };
-    }
     const simulations = staged(await mailCommand(y, "mortgage-simulations", A.mortgageSimulations, form));
     return { receipts: staged(await mailCommand(y, "metlife-receipts", A.metlifeReceipts, form)), simulations };
   }, { receipts: 0, simulations: 0 });
