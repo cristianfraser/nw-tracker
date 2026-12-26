@@ -139,7 +139,10 @@ describe("npm start: what it would launch", () => {
     const outdated = facts({ setup: lider }, { liderReader: "outdated" });
     expect(planStart(outdated)).toMatchObject({ ok: true, buildLiderReader: true });
     expect(startCheckLines(outdated)).toContain("Reader of Lider BCI's site: installed from other versions, it would be installed first (Python packages and a browser are downloaded)");
-    expect(planStart(facts({ setup: lider }, { liderReader: "outdated", uv: false }))).toMatchObject({ ok: true, buildLiderReader: false });
+    const noUv = facts({ setup: lider }, { liderReader: "outdated", uv: false });
+    const why = expect.stringMatching(/installed from other versions, and uv.* is missing.*brew install uv/);
+    expect(planStart(noUv)).toMatchObject({ ok: true, buildLiderReader: false, waitsForYou: expect.arrayContaining([why]) });
+    expect(startCheckLines(noUv)).toContainEqual(why);
   });
 
   it("starts, and names the sign-in a person makes, while Lider's site waits for one", () => {

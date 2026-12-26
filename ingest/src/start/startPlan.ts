@@ -144,10 +144,15 @@ function sourcesBySwitch(setup: SetupConfig): { on: SourceId[]; off: SourceId[] 
   return { on: SOURCE_IDS.filter(on), off: SOURCE_IDS.filter((s) => !on(s)) };
 }
 
-/** The sign-ins only a person can make, each with its command. */
-function signInsByHand(facts: StartFacts, setup: SetupConfig): string[] {
-  if (setup.sources.lider?.enabled !== true || !facts.liderSignInNeeded) return [];
-  return [`Lider BCI's site needs you to sign in, at this computer and in another terminal: ${LIDER_HAND_CHECK_COMMAND}`];
+/** What only a person can do for a start that works without it: an install that lacks its tool, a sign-in. Each with its command. */
+function leftToAPerson(facts: StartFacts, setup: SetupConfig): string[] {
+  if (!liderOn(setup)) return [];
+  const lines: string[] = [];
+  if (facts.has.liderReader === "outdated" && !facts.has.uv) {
+    lines.push("What reads Lider BCI's site was installed from other versions, and uv, which installs the current ones, is missing: the site is read with it as it is. Fix: brew install uv, then npm start again");
+  }
+  if (facts.liderSignInNeeded) lines.push(`Lider BCI's site needs you to sign in, at this computer and in another terminal: ${LIDER_HAND_CHECK_COMMAND}`);
+  return lines;
 }
 
 export function planStart(facts: StartFacts): StartPlan {
@@ -207,7 +212,7 @@ export function planStart(facts: StartFacts): StartPlan {
     feedUrl: `${url}/api/activity/feed`,
     sources: sourcesBySwitch(setup),
     backups: facts.backups,
-    waitsForYou: signInsByHand(facts, setup),
+    waitsForYou: leftToAPerson(facts, setup),
   };
 }
 

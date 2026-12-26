@@ -156,13 +156,14 @@ async function main(): Promise<number> {
   }
   if (plan.buildClient) buildClient(repoRoot);
   if (plan.buildLiderReader) {
-    say("Lider BCI is on and what reads its site is to be installed: the app starts once that ends.");
+    const why = facts.has.liderReader === "missing" ? "is missing, so it is installed now" : "was installed from other versions, so it is installed again";
+    say(`Lider BCI is on and what reads its site ${why}: the app starts once that ends.`);
     try {
       buildLiderReader({ say, repoRoot });
     } catch (err) {
       // One source's reader: the rest starts without it, and its step says the same until it is there.
       say(`It was not installed: ${err instanceof Error ? err.message : String(err)}`);
-      const meanwhile = liderReaderState(repoRoot) === "missing" ? "Lider BCI is not read until it is." : "Lider BCI is read with what was installed before.";
+      const meanwhile = liderReaderState(repoRoot) === "missing" ? "Lider BCI is not read until it is." : "What was installed before is back in place, and Lider BCI is read with it if its browser is still there.";
       say(`${meanwhile} The next npm start tries again, or run it alone: ${LIDER_READER_BUILD_COMMAND}`);
     }
   }

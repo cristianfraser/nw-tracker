@@ -137,6 +137,7 @@ export function buildLiderReader(opts: { say: (line: string) => void; repoRoot?:
     fs.rmSync(markerFile(repoRoot));
     throw err;
   }
-  fs.rmSync(previous, { recursive: true, force: true });
+  // The marker first: killed in between, a finished environment must not read as half built, nor a half deleted one come back.
   fs.rmSync(markerFile(repoRoot));
+  fs.rmSync(previous, { recursive: true, force: true });
 }
