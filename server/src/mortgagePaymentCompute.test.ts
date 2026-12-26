@@ -176,10 +176,10 @@ describe("mortgagePaymentCompute", () => {
   });
 
   it("a cuota's life insurance is the balance before it in pesos × the loan's factor", () => {
-    const priorUf = 2000;
-    const ufDay = 40_000;
+    const priorUf = 1987.6543;
+    const ufDay = 40_123.45;
     const expected = defaultDesgravamenClp(priorUf, ufDay, TERMS.life_insurance_factor);
-    expect(expected).toBeCloseTo(4000, 3);
+    expect(expected).toBeCloseTo(3987.5774, 3);
   });
 
   it("works the life insurance out only with the loan's factor; a typed one needs none", () => {
