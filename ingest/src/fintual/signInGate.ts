@@ -4,12 +4,14 @@
  * profile. So every sign-in passes here, and one nobody asked for is bounded:
  *
  * - one at a time: another process's is waited for, and the session it kept is used;
- * - at most one in {@link MIN_GAP_MS}, whatever came of the last, counted when it starts;
- * - none after {@link MAX_FAILURES} failures in a row, until one by hand signs in or the stored password changes;
+ * - at most one in {@link MIN_GAP_MS}, whatever came of the last such one, counted when it starts;
+ * - none after {@link MAX_FAILURES} such failures in a row, until one by hand signs in or the stored password changes;
  * - none after a refused password (`fintualLoginLatch`), until the stored password changes or one by hand signs in.
  *
  * A sign-in stopped before the password was sent is none, and leaves the state as it was.
- * A person at a terminal (`attended`) is stopped by none of these but the first.
+ * A person at a terminal (`attended`) is stopped by none of these but the first, and their sign-in is no
+ * try of the tracker's: it starts no gap and counts no failure, so a session they saved that ends early is
+ * signed in to again at once. One that works ends a run of failures and a refused password.
  * The state is `cfraser/.fintual-sign-in.json`; it holds failure messages, never a code or a password.
  */
 import fs from "node:fs";
@@ -44,13 +46,16 @@ export const fintualLoginLatch = loginLatch({
 
 const stateSchema = z
   .object({
-    last_try_at: z.iso.datetime(),
+    /** The last try nobody asked for; a file from before 2026-12-26 may hold a person's here. */
+    last_try_at: z.iso.datetime().nullable(),
     signed_in_at: z.iso.datetime().nullable(),
-    /** Tries since the last that signed in, the running one included: a process that dies has failed. */
+    /** Tries nobody asked for since the last sign-in that worked, the running one included: a process that dies has failed. */
     failures: z.number().int().nonnegative(),
     last_failure: z.object({ message: z.string(), failure_class: ingestStepFailureClassSchema.nullable() }).strict().nullable(),
     /** The process signing in now. */
     running_pid: z.number().int().positive().nullable(),
+    /** When it began; a file from before 2026-12-26 has only `last_try_at` for it. */
+    running_since: z.iso.datetime().nullable().default(null),
   })
   .strict();
 type State = z.infer<typeof stateSchema>;
@@ -83,6 +88,7 @@ const realDeps: SignInGateDeps = {
 
 /** Throw where a sign-in nobody asked for may not be made now. */
 function assertMayTry(state: State, modified: Date | null, deps: SignInGateDeps): void {
+  if (state.last_try_at === null) return;
   const tried = Date.parse(state.last_try_at);
   // A password stored since is a new start.
   if (modified !== null && modified.getTime() > tried) return;
@@ -95,10 +101,11 @@ function assertMayTry(state: State, modified: Date | null, deps: SignInGateDeps)
     );
   }
   if (deps.now().getTime() - tried < MIN_GAP_MS) {
-    const came = state.failures > 0 ? `failed${why}` : "signed in, and that session has ended already";
+    // With no failure on file the tracker's try worked, or a person has signed in since it.
+    const came = state.failures > 0 ? `failed${why}` : "was followed by a session that has ended already";
     throw new ClassifiedStepError(
       failureClass ?? { class: "transient", kind: "min_gap" },
-      `Not signing in to Fintual again yet: the last try, at ${state.last_try_at}, ${came}. The tracker tries once in ${MIN_GAP_MS / HOUR} h by itself; to sign in now run \`${FINTUAL_SESSION_COMMAND}\`.`
+      `Not signing in to Fintual again yet: the tracker's last try, at ${state.last_try_at}, ${came}. It tries once in ${MIN_GAP_MS / HOUR} h by itself; to sign in now run \`${FINTUAL_SESSION_COMMAND}\`.`
     );
   }
 }
@@ -112,19 +119,22 @@ function claim(attended: boolean, passwordModified: Date | null, deps: SignInGat
   const state = readState();
   const now = deps.now();
   if (state !== null) {
-    const age = now.getTime() - Date.parse(state.last_try_at);
-    if (state.running_pid !== null && age < RUNNING_MS && deps.processAlive(state.running_pid)) return "busy";
+    const began = state.running_since ?? state.last_try_at;
+    if (state.running_pid !== null && began !== null && now.getTime() - Date.parse(began) < RUNNING_MS && deps.processAlive(state.running_pid)) return "busy";
     if (!attended) {
       if (state.signed_in_at !== null && now.getTime() - Date.parse(state.signed_in_at) < JUST_SIGNED_IN_MS) return "signed_in";
       assertMayTry(state, passwordModified, deps);
     }
   }
+  const startedAt = now.toISOString();
+  const failures = state?.failures ?? 0;
   writeState({
-    last_try_at: now.toISOString(),
+    last_try_at: attended ? (state?.last_try_at ?? null) : startedAt,
     signed_in_at: state?.signed_in_at ?? null,
-    failures: (state?.failures ?? 0) + 1,
+    failures: attended ? failures : failures + 1,
     last_failure: state?.last_failure ?? null,
     running_pid: process.pid,
+    running_since: startedAt,
   });
   return { go: true, before: state };
 }
@@ -156,7 +166,7 @@ export async function gatedFintualSignIn(
     withFileLockSync(stateFile(), () => {
       const state = readState();
       if (state === null) throw new Error(`${stateFile()} is gone in the middle of a sign-in`);
-      writeState({ ...change(state), running_pid: null });
+      writeState({ ...change(state), running_pid: null, running_since: null });
     });
   try {
     const result = await signIn();
@@ -166,12 +176,12 @@ export async function gatedFintualSignIn(
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (err instanceof FintualSignInError && err.nothingSent) {
-      withFileLockSync(stateFile(), () => (before === null ? fs.rmSync(stateFile(), { force: true }) : writeState({ ...before, running_pid: null })));
+      withFileLockSync(stateFile(), () => (before === null ? fs.rmSync(stateFile(), { force: true }) : writeState({ ...before, running_pid: null, running_since: null })));
       throw err;
     }
     // First: whatever happens next, a refused password is not sent again.
     if (err instanceof FintualSignInError && err.reason === "password_refused") fintualLoginLatch.recordCredentialsRejected(message);
-    finish((state) => ({ ...state, last_failure: { message: message.slice(0, 400), failure_class: stepFailureClassOf(err) } }));
+    finish((state) => (opts.attended ? state : { ...state, last_failure: { message: message.slice(0, 400), failure_class: stepFailureClassOf(err) } }));
     throw err;
   }
 }
