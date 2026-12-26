@@ -30,8 +30,8 @@ import { browserGoneError, errorMessage } from "./stepSupport.js";
  * open until the year is answered for.
  *
  * Any other failure of a year fails the step too, after the other years. One from a certificate's click
- * on, with no refusal from the bank, ends the asking. The year asked last goes last at the next run, so
- * neither that nor the step's budget keeps the same year from being asked every time.
+ * on, with no refusal from the bank, ends the asking. The next run starts with the years asked longest
+ * ago, so neither that nor the step's budget leaves a year unasked for ever.
  */
 
 /** The document ledger's kinds, each keyed by income year: answered for, and asked for (the last asked at the end). */
