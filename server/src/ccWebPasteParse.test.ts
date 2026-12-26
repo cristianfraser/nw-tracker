@@ -28,9 +28,9 @@ function pasted(rows: [date: string, merchant: string, amount: number, currency?
 
 /** A Santander paste: charges negative, the payment positive. */
 const SANTANDER_LINES = pasted([
-  ["2026-05-20", "ARAMCO", -2150],
-  ["2026-05-19", "JUMBO COSTANERA CENTER", -34919],
-  ["2026-05-19", "MP*MICOCACOLA", -43210],
+  ["2026-05-21", "PETROX", -2150],
+  ["2026-05-18", "JUMBO ESTACION CENTRAL", -34919],
+  ["2026-05-18", "MP*MICOCACOLA", -43210],
   ["2026-05-07", "PAGO", 6593647],
 ]);
 
@@ -46,7 +46,7 @@ describe("listingStatements", () => {
     const master = db
       .prepare(`SELECT id FROM accounts WHERE import_key = 'credit_card_master|santander|4321'`)
       .get() as { id: number };
-    const lines = pasted([["2026-05-19", "SHOP", -10000]]);
+    const lines = pasted([["2026-05-18", "SHOP", -10000]]);
     const openBm = billingMonthForManualLedgerPurchase(master.id);
     expect(openBm).toBeTruthy();
     const { statements } = listingStatements(master.id, "santander", "4242", lines);
@@ -55,7 +55,7 @@ describe("listingStatements", () => {
   });
 
   it("dedupe keys match one-shot PDF formula for charges", () => {
-    const lines = pasted([["2026-05-19", "SHOP", -10000]]);
+    const lines = pasted([["2026-05-18", "SHOP", -10000]]);
     const line = lines[0]!;
     const key = ccOneShotDedupeKey("santander", line.merchant, Math.abs(line.amount), line.transaction_date);
     const { statements } = listingStatements(fixtureCardId(), "santander", "4242", lines);
@@ -65,7 +65,7 @@ describe("listingStatements", () => {
   it("files charges positive and payments negative, each with its kind and listing key", () => {
     const { statements } = listingStatements(fixtureCardId(), "santander", "4242", SANTANDER_LINES);
     const lines = statements.flatMap((st) => st.lines);
-    const charge = lines.find((l) => l.merchant === "ARAMCO")!;
+    const charge = lines.find((l) => l.merchant === "PETROX")!;
     const pago = lines.find((l) => l.merchant === "PAGO")!;
     expect(charge).toMatchObject({ currency: "clp", amount: 2150, kind: "card_purchase", printed_transaction_date: null });
     expect(charge.document.line_id).toBe(`web:${charge.document.dedupe_key}`);
@@ -73,9 +73,9 @@ describe("listingStatements", () => {
   });
 
   it("files USD charges in dollars (charge positive) with no origin", () => {
-    const lines = pasted([["2026-06-30", "ANTHROPIC* CLAU", -95.40, "usd"]]);
+    const lines = pasted([["2026-06-30", "NIMBUSLAB* PRIS", -95.40, "usd"]]);
     const { statements } = listingStatements(fixtureCardId(), "santander", "4242", lines);
-    const l = statements[0]!.lines.find((x) => x.merchant === "ANTHROPIC* CLAU")!;
+    const l = statements[0]!.lines.find((x) => x.merchant === "NIMBUSLAB* PRIS")!;
     expect(statements[0]!.currency).toBe("usd"); // the dollar line sits on the dollar bucket
     expect(l.currency).toBe("usd");
     expect(l.amount).toBe(95.40); // Santander charge → positive
@@ -85,14 +85,14 @@ describe("listingStatements", () => {
 
   it("files each line in the bucket of its own currency: one bucket per month and currency, sharing the close", () => {
     const lines = pasted([
-      ["2026-06-30", "ANTHROPIC* CLAU", -95.40, "usd"],
-      ["2026-06-30", "ARAMCO", -2150],
+      ["2026-06-30", "NIMBUSLAB* PRIS", -95.40, "usd"],
+      ["2026-06-30", "PETROX", -2150],
       ["2026-06-29", "GITHUB", -4, "usd"],
     ]);
     const { statements } = listingStatements(fixtureCardId(), "santander", "4242", lines);
     expect(statements.map((st) => [st.currency, st.lines.map((l) => l.merchant)])).toEqual([
-      ["usd", ["ANTHROPIC* CLAU", "GITHUB"]],
-      ["clp", ["ARAMCO"]],
+      ["usd", ["NIMBUSLAB* PRIS", "GITHUB"]],
+      ["clp", ["PETROX"]],
     ]);
     const [usd, clp] = statements;
     expect(parseOpenWebPasteBucket(usd!.document)?.currency).toBe("usd");
@@ -119,7 +119,7 @@ describe("listingStatements", () => {
       .prepare(`SELECT id FROM accounts WHERE import_key = 'credit_card_master|bci|6605'`)
       .get() as { id: number };
     const meta = creditCardMasterMetaForAccount(master.id);
-    const lines = pasted([["2026-06-11", "ENTEL HOGAR", 23229]], meta.cardGroup);
+    const lines = pasted([["2026-06-12", "FIBRA HOGAR", 23229]], meta.cardGroup);
     const openBm = billingMonthForManualLedgerPurchase(master.id);
     expect(openBm).toBeTruthy();
     const { statements } = listingStatements(master.id, meta.cardGroup, meta.cardLast4, lines);
@@ -205,11 +205,11 @@ describe("creditCardMasterMetaForAccount", () => {
 
 describe("isCcCuotaBillingReferenceMerchant", () => {
   it("matches the feed's cuota-billing reference rendering", () => {
-    expect(isCcCuotaBillingReferenceMerchant("CUOT: 000000009OPER: 000032")).toBe(true);
-    expect(isCcCuotaBillingReferenceMerchant("CUOT: 000000001OPER: 000054")).toBe(true);
+    expect(isCcCuotaBillingReferenceMerchant("CUOT: 000000009OPER: 000902")).toBe(true);
+    expect(isCcCuotaBillingReferenceMerchant("CUOT: 000000001OPER: 000903")).toBe(true);
     // Spacing variants and lowercase survive normalization differences between paths.
-    expect(isCcCuotaBillingReferenceMerchant("CUOT:000000002 OPER: 000043")).toBe(true);
-    expect(isCcCuotaBillingReferenceMerchant("cuot: 000000002oper: 000043")).toBe(true);
+    expect(isCcCuotaBillingReferenceMerchant("CUOT:000000002 OPER: 000904")).toBe(true);
+    expect(isCcCuotaBillingReferenceMerchant("cuot: 000000002oper: 000904")).toBe(true);
   });
 
   it("matches the manual paste's 15-char truncation (OPER half cut off)", () => {
@@ -219,7 +219,7 @@ describe("isCcCuotaBillingReferenceMerchant", () => {
   it("never matches real merchants or cuota-type descriptions", () => {
     expect(isCcCuotaBillingReferenceMerchant("TRES CUOTAS CONTADO")).toBe(false);
     expect(isCcCuotaBillingReferenceMerchant("CUOTAS COMERCIO")).toBe(false);
-    expect(isCcCuotaBillingReferenceMerchant("8 BITS TRES CUOTAS PREC")).toBe(false);
+    expect(isCcCuotaBillingReferenceMerchant("7 OLAS TRES CUOTAS PREC")).toBe(false);
     expect(isCcCuotaBillingReferenceMerchant("MERCADO PAGO 4 TCOM")).toBe(false);
     expect(isCcCuotaBillingReferenceMerchant("CUOTAS: RESTAURANT")).toBe(false);
     expect(isCcCuotaBillingReferenceMerchant("")).toBe(false);
@@ -230,19 +230,19 @@ describe("isCcCuotaBillingReferenceMerchant", () => {
 describe("cuota-billing rows in listingStatements", () => {
   it("routes CUOT reference rows to skipped_cuota_billing, keeps real purchases", () => {
     const lines = pasted([
-      ["2026-08-25", "CUOT: 000000009OPER: 000032", -114383],
-      ["2026-08-25", "CUOT: 000000001OPER: 000053", -400000],
-      ["2026-08-25", "JUMBO COSTANERA CENTER", -34919],
+      ["2026-08-25", "CUOT: 000000009OPER: 000902", -114383],
+      ["2026-08-25", "CUOT: 000000001OPER: 000905", -400000],
+      ["2026-08-25", "JUMBO ESTACION CENTRAL", -34919],
     ]);
     expect(lines).toHaveLength(3);
     const { statements, skipped_cuota_billing } = listingStatements(fixtureCardId(), "santander", "4242", lines);
     const filed = statements.flatMap((st) => st.lines);
     expect(filed).toHaveLength(1);
-    expect(filed[0]?.merchant).toBe("JUMBO COSTANERA CENTER");
+    expect(filed[0]?.merchant).toBe("JUMBO ESTACION CENTRAL");
     expect(skipped_cuota_billing).toHaveLength(2);
     expect(skipped_cuota_billing.map((f) => f.description)).toEqual([
-      "CUOT: 000000009OPER: 000032",
-      "CUOT: 000000001OPER: 000053",
+      "CUOT: 000000009OPER: 000902",
+      "CUOT: 000000001OPER: 000905",
     ]);
     expect(skipped_cuota_billing[0]?.amount_clp).toBe(114383);
   });

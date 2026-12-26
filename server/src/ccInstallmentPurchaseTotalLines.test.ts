@@ -25,8 +25,8 @@ function line(partial: Partial<FlowCcExpenseLineRow>): FlowCcExpenseLineRow {
     purchase_on: "2024-12-12",
     statement_date: "23/12/2024",
     amount_clp: 129_810,
-    merchant: "8 BITS TRES CUOTAS PREC",
-    merchant_key: "8 BITS TRES CUOTAS PREC",
+    merchant: "7 OLAS TRES CUOTAS PREC",
+    merchant_key: "7 OLAS TRES CUOTAS PREC",
     installment_flag: 0,
     nro_cuota_current: null,
     nro_cuota_total: null,
@@ -56,15 +56,15 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
   it("promotes contract summary purchase rows instead of duplicating synthetics", () => {
     const summary = line({
       statement_line_id: 100,
-      merchant: "8 BITS TRES CUOTAS PREC",
-      merchant_key: "8 BITS TRES CUOTAS PREC",
+      merchant: "7 OLAS TRES CUOTAS PREC",
+      merchant_key: "7 OLAS TRES CUOTAS PREC",
       amount_clp: 129_810,
     });
     const synth = line({
       statement_line_id: -1,
       line_role: "installment_purchase_total",
-      merchant: "8 BITS",
-      merchant_key: "8 BITS",
+      merchant: "7 OLAS",
+      merchant_key: "7 OLAS",
       installment_flag: 1,
       nro_cuota_total: 3,
       amount_clp: 129_810,
@@ -75,7 +75,7 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
     const promoted = promoteLineToInstallmentPurchaseTotal(summary, synth);
     expect(promoted.line_role).toBe("installment_purchase_total");
     expect(promoted.statement_line_id).toBe(100);
-    expect(promoted.merchant).toBe("8 BITS");
+    expect(promoted.merchant).toBe("7 OLAS");
     expect(promoted.nro_cuota_total).toBe(3);
     expect(promoted.category_statement_line_id).toBe(501);
   });
@@ -87,8 +87,8 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
       installment_flag: 1,
       nro_cuota_current: 1,
       nro_cuota_total: 3,
-      merchant: "8 BITS CUOTA COMERCIO",
-      merchant_key: "8 BITS",
+      merchant: "7 OLAS CUOTA COMERCIO",
+      merchant_key: "7 OLAS",
     });
     const merged = mergeInstallmentPurchaseTotalsIntoLines([cuota], [], emptyMaps);
     const total = merged.find((ln) => ln.line_role === "installment_purchase_total");
@@ -100,7 +100,7 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
       statement_line_id: 200,
       merchant: "APPLE.COM CL",
       merchant_key: "APPLE.COM CL",
-      purchase_on: "2024-12-02",
+      purchase_on: "2024-12-05",
       amount_clp: 174_630,
     });
     const total = line({
@@ -108,7 +108,7 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
       line_role: "installment_purchase_total",
       merchant: "APPLE.COM CL",
       merchant_key: "APPLE.COM CL",
-      purchase_on: "2024-12-02",
+      purchase_on: "2024-12-05",
       installment_flag: 1,
       nro_cuota_total: 3,
       amount_clp: 523_890,
@@ -129,29 +129,29 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
       total_amount: 129_810,
       currency: "clp",
       cuotas_totales: 3,
-      merchant: "8 BITS",
+      merchant: "7 OLAS",
       twin_index: 0,
       source: "pdf",
       printed_cuotas: [],
     };
     expect(
       purchaseLineMatchesInstallmentPurchase(
-        line({ merchant: "8 BITS TRES CUOTAS PREC" }),
+        line({ merchant: "7 OLAS TRES CUOTAS PREC" }),
         pr
       )
     ).toBe(true);
   });
 
   it("does not let an installment total hijack a same-merchant/same-day purchase with a different amount", () => {
-    // Two distinct EXPRESS PLAZA L charges on 30/06: one stays a one-shot purchase (1.xxx.xxx),
+    // Two distinct EXPRESS PLAZA O charges on 30/06: one stays a one-shot purchase (1.xxx.xxx),
     // the other was turned into a 3-cuota installment (1.xxx.xxx). The installment total must
     // not promote/overwrite or drop the unrelated one-shot sibling.
     const oneShot = line({
       statement_line_id: 241231,
       line_role: "purchase",
       installment_flag: 0,
-      merchant: "EXPRESS PLAZA L",
-      merchant_key: "EXPRESS PLAZA L",
+      merchant: "EXPRESS PLAZA O",
+      merchant_key: "EXPRESS PLAZA O",
       amount_clp: 1_365_314,
       purchase_on: "2026-06-30",
       purchase_month: "2026-06",
@@ -164,8 +164,8 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
         statement_line_id: 5000 + c,
         line_role: "installment_cuota",
         installment_flag: 1,
-        merchant: "EXPRESS PLAZA L",
-        merchant_key: "EXPRESS PLAZA L",
+        merchant: "EXPRESS PLAZA O",
+        merchant_key: "EXPRESS PLAZA O",
         amount_clp: 400_000,
         purchase_on: "2026-06-30",
         purchase_month: "2026-06",
@@ -194,8 +194,8 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
       statement_line_id: 777,
       line_role: "purchase",
       installment_flag: 0,
-      merchant: "EXPRESS PLAZA L",
-      merchant_key: "EXPRESS PLAZA L",
+      merchant: "EXPRESS PLAZA O",
+      merchant_key: "EXPRESS PLAZA O",
       amount_clp: 1_200_000,
       purchase_on: "2026-06-30",
       purchase_month: "2026-06",
@@ -208,8 +208,8 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
         statement_line_id: 6000 + c,
         line_role: "installment_cuota",
         installment_flag: 1,
-        merchant: "EXPRESS PLAZA L",
-        merchant_key: "EXPRESS PLAZA L",
+        merchant: "EXPRESS PLAZA O",
+        merchant_key: "EXPRESS PLAZA O",
         amount_clp: 400_000,
         purchase_on: "2026-06-30",
         purchase_month: "2026-06",
@@ -238,8 +238,8 @@ describe("ccInstallmentPurchaseTotalLines merge", () => {
           statement_line_id: idBase + c,
           line_role: "installment_cuota",
           installment_flag: 1,
-          merchant: "EXPRESS PLAZA L",
-          merchant_key: "EXPRESS PLAZA L",
+          merchant: "EXPRESS PLAZA O",
+          merchant_key: "EXPRESS PLAZA O",
           amount_clp: per,
           purchase_on: "2026-06-30",
           purchase_month: "2026-06",

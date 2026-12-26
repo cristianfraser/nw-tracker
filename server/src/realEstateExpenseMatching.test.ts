@@ -90,12 +90,12 @@ describe("merchantMatchesExpectation", () => {
   it("matches the place's comunidad patterns for gastos_comunes", () => {
     expect(
       merchantMatchesExpectation(
-        "COMUNIDAD VICTORIA EJEMPLO,COMUNIDAD VICT",
+        "COMUNIDAD ORIENTE EJEMPLO,COMUNIDAD ORIE",
         "gastos_comunes",
-        "FLOW COMUNIDAD VICT"
+        "FLOW COMUNIDAD ORIE"
       )
     ).toBe(true);
-    expect(merchantMatchesExpectation(null, "gastos_comunes", "FLOW COMUNIDAD VICT")).toBe(false);
+    expect(merchantMatchesExpectation(null, "gastos_comunes", "FLOW COMUNIDAD ORIE")).toBe(false);
   });
 });
 

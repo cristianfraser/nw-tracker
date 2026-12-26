@@ -170,7 +170,7 @@ describe("mortgageUpcomingItems", () => {
 });
 
 describe("hoaUpcomingItems", () => {
-  const place = { id: 3, label: "Suecia", route_path: "/flows/expenses/real_estate/suecia", color_rgb: "90,120,150" };
+  const place = { id: 3, label: "Olmo", route_path: "/flows/expenses/real_estate/olmo", color_rgb: "90,120,150" };
   const statements = [
     { bill_month: "2026-09", due_on: "2026-10-20", amount: 90_000, settled: true },
     { bill_month: "2026-10", due_on: "2026-11-20", amount: 95_000, settled: false },
@@ -197,7 +197,7 @@ describe("hoaUpcomingItems", () => {
 });
 
 describe("contribucionesUpcomingItems", () => {
-  const place = { id: 3, label: "Suecia", route_path: "/flows/expenses/real_estate/suecia", color_rgb: "90,120,150" };
+  const place = { id: 3, label: "Olmo", route_path: "/flows/expenses/real_estate/olmo", color_rgb: "90,120,150" };
   const lastYear = [
     { spent_on: "2025-04-30", amount: 90_000 },
     { spent_on: "2025-06-30", amount: 90_000 },
@@ -332,7 +332,7 @@ describe("declared payments: matching", () => {
       due_day: 31,
       amount: 180_000,
       currency: "clp",
-      patterns: ["MUNICIPALIDAD DE MAIPU"],
+      patterns: ["MUNICIPALIDAD DE ARCAL"],
       match_days_before: 14,
       match_days_after: 7,
       amount_tolerance_pct: 10,
@@ -341,7 +341,7 @@ describe("declared payments: matching", () => {
     const cuota1 = cuota(10, "1ª cuota", 3);
     const cuota2 = cuota(11, "2ª cuota", 8);
     const muni = (purchase_on: string, amount_clp: number) =>
-      line(`cc|${purchase_on}`, purchase_on, "MUNICIPALIDAD DE MAIPU", amount_clp);
+      line(`cc|${purchase_on}`, purchase_on, "MUNICIPALIDAD DE ARCAL", amount_clp);
     const due = (occs: ReturnType<typeof matchRecurringPayments>, id: number, iso: string) => {
       const found = occs.find((o) => o.entry.id === id && o.due_iso === iso);
       if (!found) throw new Error(`no occurrence ${id} due ${iso}`);

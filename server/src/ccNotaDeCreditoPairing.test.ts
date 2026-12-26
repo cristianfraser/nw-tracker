@@ -15,7 +15,7 @@ function ccLine(
     purchase_month: "2024-11",
     line_role: "purchase",
     occurred_on: "2024-11-22",
-    purchase_on: "2024-11-12",
+    purchase_on: "2024-11-13",
     statement_date: "22/11/2024",
     merchant: "APPLE.COM CL",
     merchant_key: "apple",
@@ -50,7 +50,7 @@ describe("pairNotaDeCreditoAnnulments", () => {
     const purchase = ccLine({
       statement_line_id: 100,
       amount_clp: 191_990,
-      purchase_on: "2024-11-12",
+      purchase_on: "2024-11-13",
       expense_month: "2024-11",
     });
     const olderSameAmount = ccLine({
@@ -63,7 +63,7 @@ describe("pairNotaDeCreditoAnnulments", () => {
       statement_line_id: 200,
       amount_clp: -191_990,
       merchant: "NOTA DE CREDITO",
-      purchase_on: "2024-12-14",
+      purchase_on: "2024-12-15",
       expense_month: "2024-12",
     });
 
@@ -83,14 +83,14 @@ describe("pairNotaDeCreditoAnnulments", () => {
     const reversedCharge = ccLine({
       statement_line_id: 100,
       amount_clp: 13_490,
-      purchase_on: "2024-10-14",
+      purchase_on: "2024-10-15",
       expense_month: "2024-10",
     });
     const nota = ccLine({
       statement_line_id: 200,
       amount_clp: -13_490,
       merchant: "NOTA DE CREDITO",
-      purchase_on: "2024-10-14",
+      purchase_on: "2024-10-15",
       expense_month: "2024-10",
     });
 
@@ -104,7 +104,7 @@ describe("pairNotaDeCreditoAnnulments", () => {
       statement_line_id: 400,
       amount_clp: -43_691,
       merchant: "NOTA DE CREDITO",
-      purchase_on: "2021-09-14",
+      purchase_on: "2021-09-15",
       expense_month: "2021-09",
     });
 
@@ -119,7 +119,7 @@ describe("pairNotaDeCreditoAnnulments", () => {
       statement_line_id: 300,
       amount_clp: -NOTA_DE_CREDITO_MATCH_MIN_CLP + 1,
       merchant: "NOTA DE CREDITO",
-      purchase_on: "2025-03-10",
+      purchase_on: "2025-03-11",
       expense_month: "2025-03",
     });
   const purchase = ccLine({
@@ -141,7 +141,7 @@ describe("pairNotaDeCreditoAnnulments", () => {
         statement_line_id: 2,
         amount_clp: -52_490,
         merchant: "NOTA DE CREDITO",
-        purchase_on: "2025-02-07",
+        purchase_on: "2025-02-05",
         expense_month: "2025-02",
       }),
     ]);
@@ -158,14 +158,14 @@ describe("pairNotaDeCreditoAnnulments", () => {
       statement_line_id: 2,
       amount_clp: -52_490,
       merchant: "NOTA DE CREDITO",
-      purchase_on: "2025-02-07",
+      purchase_on: "2025-02-05",
       expense_month: "2025-02",
     });
     const smallNota = ccLine({
       statement_line_id: 3,
       amount_clp: -NOTA_DE_CREDITO_MATCH_MIN_CLP + 1,
       merchant: "NOTA DE CREDITO",
-      purchase_on: "2025-03-10",
+      purchase_on: "2025-03-11",
       expense_month: "2025-03",
     });
     const movement = (id: number, source: FlowCcExpenseLineRow["source"] = "checking") =>
@@ -206,7 +206,7 @@ describe("pairNotaDeCreditoAnnulments on a card whose frame is not pesos", () =>
       amount_clp: -101_000,
       amount: { value: -100, currency: "eur" },
       billing_value: usdFrame(-110),
-      purchase_on: "2024-11-12",
+      purchase_on: "2024-11-13",
     });
     const r = pairNotaDeCreditoAnnulments([purchase, nota]);
     expect([...r.annulledPurchaseIds]).toEqual([300]);
@@ -235,7 +235,7 @@ describe("pairNotaDeCreditoAnnulments on a card whose frame is not pesos", () =>
         amount_clp: -9_600,
         amount_usd: -amount,
         billing_value: usdFrame(-amount),
-        purchase_on: "2024-11-12",
+        purchase_on: "2024-11-13",
       }),
     ];
     // 10,00 dollars (under 10.000 pesos at the day's rate) annuls its purchase.
@@ -251,7 +251,7 @@ describe("pairNotaDeCreditoAnnulments on a card whose frame is not pesos", () =>
     const clpFrame = (v: number) => ({ value: v, currency: "clp" });
     const pair = (pesos: number, id: number) => [
       ccLine({ statement_line_id: id, amount_clp: pesos, billing_value: clpFrame(pesos), purchase_on: "2024-10-05" }),
-      ccLine({ statement_line_id: id + 1, merchant: "NOTA DE CREDITO", amount_clp: -pesos, billing_value: clpFrame(-pesos), purchase_on: "2024-11-12" }),
+      ccLine({ statement_line_id: id + 1, merchant: "NOTA DE CREDITO", amount_clp: -pesos, billing_value: clpFrame(-pesos), purchase_on: "2024-11-13" }),
     ];
     expect([...pairNotaDeCreditoAnnulments(pair(NOTA_DE_CREDITO_MATCH_MIN_CLP, 340)).annulledPurchaseIds]).toEqual([340]);
     expect([...pairNotaDeCreditoAnnulments(pair(NOTA_DE_CREDITO_MATCH_MIN_CLP - 1, 350)).unmatchedNotaIds]).toEqual([351]);

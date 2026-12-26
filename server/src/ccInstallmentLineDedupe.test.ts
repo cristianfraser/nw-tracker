@@ -11,16 +11,16 @@ describe("isInstallmentContractSummaryMerchant", () => {
   it("detects N/CUOTAS PRECIO and TRES CUOTAS PREC rows", () => {
     expect(
       isInstallmentContractSummaryMerchant(
-        "VISTA LIBRE N/CUOTAS PRECIO 0,00 % $ 2.092.663"
+        "COSTA CLARA N/CUOTAS PRECIO 0,00 % $ 2.092.663"
       )
     ).toBe(true);
     expect(
-      isInstallmentContractSummaryMerchant("8 BITS TRES CUOTAS PREC 0,00 %")
+      isInstallmentContractSummaryMerchant("7 OLAS TRES CUOTAS PREC 0,00 %")
     ).toBe(true);
-    expect(isInstallmentContractSummaryMerchant("VISTA LIBRE")).toBe(false);
+    expect(isInstallmentContractSummaryMerchant("COSTA CLARA")).toBe(false);
     expect(
       isInstallmentContractSummaryMerchant(
-        "PARIS INTERNET TCOM 2 03 CUOTAS, TASA 3,01 %"
+        "MODAS INTERNET TCOM 2 03 CUOTAS, TASA 3,01 %"
       )
     ).toBe(true);
   });
@@ -64,7 +64,7 @@ describe("redundantInstallmentSummaryLineIds", () => {
         statement_line_id: 1,
         account_id: cardA,
         statement_date: "22/04/2025",
-        merchant: "VISTA LIBRE",
+        merchant: "COSTA CLARA",
         installment_flag: 1,
         amount: 2_092_663,
         currency: "clp",
@@ -74,7 +74,7 @@ describe("redundantInstallmentSummaryLineIds", () => {
         statement_line_id: 2,
         account_id: cardA,
         statement_date: "22/04/2025",
-        merchant: "VISTA LIBRE N/CUOTAS PRECIO 0,00 % $ 2.092.663 04/06",
+        merchant: "COSTA CLARA N/CUOTAS PRECIO 0,00 % $ 2.092.663 04/06",
         installment_flag: 0,
         amount: 348_777,
         currency: "clp",
@@ -91,7 +91,7 @@ describe("redundantInstallmentSummaryLineIds", () => {
         statement_line_id: 3,
         account_id: cardA,
         statement_date: "22/01/2025",
-        merchant: "VISTA LIBRE N/CUOTAS PRECIO 0,00 % 01/06",
+        merchant: "COSTA CLARA N/CUOTAS PRECIO 0,00 % 01/06",
         installment_flag: 0,
         amount: 348_777,
         currency: "clp",
@@ -107,7 +107,7 @@ describe("redundantInstallmentSummaryLineIds", () => {
         statement_line_id: 10,
         account_id: cardB,
         statement_date: "22/03/2023",
-        merchant: "PARIS INTERNET TCOM 2",
+        merchant: "MODAS INTERNET TCOM 2",
         installment_flag: 1,
         amount: 269_260,
         currency: "clp",
@@ -119,7 +119,7 @@ describe("redundantInstallmentSummaryLineIds", () => {
         statement_line_id: 11,
         account_id: cardB,
         statement_date: "24/04/2023",
-        merchant: "PARIS INTERNET TCOM 2",
+        merchant: "MODAS INTERNET TCOM 2",
         installment_flag: 1,
         amount: 269_260,
         currency: "clp",

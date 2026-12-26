@@ -30,9 +30,9 @@ describe("merchant text (shared case table)", () => {
   });
 
   it("recognises the web listing's cut", () => {
-    expect(isWebPasteCutOf("MERPAGO*PLANOUT", "MERPAGO*PLANOUTCANALDEVEN")).toBe(true);
-    expect(isWebPasteCutOf("MERPAGO*PLANOU", "MERPAGO*PLANOUTCANALDEVEN")).toBe(false);
-    expect(isWebPasteCutOf("MERPAGO*PLANOUT", "MERPAGO*PLANOUT")).toBe(false);
+    expect(isWebPasteCutOf("MERPAGO*PRUEBAS", "MERPAGO*PRUEBASCANALDEVEN")).toBe(true);
+    expect(isWebPasteCutOf("MERPAGO*PRUEBA", "MERPAGO*PRUEBASCANALDEVEN")).toBe(false);
+    expect(isWebPasteCutOf("MERPAGO*PRUEBAS", "MERPAGO*PRUEBAS")).toBe(false);
   });
 });
 

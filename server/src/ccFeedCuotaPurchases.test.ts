@@ -61,12 +61,12 @@ const CONTADO_UNKNOWN: CardListingLine["cuota_purchase"] = {
   stamp_tax_clp: null,
 };
 
-/** The Municipalidad (known count), its stamp tax, Fullneumático (unknown) and a plain purchase. */
+/** The Municipalidad (known count), its stamp tax, Meganeumático (unknown) and a plain purchase. */
 function septemberLines(): CardListingLine[] {
   return [
-    listingLine("2026-08-27", "MUNICIPALIDAD DE MAIPU", 26_500, { cuota: COMERCIO_3 }),
-    listingLine("2026-08-27", "MUNICIPALIDAD DE MAIPU", 70),
-    listingLine("2026-09-05", "FULLNEUMATICO QUILIN", 167_310, { cuota: CONTADO_UNKNOWN }),
+    listingLine("2026-08-28", "MUNICIPALIDAD DE ARCAL", 26_500, { cuota: COMERCIO_3 }),
+    listingLine("2026-08-28", "MUNICIPALIDAD DE ARCAL", 70),
+    listingLine("2026-09-06", "MEGANEUMATICO SOLANA", 167_310, { cuota: CONTADO_UNKNOWN }),
     listingLine("2026-09-03", "SUPERMERCADO VITEST", 10_000),
   ];
 }
@@ -272,15 +272,15 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
   it("turns known-count cuota purchases into plans, tags the rest, and bills neither in full", () => {
     const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     // Already on file as one-shots (a paste cut the names at 15 characters).
-    const municipalidad = insertBucketLine(sept, "2026-08-27", "MUNICIPALIDAD D", 26_500);
-    const neumaticos = insertBucketLine(sept, "2026-09-05", "FULLNEUMATICO Q", 167_310);
+    const municipalidad = insertBucketLine(sept, "2026-08-28", "MUNICIPALIDAD D", 26_500);
+    const neumaticos = insertBucketLine(sept, "2026-09-06", "MEGANEUMATICO S", 167_310);
     const super1 = insertBucketLine(sept, "2026-09-03", "SUPERMERCADO VITEST", 10_000);
 
     const imported = feed(septemberLines()).accounts[0]!;
 
     expect(imported.plans_created).toEqual([
       expect.objectContaining({
-        merchant: "MUNICIPALIDAD DE MAIPU",
+        merchant: "MUNICIPALIDAD DE ARCAL",
         principal_clp: 26_500,
         cuotas: 3,
         kind: "cuota_comercio",
@@ -316,7 +316,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     // comercio bills from October, the precio contado's first cuota is unknown until the statement.
     expect(september).toMatchObject({ is_open_month: true, facturado_total: 10_000 + 70 });
     const october = ledger.months.find((m) => m.month === "2026-10");
-    expect(october?.breakdown.map((b) => b.label)).toEqual(["MUNICIPALIDAD DE MAIPU"]);
+    expect(october?.breakdown.map((b) => b.label)).toEqual(["MUNICIPALIDAD DE ARCAL"]);
     const detail = buildBillingDetailByMonth(accountId, ledger.months).find((d) => d.billing_month === "2026-09")!;
     expect(detail.cupo_statement).toBe(26_500 + 167_310);
   });
@@ -351,7 +351,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
 
   it("a feed plan over a split line reports the dropped pieces; only a hand-made plan may be deleted", () => {
     const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
-    const split = insertBucketLine(sept, "2026-08-27", "MUNICIPALIDAD DE MAIPU", 26_500);
+    const split = insertBucketLine(sept, "2026-08-28", "MUNICIPALIDAD DE ARCAL", 26_500);
     const plain = insertBucketLine(sept, "2026-09-03", "SUPERMERCADO VITEST", 10_000);
     replaceExpenseLinePieces("cc", split, [{ amount: 10_000, category_slug: "supermarket" }]);
 
@@ -365,7 +365,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
       expect(canDelete.get(created[0]!.purchase_id)).toBe(false); // the bank's feed states it
       expect(canDelete.get(handMade)).toBe(true);
     } finally {
-      db.prepare(`DELETE FROM app_messages WHERE title = 'Card line pieces dropped' AND body LIKE '%MUNICIPALIDAD DE MAIPU%'`).run();
+      db.prepare(`DELETE FROM app_messages WHERE title = 'Card line pieces dropped' AND body LIKE '%MUNICIPALIDAD DE ARCAL%'`).run();
     }
   });
 
@@ -375,8 +375,8 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     expect(feed(septemberLines()).accounts[0]!.cuota_lines_tagged).toBe(1);
     expect(pendingCuotaPurchaseLines(accountId)).toEqual([
       expect.objectContaining({
-        merchant: "FULLNEUMATICO QUILIN",
-        purchase_date: "2026-09-05",
+        merchant: "MEGANEUMATICO SOLANA",
+        purchase_date: "2026-09-06",
         amount: 167_310,
         kind: "precio_contado",
         billing_month: "2026-09",
@@ -384,8 +384,8 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
     ]);
 
     // The daily «deuda en cuotas» takes the whole principal on the purchase day, beside the
-    // Municipalidad plan (2x.xxx from 27/08), and keeps it after that plan has been paid off.
-    const walk = ccInstallmentDebtDailyFrame(accountId, ["2026-08-26", "2026-09-04", "2026-09-05", "2027-06-30"])!;
+    // Municipalidad plan (2x.xxx from 28/08), and keeps it after that plan has been paid off.
+    const walk = ccInstallmentDebtDailyFrame(accountId, ["2026-08-26", "2026-09-04", "2026-09-06", "2027-06-30"])!;
     expect(walk[0]).toBeNull();
     expect(walk[1]).toBe(26_500);
     expect(walk[2]! - walk[1]!).toBe(167_310);
@@ -473,16 +473,16 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
           `INSERT INTO cc_installment_purchases (
              account_id, card_group, canonical_row_id, purchase_date, total_amount_minor, currency, cuotas_totales,
              merchant, description_merged, source, first_due_month
-           ) VALUES (?, ?, 'vitest-feed-cuotas-manual', '2026-08-28', 1629164, 'clp', 3, 'EXPRESS PLAZA L', NULL, 'manual', '2026-09')`
+           ) VALUES (?, ?, 'vitest-feed-cuotas-manual', '2026-08-31', 1629164, 'clp', 3, 'EXPRESS PLAZA L', NULL, 'manual', '2026-09')`
         )
         .run(accountId, CARD_GROUP).lastInsertRowid
     );
     const imported = feed(
       [
-        listingLine("2026-08-28", "RECAUDACION EX PLAZA LYON", 1_629_164, {
+        listingLine("2026-08-31", "RECAUDACION EX PLAZA LYON", 1_629_164, {
           cuota: { first_cuota_bills: "next_cycle", cuota_count: 3, count_source: "stamp_tax", stamp_tax_clp: 4_301 },
         }),
-        listingLine("2026-08-28", "RECAUDACION EX PLAZA LYON", 4_301),
+        listingLine("2026-08-31", "RECAUDACION EX PLAZA LYON", 4_301),
       ],
       { usd: false }
     ).accounts[0]!;
@@ -498,8 +498,8 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
   it("removes what the bank no longer lists from the current cycle, and nothing else", () => {
     const sept = insertStatement({ source: "import:web-paste|open|2026-09|clp", date: "20/09/2026", currency: "clp" });
     const voided = insertBucketLine(sept, "2026-09-03", "CONVENIO P.A.T.", 24_156); // restated below
-    const settled = insertBucketLine(sept, "2026-09-07", "SEG AUTO SANTANDER", 24_156);
-    const truncated = insertBucketLine(sept, "2026-09-09", "ALMACENES BILBA", 2_200); // pasted, 15 chars
+    const settled = insertBucketLine(sept, "2026-09-06", "SEG AUTO SANTANDER", 24_156);
+    const truncated = insertBucketLine(sept, "2026-09-10", "ALMACENES CEDRO", 2_200); // pasted, 15 chars
     // Pending on the 11th, restated by the bank on the 12th: the import writes the 12th, so the
     // 11th is the stale twin.
     const restated = insertBucketLine(sept, "2026-09-11", "PAYU *UBER TRIP", 10_679);
@@ -518,8 +518,8 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
 
     const imported = feed(
       [
-        listingLine("2026-09-07", "SEG AUTO SANTANDER", 24_156),
-        listingLine("2026-09-09", "ALMACENES BILBAO", 2_200),
+        listingLine("2026-09-06", "SEG AUTO SANTANDER", 24_156),
+        listingLine("2026-09-10", "ALMACENES CEDROS", 2_200),
         listingLine("2026-09-12", "PAYU *UBER TRIP", 10_679),
       ],
       // No dollar total: a failed Dólares tab must not read as «every USD purchase vanished».
@@ -540,7 +540,7 @@ describe("feed cuota purchases, type-aware nudge and the feed mirror", () => {
       .all(accountId);
     expect(uber).toEqual([{ id: restated, transaction_date: "12/09/2026" }]);
     // The 15-character cut is restated under the bank's full name.
-    expect(db.prepare(`SELECT merchant FROM cc_statement_lines WHERE id = ?`).get(truncated)).toEqual({ merchant: "ALMACENES BILBAO" });
+    expect(db.prepare(`SELECT merchant FROM cc_statement_lines WHERE id = ?`).get(truncated)).toEqual({ merchant: "ALMACENES CEDROS" });
   });
 
   it("a purchase the bank lists under another name stays the row the app first saw", () => {

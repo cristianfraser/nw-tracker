@@ -45,7 +45,7 @@ describe("cardPaymentEvidence", () => {
     const cardToCard = transfer({ movement_id: 2, from_account_id: PAYING, from_name: "santander", occurred_on: "2036-04-05", amount: 300_000, part: { kind: "charge", flow_id: 77 } });
     const lines = [
       line({ account_id: PAID, amount_clp: -500_000, merchant: "PAGO" }),
-      line({ account_id: PAYING, amount_clp: 300_000, merchant: "EXPRESS PLAZA L", purchase_on: "2036-04-05", flow_id: 77 }),
+      line({ account_id: PAYING, amount_clp: 300_000, merchant: "EXPRESS PLAZA O", purchase_on: "2036-04-05", flow_id: 77 }),
       line({ account_id: PAID, amount_clp: -300_000, merchant: "PAGO", purchase_on: "2036-04-05" }),
       line({ account_id: PAID, amount_clp: 12_000, merchant: "SHOP" }),
     ];

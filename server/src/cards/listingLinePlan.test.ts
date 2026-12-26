@@ -184,15 +184,15 @@ describe("listing line planner", () => {
 
   it("pairs a 15-character cut with its full name, and a pending authorization with its settled row on its day", () => {
     const cut = planListingLines(
-      input([row("2026-11-11", "MERPAGO*PLANOUTCANALDEVEN", 25_000)], [fileLine(41, "2026-11-10", "MERPAGO*PLANOUT", 25_000)])
+      input([row("2026-11-11", "MERPAGO*PRUEBASCANALDEVEN", 25_000)], [fileLine(41, "2026-11-10", "MERPAGO*PRUEBAS", 25_000)])
     );
     expect(outcomes(cut)).toEqual(["restate:41:reworded"]);
 
-    const settled = planListingLines(input([row("2026-11-30", "CHANA 7318", 18_000)], [fileLine(42, "2026-11-30", "CHANA", 18_000)]));
+    const settled = planListingLines(input([row("2026-11-30", "ZORBA 7204", 18_000)], [fileLine(42, "2026-11-30", "ZORBA", 18_000)]));
     expect(outcomes(settled)).toEqual(["restate:42:reworded"]);
     // Another shop of the amount on the same day is another purchase (an unproved currency keeps the line).
     const otherShop = planListingLines(
-      input([row("2026-11-30", "PELUQUERIA VITEST", 18_000)], [fileLine(42, "2026-11-30", "CHANA", 18_000)], { proved_currencies: new Set() })
+      input([row("2026-11-30", "PELUQUERIA VITEST", 18_000)], [fileLine(42, "2026-11-30", "ZORBA", 18_000)], { proved_currencies: new Set() })
     );
     expect(outcomes(otherShop)).toEqual(["insert"]);
     expect(otherShop.unpaired_line_ids).toEqual([42]);
@@ -200,7 +200,7 @@ describe("listing line planner", () => {
 
   it("a hand paste's cut row never restates a line holding the full name", () => {
     const plan = planListingLines(
-      input([row("2026-11-10", "MERPAGO*PLANOUT", 25_000)], [fileLine(41, "2026-11-11", "MERPAGO*PLANOUTCANALDEVEN", 25_000)], { paste: true })
+      input([row("2026-11-10", "MERPAGO*PRUEBAS", 25_000)], [fileLine(41, "2026-11-11", "MERPAGO*PRUEBASCANALDEVEN", 25_000)], { paste: true })
     );
     expect(outcomes(plan)).toEqual(["skip:paste_cut_of_fuller"]);
   });

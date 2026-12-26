@@ -86,6 +86,52 @@ describe("a Fintual sign-in nobody asked for", () => {
     expect(tries).toBe(6);
   });
 
+  it("is not held back by a person's sign-in: a session they saved that ends early is signed in to again, once", async () => {
+    await signIn(undefined, true);
+    clock += 9 * HOUR;
+    expect(await signIn()).toEqual({ passwordSent: true });
+    clock += 11 * HOUR;
+    await expect(signIn()).rejects.toMatchObject({ failureClass: { class: "transient", kind: "min_gap" } });
+    expect(tries).toBe(2);
+    clock += 2 * HOUR;
+    await signIn();
+    expect(tries).toBe(3);
+  });
+
+  it("keeps its own 12 h when a person signs in after it", async () => {
+    await expect(signIn("code_refused")).rejects.toThrow("failed");
+    clock += HOUR;
+    await signIn(undefined, true);
+    clock += 9 * HOUR;
+    await expect(signIn()).rejects.toThrow(/tracker's last try, at .* was followed by a session that has ended already/);
+    clock += 3 * HOUR;
+    await signIn();
+    expect(tries).toBe(3);
+  });
+
+  it("counts a person's failed sign-in neither as its try nor as its failure", async () => {
+    await expect(signIn("code_refused")).rejects.toThrow("failed");
+    const before = readState();
+    clock += HOUR;
+    await expect(signIn("code_not_read", true)).rejects.toThrow("failed: code_not_read");
+    expect(readState()).toEqual(before);
+    // A refused password latches whoever typed it.
+    await expect(signIn("password_refused", true)).rejects.toThrow("failed: password_refused");
+    clock += 100 * HOUR;
+    await expect(signIn()).rejects.toMatchObject({ failureClass: { kind: "credentials_rejected" } });
+  });
+
+  it("waits for a person's sign-in too, though it is on file as no try", async () => {
+    let during: Record<string, unknown> = {};
+    await gatedFintualSignIn({ email: "me@example.com", attended: true }, async () => ((during = readState()), { passwordSent: true }), deps);
+    expect(during).toMatchObject({ last_try_at: null, failures: 0, running_pid: process.pid });
+    alive = true;
+    fs.writeFileSync(stateFile(), JSON.stringify(during));
+    whileWaiting = () => fs.writeFileSync(stateFile(), JSON.stringify({ ...during, signed_in_at: new Date(clock).toISOString(), running_pid: null, running_since: null }));
+    expect(await signIn()).toEqual({ passwordSent: false });
+    expect(tries).toBe(0);
+  });
+
   it("never sends a refused password again; a person can, and a sign-in that works ends it", async () => {
     await expect(signIn("password_refused")).rejects.toThrow("failed: password_refused");
     clock += 100 * HOUR;

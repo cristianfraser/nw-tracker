@@ -27,7 +27,7 @@ function row(overrides: Partial<FlowsApiRow>): FlowsApiRow {
 }
 
 const ROWS: FlowsApiRow[] = [
-  row({ id: 1, occurred_on: "2026-05-01", amount: 111_003, note: "PANADERIA SAN CAMILO" }),
+  row({ id: 1, occurred_on: "2026-05-01", amount: 111_003, note: "PANADERIA SAN BENITO" }),
   row({ id: 2, occurred_on: "2026-05-15", amount: -222_007, note: "FARMACIA" }),
   row({
     id: 3,

@@ -13,12 +13,12 @@ import { checkingCartolaPurchaseKeyOf } from "./checkingCartolaParse.js";
 /** One case per family (and per optional segment): the text, and the key it parses to. */
 const CASES: [string, ExpenseKey][] = [
   [
-    "installment-h:32:2026-06-30:3:1365314:EXPRESS PLAZA L",
-    { kind: "installment_h", accountId: 32, purchaseIso: "2026-06-30", cuotasTotal: 3, totalMinor: 1365314, merchantKey: "EXPRESS PLAZA L" },
+    "installment-h:32:2026-06-30:3:1365314:EXPRESS PLAZA O",
+    { kind: "installment_h", accountId: 32, purchaseIso: "2026-06-30", cuotasTotal: 3, totalMinor: 1365314, merchantKey: "EXPRESS PLAZA O" },
   ],
   [
-    "installment-h:32:2026-06-30:3:EXPRESS PLAZA L",
-    { kind: "installment_h", accountId: 32, purchaseIso: "2026-06-30", cuotasTotal: 3, totalMinor: null, merchantKey: "EXPRESS PLAZA L" },
+    "installment-h:32:2026-06-30:3:EXPRESS PLAZA O",
+    { kind: "installment_h", accountId: 32, purchaseIso: "2026-06-30", cuotasTotal: 3, totalMinor: null, merchantKey: "EXPRESS PLAZA O" },
   ],
   [
     "installment-h:7:2025-01-02:12:500:A:B",
@@ -73,10 +73,10 @@ describe("expense keys", () => {
     expect(isInstallmentContractKind("installment_h")).toBe(true);
     expect(isInstallmentContractKind("installment_pr")).toBe(true);
     expect(isInstallmentContractKind("line_pr")).toBe(false);
-    expect(installmentHKeyWithoutTotal("installment-h:32:2026-06-30:3:1365314:EXPRESS PLAZA L")).toBe(
-      "installment-h:32:2026-06-30:3:EXPRESS PLAZA L"
+    expect(installmentHKeyWithoutTotal("installment-h:32:2026-06-30:3:1365314:EXPRESS PLAZA O")).toBe(
+      "installment-h:32:2026-06-30:3:EXPRESS PLAZA O"
     );
-    expect(installmentHKeyWithoutTotal("installment-h:32:2026-06-30:3:EXPRESS PLAZA L")).toBeNull();
+    expect(installmentHKeyWithoutTotal("installment-h:32:2026-06-30:3:EXPRESS PLAZA O")).toBeNull();
     expect(installmentHKeyWithoutTotal("line-pr:abc")).toBeNull();
     expect(expensePieceKey("manual:3", 1)).toBe("manual:3#split:1");
   });
@@ -89,9 +89,9 @@ describe("expense keys", () => {
         cuotasTotales: 3,
         totalAmount: 1_365_314.4,
         totalCurrency: "clp",
-        merchant: "Express Plaza L",
+        merchant: "Express Plaza O",
       })
-    ).toBe("installment-h:32:2026-06-30:3:1365314:EXPRESS PLAZA L");
+    ).toBe("installment-h:32:2026-06-30:3:1365314:EXPRESS PLAZA O");
     // A dollar plan's key states its cents: two plans of 100,20 and 100,45 have two keys.
     const usdKey = (total: number) =>
       stableInstallmentHPurchaseKeyFromLedgerArgs({
@@ -100,10 +100,10 @@ describe("expense keys", () => {
         cuotasTotales: 3,
         totalAmount: total,
         totalCurrency: "usd",
-        merchant: "Express Plaza L",
+        merchant: "Express Plaza O",
       });
-    expect(usdKey(100.2)).toBe("installment-h:32:2026-06-30:3:10020:EXPRESS PLAZA L");
-    expect(usdKey(100.45)).toBe("installment-h:32:2026-06-30:3:10045:EXPRESS PLAZA L");
+    expect(usdKey(100.2)).toBe("installment-h:32:2026-06-30:3:10020:EXPRESS PLAZA O");
+    expect(usdKey(100.45)).toBe("installment-h:32:2026-06-30:3:10045:EXPRESS PLAZA O");
     expect(parseExpenseKey(usdKey(100.45)!)).toMatchObject({ kind: "installment_h", totalMinor: 10045 });
     expect(checkingCartolaPurchaseKeyOf(22, { periodMonth: "2026-05", occurredOn: "2026-05-04", amountClp: -15000, cartolaIndex: 3 }, "deposit")).toBe(
       "checking-cartola:22:2026-05:2026-05-04:-15000:3:deposit"

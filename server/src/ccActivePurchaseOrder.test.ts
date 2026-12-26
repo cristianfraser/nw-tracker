@@ -53,13 +53,13 @@ describe("compareActivePurchases", () => {
   it("breaks a tie on the remaining count by the first-cuota month, not by name", () => {
     // Three plans with three cuotas left: the one whose first cuota bills in November reads
     // after the two that started in October, whatever its name.
-    const express = plan("EXPRESS PLAZA L", 3, "2026-11");
-    const maipu = plan("MUNICIPALIDAD DE MAIPU", 3, "2026-10");
-    const lyon = plan("RECAUDACION EX PLAZA LYON", 3, "2026-10");
-    expect(sortActivePurchases([express, maipu, lyon]).map((p) => p.label)).toEqual([
-      "MUNICIPALIDAD DE MAIPU",
-      "RECAUDACION EX PLAZA LYON",
-      "EXPRESS PLAZA L",
+    const express = plan("EXPRESS PLAZA O", 3, "2026-11");
+    const arcal = plan("MUNICIPALIDAD DE ARCAL", 3, "2026-10");
+    const olmo = plan("RECAUDACION EX PLAZA OLMO", 3, "2026-10");
+    expect(sortActivePurchases([express, arcal, olmo]).map((p) => p.label)).toEqual([
+      "MUNICIPALIDAD DE ARCAL",
+      "RECAUDACION EX PLAZA OLMO",
+      "EXPRESS PLAZA O",
     ]);
   });
 

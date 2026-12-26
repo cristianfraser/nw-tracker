@@ -311,7 +311,7 @@ describe("grocery product config", () => {
   });
 
   it("count-dimension multipacks: per-unit price via content, x1-vs-x3 is heterogeneous", () => {
-    const productId = mkProduct("vitest crackelet", "un");
+    const productId = mkProduct("vitest galletina", "un");
     const singleAlias = mkAlias(productId, "780vitest-x1");
     const packAlias = mkAlias(productId, "780vitest-x3");
     updateGroceryAliasConfig(packAlias, { content_value: 3, content_unit: "un" });
@@ -326,15 +326,15 @@ describe("grocery product config", () => {
       `INSERT INTO grocery_receipt_items (receipt_id, position, barcode, description, qty, qty_unit, unit_price_clp, total_clp, product_id, product_source)
        VALUES (?, ?, ?, ?, '1', 'un', ?, ?, ?, 'manual')`
     );
-    insItem.run(receiptId, 0, "780vitest-x1", "CRACKELET X1", 830, 830, productId);
-    insItem.run(receiptId, 1, "780vitest-x3", "CRACKELET X3", 2490, 2490, productId);
+    insItem.run(receiptId, 0, "780vitest-x1", "GALLETINA X1", 830, 830, productId);
+    insItem.run(receiptId, 1, "780vitest-x3", "GALLETINA X3", 2490, 2490, productId);
 
     const history = groceryProductHistory(productId);
     expect(history.heterogeneous_packages).toBe(true);
     const byDesc = new Map(history.rows.map((r) => [r.description, r]));
-    expect(byDesc.get("CRACKELET X1")!.normalized_unit_price_clp).toBe(830);
-    expect(byDesc.get("CRACKELET X3")!.normalized_unit_price_clp).toBe(830);
-    expect(byDesc.get("CRACKELET X3")!.line_total_clp).toBe(2490);
+    expect(byDesc.get("GALLETINA X1")!.normalized_unit_price_clp).toBe(830);
+    expect(byDesc.get("GALLETINA X3")!.normalized_unit_price_clp).toBe(830);
+    expect(byDesc.get("GALLETINA X3")!.line_total_clp).toBe(2490);
     expect(listGroceryReceiptItems(receiptId).map((i) => i.line_total_clp)).toEqual([830, 2490]);
   });
 

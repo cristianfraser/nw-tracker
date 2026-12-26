@@ -105,33 +105,33 @@ describe("vendorRuleKeyCandidates", () => {
   const empty = vendorCatalogFromEntries([]);
 
   it("keys the vendor without the PDF's charge-type column, plus its 15-character cut", () => {
-    expect(vendorRuleKeyCandidates("FULLNEUMATICO QUILIN", empty)).toEqual(["FULLNEUMATICO QUILIN", "FULLNEUMATICO Q"]);
+    expect(vendorRuleKeyCandidates("MEGANEUMATICO SOLANA", empty)).toEqual(["MEGANEUMATICO SOLANA", "MEGANEUMATICO S"]);
     expect(vendorRuleKeyCandidates("SEG AUTO SANTANDER COMPRAS P.A.T.", empty)).toEqual([
       "SEG AUTO SANTANDER",
       "SEG AUTO SANTAN",
     ]);
-    expect(vendorRuleKeyCandidates("CLINICA ALEMANA", empty)).toEqual(["CLINICA ALEMANA"]);
+    expect(vendorRuleKeyCandidates("CLINICA EJEMPLO", empty)).toEqual(["CLINICA EJEMPLO"]);
   });
 
   it("resolves a rule learned on the pasted name for the statement's full name, exact first", () => {
     const rules = rulesFor([
-      ["FULLNEUMATICO Q", "transportation"],
+      ["MEGANEUMATICO S", "transportation"],
       ["SEG AUTO SANTANDER", "transportation"],
       ["DL*GOOGLE YOUTUBE", "subscriptions"],
       ["DL*GOOGLE YOUTU", "fun"],
     ]);
-    expect(resolveMerchantCategorySlug("FULLNEUMATICO QUILIN", rules)).toBe("transportation");
+    expect(resolveMerchantCategorySlug("MEGANEUMATICO SOLANA", rules)).toBe("transportation");
     expect(resolveMerchantCategorySlug("SEG AUTO SANTANDER COMPRAS P.A.T.", rules)).toBe("transportation");
     expect(resolveMerchantCategorySlug("DL*GOOGLE YOUTUBE", rules)).toBe("subscriptions");
-    expect(resolveMerchantCategorySlug("FULLNEUMATICO", rules)).toBeNull();
+    expect(resolveMerchantCategorySlug("MEGANEUMATICO", rules)).toBeNull();
   });
 
   it("one rule for every branch of a catalog brand", () => {
-    const rules = rulesFor([["JUMBO BILBAO", "supermarket"]], [
+    const rules = rulesFor([["JUMBO RANCAGUA", "supermarket"]], [
       { kind: "branch", pattern: "JUMBO", display: "Jumbo", source: "seed" },
     ]);
-    expect(resolveMerchantCategorySlug("JUMBO PENALOLEN", rules)).toBe("supermarket");
-    expect(resolveMerchantCategorySlug("MERPAGO*JUMBO COSTANERA", rules)).toBe("supermarket");
+    expect(resolveMerchantCategorySlug("JUMBO CONCEPCION", rules)).toBe("supermarket");
+    expect(resolveMerchantCategorySlug("MERPAGO*JUMBO LA CUMBRE", rules)).toBe("supermarket");
   });
 });
 

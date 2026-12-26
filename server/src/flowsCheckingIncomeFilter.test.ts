@@ -47,7 +47,7 @@ describe("checkingCreditMatchesMonthBucketLedgerCapitalReturn", () => {
     expect(checkingCreditLooksLikeMonthBucketCashReturn("Depósito en Efectivo")).toBe(true);
     expect(
       ledgerCapitalReturnMatchesTiming(
-        "2021-12-09",
+        "2021-12-14",
         "2021-12-31",
         "cuenta_ahorro_vivienda",
         14
@@ -55,7 +55,7 @@ describe("checkingCreditMatchesMonthBucketLedgerCapitalReturn", () => {
     ).toBe(true);
     expect(
       ledgerCapitalReturnMatchesTiming(
-        "2021-12-09",
+        "2021-12-14",
         "2021-11-30",
         "cuenta_ahorro_vivienda",
         14
@@ -63,9 +63,9 @@ describe("checkingCreditMatchesMonthBucketLedgerCapitalReturn", () => {
     ).toBe(false);
 
     const credit = {
-      occurred_on: "2021-12-09",
+      occurred_on: "2021-12-14",
       amount_clp: 800_000,
-      ...rowTextOfFixtureNote("import:cartola|2021-12|Villanelo|Depósito en Efectivo|on:2021-12-09|amt:800000|idx:5"),
+      ...rowTextOfFixtureNote("import:cartola|2021-12|Villarejo|Depósito en Efectivo|on:2021-12-14|amt:800000|idx:5"),
     };
     const ledgerRetiro = {
       occurred_on: "2021-12-31",

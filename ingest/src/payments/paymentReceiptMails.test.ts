@@ -72,12 +72,12 @@ describe("payment receipt mails", () => {
     const fromText = shopify.decode({
       ...mail(
         "contacto@tienda.example",
-        "Confirmación de pedido K2430",
+        "Confirmación de pedido Z9001",
         "2036-07-02 17:51",
-        "Tienda Uno Pedido K2430 ¡Gracias por tu compra! Hola, estamos preparando tu pedido. Resumen del pedido SHORT DOS × 1 M $24.990 Descuento ABC -$2.499 Subtotal $22.491 Envíos $2.990 Impuestos $4.068 Total $21.821 CLP Información del cliente … Métodos de pago Pago fácil_webpayplus — $21.821"
+        "Tienda Uno Pedido Z9001 ¡Gracias por tu compra! Hola, estamos preparando tu pedido. Resumen del pedido SHORT DOS × 1 M $24.990 Descuento ABC -$2.499 Subtotal $22.491 Envíos $2.990 Impuestos $4.068 Total $21.821 CLP Información del cliente … Métodos de pago Pago fácil_webpayplus — $21.821"
       ),
     })!;
-    expect(fromText).toMatchObject({ processor: "shopify", payee: { name: "Tienda Uno" }, amount: 21821, order_ref: "K2430", concept: "SHORT DOS × 1 M" });
+    expect(fromText).toMatchObject({ processor: "shopify", payee: { name: "Tienda Uno" }, amount: 21821, order_ref: "Z9001", concept: "SHORT DOS × 1 M" });
     const bracket = shopify.decode(
       mail(
         "store+1@t.shopifyemail.com",

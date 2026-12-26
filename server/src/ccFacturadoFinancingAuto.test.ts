@@ -155,41 +155,41 @@ describe("facturado paid with purchases on another card", () => {
 
     // 2036-02: one charge at a Lider store; a charge of the same pesos elsewhere and groceries ignored.
     facturado("2036-02", 1_234_567);
-    line("shop", "02/03/2036", "FALABELLA COSTANERA", 1_234_567);
-    line("groceries", "02/03/2036", "EXPRESS PLAZA L", 23_480);
-    ids.oneShot = line("pay", "03/03/2036", "EXPRESS PLAZA L", 1_234_567);
+    line("shop", "02/03/2036", "FALABELLA CENTRO", 1_234_567);
+    line("groceries", "02/03/2036", "EXPRESS PLAZA O", 23_480);
+    ids.oneShot = line("pay", "03/03/2036", "EXPRESS PLAZA O", 1_234_567);
 
     // 2036-03: fewest payments win — one charge beats a pair adding up to the same.
     facturado("2036-03", 1_200_000);
-    line("p1m", "02/04/2036", "EXPRESS PLAZA L", 1_000_000);
-    line("p200", "02/04/2036", "EXPRESS PLAZA L", 200_000);
-    ids.single = line("p1200", "05/04/2036", "RECAUDACION EX PLAZA LYON", 1_200_000);
+    line("p1m", "02/04/2036", "EXPRESS PLAZA O", 1_000_000);
+    line("p200", "02/04/2036", "EXPRESS PLAZA O", 200_000);
+    ids.single = line("p1200", "05/04/2036", "RECAUDACION EX PLAZA OLMO", 1_200_000);
 
     // 2036-04: two one-shot charges.
     facturado("2036-04", 1_100_000);
-    ids.pairA = line("q900", "04/05/2036", "EXPRESS PLAZA L", 900_000);
-    ids.pairB = line("q200", "04/05/2036", "EXPRESS PLAZA L", 200_000);
+    ids.pairA = line("q900", "04/05/2036", "EXPRESS PLAZA O", 900_000);
+    ids.pairB = line("q200", "04/05/2036", "EXPRESS PLAZA O", 200_000);
 
     // 2036-05: one charge and one cuota purchase.
     facturado("2036-05", 1_300_000);
-    ids.mixLine = line("m1m", "03/06/2036", "EXPRESS PLAZA L", 1_000_000);
-    ids.mixPlan = plan("m300", "2036-06-03", 300_000, "EXPRESS PLAZA L");
+    ids.mixLine = line("m1m", "03/06/2036", "EXPRESS PLAZA O", 1_000_000);
+    ids.mixPlan = plan("m300", "2036-06-03", 300_000, "EXPRESS PLAZA O");
 
     // 2036-06: three identical charges — any pair will do, the lowest ids.
     facturado("2036-06", 1_200_000);
-    ids.twin1 = line("t1", "03/07/2036", "EXPRESS PLAZA L", 600_000);
-    ids.twin2 = line("t2", "03/07/2036", "EXPRESS PLAZA L", 600_000);
-    ids.twin3 = line("t3", "03/07/2036", "EXPRESS PLAZA L", 600_000);
+    ids.twin1 = line("t1", "03/07/2036", "EXPRESS PLAZA O", 600_000);
+    ids.twin2 = line("t2", "03/07/2036", "EXPRESS PLAZA O", 600_000);
+    ids.twin3 = line("t3", "03/07/2036", "EXPRESS PLAZA O", 600_000);
 
     // 2036-07: a pair that differs in kind ties: ambiguous.
     facturado("2036-07", 1_400_000);
-    line("k1", "03/08/2036", "EXPRESS PLAZA L", 700_000);
-    line("k2", "03/08/2036", "EXPRESS PLAZA L", 700_000);
-    plan("k3", "2036-08-03", 700_000, "EXPRESS PLAZA L");
+    line("k1", "03/08/2036", "EXPRESS PLAZA O", 700_000);
+    line("k2", "03/08/2036", "EXPRESS PLAZA O", 700_000);
+    plan("k3", "2036-08-03", 700_000, "EXPRESS PLAZA O");
 
     // 2036-08: a cuota purchase the feed tagged, with no plan yet.
     facturado("2036-08", 812_345);
-    ids.tagged = line("tag", "03/09/2036", "EXPRESS PLAZA L", 812_345, "cuota_comercio");
+    ids.tagged = line("tag", "03/09/2036", "EXPRESS PLAZA O", 812_345, "cuota_comercio");
 
     // 2036-09: a cuota purchase at a place that is not a Lider store.
     facturado("2036-09", 555_555);
@@ -197,25 +197,25 @@ describe("facturado paid with purchases on another card", () => {
 
     // 2036-10: part paid on one day, the rest on another: no match, a near miss.
     facturado("2036-10", 1_500_000);
-    line("n1", "03/11/2036", "EXPRESS PLAZA L", 1_000_000);
-    line("n2", "05/11/2036", "EXPRESS PLAZA L", 500_000);
+    line("n1", "03/11/2036", "EXPRESS PLAZA O", 1_000_000);
+    line("n2", "05/11/2036", "EXPRESS PLAZA O", 500_000);
 
     // 2036-11: a payment the user already gave a category.
     facturado("2036-11", 777_777);
-    ids.mine = line("mine", "03/12/2036", "RECAUDACION EX PLAZA LYON", 777_777);
+    ids.mine = line("mine", "03/12/2036", "RECAUDACION EX PLAZA OLMO", 777_777);
     putFlowCategory(financing, resolveCcExpensePurchaseKey(ids.mine), null, "replace");
 
     // 2036-12: a charge converted to cuotas: the purchase is its plan, never the plan and its line.
     facturado("2036-12", 654_321);
     // The state a conversion leaves: the plan, with the line kept on file on the plan's flow.
-    ids.convLine = line("conv", "03/01/2037", "EXPRESS PLAZA L", 654_321);
-    ids.convPlan = plan("conv", "2037-01-03", 654_321, "EXPRESS PLAZA L");
+    ids.convLine = line("conv", "03/01/2037", "EXPRESS PLAZA O", 654_321);
+    ids.convPlan = plan("conv", "2037-01-03", 654_321, "EXPRESS PLAZA O");
     foldLineFlowOntoPlan(financing, ids.convLine, ids.convPlan, { lineStays: true });
 
     // 2037-01: a charge at a Lider store of the facturado's very figure, but in dollars on the
     // paying card's peso statement: not in the paid card's frame currency, so never a candidate.
     facturado("2037-01", 333_333);
-    ids.usdCharge = line("usd", "03/02/2037", "EXPRESS PLAZA L", 333_333, null, "usd");
+    ids.usdCharge = line("usd", "03/02/2037", "EXPRESS PLAZA O", 333_333, null, "usd");
 
     const p = planFacturadoFinancingLinks();
     matches = p.matches.filter((m) => m.financed_account_id === financed);
@@ -319,7 +319,7 @@ describe("facturado paid with purchases on another card", () => {
     const before = listCcFacturadoFinancingLinks().find((r) => r.financed_account_id === financed && r.financed_billing_month === "2036-02")!;
     db.prepare(`DELETE FROM cc_statement_lines WHERE id = ?`).run(ids.oneShot);
     // The bank lists it again under another name (a pending listing that settled).
-    const settled = line("pay-settled", "03/03/2036", "RECAUDACION EX PLAZA LYON", 1_234_567);
+    const settled = line("pay-settled", "03/03/2036", "RECAUDACION EX PLAZA OLMO", 1_234_567);
     const p = planFacturadoFinancingLinks();
     expect(p.stale_record_ids).toContain(before.id);
     expect(lineIds(p.matches.find(forMonth("2036-02")))).toEqual([`line:${settled}`]);
@@ -333,14 +333,14 @@ describe("facturado paid with purchases on another card", () => {
   it("a recorded charge follows its purchase when it is converted to cuotas, on the same record", () => {
     if (!financed || !financing) return;
     facturado("2037-02", 777_001);
-    const lineId = line("late-conv", "03/03/2037", "EXPRESS PLAZA L", 777_001);
+    const lineId = line("late-conv", "03/03/2037", "EXPRESS PLAZA O", 777_001);
     applyFacturadoFinancingLinks(plantFinancingPayment);
     const recorded = listCcFacturadoFinancingLinks().find(forMonth("2037-02"))!;
     expect(recorded.charges).toHaveLength(1);
     expect(recorded.financing).toEqual([]);
 
     // A hand conversion leaves the plan on the charge's flow, the line kept on file.
-    const planId = plan("late-conv", "2037-03-03", 777_001, "EXPRESS PLAZA L");
+    const planId = plan("late-conv", "2037-03-03", 777_001, "EXPRESS PLAZA O");
     foldLineFlowOntoPlan(financing, lineId, planId, { lineStays: true });
     const p = planFacturadoFinancingLinks();
     expect(p.stale_record_ids).not.toContain(recorded.id);

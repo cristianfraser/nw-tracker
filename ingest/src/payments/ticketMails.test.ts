@@ -62,7 +62,7 @@ describe("Toliv", () => {
 
   it("reads the older layout, with the place", () => {
     const text =
-      "Tus entradas para FIESTA PRUEBA están aquí Ana, Ticket #555 Detalles del evento Nombre: FIESTA PRUEBA Fecha: 31 de Enero 2035 23:00hrs Dirección: Calle Uno #10, Recoleta Lugar: CLUB UNO Detalles del pago Medio de pago: Mercadopago Tickets totales: 1 Fecha de pago: 1 de Febrero 2035 01:40:09hrs Monto tickets: $10.000 CLP Monto comisión: $1.240 CLP Monto total: $11.240 CLP Muchas gracias";
+      "Tus entradas para FIESTA PRUEBA están aquí Ana, Ticket #555 Detalles del evento Nombre: FIESTA PRUEBA Fecha: 31 de Enero 2035 23:00hrs Dirección: Calle Uno #10, Arboleda Lugar: CLUB UNO Detalles del pago Medio de pago: Mercadopago Tickets totales: 1 Fecha de pago: 1 de Febrero 2035 01:40:09hrs Monto tickets: $10.000 CLP Monto comisión: $1.240 CLP Monto total: $11.240 CLP Muchas gracias";
     const r = valid(toliv.decode(mail("Tus tickets para FIESTA PRUEBA", "2035-02-01 01:40", text))!);
     expect(r).toMatchObject({
       processor: "toliv",
@@ -82,7 +82,7 @@ describe("Toliv", () => {
   });
 
   it("skips a ticket given for free", () => {
-    const text = "Tu entrada para Club Uno está aquí Amig@s ID Ticket: #1 Fecha: 31 de Enero 2035 23:00hrs Dirección: Calle Dos #1 , Recoleta Una vez en el evento";
+    const text = "Tu entrada para Club Uno está aquí Amig@s ID Ticket: #1 Fecha: 31 de Enero 2035 23:00hrs Dirección: Calle Dos #1 , Arboleda Una vez en el evento";
     expect(toliv.decode(mail("Tu ticket para Club Uno", "2035-01-31 13:00", text))).toBeNull();
   });
 
@@ -123,13 +123,13 @@ describe("Ticketmaster", () => {
 
   it("reads a New Zealand order in NZ$", () => {
     const text =
-      "Ana, You're In! Order #34-00000/NZL Banda Dos The Hall, Auckland Sat 24 Nov 2035 @ 8:00 pm Your Order 1x Mobile Ticket Payment Summary 1 General Admission NZ $73.20 Order Processing Fees Handling Fee (NZ $5.00) NZ $5.00 Total NZ $81.35 Your Phone is Your Ticket";
+      "Ana, You're In! Order #34-00000/NZL Banda Dos The Hall, Wellmore Sat 24 Nov 2035 @ 8:00 pm Your Order 1x Mobile Ticket Payment Summary 1 General Admission NZ $73.20 Order Processing Fees Handling Fee (NZ $5.00) NZ $5.00 Total NZ $81.35 Your Phone is Your Ticket";
     const r = valid(p("ticketmaster_nz").decode(mail("You’re in! Your Banda Dos ticket confirmation", "2035-10-28 21:26", text))!);
     expect(r).toMatchObject({
       amount: 81.35,
       currency: "nzd",
       order_ref: "34-00000/NZL",
-      event: { name: "Banda Dos", starts_on: "2035-11-24", starts_at: "20:00", venue: "The Hall, Auckland" },
+      event: { name: "Banda Dos", starts_on: "2035-11-24", starts_at: "20:00", venue: "The Hall, Wellmore" },
     });
   });
 });

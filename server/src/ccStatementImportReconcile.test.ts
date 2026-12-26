@@ -83,16 +83,16 @@ describe("ccStatementImportReconcile", () => {
     const rows = [
       line({
         amount: 5000,
-        merchant: "GRUPO AYRES SPA",
-        transaction_date: "01/01/2025",
+        merchant: "GRUPO NORTE SPA",
+        transaction_date: "02/01/2025",
         source_pdf: "jan.pdf",
         row_id: "a1",
         dedupe_key: "shared",
       }),
       line({
         amount: 5000,
-        merchant: "GRUPO AYRES SPA",
-        transaction_date: "01/01/2025",
+        merchant: "GRUPO NORTE SPA",
+        transaction_date: "02/01/2025",
         source_pdf: "jan.pdf",
         row_id: "a2",
         dedupe_key: "shared",
@@ -130,7 +130,7 @@ describe("ccStatementImportReconcile", () => {
   it("counts the same dedupe_key on two statements when row_id differs", () => {
     const shared = {
       amount: 4520,
-      merchant: "LONDON COFFEE",
+      merchant: "NORDIC COFFEE",
       transaction_date: "02/12/2024",
       dedupe_key: "same-dk",
     };
@@ -160,7 +160,7 @@ describe("ccStatementImportReconcile", () => {
   });
 
   it("reconciles legacy Santander rolling billing (4113-style anterior headers)", () => {
-    const rows = [line({ amount: 231_099, merchant: "ALMACENES BILBAO" })];
+    const rows = [line({ amount: 231_099, merchant: "ALMACENES CEDROS" })];
     const result = reconcileRows("2017-09", rows, {
       monto_facturado: 126_428,
       compras_cargos: null,
@@ -177,11 +177,11 @@ describe("ccStatementImportReconcile", () => {
     for (const [merchant, usd] of [
       ["Uber BV", 17.25],
       ["Uber BV", 8.14],
-      ["UDEMY ONLINE COURSES", 11.49],
+      ["ACADE ONLINE COURSES", 11.49],
       ["AMAZON.COM AMZN.COM/BI", 43.6],
       ["UBER BV", 6.15],
-      ["CABIFY", 4.25],
-      ["CABIFY", 2.95],
+      ["TAXIYA", 4.25],
+      ["TAXIYA", 2.95],
       ["ABONO DE DIVISAS", -48.76],
       ["ABONO DE DIVISAS", -11.49],
       ["NOTA DE CREDITO", -4.25],

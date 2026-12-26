@@ -50,7 +50,7 @@ beforeAll(async () => {
       .prepare(
         `INSERT INTO grocery_receipts (receipt_key, source, source_key, receipt_number, store_chain, branch,
            purchased_at, total_clp, payments_json)
-         VALUES (?, 'photo', ?, '1', 'lider', 'Express Lyon', '2026-12-01 10:00:00', 12345, '[]')`
+         VALUES (?, 'photo', ?, '1', 'lider', 'Express Olmo', '2026-12-01 10:00:00', 12345, '[]')`
       )
       .run(`${PREFIX}|1|2026-12-01`, `${PREFIX}-sha`).lastInsertRowid
   );
@@ -128,7 +128,7 @@ describe("receipt photos", () => {
       id: receiptId,
       purchased_at: "2026-12-01 10:00:00",
       store_chain: "lider",
-      branch: "Express Lyon",
+      branch: "Express Olmo",
       total_clp: 12345,
     });
     expect(requireAt(payload.photos, 0, "photo 0").receipt).toBeNull();

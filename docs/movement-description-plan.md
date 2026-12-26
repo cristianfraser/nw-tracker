@@ -158,7 +158,7 @@ the same principle, but are another table set. A later pass, using this plan's m
 The same principle applies to card lines: the line's kind should come from the type the
 document states, not from merchant text.
 
-**Symptom (user-confirmed).** «Últimos movimientos» shows «Lider Express (Plaza Lyon) ·
+**Symptom (user-confirmed).** «Últimos movimientos» shows «Lider Express (Plaza Olmo) ·
 Supermercado · $3.127 · 2026-12-03». The row is really Santander ·4444's «IMPTO. DECRETO LEY
 3475» (stamp tax) on a same-day «cuota comercio» purchase of 1.184.650.
 
@@ -198,7 +198,7 @@ them again on the live DB.
    with the cuota count still derived; a rule case for «IMPUESTO DL 3475 C. CONTADO».
 
 **The purchase is a card payment, and it is already detected (answered 2026-12-05).** The
-1.184.650 «CUOTA COMERCIO EXPRESS PLAZA LYON» is Santander ·4444 paying the Lider ·5555
+1.184.650 «CUOTA COMERCIO EXPRESS PLAZA OLMO» is Santander ·4444 paying the Lider ·5555
 facturado of 2026-11 (1.184.650) at a Lider Express till, in 3 cuotas. Live DB: plan 180
 (`source = manual`, created 2026-12-04) → financing link 15 (account 42, billing month 2026-11,
 created by the matcher 2026-12-04 02:33) → card-to-card transfer 13171 (32 → 42, `pago_tarjeta`).

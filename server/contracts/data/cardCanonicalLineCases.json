@@ -51,7 +51,7 @@
     { "name": "feed dollars keep their cents", "line": { "date": "2026-11-06", "merchant": "SHOP VITEST", "currency": "usd", "amount": 16.42, "raw_text": "x" }, "stored_amount": 16.42 }
   ],
   "paste": [
-    { "name": "Santander shows a charge negative", "card_group": "santander", "merchant": "ARAMCO", "currency": "clp", "pasted": -2150, "stored_amount": 2150 },
+    { "name": "Santander shows a charge negative", "card_group": "santander", "merchant": "PETROX", "currency": "clp", "pasted": -2150, "stored_amount": 2150 },
     { "name": "Santander shows a credit positive", "card_group": "santander", "merchant": "DEVOLUCION X", "currency": "clp", "pasted": 500, "stored_amount": -500 },
     { "name": "a payment is a credit whatever the issuer shows (Santander)", "card_group": "santander", "merchant": "PAGO", "currency": "clp", "pasted": 6593647, "stored_amount": -6593647 },
     { "name": "a payment is a credit whatever the issuer shows (BCI)", "card_group": "BCI", "merchant": "PAGO", "currency": "clp", "pasted": -427738, "stored_amount": -427738 },

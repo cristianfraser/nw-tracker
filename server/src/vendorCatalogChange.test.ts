@@ -50,43 +50,43 @@ const entry = (kind: "branch" | "prefix" | "exact", pattern: string, display: st
 describe("applyVendorCatalogChange", () => {
   it("gives a merged brand the category most lines had, and a line that had another keeps it", () => {
     const f = fixture(
-      ["OKM CENTRO", "OKM CENTRO", "OKM CENTRO", "OKM NORTE", "OKM SUR", "OK MARKET ORIENTE"],
+      ["MIM CENTRO", "MIM CENTRO", "MIM CENTRO", "MIM NORTE", "MIM SUR", "MI MARKET ORIENTE"],
       [
-        ["OKM CENTRO", "supermarket"],
-        ["OKM NORTE", "food"],
-        ["OK MARKET", "supermarket"],
+        ["MIM CENTRO", "supermarket"],
+        ["MIM NORTE", "food"],
+        ["MI MARKET", "supermarket"],
       ]
     );
-    f.dbi.prepare(`INSERT INTO vendor_catalog VALUES ('branch', 'OK MARKET', 'OK Market', 'seed')`).run();
-    const r = applyVendorCatalogChange(f.dbi, { remove: [], upsert: [entry("branch", "OKM", "Oxxo")] });
-    expect(f.rulesNow()).toEqual({ OXXO: "supermarket", "OK MARKET": "supermarket" });
-    expect(f.overrides()).toEqual(["OKM NORTE=food"]);
-    expect(r.newlyCategorized).toEqual([{ merchant: "OKM SUR", category: "supermarket", lines: 1 }]);
-    expect(r.rulesRemoved.map((x) => x.vendor).sort()).toEqual(["OKM CENTRO", "OKM NORTE"]);
+    f.dbi.prepare(`INSERT INTO vendor_catalog VALUES ('branch', 'MI MARKET', 'Mi Market', 'seed')`).run();
+    const r = applyVendorCatalogChange(f.dbi, { remove: [], upsert: [entry("branch", "MIM", "Novo Market")] });
+    expect(f.rulesNow()).toEqual({ "NOVO MARKET": "supermarket", "MI MARKET": "supermarket" });
+    expect(f.overrides()).toEqual(["MIM NORTE=food"]);
+    expect(r.newlyCategorized).toEqual([{ merchant: "MIM SUR", category: "supermarket", lines: 1 }]);
+    expect(r.rulesRemoved.map((x) => x.vendor).sort()).toEqual(["MIM CENTRO", "MIM NORTE"]);
   });
 
   it("keeps an existing rule on the new key and moves nothing when a name changes no key", () => {
-    const f = fixture(["SB 731", "SB 733", "JUMBO BILBAO"], [
+    const f = fixture(["SB 731", "SB 733", "JUMBO RANCAGUA"], [
       ["SB 731", "healthcare"],
       ["SALCOBRAND", "healthcare"],
-      ["JUMBO BILBAO", "supermarket"],
+      ["JUMBO RANCAGUA", "supermarket"],
     ]);
     const r = applyVendorCatalogChange(f.dbi, { remove: [], upsert: [entry("branch", "SB", "Salcobrand")] });
-    expect(f.rulesNow()).toEqual({ SALCOBRAND: "healthcare", "JUMBO BILBAO": "supermarket" });
+    expect(f.rulesNow()).toEqual({ SALCOBRAND: "healthcare", "JUMBO RANCAGUA": "supermarket" });
     expect(f.overrides()).toEqual([]);
     expect(r.rulesAdded).toEqual([]);
   });
 
   it("gives an exact «Brand (branch)» entry its brand's rule", () => {
-    const f = fixture(["ESQUINA 1", "OKM CENTRO"], [
+    const f = fixture(["ESQUINA 1", "MIM CENTRO"], [
       ["ESQUINA 1", "supermarket"],
-      ["OXXO", "supermarket"],
+      ["NOVO MARKET", "supermarket"],
     ]);
     applyVendorCatalogChange(f.dbi, {
       remove: [],
-      upsert: [entry("branch", "OKM", "Oxxo"), { kind: "exact", pattern: "ESQUINA 1", display: "Oxxo (Esquina 1)", source: "user" }],
+      upsert: [entry("branch", "MIM", "Novo Market"), { kind: "exact", pattern: "ESQUINA 1", display: "Novo Market (Esquina 1)", source: "user" }],
     });
-    expect(f.rulesNow()).toEqual({ OXXO: "supermarket" });
+    expect(f.rulesNow()).toEqual({ "NOVO MARKET": "supermarket" });
   });
 
   it("drops a rule only an additional cardholder's lines reach, and lets them vote for nothing", () => {
@@ -96,27 +96,27 @@ describe("applyVendorCatalogChange", () => {
         ["PARRILLA UNO CENTRO", "4999"],
         ["PARRILLA UNO NORTE", "4999"],
         "PARRILLA UNO NORTE",
-        ["OKM CENTRO", "4999"],
-        "OKM CENTRO",
+        ["MIM CENTRO", "4999"],
+        "MIM CENTRO",
       ],
       [
         ["PARRILLA UNO CENTRO", "food"],
-        ["OKM CENTRO", "supermarket"],
+        ["MIM CENTRO", "supermarket"],
       ]
     );
     const r = applyVendorCatalogChange(f.dbi, {
       remove: [],
-      upsert: [entry("branch", "PARRILLA UNO", "Parrilla Uno"), entry("branch", "OKM", "Oxxo")],
+      upsert: [entry("branch", "PARRILLA UNO", "Parrilla Uno"), entry("branch", "MIM", "Novo Market")],
     });
     expect(r.rulesFromAdditionalCard).toEqual([{ vendor: "PARRILLA UNO CENTRO", category: "food", lines: 1 }]);
-    expect(f.rulesNow()).toEqual({ OXXO: "supermarket" });
+    expect(f.rulesNow()).toEqual({ "NOVO MARKET": "supermarket" });
     expect(r.newlyCategorized).toEqual([]);
     expect(f.overrides()).toEqual([]);
   });
 
   it("refuses a pattern that is not folded", () => {
     const f = fixture([], []);
-    expect(() => applyVendorCatalogChange(f.dbi, { remove: [], upsert: [{ kind: "exact", pattern: "Rosen", display: "Rosen", source: "seed" }] })).toThrow(
+    expect(() => applyVendorCatalogChange(f.dbi, { remove: [], upsert: [{ kind: "exact", pattern: "Tienda", display: "Tienda", source: "seed" }] })).toThrow(
       /not folded/
     );
   });
