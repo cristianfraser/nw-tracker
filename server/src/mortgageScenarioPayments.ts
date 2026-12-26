@@ -216,7 +216,7 @@ export type MortgageCuotaQuote = { cuota: number; min_uf: number; max_uf: number
  * the cuota after the ledger's last one: computed on what is owed today ({@link ledgerBalanceOwed}),
  * with the last cuota's insurance and máxima. When the lender has
  * quoted that cuota (`quote`, its number the next row's), the row's minimum and maximum are the
- * quote's and it carries `quoted`; the term columns stay projections.
+ * quote's and it carries `quoted`; the term columns stay projections. A loan paid off has no next row.
  */
 export function buildDeptoPaymentScenarioRows(
   ledger: readonly DeptoMortgageSheetRow[],
@@ -248,6 +248,7 @@ export function buildDeptoPaymentScenarioRows(
     historical.push(buildScenarioRow(mortgageCuotaDueOn(month, cuotaDay), sheetRow.cuota, sheetRow, monthsPaid, { isNext: false, ...loan }));
   }
 
+  if (ledgerBalanceOwed(ledger) === 0) return historical;
   const lastPaid = numericRows[numericRows.length - 1]!;
   const lastCuotaNum = numericCuota(lastPaid.cuota)!;
   const nextCuotaNum = lastCuotaNum + 1;

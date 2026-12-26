@@ -94,6 +94,7 @@ import { loanMonthlyRate } from "./mortgageLoanRate.js";
 import { annuityPayment, minimumCuotasLeft } from "./mortgageScenarioPayments.js";
 import { mortgageCuotaDueOn } from "./mortgageCuotaDay.js";
 import { mortgageUsualPace, usualPacePaymentsLoan } from "./mortgageUsualPace.js";
+import { requireAt } from "./requireAt.js";
 import { convertFlow, type TsUnit } from "./rates.js";
 import { convertValue } from "./valueConvert.js";
 
@@ -571,6 +572,7 @@ function buildMortgage(
       : nextScenario == null
         ? null
         : deptoProjection({ ledger, next: nextScenario, terms, unit, asOf }),
+    paid_off_on: balance.left_loan === 0 ? requireAt(ledger, ledger.length - 1, "the ledger's rows").occurred_on : null,
     monthly_rate: loanMonthlyRate(ledger),
   };
 }

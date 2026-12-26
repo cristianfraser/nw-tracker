@@ -405,6 +405,33 @@ describe("the property and mortgage pages on one ledger", () => {
     expect(proj.terms.find((t) => t.highlighted)!.years).toBe(23);
   });
 
+  it.each(["cuota", "prepayment"])("a loan its last %s paid off shows no next cuota and no projection: the page says it is paid", async (by) => {
+    if (skip) return;
+    const page = async () => {
+      clearAggregationCache();
+      const g = (await buildAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
+      if (g.kind !== "mortgage") throw new Error("not the mortgage page");
+      return g.mortgage;
+    };
+    const set = db.prepare(`UPDATE loan_payments SET cuota = ?, balance_after_minor = ? WHERE loan_account_id = ? AND cuota = ?`);
+    const label = by === "cuota" ? "4" : "prepago 2";
+    expect(await page()).toMatchObject({ paid_off_on: null, projection: expect.anything() });
+    set.run(label, 0, loan, "4");
+    try {
+      for (const type of ["variable", "fixed"] as const) {
+        setLoanFields(loan, { payment_type: type, agreed_payment_loan: type === "fixed" ? 23.5 : null });
+        const paid = await page();
+        expect(paid).toMatchObject({ paid_off_on: cuotaDates[3], payments: { next: null }, projection: null, balance: { left_loan: 0, paid_share: 1 } });
+        expect(paid.payments.rows).toHaveLength(5);
+        expect(mortgageUpcomingMonthsByLoan(today, "clp").some((l) => l.loanAccountId === loan)).toBe(false);
+      }
+    } finally {
+      setLoanFields(loan, { payment_type: "variable", agreed_payment_loan: null });
+      set.run("4", toMinorIn(2760, "uf"), loan, label);
+      clearAggregationCache();
+    }
+  });
+
   it("sends one line, and marks its term, where the usual pace is the minimum's own path", async () => {
     if (skip) return;
     // At no interest the annuity is a level amortization: 2760 over 276 cuotas is the 10 a month he pays.

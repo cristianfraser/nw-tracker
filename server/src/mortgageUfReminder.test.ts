@@ -6,7 +6,7 @@ import {
   type MortgageUfReminderDecisionInput,
 } from "./mortgageUfReminder.js";
 import { getVitestSantanderCcMasterAccountId, wipeVitestCcFixtureData } from "./test/vitestDbSeed.js";
-import { insertLoanPaymentRow } from "./deptoDividendosLedger.js";
+import { insertLoanPaymentRow, upsertPropertyAppraisalUf } from "./deptoDividendosLedger.js";
 import { loanAccountImportKey, propertyAccountImportKey } from "./accountIdentityKeys.js";
 import { recordPersonField } from "./loanFieldStatements.js";
 
@@ -246,6 +246,22 @@ describe("buildMortgageUfReminder (assembler, synthetic fixture)", () => {
     }
     recordPersonField(loan, "loan.payment_type", "variable", "uf", "2099-01-02");
     expect(buildMortgageUfReminder("2099-06-11").show).toBe(true);
+  });
+
+  it("reminds of nothing once the loan is paid off", () => {
+    if (masterId == null) return;
+    const mov = db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, 1000000, 'clp', '2099-05-11', NULL)`).run(property);
+    upsertPropertyAppraisalUf(property, "2099-05-11", 100);
+    const empty = { min_payment: null, max_payment: null, principal: null, extra_principal: null, interest: null, insurance_fire: null, insurance_life: null, prepayment_charge: null };
+    insertLoanPaymentRow({ movement_id: Number(mov.lastInsertRowid), loan_account_id: loan, leg: "property", origin: "manual", cuota: "1", loan_currency: "uf", payment_currency: "clp", balance_after: 10, ...empty });
+    try {
+      expect(buildMortgageUfReminder("2099-06-11").show).toBe(true);
+      db.prepare(`UPDATE loan_payments SET balance_after_minor = 0 WHERE movement_id = ?`).run(mov.lastInsertRowid);
+      expect(buildMortgageUfReminder("2099-06-11")).toMatchObject({ show: false, reason: "already_paid" });
+    } finally {
+      db.prepare(`DELETE FROM movements WHERE id = ?`).run(mov.lastInsertRowid);
+      db.prepare(`DELETE FROM valuations WHERE account_id = ?`).run(property);
+    }
   });
 
   it("hides with already_paid once a numeric-cuota mortgage payment is logged in the window", () => {

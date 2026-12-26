@@ -1067,8 +1067,10 @@ export interface DeptoProjectionDto {
 export interface DeptoMortgageGlanceDto {
   payments: DeptoPaymentsListDto;
   balance: DeptoBalanceBandDto;
-  /** Null when the loan has no next cuota, or nobody stated what it needs (its type, day, rate, term, a variable one's extra cuotas or a fixed one's payment). */
+  /** Null when the loan has no next cuota (paid off, or its schedule not known), or nobody stated what it needs (its type, day, rate, term, a variable one's extra cuotas or a fixed one's payment). */
   projection: DeptoProjectionDto | null;
+  /** The day of the payment that left nothing owed: no next cuota and no projection. Null while something is owed. */
+  paid_off_on: string | null;
   /** The rate the last cuota was charged, projection or not: its interest ÷ the balance before it; null before the first. */
   monthly_rate: number | null;
 }
@@ -1115,6 +1117,8 @@ export interface MortgageGroupLoanDto {
   annual_rate: number | null;
   /** The end of the first line of the loan page's projection; null without one. */
   payoff: { date: string; cuotas: number } | null;
+  /** The day of the payment that left nothing owed; null while something is owed. */
+  paid_off_on: string | null;
 }
 
 /** The loan a merged payments row belongs to (tagged only when the group has several loans). */

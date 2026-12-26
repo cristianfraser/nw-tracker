@@ -168,6 +168,25 @@ describe("mortgage group glance", () => {
     }
   });
 
+  it("a loan paid off stays listed with the day it was, and the next payments are the other's", async () => {
+    if (skip) return;
+    db.exec("SAVEPOINT paid_off");
+    try {
+      const before = (await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))!;
+      expect(before.loans.map((l) => l.paid_off_on)).toEqual([null, null]);
+      db.prepare(`UPDATE loan_payments SET balance_after_minor = 0 WHERE loan_account_id = ? AND cuota = '3'`).run(loans[1]!);
+      clearAggregationCache();
+      const g = (await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))!;
+      expect(g.loans[1]).toMatchObject({ paid_off_on: `${addCalendarMonths(chileCalendarTodayYmd().slice(0, 7), -2)}-11`, next: null, payoff: null, paid_share: 1 });
+      expect(g.next).toMatchObject({ count: 1, min: g.loans[0]!.next!.min });
+      expect(g.payments!.next).toHaveLength(1);
+    } finally {
+      db.exec("ROLLBACK TO paid_off");
+      db.exec("RELEASE paid_off");
+      clearAggregationCache();
+    }
+  });
+
   it("a variable loan nobody stated the minimum's extra cuotas of keeps its rate, with no payoff", async () => {
     if (skip) return;
     const group = async () => (await buildMortgageGroupGlance(MORTGAGE_GROUP_SLUG, "clp"))!;

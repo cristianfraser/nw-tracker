@@ -73,6 +73,14 @@ function LoanRow({ loan, unit, several }: { loan: MortgageGroupLoanDto; unit: st
               <span className={styles.sub}>{t(loan.payoff.cuotas === 1 ? "liabilities.mortgageGroup.cuotasLeftOne" : "liabilities.mortgageGroup.cuotasLeft", { count: loan.payoff.cuotas })}</span>
             </span>
           </>
+        ) : loan.paid_off_on ? (
+          <>
+            <em className={styles.lbl}>{t("liabilities.mortgageGroup.colPayoff")}</em>
+            <span>
+              <span className={depto.accFigure}>{loan.paid_off_on}</span>
+              <span className={styles.sub}>{t("liabilities.mortgageGroup.paidOff")}</span>
+            </span>
+          </>
         ) : null}
       </span>
     </li>

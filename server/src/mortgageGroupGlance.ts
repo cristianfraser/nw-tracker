@@ -137,6 +137,7 @@ function loanDto(accountId: number, name: string, glance: MortgageGlance, unit: 
           },
     annual_rate: monthlyRate == null ? null : annualRateOfMonthly(monthlyRate),
     payoff: payoff == null ? null : { date: payoff.end_date, cuotas: payoff.cuotas },
+    paid_off_on: glance.mortgage.paid_off_on,
   };
 }
 
