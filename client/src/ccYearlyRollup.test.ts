@@ -258,4 +258,12 @@ describe("rollupCcHistorialChartYearly", () => {
     const [year] = rollupCcHistorialChartYearly([historialRow({ month: "2023-04" })]);
     expect(year).toMatchObject({ month: "2023-12", facturado_cuotas: null, facturado_total: null });
   });
+
+  it("marks a year with a month whose bill is not known, and sums the others", () => {
+    const [year] = rollupCcHistorialChartYearly([
+      historialRow({ month: "2025-02", facturado_rest: 5_000, facturado_total: 5_000 }),
+      historialRow({ month: "2025-03", facturado_incomplete: true }),
+    ]);
+    expect(year).toMatchObject({ facturado_total: 5_000, facturado_incomplete: true });
+  });
 });

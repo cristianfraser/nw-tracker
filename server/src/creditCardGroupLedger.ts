@@ -17,7 +17,7 @@ import {
 } from "./creditCardInstallments.js";
 import {
   buildCcHistorialChartSeries,
-  NO_BAR,
+  UNKNOWN_BAR,
   overlayBillingDetailMonthLines,
   type CcFacturadoBarSegments,
   type CcHistorialChartOptions,
@@ -27,7 +27,7 @@ import {
 import { ccHistorialLinesAtMonthEndsInUnit } from "./ccInstallmentDebtDaily.js";
 import { ccLedgerMonthEndIso } from "./ccInstallmentLedgerDb.js";
 import { roundToCurrency, sumInCurrency } from "./displayUnits.js";
-import { facturacionDeudaFrameByStream } from "./ccBillingViews.js";
+import { facturacionBillUnknown, facturacionDeudaFrameByStream } from "./ccBillingViews.js";
 import { planStreamAmountInFrame } from "./cards/planStreamFrame.js";
 import { convertCurrency } from "./rates.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -211,10 +211,9 @@ function mergedTotalFacturado(
   b: CcBillingDetailStatementRow
 ): number | null {
   if (a.total_facturado == null && b.total_facturado == null) return null;
-  return (
-    (a.total_facturado ?? a.cuota_a_pagar_next_mes) +
-    (b.total_facturado ?? b.cuota_a_pagar_next_mes)
-  );
+  // A card whose bill is unknown adds nothing (its cuotas would read as its bill): the row says it is incomplete.
+  const part = (r: CcBillingDetailStatementRow) => r.total_facturado ?? (r.facturado_incomplete ? 0 : r.cuota_a_pagar_next_mes);
+  return part(a) + part(b);
 }
 
 /** A member's row without its own month frame: the merged row takes the group's (`mergeCreditCardLedgers`). */
@@ -259,6 +258,7 @@ function mergeBillingDetail(ledgers: CcLedgerResponse[]): CcBillingDetailStateme
         balance_statement: prev.balance_statement + row.balance_statement,
         ...(prev.projected === true && row.projected === true ? { projected: true } : {}),
         ...(prev.provisional === true || row.provisional === true ? { provisional: true } : {}),
+        ...(prev.facturado_incomplete || row.facturado_incomplete ? { facturado_incomplete: true as const } : {}),
       });
     }
   }
@@ -460,6 +460,7 @@ function groupBarParts(row: CcFacturacionServedRow, unit: string): CcFacturacion
   return {
     billing_month: row.billing_month,
     facturado_total: row.facturado_total,
+    unknown: facturacionBillUnknown(row, own?.facturado ?? null),
     streams_total: sumInCurrency(row.streams.map((st) => st.billing_amount ?? 0), unit),
     frame_facturado: own?.facturado ?? null,
     frame_cuotas: own?.cuota_a_pagar ?? null,
@@ -768,10 +769,9 @@ function memberFacturacionInUnit(
     other_streams_total: otherParts.length > 0 ? sumInCurrency(otherParts, unit) : null,
   };
   const present = [segments.facturado_cuotas, segments.facturado_rest, segments.other_streams_total].filter((v): v is number => v != null);
-  // Cuotas the frame billed on a statement not on file: the month's bill is unknown, so no bar (`barForMonth`).
-  const frameUnknown = own.facturado == null && own.cuota_a_pagar != null && f.facturado_total == null;
-  const bar: CcFacturadoBarSegments = frameUnknown
-    ? NO_BAR
+  // The frame's statement is not on file: the month's bill is unknown, so no bar (`barForMonth`).
+  const bar: CcFacturadoBarSegments = facturacionBillUnknown(f, own.facturado)
+    ? UNKNOWN_BAR
     : {
         ...segments,
         other_streams: otherAmounts.length > 0 ? otherAmounts : null,

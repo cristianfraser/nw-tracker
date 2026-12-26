@@ -27,7 +27,7 @@
  * must add up to the side's used cupo: a difference throws with the figures, never a balancing segment.
  */
 import { daysBetweenIso } from "nw-tracker-contracts";
-import type { CcCardPayments } from "./dashboardCcUpcomingPayments.js";
+import { otherStreamsTotal, type CcCardPayments } from "./dashboardCcUpcomingPayments.js";
 import {
   cardPayments,
   openAndLatestClosedFacturacion,
@@ -35,6 +35,7 @@ import {
   upcomingPaymentRows,
 } from "./dashboardCcUpcomingPayments.js";
 import {
+  facturacionBillUnknown,
   facturacionRowPlanCuotasByStream,
   pendingCuotaPurchasesByStream,
   facturadoOtherStreamIn,
@@ -106,6 +107,8 @@ export type CcGlance = {
     billing_month: string;
     /** Its total in the billing currency (the paid line shows it). */
     total: number;
+    /** Its statement in the billing currency is not on file: `total` and `owed` are the other currencies' part, and `paid` says nothing. */
+    incomplete?: true;
     /** Nothing left to pay. */
     paid: boolean;
     /** What it still owes per currency, billing currency first, owed currencies only; empty when paid. */
@@ -282,7 +285,8 @@ export function ccGlanceFromInputs(inp: CcGlanceInputs): CcGlance | null {
     );
     previous = {
       billing_month: latestClosed.billing_month,
-      total: latestClosed.facturado_total ?? 0,
+      total: latestClosed.facturado_total ?? roundToCurrency(otherStreamsTotal(latestClosed), billing),
+      ...(facturacionBillUnknown(latestClosed, latestClosed.facturado) ? { incomplete: true as const } : {}),
       paid: owed.length === 0,
       owed,
       pay_by_iso: latestClosed.pay_by_iso,

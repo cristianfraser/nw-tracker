@@ -9,11 +9,20 @@ import type { CcBillingDetailMonthDto } from "../../types";
 import { rollupCcBillingDetailYearly } from "../../ccYearlyRollup";
 import { PaginatedTable, pageForFirstMatch, useClientPagination } from "../../components/ui/PaginatedTable";
 import { ColumnTable, type TableColumn } from "../../components/ui/ColumnTable";
+import { FacturadoIncompleteMark } from "../../components/credit-card/FacturadoIncompleteMark";
 import { Tooltip } from "../../components/ui/Tooltip";
 
 const PAGE_SIZE = 12;
 
 function renderFacturado(row: CcBillingDetailMonthDto, projectedHint: string, billingCurrency: string): ReactNode {
+  if (row.facturado_incomplete) {
+    return (
+      <>
+        {row.total_facturado != null ? `${formatCardBilling(row.total_facturado, billingCurrency)} ` : null}
+        <FacturadoIncompleteMark />
+      </>
+    );
+  }
   if (row.total_facturado != null) {
     return formatOrDash(row.total_facturado, cardBillingFormatter(billingCurrency));
   }

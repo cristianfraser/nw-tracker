@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardCanonicalStatement } from "nw-tracker-contracts";
 import { ccBilledCuotasIdentity } from "../ccBilledCuotasIdentity.js";
-import { memberHistorialInUnit } from "../creditCardGroupLedger.js";
+import { memberHistorialInUnit, mergeMembersInUnit } from "../creditCardGroupLedger.js";
+import { buildCcGlanceForAccount } from "../ccGlance.js";
 import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
 import { applyCanonicalCardStatements, importCardStatements } from "../ccParsedStatementsApply.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "../ccConsolidatedCards.js";
@@ -253,6 +254,18 @@ describe("importCardStatements", () => {
     expect(resolveMasterAccountIdForImportCardLast4("7701")).toBe(id);
   });
 
+  it("says a previous bill is incomplete when only its dollar statement is on file", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-26T15:00:00Z") });
+    try {
+      const dollars = statement({ last4: "7701", from: "22/09/2026", close: "22/10/2026", before: 0, billed: 10, usd: true });
+      importAll([dollars, statement({ last4: "7701", from: "22/11/2026", close: "22/12/2026", before: 1, billed: 5000 })]);
+      const { previous } = buildCcGlanceForAccount(resolveMasterAccountIdForImportCardLast4("7701")!)!;
+      expect(previous).toMatchObject({ billing_month: "2026-10", incomplete: true, owed: [{ currency: "usd", amount: 10 }] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("serves a card whose peso statement of a month is not on file: that month's bill is unknown, its cuota keeps its month", () => {
     const plan = { count: 3, total: 15000 };
     const pesos = (from: string, close: string, number: number) => statement({ last4: "7701", from, close, before: 0, billed: 5000, cuota: { number, ...plan } });
@@ -269,8 +282,21 @@ describe("importCardStatements", () => {
     expect(card.facturaciones!.find((f) => f.billing_month === "2025-04")!.facturado_total).toBe(5000);
     for (const unit of ["clp", "usd"]) {
       const points = memberHistorialInUnit(card, unit, "2025-06-01");
-      expect([unit, points.find((p) => p.month === "2025-03")!.facturado_total]).toEqual([unit, null]);
+      expect([unit, points.find((p) => p.month === "2025-03")]).toEqual([unit, expect.objectContaining({ facturado_total: null, facturado_incomplete: true })]);
     }
+    expect(card.billing_detail_by_month!.find((d) => d.billing_month === "2025-03")).toMatchObject({ total_facturado: null, facturado_incomplete: true });
+    // A group adds up the cards it knows and says one is missing.
+    const known = { ...card, facturaciones: card.facturaciones!.filter((f) => f.billing_month !== "2025-03") };
+    const complete = {
+      ...known,
+      facturaciones: [...known.facturaciones, { ...march, facturado_total: 7000, streams: march.streams.map((s) => ({ ...s, facturado: s.currency === "clp" ? 7000 : null, billing_amount: s.currency === "clp" ? 7000 : null })) }],
+      billing_detail_by_month: card.billing_detail_by_month!.map(({ facturado_incomplete: _i, ...d }) => (d.billing_month === "2025-03" ? { ...d, total_facturado: 7000 } : d)),
+      historial_chart: card.historial_chart!.map(({ facturado_incomplete: _i, ...p }) => (p.month === "2025-03" ? { ...p, facturado_rest: 7000, facturado_total: 7000 } : p)),
+    };
+    const group = mergeMembersInUnit([card, complete], "clp", "2025-06-01");
+    expect(group.historial_chart!.find((p) => p.month === "2025-03")).toMatchObject({ facturado_total: 7000, facturado_incomplete: true });
+    expect(group.billing_detail_by_month!.find((d) => d.billing_month === "2025-03")).toMatchObject({ total_facturado: 7000, facturado_incomplete: true });
+    expect(group.historial_chart!.find((p) => p.month === "2025-04")!.facturado_incomplete).toBeUndefined();
     expect(ccBilledCuotasIdentity(id).filter((m) => m.unexplained !== 0)).toEqual([]);
   });
 });
