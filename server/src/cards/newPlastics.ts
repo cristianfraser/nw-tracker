@@ -49,7 +49,7 @@ function isoClose(statement: CardCanonicalStatement): string {
 }
 
 /** The issuer a parsed statement names by its layout: Santander's layouts carry no mark of their own. */
-function issuerOfStatement(statement: CardCanonicalStatement): CcIssuer {
+export function issuerOfStatement(statement: CardCanonicalStatement): CcIssuer {
   return ccIssuerForParserLayout(statement.lines[0]?.document.section) ?? ccIssuerBySlug("santander")!;
 }
 
@@ -104,7 +104,7 @@ function plasticsWhoseCuotasGoOnIn(next: Plastic, from: string, plastics: Iterab
 class PlasticLinkError extends Error {}
 
 /** The plastic `next` replaced, by what its first statement restates, else by its cuotas; null when nothing says it continues one. */
-function replacedPlastic(next: Plastic, plastics: readonly Plastic[]): Plastic | null {
+function replacedPlastic(next: Plastic, plastics: readonly Plastic[], lineOf: ReadonlyMap<Plastic, Plastic[]>): Plastic | null {
   const first = next.statements[0]?.statement;
   const from = parseDdMmYyToIso(first?.period_from ?? "");
   const billed = first?.header.monto_facturado_anterior;
@@ -117,7 +117,14 @@ function replacedPlastic(next: Plastic, plastics: readonly Plastic[]): Plastic |
   });
   // Nothing billed fits any idle card, and two cards can bill the same: then the product decides.
   if (billed === 0 || candidates.length > 1) candidates = candidates.filter(sameProduct);
-  if (candidates.length === 0) candidates = plasticsWhoseCuotasGoOnIn(next, from, plastics);
+  if (candidates.length === 0) {
+    // A long purchase was billed by several plastics of one card: it goes on from the last of them.
+    const newest = plasticsWhoseCuotasGoOnIn(next, from, plastics).map((p) => {
+      const last = lineOf.get(p)?.at(-1);
+      return last && last.statements.at(-1)!.close < from ? last : p;
+    });
+    candidates = [...new Set(newest)];
+  }
   if (candidates.length > 1) {
     throw new PlasticLinkError(
       `card ·${next.last4}: its first statement continues ${candidates.length} cards alike (${candidates.map((p) => `·${p.last4}`).join(", ")})`
@@ -137,7 +144,7 @@ function linesOfCredit(plastics: Map<string, Plastic>): { lines: Plastic[][]; co
     // The one it replaced closed before this one's first statement, so it is in a line already.
     let line: Plastic[] = [];
     try {
-      const replaced = replacedPlastic(plastic, byAge);
+      const replaced = replacedPlastic(plastic, byAge, lineOf);
       const continued = replaced ? lineOf.get(replaced)! : line;
       if (replaced && continued.at(-1) !== replaced) {
         throw new PlasticLinkError(`card ·${replaced.last4} is continued by two cards (·${continued.at(-1)!.last4}, ·${plastic.last4})`);
@@ -205,7 +212,10 @@ function planNewPlastics(statements: readonly CardCanonicalStatement[], unknownL
     .map((line) => ({
       line,
       shown: line.map((p) => `·${p.last4}`).join(" → "),
-      accounts: [...new Set(line.filter((p) => !unknown.has(p.last4)).map((p) => resolveMasterAccountIdForImportCardLast4(p.last4)!))],
+      // A plastic of the corpus may be on no account yet without being asked for: its statements were refused.
+      accounts: [
+        ...new Set(line.map((p) => (unknown.has(p.last4) ? null : resolveMasterAccountIdForImportCardLast4(p.last4))).filter((id) => id != null)),
+      ],
     }));
   const lines = planned.filter(({ line, shown, accounts }) => {
     if (accounts.length <= 1) return true;

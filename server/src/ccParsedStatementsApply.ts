@@ -1,3 +1,4 @@
+import Database from "better-sqlite3";
 import {
   parseDdMmYyToIso,
   type CardCanonicalStatement,
@@ -9,12 +10,12 @@ import {
 import type { CcIssuerSlug } from "./ccIssuers.js";
 import { groupInstallmentLoanChains, statementKeysOf } from "./ccInstallmentLedgerMerge.js";
 import { cardAccountsForStatements, cardLast4OfStatement } from "./cards/documentAccount.js";
-import { cardStoppedBilling } from "./cards/lifecycle.js";
-import { cardAccountsOfOneCard, placeNewPlastics, unplaceablePlastics } from "./cards/newPlastics.js";
+import { cardIdleSettled } from "./cards/idleSettled.js";
+import { cardAccountsOfOneCard, issuerOfStatement, placeNewPlastics, unplaceablePlastics } from "./cards/newPlastics.js";
 import { replaceStatementLines } from "./cards/lineWrites.js";
 import { removedCardLineReport } from "./cards/removedCardLines.js";
 import { copiesFoldedReport, foldConflictReport } from "./cards/foldedCardLines.js";
-import { runPendingExpenseLinkSync, withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
+import { requestExpenseLinkSync, runPendingExpenseLinkSync, withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";
 import { filterUnchangedStatements } from "./ccStatementFingerprint.js";
 import { buildCcStatementImportAccountLog, logCcStatementImportRun, type CcStatementImportAccountLog } from "./ccStatementImportLog.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -91,6 +92,10 @@ export function applyCanonicalCardStatements(
  * statements first and the statements of one close together, each half in a savepoint, down to the one
  * that is refused. Each try builds the expense lines too: they read every card, and one they cannot read
  * would otherwise throw at the end of the document and take everything back.
+ *
+ * What is wrong with the data on file, and not with a statement, throws: every try would fail on it and
+ * each statement would be blamed. Refusals that look like a fault of the reader ({@link readerFault}) are
+ * problems, so the step fails, and what could be imported stays.
  */
 export function importCardStatements(statements: readonly CardCanonicalStatement[]): CardStatementsApplyDetails {
   const attempt = (part: readonly CardCanonicalStatement[]) =>
@@ -100,31 +105,55 @@ export function importCardStatements(statements: readonly CardCanonicalStatement
       return details;
     });
   const first = attempt(statements);
-  const result = "value" in first && first.value.problems.length === 0 ? first.value : importInParts(statements, attempt);
-  // A card that may have been replaced matters while it still shows a debt the newer one may hold.
-  const split = cardAccountsOfOneCard(statements).filter((c) => c.proven || !cardStoppedBilling(c.older_account_id));
+  let result: CardStatementsApplyDetails;
+  if ("value" in first && first.value.problems.length === 0) {
+    result = first.value;
+  } else {
+    requestExpenseLinkSync();
+    runPendingExpenseLinkSync();
+    result = importInParts(statements, attempt);
+  }
+  // A card that may have been replaced matters until it is known to owe nothing: the newer one may hold its debt.
+  const split = cardAccountsOfOneCard(statements).filter((c) => c.proven || !cardIdleSettled(c.older_account_id));
   return split.length > 0 ? { ...result, split_cards: split } : result;
 }
 
-type Attempt = (part: readonly CardCanonicalStatement[]) => { value: CardStatementsApplyDetails } | { reason: string };
+type Refusal = { reason: string; crashed: boolean };
+type Attempt = (part: readonly CardCanonicalStatement[]) => { value: CardStatementsApplyDetails } | Refusal;
+
+/** More refused statements than this are one fault of the reader, not that many bad statements. */
+const REFUSED_STATEMENTS_MAX = 5;
+
+/** The problems of an import whose refusals point at the code that reads statements rather than at them. */
+function readerFault(refused: readonly CardStatementHeld[], crashed: readonly CardStatementHeld[], importedAny: boolean): string[] {
+  const name = (h: CardStatementHeld) => `${h.document} (${h.currency.toUpperCase()} ${h.close.slice(0, 7)}): ${h.reason}`;
+  if (refused.length > REFUSED_STATEMENTS_MAX || (!importedAny && refused.length > 0)) {
+    return [`${refused.length} card statements are refused${importedAny ? "" : " and none is imported"}; the first: ${name(refused[0]!)}`];
+  }
+  return crashed.map((h) => `the import crashed on ${name(h)}`);
+}
 
 function importInParts(statements: readonly CardCanonicalStatement[], attempt: Attempt): CardStatementsApplyDetails {
   const done: CardStatementsApplyDetails[] = [];
-  const held: CardStatementHeld[] = [];
+  let held: { statement: CardCanonicalStatement; row: CardStatementHeld; crashed: boolean }[] = [];
   const closeOf = (s: CardCanonicalStatement): string => {
     const iso = parseDdMmYyToIso(s.close);
     if (!iso) throw new Error(`card statement ${s.document}: close «${s.close}» is not a date`);
     return iso;
   };
-  const hold = (s: CardCanonicalStatement, why: CardStatementHeld["why"], reason: string) =>
+  const hold = (s: CardCanonicalStatement, why: CardStatementHeld["why"], reason: string, crashed = false) =>
     held.push({
-      document: s.document,
-      card_last4: cardLast4OfStatement(s),
-      currency: s.currency,
-      close: closeOf(s),
-      why,
-      notify: why === "refused" || documentLateOn("cc_statement", closeOf(s).slice(0, 7)) <= chileCalendarTodayYmd(),
-      reason,
+      statement: s,
+      crashed,
+      row: {
+        document: s.document,
+        card_last4: cardLast4OfStatement(s),
+        currency: s.currency,
+        close: closeOf(s),
+        why,
+        notify: why === "refused" || documentLateOn("cc_statement", closeOf(s).slice(0, 7)) <= chileCalendarTodayYmd(),
+        reason,
+      },
     });
 
   const unplaced = new Map(unplaceablePlastics(statements).map((u) => [u.last4, u]));
@@ -141,13 +170,20 @@ function importInParts(statements: readonly CardCanonicalStatement[], attempt: A
   const importClosesOf = (closes: readonly (readonly CardCanonicalStatement[])[]): void => {
     const part = closes.flat();
     if (part.length === 0) return;
-    const tried = attempt(part);
+    const [only] = part;
+    const orphan = newPlasticWithoutItsStatement(part);
+    if (orphan && part.length === 1) {
+      hold(only!, "waits", orphan);
+      return;
+    }
+    const tried: ReturnType<Attempt> = orphan ? { reason: orphan, crashed: false } : attempt(part);
     if ("value" in tried && tried.value.problems.length === 0) {
       done.push(tried.value);
       return;
     }
     if (part.length === 1) {
-      hold(part[0]!, "refused", "value" in tried ? tried.value.problems.join("\n") : tried.reason);
+      if ("value" in tried) hold(only!, "refused", tried.value.problems.join("\n"));
+      else hold(only!, "refused", tried.reason, tried.crashed);
       return;
     }
     const units = closes.length > 1 ? closes : part.map((s) => [s]);
@@ -157,9 +193,20 @@ function importInParts(statements: readonly CardCanonicalStatement[], attempt: A
   };
   importClosesOf([...byClose].sort(([a], [b]) => a.localeCompare(b)).map(([, group]) => group));
 
+  // One refused for want of a statement tried after it goes in now, so the order of the parts decides nothing.
+  const refusedRows = () => held.filter((h) => h.row.why === "refused").map((h) => h.row);
+  while (done.length > 0 && held.length > 0 && refusedRows().length <= REFUSED_STATEMENTS_MAX) {
+    const before = held;
+    held = before.filter((h) => unplaced.has(h.row.card_last4));
+    for (const h of before) if (!unplaced.has(h.row.card_last4)) importClosesOf([[h.statement]]);
+    if (held.length === before.length) break;
+  }
+
+  const rows = held.map((h) => h.row);
+  const problems = readerFault(refusedRows(), held.filter((h) => h.crashed).map((h) => h.row), done.length > 0);
   const report = done.flatMap((d) => d.report);
-  for (const h of held) report.push(`# held (${h.why}) — ${h.document} (${h.currency.toUpperCase()} ${h.close.slice(0, 7)}): ${h.reason}`);
-  return { applied: done.some((d) => d.applied), accounts: mergedAccounts(done), report, problems: [], ...(held.length > 0 ? { held } : {}) };
+  for (const h of rows) report.push(`# held (${h.why}) — ${h.document} (${h.currency.toUpperCase()} ${h.close.slice(0, 7)}): ${h.reason}`);
+  return { applied: done.some((d) => d.applied), accounts: mergedAccounts(done), report, problems, ...(rows.length > 0 ? { held: rows } : {}) };
 }
 
 /** One row per account from the parts that wrote it; what stands unverified is as the last part left it. */
@@ -191,14 +238,32 @@ function mergedAccounts(parts: readonly CardStatementsApplyDetails[]): CardState
   return [...byAccount.values()];
 }
 
-/** Runs a write that can be refused: refused, all of it goes back and the reason is returned. */
-function inSavepoint<T>(write: () => T): { value: T } | { reason: string } {
+/**
+ * Runs a write that can be refused: refused, all of it goes back and the reason is returned. A database
+ * that cannot be written (full, locked, damaged) refuses nothing: that throws.
+ */
+function inSavepoint<T>(write: () => T): { value: T } | Refusal {
   try {
     return { value: db.transaction(write)() };
   } catch (e) {
+    if (e instanceof Database.SqliteError && !e.code.startsWith("SQLITE_CONSTRAINT")) throw e;
     forgetRolledBackSavepoint();
-    return { reason: e instanceof Error ? e.message : String(e) };
+    const crashed = e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError;
+    return { reason: e instanceof Error ? e.message : String(e), crashed };
   }
+}
+
+/**
+ * Why a part cannot be tried: it has a plastic on no account yet without its primary-currency statement,
+ * the only one that makes an account (the corpus has it, but it was refused or comes in a later part).
+ */
+function newPlasticWithoutItsStatement(part: readonly CardCanonicalStatement[]): string | null {
+  for (const last4 of cardAccountsForStatements(part).unknownLast4) {
+    const own = part.filter((s) => cardLast4OfStatement(s) === last4);
+    const { primary } = issuerOfStatement(own[0]!).statement_currencies;
+    if (!own.some((s) => s.currency === primary)) return `card ·${last4} is new and its ${primary.toUpperCase()} statement is not imported`;
+  }
+  return null;
 }
 
 function applyStatements(

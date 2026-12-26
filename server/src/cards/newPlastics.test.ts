@@ -126,6 +126,20 @@ describe("placeNewPlastics", () => {
     expect(resolveMasterAccountIdForImportCardLast4("7706")).toBe(resolveMasterAccountIdForImportCardLast4("7705"));
   });
 
+  it("joins by their cuotas a third plastic to the last of the card's, though the first billed them too", () => {
+    const plan = { count: 12, total: 60000 };
+    const bill = (last4: string, from: string, close: string, before: number, number: number) =>
+      statement({ last4, from, close, before, billed: 5000, cuota: { number, ...plan } });
+    // May, which links ·7707 to ·7706, is not on file.
+    expect(apply([
+      bill("7705", "23/01/2025", "22/02/2025", 0, 1),
+      bill("7706", "22/02/2025", "22/03/2025", 5000, 2),
+      bill("7707", "22/04/2025", "22/05/2025", 7777, 4),
+    ]).problems).toEqual([]);
+    const ids = ["7705", "7706", "7707"].map(resolveMasterAccountIdForImportCardLast4);
+    expect(new Set(ids).size).toBe(1);
+  });
+
   it("refuses to choose between two cards alike", () => {
     const same = { from: "22/02/2025", close: "22/03/2025", before: 0, billed: 100 };
     const next = statement({ last4: "7707", from: "22/03/2025", close: "22/04/2025", before: 100, billed: 100 });
@@ -182,6 +196,61 @@ describe("importCardStatements", () => {
     const details = importAll([...OLD, NEXT, later]);
     expect(details.held).toBeUndefined();
     expect(details.split_cards).toMatchObject([{ older_last4: "7701", newer_last4: "7702", proven: true }]);
+  });
+
+  it("asks about an account that may have been replaced until it is known to owe nothing", () => {
+    const later = statement({ last4: "7702", from: "22/04/2025", close: "22/05/2025", before: 13000, billed: 100 });
+    // The older card's statements stopped long ago, and nothing says its last bill was paid.
+    expect(importAll([OLD[0]!, later]).split_cards).toMatchObject([{ older_last4: "7701", newer_last4: "7702", proven: false }]);
+  });
+
+  const misread = (s: CardCanonicalStatement): CardCanonicalStatement => ({ ...s, header: { ...s.header, monto_facturado: 77777 } });
+
+  it("fails the step when many statements are refused, and keeps what could be imported", () => {
+    const months = ["02", "03", "04", "05", "06", "07", "08"];
+    const bad = months.slice(1).map((m, i) =>
+      misread(statement({ last4: "7701", from: `22/${months[i]}/2025`, close: `22/${m}/2025`, before: 0, billed: 5000 }))
+    );
+    const details = importAll([...bad, other]);
+    expect(details.applied).toBe(true);
+    expect(details.held).toHaveLength(6);
+    expect(details.problems).toHaveLength(1);
+    expect(details.problems[0]).toMatch(/^6 card statements are refused; the first: 2025-03-22/);
+    expect(closesOnFile("7704")).toHaveLength(1);
+  });
+
+  it("fails the step when nothing at all can be imported", () => {
+    const details = importAll([misread(OLD[0]!)]);
+    expect(details).toMatchObject({ applied: false, held: [{ why: "refused" }] });
+    expect(details.problems[0]).toMatch(/^1 card statements are refused and none is imported/);
+  });
+
+  it("makes no account of a new plastic whose peso statement is refused, and imports both once it is read right", () => {
+    const pesos = statement({ last4: "7703", from: "22/03/2025", close: "22/04/2025", before: 0, billed: 5000 });
+    const dollars = statement({ last4: "7703", from: "22/03/2025", close: "22/04/2025", before: 0, billed: 10, usd: true });
+    const details = importAll([...OLD, misread(pesos), dollars, other]);
+    expect(details.held!.map((h) => [h.currency, h.why]).sort()).toEqual([["clp", "refused"], ["usd", "waits"]]);
+    expect(resolveMasterAccountIdForImportCardLast4("7703")).toBeNull();
+    expect(importAll([...OLD, pesos, dollars, other]).held).toBeUndefined();
+    expect(closesOnFile("7703")).toHaveLength(2);
+  });
+
+  it("imports a new plastic's dollar statement older than its first peso one, though another statement is refused", () => {
+    const dollars = statement({ last4: "7703", from: "22/02/2025", close: "22/03/2025", before: 0, billed: 10, usd: true });
+    const pesos = statement({ last4: "7703", from: "22/03/2025", close: "22/04/2025", before: 0, billed: 5000 });
+    const details = importAll([dollars, pesos, ...OLD, refused]);
+    expect(details.held).toMatchObject([{ close: "2025-03-23", why: "refused" }]);
+    expect(closesOnFile("7703").sort()).toEqual(["22/03/2025", "22/04/2025"]);
+  });
+
+  it("puts a card in Pasivos when the plastic it replaced has its statement refused", () => {
+    const old = { ...OLD[1]!, lines: OLD[1]!.lines.map((l) => ({ ...l, amount: 1 })) };
+    const details = importAll([old, NEXT, other]);
+    expect(details.held).toMatchObject([{ card_last4: "7701", why: "refused" }]);
+    const id = resolveMasterAccountIdForImportCardLast4("7702");
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM liability_group_items WHERE account_id = ?`).get(id)).toEqual({ n: 1 });
+    expect(importAll([OLD[1]!, NEXT, other]).held).toBeUndefined();
+    expect(resolveMasterAccountIdForImportCardLast4("7701")).toBe(id);
   });
 
   it("serves a card whose peso statement of a month is not on file: that month's bill is unknown, its cuota keeps its month", () => {
