@@ -1,7 +1,7 @@
 /** Local Formulario 22 and Form 1040 (/tax-return page). */
 import express from "express";
 import { availableF22TaxYears, buildF22Payload } from "../f22/payload.js";
-import { buildTaxReturnYears, defaultF22TaxYear, usTaxYearOfIncomeYear } from "../taxReturnYears.js";
+import { buildTaxReturnYears, defaultF22TaxYear } from "../taxReturnYears.js";
 import { availableUsTaxYears } from "../us1040/draft.js";
 import { filedF1040TaxYears } from "../us1040/filed.js";
 import { buildF1040Payload } from "../us1040/payload.js";
@@ -25,8 +25,7 @@ export function registerTaxReturnRoutes(app: express.Express): void {
       res.status(400).json({ error: `tax_year must be one of ${years.join(", ")}` });
       return;
     }
-    const payload = buildF22Payload(taxYear);
-    res.json({ ...payload, us_tax_year: usTaxYearOfIncomeYear(payload.income_year) });
+    res.json(buildF22Payload(taxYear));
   });
 
   app.get("/api/tax-return/us", (req, res) => {

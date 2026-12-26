@@ -339,7 +339,6 @@ export function buildF22Payload(taxYear: number) {
   return {
     tax_year: d.taxYear,
     income_year: d.incomeYear,
-    available_tax_years: availableF22TaxYears(),
     provisional: d.provisional,
     base: d.base,
     regime: d.regime,

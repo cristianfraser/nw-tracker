@@ -15,15 +15,11 @@ export function defaultF22TaxYear(todayYmd: string = chileWallClockNow().ymd): n
   return openIncomeYear(todayYmd, F22_DEADLINE_MM_DD, (income) => filed.includes(income + 1)) + 1;
 }
 
-/** The income year's US tax year when it has a 1040; null otherwise. */
-export function usTaxYearOfIncomeYear(incomeYear: number, usYears: readonly number[] = availableUsTaxYears()): number | null {
-  return usYears.includes(incomeYear) ? incomeYear : null;
-}
-
 export function buildTaxReturnYears(todayYmd: string = chileWallClockNow().ymd): TaxReturnYearsResponse {
   const usYears = availableUsTaxYears(todayYmd);
   return {
     default_tax_year: defaultF22TaxYear(todayYmd),
-    years: availableF22TaxYears(todayYmd).map((taxYear) => ({ tax_year: taxYear, us_tax_year: usTaxYearOfIncomeYear(taxYear - 1, usYears) })),
+    // The año tributario declares the previous calendar year: the US return is that year's 1040.
+    years: availableF22TaxYears(todayYmd).map((taxYear) => ({ tax_year: taxYear, us_tax_year: usYears.includes(taxYear - 1) ? taxYear - 1 : null })),
   };
 }
