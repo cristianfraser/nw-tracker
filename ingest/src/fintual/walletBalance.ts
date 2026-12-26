@@ -10,7 +10,7 @@
  * in any currency but dollars: a silently missing figure would read as a difference.
  */
 import type { BrokerBalance } from "nw-tracker-contracts";
-import { fintualGql } from "./gql.js";
+import type { FintualGql } from "./gqlRequest.js";
 
 const OPERATION = "NwTrackerStocksWallet";
 const QUERY = `query ${OPERATION} { stocksWallet { id balance { amount currency } pendingAssetBuysAmount updatedAt } }`;
@@ -48,8 +48,8 @@ export function decodeFintualWalletBalance(data: unknown): BrokerBalance {
 }
 
 /** The dollar wallet's balance as Fintual states it now. */
-export async function fetchFintualWalletBalance(): Promise<BrokerBalance> {
-  const data = await fintualGql(OPERATION, QUERY, {}, {
+export async function fetchFintualWalletBalance(gql: FintualGql): Promise<BrokerBalance> {
+  const data = await gql(OPERATION, QUERY, {}, {
     referer: "https://fintual.cl/f/stocks/wallet/",
   });
   return decodeFintualWalletBalance(data);
@@ -90,8 +90,8 @@ export function decodeFintualPesoBalance(data: unknown): BrokerBalance {
 }
 
 /** Fintual's peso balance as it states it now. */
-export async function fetchFintualPesoBalance(): Promise<BrokerBalance> {
-  const data = await fintualGql(PESO_OPERATION, PESO_QUERY, {}, {
+export async function fetchFintualPesoBalance(gql: FintualGql): Promise<BrokerBalance> {
+  const data = await gql(PESO_OPERATION, PESO_QUERY, {}, {
     referer: "https://fintual.cl/f/stocks/wallet/",
   });
   return decodeFintualPesoBalance(data);

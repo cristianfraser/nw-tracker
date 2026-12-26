@@ -48,6 +48,11 @@ export function resolveStatementJsonDir(bank: BankName): string {
   return path.join(resolveCfraserDir(), `${bank}-statement-json`);
 }
 
+/** What a source answered, as received (`rawReadings.ts`); its name keeps it in the nightly copy, which leaves `*-captures` out. */
+export function resolveReadingsDir(source: string): string {
+  return path.join(resolveCfraserDir(), `${source}-readings`);
+}
+
 /**
  * Chrome profile the fetcher drives, one per bank. Deliberately NOT the user's own profile: that one
  * is locked while Chrome runs, and a dedicated directory keeps each bank session isolated and

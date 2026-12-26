@@ -995,6 +995,10 @@ paths:
 - **A raw document a new source keeps is added to `DOCUMENT_RULES`** (`ingest/src/documentReplay/capture.ts`), and what
   its fetch does in a replay to `REPLAY_STEPS`: without them a document replay (`docs/document-replay.md`) builds an
   installation without it. A path under `cfraser/` honours `CFRASER_CSV_DIR`, in Python too (`cfraser_dir.py`).
+- **An answer read from a site's API is stored before it is parsed, and parsed from what was stored**
+  (`ingest/src/rawReadings.ts`): the response's body only, never an address, a header, a cookie or a token. Its folder is
+  `<source>-readings`, because the nightly copy leaves `*-captures` and `*-traces` out. A run sends only the reading it
+  just took, never one an earlier failed send left; `--stored` sends the kept ones.
 - **Stored readings are the record; history is never parsed again.** An accepted card parse
   (`ingest/python/cc_parse_acceptance.py`), a payslip's stored reading and a cartola's `ok` entry
   (`cartola_layout.py`) stand whatever the parser is now, because the parsers no longer read the old layouts. So a parser

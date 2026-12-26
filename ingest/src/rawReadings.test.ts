@@ -1,0 +1,92 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { pruneReadings, RawReading, readThroughFile, storedReadings, type Ask, type ReadingKind } from "./rawReadings.js";
+
+const KIND: ReadingKind = { source: "vitest-site", kind: "balance", keep: "all" };
+
+let root: string;
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "nw-readings-"));
+  vi.stubEnv("CFRASER_CSV_DIR", root);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+const names = () => fs.readdirSync(path.join(root, "vitest-site-readings")).sort();
+const keep = (kind: ReadingKind, iso: string, body: unknown = {}) => RawReading.live(kind, new Date(iso)).store("ask", {}, body);
+const notAsked = () => Promise.reject(new Error("the site was asked"));
+
+/** Two pages, the way a paged list is read. */
+const bothPages = async (ask: Ask) => [
+  await ask("list", { offset: 0 }, () => Promise.resolve({ rows: [1.5, "é"] })),
+  await ask("list", { offset: 1 }, () => Promise.resolve({ rows: [] })),
+];
+
+describe("readThroughFile", () => {
+  it("reads the same from the site and from the file it left", async () => {
+    const live = await readThroughFile(KIND, false, bothPages);
+    expect(live?.value).toEqual([{ rows: [1.5, "é"] }, { rows: [] }]);
+    const stored = await readThroughFile(KIND, true, async (ask) => [await ask("list", { offset: 0 }, notAsked), await ask("list", { offset: 1 }, notAsked)]);
+    expect(stored).toEqual(live);
+  });
+
+  it("has the answer on disk before the parser sees it, and a parser that throws leaves it there", async () => {
+    const crash = async (ask: Ask) => {
+      await ask("list", {}, () => Promise.resolve({ odd: true }));
+      expect(names()).toHaveLength(1);
+      throw new Error("changed shape");
+    };
+    await expect(readThroughFile(KIND, false, crash)).rejects.toThrow("changed shape");
+    expect((await readThroughFile(KIND, true, (ask) => ask("list", {}, notAsked)))?.value).toEqual({ odd: true });
+  });
+
+  it("goes back to an older file when the newest was cut short, and says nothing is kept when none is whole", async () => {
+    expect(await readThroughFile(KIND, true, bothPages)).toBeNull();
+    const whole = RawReading.live(KIND, new Date("2031-05-01T10:00:00.000Z"));
+    whole.store("list", { offset: 0 }, "first");
+    whole.store("list", { offset: 1 }, "second");
+    const cut = RawReading.live(KIND, new Date("2031-05-02T10:00:00.000Z"));
+    cut.store("list", { offset: 0 }, "newer");
+    // The process ended while it wrote the second answer.
+    fs.appendFileSync(cut.file, '{"request":"list","variables":{"offs');
+    expect(await readThroughFile(KIND, true, bothPages)).toEqual({ value: ["first", "second"], read_at: "2031-05-01T10:00:00.000Z" });
+  });
+
+  it("does not read past an answer that no longer parses", async () => {
+    keep(KIND, "2031-05-01T10:00:00.000Z");
+    keep(KIND, "2031-05-02T10:00:00.000Z");
+    let tried = 0;
+    await expect(readThroughFile(KIND, true, () => Promise.reject(new Error(`changed shape ${(tried += 1)}`)))).rejects.toThrow("changed shape 1");
+  });
+
+  it("keeps apart two kinds of which one's name opens the other's", () => {
+    keep(KIND, "2031-05-01T10:00:00.000Z", "own");
+    keep({ ...KIND, kind: "balance-pesos" }, "2031-05-02T10:00:00.000Z", "other");
+    expect([...storedReadings(KIND)].flatMap((r) => r.all("ask"))).toEqual(["own"]);
+  });
+});
+
+describe("pruneReadings", () => {
+  const NOW = new Date("2031-05-31T12:00:00.000Z");
+  const DAYS = ["2031-02-03", "2031-02-20", "2031-05-30", "2031-05-31"];
+  const keepAll = (kind: ReadingKind) => DAYS.forEach((d) => ["08", "20"].forEach((h) => keep(kind, `${d}T${h}:00:00.000Z`)));
+
+  it("leaves the newest of each day for a month, then of each month", () => {
+    const daily: ReadingKind = { ...KIND, keep: "daily" };
+    keepAll(daily);
+    pruneReadings(daily, NOW);
+    expect(names()).toEqual(["2031-02-20", "2031-05-30", "2031-05-31"].map((d) => `balance-${d}T20-00-00-000Z.jsonl`));
+  });
+
+  it("leaves so many files, or all", () => {
+    keepAll(KIND);
+    pruneReadings(KIND, NOW);
+    expect(names()).toHaveLength(8);
+    pruneReadings({ ...KIND, keep: { newest: 2 } }, NOW);
+    expect(names()).toEqual(["08", "20"].map((h) => `balance-2031-05-31T${h}-00-00-000Z.jsonl`));
+  });
+});

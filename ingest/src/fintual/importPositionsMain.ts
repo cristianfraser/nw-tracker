@@ -5,6 +5,7 @@
  *
  *   npm run import:fintual-positions -w nw-tracker-ingest              # report only
  *   npm run import:fintual-positions -w nw-tracker-ingest -- --apply   # write
+ *   … -- --stored                                                      # the newest reading kept, no site asked
  *
  * Where Fintual is switched off in `cfraser/setup.json` or nobody ever signed in
  * (`fintualReadLeftOut`) it reads nothing, says why and exits 0: the mail import does not need it.
@@ -17,13 +18,14 @@ import { reportStepResult } from "../stepResult.js";
 import { fintualReadLeftOut } from "./gql.js";
 
 async function main(): Promise<number> {
-  const leftOut = fintualReadLeftOut();
+  const stored = process.argv.includes("--stored");
+  const leftOut = stored ? null : fintualReadLeftOut();
   if (leftOut !== null) {
     console.log(`Fintual positions: skipped — ${leftOut}`);
     reportStepResult({ nothing_to_do: leftOut });
     return 0;
   }
-  const problem = await sendBrokerPositions("fintual", process.argv.includes("--apply"));
+  const problem = await sendBrokerPositions("fintual", { apply: process.argv.includes("--apply"), stored });
   if (problem === null) return 0;
   reportStepResult({ problems: [problem] });
   return 1;

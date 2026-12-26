@@ -6,7 +6,7 @@
  * registered before the buy books. A changed shape throws.
  */
 import type { BrokerPositionsPayload } from "nw-tracker-contracts";
-import { fintualGql } from "./gql.js";
+import type { FintualGql } from "./gqlRequest.js";
 
 const OPERATION = "NwTrackerStocksPositions";
 const QUERY = `query ${OPERATION} { stocksPositionsV2 { positions { id shares asset { id symbol name } } } }`;
@@ -37,6 +37,6 @@ export function decodeFintualPositions(data: unknown): Position[] {
   });
 }
 
-export async function fetchFintualPositions(): Promise<Position[]> {
-  return decodeFintualPositions(await fintualGql(OPERATION, QUERY, {}, { referer: "https://fintual.cl/f/stocks/" }));
+export async function fetchFintualPositions(gql: FintualGql): Promise<Position[]> {
+  return decodeFintualPositions(await gql(OPERATION, QUERY, {}, { referer: "https://fintual.cl/f/stocks/" }));
 }

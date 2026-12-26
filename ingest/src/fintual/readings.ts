@@ -1,0 +1,113 @@
+/**
+ * Each read of Fintual's site: the file it is kept in (`rawReadings.ts`), what is read from it, and the
+ * envelope it is sent in. The imports send what is built here, whether the answer came from the site or,
+ * with `stored`, from the newest file.
+ */
+import {
+  brokerBalancesKind,
+  brokerCatalogKind,
+  brokerHoldingsKind,
+  brokerMovementsKind,
+  brokerPositionsKind,
+  type BrokerBalance,
+  type BrokerMovement,
+  type BrokerPositionsPayload,
+} from "nw-tracker-contracts";
+import { readThroughFile, type Read, type ReadingKind } from "../rawReadings.js";
+import { crawlCatalog, fintualCatalogSearch, type CatalogCrawl } from "./catalog.js";
+import { fintualGql } from "./gql.js";
+import type { FintualGql } from "./gqlRequest.js";
+import { fetchFintualPositions } from "./positions.js";
+import { fetchFintualPesoBalance, fetchFintualWalletBalance } from "./walletBalance.js";
+import { fetchFintualCashInterests } from "./walletInterest.js";
+import { decodeFintualWalletMovements, fetchFintualWalletLists, fintualWalletHasPending } from "./walletMovements.js";
+
+type Positions = BrokerPositionsPayload["positions"];
+
+const daily = (kind: string): ReadingKind => ({ source: "fintual", kind, keep: "daily" });
+/** The whole public catalog, some megabytes: the last one, and the one before it to compare. */
+const CATALOG: ReadingKind = { source: "fintual", kind: "catalog", keep: { newest: 2 } };
+const CATALOG_CONCURRENCY = 3;
+const CATALOG_PAUSE_MS = 150;
+
+export type FintualReadFrom = { stored: boolean; gql?: FintualGql };
+
+function readFintual<T>(kind: ReadingKind, { stored, gql = fintualGql }: FintualReadFrom, read: (gql: FintualGql) => Promise<T>): Promise<Read<T> | null> {
+  return readThroughFile(kind, stored, (ask) => read((operation, query, variables, opts) => ask(operation, variables, () => gql(operation, query, variables, opts))));
+}
+
+export const readPositions = (from: FintualReadFrom) => readFintual(daily("positions"), from, fetchFintualPositions);
+export const readCashInterests = (from: FintualReadFrom) => readFintual(daily("cash-interests"), from, fetchFintualCashInterests);
+export const readWalletBalance = (from: FintualReadFrom) => readFintual(daily("wallet-balance"), from, fetchFintualWalletBalance);
+export const readPesoBalance = (from: FintualReadFrom) => readFintual(daily("peso-balance"), from, fetchFintualPesoBalance);
+
+export function readCatalog(from: FintualReadFrom): Promise<Read<CatalogCrawl> | null> {
+  return readFintual(CATALOG, from, (gql) => crawlCatalog(fintualCatalogSearch(gql), { concurrency: CATALOG_CONCURRENCY, pauseMs: from.stored ? 0 : CATALOG_PAUSE_MS }));
+}
+
+export type WalletList =
+  /** Something at Fintual that the balance may count and the list does not, or the other way round. */
+  | { pending: string }
+  | { pending: null; movements: BrokerMovement[]; balance: BrokerBalance; holdings: Positions | null };
+
+/**
+ * The wallet's whole list, with the balance it must add up to and, when asked for, the shares, all in one
+ * file: read apart, a list and a balance need not be of the same moment.
+ */
+export function readWalletList(from: FintualReadFrom, withHoldings: boolean, holdingsNotRead: (err: unknown) => void): Promise<Read<WalletList> | null> {
+  return readFintual(daily("wallet-list"), from, async (gql): Promise<WalletList> => {
+    const lists = await fetchFintualWalletLists(gql);
+    if (fintualWalletHasPending(lists)) return { pending: "a withdrawal or sale" };
+    const movements = decodeFintualWalletMovements(lists);
+    const balance = await fetchFintualWalletBalance(gql);
+    if ((balance.stated.pending_asset_buys ?? 0) > 0) return { pending: "a buy" };
+    let holdings: Positions | null = null;
+    if (withHoldings) {
+      try {
+        holdings = await fetchFintualPositions(gql);
+      } catch (err) {
+        holdingsNotRead(err);
+      }
+    }
+    return { pending: null, movements, balance, holdings };
+  });
+}
+
+const sharesBySymbol = (positions: Positions) => positions.map((p) => ({ symbol: p.symbol, shares: p.shares }));
+const source = (ref: string, read_at: string) => ({ channel: "web_session" as const, ref, fetched_at: read_at });
+
+export const positionsEnvelope = ({ value, read_at }: Read<Positions>) => ({
+  payload: brokerPositionsKind.payload.parse({ broker: "fintual", read_at, positions: value }),
+  source: source(`fintual-positions-${read_at}`, read_at),
+});
+
+export const cashInterestsEnvelope = ({ value, read_at }: Read<BrokerMovement[]>) => ({
+  payload: brokerMovementsKind.payload.parse({ broker: "fintual", read_at, movements: value }),
+  source: source(`fintual-wallet-${read_at}`, read_at),
+});
+
+export const balanceEnvelope = ({ value, read_at }: Read<BrokerBalance>, refPrefix: string) => ({
+  payload: brokerBalancesKind.payload.parse({ broker: "fintual", read_at, balances: [value] }),
+  source: source(`${refPrefix}-${read_at}`, read_at),
+});
+
+export const holdingsEnvelope = ({ value, read_at }: Read<Positions>) => ({
+  payload: brokerHoldingsKind.payload.parse({ broker: "fintual", read_at, holdings: sharesBySymbol(value) }),
+  source: source(`fintual-holdings-${read_at}`, read_at),
+});
+
+export const walletListEnvelope = ({ movements, balance, holdings }: Extract<WalletList, { pending: null }>, read_at: string) => ({
+  payload: brokerMovementsKind.payload.parse({
+    broker: "fintual",
+    read_at,
+    movements,
+    wallet_balance: balance.cash,
+    ...(holdings ? { holdings: sharesBySymbol(holdings) } : {}),
+  }),
+  source: source(`fintual-wallet-list-${read_at}`, read_at),
+});
+
+export const catalogEnvelope = ({ value, read_at }: Read<CatalogCrawl>) => ({
+  payload: brokerCatalogKind.payload.parse({ broker: "fintual", read_at, assets: value.assets }),
+  source: source(`fintual-catalog|${read_at}`, read_at),
+});

@@ -9,7 +9,7 @@
  * 250 searches it never made (punctuation, common words, random strings) found none it had missed.
  */
 import { z } from "zod";
-import { fintualGql } from "./gql.js";
+import type { FintualGql } from "./gqlRequest.js";
 
 export const FINTUAL_CATALOG_REFERER = "https://fintual.cl/f/stocks/assets-market/";
 
@@ -49,11 +49,11 @@ export function decodeSearchAnswer(data: unknown, search: string): CatalogAsset[
 
 export type CatalogSearch = (search: string) => Promise<CatalogAsset[]>;
 
-/** One search against Fintual, signed in. */
-export function fintualCatalogSearch(): CatalogSearch {
+/** One search against Fintual. */
+export function fintualCatalogSearch(gql: FintualGql): CatalogSearch {
   return async (search) =>
     decodeSearchAnswer(
-      await fintualGql("StocksSearchAssets", SEARCH_QUERY, { search, limit: SEARCH_LIMIT }, { referer: FINTUAL_CATALOG_REFERER }),
+      await gql("StocksSearchAssets", SEARCH_QUERY, { search, limit: SEARCH_LIMIT }, { referer: FINTUAL_CATALOG_REFERER }),
       search
     );
 }

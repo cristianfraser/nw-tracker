@@ -5,6 +5,7 @@
  *
  *   npm run import:fintual-wallet              # report only
  *   npm run import:fintual-wallet -- --apply   # write
+ *   … -- --stored                              # the newest readings kept, no site asked
  *
  * Then reads the wallet's stated dollar balance and Fintual's peso balance (`trxClCashBalance`) and
  * sends each as its own `broker.balances`, after the credits (and, in the polls, after the broker mail
@@ -34,7 +35,6 @@ import {
   brokerBalancesKind,
   brokerHoldingsKind,
   brokerMovementsKind,
-  type BrokerBalance,
   type BrokerBalancesApplyDetails,
   type BrokerHoldingsApplyDetails,
   type BrokerMovementsApplyDetails,
@@ -42,11 +42,18 @@ import {
 import { noteStepFailure } from "../stepFailure.js";
 import { reportStepResult } from "../stepResult.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
-import { fetchFintualPesoBalance, fetchFintualWalletBalance } from "./walletBalance.js";
-import { fetchFintualCashInterests } from "./walletInterest.js";
-import { decodeFintualWalletMovements, fetchFintualWalletLists, fintualWalletHasPending } from "./walletMovements.js";
 import { fintualWalletListCents } from "nw-tracker-contracts";
-import { fetchFintualPositions } from "./positions.js";
+import {
+  balanceEnvelope,
+  cashInterestsEnvelope,
+  holdingsEnvelope,
+  readCashInterests,
+  readPesoBalance,
+  readPositions,
+  readWalletBalance,
+  readWalletList,
+  walletListEnvelope,
+} from "./readings.js";
 import { walletListNeeded } from "./walletReconcileDecision.js";
 
 const apply = process.argv.includes("--apply");
@@ -54,6 +61,10 @@ const apply = process.argv.includes("--apply");
 const forceReconcile = process.argv.includes("--reconcile");
 /** Send the shares Fintual states with the wallet list (the server's shares gate); off unless asked. */
 const sendHoldingsWithList = process.argv.includes("--holdings");
+/** Every read is the newest file kept of its kind; one never kept is left out. */
+const from = { stored: process.argv.includes("--stored") };
+
+const notKept = (what: string): void => console.log(`${what}: no reading is kept`);
 
 /** Print and report a read of Fintual's that failed. */
 function notRead(what: string, err: unknown): void {
@@ -63,36 +74,41 @@ function notRead(what: string, err: unknown): void {
   noteStepFailure(err);
 }
 
-async function main(): Promise<number> {
-  const readAt = new Date().toISOString();
-  let movements;
+/** Read and send the cash interest credits; the server's problems, or null when they could not be read or sent. */
+async function sendCashInterests(): Promise<string[] | null> {
+  let read;
   try {
-    movements = await fetchFintualCashInterests();
+    read = await readCashInterests(from);
   } catch (err) {
     notRead("Fintual wallet", err);
-    return 1;
+    return null;
+  }
+  if (read === null) {
+    notKept("Fintual wallet");
+    return [];
   }
   let details: BrokerMovementsApplyDetails;
   try {
-    const payload = brokerMovementsKind.payload.parse({ broker: "fintual", read_at: readAt, movements });
-    const result = await ingestClient().send(
-      brokerMovementsKind,
-      payload,
-      { channel: "web_session", ref: `fintual-wallet-${readAt}`, fetched_at: readAt },
-      { dryRun: !apply }
-    );
+    const { payload, source } = cashInterestsEnvelope(read);
+    const result = await ingestClient().send(brokerMovementsKind, payload, source, { dryRun: !apply });
     details = result.details as BrokerMovementsApplyDetails;
   } catch (err) {
     console.log(`FAILED — ${describeIngestFailure(err)}`);
-    return 1;
+    return null;
   }
-  console.log(`Fintual wallet: ${movements.length} cash interest credit(s)`);
+  console.log(`Fintual wallet: ${read.value.length} cash interest credit(s)`);
   for (const m of details.movements) {
     console.log(`  ${m.occurred_on}  interest ${m.amount.toFixed(2).padStart(8)} usd  [${m.state}]${m.detail ? ` ${m.detail}` : ""}`);
   }
   if (apply) reportStepResult({ inserted: details.inserted });
   console.log(apply ? `  → ${details.inserted} inserted, ${details.duplicates} already present` : "Report only — nothing written.");
   for (const p of details.problems) console.log(`  PROBLEM: ${p}`);
+  return details.problems;
+}
+
+async function main(): Promise<number> {
+  const problems = await sendCashInterests();
+  if (problems === null) return 1;
   const cash = await sendWalletBalance();
   if (cash == null) return 1;
   // A shares read that fails fails the step, but never holds back the cash reconcile.
@@ -110,7 +126,7 @@ async function main(): Promise<number> {
       if ((await sendHoldings()) == null) failed = true;
     }
   }
-  return details.problems.length > 0 || failed ? 1 : 0;
+  return problems.length > 0 || failed ? 1 : 0;
 }
 
 /**
@@ -118,25 +134,27 @@ async function main(): Promise<number> {
  * or null when the list could not be read, did not add up, or could not be sent.
  */
 async function reconcileWalletList(): Promise<number | null> {
-  const readAt = new Date().toISOString();
-  let movements;
-  let balance;
+  let read;
   try {
-    const lists = await fetchFintualWalletLists();
-    if (fintualWalletHasPending(lists)) {
-      console.log("Fintual wallet list: a withdrawal or sale is pending at Fintual — the list is compared on a later run");
-      return 0;
-    }
-    movements = decodeFintualWalletMovements(lists);
-    balance = await fetchFintualWalletBalance();
-    if ((balance.stated.pending_asset_buys ?? 0) > 0) {
-      console.log("Fintual wallet list: a buy is pending at Fintual — the list is compared on a later run");
-      return 0;
-    }
+    // With --holdings the shares Fintual states ride along, so the server may book a symbol's trades the
+    // cash gate holds back once its units come out equal to them; a failed read sends the list without them.
+    read = await readWalletList(from, sendHoldingsWithList, (err) =>
+      console.log(`Fintual shares NOT read for the wallet list (sent without them) — ${err instanceof Error ? err.message : String(err)}`)
+    );
   } catch (err) {
     notRead("Fintual wallet list", err);
     return null;
   }
+  if (read === null) {
+    notKept("Fintual wallet list");
+    return 0;
+  }
+  const list = read.value;
+  if (list.pending !== null) {
+    console.log(`Fintual wallet list: ${list.pending} is pending at Fintual — the list is compared on a later run`);
+    return 0;
+  }
+  const { movements, balance } = list;
   const listCents = fintualWalletListCents(movements);
   if (listCents !== Math.round(balance.cash * 100)) {
     console.log(
@@ -145,31 +163,10 @@ async function reconcileWalletList(): Promise<number | null> {
     );
     return null;
   }
-  // With --holdings the shares Fintual states ride along, so the server may book a symbol's trades the
-  // cash gate holds back once its units come out equal to them; a failed read sends the list without them.
-  let holdings: { symbol: string; shares: string }[] | undefined;
-  if (sendHoldingsWithList) {
-    try {
-      holdings = (await fetchFintualPositions()).map((p) => ({ symbol: p.symbol, shares: p.shares }));
-    } catch (err) {
-      console.log(`Fintual shares NOT read for the wallet list (sent without them) — ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
   let details: BrokerMovementsApplyDetails;
   try {
-    const payload = brokerMovementsKind.payload.parse({
-      broker: "fintual",
-      read_at: readAt,
-      movements,
-      wallet_balance: balance.cash,
-      ...(holdings ? { holdings } : {}),
-    });
-    const result = await ingestClient().send(
-      brokerMovementsKind,
-      payload,
-      { channel: "web_session", ref: `fintual-wallet-list-${readAt}`, fetched_at: readAt },
-      { dryRun: !apply }
-    );
+    const { payload, source } = walletListEnvelope(list, read.read_at);
+    const result = await ingestClient().send(brokerMovementsKind, payload, source, { dryRun: !apply });
     details = result.details as BrokerMovementsApplyDetails;
   } catch (err) {
     console.log(`Fintual wallet list NOT sent — ${describeIngestFailure(err)}`);
@@ -194,40 +191,38 @@ async function reconcileWalletList(): Promise<number | null> {
 async function sendWalletBalance(): Promise<{ verdicts: BrokerBalancesApplyDetails["verdicts"]; pesoFailed: boolean } | null> {
   let balance;
   try {
-    balance = await fetchFintualWalletBalance();
+    balance = await readWalletBalance(from);
   } catch (err) {
     notRead("Fintual wallet balance", err);
     return null;
   }
-  const verdicts = await sendBalances([balance], "fintual-wallet-balance", "Fintual wallet balance");
+  const verdicts = await sendBalances(balance, "fintual-wallet-balance", "Fintual wallet balance");
   if (verdicts == null) return null;
   let pesos;
   try {
-    pesos = await fetchFintualPesoBalance();
+    pesos = await readPesoBalance(from);
   } catch (err) {
     notRead("Fintual peso balance", err);
     return { verdicts, pesoFailed: true };
   }
-  const pesoVerdicts = await sendBalances([pesos], "fintual-peso-balance", "Fintual peso balance");
+  const pesoVerdicts = await sendBalances(pesos, "fintual-peso-balance", "Fintual peso balance");
   return { verdicts, pesoFailed: pesoVerdicts == null };
 }
 
-/** Send one `broker.balances` envelope; its verdicts, printed, or null when it could not be sent. */
+/** Send one `broker.balances` envelope; its verdicts, printed (none for a reading never kept), or null when it could not be sent. */
 async function sendBalances(
-  balances: BrokerBalance[],
+  read: Awaited<ReturnType<typeof readWalletBalance>>,
   refPrefix: string,
   what: string
 ): Promise<BrokerBalancesApplyDetails["verdicts"] | null> {
-  const readAt = new Date().toISOString();
+  if (read === null) {
+    notKept(what);
+    return [];
+  }
   let details: BrokerBalancesApplyDetails;
   try {
-    const payload = brokerBalancesKind.payload.parse({ broker: "fintual", read_at: readAt, balances });
-    const result = await ingestClient().send(
-      brokerBalancesKind,
-      payload,
-      { channel: "web_session", ref: `${refPrefix}-${readAt}`, fetched_at: readAt },
-      { dryRun: !apply }
-    );
+    const { payload, source } = balanceEnvelope(read, refPrefix);
+    const result = await ingestClient().send(brokerBalancesKind, payload, source, { dryRun: !apply });
     details = result.details as BrokerBalancesApplyDetails;
   } catch (err) {
     console.log(`${what} NOT sent — ${describeIngestFailure(err)}`);
@@ -239,27 +234,21 @@ async function sendBalances(
 
 /** Read and send the shares Fintual states per symbol; their verdicts, or null when they could not be read or sent. */
 async function sendHoldings(): Promise<BrokerHoldingsApplyDetails["verdicts"] | null> {
-  const readAt = new Date().toISOString();
-  let positions;
+  let read;
   try {
-    positions = await fetchFintualPositions();
+    read = await readPositions(from);
   } catch (err) {
     notRead("Fintual shares", err);
     return null;
   }
+  if (read === null) {
+    notKept("Fintual shares");
+    return [];
+  }
   let details: BrokerHoldingsApplyDetails;
   try {
-    const payload = brokerHoldingsKind.payload.parse({
-      broker: "fintual",
-      read_at: readAt,
-      holdings: positions.map((p) => ({ symbol: p.symbol, shares: p.shares })),
-    });
-    const result = await ingestClient().send(
-      brokerHoldingsKind,
-      payload,
-      { channel: "web_session", ref: `fintual-holdings-${readAt}`, fetched_at: readAt },
-      { dryRun: !apply }
-    );
+    const { payload, source } = holdingsEnvelope(read);
+    const result = await ingestClient().send(brokerHoldingsKind, payload, source, { dryRun: !apply });
     details = result.details as BrokerHoldingsApplyDetails;
   } catch (err) {
     console.log(`Fintual shares NOT sent — ${describeIngestFailure(err)}`);

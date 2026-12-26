@@ -2,8 +2,8 @@
  * The MetLife read: sign in, open the «Centro de pago», take the three answers the page's own API
  * gives it (credits, the cuota due, the cuota history — `./statement.ts`), and send them as one
  * `mortgage.lender_statement`. The reader listens to the page's responses; it never calls the API
- * itself with the session's token. The raw answers of every live read are kept under
- * `cfraser/metlife-captures/read-<stamp>/` (personal data stays in cfraser).
+ * itself with the session's token. The answers are kept before they are read (`./readings.ts`), and
+ * the statement is built from the kept ones.
  *
  * The page lists the last six months of cuotas. The server says up to when they are on file
  * (`mortgage_history_on_file`): with nothing yet, or a longer gap, the page is asked for the rest
@@ -12,7 +12,7 @@
  * `--from-capture=<dir>` builds the same payload from a saved directory instead of logging in —
  * a supervised capture (`NNN-<endpoint>.json` files, the latest of each answer taken, and of the
  * history the latest per range of days) or a read's own `credits.json` / `pending.json` /
- * `history.json` / `history-<n>.json`.
+ * `history.json` / `history-<n>.json`. `--stored` sends every reading kept, oldest first.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -26,7 +26,6 @@ import { loadBankConfig } from "../config.js";
 import { readKeychainSecret } from "../keychain.js";
 import { log } from "../log.js";
 import { clickPastOverlays, dismissOverlays } from "../overlays.js";
-import { ensureDir, resolveCaptureDir } from "../paths.js";
 import { assertRunAllowed } from "../runGuard.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportStepResult } from "../stepResult.js";
@@ -34,6 +33,7 @@ import { codeFromTerminal } from "./capture.js";
 import { waitForMetlifeCode } from "./codeMail.js";
 import { takeHistorySince } from "./history.js";
 import { metlifeLoginLatch, signInWithMetlife } from "./login.js";
+import { keepMetlifeAnswer, keptMetlifeReadings, metlifeReadingDir, metlifeReadingRef } from "./readings.js";
 import {
   METLIFE_API_HOST,
   metlifeApiName,
@@ -54,6 +54,8 @@ const API_NAMES: readonly MetlifeApiName[] = ["credits", "pending", "history"];
 export type MetlifeReadOptions = {
   /** Build the payload from a saved directory instead of logging in. */
   fromCapture: string | null;
+  /** Send every reading kept instead of logging in. */
+  stored: boolean;
   /** The server applies the reading inside a transaction it rolls back, and reports. */
   dryRun: boolean;
   force: boolean;
@@ -233,7 +235,7 @@ async function visibleControls(page: Page): Promise<string[]> {
   }
 }
 
-async function readLive(opts: MetlifeReadOptions, stamp: string): Promise<{ calls: MetlifeCalls; run: SiteRun }> {
+async function readLive(opts: MetlifeReadOptions, stamp: string): Promise<{ dir: string; run: SiteRun }> {
   const config = loadBankConfig(BANK);
   metlifeLoginLatch.assertNotLatched(config.keychain_service, config.loginAccount, opts.force);
   const clave = readKeychainSecret(config.keychain_service, config.loginAccount);
@@ -244,14 +246,10 @@ async function readLive(opts: MetlifeReadOptions, stamp: string): Promise<{ call
   // The always-on trace of this read (docs/ingest-diagnostics-plan.md §5.4); a failure names its folder.
   const run = new SiteRun(BANK, stamp, [clave]);
   try {
-    const calls = await readAnswers(opts, run, config.rut, clave, paidThrough);
-    const dir = ensureDir(path.join(resolveCaptureDir(BANK), `read-${stamp}`));
-    const save = (name: string, call: MetlifeApiCall) => fs.writeFileSync(path.join(dir, `${name}.json`), JSON.stringify(call, null, 2));
-    save("credits", calls.credits);
-    save("pending", calls.pending);
-    calls.history.forEach((call, i) => save(i === 0 ? "history" : `history-${i + 1}`, call));
+    const dir = metlifeReadingDir(stamp);
+    await readAnswers(opts, run, config.rut, clave, paidThrough, dir);
     log(`MetLife: answers saved under ${dir}`);
-    return { calls, run };
+    return { dir, run };
   } catch (err) {
     await run.failOpenStage(err);
     run.finish(false, err);
@@ -259,7 +257,7 @@ async function readLive(opts: MetlifeReadOptions, stamp: string): Promise<{ call
   }
 }
 
-async function readAnswers(opts: MetlifeReadOptions, run: SiteRun, rut: string, clave: string, paidThrough: string | null): Promise<MetlifeCalls> {
+async function readAnswers(opts: MetlifeReadOptions, run: SiteRun, rut: string, clave: string, paidThrough: string | null, dir: string): Promise<void> {
   const heard: Heard = { latest: new Map(), history: [] };
   const answers = heard.latest;
   const context: BrowserContext = await launchBrowser({ bank: BANK, headless: false, background: opts.background });
@@ -319,12 +317,15 @@ async function readAnswers(opts: MetlifeReadOptions, run: SiteRun, rut: string, 
       return call;
     };
     const [credits, pending, listed] = [taken("credits"), taken("pending"), taken("history")];
+    keepMetlifeAnswer(dir, "credits", credits);
+    keepMetlifeAnswer(dir, "pending", pending);
+    keepMetlifeAnswer(dir, "history", listed);
     run.begin("older-cuotas");
     const since = paidThrough ?? metlifeGrantedOn(credits);
     if (since == null) throw new Error("MetLife: the credits answer does not say when the credit was granted, so its whole history cannot be asked for");
-    const history = await takeHistorySince(page, heard.history, listed, since);
-    await run.end(page, "older-cuotas", true, `${history.length - 1} older range(s) taken`);
-    return { credits, pending, history };
+    const [, ...older] = await takeHistorySince(page, heard.history, listed, since);
+    older.forEach((call, i) => keepMetlifeAnswer(dir, `history-${i + 2}`, call));
+    await run.end(page, "older-cuotas", true, `${older.length} older range(s) taken`);
   } catch (err) {
     // Before the window closes, so the failed stage keeps its page.
     await run.failOpenStage(err);
@@ -363,11 +364,10 @@ export function describeLenderStatementResult(result: IngestResult): { lines: st
 }
 
 export async function runMetlifeRead(opts: MetlifeReadOptions): Promise<number> {
-  const stamp = runStampNow();
-  const source = opts.fromCapture ? { calls: loadMetlifeCaptureDir(path.resolve(opts.fromCapture)), run: null } : await readLive(opts, stamp);
-  const run = source.run;
+  if (opts.stored) return sendStored(opts);
+  const { dir, run } = opts.fromCapture ? { dir: path.resolve(opts.fromCapture), run: null } : await readLive(opts, runStampNow());
   try {
-    const code = await sendReading(opts, stamp, source.calls, run);
+    const code = await sendReading(opts, dir, run);
     run?.finish(code === 0);
     return code;
   } catch (err) {
@@ -376,18 +376,36 @@ export async function runMetlifeRead(opts: MetlifeReadOptions): Promise<number> 
   }
 }
 
-async function sendReading(opts: MetlifeReadOptions, stamp: string, calls: MetlifeCalls, run: SiteRun | null): Promise<number> {
-  run?.begin("send");
+async function sendStored(opts: MetlifeReadOptions): Promise<number> {
+  const dirs = keptMetlifeReadings();
+  if (dirs.length === 0) {
+    log("MetLife: no reading is kept");
+    reportStepResult({ nothing_to_do: "no reading is kept" });
+    return 0;
+  }
+  let code = 0;
+  for (const dir of dirs) code = Math.max(code, await sendReading(opts, dir, null));
+  return code;
+}
+
+/** What a reading's folder is sent as. */
+export function metlifeReadingEnvelope(dir: string) {
+  const calls = loadMetlifeCaptureDir(dir);
   const payload = metlifeStatementPayload(calls, metlifeReadAt(calls));
+  return { payload, source: { channel: "web_session" as const, ref: metlifeReadingRef(dir), label: `MetLife portal read ${payload.read_at}` } };
+}
+
+async function sendReading(opts: MetlifeReadOptions, dir: string, run: SiteRun | null): Promise<number> {
+  run?.begin("send");
+  const { payload, source } = metlifeReadingEnvelope(dir);
   log(
     `MetLife: credit balance ${payload.credit.balance_uf} UF; ${payload.pending.length} cuota(s) due` +
       `${payload.pending.map((p) => ` (cuota ${p.cuota} on ${p.due_on}: min ${p.min_uf} / max ${p.max_uf} UF)`).join("")}; ` +
       `${payload.history.length} history row(s), ${payload.history.filter((h) => h.status === "paid").length} paid`
   );
-  const ref = `metlife-read-${opts.fromCapture ? path.basename(path.resolve(opts.fromCapture)) : stamp}`;
   let result: IngestResult;
   try {
-    result = await ingestClient().send(mortgageLenderStatementKind, payload, { channel: "web_session", ref, label: `MetLife portal read ${payload.read_at}` }, { dryRun: opts.dryRun });
+    result = await ingestClient().send(mortgageLenderStatementKind, payload, source, { dryRun: opts.dryRun });
   } catch (err) {
     log(`MetLife: not sent — ${describeIngestFailure(err)}`);
     await run?.end(null, "send", false, `not sent: ${describeIngestFailure(err)}`);

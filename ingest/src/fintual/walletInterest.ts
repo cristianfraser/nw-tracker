@@ -9,7 +9,7 @@
  * it ~10 days later. A changed shape throws: a silently empty list would read as «no interest».
  */
 import type { BrokerMovement } from "nw-tracker-contracts";
-import { fintualGql } from "./gql.js";
+import type { FintualGql } from "./gqlRequest.js";
 
 const OPERATION = "NwTrackerWalletCashInterests";
 const QUERY =
@@ -59,17 +59,17 @@ export function decodeFintualCashInterests(data: unknown): BrokerMovement[] {
   });
 }
 
-async function fetchPage(offset: number): Promise<unknown> {
-  return fintualGql(OPERATION, QUERY, { limit: PAGE, offset }, {
+async function fetchPage(gql: FintualGql, offset: number): Promise<unknown> {
+  return gql(OPERATION, QUERY, { limit: PAGE, offset }, {
     referer: "https://fintual.cl/f/stocks/wallet/movements/",
   });
 }
 
 /** Every cash interest credit the wallet has had, newest first as Fintual lists them. */
-export async function fetchFintualCashInterests(): Promise<BrokerMovement[]> {
+export async function fetchFintualCashInterests(gql: FintualGql): Promise<BrokerMovement[]> {
   const out: BrokerMovement[] = [];
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const rows = decodeFintualCashInterests(await fetchPage(page * PAGE));
+    const rows = decodeFintualCashInterests(await fetchPage(gql, page * PAGE));
     out.push(...rows);
     if (rows.length < PAGE) return out;
   }

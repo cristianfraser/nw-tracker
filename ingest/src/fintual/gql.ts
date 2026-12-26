@@ -13,7 +13,7 @@ import { keychainStore, readKeychainSecretIfPresent } from "../keychain.js";
 import { log } from "../log.js";
 import { loadRootDotenv } from "../rootDotenv.js";
 import { sourceSwitchedOff } from "../setup/setupConfig.js";
-import { fintualGqlWith, type GqlOptions } from "./gqlRequest.js";
+import { fintualGqlWith, type FintualGql } from "./gqlRequest.js";
 import { fintualSignInAndStore } from "./sessionBrowser.js";
 import { fintualSignInEmail } from "./signInEmail.js";
 
@@ -73,6 +73,4 @@ const signedIn = signedInAgainWhenEnded(fintualSession({ store, fetch: (url, ini
   fintualSignInAndStore({ email: fintualSignInEmail(), attended: false })
 );
 
-export function fintualGql(operation: string, query: string, variables: Record<string, unknown>, opts: GqlOptions): Promise<unknown> {
-  return fintualGqlWith(signedIn, operation, query, variables, opts);
-}
+export const fintualGql: FintualGql = (operation, query, variables, opts) => fintualGqlWith(signedIn, operation, query, variables, opts);

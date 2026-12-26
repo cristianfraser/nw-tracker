@@ -5,6 +5,7 @@
  *   npm run fetch:fintual-catalog -w nw-tracker-ingest           # nightly; reads at most once in READ_EVERY_DAYS
  *   … -- --force                                                 # read now whatever the last read was
  *   … -- --dry-run                                               # read, then the server applies and rolls back
+ *   … -- --stored                                                # the newest walk kept, no site asked
  *
  * Signed in with the session the wallet import uses (`gql.ts`), a few searches at a time
  * with a pause, so the walk (~1 700 searches) takes a few minutes. The last read is in
@@ -18,15 +19,15 @@ import { resolveCfraserDir } from "../paths.js";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { noteStepFailure } from "../stepFailure.js";
 import { reportStepResult } from "../stepResult.js";
-import { crawlCatalog, fintualCatalogSearch } from "./catalog.js";
+import { catalogEnvelope, readCatalog } from "./readings.js";
 
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
 const force = args.includes("--force");
 
+const stored = args.includes("--stored");
+
 const READ_EVERY_DAYS = 28;
-const CONCURRENCY = 3;
-const PAUSE_MS = 150;
 
 type State = { last_read_at: string | null };
 const stateFile = (): string => path.join(resolveCfraserDir(), ".fintual-catalog-state.json");
@@ -41,25 +42,26 @@ function readState(): State {
 async function main(): Promise<number> {
   const now = new Date();
   const state = readState();
-  if (!force && state.last_read_at != null && now.getTime() - new Date(state.last_read_at).getTime() < READ_EVERY_DAYS * 86_400_000) {
+  if (!force && !stored && state.last_read_at != null && now.getTime() - new Date(state.last_read_at).getTime() < READ_EVERY_DAYS * 86_400_000) {
     log(`read ${state.last_read_at}: less than ${READ_EVERY_DAYS} days ago`);
     reportStepResult({ nothing_to_do: `read less than ${READ_EVERY_DAYS} days ago` });
     return 0;
   }
   const started = Date.now();
-  const crawl = await crawlCatalog(fintualCatalogSearch(), { concurrency: CONCURRENCY, pauseMs: PAUSE_MS });
+  const read = await readCatalog({ stored });
+  if (read === null) {
+    log("Fintual catalog: no walk is kept");
+    reportStepResult({ nothing_to_do: "no walk is kept" });
+    return 0;
+  }
+  const crawl = read.value;
   log(
     `Fintual catalog: ${crawl.assets.length} assets in ${crawl.calls} searches, ${Math.round((Date.now() - started) / 1000)} s` +
       (crawl.capped.length ? `; ${crawl.capped.length} prefixes still full at the longest length (fuzzy match)` : "")
   );
-  const readAt = now.toISOString();
   try {
-    const result = await ingestClient().send(
-      brokerCatalogKind,
-      { broker: "fintual", read_at: readAt, assets: crawl.assets },
-      { channel: "web_session", ref: `fintual-catalog|${readAt}`, fetched_at: readAt },
-      { dryRun }
-    );
+    const { payload, source } = catalogEnvelope(read);
+    const result = await ingestClient().send(brokerCatalogKind, payload, source, { dryRun });
     const d = result.details as BrokerCatalogApplyDetails | undefined;
     log(
       `server: ${result.status}${dryRun ? " (dry run: rolled back)" : ""}` +
@@ -69,7 +71,7 @@ async function main(): Promise<number> {
       reportStepResult({ problems: [`CONFLICT: ${result.message ?? ""}`] });
       return 1;
     }
-    if (!dryRun) fs.writeFileSync(stateFile(), JSON.stringify({ last_read_at: readAt }, null, 2) + "\n");
+    if (!dryRun && !stored) fs.writeFileSync(stateFile(), JSON.stringify({ last_read_at: read.read_at }, null, 2) + "\n");
     reportStepResult(d && d.new_symbols + d.renamed > 0 ? { inserted: d.new_symbols + d.renamed } : { nothing_to_do: "no symbol new or renamed" });
     return 0;
   } catch (err) {

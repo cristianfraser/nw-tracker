@@ -13,7 +13,7 @@
  * would leave it short.
  */
 import type { BrokerMovement } from "nw-tracker-contracts";
-import { fintualGql } from "./gql.js";
+import type { FintualGql } from "./gqlRequest.js";
 import { chileWallClock } from "../santander/fetchHistory.js";
 import { decodeFintualCashInterests } from "./walletInterest.js";
 
@@ -183,10 +183,10 @@ export function fintualWalletHasPending(data: Obj): boolean {
 }
 
 /** Every page of every list, merged into one answer. */
-export async function fetchFintualWalletLists(): Promise<Obj> {
+export async function fetchFintualWalletLists(gql: FintualGql): Promise<Obj> {
   let merged: Obj | null = null;
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const data = (await fintualGql(OPERATION, QUERY, { limit: PAGE, offset: page * PAGE }, {
+    const data = (await gql(OPERATION, QUERY, { limit: PAGE, offset: page * PAGE }, {
       referer: "https://fintual.cl/f/stocks/wallet/movements/",
     })) as Obj;
     if (merged == null) merged = data;
