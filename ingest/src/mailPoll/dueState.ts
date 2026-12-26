@@ -12,6 +12,7 @@ import path from "node:path";
 import { z } from "zod";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
+import { lenderSkip } from "../setup/setupConfig.js";
 import { MAIL_POLL_ROUTES, type MailPollAtomId } from "./routes.js";
 
 /** A command whose last good run in the mail poll is this old (or that never ran) is due. */
@@ -93,6 +94,29 @@ export function writeMailDueState(state: MailDueState): void {
 
 const ALL_ATOMS = Object.keys(MAIL_POLL_ROUTES) as MailPollAtomId[];
 
+/** What MetLife mails: left unread where the mortgage answer says so (`lenderSkip`). */
+const LENDER_MAIL_ATOMS: readonly MailPollAtomId[] = ["mortgage-simulations", "metlife-receipts"];
+
+/**
+ * Why this install never runs `atom`, or null when it does. The one rule for the runner and the due
+ * probe: a command the runner leaves out records no outcome, so offered as due it would never
+ * complete and the server would start a mail run at every probe.
+ */
+export function mailAtomLeftOut(atom: MailPollAtomId, lenderMailsSkip: string | null): string | null {
+  return LENDER_MAIL_ATOMS.includes(atom) ? lenderMailsSkip : null;
+}
+
+/** The commands the due probe may offer here: all but those left out. */
+function mailAtomsRun(): MailPollAtomId[] {
+  const lenderMailsSkip = lenderSkip("metlife");
+  return ALL_ATOMS.filter((atom) => mailAtomLeftOut(atom, lenderMailsSkip) === null);
+}
+
+/** The commands due at `now` on this install (`dueAtoms` over what it runs). */
+export function installDueAtoms(state: MailDueState, now: Date, aheadMinutes = 0): DueAtom[] {
+  return dueAtoms(state, now, mailAtomsRun(), aheadMinutes);
+}
+
 /**
  * The commands due at `now`: new mail matched, else never ran, else last good run at least the
  * floor ago (`aheadMinutes` earlier: a run starting takes the commands about to be due). A command
@@ -161,12 +185,12 @@ export function noteMatches(state: MailDueState, matches: ReadonlyMap<MailPollAt
 
 /** What the probe's fallback answers when no inbox could be read: the commands due now from the state alone. */
 export function currentDueAtoms(now: Date): DueAtom[] {
-  return dueAtoms(readMailDueState(), now);
+  return installDueAtoms(readMailDueState(), now);
 }
 
 /** What the runner reads at the start of a mail run (it does not probe again): due now, or within the floor's look-ahead. */
 export function runStartDueAtoms(now: Date): DueAtom[] {
-  return dueAtoms(readMailDueState(), now, ALL_ATOMS, MAIL_ATOM_FLOOR_AHEAD_MINUTES);
+  return installDueAtoms(readMailDueState(), now, MAIL_ATOM_FLOOR_AHEAD_MINUTES);
 }
 
 /** What the runner records after a mail run: each command's outcome. */

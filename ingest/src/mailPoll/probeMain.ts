@@ -9,7 +9,7 @@
  */
 import type { MailDueAnswer } from "nw-tracker-contracts";
 import { withMailSession } from "../email/imapSession.js";
-import { dueAtoms, readMailDueState, writeMailDueState } from "./dueState.js";
+import { installDueAtoms, readMailDueState, writeMailDueState } from "./dueState.js";
 import { probeMail, PROBE_SESSION_OPTIONS } from "./probe.js";
 import { MAIL_POLL_ROUTES } from "./routes.js";
 import { log } from "../log.js";
@@ -30,7 +30,7 @@ async function main(): Promise<void> {
     (session) => probeMail(session, readMailDueState(), now, MAIL_POLL_ROUTES, dryRun ? undefined : writeMailDueState),
     PROBE_SESSION_OPTIONS
   );
-  const answer: MailDueAnswer = { due: dueAtoms(state, now), ms: Date.now() - started };
+  const answer: MailDueAnswer = { due: installDueAtoms(state, now), ms: Date.now() - started };
   log(`mail probe: ${scanned} message(s) read, ${answer.due.length} command(s) due${dryRun ? " (dry run: state not written)" : ""}`);
   process.stdout.write(`${JSON.stringify(answer)}\n`);
 }

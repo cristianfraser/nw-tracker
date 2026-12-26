@@ -767,6 +767,8 @@ paths:
 - **Mail poll** (`mail`): every mail command runs minutes after its mail lands. The probe only speeds it up; the guarantees
   are the 60-minute floor and the full poll, which runs them all again. A new search goes in the command's own source list,
   from which `MAIL_POLL_ROUTES` is built, or its mail waits for the floor.
+  A command the runner leaves out for this install is left out of the due probe by the same rule (`mailAtomLeftOut`):
+  it records no outcome, so offered as due it starts a mail run at every probe.
 - **The full poll skips only right behind another one** (`DAILY_RUN_REPEAT_WINDOW_MINUTES`). Never skip it for an earlier
   run that day: an afternoon run would leave the evening's card movements for the next night.
 - **The receipts run after every bank document of the run**, the cuenta vista's cartola included, or a receipt waits a run
