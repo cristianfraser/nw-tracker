@@ -213,17 +213,19 @@ function acceptedOutflows(description: string, named: string | null): Set<Capita
 
 type RecordedReturn = { credit_id: number; account_id: number; key: string };
 
-/** The money a deposit link says left one account (`account_id`, `key`: its claim) and is the movement `credit_id` of another. */
-function recordedReturns(): RecordedReturn[] {
+/** The money a deposit link says left one account (`account_id`, `key`: its claim) and is the credit `credit_id` of a checking one. */
+function recordedReturns(checkingIds: readonly number[]): RecordedReturn[] {
   const rows = db
     .prepare(
-      `SELECT c.id AS credit_id, o.account_id, o.flow_id FROM flow_links l
+      `SELECT c.id AS credit_id, c.account_id AS credit_account_id, o.account_id, o.flow_id FROM flow_links l
        JOIN movements o ON o.flow_id = l.flow_id AND o.account_id IS NOT NULL
        JOIN movements c ON c.flow_id = l.counterpart_flow_id
        WHERE l.kind = 'funded_deposit'`
     )
-    .all() as { credit_id: number; account_id: number; flow_id: number }[];
-  return rows.map((r) => ({ credit_id: r.credit_id, account_id: r.account_id, key: outflowFlowClaimKey(r.account_id, r.flow_id) }));
+    .all() as { credit_id: number; credit_account_id: number | null; account_id: number; flow_id: number }[];
+  return rows
+    .filter((r) => r.credit_account_id != null && checkingIds.includes(r.credit_account_id))
+    .map((r) => ({ credit_id: r.credit_id, account_id: r.account_id, key: outflowFlowClaimKey(r.account_id, r.flow_id) }));
 }
 
 type CapitalReturns = {
@@ -242,7 +244,7 @@ type CapitalReturns = {
  * deposit on file. The page lists no withdrawal for them, so they are in no claim.
  */
 function matchCapitalReturns(credits: readonly CheckingCreditWithId[], setAside: readonly CheckingCreditWithId[], accountIds: readonly number[]): CapitalReturns {
-  const recordedRows = recordedReturns();
+  const recordedRows = recordedReturns(accountIds);
   const recorded = new Map(recordedRows.map((r) => [r.credit_id, r]));
   const reasonByCredit = new Map<number, IncomeAutoFilterReason>();
   const byCredit = new Map<number, string>();

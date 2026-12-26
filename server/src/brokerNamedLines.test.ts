@@ -137,7 +137,7 @@ describe("bank lines that name a broker", () => {
     bankLine(w, "1812-03-05", AMOUNT);
     bankLine(w, "1812-06-05", AMOUNT);
     bankLine(w, "1812-07-05", -AMOUNT);
-    const own = () => checkBrokerLines(listBrokerNamedLines().filter((l) => l.account_id === w.bank), "1812-07-20");
+    const own = () => checkBrokerLines(listBrokerNamedLines().filter((l) => l.account_id === w.bank), "1812-07-20", []);
     const sections = [{ section: "broker_lines" as const, prefixes: ["broker-lines:"], run: own }];
     expect(own().findings.map((f) => f.key)).toEqual(["broker-lines:fintual"]);
     expect(own().findings[0]?.body).toContain("2 bank movements name fintual (1 in, 1 out, 1812-06-05 to 1812-07-05)");
@@ -147,5 +147,53 @@ describe("bank lines that name a broker", () => {
     broker(w, "1812-07-06", AMOUNT);
     runLedgerIntegrityCheck({ dryRun: false }, sections);
     expect(openAppMessageKeys("broker-lines:")).toEqual([]);
+  }));
+
+  it("raise it for a line after the broker's last movement only once the movement had time to arrive", world((w) => {
+    bankLine(w, "1812-12-20", AMOUNT);
+    const keys = (today: string) => checkBrokerLines(listBrokerNamedLines().filter((l) => l.account_id === w.bank), today, []).findings.map((f) => f.key);
+    expect(keys("1813-01-03")).toEqual([]);
+    expect(keys("1813-01-04")).toEqual(["broker-lines:fintual"]);
+  }));
+});
+
+describe("withdrawals with no bank credit", () => {
+  /** What the nightly check says of the goal's withdrawals on `today`. */
+  const findings = (w: World, today: string) =>
+    checkBrokerLines([], today, classifyDepositsReconciliation().redemptions.filter((r) => r.account_id === w.goal)).findings;
+  const cartola = (w: World, month: string) =>
+    db.prepare(`INSERT INTO checking_cartola_imports (account_id, period_month, source_file) VALUES (?, ?, ?)`).run(w.bank, month, `vitest-named-lines-${++seq}.xlsx`);
+
+  it("raise one condition while recent, once the window has passed and the statements cover it", world((w) => {
+    broker(w, "1812-06-25", -AMOUNT);
+    cartola(w, "1812-06");
+    // The window ends on 9 July, a day no document answers for yet.
+    expect(findings(w, "1812-07-20")).toEqual([]);
+    cartola(w, "1812-07");
+    expect(findings(w, "1812-07-09")).toEqual([]);
+    expect(findings(w, "1812-07-10").map((f) => f.key)).toEqual(["broker-lines:withdrawals"]);
+    expect(findings(w, "1812-07-10")[0]?.body).toContain("1 with no credit in its documents, 0 whose credit nothing proves");
+    expect(findings(w, "1812-08-24")).toHaveLength(1);
+    // Old history stays on the page only.
+    expect(findings(w, "1812-08-25")).toEqual([]);
+  }));
+
+  it("raise nothing where a statement is missing, and end when the credit arrives", world((w) => {
+    broker(w, "1812-06-05", -AMOUNT);
+    expect(findings(w, "1812-07-10")).toEqual([]);
+    cartola(w, "1812-06");
+    expect(findings(w, "1812-07-10")).toHaveLength(1);
+    bankLine(w, "1812-06-15", AMOUNT);
+    expect(findings(w, "1812-07-10")).toEqual([]);
+  }));
+
+  it("raise it for a credit that fits two institutions", world((w) => {
+    const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = 'cash_eqs__fondo_reserva'`).pluck().get();
+    const other = Number(db.prepare(`INSERT INTO accounts (asset_group_id, name) VALUES (?, ?)`).run(group, `vitest-named-lines-other-${++seq}`).lastInsertRowid);
+    insertMovement({ accountId: other, amount: -AMOUNT, currency: "clp", occurredOn: "1812-06-05", note: "vitest named lines", unitsDelta: -1.5 });
+    broker(w, "1812-06-05", -AMOUNT);
+    bankLine(w, "1812-06-06", AMOUNT, "0111111111 Transf.");
+    expect(findings(w, "1812-06-19")).toEqual([]);
+    expect(findings(w, "1812-06-20")[0]?.body).toContain("0 with no credit in its documents, 1 whose credit nothing proves");
   }));
 });

@@ -99,6 +99,7 @@ export type DepositRedemptionStatus =
   | "unlinked_checking_present";
 
 export type DepositRedemptionRow = {
+  movement_id: number;
   occurred_on: string;
   account_id: number;
   account_name: string;
@@ -473,7 +474,6 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
   const capitalReturnClaims = loadCapitalReturnClaims();
   const transferOutflow = transferOutflowReader(new Set(accounts.map((a) => a.account_id)), checkingBucketIds);
   const redemptions: DepositRedemptionRow[] = [];
-  const redemptionMovementIds = new Map<DepositRedemptionRow, number>();
   for (const outflow of loadNetWorthCapitalReturnLedgerOutflows()) {
     // Term deposits, coins and what the Buda wallet spent on them never appear here: the loader leaves them out.
     const acc = accountMap.get(outflow.account_id);
@@ -496,7 +496,8 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
           ? "unlinked_for_person"
           : whyUnlinked({ movement_id: movementId, account_id: outflow.account_id, occurred_on: outflow.occurred_on, side: "redemption" }));
 
-    const row: DepositRedemptionRow = {
+    redemptions.push({
+      movement_id: movementId,
       occurred_on: outflow.occurred_on,
       account_id: outflow.account_id,
       account_name: acc.name,
@@ -504,9 +505,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
       amount_clp,
       amount_usd,
       status,
-    };
-    redemptions.push(row);
-    redemptionMovementIds.set(row, movementId);
+    });
   }
 
   // Internal net-worth ↔ net-worth transfers (e.g. one Fintual goal → another) never
@@ -555,7 +554,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
   // A line waiting for a person is listed only when its broker's row is not listed above as waiting.
   const listedAsWaiting = new Set([
     ...rows.filter((r) => r.status === "unlinked_for_person").map((r) => r.movement_id),
-    ...redemptions.flatMap((r) => (r.status === "unlinked_for_person" ? (redemptionMovementIds.get(r) ?? []) : [])),
+    ...redemptions.filter((r) => r.status === "unlinked_for_person").map((r) => r.movement_id),
   ]);
   const broker_lines: DepositBrokerLineRow[] = listBrokerNamedLines(() => mirrorCandidates, () => capitalReturnClaims.byCredit)
     .filter((l) => !l.waits_on.some((id) => listedAsWaiting.has(id)))

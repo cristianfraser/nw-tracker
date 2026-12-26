@@ -33,10 +33,12 @@
  * - **DJ 1890 against the app** (`bank-interest:<tax year>`, `f22/bankInterestCheck.ts`): the bank
  *   interest the SII states for a year is what the ledger and the banks' certificates give.
  * - **A savings account's rows say what they are** (`savings-row-kinds:<account>`, `savingsRows.ts`).
- * - **A bank line that names a broker is on the broker's ledger** (`broker-lines:<broker>`, `brokerNamedLines.ts`):
- *   only the recent lines inside the broker's history on file; the page lists the others with their reason.
+ * - **Money between the bank and an investment is on both sides** (`broker-lines:<broker>` for a bank line that names
+ *   a broker, `brokerNamedLines.ts`; `broker-lines:withdrawals` for a withdrawal): only the recent ones, once the other
+ *   side had time to arrive; the reconciliation page lists the others with their reason.
  */
-import { addDaysIso } from "nw-tracker-contracts";
+import { addDaysIso, monthEndUtcYmd } from "nw-tracker-contracts";
+import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { hasOpenAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { reportCheckCompleted, reportCheckFailed } from "./checkFailures.js";
 import { accountProfileOptional } from "./accountProfile.js";
@@ -48,6 +50,11 @@ import { listBrokerNamedLines, type BrokerNamedLine } from "./brokerNamedLines.j
 import { ccBilledCuotasIdentity, type CcBilledCuotasMonth } from "./ccBilledCuotasIdentity.js";
 import { missingContributionCredits } from "./contributionCredits.js";
 import { UNEXPLAINED_FLOWS_START_MONTH, UNEXPLAINED_FLOWS_TOLERANCE_CLP, unexplainedFlowsOff } from "./flowsUnexplained.js";
+import { classifyDepositsReconciliation, type DepositRedemptionRow } from "./flowsDepositsReconciliation.js";
+import { bankDocumentsCover } from "./bankDataCoverage.js";
+import { MATCH_WINDOWS } from "./matching/windows.js";
+import { MONTH_PRECISION_ACCOUNT_KIND_SLUGS } from "./monthPrecisionAccountKinds.js";
+import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { LATE_DOCUMENT_RECENT_DAYS } from "./documentLateDays.js";
@@ -380,32 +387,87 @@ export function checkBankInterest(todayYmd = chileCalendarTodayYmd()): Integrity
 
 const BROKER_LINES_KEY_PREFIX = "broker-lines:";
 
+/** The day the money of a movement can no longer arrive: the income filter's own window, whichever side is missing. */
+const arrivalOver = (day: string): string => addDaysIso(day, MATCH_WINDOWS.net_worth_capital_return.daysAfter);
+
 /**
- * Bank lines that name a broker inside its history on file and have no movement of it: one finding per broker, with
- * counts. Only the last {@link LATE_DOCUMENT_RECENT_DAYS} days, like a late document: an old hole may have no document
- * left to bring, and a finding closed by hand would open again every night.
+ * Money between the bank and an investment account with one side missing, once the other had time to arrive:
+ *  - bank lines that name a broker and have no movement of it: one finding per broker, with counts. A line inside the
+ *    broker's history is judged at once; one after its last movement waits for the window, since its document may be
+ *    on its way;
+ *  - withdrawals with no bank credit, or whose credit fits another institution's too: one finding.
+ *
+ * Only the last {@link LATE_DOCUMENT_RECENT_DAYS} days, like a late document: an old hole may have no document left to
+ * bring, and a finding closed by hand would open again every night.
  */
-export function checkBrokerLines(lines: readonly BrokerNamedLine[] = listBrokerNamedLines(), todayYmd = chileCalendarTodayYmd()): IntegritySection {
+export function checkBrokerLines(
+  lines: readonly BrokerNamedLine[] = listBrokerNamedLines(),
+  todayYmd = chileCalendarTodayYmd(),
+  redemptions: readonly DepositRedemptionRow[] = classifyDepositsReconciliation().redemptions
+): IntegritySection {
   const since = addDaysIso(todayYmd, -LATE_DOCUMENT_RECENT_DAYS);
   const byBroker = new Map<string, BrokerNamedLine[]>();
-  for (const l of lines) if (l.reason === "no_matching_row" && l.occurred_on >= since) byBroker.set(l.broker, [...(byBroker.get(l.broker) ?? []), l]);
+  for (const l of lines) {
+    if (l.occurred_on < since) continue;
+    if (l.reason === "no_matching_row" || (l.reason === "after_last_document" && arrivalOver(l.occurred_on) < todayYmd)) {
+      byBroker.set(l.broker, [...(byBroker.get(l.broker) ?? []), l]);
+    }
+  }
+  const withdrawals = redemptions.filter((r) => r.occurred_on >= since && withdrawalIsOverdue(r, todayYmd));
+  const waiting = withdrawals.filter((r) => r.status === "unlinked_for_person").length;
   return {
     section: "broker_lines",
-    checked: lines.length,
-    findings: [...byBroker].map(([broker, own]) => {
-      const days = own.map((l) => l.occurred_on).sort();
-      const credits = own.filter((l) => l.amount_clp > 0).length;
-      return {
-        key: `${BROKER_LINES_KEY_PREFIX}${broker}`,
-        title: "Bank movements of a broker that its ledger does not have",
-        body:
-          `${own.length} bank movement${own.length === 1 ? " names" : "s name"} ${broker} (${credits} in, ${own.length - credits} out, ` +
-          `${requireAt(days, 0, "broker line day")} to ${requireAt(days, days.length - 1, "broker line day")}) in the last ${LATE_DOCUMENT_RECENT_DAYS} days with no movement of ${broker} as the other side, though it has movements before and after. ` +
-          `A withdrawal with no document leaves units the fund no longer has; a deposit with none leaves them out. ` +
-          `/flows/deposits/reconciliation lists them, and any older ones: bring the broker's document, or enter the movement by hand on its account.`,
-      };
-    }),
+    checked: lines.length + redemptions.length,
+    findings: [
+      ...[...byBroker].map(([broker, own]) => {
+        const credits = own.filter((l) => l.amount_clp > 0).length;
+        return {
+          key: `${BROKER_LINES_KEY_PREFIX}${broker}`,
+          title: "Bank movements of a broker that its ledger does not have",
+          body:
+            `${own.length} bank movement${own.length === 1 ? " names" : "s name"} ${broker} (${credits} in, ${own.length - credits} out, ` +
+            `${daySpan(own)}) in the last ${LATE_DOCUMENT_RECENT_DAYS} days with no movement of ${broker} as the other side, though its document had time to arrive. ` +
+            `A withdrawal with no document leaves units the fund no longer has; a deposit with none leaves them out. ` +
+            `/flows/deposits/reconciliation lists them, and any older ones: bring the broker's document, or enter the movement by hand on its account.`,
+        };
+      }),
+      ...(withdrawals.length === 0
+        ? []
+        : [
+            {
+              key: `${BROKER_LINES_KEY_PREFIX}withdrawals`,
+              title: "Withdrawals from an investment with no bank credit",
+              body:
+                `${withdrawals.length} withdrawal${withdrawals.length === 1 ? "" : "s"} of the last ${LATE_DOCUMENT_RECENT_DAYS} days (${daySpan(withdrawals)}) ` +
+                `had time to reach the bank: ${withdrawals.length - waiting} with no credit in its documents, ${waiting} whose credit nothing proves. ` +
+                `/flows/deposits/reconciliation lists them. If the money went elsewhere, correct the withdrawal; if a credit is its arrival, pair the two in /panel/mirror-pairs; if a credit is not, mark it as income.`,
+            },
+          ]),
+    ],
   };
+}
+
+const daySpan = (rows: readonly { occurred_on: string }[]): string => {
+  const days = rows.map((r) => r.occurred_on).sort();
+  return `${requireAt(days, 0, "first day")} to ${requireAt(days, days.length - 1, "last day")}`;
+};
+
+/**
+ * Whether a withdrawal's credit should be on file and is not, or waits for a person. A missing statement is a late
+ * document's to say, and a retiro written from its mail has its own condition (`retiro-unlisted:`).
+ */
+function withdrawalIsOverdue(r: DepositRedemptionRow, todayYmd: string): boolean {
+  if (r.status !== "unlinked_checking_present" && r.status !== "unlinked_for_person") return false;
+  const month = r.occurred_on.slice(0, 7);
+  const byMonth = MONTH_PRECISION_ACCOUNT_KIND_SLUGS.has(accountKindSlugForAccountId(r.account_id) ?? "");
+  const [from, to] = byMonth ? [`${month}-01`, monthEndUtcYmd(month)] : [r.occurred_on, arrivalOver(r.occurred_on)];
+  if (to >= todayYmd) return false;
+  if (db.prepare(`SELECT 1 FROM fintual_synthetic_retiro_transfers WHERE movement_id = ? AND confirmed_on IS NULL`).get(r.movement_id) != null) return false;
+  // The page reads coverage from the cuenta corriente, by month; the days after a month end need their own document.
+  return (
+    r.status === "unlinked_for_person" ||
+    listMovementBalanceCashAccountIds().some((id) => accountKindSlugForAccountId(id) === "cuenta_corriente" && bankDocumentsCover(id, from, to))
+  );
 }
 
 /** One section: what it checks, the key prefixes it settles, and the check. */
