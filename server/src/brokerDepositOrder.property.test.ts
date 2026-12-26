@@ -19,7 +19,8 @@ const NUMBER = "9900990077";
 const AMOUNT = 1_234_500;
 const NOW = "2097-04-02T15:00:00.000Z";
 
-type DepositShape = "balance" | "goal" | "split";
+/** `racional`: into that broker's peso cash; the others are Fintual's. */
+type DepositShape = "balance" | "goal" | "split" | "racional";
 type Deposit = { what: "deposit"; shape: DepositShape; day: number; double: boolean };
 type Line = { what: "line"; day: number; double: boolean; named: boolean; credit?: boolean };
 /** A retiro paid from one of the goals, and a bank credit (`Line` with `credit`). */
@@ -36,7 +37,7 @@ function mailOf(d: Deposit | Retiro, n: number): BrokerNotification {
     return fintualRetiroPaid({ goal: GOALS[d.goal]!, amount_clp: pesos(d), units: `${20 * (n + 1)}.3457`, at: `${ymd(d.day)}T16:0${n}:00.000Z`, destination_account: NUMBER, message_id: `<vitest-order-${n}@test>` });
   }
   const base = { occurred_at: `${ymd(d.day)}T16:0${n}:00.000Z`, message_id: `<vitest-order-${n}@test>`, amount: pesos(d), currency: "clp" as const };
-  if (d.shape === "balance") return brokerNotification({ kind: "deposit", subject: "Tu depósito está listo para invertir", ...base });
+  if (d.shape === "balance" || d.shape === "racional") return brokerNotification({ kind: "deposit", subject: "Tu depósito está listo para invertir", ...base });
   const parts = d.shape === "goal" ? [pesos(d)] : [pesos(d) / 5, (pesos(d) * 4) / 5];
   return brokerNotification({
     kind: "goal_investment", subject: "Invertimos tu depósito", ...base, funded_from: "deposit", executed_on: ymd(d.day),
@@ -91,14 +92,14 @@ function after(docs: readonly { doc: Doc; n: number }[]) {
     );
     db.prepare(`DELETE FROM bank_account_numbers WHERE account_id = ? AND currency = 'clp'`).run(checkingAccountId());
     db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'santander', ?, 'clp')`).run(checkingAccountId(), NUMBER);
-    const mails: BrokerNotification[] = [];
+    const mails: Record<"fintual" | "racional", BrokerNotification[]> = { fintual: [], racional: [] };
     const lines: Line[] = [];
     const poll = () => {
       if (lines.length > 0) sendLines(lines);
-      if (mails.length > 0) applyBrokerNotifications({ broker: "fintual", notifications: mails });
+      for (const broker of ["fintual", "racional"] as const) if (mails[broker].length > 0) applyBrokerNotifications({ broker, notifications: mails[broker] });
     };
     for (const { doc, n } of docs) {
-      if (doc.what === "deposit" || doc.what === "retiro") mails.push(mailOf(doc, n));
+      if (doc.what === "deposit" || doc.what === "retiro") mails[doc.what === "deposit" && doc.shape === "racional" ? "racional" : "fintual"].push(mailOf(doc, n));
       else if (doc.what === "line") lines.push(doc);
       else sendCartola(docs.flatMap(({ doc: d }) => (d.what === "line" ? [d] : [])));
       poll();
@@ -153,6 +154,17 @@ describe("deposits to a broker and the bank's lines", () => {
     fc.assert(
       fc.property(fc.array(deposit, { minLength: 1, maxLength: 2 }), fc.array(line, { minLength: 1, maxLength: 2 }), fc.boolean(), (deposits, lines, cartola) => {
         expectOneLedger([...deposits, ...lines, ...(cartola ? [{ what: "cartola" as const }] : [])]);
+      }),
+      { numRuns: 15 }
+    );
+  }, 240_000);
+
+  // Two brokers' mails never share a line here: each broker's send is judged on its own.
+  it("leave one ledger in every order, for the other broker", () => {
+    const racional = deposit.map((d): Deposit => ({ ...d, shape: "racional" }));
+    fc.assert(
+      fc.property(fc.array(racional, { minLength: 1, maxLength: 2 }), fc.array(line, { minLength: 1, maxLength: 2 }), (deposits, lines) => {
+        expectOneLedger([...deposits, ...lines]);
       }),
       { numRuns: 15 }
     );
