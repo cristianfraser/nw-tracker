@@ -99,9 +99,14 @@ export type PensionPlan = {
   ledger_cuotas_after: number;
   /** The opening row the ledger should have, or null for none. */
   opening: PensionOpening | null;
+  /** The one it has, when that is another. */
+  openingReplaced: PensionOpening | null;
 };
 
 export type PensionOpening = { occurred_on: string; pesos: number; cuotas: number };
+
+const sameOpening = (a: PensionOpening | null, b: PensionOpening | null) =>
+  a === b || (a !== null && b !== null && a.occurred_on === b.occurred_on && a.pesos === b.pesos && a.cuotas === b.cuotas);
 
 function round4(n: number): number {
   return Math.round(n * 10000) / 10000;
@@ -278,7 +283,8 @@ export function planPensionCertificates(
   const movedCuotas = (states: readonly PlannedMove["state"][]) => sumCuotas(moves.filter((m) => states.includes(m.state)));
   const arrives = moves.some((m) => m.state === "open" && m.direction === "in");
 
-  let opening: PensionOpening | null = openingRow && { occurred_on: openingRow.occurred_on, pesos: openingRow.amount, cuotas: openingRow.units_delta };
+  const openingOnFile: PensionOpening | null = openingRow && { occurred_on: openingRow.occurred_on, pesos: openingRow.amount, cuotas: openingRow.units_delta };
+  let opening = openingOnFile;
   const openAt = (day: string, cuotas: number): PensionOpening | null => {
     const held = round4(cuotas);
     if (Math.abs(held) < CUOTA_TOLERANCE) return null;
@@ -330,7 +336,7 @@ export function planPensionCertificates(
     });
   }
   out.sort((a, b) => (a.occurred_on ?? "9999").localeCompare(b.occurred_on ?? "9999"));
-  return { rows: out, problems, ledger_cuotas: round4(ledgerCuotas), ledger_cuotas_after: round4(ledgerAfter), opening };
+  return { rows: out, problems, ledger_cuotas: round4(ledgerCuotas), ledger_cuotas_after: round4(ledgerAfter), opening, openingReplaced: sameOpening(openingOnFile, opening) ? null : openingOnFile };
 }
 
 /**
@@ -370,6 +376,17 @@ function firstPriceDay(certificate: PensionAccountCertificatesPayload["movements
   return certificateRowPriceWindow(period).fromDay;
 }
 
+/**
+ * The last year whose prices the certificates' rows of a fund need: all there are while the account holds it, else that
+ * of its last row's window, which holds the arrival at another manager too. Rows of the last twelve períodos reach this
+ * year, so only a read in full asks for less.
+ */
+function lastPriceYear(payload: PensionAccountCertificatesPayload, m: PensionAccountCertificatesPayload["movements"][number]): number {
+  const last = m.rows.map((r) => r.period).sort().at(-1);
+  if (last === undefined || payload.holdings.some((h) => h.fund === m.fund && h.cuotas > 0)) return Infinity;
+  return Number(certificateRowPriceWindow(last).beforeDay.slice(0, 4));
+}
+
 const fundName = (manager: string, fund: string) => `AFP ${manager.toUpperCase()}'s fund ${fund}`;
 
 function unpricedFund(manager: string, fund: string, why: string): IngestRefusal {
@@ -385,7 +402,7 @@ export async function fetchPensionPrices(
   for (const m of payload.movements) {
     const f = { afp: payload.manager, fund: m.fund };
     try {
-      rows.push(...(await fetchMissingAfpYears(f, Number(firstPriceDay(m).slice(0, 4)), chileCalendarTodayYmd(), fetchYears)));
+      rows.push(...(await fetchMissingAfpYears(f, Number(firstPriceDay(m).slice(0, 4)), chileCalendarTodayYmd(), fetchYears, lastPriceYear(payload, m))));
     } catch (err) {
       if (err instanceof UnpublishedFundError) throw unpricedFund(payload.manager, m.fund, "the Superintendencia de Pensiones publishes no unit values of a fund with that code");
       throw err;
@@ -442,8 +459,10 @@ function applyCertificates(
   const heldCuotas = (fund: string) => stated.get(fund)?.cuotas ?? 0;
   upsertSpAfpFundUnits(prices, { dryRun: false });
   const seriesOf = new Map<string, PensionSeriesRow[]>();
+  const priceDaysAdded: PensionAccountCertificatesApplyDetails["price_days_added"] = [];
   for (const { fund } of payload.movements) {
-    backfillAfpDisplay({ afp: manager, fund }, heldCuotas(fund) > 0 && !leftSince({ afp: manager, fund }, readDay), chileCalendarTodayYmd());
+    const added = backfillAfpDisplay({ afp: manager, fund }, heldCuotas(fund) > 0 && !leftSince({ afp: manager, fund }, readDay), chileCalendarTodayYmd());
+    if (added) priceDaysAdded.push({ fund, ...added });
     const series = loadSeries(afpDisplaySeriesKey(manager, fund));
     if (heldCuotas(fund) > 0 && series.length === 0) {
       throw unpricedFund(manager, fund, "the Superintendencia de Pensiones' file of that fund has no value of this manager");
@@ -465,10 +484,13 @@ function applyCertificates(
 
   // A fund only an earlier manager held is on the certificates and in no account of this one.
   const accounts = new Map<string, number>();
+  const accountsCreated: string[] = [];
   const moved = new Set([...read.switches.flatMap((s) => [s.out, s.in]), ...read.arrivals, ...read.departures].map((m) => m.fund));
   for (const { fund } of payload.movements) {
     const concerns = heldCuotas(fund) > 0 || (read.own.get(fund) ?? []).some((r) => r.cuotas > 0) || moved.has(fund) || read.pendingMoves.some((m) => m.fund === fund);
-    const id = concerns ? ensureAfpAccount({ afp: manager, fund }) : findAfpAccountId({ afp: manager, fund });
+    const found = findAfpAccountId({ afp: manager, fund });
+    if (concerns && found === null) accountsCreated.push(fund);
+    const id = concerns ? ensureAfpAccount({ afp: manager, fund }) : found;
     if (id !== null) accounts.set(fund, id);
   }
   const accountOf = (fund: string): number => {
@@ -590,6 +612,7 @@ function applyCertificates(
         account_id: p.accountId,
         rows: p.plan.rows,
         opening: p.plan.opening,
+        ...(p.plan.openingReplaced ? { opening_replaced: p.plan.openingReplaced } : {}),
         earlier_manager_rows: p.earlier,
         balance: { stated_cuotas: heldCuotas(p.fund), ledger_cuotas_after: p.plan.ledger_cuotas_after },
         value_check: checks.get(p.fund) ?? null,
@@ -597,6 +620,8 @@ function applyCertificates(
     ),
     inserted: done?.inserted ?? 0,
     pending: plans.reduce((t, p) => t + pendingOf(p.plan), 0),
+    price_days_added: priceDaysAdded,
+    accounts_created: accountsCreated,
     problems,
   };
 }

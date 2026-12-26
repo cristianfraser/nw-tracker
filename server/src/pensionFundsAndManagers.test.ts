@@ -1,4 +1,4 @@
-import type { PensionAccountCertificatesPayload, PensionMovement } from "nw-tracker-contracts";
+import { pensionAccountCertificatesKind, type PensionAccountCertificatesApplyDetails, type PensionAccountCertificatesPayload, type PensionMovement } from "nw-tracker-contracts";
 import { describe, expect, it } from "vitest";
 import { findAfpAccountId, listFollowedAfpFundAccounts } from "./afpAccounts.js";
 import { afpCuotasCumulativeThroughDate } from "./afpUnoValuation.js";
@@ -7,7 +7,8 @@ import { openAppMessageKeys } from "./appMessages.js";
 import { chileCalendarAddDays } from "./chileDate.js";
 import { createPanelAccount } from "./createPanelAccount.js";
 import { db } from "./db.js";
-import { IngestRefusal, rolledBack } from "./ingestReceiver.js";
+import { INGEST_HANDLERS } from "./ingestHandlers.js";
+import { IngestRefusal, receiveIngestDocument, rolledBack } from "./ingestReceiver.js";
 import { minorAmountSql } from "./moneySql.js";
 import { createMovementForAccount } from "./movementCreate.js";
 import { deleteMovements } from "./movementWrites.js";
@@ -1021,6 +1022,142 @@ describe("a first read of the whole life", () => {
       expect(send(p)).toMatchObject({ applied: true, inserted: 2, problems: [], funds: [{ earlier_manager_rows: 4 }] });
       expect(send(p)).toMatchObject({ applied: true, inserted: 0, problems: [] });
       expect(conditions()).toEqual([]);
+    });
+  });
+});
+
+/** Kept files sent again and again to a ledger that has rows (`fetch:afp-uno -- --whole-history`), as the route receives them. */
+describe("a whole history against a ledger with its own rows", () => {
+  const receive = (payload: PensionAccountCertificatesPayload, dryRun: boolean) => {
+    const envelope = { schema_version: pensionAccountCertificatesKind.schema_version, feeder_id: "test", source: { channel: "web_session" as const, ref: "test:whole-history" }, dry_run: dryRun, payload };
+    const r = receiveIngestDocument(pensionAccountCertificatesKind, envelope, (ctx) => INGEST_HANDLERS["pension_account.certificates"].apply({ ...ctx, prepared: [] }));
+    return { status: r.status, details: r.details as PensionAccountCertificatesApplyDetails };
+  };
+  const everyRow = () => db.prepare(`SELECT * FROM movements ORDER BY id`).all();
+  const states = (d: PensionAccountCertificatesApplyDetails) => d.funds.flatMap((f) => f.rows.map((r) => r.state)).sort();
+
+  const atZeta = [row("zeta|A", "110101", "2022-03-11", 10), row("zeta|A", "110101", "2022-04-11", 20)];
+  const left = row("zeta|A", "120700", "2022-05-11", -30);
+  const arrived = row("kappa|A", "110710", "2022-05-18", 6.05);
+  const atKappa = [row("kappa|A", "110101", "2022-06-10", 2), row("kappa|A", "110101", "2022-07-11", 3)];
+  const whole = () => read("kappa", { A: 11.05 }, { A: [...atKappa, arrived, left, ...atZeta] });
+
+  it("rebuilt by hand, the earlier manager's account and the transfer included, writes nothing, or the one row it lacks", () => {
+    fresh(() => {
+      send(read("zeta", { A: 30 }, { A: atZeta }, "2022-04-22"));
+      const zeta = account("zeta", "A");
+      send(read("kappa", { A: 11.05 }, { A: atKappa }));
+      const kappa = account("kappa", "A");
+      // By hand: the transfer in the place of the opening.
+      deleteMovements([db.prepare(`SELECT movement_id FROM pension_opening_movements WHERE account_id = ?`).pluck().get(kappa) as number]);
+      expect(
+        createMovementForAccount(kappa, {
+          occurred_on: "2022-05-19", amount: arrived.pesos, currency: "clp", units_delta: 30, counter_units_delta: 6.05, counterpart_account_id: zeta, counterpart_role: "from",
+        })
+      ).toMatchObject({ ok: true });
+      const before = everyRow();
+      const dry = receive(whole(), true).details;
+      expect(dry).toMatchObject({ applied: true, inserted: 0, problems: [], price_days_added: [], accounts_created: [], funds: [{ opening: null }] });
+      expect(states(dry)).toEqual(["present", "present", "present"]);
+
+      rolledBack(() => {
+        expect(receive(whole(), false).details).toEqual(dry);
+        expect(everyRow()).toEqual(before);
+      });
+
+      const lost = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND units_delta = 3`).pluck().get(kappa) as number;
+      deleteMovements([lost]);
+      const without = everyRow();
+      const told = receive(whole(), true).details;
+      expect(told).toMatchObject({ applied: true, inserted: 1, problems: [] });
+      expect(everyRow()).toEqual(without);
+      const wrote = receive(whole(), false).details;
+      expect(states(wrote)).toEqual(states(told));
+      expect(wrote.inserted).toBe(1);
+      expect(everyRow()).toHaveLength(without.length + 1);
+      expect(everyRow()).toEqual(expect.arrayContaining(without));
+      expect(applyPensionAccountBalance({ manager: "kappa", product: "mandatory", read_at: whole().read_at, holdings: whole().holdings, recent_movements: [] })).toMatchObject({ certificates_needed: false, problems: [] });
+      expect(receive(whole(), false).status).toBe("duplicate");
+    });
+  });
+
+  it("sent after a later read was applied, writes nothing and takes no newer row for a stranger", () => {
+    fresh(() => {
+      expect(send(whole())).toMatchObject({ applied: true, problems: [] });
+      const later = read("kappa", { A: 15.05 }, { A: [...atKappa, row("kappa|A", "110101", "2022-12-05", 4)] }, "2022-12-20");
+      expect(send(later)).toMatchObject({ applied: true, inserted: 1, problems: [] });
+      const before = everyRow();
+      const dry = receive(whole(), true).details;
+      expect(dry).toMatchObject({ applied: true, inserted: 0, problems: [] });
+      expect(receive(whole(), false).details).toEqual(dry);
+      expect(everyRow()).toEqual(before);
+      expect(send(later)).toMatchObject({ applied: true, inserted: 0, problems: [] });
+    });
+  });
+
+  it("that lists older rows takes them out of the opening, and says which opening it replaces", () => {
+    fresh(() => {
+      const [old, recent] = [row("kappa|A", "110101", "2022-03-11", 4), row("kappa|A", "110101", "2022-07-11", 3)];
+      send(read("kappa", { A: 10 }, { A: [recent] }));
+      const kappa = account("kappa", "A");
+      expect(send(read("kappa", { A: 10 }, { A: [recent] }, "2022-12-20"))).toMatchObject({ inserted: 0, problems: [] });
+      const full = read("kappa", { A: 10 }, { A: [recent, old] });
+      const dry = receive(full, true).details;
+      expect(dry).toMatchObject({ applied: true, inserted: 2, problems: [], funds: [{ opening: { occurred_on: "2022-03-13", cuotas: 3 }, opening_replaced: { occurred_on: "2022-07-11", cuotas: 7 } }] });
+      const real = receive(full, false).details;
+      expect([real.inserted, real.funds[0]!.opening, real.funds[0]!.opening_replaced]).toEqual([dry.inserted, dry.funds[0]!.opening, dry.funds[0]!.opening_replaced]);
+      expect((rowsOf(kappa) as { day: string; cuotas: number }[]).map((r) => [r.day, r.cuotas])).toEqual([["2022-03-13", 3], ["2022-03-14", 4], ["2022-07-12", 3]]);
+    });
+  });
+
+  it("with a row whose price is not published yet is judged again once it is", () => {
+    fresh(() => {
+      const late = row("kappa|A", "110101", "2022-11-18", 2);
+      const p = read("kappa", { A: 5 }, { A: [row("kappa|A", "110101", "2022-07-11", 3), late] });
+      const prices = db.prepare(`SELECT afp, fund, day, unit_value FROM pension_fund_unit_official WHERE afp = 'kappa' AND fund = 'A' AND day >= '2022-11-18'`).all() as SpAfpFundUnitRow[];
+      db.prepare(`DELETE FROM pension_fund_unit_official WHERE afp = 'kappa' AND fund = 'A' AND day >= '2022-11-18'`).run();
+      expect(receive(p, false)).toMatchObject({ status: "applied", details: { applied: true, pending: 1 } });
+      upsertSpAfpFundUnits(prices.map((r) => ({ ...r, provisional: false })), { dryRun: false });
+      expect(receive(p, false)).toMatchObject({ status: "applied", details: { applied: true, pending: 0, problems: [] } });
+      expect(cuotas(account("kappa", "A"))).toBe(5);
+      expect(receive(p, false).status).toBe("duplicate");
+    });
+  });
+
+  it("opened by a year's certificates is refused, changes no row, and is judged again once that is settled", () => {
+    fresh(() => {
+      send(read("kappa", { A: 11.05 }, { A: atKappa }));
+      const kappa = account("kappa", "A");
+      const before = everyRow();
+      const dry = receive(whole(), true).details;
+      expect(dry).toMatchObject({ applied: false, inserted: 0 });
+      expect(dry.problems.length).toBeGreaterThan(0);
+      for (let n = 0; n < 2; n++) {
+        expect(receive(whole(), false)).toEqual({ status: "applied", details: dry });
+        expect(everyRow()).toEqual(before);
+      }
+      // The nightly goes on as before.
+      expect(applyPensionAccountBalance({ manager: "kappa", product: "mandatory", read_at: whole().read_at, holdings: whole().holdings, recent_movements: [] })).toMatchObject({ certificates_needed: false, problems: [] });
+      expect(send(read("kappa", { A: 11.05 }, { A: atKappa }))).toMatchObject({ applied: true, inserted: 0, problems: [] });
+      deleteMovements([db.prepare(`SELECT movement_id FROM pension_opening_movements WHERE account_id = ?`).pluck().get(kappa) as number]);
+      expect(receive(whole(), false)).toMatchObject({ status: "applied", details: { applied: true, inserted: 1, problems: [] } });
+      expect(cuotas(kappa)).toBe(11.05);
+      expect(receive(whole(), false).status).toBe("duplicate");
+    });
+  });
+
+  it("says the days of prices and the accounts that stay when its rows are refused", () => {
+    fresh(() => {
+      db.prepare(`DELETE FROM fund_unit_daily WHERE series_key = 'afp_kappa_cuota_a'`).run();
+      const wrong = whole();
+      wrong.contributions.rows.pop();
+      wrong.contributions.rows.splice(0, 1);
+      const dry = receive(wrong, true).details;
+      expect(dry).toMatchObject({ applied: false, accounts_created: ["A"], price_days_added: [{ fund: "A", from: "2021-01-04" }] });
+      expect(findAfpAccountId({ afp: "kappa", fund: "A" })).toBeNull();
+      const real = receive(wrong, false).details;
+      expect([real.accounts_created, real.price_days_added]).toEqual([dry.accounts_created, dry.price_days_added]);
+      expect(db.prepare(`SELECT COUNT(*) FROM fund_unit_daily WHERE series_key = 'afp_kappa_cuota_a'`).pluck().get()).toBe(dry.price_days_added![0]!.days);
     });
   });
 });

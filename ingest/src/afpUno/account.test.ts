@@ -120,7 +120,7 @@ describe("storedSends", () => {
     const cutShort = RawReading.live(ACCOUNT_READING, new Date("2030-05-21T02:30:00.000Z"));
     cutShort.store(MOVEMENTS_ANSWER, {}, MOVEMENTS);
     const { sends, unread } = storedSends([...storedReadings(ACCOUNT_READING)], keptCertificates(certs));
-    expect(sends.map((s) => [s.home.funds[0]?.saldoCuota, s.certificates?.issuedOn ?? null])).toEqual([[1.86, "2030-05-12"], [3, null]]);
+    expect(sends.map((s) => [s.home.funds[0]?.saldoCuota, s.certificates && path.basename(s.certificates.movements)])).toEqual([[1.86, "2030-05-12-movimientos.pdf"], [3, null]]);
     expect(unread).toEqual(["2030-04-10"]);
     fs.rmSync(path.join(certs, "2030-04-10-movimientos.pdf"));
     expect(() => keptCertificates(certs)).toThrow(/2030-04-10-movimientos\.pdf/);

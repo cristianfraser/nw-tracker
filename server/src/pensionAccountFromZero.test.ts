@@ -1,4 +1,4 @@
-import type { PensionAccountCertificatesPayload, PensionMovement } from "nw-tracker-contracts";
+import { addCalendarMonths, type PensionAccountCertificatesPayload, type PensionMovement } from "nw-tracker-contracts";
 import { describe, expect, it } from "vitest";
 import { getMergedDepositInflowEventsForAccount } from "./accountDeposits.js";
 import { accountMarkClpAtYmd } from "./accountMarkClpAtYmd.js";
@@ -136,6 +136,18 @@ describe("pension certificates on an install with no account", () => {
     for (const r of results) expect(r).toEqual(results[0]);
   });
 
+  it("in full after a year's were applied, give the ledger the full ones give alone", () => {
+    const results: unknown[] = [];
+    for (const order of [[read(1, 8)], [read(3, 6), read(1, 8)]]) {
+      fromZero(() => {
+        for (const p of order) expect(send(p).problems).toEqual([]);
+        results.push(rows(unoAccountId()!));
+      });
+    }
+    expect(results[0]).toHaveLength(9);
+    expect(results[1]).toEqual(results[0]);
+  });
+
   it("refuse a read that leaves a month between it and the ledger unlisted, until that month arrives", () => {
     const [early, middle, late] = [read(1, 4), read(3, 6), read(6, 8)];
     for (const [first, second, ledgerHolds, states] of [[early, late, 170, 180], [late, early, 150, 140]] as const) {
@@ -205,6 +217,13 @@ describe("the nightly balance and the prices", () => {
       // Six months before the first row: from 2009 on.
       expect(await fetchPensionPrices(from("2010-03"), fetchYears)).toHaveLength(2);
       await fetchPensionPrices(from("1990-01"), fetchYears);
+      // A fund the account no longer holds needs the years around its rows alone: 2010-03 and eighteen months.
+      const left = from("2010-03");
+      await fetchPensionPrices({ ...left, holdings: [] }, fetchYears);
+      expect(asked.splice(4)).toEqual([["A", 2009, 2011]]);
+      // A nightly's oldest row, twelve períodos back, reaches this year: held or left, it asks for the same.
+      await fetchPensionPrices({ ...from(addCalendarMonths(chileCalendarTodayYmd().slice(0, 7), -12)), holdings: [] }, fetchYears);
+      expect(asked.splice(4)).toEqual([["A", expect.any(Number), thisYear]]);
       store(chileCalendarTodayYmd());
       await fetchPensionPrices(from(`${thisYear}-10`), fetchYears);
       expect(asked).toEqual([["A", 2009, 2011], ["A", 2013, thisYear], ["A", 2002, 2011], ["A", 2013, thisYear]]);

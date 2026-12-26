@@ -254,17 +254,20 @@ function applyFetchedOfficialRows(
  * Writes a fund's display rows a certificate dates its own by and the series lacks: the nightly sync writes
  * the last {@link DISPLAY_REWRITE_DAYS} days only, and a new account's certificates go back years. A day the
  * series already carries is never touched, and a fund the money has left (`held` false) gets none after its
- * last one, where its series ends.
+ * last one, where its series ends. Returns the days it added, null for none.
  */
-export function backfillAfpDisplay(f: AfpFund, held: boolean, todayYmd: string): number {
+export function backfillAfpDisplay(f: AfpFund, held: boolean, todayYmd: string): { days: number; from: string; to: string } | null {
   const official = officialPensionFundUnits(f.afp, f.fund);
-  if (official.length === 0) return 0;
+  if (official.length === 0) return null;
   const seriesKey = afpDisplaySeriesKey(f.afp, f.fund);
   const have = new Set(db.prepare(`SELECT day FROM fund_unit_daily WHERE series_key = ? ORDER BY day`).pluck().all(seriesKey) as string[]);
   const last = [...have].at(-1);
   const rows = buildAfpDisplaySeries(official, AFP_UNO_DISPLAY_LAG_BUSINESS_DAYS, afpDisplayThroughDay(official, todayYmd));
   const missing = rows.filter((r) => !have.has(r.day) && (held || last === undefined || r.day < last));
-  return upsertAfpDisplayRows(seriesKey, f.afp, missing, false).written;
+  const [first, end] = [missing[0], missing.at(-1)];
+  if (!first || !end) return null;
+  upsertAfpDisplayRows(seriesKey, f.afp, missing, false);
+  return { days: missing.length, from: first.day, to: end.day };
 }
 
 /** Ends a fund's display series on the day its last units were sold: what is in transit keeps the pesos that left. */
@@ -275,15 +278,18 @@ export function endAfpDisplay(f: AfpFund, soldOn: string): void {
 /**
  * A fund's official values, every manager's, for the years from `fromYear` not stored whole: the sync
  * reads a fund only while an account holds it. One read per run of missing years; the current one is read
- * unless `f` has a value of the last days. Writes nothing. Throws `UnpublishedFundError` for a fund the source does not know.
+ * unless `f` has a value of the last days. `throughYear` ends it sooner. Writes nothing. Throws
+ * `UnpublishedFundError` for a fund the source does not know.
  */
 export async function fetchMissingAfpYears(
   f: AfpFund,
   fromYear: number,
   today: string,
-  fetchYears: (fund: string, from: number, to: number) => Promise<SpAfpFundUnitRow[]> = (fund, from, to) => fetchSpAfpFundUnits(fund, from, to, today)
+  fetchYears: (fund: string, from: number, to: number) => Promise<SpAfpFundUnitRow[]> = (fund, from, to) => fetchSpAfpFundUnits(fund, from, to, today),
+  throughYear = Infinity
 ): Promise<SpAfpFundUnitRow[]> {
   const thisYear = Number(today.slice(0, 4));
+  const lastYear = Math.min(thisYear, throughYear);
   // Every calendar day is printed, so a year read whole carries its last one.
   const lastDayOf = db.prepare(`SELECT 1 FROM pension_fund_unit_official WHERE fund = ? AND day = ? LIMIT 1`);
   const ownLatest = latestOfficialAfpDay([f]);
@@ -291,8 +297,8 @@ export async function fetchMissingAfpYears(
     year === thisYear ? ownLatest !== null && ownLatest >= chileCalendarAddDays(today, -CURRENT_WITHIN_DAYS) : lastDayOf.get(f.fund, `${year}-12-31`) !== undefined;
   const rows: SpAfpFundUnitRow[] = [];
   let runStart: number | null = null;
-  for (let year = Math.max(fromYear, SP_FIRST_YEAR); year <= thisYear + 1; year += 1) {
-    const missing = year <= thisYear && !isStored(year);
+  for (let year = Math.max(fromYear, SP_FIRST_YEAR); year <= lastYear + 1; year += 1) {
+    const missing = year <= lastYear && !isStored(year);
     if (missing) runStart ??= year;
     else if (runStart !== null) {
       rows.push(...(await fetchYears(f.fund, runStart, year - 1)));

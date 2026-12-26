@@ -98,7 +98,7 @@ export class AnswerNotKeptError extends Error {
 }
 
 /** Creates a file of a site's answers, whole or not at all, in a folder and with a mode that are the owner's alone. One that is there already throws. */
-export function createAnswerFile(file: string, data: string): void {
+export function createAnswerFile(file: string, data: string | Buffer): void {
   const tmp = tempBeside(file);
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });

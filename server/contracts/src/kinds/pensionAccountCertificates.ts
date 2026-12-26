@@ -166,6 +166,8 @@ export type PensionFundApplyDetails = {
   rows: PensionExpectedRow[];
   /** What the account held before its first own row, printed by no certificate, as one row; null when nothing. */
   opening: { occurred_on: string; pesos: number; cuotas: number } | null;
+  /** The opening row on file this read replaces, with what is filed on it; absent when it stays as it is. */
+  opening_replaced?: { occurred_on: string; pesos: number; cuotas: number };
   /** Rows of an earlier fund manager the certificate repeats: what they left is the opening or the transfer. */
   earlier_manager_rows: number;
   /** The fund manager's balance and the ledger's, after the rows this read would write. */
@@ -186,6 +188,12 @@ export type PensionAccountCertificatesApplyDetails = {
   inserted: number;
   /** Rows waiting on something (a valor cuota not published yet): the read is not complete. */
   pending: number;
-  /** Data errors that fail the step and keep anything from being written. */
+  /**
+   * Days a fund's price series lacked and now has, and funds whose account was created: both stay when a problem keeps the
+   * rows from being written. Absent in an answer stored before 2026-12-26.
+   */
+  price_days_added?: { fund: string; days: number; from: string; to: string }[];
+  accounts_created?: string[];
+  /** Data errors that fail the step and keep every row from being written. */
   problems: string[];
 };

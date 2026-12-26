@@ -47,11 +47,29 @@ end unless `--keep` is given.
 | Source | Kept | Lost |
 |---|---|---|
 | Fintual | the certificates and cartolas, its mails, and since readings are kept (built 2026-12-26) the positions, the wallet (one reading a day for a month, then one a month) and the last two catalogs | what the site stated before that; the goals, which the server reads itself |
-| AFP UNO | since then the account of each read, which its certificates are sent with | certificates of a day with no account kept (every earlier one), and so the history before the last twelve months: a read of a fund that has a ledger asks for no more, `--certificates` neither |
+| AFP UNO | since then the account of each read, which its certificates are sent with; every período once the whole history was read by hand (below) | without that read: certificates of a day with no account kept (every earlier one), and so the history before the last twelve months |
 | AFC | certificate, cartolas, and since then the balance the site states | the commission the app reckons between two cartolas |
 | MetLife | the portal's answers of every read, receipt mails while cached | nothing it has read, but a loan is entered by hand: until it is, its readings only wait for it |
 | Fund names without a ticker | since then the answers of each lookup | earlier lookups |
 | Santander promotions, carriers' readings, SEC issuers | nothing: none states a figure of the person's | all |
+
+**AFP UNO's whole history** is read once, by hand, on the installation to be replayed, first without `--apply`:
+
+```
+npm run fetch:afp-uno -w nw-tracker-ingest -- --whole-history
+npm run fetch:afp-uno -w nw-tracker-ingest -- --whole-history --apply
+```
+
+The first signs in, keeps both certificates of every período in `cfraser/afp-uno-certs/whole-<instant>-*.pdf` beside
+`afp-uno-readings/account-<instant>.jsonl`, and reports what the server would write. The second sends the kept files, with
+no sign-in; `--again` asks the site for a new read, kept beside the first. A replay sends the newest whole history first, then the days read after it.
+`--apply` also stores the official prices of those years, which the replay takes from the reference database.
+The files are all a replay needs of the site.
+
+A problem the server names keeps every row from being written and burns nothing: once it is settled the same command
+judges the files again. Only the prices, and the account of a fund that had none, stay after a refusal; both runs name
+them. A período the command itself finds on one list alone stops nothing: `--apply` still writes. Files whose rows were
+all accepted are answered `duplicate` from then on.
 
 A cached mail unseen for 120 days is pruned (`mailCache.ts`), so an older installation gives back
 fewer mails than it imported.

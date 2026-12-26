@@ -40,6 +40,7 @@ import { sandboxProfile } from "./sandbox.js";
 import { tallyRoutes, type RouteStatuses } from "./routeStatuses.js";
 import { selectDocuments, shuffledBatches } from "./selection.js";
 import { summaryDiff, summaryText, type ReplaySummary } from "./summaryDiff.js";
+import { inWorkFolder } from "./workFolder.js";
 
 const argv = process.argv.slice(2);
 const flag = (name: string) => argv.includes(`--${name}`);
@@ -106,9 +107,7 @@ async function launch(): Promise<number> {
   summaryName(arg("name"));
   const out = ensureDir(pathArg("out"));
   if (!fs.existsSync("/usr/bin/sandbox-exec")) throw new Error("a replay needs macOS's sandbox-exec: without it nothing holds Python and the other tools off the network");
-  // Short, and resolved: tsx's sockets live under it and a socket's path has ~100 characters.
-  const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nw-replay-")));
-  try {
+  return inWorkFolder(flag("keep"), async (work) => {
     for (const dir of ["home", "tmp", "sync", "bin"]) ensureDir(path.join(work, dir));
     // An empty Keychain: `security`'s status for an item that does not exist. The wall refuses the real one.
     fs.writeFileSync(path.join(work, "bin", "security"), "#!/bin/sh\nexit 44\n", { mode: 0o755 });
@@ -148,7 +147,8 @@ async function launch(): Promise<number> {
       CFRASER_CSV_DIR: path.join(work, "cfraser"),
       CFRASER_INBOX_DIR: path.join(work, "cfraser", "inbox"),
     };
-    const inner = spawn("/usr/bin/sandbox-exec", ["-f", profile, process.execPath, "--import", "tsx", import.meta.filename, ...argv], { cwd: path.join(repoRoot, "ingest"), env, stdio: ["ignore", "inherit", "inherit"] });
+    // A process group of its own: a stopped replay ends it whole, then deletes the folder (`workFolder.ts`).
+    const inner = spawn("/usr/bin/sandbox-exec", ["-f", profile, process.execPath, "--import", "tsx", import.meta.filename, ...argv], { cwd: path.join(repoRoot, "ingest"), env, stdio: ["ignore", "inherit", "inherit"], detached: true });
     const code = await new Promise<number>((resolve, reject) => {
       inner.once("error", reject);
       inner.once("exit", (status) => resolve(status ?? 1));
@@ -158,10 +158,7 @@ async function launch(): Promise<number> {
     if (fs.existsSync(summary)) writeSummary(readJson(summary));
     if (code !== 0) console.error(`the replay failed (${code}); its logs are deleted with the work folder unless --keep is given. Summaries: ${out}`);
     return code;
-  } finally {
-    if (flag("keep")) console.log(`kept ${work}: it holds personal documents`);
-    else fs.rmSync(work, { recursive: true, force: true });
-  }
+  });
 }
 
 // -- Inside the wall ------------------------------------------------------------------------------
