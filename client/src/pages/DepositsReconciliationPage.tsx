@@ -156,7 +156,7 @@ function StatusSections<S extends DepositReconciliationStatus, R extends Deposit
             rowKey={rowKey}
             renderRow={(r) => movementRow(r, unit)}
           />
-          {s.status === "unlinked_for_person" ? (
+          {s.status === "unlinked_for_person" && s.count > 0 ? (
             <p className={cn("muted", styles.note)}>
               <Link to="/panel/mirror-pairs">{t("depositsReconciliation.openMirrors")}</Link>
             </p>
