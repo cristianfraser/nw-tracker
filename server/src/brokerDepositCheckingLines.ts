@@ -150,6 +150,12 @@ export function matchDepositCheckingLines(queries: readonly (DepositMailQuery | 
  */
 export function releaseContestedDeposits(broker: BrokerSlug, queries: readonly DepositMailQuery[], messageIds: ReadonlySet<string>, stated: readonly StatedDeposit[] = []): number {
   for (const s of stated) restateUnlistedDeposit(s);
+  // A goal's row booked before its mail was kept with it waits like any other. Two mails may stand for one row: the first holds it.
+  const held = db.prepare(`SELECT 1 FROM broker_deposit_mail_claims WHERE movement_id = ? OR message_id = ?`);
+  for (const q of queries) {
+    if (q.on_goal_row == null || held.get(q.on_goal_row, q.message_id) !== undefined) continue;
+    recordDepositMailClaim({ broker, message_id: q.message_id, movement_id: q.on_goal_row, unlisted: { mail_day: q.occurred_on, window_end: q.window_end } });
+  }
   const coins = 10 ** currencyMinorDigits(HOME_CURRENCY);
   const looking = queries
     // A mail with its transfer is among the matches.

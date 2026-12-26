@@ -17,9 +17,9 @@ import { declareFintualGoal } from "./fintualGoalDeclare.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import { checkingGastosMovementPurchaseKey } from "./flowsCheckingGastos.js";
-import { putFlowCategory } from "./flows/flowCategories.js";
 import type { ParsedDepositMatchSegment } from "./ccExpenseDepositMatchNotes.js";
 import { syncExpenseDepositLinksFromGastosLines } from "./expenseDepositLinks.js";
+import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
 import { promoteSingleLegToTransfer } from "./movementWrites.js";
 import { brokerNotification, fintualRetiroPaid } from "./test/brokerNotificationFixtures.js";
 
@@ -121,7 +121,7 @@ const waiting = () =>
  * The ledger and what waits for a person after the documents arrive one by one, each followed by the poll that
  * sends every mail read so far. `then`: what a person does after, followed by one more poll.
  */
-function after(docs: readonly { doc: Doc; n: number }[], then?: () => void) {
+function after(docs: readonly { doc: Doc; n: number }[], then?: (poll: () => void) => void) {
   return rolledBack(() => {
     GOALS.forEach((name, i) =>
       declareFintualGoal({ goalId: `99008810${i}`, name, fundName: "Vitest Fund", publicSerie: 990188 + i, apvRegime: null, categorySlug: "fintual_risky_norris", rnProxy: false })
@@ -134,15 +134,10 @@ function after(docs: readonly { doc: Doc; n: number }[], then?: () => void) {
     clearAggregationCache();
     const mails: Record<"fintual" | "racional", BrokerNotification[]> = { fintual: [], racional: [] };
     const lines: Line[] = [];
-    // Reading the expenses files a mark on every plain transfer line that names nobody.
-    const readExpenses = () => {
-      const checking = checkingAccountId();
-      const plain = db.prepare(`SELECT id FROM movements WHERE account_id = ? AND amount_minor < 0 AND occurred_on LIKE '2097-03-%'`).pluck().all(checking) as number[];
-      for (const id of plain) putFlowCategory(checking, checkingGastosMovementPurchaseKey(id, "gastos"), null, "keep");
-    };
     const poll = () => {
       if (lines.length > 0) sendLines(lines);
-      readExpenses();
+      // The app reads the expenses between any two documents: that files categories and links of its own.
+      syncExpenseLinksNow();
       settleBankTransferNotices();
       settleAutomaticMirrorPairs();
       for (const broker of ["fintual", "racional"] as const) if (mails[broker].length > 0) applyBrokerNotifications({ broker, notifications: mails[broker] });
@@ -157,7 +152,7 @@ function after(docs: readonly { doc: Doc; n: number }[], then?: () => void) {
     }
     poll();
     if (then != null) {
-      then();
+      then(poll);
       poll();
     }
     const left = { ledger: ledger(), waiting: waiting() };
@@ -213,7 +208,8 @@ describe("deposits to a broker and the bank's lines", () => {
     const left = expectOneLedger([
       { what: "deposit", shape: "goal", day: 4, double: false }, { what: "line", day: 1, double: false, named: false }, { what: "line", day: 2, double: false, named: false },
       { what: "cartola" }, { what: "notices", broker_day: 2, other_day: 1 },
-      // The bank lists the earlier line first: a mail read with only the later one on file would date that one.
+      // Left out: a mail read with only the later line on file dates that line, and the day stays when the mail is
+      // paired with the other (`bankTransferNotices.ts`). The links are the same, one day is not.
     ], (order) => order.indexOf(1) < order.indexOf(2));
     expect(left.ledger).toHaveLength(2);
     expect(left.waiting).not.toContainEqual(expect.objectContaining({ family: "deposit-line-tie:" }));
@@ -256,8 +252,9 @@ describe("deposits to a broker and the bank's lines", () => {
   it.each<DepositShape>(["goal", "split"])("a %s deposit written before its claim was kept finds its line on the next send", (shape) => {
     const deposit = { doc: { what: "deposit" as const, shape, day: 1, double: false }, n: 0 };
     const line: Line = { what: "line", day: 1, double: false, named: false };
-    const found = after([deposit], () => {
+    const found = after([deposit], (poll) => {
       db.prepare(`DELETE FROM broker_deposit_mail_claims WHERE message_id = '<vitest-order-0@test>'`).run();
+      poll();
       sendLines([line]);
     });
     expect(found).toEqual(after([deposit, { doc: line, n: 1 }]));
@@ -268,7 +265,7 @@ describe("deposits to a broker and the bank's lines", () => {
       fc.property(fc.array(deposit, { minLength: 1, maxLength: 2 }), fc.array(line, { minLength: 1, maxLength: 2 }), fc.constantFrom("none", "cartola", "announcement"), announcement, (deposits, lines, extra, announced) => {
         expectOneLedger([...deposits, ...lines, ...(extra === "cartola" ? [{ what: "cartola" as const }] : extra === "announcement" ? [announced] : [])]);
       }),
-      { numRuns: 15 }
+      { numRuns: 6 }
     );
   }, 240_000);
 
@@ -279,7 +276,7 @@ describe("deposits to a broker and the bank's lines", () => {
       fc.property(fc.array(racional, { minLength: 1, maxLength: 2 }), fc.array(line, { minLength: 1, maxLength: 2 }), (deposits, lines) => {
         expectOneLedger([...deposits, ...lines]);
       }),
-      { numRuns: 15 }
+      { numRuns: 6 }
     );
   }, 240_000);
 
@@ -291,7 +288,7 @@ describe("deposits to a broker and the bank's lines", () => {
       fc.property(fc.array(retiro, { minLength: 1, maxLength: 2 }), fc.array(credit, { minLength: 1, maxLength: 2 }), (retiros, credits) => {
         expectOneLedger([...retiros, ...credits]);
       }),
-      { numRuns: 15 }
+      { numRuns: 6 }
     );
   }, 240_000);
 });

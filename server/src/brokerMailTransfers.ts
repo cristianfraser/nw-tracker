@@ -235,9 +235,12 @@ function goalRowsWithTheirLines(dbHandle: Database): { t: OpenMailTransfer; line
   });
 }
 
-/** The broker deposits several plain lines fit: which one paid each is its mail's or a person's to say, never a guess of the expenses. */
-export function depositsSeveralLinesFit(): Set<number> {
-  return new Set(goalRowsWithTheirLines(db).flatMap(({ t, lines }) => (lines > 1 ? [t.id] : [])));
+/**
+ * The broker deposits a plain line on file fits: the next send of their mail makes the one line the transfer, or
+ * leaves several to a person. A link of the expenses would end that search, on whichever line was read first.
+ */
+export function depositsTheirMailDecides(): Set<number> {
+  return new Set(goalRowsWithTheirLines(db).flatMap(({ t, lines }) => (lines > 0 ? [t.id] : [])));
 }
 
 /**

@@ -451,6 +451,7 @@ export function restateBankRowDocument(movementId: number, row: { note: string; 
     () => dbHandle.prepare(`UPDATE movements SET note = ?, flow_kind = ? WHERE id = ?`).run(row.note, row.flowKind, movementId).changes
   );
   if (changes !== 1) throw new Error(`movement ${movementId}: no row to restate`);
+  settleFlowKind(movementId, dbHandle);
 }
 
 /**
