@@ -6,6 +6,10 @@
  *
  * `mortgage-cuota-day-missing:<loan>`: the portal of the loan's lender is read from the cuota's day on, and
  * nobody stated it, so it is not read. It ends when the day is stated or the source is switched off.
+ *
+ * `mortgage-agreed-payment-outdated:<loan>`: a fixed loan was prepaid after its agreed payment was stated, so
+ * the bank charges another cuota (`loanAgreedPayment.ts`). It ends when a person or the lender states the
+ * payment again, the same figure included, or nothing is owed.
  */
 import { MORTGAGE_FIELDS } from "nw-tracker-contracts";
 import { accountProfile } from "./accountProfile.js";
@@ -15,11 +19,14 @@ import { db } from "./db.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { settleStoredStreak } from "./differenceStreak.js";
 import { currencySmallestCoin } from "./displayUnits.js";
+import { lastPrepaymentOn } from "./loanAgreedPayment.js";
 import { fieldStatementsOfLoan, isPersonsStatement, type FieldStatement, type StatedLoanField } from "./loanFieldStatements.js";
+import { outdatedAgreedPayment } from "./loanOutdatedPayment.js";
 import { metlifeLoansWithoutCuotaDay } from "./mortgageLenderQuotes.js";
 
 const KEY_PREFIX = "mortgage-field-differs:";
 const NO_CUOTA_DAY_PREFIX = "mortgage-cuota-day-missing:";
+const OUTDATED_PAYMENT_PREFIX = "mortgage-agreed-payment-outdated:";
 
 export function loanFieldConditionKey(loanAccountId: number, field: StatedLoanField): string {
   return `${KEY_PREFIX}${loanAccountId}:${field}`;
@@ -51,10 +58,13 @@ export function settleLoanFieldConditions(): void {
   const judged = new Set<string>();
   for (const { loanAccountId } of propertyLoanPairsWithLoan()) {
     const statements = fieldStatementsOfLoan(loanAccountId);
+    const prepaidOn = lastPrepaymentOn(loanAccountId);
     for (const lender of statements.filter((s) => !isPersonsStatement(s))) {
       const mine = personsValue(loanAccountId, lender.field, statements);
       const key = loanFieldConditionKey(loanAccountId, lender.field);
       if (mine == null) continue;
+      // Two agreed payments with a prepayment between them are two cuotas, not two words on one.
+      if (lender.field === "loan.agreed_payment" && prepaidOn != null && statements.some((s) => s.field === lender.field && s.stated_on < prepaidOn)) continue;
       judged.add(key);
       const differs = !sameValue(mine, lender.value, lender.currency);
       settleStoredStreak(
@@ -84,4 +94,19 @@ export function settleLoanFieldConditions(): void {
     );
   }
   for (const key of openAppMessageKeys(NO_CUOTA_DAY_PREFIX)) if (!unread.has(key)) resolveAppMessages(key);
+
+  const outdated = new Set<string>();
+  for (const { loanAccountId } of propertyLoanPairsWithLoan()) {
+    const ask = outdatedAgreedPayment(loanAccountId);
+    if (!ask) continue;
+    const key = `${OUTDATED_PAYMENT_PREFIX}${loanAccountId}`;
+    outdated.add(key);
+    raiseConditionOnce(
+      key,
+      `Mortgage payment to confirm: ${accountProfile(loanAccountId).name}`,
+      `The loan was prepaid on ${ask.prepaid_on}, and ${MORTGAGE_FIELDS["loan.agreed_payment"].label} on file was stated before that, on ${ask.stated_on}. ` +
+        `The bank lowers the payment and keeps the term. On the loan's page, under its data, confirm the figure proposed or type the lender's.`
+    );
+  }
+  for (const key of openAppMessageKeys(OUTDATED_PAYMENT_PREFIX)) if (!outdated.has(key)) resolveAppMessages(key);
 }

@@ -206,6 +206,21 @@ describe("mortgage group glance", () => {
       expect(minimums(loans[0]!)).toEqual([30, 30, 30]);
       expect(minimums(loans[1]!)).toEqual([null, null, null]);
 
+      // Stated before a prepayment, it is not what is due, and the sum is not partial.
+      db.exec("SAVEPOINT outdated");
+      try {
+        db.prepare(`UPDATE loan_payments SET cuota = 'prepago 1' WHERE loan_account_id = ? AND cuota = '3'`).run(loans[1]!);
+        db.prepare(`UPDATE loan_field_statements SET stated_on = ? WHERE loan_account_id = ? AND field = 'loan.agreed_payment'`).run(`${addCalendarMonths(chileCalendarTodayYmd().slice(0, 7), -3)}-01`, loans[1]!);
+        clearAggregationCache();
+        const waits = await group();
+        expect(waits.loans[1]!.next).toMatchObject({ agreed: null });
+        expect(waits.loans[1]!.payoff).not.toBeNull();
+        expect(waits.next!.min).toBeNull();
+      } finally {
+        db.exec("ROLLBACK TO outdated; RELEASE outdated");
+        clearAggregationCache();
+      }
+
       setLoanFields(loans[0]!, { payment_type: "fixed", agreed_payment_loan: 31 });
       const both = await group();
       expect(both.payments!.fixed_payment).toBe(true);

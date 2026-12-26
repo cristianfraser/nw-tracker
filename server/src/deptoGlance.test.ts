@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addCalendarMonths } from "nw-tracker-contracts";
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import type { DeptoMortgageSheetRow, DeptoProjectionLineDto, DeptoValuePointDto } from "nw-tracker-contracts/dto";
 import { db } from "./db.js";
 import { loanAccountImportKey, propertyAccountImportKey } from "./accountIdentityKeys.js";
@@ -30,7 +31,11 @@ import { listBenchmarks } from "./benchmarkLevels.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { loanTerms } from "./loanTerms.js";
 import { mortgageLedgerDto, mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
-import { setLoanFields } from "./mortgageCompleteness.js";
+import { buildMortgageCompleteness, setLoanFields } from "./mortgageCompleteness.js";
+import { settleLoanFieldConditions } from "./loanFieldConditions.js";
+import { dropLenderFields } from "./loanFieldStatements.js";
+import { openAppMessageKeys } from "./appMessages.js";
+import { toMinorIn } from "./displayUnits.js";
 import { computeMortgageScenarioPaymentUf } from "./mortgageScenarioPayments.js";
 import { createRealEstatePlace } from "./flowsRealEstateExpenses.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
@@ -487,6 +492,80 @@ describe("the property and mortgage pages on one ledger", () => {
       expect(items[0]).toMatchObject({ cuota: 5, bounds_clp: null, amount: Math.round(23.5 * ufProjector().ufOn(items[0]!.due_iso)) });
     } finally {
       setLoanFields(loan, { payment_type: "variable", agreed_payment_loan: null, annual_rate: 0.05 });
+    }
+  });
+
+  it("a prepayment after the agreed payment was stated asks for the new one, and shows no figure until it is given", async () => {
+    if (skip) return;
+    const key = `mortgage-agreed-payment-outdated:${loan}`;
+    const open = () => openAppMessageKeys("mortgage-agreed-payment-outdated:");
+    const page = async () => {
+      const g = (await cachedAccountDetailBundle(loan, "clp", "monthly"))!.depto_glance!;
+      if (g.kind !== "mortgage") throw new Error("not the mortgage page");
+      return g.mortgage;
+    };
+    const asked = () => buildMortgageCompleteness().entries.find((e) => e.loan_account_id === loan)!.outdated_payment;
+    const upcoming = () => mortgageUpcomingMonthsByLoan(today, "clp").filter((l) => l.loanAccountId === loan).flatMap((l) => l.months.flatMap((m) => m.items))[0]!;
+    const state = (source: string, value: number, on: string) => {
+      db.prepare(`DELETE FROM loan_field_statements WHERE loan_account_id = ? AND field = 'loan.agreed_payment' AND source = ?`).run(loan, source);
+      db.prepare(
+        `INSERT INTO loan_field_statements (loan_account_id, field, source, amount_minor, currency, stated_on) VALUES (?, 'loan.agreed_payment', ?, ?, 'uf', ?)`
+      ).run(loan, source, toMinorIn(value, "uf"), on);
+    };
+    const before = addDaysIso(prepagoDate, -1);
+    setLoanFields(loan, { payment_type: "fixed", agreed_payment_loan: 23.5 });
+    try {
+      const holds = await page();
+      expect(asked()).toBeNull();
+      expect(open()).toEqual([]);
+
+      state("person", 23.5, before);
+      settleLoanFieldConditions();
+      expect(open()).toEqual([key]);
+      const waits = await page();
+      expect(waits.payments.next).toMatchObject({ cuota: "5", agreed: null });
+      expect(waits.projection!.lines).toEqual([{ ...holds.projection!.lines[0]!, payment_loan: null, payment_pay: null, awaiting_since: prepagoDate }]);
+      expect(upcoming()).toMatchObject({ cuota: 5, estimated: true });
+      // The balance over the term's cuotas left at the stated rate, and the last cuota's insurance.
+      const ask = asked()!;
+      const insurance = deptoLedgerForLoan(loan).at(-1)!.total_seguros_uf!;
+      const annuity = (2760 * (0.05 / 12)) / (1 - (1 + 0.05 / 12) ** -356);
+      expect(ask).toMatchObject({ stated: { value: 23.5, currency: "uf" }, stated_on: before, prepaid_on: prepagoDate, proposal: { cuotas: 356, balance: { value: 2760 } } });
+      expect(ask.proposal!.payment.value).toBeCloseTo(annuity + insurance, 3);
+      setLoanFields(loan, { annual_rate: null });
+      expect(asked()).toMatchObject({ prepaid_on: prepagoDate, proposal: null });
+      setLoanFields(loan, { annual_rate: 0.05 });
+
+      // Other data typed answers nothing; the figure itself does.
+      expect(open()).toEqual([key]);
+      setLoanFields(loan, { agreed_payment_loan: ask.proposal!.payment.value });
+      expect(open()).toEqual([]);
+      expect(asked()).toBeNull();
+      expect((await page()).projection!.lines[0]).toMatchObject({ payment_loan: ask.proposal!.payment.value, awaiting_since: null });
+
+      // The same figure as before is an answer too, and the cached page follows it.
+      state("person", 23.5, before);
+      expect((await page()).projection!.lines[0]!.awaiting_since).toBe(prepagoDate);
+      setLoanFields(loan, { agreed_payment_loan: 23.5 });
+      expect((await page()).projection!.lines[0]).toMatchObject({ payment_loan: 23.5, awaiting_since: null });
+
+      // The lender's word is read first, but not one from before the prepayment; and the two are not a difference.
+      state("vitest_lender", 24, before);
+      settleLoanFieldConditions();
+      expect(loanTerms(loan)).toMatchObject({ agreed_payment: 23.5, agreed_payment_outdated_by: null });
+      expect(openAppMessageKeys("mortgage-field-differs:")).toEqual([]);
+      state("person", 23.5, before);
+      settleLoanFieldConditions();
+      expect(open()).toEqual([key]);
+      // Stated on the prepayment's own day, it is the new one.
+      state("vitest_lender", 21, prepagoDate);
+      settleLoanFieldConditions();
+      expect(open()).toEqual([]);
+      expect(loanTerms(loan)).toMatchObject({ agreed_payment: 21, agreed_payment_outdated_by: null });
+    } finally {
+      dropLenderFields(loan, "vitest_lender");
+      setLoanFields(loan, { payment_type: "variable", agreed_payment_loan: null, annual_rate: 0.05 });
+      db.prepare(`DELETE FROM app_messages WHERE condition_key = ?`).run(key);
     }
   });
 

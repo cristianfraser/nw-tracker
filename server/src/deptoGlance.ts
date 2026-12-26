@@ -32,7 +32,8 @@
  *   insurance (what is stored as extra is principal of the agreed payment), and it has no minimum.
  *   Its projection is one line, the agreed payment: today's balance paid off at the stated rate by the
  *   last cuota of the stated term. The agreed payment is shown beside it and not checked against it.
- *   While nobody stated the payment type there is no next cuota either.
+ *   While that payment is from before a prepayment (`loanAgreedPayment.ts`) no figure is shown for it;
+ *   the path does not depend on it. While nobody stated the payment type there is no next cuota either.
  */
 import type {
   AccountMortgageLedgerResponse,
@@ -703,11 +704,14 @@ export function deptoPaymentsList(args: {
       min_share: null,
       max_share: null,
       quoted: false,
-      agreed: {
-        loan: payment_loan,
-        pay: requireNumber(payment_pay, "the agreed payment in the payment currency"),
-        share: Math.min(1, payment_loan / scale),
-      },
+      agreed:
+        payment_loan == null
+          ? null
+          : {
+              loan: payment_loan,
+              pay: requireNumber(payment_pay, "the agreed payment in the payment currency"),
+              share: Math.min(1, payment_loan / scale),
+            },
     };
   }
 
@@ -891,7 +895,7 @@ export function deptoAgreedProjection(args: {
   if (cuota == null) throw new Error(`depto glance: cuota '${next.cuota}' is not a number`);
   const annuityCuotas = termCuotas - cuota + 1;
   const payoff = projectPayoff({ balance, monthlyRate: annualRate / 12, firstDate: next.occurred_on, cuotaDay, asOf, mode: { annuityCuotas } });
-  return { lines: [{ kind: "agreed", payment_loan: next.payment_loan, payment_pay: next.payment_pay, payoff }], saving: null, terms: [] };
+  return { lines: [{ kind: "agreed", payment_loan: next.payment_loan, payment_pay: next.payment_pay, awaiting_since: next.awaiting_since, payoff }], saving: null, terms: [] };
 }
 
 /** Whether two paths are one: the same cuotas on the same days, the same balance after each to the loan's coin. */
@@ -968,11 +972,11 @@ export function deptoProjection(args: {
     terms.splice(at < 0 ? terms.length : at, 0, { term: "usual", years: usual.years, payment_loan: usualPaymentLoan, payment_pay: usualPaymentPay, highlighted: true });
   }
 
-  const usualLine: DeptoProjectionLineDto = { kind: "usual", payment_loan: usualPaymentLoan, payment_pay: usualPaymentPay, payoff: usual };
+  const usualLine: DeptoProjectionLineDto = { kind: "usual", payment_loan: usualPaymentLoan, payment_pay: usualPaymentPay, awaiting_since: null, payoff: usual };
   if (paysMinimum) return { lines: [usualLine], saving: null, terms };
   const savingLoan = minimum.interest_loan - usual.interest_loan;
   return {
-    lines: [usualLine, { kind: "minimum", payment_loan: next.min_payment_loan, payment_pay: next.min_payment_pay, payoff: minimum }],
+    lines: [usualLine, { kind: "minimum", payment_loan: next.min_payment_loan, payment_pay: next.min_payment_pay, awaiting_since: null, payoff: minimum }],
     saving: {
       interest_loan: savingLoan,
       interest: valueIn(savingLoan, loanCurrency, unit, asOf, "debt", "the interest saved"),

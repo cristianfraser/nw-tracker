@@ -983,8 +983,8 @@ export interface DeptoNextCuotaDto {
   max_share: number | null;
   /** The minimum and maximum are the lender's quote, not a projection. */
   quoted: boolean;
-  /** Present on a loan with a fixed payment, whose minimum and maximum are null: the agreed payment, and its bar's share of the scale. */
-  agreed?: { loan: number; pay: number; share: number };
+  /** Present on a loan with a fixed payment, whose minimum and maximum are null: the agreed payment, and its bar's share of the scale; null while the one on file is from before a prepayment. */
+  agreed?: { loan: number; pay: number; share: number } | null;
 }
 
 export interface DeptoPaymentsListDto {
@@ -1049,6 +1049,8 @@ export interface DeptoProjectionLineDto {
   /** The next cuota along the line in full: in the loan's currency, and in the payment's at its day. Null when no figure is on file. */
   payment_loan: number | null;
   payment_pay: number | null;
+  /** The day of a prepayment a fixed loan's agreed payment was stated before: its new figure is not on file. Null otherwise. */
+  awaiting_since: string | null;
   payoff: DeptoPayoffPathDto;
 }
 
@@ -1106,8 +1108,8 @@ export interface MortgageGroupLoanDto {
     min_loan: number | null;
     max_loan: number | null;
     min: number | null;
-    /** Present on a loan with a fixed payment: the agreed payment in the loan's currency, and in the unit. */
-    agreed?: { loan: number; value: number };
+    /** Present on a loan with a fixed payment: the agreed payment in the loan's currency, and in the unit; null while the one on file is from before a prepayment. */
+    agreed?: { loan: number; value: number } | null;
   } | null;
   /** The monthly rate of the last regular cuota, compounded to a year; null before the first cuota. */
   annual_rate: number | null;
@@ -1144,7 +1146,7 @@ export interface MortgageGroupNextDto {
   first_date: string;
   last_date: string;
   count: number;
-  /** Null when a loan has none (its rate or term is not stated). */
+  /** Null when a loan has none (its rate or term is not stated, or its agreed payment is from before a prepayment). */
   min: number | null;
   /** Null when a loan's lender quotes no maximum, or every payment is fixed (`min` is then what is due). */
   max: number | null;

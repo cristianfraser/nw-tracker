@@ -2083,6 +2083,14 @@
           "figure": "Cuánto abonó a la deuda ({{currency}})",
           "figureRequired": "Ingresa cuánto abonó el prepago a la deuda."
         },
+        "outdatedPayment": {
+          "ask": "El dividendo pactado que está registrado, {{amount}}, se indicó el {{stated}}, antes del prepago del {{prepaid}}. El banco baja el dividendo y mantiene el plazo, así que indica el nuevo.",
+          "basis": "Propuesta calculada con los {{balance}} que se deben, las {{cuotas}} cuotas que quedan del plazo y la tasa del crédito, más los seguros de la última cuota ({{insurance}}).",
+          "noProposal": "No se puede proponer una cifra: faltan la tasa anual, el número de cuotas, el día de la cuota o los seguros de la última cuota.",
+          "confirm": "Sí, el dividendo ahora es {{amount}}",
+          "figure": "Nuevo dividendo pactado, con seguros ({{currency}})",
+          "figureRequired": "Ingresa el nuevo dividendo pactado."
+        },
         "paymentType": {
           "none": "Sin indicar",
           "variable": "Dividendo variable: eliges cuánto pagar sobre un mínimo",
@@ -2207,6 +2215,7 @@
       "prepaid": "prepagado",
       "invested": "invertido",
       "usualPace": "{{amount}}/mes",
+      "awaitingPayment": "dividendo nuevo por confirmar: el registrado es anterior al prepago del {{date}}",
       "minimum": "mínimo",
       "saving": "ahorro",
       "cuotasYears": "{{cuotas}} cuotas · {{years}} años",

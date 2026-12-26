@@ -2083,6 +2083,14 @@
           "figure": "What it took off the debt ({{currency}})",
           "figureRequired": "Enter what the prepayment took off the debt."
         },
+        "outdatedPayment": {
+          "ask": "The agreed payment on file, {{amount}}, was stated on {{stated}}, before the prepayment of {{prepaid}}. The bank lowers the payment and keeps the term, so state the new one.",
+          "basis": "Proposed from the {{balance}} owed, the {{cuotas}} payments left of the term and the loan's rate, with the last payment's insurance ({{insurance}}).",
+          "noProposal": "The app cannot propose a figure: it needs the annual rate, the number of payments, the payment's day and the insurance of the last payment.",
+          "confirm": "Yes, the payment is now {{amount}}",
+          "figure": "New agreed payment, insurance included ({{currency}})",
+          "figureRequired": "Enter the new agreed payment."
+        },
         "paymentType": {
           "none": "Not stated",
           "variable": "Variable: you choose what to pay above a minimum",
@@ -2207,6 +2215,7 @@
       "prepaid": "prepaid",
       "invested": "invested",
       "usualPace": "{{amount}}/month",
+      "awaitingPayment": "new payment to confirm: the one on file is from before the prepayment of {{date}}",
       "minimum": "minimum",
       "saving": "saving",
       "cuotasYears": "{{cuotas}} payments · {{years}} years",

@@ -9,7 +9,7 @@ import { cn } from "../../cn";
 import { formatMoney, formatNumberInput, parseNumberInputOrThrow } from "../../format";
 import { queryKeys } from "../../queries/keys";
 import { invalidateResources, resources } from "../../queries/resources";
-import type { LoanCapitalProposalDto, LoanFillStopDto, Money, MortgageCompletenessEntryDto } from "../../types";
+import type { LoanCapitalProposalDto, LoanFillStopDto, LoanOutdatedPaymentDto, Money, MortgageCompletenessEntryDto } from "../../types";
 import { useFormCheck } from "../ui/formCheck";
 import panel from "../panel/PanelForm.module.css";
 import styles from "./LoanBankPayments.module.css";
@@ -69,9 +69,10 @@ export function LoanData({ accountId, payCurrency }: { accountId: number; payCur
     <div className={styles.stack}>
       {entry.stop ? <StopText stop={entry.stop} /> : null}
       {entry.stop?.proposal ? <CapitalProposal key={`${entry.stop.proposal.id}:${entry.stop.proposal.capital.value}`} accountId={accountId} proposal={entry.stop.proposal} onDone={done} /> : null}
+      {entry.outdated_payment ? <OutdatedPayment key={`${entry.outdated_payment.prepaid_on}:${entry.outdated_payment.proposal?.payment.value}`} accountId={accountId} ask={entry.outdated_payment} onDone={done} /> : null}
       {entry.missing_required.length > 0 ? (
         <p>{t("accountDetail.depto.loanData.missing", { fields: mortgageFieldNames(t, entry.missing_required) })}</p>
-      ) : entry.stop || needed.length > 0 ? null : (
+      ) : entry.stop || entry.outdated_payment || needed.length > 0 ? null : (
         <p>{t("accountDetail.depto.loanData.complete")}</p>
       )}
       {needed.map((f) => (
@@ -120,20 +121,6 @@ function StopText({ stop }: { stop: LoanFillStopDto }) {
 /** What a prepayment took off the debt, worked out by the app: a yes, or the person's own figure. */
 function CapitalProposal({ accountId, proposal, onDone }: { accountId: number; proposal: LoanCapitalProposalDto; onDone: () => void }) {
   const { t } = useTranslation();
-  const [own, setOwn] = useState<string | null>(null);
-  const answer = useMutation({
-    mutationFn: (capital: number) => api.answerLoanCapitalFigure(accountId, { id: proposal.id, proposed_loan: proposal.capital.value, capital_loan: capital }),
-    onSuccess: onDone,
-  });
-  const saveOwn = useMutation({
-    mutationFn: async () => {
-      const typed = parseNumberInputOrThrow(own ?? "");
-      if (typed == null || !(typed > 0)) throw new Error(t("accountDetail.depto.loanData.proposal.figureRequired"));
-      await answer.mutateAsync(typed);
-    },
-  });
-  const busy = answer.isPending || saveOwn.isPending;
-  const error = saveOwn.error ?? answer.error;
   return (
     <div className={cn(styles.block, styles.stack)}>
       <p>
@@ -146,16 +133,84 @@ function CapitalProposal({ accountId, proposal, onDone }: { accountId: number; p
       {proposal.confirmed_before ? (
         <p className="muted">{t("accountDetail.depto.loanData.proposal.confirmedBefore", { amount: formatMoney(proposal.confirmed_before) })}</p>
       ) : null}
-      <div className={styles.row}>
-        <Button onClick={() => answer.mutate(proposal.capital.value)} disabled={busy}>
-          {t("accountDetail.depto.loanData.proposal.confirm", { amount: formatMoney(proposal.capital) })}
-        </Button>
-        {own == null ? (
-          <Button onClick={() => setOwn("")} disabled={busy}>
-            {t("accountDetail.depto.loanData.proposal.other")}
+      <FigureAnswer
+        proposed={{ value: proposal.capital.value, label: t("accountDetail.depto.loanData.proposal.confirm", { amount: formatMoney(proposal.capital) }) }}
+        figureLabel={t("accountDetail.depto.loanData.proposal.figure", { currency: proposal.capital.currency.toUpperCase() })}
+        requiredMessage={t("accountDetail.depto.loanData.proposal.figureRequired")}
+        send={(capital) => api.answerLoanCapitalFigure(accountId, { id: proposal.id, proposed_loan: proposal.capital.value, capital_loan: capital })}
+        onDone={onDone}
+      />
+    </div>
+  );
+}
+
+/** A fixed loan's agreed payment is from before a prepayment: the new one as the app works it out, or the lender's own figure. */
+function OutdatedPayment({ accountId, ask, onDone }: { accountId: number; ask: LoanOutdatedPaymentDto; onDone: () => void }) {
+  const { t } = useTranslation();
+  const { proposal } = ask;
+  return (
+    <div className={cn(styles.block, styles.stack)}>
+      <p>{t("accountDetail.depto.loanData.outdatedPayment.ask", { amount: formatMoney(ask.stated), stated: ask.stated_on, prepaid: ask.prepaid_on })}</p>
+      <p className="muted">
+        {proposal
+          ? t("accountDetail.depto.loanData.outdatedPayment.basis", {
+              balance: formatMoney(proposal.balance),
+              cuotas: proposal.cuotas,
+              insurance: formatMoney(proposal.insurance),
+            })
+          : t("accountDetail.depto.loanData.outdatedPayment.noProposal")}
+      </p>
+      <FigureAnswer
+        proposed={proposal ? { value: proposal.payment.value, label: t("accountDetail.depto.loanData.outdatedPayment.confirm", { amount: formatMoney(proposal.payment) }) } : null}
+        figureLabel={t("accountDetail.depto.loanData.outdatedPayment.figure", { currency: ask.stated.currency.toUpperCase() })}
+        requiredMessage={t("accountDetail.depto.loanData.outdatedPayment.figureRequired")}
+        send={(payment) => api.setLoanFields(accountId, { agreed_payment_loan: payment })}
+        onDone={onDone}
+      />
+    </div>
+  );
+}
+
+/** The answer to a figure the app proposes: a yes to it, or another one typed. With none proposed, only the typed one. */
+function FigureAnswer({
+  proposed,
+  figureLabel,
+  requiredMessage,
+  send,
+  onDone,
+}: {
+  proposed: { value: number; label: string } | null;
+  figureLabel: string;
+  requiredMessage: string;
+  send: (value: number) => Promise<unknown>;
+  onDone: () => void;
+}) {
+  const { t } = useTranslation();
+  const [own, setOwn] = useState<string | null>(proposed ? null : "");
+  const answer = useMutation({ mutationFn: send, onSuccess: onDone });
+  const saveOwn = useMutation({
+    mutationFn: async () => {
+      const typed = parseNumberInputOrThrow(own ?? "");
+      if (typed == null || !(typed > 0)) throw new Error(requiredMessage);
+      await answer.mutateAsync(typed);
+    },
+  });
+  const busy = answer.isPending || saveOwn.isPending;
+  const error = saveOwn.error ?? answer.error;
+  return (
+    <>
+      {proposed ? (
+        <div className={styles.row}>
+          <Button onClick={() => answer.mutate(proposed.value)} disabled={busy}>
+            {proposed.label}
           </Button>
-        ) : null}
-      </div>
+          {own == null ? (
+            <Button onClick={() => setOwn("")} disabled={busy}>
+              {t("accountDetail.depto.loanData.proposal.other")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {own == null ? null : (
         <form
           className={panel.form}
@@ -165,7 +220,7 @@ function CapitalProposal({ accountId, proposal, onDone }: { accountId: number; p
           }}
         >
           <label className={cn(panel.field, panel.fieldWide)}>
-            <span className="muted">{t("accountDetail.depto.loanData.proposal.figure", { currency: proposal.capital.currency.toUpperCase() })}</span>
+            <span className="muted">{figureLabel}</span>
             <input type="text" inputMode="decimal" value={own} onChange={(e) => setOwn(e.target.value)} />
           </label>
           <div className={panel.actions}>
@@ -176,7 +231,7 @@ function CapitalProposal({ accountId, proposal, onDone }: { accountId: number; p
         </form>
       )}
       {error ? <p className="error">{error.message}</p> : null}
-    </div>
+    </>
   );
 }
 

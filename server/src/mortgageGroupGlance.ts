@@ -130,9 +130,9 @@ function loanDto(accountId: number, name: string, glance: MortgageGlance, unit: 
             min_loan: next.min_loan,
             max_loan: next.max_loan,
             min: next.min_pay == null ? null : inUnit(next.min_pay, glance.payment_currency, unit, asOf, `account ${accountId} next cuota`),
-            ...(next.agreed
-              ? { agreed: { loan: next.agreed.loan, value: inUnit(next.agreed.pay, glance.payment_currency, unit, asOf, `account ${accountId} next cuota`) } }
-              : {}),
+            ...(next.agreed === undefined
+              ? {}
+              : { agreed: next.agreed && { loan: next.agreed.loan, value: inUnit(next.agreed.pay, glance.payment_currency, unit, asOf, `account ${accountId} next cuota`) } }),
           },
     annual_rate: monthlyRate == null ? null : (1 + monthlyRate) ** 12 - 1,
     payoff: payoff == null ? null : { date: payoff.end_date, cuotas: payoff.cuotas },
@@ -319,7 +319,7 @@ export async function buildMortgageGroupGlance(slug: string, unit: TsUnit): Prom
       last_date: dates[dates.length - 1]!,
       count: nextOnes.length,
       min: total("next cuota minimum", (n) => n.min_pay),
-      max: cuotas.every((c) => c.own.agreed) ? null : total("next cuota maximum", (n) => n.max_pay),
+      max: cuotas.every((c) => c.own.agreed !== undefined) ? null : total("next cuota maximum", (n) => n.max_pay),
     };
   }
 

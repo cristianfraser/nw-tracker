@@ -138,6 +138,7 @@ export function DeptoProjection({
     s.term === "max" ? t("accountDetail.depto.termMax") : t("accountDetail.depto.termYears", { years: years1(s.years ?? 0) });
   const label = (line: DeptoProjectionDto["lines"][number]) => {
     if (line.kind === "minimum") return t("accountDetail.depto.minimum");
+    if (line.awaiting_since != null) return t("accountDetail.depto.awaitingPayment", { date: line.awaiting_since });
     if (line.payment_loan == null) return "—";
     return t("accountDetail.depto.usualPace", { amount: formatMoney({ value: line.payment_loan, currency: loanCurrency }) });
   };
