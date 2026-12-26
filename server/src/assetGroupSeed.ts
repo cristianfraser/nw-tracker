@@ -88,6 +88,9 @@ const RETIREMENT_COUNTRY_ASSET_GROUPS: readonly SeedAssetGroupRow[] = [
   { slug: "retirement_us_hsa__hsa", label: "HSA", parent: "retirement_us_hsa", sort: 0 },
 ];
 
+/** The groups every database has: a slug that is none of them was made from an account's own name, ticker or number. */
+export const SEEDED_ASSET_GROUP_SLUGS: ReadonlySet<string> = new Set([...SEED_ASSET_GROUPS, ...RETIREMENT_COUNTRY_ASSET_GROUPS].map((g) => g.slug));
+
 export function ensureRetirementCountryAssetGroups(dbi: DatabaseType): void {
   const idOf = dbi.prepare("SELECT id FROM asset_groups WHERE slug = ?");
   const ins = dbi.prepare(

@@ -994,7 +994,8 @@ paths:
 
 - **A raw document a new source keeps is added to `DOCUMENT_RULES`** (`ingest/src/documentReplay/capture.ts`), and what
   its fetch does in a replay to `REPLAY_STEPS`: without them a document replay (`docs/document-replay.md`) builds an
-  installation without it. A path under `cfraser/` honours `CFRASER_CSV_DIR`, in Python too (`cfraser_dir.py`).
+  installation without it. A path under `cfraser/` honours `CFRASER_CSV_DIR`, in Python too (`cfraser_dir.py`);
+  only Lider's reader (`lider_bci_fetch.py`) does not.
 - **Stored readings are the record; history is never parsed again.** An accepted card parse
   (`ingest/python/cc_parse_acceptance.py`), a payslip's stored reading and a cartola's `ok` entry
   (`cartola_layout.py`) stand whatever the parser is now, because the parsers no longer read the old layouts. So a parser
