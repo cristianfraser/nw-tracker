@@ -58,6 +58,7 @@ import { applyCardPromotions } from "./cardPromotions/cardPromotionsApply.js";
 import { applyHolidayCalendars } from "./holidayCalendars/holidayCalendarsApply.js";
 import { applyMarketSessions } from "./marketCalendars/marketSessionsApply.js";
 import { applyBrokerCatalog, registerNotifiedFundSymbols } from "./brokerCatalog.js";
+import { settleFundNameContradictions } from "./brokerFundNames.js";
 import { applySecurityIssuers } from "./secIssuers.js";
 import { applyUtilityBills, settleUtilityBills } from "./utilityBillsApply.js";
 import {
@@ -186,9 +187,11 @@ const HANDLERS: IngestHandlerMap = {
   "unemployment_fund.balance": { apply: ({ payload }) => ({ details: applyUnemploymentFundBalance(payload) }) },
   "broker.positions": {
     prepare: (payload, { dryRun }) => registerBrokerPositionSymbols(payload, { dryRun }),
-    apply: ({ payload, prepared }) => ({
-      details: applyBrokerPositions(payload, prepared as BrokerPositionRegistration),
-    }),
+    apply({ payload, prepared }) {
+      const details = applyBrokerPositions(payload, prepared as BrokerPositionRegistration);
+      settleFundNameContradictions(payload.broker);
+      return { details };
+    },
   },
   "pension_account.certificates": {
     // The unit value's history, for a new account.
@@ -221,7 +224,13 @@ const HANDLERS: IngestHandlerMap = {
     prepare: (payload, { dryRun }) => registerNotifiedFundSymbols(payload, { dryRun }),
     apply: ({ payload }) => ({ details: applyBrokerNotifications(payload) }),
   },
-  "broker.catalog": { apply: ({ payload }) => ({ details: applyBrokerCatalog(payload) }) },
+  "broker.catalog": {
+    apply({ payload }) {
+      const details = applyBrokerCatalog(payload);
+      settleFundNameContradictions(payload.broker);
+      return { details };
+    },
+  },
   "security.issuers": { apply: ({ payload }) => ({ details: applySecurityIssuers(payload) }) },
   "card.payment_receipt": {
     apply({ payload, envelope }) {

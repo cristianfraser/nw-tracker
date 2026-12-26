@@ -133,10 +133,15 @@ paths:
     `ingest-notice:broker-mail-review:<broker>`, raised only by an applying run. The step fails on a template that
     misreads, a refused send, a `conflict` and an overdue dollar withdrawal. A new refusal a person cannot
     settle gets a code in the waiting list, or the notice asks for someone for ever.
-  - A mail waiting for what the install may get later, or for a fund's name, is imported again by every mail poll
-    (`brokers/mailsWaiting.ts`), which then asks the broker nothing. Never count a row only a person settles.
-  - A fund name that resolves to no symbol gets a Yahoo hint for a person, never a booking: shares on the wrong holding
-    cannot be undone.
+  - A mail waiting for what the install may get later, or for the ticker of a company name, is imported again by every mail poll
+    (`brokers/mailsWaiting.ts`), which then asks the broker nothing. Never count another row only a person settles.
+  - **A company name with no ticker is booked only when a public lookup is certain, else asked in the app**
+    (`brokerFundNames.ts`, whose header states the rule): shares on the wrong holding cannot be undone, so never loosen it to
+    a likeness or a pick. The feeder sends what Yahoo states (`fund_name_lookups`) and the server decides. No company goes
+    in code or a seed (`FUND_NAME_TICKERS` holds funds only). A read never changes a ticker on file, only contradicts it.
+    Yahoo's search returns 7 quotes at most whatever is asked and does not say it cut: a full answer is never proof.
+  - **A trade mail that is booked stays its row, whatever its name resolves to later** (`brokerBookedTrades.ts`): the
+    importer finds a trade by its accounts, so a name that comes to mean another ticker would book the mail twice.
   - **A deposit that checking already lists is that line, made the transfer in place** (`brokerDepositCheckingLines.ts`):
     same pesos to the coin, the mirror pairs' day rule or the bank's posting window, one line per mail
     (`broker_deposit_mail_claims`, which is how a mail sent again is known). Several lines or mails that fit are

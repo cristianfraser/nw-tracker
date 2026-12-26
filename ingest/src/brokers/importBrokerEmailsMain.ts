@@ -10,8 +10,8 @@
  * booked yet is retried by being sent again.
  *
  * What it leaves unbooked is sorted by `brokerMailReview.ts`, whose header says what each part
- * means. Recorded states never fail the step: a mail a person must settle (`manual`: an unknown
- * fund, two checking lines a deposit may be, a retiro request naming an account not on file, …), a
+ * means. Recorded states never fail the step: a mail a person must settle (`manual`: a company name
+ * with no ticker, two checking lines a deposit may be, a retiro request naming an account not on file, …), a
  * mail that waits for the installation (no checking account on file yet, a position's earlier
  * history) and the mails no template reads (counted by subject pattern). They are the broker's one
  * notice, `ingest-notice:broker-mail-review:<broker>`, which ends on the run that finds none; a
@@ -31,8 +31,9 @@
  * (`cash_openings`). A deposit whose debit checking
  * already lists is matched to that line, which becomes the transfer (`promoted`).
  *
- * A buy or sale of a fund the server has no ticker for is looked up on Yahoo by name and the
- * candidate is printed with it.
+ * A buy or sale whose company name the server has no ticker for is looked up on Yahoo's public pages
+ * (`tickerLookup.ts`) and the mails are sent once more with the answer: the server books the trade when
+ * that settles the name, else asks the person in the app.
  *
  * Fintual's positions (`broker.positions`, the names it prints beside its symbols) are a step of
  * their own, `import:fintual-positions`, run before this one where Fintual is signed in to: this
@@ -42,7 +43,7 @@
  * which opens the Racional browser only when it names Racional.
  */
 import crypto from "node:crypto";
-import { brokerNotificationsKind, type BrokerNotificationPlanRow, type BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
+import { brokerNotificationsKind, type BrokerFundNameLookup, type BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
 import { describeIngestFailure, ingestClient } from "../serverApi.js";
 import { reportKeyedNotices, reportStepResult } from "../stepResult.js";
 import { brokerImportExitCode, brokerMailReviewNotices, brokerMailReviewSubject, reviewBrokerImport } from "./brokerMailReview.js";
@@ -50,12 +51,21 @@ import { brokerNotificationsFromScan, unclassifiedFromScan } from "./brokerEmail
 import { recordMailsWaiting, rowsWaiting } from "./mailsWaiting.js";
 import { readStagedBrokerEmails } from "./stagedScans.js";
 import { logWireBookings } from "../wires/incomingWiresStep.js";
-import { describeTickerHint, lookUpTickerHint } from "./tickerLookup.js";
+import { sendWithLookups } from "./tickerLookup.js";
 
 const brokerArg = /^--broker=(fintual|racional)$/.exec(process.argv.find((a) => a.startsWith("--broker=")) ?? "");
 if (!brokerArg) throw new Error("usage: importBrokerEmailsMain.ts --broker=fintual|racional [--apply]");
 const broker = brokerArg[1] as "fintual" | "racional";
 const apply = process.argv.includes("--apply");
+
+/** The second send's details with what only the first one could report: what it wrote. */
+function withFirstSend(first: BrokerNotificationsApplyDetails, second: BrokerNotificationsApplyDetails): BrokerNotificationsApplyDetails {
+  for (const r of first.planned) {
+    if (r.state !== "manual" && r.state !== "duplicate") console.log(`  ${r.occurred_on}  ${r.kind} ${r.amount} ${r.currency}  ${r.legs ?? "(no legs)"}  [${r.state}] in the first send`);
+  }
+  const created = [...(first.accounts_created ?? []), ...(second.accounts_created ?? [])];
+  return { ...second, written: first.written + second.written, ...(created.length > 0 ? { accounts_created: created } : {}) };
+}
 
 async function main(): Promise<number> {
   const { files, scan } = readStagedBrokerEmails();
@@ -63,15 +73,27 @@ async function main(): Promise<number> {
   const unclassified = unclassifiedFromScan(scan, broker);
   const payload = brokerNotificationsKind.payload.parse({ broker, notifications, unclassified });
 
-  let details: BrokerNotificationsApplyDetails;
-  try {
-    const ids = notifications.map((n) => n.message_id).sort().join("\n");
-    const result = await ingestClient().send(brokerNotificationsKind, payload, {
+  const ids = notifications.map((n) => n.message_id).sort().join("\n");
+  const send = async (lookups: BrokerFundNameLookup[]): Promise<BrokerNotificationsApplyDetails> => {
+    const result = await ingestClient().send(brokerNotificationsKind, lookups.length > 0 ? { ...payload, fund_name_lookups: lookups } : payload, {
       channel: "email",
       ref: `${broker}-notifications|${crypto.createHash("sha256").update(ids).digest("hex")}`,
       label: `${notifications.length} ${broker} notification(s) from ${files.length} scan file(s)`,
     }, { dryRun: !apply });
-    details = result.details as BrokerNotificationsApplyDetails;
+    return result.details as BrokerNotificationsApplyDetails;
+  };
+
+  let details: BrokerNotificationsApplyDetails;
+  try {
+    const { first, second } = await sendWithLookups(send);
+    details = second?.details ?? first;
+    for (const l of second?.lookups ?? []) {
+      const settled = details.fund_names_resolved?.find((r) => r.name === l.name);
+      const failed = l.result.status === "failed" ? ` (the lookup failed: ${l.result.error})` : "";
+      console.log(`  «${l.name}» ${settled ? `${apply ? "is" : "would be"} ${settled.symbol}: one US listing has the name and traded at the mail's price` : `is not certain: asked in the app, or looked up again first${failed}`}`);
+    }
+    // What the first send wrote is on file for the second: say it all.
+    if (apply && second != null) details = withFirstSend(first, second.details);
   } catch (err) {
     console.error(`FAILED: ${describeIngestFailure(err)}`);
     return 1;
@@ -132,13 +154,7 @@ async function main(): Promise<number> {
       console.log(`  ${arrivals.expired.length} past request(s) with nothing that landed them stored as expired (first import)`);
     }
   }
-  // A fund the server has no ticker for: a candidate for the person who settles the row.
-  const hints = new Map<BrokerNotificationPlanRow, string>();
-  for (const r of details.planned) {
-    if (r.state !== "manual" || !r.unknown_fund) continue;
-    hints.set(r, describeTickerHint(r.unknown_fund.name, r.unknown_fund.price, await lookUpTickerHint(r.unknown_fund.name)));
-  }
-  const review = reviewBrokerImport(details, hints);
+  const review = reviewBrokerImport(details);
   if (review.unrecognised.length > 0) {
     console.log(`\nMail no template reads, by subject pattern — listed in the broker's notice until a template reads it:`);
     for (const t of review.unrecognised) console.log(`  ${t.money_words ? "⚠ " : "  "}${String(t.count).padStart(4)} × ${t.pattern.slice(0, 100)}  (latest ${t.latest_on})`);

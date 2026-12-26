@@ -149,6 +149,8 @@ export const resources = {
   jobQueue: (): Invalidation[] => [{ queryKey: queryKeys.jobQueue() }],
   ingestRuns: (): Invalidation[] => [{ queryKey: queryKeys.ingestRunsStatus() }],
   genericUniqueMerchants: (): Invalidation[] => [{ queryKey: queryKeys.genericUniqueMerchants() }],
+  /** A broker's company name answered: the names on file, and the condition that asked. */
+  brokerFundNames: (): Invalidation[] => [{ queryKey: queryKeys.brokerFundNames() }, { queryKey: queryKeys.messagesAll() }],
   /**
    * A message's read or resolved state: every message list and count, and the job rows that list
    * their messages (and count the open ones).

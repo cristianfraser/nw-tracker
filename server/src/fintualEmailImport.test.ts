@@ -106,8 +106,6 @@ describe("fintualEmailImport", () => {
   });
 
   it("falls back to the fund-name map for an ordinary purchase", () => {
-    // No dividend to pair with — e.g. "Invertiste US $2.867,19 … acciones de Linde plc".
-    expect(tickerFromFundName("Linde plc")).toBe("LIN");
     expect(tickerFromFundName("State Street SPDR S&P 500 ETF Trust")).toBe("SPY");
     expect(tickerFromFundName("Some Brand New Fund")).toBeNull();
   });
@@ -126,11 +124,11 @@ describe("fintualEmailImport", () => {
       currency: "usd",
     });
     const [buy] = planFintualEmailBatch([unknown]);
-    expect(buy!.requires_manual).toMatch(/neither Fintual.s positions read nor its catalog names "Some Brand New Fund"/);
-    expect(buy!.unknown_fund).toEqual({ name: "Some Brand New Fund", price: 100 });
+    expect(buy!.requires_manual).toMatch(/no ticker is on file for "Some Brand New Fund"/);
+    expect(buy!.unknown_fund).toEqual({ name: "Some Brand New Fund", price: 100, lookup_due: true });
     const row = brokerPlanRow(buy!);
     expect(row.state).toBe("manual");
-    expect(row.unknown_fund).toEqual({ name: "Some Brand New Fund", price: 100 });
+    expect(row.unknown_fund).toEqual({ name: "Some Brand New Fund", price: 100, lookup_due: true });
   });
 
   it("plans the SPY pair as the ledger's own DRIP shape", () => {
@@ -157,15 +155,15 @@ describe("fintualEmailImport", () => {
 
   it("prefers the fund name over the amount pairing when reinvestment is off", () => {
     // Dividend reinvestment disabled, and the cash later spent on a DIFFERENT instrument that
-    // happens to cost the same on the same day. Pairing would say SPY; the subject says LIN.
+    // happens to cost the same on the same day. Pairing would say SPY; the subject says SOXQ.
     const seeded = seedFintualAccounts();
     if (!seeded) return;
     const dividend = DIVIDEND;
     const otherBuy = brokerNotification({
       kind: "buy",
-      subject: "Invertiste US $1,67 dólares en 0,002 acciones de Linde plc",
+      subject: "Invertiste US $1,67 dólares en 0,002 acciones de Invesco PHLX Semiconductor ETF",
       occurred_at: "2026-08-05T14:00:00Z",
-      fund_name: "Linde plc",
+      fund_name: "Invesco PHLX Semiconductor ETF",
       amount: 1.67,
       units: "0.002",
       currency: "usd",
@@ -173,7 +171,7 @@ describe("fintualEmailImport", () => {
     // Both resolve and they disagree → refuse rather than pick one.
     const planned = planFintualEmailBatch([dividend, otherBuy]);
     const buy = planned.find((p) => p.source.kind === "buy")!;
-    expect(buy.requires_manual).toMatch(/names LIN but pairs by amount with a SPY dividend/);
+    expect(buy.requires_manual).toMatch(/names SOXQ but pairs by amount with a SPY dividend/);
     // The dividend itself is unaffected — it is always equity → cash.
     expect(planned.find((p) => p.source.kind === "dividend")!.requires_manual).toBeNull();
   });

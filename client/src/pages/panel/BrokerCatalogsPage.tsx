@@ -1,10 +1,11 @@
 import { useState } from "react";
+import { FundNamesOnFile } from "../../components/messages/FundNamesOnFile";
 import { PageGridTile } from "../../components/layout/PageGridTile";
 import { OpenRow, OpenRows, RowFacts } from "../../components/ui/OpenRows";
 import { formatDateTimeLabel } from "../../formatDateLabel";
 import { formatGroupedDecimal } from "../../format";
 import { useTranslation } from "../../i18n";
-import { useBrokerCatalogIssuers } from "../../queries/hooks";
+import { useBrokerCatalogIssuers, useBrokerFundNames } from "../../queries/hooks";
 import { queryLoadError, queryShowsLoading } from "../../queries/pageShapeReady";
 import type {
   CatalogBuyableFilter,
@@ -53,6 +54,7 @@ export function BrokerCatalogsPage() {
   const [buyable, setBuyable] = useState<CatalogBuyableFilter>("all");
   const [situs, setSitus] = useState<CatalogIssuerSitus | "all">("all");
   const query = useBrokerCatalogIssuers(market, buyable);
+  const fundNames = useBrokerFundNames();
   const data = query.data;
   const loading = queryShowsLoading(query);
 
@@ -113,6 +115,12 @@ export function BrokerCatalogsPage() {
             <GroupRow key={`${g.situs}|${g.country ?? ""}`} group={g} brokerCounts={brokerCounts} />
           ))}
         </OpenRows>
+      </PageGridTile>
+
+      <PageGridTile id="fund-names">
+        <h2 className="flow-section-title">{t("fundNames.title")}</h2>
+        <p className="muted">{t("fundNames.intro")}</p>
+        {fundNames.error && !fundNames.data ? <p className="error">{fundNames.error.message}</p> : <FundNamesOnFile names={fundNames.data?.names ?? []} loading={fundNames.isPending} />}
       </PageGridTile>
     </>
   );

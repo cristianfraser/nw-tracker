@@ -609,6 +609,10 @@ export function useBrokerCatalogIssuers(
   });
 }
 
+export function useBrokerFundNames() {
+  return useQuery({ queryKey: queryKeys.brokerFundNames(), queryFn: () => api.brokerFundNames() });
+}
+
 export function useUsageReport(days: import("../types").UsageReportWindow) {
   return useQuery({
     queryKey: queryKeys.usageReport(days),
@@ -811,6 +815,17 @@ export function useMarkMessageReadMutation() {
     mutationFn: (id: number) => api.markMessageRead(id),
     onSuccess: () => {
       void invalidateResources(queryClient, resources.messageReadState());
+    },
+  });
+}
+
+/** Says which ticker a broker's company name is: its question ends, and the names on file show it. */
+export function useBrokerFundNameAnswerMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.answerBrokerFundName,
+    onSuccess: () => {
+      void invalidateResources(queryClient, resources.brokerFundNames());
     },
   });
 }

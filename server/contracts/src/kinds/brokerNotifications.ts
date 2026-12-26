@@ -141,6 +141,58 @@ export const unclassifiedBrokerMailSchema = z
 
 export type UnclassifiedBrokerMail = z.infer<typeof unclassifiedBrokerMailSchema>;
 
+/** The most listings one name lookup carries. */
+export const FUND_NAME_LISTINGS_MAX = 40;
+
+/**
+ * What a public symbol lookup answered for the company or fund name of a trade that states no ticker:
+ * every US-listed share or fund it found and, where exactly one prints that name
+ * (`formats/securityName.ts`), what that listing traded at on the trades' days. Facts only: the server
+ * decides whether they settle which listing the name is (`brokerFundNames.ts`).
+ */
+export const brokerFundNameLookupSchema = z
+  .object({
+    /** The name as the notification prints it. */
+    name: z.string().min(1).max(200),
+    looked_up_at: z.iso.datetime({ offset: true }),
+    result: z.discriminatedUnion("status", [
+      z
+        .object({
+          status: z.literal("answered"),
+          /** False when the lookup may have found more than it returned, or found a line it cannot judge. */
+          complete: z.boolean(),
+          listings: z
+            .array(
+              z
+                .object({
+                  symbol: z.string().regex(/^[A-Z0-9][A-Z0-9.\-]{0,14}$/),
+                  /** What it prints as its name, the full one first. */
+                  names: z.array(z.string().min(1).max(300)).max(4),
+                  exchange: z.string().min(1).max(40),
+                  /** Listed on a US exchange, or only quoted over the counter. */
+                  venue: z.enum(["us_exchange", "us_otc"]),
+                })
+                .strict()
+            )
+            .max(FUND_NAME_LISTINGS_MAX),
+          /** The matching listing's days, in New York, at the prices of the day itself (later splits undone). */
+          traded: z
+            .object({
+              symbol: z.string().min(1).max(15),
+              currency: currencyCodeSchema.nullable(),
+              days: z.array(z.object({ day: z.iso.date(), low: z.number().positive(), high: z.number().positive() }).strict()),
+            })
+            .strict()
+            .nullable(),
+        })
+        .strict(),
+      z.object({ status: z.literal("failed"), error: z.string().min(1).max(500) }).strict(),
+    ]),
+  })
+  .strict();
+
+export type BrokerFundNameLookup = z.infer<typeof brokerFundNameLookupSchema>;
+
 /**
  * Every money notification a broker has sent that the feeder still holds — the whole set each
  * time, not only new ones: the server books what is complete and not yet in the ledger, so a
@@ -162,6 +214,8 @@ export const brokerNotificationsKind = defineIngestKind({
        * no `unrecognised_templates`.
        */
       unclassified: z.array(unclassifiedBrokerMailSchema).optional(),
+      /** Lookups of the names an earlier send's plan asked for (`unknown_fund.lookup_due`). */
+      fund_name_lookups: z.array(brokerFundNameLookupSchema).min(1).optional(),
     })
     .strict()
     .refine((p) => new Set(p.notifications.map((n) => n.message_id)).size === p.notifications.length, {
@@ -194,16 +248,21 @@ export type BrokerNotificationPlanRow = {
    * does not have and no mail can create (the bank account a deposit left). `goal_name_ambiguous`: it names a Fintual
    * goal by a name two accounts carry. `goal_name_unconfirmed`: by one that may be another name of a tracked goal, until the
    * person says whose it is. `checking_line_ambiguous`: a deposit that checking lists, where amount and day
-   * cannot say which of several lines (or of several mails) is which. The first two wait for the install
+   * cannot say which of several lines (or of several mails) is which. `fund_name_unanswered`: a trade of a company
+   * name no ticker is on file for, asked in the app. `fund_name_contradicted`: the broker prints that name beside another
+   * ticker than the one on file. The first two wait for the install
    * ({@link BROKER_PLAN_WAITING_CODES}); the others, and a `manual` row with no code, need a person.
    */
-  code?: "position_history_missing" | "undeclared_account" | "goal_name_ambiguous" | "goal_name_unconfirmed" | "checking_line_ambiguous";
-  /** A buy or sale whose fund name no ticker is known for (the feeder looks the name up). */
-  unknown_fund?: { name: string; price: number | null } | null;
+  code?: "position_history_missing" | "undeclared_account" | "goal_name_ambiguous" | "goal_name_unconfirmed" | "checking_line_ambiguous" | "fund_name_unanswered" | "fund_name_contradicted";
+  /** A buy or sale whose fund name no ticker is known for. `lookup_due`: the feeder looks the name up and sends again. */
+  unknown_fund?: { name: string; price: number | null; lookup_due?: boolean } | null;
 };
 
 /** The refusals that end by themselves once the install has what the mail needs: nobody is asked to act on them. */
 export const BROKER_PLAN_WAITING_CODES: readonly NonNullable<BrokerNotificationPlanRow["code"]>[] = ["position_history_missing", "undeclared_account"];
+
+/** The refusals a person ends by answering in the app: the mails are sent again until then, since nothing tells the feeder. */
+export const BROKER_PLAN_ANSWERED_CODES: readonly NonNullable<BrokerNotificationPlanRow["code"]>[] = ["fund_name_unanswered", "fund_name_contradicted"];
 
 /** `details` of an applied `broker.notifications`. */
 export type BrokerNotificationsApplyDetails = {
@@ -222,6 +281,8 @@ export type BrokerNotificationsApplyDetails = {
   usd_withdrawals: IncomingWireBookingReport | null;
   /** Broker cash accounts this send created, each from the first notification that states it (absent when none). */
   accounts_created?: { name: string; import_key: string; account_id: number }[];
+  /** Names whose ticker this send's lookups settled (absent when none). */
+  fund_names_resolved?: { name: string; symbol: string }[];
   /** Fintual only: movements stamped with their mail's send time (`movement_event_times`). */
   event_times_stamped?: number;
   /** Fintual only: money requested and not landed yet (`pending_arrivals`). */

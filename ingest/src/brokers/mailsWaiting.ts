@@ -1,13 +1,13 @@
 /**
  * Which broker's staged mails the last applied import left waiting for something the installation may
  * get later (`cfraser/.broker-mail-waiting.json`): an account not on file, a position's earlier
- * history, a fund neither the positions read nor the broker's catalog named. Such a mail books by
+ * history, the ticker of a company name, which the person answers in the app. Such a mail books by
  * being sent again, so the mail poll imports a broker listed here although no new mail came. A row
- * only a person can settle is not counted: it would keep every mail poll importing for good.
+ * only a person can settle otherwise is not counted: it would keep every mail poll importing for good.
  */
 import fs from "node:fs";
 import path from "node:path";
-import { BROKER_PLAN_WAITING_CODES, type BrokerNotificationPlanRow } from "nw-tracker-contracts";
+import { BROKER_PLAN_ANSWERED_CODES, BROKER_PLAN_WAITING_CODES, type BrokerNotificationPlanRow } from "nw-tracker-contracts";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { z } from "zod";
 import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
@@ -25,7 +25,7 @@ function readWaiting(): z.infer<typeof waitingSchema> {
 
 /** The planned rows a later import may book by itself. */
 export function rowsWaiting(planned: readonly BrokerNotificationPlanRow[]): number {
-  return planned.filter((r) => r.state === "manual" && (r.unknown_fund != null || (r.code != null && BROKER_PLAN_WAITING_CODES.includes(r.code)))).length;
+  return planned.filter((r) => r.state === "manual" && r.code != null && (BROKER_PLAN_ANSWERED_CODES.includes(r.code) || BROKER_PLAN_WAITING_CODES.includes(r.code))).length;
 }
 
 /** Keep what an applied import of `broker`'s mails left waiting. */

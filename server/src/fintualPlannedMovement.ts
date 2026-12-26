@@ -1,6 +1,6 @@
 /** One ledger row a Fintual mail plans (`fintualEmailImport.ts`, `fintualGoalMails.ts`): what the apply writes, or why it does not. */
 import type { SplitCredit } from "./fintualWithdrawalPairing.js";
-import type { BrokerNotification } from "nw-tracker-contracts";
+import type { BrokerNotification, BrokerNotificationPlanRow } from "nw-tracker-contracts";
 import type { BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
 
 export type FintualPlannedMovement = {
@@ -72,6 +72,6 @@ export type FintualPlannedMovement = {
   split_deposit?: boolean;
   /** The goal a `goal_name_ambiguous` or `goal_name_unconfirmed` row could not place, when the mail names several. */
   refused_goal?: string;
-  /** A buy or sale whose fund name `FUND_NAME_TICKERS` does not know: the feeder looks it up. */
-  unknown_fund?: { name: string; price: number | null } | null;
+  /** A buy or sale whose fund name no ticker is on file for (`BrokerNotificationPlanRow.unknown_fund`). */
+  unknown_fund?: BrokerNotificationPlanRow["unknown_fund"];
 };
