@@ -320,8 +320,9 @@ export const ATOMS = {
   }),
 
   // Broker and wallet imports
+  // The Fintual reads hold a browser's lock: one that finds its session ended signs in again, in a Chrome window.
   /** Fintual's own names for its holdings, before its mail. Where nobody signed in the command passes having done nothing, and says why. */
-  fintualPositions: defineAtom({ id: "fintual-positions", script: "import:fintual-positions", source: "fintual", resource: "http" }, applyDry(MAILED, "Fintual positions", DAILY)),
+  fintualPositions: defineAtom({ id: "fintual-positions", script: "import:fintual-positions", source: "fintual", resource: "portal:fintual" }, applyDry(MAILED, "Fintual positions", DAILY)),
   // A deposit mail books checking → broker (a bank debit already on file is left for a person).
   fintualEmails: defineAtom(
     { id: "fintual-emails", script: "import:fintual-emails", resource: "server", needs: ["broker-mail", "fintual-catalog", "checking-lines"], provides: ["checking-lines", "broker-movements"] },
@@ -346,7 +347,7 @@ export const ATOMS = {
    * balance and shares held to the ledger. The mail poll runs it after a broker mail's import, so a
    * movement the mail did not book shows as a difference minutes after the mail.
    */
-  fintualWallet: defineAtom({ id: "fintual-wallet", script: "import:fintual-wallet", source: "fintual", resource: "http", needs: ["broker-movements"] }, applyDry(ALL, "Fintual wallet interest", HOURLY)),
+  fintualWallet: defineAtom({ id: "fintual-wallet", script: "import:fintual-wallet", source: "fintual", resource: "portal:fintual", needs: ["broker-movements"] }, applyDry(ALL, "Fintual wallet interest", HOURLY)),
   // Twice a portal step's bound: about monthly the crawl also walks the whole catalog (~2 000 searches).
   racionalFetch: defineAtom({ id: "racional-fetch", script: "fetch:racional", source: "racional", resource: "portal:racional", timeoutMs: 2 * PORTAL_STEP_TIMEOUT_MS, needs: ["broker-mail"], provides: ["racional-read"] }, {
     run: form(MAILED, "fetch Racional"),
@@ -377,7 +378,7 @@ export const ATOMS = {
   /** The exchanges' sessions, read at most weekly, after the holidays the server holds the NYSE's closed days to (`holidays/sessionsMain.ts`). */
   marketSessions: defineAtom({ id: "market-sessions", script: "fetch:market-sessions", resource: "server" }, runDry(DAILY, "Market sessions")),
   /** Fintual's whole asset catalog, read at most every 28 days: the names a broker mail resolves by when no positions read has them (`fintual/catalogMain.ts`). */
-  fintualCatalog: defineAtom({ id: "fintual-catalog", script: "fetch:fintual-catalog", source: "fintual", resource: "http", provides: ["fintual-catalog"] }, runDry(DAILY, "Fintual catalog")),
+  fintualCatalog: defineAtom({ id: "fintual-catalog", script: "fetch:fintual-catalog", source: "fintual", resource: "portal:fintual", provides: ["fintual-catalog"] }, runDry(DAILY, "Fintual catalog")),
   /** Who issues each US-listed security, from the SEC's EDGAR (at most 3 000 records a run, ~7 min). */
   secIssuers: defineAtom({ id: "sec-issuers", script: "fetch:sec-issuers", resource: "http" }, runDry(DAILY, "SEC issuers")),
   /**
