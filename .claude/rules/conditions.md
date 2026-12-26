@@ -48,7 +48,7 @@ paths:
 `mortgage-field-differs:<loan>:<field>`, `mortgage-cuota-day-missing:<loan>`,
 `mortgage-agreed-payment-outdated:<loan>`, `mortgage-grace-missing:<loan>`, `mortgage-charged-outside-differs:<loan>`,
 `mortgage-fill-stopped:<loan>`,
-`fintual-login`, `fintual-goal-shares:<account>`, `fintual-goal-nav:<account>`, `fintual-goal-name:<name>`, `broker-fund-name:<broker>:<name>`, `broker-fund-name-contradicted:<broker>:<name>`, `pension-transfer:<account>`, `pension-pair-contradicted:<movement>`, `retiro-unlisted:<movement>`, `deposit-unlisted:<movement>`, `broker-lines:<broker>`, `unemployment-fund:<account>`,
+`fintual-login`, `fintual-goal-shares:<account>`, `fintual-goal-nav:<account>`, `fintual-goal-name:<name>`, `broker-fund-name:<broker>:<name>`, `broker-fund-name-contradicted:<broker>:<name>`, `pension-transfer:<account>`, `pension-pair-contradicted:<movement>`, `retiro-unlisted:<movement>`, `deposit-unlisted:<movement>`, `deposit-line-tie:<movement>`, `broker-lines:<broker>`, `unemployment-fund:<account>`,
 `unemployment-fund-month:<account>`, `unemployment-fund-statements-waiting`, `unemployment-fund-payments-waiting`, `unemployment-fund-withdrawals-differ`, `dj1929-broker:<broker>:<tax year>`, `bank-interest:<tax year>`, `savings-row-kinds:<account>`,
 `late-document:<account>:<kind>:<currency>:<month>`, `late-document-check`, `reminder:<id>`,
 `shipment-carrier:<id>`, `grocery-receipt:<root>/<dir>`,
@@ -70,6 +70,8 @@ paths:
   notification per account per day and family, none for the difference last notified, one when a notified one ends.
   Their conditions are raised already read wherever none is due, so an open condition is not proof the owner was
   notified.
+- **A key has one open notification** (a unique index). Raised again while open, `insertAppMessage` puts the new text on
+  that row, unread again, and keeps the old text as a log: never `INSERT` a keyed row elsewhere.
 - **One-shot findings carry no key**, and only a notification may carry one: a `log` is never resolved, so
   `insertAppMessage` throws on a keyed one.
 - **Resolving by hand means «I know».** A condition raised on each occurrence comes back on the next. A failing sync

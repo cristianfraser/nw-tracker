@@ -1,6 +1,9 @@
 import { minorAmountSql } from "./moneySql.js";
 import { BROKER_SETTLEMENT_WINDOW_DAYS } from "./brokerAdapter.js";
 import { brokerPrintedOn, lineMayBeOf } from "./brokerBankLines.js";
+import { releaseContestedLines } from "./brokerLineRelease.js";
+import { retiroLineDays } from "./brokerMailTransfers.js";
+import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
 import { bankPostedOn, recordBankPosting } from "./movementBankPostings.js";
 import { db } from "./db.js";
 import { movementNotHistoryGapSql } from "./bankHistoryGaps.js";
@@ -77,7 +80,33 @@ export function retiroDestinationAccount(destinationAccount: string | null | und
 }
 
 /** A retiro looking for its credit: `from` says which goal's it is, so two of one goal are interchangeable. */
-export type RetiroCreditQuery = { account_id: number; amount: number; paid_on: string; from: string | number };
+export type RetiroCreditQuery = { account_id: number; amount: number; paid_on: string; from: string | number; message_id: string };
+
+const pesoCoins = (amount: number): number => Math.round(amount * 10 ** currencyMinorDigits(HOME_CURRENCY));
+
+/** The plain credits of an account a retiro may be: never a history gap's entry. */
+function unpairedCredits(accountId: number): { id: number; day: string; signed_coins: number }[] {
+  return db
+    .prepare(
+      `SELECT id, occurred_on AS day, amount_minor AS signed_coins FROM movements
+       WHERE account_id = ? AND amount_minor > 0 AND currency = '${HOME_CURRENCY}' AND ${movementNotHistoryGapSql("movements")}
+       ORDER BY occurred_on, id`
+    )
+    .all(accountId) as { id: number; day: string; signed_coins: number }[];
+}
+
+/** Takes back the matches the retiros of a send would not make together (`brokerLineRelease.ts`); returns how many. */
+export function releaseContestedRetiros(queries: readonly RetiroCreditQuery[], messageIds: ReadonlySet<string>): number {
+  const looking = queries.map((q) => ({
+    message_id: q.message_id,
+    mail_day: q.paid_on,
+    ...retiroLineDays(q.paid_on),
+    signed_coins: pesoCoins(q.amount),
+    account_ids: [q.account_id],
+    kind: q.from,
+  }));
+  return releaseContestedLines({ broker: "fintual", side: "in", looking, messageIds, plain: unpairedCredits });
+}
 
 /**
  * For each retiro of a batch (null: not one looking), its credit among the unpaired ones of its pesos
@@ -89,25 +118,16 @@ export type RetiroCreditQuery = { account_id: number; amount: number; paid_on: s
  * rewrite a real relationship. A credit dated before the payment day cannot be this retiro's money.
  */
 export function matchRetiroCredits(queries: readonly (RetiroCreditQuery | null)[]): (CheckingCreditMatch | "ambiguous" | null)[] {
-  const fitting = db.prepare(
-    `SELECT id, occurred_on FROM movements
-     WHERE account_id = ?
-       AND from_account_id IS NULL AND to_account_id IS NULL
-       AND ${movementNotHistoryGapSql("movements")}
-       AND currency = 'clp'
-       AND ROUND(${minorAmountSql("amount_minor", "currency")}) = ROUND(?)
-       AND occurred_on BETWEEN ? AND ?
-     ORDER BY occurred_on, id`
-  );
   const candidates = queries.map((q) =>
     q == null
       ? null
-      : (fitting.all(q.account_id, q.amount, q.paid_on, chileCalendarAddDays(q.paid_on, WITHDRAWAL_PAIR_WINDOW_DAYS)) as CheckingCreditMatch[])
-          .map((row) => ({ row, printed: brokerPrintedOn(row.id) }))
+      : unpairedCredits(q.account_id).filter((c) => c.signed_coins === pesoCoins(q.amount) && c.day >= q.paid_on && c.day <= retiroLineDays(q.paid_on).last_day)
+          .map(({ id, day }) => ({ row: { id, occurred_on: day }, printed: brokerPrintedOn(id) }))
           .filter(({ printed }) => lineMayBeOf(printed, "fintual"))
-          .map(({ row, printed }) => ({ ...row, named: printed != null, distance: Math.abs(daysBetweenIso(q.paid_on, row.occurred_on)) }))
+          .map(({ row, printed }) => ({ ...row, day: row.occurred_on, named: printed != null, distance: Math.abs(daysBetweenIso(q.paid_on, row.occurred_on)) }))
   );
-  return brokerLineVerdicts(candidates, (i) => queries[i]?.from ?? "").map((verdict, i) => {
+  const seekers = queries.map((q, i) => (q == null ? null : { candidates: candidates[i] ?? [], kind: q.from, mail_day: q.paid_on, message_id: q.message_id }));
+  return brokerLineVerdicts(seekers).map((verdict, i) => {
     if (verdict == null) return null;
     if ("ambiguous" in verdict) return "ambiguous";
     const mine = candidates[i]?.find((c) => c.id === verdict.line);

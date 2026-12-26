@@ -25,6 +25,7 @@ import { brokerLineVerdicts } from "./matching/brokerLineVerdicts.js";
 export type OpenMailTransfer = {
   id: number;
   broker: BrokerSlug;
+  message_id: string;
   /** The day the mail states. */
   mail_day: string;
   /** The days a line may be dated to be its money. */
@@ -63,6 +64,8 @@ export type AssignableBankLine = {
 export type MailTransferVerdicts = {
   /** The ones that found their line. */
   listed_mail_transfers: Map<number, AssignableBankLine>;
+  /** The ones that had their line, and the line of this document that is it: of two alike, maybe not the one recorded. */
+  relisted: Map<number, AssignableBankLine>;
   /** The ones whose mail decides again: several lines, or another transfer, may be theirs. */
   withdrawn: number[];
   /** Of the withdrawn, the ones that had a line this document does not list: it gets its row back. */
@@ -81,7 +84,7 @@ export function assignTransferLegs(
   /** Among `storedLegs` too. */
   matched: readonly MatchedMailTransfer[] = []
 ): TransferLegAssignment {
-  const out: TransferLegAssignment = { leg_of: new Map(), listed_mail_transfers: new Map(), withdrawn: [], restored: [] };
+  const out: TransferLegAssignment = { leg_of: new Map(), listed_mail_transfers: new Map(), relisted: new Map(), withdrawn: [], restored: [] };
   const legs = storedLegs.map((l) => ({ ...l }));
   const consumed = new Set<number>();
   const settled = new Set<number>();
@@ -114,17 +117,18 @@ export function assignTransferLegs(
   const own = judged.map((t, i): Fitting => ({ key: -1 - i, signed_coins: t.signed_coins, stored_day: t.line.stored_day, printed: (listedLineOf(t.id) ?? t.line).printed }));
   const transfers = [...open, ...judged];
   const verdicts = brokerLineVerdicts(
-    transfers.map((t) =>
-      [...free, ...own]
+    transfers.map((t) => ({
+      candidates: [...free, ...own]
         .filter((l) => (l.key < 0 && transfers[open.length - 1 - l.key] === t) || fits(l, t))
-        .map((l) => ({ id: l.key, distance: Math.abs(daysBetweenIso(t.mail_day, l.stored_day)), named: l.printed != null }))
-    ),
-    (i) => transfers[i]?.other_account_id ?? -1
+        .map((l) => ({ id: l.key, day: l.stored_day, distance: Math.abs(daysBetweenIso(t.mail_day, l.stored_day)), named: l.printed != null })),
+      kind: t.other_account_id,
+      mail_day: t.mail_day,
+      message_id: t.message_id,
+    }))
   );
   for (const [i, t] of judged.entries()) {
     const verdict = verdicts[open.length + i];
-    // Between two mails' lines either way round is the same ledger.
-    if (verdict != null && "line" in verdict && verdict.line < 0) continue;
+    if (verdict != null && "line" in verdict && verdict.line === -1 - i) continue;
     out.withdrawn.push(t.id);
     const listed = listedLineOf(t.id);
     if (listed == null) {
@@ -153,5 +157,9 @@ export function assignTransferLegs(
   }
 
   claimBrokerFirst(lines.filter((l) => l.elsewhere !== true), () => legs);
+  for (const t of matched) {
+    const line = listedLineOf(t.id);
+    if (line != null) out.relisted.set(t.id, line);
+  }
   return out;
 }

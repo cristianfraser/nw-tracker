@@ -13,7 +13,7 @@ import { db } from "./db.js";
 import { importFintualCertificado } from "./fintualCertImport.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
 import { rolledBack } from "./ingestReceiver.js";
-import { convertMirrorPairs, undoMirrorConversion } from "./movementMirrorConvert.js";
+import { convertMirrorPairs, rejectMirrorPairs, undoMirrorConversion } from "./movementMirrorConvert.js";
 import { insertMovement } from "./movementWrites.js";
 import { markDuplicates, planRacionalMovement } from "./racionalMovementsImport.js";
 import { brokerMovement } from "./test/brokerMovementFixtures.js";
@@ -109,7 +109,9 @@ describe("a deposit on file by another route", () => {
         const { converted } = convertMirrorPairs([{ out_movement_id: single(lineDay, checking, -PESOS), in_movement_id: booked }]);
         const transferId = converted[0]!.transfer_movement_id;
         expect(rows(sendsNothing("fintual", mail)), lineDay).toEqual([["goal_investment", "duplicate", `movement ${transferId}`]]);
-        const { restored_in_id } = undoMirrorConversion(transferId);
+        const { restored_out_id, restored_in_id } = undoMirrorConversion(transferId);
+        // An undo in the app refuses the pair, or the next send of the mail would make it again.
+        rejectMirrorPairs([{ out_movement_id: restored_out_id, in_movement_id: restored_in_id }]);
         expect(rows(sendsNothing("fintual", mail)), lineDay).toEqual([["goal_investment", "duplicate", `movement ${restored_in_id}`]]);
       });
     }

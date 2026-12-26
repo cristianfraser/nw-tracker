@@ -5,8 +5,11 @@
  * the account until a person settles it, so it is said once and stays open; the pipeline's step does
  * not fail on it every night. It ends on the first check that no longer finds it: the bank listed it,
  * its credits took its place, or the movement is gone.
+ *
+ * And for a deposit on a goal alone that several bank lines may have paid, `deposit-line-tie:<movement>`: the
+ * goal is right, and one of those lines still counts as money that left. A person who ends it is not told again.
  */
-import { openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
+import { conditionEndedByHand, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { listOverdueUnlistedDeposits } from "./brokerMailTransfers.js";
 import type { UnlistedRetiro } from "./fintualSplitRetiros.js";
 
@@ -45,4 +48,25 @@ export function reportUnlistedDeposits(today: string, dryRun = false): string[] 
     for (const d of unlisted) raiseConditionOnce(d.key, DEPOSIT_UNLISTED_TITLE, `${d.text}.`);
   }
   return unlisted.map((d) => d.text);
+}
+
+const TIE_KEY_PREFIX = "deposit-line-tie:";
+const DEPOSIT_TIE_TITLE = "Several bank movements may be one deposit to a goal";
+
+/** A goal's row (`movement_id`) and the bank rows that may be the deposit it came from. */
+export type TiedDeposit = { movement_id: number; day: string; line_ids: readonly number[] };
+
+/** Raises the condition of each tie of a whole send of the broker's mails, and ends the ones it no longer finds. */
+export function reportTiedDeposits(ties: readonly TiedDeposit[]): void {
+  const found = new Map(ties.map((t) => [`${TIE_KEY_PREFIX}${t.movement_id}`, t]));
+  for (const key of openAppMessageKeys(TIE_KEY_PREFIX)) if (!found.has(key)) resolveAppMessages(key);
+  for (const [key, t] of found) {
+    if (conditionEndedByHand(key)) continue;
+    const lines = `checking movement${t.line_ids.length === 1 ? "" : "s"} ${t.line_ids.join(", ")}`;
+    raiseConditionOnce(
+      key,
+      DEPOSIT_TIE_TITLE,
+      `The deposit of ${t.day} is on its goal (movement ${t.movement_id}), and ${lines} may be the money that paid it: amount and day do not say which, or another deposit fits the same one. Pair the right one with it in /panel/mirror-pairs; until then it counts as money that left the account.`
+    );
+  }
 }

@@ -486,6 +486,30 @@ export function promoteSingleLegToTransfer(
   return changes === 1;
 }
 
+/**
+ * Turns a peso transfer back into the row of one of its two accounts, in place (the other end is on file apart, or
+ * nothing on file says it): the row keeps its id and its size, signed by the side the account was on, and
+ * takes the units and the day given; its note and kind stay. Throws when it is no transfer of the account.
+ */
+export function demoteTransferToSingleLeg(
+  movementId: number,
+  row: { accountId: number; unitsDelta: number | null; occurredOn: string },
+  dbHandle: Database = db
+): void {
+  const before = touchedBy([movementId], dbHandle, row.occurredOn);
+  const changes = withSplitRowsSettled(before, dbHandle, () =>
+    dbHandle
+      .prepare(
+        `UPDATE movements
+         SET account_id = @account, amount_minor = CASE WHEN to_account_id = @account THEN amount_minor ELSE -amount_minor END,
+             from_account_id = NULL, to_account_id = NULL, units_delta = @units, occurred_on = @day
+         WHERE id = @id AND currency = @home AND counter_currency IS NULL AND @account IN (from_account_id, to_account_id)`
+      )
+      .run({ id: movementId, account: row.accountId, units: row.unitsDelta, day: row.occurredOn, home: HOME_CURRENCY }).changes
+  );
+  if (changes !== 1) throw new Error(`movement ${movementId} is no peso transfer of account ${row.accountId} — not turned back into its row`);
+}
+
 /** Moves a movement to another day. A bank row keeps the bank's day: `redateMovementKeepingBankDay`. */
 export function restateMovementDay(movementId: number, occurredOn: string, dbHandle: Database = db): void {
   withSplitRowsSettled(touchedBy([movementId], dbHandle, occurredOn), dbHandle, () => {

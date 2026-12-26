@@ -152,10 +152,9 @@ function importPartialMovements(
     // First the rows this listing prints exactly as on file: they claim their rows before any other
     // row of the listing is matched loosely against them.
     const exactOnFile = movements.map((mv) => {
-      const sameNote = noteRows.all(accountId, partialMovementNote(mv)) as { id: number }[];
-      if (sameNote.length === 0) return false;
-      claimedRows.add((sameNote.find((r) => !claimedRows.has(r.id)) ?? sameNote[0]!).id);
-      return true;
+      const row = (noteRows.all(accountId, partialMovementNote(mv)) as { id: number }[]).find((r) => !claimedRows.has(r.id));
+      if (row != null) claimedRows.add(row.id);
+      return row != null;
     });
     const superseded = movements.map((mv, i) => !exactOnFile[i] && partialMovementSupersededByCartola(accountId, mv));
     // A row on file the bank lists again under other text (a pending movement settled: the same
