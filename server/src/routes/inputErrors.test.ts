@@ -292,6 +292,16 @@ describe("automatic mirror-pair undo route", () => {
   });
 });
 
+describe("withdrawal answer routes", () => {
+  it("a pairing the page does not offer is a 409, a body without its ids a 400", async () => {
+    const path = "/api/flows/deposits/reconciliation/returns";
+    expect((await call("POST", path, { withdrawal_movement_id: UNKNOWN_ID, credit_movement_ids: [UNKNOWN_ID] })).status).toBe(409);
+    expect((await call("POST", path, { withdrawal_movement_id: UNKNOWN_ID, credit_movement_ids: [] })).status).toBe(400);
+    expect((await call("POST", `${path}/undo`, { withdrawal_movement_id: UNKNOWN_ID })).status).toBe(409);
+    expect((await call("POST", `${path}/undo`, {})).status).toBe(400);
+  });
+});
+
 describe("card-payment mirror conversion route", () => {
   it("a pair that is no current candidate is a 409", async () => {
     const stale = await call("POST", "/api/movement-mirrors/convert-cc-payments", {

@@ -81,6 +81,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "retiro-unlisted:", tier: "none", reason: "only the person can see at the bank whether the money came and which credits are it; the message says how" },
   { prefix: "deposit-unlisted:", tier: "none", reason: "only the person can see at the bank which debit paid the deposit; the message says how to settle it" },
   { prefix: "broker-lines:", tier: "none", reason: "money between the bank and an investment with one side missing: only the person can bring the document, enter the movement or say which credit is which, and the page the message names lists them" },
+  { prefix: "own-transfer:", tier: "none", reason: "a bank line names an own account and nothing on file is the other side: only the person can pair it, bring the other account's document or say what it was, and the page the message names lists them" },
   { prefix: "unemployment-fund:", tier: "rules" },
   { prefix: "unemployment-fund-month:", tier: "rules" },
   { prefix: "unemployment-fund-statements-waiting", tier: "none", reason: "a statement that contradicts another, or contributions the ledger lacks: only the person can sign in to the AFC or bring its certificate, and the message says how" },

@@ -34,8 +34,10 @@
  *   interest the SII states for a year is what the ledger and the banks' certificates give.
  * - **A savings account's rows say what they are** (`savings-row-kinds:<account>`, `savingsRows.ts`).
  * - **Money between the bank and an investment is on both sides** (`broker-lines:<broker>` for a bank line that names
- *   a broker, `brokerNamedLines.ts`; `broker-lines:withdrawals` for a withdrawal): only the recent ones, once the other
- *   side had time to arrive; the reconciliation page lists the others with their reason.
+ *   a broker, `brokerNamedLines.ts`; `broker-lines:withdrawals` for a withdrawal; `broker-lines:sent-back-wires` for a
+ *   wire a credit may be the return of): only the recent ones, once the other side had time to arrive; the
+ *   reconciliation page lists the others with their reason.
+ * - **A move between own accounts is on both** (`own-transfer:<account>`, `oneSidedOwnTransfers.ts`).
  */
 import { addDaysIso, monthEndUtcYmd } from "nw-tracker-contracts";
 import { accountKindSlugForAccountId } from "./accountBucket.js";
@@ -50,7 +52,9 @@ import { listBrokerNamedLines, type BrokerNamedLine } from "./brokerNamedLines.j
 import { ccBilledCuotasIdentity, type CcBilledCuotasMonth } from "./ccBilledCuotasIdentity.js";
 import { missingContributionCredits } from "./contributionCredits.js";
 import { UNEXPLAINED_FLOWS_START_MONTH, UNEXPLAINED_FLOWS_TOLERANCE_CLP, unexplainedFlowsOff } from "./flowsUnexplained.js";
-import { classifyDepositsReconciliation, type DepositRedemptionRow } from "./flowsDepositsReconciliation.js";
+import { oneSidedOwnTransfers, type OneSidedOwnTransfer } from "./oneSidedOwnTransfers.js";
+import { ownerRuts } from "./ownerRut.js";
+import { classifyDepositsReconciliation, type DepositRedemptionRow, type SentBackWireRow } from "./flowsDepositsReconciliation.js";
 import { bankDocumentsCover, bankDocumentsTouch } from "./bankDataCoverage.js";
 import { MIRROR_PAIR_MAX_DAY_GAP } from "./movementMirrorPairs.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
@@ -77,7 +81,7 @@ import { unitsText } from "./unitsText.js";
 export type IntegrityFinding = { key: string; title: string; body: string };
 
 export type IntegritySection = {
-  section: "units" | "anchor" | "links" | "card_cuotas" | "contributions" | "unexplained" | "dj1929" | "bank_interest" | "savings_kinds" | "broker_lines";
+  section: "units" | "anchor" | "links" | "card_cuotas" | "contributions" | "unexplained" | "dj1929" | "bank_interest" | "savings_kinds" | "broker_lines" | "own_transfers";
   checked: number;
   findings: IntegrityFinding[];
   /** Open keys of the section's prefixes it did not judge this run: neither raised nor resolved. */
@@ -397,7 +401,8 @@ const arrivalOver = (day: string): string => addDaysIso(day, MATCH_WINDOWS.net_w
  *  - bank lines that name a broker and have no movement of it: one finding per broker, with counts. A line inside the
  *    broker's history is judged at once; one after its last movement waits for the window, since its document may be
  *    on its way;
- *  - withdrawals with no bank credit, or whose credit fits another institution's too: one finding.
+ *  - withdrawals with no bank credit, or with credits nothing proves are theirs: one finding;
+ *  - wires to a fund that funded no deposit, while a credit may be their return: one finding.
  *
  * Only recent ones, by {@link LATE_DOCUMENT_RECENT_DAYS}: an old hole may have no document left to bring, and a
  * finding closed by hand would open again every night. A line counts from its day; a withdrawal from the day the
@@ -406,8 +411,9 @@ const arrivalOver = (day: string): string => addDaysIso(day, MATCH_WINDOWS.net_w
 export function checkBrokerLines(
   lines: readonly BrokerNamedLine[] = listBrokerNamedLines(),
   todayYmd = chileCalendarTodayYmd(),
-  redemptions: readonly DepositRedemptionRow[] = classifyDepositsReconciliation().redemptions
+  page: { redemptions: readonly DepositRedemptionRow[]; sent_back_wires: readonly SentBackWireRow[] } = classifyDepositsReconciliation()
 ): IntegritySection {
+  const { redemptions } = page;
   const since = addDaysIso(todayYmd, -LATE_DOCUMENT_RECENT_DAYS);
   const byBroker = new Map<string, BrokerNamedLine[]>();
   for (const l of lines) {
@@ -418,9 +424,10 @@ export function checkBrokerLines(
   }
   const withdrawals = redemptions.filter((r) => withdrawalIsOverdue(r, todayYmd));
   const waiting = withdrawals.filter((r) => r.status === "unlinked_for_person").length;
+  const maybeBack = page.sent_back_wires.filter((w) => w.offers.length > 0 && w.occurred_on >= since && arrivalOver(w.occurred_on) < todayYmd);
   return {
     section: "broker_lines",
-    checked: lines.length + redemptions.length,
+    checked: lines.length + redemptions.length + page.sent_back_wires.length,
     findings: [
       ...[...byBroker].map(([broker, own]) => {
         const credits = own.filter((l) => l.amount_clp > 0).length;
@@ -443,11 +450,76 @@ export function checkBrokerLines(
               body:
                 `${withdrawals.length} withdrawal${withdrawals.length === 1 ? "" : "s"} (${daySpan(withdrawals)}) ` +
                 `had time to reach the bank: ${withdrawals.length - waiting} with no credit in its documents, ${waiting} whose credit nothing proves. ` +
-                `/flows/deposits/reconciliation lists them. If the money went elsewhere, correct the withdrawal; if a credit is its arrival, pair the two in /panel/mirror-pairs, which offers the pairs at most ${MIRROR_PAIR_MAX_DAY_GAP} days apart. One nobody settles ends ${LATE_DOCUMENT_RECENT_DAYS} days after its last cartola would have been late.`,
+                `/flows/deposits/reconciliation lists them. If the money went elsewhere, correct the withdrawal; if a credit is its arrival, say so there, where each withdrawal lists the credits that fit it, or pair the two in /panel/mirror-pairs. One nobody settles ends ${LATE_DOCUMENT_RECENT_DAYS} days after its last cartola would have been late.`,
+            },
+          ]),
+      ...(maybeBack.length === 0
+        ? []
+        : [
+            {
+              key: `${BROKER_LINES_KEY_PREFIX}sent-back-wires`,
+              title: "Wires to a fund that the bank may have sent back",
+              body:
+                `${maybeBack.length} wire${maybeBack.length === 1 ? "" : "s"} to a fund (${daySpan(maybeBack)}) funded no deposit on file, and a credit of the same pesos came into the same account within ${MATCH_WINDOWS.net_worth_capital_return.daysAfter} days. ` +
+                `The credit counts as income until a person says it is the wire sent back. /flows/deposits/reconciliation lists each wire with its credits: confirm the one it is, or say it is not. ` +
+                `If the fund did receive the money, bring its document. One nobody settles ends ${LATE_DOCUMENT_RECENT_DAYS} days after the wire.`,
             },
           ]),
     ],
   };
+}
+
+const OWN_TRANSFER_KEY_PREFIX = "own-transfer:";
+
+/**
+ * Bank lines that name an own account with no other side on file (`oneSidedOwnTransfers.ts`), one finding per account of
+ * the line. Only recent ones, counted as a withdrawal is, and once the other side should be on file: the accounts it may
+ * be on have documents for the days a pair could be on, or the last of those is late. An account whose cartolas stopped
+ * is not waited for.
+ */
+export function checkOwnTransfers(
+  lines: readonly OneSidedOwnTransfer[] = oneSidedOwnTransfers(),
+  todayYmd = chileCalendarTodayYmd(),
+  ownerKnown = ownerRuts() != null
+): IntegritySection {
+  const byAccount = new Map<number, OneSidedOwnTransfer[]>();
+  for (const l of lines) if (ownTransferIsOverdue(l, todayYmd)) byAccount.set(l.account_id, [...(byAccount.get(l.account_id) ?? []), l]);
+  return {
+    section: "own_transfers",
+    checked: lines.length,
+    findings: [...byAccount].map(([accountId, own]) => {
+      const credits = own.filter((l) => l.amount_clp > 0).length;
+      return {
+        key: `${OWN_TRANSFER_KEY_PREFIX}${accountId}`,
+        title: `Transfers between your own accounts with one side only: ${accountName(accountId)}`,
+        body:
+          `${own.length} bank movement${own.length === 1 ? " names" : "s name"} an account of yours as the other side (${credits} in, ${own.length - credits} out, ${daySpan(own)}) and no movement on file is it. ` +
+          `Until then a credit counts as income and a debit as spending. /flows/deposits/reconciliation lists them. ` +
+          `Pair the two sides in /panel/mirror-pairs, bring the other account's document, add that account if the app does not have it, or classify the movement if it is something else.`,
+      };
+    }),
+    // With the owner's RUT unknown, a line that prints it names nobody: an open condition is neither kept nor ended by that.
+    held: ownerKnown ? [] : openAppMessageKeys(OWN_TRANSFER_KEY_PREFIX),
+  };
+}
+
+function ownTransferIsOverdue(l: OneSidedOwnTransfer, todayYmd: string): boolean {
+  const [from, to] = l.amount_clp < 0 ? [l.occurred_on, addDaysIso(l.occurred_on, MIRROR_PAIR_MAX_DAY_GAP)] : [addDaysIso(l.occurred_on, -MIRROR_PAIR_MAX_DAY_GAP), l.occurred_on];
+  if (to >= todayYmd || !documentLateIsRecent("checking_cartola", to.slice(0, 7), todayYmd)) return false;
+  return bankDocumentsDue(l.others, from, to, todayYmd);
+}
+
+/**
+ * Whether the documents of the accounts that may hold a movement of `from`–`to` should all be on file: they cover those
+ * days, or the last one is late. An account with no document near those days is not waited for once another's cover them.
+ */
+function bankDocumentsDue(accountIds: readonly number[], from: string, to: string, todayYmd: string): boolean {
+  const reaching = accountIds.filter(
+    (id) => CARTOLA_CHECKING_KIND_SLUGS.has(accountKindSlugForAccountId(id) ?? "") && bankDocumentsTouch(id, addDaysIso(from, -LATE_DOCUMENT_RECENT_DAYS), to)
+  );
+  const covered = reaching.filter((id) => bankDocumentsCover(id, from, to));
+  const late = todayYmd >= documentLateOn("checking_cartola", to.slice(0, 7));
+  return covered.length === reaching.length && covered.length > 0 ? true : late;
 }
 
 const daySpan = (rows: readonly { occurred_on: string }[]): string => {
@@ -495,6 +567,7 @@ const SECTIONS: readonly LedgerIntegritySectionSpec[] = [
   { section: "bank_interest", prefixes: ["bank-interest:"], run: () => checkBankInterest() },
   { section: "savings_kinds", prefixes: [SAVINGS_ROW_KINDS_KEY_PREFIX], run: () => ({ section: "savings_kinds", ...savingsRowKindFindings() }) },
   { section: "broker_lines", prefixes: [BROKER_LINES_KEY_PREFIX], run: () => checkBrokerLines() },
+  { section: "own_transfers", prefixes: [OWN_TRANSFER_KEY_PREFIX], run: () => checkOwnTransfers() },
 ];
 
 /**

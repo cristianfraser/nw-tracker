@@ -45,7 +45,10 @@ import {
   listForeignCheckingMovements,
   loadNetWorthCapitalReturnLedgerOutflows,
 } from "./checkingCartolaLoaders.js";
-import { loadCapitalReturnClaims } from "./flowsCheckingInflows.js";
+import { handReturnLinks } from "./handReturnLinks.js";
+import { oneSidedOwnTransfers } from "./oneSidedOwnTransfers.js";
+import { movementDescription } from "./bankRowFacts.js";
+import { loadCapitalReturnClaimsAndOffers } from "./flowsCheckingInflows.js";
 import { OPTION_UNITS_FLOW_KINDS } from "./optionFlowKinds.js";
 import {
   clearFxConversionWarnings,
@@ -98,6 +101,29 @@ export type DepositRedemptionStatus =
   | "unlinked_for_person"
   | "unlinked_checking_present";
 
+/** A bank credit that may be, or a person said is, the money of an outgoing movement. */
+export type ReturnCredit = {
+  movement_id: number;
+  occurred_on: string;
+  account_id: number;
+  account_name: string;
+  /** What the bank printed. */
+  description: string;
+  amount_clp: number;
+  amount_usd: number | null;
+};
+
+/** What a person may answer for an outgoing movement, and what they answered (`capitalReturnAnswers.ts`). */
+export type ReturnAnswer<C> = {
+  /** Each set of credits that may be its money; several credits are one wire in parts. */
+  offers: C[][];
+  /** The credits a person said are its money. */
+  confirmed: C[];
+};
+
+/** A wire to a fund that funded no deposit on file, with the credits the bank may have sent it back as. */
+export type SentBackWireRow = ReturnCredit & ReturnAnswer<ReturnCredit>;
+
 export type DepositRedemptionRow = {
   movement_id: number;
   occurred_on: string;
@@ -107,7 +133,7 @@ export type DepositRedemptionRow = {
   amount_clp: number;
   amount_usd: number | null;
   status: DepositRedemptionStatus;
-};
+} & ReturnAnswer<ReturnCredit>;
 
 // Checking outflows the user manually categorized as `deposits` — an assertion that a matching
 // deposit exists even though the auto-matcher couldn't pair it. `linked` = the relaxed assertion
@@ -147,12 +173,18 @@ export type DepositBrokerLineRow = Omit<BrokerNamedLine, "waits_on" | "broker"> 
   amount_usd: number | null;
 };
 
+/** A bank line that names an own account and has no other side on file (`oneSidedOwnTransfers.ts`), signed for its account. */
+export type OwnTransferRow = ReturnCredit;
+
 /** The classified rows, each with its legs; {@link buildDepositsReconciliationPayload} puts them in a unit. */
 export type DepositReconciliationLedger = {
   rows: DepositReconciliationRow[];
   redemptions: DepositRedemptionRow[];
   manual_assertions: DepositManualAssertionRow[];
   broker_lines: DepositBrokerLineRow[];
+  /** Newest first, answered or waiting. */
+  sent_back_wires: SentBackWireRow[];
+  own_transfers: OwnTransferRow[];
   fx_conversion_error: boolean;
   fx_conversion_warnings: FxConversionWarning[];
 };
@@ -232,8 +264,8 @@ const UNLINKED_STATUSES: ReadonlySet<string> = new Set<UnlinkedStatus>(["unlinke
 /**
  * Why a peso row has no bank line, in this order:
  *  - `unlinked_for_person`: a line fits it and nothing proves the pair, or more than one fits: it waits in the
- *    mirrors panel (`listMirrorPairCandidates`). So does a redemption whose credit fits another institution's too
- *    (`CapitalReturnClaims.waitingOutflowKeys`), offered in that panel only when it is that near;
+ *    mirrors panel (`listMirrorPairCandidates`). So does a redemption the page itself offers credits for
+ *    (`CapitalReturnOffers`), further apart or in parts;
  *  - `unlinked_no_checking_source`: the cuenta corriente has no cartola that month, or any peso checking account
  *    has a history gap (`bankHistoryGaps.ts`) on the days its line could be: the line may be in the missing one;
  *  - `unlinked_checking_present`: the statements are on file and none lists it.
@@ -341,6 +373,7 @@ export function resolveInternalNetWorthTransfers(
   for (const p of pairs) {
     p.left.status = "resolved_internal_transfer";
     p.right.status = "resolved_internal_transfer";
+    p.right.offers = [];
   }
 }
 
@@ -467,11 +500,24 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
     });
   }
 
+  const accountNameStmt = db.prepare(`SELECT name FROM accounts WHERE id = ?`);
+  const accountNameFor = (accountId: number | null): string | null => {
+    if (accountId == null) return null;
+    const fromMap = accountMap.get(accountId)?.name;
+    if (fromMap != null) return fromMap;
+    const row = accountNameStmt.get(accountId) as { name: string } | undefined;
+    return row?.name ?? null;
+  };
+
   // Negative deposits (redemptions): net-worth capital leaving a non-checking account back into
   // checking. The income filter's own verdicts, so this view can never disagree with what income
   // excludes as a capital return: one outflow is one credit, or waits for a person.
   // Built before the deposit totals so the internal-transfer pass can reclassify both sides first.
-  const capitalReturnClaims = loadCapitalReturnClaims();
+  const { claims: capitalReturnClaims, offers } = loadCapitalReturnClaimsAndOffers();
+  const bankRow = bankRowReader(accountNameFor, () => (fxError = true));
+  const confirmed = new Map<number, ReturnCredit[]>();
+  for (const l of handReturnLinks()) confirmed.set(l.withdrawal_movement_id, [...(confirmed.get(l.withdrawal_movement_id) ?? []), bankRow(l.credit_movement_id)]);
+  const offered = (sets: number[][] | undefined) => (sets ?? []).map((ids) => ids.map(bankRow));
   const transferOutflow = transferOutflowReader(new Set(accounts.map((a) => a.account_id)), checkingBucketIds);
   const redemptions: DepositRedemptionRow[] = [];
   for (const outflow of loadNetWorthCapitalReturnLedgerOutflows()) {
@@ -495,7 +541,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
         : // Linked to a movement of an investment: no bank credit is missing.
           outflow.explained === "link"
           ? "resolved_internal_transfer"
-          : capitalReturnClaims.waitingOutflowKeys.has(claimKey)
+          : capitalReturnClaims.waitingOutflowKeys.has(claimKey) || offers.withdrawals.has(movementId)
             ? "unlinked_for_person"
             : whyUnlinked({ movement_id: movementId, account_id: outflow.account_id, occurred_on: outflow.occurred_on, side: "redemption" }));
 
@@ -508,6 +554,8 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
       amount_clp,
       amount_usd,
       status,
+      offers: status === "unlinked_for_person" ? offered(offers.withdrawals.get(movementId)) : [],
+      confirmed: confirmed.get(movementId) ?? [],
     });
   }
 
@@ -520,14 +568,6 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
   // Manually-asserted `deposits` outflows: recompute the assertion pass (same deterministic logic
   // that wrote the auto links at gastos sync) so every asserted line is visible here — linked when
   // a unique candidate existed, asserted_unmatched otherwise (never guessed).
-  const accountNameStmt = db.prepare(`SELECT name FROM accounts WHERE id = ?`);
-  const accountNameFor = (accountId: number | null): string | null => {
-    if (accountId == null) return null;
-    const fromMap = accountMap.get(accountId)?.name;
-    if (fromMap != null) return fromMap;
-    const row = accountNameStmt.get(accountId) as { name: string } | undefined;
-    return row?.name ?? null;
-  };
   const manual_assertions: DepositManualAssertionRow[] = computeManualDepositAssertions(
     loadFinalizedCheckingGastosLinesReadOnly()
   ).map((a) => {
@@ -559,13 +599,20 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
     ...rows.filter((r) => r.status === "unlinked_for_person").map((r) => r.movement_id),
     ...redemptions.filter((r) => r.status === "unlinked_for_person").map((r) => r.movement_id),
   ]);
-  const broker_lines: DepositBrokerLineRow[] = listBrokerNamedLines(() => mirrorCandidates, () => capitalReturnClaims.byCredit)
-    .filter((l) => !l.waits_on.some((id) => listedAsWaiting.has(id)))
+  const broker_lines: DepositBrokerLineRow[] = listBrokerNamedLines(() => mirrorCandidates, () => ({ claimed: capitalReturnClaims.byCredit, wires: offers.wires }))
+    .filter((l) => !offers.wires.has(l.movement_id) && !l.waits_on.some((id) => listedAsWaiting.has(id)))
     .map(({ waits_on: _waits, broker: _broker, ...l }) => {
       const amount_usd = clpToUsdAtDate(l.amount_clp, l.occurred_on);
       if (amount_usd == null) fxError = true;
       return { ...l, account_name: accountNameFor(l.account_id) ?? String(l.account_id), amount_usd };
     });
+
+  const sentBackIds = new Set([...offers.wires.keys(), ...handReturnLinks().filter((l) => l.sent_back).map((l) => l.withdrawal_movement_id)]);
+  const newestFirst = (a: ReturnCredit, b: ReturnCredit) => b.occurred_on.localeCompare(a.occurred_on) || b.movement_id - a.movement_id;
+  const sent_back_wires: SentBackWireRow[] = [...sentBackIds]
+    .map((id) => ({ ...bankRow(id), offers: offered(offers.wires.get(id)), confirmed: confirmed.get(id) ?? [] }))
+    .sort(newestFirst);
+  const own_transfers = oneSidedOwnTransfers(capitalReturnClaims.byCredit).map((l) => bankRow(l.movement_id)).sort(newestFirst);
 
   rows.sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || a.account_name.localeCompare(b.account_name));
   redemptions.sort(
@@ -577,12 +624,26 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
     redemptions,
     manual_assertions,
     broker_lines,
+    sent_back_wires,
+    own_transfers,
     fx_conversion_error: fxError,
     fx_conversion_warnings: takeFxConversionWarnings(),
   };
 }
 
 // --- one display unit (`GET /api/flows/deposits/reconciliation?unit=`) ------------------------
+
+/** Reads a single row of a peso bank account as the page lists it, its amount signed for the account. */
+function bankRowReader(accountNameFor: (accountId: number) => string | null, noRate: () => void): (movementId: number) => ReturnCredit {
+  const stmt = db.prepare(`SELECT id AS movement_id, occurred_on, account_id, ${MOVEMENT_CLP_LEG_SQL} AS amount_clp FROM movements WHERE id = ? AND account_id IS NOT NULL`);
+  return (movementId) => {
+    const row = stmt.get(movementId) as Pick<ReturnCredit, "movement_id" | "occurred_on" | "account_id" | "amount_clp"> | undefined;
+    if (row == null) throw new Error(`movement ${movementId} is no single row of an account`);
+    const amount_usd = clpToUsdAtDate(row.amount_clp, row.occurred_on);
+    if (amount_usd == null) noRate();
+    return { ...row, account_name: accountNameFor(row.account_id) ?? String(row.account_id), description: movementDescription(movementId), amount_usd };
+  };
+}
 
 type Unitless<R> = Omit<R, "amount_clp" | "amount_usd" | "native"> & { amount: number | null };
 
@@ -605,10 +666,12 @@ export type DepositReconciliationUnitPayload = {
   rows: Unitless<DepositReconciliationRow>[];
   by_status: Record<DepositReconciliationStatus, DepositReconciliationUnitTotals>;
   by_month: DepositReconciliationUnitByMonth[];
-  redemptions: Unitless<DepositRedemptionRow>[];
+  redemptions: InUnitWithAnswer<DepositRedemptionRow>[];
   redemptions_by_status: Record<DepositRedemptionStatus, DepositReconciliationUnitTotals>;
   manual_assertions: Unitless<DepositManualAssertionRow>[];
   broker_lines: Unitless<DepositBrokerLineRow>[];
+  sent_back_wires: InUnitWithAnswer<SentBackWireRow>[];
+  own_transfers: Unitless<OwnTransferRow>[];
   fx_conversion_error: boolean;
   fx_conversion_warnings: FxConversionWarning[];
 };
@@ -632,6 +695,13 @@ function inUnit<
   } as Unitless<R>;
 }
 
+type InUnitWithAnswer<R> = Omit<Unitless<R>, "offers" | "confirmed"> & ReturnAnswer<Unitless<ReturnCredit>>;
+
+/** {@link inUnit} of a row and of the credits it lists, each at its own day. */
+function inUnitWithAnswer<R extends ReturnAnswer<ReturnCredit> & Parameters<typeof inUnit>[0]>(r: R, unit: string): InUnitWithAnswer<R> {
+  return { ...inUnit(r, unit), offers: r.offers.map((set) => set.map((c) => inUnit(c, unit))), confirmed: r.confirmed.map((c) => inUnit(c, unit)) };
+}
+
 function statusTotals<S extends string>(
   statuses: readonly S[],
   rows: readonly { status: S; amount: number | null }[]
@@ -653,7 +723,7 @@ export function buildDepositsReconciliationPayload(unit: string): DepositReconci
 
 export function depositsReconciliationInUnit(p: DepositReconciliationLedger, unit: string): DepositReconciliationUnitPayload {
   const rows = p.rows.map((r) => inUnit(r, unit));
-  const redemptions = p.redemptions.map((r) => inUnit(r, unit));
+  const redemptions = p.redemptions.map((r) => inUnitWithAnswer(r, unit));
   const byMonth = new Map<string, DepositReconciliationUnitByMonth>();
   for (const r of rows) {
     const month = monthKeyFromYmd(r.occurred_on) ?? r.occurred_on.slice(0, 7);
@@ -683,6 +753,8 @@ export function depositsReconciliationInUnit(p: DepositReconciliationLedger, uni
     redemptions_by_status: statusTotals(DEPOSIT_REDEMPTION_STATUSES, redemptions),
     manual_assertions: p.manual_assertions.map((r) => inUnit(r, unit)),
     broker_lines: p.broker_lines.map((r) => inUnit(r, unit)),
+    sent_back_wires: p.sent_back_wires.map((r) => inUnitWithAnswer(r, unit)),
+    own_transfers: p.own_transfers.map((r) => inUnit(r, unit)),
     fx_conversion_error: p.fx_conversion_error,
     fx_conversion_warnings: p.fx_conversion_warnings,
   };
@@ -729,6 +801,9 @@ export type DepositReconciliationMonthStatuses = {
   statuses: { status: DepositReconciliationStatus; total: number | null }[];
 };
 
+/** A list by month whose rows do not add up to a figure. */
+type UntotalledList<R> = { count: number; months: { month: string; rows: R[] }[] };
+
 export type DepositReconciliationPagePayload = {
   unit: string;
   deposits: {
@@ -740,7 +815,7 @@ export type DepositReconciliationPagePayload = {
   redemptions: {
     count: number;
     total: number | null;
-    sections: DepositReconciliationSection<DepositRedemptionStatus, Unitless<DepositRedemptionRow>>[];
+    sections: DepositReconciliationSection<DepositRedemptionStatus, InUnitWithAnswer<DepositRedemptionRow>>[];
   };
   /** The checking outflows marked as deposits that found no deposit, and how many found theirs. */
   manual_assertions: {
@@ -750,7 +825,11 @@ export type DepositReconciliationPagePayload = {
     months: DepositReconciliationMonth<Unitless<DepositManualAssertionRow>>[];
   };
   /** The bank lines that name a broker and have no movement of it. Credits and debits: they have no total. */
-  broker_lines: { count: number; months: Omit<DepositReconciliationMonth<Unitless<DepositBrokerLineRow>>, "total">[] };
+  broker_lines: UntotalledList<Unitless<DepositBrokerLineRow>>;
+  /** The wires to a fund that may have come back, and the ones a person said did. */
+  sent_back_wires: { waiting: UntotalledList<InUnitWithAnswer<SentBackWireRow>>; confirmed: UntotalledList<InUnitWithAnswer<SentBackWireRow>> };
+  /** The bank lines that name an own account and have no other side on file. */
+  own_transfers: UntotalledList<Unitless<OwnTransferRow>>;
   fx_conversion_error: boolean;
   fx_conversion_warnings: FxConversionWarning[];
 };
@@ -773,6 +852,10 @@ function reconciliationMonths<R extends { occurred_on: string; amount: number | 
   return [...byMonth.entries()]
     .sort(([a], [b]) => b.localeCompare(a))
     .map(([month, rs]) => ({ month, total: sumOrNull(rs), rows: rs }));
+}
+
+function untotalledList<R extends { occurred_on: string; amount: number | null }>(rows: readonly R[]): UntotalledList<R> {
+  return { count: rows.length, months: reconciliationMonths(rows).map(({ month, rows: own }) => ({ month, rows: own })) };
 }
 
 function reconciliationSections<S extends string, R extends { status: S; occurred_on: string; amount: number | null }>(
@@ -818,10 +901,12 @@ export function depositsReconciliationPage(p: DepositReconciliationUnitPayload):
       linked_count: p.manual_assertions.length - unmatched.length,
       months: reconciliationMonths(unmatched),
     },
-    broker_lines: {
-      count: p.broker_lines.length,
-      months: reconciliationMonths(p.broker_lines).map(({ month, rows }) => ({ month, rows })),
+    broker_lines: untotalledList(p.broker_lines),
+    sent_back_wires: {
+      waiting: untotalledList(p.sent_back_wires.filter((r) => r.confirmed.length === 0)),
+      confirmed: untotalledList(p.sent_back_wires.filter((r) => r.confirmed.length > 0)),
     },
+    own_transfers: untotalledList(p.own_transfers),
     fx_conversion_error: p.fx_conversion_error,
     fx_conversion_warnings: p.fx_conversion_warnings,
   };

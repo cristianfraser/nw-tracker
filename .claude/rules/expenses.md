@@ -205,7 +205,13 @@ paths:
   withdrawal for one credit. A credit that fits several institutions and names none stays income and waits for a person.
   A credit whose printed RUT is another person's is never searched for (`creditsOfOtherPeople`): it is income, whatever
   own money of its pesos moved that week. An own transfer only one line shows stays income until it is paired in the
-  mirrors panel.
+  mirrors panel, and `oneSidedOwnTransfers.ts` lists it.
+- **A credit that may be a wire to a fund, sent back, is income until a person says so**: nothing on file proves it. The
+  reconciliation page offers it, as it offers every credit that fits a withdrawal (`CapitalReturnOffers`), and accepts
+  only what it offers. A refusal is a refused mirror pair.
+- **The answer stays a `funded_deposit` link, never one transfer** (`handReturnLinks.ts`): a transfer has one day and one
+  arrival, and a wire may come weeks later or in parts. The link has no `purchase_key`, so a reader keyed by purchase
+  must leave it out; both its ends leave the mirror pool and every other search.
 
 ## Historical mirror pairs + movement search
 

@@ -177,3 +177,14 @@ export const expenseLineCategoryPatchSchema = z.object({
   rule_link: z.object({ kind: z.enum(CATEGORY_RULE_LINK_KINDS), key: z.string() }).nullish(),
 });
 export type ExpenseLineCategoryPatch = z.input<typeof expenseLineCategoryPatchSchema>;
+
+/** `POST /api/flows/deposits/reconciliation/returns`: the bank credits that are a withdrawal's money, one set the page offers. */
+export const capitalReturnConfirmSchema = z.object({
+  withdrawal_movement_id: rowIdSchema,
+  credit_movement_ids: z.array(rowIdSchema).min(1, "credit_movement_ids must name at least one credit"),
+});
+export type CapitalReturnConfirm = z.input<typeof capitalReturnConfirmSchema>;
+
+/** `POST /api/flows/deposits/reconciliation/returns/undo`: takes that answer back. */
+export const capitalReturnUndoSchema = z.object({ withdrawal_movement_id: rowIdSchema });
+export type CapitalReturnUndo = z.input<typeof capitalReturnUndoSchema>;

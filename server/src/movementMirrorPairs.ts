@@ -55,6 +55,7 @@ import { bankPrintedText, counterpartReader, type CounterpartReader } from "./mi
 import { ownTraspasoEvidence } from "./ownTraspasoEvidence.js";
 import { EXPENSE_DEPOSIT_LINKS_SQL } from "./flows/flowLinks.js";
 import { isForeignCashAccountIn } from "./cashCurrency.js";
+import { handReturnLinks } from "./handReturnLinks.js";
 import { HOME_CURRENCY } from "./displayUnits.js";
 import { HOUSING_SAVINGS_KIND } from "./savingsRows.js";
 import { unemploymentFundBankRowIds } from "./unemploymentFundBankRows.js";
@@ -234,8 +235,11 @@ function loadEligibleLegs(): EligibleLegRow[] {
   )
     .filter((r) => isForeignCashAccountIn(r.account_id, r.currency))
     .map(({ flow_kind, ...r }) => ({ ...r, amount: flow_kind === "withdrawal" ? -Math.abs(r.amount) : Math.abs(r.amount) }));
-  if (foreign.length === 0) return pesos;
-  return [...pesos, ...foreign].sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.id - b.id);
+  // The credit's own link leaves it out above; the withdrawal's leaves it out here.
+  const answered = new Set(handReturnLinks().map((l) => l.withdrawal_movement_id));
+  return [...pesos, ...foreign]
+    .filter((r) => !answered.has(r.id))
+    .sort((a, b) => a.occurred_on.localeCompare(b.occurred_on) || a.id - b.id);
 }
 
 /**
@@ -424,6 +428,8 @@ export function collectLinkedLegPairs(): LinkedLegPair[] {
     const inn = depositStmt.get(r.deposit_movement_id) as EligibleLegRow | undefined;
     if (!out || !inn || !kindIsLegOnItsAccount(out) || !kindIsLegOnItsAccount(inn)) continue;
     if (Math.round(Math.abs(out.amount)) !== Math.round(inn.amount)) continue;
+    // A wire sent back to the account it left (`handReturnLinks.ts`): no transfer is from an account to itself.
+    if (out.account_id === inn.account_id) continue;
     pairs.push({ out, in: inn, link_source: r.link_source });
   }
   return pairs;

@@ -781,6 +781,34 @@ export interface DepositRedemptionRow {
   category: DepositFlowCategory;
   amount: number | null;
   status: DepositRedemptionStatus;
+  /** Each set of bank credits that may be its money (several: one wire in parts), for a person to confirm. */
+  offers: DepositReturnCreditRow[][];
+  /** The bank credits a person said are its money. */
+  confirmed: DepositReturnCreditRow[];
+}
+
+/** A line of a bank account: a credit offered or confirmed as an outgoing movement's money, or a line listed by itself. */
+export interface DepositReturnCreditRow {
+  movement_id: number;
+  occurred_on: string;
+  account_id: number;
+  account_name: string;
+  /** What the bank printed. */
+  description: string;
+  /** Signed for the bank account, in the payload's unit. */
+  amount: number | null;
+}
+
+/** A wire to a fund that funded no deposit on file, and the credits that may be, or are, the bank's return of it. */
+export interface DepositSentBackWireRow extends DepositReturnCreditRow {
+  offers: DepositReturnCreditRow[][];
+  confirmed: DepositReturnCreditRow[];
+}
+
+/** A list by month whose rows do not add up to a figure. */
+export interface DepositUntotalledList<R> {
+  count: number;
+  months: { month: string; rows: R[] }[];
 }
 
 /** Checking outflow manually categorized as `deposits` — asserts a matching deposit exists. */
@@ -848,7 +876,11 @@ export interface DepositsReconciliationPayload {
     months: DepositReconciliationMonth<DepositManualAssertionRow>[];
   };
   /** Bank lines that name a broker and have no movement of it. Credits and debits: they have no total. */
-  broker_lines: { count: number; months: { month: string; rows: DepositBrokerLineRow[] }[] };
+  broker_lines: DepositUntotalledList<DepositBrokerLineRow>;
+  /** Wires to a fund the bank may have sent back, whose credit counts as income until a person confirms it. */
+  sent_back_wires: { waiting: DepositUntotalledList<DepositSentBackWireRow>; confirmed: DepositUntotalledList<DepositSentBackWireRow> };
+  /** Bank lines that name an own account and have no other side on file: a credit counts as income, a debit as spending. */
+  own_transfers: DepositUntotalledList<DepositReturnCreditRow>;
   fx_conversion_error: boolean;
   fx_conversion_warnings: unknown[];
 }

@@ -200,6 +200,8 @@ describe("buildDepositsReconciliationPayload", () => {
       amount_clp,
       amount_usd: null,
       status,
+      offers: [],
+      confirmed: [],
     });
 
     it("pairs an unlinked deposit with a same-amount unlinked redemption in another account", () => {
@@ -284,7 +286,7 @@ describe("depositsReconciliationPage", () => {
     by_status: {} as DepositReconciliationUnitPayload["by_status"],
     by_month: [],
     redemptions: [
-      { movement_id: 41, occurred_on: "2025-03-02", account_id: 45, account_name: "B", category: "cash", amount: 50, status: "linked" },
+      { movement_id: 41, occurred_on: "2025-03-02", account_id: 45, account_name: "B", category: "cash", amount: 50, status: "linked", offers: [], confirmed: [] },
     ],
     redemptions_by_status: {} as DepositReconciliationUnitPayload["redemptions_by_status"],
     manual_assertions: [
@@ -296,6 +298,8 @@ describe("depositsReconciliationPage", () => {
       { movement_id: 9, occurred_on: "2025-03-08", account_id: 2, account_name: "Checking", description: "TRANSF", amount: 80, reason: "no_matching_row" },
       { movement_id: 8, occurred_on: "2025-02-08", account_id: 2, account_name: "Checking", description: "TRANSF", amount: -60, reason: "before_first_document" },
     ],
+    sent_back_wires: [],
+    own_transfers: [],
     fx_conversion_error: false,
     fx_conversion_warnings: [],
   };

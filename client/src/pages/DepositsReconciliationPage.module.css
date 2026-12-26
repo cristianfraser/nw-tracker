@@ -60,3 +60,21 @@
 .note {
   margin-top: var(--space-4);
 }
+
+/* A set of bank credits under a row, with its buttons. */
+.answer,
+.credit {
+  display: block;
+}
+
+.answer {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-card-meta);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+}
