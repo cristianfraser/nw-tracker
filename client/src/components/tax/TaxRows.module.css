@@ -23,6 +23,11 @@
   min-height: 1.5rem;
 }
 
+/* Why the return has no figures, where they would be. */
+.refusal {
+  margin: var(--space-7) 0 0;
+}
+
 /* The figures go two by two by their own width, not the viewport's: from 880 the sidebar leaves
    the content narrower than a phone in landscape. */
 .figuresFrame {

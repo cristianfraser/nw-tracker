@@ -96,7 +96,9 @@ export function TaxReturnPage() {
           // No figures of a return that failed: the picker, the switch and what is missing.
           <PageGridTile id="tax-result">
             {controls}
-            <ReturnLoadError error={failure} />
+            <div className={styles.refusal}>
+              <ReturnLoadError error={failure} />
+            </div>
           </PageGridTile>
         ) : jurisdiction === "us" ? (
           <UsTaxReturnSections data={us.data} loading={us.loading} controls={controls} />
