@@ -14080,6 +14080,10 @@
       "en": "Settled from a public listing",
       "es": "Resuelto con un listado público"
     },
+    "originBooked": {
+      "en": "From its trades already booked",
+      "es": "Según sus operaciones ya registradas"
+    },
     "evidence": {
       "en": "Listed as «{{listing}}» on {{exchange}}. The mail of {{day}} states {{price}}, and it traded between {{low}} and {{high}} that day.",
       "es": "Listado como «{{listing}}» en {{exchange}}. El correo del {{day}} indica {{price}}, y ese día se transó entre {{low}} y {{high}}."
@@ -14130,8 +14134,8 @@
     },
     "reason": {
       "lookup_failed": {
-        "en": "The public lookup failed. A later import tries it again.",
-        "es": "La búsqueda pública falló. Una próxima importación la intenta de nuevo."
+        "en": "The public lookup failed each time it was tried.",
+        "es": "La búsqueda pública falló cada vez que se intentó."
       },
       "no_listing": {
         "en": "No US listing has exactly that name.",
@@ -14172,6 +14176,10 @@
       "broker_contradicts": {
         "en": "The broker now prints that name beside another ticker than the one on file. New trades wait until you say which it is.",
         "es": "La corredora ahora muestra ese nombre junto a un ticker distinto del guardado. Las operaciones nuevas esperan hasta que digas cuál es."
+      },
+      "booked_on_other": {
+        "en": "Trades of that name are on file on another ticker. New ones wait until you say which it is.",
+        "es": "Hay operaciones de ese nombre registradas con otro ticker. Las nuevas esperan hasta que digas cuál es."
       }
     }
   },

@@ -141,7 +141,7 @@ export const unclassifiedBrokerMailSchema = z
 
 export type UnclassifiedBrokerMail = z.infer<typeof unclassifiedBrokerMailSchema>;
 
-/** The most listings one name lookup carries: an answer that fills it proves no uniqueness. */
+/** The most listings one name lookup carries. */
 export const FUND_NAME_LISTINGS_MAX = 40;
 
 /**
@@ -159,13 +159,14 @@ export const brokerFundNameLookupSchema = z
       z
         .object({
           status: z.literal("answered"),
-          /** False when the lookup may have found more than it returned. */
+          /** False when the lookup may have found more than it returned, or found a line it cannot judge. */
           complete: z.boolean(),
           listings: z
             .array(
               z
                 .object({
                   symbol: z.string().regex(/^[A-Z0-9][A-Z0-9.\-]{0,14}$/),
+                  /** What it prints as its name, the full one first. */
                   names: z.array(z.string().min(1).max(300)).max(4),
                   exchange: z.string().min(1).max(40),
                   /** Listed on a US exchange, or only quoted over the counter. */

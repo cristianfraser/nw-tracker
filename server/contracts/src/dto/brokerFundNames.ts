@@ -13,6 +13,7 @@ export const FUND_NAME_QUESTION_REASONS = [
   "other_currency",
   "broker_lists_other",
   "broker_contradicts",
+  "booked_on_other",
 ] as const;
 export type FundNameQuestionReason = (typeof FUND_NAME_QUESTION_REASONS)[number];
 
@@ -32,12 +33,12 @@ export type BrokerFundNameQuestionDto = {
   trades: FundNameTrade[];
 };
 
-/** A name's ticker on file. `evidence`: what settled one no person confirmed. */
+/** A name's ticker on file. `evidence`: what a public lookup settled it with. */
 export type BrokerFundNameDto = {
   broker: BrokerCatalogBroker;
   name: string;
   symbol: string;
-  origin: "public_lookup" | "person";
+  origin: "public_lookup" | "person" | "booked_trades";
   currency: string;
   evidence: { listing_name: string; exchange: string; day: string; price: number; low: number; high: number } | null;
   created_at: string;

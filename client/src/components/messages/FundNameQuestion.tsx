@@ -19,6 +19,7 @@ const REASON_KEY: Record<FundNameQuestionReason, string> = {
   other_currency: "fundNames.reason.other_currency",
   broker_lists_other: "fundNames.reason.broker_lists_other",
   broker_contradicts: "fundNames.reason.broker_contradicts",
+  booked_on_other: "fundNames.reason.booked_on_other",
 };
 
 /** Trades listed before «and N more». */

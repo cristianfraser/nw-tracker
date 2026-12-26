@@ -42,8 +42,8 @@ const CODE_LABELS: Record<NonNullable<BrokerNotificationPlanRow["code"]>, string
   goal_name_ambiguous: "two goals share the name",
   goal_name_unconfirmed: "the goal's name may be another name of a tracked goal",
   checking_line_ambiguous: "several checking lines may be it",
-  fund_name_unanswered: "no ticker on file for its company name — answer which it is in the app, under «Needs attention»",
-  fund_name_contradicted: "the broker prints another ticker for its company name — answer which it is in the app, under «Needs attention»",
+  fund_name_unanswered: "no ticker on file for its company name — looked up, then asked in the app under «Needs attention»",
+  fund_name_contradicted: "the ticker on file for its company name is contradicted — answer which it is in the app, under «Needs attention»",
 };
 
 function rowLine(r: BrokerNotificationPlanRow): string {

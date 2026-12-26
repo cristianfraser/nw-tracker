@@ -53,6 +53,7 @@ import { requireAt } from "./requireAt.js";
 import { recordDepositMailClaim, recordPromotedLine, retiroLineDays, transferDayOfLine } from "./brokerMailTransfers.js";
 import { depositLinesAmbiguousReason, matchDepositCheckingLines, promoteCheckingLineToDeposit, type DepositMailQuery } from "./brokerDepositCheckingLines.js";
 import { syntheticRetiroMovementIdForMessageId } from "./fintualSyntheticRetiros.js";
+import { bookedTradesOfMails, isNamedTrade, tradesOfSameFigures } from "./brokerBookedTrades.js";
 import { fundNameIsContradicted, fundNameLookupDue, storedSymbolForFundName } from "./brokerFundNames.js";
 import { brokerSymbolForFundName, NEW_STOCK_BUCKET_SLUG, newStockBucketSlug } from "./brokerInstruments.js";
 
@@ -85,13 +86,13 @@ export function tickerFromFundName(fundName: string): string | null {
 }
 
 /** A trade whose company name has no ticker yet: its refusal, for the feeder's lookup and the app's question. */
-function unansweredFundName(event: BrokerNotification, batch: readonly BrokerNotification[]) {
+function unansweredFundName(event: BrokerNotification) {
   const name = event.fund_name;
   if (name == null) return { requires_manual: `cannot tell which holding "${event.subject}" is: it names no company or fund` };
   return {
     code: "fund_name_unanswered" as const,
     requires_manual: `no ticker is on file for "${name}": it is looked up, and asked under «Needs attention» unless one listing is certain`,
-    unknown_fund: { name, price: event.price ?? null, lookup_due: fundNameLookupDue("fintual", name, batch) },
+    unknown_fund: { name, price: event.price ?? null, lookup_due: fundNameLookupDue("fintual", name) },
   };
 }
 
@@ -226,7 +227,7 @@ export function planFintualEmailMovement(
         };
       }
       const ticker = event.ticker ?? named ?? paired;
-      if (!ticker) return { ...base, ...unansweredFundName(event, batch) };
+      if (!ticker) return { ...base, ...unansweredFundName(event) };
       const buyBase = { ...base, from_account_id: fintualUsdAccountId(), units_delta: event.units, flow_kind: "stock_buy" };
       const holders = accountsWithEquityTicker(ticker);
       if (holders.length > 1) {
@@ -250,7 +251,7 @@ export function planFintualEmailMovement(
       // «Vendiste US $X dólares de N acciones de <fund>»: the shares leave the holding and the
       // proceeds land in the Fintual dollar wallet (the mirror of the buy).
       const ticker = event.ticker ?? (event.fund_name ? tickerFromFundName(event.fund_name) : null);
-      if (!ticker) return { ...base, ...unansweredFundName(event, batch) };
+      if (!ticker) return { ...base, ...unansweredFundName(event) };
       const sellBase = { ...base, to_account_id: fintualUsdAccountId(), units_delta: event.units, flow_kind: "stock_sell" };
       const holders = accountsWithEquityTicker(ticker);
       // Shares sold that no account holds: the proceeds are booked, the shares recorded as held before the documents.
@@ -676,12 +677,43 @@ export type FintualEmailBatchPlan = {
   covered: BrokerNotification[];
 };
 
-/** A new trade of a name whose ticker the broker's own reads contradict waits for the person; one on file stays. */
+/**
+ * The trades whose mail is booked already, on the accounts of the row it was booked as, wherever its name
+ * leads today: the row is then found like any other's, before a new mail of the same dollars can take it.
+ */
+function onBookedLegs(planned: readonly FintualPlannedMovement[], booked: ReturnType<typeof bookedTradesOfMails>): FintualPlannedMovement[] {
+  return planned.map((p) => {
+    const row = booked.get(p.source.message_id);
+    if (row == null || p.duplicate_of != null || (p.requires_manual == null && p.from_account_id === row.from_account_id && p.to_account_id === row.to_account_id)) return p;
+    const { code: _code, unknown_fund: _unknown, ...rest } = p;
+    const legs = { ...rest, from_account_id: row.from_account_id, to_account_id: row.to_account_id, units_delta: p.source.units, create_account: null, requires_manual: null };
+    // No trade of a position any more: nothing to match, and still never booked again.
+    return row.symbol == null ? { ...legs, duplicate_of: row.movement_id } : legs;
+  });
+}
+
+/**
+ * A trade no row was found for is still not booked when its mail is on file (its row was edited since), nor,
+ * without a person, when a row no mail is known for holds its dollars and shares on another ticker.
+ */
+function neverBookedTwice(planned: readonly FintualPlannedMovement[], booked: ReturnType<typeof bookedTradesOfMails>): FintualPlannedMovement[] {
+  const taken = stoodFor(planned);
+  return planned.map((p) => {
+    if (!isOpen(p)) return p;
+    const row = booked.get(p.source.message_id);
+    if (row != null) return { ...p, create_account: null, duplicate_of: row.movement_id };
+    if (!isNamedTrade(p.source)) return p;
+    const same = tradesOfSameFigures("fintual", p.source, { exact: false }).filter((r) => !taken.has(r.movement_id));
+    if (same.length === 0) return p;
+    return { ...p, requires_manual: `"${p.source.fund_name}" would be booked beside a row of the same dollars and shares on another ticker (${same.map((r) => `movement ${r.movement_id} on ${r.symbol}`).join(", ")}): move or delete that row if it is this trade, else enter this one by hand` };
+  });
+}
+
+/** A new trade of a name whose ticker something on file contradicts waits for the person; one on file stays. */
 function holdContradictedNames(planned: readonly FintualPlannedMovement[]): FintualPlannedMovement[] {
   return planned.map((p) => {
-    const { kind, ticker, fund_name } = p.source;
-    if (!isOpen(p) || (kind !== "buy" && kind !== "sell") || ticker != null || fund_name == null || !fundNameIsContradicted("fintual", fund_name)) return p;
-    return { ...p, code: "fund_name_contradicted" as const, requires_manual: `Fintual prints another ticker for "${fund_name}" than the one on file: answer which it is under «Needs attention»` };
+    if (!isOpen(p) || !isNamedTrade(p.source) || !fundNameIsContradicted("fintual", p.source.fund_name)) return p;
+    return { ...p, code: "fund_name_contradicted" as const, requires_manual: `the ticker on file for "${p.source.fund_name}" is contradicted by what Fintual prints or by its trades on file: answer which it is under «Needs attention»` };
   });
 }
 
@@ -689,7 +721,8 @@ function holdContradictedNames(planned: readonly FintualPlannedMovement[]): Fint
 export function planFintualEmailMails(events: readonly BrokerNotification[]): FintualEmailBatchPlan {
   const fintual = events.filter((e) => brokerNotificationIsBookable(e) && !isFintualGoalMail(e));
   const ordered = [...fintual].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
-  const moves = holdContradictedNames(markFintualTradesOnFile(markFintualDuplicates(bookRetiros(planOneRowPerRetiro(ordered)))));
+  const booked = bookedTradesOfMails("fintual", ordered);
+  const moves = holdContradictedNames(neverBookedTwice(markFintualTradesOnFile(markFintualDuplicates(onBookedLegs(bookRetiros(planOneRowPerRetiro(ordered)), booked))), booked));
   // The deposits come after: a wire checking → goal on file is the arrival's row and its investment's too.
   const goals = planFintualGoalMails(events, stoodFor(moves));
   const planned = refusePartCollisions(joinGoalRowsToTheirBalance(matchFintualDepositLines(markFintualDepositsOnFile([...moves, ...goals.rows])))).sort((a, b) =>

@@ -1,6 +1,7 @@
 -- Which ticker a company name in a broker's mail is (brokerFundNames.ts), for a trade that states none.
 -- `public_lookup`: settled from a public listing that prints the same name and traded at the mail's price
--- that day, with what proved it. `person`: said in the app, once. New installations start with none.
+-- that day, with what proved it. `person`: said in the app, once. `booked_trades`: the ticker the name's
+-- trades are on file on, kept at the first import that finds them. New installations start with none.
 CREATE TABLE broker_fund_names (
   id INTEGER PRIMARY KEY,
   broker TEXT NOT NULL CHECK (broker IN ('fintual', 'racional')),
@@ -9,22 +10,24 @@ CREATE TABLE broker_fund_names (
   name TEXT NOT NULL,
   symbol TEXT NOT NULL CHECK (symbol <> ''),
   currency TEXT NOT NULL REFERENCES currencies(code),
-  origin TEXT NOT NULL CHECK (origin IN ('public_lookup', 'person')),
+  origin TEXT NOT NULL CHECK (origin IN ('public_lookup', 'person', 'booked_trades')),
   listing_name TEXT,
   listing_exchange TEXT,
   trade_day TEXT CHECK (trade_day GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]'),
   fill_price REAL,
   day_low REAL,
   day_high REAL,
-  -- The other symbols the broker printed beside the name when the person answered: they contradict nothing any more.
+  -- The other symbols the broker printed beside the name, and its trades were on, when the person answered:
+  -- they contradict nothing any more.
   settled_against TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (broker, name_key),
-  CHECK (origin = 'person' OR (listing_name IS NOT NULL AND listing_exchange IS NOT NULL AND trade_day IS NOT NULL
+  CHECK (origin <> 'public_lookup' OR (listing_name IS NOT NULL AND listing_exchange IS NOT NULL AND trade_day IS NOT NULL
     AND fill_price IS NOT NULL AND day_low IS NOT NULL AND day_high IS NOT NULL))
 );
 
--- A name waiting for the person: the last lookup's answer and why it settled nothing.
+-- A name no lookup settled: the last one's answer and why. The person is asked once it is final (the same
+-- lookup would say the same) or enough were made.
 CREATE TABLE broker_fund_name_questions (
   broker TEXT NOT NULL CHECK (broker IN ('fintual', 'racional')),
   name_key TEXT NOT NULL CHECK (name_key <> ''),
@@ -34,6 +37,8 @@ CREATE TABLE broker_fund_name_questions (
   candidates_json TEXT NOT NULL,
   trades_json TEXT NOT NULL,
   looked_up_at TEXT NOT NULL,
+  final INTEGER NOT NULL CHECK (final IN (0, 1)),
+  lookups INTEGER NOT NULL DEFAULT 1 CHECK (lookups > 0),
   PRIMARY KEY (broker, name_key)
 );
 

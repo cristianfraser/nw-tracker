@@ -1,11 +1,11 @@
 /**
  * What Yahoo's public pages state about the company or fund name of a trade mail that prints no ticker:
- * the US listings its symbol search finds for the name and, where exactly one prints that same name, the
+ * the US listings its symbol search finds for the name and, where one alone has that name, the
  * range that listing traded in on the trades' days. Facts only, sent with the mails
  * (`fund_name_lookups`): whether they settle the name is the server's to decide (`brokerFundNames.ts`).
  */
-import { brokerFundNameLookupSchema, FUND_NAME_LISTINGS_MAX, type BrokerFundNameLookup, type BrokerNotificationPlanRow } from "nw-tracker-contracts";
-import { listingsNamed } from "nw-tracker-contracts/formats/securityName";
+import { brokerFundNameLookupSchema, FUND_NAME_LISTINGS_MAX, type BrokerFundNameLookup, type BrokerNotificationPlanRow, type BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
+import { listingsOfName } from "nw-tracker-contracts/formats/securityName";
 import { z } from "zod";
 
 type Answer = Extract<BrokerFundNameLookup["result"], { status: "answered" }>;
@@ -17,14 +17,17 @@ const US_VENUES: Readonly<Record<string, Listing["venue"]>> = {
   PNK: "us_otc", OQB: "us_otc", OQX: "us_otc", OEM: "us_otc", OID: "us_otc",
 };
 const SECURITY_TYPES = new Set(["EQUITY", "ETF"]);
-/** Every quote asked for: a search that returns them all may have more. */
 const QUOTES_ASKED = FUND_NAME_LISTINGS_MAX;
+/**
+ * The search returns 7 quotes at most, however many are asked for, and says nothing of the rest (asked for
+ * 40 and for 100 on 2026-12-26): an answer of 7 may have left a listing out.
+ */
+const FULL_ANSWER = 7;
 
-const searchSchema = z.object({
-  quotes: z.array(
-    z.object({ symbol: z.string().optional(), quoteType: z.string().optional(), exchange: z.string().optional(), longname: z.string().optional(), shortname: z.string().optional() })
-  ),
-});
+const quoteSchema = z.object({ symbol: z.string().min(1), quoteType: z.string().min(1), exchange: z.string().min(1), longname: z.string().optional(), shortname: z.string().optional() });
+/** Of a company Yahoo does not quote (a private one), which has no symbol. Any other quote states all its parts, or the answer is not the one read here. */
+const unquotedSchema = z.object({ isYahooFinance: z.literal(false) });
+const searchSchema = z.object({ quotes: z.array(z.union([unquotedSchema, quoteSchema])) });
 
 const pricesSchema = z.array(z.number().nullable());
 const chartSchema = z.object({
@@ -32,7 +35,7 @@ const chartSchema = z.object({
     result: z
       .array(
         z.object({
-          meta: z.object({ currency: z.string().nullish(), exchangeTimezoneName: z.string() }),
+          meta: z.object({ symbol: z.string().optional(), currency: z.string().nullish(), exchangeTimezoneName: z.string() }),
           timestamp: z.array(z.number()).optional(),
           indicators: z.object({ quote: z.array(z.object({ low: pricesSchema.optional(), high: pricesSchema.optional() })) }),
           events: z.object({ splits: z.record(z.string(), z.object({ date: z.number(), numerator: z.number().positive(), denominator: z.number().positive() })).optional() }).optional(),
@@ -42,16 +45,26 @@ const chartSchema = z.object({
   }),
 });
 
-/** The US shares and funds of a search answer, and whether it can have left any out. */
+/**
+ * The US shares and funds of a search answer, and whether it can have left any out: it came full, or lists
+ * one with no full name (the short one is cut) or, of a US symbol's shape, on a venue not known here.
+ */
 export function listingsFromSearch(body: unknown): Pick<Answer, "complete" | "listings"> {
   const { quotes } = searchSchema.parse(body);
+  let complete = quotes.length < FULL_ANSWER;
   const listings = quotes.flatMap((q): Listing[] => {
-    const venue = q.exchange == null ? undefined : US_VENUES[q.exchange];
-    if (q.symbol == null || q.exchange == null || venue == null || !SECURITY_TYPES.has(q.quoteType ?? "")) return [];
+    if (!("symbol" in q) || !SECURITY_TYPES.has(q.quoteType)) return [];
+    const venue = US_VENUES[q.exchange];
+    if (venue == null) {
+      // Yahoo's symbols of other countries end in their exchange's «.XX».
+      if (!q.symbol.includes(".")) complete = false;
+      return [];
+    }
+    if (!q.longname?.trim()) complete = false;
     const names = [...new Set([q.longname, q.shortname].flatMap((n) => (n?.trim() ? [n.trim()] : [])))];
     return [{ symbol: q.symbol.toUpperCase(), names, exchange: q.exchange, venue }];
   });
-  return { complete: quotes.length < QUOTES_ASKED, listings };
+  return { complete, listings };
 }
 
 /**
@@ -62,6 +75,7 @@ export function listingsFromSearch(body: unknown): Pick<Answer, "complete" | "li
 export function tradedOnDays(symbol: string, body: unknown, days: readonly string[]): NonNullable<Answer["traded"]> {
   const [chart] = chartSchema.parse(body).chart.result;
   if (chart == null) throw new Error(`Yahoo's chart of ${symbol} is empty`);
+  if (chart.meta.symbol != null && chart.meta.symbol.toUpperCase() !== symbol) throw new Error(`Yahoo answered the chart of ${chart.meta.symbol} for ${symbol}`);
   const dayOf = new Intl.DateTimeFormat("en-CA", { timeZone: chart.meta.exchangeTimezoneName, year: "numeric", month: "2-digit", day: "2-digit" });
   const ymd = (sec: number) => dayOf.format(new Date(sec * 1000));
   const splits = Object.values(chart.events?.splits ?? {}).map((s) => ({ day: ymd(s.date), ratio: s.numerator / s.denominator }));
@@ -88,17 +102,18 @@ const readYahoo: ReadJson = async (url) => {
   return res.json();
 };
 
-/** Looks one name up. A lookup that fails says so: the server asks the person, and the next import tries again. */
+/** Looks one name up. A lookup that fails says so: the server says when it is due again. */
 export async function lookUpFundName(name: string, days: readonly string[], read: ReadJson = readYahoo): Promise<BrokerFundNameLookup> {
   const looked_up_at = new Date().toISOString();
   try {
     const found = listingsFromSearch(
       await read(`https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(name)}&quotesCount=${QUOTES_ASKED}&newsCount=0&listsCount=0`)
     );
-    const [only, ...others] = listingsNamed(name, found.listings);
+    const { exact, alike } = listingsOfName(name, found.listings);
+    const only = found.complete && alike.length === 1 ? exact[0] : undefined;
     const first = [...days].sort()[0];
     let traded: Answer["traded"] = null;
-    if (only != null && others.length === 0 && first != null) {
+    if (only != null && first != null) {
       const from = Date.parse(`${first}T00:00:00Z`) / 1000;
       const to = Math.ceil(Date.now() / 1000);
       traded = tradedOnDays(
@@ -114,12 +129,33 @@ export async function lookUpFundName(name: string, days: readonly string[], read
   }
 }
 
+/** The most names one import looks up, each two requests at most: the rest stay due, and the mails that wait are sent again. */
+export const LOOKUPS_PER_IMPORT = 8;
+
 /** The names a plan asks to have looked up, each with the days of its trades. */
-export function fundNamesToLookUp(planned: readonly BrokerNotificationPlanRow[]): Map<string, string[]> {
+function fundNamesToLookUp(planned: readonly BrokerNotificationPlanRow[]): Map<string, string[]> {
   const days = new Map<string, string[]>();
   for (const r of planned) {
     if (!r.unknown_fund?.lookup_due) continue;
     days.set(r.unknown_fund.name, [...new Set([...(days.get(r.unknown_fund.name) ?? []), r.occurred_on])]);
   }
   return days;
+}
+
+/**
+ * Sends the mails and, when the server's plan has names to look up, looks them up and sends the mails once
+ * more with the answers. After a lookup that failed no other is made: the provider may be refusing them all.
+ */
+export async function sendWithLookups(
+  send: (lookups: BrokerFundNameLookup[]) => Promise<BrokerNotificationsApplyDetails>,
+  lookUp: (name: string, days: readonly string[]) => Promise<BrokerFundNameLookup> = lookUpFundName
+): Promise<{ first: BrokerNotificationsApplyDetails; second: { details: BrokerNotificationsApplyDetails; lookups: BrokerFundNameLookup[] } | null }> {
+  const first = await send([]);
+  const lookups: BrokerFundNameLookup[] = [];
+  for (const [name, days] of [...fundNamesToLookUp(first.planned)].slice(0, LOOKUPS_PER_IMPORT)) {
+    const lookup = await lookUp(name, days);
+    lookups.push(lookup);
+    if (lookup.result.status === "failed") break;
+  }
+  return { first, second: lookups.length === 0 ? null : { details: await send(lookups), lookups } };
 }

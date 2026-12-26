@@ -4743,6 +4743,7 @@
     "none": "No name on file.",
     "originPerson": "Confirmed by you",
     "originLookup": "Settled from a public listing",
+    "originBooked": "From its trades already booked",
     "evidence": "Listed as «{{listing}}» on {{exchange}}. The mail of {{day}} states {{price}}, and it traded between {{low}} and {{high}} that day.",
     "questionTitle": "Which ticker is «{{name}}»?",
     "tradesTitle": "Trades waiting",
@@ -4756,7 +4757,7 @@
     "confirmPending": "Confirming…",
     "confirmHint": "Asked once: the mails that wait are booked on the next import.",
     "reason": {
-      "lookup_failed": "The public lookup failed. A later import tries it again.",
+      "lookup_failed": "The public lookup failed each time it was tried.",
       "no_listing": "No US listing has exactly that name.",
       "several_listings": "Several US listings have that name.",
       "incomplete_answer": "The public lookup may have found more listings than it returned.",
@@ -4766,7 +4767,8 @@
       "price_out_of_range": "A mail's price is outside what the listing of that name traded at that day.",
       "other_currency": "The listing of that name is quoted in another currency.",
       "broker_lists_other": "The broker itself prints that name beside another ticker.",
-      "broker_contradicts": "The broker now prints that name beside another ticker than the one on file. New trades wait until you say which it is."
+      "broker_contradicts": "The broker now prints that name beside another ticker than the one on file. New trades wait until you say which it is.",
+      "booked_on_other": "Trades of that name are on file on another ticker. New ones wait until you say which it is."
     }
   },
   "catalogs": {

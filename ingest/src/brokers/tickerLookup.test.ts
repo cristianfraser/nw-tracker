@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { brokerFundNameLookupSchema, FUND_NAME_LISTINGS_MAX, type BrokerNotificationPlanRow } from "nw-tracker-contracts";
-import { fundNamesToLookUp, listingsFromSearch, lookUpFundName, tradedOnDays } from "./tickerLookup.js";
+import { brokerFundNameLookupSchema, type BrokerFundNameLookup, type BrokerNotificationPlanRow, type BrokerNotificationsApplyDetails } from "nw-tracker-contracts";
+import { listingsFromSearch, LOOKUPS_PER_IMPORT, lookUpFundName, sendWithLookups, tradedOnDays } from "./tickerLookup.js";
 
 const NAME = "Vitest Harbor PBC";
 const quote = (symbol: string, exchange: string, longname?: string, quoteType = "EQUITY") => ({ symbol, exchange, quoteType, longname, shortname: longname });
@@ -12,7 +12,7 @@ const CHART = {
   chart: {
     result: [
       {
-        meta: { currency: "USD", exchangeTimezoneName: "America/New_York" },
+        meta: { symbol: "VHBR", currency: "USD", exchangeTimezoneName: "America/New_York" },
         timestamp: [at("2026-02-20T14:30:00Z"), at("2026-02-23T14:30:00Z"), at("2026-02-24T14:30:00Z")],
         indicators: { quote: [{ low: [58, null, 59], high: [60, 61, 62] }] },
         events: { splits: { "1": { date: at("2026-02-24T14:30:00Z"), numerator: 3, denominator: 1 } } },
@@ -32,8 +32,12 @@ describe("listingsFromSearch", () => {
     });
   });
 
-  it("says when the answer came full: it may have left a listing out", () => {
-    expect(listingsFromSearch({ quotes: Array.from({ length: FUND_NAME_LISTINGS_MAX }, () => quote("X", "EBS")) }).complete).toBe(false);
+  it.each<[string, unknown[]]>([
+    ["came full", Array.from({ length: 7 }, () => quote("VHBR.SW", "EBS", NAME))],
+    ["lists a US symbol on a venue not known here", [quote("VHBR", "NMS", NAME), quote("VHBN", "XYZ", NAME)]],
+    ["states no full name", [quote("VHBR", "NMS")]],
+  ])("proves nothing alone when it %s", (_why, quotes) => {
+    expect(listingsFromSearch({ quotes }).complete).toBe(false);
   });
 });
 
@@ -64,16 +68,20 @@ describe("lookUpFundName", () => {
   });
 
   it("asks for no prices when no listing, or more than one, has the name", async () => {
-    const two = reading({ quotes: [...SEARCH.quotes, quote("VHBB", "NYQ", "Vitest Harbor PBC")] });
+    const two = reading({ quotes: [...SEARCH.quotes, quote("VHBB", "NYQ", "Vitest Harbor PBC Class B")] });
     expect((await lookUpFundName(NAME, ["2026-02-24"], two.read)).result).toMatchObject({ traded: null });
     const none = reading(SEARCH);
     expect((await lookUpFundName("Vitest Harbor Group", ["2026-02-24"], none.read)).result).toMatchObject({ traded: null });
     expect([two.asked.length, none.asked.length]).toEqual([1, 1]);
   });
 
-  it("is a failed lookup when an answer is not one the kind takes", async () => {
-    const { read } = reading({ quotes: [quote("VHBR*", "NMS", NAME)] });
-    expect((await lookUpFundName("Vitest Other", ["2026-02-24"], read)).result.status).toBe("failed");
+  it.each<[string, unknown]>([
+    ["is not one the kind takes", { quotes: [quote("VHBR*", "NMS", NAME)] }],
+    ["names its parts otherwise", { quotes: [{ ticker: "VHBR", type: "EQUITY", market: "NMS", longname: NAME }] }],
+    ["has no quotes", { finance: { error: "x" } }],
+    ["is of another symbol's chart", { quotes: [quote("VHBQ", "NMS", NAME)] }],
+  ])("is a failed lookup when an answer %s", async (_why, search) => {
+    expect((await lookUpFundName(NAME, ["2026-02-24"], reading(search).read)).result.status).toBe("failed");
   });
 
   it("reports a failed read instead of throwing", async () => {
@@ -82,8 +90,39 @@ describe("lookUpFundName", () => {
   });
 });
 
-it("fundNamesToLookUp takes each name once with its trades' days, and leaves out one already asked", () => {
+describe("sendWithLookups", () => {
   const row = (name: string, occurred_on: string, lookup_due: boolean) => ({ occurred_on, unknown_fund: { name, price: 1, lookup_due } }) as BrokerNotificationPlanRow;
-  const names = fundNamesToLookUp([row("A", "2026-02-20", true), row("A", "2026-02-24", true), row("A", "2026-02-24", true), row("B", "2026-02-24", false)]);
-  expect([...names]).toEqual([["A", ["2026-02-20", "2026-02-24"]]]);
+  const answered = (name: string): BrokerFundNameLookup => ({ name, looked_up_at: "2026-02-25T12:00:00.000Z", result: { status: "answered", complete: true, listings: [], traded: null } });
+  const run = async (planned: BrokerNotificationPlanRow[], lookUp = async (name: string) => answered(name)) => {
+    const sent: BrokerFundNameLookup[][] = [];
+    const asked: [string, readonly string[]][] = [];
+    const out = await sendWithLookups(
+      async (lookups) => {
+        sent.push(lookups);
+        return { broker: "fintual", planned, written: sent.length } as unknown as BrokerNotificationsApplyDetails;
+      },
+      async (name, days) => (asked.push([name, days]), lookUp(name))
+    );
+    return { sent, asked, out };
+  };
+
+  it("sends once when no name is to be looked up", async () => {
+    const { sent, asked, out } = await run([row("B", "2026-02-24", false)]);
+    expect([sent, asked, out.second]).toEqual([[[]], [], null]);
+  });
+
+  it("looks each name up once with its trades' days, and sends the mails again with the answers", async () => {
+    const { sent, asked, out } = await run([row("A", "2026-02-20", true), row("A", "2026-02-24", true), row("A", "2026-02-24", true), row("B", "2026-02-24", false)]);
+    expect(asked).toEqual([["A", ["2026-02-20", "2026-02-24"]]]);
+    expect(sent).toEqual([[], [answered("A")]]);
+    expect([out.first.written, out.second?.details.written]).toEqual([1, 2]);
+  });
+
+  it("stops at a lookup that failed, and at the most names of one import", async () => {
+    const many = Array.from({ length: LOOKUPS_PER_IMPORT + 3 }, (_, i) => row(`N${i}`, "2026-02-24", true));
+    expect((await run(many)).asked).toHaveLength(LOOKUPS_PER_IMPORT);
+    const refused = await run(many, async (name) => ({ ...answered(name), result: { status: "failed", error: "Yahoo answered HTTP 429" } }));
+    expect(refused.asked).toHaveLength(1);
+    expect(refused.sent[1]).toHaveLength(1);
+  });
 });

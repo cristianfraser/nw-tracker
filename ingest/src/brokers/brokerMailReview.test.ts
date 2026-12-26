@@ -44,7 +44,7 @@ describe("reviewBrokerImport", () => {
 
   it("points a company name with no ticker to the app's question", () => {
     const review = reviewBrokerImport(details({ planned: [row("manual", { kind: "buy", code: "fund_name_unanswered" })] }));
-    expect(brokerMailReviewNotices("fintual", review)[0]?.text).toContain("1 × buy: no ticker on file for its company name — answer which it is in the app");
+    expect(brokerMailReviewNotices("fintual", review)[0]?.text).toContain("1 × buy: no ticker on file for its company name — looked up, then asked in the app");
   });
 
   it("counts a known template with no amount, and a retiro request or cancellation nothing on file answers, as a person's", () => {

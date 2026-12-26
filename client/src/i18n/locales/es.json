@@ -4743,6 +4743,7 @@
     "none": "No hay nombres guardados.",
     "originPerson": "Confirmado por ti",
     "originLookup": "Resuelto con un listado público",
+    "originBooked": "Según sus operaciones ya registradas",
     "evidence": "Listado como «{{listing}}» en {{exchange}}. El correo del {{day}} indica {{price}}, y ese día se transó entre {{low}} y {{high}}.",
     "questionTitle": "¿Qué ticker es «{{name}}»?",
     "tradesTitle": "Operaciones en espera",
@@ -4756,7 +4757,7 @@
     "confirmPending": "Confirmando…",
     "confirmHint": "Se pregunta una sola vez: los correos en espera se registran en la próxima importación.",
     "reason": {
-      "lookup_failed": "La búsqueda pública falló. Una próxima importación la intenta de nuevo.",
+      "lookup_failed": "La búsqueda pública falló cada vez que se intentó.",
       "no_listing": "Ningún instrumento listado en EE. UU. tiene exactamente ese nombre.",
       "several_listings": "Varios instrumentos listados en EE. UU. tienen ese nombre.",
       "incomplete_answer": "La búsqueda pública puede haber encontrado más instrumentos de los que entregó.",
@@ -4766,7 +4767,8 @@
       "price_out_of_range": "El precio de un correo está fuera del rango en que se transó ese día el instrumento con ese nombre.",
       "other_currency": "El instrumento con ese nombre se cotiza en otra moneda.",
       "broker_lists_other": "La propia corredora muestra ese nombre junto a otro ticker.",
-      "broker_contradicts": "La corredora ahora muestra ese nombre junto a un ticker distinto del guardado. Las operaciones nuevas esperan hasta que digas cuál es."
+      "broker_contradicts": "La corredora ahora muestra ese nombre junto a un ticker distinto del guardado. Las operaciones nuevas esperan hasta que digas cuál es.",
+      "booked_on_other": "Hay operaciones de ese nombre registradas con otro ticker. Las nuevas esperan hasta que digas cuál es."
     }
   },
   "catalogs": {

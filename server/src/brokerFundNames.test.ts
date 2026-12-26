@@ -25,7 +25,7 @@ const DAY = "2097-03-13";
 const FACTS = { quote_currency: "usd", market_kind: "nyse", exchange: "NasdaqGS", name: NAME, instrument_type: "EQUITY", display_symbol: "VHBR" };
 
 type Answered = Extract<BrokerFundNameLookup["result"], { status: "answered" }>;
-const listing = (symbol: string, name = "Vitest Harbor, Inc.", venue: "us_exchange" | "us_otc" = "us_exchange") => ({ symbol, names: [name], exchange: "NMS", venue });
+const listing = (symbol: string, name = "Vitest Harbor, PBC", venue: "us_exchange" | "us_otc" = "us_exchange") => ({ symbol, names: [name], exchange: "NMS", venue });
 const lookup = (o: Partial<Answered> = {}): BrokerFundNameLookup => ({
   name: NAME,
   looked_up_at: "2097-03-20T15:00:00.000Z",
@@ -75,7 +75,7 @@ describe("a trade mail that prints only the company's name", () => {
     expect(states(booked)).toEqual(["creates_account", "creates_account"]);
     expect(booked.fund_names_resolved).toEqual([{ name: NAME, symbol: "VHBR" }]);
     expect(listBrokerFundNames().names.filter((n) => n.name === NAME)).toMatchObject([
-      { symbol: "VHBR", origin: "public_lookup", evidence: { listing_name: "Vitest Harbor, Inc.", day: DAY, price: 100.8, low: 98, high: 101 } },
+      { symbol: "VHBR", origin: "public_lookup", evidence: { listing_name: "Vitest Harbor, PBC", day: DAY, price: 100.8, low: 98, high: 101 } },
     ]);
     expect(appMessagesAttention().unread.map((m) => m.title)).toContain(`Fintual's «${NAME}» is VHBR`);
     expect(states(send())).toEqual(["duplicate", "duplicate"]);
@@ -88,6 +88,9 @@ describe("a trade mail that prints only the company's name", () => {
     ["no_listing", { listings: [listing("VHBX", "Vitest Harbor Holdings")], traded: null }],
     ["over_the_counter", { listings: [listing("VHBR", NAME, "us_otc")], traded: null }],
     ["incomplete_answer", { complete: false }],
+    // Another share class, and the same company under another legal form.
+    ["several_listings", { listings: [listing("VHBR"), listing("VHBB", "Vitest Harbor PBC Class B")], traded: null }],
+    ["no_listing", { listings: [listing("VHBR", "Vitest Harbor AG")], traded: null }],
     // The buy's price is inside, the sale's is not.
     ["price_out_of_range", { traded: range(98, 100.79) }],
     ["no_price_that_day", { traded: { symbol: "VHBR", currency: "usd", days: [{ day: "2097-03-14", low: 98, high: 101 }] } }],
@@ -111,16 +114,43 @@ describe("a trade mail that prints only the company's name", () => {
     catalog("VHBR");
     catalog("VHBB");
     send([lookup()]);
-    expect(question()).toMatchObject({ reason: "broker_lists_other", candidates: [{ symbol: "VHBB" }, { symbol: "VHBR", name: "Vitest Harbor, Inc." }] });
+    expect(question()).toMatchObject({ reason: "broker_lists_other", candidates: [{ symbol: "VHBB" }, { symbol: "VHBR", name: "Vitest Harbor, PBC" }] });
   });
 
-  it("asks when the lookup fails, tries again, and ends the question once a later lookup settles it", () => {
-    const failedAt = (at: Date) => send([{ ...lookup(), looked_up_at: at.toISOString(), result: { status: "failed", error: "HTTP 500" } }]).planned[0]?.unknown_fund?.lookup_due;
-    expect(failedAt(new Date())).toBe(false);
-    expect(failedAt(new Date(Date.now() - 2 * 3_600_000))).toBe(true);
-    expect(asks()).toBe(true);
+  const failed = (at: Date): BrokerFundNameLookup => ({ ...lookup(), looked_up_at: at.toISOString(), result: { status: "failed", error: "HTTP 500" } });
+  const due = (d: ReturnType<typeof send>) => d.planned[0]?.unknown_fund?.lookup_due;
+
+  it("repeats a lookup that failed after an hour, asks after the third, and then makes no more", () => {
+    const old = new Date(Date.now() - 2 * 3_600_000);
+    expect(due(send([failed(new Date())]))).toBe(false);
+    expect(asks()).toBe(false);
+    expect(due(send([failed(old)]))).toBe(true);
+    expect(due(send([failed(old)]))).toBe(false);
+    expect(question()?.reason).toBe("lookup_failed");
+    // A new trade of the name is listed in the question, and still looks nothing up.
+    const more = send(undefined, [buy, sale, { ...buy, message_id: "<vitest-fund-name-later@test>" }]);
+    expect(due(more)).toBe(false);
+    expect(question()?.trades).toHaveLength(3);
+  });
+
+  it("books when a later lookup settles what a failed one left", () => {
+    send([failed(new Date())]);
     expect(states(send([lookup()]))).toEqual(["creates_account", "creates_account"]);
     expect(asks()).toBe(false);
+  });
+
+  it("does not ask on the trade's own day, whose range is not finished", () => {
+    const early = { ...lookup({ traded: range(98, 99) }), looked_up_at: `${DAY}T19:00:00.000Z` };
+    send([early]);
+    expect(asks()).toBe(false);
+    send([{ ...early, looked_up_at: "2097-03-14T19:00:00.000Z" }]);
+    expect(question()?.reason).toBe("price_out_of_range");
+  });
+
+  it("holds no trade to the range of a day New York had not opened when its mail was sent", () => {
+    // 01:30 in Chile on the 13th: a trade of the 12th.
+    send([lookup()], [{ ...buy, occurred_at: `${DAY}T04:30:00Z` }]);
+    expect(question()?.reason).toBe("no_price_that_day");
   });
 
   it("plans each trade on the day its price is held to: the one the feeder reads prices for", () => {
@@ -130,15 +160,6 @@ describe("a trade mail that prints only the company's name", () => {
     expect(planned.map((r) => r.occurred_on)).toEqual([DAY, DAY]);
     const days = [{ day: requireAt(planned, 1, "the late sale").occurred_on, low: 98, high: 101 }];
     expect(states(send([lookup({ traded: { symbol: "VHBR", currency: "usd", days } })], [buy, late]))).toEqual(["creates_account", "creates_account"]);
-  });
-
-  it("asks again for a trade on file whose name is no longer known, and never books it twice", async () => {
-    send([lookup()]);
-    db.prepare(`DELETE FROM broker_fund_names WHERE broker = 'fintual' AND name = ?`).run(NAME);
-    const unknown = send([lookup({ traded: null })]);
-    expect(states(unknown)).toEqual(["fund_name_unanswered", "fund_name_unanswered"]);
-    await confirmBrokerFundName({ broker: "fintual", name: NAME, symbol: "VHBR" }, noDescribe);
-    expect(states(send())).toEqual(["duplicate", "duplicate"]);
   });
 
   it("a dry run of a settling lookup reports, though its ticker is registered only by an applying one", async () => {
@@ -185,6 +206,78 @@ describe("the person's answer", () => {
     db.prepare(`DELETE FROM movements WHERE id IN (SELECT movement_id FROM broker_fund_name_trades)`).run();
     expect(await confirmBrokerFundName({ broker: "fintual", name: NAME, symbol: "VHBB" }, noDescribe)).toMatchObject({ symbol: "VHBB", origin: "person" });
     expect(send().planned[0]?.detail).toContain("creates the VHBB position");
+  });
+});
+
+describe("a mail whose trade is on file", () => {
+  const forget = () => db.prepare(`DELETE FROM broker_fund_names WHERE broker = 'fintual' AND name = ?`).run(NAME);
+  const unknownMails = () => db.prepare(`DELETE FROM movement_event_times WHERE message_id IN (?, ?)`).run(buy.message_id, sale.message_id);
+  const movements = () => (db.prepare(`SELECT COUNT(*) AS n FROM movements`).get() as { n: number }).n;
+  const stored = () => listBrokerFundNames().names.find((n) => n.name === NAME);
+
+  it("carries its name's ticker over from the row it was booked as: no lookup, no question, a new trade books", async () => {
+    send([lookup()]);
+    forget();
+    const booked = movements();
+    const later = { ...buy, message_id: "<vitest-fund-name-next@test>", occurred_at: "2097-06-13T16:00:00Z" };
+    expect(states(send(undefined, [buy, sale, later]))).toEqual(["duplicate", "duplicate", "new"]);
+    expect(movements()).toBe(booked + 1);
+    expect(stored()).toMatchObject({ symbol: "VHBR", origin: "booked_trades", evidence: null });
+    expect(asks()).toBe(false);
+    await expect(confirmBrokerFundName({ broker: "fintual", name: NAME, symbol: "VHBB" }, noDescribe)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("carries it over from a row no mail is known for, by its exact dollars, shares and day", () => {
+    send([lookup()]);
+    forget();
+    unknownMails();
+    expect(states(send())).toEqual(["duplicate", "duplicate"]);
+    expect(stored()).toMatchObject({ symbol: "VHBR", origin: "booked_trades" });
+  });
+
+  it("is never booked again when the name comes to mean another ticker, and says so", async () => {
+    send([lookup()]);
+    db.prepare(`UPDATE broker_fund_names SET symbol = 'VHBB' WHERE name = ?`).run(NAME);
+    const booked = movements();
+    const later = { ...buy, message_id: "<vitest-fund-name-next@test>", occurred_at: "2097-06-13T16:00:00Z" };
+    const again = send(undefined, [buy, sale, later]);
+    expect(states(again)).toEqual(["duplicate", "duplicate", "fund_name_contradicted"]);
+    expect([again.written, movements()]).toEqual([0, booked]);
+    expect(contradicted()).toBe(true);
+    expect(question()).toMatchObject({ reason: "booked_on_other", candidates: [{ symbol: "VHBB" }, { symbol: "VHBR" }] });
+    await confirmBrokerFundName({ broker: "fintual", name: NAME, symbol: "VHBR" }, noDescribe);
+    expect(contradicted()).toBe(false);
+    expect(states(send(undefined, [buy, sale, later]))).toEqual(["duplicate", "duplicate", "new"]);
+    expect(contradicted()).toBe(false);
+  });
+
+  it("is never booked again after a person edits its row", () => {
+    send([lookup()]);
+    db.prepare(`UPDATE movements SET occurred_on = '2097-01-02' WHERE id IN (SELECT movement_id FROM movement_event_times WHERE message_id = ?)`).run(buy.message_id);
+    expect(states(send())).toEqual(["duplicate", "duplicate"]);
+  });
+
+  it("waits for a person beside a row of its figures on another ticker that no mail is known for", () => {
+    send([lookup()]);
+    unknownMails();
+    db.prepare(`UPDATE broker_fund_names SET symbol = 'VHBB' WHERE name = ?`).run(NAME);
+    const held = send();
+    expect(states(held)).toEqual(["manual", "manual"]);
+    expect(held.written).toBe(0);
+    expect(held.planned[0]?.detail).toMatch(/same dollars and shares on another ticker/);
+  });
+
+  it("keeps no ticker from trades on two, and asks whatever a lookup finds", async () => {
+    send([lookup()], [buy]);
+    forget();
+    send([lookup({ listings: [listing("VHBR"), listing("VHBB")], traded: null })], [sale]);
+    await confirmBrokerFundName({ broker: "fintual", name: NAME, symbol: "VHBB" }, noDescribe);
+    send(undefined, [sale]);
+    forget();
+    const later = { ...buy, message_id: "<vitest-fund-name-next@test>", occurred_at: `${DAY}T17:00:00Z`, amount: 25, units: "0.25" };
+    expect(states(send([lookup()], [buy, sale, later]))).toEqual(["duplicate", "fund_name_unanswered", "duplicate"]);
+    expect(stored()).toBeUndefined();
+    expect(question()?.reason).toBe("booked_on_other");
   });
 });
 

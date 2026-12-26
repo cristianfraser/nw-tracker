@@ -51,7 +51,7 @@ import { brokerNotificationsFromScan, unclassifiedFromScan } from "./brokerEmail
 import { recordMailsWaiting, rowsWaiting } from "./mailsWaiting.js";
 import { readStagedBrokerEmails } from "./stagedScans.js";
 import { logWireBookings } from "../wires/incomingWiresStep.js";
-import { fundNamesToLookUp, lookUpFundName } from "./tickerLookup.js";
+import { sendWithLookups } from "./tickerLookup.js";
 
 const brokerArg = /^--broker=(fintual|racional)$/.exec(process.argv.find((a) => a.startsWith("--broker=")) ?? "");
 if (!brokerArg) throw new Error("usage: importBrokerEmailsMain.ts --broker=fintual|racional [--apply]");
@@ -85,21 +85,15 @@ async function main(): Promise<number> {
 
   let details: BrokerNotificationsApplyDetails;
   try {
-    details = await send([]);
-    const names = fundNamesToLookUp(details.planned);
-    if (names.size > 0) {
-      const lookups: BrokerFundNameLookup[] = [];
-      for (const [name, days] of names) lookups.push(await lookUpFundName(name, days));
-      const first = details;
-      details = await send(lookups);
-      for (const l of lookups) {
-        const settled = details.fund_names_resolved?.find((r) => r.name === l.name);
-        const failed = l.result.status === "failed" ? ` (the lookup failed: ${l.result.error})` : "";
-        console.log(`  «${l.name}» ${settled ? `${apply ? "is" : "would be"} ${settled.symbol}: one US listing has the name and traded at the mail's price` : `is asked in the app${failed}`}`);
-      }
-      // What the first send wrote is on file for the second: say it all.
-      if (apply) details = withFirstSend(first, details);
+    const { first, second } = await sendWithLookups(send);
+    details = second?.details ?? first;
+    for (const l of second?.lookups ?? []) {
+      const settled = details.fund_names_resolved?.find((r) => r.name === l.name);
+      const failed = l.result.status === "failed" ? ` (the lookup failed: ${l.result.error})` : "";
+      console.log(`  «${l.name}» ${settled ? `${apply ? "is" : "would be"} ${settled.symbol}: one US listing has the name and traded at the mail's price` : `is not certain: asked in the app, or looked up again first${failed}`}`);
     }
+    // What the first send wrote is on file for the second: say it all.
+    if (apply && second != null) details = withFirstSend(first, second.details);
   } catch (err) {
     console.error(`FAILED: ${describeIngestFailure(err)}`);
     return 1;

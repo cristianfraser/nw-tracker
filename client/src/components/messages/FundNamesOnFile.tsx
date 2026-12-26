@@ -4,6 +4,12 @@ import { useTranslation } from "../../i18n";
 import { OpenRow, OpenRows, StatusWord } from "../ui/OpenRows";
 import { FundNameAnswerForm } from "./FundNameQuestion";
 
+const ORIGIN_KEY: Record<BrokerFundNameDto["origin"], string> = {
+  person: "fundNames.originPerson",
+  public_lookup: "fundNames.originLookup",
+  booked_trades: "fundNames.originBooked",
+};
+
 /**
  * The company names of the brokers' mails and the ticker each one is on file as: who settled it, what
  * proved the ones nobody confirmed, and the form that confirms or corrects it.
@@ -13,7 +19,7 @@ export function FundNamesOnFile({ names, loading }: { names: readonly BrokerFund
   return (
     <OpenRows loading={loading} empty={!loading && names.length === 0 ? t("fundNames.none") : undefined}>
       {names.map((n) => {
-        const origin = t(n.origin === "person" ? "fundNames.originPerson" : "fundNames.originLookup");
+        const origin = t(ORIGIN_KEY[n.origin]);
         const proof =
           n.evidence == null
             ? null
@@ -29,7 +35,7 @@ export function FundNamesOnFile({ names, loading }: { names: readonly BrokerFund
           <OpenRow
             key={`${n.broker}|${n.name}`}
             title={n.name}
-            status={<StatusWord tone={n.origin === "person" ? "ok" : "active"}>{n.symbol}</StatusWord>}
+            status={<StatusWord tone={n.origin === "public_lookup" ? "active" : "ok"}>{n.symbol}</StatusWord>}
             first={origin}
             copy={[n.name, n.symbol, origin]}
           >

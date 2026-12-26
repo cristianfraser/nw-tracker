@@ -12,7 +12,7 @@ import { fundNamesTheLookupsSettle } from "./brokerFundNames.js";
 import { brokerInstrumentNameKey } from "./brokerInstruments.js";
 import { brokerNotificationIsBookable } from "./brokerNotifications.js";
 import { db } from "./db.js";
-import { tickerFromFundName } from "./fintualEmailImport.js";
+import { pairedDividendTicker, tickerFromFundName } from "./fintualEmailImport.js";
 import { marketSymbol, registerInstrument } from "./marketSymbols.js";
 import { describeSymbol } from "./priceProviders/index.js";
 
@@ -75,7 +75,7 @@ export async function registerNotifiedFundSymbols(
   /** Symbol → the currency its buy was paid in. */
   const wanted = new Map<string, string>();
   /** Names this payload's own lookups settle: stored by the apply, registered here. */
-  const settling = payload.broker === "fintual" ? fundNamesTheLookupsSettle(payload) : new Map<string, string>();
+  const settling = payload.broker === "fintual" ? fundNamesTheLookupsSettle(payload, (n) => pairedDividendTicker(n, payload.notifications) != null) : new Map<string, string>();
   const displayedAs = db.prepare(`SELECT 1 FROM market_symbols WHERE display_symbol = ? LIMIT 1`);
   for (const n of payload.notifications) {
     // A sale, and a dividend Fintual books from its mail, create their position too (`positionOpeningHoldings.ts`).

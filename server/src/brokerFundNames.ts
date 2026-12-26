@@ -4,20 +4,28 @@
  *
  * **Settled without a person only when certain** ({@link judgeFundNameLookup}), from a public lookup the
  * feeder sends with the mails (`fund_name_lookups`). All of it must hold:
- *  - exactly one US listing, over-the-counter ones counted, prints the mail's name: spelling and legal
- *    form aside, never a likeness (`formats/securityName.ts`);
+ *  - exactly one US listing, over-the-counter ones counted, has the mail's name, spelling aside, and no
+ *    other may be a line of the same company (`formats/securityName.ts`);
+ *  - the lookup shows it returned every listing it found;
  *  - it is on an exchange, and quoted in the currency the trade was paid in;
  *  - every price the name's mails state lies within that listing's low and high of the mail's day,
  *    widened by {@link PRICE_ROUNDING}. The day's range and not a band around the close: a fill can only
- *    have happened inside it, so nothing has to be chosen. One price at least must be stated;
- *  - the broker's own reads do not print the name beside another symbol, or beside several.
+ *    have happened inside it, so nothing has to be chosen. One price at least must be stated, and a
+ *    mail sent before New York opened that day is of no trade of that day;
+ *  - the broker's own reads do not print the name beside another symbol, or beside several, and no trade
+ *    of the name is on file on another ticker.
  *
  * **Anything else is asked** (`broker-fund-name:<broker>:<name>`), with what the lookup found as
  * proposals. The answer ({@link confirmBrokerFundName}) is stored like a settled one and the waiting
- * mails, sent again on every poll, book.
+ * mails, sent again on every poll, book. A lookup that may still end otherwise (it failed, or saw the
+ * trade's day unfinished) is made {@link LOOKUPS_BEFORE_ASKING} times first; once asked, none is made.
  *
- * **A stored name is never changed by a read.** One that later prints the name beside other symbols raises
- * `broker-fund-name-contradicted:<broker>:<name>`, and new trades of the name wait meanwhile.
+ * **A name whose trades are on file is the ticker they are on** ({@link carryOverBookedNames}): it is
+ * neither looked up nor asked.
+ *
+ * **A stored name is never changed by a read.** Other symbols the broker prints beside it, or a trade of it
+ * on file on another ticker, raise `broker-fund-name-contradicted:<broker>:<name>`, and new trades of the
+ * name wait meanwhile. A mail that is booked stays the row it is (`brokerBookedTrades.ts`).
  */
 import { z } from "zod";
 import type { BrokerCatalogBroker, BrokerFundNameLookup, BrokerNotification, BrokerNotificationsPayload } from "nw-tracker-contracts";
@@ -26,12 +34,15 @@ import type { AppMessagesAttentionResponse } from "nw-tracker-contracts/dto/sync
 import { FUND_NAME_QUESTION_REASONS, type FundNameQuestionReason, type FundNameTrade } from "nw-tracker-contracts/dto/brokerFundNames";
 import { chileDayOf, collapseSpaces } from "nw-tracker-contracts";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
-import { listingsNamed } from "nw-tracker-contracts/formats/securityName";
+import { listingsOfName } from "nw-tracker-contracts/formats/securityName";
 import { insertAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
+import { bookedSymbolsByName, isNamedTrade } from "./brokerBookedTrades.js";
+import { chileCalendarTodayYmd } from "./chileDate.js";
 import { brokerInstrumentNameKey, brokerSymbolsForFundName } from "./brokerInstruments.js";
 import { notificationChileYmd } from "./brokerNotifications.js";
 import { db } from "./db.js";
 import { InputError } from "./inputError.js";
+import { marketWallClock, NYSE } from "./marketSession.js";
 import { marketSymbol, registerInstrument, type InstrumentFacts } from "./marketSymbols.js";
 import { describeSymbol } from "./priceProviders/index.js";
 import { requireAt } from "./requireAt.js";
@@ -49,7 +60,7 @@ type FundNameRow = {
   name: string;
   symbol: string;
   currency: string;
-  origin: "public_lookup" | "person";
+  origin: BrokerFundNameDto["origin"];
   listing_name: string | null;
   listing_exchange: string | null;
   trade_day: string | null;
@@ -77,27 +88,64 @@ const symbolKey = (symbol: string): string => symbol.trim().toUpperCase().replac
 const listedWith = (symbols: readonly string[], symbol: string): boolean => symbols.some((s) => symbolKey(s) === symbolKey(symbol));
 const settledKey = (symbols: readonly string[]): string => [...new Set(symbols.map(symbolKey))].sort().join(",");
 
-/** The other symbols the broker prints beside a stored name; null while nothing contradicts it. */
-function contradictionOf(row: FundNameRow): string[] | null {
-  const printed = brokerSymbolsForFundName(row.broker, row.name);
-  if (printed.length === 0 || listedWith(printed, row.symbol) || settledKey(printed) === row.settled_against) return null;
-  return printed;
+/** The tickers the trades of a stored name stand on, each with how many. */
+function tradesByTicker(rowId: number): { symbol: string; n: number }[] {
+  return db
+    .prepare(
+      `SELECT a.equity_ticker AS symbol, COUNT(DISTINCT m.id) AS n FROM broker_fund_name_trades t JOIN movements m ON m.id = t.movement_id
+       JOIN accounts a ON a.id IN (m.from_account_id, m.to_account_id, m.account_id)
+       WHERE t.fund_name_id = ? AND a.equity_ticker IS NOT NULL GROUP BY a.equity_ticker ORDER BY a.equity_ticker`
+    )
+    .all(rowId) as { symbol: string; n: number }[];
 }
 
-/** Whether the ticker on file for a name is contradicted by the broker's own reads: its new trades wait. */
+/** The symbols the broker prints beside a name, unless `symbol` is one of them. */
+function printedWithout(broker: Broker, name: string, symbol: string): string[] {
+  const printed = brokerSymbolsForFundName(broker, name);
+  return listedWith(printed, symbol) ? [] : printed;
+}
+
+type Contradiction = { printed: string[]; booked: string[] };
+
+/** What on file says a stored name is not `symbol`: the broker's prints without it, and its trades on another ticker. */
+function othersThan(row: FundNameRow, symbol: string): Contradiction {
+  return {
+    printed: printedWithout(row.broker, row.name, symbol),
+    booked: tradesByTicker(row.id).flatMap((t) => (symbolKey(t.symbol) === symbolKey(symbol) ? [] : [t.symbol])),
+  };
+}
+const contradictionKey = (c: Contradiction): string => settledKey([...c.printed, ...c.booked]);
+
+/** What contradicts a stored name; null with nothing, or with what the person already answered. */
+function contradictionOf(row: FundNameRow): Contradiction | null {
+  const others = othersThan(row, row.symbol);
+  const key = contradictionKey(others);
+  return key === "" || key === row.settled_against ? null : others;
+}
+
+/** Whether something on file contradicts the ticker of a name: its new trades wait. */
 export function fundNameIsContradicted(broker: Broker, name: string): boolean {
   const row = storedFundName(broker, name);
   return row != null && contradictionOf(row) != null;
 }
 
+type NamingTrade = FundNameTrade & { currency: string; /** Whether New York had opened that day when the mail was sent. */ traded: boolean };
+
+/** Minutes of 09:30, when New York opens. */
+const NEW_YORK_OPENS = 9 * 60 + 30;
+function sentOnceOpen(n: BrokerNotification): boolean {
+  const clock = marketWallClock(NYSE, new Date(n.occurred_at));
+  return clock.ymd === notificationChileYmd(n) && clock.hour * 60 + clock.minute >= NEW_YORK_OPENS;
+}
+
 /** The trades of a batch that name `name` and state no ticker, the newest first. */
-function tradesNaming(batch: readonly BrokerNotification[], name: string): (FundNameTrade & { currency: string })[] {
+function tradesNaming(batch: readonly BrokerNotification[], name: string): NamingTrade[] {
   const key = brokerInstrumentNameKey(name);
   return [...batch]
     .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))
     .flatMap((n) =>
-      (n.kind === "buy" || n.kind === "sell") && n.ticker == null && n.fund_name != null && n.currency != null && brokerInstrumentNameKey(n.fund_name) === key
-        ? [{ day: notificationChileYmd(n), kind: n.kind, units: n.units, price: n.price, currency: n.currency }]
+      isNamedTrade(n) && n.currency != null && brokerInstrumentNameKey(n.fund_name) === key
+        ? [{ day: notificationChileYmd(n), kind: n.kind, units: n.units, price: n.price, currency: n.currency, traded: sentOnceOpen(n) }]
         : []
     );
 }
@@ -107,22 +155,23 @@ type Verdict =
   | { ask: FundNameQuestionReason; candidates: Candidate[] };
 
 /** Whether a lookup settles which listing a name is; the file's header states the rule. */
-function judgeFundNameLookup(broker: Broker, lookup: BrokerFundNameLookup, trades: readonly (FundNameTrade & { currency: string })[]): Verdict {
+function judgeFundNameLookup(broker: Broker, lookup: BrokerFundNameLookup, trades: readonly NamingTrade[], bookedOn: readonly string[]): Verdict {
   const { name, result } = lookup;
   const printed = brokerSymbolsForFundName(broker, name);
-  const brokers = printed.map((symbol): Candidate => ({ symbol, name: null, exchange: null }));
+  const brokers = [...new Set([...printed, ...bookedOn])].map((symbol): Candidate => ({ symbol, name: null, exchange: null }));
   if (result.status === "failed") return { ask: "lookup_failed", candidates: brokers };
-  const named = listingsNamed(name, result.listings);
-  const shown = (named.length > 0 ? named : result.listings.slice(0, 5)).map((l): Candidate => ({ symbol: l.symbol, name: l.names[0] ?? null, exchange: l.exchange }));
+  const { exact, alike } = listingsOfName(name, result.listings);
+  const shown = (alike.length > 0 ? alike : result.listings.slice(0, 5)).map((l): Candidate => ({ symbol: l.symbol, name: l.names[0] ?? null, exchange: l.exchange }));
   const ask = (reason: FundNameQuestionReason): Verdict => ({ ask: reason, candidates: [...brokers.filter((b) => !listedWith(shown.map((s) => s.symbol), b.symbol)), ...shown] });
 
-  const [listing, ...others] = named;
-  if (listing == null) return ask("no_listing");
-  if (others.length > 0) return ask("several_listings");
+  if (alike.length > 1) return ask("several_listings");
   if (!result.complete) return ask("incomplete_answer");
+  const [listing] = exact;
+  if (listing == null) return ask("no_listing");
+  if (bookedOn.some((s) => symbolKey(s) !== symbolKey(listing.symbol))) return ask("booked_on_other");
   if (printed.some((s) => symbolKey(s) !== symbolKey(listing.symbol))) return ask("broker_lists_other");
   if (listing.venue !== "us_exchange") return ask("over_the_counter");
-  const priced = trades.flatMap((t) => (t.price == null ? [] : [{ day: t.day, price: t.price }]));
+  const priced = trades.flatMap((t) => (t.price == null ? [] : [{ day: t.day, price: t.price, traded: t.traded }]));
   if (priced.length === 0) return ask("no_fill_price");
   const { traded } = result;
   if (traded == null || traded.symbol !== listing.symbol) return ask("no_price_that_day");
@@ -130,19 +179,25 @@ function judgeFundNameLookup(broker: Broker, lookup: BrokerFundNameLookup, trade
   const range = new Map(traded.days.map((d) => [d.day, d]));
   const held = priced.flatMap((t) => {
     const d = range.get(t.day);
-    return d == null ? [] : [{ day: t.day, price: t.price, low: d.low, high: d.high }];
+    return d == null || !t.traded ? [] : [{ day: t.day, price: t.price, low: d.low, high: d.high }];
   });
   if (held.length < priced.length) return ask("no_price_that_day");
   if (held.some((t) => t.price < t.low - PRICE_ROUNDING || t.price > t.high + PRICE_ROUNDING)) return ask("price_out_of_range");
   return { settled: { symbol: listing.symbol, listing_name: requireAt(listing.names, 0, "the listing's name"), exchange: listing.exchange, ...requireAt(held, 0, "the newest trade") } };
 }
 
+/** Whether a trade's ticker is told by something else than its name (a reinvestment, by its dividend). */
+type Inferred = (n: BrokerNotification) => boolean;
+
 /** The names a payload's lookups settle, by name key: what `prepare` registers before the plan. */
-export function fundNamesTheLookupsSettle(payload: BrokerNotificationsPayload): Map<string, string> {
+export function fundNamesTheLookupsSettle(payload: BrokerNotificationsPayload, inferred: Inferred): Map<string, string> {
   const settled = new Map<string, string>();
+  if (payload.fund_name_lookups == null) return settled;
+  const booked = bookedSymbolsByName(payload.broker, payload.notifications, inferred);
   for (const lookup of payload.fund_name_lookups ?? []) {
-    const verdict = judgeFundNameLookup(payload.broker, lookup, tradesNaming(payload.notifications, lookup.name));
-    if ("settled" in verdict) settled.set(brokerInstrumentNameKey(lookup.name), verdict.settled.symbol);
+    const key = brokerInstrumentNameKey(lookup.name);
+    const verdict = judgeFundNameLookup(payload.broker, lookup, tradesNaming(payload.notifications, lookup.name), booked.get(key)?.symbols ?? []);
+    if ("settled" in verdict) settled.set(key, verdict.settled.symbol);
   }
   return settled;
 }
@@ -150,24 +205,43 @@ export function fundNamesTheLookupsSettle(payload: BrokerNotificationsPayload): 
 const TITLES = { fintual: "Fintual", racional: "Racional" } as const;
 
 /**
+ * Keeps the ticker of every name whose trades are on file, from the rows its mails were booked as: an
+ * installation that booked them before names were data is asked nothing, and what a name later resolves
+ * to by another way never moves it. Trades on several tickers keep nothing: they contradict each other.
+ */
+export function carryOverBookedNames(broker: Broker, batch: readonly BrokerNotification[], inferred: Inferred): void {
+  for (const [key, { name, currency, symbols }] of bookedSymbolsByName(broker, batch, inferred)) {
+    const [symbol, ...others] = symbols;
+    if (symbol == null || others.length > 0 || storedFundName(broker, name) != null) continue;
+    db.prepare(`INSERT INTO broker_fund_names (broker, name_key, name, symbol, currency, origin) VALUES (?, ?, ?, ?, ?, 'booked_trades')`).run(broker, key, collapseSpaces(name), symbol, currency);
+  }
+}
+
+/**
  * Keeps what a payload's lookups say, before its mails are planned: a certain name is stored, any other
  * is a question. `resolves`: whether something on file already answers for the name.
  */
-export function applyFundNameLookups(payload: BrokerNotificationsPayload, resolves: (name: string) => boolean): { name: string; symbol: string }[] {
+export function applyFundNameLookups(payload: BrokerNotificationsPayload, resolves: (name: string) => boolean, inferred: Inferred): { name: string; symbol: string }[] {
   const { broker, notifications } = payload;
   const settled: { name: string; symbol: string }[] = [];
+  if (payload.fund_name_lookups == null) return settled;
+  const booked = bookedSymbolsByName(broker, notifications, inferred);
   for (const lookup of payload.fund_name_lookups ?? []) {
     const trades = tradesNaming(notifications, lookup.name);
     const currency = trades[0]?.currency;
     if (currency == null || resolves(lookup.name)) continue;
     const key = brokerInstrumentNameKey(lookup.name);
     const name = collapseSpaces(lookup.name);
-    const verdict = judgeFundNameLookup(broker, lookup, trades);
+    const verdict = judgeFundNameLookup(broker, lookup, trades, booked.get(key)?.symbols ?? []);
     if ("ask" in verdict) {
+      const standing = storedQuestion(broker, key);
+      // What a person has been asked stays as it was found.
+      if (standing != null && isAsked(standing) && verdict.ask === "lookup_failed") continue;
       db.prepare(
-        `INSERT INTO broker_fund_name_questions (broker, name_key, name, currency, reason, candidates_json, trades_json, looked_up_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (broker, name_key) DO UPDATE SET reason = excluded.reason, candidates_json = excluded.candidates_json, trades_json = excluded.trades_json, looked_up_at = excluded.looked_up_at`
-      ).run(broker, key, name, currency, verdict.ask, JSON.stringify(verdict.candidates), JSON.stringify(trades.map(({ currency: _c, ...t }) => t)), lookup.looked_up_at);
+        `INSERT INTO broker_fund_name_questions (broker, name_key, name, currency, reason, candidates_json, trades_json, looked_up_at, final) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (broker, name_key) DO UPDATE SET reason = excluded.reason, candidates_json = excluded.candidates_json, trades_json = excluded.trades_json, looked_up_at = excluded.looked_up_at,
+           final = excluded.final, lookups = lookups + 1`
+      ).run(broker, key, name, currency, verdict.ask, JSON.stringify(verdict.candidates), tradesJson(trades), lookup.looked_up_at, isFinal(verdict.ask, trades, lookup.looked_up_at) ? 1 : 0);
       continue;
     }
     const s = verdict.settled;
@@ -190,11 +264,14 @@ const candidatesSchema = z.array(z.object({ symbol: z.string(), name: z.string()
 const tradesSchema = z.array(z.object({ day: z.string(), kind: z.enum(["buy", "sell"]), units: z.string().nullable(), price: z.number().nullable() }));
 const reasonSchema = z.enum(FUND_NAME_QUESTION_REASONS);
 
-type QuestionRow = { broker: Broker; name_key: string; name: string; currency: string; reason: string; candidates_json: string; trades_json: string; looked_up_at: string };
+type QuestionRow = { broker: Broker; name_key: string; name: string; currency: string; reason: string; candidates_json: string; trades_json: string; looked_up_at: string; final: number; lookups: number };
+type StoredQuestion = BrokerFundNameQuestionDto & Pick<QuestionRow, "looked_up_at" | "final" | "lookups">;
 
-function storedQuestion(broker: Broker, nameKey: string): (BrokerFundNameQuestionDto & { looked_up_at: string }) | null {
+const tradesJson = (trades: readonly NamingTrade[]): string => JSON.stringify(trades.map(({ day, kind, units, price }): FundNameTrade => ({ day, kind, units, price })));
+
+function storedQuestion(broker: Broker, nameKey: string): StoredQuestion | null {
   const row = db
-    .prepare(`SELECT broker, name_key, name, currency, reason, candidates_json, trades_json, looked_up_at FROM broker_fund_name_questions WHERE broker = ? AND name_key = ?`)
+    .prepare(`SELECT broker, name_key, name, currency, reason, candidates_json, trades_json, looked_up_at, final, lookups FROM broker_fund_name_questions WHERE broker = ? AND name_key = ?`)
     .get(broker, nameKey) as QuestionRow | undefined;
   if (row == null) return null;
   const at = `broker_fund_name_questions ${broker} «${row.name}»`;
@@ -206,23 +283,37 @@ function storedQuestion(broker: Broker, nameKey: string): (BrokerFundNameQuestio
     candidates: parseJsonWith(candidatesSchema, row.candidates_json, at),
     trades: parseJsonWith(tradesSchema, row.trades_json, at),
     looked_up_at: row.looked_up_at,
+    final: row.final,
+    lookups: row.lookups,
   };
 }
 
 /** The mail poll sends waiting mails twice an hour: a lookup worth repeating is repeated at most this often. */
 const LOOKUP_AGAIN_AFTER_MS = 60 * 60_000;
+/** The lookups of a name that may still end otherwise before a person is asked. */
+const LOOKUPS_BEFORE_ASKING = 3;
+
+/** Whether the same lookup made again would say the same: not one that failed, nor one that saw a trade's day unfinished. */
+function isFinal(reason: FundNameQuestionReason, trades: readonly NamingTrade[], lookedUpAt: string): boolean {
+  if (reason === "lookup_failed") return false;
+  if (reason !== "no_price_that_day" && reason !== "price_out_of_range") return true;
+  const lookedUpOn = chileDayOf(new Date(lookedUpAt));
+  return trades.every((t) => t.day < lookedUpOn);
+}
+
+/** Whether a name's lookups are over and the person is asked. */
+const isAsked = (q: Pick<StoredQuestion, "final" | "lookups">): boolean => q.final === 1 || q.lookups >= LOOKUPS_BEFORE_ASKING;
 
 /**
- * Whether the feeder should look a name up (again): never looked up, or trades the last lookup did not
- * judge; after an hour, one that failed, or that was made on the newest trade's day, which it saw unfinished.
+ * Whether the feeder should look a name up (again): never looked up, or not asked yet and, an hour after a
+ * lookup that failed or the day after one that saw a trade's day unfinished.
  */
-export function fundNameLookupDue(broker: Broker, name: string, batch: readonly BrokerNotification[]): boolean {
+export function fundNameLookupDue(broker: Broker, name: string): boolean {
   const question = storedQuestion(broker, brokerInstrumentNameKey(name));
-  const trades = tradesNaming(batch, name);
-  if (question == null || trades.length !== question.trades.length) return true;
+  if (question == null) return true;
+  if (isAsked(question)) return false;
   const lookedUp = new Date(question.looked_up_at);
-  const unfinished = question.reason === "lookup_failed" || trades.some((t) => t.day >= chileDayOf(lookedUp));
-  return unfinished && Date.now() - lookedUp.getTime() >= LOOKUP_AGAIN_AFTER_MS;
+  return question.reason === "lookup_failed" ? Date.now() - lookedUp.getTime() >= LOOKUP_AGAIN_AFTER_MS : chileDayOf(lookedUp) < chileCalendarTodayYmd();
 }
 
 const QUESTION_PREFIX = "broker-fund-name:";
@@ -232,7 +323,7 @@ export const brokerFundNameContradictedConditionKey = (broker: Broker, name: str
 
 /** Why a lookup settled nothing, for the condition's text; the app words the same reasons by their code. */
 const REASON_TEXT: Record<Exclude<FundNameQuestionReason, "broker_contradicts">, string> = {
-  lookup_failed: "the public lookup failed; a later import tries it again",
+  lookup_failed: "the public lookup failed each time it was tried",
   no_listing: "no US listing has exactly that name",
   several_listings: "several US listings have that name",
   incomplete_answer: "the public lookup may have found more listings than it returned",
@@ -242,13 +333,15 @@ const REASON_TEXT: Record<Exclude<FundNameQuestionReason, "broker_contradicts">,
   price_out_of_range: "a mail's price is outside what the listing of that name traded at that day",
   other_currency: "the listing of that name is quoted in another currency",
   broker_lists_other: "the broker itself prints that name beside another ticker",
+  booked_on_other: "trades of that name are on file on another ticker",
 };
 
 /**
- * After a broker's mails are planned: each name that still has no ticker and was looked up stands as its
- * question, and every other one ends, whatever answered it. The whole staged set is sent each time.
+ * After a broker's mails are planned: each name that still has no ticker and whose lookups are over stands
+ * as its question, with the trades that wait now, and every other one ends, whatever answered it. The whole
+ * staged set is sent each time.
  */
-export function settleFundNameQuestions(broker: Broker, unanswered: readonly string[]): void {
+export function settleFundNameQuestions(broker: Broker, unanswered: readonly string[], batch: readonly BrokerNotification[]): void {
   const open = new Set(unanswered.map(brokerInstrumentNameKey));
   const asked = db.prepare(`SELECT name_key FROM broker_fund_name_questions WHERE broker = ?`).all(broker) as { name_key: string }[];
   const standing = new Set<string>();
@@ -257,7 +350,9 @@ export function settleFundNameQuestions(broker: Broker, unanswered: readonly str
       db.prepare(`DELETE FROM broker_fund_name_questions WHERE broker = ? AND name_key = ?`).run(broker, name_key);
       continue;
     }
+    db.prepare(`UPDATE broker_fund_name_questions SET trades_json = ? WHERE broker = ? AND name_key = ?`).run(tradesJson(tradesNaming(batch, name_key)), broker, name_key);
     const q = storedQuestion(broker, name_key);
+    if (q != null && !isAsked(q)) continue;
     if (q == null || q.reason === "broker_contradicts") throw new Error(`broker_fund_name_questions: ${broker} «${name_key}» is no question a lookup leaves`);
     const key = brokerFundNameConditionKey(broker, q.name);
     standing.add(key);
@@ -272,19 +367,25 @@ export function settleFundNameQuestions(broker: Broker, unanswered: readonly str
   for (const key of openAppMessageKeys(`${QUESTION_PREFIX}${broker}:`)) if (!standing.has(key)) resolveAppMessages(key);
 }
 
-/** Holds every name on file of a broker to what the broker's reads print beside it: raised, or ended. */
+const ORIGIN_TEXT: Record<FundNameRow["origin"], string> = { person: "you said so", public_lookup: "settled from a public lookup", booked_trades: "from its trades already booked" };
+
+/** Holds every name on file of a broker to what the broker's reads print beside it and to its own trades: raised, or ended. */
 export function settleFundNameContradictions(broker: Broker): void {
   for (const row of db.prepare(`SELECT ${FUND_NAME_COLUMNS} FROM broker_fund_names WHERE broker = ?`).all(broker) as FundNameRow[]) {
     const key = brokerFundNameContradictedConditionKey(broker, row.name);
-    const printed = contradictionOf(row);
-    if (printed == null) {
+    const others = contradictionOf(row);
+    if (others == null) {
       resolveAppMessages(key);
       continue;
     }
+    const against = [
+      ...(others.printed.length > 0 ? [`${TITLES[broker]} prints it beside ${others.printed.join(", ")}`] : []),
+      ...(others.booked.length > 0 ? [`trades of it are on file on ${others.booked.join(", ")}`] : []),
+    ];
     raiseConditionOnce(
       key,
-      `${TITLES[broker]} prints another ticker for «${row.name}»`,
-      `«${row.name}» is ${row.symbol} on file (${row.origin === "person" ? "you said so" : "settled from a public lookup"}), and ${TITLES[broker]} prints it beside ${printed.join(", ")}. ` +
+      `Another ticker for ${TITLES[broker]}'s «${row.name}»`,
+      `«${row.name}» is ${row.symbol} on file (${ORIGIN_TEXT[row.origin]}), and ${against.join(", and ")}. ` +
         `Nothing on file was changed, and new trades of that name wait. Answer which one it is under «Needs attention» (Control panel → Activity).`
     );
   }
@@ -297,17 +398,8 @@ export function recordFundNameTrade(broker: Broker, name: string, movementId: nu
   db.prepare(`INSERT INTO broker_fund_name_trades (movement_id, fund_name_id) VALUES (?, ?) ON CONFLICT (movement_id) DO UPDATE SET fund_name_id = excluded.fund_name_id`).run(movementId, row.id);
 }
 
-/** The trades booked by a name that still stand on `symbol`'s position. */
-function tradesStandingOn(row: FundNameRow): number {
-  return (
-    db
-      .prepare(
-        `SELECT COUNT(*) AS n FROM broker_fund_name_trades t JOIN movements m ON m.id = t.movement_id
-         WHERE t.fund_name_id = ? AND EXISTS (SELECT 1 FROM accounts a WHERE a.id IN (m.from_account_id, m.to_account_id, m.account_id) AND a.equity_ticker = ?)`
-      )
-      .get(row.id, row.symbol) as { n: number }
-  ).n;
-}
+/** The trades booked by a name that still stand on its ticker. */
+const tradesStandingOn = (row: FundNameRow): number => tradesByTicker(row.id).find((t) => t.symbol === row.symbol)?.n ?? 0;
 
 function fundNameDto(row: FundNameRow): BrokerFundNameDto {
   const { listing_name, listing_exchange, trade_day, fill_price, day_low, day_high } = row;
@@ -370,7 +462,7 @@ export async function confirmBrokerFundName(
     const row = storedFundName(broker, name);
     refuseUnderTrades(row);
     if (known == null) registerInstrument(symbol, facts, "yahoo");
-    const settledAgainst = settledKey(brokerSymbolsForFundName(broker, name));
+    const settledAgainst = row != null ? contradictionKey(othersThan(row, symbol)) : settledKey(printedWithout(broker, name, symbol));
     // What proved a ticker says nothing of another one.
     if (row != null && row.symbol !== symbol) db.prepare(`DELETE FROM broker_fund_names WHERE id = ?`).run(row.id);
     db.prepare(
@@ -396,19 +488,19 @@ function fundNameQuestionOf(conditionKey: string): BrokerFundNameQuestionDto | n
   if (asked != null) {
     const q = storedQuestion(asked.broker, asked.nameKey);
     if (q == null) return null;
-    const { looked_up_at: _at, ...question } = q;
+    const { looked_up_at: _at, final: _final, lookups: _lookups, ...question } = q;
     return question;
   }
   const contradicted = at(CONTRADICTED_PREFIX);
   const row = contradicted == null ? null : storedFundName(contradicted.broker, contradicted.nameKey);
-  const printed = row == null ? null : contradictionOf(row);
-  if (row == null || printed == null) return null;
+  const others = row == null ? null : contradictionOf(row);
+  if (row == null || others == null) return null;
   return {
     broker: row.broker,
     name: row.name,
-    reason: "broker_contradicts",
+    reason: others.printed.length > 0 ? "broker_contradicts" : "booked_on_other",
     currency: row.currency,
-    candidates: [{ symbol: row.symbol, name: row.listing_name, exchange: row.listing_exchange }, ...printed.map((symbol) => ({ symbol, name: null, exchange: null }))],
+    candidates: [{ symbol: row.symbol, name: row.listing_name, exchange: row.listing_exchange }, ...[...new Set([...others.printed, ...others.booked])].map((symbol) => ({ symbol, name: null, exchange: null }))],
     trades: [],
   };
 }
