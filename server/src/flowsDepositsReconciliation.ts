@@ -184,12 +184,11 @@ const NON_CAPITAL_FLOW_KINDS = new Set<string>([
 // as internal on the checking side, so DAP inflows/outflows are excluded from reconciliation on
 // both sides — including them would demand links for flows the matcher intentionally ignores.
 
-// The checking bucket (cuenta_corriente + cuenta_vista, and the foreign checking accounts) is the
+// The checking bucket (`listCheckingRoleAccountIds`: peso accounts, wallets included, and foreign ones) is the
 // *funding source* for this feature, never a reconciliation target. Its own inflows are income
 // (salary) and internal corriente↔vista transfers — out of scope here (handled by the future
 // liquidaciones / income tab). We reconcile money crossing the checking-bucket boundary into other
-// net-worth buckets, not flows inside it. listMovementBalanceCashAccountIds() is exactly
-// {cuenta_corriente, cuenta_vista}; listForeignCheckingAccountIds() the foreign ones (any currency).
+// net-worth buckets, not flows inside it.
 //
 // A deposit in another currency — a single-leg row in dollars, euros, … buying units of a non-cash
 // account, the deposit event `accountDeposits.ts` counts — reconciles like a peso one, at its own

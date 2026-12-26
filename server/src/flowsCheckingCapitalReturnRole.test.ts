@@ -76,6 +76,7 @@ describe("a bank credit of the same pesos as money that left another account", (
     expect(verdict(id)).toBe("net_worth_capital_return");
     expect(loadCapitalReturnClaims().byCredit.get(id)).toMatch(new RegExp(`^${fund}\\|`));
     expect(redemptions(fund)).toEqual(["linked"]);
+    expect(redemptions(wallet)).toEqual([]);
   }));
 
   it("takes one of two withdrawals and leaves the other", world(({ bank, fund }) => {

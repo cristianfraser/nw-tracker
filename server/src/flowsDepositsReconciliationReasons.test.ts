@@ -5,7 +5,6 @@ import { finishCartolaImportRun, importCartolaList } from "./checkingCartolaImpo
 import type { ParsedCheckingMovement } from "./checkingCartolaParse.js";
 import { db } from "./db.js";
 import "./expenseAssignmentWrites.js";
-import { buildFlowsCheckingIncomePayload } from "./flowsCheckingInflows.js";
 import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
@@ -97,17 +96,6 @@ describe("a peso wallet filed under Checking accounts", () => {
     single(id, "1811-02-12", -AMOUNT);
     single(w.fund, "1811-02-12", AMOUNT, { kind: "deposit", units: 3.5 });
     expect(deposits(w.fund)).not.toContain("resolved_internal_transfer");
-  }));
-
-  it("leaves the income filter's verdict on a fund's withdrawal, and its link, as they are", world((w) => {
-    const id = wallet();
-    listed(id, "1811-02-12", -(AMOUNT + 1), "Compra en COMERCIO INVENTADO");
-    single(w.fund, "1811-02-12", -AMOUNT, { units: -3.5 });
-    cartolas(w.corriente, { "1811-02": [line("1811-02-13", AMOUNT, "0111111111 Transf.")] });
-    const credit = lineOf(w.corriente);
-    expect(buildFlowsCheckingIncomePayload().filtered_lines.find((l) => l.movement_id === credit)?.filter_reason).toBe("net_worth_capital_return");
-    expect(redemptions(w.fund)).toEqual(["linked"]);
-    expect(redemptions(id)).toEqual([]);
   }));
 });
 

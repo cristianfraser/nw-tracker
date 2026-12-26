@@ -112,9 +112,8 @@ import {
 import { parseDdMmYyToIso } from "nw-tracker-contracts";
 
 import { buildCheckingGastosLinesForAccounts, foreignCheckingLineMoney } from "./flowsCheckingGastos.js";
-import { listForeignCheckingAccountIds, loadDepositMatchCandidates, loadMovementBalanceCashCredits } from "./checkingCartolaLoaders.js";
+import { listCheckingRoleAccountIds, loadDepositMatchCandidates, loadMovementBalanceCashCredits } from "./checkingCartolaLoaders.js";
 
-import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 import {
   enrichFlowLinesWithExpenseDepositLinks,
 } from "./expenseDepositLinks.js";
@@ -872,7 +871,7 @@ function loadCheckingGastosLinesForExpenses(): FlowCcExpenseLineRowDraft[] {
  */
 function* checkingGastosLinesForExpenses(): Generator<void, FlowCcExpenseLineRowDraft[], void> {
   // The peso checking members and the dollar checking accounts (a US bank account's debits).
-  const accountIds = [...listMovementBalanceCashAccountIds(), ...listForeignCheckingAccountIds()];
+  const accountIds = [...listCheckingRoleAccountIds()];
   if (accountIds.length === 0) return [];
 
   const depositCandidates = loadDepositMatchCandidates();
