@@ -62,9 +62,10 @@ npm run fetch:afp-uno -w nw-tracker-ingest -- --whole-history --apply
 
 The first signs in, keeps both certificates of every período in `cfraser/afp-uno-certs/whole-<instant>-*.pdf` beside
 `afp-uno-readings/account-<instant>.jsonl`, and reports what the server would write. The second sends the kept files, with
-no sign-in; `--force` asks the site again. A replay sends the newest whole history first, then the days read after it.
+no sign-in; `--again` asks the site for a new read, kept beside the first. A replay sends the newest whole history first, then the days read after it.
 `--apply` also stores the official prices of those years, which the replay takes from the reference database.
-A read the server refused for a problem is its final answer for those files: settle the problem before `--apply`.
+The files are all a replay needs of the site, so a problem in the first run's report is settled before `--apply`: what the
+server answers to that is final for those files.
 
 A cached mail unseen for 120 days is pruned (`mailCache.ts`), so an older installation gives back
 fewer mails than it imported.

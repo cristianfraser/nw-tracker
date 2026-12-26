@@ -155,6 +155,7 @@ it("a replay sends it first and from its own account, then what was read after i
 it("is refused to a scheduled run, which never asks for it, and beside the options that say otherwise", () => {
   expect(wholeHistoryRefusal(["--whole-history", "--apply"], undefined)).toBeNull();
   expect(wholeHistoryRefusal(["--apply"], 7)).toBeNull();
+  expect(wholeHistoryRefusal(["--apply", "--again"], undefined)).toMatch(/--whole-history/);
   expect(wholeHistoryRefusal(["--whole-history"], 7)).toMatch(/by hand/);
   expect(wholeHistoryRefusal(["--whole-history", "--stored"], undefined)).toMatch(/--stored/);
   expect(ALL_ATOMS.flatMap((a) => Object.values(a.forms).flatMap((f) => f.args))).not.toContain("--whole-history");

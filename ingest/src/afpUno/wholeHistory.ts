@@ -31,7 +31,7 @@ const CONTRIBUTION_CODE = "110101";
 
 /** Why these arguments cannot go together, or null. */
 export function wholeHistoryRefusal(args: readonly string[], jobId: number | undefined): string | null {
-  if (!args.includes("--whole-history")) return null;
+  if (!args.includes("--whole-history")) return args.includes("--again") ? "--again goes with --whole-history" : null;
   if (jobId !== undefined) return "--whole-history is run by hand, never by a scheduled run";
   const other = ["--stored", "--certificates"].find((a) => args.includes(a));
   return other === undefined ? null : `--whole-history does not go with ${other}`;
@@ -81,7 +81,7 @@ export async function storeWholeHistory(dir: string, at: Date, home: Home, ask: 
 }
 
 /**
- * The períodos one of the site's own lists names and a certificate lacks. The site lists none by itself: what
+ * The períodos one of the site's own lists names and a certificate lacks. No answer read so far lists them all: what
  * it served is held to the other certificate and to the home page's recent movements.
  */
 export function unservedPeriods(home: Home, contributionsText: string, movementsText: string): string[] {
@@ -105,11 +105,13 @@ export async function sendWholeHistory(kept: StoredSend, opts: Pick<Parameters<t
   const text = (file: string) => (opts.textOf ?? pdfLayoutText)(fs.readFileSync(file));
   const [contributions, movements] = [text(certificates.contributions), text(certificates.movements)];
   const unserved = unservedPeriods(home, contributions, movements);
-  const periods = [...new Set(parseMovementsCertificate(movements).rows.map((r) => r.period))].sort();
-  console.log(`  the certificates have movements of ${periods.length} período(s)${periods.length > 0 ? `, ${periods[0]} to ${periods.at(-1)}` : ""}`);
+  for (const [name, c] of [["contributions", parseContributionsCertificate(contributions)], ["movements", parseMovementsCertificate(movements)]] as const) {
+    const periods = [...new Set(c.rows.map((r) => r.period))].sort();
+    console.log(`  the ${name} certificate says it covers ${c.from_period} to ${c.to_period}: ${c.rows.length} row(s) of ${periods.length} período(s)${periods.length > 0 ? `, ${periods[0]} to ${periods.at(-1)}` : ""}`);
+  }
   const problems = await sendStoredRead(kept, { ...opts, dryBalance: !opts.apply });
   for (const p of unserved) console.log(`  PROBLEM: período ${p}`);
-  if (unserved.length > 0) console.log("  The files are kept as they came; --force asks the site for both again and keeps those too.");
+  if (unserved.length > 0) console.log("  The files are kept as they came; --again asks the site for both once more and keeps those too.");
   if (!opts.apply) console.log("\nReport only — nothing written on the server. The files are kept: the same command with --apply sends them without signing in.");
   return problems.length > 0 || unserved.length > 0 ? 1 : 0;
 }

@@ -33,7 +33,7 @@
  *
  * `--whole-history` (`wholeHistory.ts`) asks for both certificates in full, whatever the ledger holds, and keeps
  * them (`afp-uno-certs/whole-<instant>-*.pdf`) before the server sees them, with or without `--apply`. Kept
- * once, they are sent from the files: no sign-in, unless `--force` asks the site again.
+ * once, they are sent from the files: no sign-in, unless `--again` asks the site for a new read, kept beside the first.
  *
  * A nightly's PDFs are kept only when the server wrote rows from them (`cfraser/afp-uno-certs/
  * <issued>-cotizaciones.pdf` / `-movimientos.pdf`, the evidence for those rows); a read with
@@ -111,6 +111,8 @@ const minIntervalMinutes = minIntervalArg(process.argv);
 /** Read the certificates even when the stated cuotas equal the ledger's. */
 const forceCertificates = process.argv.includes("--certificates");
 const wholeHistory = process.argv.includes("--whole-history");
+/** With `--whole-history`: a new read although one is kept, under the guard as any. */
+const readAgain = process.argv.includes("--again");
 
 /** The headers of the page's own portal API call: its session, replayed for the certificates and never kept. */
 type SessionHeaders = Record<string, string>;
@@ -318,7 +320,7 @@ async function sendStored(): Promise<number> {
 async function readWholeHistory(): Promise<number> {
   const dir = certsDir();
   let kept = keptWholeHistory(dir);
-  if (kept && !force) log(`AFP UNO: the whole history is kept since ${kept.at.toISOString()} — not signing in`);
+  if (kept && !readAgain) log(`AFP UNO: the whole history is kept since ${kept.at.toISOString()} — not signing in`);
   else {
     await withSite(async (run, rut, clave, readAt) => {
       const context = await launchBrowser({ bank: BANK, headless: false, background });
