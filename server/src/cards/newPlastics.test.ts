@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { CardCanonicalStatement } from "nw-tracker-contracts";
 import { ccBilledCuotasIdentity } from "../ccBilledCuotasIdentity.js";
+import { memberHistorialInUnit } from "../creditCardGroupLedger.js";
 import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
 import { applyCanonicalCardStatements, importCardStatements } from "../ccParsedStatementsApply.js";
 import { resolveMasterAccountIdForImportCardLast4 } from "../ccConsolidatedCards.js";
@@ -197,6 +198,10 @@ describe("importCardStatements", () => {
     expect(march).toMatchObject({ facturado_total: null, cuota_a_pagar: 5000 });
     expect(march.streams.map((st) => [st.currency, st.facturado])).toEqual([["clp", null], ["usd", 10]]);
     expect(card.facturaciones!.find((f) => f.billing_month === "2025-04")!.facturado_total).toBe(5000);
+    for (const unit of ["clp", "usd"]) {
+      const points = memberHistorialInUnit(card, unit, "2025-06-01");
+      expect([unit, points.find((p) => p.month === "2025-03")!.facturado_total]).toEqual([unit, null]);
+    }
     expect(ccBilledCuotasIdentity(id).filter((m) => m.unexplained !== 0)).toEqual([]);
   });
 });

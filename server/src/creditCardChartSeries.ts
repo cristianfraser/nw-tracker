@@ -42,7 +42,7 @@ export type CcFacturacionBarPoint = CcFacturadoBarSegments & { as_of_date: strin
 /** One other stream's amount in a bar, in its currency. */
 export type CcStreamBarAmount = { currency: string; amount: number };
 
-const NO_BAR: CcFacturadoBarSegments = {
+export const NO_BAR: CcFacturadoBarSegments = {
   facturado_cuotas: null,
   facturado_rest: null,
   other_streams_total: null,

@@ -17,6 +17,7 @@ import {
 } from "./creditCardInstallments.js";
 import {
   buildCcHistorialChartSeries,
+  NO_BAR,
   overlayBillingDetailMonthLines,
   type CcFacturadoBarSegments,
   type CcHistorialChartOptions,
@@ -767,11 +768,15 @@ function memberFacturacionInUnit(
     other_streams_total: otherParts.length > 0 ? sumInCurrency(otherParts, unit) : null,
   };
   const present = [segments.facturado_cuotas, segments.facturado_rest, segments.other_streams_total].filter((v): v is number => v != null);
-  const bar: CcFacturadoBarSegments = {
-    ...segments,
-    other_streams: otherAmounts.length > 0 ? otherAmounts : null,
-    facturado_total: present.length > 0 ? sumInCurrency(present, unit) : null,
-  };
+  // Cuotas the frame billed on a statement not on file: the month's bill is unknown, so no bar (`barForMonth`).
+  const frameUnknown = own.facturado == null && own.cuota_a_pagar != null && f.facturado_total == null;
+  const bar: CcFacturadoBarSegments = frameUnknown
+    ? NO_BAR
+    : {
+        ...segments,
+        other_streams: otherAmounts.length > 0 ? otherAmounts : null,
+        facturado_total: present.length > 0 ? sumInCurrency(present, unit) : null,
+      };
   if (facturado_total != null && (bar.facturado_total ?? 0) !== facturado_total) {
     throw new Error(`${ctx}: its bar adds up to ${bar.facturado_total} in ${unit}, its row bills ${facturado_total}`);
   }
