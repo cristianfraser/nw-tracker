@@ -27,7 +27,8 @@ import { runMailPoll } from "./mailPoll.js";
 import { liderVeto, recordLiderFetch, reportedLiderState } from "./liderState.js";
 import { runSourcesPoll } from "./sourcesPoll.js";
 import { readRunGates, type RunGates } from "./runGates.js";
-import { logStamp, processStepRunner, type StepRunner } from "./steps.js";
+import { logStamp } from "../log.js";
+import { processStepRunner, type StepRunner } from "./steps.js";
 
 /**
  * One run the server asked for, end to end: the log file, the runner, the facts the report

@@ -15,6 +15,7 @@ import type { SourceId } from "nw-tracker-contracts";
 import { readStepResult, STEP_RESULT_ENV, type StepResult } from "../stepResult.js";
 import { KILL_GRACE_MS } from "./stepTimeouts.js";
 import { foreignDescendantGroups, readProcessTable } from "../processTree.js";
+import { logStamp } from "../log.js";
 
 /**
  * What a step holds while it runs (its atom's, `atoms.ts`). The lanes (`lanes.ts`) run at most one
@@ -188,12 +189,6 @@ export function stepCommandLine(scripts: Record<string, string>, command: Pick<I
   const body = scripts[command.script];
   if (body === undefined) throw new Error(`unknown ingest script "${command.script}" (not in ingest/package.json scripts)`);
   return [body, ...command.args.map(shellQuote)].join(" ");
-}
-
-/** `[YYYY-MM-DD HH:MM:SS] message` in local time, the run logs' format. */
-export function logStamp(now: Date = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `[${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} ${p(now.getHours())}:${p(now.getMinutes())}:${p(now.getSeconds())}]`;
 }
 
 /**
