@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
+import { Socket } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { configBundleFiles, openSealed, runTool, sealConfigBundle, sealFile } from "./dbBackupArchive.js";
 import {
   DB_BACKUP_MAX_SNAPSHOT_AGE_MS,
@@ -193,10 +194,34 @@ describe("a tool that exits before reading what it is sent", () => {
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
   // Past any pipe's buffer, so the write always finds the reader gone.
   const unread = "x".repeat(8 * 1024 * 1024);
+  afterEach(() => vi.restoreAllMocks());
+  /** Every write of `text` to a tool fails with `code`, whatever the tool does; returns how many did. */
+  const failWritesOf = (text: string, code: string): (() => number) => {
+    const write = Socket.prototype._write;
+    let failed = 0;
+    vi.spyOn(Socket.prototype, "_write").mockImplementation(function (this: Socket, chunk: unknown, encoding, done) {
+      if (String(chunk) !== text) return write.call(this, chunk, encoding, done);
+      failed += 1;
+      done(Object.assign(new Error(`write ${code}`), { code }));
+    });
+    return () => failed;
+  };
 
   it("settles by its exit code instead of dying on the broken pipe", async () => {
     await expect(runTool("true", [], { stdin: unread })).resolves.toBeUndefined();
     await expect(runTool("false", [], { stdin: unread })).rejects.toThrow(/false exited 1/);
+  });
+
+  it.each(["EPIPE", "ENOTCONN", "ECONNRESET"])("settles by its exit code when the write to it fails with %s", async (code) => {
+    const failed = failWritesOf("synthetic input", code);
+    await expect(runTool("false", [], { stdin: "synthetic input" })).rejects.toThrow(/false exited 1/);
+    await expect(runTool("true", [], { stdin: "synthetic input" })).resolves.toBeUndefined();
+    expect(failed()).toBe(2);
+  });
+
+  it("fails on any other error of that write", async () => {
+    failWritesOf("synthetic input", "EIO");
+    await expect(runTool("true", [], { stdin: "synthetic input" })).rejects.toThrow(/write EIO/);
   });
 
   it("fails when its output cannot be written", async () => {
