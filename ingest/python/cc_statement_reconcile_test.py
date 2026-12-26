@@ -347,8 +347,8 @@ class ExactIdentitiesTest(unittest.TestCase):
         self.assertEqual(mod._cargos_for_clp_billing(parsed, {"pdf_monto_pagado_anterior": -300000.0}), 300000.0)
 
     def test_dollar_identities_hold_to_the_cent(self) -> None:
-        self.assertTrue(mod._same_coin(705.5, 705.50, "usd"))
-        self.assertFalse(mod._same_coin(705.49, 705.5, "usd"))
+        self.assertTrue(mod._same_coin(698.2, 698.20, "usd"))
+        self.assertFalse(mod._same_coin(698.19, 698.2, "usd"))
         self.assertTrue(mod._same_coin(30.1 * 3, 90.3, "usd"))
         self.assertFalse(mod._same_coin(61_949, 61_950, "clp"))
 

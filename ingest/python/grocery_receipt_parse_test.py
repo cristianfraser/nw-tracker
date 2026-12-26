@@ -65,30 +65,30 @@ SUC: CALLE FICTICIA #123
 COMUNA FICTICIA - SANTIAGO
 RUT: 76.134.946-5
 Bol. Electronica: 000000000002  Caja: 0006
-Fecha: 28/08/2026  Hora: 12:41:47
-7800000000001 QUESO FICTICIO 100G  $  3.390
-7800000000004 QUESO REGG 201  4,550
+Fecha: 05/01/2037  Hora: 12:30:00
+7800000000001 QUESO FICTICIO 100G  $  3.450
+7800000000004 QUESO FICT 201  4,720
 Junta, ahorra y canjea cuando
 quieras tus Pesos Mi Club
-7800000000005 MOZZARELLA 226G  $  3.990
-7800000000006 PASSATA  $  2.390
-SUBTOTAL  14.320
-TOTAL AFECTO $  12.034
+7800000000005 GALLETA FICT 226G  $  3.860
+7800000000006 SALSA FICT  $  1.940
+SUBTOTAL  13.970
+TOTAL AFECTO $  11.739
 TOTAL EXENTO $  0
-TOTAL IVA(19.0%)$  2.286
-TOTAL $  14.320
-TARJETA LIDER BCI  14.320
+TOTAL IVA(19.0%)$  2.231
+TOTAL $  13.970
+TARJETA LIDER BCI  13.970
 VUELTO  0
 TOTAL NUMERO DE ARTIC VEND = 4
 COMPROBANTE VENTA LIDER BCI
 TARJETA LIDERBCI: *********0000
 COD.AUT.: 000000  NO. TRX: 000
-MONTO: $ 14.320
+MONTO: $ 13.970
 ** MI CLUB **
 Nombre Ficticio
 RUT CLIENTE MI CLUB: *****0000
-ACUMULACION MI CLUB T.LIDERBCI $ 858
-TOTAL ACUMULADO $ 31348 *
+ACUMULACION MI CLUB T.LIDERBCI $ 838
+TOTAL ACUMULADO $ 25300 *
 """
 
 
@@ -147,13 +147,13 @@ class LiderPaperOcrTest(unittest.TestCase):
         p = parse_receipt_text(PAPER_OCR_TEXT)
         self.assertEqual(p.chain, "lider")
         self.assertEqual(p.sucursal, "CALLE FICTICIA #123")
-        self.assertEqual(p.purchased_at, "2026-08-28 12:41:47")
+        self.assertEqual(p.purchased_at, "2037-01-05 12:30:00")
         self.assertEqual([(i.description, i.total_clp) for i in p.items],
-                         [("QUESO FICTICIO 100G", 3390), ("QUESO REGG 201", 4550), ("MOZZARELLA 226G", 3990), ("PASSATA", 2390)])
-        self.assertEqual(p.payments, [{"method": "tarjeta_lider_bci", "amount_clp": 14320}])
-        self.assertEqual(p.total_printed_clp, 14320)
+                         [("QUESO FICTICIO 100G", 3450), ("QUESO FICT 201", 4720), ("GALLETA FICT 226G", 3860), ("SALSA FICT", 1940)])
+        self.assertEqual(p.payments, [{"method": "tarjeta_lider_bci", "amount_clp": 13970}])
+        self.assertEqual(p.total_printed_clp, 13970)
         self.assertEqual(p.articles_declared, 4)
-        self.assertEqual(p.mi_club_points, 858)
+        self.assertEqual(p.mi_club_points, 838)
         self.assertEqual(p.ignored_lines, ["Junta, ahorra y canjea cuando", "quieras tus Pesos Mi Club"])
 
 
@@ -192,21 +192,21 @@ CENCOSUD RETAIL S.A.
 AV. KENNEDY 9001, LAS CONDES-SANTIAGO
 CALLE FICTICIA 100
 COMUNA FICTICIA - SANTIAGO
-2 X $1.290
-7800000000016 BEBIDA FICTICIA 2LT 2.580
+2 X $1.340
+7800000000016 BEBIDA FICTICIA 2LT 2.680
 OFERTA BEBIDA -600
 0,500 KG X $4.000
 2400000001232 QUESO FICTICIO 2.000
-SUB TOTAL $  4.580
+SUB TOTAL $  4.680
 DESCUENTOS $  600
-NETO $  3.345
-TOTAL IVA 19,00%  $  635
-TOTAL  3.980
+NETO $  3.429
+TOTAL IVA 19,00%  $  651
+TOTAL  4.080
 EFECTIVO  5.000
-VUELTO $  1.020
+VUELTO $  920
 ************PUNTOSCENCOSUD************
 FECHA HORA LOCAL CA TRX ID
-04/01/37 17:04 1511 93 4059 341
+04/01/37 17:04 1000 01 0001 001
 """
 
 
@@ -218,7 +218,7 @@ class JumboTemplateTest(unittest.TestCase):
         self.assertEqual(p.purchase_date_source, "printed")
         drink, cheese = p.items
         self.assertEqual((drink.barcode, drink.qty, drink.qty_unit, drink.unit_price_clp, drink.total_clp, drink.discount_clp),
-                         ("7800000000016", "2", "un", 1290, 2580, 600))
+                         ("7800000000016", "2", "un", 1340, 2680, 600))
         self.assertEqual((cheese.qty, cheese.qty_unit, cheese.unit_price_clp, cheese.total_clp), ("0.500", "kg", 4000, 2000))
 
     def test_a_misread_date_fails_the_receipt(self) -> None:
@@ -227,7 +227,7 @@ class JumboTemplateTest(unittest.TestCase):
 
     def test_totals_must_balance(self) -> None:
         with self.assertRaisesRegex(ReceiptParseError, "SUB TOTAL prints"):
-            parse_receipt_text(JUMBO_TEXT.replace("SUB TOTAL $  4.580", "SUB TOTAL $  4.590"))
+            parse_receipt_text(JUMBO_TEXT.replace("SUB TOTAL $  4.680", "SUB TOTAL $  4.690"))
 
     def test_bad_check_digit_raises_and_a_marked_unreadable_code_is_null(self) -> None:
         with self.assertRaisesRegex(ReceiptParseError, "EAN-13"):
@@ -243,13 +243,13 @@ class JumboTemplateTest(unittest.TestCase):
             parse_receipt_text(JUMBO_TEXT.replace("2400000001232", "2400000030000"))
 
     def test_lowercase_quantity_lines(self) -> None:
-        text = JUMBO_TEXT.replace("2 X $1.290", "2 x $1.290").replace("0,500 KG X", "0,500 KG x")
+        text = JUMBO_TEXT.replace("2 X $1.340", "2 x $1.340").replace("0,500 KG X", "0,500 KG x")
         drink, cheese = parse_receipt_text(text).items
-        self.assertEqual((drink.qty, drink.unit_price_clp, cheese.qty, cheese.qty_unit), ("2", 1290, "0.500", "kg"))
+        self.assertEqual((drink.qty, drink.unit_price_clp, cheese.qty, cheese.qty_unit), ("2", 1340, "0.500", "kg"))
 
     def test_cencopay_is_a_payment(self) -> None:
-        text = JUMBO_TEXT.replace("EFECTIVO  5.000", "CENCOPAY $  3.980").replace("VUELTO $  1.020", "VUELTO $  0")
-        self.assertEqual(parse_receipt_text(text).payments, [{"method": "cencopay", "amount_clp": 3980}])
+        text = JUMBO_TEXT.replace("EFECTIVO  5.000", "CENCOPAY $  4.080").replace("VUELTO $  920", "VUELTO $  0")
+        self.assertEqual(parse_receipt_text(text).payments, [{"method": "cencopay", "amount_clp": 4080}])
 
 
 class DirectivesTest(unittest.TestCase):
@@ -298,7 +298,7 @@ class FailureCodeTest(unittest.TestCase):
         self.assertEqual(self.code_of(STORE_PDF_TEXT + "#! purchase_date: 04-01-2037\n"), "impossible_date")
 
     def test_a_missing_total_line(self) -> None:
-        self.assertEqual(self.code_of(JUMBO_TEXT.replace("TOTAL  3.980\n", "")), "no_total")
+        self.assertEqual(self.code_of(JUMBO_TEXT.replace("TOTAL  4.080\n", "")), "no_total")
 
     def test_no_item_lines(self) -> None:
         lines = STORE_PDF_TEXT.split("\n")
@@ -314,7 +314,7 @@ class FailureCodeTest(unittest.TestCase):
         self.assertEqual(self.code_of(" \n\n"), "text_missing")
 
     def test_a_receipt_that_does_not_balance_is_other(self) -> None:
-        self.assertEqual(self.code_of(JUMBO_TEXT.replace("SUB TOTAL $  4.580", "SUB TOTAL $  4.590")), "other")
+        self.assertEqual(self.code_of(JUMBO_TEXT.replace("SUB TOTAL $  4.680", "SUB TOTAL $  4.690")), "other")
         self.assertEqual(self.code_of(STORE_PDF_TEXT.replace("NUMERO DE ARTIC VEND  =  4", "NUMERO DE ARTIC VEND  =  5")), "other")
 
 
@@ -323,13 +323,13 @@ class AssembleLinesTest(unittest.TestCase):
         # Two item rows (Vision origin bottom-left: the higher y is the upper row), a price
         # column, and one tall low-confidence `cscs` block where the `$` sits, spanning both.
         ocr = {"width": 900, "height": 2600, "blocks": [
-            _block("7801970026099 SALCHICHA250", 0.03, 0.634, 0.55, 0.0132),
-            _block("7803403004094 PAN BCO SB", 0.03, 0.6184, 0.50, 0.0129),
+            _block("7800000000021 SALCHICHA200", 0.03, 0.634, 0.55, 0.0132),
+            _block("7800000000022 PAN FICT SB", 0.03, 0.6184, 0.50, 0.0129),
             _block("cscs", 0.704, 0.6184, 0.033, 0.0287, conf=0.3),
-            _block("3.850", 0.867, 0.6327, 0.108, 0.0158),
-            _block("3.490", 0.867, 0.6184, 0.108, 0.0172),
+            _block("3.790", 0.867, 0.6327, 0.108, 0.0158),
+            _block("3.560", 0.867, 0.6184, 0.108, 0.0172),
         ]}
-        self.assertEqual(assemble_lines(ocr), "7801970026099 SALCHICHA250  3.850\n7803403004094 PAN BCO SB  3.490\n")
+        self.assertEqual(assemble_lines(ocr), "7800000000021 SALCHICHA200  3.790\n7800000000022 PAN FICT SB  3.560\n")
 
     def test_low_confidence_block_with_digits_is_kept(self) -> None:
         ocr = {"width": 900, "height": 2600, "blocks": [
@@ -343,7 +343,7 @@ class AssembleLinesTest(unittest.TestCase):
         # than a row height below its left end in raw y. De-skew must undo that.
         width, height = 900.0, 2600.0
         theta = math.radians(2.0)
-        rows = [("7800000000001 QUESO FICTICIO", "3.390", 0.70), ("7800000000004 QUESO REGG", "4.550", 0.685), ("7800000000005 MOZZARELLA", "3.990", 0.670)]
+        rows = [("7800000000001 QUESO FICTICIO", "3.450", 0.70), ("7800000000004 QUESO FICT", "4.720", 0.685), ("7800000000005 GALLETA FICT", "3.860", 0.670)]
         blocks = []
         for desc, price, y in rows:
             for text, x, w in ((desc, 0.03, 0.55), (price, 0.867, 0.108)):

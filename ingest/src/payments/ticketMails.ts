@@ -267,7 +267,7 @@ function decodeTicketmasterNz(mail: ArchivedMail): ProcessorReceipt | null {
   const t = flat(mail);
   const total = cents(need(t, /\bTotal NZ ?\$ ?([\d,]+\.\d{2})/, "total in NZ$", mail)[1]!, mail);
   const name = subject[1]!.trim();
-  // «Order #34-22035/NZL Eden The Powerstation, Auckland Sat 25 Nov 2023 @ 8:00 pm Your Order»
+  // «Order #34-00000/NZL Banda Dos The Hall, Auckland Sat 24 Nov 2035 @ 8:00 pm Your Order»
   const head = need(
     t,
     /Order #(\S+) (.+?) (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\w* (\d{1,2}) (\p{L}{3})\p{L}* (\d{4}) @ (\d{1,2}):(\d{2}) ?([ap]m)/iu,

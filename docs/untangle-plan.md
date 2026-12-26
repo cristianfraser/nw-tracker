@@ -1470,8 +1470,8 @@ Left by wave-1 streams for the owner of the file; pick them up in the wave that 
 - ingest: `ingest/src/formats/*` still name the old case-file paths in comments;
   `statement_values.py` / `cc_statement_line_rules.py` docstrings too (editing them re-parses
   the corpus — do it with the next parser change). AGENTS.md «One parser per format» still
-  names `server/src/test/*.json`. `ccStatementsImport.parseUsdAmount` takes both «13,77» (Python
-  CSV) and «13.77» (`santanderStatementImport` `toFixed`); declaring one style changes the
+  names `server/src/test/*.json`. `ccStatementsImport.parseUsdAmount` takes both «16,42» (Python
+  CSV) and «16.42» (`santanderStatementImport` `toFixed`); declaring one style changes the
   import fingerprints (F13 canonical card lines). `bcentralApi.parseBcentralNumber`: raw format
   unconfirmed. `chileCalendarAddDays`, the `statementLineDateIso` / `isoFromField` copies, the
   Mercado Pago prefix and the `payslipLineKinds` / `fintualCertV2` folds are still local (F10/F3).

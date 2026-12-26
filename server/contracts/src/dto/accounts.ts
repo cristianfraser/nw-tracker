@@ -228,7 +228,7 @@ export interface PositionOpeningHoldingDto {
 export interface CashOpeningBalanceDto {
   /** The day the balance is counted from: the account's first movement on file, or the day the person stated. */
   first_day: string;
-  /** True while nothing states the earlier balance in full: the mark shows, and the broker's condition lists the account. */
+  /** True while nothing states the earlier balance in full: the mark shows, and the broker's condition lists the account (as it does foreign money whose `cost_known` is false). */
   missing: boolean;
   /**
    * Where `amount` comes from: `implied` (the least the documents prove: what the account spent
@@ -244,7 +244,7 @@ export interface CashOpeningBalanceDto {
   cost_known: boolean;
   /** The currency a hand entry's cost is stated in (pesos). */
   cost_currency: string;
-  /** The person's entry, as typed; null when there is none. */
+  /** The person's entry, as typed; null when there is none. Day and cost are null for pesos, and on an old entry in another currency typed without them. */
   by_hand: { amount: number; acquired_on: string | null; cost: Money | null } | null;
 }
 

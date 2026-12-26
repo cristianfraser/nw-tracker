@@ -114,25 +114,25 @@ describe("cuota purchases", () => {
 
   it("reads the cuota count from the stamp tax: term = cuotas + 1 months at 0,066%, capped at 0,8%", () => {
     // Real 2026-08 purchases: Municipalidad de Maipú and the Plaza Lyon recaudación, both 3 cuotas.
-    expect(cuotaCountFromStampTax(29_990, 79)).toEqual({ status: "exact", cuota_count: 3 });
-    expect(cuotaCountFromStampTax(1_629_164, 4_221)).toEqual({ status: "exact", cuota_count: 3 });
+    expect(cuotaCountFromStampTax(26_500, 70)).toEqual({ status: "exact", cuota_count: 3 });
+    expect(cuotaCountFromStampTax(1_629_164, 4_301)).toEqual({ status: "exact", cuota_count: 3 });
     expect(cuotaCountFromStampTax(100_000, 462)).toEqual({ status: "exact", cuota_count: 6 });
     // 12 cuotas (0,858%) is past the cap: only «12 or more».
-    expect(cuotaCountFromStampTax(164_890, 1_791)).toEqual({ status: "capped" });
+    expect(cuotaCountFromStampTax(164_890, 1_319)).toEqual({ status: "capped" });
     // A tiny principal whose peso rounding hides the term is not a count.
     expect(cuotaCountFromStampTax(1_000, 3).status).toBe("inconsistent");
   });
 
   it("pairs a cuota comercio purchase with its same-day stamp tax, and only an unambiguous pair", () => {
     const tax = (fecha: string, comercio: string) =>
-      row({ Fecha: fecha, Descripcion: "IMPTO. DECRETO LEY 3475", Comercio: comercio, Importe: "79" });
+      row({ Fecha: fecha, Descripcion: "IMPTO. DECRETO LEY 3475", Comercio: comercio, Importe: "70" });
     const payload = santanderCardFeedPayload(
       file([
         {
           account: "800099990022",
           currency: "CLP",
           rows: [
-            row({ Fecha: "27/08/2026", Descripcion: "CUOTA COMERCIO", Comercio: "MUNICIPALIDAD DE MAIPU", Importe: "29.990" }),
+            row({ Fecha: "27/08/2026", Descripcion: "CUOTA COMERCIO", Comercio: "MUNICIPALIDAD DE MAIPU", Importe: "26.500" }),
             tax("27/08/2026", "MUNICIPALIDAD DE MAIPU"),
             row({ Fecha: "05/09/2026", Descripcion: "N/CUOTAS PRECIO CONTADO", Comercio: "FULLNEUMATICO QUILIN", Importe: "171.530" }),
             // Two cuota purchases, one tax, same day and merchant: no count.
@@ -147,7 +147,7 @@ describe("cuota purchases", () => {
     );
     const unknown = { cuota_count: null, count_source: null, stamp_tax_clp: null };
     expect(payload.cards[0]!.lines.filter((l) => l.cuota_purchase).map((l) => [l.merchant, l.cuota_purchase])).toEqual([
-      ["MUNICIPALIDAD DE MAIPU", { first_cuota_bills: "next_cycle", cuota_count: 3, count_source: "stamp_tax", stamp_tax_clp: 79 }],
+      ["MUNICIPALIDAD DE MAIPU", { first_cuota_bills: "next_cycle", cuota_count: 3, count_source: "stamp_tax", stamp_tax_clp: 70 }],
       ["FULLNEUMATICO QUILIN", { first_cuota_bills: "purchase_cycle", ...unknown }],
       ["TIENDA DOBLE", { first_cuota_bills: "next_cycle", ...unknown }],
       ["TIENDA DOBLE", { first_cuota_bills: "next_cycle", ...unknown }],
@@ -164,8 +164,8 @@ describe("the stamp-tax row", () => {
           account: "800099990022",
           currency: "CLP",
           rows: [
-            row({ Fecha: "03/12/2026", Descripcion: "CUOTA COMERCIO", Comercio: "EXPRESS PLAZA LYON", Importe: "1.205.269" }),
-            row({ Fecha: "03/12/2026", Descripcion: "IMPTO. DECRETO LEY 3475", Comercio: "EXPRESS PLAZA LYON", Importe: "3.262" }),
+            row({ Fecha: "03/12/2026", Descripcion: "CUOTA COMERCIO", Comercio: "EXPRESS PLAZA LYON", Importe: "1.184.650" }),
+            row({ Fecha: "03/12/2026", Descripcion: "IMPTO. DECRETO LEY 3475", Comercio: "EXPRESS PLAZA LYON", Importe: "3.127" }),
           ],
         },
       ])
@@ -175,7 +175,7 @@ describe("the stamp-tax row", () => {
     expect(tax!.raw_text).toContain("EXPRESS PLAZA LYON");
     expect(tax!.cuota_purchase).toBeUndefined();
     expect(purchase!.merchant).toBe("EXPRESS PLAZA LYON");
-    expect(purchase!.cuota_purchase).toMatchObject({ stamp_tax_clp: 3_262, cuota_count: 3, count_source: "stamp_tax" });
+    expect(purchase!.cuota_purchase).toMatchObject({ stamp_tax_clp: 3_127, cuota_count: 3, count_source: "stamp_tax" });
     expect(cardUnbilledMovementsKind.payload.safeParse(payload).success).toBe(true);
   });
 });

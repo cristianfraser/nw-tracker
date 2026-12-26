@@ -208,9 +208,9 @@ describe("racionalMovements — dividend records", () => {
   const record = {
     id: "div_NI.vitest-uuid_VTSOX_2026-09-18T11:56:15.827Z",
     asset_id: "VTSOX",
-    gross: 2.75,
-    withholding: 0.41,
-    net: 2.34,
+    gross: 2.94,
+    withholding: 0.44,
+    net: 2.50,
     execution_date: "2026-09-18T11:56:15.827Z",
     is_interest: false,
   };
@@ -218,7 +218,7 @@ describe("racionalMovements — dividend records", () => {
   it("takes a dividend row's id and instrument from its own record and carries the breakdown", () => {
     const m = oneMovement({
       title: "Dividendo",
-      amount: "US$2,34",
+      amount: "US$2,50",
       occurred_on: "2026-09-18",
       kind_class: "dividends",
       dividend: record,
@@ -228,7 +228,7 @@ describe("racionalMovements — dividend records", () => {
       ticker: "VTSOX",
       movement_id: record.id,
       occurred_on: "2026-09-18",
-      amount: 2.34,
+      amount: 2.50,
       currency: "usd",
       dividend: record,
     });
@@ -236,8 +236,8 @@ describe("racionalMovements — dividend records", () => {
 
   it("refuses a record whose net is not the row's printed amount, or attached to a non-dividend", () => {
     expect(() =>
-      oneMovement({ title: "Dividendo", amount: "US$2,75", occurred_on: "2026-09-18", kind_class: "dividends", dividend: record })
-    ).toThrow(/prints 2\.75 usd but its dividend record .* credited 2\.34/);
+      oneMovement({ title: "Dividendo", amount: "US$2,94", occurred_on: "2026-09-18", kind_class: "dividends", dividend: record })
+    ).toThrow(/prints 2\.94 usd but its dividend record .* credited 2\.5 /);
     expect(() =>
       oneMovement({ title: "Depósito", amount: "$1.000", occurred_on: "2026-09-18", kind_class: "contribution", dividend: record })
     ).toThrow(/carries a dividend record but is a deposit/);

@@ -384,7 +384,7 @@ describe("credit-card close evidence", () => {
           [
             listingLine("2026-09-24", "CLINICA VITEST", 2_400),
             listingLine("2026-09-22", "PENDIENTE VITEST", 7_000),
-            listingLine("2026-09-25", "SWITCH VITEST", 15_500),
+            listingLine("2026-09-25", "SWITCH VITEST", 15_900),
           ],
           { date: "2026-09-24", clp: 1_640_258, usd: 438.70 }
         ),
@@ -800,7 +800,7 @@ describe("credit-card close evidence", () => {
     insertSeptemberPlan();
     // An October purchase already sits in the open bucket, so October has a statement slot too.
     const october = insertStatement({ source: "import:web-paste|open|2026-10|clp", date: "20/10/2026", currency: "clp" });
-    insertBucketLine(october, "2026-09-25", "SWITCH VITEST", 15_500);
+    insertBucketLine(october, "2026-09-25", "SWITCH VITEST", 15_900);
     recomputeCcBillingMonthBalances(accountId);
 
     const detail = creditCardInstallmentsResponse(accountId).billing_detail_by_month ?? [];
@@ -873,7 +873,7 @@ describe("credit-card close evidence", () => {
   /** An October purchase in the open bucket, so October has a facturación row (the open month). */
   function insertOctoberBucket() {
     const october = insertStatement({ source: "import:web-paste|open|2026-10|clp", date: "20/10/2026", currency: "clp" });
-    insertBucketLine(october, "2026-09-25", "SWITCH VITEST", 15_500);
+    insertBucketLine(october, "2026-09-25", "SWITCH VITEST", 15_900);
     recomputeCcBillingMonthBalances(accountId);
   }
 
@@ -1005,7 +1005,7 @@ describe("credit-card close evidence", () => {
     insertSeptemberPlanBeforeTheClose();
     const before = creditCardInstallmentsResponse(accountId);
     const october = insertStatement({ source: "import:web-paste|open|2026-10|clp", date: "20/10/2026", currency: "clp" });
-    insertBucketLine(october, "2026-09-24", "CLOSE DAY VITEST", 15_500);
+    insertBucketLine(october, "2026-09-24", "CLOSE DAY VITEST", 15_900);
     const after = creditCardInstallmentsResponse(accountId);
 
     const openRows = after.facturaciones!.filter((f) => f.billing_month === "2026-10");
@@ -1015,17 +1015,17 @@ describe("credit-card close evidence", () => {
       return { ...rest, streams: streams.map(({ facturado: _f, billing_amount: _b, ...st }) => st) };
     };
     expect(withoutFigures(openRows[0]!)).toEqual(withoutFigures(before.facturaciones!.find((f) => f.billing_month === "2026-10")!));
-    expect(openRows[0]).toMatchObject({ is_open_month: true, facturado_total: 45_500 });
-    expect(openRows[0]!.streams[0]).toMatchObject({ currency: "clp", facturado: 45_500 });
+    expect(openRows[0]).toMatchObject({ is_open_month: true, facturado_total: 45_900 });
+    expect(openRows[0]!.streams[0]).toMatchObject({ currency: "clp", facturado: 45_900 });
 
     const detailRows = after.billing_detail_by_month!.filter((r) => r.billing_month === "2026-10");
     expect(detailRows).toHaveLength(1);
     expect(detailRows[0]).toMatchObject({
       as_of_kind: "manual",
-      total_facturado: 45_500,
+      total_facturado: 45_900,
       cupo_statement: 60_000,
       balance_statement:
-        before.billing_detail_by_month!.find((r) => r.billing_month === "2026-10")!.balance_statement + 15_500,
+        before.billing_detail_by_month!.find((r) => r.billing_month === "2026-10")!.balance_statement + 15_900,
     });
     expect(detailRows[0]!.projected).toBeUndefined();
   });
@@ -1133,7 +1133,7 @@ describe("credit-card close evidence", () => {
   it("skips a pasted SALDO INICIAL row instead of importing the previous bill as a charge", () => {
     const { statements, skipped_saldo_inicial } = listingStatements(accountId, CARD_GROUP, LAST4, [
       webLine("2026-09-24", "SALDO INICIAL", -1_640_258),
-      webLine("2026-09-25", "SWITCH VITEST", -15_500),
+      webLine("2026-09-25", "SWITCH VITEST", -15_900),
     ]);
     expect(skipped_saldo_inicial).toHaveLength(1);
     expect(statements.flatMap((st) => st.lines.map((l) => l.merchant))).toEqual(["SWITCH VITEST"]);
@@ -1182,7 +1182,7 @@ describe("credit-card close evidence", () => {
     const taxi = insertBucketLine(sept, "2026-09-24", "TAXI VITEST", 3_000); // close day, not billed
     const oct = insertStatement({ source: "import:web-paste|open|2026-10|clp", date: "20/10/2026", currency: "clp" });
     const lateBilled = insertBucketLine(oct, "2026-09-22", "PENDIENTE VITEST", 7_000); // billed in Sept after all
-    const nextCycle = insertBucketLine(oct, "2026-09-25", "SWITCH VITEST", 15_500);
+    const nextCycle = insertBucketLine(oct, "2026-09-25", "SWITCH VITEST", 15_900);
 
     const clp = insertStatement({
       source: "vitest 2026-09-24 clp.pdf",

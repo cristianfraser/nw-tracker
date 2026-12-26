@@ -58,9 +58,9 @@ function insertSwitch(unitsSold: number, unitsBought: number | null, occurredOn 
 
 describe("transfer leg units with a counter", () => {
   it("reads the to-leg's own count and the from-leg's units_delta", () => {
-    const row = { units_delta: 40.8, counter_units_delta: 38.41 };
-    expect(transferToLegUnits(row)).toBe(38.41);
-    expect(transferFromLegUnits(row)).toBe(40.8);
+    const row = { units_delta: 39.04, counter_units_delta: 36.75 };
+    expect(transferToLegUnits(row)).toBe(36.75);
+    expect(transferFromLegUnits(row)).toBe(39.04);
     // Every existing transfer: no counter, both legs share one count.
     expect(transferToLegUnits({ units_delta: 7, counter_units_delta: null })).toBe(7);
     expect(transferToLegUnits({ units_delta: 7 })).toBe(7);
@@ -68,9 +68,9 @@ describe("transfer leg units with a counter", () => {
 
   it("transferLegUnitsThroughDate: the sender loses what it sold, the receiver gains what it bought", () => {
     if (!afpFrom) return;
-    const id = insertSwitch(40.8, 38.41);
-    expect(transferLegUnitsThroughDate(afpFrom, "1990-12-31")).toBeCloseTo(-40.8, 9);
-    expect(transferLegUnitsThroughDate(afpTo, "1990-12-31")).toBeCloseTo(38.41, 9);
+    const id = insertSwitch(39.04, 36.75);
+    expect(transferLegUnitsThroughDate(afpFrom, "1990-12-31")).toBeCloseTo(-39.04, 9);
+    expect(transferLegUnitsThroughDate(afpTo, "1990-12-31")).toBeCloseTo(36.75, 9);
     // Before the switch day neither side has moved.
     expect(transferLegUnitsThroughDate(afpFrom, "1990-05-31")).toBe(0);
     expect(transferLegUnitsThroughDate(afpTo, "1990-05-31")).toBe(0);
@@ -101,9 +101,9 @@ describe("transfer leg units with a counter", () => {
 
   it("an update of counter_units_delta logs both legs' accounts for the mark cache", () => {
     if (!afpFrom) return;
-    const id = insertSwitch(40.8, null);
+    const id = insertSwitch(39.04, null);
     const before = (db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM mark_input_changes`).get() as { id: number }).id;
-    db.prepare(`UPDATE movements SET counter_units_delta = 38.41 WHERE id = ?`).run(id);
+    db.prepare(`UPDATE movements SET counter_units_delta = 36.75 WHERE id = ?`).run(id);
     const logged = db
       .prepare(`SELECT account_id FROM mark_input_changes WHERE id > ? AND source = 'movements'`)
       .all(before) as { account_id: number | null }[];
@@ -116,7 +116,7 @@ describe("transfer leg units with a counter", () => {
 describe("a fund switch's flow events", () => {
   it("are ordinary transfer legs: a withdrawal from the sender, a deposit into the receiver", () => {
     if (!afpFrom) return;
-    const id = insertSwitch(40.8, 38.41);
+    const id = insertSwitch(39.04, 36.75);
     const sender = getMergedDepositInflowEventsForAccount(afpFrom).filter((e) => e.occurred_on === "1990-06-01");
     const receiver = getMergedDepositInflowEventsForAccount(afpTo).filter((e) => e.occurred_on === "1990-06-01");
     expect(sender.map((e) => e.amt)).toEqual([-1000000]);
@@ -132,8 +132,8 @@ describe("counter_units_delta on movement creates", () => {
     occurred_on: "1990-06-01", // before any valor cuota, so the CLP/cuota reconcile has no price to check
     amount: 1000000,
     currency: "clp",
-    units_delta: 40.8,
-    counter_units_delta: 38.41,
+    units_delta: 39.04,
+    counter_units_delta: 36.75,
     flow_kind: FLOW_KIND_AFP_FUND_SWITCH,
     note: NOTE,
     ...over,
@@ -152,8 +152,8 @@ describe("counter_units_delta on movement creates", () => {
     if (!v.ok || v.mode !== "transfer") throw new Error("expected a transfer");
     expect(v.from_account_id).toBe(afpFrom);
     expect(v.to_account_id).toBe(afpTo);
-    expect(v.units_delta).toBe(40.8);
-    expect(v.counter_units_delta).toBe(38.41);
+    expect(v.units_delta).toBe(39.04);
+    expect(v.counter_units_delta).toBe(36.75);
     expect(v.flow_kind).toBe(FLOW_KIND_AFP_FUND_SWITCH);
   });
 
@@ -161,7 +161,7 @@ describe("counter_units_delta on movement creates", () => {
     if (!afpFrom) return;
     const v = validateMovementCreate(
       accountRowForId(afpFrom)!,
-      { occurred_on: "1990-06-01", amount: 1000000, currency: "clp", units_delta: 40.8, counter_units_delta: 38.41 },
+      { occurred_on: "1990-06-01", amount: 1000000, currency: "clp", units_delta: 39.04, counter_units_delta: 36.75 },
       afpFrom
     );
     expect(v.ok).toBe(false);

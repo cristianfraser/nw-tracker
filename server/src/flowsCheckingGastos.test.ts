@@ -182,7 +182,7 @@ describe("flowsCheckingGastos", () => {
       },
       {
         occurred_on: "2024-04-02",
-        amount_clp: 57_961_596,
+        amount_clp: 54_661_596,
         ...rowTextOfFixtureNote("import:cartola|2024-04|PENALOLEN|DAP 026434608504 ABONADO|doc:4608504"),
       },
     ];
@@ -220,7 +220,7 @@ describe("flowsCheckingGastos", () => {
       withdrawalIsReversedByDapAbono(
         {
           occurred_on: "2024-03-26",
-          amount_clp: -57_900_000,
+          amount_clp: -54_600_000,
           ...rowTextOfFixtureNote("import:cartola|2024-03|O.Gerencia|Cargo Mercado Capitales|doc:4608504"),
         },
         credits
@@ -464,17 +464,17 @@ describe("flowsCheckingGastos", () => {
     const withdrawals = [
       {
         occurred_on: "2024-01-02",
-        amount_clp: -7_500_000,
+        amount_clp: -7_200_000,
         ...rowTextOfFixtureNote("import:cartola|2024-01|O.Gerencia|Cargo Mercado Capitales|doc:1845077"),
       },
       {
         occurred_on: "2024-01-09",
-        amount_clp: -13_000_000,
+        amount_clp: -12_800_000,
         ...rowTextOfFixtureNote("import:cartola|2024-01|O.Gerencia|Cargo Mercado Capitales|doc:2138554"),
       },
       {
         occurred_on: "2024-01-25",
-        amount_clp: -6_514_000,
+        amount_clp: -6_280_000,
         ...rowTextOfFixtureNote("import:cartola|2024-01|O.Gerencia|Cargo Mercado Capitales|doc:2659693"),
       },
       {
@@ -486,7 +486,7 @@ describe("flowsCheckingGastos", () => {
     const deposits: DepositMatchCandidate[] = [
       {
         occurred_on: "2024-01-31",
-        amount_clp: 30_014_000,
+        amount_clp: 29_280_000,
         account_id: 1,
         category_slug: "cuenta_ahorro_vivienda",
         group_slug: "cash_eqs",
@@ -661,7 +661,7 @@ describe("flowsCheckingGastos", () => {
     const deposits: DepositMatchCandidate[] = [
       {
         occurred_on: "2019-08-01",
-        amount_clp: 23_370,
+        amount_clp: 24_810,
         account_id: vistaId,
         category_slug: "cuenta_vista",
         group_slug: "cash_eqs",
@@ -1089,7 +1089,7 @@ describe("flowsCheckingGastos", () => {
     const pool = createSplittableInternalTransferPool(deposits);
     expect(
       withdrawalMatchesInternalCashTransfer(
-        { occurred_on: "2025-01-06", amount_clp: -245_000 },
+        { occurred_on: "2025-01-06", amount_clp: -232_000 },
         deposits,
         3,
         pool
@@ -1098,7 +1098,7 @@ describe("flowsCheckingGastos", () => {
     expect(pool.get("flowsCheckingGastos-1041")).toBe(10_000_000);
   });
 
-  it("does not partial-match May 2023 555k wire against unrelated ahorro month deposit", () => {
+  it("does not partial-match May 2023 541k wire against unrelated ahorro month deposit", () => {
     const deposits: DepositMatchCandidate[] = [
       {
         occurred_on: "2023-05-31",
@@ -1120,7 +1120,7 @@ describe("flowsCheckingGastos", () => {
       },
     ];
     const split = splitCheckingWithdrawalAgainstDeposits(
-      { occurred_on: "2023-05-05", amount_clp: -555_000 },
+      { occurred_on: "2023-05-05", amount_clp: -541_000 },
       deposits,
       {
         splittablePool: createSplittableInternalTransferPool(deposits),
@@ -1130,7 +1130,7 @@ describe("flowsCheckingGastos", () => {
       }
     );
     expect(split.internalClp).toBe(0);
-    expect(split.gastosClp).toBe(555_000);
+    expect(split.gastosClp).toBe(541_000);
     expect(split.investmentDeposit).toBeNull();
   });
 

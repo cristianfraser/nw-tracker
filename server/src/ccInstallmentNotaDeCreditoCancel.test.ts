@@ -7,9 +7,9 @@ describe("cancelledInstallmentPurchaseIdsByNotaCredit", () => {
     // statement (one cycle later) is the evidence the refund is real, not an instant reversal.
     const cancelled = cancelledInstallmentPurchaseIdsByNotaCredit({
       purchases: [
-        { id: 111, purchase_date: "2025-02-07", total_amount: 54_990, firstBilledYm: "2025-02" },
+        { id: 111, purchase_date: "2025-02-07", total_amount: 52_490, firstBilledYm: "2025-02" },
       ],
-      notaCredits: [{ amountAbs: 54_990, occurredIso: "2025-02-07", statementYm: "2025-03" }],
+      notaCredits: [{ amountAbs: 52_490, occurredIso: "2025-02-07", statementYm: "2025-03" }],
       currency: "clp",
     });
     expect([...cancelled]).toEqual([111]);
@@ -18,9 +18,9 @@ describe("cancelledInstallmentPurchaseIdsByNotaCredit", () => {
   it("does not cancel a same-date nota on the plan's own first statement (instant-reversal twin)", () => {
     const cancelled = cancelledInstallmentPurchaseIdsByNotaCredit({
       purchases: [
-        { id: 112, purchase_date: "2025-02-07", total_amount: 54_990, firstBilledYm: "2025-02" },
+        { id: 112, purchase_date: "2025-02-07", total_amount: 52_490, firstBilledYm: "2025-02" },
       ],
-      notaCredits: [{ amountAbs: 54_990, occurredIso: "2025-02-07", statementYm: "2025-02" }],
+      notaCredits: [{ amountAbs: 52_490, occurredIso: "2025-02-07", statementYm: "2025-02" }],
       currency: "clp",
     });
     expect([...cancelled]).toEqual([]);
@@ -29,9 +29,9 @@ describe("cancelledInstallmentPurchaseIdsByNotaCredit", () => {
   it("does not cancel a same-date nota when the statement month is unknown", () => {
     const cancelled = cancelledInstallmentPurchaseIdsByNotaCredit({
       purchases: [
-        { id: 113, purchase_date: "2025-02-07", total_amount: 54_990, firstBilledYm: "2025-02" },
+        { id: 113, purchase_date: "2025-02-07", total_amount: 52_490, firstBilledYm: "2025-02" },
       ],
-      notaCredits: [{ amountAbs: 54_990, occurredIso: "2025-02-07", statementYm: null }],
+      notaCredits: [{ amountAbs: 52_490, occurredIso: "2025-02-07", statementYm: null }],
       currency: "clp",
     });
     expect([...cancelled]).toEqual([]);
@@ -40,9 +40,9 @@ describe("cancelledInstallmentPurchaseIdsByNotaCredit", () => {
   it("does not cancel via statement path when the nota statement is too many months out", () => {
     const cancelled = cancelledInstallmentPurchaseIdsByNotaCredit({
       purchases: [
-        { id: 114, purchase_date: "2025-02-07", total_amount: 54_990, firstBilledYm: "2025-02" },
+        { id: 114, purchase_date: "2025-02-07", total_amount: 52_490, firstBilledYm: "2025-02" },
       ],
-      notaCredits: [{ amountAbs: 54_990, occurredIso: "2025-02-07", statementYm: "2025-06" }],
+      notaCredits: [{ amountAbs: 52_490, occurredIso: "2025-02-07", statementYm: "2025-06" }],
       currency: "clp",
     });
     expect([...cancelled]).toEqual([]);
@@ -68,7 +68,7 @@ describe("cancelledInstallmentPurchaseIdsByNotaCredit", () => {
 
   it("does not cancel when amounts differ", () => {
     const cancelled = cancelledInstallmentPurchaseIdsByNotaCredit({
-      purchases: [{ id: 3, purchase_date: "2025-02-07", total_amount: 54_990, firstBilledYm: "2025-02" }],
+      purchases: [{ id: 3, purchase_date: "2025-02-07", total_amount: 52_490, firstBilledYm: "2025-02" }],
       notaCredits: [{ amountAbs: 54_991, occurredIso: "2025-03-01", statementYm: "2025-03" }],
       currency: "clp",
     });

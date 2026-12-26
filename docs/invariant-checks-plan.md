@@ -45,7 +45,7 @@ Read against the code on 2026-12-15:
 
 **Fintual's figure:** `stocksPositionsV2.positions[].shares` per symbol (`ingest/src/fintual/positions.ts`,
 decoded to a plain decimal string, up to 9 decimals; trade mails also print 9 decimals, e.g.
-«0,004531176 acciones»).
+«0,004945455 acciones»).
 
 **The app's figure: the units of the stock at Fintual.** One account holds a ticker across every broker,
 so the app's figure is not the account's units but its **Fintual group**: `equityBrokerHoldings(accountId,

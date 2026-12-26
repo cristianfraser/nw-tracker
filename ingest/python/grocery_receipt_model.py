@@ -45,7 +45,7 @@ class ReceiptToolError(Exception):
 
 
 def clp(raw: str) -> int:
-    """Peso amount as printed (`14.320`). Receipts never print decimals, so every separator is a
+    """Peso amount as printed (`13.820`). Receipts never print decimals, so every separator is a
     thousands separator — an OCR that reads `.` as `,` must not change the value."""
     digits = re.sub(r"[.,]", "", raw)
     if not digits.isdigit():

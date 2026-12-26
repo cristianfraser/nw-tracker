@@ -21,7 +21,7 @@ const OLD = {
     "Comprobante de transferencia electrónica de fondos Estimado(a): Ana Maria Rojas Te informamos que nuestro(a) " +
     "cliente Juan Pablo Perez ha efectuado una transferencia de fondos a tu cuenta con el siguiente detalle: Datos de " +
     "cuenta Fecha 09/01/2030 Asunto almuerzo Datos de destinatario Nombre y Apellido Ana Maria Rojas Rut 11111111-1 " +
-    "Email ana@example.com Banco Banco Santander Cuenta destino Cuenta Corriente 00-001-23456-78 Monto $66.800 " +
+    "Email ana@example.com Banco Banco Santander Cuenta destino Cuenta Corriente 00-001-23456-78 Monto $64.300 " +
     "Número de comprobante TEFMBCO0000 Fecha y Hora: miércoles 09 de enero de 2030 10:09 Si tienes dudas…",
 };
 
@@ -52,7 +52,7 @@ describe("decodeBancoChileTransferMail", () => {
     expect(decodeBancoChileTransferMail(OLD)).toMatchObject({
       kind: "incoming",
       date: "2030-01-09",
-      amount: 66800,
+      amount: 64300,
       from: { name: "Juan Pablo Perez", bank: "Banco de Chile" },
       to: { rut: "11111111-1", email: "ana@example.com", account_type: "Cuenta Corriente", account_number: "00-001-23456-78" },
       comment: "almuerzo",

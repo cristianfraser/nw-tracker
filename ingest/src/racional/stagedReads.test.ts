@@ -21,12 +21,12 @@ describe("staged Racional reads", () => {
   /** Rows exactly as the crawl stages them. */
   const buyRow = {
     title: "Compra VTSYN",
-    amount: "US$853,41",
+    amount: "US$850,24",
     day: "22/09",
     occurred_on: "2097-09-22",
     kind_class: "buy",
     movement_id: "uid_2097-09-22T16:17:43.885Z_797.01",
-    detail: "Recibiste 4,63998344 acciones de Vitest Synth (VTSYN), a un valor de US$567,40 por acción.",
+    detail: "Recibiste 1,61030303 acciones de Vitest Synth (VTSYN), a un valor de US$528,00 por acción.",
     detail_status: "opened",
   };
   const interestRow = { title: "Intereses", amount: "US$0,05", day: "21/09", occurred_on: "2097-09-21", kind_class: null };
@@ -43,8 +43,8 @@ describe("staged Racional reads", () => {
       ["2097-09-23T01-02-38", "2097-09-23T01:02:38.000Z"],
     ]);
     const decoded = decodeStagedRacionalRead(reads[1]!);
-    expect(decoded.first_row_key).toBe("2097-09-22|buy|US$853,41");
-    expect(decoded.movements[0]).toMatchObject({ kind: "buy", ticker: "VTSYN", units: "4.63998344", amount: 853.41 });
+    expect(decoded.first_row_key).toBe("2097-09-22|buy|US$850,24");
+    expect(decoded.movements[0]).toMatchObject({ kind: "buy", ticker: "VTSYN", units: "1.61030303", amount: 850.24 });
     // The decoded read is exactly what the contract accepts.
     const parsed = brokerMovementsKind.payload.safeParse({
       broker: "racional",

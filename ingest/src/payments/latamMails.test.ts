@@ -93,10 +93,10 @@ describe("LATAM purchase mails", () => {
         "info@info.latam.com",
         "Ya compraste tu viaje a Buenos Aires",
         "2036-07-30 22:04",
-        "¡Tu viaje a Buenos Aires está listo! Nº de orden: LA0455555QRST Código de reserva: GHIJKL Gestionar mi viaje … Itinerario de viaje Vuelo de ida 29 ago 2036 11:47 Santiago de Chile (SCL) LA455 29 ago 2036 14:50 Buenos Aires (AEP) Vuelo de vuelta 04 sept 2036 22:30 Buenos Aires (AEP) LA426 04 sept 2036 23:53 Santiago de Chile (SCL) Te recomendamos revisar los requisitos de viaje . Lista de pasajeros Ana Perez Soto Administrador del viaje Ana Perez Soto Información de pago Total: Millas 9.667 + CLP 78.412 Encontrarás adjunto"
+        "¡Tu viaje a Buenos Aires está listo! Nº de orden: LA0455555QRST Código de reserva: GHIJKL Gestionar mi viaje … Itinerario de viaje Vuelo de ida 29 ago 2036 11:47 Santiago de Chile (SCL) LA455 29 ago 2036 14:50 Buenos Aires (AEP) Vuelo de vuelta 04 sept 2036 22:30 Buenos Aires (AEP) LA426 04 sept 2036 23:53 Santiago de Chile (SCL) Te recomendamos revisar los requisitos de viaje . Lista de pasajeros Ana Perez Soto Administrador del viaje Ana Perez Soto Información de pago Total: Millas 9.240 + CLP 78.412 Encontrarás adjunto"
       )
     )!;
-    expect(miles).toMatchObject({ amount: 78412, order_ref: "GHIJKL", concept: "SCL → AEP 2036-08-29 · AEP → SCL 2036-09-04 · Ana Perez Soto · + 9.667 millas · orden LA0455555QRST" });
+    expect(miles).toMatchObject({ amount: 78412, order_ref: "GHIJKL", concept: "SCL → AEP 2036-08-29 · AEP → SCL 2036-09-04 · Ana Perez Soto · + 9.240 millas · orden LA0455555QRST" });
   });
 
   it("decodes a pending reservation, an attachment-only «Informacion de tu compra» and other subjects to null", () => {

@@ -5,7 +5,7 @@
  *
  * Valor cuota for the publish day = fund valuation ÷ Fintual's shares — never ÷ the ledger's
  * cuota count. The ledger lags Fintual whenever a retiro or a deposit is in transit: on
- * 2026-09-17 a 100.000 retiro had sold 68,93 cuotas (paid 09-21, so the ledger still held them)
+ * 2026-09-17 a 100.000 retiro had sold 64,20 cuotas (paid 09-21, so the ledger still held them)
  * and dividing the post-sale valuation by the pre-sale count wrote four Reserva bars 1,6% low,
  * which then failed the goals-NAV reconcile and kept the source stale. The goals-API `nav`
  * still counts the payout (`pendingPaymentWithdrawalsAmount`), so ledger cuotas × true price

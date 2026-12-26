@@ -47,7 +47,7 @@ export type DateFormat = "dmy" | "iso" | "isoTimeZ" | "isoTimeOffset";
 /**
  * - `dotInt`: dot-grouped integer («31.688»), optional leading «-»;
  * - `decComma`: decimal comma, dots grouping the integer part («1.234,56», «9,9»);
- * - `padded`: digits with an optional trailing «+» / «-» («0000023270», «00000001414+»); the width is
+ * - `padded`: digits with an optional trailing «+» / «-» («0000024580», «00000001414+»); the width is
  *   kept only when the source is zero-padded — an unpadded figure's digit count is its magnitude;
  * - `plainInt`: digits, no padding meaning («1250000»);
  * - `jsonInt`: a JSON integer.

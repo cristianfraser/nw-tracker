@@ -62,11 +62,11 @@ describe("Toliv", () => {
 
   it("reads the older layout, with the place", () => {
     const text =
-      "Tus entradas para FIESTA PRUEBA están aquí Ana, Ticket #555 Detalles del evento Nombre: FIESTA PRUEBA Fecha: 31 de Enero 2035 23:00hrs Dirección: Calle Uno #10, Recoleta Lugar: CLUB UNO Detalles del pago Medio de pago: Mercadopago Tickets totales: 1 Fecha de pago: 1 de Febrero 2035 01:40:09hrs Monto tickets: $10.000 CLP Monto comisión: $1.190 CLP Monto total: $11.190 CLP Muchas gracias";
+      "Tus entradas para FIESTA PRUEBA están aquí Ana, Ticket #555 Detalles del evento Nombre: FIESTA PRUEBA Fecha: 31 de Enero 2035 23:00hrs Dirección: Calle Uno #10, Recoleta Lugar: CLUB UNO Detalles del pago Medio de pago: Mercadopago Tickets totales: 1 Fecha de pago: 1 de Febrero 2035 01:40:09hrs Monto tickets: $10.000 CLP Monto comisión: $1.240 CLP Monto total: $11.240 CLP Muchas gracias";
     const r = valid(toliv.decode(mail("Tus tickets para FIESTA PRUEBA", "2035-02-01 01:40", text))!);
     expect(r).toMatchObject({
       processor: "toliv",
-      amount: 11190,
+      amount: 11240,
       paid_at_chile: "2035-02-01 01:40",
       order_ref: "555",
       payment_method: "Mercadopago",
@@ -96,11 +96,11 @@ describe("Toliv", () => {
 describe("Ticketmaster", () => {
   it("reads a Chilean order, the year taken from the mail", () => {
     const text =
-      "Ana, tu compra se ha realizado con éxito. Banda Uno - Sala Prueba Esta es la confirmación de tu compra. Resumen de compra Orden #13420000 Jueves 25 de Octubre General - Preventa $ 30.000 Otros costos Cargo por servicio $ 4.500 Total $ 34.500 Forma de pago: TRANSBANK";
+      "Ana, tu compra se ha realizado con éxito. Banda Uno - Sala Prueba Esta es la confirmación de tu compra. Resumen de compra Orden #13420000 Jueves 25 de Octubre General - Preventa $ 30.000 Otros costos Cargo por servicio $ 4.200 Total $ 34.200 Forma de pago: TRANSBANK";
     const r = valid(p("ticketmaster_cl").decode(mail("Tu compra para Banda Uno se ha realizado con éxito", "2035-10-20 20:57", text))!);
     expect(r).toMatchObject({
       processor: "ticketmaster_cl",
-      amount: 34500,
+      amount: 34200,
       order_ref: "13420000",
       concept: "Banda Uno · General - Preventa",
       event: { name: "Banda Uno", starts_on: "2035-10-25", starts_at: null, venue: "Sala Prueba" },
@@ -123,10 +123,10 @@ describe("Ticketmaster", () => {
 
   it("reads a New Zealand order in NZ$", () => {
     const text =
-      "Ana, You're In! Order #34-00000/NZL Banda Dos The Hall, Auckland Sat 24 Nov 2035 @ 8:00 pm Your Order 1x Mobile Ticket Payment Summary 1 General Admission NZ $73.20 Order Processing Fees Handling Fee (NZ $5.00) NZ $5.00 Total NZ $79.88 Your Phone is Your Ticket";
+      "Ana, You're In! Order #34-00000/NZL Banda Dos The Hall, Auckland Sat 24 Nov 2035 @ 8:00 pm Your Order 1x Mobile Ticket Payment Summary 1 General Admission NZ $73.20 Order Processing Fees Handling Fee (NZ $5.00) NZ $5.00 Total NZ $81.35 Your Phone is Your Ticket";
     const r = valid(p("ticketmaster_nz").decode(mail("You’re in! Your Banda Dos ticket confirmation", "2035-10-28 21:26", text))!);
     expect(r).toMatchObject({
-      amount: 79.88,
+      amount: 81.35,
       currency: "nzd",
       order_ref: "34-00000/NZL",
       event: { name: "Banda Dos", starts_on: "2035-11-24", starts_at: "20:00", venue: "The Hall, Auckland" },
@@ -154,10 +154,10 @@ describe("Paylogic", () => {
 describe("AI Tickets", () => {
   it("reads an order", () => {
     const text =
-      "¡Gracias por tu compra, ana! Tu compra para Noche #2 ha sido procesada con éxito. Detalles del Evento Evento: Noche #2 Fecha: viernes, 12 de octubre de 2035 a las 22:00 hrs Lugar: Calle Tres 5, Santiago Detalles de tu Orden N° Orden: d1848fe6-0000-4601-ac44-b6a228c538bf Fecha de compra: martes, 9 de octubre de 2035, 20:52 Tipo de entrada Cantidad Precio unitario Total Preventa 1 $8.000 $8.800 Total pagado: $8.800 Ver tus entradas";
+      "¡Gracias por tu compra, ana! Tu compra para Noche #2 ha sido procesada con éxito. Detalles del Evento Evento: Noche #2 Fecha: viernes, 12 de octubre de 2035 a las 22:00 hrs Lugar: Calle Tres 5, Santiago Detalles de tu Orden N° Orden: d1848fe6-0000-4601-ac44-b6a228c538bf Fecha de compra: martes, 9 de octubre de 2035, 20:52 Tipo de entrada Cantidad Precio unitario Total Preventa 1 $8.000 $8.750 Total pagado: $8.750 Ver tus entradas";
     const r = valid(p("aitickets").decode(mail("🎟️ ¡Aquí están tus entradas para Noche #2!", "2035-10-09 20:54", text))!);
     expect(r).toMatchObject({
-      amount: 8800,
+      amount: 8750,
       paid_at_chile: "2035-10-09 20:52",
       concept: "Noche #2 · Preventa",
       event: { name: "Noche #2", starts_on: "2035-10-12", starts_at: "22:00", venue: "Calle Tres 5, Santiago" },

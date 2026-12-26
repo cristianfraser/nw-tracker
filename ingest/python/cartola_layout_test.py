@@ -17,78 +17,78 @@ sys.modules["cartola_layout"] = mod
 spec.loader.exec_module(mod)
 
 
-VISTA_MARCH_2025_SNIPPET = """
+VISTA_SNIPPET = """
 Saldo Inicial Cheques o Cargos Depósitos o Abonos Saldo Final
-0 350.000 350.000 0
+0 340.000 340.000 0
 MOVIMIENTO DE SU CUENTA
 FECHA NUMERO SUC DESCRIPCION CHEQUES Y DEPOSITOS Y SALDO
 CARGOS ABONOS
-  19/03 9294804 401 0768106274 Transf. 350.000
- 1290218 401 Traspaso Internet a Cta. Cte. 350.000
+  12/05 1000001 101 0111111111 Transf. 340.000
+ 1000002 101 Traspaso Internet a Cta. Cte. 340.000
 """
 
 VISTA_LAYOUT_LINES = [
     "  FECHA          NUMERO             SUC                                DESCRIPCION                                      CHEQUES Y                           DEPOSITOS Y                                SALDO",
     "                                                                                                                         CARGOS                               ABONOS",
-    "  19/03          9294804             401       0768106274 Transf.                                                                                                  350.000",
-    "                 1290218             401       Traspaso Internet a Cta. Cte.                                                         350.000",
+    "  12/05          1000001             101       0111111111 Transf.                                                                                                  340.000",
+    "                 1000002             101       Traspaso Internet a Cta. Cte.                                                         340.000",
 ]
 
 
 class CartolaLayoutTest(unittest.TestCase):
     def test_vista_summary_parse(self) -> None:
-        s = mod.parse_vista_summary_totals(VISTA_MARCH_2025_SNIPPET)
+        s = mod.parse_vista_summary_totals(VISTA_SNIPPET)
         self.assertIsNotNone(s)
         assert s is not None
         self.assertEqual(s.saldo_inicial_clp, 0)
-        self.assertEqual(s.total_cargos_clp, 350_000)
-        self.assertEqual(s.total_abonos_clp, 350_000)
+        self.assertEqual(s.total_cargos_clp, 340_000)
+        self.assertEqual(s.total_abonos_clp, 340_000)
         self.assertEqual(s.saldo_final_clp, 0)
 
     def test_vista_column_split_classifies_cargo_and_abono(self) -> None:
         bounds = mod.detect_vista_column_bounds("\n".join(VISTA_LAYOUT_LINES))
         _, abono = mod.amounts_by_column(VISTA_LAYOUT_LINES[2], bounds)
         cargo, _ = mod.amounts_by_column(VISTA_LAYOUT_LINES[3], bounds)
-        self.assertEqual(abono, 350_000)
-        self.assertEqual(cargo, 350_000)
+        self.assertEqual(abono, 340_000)
+        self.assertEqual(cargo, 340_000)
 
     def test_reconcile_rejects_both_as_credits(self) -> None:
-        summary = mod.CartolaSummaryTotals(0, 350_000, 350_000, 0)
+        summary = mod.CartolaSummaryTotals(0, 340_000, 340_000, 0)
         movements = [
-            type("M", (), {"amount_clp": 350_000})(),
-            type("M", (), {"amount_clp": 350_000})(),
+            type("M", (), {"amount_clp": 340_000})(),
+            type("M", (), {"amount_clp": 340_000})(),
         ]
         err = mod.reconcile_cartola_movements(summary, movements)
         self.assertIsNotNone(err)
         self.assertIn("mismatch", err or "")
 
     def test_reconcile_ok_for_one_in_one_out(self) -> None:
-        summary = mod.CartolaSummaryTotals(0, 350_000, 350_000, 0)
+        summary = mod.CartolaSummaryTotals(0, 340_000, 340_000, 0)
         movements = [
-            type("M", (), {"amount_clp": 350_000})(),
-            type("M", (), {"amount_clp": -350_000})(),
+            type("M", (), {"amount_clp": 340_000})(),
+            type("M", (), {"amount_clp": -340_000})(),
         ]
         self.assertIsNone(mod.reconcile_cartola_movements(summary, movements))
 
     def test_small_trailing_cargo_amount(self) -> None:
         bounds = mod.detect_vista_column_bounds("\n".join(VISTA_LAYOUT_LINES))
         line = (
-            " 14/11         0008248           401       COMPRA RESTAURANTE DON I"
-            "                                                 900"
+            " 12/11         0001234           101       COMPRA COMERCIO FICTICIO"
+            "                                                 870"
         )
         cargo, abono = mod.amounts_by_column(line, bounds)
-        self.assertEqual(cargo, 900)
+        self.assertEqual(cargo, 870)
         self.assertIsNone(abono)
 
     def test_small_trailing_abono_with_keyword(self) -> None:
         bounds = mod.detect_vista_column_bounds("\n".join(VISTA_LAYOUT_LINES))
         line = (
-            " 19/03           9145893              1        principal adm gral:ABONO PRINC"
-            "                                 566"
+            " 12/05           1000003              1        principal adm gral:ABONO PRINC"
+            "                                 572"
         )
         cargo, abono = mod.amounts_by_column(line, bounds)
         self.assertIsNone(cargo)
-        self.assertEqual(abono, 566)
+        self.assertEqual(abono, 572)
 
     def test_small_inline_cargo_amount(self) -> None:
         bounds = mod.AmountColumnBounds(cargo_abono_split=115, saldo_min=146)
@@ -133,9 +133,9 @@ class CartolaLayoutTest(unittest.TestCase):
         bounds = mod.AmountColumnBounds(cargo_abono_split=150, saldo_min=120)
         line = (
             "                                           --- Saldo Dia ---"
-            "                                                                                                     11.074"
+            "                                                                                                     12.310"
         )
-        self.assertEqual(mod.saldo_column_amount(line, bounds), 11_074)
+        self.assertEqual(mod.saldo_column_amount(line, bounds), 12_310)
 
     def test_validate_saldo_dia_chain_and_month_map(self) -> None:
         summary = mod.CartolaSummaryTotals(

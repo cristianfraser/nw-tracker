@@ -32,13 +32,16 @@ async function sha256OfFile(file: string): Promise<string> {
   return hash.digest("hex");
 }
 
+/** What a write to a tool that already exited fails with: macOS answers any of them, by how far the pipe's teardown got. */
+const READER_GONE_CODES: ReadonlySet<string | undefined> = new Set(["EPIPE", "ENOTCONN", "ECONNRESET"]);
+
 /**
- * A tool may exit before what is piped to it is written, and an unheard `EPIPE` on that stream would take
- * the process down. The tool's exit code says how it went, so only that error is let go.
+ * A tool may exit before what is piped to it is written, and an unheard error on that stream would take
+ * the process down. The tool's exit code says how it went, so only those errors are let go.
  */
 function ignoreBrokenPipe(stream: NodeJS.WritableStream, reject: (err: Error) => void): void {
   stream.on("error", (err: NodeJS.ErrnoException) => {
-    if (err.code !== "EPIPE") reject(err);
+    if (!READER_GONE_CODES.has(err.code)) reject(err);
   });
 }
 

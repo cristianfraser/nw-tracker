@@ -63,11 +63,11 @@ const OLD_LAYOUT_RECEIPT = twice([
   "In-App Purchase",
   "Test User's iPhone",
   "Report a Problem",
-  "$7,190",
+  "$7,350",
   "Subtotal",
   "$6,042",
   "TOTAL",
-  "$7,190",
+  "$7,350",
 ]);
 
 describe("appleMailKind", () => {
@@ -83,7 +83,7 @@ describe("appleMailKind", () => {
 
 describe("values", () => {
   it("reads pesos with either grouping mark and dollars with cents, and refuses a peso price with cents", () => {
-    expect(parseMoney("$4,990")).toEqual({ amount: 4990, currency: "clp" });
+    expect(parseMoney("$5,190")).toEqual({ amount: 5190, currency: "clp" });
     expect(parseMoney("$8.900")).toEqual({ amount: 8900, currency: "clp" });
     expect(parseMoney("$650")).toEqual({ amount: 650, currency: "clp" });
     expect(parseMoney("USD 4.99")).toEqual({ amount: 4.99, currency: "usd" });
@@ -123,8 +123,8 @@ describe("decodeAppleReceipt", () => {
 
   it("leaves the app empty when an in-app item prints only its product", () => {
     const r = decodeAppleReceipt(OLD_LAYOUT_RECEIPT);
-    expect(r).toMatchObject({ issued_on: "2030-06-27", card_last4: "0002", total: { amount: 7190, currency: "clp" } });
-    expect(r.items).toEqual([expect.objectContaining({ app: null, product: "1 Boost", amount: 7190, renews: false })]);
+    expect(r).toMatchObject({ issued_on: "2030-06-27", card_last4: "0002", total: { amount: 7350, currency: "clp" } });
+    expect(r.items).toEqual([expect.objectContaining({ app: null, product: "1 Boost", amount: 7350, renews: false })]);
   });
 
   it("throws when the items do not add up to the total", () => {
@@ -138,7 +138,7 @@ describe("decodeAppleSubscriptionNotice", () => {
       "Subscription Price Increase",
       "Example Music",
       "Individual (1 month)",
-      "New $4.990 — Old $4.490",
+      "New $5.190 — Old $4.690",
       "Starting 24 August 2030",
       "Dear Test,",
     ]);
@@ -149,7 +149,7 @@ describe("decodeAppleSubscriptionNotice", () => {
         mailed_on: "2030-07-28",
         app: "Example Music",
         plan: "Individual (1 month)",
-        price: { amount: 4990, currency: "clp" },
+        price: { amount: 5190, currency: "clp" },
         period: "month",
         purchased_on: null,
         next_charge_on: "2030-08-24",
@@ -187,13 +187,13 @@ describe("decodeAppleSubscriptionNotice", () => {
     const html = twice([
       "Subscription Renewals",
       "Dear Test,",
-      "Example LLC - XTRA (3 months) - $16.500/3 months starting 25 January 2031",
-      "Other Inc. - Premium (1 year) - $24.500/year starting 16 December 2030",
+      "Example LLC - XTRA (3 months) - $15.900/3 months starting 25 January 2031",
+      "Other Inc. - Premium (1 year) - $23.900/year starting 16 December 2030",
     ]);
     const notices = decodeAppleSubscriptionNotice(html, "Your Subscription Renewals", "2030-12-16");
     expect(notices.map((n) => [n.app, n.price.amount, n.period, n.next_charge_on])).toEqual([
-      ["Example LLC", 16500, "quarter", "2031-01-25"],
-      ["Other Inc.", 24500, "year", "2030-12-16"],
+      ["Example LLC", 15900, "quarter", "2031-01-25"],
+      ["Other Inc.", 23900, "year", "2030-12-16"],
     ]);
   });
 });

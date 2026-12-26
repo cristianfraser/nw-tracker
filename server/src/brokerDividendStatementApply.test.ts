@@ -39,11 +39,11 @@ describe("broker.dividend_statement pairing", () => {
   const printed = (over: Partial<Parameters<typeof planFintualDividendDetails>[0][number]> = {}) => ({
     date: "2026-07-31",
     symbol: "VTAAA",
-    gross: 2.8,
-    withholding: 0.42,
-    net: 2.38,
+    gross: 3.2,
+    withholding: 0.48,
+    net: 2.72,
     per_share: 1.25,
-    position_qty: 2.24,
+    position_qty: 2.56,
     record_date: "2026-06-18",
     withholding_rate_pct: 15,
     withholding_jurisdiction: "US",
@@ -53,7 +53,7 @@ describe("broker.dividend_statement pairing", () => {
 
   it("matches the DRIP-dated ledger row within five days and writes the breakdown", () => {
     const { holder, cash } = twoAccounts();
-    const id = seed(holder, cash, 2.38, "2026-08-05");
+    const id = seed(holder, cash, 2.72, "2026-08-05");
     const accounts = { holderFor: () => [holder], fintualUsd: cash };
 
     const [plan] = planFintualDividendDetails([printed()], "fintual_cartola", "cartola_julio.pdf", accounts);
@@ -62,8 +62,8 @@ describe("broker.dividend_statement pairing", () => {
     const outcomes = applyFintualDividendDetails([plan!]);
     expect(outcomes).toEqual([{ movement_id: id, outcome: "inserted" }]);
     expect(getMovementDividendDetail(id)).toMatchObject({
-      gross_amount: 2.8,
-      withholding_amount: 0.42,
+      gross_amount: 3.2,
+      withholding_amount: 0.48,
       withholding_rate_pct: 15,
       withholding_jurisdiction: "US",
       tax_residency_country: "CHL",
@@ -87,12 +87,12 @@ describe("broker.dividend_statement pairing", () => {
     const [missing] = planFintualDividendDetails([printed()], "fintual_certificado", "certificado.pdf", accounts);
     expect(missing!.conflict).toMatch(/no dividend_payout of VTAAA/);
 
-    seed(holder, cash, 2.38, "2026-08-04");
-    const exact = seed(holder, cash, 2.38, "2026-07-31");
+    seed(holder, cash, 2.72, "2026-08-04");
+    const exact = seed(holder, cash, 2.72, "2026-07-31");
     const [sameDay] = planFintualDividendDetails([printed()], "fintual_certificado", "certificado.pdf", accounts);
     expect(sameDay).toMatchObject({ movement_id: exact, conflict: null });
 
-    seed(holder, cash, 2.38, "2026-07-31");
+    seed(holder, cash, 2.72, "2026-07-31");
     const [ambiguous] = planFintualDividendDetails([printed()], "fintual_certificado", "certificado.pdf", accounts);
     expect(ambiguous!.conflict).toMatch(/several ledger dividends/);
   });
@@ -100,10 +100,10 @@ describe("broker.dividend_statement pairing", () => {
   it("flags a ledger row whose net disagrees with the document instead of matching by date", () => {
     const { holder, cash } = twoAccounts();
     const accounts = { holderFor: () => [holder], fintualUsd: cash };
-    // Booked gross (2,80) where the document says the account received 2,38.
-    seed(holder, cash, 2.8, "2026-07-31");
+    // Booked gross (3,20) where the document says the account received 2,72.
+    seed(holder, cash, 3.2, "2026-07-31");
     const [plan] = planFintualDividendDetails([printed()], "fintual_cartola", "cartola_julio.pdf", accounts);
-    expect(plan!.conflict).toMatch(/read 2\.8 .* but the document prints net 2\.38/);
+    expect(plan!.conflict).toMatch(/read 3\.2 .* but the document prints net 2\.72/);
   });
 
   it("refuses a ticker held nowhere or in several accounts", () => {

@@ -16,7 +16,7 @@ import type { CardParsedStatementRows } from "./parsedStatementColumns.js";
  * canonical statements: the one place the parser's printed cells become numbers, days and a kind.
  * Ingest converts before sending.
  *
- * The parser prints Chilean numbers (`13,77`, `1.234,56`, plain integers): that is the one number
+ * The parser prints Chilean numbers (`16,42`, `1.234,56`, plain integers): that is the one number
  * style read here. Rows are grouped into statements by `card_group` + `source_pdf` +
  * `statement_date`, in the order the rows first name them, lines in row order (the order decides
  * which of two same-statement twins is `#dup1`). A statement whose rows disagree on a

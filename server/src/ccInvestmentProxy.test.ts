@@ -236,16 +236,16 @@ describe("realizedCuotaGains", () => {
     // exactly +$0 — deposit and withdrawal shared a date, a zero-length float.
     const prices: PriceMap = { "2026-06-03": 1000, "2026-08-02": 1010 };
     const cuotas = realizedCuotaGains(
-      189_900,
+      186_600,
       1000,
       false,
-      [{ amount_clp: 63_300, date: "2026-08-10", billing_month: "2026-07" }],
+      [{ amount_clp: 62_200, date: "2026-08-10", billing_month: "2026-07" }],
       makePriceLookup(prices),
       "2026-08-02"
     );
 
-    expect(cuotas[0]!.realized_gain_clp).toBeCloseTo(63_300 * 0.01, 2); // 633 — this cuota's slice
-    expect(cuotas[0]!.total_gain_so_far_clp).toBeCloseTo(189_900 * 0.01, 2); // 1899 — whole purchase
+    expect(cuotas[0]!.realized_gain_clp).toBeCloseTo(62_200 * 0.01, 2); // 622 — this cuota's slice
+    expect(cuotas[0]!.total_gain_so_far_clp).toBeCloseTo(186_600 * 0.01, 2); // 1866 — whole purchase
     expect(cuotas[0]!.total_return_so_far_pct).toBeCloseTo(1, 6);
     expect(cuotas[0]!.projected).toBe(true);
   });

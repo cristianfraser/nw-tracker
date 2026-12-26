@@ -141,11 +141,11 @@ describe("merchantExpenseNotes", () => {
   });
 
   it("names the receipt's app on its charge — pesos to the peso, or dollars within 4% — and leaves other charges alone", () => {
-    const pesos = line("2037-02-11", { pesos: 12990 });
-    const dollars = line("2037-02-13", { usd: 5.1 }); // 5.100 pesos vs a 4.990 receipt: 2,2%
+    const pesos = line("2037-02-11", { pesos: 11850 });
+    const dollars = line("2037-02-13", { usd: 5.1 }); // 5.100 pesos vs a 5.190 receipt: 1,8%
     const unrelated = line("2037-02-12", { pesos: 3300 });
-    send(receipt("2037-02-10", [{ app: "Example Chat - Meet People", product: "Boost", amount: 12990 }]));
-    send(receipt("2037-02-12", [{ app: "Example Game: Towers", product: "Gems", amount: 4990 }]));
+    send(receipt("2037-02-10", [{ app: "Example Chat - Meet People", product: "Boost", amount: 11850 }]));
+    send(receipt("2037-02-12", [{ app: "Example Game: Towers", product: "Gems", amount: 5190 }]));
     expect(named(pesos)).toBe("example chat");
     expect(named(dollars)).toBe("example game");
     expect(named(unrelated)).toBeNull();
@@ -185,10 +185,10 @@ describe("merchantExpenseNotes", () => {
 
   it("takes a product-only item's app from another receipt with the same artwork, else reports it", () => {
     const withApp = line("2037-05-03", { pesos: 2000 });
-    const productOnly = line("2037-05-11", { pesos: 7190 });
+    const productOnly = line("2037-05-11", { pesos: 7350 });
     const unknown = line("2037-05-20", { pesos: 3500 });
     send(receipt("2037-05-02", [{ app: "Example Chat", product: "Boost", amount: 2000, icon: "a/b/chat" }]));
-    send(receipt("2037-05-10", [{ app: null, product: "1 Boost", amount: 7190, icon: "a/b/chat" }]));
+    send(receipt("2037-05-10", [{ app: null, product: "1 Boost", amount: 7350, icon: "a/b/chat" }]));
     const last = send(receipt("2037-05-19", [{ app: null, product: "Gold Pass", amount: 3500, icon: "a/b/other" }]));
     expect(named(withApp)).toBe("example chat");
     expect(named(productOnly)).toBe("example chat");
@@ -197,23 +197,23 @@ describe("merchantExpenseNotes", () => {
   });
 
   it("names a renewal with no receipt from the subscription's cycle; two apps on it make a guess", () => {
-    const first = line("2037-01-25", { pesos: 4490 });
-    const renewal = line("2037-04-26", { usd: 4.5 }); // dollars only, 4.500 pesos ≈ 4.490
-    const offCycle = line("2037-04-10", { pesos: 4490 });
-    send(receipt("2037-01-24", [{ app: "Example Music", product: "Membership", amount: 4490, renews: true }]));
+    const first = line("2037-01-25", { pesos: 4690 });
+    const renewal = line("2037-04-26", { usd: 4.7 }); // dollars only, 4.700 pesos ≈ 4.690
+    const offCycle = line("2037-04-10", { pesos: 4690 });
+    send(receipt("2037-01-24", [{ app: "Example Music", product: "Membership", amount: 4690, renews: true }]));
     expect(named(first)).toBe("example music");
     expect(named(renewal)).toBe("≈ example music");
     expect(named(offCycle)).toBeNull();
 
     // Another app at the same price, billing on the same day of the month.
-    const both = line("2037-07-25", { pesos: 4490 });
+    const both = line("2037-07-25", { pesos: 4690 });
     send({
       type: "subscription_notice",
       notice: "confirmed",
       mailed_on: "2037-06-01",
       app: "Example Radio",
       plan: "Plus",
-      price: { amount: 4490, currency: "clp" },
+      price: { amount: 4690, currency: "clp" },
       period: "month",
       purchased_on: "2037-06-25",
       next_charge_on: null,
@@ -225,15 +225,15 @@ describe("merchantExpenseNotes", () => {
   });
 
   it("takes a new price from the day it starts, and carries a hand note to the next month's charge", () => {
-    const early = line("2037-07-24", { pesos: 4990 });
-    const raised = line("2037-08-24", { pesos: 4990 });
+    const early = line("2037-07-24", { pesos: 5190 });
+    const raised = line("2037-08-24", { pesos: 5190 });
     send({
       type: "subscription_notice",
       notice: "price_increase",
       mailed_on: "2037-07-28",
       app: "Example Music",
       plan: "Individual (1 month)",
-      price: { amount: 4990, currency: "clp" },
+      price: { amount: 5190, currency: "clp" },
       period: "month",
       purchased_on: null,
       next_charge_on: "2037-08-24",
@@ -251,9 +251,9 @@ describe("merchantExpenseNotes", () => {
   });
 
   it("waits out the receipt window before a cadence note, and never runs a month from a one-off purchase", () => {
-    send(receipt("2037-01-24", [{ app: "Example Music", amount: 4490, renews: true }]));
-    const anchor = line("2037-01-25", { pesos: 4490 });
-    const recent = line("2037-02-25", { pesos: 4490 });
+    send(receipt("2037-01-24", [{ app: "Example Music", amount: 4690, renews: true }]));
+    const anchor = line("2037-01-25", { pesos: 4690 });
+    const recent = line("2037-02-25", { pesos: 4690 });
     expect(named(anchor, "2037-02-28")).toBe("example music");
     expect(named(recent, "2037-02-28")).toBeNull();
     expect(named(recent, "2037-03-03")).toBe("≈ example music");

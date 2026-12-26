@@ -15,7 +15,7 @@ const CLP_LEAF_SLUG = "cash_eqs__cash_savings__vitest_compra_clp__clp";
 
 const DATE = "2026-07-01";
 const CLP_SPENT = 5_000_000;
-const USD_BOUGHT = 5848.04;
+const USD_BOUGHT = 5432.10;
 
 function insertTransfer(v: {
   from_account_id: number;

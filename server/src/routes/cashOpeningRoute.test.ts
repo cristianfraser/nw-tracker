@@ -72,11 +72,15 @@ describe("the «balance held before» form's routes", () => {
     const malformed = await call("PUT", cash, { amount: -1 });
     expect(malformed.status).toBe(400);
     expect(malformed.body.error).toMatch(/amount/);
-    const tooLittle = await call("PUT", cash, { amount: 50 });
+    const undated = await call("PUT", cash, { amount: 90, cost: 80_000 });
+    expect(undated.status).toBe(400);
+    expect(undated.body.error).toMatch(/acquired_on is required/);
+    const unpriced = await call("PUT", cash, { amount: 90, acquired_on: "2098-06-01" });
+    expect(unpriced.status).toBe(400);
+    expect(unpriced.body.error).toMatch(/cost is required/);
+    const tooLittle = await call("PUT", cash, { amount: 50, acquired_on: "2098-06-01", cost: 45_000 });
     expect(tooLittle.status).toBe(400);
     expect(tooLittle.body.error).toMatch(/at least 90 USD/);
-    const costWithoutDay = await call("PUT", cash, { amount: 90, cost: 80_000 });
-    expect(costWithoutDay.status).toBe(400);
     const notCash = await call("PUT", stock, { amount: 90 });
     expect(notCash.status).toBe(400);
     expect(cashOpeningBalance(cash)).toMatchObject({ basis: "implied", amount: 90, manual_amount: null });

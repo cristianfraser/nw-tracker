@@ -73,7 +73,7 @@ describe("ccTraspasoDeudaLinks", () => {
     const clpStmt = newStatement(accountId, statementDate, "clp");
     const usdStmt = newStatement(accountId, statementDate, "usd");
     const clpLineId = addLine(clpStmt, txnIso, "TRASPASO A DEUDA NACIONAL", { clp: 202_472 });
-    const usdLineId = addLine(usdStmt, txnIso, "TRASPASO DE DEUDA INTERNACIO", { usd: -176.7 });
+    const usdLineId = addLine(usdStmt, txnIso, "TRASPASO DE DEUDA INTERNACIO", { usd: -181.3 });
     return { clpLineId, usdLineId };
   }
 
@@ -91,7 +91,7 @@ describe("ccTraspasoDeudaLinks", () => {
         to_amount: 202_472,
         from_line_id: usdLineId,
         from_currency: "usd",
-        from_amount: 176.7,
+        from_amount: 181.3,
       },
     ]);
 
@@ -138,7 +138,7 @@ describe("ccTraspasoDeudaLinks", () => {
     const id = masterId();
     if (id == null) return;
     const usdStmt = newStatement(id, "20/08/2026", "usd");
-    addLine(usdStmt, "2026-08-09", "TRASPASO DE DEUDA INTERNACIO", { usd: -176.7 });
+    addLine(usdStmt, "2026-08-09", "TRASPASO DE DEUDA INTERNACIO", { usd: -181.3 });
 
     expect(() => computeCcTraspasoDeudaPairsForAccount(id)).toThrow(/exactly one CLP leg and one leg in another currency, got 1 usd/);
   });
@@ -159,7 +159,7 @@ describe("ccTraspasoDeudaLinks", () => {
     const clpStmt = newStatement(id, "20/08/2026", "clp");
     const usdStmt = newStatement(id, "20/08/2026", "usd");
     addLine(clpStmt, "2026-08-09", "TRASPASO A DEUDA NACIONAL", { clp: 202_472 });
-    const badUsd = addLine(usdStmt, "2026-08-09", "TRASPASO DE DEUDA INTERNACIO", { usd: 176.7 });
+    const badUsd = addLine(usdStmt, "2026-08-09", "TRASPASO DE DEUDA INTERNACIO", { usd: 181.3 });
     expect(() => computeCcTraspasoDeudaPairsForAccount(id)).toThrow(/negative abono/);
 
     db.prepare(`UPDATE cc_statement_lines SET amount_minor = ? WHERE id = ? AND currency = 'usd'`).run(-100, badUsd);
@@ -170,7 +170,7 @@ describe("ccTraspasoDeudaLinks", () => {
     const id = masterId();
     if (id == null) return;
     const pasteStmt = newStatement(id, "20/08/2026", "usd", "import:web-paste|open|2026-08|usd");
-    addLine(pasteStmt, "2026-08-09", "TRASPASO DE DEUDA INTERNACIO", { usd: -176.7 });
+    addLine(pasteStmt, "2026-08-09", "TRASPASO DE DEUDA INTERNACIO", { usd: -181.3 });
 
     expect(computeCcTraspasoDeudaPairsForAccount(id)).toEqual([]);
     expect(relinkCcTraspasoDeudaLinksForAccount(id)).toEqual({ links: 0 });

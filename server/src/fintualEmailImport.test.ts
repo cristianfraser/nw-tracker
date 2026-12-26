@@ -19,19 +19,19 @@ import { brokerPlanRow } from "./brokerAdapter.js";
 /** A dividend and its reinvestment, the pair this whole connector was built to capture; the figures are invented. */
 const DIVIDEND = brokerNotification({
   kind: "dividend",
-  subject: "Recibiste un dividendo de SPY por 2,38 dólares",
-  occurred_at: "2026-08-05T06:00:00Z",
+  subject: "Recibiste un dividendo de SPY por 2,72 dólares",
+  occurred_at: "2025-08-06T06:00:00Z",
   ticker: "SPY",
-  amount: 2.38,
+  amount: 2.72,
   currency: "usd",
 });
 const REINVEST = brokerNotification({
   kind: "buy",
-  subject: "Invertiste US $2,38 dólares en 0,004531176 acciones de State Street SPDR S&P 500 ETF Trust",
-  occurred_at: "2026-08-05T13:30:00Z",
+  subject: "Invertiste US $2,72 dólares en 0,004945455 acciones de State Street SPDR S&P 500 ETF Trust",
+  occurred_at: "2025-08-06T13:30:00Z",
   fund_name: "State Street SPDR S&P 500 ETF Trust",
-  amount: 2.38,
-  units: "0.004531176",
+  amount: 2.72,
+  units: "0.004945455",
   currency: "usd",
 });
 
@@ -149,8 +149,8 @@ describe("fintualEmailImport", () => {
     expect(dividend.flow_kind).toBe("dividend_payout");
     expect(dividend.units_delta).toBeNull();
     expect(buy.flow_kind).toBe("stock_buy");
-    expect(buy.units_delta).toBe("0.004531176");
-    expect(buy.occurred_on).toBe("2026-08-05");
+    expect(buy.units_delta).toBe("0.004945455");
+    expect(buy.occurred_on).toBe("2025-08-06");
   });
 
   it("prefers the fund name over the amount pairing when reinvestment is off", () => {
@@ -161,10 +161,10 @@ describe("fintualEmailImport", () => {
     const dividend = DIVIDEND;
     const otherBuy = brokerNotification({
       kind: "buy",
-      subject: "Invertiste US $2,38 dólares en 0,002 acciones de Invesco PHLX Semiconductor ETF",
-      occurred_at: "2026-08-05T14:00:00Z",
+      subject: "Invertiste US $2,72 dólares en 0,002 acciones de Invesco PHLX Semiconductor ETF",
+      occurred_at: "2025-08-06T14:00:00Z",
       fund_name: "Invesco PHLX Semiconductor ETF",
-      amount: 2.38,
+      amount: 2.72,
       units: "0.002",
       currency: "usd",
     });
@@ -208,7 +208,7 @@ describe("fintualEmailImport", () => {
   /**
    * The retiro's cuota count rides the promotion: the goal's value is cuotas × px, so a
    * promoted transfer without `units_delta` would leave the goal's value unchanged forever.
-   * Snippet text is the real 2026-08-07 mail.
+   * The count and the amount are invented, in the shape the mail states them.
    */
   it("promotes the checking credit with the cuota count from the e-mail body", () => {
     let checkingId: number;
@@ -350,17 +350,17 @@ describe("fintualEmailImport", () => {
     const [from, to] = [accounts[0]!.id, accounts[1]!.id];
     db.prepare(
       `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, note)
-       VALUES (?, ?, 238, 'usd', '2026-07-31', 'vitest-cert-dated')`
+       VALUES (?, ?, 272, 'usd', '2025-08-01', 'vitest-cert-dated')`
     ).run(from, to);
     created.push((db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id);
 
     const planned: FintualPlannedMovement = {
       source: DIVIDEND,
-      occurred_on: "2026-08-05", // payment date, 5 days after the accrual date above
+      occurred_on: "2025-08-06", // payment date, 5 days after the accrual date above
       from_account_id: from,
       to_account_id: to,
       account_id: null,
-      amount: 2.38,
+      amount: 2.72,
       currency: "usd",
       counter_amount: null,
       counter_currency: null,
@@ -859,11 +859,11 @@ describe("fintualEmailImport", () => {
     if (db.prepare(`SELECT 1 FROM accounts WHERE equity_ticker = 'SOXQ'`).get()) return;
     const buy = brokerNotification({
       kind: "buy",
-      subject: "Invertiste US $814,71 dólares en 9,685542446 acciones de Invesco PHLX Semiconductor ETF",
+      subject: "Invertiste US $640,25 dólares en 7,904320988 acciones de Invesco PHLX Semiconductor ETF",
       occurred_at: "2097-10-07T14:27:31Z",
       fund_name: "Invesco PHLX Semiconductor ETF",
-      amount: 814.71,
-      units: "9.685542446",
+      amount: 640.25,
+      units: "7.904320988",
       currency: "usd",
     });
     // A broker's new stock is filed under Brokerage › Acciones, wherever its other stocks sit.
@@ -874,7 +874,7 @@ describe("fintualEmailImport", () => {
       from_account_id: accounts.usd,
       to_account_id: null,
       create_account: { ticker: "SOXQ", bucket_slug: "brokerage_acciones" },
-      units_delta: "9.685542446",
+      units_delta: "7.904320988",
       requires_manual: null,
     });
   });

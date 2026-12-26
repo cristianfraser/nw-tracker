@@ -12,7 +12,7 @@
  *   (info@mail.latam.com / info@info.latam.com, 2021–2023: «Nº de Orden: … Total $262563.00», the
  *   route in a sentence, or «El pago de tus adicionales … Total CLP $76888.00») and «Ya compraste tu
  *   viaje a X» (2025 on: order, booking code, itinerary, passengers, «Total: CLP 2.082.830», or
- *   «Total: Millas 9.667 + CLP 78.412» for a ticket paid partly in miles). «Informacion de tu
+ *   «Total: Millas 9.240 + CLP 78.412» for a ticket paid partly in miles). «Informacion de tu
  *   compra» (compras@bo.latam.com, 2021) states nothing in its text — the purchase is in a PDF the
  *   archive does not keep — so it decodes to null.
  * - `latam_change`: a ticket change, which may charge a fare difference: «Tu cambio de pasaje está
@@ -154,7 +154,7 @@ function decodeBoPurchase(mail: ArchivedMail, t: string): ProcessorReceipt {
 
 // ─── 2021–2023: «Confirmación compra» ────────────────────────────────────────
 
-/** «Total $262563.00», «Total CLP $76888.00», «Total 178418 millas + $66.949». */
+/** «Total $262563.00», «Total CLP $76888.00», «Total 164250 millas + $66.949». */
 const ORDER_TOTAL = /\bTotal (?:([\d.]+) millas \+ )?(CLP |USD )?\$ ?([\d.,]+)/;
 
 function decodeOrderPurchase(mail: ArchivedMail, t: string): ProcessorReceipt {

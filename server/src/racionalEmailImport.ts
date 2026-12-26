@@ -23,8 +23,8 @@
  * Dividends are deliberately NOT booked from mail. «Recibiste USD $X en dividendos de TICKER»
  * (template since 2026-09-18) states the GROSS dividend, while Racional credits the net after
  * the 15% US withholding and the body carries no amount — booking the subject figure left
- * Racional USD 2,10 above the wallet on 2026-09-22 (SOXX 2,75 vs 2,34 credited, VEA 11,24 vs
- * 9,55). Both dividend templates are therefore nudges for the browser crawl, whose dividends
+ * Racional USD 2,08 above the wallet on 2026-09-22 (SOXX 2,94 vs 2,50 credited, VEA 10,94 vs
+ * 9,30). Both dividend templates are therefore nudges for the browser crawl, whose dividends
  * API prints gross, tax and net (`import:racional-movements` books the net and stores the
  * breakdown in `movement_dividend_details`).
  *

@@ -5,12 +5,12 @@ describe("decodeFintualCashInterests", () => {
   it("reads each credit as a usd interest movement on Fintual's day", () => {
     const rows = decodeFintualCashInterests({
       stocksWalletCashInterests: [
-        { id: "289019", createdAt: "2030-10-30T20:37:32-03:00", date: "2030-10-30", amount: 0.4, __typename: "StocksCashInterest" },
+        { id: "241500", createdAt: "2030-10-30T20:37:32-03:00", date: "2030-10-30", amount: 0.4, __typename: "StocksCashInterest" },
         { id: "196652", createdAt: "2030-06-30T18:44:01-04:00", date: "2030-06-30", amount: 0.02, __typename: "StocksCashInterest" },
       ],
     });
     expect(rows.map((r) => [r.movement_id, r.kind, r.occurred_on, r.occurred_at, r.amount, r.currency])).toEqual([
-      ["fintual-cash-interest:289019", "interest", "2030-10-30", "2030-10-30T20:37:32-03:00", 0.4, "usd"],
+      ["fintual-cash-interest:241500", "interest", "2030-10-30", "2030-10-30T20:37:32-03:00", 0.4, "usd"],
       ["fintual-cash-interest:196652", "interest", "2030-06-30", "2030-06-30T18:44:01-04:00", 0.02, "usd"],
     ]);
   });

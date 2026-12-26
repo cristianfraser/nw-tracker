@@ -28,9 +28,9 @@ function pasted(rows: [date: string, merchant: string, amount: number, currency?
 
 /** A Santander paste: charges negative, the payment positive. */
 const SANTANDER_LINES = pasted([
-  ["2026-05-20", "ARAMCO", -1990],
+  ["2026-05-20", "ARAMCO", -2150],
   ["2026-05-19", "JUMBO COSTANERA CENTER", -34919],
-  ["2026-05-19", "MP*MICOCACOLA", -46360],
+  ["2026-05-19", "MP*MICOCACOLA", -43210],
   ["2026-05-07", "PAGO", 6593647],
 ]);
 
@@ -67,26 +67,26 @@ describe("listingStatements", () => {
     const lines = statements.flatMap((st) => st.lines);
     const charge = lines.find((l) => l.merchant === "ARAMCO")!;
     const pago = lines.find((l) => l.merchant === "PAGO")!;
-    expect(charge).toMatchObject({ currency: "clp", amount: 1990, kind: "card_purchase", printed_transaction_date: null });
+    expect(charge).toMatchObject({ currency: "clp", amount: 2150, kind: "card_purchase", printed_transaction_date: null });
     expect(charge.document.line_id).toBe(`web:${charge.document.dedupe_key}`);
     expect(pago).toMatchObject({ amount: -6593647, kind: "card_payment" });
   });
 
   it("files USD charges in dollars (charge positive) with no origin", () => {
-    const lines = pasted([["2026-06-30", "ANTHROPIC* CLAU", -99.28, "usd"]]);
+    const lines = pasted([["2026-06-30", "ANTHROPIC* CLAU", -95.40, "usd"]]);
     const { statements } = listingStatements(fixtureCardId(), "santander", "4242", lines);
     const l = statements[0]!.lines.find((x) => x.merchant === "ANTHROPIC* CLAU")!;
     expect(statements[0]!.currency).toBe("usd"); // the dollar line sits on the dollar bucket
     expect(l.currency).toBe("usd");
-    expect(l.amount).toBe(99.28); // Santander charge → positive
+    expect(l.amount).toBe(95.40); // Santander charge → positive
     // The web table prints no origin amount, and the import labels origins itself.
     expect(l.origin_amount).toBeNull();
   });
 
   it("files each line in the bucket of its own currency: one bucket per month and currency, sharing the close", () => {
     const lines = pasted([
-      ["2026-06-30", "ANTHROPIC* CLAU", -99.28, "usd"],
-      ["2026-06-30", "ARAMCO", -1990],
+      ["2026-06-30", "ANTHROPIC* CLAU", -95.40, "usd"],
+      ["2026-06-30", "ARAMCO", -2150],
       ["2026-06-29", "GITHUB", -4, "usd"],
     ]);
     const { statements } = listingStatements(fixtureCardId(), "santander", "4242", lines);

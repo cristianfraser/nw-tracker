@@ -3,9 +3,9 @@
 Two templates exist in the corpus (2025-07 → today), both reached as e-mail «Boleta Digital»
 PDFs (pdftotext -layout) and — since 2026-09 — as photos of the paper boleta (OCR text, same
 store layout plus a «COMPROBANTE VENTA LIDER BCI» block):
-  * store: compact lines — `CODIGO: <ean>` then `3X3.490  DESC $ 1x.xxx`, or a single
+  * store: compact lines — `CODIGO: <ean>` then `3X3.560  DESC $ 1x.xxx`, or a single
     `<ean> DESC $ 850` line; totals block SUBTOTAL/TOTAL AFECTO/…/TOTAL $.
-  * delivery (lider.cl domicilio): columnar — EAN alone on a line, then `4x3.290  DESC $1x.xxx`;
+  * delivery (lider.cl domicilio): columnar — EAN alone on a line, then `4x3.150  DESC $1x.xxx`;
     totals TOTAL NETO / TOTAL IVA; may pay partially with «PESOS MICLUB CANJEADOS».
 
 Discounts come in two scopes and MUST not be conflated (a receipt-level rebate folded into
@@ -58,7 +58,7 @@ RE_VUELTO = re.compile(rf"^\s*VUELTO\s*\$?\s*({AMT})\s*$")
 RE_TOTAL_PRINTED = re.compile(rf"^\s*TOTAL\s*(?:\$\s*)?({AMT})\s*$")
 RE_ARTIC = re.compile(r"TOTAL NUMERO DE ARTIC VEND\s*=\s*(\d+)")
 # E-mail PDF: `ACUMULACION` on its own line, then `MI CLUB TARJETA LIDER BCI $ 1713`; paper:
-# `ACUMULACION MI CLUB T.LIDERBCI $ 858` on one line.
+# `ACUMULACION MI CLUB T.LIDERBCI $ 829` on one line.
 RE_MI_CLUB_POINTS = re.compile(
     rf"^\s*(?:ACUMULACION\s+)?MI CLUB(?:\s+(?:TARJETA LIDER ?BCI|T\.LIDER ?BCI))?\s*\$\s*({AMT})\s*$", re.M
 )

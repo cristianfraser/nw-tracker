@@ -76,19 +76,19 @@ describe("pairNotaDeCreditoAnnulments", () => {
   it("same-day charge + nota pair with each other, not an older innocent purchase", () => {
     const olderRealPayment = ccLine({
       statement_line_id: 99,
-      amount_clp: 12_990,
+      amount_clp: 13_490,
       purchase_on: "2024-09-03",
       expense_month: "2024-09",
     });
     const reversedCharge = ccLine({
       statement_line_id: 100,
-      amount_clp: 12_990,
+      amount_clp: 13_490,
       purchase_on: "2024-10-14",
       expense_month: "2024-10",
     });
     const nota = ccLine({
       statement_line_id: 200,
-      amount_clp: -12_990,
+      amount_clp: -13_490,
       merchant: "NOTA DE CREDITO",
       purchase_on: "2024-10-14",
       expense_month: "2024-10",
@@ -136,10 +136,10 @@ describe("pairNotaDeCreditoAnnulments", () => {
 
   it("annotates lines with nota_credito_role", () => {
     const lines = enrichLinesWithNotaDeCreditoPairing([
-      ccLine({ statement_line_id: 1, amount_clp: 54_990 }),
+      ccLine({ statement_line_id: 1, amount_clp: 52_490 }),
       ccLine({
         statement_line_id: 2,
-        amount_clp: -54_990,
+        amount_clp: -52_490,
         merchant: "NOTA DE CREDITO",
         purchase_on: "2025-02-07",
         expense_month: "2025-02",
@@ -153,10 +153,10 @@ describe("pairNotaDeCreditoAnnulments", () => {
 
   it("gives no role to a line of another source that shares a card line's id", () => {
     // Card lines and checking movements are numbered apart, so on a young database their ids meet.
-    const purchase = ccLine({ statement_line_id: 1, amount_clp: 54_990 });
+    const purchase = ccLine({ statement_line_id: 1, amount_clp: 52_490 });
     const nota = ccLine({
       statement_line_id: 2,
-      amount_clp: -54_990,
+      amount_clp: -52_490,
       merchant: "NOTA DE CREDITO",
       purchase_on: "2025-02-07",
       expense_month: "2025-02",

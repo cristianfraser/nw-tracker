@@ -23,7 +23,7 @@ function portfolio(day: string, entries: { ticker: string; shares: number; amoun
   };
 }
 
-/** Shape of the 2026-09-20 Reserva response: 68,93 cuotas already sold, payout still pending. */
+/** Shape of the 2026-09-20 Reserva response: 64,20 cuotas already sold, payout still pending. */
 const reserveResponse = {
   balance: {
     calculatedAt: "2026-09-17T22:01:13-03:00",

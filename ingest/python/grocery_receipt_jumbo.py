@@ -3,20 +3,20 @@
 One template across the corpus (2018 → 2026), reached as photos of the paper boleta (OCR text):
 
     RUT 81201000-K
-    BOLETA ELECTRONICA Nº 3509689856
+    BOLETA ELECTRONICA Nº 1234567890
     SII SANTIAGO ORIENTE
     CENCOSUD RETAIL S.A.
     AV. KENNEDY 9001, LAS CONDES-SANTIAGO      ← the issuer's head office (newer boletas)
     AV. A. BELLO 2447 LOCAL 1000               ← the store
     PROVIDENCIA - SANTIAGO                     ← comuna - city
-    2 X $3.590                                 ← quantity line: belongs to the next item (some print «2 x»)
-    7801610220023 PAK  7.180
-    JUMBO OFERTAS  -349                        ← a discount: belongs to the item above
-    0,378 KG X $14.890                         ← a weighed item's weight and per-kg price
-    2496814056285 BISTEC POSTA PALET 5.628
-    SUB TOTAL $ 65.805 · NETO · TOTAL IVA · DESCUENTOS $ 1.388 · TOTAL $ 58.237
-    T. CREDITO $ 58.237 · VUELTO $ 0           ← or CENCOPAY (Cencosud's wallet, charged to a card)
-    … PUNTOS CENCOSUD block, and on newer boletas the card slip with `26/09/26 17:02`.
+    2 X $3.450                                 ← quantity line: belongs to the next item (some print «2 x»)
+    7800000000016 PAK  6.900
+    JUMBO OFERTAS  -300                        ← a discount: belongs to the item above
+    0,400 KG X $13.900                         ← a weighed item's weight and per-kg price
+    2400000005560 BISTEC POSTA PALET 5.560
+    SUB TOTAL $ 63.250 · NETO · TOTAL IVA · DESCUENTOS $ 1.420 · TOTAL $ 56.180
+    T. CREDITO $ 56.180 · VUELTO $ 0           ← or CENCOPAY (Cencosud's wallet, charged to a card)
+    … PUNTOS CENCOSUD block, and on newer boletas the card slip with `03/02/30 12:00`.
 
 Older photos are often cropped: no RUT line (the chain comes from the printed issuer name), no
 receipt number (the import keys the receipt on the photo), no date (the import resolves it).
@@ -43,7 +43,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from grocery_receipt_model import Item, Parsed, ReceiptParseError, clp, real_purchased_at
 
-# An amount at the end of a line: `990`, `7.180`, `1,890`, `46.486`, OCR `4  .499`.
+# An amount at the end of a line: `990`, `6.900`, `1,890`, `45.250`, OCR `4  .499`.
 AMT = r"\d{1,3}(?:\s*[.,]\s*\d{3})+|\d{1,3}"
 RE_BOLETA = re.compile(r"ELECTRONICA\s*N\S*\s*(\d{8,})")
 RE_ISSUER = re.compile(r"^\s*CENCOSUD\s+RETAIL\s+S\.?\s*A\.?", re.I)
@@ -65,7 +65,7 @@ RE_IGNORED_TOTAL_LINE = re.compile(r"^\s*(NETO|TOTAL\s+IVA)\b")
 # The PUNTOS CENCOSUD banner (always opened by asterisks, however the OCR reads its words) or the
 # lines that follow it.
 RE_TOTALS_END = re.compile(r"^\s*\*|PUNTOS\s*CENCOSUD|USTED PODRIA|^\s*NOMBRE\s*:|SALDO DE PUNTOS", re.I)
-# The card slip / TRX block: `26/09/26 17:02` or `17/09/26 13:46:42`.
+# The card slip / TRX block: `03/02/30 12:00` or `04/02/30 12:00:30`.
 RE_DATETIME = re.compile(r"\b(\d{2})/(\d{2})/(\d{2})\s+(\d{2}):(\d{2})(?::(\d{2}))?\b")
 RE_HAS_DIGIT = re.compile(r"\d")
 

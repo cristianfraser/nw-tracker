@@ -55,7 +55,7 @@ function receipt(): MortgagePaymentReceiptPayload {
 /** The night's listing: a purchase, a cuota of a plan re-listed at its purchase date, the lender's cuota under its cut name. */
 function lines() {
   return [
-    listingLine(D_SHOP, "VITEST HOGAR", 21_990),
+    listingLine(D_SHOP, "VITEST HOGAR", 18_450),
     listingLine(D_PLAN, "VITEST TIENDA CUOTAS", 100_000),
     listingLine(D_LENDER, "TOKU *METLIFE HIPOTE", 882_144),
   ];
@@ -115,7 +115,7 @@ describe("the Lider BCI card's unbilled listing", () => {
 
     expect(cardLines().map((l) => [l.merchant, l.amount]).sort()).toEqual([
       ["TOKU *METLIFE HIPOTE", 882_144],
-      ["VITEST HOGAR", 21_990],
+      ["VITEST HOGAR", 18_450],
     ]);
     // Under Vitest a write does not re-sync the links by itself.
     syncExpenseLinksNow();
@@ -237,16 +237,16 @@ describe("a planted grocery-receipt line the bank lists on a later day", () => {
   });
 
   it("skips the Monday listing of a Saturday boleta, every night", () => {
-    expect(plantBoleta("EXPRESS VITEST, SANTIAGO", 11_670).inserted).toBe(1);
+    expect(plantBoleta("EXPRESS VITEST, SANTIAGO", 12_310).inserted).toBe(1);
     expect(db.prepare(`SELECT source FROM cc_planted_charge_lines WHERE account_id = ?`).all(plantedCard)).toEqual([
       { source: "cc_lider_boleta" },
     ]);
     for (const night of ["a", "b"]) {
-      const card = feed(`one-${night}`, [listingLine(mon, "EXPRESS VITEST, SANTIAGO", 11_670)]);
+      const card = feed(`one-${night}`, [listingLine(mon, "EXPRESS VITEST, SANTIAGO", 12_310)]);
       expect(card.inserted).toBe(0);
-      expect(card.skipped_planted_same_purchase).toMatchObject([{ listing_date: mon, planted_date: sat, amount: 11_670 }]);
+      expect(card.skipped_planted_same_purchase).toMatchObject([{ listing_date: mon, planted_date: sat, amount: 12_310 }]);
     }
-    expect(linesOf(11_670)).toEqual([sat]);
+    expect(linesOf(12_310)).toEqual([sat]);
   });
 
   it("imports the second of two such listing lines: one planted line absorbs one", () => {

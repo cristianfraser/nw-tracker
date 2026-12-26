@@ -69,9 +69,14 @@ export function cashOpeningBalance(accountId: number): CashOpeningBalance | null
   );
 }
 
-/** Every account whose earlier balance is only bounded, by account. */
-export function openCashOpeningBalances(): CashOpeningBalance[] {
-  return db.prepare(`SELECT ${COLUMNS_SQL} FROM cash_opening_balances c WHERE c.closed_at IS NULL ORDER BY c.account_id`).all() as CashOpeningBalance[];
+/**
+ * Every account a person still has something to state for, by account: its earlier balance is only
+ * bounded, or it is foreign money with no purchase day or no pesos paid (the broker's read states an
+ * amount, never a cost; an entry by hand may predate the rule that requires both).
+ */
+export function cashOpeningsToComplete(): CashOpeningBalance[] {
+  const rows = db.prepare(`SELECT ${COLUMNS_SQL} FROM cash_opening_balances c ORDER BY c.account_id`).all() as CashOpeningBalance[];
+  return rows.filter((c) => c.closed_at == null || !cashOpeningCostKnown(c));
 }
 
 /** Whether a row carries the day its money was bought and what was paid for it: both, from a person. */
@@ -316,16 +321,17 @@ export class CashOpeningInputError extends InputError {}
 
 export type CashOpeningByHand = {
   amount: number;
-  /** The day the money was bought, when known; the cost counts only with it (a tax lot needs both). */
+  /** The day the money was bought: required for an account in another currency than pesos (a tax lot needs its day and its cost). */
   acquired_on: string | null;
-  /** The pesos paid for it; only for an account in another currency. */
+  /** The pesos paid for it: required for an account in another currency, refused for one in pesos. */
   cost: number | null;
 };
 
 /**
  * A person's entry of the money held before the documents begin. Refused when the account is no
- * broker's cash, when a cost comes without its day or for a peso account, when the day is after
- * the first movement on file, or when the documents prove more than stated.
+ * broker's cash, when foreign money comes without its purchase day or the pesos paid, when pesos
+ * come with a cost, when the day is after the first movement on file, or when the documents prove
+ * more than stated.
  */
 export function supplyCashOpeningByHand(accountId: number, input: CashOpeningByHand): CashOpeningBalance {
   return db.transaction((): CashOpeningBalance => {
@@ -336,8 +342,12 @@ export function supplyCashOpeningByHand(accountId: number, input: CashOpeningByH
     if (!(minor > 0) || Math.abs(fromMinorIn(minor, currency) - input.amount) > 1e-9) {
       throw new CashOpeningInputError(`the amount must be a whole number of ${currency.toUpperCase()}'s smallest coin`);
     }
-    if (input.cost != null && input.acquired_on == null) throw new CashOpeningInputError("a cost needs the day the money was bought");
-    if (input.cost != null && isHomeCurrency(currency)) throw new CashOpeningInputError("pesos have no cost in pesos: leave the cost empty");
+    if (isHomeCurrency(currency)) {
+      if (input.cost != null) throw new CashOpeningInputError("pesos have no cost in pesos: leave the cost empty");
+    } else {
+      if (input.acquired_on == null) throw new CashOpeningInputError(`acquired_on is required: the day the ${currency.toUpperCase()} were bought (YYYY-MM-DD)`);
+      if (input.cost == null) throw new CashOpeningInputError(`cost is required: the pesos paid for the ${currency.toUpperCase()}`);
+    }
     if (input.cost != null && roundToMinorIn(input.cost, HOME_CURRENCY) !== input.cost * 10 ** currencyMinorDigits(HOME_CURRENCY)) {
       throw new CashOpeningInputError("the cost must be a whole number of pesos");
     }

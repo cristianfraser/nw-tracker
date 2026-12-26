@@ -31,7 +31,7 @@ describe("number styles", () => {
 
   it("reads US thousands and decimals and throws on the other style", () => {
     expect(parseUsNumber("1,245.37")).toBe(1245.37);
-    expect(parseUsNumber("54.41")).toBe(54.41);
+    expect(parseUsNumber("48.15")).toBe(48.15);
     expect(() => parseUsNumber("1.245,37")).toThrow(/Unparseable US-format/);
   });
 

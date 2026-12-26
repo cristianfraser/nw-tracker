@@ -104,8 +104,8 @@ whether any browser opens at all. It fetches envelopes plus a short text preview
 attachments, never the 30KB HTML bodies, which carry nothing the subject lacks.
 
 **Complete vs nudge.** Fintual describes its movements fully in the subject line — amount *and*
-share count (`Invertiste US $2,38 dólares en 0,004531176 acciones de …`), so nothing needs
-fetching. Racional's purchase mails are complete too, and its `Agregaste USD $5.848,04 a tu
+share count (`Invertiste US $2,72 dólares en 0,004945455 acciones de …`), so nothing needs
+fetching. Racional's purchase mails are complete too, and its `Agregaste USD $5.432,10 a tu
 Billetera` is the CLP→USD conversion its own movements list never shows. But its dividend mail
 only says money arrived — instrument, no amount. That is a **nudge**: proof something happened,
 and the only reason to open the browser. `import:racional-emails` reports the server's crawl
@@ -208,7 +208,7 @@ builds it when it is missing.
   own answer; the statement PDFs come by e-mail (`fetch:santander-docs`).
 - **`estadoCuentaNacional` is the statement as structured JSON**, saved to
   `cfraser/santander-statement-json/` alongside the PDF. It is mainframe output: amounts are
-  zero-padded implied-decimal strings (`"00000002368"` = 2.368), dates are ISO, and `Pan` gives
+  zero-padded implied-decimal strings (`"00000002541"` = 2.541), dates are ISO, and `Pan` gives
   `origin_card_last4` per line for free. Field-mapped against the parser's CSV columns, it covers
   nearly all of them — installments included (`NumeroCuotas`/`TotalCuotas`/`MontoCuota`/`TipoCuota`/
   `TasaCompraCuotas`) — plus header figures the PDF parser never extracts (`PagoMinimo`, `CupoPesos`/

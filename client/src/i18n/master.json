@@ -6744,10 +6744,11 @@
       },
       "formTitle": { "en": "Balance held before {{day}}", "es": "Saldo anterior al {{day}}" },
       "amount": { "en": "Amount in {{currency}}", "es": "Monto en {{currency}}" },
-      "acquiredOn": { "en": "Day it was bought (optional)", "es": "Día en que se compró (opcional)" },
-      "cost": { "en": "Pesos paid, in {{currency}} (optional, needs the day)", "es": "Pesos pagados, en {{currency}} (opcional, requiere el día)" },
+      "acquiredOn": { "en": "Day it was bought", "es": "Día en que se compró" },
+      "cost": { "en": "Pesos paid, in {{currency}}", "es": "Pesos pagados, en {{currency}}" },
       "amountRequired": { "en": "Enter the amount, more than zero.", "es": "Ingresa el monto, mayor que cero." },
-      "costNeedsDay": { "en": "The pesos paid need the day the money was bought.", "es": "Los pesos pagados requieren el día en que se compró la plata." }
+      "dayRequired": { "en": "Enter the day the money was bought.", "es": "Ingresa el día en que se compró la plata." },
+      "costRequired": { "en": "Enter the pesos paid for it, more than zero.", "es": "Ingresa los pesos pagados por ella, más que cero." }
     },
     "positionGlance": {
       "sessionClosed": { "en": "at the {{market}} close", "es": "al cierre de {{market}}" },

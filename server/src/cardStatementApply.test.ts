@@ -73,9 +73,9 @@ describe("card.statement line signs", () => {
     expect(() => payload(usdSide(line({ kind: "payment", merchant: "MONTO CANCELADO", amount: 777.77 })))).toThrow(
       /a payment or credit line is negative/
     );
-    expect(() => payload(usdSide(line({ kind: "credit", merchant: "ABONO DE DIVISAS", amount: 84.77 })))).toThrow();
+    expect(() => payload(usdSide(line({ kind: "credit", merchant: "ABONO DE DIVISAS", amount: 84.15 })))).toThrow();
     expect(() => payload(usdSide(line({ kind: "purchase", amount: -12.5 })))).toThrow();
-    expect(payload(usdSide(line({ kind: "credit", merchant: "ABONO DE DIVISAS", amount: -84.77 })))).toBeTruthy();
+    expect(payload(usdSide(line({ kind: "credit", merchant: "ABONO DE DIVISAS", amount: -84.15 })))).toBeTruthy();
   });
 });
 

@@ -2304,10 +2304,11 @@
       "costUnknown": "What this money cost in pesos is unknown: the tax pages refuse the exchange result of a year that uses it until the day it was bought and the pesos paid are entered.",
       "formTitle": "Balance held before {{day}}",
       "amount": "Amount in {{currency}}",
-      "acquiredOn": "Day it was bought (optional)",
-      "cost": "Pesos paid, in {{currency}} (optional, needs the day)",
+      "acquiredOn": "Day it was bought",
+      "cost": "Pesos paid, in {{currency}}",
       "amountRequired": "Enter the amount, more than zero.",
-      "costNeedsDay": "The pesos paid need the day the money was bought."
+      "dayRequired": "Enter the day the money was bought.",
+      "costRequired": "Enter the pesos paid for it, more than zero."
     },
     "positionGlance": {
       "sessionClosed": "at the {{market}} close",

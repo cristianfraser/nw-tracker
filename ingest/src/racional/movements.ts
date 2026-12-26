@@ -9,7 +9,7 @@ import type { BrokerDividend, BrokerMovement } from "nw-tracker-contracts";
  * (`appData.ts`, `steps.ts`). A staged row keeps the print and key of the app before it, when the
  * crawl read the rendered list, so stored cursors and reads staged then still decode:
  *   list row  : "Compra SLV" · "US$x.xxx,xx" · "01/07"
- *   detail    : "Recibiste 41,69303435 acciones de Silver Trust (SLV), a un valor de
+ *   detail    : "Recibiste 25,86438214 acciones de Silver Trust (SLV), a un valor de
  *                US$xx,xx por acción." + "Comisión US$x,xx" + "Orden #86365B402E0D"
  *   identity  : /movements/<uid>_2026-07-01T16:47:2x.xxxZ_1234.56?type=…&status=complete
  *

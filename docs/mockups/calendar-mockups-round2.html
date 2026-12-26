@@ -377,7 +377,7 @@ const E = [];
 const ev = (d, k, w, detail, amt, cur, f = {}) => E.push({ d, k, w, detail, amt, cur: cur || "clp", ...f });
 ev("2026-12-02", "bill", "elec", "Nov 2026", 38420, "clp", { paid: 1 });
 ev("2026-12-04", "bill", "hoa", "HOA · Nov 2026", 84300, "clp", { overdue: 1 });
-ev("2026-12-05", "declared", "net", "internet", 24990, "clp", { paid: 1 });
+ev("2026-12-05", "declared", "net", "internet", 23490, "clp", { paid: 1 });
 ev("2026-12-10", "card", "visa", "Statement Nov 2026", 1919767);
 ev("2026-12-10", "card", "mc", "Statement Nov 2026", 328460);
 ev("2026-12-10", "card", "lone", "Statement Nov 2026", 1643.28, "usd");
@@ -394,7 +394,7 @@ ev("2027-01-10", "card", "mc", "Statement Dec 2026", 306670, "clp", { est: 1 });
 const PAYDAY = { "2027-01": 29, "2027-02": 26, "2027-03": 31, "2027-04": 30, "2027-05": 31 };
 ["2027-01", "2027-02", "2027-03", "2027-04", "2027-05"].forEach((ym, i) => {
   ev(`${ym}-05`, "bill", "hoa", "HOA · " + mlabel(i === 0 ? "2026-12" : "2027-" + pad(i)), 84300, "clp", { est: 1 });
-  ev(`${ym}-05`, "declared", "net", "internet", 24990);
+  ev(`${ym}-05`, "declared", "net", "internet", 23490);
   ev(`${ym}-11`, "mortgage", "centro", "cuota " + (82 + i), 293085 + i * 1120, "clp", { est: 1 });
   ev(`${ym}-11`, "mortgage", "vita", "cuota " + (34 + i), 1391979 + i * 2310, "clp", { est: 1 });
   if (i >= 1) { ev(`${ym}-08`, "card", "visa", "cuotas · Statement " + mlabel("2027-" + pad(i)), [0, 142300, 118900, 96400, 96400][i], "clp", { est: 1 });

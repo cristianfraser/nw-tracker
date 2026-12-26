@@ -10,7 +10,7 @@ function line(partial: Partial<DedupeLine>): DedupeLine {
   return {
     account_id: 32,
     merchant_key: "LOS BRAVOS SPA",
-    amount_clp: 38_830,
+    amount_clp: 36_420,
     purchase_on: "2025-03-29",
     billing_month: "2025-04",
     installment_flag: 0,
@@ -34,7 +34,7 @@ describe("ccExpenseLineDedupe", () => {
             source_pdf: "vitest.pdf",
             statement_date: "20/04/2025",
             merchant: "LOS BRAVOS SPA",
-            amount_clp: "38830",
+            amount_clp: "36420",
             transaction_date,
             dedupe_key,
             installment_flag: "false",

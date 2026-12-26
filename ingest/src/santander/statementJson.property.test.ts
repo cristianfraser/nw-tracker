@@ -21,7 +21,7 @@ const NATIONAL_ROW = {
   Pan: "250905#420050000",
   NombreComercio: "VITEST SHOP",
   FechaTxs: "2026-07-01",
-  MontoTxs: "0000023270",
+  MontoTxs: "0000024580",
   NumeroCuotas: "00",
   TotalCuotas: "00",
   MontoCuota: "0000000000",

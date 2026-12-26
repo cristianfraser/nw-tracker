@@ -5,7 +5,7 @@
  * - Chilean: dots group thousands, the comma is the decimal — «1.245,37», «3.000.000», «-392,00».
  *   The bank cartolas, the parsed-statement CSV, the SII and SP tables and the broker e-mail
  *   subjects print this.
- * - US: commas group thousands, the dot is the decimal — «1,245.37», «54.41». Racional's e-mail
+ * - US: commas group thousands, the dot is the decimal — «1,245.37», «48.15». Racional's e-mail
  *   body prints this, in the same e-mail as a Chilean subject.
  *
  * Both throw on anything else. The Python reader (`ingest/python/statement_values.py`) and these

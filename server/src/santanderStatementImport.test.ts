@@ -119,14 +119,14 @@ describe("santanderStatementImport", () => {
     if (id == null) return;
     const statement = buildSantanderStatement(
       "clp",
-      [line({ kind: "payment", merchant: "MONTO CANCELADO", amount: -2_368, transaction_date: "2025-10-23" })],
-      totals({ payments_total: 2_368 }),
+      [line({ kind: "payment", merchant: "MONTO CANCELADO", amount: -2_541, transaction_date: "2025-10-23" })],
+      totals({ payments_total: 2_541 }),
       { ...CTX, accountId: id }
     );
     expect(statement.lines).toHaveLength(1);
-    expect(statement.lines[0]!.amount).toBe(-2_368);
+    expect(statement.lines[0]!.amount).toBe(-2_541);
     expect(statement.lines[0]!.kind).toBe("card_payment");
-    expect(statement.header.monto_pagado_anterior).toBe(-2_368);
+    expect(statement.header.monto_pagado_anterior).toBe(-2_541);
   });
 
   it("imports a NOTA DE CREDITO (CodTxs 510) as a negative line, not a payment", () => {
@@ -136,14 +136,14 @@ describe("santanderStatementImport", () => {
       "clp",
       [
         line({}),
-        line({ kind: "credit_note", merchant: "NOTA DE CREDITO", amount: -2_140, transaction_date: "2026-09-05" }),
+        line({ kind: "credit_note", merchant: "NOTA DE CREDITO", amount: -1_980, transaction_date: "2026-09-05" }),
       ],
-      totals({ billed_total: 21_130 }),
+      totals({ billed_total: 21_290 }),
       { ...CTX, accountId: id }
     );
     expect(statement.lines).toHaveLength(2);
     const nota = statement.lines.find((l) => l.merchant === "NOTA DE CREDITO")!;
-    expect(nota.amount).toBe(-2_140);
+    expect(nota.amount).toBe(-1_980);
     expect(nota.kind).toBe("card_refund");
     expect(statement.header.monto_pagado_anterior).toBe(null);
   });
@@ -474,16 +474,16 @@ describe("santanderStatementImport", () => {
     const oldStmt = (db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }).id;
     db.prepare(
       `INSERT INTO cc_statement_lines (statement_id, merchant, amount_minor, currency, installment_flag, transaction_date, dedupe_key)
-       VALUES (?, 'ABONO DE DIVISAS', -8477, 'usd', 0, '31/7/2026', 'vitest-json-echo-old')`
+       VALUES (?, 'ABONO DE DIVISAS', -8415, 'usd', 0, '31/7/2026', 'vitest-json-echo-old')`
     ).run(oldStmt);
 
     const echo = [
-      line({ kind: "credit", merchant: "ABONO DE DIVISAS", amount: -84.77, transaction_date: "2026-07-31" }),
+      line({ kind: "credit", merchant: "ABONO DE DIVISAS", amount: -84.15, transaction_date: "2026-07-31" }),
     ];
     expect(secondaryStatementIsStaleEcho(id, "usd", "24/11/2026", echo)).toBe(true);
     // Same merchant + amount on a NEW date is a genuine repeat charge, not an echo.
     const fresh = [
-      line({ kind: "credit", merchant: "ABONO DE DIVISAS", amount: -84.77, transaction_date: "2026-09-30" }),
+      line({ kind: "credit", merchant: "ABONO DE DIVISAS", amount: -84.15, transaction_date: "2026-09-30" }),
     ];
     expect(secondaryStatementIsStaleEcho(id, "usd", "24/11/2026", fresh)).toBe(false);
     // A rewrite of the SAME close never reads as an echo of itself.

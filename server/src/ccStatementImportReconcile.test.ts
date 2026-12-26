@@ -52,31 +52,31 @@ describe("ccStatementImportReconcile", () => {
   });
 
   /**
-   * Regression for a real drop: statement ·1111 23/07/2026 imported 691.43 against a printed
-   * TOTAL OPERACIONES of 705,50, losing a 14,07 charge (one of a same-day twin pair). The old USD
+   * Regression for a real drop: statement ·1111 23/07/2026 imported 683.95 against a printed
+   * TOTAL OPERACIONES of 698,20, losing a 14,25 charge (one of a same-day twin pair). The old USD
    * band — 15% or a flat US$35 — passed it silently.
    */
   it("fails a USD statement whose operaciones fall short of the printed total", () => {
-    const rows = [line({ currency: "usd", family: "international", amount: 691.43, merchant: "APPLE.COM/BILL" })];
+    const rows = [line({ currency: "usd", family: "international", amount: 683.95, merchant: "APPLE.COM/BILL" })];
     const result = reconcileRows("2026-07", rows, {
       monto_facturado: null,
-      compras_cargos: 705.5,
+      compras_cargos: 698.2,
       source_pdf: "test-usd.pdf",
     });
     const check = result.checks.find((c) => c.code === "header_compras_vs_operaciones");
     expect(check?.ok).toBe(false);
-    expect(check?.delta).toBeCloseTo(14.07, 2);
+    expect(check?.delta).toBeCloseTo(14.25, 2);
   });
 
   it("holds a USD statement's operaciones to the cent: one cent off fails", () => {
     const at = (usd: number) =>
       reconcileRows("2026-07", [line({ currency: "usd", family: "international", amount: usd, merchant: "APPLE.COM/BILL" })], {
         monto_facturado: null,
-        compras_cargos: 705.5,
+        compras_cargos: 698.2,
         source_pdf: "test-usd.pdf",
       }).checks.find((c) => c.code === "header_compras_vs_operaciones")?.ok;
-    expect(at(705.5)).toBe(true);
-    expect(at(705.49)).toBe(false);
+    expect(at(698.2)).toBe(true);
+    expect(at(698.19)).toBe(false);
   });
 
   it("counts duplicate merchant lines on the same statement toward monto", () => {
@@ -129,7 +129,7 @@ describe("ccStatementImportReconcile", () => {
 
   it("counts the same dedupe_key on two statements when row_id differs", () => {
     const shared = {
-      amount: 4680,
+      amount: 4520,
       merchant: "LONDON COFFEE",
       transaction_date: "02/12/2024",
       dedupe_key: "same-dk",
@@ -138,7 +138,7 @@ describe("ccStatementImportReconcile", () => {
       line({ ...shared, source_pdf: "nov.pdf", row_id: "n1" }),
       line({ ...shared, source_pdf: "dec.pdf", row_id: "d1" }),
     ], "clp", "national");
-    expect(sums.parsed_operaciones).toBe(9360);
+    expect(sums.parsed_operaciones).toBe(9040);
   });
 
   it("passes when operaciones+cargos match monto_facturado", () => {
@@ -175,16 +175,16 @@ describe("ccStatementImportReconcile", () => {
   it("reconciles USD 4113 Jan 2018 saldo+abono+compras balance", () => {
     const rows: CcReconcileRow[] = [];
     for (const [merchant, usd] of [
-      ["Uber BV", 18.13],
-      ["Uber BV", 7.82],
-      ["UDEMY ONLINE COURSES", 10.99],
-      ["AMAZON.COM AMZN.COM/BI", 45.38],
-      ["UBER BV", 5.59],
-      ["CABIFY", 3.98],
-      ["CABIFY", 2.77],
-      ["ABONO DE DIVISAS", -53.42],
-      ["ABONO DE DIVISAS", -10.99],
-      ["NOTA DE CREDITO", -3.98],
+      ["Uber BV", 17.25],
+      ["Uber BV", 8.14],
+      ["UDEMY ONLINE COURSES", 11.49],
+      ["AMAZON.COM AMZN.COM/BI", 43.6],
+      ["UBER BV", 6.15],
+      ["CABIFY", 4.25],
+      ["CABIFY", 2.95],
+      ["ABONO DE DIVISAS", -48.76],
+      ["ABONO DE DIVISAS", -11.49],
+      ["NOTA DE CREDITO", -4.25],
     ] as const) {
       rows.push(
         line({
@@ -198,12 +198,12 @@ describe("ccStatementImportReconcile", () => {
       );
     }
     const result = reconcileRows("2018-01", rows, {
-      monto_facturado: 61.56,
-      compras_cargos: 94.66,
+      monto_facturado: 66.6,
+      compras_cargos: 93.83,
       source_pdf: "2018-01-24 estado de cuenta tarjeta usd 4113.pdf",
-      saldo_anterior: 35.29,
-      abono: -68.39,
-      deuda_total: 61.56,
+      saldo_anterior: 37.27,
+      abono: -64.5,
+      deuda_total: 66.6,
     });
     expect(result.ok).toBe(true);
   });
@@ -267,7 +267,7 @@ describe("ccStatementImportReconcile", () => {
   it("reconciles each source pdf separately when consolidated account shares a billing month", () => {
     const rows4112 = [
       line({
-        amount: 93.3,
+        amount: 91.6,
         merchant: "SMALL SHOP",
         currency: "usd",
           family: "international",
@@ -284,12 +284,12 @@ describe("ccStatementImportReconcile", () => {
       }),
     ];
     const header4112 = {
-      monto_facturado: 84.77,
-      compras_cargos: 93.3,
+      monto_facturado: 84.15,
+      compras_cargos: 91.6,
       source_pdf: "2025-07-23 estado de cuenta tarjeta usd 4112.pdf",
       saldo_anterior: 0,
-      abono: -8.53,
-      deuda_total: 84.77,
+      abono: -7.45,
+      deuda_total: 84.15,
     };
     const header4111 = {
       monto_facturado: 9165.26,
@@ -317,7 +317,7 @@ describe("ccStatementImportReconcile", () => {
         row_id: "hotel",
       }),
       line({
-        amount: -79.37,
+        amount: -81.25,
         merchant: "ABONO DE DIVISAS",
         currency: "usd",
           family: "international",
@@ -325,7 +325,7 @@ describe("ccStatementImportReconcile", () => {
         row_id: "abono",
       }),
       line({
-        amount: -79.37,
+        amount: -81.25,
         merchant: "TRASPASO DE DEUDA INTERNACIO",
         currency: "usd",
           family: "international",
@@ -334,21 +334,21 @@ describe("ccStatementImportReconcile", () => {
       }),
     ];
     const result = reconcileRows("2025-10", rows, {
-      monto_facturado: 178.02,
+      monto_facturado: 176.14,
       compras_cargos: 257.39,
       source_pdf: "2025-10-22 estado de cuenta tarjeta usd 4111.pdf",
-      saldo_anterior: 79.37,
-      abono: -79.37,
-      deuda_total: 178.02,
+      saldo_anterior: 81.25,
+      abono: -81.25,
+      deuda_total: 176.14,
     });
     expect(result.ok).toBe(true);
   });
 
   it("skips garbled DE N intl rows when summing USD operaciones", () => {
     const rows = [
-      line({ amount: 53.39, merchant: "RENDER.COM", currency: "usd", family: "international", dedupe_key: "r", row_id: "r" }),
+      line({ amount: 52.15, merchant: "RENDER.COM", currency: "usd", family: "international", dedupe_key: "r", row_id: "r" }),
       line({
-        amount: 50.61,
+        amount: 48.35,
         merchant: "APPLE.COM/BILL DE 2",
         currency: "usd",
           family: "international",
@@ -357,12 +357,12 @@ describe("ccStatementImportReconcile", () => {
       }),
     ];
     const result = reconcileRows("2026-03", rows, {
-      monto_facturado: 53.39,
-      compras_cargos: 53.39,
+      monto_facturado: 52.15,
+      compras_cargos: 52.15,
       source_pdf: "2026-03-24 estado de cuenta tarjeta usd 4111.pdf",
-      saldo_anterior: 50.61,
-      abono: -50.61,
-      deuda_total: 53.39,
+      saldo_anterior: 48.35,
+      abono: -48.35,
+      deuda_total: 52.15,
     });
     expect(result.ok).toBe(true);
   });
