@@ -15,6 +15,7 @@
  */
 import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
 import { movementSourceKindInSql } from "./flows/flowEvidence.js";
+import { moveHandReturnAnswer } from "./handReturnLinks.js";
 import { deleteMovements } from "./movementWrites.js";
 import { adoptMovementFlow } from "./flows/flowIdentity.js";
 import { checkingMovementPurchaseKey } from "./expenseKeys.js";
@@ -285,6 +286,7 @@ export function supersedeImportedCheckingRowsForTransfer(
     if (!match) continue;
     // Adoption (F9 step 4): the transfer is the money the bank row listed, so it takes over the
     // row's flow and whatever the user hung off it (a category, a refund mark, a note).
+    moveHandReturnAnswer(match.id, transferMovementId, dbHandle);
     adoptMovementFlow(match.id, transferMovementId, checkingMovementPurchaseKey(transferMovementId), dbHandle);
     deleteMovements([match.id], dbHandle);
     removed_ids.push(match.id);

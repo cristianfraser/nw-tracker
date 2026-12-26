@@ -134,10 +134,14 @@ export function cardPaymentDebitConflict(debitFlowId: number, dbHandle: Database
   return null;
 }
 
-/** Whether anything hangs off a flow (the assignments the flow-retirement triggers keep a flow for). */
+/**
+ * Whether anything hangs off a flow: the assignments the flow-retirement triggers keep a flow for, and a link a person made
+ * to it (the credit they said is a withdrawal's), which goes with the flow's last movement.
+ */
 export function flowHoldsAssignments(flowId: number, dbHandle: Database): boolean {
   const tables = [...FLOW_HOLDING_TABLES, "flow_links"];
   if (tables.some((t) => dbHandle.prepare(`SELECT 1 FROM ${t} WHERE flow_id = ?`).get(flowId) != null)) return true;
+  if (dbHandle.prepare(`SELECT 1 FROM flow_links WHERE counterpart_flow_id = ? AND link_source = 'manual'`).get(flowId) != null) return true;
   return dbHandle.prepare(`SELECT 1 FROM card_refund_links WHERE flow_id = ? OR purchase_flow_id = ?`).get(flowId, flowId) != null;
 }
 

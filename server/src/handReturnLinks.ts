@@ -9,6 +9,7 @@
  * deleting the link. So neither end is a leg of a mirror pair, and a wire sent back funds no deposit.
  */
 import { listCheckingRoleAccountIds } from "./checkingCartolaLoaders.js";
+import type { Database } from "better-sqlite3";
 import { db } from "./db.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
 
@@ -30,10 +31,10 @@ export function linkedPesosByCredit(): Map<number, number> {
   return out;
 }
 
-export function handReturnLinks(): HandReturnLink[] {
+export function handReturnLinks(dbHandle: Database = db): HandReturnLink[] {
   const banks = new Set(listMovementBalanceCashAccountIds());
   const checking = listCheckingRoleAccountIds();
-  const rows = db
+  const rows = dbHandle
     .prepare(
       `SELECT o.id AS withdrawal_movement_id, o.account_id AS withdrawal_account_id, c.id AS credit_movement_id, c.account_id AS credit_account_id, l.payment_clp AS shared_clp
        FROM flow_links l
@@ -46,4 +47,28 @@ export function handReturnLinks(): HandReturnLink[] {
   return rows
     .map((r) => ({ ...r, sent_back: r.withdrawal_account_id === r.credit_account_id }))
     .filter((r) => banks.has(r.credit_account_id) && (r.sent_back || !checking.has(r.withdrawal_account_id)));
+}
+
+/**
+ * Bank row `movementId` goes and `keptMovementId` stands for its money: a person's answer about it moves to the kept row.
+ * It is taken back whole, so the page asks again, when it can no longer hold: the kept row is a transfer, which says
+ * itself where the money went, or it has an answer of its own. Call it before the flows merge.
+ */
+export function moveHandReturnAnswer(movementId: number, keptMovementId: number, dbHandle: Database = db): void {
+  const links = handReturnLinks(dbHandle);
+  const names = (l: HandReturnLink, id: number) => l.withdrawal_movement_id === id || l.credit_movement_id === id;
+  const moving = links.filter((l) => names(l, movementId));
+  if (moving.length === 0) return;
+  const flowOf = (id: number) => dbHandle.prepare(`SELECT flow_id FROM movements WHERE id = ?`).pluck().get(id) as number;
+  const keptIsTransfer = dbHandle.prepare(`SELECT account_id FROM movements WHERE id = ?`).pluck().get(keptMovementId) == null;
+  if (keptIsTransfer || links.some((l) => names(l, keptMovementId))) {
+    const takeBack = dbHandle.prepare(`DELETE FROM flow_links WHERE kind = 'funded_deposit' AND link_source = 'manual' AND flow_id = ?`);
+    for (const id of new Set(moving.map((l) => l.withdrawal_movement_id))) takeBack.run(flowOf(id));
+    return;
+  }
+  for (const end of ["flow_id", "counterpart_flow_id"]) {
+    dbHandle
+      .prepare(`UPDATE flow_links SET ${end} = ? WHERE kind = 'funded_deposit' AND link_source = 'manual' AND ${end} = ?`)
+      .run(flowOf(keptMovementId), flowOf(movementId));
+  }
 }

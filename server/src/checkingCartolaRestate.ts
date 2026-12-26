@@ -33,6 +33,7 @@ import { listedFactsOfMovement, recordBankListingFacts, type BankListingFacts } 
 import { foldRetiredFlowOfDocumentInto } from "./flows/flowAdoption.js";
 import { compareArrival, flowArrival } from "./flows/flowFirstSeen.js";
 import { deleteMovements, movementRecordsNaming, repointMovementReferences, restateBankRowDocument } from "./movementWrites.js";
+import { moveHandReturnAnswer } from "./handReturnLinks.js";
 import { answerToKeyWhenHolding, flowLinksMergeConflict } from "./flows/mirrorLegFlows.js";
 import { cartolaRowPurchaseKey } from "./bankRowFacts.js";
 import { checkingMovementPurchaseKey } from "./expenseKeys.js";
@@ -122,14 +123,6 @@ function answerToCartolaKey(movementId: number, key: string, flowId: number, dbH
 }
 
 /**
- * A person's answer that a credit is a withdrawal's money (`handReturnLinks.ts`) names the credit's flow as its
- * counterpart, which a merge does not move: without this the folded flow would take the answer with it.
- */
-function moveHandReturnLinks(from: number, to: number, dbHandle: Database): void {
-  dbHandle.prepare(`UPDATE OR IGNORE flow_links SET counterpart_flow_id = ? WHERE kind = 'funded_deposit' AND link_source = 'manual' AND counterpart_flow_id = ?`).run(to, from);
-}
-
-/**
  * Folds bank row `movementId` into the kept row `intoMovementId` (see the module doc); a kept
  * cartola row's flow answers to `intoCartolaKey`, the purchase key of the movement it lists.
  */
@@ -140,7 +133,7 @@ export function foldMovementInto(movementId: number, intoMovementId: number, acc
   // The flows first: the fold's arrival rule reads the folded row's evidence as it stood.
   // The earlier arrival's assignments win (ties: the kept row's).
   const prefer = compareArrival(flowArrival(row.flow_id, dbHandle), flowArrival(kept.flow_id, dbHandle)) < 0 ? "from" : "to";
-  moveHandReturnLinks(row.flow_id, kept.flow_id, dbHandle);
+  moveHandReturnAnswer(movementId, intoMovementId, dbHandle);
   mergeFlowInto(row.flow_id, kept.flow_id, prefer, dbHandle);
   keepEvidenceAsHistory(dbHandle, "movements", movementId);
   repointMovementReferences(movementId, intoMovementId, dbHandle);
@@ -187,7 +180,8 @@ export function listedRowFoldConflict(from: number, to: number, keptIsTransfer: 
  * money: its flow folds into the kept row's — the earlier arrival's assignments win (ties: the kept
  * row's), the older arrival stays (`mergeFlowInto`) — its evidence stays on the flow as history,
  * the payslip, advance and booked withdrawal naming it move (`repointMovementReferences`), and the
- * kept flow answers to the kept row's key when it answered to none. A fold {@link listedRowFoldConflict} refuses changes nothing.
+ * kept flow answers to the kept row's key when it answered to none. A fold {@link listedRowFoldConflict} refuses moves only
+ * what names the money itself: those records, and a person's answer that it is a withdrawal's (`moveHandReturnAnswer`).
  * The caller deletes the row either way.
  */
 export function foldListedRowIntoConfirmed(movementId: number, keptMovementId: number, accountId: number, dbHandle: Database = db): ListedRowFold {
@@ -210,6 +204,7 @@ export function foldListedRowIntoConfirmed(movementId: number, keptMovementId: n
     repointMovementReferences(movementId, keptMovementId, dbHandle);
     return out("folded", null);
   }
+  moveHandReturnAnswer(movementId, keptMovementId, dbHandle);
   const conflict = listedRowFoldConflict(row.flow_id, kept.flow_id, keptIsTransfer, dbHandle);
   if (conflict) {
     // The payslip, advance and booked withdrawal name the money, which the kept row lists: they move even when the flows cannot.
@@ -217,7 +212,6 @@ export function foldListedRowIntoConfirmed(movementId: number, keptMovementId: n
     return out("refused", conflict);
   }
   const prefer = compareArrival(flowArrival(row.flow_id, dbHandle), flowArrival(kept.flow_id, dbHandle)) < 0 ? "from" : "to";
-  if (!keptIsTransfer) moveHandReturnLinks(row.flow_id, kept.flow_id, dbHandle);
   mergeFlowInto(row.flow_id, kept.flow_id, prefer, dbHandle);
   keepEvidenceAsHistory(dbHandle, "movements", movementId);
   repointMovementReferences(movementId, keptMovementId, dbHandle);

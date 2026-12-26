@@ -211,7 +211,9 @@ paths:
   only what it offers. A refusal is a refused mirror pair.
 - **The answer stays a `funded_deposit` link, never one transfer** (`handReturnLinks.ts`): a transfer has one day and one
   arrival, and a wire may come weeks later or in parts. The link has no `purchase_key`, so a reader keyed by purchase
-  must leave it out; both its ends leave the mirror pool and every other search.
+  must leave it out; both its ends leave the mirror pool and every other search. A bank row that goes hands the answer to
+  the row kept for its money (`moveHandReturnAnswer`); where it cannot, the whole answer is taken back and asked again, never
+  half of it. Ends in two months leave each month off by what they share: `unexplainedKnownCostsByMonth` counts it.
 - **A savings withdrawal taken in cash may be linked to a cash deposit of another amount** (`cashWithdrawals.ts`), only
   when a person opens that choice: no figure ties the two, so it is never offered. The link's `payment_clp` is what they
   share; the rest of the withdrawal is an expense line of the savings account, and the rest of the deposit is income.

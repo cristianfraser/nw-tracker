@@ -1,0 +1,168 @@
+/**
+ * What a later bank document does to a person's answer that a credit is a withdrawal's money: the answer follows the money
+ * to the row that stands for it, or is taken back whole and asked again. Synthetic accounts and amounts, each case rolled back.
+ */
+import { describe, expect, it } from "vitest";
+import { clearAggregationCache } from "./cacheRegistry.js";
+import { confirmCapitalReturn, confirmCashWithdrawal } from "./capitalReturnAnswers.js";
+import { deleteCheckingCartolaMonthImport, importCheckingCartola } from "./checkingCartolaImport.js";
+import type { ParsedCheckingCartola } from "./checkingCartolaParse.js";
+import { foldListedRowIntoConfirmed } from "./checkingCartolaRestate.js";
+import "./checkingRestatementCarry.js";
+import { checkingMovementKey, checkingSpendingMovementKeys } from "./checkingSpendingMovements.js";
+import { supersedeImportedCheckingRowsForTransfer } from "./checkingTransferLegReconcile.js";
+import { db } from "./db.js";
+import { matchRetiroCredits } from "./fintualWithdrawalPairing.js";
+import { movementFlowId } from "./flows/flowIdentity.js";
+import { buildFlowsCheckingIncomePayload } from "./flowsCheckingInflows.js";
+import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
+import { buildFlowsExpensesPayload } from "./flowsExpenses.js";
+import { handReturnLinks } from "./handReturnLinks.js";
+import { rolledBack } from "./ingestReceiver.js";
+import { dailyListingFacts } from "./movementListingFacts.js";
+import { deleteMovements, insertBankPesoMovement, insertMovement } from "./movementWrites.js";
+import { partialMovementNote } from "./partialBankMovement.js";
+import { insertSavingsRow } from "./savingsRows.js";
+
+const OUT = 90_000;
+const DEPOSIT = 60_000;
+const DAY = "2024-05-15";
+const TEXT = "Deposito En Efectivo";
+let seq = 0;
+type World = { bank: number; savings: number };
+const world = (fn: (w: World) => void) => () => {
+  try {
+    rolledBack(() => {
+      clearAggregationCache();
+      const account = (slug: string) => {
+        const key = `import:panel|vitest-return-reimport-${++seq}`;
+        const group = db.prepare(`SELECT id FROM asset_groups WHERE slug = ?`).pluck().get(slug);
+        return Number(db.prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) VALUES (?, ?, ?, ?)`).run(group, `vitest-return-reimport-${seq}`, key, key).lastInsertRowid);
+      };
+      fn({ bank: account("cash_eqs__cuenta_corriente"), savings: account("cash_eqs__cuenta_ahorro_vivienda") });
+    });
+  } finally {
+    clearAggregationCache();
+  }
+};
+const withdrawal = (w: World, day = "2024-05-31") => insertSavingsRow({ accountId: w.savings, amount: -OUT, currency: "clp", occurredOn: day, note: "vitest return reimport" }, "withdrawal");
+function daily(w: World, amount: number, day = DAY, description = TEXT): number {
+  const listed = { occurred_on: day, amount_clp: amount, description, document_no: "" };
+  return insertBankPesoMovement({ accountId: w.bank, amount, occurredOn: day, note: partialMovementNote(listed), flowKind: null, listed: dailyListingFacts(listed) });
+}
+const cartola = (lines: [day: string, amount: number, description: string][], file = "vitest-return-reimport.xlsx"): ParsedCheckingCartola => ({
+  source_file: file,
+  period_month: "2024-05",
+  period_from: "2024-05-01",
+  period_to: "2024-05-31",
+  saldo_inicial_clp: 1_000_000,
+  saldo_final_clp: 1_000_000 + lines.reduce((s, l) => s + l[1], 0),
+  movements: lines.map(([occurred_on, amount_clp, description]) => ({ occurred_on, amount_clp, description, branch: "Agustinas", document_no: "" })),
+  skipped: [],
+  notes: [],
+});
+/** What the figures say of the withdrawal and of the credits of the bank account. */
+function figures(w: World, out: number) {
+  clearAggregationCache();
+  return {
+    spent: buildFlowsExpensesPayload("clp").lines.filter((l) => l.source === "checking" && l.statement_line_id === out).reduce((s, l) => s + l.amount.value, 0),
+    income: buildFlowsCheckingIncomePayload().lines.filter((l) => l.account_id === w.bank).reduce((s, l) => s + l.amount_clp, 0),
+    status: classifyDepositsReconciliation().redemptions.find((r) => r.movement_id === out)?.status,
+  };
+}
+const ANSWERED = { spent: OUT - DEPOSIT, income: 0, status: "taken_in_cash" };
+const asked = (income: number) => ({ spent: 0, income, status: expect.stringMatching(/^unlinked_(checking_present|no_checking_source)$/) });
+const linked = (out: number) => handReturnLinks().filter((l) => l.withdrawal_movement_id === out).map((l) => l.credit_movement_id);
+const cashAnswers = (out: number) => db.prepare(`SELECT COUNT(*) FROM flow_cash_withdrawals WHERE flow_id = ?`).pluck().get(movementFlowId(out));
+
+describe("a cash deposit a person linked, and the documents that list it later", () => {
+  it("keeps the answer when the cartola takes the daily row, and when the month is imported again", world((w) => {
+    const out = withdrawal(w);
+    confirmCashWithdrawal(out, daily(w, DEPOSIT));
+    expect(figures(w, out)).toEqual(ANSWERED);
+    importCheckingCartola(w.bank, cartola([[DAY, DEPOSIT, TEXT]]));
+    expect(figures(w, out)).toEqual(ANSWERED);
+    importCheckingCartola(w.bank, cartola([[DAY, DEPOSIT, "Deposito Efectivo Caja"]], "vitest-return-reimport-2.xlsx"), db, { replaceMonth: true });
+    expect(linked(out)).toHaveLength(1);
+    expect(figures(w, out)).toEqual(ANSWERED);
+  }));
+
+  it("refuses a cartola that no longer lists the deposit, as for anything a person filed", world((w) => {
+    const out = withdrawal(w);
+    importCheckingCartola(w.bank, cartola([[DAY, DEPOSIT, TEXT]]));
+    const inn = Number(db.prepare(`SELECT id FROM movements WHERE account_id = ?`).pluck().get(w.bank));
+    clearAggregationCache();
+    confirmCashWithdrawal(out, inn);
+    expect(() => importCheckingCartola(w.bank, cartola([["2024-05-20", 1_000, TEXT]], "vitest-return-reimport-2.xlsx"), db, { replaceMonth: true })).toThrow(/filed/);
+    expect(linked(out)).toEqual([inn]);
+  }));
+
+  it("is asked again, whole, once its row is deleted: nothing stays spent that is income too", world((w) => {
+    const out = withdrawal(w);
+    importCheckingCartola(w.bank, cartola([[DAY, DEPOSIT, TEXT]]));
+    const inn = Number(db.prepare(`SELECT id FROM movements WHERE account_id = ?`).pluck().get(w.bank));
+    clearAggregationCache();
+    confirmCashWithdrawal(out, inn);
+    db.prepare(`INSERT INTO flow_parts (flow_id, seq, category_id, amount_minor) SELECT ?, 1, MIN(id), 10000 FROM cc_expense_categories`).run(movementFlowId(out));
+    deleteCheckingCartolaMonthImport(w.bank, "2024-05");
+    expect(figures(w, out)).toEqual(asked(0));
+    importCheckingCartola(w.bank, cartola([[DAY, DEPOSIT, TEXT]]));
+    expect(figures(w, out)).toEqual(asked(DEPOSIT));
+    expect([cashAnswers(out), db.prepare(`SELECT COUNT(*) FROM flow_parts WHERE flow_id = ?`).pluck().get(movementFlowId(out))]).toEqual([0, 0]);
+  }));
+
+  it("follows a daily row into the row kept for its money, also when their flows cannot be one", world((w) => {
+    for (const refused of [false, true]) {
+      const out = withdrawal(w);
+      const inn = daily(w, DEPOSIT);
+      confirmCashWithdrawal(out, inn);
+      const kept = insertMovement({ accountId: w.bank, amount: DEPOSIT, currency: "clp", occurredOn: DAY, note: "vitest mail row" });
+      if (refused) for (const id of [inn, kept]) db.prepare(`INSERT INTO flow_refunds (flow_id, category_id) SELECT ?, MIN(id) FROM cc_expense_categories`).run(movementFlowId(id));
+      expect(foldListedRowIntoConfirmed(inn, kept, w.bank).status).toBe(refused ? "refused" : "folded");
+      deleteMovements([inn]);
+      expect(linked(out)).toEqual([kept]);
+      expect(cashAnswers(out)).toBe(1);
+      deleteMovements([kept, out]);
+      clearAggregationCache();
+    }
+  }));
+
+  it("is asked again once a transfer from elsewhere is the deposit's money", world((w) => {
+    const out = withdrawal(w);
+    const inn = daily(w, DEPOSIT);
+    confirmCashWithdrawal(out, inn);
+    const transfer = insertMovement({ fromAccountId: w.savings, toAccountId: w.bank, amount: DEPOSIT, currency: "clp", occurredOn: DAY });
+    expect(supersedeImportedCheckingRowsForTransfer(transfer, w.savings, w.bank, DEPOSIT, DAY).removed_ids).toEqual([inn]);
+    expect([linked(out), cashAnswers(out)]).toEqual([[], 0]);
+    expect(figures(w, out)).toEqual(asked(0));
+  }));
+});
+
+describe("a linked credit and the other readers", () => {
+  it("is no retiro's of a later mail", world((w) => {
+    const out = withdrawal(w);
+    const inn = daily(w, DEPOSIT);
+    const query = [{ account_id: w.bank, amount: DEPOSIT, paid_on: DAY, from: "vitest" }];
+    expect(matchRetiroCredits(query)).toEqual([{ id: inn, occurred_on: DAY }]);
+    confirmCashWithdrawal(out, inn);
+    expect(matchRetiroCredits(query)).toEqual([null]);
+  }));
+
+  it("takes a set of credits once each", world((w) => {
+    const out = insertSavingsRow({ accountId: w.savings, amount: -2 * OUT, currency: "clp", occurredOn: "2024-05-31", note: "vitest return reimport" }, "withdrawal");
+    const [a] = [daily(w, OUT, DAY, "0777777777 Transf."), daily(w, OUT, DAY, "0777777777 Transf. Dos")] as const;
+    expect(() => confirmCapitalReturn(out, [a, a])).toThrow(expect.objectContaining({ status: 409 }));
+  }));
+
+  it("leaves a withdrawal partly deposited among the moves of wealth, and one all spent out of them", world((w) => {
+    const isSpending = (id: number) => {
+      clearAggregationCache();
+      return checkingSpendingMovementKeys().has(checkingMovementKey(id, w.savings));
+    };
+    const [part, all] = [withdrawal(w), withdrawal(w)];
+    confirmCashWithdrawal(part, daily(w, DEPOSIT));
+    clearAggregationCache();
+    confirmCashWithdrawal(all, null);
+    expect([isSpending(part), isSpending(all)]).toEqual([false, true]);
+  }));
+});

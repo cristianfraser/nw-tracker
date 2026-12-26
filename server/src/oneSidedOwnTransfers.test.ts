@@ -1,4 +1,5 @@
 /** Bank lines that name an own account with no other side on file. Synthetic accounts in 1812, each case rolled back. */
+import { addDaysIso } from "nw-tracker-contracts/formats/dates";
 import { describe, expect, it } from "vitest";
 import { openAppMessageKeys } from "./appMessages.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
@@ -126,6 +127,18 @@ describe("a bank line that names an own account", () => {
     line(w.bank, "1812-06-10", AMOUNT, `0${OWNER_RUT} Transf.`);
     expect(keys(w, "1812-07-24")).toEqual([]);
     expect(keys(w, "1812-07-25")).toEqual([`own-transfer:${w.bank}`]);
+  }));
+
+  it("opens once and ends once as the days pass, whether the statement arrives or never does", world((w) => {
+    line(w.bank, "1812-06-10", AMOUNT, `0${OWNER_RUT} Transf.`);
+    const lines = listed(w).map((l) => ({ ...l, others: [w.other] }));
+    const changes = () => {
+      const open = Array.from({ length: 200 }, (_, i) => checkOwnTransfers(lines, addDaysIso("1812-06-10", i)).findings.length > 0);
+      return open.filter((on, i) => on !== (open[i - 1] ?? false)).length;
+    };
+    expect(changes()).toBe(2);
+    cartola(w.other, "1812-06");
+    expect(changes()).toBe(2);
   }));
 
   it("neither ends nor raises a condition while nobody knows the owner's RUT", world((w) => {

@@ -12,7 +12,7 @@ import { handReturnLinks } from "./handReturnLinks.js";
 import { InputError } from "./inputError.js";
 import { movementWrite } from "./movementWrites.js";
 
-const sameSet = (a: readonly number[], b: readonly number[]) => a.length === b.length && new Set([...a, ...b]).size === a.length;
+const sameSet = (a: readonly number[], b: readonly number[]) => a.length === b.length && new Set(b).size === b.length && b.every((id) => a.includes(id));
 
 /** The set of credits the page offers for the withdrawal that is exactly `creditIds`, or null. */
 function offeredSet(withdrawalId: number, creditIds: readonly number[]): ReturnCredit[] | null {
