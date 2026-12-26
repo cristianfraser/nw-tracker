@@ -98,6 +98,14 @@ afterAll(() => {
 });
 
 /**
+ * One turn of the event loop before each test. Vitest awaits only microtasks between synchronous tests, so a file
+ * of them never reads the runner's replies: past 60 s each report waiting for one fails as «Timeout calling
+ * "onTaskUpdate"», and the run with it, though every test passed. The function is taken here, before a test fakes timers.
+ */
+const realSetImmediate = globalThis.setImmediate;
+beforeEach(() => new Promise<void>((resolve) => void realSetImmediate(resolve)));
+
+/**
  * In-process derived-state caches survive across tests within a file (and across files
  * sharing a fork). Tests that write movements/valuations without going through the
  * invalidation hooks leave stale aggregates behind, making a handful of reconciliation

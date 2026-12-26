@@ -295,7 +295,8 @@ describe("a change of manager", () => {
     }
   });
 
-  describe("a second arrival that fits too", () => {
+  // Replays every order of its documents, as the group below: past 5 s on a loaded machine.
+  describe("a second arrival that fits too", { timeout: 60_000 }, () => {
     const DAY = "2022-05-18";
     const kappaSamePesos = arrival("kappa", DAY, left.pesos);
     const omegaSamePesos = arrival("omega", "2022-05-25", left.pesos);
