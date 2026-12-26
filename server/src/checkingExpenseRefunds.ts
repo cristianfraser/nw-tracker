@@ -85,7 +85,10 @@ export function loadCheckingExpenseRefunds(): CheckingExpenseRefund[] {
         category_slug: r.category_slug,
       };
     }
-    const clp = requireMovementClp({ ...r, id: r.movement_id }, "expense refund on a peso checking account") - (linked.get(r.movement_id) ?? 0);
+    const whole = requireMovementClp({ ...r, id: r.movement_id }, "expense refund on a peso checking account");
+    const part = linked.get(r.movement_id) ?? 0;
+    // One linked whole and marked a refund too has two answers: the refund's stands, as on the income page.
+    const clp = part < whole ? whole - part : whole;
     if (r.account_id == null || !(clp > 0)) {
       throw new Error(`refund movement ${r.movement_id} is not a single-leg checking credit (${clp})`);
     }

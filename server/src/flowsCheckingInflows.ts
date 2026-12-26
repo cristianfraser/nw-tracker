@@ -368,7 +368,7 @@ function matchCapitalReturns(credits: readonly CheckingCreditWithId[], setAside:
           account_id: accountId,
         }))
     );
-    const deposits = free.filter((c) => !kept.has(c.movement_id) && c.accepts.has("month"));
+    const deposits = free.filter((c) => c.accepts.has("month"));
     const cash = new Map(
       withdrawals
         .filter((w) => w.dating === "month")

@@ -4,7 +4,7 @@ import { openAppMessageKeys } from "./appMessages.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
-import { buildDepositsReconciliationPagePayload } from "./flowsDepositsReconciliation.js";
+import { buildDepositsReconciliationPagePayload, classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
 import { upsertCheckingIncomeMovementOverride } from "./flowsCheckingIncomeOverrides.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { checkOwnTransfers, runLedgerIntegrityCheck } from "./ledgerIntegrity.js";
@@ -50,6 +50,11 @@ const keys = (w: World, today: string) =>
   checkOwnTransfers(listed(w).map((l) => ({ ...l, others: l.others.filter((id) => id === w.bank || id === w.other) })), today).findings.map((f) => f.key);
 
 describe("a bank line that names an own account", () => {
+  it("is not found in the generated person's own history: every transfer there has its two sides", () => {
+    expect(oneSidedOwnTransfers()).toEqual([]);
+    expect(classifyDepositsReconciliation().sent_back_wires).toEqual([]);
+  });
+
   it("is listed while nothing is its other side, and a person's or an unnamed line is not", world((w) => {
     const own = line(w.bank, "1812-06-05", AMOUNT, `0${OWNER_RUT} Transf.`);
     line(w.bank, "1812-06-06", AMOUNT, `0${PERSON_RUT} Transf.`);
@@ -58,6 +63,25 @@ describe("a bank line that names an own account", () => {
     expect(listed(w)[0]?.others).toContain(w.other);
     const page = buildDepositsReconciliationPagePayload("clp").own_transfers;
     expect(page.months.find((m) => m.month === "1812-06")?.rows).toMatchObject([{ movement_id: own, amount: AMOUNT }]);
+  }));
+
+  it("may name it by the bank's own traspaso print, or by the account's number", world((w) => {
+    db.prepare(`DELETE FROM owner_identity`).run();
+    const bankNumber = db.prepare(`INSERT INTO bank_account_numbers (account_id, issuer, number, currency) VALUES (?, 'vitest-bank', ?, 'clp')`);
+    bankNumber.run(w.bank, "900000016");
+    bankNumber.run(w.other, "900000017");
+    clearAggregationCache();
+    const traspaso = line(w.bank, "1812-06-05", -AMOUNT, "Traspaso Internet a Cuenta Vista");
+    const numbered = line(w.bank, "1812-06-06", -AMOUNT, "Transf. Internet a otro Bancos");
+    expect(listed(w).map((l) => l.movement_id)).toEqual([traspaso]);
+    db.prepare(
+      `INSERT INTO bank_transfer_notices (message_id, issuer, sent_at_chile, subject, kind, notice_date, amount, scheduled, to_account_number)
+       VALUES ('<vitest-own-transfer@test>', 'santander', '1812-06-06 10:00', 'Transferencia', 'outgoing', '1812-06-06', ?, 0, '900000017')`
+    ).run(AMOUNT);
+    db.prepare(`INSERT INTO movement_transfer_notices (movement_id, account_id, message_id) VALUES (?, ?, '<vitest-own-transfer@test>')`).run(numbered, w.bank);
+    clearAggregationCache();
+    expect(listed(w).map((l) => l.movement_id).sort()).toEqual([traspaso, numbered].sort());
+    expect(listed(w).find((l) => l.movement_id === numbered)?.others).toEqual([w.other]);
   }));
 
   it("leaves the list when it is paired, or when a person says what it is", world((w) => {

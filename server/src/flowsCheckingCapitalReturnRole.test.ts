@@ -1,6 +1,9 @@
 /** Which money leaving an account can explain a bank credit as a capital return. Synthetic accounts in 1812, each case rolled back. */
 import { describe, expect, it } from "vitest";
 import { settleAutomaticMirrorPairs } from "./automaticMirrorSettle.js";
+import { cartolaRowPurchaseKey } from "./bankRowFacts.js";
+import { foldMovementInto } from "./checkingCartolaRestate.js";
+import { loadCheckingExpenseRefunds, markCheckingExpenseRefund } from "./checkingExpenseRefunds.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { confirmCapitalReturn, undoCapitalReturn } from "./capitalReturnAnswers.js";
 import { accountWithRoleOptional } from "./accountRoles.js";
@@ -13,10 +16,10 @@ import { buildCheckingGastosLinesForAccounts } from "./flowsCheckingGastos.js";
 import { handReturnLinks } from "./handReturnLinks.js";
 import { loadExpenseDepositLinksMap } from "./expenseDepositLinks.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
-import { listMirrorPairCandidates } from "./movementMirrorPairs.js";
+import { listMirrorPairCandidates, listRejectedMirrorPairs } from "./movementMirrorPairs.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { upsertCheckingIncomeMovementOverride } from "./flowsCheckingIncomeOverrides.js";
-import { convertMirrorPairs } from "./movementMirrorConvert.js";
+import { convertMirrorPairs, rejectMirrorPairs, unrejectMirrorPairs } from "./movementMirrorConvert.js";
 import { insertMovement, promoteSingleLegToTransfer } from "./movementWrites.js";
 import { stateListingFactsOfFixtures } from "./test/dailyListingFacts.js";
 
@@ -361,9 +364,10 @@ describe("a wire to a fund the bank may have sent back", () => {
   it("offers nothing once the wire funded a deposit, or a person said it is not that credit", world(({ bank, fund }) => {
     const wire = wireToFund(bank, "1812-03-10");
     const back = credit(bank, "1812-03-11", "ABONO TRANSFERENCIA ELECTRONICA");
-    db.prepare(`INSERT INTO movement_mirror_pair_rejections (out_movement_id, in_movement_id) VALUES (?, ?)`).run(wire, back);
+    rejectMirrorPairs([{ out_movement_id: wire, in_movement_id: back }]);
     expect(offersOf(wire)).toEqual([]);
-    db.prepare(`DELETE FROM movement_mirror_pair_rejections WHERE out_movement_id = ?`).run(wire);
+    expect(listRejectedMirrorPairs().some((p) => p.out.movement_id === wire && p.in.movement_id === back)).toBe(true);
+    unrejectMirrorPairs([{ out_movement_id: wire, in_movement_id: back }]);
     expect(offersOf(wire)).toEqual([[back]]);
     const deposit = insertMovement({ accountId: fund, amount: AMOUNT, currency: "clp", occurredOn: "1812-03-10", note: "vitest capital return", unitsDelta: 3.5 });
     db.prepare(
@@ -407,6 +411,33 @@ describe("a credit a person says is a withdrawal's money", () => {
     settleAutomaticMirrorPairs();
     expect(db.prepare(`SELECT account_id FROM movements WHERE id IN (?, ?)`).pluck().all(out, near).sort()).toEqual([fund, bank].sort());
     expect(listMirrorPairCandidates().flatMap((p) => [p.out.movement_id, p.in.movement_id])).not.toContain(out);
+  }));
+
+  it("is offered no more once a person says it is not, weeks apart as it is", world(({ bank, fund }) => {
+    const out = withdrawal(fund, "1812-03-10");
+    const late = credit(bank, "1812-04-08");
+    rejectMirrorPairs([{ out_movement_id: out, in_movement_id: late }]);
+    expect(offersOf(out)).toEqual([]);
+    expect(redemptions(fund)).not.toContain("unlinked_for_person");
+  }));
+
+  it("stays the withdrawal's when the bank's row folds into another of the same money", world(({ bank, fund }) => {
+    const out = withdrawal(fund, "1812-03-10");
+    const late = credit(bank, "1812-04-08");
+    confirmCapitalReturn(out, [late]);
+    const again = credit(bank, "1812-04-08");
+    foldMovementInto(late, again, bank, db, cartolaRowPurchaseKey(again, bank)!);
+    clearAggregationCache();
+    expect(handReturnLinks().filter((l) => l.withdrawal_movement_id === out).map((l) => l.credit_movement_id)).toEqual([again]);
+    expect(verdict(again)).toBe("net_worth_capital_return");
+  }));
+
+  it("may be marked a refund afterwards, and the expenses still load", world(({ bank, fund }) => {
+    const out = withdrawal(fund, "1812-03-10");
+    const late = credit(bank, "1812-04-08");
+    confirmCapitalReturn(out, [late]);
+    markCheckingExpenseRefund(late);
+    expect(loadCheckingExpenseRefunds().find((r) => r.movement_id === late)?.amount_clp).toBe(AMOUNT);
   }));
 
   it("may be several, one wire in parts of one day", world(({ bank, fund }) => {

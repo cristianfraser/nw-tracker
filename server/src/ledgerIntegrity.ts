@@ -494,7 +494,7 @@ export function checkOwnTransfers(
         title: `Transfers between your own accounts with one side only: ${accountName(accountId)}`,
         body:
           `${own.length} bank movement${own.length === 1 ? " names" : "s name"} an account of yours as the other side (${credits} in, ${own.length - credits} out, ${daySpan(own)}) and no movement on file is it. ` +
-          `Until then a credit counts as income and a debit as spending. /flows/deposits/reconciliation lists them. ` +
+          `Until then a credit may count as income and a debit as spending. /flows/deposits/reconciliation lists them. ` +
           `Pair the two sides in /panel/mirror-pairs, bring the other account's document, add that account if the app does not have it, or classify the movement if it is something else.`,
       };
     }),

@@ -122,6 +122,14 @@ function answerToCartolaKey(movementId: number, key: string, flowId: number, dbH
 }
 
 /**
+ * A person's answer that a credit is a withdrawal's money (`handReturnLinks.ts`) names the credit's flow as its
+ * counterpart, which a merge does not move: without this the folded flow would take the answer with it.
+ */
+function moveHandReturnLinks(from: number, to: number, dbHandle: Database): void {
+  dbHandle.prepare(`UPDATE OR IGNORE flow_links SET counterpart_flow_id = ? WHERE kind = 'funded_deposit' AND link_source = 'manual' AND counterpart_flow_id = ?`).run(to, from);
+}
+
+/**
  * Folds bank row `movementId` into the kept row `intoMovementId` (see the module doc); a kept
  * cartola row's flow answers to `intoCartolaKey`, the purchase key of the movement it lists.
  */
@@ -132,6 +140,7 @@ export function foldMovementInto(movementId: number, intoMovementId: number, acc
   // The flows first: the fold's arrival rule reads the folded row's evidence as it stood.
   // The earlier arrival's assignments win (ties: the kept row's).
   const prefer = compareArrival(flowArrival(row.flow_id, dbHandle), flowArrival(kept.flow_id, dbHandle)) < 0 ? "from" : "to";
+  moveHandReturnLinks(row.flow_id, kept.flow_id, dbHandle);
   mergeFlowInto(row.flow_id, kept.flow_id, prefer, dbHandle);
   keepEvidenceAsHistory(dbHandle, "movements", movementId);
   repointMovementReferences(movementId, intoMovementId, dbHandle);
@@ -208,6 +217,7 @@ export function foldListedRowIntoConfirmed(movementId: number, keptMovementId: n
     return out("refused", conflict);
   }
   const prefer = compareArrival(flowArrival(row.flow_id, dbHandle), flowArrival(kept.flow_id, dbHandle)) < 0 ? "from" : "to";
+  if (!keptIsTransfer) moveHandReturnLinks(row.flow_id, kept.flow_id, dbHandle);
   mergeFlowInto(row.flow_id, kept.flow_id, prefer, dbHandle);
   keepEvidenceAsHistory(dbHandle, "movements", movementId);
   repointMovementReferences(movementId, keptMovementId, dbHandle);

@@ -133,6 +133,22 @@ describe("a savings withdrawal taken in cash", () => {
     refusal(() => setSavingsRowKind(w.savings, out, "cash_fee"));
   }));
 
+  it("may be a deposit a person keeps out of income: linking it leaves it out, and the rest of the withdrawal is spent", world((w) => {
+    const out = withdrawal(w);
+    const kept = deposit(w, 100_000);
+    const smaller = deposit(w, 60_000);
+    for (const id of [kept, smaller]) upsertCheckingIncomeMovementOverride(id, { excluded: true });
+    clearAggregationCache();
+    expect(row(out).cash_credits?.map((c) => c.movement_id)).toEqual([kept, smaller]);
+    confirmCashWithdrawal(out, kept);
+    clearAggregationCache();
+    expect([income(kept), filtered(kept), spent(out)]).toEqual([[], [], []]);
+    undoCapitalReturn(out);
+    confirmCashWithdrawal(out, smaller);
+    clearAggregationCache();
+    expect([income(smaller), filtered(smaller), spent(out)]).toEqual([[], [], [["2024-05-31", 30_000, "unclassified"]]]);
+  }));
+
   it("divided in parts, is undone only once the parts are removed", world((w) => {
     const out = withdrawal(w);
     confirmCashWithdrawal(out, null);
@@ -143,5 +159,16 @@ describe("a savings withdrawal taken in cash", () => {
     expect(expense(out).map((l) => l.amount.value).sort()).toEqual([40_000, 50_000]);
     refusal(() => undoCapitalReturn(out));
     expect(db.prepare(`SELECT COUNT(*) FROM flow_cash_withdrawals WHERE flow_id = ?`).pluck().get(movementFlowId(out))).toBe(1);
+  }));
+});
+
+describe("a wire to a fund the bank may have sent back", () => {
+  it("leaves its pesos unexplained in the month until a person confirms the credit", world((w) => {
+    const before = mayUnexplained();
+    const wire = deposit(w, -OUT, "2024-05-10", "0111111111 Transf a FINTUAL ADMINISTRADORA G");
+    const back = deposit(w, OUT, "2024-05-12", "ABONO TRANSFERENCIA ELECTRONICA");
+    expect(mayUnexplained()).toBe(before - OUT);
+    confirmCapitalReturn(wire, [back]);
+    expect(mayUnexplained()).toBe(before);
   }));
 });

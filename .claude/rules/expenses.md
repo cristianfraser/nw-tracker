@@ -228,7 +228,7 @@ paths:
 - **A savings account's day is its month's end, not a day**: a credit inside the month ranks before a nearer one of the
   next month (`closeness`), and a card payment's pair still has no undo route.
 - **A pair converts by itself (`automaticMirrorSettle.ts`) only when the bank prints both sides as the client's own
-  traspaso, when a person linked the two, or when a line or its mail names the other account and nothing else fits**,
+  traspaso, when a person linked the two (a withdrawal linked to its bank credit stays a link, «Deposit matching»), or when a line or its mail names the other account and nothing else fits**,
   never as a "high" one: amount and day alone also paired rows a person then refused. A line that says nothing still
   competes, since a mail may sit on the wrong line. Across a month end only a fund's or a broker's pair does it, inside
   the matcher's five days; between bank accounts that waits for a person. **The account is named by its number or its
