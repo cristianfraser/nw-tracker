@@ -520,6 +520,7 @@ describe("npm run setup", () => {
       it("one that no longer opens the mailbox can be typed again, or kept unchecked", async () => {
         const typed = await run(["", "me@example.com", "g", "", "p", "new-secret", "", RUT, ...NO_TO_ALL_SITES], { keychain: stored(), checks: fakeChecks([refused]) });
         expect(typed.passwords).toEqual([null, "new-secret"]);
+        expect(typed.text()).toMatch(/2-Step Verification/);
         expect(typed.items.get("nw-tracker-gmail/me@example.com")).toBe("new-secret");
         freshFolder();
         const kept = await run(["", "me@example.com", "g", "", "o", "", RUT, ...NO_TO_ALL_SITES], { keychain: stored(), checks: fakeChecks([refused]) });
@@ -651,6 +652,14 @@ describe("npm run setup", () => {
       expect(r.questions.filter((q) => /Sign in to Fintual now/.test(q))).toEqual([]);
       expect(r.signIns).toEqual([]);
       expect(loadSetupConfig()?.sources).toMatchObject({ fintual: { enabled: true } });
+    });
+
+    it("Fintual: offers the sign-in where inboxes are on file and the mail question was never answered", async () => {
+      freshFolder();
+      fs.writeFileSync(path.join(dir, "email-fetch.json"), JSON.stringify({ inboxes: [{ address: "me@example.com" }] }));
+      saveSetupConfig({ version: 1, sources: { fintual: { enabled: false } } });
+      const r = await run(["5", "y", "me@example.com", "fintual pass", "", ""], { keychain: stored() });
+      expect(r.signIns).toEqual(["me@example.com"]);
     });
 
     it("Fintual: says so when its e-mail is not an inbox the tracker reads", async () => {

@@ -11,7 +11,7 @@ const SENDER = "hola@fintual.com";
 type Mail = Omit<FakeMail, "from"> & { from?: string };
 const codeMail = (code: string, at: number): Mail => ({
   subject: "Código para entrar",
-  text: `Este es tu código para entrar a tu cuenta en Fintual Código para entrar Este es tu código para entrar a tu cuenta ${code} No compartas este código.`,
+  text: `Este es tu código para entrar a tu cuenta de prueba. Este es tu código para entrar a tu cuenta ${code} y nada más.`,
   at,
 });
 const fakeMail = (inboxes: (Mail[] | Error)[]) =>
