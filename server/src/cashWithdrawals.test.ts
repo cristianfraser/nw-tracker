@@ -61,11 +61,13 @@ describe("a savings withdrawal taken in cash", () => {
     const smaller = deposit(w, 60_000);
     const wire = deposit(w, 61_000, "2024-05-16", "0777777777 Transf.");
     const late = deposit(w, 62_000, "2024-07-05");
-    expect(row(out)).toMatchObject({ offers: [], cash_spent: null, confirmed: [] });
+    // Of its very pesos: an offer inside its days, a choice only further away.
+    const [same, sameLate] = [deposit(w, OUT, "2024-06-28"), deposit(w, OUT, "2024-07-06")];
+    expect(row(out)).toMatchObject({ offers: [[{ movement_id: same }]], cash_spent: null, confirmed: [] });
     expect(row(out).cash_credits?.map((c) => c.movement_id)).toEqual([smaller]);
     expect(spent(out)).toEqual([]);
-    expect(searched(w, out)).toEqual([smaller, late]);
-    refusal(() => confirmCashWithdrawal(out, wire));
+    expect(searched(w, out)).toEqual([smaller, late, sameLate]);
+    for (const id of [wire, same]) refusal(() => confirmCashWithdrawal(out, id));
     refusal(() => confirmCapitalReturn(out, [smaller]));
   }));
 

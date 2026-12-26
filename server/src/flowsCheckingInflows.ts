@@ -374,9 +374,10 @@ function matchCapitalReturns(credits: readonly CheckingCreditWithId[], setAside:
       const search = MATCH_WINDOWS.person_cash_deposit_search;
       const [from, to] = [`${addCalendarMonths(month, -search.daysBefore)}-01`, monthEndUtcYmd(addCalendarMonths(month, search.daysAfter))];
       const nearTo = addDaysIso(monthEndUtcYmd(month), MATCH_WINDOWS.person_capital_return.daysAfter);
-      const found = deposits.filter((c) => c.occurred_on >= from && c.occurred_on <= to && !refused(movementId, c.movement_id));
+      const isNear = (c: (typeof deposits)[number]) => c.occurred_on >= `${month}-01` && c.occurred_on <= nearTo;
+      const found = deposits.filter((c) => c.occurred_on >= from && c.occurred_on <= to && !(isNear(c) && c.amount_clp === notOf) && !refused(movementId, c.movement_id));
       return {
-        near: found.filter((c) => c.occurred_on >= `${month}-01` && c.occurred_on <= nearTo && c.amount_clp !== notOf).map((c) => c.movement_id),
+        near: found.filter(isNear).map((c) => c.movement_id),
         search: { from, to, credits: found.map((c) => c.movement_id) },
       };
     };

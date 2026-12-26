@@ -179,14 +179,14 @@ app.post("/api/flows/deposits/reconciliation/cash/remove", writeHandler((req, re
   res.json(removeCashDeposit(withdrawal_movement_id, credit_movement_id));
 }));
 
-app.get("/api/flows/deposits/reconciliation/cash/search", (req, res) => {
+app.get("/api/flows/deposits/reconciliation/cash/search", writeHandler((req, res) => {
   const unit = requestDisplayUnit(req.query, { surface: "/api/flows/deposits/reconciliation/cash/search" });
   const withdrawal = Number(req.query.withdrawal);
   if (!Number.isInteger(withdrawal) || withdrawal <= 0) throw new InputError("withdrawal must be a movement's id");
   const found = cashDepositSearch(withdrawal, unit);
   if (found == null) throw new InputError(`movement ${withdrawal} cannot be answered as taken in cash`, 409);
   res.json(found);
-});
+}));
 
 app.get("/api/income", (req, res) => {
   const unit = requestDisplayUnit(req.query, { surface: "/api/income" });

@@ -82,7 +82,8 @@ describe("a withdrawal taken in cash", () => {
       }),
       // Each run builds the payloads of the whole test person several times.
       {
-        numRuns: 4,
+        // The examples are counted among them.
+        numRuns: 9,
         examples: [
           [90_000, [], 0],
           [90_000, [{ amount: 60_000, day: "2024-06-20" }], 0],

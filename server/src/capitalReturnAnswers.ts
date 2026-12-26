@@ -140,10 +140,10 @@ export function undoCapitalReturn(withdrawalId: number): { removed: number } {
   return db.transaction(() =>
     movementWrite(() => {
       const links = handReturnLinks().filter((l) => l.withdrawal_movement_id === withdrawalId);
-      forgetWithdrawalAnswer(movementFlowId(withdrawalId));
       const cash = db.prepare(`DELETE FROM flow_cash_withdrawals WHERE flow_id = (SELECT flow_id FROM movements WHERE id = ?)`).run(withdrawalId).changes > 0;
-      if (cash) forgetCashExpense(withdrawalId);
       if (links.length === 0 && !cash) throw new InputError(`nobody linked movement ${withdrawalId} to a bank credit`, 409);
+      forgetWithdrawalAnswer(movementFlowId(withdrawalId));
+      if (cash) forgetCashExpense(withdrawalId);
       const unlink = db.prepare(`DELETE FROM flow_links WHERE kind = 'funded_deposit' AND link_source = 'manual' AND flow_id = ? AND counterpart_flow_id = ?`);
       for (const l of links) unlink.run(movementFlowId(l.withdrawal_movement_id), movementFlowId(l.credit_movement_id));
       return { removed: links.length };

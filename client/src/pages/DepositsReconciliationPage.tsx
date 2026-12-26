@@ -99,6 +99,13 @@ const ASKED_TITLE: Record<AskedKind, string> = {
   undo: "depositsReconciliation.undoReturnTitle",
 };
 
+const ASKED_CONFIRM: Record<AskedKind, string> = {
+  confirm: "depositsReconciliation.confirmReturn",
+  cash: "depositsReconciliation.confirmReturn",
+  removeCash: "depositsReconciliation.cashRemoveDeposit",
+  undo: "depositsReconciliation.undoReturn",
+};
+
 /** The question before an answer is written: what changes in income and expenses. */
 function askedMessage(kind: AskedKind, row: ReturnRow, credits: number): string {
   if (kind === "removeCash") return "depositsReconciliation.cashRemoveMessage";
@@ -690,7 +697,7 @@ export function DepositsReconciliationPage() {
                 credits: asked.credits.map((c) => lineText(c, unit)).join(" + "),
               })
         }
-        confirmLabel={asked?.kind === "undo" ? t("depositsReconciliation.undoReturn") : t("depositsReconciliation.confirmReturn")}
+        confirmLabel={t(ASKED_CONFIRM[asked?.kind ?? "confirm"])}
         cancelLabel={t("depositsReconciliation.cancel")}
         confirmDisabled={answer.isPending}
         onConfirm={() => {
