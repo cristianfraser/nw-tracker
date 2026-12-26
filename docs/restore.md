@@ -29,7 +29,9 @@ copy so far used 600000, the code's `DB_BACKUP_PBKDF2_ITERATIONS`.
   check `cd server && node -e 'require("better-sqlite3")(":memory:")'`, and if it fails run
   `npx --yes node-gyp rebuild --release` in `server/node_modules/better-sqlite3` (the deploy does the same).
 - `cd ingest/python && uv sync --frozen`; then
-  `npm run build:lider-reader -w nw-tracker-ingest` for the Lider fetcher's own venv.
+  `npm run build:lider-reader -w nw-tracker-ingest` for the Lider fetcher's own venv (the versions of
+  `ingest/python/lider-reader.lock`, and its browser). The deploy never runs it: run it again after a
+  commit that changes that file.
 
 ## 2. The secrets
 

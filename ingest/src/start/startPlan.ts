@@ -11,6 +11,7 @@
  */
 import { DEFAULT_INGEST_SERVICE_PORT, DEFAULT_SERVER_PORT, LIDER_HAND_CHECK_COMMAND, SOURCE_IDS, type SourceId } from "nw-tracker-contracts";
 import path from "node:path";
+import type { LiderReaderState } from "../lider/readerEnv.js";
 import { parsePort } from "../numberArgs.js";
 import type { SetupConfig } from "../setup/setupConfig.js";
 
@@ -39,8 +40,8 @@ export type StartFacts = {
     pdftotext: boolean;
     /** `ingest/python/.venv/bin/python`. */
     pythonEnv: boolean;
-    /** The Lider BCI reader's own Python environment (`liderReaderReady`). */
-    liderReader: boolean;
+    /** The Lider BCI reader's own Python environment (`liderReaderState`). */
+    liderReader: LiderReaderState;
     uv: boolean;
     chrome: boolean;
   };
@@ -72,7 +73,7 @@ export type StartPlan =
   | {
       ok: true;
       buildClient: boolean;
-      /** Lider BCI is on and its reader is not installed: this start installs it first. */
+      /** Lider BCI is on and its reader is not current: this start installs it first. */
       buildLiderReader: boolean;
       /** In start order: the service listens before the server's scheduler first asks it for a run. */
       services: ServiceSpec[];
@@ -87,7 +88,10 @@ export type StartPlan =
 
 const major = (version: string): string => version.replace(/^v/, "").split(".")[0] ?? "";
 
-const liderReaderMissing = (facts: StartFacts, setup: SetupConfig): boolean => setup.sources.lider?.enabled === true && !facts.has.liderReader;
+const liderOn = (setup: SetupConfig): boolean => setup.sources.lider?.enabled === true;
+/** An outdated reader reads as it is, so without uv it is left alone; a missing one refuses the start. */
+const buildsLiderReader = (facts: StartFacts, setup: SetupConfig): boolean =>
+  liderOn(setup) && (facts.has.liderReader === "missing" || (facts.has.liderReader === "outdated" && facts.has.uv));
 
 /** Every reason this machine cannot start, each with the command that fixes it; empty when it can. */
 function problemsOf(facts: StartFacts, setup: SetupConfig): string[] {
@@ -121,7 +125,7 @@ function problemsOf(facts: StartFacts, setup: SetupConfig): string[] {
   if (chromeFor.length > 0 && !facts.has.chrome) {
     problems.push(`Google Chrome is not installed, and these sources sign in through it: ${chromeFor.join(", ")}. Fix: brew install --cask google-chrome (or switch them off: npm run setup)`);
   }
-  if (liderReaderMissing(facts, setup) && !facts.has.uv) {
+  if (liderOn(setup) && facts.has.liderReader === "missing" && !facts.has.uv) {
     problems.push("uv is not installed, and it installs the reader of Lider BCI's site. Fix: brew install uv (or switch Lider off: npm run setup)");
   }
   return problems;
@@ -196,7 +200,7 @@ export function planStart(facts: StartFacts): StartPlan {
   return {
     ok: true,
     buildClient: facts.clientBuild !== "current",
-    buildLiderReader: liderReaderMissing(facts, setup),
+    buildLiderReader: buildsLiderReader(facts, setup),
     services,
     url,
     healthUrl: `${url}/api/health`,
@@ -224,7 +228,9 @@ export function startCheckLines(facts: StartFacts): string[] {
       `Database: server/data/nw-tracker.db (${facts.databaseExists ? "on file" : "none yet: it would be created and the first import made"})`,
       `Ports: server ${port(serverPort(facts.env), facts.portFree.server)}, ingest service ${port(ingestPort(facts.env), facts.portFree.ingest)}`,
       `App build: ${facts.clientBuild === "current" ? "up to date" : `${facts.clientBuild}, it would be built first`}`,
-      ...(liderReaderMissing(facts, facts.setup) ? ["Reader of Lider BCI's site: not installed, it would be installed first (Python packages and a browser are downloaded)"] : []),
+      ...(buildsLiderReader(facts, facts.setup)
+        ? [`Reader of Lider BCI's site: ${facts.has.liderReader === "missing" ? "not installed" : "installed from other versions"}, it would be installed first (Python packages and a browser are downloaded)`]
+        : []),
       ""
     );
   }

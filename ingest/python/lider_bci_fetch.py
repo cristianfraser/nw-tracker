@@ -188,8 +188,10 @@ def open_browser(headless: bool, solve: bool) -> Any:
     # Imported here: the library lives in this script's own environment, not in the tests'.
     from scrapling.fetchers import StealthySession
 
+    # load_dom and google_search: Scrapling turned both off by default in 0.5.4, and the site is only
+    # known to pass with them: the check is looked for on a loaded page, reached with a referer.
     return StealthySession(headless=headless, solve_cloudflare=solve, timeout=PAGE_TIMEOUT_MS,
-                           user_data_dir=str(PROFILE_DIR))
+                           user_data_dir=str(PROFILE_DIR), load_dom=True, google_search=True)
 
 
 class TurnstileFailed(RuntimeError):

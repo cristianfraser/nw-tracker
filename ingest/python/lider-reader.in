@@ -1,0 +1,6 @@
+# The one direct dependency of the Lider BCI reader (lider_bci_fetch.py). Its versions are in
+# lider-reader.lock, which the build installs exactly (ingest/src/lider/readerEnv.ts).
+# To upgrade: regenerate the lock, from ingest/python, with
+#   uv pip compile lider-reader.in --universal --python-version 3.13 --generate-hashes --upgrade -o lider-reader.lock
+# commit it, then check lider_bci_fetch.py against the new Scrapling's defaults and release notes.
+scrapling[fetchers]

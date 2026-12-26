@@ -17,7 +17,7 @@ import path from "node:path";
 import { DEFAULT_INGEST_SERVICE_PORT, DEFAULT_SERVER_PORT } from "nw-tracker-contracts";
 import type { ActivityFeedResponse } from "nw-tracker-contracts/dto/sync";
 import { parsePort } from "../numberArgs.js";
-import { buildLiderReader, LIDER_READER_BUILD_COMMAND, liderReaderReady } from "../lider/readerEnv.js";
+import { buildLiderReader, LIDER_READER_BUILD_COMMAND, liderReaderState } from "../lider/readerEnv.js";
 import { ensureDir, resolveRepoRoot } from "../paths.js";
 import { foreignDescendantGroups, readProcessTable } from "../processTree.js";
 import { liderSignInNeeded } from "../runner/liderState.js";
@@ -82,7 +82,7 @@ async function readFacts(repoRoot: string): Promise<StartFacts> {
       qpdf: onPath("qpdf"),
       pdftotext: onPath("pdftotext"),
       pythonEnv: fs.existsSync(path.join(python, ".venv", "bin", "python")),
-      liderReader: liderReaderReady(repoRoot),
+      liderReader: liderReaderState(repoRoot),
       uv: onPath("uv"),
       chrome: ["/Applications", path.join(os.homedir(), "Applications")].some((dir) => fs.existsSync(path.join(dir, "Google Chrome.app"))),
     },
@@ -156,13 +156,14 @@ async function main(): Promise<number> {
   }
   if (plan.buildClient) buildClient(repoRoot);
   if (plan.buildLiderReader) {
-    say("Lider BCI is on and what reads its site is missing: the app starts once it is installed.");
+    say("Lider BCI is on and what reads its site is to be installed: the app starts once that ends.");
     try {
       buildLiderReader({ say, repoRoot });
     } catch (err) {
       // One source's reader: the rest starts without it, and its step says the same until it is there.
       say(`It was not installed: ${err instanceof Error ? err.message : String(err)}`);
-      say(`Lider BCI is not read until it is. The next npm start tries again, or run it alone: ${LIDER_READER_BUILD_COMMAND}`);
+      const meanwhile = liderReaderState(repoRoot) === "missing" ? "Lider BCI is not read until it is." : "Lider BCI is read with what was installed before.";
+      say(`${meanwhile} The next npm start tries again, or run it alone: ${LIDER_READER_BUILD_COMMAND}`);
     }
   }
 

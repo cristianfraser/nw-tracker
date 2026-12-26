@@ -60,6 +60,7 @@ __pycache__/
 server/data/*.moved-to-*
 ingest/python/.scrapling-venv
 ingest/python/.scrapling-venv.building
+ingest/python/.scrapling-venv.previous
 
 # TypeScript incremental build state
 *.tsbuildinfo

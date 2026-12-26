@@ -348,9 +348,10 @@ paths:
     signs in by itself, even when the page holds a token.
   - Its browser profile keeps the sign-in and never the HTTP cache: after the site publishes a new build, a cached page
     stays blank.
-  - Its Python environment (`ingest/src/lider/readerEnv.ts`) is built by the wizard when Lider is answered yes and by
-    `npm start` when it is missing, never by the fetch: a scheduled run must not download a browser. The home server
-    runs neither, so there it is built by hand.
+  - Its Python environment (`ingest/src/lider/readerEnv.ts`, exact versions in `ingest/python/lider-reader.lock`) is
+    built by the wizard when Lider is answered yes and by `npm start` when it is not built from that lock, never by the
+    fetch: a scheduled run must not download a browser, and reads with what is there. The home server runs neither, so
+    there `npm run build:lider-reader -w nw-tracker-ingest` is run by hand, also after the lock changes.
 - **Server tests never import `ingest/`.** They use canonical payloads (`server/src/test/cardListingPayloads.ts`); a bank's
   decoding is tested in `ingest/`.
 
