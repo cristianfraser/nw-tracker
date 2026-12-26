@@ -270,8 +270,8 @@ export function buildDeptoPaymentScenarioRows(
   return [...historical, nextRow];
 }
 
-/** The next cuota of a loan with a fixed payment. */
-export type AgreedCuota = { cuota: number; due_on: string; payment_uf: number; payment_clp: number | null; loan_currency: string };
+/** The next cuota of a loan with a fixed payment. `outdated_by`: the day of the prepayment its payment was stated before, so the cuota is another one nobody stated yet. */
+export type AgreedCuota = { cuota: number; due_on: string; payment_uf: number; payment_clp: number | null; loan_currency: string; outdated_by: string | null };
 
 /**
  * The cuota after the ledger's last one of a loan with a fixed payment: the agreed payment, on its day.
@@ -280,12 +280,12 @@ export type AgreedCuota = { cuota: number; due_on: string; payment_uf: number; p
  */
 export function nextAgreedCuota(
   ledger: readonly DeptoMortgageSheetRow[],
-  terms: Pick<LoanTerms, "payment_type" | "cuota_day" | "first_cuota_on" | "agreed_payment" | "term_cuotas">
+  terms: Pick<LoanTerms, "payment_type" | "cuota_day" | "first_cuota_on" | "agreed_payment" | "agreed_payment_outdated_by" | "term_cuotas">
 ): AgreedCuota | null {
   if (terms.payment_type !== "fixed" || terms.cuota_day == null || terms.agreed_payment == null) return null;
   const next = nextCuotaOfLedger(ledger, terms);
   const last = ledger[ledger.length - 1];
   if (!next || !last || last.credito_restante_uf === 0) return null;
   if (terms.term_cuotas != null && next.cuota > terms.term_cuotas) return null;
-  return { ...next, ...scheduledPayment(terms.agreed_payment, next.due_on, last), payment_uf: terms.agreed_payment, loan_currency: last.loan_currency };
+  return { ...next, ...scheduledPayment(terms.agreed_payment, next.due_on, last), payment_uf: terms.agreed_payment, loan_currency: last.loan_currency, outdated_by: terms.agreed_payment_outdated_by };
 }

@@ -67,6 +67,7 @@ export const TRIAGE_FAMILY_SPECS = [
   { prefix: "mortgage-fill-stopped:", tier: "none", reason: "a prepayment to confirm or type, or a balance only the lender's papers state: the message says which, and the loan's page takes it" },
   { prefix: "mortgage-field-differs:", tier: "none", reason: "only the person knows whether what they typed or what the lender states is right: the message says where to correct it" },
   { prefix: "mortgage-cuota-day-missing:", tier: "none", reason: "only the person can state the day of the month the loan's cuota is due from: the message says where to type it" },
+  { prefix: "mortgage-agreed-payment-outdated:", tier: "none", reason: "only the person or the lender can state the cuota the bank charges after a prepayment: the loan's page proposes one to confirm" },
   { prefix: "fintual-login", tier: "none", reason: "only the person can sign in to Fintual; the message names the command" },
   { prefix: "fintual-goal-shares:", tier: "rules" },
   { prefix: "fintual-goal-nav:", tier: "rules" },

@@ -144,7 +144,7 @@ describe("mortgageUpcomingItems", () => {
   });
 
   it("lists a fixed payment at the agreed amount on its day, with no bounds, until the term ends", () => {
-    const fixed = { ...base, agreed: { paymentUf: 12.5, lastCuota: 34 }, minUf: null, maxUf: null };
+    const fixed = { ...base, agreed: { paymentUf: 12.5, lastCuota: 34, outdated: false }, minUf: null, maxUf: null };
     const items = mortgageUpcomingItems(fixed, "2026-11-12", "2027-03", flatUf);
     expect(items.map((i) => [i.cuota, i.due_iso, i.amount, i.bounds_clp, i.estimated, i.overdue])).toEqual([
       [33, "2026-11-11", 500_000, null, false, true],

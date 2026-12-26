@@ -117,7 +117,7 @@ describe("mortgage schedule", () => {
 
   describe("a stated first cuota and when the ledger opened", () => {
     const VARIABLE = { payment_type: "variable" as const, minimum_extra_cuotas: 3, annual_rate: 0.06, term_cuotas: 360 };
-    const FIXED = { payment_type: "fixed" as const, agreed_payment: 12.5, term_cuotas: 360 };
+    const FIXED = { payment_type: "fixed" as const, agreed_payment: 12.5, agreed_payment_outdated_by: null, term_cuotas: 360 };
     /** The next cuota's day, which a variable and a fixed loan must agree on. */
     function nextDueOn(opened: string, paid: string[], first_cuota_on: string | null, cuota_day = 11, firstCuota = 2): string {
       const rows = [
@@ -341,7 +341,7 @@ describe("buildDeptoPaymentScenarioRows", () => {
   });
 
   it("a fixed payment has no scenario, and its next cuota is the agreed payment until the term or the debt ends", () => {
-    const fixed = { payment_type: "fixed" as const, cuota_day: 11, first_cuota_on: null, agreed_payment: 12.5, term_cuotas: 360 };
+    const fixed = { payment_type: "fixed" as const, cuota_day: 11, first_cuota_on: null, agreed_payment: 12.5, agreed_payment_outdated_by: null, term_cuotas: 360 };
     expect(buildDeptoPaymentScenarioRows(ledger, { ...TERMS, ...fixed })).toEqual([]);
     expect(nextAgreedCuota(ledger, fixed)).toMatchObject({ cuota: 3, due_on: "2026-06-11", payment_uf: 12.5, payment_clp: Math.round(12.5 * UF_ON_MAY_11) });
     expect(nextAgreedCuota(ledger, { ...fixed, term_cuotas: 2 })).toBeNull();

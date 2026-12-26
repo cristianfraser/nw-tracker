@@ -44,6 +44,11 @@ function writeStatement(loanAccountId: number, field: StatedLoanField, source: s
   const amount = type === "amount" ? toMinorIn(Number(value), currency) : null;
   const day = type === "day" ? value : null;
   const choice = type === "payment_type" ? value : null;
+  // The write log leaves `stated_on` out, and an agreed payment holds by its day (`loanAgreedPayment.ts`): the
+  // same figure stated again later is written as a new row, or the cached pages would go on asking for it.
+  if (field === "loan.agreed_payment") {
+    db.prepare(`DELETE FROM loan_field_statements WHERE loan_account_id = ? AND field = ? AND source = ? AND stated_on < ?`).run(loanAccountId, field, source, statedOn);
+  }
   db.prepare(
     `INSERT INTO loan_field_statements (loan_account_id, field, source, amount_minor, currency, day, number, choice, stated_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (loan_account_id, field, source) DO UPDATE SET amount_minor = excluded.amount_minor, currency = excluded.currency,

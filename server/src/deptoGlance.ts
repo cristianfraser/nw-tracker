@@ -26,17 +26,18 @@
  *   formula uses, both paths alike so their saving compares, one cuota a month from the next one. The usual
  *   path amortizes the usual pace each cuota; the minimum path pays the minimum's annuity over the
  *   cuotas it is spread over (`minimumCuotasLeft`, past the term by the loan's extra cuotas).
+ *   Two lines that are the same path are sent as one (`samePath`), with no saving between them.
  *   Interest totals leave insurance out. Null while nobody stated what the minimum needs.
  * - **Fixed payment:** the list shows the agreed payment alone. A cuota is principal, interest and
  *   insurance (what is stored as extra is principal of the agreed payment), and it has no minimum.
- *   Its projection (`agreed_projection`) is one path: today's balance paid off at the stated rate by
- *   the last cuota of the stated term. The agreed payment is shown beside it and not checked against
- *   it. While nobody stated the payment type there is no next cuota either.
+ *   Its projection is one line, the agreed payment: today's balance paid off at the stated rate by the
+ *   last cuota of the stated term. The agreed payment is shown beside it and not checked against it.
+ *   While that payment is from before a prepayment (`loanAgreedPayment.ts`) no figure is shown for it;
+ *   the path does not depend on it. While nobody stated the payment type there is no next cuota either.
  */
 import type {
   AccountMortgageLedgerResponse,
   DashboardAccountRow,
-  DeptoAgreedProjectionDto,
   DeptoBalanceBandDto,
   DeptoBalancePointDto,
   DeptoCostBandDto,
@@ -58,6 +59,7 @@ import type {
   DeptoPrepayBlockDto,
   DeptoPrepayCellDto,
   DeptoProjectionDto,
+  DeptoProjectionLineDto,
   DeptoPropertyGlanceDto,
   DeptoPropertyPlBandDto,
   DeptoPropertyValueBandDto,
@@ -563,8 +565,11 @@ function buildMortgage(
   return {
     payments,
     balance,
-    projection: nextScenario == null ? null : deptoProjection({ ledger, next: nextScenario, terms, unit, asOf }),
-    ...(fixed ? { agreed_projection: deptoAgreedProjection({ next: mortgageLedger.agreed_next ?? null, balance: balance.left_loan, terms, asOf }) } : {}),
+    projection: fixed
+      ? deptoAgreedProjection({ next: mortgageLedger.agreed_next ?? null, balance: balance.left_loan, terms, asOf })
+      : nextScenario == null
+        ? null
+        : deptoProjection({ ledger, next: nextScenario, terms, unit, asOf }),
     monthly_rate: loanMonthlyRate(ledger),
   };
 }
@@ -699,11 +704,14 @@ export function deptoPaymentsList(args: {
       min_share: null,
       max_share: null,
       quoted: false,
-      agreed: {
-        loan: payment_loan,
-        pay: requireNumber(payment_pay, "the agreed payment in the payment currency"),
-        share: Math.min(1, payment_loan / scale),
-      },
+      agreed:
+        payment_loan == null
+          ? null
+          : {
+              loan: payment_loan,
+              pay: requireNumber(payment_pay, "the agreed payment in the payment currency"),
+              share: Math.min(1, payment_loan / scale),
+            },
     };
   }
 
@@ -879,21 +887,27 @@ export function deptoAgreedProjection(args: {
   balance: number;
   terms: Pick<LoanTerms, "annual_rate" | "term_cuotas" | "cuota_day">;
   asOf: string;
-}): DeptoAgreedProjectionDto | null {
+}): DeptoProjectionDto | null {
   const { next, balance, asOf } = args;
   const { annual_rate: annualRate, term_cuotas: termCuotas, cuota_day: cuotaDay } = args.terms;
   if (next == null || annualRate == null || termCuotas == null || cuotaDay == null) return null;
   const cuota = numericCuota(next.cuota);
   if (cuota == null) throw new Error(`depto glance: cuota '${next.cuota}' is not a number`);
   const annuityCuotas = termCuotas - cuota + 1;
-  return {
-    payment_loan: next.payment_loan,
-    payment_pay: next.payment_pay,
-    payoff: projectPayoff({ balance, monthlyRate: annualRate / 12, firstDate: next.occurred_on, cuotaDay, asOf, mode: { annuityCuotas } }),
-  };
+  const payoff = projectPayoff({ balance, monthlyRate: annualRate / 12, firstDate: next.occurred_on, cuotaDay, asOf, mode: { annuityCuotas } });
+  return { lines: [{ kind: "agreed", payment_loan: next.payment_loan, payment_pay: next.payment_pay, awaiting_since: next.awaiting_since, payoff }], saving: null, terms: [] };
 }
 
-/** The payoff projection, its three blocks and the term strip with the usual pace in it. */
+/** Whether two paths are one: the same cuotas on the same days, the same balance after each to the loan's coin. */
+function samePath(a: DeptoPayoffPathDto, b: DeptoPayoffPathDto, loanCurrency: string): boolean {
+  const coin = currencySmallestCoin(loanCurrency);
+  return (
+    a.path.length === b.path.length &&
+    a.path.every((p, i) => p.date === b.path[i]!.date && Math.abs(p.balance_loan - b.path[i]!.balance_loan) < coin / 2)
+  );
+}
+
+/** A variable payment's projection: the usual pace and the minimum, or one line when they are the same path, and the term strip. */
 export function deptoProjection(args: {
   /** The whole ledger, pie first: the row before a loan's first cuota is the pie's. */
   ledger: readonly DeptoMortgageSheetRow[];
@@ -910,7 +924,7 @@ export function deptoProjection(args: {
   if (args.terms.annual_rate == null || termCuotas == null || cuotaDay == null || extraCuotas == null) return null;
   const usualPace = mortgageUsualPace(ledger);
   if (usualPace == null) return null;
-  const { pace_loan: pace, monthly_rate: rate, balance_loan: balance, last_cuota: lastCuota } = usualPace;
+  const { pace_loan: pace, balance_loan: balance, last_cuota: lastCuota } = usualPace;
   const lastNumber = numericCuota(lastCuota.cuota);
   if (lastNumber == null) throw new Error(`depto glance: cuota '${lastCuota.cuota}' is not a number`);
   // Past the last cuota it is spread over there is no minimum either.
@@ -919,8 +933,8 @@ export function deptoProjection(args: {
   const statedRate = args.terms.annual_rate / 12;
   const usual = projectPayoff({ balance, monthlyRate: statedRate, firstDate: next.occurred_on, cuotaDay, asOf, mode: { pace } });
   const minimum = projectPayoff({ balance, monthlyRate: statedRate, firstDate: next.occurred_on, cuotaDay, asOf, mode: { annuityCuotas } });
-  const savingLoan = minimum.interest_loan - usual.interest_loan;
   const loanCurrency = lastCuota.loan_currency;
+  const paysMinimum = samePath(usual, minimum, loanCurrency);
 
   const usualPaymentLoan = usualPacePaymentsLoan(usualPace, 1)[0];
   if (usualPaymentLoan == null) throw new Error("depto glance: a paid-off loan has a next cuota");
@@ -936,7 +950,7 @@ export function deptoProjection(args: {
       years: minimumYears,
       payment_loan: next.min_payment_loan,
       payment_pay: next.min_payment_pay,
-      highlighted: false,
+      highlighted: paysMinimum,
     },
     ...next.scenarios.map(
       (c): Term => ({
@@ -948,21 +962,21 @@ export function deptoProjection(args: {
       })
     ),
   ];
-  const usualTerm: Term = {
-    term: "usual",
-    years: usual.years,
-    payment_loan: usualPaymentLoan,
-    payment_pay: Math.round(usualPaymentLoan * payRate.mid * payCoin) / payCoin,
-    highlighted: true,
-  };
-  const at = terms.findIndex((t) => t.years == null || t.years < usual.years);
-  terms.splice(at < 0 ? terms.length : at, 0, usualTerm);
+  const usualPaymentPay = Math.round(usualPaymentLoan * payRate.mid * payCoin) / payCoin;
+  const atMaximum = terms.find(
+    (t) => t.term === "max" && t.payment_loan != null && Math.abs(t.payment_loan - usualPaymentLoan) < currencySmallestCoin(loanCurrency) / 2
+  );
+  if (atMaximum) atMaximum.highlighted = true;
+  else if (!paysMinimum) {
+    const at = terms.findIndex((t) => t.years == null || t.years < usual.years);
+    terms.splice(at < 0 ? terms.length : at, 0, { term: "usual", years: usual.years, payment_loan: usualPaymentLoan, payment_pay: usualPaymentPay, highlighted: true });
+  }
 
+  const usualLine: DeptoProjectionLineDto = { kind: "usual", payment_loan: usualPaymentLoan, payment_pay: usualPaymentPay, awaiting_since: null, payoff: usual };
+  if (paysMinimum) return { lines: [usualLine], saving: null, terms };
+  const savingLoan = minimum.interest_loan - usual.interest_loan;
   return {
-    monthly_rate: rate,
-    usual,
-    usual_payment_loan: usualPaymentLoan,
-    minimum,
+    lines: [usualLine, { kind: "minimum", payment_loan: next.min_payment_loan, payment_pay: next.min_payment_pay, awaiting_since: null, payoff: minimum }],
     saving: {
       interest_loan: savingLoan,
       interest: valueIn(savingLoan, loanCurrency, unit, asOf, "debt", "the interest saved"),

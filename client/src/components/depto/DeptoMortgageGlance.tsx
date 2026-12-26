@@ -2,7 +2,7 @@ import { cn } from "../../cn";
 import { useTranslation } from "../../i18n";
 import { PageGridTile } from "../layout/PageGridTile";
 import { loadableClass } from "../ui/Loadable";
-import type { DeptoAgreedProjectionDto, DeptoBalanceBandDto, DeptoPayoffPathDto, DeptoProjectionDto } from "../../types";
+import type { DeptoBalanceBandDto, DeptoPayoffPathDto, DeptoProjectionDto } from "../../types";
 import { BalanceChart, ChartBox, ProjectionChart } from "./DeptoCharts";
 import { pct1, signedMoney, toneOf, years1 } from "./deptoFormat";
 import styles from "./Depto.module.css";
@@ -114,42 +114,10 @@ function PayoffEnd({ payoff, loanCurrency, accent = false }: { payoff: DeptoPayo
   );
 }
 
-/** The payoff of a loan with a fixed payment: the balance so far, the agreed payment and its path to the term's last cuota. */
-export function DeptoAgreedProjection({
-  balance,
-  projection,
-  loanCurrency,
-  payCurrency,
-}: {
-  balance: DeptoBalanceBandDto;
-  projection: DeptoAgreedProjectionDto;
-  loanCurrency: string;
-  payCurrency: string;
-}) {
-  const { t } = useTranslation();
-  const { payoff, payment_loan, payment_pay } = projection;
-  return (
-    <PageGridTile id="depto-projection" className={cn(styles.scope, styles.projection)}>
-      <ChartBox ariaLabel={t("accountDetail.depto.projectionChart")}>
-        {(cw, ch) => <ProjectionChart balance={balance} payoff={payoff} loanCurrency={loanCurrency} w={cw} h={ch} />}
-      </ChartBox>
-      <div className={styles.payoff}>
-        <div>
-          <div className={styles.q}>
-            {t("accountDetail.depto.usualPace", { amount: formatMoney({ value: payment_loan, currency: loanCurrency }) })}
-            {payment_pay != null ? ` · ${formatMoney({ value: payment_pay, currency: payCurrency })}` : null}
-          </div>
-          <PayoffEnd payoff={payoff} loanCurrency={loanCurrency} accent />
-        </div>
-      </div>
-    </PageGridTile>
-  );
-}
-
 /**
- * The payoff projection: the balance so far and the two paths to zero (the usual pace, the
- * minimum), their end dates, cuotas, years and interest, the saving between them, then the term
- * strip with the usual pace at its place.
+ * The payoff projection: the balance so far and each line the server sends to zero (a fixed payment
+ * has one), with its end date, cuotas, years and interest; then, when the server sends them, the
+ * saving between the lines and the term strip.
  */
 export function DeptoProjection({
   balance,
@@ -165,45 +133,51 @@ export function DeptoProjection({
   payCurrency: string;
 }) {
   const { t } = useTranslation();
-  const { usual, minimum, saving } = projection;
+  const { lines, saving, terms } = projection;
   const term = (s: DeptoProjectionDto["terms"][number]) =>
     s.term === "max" ? t("accountDetail.depto.termMax") : t("accountDetail.depto.termYears", { years: years1(s.years ?? 0) });
+  const label = (line: DeptoProjectionDto["lines"][number]) => {
+    if (line.kind === "minimum") return t("accountDetail.depto.minimum");
+    if (line.awaiting_since != null) return t("accountDetail.depto.awaitingPayment", { date: line.awaiting_since });
+    if (line.payment_loan == null) return "—";
+    return t("accountDetail.depto.usualPace", { amount: formatMoney({ value: line.payment_loan, currency: loanCurrency }) });
+  };
   return (
     <PageGridTile id="depto-projection" className={cn(styles.scope, styles.projection)}>
       <ChartBox ariaLabel={t("accountDetail.depto.projectionChart")}>
-        {(cw, ch) => <ProjectionChart balance={balance} payoff={usual} minimum={minimum} loanCurrency={loanCurrency} w={cw} h={ch} />}
+        {(cw, ch) => <ProjectionChart balance={balance} lines={lines} loanCurrency={loanCurrency} w={cw} h={ch} />}
       </ChartBox>
       <div className={styles.payoff}>
-        <div>
-          <div className={styles.q}>
-            {t("accountDetail.depto.usualPace", {
-              amount: formatMoney({ value: projection.usual_payment_loan, currency: loanCurrency }),
-            })}
-          </div>
-          <PayoffEnd payoff={usual} loanCurrency={loanCurrency} accent />
-        </div>
-        <div>
-          <div className={styles.q}>{t("accountDetail.depto.minimum")}</div>
-          <PayoffEnd payoff={minimum} loanCurrency={loanCurrency} />
-        </div>
-        <div>
-          <div className={styles.q}>{t("accountDetail.depto.saving")}</div>
-          <div className={cn("mono", styles.payoffKey, styles[toneOf(saving.interest_loan) ?? "muted"])}>{signedMoney(saving.interest_loan, loanCurrency)}</div>
-          <div className={cn("mono", styles.q)}>
-            {formatMoney({ value: saving.interest, currency: unit })} · {t("accountDetail.depto.yearsEarlier", { years: years1(saving.years_earlier) })}
-          </div>
-        </div>
-      </div>
-      <div className={cn("mono", styles.terms)}>
-        {projection.terms.map((s) => (
-          <div key={String(s.term)} className={s.highlighted ? styles.you : undefined}>
-            <em>{term(s)}</em>
-            <span>{s.payment_loan != null ? formatMoney({ value: s.payment_loan, currency: loanCurrency }) : "—"}</span>
-            <i>{s.payment_pay != null ? formatMoney({ value: s.payment_pay, currency: payCurrency }) : "—"}</i>
+        {lines.map((line, i) => (
+          <div key={line.kind}>
+            <div className={styles.q}>
+              {label(line)}
+              {line.kind === "agreed" && line.payment_pay != null ? ` · ${formatMoney({ value: line.payment_pay, currency: payCurrency })}` : null}
+            </div>
+            <PayoffEnd payoff={line.payoff} loanCurrency={loanCurrency} accent={i === 0} />
           </div>
         ))}
+        {saving ? (
+          <div>
+            <div className={styles.q}>{t("accountDetail.depto.saving")}</div>
+            <div className={cn("mono", styles.payoffKey, styles[toneOf(saving.interest_loan) ?? "muted"])}>{signedMoney(saving.interest_loan, loanCurrency)}</div>
+            <div className={cn("mono", styles.q)}>
+              {formatMoney({ value: saving.interest, currency: unit })} · {t("accountDetail.depto.yearsEarlier", { years: years1(saving.years_earlier) })}
+            </div>
+          </div>
+        ) : null}
       </div>
+      {terms.length > 0 ? (
+        <div className={cn("mono", styles.terms)}>
+          {terms.map((s) => (
+            <div key={String(s.term)} className={s.highlighted ? styles.you : undefined}>
+              <em>{term(s)}</em>
+              <span>{s.payment_loan != null ? formatMoney({ value: s.payment_loan, currency: loanCurrency }) : "—"}</span>
+              <i>{s.payment_pay != null ? formatMoney({ value: s.payment_pay, currency: payCurrency }) : "—"}</i>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </PageGridTile>
   );
 }
-
