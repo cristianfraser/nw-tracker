@@ -6,6 +6,7 @@ import { clearAggregationCache } from "./cacheRegistry.js";
 import { db } from "./db.js";
 import "./expenseAssignmentWrites.js";
 import { declareFintualGoal } from "./fintualGoalDeclare.js";
+import { promoteBankCreditToTransfer } from "./fintualWithdrawalPairing.js";
 import { buildDepositsReconciliationPagePayload, classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
 import { rolledBack } from "./ingestReceiver.js";
 import { checkBrokerLines, runLedgerIntegrityCheck } from "./ledgerIntegrity.js";
@@ -61,6 +62,14 @@ describe("bank lines that name a broker", () => {
     broker(w, "1811-01-01", 900, FLOW_KIND_OPENING_BALANCE);
     const old = bankLine(w, "1811-06-05", AMOUNT);
     expect(found(w)).toEqual([[old, "before_first_document"]]);
+  }));
+
+  it("take a wire paired into a transfer for the broker's history, though the bank's document is its evidence", world((w) => {
+    db.prepare(`DELETE FROM movements WHERE account_id = ?`).run(w.goal);
+    for (const day of ["1812-02-10", "1812-11-10"]) promoteBankCreditToTransfer(bankLine(w, day, 900), w.goal, w.bank, "vitest named lines", "1.5", day);
+    const inside = bankLine(w, "1812-06-05", AMOUNT);
+    const old = bankLine(w, "1812-01-05", AMOUNT);
+    expect(found(w)).toEqual([[inside, "no_matching_row"], [old, "before_first_document"]]);
   }));
 
   it("are only those whose text names a broker the install has", world((w) => {

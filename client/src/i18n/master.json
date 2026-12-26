@@ -8542,8 +8542,8 @@
       "es": "Movimientos del banco que nombran a una corredora, sin movimiento en ella"
     },
     "brokerLinesExplain": {
-      "en": "A credit from a fund with no withdrawal document means the fund still shows units it no longer has.",
-      "es": "Un abono de un fondo sin documento de rescate significa que el fondo todavía muestra cuotas que ya no tiene."
+      "en": "On a new install with gaps in its history, a credit from a fund with no withdrawal document means the fund still shows units it no longer has.",
+      "es": "En una instalación nueva con vacíos en su historia, un abono de un fondo sin documento de rescate significa que el fondo todavía muestra cuotas que ya no tiene."
     },
     "brokerLineNoMatchingRow": {
       "en": "No broker movement matches, though there are earlier and later ones",

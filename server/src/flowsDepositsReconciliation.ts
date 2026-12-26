@@ -476,7 +476,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
   // what income excludes as a capital return. Keys are identical (same loadNetWorthCapitalReturnLedgerOutflows).
   // Built before the deposit totals so the internal-transfer pass can reclassify both sides first.
   const capitalReturnClaims = loadCapitalReturnClaims();
-  const consumedOutflowKeys = new Set(capitalReturnClaims.values());
+  const consumedOutflowKeys = capitalReturnClaims.outflowKeys;
   const transferOutflow = transferOutflowReader(new Set(accounts.map((a) => a.account_id)), checkingBucketIds);
   // Buda buffer outflows are mostly internal (buys fund coins); only `retiro` (Buda → checking) is a
   // real crypto→checking redemption. Keep those, skip the rest of the buffer's outflows and all coin
@@ -585,7 +585,7 @@ export function classifyDepositsReconciliation(): DepositReconciliationLedger {
     ...rows.filter((r) => r.status === "unlinked_for_person").map((r) => r.movement_id),
     ...redemptions.flatMap((r) => (r.status === "unlinked_for_person" ? (redemptionMovementIds.get(r) ?? []) : [])),
   ]);
-  const broker_lines: DepositBrokerLineRow[] = listBrokerNamedLines(() => mirrorCandidates, () => capitalReturnClaims)
+  const broker_lines: DepositBrokerLineRow[] = listBrokerNamedLines(() => mirrorCandidates, () => capitalReturnClaims.byCredit)
     .filter((l) => !l.waits_on.some((id) => listedAsWaiting.has(id)))
     .map(({ waits_on: _waits, broker: _broker, ...l }) => {
       const amount_usd = clpToUsdAtDate(l.amount_clp, l.occurred_on);

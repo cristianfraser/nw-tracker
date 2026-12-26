@@ -298,21 +298,24 @@ function toCheckingIncomeLine(
   };
 }
 
+/**
+ * What this income build matched as capital returns, for the deposits reconciliation: the net-worth ledger outflows
+ * it consumed (netWorthCapitalLedgerOutflowPairKey), and for each checking credit the outflow it took (several
+ * credits of a wire batch take one).
+ */
+type CapitalReturnClaims = { outflowKeys: ReadonlySet<string>; byCredit: ReadonlyMap<number, string> };
+
 type CheckingIncomeComputation = {
   payload: FlowsCheckingIncomePayload;
-  /** Checking credit → the net-worth ledger outflow (netWorthCapitalLedgerOutflowPairKey) this income build
-   *  matched it to as a capital return (several credits of a wire batch → one). Reused by the deposits
-   *  reconciliation: those redemptions are linked, those credits have their other side. */
-  ledgerOutflowKeyByCreditId: Map<number, string>;
+  capitalReturnClaims: CapitalReturnClaims;
 };
 
 export function buildFlowsCheckingIncomePayload(): FlowsCheckingIncomePayload {
   return computeCheckingIncome().payload;
 }
 
-/** The checking credits the income filter matched to a net-worth outflow, each with that outflow's key. */
-export function loadCapitalReturnClaims(): Map<number, string> {
-  return computeCheckingIncome().ledgerOutflowKeyByCreditId;
+export function loadCapitalReturnClaims(): CapitalReturnClaims {
+  return computeCheckingIncome().capitalReturnClaims;
 }
 
 function computeCheckingIncome(): CheckingIncomeComputation {
@@ -504,7 +507,7 @@ function computeCheckingIncome(): CheckingIncomeComputation {
       filtered_lines,
       refund_lines,
     },
-    ledgerOutflowKeyByCreditId,
+    capitalReturnClaims: { outflowKeys: filterCtx.consumedCapitalReturnLedgerOutflowKeys, byCredit: ledgerOutflowKeyByCreditId },
   };
 }
 

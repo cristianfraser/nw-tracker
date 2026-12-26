@@ -49,7 +49,7 @@ export type BrokerNamedLine = {
 };
 
 /** The first and last day of each broker's history on file; a broker with none has no entry. */
-function brokerHistories(accountBroker: ReadonlyMap<number, BrokerSlug>): Map<BrokerSlug, { first: string; last: string }> {
+function brokerHistories(brokers: ReadonlySet<BrokerSlug>): Map<BrokerSlug, { first: string; last: string }> {
   const span = db.prepare(
     `SELECT MIN(m.occurred_on) AS first, MAX(m.occurred_on) AS last FROM movements m
      WHERE ? IN (m.account_id, m.from_account_id, m.to_account_id)
@@ -57,14 +57,16 @@ function brokerHistories(accountBroker: ReadonlyMap<number, BrokerSlug>): Map<Br
        AND NOT COALESCE(${movementSourceKindInSql("m", CHECKING_LISTED_SOURCE_KINDS)}, 0)`
   );
   const out = new Map<BrokerSlug, { first: string; last: string }>();
-  for (const [accountId, broker] of accountBroker) {
-    const own = span.get(accountId) as { first: string | null; last: string | null };
-    if (own.first == null || own.last == null) continue;
-    const so = out.get(broker);
-    out.set(broker, {
-      first: so == null || own.first < so.first ? own.first : so.first,
-      last: so == null || own.last > so.last ? own.last : so.last,
-    });
+  for (const broker of brokers) {
+    for (const accountId of brokerAccountIds(broker)) {
+      const own = span.get(accountId) as { first: string | null; last: string | null };
+      if (own.first == null || own.last == null) continue;
+      const so = out.get(broker);
+      out.set(broker, {
+        first: so == null || own.first < so.first ? own.first : so.first,
+        last: so == null || own.last > so.last ? own.last : so.last,
+      });
+    }
   }
   return out;
 }
@@ -147,7 +149,7 @@ function freeRowReader(checking: ReadonlySet<number>, linkedDeposits: ReadonlySe
  */
 export function listBrokerNamedLines(
   candidates: () => readonly MirrorPairCandidate[] = listMirrorPairCandidates,
-  claims: () => ReadonlyMap<number, string> = loadCapitalReturnClaims
+  claims: () => ReadonlyMap<number, string> = () => loadCapitalReturnClaims().byCredit
 ): BrokerNamedLine[] {
   const accountBroker = brokerByAccount();
   const installed = new Set(accountBroker.values());
@@ -168,7 +170,7 @@ export function listBrokerNamedLines(
   const links = depositLinks();
   const claimed = claims();
   const offered = offeredCounterparts(candidates());
-  const histories = brokerHistories(accountBroker);
+  const histories = brokerHistories(installed);
   const hasFreeRow = freeRowReader(checking, links.deposits, new Set(claimed.values()));
 
   const out: BrokerNamedLine[] = [];

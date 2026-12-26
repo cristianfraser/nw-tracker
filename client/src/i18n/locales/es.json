@@ -2996,7 +2996,7 @@
     "sectionNoCheckingSource": "Falta una cartola de esos días",
     "sectionForPerson": "Hay un movimiento que calza: confirma el par",
     "brokerLinesTitle": "Movimientos del banco que nombran a una corredora, sin movimiento en ella",
-    "brokerLinesExplain": "Un abono de un fondo sin documento de rescate significa que el fondo todavía muestra cuotas que ya no tiene.",
+    "brokerLinesExplain": "En una instalación nueva con vacíos en su historia, un abono de un fondo sin documento de rescate significa que el fondo todavía muestra cuotas que ya no tiene.",
     "brokerLineNoMatchingRow": "Ningún movimiento de la corredora calza, aunque los hay antes y después",
     "brokerLineAfterLast": "Todavía no hay un documento de la corredora tan reciente",
     "brokerLineBeforeFirst": "No hay un documento de la corredora tan antiguo",

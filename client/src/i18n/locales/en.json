@@ -2996,7 +2996,7 @@
     "sectionNoCheckingSource": "A bank statement is missing for those days",
     "sectionForPerson": "A movement fits: confirm the pair",
     "brokerLinesTitle": "Bank movements that name a broker, with no broker movement",
-    "brokerLinesExplain": "A credit from a fund with no withdrawal document means the fund still shows units it no longer has.",
+    "brokerLinesExplain": "On a new install with gaps in its history, a credit from a fund with no withdrawal document means the fund still shows units it no longer has.",
     "brokerLineNoMatchingRow": "No broker movement matches, though there are earlier and later ones",
     "brokerLineAfterLast": "No broker document that recent yet",
     "brokerLineBeforeFirst": "No broker document that old",
