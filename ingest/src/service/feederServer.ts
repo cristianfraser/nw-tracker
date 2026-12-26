@@ -6,6 +6,7 @@ import {
   FEEDER_MAIL_DUE_PATH,
   FEEDER_PARSE_PATH,
   FEEDER_RUNS_PATH,
+  FEEDER_SOURCE_SWITCHES_PATH,
   GROCERY_RECEIPTS_FEEDER_PATH,
   JOB_HEARTBEAT_INTERVAL_MS,
   feederParseRequestSchema,
@@ -30,8 +31,8 @@ import {
 /**
  * The ingest service's own HTTP side of the run protocol (docs/ingest-split-plan.md, Phase 2):
  * `POST /runs` takes one run at a time — 202 at once, the run in the background, its report
- * sent to the server when it ends — and `GET /health` says what is running. Local connections
- * only; `token` (optional, the same `INGEST_TOKEN` the server has) adds a bearer check.
+ * sent to the server when it ends — `GET /health` says what is running, and `GET /source-switches`
+ * which sources are on, asked before each run is requested. Local connections only; `token` (optional, the same `INGEST_TOKEN` the server has) adds a bearer check.
  */
 
 /** One upload format's reader: the file, its name, and the request's `issuer` (card statement PDFs). */
@@ -52,7 +53,10 @@ export type FeederDeps = {
   santanderState: () => SantanderState;
   /** The Lider BCI facts for a report written here (a run that could not start). */
   liderState: () => LiderState | null;
-  /** The installation's source switches, for the same report: left out of it, every source would read as on. */
+  /**
+   * The installation's source switches, read from the file on each call: for the same report (left out
+   * of it, every source would read as on) and for the server's question before a run.
+   */
   sourceSwitches: () => SourceSwitchesReport;
   log: (message: string) => void;
   token?: string | null;
@@ -225,6 +229,7 @@ export function createFeederServer(deps: FeederDeps): { server: http.Server; cur
       if (refusal) return send(res, refusal.status, { error: refusal.reason === "remote" ? "local connections only" : "token" });
       const url = new URL(req.url ?? "/", "http://localhost");
       if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true, running: current });
+      if (req.method === "GET" && url.pathname === FEEDER_SOURCE_SWITCHES_PATH) return send(res, 200, deps.sourceSwitches());
       if (await handleGroceryReceipts(deps.groceryReceipts, req, res, url.pathname)) return;
       if (req.method === "POST" && url.pathname === FEEDER_MAIL_DUE_PATH) {
         const mailDue = deps.mailDue;

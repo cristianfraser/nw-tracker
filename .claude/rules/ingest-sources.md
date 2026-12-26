@@ -694,13 +694,13 @@ paths:
 - **A switched-off step is a skip whose outcome says `skipped`**, with `ok` true and an empty result so the gates find
   nothing. Code that records a bank read from `ok` must look at `skipped` first: no session was opened.
 - **The server knows the switches only from what ingest states** (`source_switches`, stored whole in the table of that
-  name, `server/src/sourceSwitches.ts`): when the service starts and in every run report. It never reads the file. A
-  statement without the field is an installation with no `setup.json`, stored as every source on, so a feeder that
+  name, `server/src/sourceSwitches.ts`): when the service starts, when the server asks before it requests a run, and in
+  every run report. It never reads the file. A statement without the field is an installation with no `setup.json`, stored as every source on, so a feeder that
   stops sending it switches everything back on.
   - **No rows means nothing was stated yet, never «every source on»**: the first market sync of a new installation can
     run before the statement arrives.
-  - A change in the wizard reaches the server with the next statement. Until then it may still ask for the read, which
-    ingest leaves out either way.
+  - What a run is asked for is decided after that question, never from the last report: a source just switched on would
+    be left out of the first run after it.
   - The polls themselves are always scheduled: they carry the work no switch covers, and the report.
   - A step left out by a switch is a skip that names its `source`. Only such a skip settles a failed step without a
     pass (`resolveSwitchedOffIngestUnits`): any other skip still resolves nothing.

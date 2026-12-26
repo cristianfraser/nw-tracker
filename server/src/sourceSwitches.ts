@@ -1,14 +1,14 @@
 /**
  * The installation's source switches, as the server knows them: ingest owns them
- * (`cfraser/setup.json`, written by `npm run setup`) and states them when its service starts and in
- * every run report, and each statement is stored whole in `source_switches` (migration 474). The
- * scheduler and the condition checks read the table, never the file.
+ * (`cfraser/setup.json`, written by `npm run setup`) and states them when its service starts, when the
+ * server asks before it requests a run (`dispatchIngestJob`) and in every run report. Each statement is
+ * stored whole in `source_switches` (migration 474). The scheduler and the condition checks read the
+ * table, never the file.
  *
  * An installation with no setup file states none and has every source on: that is stored as such, so
  * **no rows means only that ingest has stated nothing yet**. What the server reads itself then waits
  * (`sourceStatedOn`): a new installation's first market sync can run before the statement arrives.
- * What it asks ingest for does not wait, since ingest leaves a switched-off source's steps out. For
- * the same reason a change made in the wizard may reach the server only with the next statement.
+ * What it asks ingest for does not wait, since ingest leaves a switched-off source's steps out.
  */
 import { SOURCE_IDS, type SourceId, type SourceSwitches } from "nw-tracker-contracts";
 import { resolveAppMessages } from "./appMessages.js";
