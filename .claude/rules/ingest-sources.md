@@ -476,6 +476,8 @@ paths:
   files, compared by what they print. A copy that reads differently fails the month.
   - When only a newer parser makes a copy read differently, read the payslip again: it re-reads its copies too (the
     command is under «A new document a parser misread»).
+  - Each employer has its own Buk address, so it is the install's (`"site"` in `buk-fetch.json`, `buk/site.ts`), never
+    in code. Only the portal's read needs it: the mailed payslips are read without it.
   - The portal signs in with the work e-mail. Its table must be opened without `?source_request=Shortcuts`, which lists
     only three months.
 - **F22 settlements are linked by a person's run, never matched at runtime** (`server/scripts/link-f22-settlements.ts`,
