@@ -65,7 +65,8 @@ import { IngestConflict, IngestRefusal } from "./ingestReceiver.js";
 import { commitMortgagePayment } from "./mortgagePaymentCreate.js";
 import { loanPaymentType, loanTerms } from "./loanTerms.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
-import { computeMortgagePaymentRow, numericCuota } from "./mortgagePaymentCompute.js";
+import { numericCuota } from "./loanSchedule.js";
+import { computeMortgagePaymentRow } from "./mortgagePaymentCompute.js";
 import type { MortgagePaymentInput } from "./mortgagePaymentTypes.js";
 import { isQuoteFromBeforePrepayment, mortgageLenderQuoteOfPaidCuota, type StoredLenderQuote } from "./mortgageLenderQuotes.js";
 

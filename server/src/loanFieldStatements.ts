@@ -9,7 +9,7 @@ import { db } from "./db.js";
 import { fromMinorIn, toMinorIn } from "./displayUnits.js";
 
 export const STATED_LOAN_FIELDS = [
-  "loan.payment_type", "loan.cuota_day", "loan.minimum_extra_cuotas", "loan.agreed_payment",
+  "loan.payment_type", "loan.cuota_day", "loan.grace_cuotas", "loan.first_cuota_number", "loan.debt_outside_balance", "loan.agreed_payment",
   "loan.starts_on", "loan.original_principal", "loan.balance_after_grace", "loan.term_cuotas", "loan.annual_rate", "loan.life_insurance_factor", "loan.first_cuota_on",
 ] as const;
 export type StatedLoanField = (typeof STATED_LOAN_FIELDS)[number];

@@ -1,14 +1,17 @@
 import type { DeptoMortgageSheetRow as MortgageLedgerRowDto } from "nw-tracker-contracts/dto";
 import { isDeptoPieCuota, isDeptoPrepagoCuota } from "./deptoDividendosLedger.js";
+import { chargedBase } from "./loanSchedule.js";
+import type { LoanTerms } from "./loanTerms.js";
 
 /**
  * A loan's own monthly rate, read from its ledger (pie first): the interest of its last regular
- * cuota over the balance its bank sequence left before it, a prepago in between included — the
+ * cuota over what it was charged on: the balance its bank sequence left before it, plus the loan's debt
+ * outside that balance (`loanSchedule.ts`), a prepago in between included — the
  * lender recomputes the cuota on the balance after a prepago, so that ratio is the same monthly
  * rate as the cuotas either side, not the rate on the balance before the prepago. Null while the
- * loan has no regular cuota.
+ * loan has no regular cuota, or nobody stated that debt.
  */
-export function loanMonthlyRate(ledger: readonly MortgageLedgerRowDto[]): number | null {
+export function loanMonthlyRate(ledger: readonly MortgageLedgerRowDto[], terms: Pick<LoanTerms, "debt_outside_balance">): number | null {
   if (!ledger[0] || !isDeptoPieCuota(ledger[0].cuota)) throw new Error("loan rate: the ledger does not open with the pie");
   let last = -1;
   for (let i = 1; i < ledger.length; i++) if (!isDeptoPrepagoCuota(ledger[i]!.cuota)) last = i;
@@ -21,5 +24,6 @@ export function loanMonthlyRate(ledger: readonly MortgageLedgerRowDto[]): number
   if (cuota.interes_loan == null || !Number.isFinite(cuota.interes_loan)) {
     throw new Error(`loan rate: cuota ${cuota.cuota} states no interest`);
   }
-  return cuota.interes_loan / before;
+  const base = chargedBase(before, terms);
+  return base == null ? null : cuota.interes_loan / base;
 }

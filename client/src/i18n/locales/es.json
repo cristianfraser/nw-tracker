@@ -1129,6 +1129,8 @@
       "equityPaid": "Pagado por la propiedad hasta ese día",
       "paymentCurrency": "Pagos cobrados en",
       "create": "Agregar propiedad",
+      "graceNote": "Los meses de gracia son los primeros, sin cuota, cuyos intereses se suman a la deuda; ingresa 0 si no hubo. La deuda que queda fuera es lo que la institución usa para cobrar intereses por sobre el saldo que informa; ingresa 0 si cobra sobre ese saldo.",
+      "zeroOrMoreRequired": "Ingresa un número en «{{field}}»; 0 si no hay.",
       "numberRequired": "Ingresa un número mayor que cero en «{{field}}».",
       "paymentTypeRequired": "Elige el tipo de dividendo.",
       "created": "Propiedad agregada.",
@@ -2053,6 +2055,7 @@
       "colAccumulated": "Acumulado"
     },
     "depto": {
+      "outsideBalance": "Incluye {{amount}} que se deben aparte del saldo que informa la institución.",
       "loanData": {
         "title": "Datos del crédito",
         "complete": "Están todos los datos que el crédito necesita.",
@@ -2091,6 +2094,20 @@
           "confirm": "Sí, el dividendo ahora es {{amount}}",
           "figure": "Nuevo dividendo pactado, con seguros ({{currency}})",
           "figureRequired": "Ingresa el nuevo dividendo pactado."
+        },
+        "graceProposal": {
+          "months": "La primera cuota registrada es la número {{number}}, así que el crédito parece haber tenido meses de gracia ({{months}}) que la institución numera. El contrato dice cuántos.",
+          "none": "La primera cuota registrada es la número 1, poco después del inicio del crédito, así que parece no haber tenido meses de gracia.",
+          "confirmMonths": "Sí, meses de gracia: {{months}}",
+          "confirmNone": "Sí, sin meses de gracia"
+        },
+        "outsideProposal": {
+          "ask": "En {{cuotas}} cuotas la institución cobró intereses sobre {{amount}} más que el saldo que informa. Eso también se debe: si lo confirmas, se suma a la deuda y se usa en las cuotas que vienen.",
+          "none": "En {{cuotas}} cuotas la institución cobró intereses sobre el saldo que informa, así que no se debe nada aparte.",
+          "confirm": "Sí, se deben {{amount}} más",
+          "confirmNone": "Sí, nada aparte del saldo",
+          "figure": "Deuda que el saldo de la institución deja fuera ({{currency}})",
+          "figureRequired": "Ingresa la deuda que el saldo deja fuera; 0 si no hay."
         },
         "paymentType": {
           "none": "Sin indicar",
@@ -4964,7 +4981,9 @@
       "balance_after_grace": "deuda después de los meses de gracia",
       "payment_type": "tipo de dividendo",
       "cuota_day": "día del mes de la cuota",
-      "minimum_extra_cuotas": "cuotas adicionales en el plazo de la cuota mínima",
+      "grace_cuotas": "meses de gracia",
+      "first_cuota_number": "número de la primera cuota después de los meses de gracia",
+      "debt_outside_balance": "deuda que el saldo de la institución deja fuera",
       "agreed_payment": "dividendo pactado, con seguros",
       "term_cuotas": "número de cuotas",
       "annual_rate": "tasa anual",

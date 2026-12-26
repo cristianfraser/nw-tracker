@@ -8,11 +8,14 @@
  * - **Rate:** the loan's own monthly rate (`loanMonthlyRate`). **Insurance:** the last regular
  *   cuota's.
  * - **Cuota k along the pace path:** amortization a = min(pace, balance before it); payment =
- *   a + balance before it × rate + insurance; the balance then drops by a.
+ *   a + balance before it × rate + insurance; the balance then drops by a. The balance is the one the
+ *   lender charges on (`chargedBase`), so with nobody's word on the debt outside it there is no pace.
  */
 import type { DeptoMortgageSheetRow as MortgageLedgerRowDto } from "nw-tracker-contracts/dto";
 import { isDeptoPieCuota, isDeptoPrepagoCuota } from "./deptoDividendosLedger.js";
 import { median } from "./median.js";
+import { chargedBase } from "./loanSchedule.js";
+import type { LoanTerms } from "./loanTerms.js";
 import { loanMonthlyRate } from "./mortgageLoanRate.js";
 
 /** How many regular cuotas the usual pace looks back over (odd: the median is a cuota paid). */
@@ -24,7 +27,7 @@ export type MortgageUsualPace = {
   monthly_rate: number;
   /** The last regular cuota's insurance, loan currency. */
   insurance_loan: number;
-  /** Today's balance (the ledger's last row), loan currency. */
+  /** What the next cuota is charged on (the ledger's last balance and the debt outside it), loan currency. */
   balance_loan: number;
   /** The last regular cuota. */
   last_cuota: MortgageLedgerRowDto;
@@ -35,14 +38,15 @@ function requireNumber(v: number | null | undefined, what: string): number {
   return v;
 }
 
-/** The loan's usual pace from its ledger (pie first); null while it has no regular cuota. */
-export function mortgageUsualPace(ledger: readonly MortgageLedgerRowDto[]): MortgageUsualPace | null {
+/** The loan's usual pace from its ledger (pie first); null while it has no regular cuota or its debt outside the balance is not stated. */
+export function mortgageUsualPace(ledger: readonly MortgageLedgerRowDto[], terms: Pick<LoanTerms, "debt_outside_balance">): MortgageUsualPace | null {
   if (!ledger[0] || !isDeptoPieCuota(ledger[0].cuota)) throw new Error("mortgage usual pace: the ledger does not open with the pie");
   const loanRows = ledger.slice(1);
   const regular = loanRows.filter((r) => !isDeptoPrepagoCuota(r.cuota));
   if (regular.length === 0) return null;
-  const rate = loanMonthlyRate(ledger);
-  if (rate == null) throw new Error("mortgage usual pace: a loan with a regular cuota has no monthly rate");
+  const rate = loanMonthlyRate(ledger, terms);
+  const balance = chargedBase(requireNumber(loanRows[loanRows.length - 1]!.credito_restante_loan, "today's balance"), terms);
+  if (rate == null || balance == null) return null;
   const lastCuota = regular[regular.length - 1]!;
   return {
     pace_loan: median(
@@ -50,7 +54,7 @@ export function mortgageUsualPace(ledger: readonly MortgageLedgerRowDto[]): Mort
     ),
     monthly_rate: rate,
     insurance_loan: requireNumber(lastCuota.total_seguros_loan, `cuota ${lastCuota.cuota}'s insurance`),
-    balance_loan: requireNumber(loanRows[loanRows.length - 1]!.credito_restante_loan, "today's balance"),
+    balance_loan: balance,
     last_cuota: lastCuota,
   };
 }
@@ -61,7 +65,7 @@ export function mortgageUsualPace(ledger: readonly MortgageLedgerRowDto[]): Mort
  * ledger that does not open with the pie, no regular cuota, a recent cuota without its
  * amortization or insurance, or a pace that pays nothing down (a grace period).
  */
-export function mortgageUsualPaceForUpcoming(ledger: readonly MortgageLedgerRowDto[]): MortgageUsualPace | null {
+export function mortgageUsualPaceForUpcoming(ledger: readonly MortgageLedgerRowDto[], terms: Pick<LoanTerms, "debt_outside_balance">): MortgageUsualPace | null {
   if (!ledger[0] || !isDeptoPieCuota(ledger[0].cuota)) return null;
   const loanRows = ledger.slice(1);
   const regular = loanRows.filter((r) => !isDeptoPrepagoCuota(r.cuota));
@@ -70,8 +74,7 @@ export function mortgageUsualPaceForUpcoming(ledger: readonly MortgageLedgerRowD
   const finite = (v: number | null | undefined) => v != null && Number.isFinite(v);
   if (!regular.slice(-USUAL_PACE_CUOTAS).every((r) => finite(r.amortizacion_total_loan))) return null;
   if (!finite(last.total_seguros_loan) || !finite(loanRows[loanRows.length - 1]!.credito_restante_loan)) return null;
-  if (loanMonthlyRate(ledger) == null) return null;
-  const pace = mortgageUsualPace(ledger);
+  const pace = mortgageUsualPace(ledger, terms);
   return pace != null && pace.pace_loan > 0 ? pace : null;
 }
 

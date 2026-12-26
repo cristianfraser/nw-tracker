@@ -12,7 +12,8 @@
  * - the payment and its parts in UF: pesos ÷ UF día (payment to 5 decimals, parts to 4; an
  *   extra amortization of 0 has no UF figure),
  * - gross `valor_vivienda_uf`: the latest appraisal on or before the row,
- * - `valor_neto_uf` = gross − crédito restante (4 decimals), `valor_neto_clp` = × UF día,
+ * - `owed_uf` = crédito restante, and the loan's debt outside it from its first cuota on (`loanSchedule.ts`),
+ * - `valor_neto_uf` = gross − what is owed (4 decimals), `valor_neto_clp` = × UF día,
  * - `pagado_neto_uf` = the balance after the pie − crédito restante,
  * - `pago_acumulado_clp` = Σ pesos paid in ledger order, `restante_clp` = cruf × UF día,
  * - insurance UF legs, deltas from consecutive rows, acumulados as cumsums,
@@ -22,6 +23,7 @@
  * this loader needs mortgagePaymentAnalytics, which imports types from deptoDividendosLedger.
  */
 import { minorAmountSql } from "./moneySql.js";
+import { owedAfterRows } from "./loanSchedule.js";
 import { accountBucketKindSlug } from "./accountBucket.js";
 import { cacheKeyDeptoLedger } from "./cacheFamilies.js";
 import { getAggregationCached } from "./cacheRegistry.js";
@@ -241,7 +243,6 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
     const restanteClp = cruf != null && ufDay != null ? roundPay(cruf * ufDay) : null;
     const appraisal = appraisalOnOrBefore(m.occurred_on);
     const viviendaUf = appraisal != null ? appraisalInLoanCurrency(appraisal, loanCurrency, m.occurred_on) : null;
-    const vnuf = viviendaUf != null && cruf != null ? roundUf4(Math.max(0, viviendaUf - cruf)) : null;
     const amortClp = p.principal ?? null;
     const amortExtClp = p.extra_principal ?? null;
     const interesClp = p.interest ?? null;
@@ -277,12 +278,13 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
       yy_pct: null,
       tasa_plus: null,
       credito_restante_uf: cruf,
+      owed_uf: null,
       pct_credito_uf: null,
       restante_clp: restanteClp,
       pct_de_total: null,
       delta_credito_clp: null,
-      valor_neto_uf: vnuf,
-      valor_neto_clp: vnuf != null && ufDay != null ? roundPay(vnuf * ufDay) : null,
+      valor_neto_uf: null,
+      valor_neto_clp: null,
       pagado_neto_uf: null,
       delta_valor_neto_clp: null,
       valor_vivienda_uf: viviendaUf,
@@ -325,7 +327,9 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
   assertDeptoPrepagoSequencing(base);
 
   // Pass 2 — consecutive deltas, cumsums, and recomputed analysis columns.
-  const meta = mortgageAnalyticsMetaFromLedger(base, loanTerms(pairs.find((p) => p.propertyAccountId === propertyId)?.loanAccountId ?? null).annual_rate);
+  const terms = loanTerms(pairs.find((p) => p.propertyAccountId === propertyId)?.loanAccountId ?? null);
+  const meta = mortgageAnalyticsMetaFromLedger(base, terms);
+  const owed = owedAfterRows(base, terms);
   const balanceAfterPieUf = base.find((r) => isDeptoPieCuota(r.cuota))?.credito_restante_uf ?? null;
   let pagoAcum = 0;
   let amortAcum = 0;
@@ -335,6 +339,9 @@ function loadDeptoLedgerForPropertyUncached(propertyId: number): DeptoMortgageSh
   for (let i = 0; i < base.length; i++) {
     const row = base[i]!;
     const prior = i > 0 ? base[i - 1]! : null;
+    row.owed_uf = owed[i] ?? null;
+    row.valor_neto_uf = row.valor_vivienda_uf != null && row.owed_uf != null ? roundUf4(Math.max(0, row.valor_vivienda_uf - row.owed_uf)) : null;
+    row.valor_neto_clp = row.valor_neto_uf != null && row.uf_clp_day != null ? roundPay(row.valor_neto_uf * row.uf_clp_day) : null;
     pagoAcum += row.pago_clp;
     row.pago_acumulado_clp = roundPay(pagoAcum);
     row.pagado_neto_uf =

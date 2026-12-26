@@ -7,6 +7,7 @@ import {
   roundToPaymentCoin,
   sumPresent,
   type DeptoMortgageSheetRow,
+  deptoLedgerChronoCompare,
 } from "./deptoDividendosLedger.js";
 import { currencyMinorDigits } from "./displayUnits.js";
 import {
@@ -14,7 +15,9 @@ import {
   mortgageAnalyticsMetaFromLedger,
   roundUf4,
 } from "./mortgagePaymentAnalytics.js";
+import { firstPaidCuota, numericCuota, owedAfterRows } from "./loanSchedule.js";
 import type { LoanTerms } from "./loanTerms.js";
+import { requireAt } from "./requireAt.js";
 import type { MortgagePaymentInput } from "./mortgagePaymentTypes.js";
 
 export type { MortgagePaymentInput } from "./mortgagePaymentTypes.js";
@@ -96,19 +99,14 @@ function requireYmd(occurredOn: string): void {
   }
 }
 
-/** Installment number for a regular cuota, or null for `pie` / `prepago …` labels. */
-export function numericCuota(cuota: string): number | null {
-  const n = parseInt(String(cuota).trim(), 10);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
-
-export function suggestNextMortgageCuota(ledger: readonly DeptoMortgageSheetRow[]): string {
+/** The cuota after the ledger's last one; before any, the first the loan pays, 1 while nobody stated another. */
+export function suggestNextMortgageCuota(ledger: readonly DeptoMortgageSheetRow[], terms: Pick<LoanTerms, "grace_cuotas" | "first_cuota_number">): string {
   let max = 0;
   for (const row of ledger) {
     const n = numericCuota(row.cuota);
     if (n != null && n > max) max = n;
   }
-  return String(max + 1);
+  return String(max === 0 ? (firstPaidCuota(terms) ?? 1) : max + 1);
 }
 
 export function defaultIncendioClpFromLedger(ledger: readonly DeptoMortgageSheetRow[]): number | null {
@@ -161,7 +159,7 @@ function sortSheetRows(a: DeptoMortgageSheetRow, b: DeptoMortgageSheetRow): numb
 export function computeMortgagePaymentRow(
   ledger: readonly DeptoMortgageSheetRow[],
   rawInput: MortgagePaymentInput,
-  terms: Pick<LoanTerms, "annual_rate" | "life_insurance_factor">
+  terms: Pick<LoanTerms, "annual_rate" | "life_insurance_factor" | "grace_cuotas" | "first_cuota_number" | "debt_outside_balance">
 ): MortgagePaymentComputeResult {
   requireYmd(rawInput.occurred_on);
   const occurred_on = rawInput.occurred_on.trim();
@@ -190,7 +188,7 @@ export function computeMortgagePaymentRow(
     throw new Error("a cuota whose row leaves pesos unexplained must state its extra principal: they would be taken for it");
   }
 
-  const cuota = (rawInput.cuota?.trim() || suggestNextMortgageCuota(ledger)).trim();
+  const cuota = (rawInput.cuota?.trim() || suggestNextMortgageCuota(ledger, terms)).trim();
   if (!cuota) throw new InputError("cuota is required");
 
   const prior = priorMortgagePaymentRow(ledger, occurred_on, cuota);
@@ -324,7 +322,10 @@ export function computeMortgagePaymentRow(
       "Cannot resolve valor vivienda UF: prior ledger row lacks valor_vivienda_uf"
     );
   }
-  const valor_neto_uf = roundUf4(Math.max(0, grossUf - credito_restante_uf));
+  const rowsSoFar = [...ledger.filter((r) => deptoLedgerChronoCompare(r, { cuota, occurred_on, credito_restante_uf }) < 0), { cuota, credito_restante_uf, loan_currency: loanCurrency }];
+  const owed_uf = requireAt(owedAfterRows(rowsSoFar, terms), rowsSoFar.length - 1, "what is owed after the payment");
+  if (owed_uf == null) throw new Error("a payment with a balance leaves nothing stated as owed");
+  const valor_neto_uf = roundUf4(Math.max(0, grossUf - owed_uf));
   const restante_clp = roundPay(credito_restante_uf * uf_clp_day);
   const valor_neto_clp = roundPay(valor_neto_uf * uf_clp_day);
   const valor_vivienda_clp = roundPay(grossUf * uf_clp_day);
@@ -369,6 +370,7 @@ export function computeMortgagePaymentRow(
     yy_pct: null,
     tasa_plus: null,
     credito_restante_uf,
+    owed_uf,
     pct_credito_uf: null,
     restante_clp,
     pct_de_total: null,
@@ -411,7 +413,7 @@ export function computeMortgagePaymentRow(
     interes_acum_clp,
   };
 
-  const analyticsMeta = mortgageAnalyticsMetaFromLedger(ledger, terms.annual_rate);
+  const analyticsMeta = mortgageAnalyticsMetaFromLedger(ledger, terms);
   const analytics = computeMortgagePaymentAnalytics(
     sheetBase,
     prior,

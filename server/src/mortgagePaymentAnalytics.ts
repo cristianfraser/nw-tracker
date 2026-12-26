@@ -1,6 +1,8 @@
 import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import { loanToPaymentRate } from "./deptoDividendosLedger.js";
 import { monthlyRateOfAnnual } from "./loanRate.js";
+import { chargedBase, numericCuota } from "./loanSchedule.js";
+import type { LoanTerms } from "./loanTerms.js";
 
 export function roundUf4(v: number): number {
   return Math.round(v * 1e4) / 1e4;
@@ -9,18 +11,12 @@ export function roundUf4(v: number): number {
 export type MortgageAnalyticsMeta = {
   hipoteca_tras_pie_uf: number | null;
   pie_restante_clp: number | null;
-  /** The loan's own rate (`loanTerms.ts`); null when nobody stated it, and what reads it is not computed. */
-  annual_rate: number | null;
-};
+  /** The loan's own rate and what its interest is charged on beyond the balance (`loanTerms.ts`); without one of them what reads it is not computed. */
+} & Pick<LoanTerms, "annual_rate" | "debt_outside_balance">;
 
 function ufClpDayForRow(row: DeptoMortgageSheetRow): number | null {
   if (row.uf_clp_day != null && Number.isFinite(row.uf_clp_day)) return row.uf_clp_day;
   return loanToPaymentRate(row.loan_currency, row.payment_currency, row.occurred_on);
-}
-
-function numericCuota(cuota: string): number | null {
-  const n = parseInt(String(cuota).trim(), 10);
-  return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 export function balanceUfBeforePayment(row: DeptoMortgageSheetRow): number | null {
@@ -138,10 +134,9 @@ export function computeMortgagePaymentAnalytics(
     prior?.credito_restante_uf != null && prior.credito_restante_uf > 0
       ? roundUf4(prior.credito_restante_uf)
       : balanceBefore;
-  if (meta.annual_rate != null && balanceForReferenceInterest != null && balanceForReferenceInterest > 0) {
-    interes_calculado_uf = roundUf4(
-      balanceForReferenceInterest * monthlyRateOfAnnual(meta.annual_rate)
-    );
+  if (balanceForReferenceInterest != null && balanceForReferenceInterest > 0) {
+    const base = chargedBase(balanceForReferenceInterest, meta);
+    if (base != null && meta.annual_rate != null) interes_calculado_uf = roundUf4(base * monthlyRateOfAnnual(meta.annual_rate));
   }
 
   const amortTotalClp = (row.amortizacion_clp ?? 0) + (row.amortizacion_ext_clp ?? 0);
@@ -195,12 +190,13 @@ export function computeMortgagePaymentAnalytics(
 
 export function mortgageAnalyticsMetaFromLedger(
   ledger: readonly DeptoMortgageSheetRow[],
-  annualRate: number | null
+  terms: Pick<LoanTerms, "annual_rate" | "debt_outside_balance">
 ): MortgageAnalyticsMeta {
   const pie = ledger.find((r) => r.cuota.toLowerCase() === "pie");
   return {
     hipoteca_tras_pie_uf: pie?.credito_restante_uf ?? null,
     pie_restante_clp: pie?.restante_clp ?? null,
-    annual_rate: annualRate,
+    annual_rate: terms.annual_rate,
+    debt_outside_balance: terms.debt_outside_balance,
   };
 }

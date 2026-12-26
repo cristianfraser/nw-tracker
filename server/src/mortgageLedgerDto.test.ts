@@ -17,7 +17,7 @@ import { parseMortgagePaymentBody } from "./mortgagePaymentCreate.js";
 function ledgerRow(): DeptoMortgageSheetRow {
   const textKeys = ["pct_dividendo", "mm_pct", "yy_pct", "pct_credito_uf", "pct_de_total", "amort_interes_text"];
   const numberKeys = [
-    "pago_clp", "pago_uf", "uf_clp_day", "tasa_plus", "credito_restante_uf", "restante_clp", "delta_credito_clp",
+    "pago_clp", "pago_uf", "uf_clp_day", "tasa_plus", "credito_restante_uf", "owed_uf", "restante_clp", "delta_credito_clp",
     "valor_neto_uf", "valor_neto_clp", "pagado_neto_uf", "delta_valor_neto_clp", "valor_vivienda_uf",
     "valor_vivienda_clp", "min_uf", "max_uf", "incendio_clp", "incendio_uf", "desgravamen_clp", "desgravamen_uf",
     "total_seguros_uf", "total_seguros_clp", "seguros_interes_uf", "seguros_interes_clp", "amortizacion_clp",

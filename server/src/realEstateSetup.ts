@@ -14,7 +14,7 @@
  */
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import type { PropertyCreateResponse } from "nw-tracker-contracts/dto";
-import type { LoanPaymentTerms, PropertyCreateBody } from "nw-tracker-contracts/requests/mortgage";
+import type { PropertyCreateBody } from "nw-tracker-contracts/requests/mortgage";
 import { loanAccountImportKey, propertyAccountImportKey } from "./accountIdentityKeys.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
@@ -29,6 +29,7 @@ import {
 } from "./deptoDividendosLedger.js";
 import { createImportedAccount, insertImportedAccount } from "./importedAccounts.js";
 import { recordPersonField } from "./loanFieldStatements.js";
+import { requireGraceFits } from "./loanGraceProposal.js";
 import { factsOfCredit } from "./mortgageWaitingReadings.js";
 import { requestExpenseLinkSync } from "./expenseLinkSync.js";
 import { InputError } from "./inputError.js";
@@ -68,17 +69,20 @@ function recordCreditOfWaitingDocuments(loanId: number, credit: { lender: string
   recordLoanLenderCredit(loanId, credit.lender, credit.credit_number);
 }
 
-/** Keeps how the loan's cuota is set as the person's word, but for what the documents it was started from state: that is the lender's. */
-function recordPaymentTerms(loanId: number, terms: LoanPaymentTerms, currency: string, credit: { lender: string; credit_number: string } | null): void {
+/** Keeps how the loan's cuota is set, and its grace, as the person's word, but for what the documents it was started from state: that is the lender's. */
+function recordLoanTerms(loanId: number, loan: NonNullable<PropertyCreateBody["loan"]>, currency: string, credit: { lender: string; credit_number: string } | null): void {
   const stated = credit ? factsOfCredit(credit.lender, credit.credit_number).loan : undefined;
   const today = chileCalendarTodayYmd();
-  const keep = (field: "payment_type" | "cuota_day" | "minimum_extra_cuotas" | "agreed_payment", value: string | number) => {
+  const terms = loan.payment_terms;
+  const keep = (field: "payment_type" | "cuota_day" | "grace_cuotas" | "first_cuota_number" | "debt_outside_balance" | "agreed_payment", value: string | number) => {
     if (stated?.[field] !== value) recordPersonField(loanId, `loan.${field}`, value, currency, today);
   };
   keep("payment_type", terms.payment_type);
   keep("cuota_day", terms.cuota_day);
-  if (terms.payment_type === "variable") keep("minimum_extra_cuotas", terms.minimum_extra_cuotas);
-  else keep("agreed_payment", terms.agreed_payment_loan);
+  if (terms.payment_type === "fixed") keep("agreed_payment", terms.agreed_payment_loan);
+  keep("grace_cuotas", loan.grace_cuotas);
+  if (loan.first_cuota_number != null) keep("first_cuota_number", loan.first_cuota_number);
+  keep("debt_outside_balance", loan.debt_outside_balance_loan);
 }
 
 export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateResponse {
@@ -100,7 +104,11 @@ export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateRe
   requireLoanCoins({ appraisal: body.appraisal }, appraisalCurrency);
   if (loan != null && loanCurrency != null) {
     const agreed = loan.payment_terms.payment_type === "fixed" ? loan.payment_terms.agreed_payment_loan : null;
-    requireLoanCoins({ balance_loan: loan.balance_loan, agreed_payment_loan: agreed }, loanCurrency);
+    requireLoanCoins({ balance_loan: loan.balance_loan, agreed_payment_loan: agreed, debt_outside_balance_loan: loan.debt_outside_balance_loan }, loanCurrency);
+    if ((loan.grace_cuotas > 0) !== (loan.first_cuota_number != null)) {
+      throw new InputError("the first cuota's number is asked of a loan with months of grace, and only of one");
+    }
+    requireGraceFits({ grace_cuotas: loan.grace_cuotas, first_cuota_number: loan.first_cuota_number ?? null, term_cuotas: null }, []);
   }
   if (loan != null && paymentCurrency != null) requireLoanCoins({ equity_paid_pay: loan.equity_paid_pay }, paymentCurrency);
   // The opening row is a flow of that day, and every page converts it into the unit asked for.
@@ -151,7 +159,7 @@ export function createPropertyByHand(body: PropertyCreateBody): PropertyCreateRe
       ...loanPaymentColumnsFromPaymentRow(pie, loanCurrency, paymentCurrency),
     });
     markBalanceStatedBy([movementId], "person");
-    recordPaymentTerms(loanId, loan.payment_terms, loanCurrency, loan.credit ?? null);
+    recordLoanTerms(loanId, loan, loanCurrency, loan.credit ?? null);
     if (loan.credit) recordCreditOfWaitingDocuments(loanId, loan.credit);
     // What the lender already stated of this loan goes in with it.
     applyWaitingLenderReadings();

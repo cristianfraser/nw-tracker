@@ -3148,6 +3148,11 @@
       "equityPaid": { "en": "Paid into the property so far", "es": "Pagado por la propiedad hasta ese día" },
       "paymentCurrency": { "en": "Payments charged in", "es": "Pagos cobrados en" },
       "create": { "en": "Add property", "es": "Agregar propiedad" },
+      "graceNote": {
+        "en": "Months of grace are the first ones, with no payment, while their interest is added to the debt; enter 0 if there were none. The debt left out is what the lender charges interest on beyond the balance it states; enter 0 if it charges on that balance.",
+        "es": "Los meses de gracia son los primeros, sin cuota, cuyos intereses se suman a la deuda; ingresa 0 si no hubo. La deuda que queda fuera es lo que la institución usa para cobrar intereses por sobre el saldo que informa; ingresa 0 si cobra sobre ese saldo."
+      },
+      "zeroOrMoreRequired": { "en": "Enter a number in «{{field}}»; 0 if there is none.", "es": "Ingresa un número en «{{field}}»; 0 si no hay." },
       "numberRequired": { "en": "Enter a number above zero in «{{field}}».", "es": "Ingresa un número mayor que cero en «{{field}}»." },
       "paymentTypeRequired": { "en": "Choose the payment type.", "es": "Elige el tipo de dividendo." },
       "created": { "en": "Property added.", "es": "Propiedad agregada." },
@@ -6388,6 +6393,7 @@
       }
     },
     "depto": {
+      "outsideBalance": { "en": "Includes {{amount}} owed beyond the balance the lender states.", "es": "Incluye {{amount}} que se deben aparte del saldo que informa la institución." },
       "loanData": {
         "title": { "en": "The loan's data", "es": "Datos del crédito" },
         "complete": { "en": "Every figure the loan needs is on file.", "es": "Están todos los datos que el crédito necesita." },
@@ -6450,6 +6456,20 @@
           "confirm": { "en": "Yes, the payment is now {{amount}}", "es": "Sí, el dividendo ahora es {{amount}}" },
           "figure": { "en": "New agreed payment, insurance included ({{currency}})", "es": "Nuevo dividendo pactado, con seguros ({{currency}})" },
           "figureRequired": { "en": "Enter the new agreed payment.", "es": "Ingresa el nuevo dividendo pactado." }
+        },
+        "graceProposal": {
+          "months": { "en": "The first payment on file is number {{number}}, so the loan seems to have had months of grace ({{months}}) that the lender numbers. The contract says how many.", "es": "La primera cuota registrada es la número {{number}}, así que el crédito parece haber tenido meses de gracia ({{months}}) que la institución numera. El contrato dice cuántos." },
+          "none": { "en": "The first payment on file is number 1, soon after the loan began, so it seems to have had no months of grace.", "es": "La primera cuota registrada es la número 1, poco después del inicio del crédito, así que parece no haber tenido meses de gracia." },
+          "confirmMonths": { "en": "Yes, months of grace: {{months}}", "es": "Sí, meses de gracia: {{months}}" },
+          "confirmNone": { "en": "Yes, no months of grace", "es": "Sí, sin meses de gracia" }
+        },
+        "outsideProposal": {
+          "ask": { "en": "In {{cuotas}} payments the lender charged interest on {{amount}} more than the balance it states. That is also owed: with your yes it counts in the debt and in every payment ahead.", "es": "En {{cuotas}} cuotas la institución cobró intereses sobre {{amount}} más que el saldo que informa. Eso también se debe: si lo confirmas, se suma a la deuda y se usa en las cuotas que vienen." },
+          "none": { "en": "In {{cuotas}} payments the lender charged interest on the balance it states, so nothing is owed beyond it.", "es": "En {{cuotas}} cuotas la institución cobró intereses sobre el saldo que informa, así que no se debe nada aparte." },
+          "confirm": { "en": "Yes, {{amount}} more is owed", "es": "Sí, se deben {{amount}} más" },
+          "confirmNone": { "en": "Yes, nothing beyond the balance", "es": "Sí, nada aparte del saldo" },
+          "figure": { "en": "Debt the lender's balance leaves out ({{currency}})", "es": "Deuda que el saldo de la institución deja fuera ({{currency}})" },
+          "figureRequired": { "en": "Enter the debt the balance leaves out; 0 if there is none.", "es": "Ingresa la deuda que el saldo deja fuera; 0 si no hay." }
         },
         "paymentType": {
           "none": { "en": "Not stated", "es": "Sin indicar" },
@@ -14790,7 +14810,9 @@
       "balance_after_grace": { "en": "debt after the months of grace", "es": "deuda después de los meses de gracia" },
       "payment_type": { "en": "payment type", "es": "tipo de dividendo" },
       "cuota_day": { "en": "payment's day of the month", "es": "día del mes de la cuota" },
-      "minimum_extra_cuotas": { "en": "extra payments in the minimum's term", "es": "cuotas adicionales en el plazo de la cuota mínima" },
+      "grace_cuotas": { "en": "months of grace", "es": "meses de gracia" },
+      "first_cuota_number": { "en": "number of the first payment after the months of grace", "es": "número de la primera cuota después de los meses de gracia" },
+      "debt_outside_balance": { "en": "debt the lender's balance leaves out", "es": "deuda que el saldo de la institución deja fuera" },
       "agreed_payment": { "en": "agreed payment, insurance included", "es": "dividendo pactado, con seguros" },
       "term_cuotas": { "en": "number of payments", "es": "número de cuotas" },
       "annual_rate": { "en": "annual rate", "es": "tasa anual" },

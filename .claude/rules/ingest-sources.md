@@ -615,9 +615,14 @@ paths:
   declares there what it always states and what it may (`mortgageSources.ts`); a new lender sends
   `mortgage.loan_facts`, whose envelope refuses a claimed field left out. A typed value never replaces the lender's, nor
   the lender's silently a typed one: `mortgage-field-differs:<loan>:<field>`.
-- **A loan is computed by its own data** (`loanTerms.ts`: payment type, cuota day, rate, term, the minimum's extra cuotas,
-  life insurance factor), never by a default: without one, what needs it is null and the completeness names the field
+- **A loan is computed by its own data** (`loanTerms.ts`: payment type, cuota day, rate, term, months of grace and
+  numbering, debt outside the balance, life insurance factor), never by a default: without one, what needs it is null and the completeness names the field
   (`needed_for`). Its yearly rate becomes a month's only in `loanRate.ts`, compounded: a twelfth is above what lenders charge.
+- **What a loan's interest and cuotas are worked out on, how many are left and what is owed come from `loanSchedule.ts`
+  only.** A lender may charge on more than the balance it states, so a figure ahead is never worked out on the stated
+  balance alone, and `credito_restante_uf` is the lender's word, not the debt: a debt or an equity reads `owed_uf`. The life
+  insurance is the exception, charged on the stated balance. No lender source states the grace data (`loanGraceProposal.ts`
+  proposes it, a person confirms), and 0 is an answer: test for null.
 - **A loan's payment type is stated, never inferred** from its cuotas or its rate's kind. A `variable` one has a computed
   minimum, a projection and extra capital; a `fixed` one shows the agreed payment and one path to the term's last cuota, though `loan_payments` keeps
   whatever its lender states.

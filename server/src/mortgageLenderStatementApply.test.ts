@@ -402,7 +402,7 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
         const ledger = deptoLedgerForLoan(mortgageId!);
         return buildDeptoPaymentScenarioRows(ledger, loanTerms(mortgageId!), nextCuotaQuoteForLoan(mortgageId!, ledger)).at(-1)!;
       };
-      setLoanFields(mortgageId!, { annual_rate: 0.04, term_cuotas: 360, minimum_extra_cuotas: 1 });
+      setLoanFields(mortgageId!, { annual_rate: 0.04, term_cuotas: 360, grace_cuotas: 0, debt_outside_balance_loan: 0 });
       const prepaidOn = (day: string) =>
         db.prepare(`UPDATE movements SET occurred_on = ? WHERE id IN (SELECT movement_id FROM loan_payments WHERE loan_account_id = ? AND cuota = 'prepago 1')`).run(day, mortgageId);
       // Read at 22:00 in Chile, already the next day in UTC: it is the Chile day that counts.
@@ -415,7 +415,7 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
       // It does not hold the portal's next read back either.
       expect(metlifeReadInputs().latestQuoteDueOn).toBeNull();
       const [balance, insurance] = [2900, deptoLedgerForLoan(mortgageId!).find((r) => r.cuota === "2")!.total_seguros_uf!];
-      expect(computed.min_payment_uf).toBe(computeMortgageScenarioPaymentUf(balance, 360, 3, insurance, 0.04, 1));
+      expect(computed.min_payment_uf).toBe(computeMortgageScenarioPaymentUf(balance, 358, insurance, 0.04));
       // The lender restates the same figures: they are its word on the debt after the prepayment.
       const quotes = quoteCount();
       const again = (at: string) => send({ ...AFTER, read_at: at, credit: { ...AFTER.credit, balance_uf: 2900 } }, true).details.quote;

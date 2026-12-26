@@ -31,7 +31,7 @@ import {
 import { buildUpcomingTimeline } from "./calendar/upcomingTimeline.js";
 import { mortgageUfReminderOfLoan } from "./mortgageUfReminder.js";
 import { nextCuotaQuoteForLoan } from "./mortgageLenderQuotes.js";
-import { numericCuota } from "./mortgagePaymentCompute.js";
+import { lastCuotaNumber, numericCuota } from "./loanSchedule.js";
 import { mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
 import { mortgageUsualPaceForUpcoming, usualPacePaymentsLoan } from "./mortgageUsualPace.js";
 import { utilityBillMonth } from "./utilityBillsApply.js";
@@ -530,7 +530,7 @@ function mortgageInput(
       nextCuota: agreed.cuota,
       nextScheduleYmd: agreed.due_on,
       loanCurrency: agreed.loan_currency,
-      agreed: { paymentUf: agreed.payment_uf, lastCuota: terms.term_cuotas, outdated: agreed.outdated_by != null },
+      agreed: { paymentUf: agreed.payment_uf, lastCuota: lastCuotaNumber(terms), outdated: agreed.outdated_by != null },
       minUf: null,
       maxUf: null,
       quote: null,
@@ -546,7 +546,7 @@ function mortgageInput(
   const minUf = next.min_payment_uf;
   const maxUf = next.scenarios.find((s) => s.term === "max")?.payment_uf ?? null;
   const quoteOfNext = nextCuotaQuoteForLoan(mortgageId, ledger);
-  const usualPace = mortgageUsualPaceForUpcoming(ledger.map(mortgageLedgerRowDto));
+  const usualPace = mortgageUsualPaceForUpcoming(ledger.map(mortgageLedgerRowDto), terms);
   let cuotasInHorizon = 0;
   for (let m = nextScheduleYmd.slice(0, 7); m <= horizonEndMonth; m = addCalendarMonths(m, 1)) cuotasInHorizon += 1;
   const reminder = mortgageUfReminderOfLoan(todayYmd, mortgageId);

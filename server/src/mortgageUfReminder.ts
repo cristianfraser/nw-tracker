@@ -27,7 +27,7 @@ import { storedPairRatesInRange } from "./rates.js";
 import { propertyLoanPairs } from "./accountRoles.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { loanTerms } from "./loanTerms.js";
-import { numericCuota } from "./mortgagePaymentCompute.js";
+import { numericCuota } from "./loanSchedule.js";
 import { isLoanPaidOff } from "./mortgageScenarioPayments.js";
 import { supersededTargetLast4 } from "./cards/lifecycle.js";
 import { resolveMasterAccountIdForCardLast4 } from "./cards/config.js";

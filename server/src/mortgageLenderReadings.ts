@@ -49,7 +49,7 @@ import {
   storedCuotaOf,
   type LenderCurrencies,
 } from "./mortgageLenderStatementApply.js";
-import { numericCuota } from "./mortgagePaymentCompute.js";
+import { numericCuota } from "./loanSchedule.js";
 import { readingOfLoanFacts, readingOfStatement, waitingLenderReadings, type LenderReading, type ReadingKind, type WaitingLenderReading } from "./mortgageWaitingReadings.js";
 import { forgetRolledBackSavepoint } from "./savepointRollback.js";
 

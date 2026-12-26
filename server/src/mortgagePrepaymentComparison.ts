@@ -7,7 +7,7 @@ import { db } from "./db.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { mortgageLedgerRowDto } from "./mortgageLedgerDto.js";
 import { annualRateOfMonthly } from "./loanRate.js";
-import { loanPaymentType } from "./loanTerms.js";
+import { loanPaymentType, loanTerms } from "./loanTerms.js";
 import { loanMonthlyRate } from "./mortgageLoanRate.js";
 import { flowEventInUnit } from "./rates.js";
 import { windowIrr } from "./irr.js";
@@ -159,11 +159,14 @@ export function listMortgageExtraPayments(accountId: number): ExtraPayment[] {
 
 /**
  * What a unit of the loan's debt grows into: its currency's index compounded at the loan's own
- * yearly rate, as a level series (the shape of an `index_plus_rate` benchmark).
+ * yearly rate, as a level series (the shape of an `index_plus_rate` benchmark). Null while nobody stated
+ * the loan's debt outside its balance, without which that rate is not known.
  */
-function loanOwnRateLevel(accountId: number): BenchmarkRow {
+function loanOwnRateLevel(accountId: number): BenchmarkRow | null {
   const ledger = deptoLedgerForLoan(accountId).map(mortgageLedgerRowDto);
-  const monthly = loanMonthlyRate(ledger);
+  const terms = loanTerms(accountId);
+  if (terms.debt_outside_balance == null) return null;
+  const monthly = loanMonthlyRate(ledger, terms);
   if (monthly == null) throw new Error(`prepayment comparison: loan ${accountId} has no regular cuota to read its rate from`);
   const loanCurrency = ledger[0]!.loan_currency;
   if (loanCurrency !== "uf") { // convention-ok: the index series this level is built on is the UF's (benchmarkLevels)
@@ -195,7 +198,9 @@ export function computeMortgagePrepaymentComparison(input: {
   if (payments.length === 0) return null;
 
   const todayYmd = chileWallClockAt(now).ymd;
-  const prepaidLevel = levelInUnit(benchmarkLevelSeries(loanOwnRateLevel(accountId), todayYmd, now, unit), unit, now);
+  const ownRate = loanOwnRateLevel(accountId);
+  if (ownRate == null) return null;
+  const prepaidLevel = levelInUnit(benchmarkLevelSeries(ownRate, todayYmd, now, unit), unit, now);
   const investedLevel = levelInUnit(benchmarkLevelSeries(benchmark, todayYmd, now, unit), unit, now);
 
   const grow = (level: (ymd: string) => number | null, amount: number, date: string): number | null => {

@@ -399,8 +399,10 @@ export type House = {
   monthlyRate: number;
   /** The day of the month the cuota is due from. */
   cuotaDay: number;
-  /** The lender's agreed cuota alone, or a minimum (its annuity's extra cuotas, `loan.minimum_extra_cuotas`) he pays above. */
-  payment: { type: "fixed" } | { type: "variable"; minimumExtraCuotas: number };
+  /** The lender's agreed cuota alone, or a minimum he pays above. */
+  payment: { type: "fixed" | "variable" };
+  /** Months of the term that pay nothing, their interest added to the debt; the lender numbers them, so the first cuota is one more. */
+  graceMonths: number;
   /** Paid above the minimum dividendo every month (amortización extraordinaria), UF. */
   monthlyExtraUf: number;
   /** Partial prepayments (prepagos), paid by transfer from checking. */
@@ -451,6 +453,7 @@ const CENTRO: House = {
   monthlyRate: 0.00206,
   cuotaDay: 11,
   payment: { type: "fixed" },
+  graceMonths: 0,
   monthlyExtraUf: 0,
   prepayments: [],
   gcClp: 32_000,
@@ -488,7 +491,8 @@ const VITACURA: House = {
   /** Monthly rate of the UF credit (≈ 4,4 %/yr). */
   monthlyRate: 0.0036,
   cuotaDay: 11,
-  payment: { type: "variable", minimumExtraCuotas: 3 },
+  payment: { type: "variable" },
+  graceMonths: 2,
   /** Enough above the minimum that the balance falls faster than the UF rises. */
   monthlyExtraUf: 12,
   prepayments: [

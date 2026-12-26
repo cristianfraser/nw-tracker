@@ -25,7 +25,7 @@ describe("statedLoanValues", () => {
     expect(statedLoanValues(fixed, true)).toMatchObject({ paymentType: "fixed", cuotaDay: 5 });
     expect(missingPaymentTerms(fixed)).toEqual(["loan.agreed_payment"]);
     expect(missingPaymentTerms(stated)).toEqual(["loan.payment_type", "loan.cuota_day"]);
-    expect(missingPaymentTerms({ ...stated, loan: { ...stated.loan, payment_type: "variable" as const, cuota_day: 5, minimum_extra_cuotas: 1 } })).toEqual([]);
+    expect(missingPaymentTerms({ ...stated, loan: { ...stated.loan, payment_type: "variable" as const, cuota_day: 5 } })).toEqual([]);
   });
   it("asks for the value when the documents' one is of another day", () => {
     const values = statedLoanValues({ ...stated, property: { ...stated.property, valued_on: "1995-03-01" } }, false);

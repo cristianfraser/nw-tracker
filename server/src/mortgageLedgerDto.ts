@@ -53,6 +53,7 @@ export function mortgageLedgerRowDto(r: DeptoMortgageSheetRow): MortgageLedgerRo
     yy_pct: r.yy_pct,
     tasa_plus: r.tasa_plus,
     credito_restante_loan: r.credito_restante_uf,
+    owed_loan: r.owed_uf,
     pct_credito_loan: r.pct_credito_uf,
     restante_pay: r.restante_clp,
     pct_de_total: r.pct_de_total,

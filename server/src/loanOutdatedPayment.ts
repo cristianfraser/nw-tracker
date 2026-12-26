@@ -4,7 +4,7 @@
  * (`PUT /api/accounts/:id/loan-fields`). Nothing writes the proposal by itself.
  *
  * The proposal keeps the term, as the bank does: the level payment that pays today's balance off at the
- * stated rate by the term's last cuota, plus the insurance of the last cuota paid, as the minimum of a
+ * stated rate (`loanSchedule.ts`) by the term's last cuota, plus the insurance of the last cuota paid, as the minimum of a
  * variable payment has it. Without one of those there is no proposal, and the figure is typed.
  */
 import type { LoanOutdatedPaymentDto } from "nw-tracker-contracts/dto";
@@ -13,16 +13,18 @@ import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import { roundToCurrency } from "./displayUnits.js";
 import { agreedPaymentOf } from "./loanAgreedPayment.js";
 import { monthlyRateOfAnnual } from "./loanRate.js";
+import { chargedBase, cuotasLeft } from "./loanSchedule.js";
 import { loanTerms, type LoanTerms } from "./loanTerms.js";
-import { annuityPayment, isLoanPaidOff, ledgerBalanceOwed, minimumCuotasLeft, nextAgreedCuota } from "./mortgageScenarioPayments.js";
+import { annuityPayment, isLoanPaidOff, ledgerStatedBalance, nextAgreedCuota } from "./mortgageScenarioPayments.js";
 
 /** The new cuota at the kept term; null while something it needs is not on file. */
 function proposedAgreedPayment(ledger: readonly DeptoMortgageSheetRow[], terms: LoanTerms): LoanOutdatedPaymentDto["proposal"] {
   const next = nextAgreedCuota(ledger, terms);
-  const balance = ledgerBalanceOwed(ledger);
+  const stated = ledgerStatedBalance(ledger);
+  const balance = stated == null ? null : chargedBase(stated, terms);
   const insurance = ledger.filter((r) => !isDeptoPieCuota(r.cuota) && !isDeptoPrepagoCuota(r.cuota)).at(-1)?.total_seguros_uf;
-  if (next == null || balance == null || insurance == null || terms.annual_rate == null || terms.term_cuotas == null) return null;
-  const cuotas = minimumCuotasLeft(terms.term_cuotas, next.cuota, 1);
+  const cuotas = next == null ? null : cuotasLeft(terms, next.cuota);
+  if (next == null || balance == null || insurance == null || terms.annual_rate == null || cuotas == null) return null;
   const money = (value: number) => ({ value: roundToCurrency(value, next.loan_currency), currency: next.loan_currency });
   return {
     payment: money(annuityPayment(balance, monthlyRateOfAnnual(terms.annual_rate), cuotas) + insurance),

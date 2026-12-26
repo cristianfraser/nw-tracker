@@ -14,7 +14,8 @@
 import { z } from "zod";
 import { LOAN_PAYMENT_TYPES, type LoanPaymentType } from "./dto/apiConstants.js";
 
-type FieldType = "text" | "day" | "month_day" | "count" | "currency" | "rate" | "amount" | "payment_type";
+/** `count` starts at 1; `whole` may be 0, which is an answer. */
+type FieldType = "text" | "day" | "month_day" | "count" | "whole" | "currency" | "rate" | "amount" | "payment_type";
 export { LOAN_PAYMENT_TYPES, type LoanPaymentType };
 /** The currency an amount is in: the loan's, the payments', or the one the property is valued in. */
 type FieldUnit = "loan" | "payment" | "value";
@@ -48,9 +49,11 @@ export const MORTGAGE_FIELDS = {
   "loan.balance_after_grace": { type: "amount", unit: "loan", required: false, label: "the debt when the first cuota was due", meaning: "What was owed after months of grace whose interest the lender added to the debt; needed only then." },
   "loan.payment_type": { type: "payment_type", required: true, label: "the payment type", meaning: "Whether the person pays an agreed cuota (fixed) or chooses what to pay above a minimum (variable). Nothing infers it: the lender states it or a person picks it.", needed_for: ["next_cuota", "minimum_cuota", "projection"] },
   "loan.cuota_day": { type: "month_day", required: false, label: "the cuota's day of the month", meaning: "The day of the month each cuota is due from; in a shorter month, its last day.", needed_for: ["next_cuota", "minimum_cuota", "projection"] },
-  "loan.minimum_extra_cuotas": { type: "count", required: false, only_for: "variable", label: "the minimum's extra cuotas", meaning: "The minimum is the annuity over the number of cuotas, less the cuota's own number, plus this many: 1 ends with the term, more makes the minimum lower.", needed_for: ["minimum_cuota", "projection"] },
   "loan.agreed_payment": { type: "amount", unit: "loan", required: false, only_for: "fixed", label: "the agreed payment", meaning: "The whole cuota as agreed with the lender, its insurance included.", needed_for: ["next_cuota", "projection"] },
-  "loan.term_cuotas": { type: "count", required: false, label: "the number of cuotas", meaning: "How many cuotas the loan was granted for.", needed_for: ["minimum_cuota", "projection"] },
+  "loan.term_cuotas": { type: "count", required: false, label: "the number of cuotas", meaning: "How many months the loan was granted for, a cuota each, the months of grace among them.", needed_for: ["minimum_cuota", "projection"] },
+  "loan.grace_cuotas": { type: "whole", required: true, label: "the months of grace", meaning: "How many of the term's first months pay nothing while their interest is added to the debt; 0 when the first month pays.", needed_for: ["minimum_cuota", "projection"] },
+  "loan.first_cuota_number": { type: "count", required: false, label: "the first paid cuota's number", meaning: "The number the lender gives the first cuota that pays something after the months of grace: 1, or one more than those months when it numbers them too. A loan with no months of grace starts at 1 and has no such question.", needed_for: ["minimum_cuota", "projection"] },
+  "loan.debt_outside_balance": { type: "amount", unit: "loan", required: true, label: "the debt outside the stated balance", meaning: "What is owed beyond the balance the lender states: it charges its interest and works out its cuotas on that balance plus this amount, which no cuota or prepayment changes. Owed from the first cuota on; 0 when the lender charges on the balance it states.", needed_for: ["minimum_cuota", "projection"] },
   "loan.annual_rate": { type: "rate", required: false, label: "the annual rate", meaning: "The loan's yearly interest rate, as a fraction (0.045 is 4.5%): the effective one, which a month's rate compounds to.", needed_for: ["minimum_cuota", "projection", "benchmark"] },
   "loan.life_insurance_factor": { type: "rate", required: false, label: "the life insurance factor", meaning: "A cuota's life insurance as a fraction of what is owed just before it: that balance, in the payments' currency at the cuota's day, times this factor is the cuota's life insurance (0.00005 is 0.005% each month).", needed_for: ["life_insurance"] },
   "loan.first_cuota_on": { type: "day", required: false, label: "the first cuota's day", meaning: "The day the first cuota that paid something was due; the schedule counts from its month." },
@@ -99,8 +102,12 @@ export function figuresNeeding(field: MortgageField, paymentType: LoanPaymentTyp
   return paymentType === "fixed" ? all.filter((f) => !VARIABLE_FIGURES.includes(f)) : all;
 }
 
-/** Whether a loan of this payment type has the field; with the type not stated, only the fields both types have. */
-export function isFieldOfPaymentType(field: MortgageField, paymentType: LoanPaymentType | null): boolean {
+/**
+ * Whether a loan has the field: one only a payment type has needs that type stated, and the first
+ * cuota's number is asked only of a loan stated to have months of grace.
+ */
+export function isFieldOfLoan(field: MortgageField, paymentType: LoanPaymentType | null, graceCuotas: number | null): boolean {
+  if (field === "loan.first_cuota_number") return graceCuotas != null && graceCuotas > 0;
   const only = (MORTGAGE_FIELDS[field] as FieldSpec).only_for;
   return only === undefined || only === paymentType;
 }
@@ -110,7 +117,7 @@ const ONE_GROUPS = ["property", "loan", "down_payment"] as const;
 const LIST_GROUPS = { cuota: "cuotas", prepayment: "prepayments" } as const;
 type ListGroup = keyof typeof LIST_GROUPS;
 
-type ValueOf<T extends FieldType> = T extends "month_day" | "count" | "rate" | "amount" ? number : T extends "payment_type" ? LoanPaymentType : string;
+type ValueOf<T extends FieldType> = T extends "month_day" | "count" | "whole" | "rate" | "amount" ? number : T extends "payment_type" ? LoanPaymentType : string;
 type FieldsOf<G extends string> = {
   [F in MortgageField as F extends `${G}.${infer N}` ? N : never]?: ValueOf<(typeof MORTGAGE_FIELDS)[F]["type"]>;
 };
@@ -132,6 +139,7 @@ const VALUE_SCHEMAS: Record<FieldType, z.ZodType> = {
   day: z.iso.date(),
   month_day: z.number().int().min(1).max(31),
   count: z.number().int().positive(),
+  whole: z.number().int().nonnegative(),
   currency: z.string().regex(/^[a-z]{2,5}$/),
   rate: z.number().min(0).lt(1),
   amount: z.number().nonnegative(),

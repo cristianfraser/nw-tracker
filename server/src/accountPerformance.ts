@@ -14,7 +14,7 @@ import { deptoPaymentFlowsInUnit, netDepositFlowCurrentMonthThroughToday } from 
 import { cardPeriodLegs, flowAdjustedPct, liabilityPctMonth, periodPl } from "./perfKernel.js";
 import { monthEndUtcYmd, monthKeyFromYmd } from "./calendarMonth.js";
 import {
-  deptoCreditoRestanteUfBySnapshotDates,
+  deptoOwedUfBySnapshotDates,
   deptoLedgerClpRatesOnOrBefore,
   deptoMortgageCloseClpBySnapshotDates,
   deptoPropertyCloseClpBySnapshotDates,
@@ -350,7 +350,7 @@ export function patchOrInsertLiveCurrentMonthPerfRows(
       ? (() => {
           if (!mortgageLedger?.length) return {};
           const ufMap = storedPairRatesOnOrBefore("uf", "clp", [today]);
-          const ufByDate = deptoCreditoRestanteUfBySnapshotDates([today], mortgageLedger);
+          const ufByDate = deptoOwedUfBySnapshotDates([today], mortgageLedger);
           return {
             uf_clp_day: ufMap.get(today) ?? null,
             closing_balance_uf: ufByDate.get(today) ?? null,
@@ -617,7 +617,7 @@ function walkValuationSeriesPoints(
   const deptoSnapshotDates = deptoLedger ? ptsAsc.map((p) => String(p.as_of_date)) : [];
   const mortgageUfByDate =
     deptoLedger && isMortgage
-      ? deptoCreditoRestanteUfBySnapshotDates(deptoSnapshotDates, deptoLedger)
+      ? deptoOwedUfBySnapshotDates(deptoSnapshotDates, deptoLedger)
       : null;
   const deptoUfClpByDate =
     deptoLedger && (isMortgage || isDeptoProperty)

@@ -9,7 +9,7 @@ import { cn } from "../../cn";
 import { formatMoney, formatNumberInput, parseNumberInputOrThrow } from "../../format";
 import { queryKeys } from "../../queries/keys";
 import { invalidateResources, resources } from "../../queries/resources";
-import type { LoanCapitalProposalDto, LoanFillStopDto, LoanOutdatedPaymentDto, Money, MortgageCompletenessEntryDto } from "../../types";
+import type { LoanCapitalProposalDto, LoanFillStopDto, LoanGraceProposalDto, LoanOutdatedPaymentDto, Money, MortgageCompletenessEntryDto } from "../../types";
 import { useFormCheck } from "../ui/formCheck";
 import panel from "../panel/PanelForm.module.css";
 import styles from "./LoanBankPayments.module.css";
@@ -21,7 +21,9 @@ const TYPED_FIELDS = [
   { field: "loan.payment_type", key: "payment_type", kind: "choice" },
   { field: "loan.agreed_payment", key: "agreed_payment_loan", kind: "number" },
   { field: "loan.cuota_day", key: "cuota_day", kind: "number" },
-  { field: "loan.minimum_extra_cuotas", key: "minimum_extra_cuotas", kind: "number" },
+  { field: "loan.grace_cuotas", key: "grace_cuotas", kind: "number" },
+  { field: "loan.first_cuota_number", key: "first_cuota_number", kind: "number" },
+  { field: "loan.debt_outside_balance", key: "debt_outside_balance_loan", kind: "number" },
   { field: "loan.balance_after_grace", key: "balance_after_grace_loan", kind: "number" },
   { field: "loan.first_cuota_on", key: "first_cuota_on", kind: "day" },
   { field: "loan.term_cuotas", key: "term_cuotas", kind: "number" },
@@ -31,7 +33,7 @@ const TYPED_FIELDS = [
 type TypedField = (typeof TYPED_FIELDS)[number];
 
 /** The fields typed in the loan's currency, which their label names. */
-const AMOUNT_FIELDS: readonly TypedField["field"][] = ["loan.balance_after_grace", "loan.agreed_payment"];
+const AMOUNT_FIELDS: readonly TypedField["field"][] = ["loan.balance_after_grace", "loan.debt_outside_balance", "loan.agreed_payment"];
 
 /** The label of a field typed as a percentage. */
 const PERCENT_LABELS = {
@@ -70,9 +72,10 @@ export function LoanData({ accountId, payCurrency }: { accountId: number; payCur
       {entry.stop ? <StopText stop={entry.stop} /> : null}
       {entry.stop?.proposal ? <CapitalProposal key={`${entry.stop.proposal.id}:${entry.stop.proposal.capital.value}`} accountId={accountId} proposal={entry.stop.proposal} onDone={done} /> : null}
       {entry.outdated_payment ? <OutdatedPayment key={`${entry.outdated_payment.prepaid_on}:${entry.outdated_payment.proposal?.payment.value}`} accountId={accountId} ask={entry.outdated_payment} onDone={done} /> : null}
+      {entry.grace_proposal ? <GraceProposal key={JSON.stringify(entry.grace_proposal)} accountId={accountId} proposal={entry.grace_proposal} onDone={done} /> : null}
       {entry.missing_required.length > 0 ? (
         <p>{t("accountDetail.depto.loanData.missing", { fields: mortgageFieldNames(t, entry.missing_required) })}</p>
-      ) : entry.stop || entry.outdated_payment || needed.length > 0 ? null : (
+      ) : entry.stop || entry.outdated_payment || entry.grace_proposal || needed.length > 0 ? null : (
         <p>{t("accountDetail.depto.loanData.complete")}</p>
       )}
       {needed.map((f) => (
@@ -171,17 +174,60 @@ function OutdatedPayment({ accountId, ask, onDone }: { accountId: number; ask: L
   );
 }
 
+/** What the ledger says of the loan's months of grace and of the debt its balance leaves out: a yes to each, or the person's own. */
+function GraceProposal({ accountId, proposal: { grace, outside_balance: outside }, onDone }: { accountId: number; proposal: LoanGraceProposalDto; onDone: () => void }) {
+  const { t } = useTranslation();
+  const confirm = useMutation({ mutationFn: (body: LoanFieldsBody) => api.setLoanFields(accountId, body), onSuccess: onDone });
+  return (
+    <>
+      {grace ? (
+        <div className={cn(styles.block, styles.stack)}>
+          <p>{t(`accountDetail.depto.loanData.graceProposal.${grace.cuotas === 0 ? "none" : "months"}`, { months: grace.cuotas, number: grace.first_cuota_number })}</p>
+          <div className={styles.row}>
+            <Button
+              onClick={() => confirm.mutate({ grace_cuotas: grace.cuotas, ...(grace.cuotas > 0 ? { first_cuota_number: grace.first_cuota_number } : {}) })}
+              disabled={confirm.isPending}
+            >
+              {t(`accountDetail.depto.loanData.graceProposal.${grace.cuotas === 0 ? "confirmNone" : "confirmMonths"}`, { months: grace.cuotas })}
+            </Button>
+          </div>
+          {confirm.error ? <p className="error">{confirm.error.message}</p> : null}
+        </div>
+      ) : null}
+      {outside ? (
+        <div className={cn(styles.block, styles.stack)}>
+          <p>{t(`accountDetail.depto.loanData.outsideProposal.${outside.amount.value === 0 ? "none" : "ask"}`, { amount: formatMoney(outside.amount), cuotas: outside.cuotas })}</p>
+          <FigureAnswer
+            proposed={{
+              value: outside.amount.value,
+              label: t(`accountDetail.depto.loanData.outsideProposal.${outside.amount.value === 0 ? "confirmNone" : "confirm"}`, { amount: formatMoney(outside.amount) }),
+            }}
+            figureLabel={t("accountDetail.depto.loanData.outsideProposal.figure", { currency: outside.amount.currency.toUpperCase() })}
+            requiredMessage={t("accountDetail.depto.loanData.outsideProposal.figureRequired")}
+            zeroAnswers
+            send={(amount) => api.setLoanFields(accountId, { debt_outside_balance_loan: amount })}
+            onDone={onDone}
+          />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 /** The answer to a figure the app proposes: a yes to it, or another one typed. With none proposed, only the typed one. */
 function FigureAnswer({
   proposed,
   figureLabel,
   requiredMessage,
+  zeroAnswers = false,
   send,
   onDone,
 }: {
   proposed: { value: number; label: string } | null;
   figureLabel: string;
   requiredMessage: string;
+  /** 0 is an answer, not a figure left out. */
+  zeroAnswers?: boolean;
   send: (value: number) => Promise<unknown>;
   onDone: () => void;
 }) {
@@ -191,7 +237,7 @@ function FigureAnswer({
   const saveOwn = useMutation({
     mutationFn: async () => {
       const typed = parseNumberInputOrThrow(own ?? "");
-      if (typed == null || !(typed > 0)) throw new Error(requiredMessage);
+      if (typed == null || typed < 0 || (typed === 0 && !zeroAnswers)) throw new Error(requiredMessage);
       await answer.mutateAsync(typed);
     },
   });

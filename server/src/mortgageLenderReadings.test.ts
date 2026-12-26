@@ -63,7 +63,7 @@ describe("a lender's readings and a loan created by hand", { timeout: 60_000 }, 
   const property = (openedOn: string, balance: number, name = "Vitest Reading") => {
     const loan = createPropertyByHand({
       name, opened_on: openedOn, appraisal_currency: "uf", appraisal: 3000,
-      loan: { name: `${name} Banco`, currency: "uf", payment_currency: "clp", balance_loan: balance, equity_paid_pay: 40_000_000, payment_terms: { payment_type: "variable", cuota_day: 11, minimum_extra_cuotas: 3 } },
+      loan: { name: `${name} Banco`, currency: "uf", payment_currency: "clp", balance_loan: balance, equity_paid_pay: 40_000_000, payment_terms: { payment_type: "variable", cuota_day: 11 }, grace_cuotas: 0, debt_outside_balance_loan: 0 },
     }).loan_account_id ?? 0;
     return loan;
   };
@@ -172,7 +172,7 @@ describe("a lender's readings and a loan created by hand", { timeout: 60_000 }, 
 
   it("of a fixed payment typed whole, compares the capital as one sum and takes the lender's split of it", () => {
     const loan = property("1993-03-05", 1980);
-    setLoanFields(loan, { payment_type: "fixed", minimum_extra_cuotas: null, agreed_payment_loan: 18.6 });
+    setLoanFields(loan, { payment_type: "fixed", agreed_payment_loan: 18.6 });
     commitMortgagePayment(loan, { occurred_on: paidOn(3), pago_clp: 744_000, interes_clp: 300_000, incendio_clp: 40_000, desgravamen_clp: 4_000, cuota: "3" });
     const split = (extra: number, over: Partial<History> = {}) => paid(3, { amortization_pesos: 400_000 - extra, extra_amortization_pesos: extra, ...over });
     const legs = () =>

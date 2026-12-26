@@ -2,7 +2,7 @@ import { densifyMonthlyPoints, monthEndUtcYmd, monthKeyFromYmd } from "./calenda
 import { db } from "./db.js";
 import { paymentAmountInPesos } from "./deptoDividendosLedger.js";
 import { PLACE_BILL_CURRENCY } from "./placeBillAmount.js";
-import { numericCuota } from "./mortgagePaymentCompute.js";
+import { numericCuota } from "./loanSchedule.js";
 import { loanPaymentType } from "./loanTerms.js";
 import { assertLoanPaymentPartsCurrent, loanPaymentPartsByFlow } from "./flows/loanPaymentParts.js";
 import type {

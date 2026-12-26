@@ -6,8 +6,8 @@ import {
   isDeptoMortgagePaymentCuota,
 } from "./deptoDividendosLedger.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
-import { currencySmallestCoin } from "./displayUnits.js";
 import { monthlyRateOfAnnual } from "./loanRate.js";
+import { chargedBase, cuotasLeft, isPaidOffBalance, lastCuotaNumber, numericCuota } from "./loanSchedule.js";
 import type { LoanTerms } from "./loanTerms.js";
 import { mortgageCuotaCycleOf, mortgageCuotaDueOn, mortgageCuotaWindow } from "./mortgageCuotaDay.js";
 import { loanToPaymentRate, roundToPaymentCoin } from "./deptoDividendosLedger.js";
@@ -66,11 +66,6 @@ export function nextCuotaOfLedger(ledger: readonly LedgerPaymentRow[], terms: Sc
   return { cuota: last + 1, due_on: mortgageCuotaDueOn(addCalendarMonths(month, 1), terms.cuota_day) };
 }
 
-function numericCuota(cuota: string): number | null {
-  const n = parseInt(String(cuota).trim(), 10);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
-
 function paymentNumber(cuota: string, monthsPaid: number): number {
   return numericCuota(cuota) ?? monthsPaid;
 }
@@ -82,7 +77,8 @@ function insuranceUfFromRow(row: DeptoMortgageSheetRow): number {
   return (row.incendio_uf ?? 0) + (row.desgravamen_uf ?? 0);
 }
 
-function balanceUfBeforePayment(row: DeptoMortgageSheetRow): number | null {
+/** The balance the lender stated just before a payment: the one after it and the capital it paid. */
+export function balanceUfBeforePayment(row: DeptoMortgageSheetRow): number | null {
   const after = row.credito_restante_uf;
   if (after == null || !Number.isFinite(after)) return null;
   const amort = (row.amortizacion_uf ?? 0) + (row.amortizacion_ext_uf ?? 0);
@@ -96,16 +92,11 @@ function balanceUfForNextPayment(row: DeptoMortgageSheetRow): number | null {
 }
 
 /**
- * What the loan owes today: the balance after the ledger's last row, a prepayment or a cuota alike (the
- * loader puts same-day rows in the order they were paid). Null when that row states none.
+ * The balance the lender states today: the one after the ledger's last row, a prepayment or a cuota alike
+ * (the loader puts same-day rows in the order they were paid). Null when that row states none.
  */
-export function ledgerBalanceOwed(ledger: readonly DeptoMortgageSheetRow[]): number | null {
+export function ledgerStatedBalance(ledger: readonly DeptoMortgageSheetRow[]): number | null {
   return ledger.at(-1)?.credito_restante_uf ?? null;
-}
-
-/** Whether a balance is none: the loan currency's smallest coin or less is the rounding of the last payment's parts. */
-export function isPaidOffBalance(balance: number, loanCurrency: string): boolean {
-  return balance <= currencySmallestCoin(loanCurrency);
 }
 
 /** Whether the ledger's last row left nothing owed. */
@@ -120,26 +111,12 @@ export function annuityPayment(balance: number, monthlyRate: number, cuotas: num
 }
 
 /**
- * How many cuotas the minimum of cuota `cuota` is spread over, itself included: the term less its number, plus the
- * loan's own `extraCuotas` (`loan.minimum_extra_cuotas`). With 1 the last one is the term's; with more, whoever pays
- * only the minimum still owes when the term ends, and goes on that many cuotas less one.
+ * The minimum of a cuota: the annuity that pays `base` (`chargedBase`) off in the `left` cuotas until the
+ * term's last (`cuotasLeft`) at the yearly rate's month (`loanRate.ts`), plus insurance (loan currency).
  */
-export function minimumCuotasLeft(termCuotas: number, cuota: number, extraCuotas: number): number {
-  return termCuotas - cuota + extraCuotas;
-}
-
-/** The minimum of a cuota: the annuity over {@link minimumCuotasLeft} at the yearly rate's month (`loanRate.ts`), plus insurance (loan currency). */
-export function computeMortgageScenarioPaymentUf(
-  balanceUfBefore: number,
-  plazoMesesTotal: number,
-  paymentNum: number,
-  insuranceUf: number,
-  annualRate: number,
-  extraCuotas: number
-): number | null {
-  if (!Number.isFinite(balanceUfBefore) || balanceUfBefore <= 0) return null;
-  const left = minimumCuotasLeft(plazoMesesTotal, paymentNum, extraCuotas);
-  return left <= 0 ? null : roundUf5(annuityPayment(balanceUfBefore, monthlyRateOfAnnual(annualRate), left) + insuranceUf);
+export function computeMortgageScenarioPaymentUf(base: number, left: number, insuranceUf: number, annualRate: number): number | null {
+  if (!Number.isFinite(base) || base <= 0) return null;
+  return left <= 0 ? null : roundUf5(annuityPayment(base, monthlyRateOfAnnual(annualRate), left) + insuranceUf);
 }
 
 function scheduledPayment(
@@ -156,23 +133,22 @@ function scheduledPayment(
 }
 
 /** What the scenario rows of a loan are computed by. */
-type ScenarioLoan = { annualRate: number | null; termCuotas: number | null; extraCuotas: number | null };
+type ScenarioLoan = Pick<LoanTerms, "annual_rate" | "term_cuotas" | "grace_cuotas" | "first_cuota_number" | "debt_outside_balance">;
 
 function scenarioCell(
-  plazo: number | null,
+  term: number | null,
   sheetRow: DeptoMortgageSheetRow,
   monthsPaid: number,
   scheduleYmd: string,
   opts: { isNext: boolean } & ScenarioLoan
 ): Pick<DeptoPaymentScenarioCell, "payment_uf" | "payment_clp"> {
-  const paymentNum = paymentNumber(sheetRow.cuota, monthsPaid);
-  let paymentUf: number | null = null;
-  if (plazo != null && opts.annualRate != null && opts.extraCuotas != null) {
-    const bal = opts.isNext ? balanceUfForNextPayment(sheetRow) : balanceUfBeforePayment(sheetRow);
-    if (bal != null) {
-      paymentUf = computeMortgageScenarioPaymentUf(bal, plazo, paymentNum, insuranceUfFromRow(sheetRow), opts.annualRate, opts.extraCuotas);
-    }
-  }
+  const left = cuotasLeft({ ...opts, term_cuotas: term }, paymentNumber(sheetRow.cuota, monthsPaid));
+  const balance = opts.isNext ? balanceUfForNextPayment(sheetRow) : balanceUfBeforePayment(sheetRow);
+  const base = balance == null ? null : chargedBase(balance, opts);
+  const paymentUf =
+    left == null || base == null || opts.annual_rate == null
+      ? null
+      : computeMortgageScenarioPaymentUf(base, left, insuranceUfFromRow(sheetRow), opts.annual_rate);
   return scheduledPayment(paymentUf, scheduleYmd, sheetRow);
 }
 
@@ -194,13 +170,12 @@ function buildScenarioRow(
   const scenarios: DeptoPaymentScenarioCell[] = [];
   for (const term of DEPTO_PAYMENT_SCENARIO_TERMS) {
     const plazo = term * 12;
-    if (opts.termCuotas != null && plazo >= opts.termCuotas) continue;
-    // A shorter term the loan is already past is no choice any more.
-    const past = plazo < paymentNumber(sheetRow.cuota, monthsPaid);
-    scenarios.push({ term, ...scenarioCell(past ? null : plazo, sheetRow, monthsPaid, scheduleYmd, opts) });
+    // A shorter term the loan is already past has no cuotas left, so no payment.
+    if (opts.term_cuotas != null && plazo >= opts.term_cuotas) continue;
+    scenarios.push({ term, ...scenarioCell(plazo, sheetRow, monthsPaid, scheduleYmd, opts) });
   }
   scenarios.push(maxScenarioCell(sheetRow, scheduleYmd));
-  const minCell = scenarioCell(opts.termCuotas, sheetRow, monthsPaid, scheduleYmd, opts);
+  const minCell = scenarioCell(opts.term_cuotas, sheetRow, monthsPaid, scheduleYmd, opts);
   return {
     occurred_on: scheduleYmd,
     cuota: cuotaLabel,
@@ -213,7 +188,7 @@ function buildScenarioRow(
   };
 }
 
-type ScenarioTerms = Pick<LoanTerms, "payment_type" | "cuota_day" | "first_cuota_on" | "annual_rate" | "term_cuotas" | "minimum_extra_cuotas">;
+type ScenarioTerms = Pick<LoanTerms, "payment_type" | "cuota_day" | "first_cuota_on"> & ScenarioLoan;
 
 /** The lender's quote of one cuota: its minimum and maximum payment in UF (`mortgage_lender_quotes`). */
 export type MortgageCuotaQuote = { cuota: number; min_uf: number; max_uf: number };
@@ -221,11 +196,12 @@ export type MortgageCuotaQuote = { cuota: number; min_uf: number; max_uf: number
 /**
  * Reference payment scenarios of a loan with a variable payment, on its schedule (its own cuota day
  * each month). None for a fixed payment (`nextAgreedCuota`), nor while nobody stated the type or the day.
- * The minimum is the annuity over the loan's own term at its own rate (`terms`); without either, or the
- * extra cuotas, it is null, and without the rate or the extra cuotas so are the term columns. Those use the same formula; `max` is the bank's posted cuota máxima (sheet `max_uf`).
+ * The minimum is the annuity over the cuotas left of the loan's own term at its own rate, on the balance the
+ * lender charges on (`loanSchedule.ts`); null while one of those is not stated. The term columns use the same
+ * formula with their own term; `max` is the bank's posted cuota máxima (sheet `max_uf`).
  * CLP = UF × uf_daily on schedule date.
  * Appends a projected next-payment row at the end (shown first in the UI), on the schedule day of
- * the cuota after the ledger's last one: computed on what is owed today ({@link ledgerBalanceOwed}),
+ * the cuota after the ledger's last one: computed on today's balance ({@link ledgerStatedBalance}),
  * with the last cuota's insurance and máxima. When the lender has
  * quoted that cuota (`quote`, its number the next row's), the row's minimum and maximum are the
  * quote's and it carries `quoted`; the term columns stay projections. A loan paid off has no next row.
@@ -237,7 +213,6 @@ export function buildDeptoPaymentScenarioRows(
 ): DeptoPaymentScenarioRow[] {
   const cuotaDay = terms.cuota_day;
   if (terms.payment_type !== "variable" || cuotaDay == null) return [];
-  const loan: ScenarioLoan = { annualRate: terms.annual_rate, termCuotas: terms.term_cuotas, extraCuotas: terms.minimum_extra_cuotas };
   const start = scheduleStart(ledger, terms);
   if (!start) return [];
 
@@ -257,7 +232,7 @@ export function buildDeptoPaymentScenarioRows(
     const month = mortgageScheduleMonthForCuota(start.month, start.cuota, cuotaNum);
     if (!month) continue;
     monthsPaid += 1;
-    historical.push(buildScenarioRow(mortgageCuotaDueOn(month, cuotaDay), sheetRow.cuota, sheetRow, monthsPaid, { isNext: false, ...loan }));
+    historical.push(buildScenarioRow(mortgageCuotaDueOn(month, cuotaDay), sheetRow.cuota, sheetRow, monthsPaid, { isNext: false, ...terms }));
   }
 
   if (isLoanPaidOff(ledger)) return historical;
@@ -271,9 +246,9 @@ export function buildDeptoPaymentScenarioRows(
   const nextRow = buildScenarioRow(
     nextScheduleYmd,
     String(nextCuotaNum),
-    { ...lastPaid, cuota: String(nextCuotaNum), credito_restante_uf: ledgerBalanceOwed(ledger) },
+    { ...lastPaid, cuota: String(nextCuotaNum), credito_restante_uf: ledgerStatedBalance(ledger) },
     monthsPaid + 1,
-    { isNext: true, ...loan }
+    { isNext: true, ...terms }
   );
   if (quote != null && quote.cuota === nextCuotaNum) {
     const min = scheduledPayment(quote.min_uf, nextScheduleYmd, lastPaid);
@@ -303,12 +278,13 @@ export type AgreedCuota = { cuota: number; due_on: string; payment_uf: number; p
  */
 export function nextAgreedCuota(
   ledger: readonly DeptoMortgageSheetRow[],
-  terms: Pick<LoanTerms, "payment_type" | "cuota_day" | "first_cuota_on" | "agreed_payment" | "agreed_payment_outdated_by" | "term_cuotas">
+  terms: Pick<LoanTerms, "payment_type" | "cuota_day" | "first_cuota_on" | "agreed_payment" | "agreed_payment_outdated_by" | "term_cuotas" | "grace_cuotas" | "first_cuota_number">
 ): AgreedCuota | null {
   if (terms.payment_type !== "fixed" || terms.cuota_day == null || terms.agreed_payment == null) return null;
   const next = nextCuotaOfLedger(ledger, terms);
   const last = ledger[ledger.length - 1];
   if (!next || !last || isLoanPaidOff(ledger)) return null;
-  if (terms.term_cuotas != null && next.cuota > terms.term_cuotas) return null;
+  const lastCuota = lastCuotaNumber(terms);
+  if (lastCuota != null && next.cuota > lastCuota) return null;
   return { ...next, ...scheduledPayment(terms.agreed_payment, next.due_on, last), payment_uf: terms.agreed_payment, loan_currency: last.loan_currency, outdated_by: terms.agreed_payment_outdated_by };
 }

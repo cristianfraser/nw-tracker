@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   assertDeptoPrepagoSequencing,
-  deptoCreditoRestanteUfBySnapshotDates,
+  deptoOwedUfBySnapshotDates,
   deptoLedgerChronoCompare,
   deptoNetEquityUfBySnapshotDates,
   type DeptoMortgageSheetRow,
@@ -18,6 +18,7 @@ function row(
     cuota,
     occurred_on,
     credito_restante_uf,
+    owed_uf: credito_restante_uf,
     valor_vivienda_uf,
   } as unknown as DeptoMortgageSheetRow;
 }
@@ -33,9 +34,9 @@ function sequentialLedger(): DeptoMortgageSheetRow[] {
   ];
 }
 
-describe("deptoCreditoRestanteUfBySnapshotDates — daily-exact fill", () => {
+describe("deptoOwedUfBySnapshotDates — daily-exact fill", () => {
   it("applies a prepago's balance drop on the prepago's own date", () => {
-    const m = deptoCreditoRestanteUfBySnapshotDates(
+    const m = deptoOwedUfBySnapshotDates(
       ["2034-11-11", "2034-11-17", "2034-11-18", "2034-11-19"],
       sequentialLedger()
     );
@@ -46,7 +47,7 @@ describe("deptoCreditoRestanteUfBySnapshotDates — daily-exact fill", () => {
   });
 
   it("treats the 1st of a month as a real calendar day (no month-end cutoff expansion)", () => {
-    const m = deptoCreditoRestanteUfBySnapshotDates(
+    const m = deptoOwedUfBySnapshotDates(
       ["2034-11-01", "2034-11-02"],
       sequentialLedger()
     );
@@ -63,7 +64,7 @@ describe("deptoCreditoRestanteUfBySnapshotDates — daily-exact fill", () => {
       row("prepago 2", "2035-02-11", 1800.25),
       row("12", "2035-02-11", 1790.125),
     ];
-    const m = deptoCreditoRestanteUfBySnapshotDates(["2035-02-11", "2035-02-12"], ledger);
+    const m = deptoOwedUfBySnapshotDates(["2035-02-11", "2035-02-12"], ledger);
     expect(m.get("2035-02-11")).toBe(1790.125);
     expect(m.get("2035-02-12")).toBe(1790.125);
     const sorted = [...ledger].sort(deptoLedgerChronoCompare).map((r) => r.cuota);

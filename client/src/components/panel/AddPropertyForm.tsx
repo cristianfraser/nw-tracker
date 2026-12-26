@@ -61,7 +61,9 @@ export function AddPropertyForm() {
   const [paymentType, setPaymentType] = useState<LoanPaymentType | "">("");
   const shownPaymentType = given.paymentType ?? paymentType;
   const [cuotaDay, setCuotaDay] = useState("");
-  const [extraCuotas, setExtraCuotas] = useState("");
+  const [graceCuotas, setGraceCuotas] = useState("");
+  const [firstCuotaNumber, setFirstCuotaNumber] = useState("");
+  const [debtOutside, setDebtOutside] = useState("");
   const [agreedPayment, setAgreedPayment] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<PropertyCreateResponse | null>(null);
@@ -71,18 +73,36 @@ export function AddPropertyForm() {
     if (n == null || !(n > 0)) throw new Error(t("panelAccounts.addProperty.numberRequired", { field }));
     return n;
   };
+  /** 0 is an answer; nothing typed is not. */
+  const zeroOrMore = (text: string, field: string): number => {
+    const n = parseNumberInputOrThrow(text);
+    if (n == null || n < 0) throw new Error(t("panelAccounts.addProperty.zeroOrMoreRequired", { field }));
+    return n;
+  };
   const appraisalLabel = t("panelAccounts.addProperty.appraisal");
   const balanceLabel = t("panelAccounts.addProperty.balance");
   const equityLabel = t("panelAccounts.addProperty.equityPaid");
   const cuotaDayLabel = t("mortgageFields.loan.cuota_day");
-  const extraCuotasLabel = t("mortgageFields.loan.minimum_extra_cuotas");
+  const graceCuotasLabel = t("mortgageFields.loan.grace_cuotas");
+  const firstCuotaNumberLabel = t("mortgageFields.loan.first_cuota_number");
+  const debtOutsideLabel = `${t("mortgageFields.loan.debt_outside_balance")} (${shownLoanCurrency.toUpperCase()})`;
   const agreedPaymentLabel = `${t("mortgageFields.loan.agreed_payment")} (${shownLoanCurrency.toUpperCase()})`;
   const paymentTerms = (): LoanPaymentTerms => {
     if (shownPaymentType === "") throw new Error(t("panelAccounts.addProperty.paymentTypeRequired"));
     const cuota_day = given.cuotaDay ?? positive(cuotaDay, cuotaDayLabel);
     return shownPaymentType === "fixed"
       ? { payment_type: "fixed", cuota_day, agreed_payment_loan: given.agreedPayment ?? positive(agreedPayment, agreedPaymentLabel) }
-      : { payment_type: "variable", cuota_day, minimum_extra_cuotas: given.minimumExtraCuotas ?? positive(extraCuotas, extraCuotasLabel) };
+      : { payment_type: "variable", cuota_day };
+  };
+  // Only months of grace leave open how the first payment after them is numbered.
+  const asksFirstNumber = given.graceCuotas != null ? given.graceCuotas > 0 : /[1-9]/.test(graceCuotas);
+  const graceData = () => {
+    const grace_cuotas = given.graceCuotas ?? zeroOrMore(graceCuotas, graceCuotasLabel);
+    return {
+      grace_cuotas,
+      ...(grace_cuotas > 0 ? { first_cuota_number: given.firstCuotaNumber ?? positive(firstCuotaNumber, firstCuotaNumberLabel) } : {}),
+      debt_outside_balance_loan: given.debtOutsideBalance ?? zeroOrMore(debtOutside, debtOutsideLabel),
+    };
   };
   const optionsOf = (list: typeof stated) =>
     list.map((c) => (
@@ -107,6 +127,7 @@ export function AddPropertyForm() {
               balance_loan: given.balance ?? positive(balance, balanceLabel),
               equity_paid_pay: given.equityPaid ?? positive(equityPaid, equityLabel),
               payment_terms: paymentTerms(),
+              ...graceData(),
               credit: documents ? { lender: documents.lender, credit_number: documents.credit_number } : null,
             }
           : null,
@@ -281,14 +302,6 @@ export function AddPropertyForm() {
                 given.cuotaDay == null ? undefined : formatNumberInput(given.cuotaDay),
                 <input type="text" inputMode="numeric" value={cuotaDay} onChange={(e) => setCuotaDay(e.target.value)} required />
               )}
-          {shownPaymentType === "variable"
-            ? field(
-                extraCuotasLabel,
-                given.minimumExtraCuotas == null ? undefined : formatNumberInput(given.minimumExtraCuotas),
-                <input type="text" inputMode="numeric" value={extraCuotas} onChange={(e) => setExtraCuotas(e.target.value)} required />,
-                true
-              )
-            : null}
           {shownPaymentType === "fixed"
             ? field(
                 agreedPaymentLabel,
@@ -297,6 +310,25 @@ export function AddPropertyForm() {
                 true
               )
             : null}
+          {field(
+            graceCuotasLabel,
+            given.graceCuotas == null ? undefined : formatNumberInput(given.graceCuotas),
+            <input type="text" inputMode="numeric" value={graceCuotas} onChange={(e) => setGraceCuotas(e.target.value)} required />
+          )}
+          {asksFirstNumber
+            ? field(
+                firstCuotaNumberLabel,
+                given.firstCuotaNumber == null ? undefined : formatNumberInput(given.firstCuotaNumber),
+                <input type="text" inputMode="numeric" value={firstCuotaNumber} onChange={(e) => setFirstCuotaNumber(e.target.value)} required />
+              )
+            : null}
+          {field(
+            debtOutsideLabel,
+            money(given.debtOutsideBalance, shownLoanCurrency),
+            <input type="text" inputMode="decimal" value={debtOutside} onChange={(e) => setDebtOutside(e.target.value)} required />,
+            true
+          )}
+          <p className={cn("muted", styles.line)}>{t("panelAccounts.addProperty.graceNote")}</p>
         </>
       ) : null}
       <div className={styles.actions}>

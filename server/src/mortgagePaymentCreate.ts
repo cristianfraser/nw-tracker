@@ -45,9 +45,10 @@ export function mortgagePaymentCreateSchemaForAccount(
   if (!accountHasRole(accountId, "loan_of")) return null;
   const ledger = deptoLedgerForLoan(accountId);
   if (ledger.length === 0) return null;
-  const { life_insurance_factor, payment_type } = loanTerms(accountId);
+  const terms = loanTerms(accountId);
+  const { life_insurance_factor, payment_type } = terms;
   return {
-    next_cuota: suggestNextMortgageCuota(ledger),
+    next_cuota: suggestNextMortgageCuota(ledger, terms),
     loan_currency: deptoLedgerLoanCurrency(ledger),
     payment_currency: deptoLedgerPaymentCurrency(ledger),
     default_incendio_pay: defaultIncendioClpFromLedger(ledger),

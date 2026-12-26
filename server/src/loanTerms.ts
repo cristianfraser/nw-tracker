@@ -1,7 +1,7 @@
 /**
  * What each loan is computed by, read from its own data (`loan_field_statements`): its payment
- * type and its cuota's day, the minimum cuota and the payoff projection of a variable payment (rate,
- * term, extra cuotas), the agreed payment of a fixed one, the benchmark at its rate, and the life insurance a new
+ * type and its cuota's day, what the minimum cuota and the payoff projection are worked out by (rate,
+ * term, months of grace, numbering, debt outside the balance: `loanSchedule.ts`), the agreed payment of a fixed one, the benchmark at its rate, and the life insurance a new
  * cuota is suggested. One nobody stated is null, and what needs it is not computed: the mortgage
  * completeness names the field and those figures (`needed_for`). A leaf over the statements.
  */
@@ -14,15 +14,19 @@ export type LoanTerms = {
   payment_type: LoanPaymentType | null;
   /** The day of the month each cuota is due from (`mortgageCuotaDay.ts`). */
   cuota_day: number | null;
-  /** The minimum's annuity runs over the term less the cuota's number, plus this many. */
-  minimum_extra_cuotas: number | null;
+  /** How many of the term's first months pay nothing; 0 is an answer. */
+  grace_cuotas: number | null;
+  /** The lender's number for the first cuota after them; read through `firstPaidCuota`, since a loan with none has no such statement. */
+  first_cuota_number: number | null;
+  /** What is owed beyond the balance the lender states, in the loan's currency; 0 is an answer. */
+  debt_outside_balance: number | null;
   /** The whole cuota of a fixed payment, in the loan's currency. */
   agreed_payment: number | null;
   /** The day of the prepayment that payment was stated before (`loanAgreedPayment.ts`): it is the old cuota. Null while it holds. */
   agreed_payment_outdated_by: string | null;
   /** A fraction: 0.04 is 4%. */
   annual_rate: number | null;
-  /** The number of cuotas the loan was granted for. */
+  /** The months the loan was granted for, those of grace among them. */
   term_cuotas: number | null;
   /** The day the first cuota that paid something was due: where the schedule counts from (`mortgageScenarioPayments.ts`). */
   first_cuota_on: string | null;
@@ -34,7 +38,9 @@ export type LoanTerms = {
 export const NO_LOAN_TERMS: LoanTerms = {
   payment_type: null,
   cuota_day: null,
-  minimum_extra_cuotas: null,
+  grace_cuotas: null,
+  first_cuota_number: null,
+  debt_outside_balance: null,
   agreed_payment: null,
   agreed_payment_outdated_by: null,
   annual_rate: null,
@@ -70,7 +76,9 @@ export function loanTerms(loanAccountId: number | null): LoanTerms {
   return {
     payment_type: loanPaymentType(loanAccountId),
     cuota_day: numberOf(loanAccountId, "loan.cuota_day"),
-    minimum_extra_cuotas: numberOf(loanAccountId, "loan.minimum_extra_cuotas"),
+    grace_cuotas: numberOf(loanAccountId, "loan.grace_cuotas"),
+    first_cuota_number: numberOf(loanAccountId, "loan.first_cuota_number"),
+    debt_outside_balance: numberOf(loanAccountId, "loan.debt_outside_balance"),
     agreed_payment: agreed?.value ?? null,
     agreed_payment_outdated_by: agreed?.outdated_by ?? null,
     annual_rate: numberOf(loanAccountId, "loan.annual_rate"),

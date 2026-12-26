@@ -53,7 +53,7 @@ import {
   type HistoryRow,
   type LenderCurrencies,
 } from "./mortgageLenderStatementApply.js";
-import { numericCuota } from "./mortgagePaymentCompute.js";
+import { numericCuota } from "./loanSchedule.js";
 import type { LenderReading } from "./mortgageWaitingReadings.js";
 
 /** What years of cuotas, each rounded to the coin, miss a stated balance by; the most a cuota's own may be off (`mortgagePaymentCompute.ts`). */

@@ -12,7 +12,7 @@ import { lastPrepaymentOn } from "./loanAgreedPayment.js";
 import { loanAccountIdForLenderOptional, loansOfLender } from "./loanLenderCredits.js";
 import { loanTerms } from "./loanTerms.js";
 import { mortgageCuotaWindow } from "./mortgageCuotaDay.js";
-import { numericCuota } from "./mortgagePaymentCompute.js";
+import { numericCuota } from "./loanSchedule.js";
 import { isLoanPaidOff, lastLedgerCuotaScheduleMonth, type MortgageCuotaQuote, type ScheduleTerms } from "./mortgageScenarioPayments.js";
 import { waitingLenderReadings } from "./mortgageWaitingReadings.js";
 import { sourceStatedOn, sourceSwitchedOff } from "./sourceSwitches.js";

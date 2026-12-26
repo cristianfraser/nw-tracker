@@ -39,7 +39,7 @@ import { forgetLendersFigures, keepStatedPrepayment, statedPrepayments, type Sta
 import { applyWaitingLenderReadings, creditKeysOfLoan, loanWaitsForItsReadings } from "./mortgageLenderReadings.js";
 import { mortgageLenderQuoteOfPaidCuota } from "./mortgageLenderQuotes.js";
 import { mortgageBalanceConditionKey, storedCuotaOf } from "./mortgageLenderStatementApply.js";
-import { numericCuota } from "./mortgagePaymentCompute.js";
+import { numericCuota } from "./loanSchedule.js";
 import { appliedLenderReadings, waitingLenderReadings, type WaitingLenderReading } from "./mortgageWaitingReadings.js";
 import { restateBankRowDocument } from "./movementWrites.js";
 

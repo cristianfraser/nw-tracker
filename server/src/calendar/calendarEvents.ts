@@ -52,7 +52,7 @@ import { usBiweeklyPayDates } from "../usBankCalendar.js";
 import { listCcPaymentEvidenceRows } from "../ccPaymentMirrorEvidence.js";
 import { loadAllDeptoLedgers } from "../deptoLedgerFromMovements.js";
 import { realEstateBillSlotsReadOnly } from "../flowsRealEstateExpenses.js";
-import { numericCuota } from "../mortgagePaymentCompute.js";
+import { numericCuota } from "../loanSchedule.js";
 import { CONTRIBUCIONES_DUE_MONTHS } from "../realEstateExpenseMerchants.js";
 import { ufProjectorIfSynced } from "../ufProjection.js";
 import {

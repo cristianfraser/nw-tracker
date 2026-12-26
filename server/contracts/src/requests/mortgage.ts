@@ -39,14 +39,17 @@ const ymd = (key: string) => z.iso.date({ error: `${key} must be a day (YYYY-MM-
 const positive = (key: string) => z.number({ error: `${key} is required` }).positive(`${key} must be a positive number`);
 
 const cuotaDay = z.number({ error: "cuota_day is required" }).int("cuota_day must be a whole number").min(1, "cuota_day is a day of the month").max(31, "cuota_day is a day of the month");
-const extraCuotas = z.number({ error: "minimum_extra_cuotas is required" }).int("minimum_extra_cuotas must be a whole number").positive("minimum_extra_cuotas must be a positive number");
+/** 0 is an answer, so each of these is asked and none has a default. */
+const graceCuotas = z.number({ error: "grace_cuotas is required (0 when there were none)" }).int("grace_cuotas must be a whole number").nonnegative("grace_cuotas cannot be negative");
+const firstCuotaNumber = z.number({ error: "first_cuota_number must be a number" }).int("first_cuota_number must be a whole number").positive("first_cuota_number must be a positive number");
+const debtOutsideBalance = z.number({ error: "debt_outside_balance_loan is required (0 when there is none)" }).nonnegative("debt_outside_balance_loan cannot be negative");
 const agreedPayment = z.number({ error: "agreed_payment_loan is required" }).positive("agreed_payment_loan must be a positive number");
 
 /** How a loan's cuota is set, whole: the type and what that type needs before a cuota can be logged. A field of the other type is refused. */
 const loanPaymentTermsSchema = z.discriminatedUnion(
   "payment_type",
   [
-    z.strictObject({ payment_type: z.literal("variable"), cuota_day: cuotaDay, minimum_extra_cuotas: extraCuotas }),
+    z.strictObject({ payment_type: z.literal("variable"), cuota_day: cuotaDay }),
     z.strictObject({ payment_type: z.literal("fixed"), cuota_day: cuotaDay, agreed_payment_loan: agreedPayment }),
   ],
   { error: "loan.payment_terms needs a payment_type, variable or fixed, and that type's fields" }
@@ -78,6 +81,10 @@ export const propertyCreateBodySchema = z.object({
       payment_currency: requiredText("loan.payment_currency is required"),
       equity_paid_pay: positive("loan.equity_paid_pay"),
       payment_terms: loanPaymentTermsSchema,
+      grace_cuotas: graceCuotas,
+      /** Needed with months of grace, refused without them. */
+      first_cuota_number: firstCuotaNumber.nullish(),
+      debt_outside_balance_loan: debtOutsideBalance,
       /** The credit whose documents wait for this loan, when the person started it from them. */
       credit: z.object({ lender: requiredText("loan.credit.lender is required"), credit_number: requiredText("loan.credit.credit_number is required") }).nullish(),
     })
@@ -169,7 +176,10 @@ export const loanFieldsBodySchema = z.object({
   payment_type: z.enum(LOAN_PAYMENT_TYPES, { error: "payment_type must be variable or fixed" }).nullish(),
   /** The day of the month each cuota is due from. */
   cuota_day: cuotaDay.nullish(),
-  minimum_extra_cuotas: extraCuotas.nullish(),
+  grace_cuotas: graceCuotas.nullish(),
+  first_cuota_number: firstCuotaNumber.nullish(),
+  /** What is owed beyond the balance the lender states, in the loan's currency. */
+  debt_outside_balance_loan: debtOutsideBalance.nullish(),
   /** The whole cuota of a loan with a fixed payment, in the loan's currency. */
   agreed_payment_loan: agreedPayment.nullish(),
   term_cuotas: z.number().int("term_cuotas must be a whole number").positive().nullish(),
