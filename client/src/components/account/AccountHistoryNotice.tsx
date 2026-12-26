@@ -178,8 +178,8 @@ function OpeningHoldingForm({ accountId, opening }: { accountId: number; opening
 /**
  * A broker cash account's notice of money it held before its documents (server
  * `cashOpeningBalances.ts`): «balance before <day> unknown: at least X» while nothing states it,
- * what states it otherwise, and the form (`PUT /api/accounts/:id/opening-balance`). One block for
- * every width, like the position's.
+ * what states it otherwise, and the form (`PUT /api/accounts/:id/opening-balance`), which for money in
+ * another currency requires its purchase day and the pesos paid. One block for every width, like the position's.
  */
 export function CashOpeningNotice({ accountId, opening }: { accountId: number; opening: CashOpeningBalanceDto }) {
   const { t } = useTranslation();
@@ -216,9 +216,11 @@ function CashOpeningForm({ accountId, opening }: { accountId: number; opening: C
     mutationFn: () => {
       const amount = parseNumberInputOrThrow(amountText);
       if (amount == null || !(amount > 0)) throw new Error(t("accountDetail.cashOpening.amountRequired"));
-      const cost = !opening.cost_applies || costText.trim() === "" ? null : parseNumberInputOrThrow(costText);
-      if (cost != null && acquiredOn === "") throw new Error(t("accountDetail.cashOpening.costNeedsDay"));
-      return api.putOpeningBalance(accountId, { amount, acquired_on: acquiredOn === "" ? null : acquiredOn, cost });
+      if (!opening.cost_applies) return api.putOpeningBalance(accountId, { amount, acquired_on: entered?.acquired_on ?? null, cost: null });
+      if (acquiredOn === "") throw new Error(t("accountDetail.cashOpening.dayRequired"));
+      const cost = costText.trim() === "" ? null : parseNumberInputOrThrow(costText);
+      if (cost == null || !(cost > 0)) throw new Error(t("accountDetail.cashOpening.costRequired"));
+      return api.putOpeningBalance(accountId, { amount, acquired_on: acquiredOn, cost });
     },
     onSuccess: done,
     onError: (e: Error) => setError(e.message),

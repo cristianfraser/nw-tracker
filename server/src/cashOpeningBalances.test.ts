@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { brokerBalancesKind, type BrokerNotification } from "nw-tracker-contracts";
-import { hasOpenAppMessage } from "./appMessages.js";
+import { hasOpenAppMessage, resolveAppMessages } from "./appMessages.js";
 import { applyBrokerBalances } from "./brokerBalances.js";
 import { fintualUsdAccountId } from "./brokerAdapter.js";
 import { applyBrokerNotifications, settleBrokerCashOpenings } from "./brokerNotificationsApply.js";
@@ -19,6 +19,7 @@ import { cashBalanceMissingBeforeDay, cashOpeningBalanceDto } from "./cashOpenin
 import { buildCheckingStatement } from "./checkingStatement.js";
 import { db } from "./db.js";
 import { loadForeignCashCapitalSortFlows } from "./equityBrokerageCapitalFlows.js";
+import { buildF22Draft } from "./f22/draft.js";
 import { foreignFxTaxGainsForYear, type ForeignFxTaxGainsOptions } from "./f22/foreignFx.js";
 import { foreignOutflowPesoCostByMovement } from "./foreignCashCostLots.js";
 import { foreignCashScope, loadForeignWalkRows } from "./foreignCashLotWalk.js";
@@ -194,11 +195,13 @@ describe("a broker cash account that spends money it never received on file", ()
       send(story());
       const id = wallet();
       const by = (amount: number, acquired_on: string | null, cost: number | null) => supplyCashOpeningByHand(id, { amount, acquired_on, cost });
-      // Less than the documents prove, a cost without its day, a day after the first movement: refused.
-      expect(() => by(100, null, null)).toThrow(/at least 130 USD/);
-      expect(() => by(130, null, 120_000)).toThrow(CashOpeningInputError);
-      expect(() => by(130, day(6), null)).toThrow(CashOpeningInputError);
-      expect(() => by(130.001, null, null)).toThrow(CashOpeningInputError);
+      // No day, no pesos paid, less than the documents prove, a day after the first movement, a tenth of a cent: refused.
+      expect(() => by(130, null, null)).toThrow(/acquired_on is required/);
+      expect(() => by(130, null, 120_000)).toThrow(/acquired_on is required/);
+      expect(() => by(130, day(2), null)).toThrow(/cost is required/);
+      expect(() => by(100, day(2), 90_000)).toThrow(/at least 130 USD/);
+      expect(() => by(130, day(6), 120_000)).toThrow(/on or before/);
+      expect(() => by(130.001, day(2), 120_000)).toThrow(/smallest coin/);
       expect(cashOpeningBalance(id)).toMatchObject({ basis: "implied", amount: 130, manual_amount: null });
 
       by(150, day(2), 135_000);
@@ -224,6 +227,42 @@ describe("a broker cash account that spends money it never received on file", ()
       expect(cashOpeningBalance(id)).toBeNull();
       expect(entries()).toEqual([]);
       expect(balance(9)).toBe(20);
+    });
+  });
+
+  it("keeps an old entry of foreign money without its day or pesos in the condition until both are entered", () => {
+    onCleanInstall(() => {
+      send(story());
+      const id = wallet();
+      const body = () => (db.prepare(`SELECT body FROM app_messages WHERE condition_key = 'cash-opening:fintual' ORDER BY id DESC LIMIT 1`).get() as { body: string }).body;
+      const typed = (acquiredOn: string | null) => {
+        db.prepare(`UPDATE cash_opening_balances SET manual_amount_minor = 15000, manual_acquired_on = ?, manual_cost_minor = NULL, manual_cost_currency = NULL WHERE account_id = ?`).run(acquiredOn, id);
+        resolveAppMessages("cash-opening:fintual");
+        settleCashOpening(id);
+        reportCashOpenings(["fintual"]);
+      };
+      typed(null);
+      expect(cashOpeningBalance(id)).toMatchObject({ basis: "manual", amount: 150, closed_by: "manual", manual_acquired_on: null, manual_cost: null });
+      expect(hasOpenAppMessage("cash-opening:fintual")).toBe(true);
+      expect(body()).toMatch(/150 USD entered by hand has no purchase day and no pesos paid/);
+      typed(day(2));
+      expect(hasOpenAppMessage("cash-opening:fintual")).toBe(true);
+      expect(body()).toMatch(/150 USD entered by hand has no pesos paid/);
+
+      supplyCashOpeningByHand(id, { amount: 150, acquired_on: day(2), cost: 135_000 });
+      reportCashOpenings(["fintual"]);
+      expect(hasOpenAppMessage("cash-opening:fintual")).toBe(false);
+    });
+  });
+
+  it("takes pesos without a day or a cost, as before", () => {
+    onCleanInstall(() => {
+      const pesos = demoBrokerCash().clp;
+      const first = db.prepare(`SELECT MIN(occurred_on) AS d FROM movements WHERE ? IN (account_id, from_account_id, to_account_id)`).get(pesos) as { d: string };
+      const saved = supplyCashOpeningByHand(pesos, { amount: 1000, acquired_on: null, cost: null });
+      expect(saved).toMatchObject({ basis: "manual", amount: 1000, first_day: first.d, manual_acquired_on: null, manual_cost: null });
+      reportCashOpenings(["racional"]);
+      expect(hasOpenAppMessage("cash-opening:racional")).toBe(false);
     });
   });
 
@@ -284,6 +323,26 @@ describe("what each reader makes of the balance held before the documents", () =
     });
   });
 
+  it("holds back the F22 draft of the year that uses it only until its day and pesos are entered", () => {
+    onCleanInstall(() => {
+      const on = (d: number) => `2022-06-${String(d).padStart(2, "0")}`;
+      // What a draft of a year the synthetic person does not reach needs: rolled back with the rest.
+      for (let m = 1; m <= 12; m += 1) {
+        db.prepare(`INSERT OR IGNORE INTO ipc_official_monthly (month, variation_pct, index_points) VALUES (?, 0, 100)`).run(`2022-${String(m).padStart(2, "0")}-01`);
+      }
+      db.prepare(`INSERT OR IGNORE INTO utm_daily (date, utm_clp) VALUES ('2022-12-01', 60000)`).run();
+      db.prepare(`INSERT OR IGNORE INTO fx_daily_bcentral (date, clp_per_usd) VALUES ('2022-06-01', 900), ('2023-01-03', 870)`).run();
+      send(story().map((n) => ({ ...n, occurred_at: n.occurred_at.replace("2098-", "2022-") })));
+      const draft = () => buildF22Draft(2023, "2026-06-01", { foreignFx: { purchaseCost: "pesos_paid", load: loadWallet } });
+      expect(draft).toThrow(ForeignCashCostUnknownError);
+      supplyCashOpeningByHand(wallet(), { amount: 130, acquired_on: on(2), cost: 110_500 });
+      expect(draft().foreignFx.disposals.map((d) => [d.date, d.amount, d.costClp])).toEqual([
+        [on(5), 50, 42_500],
+        [on(8), 100, 80 * 850 + 20 * 900],
+      ]);
+    });
+  });
+
   it("counts it in the balance and as the capital the account starts with, and lists it nowhere as a movement", () => {
     onCleanInstall(() => {
       send(story());
@@ -330,8 +389,8 @@ describe("what each reader makes of the balance held before the documents", () =
     onCleanInstall(() => {
       send(story());
       fund(4, 60);
-      expect(() => supplyCashOpeningByHand(wallet(), { amount: 60, acquired_on: day(4), cost: null })).toThrow(CashOpeningInputError);
-      expect(() => supplyCashOpeningByHand(wallet(), { amount: 70, acquired_on: day(2), cost: 60_000.5 })).toThrow(CashOpeningInputError);
+      expect(() => supplyCashOpeningByHand(wallet(), { amount: 60, acquired_on: day(4), cost: 54_000 })).toThrow(/already brings in/);
+      expect(() => supplyCashOpeningByHand(wallet(), { amount: 70, acquired_on: day(2), cost: 60_000.5 })).toThrow(/whole number of pesos/);
     });
   });
 });

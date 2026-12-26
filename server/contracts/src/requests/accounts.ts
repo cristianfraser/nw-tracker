@@ -98,7 +98,8 @@ export type PositionOpeningHoldingPut = z.input<typeof positionOpeningHoldingPut
 
 /**
  * `PUT /api/accounts/:id/opening-balance`: the money a broker cash account held before its first
- * document, by hand. The day it was bought and the pesos paid for it are optional and come together.
+ * document, by hand. An account in a currency other than pesos also needs the day the money was bought
+ * and the pesos paid for it; which accounts those are is the route's to know (`supplyCashOpeningByHand`).
  */
 export const cashOpeningBalancePutSchema = z.object({
   amount: z.number({ error: "amount is required" }).positive("amount must be more than zero"),

@@ -2304,10 +2304,11 @@
       "costUnknown": "No se sabe cuánto costó esta plata en pesos: las páginas de impuestos rechazan el resultado cambiario de un año que la usa hasta que ingreses el día en que se compró y los pesos pagados.",
       "formTitle": "Saldo anterior al {{day}}",
       "amount": "Monto en {{currency}}",
-      "acquiredOn": "Día en que se compró (opcional)",
-      "cost": "Pesos pagados, en {{currency}} (opcional, requiere el día)",
+      "acquiredOn": "Día en que se compró",
+      "cost": "Pesos pagados, en {{currency}}",
       "amountRequired": "Ingresa el monto, mayor que cero.",
-      "costNeedsDay": "Los pesos pagados requieren el día en que se compró la plata."
+      "dayRequired": "Ingresa el día en que se compró la plata.",
+      "costRequired": "Ingresa los pesos pagados por ella, más que cero."
     },
     "positionGlance": {
       "sessionClosed": "al cierre de {{market}}",
