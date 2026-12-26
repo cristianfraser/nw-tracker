@@ -114,6 +114,65 @@ describe("mortgage schedule", () => {
     // The ledger was opened after the first cuota, so it does not have it: it counts from its own first.
     expect(next("2020-01-11")).toEqual(next(null));
   });
+
+  describe("a stated first cuota and when the ledger opened", () => {
+    const VARIABLE = { payment_type: "variable" as const, minimum_extra_cuotas: 3, annual_rate: 0.06, term_cuotas: 360 };
+    const FIXED = { payment_type: "fixed" as const, agreed_payment: 12.5, term_cuotas: 360 };
+    /** The next cuota's day, which a variable and a fixed loan must agree on. */
+    function nextDueOn(opened: string, paid: string[], first_cuota_on: string | null, cuota_day = 11, firstCuota = 2): string {
+      const rows = [
+        sheetRow({ cuota: "pie", occurred_on: opened }),
+        ...paid.map((occurred_on, i) => sheetRow({ cuota: String(firstCuota + i), occurred_on, credito_restante_uf: 1000 })),
+      ];
+      const day = { cuota_day, first_cuota_on };
+      const variable = buildDeptoPaymentScenarioRows(rows, { ...VARIABLE, ...day }).at(-1)!;
+      const fixed = nextAgreedCuota(rows, { ...FIXED, ...day })!;
+      expect(variable).toMatchObject({ is_next_payment: true, cuota: String(fixed.cuota), occurred_on: fixed.due_on });
+      return fixed.due_on;
+    }
+
+    // The first and the last day of one window (11 November to 10 December), so of one cuota.
+    it.each(["2026-11-11", "2026-12-10"])("first cuota stated on %s", (stated) => {
+      // Opened inside the window and first paid after it: that cuota was paid before the ledger opened.
+      expect(nextDueOn("2026-11-20", ["2026-12-15"], stated)).toBe("2027-01-11");
+      expect(nextDueOn("2026-11-20", ["2026-12-15", "2027-01-12"], stated)).toBe("2027-02-11");
+      // Opened inside the window and paid in it, a few days into the next month too: it is the stated cuota.
+      expect(nextDueOn("2026-11-20", ["2026-11-25"], stated)).toBe("2026-12-11");
+      expect(nextDueOn("2026-11-20", ["2026-12-05"], stated)).toBe("2026-12-11");
+      // Opened before the window: the ledger cannot have missed it, so a late payment is still of it.
+      expect(nextDueOn("2026-11-05", ["2026-12-05"], stated)).toBe("2026-12-11");
+      expect(nextDueOn("2026-11-05", ["2026-12-15"], stated)).toBe("2026-12-11");
+      // Opened long after it.
+      expect(nextDueOn("2028-03-01", ["2028-03-15"], stated)).toBe("2028-04-11");
+    });
+
+    it("with none stated, counts from the month of the first cuota paid", () => {
+      expect(nextDueOn("2026-11-20", ["2026-12-15"], null)).toBe("2027-01-11");
+      expect(nextDueOn("2026-11-20", ["2027-01-05"], null)).toBe("2027-02-11");
+    });
+
+    it.each([
+      [29, "2027-01-29", "2027-02-27"],
+      [30, "2027-01-30", "2027-02-27"],
+      [31, "2027-01-31", "2027-02-27"],
+    ])("cuota day %i, whose window ends before February's last day", (cuotaDay, opens, closes) => {
+      for (const stated of [opens, closes]) {
+        expect(nextDueOn("2027-02-05", ["2027-02-20"], stated, cuotaDay)).toBe("2027-02-28");
+        expect(nextDueOn("2027-02-05", ["2027-02-28"], stated, cuotaDay)).toBe(`2027-03-${cuotaDay}`);
+      }
+    });
+
+    it("a prepayment before the first cuota is not that cuota", () => {
+      const prepaid = [
+        { cuota: "pie", occurred_on: "2026-11-20" },
+        { cuota: "prepago-1", occurred_on: "2026-11-25" },
+        { cuota: "2", occurred_on: "2026-12-15" },
+      ];
+      for (const first_cuota_on of [null, "2026-11-11", "2026-12-10"]) {
+        expect(nextCuotaOfLedger(prepaid, { cuota_day: 11, first_cuota_on })).toEqual({ cuota: 3, due_on: "2027-01-11" });
+      }
+    });
+  });
 });
 
 describe("computeMortgageScenarioPaymentUf (French amortization + seguros)", () => {

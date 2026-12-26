@@ -1,6 +1,5 @@
 import {
   DEPTO_PAYMENT_SCENARIO_TERMS,
-  firstDeptoMortgagePaymentYmd,
   type DeptoMortgageSheetRow,
   type DeptoPaymentScenarioCell,
   type DeptoPaymentScenarioRow,
@@ -8,7 +7,7 @@ import {
 } from "./deptoDividendosLedger.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
 import type { LoanTerms } from "./loanTerms.js";
-import { mortgageCuotaCycleOf, mortgageCuotaDueOn } from "./mortgageCuotaDay.js";
+import { mortgageCuotaCycleOf, mortgageCuotaDueOn, mortgageCuotaWindow } from "./mortgageCuotaDay.js";
 import { loanToPaymentRate, roundToPaymentCoin } from "./deptoDividendosLedger.js";
 
 function roundUf5(v: number): number {
@@ -22,18 +21,27 @@ export type ScheduleTerms = Pick<LoanTerms, "cuota_day" | "first_cuota_on">;
 
 /**
  * Where a loan's schedule counts from: the ledger's first cuota and the month it is scheduled in. That is
- * the cuota the stated first day is of; with none stated, the month of the first payment. A ledger opened
- * after the stated day does not have that cuota, whose number nobody stated, so it counts from its own
- * first payment too. Null before any cuota, and while nobody stated the cuota's day.
+ * the cuota the stated first day is of, by its whole window: a lender may state the first day or the last.
+ * With none stated, the month that cuota was paid in. A ledger opened once the stated cuota could be paid
+ * and whose first cuota was paid after its window does not have it: it was paid before, nobody stated the
+ * number of the one the ledger has, and it counts from that one's own payment too. A ledger opened earlier
+ * cannot have missed it, so a late payment is still of it. Null before any cuota, and while nobody stated
+ * the cuota's day.
  */
 function scheduleStart(ledger: readonly LedgerPaymentRow[], terms: ScheduleTerms): { month: string; cuota: number } | null {
-  const numeric = ledger.map((r) => numericCuota(r.cuota)).filter((n): n is number => n != null);
-  const paidOn = firstDeptoMortgagePaymentYmd(ledger);
-  if (terms.cuota_day == null || paidOn == null || numeric.length === 0) return null;
-  const cuota = Math.min(...numeric);
-  const stated = terms.first_cuota_on;
-  const opensOn = ledger.map((r) => r.occurred_on).sort()[0] ?? paidOn;
-  return { month: stated != null && stated > opensOn ? mortgageCuotaCycleOf(stated, terms.cuota_day) : paidOn.slice(0, 7), cuota };
+  const [first] = ledger
+    .flatMap((r) => {
+      const cuota = numericCuota(r.cuota);
+      return cuota == null ? [] : [{ cuota, paidOn: r.occurred_on }];
+    })
+    .sort((a, b) => a.cuota - b.cuota);
+  if (terms.cuota_day == null || first == null) return null;
+  const own = { month: first.paidOn.slice(0, 7), cuota: first.cuota };
+  if (terms.first_cuota_on == null) return own;
+  const statedMonth = mortgageCuotaCycleOf(terms.first_cuota_on, terms.cuota_day);
+  const window = mortgageCuotaWindow(statedMonth, terms.cuota_day);
+  const openedBefore = ledger.some((r) => r.occurred_on < window.start);
+  return openedBefore || first.paidOn <= window.end ? { month: statedMonth, cuota: first.cuota } : own;
 }
 
 /** The month cuota `cuotaNum` is scheduled in, counting from the ledger's first numeric cuota; null for one before it. */
