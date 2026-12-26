@@ -14,7 +14,7 @@ import { rolledBack } from "./ingestReceiver.js";
 import { syncLoanPaymentFlowParts } from "./flows/loanPaymentParts.js";
 import { loanTerms } from "./loanTerms.js";
 import { setLoanFields } from "./mortgageCompleteness.js";
-import { buildDeptoPaymentScenarioRows } from "./mortgageScenarioPayments.js";
+import { buildDeptoPaymentScenarioRows, computeMortgageScenarioPaymentUf } from "./mortgageScenarioPayments.js";
 import { latestMortgageLenderQuoteDueOn, metlifeReadInputs, nextCuotaQuoteForLoan } from "./mortgageLenderQuotes.js";
 import { mortgageBalanceConditionKey } from "./mortgageLenderStatementApply.js";
 
@@ -342,5 +342,34 @@ describe("applyMortgageLenderStatement (synthetic depto)", () => {
     const caught = reading("1990-03-16T10:00:00-03:00", 2900);
     expect(caught.details.balance).toMatchObject({ status: "ok", streak: 0, resolved: 1 });
     expect(openCount()).toBe(0);
+  });
+
+  it("a quote read before the last prepayment is not the next cuota's, until the portal is read again", (ctx) => {
+    if (skip) ctx.skip();
+    rolledBack(() => {
+      const next = () => {
+        const ledger = deptoLedgerForLoan(mortgageId!);
+        return buildDeptoPaymentScenarioRows(ledger, loanTerms(mortgageId!), nextCuotaQuoteForLoan(mortgageId!, ledger)).at(-1)!;
+      };
+      setLoanFields(mortgageId!, { annual_rate: 0.04, term_cuotas: 360, minimum_extra_cuotas: 1 });
+      const prepaidOn = (day: string) =>
+        db.prepare(`UPDATE movements SET occurred_on = ? WHERE id IN (SELECT movement_id FROM loan_payments WHERE loan_account_id = ? AND cuota = 'prepago 1')`).run(day, mortgageId);
+      // Read at 22:00 in Chile, already the next day in UTC: it is the Chile day that counts.
+      db.prepare(`UPDATE mortgage_lender_quotes SET read_at = '1990-03-13T01:00:00Z' WHERE loan_account_id = ? AND cuota = 3`).run(mortgageId);
+      prepaidOn("1990-03-12");
+      expect(next()).toMatchObject({ cuota: "3", quoted: true, min_payment_uf: 10.9 });
+      prepaidOn("1990-03-13");
+      const computed = next();
+      expect(computed.quoted).toBeUndefined();
+      const [balance, insurance] = [2900, deptoLedgerForLoan(mortgageId!).find((r) => r.cuota === "2")!.total_seguros_uf!];
+      expect(computed.min_payment_uf).toBe(computeMortgageScenarioPaymentUf(balance, 360, 3, insurance, 0.04, 1));
+      // The lender restates the same figures: they are its word on the debt after the prepayment.
+      const quotes = quoteCount();
+      const again = (at: string) => send({ ...AFTER, read_at: at, credit: { ...AFTER.credit, balance_uf: 2900 } }, true).details.quote;
+      expect(again("1990-03-17T10:00:00-03:00")).toMatchObject({ stored: true, first_seen_at: AFTER.read_at });
+      expect(next()).toMatchObject({ quoted: true, min_payment_uf: 10.9 });
+      expect(again("1990-03-18T10:00:00-03:00")).toMatchObject({ stored: false });
+      expect(quoteCount()).toBe(quotes + 1);
+    });
   });
 });

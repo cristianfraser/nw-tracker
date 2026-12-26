@@ -3,10 +3,12 @@
  * `mortgageLenderStatementApply.ts`) and the lookups the readers and the run scheduler share: the
  * latest quote of a cuota, what the scheduler asks before a MetLife read.
  */
+import { chileWallClockAt } from "./chileDate.js";
 import { db } from "./db.js";
 import type { DeptoMortgageSheetRow } from "./deptoDividendosLedger.js";
 import { deptoLedgerForLoan } from "./deptoLedgerFromMovements.js";
 import type { MetlifeQuoteDays } from "./ingestRunPolicy.js";
+import { lastPrepaymentOn } from "./loanAgreedPayment.js";
 import { loanAccountIdForLenderOptional, loansOfLender } from "./loanLenderCredits.js";
 import { loanTerms } from "./loanTerms.js";
 import { mortgageCuotaWindow } from "./mortgageCuotaDay.js";
@@ -46,6 +48,15 @@ export function mortgageLenderQuoteForCuota(loanAccountId: number, cuota: number
       .prepare(`SELECT * FROM mortgage_lender_quotes WHERE loan_account_id = ? AND cuota = ? ORDER BY read_at DESC, id DESC LIMIT 1`)
       .get(loanAccountId, cuota) as StoredLenderQuote | undefined) ?? null
   );
+}
+
+/**
+ * Whether a quote was read before the loan's last prepayment: its figures are of the debt before it. One read
+ * on the prepayment's own day counts as after it, as an agreed payment stated that day does (`loanAgreedPayment.ts`).
+ */
+export function isQuoteFromBeforePrepayment(quote: Pick<StoredLenderQuote, "loan_account_id" | "read_at">): boolean {
+  const prepaidOn = lastPrepaymentOn(quote.loan_account_id);
+  return prepaidOn != null && chileWallClockAt(new Date(quote.read_at)).ymd < prepaidOn;
 }
 
 /** The latest due day any stored quote of loan `loanAccountId` names, or null (the scheduler's question). */
@@ -110,12 +121,13 @@ export function metlifeReadInputs(): {
 
 /**
  * The lender's quote of the cuota after the ledger's last regular one on loan `loanAccountId`, as
- * the scenario table and «Upcoming» read it; null when none is stored.
+ * the scenario table and «Upcoming» read it; null when none is stored, or none since the loan's last
+ * prepayment: the computed minimum is shown until the portal is read again.
  */
 export function nextCuotaQuoteForLoan(loanAccountId: number, ledger: readonly DeptoMortgageSheetRow[]): MortgageCuotaQuote | null {
   const numeric = ledger.map((r) => numericCuota(r.cuota)).filter((n): n is number => n != null);
   if (numeric.length === 0) return null;
   const next = Math.max(...numeric) + 1;
   const q = mortgageLenderQuoteForCuota(loanAccountId, next);
-  return q ? { cuota: q.cuota, min_uf: q.min_uf, max_uf: q.max_uf } : null;
+  return q && !isQuoteFromBeforePrepayment(q) ? { cuota: q.cuota, min_uf: q.min_uf, max_uf: q.max_uf } : null;
 }
