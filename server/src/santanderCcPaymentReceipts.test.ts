@@ -19,6 +19,7 @@ import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.
 import { importCheckingPartialMovements } from "./checkingPartialMovementsImport.js";
 import { bankPostedOn } from "./movementBankPostings.js";
 import { IngestRefusal } from "./ingestReceiver.js";
+import { withCardLineSession } from "./cards/lineWriteSession.js";
 import { settleBucketsOfStatementsNotComing } from "./cards/bucketsNotComing.js";
 import { createTempCardMaster, deleteTempCardMaster } from "./test/tempCardMaster.js";
 import { snapshotTables } from "./test/snapshotTables.js";
@@ -306,19 +307,19 @@ describe("santanderCcPaymentReceipts — synthesis from the receipt", () => {
     ).toBe("2026-07-31");
   });
 
-  it("leaves the card's open cycle alone when a statement on file closed after the payment, whichever came first", () => {
+  it("leaves the card's open cycle alone when the payment's statement is missing and a later one is on file, whichever came first", () => {
     const master = masterId();
     const receipt = CLP({ card_last4: TEMP_CARD, paid_on: "2026-08-07", amount_clp: 111333, paid_from_account_id: payer });
     // The receipt first: planted, until a statement that closed later arrives without the one that lists it.
     const before = applyPaymentReceipt(receipt, "<vitest-synth-gap-a@test>");
     created.push(before.movement_id!);
     expect(cardLines(master, "PAGO", 111333, "clp")).toHaveLength(1);
-    const fields = { account_id: master, card_group: "vitest", source_pdf: "vitest-gap-close.pdf", statement_date: "20/10/2026", layout: "vitest", currency: "clp" };
+    const fields = { account_id: master, card_group: "vitest", source_pdf: "vitest-gap-close.pdf", statement_date: "20/10/2026", period_from: "21/09/2026", period_to: "20/10/2026", layout: "compact", currency: "clp" };
     const statement = db
       .prepare(`INSERT INTO cc_statements (${Object.keys(fields).join(", ")}) VALUES (${Object.keys(fields).map((k) => `@${k}`).join(", ")})`)
       .run(fields).lastInsertRowid;
     try {
-      settleBucketsOfStatementsNotComing(master);
+      withCardLineSession(master, "vitest", () => settleBucketsOfStatementsNotComing(master));
       expect(cardLines(master, "PAGO", 111333, "clp")).toHaveLength(0);
       // The statement first: the transfer is written, the card line is not.
       const after = applyPaymentReceipt({ ...receipt, amount_clp: 111444 }, "<vitest-synth-gap-b@test>");

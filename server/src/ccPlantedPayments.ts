@@ -120,13 +120,21 @@ export function listPlantedPaymentLines(accountId: number): PlantedPaymentRow[] 
 }
 
 /**
- * Whether a statement on file closed after every day a payment made on `paidOn` can have posted on.
- * What the card owes is reckoned from its last close, which already counts that payment, whether or not
- * the statement that lists it is on file: planted in the open bucket it would be taken off a second time.
+ * Whether the statement that lists a payment made on `paidOn` is missing while a later one is on file.
+ * What the card owes is reckoned from its last close, which already counts that payment: planted in the
+ * open bucket it would be taken off a second time. A payment whose own statement is on file and does
+ * not list it is another matter (the two disagree), and is planted.
  */
-export function paymentBeforeAStatementClose(accountId: number, paidOn: string): boolean {
+export function paymentOnMissingStatement(accountId: number, currency: string, paidOn: string): boolean {
   const lastDay = lastPostingDayOf(paidOn);
-  return listCcStatementsForAccount(accountId).some((st) => isStatementSourceKind(st.source_kind) && st.statement_date_iso >= lastDay);
+  const statements = listCcStatementsForAccount(accountId).filter((st) => isStatementSourceKind(st.source_kind));
+  if (!statements.some((st) => st.statement_date_iso >= lastDay)) return false;
+  const billed = (day: string): boolean =>
+    statements.some((st) => {
+      const from = parseDdMmYyToIso(st.period_from ?? "");
+      return st.currency === currency && from != null && from <= day && day <= st.statement_date_iso;
+    });
+  return !billed(paidOn) || !billed(lastDay);
 }
 
 /** The account's web-paste bucket lines carrying this dedupe key. */

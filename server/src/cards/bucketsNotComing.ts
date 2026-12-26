@@ -21,7 +21,7 @@ import { isStatementSourceKind } from "../ccStatementSourceKind.js";
 import { billingMonthForManualLedgerPurchase, nextPeriodStartIsoForBillingMonth, pdfClosedBillingMonthsForAccount } from "./facturacion.js";
 import { parseOpenWebPasteBucket } from "./openWebPasteSource.js";
 import { closedPeriodIsoRange, planBucketSettlement, type SettledLine } from "../ccOpenWebPastePdfReconcile.js";
-import { listPlantedPaymentLines, paymentBeforeAStatementClose } from "../ccPlantedPayments.js";
+import { listPlantedPaymentLines, paymentOnMissingStatement } from "../ccPlantedPayments.js";
 import { planPrepaymentRows } from "../ccPlanPrepaymentsRead.js";
 import { findPlanForOneShotLine, plansCoveringOneShotLine } from "./purchases.js";
 import { requireStoredCardLineKind, unannullableReason } from "./lineKinds.js";
@@ -62,7 +62,7 @@ export function settleBucketsOfStatementsNotComing(accountId: number): CcBuckets
   const closed = pdfClosedBillingMonthsForAccount(accountId);
   // A receipt's payment planted before a later statement arrived: that close counts it already, and
   // the statement that lists it is missing (it would have settled the line). Gone, as if the receipt came after.
-  const counted = listPlantedPaymentLines(accountId).filter((p) => p.source === "cc_santander_receipt" && paymentBeforeAStatementClose(accountId, p.paid_on));
+  const counted = listPlantedPaymentLines(accountId).filter((p) => p.source === "cc_santander_receipt" && paymentOnMissingStatement(accountId, p.currency, p.paid_on));
   if (counted.length > 0) {
     out.removed_without_pair.push(...counted.map((p) => describeRemovedCardLine(p.line_id, "payment_not_on_statement", null)));
     applyCardLinePlan(accountId, { deleteLineIds: counted.map((p) => p.line_id), foldOntoPlans: [] });
