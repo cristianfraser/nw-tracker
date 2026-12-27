@@ -11,7 +11,9 @@ import { isHomeCurrency } from "./displayUnits.js";
 
 /** Oldest mail first; two sent at one time go by message id, never by the order they were read in. */
 export function byMailTime(a: Pick<BrokerNotification, "occurred_at" | "message_id">, b: Pick<BrokerNotification, "occurred_at" | "message_id">): number {
-  return a.occurred_at.localeCompare(b.occurred_at) || a.message_id.localeCompare(b.message_id);
+  // By code unit, as SQLite compares the same two columns (`movementEventTimes.ts`).
+  const [x, y] = [`${a.occurred_at} ${a.message_id}`, `${b.occurred_at} ${b.message_id}`];
+  return x < y ? -1 : x > y ? 1 : 0;
 }
 
 /** Fields each kind needs before it can be booked; without them a notification is a nudge. */

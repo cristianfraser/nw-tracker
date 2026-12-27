@@ -585,6 +585,37 @@ describe("what a person answered stays, whatever arrives later", () => {
     });
   });
 
+  it.each(["a line", "no line"])("two deposits alike but for their mails hold one mail and one time each, whichever was read first (%s)", (listed) => {
+    const early = mailOf({ what: "deposit", shape: "goal", day: 1, double: false }, 1);
+    const late = { ...early, occurred_at: `${ymd(1)}T16:09:00.000Z`, message_id: "<vitest-order-again@test>" };
+    for (const reads of [[[early], [early, late]], [[late], [late, early]], [[late, early]]]) {
+      after([], (poll) => {
+        if (listed === "a line") sendLines([plainLine]);
+        poll();
+        for (const mails of reads) applyBrokerNotifications({ broker: "fintual", notifications: mails });
+        const held = db
+          .prepare(
+            `SELECT c.message_id AS claim, t.message_id AS time FROM broker_deposit_mail_claims c JOIN movements m ON m.id = c.movement_id LEFT JOIN movement_event_times t ON t.movement_id = m.id
+             WHERE m.occurred_on LIKE '2097-03-%' ORDER BY 1`
+          )
+          .all();
+        expect(held).toEqual([early, late].map((mail) => ({ claim: mail.message_id, time: mail.message_id })));
+      });
+    }
+  });
+
+  it("two investments of the balance alike but for their mails keep a time each, whichever was read first", () => {
+    const early: BrokerNotification = { ...mailOf({ what: "deposit", shape: "goal", day: 1, double: false }, 1), funded_from: "broker_balance" };
+    const late = { ...early, occurred_at: `${ymd(1)}T16:09:00.000Z`, message_id: "<vitest-order-again@test>" };
+    for (const reads of [[[early], [early, late]], [[late], [late, early]], [[late, early]]]) {
+      after([], () => {
+        for (const mails of [...reads, [early, late]]) applyBrokerNotifications({ broker: "fintual", notifications: mails });
+        const times = db.prepare(`SELECT t.message_id FROM movements m JOIN movement_event_times t ON t.movement_id = m.id WHERE m.occurred_on LIKE '2097-03-%' ORDER BY t.occurred_at`);
+        expect(times.pluck().all()).toEqual([early.message_id, late.message_id]);
+      });
+    }
+  });
+
   const savingsWithdrawal = () => {
     const key = `import:panel|vitest-order-savings`;
     const savings = Number(db.prepare(`INSERT INTO accounts (asset_group_id, name, notes, import_key) SELECT id, 'Vitest orden ahorro', ?, ? FROM asset_groups WHERE slug = 'cash_eqs__cuenta_ahorro_vivienda'`).run(key, key).lastInsertRowid);
