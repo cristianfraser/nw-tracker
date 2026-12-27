@@ -12,6 +12,7 @@
  */
 import type { Database } from "better-sqlite3";
 import { db } from "../db.js";
+import type { CheckingPortion } from "../expenseKeys.js";
 import { MOVEMENT_CLP_LEG_SQL } from "../movementAmounts.js";
 
 /** A link as the claim reads it; portion and piece name the row it may restate. */
@@ -61,13 +62,18 @@ export function claimDebit(claim: DebitClaim, dbHandle: Database = db): void {
   dbHandle.prepare(`DELETE FROM flow_links WHERE kind = 'funded_deposit' AND link_source = 'auto' AND flow_id = ?`).run(claim.flowId);
 }
 
-export type HandLink = { debit_movement_id: number; deposit_flow_id: number; payment_clp: number };
+/** Whether a person linked debit `flowId` to deposit `counterpartFlowId`, on any portion or piece. */
+export function handLinkExists(flowId: number, counterpartFlowId: number): boolean {
+  return db.prepare(`SELECT 1 FROM flow_links WHERE kind = 'funded_deposit' AND link_source = 'manual' AND flow_id = ? AND counterpart_flow_id = ?`).get(flowId, counterpartFlowId) != null;
+}
+
+export type HandLink = { debit_movement_id: number; deposit_flow_id: number; payment_clp: number; portion: CheckingPortion };
 
 /** The links a person made from a row that paid out to a deposit. */
 export function handLinksOfDebits(): HandLink[] {
   return db
     .prepare(
-      `SELECT m.id AS debit_movement_id, l.counterpart_flow_id AS deposit_flow_id, l.payment_clp
+      `SELECT m.id AS debit_movement_id, l.counterpart_flow_id AS deposit_flow_id, l.payment_clp, l.portion
        FROM flow_links l JOIN movements m ON m.flow_id = l.flow_id AND m.account_id IS NOT NULL
        WHERE l.kind = 'funded_deposit' AND l.link_source = 'manual' ORDER BY l.rowid`
     )

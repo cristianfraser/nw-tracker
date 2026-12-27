@@ -47,7 +47,7 @@ import { loadAllDeptoLedgers } from "./deptoLedgerFromMovements.js";
 import type { ExpenseDepositLinkDto, ExpenseDepositLinkSource, FlowCcExpenseLineRow } from "./expenseLineTypes.js";
 
 export type { ExpenseDepositLinkDto, ExpenseDepositLinkSource };
-import { claimDebit, debitCanFund } from "./flows/debitClaims.js";
+import { claimDebit, debitCanFund, handLinkExists } from "./flows/debitClaims.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
 import { keyTarget, TARGET_WHERE, targetParams } from "./flows/flowKeyedAssignments.js";
 import { EXPENSE_DEPOSIT_LINKS_SQL } from "./flows/flowLinks.js";
@@ -482,14 +482,14 @@ function upsertExpenseDepositLink(row: ExpenseDepositLinkRow): void {
 }
 
 /**
- * Writes a link the app worked out, unless the deposits already linked to its debit leave it too few pesos, or its deposit
- * is one a person said someone else paid in: the matcher is offered none, but a segment that names no row resolves by
- * account, day and pesos, and may land on it.
+ * Writes a link the app worked out, unless a person already linked its debit to that deposit (on either portion), the
+ * deposits linked to the debit leave it too few pesos, or its deposit is one a person said someone else paid in: the
+ * matcher is offered none, but a segment that names no row resolves by account, day and pesos, and may land on it.
  */
 function linkIfDebitAllows(row: ExpenseDepositLinkRow): boolean {
   if (savingsDepositOf(row.deposit_movement_id)?.funding === "outside") return false;
   const claim = { ...keyTarget(row.purchase_key, true), counterpartFlowId: movementFlowId(row.deposit_movement_id), paymentClp: row.payment_clp };
-  if (!debitCanFund(claim)) return false;
+  if (handLinkExists(claim.flowId, claim.counterpartFlowId) || !debitCanFund(claim)) return false;
   upsertExpenseDepositLink(row);
   return true;
 }

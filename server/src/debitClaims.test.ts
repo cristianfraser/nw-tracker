@@ -5,9 +5,12 @@ import { db } from "./db.js";
 import { syncExpenseLinksNow } from "./expenseAssignmentWrites.js";
 import { getCcExpenseCategoryBySlug } from "./ccExpenseCategories.js";
 import { claimDebit } from "./flows/debitClaims.js";
-import { movementFlowId } from "./flows/flowIdentity.js";
+import { ensureFlowForKey, movementFlowId } from "./flows/flowIdentity.js";
 import { cardPaymentDebitConflict } from "./flows/mirrorLegFlows.js";
-import { loadFinalizedCheckingGastosLinesReadOnly } from "./flowsExpenses.js";
+import { checkingWithdrawalMayAutoMatchDeposit } from "./checkingDescriptionPredicates.js";
+import { checkingGastosMovementPurchaseKey } from "./flowsCheckingGastos.js";
+import { gastosShareOfLine } from "./flowsExpensesGastos.js";
+import { buildFlowsExpenseLines, loadFinalizedCheckingGastosLinesReadOnly } from "./flowsExpenses.js";
 import { loadDepositMatchCandidates } from "./checkingCartolaLoaders.js";
 import { markOutsideDeposits, unmarkOutsideDeposits } from "./flowsCheckingIncomeOverrides.js";
 import { classifyDepositsReconciliation } from "./flowsDepositsReconciliation.js";
@@ -37,21 +40,28 @@ const world = (fn: (w: World) => void) => () => {
     clearAggregationCache();
   }
 };
-const debit = (accountId: number, day: string, amount: number): number => {
-  const note = `import:cartola|${day.slice(0, 7)}|401|Transf. Internet a otro Bancos|on:${day}|amt:${-amount}|idx:${++seq}`;
+/** A transfer to somebody by name: a text the matcher pairs with no deposit by itself. */
+const NAMED = "Transf a Persona Sintetica";
+const debit = (accountId: number, day: string, amount: number, text = "Transf. Internet a otro Bancos"): number => {
+  const note = `import:cartola|${day.slice(0, 7)}|401|${text}|on:${day}|amt:${-amount}|idx:${++seq}`;
   const id = Number(db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note) VALUES (?, ?, 'clp', ?, ?)`).run(accountId, -amount, day, note).lastInsertRowid);
   stateListingFactsOfFixtures();
+  ensureFlowForKey(checkingGastosMovementPurchaseKey(id));
   return id;
 };
 const deposit = (accountId: number, day: string, amount: number): number =>
   Number(db.prepare(`INSERT INTO movements (account_id, amount_minor, currency, occurred_on, note, flow_kind) VALUES (?, ?, 'clp', ?, 'vitest debit claims', 'deposit')`).run(accountId, amount, day).lastInsertRowid);
+const fileUnder = (out: number, slug: string) =>
+  db
+    .prepare(`INSERT OR REPLACE INTO flow_categories (flow_id, portion, piece_seq, account_id, category_id) SELECT flow_id, 'gastos', -1, account_id, ? FROM movements WHERE id = ?`)
+    .run(getCcExpenseCategoryBySlug(slug)!.id, out);
 /** A link as the one-off scripts wrote a person's: on the deposit portion, the debit filed under «deposits» on the other. */
-const link = (out: number, inn: number, amount: number, source: "auto" | "manual" = "manual") => {
+const link = (out: number, inn: number, amount: number, source: "auto" | "manual" = "manual", portion: "gastos" | "deposit" = "deposit") => {
   const accountId = db.prepare(`SELECT account_id FROM movements WHERE id = ?`).pluck().get(out);
   db.prepare(
     `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, link_source)
-     VALUES (?, 'deposit', -1, 'funded_deposit', ?, ?, ?, ?, ?)`
-  ).run(movementFlowId(out), movementFlowId(inn), accountId, amount, amount, source);
+     VALUES (?, ?, -1, 'funded_deposit', ?, ?, ?, ?, ?)`
+  ).run(movementFlowId(out), portion, movementFlowId(inn), accountId, amount, amount, source);
   if (source === "manual") {
     db.prepare(`INSERT OR IGNORE INTO flow_categories (flow_id, portion, piece_seq, account_id, category_id) VALUES (?, 'gastos', -1, ?, ?)`).run(movementFlowId(out), accountId, getCcExpenseCategoryBySlug("deposits")!.id);
   }
@@ -109,6 +119,92 @@ describe("a debit a person linked", () => {
     expect(cardPaymentDebitConflict(movementFlowId(first))).toMatch(/linked by hand/);
     expect(cardPaymentDebitConflict(movementFlowId(debit(w.bank, "2098-11-02", X)))).toBeNull();
     expect(second).toBeGreaterThan(first);
+  }));
+});
+
+describe("the expense line of a debit a person linked, whose text the matcher pairs with nothing", () => {
+  /** Pesos, category, portion, what counts as spending and the links the line shows, by line. */
+  const linesOf = (out: number) => {
+    clearAggregationCache();
+    return buildFlowsExpenseLines()
+      .filter((l) => l.source === "checking" && l.statement_line_id === out)
+      .map((l) => {
+        const share = gastosShareOfLine(l, "split", "clp");
+        return [l.amount_clp, l.category_slug, l.checking_purchase_portion ?? "gastos", share.kind === "spend" ? share.gastos : null, (l.expense_deposit_links ?? []).map((d) => d.payment_clp)];
+      });
+  };
+  const named = (w: World) => debit(w.bank, "2098-11-03", X, NAMED);
+  /** Linked to part of a bigger deposit, as the regression's was. */
+  const partOfBigger = (w: World, portion: "gastos" | "deposit") => {
+    const [out, bigger] = [named(w), deposit(w.savings, "2098-11-30", 2 * X)];
+    link(out, bigger, X, "manual", portion);
+    syncExpenseLinksNow();
+    return { out, bigger };
+  };
+
+  it("is a deposit and no spending, on the portion the link is filed on", world((w) => {
+    expect(checkingWithdrawalMayAutoMatchDeposit(NAMED)).toBe(false);
+    const { out } = partOfBigger(w, "gastos");
+    expect(linesOf(out)).toEqual([[X, "deposits", "gastos", 0, [X]]]);
+  }));
+
+  it("is one too with the link filed on the deposit portion, and when nothing is filed", world((w) => {
+    const { out } = partOfBigger(w, "deposit");
+    expect(linesOf(out)).toEqual([[X, "deposits", "deposit", 0, [X]]]);
+    db.prepare(`DELETE FROM flow_categories WHERE flow_id = ?`).run(movementFlowId(out));
+    expect(linesOf(out)).toEqual([[X, "deposits", "deposit", 0, [X]]]);
+    db.prepare(`UPDATE flow_links SET portion = 'gastos' WHERE flow_id = ?`).run(movementFlowId(out));
+    expect(linesOf(out)).toEqual([[X, "deposits", "gastos", 0, [X]]]);
+  }));
+
+  it("keeps the spending category a person filed on the line itself", world((w) => {
+    const { out } = partOfBigger(w, "gastos");
+    fileUnder(out, "bills");
+    expect(linesOf(out)).toEqual([[X, "bills", "gastos", X, [X]]]);
+  }));
+
+  it("is one deposit line for two linked deposits", world((w) => {
+    const out = named(w);
+    link(out, deposit(w.savings, "2098-10-31", 20_000), 20_000, "manual", "gastos");
+    link(out, deposit(w.savings, "2098-11-30", X - 20_000), X - 20_000, "manual", "gastos");
+    syncExpenseLinksNow();
+    expect(linesOf(out)).toEqual([[X, "deposits", "gastos", 0, [20_000, X - 20_000]]]);
+  }));
+
+  it("stays whole and as filed when the link takes part of the debit", world((w) => {
+    const out = named(w);
+    link(out, deposit(w.savings, "2098-11-30", 20_000), 20_000, "manual", "gastos");
+    fileUnder(out, "bills");
+    syncExpenseLinksNow();
+    expect(linesOf(out)).toEqual([[X, "bills", "gastos", X, [20_000]]]);
+  }));
+
+  it("leaves the rest of a debit its own category beside the part a splittable deposit took, with no second link", world((w) => {
+    const [out, reserve] = [named(w), deposit(account("cash_eqs__fondo_reserva"), "2098-11-03", 20_000)];
+    link(out, reserve, 20_000, "manual", "gastos");
+    fileUnder(out, "bills");
+    syncExpenseLinksNow();
+    expect(linksOf(out)).toEqual([{ deposit: reserve, pesos: 20_000, source: "manual" }]);
+    expect(linesOf(out).map((l) => l.slice(0, 4))).toEqual([
+      [20_000, "deposits", "deposit", 0],
+      [X - 20_000, "bills", "gastos", X - 20_000],
+    ]);
+  }));
+
+  it("goes back to what it was when the link is taken back, whether the bank's text is a generic transfer's or not", world((w) => {
+    for (const out of [named(w), debit(w.bank, "2098-11-04", X)]) for (const portion of ["gastos", "deposit"] as const) {
+      const bigger = deposit(w.savings, "2098-11-30", 2 * X);
+      syncExpenseLinksNow();
+      const before = linesOf(out);
+      expect(before).toEqual([[X, "unclassified", "gastos", X, []]]);
+      link(out, bigger, X, "manual", portion);
+      db.prepare(`DELETE FROM flow_categories WHERE flow_id = ? AND category_id IS NOT NULL`).run(movementFlowId(out));
+      syncExpenseLinksNow();
+      expect(linesOf(out)).toEqual([[X, "deposits", portion, 0, [X]]]);
+      unlinkHandDeposit({ debit_movement_id: out, deposit_movement_id: bigger });
+      syncExpenseLinksNow();
+      expect(linesOf(out)).toEqual(before);
+    }
   }));
 });
 
