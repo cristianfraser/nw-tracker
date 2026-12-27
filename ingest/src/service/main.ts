@@ -26,6 +26,7 @@ import {
   retryGroceryReceipt,
   stageGroceryReceiptUpload,
 } from "../grocery/uploads.js";
+import { uploadDepositCertificate } from "../termDeposits/certificateUpload.js";
 import { reportedSourceSwitches } from "../setup/setupConfig.js";
 import { readRunGates, RUN_GATE_VARS } from "../runner/runGates.js";
 import { currentDueAtoms } from "../mailPoll/dueState.js";
@@ -72,6 +73,7 @@ const { server } = createFeederServer({
   parse: PARSE_FORMATS,
   mailDue: () => runMailProbeChild(),
   mailDueFallback: (now) => currentDueAtoms(now),
+  depositCertificate: (content) => uploadDepositCertificate(content),
   groceryReceipts: {
     upload: (u) => stageGroceryReceiptUpload(u),
     list: () => listGroceryStagedReceipts(),

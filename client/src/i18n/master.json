@@ -5752,6 +5752,26 @@
         "en": "Full monthly bank statement. If the month was already imported, only new movements are added.",
         "es": "Cartola mensual completa. Si el mes ya fue importado, solo se agregan movimientos nuevos."
       },
+      "depositCertificate": {
+        "en": "Yearly deposit certificate (1890, PDF)",
+        "es": "Certificado anual de depósitos (1890, PDF)"
+      },
+      "depositCertificateHint": {
+        "en": "Santander's PDF of the interest its term deposits paid in a year, from the site's tax certificates. For a year the app could not download by itself.",
+        "es": "El PDF de Santander con los intereses que pagaron los depósitos a plazo en un año, desde los certificados tributarios del sitio. Para un año que la app no pudo descargar por sí misma."
+      },
+      "depositCertificateApplied": {
+        "en": "Certificate of {{year}} imported · deposit periods: {{periods}} · rows changed: {{rows}}",
+        "es": "Certificado de {{year}} importado · períodos de depósitos: {{periods}} · filas cambiadas: {{rows}}"
+      },
+      "depositCertificateDuplicate": {
+        "en": "The certificate of {{year}} was already imported · deposit periods: {{periods}}",
+        "es": "El certificado de {{year}} ya estaba importado · períodos de depósitos: {{periods}}"
+      },
+      "depositCertificateHeld": {
+        "en": "The certificate of {{year}} is on file but was not imported: {{reason}}. No need to upload it again: the nightly import retries it.",
+        "es": "El certificado de {{year}} quedó guardado pero no se importó: {{reason}}. No hace falta subirlo de nuevo: la importación nocturna lo reintenta."
+      },
       "resultInsertedFlows": {
         "en": "Inserted flows ({{n}})",
         "es": "Flujos insertados ({{n}})"

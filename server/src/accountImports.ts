@@ -25,6 +25,7 @@ import {
 } from "./checkingPartialMovementsImport.js";
 import { parseCuentaVistaWebPasteText } from "./cuentaVistaWebPasteParse.js";
 import { createImportBatch } from "./importBatches.js";
+import { isTermDepositAccount } from "./termDeposits.js";
 
 /**
  * The imports the account page offers (`GET /api/accounts/:id/import-specs`), by the account's
@@ -43,6 +44,7 @@ export function accountImportSpecs(accountId: number) {
     supports_checking_recent_xlsx: bucketKind === "cuenta_corriente",
     supports_checking_cartola_xlsx: bucketKind === "cuenta_corriente",
     supports_cuenta_vista_web_paste: bucketKind === "cuenta_vista",
+    supports_deposit_certificate_pdf: isTermDepositAccount(accountId),
   };
 }
 

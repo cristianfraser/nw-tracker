@@ -13,17 +13,22 @@ import {
   parsedTermDepositCertificatesSchema,
   termDepositCertificateKind,
   type ParsedTermDepositCertificate,
+  type IngestClient,
+  type TermDepositCertificateApplied,
   type TermDepositCertificatePayload,
 } from "nw-tracker-contracts";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { parseJsonWith } from "nw-tracker-contracts/formats/json";
 import { isPdfFileName } from "nw-tracker-contracts/formats/pdfFileName";
 import { hasDocument, recordDocument } from "../documentLedger.js";
-import { resolveCfraserDir } from "../paths.js";
+import { sendEachItem, type ItemOutcome } from "../email/pendingSend.js";
+import { ensureDir, resolveCfraserDir, writeFileAtomic } from "../paths.js";
 import { ingestPython, pythonDir } from "../pythonEnv.js";
 
 /** The name carries the payload's version: a certificate sent before the bank's real interest was read is sent once more. */
 const LEDGER_KIND = "deposit-certificate-sent-v2";
+/** The income years a person handed the certificate in for. Apart from the site's own kind, which means the bank answered. */
+const UPLOADED_KIND = "uploaded-deposit-certificate";
 /** The certificate's codes for a term deposit (one per brand the bank had); the others are savings accounts, bonds and the like. */
 const DEPOSIT_ORIGINS = new Set(["03", "06", "07"]);
 
@@ -40,6 +45,16 @@ export function depositCertificatesToSend(all = false): string[] {
     .map((name) => path.join(dir, name));
 }
 
+/** File a certificate under the name its parser gives it, as the inbox organizer does: one already there stays. Returns its path. */
+export function fileDepositCertificate(name: string, content: Buffer): string {
+  const file = path.join(ensureDir(certificatesDir()), name);
+  if (!fs.existsSync(file)) writeFileAtomic(file, content);
+  return file;
+}
+
+export const recordCertificateYearUploaded = (year: number): void => recordDocument("santander", UPLOADED_KIND, String(year));
+export const certificateYearUploaded = (year: number): boolean => hasDocument("santander", UPLOADED_KIND, String(year));
+
 export const markDepositCertificateSent = (file: string): void => recordDocument("santander", LEDGER_KIND, path.basename(file));
 
 /** One `deposit-certificate-pending` notice per certificate not taken, keyed by a hash of its file name. */
@@ -50,9 +65,10 @@ export function pendingCertificateNotices(pending: readonly { file: string; reas
   }));
 }
 
-/** Read with the Python parser, one entry per file. */
-export function readDepositCertificates(files: readonly string[]): ParsedTermDepositCertificate[] {
-  const r = spawnSync(ingestPython(), [path.join(pythonDir(), "term_deposit_certificate.py"), ...files], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+/** Read with the Python parser, one entry per file. `decrypt` unlocks an encrypted file in place first. */
+export function readDepositCertificates(files: readonly string[], opts: { decrypt?: boolean; timeoutMs?: number } = {}): ParsedTermDepositCertificate[] {
+  const args = [path.join(pythonDir(), "term_deposit_certificate.py"), ...(opts.decrypt ? ["--decrypt"] : []), ...files];
+  const r = spawnSync(ingestPython(), args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024, timeout: opts.timeoutMs });
   if (r.error) throw r.error;
   if (r.status !== 0) throw new Error(`term_deposit_certificate.py exited ${r.status}: ${r.stderr.trim().split("\n").at(-1) ?? ""}`);
   return parseJsonWith(parsedTermDepositCertificatesSchema, r.stdout, "deposit certificates").certificates;
@@ -81,4 +97,40 @@ export function depositCertificatePayload(c: Extract<ParsedTermDepositCertificat
     other_rows: c.rows.length - deposits.length,
   });
   return { payload, otherRows: payload.other_rows };
+}
+
+type CertificateToSend = { file: string; payload: TermDepositCertificatePayload };
+
+/** Send each certificate alone, under the ref that names it: one the server has, however it came, answers `duplicate`. */
+export async function sendDepositCertificates<T extends CertificateToSend>(
+  certificates: readonly T[],
+  client: Pick<IngestClient, "send">,
+  opts: { dryRun?: boolean } = {}
+): Promise<{ outcomes: ItemOutcome<T>[] }> {
+  return sendEachItem(certificates, ({ file, payload }) =>
+    client.send(
+      termDepositCertificateKind,
+      payload,
+      { channel: "file", ref: `${payload.bank}-1890-${payload.year}-${payload.certificate_number}-v${termDepositCertificateKind.schema_version}`, label: path.basename(file) },
+      { dryRun: opts.dryRun ?? false }
+    )
+  );
+}
+
+/** Rows of the certificate that are of something else than a term deposit; null when there is none. */
+export function otherRowsNotice(file: string, otherRows: number): string | null {
+  return otherRows > 0 ? `${path.basename(file)}: ${otherRows} row(s) are no term deposit and were not imported` : null;
+}
+
+/** What an applied certificate leaves for a person to look at. */
+export function appliedNotices(year: number, a: TermDepositCertificateApplied): string[] {
+  const notices = a.added_before.map(
+    (d) =>
+      `deposit ${d.deposit_number}: its periods from ${d.from} to ${d.to} were added, ${d.paid_on ? `paid by the checking debit of ${d.paid_on}` : "with no checking debit on file (opening balance)"}`
+  );
+  if (a.interest_check?.status === "differs") notices.push(`${year}: the bank interest does not agree — ${a.interest_check.differences.join("; ")}`);
+  const missing = a.interest_check ? a.interest_check.informants - a.interest_check.payers : 0;
+  if (missing > 0) notices.push(`${year}: the SII counts ${missing} more informant(s) of bank interest than the app has`);
+  if (a.only_in_receipts.length > 0) notices.push(`the certificate of ${year} does not list deposit(s) ${a.only_in_receipts.join(", ")}, which the bank's mails say ended that year`);
+  return notices;
 }

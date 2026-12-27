@@ -641,7 +641,15 @@ export function useAccountImportMutation(opts: { accountId: number }) {
   return useMutation({
     mutationFn: (run: () => Promise<Record<string, unknown>>) => run(),
     onSettled: () => {
-      void invalidateResources(queryClient, ...cardWriteResources(opts.accountId));
+      void invalidateResources(
+        queryClient,
+        ...cardWriteResources(opts.accountId),
+        // A deposit certificate writes the account's rows, is what the tax drafts check the bank's
+        // interest against, and ends the condition of its year.
+        resources.accountMovements(opts.accountId),
+        resources.taxReturn(),
+        resources.messageReadState()
+      );
     },
   });
 }

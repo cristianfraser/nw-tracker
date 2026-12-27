@@ -588,6 +588,9 @@ paths:
 - **`term_deposit.certificate`: the bank's yearly certificate** (DJ 1890), the second source of the same deposits, by their
   number. It lists the renewals nobody mails. What both state must agree, whichever came first: a difference is a conflict,
   which stands as a `deposit-certificate-pending` notice, and the file is sent again on every run until it is settled.
+  - **One downloaded by hand enters through «Import» on the deposit account's page**, never the inbox folder
+    (`termDeposits/certificateUpload.ts`): the night's parser, folder and send. Its year is recorded under a ledger kind
+    of its own, so the session stops asking for it while the site's kind still means «the bank answered».
   - A receipt states calendar days and the certificate the bank day each falls on: compare them as bank days.
   - The certificate does not say that a deposit renewed or was paid out. Its last period is final only when the certificate
     of the year its renewal would end in is on file too.
@@ -970,8 +973,9 @@ paths:
   dropped only when the bank lists no certificate for it (a year the view does not offer stays); last year's «none»
   is final from July.
   - A redirect (302) there is no answer, cause unknown: some calls answered at the next try, one year's list never has.
-    The year is asked again at the next run, and fails the step only while it is due (until July): after that it
-    is one `deposit-certificate-missing` notice per year, as is one the view does not offer.
+    Each call is tried twice in a run. The year is asked again at the next run, and fails the step only while it is
+    due (until July): after that it is one `deposit-certificate-missing` notice per year, as is one the view does not
+    offer.
   - The file is read from its call's answer, not as a download: a download that never came keeps `downloadTo` listening,
     and it took the next year's file.
 - **Context frames are passed explicitly, never through AsyncLocalStorage** (`trace.ts`), which the keep-alive timer would

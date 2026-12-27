@@ -32,14 +32,15 @@ import { bankAccountMovementsKind } from "nw-tracker-contracts";
 import { applyBankAccountMovements } from "../bankAccountMovementsApply.js";
 import { requestFeederParse } from "../ingestFeeder.js";
 import { uploadFields, uploadSingle } from "../uploadMiddleware.js";
-import { accountIdFromReq, parseBody } from "./shared.js";
+import { uploadDepositCertificate } from "../depositCertificateUpload.js";
+import { accountIdFromReq, answeringUnavailable, parseBody } from "./shared.js";
 import {
   annulledPurchaseCreateSchema,
   ccPurchasePatchSchema,
   lineCuotasSchema,
   webPasteSchema,
 } from "nw-tracker-contracts/requests/creditCard";
-import { writeHandler } from "../inputError.js";
+import { InputError, writeHandler } from "../inputError.js";
 
 export function registerCreditCardRoutes(app: express.Express): void {
 app.patch("/api/accounts/:id/cc-purchases/:purchaseId", writeHandler((req, res) => {
@@ -222,6 +223,15 @@ app.post(
       typeof req.query.replaceMonth === "string" ? req.query.replaceMonth : undefined;
     res.json(await importCheckingCartolaXlsx(id, f.buffer, f.originalname, { replaceMonth }));
   })
+);
+
+app.post(
+  "/api/accounts/:id/imports/deposit-certificate-pdf",
+  uploadSingle("file") as unknown as express.RequestHandler,
+  writeHandler(answeringUnavailable(async (req, res) => {
+    if (!req.file) throw new InputError("file is required");
+    res.json(await uploadDepositCertificate(accountIdFromReq(req), req.file.buffer));
+  }))
 );
 
 app.get("/api/accounts/:id/credit-card-config", (req, res) => {
