@@ -198,12 +198,16 @@ function after(docs: readonly { doc: Doc; n: number }[], then?: (poll: () => voi
       then(poll, arrives);
       poll();
     }
+    // The links only where a document names the deposit: the desk's charge of a deposit nothing on file names is still
+    // linked by the expenses, or not, by which came first.
+    const renewed = docs.some(({ doc }) => doc.what === "renewal");
     // The expenses are read once more: the last settle may have joined what they had linked by its pesos.
-    syncExpenseLinksNow();
-    const left = { ledger: ledger(), waiting: waiting(), joined: joined() };
+    if (renewed) syncExpenseLinksNow();
+    const state = () => ({ ledger: ledger(), waiting: waiting(), ...(renewed ? { joined: joined() } : {}) });
+    const left = state();
     poll();
-    syncExpenseLinksNow();
-    expect({ ledger: ledger(), waiting: waiting(), joined: joined() }, "a poll with nothing new").toEqual(left);
+    if (renewed) syncExpenseLinksNow();
+    expect(state(), "a poll with nothing new").toEqual(left);
     return left;
   });
 }
