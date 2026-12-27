@@ -57,7 +57,7 @@ function index(body: unknown): string {
 describe("payroll parse index → employment.payslips", () => {
   it("maps each parsed payslip onto the contract", () => {
     const payload = employmentPayslipsKind.payload.parse(
-      payslipsPayload(readPayrollParseIndex(index({ parser_version: "abc", rows: [ROW], failures: [] })))
+      payslipsPayload(readPayrollParseIndex(index({ parser_version: "abc", rows: [ROW], failures: [], waiting: ["2030-02.mail.pdf"] }))!)
     );
     expect(payload).toMatchObject({ parser_version: "abc" });
     expect(payload.payslips[0]).toMatchObject({
@@ -88,6 +88,7 @@ describe("payroll parse index → employment.payslips", () => {
   it("refuses an index with failures or without payslips", () => {
     expect(() => readPayrollParseIndex(index({ rows: [ROW], failures: ["x.pdf"] }))).toThrow(/1 failure/);
     expect(() => readPayrollParseIndex(index({ rows: [] }))).toThrow(/no parsed payslips/);
+    expect(readPayrollParseIndex(index({ rows: [], failures: [], waiting: ["2030-02.mail.pdf"] }))).toBeNull();
     expect(() => readPayrollParseIndex("/nonexistent/all.json")).toThrow(/run npm run parse:payroll-liquidaciones/);
   });
 });

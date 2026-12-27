@@ -29,6 +29,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -627,6 +628,15 @@ def orphan_copy_paths() -> List[Path]:
     return orphans
 
 
+# The payslip a copy belongs to may arrive after it: the copy waits this long from the day it was filed, as
+# anything that waits for a document does (PENDING_LIMIT_DAYS in ingest/src/pendingLimit.ts), and fails after.
+ORPHAN_WAIT_DAYS = 45
+
+
+def orphan_waits(copy: Path, now: float) -> bool:
+    return copy.stat().st_ctime >= now - ORPHAN_WAIT_DAYS * 86_400
+
+
 def reading_differences(payslip: Dict[str, Any], copy: Dict[str, Any]) -> List[str]:
     """Every field (and printed line) where a copy's reading differs from the payslip's; [] = same."""
     diffs: List[str] = []
@@ -681,6 +691,7 @@ def main() -> int:
     parsed_rows: List[Dict[str, Any]] = []
     failures: List[str] = []
     skipped: List[str] = []
+    waiting: List[str] = []
 
     for path in pdfs:
         rel = rel_source_pdf(path)
@@ -698,6 +709,10 @@ def main() -> int:
             print(f"  FAIL {rel}: {e}", file=sys.stderr)
 
     for orphan in orphan_copy_paths():
+        if orphan_waits(orphan, time.time()):
+            waiting.append(rel_source_pdf(orphan))
+            print(f"  waits {rel_source_pdf(orphan)}: a copy whose payslip has not arrived")
+            continue
         failures.append(f"{rel_source_pdf(orphan)}: a copy whose payslip is not on file")
         print(f"  FAIL {rel_source_pdf(orphan)}: a copy whose payslip is not on file", file=sys.stderr)
 
@@ -709,6 +724,7 @@ def main() -> int:
             "count": len(parsed_rows),
             "skipped": skipped,
             "failures": failures,
+            "waiting": waiting,
             "rows": parsed_rows,
         },
     )

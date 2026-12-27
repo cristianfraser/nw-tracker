@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rolledBack } from "./ingestReceiver.js";
 import type { BrokerNotification } from "nw-tracker-contracts";
 import { applyBrokerNotifications, settleBrokerCashOpenings } from "./brokerNotificationsApply.js";
@@ -119,7 +119,29 @@ describe("Racional split notices", () => {
   });
 
   it("records nothing when the notice's count is not what the ledger holds at the broker", () => {
-    expect(apply(notice("2.5", "7.5"))).toMatchObject([{ state: "conflict" }]);
+    expect(apply(notice("1.5", "4.5"))).toMatchObject([{ state: "conflict" }]);
     expect(listEquitySplits(TICKER)).toEqual([]);
+  });
+
+  it("waits a week for the earlier purchase a notice counts, books once it arrives, and is a conflict after", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2025-04-09T15:00:00.000Z") });
+    try {
+      const early = notice("2.5", "7.5");
+      expect(apply(early)).toMatchObject([{ state: "manual", code: "position_history_missing" }]);
+      vi.setSystemTime(new Date("2025-04-16T15:00:00.000Z"));
+      expect(apply(early)).toMatchObject([{ state: "manual", code: "position_history_missing" }]);
+      vi.setSystemTime(new Date("2025-04-17T15:00:00.000Z"));
+      expect(apply(early)).toMatchObject([{ state: "conflict" }]);
+      expect(listEquitySplits(TICKER)).toEqual([]);
+      db.prepare(
+        `INSERT INTO movements (from_account_id, to_account_id, amount_minor, currency, occurred_on, flow_kind, units_delta)
+         VALUES (?, ?, 15000, 'usd', '2025-04-02', 'stock_buy', 0.5)`
+      ).run(usd.id, stock);
+      expect(apply(early)).toMatchObject([{ state: "split_recorded" }]);
+      expect(db.prepare(`SELECT COUNT(*) FROM equity_split_notices_waiting`).pluck().get()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+      db.prepare(`DELETE FROM equity_split_notices_waiting`).run();
+    }
   });
 });

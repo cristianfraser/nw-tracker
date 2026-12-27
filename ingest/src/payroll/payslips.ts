@@ -11,18 +11,19 @@ import { resolveCfraserDir } from "../paths.js";
 /** One payslip as the parser writes it (the shape the Python parser's output is validated against). */
 export type ParsedPayrollRow = ParsedPayrollRowContract;
 
-export type PayrollParseIndex = { parser_version?: string; rows?: ParsedPayrollRow[]; failures?: unknown[] | number };
+export type PayrollParseIndex = { parser_version?: string; rows?: ParsedPayrollRow[]; failures?: unknown[] | number; waiting?: string[] };
 
 export function payrollParseIndexPath(): string {
   return path.join(resolveCfraserDir(), "payroll-parsing-output", "all.json");
 }
 
-/** Reads the parser's index; throws when it is missing, recorded failures, or holds no payslip. */
-export function readPayrollParseIndex(file = payrollParseIndexPath()): { parser_version: string; rows: ParsedPayrollRow[] } {
+/** Reads the parser's index; throws when it is missing, recorded failures, or holds no payslip. None (null) while only copies whose payslip has not arrived are there. */
+export function readPayrollParseIndex(file = payrollParseIndexPath()): { parser_version: string; rows: ParsedPayrollRow[] } | null {
   if (!fs.existsSync(file)) throw new Error(`missing ${file} — run npm run parse:payroll-liquidaciones -w nw-tracker-ingest first`);
   const raw: PayrollParseIndex = parseJsonWith(parsedPayrollIndexSchema, fs.readFileSync(file, "utf8"), `payroll parse index ${file}`);
   const failures = Array.isArray(raw.failures) ? raw.failures.length : (raw.failures ?? 0);
   if (failures > 0) throw new Error(`${file} records ${failures} failure(s) — fix them and re-run parse:payroll-liquidaciones`);
+  if (!raw.rows?.length && raw.waiting?.length) return null;
   if (!raw.rows?.length) throw new Error(`no parsed payslips in ${file}`);
   return { parser_version: raw.parser_version ?? "unknown", rows: raw.rows };
 }

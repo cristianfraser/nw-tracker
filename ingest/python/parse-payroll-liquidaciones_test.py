@@ -179,6 +179,12 @@ class SourceCopiesTest(unittest.TestCase):
     def test_a_copy_without_its_payslip_is_an_orphan(self) -> None:
         self.assertEqual([p.name for p in mod.orphan_copy_paths()], ["2030-02.portal.pdf"])
 
+    def test_a_copy_waits_for_its_payslip_and_not_for_ever(self) -> None:
+        copy = mod.orphan_copy_paths()[0]
+        filed = copy.stat().st_ctime
+        self.assertTrue(mod.orphan_waits(copy, filed + 44 * 86_400))
+        self.assertFalse(mod.orphan_waits(copy, filed + 46 * 86_400))
+
     def test_readings_alike_but_for_the_file_have_no_difference(self) -> None:
         reading = {"source_pdf": "a.pdf", "liquido_clp": 1_000, "lines": [{"position": 0, "label": "Sueldo base", "amount": 1_000}]}
         self.assertEqual(mod.reading_differences(reading, {**reading, "source_pdf": "b.pdf"}), [])
