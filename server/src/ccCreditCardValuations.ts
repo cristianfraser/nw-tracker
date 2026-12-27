@@ -316,11 +316,15 @@ function purgeContradictedDailyStamps(
 /**
  * Deletes the points from `fromYmd` on that lie after the card's last month-end point: months a plan
  * was thought to go on billing, until a statement that arrived later said it had ended. Nothing
- * rewrites them, so they would stay as anchors a card imported in order never has.
+ * rewrites them, so they would stay as anchors a card imported in order never has. Points that all say nothing is
+ * owed stay: they are a settled card's tail (`accountValuationTailInactive.ts`), and wrong about nothing.
  */
 function purgePointsPastLedgerEnd(accountId: number, fromYmd: string, lastPointYmd: string): void {
+  const past = `as_of_date > ? AND as_of_date >= ?`;
+  const owes = db.prepare(`SELECT 1 FROM cc_owed_anchors WHERE account_id = ? AND ${past} AND amount <> 0`).get(accountId, lastPointYmd, fromYmd);
+  if (!owes) return;
   for (const table of ["valuations", "cc_owed_anchors"]) {
-    db.prepare(`DELETE FROM ${table} WHERE account_id = ? AND as_of_date > ? AND as_of_date >= ?`).run(accountId, lastPointYmd, fromYmd);
+    db.prepare(`DELETE FROM ${table} WHERE account_id = ? AND ${past}`).run(accountId, lastPointYmd, fromYmd);
   }
 }
 
