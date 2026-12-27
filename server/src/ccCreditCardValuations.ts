@@ -1,9 +1,10 @@
 
 import { accountBucketKindSlug } from "./accountBucket.js";
-import { ccOwedByCurrencyAtYmd, ccOwedRateClp, ccOwedValueClpOrThrowWith } from "./ccOwedWalk.js";
-import { addToCcOwed, ccOwedIn, emptyCcOwed, type CcOwedNative } from "./ccBillingBalances.js";
+import { ccOwedByCurrencyAtYmd, ccOwedOnFileAtYmd, ccOwedRateClp, ccOwedValueClpOrThrowWith } from "./ccOwedWalk.js";
+import { addToCcOwed, ccOwedIn, emptyCcOwed, postCloseNativeAdjustment, type CcOwedNative } from "./ccBillingBalances.js";
 import { assertCardFrameIsHome, cardBillingCurrency } from "./cards/cardCurrencies.js";
-import { roundToCurrency } from "./displayUnits.js";
+import { cardStatementGaps } from "./cards/cardStatementGaps.js";
+import { fromMinorIn, roundToCurrency, roundToMinorIn } from "./displayUnits.js";
 import { db } from "./db.js";
 import { monthKeyFromYmd } from "./calendarMonth.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
@@ -13,6 +14,7 @@ import { cardHasBillingLedger } from "./cards/billingLedger.js";
 import { ccLedgerMonthEndIso } from "./ccInstallmentLedgerDb.js";
 import { addCalendarMonths } from "nw-tracker-contracts";
 
+const selectNativeAnchorDaysBetween = db.prepare(`SELECT DISTINCT as_of_date FROM cc_owed_anchors WHERE account_id = ? AND as_of_date > ? AND as_of_date < ?`).pluck();
 const deleteNativeAnchor = db.prepare(`DELETE FROM cc_owed_anchors WHERE account_id = ? AND as_of_date = ?`);
 const selectNativeAnchorsOnDate = db.prepare(
   `SELECT currency, amount FROM cc_owed_anchors WHERE account_id = ? AND as_of_date = ?`
@@ -318,6 +320,35 @@ function purgePointsPastLedgerEnd(accountId: number, fromYmd: string, lastPointY
 }
 
 /**
+ * The first days after a statement gap (`cards/cardStatementGaps.ts`), from the day its next statement starts to the
+ * month end that statement is stated at, walked BACK from that month end in the gap's currency: every earlier point was
+ * walked from before the gap, or worked out with the missing bill. The first of those days gets a point of its own, so
+ * the walk forward starts there. Returns the points written.
+ */
+function restateAnchorsAfterGaps(accountId: number, pts: readonly { as_of_date: string; owed: CcOwedNative }[]): number {
+  let n = 0;
+  for (const gap of cardStatementGaps(accountId)) {
+    if (gap.known_from <= gap.from_day) continue;
+    const end = pts.find((p) => p.as_of_date === ccLedgerMonthEndIso(gap.next_month));
+    if (!end) throw new Error(`card account ${accountId}: no month-end point for ${gap.next_month}, the bill after its missing statements`);
+    const days = new Set([gap.known_from, ...(selectNativeAnchorDaysBetween.all(accountId, gap.known_from, end.as_of_date) as string[])]);
+    for (const day of days) {
+      if (day >= end.as_of_date) continue;
+      const since = postCloseNativeAdjustment(accountId, day, end.as_of_date, { includeInstallmentPurchases: true });
+      const owed: CcOwedNative = { ...ccOwedOnFileAtYmd(accountId, day, { strictlyBefore: false })?.owed };
+      owed[gap.currency] = fromMinorIn(
+        roundToMinorIn(ccOwedIn(end.owed, gap.currency), gap.currency) - roundToMinorIn(ccOwedIn(since, gap.currency), gap.currency),
+        gap.currency
+      );
+      writeCcOwedAnchor(accountId, day, owed);
+      upsertValuationMonth.run({ account_id: accountId, as_of_date: day, value_clp: ccOwedValueClpOrThrow(accountId, day, owed) });
+      n += 1;
+    }
+  }
+  return n;
+}
+
+/**
  * Persists month-end `valuations` aligned with credit-card **balance total** (not cupo-only).
  * Run after ledger + billing recompute so dashboard / charts match account detail.
  *
@@ -358,6 +389,7 @@ export function upsertCreditCardValuationsFromLedger(
     });
     n += 1;
   }
+  n += restateAnchorsAfterGaps(accountId, pts);
   // Today's stamp is the WALKED balance (anchor + evidence dated after it), the same frame the
   // series uses for every other day — see `ccOwedWalk.ts`. Stamping the live billing formula
   // here instead made tomorrow's anchor a different frame from the walk that leads into it, so

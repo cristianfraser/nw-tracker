@@ -306,7 +306,7 @@ export const CURRENT_MARK_INPUT_SPECS: readonly TriggerSpec[] = [
     // Inside a gap the card's days have no value.
     table: "card_statement_gaps",
     targets: (r) => [{ account: `${r}.account_id`, date: `${r}.from_day` }],
-    watch: ["account_id", "currency", "from_day", "known_from"],
+    watch: ["account_id", "currency", "from_day", "next_month", "known_from"],
   },
   {
     // A feed close's SALDO INICIAL per currency re-frames its billing month.

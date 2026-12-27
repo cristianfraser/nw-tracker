@@ -7,9 +7,12 @@
  *
  * **Old history is listed, recent history asks for attention.** A recent month raises it unread; one whose
  * statement was late long ago is written already read. Closed by hand it stays closed while nothing is added
- * (`conditionFacts.ts`), so a fact says which months are missing and nothing that moves by itself.
+ * (`conditionFacts.ts`), so a fact is one missing month and nothing that moves by itself: a stretch that one more
+ * statement made shorter, or cut in two, holds nothing new. The bank facts are also written by migration 597, for the
+ * notices raised before they had any.
  */
 import type { Database } from "better-sqlite3";
+import { addCalendarMonths } from "nw-tracker-contracts";
 import { accountEarlyHistory } from "./accountEarlyHistory.js";
 import { settleAccountEarlyHistory } from "./accountEarlyHistorySettle.js";
 import { hasOpenAppMessage, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
@@ -29,9 +32,15 @@ export function historyGapsConditionKey(accountId: number): string {
   return `history-gaps:${accountId}`;
 }
 
+const eachMonth = (what: string, g: { first_missing_month: string; last_missing_month: string }): string[] => {
+  const out: string[] = [];
+  for (let m = g.first_missing_month; m <= g.last_missing_month; m = addCalendarMonths(m, 1)) out.push(`${what} ${m}`);
+  return out;
+};
+
 const TITLE = "Statements missing from history";
 
-type MissingHistory = { fact: string; line: string; recent: boolean };
+type MissingHistory = { facts: string[]; line: string; recent: boolean };
 
 function missingHistory(accountId: number, dbHandle: Database): MissingHistory[] {
   const today = chileCalendarTodayYmd();
@@ -41,28 +50,30 @@ function missingHistory(accountId: number, dbHandle: Database): MissingHistory[]
       ? []
       : [
           {
-            fact: `History before ${early.before_day}`,
+            facts: ["History before its first document"],
             line: `Before ${early.before_day}, its first document on file: money moved on this account from ${early.first_evidence_day} on, as other documents show; its own movements of that time are not on file.`,
             recent: false,
           },
         ]),
     ...openBankHistoryGaps(accountId, dbHandle).map((g) => ({
-      fact: `Bank statements ${missingMonthsText(g)}`,
+      facts: eachMonth("Bank statement", g),
       line: `${missingMonthsText(g)}: no bank statement on file; the balance went from ${g.balance_before} to ${g.balance_after} ${g.currency.toUpperCase()} (net ${g.net}).`,
       recent: documentLateIsRecent("checking_cartola", g.last_missing_month, today),
     })),
     ...cardStatementGaps(accountId).map((g) => ({
-      fact: `Card statements ${g.currency.toUpperCase()} ${missingMonthsText(g)}`,
+      facts: eachMonth(`Card statement ${g.currency.toUpperCase()}`, g),
       line:
         `${missingMonthsText(g)}: no card statement in ${g.currency.toUpperCase()} on file` +
-        (g.known_from > g.from_day ? `; what the card owes is not known from ${g.from_day} until ${g.known_from}, and no total counts it.` : "."),
+        (g.known_from > g.from_day
+          ? `; what the card owes${g.currency === cardBillingCurrency(accountId) ? "" : ` in ${g.currency.toUpperCase()}`} is not known from ${g.from_day} until ${g.known_from}, and no total counts it.`
+          : "."),
       recent: documentLateIsRecent("cc_statement", g.last_missing_month, today),
     })),
   ];
 }
 
 /** Raises or ends the account's condition by what is missing of its history. */
-function reportHistoryGaps(accountId: number, dbHandle: Database = db): void {
+export function reportHistoryGaps(accountId: number, dbHandle: Database = db): void {
   const missing = missingHistory(accountId, dbHandle);
   const key = historyGapsConditionKey(accountId);
   if (missing.length === 0) {
@@ -72,7 +83,7 @@ function reportHistoryGaps(accountId: number, dbHandle: Database = db): void {
   const account = dbHandle.prepare(`SELECT name FROM accounts WHERE id = ?`).get(accountId) as { name: string } | undefined;
   if (account == null) throw new Error(`history gaps: account ${accountId} not found`);
   const known = conditionFactsHeld(key);
-  const newRecent = missing.some((m) => m.recent && !known.has(m.fact));
+  const newRecent = missing.some((m) => m.recent && m.facts.some((f) => !known.has(f)));
   // A recent month joining an open condition that was only listed is news: an open row is edited in place, unread by nobody.
   if (newRecent && hasOpenAppMessage(key)) resolveAppMessages(key);
   raiseConditionOnce(
@@ -82,7 +93,7 @@ function reportHistoryGaps(accountId: number, dbHandle: Database = db): void {
       `Everything after each is imported; the movements of that time are not on file. ` +
       `Importing a missing statement (the bank's site, or an upload on the account's page) fills it.\n` +
       missing.map((m) => m.line).join("\n"),
-    { facts: missing.map((m) => m.fact), read: !newRecent }
+    { facts: missing.flatMap((m) => m.facts), read: !newRecent }
   );
 }
 
@@ -107,33 +118,5 @@ export function settleCardHistoryGaps(accountId: number): void {
   if (settleCardStatementGaps(accountId) || accountEarlyHistory(accountId) != null) reportHistoryGapsAfterImport(accountId);
 }
 
-/** Every account's missing history worked out and reported (each night and at boot); returns how many accounts have some. */
-export function settleHistoryGaps(): number {
-  return db.transaction(() => {
-    const cards = listCreditCardMasterAccountIds();
-    for (const id of cards) settleCardStatementGaps(id);
-    settleAccountEarlyHistory();
-    const accounts = db
-      .prepare(
-        `SELECT account_id FROM bank_history_gaps WHERE closed_at IS NULL UNION SELECT account_id FROM card_statement_gaps
-         UNION SELECT account_id FROM account_early_history
-         UNION SELECT CAST(substr(condition_key, length('history-gaps:') + 1) AS INTEGER) FROM app_messages
-           WHERE resolved_at IS NULL AND condition_key LIKE 'history-gaps:%'
-         UNION SELECT CAST(substr(condition_key, length('history-gaps:') + 1) AS INTEGER) FROM condition_facts WHERE condition_key LIKE 'history-gaps:%'`
-      )
-      .pluck()
-      .all() as number[];
-    let missing = 0;
-    for (const id of accounts) {
-      // The condition of an account that is gone has nobody else to end it.
-      if (db.prepare(`SELECT 1 FROM accounts WHERE id = ?`).get(id) == null) resolveAppMessages(historyGapsConditionKey(id));
-      else {
-        reportHistoryGaps(id);
-        if (hasMissingHistory(id)) missing += 1;
-      }
-    }
-    return missing;
-  })();
-}
-
-const hasMissingHistory = (accountId: number): boolean => missingHistory(accountId, db).length > 0;
+/** Whether documents of the account are missing. */
+export const hasMissingHistory = (accountId: number): boolean => missingHistory(accountId, db).length > 0;

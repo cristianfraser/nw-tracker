@@ -34,7 +34,7 @@ async function pairingOnCopy(source: Database.Database): Promise<OwnMoneyPairing
     const { db } = await import("../src/db.js");
     if (db.name !== copy) throw new Error("the app opened another database than the copy to count");
     // The gaps this version states, as its server does when it starts on that database.
-    const { settleHistoryGaps } = await import("../src/historyGapCondition.js");
+    const { settleHistoryGaps } = await import("../src/historyGapsSettle.js");
     settleHistoryGaps();
     const { ownMoneyPairing } = await import("../src/ownMoneyPairing.js");
     const pairing = ownMoneyPairing(accountKinds(db));

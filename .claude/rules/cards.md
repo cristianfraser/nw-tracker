@@ -368,10 +368,13 @@ paths:
 - **A billing month with no statement between two on file is a gap per currency** (`cards/cardStatementGaps.ts`), found
   from the periods the statements print, never the calendar. Only zeros on both sides prove a month had no bill: two equal
   balances do not (one subscription bills the same every month), and the peso «previous balance» is not the last bill.
-  - **Inside a gap the card's debt is unknown**, in any currency of it, through the same `cardOwedUnknownOn`; do not ask
-    `openReplacement` for it, which means «from here on». It is known again at the month end of the next bill, so a card
-    whose missing statement is recent reads unknown today too. A card whose month-end values are written apart from its
+  - **Inside a gap what the card owes in that currency is unknown.** In the billing currency that is the whole card
+    (`cardOwedUnknownOn`; not `openReplacement`, which means «from here on»), in another only its part
+    (`cardCurrencyUnknownOn`). It is known again on the first day of the next bill, walked back from that bill's month
+    end, so **today is never unknown for a missing statement**. A card whose month-end values are written apart from its
     statements keeps them.
+  - **A total without a card's debt is marked wherever it is shown** (`cards/cardDebtGaps.ts`): a new chart or table
+    that sums or nets a card sends `card_debt_gaps` or `card_debt`. The debt leaving and returning is a flow, never P/L.
 - **Closing the `card-account-split` notice by hand settles nothing**: it states a fact, so it stays listed with its
   question, and the debt stays unknown until an answer or a join.
 - **Accounts proved one, or that a person says are one, are joined into the older plastic's** (`joinCardAccounts.ts`),

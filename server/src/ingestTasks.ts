@@ -29,7 +29,7 @@ import { listOverdueUnconfirmedManualCardPayments } from "./ccManualPayments.js"
 import { describeUnlistedRetiro, reportUnlistedDeposits, reportUnlistedRetiros } from "./retiroUnlistedCondition.js";
 import { checkMortgageCardMatches } from "./mortgagePaymentCardMatch.js";
 import { settleDepositTieConditions } from "./depositLineTies.js";
-import { settleHistoryGaps } from "./historyGapCondition.js";
+import { settleHistoryGaps } from "./historyGapsSettle.js";
 import { runLedgerIntegrityCheck } from "./ledgerIntegrity.js";
 import { settleWithdrawalAnswerConditions } from "./withdrawalAnswers.js";
 import { settleTermDeposits } from "./termDeposits.js";

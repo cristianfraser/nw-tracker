@@ -12,7 +12,8 @@ import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
 import { buildDashboardAccountRow } from "../dashboardAccounts.js";
 import { db } from "../db.js";
 import { accountDailySeriesResponse, groupDailySeriesResponse, type AccountDailySeriesRow } from "../groupDailySeriesResponse.js";
-import { historyGapsConditionKey, settleHistoryGaps } from "../historyGapCondition.js";
+import { historyGapsConditionKey } from "../historyGapCondition.js";
+import { settleHistoryGaps } from "../historyGapsSettle.js";
 import { CREDIT_CARD_GROUP_SLUG } from "../navTreeModel.js";
 import { dropHistoryNoticesOfGoneAccounts } from "../test/goneAccountNotices.js";
 import { deleteTempCardMaster } from "../test/tempCardMaster.js";
@@ -23,7 +24,7 @@ const LAST4 = "7741";
 const card = () => resolveMasterAccountIdForImportCardLast4(LAST4)!;
 const key = () => historyGapsConditionKey(card());
 
-function bill(month: string, before: string, opts: { usd?: boolean; amount?: number; cuota?: number } = {}): CardCanonicalStatement {
+function bill(month: string, before: string, opts: { usd?: boolean; amount?: number; cuota?: number; paidOn?: string } = {}): CardCanonicalStatement {
   const dmy = (ym: string) => `22/${ym.slice(5)}/${ym.slice(0, 4)}`;
   const id = `vitest-card-gap|${opts.usd ? "usd" : "clp"}|${month}`;
   const amount = opts.amount ?? 4000;
@@ -32,10 +33,11 @@ function bill(month: string, before: string, opts: { usd?: boolean; amount?: num
     {
       card_group: "A", source_pdf: `${month}-22 estado de cuenta ${opts.usd ? "USD " : ""}tarjeta ${LAST4}.pdf`,
       statement_date: dmy(month), period_from: dmy(before), period_to: dmy(month), card_last4: LAST4, card_product: "MASTER",
-      parser_layout: opts.usd ? "usd_international" : "wide_master_simple",
+      parser_layout: opts.usd ? "international_usd" : "wide_master_simple",
       transaction_date: dmy(month), merchant: "VITEST CARD GAP", dedupe_key: id, canonical_row_id: id, ...money,
       statement_monto_facturado: String(amount),
       statement_deuda_total: String(amount),
+      ...(opts.paidOn != null ? { statement_monto_pagado_anterior: String(-amount), statement_monto_pagado_anterior_date: opts.paidOn } : {}),
       // A plan has the card's values worked out from its statements.
       ...(opts.cuota != null
         ? { transaction_date: "15/01/2025", installment_flag: "true", nro_cuota_current: String(opts.cuota), nro_cuota_total: "6", valor_cuota_mensual_clp: String(amount), monto_total_a_pagar_clp: String(6 * amount) }
@@ -93,6 +95,10 @@ describe("which months are missing", () => {
     // Equal balances, or a payment of a bill in between, prove none.
     expect(months([stated("2025-01"), stated("2025-03")])).toEqual([["2025-02", "2025-02"]]);
     expect(months([stated("2025-01", zero), stated("2025-03", { ...zero, previous_paid: -5 })])).toEqual([["2025-02", "2025-02"]]);
+    // Nor a statement that prints no payment line.
+    expect(months([stated("2025-01", zero), stated("2025-03", { ...zero, previous_paid: null })])).toEqual([["2025-02", "2025-02"]]);
+    // A month on file with no printed period is not among the missing ones.
+    expect(months([stated("2025-01"), stated("2025-02", { period: null }), stated("2025-04")])).toEqual([["2025-03", "2025-03"]]);
     // Several months: only where the card was billed in its own currency in each.
     expect(months([stated("2025-01", zero), stated("2025-04", zero)], "clp", ["2025-02", "2025-03"])).toEqual([]);
     expect(months([stated("2025-01", zero), stated("2025-04", zero)], "clp", ["2025-02"])).toEqual([["2025-02", "2025-03"]]);
@@ -130,11 +136,11 @@ describe("what the card owes in a gap", () => {
     importAll([cuota("2025-01", "2024-12", 1), cuota("2025-02", "2025-01", 2), cuota("2025-05", "2025-04", 5), cuota("2025-06", "2025-05", 6)]);
     const id = card();
     const owed = (day: string) => ccOwedByCurrencyAtYmd(id, day)?.owed.clp ?? null;
-    expect(cardStatementGaps(id)).toMatchObject([{ from_day: "2025-02-23", to_day: "2025-04-21", known_from: "2025-05-31" }]);
-    expect(["2025-02-22", "2025-02-23", "2025-04-30", "2025-05-30", "2025-05-31"].map((d) => owed(d) == null)).toEqual([false, true, true, true, false]);
+    expect(cardStatementGaps(id)).toMatchObject([{ from_day: "2025-02-23", to_day: "2025-04-21", known_from: "2025-04-22" }]);
+    expect(["2025-02-22", "2025-02-23", "2025-04-21", "2025-04-22", "2025-05-31"].map((d) => owed(d) == null)).toEqual([false, true, true, false, false]);
     // Nothing in it, nor its two edges, counts as profit or loss.
     for (const unit of ["clp", "usd"]) {
-      expect([...ccRevaluationCostByDate(id, unit).keys()].filter((d) => d >= "2025-02-23" && d <= "2025-05-31")).toEqual([]);
+      expect([...ccRevaluationCostByDate(id, unit).keys()].filter((d) => d >= "2025-02-23" && d <= "2025-04-22")).toEqual([]);
     }
     // The day series: no value inside, one again after, and the debt leaving and returning is a flow.
     const row = db
@@ -143,31 +149,62 @@ describe("what the card owes in a gap", () => {
     const days = accountDailySeriesResponse(row, "clp", 600, true);
     const group = groupDailySeriesResponse(CREDIT_CARD_GROUP_SLUG, "clp", 600, true)!;
     const on = (series: { points: readonly { as_of_date: string; value: number | null; pl: number | null }[] }, day: string) => series.points.find((p) => p.as_of_date === day)!;
-    expect(["2025-02-22", "2025-02-23", "2025-05-30", "2025-05-31"].map((d) => on(days, d).value == null)).toEqual([false, true, true, false]);
+    expect(["2025-02-22", "2025-02-23", "2025-04-21", "2025-04-22"].map((d) => on(days, d).value == null)).toEqual([false, true, true, false]);
     expect(on(days, "2025-02-22").value).toBeGreaterThan(0);
-    for (const d of ["2025-02-23", "2025-05-31"]) {
+    for (const d of ["2025-02-23", "2025-04-22"]) {
       expect(on(days, d).pl).toBeNull();
       expect(on(group, d).pl ?? 0).toBeCloseTo(0, 0);
     }
-    for (const series of [days, group]) expect(series).toMatchObject({ cc_statement_gaps: [{ from: "2025-02-23", to: "2025-05-30" }] });
+    for (const series of [days, group]) expect(series).toMatchObject({ cc_statement_gaps: [{ from: "2025-02-23", to: "2025-04-21" }] });
     const page = creditCardInstallmentsResponse(id);
-    expect(page.statement_gaps).toEqual([{ from: "2025-02-23", to: "2025-05-30" }]);
+    expect(page.statement_gaps).toEqual([{ from: "2025-02-23", to: "2025-04-21" }]);
     expect(page.historial_chart!.filter((p) => p.month >= "2025-02" && p.month <= "2025-05").map((p) => [p.month, p.balance_total == null])).toEqual([
-      ["2025-02", true], ["2025-03", true], ["2025-04", true], ["2025-05", false],
+      ["2025-02", true], ["2025-03", true], ["2025-04", false], ["2025-05", false],
     ]);
     expect(cardStatementGapSpans([id, id])).toEqual(page.statement_gaps);
   });
 
-  it("is not known today while the gap reaches today, and the row and the lanes say which months", () => {
+  it("is known from the first day of the next bill, as with every statement on file, and today whatever is missing", () => {
+    const all = ["2025-01", "2025-02", "2025-03", "2025-04", "2025-05"].map((m, i) =>
+      bill(m, i === 0 ? "2024-12" : `2025-0${i}`, { cuota: i + 1, ...(i > 0 ? { paidOn: `${m}-05` } : {}) })
+    );
+    const days = ["2025-04-22", "2025-04-23", "2025-04-30", "2025-05-05", "2025-05-22", "2025-05-26"];
+    const owed = () => days.map((d) => ccOwedByCurrencyAtYmd(card(), d)?.owed.clp ?? null);
     at("2025-05-26");
-    importAll([cuota("2025-01", "2024-12", 1), cuota("2025-02", "2025-01", 2), cuota("2025-05", "2025-04", 5)]);
-    const why = { after: "2025-02-22", first_missing_month: "2025-03", last_missing_month: "2025-04" };
-    expect(accountTodayValue(card())).toBeNull();
-    expect(buildDashboardAccountRow(card(), "clp")).toMatchObject({ current_value: null, owed_unknown: why });
-    expect(ccGroupLanesResponse(CREDIT_CARD_GROUP_SLUG, "clp").owed_unknown).toMatchObject([{ account_id: card(), ...why }]);
-    at("2025-06-02");
-    expect(accountTodayValue(card())!.value_clp).toBeGreaterThan(0);
+    importAll(all);
+    const [full, today] = [owed(), accountTodayValue(card())!.value_clp];
+    expect(full).not.toContain(null);
+    deleteTempCardMaster(card());
+    clearAggregationCache();
+    importAll([all[0]!, all[1]!]);
+    // Nothing later on file: a statement that is only late opens no gap.
+    expect(cardStatementGaps(card())).toEqual([]);
+    expect(accountTodayValue(card())).not.toBeNull();
+    importAll([all[0]!, all[1]!, all[4]!]);
+    expect(cardStatementGaps(card())).toMatchObject([{ first_missing_month: "2025-03", last_missing_month: "2025-04", next_month: "2025-05" }]);
+    expect([owed(), accountTodayValue(card())!.value_clp]).toEqual([full, today]);
     expect(buildDashboardAccountRow(card(), "clp")).not.toHaveProperty("owed_unknown");
+    expect(ccGroupLanesResponse(CREDIT_CARD_GROUP_SLUG, "clp")).not.toHaveProperty("owed_unknown");
+    // The missing ones arrive: nothing of the gap stays.
+    importAll(all);
+    expect(owed()).toEqual(full);
+    expect(db.prepare(`SELECT 1 FROM cc_owed_anchors WHERE account_id = ? AND as_of_date = '2025-04-22'`).get(card())).toBeUndefined();
+  });
+
+  it("leaves out only the currency with no statement when that is not the card's own", () => {
+    const usd = (m: string, before: string) => bill(m, before, { usd: true, amount: 7 });
+    importAll([
+      ...["08", "09", "10", "11"].map((m, i) => cuota(`2025-${m}`, `2025-0${i + 7}`.replace("010", "10"), i + 1)),
+      usd("2025-08", "2025-07"), usd("2025-09", "2025-08"), usd("2025-11", "2025-10"),
+    ]);
+    const owed = (day: string) => ccOwedByCurrencyAtYmd(card(), day)!.owed;
+    expect(cardStatementGaps(card())).toMatchObject([{ currency: "usd", first_missing_month: "2025-10" }]);
+    expect(owed("2025-09-22").usd).toBeGreaterThan(0);
+    expect(owed("2025-10-10")).not.toHaveProperty("usd");
+    expect(owed("2025-10-10").clp).toBeGreaterThan(0);
+    // Bought within the bill after the gap: nothing owed on its first day, and the purchase from its own.
+    expect([owed("2025-10-22").usd ?? 0, owed("2025-11-25").usd]).toEqual([0, 7]);
+    expect([...ccRevaluationCostByDate(card(), "clp").keys()].filter((d) => d >= "2025-09-23" && d <= "2025-10-22")).toEqual([]);
   });
 });
 
