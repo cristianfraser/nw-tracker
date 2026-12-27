@@ -146,12 +146,11 @@ export function judgeNamedCounterpartPairs(): NamedCounterpartVerdict {
   return { pairs, withdrawn: made.filter((m) => !kept.has(m.transfer)).map((m) => ({ transfer: m.transfer, out_day: m.out.occurred_on, in_day: m.in.occurred_on })) };
 }
 
-/** Every row that could be a side: the panel's, the deposits the matcher linked, and the ones this rule already paired. A row a person linked is answered. */
+/** Every row that could be a side: the panel's, the deposits the matcher linked, and the ones this rule already paired. A debit a person linked is none (`ctx.outs`). */
 function pool(ctx: PairingContext, linked: readonly LinkedLegPair[], made: readonly { out: Leg; in: Leg }[]): { outs: Leg[]; ins: Leg[] } {
-  const answered = new Set(linked.filter((l) => l.link_source === "manual").map((l) => l.out.id));
   const guessed = linked.filter((l) => l.link_source === "auto").map((l) => l.in).filter((i) => mirrorLegDirectionAllowed(ctx.kindSlugFor(i.account_id), i.note, "in"));
   return {
-    outs: [...ctx.outs.filter((o) => !answered.has(o.id)), ...made.map((m) => m.out)],
+    outs: [...ctx.outs, ...made.map((m) => m.out)],
     ins: [...ctx.ins, ...guessed, ...made.map((m) => m.in)],
   };
 }

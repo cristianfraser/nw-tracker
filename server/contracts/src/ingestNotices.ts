@@ -32,7 +32,7 @@ export const INGEST_NOTICE_FAMILIES = [
   "payment-receipt-waiting",
   // An inbox PDF no rule places (the inbox organizer), by the sha256 of its bytes.
   "inbox-pdf-unplaced",
-  // A card statement on file no check verified (the parsed statements import), by card, currency and billing month.
+  // A card statement on file no check verified and the owner did not accept (the parsed statements import), by card, currency and billing month.
   "card-statement-unverified",
   // A cartola filed and not imported yet: refused, unreadable or not sent (the cartola imports), by account and document.
   "cartola-pending",
@@ -83,6 +83,11 @@ export function ingestNoticeSubject(...parts: string[]): string {
     .replace(/^[-_]+/, "")
     .slice(0, 40);
   return s === "" ? "unnamed" : s;
+}
+
+/** The `card-statement-unverified` subject of one statement: the ingest raises it, the server finds the statement by it. */
+export function unverifiedStatementNoticeSubject(accountId: number, statement: { card_last4: string | null; currency: string; billing_month: string }): string {
+  return ingestNoticeSubject(statement.card_last4 ?? `account${accountId}`, statement.currency, statement.billing_month);
 }
 
 /** The subject of a keyed notice's key, or null when the key is not one. */

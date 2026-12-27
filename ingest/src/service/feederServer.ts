@@ -2,6 +2,7 @@ import http from "node:http";
 import {
   ingestAccessRefusal,
   requestWasForwarded,
+  DEPOSIT_CERTIFICATES_FEEDER_PATH,
   FEEDER_PARSE_FORMATS,
   FEEDER_MAIL_DUE_PATH,
   FEEDER_PARSE_PATH,
@@ -9,14 +10,15 @@ import {
   FEEDER_SOURCE_SWITCHES_PATH,
   GROCERY_RECEIPTS_FEEDER_PATH,
   JOB_HEARTBEAT_INTERVAL_MS,
+  depositCertificateUploadRequestSchema,
   feederParseRequestSchema,
   groceryReceiptUploadRequestSchema,
   ingestRunPoll,
   ingestRunRequestSchema,
   type CardStatementPdfIssuer,
+  type DepositCertificateUploadAnswer,
   type FeederParseFormat,
   type FeederParseResult,
-  type GroceryReceiptRefusal,
   type GroceryReceiptUploadAnswer,
   type GroceryStagedReceipt,
   type IngestPollKind,
@@ -64,6 +66,8 @@ export type FeederDeps = {
   parse?: Partial<Record<FeederParseFormat, FeederParser>>;
   /** Receipt documents uploaded in the app (`/grocery-receipts`); absent = 404. */
   groceryReceipts?: GroceryReceiptsDeps;
+  /** A deposit certificate uploaded in the app (`POST /deposit-certificates`, `termDeposits/certificateUpload.ts`); absent = 404. */
+  depositCertificate?: (content: Buffer) => Promise<DepositCertificateUploadAnswer>;
   /** The mail probe (`POST /mail/due`): which mail commands are due now; absent = 404. */
   mailDue?: () => Promise<MailDueAnswer>;
   /** What is due from the stored state alone, answered when the probe fails (`MailDueAnswer.probe_error`). */
@@ -82,11 +86,37 @@ export type GroceryReceiptsDeps = {
   remove: (dir: string) => void;
 };
 
-function refusalOf(err: unknown): { status: number; body: GroceryReceiptRefusal } | null {
+/** An uploaded document refused: an error with `status` and `code`. */
+function refusalOf(err: unknown): { status: number; body: { error: string; message: string } } | null {
   if (!(err instanceof Error)) return null;
   const e = err as Error & { status?: unknown; code?: unknown };
   if (typeof e.status !== "number" || typeof e.code !== "string") return null;
-  return { status: e.status, body: { error: e.code as GroceryReceiptRefusal["error"], message: e.message } };
+  return { status: e.status, body: { error: e.code, message: e.message } };
+}
+
+/** Room for the server's largest upload (25 MB) in base64. */
+const UPLOAD_MAX_BYTES = 40 * 1024 * 1024;
+
+function sendUploadError(res: http.ServerResponse, err: unknown): void {
+  const refusal = refusalOf(err);
+  if (refusal) send(res, refusal.status, refusal.body);
+  else send(res, 500, { error: err instanceof Error ? err.message : String(err) });
+}
+
+/** Answer `POST /deposit-certificates`. */
+async function handleDepositCertificate(upload: FeederDeps["depositCertificate"], req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  if (!upload) return send(res, 404, { error: "not found" });
+  let content: Buffer;
+  try {
+    content = Buffer.from(depositCertificateUploadRequestSchema.parse(await readJson(req, UPLOAD_MAX_BYTES)).content_base64, "base64");
+  } catch (err) {
+    return send(res, 400, { error: "invalid upload", message: err instanceof Error ? err.message : String(err) });
+  }
+  try {
+    send(res, 200, await upload(content));
+  } catch (err) {
+    sendUploadError(res, err);
+  }
 }
 
 /** Answer one `/grocery-receipts` request; false when the path is not one of them. */
@@ -108,7 +138,7 @@ async function handleGroceryReceipts(
     } else if (rest.length === 0 && req.method === "POST") {
       let body: ReturnType<typeof groceryReceiptUploadRequestSchema.parse>;
       try {
-        body = groceryReceiptUploadRequestSchema.parse(await readJson(req, 40 * 1024 * 1024));
+        body = groceryReceiptUploadRequestSchema.parse(await readJson(req, UPLOAD_MAX_BYTES));
       } catch (err) {
         send(res, 400, { error: "invalid upload", message: err instanceof Error ? err.message : String(err) });
         return true;
@@ -133,9 +163,7 @@ async function handleGroceryReceipts(
       send(res, 404, { error: "not found" });
     }
   } catch (err) {
-    const refusal = refusalOf(err);
-    if (refusal) send(res, refusal.status, refusal.body);
-    else send(res, 500, { error: err instanceof Error ? err.message : String(err) });
+    sendUploadError(res, err);
   }
   return true;
 }
@@ -231,6 +259,7 @@ export function createFeederServer(deps: FeederDeps): { server: http.Server; cur
       if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true, running: current });
       if (req.method === "GET" && url.pathname === FEEDER_SOURCE_SWITCHES_PATH) return send(res, 200, deps.sourceSwitches());
       if (await handleGroceryReceipts(deps.groceryReceipts, req, res, url.pathname)) return;
+      if (req.method === "POST" && url.pathname === DEPOSIT_CERTIFICATES_FEEDER_PATH) return handleDepositCertificate(deps.depositCertificate, req, res);
       if (req.method === "POST" && url.pathname === FEEDER_MAIL_DUE_PATH) {
         const mailDue = deps.mailDue;
         if (!mailDue) return send(res, 404, { error: "not found" });
@@ -263,7 +292,7 @@ export function createFeederServer(deps: FeederDeps): { server: http.Server; cur
         let filename: string;
         let issuer: CardStatementPdfIssuer | undefined;
         try {
-          const body = feederParseRequestSchema.parse(await readJson(req, 40 * 1024 * 1024));
+          const body = feederParseRequestSchema.parse(await readJson(req, UPLOAD_MAX_BYTES));
           content = Buffer.from(body.content_base64, "base64");
           filename = body.filename;
           issuer = body.issuer;

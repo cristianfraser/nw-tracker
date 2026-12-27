@@ -28,6 +28,8 @@ import { DEPTO_PAYMENT_CURRENCY, isDeptoPieCuota, isDeptoPrepagoCuota, type Dept
 import { deptoLedgerForLoan, loadAllDeptoLedgers } from "./deptoLedgerFromMovements.js";
 import { fromMinorIn, isHomeCurrency, toMinorIn } from "./displayUnits.js";
 import type { FlowCcExpenseLineRow } from "./expenseLineTypes.js";
+import { claimDebit } from "./flows/debitClaims.js";
+import { WHOLE_FLOW_PIECE } from "./flows/flowKeyedAssignments.js";
 import { putFlowCategory } from "./flows/flowCategories.js";
 import { ensureFlowForKey, flowIdForKey, movementFlowId } from "./flows/flowIdentity.js";
 import { resolveExpenseKey } from "./flows/flowKeyResolve.js";
@@ -499,6 +501,7 @@ export function writeCapitalLinks(fit: Pick<LedgerFit, "row" | "debits" | "fees"
   for (const d of fit.debits) {
     const fee = fit.fees.get(d.flowId) ?? 0;
     if (ensureFlowForKey(d.purchaseKey) !== d.flowId) throw new Error(`«${d.purchaseKey}» is no longer flow ${d.flowId}`);
+    claimDebit({ flowId: d.flowId, portion: "deposit", pieceSeq: WHOLE_FLOW_PIECE, counterpartFlowId: fit.row.depositFlowId, paymentClp: d.amount - fee, source });
     db.prepare(
       `INSERT INTO flow_links (flow_id, portion, piece_seq, kind, counterpart_flow_id, account_id, payment_clp, amortization_clp, depto_cuota, depto_occurred_on, link_source)
        VALUES (@flow, 'deposit', -1, 'funded_deposit', @deposit, @account, @paid, @paid, @cuota, @on, @source)

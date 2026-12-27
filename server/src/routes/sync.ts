@@ -1,5 +1,6 @@
 /** Global sync status/force, import-sync admin, messages. Split verbatim from index.ts; paths unchanged. */
 import { withFundNameQuestions } from "../brokerFundNames.js";
+import { withUnverifiedStatements } from "../cards/statementAcceptance.js";
 import { withTriage } from "../conditionTriage/attention.js";
 import express from "express";
 import {
@@ -301,7 +302,7 @@ app.get("/api/messages/unread-count", (_req, res) => {
 });
 
 app.get("/api/messages/attention", (_req, res) => {
-  const body: AppMessagesAttentionResponse = withFundNameQuestions(withTriage(appMessagesAttention()));
+  const body: AppMessagesAttentionResponse = withUnverifiedStatements(withFundNameQuestions(withTriage(appMessagesAttention())));
   res.json(body);
 });
 

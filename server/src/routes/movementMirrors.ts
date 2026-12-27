@@ -8,7 +8,8 @@ import {
   rejectMirrorPairs,
   unrejectMirrorPairs,
 } from "../movementMirrorConvert.js";
-import { ccPaymentMirrorsRequestSchema, mirrorPairsRequestSchema, undoAutomaticMirrorRequestSchema, undoConfirmedMirrorRequestSchema } from "nw-tracker-contracts/requests/mirrors";
+import { ccPaymentMirrorsRequestSchema, mirrorPairsRequestSchema, undoAutomaticMirrorRequestSchema, undoConfirmedMirrorRequestSchema, unlinkHandDepositRequestSchema } from "nw-tracker-contracts/requests/mirrors";
+import { unlinkHandDeposit } from "../handDepositLinks.js";
 import { parseBody } from "./shared.js";
 import { listMirrorPairCandidates, listRejectedMirrorPairs } from "../movementMirrorPairs.js";
 import { buildMirrorPairsPanel } from "../movementMirrorPanel.js";
@@ -76,6 +77,10 @@ export function registerMovementMirrorsRoutes(app: express.Express): void {
   app.post("/api/movement-mirrors/undo-confirmed", writeHandler((req, res) => {
     const { transfer_movement_id, pair_with_movement_id } = parseBody(undoConfirmedMirrorRequestSchema, req);
     sendConversion(res, () => undoConfirmedMirrorPair(transfer_movement_id, pair_with_movement_id ?? null));
+  }));
+
+  app.post("/api/movement-mirrors/unlink-deposit", writeHandler((req, res) => {
+    res.json(unlinkHandDeposit(parseBody(unlinkHandDepositRequestSchema, req)));
   }));
 
   app.post("/api/movement-mirrors/unreject", writeHandler((req, res) => {

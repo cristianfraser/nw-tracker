@@ -27,7 +27,6 @@ import {
 } from "nw-tracker-contracts/requests/groceries";
 import {
   groceryReceiptPhotoThumbnail,
-  IngestServiceUnavailable,
   listGroceryReceiptPhotos,
   removeGroceryReceiptPhoto,
   retryGroceryReceiptPhoto,
@@ -35,24 +34,7 @@ import {
 } from "../groceryReceiptUploads.js";
 import { InputError, writeHandler } from "../inputError.js";
 import { uploadSingle } from "../uploadMiddleware.js";
-import { parseBody } from "./shared.js";
-
-/** The ingest service down is a 503 the page words; everything else goes on. */
-function answeringUnavailable(
-  fn: (req: express.Request, res: express.Response) => Promise<void>
-): (req: express.Request, res: express.Response) => Promise<void> {
-  return async (req, res) => {
-    try {
-      await fn(req, res);
-    } catch (err) {
-      if (err instanceof IngestServiceUnavailable && !res.headersSent) {
-        res.status(503).json({ error: err.message, reason: "ingest_unavailable" });
-        return;
-      }
-      throw err;
-    }
-  };
-}
+import { answeringUnavailable, parseBody } from "./shared.js";
 
 /** The browser's last-modified instant for the file, sent as a multipart field (ISO), or none. */
 function lastModifiedField(raw: unknown): string | null {

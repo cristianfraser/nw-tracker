@@ -217,6 +217,11 @@ def try_qpdf_decrypt_with_password(path: Path, password: str) -> Tuple[bool, str
                 pass
 
 
+def decrypt_in_place(path: Path, passwords: List[str]) -> bool:
+    """Decrypt `path` in place with the first of `passwords` that opens it; False when none does."""
+    return any(try_qpdf_decrypt_with_password(path, pw)[0] for pw in passwords)
+
+
 def try_qpdf_repair_pdf(
     path: Path,
     password: Optional[str] = None,

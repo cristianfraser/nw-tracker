@@ -2,10 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { savingsRowKindsForAmount, type SavingsLedgerRow, type SavingsRowKind } from "nw-tracker-contracts/dto/savingsRows";
 import { api } from "../../api";
+import { DEMO_EDITS_LIMITED } from "../../demoEdits";
 import { formatMoney } from "../../format";
 import { useTranslation } from "../../i18n";
 import { queryKeys } from "../../queries/keys";
 import { invalidateResources, resources } from "../../queries/resources";
+import { OutsideDepositAnswer, OutsideDepositsBar, useOutsideDeposits } from "../flows/OutsideDeposits";
+import { IncomeKindPicker } from "../income/IncomeLineRow";
 import styles from "./SavingsRowKinds.module.css";
 
 /** What a savings account's row is; the empty choice is only shown while the row states none. */
@@ -49,7 +52,8 @@ export function SavingsRowKindSelect({
 
 /**
  * The savings account's own rows and what each is (`PUT /api/accounts/:id/savings-rows/:movementId`): the ones
- * with no kind first, since only a person can say it; the rest folded, to correct one.
+ * with no kind first, since only a person can say it; the rest folded, to correct one or to say that someone else
+ * paid a deposit in, which makes it income of its kind.
  */
 export function SavingsRowKinds({ accountId }: { accountId: number }) {
   const { t } = useTranslation();
@@ -65,6 +69,13 @@ export function SavingsRowKinds({ accountId }: { accountId: number }) {
     onError: (e: Error) => setError(e.message),
   });
 
+  const outside = useOutsideDeposits();
+  const kindOf = (r: SavingsLedgerRow) => {
+    if (r.outside == null || DEMO_EDITS_LIMITED) return null;
+    if (r.outside.refund) return <span className="muted">{t("income.markRefund")}</span>;
+    return <IncomeKindPicker movementId={r.movement_id} kind={r.outside.income_kind ?? "other"} />;
+  };
+
   const list = (rows: readonly SavingsLedgerRow[]) => (
     <ul className={styles.rows}>
       {rows.map((r) => (
@@ -75,9 +86,11 @@ export function SavingsRowKinds({ accountId }: { accountId: number }) {
             value={r.kind ?? ""}
             kinds={savingsRowKindsForAmount(r.amount)}
             label={t("accountDetail.bookLedger.rowKind.label")}
-            disabled={save.isPending}
+            disabled={save.isPending || r.outside_deposit === "marked"}
             onChange={(kind) => save.mutate({ movementId: r.movement_id, kind })}
           />
+          {kindOf(r)}
+          <OutsideDepositAnswer movementId={r.movement_id} state={r.outside_deposit} control={outside} />
           <span className="muted">{r.note}</span>
         </li>
       ))}
@@ -97,10 +110,12 @@ export function SavingsRowKinds({ accountId }: { accountId: number }) {
         </>
       ) : null}
       {error ? <p className="error">{error}</p> : null}
+      {outside.error ? <p className="error">{outside.error.message}</p> : null}
       {classified.length > 0 ? (
         <details>
           <summary>{t("accountDetail.bookLedger.rowKind.classifiedTitle", { count: classified.length })}</summary>
           {list(classified)}
+          <OutsideDepositsBar movementIds={classified.map((r) => r.movement_id)} control={outside} />
         </details>
       ) : null}
     </section>

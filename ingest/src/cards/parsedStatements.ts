@@ -3,7 +3,7 @@ import {
   canonicalStatementsFromParsedRows,
   cardParsedStatementRowsSchema,
   cardStatementKind,
-  ingestNoticeSubject,
+  unverifiedStatementNoticeSubject,
   type CardCanonicalStatementsPayload,
   type CardParsedStatementRows,
   type CardStatementsApplyDetails,
@@ -90,11 +90,11 @@ export function canonicalStatementsPayload(csv: { columns: string[]; rows: strin
   return cardStatementKind.payload.parse({ format: "canonical", statements }) as CardCanonicalStatementsPayload;
 }
 
-/** One keyed notice per statement on file that no check has verified (`card-statement-unverified`). */
+/** One keyed notice per statement on file that no check verified and nobody accepted (`card-statement-unverified`). */
 export function unverifiedStatementNotices(details: CardStatementsApplyDetails): { subject: string; text: string }[] {
   return details.accounts.flatMap((account) =>
     (account.unverified_standing ?? []).map((u) => ({
-      subject: ingestNoticeSubject(u.card_last4 ?? `account${account.account_id}`, u.currency, u.billing_month),
+      subject: unverifiedStatementNoticeSubject(account.account_id, u),
       text: `${account.label}: ${u.statement} (${u.currency.toUpperCase()} ${u.billing_month}) is not verified — ${u.reason}`,
     }))
   );

@@ -177,7 +177,7 @@ export type CardStatementUnverifiedLines = {
   reason: string;
 };
 
-/** A statement on file that neither a printed total, the feed's close nor its successor's opening balance verified. */
+/** A statement on file that neither a printed total, the feed's close nor its successor's opening balance verified, and no person accepted. */
 export type CardStatementStandingUnverified = CardStatementUnverifiedLines & { card_last4: string | null };
 
 /** `details` of an applied `card.statement`. */
@@ -223,7 +223,7 @@ export type CardStatementsApplyDetails = {
     removed_without_pair: CardLineRemovedWithoutPair[];
     /** Statements imported with lines no printed figure verified. */
     unverified_lines: CardStatementUnverifiedLines[];
-    /** Every statement of the card on file that no check has verified, whenever it was imported; left out when none. */
+    /** Every statement of the card on file that no check has verified and no person accepted, whenever it was imported; left out when none. */
     unverified_standing?: CardStatementStandingUnverified[];
   }[];
   /** The import's own log, line by line, as the feeder prints it. */

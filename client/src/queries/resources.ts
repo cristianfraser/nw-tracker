@@ -84,6 +84,8 @@ export const resources = {
   ],
   /** What each row of a savings account is. */
   savingsRows: (accountId: number | string): Invalidation[] => [{ queryKey: queryKeys.savingsRows(accountId) }],
+  /** The pages that list a savings deposit someone else paid in: its income kind, refund or exclusion is that mark. */
+  outsideDeposits: (): Invalidation[] => [{ queryKey: queryKeys.savingsRowsAll() }, { queryKey: queryKeys.flowsDepositsReconciliationAll() }],
   realEstateExpenses: (): Invalidation[] => [{ queryKey: queryKeys.flowsRealEstateExpenses() }],
   realEstateCandidates: (): Invalidation[] => [
     { queryKey: queryKeys.realEstateUnlinkedPurchasesAll() },
@@ -151,6 +153,8 @@ export const resources = {
   genericUniqueMerchants: (): Invalidation[] => [{ queryKey: queryKeys.genericUniqueMerchants() }],
   /** A broker's company name answered: the names on file, and the condition that asked. */
   brokerFundNames: (): Invalidation[] => [{ queryKey: queryKeys.brokerFundNames() }, { queryKey: queryKeys.messagesAll() }],
+  /** An unverified card statement accepted (its notice ends), or its acceptance taken back: the card's list, the notice, and the job rows that count it. */
+  cardUnverifiedStatements: (): Invalidation[] => [{ queryKey: queryKeys.cardUnverifiedStatementsAll() }, { queryKey: queryKeys.messagesAll() }, { queryKey: queryKeys.jobQueue() }],
   /**
    * A message's read or resolved state: every message list and count, and the job rows that list
    * their messages (and count the open ones).

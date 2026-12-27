@@ -347,6 +347,9 @@ paths:
 - **The Lider BCI session** (`lider_bci_fetch.py`): the bank blocks the clave after three failures.
   - The form is sent once per run. A stall or a blank page is waited for or reopened in the same session, never answered
     with a second login.
+  - **The RUT field gets one long wait, then one fresh one, never short retries** (`FORM_WAITS_SECONDS`): on a slow
+    machine the driver can need over 30 s to see a field already there, and each new wait starts over. A form not seen
+    is a stall (exit 4), not a failed check.
   - Only a page that states a wrong credential latches logins off, until the Keychain item changes. That wording is still a
     guess: add the real one to `lider_login_failure.py` when it is seen.
   - **The program passes the site's bot check by itself** (owner's decision), and signs in on any run whose session
@@ -598,6 +601,10 @@ paths:
 - **`term_deposit.certificate`: the bank's yearly certificate** (DJ 1890), the second source of the same deposits, by their
   number. It lists the renewals nobody mails. What both state must agree, whichever came first: a difference is a conflict,
   which stands as a `deposit-certificate-pending` notice, and the file is sent again on every run until it is settled.
+  - **One downloaded by hand enters through «Import» on the deposit account's page**, never the inbox folder
+    (`termDeposits/certificateUpload.ts`): the night's parser, folder and send. Once imported, and never before, its year
+    is recorded under a ledger kind of its own, so the session stops asking for it while the site's kind still means «the
+    bank answered».
   - A receipt states calendar days and the certificate the bank day each falls on: compare them as bank days.
   - The certificate does not say that a deposit renewed or was paid out. Its last period is final only when the certificate
     of the year its renewal would end in is on file too.
@@ -890,9 +897,12 @@ paths:
     the opening balance the next statement prints, to the coin (`cards/statementChain.ts`, `cc_statement_chain.py`,
     one case file). International statements only (cards.md «The billing frame»). A chain that does not close refuses
     the import that wrote either statement. With no successor on file, or one that prints no opening, it is imported
-    unverified and stands as a `card-statement-unverified` notice until a later import verifies it. The successor is proved by printed periods, never by being next on file.
+    unverified and stands as a `card-statement-unverified` notice until a later import verifies it or the owner accepts it. The successor is proved by printed periods, never by being next on file.
   - **How a statement was verified is `cc_statement_verifications`**, written by the gate and settled after every
     statement import of the card. A new check records there, and never changes what an earlier check recorded.
+  - **The owner's acceptance of an unverified statement is no verification** (`cards/statementAcceptance.ts`). Only the
+    standing list that raises the notice reads it: no check, gate or successor rule may, or a chain that breaks would pass.
+    Only a statement nothing contradicts can be accepted; one whose figures disagree is repaired.
 
 **Payments known before the bank lists them**
 
@@ -980,8 +990,9 @@ paths:
   dropped only when the bank lists no certificate for it (a year the view does not offer stays); last year's «none»
   is final from July.
   - A redirect (302) there is no answer, cause unknown: some calls answered at the next try, one year's list never has.
-    The year is asked again at the next run, and fails the step only while it is due (until July): after that it
-    is one `deposit-certificate-missing` notice per year, as is one the view does not offer.
+    Each call is tried twice in a run. The year is asked again at the next run, and fails the step only while it is
+    due (until July): after that it is one `deposit-certificate-missing` notice per year, as is one the view does not
+    offer.
   - The file is read from its call's answer, not as a download: a download that never came keeps `downloadTo` listening,
     and it took the next year's file.
 - **Context frames are passed explicitly, never through AsyncLocalStorage** (`trace.ts`), which the keep-alive timer would

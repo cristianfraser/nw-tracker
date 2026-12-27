@@ -43,6 +43,7 @@ import { dapReferenceFromDescription, isMercadoCapitalesCargoDescription } from 
 import { loadAllCheckingWithdrawals, loadTermDepositReturnCredits } from "./checkingCartolaLoaders.js";
 import { db } from "./db.js";
 import { isHomeCurrency, toMinorIn } from "./displayUnits.js";
+import { handLinksOfDebits } from "./flows/debitClaims.js";
 import { createImportedAccount } from "./importedAccounts.js";
 import { requireLoadedCurrency } from "./ingestCurrencies.js";
 import { IngestConflict, IngestRefusal, storeOnce } from "./ingestReceiver.js";
@@ -215,11 +216,13 @@ type ReceiptRow = {
 const RECEIPT_COLUMNS = `bank, deposit_number, event, currency, ${minorAmountSql("principal_minor", "currency")} AS principal,
   ${minorAmountSql("payout_minor", "currency")} AS payout, start_on, end_on, renewable`;
 
+export const isTermDepositAccount = (accountId: number): boolean => accountKindSlugForAccountId(accountId) === TERM_DEPOSIT_KIND;
+
 /** The account term deposits sit on, whatever import key it was created under; null when there is none. */
 function findTermDepositAccount(): number | null {
   const ids = (db.prepare(`SELECT id FROM accounts ORDER BY id`).all() as { id: number }[])
     .map((a) => a.id)
-    .filter((id) => accountKindSlugForAccountId(id) === TERM_DEPOSIT_KIND);
+    .filter(isTermDepositAccount);
   if (ids.length > 1) throw new Error(`term deposits: accounts ${ids.join(", ")} are all of kind ${TERM_DEPOSIT_KIND}; one is expected`);
   return ids[0] ?? null;
 }
@@ -388,15 +391,16 @@ export function termDepositPlan(today: string): TermDepositPlan | null {
 
 /**
  * The day of the checking line that paid `principal` into deposit `number` of `day`, or null: the row's own when the
- * two are a transfer already, else the nearest charge of the desk for those pesos that names no other deposit.
+ * two are a transfer already, else the nearest charge of the desk for those pesos that names no other deposit and that no person linked to one.
  */
 function openingChargeDay(number: string, day: string, principal: number, stored: OwnedRow | undefined): string | null {
   if (stored?.paired != null && stored.amount === principal) return stored.paired.checking_on;
   const lines = termDepositLineReader();
+  const linked = new Set(handLinksOfDebits().map((l) => l.debit_movement_id));
   const away = (on: string) => Math.abs(dayNumber(on) - dayNumber(day));
   const near = loadAllCheckingWithdrawals()
     .filter((w) => Math.abs(w.amount_clp) === principal && openingDaysAllowed(w.occurred_on, day) && isMercadoCapitalesCargoDescription(w.description))
-    .filter((w) => (lines.openedBy({ ...w, amount: principal }) ?? number) === number)
+    .filter((w) => (lines.openedBy({ ...w, amount: principal }) ?? number) === number && !linked.has(w.id))
     .sort((a, b) => away(a.occurred_on) - away(b.occurred_on));
   return near[0]?.occurred_on ?? null;
 }
