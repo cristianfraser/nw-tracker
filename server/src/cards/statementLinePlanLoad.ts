@@ -33,6 +33,7 @@ import {
 import { sourceLinesOfPlans } from "../ccCrossImportDedupe.js";
 import { listAnnulledPurchases } from "../ccAnnulledPurchases.js";
 import { listPlantedPaymentLines } from "../ccPlantedPayments.js";
+import { cardHeaderPayments, cardPaymentsOnFile, type CardHeaderPayment } from "./cardPaymentsOnFile.js";
 import { planPrepaymentRows } from "../ccPlanPrepaymentsRead.js";
 import { flowArrival, type FlowArrival } from "../flows/flowFirstSeen.js";
 import { requireStoredCardLineKind } from "./lineKinds.js";
@@ -209,6 +210,7 @@ export function loadCardStatementLinePlanInput(
     if (r.credit_line_id != null) prepayment_roles.push([r.credit_line_id, "credit"]);
   }
 
+  const planted = listPlantedPaymentLines(accountId);
   const incoming: PlanDocStatement[] = [...byStmt].map(([key, { statement, lines }]) => {
     const close = closeKey(statement.close, statement.currency);
     const cardGroup = ccCardGroupOrDefault(statement.card_group);
@@ -259,7 +261,9 @@ export function loadCardStatementLinePlanInput(
     closed_months: afterHeaders.closedMonths,
     open_billing_month: afterHeaders.openBillingMonth,
     annulments: listAnnulledPurchases(accountId).map((a) => ({ ...a, arrival: arrivalOf(a.flow_id) })),
-    planted_payments: listPlantedPaymentLines(accountId),
+    planted_payments: planted,
+    card_payments: cardPaymentsOnFile(accountId, planted),
+    header_payments: afterHeaders.headerPayments,
     prepayment_roles,
     pending_prepayment_credits,
   };
@@ -303,6 +307,7 @@ function readFactsAfterHeaders(
   closedMonths: PlanClosedMonth[];
   openBillingMonth: string | null;
   bucketRepairMoves: CardStatementLinePlanInput["bucket_repair_moves"];
+  headerPayments: CardHeaderPayment[];
 } {
   let out: ReturnType<typeof readFactsAfterHeaders> | null = null;
   const read = () => {
@@ -359,6 +364,7 @@ function readFactsAfterHeaders(
         closedMonths,
         openBillingMonth: billingMonthForManualLedgerPurchase(accountId),
         bucketRepairMoves,
+        headerPayments: cardHeaderPayments(accountId),
       };
   };
   if (headersOnFile) {

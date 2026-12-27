@@ -51,12 +51,9 @@
  */
 import { minorAmountSql } from "./moneySql.js";
 import type {
-  CardListingLine,
   CardPaymentReceiptApplyDetails,
   CardPaymentReceiptPayload,
 } from "nw-tracker-contracts";
-
-import { importCcListingLines } from "./accountImports.js";
 
 import { resolveMasterAccountIdForImportCardLast4 } from "./ccConsolidatedCards.js";
 import { declaredBankAccountId } from "./bankAccountNumbers.js";
@@ -68,12 +65,9 @@ import { db } from "./db.js";
 import { insertMovement } from "./movementWrites.js";
 import { BANK_POSTED_ON_SQL, BANK_POSTING_JOIN_SQL, redateMovementKeepingBankDay } from "./movementBankPostings.js";
 import { FLOW_KIND_PAGO_TARJETA } from "./movementFlowType.js";
-import { listingLineFromCardListingLine } from "./cardListingLines.js";
-import { creditCardMasterMetaForAccount, webPasteLineDedupeKey } from "./ccWebPasteParse.js";
-import { paymentOnMissingStatement, recordPlantedPaymentLine } from "./ccPlantedPayments.js";
+import { plantCardPayment } from "./cards/plantCardPayment.js";
 import { recordSyntheticCcPaymentTransfer } from "./santanderSyntheticCcPayments.js";
 import { movementFlowId } from "./flows/flowIdentity.js";
-import { ddMmYyyyFromIso } from "nw-tracker-contracts";
 import { HOME_CURRENCY, isHomeCurrency } from "nw-tracker-contracts/dto/apiConstants";
 import { roundToMinorIn, toMinorIn } from "./displayUnits.js";
 import { pesosOrDollars } from "./ingestCurrencies.js";
@@ -106,47 +100,12 @@ export type ReceiptApplyResult = {
 
 type CandidateRow = { id: number; occurred_on: string };
 
-/** "3204518" → "3.204.518"; "412.35" with 2 decimals → "412,35" — the feed's `Importe` conventions. */
-function santanderImporteToken(amount: number, decimals: 0 | 2): string {
-  const fixed = amount.toFixed(decimals);
-  const [intPart, fraction] = fixed.split(".");
-  const grouped = intPart!.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-  return fraction != null ? `${grouped},${fraction}` : grouped;
-}
-
-/**
- * The card's credit line for a receipt, exactly as the Santander feed will list the same payment
- * (merchant «PAGO» / «ABONO DE DIVISAS», dated the payment day, the feed's raw rendering), so the
- * feed row dedupes on the one-shot key. Mirrors `santanderMovementRowToLine` in
- * `ingest/src/santander/cardFeed.ts` for a `Comercio`-less `H` row; a test holds the two together.
- */
-export function santanderReceiptCardLine(receipt: {
-  paid_on: string;
-  amount_clp: number;
-  amount_usd: number | null;
-}): CardListingLine {
-  const isUsd = receipt.amount_usd != null;
-  const merchant = isUsd ? "ABONO DE DIVISAS" : "PAGO";
-  const importe = isUsd ? santanderImporteToken(receipt.amount_usd!, 2) : santanderImporteToken(receipt.amount_clp, 0);
-  const magnitude = isUsd ? Number(receipt.amount_usd!.toFixed(2)) : Math.round(receipt.amount_clp);
-  const fecha = ddMmYyyyFromIso(receipt.paid_on);
-  return {
-    date: receipt.paid_on,
-    merchant,
-    currency: isUsd ? "usd" : "clp",
-    amount: -magnitude,
-    raw_text: [fecha, merchant, merchant, importe].join(" "),
-    // The feed lists every payment as the holder's.
-    holder: "titular",
-  };
-}
-
 /**
  * Write the payment the receipt describes when no bank row carries it yet: the checking → card
  * transfer (the migration-169 cross-currency shape for the dollar abono — CLP from-leg = the
  * receipt's peso equivalent, USD counter leg = the abono), its provenance row, and the card's own
- * credit line built through the SAME converter the feed import uses, so tomorrow's feed row is
- * byte-identical and dedupes on the one-shot key. All-or-nothing: a card that no master resolves
+ * credit line (`plantCardPayment`), in the feed's own wording, so tomorrow's feed row dedupes on the
+ * one-shot key. All-or-nothing: a card that no master resolves
  * is refused (its statement is not imported yet, or a registry problem — never a guess).
  */
 function synthesizeTransferFromReceipt(
@@ -182,29 +141,14 @@ function synthesizeTransferFromReceipt(
     });
     recordSyntheticCcPaymentTransfer(movementId, messageId, receipt.amount_clp, receipt.paid_on);
     claimMovement(messageId, movementId);
-    if (paymentOnMissingStatement(cardAccountId, receipt.kind, receipt.paid_on)) return { movement_id: movementId, card_account_id: cardAccountId, card_line: "statement_missing" as const };
-
-    const cardGroup = creditCardMasterMetaForAccount(cardAccountId).cardGroup;
-    const line = listingLineFromCardListingLine(santanderReceiptCardLine({
-        paid_on: receipt.paid_on,
-        amount_clp: receipt.amount_clp,
-        amount_usd: isUsd ? receipt.amount_usd! : null,
-      })
-    );
-    const planted = importCcListingLines(cardAccountId, { lines: [line], errors: [] }, "cc_santander_receipt");
-    // Registered as planted: a bank listing under other wording replaces it (ccPlantedPayments.ts).
-    recordPlantedPaymentLine(
-      cardAccountId,
-      "cc_santander_receipt",
-      {
-        currency: receipt.kind,
-        amount: isUsd ? Number(receipt.amount_usd!.toFixed(2)) : Math.round(receipt.amount_clp),
-        paid_on: receipt.paid_on,
-      },
-      webPasteLineDedupeKey(cardGroup, line),
-      planted.inserted > 0
-    );
-    return { movement_id: movementId, card_account_id: cardAccountId, card_line: planted.inserted > 0 ? ("planted" as const) : ("already present" as const) };
+    const { card_line } = plantCardPayment(cardAccountId, {
+      source: "cc_santander_receipt",
+      currency: receipt.kind,
+      amount: isUsd ? Number(receipt.amount_usd!.toFixed(2)) : Math.round(receipt.amount_clp),
+      paid_on: receipt.paid_on,
+    });
+    const said = card_line === "planted" || card_line === "statement_missing" ? card_line : ("already present" as const);
+    return { movement_id: movementId, card_account_id: cardAccountId, card_line: said };
   });
   const out = write();
 

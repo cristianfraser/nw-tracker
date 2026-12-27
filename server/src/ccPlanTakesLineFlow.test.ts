@@ -8,7 +8,6 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "./db.js";
 import { clearAggregationCache } from "./cacheRegistry.js";
 import { openWebPasteSourcePdf } from "./ccOpenWebPasteRepair.js";
-import { replaceStatementLines } from "./cards/lineWrites.js";
 import { statementKeysOf } from "./ccInstallmentLedgerMerge.js";
 import { parsedStatements, type ParsedRecord } from "./test/parsedStatementRecords.js";
 import { snapshotCardDerivedTables } from "./test/snapshotTables.js";
@@ -23,7 +22,7 @@ import { listPlansForLineMatching, oneShotLinesSupersededAmong, oneShotLinesSupe
 import { billLinkPurchaseKey, insertBillLink } from "./flows/flowLinks.js";
 import { InputError } from "./inputError.js";
 import { planOneShotLinesSupersededByInstallmentPurchases, sourceLinesOfPlans } from "./ccCrossImportDedupe.js";
-import type { StatementDocumentsImportResult } from "./cards/statementLinePlanApply.js";
+import { replaceStatementLines, type StatementDocumentsImportResult } from "./cards/statementLinePlanApply.js";
 import { replaceExpenseLinePieces } from "./expenseLinePieces.js";
 
 const PREFIX = "VITEST PLANFLOW";

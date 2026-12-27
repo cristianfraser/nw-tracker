@@ -16,7 +16,7 @@ import { noteCardLineFinancingLinks, withCardLineSession } from "./cards/lineWri
 import { cardOwesNothingToday } from "./cards/idleSettled.js";
 import { cardAccountsOfOneCard, cardsWithSeveralAccounts, issuerOfStatement, placeNewPlastics, unplaceablePlastics } from "./cards/newPlastics.js";
 import { joinCardAccounts } from "./cards/joinCardAccounts.js";
-import { replaceStatementLines } from "./cards/lineWrites.js";
+import { replaceStatementLines } from "./cards/statementLinePlanApply.js";
 import { removedCardLineReport } from "./cards/removedCardLines.js";
 import { copiesFoldedReport, foldConflictReport } from "./cards/foldedCardLines.js";
 import { requestExpenseLinkSync, runPendingExpenseLinkSync, withExpenseLinkSyncDeferred } from "./expenseLinkSync.js";

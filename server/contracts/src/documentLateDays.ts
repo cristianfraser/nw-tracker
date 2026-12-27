@@ -1,0 +1,23 @@
+import { addDaysIso } from "./formats/dates.js";
+import { addCalendarMonths } from "./formats/months.js";
+
+/**
+ * When a card statement that has not come is late, and how long a late document is news. The server's
+ * late-document check and the ingest commands that hold a document for an account share it.
+ */
+
+/** The matrix month is the close's month; closes fall late in the month and the mail follows by 2–3 days. */
+const CARD_STATEMENT_LATE_DAY = 7;
+
+/** Only what went late this recently notifies: old holes in the history stay quiet. */
+export const LATE_DOCUMENT_RECENT_DAYS = 60;
+
+/** The day the card statement that closes in `month` is late from (in the following month). */
+export function cardStatementLateOn(month: string): string {
+  return `${addCalendarMonths(month, 1)}-${String(CARD_STATEMENT_LATE_DAY).padStart(2, "0")}`;
+}
+
+/** Whether what was due on `day` is still news on `todayYmd`. */
+export function lateIsRecent(day: string, todayYmd: string): boolean {
+  return day >= addDaysIso(todayYmd, -LATE_DOCUMENT_RECENT_DAYS);
+}

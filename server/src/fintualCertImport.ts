@@ -14,7 +14,7 @@ import { BROKER_SETTLEMENT_WINDOW_DAYS } from "./brokerAdapter.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { HOME_CURRENCY } from "nw-tracker-contracts/dto/apiConstants";
 import { db } from "./db.js";
-import { assignDefaultAccountColor } from "./defaultColors.js";
+import { assignDefaultAccountColor, keepingDefaultAccountColor } from "./defaultColors.js";
 import { fintualGoalsKnownByNameOnly, learnFintualGoalName, raiseFintualGoalNameUnconfirmed } from "./fintualNamedGoals.js";
 import { insertMovement } from "./movementWrites.js";
 import type { FundAccountTransactionsApplyDetails, FundAccountTransactionsPayload } from "nw-tracker-contracts";
@@ -62,11 +62,8 @@ function writeFintualCertV2Account(importNotes: string): number {
     | { id: number }
     | undefined;
   if (row) {
-    db.prepare("UPDATE accounts SET name = ?, asset_group_id = ?, exclude_from_group_totals = ? WHERE id = ?").run(
-      displayName,
-      bucketId,
-      exclude,
-      row.id
+    keepingDefaultAccountColor(db, row.id, () =>
+      db.prepare("UPDATE accounts SET name = ?, asset_group_id = ?, exclude_from_group_totals = ? WHERE id = ?").run(displayName, bucketId, exclude, row.id)
     );
     if (fundSeriesKey) db.prepare("UPDATE accounts SET fund_series_key = ? WHERE id = ?").run(fundSeriesKey, row.id);
     return row.id;

@@ -12,6 +12,7 @@
  * Whatever has no place on the joined card (statements of both for one time, two rows one card can have once)
  * throws and nothing is written. Every column that names an account is moved, read from the schema.
  */
+import { cardPaymentTieKey } from "./cardPaymentTies.js";
 import Database from "better-sqlite3";
 import { INGEST_NOTICE_KEY_PREFIX, ingestNoticeConditionKey, ingestNoticeSubjectOfKey, parseDdMmYyToIso } from "nw-tracker-contracts";
 import { openAppMessageKeys, resolveAppMessages } from "../appMessages.js";
@@ -113,6 +114,7 @@ function dropDerived(accountId: number): void {
   for (const prefix of ofAccount) {
     for (const key of [...openAppMessageKeys(prefix), ...acknowledgedConditionKeys(prefix)]) resolveAppMessages(key);
   }
+  resolveAppMessages(cardPaymentTieKey(accountId));
   db.prepare(`DELETE FROM late_document_notifications WHERE account_id = ?`).run(accountId);
   db.prepare(`DELETE FROM valuations WHERE account_id = ? AND as_of_date IN (SELECT as_of_date FROM cc_owed_anchors WHERE account_id = ?)`).run(accountId, accountId);
   db.prepare(`DELETE FROM cc_owed_anchors WHERE account_id = ?`).run(accountId);

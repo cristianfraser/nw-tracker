@@ -110,6 +110,9 @@ export function isPaymentLikeCreditMerchant(merchant: string | null | undefined)
   return isCcPaymentOrUsdDebtAbonoMerchant(m) || /^(PAGO|ABONO)\b/.test(m);
 }
 
+/** What confirms a hand-entered payment a statement prints on no line, in place of the line's text. */
+export const HEADER_EVIDENCE = "(statement header)";
+
 export function listPlantedPaymentLines(accountId: number): PlantedPaymentRow[] {
   return db
     .prepare(
@@ -199,13 +202,14 @@ export function recordPlantedPaymentLine(
 /**
  * Stamp the manual payment a planted line stood for as confirmed by the bank (a no-op for a
  * receipt-planted line: its confirmation is the checking debit's). Matched by card, currency,
- * amount and payment day, since line ids change.
+ * amount and payment day, since line ids change. The payment then has no planted line, whether the bank's
+ * line came before or after it.
  */
 export function confirmManualPaymentForPlanted(planted: PlantedPaymentRow, bankMerchant: string): void {
   if (planted.source !== "cc_manual_payment") return;
   db.prepare(
     `UPDATE cc_manual_payments
-     SET confirmed_on = ?, confirmed_by_line_merchant = ?
+     SET confirmed_on = ?, confirmed_by_line_merchant = ?, planted_line_id = NULL
      WHERE id = (
        SELECT id FROM cc_manual_payments
        WHERE card_account_id = ? AND currency = ? AND amount_minor = ? AND paid_on = ?

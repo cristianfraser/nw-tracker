@@ -59,7 +59,8 @@ export const ingestTaskRequestSchema = z
     recheck: z.boolean().default(false),
     /**
      * `cc_bank_cupo_check`: judge again only this bank's latest reading (an issuer slug: the bank the
-     * run just read); every other bank's latest reading is judged once, when it is new. A reading is
+     * run just read); every other bank's latest reading is judged when it is new, and later only an
+     * account balance that differed, which ends if the ledger has come to agree with it. A reading is
      * compared with the ledger as it stood when it was taken: judged again hours later, it meets
      * purchases the bank had not listed yet.
      */
@@ -208,3 +209,14 @@ export type MortgageHistoryOnFileRequest = z.infer<typeof mortgageHistoryOnFileR
 export const mortgageHistoryOnFileResultSchema = z.object({ paid_through: z.iso.date().nullable() }).strict();
 
 export type MortgageHistoryOnFileResult = z.infer<typeof mortgageHistoryOnFileResultSchema>;
+
+/**
+ * Whether the accounts and cards a document can name changed (`POST /api/ingest/tasks/accounts_on_file`,
+ * server `accountsOnFile.ts`): a feeder that holds documents of an account not on file sends them again
+ * only when this differs from what it was when the server refused them.
+ */
+export const ACCOUNTS_ON_FILE_TASK = "accounts_on_file";
+
+export const accountsOnFileResultSchema = z.object({ digest: z.string().min(1) }).strict();
+
+export type AccountsOnFileResult = z.infer<typeof accountsOnFileResultSchema>;

@@ -3,8 +3,7 @@
  * the listing's rows (its bucket statements, each line with the keys the import computes), the
  * card's lines it can relate to (every open bucket line, every line holding one of the rows' keys,
  * the peso statement lines of the rows' amounts), its plans, its standing annulments and, for a
- * payment being planted, the card's other payments of that money and the ones its statements state
- * only in their header.
+ * payment being planted, the card's other payments of that money and the documents that bill them.
  */
 import { wholeMinorIn } from "../displayUnits.js";
 import { minorAmountSql } from "../moneySql.js";
@@ -18,9 +17,7 @@ import { listPlansForLineMatching, purchaseDateIsoFromLine } from "./purchases.j
 import { listAnnulledPurchases } from "../ccAnnulledPurchases.js";
 import { listingType } from "../ccTruncatedMerchantDedupe.js";
 import { MATCH_WINDOWS } from "../matching/windows.js";
-import { sameCoin } from "../matching/money.js";
-import { FLOW_KIND_PAGO_TARJETA } from "../movementFlowType.js";
-import { cardCreditedOnSql, listCcPaymentEvidenceRows } from "../ccPaymentMirrorEvidence.js";
+import { cardPaymentEvidence, cardPaymentsOnFile, sameMoney } from "./cardPaymentsOnFile.js";
 import { isPaymentLikeCreditMerchant } from "../ccPlantedPayments.js";
 import { recurringPendingRule } from "../ccRecurringPendingLines.js";
 import { fuzzyDuplicateScanCovers } from "./fuzzyDuplicateScan.js";
@@ -29,7 +26,6 @@ import type {
   ListingLinePlanInput,
   ListingLineRole,
   ListingPlanFileLine,
-  ListingPlanPayment,
   ListingPlanRow,
 } from "./listingLinePlan.js";
 
@@ -75,42 +71,23 @@ const selKeyHolders = db.prepare(
   `SELECT ${LINE_COLUMNS} FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND l.dedupe_key IN (SELECT value FROM json_each(?)) ORDER BY l.id`
 );
-// The statement lines of the rows' currencies and amounts: a charge a statement already bills (same day,
-// amount, merchant; only the currencies the fuzzy duplicate scan reads), or a payment being planted.
+// The statement lines of the rows' currencies and amounts, which a charge may repeat (same day, amount,
+// merchant; only the currencies the fuzzy duplicate scan reads).
 const selStatementLinesOfAmounts = db.prepare(
   `SELECT ${LINE_COLUMNS} FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id
    WHERE s.account_id = ? AND s.source_kind != 'listing_open' AND l.installment_flag = 0
      AND l.currency = ? AND l.amount_minor IN (SELECT value FROM json_each(?)) ORDER BY l.id`
 );
 
-// The card's payments on file: every `pago_tarjeta` transfer into it, in the currency of the debt it
-// paid (the counter leg of a divisas payment).
-const selPaymentsIntoCard = db.prepare(
-  `SELECT m.id, ${cardCreditedOnSql("m")} AS paid_on, COALESCE(m.counter_currency, m.currency) AS currency,
-          CASE WHEN m.counter_currency IS NULL THEN ${minorAmountSql("m.amount_minor", "m.currency")}
-               ELSE ${minorAmountSql("m.counter_amount_minor", "m.counter_currency")} END AS amount
-   FROM movements m
-   WHERE m.to_account_id = ? AND m.account_id IS NULL AND m.flow_kind = ?
-   ORDER BY m.id DESC`
-);
-
-/**
- * The card's payments on file of the money the rows being planted pay, each row's own left out: a
- * planting writer writes its transfer first, so a row's own payment is the newest of its day.
- */
-function otherPaymentsOfPlantedRows(accountId: number, planted: readonly ListingPlanRow[]): ListingPlanPayment[] {
-  if (planted.length === 0) return [];
-  const onFile = (selPaymentsIntoCard.all(accountId, FLOW_KIND_PAGO_TARJETA) as { id: number; paid_on: string; currency: string; amount: number }[]).map(
-    (p) => ({ ...p, own: false })
-  );
-  const pays = (r: ListingPlanRow, p: { currency: string; amount: number }) => p.currency === r.currency && sameCoin(p.amount, -r.amount, r.currency);
+/** The card's payments of the money the rows being planted pay, each row's own left out: a planting writer writes its transfer first. */
+function otherPaymentsOfRows(accountId: number, rows: readonly ListingPlanRow[]): ListingLinePlanInput["other_payments"] {
+  const planted = rows.map((r) => ({ currency: r.currency, amount: -r.amount, paid_on: r.date }));
+  const payments = cardPaymentsOnFile(accountId, planted);
   for (const r of planted) {
-    const own = onFile.find((p) => !p.own && p.paid_on === r.date && pays(r, p));
-    if (own) own.own = true;
+    const own = payments.filter((p) => p.planted_line_id == null && p.paid_on === r.paid_on && sameMoney(p, r)).at(-1);
+    if (own) payments.splice(payments.indexOf(own), 1);
   }
-  return onFile
-    .filter((p) => !p.own && planted.some((r) => pays(r, p)))
-    .map((p) => ({ currency: p.currency, amount: p.amount, paid_on: p.paid_on }));
+  return payments;
 }
 
 function lineRole(r: LineRow): ListingLineRole {
@@ -179,8 +156,7 @@ export function loadListingLinePlanInput(
   if (keys.length > 0) for (const r of selKeyHolders.all(accountId, JSON.stringify(keys)) as LineRow[]) byId.set(r.id, r);
   const scannedAmounts = new Map<string, Set<number>>();
   for (const r of rows) {
-    const plantedPayment = !opts.restates && r.role === "credit" && r.payment_like;
-    if (!plantedPayment && (!fuzzyDuplicateScanCovers(r.currency) || !(r.amount > 0))) continue;
+    if (!fuzzyDuplicateScanCovers(r.currency) || !(r.amount > 0)) continue;
     // A stored line is a whole coin: an amount between two coins matches none.
     const minor = wholeMinorIn(r.amount, r.currency);
     if (minor == null) continue;
@@ -238,13 +214,8 @@ export function loadListingLinePlanInput(
     proved_currencies: opts.provedCurrencies,
     window_days: MATCH_WINDOWS.feed_mirror.daysAfter,
     planted_window: MATCH_WINDOWS.planted_charge,
-    other_payments: otherPaymentsOfPlantedRows(accountId, plantedRows),
-    header_payments:
-      plantedRows.length === 0
-        ? []
-        : listCcPaymentEvidenceRows(accountId)
-            .filter((e) => e.kind === "header")
-            .map((e) => ({ currency: e.currency, amount: e.amount, paid_on: e.pago_iso })),
+    other_payments: otherPaymentsOfRows(accountId, plantedRows),
+    payment_evidence: plantedRows.length === 0 ? [] : cardPaymentEvidence(accountId),
     paste: opts.paste,
     restates: opts.restates,
     relist: opts.relist ? { row_key: opts.relist.rowKey, annulment_id: opts.relist.annulmentId } : null,

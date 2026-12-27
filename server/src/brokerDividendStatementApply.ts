@@ -22,14 +22,13 @@
  * pages. The same net booked near that day under another account is no gap but a row that disagrees
  * (`dividendPayoutsElsewhere`). Sweep interest is reported, not booked.
  */
-import { addDaysIso, daysBetweenIso, type BrokerDividendStatementApplyDetails, type BrokerDividendStatementPayload } from "nw-tracker-contracts";
+import { addDaysIso, daysBetweenIso, LATE_DOCUMENT_RECENT_DAYS, type BrokerDividendStatementApplyDetails, type BrokerDividendStatementPayload } from "nw-tracker-contracts";
 import { accountsWithEquityTicker } from "./accountEquityTicker.js";
 import { accountOrNull, brokerAdapter, dividendPayoutsElsewhere, fintualUsdAccountId, pairDividendPayout } from "./brokerAdapter.js";
 import { IngestRefusal } from "./ingestReceiver.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { toMinorIn } from "./displayUnits.js";
-import { LATE_DOCUMENT_RECENT_DAYS } from "./documentLateDays.js";
 import {
   DIVIDEND_DETAIL_SOURCE_RANK,
   getMovementDividendDetail,

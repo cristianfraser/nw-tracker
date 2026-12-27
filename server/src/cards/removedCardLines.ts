@@ -91,6 +91,7 @@ const REASON_TEXT: Record<CardLineRemovedWithoutPair["reason"], string> = {
   settled_by_statement: "the statement of its month bills it as another line",
   not_annullable: "the statement does not carry it, and it cannot be kept as an annulled purchase",
   payment_not_on_statement: "a payment to the card that the statement does not carry",
+  payment_in_statement_header: "the statement states this payment in its summary, not as a line",
   covered_by_plan: "it belongs to a purchase in cuotas",
   another_shape: "the statement prints it in another form",
 };

@@ -3,7 +3,8 @@ import { EMPTY_CARD_STATEMENT_HEADER, type CardCanonicalLine, type CardCanonical
 import { db } from "../db.js";
 import { toMinorIn } from "../displayUnits.js";
 import { createTempCardMaster, deleteTempCardMaster } from "../test/tempCardMaster.js";
-import { insertLines, replaceStatementLines } from "./lineWrites.js";
+import { replaceStatementLines } from "./statementLinePlanApply.js";
+import { insertLines } from "./lineWrites.js";
 import { openWebPasteSourcePdf, parseOpenWebPasteBucket } from "./openWebPasteSource.js";
 import { storedLineColumns } from "./statementStorage.js";
 import { repairMisplacedOpenWebPasteBuckets } from "../ccOpenWebPasteRepair.js";

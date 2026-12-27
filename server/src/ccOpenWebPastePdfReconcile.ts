@@ -67,6 +67,8 @@ export type BucketSettlementInput<L extends SettledLine = SettledLine> = {
   /** The open buckets of this month and later, by month; each bucket's currency and lines in its order. */
   buckets: readonly { billingMonth: string; currency: string; sourceKind: string; lines: readonly L[] }[];
   planted: ReadonlyMap<number, PlantedPaymentRow>;
+  /** The planted payments no document bills (`cards/cardPaymentPairing.ts`): the close neither takes nor removes them, and they go on to the open facturación. */
+  unbilledPayments: ReadonlySet<number>;
   prepaymentRoles: ReadonlyMap<number, PlanPrepaymentLineRole>;
   /** A bucket line's `cuota_purchase_kind` tag. */
   cuotaPurchaseKind: (lineId: number) => string | null;
@@ -238,6 +240,7 @@ export function planBucketSettlement<L extends SettledLine>(input: BucketSettlem
       }
       const purchaseIso = linePurchaseIso(line);
       if (laterBucket) {
+        if (input.unbilledPayments.has(line.id)) continue;
         // Routed past this close by the feed or the per-line router: only the statement itself
         // can say the bank billed it here after all.
         const nearClose =
@@ -246,6 +249,10 @@ export function planBucketSettlement<L extends SettledLine>(input: BucketSettlem
           purchaseIso >= closedPeriod.from &&
           purchaseIso <= closedPeriod.to;
         if (nearClose && takeMatch(line)) remove(line, purchaseIso);
+        continue;
+      }
+      if (input.unbilledPayments.has(line.id)) {
+        toMove.push(line.id);
         continue;
       }
       if (takeMatch(line)) {

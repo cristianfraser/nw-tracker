@@ -1,15 +1,47 @@
 /**
  * Counts by kind of any nw-tracker database, as JSON (`src/documentReplaySummary.ts`).
- * The file is opened read-only and never migrated.
+ * The file is opened read-only and never migrated. What is counted by the app's own rules (`ownMoneyPairing`)
+ * is counted on a copy, which opening it as the app's database brings up to this version; it is deleted after.
  *
  *   npm run document-replay:summary -w nw-tracker-server --silent -- --db=<absolute path> [--digests]
  */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import Database from "better-sqlite3";
 import { DOCUMENT_REPLAY_RESULT_PREFIX } from "nw-tracker-contracts";
-import { documentReplaySummary, documentTableDigests } from "../src/documentReplaySummary.js";
+import { accountKinds, documentReplaySummary, documentTableDigests } from "../src/documentReplaySummary.js";
+import type { OwnMoneyPairing } from "../src/ownMoneyPairing.js";
 
 const file = process.argv.find((a) => a.startsWith("--db="))?.slice("--db=".length);
 if (!file) throw new Error("--db=<absolute path of a database> is required");
+
+async function pairingOnCopy(source: Database.Database): Promise<OwnMoneyPairing> {
+  // Mode 0700: it holds a person's whole database.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nw-replay-summary-"));
+  // An interrupted run would skip the `finally`.
+  const stop = (signal: NodeJS.Signals) => {
+    fs.rmSync(dir, { recursive: true, force: true });
+    process.exit(signal === "SIGINT" ? 130 : 143);
+  };
+  process.once("SIGINT", stop).once("SIGTERM", stop);
+  try {
+    const copy = path.join(dir, "copy.db");
+    await source.backup(copy);
+    // Before `db.js` is imported, which opens and migrates the database this names.
+    process.env.NW_TRACKER_TEST_DB = copy;
+    const { db } = await import("../src/db.js");
+    if (db.name !== copy) throw new Error("the app opened another database than the copy to count");
+    const { ownMoneyPairing } = await import("../src/ownMoneyPairing.js");
+    const pairing = ownMoneyPairing(accountKinds(db));
+    db.close();
+    return pairing;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 const db = new Database(file, { readonly: true, fileMustExist: true });
-console.log(DOCUMENT_REPLAY_RESULT_PREFIX + JSON.stringify(process.argv.includes("--digests") ? documentTableDigests(db) : documentReplaySummary(db)));
+const result = process.argv.includes("--digests") ? documentTableDigests(db) : documentReplaySummary(db, await pairingOnCopy(db));
+console.log(DOCUMENT_REPLAY_RESULT_PREFIX + JSON.stringify(result));
 db.close();

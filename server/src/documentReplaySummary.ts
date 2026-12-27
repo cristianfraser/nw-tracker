@@ -9,7 +9,7 @@ import type Database from "better-sqlite3";
 import { triageFamilyOf } from "nw-tracker-contracts/requests/conditionFindings";
 import { SEEDED_ASSET_GROUP_SLUGS } from "./assetGroupSeed.js";
 import { countAllTables, DEMO_MARKET_TABLES } from "./demoData/demoMarketArtifact.js";
-import { ownMoneyPairing, type OwnMoneyPairing } from "./ownMoneyPairing.js";
+import type { OwnMoneyPairing } from "./ownMoneyPairing.js";
 
 /**
  * Tables that follow the runs, the clock or the public sources and not the documents: a second run
@@ -46,7 +46,7 @@ export type DocumentReplaySummary = {
  * What an account is: the nearest group every database has. A group below it is named after the
  * account (its name, ticker or last digits), and a brokerage's leaf says what the person owns.
  */
-function accountKinds(db: Database.Database): Map<number, string> {
+export function accountKinds(db: Database.Database): Map<number, string> {
   const groups = new Map((db.prepare("SELECT id, slug, parent_id FROM asset_groups").all() as { id: number; slug: string; parent_id: number | null }[]).map((g) => [g.id, g]));
   const kindOf = (groupId: number): string => {
     for (let g = groups.get(groupId); g !== undefined; g = g.parent_id === null ? undefined : groups.get(g.parent_id)) {
@@ -79,7 +79,8 @@ function documentTables(db: Database.Database): string[] {
   return [...countAllTables(db).keys()].filter((t) => !NOT_FROM_DOCUMENTS.has(t));
 }
 
-export function documentReplaySummary(db: Database.Database): DocumentReplaySummary {
+/** `pairing`: `ownMoneyPairing`'s, which reads the app's own database and so is counted apart (`scripts/document-replay-summary.ts`). */
+export function documentReplaySummary(db: Database.Database, pairing: OwnMoneyPairing): DocumentReplaySummary {
   const kinds = accountKinds(db);
   const legs = db
     .prepare(
@@ -97,7 +98,7 @@ export function documentReplaySummary(db: Database.Database): DocumentReplaySumm
     flows_by_kind: grouped(db, "SELECT kind AS label, COUNT(*) AS n FROM flows WHERE retired_on IS NULL GROUP BY 1 ORDER BY 1"),
     flow_evidence_by_source: grouped(db, "SELECT source_kind AS label, COUNT(*) AS n FROM flow_evidence GROUP BY 1 ORDER BY 1"),
     flow_links_by_kind: grouped(db, "SELECT kind AS label, COUNT(*) AS n FROM flow_links GROUP BY 1 ORDER BY 1"),
-    own_money_pairing: ownMoneyPairing(db, kinds),
+    own_money_pairing: pairing,
     statements: grouped(db, "SELECT 'card ' || currency AS label, COUNT(*) AS n FROM cc_statements GROUP BY 1 ORDER BY 1"),
     open_conditions: tally(open.map((o) => conditionFamilyLabel(o.key))),
     open_jobs: (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('queued', 'running')").get() as { n: number }).n,

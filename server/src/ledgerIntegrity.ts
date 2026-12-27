@@ -39,7 +39,7 @@
  *   reconciliation page lists the others with their reason.
  * - **A move between own accounts is on both** (`own-transfer:<account>`, `oneSidedOwnTransfers.ts`).
  */
-import { addDaysIso, monthEndUtcYmd } from "nw-tracker-contracts";
+import { addDaysIso, LATE_DOCUMENT_RECENT_DAYS, monthEndUtcYmd } from "nw-tracker-contracts";
 import { accountKindSlugForAccountId } from "./accountBucket.js";
 import { hasOpenAppMessage, openAppMessageKeys, raiseConditionOnce, resolveAppMessages } from "./appMessages.js";
 import { reportCheckCompleted, reportCheckFailed } from "./checkFailures.js";
@@ -63,7 +63,7 @@ import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { CARTOLA_CHECKING_KIND_SLUGS } from "./accountRoles.js";
-import { documentLateIsRecent, documentLateOn, LATE_DOCUMENT_RECENT_DAYS } from "./documentLateDays.js";
+import { documentLateIsRecent, documentLateOn } from "./documentLateDays.js";
 import { isGoalKnownByNameOnly } from "./fintualGoalUnits.js";
 import { requireAt } from "./requireAt.js";
 import { liveEvidenceSql } from "./flows/flowEvidence.js";

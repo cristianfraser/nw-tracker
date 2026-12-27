@@ -20,6 +20,7 @@ import { parseDdMmYyToIso, type CardAccountsOfOneCard, type CardCanonicalStateme
 import { ccIssuerBySlug, ccIssuerForParserLayout, ccMasterImportKeyPrefix, type CcIssuer } from "../ccIssuers.js";
 import { associatedCardLast4sForMaster, resolveMasterAccountIdForImportCardLast4 } from "../ccConsolidatedCards.js";
 import { db } from "../db.js";
+import { keepingDefaultAccountColor } from "../defaultColors.js";
 import { insertImportedAccount } from "../importedAccounts.js";
 import { seedLiabilitiesTree } from "../seedLiabilitiesTree.js";
 import { merchantStemForInstallmentDedupe } from "../ccInstallmentLineDedupe.js";
@@ -226,9 +227,11 @@ function identifyByFirst(accountId: number, line: readonly Plastic[]): void {
   const first = line[0]!;
   const keyOf = (p: Plastic) => `${ccMasterImportKeyPrefix(p.issuer.slug)}${p.last4}`;
   for (const p of line.slice(1)) {
-    const renamed = db
-      .prepare(`UPDATE accounts SET import_key = ? WHERE id = ? AND import_key = ? AND (SELECT card_last4 FROM credit_card_account_config WHERE account_id = accounts.id) = ?`)
-      .run(keyOf(first), accountId, keyOf(p), p.last4);
+    const renamed = keepingDefaultAccountColor(db, accountId, () =>
+      db
+        .prepare(`UPDATE accounts SET import_key = ? WHERE id = ? AND import_key = ? AND (SELECT card_last4 FROM credit_card_account_config WHERE account_id = accounts.id) = ?`)
+        .run(keyOf(first), accountId, keyOf(p), p.last4)
+    );
     if (renamed.changes === 0) continue;
     db.prepare(`UPDATE accounts SET notes = import_key WHERE id = ? AND notes = ?`).run(accountId, keyOf(p));
     db.prepare(`UPDATE credit_card_account_config SET card_last4 = ? WHERE account_id = ?`).run(first.last4, accountId);
