@@ -205,6 +205,14 @@ function stmtSortKey(statementDate: string): number {
   return Number(iso.replace(/-/g, ""));
 }
 
+/** The close of the oldest statement whose cuota the plan has on file, as {@link stmtSortKey}; null when none is printed. */
+function earliestPrintedClose(planId: number): number | null {
+  const closes = db
+    .prepare(`SELECT DISTINCT statement_date FROM cc_installment_payments WHERE purchase_id = ? AND statement_date IS NOT NULL`)
+    .all(planId) as { statement_date: string }[];
+  return closes.length === 0 ? null : Math.min(...closes.map((c) => stmtSortKey(c.statement_date)));
+}
+
 /**
  * Twin plans of one purchase identity start billing on the same statement: identical purchases
  * made the same day print their first cuota together. A twin whose first statement payment
@@ -420,19 +428,33 @@ function mergeInstallmentLedgerInSession(
         // A plan written new is the purchase's arrival (its cuota lines are not: `FlowArrival`).
         if (!onFileRow) recordPlanFlowFirstSeen(pid);
       } else {
+        // The oldest statement that prints a statement's plan names it and is its sample, whatever
+        // order they arrive in: one older than every cuota on file takes both over.
+        const onFile = earliestPrintedClose(pid);
+        const close = stmtSortKey(first.statement.close);
+        const older = onFile != null && close < onFile;
+        const samples = onFile == null || close <= onFile;
         db.prepare(
           `UPDATE cc_installment_purchases SET
              purchase_date = @purchase_date,
              total_amount_minor = @total_amount,
              cuotas_totales = @cuotas_totales,
-             merchant = COALESCE(NULLIF(merchant, ''), @merchant),
-             description_merged = COALESCE(NULLIF(description_merged, ''), @description_merged),
-             dedupe_key = COALESCE(@dedupe_key, dedupe_key),
-             parser_row_id_sample = COALESCE(@parser_row_id_sample, parser_row_id_sample),
-             source_pdf_sample = COALESCE(@source_pdf_sample, source_pdf_sample)
+             canonical_row_id = CASE WHEN source = 'pdf' AND @canonical_row_id < canonical_row_id AND NOT EXISTS (
+                 SELECT 1 FROM cc_installment_purchases o WHERE o.account_id = cc_installment_purchases.account_id
+                   AND o.card_group = cc_installment_purchases.card_group AND o.canonical_row_id = @canonical_row_id)
+               THEN @canonical_row_id ELSE canonical_row_id END,
+             merchant = CASE WHEN @older AND source = 'pdf' THEN COALESCE(@merchant, merchant) ELSE COALESCE(NULLIF(merchant, ''), @merchant) END,
+             description_merged = CASE WHEN @older AND source = 'pdf' THEN COALESCE(@description_merged, description_merged)
+               ELSE COALESCE(NULLIF(description_merged, ''), @description_merged) END,
+             dedupe_key = CASE WHEN @samples THEN COALESCE(@dedupe_key, dedupe_key) ELSE dedupe_key END,
+             parser_row_id_sample = CASE WHEN @samples THEN COALESCE(@parser_row_id_sample, parser_row_id_sample) ELSE parser_row_id_sample END,
+             source_pdf_sample = CASE WHEN @samples THEN COALESCE(@source_pdf_sample, source_pdf_sample) ELSE source_pdf_sample END
            WHERE id = @id`
         ).run({
           id: pid,
+          older: older ? 1 : 0,
+          samples: samples ? 1 : 0,
+          canonical_row_id: agg.canonical_row_id,
           purchase_date: purchaseDate,
           total_amount: toMinorIn(maxTotal, currency),
           cuotas_totales: maxCuotas,
