@@ -1,5 +1,7 @@
+import { getFlowCategory } from "./flows/flowCategories.js";
 import { flowIdForKey } from "./flows/flowIdentity.js";
 import { dayWithinWindow } from "nw-tracker-contracts";
+import { pairOnlyWay } from "./matching/onlyWay.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
 import { lenderMerchantPatterns, lenderMerchantPatternsOfLoan } from "./accountRoles.js";
 import { accountBucketKindSlug } from "./accountBucket.js";
@@ -814,7 +816,9 @@ function lineIsManualDepositAssertion(line: GastosLineForExpenseDepositLink): bo
   if (line.amount_clp <= 0) return false;
   // Auto-matched lines carry the matcher's `deposit_match` and are handled by
   // tryAutoLinkExpenseDepositLine — only unmatched (user-asserted) lines take this pass.
-  return (line.deposit_match?.length ?? 0) === 0;
+  if ((line.deposit_match?.length ?? 0) > 0) return false;
+  // One the app filed (a loan's own payment) is nobody's word.
+  return getFlowCategory(line.account_id, line.purchase_key)?.set_by !== "automatic";
 }
 
 /** Positive movement rows on `accountId`/`occurredOn` whose rounded amount matches `amountClp`. */
@@ -838,9 +842,8 @@ function listDepositMovementIdsAt(
  * Classify every manually-asserted `deposits` checking outflow against the matcher's own deposit
  * candidate pool. Exactly one eligible deposit movement (same rounded amount, within
  * `MATCH_WINDOWS.manual_deposit_assertion.daysAfter` days, not linked elsewhere) → that movement is the
- * link target. Zero or several candidates → no guess; the row is surfaced as asserted-unmatched.
- * Deterministic given the DB state: lines are processed oldest-first so re-runs (sync vs.
- * reconciliation read) resolve identically.
+ * link target. Zero or several candidates, or a deposit another such line may have paid too → no guess; the
+ * row is surfaced as asserted-unmatched.
  */
 export function computeManualDepositAssertions(
   lines: readonly GastosLineForExpenseDepositLink[],
@@ -899,6 +902,8 @@ export function computeManualDepositAssertions(
   };
 
   const out: ManualDepositAssertion[] = [];
+  /** By place in `out`: the deposits a line with no link of its own may have paid, with their accounts. */
+  const candidatesOf = new Map<number, ReadonlyMap<number, number>>();
   for (const line of asserted) {
     const base = {
       account_id: line.account_id,
@@ -934,25 +939,23 @@ export function computeManualDepositAssertions(
       }
     }
 
-    const candidateIds = [...candidateAccountByMovementId.keys()];
-    if (candidateIds.length === 1) {
-      const movementId = candidateIds[0]!;
-      claimedMovementIds.add(movementId);
-      out.push({
-        ...base,
-        deposit_movement_id: movementId,
-        deposit_account_id: candidateAccountByMovementId.get(movementId)!,
-        candidate_count: 1,
-      });
-    } else {
-      // Ambiguous (or no candidate): do NOT guess — surface as asserted-unmatched instead.
-      out.push({
-        ...base,
-        deposit_movement_id: null,
-        deposit_account_id: null,
-        candidate_count: candidateIds.length,
-      });
-    }
+    candidatesOf.set(out.length, candidateAccountByMovementId);
+    out.push({ ...base, deposit_movement_id: null, deposit_account_id: null, candidate_count: candidateAccountByMovementId.size });
+  }
+
+  // Only what can be paired one way: a deposit two of these lines may have paid is neither's.
+  const accountOfDeposit = new Map([...candidatesOf.values()].flatMap((c) => [...c]));
+  const { pairs } = pairOnlyWay([...candidatesOf.keys()], {
+    fits: (index) => [...(candidatesOf.get(index)?.keys() ?? [])],
+    compareLefts: (a, b) => a - b,
+    compareRights: (a, b) => a - b,
+    decided: () => false,
+  });
+  for (const { left: index, right: movementId } of pairs) {
+    const assertion = out[index];
+    if (assertion == null) throw new Error(`deposit assertion ${index}: not listed`);
+    assertion.deposit_movement_id = movementId;
+    assertion.deposit_account_id = accountOfDeposit.get(movementId) ?? null;
   }
   return out;
 }

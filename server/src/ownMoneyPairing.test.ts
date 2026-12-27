@@ -95,6 +95,17 @@ it("counts one transfer or a linked row as paired, and a row whose pesos a free 
   });
 });
 
+it("a line a person linked to a bill may have paid no deposit; one the app linked still may", () => {
+  const waiting = (source: "auto" | "manual") =>
+    adds(() => {
+      const [bank, fund] = [account("cash_eqs__cuenta_corriente"), account("brokerage_acciones")];
+      row(fund, "1812-06-10", 700);
+      const entry = db.prepare(`INSERT INTO expense_entries (amount_minor, currency, spent_on, category) VALUES (700, 'clp', '1812-06-10', 'rent')`).run().lastInsertRowid;
+      db.prepare(`INSERT INTO flow_links (flow_id, kind, counterpart_entry_id, link_source) VALUES (?, 'bill', ?, ?)`).run(movementFlowId(line(bank, "1812-06-10", -700)), entry, source);
+    })["broker_deposits for_a_person"] ?? 0;
+  expect([waiting("auto"), waiting("manual")]).toEqual([1, 0]);
+});
+
 it("counts a line that names an own account exactly when the app lists it", () => {
   const listed = () => oneSidedOwnTransfers().length;
   rolledBack(() => {
@@ -137,8 +148,8 @@ it("tells a line that names an own account the app does not hold", () => {
       const { bank } = checkingPair();
       const sent = line(bank, "1812-06-06", -701, "0111111111 Transf.");
       db.prepare(
-        `INSERT INTO bank_transfer_notices (message_id, issuer, sent_at_chile, subject, kind, notice_date, amount, scheduled, to_rut, to_account_number)
-         VALUES ('<vitest-own-money@test>', 'santander', '1812-06-06 10:00', 'Transferencia', 'outgoing', '1812-06-06', 701, 0, '111111111', '900000099')`
+        `INSERT INTO bank_transfer_notices (message_id, issuer, sent_at_chile, subject, kind, notice_date, amount, scheduled, from_account_number, to_rut, to_account_number)
+         VALUES ('<vitest-own-money@test>', 'santander', '1812-06-06 10:00', 'Transferencia', 'outgoing', '1812-06-06', 701, 0, '900000016', '111111111', '900000099')`
       ).run();
       db.prepare(`INSERT INTO movement_transfer_notices (movement_id, account_id, message_id) VALUES (?, ?, '<vitest-own-money@test>')`).run(sent, bank);
     })

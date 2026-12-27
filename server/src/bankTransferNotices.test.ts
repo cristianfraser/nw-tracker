@@ -20,7 +20,7 @@ function notice(kind: TransferNotice["kind"], sent: string, amount: number, from
   };
 }
 const leg = (movement_id: number, account_id: number, day: string, amount: number, other: number | null = null): TransferCandidateLeg => ({
-  movement_id, account_id, other_account_id: other, day, amount,
+  movement_id, account_id, other_account_id: other, position: 0, day, amount,
 });
 
 describe("matchTransferNotices", () => {

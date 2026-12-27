@@ -33,7 +33,7 @@
  * the key its line reads when it holds something.
  */
 import type { Database } from "better-sqlite3";
-import { CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG } from "../ccExpenseCategories.js";
+import { appFiledCategorySql, CHECKING_INTERNAL_TRANSFER_CC_EXPENSE_SLUG } from "../ccExpenseCategories.js";
 import { db } from "../db.js";
 import { expenseKeyParts, flowIdForKey, mergeFlowInto, movementFlowId } from "./flowIdentity.js";
 import { copyFlowFirstSeen } from "./flowFirstSeen.js";
@@ -43,8 +43,8 @@ import { FLOW_HOLDING_TABLES } from "./flowTriggerSpecs.js";
 import type { MirrorPairBlockedReason } from "nw-tracker-contracts/dto/mirrors";
 
 /** Key-named assignment tables (one row per flow, portion and piece), the column that is their value, the code. */
-const KEYED_VALUE_TABLES: readonly { table: string; value: (alias: string) => string; code: MirrorPairBlockedReason }[] = [
-  { table: "flow_categories", value: (a) => `${a}.category_id`, code: "conflicting_category" },
+const KEYED_VALUE_TABLES: readonly { table: string; value: (alias: string) => string; ignored?: (alias: string) => string; code: MirrorPairBlockedReason }[] = [
+  { table: "flow_categories", value: (a) => `${a}.category_id`, ignored: appFiledCategorySql, code: "conflicting_category" },
   // A note row holding only the declined-category flag (`notes = ''`) carries no note.
   { table: "flow_notes", value: (a) => `NULLIF(${a}.notes, '')`, code: "conflicting_note" },
   { table: "flow_big_groups", value: (a) => `${a}.group_slug`, code: "conflicting_big_group" },
@@ -84,12 +84,12 @@ export function mirrorLegFlowsConflict(legFlowIds: readonly number[], dbHandle: 
   if (legFlowIds.length < 2) return null;
   const [a, b] = legFlowIds as [number, number];
   if (a === b) return null;
-  for (const { table, value, code } of KEYED_VALUE_TABLES) {
+  for (const { table, value, ignored, code } of KEYED_VALUE_TABLES) {
     const clash = dbHandle
       .prepare(
         `SELECT x.portion, x.piece_seq FROM ${table} x JOIN ${table} y
            ON y.flow_id = ? AND y.portion = x.portion AND y.piece_seq = x.piece_seq
-         WHERE x.flow_id = ? AND ${value("x")} IS NOT ${value("y")} LIMIT 1`
+         WHERE x.flow_id = ? AND ${value("x")} IS NOT ${value("y")} ${ignored ? `AND NOT ${ignored("x")} AND NOT ${ignored("y")}` : ""} LIMIT 1`
       )
       .get(b, a) as { portion: string; piece_seq: number } | undefined;
     if (clash) return { code, detail: `both legs carry a different ${table} row (${clash.portion}, piece ${clash.piece_seq})` };
@@ -202,6 +202,12 @@ export function foldMirrorLegFlowsIntoTransfer(
       return { flow, at: eventTimeOf(flow, dbHandle), i };
     })
     .sort((x, y) => (x.at == null ? 1 : 0) - (y.at == null ? 1 : 0) || (x.at ?? "").localeCompare(y.at ?? "") || x.i - y.i);
+  // Of two categories on one portion and piece, what the app filed by itself gives way to the other.
+  const giveWay = dbHandle.prepare(
+    `DELETE FROM flow_categories WHERE flow_id = ? AND ${appFiledCategorySql()} AND EXISTS (SELECT 1 FROM flow_categories o
+       WHERE o.flow_id = ? AND o.portion = flow_categories.portion AND o.piece_seq = flow_categories.piece_seq AND NOT ${appFiledCategorySql("o")})`
+  );
+  for (const leg of legs) for (const other of legs) if (leg !== other) giveWay.run(leg.flow, other.flow);
   legs.forEach((leg, n) => {
     if (leg.flow === transferFlow) return;
     dropInternalTransferCategory(leg.flow, dbHandle);

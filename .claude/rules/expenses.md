@@ -194,10 +194,19 @@ paths:
 - **The checking page is every cash ledger's page** (`checkingStatement.ts`): its walk must end on the shown balance or
   it throws.
 
-**Deposit matching** (`checkingCartolaLoaders.ts`, `flowsCheckingGastos.ts`)
+**Deposit matching** (`checkingCartolaLoaders.ts`, `depositDebitPairs.ts`, `flowsCheckingGastos.ts`)
 
-- **A deposit is claimed once across all checking accounts**, outflows taken in date order (the splittable kinds
-  take several wires against one lump sum).
+- **Which debit paid a deposit is decided over all of them at once** (`depositDebitPairs.ts`), never line by line: one
+  way to pair them or a person's, on the reconciliation page. The panel's reach counts as competition there. A new
+  matcher asks `pairOnlyWay` (`matching/onlyWay.ts`). Only a splittable kind takes several wires against one lump sum.
+  Of rows nothing tells apart no one is asked: the first of the statement is taken, never the first written.
+- **A match the app withdraws, or cannot prove, is offered to a person** (`DebitDepositPlan.unproved`), or its debit
+  would turn into spending with nothing said.
+- **A bank mail speaks for a line only when it can be no other line's** (`NoticeCounterpart.certain`): on one of two
+  equal lines it neither names the account nor rules it out. When both have their mail, each has its own: a wire sent
+  later is never listed on an earlier day, and which of two alike lines of one day has which mail changes nothing.
+- **Reading the lines writes no category.** One the app filed says nothing a person did: ask `appFiledCategorySql` or
+  `set_by`, never whether a row exists, or the result depends on what was read first.
 - **The deposits linked to a debit never take more pesos than it has** (`flows/debitClaims.ts`): every writer of a
   `funded_deposit` link calls `claimDebit`, which throws. The sync runs on reads, so a pass that plans links asks
   `debitCanFund` first. A link a person made takes its debit and its deposit out of every search, and the app's link gives
@@ -245,9 +254,9 @@ paths:
 - **A savings account's day is its month's end, not a day**: a credit inside the month ranks before a nearer one of the
   next month (`closeness`), and a card payment's pair still has no undo route.
 - **A pair converts by itself (`automaticMirrorSettle.ts`) only when the bank prints both sides as the client's own
-  traspaso, when a person linked the two (a withdrawal linked to its bank credit stays a link, «Deposit matching»), when the line names the term deposit (ingest-sources.md «Term deposits»), or when a line or its mail names the other account and nothing else fits**,
-  never as a "high" one: amount and day alone also paired rows a person then refused. A line that says nothing still
-  competes, since a mail may sit on the wrong line. Across a month end only a fund's or a broker's pair does it, inside
+  traspaso, when a person linked the two (a withdrawal linked to its bank credit stays a link, «Deposit matching»), when the line names the term deposit (ingest-sources.md «Term deposits»), or when a line or its mail names the other account and no other that does fits**,
+  never as a "high" one: amount and day alone also paired rows a person then refused. A line that says nothing is
+  no rival of one that names the account. Across a month end only a fund's or a broker's pair does it, inside
   the matcher's five days; between bank accounts that waits for a person. **The account is named by its number or its
   institution, never by the owner's RUT**, and each side proves it is a transfer's: a bank line by its print
   (`bankPrintsTransfer`: a mail may sit on a cash withdrawal), any other row by moving units the money's way, or, on
@@ -259,8 +268,9 @@ paths:
   would make the pair again.
 - **The transfer keeps the legs' flow identity**, so what a person filed survives. Legs that cannot share one flow are
   left alone, never merged by dropping a record.
-- **Same-day siblings cannot be told apart by amount and date**: they are ambiguous, never auto-chosen, unless as many
-  equal rows stand on both sides and nothing tells them apart (`interchangeableRows.ts`): then any choice is the same.
+- **Same-day siblings cannot be told apart by amount and date**: they are ambiguous, never auto-chosen, unless nothing on
+  file tells them apart (`interchangeableRows.ts`), when any choice is the same. A pair that converts by itself also asks
+  for as many equal rows on both sides.
 - **The deposits reconciliation calls a transfer into checking linked only on a bank document** (`transferBankEvidence.ts`):
   one that a mail or a person wrote stays unlinked, with the reason.
 - **A debit a person linked to a deposit is no rival of another debit and converts with no other row.** One that fits an

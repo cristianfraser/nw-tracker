@@ -11,24 +11,12 @@ const failing = vi.hoisted(() => ({
   fxBidAsk: false,
   payrollCandidates: false,
   refundMark: null as Error | null,
-  merchantBackfill: false,
   marketTicker: false,
   depositsReconciliation: false,
   /** What the provider answers for a symbol: an error to throw, or null for the real provider. */
   describeSymbol: null as Error | null,
   instrumentRegistry: false,
 }));
-
-vi.mock("../ccExpenseGenericTransferBackfill.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../ccExpenseGenericTransferBackfill.js")>();
-  return {
-    ...actual,
-    backfillGenericTransferUniquePurchases: () => {
-      if (failing.merchantBackfill) throw new Error("vitest: the backfill failed");
-      return actual.backfillGenericTransferUniquePurchases();
-    },
-  };
-});
 
 vi.mock("../marketTicker.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../marketTicker.js")>();
@@ -247,7 +235,7 @@ describe("generic unique merchants routes", () => {
   const KEY = "VITEST INPUT ERRORS MERCHANT";
   const clean = () => db.prepare(`DELETE FROM cc_expense_generic_unique_merchants WHERE merchant_key LIKE 'VITEST INPUT ERRORS%'`).run();
 
-  it("a listed key is a 409, an unknown id a 404, a failing backfill a 500", async () => {
+  it("a listed key is a 409, an unknown id a 404", async () => {
     clean();
     try {
       const created = await call("POST", "/api/import-sync/generic-unique-merchants", { merchant: KEY });
@@ -267,17 +255,11 @@ describe("generic unique merchants routes", () => {
       const clash = await call("PATCH", `/api/import-sync/generic-unique-merchants/${otherId}`, { merchant: key });
       expect(clash).toMatchObject({ status: 409, json: { error: "merchant_key already exists" } });
 
-      failing.merchantBackfill = true;
-      const broken = await call("PATCH", `/api/import-sync/generic-unique-merchants/${id}`, { merchant: `${KEY} 3` });
-      expect(broken).toMatchObject({ status: 500, json: { error: "vitest: the backfill failed", terminal: true } });
-      failing.merchantBackfill = false;
-
       const res = await fetch(`${base}/api/import-sync/generic-unique-merchants/${id}`, { method: "DELETE" });
       expect(res.status).toBe(204);
       const gone = await call("DELETE", `/api/import-sync/generic-unique-merchants/${id}`);
       expect(gone).toMatchObject({ status: 404, json: { error: "not found" } });
     } finally {
-      failing.merchantBackfill = false;
       clean();
     }
   });

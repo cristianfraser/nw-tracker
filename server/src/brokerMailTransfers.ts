@@ -31,7 +31,7 @@ import { bankDateMatchesTransferDate } from "./checkingTransferLegReconcile.js";
 import { db } from "./db.js";
 import { flowHoldsAssignments } from "./flows/mirrorLegFlows.js";
 import { MATCH_WINDOWS } from "./matching/windows.js";
-import { FILED_BY_READING_SQL } from "./ccExpenseCategories.js";
+import { appFiledCategorySql } from "./ccExpenseCategories.js";
 import { checkingMovementFlowKind } from "./checkingBankCharges.js";
 import { HOME_CURRENCY, currencyMinorDigits } from "./displayUnits.js";
 import { listMovementBalanceCashAccountIds } from "./movementBalanceCashAccounts.js";
@@ -180,8 +180,8 @@ export function releaseTransferLine(movementId: number, restore: boolean, dbHand
   }
   let goalRow: number | null = null;
   if (toGoal && !isTheLine) {
-    // The line's, which the next reading of the expenses files again.
-    dbHandle.prepare(`DELETE FROM flow_categories WHERE flow_id = (SELECT flow_id FROM movements WHERE id = ?) AND ${FILED_BY_READING_SQL}`).run(movementId);
+    // The line's, not the goal's.
+    dbHandle.prepare(`DELETE FROM flow_categories WHERE flow_id = (SELECT flow_id FROM movements WHERE id = ?) AND ${appFiledCategorySql()}`).run(movementId);
     dbHandle.prepare(`DELETE FROM movement_bank_postings WHERE movement_id = ?`).run(movementId);
     demoteTransferToSingleLeg(movementId, { accountId: t.to_account_id, unitsDelta: t.units_delta, occurredOn: kept.last_day }, dbHandle);
     goalRow = movementId;
@@ -303,7 +303,7 @@ export function openMailTransfers(accountId: number, dbHandle: Database = db): O
 /** What a person filed on the transfer would go with it, or a tax settlement names it. */
 export function heldByAPerson(movementId: number, dbHandle: Database): boolean {
   const { flow_id } = dbHandle.prepare(`SELECT flow_id FROM movements WHERE id = ?`).get(movementId) as { flow_id: number | null };
-  if (flow_id != null && flowHoldsAssignments(flow_id, dbHandle, FILED_BY_READING_SQL)) return true;
+  if (flow_id != null && flowHoldsAssignments(flow_id, dbHandle, appFiledCategorySql())) return true;
   return ["f22_settlements", "us_f1040_settlements"].some((t) => dbHandle.prepare(`SELECT 1 FROM ${t} WHERE movement_id = ?`).get(movementId) !== undefined);
 }
 

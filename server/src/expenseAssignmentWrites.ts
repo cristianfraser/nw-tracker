@@ -30,6 +30,7 @@ import { clearExpenseCategoryRule, generalRuleFilesUnder, setExpenseCategoryRule
 import { annulledPurchaseOfLineId, annulledPurchaseRowsForAccount } from "./ccAnnulledPurchasesRead.js";
 import { purchaseIdFromPlanGastosLineId } from "./ccInstallmentPlanGastosLines.js";
 import { planOfConvertedLine } from "./cards/purchases.js";
+import { endSettledDepositTies } from "./depositLineTies.js";
 import { anyDepositLinkOnPurchase, syncExpenseDepositLinksFromGastosLines } from "./expenseDepositLinks.js";
 import { expenseLinesForDepositLinkSync, expenseLinesForDepositLinkSyncInPieces } from "./flowsExpenses.js";
 import { changeLogHeadId } from "./markInputChanges.js";
@@ -44,6 +45,7 @@ import { registerExpenseLinkSync, requestExpenseLinkSync } from "./expenseLinkSy
 export function syncExpenseLinksNow(): void {
   syncExpenseDepositLinksFromGastosLines(expenseLinesForDepositLinkSync());
   settleWithdrawalAnswerConditions();
+  endSettledDepositTies();
 }
 
 /** How many times {@link syncExpenseLinksInPieces} builds the lines before it syncs in one go. */
@@ -63,6 +65,7 @@ export async function syncExpenseLinksInPieces(between: () => Promise<void>): Pr
     if (changeLogHeadId() === head && !dbInTransaction()) {
       syncExpenseDepositLinksFromGastosLines(lines);
       settleWithdrawalAnswerConditions();
+      endSettledDepositTies();
       return;
     }
   }

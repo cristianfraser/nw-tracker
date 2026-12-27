@@ -5,7 +5,8 @@
  *
  * In this order: the bank prints the line as the client's own traspaso, the line prints a RUT
  * (`bankCounterpart.ts`), its transfer mail names who the money went to (`bankTransferNotices.ts`). A mail
- * is paired by amount and day, so it may sit on the wrong line and never overrides the bank's print.
+ * is paired by amount and day, so it may sit on the wrong line: it never overrides the bank's print, and it says nothing
+ * of a pair unless it can only be that line's (`NoticeCounterpart.certain`), neither that the two are one nor that they are not.
  *
  * An account is named by its own number, or by the RUT of the institution that holds it, which all of that
  * institution's accounts share. The owner's RUT names no account, not even when only one could be meant: it rules out an
@@ -46,7 +47,7 @@ export type CounterpartVerdict = "names" | "someone_else" | "silent";
 /** Chilean companies' RUTs start here; a person's is below. */
 const COMPANY_RUT_FROM = 50_000_000;
 
-type Party = { own_traspaso: true } | { own_traspaso: false; rut: string | null; number: string | null; broker: BrokerSlug | null };
+type Party = { own_traspaso: true } | { own_traspaso: false; rut: string | null; number: string | null; broker: BrokerSlug | null; unsure?: true };
 const SILENT: Party = { own_traspaso: false, rut: null, number: null, broker: null };
 
 /** The bank's text for a movement: its listing's, or the one that confirmed a row written from a mail. */
@@ -124,10 +125,10 @@ export function counterpartReader(kindSlugFor: (accountId: number) => string | n
       const rut = printedCounterpart(leg.printed)?.rut ?? null;
       const broker = brokerPrintedIn(leg.printed);
       // The mail of a line that prints the same RUT adds the account number.
-      if (rut != null || broker != null) return { own_traspaso: false, rut, broker, number: mail != null && mail.rut === rut ? mail.account_number : null };
+      if (rut != null || broker != null) return { own_traspaso: false, rut, broker, number: mail != null && mail.certain && mail.rut === rut ? mail.account_number : null };
     }
     if (mail == null) return SILENT;
-    return { own_traspaso: false, rut: mail.rut, number: mail.account_number, broker: mail.rut == null ? null : (brokerOfRut.get(mail.rut) ?? null) };
+    return { own_traspaso: false, rut: mail.rut, number: mail.account_number, broker: mail.rut == null ? null : (brokerOfRut.get(mail.rut) ?? null), ...(mail.certain ? {} : { unsure: true as const }) };
   };
 
   /** What `leg` says of `other` being its other end. */
@@ -135,6 +136,7 @@ export function counterpartReader(kindSlugFor: (accountId: number) => string | n
     const party = partyOf(leg);
     // Which of the bank's own accounts it is, `ownTraspasoEvidence.ts` reads.
     if (party.own_traspaso) return sameBank(leg.account_id, other) && isCartolaChecking(other) ? "silent" : "someone_else";
+    if (party.unsure) return "silent";
     const holders = party.number == null ? undefined : byNumber.get(party.number);
     if (holders != null) return holders.has(other) ? "names" : "someone_else";
     if (party.broker != null) {

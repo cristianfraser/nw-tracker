@@ -1,4 +1,5 @@
 import { loadBudaBufferAccountId, loadCryptoCoinAccountIdsFundedByBuda } from "./budaAccounts.js";
+import { stripCheckingBranchPrefix } from "./checkingDescriptionPredicates.js";
 
 export { loadBudaBufferAccountId, loadCryptoCoinAccountIdsFundedByBuda };
 
@@ -11,4 +12,12 @@ const BUDA_CHECKING_WITHDRAWAL_RE = /\b(?:BUDA\s+COM|SURBTC)\b/i;
 
 export function checkingCreditLooksLikeBudaRetiro(description: string): boolean {
   return BUDA_CHECKING_WITHDRAWAL_RE.test(description.trim());
+}
+
+/** A transfer to Buda: its commercial names, or the short one its owner gave the payee. */
+const TRANSFER_TO_BUDA_RE = /^transf\b\.?\s+(?:a\s+)?(?:BUDA|SURBTC)\b/i;
+
+/** The other direction of {@link checkingCreditLooksLikeBudaRetiro}: a debit whose printed payee is Buda. */
+export function checkingDebitPrintsBuda(description: string): boolean {
+  return TRANSFER_TO_BUDA_RE.test(stripCheckingBranchPrefix(description));
 }

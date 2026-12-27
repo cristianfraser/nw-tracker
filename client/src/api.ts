@@ -904,7 +904,7 @@ export const api = {
       `/api/flows/deposits/reconciliation/cash/search?withdrawal=${withdrawalId}&unit=${encodeURIComponent(unit)}`
     ),
   confirmDepositLine: (body: FlowsReq.DepositLineConfirm) =>
-    j<{ transfer_movement_id: number }>("/api/flows/deposits/reconciliation/bank-line", { method: "POST", body: JSON.stringify(body) }),
+    j<{ transfer_movement_id: number | null }>("/api/flows/deposits/reconciliation/bank-line", { method: "POST", body: JSON.stringify(body) }),
   undoCapitalReturn: (body: FlowsReq.CapitalReturnUndo) =>
     j<{ removed: number }>("/api/flows/deposits/reconciliation/returns/undo", { method: "POST", body: JSON.stringify(body) }),
   flowsRealEstateExpenses: () =>

@@ -207,7 +207,6 @@ export interface GenericUniqueMerchantsResponse {
 /** `POST|PATCH /api/import-sync/generic-unique-merchants` */
 export interface GenericUniqueMerchantMutationResponse {
   row: ExpenseGenericUniqueMerchantRow;
-  backfill: { inserted: number; merchant_rules_removed: number };
 }
 
 /** `GET /api/sync/status` */

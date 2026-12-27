@@ -3,10 +3,9 @@ import { amountIsPrincipalOrOneCuota, purchaseAmountsMatch } from "./matching/in
 import { merchantsMatchForCrossDedupe } from "./cards/purchases.js";
 import {
   categoryUniqueForExpenseLine,
-  loadCcExpenseCategoryMaps,
+  type CcExpenseCategoryMaps,
   normalizeCcExpenseMerchantKey,
   planPurchaseKey,
-  registerGenericUniquePurchaseMode,
   resolveCcExpenseCategorySlug,
   resolveCcExpensePurchaseKey,
   stableInstallmentHPurchaseKeyFromLedgerArgs,
@@ -529,7 +528,7 @@ function collectInstallmentTotalKeys(lines: readonly FlowCcExpenseLineBeforeNote
 export function buildInstallmentPurchaseTotalLines(
   accountIds: number[],
   cuotaLines: readonly FlowCcExpenseLineRowDraft[],
-  maps: ReturnType<typeof loadCcExpenseCategoryMaps>
+  maps: CcExpenseCategoryMaps
 ): FlowCcExpenseLineBeforeNotes[] {
   const purchases = loadInstallmentPurchases(accountIds);
   const { lineOverrides, merchantRules, uniquePurchases, uniquePurchaseModeKeys } = maps;
@@ -561,16 +560,6 @@ export function buildInstallmentPurchaseTotalLines(
               merchant: pr.merchant,
             })
           : null) ?? syntheticPurchaseKey(pr.account_id, purchaseOn, pr.cuotas_totales, merchantKey);
-
-    if (!matchCuota) {
-      registerGenericUniquePurchaseMode(
-        pr.account_id,
-        purchaseKey,
-        merchantKey,
-        uniquePurchaseModeKeys,
-        { statementLineId: -pr.id }
-      );
-    }
 
     const categorySlug =
       matchCuota?.category_slug ??
@@ -741,7 +730,7 @@ function dedupeInstallmentPurchaseTotalLines(
 export function mergeInstallmentPurchaseTotalsIntoLines(
   lines: FlowCcExpenseLineRowDraft[],
   accountIds: number[],
-  maps: ReturnType<typeof loadCcExpenseCategoryMaps>
+  maps: CcExpenseCategoryMaps
 ): FlowCcExpenseLineRowDraft[] {
   const allPurchases = loadInstallmentPurchases(accountIds);
   // A plan converted from a line knows its purchase by id (the line on its flow): its «Total» row is

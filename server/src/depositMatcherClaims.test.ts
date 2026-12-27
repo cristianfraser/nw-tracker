@@ -4,9 +4,8 @@ import { db } from "./db.js";
 import {
   buildCheckingGastosLines,
   buildCheckingGastosLinesForAccounts,
-  createSplittableInternalTransferPool,
-  splitCheckingWithdrawalAgainstDeposits,
 } from "./flowsCheckingGastos.js";
+import { depositsWaitingForDebit, pairDebitsWithDeposits, planDepositDebits } from "./depositDebitPairs.js";
 import { loadDepositMatchCandidates, type DepositMatchCandidate } from "./checkingCartolaLoaders.js";
 import { cartolaCashAccountIdOptional } from "./movementBalanceCashAccounts.js";
 import { loadFinalizedCheckingGastosLinesReadOnly } from "./flowsExpenses.js";
@@ -96,14 +95,14 @@ afterEach(() => {
   }
 });
 
-describe("deposit pool: transfer legs a transfer already pairs with checking", () => {
-  it("leaves out a checking → account transfer's to-leg, keeps one from another account", () => {
+describe("deposit pool: legs of a row between two accounts", () => {
+  it("leaves out a transfer's to-leg, whichever account the money left", () => {
     if (corrienteId == null || ahorroId == null || fundId == null) return;
     insertTransfer(corrienteId, ahorroId, "2099-05-31", 123_451);
     insertTransfer(fundId, ahorroId, "2099-05-31", 123_452);
     const pool = loadDepositMatchCandidates().filter((d) => d.account_id === ahorroId);
     expect(pool.some((d) => d.amount_clp === 123_451)).toBe(false);
-    expect(pool.some((d) => d.amount_clp === 123_452)).toBe(true);
+    expect(pool.some((d) => d.amount_clp === 123_452)).toBe(false);
   });
 });
 
@@ -126,28 +125,52 @@ describe("month-precision deposits are the fallback", () => {
     claim_key: "depositMatcherClaims-123",
     movement_id: null,
   };
-  const split = (deposits: DepositMatchCandidate[]) =>
-    splitCheckingWithdrawalAgainstDeposits(
-      { occurred_on: "2099-05-10", amount_clp: -123_453, description: WIRE },
-      deposits,
-      {
-        splittablePool: createSplittableInternalTransferPool(deposits),
-        usedDepositKeys: new Set(),
-        withdrawalAccountId: 900_003,
-        withdrawalCategorySlug: "cuenta_corriente",
-      }
-    );
+  const matched = (deposits: DepositMatchCandidate[]) =>
+    pairDebitsWithDeposits([{ id: 1, account_id: 900_003, occurred_on: "2099-05-10", amount_clp: -123_453, description: WIRE }], deposits).byDebit.get(1);
 
   it("a wire with an investment deposit the next day pairs with it, not with the month's ahorro deposit", () => {
-    const s = split([ahorro, abono]);
-    expect(s.internalClp).toBe(0);
-    expect(s.investmentDeposit?.account_id).toBe(900_002);
+    expect(matched([ahorro, abono])).toBe(abono);
   });
 
   it("with no dated counterpart the wire still pairs with the ahorro deposit of its month", () => {
-    const s = split([ahorro]);
-    expect(s.internalMatchedDeposits.map((a) => a.deposit.account_id)).toEqual([900_001]);
-    expect(s.investmentDeposit).toBeNull();
+    expect(matched([ahorro])).toBe(ahorro);
+  });
+});
+
+describe("a debit whose text does not let the app say it paid the deposit", () => {
+  const deposit: DepositMatchCandidate = {
+    occurred_on: "2099-05-11",
+    amount_clp: 123_454,
+    account_id: 900_002,
+    category_slug: "buda_clp",
+    group_slug: "brokerage",
+    claim_key: "depositMatcherClaims-named",
+    movement_id: null,
+  };
+  const debit = { id: 1, account_id: 900_003, occurred_on: "2099-05-10", amount_clp: -123_454, description: "0123456785 Transf a Buda" };
+  const none = { ruledOut: () => false, names: () => false, offered: () => false, prints: () => false, refused: () => false, alikeDebits: () => false, alikeDeposits: () => false, position: () => 0 };
+
+  it("pairs when it prints the deposit's institution, and is offered to a person when it prints anyone else", () => {
+    expect([...pairDebitsWithDeposits([debit], [deposit], { ...none, names: () => true, prints: () => true }).byDebit.keys()]).toEqual([1]);
+    const plan = pairDebitsWithDeposits([debit], [deposit], none);
+    expect([plan.byDebit.size, plan.open.length, plan.unproved.map((q) => q.debits.map((d) => d.id))]).toEqual([0, 0, [[1]]]);
+    expect(pairDebitsWithDeposits([debit], [deposit], { ...none, refused: () => true }).unproved).toEqual([]);
+  });
+
+  it("is no candidate at all once a person linked it to a bill", () => {
+    if (corrienteId == null || ahorroId == null) return;
+    const id = insertCartolaDebit(corrienteId, "2099-08-10", -123_456, 1);
+    const paid = insertDeposit(ahorroId, "2099-08-31", 123_456);
+    const matched = () => planDepositDebits().byDebit.get(id)?.movement_id;
+    expect(matched()).toBe(paid);
+    const entry = Number(db.prepare(`INSERT INTO expense_entries (amount_minor, currency, spent_on, category) VALUES (123456, 'clp', '2099-08-31', 'bills')`).run().lastInsertRowid);
+    try {
+      db.prepare(`INSERT INTO flow_links (flow_id, kind, counterpart_entry_id, link_source) SELECT flow_id, 'bill', ?, 'manual' FROM movements WHERE id = ?`).run(entry, id);
+      expect(matched()).toBeUndefined();
+      expect(depositsWaitingForDebit().has(paid)).toBe(false);
+    } finally {
+      db.prepare(`DELETE FROM expense_entries WHERE id = ?`).run(entry);
+    }
   });
 });
 
@@ -165,25 +188,31 @@ describe("a deposit is claimed once across the checking accounts", () => {
       .map((l) => l.statement_line_id);
   }
 
-  it("the earlier of two same-amount debits claims the deposit, whichever account it sits on", () => {
+  it("two debits of one deposit's pesos are a person's to tell apart, whichever account is asked", () => {
     if (corrienteId == null || vistaId == null || ahorroId == null) return;
-    insertDeposit(ahorroId, "2099-06-30", 123_454);
-    const corrienteDebit = insertCartolaDebit(corrienteId, "2099-06-10", -123_454, 1);
-    const vistaDebit = insertCartolaDebit(vistaId, "2099-06-03", -123_454, 1);
-    // Corriente runs first in account order; the vista debit is earlier and must win.
-    const lines = buildCheckingGastosLinesForAccounts([corrienteId, vistaId], {});
-    expect(claimsOnAhorro(lines, [corrienteDebit, vistaDebit])).toEqual([vistaDebit]);
+    const deposit = insertDeposit(ahorroId, "2099-06-30", 123_454);
+    const debits = [insertCartolaDebit(corrienteId, "2099-06-10", -123_454, 1), insertCartolaDebit(vistaId, "2099-06-03", -123_454, 1)];
+    const both = [corrienteId, vistaId];
+    expect(claimsOnAhorro(buildCheckingGastosLinesForAccounts(both, {}), debits)).toEqual([]);
+    expect(both.flatMap((accountId) => claimsOnAhorro(buildCheckingGastosLines({ accountId }), debits))).toEqual([]);
+    expect(depositsWaitingForDebit().get(deposit)?.map((d) => d.id).sort((a, b) => a - b)).toEqual(debits);
   });
 
-  it("per account, both debits claimed the same deposit", () => {
-    if (corrienteId == null || vistaId == null || ahorroId == null) return;
-    insertDeposit(ahorroId, "2099-08-31", 123_455);
-    const corrienteDebit = insertCartolaDebit(corrienteId, "2099-08-10", -123_455, 1);
-    const vistaDebit = insertCartolaDebit(vistaId, "2099-08-03", -123_455, 1);
-    const lines = [corrienteId, vistaId].flatMap((accountId) => buildCheckingGastosLines({ accountId }));
-    expect(claimsOnAhorro(lines, [corrienteDebit, vistaDebit]).sort((a, b) => a - b)).toEqual(
-      [corrienteDebit, vistaDebit].sort((a, b) => a - b)
-    );
+  it("of debits their statement prints alike, the first it lists pays, whichever was written first and unless something is filed on one", () => {
+    if (corrienteId == null || ahorroId == null) return;
+    const insert = (idx: number) => insertCartolaDebit(corrienteId!, "2099-07-10", -123_458, idx);
+    for (const order of [[1, 2, 3], [3, 2, 1], [2, 3, 1]]) {
+      const byIdx = new Map(order.map((idx) => [idx, insert(idx)]));
+      const deposits = [insertDeposit(ahorroId, "2099-07-31", 123_458), insertDeposit(ahorroId, "2099-07-31", 123_458)];
+      const debits = [...byIdx.values()];
+      const claims = () => claimsOnAhorro(buildCheckingGastosLinesForAccounts([corrienteId!], {}), debits).sort((a, b) => a - b);
+      expect(claims()).toEqual([byIdx.get(1)!, byIdx.get(2)!].sort((a, b) => a - b));
+      db.prepare(`INSERT INTO flow_notes (flow_id, portion, piece_seq, account_id, notes) SELECT flow_id, 'gastos', -1, ?, 'vitest' FROM movements WHERE id = ?`).run(corrienteId, byIdx.get(2));
+      expect(claims()).toEqual([]);
+      expect([...depositsWaitingForDebit().keys()]).toEqual(expect.arrayContaining(deposits));
+      db.prepare(`DELETE FROM flow_notes WHERE flow_id = (SELECT flow_id FROM movements WHERE id = ?)`).run(byIdx.get(2));
+      for (const id of movementIds.splice(0)) db.prepare(`DELETE FROM movements WHERE id = ?`).run(id);
+    }
   });
 });
 
@@ -229,18 +258,16 @@ describe("twin deposits are two claims", () => {
     expect(linkedPurchaseKeys(twinA)[0]).not.toBe(linkedPurchaseKeys(twinB)[0]);
   });
 
-  it("one debit claims one twin; the other stays unlinked", () => {
+  it("one debit of two deposits nothing tells apart claims one, and of two on other days neither", () => {
     if (corrienteId == null || ahorroId == null) return;
-    const twinA = insertDeposit(ahorroId, "2099-10-31", 123_457);
-    const twinB = insertDeposit(ahorroId, "2099-10-31", 123_457);
+    const twins = [insertDeposit(ahorroId, "2099-10-31", 123_457), insertDeposit(ahorroId, "2099-10-31", 123_457)];
     const debit = insertCartolaDebit(corrienteId, "2099-10-08", -123_457, 1);
-
-    const claims = claimedMovementIds([debit]);
-    expect(claims.get(debit)).toHaveLength(1);
-
-    linkDebits([debit]);
-    const linked = [twinA, twinB].filter((id) => linkedPurchaseKeys(id).length > 0);
-    expect(linked).toEqual(claims.get(debit));
+    expect(claimedMovementIds([debit]).get(debit)).toEqual([twins[0]]);
+    expect(twins.filter((id) => depositsWaitingForDebit().has(id))).toEqual([]);
+    const apart = [insertDeposit(ahorroId, "2099-11-29", 123_459), insertDeposit(ahorroId, "2099-11-30", 123_459)];
+    const other = insertCartolaDebit(corrienteId, "2099-11-08", -123_459, 1);
+    expect(claimedMovementIds([other]).size).toBe(0);
+    expect(apart.map((id) => depositsWaitingForDebit().get(id)?.map((d) => d.id))).toEqual([[other], [other]]);
   });
 
   it("a twin's claim identity is its movement row", () => {
