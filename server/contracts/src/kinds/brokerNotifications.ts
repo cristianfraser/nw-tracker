@@ -261,7 +261,7 @@ export type BrokerNotificationPlanRow = {
    * goal by a name two accounts carry. `goal_name_unconfirmed`: by one that may be another name of a tracked goal, until the
    * person says whose it is. `checking_line_ambiguous`: a deposit that checking lists, where amount and day
    * cannot say which of several lines (or of several mails) is which. `fund_name_unanswered`: a trade of a company
-   * name no ticker is on file for, asked in the app. `fund_name_contradicted`: the broker prints that name beside another
+   * name no ticker is on file for: looked up, and asked in the app if that settles nothing. `fund_name_contradicted`: the broker prints that name beside another
    * ticker than the one on file. `portfolio_shares_unstated`: a managed portfolio's purchase, whose mail states a fund's
    * pesos and not its shares, until the portfolio's liquidation proves them: it has a notice of its own. The first two wait for the install
    * ({@link BROKER_PLAN_WAITING_CODES}); the others, and a `manual` row with no code, need a person.
