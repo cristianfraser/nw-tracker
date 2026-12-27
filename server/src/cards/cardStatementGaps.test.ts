@@ -11,6 +11,7 @@ import { importCardStatements } from "../ccParsedStatementsApply.js";
 import { creditCardInstallmentsResponse } from "../creditCardInstallments.js";
 import { buildDashboardAccountRow } from "../dashboardAccounts.js";
 import { db } from "../db.js";
+import { accountDailySeriesResponse, groupDailySeriesResponse, type AccountDailySeriesRow } from "../groupDailySeriesResponse.js";
 import { historyGapsConditionKey, settleHistoryGaps } from "../historyGapCondition.js";
 import { CREDIT_CARD_GROUP_SLUG } from "../navTreeModel.js";
 import { deleteTempCardMaster } from "../test/tempCardMaster.js";
@@ -133,6 +134,20 @@ describe("what the card owes in a gap", () => {
     for (const unit of ["clp", "usd"]) {
       expect([...ccRevaluationCostByDate(id, unit).keys()].filter((d) => d >= "2025-02-23" && d <= "2025-05-31")).toEqual([]);
     }
+    // The day series: no value inside, one again after, and the debt leaving and returning is a flow.
+    const row = db
+      .prepare(`SELECT a.id AS account_id, a.name, g.slug AS bucket_slug, a.import_key FROM accounts a JOIN asset_groups g ON g.id = a.asset_group_id WHERE a.id = ?`)
+      .get(id) as AccountDailySeriesRow;
+    const days = accountDailySeriesResponse(row, "clp", 600, true);
+    const group = groupDailySeriesResponse(CREDIT_CARD_GROUP_SLUG, "clp", 600, true)!;
+    const on = (series: { points: readonly { as_of_date: string; value: number | null; pl: number | null }[] }, day: string) => series.points.find((p) => p.as_of_date === day)!;
+    expect(["2025-02-22", "2025-02-23", "2025-05-30", "2025-05-31"].map((d) => on(days, d).value == null)).toEqual([false, true, true, false]);
+    expect(on(days, "2025-02-22").value).toBeGreaterThan(0);
+    for (const d of ["2025-02-23", "2025-05-31"]) {
+      expect(on(days, d).pl).toBeNull();
+      expect(on(group, d).pl ?? 0).toBeCloseTo(0, 0);
+    }
+    for (const series of [days, group]) expect(series).toMatchObject({ cc_statement_gaps: [{ from: "2025-02-23", to: "2025-05-30" }] });
     const page = creditCardInstallmentsResponse(id);
     expect(page.statement_gaps).toEqual([{ from: "2025-02-23", to: "2025-05-30" }]);
     expect(page.historial_chart!.filter((p) => p.month >= "2025-02" && p.month <= "2025-05").map((p) => [p.month, p.balance_total == null])).toEqual([
