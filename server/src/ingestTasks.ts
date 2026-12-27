@@ -354,6 +354,7 @@ function termDepositsSettle(o: TaskOptions): TaskOutcome {
   if (s.covered.length > 0) report.push(`  not booked, the account already had rows from their day on: ${s.covered.join(", ")}`);
   for (const n of s.awaiting_payout) report.push(`  deposit ${n}: past its stated end, no payout seen — still counted at the last amount the bank stated`);
   for (const a of s.added_before.filter((x) => x.paid_on == null)) report.push(`  deposit ${a.deposit_number}: placed on ${a.from} with no checking debit on file — booked as an opening balance`);
+  for (const d of s.open_differences) report.push(`  deposit ${d.deposit_number}: renewed on ${d.on} for ${d.principal}, not for the ${d.payout} it had reached, with no checking line of the difference on file`);
   return settleOutcome(report, [], s.rows_changed, o);
 }
 

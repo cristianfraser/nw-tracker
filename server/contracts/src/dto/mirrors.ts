@@ -57,6 +57,8 @@ export interface MirrorPairCandidate {
   out_alternatives: MirrorPairAlternative[];
   in_alternatives: MirrorPairAlternative[];
   confidence: "high" | "ambiguous";
+  /** The whole pesos of the deposit account's row, when the pair is only what a term deposit's renewal added or took out. */
+  renewed_amount: number | null;
   /** Set when the pair cannot be converted until the user removes one of the legs' assignments. */
   blocked_reason: MirrorPairBlockedReason | null;
 }

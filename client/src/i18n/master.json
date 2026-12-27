@@ -10206,6 +10206,10 @@
       "en": "outside the bank window (re-importing the statement may duplicate)",
       "es": "fuera de ventana bancaria (reimportar la cartola puede duplicar)"
     },
+    "badgeRenewal": {
+      "en": "part of a {{amount}} deposit, the rest was renewed",
+      "es": "parte de un depósito de {{amount}}, el resto se renovó"
+    },
     "badgeMultiCandidate": {
       "en": "{{n}} candidates with the same amount",
       "es": "{{n}} candidatos del mismo monto"
