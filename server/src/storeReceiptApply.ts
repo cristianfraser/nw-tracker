@@ -54,9 +54,6 @@ import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { findLines } from "./cards/purchases.js";
 import { ensureGroceriesNavPage } from "./seedNavTree.js";
-import { GROCERY_CHAIN_LIDER } from "./groceryReceiptCardCharges.js";
-
-export { GROCERY_CHAIN_LIDER };
 
 /** The `grocery_receipts.source` of each document kind (migration 205 named them alike). */
 export type GroceryReceiptSource = StoreReceiptDocumentKind;
