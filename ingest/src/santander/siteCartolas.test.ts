@@ -29,7 +29,7 @@ const historyCall = (contract: string, month: string, number: string | null, of 
     { Cabecera: {}, INPUT: { CONTRATO: contract, MESCONSULTA: month.slice(5), ANOCONSULTA: month.slice(0, 4) } },
     { ...ok, DATA: { AS_TIB_ConsultaUltCartolaHistorica: number === null
       ? { INFO: { CODERR: "16", DESERR: "No existe el registro buscado." } }
-      : { INFO: { CODERR: "00" }, OUTPUT: { PRINCIPAL: [{ NUMEROCARTOLA: `${number}   `, NUMEROCUENTA: of, FECHADESDE: `${month}-28` }] } } } }
+      : { INFO: { CODERR: "00" }, OUTPUT: { MATRIZ: [{ NUMEROCARTOLA: `${number}   `, NUMEROCUENTA: of, FECHADESDE: `${month}-28` }] } } } }
   );
 const documentsCall = (month: string, printed: readonly string[]) =>
   call(

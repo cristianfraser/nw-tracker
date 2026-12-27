@@ -54,7 +54,7 @@ const RESPUESTA = {
   DeudaTotalFact: "0000123270",
 };
 const NATIONAL_BODY = {
-  DATA: { AS_TIB_WM03_Nacional: { OUTPUT: { RESPUESTA, Principal: [NATIONAL_ROW, { ...NATIONAL_ROW, CodTxs: "067", MontoTxs: "0000100000" }] } } },
+  DATA: { AS_TIB_WM03_Nacional: { OUTPUT: { RESPUESTA, Matriz: [NATIONAL_ROW, { ...NATIONAL_ROW, CodTxs: "067", MontoTxs: "0000100000" }] } } },
   requestBody: { INPUT: { Cuenta: "0099001122", NumExtracto: "123" } },
 };
 const INTERNATIONAL_BODY = {
