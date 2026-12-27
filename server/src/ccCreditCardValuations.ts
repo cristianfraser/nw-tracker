@@ -314,6 +314,17 @@ function purgeContradictedDailyStamps(
 }
 
 /**
+ * Deletes the points from `fromYmd` on that lie after the card's last month-end point: months a plan
+ * was thought to go on billing, until a statement that arrived later said it had ended. Nothing
+ * rewrites them, so they would stay as anchors a card imported in order never has.
+ */
+function purgePointsPastLedgerEnd(accountId: number, fromYmd: string, lastPointYmd: string): void {
+  for (const table of ["valuations", "cc_owed_anchors"]) {
+    db.prepare(`DELETE FROM ${table} WHERE account_id = ? AND as_of_date > ? AND as_of_date >= ?`).run(accountId, lastPointYmd, fromYmd);
+  }
+}
+
+/**
  * Persists month-end `valuations` aligned with credit-card **balance total** (not cupo-only).
  * Run after ledger + billing recompute so dashboard / charts match account detail.
  *
@@ -341,6 +352,7 @@ export function upsertCreditCardValuationsFromLedger(
   }
   const pts = ccLedgerStatementClosingPointsNative(accountId);
   if (!pts || pts.length === 0) return 0;
+  if (opts?.affectedEvidenceFromYmd) purgePointsPastLedgerEnd(accountId, opts.affectedEvidenceFromYmd, pts.at(-1)!.as_of_date);
   // The anchors are per currency (`cc_owed_anchors`); `valuations` keeps the pesos they are worth
   // on their date, for the readers of stored values (group charts, the liabilities overview).
   let n = 0;

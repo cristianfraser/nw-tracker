@@ -43,7 +43,8 @@ function statement(month: string, before: string, amount: number, cuota?: { numb
       card_product: "MASTER",
       parser_layout: "wide_master_simple",
       transaction_date: cuota ? "15/01/2025" : dmy(month),
-      merchant: "VITEST GAPS",
+      // The bank spaces one shop's name differently from one statement to the next.
+      merchant: `VITEST${" ".repeat(1 + (Number(month.slice(5)) % 3))}GAPS`,
       dedupe_key: key,
       canonical_row_id: key,
       currency: "clp",
@@ -83,7 +84,7 @@ const cuotas = () =>
 function ledger() {
   const id = accountId();
   return {
-    plans: db.prepare(`SELECT purchase_date, total_amount_minor, currency, cuotas_totales, merchant FROM cc_installment_purchases WHERE account_id = ?`).all(id),
+    plans: db.prepare(`SELECT purchase_date, total_amount_minor, currency, cuotas_totales, merchant, description_merged, canonical_row_id, dedupe_key, source_pdf_sample FROM cc_installment_purchases WHERE account_id = ?`).all(id),
     payments: db
       .prepare(
         `SELECT y.pay_by_date, y.statement_date, y.statement_period_month, y.amount_minor, y.cuota_current, y.cuota_total, y.parser_row_id, y.source_pdf
@@ -94,6 +95,8 @@ function ledger() {
     lines: db
       .prepare(`SELECT l.transaction_date, l.merchant, l.amount_minor FROM cc_statement_lines l JOIN cc_statements s ON s.id = l.statement_id WHERE s.account_id = ? ORDER BY substr(s.statement_date, 4, 2)`)
       .all(id),
+    anchors: db.prepare(`SELECT as_of_date, currency, amount FROM cc_owed_anchors WHERE account_id = ? ORDER BY 1, 2`).all(id),
+    valuations: db.prepare(`SELECT as_of_date, currency, value FROM valuations WHERE account_id = ? ORDER BY 1, 2`).all(id),
   };
 }
 
