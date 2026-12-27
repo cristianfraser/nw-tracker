@@ -271,6 +271,8 @@ export function storeUtilityBills(bills: readonly UtilityBill[]): { new_bills: n
   );
   const setPeriod = db.prepare(`UPDATE utility_bills SET period_from = ?, period_to = ? WHERE provider = ? AND bill_number = ?`);
   const setNext = db.prepare(`UPDATE utility_bills SET next_period_from = ?, next_period_to = ? WHERE provider = ? AND bill_number = ?`);
+  // Two copies of one bill: the lower message id is the one kept, whichever was read first.
+  const setMail = db.prepare(`UPDATE utility_bills SET message_id = ? WHERE provider = ? AND bill_number = ? AND message_id > ?`);
   const span = (p: { from: string; to: string } | null) => (p == null ? null : `${p.from}|${p.to}`);
   const comparable = (b: UtilityBill) => ({
     content: contentHash(b),
@@ -294,6 +296,7 @@ export function storeUtilityBills(bills: readonly UtilityBill[]): { new_bills: n
           estimated_reading: b.estimated_reading == null ? null : b.estimated_reading ? 1 : 0,
         }),
       fill(stored, b) {
+        setMail.run(b.message_id, b.provider, b.bill_number, b.message_id);
         // A send that lacks a span says nothing about it; one that has it fills a stored row without.
         const filled: string[] = [];
         if (b.period_from == null) filled.push("period");

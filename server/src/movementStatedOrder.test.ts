@@ -88,6 +88,16 @@ describe("the stated order of a day's movements", () => {
     ]);
   });
 
+  it("takes the earliest of two mails of one movement as its time, whichever is read first", () => {
+    const mails = [["2097-02-01T12:00:00Z", "<vitest-twin-b@test>"], ["2097-02-01T18:00:00Z", "<vitest-twin-a@test>"], ["2097-02-01T08:00:00-04:00", "<vitest-twin-a2@test>"]] as const;
+    for (const order of permutations(mails)) {
+      const id = buyUsd("2097-02-01", 10, 9_000).write();
+      written.push(id);
+      for (const [at, message] of order) recordMovementEventTime(id, at, "broker_mail", message);
+      expect(db.prepare(`SELECT occurred_at, message_id FROM movement_event_times WHERE movement_id = ?`).get(id)).toEqual({ occurred_at: "2097-02-01T12:00:00.000Z", message_id: "<vitest-twin-a2@test>" });
+    }
+  });
+
   it("puts the same purchases in the same year when the ones tied are spent across a year end", () => {
     // Two purchases of one day with no time and other prices; one spent in December, the other in January.
     const lots = inEveryOrder([buyUsd("2097-12-01", 100, 90_000), buyUsd("2097-12-01", 100, 70_000), spendUsd("2097-12-30", 100), spendUsd("2098-01-02", 100)]);

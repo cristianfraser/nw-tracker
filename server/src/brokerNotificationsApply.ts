@@ -103,7 +103,7 @@ function applyFintualNotifications(payload: BrokerNotificationsPayload): BrokerN
   }
   const isCovered = new Set(covered.map((n) => n.message_id));
   // The mail's send time orders the movement within its day (`movement_event_times`): a
-  // re-sent mail stamps the movement it matched too, and an existing stamp is kept.
+  // re-sent mail stamps the movement it matched too, and the earliest mail's time stays.
   for (const [index, movementId] of applied.movement_ids.entries()) {
     if (movementId == null) continue;
     const { source } = planned[index]!;

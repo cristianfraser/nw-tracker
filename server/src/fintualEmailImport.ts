@@ -48,7 +48,7 @@ import {
   type RetiroCreditQuery,
 } from "./fintualWithdrawalPairing.js";
 import type { BrokerNotification } from "nw-tracker-contracts";
-import { brokerNotificationIsBookable, notificationChileYmd } from "./brokerNotifications.js";
+import { brokerNotificationIsBookable, byMailTime, notificationChileYmd } from "./brokerNotifications.js";
 import { resettleOpenBankHistoryGaps } from "./bankHistoryGaps.js";
 import { matchConversionsOnFile, matchDepositsOnFile, matchPartsOnFile, onFileAmbiguousReason, type OnFileVerdict } from "./brokerMoneyOnFile.js";
 import { planUntilNothingReleased } from "./brokerLineRelease.js";
@@ -777,7 +777,7 @@ function holdContradictedNames(planned: readonly FintualPlannedMovement[]): Fint
 /** Plans every bookable notification, oldest first so the ledger reads chronologically; the rest are nudges the caller reports. */
 export function planFintualEmailMails(events: readonly BrokerNotification[]): FintualEmailBatchPlan {
   const fintual = events.filter((e) => brokerNotificationIsBookable(e) && !isFintualGoalMail(e));
-  const ordered = [...fintual].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+  const ordered = [...fintual].sort(byMailTime);
   const booked = bookedTradesOfMails("fintual", ordered);
   const retiros = planOneRowPerRetiro(ordered);
   const moves = holdContradictedNames(neverBookedTwice(markFintualTradesOnFile(markFintualDuplicates(onBookedLegs(bookRetiros(retiros), booked))), booked));
@@ -785,7 +785,7 @@ export function planFintualEmailMails(events: readonly BrokerNotification[]): Fi
   const goals = planFintualGoalMails(events, stoodFor(moves));
   const deposits = markFintualDepositsOnFile([...moves, ...goals.rows]);
   const planned = refusePartCollisions(joinGoalRowsToTheirBalance(matchFintualDepositLines(deposits))).sort((a, b) =>
-    a.source.occurred_at.localeCompare(b.source.occurred_at)
+    byMailTime(a.source, b.source)
   );
   // A deposit mail with no amount that found its line is told by it.
   const told = planned.filter((p) => p.requires_manual == null && !brokerNotificationIsBookable(p.source)).map((p) => p.source);

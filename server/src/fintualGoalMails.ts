@@ -29,7 +29,7 @@ import { addDaysIso, daysBetweenIso, type BrokerNotification, type GoalAllocatio
 import { accountOrNull, BROKER_SETTLEMENT_WINDOW_DAYS, fintualClpBalanceAccountId } from "./brokerAdapter.js";
 import type { BrokerPlanRefusalCode } from "./brokerAccountsFromMail.js";
 import { claimedMovementId, goalRowWaitsForLine } from "./brokerDepositCheckingLines.js";
-import { brokerNotificationIsBookable, notificationEventYmd } from "./brokerNotifications.js";
+import { brokerNotificationIsBookable, byMailTime, notificationEventYmd } from "./brokerNotifications.js";
 import { chileCalendarTodayYmd } from "./chileDate.js";
 import { db } from "./db.js";
 import { DEPOSIT_FLOW_KIND_STATE } from "./depositFlowKind.js";
@@ -235,7 +235,7 @@ export type FintualGoalMailsPlan = {
  * of the batch stands for.
  */
 export function planFintualGoalMails(events: readonly BrokerNotification[], taken: ReadonlySet<number>): FintualGoalMailsPlan {
-  const bookable = events.filter(brokerNotificationIsBookable).sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+  const bookable = events.filter(brokerNotificationIsBookable).sort(byMailTime);
   const investments = withoutRepeats(
     bookable.filter((n) => n.kind === "goal_investment").map((n) => ({ n, day: notificationEventYmd(n), allocations: n.allocations! }))
   );
