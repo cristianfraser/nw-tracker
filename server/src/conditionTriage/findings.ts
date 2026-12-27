@@ -27,7 +27,7 @@ import { factWritesIntact, factWritesOf } from "./factActions.js";
 
 /**
  * The open episode of a key, or null when the condition is not open: its one open notification.
- * `newest_message_id` is that same row since migration 581 (a worker's contract names both).
+ * `newest_message_id` is that same row since migration 584 (a worker's contract names both).
  */
 export type ConditionEpisode = { key: string; episode_message_id: number; newest_message_id: number; newest_created_at: string; title: string };
 
