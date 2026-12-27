@@ -456,6 +456,35 @@ describe("a line that names the other account", () => {
     expect([transfers(w), offered(w).length]).toEqual([[], 1]);
   }));
 
+  it("two lines listed alike that each have their mail are told apart: the pair is made once, and stays", () => {
+    const made = (order: ("mails" | "cartola")[]) => {
+      let out: unknown;
+      world((w) => {
+        for (const what of order) {
+          if (what === "cartola") cartola(w.corriente, [line("1809-02-08", -AMOUNT, TO_OTHER_BANK), line("1809-02-08", -AMOUNT, TO_OTHER_BANK)]);
+          else {
+            mail("1809-02-08", { rut: OWNER, number: "555777" }, AMOUNT, 1);
+            mail("1809-02-08", toFund(), AMOUNT, 2);
+          }
+        }
+        row(w.fund, "1809-02-08", AMOUNT, 5);
+        settleBankTransferNotices();
+        settle();
+        const ledger = () => db.prepare(`SELECT id, occurred_on FROM movements WHERE ? IN (account_id, from_account_id) ORDER BY id`).all(w.corriente);
+        const before = ledger();
+        for (let again = 0; again < 2; again++) {
+          settleBankTransferNotices();
+          expect(settle()).toEqual({ converted: [], withdrawn: 0 });
+        }
+        expect(ledger()).toEqual(before);
+        out = [transfers(w).map((t) => [t.rule, t.day, t.t === w.fund]), singles(w.corriente).length];
+      })();
+      return out;
+    };
+    expect(made(["cartola", "mails"])).toEqual([[["named_counterpart", "1809-02-08", true]], 1]);
+    expect(made(["mails", "cartola"])).toEqual(made(["cartola", "mails"]));
+  });
+
   it("a second line that names someone else is no competitor", world((w) => {
     cartola(w.corriente, [line("1809-02-10", -AMOUNT, TO_OTHER_BANK), line("1809-02-12", -AMOUNT, TO_OTHER_BANK)]);
     row(w.fund, "1809-02-13", AMOUNT, 3.5);

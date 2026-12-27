@@ -123,12 +123,35 @@ function noticeSides(n: TransferNotice, trackedAccounts: ReadonlyMap<string, num
   ];
 }
 
+type ListedText = { description: string; document_no: string | null; position: number };
+
+/** `<transfer>|<account>` → what the bank had listed of that side, for the transfers the app made from what a mail said. */
+function listedBeforeMerge(): ReadonlyMap<string, ListedText> {
+  return dbStateMemo("mail_transfer_listed_sides", 0, () => {
+    const side = (s: "out" | "in", account: "from_account_id" | "to_account_id") =>
+      `SELECT g.transfer_movement_id || '|' || m.${account} AS side, g.${s}_listed_description AS description, g.${s}_listed_document_no AS document_no, COALESCE(g.${s}_listed_position, 0) AS position
+       FROM movement_mirror_merges g JOIN automatic_mirror_rules r ON r.transfer_movement_id = g.transfer_movement_id AND r.rule = 'named_counterpart'
+       JOIN movements m ON m.id = g.transfer_movement_id WHERE g.${s}_listed_description IS NOT NULL`;
+    const rows = db.prepare(`${side("out", "from_account_id")} UNION ALL ${side("in", "to_account_id")}`).all() as (ListedText & { side: string })[];
+    return new Map(rows.map(({ side: key, ...text }) => [key, text]));
+  });
+}
+
+/**
+ * What the bank lists of a row; null for one no bank document lists. A transfer the app made from what a mail said is
+ * read as the row it was: read as a transfer it would lose what made it, and every settle would undo it and make it again.
+ */
+function listedText(l: TransferCandidateLeg): Pick<ListedText, "description" | "document_no"> | null {
+  if (l.other_account_id != null) return listedBeforeMerge().get(`${l.movement_id}|${l.account_id}`) ?? null;
+  return isBankListedRow(l.movement_id) ? bankRowText(l.movement_id) : null;
+}
+
 /** Whether one day of the bank lists the two rows with the same text and document number, and no person's answer is on either. */
 function rowsListedAlike(a: TransferCandidateLeg, b: TransferCandidateLeg): boolean {
   const stated = (l: TransferCandidateLeg): string | null => {
-    if (!isBankListedRow(l.movement_id) || holdsAnswer(l.movement_id)) return null;
-    const { description, document_no } = bankRowText(l.movement_id);
-    return JSON.stringify([description, document_no]);
+    const text = listedText(l);
+    if (text == null || (l.other_account_id == null && holdsAnswer(l.movement_id))) return null;
+    return JSON.stringify([text.description.trim(), text.document_no || null]);
   };
   const statedOfA = a.day === b.day ? stated(a) : null;
   return statedOfA != null && statedOfA === stated(b);
@@ -256,7 +279,7 @@ export function loadTransferCandidateLegs(accountIds: readonly number[]): Transf
   if (accountIds.length === 0) return [];
   const ids = accountIds.join(",");
   const position = `COALESCE((SELECT e.stated_position FROM flow_evidence e WHERE e.source_table = 'movements' AND e.source_row_id = m.id), 0) AS position`;
-  return db
+  const legs = db
     .prepare(
       `SELECT m.id AS movement_id, m.account_id, NULL AS other_account_id, COALESCE(p.posted_on, m.occurred_on) AS day, ${minorAmountSql("m.amount_minor", "m.currency")} AS amount, ${position}
        FROM movements m LEFT JOIN movement_bank_postings p ON p.movement_id = m.id AND p.account_id = m.account_id
@@ -272,6 +295,8 @@ export function loadTransferCandidateLegs(accountIds: readonly number[]): Transf
        WHERE m.to_account_id IN (${ids}) AND COALESCE(m.counter_currency, m.currency) = 'clp'`
     )
     .all() as TransferCandidateLeg[];
+  const listed = listedBeforeMerge();
+  return legs.map((l) => (l.other_account_id == null ? l : { ...l, position: listed.get(`${l.movement_id}|${l.account_id}`)?.position ?? l.position }));
 }
 
 function loadCounterpartyAccounts(): CounterpartyAccounts {
@@ -852,10 +877,15 @@ function partiesCertainOf(): Map<string, string> {
   /** Whether what is on file of the row lets it be the mail's. */
   const mayBe = (m: Mail, l: TransferCandidateLeg): boolean => {
     if (l.day < m.day || l.day > addDaysIso(m.day, WINDOW_DAYS)) return false;
-    if (l.other_account_id != null) return l.other_account_id === m.other || m.counterparty.has(l.other_account_id) || madeFromMails.has(l.movement_id);
-    if (statedAsTransfer(l) === "other") return false;
-    if (bankPrintsOwnTraspaso(l.movement_id, l.amount)) return m.other != null;
-    const printed = isBankListedRow(l.movement_id) ? (printedCounterpart(bankRowText(l.movement_id).description)?.rut ?? null) : null;
+    if (l.other_account_id != null) {
+      if (l.other_account_id === m.other || m.counterparty.has(l.other_account_id)) return true;
+      if (!madeFromMails.has(l.movement_id)) return false;
+    } else {
+      if (statedAsTransfer(l) === "other") return false;
+      if (bankPrintsOwnTraspaso(l.movement_id, l.amount)) return m.other != null;
+    }
+    const text = listedText(l);
+    const printed = text == null ? null : (printedCounterpart(text.description)?.rut ?? null);
     return printed == null || m.rut == null || printed === m.rut;
   };
   const out = new Map<string, string>();

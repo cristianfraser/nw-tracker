@@ -68,6 +68,12 @@ function after<T = null>(docs: readonly Doc[], then?: () => T) {
       settleAutomaticMirrorPairs();
       syncExpenseLinksNow();
     });
+    // With nothing new on file a settle writes nothing: a pair made, undone and made again would read the same below.
+    const ledger = () => db.prepare(`SELECT id, occurred_on FROM movements ORDER BY id`).all();
+    const settledLedger = ledger();
+    settleBankTransferNotices();
+    settleAutomaticMirrorPairs();
+    expect(ledger()).toEqual(settledLedger);
     const answer = then?.() ?? null;
     syncExpenseLinksNow();
     return {
